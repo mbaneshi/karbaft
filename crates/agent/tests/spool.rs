@@ -8,8 +8,8 @@ use http_body_util::BodyExt;
 use karb_agent::spool::{JobRequest, Spool, SpoolError};
 use karb_agent::{AgentState, Config, Ops, router};
 use karb_fleet_proto::{
-    Capabilities, JobAccepted, JobState, ProvisionRequest, SideEffect, SigningKey, SiteJobRequest,
-    new_nonce,
+    Capabilities, ClientDetails, JobAccepted, JobState, ProvisionRequest, SideEffect, SigningKey,
+    SiteJobRequest, new_nonce,
 };
 use ring::rand::SystemRandom;
 use ring::signature::Ed25519KeyPair;
@@ -21,6 +21,7 @@ use tower::ServiceExt;
 const NOW: i64 = 1_765_400_000;
 const ID: &str = "0123456789abcdef0123456789abcdef";
 const ID2: &str = "fedcba9876543210fedcba9876543210";
+const ID3: &str = "00112233445566778899aabbccddeeff";
 
 fn key() -> SigningKey {
     let pkcs8 = Ed25519KeyPair::generate_pkcs8(&SystemRandom::new()).unwrap();
@@ -68,7 +69,7 @@ impl Host {
     fn config(&self, key: &SigningKey) -> Config {
         let text = format!(
             "host_id = \"host-1\"\nlisten = \"10.77.0.2:7700\"\ntrusted_keys = [\"{}\"]\n\
-             allowed_verbs = [\"ping\", \"capabilities\", \"provision\", \"suspend\", \"resume\", \"job\"]\n\
+             allowed_verbs = [\"ping\", \"capabilities\", \"provision\", \"suspend\", \"resume\", \"relink\", \"job\"]\n\
              spool_dir = \"{}\"\nstate_dir = \"{}\"\nresult_dir = \"{}\"\n",
             key.public_key().to_base64(),
             self.spool.display(),
@@ -121,6 +122,8 @@ fn provision(id: &str) -> ProvisionRequest {
         release: Some("stable".into()),
         business_name: "کلینیک «تابان» 'x' \"y\" $(z) `w` {{city}}".into(),
         city: "شیراز".into(),
+        details: ClientDetails::default(),
+        look: None,
     }
 }
 
@@ -167,6 +170,110 @@ async fn provision_writes_job_and_vars_files() {
 }
 
 #[tokio::test]
+async fn provision_with_details_and_a_look_writes_them() {
+    let k = key();
+    let h = Host::new();
+    let mut p = provision(ID);
+    p.details = ClientDetails {
+        phone: Some("021 0000 0000".into()),
+        mobile: None,
+        address: Some("خیابان نمونه، پلاک ۱ $(x) `y` {{city}}".into()),
+        map_link: Some("https://example.com/map?q=1".into()),
+        instagram: Some("example_page".into()),
+        hours: Some("شنبه تا چهارشنبه ۹ تا ۱۷".into()),
+        tagline: None,
+    };
+    p.look = Some("calm".into());
+    let (status, _, _) = post_json(&h.app(&k), &k, "/v1/provision", &p).await;
+    assert_eq!(status, StatusCode::ACCEPTED);
+    assert_eq!(
+        std::fs::read_to_string(h.spool.join(format!("{ID}.job"))).unwrap(),
+        format!(
+            "id={ID}\nverb=provision\nsite=d1994\npack=professional\nrelease=stable\nlook=calm\n"
+        )
+    );
+    assert_eq!(
+        std::fs::read_to_string(h.spool.join(format!("{ID}.vars"))).unwrap(),
+        "business_name=کلینیک «تابان» 'x' \"y\" $(z) `w` {{city}}\ncity=شیراز\n\
+         phone=021 0000 0000\naddress=خیابان نمونه، پلاک ۱ $(x) `y` {{city}}\n\
+         map_link=https://example.com/map?q=1\ninstagram=example_page\n\
+         hours=شنبه تا چهارشنبه ۹ تا ۱۷\n",
+        "what is set, in the pack's order; what is not set has no line"
+    );
+    // A look and no release: the look is the fifth line.
+    let mut p = provision(ID2);
+    p.release = None;
+    p.look = Some("warm".into());
+    let (status, _, _) = post_json(&h.app(&k), &k, "/v1/provision", &p).await;
+    assert_eq!(status, StatusCode::ACCEPTED);
+    assert_eq!(
+        std::fs::read_to_string(h.spool.join(format!("{ID2}.job"))).unwrap(),
+        format!("id={ID2}\nverb=provision\nsite=d1994\npack=professional\nlook=warm\n")
+    );
+}
+
+#[tokio::test]
+async fn a_request_without_the_new_fields_is_the_old_request() {
+    let k = key();
+    let h = Host::new();
+    // The bytes a control room from before the details sends.
+    let body = format!(
+        r#"{{"job_id":"{ID}","site":"d1994","pack":"professional","business_name":"x","city":"y"}}"#
+    );
+    let (status, _, _) = send(
+        &h.app(&k),
+        signed(&k, "POST", "/v1/provision", body.into_bytes()),
+    )
+    .await;
+    assert_eq!(status, StatusCode::ACCEPTED);
+    assert_eq!(
+        std::fs::read_to_string(h.spool.join(format!("{ID}.vars"))).unwrap(),
+        "business_name=x\ncity=y\n"
+    );
+    assert_eq!(
+        std::fs::read_to_string(h.spool.join(format!("{ID}.job"))).unwrap(),
+        format!("id={ID}\nverb=provision\nsite=d1994\npack=professional\n")
+    );
+}
+
+#[tokio::test]
+async fn a_bad_detail_or_look_is_422_and_writes_nothing() {
+    let k = key();
+    let h = Host::new();
+    type Change = Box<dyn Fn(&mut ProvisionRequest)>;
+    let cases: Vec<Change> = vec![
+        Box::new(|p| p.details.phone = Some("call me".into())),
+        Box::new(|p| p.details.mobile = Some("0900\n0000000".into())),
+        Box::new(|p| p.details.address = Some("ش".repeat(201))),
+        Box::new(|p| p.details.address = Some("خط اول\nlook=warm".into())),
+        Box::new(|p| p.details.map_link = Some("javascript:alert(1)".into())),
+        Box::new(|p| p.details.instagram = Some("a b".into())),
+        Box::new(|p| p.details.hours = Some(String::new())),
+        Box::new(|p| p.details.tagline = Some("x\ry".into())),
+        Box::new(|p| p.look = Some("Calm".into())),
+        Box::new(|p| p.look = Some("calm\nrelease=x".into())),
+        Box::new(|p| p.look = Some("default".into())),
+        Box::new(|p| p.look = Some(String::new())),
+        // Each value allowed, the file over its limit.
+        Box::new(|p| {
+            p.business_name = "ش".repeat(100);
+            p.city = "ش".repeat(100);
+            p.details.address = Some("𐎠".repeat(200));
+            p.details.map_link = Some(format!("https://{}", "ش".repeat(292)));
+            p.details.hours = Some("𐎠".repeat(80));
+            p.details.tagline = Some("𐎠".repeat(100));
+        }),
+    ];
+    for (i, change) in cases.iter().enumerate() {
+        let mut p = provision(ID);
+        change(&mut p);
+        let (status, _, _) = post_json(&h.app(&k), &k, "/v1/provision", &p).await;
+        assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "case {i}");
+        assert!(h.spool_names().is_empty(), "case {i}");
+    }
+}
+
+#[tokio::test]
 async fn provision_without_release_has_no_release_line() {
     let k = key();
     let h = Host::new();
@@ -188,6 +295,7 @@ async fn suspend_and_resume_write_a_job_without_vars() {
     for (path, id, verb) in [
         ("/v1/suspend", ID, "suspend"),
         ("/v1/resume", ID2, "resume"),
+        ("/v1/relink", ID3, "relink"),
     ] {
         let req = SiteJobRequest {
             job_id: id.into(),
@@ -481,6 +589,7 @@ async fn capabilities_lists_lifecycle_verbs_when_allowed() {
             ("provision", SideEffect::Lifecycle),
             ("suspend", SideEffect::Lifecycle),
             ("resume", SideEffect::Lifecycle),
+            ("relink", SideEffect::Lifecycle),
             ("job", SideEffect::Read),
         ]
     );

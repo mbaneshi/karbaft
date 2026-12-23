@@ -18,7 +18,8 @@
 	type Band = keyof typeof BAND_LABELS;
 	interface Section {
 		id?: string;
-		band?: Band;
+		/** One of the four bands, or a step of the site's palette. */
+		band?: string;
 		spacing?: string;
 		gap?: string;
 		width?: string;
@@ -33,14 +34,29 @@
 	const BANDS: ('' | Band)[] = ['', ...(Object.keys(BAND_LABELS) as Band[])];
 	const bandLabel = (b: '' | Band) => (b ? BAND_LABELS[b] : UI.bandNone);
 
+	const isBand = (b: string | undefined) => b !== undefined && b in BAND_LABELS;
+	/** Per section, bumped when a swatch replaces a palette step, so that section's fold starts again from it. */
+	let swatched = $state<Record<number, number>>({});
 	function setBand(i: number, band: string) {
-		if (band) value.sections[i].band = band as Band;
-		else delete value.sections[i].band;
+		const s = value.sections[i];
+		if (s.band !== undefined && !isBand(s.band)) swatched[i] = (swatched[i] ?? 0) + 1;
+		if (band) s.band = band;
+		else delete s.band;
 	}
 	/** A section's style keys are stored flat on it; `space_block` is its `spacing`. */
 	const sectionKey = (k: string) => (k === 'space_block' ? 'spacing' : k);
+	/** In the fold `surface` is the palette step only: a band is the swatches'. */
+	function sectionRead(section: Section, k: string): unknown {
+		if (k === 'surface') return isBand(section.band) ? undefined : section.band;
+		return (section as unknown as Record<string, unknown>)[sectionKey(k)];
+	}
 	function sectionWrite(section: Section, k: string, v: unknown) {
 		const s = section as unknown as Record<string, unknown>;
+		if (k === 'surface') {
+			if (v !== undefined) section.band = v as string;
+			else if (!isBand(section.band)) delete section.band;
+			return;
+		}
 		if (v === undefined) delete s[sectionKey(k)];
 		else s[sectionKey(k)] = v;
 	}
@@ -53,10 +69,20 @@
 		errorCodes = {}
 	}: { id: string; label: string; field: FieldSchema; value: Doc; errorCodes?: Errors } = $props();
 
-	/** The section's style form: the swatches above already set its surface. */
+	/**
+	 * The section's style form. The swatches above set a band; when the
+	 * schema lists steps of the site's palette, `surface` stays in the fold
+	 * as one select of those steps, else it is left out.
+	 */
 	const sectionStyle = $derived.by((): ObjectSchema | undefined => {
 		const s = field['x-style']?.section;
 		if (!s) return undefined;
+		const surface = s.properties?.surface;
+		const steps = (surface?.enum ?? []).map((v, i) => ({ v, label: surface?.['x-labels']?.[i] })).filter((o) => o.v === null || !isBand(o.v as string));
+		if (steps.length > 1) {
+			const palette: FieldSchema = { ...surface, enum: steps.map((o) => o.v), 'x-labels': steps.map((o) => o.label ?? String(o.v)), 'x-label': UI.paletteSurface };
+			return { ...s, properties: { ...s.properties, surface: palette } };
+		}
 		const properties = Object.fromEntries(Object.entries(s.properties ?? {}).filter(([k]) => k !== 'surface'));
 		return { ...s, properties, 'x-order': (s['x-order'] ?? []).filter((k) => k !== 'surface') };
 	});
@@ -187,13 +213,15 @@
 			</fieldset>
 			{#if sectionStyle}
 				{#key section}
-					<StyleFields
-						idPrefix="{id}-{i}-style-"
-						label={UI.sectionStyle}
-						schema={sectionStyle}
-						read={(k) => (section as unknown as Record<string, unknown>)[sectionKey(k)]}
-						write={(k, v) => sectionWrite(section, k, v)}
-					/>
+					{#key swatched[i] ?? 0}
+						<StyleFields
+							idPrefix="{id}-{i}-style-"
+							label={UI.sectionStyle}
+							schema={sectionStyle}
+							read={(k) => sectionRead(section, k)}
+							write={(k, v) => sectionWrite(section, k, v)}
+						/>
+					{/key}
 				{/key}
 			{/if}
 			<Outline {cx} bind:list={section.blocks} prefix="{id}-{i}" ptr="/sections/{i}/blocks" />

@@ -8,8 +8,8 @@ use serde_json::{Value, json};
 use std::collections::HashSet;
 
 /// Slugs the public router owns.
-pub(crate) const RESERVED: [&str; 9] = [
-    "admin", "v1", "static", "blog", "f", "healthz", "plans", "ar", "en",
+pub(crate) const RESERVED: [&str; 10] = [
+    "admin", "v1", "static", "blog", "f", "healthz", "plans", "ar", "en", "fa",
 ];
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
@@ -59,6 +59,7 @@ pub struct Block {
 }
 
 pub use crate::theme::Band;
+pub use crate::theme::palette::Surface;
 
 /// Vertical room around a section.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
@@ -91,7 +92,7 @@ pub struct Section {
     #[schemars(length(min = 1, max = 40))]
     pub id: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub band: Option<Band>,
+    pub band: Option<Surface>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub spacing: Option<Spacing>,
     /// A link target for `/page#anchor`, a slug (`[a-z0-9-]`).

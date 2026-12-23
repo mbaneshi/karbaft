@@ -24,7 +24,7 @@ export const entry: CatalogEntry = {
 		{ name: 'placeholder', type: 'string', doc: 'Default «انتخاب کنید».' },
 		{ name: 'hint / error', type: 'string', doc: 'Help and the error under the field.' },
 		{ name: 'required / disabled', type: 'boolean', doc: 'As on every field.' },
-		{ name: 'onsearch', type: '(q: string) => void', doc: 'Search on the server: called with the typed text.' }
+		{ name: 'onsearch', type: '(q: string, closed?: boolean) => void', doc: 'Search on the server: called with the typed text; with `\'\'` and `closed` when the list closes.' }
 	],
 	variants: ['local filter', 'server search'],
 	slots: [],

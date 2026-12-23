@@ -1,0 +1,14 @@
+# The role the lead follow-up runs in. It holds three tools and nothing else.
+role = "lead_follow_up"
+# The site's routing.toml must route this class on this node.
+model_class = "writer"
+node = "hub"
+tools = ["lead.followup.check", "lead.read", "lead.followup.send"]
+max_turns = 3
+per_run_usd = 0.05
+# `lead.read` returns the slug of the page the form was on, which a visitor
+# supplied.
+reads_untrusted = true
+# The run never sees the lead's name, number or message: `lead.read` returns
+# the page and the status only, and `lead.followup.check` returns a yes or no.
+reads_sensitive = false

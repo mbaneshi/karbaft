@@ -4,7 +4,7 @@
 
 use crate::catalogue::{CatalogueInput, load_catalogue};
 use karb_core::sdk::{
-    BlockData, BlockDef, BlockRead, Lang, Layout, ModuleBlock, PageFuture, Read, Slot, SourceDecl,
+    BlockData, BlockDef, BlockRead, Layout, ModuleBlock, PageFuture, Read, Slot, SourceDecl,
     SourceQuery, Value, Variant, json,
 };
 use schemars::JsonSchema;
@@ -80,13 +80,10 @@ fn products<'a>(read: &'a mut Read, q: &'a SourceQuery) -> PageFuture<'a> {
                 .and_then(Value::as_str)
                 .map(str::to_owned),
             limit: Some(q.limit),
-            after: None,
+            ..CatalogueInput::default()
         };
         let data = load_catalogue(read.conn(), &input).await?;
-        let prefix = match q.lang {
-            Some(l) if l != Lang::Fa => format!("/{}", l.as_str()),
-            _ => String::new(),
-        };
+        let prefix = q.lang.map_or(String::new(), |l| format!("/{}", l.as_str()));
         let items = data["products"]
             .as_array()
             .into_iter()

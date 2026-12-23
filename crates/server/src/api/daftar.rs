@@ -145,11 +145,9 @@ fn ctx(state: &AppState, user: Actor) -> Ctx {
     }
 }
 
-async fn tables(
-    State(state): State<AppState>,
-    CurrentUser(user): CurrentUser,
-) -> Result<Json<Catalogue>, Problem> {
-    let specs = daftar::catalogue(&state.pool, &entities(&state))
+/// The tables `user` may open, as `GET /v1/daftar/tables` lists them.
+pub(crate) async fn readable_tables(state: &AppState, user: &Actor) -> Result<Vec<Table>, Problem> {
+    let specs = daftar::catalogue(&state.pool, &entities(state))
         .await
         .map_err(|e| Problem::internal(&e))?;
     let tables = specs
@@ -157,16 +155,24 @@ async fn tables(
         .filter(|s| {
             s.entity
                 .as_ref()
-                .is_none_or(|d| allowed(&state, &user, &format!("{}:read", d.type_)))
+                .is_none_or(|d| allowed(state, user, &format!("{}:read", d.type_)))
         })
         .map(|s| {
             let editable = s.entity.as_ref().is_some_and(|d| {
                 state.modules.is_enabled(&d.module)
-                    && allowed(&state, &user, &format!("{}:write", d.type_))
+                    && allowed(state, user, &format!("{}:write", d.type_))
             });
             s.to_table(editable)
         })
         .collect();
+    Ok(tables)
+}
+
+async fn tables(
+    State(state): State<AppState>,
+    CurrentUser(user): CurrentUser,
+) -> Result<Json<Catalogue>, Problem> {
+    let tables = readable_tables(&state, &user).await?;
     Ok(Json(Catalogue { tables }))
 }
 

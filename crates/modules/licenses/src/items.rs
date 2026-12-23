@@ -139,3 +139,12 @@ pub async fn items(read: &mut Read, id: &str) -> Result<Option<LicenseItems>, sq
         items,
     }))
 }
+
+/// Whether the catalogue holds any licence (a plain read function, like
+/// [`items`]): another module's page asks before it offers a search.
+pub async fn has_licences(read: &mut Read) -> Result<bool, sqlx::Error> {
+    let one: Option<i64> = sqlx::query_scalar("SELECT 1 FROM licenses_license LIMIT 1")
+        .fetch_optional(read.conn())
+        .await?;
+    Ok(one.is_some())
+}

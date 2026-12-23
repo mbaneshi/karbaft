@@ -146,7 +146,7 @@ export interface Normalised {
  * Deliberately ignored tags: `mobile`, `email`, `operator` (likely personal),
  * and mobile numbers in `phone`.
  */
-export function normaliseOsm(el: OverpassElement, collectedAt: string): Normalised | null {
+export function normaliseOsm(el: OverpassElement, collectedAt: string, category: string = CATEGORY): Normalised | null {
   const tags = el.tags ?? {};
   const nameFa = cleanText(tags["name:fa"] ?? tags["name"]) || null;
   const nameEn = cleanText(tags["name:en"]) || null;
@@ -156,7 +156,9 @@ export function normaliseOsm(el: OverpassElement, collectedAt: string): Normalis
   const lon = el.lon ?? el.center?.lon ?? null;
   const city = cityOf(tags, lat, lon);
   const district = cleanText(tags["addr:district"] ?? tags["addr:suburb"] ?? tags["addr:neighbourhood"]);
-  const website = cleanWebsite(tags["website"] ?? tags["contact:website"]);
+  // The first of the two that is a site of its own: a social link in one must
+  // not hide the real site in the other.
+  const website = cleanWebsite(tags["website"]) || cleanWebsite(tags["contact:website"]);
   const phone = pickBusinessPhone(tags["phone"], tags["contact:phone"]);
   const ref = osmRef(el);
   const notes = [nameEn && nameEn !== name ? `name_en=${nameEn}` : "", lat !== null && lon !== null ? `lat=${lat.toFixed(6)} lon=${lon.toFixed(6)}` : ""]
@@ -165,7 +167,7 @@ export function normaliseOsm(el: OverpassElement, collectedAt: string): Normalis
   return {
     row: {
       name,
-      category: CATEGORY,
+      category,
       city,
       district,
       address: addressOf(tags),

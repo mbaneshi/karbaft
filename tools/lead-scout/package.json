@@ -6,6 +6,7 @@
   "license": "Apache-2.0",
   "scripts": {
     "scout": "bun run src/cli.ts",
+    "prospects": "bun run src/prospects.ts",
     "test": "bun test"
   },
   "dependencies": {

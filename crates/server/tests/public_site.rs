@@ -408,6 +408,35 @@ async fn menu_lists_published_pages_and_footer_links_privacy_and_sign_in() {
     assert!(body.contains(r#"rel="preload" href="/static/vazirmatn.woff2""#));
 }
 
+/// A fresh site holds its privacy notice as a draft until the owner has read
+/// it. Until then nothing links it, so no visitor lands on "not found"; the
+/// link appears with the page.
+#[tokio::test]
+async fn the_privacy_notice_is_linked_only_once_it_is_published() {
+    let (app, _s, c, _d) = setup().await;
+    create(
+        &app,
+        &c,
+        "page",
+        page("home", true, json!([hero("a", "x")])),
+    )
+    .await;
+    create(
+        &app,
+        &c,
+        "page",
+        page("privacy", false, json!([hero("p", "x")])),
+    )
+    .await;
+    let (status, _) = get(&app, "/privacy").await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    for path in ["/", "/no-such-page"] {
+        let (_, body) = get(&app, path).await;
+        assert!(!body.contains(r#"href="/privacy""#), "{path}");
+        assert!(body.contains(r#"href="/admin/""#), "{path}");
+    }
+}
+
 #[tokio::test]
 async fn static_files_are_cached_and_revalidated() {
     let (app, _s, _c, _d) = setup().await;
@@ -543,7 +572,8 @@ async fn page_eventually_contains(app: &Router, uri: &str, needle: &str) -> Stri
 }
 
 /// The header and footer show the site's own logo once one is set; until
-/// then they keep the built-in mark.
+/// then they show the site's name alone, never a picture that is not the
+/// site's.
 #[tokio::test]
 async fn the_brand_shows_the_sites_own_logo() {
     let (app, _s, c, _d) = setup().await;
@@ -551,12 +581,14 @@ async fn the_brand_shows_the_sites_own_logo() {
     let own = r#"<img class="brand-mark brand-logo" src="/media/logo-1?w=240""#;
 
     let (_, body) = get(&app, "/blog").await;
-    assert_eq!(
-        body.matches(builtin).count(),
-        2,
-        "header and footer, built-in mark"
-    );
+    assert!(!body.contains(builtin), "no picture before a logo is set");
     assert!(!body.contains("brand-logo\" src"));
+    assert_eq!(
+        body.matches(r#"<a class="brand" href="/">سایت من</a>"#)
+            .count(),
+        2,
+        "header and footer, the name alone"
+    );
 
     set_site(&app, &c, "logo_file", json!("logo-1")).await;
     let body = page_eventually_contains(&app, "/blog", own).await;

@@ -1353,6 +1353,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "karb-contract"
+version = "0.1.0"
+dependencies = [
+ "schemars",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "karb-core"
 version = "0.1.0"
 dependencies = [
@@ -1567,6 +1576,22 @@ dependencies = [
  "serde",
  "serde_json",
  "tokio",
+ "unicode-normalization",
+]
+
+[[package]]
+name = "karb-module-mcp"
+version = "0.1.0"
+dependencies = [
+ "base64 0.23.1",
+ "chrono",
+ "karb-core",
+ "rand",
+ "schemars",
+ "serde",
+ "serde_json",
+ "sha2",
+ "tokio",
 ]
 
 [[package]]
@@ -1612,6 +1637,7 @@ dependencies = [
 name = "karb-modules"
 version = "0.1.0"
 dependencies = [
+ "chrono",
  "karb-core",
  "karb-module-aliases",
  "karb-module-appointments",
@@ -1624,6 +1650,7 @@ dependencies = [
  "karb-module-knowledge",
  "karb-module-leads",
  "karb-module-licenses",
+ "karb-module-mcp",
  "karb-module-redirects",
  "karb-module-seo",
  "karb-module-shop",
@@ -1767,6 +1794,7 @@ dependencies = [
  "http-body-util",
  "image",
  "karb-agent",
+ "karb-contract",
  "karb-core",
  "karb-engine",
  "karb-fleet-proto",

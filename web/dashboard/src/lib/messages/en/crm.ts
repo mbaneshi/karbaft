@@ -1,6 +1,7 @@
 /** English twin of routes/crm/messages.ts (same shape). */
 export const CRM = {
 	pipeline: 'Sales pipeline',
+	legacyMark: 'old',
 	pipelineIntro: 'Each sales opportunity sits in the column of its stage. When you change the stage, the change is recorded in the history.',
 	importTitle: 'Import businesses from a file',
 	importIntro:
@@ -134,6 +135,8 @@ export const CRM = {
 	noApprovePermission: 'You do not have permission to approve sending.',
 	queuedNote: 'After approval the message stays in the sending queue and cannot be cancelled later.',
 	quietNote: 'Quiet hours also apply to manual approval.',
+	openSiteFirst: 'Before approving, open the site once',
+	openSite: 'Open the site',
 	settingsNothing: 'There is nothing to change.',
 	coldSms: 'SMS to someone who has not talked to us yet',
 	coldSmsWarning:
@@ -161,13 +164,16 @@ export const CRM = {
 	referralTagHint: 'Empty means the referral ask is switched off.',
 	referralAfterDays: 'Days after closing a deal until the referral ask',
 	settingsBadReferralTag: 'The referral message tag must be empty or 3 to 40 lowercase English letters, digits or hyphens, and must not start with a hyphen.',
-	closeDeal: 'Deal closed',
-	closeDealTitle: (t: string) => `Was the deal "${t}" closed?`,
-	closeDealAmount: 'Deal amount (toman)',
-	closeDealHint: 'Optional. If you leave it empty, the estimated value stays.',
-	closeDealConfirm: 'This opportunity will be recorded as "won", and this button cannot undo it. Are you sure?',
-	closeDealBadAmount: 'Write the amount as a whole number, not negative.',
-	closeDealSubmit: 'Yes, the deal is closed',
+	closeDeal: 'Record payment',
+	closeDealTitle: (t: string) => `Payment collected for "${t}"`,
+	closeDealAmount: 'Amount collected (toman)',
+	paymentEcho: (toman: string) => `That is ${toman} toman`,
+	paymentDay: 'Day it arrived',
+	paymentReference: 'Tracking or receipt number',
+	paymentReferenceHint: 'What proves the money arrived.',
+	paymentIncomplete: 'Write an amount above zero, the day and the tracking number.',
+	closeDealConfirm: 'By saving you confirm this money was received. A wrong entry is voided, not erased.',
+	closeDealSubmit: 'Record payment',
 	closed: (title: string) => `"${title}" was recorded as won.`,
 
 	channels: { manual: 'Manual', bale: 'Bale', sms: 'SMS' } as Record<string, string>,
@@ -181,6 +187,10 @@ export const CRM = {
 		rejected: 'Rejected'
 	} as Record<string, string>,
 	refusals: {
+		look_stale: 'The look at the site is old. Check the site again.',
+		site_changed: 'The site address has changed. Reject this draft.',
+		finding_changed: 'The site has changed and the sentence in this message no longer holds. Reject or edit the draft.',
+		business_rejected: 'This business is marked as rejected.',
 		do_not_contact: 'This business or contact asked not to be contacted again; no message is sent to them.',
 		cold_sms_disabled:
 			'SMS to someone who has not talked to you yet is switched off. Switch it on in "Sending settings" and write the unsubscribe sentence, or use the manual channel.',
@@ -200,6 +210,14 @@ export const CRM = {
 		max_followups_range: 'The maximum number of follow-ups must be between 0 and 10.',
 		stale_days_range: 'The number of idle days must be between 1 and 365.',
 		followup_tag_shape: 'The follow-up message tag must be 3 to 40 lowercase English letters, digits or hyphens, and must not start with a hyphen.',
+		amount_not_positive: 'The amount must be above zero.',
+		reference_missing: 'Write the tracking or receipt number.',
+		date_invalid: 'The day the money arrived is not a valid date.',
+		date_in_future: 'The day the money arrived cannot be in the future.',
+		deal_lost: 'This opportunity is lost; change its stage first.',
+		reference_used: 'This tracking number is already recorded.',
+		reason_missing: 'Write why the payment is voided.',
+		already_voided: 'This payment was already voided.',
 		already_closed: 'This opportunity is no longer open (the deal is won, lost or in onboarding); reopen the page.',
 		value_negative: 'The deal amount cannot be negative.',
 		referral_days_range: 'The number of days until the referral ask must be between 1 and 365.',

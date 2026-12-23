@@ -79,17 +79,30 @@ const UNDER_OWNER_EVENT: &[&str] = &["document", "document_version", "document_p
 /// `appointment.find_slots`: free times only, no personal data, no event.
 /// `appointment.day`: the schedule, read-only.
 /// `crm.outreach.check`: whether a draft would be approved, on a read snapshot.
+/// `lead.followup.check`: whether a lead still waits for a follow-up; a yes or
+/// no, nothing about the person, no event.
 /// `job.list`: the state of each job, read-only.
 /// `engine.workflow.list`: the site's workflows and their switches, read-only.
 /// `document.history`, `document.get`: a document's versions, read-only.
+/// `crm.stage_history`, `crm.payments`: the recorded changes and payments.
+/// `crm.first_contact.prepare`: a prepared message for a person, read-only.
 const READS: &[&str] = &[
     "appointment.find_slots",
     "appointment.day",
+    "appointment.hours.get",
     "crm.outreach.check",
+    #[cfg(feature = "leads")]
+    "lead.followup.check",
     "job.list",
     "engine.workflow.list",
     "document.history",
     "document.get",
+    // The caller's own access keys, read-only (a build with the `mcp` feature).
+    #[cfg(feature = "mcp")]
+    "mcp.key.list",
+    "crm.stage_history",
+    "crm.payments",
+    "crm.first_contact.prepare",
 ];
 
 /// Commands allowed to call a provider, and the one call each may make.
@@ -559,6 +572,8 @@ fn sample(type_: &str, n: u32) -> Value {
         "crm_outreach_draft" => json!({"opportunity": "k1-opp", "asset_tag": "k1-asset-1",
             "body": format!("پیام {n}")}),
         "crm_outreach_settings" => json!({"daily_cap": 10 + n}),
+        "crm_site_audit" => json!({"business": "k1-biz", "score": 10 + n,
+            "checked_at": format!("2026-12-1{n}T08:00:00Z")}),
         "fleet_customer_site" => json!({"site_id": format!("site-{n}"), "host_id": "host-1",
             "business_id": "k1-biz", "brand": "karbaft", "domain": format!("site{n}.example.ir")}),
         "fleet_site_request" => json!({"site": format!("k1-site-{n}"), "pack": "professional",
@@ -766,6 +781,16 @@ async fn run_owner(w: &World, cmd: &str, input: Value) -> Value {
         .unwrap_or_else(|e| panic!("{cmd}: {e:?}"))
 }
 
+/// One found business with the look at its site, as `crm.prospect.file` takes it.
+fn found_business(source_ref: &str) -> Value {
+    json!({"business": {"name": "کلینیک تازه", "city": "شیراز", "source": "osm",
+                        "website": "https://tazeh.example.ir", "source_ref": source_ref},
+           // Every field, and a time of today: an old look is not a look.
+           "audit": {"status": "ok", "https": true, "mobile": false, "booking": false,
+                     "contact": false, "checked_at": chrono::Utc::now().to_rfc3339()},
+           "campaign": "scout:dental:shiraz", "asset_tag": "k1-msg"})
+}
+
 /// A fresh outreach draft on `k1-opp` (setup); returns its id.
 async fn outreach_draft(w: &World, channel: &str) -> String {
     outreach_parents(w).await;
@@ -811,6 +836,17 @@ async fn create(w: &World, type_: &str) -> String {
         .await
         .unwrap_or_else(|e| panic!("creating a {type_}: {e:?}"));
     out["id"].as_str().unwrap().to_owned()
+}
+
+/// A lead that still waits for a follow-up: new, and its form had the
+/// consent tick (setup); returns its id.
+async fn waiting_lead(w: &World) -> String {
+    let mut data = sample("lead", 1);
+    data["consent"] = json!(true);
+    run_owner(w, "lead.create", json!({ "data": data })).await["id"]
+        .as_str()
+        .unwrap()
+        .to_owned()
 }
 
 /// A page saved twice (versions 1 and 2), made by the owner (setup).
@@ -964,6 +1000,16 @@ async fn prepare(w: &World, name: &str) -> Value {
         }
         "appointment.find_slots" => json!({}),
         "appointment.day" => json!({"date": "2026-12-12"}),
+        "appointment.hours.get" => {
+            appointment_clinic(w).await;
+            json!({})
+        }
+        // New weekly hours for the clinic's doctor.
+        "appointment.hours.set" => {
+            let c = appointment_clinic(w).await;
+            json!({"provider": c.provider, "days": ["sat", "mon"],
+                   "ranges": [{"start": "16:00", "end": "20:00"}]})
+        }
         // A staff booking into a free slot of its own clinic.
         "appointment.book" => {
             let c = appointment_clinic(w).await;
@@ -1168,6 +1214,52 @@ async fn prepare(w: &World, name: &str) -> Value {
             crm_parents(w).await;
             json!({"opportunity": "k1-opp", "value_rial": 1_000_000})
         }
+        // Marks `k1-opp` not suitable and its business rejected (two entity writes).
+        "crm.next_step.set" => {
+            crm_parents(w).await;
+            json!({"opportunity": "k1-opp", "step": "not_suitable", "reason": "تعطیل شده"})
+        }
+        // A first contact needs a chosen step and a text for the trade.
+        "crm.first_contact.prepare" | "crm.first_contact.sent" => {
+            crm_parents(w).await;
+            run_owner(
+                w,
+                "crm.next_step.set",
+                json!({"opportunity": "k1-opp", "step": "look_at_site"}),
+            )
+            .await;
+            run_owner(
+                w,
+                "crm_growth_asset.create",
+                json!({"data": {"kind": "message", "title": "اولین تماس",
+                                "tag": "first-general", "body": "سلام {business}"}}),
+            )
+            .await;
+            if name == "crm.first_contact.prepare" {
+                json!({"opportunity": "k1-opp"})
+            } else {
+                json!({"opportunity": "k1-opp", "way": "phone", "text": "سلام",
+                       "follow_up": "2099-01-01T05:30:00Z"})
+            }
+        }
+        "crm.first_contact.starters" => json!({}),
+        "crm.stage_history" | "crm.payments" => json!({}),
+        "crm.payment.record" => {
+            crm_parents(w).await;
+            json!({"opportunity": "k1-opp", "amount_rial": 1_000_000,
+                   "paid_on": "2026-12-01", "reference": "k1-ref-1"})
+        }
+        "crm.payment.void" => {
+            crm_parents(w).await;
+            run_owner(
+                w,
+                "crm.payment.record",
+                json!({"opportunity": "k1-opp", "amount_rial": 1_000_000,
+                       "paid_on": "2026-12-01", "reference": "k1-ref-2"}),
+            )
+            .await;
+            json!({"id": 1, "reason": "k1"})
+        }
         // An opportunity with a demo attached; opening its link notes `link_opened`.
         "crm.demo_link.open" => {
             crm_parents(w).await;
@@ -1191,6 +1283,16 @@ async fn prepare(w: &World, name: &str) -> Value {
         }
         // Read only (listed in READS).
         "crm.outreach.check" => json!({"id": outreach_draft(w, "bale").await}),
+        // The lead follow-up (package F). The look a day later: one
+        // run-once job for the engine and one event, in one transaction.
+        "lead.followup.due" => json!({"entity_type": "lead",
+            "entity_id": waiting_lead(w).await, "event": "lead.created",
+            "at": "2026-12-22T09:00:00Z"}),
+        // Read only (listed in READS).
+        "lead.followup.check" => json!({"id": waiting_lead(w).await}),
+        // The approved message: one SMS in the outbox, the lead marked.
+        "lead.followup.send" => json!({"id": waiting_lead(w).await,
+            "body": "سلام، برای هماهنگی به همین پیام پاسخ دهید."}),
         // A bale draft: approving it enqueues one message and logs outreach_sent.
         "crm.outreach.approve" => {
             json!({"id": outreach_draft(w, "bale").await, "version": 1})
@@ -1222,6 +1324,16 @@ async fn prepare(w: &World, name: &str) -> Value {
         // Erases a draft (sealed delete) and notes the erase on `k1-opp`.
         "crm.outreach.erase" => json!({"id": outreach_draft(w, "bale").await}),
         "crm.outreach.settings_set" => json!({"daily_cap": 5}),
+        // A found business with a weak site: the business, a deal, the
+        // audit and a first message drafted from the approved asset.
+        "crm.prospect.file" => {
+            outreach_parents(w).await;
+            found_business("osm:node/901")
+        }
+        "crm.import" => {
+            outreach_parents(w).await;
+            json!({"prospects": [found_business("osm:node/902")]})
+        }
         // A manual message sent on `k1-opp` whose follow-up is past due:
         // the pulse drafts the follow-up and moves the date.
         "crm.pulse.run" => {
@@ -1281,6 +1393,19 @@ async fn prepare(w: &World, name: &str) -> Value {
             )
             .await;
             json!({})
+        }
+        // The MCP door's keys (#459), in a build with the `mcp` feature.
+        "mcp.key.create" => json!({"label": "k1"}),
+        "mcp.key.list" => json!({}),
+        "mcp.key.revoke" => {
+            let key = run_owner(w, "mcp.key.create", json!({"label": "k1"})).await;
+            json!({"id": key["id"]})
+        }
+        // The owner holds a key and their password changes after it was made.
+        "mcp.key.revoke_for_user" => {
+            run_owner(w, "mcp.key.create", json!({"label": "k1"})).await;
+            json!({"entity_type": "user", "entity_id": "owner-1",
+                   "event": "user.password_changed", "at": "2999-01-01T00:00:00.000Z"})
         }
         "wallet.topup_request" => json!({"amount_rial": 100_000}),
         "modules.set_enabled" => json!({"module": "faq", "enabled": false}),
@@ -1883,6 +2008,9 @@ const CAUSE_NOT_APPLICABLE: &[&str] = &[
     "shop_product.read",
     #[cfg(feature = "shop")]
     "shop_product.find",
+    // The CRM's reads of its own side tables: they write nothing at all.
+    "crm.payments",
+    "crm.stage_history",
     // Read only; writes its audit event and nothing else.
     "engine.approval.list",
     // Read only; writes its audit event and nothing else.
@@ -1905,8 +2033,21 @@ const CAUSE_NOT_APPLICABLE: &[&str] = &[
     "appointment.day",
     #[cfg(feature = "appointments")]
     "appointment.find_slots",
+    #[cfg(feature = "appointments")]
+    "appointment.hours.get",
+    // Read only on a snapshot; writes nothing (listed in READS).
+    // Read only; writes nothing (listed in READS).
+    "crm.first_contact.prepare",
     // Read only on a snapshot; writes nothing (listed in READS).
     "crm.outreach.check",
+    // Read only; writes nothing (listed in READS).
+    #[cfg(feature = "leads")]
+    "lead.followup.check",
+    // Not read only: schedules one run-once job (job_once, classed as
+    // infrastructure) and appends its events, so the probe sees no business
+    // change. The cause is unchecked here.
+    #[cfg(feature = "leads")]
+    "lead.followup.due",
     // Not read only: requeues an outbox row, a table classed as infrastructure
     // (INFRASTRUCTURE), so the probe cannot see it. The cause is unchecked.
     "outbox.retry",
@@ -1919,6 +2060,8 @@ const CAUSE_NOT_APPLICABLE: &[&str] = &[
     "engine.workflow.list",
     "document.history",
     "document.get",
+    #[cfg(feature = "mcp")]
+    "mcp.key.list",
     // Not read only: sets a flag in job_state, classed as infrastructure, and
     // appends its event, so the probe sees no business change.
     "job.pause",

@@ -1,15 +1,27 @@
-{#- The licence list (module licenses, ADR 0026). `data`: licenses, page, pages, total, prev, next. A site overrides it with theme/licenses/list.html. -#}
+{#- The licence finder (module licenses, ADR 0026). `data`: licenses (id, title, issuer, sector, sector_name, requirements, days, offline), total, catalogue, page, pages, prev_href, next_href, the view (q, sector, who, speed, offline, filtered) and sectors (slug, name, count). The whole view is in the address: no script. Each card has a box to tick; the ticked ones go to /licenses/compare. A site overrides it with theme/licenses/list.html. -#}
 {% extends "base.html" %}
-{% block title %}مجوزها{% if data.page > 1 %} · صفحهٔ {{ data.page|fa_digits }}{% endif %} · {{ site.name }}{% endblock %}
+{% block title %}{% if data.q %}{{ data.q }} · {% endif %}مجوزها{% if data.page > 1 %} · صفحهٔ {{ data.page|fa_digits }}{% endif %} · {{ site.name }}{% endblock %}
 {% block content %}
 <h1>مجوزها</h1>
-<p class="muted">{{ data.total|fa_digits }} مجوز</p>
+<form class="lead" method="get" action="/licenses" role="search">
+<label>جست‌وجوی مجوز<input type="search" name="q" value="{{ data.q }}" maxlength="80" placeholder="مثلاً: رستوران"></label>
+<label>بخش<select name="sector"><option value="">همهٔ بخش‌ها</option>{% for s in data.sectors %}<option value="{{ s.slug }}"{% if s.slug == data.sector %} selected{% endif %}>{{ s.name }} ({{ s.count|fa_digits }})</option>{% endfor %}</select></label>
+<label>متقاضی<select name="who"><option value="">فرقی ندارد</option><option value="person"{% if data.who == "person" %} selected{% endif %}>شخص حقیقی</option><option value="company"{% if data.who == "company" %} selected{% endif %}>شرکت</option><option value="foreign"{% if data.who == "foreign" %} selected{% endif %}>اتباع خارجی</option></select></label>
+<label>زمان صدور<select name="speed"><option value="">فرقی ندارد</option><option value="fast"{% if data.speed == "fast" %} selected{% endif %}>تا ۷ روز کاری</option><option value="mid"{% if data.speed == "mid" %} selected{% endif %}>۸ تا ۳۰ روز</option><option value="slow"{% if data.speed == "slow" %} selected{% endif %}>بیش از ۳۰ روز</option></select></label>
+<label>استعلام<select name="offline"><option value="">فرقی ندارد</option><option value="none"{% if data.offline == "none" %} selected{% endif %}>همه استعلام‌ها برخط</option><option value="some"{% if data.offline == "some" %} selected{% endif %}>استعلام غیربرخط دارد</option></select></label>
+<button type="submit">نمایش</button>
+</form>
+<p class="muted">{% if data.filtered %}{{ data.total|fa_digits }} مجوز از {{ data.catalogue|fa_digits }} · <a href="/licenses">همهٔ مجوزها</a>{% else %}{{ data.total|fa_digits }} مجوز{% endif %}</p>
+{% if data.total == 0 %}<p>مجوزی با این مشخصات پیدا نشد. واژهٔ دیگری بنویسید یا یکی از فیلترها را بردارید.</p>{% endif %}
+<form method="get" action="/licenses/compare">
 <ul class="plain-list">{% for l in data.licenses %}
-<li class="card"><a href="/licenses/{{ l.id }}"><strong>{{ l.title }}</strong></a>{% if l.issuer %}<p class="muted">{{ l.issuer }}</p>{% endif %}</li>
+<li class="card"><a href="/licenses/{{ l.id }}"><strong>{{ l.title }}</strong></a>{% if l.issuer %}<p class="muted">{{ l.issuer }}</p>{% endif %}<p class="muted">{{ l.sector_name }}{% if l.requirements is not none %} · {{ l.requirements|fa_digits }} پیش‌نیاز{% endif %}{% if l.days %} · {{ l.days|fa_digits }} روز کاری{% endif %}{% if l.offline %} · استعلام غیربرخط دارد{% endif %}</p><label><input type="checkbox" name="c.{{ loop.index }}" value="{{ l.id }}" aria-label="مقایسه: {{ l.title }}"> مقایسه</label></li>
 {% endfor %}</ul>
+{% if data.licenses|length > 1 %}<p><button type="submit">مقایسهٔ مجوزهای تیک‌خورده (تا ۳ مجوز)</button></p>{% endif %}
+</form>
 <nav aria-label="صفحه‌ها">
-{% if data.prev %}<a class="btn btn-quiet" rel="prev" href="/licenses?page={{ data.prev }}">قبلی</a>{% endif %}
+{% if data.prev_href %}<a class="btn btn-quiet" rel="prev" href="{{ data.prev_href|safe_url }}">قبلی</a>{% endif %}
 <span>صفحهٔ {{ data.page|fa_digits }} از {{ data.pages|fa_digits }}</span>
-{% if data.next %}<a class="btn btn-quiet" rel="next" href="/licenses?page={{ data.next }}">بعدی</a>{% endif %}
+{% if data.next_href %}<a class="btn btn-quiet" rel="next" href="{{ data.next_href|safe_url }}">بعدی</a>{% endif %}
 </nav>
 {% endblock %}

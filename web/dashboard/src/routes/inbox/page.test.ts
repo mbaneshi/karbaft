@@ -161,6 +161,16 @@ describe('the inbox page', () => {
 		expect(screen.getByText(CRM.recipientManual)).toBeInTheDocument();
 	});
 
+	it('a_message_about_their_site_links_to_it', async () => {
+		vi.mocked(inbox).mockResolvedValue({ items: [draft], failed: [] });
+		vi.mocked(checkOutreach).mockResolvedValue(check({ site: 'https://clinic.test' }));
+		render(Page);
+		const link = await screen.findByRole('link', { name: CRM.openSite });
+		expect(link).toHaveAttribute('href', 'https://clinic.test');
+		expect(link).toHaveAttribute('target', '_blank');
+		expect(screen.getByText(`${CRM.openSiteFirst}:`)).toBeInTheDocument();
+	});
+
 	it('a_draft_that_would_be_refused_says_why_and_offers_no_approve', async () => {
 		vi.mocked(inbox).mockResolvedValue({ items: [draft], failed: [] });
 		vi.mocked(checkOutreach).mockResolvedValue(check({ ok: false, code: 'quiet_hours' }));

@@ -1,0 +1,14 @@
+{#- The sectors (module licenses, ADR 0026). `data`: sectors (slug, name, count, href, median_days), total. A site overrides it with theme/licenses/sectors.html. -#}
+{% extends "base.html" %}
+{% block title %}بخش‌ها · {{ site.name }}{% endblock %}
+{% block content %}
+<h1>مجوزهای کسب‌وکار به تفکیک بخش</h1>
+<p class="muted">تعداد انواع مجوز در هر بخش و میانهٔ زمان صدور اعلام‌شده. {{ data.total|fa_digits }} مجوز در {{ data.sectors|length|fa_digits }} بخش.</p>
+<div class="prose" style="overflow-x:auto"><table>
+<thead><tr><th scope="col">بخش</th><th scope="col">تعداد مجوز</th><th scope="col">میانهٔ زمان صدور (روز کاری)</th></tr></thead>
+<tbody>{% for s in data.sectors %}
+<tr><th scope="row"><a href="{{ s.href|safe_url }}">{{ s.name }}</a></th><td>{{ s.count|fa_digits }}</td><td>{% if s.median_days is not none %}{{ s.median_days|fa_digits }}{% else %}—{% endif %}</td></tr>
+{% endfor %}</tbody>
+</table></div>
+<p><a class="btn btn-quiet" href="/licenses">جست‌وجو در همهٔ مجوزها</a></p>
+{% endblock %}

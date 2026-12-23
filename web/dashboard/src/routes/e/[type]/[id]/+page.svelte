@@ -2,6 +2,12 @@
 	import { goto } from '$app/navigation';
 	import { base } from '$app/paths';
 	import { page } from '$app/state';
+	import { openingWay, publicPath, rememberWay, rememberedWay, type EditorWay } from '$lib/editorWay';
+	import { me } from '$lib/api/auth';
+	import { siteInfo } from '$lib/api/site';
+	import { allowed } from '$lib/menu';
+	import Dialog from '$lib/components/Dialog.svelte';
+	import { PUBLISH } from '$lib/messages/publish';
 	import { createEntity, deleteEntity, getEntity, listEntities, revisions as fetchRevisions, updateEntity } from '$lib/api/entities';
 	import { modules } from '$lib/api/modules';
 	import { runCommand } from '$lib/api/commands';
@@ -35,8 +41,9 @@
 	 * confirmation dialog, and the version history with restore.
 	 *
 	 * A saved page has two ways in (spec 2026-12-20-conversation-first-editor-design.md):
-	 * «گفت‌وگو» first, the assistant with this page as its context, and «فرم»
-	 * second. A turn that proposes a change shows that changeset's preview where
+	 * «گفت‌وگو», the assistant with this page as its context, and «فرم». It
+	 * opens on the chat only where the assistant can answer on this site
+	 * (`assistant` of `/v1/site/info`), and a person's last choice wins. A turn that proposes a change shows that changeset's preview where
 	 * the draft preview was, with approve and reject beside it; after approval
 	 * the form and the preview reload from the saved page.
 	 */
@@ -60,7 +67,20 @@
 	const formDirty = $derived(restored || (live !== null && liveBase !== null && JSON.stringify(live) !== liveBase));
 	let sheet = $state(false);
 	/** Which way in is shown; both stay mounted so typing in the form survives a switch. */
-	let way = $state<'talk' | 'form'>('talk');
+	let way = $state<EditorWay>('form');
+	/** The assistant can answer on this site. */
+	let assistant = $state(false);
+	let perms = $state<string[]>([]);
+	/** The mounted form, for the header's publish button. */
+	let form = $state<{ saveWith: (patch: Record<string, unknown>) => Promise<boolean> }>();
+	let publishing = $state(false);
+	let unpublishAsk = $state(false);
+	/** Set after publishing from the header: the notice with the public address. */
+	let justPublished = $state<{ path: string | null } | null>(null);
+	function choose(next: EditorWay) {
+		way = next;
+		rememberWay(next);
+	}
 	/** The assistant's pending proposal for this page, shown instead of the draft preview. */
 	let proposal = $state<ChangesetView | null>(null);
 	const media = typeof matchMedia === 'function' ? matchMedia('(min-width: 64rem)') : null;
@@ -82,7 +102,11 @@
 		restored = false;
 		history = [];
 		info = null;
+		justPublished = null;
 		try {
+			// Neither is needed to edit: without them the form opens and no publish button shows.
+			const site = isNew || type !== 'page' ? Promise.resolve(null) : siteInfo().catch(() => null);
+			const user = isNew ? Promise.resolve(null) : me().catch(() => null);
 			const mods = (await modules()).filter((m) => m.enabled);
 			let found = mods.flatMap((m) => m.entities).find((e) => e.type === type) ?? null;
 			if (found && (type === 'service' || type === 'provider') && mods.some((m) => m.id === 'appointments' && m.entities.includes(found!))) {
@@ -108,6 +132,9 @@
 			journal.reset(docOf(saved));
 			formKey++;
 			liveBase = null;
+			assistant = (await site)?.assistant === true;
+			perms = (await user)?.perms ?? [];
+			way = openingWay(assistant, rememberedWay());
 			info = found;
 		} catch (e) {
 			failure = e instanceof Problem ? problemMessage(e) : NETWORK_ERROR;
@@ -221,6 +248,47 @@
 	}
 
 	/** Loads a revision into the form, unsaved; the version check still applies on save. */
+	/**
+	 * «انتشار»: with nothing unsaved, the saved record with only `published`
+	 * changed; with unsaved changes, the form saved with `published` on.
+	 */
+	async function publish() {
+		if (publishing) return;
+		publishing = true;
+		try {
+			if (formDirty) {
+				if (!(await form?.saveWith({ published: true }))) {
+					way = 'form'; // the field errors are there
+					return;
+				}
+			} else if (!(await setPublished(true))) return;
+			justPublished = { path: publicPath(type, saved) };
+		} finally {
+			publishing = false;
+		}
+	}
+
+	async function unpublish() {
+		unpublishAsk = false;
+		if (publishing) return;
+		publishing = true;
+		justPublished = null;
+		if (await setPublished(false)) toasts.show(PUBLISH.unpublished, 'success');
+		publishing = false;
+	}
+
+	async function setPublished(published: boolean): Promise<boolean> {
+		try {
+			await run('update', { id, version, data: { ...saved, published } });
+			await reloadSaved();
+			return true;
+		} catch (e) {
+			const problem = e instanceof Problem ? e : null;
+			toasts.show(problem ? problemMessage(problem) : NETWORK_ERROR, 'danger');
+			return false;
+		}
+	}
+
 	function restore(data: Record<string, unknown>) {
 		draftStart = structuredClone($state.snapshot(data));
 		restored = true;
@@ -244,6 +312,8 @@
 	/** Conversation-first editing: a saved page of the site. */
 	const talkable = $derived(type === 'page' && !isNew);
 	const hasPublished = $derived(info?.schema?.properties?.published?.type === 'boolean');
+	/** The server checks again; this only decides whether the button is offered. */
+	const canPublish = $derived(hasPublished && !isNew && allowed(perms, `${type}:write`));
 </script>
 
 {#if failure}
@@ -257,37 +327,69 @@
 			{#if hasPublished && !isNew}
 				{#if saved.published === true}<Badge tone="success">{ENTITIES.published}</Badge>{:else}<Badge>{ENTITIES.draft}</Badge>{/if}
 			{/if}
+			{#if canPublish}
+				{#if saved.published === true}
+					<Button variant="quiet" disabled={publishing || formDirty} onclick={() => (unpublishAsk = true)}>{PUBLISH.unpublish}</Button>
+					{#if formDirty}<span class="hint">{PUBLISH.saveFirst}</span>{/if}
+				{:else}
+					<Button variant="primary" disabled={publishing} onclick={publish}>{formDirty ? PUBLISH.saveAndPublish : PUBLISH.publish}</Button>
+				{/if}
+			{/if}
 			<Link href={listHref}>{ENTITIES.back(info!.label_plural)}</Link>
 		{/snippet}
 	</PageHeader>
+
+	{#if justPublished}
+		<p class="notice" role="status">
+			{PUBLISH.published}
+			{#if justPublished.path}<a href={justPublished.path} target="_blank" rel="noopener">{PUBLISH.see}</a>{/if}
+		</p>
+	{/if}
+	{#if canPublish}
+		<Dialog bind:open={unpublishAsk} title={PUBLISH.confirmTitle} description={PUBLISH.confirmText}>
+			{#snippet actions()}
+				<Button onclick={() => (unpublishAsk = false)}>{PUBLISH.keep}</Button>
+				<Button variant="danger" onclick={unpublish}>{PUBLISH.unpublish}</Button>
+			{/snippet}
+		</Dialog>
+	{/if}
 
 	<div class="layout" class:composer={type === 'page' && wide}>
 		<section class="card form">
 			{#if talkable}
 				<div class="ways" role="group" aria-label={PAGE_CONVERSATION.ways}>
-					<button type="button" aria-pressed={way === 'talk'} onclick={() => (way = 'talk')}>{PAGE_CONVERSATION.talk}</button>
-					<button type="button" aria-pressed={way === 'form'} onclick={() => (way = 'form')}>{PAGE_CONVERSATION.form}</button>
+					<button type="button" aria-pressed={way === 'talk'} onclick={() => choose('talk')}>{PAGE_CONVERSATION.talk}</button>
+					<button type="button" aria-pressed={way === 'form'} onclick={() => choose('form')}>{PAGE_CONVERSATION.form}</button>
 				</div>
 				<div class="talk" hidden={way !== 'talk'}>
-					<p class="intro">{PAGE_CONVERSATION.intro}</p>
-					<Conversation
-						idPrefix="page-talk"
-						variant="panel"
-						storageKey="page.conversation.{id}"
-						context={{ type: 'page', id }}
-						examples={PAGE_EXAMPLES}
-						{onproposal}
-					/>
+					{#if assistant}
+						<p class="intro">{PAGE_CONVERSATION.intro}</p>
+						<Conversation
+							idPrefix="page-talk"
+							variant="panel"
+							storageKey="page.conversation.{id}"
+							context={{ type: 'page', id }}
+							examples={PAGE_EXAMPLES}
+							{onproposal}
+						/>
+					{:else}
+						<p class="intro">{PAGE_CONVERSATION.notSetUp}</p>
+						{#if allowed(perms, 'settings:write')}
+							<p><Link href="{base}/settings/ai">{PAGE_CONVERSATION.aiSettings}</Link></p>
+						{/if}
+					{/if}
 				</div>
 			{/if}
 			<div class="form-way" hidden={talkable && way !== 'form'}>
 			{#if restored}<p class="notice" role="status">{ENTITIES.restoredNotice}</p>{/if}
 			{#key formKey}
 				<EntityForm
+					bind:this={form}
 					{entity}
 					id={isNew ? undefined : id}
 					{version}
 					value={draftStart}
+					unsaved={restored}
 					{title}
 					{run}
 					idPrefix=""
@@ -308,7 +410,7 @@
 				{#if proposal}
 					<ProposalPreview changeset={proposal} pageId={id} {ondecided} />
 				{:else}
-					<PagePreview draft={previewDraft} />
+					<PagePreview draft={previewDraft} blocks={info.schema?.properties?.doc?.['x-blocks']} />
 				{/if}
 				{#if !isNew}{@render historyPanel()}{/if}
 			</div>
@@ -335,7 +437,7 @@
 					}}
 				/>
 			{:else}
-				<PagePreview draft={previewDraft} />
+				<PagePreview draft={previewDraft} blocks={info.schema?.properties?.doc?.['x-blocks']} />
 			{/if}
 		</Sheet>
 	{/if}
@@ -415,6 +517,9 @@
 	}
 	.intro {
 		margin: 0;
+		color: var(--color-text-muted);
+	}
+	.hint {
 		color: var(--color-text-muted);
 	}
 	.notice {

@@ -9,7 +9,8 @@
 # into a root-only work directory (so the agent sees `queued` until the state
 # file exists), checked with lstat there (regular file, the agent's, one name
 # besides ours, size cap), copied byte-capped, and only the copy is parsed,
-# one fixed pattern per key. The vars file (business name, city) is never
+# one fixed pattern per key. The vars file (business name, city and the
+# client's other details, free text) is never
 # parsed here: its bytes are copied and handed to `karb pack apply --vars`
 # as a systemd credential of the site's own process.
 #
@@ -48,7 +49,10 @@ export LC_ALL=C
 
 readonly SPOOL=$BASE/jobs STATE=$BASE/state RESULTS=$BASE/results
 readonly PROVISIONED=$BASE/provisioned LOCK=$BASE/runner.lock WORK=$BASE/runner
-readonly HISTORY=$BASE/runner/history
+readonly HISTORY=$BASE/runner/history RELINKS=$BASE/runner/relinks
+# Setup links one site may be sent in a day, unless ctl.env sets
+# RELINK_MAX_PER_SITE_PER_DAY.
+readonly RELINK_DEFAULT_PER_DAY=3
 
 log() { echo "karb-job-runner: $*" >&2; }
 fatal() { log "$1"; exit "$2"; }
@@ -98,7 +102,7 @@ agent_ids() {
 
 # --- ctl.env: only our keys, each with its own pattern; never sourced ----------
 declare -A CFG=()
-readonly KEYS='TRAEFIK_DYNAMIC PAUSED_URL PROVISION_ZONE PROVISION_PORT_MIN PROVISION_PORT_MAX PROVISION_MAX_SITES PROVISION_MIN_FREE_MB PROVISION_MAX_JOBS_PER_HOUR PROVISION_MAX_JOBS_PER_DAY SPOOL_MAX_FILES PACKS_DIR RELEASES_DIR'
+readonly KEYS='TRAEFIK_DYNAMIC PAUSED_URL PROVISION_ZONE PROVISION_PORT_MIN PROVISION_PORT_MAX PROVISION_MAX_SITES PROVISION_MIN_FREE_MB PROVISION_MAX_JOBS_PER_HOUR PROVISION_MAX_JOBS_PER_DAY RELINK_MAX_PER_SITE_PER_DAY SPOOL_MAX_FILES PACKS_DIR RELEASES_DIR'
 valid_value() {
 	local k=$1 v=$2
 	case $k in
@@ -122,8 +126,9 @@ read_config() {
 		CFG[$k]=$v
 	done <"$f"
 	for k in $KEYS; do
-		[[ $k == TRAEFIK_DYNAMIC || -n ${CFG[$k]+x} ]] || fatal "ctl.env: $k is missing" 4
+		[[ $k == TRAEFIK_DYNAMIC || $k == RELINK_MAX_PER_SITE_PER_DAY || -n ${CFG[$k]+x} ]] || fatal "ctl.env: $k is missing" 4
 	done
+	[[ -n ${CFG[RELINK_MAX_PER_SITE_PER_DAY]+x} ]] || CFG[RELINK_MAX_PER_SITE_PER_DAY]=$RELINK_DEFAULT_PER_DAY
 	((CFG[PROVISION_PORT_MIN] >= 1024 && CFG[PROVISION_PORT_MIN] <= CFG[PROVISION_PORT_MAX] && CFG[PROVISION_PORT_MAX] <= 65535)) ||
 		fatal 'ctl.env: bad port range' 4
 	return 0
@@ -178,7 +183,7 @@ check_taken() {
 	return 0
 }
 
-VERB='' SITE='' PACK='' RELEASE=''
+VERB='' SITE='' PACK='' RELEASE='' LOOK=''
 # Strict: fixed key order, one pattern per value, nothing else.
 parse_job() { # parse_job <copy> <id>
 	local f=$1 id=$2 lines n bad
@@ -187,9 +192,9 @@ parse_job() { # parse_job <copy> <id>
 	[[ -s $f && $(tail -c 1 "$f" | wc -l) == 1 ]] || { refuse 'no final newline'; return 1; }
 	mapfile -t lines <"$f"
 	n=${#lines[@]}
-	((n >= 3 && n <= 5)) || { refuse 'wrong number of lines'; return 1; }
+	((n >= 3 && n <= 6)) || { refuse 'wrong number of lines'; return 1; }
 	[[ ${lines[0]} =~ ^id=([0-9a-f]{32})$ && ${BASH_REMATCH[1]} == "$id" ]] || { refuse 'bad id line'; return 1; }
-	[[ ${lines[1]} =~ ^verb=(provision|suspend|resume)$ ]] || { refuse 'bad verb line'; return 1; }
+	[[ ${lines[1]} =~ ^verb=(provision|suspend|resume|relink)$ ]] || { refuse 'bad verb line'; return 1; }
 	VERB=${BASH_REMATCH[1]}
 	[[ ${lines[2]} =~ ^site=([a-z][a-z0-9-]{2,30})$ ]] || { refuse 'bad site line'; return 1; }
 	SITE=${BASH_REMATCH[1]}
@@ -200,10 +205,20 @@ parse_job() { # parse_job <copy> <id>
 	((n >= 4)) || { refuse 'no pack line'; return 1; }
 	[[ ${lines[3]} =~ ^pack=([a-z][a-z0-9-]{1,30})$ ]] || { refuse 'bad pack line'; return 1; }
 	PACK=${BASH_REMATCH[1]}
-	if ((n == 5)); then
-		[[ ${lines[4]} =~ ^release=([a-z0-9][a-z0-9.-]{0,31})$ ]] || { refuse 'bad release line'; return 1; }
+	# Then `release` and `look`, each only when the request named one, in
+	# that order.
+	local i=4
+	if ((i < n)) && [[ ${lines[i]} == release=* ]]; then
+		[[ ${lines[i]} =~ ^release=([a-z0-9][a-z0-9.-]{0,31})$ ]] || { refuse 'bad release line'; return 1; }
 		RELEASE=${BASH_REMATCH[1]}
+		((i += 1))
 	fi
+	if ((i < n)) && [[ ${lines[i]} == look=* ]]; then
+		[[ ${lines[i]} =~ ^look=([a-z][a-z0-9-]{1,30})$ && ${BASH_REMATCH[1]} != default ]] || { refuse 'bad look line'; return 1; }
+		LOOK=${BASH_REMATCH[1]}
+		((i += 1))
+	fi
+	((i == n)) || { refuse 'a line that is neither release nor look, or out of order'; return 1; }
 	return 0
 }
 
@@ -233,6 +248,11 @@ jobs_since() { # jobs_since <seconds>: provisions started in that window
 	awk -v t=$(($(date +%s) - $1)) '$1 > t' "$HISTORY" | wc -l
 }
 
+relinks_today() { # relinks_today <site>: setup links issued for it in 24 hours
+	[[ -f $RELINKS ]] || { echo 0; return; }
+	awk -v t=$(($(date +%s) - 86400)) -v s="$1" '$1 > t && $2 == s' "$RELINKS" | wc -l
+}
+
 release_binary() {
 	local ptr m t u mode
 	ptr=$R${CFG[RELEASES_DIR]}/${RELEASE:-new-sites}
@@ -256,7 +276,7 @@ route_dir_ok() {
 readonly NO_ROUTE_DIR='TRAEFIK_DYNAMIC is missing or not writable from the runner (under /home? see deploy/README.md, job runner)'
 
 preflight_provision() {
-	local avail
+	local avail looks
 	reserved "$SITE" && { refuse 'reserved name'; return 1; }
 	grep -qxF -- "$SITE" < <(inventory_sites) && { refuse 'name in the inventory'; return 1; }
 	is_provisioned "$SITE" && { refuse 'name already provisioned'; return 1; }
@@ -268,6 +288,12 @@ preflight_provision() {
 	fi
 	[[ -d $R${CFG[PACKS_DIR]}/$PACK && -f $R${CFG[PACKS_DIR]}/$PACK/pack.json ]] || { refuse 'unknown pack'; return 1; }
 	release_binary || { refuse 'unknown release'; return 1; }
+	# The look is asked of the pack itself, by the release that will apply
+	# it, before a name or a port is taken.
+	if [[ -n $LOOK ]]; then
+		looks=$(ctl pack-looks "$BINARY" "$R${CFG[PACKS_DIR]}/$PACK" 2>/dev/null) || { refuse 'the looks of this pack could not be read'; return 1; }
+		grep -qxF -- "$LOOK" <<<"$looks" || { refuse 'a look this pack does not have'; return 1; }
+	fi
 	(($(inventory_sites | wc -l) < CFG[PROVISION_MAX_SITES])) || { refuse 'host full'; return 1; }
 	free_port || { refuse 'no free port'; return 1; }
 	avail=$(df -Pm -- "$DISK_PATH" | awk 'NR == 2 { print $4 }')
@@ -305,7 +331,7 @@ do_provision() {
 		return
 	fi
 	step "$id" provisioned
-	if ! ctl pack-apply "$site" "$R${CFG[PACKS_DIR]}/$PACK" "$jd/vars" >&2; then
+	if ! ctl pack-apply "$site" "$R${CFG[PACKS_DIR]}/$PACK" "$jd/vars" ${LOOK:+"$LOOK"} >&2; then
 		rm -f -- "$jd/vars"
 		ctl suspend "$site" >&2 || true
 		fail "$id" pack_applied
@@ -336,6 +362,34 @@ do_provision() {
 	log "job $id: $site ready"
 }
 
+# A new setup link for the owner of a site the runner made (#355): for an
+# owner whose link SMS never arrived. The site replaces the unused link and
+# refuses (exit 3) an owner who already signed in. The token takes the same
+# path as in do_provision.
+do_relink() {
+	local id=$1 jd=$WORK/$1 rc=0
+	echo "$(date +%s) $SITE" >>"$RELINKS"
+	ctl exec "$SITE" -- user setup-link --config "/etc/karb/$SITE.toml" owner >"$jd/token" || rc=$?
+	if ((rc == 3)); then
+		rm -rf --one-file-system -- "$jd"
+		write_state "$id" "$VERB" owner_active
+		log "job $id: $SITE: the owner has already signed in; no link issued"
+		return
+	fi
+	if ((rc != 0)) || ! token_ok "$jd/token"; then
+		rm -rf --one-file-system -- "$jd"
+		write_state "$id" "$VERB" link_issued
+		log "job $id: relink $SITE failed"
+		return
+	fi
+	chown "$AGENT_UID:$AGENT_GID" "$jd/token"
+	chmod 0600 "$jd/token"
+	mv -f -T -- "$jd/token" "$RESULTS/$id.token"
+	step "$id" link_issued
+	rm -rf --one-file-system -- "$jd"
+	log "job $id: $SITE link issued"
+}
+
 do_site_verb() { # suspend or resume a site the runner made
 	local id=$1 done_step
 	if [[ $VERB == suspend ]]; then done_step=suspended; else done_step=resumed; fi
@@ -351,7 +405,7 @@ do_site_verb() { # suspend or resume a site the runner made
 # --- one job -----------------------------------------------------------------------
 process() {
 	local id=$1 jd=$WORK/$1 nfiles
-	VERB='' SITE='' PACK='' RELEASE='' STEPS=queued REASON='' PORT='' BINARY='' LABEL=''
+	VERB='' SITE='' PACK='' RELEASE='' LOOK='' STEPS=queued REASON='' PORT='' BINARY='' LABEL=''
 
 	# Same id again (a retry after a timeout): one job, one site.
 	if [[ -e $STATE/$id || -e $jd ]]; then
@@ -377,6 +431,7 @@ process() {
 	drop "$id" job
 	case $VERB in
 	provision) do_provision "$id" ;;
+	relink) do_relink "$id" ;;
 	*) do_site_verb "$id" ;;
 	esac
 }
@@ -395,6 +450,16 @@ take() {
 	(($2 <= CFG[SPOOL_MAX_FILES])) || { refuse 'spool over SPOOL_MAX_FILES'; return 1; }
 	if [[ $VERB != provision ]]; then
 		is_provisioned "$SITE" || { refuse 'not a site this runner provisioned'; return 1; }
+		if [[ $VERB == relink ]]; then
+			# A relink writes no route file, so the route directory is
+			# not its concern: an owner still gets a link while it is
+			# out of reach.
+			if (($(relinks_today "$SITE") >= CFG[RELINK_MAX_PER_SITE_PER_DAY])); then
+				refuse 'daily setup-link limit for this site'
+				return 1
+			fi
+			return 0
+		fi
 		route_dir_ok || { refuse "$NO_ROUTE_DIR"; return 1; }
 		return 0
 	fi

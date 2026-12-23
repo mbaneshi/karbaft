@@ -1,5 +1,5 @@
 import { bilingual } from '$lib/i18n';
-import { APPT as EN_APPT, SWITCHES as EN_SWITCHES } from '$lib/messages/en/appointments';
+import { APPT as EN_APPT, SWITCHES as EN_SWITCHES, HOURS as EN_HOURS } from '$lib/messages/en/appointments';
 
 /** Copy for the appointment screens (plain words, Persian digits through `faDigits`). */
 export const APPT = bilingual({
@@ -61,6 +61,37 @@ export const APPT = bilingual({
 	movedPlain: 'نوبت جابه‌جا شد.',
 	noSms: 'کد پیامکی روشن است ولی هیچ سرویس پیامکی برای این سایت تنظیم نشده؛ بیماران نمی‌توانند آنلاین نوبت بگیرند. کد پیامکی را خاموش کنید یا پیامک را راه بیندازید.'
 }, EN_APPT);
+
+/** Copy for the working-hours card. */
+export const HOURS = bilingual({
+	title: 'ساعت کاری نوبت‌دهی',
+	intro: 'بیمار فقط در همین روزها و ساعت‌ها می‌تواند نوبت بگیرد. اگر ظهر تعطیل است، بازهٔ دوم را هم پر کنید.',
+	who: 'برای چه کسی',
+	everyone: 'همهٔ پزشکان',
+	uneven: 'ساعت‌ها اکنون برای همهٔ روزها یا همهٔ پزشکان یکی نیست؛ با ذخیره، همه مثل هم می‌شوند.',
+	days: 'روزهای کاری',
+	weekdays: ['شنبه', 'یکشنبه', 'دوشنبه', 'سه‌شنبه', 'چهارشنبه', 'پنجشنبه', 'جمعه'],
+	first: 'بازهٔ اول',
+	second: 'بازهٔ دوم (اختیاری)',
+	from: 'از ساعت',
+	to: 'تا ساعت',
+	save: 'ذخیرهٔ ساعت کاری',
+	confirm: 'بله، ذخیره شود',
+	saved: 'ساعت کاری ذخیره شد.',
+	invalid: 'ساعت‌ها را بررسی کنید: هر بازه باید پس از شروع تمام شود، دقیقه‌ها مضرب ۵ باشند و دو بازه روی هم نیفتند.',
+	replaces: (names: string) => `ساعت‌های جداگانهٔ این افراد جایگزین می‌شود: ${names}`,
+	outside: (n: string) => `${n} نوبتِ ثبت‌شده بیرون از این ساعت‌هاست. لغو نمی‌شوند و سر جایشان می‌مانند.`,
+	noDoctors: 'اول پزشک را اضافه کنید.',
+	closed: (days: string) => `${days} تعطیل ثبت شده است و وقتی نشان داده نمی‌شود. اگر آن روز کار می‌کنید، اول آن را از «روزهای تعطیل» بردارید و ذخیره کنید؛ اگر فقط برای یک پزشک تعطیل است، در مشخصات همان پزشک.`,
+	inactive: (n: string) => `${n} پزشکِ غیرفعال ساعت‌های قبلی خود را دارند و این‌جا تغییر نمی‌کنند؛ اگر دوباره فعالشان کردید، ساعتشان را هم تنظیم کنید.`,
+	toClosedDays: 'روزهای تعطیل (پایین همین صفحه)',
+	toDoctors: 'مشخصات پزشکان',
+	openings: (n: string) => `${n} زمان تاریخ‌دار یا بازشدن استثنایی هم هست که جدا برقرار می‌ماند و ممکن است بیرون از این ساعت‌ها وقت باز کند.`,
+	toOverrides: 'استثناها',
+	toRules: 'ساعت‌های کاری تاریخ‌دار',
+	pageText: 'متن «ساعت کاری» روی صفحه‌های سایت جداگانه است؛ آن را هم همین‌طور بنویسید.',
+	toSettings: 'تنظیمات سایت'
+}, EN_HOURS);
 
 /** Copy for the switches page. */
 export const SWITCHES = bilingual({

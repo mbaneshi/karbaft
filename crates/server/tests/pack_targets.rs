@@ -391,6 +391,123 @@ async fn missing_pack_media_fails_before_any_write() {
     assert_eq!(media_count(&state).await, 0);
 }
 
+/// The mobile-shop pack with a picture on its first product and as the
+/// site's logo: both fields hold the id of a stored file, not its address.
+#[cfg(all(feature = "shop", feature = "leads"))]
+fn shop_pack_with_a_photo() -> tempfile::TempDir {
+    let dir = tempfile::tempdir().unwrap();
+    let shop = concat!(env!("CARGO_MANIFEST_DIR"), "/../../packs/mobile-shop");
+    let mut v = serde_json::to_value(pack::load(shop).unwrap()).unwrap();
+    let seed = v["seed"].as_array_mut().unwrap();
+    // The pack's own product pictures stay behind: this pack carries one.
+    for row in seed.iter_mut().filter(|r| r["type"] == "shop_product") {
+        row["data"]["photos"] = serde_json::json!([]);
+    }
+    let product = seed
+        .iter_mut()
+        .find(|r| r["type"] == "shop_product")
+        .unwrap();
+    product["data"]["slug"] = "pictured".into();
+    product["data"]["photos"] =
+        serde_json::json!([{"image": "media/phone.png", "alt": "نمای جلوی گوشی"}]);
+    v["site"]["logo_file"] = "media/phone.png".into();
+    std::fs::write(dir.path().join("pack.json"), v.to_string()).unwrap();
+    std::fs::create_dir(dir.path().join("media")).unwrap();
+    let img = image::RgbImage::from_pixel(64, 64, image::Rgb([10, 120, 200]));
+    img.save(dir.path().join("media/phone.png")).unwrap();
+    dir
+}
+
+#[cfg(all(feature = "shop", feature = "leads"))]
+async fn shop_site() -> (Router, AppState, tempfile::TempDir) {
+    let dir = tempfile::tempdir().unwrap();
+    let mut modules: Vec<Box<dyn Module>> = vec![Box::new(SiteModule)];
+    modules.extend(karb_modules::all());
+    let (app, state) = build_app_with(
+        Config::minimal(dir.path()),
+        modules,
+        Capabilities::default(),
+    )
+    .await
+    .unwrap();
+    (app, state, dir)
+}
+
+/// A pack seeds a product's photo: the file is uploaded once, the product
+/// holds its id, and the product page draws it.
+#[cfg(all(feature = "shop", feature = "leads"))]
+#[tokio::test]
+async fn a_seeded_product_photo_is_stored_as_a_file_id_and_shown() {
+    let (app, state, _d) = shop_site().await;
+    let dir = shop_pack_with_a_photo();
+    let p = pack::load(dir.path().to_str().unwrap()).unwrap();
+    let changes: Vec<String> = pack::apply(&state, &p, &pack::PackVars::default(), false)
+        .await
+        .unwrap()
+        .iter()
+        .map(|c| c.to_string())
+        .collect();
+    assert_eq!(
+        changes.iter().filter(|c| *c == "+ media phone.png").count(),
+        1,
+        "{changes:?}"
+    );
+    assert_eq!(media_count(&state).await, 1);
+    let id: String = sqlx::query_scalar("SELECT id FROM storage_object")
+        .fetch_one(&state.pool)
+        .await
+        .unwrap();
+
+    let product = page_json(&state, "shop_shop_product", "pictured").await;
+    let product: serde_json::Value = serde_json::from_str(&product).unwrap();
+    assert_eq!(product["photos"][0]["image"], id.as_str());
+    let (site, _) = state.settings.get("site").await.unwrap();
+    assert_eq!(site["logo_file"], id.as_str());
+
+    let (status, html) = get(&app, "/products/pictured").await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(html.contains(&format!("/media/{id}?w=")), "{html}");
+    // The address the page draws leads to the stored file.
+    let (status, _) = get(&app, &format!("/media/{id}?w=640")).await;
+    assert!(status.is_success() || status.is_redirection(), "{status}");
+
+    // A second apply keeps everything and uploads nothing.
+    let again: Vec<String> = pack::apply(&state, &p, &pack::PackVars::default(), false)
+        .await
+        .unwrap()
+        .iter()
+        .map(|c| c.to_string())
+        .collect();
+    assert!(!again.iter().any(|c| c.starts_with('+')), "{again:?}");
+    assert_eq!(media_count(&state).await, 1);
+}
+
+#[cfg(all(feature = "shop", feature = "leads"))]
+#[tokio::test]
+async fn a_seeded_product_photo_is_listed_by_the_dry_run() {
+    let (_app, state, _d) = shop_site().await;
+    let dir = shop_pack_with_a_photo();
+    let p = pack::load(dir.path().to_str().unwrap()).unwrap();
+    let changes: Vec<String> = pack::apply(&state, &p, &pack::PackVars::default(), true)
+        .await
+        .unwrap()
+        .iter()
+        .map(|c| c.to_string())
+        .collect();
+    assert_eq!(
+        changes.iter().filter(|c| *c == "+ media phone.png").count(),
+        1,
+        "{changes:?}"
+    );
+    assert!(
+        changes
+            .iter()
+            .any(|c| c == "+ seed shop_product galaxy-a55-128"),
+        "{changes:?}"
+    );
+    assert_eq!(media_count(&state).await, 0);
+}
+
 // ---- seed rows: generic entity seeding (appointments is the first user)
 
 #[cfg(feature = "appointments")]
@@ -916,4 +1033,30 @@ async fn pack_with_the_same_base_language_applies_again() {
             .unwrap();
     }
     assert_eq!(page_count(&state).await, 2);
+}
+
+/// The first-contact texts (one per trade) are data: each loads, and none
+/// names a price or promises anything about AI.
+#[tokio::test]
+async fn the_first_contact_texts_apply_and_name_no_price() {
+    let mut modules: Vec<Box<dyn Module>> = vec![Box::new(SiteModule)];
+    modules.extend(karb_modules::all());
+    let (state, _d) = site_with(modules).await;
+    let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/../../sites/first-contact");
+    let texts = pack::load(dir).unwrap();
+    assert!(texts.seed.len() >= 9);
+    for row in &texts.seed {
+        let body = row.data["body"].as_str().unwrap();
+        assert!(
+            body.contains("{business}") && body.contains("{finding}"),
+            "{}",
+            row.key
+        );
+        for word in ["تومان", "ریال", "قیمت", "هوش مصنوعی"] {
+            assert!(!body.contains(word), "{}: {word}", row.key);
+        }
+    }
+    pack::apply(&state, &texts, &pack::PackVars::default(), false)
+        .await
+        .unwrap();
 }
