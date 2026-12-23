@@ -651,8 +651,10 @@ test('keyboard: the assistant send flow', async ({ page, external }) => {
 	await page.keyboard.press('Enter');
 	await expect.poll(() => asked).toContain('دربارهٔ ما');
 	await expect(page.getByText('پیش‌نویس صفحه را ساختم.', { exact: false })).toBeVisible();
-	await expect(page.getByRole('heading', { name: 'پیشنهادهای در انتظار' })).toBeVisible();
-	await expect(page.getByRole('button', { name: 'تأیید و انتشار' })).toBeVisible();
+	// The proposal stands inside the reply that made it, not in a list above.
+	const reply = page.getByRole('listitem').filter({ hasText: 'پیش‌نویس صفحه را ساختم.' }).first();
+	await expect(reply.getByRole('button', { name: 'تأیید و انتشار' })).toBeVisible();
+	await expect(page.getByRole('heading', { name: 'پیشنهادهای در انتظار' })).toHaveCount(0);
 });
 
 test('Daftar shows _sqlx_migrations under technical details, underscore first, with its Persian title', async ({ page, external }) => {
