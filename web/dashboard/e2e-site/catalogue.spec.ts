@@ -32,9 +32,24 @@ function findBlocks(v: unknown): Def[] | undefined {
 	return undefined;
 }
 
+/** Two services of the site's own: the `appointments_services` block draws nothing without rows. */
+async function ensureServices(request: APIRequestContext, site: string) {
+	const create = async (type: string, data: Record<string, unknown>) => {
+		const res = await request.post(`${site}/v1/entities/${type}`, { data: { data } });
+		expect(res.ok(), await res.text()).toBe(true);
+		return (await res.json()).id as string;
+	};
+	const listed = await (await request.get(`${site}/v1/entities/service`)).json();
+	if (listed.items?.length) return;
+	const location = await create('location', { name: 'مطب' });
+	await create('service', { name: 'معاینه و مشاوره', duration_min: 30, price_text: 'رایگان', location });
+	await create('service', { name: 'جرم‌گیری', duration_min: 45, price_rial: 8_000_000, location });
+}
+
 async function ensureCatalogue(request: APIRequestContext, site: string) {
 	const login = await request.post(`${site}/v1/auth/login`, { data: { username: 'admin', password: 'e2e-password-123' } });
 	expect(login.status()).toBe(204);
+	await ensureServices(request, site);
 	const existing = await request.get(`${site}/catalogue`);
 	if (existing.status() === 200) return;
 	const defs = findBlocks(await (await request.get(`${site}/v1/modules`)).json());

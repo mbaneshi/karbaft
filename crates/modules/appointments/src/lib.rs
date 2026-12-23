@@ -6,6 +6,7 @@
 //! A booking is personal data: kept for `RETENTION_DAYS` after its start and
 //! never written to the event log (K6). Built only on `karb_core::sdk`.
 
+mod block;
 pub mod browse;
 mod cancel;
 mod confirm;
@@ -22,6 +23,7 @@ mod staff;
 pub mod switches;
 pub mod tracking;
 
+pub use block::{services_section, services_source};
 use karb_core::sdk::{JobDecl, Lane, Module, ModuleBuilder};
 use model::*;
 use std::time::Duration;
@@ -82,5 +84,6 @@ impl Module for Appointments {
         m.setup(cancel::SETUP);
         m.setup(due::SETUP);
         m.setup(schedule::SETUP);
+        block::register(m);
     }
 }
