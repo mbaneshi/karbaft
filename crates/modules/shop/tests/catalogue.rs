@@ -492,6 +492,7 @@ async fn the_plain_read_functions_return_what_the_commands_return() {
         category: Some("phones".to_owned()),
         limit: Some(2),
         after: Some("p3".to_owned()),
+        ..CatalogueInput::default()
     };
     let listed = load_catalogue(&mut conn, &input).await.unwrap();
     let shown = load_product(&mut conn, "p2").await.unwrap();

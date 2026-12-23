@@ -227,7 +227,8 @@ test('no English enum value is shown on any settings screen', async ({ page, ext
 	for (const group of GROUPS) {
 		await open(page, `/settings/${group}`, 'light');
 		await settle(page, group);
-		// open every select so its options are on screen too
+		// open every group (the palette's selects sit in closed ones), then every select, so its options are on screen too
+		await page.locator('form.schema-form details.group').evaluateAll((all) => all.forEach((d) => ((d as HTMLDetailsElement).open = true)));
 		for (const trigger of await page.locator('form.schema-form [data-select-trigger]').all()) {
 			await trigger.click();
 			const text = await page.locator('body').innerText();

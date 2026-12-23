@@ -84,9 +84,11 @@ const UNDER_OWNER_EVENT: &[&str] = &["document", "document_version", "document_p
 /// `job.list`: the state of each job, read-only.
 /// `engine.workflow.list`: the site's workflows and their switches, read-only.
 /// `document.history`, `document.get`: a document's versions, read-only.
+/// `crm.stage_history`, `crm.payments`: the recorded changes and payments.
 const READS: &[&str] = &[
     "appointment.find_slots",
     "appointment.day",
+    "appointment.hours.get",
     "crm.outreach.check",
     #[cfg(feature = "leads")]
     "lead.followup.check",
@@ -94,6 +96,11 @@ const READS: &[&str] = &[
     "engine.workflow.list",
     "document.history",
     "document.get",
+    // The caller's own access keys, read-only (a build with the `mcp` feature).
+    #[cfg(feature = "mcp")]
+    "mcp.key.list",
+    "crm.stage_history",
+    "crm.payments",
 ];
 
 /// Commands allowed to call a provider, and the one call each may make.
@@ -1001,6 +1008,16 @@ async fn prepare(w: &World, name: &str) -> Value {
         }
         "appointment.find_slots" => json!({}),
         "appointment.day" => json!({"date": "2026-12-12"}),
+        "appointment.hours.get" => {
+            appointment_clinic(w).await;
+            json!({})
+        }
+        // New weekly hours for the clinic's doctor.
+        "appointment.hours.set" => {
+            let c = appointment_clinic(w).await;
+            json!({"provider": c.provider, "days": ["sat", "mon"],
+                   "ranges": [{"start": "16:00", "end": "20:00"}]})
+        }
         // A staff booking into a free slot of its own clinic.
         "appointment.book" => {
             let c = appointment_clinic(w).await;
@@ -1205,6 +1222,23 @@ async fn prepare(w: &World, name: &str) -> Value {
             crm_parents(w).await;
             json!({"opportunity": "k1-opp", "value_rial": 1_000_000})
         }
+        "crm.stage_history" | "crm.payments" => json!({}),
+        "crm.payment.record" => {
+            crm_parents(w).await;
+            json!({"opportunity": "k1-opp", "amount_rial": 1_000_000,
+                   "paid_on": "2026-12-01", "reference": "k1-ref-1"})
+        }
+        "crm.payment.void" => {
+            crm_parents(w).await;
+            run_owner(
+                w,
+                "crm.payment.record",
+                json!({"opportunity": "k1-opp", "amount_rial": 1_000_000,
+                       "paid_on": "2026-12-01", "reference": "k1-ref-2"}),
+            )
+            .await;
+            json!({"id": 1, "reason": "k1"})
+        }
         // An opportunity with a demo attached; opening its link notes `link_opened`.
         "crm.demo_link.open" => {
             crm_parents(w).await;
@@ -1328,6 +1362,19 @@ async fn prepare(w: &World, name: &str) -> Value {
             )
             .await;
             json!({})
+        }
+        // The MCP door's keys (#459), in a build with the `mcp` feature.
+        "mcp.key.create" => json!({"label": "k1"}),
+        "mcp.key.list" => json!({}),
+        "mcp.key.revoke" => {
+            let key = run_owner(w, "mcp.key.create", json!({"label": "k1"})).await;
+            json!({"id": key["id"]})
+        }
+        // The owner holds a key and their password changes after it was made.
+        "mcp.key.revoke_for_user" => {
+            run_owner(w, "mcp.key.create", json!({"label": "k1"})).await;
+            json!({"entity_type": "user", "entity_id": "owner-1",
+                   "event": "user.password_changed", "at": "2999-01-01T00:00:00.000Z"})
         }
         "wallet.topup_request" => json!({"amount_rial": 100_000}),
         "modules.set_enabled" => json!({"module": "faq", "enabled": false}),
@@ -1930,6 +1977,9 @@ const CAUSE_NOT_APPLICABLE: &[&str] = &[
     "shop_product.read",
     #[cfg(feature = "shop")]
     "shop_product.find",
+    // The CRM's reads of its own side tables: they write nothing at all.
+    "crm.payments",
+    "crm.stage_history",
     // Read only; writes its audit event and nothing else.
     "engine.approval.list",
     // Read only; writes its audit event and nothing else.
@@ -1952,6 +2002,8 @@ const CAUSE_NOT_APPLICABLE: &[&str] = &[
     "appointment.day",
     #[cfg(feature = "appointments")]
     "appointment.find_slots",
+    #[cfg(feature = "appointments")]
+    "appointment.hours.get",
     // Read only on a snapshot; writes nothing (listed in READS).
     "crm.outreach.check",
     // Read only; writes nothing (listed in READS).
@@ -1969,6 +2021,8 @@ const CAUSE_NOT_APPLICABLE: &[&str] = &[
     "engine.workflow.list",
     "document.history",
     "document.get",
+    #[cfg(feature = "mcp")]
+    "mcp.key.list",
     // Not read only: sets a flag in job_state, classed as infrastructure, and
     // appends its event, so the probe sees no business change.
     "job.pause",

@@ -1,7 +1,8 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
 	import { base } from '$app/paths';
-	import { login, requestCode, verifyCode } from '$lib/api/auth';
+	import { onMount } from 'svelte';
+	import { login, requestCode, signInMethods, verifyCode } from '$lib/api/auth';
 	import { NETWORK_ERROR, Problem } from '$lib/api';
 	import { Button, LanguageSwitch, Tabs, TextField } from '$lib/components';
 	import { faDigits } from '$lib/components/digits';
@@ -14,6 +15,20 @@
 		{ value: 'password', label: LOGIN.passwordTab }
 	];
 	let tab = $state('code');
+	/** The site cannot send a code (no SMS or Bale provider): the password tab opens instead. */
+	let noCode = $state(false);
+
+	// Asked once. Until the answer, and if there is none, the page stays as it opens.
+	onMount(() => {
+		signInMethods()
+			.then((m) => {
+				if (m.code) return;
+				noCode = true;
+				// Not under someone who has already started on the code tab.
+				if (tab === 'code' && !phoneInput && !phone) tab = 'password';
+			})
+			.catch(() => {});
+	});
 
 	let username = $state('');
 	let password = $state('');
@@ -125,6 +140,7 @@
 				{#if which === 'code'}
 					{#if !phone}
 						<form onsubmit={sendCode}>
+							{#if noCode}<p class="hint" data-testid="no-code">{LOGIN.codeUnavailable}</p>{/if}
 							<TextField id="phone" type="tel" label={LOGIN.phone} hint={LOGIN.phoneHint} bind:value={phoneInput} autocomplete="tel" inputmode="tel" dir="ltr" />
 							{#if error && tab === 'code'}<p class="error" role="alert">{error}</p>{/if}
 							<Button type="submit" variant="primary" loading={busy}>{LOGIN.sendCode}</Button>

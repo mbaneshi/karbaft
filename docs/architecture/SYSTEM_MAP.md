@@ -20,7 +20,7 @@
 | `redirects` | نشانی‌های قدیمی | 0.1.0 |  | redirects |
 | `aliases` | نشانی‌های قدیمی با محتوا | 0.1.0 |  | aliases |
 
-## Commands (147)
+## Commands (153)
 
 | name | permission | autonomy | description |
 |---|---|---|---|
@@ -34,6 +34,8 @@
 | `appointment.find_slots` | `appointment:visit` | auto | List the bookable services, then the providers of a service, then free days, then free start times (service, provider or "any", day). Returns no personal data. |
 | `appointment.hold` | `appointment:visit` | never | Reserve a free slot (a find_slots token) for a patient's name and mobile: held for minutes pending an SMS code, or booked outright when the code is switched off. Visitors only. |
 | `appointment.hold.expire` | `appointment:system` | never | Expire one booking's hold once it has lapsed (the hold's own run-once job). Anything not held, or not yet lapsed, is left as it is. System only. |
+| `appointment.hours.get` | `availability_rule:read` | ask | The weekly working hours of each active doctor, as days with one or two time ranges, and whether all doctors share the same hours. Read only. |
+| `appointment.hours.set` | `availability_rule:write` | ask | Set the weekly working hours in one step: the open days and one or two time ranges, for every active doctor or for one. Replaces that doctor's weekly rules. Never cancels a booking (those outside the new hours are counted and kept) and never touches a rule that has a start or end date. Refused while a chosen day is closed in the booking settings. With check_only it answers what would change and writes nothing. |
 | `appointment.low_slots` | `appointment:system` | never | Send the owner's "free times are running short" alert, at most once a local day, when the site switched it on. System only. |
 | `appointment.release_hold` | `appointment:system` | never | Release a held booking whose code could not be sent: it becomes expired and its time is free again. Any other status is left as it is. System only. |
 | `appointment.remind` | `appointment:system` | never | Queue one booking's day-before reminder SMS (the reminder's own run-once job), once: nothing when it is no longer booked or confirmed, already reminded, or not due. System only. |
@@ -56,7 +58,7 @@
 | `crm.demo_link.open` | `crm:demo_open` | never | Resolve a demo tracking link /d/<tag> to its demo address and, when asked, note a link_opened activity (at most one per ten minutes). Visitors only; reads one opportunity. |
 | `crm.log_activity` | `crm_activity:write` | ask | Log an activity on a sales opportunity; a next follow-up date on it also becomes the opportunity's next follow-up. |
 | `crm.opportunity.attach_demo` | `crm_opportunity:write` | ask | Attach a demo address to a sales opportunity and give it a short tracking link /d/<tag>; the tag stays when the address changes. |
-| `crm.opportunity.mark_won` | `crm_opportunity:write` | ask | Close a sales opportunity as won, with the contract amount in rials if known; clears its follow-up. |
+| `crm.opportunity.mark_won` | `crm_opportunity:write` | ask | Move a sales opportunity to payment received, with the contract amount in rials if known; clears its follow-up. This is not payment evidence: the deal is not counted as a paying customer until a person records the payment. |
 | `crm.outreach.approve` | `crm_outreach:approve` | never | The founder approves a drafted message at the version he checked: bale and sms are queued for sending, manual waits for mark_sent. A refusal returns {refused: code} and, unless the draft was already decided or changed, is logged as a note. |
 | `crm.outreach.check` | `crm_outreach_draft:write` | auto | Read only: whether a drafted message would be approved now, the refusal code if not, the masked recipient, the draft version and the exact text approve would queue at that version. |
 | `crm.outreach.draft` | `crm_outreach_draft:write` | auto | Draft a message for a sales opportunity from an approved message asset ({business} and {demo_link} filled in). Nothing is sent: the draft waits for the founder's approval. Returns {id} or {refused: code}. |
@@ -66,8 +68,12 @@
 | `crm.outreach.reconcile` | `crm_outreach_draft:write` | auto | Move queued outreach messages to sent or failed from the delivery queue, logging each once. Safe to run any time. |
 | `crm.outreach.reject` | `crm_outreach_draft:write` | ask | Reject a drafted (or approved, not yet sent) message with a reason; nothing is sent. |
 | `crm.outreach.settings_set` | `crm_outreach_settings:write` | never | The founder sets the outreach rules (cold SMS, opt-out line, daily cap, quiet hours, time zone, re-contact days, link base, the follow-up pulse, and the referral ask on won deals: its message tag and the days to wait after closing); fields left out keep their stored value. Returns the stored settings. |
+| `crm.payment.record` | `crm_opportunity:write` | never | Record money collected on a sales opportunity, with its date and reference; whoever runs it is recorded as having verified it. An open opportunity moves to payment received. |
+| `crm.payment.void` | `crm_opportunity:write` | never | Void a recorded payment that was entered by mistake, with the reason; the row stays and is no longer counted. |
+| `crm.payments` | `crm_opportunity:read` | never | The verified payments of sales opportunities, without the voided ones, oldest first. |
 | `crm.pulse.run` | `crm:system` | never | System only: drafts the due follow-ups of open sales opportunities (never sends; each draft waits for the founder's approval), drafts one referral ask per won deal once the wait after closing has passed, and flags opportunities with no recent activity as stale. Does nothing while the pulse is off in the outreach settings. |
 | `crm.referral.ask` | `crm:system` | never | System only: drafts the one referral ask of a won sales opportunity once the wait after closing has passed (never sends; the draft waits for the founder's approval), or schedules itself for when it is due. While the pulse or the referral message is off in the outreach settings it drafts nothing and looks again a day later. |
+| `crm.stage_history` | `crm_opportunity:read` | never | The recorded stage changes of sales opportunities, oldest first, and the date recording began. Changes before that date were not recorded. |
 | `crm_activity.create` | `crm_activity:write` | ask | Create a crm_activity (فعالیت); returns its id and version. |
 | `crm_activity.delete` | `crm_activity:write` | ask | Delete a crm_activity (فعالیت); optimistic lock by version, needs approval for agents. |
 | `crm_activity.update` | `crm_activity:write` | ask | Update a crm_activity (فعالیت); optimistic lock by version. |
@@ -154,8 +160,8 @@
 | `service_requirement.create` | `service_requirement:write` | ask | Create a service_requirement (نیاز خدمت); returns its id and version. |
 | `service_requirement.delete` | `service_requirement:write` | ask | Delete a service_requirement (نیاز خدمت); optimistic lock by version, needs approval for agents. |
 | `service_requirement.update` | `service_requirement:write` | ask | Update a service_requirement (نیاز خدمت); optimistic lock by version. |
-| `shop.catalogue` | `shop_product:read` | ask | List the store's published categories and a page of its published products (newest first), optionally of one category; `next` is the cursor for the following page. |
-| `shop.product` | `shop_product:read` | ask | Show one published product by slug: price, photos, description, its category and the attributes its category marks for the site, in the category's order. |
+| `shop.catalogue` | `shop_product:read` | ask | List the store's published categories and a page of its published products, optionally of one category, found by words in the name or code (`q`), within a price range in rials or in stock only, ordered by `sort` (newest, cheapest, dearest); `next` is the cursor for the following page and `total` counts every match. |
+| `shop.product` | `shop_product:read` | ask | Show one published product by slug: price, photos, description, its category, the attributes its category marks for the site, in the category's order, and up to four other published products of the same category (`related`). |
 | `shop.product.check` | `shop_product:read` | ask | Check a product's attribute values against its category's attribute set; returns `errors` as JSON pointers into the product (`/attributes/2/value`) with a code each. |
 | `shop_category.create` | `shop_category:write` | ask | Create a shop_category (دسته); returns its id and version. |
 | `shop_category.delete` | `shop_category:write` | ask | Delete a shop_category (دسته); optimistic lock by version, needs approval for agents. |

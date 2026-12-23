@@ -8,6 +8,7 @@
 
 use crate::command::FieldErrors;
 use crate::settings::SettingsGroup;
+use crate::theme::palette::Palette;
 use crate::theme::{
     self, CURRENT_DERIVATION, Density, DeriveError, Derived, Input, Motion, Rgb, Roundness,
     TypePair, scale,
@@ -83,7 +84,7 @@ fn preset_labels(schema: &mut schemars::Schema) {
 #[serde(deny_unknown_fields)]
 #[schemars(extend("x-order" = [
     "preset", "primary", "accent", "look", "type_pair", "roundness", "density", "motion",
-    "heading_face", "body_face", "scales"
+    "heading_face", "body_face", "scales", "palette"
 ]))]
 pub struct ThemeSettings {
     #[schemars(extend(
@@ -161,6 +162,16 @@ pub struct ThemeSettings {
         )
     )]
     pub scales: ScaleValues,
+    /// The site's palette (#670 package 1): the page's ground, six colours
+    /// and three blends a section or a box may be painted with.
+    #[serde(default, skip_serializing_if = "Palette::is_empty")]
+    #[schemars(
+        schema_with = "crate::theme::palette::schema",
+        extend(
+            "x-hint" = "رنگ‌هایی که یک بخش یا کادر می‌تواند با آن‌ها رنگ شود؛ خالی یعنی رنگ‌هایی که از رنگ برند شما ساخته می‌شود."
+        )
+    )]
+    pub palette: Palette,
     /// The derivation this site is pinned to (a platform update that
     /// changes derivation never changes a published look by itself).
     #[schemars(range(min = 1), extend("x-label" = "نسخهٔ طراحی", "x-hidden" = true))]
@@ -294,6 +305,7 @@ impl Default for ThemeSettings {
             heading_face: None,
             body_face: None,
             scales: ScaleValues::default(),
+            palette: Palette::default(),
             derivation_version: CURRENT_DERIVATION,
         }
     }
@@ -324,6 +336,7 @@ impl ThemeSettings {
             scales: self.scales.clone(),
             heading_face: self.heading_face.clone().map(String::from),
             body_face: self.body_face.clone().map(String::from),
+            palette: self.palette.clone(),
             version: self.derivation_version,
         })
     }
@@ -423,6 +436,25 @@ impl ThemeSettings {
             {
                 o.remove("scales");
             }
+            // The palette the same way: an emptied colour or stop is absent,
+            // a blend without its first stop is no blend.
+            if let Some(Value::Object(p)) = o.get_mut("palette") {
+                if let Some(Value::Object(b)) = p.get_mut("blends") {
+                    b.values_mut()
+                        .filter_map(Value::as_object_mut)
+                        .for_each(|s| s.retain(|_, x| !x.is_null()));
+                    b.retain(|_, s| s.get("from").is_some());
+                }
+                if let Some(Value::Object(t)) = p.get_mut("tones") {
+                    t.retain(|_, x| !x.is_null());
+                }
+                p.retain(|_, x| !x.is_null() && x.as_object().is_none_or(|g| !g.is_empty()));
+            }
+            if o.get("palette")
+                .is_some_and(|p| p.as_object().is_some_and(|p| p.is_empty()))
+            {
+                o.remove("palette");
+            }
         }
         let Value::Object(o) = &v else { return v };
         let v1 = !o.contains_key("preset")
@@ -460,6 +492,7 @@ impl SettingsGroup for ThemeSettings {
         "heading_face",
         "body_face",
         "scales",
+        "palette",
         "derivation_version",
     ];
 
@@ -488,7 +521,17 @@ impl SettingsGroup for ThemeSettings {
             return Err(errors);
         }
         match self.derive() {
-            Ok(_) => Ok(()),
+            Ok(_) => {
+                let input = self.input().ok_or_else(|| errors.clone())?;
+                for (at, code, why) in theme::palette::problems(&input) {
+                    errors.insert(at, code, why);
+                }
+                if errors.codes.is_empty() {
+                    Ok(())
+                } else {
+                    Err(errors)
+                }
+            }
             Err(DeriveError::Refused(r)) => {
                 errors.insert(
                     format!("/{}", r.field),

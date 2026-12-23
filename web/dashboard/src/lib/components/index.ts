@@ -21,6 +21,7 @@ export { default as Link } from './Link.svelte';
 export { default as Ltr } from './Ltr.svelte';
 export { default as LanguageSwitch } from './LanguageSwitch.svelte';
 export { default as NumberField } from './NumberField.svelte';
+export { default as PhotoCard } from './PhotoCard.svelte';
 export { default as Select } from './Select.svelte';
 export { default as Sheet } from './Sheet.svelte';
 export { default as Skeleton } from './Skeleton.svelte';

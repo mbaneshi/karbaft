@@ -46,6 +46,7 @@ const ENTRIES = [
 	'ltr',
 	'number-field',
 	'onboarding-checklist',
+	'photo-card',
 	'report-panel',
 	'request-list',
 	'screen-guide',

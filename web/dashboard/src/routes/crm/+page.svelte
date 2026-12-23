@@ -14,7 +14,7 @@
 	import DraftDialog from './DraftDialog.svelte';
 	import ReplyDialog from './ReplyDialog.svelte';
 	import { crmInfo, enumLabels, listAll, siteTz } from './data';
-	import { byStage, canCloseDeal, isOverdue, STAGES, type Stage } from './logic';
+	import { byStage, canCloseDeal, isOverdue, shownStages, stageChoices, stageLabel, type Stage } from './logic';
 	import { CRM } from './messages';
 
 	/**
@@ -103,7 +103,6 @@
 	const stageLabels = $derived(enumLabels(info?.crm_opportunity, 'stage'));
 	const kindLabels = $derived(enumLabels(info?.crm_activity, 'kind'));
 	const tz = $derived(siteTz(info?.crm_opportunity));
-	const options = $derived(STAGES.map((s) => ({ value: s, label: stageLabels[s] ?? s })));
 	const columns = $derived(opps ? byStage(opps) : null);
 	const now = new Date();
 
@@ -162,10 +161,10 @@
 	</EmptyState>
 {:else}
 	<div class="board" data-testid="pipeline">
-		{#each STAGES as stage (stage)}
+		{#each shownStages((s) => columns?.[s].length ?? 0) as stage (stage)}
 			<section class="column" aria-labelledby="crm-col-{stage}" data-stage={stage}>
 				<h2 id="crm-col-{stage}">
-					{stageLabels[stage] ?? stage}
+					{stageLabel(stageLabels, stage, CRM.legacyMark)}
 					<span class="count">{faDigits(columns[stage].length)}</span>
 				</h2>
 				<ul>
@@ -196,7 +195,7 @@
 							<Select
 								id="crm-stage-{o.id}"
 								label={CRM.stage}
-								{options}
+								options={stageChoices(stageLabels, stage, CRM.legacyMark)}
 								value={stage}
 								disabled={busy === o.id}
 								onchange={(v) => void move(o, v as Stage)}

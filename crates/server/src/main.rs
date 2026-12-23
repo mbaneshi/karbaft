@@ -243,6 +243,18 @@ enum PagesCommand {
         #[arg(long)]
         dry_run: bool,
     },
+    /// Clear every text size and every palette surface (a tone or a blend)
+    /// on every page, then the theme's palette and its own `2xl` type step,
+    /// keeping every other key (the back-out of steps on a node, #670
+    /// package 1; run it before going back to an older binary). Prints
+    /// `page <slug>: cleared <n>` per page and `theme: palette cleared`.
+    Unstep {
+        #[arg(long)]
+        config: PathBuf,
+        /// Report what would change, write nothing.
+        #[arg(long)]
+        dry_run: bool,
+    },
     /// Clear the full width (`width: full`) of every section on every page,
     /// keeping every other key (the back-out of UI primitives gap G1; run
     /// it before going back to an older binary). Prints `page <slug>:
@@ -265,8 +277,13 @@ enum PackCommand {
         config: PathBuf,
         /// A built-in pack name (`professional`), or a directory holding a
         /// `pack.json` (a customer's own pack, e.g. `sites/<domain>`).
-        #[arg(long, value_name = "NAME|DIR")]
-        pack: String,
+        #[arg(long, value_name = "NAME|DIR", required_unless_present = "recipe")]
+        pack: Option<String>,
+        /// A recipe: one JSON file that names the pack, its look and the
+        /// business (docs/guides/site-recipe.md), in place of `--pack`,
+        /// `--vars` and `--direction`.
+        #[arg(long, value_name = "FILE", conflicts_with_all = ["pack", "vars", "direction"])]
+        recipe: Option<PathBuf>,
         /// Report what would change without writing anything; with
         /// `--vars`, also the filled text of the pages and posts it would add.
         #[arg(long)]
@@ -522,11 +539,16 @@ async fn main() -> anyhow::Result<()> {
                     dry_run,
                     vars,
                     direction,
+                    recipe,
                 },
         } => {
+            if let Some(recipe) = recipe {
+                return karb_server::recipe::apply_cli(Config::load(&config)?, &recipe, dry_run)
+                    .await;
+            }
             pack_apply(
                 Config::load(&config)?,
-                &pack,
+                &pack.context("--pack or --recipe is needed")?,
                 vars.as_deref(),
                 direction.as_deref(),
                 dry_run,
@@ -551,6 +573,9 @@ async fn main() -> anyhow::Result<()> {
         Command::Pages {
             command: PagesCommand::Unfull { config, dry_run },
         } => pages_flatten(Config::load(&config)?, dry_run, "unfull").await,
+        Command::Pages {
+            command: PagesCommand::Unstep { config, dry_run },
+        } => pages_flatten(Config::load(&config)?, dry_run, "unstep").await,
         Command::Wallet { command } => wallet_command(command).await,
         Command::Data { command } => data_command(command).await,
         Command::Translations {
@@ -834,6 +859,11 @@ async fn pages_flatten(config: Config, dry_run: bool, tool: &str) -> anyhow::Res
             .map(ToString::to_string)
             .collect(),
         "unfull" => pages_cli::unfull(&state, dry_run)
+            .await?
+            .iter()
+            .map(ToString::to_string)
+            .collect(),
+        "unstep" => pages_cli::unstep(&state, dry_run)
             .await?
             .iter()
             .map(ToString::to_string)

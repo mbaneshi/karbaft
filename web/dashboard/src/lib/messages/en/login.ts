@@ -3,6 +3,7 @@ export const LOGIN = {
 	intro: 'Sign in to the dashboard to manage your site.',
 	codeTab: 'SMS code',
 	passwordTab: 'Password',
+	codeUnavailable: 'This site cannot send codes yet. Sign in with your username and password.',
 	tabsLabel: 'Sign-in method',
 	phone: 'Mobile number',
 	phoneHint: 'e.g. 09121234567',

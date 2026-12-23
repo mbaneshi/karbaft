@@ -269,9 +269,14 @@ async fn pack_v2_applied_on_a_v1_site_changes_no_page() {
         let changes = pack::apply(&state, &v2, &vars, false)
             .await
             .unwrap_or_else(|e| panic!("{name} v2: {e:#}"));
+        // A pack may have gained demo rows since version 1 (shop step 1 gave
+        // the handicrafts shop two more products, with their pictures): a
+        // new seed row and its media are added, and touch no page.
         let added: Vec<String> = changes
             .iter()
-            .filter(|c| matches!(c, PackChange::Added { .. }))
+            .filter(|c| {
+                matches!(c, PackChange::Added { kind, .. } if kind != "seed" && kind != "media")
+            })
             .map(ToString::to_string)
             .collect();
         assert_eq!(added, ["+ layout layout"], "{name}: {changes:?}");
@@ -408,5 +413,117 @@ async fn every_direction_of_every_pack_applies() {
     }
     for name in ["dental", "dental-leads", "engineering"] {
         assert_eq!(shipped[name], 2, "{name}");
+    }
+}
+
+/// "Manifests seed, the dashboard owns": after the first apply the owner's
+/// module switches stand. A second apply keeps a module the owner switched
+/// on, says so in the dry run, switches back on a listed module the owner
+/// switched off, and never switches one off.
+#[tokio::test]
+async fn a_second_apply_keeps_the_modules_the_owner_switched_on() {
+    use karb_core::{
+        auth::{Actor, ActorKind},
+        ctx::Ctx,
+    };
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../packs/dental");
+    let p = pack::from_path(&root).unwrap();
+    let (state, _dir) = demo_site().await;
+    pack::apply(&state, &p, &PackVars::default(), false)
+        .await
+        .unwrap();
+    assert!(
+        !state.modules.is_enabled("crm"),
+        "the first apply sets the list"
+    );
+    assert!(state.modules.is_enabled("leads"));
+
+    // The owner, in the dashboard: the full CRM on, the request form off.
+    let owner = Ctx::system(Actor {
+        sub: "user:owner".to_owned(),
+        username: "owner".to_owned(),
+        perms: vec!["modules:write".to_owned()],
+        kind: ActorKind::Human,
+    });
+    for (module, enabled) in [("crm", true), ("leads", false)] {
+        let input = serde_json::json!({"module": module, "enabled": enabled});
+        state
+            .commands
+            .run(&owner, "modules.set_enabled", input)
+            .await
+            .unwrap();
+    }
+
+    let change = |kept: bool, slug: &str| {
+        let (kind, slug) = ("module".to_owned(), slug.to_owned());
+        if kept {
+            PackChange::Kept { kind, slug }
+        } else {
+            PackChange::Added { kind, slug }
+        }
+    };
+    let preview = pack::apply(&state, &p, &PackVars::default(), true)
+        .await
+        .unwrap();
+    assert!(
+        preview.contains(&change(true, "crm on (not in the pack's list)")),
+        "{preview:?}"
+    );
+    assert!(preview.contains(&change(false, "leads on")), "{preview:?}");
+    assert!(state.modules.is_enabled("crm") && !state.modules.is_enabled("leads"));
+
+    let second = pack::apply(&state, &p, &PackVars::default(), false)
+        .await
+        .unwrap();
+    assert_eq!(second, preview, "the dry run reports what the apply does");
+    assert!(
+        state.modules.is_enabled("crm"),
+        "the owner's module is still on"
+    );
+    assert!(
+        state.modules.is_enabled("leads"),
+        "a listed module is back on"
+    );
+    assert!(
+        !second
+            .iter()
+            .any(|c| matches!(c, PackChange::Added { slug, .. } if slug.ends_with(" off"))),
+        "a second apply switched a module off: {second:?}"
+    );
+}
+
+/// The three shop demo packs sell by «درخواست خرید» (shop step 1 has no
+/// cart, payment or order): none of their shop rows (a category, a product,
+/// its description, attributes and the alt text of its pictures) says
+/// otherwise, and each pack shows at least twelve products.
+#[test]
+fn the_shop_rows_of_the_demo_packs_speak_of_no_cart_or_order() {
+    for name in ["mobile-shop", "handicrafts", "restaurant"] {
+        let dir = pack_dirs()
+            .into_iter()
+            .find(|d| d.file_name().is_some_and(|f| f == name))
+            .unwrap_or_else(|| panic!("no pack {name}"));
+        let pack: serde_json::Value =
+            serde_json::from_str(&std::fs::read_to_string(dir.join("pack.json")).unwrap()).unwrap();
+        let rows: Vec<&serde_json::Value> = pack["seed"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|r| r["type"] == "shop_category" || r["type"] == "shop_product")
+            .collect();
+        let products = rows.iter().filter(|r| r["type"] == "shop_product").count();
+        assert!(products >= 12, "{name}: {products} products");
+        let english = ["cart", "basket", "checkout", "payment", "order", "orders"];
+        for row in rows {
+            let text = row["data"].to_string();
+            for stem in ["سبد", "پرداخت", "سفارش", "تسویه"] {
+                assert!(!text.contains(stem), "{name}: «{stem}» in {text}");
+            }
+            let found: Vec<&str> = text
+                .split(|c: char| !c.is_alphanumeric())
+                .filter(|w| english.contains(&w.to_lowercase().as_str()))
+                .collect();
+            assert_eq!(found, [""; 0], "{name}: {text}");
+        }
     }
 }

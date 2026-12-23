@@ -258,6 +258,9 @@
         ]
       },
       "slots": [],
+      "style": [
+        "size"
+      ],
       "type": "heading",
       "variants": [
         {
@@ -350,6 +353,9 @@
         ]
       },
       "slots": [],
+      "style": [
+        "size"
+      ],
       "type": "button",
       "variants": [
         {
@@ -474,6 +480,9 @@
         ]
       },
       "slots": [],
+      "style": [
+        "size"
+      ],
       "type": "paragraph",
       "variants": [
         {
