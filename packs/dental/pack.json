@@ -13,7 +13,7 @@
     "look": "soft",
     "type_pair": "lalezar-vazirmatn",
     "roundness": "round",
-    "density": "compact",
+    "density": "comfortable",
     "motion": "subtle",
     "derivation_version": 1,
     "scales": {
@@ -220,7 +220,7 @@
                             "id": "open-permit-h",
                             "type": "heading",
                             "props": {
-                              "text": "مشخصات مطب",
+                              "text": "ساعت کاری",
                               "level": 2
                             },
                             "style": {
@@ -234,20 +234,8 @@
                             "props": {
                               "items": [
                                 {
-                                  "term": "پزشک",
-                                  "value": "{{business_name|مطب دندانپزشکی دکتر نمونه}}"
-                                },
-                                {
-                                  "term": "نظام پزشکی",
-                                  "value": "{{council_line|شمارهٔ نظام پزشکی ۰۰۰۰۰ (نمونه)}}"
-                                },
-                                {
-                                  "term": "نشانی",
-                                  "value": "{{address|خیابان نمونه، ساختمان پزشکان نمونه، طبقهٔ ۲ (نشانی نمونه)}}"
-                                },
-                                {
-                                  "term": "تلفن",
-                                  "value": "{{phone|۰۷۱ ۳۲۰۰۰۰۰۰ (نمونه)}}"
+                                  "term": "ساعت",
+                                  "value": "{{hours|شنبه تا چهارشنبه ۹ تا ۱۳ و ۱۶ تا ۲۰ (نمونه)}}"
                                 }
                               ]
                             }
