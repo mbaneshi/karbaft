@@ -97,3 +97,27 @@ test('saving keeps the hidden codes of the check', async ({ page, external }) =>
 	await page.getByRole('button', { name: 'ذخیره' }).click();
 	expect((await put).postDataJSON().data).toMatchObject({ failed: 'phone privacy', failures: 3 });
 });
+
+test('the list shows each demo\'s last check', async ({ page, external }) => {
+	void external;
+	await show(page, 'list', 'light');
+	await expect(page.getByText('از کار افتاده', { exact: true })).toBeVisible();
+	await expect(page.getByText('سالم', { exact: true })).toBeVisible();
+});
+
+test('what the check writes takes no input', async ({ page, external }) => {
+	void external;
+	await show(page, 'down', 'light');
+	await expect(page.getByLabel('نتیجهٔ آخرین بررسی')).toBeDisabled();
+	await expect(page.getByLabel('زمان آخرین بررسی')).toBeDisabled();
+	await expect(page.getByLabel('دلیل رد و کار لازم')).not.toBeEditable();
+});
+
+test('a save shows what the server kept', async ({ page, external }) => {
+	void external;
+	await show(page, 'down', 'light');
+	await page.getByLabel('عنوان', { exact: true }).fill('مطب نمونه');
+	const reread = page.waitForRequest((r) => r.method() === 'GET' && r.url().endsWith('/v1/entities/fleet_demo/d1'));
+	await page.getByRole('button', { name: 'ذخیره' }).click();
+	await reread;
+});

@@ -31,6 +31,7 @@
 				"x-widget": "textarea"
 			},
 			"check_result": {
+				"readOnly": true,
 				"default": "never",
 				"description": "The check's last word on a listed demo.",
 				"enum": [
@@ -48,6 +49,7 @@
 				]
 			},
 			"checked_at": {
+				"readOnly": true,
 				"default": null,
 				"maxLength": 40,
 				"type": [

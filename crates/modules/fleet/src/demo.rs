@@ -5,8 +5,9 @@
 //!
 //! The control room's check (in the server) writes its result through
 //! `fleet_demo.update` with cause [`CHECK_CAUSE`]; only those writes reach
-//! `fleet_demo_check`, the side table the public door reads. A result belongs
-//! to the address it was taken from, so a new address starts unchecked.
+//! `fleet_demo_check`, the side table the public door reads. Every other
+//! write has its result fields replaced by the check's last ones. A result
+//! belongs to the address it was taken from, so a new address clears it.
 
 use karb_core::sdk::{Ctx, Entity, FieldErrors, SqliteConnection, Value, anyhow, sqlx, sqlx::Row};
 use schemars::JsonSchema;
@@ -120,7 +121,7 @@ pub struct Demo {
     #[schemars(extend("x-label" = "نمایش همگانی"))]
     pub listed: bool,
     #[serde(default)]
-    #[schemars(extend("x-label" = "نتیجهٔ آخرین بررسی", "x-hint" = "خودکار پر می‌شود."))]
+    #[schemars(extend("readOnly" = true, "x-label" = "نتیجهٔ آخرین بررسی", "x-hint" = "خودکار پر می‌شود."))]
     pub check_result: CheckResult,
     /// Codes of [`code`], space separated; empty after a passed check.
     #[serde(default)]
@@ -134,7 +135,7 @@ pub struct Demo {
     )]
     pub advice: String,
     #[serde(default)]
-    #[schemars(length(max = 40), extend("x-label" = "زمان آخرین بررسی", "x-widget" = "datetime"))]
+    #[schemars(length(max = 40), extend("readOnly" = true, "x-label" = "زمان آخرین بررسی", "x-widget" = "datetime"))]
     pub checked_at: Option<String>,
     /// Checks failed in a row.
     #[serde(default)]
@@ -255,17 +256,47 @@ async fn allowed(conn: &mut SqliteConnection, data: &Value) -> anyhow::Result<()
 
 /// Copies the check's result to the table the door reads.
 async fn keep_result(conn: &mut SqliteConnection, id: &str, data: &Value) -> anyhow::Result<()> {
+    let s = |k: &str| data[k].as_str().unwrap_or_default();
     sqlx::query(
-        "INSERT INTO fleet_demo_check (demo_id, address, up, failures, checked_at)
-         VALUES (?1, ?2, ?3, ?4, ?5)
-         ON CONFLICT(demo_id) DO UPDATE SET address = excluded.address, up = excluded.up,
+        "INSERT INTO fleet_demo_check
+           (demo_id, address, result, failed, advice, failures, checked_at)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)
+         ON CONFLICT(demo_id) DO UPDATE SET address = excluded.address,
+           result = excluded.result, failed = excluded.failed, advice = excluded.advice,
            failures = excluded.failures, checked_at = excluded.checked_at",
     )
     .bind(id)
-    .bind(data["address"].as_str().unwrap_or_default())
-    .bind(data["check_result"] == "up")
+    .bind(s("address"))
+    .bind(s("check_result"))
+    .bind(s("failed"))
+    .bind(s("advice"))
     .bind(data["failures"].as_i64().unwrap_or_default())
-    .bind(data["checked_at"].as_str().unwrap_or_default())
+    .bind(s("checked_at"))
+    .execute(conn)
+    .await?;
+    Ok(())
+}
+
+/// Only the check writes its fields: after any other write the row holds the
+/// last result of its address, or none. A result of another address is
+/// dropped, so going back to it does not bring it back.
+async fn restore_result(conn: &mut SqliteConnection, id: &str, data: &Value) -> anyhow::Result<()> {
+    sqlx::query("DELETE FROM fleet_demo_check WHERE demo_id = ?1 AND address <> ?2")
+        .bind(id)
+        .bind(data["address"].as_str().unwrap_or_default())
+        .execute(&mut *conn)
+        .await?;
+    sqlx::query(
+        "UPDATE fleet_fleet_demo SET data = json_set(data,
+           '$.check_result', COALESCE(c.result, 'never'),
+           '$.failed', COALESCE(c.failed, ''),
+           '$.advice', COALESCE(c.advice, ''),
+           '$.checked_at', c.checked_at,
+           '$.failures', COALESCE(c.failures, 0))
+         FROM (SELECT 1) LEFT JOIN fleet_demo_check c ON c.demo_id = ?1
+         WHERE id = ?1",
+    )
+    .bind(id)
     .execute(conn)
     .await?;
     Ok(())
@@ -292,10 +323,11 @@ impl Entity for Demo {
     async fn on_created(
         tx: &mut SqliteConnection,
         _ctx: &Ctx,
-        _id: &str,
+        id: &str,
         data: &Value,
     ) -> anyhow::Result<()> {
-        allowed(tx, data).await
+        allowed(tx, data).await?;
+        restore_result(tx, id, data).await
     }
 
     async fn on_updated(
@@ -307,7 +339,8 @@ impl Entity for Demo {
         if ctx.cause.as_deref() == Some(CHECK_CAUSE) {
             keep_result(tx, id, data).await
         } else {
-            allowed(tx, data).await
+            allowed(tx, data).await?;
+            restore_result(tx, id, data).await
         }
     }
 
@@ -349,7 +382,9 @@ CREATE UNIQUE INDEX IF NOT EXISTS fleet_fleet_demo_trade_uq
 CREATE TABLE IF NOT EXISTS fleet_demo_check (
     demo_id TEXT PRIMARY KEY,
     address TEXT NOT NULL,
-    up INTEGER NOT NULL,
+    result TEXT NOT NULL,
+    failed TEXT NOT NULL,
+    advice TEXT NOT NULL,
     failures INTEGER NOT NULL,
     checked_at TEXT NOT NULL
 );
@@ -382,7 +417,7 @@ impl DemoRow {
     }
 }
 
-const SELECT: &str = "SELECT d.id, d.version, d.data, c.address, c.up, c.failures, c.checked_at
+const SELECT: &str = "SELECT d.id, d.version, d.data, c.address, c.result, c.failures, c.checked_at
     FROM fleet_fleet_demo d LEFT JOIN fleet_demo_check c ON c.demo_id = d.id";
 
 /// A row that does not parse is `None`, never half-read.
@@ -393,7 +428,7 @@ fn demo_row(r: &sqlx::sqlite::SqliteRow) -> anyhow::Result<Option<DemoRow>> {
     let last = match r.try_get::<Option<String>, _>("address")? {
         Some(address) => Some(LastCheck {
             address,
-            up: r.try_get::<i64, _>("up")? != 0,
+            up: r.try_get::<String, _>("result")? == "up",
             failures: r.try_get::<i64, _>("failures")?.try_into().unwrap_or(0),
             checked_at: r.try_get("checked_at")?,
         }),

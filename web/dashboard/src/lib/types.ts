@@ -21,7 +21,7 @@ export interface FieldSchema {
 	'x-labels'?: string[];
 	/** Internal: kept and saved, never shown. */
 	'x-hidden'?: boolean;
-	/** Written by the system; a textarea shows it whole and takes no typing. */
+	/** Written by the system: takes no input, and an enum gets a list column. */
 	readOnly?: boolean;
 	/** Shown only while every named field holds the given value. */
 	'x-show-when'?: Record<string, unknown>;

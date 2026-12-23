@@ -856,3 +856,70 @@ async fn a_ready_demo_without_the_intake_header_at_its_next_check_is_not_linked(
     assert_eq!(w.row(&id).await.1["check_result"], "down");
     assert_eq!(w.get("/demo/dental").await.0, StatusCode::OK);
 }
+
+/// What a person might save to link a demo that never passed.
+fn forged(address: &str) -> Value {
+    let mut data = demo("dental", address, true);
+    data["check_result"] = json!("up");
+    data["checked_at"] = json!(Utc::now().to_rfc3339());
+    data["advice"] = json!("سالم");
+    data["failed"] = json!("phone");
+    data["failures"] = json!(2);
+    data
+}
+
+fn unchecked(row: &Value) -> bool {
+    row["check_result"] == "never"
+        && row["checked_at"].is_null()
+        && row["advice"] == ""
+        && row["failed"] == ""
+        && row["failures"] == 0
+}
+
+#[tokio::test]
+async fn a_create_cannot_write_the_checks_fields() {
+    let w = world().await;
+    let id = w.create(forged(ADDRESS)).await.unwrap();
+    let row = w.row(&id).await.1;
+    assert!(unchecked(&row), "{row}");
+    assert_eq!(w.get("/demo/dental").await.0, StatusCode::OK);
+}
+
+#[tokio::test]
+async fn an_update_keeps_the_checks_own_result() {
+    let w = world().await;
+    let id = w.create(demo("dental", ADDRESS, true)).await.unwrap();
+    // Before any check, nothing to keep.
+    w.set(&id, "check_result", json!("up")).await.unwrap();
+    assert!(unchecked(&w.row(&id).await.1));
+    w.check(&Fake::dead(), Utc::now()).await;
+    let checked = w.row(&id).await.1;
+    for (field, value) in [
+        ("check_result", json!("up")),
+        ("checked_at", json!("2030-01-01T00:00:00Z")),
+        ("advice", json!("سالم")),
+        ("failed", json!("")),
+        ("failures", json!(0)),
+    ] {
+        w.set(&id, field, value).await.unwrap();
+        assert_eq!(w.row(&id).await.1, checked, "{field}");
+    }
+    assert_eq!(w.get("/demo/dental").await.0, StatusCode::OK);
+}
+
+#[tokio::test]
+async fn a_new_address_clears_the_result_for_good() {
+    let w = world().await;
+    let id = w.create(demo("dental", ADDRESS, true)).await.unwrap();
+    w.check(&Fake::good(), Utc::now()).await;
+    assert_eq!(w.get("/demo/dental").await.0, StatusCode::FOUND);
+    // The form sends the old pass along with the new address.
+    let other = ADDRESS.replace("dental", "dental-two");
+    w.set(&id, "address", json!(other)).await.unwrap();
+    let row = w.row(&id).await.1;
+    assert!(unchecked(&row), "{row}");
+    assert_eq!(w.get("/demo/dental").await.0, StatusCode::OK);
+    w.set(&id, "address", json!(ADDRESS)).await.unwrap();
+    assert!(unchecked(&w.row(&id).await.1));
+    assert_eq!(w.get("/demo/dental").await.0, StatusCode::OK);
+}
