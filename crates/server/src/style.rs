@@ -171,17 +171,29 @@ fn primitive(type_: &str) -> &'static [&'static str] {
             RESET,
             ".l-rail{display:grid;grid-auto-flow:column;grid-auto-columns:min(80%,18rem);gap:var(--space-gap-stack);overflow-x:auto;overscroll-behavior-x:contain;scroll-snap-type:inline mandatory;padding-block-end:var(--space-gap-inline)}",
             ".l-rail>.block{min-inline-size:0;scroll-snap-align:start}",
-            ".l-rail::scroll-button(inline-start){content:\"‹\"}",
-            ".l-rail::scroll-button(inline-end){content:\"›\"}",
+            // Each arrow is named for a screen reader in the page's language.
+            ".l-rail::scroll-button(inline-start){content:\"‹\" / \"قبلی\"}",
+            ".l-rail::scroll-button(inline-end){content:\"›\" / \"بعدی\"}",
             // Right to left the start is on the right: the arrows swap.
-            ".l-rail:dir(rtl)::scroll-button(inline-start){content:\"›\"}",
-            ".l-rail:dir(rtl)::scroll-button(inline-end){content:\"‹\"}",
+            ".l-rail:dir(rtl)::scroll-button(inline-start){content:\"›\" / \"قبلی\"}",
+            ".l-rail:dir(rtl)::scroll-button(inline-end){content:\"‹\" / \"بعدی\"}",
+            ".l-rail:lang(ar)::scroll-button(inline-start){content:\"›\" / \"السابق\"}",
+            ".l-rail:lang(ar)::scroll-button(inline-end){content:\"‹\" / \"التالي\"}",
+            ".l-rail:lang(en)::scroll-button(inline-start){content:\"‹\" / \"Previous\"}",
+            ".l-rail:lang(en)::scroll-button(inline-end){content:\"›\" / \"Next\"}",
+            // The buttons are boxes beside the row: inside a stack, a box or a
+            // grid they would take places of their own, so only a rail that
+            // stands directly in a section has them. A nested one still swipes.
+            ".l>.block.l-rail::scroll-button(*){content:none}",
+            // The row clips its overflow: a tile that takes focus itself draws
+            // its ring inside.
+            ".l-rail>.block:focus-visible{outline-offset:-3px}",
             ".l-rail::scroll-button(*){min-inline-size:var(--size-touch);min-block-size:var(--size-touch);padding:0;border:1px solid var(--color-border-strong);border-radius:var(--radius-pill);background:var(--color-surface-raised);color:var(--color-text-default);box-shadow:none;font-size:var(--font-size-lg)}",
             ".l-rail::scroll-button(*):disabled{opacity:.4}",
             // The buttons follow the row: the block gap moves to after them.
             // One tile is never a row to page through.
             ".l-rail:not(:has(>:nth-child(2)))::scroll-button(*){content:none}",
-            "@supports selector(::scroll-button(*)){.block.l-rail{margin-block-end:var(--space-gap-inline)}.l-rail::scroll-button(*){margin-block-end:var(--space-gap-section)}}",
+            "@supports selector(::scroll-button(*)){section>.block.l-rail{margin-block-end:var(--space-gap-inline)}.l-rail::scroll-button(*){margin-block-end:var(--space-gap-section)}}",
         ],
         "box" => &[
             RESET,

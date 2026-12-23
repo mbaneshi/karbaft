@@ -162,3 +162,36 @@ test('tiles that all fit have no arrows under them', async ({ browser, playwrigh
 	expect(await gap('one')).toBeCloseTo(await gap('three'), 0);
 	await context.close();
 });
+
+test('inside a stack or a grid a rail has no arrows, and pushes nothing', async ({ browser, playwright }) => {
+	const request = await playwright.request.newContext();
+	await ensureRailPage(request, origin('karbaft'));
+	const note = (id: string) => ({ id, type: 'paragraph', props: { text: 'کنار ردیف' } });
+	if ((await request.get(`${origin('karbaft')}/rail-nested`)).status() !== 200) {
+		const blocks = [
+			{ id: 'grid', type: 'grid', props: {}, style: { columns: '2' }, children: [rail('in-grid', 'در شبکه', null), note('beside')] },
+			{ id: 'stack', type: 'stack', props: {}, style: {}, children: [rail('in-stack', 'در ستون', null), note('below')] }
+		];
+		const res = await request.post(`${origin('karbaft')}/v1/entities/page`, {
+			data: { data: { slug: 'rail-nested', title: 'تو در تو', published: true, doc: { sections: [{ blocks }] } } }
+		});
+		expect(res.ok(), await res.text()).toBe(true);
+	}
+	await request.dispose();
+	const { page, context } = await open(browser, 'karbaft', 1280);
+	await page.goto(`${origin('karbaft')}/rail-nested`);
+	const beside = await box(page, '#beside');
+	expect(beside.y).toBeCloseTo((await box(page, '#in-grid')).y, 0);
+	const stack = await box(page, '#in-stack');
+	expect((await box(page, '#below')).y - (stack.y + stack.height)).toBeLessThan(44);
+	expect(await noWider(page)).toBe(true);
+	await context.close();
+});
+
+test('the arrows are named for a screen reader', async ({ browser }) => {
+	const { page, context } = await open(browser, 'karbaft', 1280);
+	const tree = await (await context.newCDPSession(page)).send('Accessibility.getFullAXTree');
+	const buttons = tree.nodes.filter((n) => n.role?.value === 'button').map((n) => n.name?.value);
+	expect(buttons).toEqual(expect.arrayContaining(['قبلی', 'بعدی']));
+	await context.close();
+});

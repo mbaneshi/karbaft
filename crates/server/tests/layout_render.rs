@@ -909,3 +909,21 @@ async fn a_bleeding_rail_reaches_the_screen_edge_without_a_full_section() {
         assert!(!body.contains(physical), "{physical}");
     }
 }
+
+#[tokio::test]
+async fn a_rail_inside_another_container_has_no_arrows() {
+    let grid = holder(
+        "g1",
+        "grid",
+        json!({"columns": "2"}),
+        vec![rail("r1", None, Value::Null), text("t9")],
+    );
+    let t = setup(section(vec![grid])).await;
+    let body = t.html("/a").await;
+    assert!(
+        body.contains(".l>.block.l-rail::scroll-button(*){content:none}"),
+        "{body}"
+    );
+    // The arrows carry a name for a screen reader.
+    assert!(body.contains("content:\"‹\" / \"بعدی\""), "{body}");
+}
