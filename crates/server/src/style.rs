@@ -521,6 +521,11 @@ pub fn node_css(scales: &Scales, uses: &[StyleUse]) -> String {
     out += &media(&scales.screen.desktop, desktop);
     out.extend(nested);
     // Below the tablet screen a stage is a snapping row (see below).
+    // Keep the phone row exactly the screen's width, padded inside, with no negative end
+    // margin and no extra end space: in right to left, when the scroller's box or its end
+    // space went past the screen edge, Chrome marked the LAST dot as current at first load
+    // and kept it there (read from the computed `::scroll-marker` of each slide); with the
+    // row as wide as the screen and the padding inside it, the first dot is current.
     // The slider's arrows, where the browser draws them and the screen is a tablet or wider,
     // sit over the slide's two sides, centred, 44 px, and the slide is then shown whole; on a
     // phone there are none (a swipe and the dots do the work) and about 8% of the next slide shows.
