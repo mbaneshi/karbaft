@@ -1095,6 +1095,8 @@ async fn pack_apply(
     if want_demo && demo.is_none() {
         println!("pack {} has no demo data", pack.id);
     }
+    // `--demo` marks the site a sample even when the pack has no demo rows.
+    let demo = want_demo.then(|| demo.unwrap_or_default());
     let caps = karb_server::app::capabilities(&config)?;
     let mut modules: Vec<Box<dyn karb_core::module::Module>> =
         vec![Box::new(karb_core::site::SiteModule)];

@@ -654,6 +654,12 @@ pub async fn build_app_with(
             crate::seo::inject_head,
         ))
         .with_state(state.clone());
+    let app = if state.renderer.is_sample() {
+        tracing::info!("sample site: public pages say so and ask not to be indexed");
+        app.layer(axum::middleware::map_response(crate::sample_site::noindex))
+    } else {
+        app
+    };
     Ok((app, state))
 }
 
@@ -806,10 +812,15 @@ async fn build_parts(
     // An approved proposal runs its command through the registry too.
     proposals.bind(&commands);
     let live = Live::load(&settings).await?;
-    let renderer = Arc::new(Renderer::with_modules(
+    let mut renderer = Renderer::with_modules(
         Some(config.data_dir.join("themes/active")),
         &modules.templates(),
-    ));
+    );
+    // Read once, at start.
+    if crate::sample_site::is_sample(&config.data_dir) {
+        renderer.mark_sample();
+    }
+    let renderer = Arc::new(renderer);
     let read_pool = crate::module_pages::read_pool(&config.data_dir).await?;
     // The one door for a model call; the engine reaches it through `agent.gate`.
     let gate = karb_core::capability::AiGate::new(pool.clone(), settings.clone(), caps.ai())

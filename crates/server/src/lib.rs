@@ -34,6 +34,8 @@ pub mod problem;
 pub mod public;
 pub mod recipe;
 pub mod render;
+pub mod sample_site;
+pub mod sample_text;
 pub mod seo;
 pub mod sms_alarm;
 pub mod status;
