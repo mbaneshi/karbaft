@@ -1,7 +1,7 @@
 /** The shop screens' pure logic: what a product's card shows, and the client-side category filter. */
 import { mediaUrl } from '$lib/api/storage';
 import type { Row } from '$lib/api/daftar';
-import { faDigits } from '$lib/components/digits';
+import { faDigits, latinDigits } from '$lib/components/digits';
 import { formatValue } from '$lib/components/data';
 import type { EntityRow, FieldSchema } from '$lib/types';
 import { ENTITIES } from '$lib/messages/entities';
@@ -123,4 +123,31 @@ export function methodRow(r: EntityRow): Row {
 			status: { state: 'value', value: r.data.active === true ? ORDERS.active : ORDERS.inactive }
 		}
 	};
+}
+
+/** Why a buyer does not see a record as these values stand; empty when they do. */
+export function hiddenBy(type: string, data: Record<string, unknown>, publishedCategories: Set<string> | null): ('unpublished' | 'inactive' | 'category')[] {
+	if (type === 'shop_delivery_method') return data.active === true ? [] : ['inactive'];
+	const why: ('unpublished' | 'category')[] = data.published === true ? [] : ['unpublished'];
+	const category = text(data.category);
+	if (type === 'shop_product' && category && publishedCategories && !publishedCategories.has(category)) why.push('category');
+	return why;
+}
+
+/** The first of `base`, `base-2`, … not yet used; with no base, `prefix-1`, `prefix-2`, …. */
+export function freeName(base: string, prefix: string, used: Set<string>): string {
+	if (base && !used.has(base)) return base;
+	const stem = base || prefix;
+	for (let n = base ? 2 : 1; ; n++) if (!used.has(`${stem}-${n}`)) return `${stem}-${n}`;
+}
+
+/** An address from a name: its Latin letters and digits; empty for a name with none. */
+export function slugOf(name: unknown): string {
+	const s = latinDigits(text(name))
+		.toLowerCase()
+		.replace(/[^a-z0-9]+/g, '-')
+		.replace(/^-+|-+$/g, '')
+		.slice(0, 50)
+		.replace(/-+$/, '');
+	return /[a-z]/.test(s) ? s : '';
 }

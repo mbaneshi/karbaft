@@ -3,7 +3,7 @@
 	import { base } from '$app/paths';
 	import { NETWORK_ERROR, Problem } from '$lib/api';
 	import type { Row } from '$lib/api/daftar';
-	import { Button, EmptyState, ErrorPanel, PageHeader, Select, Skeleton } from '$lib/components';
+	import { Button, EmptyState, ErrorPanel, PageHeader, Select, Skeleton, TextField } from '$lib/components';
 	import { DataTable, type TableColumn, type TableQuery } from '$lib/components/data';
 	import { faDigits } from '$lib/components/digits';
 	import { problemMessage } from '$lib/messages';
@@ -13,7 +13,7 @@
 	import DeliveryFirst from '../DeliveryFirst.svelte';
 	import { ORDERS, SHOP } from '../messages';
 	import { refusal } from '../orderData';
-	import { inView, orderRow, STEPS, stateWord, type State, type View } from '../orders';
+	import { inView, matches, orderRow, STEPS, stateWord, type State, type View } from '../orders';
 	import { refreshWaiting } from '../waiting.svelte';
 
 	/**
@@ -29,6 +29,8 @@
 	let failure = $state('');
 	let attempt = $state(0);
 	let view = $state<View>('');
+	/** What is looked for. Kept here only: a name or a number never goes to the address or the server. */
+	let typed = $state('');
 	let shown: Row[] = [];
 
 	$effect(() => {
@@ -54,7 +56,7 @@
 		{ view: 'send', name: ORDERS.queue.send }
 	];
 	const count = (v: View) => faDigits((orders ?? []).filter((o) => inView(o.data, v)).length);
-	const inList = $derived((orders ?? []).filter((o) => inView(o.data, view)));
+	const inList = $derived((orders ?? []).filter((o) => inView(o.data, view) && matches(o.data, typed)));
 
 	const stateValue = $derived(view.startsWith('state:') ? view.slice(6) : 'any');
 	const states = [{ value: 'any', label: ORDERS.anyState }, ...([...STEPS, 'cancelled'] as State[]).map((s) => ({ value: s, label: stateWord(s) }))];
@@ -110,6 +112,9 @@
 	{#if orders.length === 0}
 		<EmptyState title={ORDERS.emptyTitle} text={ORDERS.emptyText} icon="empty" />
 	{:else}
+		<div class="find">
+			<TextField id="order-find" label={ORDERS.find} hint={ORDERS.findHint} bind:value={typed} />
+		</div>
 		<div class="filters">
 			<div class="queues" role="group" aria-label={ORDERS.queues}>
 				{#each queues as q (q.view)}
@@ -132,7 +137,7 @@
 
 		{#if inList.length === 0}
 			<EmptyState title={ORDERS.noneInView} icon="search">
-				{#snippet action()}<Button onclick={() => (view = '')}>{ORDERS.showAll}</Button>{/snippet}
+				{#snippet action()}<Button onclick={() => ((view = ''), (typed = ''))}>{ORDERS.showAll}</Button>{/snippet}
 			</EmptyState>
 		{:else}
 			{#snippet rowAction({ row, name }: { row: Row; name: string })}
@@ -140,7 +145,7 @@
 			{/snippet}
 			<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
 			<div class="table" {onclick}>
-				{#key view}
+				{#key `${view}|${typed}`}
 					<DataTable label={ORDERS.orders} {columns} {load} pageSize={25} tools={false} {rowAction} rowActionLabel={ORDERS.colActions} onrowopen={open} />
 				{/key}
 			</div>
@@ -149,6 +154,10 @@
 {/if}
 
 <style>
+	.find {
+		max-inline-size: 24rem;
+		margin-block-end: var(--space-gap-stack);
+	}
 	.filters {
 		display: flex;
 		flex-wrap: wrap;

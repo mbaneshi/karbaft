@@ -96,26 +96,16 @@
 {:else}
 	<PageHeader title={SHOP.products} description={intro}>
 		{#snippet actions()}
-			{#if categories.length}
-				<Button variant="primary" icon="plus" onclick={() => goto(newHref)}>{SHOP.newProduct}</Button>
-			{/if}
+			<Button variant="primary" icon="plus" onclick={() => goto(newHref)}>{SHOP.newProduct}</Button>
 		{/snippet}
 	</PageHeader>
 
 	{#if products.length === 0 && !filtering}
-		{#if categories.length === 0}
-			<EmptyState title={SHOP.needCategoryTitle} text={SHOP.needCategoryText} icon="folder">
-				{#snippet action()}
-					<Button variant="primary" icon="plus" onclick={() => goto(`${base}/shop/categories/new`)}>{SHOP.firstCategory}</Button>
-				{/snippet}
-			</EmptyState>
-		{:else}
-			<EmptyState title={SHOP.emptyTitle} text={SHOP.emptyText} icon="images">
-				{#snippet action()}
-					<Button variant="primary" icon="plus" onclick={() => goto(newHref)}>{SHOP.firstProduct}</Button>
-				{/snippet}
-			</EmptyState>
-		{/if}
+		<EmptyState title={SHOP.emptyTitle} text={SHOP.emptyText} icon="images">
+			{#snippet action()}
+				<Button variant="primary" icon="plus" onclick={() => goto(newHref)}>{SHOP.firstProduct}</Button>
+			{/snippet}
+		</EmptyState>
 	{:else}
 		<form class="filters" role="search" aria-label={SHOP.search} onsubmit={applyNow}>
 			<TextField id="shop-search" type="search" label={SHOP.search} hint={SHOP.searchHint} bind:value={typed} oninput={onsearch} />

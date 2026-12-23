@@ -139,6 +139,10 @@ pub struct SetStateInput {
     /// `confirmed`, `packed`, `sent` or `delivered`; cancelling is
     /// `shop_order.cancel`.
     pub state: OrderState,
+    /// The postal tracking number, with `sent` only; may be left out.
+    #[serde(default)]
+    #[schemars(length(max = 40))]
+    pub tracking_code: Option<String>,
     pub seen_state: OrderState,
     pub seen_payment: PaymentState,
 }
@@ -170,6 +174,21 @@ impl Command for SetState {
     type Output = Standing;
 
     async fn execute(&self, ctx: &Ctx, input: SetStateInput) -> Result<Standing, CommandError> {
+        let tracking = input.tracking_code.unwrap_or_default().trim().to_owned();
+        if tracking.chars().count() > 40 {
+            return Err(refused(
+                "tracking_code",
+                "maxLength",
+                "at most 40 characters",
+            ));
+        }
+        if !tracking.is_empty() && input.state != OrderState::Sent {
+            return Err(refused(
+                "tracking_code",
+                "move",
+                "only for an order being sent",
+            ));
+        }
         let seen = (input.seen_state, input.seen_payment);
         change(&self.db, ctx, Self::NAME, &input.id, seen, |order| {
             if !may_move(order.state, input.state) {
@@ -177,6 +196,9 @@ impl Command for SetState {
             }
             order.state = input.state;
             order.was_sent |= input.state == OrderState::Sent;
+            if input.state == OrderState::Sent {
+                order.tracking_code = tracking;
+            }
             Ok(())
         })
         .await
@@ -297,7 +319,11 @@ impl Command for GoBack {
                     order.state = match order.state {
                         Confirmed => New,
                         Packed => Confirmed,
-                        Sent => Packed,
+                        // The parcel did not leave after all.
+                        Sent => {
+                            order.tracking_code.clear();
+                            Packed
+                        }
                         Delivered if order.was_sent => Sent,
                         Delivered => Packed,
                         New | OrderState::Cancelled => return Err(no()),
@@ -501,6 +527,7 @@ impl Command for Retention {
             order.city.clear();
             order.address.clear();
             order.postal_code.clear();
+            order.tracking_code.clear();
             order.note.clear();
             order.cancel_reason.clear();
             order.backs.iter_mut().for_each(|b| b.reason.clear());

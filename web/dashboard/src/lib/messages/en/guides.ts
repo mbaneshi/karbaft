@@ -65,7 +65,7 @@ export const GUIDES = {
 	'/settings/theme': { why: 'The site\'s colours and look.', example: 'Your own brand colour.', steps: ['Choose the colour', 'Look at the preview', 'Save'] },
 	'/settings/chrome': { why: 'The site\'s top and bottom menus.', example: 'Adding "Contact" to the menu.', steps: ['Add the link', 'Arrange the order', 'Save'] },
 	'/settings/brain': { why: 'What the assistant knows about your business.', example: 'Services, opening hours and tone.', steps: ['Fill in the details', 'Save', 'Try the assistant'] },
-	'/settings/notify': { why: 'Where the news of new requests goes.', example: 'A Bale message for every lead.', steps: ['Choose the channel', 'Connect it', 'Save'] }
+	'/settings/notify': { why: 'Where the news of new orders and requests goes.', example: 'A Bale message for every new order or lead.', steps: ['Choose the channel', 'Connect it', 'Save'] }
 };
 
 export const GUIDE_UI = { what: 'What is this page?', gotIt: 'Got it', example: 'Example:' };

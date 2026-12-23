@@ -80,7 +80,7 @@ export const GUIDES: Record<string, ScreenGuideText> = bilingual({
 	'/settings/theme': { why: 'رنگ و ظاهر سایت.', example: 'رنگ برند خودتان.', steps: ['رنگ را انتخاب کنید', 'پیش‌نمایش را ببینید', 'ذخیره کنید'] },
 	'/settings/chrome': { why: 'منوی بالا و پایین سایت.', example: 'افزودن «تماس» به منو.', steps: ['پیوند را اضافه کنید', 'ترتیب را بچینید', 'ذخیره کنید'] },
 	'/settings/brain': { why: 'آنچه دستیار دربارهٔ کسب‌وکارتان می‌داند.', example: 'خدمات، ساعت کاری و لحن.', steps: ['اطلاعات را کامل کنید', 'ذخیره کنید', 'از دستیار امتحان کنید'] },
-	'/settings/notify': { why: 'خبر درخواست‌ها به کجا برسد.', example: 'پیام در بله برای هر سرنخ.', steps: ['راه خبر را انتخاب کنید', 'وصل کنید', 'ذخیره کنید'] },
+	'/settings/notify': { why: 'خبر سفارش و درخواست تازه به کجا برسد.', example: 'پیام در بله برای هر سفارش یا سرنخ تازه.', steps: ['راه خبر را انتخاب کنید', 'وصل کنید', 'ذخیره کنید'] },
 }, EN_GUIDES);
 
 export const guideFor = (path: string): ScreenGuideText | null => GUIDES[path] ?? null;
