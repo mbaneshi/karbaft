@@ -1023,6 +1023,16 @@ cmd_home_status() {
 	echo "$out${problem:+, NOT SENT: $problem}"
 }
 
+# On a host with home units installed, an upgrade brings the staged ones in.
+refresh_home_units() {
+	local u
+	[[ -f $SYSTEMD_DIR/karb-home-commit@.service ]] || return 0
+	for u in $HOME_UNITS; do
+		[[ -f $KARB_LIB/units/$u ]] || return 0
+	done
+	install_home_units
+}
+
 # Installs the home units staged beside the others.
 install_home_units() {
 	local u changed=''
@@ -1173,6 +1183,7 @@ cmd_upgrade() {
 	fi
 	ensure_key_dirs "$site"
 	install_units "$site"
+	refresh_home_units
 	# Stopped before the backup, so the backup is exactly the database the
 	# old binary left: a rollback loses no write.
 	"$SYSTEMCTL" stop "karb@$site.service"

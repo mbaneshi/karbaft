@@ -1473,9 +1473,9 @@ up the definition, not your data.** The database, visitors and customers,
 orders, the wallet, the event log, keys and stored files are never in it;
 `karb-backup@` stays the backup of the data.
 
-Nothing is installed until `home init`. Once per host, copy the home units and
-GitHub's host keys beside the other staged units (git and ssh must be
-installed):
+Nothing is installed until `home init`. `deploy.sh onprem` stages the home
+units and GitHub's host keys beside the other units; on a host updated another
+way, copy them once (git and ssh must be installed):
 
 ```bash
 sudo install -m 0644 deploy/karb-home-* /usr/local/lib/karb/units/

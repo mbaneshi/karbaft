@@ -294,6 +294,12 @@ echo "secret-text" >"$T/secret"
 ln -sf "$T/secret" "$home/commit"
 hasnt "$(bash "$ctl" home status alpha)" "secret-text"
 
+echo "== deploy.sh stages every home unit and the host keys"
+for f in "$root"/deploy/karb-home-*; do
+	grep -qF -- "\$root/deploy/${f##*/}" "$root/deploy/deploy.sh" || fail "deploy.sh does not ship ${f##*/}"
+done
+grep -qF 'karb-home-* /usr/local/lib/karb/units/' <(sed 's/"$stage"\///' "$root/deploy/deploy.sh") || fail "not staged"
+
 echo "== remove stops the timers"
 bash "$ctl" remove alpha >/dev/null 2>&1
 has "$(cat "$T/log")" "disable --now karb-home-commit@alpha.timer karb-home-push@alpha.timer"
