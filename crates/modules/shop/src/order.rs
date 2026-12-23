@@ -90,6 +90,9 @@ pub(crate) const SETUP: &str = "
         ON shop_shop_settings (json_extract(data, '$.key'));
     -- The claims already written into their order's history.
     CREATE TABLE IF NOT EXISTS shop_claim_noted (claim TEXT PRIMARY KEY);
+    -- Orders a command of this module is moving, only inside its own
+    -- transaction: nothing else changes where an order stands.
+    CREATE TABLE IF NOT EXISTS shop_order_move (id TEXT PRIMARY KEY);
     CREATE TABLE IF NOT EXISTS shop_order_counter (
         id INTEGER PRIMARY KEY CHECK (id = 1), last INTEGER NOT NULL);
     CREATE TRIGGER IF NOT EXISTS shop_shop_order_guard
@@ -120,6 +123,9 @@ pub(crate) const SETUP: &str = "
             AND NOT (json_extract(OLD.data, '$.state') = 'cancelled'
                      AND json_extract(OLD.data, '$.payment_state') = 'claimed'
                      AND json_extract(NEW.data, '$.payment_state') IN ('refunded', 'unpaid')))
+        OR ((json_extract(NEW.data, '$.state') IS NOT json_extract(OLD.data, '$.state')
+             OR json_extract(NEW.data, '$.payment_state') IS NOT json_extract(OLD.data, '$.payment_state'))
+            AND NOT EXISTS (SELECT 1 FROM shop_order_move WHERE id = NEW.id))
         OR coalesce(json_extract(NEW.data, '$.token'), '') <> ''
         OR coalesce(json_extract(NEW.data, '$.key'), '') <> ''
     )
@@ -369,6 +375,24 @@ fn toman(rial: i64) -> String {
         out.push(c);
     }
     format!("{} تومان", jalali::persian_digits(&out))
+}
+
+/// Lets the order's state and payment change until [`moved`], in the same
+/// transaction.
+pub(crate) async fn moving(tx: &mut SqliteConnection, id: &str) -> sqlx::Result<()> {
+    sqlx::query("INSERT OR IGNORE INTO shop_order_move (id) VALUES (?)")
+        .bind(id)
+        .execute(tx)
+        .await?;
+    Ok(())
+}
+
+pub(crate) async fn moved(tx: &mut SqliteConnection, id: &str) -> sqlx::Result<()> {
+    sqlx::query("DELETE FROM shop_order_move WHERE id = ?")
+        .bind(id)
+        .execute(tx)
+        .await?;
+    Ok(())
 }
 
 /// Writes a record the hook finished, on the create's own transaction.
@@ -872,6 +896,7 @@ impl Entity for PaymentClaim {
         if order.payment_state == PaymentState::Unpaid {
             // Covered by this claim's own event. The version is left alone:
             // the order's history counts versions from its own events.
+            moving(tx, &order_id).await?;
             sqlx::query(
                 "UPDATE shop_shop_order
                  SET data = json_set(data, '$.payment_state', 'claimed'), updated_at = ?
@@ -881,6 +906,7 @@ impl Entity for PaymentClaim {
             .bind(&order_id)
             .execute(&mut *tx)
             .await?;
+            moved(tx, &order_id).await?;
         }
         claim.title = format!(
             "سفارش {}: {}",
