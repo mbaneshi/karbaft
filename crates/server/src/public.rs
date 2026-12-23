@@ -823,7 +823,18 @@ fn render_node<'a>(
             "divider" => uses.push(StyleUse::Primitive { type_: "divider" }),
             "paragraph" => uses.push(StyleUse::Primitive { type_: "paragraph" }),
             "icon" => uses.push(StyleUse::Primitive { type_: "icon" }),
-            "facts" => uses.push(StyleUse::Primitive { type_: "facts" }),
+            "facts" => {
+                uses.push(StyleUse::Primitive { type_: "facts" });
+                match b.variant.as_deref() {
+                    Some("line") => uses.push(StyleUse::Primitive {
+                        type_: "facts_line",
+                    }),
+                    Some("cells") => uses.push(StyleUse::Primitive {
+                        type_: "facts_cells",
+                    }),
+                    _ => {}
+                }
+            }
             "button" if b.props["kind"] == "brand" => uses.push(StyleUse::Primitive {
                 type_: "button_brand",
             }),

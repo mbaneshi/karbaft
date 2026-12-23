@@ -199,10 +199,13 @@ fn primitive(type_: &str) -> &'static [&'static str] {
             // The slider: one slide in view, with the theme's card corners. Where the
             // browser draws arrows the slide is shown whole; where it does not, about 8%
             // of the next one shows so a visitor can see there is more. `columns` is ignored.
-            ".l-rail[data-variant=\"slider\"]{grid-auto-columns:calc((100% - var(--space-gap-stack)) / 1.08);scrollbar-width:none}",
+            ".l-rail[data-variant=\"slider\"]{grid-auto-columns:round(down,calc((100% - var(--space-gap-stack)) / 1.08),1px);scrollbar-width:none}",
             ".l-rail[data-variant=\"slider\"]>.block{min-block-size:clamp(18rem,60svh,36rem);max-block-size:70svh;border-radius:var(--radius-card);overflow:hidden}",
             // A picture directly in a slide fills what is left under the heading and keeps its own shape.
             ".l-rail[data-variant=\"slider\"]>.block>.figure{flex:1 1 0;min-block-size:0;display:flex;margin:0}.l-rail[data-variant=\"slider\"]>.block>.figure .media{inline-size:100%;block-size:100%;aspect-ratio:auto;object-fit:contain;background:transparent;border-radius:0}",
+            // A picture that is itself a slide, its caption under it: the picture fills the
+            // tile above the caption, cropped to fit, with no veil on it.
+            ".l-rail[data-variant=\"slider\"]>.figure{display:flex;flex-direction:column;margin:0}.l-rail[data-variant=\"slider\"]>.figure .media{flex:1 1 0;min-block-size:0;inline-size:100%;block-size:100%;aspect-ratio:auto;object-fit:cover}.l-rail[data-variant=\"slider\"]>.figure figcaption{padding:var(--space-gap-inline) var(--space-inset-card)}",
             "@media (prefers-reduced-motion:no-preference){.l-rail[data-variant=\"slider\"]{scroll-behavior:smooth}}",
             // Dots: the browser's own scroll markers, real focusable controls, one
             // for each tile, named by their number; none for a single tile.
@@ -230,9 +233,20 @@ fn primitive(type_: &str) -> &'static [&'static str] {
             ".facts-list dt{color:var(--color-text-muted)}",
             ".facts-list dd{margin-inline:0}",
             ".facts-list a{display:inline-flex;align-items:center;min-block-size:var(--size-touch)}",
-            ".facts-list.facts-line{display:flex;flex-wrap:wrap;justify-content:center;gap:.25rem 1.5rem}",
-            ".facts-line>div{display:flex;align-items:baseline;gap:.4rem;position:relative}",
+        ],
+        // The one-line look of `facts`, only on a page that uses it.
+        "facts_line" => &[
+            // The one-line look: facts start at the reading start and wrap there. Each fact
+            // carries a dot before it, drawn outside its own start edge, in the room the fact
+            // before it leaves at its end; the list clips what is outside its own box, so the
+            // dot before the first fact of any row is cut, and no dot ever ends or starts a line.
+            ".facts-list.facts-line{display:flex;flex-wrap:wrap;justify-content:flex-start;gap:.25rem 0;overflow:hidden;padding-block:.125rem}",
+            ".facts-line>div{display:flex;align-items:baseline;gap:.4rem;position:relative;padding-inline-end:1.25rem}",
+            ".facts-line>div::before{content:\"\";position:absolute;inset-inline-start:-.75rem;inset-block-start:50%;inline-size:.25rem;block-size:.25rem;border-radius:50%;background:var(--color-border-strong);translate:0 -50%}",
             ".facts-line dd{font-weight:700}",
+        ],
+        // The cells look of `facts`, only on a page that uses it.
+        "facts_cells" => &[
             ".facts-list.facts-cells{gap:var(--space-gap-stack);grid-template-columns:repeat(auto-fit,minmax(min(100%,max(12rem,22%)),1fr))}",
         ],
         // A brand button (ADR 0035's step names only). Its face takes the
@@ -596,6 +610,10 @@ pub fn node_css(scales: &Scales, uses: &[StyleUse]) -> String {
     // space went past the screen edge, Chrome marked the LAST dot as current at first load
     // and kept it there (read from the computed `::scroll-marker` of each slide); with the
     // row as wide as the screen and the padding inside it, the first dot is current.
+    // Found again on a slider whose slides are pictures: when a slide's width was a fraction
+    // of a pixel (the share of the row minus the gap, divided by 1.08) the last dot was current
+    // in right to left and stayed there, whatever the padding; the same row with whole-pixel
+    // slide widths gave the first dot, so the width is rounded down to a pixel.
     // The slider's arrows, where the browser draws them and the screen is a tablet or wider,
     // sit over the slide's two sides, centred, 44 px, and the slide is then shown whole; on a
     // phone there are none (a swipe and the dots do the work) and about 8% of the next slide shows.
@@ -643,14 +661,6 @@ pub fn node_css(scales: &Scales, uses: &[StyleUse]) -> String {
                 "@media not all and (min-width:{t}){{.l-stage[data-choose] .stage-floor{{display:block;overflow:visible;padding:0}}.l-stage[data-choose] .stage-item,.l-stage[data-choose] .stage-item[data-d=\"0\"]{{display:none;inline-size:min(100%,20rem);margin-inline:auto;order:0}}.l-stage .stage-ground{{display:none}}.l-stage[data-choose] .stage-chips{{flex-wrap:nowrap;justify-content:flex-start;overflow-x:auto;scrollbar-width:none;margin-inline:calc(-1 * var(--space-inset-card));padding-inline:var(--space-inset-card);scroll-padding-inline:var(--space-inset-card)}}.l-stage[data-choose] .stage-chips::-webkit-scrollbar{{display:none}}.l-stage[data-choose] .stage-chip{{flex:none}}.l-stage[data-choose]{{margin-inline:0}}main>section[data-width=\"full\"]>.block.l-stage[data-choose]{{inline-size:auto;margin-inline:var(--space-inset-card)}}.l-stage[data-choose]:has(input[value=\"0\"]:checked) .stage-item[data-i=\"0\"]{{display:block}}.l-stage[data-choose]:has(input[value=\"1\"]:checked) .stage-item[data-i=\"1\"]{{display:block}}.l-stage[data-choose]:has(input[value=\"2\"]:checked) .stage-item[data-i=\"2\"]{{display:block}}.l-stage[data-choose]:has(input[value=\"3\"]:checked) .stage-item[data-i=\"3\"]{{display:block}}.l-stage[data-choose]:has(input[value=\"4\"]:checked) .stage-item[data-i=\"4\"]{{display:block}}}}"
             );
         }
-    }
-    if uses.contains(&StyleUse::Primitive { type_: "facts" }) {
-        // The one-line look: on a tablet or wider a small dot stands in the gap after each fact
-        // but the last (a phone has none: its rows wrap, centred).
-        out += &format!(
-            "@media (min-width:{}){{.facts-line>div:not(:last-child)::after{{content:\"\";position:absolute;inset-inline-end:-.95rem;inset-block-start:50%;inline-size:.25rem;block-size:.25rem;border-radius:50%;background:var(--color-border-strong);translate:0 -50%}}}}",
-            scales.screen.tablet.as_str()
-        );
     }
     if uses.contains(&StyleUse::Primitive { type_: "steps" }) {
         let t = scales.screen.tablet.as_str();

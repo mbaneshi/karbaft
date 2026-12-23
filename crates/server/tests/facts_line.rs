@@ -161,31 +161,41 @@ async fn the_line_look_is_a_plain_definition_list_with_its_own_class() {
     );
     assert_eq!(body.matches("<dt>").count(), 4);
     let css = page_style(&html);
-    // One line that wraps and is centred; the value is the bold one; no boxes.
+    // One line that starts at the reading start and wraps there; the value is the bold one.
     assert!(
-        css.contains(".facts-list.facts-line{display:flex;flex-wrap:wrap;justify-content:center;"),
+        css.contains(
+            ".facts-list.facts-line{display:flex;flex-wrap:wrap;justify-content:flex-start;"
+        ),
         "{css}"
     );
+    assert!(
+        !css.contains("facts-line{display:flex;flex-wrap:wrap;justify-content:center"),
+        "not centred: {css}"
+    );
     assert!(css.contains(".facts-line dd{font-weight:700}"), "{css}");
+    // No boxes: no background, border or shadow on the list or its facts.
     let line_rules: Vec<&str> = css
         .split('}')
-        .filter(|r| r.contains(".facts-line"))
+        .filter(|r| r.contains(".facts-line") && !r.contains("::before"))
         .collect();
     assert!(
-        !line_rules.iter().any(|r| r.contains("background-color")
-            || r.contains("border:")
-            || r.contains("box-shadow")),
+        !line_rules
+            .iter()
+            .any(|r| r.contains("background") || r.contains("border:") || r.contains("box-shadow")),
         "no boxes: {line_rules:?}"
     );
-    // A dot after each fact but the last, only from the tablet screen up.
-    let at = css
-        .find(".facts-line>div:not(:last-child)::after")
-        .expect("dot rule");
+    // The separator is a dot before each fact, outside its own start edge, and the list clips
+    // what is outside its box: the dot before the first fact of a row is cut, so no dot ever
+    // starts or ends a line. Nothing is drawn after a fact.
+    assert!(css.contains(".facts-list.facts-line{display:flex;flex-wrap:wrap;justify-content:flex-start;gap:.25rem 0;overflow:hidden"), "{css}");
     assert!(
-        css[..at]
-            .rfind("@media (min-width:")
-            .is_some_and(|m| !css[m..at].contains('}')
-                || css[m..at].matches('{').count() > css[m..at].matches('}').count()),
+        css.contains(
+            ".facts-line>div::before{content:\"\";position:absolute;inset-inline-start:-.75rem;"
+        ),
+        "{css}"
+    );
+    assert!(
+        !css.contains(".facts-line>div:not(:last-child)::after"),
         "{css}"
     );
 }
@@ -199,5 +209,9 @@ async fn the_other_looks_are_unchanged() {
             body.contains(&format!(r#"<dl class="facts-list facts-{v}">"#)),
             "{v}"
         );
+        // A page sends the rules of the looks it uses, not the others'.
+        let css = page_style(&html);
+        assert!(!css.contains(".facts-line"), "{v}: {css}");
+        assert_eq!(css.contains(".facts-cells"), v == "cells", "{v}");
     }
 }
