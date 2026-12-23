@@ -1,0 +1,36 @@
+# A drafted post about one service (#389). Started by `content.draft.start`
+# with the input {request = <the draft request's id>,
+# subject = <the service's exact name>}.
+name = "content_post_service"
+role = "content_writer"
+pack = "content"
+# The proposal, the closing answer, and one spare turn for an outage.
+max_turns = 3
+budget_usd = 0.10
+# A draft waits seven days for the owner.
+approval_ttl_hours = 168
+
+# The owner's note, the business's name and the channel's voice.
+[[steps]]
+kind = "command"
+command = "content.draft.brief"
+input = { id = "{{input.request}}" }
+
+# The subject. Published rows only; no match ends the run with no model call.
+[[steps]]
+kind = "command"
+command = "service.find"
+input = { where = { active = true, name = "{{input.subject}}" }, limit = 1 }
+stop_unless = "/items/0/data/active"
+
+# The business's published questions and answers.
+[[steps]]
+kind = "command"
+command = "faq_item.find"
+input = { where = { published = true }, limit = 10 }
+
+[[steps]]
+kind = "model"
+prompt = "content_post"
+# Named: the other workflow's read is not for this step either.
+tools = ["content.post.publish_new"]

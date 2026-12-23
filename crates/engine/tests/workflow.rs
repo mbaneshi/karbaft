@@ -218,6 +218,7 @@ fn workflow(name: &str, steps: Vec<StepDef>) -> (String, WorkflowDef) {
             pack: "p".into(),
             max_turns: if model { 3 } else { 0 },
             budget_usd: if model { 0.05 } else { 0.0 },
+            approval_ttl_hours: None,
             steps,
         },
     )
@@ -271,6 +272,11 @@ fn config() -> EngineConfig {
                 ],
             ),
             workflow("ask", vec![command("test.send", None)]),
+            {
+                let (name, mut w) = workflow("ask_slow", vec![command("test.send", None)]);
+                w.approval_ttl_hours = Some(168);
+                (name, w)
+            },
             workflow(
                 "claim",
                 vec![
@@ -801,6 +807,22 @@ async fn a_fixed_step_that_needs_approval_parks_then_finishes_from_the_approvers
     let steps = t.journal.steps(&id).await.unwrap();
     assert_eq!(steps.len(), 1);
     assert_eq!(steps[0].output, Some(json!({"result": {"sent": true}})));
+}
+
+#[tokio::test]
+async fn a_workflows_own_wait_replaces_the_sites() {
+    let t = setup().await;
+    t.turn_on(&t.mina(), "ask_slow").await;
+    let id = t.started("ask_slow").await;
+    assert_eq!(t.runner().work_once("w1").await.unwrap(), 1);
+    let approval = approval_of(&t, &id).await;
+    let expires: String = sqlx::query_scalar("SELECT expires_at FROM proposal WHERE id = ?")
+        .bind(&approval)
+        .fetch_one(&t.pool)
+        .await
+        .unwrap();
+    // Seven days after the clock's 13th, not the store's own wait.
+    assert!(expires.starts_with("2026-12-20T09:00:00"), "{expires}");
 }
 
 #[tokio::test]
