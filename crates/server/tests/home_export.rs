@@ -56,6 +56,16 @@ const WITHHELD_TYPES: &[(&str, &str)] = &[
     ),
     ("shop_request", "a buyer's name and phone"),
     (
+        "charges_building",
+        "the owner's own property and tenants' business",
+    ),
+    (
+        "charges_unit",
+        "the owner's own property and tenants' business",
+    ),
+    ("charges_tenant", "a tenant's name and phone"),
+    ("charges_lease", "who rents what, and for how much"),
+    (
         "studio_composition",
         "drafts of social pictures, not what the site shows",
     ),
