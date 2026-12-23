@@ -154,13 +154,20 @@ pub async fn run(
     )
     .fetch_all(&state.pool)
     .await?;
-    let people: Vec<Row> = sqlx::query_as(
+    let made: Vec<Row> = sqlx::query_as(
         "SELECT entity_type, entity_id FROM event_log
          WHERE actor = ? AND event = entity_type || '.created' ORDER BY seq",
     )
     .bind(DEMO_ACTOR)
     .fetch_all(&state.pool)
     .await?;
+    // The log keeps a removed row's creation: only rows still there count.
+    let mut people = Vec::new();
+    for row in made {
+        if version_of(state, &row).await?.is_some() {
+            people.push(row);
+        }
+    }
 
     let demo_keys: BTreeSet<&str> = demo
         .seed
@@ -186,7 +193,14 @@ pub async fn run(
         );
     }
     if !marked && !evidence && people.is_empty() {
-        say("no sample marker and no demo data found: nothing to remove".to_owned());
+        say(match pack {
+            Some(_) => "no sample marker and no demo data found: nothing to remove",
+            None => {
+                "no sample marker and no sample people: nothing to remove \
+                     (pass --pack to check content rows and posts)"
+            }
+        }
+        .to_owned());
         return Ok(Outcome::default());
     }
     let Some(pack) = pack else {

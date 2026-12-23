@@ -132,6 +132,9 @@ async fn apply_then_remove_leaves_what_a_plain_apply_does() {
         let before = events(&state).await;
         let (again, _) = remove(&state, &p, Options::default()).await;
         assert_eq!((again.removed, events(&state).await), (0, before), "{name}");
+        // Also without --pack, when the mark that named it is gone.
+        let out = run(&state, None, Options::default(), &mut |_| {}).await;
+        assert_eq!(out.unwrap(), Outcome::default(), "{name}");
     }
 }
 
