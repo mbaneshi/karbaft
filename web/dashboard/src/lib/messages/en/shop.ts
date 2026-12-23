@@ -177,8 +177,8 @@ export const ORDERS = {
 		unpaid: 'Payment confirmation taken back'
 	},
 
-	detailsKept: 'Buyers’ details are kept: nothing is erased on its own until you set a period here.',
-	detailsBlanked: (days: string) => `On finished orders (delivered or cancelled), buyers’ details are erased ${days} days after the order was placed; the number, goods and amount stay.`,
+	detailsKept: 'Buyers’ details and purchase requests are kept: nothing is erased on its own until you set a period here.',
+	detailsBlanked: (days: string) => `On finished orders (delivered or cancelled), buyers’ details are erased ${days} days after the order was placed; the number, goods and amount stay. A cancelled order whose money is not returned yet is not erased. Purchase requests are deleted after the same time.`,
 	backStep: (s: string) => `Back to “${s}”`,
 	backTitle: (s: string) => `Move the order back to “${s}”?`,
 	backText: 'The order goes back one step and the money is not touched. The reason stays in the order’s history.',
@@ -201,5 +201,5 @@ export const ORDERS = {
 	editMethod: (name: string) => `Edit "${name}"`,
 	methodsEmptyTitle: 'You have no delivery method',
 	methodsEmptyText: 'Until at least one delivery method is active, nobody can place an order on the site.',
-	settingsIntro: 'How the buyer pays. Card to card is offered to buyers only with a real card number.'
+	settingsIntro: 'How the buyer pays. The card number is shown to the buyer only if it is real, and once the order is confirmed.'
 };

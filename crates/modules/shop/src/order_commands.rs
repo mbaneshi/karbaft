@@ -420,7 +420,9 @@ pub struct RetentionOutput {
 /// The daily job: a finished order (delivered or cancelled) placed more than
 /// the shop's `blank_after_days` ago loses what says who bought, and its
 /// claims their digits. Number, lines and totals stay. An open order is left
-/// alone, whatever its age, and with no period set so is every order.
+/// alone, whatever its age, as is a cancelled one whose money is not yet
+/// returned or found never to have arrived; with no period set so is every
+/// order.
 pub struct Retention {
     pub db: Db,
 }
@@ -463,6 +465,10 @@ impl Command for Retention {
             "SELECT id FROM shop_shop_order
              WHERE json_extract(data, '$.blanked_at') IS NULL
                AND json_extract(data, '$.state') IN ('delivered', 'cancelled')
+               -- Money still open on a cancelled order: whoever returns it
+               -- needs the buyer.
+               AND NOT (json_extract(data, '$.state') = 'cancelled'
+                        AND json_extract(data, '$.payment_state') IN ('claimed', 'paid'))
                AND created_at < strftime('%Y-%m-%dT%H:%M:%fZ', ?, ?)
              ORDER BY created_at LIMIT ?",
         )

@@ -277,6 +277,22 @@ async function takeCards(browser: Browser) {
 	await context.close();
 }
 
+/** The owner confirms every new order. */
+async function confirmOrders(browser: Browser) {
+	const context = await browser.newContext();
+	const api = context.request;
+	const login = await api.post(`${origin}/v1/auth/login`, { data: addAdmin('shop') });
+	expect(login.status(), 'the run-time admin signs in').toBe(204);
+	const found = await (await api.get(`${origin}/v1/entities/shop_order`)).json();
+	for (const row of found.items.filter((o: { data: { state: string } }) => o.data.state === 'new')) {
+		const done = await api.post(`${origin}/v1/commands/shop_order.set_state`, {
+			data: { id: row.id, state: 'confirmed', seen_state: 'new', seen_payment: row.data.payment_state }
+		});
+		expect(done.ok(), await done.text()).toBe(true);
+	}
+	await context.close();
+}
+
 /** Fills the order form; the buyer is made up. */
 async function fill(page: Page) {
 	await page.locator('main input[name="name"]').fill('خریدار آزمایشی');
@@ -309,6 +325,12 @@ test('an order is placed without script, and its status page is drawn at 360 and
 	await expect(buyer.locator('main .shop-placed')).toBeVisible();
 	const order = new URL(buyer.url()).pathname;
 	await buyer.goto(`${origin}${order}`);
+	// A new card order: no card number and no claim form until the store confirms it.
+	await expect(buyer.getByText('تا آن وقت پولی واریز نکنید')).toBeVisible();
+	await expect(buyer.locator('main input[name="digits"]')).toHaveCount(0);
+	await expect(buyer.getByText('1111 2222 3333 4444')).toHaveCount(0);
+	await confirmOrders(browser);
+	await buyer.reload();
 	await buyer.locator('main input[name="digits"]').fill('۱۲۳۴');
 	await buyer.locator('main .shop-checkout button[type="submit"]').click();
 	await buyer.waitForURL((url) => url.searchParams.get('sent') === '1');

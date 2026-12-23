@@ -2,9 +2,10 @@
 //! entity (the visitor may set only name, phone, message, page and
 //! product); the owner is told inside the create transaction.
 //!
-//! A request is personal data: kept for `RETENTION_DAYS`, its name, phone
-//! and message never logged, and none of them in the owner's alert beyond
-//! the name.
+//! A request is personal data: kept until the owner removes it, or for the
+//! period the shop's settings give (`blank_after_days`), its name, phone and
+//! message never logged, and none of them in the owner's alert beyond the
+//! name.
 
 use karb_core::sdk::{Ctx, Entity, SqliteConnection, Value, anyhow, notify, sqlx};
 use schemars::JsonSchema;
@@ -67,8 +68,17 @@ impl Entity for Request {
     const LABEL_PLURAL: &'static str = "درخواست‌های خرید";
     const TITLE_FIELD: &'static str = "name";
     const INTAKE_FIELDS: &'static [&'static str] = &["name", "phone", "message", "page", "product"];
-    /// The same as a lead.
-    const RETENTION_DAYS: Option<u32> = Some(730);
+    /// The shortest period the shop's settings take: the condition below
+    /// holds the period itself.
+    const RETENTION_DAYS: Option<u32> = Some(30);
+    /// Older than the shop's `blank_after_days`; with none set the whole
+    /// condition is NULL and the sweep takes no request. `?1` is the sweep's
+    /// cutoff, thirty days before now.
+    const RETENTION_WHERE: Option<&'static str> = Some(
+        "t.created_at < strftime('%Y-%m-%dT%H:%M:%fZ', ?1, '+30 days', '-' || (
+            SELECT json_extract(data, '$.blank_after_days') FROM shop_shop_settings
+            WHERE json_extract(data, '$.key') = 'site') || ' days')",
+    );
     /// Name, phone and message are personal: masked (K6).
     const AUDIT_VALUES: &'static [&'static str] = &["status", "product", "page"];
 

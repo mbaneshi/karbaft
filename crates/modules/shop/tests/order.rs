@@ -145,6 +145,14 @@ async fn placed(store: &Store) -> (String, String) {
     (id, token)
 }
 
+/// An order the store has confirmed: its buyer may now say they paid.
+async fn accepted(store: &Store) -> (String, String) {
+    let (id, token) = placed(store).await;
+    let confirm = json!({"id": id, "state": "confirmed"});
+    act(store, "shop_order.set_state", confirm).await.unwrap();
+    (id, token)
+}
+
 async fn data(store: &Store, id: &str) -> Value {
     store.s.get("shop_order", id).await.unwrap()["data"].clone()
 }
@@ -519,8 +527,8 @@ async fn claim(store: &Store, page: &str, digits: &str) -> Result<Value, Command
 #[tokio::test]
 async fn a_claim_is_for_the_order_whose_page_it_was_sent_from() {
     let st = store().await;
-    let (id, token) = placed(&st).await;
-    let (other, _) = placed(&st).await;
+    let (id, token) = accepted(&st).await;
+    let (other, _) = accepted(&st).await;
     let page = format!("orders/{token}");
     for bad in [
         format!("orders/{}", "0".repeat(48)),
@@ -612,11 +620,11 @@ async fn a_person_may_blank_by_a_period_given_with_the_command() {
 #[tokio::test]
 async fn old_finished_orders_lose_the_buyer_and_keep_the_sale() {
     let st = store().await;
-    let (done, token) = placed(&st).await;
+    let (done, token) = accepted(&st).await;
     claim(&st, &format!("orders/{token}"), "4321")
         .await
         .unwrap();
-    for state in ["confirmed", "packed", "delivered"] {
+    for state in ["packed", "delivered"] {
         act(
             &st,
             "shop_order.set_state",
@@ -690,7 +698,7 @@ async fn old_finished_orders_lose_the_buyer_and_keep_the_sale() {
 #[tokio::test]
 async fn erasing_an_order_erases_its_claims() {
     let st = store().await;
-    let (id, token) = placed(&st).await;
+    let (id, token) = accepted(&st).await;
     claim(&st, &format!("orders/{token}"), "4321")
         .await
         .unwrap();
@@ -797,6 +805,8 @@ async fn neither_the_token_nor_the_key_is_stored_anywhere() {
     form["token_hash"] = json!("chosen");
     form["key_hash"] = json!("chosen");
     let id = intake(&st, form).await.unwrap();
+    let confirm = json!({"id": id, "state": "confirmed"});
+    act(&st, "shop_order.set_state", confirm).await.unwrap();
     claim(&st, &format!("orders/{token}"), "1234")
         .await
         .unwrap();
@@ -854,7 +864,7 @@ async fn no_model_can_read_an_order_or_a_claim() {
 #[tokio::test]
 async fn a_claim_is_written_into_the_orders_own_history_once() {
     let st = store().await;
-    let (id, token) = placed(&st).await;
+    let (id, token) = accepted(&st).await;
     let visitor = st.s.visitor();
     for digits in ["1234", "5678"] {
         st.s.run_as(
@@ -899,16 +909,20 @@ async fn a_claim_is_written_into_the_orders_own_history_once() {
     assert_eq!(note(&claims[0]).await, false);
     assert_eq!(
         lines().await,
-        ["shop_order.created", "shop_order.payment_claimed"]
+        [
+            "shop_order.created",
+            "shop_order.updated",
+            "shop_order.payment_claimed"
+        ]
     );
     assert_eq!(note(&claims[1]).await, true);
     assert_eq!(note(&claims[1]).await, false);
-    assert_eq!(lines().await.len(), 3);
+    assert_eq!(lines().await.len(), 4);
     // The extra events are not versions: the order can still be changed.
     act(
         &st,
         "shop_order.set_state",
-        json!({"id": id, "state": "confirmed"}),
+        json!({"id": id, "state": "packed"}),
     )
     .await
     .unwrap();
@@ -929,7 +943,7 @@ async fn the_claim_subscription_schedules_its_command() {
     };
     // The first pass only places the bookmark.
     assert_eq!(scan().await, 0);
-    let (_, token) = placed(&st).await;
+    let (_, token) = accepted(&st).await;
     let visitor = st.s.visitor();
     st.s.run_as(
         &visitor,
@@ -1032,7 +1046,7 @@ async fn waiting_orders_are_counted_without_naming_any() {
 #[tokio::test]
 async fn a_claim_never_keeps_a_card_number() {
     let st = store().await;
-    let (_, token) = placed(&st).await;
+    let (_, token) = accepted(&st).await;
     let page = format!("orders/{token}");
     for typed in [
         "6037991234567890",
@@ -1106,7 +1120,7 @@ async fn a_total_that_is_no_longer_true_is_not_taken() {
 async fn a_claim_tells_the_owner_the_order_number_and_nothing_else() {
     let st = store().await;
     st.s.link_owner_chat("chat-1").await;
-    let (_, token) = placed(&st).await;
+    let (_, token) = accepted(&st).await;
     let page = format!("orders/{token}");
     claim(&st, &page, "4321").await.unwrap();
     // A repeat of the same words tells nothing new.
@@ -1128,7 +1142,7 @@ async fn a_claim_tells_the_owner_the_order_number_and_nothing_else() {
 async fn cancelling_keeps_a_payment_to_check_or_return_on_the_count() {
     let st = store().await;
     let count = async || st.s.run("shop_order.waiting", json!({})).await.unwrap();
-    let (claimed, token) = placed(&st).await;
+    let (claimed, token) = accepted(&st).await;
     claim(&st, &format!("orders/{token}"), "1234")
         .await
         .unwrap();
@@ -1173,7 +1187,7 @@ async fn a_cancelled_orders_money_is_closed_by_a_person() {
         st.s.run("shop_order.waiting", json!({})).await.unwrap()["payment_claimed"].clone()
     };
     let claimed = async || {
-        let (id, token) = placed(&st).await;
+        let (id, token) = accepted(&st).await;
         claim(&st, &format!("orders/{token}"), "1234")
             .await
             .unwrap();
@@ -1228,7 +1242,7 @@ async fn a_cancelled_orders_money_is_closed_by_a_person() {
     close(&paid, "returned", Some(&today)).await.unwrap();
 
     // The database holds the new moves to cancelled orders.
-    let (alive, token) = placed(&st).await;
+    let (alive, token) = accepted(&st).await;
     claim(&st, &format!("orders/{token}"), "1234")
         .await
         .unwrap();
@@ -1247,7 +1261,7 @@ async fn a_cancelled_orders_money_is_closed_by_a_person() {
 #[tokio::test]
 async fn an_action_from_an_old_screen_changes_nothing() {
     let st = store().await;
-    let (id, token) = placed(&st).await;
+    let (id, token) = accepted(&st).await;
     let version = st.s.get("shop_order", &id).await.unwrap()["version"].clone();
     // The screen showed a new, unpaid order; the buyer then says they paid,
     // which raises no version.
@@ -1273,7 +1287,7 @@ async fn an_action_from_an_old_screen_changes_nothing() {
     ] {
         // Nothing to show is refused too: an action says what it saw.
         assert!(st.s.run(command, input.clone()).await.is_err(), "{command}");
-        for (state, payment) in [("new", "unpaid"), ("confirmed", "claimed")] {
+        for (state, payment) in [("confirmed", "unpaid"), ("new", "claimed")] {
             input["seen_state"] = json!(state);
             input["seen_payment"] = json!(payment);
             let err = st.s.run(command, input.clone()).await.unwrap_err();
@@ -1309,6 +1323,8 @@ async fn each_step_goes_back_one_with_its_reason() {
     let out = back(&st, &id, "payment", "اشتباه زدم").await.unwrap();
     assert_eq!(out["payment_state"], "unpaid");
     // With a claim on it, the money goes back to being claimed.
+    let confirm = json!({"id": id, "state": "confirmed"});
+    act(&st, "shop_order.set_state", confirm).await.unwrap();
     claim(&st, &format!("orders/{token}"), "4321")
         .await
         .unwrap();
@@ -1319,7 +1335,7 @@ async fn each_step_goes_back_one_with_its_reason() {
     assert_eq!(out["payment_state"], "claimed");
 
     let go = |state: &'static str| json!({"id": id, "state": state});
-    for state in ["confirmed", "packed", "sent", "delivered"] {
+    for state in ["packed", "sent", "delivered"] {
         act(&st, "shop_order.set_state", go(state)).await.unwrap();
     }
     for to in ["sent", "packed", "confirmed", "new"] {
@@ -1374,4 +1390,72 @@ async fn each_step_goes_back_one_with_its_reason() {
         matches!(out, Err(CommandError::Forbidden { .. })),
         "{out:?}"
     );
+}
+
+#[tokio::test]
+async fn an_order_whose_money_is_still_open_is_never_blanked() {
+    let st = store().await;
+    let (taken, _) = placed(&st).await;
+    act(&st, "shop_order.confirm_payment", json!({"id": taken}))
+        .await
+        .unwrap();
+    // The other's buyer says they paid, and nobody has looked yet.
+    let (said, token) = accepted(&st).await;
+    claim(&st, &format!("orders/{token}"), "4321")
+        .await
+        .unwrap();
+    let ids = [taken, said];
+    for id in &ids {
+        let cancel = json!({"id": id, "reason": "x"});
+        act(&st, "shop_order.cancel", cancel).await.unwrap();
+    }
+    set_period(&st, 90).await;
+    let owner = st.s.owner().clone();
+    let run = async |input: Value| {
+        st.s.run_at(
+            &owner,
+            "shop_order.retention",
+            input,
+            days_from_now(400).into(),
+        )
+        .await
+        .unwrap()["blanked"]
+            .as_u64()
+            .unwrap()
+    };
+    assert_eq!(run(json!({})).await, 0, "the daily job");
+    assert_eq!(
+        run(json!({"older_than_days": 30})).await,
+        0,
+        "a person's run"
+    );
+    for id in &ids {
+        assert_eq!(data(&st, id).await["mobile"], "09121234567");
+    }
+    // Once the money is closed, they age like any other.
+    let today: String = sqlx::query_scalar("SELECT date('now')")
+        .fetch_one(st.s.pool())
+        .await
+        .unwrap();
+    let back = json!({"id": ids[0], "outcome": "returned", "day": today});
+    act(&st, "shop_order.close_money", back).await.unwrap();
+    let none = json!({"id": ids[1], "outcome": "nothing_arrived"});
+    act(&st, "shop_order.close_money", none).await.unwrap();
+    assert_eq!(run(json!({})).await, 2);
+}
+
+#[tokio::test]
+async fn a_card_payment_is_claimed_only_once_the_order_is_confirmed() {
+    let st = store().await;
+    let (id, token) = placed(&st).await;
+    let page = format!("orders/{token}");
+    assert!(
+        claim(&st, &page, "4321").await.is_err(),
+        "not confirmed yet"
+    );
+    assert_eq!(data(&st, &id).await["payment_state"], "unpaid");
+    assert!(st.s.list("shop_payment_claim").await.is_empty());
+    let confirm = json!({"id": id, "state": "confirmed"});
+    act(&st, "shop_order.set_state", confirm).await.unwrap();
+    claim(&st, &page, "4321").await.unwrap();
 }

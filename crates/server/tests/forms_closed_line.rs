@@ -238,6 +238,25 @@ async fn the_shop_s_order_and_payment_claim_forms_close_too() {
     assert_eq!(status, StatusCode::SEE_OTHER, "{page}");
     let order = placed.unwrap();
     let order = order.split('?').next().unwrap();
+    // Confirmed by the store, so that its page takes a payment claim.
+    let owner = Ctx::system(Actor {
+        sub: "owner".into(),
+        username: "owner".into(),
+        perms: vec!["*:*".into()],
+        kind: ActorKind::Human,
+    });
+    let id: String = sqlx::query_scalar("SELECT id FROM shop_shop_order")
+        .fetch_one(&state.pool)
+        .await
+        .unwrap();
+    let confirm = json!({"id": id, "state": "confirmed",
+        "seen_state": "new", "seen_payment": "unpaid"});
+    let done = state
+        .commands
+        .run(&owner, "shop_order.set_state", confirm)
+        .await;
+    done.unwrap();
+    assert!(get(&app, order).await.contains("name=\"digits\""));
 
     assert!(close_forms(&state).await.unwrap());
     let line = element(FA);

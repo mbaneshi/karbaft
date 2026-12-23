@@ -191,9 +191,9 @@ const WORDING: &[(&str, [&str; 3])] = &[
     (
         "shop.order.card_later",
         [
-            "همین الان پولی پرداخت نمی‌شود؛ بعد از ثبت سفارش شمارهٔ کارت را می‌بینید.",
-            "لا تدفع شيئًا الآن؛ سترى رقم البطاقة بعد تسجيل الطلب.",
-            "Nothing is paid now; you see the card number after placing the order.",
+            "همین الان پولی پرداخت نمی‌شود؛ شمارهٔ کارت را بعد از تأیید سفارش در صفحهٔ سفارش می‌بینید.",
+            "لا تدفع شيئًا الآن؛ سترى رقم البطاقة في صفحة الطلب بعد تأكيده.",
+            "Nothing is paid now; you see the card number on the order's page once the order is confirmed.",
         ],
     ),
     (
@@ -250,6 +250,14 @@ const WORDING: &[(&str, [&str; 3])] = &[
             "ابتدا موجودی را تأیید می‌کنیم.",
             "نؤكّد توفر البضاعة أولًا.",
             "We confirm the goods are available first.",
+        ],
+    ),
+    (
+        "shop.order.card_wait",
+        [
+            "اول موجودی را تأیید می‌کنیم. تا آن وقت پولی واریز نکنید؛ شمارهٔ کارت بعد از تأیید در همین صفحه می‌آید.",
+            "نؤكّد توفر البضاعة أولًا. لا تحوّل أي مبلغ قبل ذلك؛ يظهر رقم البطاقة في هذه الصفحة بعد التأكيد.",
+            "We confirm the goods are available first. Do not transfer any money until then; the card number appears on this page once confirmed.",
         ],
     ),
     (
@@ -654,7 +662,9 @@ fn order_page(read: &mut Read, input: PageInput) -> PageFuture<'_> {
         .fetch_one(read.conn())
         .await
         .map_err(|e| failed(e.into()))?;
-        let card = (owes && !settings.card_number.is_empty())
+        // Only once the store has confirmed the order: nothing is to be paid
+        // for goods it may not have.
+        let card = (owes && order.state != OrderState::New && !settings.card_number.is_empty())
             .then(|| json!({"number": settings.card_number, "holder": settings.card_holder}));
         Ok(json!({
             "token": token,

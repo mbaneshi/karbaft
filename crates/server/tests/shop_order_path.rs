@@ -372,7 +372,7 @@ async fn an_order_is_placed_without_script_and_reaches_the_owner() {
     for words in [
         "سفارش شما ثبت شد.",
         "۱۰۰۱",
-        "1111 2222 3333 4444",
+        CARD_LATER,
         "این نشانی را نگه دارید",
         "با شمارهٔ سفارش به فروشگاه زنگ بزنید",
         "تماس می‌گیریم.",
@@ -414,6 +414,20 @@ async fn an_order_is_placed_without_script_and_reaches_the_owner() {
     }
 
     let claim = format!("/orders/{token}");
+    // The store confirms it: now the buyer sees the card and may say so.
+    let id: String = sqlx::query_scalar("SELECT id FROM shop_shop_order")
+        .fetch_one(&t.state.pool)
+        .await
+        .unwrap();
+    moved(
+        &t,
+        "shop_order.set_state",
+        &id,
+        json!({"state": "confirmed"}),
+    )
+    .await;
+    let (_, body) = private(&t, &claim).await;
+    assert!(body.contains("1111 2222 3333 4444"), "{body}");
     let (status, _, bad) = post(&t, &claim, &[("digits", "1".to_owned())]).await;
     assert_eq!(status, StatusCode::OK, "{bad}");
     assert!(bad.contains("id=\"pay-digits-error\""), "{bad}");
@@ -795,6 +809,13 @@ async fn the_buyer_is_told_about_their_money_after_a_cancel() {
 
     // Said to have been paid, and nothing came: no claim about money.
     let (id, page) = placed_order(&t).await;
+    moved(
+        &t,
+        "shop_order.set_state",
+        &id,
+        json!({"state": "confirmed"}),
+    )
+    .await;
     let (status, _, _) = post(&t, &page, &[("digits", "4321".to_owned())]).await;
     assert_eq!(status, StatusCode::SEE_OTHER);
     cancelled(&t, &id).await;
@@ -811,7 +832,17 @@ async fn the_buyer_is_told_about_their_money_after_a_cancel() {
 async fn an_order_not_yet_confirmed_says_stock_is_confirmed_first() {
     const STOCK: &str = "ابتدا موجودی را تأیید می‌کنیم";
     let t = setup(true).await;
-    let (id, page) = placed_order(&t).await;
+    // To be paid at the door; a card order says it in the card's words.
+    let (action, mut fields) = filled(&t, "case:1").await;
+    fields.retain(|(k, _)| *k != "payment_method");
+    fields.push(("payment_method", "on_delivery".to_owned()));
+    fields.push(("agree", "1".to_owned()));
+    let (_, location, body) = post(&t, &action, &fields).await;
+    let page = location.expect(&body).replace("?placed=1", "");
+    let id: String = sqlx::query_scalar("SELECT id FROM shop_shop_order")
+        .fetch_one(&t.state.pool)
+        .await
+        .unwrap();
     for uri in [format!("{page}?placed=1"), page.clone()] {
         let (_, body) = private(&t, &uri).await;
         assert_eq!(body.matches(STOCK).count(), 1, "{uri}: {body}");
@@ -837,7 +868,7 @@ async fn the_placed_notice_follows_how_and_whether_the_order_is_to_be_paid() {
     let placed = format!("{page}?placed=1");
     let (_, body) = private(&t, &placed).await;
     assert!(
-        body.contains(STOCK) && !body.contains(AT_THE_DOOR),
+        body.contains(CARD_LATER) && !body.contains(AT_THE_DOOR),
         "{body}"
     );
     paid(&t, &id).await;
@@ -851,13 +882,13 @@ async fn the_placed_notice_follows_how_and_whether_the_order_is_to_be_paid() {
     )
     .await;
     let (_, body) = private(&t, &placed).await;
-    assert!(!body.contains(STOCK), "confirmed: {body}");
+    assert!(!body.contains(CARD_LATER), "confirmed: {body}");
 
     let (id, page) = placed_order(&t).await;
     cancelled(&t, &id).await;
     let (_, body) = private(&t, &format!("{page}?placed=1")).await;
     assert!(
-        !body.contains(AT_THE_DOOR) && !body.contains(STOCK),
+        !body.contains(AT_THE_DOOR) && !body.contains(STOCK) && !body.contains(CARD_LATER),
         "{body}"
     );
 
@@ -872,7 +903,14 @@ async fn the_placed_notice_follows_how_and_whether_the_order_is_to_be_paid() {
 #[tokio::test]
 async fn an_open_order_stays_readable_with_the_shop_switched_off() {
     let t = setup(true).await;
-    let (_, open) = placed_order(&t).await;
+    let (id, open) = placed_order(&t).await;
+    moved(
+        &t,
+        "shop_order.set_state",
+        &id,
+        json!({"state": "confirmed"}),
+    )
+    .await;
     let (id, owed) = placed_order(&t).await;
     paid(&t, &id).await;
     cancelled(&t, &id).await;
@@ -924,4 +962,122 @@ async fn an_open_order_stays_readable_with_the_shop_switched_off() {
         );
     }
     assert_eq!(order_rows(&t).await.len(), 4);
+}
+
+const CARD_LATER: &str = "اول موجودی را تأیید می‌کنیم. تا آن وقت پولی واریز نکنید؛ \
+شمارهٔ کارت بعد از تأیید در همین صفحه می‌آید.";
+
+#[tokio::test]
+async fn the_card_is_shown_only_once_the_order_is_confirmed() {
+    const CARD: &str = "1111 2222 3333 4444";
+    const FORM: &str = "name=\"digits\"";
+    let t = setup(true).await;
+    let (id, page) = placed_order(&t).await;
+    let placed = format!("{page}?placed=1");
+    let (_, checkout) = get_checkout(&t).await;
+    assert!(!checkout.contains(CARD), "{checkout}");
+    assert!(checkout.contains("بعد از تأیید سفارش"), "{checkout}");
+    for uri in [&page, &placed] {
+        let (_, body) = private(&t, uri).await;
+        assert_eq!(body.matches(CARD_LATER).count(), 1, "{uri}: {body}");
+        assert!(
+            !body.contains(CARD) && !body.contains(FORM),
+            "{uri}: {body}"
+        );
+    }
+    let (status, _, body) = post(&t, &page, &[("digits", "4321".to_owned())]).await;
+    assert_ne!(status, StatusCode::SEE_OTHER, "{body}");
+    let claims: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM shop_shop_payment_claim")
+        .fetch_one(&t.state.pool)
+        .await
+        .unwrap();
+    assert_eq!(claims, 0);
+
+    moved(
+        &t,
+        "shop_order.set_state",
+        &id,
+        json!({"state": "confirmed"}),
+    )
+    .await;
+    for uri in [&page, &placed] {
+        let (_, body) = private(&t, uri).await;
+        assert!(body.contains(CARD) && body.contains(FORM), "{uri}: {body}");
+        assert!(!body.contains(CARD_LATER), "{uri}: {body}");
+    }
+    let (status, _, body) = post(&t, &page, &[("digits", "4321".to_owned())]).await;
+    assert_eq!(status, StatusCode::SEE_OTHER, "{body}");
+    paid(&t, &id).await;
+    let (_, body) = private(&t, &page).await;
+    assert!(!body.contains(CARD) && !body.contains(FORM), "paid: {body}");
+}
+
+/// The order form of one `case`, as `/checkout` sends a buyer to it.
+async fn get_checkout(t: &T) -> (StatusCode, String) {
+    let at = form_address(t, "/checkout?items=case:1").await;
+    private(t, &at).await
+}
+
+#[tokio::test]
+async fn a_purchase_request_is_kept_by_the_shop_s_period() {
+    let t = setup(true).await;
+    let input = json!({"name": "خریدار نمونه", "phone": "09700000101"});
+    let old = run(&t, "shop_request.create", input.clone()).await;
+    let new = run(&t, "shop_request.create", input).await;
+    sqlx::query(
+        "UPDATE shop_shop_request SET created_at = '2020-01-01T00:00:00.000Z' WHERE id = ?",
+    )
+    .bind(&old)
+    .execute(&t.state.pool)
+    .await
+    .unwrap();
+    let sweep = async || -> Vec<String> {
+        karb_core::retention::sweep(
+            &t.state.pool,
+            &t.state.modules.retained_entities(),
+            t.state.clock.clone(),
+        )
+        .await
+        .unwrap();
+        sqlx::query_scalar("SELECT id FROM shop_shop_request ORDER BY id")
+            .fetch_all(&t.state.pool)
+            .await
+            .unwrap()
+    };
+    let mut both = vec![old.clone(), new.clone()];
+    both.sort();
+    assert_eq!(sweep().await, both, "no period: the owner removes them");
+    let (id, version, data): (String, i64, String) =
+        sqlx::query_as("SELECT id, version, data FROM shop_shop_settings")
+            .fetch_one(&t.state.pool)
+            .await
+            .unwrap();
+    let mut data: serde_json::Value = serde_json::from_str(&data).unwrap();
+    data["blank_after_days"] = json!(90);
+    let input = json!({"id": id, "version": version, "data": data});
+    t.state
+        .commands
+        .run(&t.admin, "shop_settings.update", input)
+        .await
+        .unwrap();
+    assert_eq!(sweep().await, [new]);
+}
+
+/// A privacy page is a text the owner keeps: for a shop it says both ways a
+/// purchase request may be kept, and promises no fixed time for one.
+#[test]
+fn a_shop_pack_s_privacy_text_says_how_long_a_purchase_request_is_kept() {
+    const SENTENCE: &str = "درخواست خرید از فروشگاه جداست: تا وقتی صاحب سایت آن را پاک کند نگه \
+داشته می‌شود، مگر این‌که برای فروشگاه دوره‌ای برای پاک کردن تعیین کرده باشد.";
+    let packs = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../packs");
+    let mut shops = 0;
+    let dirs = std::fs::read_dir(packs).unwrap().map(|e| e.unwrap().path());
+    for dir in dirs.filter(|d| d.join("pack.json").is_file()) {
+        let text = std::fs::read_to_string(dir.join("pack.json")).unwrap();
+        let pack: Value = serde_json::from_str(&text).unwrap();
+        let shop = pack["modules"].as_array().unwrap().contains(&json!("shop"));
+        shops += usize::from(shop);
+        assert_eq!(text.contains(SENTENCE), shop, "{}", pack["id"]);
+    }
+    assert_eq!(shops, 4);
 }

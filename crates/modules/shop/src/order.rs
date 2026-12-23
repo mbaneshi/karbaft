@@ -902,8 +902,10 @@ impl Entity for PaymentClaim {
             return Err(refuse(&[("digits", "order")]));
         };
         let order: Order = serde_json::from_str(&order)?;
+        // A buyer is shown the card only once the store has confirmed the order.
         if order.payment_method != PaymentMethod::Card
             || order.state == OrderState::Cancelled
+            || (ctx.actor.kind == ActorKind::Visitor && order.state == OrderState::New)
             || !matches!(
                 order.payment_state,
                 PaymentState::Unpaid | PaymentState::Claimed

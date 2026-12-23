@@ -9,7 +9,7 @@
 <h1>{{ t("shop.order.number") }} {{ data.number|fa_digits }}</h1>
 {% if data.placed %}<div class="card shop-placed" data-cart="">
 <p class="thanks" role="status">{{ icon("check-circle", weight="fill") }}{{ t("shop.order.placed") }} {{ t("shop.order.number") }} {{ data.number|fa_digits }}</p>
-{% if data.state == "new" %}<p>{{ t("shop.order.stock_first") }}</p>{% endif %}
+{% if data.state == "new" %}<p>{{ t("shop.order.card_wait" if data.payment_method == "card" and data.payment_state == "unpaid" else "shop.order.stock_first") }}</p>{% endif %}
 {% if data.payment_method == "card" %}{% if data.card %}<p>{{ t("shop.order.next_card") }}</p>{% endif %}
 {% elif data.payment_state == "unpaid" and data.state not in ["delivered", "cancelled"] %}<p>{{ t("shop.order.next_delivery") }}</p>{% endif %}
 {% if data.card %}<p class="shop-card-number"><bdi dir="ltr">{{ data.card.number }}</bdi></p>
@@ -24,7 +24,7 @@
 <div><dt>{{ t("shop.order.pay_state") }}</dt><dd>{{ t("shop.order." ~ data.payment_method) }}: {{ t("shop.order.pay." ~ data.payment_state) }}</dd></div>
 {% if data.mobile %}<div><dt>{{ t("shop.order.to") }}</dt><dd><bdi dir="ltr">{{ data.mobile|fa_digits }}</bdi></dd></div>{% endif %}
 </dl>
-{% if data.state == "new" and not data.placed %}<p>{{ t("shop.order.stock_first") }}</p>{% endif %}
+{% if data.state == "new" and not data.placed %}<p>{{ t("shop.order.card_wait" if data.payment_method == "card" and data.payment_state == "unpaid" else "shop.order.stock_first") }}</p>{% endif %}
 {% if data.payment_state == "refunded" %}<p><strong>{{ t("shop.order.money_returned") }} {{ data.returned_on|jalali }}</strong></p>
 {% elif data.state == "cancelled" and data.payment_state == "paid" %}<p><strong>{{ t("shop.order.money_back") }}</strong></p>{% endif %}
 <ul class="shop-lines plain-list">{% for line in data.lines %}
