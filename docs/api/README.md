@@ -22,7 +22,11 @@ The site must have the `mcp` module built in and switched on.
   saying the queue is full; the owner makes room by deciding in the inbox.
 - Taking a key away stops it at once. Changes it already sent stay in the
   inbox until the owner accepts or refuses them.
-- An update replaces the whole record: send every field of it.
+- An update takes the record's `id`, the `version` you read and only the
+  fields to change (`{"id": "…", "version": 3, "data": {"price_rial": 500000}}`).
+  The other fields stay as they are; the answer's `kept` names those the key
+  may not read. A field the key may not read is refused by name if sent. A
+  record changed since that version answers `409`: read it again.
 - Refusals are `application/problem+json` with a `code`.
 - 120 calls a minute per key; `429` carries `Retry-After` in seconds.
 - A key ends after 90 days, when it is revoked, or when its maker's password
