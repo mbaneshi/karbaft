@@ -37,6 +37,13 @@ fn load(name: &str) -> Pack {
     pack::from_path(&root.join(name)).unwrap()
 }
 
+/// The pack `name` with other content, its pictures and demo data as they are.
+fn load_as(name: &str, content: Value) -> Pack {
+    let mut p: Pack = serde_json::from_value(content).unwrap();
+    p.dir = load(name).dir;
+    p
+}
+
 async fn apply(state: &AppState, p: &Pack, demo: bool) {
     let d = demo.then(|| Demo::of(p).unwrap().unwrap());
     pack_demo::apply(state, p, &PackVars::default(), d.as_ref(), false)
@@ -278,20 +285,18 @@ async fn a_mark_without_demo_rows_is_just_taken_away() {
 /// that calls the same keys demo: with no mark, nothing is deleted.
 #[tokio::test]
 async fn an_unmarked_site_is_only_listed() {
-    let old = load("handicrafts");
-    let (state, dir) = site().await;
-    apply(&state, &old, false).await;
-    let root = old.dir.clone().unwrap();
+    let newer = load("handicrafts");
+    let root = newer.dir.clone().unwrap();
     let read = |file: &str| -> Value {
         serde_json::from_str(&std::fs::read_to_string(root.join(file)).unwrap()).unwrap()
     };
-    let (mut pack, mut demo) = (read("pack.json"), read("demo.json"));
-    let goods = std::mem::take(pack["seed"].as_array_mut().unwrap());
-    demo["seed"].as_array_mut().unwrap().extend(goods);
-    let newer = tempfile::tempdir().unwrap();
-    std::fs::write(newer.path().join("pack.json"), pack.to_string()).unwrap();
-    std::fs::write(newer.path().join("demo.json"), demo.to_string()).unwrap();
-    let newer = pack::from_path(newer.path()).unwrap_or_else(|e| panic!("{e:#}"));
+    let (mut pack, demo) = (read("pack.json"), read("demo.json"));
+    let goods = demo["seed"].as_array().unwrap().iter();
+    let goods = goods.filter(|row| row["type"] == "shop_product").cloned();
+    pack["seed"].as_array_mut().unwrap().extend(goods);
+    let old = load_as("handicrafts", pack);
+    let (state, dir) = site().await;
+    apply(&state, &old, false).await;
 
     let (rows, log) = (counts(&state).await, events(&state).await);
     assert!(rows["shop_product"] > 0);
@@ -316,11 +321,19 @@ async fn an_unmarked_site_is_only_listed() {
     assert_eq!(counts(&state).await["shop_product"], 0);
 }
 
-/// The template's own made-up staff hold the mark; its other rows are only
-/// counted. No name is printed.
+/// A template's staff who say «نمونه» hold the mark, as on the sites made when
+/// the dental template named two; its other rows are only counted. No name is
+/// printed.
 #[tokio::test]
 async fn the_templates_placeholders_are_listed_and_its_other_rows_counted() {
-    let p = load("dental");
+    let file = load("dental").dir.unwrap().join("pack.json");
+    let mut pack: Value = serde_json::from_str(&std::fs::read_to_string(file).unwrap()).unwrap();
+    for row in pack["seed"].as_array_mut().unwrap() {
+        if row["type"] == "provider" {
+            row["data"]["name"] = json!(format!("دکتر {} نمونه", row["key"]));
+        }
+    }
+    let p = load_as("dental", pack);
     let (state, dir) = site().await;
     apply(&state, &p, true).await;
     let doctors = [demo_id(&state, "dr1").await, demo_id(&state, "dr2").await];
@@ -417,4 +430,19 @@ async fn a_row_of_a_type_this_program_lacks_is_listed() {
     let (out, lines) = remove(&state, &p, Options::default()).await;
     assert_eq!(out.kept, ["gone_type row-1"], "{lines:?}");
     assert!(!out.unmarked && sample_site::is_sample(dir.path()));
+}
+
+/// Staff the template leaves for the owner to name are said among the rows to
+/// check, and hold no mark.
+#[tokio::test]
+async fn staff_still_to_be_named_are_said_to_the_operator() {
+    let p = load("dental");
+    let (state, dir) = site().await;
+    apply(&state, &p, true).await;
+    let (out, lines) = remove(&state, &p, Options::default()).await;
+    assert!(out.kept.is_empty(), "{lines:?}");
+    assert!(!sample_site::is_sample(dir.path()));
+    let said = "these rows came with the template, check their names";
+    let last = lines.iter().find(|l| l.starts_with(said)).unwrap();
+    assert!(last.contains("provider 2"), "{last}");
 }
