@@ -177,7 +177,7 @@
                     "id": "t119",
                     "type": "heading",
                     "props": {
-                      "text": "{{tagline|رنگِ خودت، حالِ خودت}}",
+                      "text": "{{tagline|رنگِ خودتان، حالِ خودتان}}",
                       "level": 1
                     }
                   },
@@ -240,9 +240,9 @@
                       "caption": "رنگ و هایلایت"
                     },
                     {
-                      "image_src": "media/w1.jpg",
-                      "image_alt": "ناخن",
-                      "caption": "ناخن"
+                      "image_src": "media/polish.webp",
+                      "image_alt": "نقاشی سه شیشهٔ لاک",
+                      "caption": "لاک"
                     },
                     {
                       "image_src": "media/w2.jpg",
@@ -322,8 +322,8 @@
                         "id": "t129",
                         "type": "image",
                         "props": {
-                          "image_src": "media/w1.jpg",
-                          "image_alt": "ناخن"
+                          "image_src": "media/polish.webp",
+                          "image_alt": "نقاشی سه شیشهٔ لاک"
                         },
                         "variant": "contained"
                       },
@@ -331,7 +331,7 @@
                         "id": "t130",
                         "type": "paragraph",
                         "props": {
-                          "text": "ناخن"
+                          "text": "لاک"
                         },
                         "variant": "muted"
                       }
@@ -486,36 +486,20 @@
           {
             "blocks": [
               {
-                "id": "t146",
-                "type": "grid",
-                "props": {},
-                "style": {
-                  "columns": {
-                    "base": "1",
-                    "tablet": "2"
-                  },
-                  "gap": "m",
-                  "align": "center"
-                },
-                "children": [
-                  {
-                    "id": "t143",
-                    "type": "heading",
-                    "props": {
-                      "text": "گوشه‌ای از سالن",
-                      "level": 2
-                    }
-                  },
-                  {
-                    "id": "t144",
-                    "type": "image",
-                    "props": {
-                      "image_src": "media/seat.jpg",
-                      "image_alt": "نقاشی گوشه‌ای از سالن"
-                    },
-                    "variant": "contained"
-                  }
-                ]
+                "id": "t143",
+                "type": "heading",
+                "props": {
+                  "text": "گوشه‌ای از سالن",
+                  "level": 2
+                }
+              },
+              {
+                "id": "t144",
+                "type": "image",
+                "props": {
+                  "image_src": "media/seat.jpg",
+                  "image_alt": "نقاشی گوشه‌ای از سالن"
+                }
               }
             ],
             "anchor": "place"
@@ -573,7 +557,7 @@
                 "id": "t148",
                 "type": "heading",
                 "props": {
-                  "text": "منتظرت هستیم",
+                  "text": "منتظرتان هستیم",
                   "level": 2
                 }
               },
