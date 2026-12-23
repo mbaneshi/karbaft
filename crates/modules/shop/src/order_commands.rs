@@ -101,7 +101,9 @@ impl Command for ConfirmPayment {
     const NAME: &'static str = "shop_order.confirm_payment";
     const DESCRIPTION: &'static str = "Record that an order's money was received.";
     const PERMISSION: &'static str = "shop_order:write";
-    const AUTONOMY: Autonomy = Autonomy::Ask;
+    /// People only: an assistant may not place an order or claim a payment,
+    /// so it does not propose what follows from one either.
+    const AUTONOMY: Autonomy = Autonomy::Never;
     type Input = OrderInput;
     type Output = Standing;
 
@@ -153,7 +155,9 @@ impl Command for SetState {
     const DESCRIPTION: &'static str =
         "Move an order one step: confirmed, packed, sent or delivered.";
     const PERMISSION: &'static str = "shop_order:write";
-    const AUTONOMY: Autonomy = Autonomy::Ask;
+    /// People only: an assistant may not place an order or claim a payment,
+    /// so it does not propose what follows from one either.
+    const AUTONOMY: Autonomy = Autonomy::Never;
     type Input = SetStateInput;
     type Output = Standing;
 
@@ -190,7 +194,9 @@ impl Command for Cancel {
     const NAME: &'static str = "shop_order.cancel";
     const DESCRIPTION: &'static str = "Cancel an order that is not yet delivered, with a reason.";
     const PERMISSION: &'static str = "shop_order:write";
-    const AUTONOMY: Autonomy = Autonomy::Ask;
+    /// People only: an assistant may not place an order or claim a payment,
+    /// so it does not propose what follows from one either.
+    const AUTONOMY: Autonomy = Autonomy::Never;
     type Input = CancelInput;
     type Output = Standing;
 

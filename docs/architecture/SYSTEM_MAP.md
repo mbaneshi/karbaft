@@ -20,7 +20,7 @@
 | `redirects` | نشانی‌های قدیمی | 0.1.0 |  | redirects |
 | `aliases` | نشانی‌های قدیمی با محتوا | 0.1.0 |  | aliases |
 
-## Commands (165)
+## Commands (166)
 
 | name | permission | autonomy | description |
 |---|---|---|---|
@@ -160,15 +160,16 @@
 | `shop_delivery_method.create` | `shop_delivery_method:write` | ask | Create a shop_delivery_method (روش ارسال); returns its id and version. |
 | `shop_delivery_method.delete` | `shop_delivery_method:write` | ask | Delete a shop_delivery_method (روش ارسال); optimistic lock by version, needs approval for agents. |
 | `shop_delivery_method.update` | `shop_delivery_method:write` | ask | Update a shop_delivery_method (روش ارسال); optimistic lock by version. |
-| `shop_order.cancel` | `shop_order:write` | ask | Cancel an order that is not yet delivered, with a reason. |
-| `shop_order.confirm_payment` | `shop_order:write` | ask | Record that an order's money was received. |
+| `shop_order.cancel` | `shop_order:write` | never | Cancel an order that is not yet delivered, with a reason. |
+| `shop_order.close_money` | `shop_order:write` | never | On a cancelled order, record the money as returned, or as never arrived. |
+| `shop_order.confirm_payment` | `shop_order:write` | never | Record that an order's money was received. |
 | `shop_order.create` | `shop_order:write` | ask | Create a shop_order (سفارش); returns its id and version. |
 | `shop_order.delete` | `shop_order:write` | ask | Delete a shop_order (سفارش); optimistic lock by version, needs approval for agents. |
 | `shop_order.erase` | `shop_order:erase` | never | Erase a shop_order (سفارش); erases personal data on request; people only, never agents. |
 | `shop_order.intake` | `shop_order:intake` | auto | Submit a shop_order (سفارش); public form submission, only the intake fields are kept. |
 | `shop_order.note_claim` | `shop_order:system` | never | System only: writes a buyer's payment claim into the history of its order. |
 | `shop_order.retention` | `shop_order:system` | never | Blank buyers' details on finished orders older than the retention period. |
-| `shop_order.set_state` | `shop_order:write` | ask | Move an order one step: confirmed, packed, sent or delivered. |
+| `shop_order.set_state` | `shop_order:write` | never | Move an order one step: confirmed, packed, sent or delivered. |
 | `shop_order.update` | `shop_order:write` | ask | Update a shop_order (سفارش); optimistic lock by version. |
 | `shop_order.waiting` | `shop_order:count` | auto | Count the orders waiting for the shop: `new`, `payment_claimed` and `oldest_hours`. Numbers only; no order and no buyer is named. |
 | `shop_payment_claim.create` | `shop_payment_claim:write` | ask | Create a shop_payment_claim (اعلام پرداخت); returns its id and version. |

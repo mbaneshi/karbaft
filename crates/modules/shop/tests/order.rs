@@ -437,14 +437,17 @@ async fn an_agent_places_confirms_and_claims_nothing() {
             shown(json!({"id": id, "state": "confirmed"})),
         ),
         ("shop_order.cancel", shown(json!({"id": id, "reason": "x"}))),
-        ("shop_order.create", json!({"data": order(&st, "")})),
     ] {
+        // People only: not even as a proposal.
         let out = st.s.run_as(&agent, command, input).await;
         assert!(
-            matches!(out, Err(CommandError::NeedsApproval)),
+            matches!(out, Err(CommandError::Forbidden { .. })),
             "{command}: {out:?}"
         );
     }
+    let input = json!({"data": order(&st, "")});
+    let out = st.s.run_as(&agent, "shop_order.create", input).await;
+    assert!(matches!(out, Err(CommandError::NeedsApproval)), "{out:?}");
     // The intake commands run without approval, so the hooks refuse an agent.
     for (command, input) in [
         ("shop_order.intake", order(&st, &self::token())),
