@@ -1834,6 +1834,7 @@ dependencies = [
  "schemars",
  "serde",
  "serde_json",
+ "sha2",
  "takumi",
  "tokio",
 ]
