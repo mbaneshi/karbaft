@@ -93,7 +93,7 @@
         "href": "/contact"
       }
     ],
-    "header_cta_label": "نوبت بگیرید",
+    "header_cta_label": "نوبت",
     "header_cta_href": "/nobat",
     "footer_variant": "columns",
     "footer_note": "{{council_line?}}",
