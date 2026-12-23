@@ -117,6 +117,7 @@ cat >"$R/usr/local/sbin/karb-ctl" <<EOF
 set -u
 echo "\$*" >>"$T/log"
 env >"$T/ctl-env"
+[ \$1 != smoke ] || ls "$A/results" >"$T/at-smoke"
 [ \$1 != provision ] || echo "site \$2" >"$R/etc/karb/\$2.toml"
 [ ! -e "$T/fail-\$1" ] || exit 1
 # A kill or a power cut in the middle of this step: the runner dies here.
@@ -240,6 +241,7 @@ check "token file: the token only" [ "$(cat "$A/results/$id.token")" = 'tokABCDE
 check "token file: agent's, 0600" [ "$(stat -c '%u %a' "$A/results/$id.token")" = "$me 600" ]
 check "token never in the state file" not grep -q tokABC "$A/state/$id"
 check "token never logged" not grep -q tokABC "$T/err" "$T/out"
+check "no link is handed over before the site passed its check" not grep -q token "$T/at-smoke"
 check "business name never logged" not grep -q 'کلینیک' "$T/err" "$T/out"
 check "site listed as provisioned" grep -qx alpha1 "$A/provisioned"
 check "spool empty" spool_empty
@@ -456,7 +458,8 @@ rm "$T/fail-provision"
 touch "$T/fail-smoke"
 newid; provision "$id" eee3
 run
-check "failed readiness: failed=ready, token still handed over" [ "$(state "$id")" = $'verb=provision\nsteps=queued,allocated,provisioned,pack_applied,owner_created\nfailed=ready' ]
+check "failed readiness: failed=ready" [ "$(state "$id")" = $'verb=provision\nsteps=queued,allocated,provisioned,pack_applied,owner_created\nfailed=ready' ]
+check "failed readiness: the owner's link is not handed over" [ -z "$(find "$A" -name "$id.token" -o -path "*$id/token")" ]
 rm "$T/fail-smoke"
 
 # --- a look (RFC §10.9) --------------------------------------------------------
@@ -592,6 +595,13 @@ for pair in provision:provisioned:allocated pack-apply:pack_applied:provisioned 
 	check "$step_name: one inventory line" [ "$(grep -c "^$s " "$R/etc/karb/instances")" = 1 ]
 done
 
+# Stopped after the check had passed, before the link was handed over.
+cut_at smoke late1
+echo late1 >>"$A/provisioned"
+run
+check "stopped after the check: ready" grep -q ',ready$' "$A/state/$id"
+check "stopped after the check: the token is there" [ -s "$A/results/$id.token" ]
+
 # A step that failed by itself is cleared on the next try too.
 touch "$T/fail-pack-apply"
 newid; provision "$id" again1
@@ -600,6 +610,31 @@ rm "$T/fail-pack-apply"
 newid; provision "$id" again1
 run
 check "after a failed pack: cleared and built" grep -q ',ready$' "$A/state/$id"
+
+# Clearing that stops half way is finished by the next try.
+cut_at pack-apply half1
+half=$id
+run
+mkdir -p "$R/var/lib/private/karb/half1" "$A/runner/$half/cleared/data/in-the-way"
+echo db >"$R/var/lib/private/karb/half1/karb.db"
+newid; provision "$id" half1
+run
+check "a move that fails: said, and may be tried again" [ "$(state "$id")" = $'verb=provision\nsteps=queued\nfailed=preflight' ]
+check "with the config already set aside" [ ! -e "$R/etc/karb/half1.toml" -a -e "$A/runner/$half/cleared/config.toml" ]
+rm -r "$A/runner/$half/cleared/data"
+newid; provision "$id" half1
+run
+check "the next try finishes the clearing and builds" grep -q ',ready$' "$A/state/$id"
+check "the data is set aside, not lost" [ -s "$A/runner/$half/cleared/data/karb.db" ]
+check "one inventory line after it" [ "$(grep -c '^half1 ' "$R/etc/karb/instances")" = 1 ]
+
+# What was set aside has an end.
+check "it has a date to go by" [ "$(cat "$A/runner/$half/cleared/keep-until")" -gt "$(($(date +%s) + 29 * 86400))" ]
+run
+check "and stays until then" [ -d "$A/runner/$half/cleared" ]
+echo 1 >"$A/runner/$half/cleared/keep-until"
+run
+check "then goes" [ ! -e "$A/runner/$half/cleared" ]
 
 # Left alone: a config a person wrote again, and a site that reached ready.
 cut_at pack-apply hand1

@@ -1004,9 +1004,10 @@ client's other details the request gave: `phone`, `mobile`, `address`,
   port) → `karb-ctl provision` → `karb-ctl pack-apply` (with the look,
   when there is one) → `karb user
   create-owner --config /etc/karb/<site>.toml owner --setup-link` as the
-  site's user (the token goes to `/var/lib/karb-agent/results/<id>.token`,
-  the agent's, 0600, by rename) → `karb-ctl smoke` → the site is added to
-  `/var/lib/karb-agent/provisioned`;
+  site's user → `karb-ctl smoke` → the site is added to
+  `/var/lib/karb-agent/provisioned` → only then the token goes to
+  `/var/lib/karb-agent/results/<id>.token` (the agent's, 0600, by rename), so
+  the owner gets no link to a site that did not pass its check;
 - the state file `/var/lib/karb-agent/state/<id>` (root, 0644) says
   `verb=`, `steps=queued,allocated,provisioned,pack_applied,owner_created,ready`
   (`queued,suspended` / `queued,resumed` for the other verbs) and, on
@@ -1023,7 +1024,10 @@ client's other details the request gave: `phone`, `mobile`, `address`,
 - a new job for the same name clears a half-built site first: only one the
   runner made, that never reached `ready` and whose config is as that job left
   it. Config, keys, data and backups move to `runner/<old id>/cleared/`.
-  Anything else under the name is left alone (`failed=name_taken`);
+  Anything else under the name is left alone (`failed=name_taken`). **What
+  was set aside holds the site's database and keys and is removed 30 days
+  later** (`cleared/keep-until`, by the first job run after that time): copy
+  out before then anything you want to keep;
 - a `ctl.env` or inventory the runner refuses is told to every waiting job
   (`failed=host_config`), which is taken off the spool;
 - a failure after preflight stops: the site is put behind its paused page

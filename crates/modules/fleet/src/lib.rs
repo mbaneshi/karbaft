@@ -209,6 +209,16 @@ pub struct SiteRequest {
     #[serde(default)]
     #[schemars(length(max = 40), extend("x-label" = "فرستاده‌شده در", "x-hidden" = true))]
     pub since: Option<String>,
+    /// Why nothing has been heard of a build for too long; it is still
+    /// followed. See the job follower.
+    #[serde(default)]
+    #[schemars(length(max = 64), extend("x-label" = "در انتظار سرور", "x-hidden" = true))]
+    pub waiting: Option<String>,
+    /// A build of this request stopped on the host with something left there:
+    /// the name stays its own, so that no other request's build clears it.
+    #[serde(default)]
+    #[schemars(extend("x-label" = "نام نگه داشته شده", "x-hidden" = true))]
+    pub holds_name: bool,
     /// The step that failed; nothing is retried on its own.
     #[serde(default)]
     #[schemars(length(max = 64), extend("x-label" = "مرحلهٔ ناموفق", "x-widget" = "text"))]

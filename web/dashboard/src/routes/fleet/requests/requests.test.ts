@@ -78,6 +78,14 @@ describe('make a demo', () => {
 		expect(screen.queryByRole('link', { name: 'demo-a.karbaft.ir' })).not.toBeInTheDocument();
 	});
 
+	it('says a silent server is still waited for, with nothing to press', async () => {
+		setRows([req('a', 'demo-a', 'provisioning', { waiting: 'no_answer' })]);
+		render(Page);
+		expect(await screen.findByText(REQUESTS.waitingWhy.no_answer)).toBeInTheDocument();
+		expect(screen.getByText(REQUESTS.states.provisioning)).toBeInTheDocument();
+		expect(screen.queryByRole('button', { name: REQUESTS.retry })).not.toBeInTheDocument();
+	});
+
 	it('shows the build steps the host has finished, and reads the rows again', async () => {
 		vi.useFakeTimers({ shouldAdvanceTime: true });
 		setRows([req('a', 'demo-a', 'provisioning', { job_step: 'provisioned' })]);

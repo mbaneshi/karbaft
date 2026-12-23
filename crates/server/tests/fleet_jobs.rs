@@ -892,42 +892,58 @@ async fn waited(w: &World, id: &str, minutes: i64) {
     .await;
 }
 
+const ALL_STEPS: &[&str] = &[
+    "queued",
+    "allocated",
+    "provisioned",
+    "pack_applied",
+    "owner_created",
+    "ready",
+];
+
+/// A second request for `site` is refused while this one holds the name.
+async fn assert_name_held(w: &World, id: &str) {
+    let def = w.state.modules.entity("fleet_site_request").unwrap();
+    let row = w.state.entities.get(&def, id).await.unwrap().unwrap();
+    let data = json!({"site": row["data"]["site"], "pack": "professional",
+                      "business_name": "نمونه", "city": "شیراز",
+                      "phone": "09129999999", "consent": true, "host_id": "h1"});
+    let again = w
+        .state
+        .commands
+        .run(&w.owner, "fleet.site.request", data)
+        .await;
+    assert!(again.is_err(), "the name was given away");
+}
+
 #[tokio::test]
-async fn a_job_the_host_never_begins_is_given_up_and_sent_again_as_the_same_job() {
+async fn a_job_the_host_has_not_begun_is_waited_for_and_keeps_its_name() {
     let w = world().await;
     let (id, job) = w.accepted().await;
     w.follow().await;
     waited(&w, &id, 4).await;
     w.follow().await;
-    assert_eq!(w.row(&id).await["state"], "provisioning");
+    assert!(w.row(&id).await["waiting"].is_null());
     waited(&w, &id, 6).await;
     w.follow().await;
     let row = w.row(&id).await;
-    assert_eq!(row["state"], "failed");
-    assert_eq!(row["failed_step"], "no_answer");
+    assert_eq!(row["state"], "provisioning", "silence is not failure");
+    assert_eq!(row["waiting"], "no_answer");
+    assert_name_held(&w, &id).await;
 
-    let again = w.run("fleet.site.retry", json!({"id": id})).await;
-    assert_eq!(again["job_id"], json!(job));
-    w.agent.set(
-        &job,
-        &[
-            "queued",
-            "allocated",
-            "provisioned",
-            "pack_applied",
-            "owner_created",
-            "ready",
-        ],
-        None,
-    );
+    // The host comes back after all: the site is built and the link goes out.
+    w.agent.set(&job, ALL_STEPS, None);
     w.agent.give_token(&job);
     w.follow().await;
-    w.follow().await;
-    assert_eq!(w.row(&id).await["state"], "ready");
+    let row = w.row(&id).await;
+    assert_eq!(row["state"], "ready");
+    assert_eq!(row["link_sent"], true);
+    assert!(row["waiting"].is_null());
+    assert_eq!(w.agent.jobs.lock().unwrap().len(), 1);
 }
 
 #[tokio::test]
-async fn a_build_that_does_not_end_is_given_up() {
+async fn a_long_build_is_waited_for_until_the_host_ends_it() {
     let w = world().await;
     let (id, job) = w.accepted().await;
     w.follow().await;
@@ -935,28 +951,63 @@ async fn a_build_that_does_not_end_is_given_up() {
         .set(&job, &["queued", "allocated", "provisioned"], None);
     waited(&w, &id, 6).await;
     w.follow().await;
-    assert_eq!(
-        w.row(&id).await["state"],
-        "provisioning",
+    assert!(
+        w.row(&id).await["waiting"].is_null(),
         "building may take longer"
     );
     waited(&w, &id, 21).await;
     w.follow().await;
-    assert_eq!(w.row(&id).await["failed_step"], "too_long");
+    let row = w.row(&id).await;
+    assert_eq!(row["state"], "provisioning");
+    assert_eq!(row["waiting"], "too_long");
+    w.agent.set(
+        &job,
+        &["queued", "allocated", "provisioned"],
+        Some("pack_applied"),
+    );
+    w.follow().await;
+    let row = w.row(&id).await;
+    assert_eq!(row["failed_step"], "pack_applied");
+    assert!(row["waiting"].is_null());
+    // A half-built site is there: the name stays this request's, through a
+    // refused try too, and only its own retry can reach it.
+    assert_name_held(&w, &id).await;
+    let again = w.run("fleet.site.retry", json!({"id": id})).await;
+    let job = again["job_id"].as_str().unwrap().to_owned();
+    w.follow().await;
+    w.agent.set(&job, &["queued"], Some("preflight"));
+    w.follow().await;
+    assert_eq!(w.row(&id).await["failed_step"], "preflight");
+    assert_name_held(&w, &id).await;
+}
+
+/// A refusal before anything was made gives the name back.
+#[tokio::test]
+async fn a_build_that_made_nothing_does_not_hold_the_name() {
+    let w = world().await;
+    let (id, job) = w.accepted().await;
+    w.follow().await;
+    w.agent.set(&job, &["queued"], Some("preflight"));
+    w.follow().await;
+    assert_eq!(w.row(&id).await["holds_name"], false);
 }
 
 #[tokio::test]
-async fn a_host_that_is_not_reached_is_given_up_with_that_reason() {
+async fn a_host_that_is_not_reached_is_waited_for_and_then_sent_the_job() {
     let w = world().await;
-    w.agent.behind.store(0, Ordering::SeqCst);
-    w.agent.silent.store(true, Ordering::SeqCst);
     w.agent.down.store(true, Ordering::SeqCst);
-    let (id, _) = w.accepted().await;
+    let (id, job) = w.accepted().await;
     w.follow().await;
-    assert_eq!(w.row(&id).await["state"], "accepted");
     waited(&w, &id, 6).await;
     w.follow().await;
-    assert_eq!(w.row(&id).await["failed_step"], "unreachable");
+    let row = w.row(&id).await;
+    assert_eq!(row["state"], "accepted");
+    assert_eq!(row["waiting"], "unreachable");
+    w.agent.down.store(false, Ordering::SeqCst);
+    w.follow().await;
+    let row = w.row(&id).await;
+    assert_eq!(row["state"], "provisioning");
+    assert_eq!(w.agent.posts().last().unwrap().1["job_id"], job.as_str());
 }
 
 #[tokio::test]
