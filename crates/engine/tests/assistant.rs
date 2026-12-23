@@ -3364,3 +3364,17 @@ async fn a_changeset_made_from_a_file_is_known() {
     );
     assert_eq!(found.len(), 2);
 }
+
+#[tokio::test]
+async fn documents_are_off_until_set_and_need_the_engine_too() {
+    let t = setup_with(vec![], false).await;
+    let control = control(&t);
+    let ctx = &t.human;
+    assert!(!t.assistant.documents_on().await.unwrap());
+    control.set_documents(ctx, true).await.unwrap();
+    assert!(!t.assistant.documents_on().await.unwrap());
+    control.set_assistant(ctx, true).await.unwrap();
+    assert!(t.assistant.documents_on().await.unwrap());
+    control.set_documents(ctx, false).await.unwrap();
+    assert!(!t.assistant.documents_on().await.unwrap());
+}

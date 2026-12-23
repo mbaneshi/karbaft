@@ -81,6 +81,7 @@ async fn registers_every_engine_command() {
             "engine.approval.list",
             "engine.assistant.set",
             "engine.budget.raise_today",
+            "engine.documents.set",
             "engine.hold_outbox",
             "engine.pause_agents",
             "engine.pause_role",

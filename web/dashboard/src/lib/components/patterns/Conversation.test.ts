@@ -14,7 +14,7 @@ import { siteInfo } from '$lib/api/site';
 import { uploadFile } from '$lib/api/storage';
 import { Problem } from '$lib/api';
 import type { ViewNode } from '$lib/api/views';
-import { AGENT, attachedName, readPages, viewNth } from '$lib/messages/agent';
+import { AGENT, attachedName, documentTooLarge, readPages, viewNth } from '$lib/messages/agent';
 import { settle } from '$lib/testing/drawing';
 import { VIEWS } from '$lib/view/registry';
 import Conversation from './Conversation.svelte';
@@ -92,6 +92,17 @@ describe('conversation pattern', () => {
 		expect(screen.getByText(attachedName('offer.pdf'))).toBeInTheDocument();
 		// One message only carries it.
 		expect(screen.queryByRole('button', { name: `${AGENT.detach}: offer.pdf` })).toBeNull();
+	});
+
+	it('does not upload a file over what can be read now, and says the size', async () => {
+		vi.mocked(siteInfo).mockResolvedValue({ site_name: 's', operator_name: 'o', bale_bot: false, documents: true, document_max_bytes: 4 * 1048576 });
+		const { container } = render(Conversation, { idPrefix: 't' });
+		await screen.findByRole('button', { name: AGENT.attach });
+		const big = new File(['x'], 'big.pdf', { type: 'application/pdf' });
+		Object.defineProperty(big, 'size', { value: 4 * 1048576 + 1 });
+		await fireEvent.change(container.querySelector('input[type="file"]')!, { target: { files: [big] } });
+		expect(await screen.findByText(documentTooLarge(4 * 1048576))).toBeInTheDocument();
+		expect(uploadFile).not.toHaveBeenCalled();
 	});
 
 	it('keeps the document when the turn is refused', async () => {

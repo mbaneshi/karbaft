@@ -8,7 +8,7 @@
 	import EmptyState from '../EmptyState.svelte';
 	import ErrorPanel from '../ErrorPanel.svelte';
 	import Field from '../Field.svelte';
-	import { AGENT, AGENT_EXAMPLES, attachedName, documentNote, readPages, readStart, useExampleLabel, viewNth } from '$lib/messages/agent';
+	import { AGENT, AGENT_EXAMPLES, attachedName, documentNote, documentTooLarge, readPages, readStart, useExampleLabel, viewNth } from '$lib/messages/agent';
 	import { problemMessage } from '$lib/messages';
 	import type { ChatContext, ChatMessage, ChatReply } from '$lib/types';
 	import AnswerView from '$lib/view/AnswerView.svelte';
@@ -71,6 +71,8 @@
 	let conversationId = $state<string | null>(null);
 	/** The server takes a document from this person on this site. */
 	let documents = $state(false);
+	/** The largest file the server reads now. */
+	let largest = $state<number>();
 	let attached = $state<{ id: string; name: string } | null>(null);
 	let attaching = $state(false);
 	let picker = $state<HTMLInputElement>();
@@ -102,7 +104,9 @@
 
 	async function offerDocuments() {
 		try {
-			documents = (await siteInfo()).documents === true;
+			const info = await siteInfo();
+			documents = info.documents === true;
+			largest = info.document_max_bytes;
 		} catch {
 			documents = false;
 		}
@@ -112,6 +116,10 @@
 		const file = input.files?.[0];
 		input.value = '';
 		if (!file) return;
+		if (largest !== undefined && file.size > largest) {
+			failure = documentTooLarge(largest);
+			return;
+		}
 		attaching = true;
 		failure = '';
 		try {

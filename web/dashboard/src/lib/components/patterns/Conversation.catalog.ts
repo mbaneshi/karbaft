@@ -20,6 +20,7 @@ const CODES = [
 	'document.unreadable',
 	'document.unsupported',
 	'document.busy',
+	'document.no_room',
 	'storage.not_found',
 	'storage.too_large',
 	'capability.missing',

@@ -7,6 +7,7 @@
 
 use crate::{api::auth::CurrentUser, app::AppState};
 use axum::{Json, Router, extract::State, routing::get};
+use karb_docs::sandbox::Sandbox;
 use serde::{Deserialize, Serialize};
 
 pub fn routes() -> Router<AppState> {
@@ -36,10 +37,14 @@ pub struct SiteInfo {
     #[serde(default)]
     pub assistant: bool,
     /// True when this person may attach a document to a question: the
-    /// assistant answers here, on the engine, and they may upload and read
-    /// files.
+    /// assistant answers here, on the engine, documents are switched on and
+    /// they may upload and read files.
     #[serde(default)]
     pub documents: bool,
+    /// With `documents`: the largest file read now. It follows the memory
+    /// that is free.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub document_max_bytes: Option<usize>,
 }
 
 /// `GET /v1/version`.
@@ -58,13 +63,18 @@ pub const BUILD: &str = env!("KARB_BUILD");
 
 async fn info(State(state): State<AppState>, CurrentUser(user): CurrentUser) -> Json<SiteInfo> {
     let assistant = state.agent.gate.has_provider() && state.agent.gate.check().await.is_ok();
+    let documents = assistant && crate::api::agent::documents_offered(&state, &user).await;
     Json(SiteInfo {
         site_name: state.live.site().name.clone(),
         operator_name: state.config.operator.name.clone(),
         bale_bot: state.config.bale.is_some(),
         control_room: state.config.control_room.is_some(),
         assistant,
-        documents: assistant && crate::api::agent::documents_offered(&state, &user).await,
+        documents,
+        document_max_bytes: documents.then(|| {
+            let readers = *state.readers.get_or_init(Sandbox::this_program);
+            readers.limits().max_input_bytes
+        }),
     })
 }
 

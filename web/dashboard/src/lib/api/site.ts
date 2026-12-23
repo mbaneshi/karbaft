@@ -13,6 +13,8 @@ export interface SiteInfo {
 	assistant?: boolean;
 	/** True when this person may attach a document to a question (the engine's switch is on). */
 	documents?: boolean;
+	/** With `documents`: the largest file read now. */
+	document_max_bytes?: number;
 }
 export const siteInfo = () => request<SiteInfo>('GET', '/v1/site/info');
 

@@ -5,6 +5,7 @@ import {
 	AGENT_EXAMPLES as EN_AGENT_EXAMPLES,
 	attachedName as EN_attachedName,
 	documentNote as EN_documentNote,
+	documentTooLarge as EN_documentTooLarge,
 	readPages as EN_readPages,
 	readStart as EN_readStart,
 	useExampleLabel as EN_useExampleLabel,
@@ -77,8 +78,11 @@ export const viewNth = bilingual((n: number) => `نمای پاسخ ${n.toLocaleS
 
 /** Under a message that carried a document. */
 export const attachedName = bilingual((name: string) => `سند پیوست: ${name}`, EN_attachedName);
+/** Bytes as megabytes, rounded down to one place. */
+const megabytes = (bytes: number) => Math.floor((bytes / 1048576) * 10) / 10;
 const NOTES: Record<DocumentNote, (count: number) => string> = {
 	picture_pages: (count) => `${count.toLocaleString('fa-IR')} صفحه عکس بود و خوانده نشد.`,
+	picture_text: () => 'نوشته‌های داخل عکس خوانده نمی‌شود.',
 	headers_footers: () => 'سرصفحه و پاصفحه خوانده نشد.',
 	footnotes: () => 'پانویس‌ها خوانده نشد.',
 	comments: () => 'یادداشت‌های کنار متن خوانده نشد.',
@@ -87,6 +91,11 @@ const NOTES: Record<DocumentNote, (count: number) => string> = {
 };
 /** What the reader says about a document. */
 export const documentNote = bilingual((kind: DocumentNote, count = 0) => NOTES[kind](count), EN_documentNote);
+/** A file over what can be read now, before it is uploaded. */
+export const documentTooLarge = bilingual(
+	(bytes: number) => `سند باید کمتر از ${megabytes(bytes).toLocaleString('fa-IR')} مگابایت باشد.`,
+	EN_documentTooLarge
+);
 /** A paged document that was not read whole. */
 export const readPages = bilingual(
 	(read: number, total: number) => `فقط صفحه‌های ۱ تا ${read.toLocaleString('fa-IR')} از ${total.toLocaleString('fa-IR')} خوانده شد.`,

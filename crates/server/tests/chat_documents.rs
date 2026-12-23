@@ -18,6 +18,7 @@ use karb_core::{
     site::SiteModule,
     storage::{Kind, SITE_SUBJECT},
 };
+use karb_docs::Room;
 use karb_docs::sandbox::{AT_ONCE, CHILD_COMMAND, Sandbox};
 use karb_server::app::{AppState, build_app_with};
 use serde_json::{Value, json};
@@ -68,8 +69,20 @@ async fn login(app: &Router, username: &str, password: &str) -> String {
     cookie.split(';').next().unwrap().to_owned()
 }
 
-/// A site with the assistant's switch as `on`, its owner signed in.
+/// A site with the assistant's switch and the documents setting as `on`, its
+/// owner signed in.
 async fn site(on: bool, script: Vec<Result<AiResponse, CapabilityError>>) -> T {
+    site_in(on, on, Room::PLENTY, script).await
+}
+
+/// `engine` and `documents` are the two settings; `room` is what the reader
+/// finds free.
+async fn site_in(
+    engine: bool,
+    documents: bool,
+    room: Room,
+    script: Vec<Result<AiResponse, CapabilityError>>,
+) -> T {
     let dir = tempfile::tempdir().unwrap();
     let ai = Arc::new(FakeAi::default());
     ai.script.lock().unwrap().extend(script);
@@ -82,20 +95,26 @@ async fn site(on: bool, script: Vec<Result<AiResponse, CapabilityError>>) -> T {
     .await
     .unwrap();
     // The test program is not `karb`: the reader is started from the binary.
-    let readers = Sandbox::new(assert_cmd::cargo::cargo_bin("karb"), &[CHILD_COMMAND]);
+    let readers =
+        Sandbox::new(assert_cmd::cargo::cargo_bin("karb"), &[CHILD_COMMAND]).with_room(room);
     assert!(state.readers.set(Box::leak(Box::new(readers))).is_ok());
     let password = format!("p{}-documents", std::process::id());
     let owner = create_user(&state.pool, "owner", &password, "admin")
         .await
         .unwrap();
     let cookie = login(&app, "owner", &password).await;
-    if on {
-        let ctx = Ctx::system(owner.clone());
-        state
-            .commands
-            .run(&ctx, "engine.assistant.set", json!({"on": true}))
-            .await
-            .unwrap();
+    let ctx = Ctx::system(owner.clone());
+    for (command, on) in [
+        ("engine.assistant.set", engine),
+        ("engine.documents.set", documents),
+    ] {
+        if on {
+            state
+                .commands
+                .run(&ctx, command, json!({"on": true}))
+                .await
+                .unwrap();
+        }
     }
     T {
         app,
@@ -441,4 +460,41 @@ async fn the_approver_is_told_a_change_was_made_from_a_file() {
         .map(|c| c["id"].clone())
         .collect();
     assert_eq!(marked, [json!("from-file")]);
+}
+
+#[tokio::test]
+async fn documents_have_a_setting_of_their_own_off_by_default() {
+    // Each setting alone is not enough.
+    for (engine, documents) in [(true, false), (false, true)] {
+        let t = site_in(engine, documents, Room::PLENTY, vec![]).await;
+        let file = t.store(SITE_SUBJECT, "a.txt", b"body").await;
+        assert_eq!(t.info(&t.cookie).await["documents"], false);
+        let (status, body) = t.chat(json!({"text": "بخوان", "document": file})).await;
+        assert_eq!(status, StatusCode::CONFLICT, "{body}");
+        assert_eq!(body["code"], "agent.documents_off");
+        assert_eq!((t.runs().await, t.calls()), (0, 0));
+    }
+}
+
+#[tokio::test]
+async fn the_largest_file_follows_the_free_memory_and_is_told() {
+    let mib = 1024 * 1024;
+    let room = |free| Room {
+        limit: 96 * mib,
+        free,
+    };
+    let t = site_in(true, true, room(30 * mib), vec![]).await;
+    let info = t.info(&t.cookie).await;
+    assert_eq!(info["document_max_bytes"], 18 * mib / 9 * 2);
+    let large = t
+        .store(SITE_SUBJECT, "large.txt", &vec![b'a'; 5 * mib as usize])
+        .await;
+    let (_, body) = t.chat(json!({"text": "بخوان", "document": large})).await;
+    assert_eq!(body["code"], "document.too_large");
+
+    let t = site_in(true, true, room(8 * mib), vec![]).await;
+    let (status, body) = t.chat(json!({"text": "بخوان", "document": "nope"})).await;
+    assert_eq!(status, StatusCode::TOO_MANY_REQUESTS, "{body}");
+    assert_eq!(body["code"], "document.no_room");
+    assert_eq!(t.calls(), 0);
 }

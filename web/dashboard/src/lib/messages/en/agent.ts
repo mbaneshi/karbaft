@@ -62,6 +62,7 @@ export const viewNth = (n: number) => `The answer's view ${n}`;
 export const attachedName = (name: string) => `Attached document: ${name}`;
 const NOTES: Record<DocumentNote, (count: number) => string> = {
 	picture_pages: (count) => `${count} page(s) were pictures and were not read.`,
+	picture_text: () => 'Words inside pictures are not read.',
 	headers_footers: () => 'Headers and footers were not read.',
 	footnotes: () => 'Footnotes were not read.',
 	comments: () => 'Comments were not read.',
@@ -69,5 +70,7 @@ const NOTES: Record<DocumentNote, (count: number) => string> = {
 	hidden_rows: () => 'Hidden rows or columns were read too.'
 };
 export const documentNote = (kind: DocumentNote, count = 0) => NOTES[kind](count);
+export const documentTooLarge = (bytes: number) =>
+	`The document must be smaller than ${Math.floor((bytes / 1048576) * 10) / 10} MB.`;
 export const readPages = (read: number, total: number) => `Only pages 1 to ${read} of ${total} were read.`;
 export const readStart = (chars: number) => `Only the beginning of the document was read (${chars.toLocaleString('en')} characters).`;

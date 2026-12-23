@@ -24,6 +24,8 @@ const PAUSE_AGENTS: &str = "pause_agents";
 const HOLD_OUTBOX: &str = "hold_outbox";
 /// Not a stop: whether the chat assistant runs on the engine (issue #834).
 const ASSISTANT: &str = "assistant";
+/// Not a stop: whether a document may be attached to a question.
+const DOCUMENTS: &str = "assistant_documents";
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ControlDecision {
@@ -65,6 +67,16 @@ impl Control {
 
     pub async fn assistant_on(&self) -> anyhow::Result<bool> {
         self.is_on(ASSISTANT).await
+    }
+
+    /// Whether a document may be attached to a question. Off until set, and
+    /// of no effect while chat is not on the engine.
+    pub async fn set_documents(&self, ctx: &Ctx, on: bool) -> Result<(), CommandError> {
+        self.set(ctx, DOCUMENTS, on).await
+    }
+
+    pub async fn documents_on(&self) -> anyhow::Result<bool> {
+        self.is_on(DOCUMENTS).await
     }
 
     async fn set(&self, ctx: &Ctx, key: &str, on: bool) -> Result<(), CommandError> {
@@ -221,11 +233,30 @@ impl Command for SetAssistant {
     }
 }
 
+struct SetDocuments(Control);
+
+#[async_trait]
+impl Command for SetDocuments {
+    const NAME: &'static str = "engine.documents.set";
+    const DESCRIPTION: &'static str =
+        "Lets a document be attached to a question in this site's chat, or stops it.";
+    const PERMISSION: &'static str = "engine:control";
+    const AUTONOMY: Autonomy = Autonomy::Never;
+    type Input = SwitchInput;
+    type Output = Value;
+
+    async fn execute(&self, ctx: &Ctx, input: SwitchInput) -> Result<Value, CommandError> {
+        self.0.set_documents(ctx, input.on).await?;
+        Ok(json!({"on": input.on}))
+    }
+}
+
 /// Registers `engine.pause_role`, `engine.pause_agents`, `engine.hold_outbox`
-/// and `engine.assistant.set`.
+/// `engine.assistant.set` and `engine.documents.set`.
 pub fn register_control_commands(commands: &mut Commands, control: Control) {
     commands.register(PauseRole(control.clone()));
     commands.register(PauseAgents(control.clone()));
     commands.register(HoldOutbox(control.clone()));
-    commands.register(SetAssistant(control));
+    commands.register(SetAssistant(control.clone()));
+    commands.register(SetDocuments(control));
 }

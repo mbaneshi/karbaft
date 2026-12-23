@@ -657,6 +657,12 @@ impl Assistant {
         self.inner.control.assistant_on().await
     }
 
+    /// Whether a document may be attached: its own setting, and the engine's
+    /// switch.
+    pub async fn documents_on(&self) -> anyhow::Result<bool> {
+        Ok(self.inner.control.documents_on().await? && self.on().await?)
+    }
+
     /// Whether a kill switch stops the assistant now.
     pub async fn paused(&self) -> anyhow::Result<bool> {
         let decision = self

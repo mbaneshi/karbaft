@@ -260,7 +260,7 @@ export interface ChatContext {
 	id: string;
 }
 
-export type DocumentNote = 'picture_pages' | 'headers_footers' | 'footnotes' | 'comments' | 'hidden_sheets' | 'hidden_rows';
+export type DocumentNote = 'picture_pages' | 'picture_text' | 'headers_footers' | 'footnotes' | 'comments' | 'hidden_sheets' | 'hidden_rows';
 
 export interface ChatReply {
 	conversation_id: string;

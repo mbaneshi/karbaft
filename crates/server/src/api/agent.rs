@@ -128,7 +128,9 @@ const MAX_TEXT: usize = 2000;
 /// switch is on, and they may upload and read files.
 pub(crate) async fn documents_offered(state: &AppState, user: &Actor) -> bool {
     let may = |perm| matches!(state.policy.check(user, perm), Decision::Allow);
-    may("storage:read") && may("storage:write") && state.assistant.on().await.unwrap_or(false)
+    may("storage:read")
+        && may("storage:write")
+        && state.assistant.documents_on().await.unwrap_or(false)
 }
 
 /// The text of the site's own stored file `id`, for a person with
@@ -141,7 +143,7 @@ async fn attached(
 ) -> Result<(TurnDocument, Vec<Note>), Problem> {
     if !state
         .assistant
-        .on()
+        .documents_on()
         .await
         .map_err(|e| Problem::internal(&e))?
     {
@@ -163,26 +165,20 @@ async fn attached(
     // memory than are being read.
     let readers = *state.readers.get_or_init(Sandbox::this_program);
     let place = readers.place().map_err(refused)?;
+    let most = limits.max_input_bytes.min(place.max_input_bytes()) as u64;
     let kept = state
         .files
         .storage
         .get(id, Scope::Subject(SITE_SUBJECT))
         .await
         .map_err(storage_problem)?;
-    if kept
-        .size_bytes
-        .is_some_and(|n| n > limits.max_input_bytes as u64)
-    {
+    if kept.size_bytes.is_some_and(|n| n > most) {
         return Err(refused(Refusal::TooLarge));
     }
     let (file, bytes) = state
         .files
         .storage
-        .read(
-            id,
-            Scope::Subject(SITE_SUBJECT),
-            limits.max_input_bytes as u64,
-        )
+        .read(id, Scope::Subject(SITE_SUBJECT), most)
         .await
         .map_err(storage_problem)?;
     let name = file.filename.clone();
@@ -205,6 +201,7 @@ async fn attached(
 fn note_json(note: &Note) -> Value {
     match note {
         Note::PicturePages(count) => json!({"kind": "picture_pages", "count": count}),
+        Note::PictureText => json!({"kind": "picture_text"}),
         Note::HeadersFooters => json!({"kind": "headers_footers"}),
         Note::Footnotes => json!({"kind": "footnotes"}),
         Note::Comments => json!({"kind": "comments"}),
@@ -224,9 +221,10 @@ fn refused(why: Refusal) -> Problem {
         Refusal::Unreadable => "document.unreadable",
         Refusal::Unsupported => "document.unsupported",
         Refusal::Busy => "document.busy",
+        Refusal::NoRoom => "document.no_room",
     };
     let status = match why {
-        Refusal::Busy => StatusCode::TOO_MANY_REQUESTS,
+        Refusal::Busy | Refusal::NoRoom => StatusCode::TOO_MANY_REQUESTS,
         _ => StatusCode::UNPROCESSABLE_ENTITY,
     };
     Problem::new(status, code, why.to_string())
