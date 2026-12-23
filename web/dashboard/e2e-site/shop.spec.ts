@@ -300,6 +300,9 @@ async function fill(page: Page) {
 	await page.locator('main select[name="province"]').selectOption('فارس');
 	await page.locator('main input[name="city"]').fill('شیراز');
 	await page.locator('main textarea[name="address"]').fill('خیابان نمونه، پلاک ۱');
+	// Nothing is chosen for the buyer where there are several ways.
+	const ways = page.locator('main input[name="delivery"]');
+	if ((await ways.count()) > 1) await ways.first().check();
 	await page.locator('main input[name="payment_method"][value="card"]').check();
 	await page.locator('main input[name="agree"]').check();
 }
@@ -318,6 +321,18 @@ test('an order is placed without script, and its status page is drawn at 360 and
 	await buyer.locator('main select[name="items"]').selectOption('galaxy-a55-128:2');
 	await buyer.locator('main .shop-buy button[type="submit"]').click();
 	await buyer.waitForURL((url) => url.pathname.startsWith('/checkout/'));
+	// No total with delivery until a way is chosen; then the total follows the
+	// choice, with no script.
+	await expect(buyer.locator('main .shop-way-none')).toBeVisible();
+	await expect(buyer.locator('main .shop-way-total:visible')).toHaveCount(0);
+	const choices = buyer.locator('main input[name="delivery"]');
+	for (let i = 0; i < (await choices.count()); i++) {
+		await choices.nth(i).check();
+		const way = await choices.nth(i).getAttribute('value');
+		await expect(buyer.locator('main .shop-way-total:visible')).toHaveCount(1);
+		await expect(buyer.locator(`main .shop-way-total[data-way="${way}"]`)).toBeVisible();
+		await expect(buyer.locator('main .shop-way-none')).toBeHidden();
+	}
 	await fill(buyer);
 	await buyer.locator('main .shop-checkout button[type="submit"]').click();
 	// The buyer lands on the order's page, with the notice at its top.
