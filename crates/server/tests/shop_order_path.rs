@@ -1571,6 +1571,9 @@ async fn a_cancelled_order_offers_the_shops_phone_and_keeps_the_note_private() {
     cancelled(&t, &id).await;
     let (_, body) = private(&t, &page).await;
     assert!(body.contains(ASK) && !body.contains("تمام شد"), "{body}");
+    // No card will appear for it any more, so none is spoken of.
+    assert!(body.contains("وضعیت سفارش در همین نشانی"), "{body}");
+    assert!(!body.contains("شمارهٔ کارت و وضعیت"), "{body}");
 
     run(
         &t,
