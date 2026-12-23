@@ -352,7 +352,7 @@ async fn only_the_allowed_moves_are_made() {
 }
 
 #[tokio::test]
-async fn the_generated_writes_cannot_move_an_order_wrongly_or_change_its_amounts() {
+async fn the_generated_writes_cannot_move_an_order_or_change_its_amounts() {
     let st = store().await;
     let (id, _) = placed(&st).await;
     let before = st.s.get("shop_order", &id).await.unwrap();
@@ -372,6 +372,10 @@ async fn the_generated_writes_cannot_move_an_order_wrongly_or_change_its_amounts
         ("state", json!("delivered")),
         ("state", json!("cancelled")),
         ("payment_state", json!("refunded")),
+        // Allowed moves too: only the order's own commands make them.
+        ("state", json!("confirmed")),
+        ("payment_state", json!("claimed")),
+        ("payment_state", json!("paid")),
     ] {
         let mut changed = before["data"].clone();
         changed[field] = value;
@@ -384,10 +388,9 @@ async fn the_generated_writes_cannot_move_an_order_wrongly_or_change_its_amounts
         assert!(out.is_err(), "{field} was changed");
     }
     assert_eq!(st.s.get("shop_order", &id).await.unwrap(), before);
-    // The buyer's own details may be corrected, and an allowed move made.
+    // The buyer's own details may be corrected.
     let mut changed = before["data"].clone();
     changed["address"] = json!("نشانی تازه");
-    changed["state"] = json!("confirmed");
     st.s.run(
         "shop_order.update",
         json!({"id": id, "version": before["version"], "data": changed}),

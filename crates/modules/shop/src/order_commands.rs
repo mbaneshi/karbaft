@@ -3,7 +3,7 @@
 //! logged with the caller's cause; the trigger (`order::SETUP`) holds the
 //! allowed moves under them too.
 
-use crate::order::{Order, OrderState, PaymentState, RETENTION_DAYS, timestamp};
+use crate::order::{Order, OrderState, PaymentState, RETENTION_DAYS, moved, moving, timestamp};
 use karb_core::sdk::{
     Audit, Autonomy, Command, CommandError, Ctx, Db, FieldErrors, Tx, async_trait, json, sqlx,
 };
@@ -58,7 +58,9 @@ async fn change(
         payment_state: order.payment_state,
     };
     let data = serde_json::to_value(&order).map_err(other)?;
+    moving(tx.conn(), id).await.map_err(other)?;
     tx.update(ctx, "shop_order", id, data, version).await?;
+    moved(tx.conn(), id).await.map_err(other)?;
     tx.commit().await?;
     Ok(standing)
 }
