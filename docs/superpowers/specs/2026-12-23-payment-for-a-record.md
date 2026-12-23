@@ -17,23 +17,26 @@ Status: design for review. No code yet. The kernel part adds a migration and nee
 
 ## What the kernel adds
 
-- An intent purpose `record`, with the record's type and id. One migration.
+- A record intent keeps `purpose = 'purchase'` and carries two new nullable columns, `record_type` and `record_id`. The migration only adds columns and an index; no table is rebuilt. An older program finds no purchase for such a row, rolls back and leaves it open.
 - In the SDK: a module declares which record type can be paid for, and asks the kernel to open a payment for one record. The kernel writes the intent in the module's transaction and asks the gateway after commit. It speaks only to the existing payment port, so a second gateway fits without a change here.
-- A hook the module implements, called when a payment for its record is verified.
+- A hook the module implements, called when a payment for its record is verified. It reads the record again inside the verifying transaction and uses only that transaction: no command and no network call.
 
 ## What is guaranteed
 
 - **The amount comes from the record**, read by the server. Nothing from the page sets it. While an attempt is open, the order's lines and total do not change.
-- **Paid means verified by the gateway**, for our reference, where the gateway's amount, the intent's and the record's are equal. Amounts are rial everywhere inside; toman is only on screen.
+- **One open attempt per record**, held by a unique index. A second press gets the same attempt back.
+- **Paid means verified by the gateway**, for our reference, with the gateway's amount equal to the intent's. The record's amount is compared inside the hook, because an order may have changed after an attempt expired. Amounts are rial everywhere inside; toman is only on screen.
 - **Once.** A second verify, callback or pass changes nothing.
 - **Verified at once.** The callback verifies straight away, and the every-minute pass verifies a payment it finds paid and not verified; it never only expires it.
 - **Money the gateway has sent back is never "paid".** Where the gateway reports a payment as refunded (15), being refunded (16) or reversed (18), the order says the money went back. For a payment already recorded, the owner can ask the gateway again from the order.
-- **Verified money is kept.** The hook runs in a savepoint inside the verifying transaction. If it fails, or the module is off, or the record is gone, the intent stays verified and the payment is listed for the owner to check or return, with the reason.
-- **A late payment is recorded.** The callback asks the gateway again for a record payment whatever our state says, including expired. If it was paid and the order can no longer take it (cancelled, or already paid), it goes to the same list.
-- **An unfinished page frees the goods.** An attempt the gateway does not report as paid expires after 15 minutes. The shop holds no stock count today, so this matters first to appointments.
+- **Captured money never ends as `failed` or `expired`.** A record payment the gateway has captured is marked verified. The hook runs in a savepoint: if the order can no longer take it, the module is off or the record is gone, the payment is listed for the owner to check or return, with the reason. An error that passes (database busy, disk) is retried; only a lasting one becomes an entry in that list.
+- **A late payment is recorded.** An expired record attempt stays settleable for a day: the callback and the every-minute pass both go on asking the gateway about it. Money for an order that can no longer take it (cancelled, or already paid) goes to the same list.
+- **An unfinished page frees the goods.** The pass asks about young attempts too, and expires only those older than 15 minutes that the gateway does not report as paid. The shop holds no stock count today, so this matters first to appointments.
+- **One attempt never holds up the others:** one that cannot be settled does not stop the rest of the same pass.
 - **No buyer data goes to the gateway:** amount, our reference and the return address (Zibal's `request` as our adapter sends it: `merchant`, `amount`, `callbackUrl`, `orderId`).
 - **Returning money is by hand** in the gateway's panel. The order records that it was done, by whom and when.
 - **People only:** an assistant can neither open a payment nor mark one.
+- **Erasing a buyer** keeps the amount, the date and the gateway's reference number, and clears the masked card number of record attempts, which is the buyer's.
 
 ## Buyer's path
 
@@ -41,7 +44,7 @@ Checkout offers "pay online" where the shop has a key. The buyer goes to the gat
 
 ## Tests
 
-No real payment is made: the gateway is a fake. Second verify; changed amount; wrong reference; hook failure; module off; record gone; order cancelled in between; two paid attempts for one order; payment after expiry; gateway unreachable; a shop without a key shows nothing about online payment; an assistant is refused. The first real payment is the founder's to approve.
+No real payment is made: the gateway is a fake. Second verify; second press; changed amount; wrong reference; hook failure, passing and lasting; module off; record gone; order cancelled or changed in between; two paid attempts for one order; payment after expiry, by callback and by the pass; one stuck attempt beside good ones; gateway unreachable; an older program meets a record row; erase clears the card number; a shop without a key shows nothing about online payment; an assistant is refused. The first real payment is the founder's to approve.
 
 ## What the gateway states
 
