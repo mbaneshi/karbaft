@@ -7,6 +7,7 @@ pub mod change;
 pub mod chrome;
 pub mod composition;
 pub mod expand;
+pub mod footer;
 pub mod layout;
 pub mod library;
 pub mod node;
@@ -23,6 +24,7 @@ pub use blocks::{
     remove_module_blocks, style_of, uninstall,
 };
 pub use chrome::ChromeSettings;
+pub use footer::FooterSettings;
 pub use node::{Node, Style};
 pub use page::{Band, Block, Page, PageDoc, Section, Spacing, Surface};
 pub use post::Post;
