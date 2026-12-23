@@ -1317,7 +1317,14 @@ async fn a_frame_writes_its_address_as_text_and_keeps_its_image_lazy() {
         )]
     };
     let props = json!({"label": "نمونه", "address": "مطب<نمونه>.ir"});
-    let t = setup(section(vec![frame("f", "browser", props, shot())])).await;
+    // A page's first picture loads at once, so another stands before the frame.
+    let first = leaf(
+        "top",
+        "image",
+        json!({"image_src": "/static/samples/room.svg", "image_alt": "بالا"}),
+    );
+    let framed = frame("f", "browser", props, shot());
+    let t = setup(section(vec![first, framed])).await;
     let html = t.html("/a").await;
     let main = main_of(&html);
     assert!(
@@ -1325,7 +1332,8 @@ async fn a_frame_writes_its_address_as_text_and_keeps_its_image_lazy() {
         "{main}"
     );
     assert!(!main.contains("<نمونه>"), "{main}");
-    assert!(main.contains("loading=\"lazy\""), "{main}");
+    let framed = &main[main.find("frame-screen").expect("the frame")..];
+    assert!(framed.contains("loading=\"lazy\""), "{main}");
     assert!(
         html.contains(
             ".l-frame[data-variant=\"phone\"]:not([data-align]) .frame-device{margin-inline:auto}"
