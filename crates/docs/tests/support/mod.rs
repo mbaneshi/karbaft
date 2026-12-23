@@ -226,6 +226,15 @@ pub fn bomb_pdf(size: usize) -> Vec<u8> {
 }
 
 pub fn locked_pdf() -> Vec<u8> {
+    encrypted_pdf("user")
+}
+
+/// Encrypted, with an empty password to open it.
+pub fn unlocked_but_encrypted_pdf() -> Vec<u8> {
+    encrypted_pdf("")
+}
+
+fn encrypted_pdf(user_password: &str) -> Vec<u8> {
     use lopdf::{EncryptionState, EncryptionVersion, Permissions};
     let mut doc = Document::load_mem(&pdf(&[vec![vec![("a", 10.0)]]])).unwrap();
     let id = Object::string_literal("0123456789abcdef");
@@ -233,7 +242,7 @@ pub fn locked_pdf() -> Vec<u8> {
     let state = EncryptionState::try_from(EncryptionVersion::V2 {
         document: &doc,
         owner_password: "owner",
-        user_password: "user",
+        user_password,
         key_length: 128,
         permissions: Permissions::all(),
     })
