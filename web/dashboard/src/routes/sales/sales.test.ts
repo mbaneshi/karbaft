@@ -17,7 +17,7 @@ import { Problem } from '$lib/api';
 import * as entities from '$lib/api/entities';
 import * as mods from '$lib/api/modules';
 import type { EntityRow, ModuleInfo } from '$lib/types';
-import { NO_FILTERS, applyEdit, deals, editOf, editValid, missingOwnerOrAction, distinct, dueState, fold, lastActivities, matches, sortDeals, stageCounts, stepChange } from './logic';
+import { NO_FILTERS, applyEdit, deals, editOf, editValid, missingOwnerOrAction, distinct, dueState, fold, lastActivities, matches, sortDeals, stageCounts, stepChange, stepOff } from './logic';
 import { menu } from './menu';
 import { SALES } from '$lib/messages/sales';
 import Sales from './+page.svelte';
@@ -416,6 +416,15 @@ describe('why and what next', () => {
 		// A deal whose business could not be read says nothing is known to lack.
 		expect(byId('o4').missing).toEqual([]);
 	});
+	it('says why «send the offer» can no longer be done', () => {
+		expect(stepOff('send_offer', 'ready')).toBe('');
+		expect(stepOff('send_offer', undefined)).toBe('');
+		expect(stepOff('follow_up', 'withdrawn')).toBe('');
+		expect(stepOff('send_offer', 'withdrawn')).toBe('withdrawn');
+		expect(stepOff('send_offer', 'expired')).toBe('expired');
+		expect(stepOff('send_offer', null)).toBe('none');
+	});
+
 	it('sends a step only when it changed, with a reason only for not suitable', () => {
 		expect(stepChange(byId('o1'), 'none', 'x')).toBeNull();
 		expect(stepChange(byId('o1'), 'look_at_site', 'x')).toEqual({ step: 'look_at_site', reason: '' });
@@ -511,8 +520,22 @@ describe('first contact', () => {
 		answer({ text: 'x' });
 		const dialog = await openDeal();
 		await fireEvent.pointerDown(within(dialog).getByLabelText(SALES.nextStep), { button: 0, pointerType: 'mouse' });
-		const labels = opportunitySchema.properties.next_step['x-labels'];
-		for (const name of labels) expect(await screen.findByRole('option', { name })).toBeInTheDocument();
+		const { enum: values, 'x-labels': labels } = opportunitySchema.properties.next_step;
+		// This deal has no ready offer, so "send the offer" is not among them.
+		const sends = values.indexOf('send_offer');
+		for (const name of labels.filter((_, i) => i !== sends)) expect(await screen.findByRole('option', { name })).toBeInTheDocument();
+		expect(screen.queryByRole('option', { name: labels[sends] })).toBeNull();
+	});
+
+	it('offers "send the offer" once the deal has a ready one', async () => {
+		setup({}, opportunitySchema.properties);
+		vi.mocked(commands.runCommand).mockImplementation((async (name: string) =>
+			name === 'crm.offer.list' ? { offers: [{ id: 1, state: 'ready', path: '/proposal/abc', valid_until: '2027-01-06' }] } : {}) as never);
+		const dialog = await openDeal();
+		await screen.findByText(`${location.origin}/proposal/abc`);
+		await fireEvent.pointerDown(within(dialog).getByLabelText(SALES.nextStep), { button: 0, pointerType: 'mouse' });
+		const { enum: values, 'x-labels': labels } = opportunitySchema.properties.next_step;
+		expect(await screen.findByRole('option', { name: labels[values.indexOf('send_offer')] })).toBeInTheDocument();
 	});
 
 	it('asks for nothing before a next step is chosen', async () => {
