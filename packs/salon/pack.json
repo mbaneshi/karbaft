@@ -9,14 +9,20 @@
   ],
   "theme": {
     "preset": "custom",
-    "primary": "#7A2E58",
-    "accent": "#D9A441",
-    "look": "neo",
-    "type_pair": "vazirmatn-display",
+    "primary": "#8A2566",
+    "accent": "#FFC4A3",
+    "look": "nature",
+    "type_pair": "estedad",
     "roundness": "round",
     "density": "comfortable",
     "motion": "expressive",
-    "derivation_version": 1
+    "derivation_version": 1,
+    "scales": {
+      "type": {
+        "heading_weight": 300,
+        "display": 6
+      }
+    }
   },
   "brain": {
     "name": "{{business_name|سالن زیبایی نمونه}}",
@@ -180,9 +186,7 @@
                 "type": "box",
                 "props": {},
                 "style": {
-                  "surface": "muted",
-                  "pad": "xl",
-                  "radius": "card"
+                  "pad": "l"
                 },
                 "children": [
                   {
@@ -193,15 +197,16 @@
                       "subtitle": "مو، ناخن و پوست در {{city|شهر شما}}؛ نوبت را آنلاین بگیرید",
                       "cta_label": "نوبت آنلاین",
                       "cta_href": "/nobat",
-                      "image_src": "media/salon.webp",
-                      "image_alt": "عکس نمونه؛ جای عکس سالن"
+                      "image_src": "media/hero-drawing.webp",
+                      "image_alt": "نقاشی رشته‌های رنگ مو"
                     },
                     "variant": "split",
                     "version": 2
                   }
                 ]
               }
-            ]
+            ],
+            "band": "brand"
           },
           {
             "spacing": "tight",
