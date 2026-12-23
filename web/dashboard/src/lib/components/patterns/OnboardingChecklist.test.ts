@@ -14,7 +14,8 @@ const HREFS: Record<StepKey, string> = {
 	alerts: '/settings/notify',
 	phone: '/account',
 	first_post: '/e/post/new',
-	sample_text: '/e/page/p3'
+	sample_text: '/e/page/p3',
+	booking_hours: '/appointments/settings'
 };
 const ORDER: StepKey[] = ['name', 'contact', 'logo', 'privacy', 'bale', 'first_post'];
 
@@ -55,6 +56,12 @@ describe('onboarding checklist', () => {
 		expect(screen.getByRole('link', { name: T.settingsPlaces['/settings/chrome'] })).toHaveAttribute('href', '/admin/settings/chrome');
 		expect(screen.queryByRole('link', { name: new RegExp(`^${T.review}`) })).toBeNull();
 		expect(screen.getByRole('button', { name: new RegExp(`^${T.keep}`) })).toBeInTheDocument();
+	});
+
+	it('asks the owner to say the booking hours are right', () => {
+		const list: OnboardingStep[] = [{ key: 'booking_hours', done: false, review: true, href: '/appointments/settings', skippable: false }];
+		render(OnboardingChecklist, { steps: list, onconfirm: vi.fn(), remember: false });
+		expect(screen.getByRole('button', { name: new RegExp(`^${T.keepBooking}`) })).toBeInTheDocument();
 	});
 
 	it('says so when keeping a sample fails, and offers no keep without a handler', async () => {

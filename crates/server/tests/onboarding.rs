@@ -881,3 +881,53 @@ async fn a_sample_site_asks_for_its_sample_text_only_once_it_is_no_longer_one() 
     assert_eq!(s["review"], true, "{body}");
     assert!(!s["places"].as_array().unwrap().is_empty(), "{body}");
 }
+
+/// A pack's hours take bookings from the first minute: the owner is asked to
+/// check them until they are saved or confirmed; a sample site is not.
+#[cfg(all(feature = "leads", feature = "appointments"))]
+#[tokio::test]
+async fn a_packs_booking_hours_are_to_be_checked_by_the_owner() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut modules: Vec<Box<dyn Module>> = vec![Box::new(SiteModule)];
+    modules.extend(karb_modules::all());
+    let (app, state) = build_app_with(
+        Config::minimal(dir.path()),
+        modules,
+        Capabilities::default(),
+    )
+    .await
+    .unwrap();
+    create_user(&state.pool, "owner", pw(), "admin")
+        .await
+        .unwrap();
+    let pack = karb_server::pack::from_path(std::path::Path::new(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../packs/dental"
+    )))
+    .unwrap();
+    karb_server::pack::apply(
+        &state,
+        &pack,
+        &karb_server::pack::PackVars::default(),
+        false,
+    )
+    .await
+    .unwrap();
+    let owner = login(&app, "owner").await;
+
+    let (_, body, _) = get(&app, Some(&owner)).await;
+    let s = step(&body, "booking_hours");
+    assert_eq!(s["review"], true, "{body}");
+    assert_eq!(s["href"], "/appointments/settings");
+
+    let mark = dir.path().join(karb_server::sample_site::FILE);
+    std::fs::write(&mark, "x").unwrap();
+    let (_, body, _) = get(&app, Some(&owner)).await;
+    let steps = body["steps"].as_array().unwrap();
+    assert!(steps.iter().all(|s| s["key"] != "booking_hours"), "{body}");
+    std::fs::remove_file(&mark).unwrap();
+
+    let (status, body, _) = confirm(&app, &owner, "booking_hours").await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(step(&body, "booking_hours")["done"], true, "{body}");
+}

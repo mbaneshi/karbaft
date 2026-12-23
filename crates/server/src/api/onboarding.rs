@@ -62,6 +62,7 @@ const CONFIRM_PERMISSION: &str = "settings:write";
 const SITE_SETTINGS: &str = "/settings/site";
 const CHROME_SETTINGS: &str = "/settings/chrome";
 const NOTIFY_SETTINGS: &str = "/settings/notify";
+const BOOKING_SETTINGS: &str = "/appointments/settings";
 const NEW_PAGE: &str = "/e/page/new";
 const NEW_POST: &str = "/e/post/new";
 
@@ -364,6 +365,20 @@ async fn steps(state: &AppState, user: &karb_core::auth::User) -> Result<Vec<Ste
         step("logo", logo, SITE_SETTINGS.into(), false),
         step("privacy", privacy, editor(privacy_page), false),
     ];
+    // A pack's providers and hours take bookings from the first minute, so
+    // the owner is asked to check them. Not on a sample site.
+    if !sample_site::is_sample(&state.config.data_dir)
+        && state.modules.is_enabled(crate::booking::MODULE)
+        && let (rules, seeded) = booking_as_seeded(state).await.map_err(internal)?
+        && rules
+    {
+        steps.push(step(
+            "booking_hours",
+            judged(true, seeded, ok(confirmed(state, "booking_hours").await)?),
+            BOOKING_SETTINGS.into(),
+            false,
+        ));
+    }
     // Shown while there is sample text, and as done on a site a pack built;
     // a site written by hand never sees it.
     let built_by_a_pack: bool =
@@ -427,6 +442,20 @@ async fn steps(state: &AppState, user: &karb_core::auth::User) -> Result<Vec<Ste
     };
     steps.push(step("first_post", first_post, post_href, true));
     Ok(steps)
+}
+
+/// Whether the site has booking hours at all, and whether any provider or
+/// any of those hours is still as a pack wrote it.
+async fn booking_as_seeded(state: &AppState) -> anyhow::Result<(bool, bool)> {
+    Ok(sqlx::query_as(
+        "SELECT EXISTS (SELECT 1 FROM appointments_availability_rule), \
+           EXISTS (SELECT 1 FROM appointments_availability_rule \
+             WHERE COALESCE(updated_by, created_by) = 'system') \
+           OR EXISTS (SELECT 1 FROM appointments_provider \
+             WHERE COALESCE(updated_by, created_by) = 'system')",
+    )
+    .fetch_one(&state.pool)
+    .await?)
 }
 
 /// The newest published post the system wrote: the sample to review.

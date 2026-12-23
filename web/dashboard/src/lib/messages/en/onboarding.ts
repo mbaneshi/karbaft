@@ -12,7 +12,8 @@ export const ONBOARDING = {
 		alerts: 'Set up notifications so requests reach you',
 		phone: 'Add your mobile number so you can sign in with an SMS code instead of a password',
 		first_post: 'Publish your first blog post',
-		sample_text: 'Replace the sample text with your own'
+		sample_text: 'Replace the sample text with your own',
+		booking_hours: 'Check the booking hours and names'
 	} as Record<StepKey, string>,
 	guide: 'Plain-language guide',
 	/** A settings screen among the places that hold sample text, by its `href`. */
@@ -24,6 +25,7 @@ export const ONBOARDING = {
 	sample: 'Sample; check it',
 	review: 'Review and edit',
 	keep: 'Keep as is',
+	keepBooking: 'They are right',
 	keepPrivacy: 'I read it; keep as is',
 	keepFailed: 'It was not saved; try again.',
 	closed: 'Done',
