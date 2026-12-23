@@ -10,8 +10,8 @@ use super::page::{Block, PageDoc, Section, Spacing};
 use crate::command::FieldErrors;
 use crate::theme::palette::Surface;
 use crate::theme::scale::{
-    Align, Columns, Direction, Enter, HeightStep, Hover, Justify, RadiusStep, Responsive, Screen,
-    Scrim, SizeStep, SpaceStep, Tracks, WidthStep,
+    Align, Columns, Direction, Enter, Flow, HeightStep, Hover, Justify, RadiusStep, Responsive,
+    Screen, Scrim, SizeStep, SpaceStep, Tracks, WidthStep,
 };
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -99,6 +99,9 @@ pub struct Style {
     /// A stack: its children along its direction.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub justify: Option<Responsive<Justify>>,
+    /// A grid: its children in the written order or in the reverse one, per screen.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub flow: Option<Responsive<Flow>>,
     /// A box: room inside it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub pad: Option<Responsive<SpaceStep>>,
@@ -140,7 +143,7 @@ pub const MOTION_STYLE: [&str; 2] = ["enter", "hover"];
 pub const LEAF_STYLE: [&str; 1] = ["size"];
 /// Every style key: a section's, then `space_after`, then a container's own,
 /// then the motion keys, then a leaf's look keys.
-pub const STYLE_KEYS: [&str; 19] = [
+pub const STYLE_KEYS: [&str; 20] = [
     "surface",
     "space_block",
     "gap",
@@ -153,6 +156,7 @@ pub const STYLE_KEYS: [&str; 19] = [
     "tracks",
     "align",
     "justify",
+    "flow",
     "pad",
     "radius",
     "height",
@@ -419,7 +423,7 @@ pub fn style_schema() -> Value {
 const MOTION_HINT: &str =
     "فقط وقتی دیده می‌شود که پویانمایی سایت روشن باشد و بازدیدکننده حرکت کمتر نخواسته باشد.";
 
-const STYLE_LABELS: [(&str, &str); 19] = [
+const STYLE_LABELS: [(&str, &str); 20] = [
     ("surface", "رنگ زمینه"),
     ("space_block", "فاصلهٔ بالا و پایین"),
     ("gap", "فاصلهٔ میان بلوک‌ها"),
@@ -432,6 +436,7 @@ const STYLE_LABELS: [(&str, &str); 19] = [
     ("tracks", "پهنای ستون‌ها"),
     ("align", "تراز"),
     ("justify", "پخش در راستا"),
+    ("flow", "ترتیب چیدن"),
     ("pad", "فاصلهٔ درون کادر"),
     ("radius", "گردی گوشه"),
     ("height", "کمترین بلندی"),
