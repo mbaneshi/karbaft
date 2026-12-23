@@ -30,7 +30,7 @@ fn lock() -> MutexGuard<'static, ()> {
     g
 }
 
-const PAGE_TYPES: [&str; 29] = [
+const PAGE_TYPES: [&str; 30] = [
     "hero",
     "text",
     "cards",

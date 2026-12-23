@@ -793,6 +793,27 @@
       },
       "slot": "page",
       "translatable": null,
+      "type": "appointments_services",
+      "variants": [
+        {
+          "deprecated": false,
+          "id": "list",
+          "template": "appointments/services_block.html"
+        },
+        {
+          "deprecated": false,
+          "id": "cards",
+          "template": "appointments/services_block.html"
+        }
+      ],
+      "version": 1
+    },
+    {
+      "fixture": {
+        "limit": 6
+      },
+      "slot": "page",
+      "translatable": null,
       "type": "shop_products",
       "variants": [
         {
@@ -874,6 +895,10 @@
         "label": "سربرگ و پانویس"
       },
       {
+        "id": "appointments",
+        "label": "نوبت‌دهی"
+      },
+      {
         "id": "shop",
         "label": "فروشگاه"
       },
@@ -2840,6 +2865,73 @@
         "version": 1
       },
       {
+        "description": "The site's own active services with price and duration, always as the dashboard has them. Prefer it to a hand-written price list on a site that takes bookings. Needs the appointments module.",
+        "fixtures": [
+          {
+            "limit": 6
+          }
+        ],
+        "group": "appointments",
+        "hint": "خدمت‌های ثبت‌شدهٔ همین سایت، با قیمت و مدت.",
+        "icon": "list-checks",
+        "kind": "block",
+        "label": "خدمات و قیمت‌ها",
+        "reads": {
+          "default_limit": 24,
+          "limit_prop": "limit",
+          "source": "appointments.services",
+          "where_props": []
+        },
+        "region": "page",
+        "schema": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "additionalProperties": false,
+          "properties": {
+            "limit": {
+              "default": null,
+              "description": "How many services to show (the binding's limit).",
+              "format": "uint32",
+              "maximum": 48,
+              "minimum": 1,
+              "type": [
+                "integer",
+                "null"
+              ],
+              "x-label": "تعداد خدمت"
+            },
+            "title": {
+              "default": null,
+              "description": "A heading above the list.\nRead by the template.",
+              "maxLength": 120,
+              "type": [
+                "string",
+                "null"
+              ],
+              "x-label": "عنوان بالای فهرست"
+            }
+          },
+          "title": "Props",
+          "type": "object"
+        },
+        "slots": [],
+        "type": "appointments_services",
+        "variants": [
+          {
+            "description": "One row per service: name and duration, with the price at the end; the default.",
+            "hint": "هر خدمت در یک سطر.",
+            "id": "list",
+            "label": "فهرست قیمت"
+          },
+          {
+            "description": "One card per service with the price at the bottom.",
+            "hint": "هر خدمت در یک کارت.",
+            "id": "cards",
+            "label": "کارت"
+          }
+        ],
+        "version": 1
+      },
+      {
         "description": "A grid or row of the shop's published products, optionally from one category. Use on a home or landing page to show what is for sale.",
         "fixtures": [
           {
@@ -2993,6 +3085,12 @@
     ],
     "x-sources": [
       {
+        "filters": [],
+        "label": "خدمات نوبت‌دهی",
+        "max_limit": 48,
+        "name": "appointments.services"
+      },
+      {
         "filters": [
           "category"
         ],
@@ -3009,6 +3107,10 @@
     ]
   },
   "module_groups": [
+    {
+      "id": "appointments",
+      "label": "نوبت‌دهی"
+    },
     {
       "id": "shop",
       "label": "فروشگاه"
@@ -3059,6 +3161,10 @@
         "label": "سربرگ و پانویس"
       },
       {
+        "id": "appointments",
+        "label": "نوبت‌دهی"
+      },
+      {
         "id": "shop",
         "label": "فروشگاه"
       },
@@ -5025,6 +5131,73 @@
         "version": 1
       },
       {
+        "description": "The site's own active services with price and duration, always as the dashboard has them. Prefer it to a hand-written price list on a site that takes bookings. Needs the appointments module.",
+        "fixtures": [
+          {
+            "limit": 6
+          }
+        ],
+        "group": "appointments",
+        "hint": "خدمت‌های ثبت‌شدهٔ همین سایت، با قیمت و مدت.",
+        "icon": "list-checks",
+        "kind": "block",
+        "label": "خدمات و قیمت‌ها",
+        "reads": {
+          "default_limit": 24,
+          "limit_prop": "limit",
+          "source": "appointments.services",
+          "where_props": []
+        },
+        "region": "page",
+        "schema": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "additionalProperties": false,
+          "properties": {
+            "limit": {
+              "default": null,
+              "description": "How many services to show (the binding's limit).",
+              "format": "uint32",
+              "maximum": 48,
+              "minimum": 1,
+              "type": [
+                "integer",
+                "null"
+              ],
+              "x-label": "تعداد خدمت"
+            },
+            "title": {
+              "default": null,
+              "description": "A heading above the list.\nRead by the template.",
+              "maxLength": 120,
+              "type": [
+                "string",
+                "null"
+              ],
+              "x-label": "عنوان بالای فهرست"
+            }
+          },
+          "title": "Props",
+          "type": "object"
+        },
+        "slots": [],
+        "type": "appointments_services",
+        "variants": [
+          {
+            "description": "One row per service: name and duration, with the price at the end; the default.",
+            "hint": "هر خدمت در یک سطر.",
+            "id": "list",
+            "label": "فهرست قیمت"
+          },
+          {
+            "description": "One card per service with the price at the bottom.",
+            "hint": "هر خدمت در یک کارت.",
+            "id": "cards",
+            "label": "کارت"
+          }
+        ],
+        "version": 1
+      },
+      {
         "description": "A grid or row of the shop's published products, optionally from one category. Use on a home or landing page to show what is for sale.",
         "fixtures": [
           {
@@ -5177,6 +5350,12 @@
       }
     ],
     "x-sources": [
+      {
+        "filters": [],
+        "label": "خدمات نوبت‌دهی",
+        "max_limit": 48,
+        "name": "appointments.services"
+      },
       {
         "filters": [
           "category"
