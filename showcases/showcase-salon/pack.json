@@ -456,6 +456,14 @@
           {
             "blocks": [
               {
+                "id": "sample-book",
+                "type": "paragraph",
+                "props": {
+                  "text": "این سایت نمونه است؛ نوبت واقعی ثبت نمی‌شود."
+                },
+                "variant": "muted"
+              },
+              {
                 "id": "book-form",
                 "type": "booking",
                 "props": {
@@ -574,6 +582,14 @@
         "sections": [
           {
             "blocks": [
+              {
+                "id": "sample-book-page",
+                "type": "paragraph",
+                "props": {
+                  "text": "این سایت نمونه است؛ نوبت واقعی ثبت نمی‌شود."
+                },
+                "variant": "muted"
+              },
               {
                 "id": "nobat",
                 "type": "booking",
@@ -836,7 +852,7 @@
                   "title": "تماس با سالن",
                   "buttons": [
                     {
-                      "label": "تماس",
+                      "label": "انتخاب وقت",
                       "kind": "call",
                       "href": "#book"
                     },

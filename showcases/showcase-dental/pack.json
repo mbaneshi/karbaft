@@ -251,7 +251,7 @@
                             "id": "t13",
                             "type": "button",
                             "props": {
-                              "label": "تماس",
+                              "label": "درخواست تماس",
                               "href": "#request",
                               "kind": "quiet"
                             }
@@ -1211,7 +1211,7 @@
                   "title": "همین حالا تماس بگیرید",
                   "buttons": [
                     {
-                      "label": "تماس با مطب",
+                      "label": "درخواست تماس",
                       "kind": "call",
                       "href": "#request"
                     },
