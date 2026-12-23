@@ -15,7 +15,7 @@
 	import { problemMessage } from '$lib/messages';
 	import type { ChangesetView } from '$lib/types';
 	import ProposalPreview from '../e/[type]/[id]/ProposalPreview.svelte';
-	import { previewOf } from '../inbox/logic';
+	import { INBOX_LIMIT, previewOf } from '../inbox/logic';
 	import { INBOX } from '../inbox/messages';
 	import RecordProposal from './RecordProposal.svelte';
 
@@ -65,6 +65,8 @@
 	let filed = $state<Record<string, InboxItem | null>>({});
 	let types = $state<Record<string, { label: string; titleField: string; fields: Record<string, string> }>>({});
 	let mayRead = $state(true);
+	/** The inbox lists oldest first and stops at its limit: when it is full, a new proposal can be outside it. */
+	let listFull = $state(false);
 	const sought = new Set<string>();
 	$effect(() => {
 		const fresh = placedRecords.filter((id) => !sought.has(id));
@@ -92,6 +94,7 @@
 				failure = INBOX.partial;
 				return;
 			}
+			listFull = view.items.length >= INBOX_LIMIT;
 			for (const id of ids) filed[id] = view.items.find((i) => i.source === 'proposal' && i.id === id) ?? null;
 		} catch (e) {
 			failure = message(e);
@@ -180,7 +183,7 @@
 						<RecordProposal {item} kind={type?.label} labels={type?.fields} titleField={type?.titleField} />
 					{:else if item === null}
 						<p class="hint">
-							{#if mayRead}{AGENT.notWaiting} <Link href="{base}/inbox">{INBOX.title}</Link>{:else}{AGENT.whoApproves}{/if}
+							{#if mayRead}{listFull ? AGENT.notShown : AGENT.notWaiting} <Link href="{base}/inbox">{INBOX.title}</Link>{:else}{AGENT.whoApproves}{/if}
 						</p>
 					{/if}
 				{/each}

@@ -20,6 +20,7 @@ export const AGENT = {
 	refused: 'Refused; nothing changed. If something should be different, write it.',
 	whoApproves: "Approving this is the site's main manager's to do.",
 	notWaiting: 'This proposal is not in the waiting list.',
+	notShown: 'This proposal could not be shown here.',
 	approve: 'Approve and publish',
 	reject: 'Reject',
 	before: 'Before',

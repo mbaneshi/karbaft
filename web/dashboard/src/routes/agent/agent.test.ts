@@ -288,5 +288,15 @@ describe('records a reply proposed stand under it', () => {
 		expect(await screen.findAllByText(new RegExp(AGENT.notWaiting))).toHaveLength(2);
 		expect(screen.getAllByRole('link', { name: INBOX.title })[0]).toHaveAttribute('href', '/inbox');
 	});
-});
 
+	it('a full inbox list never says a proposal is not waiting', async () => {
+		const others = Array.from({ length: 100 }, (_, n) => item(`o${n}`, `کالا ${n}`));
+		vi.mocked(inbox).mockResolvedValue({ items: others, failed: [] } as never);
+		render(Page);
+		const box = screen.getByRole('textbox');
+		await fireEvent.input(box, { target: { value: 'اضافه کن' } });
+		await fireEvent.keyDown(box, { key: 'Enter' });
+		expect(await screen.findAllByText(new RegExp(AGENT.notShown))).toHaveLength(2);
+		expect(screen.queryByText(new RegExp(AGENT.notWaiting))).toBeNull();
+	});
+});
