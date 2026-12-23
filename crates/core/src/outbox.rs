@@ -17,11 +17,12 @@ use crate::command::{Autonomy, Command, CommandError, FieldErrors};
 use crate::ctx::Ctx;
 use crate::eventlog::{self, NewEvent};
 use async_trait::async_trait;
-use chrono::Duration;
+use chrono::{DateTime, Duration, Utc};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use sqlx::{SqliteConnection, SqlitePool};
+use std::sync::Arc;
 
 /// Channels the outbox can deliver, and the capability each one needs.
 const CHANNELS: &[(&str, &str)] = &[("bale", "messenger"), ("sms", "sms")];
@@ -46,16 +47,28 @@ pub async fn enqueue(
     recipient: &str,
     body: &str,
 ) -> anyhow::Result<String> {
+    let id = ctx.ids.new_id();
+    insert(tx, ctx, &id, channel, recipient, body).await?;
+    Ok(id)
+}
+
+async fn insert(
+    tx: &mut SqliteConnection,
+    ctx: &Ctx,
+    id: &str,
+    channel: &str,
+    recipient: &str,
+    body: &str,
+) -> anyhow::Result<()> {
     if !CHANNELS.iter().any(|(c, _)| *c == channel) {
         anyhow::bail!("unknown outbox channel {channel:?}");
     }
-    let id = ctx.ids.new_id();
     let now = to_db(ctx.clock.now());
     sqlx::query(
         "INSERT INTO outbox (id, channel, recipient, body, status, attempts, next_at, created_at)
          VALUES (?, ?, ?, ?, 'pending', 0, ?, ?)",
     )
-    .bind(&id)
+    .bind(id)
     .bind(channel)
     .bind(recipient)
     .bind(body)
@@ -63,6 +76,66 @@ pub async fn enqueue(
     .bind(&now)
     .execute(&mut *tx)
     .await?;
+    Ok(())
+}
+
+/// What a module says about a queued message right before it is sent.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Delivery {
+    /// Send it now.
+    Send,
+    /// Not before this time. No attempt is counted.
+    Later(DateTime<Utc>),
+    /// Never. A deliberate stop, not a failure: the row is listed with this
+    /// reason (no personal data), its text is emptied, and it counts toward
+    /// no failure and cannot be sent again.
+    Drop(String),
+}
+
+/// A module's last look at the messages it queued with [`enqueue_checked`],
+/// asked before every delivery attempt, retries included. Only the module
+/// that queued a message is asked about it. While the check fails with an
+/// error, or is missing, the message is not sent: it stays pending, marked
+/// [`CHECK_FAILED`].
+#[async_trait]
+pub trait DeliveryCheck: Send + Sync {
+    async fn check(&self, id: &str, now: DateTime<Utc>) -> anyhow::Result<Delivery>;
+}
+
+/// The checks by the module that declared them.
+pub type DeliveryChecks = Vec<(String, Arc<dyn DeliveryCheck>)>;
+
+/// `last_error` of a message its module's check could not answer for.
+pub const CHECK_FAILED: &str = "delivery check failed";
+
+/// What `last_error` of a stopped row begins with. A stopped row has the
+/// status `failed`; this is what tells the two apart.
+pub const STOPPED: &str = "stopped: ";
+
+/// The answer of the module named in `id`; a message no module asked to
+/// check goes.
+async fn ask(checks: &DeliveryChecks, id: &str, now: DateTime<Utc>) -> anyhow::Result<Delivery> {
+    let Some((module, _)) = id.split_once(':') else {
+        return Ok(Delivery::Send);
+    };
+    match checks.iter().find(|(name, _)| name == module) {
+        Some((_, check)) => check.check(id, now).await,
+        None => anyhow::bail!("no delivery check for module {module}"),
+    }
+}
+
+/// [`enqueue`], for a module with a [`DeliveryCheck`]: `module` is its id, and
+/// its check is asked before the message is sent.
+pub async fn enqueue_checked(
+    tx: &mut SqliteConnection,
+    ctx: &Ctx,
+    module: &str,
+    channel: &str,
+    recipient: &str,
+    body: &str,
+) -> anyhow::Result<String> {
+    let id = format!("{module}:{}", ctx.ids.new_id());
+    insert(tx, ctx, &id, channel, recipient, body).await?;
     Ok(id)
 }
 
@@ -74,6 +147,17 @@ pub async fn run_due(
     caps: &Capabilities,
     clock: &dyn Clock,
     limit: u32,
+) -> anyhow::Result<usize> {
+    run_due_checked(pool, caps, clock, limit, &Vec::new()).await
+}
+
+/// [`run_due`], asking `checks` about each message before it is sent.
+pub async fn run_due_checked(
+    pool: &SqlitePool,
+    caps: &Capabilities,
+    clock: &dyn Clock,
+    limit: u32,
+    checks: &DeliveryChecks,
 ) -> anyhow::Result<usize> {
     let channels: Vec<&str> = CHANNELS
         .iter()
@@ -115,6 +199,45 @@ pub async fn run_due(
                 continue;
             }
 
+            match ask(checks, &id, clock.now()).await {
+                Ok(Delivery::Send) => {}
+                Ok(Delivery::Later(at)) => {
+                    sqlx::query(
+                        "UPDATE outbox SET next_at = ?, last_error = NULL
+                         WHERE id = ? AND next_at = ?",
+                    )
+                    .bind(to_db(at))
+                    .bind(&id)
+                    .bind(&lease)
+                    .execute(pool)
+                    .await?;
+                    continue;
+                }
+                Ok(Delivery::Drop(reason)) => {
+                    sqlx::query(
+                        "UPDATE outbox SET status = 'failed', last_error = ?, body = ''
+                         WHERE id = ? AND next_at = ?",
+                    )
+                    .bind(truncate(&format!("{STOPPED}{reason}")))
+                    .bind(&id)
+                    .bind(&lease)
+                    .execute(pool)
+                    .await?;
+                    continue;
+                }
+                // Asked again when the lease ends.
+                Err(e) => {
+                    tracing::warn!(outbox = %id, error = %e, "delivery check failed");
+                    sqlx::query("UPDATE outbox SET last_error = ? WHERE id = ? AND next_at = ?")
+                        .bind(CHECK_FAILED)
+                        .bind(&id)
+                        .bind(&lease)
+                        .execute(pool)
+                        .await?;
+                    continue;
+                }
+            }
+
             let attempt = attempts + 1;
             let result = match channel {
                 "bale" => caps.messenger().send(&recipient, &body).await,
@@ -143,7 +266,11 @@ pub async fn run_due(
                     }
                 }
             };
-            let error = result.as_ref().err().map(|e| truncate(&e.to_string()));
+            // A provider's own words never read as a stop.
+            let error = result
+                .as_ref()
+                .err()
+                .map(|e| truncate(e.to_string().trim_start_matches(STOPPED)));
             let q = match outcome {
                 Outcome::Sent => sqlx::query(
                     "UPDATE outbox SET status = 'sent', attempts = ?, sent_at = ?,
@@ -204,7 +331,8 @@ fn truncate(s: &str) -> String {
 /// owner can retry it (H0-9); the retention sweep empties it afterwards.
 pub const RETRY_DAYS: i64 = 7;
 
-/// One message that reached a terminal failure, as shown to the owner.
+/// One message that reached a terminal failure, or was stopped, as shown to
+/// the owner.
 /// Never the message text (it can name a lead, K6): only metadata, the
 /// recipient masked and the error with phone numbers, emails and cards
 /// replaced.
@@ -219,8 +347,10 @@ pub struct Failure {
     pub failed_at: String,
     pub attempts: i64,
     pub error: Option<String>,
-    /// False once retention removed the text: nothing is left to send.
+    /// False once the text is gone: nothing is left to send.
     pub retryable: bool,
+    /// Stopped on purpose by a delivery check: `error` is the reason.
+    pub stopped: bool,
 }
 
 fn mask(recipient: &str) -> String {
@@ -258,40 +388,49 @@ type FailureRow = (
     bool,
 );
 
-/// Failed messages, newest failure first, at most `limit`.
+/// Failed messages, newest failure first, then stopped ones, at most `limit`.
 pub async fn failures(pool: &SqlitePool, limit: i64) -> anyhow::Result<Vec<Failure>> {
     let rows: Vec<FailureRow> = sqlx::query_as(
         "SELECT id, channel, recipient, created_at, next_at, attempts, last_error,
                     body != ''
-             FROM outbox WHERE status = 'failed' ORDER BY next_at DESC, id DESC LIMIT ?",
+             FROM outbox WHERE status = 'failed'
+             ORDER BY instr(COALESCE(last_error, ''), ?) = 1, next_at DESC, id DESC LIMIT ?",
     )
+    .bind(STOPPED)
     .bind(limit)
     .fetch_all(pool)
     .await?;
     Ok(rows
         .into_iter()
         .map(
-            |(id, channel, recipient, created_at, failed_at, attempts, error, retryable)| Failure {
-                id,
-                channel,
-                error: error.map(|e| redact_error(&e, &recipient)),
-                recipient: mask(&recipient),
-                created_at,
-                failed_at,
-                attempts,
-                retryable,
+            |(id, channel, recipient, created_at, failed_at, attempts, error, retryable)| {
+                let stopped = error.as_deref().is_some_and(|e| e.starts_with(STOPPED));
+                Failure {
+                    id,
+                    channel,
+                    error: error.map(|e| redact_error(e.trim_start_matches(STOPPED), &recipient)),
+                    recipient: mask(&recipient),
+                    created_at,
+                    failed_at,
+                    attempts,
+                    retryable,
+                    stopped,
+                }
             },
         )
         .collect())
 }
 
-/// How many messages are failed (waiting for a retry or for nothing).
+/// How many messages are failed (waiting for a retry or for nothing); a
+/// stopped one is not.
 pub async fn failed_count(pool: &SqlitePool) -> anyhow::Result<i64> {
-    Ok(
-        sqlx::query_scalar("SELECT COUNT(*) FROM outbox WHERE status = 'failed'")
-            .fetch_one(pool)
-            .await?,
+    Ok(sqlx::query_scalar(
+        "SELECT COUNT(*) FROM outbox
+         WHERE status = 'failed' AND instr(COALESCE(last_error, ''), ?) != 1",
     )
+    .bind(STOPPED)
+    .fetch_one(pool)
+    .await?)
 }
 
 /// `outbox.retry`: puts one failed message back in the queue (K7). Audited;
@@ -325,18 +464,28 @@ impl Command for Retry {
     async fn execute(&self, ctx: &Ctx, input: RetryInput) -> Result<Value, CommandError> {
         let db = |e: sqlx::Error| CommandError::Other(e.into());
         let mut tx = self.pool.begin_with("BEGIN IMMEDIATE").await.map_err(db)?;
-        let row: Option<(String, String, i64, bool)> =
-            sqlx::query_as("SELECT status, channel, attempts, body != '' FROM outbox WHERE id = ?")
-                .bind(&input.id)
-                .fetch_optional(&mut *tx)
-                .await
-                .map_err(db)?;
-        let Some((status, channel, attempts, has_body)) = row else {
+        let row: Option<(String, String, i64, bool, bool)> = sqlx::query_as(
+            "SELECT status, channel, attempts, body != '',
+                    instr(COALESCE(last_error, ''), ?) = 1
+             FROM outbox WHERE id = ?",
+        )
+        .bind(STOPPED)
+        .bind(&input.id)
+        .fetch_optional(&mut *tx)
+        .await
+        .map_err(db)?;
+        let Some((status, channel, attempts, has_body, stopped)) = row else {
             return Err(CommandError::NotFound(format!(
                 "outbox message {}",
                 input.id
             )));
         };
+        if stopped {
+            return Err(CommandError::Invalid(FieldErrors::root(
+                "outbox.stopped",
+                "the message was stopped on purpose and is not sent".into(),
+            )));
+        }
         if status != "failed" {
             return Err(CommandError::Invalid(FieldErrors::root(
                 "outbox.not_failed",
@@ -386,11 +535,23 @@ pub struct SendDue {
     pool: SqlitePool,
     caps: Capabilities,
     batch: u32,
+    checks: DeliveryChecks,
 }
 
 impl SendDue {
     pub fn new(pool: SqlitePool, caps: Capabilities, batch: u32) -> SendDue {
-        SendDue { pool, caps, batch }
+        SendDue {
+            pool,
+            caps,
+            batch,
+            checks: Vec::new(),
+        }
+    }
+
+    /// The modules' delivery checks.
+    pub fn with_checks(mut self, checks: DeliveryChecks) -> SendDue {
+        self.checks = checks;
+        self
     }
 }
 
@@ -408,7 +569,8 @@ impl Command for SendDue {
     type Output = Value;
 
     async fn execute(&self, ctx: &Ctx, _input: SendDueInput) -> Result<Value, CommandError> {
-        let sent = run_due(&self.pool, &self.caps, ctx.clock.as_ref(), self.batch).await?;
+        let clock = ctx.clock.as_ref();
+        let sent = run_due_checked(&self.pool, &self.caps, clock, self.batch, &self.checks).await?;
         Ok(json!({ "sent": sent }))
     }
 }
