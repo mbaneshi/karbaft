@@ -5,7 +5,6 @@
 		"shop_request:read",
 		"shop_request:write",
 		"shop_order:read",
-		"shop_order:write",
 		"shop_payment_claim:read",
 		"shop_product:read",
 		"shop_category:read",
