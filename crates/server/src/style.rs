@@ -230,6 +230,9 @@ fn primitive(type_: &str) -> &'static [&'static str] {
             ".facts-list dt{color:var(--color-text-muted)}",
             ".facts-list dd{margin-inline:0}",
             ".facts-list a{display:inline-flex;align-items:center;min-block-size:var(--size-touch)}",
+            ".facts-list.facts-line{display:flex;flex-wrap:wrap;justify-content:center;gap:.25rem 1.5rem}",
+            ".facts-line>div{display:flex;align-items:baseline;gap:.4rem;position:relative}",
+            ".facts-line dd{font-weight:700}",
             ".facts-list.facts-cells{gap:var(--space-gap-stack);grid-template-columns:repeat(auto-fit,minmax(min(100%,max(12rem,22%)),1fr))}",
         ],
         // A brand button (ADR 0035's step names only). Its face takes the
@@ -640,6 +643,14 @@ pub fn node_css(scales: &Scales, uses: &[StyleUse]) -> String {
                 "@media not all and (min-width:{t}){{.l-stage[data-choose] .stage-floor{{display:block;overflow:visible;padding:0}}.l-stage[data-choose] .stage-item,.l-stage[data-choose] .stage-item[data-d=\"0\"]{{display:none;inline-size:min(100%,20rem);margin-inline:auto;order:0}}.l-stage .stage-ground{{display:none}}.l-stage[data-choose] .stage-chips{{flex-wrap:nowrap;justify-content:flex-start;overflow-x:auto;scrollbar-width:none;margin-inline:calc(-1 * var(--space-inset-card));padding-inline:var(--space-inset-card);scroll-padding-inline:var(--space-inset-card)}}.l-stage[data-choose] .stage-chips::-webkit-scrollbar{{display:none}}.l-stage[data-choose] .stage-chip{{flex:none}}.l-stage[data-choose]{{margin-inline:0}}main>section[data-width=\"full\"]>.block.l-stage[data-choose]{{inline-size:auto;margin-inline:var(--space-inset-card)}}.l-stage[data-choose]:has(input[value=\"0\"]:checked) .stage-item[data-i=\"0\"]{{display:block}}.l-stage[data-choose]:has(input[value=\"1\"]:checked) .stage-item[data-i=\"1\"]{{display:block}}.l-stage[data-choose]:has(input[value=\"2\"]:checked) .stage-item[data-i=\"2\"]{{display:block}}.l-stage[data-choose]:has(input[value=\"3\"]:checked) .stage-item[data-i=\"3\"]{{display:block}}.l-stage[data-choose]:has(input[value=\"4\"]:checked) .stage-item[data-i=\"4\"]{{display:block}}}}"
             );
         }
+    }
+    if uses.contains(&StyleUse::Primitive { type_: "facts" }) {
+        // The one-line look: on a tablet or wider a small dot stands in the gap after each fact
+        // but the last (a phone has none: its rows wrap, centred).
+        out += &format!(
+            "@media (min-width:{}){{.facts-line>div:not(:last-child)::after{{content:\"\";position:absolute;inset-inline-end:-.95rem;inset-block-start:50%;inline-size:.25rem;block-size:.25rem;border-radius:50%;background:var(--color-border-strong);translate:0 -50%}}}}",
+            scales.screen.tablet.as_str()
+        );
     }
     if uses.contains(&StyleUse::Primitive { type_: "steps" }) {
         let t = scales.screen.tablet.as_str();

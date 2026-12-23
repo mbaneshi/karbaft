@@ -376,6 +376,7 @@ pub fn catalogue() -> Catalogue {
             variants: variants![
                 "rows", "ردیفی", "blocks/facts.html", "هر مورد در یک ردیف، عنوان کنار مقدار.", "One row per fact, the term beside its value; the term above it on a narrow screen.";
                 "cells", "خانه‌ای", "blocks/facts.html", "موردها کنار هم، عنوان بالای مقدار.", "Facts in cells side by side, term above value; one column on a phone.";
+                "line", "یک‌خطی", "blocks/facts.html", "سه تا پنج مورد کوتاه در یک خط، بدون جعبه.", "One line of three to five short facts, each its term and value side by side, no boxes: the trust line under a headline; it wraps, centred, on a phone.";
             ],
             slot: Slot::Page,
             version: 1,
