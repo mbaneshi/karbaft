@@ -4,6 +4,7 @@
 //! read-only snapshot. The sector `other` has no page: it would be thin.
 
 use crate::sectors::{self, ItemRow, LicenceRow, OTHER};
+use crate::summary::{self, CostRow, SummaryRow};
 use karb_core::sdk::{PageError, PageFuture, PageInput, Read, Value, json, sqlx};
 
 fn failed(e: sqlx::Error) -> PageError {
@@ -21,7 +22,11 @@ pub(crate) async fn public_sectors(
     )
     .fetch_all(read.conn())
     .await?;
-    Ok(rows.into_iter().filter(|r| r.0 != OTHER).collect())
+    // A licence stored with no sector has no page either.
+    Ok(rows
+        .into_iter()
+        .filter(|r| r.0 != OTHER && !r.0.trim().is_empty())
+        .collect())
 }
 
 /// `/sectors`: the sectors with their number of licences and the median of
@@ -62,7 +67,7 @@ type SectorLicence = (String, Option<String>, Option<i64>, i64, i64, i64, i64);
 pub fn sector_page(read: &mut Read, input: PageInput) -> PageFuture<'_> {
     Box::pin(async move {
         let slug = input.params.get("slug").cloned().unwrap_or_default();
-        if slug == OTHER {
+        if slug == OTHER || slug.trim().is_empty() {
             return Err(PageError::NotFound);
         }
         let rows: Vec<SectorLicence> = sqlx::query_as(
@@ -120,6 +125,7 @@ pub fn sector_page(read: &mut Read, input: PageInput) -> PageFuture<'_> {
                 .fetch_optional(read.conn())
                 .await
                 .map_err(failed)?;
+        let computed = computed(read, &slug).await.map_err(failed)?;
         let time = sectors::issue_time(&rows);
         let who = sectors::applicants(&rows);
         let asked = |kind: &str| -> Vec<Value> {
@@ -141,9 +147,95 @@ pub fn sector_page(read: &mut Read, input: PageInput) -> PageFuture<'_> {
                 "known": time.known, "unknown": time.unknown,
             },
             "documents": asked("document"), "checks": asked("inquiry"),
+            "median_requirements": computed.median_requirements,
+            "unknown_requirements": computed.unknown_requirements,
+            "fee": {"median": computed.fee.median,
+                    "median_text": computed.fee.median.map(grouped),
+                    "licences": computed.fee.licences, "by_city": computed.fee.by_city,
+                    "unreadable": computed.fee.unreadable},
+            "fastest": table(&computed.fastest), "slowest": table(&computed.slowest),
+            "fewest": table(&computed.fewest),
+            "families": computed.families.iter()
+                .map(|f| json!({"example": f.example, "count": f.count, "others": f.count - 1}))
+                .collect::<Vec<_>>(),
             "applicants": {"total": who.total, "person": who.person,
                            "company": who.company, "foreign": who.foreign},
             "finder_href": format!("/licenses?sector={}", crate::pages::encode(&slug)),
         }))
     })
+}
+
+type SummaryLicence = (
+    String,
+    String,
+    Option<String>,
+    Option<i64>,
+    Option<i64>,
+    Option<String>,
+);
+
+/// The computed numbers and tables of one sector.
+async fn computed(read: &mut Read, slug: &str) -> Result<summary::Summary, sqlx::Error> {
+    let rows: Vec<SummaryLicence> = sqlx::query_as(
+        "SELECT l.id, l.title, l.issuer, f.issue_working_days, f.requirement_count, m.family_id
+         FROM licenses_license l
+         LEFT JOIN licenses_finder f ON f.license_id = l.id
+         LEFT JOIN licenses_license_meta m ON m.license_id = l.id
+         WHERE l.sector = ?",
+    )
+    .bind(slug)
+    .fetch_all(read.conn())
+    .await?;
+    let rows: Vec<SummaryRow> = rows
+        .into_iter()
+        .map(
+            |(id, title, issuer, days, requirements, family)| SummaryRow {
+                id,
+                title,
+                issuer,
+                days,
+                requirements,
+                family,
+            },
+        )
+        .collect();
+    let costs: Vec<(String, String, Option<String>)> = sqlx::query_as(
+        "SELECT i.license_id, i.label, i.amount
+         FROM licenses_item i JOIN licenses_license l ON l.id = i.license_id
+         WHERE l.sector = ? AND i.kind = 'cost'",
+    )
+    .bind(slug)
+    .fetch_all(read.conn())
+    .await?;
+    let costs: Vec<CostRow> = costs
+        .into_iter()
+        .map(|(license_id, label, amount)| CostRow {
+            license_id,
+            label,
+            amount,
+        })
+        .collect();
+    Ok(summary::summarize(&rows, &costs))
+}
+
+/// "1650000" as «۱٬۶۵۰٬۰۰۰».
+fn grouped(n: i64) -> String {
+    let digits = n.to_string();
+    let mut out = String::new();
+    for (i, c) in digits.chars().enumerate() {
+        if i > 0 && (digits.len() - i).is_multiple_of(3) {
+            out.push('٬');
+        }
+        out.push(char::from_u32(0x06F0 + u32::from(c) - u32::from('0')).unwrap_or(c));
+    }
+    out
+}
+
+fn table(rows: &[SummaryRow]) -> Vec<Value> {
+    rows.iter()
+        .map(|r| {
+            json!({"title": r.title, "href": format!("/licenses/{}", r.id),
+                   "issuer": r.issuer, "days": r.days, "requirements": r.requirements})
+        })
+        .collect()
 }

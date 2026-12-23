@@ -18,6 +18,7 @@ mod pages;
 pub mod search;
 mod sector_pages;
 pub mod sectors;
+pub mod summary;
 
 pub use block::search_section;
 pub use compare_page::{MAX_COMPARE, compare_page};
@@ -57,6 +58,8 @@ const SETUP: &str = "
     );
     CREATE INDEX IF NOT EXISTS licenses_license_title ON licenses_license (title, id);
     CREATE INDEX IF NOT EXISTS licenses_item_by_license ON licenses_item (license_id, kind, seq);
+    -- Sector pages read one sector at a time.
+    CREATE INDEX IF NOT EXISTS licenses_license_sector ON licenses_license (sector);
     -- v2 (additive: the tables above are never altered). Who answers an inquiry,
     -- through which gateway, online or offline; who may apply; the family a
     -- licence belongs to once `licenses.derive` has run.
