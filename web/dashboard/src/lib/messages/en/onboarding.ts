@@ -14,7 +14,7 @@ export const ONBOARDING = {
 		first_post: 'Publish your first blog post',
 		sample_text: 'Replace the sample text, and read what the site says about your work',
 		booking_hours: 'Check the booking hours and names',
-		delivery: 'Add a delivery method to take orders'
+		delivery: 'Set up delivery and payment to take orders'
 	} as Record<StepKey, string>,
 	guide: 'Plain-language guide',
 	/** A settings screen among the places that hold sample text, by its `href`. */

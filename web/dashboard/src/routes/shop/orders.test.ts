@@ -16,6 +16,7 @@ import * as entities from '$lib/api/entities';
 import type { EntityRow, Revision } from '$lib/types';
 import { claimsOf, refusal } from './orderData';
 import Orders from './orders/+page.svelte';
+import DeliveryFirst from './DeliveryFirst.svelte';
 import OrderView from './OrderView.svelte';
 import { backTo, canCancel, canUnpay, cancelledFrom, inView, moneyWord, movesFrom, orderRow, retentionLine, takesPayment, timeline } from './orders';
 import { ORDERS } from './messages';
@@ -210,6 +211,37 @@ describe('what happens to buyers’ details', () => {
 		expect(retentionLine({})).toBe(ORDERS.detailsKept);
 		expect(retentionLine({ blank_after_days: null })).toBe(ORDERS.detailsKept);
 		expect(retentionLine({ blank_after_days: 90 })).toBe(ORDERS.detailsBlanked('۹۰'));
+	});
+});
+
+describe('what a shop still needs before it takes an order', () => {
+	const tables = (delivery: Record<string, unknown>[], settings: Record<string, unknown>[]) =>
+		vi.mocked(entities.listEntities).mockImplementation(async (type) => ({
+			items: (type === 'shop_delivery_method' ? delivery : settings).map((data, i) => ({ id: `r${i}`, version: 1, data })),
+			next: null
+		}));
+	const link = async () => (await screen.findByRole('note')).querySelector('a')!.getAttribute('href');
+
+	it('a delivery method first', async () => {
+		tables([{ active: false }], []);
+		render(DeliveryFirst);
+		expect(await link()).toBe('/admin/shop/delivery');
+	});
+
+	it('then a way to pay, with no settings saved or both ways off', async () => {
+		for (const settings of [[], [{ key: 'site', on_delivery: false, card: false }]]) {
+			tables([{ active: true }], settings);
+			const { unmount } = render(DeliveryFirst);
+			expect(await link()).toBe('/admin/shop/settings');
+			unmount();
+		}
+	});
+
+	it('nothing once it has both', async () => {
+		tables([{ active: true }], [{ key: 'site', card: true }]);
+		render(DeliveryFirst);
+		await waitFor(() => expect(entities.listEntities).toHaveBeenCalledWith('shop_settings', expect.anything()));
+		expect(screen.queryByRole('note')).toBeNull();
 	});
 });
 

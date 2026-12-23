@@ -95,6 +95,7 @@ export const ORDERS = {
 	emptyText: 'Orders that buyers place on the site appear here. To take orders you need one active delivery method and one way to pay.',
 	noneInView: 'No order in this list',
 	deliveryFirst: { lead: 'To take orders, first', add: 'add a delivery method' },
+	paymentFirst: { lead: 'To take orders,', add: 'turn on a way to pay' },
 	showAll: 'Show all orders',
 
 	next: 'What to do next',

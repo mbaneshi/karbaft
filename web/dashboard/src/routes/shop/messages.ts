@@ -100,6 +100,7 @@ export const ORDERS = bilingual({
 	noneInView: 'سفارشی در این فهرست نیست',
 	/** The one sentence while no delivery method is offered; `add` is its link. */
 	deliveryFirst: { lead: 'برای گرفتن سفارش، اول', add: 'یک روش ارسال اضافه کنید' },
+	paymentFirst: { lead: 'برای گرفتن سفارش،', add: 'یک روش پرداخت را روشن کنید' },
 	showAll: 'نمایش همهٔ سفارش‌ها',
 
 	next: 'کار بعدی',
