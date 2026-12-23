@@ -231,6 +231,23 @@ fn password() -> String {
     format!("p{}-{nanos:x}", std::process::id())
 }
 
+async fn sign_in(app: &Router, username: &str, password: &str) -> String {
+    let request = Request::post("/v1/auth/login")
+        .header(header::CONTENT_TYPE, "application/json")
+        .body(Body::from(
+            json!({"username": username, "password": password}).to_string(),
+        ))
+        .unwrap();
+    let response = app.clone().oneshot(request).await.unwrap();
+    assert_eq!(
+        response.status(),
+        StatusCode::NO_CONTENT,
+        "{username} signs in"
+    );
+    let cookie = response.headers()[header::SET_COOKIE].to_str().unwrap();
+    cookie.split(';').next().unwrap().to_owned()
+}
+
 async fn status(app: &Router, path: &str, cookie: &str) -> StatusCode {
     let request = Request::get(path)
         .header(header::COOKIE, cookie)
@@ -263,16 +280,7 @@ async fn each_role_reads_what_the_table_says_and_nothing_more() {
                 .unwrap();
         }
         create_user(&state.pool, role, &secret, role).await.unwrap();
-        let request = Request::post("/v1/auth/login")
-            .header(header::CONTENT_TYPE, "application/json")
-            .body(Body::from(
-                json!({"username": role, "password": secret}).to_string(),
-            ))
-            .unwrap();
-        let response = app.clone().oneshot(request).await.unwrap();
-        assert_eq!(response.status(), StatusCode::NO_CONTENT, "{role} signs in");
-        let cookie = response.headers()[header::SET_COOKIE].to_str().unwrap();
-        cookies.push(cookie.split(';').next().unwrap().to_owned());
+        cookies.push(sign_in(&app, role, &secret).await);
     }
 
     let mut wrong = Vec::new();
@@ -315,6 +323,210 @@ async fn each_role_reads_what_the_table_says_and_nothing_more() {
         let list: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
         for table in list["tables"].as_array().unwrap() {
             assert!(table["entity_type"].is_string(), "{}", table["name"]);
+        }
+    }
+}
+
+/// The permission each closed read asks for, `(route, a request, permission)`.
+#[rustfmt::skip]
+const ASKS: &[(&str, &str, &str)] = &[
+    ("/end-users", "/end-users", "end_user:read"),
+    ("/entities/{type}", "/entities/lead", "lead:read"),
+    ("/entities/{type}", "/entities/page", "page:read"),
+    ("/compositions/shipped", "/compositions/shipped", "page:read"),
+    ("/compositions/{type}/uses", "/compositions/page/uses", "page:read"),
+    ("/changesets/{id}/preview/{page_id}", "/changesets/none/preview/none", "page:read"),
+    ("/storage/files", "/storage/files", "storage:read"),
+    ("/storage/quota", "/storage/quota", "storage:read"),
+    ("/storage/files/{id}/download", "/storage/files/none/download", "storage:read"),
+    ("/storage/files/{id}/preview", "/storage/files/none/preview", "storage:read"),
+    ("/storage/files/{id}/shares", "/storage/files/none/shares", "storage:read"),
+    ("/daftar/tables/{table}/rows", "/daftar/tables/users/rows", "data:read"),
+    ("/daftar/tables/{table}/rows", "/daftar/tables/ledger_entry/rows", "wallet:read"),
+    ("/daftar/tables/{table}/rows/{key}", "/daftar/tables/users/rows/none", "data:read"),
+    ("/daftar/tables/{table}/rows/{key}/history", "/daftar/tables/users/rows/none/history", "data:read"),
+    ("/schema", "/schema", "settings:read"),
+    ("/settings/{group}", "/settings/site", "settings:read"),
+    ("/settings/theme/revisions", "/settings/theme/revisions", "settings:read"),
+    ("/wallet", "/wallet", "wallet:read"),
+    ("/wallet/ledger", "/wallet/ledger", "wallet:read"),
+    ("/ai/invocations", "/ai/invocations", "wallet:read"),
+    ("/plans", "/plans", "plans:read"),
+    ("/plans/purchases", "/plans/purchases", "plans:read"),
+    ("/plans/entitlements", "/plans/entitlements?subject=none", "plans:read"),
+    ("/agent/conversations/{id}", "/agent/conversations/none", "agent:chat"),
+    ("/changesets", "/changesets", "changeset:read"),
+    ("/changesets/{id}", "/changesets/none", "changeset:read"),
+    ("/overview", "/overview", "site:status"),
+    ("/onboarding", "/onboarding", "site:status"),
+    ("/outbox/failures", "/outbox/failures", "outbox:retry"),
+    ("/studio/templates/tip/starter", "/studio/templates/tip/starter", "studio_composition:write"),
+    ("/translations/{lang}/{type}/{id}", "/translations/en/page/none", "translation:write"),
+];
+
+/// The reads that ask for a sign-in and no permission, and why each may.
+#[rustfmt::skip]
+const OPEN: &[(&str, &str)] = &[
+    ("/auth/me", "the person's own account"),
+    ("/auth/methods", "the sign-in screen asks it before anyone is signed in"),
+    ("/site/info", "the site's and operator's names, and which screens exist"),
+    ("/version", "the version of the running program"),
+    ("/modules", "lists only the modules whose records the person may read"),
+    ("/commands", "lists only the commands the person may run"),
+    ("/agent/tools", "the same list, for the assistant"),
+    ("/daftar/tables", "lists only the tables the person may open"),
+    ("/inbox", "each source answers only with what the person may read"),
+    ("/views", "describes the screens' building blocks; holds no record"),
+    ("/sources/{name}", "what a page of the site shows its visitors"),
+    ("/bot/links", "the person's own linked chats"),
+    ("/analytics", "visit counts, which name nobody"),
+    ("/bazdid/overview", "visit counts, which name nobody"),
+    ("/bazdid/pages", "visit counts, which name nobody"),
+    ("/bazdid/sources", "visit counts, which name nobody"),
+    ("/bazdid/devices", "visit counts, which name nobody"),
+    ("/bazdid/places", "visit counts, which name nobody"),
+    ("/bazdid/clicks", "visit counts, which name nobody"),
+    ("/bazdid/paths", "visit counts, which name nobody"),
+    ("/bazdid/live", "visit counts, which name nobody"),
+];
+
+#[test]
+fn every_read_asks_for_a_permission_or_says_why_not() {
+    for path in declared() {
+        let asks = ASKS.iter().any(|row| row.0 == path);
+        let open = OPEN.iter().any(|row| row.0 == path);
+        let elsewhere = ELSEWHERE.iter().any(|row| row.0 == path);
+        assert!(
+            u8::from(asks) + u8::from(open) + u8::from(elsewhere) == 1,
+            "{path}: give it a permission in ASKS or a reason in OPEN, not both"
+        );
+    }
+}
+
+struct Site {
+    app: Router,
+    state: karb_server::app::AppState,
+    secret: String,
+    _dir: tempfile::TempDir,
+}
+
+impl Site {
+    async fn new() -> Self {
+        let dir = tempfile::tempdir().unwrap();
+        let mut modules: Vec<Box<dyn Module>> = vec![Box::new(SiteModule)];
+        modules.extend(karb_modules::all());
+        let (app, state) = build_app_with(
+            Config::minimal(dir.path()),
+            modules,
+            Capabilities::default(),
+        )
+        .await
+        .unwrap();
+        Site {
+            app,
+            state,
+            secret: password(),
+            _dir: dir,
+        }
+    }
+
+    /// A signed-in person in a role of their own holding `perms`.
+    async fn person(&self, role: &str, perms: &[&str]) -> String {
+        sqlx::query("INSERT OR IGNORE INTO roles (id, name, perms) VALUES (?1, ?1, ?2)")
+            .bind(role)
+            .bind(serde_json::to_string(perms).unwrap())
+            .execute(&self.state.pool)
+            .await
+            .unwrap();
+        create_user(&self.state.pool, role, &self.secret, role)
+            .await
+            .unwrap();
+        sign_in(&self.app, role, &self.secret).await
+    }
+
+    async fn read(&self, request: &str, cookie: &str) -> (StatusCode, serde_json::Value) {
+        let period = if request.starts_with("/bazdid/") && !request.ends_with("live") {
+            PERIOD
+        } else {
+            ""
+        };
+        let request = Request::get(format!("/v1{request}{period}"))
+            .header(header::COOKIE, cookie)
+            .body(Body::empty())
+            .unwrap();
+        let response = self.app.clone().oneshot(request).await.unwrap();
+        let status = response.status();
+        let bytes = http_body_util::BodyExt::collect(response.into_body())
+            .await
+            .unwrap()
+            .to_bytes();
+        let body = serde_json::from_slice(&bytes).unwrap_or_default();
+        (status, body)
+    }
+}
+
+#[tokio::test]
+async fn the_named_permission_alone_opens_a_closed_read() {
+    let site = Site::new().await;
+    let nobody = site.person("nothing", &[]).await;
+    let holder = site.person("probe", &[]).await;
+    for &(_, request, permission) in ASKS {
+        sqlx::query("UPDATE roles SET perms = ?1 WHERE name = 'probe'")
+            .bind(serde_json::to_string(&[permission]).unwrap())
+            .execute(&site.state.pool)
+            .await
+            .unwrap();
+        let (without, _) = site.read(request, &nobody).await;
+        assert_eq!(
+            without,
+            StatusCode::FORBIDDEN,
+            "{request} without {permission}"
+        );
+        let (with, _) = site.read(request, &holder).await;
+        assert!(
+            with != StatusCode::FORBIDDEN && !with.is_server_error(),
+            "{request} with {permission}: {with}"
+        );
+    }
+}
+
+#[tokio::test]
+async fn an_open_read_needs_a_sign_in_and_lists_only_what_is_permitted() {
+    let site = Site::new().await;
+    let nobody = site.person("nothing", &[]).await;
+    let admin = {
+        create_user(&site.state.pool, "admin", &site.secret, "admin")
+            .await
+            .unwrap();
+        sign_in(&site.app, "admin", &site.secret).await
+    };
+    for &(route, request, ..) in TABLE {
+        if !OPEN.iter().any(|row| row.0 == route) {
+            continue;
+        }
+        let (signed_out, _) = site.read(request, "").await;
+        let expected = if route == "/auth/methods" {
+            StatusCode::OK
+        } else {
+            StatusCode::UNAUTHORIZED
+        };
+        assert_eq!(signed_out, expected, "{request} signed out");
+    }
+    for (request, list) in [
+        ("/modules", ""),
+        ("/commands", ""),
+        ("/agent/tools", "/tools"),
+        ("/daftar/tables", "/tables"),
+        ("/inbox", "/items"),
+        ("/bot/links", "/links"),
+    ] {
+        let (status, body) = site.read(request, &nobody).await;
+        assert_eq!(status, StatusCode::OK, "{request}");
+        assert_eq!(body.pointer(list), Some(&json!([])), "{request}");
+        // Not empty only because the site is: the administrator's are not.
+        if !["/inbox", "/bot/links"].contains(&request) {
+            let (_, body) = site.read(request, &admin).await;
+            assert_ne!(body.pointer(list), Some(&json!([])), "{request}");
         }
     }
 }
