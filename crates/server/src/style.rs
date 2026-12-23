@@ -600,11 +600,12 @@ fn drawing_beats() -> String {
 const MOTION_KEYS: [&str; 2] = karb_core::site::node::MOTION_STYLE;
 
 /// Where a band would show a stripe of the page's own surface, it does not.
-/// The band the page opens with starts directly under the header, and of two
-/// neighbours of one band the first gives up the room after it. A `light` band
-/// is the page's own colour, so it keeps both. Which section opens the page and
-/// which two are neighbours is worked out for each screen size, past the
-/// sections that size hides. "" for a page with neither.
+/// The band the page opens with starts directly under the header, of two
+/// neighbouring bands (of any colour) the first gives up the room after it,
+/// and a band the page ends with runs into the footer. A `light` band is the
+/// page's own colour, so it keeps its room. Which section opens or ends the
+/// page and which two are neighbours is worked out for each screen size, past
+/// the sections that size hides. "" for a page with none of the three.
 pub fn joins_css(scales: &Scales, sections: &[Section]) -> String {
     let screens = &scales.screen;
     let widths = [
@@ -627,13 +628,18 @@ pub fn joins_css(scales: &Scales, sections: &[Section]) -> String {
         Some(painted(first.band).is_some())
     });
     let mut css = on_screens(&widths, top, "main{padding-block-start:0}");
+    let bottom = std::array::from_fn(|range| -> Option<bool> {
+        let last = sections.iter().rfind(|s| shown(s, range))?;
+        Some(painted(last.band).is_some())
+    });
+    css += &on_screens(&widths, bottom, "main{padding-block-end:0}");
     for (i, s) in sections.iter().enumerate() {
-        let Some(band) = painted(s.band) else {
+        if painted(s.band).is_none() {
             continue;
-        };
+        }
         let joined = std::array::from_fn(|range| {
             let next = sections[i + 1..].iter().find(|n| shown(n, range));
-            shown(s, range).then(|| next.is_some_and(|n| n.band == Some(band)))
+            shown(s, range).then(|| next.is_none_or(|n| painted(n.band).is_some()))
         });
         let body = format!("main>section:nth-of-type({}){{margin-block-end:0}}", i + 1);
         css += &on_screens(&widths, joined, &body);
