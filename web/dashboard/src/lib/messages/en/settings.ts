@@ -49,6 +49,13 @@ export const SETTINGS = {
 		failed: 'The image could not be uploaded. Try again.',
 		saveToApply: 'Press "Save" to apply it to the site.'
 	},
+	briefChannel: {
+		bale: 'Tomorrow’s brief goes to your Bale chat.',
+		sms: 'Tomorrow’s brief goes by SMS, without links. A quiet day has no SMS.',
+		none: 'Tomorrow’s brief has no channel: the site has neither its own Bale bot with a chat, nor an SMS service with a mobile number.',
+		toBale: 'SMS costs money every day; to get it by Bale, link the Bale chat under "Alerts".',
+		toNotify: 'Go to "Alerts"'
+	},
 	official: {
 		title: 'Alerts through the official bot',
 		body: 'This site has no Bale bot of its own, so no Bale link code is issued here. Site alerts, such as a new lead, are meant to reach you through the official bot, in the same chat you linked to Bale on the "Account" page.',

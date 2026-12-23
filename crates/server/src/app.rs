@@ -91,6 +91,8 @@ pub struct AppState {
     /// Calls per access key at the MCP door (#459).
     #[cfg(feature = "mcp")]
     pub mcp_limits: Arc<RateLimiter>,
+    /// The public sample switch as last read ([`crate::sample_site`]).
+    pub sample_forms: Arc<std::sync::Mutex<Option<bool>>>,
     /// The last audit-chain verification, for `/readyz` (H0-12).
     pub audit: Arc<std::sync::RwLock<crate::health::AuditStatus>>,
     /// Privacy-preserving page-view counts, buffered in memory (C6).
@@ -354,6 +356,8 @@ fn kernel_jobs(caps: &Capabilities) -> Vec<(String, JobDecl)> {
             },
         ),
         (KERNEL.to_owned(), HOLD_SWEEP_JOB),
+        // The owner's morning brief (`crate::brief`): off until switched on.
+        (KERNEL.to_owned(), crate::brief::JOB),
         (
             KERNEL.to_owned(),
             JobDecl {
@@ -376,6 +380,30 @@ fn kernel_jobs(caps: &Capabilities) -> Vec<(String, JobDecl)> {
 
 /// The module name kernel jobs are listed under.
 const KERNEL: &str = "kernel";
+
+/// Makes the queued channel sends one at a time (module content).
+#[cfg(feature = "content")]
+fn spawn_content_delivery(state: &AppState, caps: Capabilities) {
+    if !caps.has("messenger") {
+        return;
+    }
+    let state_ = state.clone();
+    supervise_on(&state.tasks, "content-delivery", move || {
+        let (state, caps) = (state_.clone(), caps.clone());
+        async move {
+            loop {
+                match crate::content_deliver::deliver_once(&state, &caps).await {
+                    Ok(true) => continue,
+                    Ok(false) => {}
+                    Err(e) => {
+                        tracing::warn!(code = e.code(), "content delivery failed; will retry");
+                    }
+                }
+                tokio::time::sleep(Duration::from_secs(5)).await;
+            }
+        }
+    });
+}
 
 const LINK_POLL_EVERY: Duration = Duration::from_secs(3);
 
@@ -604,6 +632,7 @@ pub async fn build_app_with(
             Arc::new(karb_module_fleet::SqliteFleetStore::new(state.pool.clone())),
             caps.sms(),
         );
+        crate::fleet::spawn_demo_checker(&state, Arc::new(crate::fleet::HttpProbe::new()?));
     }
     spawn_reloader(
         &state.tasks,
@@ -629,6 +658,8 @@ pub async fn build_app_with(
     spawn_jobs(&state);
     crate::engine::spawn_engine(&state, engine).await;
     crate::storage::spawn_sweep(&state);
+    #[cfg(feature = "content")]
+    spawn_content_delivery(&state, caps.clone());
     spawn_link_poller(
         &state.tasks,
         state.pool.clone(),
@@ -654,6 +685,17 @@ pub async fn build_app_with(
             crate::seo::inject_head,
         ))
         .with_state(state.clone());
+    // Passes everything on until the owner or operator closes the forms.
+    let app = app.layer(axum::middleware::from_fn_with_state(
+        state.clone(),
+        crate::sample_site::gate,
+    ));
+    let app = if state.renderer.is_sample() {
+        tracing::info!("sample site: public pages say so and ask not to be indexed");
+        app.layer(axum::middleware::map_response(crate::sample_site::noindex))
+    } else {
+        app
+    };
     Ok((app, state))
 }
 
@@ -686,10 +728,13 @@ async fn build_parts(
     registry.register::<karb_core::settings::languages::Languages>();
     registry.register::<ChromeSettings>();
     registry.register::<crate::phone_ui::PhoneSettings>();
+    registry.register::<crate::header_ui::HeaderSettings>();
     registry.register::<karb_core::settings::layout::LayoutSettings>();
     registry.register::<Brain>();
     registry.register::<karb_core::capability::AiSettings>();
     registry.register::<NotifySettings>();
+    registry.register::<crate::sample_site::PublicSample>();
+    registry.register::<crate::brief::BriefSettings>();
     if config.control_room.is_some() {
         registry.register::<crate::fleet::ControlRoomSettings>();
     }
@@ -737,11 +782,12 @@ async fn build_parts(
     commands.register(TopupRequest::new(payments.clone()));
     // The kernel's own jobs' commands (#702): always registered, declared as
     // jobs only for the providers this site has (`kernel_jobs`).
-    commands.register(outbox::SendDue::new(
-        pool.clone(),
-        caps.clone(),
-        OUTBOX_BATCH,
-    ));
+    // Behind the morning brief's rule that one past its day never leaves.
+    commands.register(crate::brief::SendOutbox {
+        deliver: outbox::SendDue::new(pool.clone(), caps.clone(), OUTBOX_BATCH),
+        pool: pool.clone(),
+        tz: config.tz(),
+    });
     commands.register(karb_core::payment::Reconcile::new(
         payments.clone(),
         chrono::Duration::minutes(crate::pay::STALE_AFTER_MINUTES),
@@ -752,6 +798,16 @@ async fn build_parts(
     commands.register(karb_core::translation::DeleteTranslation::new(pool.clone()));
     commands.register(karb_core::plans::SavePlan::new(pool.clone()));
     commands.register(karb_core::plans::RefundPurchase::new(pool.clone()));
+    #[cfg(feature = "content")]
+    crate::content_plan::register(
+        &mut commands,
+        crate::content_plan::Parts {
+            pool: pool.clone(),
+            modules: Arc::new(modules.clone()),
+            tz: config.tz(),
+            bot: config.bale.is_some(),
+        },
+    );
     let entities = EntityStore::new(pool.clone(), bus.clone());
     let changesets = Changesets::new(entities.clone(), modules.entity("page"))
         .with_settings((*settings).clone());
@@ -782,8 +838,25 @@ async fn build_parts(
     let mut sources: Vec<Arc<dyn karb_core::inbox::InboxSource>> =
         vec![Arc::new(proposals.clone()), Arc::new(changesets.clone())];
     sources.extend(modules.inbox_sources());
-    let inbox = Arc::new(karb_core::inbox::Inbox::new(sources)?);
-    karb_core::inbox::Inbox::register_commands(&inbox, pool.clone(), &mut commands);
+    let inbox = Arc::new(karb_core::inbox::Inbox::new(sources.clone())?);
+    // The notice counts nothing while a sent morning brief's window is open.
+    let notice = crate::brief::notice_inbox(
+        sources.clone(),
+        settings.clone(),
+        pool.clone(),
+        clock.clone(),
+    )?;
+    karb_core::inbox::Inbox::register_commands(&notice, pool.clone(), &mut commands);
+    commands.register(crate::brief::SendBrief {
+        pool: pool.clone(),
+        settings: settings.clone(),
+        modules: modules.clone(),
+        sources,
+        base_url: config.base_url.clone(),
+        tz: config.tz(),
+        bale: caps.has("messenger"),
+        sms: caps.has("sms"),
+    });
     let subscriptions =
         karb_core::subscription::Subscriptions::new(pool.clone(), modules.subscriptions())?;
     subscriptions.register_commands(&mut commands);
@@ -806,10 +879,15 @@ async fn build_parts(
     // An approved proposal runs its command through the registry too.
     proposals.bind(&commands);
     let live = Live::load(&settings).await?;
-    let renderer = Arc::new(Renderer::with_modules(
+    let mut renderer = Renderer::with_modules(
         Some(config.data_dir.join("themes/active")),
         &modules.templates(),
-    ));
+    );
+    // Read once, at start.
+    if crate::sample_site::is_sample(&config.data_dir) {
+        renderer.mark_sample();
+    }
+    let renderer = Arc::new(renderer);
     let read_pool = crate::module_pages::read_pool(&config.data_dir).await?;
     // The one door for a model call; the engine reaches it through `agent.gate`.
     let gate = karb_core::capability::AiGate::new(pool.clone(), settings.clone(), caps.ai())
@@ -828,6 +906,8 @@ async fn build_parts(
     proposals.limit(karb_core::agent::ASSISTANT_ORIGIN, 20);
     #[cfg(feature = "mcp")]
     proposals.limit(crate::api::mcp::ORIGIN, crate::api::mcp::MAX_PENDING);
+    #[cfg(feature = "mcp")]
+    proposals.limit(crate::api::keyed::ORIGIN, crate::api::mcp::MAX_PENDING);
     let assistant = crate::engine::assistant(&engine, &pool, &clock, &ids, &agent).await?;
     let files = Arc::new(crate::storage::build(&config, pool.clone())?);
     let phone_codes = Arc::new(crate::phone_codes::PhoneCodes::new(
@@ -861,6 +941,7 @@ async fn build_parts(
         config.appointments.codes_per_hour,
     ));
     let state = AppState {
+        sample_forms: Default::default(),
         files,
         pool,
         read_pool,

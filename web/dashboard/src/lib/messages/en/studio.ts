@@ -48,11 +48,31 @@ export const STUDIO = {
 	downloadFailed: 'Not downloaded:',
 	allFiles: 'All files',
 
+	template: 'Template',
+	blank: 'Blank',
+	tip: 'Tip (five filled pages)',
+	tipHint: 'Five pages are made with an example for your kind of work; change the words and export. The name, logo and colours come from your site.',
+	size: 'Size',
+	post: 'Post (1080 by 1350)',
+	story: 'Story (1080 by 1920)',
+	slot: (name: string) => ({ title: 'Title', subtitle: 'Subtitle', body: 'Text', source: 'Source' })[name] ?? name,
+	sourceHint: 'This page states a number; write its source if you have one. It may stay empty.',
+	ground: (name: string) => ({ page: "The site's page colour", primary: "The site's primary colour", accent: "The site's accent colour" })[name] ?? name,
+	drawing: 'Drawing',
+	drawingName: (name: string) => ({ none: 'No drawing', message: 'Message', booking: 'Phone and calendar', waiting: 'Waiting room', tooth: 'Tooth', checkup: 'Dental check' })[name] ?? name,
+	pageNumber: 'Page number',
+	slotRefused: (code: string) =>
+		code === 'studio.slot.uncovered' ? 'It has a character the font does not have (an arrow or an emoji). Remove it.' : 'It does not fit in its place. Make it shorter.',
+
 	renderError: (code?: string) =>
 		({
 			'studio.render.uncovered': 'This page has a character the font does not have (an arrow or an emoji, for example). Remove it.',
 			'studio.render.overflow': 'The text of this page does not fit in the image. Make it shorter.',
 			'studio.render.page_budget': 'This page holds more text than one image takes. Make it shorter.',
+			'studio.render.slot_overflow': 'Some words of this page do not fit. Make them shorter.',
+			'studio.render.slot_uncovered': 'This page has a character the font does not have. Remove it.',
+			'studio.render.site': "The site's name or address does not fit in its place.",
+			'studio.render.logo': "The site's logo could not be read as a picture. Upload it again.",
 			'server.busy': 'The server is busy; try again in a moment.',
 			'studio.render.unsupported': 'This page holds something that is not drawn yet.',
 			'studio.render.no_such_page': 'This page no longer exists.',

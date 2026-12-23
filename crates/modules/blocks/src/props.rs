@@ -362,6 +362,33 @@ pub(crate) struct BeforeAfterProps {
     items: Vec<BeforeAfterPair>,
 }
 
+/// One fact: a term and its value (the `facts` block).
+#[derive(Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+#[schemars(extend("x-order" = ["term", "value", "href"]))]
+struct Fact {
+    #[schemars(length(min = 1, max = 60), extend("x-translatable" = true, "x-label" = "عنوان"))]
+    term: String,
+    /// Plain text, never markup.
+    #[schemars(length(min = 1, max = 300), extend("x-translatable" = true, "x-label" = "مقدار", "x-widget" = "textarea"))]
+    value: String,
+    /// The same link the `button` block takes.
+    #[schemars(regex(pattern = HREF), extend("x-label" = "پیوند (tel:، mailto:، sms: یا نشانی در سایت)", "x-widget" = "link"))]
+    href: Option<String>,
+}
+
+#[derive(Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+#[schemars(extend("x-order" = ["title", "items", "note"]))]
+pub(crate) struct FactsProps {
+    #[schemars(length(max = 120), extend("x-translatable" = true, "x-label" = "تیتر"))]
+    title: Option<String>,
+    #[schemars(length(min = 1, max = 24), extend("x-label" = "موردها"))]
+    items: Vec<Fact>,
+    #[schemars(length(max = 300), extend("x-translatable" = true, "x-label" = "یادداشت"))]
+    note: Option<String>,
+}
+
 fn default_count() -> u32 {
     3
 }

@@ -57,9 +57,80 @@ describe('conversation pattern', () => {
 		vi.mocked(api.chat).mockRejectedValue(new Problem({ status: 503, title: 'x', detail: 'x', code: 'agent.unavailable' }));
 		render(Conversation, { idPrefix: 't' });
 		await say('سلام');
-		await screen.findByText('سلام');
 		const msg = entry.operations!.errors.find((e) => e.code === 'agent.unavailable')!.message;
 		expect(await screen.findByText(msg)).toBeInTheDocument();
+		expect((screen.getByRole('textbox', { name: 'پیام شما' }) as HTMLTextAreaElement).value).toBe('سلام');
+	});
+
+	const failing = () => Promise.reject(new Problem({ status: 503, title: 'x', detail: 'x', code: 'agent.unavailable' }));
+	const box = () => screen.getByRole('textbox', { name: 'پیام شما' }) as HTMLTextAreaElement;
+
+	it('a failed message comes back to the box and is not shown as sent', async () => {
+		vi.mocked(api.chat).mockImplementation(failing);
+		const { container } = render(Conversation, { idPrefix: 't' });
+		await say('سلام');
+		await waitFor(() => expect(box().value).toBe('سلام'));
+		expect(container.querySelector('li.user')).toBeNull();
+	});
+
+	it('the box stays usable while a turn runs, and a second Enter keeps the text', async () => {
+		let fail!: (e: unknown) => void;
+		vi.mocked(api.chat).mockImplementation(() => new Promise((_, no) => (fail = no)));
+		render(Conversation, { idPrefix: 't' });
+		await say('یک');
+		expect(box()).toBeEnabled();
+		await say('دو');
+		expect(api.chat).toHaveBeenCalledTimes(1);
+		expect(box().value).toBe('دو');
+		// What failed goes back above what was written meanwhile: nothing is lost.
+		fail(new Error('offline'));
+		await waitFor(() => expect(box().value).toBe('یک\nدو'));
+	});
+
+	it('counts the seconds beside the status line, outside what is read aloud', async () => {
+		vi.useFakeTimers();
+		try {
+			vi.mocked(api.chat).mockImplementation(() => new Promise(() => {}));
+			const { container } = render(Conversation, { idPrefix: 't' });
+			await say('یک');
+			await vi.advanceTimersByTimeAsync(12_000);
+			expect(screen.getByRole('status').textContent).toBe(AGENT.thinking);
+			expect(container.querySelector('.seconds')).toHaveTextContent(`۱۲ ${AGENT.secondsUnit}`);
+			expect(container.querySelector('.seconds')).toHaveAttribute('aria-hidden', 'true');
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
+	it('on a touch screen Enter makes a new line and the button sends', async () => {
+		window.matchMedia = vi.fn().mockReturnValue({ matches: true }) as unknown as typeof window.matchMedia;
+		try {
+			vi.mocked(api.chat).mockResolvedValue({ conversation_id: 'k1', reply: 'باشه.', changeset_id: null });
+			render(Conversation, { idPrefix: 't' });
+			await say('یک');
+			expect(api.chat).not.toHaveBeenCalled();
+			expect(screen.getByText(AGENT.messageHintTouch)).toBeInTheDocument();
+			await fireEvent.click(screen.getByRole('button', { name: AGENT.send }));
+			await waitFor(() => expect(api.chat).toHaveBeenCalledWith('یک', null, null));
+		} finally {
+			// @ts-expect-error jsdom has none of its own
+			delete window.matchMedia;
+		}
+	});
+
+	it('the line sticks to the bottom only once there is a message, so it never covers the examples', () => {
+		const empty = render(Conversation, { idPrefix: 't' });
+		expect(empty.container.querySelector('form.stuck')).toBeNull();
+		const talking = render(Conversation, { idPrefix: 'u', initial: [{ role: 'user', content: 'الف' }] });
+		expect(talking.container.querySelector('form.stuck')).not.toBeNull();
+	});
+
+	it('keeps the caret in the box after the button sends', async () => {
+		vi.mocked(api.chat).mockResolvedValue({ conversation_id: 'k1', reply: 'باشه.', changeset_id: null });
+		render(Conversation, { idPrefix: 't' });
+		await fireEvent.input(box(), { target: { value: 'یک' } });
+		await fireEvent.click(screen.getByRole('button', { name: AGENT.send }));
+		expect(document.activeElement).toBe(box());
 	});
 
 	it('offers no picture while the site does not read them', async () => {

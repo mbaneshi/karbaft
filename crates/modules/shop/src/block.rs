@@ -30,6 +30,13 @@ struct Props {
     #[serde(default)]
     #[schemars(length(max = 120), extend("x-label" = "عنوان بالای فهرست"))]
     title: Option<String>,
+    /// The label of a button under the grid to the full list (the block's
+    /// category, when it has one). Drawn only when there is something to
+    /// show. Read by the template.
+    #[allow(dead_code)]
+    #[serde(default)]
+    #[schemars(length(max = 60), extend("x-label" = "دکمهٔ فهرست کامل", "x-hint" = "خالی یعنی بدون دکمه."))]
+    more_label: Option<String>,
 }
 
 const VARIANTS: &[Variant] = &[

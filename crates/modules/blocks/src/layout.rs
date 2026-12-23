@@ -1,6 +1,6 @@
 //! The layout primitives (UI primitives stage 5b, #670): three containers
 //! that hold any page block (`stack`, `grid`, `box`) and small leaves
-//! (`heading`, `button`, `divider`; `paragraph` since stage 5d). A container's own style keys are named
+//! (`heading`, `button`, `divider`; `paragraph` since stage 5d; `icon`). A container's own style keys are named
 //! steps of the site's scales; the kernel checks them and the server turns
 //! them into CSS (only what a page uses).
 
@@ -49,7 +49,7 @@ fn container(style: &'static [&'static str]) -> Layout {
     }
 }
 
-/// The eight entries, in catalogue order, all in group `layout`.
+/// The entries, in catalogue order, all in group `layout`.
 pub(crate) fn defs() -> Vec<BlockDef> {
     let def = |type_, label, hint, icon, description, schema, variants, layout| BlockDef {
         type_,
@@ -101,11 +101,22 @@ pub(crate) fn defs() -> Vec<BlockDef> {
             "columns",
             "A container: its blocks in one row the visitor scrolls sideways, with the start of the next one in view. label names the row for a screen reader. Style: columns (1 to 6, may change by screen: how many are in view), gap, align. edge bleed lets the row run to both edges of the screen (only directly in a section). Not for a list that must be seen whole.",
             schema_of::<RailProps>(),
-            one(
-                "blocks/rail.html",
-                "یک ردیف کشیدنی.",
-                "A row scrolled sideways.",
-            ),
+            Box::leak(Box::new([
+                variant(
+                    "default",
+                    "ردیف",
+                    "blocks/rail.html",
+                    "یک ردیف کشیدنی.",
+                    "A row scrolled sideways, several tiles in view.",
+                ),
+                variant(
+                    "slider",
+                    "اسلایدر",
+                    "blocks/rail.html",
+                    "یک اسلاید در هر نما، با نقطه‌ها.",
+                    "One slide in view at a time, snapping, with dots under it (`dots` is a setting). Where the browser draws arrows they sit over the slide's two sides; where it does not, about 8% of the next slide shows. Each slide is any block, usually a box with a backdrop picture, a scrim and text over it, or a surface. Nothing moves by itself; `columns` is ignored.",
+                ),
+            ])),
             container(&["columns", "gap", "align"]),
         ),
         def(
@@ -143,6 +154,45 @@ pub(crate) fn defs() -> Vec<BlockDef> {
             ]),
         ),
         def(
+            "frame",
+            "قاب دستگاه",
+            "تصویری از یک سایت، در قاب مرورگر یا گوشی.",
+            "device-mobile",
+            "A device drawn around its children, as a picture of a site: a browser window (a top bar with an address line) or a phone. Its content is shown and never used: nothing inside can be clicked, focused or submitted, and the whole frame is one image named by `label`. Put one image (a screenshot) in it, or a small tree of box, heading, paragraph and grid. Its size comes from its column; `align` places a phone at the start, the middle or the end.",
+            schema_of::<FrameProps>(),
+            Box::leak(Box::new([
+                variant(
+                    "browser",
+                    "مرورگر",
+                    "blocks/frame.html",
+                    "پنجرهٔ مرورگر با نوار نشانی.",
+                    "A browser window: a top bar with three dots and an address line.",
+                ),
+                variant(
+                    "phone",
+                    "گوشی",
+                    "blocks/frame.html",
+                    "یک گوشی با بدنهٔ گرد.",
+                    "A phone: a rounded body with a notch, one fixed width, never wider than its column.",
+                ),
+            ])),
+            container(&["align"]),
+        ),
+        def(
+            "stage",
+            "صحنه",
+            "سه یا پنج قاب گوشی روی یک صحنه، میانی در جلو.",
+            "device-mobile",
+            "Three or five `frame` blocks (a picture of a site each) stood on one stage as a fan: the middle one in front and upright, the others leaning outward, dropped a little and behind it, by their distance to the middle. The lean, drop, depth and the one entrance are the platform's, never page values. Only `frame` children are drawn, at most five; with an even count the middle is the later of the two central ones. A labelled group (each frame keeps its own label); below the tablet screen a snapping row of the frames, the middle one drawn first: a frame holds nothing one can tab to (its content is inert), so the drawing order never changes the tab order. Use three or five.",
+            schema_of::<StageProps>(),
+            one(
+                "blocks/stage.html",
+                "چند قاب گوشی روی یک صحنه.",
+                "Device frames stood on one stage, the middle one in front.",
+            ),
+            container(&[]),
+        ),
+        def(
             "heading",
             "تیتر",
             "یک تیتر کوتاه، برای آغاز یک بخش.",
@@ -157,7 +207,7 @@ pub(crate) fn defs() -> Vec<BlockDef> {
             "دکمه",
             "یک دکمه با یک پیوند.",
             "arrow-forward",
-            "One button that links somewhere: a label, a link and its kind (primary or quiet).",
+            "One button that links somewhere: a label, a link and its kind: primary (the accent colour), brand (the site's primary colour) or quiet.",
             schema_of::<ButtonProps>(),
             one(
                 "blocks/button.html",
@@ -175,6 +225,20 @@ pub(crate) fn defs() -> Vec<BlockDef> {
             schema_of::<NoProps>(),
             one("blocks/divider.html", "یک خط.", "A thin rule."),
             Layout::LEAF,
+        ),
+        def(
+            "icon",
+            "نشانه",
+            "یک نشانهٔ کوچک از مجموعهٔ نشانه‌های سایت.",
+            "image",
+            "One small drawing from the shared icon set, named by `name`; it takes the size and colour of the text around it; style `size` draws it larger. `label` is its accessible name; leave it out when the icon only decorates.",
+            schema_of::<IconProps>(),
+            one(
+                "blocks/icon.html",
+                "یک نشانه.",
+                "An icon from the shared set.",
+            ),
+            SIZED,
         ),
         def(
             "drawing",

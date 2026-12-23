@@ -33,7 +33,7 @@ const run = (args) => {
 	if (r.status !== 0) throw new Error(`karb ${args[0]} failed: ${r.stderr}`);
 };
 run(['migrate', '--config', config]);
-run(['pack', 'apply', '--config', config, '--pack', join(ROOT, 'packs', 'mobile-shop'), '--vars', vars]);
+run(['pack', 'apply', '--config', config, '--pack', join(ROOT, 'packs', 'mobile-shop'), '--vars', vars, '--demo']);
 
 const child = spawn(bin, ['serve', '--config', config], { stdio: 'inherit' });
 const stop = () => child.kill('SIGTERM');

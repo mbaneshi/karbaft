@@ -158,6 +158,33 @@ async fn agent_paused_has_its_own_message() {
 }
 
 #[tokio::test]
+async fn a_turn_stopped_half_way_says_it_is_unfinished_and_what_it_cost() {
+    let body = r#"{"code":"agent.paused","unfinished":true,"charged_rial":12000}"#;
+    let got = chat_err(503, body).await;
+    let charged_rial = Some(12_000);
+    assert_eq!(got, SiteError::Stopped { charged_rial });
+    let text = karb_hub::texts::site_error(got);
+    assert!(text.contains("کامل نشد"), "{text}");
+    assert!(text.contains("۱۲٬۰۰۰ ریال"), "{text}");
+
+    let got = chat_err(
+        503,
+        r#"{"code":"agent.paused","unfinished":true,"charged_rial":0}"#,
+    )
+    .await;
+    let free = karb_hub::texts::site_error(got);
+    assert!(free.contains("کامل نشد") && free.contains("چیزی"), "{free}");
+    assert!(!free.contains("ریال"), "{free}");
+
+    // The site could not read the charge: no number is given.
+    let got = chat_err(503, r#"{"code":"agent.paused","unfinished":true}"#).await;
+    assert_eq!(got, SiteError::Stopped { charged_rial: None });
+    let unknown = karb_hub::texts::site_error(got);
+    assert!(unknown.contains("کامل نشد"), "{unknown}");
+    assert!(!unknown.contains("ریال"), "{unknown}");
+}
+
+#[tokio::test]
 async fn chat_status_mapping() {
     assert_eq!(chat_err(401, "{}").await, SiteError::LinkRevoked);
     assert_eq!(

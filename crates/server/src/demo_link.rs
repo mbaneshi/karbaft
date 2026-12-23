@@ -82,7 +82,9 @@ async fn open(
         .get(header::USER_AGENT)
         .and_then(|v| v.to_str().ok())
         .unwrap_or("");
-    let record = method == Method::GET && !is_preview(ua);
+    // A public sample notes nothing about a visitor.
+    let record =
+        method == Method::GET && !is_preview(ua) && !crate::sample_site::forms_closed(&state).await;
     let out = state
         .commands
         .run(

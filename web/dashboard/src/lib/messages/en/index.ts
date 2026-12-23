@@ -21,6 +21,7 @@ export const BASE_PROBLEMS: Record<string, string> = {
 	'approval.held': 'Held by an emergency stop; try again once it is lifted.',
 	'agent.unavailable': 'The AI assistant is unavailable right now.',
 	'agent.conversation_not_found': 'This conversation was not found.',
+	'agent.paused': 'The assistant is paused. Send your message again once it is running.',
 	'ai.off': "AI is switched off in this site's settings.",
 	'ai.no_local_model': 'This site uses a local model only, and no local model is set up yet.',
 	'ai.pictures_off': "Reading pictures is switched off in this site's settings.",

@@ -240,7 +240,7 @@
                     "id": "t46",
                     "type": "image",
                     "props": {
-                      "image_src": "media/layers.webp",
+                      "image_src": "media/layers.jpg",
                       "image_alt": "تصویر یک گوشی که لایه‌هایش از هم باز می‌شود"
                     },
                     "variant": "contained"
@@ -250,197 +250,6 @@
             ],
             "band": "brand",
             "width": "full"
-          },
-          {
-            "blocks": [
-              {
-                "id": "t48",
-                "type": "heading",
-                "props": {
-                  "text": "گوشی را لایه‌لایه باز کن",
-                  "level": 2
-                }
-              },
-              {
-                "id": "t67",
-                "type": "grid",
-                "props": {},
-                "style": {
-                  "columns": {
-                    "base": "1",
-                    "desktop": "2"
-                  },
-                  "align": "center"
-                },
-                "children": [
-                  {
-                    "id": "t49",
-                    "type": "image",
-                    "props": {
-                      "image_src": "media/five.jpg",
-                      "image_alt": "گوشی باز شده در پنج لایه"
-                    },
-                    "variant": "contained"
-                  },
-                  {
-                    "id": "t66",
-                    "type": "stack",
-                    "props": {},
-                    "style": {
-                      "gap": "s"
-                    },
-                    "children": [
-                      {
-                        "id": "t52",
-                        "type": "box",
-                        "props": {},
-                        "style": {
-                          "surface": "light",
-                          "pad": "m",
-                          "radius": "card"
-                        },
-                        "children": [
-                          {
-                            "id": "t50",
-                            "type": "heading",
-                            "props": {
-                              "text": "۱. محافظ صفحه",
-                              "level": 3
-                            }
-                          },
-                          {
-                            "id": "t51",
-                            "type": "paragraph",
-                            "props": {
-                              "text": "محافظ ترک خورده یا هنوز نداری؟ مدل گوشی را بنویس تا مناسبش را بپرسیم و نصب کنیم."
-                            }
-                          }
-                        ]
-                      },
-                      {
-                        "id": "t55",
-                        "type": "box",
-                        "props": {},
-                        "style": {
-                          "surface": "light",
-                          "pad": "m",
-                          "radius": "card"
-                        },
-                        "children": [
-                          {
-                            "id": "t53",
-                            "type": "heading",
-                            "props": {
-                              "text": "۲. تعویض صفحه",
-                              "level": 3
-                            }
-                          },
-                          {
-                            "id": "t54",
-                            "type": "paragraph",
-                            "props": {
-                              "text": "شیشه شکسته، لکه، خط رنگی یا لمسی که جواب نمی‌دهد."
-                            }
-                          }
-                        ]
-                      },
-                      {
-                        "id": "t58",
-                        "type": "box",
-                        "props": {},
-                        "style": {
-                          "surface": "light",
-                          "pad": "m",
-                          "radius": "card"
-                        },
-                        "children": [
-                          {
-                            "id": "t56",
-                            "type": "heading",
-                            "props": {
-                              "text": "۳. تعویض باتری",
-                              "level": 3
-                            }
-                          },
-                          {
-                            "id": "t57",
-                            "type": "paragraph",
-                            "props": {
-                              "text": "شارژ زود تمام می‌شود یا گوشی ناگهان خاموش می‌شود."
-                            }
-                          }
-                        ]
-                      },
-                      {
-                        "id": "t61",
-                        "type": "box",
-                        "props": {},
-                        "style": {
-                          "surface": "light",
-                          "pad": "m",
-                          "radius": "card"
-                        },
-                        "children": [
-                          {
-                            "id": "t59",
-                            "type": "heading",
-                            "props": {
-                              "text": "۴. عیب‌یابی",
-                              "level": 3
-                            }
-                          },
-                          {
-                            "id": "t60",
-                            "type": "paragraph",
-                            "props": {
-                              "text": "روشن نمی‌شود، شارژ نمی‌گیرد یا صدا ندارد؟ اول بررسی می‌کنیم."
-                            }
-                          }
-                        ]
-                      },
-                      {
-                        "id": "t64",
-                        "type": "box",
-                        "props": {},
-                        "style": {
-                          "surface": "light",
-                          "pad": "m",
-                          "radius": "card"
-                        },
-                        "children": [
-                          {
-                            "id": "t62",
-                            "type": "heading",
-                            "props": {
-                              "text": "۵. قاب و پشت گوشی",
-                              "level": 3
-                            }
-                          },
-                          {
-                            "id": "t63",
-                            "type": "paragraph",
-                            "props": {
-                              "text": "قاب تازه می‌خواهی یا پشت گوشی آسیب دیده؟ بپرس."
-                            }
-                          }
-                        ]
-                      },
-                      {
-                        "id": "t65",
-                        "type": "button",
-                        "props": {
-                          "label": "درخواست تعمیر",
-                          "href": "#request",
-                          "kind": "primary"
-                        }
-                      }
-                    ]
-                  }
-                ]
-              }
-            ],
-            "band": "brand",
-            "anchor": "repair"
           },
           {
             "blocks": [
@@ -459,6 +268,15 @@
                   "text": "قیمت و موجودی را بپرس. پرداخت اینترنتی نداریم؛ درخواست می‌فرستی و خرید در فروشگاه انجام می‌شود."
                 },
                 "variant": "lead"
+              },
+              {
+                "id": "goods-prices",
+                "type": "shop_products",
+                "props": {
+                  "title": "چند گوشی و قیمتشان (نمونه)",
+                  "category": "phones",
+                  "limit": 2
+                }
               },
               {
                 "id": "t90",
@@ -671,6 +489,197 @@
             ],
             "band": "brand",
             "anchor": "shop"
+          },
+          {
+            "blocks": [
+              {
+                "id": "t48",
+                "type": "heading",
+                "props": {
+                  "text": "گوشی را لایه‌لایه باز کن",
+                  "level": 2
+                }
+              },
+              {
+                "id": "t67",
+                "type": "grid",
+                "props": {},
+                "style": {
+                  "columns": {
+                    "base": "1",
+                    "desktop": "2"
+                  },
+                  "align": "center"
+                },
+                "children": [
+                  {
+                    "id": "t49",
+                    "type": "image",
+                    "props": {
+                      "image_src": "media/five.jpg",
+                      "image_alt": "گوشی باز شده در پنج لایه"
+                    },
+                    "variant": "contained"
+                  },
+                  {
+                    "id": "t66",
+                    "type": "stack",
+                    "props": {},
+                    "style": {
+                      "gap": "s"
+                    },
+                    "children": [
+                      {
+                        "id": "t52",
+                        "type": "box",
+                        "props": {},
+                        "style": {
+                          "surface": "light",
+                          "pad": "m",
+                          "radius": "card"
+                        },
+                        "children": [
+                          {
+                            "id": "t50",
+                            "type": "heading",
+                            "props": {
+                              "text": "۱. محافظ صفحه",
+                              "level": 3
+                            }
+                          },
+                          {
+                            "id": "t51",
+                            "type": "paragraph",
+                            "props": {
+                              "text": "محافظ ترک خورده یا هنوز نداری؟ مدل گوشی را بنویس تا مناسبش را بپرسیم و نصب کنیم."
+                            }
+                          }
+                        ]
+                      },
+                      {
+                        "id": "t55",
+                        "type": "box",
+                        "props": {},
+                        "style": {
+                          "surface": "light",
+                          "pad": "m",
+                          "radius": "card"
+                        },
+                        "children": [
+                          {
+                            "id": "t53",
+                            "type": "heading",
+                            "props": {
+                              "text": "۲. تعویض صفحه",
+                              "level": 3
+                            }
+                          },
+                          {
+                            "id": "t54",
+                            "type": "paragraph",
+                            "props": {
+                              "text": "شیشه شکسته، لکه، خط رنگی یا لمسی که جواب نمی‌دهد."
+                            }
+                          }
+                        ]
+                      },
+                      {
+                        "id": "t58",
+                        "type": "box",
+                        "props": {},
+                        "style": {
+                          "surface": "light",
+                          "pad": "m",
+                          "radius": "card"
+                        },
+                        "children": [
+                          {
+                            "id": "t56",
+                            "type": "heading",
+                            "props": {
+                              "text": "۳. تعویض باتری",
+                              "level": 3
+                            }
+                          },
+                          {
+                            "id": "t57",
+                            "type": "paragraph",
+                            "props": {
+                              "text": "شارژ زود تمام می‌شود یا گوشی ناگهان خاموش می‌شود."
+                            }
+                          }
+                        ]
+                      },
+                      {
+                        "id": "t61",
+                        "type": "box",
+                        "props": {},
+                        "style": {
+                          "surface": "light",
+                          "pad": "m",
+                          "radius": "card"
+                        },
+                        "children": [
+                          {
+                            "id": "t59",
+                            "type": "heading",
+                            "props": {
+                              "text": "۴. عیب‌یابی",
+                              "level": 3
+                            }
+                          },
+                          {
+                            "id": "t60",
+                            "type": "paragraph",
+                            "props": {
+                              "text": "روشن نمی‌شود، شارژ نمی‌گیرد یا صدا ندارد؟ اول بررسی می‌کنیم."
+                            }
+                          }
+                        ]
+                      },
+                      {
+                        "id": "t64",
+                        "type": "box",
+                        "props": {},
+                        "style": {
+                          "surface": "light",
+                          "pad": "m",
+                          "radius": "card"
+                        },
+                        "children": [
+                          {
+                            "id": "t62",
+                            "type": "heading",
+                            "props": {
+                              "text": "۵. قاب و پشت گوشی",
+                              "level": 3
+                            }
+                          },
+                          {
+                            "id": "t63",
+                            "type": "paragraph",
+                            "props": {
+                              "text": "قاب تازه می‌خواهی یا پشت گوشی آسیب دیده؟ بپرس."
+                            }
+                          }
+                        ]
+                      },
+                      {
+                        "id": "t65",
+                        "type": "button",
+                        "props": {
+                          "label": "درخواست تعمیر",
+                          "href": "#request",
+                          "kind": "primary"
+                        }
+                      }
+                    ]
+                  }
+                ]
+              }
+            ],
+            "band": "brand",
+            "anchor": "repair"
           },
           {
             "blocks": [
@@ -1110,7 +1119,7 @@
                   "title": "تماس با ما",
                   "buttons": [
                     {
-                      "label": "تماس",
+                      "label": "درخواست تماس",
                       "kind": "call",
                       "href": "#request"
                     },
@@ -1501,7 +1510,12 @@
         "category": "@phones",
         "price_rial": 125000000,
         "in_stock": true,
-        "photos": [],
+        "photos": [
+          {
+            "image": "media/g0.jpg",
+            "alt": "نقاشی یک گوشی نو"
+          }
+        ],
         "description": "گوشی اقتصادی با صفحه‌نمایش امولد و شارژ سریع ۳۳ وات.",
         "attributes": [
           {
@@ -1542,7 +1556,12 @@
         "category": "@phones",
         "price_rial": 225000000,
         "in_stock": true,
-        "photos": [],
+        "photos": [
+          {
+            "image": "media/g0.jpg",
+            "alt": "نقاشی یک گوشی نو"
+          }
+        ],
         "description": "پردازندهٔ پرقدرت برای بازی و صفحه‌نمایش ۱۲۰ هرتزی.",
         "attributes": [
           {

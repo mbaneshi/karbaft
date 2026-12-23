@@ -10,6 +10,8 @@ export interface McpKey {
 	last_used_at: string | null;
 	/** The record types the key is limited to; absent or null for no limit. */
 	types?: string[] | null;
+	/** The calls a key for programs may make; absent or null for an assistant key. */
+	api?: string[] | null;
 }
 
 /** A new key: `key` is returned this once and never again. */
@@ -33,3 +35,15 @@ export const createMcpKey = (label: string, types?: string[]) =>
 	runCommand<NewMcpKey>('mcp.key.create', types ? { label, types } : { label });
 export const revokeMcpKey = (id: string) => runCommand<{ revoked: boolean }>('mcp.key.revoke', { id });
 export const mcpTypes = () => request<{ items: McpType[] }>('GET', '/v1/mcp/types');
+
+/** One call a key for programs can be given; `waits`: it waits for the owner's approval. */
+export interface ApiName {
+	name: string;
+	label: string;
+	waits: boolean;
+}
+
+export const apiNames = () => request<{ items: ApiName[] }>('GET', '/v1/api/names');
+
+/** A key for programs: exactly these calls, over plain HTTP. */
+export const createApiKey = (label: string, api: string[]) => runCommand<NewMcpKey>('mcp.key.create', { label, api });

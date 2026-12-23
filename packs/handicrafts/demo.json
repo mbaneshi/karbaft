@@ -70,6 +70,430 @@
       }
     },
     {
+      "type": "shop_product",
+      "key": "bowl-turquoise",
+      "data": {
+        "name": "کاسهٔ سفالی لعاب‌دار فیروزه‌ای",
+        "slug": "bowl-turquoise",
+        "code": "HC-P-01",
+        "category": "@pottery",
+        "price_rial": 18000000,
+        "in_stock": true,
+        "photos": [
+          {
+            "image": "media/bowl-turquoise-1.webp",
+            "alt": "کاسهٔ سفالی لعاب‌دار فیروزه‌ای، نمای کنار"
+          },
+          {
+            "image": "media/bowl-turquoise-2.webp",
+            "alt": "کاسهٔ سفالی لعاب‌دار فیروزه‌ای، نمای بالا"
+          }
+        ],
+        "description": "کاسهٔ چرخ‌کاری با لعاب فیروزه‌ای، مناسب سرو و دکور.",
+        "attributes": [
+          {
+            "key": "technique",
+            "value": "چرخ‌کاری"
+          },
+          {
+            "key": "height",
+            "value": "9"
+          },
+          {
+            "key": "glaze",
+            "value": "فیروزه‌ای"
+          }
+        ],
+        "published": true
+      }
+    },
+    {
+      "type": "shop_product",
+      "key": "vase-handmade",
+      "data": {
+        "name": "گلدان سفالی دست‌ساز",
+        "slug": "vase-handmade",
+        "code": "HC-P-02",
+        "category": "@pottery",
+        "price_rial": 32000000,
+        "in_stock": true,
+        "photos": [
+          {
+            "image": "media/vase-handmade-1.webp",
+            "alt": "گلدان سفالی دست‌ساز، گلدان"
+          },
+          {
+            "image": "media/vase-handmade-2.webp",
+            "alt": "گلدان سفالی دست‌ساز، گلدان با شاخهٔ گل"
+          }
+        ],
+        "description": "گلدان دست‌ساز با نقش ساده، بدون لعاب داخلی.",
+        "attributes": [
+          {
+            "key": "technique",
+            "value": "دست‌ساز"
+          },
+          {
+            "key": "height",
+            "value": "28"
+          }
+        ],
+        "published": true
+      }
+    },
+    {
+      "type": "shop_product",
+      "key": "cup-set-2",
+      "data": {
+        "name": "ست فنجان سفالی دو نفره",
+        "slug": "cup-set-2",
+        "code": "HC-P-03",
+        "category": "@pottery",
+        "price_rial": 24000000,
+        "in_stock": true,
+        "photos": [
+          {
+            "image": "media/cup-set-2-1.webp",
+            "alt": "ست فنجان سفالی دو نفره، دو فنجان با نعلبکی"
+          },
+          {
+            "image": "media/cup-set-2-2.webp",
+            "alt": "ست فنجان سفالی دو نفره، یک فنجان از نزدیک"
+          }
+        ],
+        "description": "دو فنجان و نعلبکی با لعاب کرم.",
+        "attributes": [
+          {
+            "key": "technique",
+            "value": "چرخ‌کاری"
+          },
+          {
+            "key": "height",
+            "value": "8"
+          },
+          {
+            "key": "glaze",
+            "value": "کرم"
+          }
+        ],
+        "published": true
+      }
+    },
+    {
+      "type": "shop_product",
+      "key": "wall-plate",
+      "data": {
+        "name": "بشقاب دیواری نقاشی‌شده",
+        "slug": "wall-plate",
+        "code": "HC-P-04",
+        "category": "@pottery",
+        "price_rial": 45000000,
+        "in_stock": true,
+        "photos": [
+          {
+            "image": "media/wall-plate-1.webp",
+            "alt": "بشقاب دیواری نقاشی‌شده، بشقاب دیواری"
+          },
+          {
+            "image": "media/wall-plate-2.webp",
+            "alt": "بشقاب دیواری نقاشی‌شده، نقش بشقاب از نزدیک"
+          }
+        ],
+        "description": "بشقاب دیواری با نقش گل و مرغ.",
+        "attributes": [
+          {
+            "key": "technique",
+            "value": "قالبی"
+          },
+          {
+            "key": "height",
+            "value": "30"
+          },
+          {
+            "key": "glaze",
+            "value": "چندرنگ"
+          }
+        ],
+        "published": true
+      }
+    },
+    {
+      "type": "shop_product",
+      "key": "kilim-1x15",
+      "data": {
+        "name": "گلیم دستباف ۱ در ۱٫۵ متر",
+        "slug": "kilim-1x15",
+        "code": "HC-T-01",
+        "category": "@textile",
+        "price_rial": 120000000,
+        "in_stock": true,
+        "photos": [
+          {
+            "image": "media/kilim-1x15-1.webp",
+            "alt": "گلیم دستباف ۱ در ۱٫۵ متر، گلیم کامل"
+          },
+          {
+            "image": "media/kilim-1x15-2.webp",
+            "alt": "گلیم دستباف ۱ در ۱٫۵ متر، بافت گلیم از نزدیک"
+          }
+        ],
+        "description": "گلیم پشمی با رنگ گیاهی و نقش عشایری.",
+        "attributes": [
+          {
+            "key": "material",
+            "value": "پشم"
+          },
+          {
+            "key": "size",
+            "value": "۱ × ۱٫۵ متر"
+          },
+          {
+            "key": "dye",
+            "value": "گیاهی"
+          }
+        ],
+        "published": true
+      }
+    },
+    {
+      "type": "shop_product",
+      "key": "termeh-table",
+      "data": {
+        "name": "رومیزی ترمه",
+        "slug": "termeh-table",
+        "code": "HC-T-02",
+        "category": "@textile",
+        "price_rial": 68000000,
+        "in_stock": true,
+        "photos": [
+          {
+            "image": "media/termeh-table-1.webp",
+            "alt": "رومیزی ترمه، رومیزی کامل"
+          },
+          {
+            "image": "media/termeh-table-2.webp",
+            "alt": "رومیزی ترمه، نقش ترمه از نزدیک"
+          }
+        ],
+        "description": "رومیزی ترمه با حاشیهٔ دوخته.",
+        "attributes": [
+          {
+            "key": "material",
+            "value": "ابریشم"
+          },
+          {
+            "key": "size",
+            "value": "۱ × ۱ متر"
+          }
+        ],
+        "published": true
+      }
+    },
+    {
+      "type": "shop_product",
+      "key": "jajim-cushion",
+      "data": {
+        "name": "کوسن جاجیم",
+        "slug": "jajim-cushion",
+        "code": "HC-T-03",
+        "category": "@textile",
+        "price_rial": 21000000,
+        "in_stock": true,
+        "photos": [
+          {
+            "image": "media/jajim-cushion-1.webp",
+            "alt": "کوسن جاجیم، کوسن از رو"
+          },
+          {
+            "image": "media/jajim-cushion-2.webp",
+            "alt": "کوسن جاجیم، کوسن از کنار"
+          }
+        ],
+        "description": "روکش کوسن از جاجیم دستباف.",
+        "attributes": [
+          {
+            "key": "material",
+            "value": "پشم"
+          },
+          {
+            "key": "size",
+            "value": "۴۵ × ۴۵ سانتی‌متر"
+          },
+          {
+            "key": "dye",
+            "value": "گیاهی"
+          }
+        ],
+        "published": true
+      }
+    },
+    {
+      "type": "shop_product",
+      "key": "necklace-turquoise",
+      "data": {
+        "name": "گردنبند نقره با فیروزه",
+        "slug": "necklace-turquoise",
+        "code": "HC-J-01",
+        "category": "@jewelry",
+        "price_rial": 54000000,
+        "in_stock": true,
+        "photos": [
+          {
+            "image": "media/necklace-turquoise-1.webp",
+            "alt": "گردنبند نقره با فیروزه، گردنبند با زنجیر"
+          },
+          {
+            "image": "media/necklace-turquoise-2.webp",
+            "alt": "گردنبند نقره با فیروزه، آویز از نزدیک"
+          }
+        ],
+        "description": "گردنبند نقرهٔ دست‌ساز با فیروزهٔ نیشابور.",
+        "attributes": [
+          {
+            "key": "metal",
+            "value": "نقره"
+          },
+          {
+            "key": "stone",
+            "value": "فیروزه"
+          }
+        ],
+        "published": true
+      }
+    },
+    {
+      "type": "shop_product",
+      "key": "bracelet-copper",
+      "data": {
+        "name": "دستبند مسی قلمزنی",
+        "slug": "bracelet-copper",
+        "code": "HC-J-02",
+        "category": "@jewelry",
+        "price_rial": 16000000,
+        "in_stock": true,
+        "photos": [
+          {
+            "image": "media/bracelet-copper-1.webp",
+            "alt": "دستبند مسی قلمزنی، دستبند"
+          },
+          {
+            "image": "media/bracelet-copper-2.webp",
+            "alt": "دستبند مسی قلمزنی، قلمزنی از نزدیک"
+          }
+        ],
+        "description": "دستبند مسی با قلمزنی نقش اسلیمی.",
+        "attributes": [
+          {
+            "key": "metal",
+            "value": "مس"
+          }
+        ],
+        "published": true
+      }
+    },
+    {
+      "type": "shop_product",
+      "key": "earrings-agate",
+      "data": {
+        "name": "گوشوارهٔ نقره با عقیق",
+        "slug": "earrings-agate",
+        "code": "HC-J-03",
+        "category": "@jewelry",
+        "price_rial": 29000000,
+        "in_stock": true,
+        "photos": [
+          {
+            "image": "media/earrings-agate-1.webp",
+            "alt": "گوشوارهٔ نقره با عقیق، یک جفت گوشواره"
+          },
+          {
+            "image": "media/earrings-agate-2.webp",
+            "alt": "گوشوارهٔ نقره با عقیق، یک گوشواره از نزدیک"
+          }
+        ],
+        "description": "گوشوارهٔ نقره با عقیق قرمز.",
+        "attributes": [
+          {
+            "key": "metal",
+            "value": "نقره"
+          },
+          {
+            "key": "stone",
+            "value": "عقیق"
+          }
+        ],
+        "published": true
+      }
+    },
+    {
+      "type": "shop_product",
+      "key": "tile-star",
+      "data": {
+        "name": "کاشی دست‌ساز نقش ستاره",
+        "slug": "tile-star",
+        "code": "HC-P-05",
+        "category": "@pottery",
+        "price_rial": 9500000,
+        "in_stock": true,
+        "photos": [
+          {
+            "image": "media/tile-star-1.webp",
+            "alt": "کاشی دست‌ساز نقش ستاره، یک کاشی"
+          },
+          {
+            "image": "media/tile-star-2.webp",
+            "alt": "کاشی دست‌ساز نقش ستاره، چهار کاشی کنار هم"
+          }
+        ],
+        "description": "کاشی لعاب‌دار با نقش ستارهٔ هشت‌پر، برای دیوار یا زیرلیوانی.",
+        "attributes": [
+          {
+            "key": "technique",
+            "value": "قالبی"
+          },
+          {
+            "key": "glaze",
+            "value": "هفت‌رنگ"
+          }
+        ],
+        "published": true
+      }
+    },
+    {
+      "type": "shop_product",
+      "key": "ring-turquoise",
+      "data": {
+        "name": "انگشتر نقره با فیروزه",
+        "slug": "ring-turquoise",
+        "code": "HC-J-04",
+        "category": "@jewelry",
+        "price_rial": 38000000,
+        "in_stock": true,
+        "photos": [
+          {
+            "image": "media/ring-turquoise-1.webp",
+            "alt": "انگشتر نقره با فیروزه، انگشتر"
+          },
+          {
+            "image": "media/ring-turquoise-2.webp",
+            "alt": "انگشتر نقره با فیروزه، نگین از نزدیک"
+          }
+        ],
+        "description": "انگشتر نقرهٔ دست‌ساز با نگین فیروزه.",
+        "attributes": [
+          {
+            "key": "metal",
+            "value": "نقره"
+          },
+          {
+            "key": "stone",
+            "value": "فیروزه"
+          }
+        ],
+        "published": true
+      }
+    },
+    {
       "type": "lead",
       "key": "demo-lead-1",
       "data": {

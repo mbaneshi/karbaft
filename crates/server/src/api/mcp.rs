@@ -19,7 +19,9 @@
 //!
 //! [`Proposals::submit`]: karb_core::proposal::Proposals::submit
 
-use crate::{api::auth::CurrentUser, app::AppState, forms::RateLimiter, problem::Problem};
+use crate::{
+    api::auth::CurrentUser, api::partial, app::AppState, forms::RateLimiter, problem::Problem,
+};
 use axum::{
     Json, Router,
     extract::{FromRequestParts, State, rejection::JsonRejection},
@@ -67,12 +69,15 @@ pub fn limiter() -> RateLimiter {
 /// The person behind `Authorization: Bearer <access key>`, with the key's
 /// id and label. Any failure is a bare 401: the answer never says whether a
 /// key existed, expired or was revoked.
+#[derive(Clone)]
 pub struct McpCaller {
-    user: User,
-    key_id: String,
-    label: String,
+    pub(crate) user: User,
+    pub(crate) key_id: String,
+    pub(crate) label: String,
     /// The record types the key is limited to; `None` for no limit.
     types: Option<Vec<String>>,
+    /// The commands a key for programs may call over plain HTTP.
+    pub(crate) api: Vec<String>,
 }
 
 fn unauthorized() -> Response {
@@ -113,6 +118,7 @@ impl FromRequestParts<AppState> for McpCaller {
                 key_id: key.key_id,
                 label: key.label,
                 types: key.types,
+                api: key.api,
             }),
             Ok(_) => Err(unauthorized()),
             Err(e) => {
@@ -126,7 +132,7 @@ impl FromRequestParts<AppState> for McpCaller {
 /// The commands this door offers `agent`: what records opted in to, of
 /// those only what the agent's person may run, and of those only the record
 /// types the key is limited to (`types`; `None` for no limit).
-fn offered(state: &AppState, agent: &Actor, types: Option<&[String]>) -> Vec<Value> {
+pub(crate) fn offered(state: &AppState, agent: &Actor, types: Option<&[String]>) -> Vec<Value> {
     let within = |type_: &str| types.is_none_or(|t| t.iter().any(|x| x == type_));
     let mut names = BTreeSet::new();
     for def in state.modules.agent_readable() {
@@ -228,8 +234,10 @@ async fn handle(
         _ => return StatusCode::ACCEPTED.into_response(),
     };
     let now = state.clock.now();
-    if let Some(wait) = state.mcp_limits.retry_after(&caller.key_id, now) {
-        let secs = wait.num_seconds().max(1).to_string();
+    // One step under one lock: calls at the same moment cannot all pass.
+    if !state.mcp_limits.allow(&caller.key_id, now) {
+        let wait = state.mcp_limits.retry_after(&caller.key_id, now);
+        let secs = wait.map_or(1, |w| w.num_seconds().max(1)).to_string();
         return (
             [(
                 header::RETRY_AFTER,
@@ -239,7 +247,6 @@ async fn handle(
         )
             .into_response();
     }
-    state.mcp_limits.record(&caller.key_id, now);
     let params = obj.get("params").cloned().unwrap_or(Value::Null);
     let agent = Actor::agent_for(&caller.user);
     match method {
@@ -269,7 +276,8 @@ fn initialize(params: &Value) -> Value {
         "capabilities": {"tools": {}},
         "serverInfo": {"name": "karb", "version": env!("KARB_VERSION")},
         "instructions": "You work for the owner of this site, as their agent. \
-            Reads return only the fields the site lets an agent see. A change is never \
+            Reads return only the fields the site lets an agent see. An update takes \
+            the id, the version and only the fields to change. A change is never \
             applied directly: it becomes a proposal that the owner approves or rejects in \
             the site's inbox, and the tool result gives you its id. Tell the owner to \
             look in their inbox; do not say a change was made until they approve it.",
@@ -277,8 +285,15 @@ fn initialize(params: &Value) -> Value {
 }
 
 fn tools(state: &AppState, agent: &Actor, types: Option<&[String]>) -> Vec<Value> {
-    let list = Value::Array(offered(state, agent, types));
-    command_tools(&list)
+    let mut list = offered(state, agent, types);
+    for c in &mut list {
+        let Some(name) = c["name"].as_str().map(str::to_owned) else {
+            continue;
+        };
+        let schema = c["input_schema"].take();
+        c["input_schema"] = partial::door_schema(state, &name, schema);
+    }
+    command_tools(&Value::Array(list))
         .into_iter()
         .map(|t| {
             json!({
@@ -329,8 +344,12 @@ async fn call(
         summary: &summary,
         provenance: Provenance::Untrusted,
     };
+    let whole = match partial::fill(state, &command, input.clone()).await {
+        Ok(whole) => whole,
+        Err(e) => return Ok(refused(&e)),
+    };
     Ok(
-        match state.proposals.submit(&ctx, &command, input, why).await {
+        match state.proposals.submit(&ctx, &command, whole, why).await {
             Ok(Submitted::Ran(value)) => {
                 let mut result = json!({
                     "content": [{"type": "text", "text": value.to_string()}],
@@ -341,15 +360,25 @@ async fn call(
                 }
                 result
             }
-            Ok(Submitted::Proposed(id)) => json!({
-                "content": [{"type": "text", "text": format!(
+            Ok(Submitted::Proposed(id)) => {
+                let mut said = format!(
                     "Nothing was changed. This change needs the owner's approval and now \
                      waits in the site's inbox as proposal {id}."
-                )}],
-                "structuredContent": {"status": "proposed", "proposal_id": id},
-                "isError": false,
-            }),
-            Err(e) => refused(&e),
+                );
+                let mut content = json!({"status": "proposed", "proposal_id": id});
+                if let Some(kept) = partial::kept(state, &command, &input) {
+                    if !kept.is_empty() {
+                        said = format!("{said} Kept as they are: {}.", kept.join(", "));
+                    }
+                    content["kept"] = kept.into();
+                }
+                json!({
+                    "content": [{"type": "text", "text": said}],
+                    "structuredContent": content,
+                    "isError": false,
+                })
+            }
+            Err(e) => refused(&partial::guard(state, &command, &input, e)),
         },
     )
 }

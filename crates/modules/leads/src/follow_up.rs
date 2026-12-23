@@ -23,8 +23,9 @@
 use crate::{Lead, LeadStatus};
 use karb_core::sdk::{
     ActorKind, Audit, Autonomy, Command, CommandError, Ctx, Db, Entity, FieldErrors, Lane, Once,
-    SqliteConnection, SubscriptionDecl, Value, async_trait, at, json, outbox, sqlx,
+    SqliteConnection, SubscriptionDecl, Value, async_trait, at, json, normalize_ir_mobile, sqlx,
 };
+use karb_module_crm::direct;
 use schemars::JsonSchema;
 use serde::Deserialize;
 
@@ -35,6 +36,16 @@ pub const MAX_BODY: usize = 268;
 /// How long a lead waits for a person before a follow-up is drafted.
 const WAIT: std::time::Duration = std::time::Duration::from_secs(24 * 3600);
 const MODULE: &str = "leads";
+
+/// The leads a follow-up was asked for, one row each: when the module asked
+/// the engine for the run, and when the message was queued. A message is
+/// accepted only for a lead in this table, once. No personal data.
+pub(crate) const SETUP: &str = "
+    CREATE TABLE IF NOT EXISTS leads_follow_up (
+        lead TEXT PRIMARY KEY,
+        asked_at TEXT NOT NULL,
+        sent_at TEXT
+    );";
 
 pub(crate) const SUBSCRIPTION: SubscriptionDecl = SubscriptionDecl {
     name: "leads.follow_up",
@@ -82,6 +93,59 @@ fn settled(lead: Option<&Lead>) -> Option<&'static str> {
     }
 }
 
+/// A follow-up is one per phone number, not one per request. Another request
+/// from the same number that was answered, won or lost, or that already got
+/// a follow-up, settles this one too.
+async fn number_settled(
+    conn: &mut SqliteConnection,
+    id: &str,
+    phone: &str,
+) -> Result<Option<&'static str>, CommandError> {
+    let Some(mobile) = normalize_ir_mobile(phone) else {
+        return Ok(None);
+    };
+    // Stored forms differ (+98, spaces): narrow by the last ten digits, then
+    // compare the normal form.
+    let tail = &mobile[mobile.len().saturating_sub(10)..];
+    let rows: Vec<(String, Option<String>)> = sqlx::query_as(
+        "SELECT l.data, f.sent_at FROM leads_lead l
+         LEFT JOIN leads_follow_up f ON f.lead = l.id
+         WHERE l.id != ?1
+           AND replace(replace(COALESCE(json_extract(l.data, '$.phone'), ''), ' ', ''), '-', '')
+               LIKE '%' || ?2",
+    )
+    .bind(id)
+    .bind(tail)
+    .fetch_all(conn)
+    .await
+    .map_err(other)?;
+    for (data, sent_at) in rows {
+        let lead: Lead = serde_json::from_str(&data).map_err(other)?;
+        if normalize_ir_mobile(&lead.phone).as_deref() != Some(mobile.as_str()) {
+            continue;
+        }
+        if lead.status != LeadStatus::New || sent_at.is_some() {
+            return Ok(Some("answered"));
+        }
+    }
+    Ok(None)
+}
+
+/// A message is not queued this close to the quiet hours: it is delivered a
+/// little after the approval, not at it.
+const QUIET_MARGIN: std::time::Duration = std::time::Duration::from_secs(10 * 60);
+
+/// Whether the quiet hours begin within [`QUIET_MARGIN`].
+async fn quiet_soon(
+    conn: &mut SqliteConnection,
+    ctx: &Ctx,
+    phone: &str,
+    body: &str,
+) -> Result<bool, CommandError> {
+    let soon = ctx.clock.now() + QUIET_MARGIN;
+    Ok(direct::check_sms(conn, soon, phone, body).await? == Err("quiet_hours"))
+}
+
 /// What a subscription hands its command.
 #[derive(Debug, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
@@ -117,10 +181,16 @@ impl Command for Due {
         if let Some(why) = settled(lead.as_ref().map(|(l, _)| l)) {
             return skipped(why);
         }
+        if let Some((l, _)) = &lead
+            && let Some(why) = number_settled(tx.conn(), id, &l.phone).await?
+        {
+            return skipped(why);
+        }
         // The engine keeps one run per (workflow, key): a second ask for the
         // same lead returns that run.
-        let run =
-            json!({ "workflow": WORKFLOW, "input": { "id": id }, "key": format!("lead:{id}") });
+        // A site whose engine does not hold the workflow is skipped, not failed.
+        let run = json!({ "workflow": WORKFLOW, "input": { "id": id },
+                          "key": format!("lead:{id}"), "missing_ok": true });
         at(
             tx.conn(),
             ctx,
@@ -132,13 +202,19 @@ impl Command for Due {
                 perms: &["engine:run"],
                 at: ctx.clock.now(),
                 lane: Lane::Default,
-                // One try: a site whose engine does not hold this workflow
-                // answers the same each time.
-                attempts: 1,
+                // The run's key makes a second try safe: it returns the
+                // run the first one started.
+                attempts: 3,
             },
         )
         .await
         .map_err(other)?;
+        sqlx::query("INSERT OR IGNORE INTO leads_follow_up (lead, asked_at) VALUES (?, ?)")
+            .bind(id)
+            .bind(ctx.clock.now().to_rfc3339())
+            .execute(tx.conn())
+            .await
+            .map_err(other)?;
         tx.audit(
             ctx,
             Audit {
@@ -177,7 +253,13 @@ impl Command for Check {
         no_visitors(ctx, Self::NAME)?;
         let mut read = self.db.read().await?;
         let lead = load(read.conn(), &input.id).await?;
-        Ok(json!({ "waiting": settled(lead.as_ref().map(|(l, _)| l)).is_none() }))
+        let mut waiting = settled(lead.as_ref().map(|(l, _)| l)).is_none();
+        if waiting && let Some((l, _)) = &lead {
+            waiting = number_settled(read.conn(), &input.id, &l.phone)
+                .await?
+                .is_none();
+        }
+        Ok(json!({ "waiting": waiting }))
     }
 }
 
@@ -197,7 +279,7 @@ pub struct Send {
 #[async_trait]
 impl Command for Send {
     const NAME: &'static str = "lead.followup.send";
-    const DESCRIPTION: &'static str = "Send one short follow-up message by SMS to a lead that nobody has answered yet, and mark the lead as contacted. An assistant's call is not sent: it waits in the owner's inbox for approval. Refused for a lead that was answered, is gone, or whose form had no consent tick.";
+    const DESCRIPTION: &'static str = "Send one short follow-up message by SMS to a lead that nobody has answered yet, and mark the lead as contacted. An assistant's call is not sent: it waits in the owner's inbox for approval. Refused for a lead that was answered, is gone, has no follow-up asked for it, or whose form had no consent tick; for a text with a link, a long number or no Persian; and whenever the outreach rules (quiet hours, daily cap, opt-out line, do-not-contact) hold it back.";
     const PERMISSION: &'static str = "lead:write";
     const AUTONOMY: Autonomy = Autonomy::Ask;
     type Input = SendInput;
@@ -214,7 +296,18 @@ impl Command for Send {
         let body = sendable(&input.body)?;
         let mut tx = self.db.write(Self::NAME).await?;
         let (mut lead, version) = waiting(tx.conn(), &input.id).await?;
-        outbox::enqueue(tx.conn(), ctx, "sms", &lead.phone, body)
+        if quiet_soon(tx.conn(), ctx, &lead.phone, body).await? {
+            return Err(held("quiet_hours"));
+        }
+        // The one outreach path: quiet hours, the daily cap, the opt-out
+        // line and do-not-contact are the CRM's, and this send counts there.
+        if let Err(code) = direct::send_sms(tx.conn(), ctx, MODULE, &lead.phone, body).await? {
+            return Err(held(code));
+        }
+        sqlx::query("UPDATE leads_follow_up SET sent_at = ? WHERE lead = ?")
+            .bind(ctx.clock.now().to_rfc3339())
+            .bind(&input.id)
+            .execute(tx.conn())
             .await
             .map_err(other)?;
         lead.status = LeadStatus::Contacted;
@@ -241,17 +334,40 @@ impl Command for Send {
         let body = sendable(&input.body)?;
         let mut read = self.db.read().await?;
         let (lead, _) = waiting(read.conn(), &input.id).await?;
+        // What approving now would answer. A message the outreach rules
+        // hold back is still shown, with the rule's code: the hour passes
+        // and the owner can approve then.
+        let mut checked =
+            direct::check_sms(read.conn(), ctx.clock.now(), &lead.phone, body).await?;
+        if checked.is_ok() && quiet_soon(read.conn(), ctx, &lead.phone, body).await? {
+            checked = Err("quiet_hours");
+        }
         let mut to = json!({ "page": lead.page });
         if ctx.actor.kind == ActorKind::Human {
             to["name"] = json!(lead.name);
         }
-        Ok(Some(json!({
+        let mut preview = json!({
             "before": { "status": "new" },
             "after": { "status": "contacted" },
             "sms": { "to": to, "characters": body.chars().count() },
-        })))
+        });
+        match checked {
+            Ok(text) => preview["sms"]["characters"] = json!(text.chars().count()),
+            Err(code) => preview["held"] = json!(code),
+        }
+        Ok(Some(preview))
     }
 }
+
+/// A send the outreach rules hold back, by their own code (`quiet_hours`,
+/// `cap_daily`, `do_not_contact`, `optout_missing`, ...). Nothing was
+/// queued and the lead is unchanged: it can be approved again later.
+fn held(code: &'static str) -> CommandError {
+    refuse(code, "the outreach rules do not allow this message now")
+}
+
+/// Endings that make a word an address even without a scheme.
+const LINK_ENDINGS: [&str; 5] = [".ir", ".com", ".net", ".org", ".io"];
 
 /// The message, trimmed, if it may be sent.
 fn sendable(body: &str) -> Result<&str, CommandError> {
@@ -262,14 +378,68 @@ fn sendable(body: &str) -> Result<&str, CommandError> {
             &format!("the message is 1 to {MAX_BODY} characters"),
         ));
     }
+    // Plain text only: a line break is the one control character an SMS takes.
+    if body.chars().any(|c| c.is_control() && c != '\n') {
+        return Err(refuse(
+            "body_control",
+            "the message holds a control character",
+        ));
+    }
+    // No address to follow: the business did not write this text itself.
+    let lower = body.to_lowercase();
+    let has_address = ["://", "www.", "t.me/", "wa.me/", "@"]
+        .iter()
+        .any(|mark| lower.contains(mark))
+        || lower.split(|c: char| c.is_whitespace()).any(|word| {
+            LINK_ENDINGS.iter().any(|end| {
+                word.trim_end_matches(|c: char| !c.is_ascii_alphanumeric())
+                    .ends_with(end)
+                    || word.contains(&format!("{end}/"))
+            })
+        });
+    if has_address {
+        return Err(refuse(
+            "body_link",
+            "the message holds a link or an address",
+        ));
+    }
+    // Written for the site's visitors: a text with no Persian letter is not it.
+    if !body.chars().any(|c| ('\u{0621}'..='\u{06CC}').contains(&c)) {
+        return Err(refuse("body_language", "the message is not in Persian"));
+    }
+    // A long run of digits is a number to call or pay to that nobody checked.
+    let mut run = 0;
+    for c in body.chars() {
+        run = if c.is_numeric() { run + 1 } else { 0 };
+        if run >= 5 {
+            return Err(refuse("body_number", "the message holds a long number"));
+        }
+    }
     Ok(body)
 }
 
 /// The lead and its row version, if it still waits for a follow-up.
 async fn waiting(conn: &mut SqliteConnection, id: &str) -> Result<(Lead, i64), CommandError> {
-    let lead = load(conn, id).await?;
+    let lead = load(&mut *conn, id).await?;
     match (settled(lead.as_ref().map(|(l, _)| l)), lead) {
-        (None, Some(lead)) => Ok(lead),
+        (None, Some(lead)) => {
+            // Only a lead the module itself asked a follow-up for, and once:
+            // a call cannot pick some other lead.
+            let asked: Option<(Option<String>,)> =
+                sqlx::query_as("SELECT sent_at FROM leads_follow_up WHERE lead = ?")
+                    .bind(id)
+                    .fetch_optional(&mut *conn)
+                    .await
+                    .map_err(other)?;
+            match asked {
+                None => Err(refuse("not_due", "no follow-up was asked for this lead")),
+                Some((Some(_),)) => Err(refuse("answered", "this lead was already answered")),
+                Some((None,)) => match number_settled(conn, id, &lead.0.phone).await? {
+                    None => Ok(lead),
+                    Some(_) => Err(refuse("answered", "this number was already answered")),
+                },
+            }
+        }
         (Some("answered"), _) => Err(refuse("answered", "this lead was already answered")),
         (Some("no_consent"), _) => {
             Err(refuse("no_consent", "this lead's form had no consent tick"))

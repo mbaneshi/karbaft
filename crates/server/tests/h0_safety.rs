@@ -584,6 +584,10 @@ async fn visitor_cannot_check_a_lead() {
 /// and a POST runs only the named entity's `.intake`. A new page fails
 /// `module_public_pages_are_reviewed` until it is added here with a reason.
 const REVIEWED_PUBLIC_PAGES: &[(&str, &str, Option<&str>, bool)] = &[
+    // The offer of a deal: only a ready, in-date one, by its 32-character
+    // random address; noindex, not stored, no referrer. Its button posts the
+    // address and nothing else, and records an interest once.
+    ("crm", "/proposal/{token}", Some("crm_offer_reply"), true),
     // The shop's catalogue: published categories and products only.
     ("shop", "/products", None, cfg!(feature = "shop")),
     // One published product; the request form runs `shop_request.intake`.
@@ -654,6 +658,17 @@ async fn module_public_pages_are_reviewed() {
 /// visitor. A new source fails `public_sources_are_reviewed` until it is
 /// added here with a reason.
 const REVIEWED_PUBLIC_SOURCES: &[(&str, &str, &str, &[&str], bool)] = &[
+    // Active services, bookable online or not (the section offers no booking):
+    // name, duration and the owner's price text, then price and duration as
+    // text made from them. The online payment amount stays private.
+    // A service is the business's own offer; it holds nothing about a person.
+    (
+        "appointments",
+        "appointments.services",
+        "service",
+        &["name", "duration_min", "price_text", "price", "duration"],
+        cfg!(feature = "appointments"),
+    ),
     // Published products of published categories; the same fields /products shows,
     // then four made from them on the server (stage 5e): the page address, the
     // first photo's address, the Toman text of the price, the out-of-stock note.

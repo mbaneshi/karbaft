@@ -202,6 +202,7 @@ async fn preview(
                 false,
                 Some(&theme),
                 site.as_ref(),
+                drafted.is_some(),
             )
             .await
         }

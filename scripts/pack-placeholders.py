@@ -78,9 +78,6 @@ SALON = [
 ]
 
 RESTAURANT = [
-    ("dish-1.webp", 1200, 800, "picture", "عکس غذای شما", "نمونهٔ ۱"),
-    ("dish-2.webp", 1200, 800, "picture", "عکس غذای شما", "نمونهٔ ۲"),
-    ("dish-3.webp", 1200, 800, "picture", "عکس غذای شما", "نمونهٔ ۳"),
     ("space-1.webp", 1200, 800, "picture", "عکس سالن شما", SAMPLE),
     ("space-2.webp", 1200, 800, "picture", "عکس تراس یا حیاط", SAMPLE),
     ("space-3.webp", 1200, 800, "picture", "عکس میز چیده‌شده", SAMPLE),

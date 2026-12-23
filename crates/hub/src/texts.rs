@@ -4,6 +4,7 @@
 //! only values interpolated are configured site ids and a validated review URL.
 
 use crate::site::SiteError;
+use karb_core::jalali::persian_digits;
 
 pub const WELCOME: &str = "سلام! برای اتصال به سایت خود، یک کد اتصال از پیشخوان سایت بگیرید و همین‌جا بفرستید.\nراهنما: /help";
 
@@ -87,6 +88,32 @@ pub fn changeset_proposed(review_url: Option<&str>) -> String {
     }
 }
 
+/// The answer was stopped half-way: that it is unfinished, and what it took
+/// from the wallet as far as the site could say.
+fn stopped(charged_rial: Option<u64>) -> String {
+    let cost = match charged_rial {
+        Some(0) => "برای این پیام چیزی از کیف پول کم نشد.".to_owned(),
+        Some(rial) => format!("برای این پیام {} ریال از کیف پول کم شد.", grouped(rial)),
+        None => "مبلغ کم‌شده از کیف پول را اینجا نمی‌توان گفت؛ آن را در پیشخوان ببینید.".to_owned(),
+    };
+    format!(
+        "مدیر سایت دستیار را وسط کار متوقف کرد و پاسخ شما کامل نشد. {cost} پس از راه‌اندازی دوباره، پیامتان را دوباره بفرستید."
+    )
+}
+
+/// `12000` as `۱۲٬۰۰۰`.
+fn grouped(n: u64) -> String {
+    let digits = n.to_string();
+    let mut out = String::new();
+    for (i, c) in digits.chars().enumerate() {
+        if i > 0 && (digits.len() - i).is_multiple_of(3) {
+            out.push('٬');
+        }
+        out.push(c);
+    }
+    persian_digits(&out)
+}
+
 /// One fixed message per site failure.
 pub fn site_error(e: SiteError) -> String {
     match e {
@@ -122,6 +149,7 @@ pub fn site_error(e: SiteError) -> String {
         SiteError::Paused => {
             "دستیار این سایت را مدیر سایت فعلاً متوقف کرده است. پس از راه‌اندازی دوباره، پیامتان را بفرستید."
         }
+        SiteError::Stopped { charged_rial } => return stopped(charged_rial),
         SiteError::Other => "مشکلی پیش آمد و پیام شما پردازش نشد. لطفاً دوباره امتحان کنید.",
     }
     .to_string()

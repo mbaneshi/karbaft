@@ -30,7 +30,7 @@ fn lock() -> MutexGuard<'static, ()> {
     g
 }
 
-const PAGE_TYPES: [&str; 26] = [
+const PAGE_TYPES: [&str; 30] = [
     "hero",
     "text",
     "cards",
@@ -48,13 +48,17 @@ const PAGE_TYPES: [&str; 26] = [
     "posts",
     "form",
     "booking",
+    "facts",
     "stack",
     "grid",
     "rail",
     "box",
+    "frame",
+    "stage",
     "heading",
     "button",
     "divider",
+    "icon",
     "drawing",
     "paragraph",
 ];
@@ -115,7 +119,7 @@ impl Drop for Restore {
 /// Takes the base catalogue out, runs `f`, and puts the same one back.
 fn without_base(f: impl FnOnce()) {
     let _restore = Restore(Some(kernel_like()));
-    assert_eq!(uninstall(), 26);
+    assert_eq!(uninstall(), 30);
     f();
 }
 
@@ -138,7 +142,7 @@ fn the_crate_installs_what_the_kernel_had() {
     let page: Vec<&str> = builtin_blocks().iter().map(|b| b.type_).collect();
     assert_eq!(page, PAGE_TYPES);
     let variants: usize = builtin_blocks().iter().map(|b| b.variants.len()).sum();
-    assert_eq!(variants, 51);
+    assert_eq!(variants, 58);
     assert_eq!(
         catalogue_groups(),
         [
@@ -158,7 +162,7 @@ fn install_twice_is_a_no_op() {
     let _g = lock();
     karb_module_blocks::install();
     karb_module_blocks::install();
-    assert_eq!(builtin_blocks().len(), 26);
+    assert_eq!(builtin_blocks().len(), 30);
 }
 
 #[test]
@@ -325,7 +329,7 @@ fn uninstall_removes_the_base_and_keeps_the_rest() {
         assert!(block_errors("hero", &json!({"title": "x"})).is_none());
         assert!(block_errors("cat1_note", &json!({"text": "x"})).is_some());
     });
-    assert_eq!(builtin_blocks().len(), 26);
+    assert_eq!(builtin_blocks().len(), 30);
     assert_eq!(remove_module_blocks("cat1"), 1);
 }
 

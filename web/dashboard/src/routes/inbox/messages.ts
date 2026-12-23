@@ -35,6 +35,15 @@ export const INBOX = bilingual(
 		after: 'بعد',
 		empty_value: 'خالی',
 		previewUnavailable: 'پیش‌نمایش در دسترس نیست',
+		held: 'اگر اکنون تأیید کنید فرستاده نمی‌شود:',
+		heldWhy: {
+			quiet_hours: 'ساعت سکوت است یا نزدیک است.',
+			cap_daily: 'سقف پیام امروز پر شده است.',
+			do_not_contact: 'این شماره گفته است تماس نگیرید.',
+			optout_missing: 'خط لغو در تنظیمات پیام نوشته نشده است.',
+			needs_mobile: 'شمارهٔ موبایل معتبری ندارد.',
+			body_too_long: 'متن پیام بلند است.'
+		},
 		noChange: 'این پیشنهاد چیزی را عوض نمی‌کند.',
 		deletes: 'با تأیید، این مورد حذف می‌شود.',
 		record: 'مورد',
