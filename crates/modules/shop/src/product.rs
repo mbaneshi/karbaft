@@ -2,7 +2,7 @@
 //! whole rials, photos and the values of its category's attributes.
 
 use crate::attributes::AttrValue;
-use karb_core::sdk::{Entity, Value};
+use karb_core::sdk::{Entity, PublicRule, Value};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
@@ -103,6 +103,18 @@ impl Entity for Product {
     const LABEL: &'static str = "کالا";
     const LABEL_PLURAL: &'static str = "کالاها";
     const TITLE_FIELD: &'static str = "name";
+    const PUBLIC: Option<PublicRule> = Some(PublicRule {
+        flag: Some("published"),
+        through: &["category"],
+        fields: &[
+            "category",
+            "code",
+            "description",
+            "in_stock",
+            "name",
+            "price_rial",
+        ],
+    });
     /// The assistant may propose a new or changed product; the owner decides.
     const AGENT_PROPOSES: bool = true;
     /// Not personal data, so values may be logged (K6).

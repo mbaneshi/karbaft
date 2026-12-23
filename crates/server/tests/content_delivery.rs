@@ -1,0 +1,72 @@
+//! A channel send makes its call once, and ends as the answer says.
+#![cfg(feature = "content")]
+
+use karb_core::auth::{Actor, ActorKind};
+use karb_core::capability::{Capabilities, FakeMessenger};
+use karb_core::config::Config;
+use karb_core::ctx::Ctx;
+use karb_core::module::Module;
+use karb_core::site::SiteModule;
+use karb_server::app::{AppState, build_app_with};
+use karb_server::content_deliver::deliver_once;
+use serde_json::{Value, json};
+use std::sync::Arc;
+use std::sync::atomic::Ordering;
+
+async fn run(state: &AppState, name: &str, input: Value) -> Value {
+    let ctx = Ctx::system(Actor {
+        sub: "owner".into(),
+        username: "owner".into(),
+        perms: vec!["*:*".into()],
+        kind: ActorKind::Human,
+    });
+    state.commands.run(&ctx, name, input).await.unwrap()
+}
+
+#[tokio::test]
+async fn each_send_is_called_once_and_ends_as_the_answer_says() {
+    let dir = tempfile::tempdir().unwrap();
+    let bale = Arc::new(FakeMessenger::default());
+    let mut modules: Vec<Box<dyn Module>> = vec![Box::new(SiteModule)];
+    modules.extend(karb_modules::all());
+    let caps = Capabilities::default().with_messenger(bale.clone());
+    // The tasks of the server call this too; this test turns them off by
+    // giving the server no messenger.
+    let (_, state) = build_app_with(
+        Config::minimal(dir.path()),
+        modules,
+        Capabilities::default(),
+    )
+    .await
+    .unwrap();
+    let mut versions = Vec::new();
+    for (slug, handle) in [("a", "777"), ("b", "0"), ("c", "777")] {
+        let post = json!({"slug": slug, "title": slug, "body": "متن", "published": true});
+        let out = run(&state, "post.create", json!({ "data": post })).await;
+        versions.push((out["id"].clone(), handle));
+    }
+    let channel = json!({"channel": "bale", "handle": "777", "voice": "", "enabled": true});
+    let created = run(&state, "channel_profile.create", json!({ "data": channel })).await;
+    let mut ends = Vec::new();
+    for (version, (post, handle)) in (1..).zip(versions) {
+        // "0" is a chat the fake refuses; `down` is an answer that never came.
+        let data = json!({"channel": "bale", "handle": handle, "voice": "", "enabled": true});
+        let input = json!({"id": created["id"], "data": data, "version": version});
+        run(&state, "channel_profile.update", input).await;
+        bale.down.store(ends.len() == 2, Ordering::SeqCst);
+        let send = json!({"post_id": post, "post_version": 1});
+        run(&state, "content.post.send", send).await;
+        assert!(deliver_once(&state, &caps).await.unwrap());
+        assert!(!deliver_once(&state, &caps).await.unwrap(), "no second try");
+        let list = run(&state, "content.publication.list", json!({"post_id": post})).await;
+        let channel_row = list["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|i| i["channel"] == "bale")
+            .unwrap();
+        ends.push(channel_row["state"].as_str().unwrap().to_owned());
+    }
+    assert_eq!(ends, ["sent", "refused", "unclear"]);
+    assert_eq!(bale.sent.lock().unwrap().len(), 1);
+}

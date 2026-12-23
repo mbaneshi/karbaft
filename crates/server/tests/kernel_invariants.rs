@@ -87,6 +87,10 @@ const UNDER_OWNER_EVENT: &[&str] = &["document", "document_version", "document_p
 /// `crm.stage_history`, `crm.payments`: the recorded changes and payments.
 /// `crm.first_contact.prepare`: a prepared message for a person, read-only.
 const READS: &[&str] = &[
+    #[cfg(feature = "content")]
+    "content.publication.list",
+    #[cfg(feature = "content")]
+    "content.draft.brief",
     "appointment.find_slots",
     "appointment.day",
     "appointment.hours.get",
@@ -389,6 +393,11 @@ fn engine_folder(data_dir: &std::path::Path) {
              per_run_usd = 0.1\nnode = \"hub\"\nreads_untrusted = false\nreads_sensitive = false\n",
         ),
         (
+            "workflows/content_post_product.toml",
+            "name = \"content_post_product\"\nrole = \"clerk\"\npack = \"k1\"\n\
+             [[steps]]\nkind = \"command\"\ncommand = \"job.list\"\n",
+        ),
+        (
             "workflows/k1.toml",
             "name = \"k1\"\nrole = \"clerk\"\npack = \"k1\"\n\
              [[steps]]\nkind = \"command\"\ncommand = \"job.list\"\n",
@@ -621,6 +630,10 @@ fn sample(type_: &str, n: u32) -> Value {
         "studio_composition" => json!({"title": format!("کاروسل {n}")}),
         // A piece version is never edited and a (type, version) is written
         // once: the same data for every `n`, so `update` saves it unchanged.
+        "channel_profile" => {
+            json!({"channel": "bale", "handle": format!("@k1_{n}"), "voice": "", "enabled": true})
+        }
+        "draft_request" => json!({"subject": format!("موضوع {n}"), "note": ""}),
         "composition" => json!({"type": "lib_k1_row", "version": 1, "label": "ردیف",
             "region": "page", "schema": {"type": "object", "additionalProperties": false,
                 "properties": {"title": {"type": "string", "maxLength": 80}}},
@@ -930,6 +943,31 @@ async fn file_proposal(w: &World, origin: &str, key: &str) {
 /// Does any setup `name` needs and returns an input on which it succeeds
 /// and writes. Panics for a command it does not know, so a new command
 /// cannot slip past these invariants.
+/// AI on, the writer's workflow on and a published product to write of.
+async fn writer_world(w: &World) {
+    run_owner(
+        w,
+        "settings.update",
+        json!({"group": "ai", "version": 0, "value": {"mode": "online"}}),
+    )
+    .await;
+    for sql in [
+        "INSERT INTO engine_workflow (name, enabled, owner_sub, set_at)
+         VALUES ('content_post_product', 1, 'owner-1', '2026-12-22T00:00:00Z')",
+        r#"INSERT INTO engine_step (run_id, step_no, kind, input_hash, provenance, output, status, started_at)
+         VALUES ('k1run', 1, 'tool', 'h', 'system', '{"items":[{"id":"k1p"}]}', 'done',
+                 '2026-12-22T00:00:00Z')"#,
+        r#"INSERT INTO shop_shop_category (id, data, version, search_key, created_at, updated_at)
+         VALUES ('k1c', '{"name":"c","published":true}', 1, '',
+                 '2026-12-21T00:00:00.000Z', '2026-12-21T00:00:00.000Z')"#,
+        r#"INSERT INTO shop_shop_product (id, data, version, search_key, created_at, updated_at)
+         VALUES ('k1p', '{"name":"کالا","category":"k1c","published":true}', 1, '',
+                 '2026-12-21T00:00:00.000Z', '2026-12-21T00:00:00.000Z')"#,
+    ] {
+        sqlx::query(sql).execute(&w.state.pool).await.unwrap();
+    }
+}
+
 async fn prepare(w: &World, name: &str) -> Value {
     match name {
         "settings.update" => json!({"group": "theme", "version": 0,
@@ -999,6 +1037,61 @@ async fn prepare(w: &World, name: &str) -> Value {
         "inbox.notice" => {
             file_proposal(w, "k1", "k1-key").await;
             json!({})
+        }
+        // Publishing by hand (#388): a channel and a published post.
+        "content.post.send" => {
+            create(w, "channel_profile").await;
+            json!({"post_id": content_post(w).await, "post_version": 1})
+        }
+        "content.publication.claim" | "content.publication.finish" => {
+            create(w, "channel_profile").await;
+            let send = json!({"post_id": content_post(w).await, "post_version": 1});
+            run_owner(w, "content.post.send", send).await;
+            if name == "content.publication.claim" {
+                json!({})
+            } else {
+                let next = run_owner(w, "content.publication.claim", json!({})).await;
+                json!({"id": next["next"]["id"], "ending": "sent"})
+            }
+        }
+        "content.publication.list" => json!({}),
+        // The writer's workflow is on and there is a published product to write of.
+        "content.draft.start" => {
+            writer_world(w).await;
+            json!({"product_id": "k1p"})
+        }
+        // A stored request told as its subscription tells it, the writer on.
+        "content.draft.run" => {
+            writer_world(w).await;
+            let id = run_owner(
+                w,
+                "draft_request.create",
+                json!({"data": {"subject": "کالا", "note": "", "product_id": "k1p"}}),
+            )
+            .await["id"]
+                .as_str()
+                .unwrap()
+                .to_owned();
+            json!({"entity_type": "draft_request", "entity_id": id,
+                   "event": "draft_request.created", "at": "2026-12-22T00:00:00.000Z"})
+        }
+        "content.draft.brief" => json!({"id": create(w, "draft_request").await}),
+        "content.post.publish_new" => {
+            writer_world(w).await;
+            json!({"title": "عنوان تازه", "body": "این متنی آزمایشی دربارهٔ کالا است. ".repeat(12),
+                   "sources": ["shop_product:k1p"]})
+        }
+        // A post that was created published, told as its subscription tells it.
+        "content.publication.record" => {
+            let id = content_post(w).await;
+            let at: String = sqlx::query_scalar(
+                "SELECT at FROM event_log WHERE entity_id = ? AND event = 'post.created'",
+            )
+            .bind(&id)
+            .fetch_one(&w.state.pool)
+            .await
+            .unwrap();
+            json!({"entity_type": "post", "entity_id": id, "event": "post.created", "at": at})
         }
         "appointment.find_slots" => json!({}),
         "appointment.day" => json!({"date": "2026-12-12"}),
@@ -1746,6 +1839,18 @@ async fn layout_on(w: &World) {
     .unwrap();
 }
 
+/// A published post of its own.
+async fn content_post(w: &World) -> String {
+    let data = json!({"slug": "k1-content", "title": "عنوان", "body": "متن", "published": true});
+    let out = w
+        .state
+        .commands
+        .run(&w.owner, "post.create", json!({ "data": data }))
+        .await
+        .unwrap();
+    out["id"].as_str().unwrap().to_owned()
+}
+
 /// The input of a generic entity command (`<type>.<verb>`), after its setup.
 async fn generic_input(w: &World, type_: &str, verb: &str) -> Value {
     match verb {
@@ -1886,6 +1991,20 @@ async fn command_names() -> Vec<String> {
     names
 }
 
+/// `content.post.publish_new` works only inside a writer's run (its sources
+/// must be ones the run read), so its fixture runs under that run's cause.
+/// `writer_world` stores the step the cause points at.
+const WRITER_CAUSE: &str = "engine:k1run:2";
+
+/// The owner as `name`'s fixture calls it.
+fn caller(w: &World, name: &str) -> Ctx {
+    let mut ctx = w.owner.clone();
+    if name == "content.post.publish_new" {
+        ctx.cause = Some(WRITER_CAUSE.to_owned());
+    }
+    ctx
+}
+
 /// What one successful run of `name` did.
 struct Run {
     business: BTreeSet<String>,
@@ -1899,7 +2018,7 @@ async fn run_ok(name: &str) -> Run {
     let input = prepare(&w, name).await;
     w.calls.take();
     let before = snapshot(&w.state.pool).await;
-    let out = w.state.commands.run(&w.owner, name, input).await;
+    let out = w.state.commands.run(&caller(&w, name), name, input).await;
     assert!(out.is_ok(), "{name}: the fixture must succeed: {out:?}");
     let after = snapshot(&w.state.pool).await;
     Run {
@@ -1920,12 +2039,20 @@ struct CauseRun {
     causes: Vec<Option<String>>,
 }
 
-/// Like `run_ok`, but the owner's context carries `probe:<name>` as its cause.
+/// The cause the probe gives `name`.
+fn probe_cause(name: &str) -> String {
+    match name {
+        "content.post.publish_new" => WRITER_CAUSE.to_owned(),
+        _ => format!("probe:{name}"),
+    }
+}
+
+/// Like `run_ok`, but the owner's context carries `probe_cause(name)`.
 async fn run_with_cause(name: &str) -> CauseRun {
     let w = world().await;
     let input = prepare(&w, name).await;
     let ctx = Ctx {
-        cause: Some(format!("probe:{name}")),
+        cause: Some(probe_cause(name)),
         ..w.owner.clone()
     };
     let before = snapshot(&w.state.pool).await;
@@ -1954,7 +2081,7 @@ async fn run_with_cause(name: &str) -> CauseRun {
 /// command that changes no business table has nothing to prove: `None`.
 async fn carries_cause(name: &str) -> Option<bool> {
     let run = run_with_cause(name).await;
-    let probe = format!("probe:{name}");
+    let probe = probe_cause(name);
     run.changed_business.then(|| {
         run.causes
             .iter()
@@ -1969,7 +2096,7 @@ async fn assert_atomic(name: &str, target: &str, at: usize) {
     let input = prepare(&w, name).await;
     let before = snapshot(&w.state.pool).await;
     arm(&w.state.pool, target, at).await;
-    let out = w.state.commands.run(&w.owner, name, input).await;
+    let out = w.state.commands.run(&caller(&w, name), name, input).await;
     arm(&w.state.pool, target, 0).await;
     assert!(
         out.is_err() || LEFT_FOR_NEXT_PASS.contains(&name),
@@ -2038,6 +2165,11 @@ const KNOWN_CAUSE_GAPS: [&str; 0] = [];
 /// Adding a command here is a reviewed act: it exempts that command from
 /// `k1_every_change_carries_the_callers_cause`.
 const CAUSE_NOT_APPLICABLE: &[&str] = &[
+    // A list of what was sent to a channel: read only.
+    #[cfg(feature = "content")]
+    "content.publication.list",
+    #[cfg(feature = "content")]
+    "content.draft.brief",
     // The generated reads for agents (`x-agent` fields). Each is read only
     // and writes its audit event (field names, no values) and nothing else.
     #[cfg(feature = "leads")]
@@ -2102,6 +2234,11 @@ const CAUSE_NOT_APPLICABLE: &[&str] = &[
     "document.get",
     #[cfg(feature = "mcp")]
     "mcp.key.list",
+    // Generated reads of the site's own public content: nothing to change.
+    "faq_item.read",
+    "faq_item.find",
+    "service.read",
+    "service.find",
     // Not read only: sets a flag in job_state, classed as infrastructure, and
     // appends its event, so the probe sees no business change.
     "job.pause",

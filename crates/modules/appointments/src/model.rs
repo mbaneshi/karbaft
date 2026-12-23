@@ -4,7 +4,7 @@
 use crate::occupancy;
 use crate::switches::{BookingSettings, ProviderSwitches, ServiceSwitches};
 use chrono::NaiveDate;
-use karb_core::sdk::{Ctx, Entity, SqliteConnection, Value, anyhow, sqlx};
+use karb_core::sdk::{Ctx, Entity, PublicRule, SqliteConnection, Value, anyhow, sqlx};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
@@ -193,18 +193,18 @@ pub struct Question {
     "x-description" = "خدماتی که بیمار برای آن نوبت می‌گیرد، با مدت و تنظیمات خاص هر خدمت."
 ))]
 pub struct Service {
-    #[schemars(length(min = 1, max = 120), extend("x-label" = "نام", "x-widget" = "text"))]
+    #[schemars(length(min = 1, max = 120), extend("x-label" = "نام", "x-widget" = "text", "x-agent" = true))]
     pub name: String,
     #[serde(default)]
-    #[schemars(length(max = 1000), extend("x-label" = "توضیح", "x-widget" = "textarea"))]
+    #[schemars(length(max = 1000), extend("x-label" = "توضیح", "x-widget" = "textarea", "x-agent" = true))]
     pub description: String,
     #[schemars(
         range(min = 5, max = 480),
-        extend("x-label" = "مدت (دقیقه)", "x-hint" = "مضرب ۵ دقیقه، تا ۴۸۰.")
+        extend("x-agent" = true, "x-label" = "مدت (دقیقه)", "x-hint" = "مضرب ۵ دقیقه، تا ۴۸۰.")
     )]
     pub duration_min: u32,
     #[serde(default)]
-    #[schemars(length(max = 120), extend("x-label" = "قیمت (متن)", "x-widget" = "text", "x-hint" = "آنچه بیمار می‌بیند، مثلاً «از ۵۰۰ هزار تومان»."))]
+    #[schemars(length(max = 120), extend("x-label" = "قیمت (متن)", "x-widget" = "text", "x-hint" = "آنچه بیمار می‌بیند، مثلاً «از ۵۰۰ هزار تومان».", "x-agent" = true))]
     pub price_text: String,
     #[serde(default)]
     #[schemars(range(min = 0), extend("x-label" = "قیمت (ریال)", "x-hint" = "فقط برای پرداخت آنلاین."))]
@@ -216,7 +216,7 @@ pub struct Service {
     #[schemars(extend("x-label" = "نیازمند پزشک", "x-hint" = "خاموش: خدمت فقط به منابع (مثلاً دستگاه) نیاز دارد."))]
     pub needs_provider: bool,
     #[serde(default = "yes")]
-    #[schemars(extend("x-label" = "فعال"))]
+    #[schemars(extend("x-label" = "فعال", "x-agent" = true))]
     pub active: bool,
     #[schemars(extend("x-label" = "شعبه", "x-ref" = "location"))]
     pub location: String,
@@ -233,6 +233,11 @@ impl Entity for Service {
     const LABEL: &'static str = "خدمت";
     const LABEL_PLURAL: &'static str = "خدمات";
     const TITLE_FIELD: &'static str = "name";
+    const PUBLIC: Option<PublicRule> = Some(PublicRule {
+        flag: Some("active"),
+        through: &[],
+        fields: &["name", "description", "duration_min", "price_text"],
+    });
     fn check(data: &Value) -> Vec<(String, String)> {
         match data.get("duration_min").and_then(Value::as_u64) {
             Some(m) if m % 5 != 0 => vec![err("/duration_min", "grid")],

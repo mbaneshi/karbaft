@@ -3,6 +3,8 @@
 use karb_core::module::Module;
 
 /// The base block catalogue, installed before any module registers its blocks.
+#[cfg(feature = "content")]
+pub use karb_module_content as content;
 pub fn install_catalogue() {
     karb_module_blocks::install()
 }
@@ -28,6 +30,8 @@ pub fn all() -> Vec<Box<dyn Module>> {
     modules.push(Box::new(karb_module_studio::Studio));
     #[cfg(feature = "cad")]
     modules.push(Box::new(karb_module_cad::Cad));
+    #[cfg(feature = "content")]
+    modules.push(Box::new(karb_module_content::Content));
     #[cfg(feature = "seo")]
     modules.push(Box::new(karb_module_seo::Seo));
     #[cfg(feature = "redirects")]
@@ -47,6 +51,8 @@ pub struct McpKey {
     pub user_id: String,
     pub label: String,
     pub types: Option<Vec<String>>,
+    /// Whether its maker chose to show it unpublished records.
+    pub unpublished: bool,
 }
 
 /// The key behind an MCP access key's text. `None` for an unknown, expired
@@ -65,6 +71,7 @@ pub async fn mcp_key_user(
                 user_id: k.user_id,
                 label: k.label,
                 types: k.types,
+                unpublished: k.unpublished,
             }))
     }
     #[cfg(not(feature = "mcp"))]

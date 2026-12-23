@@ -377,6 +377,30 @@ fn kernel_jobs(caps: &Capabilities) -> Vec<(String, JobDecl)> {
 /// The module name kernel jobs are listed under.
 const KERNEL: &str = "kernel";
 
+/// Makes the queued channel sends one at a time (module content).
+#[cfg(feature = "content")]
+fn spawn_content_delivery(state: &AppState, caps: Capabilities) {
+    if !caps.has("messenger") {
+        return;
+    }
+    let state_ = state.clone();
+    supervise_on(&state.tasks, "content-delivery", move || {
+        let (state, caps) = (state_.clone(), caps.clone());
+        async move {
+            loop {
+                match crate::content_deliver::deliver_once(&state, &caps).await {
+                    Ok(true) => continue,
+                    Ok(false) => {}
+                    Err(e) => {
+                        tracing::warn!(code = e.code(), "content delivery failed; will retry");
+                    }
+                }
+                tokio::time::sleep(Duration::from_secs(5)).await;
+            }
+        }
+    });
+}
+
 const LINK_POLL_EVERY: Duration = Duration::from_secs(3);
 
 /// While a link code is live, polls the bot every 3 s for the code; idle
@@ -629,6 +653,8 @@ pub async fn build_app_with(
     spawn_jobs(&state);
     crate::engine::spawn_engine(&state, engine).await;
     crate::storage::spawn_sweep(&state);
+    #[cfg(feature = "content")]
+    spawn_content_delivery(&state, caps.clone());
     spawn_link_poller(
         &state.tasks,
         state.pool.clone(),
@@ -690,6 +716,9 @@ async fn build_parts(
     registry.register::<Brain>();
     registry.register::<karb_core::capability::AiSettings>();
     registry.register::<NotifySettings>();
+    // Module settings are not supported yet, so the server offers the writer's switch.
+    #[cfg(feature = "content")]
+    registry.register::<crate::content_writer::WriterSettings>();
     if config.control_room.is_some() {
         registry.register::<crate::fleet::ControlRoomSettings>();
     }
@@ -711,6 +740,7 @@ async fn build_parts(
         bus.clone(),
     )
     .await?;
+    let modules = Arc::new(modules);
     // The dashboard's views and reads (stage 6b-1), once every source is in.
     crate::views::install()?;
     // The site's pieces (UI primitives stage 5c), once their table exists.
@@ -784,10 +814,31 @@ async fn build_parts(
     sources.extend(modules.inbox_sources());
     let inbox = Arc::new(karb_core::inbox::Inbox::new(sources)?);
     karb_core::inbox::Inbox::register_commands(&inbox, pool.clone(), &mut commands);
-    let subscriptions =
-        karb_core::subscription::Subscriptions::new(pool.clone(), modules.subscriptions())?;
+    let subscriptions = karb_core::subscription::Subscriptions::new(pool.clone(), {
+        #[allow(unused_mut)]
+        let mut all = modules.subscriptions();
+        #[cfg(feature = "content")]
+        all.push(("content".to_owned(), crate::content_writer::subscription()));
+        all
+    })?;
     subscriptions.register_commands(&mut commands);
+    #[cfg(feature = "content")]
+    let writer = crate::content_writer::register(
+        &mut commands,
+        crate::content_writer::Parts {
+            pool: pool.clone(),
+            modules: modules.clone(),
+            settings: settings.clone(),
+            workflows: engine.workflows.clone(),
+            tz: config.tz(),
+            config_prices: config.wallet.as_ref().and_then(|w| w.prices.clone()),
+            commands: Default::default(),
+            starting: Default::default(),
+        },
+    );
     let commands = Arc::new(commands);
+    #[cfg(feature = "content")]
+    crate::content_writer::bind(&writer, &commands);
     subscriptions.check(&commands)?;
     // A broken job declaration stops the boot with its message. This only
     // checks: `build_app_with` writes the rows.
@@ -880,7 +931,7 @@ async fn build_parts(
         clock,
         ids,
         passwords: PasswordGate::standard(),
-        modules: Arc::new(modules),
+        modules,
         entities,
         changesets,
         proposals,

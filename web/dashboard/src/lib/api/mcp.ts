@@ -10,6 +10,8 @@ export interface McpKey {
 	last_used_at: string | null;
 	/** The record types the key is limited to; absent or null for no limit. */
 	types?: string[] | null;
+	/** Whether it also reads what is not published. */
+	unpublished?: boolean;
 }
 
 /** A new key: `key` is returned this once and never again. */
@@ -28,8 +30,11 @@ export interface McpType {
 }
 
 export const mcpKeys = () => runCommand<{ keys: McpKey[] }>('mcp.key.list', {});
-/** `types` left out: every record type the site offers agents. */
-export const createMcpKey = (label: string, types?: string[]) =>
-	runCommand<NewMcpKey>('mcp.key.create', types ? { label, types } : { label });
+/**
+ * `types` left out: every record type the site offers agents. Without
+ * `unpublished` the key reads published records only.
+ */
+export const createMcpKey = (label: string, types?: string[], unpublished = false) =>
+	runCommand<NewMcpKey>('mcp.key.create', { label, ...(types && { types }), ...(unpublished && { unpublished }) });
 export const revokeMcpKey = (id: string) => runCommand<{ revoked: boolean }>('mcp.key.revoke', { id });
 export const mcpTypes = () => request<{ items: McpType[] }>('GET', '/v1/mcp/types');

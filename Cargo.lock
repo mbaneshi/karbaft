@@ -1870,6 +1870,7 @@ dependencies = [
  "karb-module-appointments",
  "karb-module-blocks",
  "karb-module-cad",
+ "karb-module-content",
  "karb-module-crm",
  "karb-module-faq",
  "karb-module-fleet",

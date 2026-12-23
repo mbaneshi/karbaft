@@ -21,6 +21,14 @@ use std::sync::Arc;
 /// test below fails until someone decides.
 const WITHHELD_TYPES: &[(&str, &str)] = &[
     (
+        "draft_request",
+        "a request for a draft and its answer: this business's own work, not its look",
+    ),
+    (
+        "channel_profile",
+        "the business's own channel and its handle: set per site, not copied with its look",
+    ),
+    (
         "availability_override",
         "a staff member's absences and a free note",
     ),
