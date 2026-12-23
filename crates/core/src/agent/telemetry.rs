@@ -214,7 +214,7 @@ pub async fn list(pool: &SqlitePool, f: &InvocationFilter) -> anyhow::Result<Vec
         "SELECT id, at, turn_ref, call_index, conversation_id, actor_sub, agent_sub, provider, model,
                 prompt_tokens, completion_tokens, cached_tokens, reasoning_tokens,
                 estimated_cost_rial, list_price_rial, customer_charge_rial, latency_ms,
-                status, error_category, tool_call_names
+                status, error_category, tool_call_names, images
          FROM ai_invocation
          WHERE (?1 IS NULL OR status = ?1)
            AND (?2 IS NULL OR conversation_id = ?2)
