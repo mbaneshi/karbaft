@@ -26,7 +26,13 @@
 	let calls = $state<AiInvocation[]>([]);
 	let callsError = $state('');
 
-	const capabilityLabel = (c: string | null) => (c ? (USAGE.capabilities[c] ?? c) : '—');
+	function capabilityLabel(c: string | null): string {
+		if (!c) return '—';
+		if (!c.startsWith('feature:')) return USAGE.capabilities[c] ?? c;
+		const key = c.slice('feature:'.length);
+		const id = key.startsWith('module:') ? key.slice('module:'.length) : key.split('.')[0];
+		return USAGE.features[id] ?? USAGE.otherFeature;
+	}
 	const quantity = (n: number | null) => (n === null ? null : n);
 
 	$effect(() => {
@@ -186,7 +192,7 @@
 				{#each status.prices.units as u (u.capability + u.unit)}
 					<li>
 						<span class="model">{capabilityLabel(u.capability)}</span>
-						<span>{USAGE.unit}: <Ltr text={u.unit} /></span>
+						<span>{USAGE.unit}: {#if USAGE.units[u.unit]}{USAGE.units[u.unit]}{:else}<Ltr text={u.unit} />{/if}</span>
 						<span>{USAGE.perUnit}: {rial(u.rial_per_unit)}</span>
 					</li>
 				{/each}
