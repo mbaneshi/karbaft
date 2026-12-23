@@ -103,6 +103,8 @@ const READS: &[&str] = &[
     // The caller's own access keys, read-only (a build with the `mcp` feature).
     #[cfg(feature = "mcp")]
     "mcp.key.list",
+    #[cfg(feature = "mcp")]
+    "mcp.notice.list",
     "crm.stage_history",
     "crm.payments",
     "crm.first_contact.prepare",
@@ -792,6 +794,16 @@ async fn outreach_parents(w: &World) {
 }
 
 /// Runs `cmd` as the owner (setup); panics on failure.
+fn notice_input() -> Value {
+    json!({"url": "https://example.com/hook", "events": ["lead.created"]})
+}
+
+/// An event a kept address was added before.
+fn due_event() -> Value {
+    json!({"entity_type": "lead", "entity_id": "k1-lead", "event": "lead.created",
+           "at": "2999-01-01T00:00:00.000Z"})
+}
+
 async fn run_owner(w: &World, cmd: &str, input: Value) -> Value {
     w.state
         .commands
@@ -1520,6 +1532,27 @@ async fn prepare(w: &World, name: &str) -> Value {
             json!({"id": key["id"]})
         }
         // The owner holds a key and their password changes after it was made.
+        "mcp.notice.create" => notice_input(),
+        "mcp.notice.list" => json!({}),
+        "mcp.notice.remove" => {
+            let made = run_owner(w, "mcp.notice.create", notice_input()).await;
+            json!({"id": made["id"]})
+        }
+        "mcp.notice.queue" => {
+            run_owner(w, "mcp.notice.create", notice_input()).await;
+            due_event()
+        }
+        "mcp.notice.claim" => {
+            run_owner(w, "mcp.notice.create", notice_input()).await;
+            run_owner(w, "mcp.notice.queue", due_event()).await;
+            json!({})
+        }
+        "mcp.notice.finish" => {
+            run_owner(w, "mcp.notice.create", notice_input()).await;
+            run_owner(w, "mcp.notice.queue", due_event()).await;
+            let out = run_owner(w, "mcp.notice.claim", json!({})).await;
+            json!({"id": out["next"]["id"], "taken": true})
+        }
         "mcp.api.sweep" => {
             sqlx::query(
                 "INSERT OR REPLACE INTO mcp_api_idempotency \
@@ -2243,6 +2276,8 @@ const CAUSE_NOT_APPLICABLE: &[&str] = &[
     "document.get",
     #[cfg(feature = "mcp")]
     "mcp.key.list",
+    #[cfg(feature = "mcp")]
+    "mcp.notice.list",
     // Not read only: sets a flag in job_state, classed as infrastructure, and
     // appends its event, so the probe sees no business change.
     "job.pause",

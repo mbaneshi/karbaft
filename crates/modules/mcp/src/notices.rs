@@ -25,6 +25,8 @@ pub const EVENTS: [&str; 3] = ["lead.created", "shop_request.created", "booking.
 pub const MAX_NOTICES: i64 = 5;
 /// Tries for one delivery before it is given up.
 pub const MAX_TRIES: i64 = 6;
+/// A delivery that ended is forgotten after this many days.
+pub const KEEP_DAYS: i64 = 30;
 /// Seconds to wait after the first, second, … failed try.
 const WAITS: [i64; 5] = [60, 300, 1800, 7200, 43200];
 /// How long a claimed delivery waits for its answer before it may go again.
@@ -265,7 +267,7 @@ impl Command for Remove {
     async fn execute(&self, ctx: &Ctx, input: RemoveInput) -> Result<Removed, CommandError> {
         let mut tx = self.db.write(Self::NAME).await?;
         let n = sqlx::query(
-            "UPDATE mcp_notice SET removed_at = ? \
+            "UPDATE mcp_notice SET removed_at = ?, secret = '' \
              WHERE id = ? AND user_id = ? AND removed_at IS NULL",
         )
         .bind(to_db(ctx.clock.now()))

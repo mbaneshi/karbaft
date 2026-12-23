@@ -26,7 +26,8 @@ The site must have the `mcp` module built in and switched on.
   fields to change (`{"id": "…", "version": 3, "data": {"price_rial": 500000}}`).
   The other fields stay as they are; the answer's `kept` names those the key
   may not read. A field the key may not read is refused by name if sent. A
-  record changed since that version answers `409`: read it again.
+  record changed since that version answers `409`: read it again. A list or
+  object field, where one may be sent, is replaced whole.
 - Refusals are `application/problem+json` with a `code`.
 - 120 calls a minute per key; `429` carries `Retry-After` in seconds.
 - A key ends after 90 days, when it is revoked, or when its maker's password
@@ -67,3 +68,43 @@ req = urllib.request.Request(
 with urllib.request.urlopen(req) as res:
     print(json.load(res))
 ```
+
+## Notices: the site tells your program
+
+Add an address as the signed-in owner (`POST /v1/commands/mcp.notice.create`):
+
+```json
+{"url": "https://example.com/hook", "events": ["lead.created"]}
+```
+
+The events are `lead.created`, `shop_request.created` and `booking.created`
+(a booking still waiting for its code included). The answer holds the signing
+`secret`, shown once. `mcp.notice.list` and `mcp.notice.remove` manage the
+addresses, at most five per person. There is no dashboard screen for this yet.
+
+The site sends:
+
+```json
+{"delivery_id": "…", "event": "lead.created", "id": "…", "at": "…"}
+```
+
+with no record data: read the record with a key. Check the signature before
+you trust a notice:
+
+```python
+import hashlib, hmac, time
+
+def genuine(secret, timestamp, body, signature):
+    mine = hmac.new(secret.encode(), f"{timestamp}.".encode() + body, hashlib.sha256)
+    fresh = abs(time.time() - int(timestamp)) < 300
+    return fresh and hmac.compare_digest(f"sha256={mine.hexdigest()}", signature)
+```
+
+`timestamp` is the `X-Karb-Timestamp` header, `signature` is
+`X-Karb-Signature`, `body` is the raw bytes.
+
+- The address must be `https` and public; private and local addresses are not
+  called, and redirects are not followed.
+- Answer with a `2xx` status within 10 seconds. Otherwise the site tries again
+  after 1 minute, 5 minutes, 30 minutes, 2 hours and 12 hours, then gives up.
+- The same notice can arrive twice; `delivery_id` tells you.

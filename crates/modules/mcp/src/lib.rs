@@ -555,7 +555,7 @@ impl Command for RevokeForUser {
         .map_err(other)?
         .rows_affected();
         let removed = sqlx::query(
-            "UPDATE mcp_notice SET removed_at = ? \
+            "UPDATE mcp_notice SET removed_at = ?, secret = '' \
              WHERE user_id = ? AND removed_at IS NULL AND created_at <= ?",
         )
         .bind(to_db(ctx.clock.now()))
@@ -599,7 +599,7 @@ pub struct SweepRepeats {
 impl Command for SweepRepeats {
     const NAME: &'static str = "mcp.api.sweep";
     const DESCRIPTION: &'static str =
-        "System only: forget each Idempotency-Key older than it is remembered for.";
+        "System only: forget old Idempotency-Keys and old finished deliveries.";
     const PERMISSION: &'static str = "mcp:system";
     const AUTONOMY: Autonomy = Autonomy::Never;
     type Input = SweepInput;
@@ -613,7 +613,13 @@ impl Command for SweepRepeats {
             .await
             .map_err(other)?
             .rows_affected();
-        if removed > 0 {
+        let ended = sqlx::query("DELETE FROM mcp_delivery WHERE state != 'queued' AND at < ?")
+            .bind(to_db(ctx.clock.now() - Duration::days(notices::KEEP_DAYS)))
+            .execute(tx.conn())
+            .await
+            .map_err(other)?
+            .rows_affected();
+        if removed + ended > 0 {
             tx.audit(
                 ctx,
                 Audit {
