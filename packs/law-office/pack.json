@@ -172,6 +172,22 @@
             "gap": "m",
             "blocks": [
               {
+                "id": "open-rule-a",
+                "type": "divider",
+                "props": {},
+                "style": {
+                  "space_after": "2xs"
+                }
+              },
+              {
+                "id": "open-rule-b",
+                "type": "divider",
+                "props": {},
+                "style": {
+                  "space_after": "m"
+                }
+              },
+              {
                 "id": "open-letter",
                 "type": "stack",
                 "props": {},
@@ -180,11 +196,6 @@
                   "align": "center"
                 },
                 "children": [
-                  {
-                    "id": "open-rule1",
-                    "type": "divider",
-                    "props": {}
-                  },
                   {
                     "id": "open-h",
                     "type": "heading",
@@ -203,33 +214,54 @@
                       "text": "{{tagline|وکالت و مشاورهٔ حقوقی برای خانواده‌ها و کسب‌وکارهای کوچک}}"
                     },
                     "variant": "lead"
-                  },
-                  {
-                    "id": "open-rule2",
-                    "type": "divider",
-                    "props": {}
-                  },
-                  {
-                    "id": "open-facts",
-                    "type": "facts",
-                    "variant": "cells",
-                    "props": {
-                      "items": [
-                        {
-                          "term": "کجا",
-                          "value": "{{address|خیابان نمونه، ساختمان وکلا، طبقهٔ ۳ (نشانی نمونه)}}"
-                        },
-                        {
-                          "term": "کی",
-                          "value": "{{hours|شنبه تا چهارشنبه ۱۰ تا ۱۸ (نمونه)}}"
-                        },
-                        {
-                          "term": "نوبت",
-                          "value": "آنلاین یا تلفنی"
-                        }
-                      ]
+                  }
+                ]
+              },
+              {
+                "id": "open-rule-c",
+                "type": "divider",
+                "props": {},
+                "style": {
+                  "space_after": "2xs"
+                }
+              },
+              {
+                "id": "open-rule-d",
+                "type": "divider",
+                "props": {},
+                "style": {
+                  "space_after": "m"
+                }
+              },
+              {
+                "id": "open-facts",
+                "type": "facts",
+                "variant": "cells",
+                "props": {
+                  "items": [
+                    {
+                      "term": "کجا",
+                      "value": "{{address|خیابان نمونه، ساختمان وکلا، طبقهٔ ۳ (نشانی نمونه)}}"
+                    },
+                    {
+                      "term": "کی",
+                      "value": "{{hours|شنبه تا چهارشنبه ۱۰ تا ۱۸ (نمونه)}}"
+                    },
+                    {
+                      "term": "نوبت",
+                      "value": "آنلاین یا تلفنی"
                     }
-                  },
+                  ]
+                }
+              },
+              {
+                "id": "open-bstack",
+                "type": "stack",
+                "props": {},
+                "style": {
+                  "align": "center"
+                },
+                "children": [
                   {
                     "id": "open-b",
                     "type": "button",
@@ -246,49 +278,28 @@
           {
             "blocks": [
               {
-                "id": "t12",
-                "type": "grid",
+                "id": "before-stack",
+                "type": "stack",
                 "props": {},
                 "style": {
-                  "tracks": "start_wide",
-                  "gap": "l",
-                  "align": "start"
+                  "gap": "m",
+                  "align": "stretch"
                 },
                 "children": [
                   {
-                    "id": "t10",
-                    "type": "stack",
-                    "props": {},
-                    "style": {
-                      "gap": "m",
-                      "align": "start"
+                    "id": "t6",
+                    "type": "paragraph",
+                    "props": {
+                      "text": "از هر جا که راحتید تعریف کنید؛ در جلسه با هم مرتبش می‌کنیم."
                     },
-                    "children": [
-                      {
-                        "id": "t6",
-                        "type": "paragraph",
-                        "props": {
-                          "text": "از هر جا که راحتید تعریف کنید؛ در جلسه با هم مرتبش می‌کنیم."
-                        },
-                        "variant": "lead"
-                      },
-                      {
-                        "id": "t7",
-                        "type": "button",
-                        "props": {
-                          "label": "نوبت مشاوره بگیرید",
-                          "href": "/nobat",
-                          "kind": "primary"
-                        }
-                      },
-                      {
-                        "id": "t8",
-                        "type": "paragraph",
-                        "props": {
-                          "text": "نوبت آنلاین یا تلفنی، یا فرم همین صفحه؛ یک خط دربارهٔ موضوع کافی است."
-                        }
-                      }
-                    ]
+                    "variant": "lead"
+                  },
+                  {
+                    "id": "t8",
+                    "type": "paragraph",
+                    "props": {
+                      "text": "نوبت آنلاین یا تلفنی، یا فرم همین صفحه؛ یک خط دربارهٔ موضوع کافی است."
+                    }
                   },
                   {
                     "id": "t11",

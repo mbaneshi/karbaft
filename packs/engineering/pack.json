@@ -12,7 +12,7 @@
     "look": "civic",
     "type_pair": "vazirmatn",
     "roundness": "sharp",
-    "density": "compact",
+    "density": "comfortable",
     "motion": "subtle",
     "derivation_version": 1,
     "scales": {
@@ -93,7 +93,7 @@
         "href": "/contact"
       }
     ],
-    "header_cta_label": "درخواست بازدید",
+    "header_cta_label": "درخواست بازدید از ملک",
     "header_cta_href": "/contact",
     "footer_variant": "columns",
     "footer_links": [
@@ -183,7 +183,9 @@
                         "props": {
                           "text": "نقشهٔ UTM، تعیین حدود، تفکیک و نظارت ساختمان در {{city|شهر شما}}."
                         },
-                        "variant": "lead"
+                        "style": {
+                          "size": "lg"
+                        }
                       },
                       {
                         "id": "open-facts",
