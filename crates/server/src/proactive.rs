@@ -9,6 +9,10 @@
 //! that nobody answered. A case gets one card ever, and a site at most
 //! [`ProactiveSettings::daily_max`] cards a day.
 //!
+//! A request is due after clock hours and an offer after clock days. Where the
+//! clinic's working hours are written, they decide only when such a card
+//! appears: at the next opening once it is due.
+//!
 //! It lives in the server because it reads across modules (ADR 0022). The
 //! cards send no message to the owner themselves; they are counted by the
 //! inbox like any proposal.
@@ -93,7 +97,7 @@ pub struct ProactiveSettings {
         extend(
             "x-label" = "چند ساعت بی‌پاسخ بماند",
             "x-widget" = "number",
-            "x-hint" = "اگر ساعت کاری نوبت‌دهی نوشته شده باشد، فقط ساعت‌های کاری شمرده می‌شوند."
+            "x-hint" = "همهٔ ساعت‌های شبانه‌روز شمرده می‌شود. اگر ساعت کاری نوبت‌دهی نوشته شده باشد، کارت تنها در ساعت کاری می‌آید."
         )
     )]
     pub lead_wait_hours: u32,
@@ -120,7 +124,11 @@ pub struct ProactiveSettings {
     pub offer_enabled: bool,
     #[schemars(
         range(min = 1, max = 30),
-        extend("x-label" = "چند روز پس از باز شدن", "x-widget" = "number")
+        extend(
+            "x-label" = "چند روز پس از باز شدن",
+            "x-widget" = "number",
+            "x-hint" = "روزهای تقویمی شمرده می‌شود (هر روز ۲۴ ساعت). اگر ساعت کاری نوبت‌دهی نوشته شده باشد، کارت تنها در ساعت کاری می‌آید."
+        )
     )]
     pub offer_days: u32,
     #[schemars(
@@ -465,41 +473,18 @@ impl Scan {
         Ok(week)
     }
 
-    /// Whether a request made at `from` has waited `hours` hours at `now`:
-    /// working hours where they are written, else hours of the clock.
-    fn waited(
-        &self,
-        week: &[Vec<(u32, u32)>; 7],
-        from: DateTime<Utc>,
-        now: DateTime<Utc>,
-        hours: u32,
-    ) -> bool {
-        let need = Duration::hours(i64::from(hours));
+    /// Whether a card that is due may appear at `now`: within the working
+    /// hours where they are written, else at any time.
+    async fn open_at(&self, now: DateTime<Utc>) -> anyhow::Result<bool> {
+        let week = self.hours().await?;
         if week.iter().all(Vec::is_empty) {
-            return now - from >= need + LEAD_MARGIN;
+            return Ok(true);
         }
-        if now - from < need + LEAD_MARGIN {
-            return false;
-        }
-        let mut open = Duration::zero();
-        let mut day = from.with_timezone(&self.tz).date_naive();
-        let last = now.with_timezone(&self.tz).date_naive();
-        while day <= last {
-            for &(a, b) in &week[day.weekday().num_days_from_monday() as usize] {
-                let at = |minutes: u32| {
-                    let t = day.and_time(NaiveTime::MIN) + Duration::minutes(i64::from(minutes));
-                    self.tz.from_local_datetime(&t).earliest()
-                };
-                if let (Some(start), Some(end)) = (at(a), at(b)) {
-                    let start = start.with_timezone(&Utc).max(from);
-                    let end = end.with_timezone(&Utc).min(now);
-                    open += (end - start).max(Duration::zero());
-                }
-            }
-            let Some(next) = day.succ_opt() else { break };
-            day = next;
-        }
-        open >= need
+        let local = now.with_timezone(&self.tz);
+        let minute = chrono::Timelike::hour(&local) * 60 + chrono::Timelike::minute(&local);
+        Ok(week[local.weekday().num_days_from_monday() as usize]
+            .iter()
+            .any(|&(a, b)| a <= minute && minute < b))
     }
 
     /// Whether the leads module's own drafted follow-up already had this
@@ -536,7 +521,6 @@ impl Scan {
             return Ok(());
         }
         let now = ctx.clock.now();
-        let week = self.hours().await?;
         let rows: Vec<(String, String, String)> = sqlx::query_as(
             "SELECT id, data, created_at FROM leads_lead
              WHERE COALESCE(json_extract(data, '$.status'), 'new') = 'new'
@@ -551,7 +535,8 @@ impl Scan {
             };
             let created = created.with_timezone(&Utc);
             if now - created > Duration::days(LEAD_MAX_AGE_DAYS)
-                || !self.waited(&week, created, now, settings.lead_wait_hours)
+                || now - created
+                    < Duration::hours(i64::from(settings.lead_wait_hours)) + LEAD_MARGIN
                 || self.followed_up(&id).await?
             {
                 continue;
@@ -638,10 +623,11 @@ impl Command for Scan {
         if settings.booking_enabled && self.modules.is_enabled("appointments") {
             self.bookings(ctx, &mut run, &settings).await?;
         }
-        if settings.offer_enabled && self.modules.is_enabled("crm") {
+        let open = self.open_at(ctx.clock.now()).await?;
+        if open && settings.offer_enabled && self.modules.is_enabled("crm") {
             self.offers(ctx, &mut run, &settings).await?;
         }
-        if settings.lead_enabled && self.modules.is_enabled("leads") {
+        if open && settings.lead_enabled && self.modules.is_enabled("leads") {
             self.leads(ctx, &mut run, &settings).await?;
         }
         Ok(json!({ "filed": run.filed }))

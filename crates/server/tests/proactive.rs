@@ -10,7 +10,7 @@ use axum::{
     http::{Request, StatusCode, header},
 };
 use booking_common::{MOBILE, Setup, T, create, day_page, hold, now, setup, tokens};
-use chrono::{DateTime, Duration, Utc};
+use chrono::{DateTime, Datelike, Duration, Utc, Weekday};
 use karb_core::{
     auth::{Actor, ActorKind},
     clock::FixedClock,
@@ -45,9 +45,20 @@ fn tuesday_evening() -> DateTime<Utc> {
     t("2026-12-15T14:00:00Z")
 }
 
-/// Long enough after [`now`] for 24 of the clinic's working hours.
+/// Wednesday 2026-12-23 11:30 in Tehran: long after [`now`], and the clinic
+/// (09:00–12:00 but Friday) is open.
 fn days_later() -> DateTime<Utc> {
     now() + Duration::days(11)
+}
+
+/// 09:30 in Tehran, an opening hour, at least `days` days from now (the
+/// offer's page reads the real date).
+fn open_after(days: i64) -> DateTime<Utc> {
+    let mut day = (Utc::now().max(now()) + Duration::days(days)).date_naive();
+    if day.weekday() == Weekday::Fri {
+        day = day.succ_opt().unwrap();
+    }
+    day.and_hms_opt(6, 0, 0).unwrap().and_utc()
 }
 
 async fn run(site: &T, time: DateTime<Utc>, command: &str, input: Value) -> Value {
@@ -260,12 +271,13 @@ async fn a_booking_approved_elsewhere_makes_the_card_send_nothing() {
 }
 
 #[tokio::test]
-async fn a_lead_waits_for_working_hours_and_is_answered_once() {
+async fn a_lead_waits_a_day_of_the_clock_and_is_answered_once() {
     let site = clinic().await;
     lead(&site, LEAD_PHONE).await;
     switch_on(&site, json!({"lead_enabled": true})).await;
-    // A day of the clock is only three hours of work here.
-    assert_eq!(scan(&site, now() + Duration::days(1)).await, 0);
+    // Sunday, open: a minute short of a day, then past it.
+    let day = now() + Duration::days(1);
+    assert_eq!(scan(&site, day - Duration::minutes(1)).await, 0);
     assert_eq!(scan(&site, days_later()).await, 1);
     assert_eq!(scan(&site, days_later()).await, 0);
     let card = cards(&site).await.remove(0);
@@ -416,7 +428,7 @@ async fn a_preview_bot_is_not_an_opening_and_an_opened_offer_is_reminded_once() 
     switch_on(&site, json!({"offer_enabled": true})).await;
     // The frozen clock of the site is in the past of the real one; the card
     // is asked for a week after whichever is later.
-    let later = Utc::now().max(now()) + Duration::days(7);
+    let later = open_after(7);
     for bot in ["TelegramBot (like TwitterBot)", "WhatsApp/2.23", ""] {
         open(&site, &path, bot).await;
     }
@@ -443,7 +455,7 @@ async fn an_answered_offer_sends_nothing_and_a_waiting_draft_gets_no_card() {
     let (deal, _, path) = sent_offer(&site).await;
     switch_on(&site, json!({"offer_enabled": true})).await;
     open(&site, &path, "Mozilla/5.0 Firefox/130.0").await;
-    let later = Utc::now().max(now()) + Duration::days(7);
+    let later = open_after(7);
     assert_eq!(scan(&site, later).await, 1);
     let card = cards(&site).await.remove(0);
     run(
@@ -459,6 +471,70 @@ async fn an_answered_offer_sends_nothing_and_a_waiting_draft_gets_no_card() {
         "{refused:?}"
     );
     assert!(queued_to(&site, OTHER_PHONE).await.is_empty());
+}
+
+#[tokio::test]
+async fn a_request_due_while_closed_appears_at_the_next_opening() {
+    let site = clinic().await;
+    lead(&site, LEAD_PHONE).await;
+    switch_on(&site, json!({"lead_enabled": true})).await;
+    // Due on Sunday 11:45; 12:05 is after closing.
+    assert_eq!(scan(&site, t("2026-12-13T08:35:00Z")).await, 0);
+    // Monday 08:59, then 09:00.
+    assert_eq!(scan(&site, t("2026-12-14T05:29:00Z")).await, 0);
+    assert_eq!(scan(&site, t("2026-12-14T05:30:00Z")).await, 1);
+}
+
+#[tokio::test]
+async fn an_offer_due_while_closed_appears_at_the_next_opening() {
+    let site = clinic().await;
+    let (_, _, path) = sent_offer(&site).await;
+    switch_on(&site, json!({"offer_enabled": true, "offer_days": 6})).await;
+    // Opened on Saturday 11:30, so due on Friday, when the clinic is closed.
+    open(&site, &path, "Mozilla/5.0 Firefox/130.0").await;
+    assert_eq!(scan(&site, t("2026-12-18T09:00:00Z")).await, 0);
+    // Saturday 08:59, then 09:00.
+    assert_eq!(scan(&site, t("2026-12-19T05:29:00Z")).await, 0);
+    assert_eq!(scan(&site, t("2026-12-19T05:30:00Z")).await, 1);
+}
+
+#[tokio::test]
+async fn the_ceiling_counts_all_three_rules_together() {
+    let site = clinic().await;
+    pending_booking(&site).await;
+    let (_, _, path) = sent_offer(&site).await;
+    open(&site, &path, "Mozilla/5.0 Firefox/130.0").await;
+    lead(&site, LEAD_PHONE).await;
+    switch_on(
+        &site,
+        json!({"booking_enabled": true, "booking_hour": 9, "offer_enabled": true,
+               "lead_enabled": true, "daily_max": 2}),
+    )
+    .await;
+    // Tuesday 11:35: all three are due and the clinic is open.
+    let tuesday = t("2026-12-15T08:05:00Z");
+    assert_eq!(scan(&site, tuesday).await, 2);
+    assert_eq!(scan(&site, tuesday).await, 0);
+    let commands: Vec<String> = cards(&site).await.into_iter().map(|c| c.1).collect();
+    assert_eq!(commands.len(), 2);
+    assert!(!commands.contains(&"lead.followup.send".to_owned()));
+    // The one left over gets the next day's place.
+    assert_eq!(
+        scan(&site, tuesday + Duration::days(1) - Duration::minutes(10)).await,
+        1
+    );
+}
+
+#[tokio::test]
+async fn an_expired_offer_makes_no_card() {
+    let site = clinic().await;
+    let (_, _, path) = sent_offer(&site).await;
+    switch_on(&site, json!({"offer_enabled": true})).await;
+    open(&site, &path, "Mozilla/5.0 Firefox/130.0").await;
+    assert_eq!(openings(&site).await, 1);
+    // The offer was valid for 30 days.
+    assert_eq!(scan(&site, open_after(32)).await, 0);
+    assert!(cards(&site).await.is_empty());
 }
 
 #[tokio::test]
