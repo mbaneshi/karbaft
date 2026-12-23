@@ -199,6 +199,12 @@ jobs:
           --test mcp_door --test bot_api --test kernel_invariants --test h0_safety
           --test reserved_module_prefixes --test features
 
+      # Every record type of every feature needs its reviewed answer for
+      # visitors and agents; a build without its feature does not list it.
+      - name: test (record types of every feature)
+        if: matrix.set == 'cad'
+        run: cargo test -p karb-server --locked --all-features --test h0_safety
+
   # Deploy scripts: no Rust needed (test-ctl stubs cargo).
   deploy:
     needs: changes
