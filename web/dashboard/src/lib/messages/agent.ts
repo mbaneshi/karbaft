@@ -62,7 +62,7 @@ export const AGENT = bilingual({
 	attach: 'پیوست سند',
 	attachNotice: 'متن سند فقط با همین پیام برای دستیار فرستاده می‌شود و در پرسش‌های بعدی دیده نمی‌شود. خود فایل در بخش فایل‌ها می‌ماند.',
 	detach: 'برداشتن سند',
-	attachNoRoom: 'الان فایلی خوانده نمی‌شود'
+	attachNoRoom: 'الان جای کافی برای خواندن فایل نیست. کمی بعد دوباره بفرستید.'
 } as const, EN_AGENT);
 
 /** Example requests offered while the conversation is empty. */

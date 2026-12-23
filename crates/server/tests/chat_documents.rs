@@ -485,7 +485,7 @@ async fn the_largest_file_follows_the_free_memory_and_is_told() {
     };
     let t = site_in(true, true, room(30 * mib), vec![]).await;
     let info = t.info(&t.cookie).await;
-    assert_eq!(info["document_max_bytes"], 18 * mib / 9 * 2);
+    assert_eq!(info["document_max_bytes"], 10 * mib / 9 * 2);
     let large = t
         .store(SITE_SUBJECT, "large.txt", &vec![b'a'; 5 * mib as usize])
         .await;
@@ -494,7 +494,7 @@ async fn the_largest_file_follows_the_free_memory_and_is_told() {
 
     // Enough for a figure, not enough to start: the screen is told nothing
     // is read now, as the refusal would.
-    let t = site_in(true, true, room(16 * mib), vec![]).await;
+    let t = site_in(true, true, room(25 * mib), vec![]).await;
     assert_eq!(t.info(&t.cookie).await["document_max_bytes"], 0);
     let (_, body) = t.chat(json!({"text": "بخوان", "document": "nope"})).await;
     assert_eq!(body["code"], "document.no_room");

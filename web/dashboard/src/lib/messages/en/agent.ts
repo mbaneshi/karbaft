@@ -47,7 +47,7 @@ export const AGENT = {
 	attach: 'Attach a document',
 	attachNotice: 'The document’s text goes to the assistant with this message only; later questions do not see it. The file itself stays in Files.',
 	detach: 'Remove the document',
-	attachNoRoom: 'No file can be read right now'
+	attachNoRoom: 'There is not enough free memory to read a file now. Try again later.'
 };
 
 export const AGENT_EXAMPLES = [
