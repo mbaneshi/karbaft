@@ -1102,18 +1102,20 @@ async fn the_first_contact_texts_apply_and_name_no_price() {
         .unwrap();
 }
 
-/// Applying a shop pack again, or for the first time on a shop already at
+/// A shop pack opens no ordering by itself; its sample does, on a new site
+/// only. Applying either again, or for the first time on a shop already at
 /// work, switches neither ordering nor a way to pay on.
 #[cfg(feature = "shop")]
 #[tokio::test]
 async fn a_pack_never_switches_ordering_on_for_a_shop_at_work() {
     let mut modules: Vec<Box<dyn Module>> = vec![Box::new(SiteModule)];
     modules.extend(karb_modules::all());
-    let pack = pack::load(concat!(
-        env!("CARGO_MANIFEST_DIR"),
-        "/../../packs/mobile-shop"
-    ))
-    .unwrap();
+    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../packs/mobile-shop");
+    let client = pack::load(dir.to_str().unwrap()).unwrap();
+    let demo = karb_server::pack_demo::Demo::from_dir(&dir)
+        .unwrap()
+        .unwrap();
+    let pack = karb_server::pack_demo::effective(&client, &demo).unwrap();
     let count = async |state: &AppState, table: &str| -> i64 {
         sqlx::query_scalar(sqlx::AssertSqlSafe(format!("SELECT COUNT(*) FROM {table}")))
             .fetch_one(&state.pool)
@@ -1126,7 +1128,17 @@ async fn a_pack_never_switches_ordering_on_for_a_shop_at_work() {
             .unwrap()
     };
 
-    // A new site: delivery and payment on delivery, no card.
+    // A new shop from the template alone takes no orders yet.
+    let (state, _d) = site_with(modules).await;
+    pack::apply(&state, &client, &pack::PackVars::default(), false)
+        .await
+        .unwrap();
+    assert_eq!(count(&state, "shop_shop_settings").await, 0);
+    assert_eq!(count(&state, "shop_shop_delivery_method").await, 0);
+
+    // A new sample site: delivery and payment on delivery, no card.
+    let mut modules: Vec<Box<dyn Module>> = vec![Box::new(SiteModule)];
+    modules.extend(karb_modules::all());
     let (state, _d) = site_with(modules).await;
     apply(&state).await;
     assert_eq!(count(&state, "shop_shop_delivery_method").await, 3);

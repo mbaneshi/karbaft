@@ -75,11 +75,13 @@ pub const DEMO_TYPES: [&str; 8] = [
 /// The types of made-up content a demo file may hold, seeded like the pack's
 /// own rows. A type in neither list is refused, so a demo file cannot add,
 /// say, a booking.
-pub const DEMO_CONTENT_TYPES: [&str; 14] = [
+pub const DEMO_CONTENT_TYPES: [&str; 16] = [
     "faq_item",
     "kb_source",
     "shop_category",
     "shop_product",
+    "shop_delivery_method",
+    "shop_settings",
     "location",
     "provider",
     "service",
