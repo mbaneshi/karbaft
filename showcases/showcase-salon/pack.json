@@ -78,20 +78,20 @@
   "chrome": {
     "menu": [
       {
-        "label": "رنگ",
-        "href": "/#hair"
+        "label": "خانه",
+        "href": "/"
+      },
+      {
+        "label": "نوبت آنلاین",
+        "href": "/nobat"
       },
       {
         "label": "خدمات",
-        "href": "/#hair"
+        "href": "/services"
       },
       {
-        "label": "فضای سالن",
-        "href": "/#place"
-      },
-      {
-        "label": "نشانی و ساعت",
-        "href": "/#where"
+        "label": "تماس",
+        "href": "/contact"
       }
     ],
     "header_cta_label": "نوبت آنلاین بگیرید",
