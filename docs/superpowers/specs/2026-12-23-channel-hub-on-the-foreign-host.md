@@ -1,6 +1,6 @@
 # Design: the channel hub on the foreign host
 
-Status: accepted by the founder 2026-12-23 ("go with your recommendation"), except the backup destination, which is still open. Decisions in section 8. Issue: #803.
+Status: accepted by the founder 2026-12-23 ("go with your recommendation"); the backup destination was chosen the same day. Decisions in section 8. Issue: #803.
 Follows: the foreign channels RFC (`2026-12-22-foreign-channels-credentials-and-relay-rfc.md`, section 10), the inbound intake design, ADR 0029.
 
 ## 1. Intent
@@ -71,7 +71,7 @@ Only `/hooks/<provider>/<secret>`. The reverse proxy passes that prefix and answ
 - The Telegram bot used for the owner's alert is a fresh bot, not one whose token has ever been pasted anywhere.
 
 ### 5.4 Data and retention
-The instance's database holds the inbound events (body 7 days, row 30 days, then swept), the event log and its own settings. It holds no customer or client data. The alert keeps no text; its proof of "announced" is an event-log row with provider and message id. The hub's backups are their own set and do not go to the Iranian sites' backup destination (ADR 0029, point 5); the destination is still open (section 8).
+The instance's database holds the inbound events (body 7 days, row 30 days, then swept), the event log and its own settings. It holds no customer or client data. The alert keeps no text; its proof of "announced" is an event-log row with provider and message id. The hub's backups are their own set and do not go to the Iranian sites' backup destination (ADR 0029, point 5); the destination is a second private chat, separate from the Iranian sites' (section 8).
 
 ### 5.5 Engine release and side-by-side
 The hub needs an engine release that contains the intake route and job, the lane and inbound configuration, the three providers and the alert. The client's site stays on its current pinned binary until its own upgrade, which is a separate decision with its own theme rebuild. Pinning is per site, so two engine versions run side by side without any change to the existing instance.
@@ -114,7 +114,7 @@ The route stores each event and runs one handler per kind. The alert already use
 ## 8. Decisions (2026-12-23)
 1. **Approach A, a separate instance named `hub`.** Accepted.
 2. **The hostname:** a subdomain of a non-`.ir` domain the founder owns, used for nothing else and not proxied by a CDN. Accepted; the name is kept in the private notes, not in this repository.
-3. **The hub's backup destination** (not the private group used for Iranian sites). **Open.**
+3. **The hub's backup destination:** a second private chat, separate from the one used for Iranian sites. Accepted by the founder 2026-12-23. The chat is created at go-live and its name stays in private notes.
 4. **The WhatsApp bridge is unofficial and is used for the founder's own number only.** Accepted.
 5. **A fresh Telegram bot for the alert**, created by the founder, its token entered at a hidden prompt. Accepted; the founder creates the bot when the hub is ready.
 
