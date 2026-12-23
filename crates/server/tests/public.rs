@@ -352,7 +352,10 @@ async fn a_header_that_stays_writes_its_rule_and_a_site_without_it_gets_todays_b
     };
     set(true, 0).await;
     let (_, on) = get_page(&app, "/").await;
-    assert!(on.contains("<nav class=\"site-nav\" data-stay aria-label="), "{on}");
+    assert!(
+        on.contains("<nav class=\"site-nav\" data-stay aria-label="),
+        "{on}"
+    );
     // The one rule, from the tablet screen up, on a screen at least as tall.
     assert!(
         on.contains("@media (min-width:40rem) and (min-height:40rem){.site-nav[data-stay]{position:sticky;inset-block-start:0;z-index:10}html:has(.site-nav[data-stay]){scroll-padding-block-start:5rem}"),
