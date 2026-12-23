@@ -31,6 +31,15 @@ export const INBOX = {
 	after: 'After',
 	empty_value: 'empty',
 	previewUnavailable: 'Preview not available',
+	held: 'Approving now would not send it:',
+	heldWhy: {
+		quiet_hours: 'It is quiet hours, or they are about to start.',
+		cap_daily: 'Today’s message limit is reached.',
+		do_not_contact: 'This number asked not to be contacted.',
+		optout_missing: 'No opt-out line is set in the message settings.',
+		needs_mobile: 'There is no valid mobile number.',
+		body_too_long: 'The message is too long.'
+	},
 	noChange: 'This proposal changes nothing.',
 	deletes: 'Approving deletes this record.',
 	record: 'Record',

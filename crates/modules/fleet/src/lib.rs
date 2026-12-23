@@ -13,10 +13,17 @@
 //! owner's one-time setup link by SMS, never storing it (`link_failed` when
 //! the SMS cannot go). `fleet.site.suspend` / `fleet.site.resume` do the
 //! same for a built site.
+//!
+//! A [`Demo`] is one public demo of a trade (see `demo`).
 
+mod demo;
 mod request;
 mod store;
 
+pub use demo::{
+    CHECK_CAUSE, CheckResult, Demo, DemoRefused, DemoRow, LastCheck, code as demo_code, demo_of,
+    listed_demos, made_for_a_prospect, own_host, provision_zone,
+};
 pub use request::{
     Accept, NEVER_RAN_STEPS, RETRYABLE_STEPS, RequestSite, Resume, Retry, STOP_AFTER, STOPPED,
     StopWaiting, Suspend,
@@ -447,7 +454,9 @@ impl Module for Fleet {
     fn register(&self, m: &mut ModuleBuilder) {
         m.entity::<CustomerSite>();
         m.entity::<SiteRequest>();
+        m.entity::<Demo>();
         m.setup(store::SETUP);
+        m.setup(demo::SETUP);
         m.command_with(|db| RequestSite { db });
         m.command_with(|db| Accept { db });
         m.command_with(|db| Retry { db });

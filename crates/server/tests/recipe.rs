@@ -199,3 +199,76 @@ fn the_cli_takes_a_recipe_and_refuses_a_bad_one_before_opening_the_site() {
         .unwrap();
     assert!(!out.status.success());
 }
+
+/// `--recipe` with `--demo` adds the named pack's sample data; without it
+/// the same recipe adds none.
+#[test]
+fn a_recipe_with_the_demo_flag_adds_the_packs_sample_data() {
+    let dir = tempfile::tempdir().unwrap();
+    let config = dir.path().join("site.toml");
+    std::fs::write(
+        &config,
+        format!(
+            "data_dir = {:?}\nbind = \"127.0.0.1:0\"\nbase_url = \"http://127.0.0.1/\"\n",
+            dir.path().join("data")
+        ),
+    )
+    .unwrap();
+    let recipe = dir.path().join("recipe.json");
+    std::fs::write(&recipe, r#"{"recipe": 1, "pack": "professional"}"#).unwrap();
+    let apply = |demo: &[&str]| {
+        let out = std::process::Command::new(env!("CARGO_BIN_EXE_karb"))
+            .args(["pack", "apply", "--dry-run", "--config"])
+            .arg(&config)
+            .arg("--recipe")
+            .arg(&recipe)
+            .args(demo)
+            .output()
+            .unwrap();
+        assert!(
+            out.status.success(),
+            "{}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+        String::from_utf8(out.stdout).unwrap()
+    };
+    assert!(!apply(&[]).contains("+ demo "));
+    assert!(apply(&["--demo"]).contains("+ demo "));
+}
+
+/// `--recipe --demo` marks the site a sample, as `--pack --demo` does;
+/// without the flag or on a dry run there is no mark.
+#[test]
+fn a_recipe_with_the_demo_flag_marks_the_site_a_sample() {
+    let dir = tempfile::tempdir().unwrap();
+    let data = dir.path().join("data");
+    let config = dir.path().join("site.toml");
+    std::fs::write(
+        &config,
+        format!("data_dir = {data:?}\nbind = \"127.0.0.1:0\"\nbase_url = \"http://127.0.0.1/\"\n"),
+    )
+    .unwrap();
+    let recipe = dir.path().join("recipe.json");
+    std::fs::write(&recipe, r#"{"recipe": 1, "pack": "professional"}"#).unwrap();
+    let apply = |flags: &[&str]| {
+        let out = std::process::Command::new(env!("CARGO_BIN_EXE_karb"))
+            .args(["pack", "apply", "--config"])
+            .arg(&config)
+            .arg("--recipe")
+            .arg(&recipe)
+            .args(flags)
+            .output()
+            .unwrap();
+        assert!(
+            out.status.success(),
+            "{}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+    };
+    apply(&["--demo", "--dry-run"]);
+    assert!(!data.join("sample-site").exists());
+    apply(&[]);
+    assert!(!data.join("sample-site").exists());
+    apply(&["--demo"]);
+    assert!(data.join("sample-site").exists());
+}

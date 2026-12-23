@@ -1230,7 +1230,12 @@ async fn waiting_jobs(s: &Site) -> Vec<(String, String, String)> {
 #[tokio::test]
 async fn the_module_declares_its_referral_subscriptions() {
     let s = site().await;
-    let subs = s.subscriptions();
+    // The offer's own subscription is beside them.
+    let subs: Vec<_> = s
+        .subscriptions()
+        .into_iter()
+        .filter(|(_, d)| d.name.starts_with("crm.referral."))
+        .collect();
     let events: Vec<&str> = subs.iter().map(|(_, d)| d.event).collect();
     assert_eq!(
         events,

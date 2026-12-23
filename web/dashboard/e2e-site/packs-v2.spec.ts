@@ -87,9 +87,12 @@ async function setGroup(request: APIRequestContext, group: string, value: unknow
 	throw new Error(`${group} version kept changing`);
 }
 
-test.describe.configure({ mode: 'serial' });
+// One test opens every pack's home, waits until it is still and reads it with
+// axe: about three seconds a page on a CI runner, so the default 30 is too near.
+test.describe.configure({ mode: 'serial', timeout: 120_000 });
 
 test.beforeAll(async ({ playwright }) => {
+	test.setTimeout(120_000); // eight packs with their pictures are uploaded here
 	const request = await playwright.request.newContext();
 	const login = await request.post(`${origin}/v1/auth/login`, { data: { username: 'admin', password: 'e2e-password-123' } });
 	expect(login.status()).toBe(204);
@@ -131,9 +134,10 @@ for (const mode of ['light', 'dark'] as const)
 				expect(await page.evaluate(() => document.documentElement.dir), `${pack}: direction`).toBe('rtl');
 				const [scroll, inner] = await page.evaluate(() => [document.documentElement.scrollWidth, window.innerWidth]);
 				expect(scroll, `${pack}: no sideways scroll`).toBeLessThanOrEqual(inner);
-				// The hero twin is there (its root is the body's `panel` or `words`;
-				// the variant with a picture holds both).
-				expect(await page.locator('main #hero-panel, main #hero-words').count(), `${pack}: the hero twin`).toBeGreaterThanOrEqual(1);
+				// The page opens with one title in plain sight, whether the pack uses
+				// the hero twin or a first section of its own.
+				await expect(page.locator('main h1'), `${pack}: one title`).toHaveCount(1);
+				await expect(page.locator('main h1'), `${pack}: the title is in the first screen`).toBeInViewport();
 				expect(await page.locator('main').innerText(), `${pack}: no path left`).not.toContain('{{');
 				if (mode === 'light') {
 					await settled(page);

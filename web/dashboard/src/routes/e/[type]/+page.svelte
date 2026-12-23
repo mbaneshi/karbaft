@@ -5,7 +5,7 @@
 	import { listEntities } from '$lib/api/entities';
 	import { modules } from '$lib/api/modules';
 	import { NETWORK_ERROR, Problem } from '$lib/api';
-	import { Button, EmptyState, ErrorPanel, PageHeader, Skeleton, TextField } from '$lib/components';
+	import { Button, EmptyState, ErrorPanel, Link, PageHeader, Skeleton, TextField } from '$lib/components';
 	import { DataTable, type TableColumn, type TableQuery } from '$lib/components/data';
 	import RowPanel from './RowPanel.svelte';
 	import NewFromTemplate from '$lib/widgets/NewFromTemplate.svelte';
@@ -13,7 +13,7 @@
 	import { ENTITIES } from '$lib/messages/entities';
 	import type { Row } from '$lib/api/daftar';
 	import type { EntityInfo, EntityRow } from '$lib/types';
-	import { orderedFields } from '$lib/schemaFields';
+	import { enumOptions, orderedFields } from '$lib/schemaFields';
 	import { UI } from '$lib/messages/ui';
 	import { GUIDE_UI, guideFor } from '$lib/messages/guides';
 
@@ -36,6 +36,10 @@
 	let shown: Row[] = [];
 
 	const type = $derived(page.params.type ?? '');
+	/** `?status=new`: only the rows of that status, as a link from a message asks (the morning brief). */
+	const wanted = $derived(page.url?.searchParams.get('status') ?? '');
+	const statusField = $derived(info?.schema?.properties?.status as { enum?: string[]; 'x-labels'?: string[] } | undefined);
+	const only = $derived(statusField?.enum?.includes(wanted) ? wanted : '');
 	const guide = $derived(guideFor(`/e/${type}`));
 
 	$effect(() => {
@@ -56,6 +60,8 @@
 	const hasPublished = $derived(info?.schema?.properties?.published?.type === 'boolean');
 	/** Visible `x-ref` fields: each gets a column showing the target's title. */
 	const refFields = $derived(orderedFields(info?.schema ?? {}).filter(([, f]) => f['x-ref']));
+	/** Choices the system writes (`readOnly` enums, a check's result): each gets a column. */
+	const stateFields = $derived(orderedFields(info?.schema ?? {}).filter(([, f]) => f.readOnly && f.enum));
 	/** `{id: title}` of the referenced rows on the current page (from the list response). */
 	let refTitles: Record<string, string> = {};
 
@@ -63,6 +69,7 @@
 		{ key: 'title', label: ENTITIES.colTitle, kind: 'text' },
 		...refFields.map(([name, f]) => ({ key: `ref:${name}`, label: f['x-label'] ?? name, kind: 'text' as const })),
 		...(hasPublished ? [{ key: 'status', label: ENTITIES.colStatus, kind: 'text' as const }] : []),
+		...stateFields.map(([name, f]) => ({ key: `state:${name}`, label: f['x-label'] ?? name, kind: 'text' as const })),
 		{ key: 'updated_at', label: ENTITIES.colUpdated, kind: 'datetime', sortable: true }
 	]);
 
@@ -84,6 +91,9 @@
 				title: { state: 'value', value: titleOf(r) },
 				status: { state: 'value', value: r.data.published === true ? ENTITIES.published : ENTITIES.draft },
 				...Object.fromEntries(refFields.map(([name]) => [`ref:${name}`, { state: 'value' as const, value: refTitle(r.data[name]) }])),
+				...Object.fromEntries(
+					stateFields.map(([name, f]) => [`state:${name}`, { state: 'value' as const, value: enumOptions(f).find((o) => o.value === r.data[name])?.label ?? null }])
+				),
 				updated_at: { state: 'value', value: r.updated_at ?? null }
 			}
 		};
@@ -92,8 +102,17 @@
 	const load = $derived.by(() => {
 		const t = type;
 		const search = q;
+		const status = only;
 		return async (tq: TableQuery) => {
 			try {
+				if (status) {
+					const all = await listStatus(t, status, search, tq);
+					const from = Number(tq.after ?? 0);
+					const to = from + (tq.limit ?? all.length);
+					const rows = all.slice(from, to).map(toRow);
+					shown = rows;
+					return { rows, next: to < all.length ? String(to) : null };
+				}
 				const res = await listEntities(t, {
 					q: search || undefined,
 					after: tq.after,
@@ -109,6 +128,26 @@
 			}
 		};
 	});
+
+	/** The list API has no status filter: every page is read, then filtered here. */
+	async function listStatus(t: string, status: string, search: string, tq: TableQuery): Promise<EntityRow[]> {
+		const found: EntityRow[] = [];
+		const titles: Record<string, string> = {};
+		let after: string | undefined;
+		do {
+			const res = await listEntities(t, {
+				q: search || undefined,
+				after,
+				limit: 200,
+				...(tq.sort === 'updated_at' ? { sort: 'updated_at' as const, desc: !!tq.desc } : {})
+			});
+			found.push(...res.items.filter((r) => (r.data.status ?? 'new') === status));
+			Object.assign(titles, res.ref_titles ?? {});
+			after = res.next ?? undefined;
+		} while (after);
+		refTitles = titles;
+		return found;
+	}
 
 	function onsearch() {
 		clearTimeout(timer);
@@ -180,6 +219,13 @@
 			<Button variant="primary" icon="plus" onclick={() => goto(`${base}/e/${type}/new`)}>{ENTITIES.create(info!.label)}</Button>
 		{/snippet}
 	</PageHeader>
+
+	{#if only}
+		<p class="only" role="status">
+			{ENTITIES.onlyStatus(statusField?.['x-labels']?.[statusField.enum?.indexOf(only) ?? -1] ?? only)}
+			<Link href="{base}/e/{type}">{ENTITIES.showAll}</Link>
+		</p>
+	{/if}
 
 	<form class="search" role="search" aria-label={ENTITIES.searchIn(info.label_plural)} onsubmit={applyNow}>
 		<TextField id="entity-search" type="search" label={ENTITIES.search} hint={ENTITIES.searchHint} bind:value={typed} oninput={onsearch} />

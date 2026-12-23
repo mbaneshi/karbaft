@@ -6,6 +6,7 @@
 //! | Route | |
 //! |---|---|
 //! | `GET /studio/compositions/{id}/pages/{page}/preview` | the PNG of one page of the stored composition; `304` for an `If-None-Match` of a page that still looks the same |
+//! | `GET /studio/templates/tip/starter` | `{trade, document}` of a new five-page `tip` carousel; writes nothing |
 //! | `POST /studio/compositions/{id}/export` | every page stored as a file; `{id, version, files: [{id, page, filename, size_bytes}]}` |
 //!
 //! **One picture.** Both routes draw through `PageRenderer::render_page` of
@@ -22,16 +23,21 @@
 //! free the turn while its drawing still runs. A preview's `ETag` is made
 //! from what the page draws, so an edit of one page leaves the tags of the
 //! others, and an unchanged page is answered without drawing.
+//! **Template pages** take the site's name, address, logo, fonts and colours
+//! as they are when drawn (`studio_brand`); they are not stored in the
+//! composition.
 //! **All or nothing.** If a page cannot be drawn or stored, the pages
 //! already stored are deleted. If one of those cannot be deleted either, the
 //! error names the ids that were left (`studio.export.partial`).
 //! **Log:** `studio_composition.exported` with the version and the number of
 //! pages; no title and no text.
 
-use crate::{api::auth::CurrentUser, app::AppState, problem::Problem, storage::problem};
+use crate::{
+    api::auth::CurrentUser, app::AppState, problem::Problem, storage::problem, studio_brand,
+};
 use axum::{
     Json, Router,
-    extract::{Path, State},
+    extract::{Path, Query, State},
     http::{HeaderMap, HeaderValue, StatusCode, header},
     response::{IntoResponse, Response},
     routing::{get, post},
@@ -44,7 +50,8 @@ use karb_core::{
     storage::{Kind, SITE_SUBJECT, Scope},
 };
 use karb_module_studio::{
-    Composition, PageRenderer, RENDER_REVISION, RenderError, TYPE, TakumiRenderer,
+    Brand, Canvas, Composition, PageRenderer, RENDER_REVISION, RenderError, TYPE, TakumiRenderer,
+    starter_tip, trade_of_pack,
 };
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
@@ -113,6 +120,7 @@ pub fn routes() -> Router<AppState> {
             get(preview),
         )
         .route("/studio/compositions/{id}/export", post(export))
+        .route("/studio/templates/tip/starter", get(starter))
 }
 
 /// The stored composition and its version, for a caller holding every
@@ -158,25 +166,63 @@ fn render_problem(e: RenderError) -> Problem {
     Problem::new(status, e.code(), e.to_string())
 }
 
+#[derive(serde::Deserialize)]
+struct StarterQuery {
+    /// The story size (1080 by 1920) instead of the post (1080 by 1350).
+    #[serde(default)]
+    story: bool,
+}
+
+/// `{trade, document}`: a new five-page `tip` carousel with the example for
+/// the trade of the industry pack this site was set up with. Nothing is
+/// written; the caller creates the record.
+async fn starter(
+    State(state): State<AppState>,
+    CurrentUser(user): CurrentUser,
+    Query(q): Query<StarterQuery>,
+) -> Result<Json<Value>, Problem> {
+    if let Decision::Deny { .. } = state.policy.check(&user, &format!("{TYPE}:write")) {
+        return Err(Problem::forbidden());
+    }
+    if !state.modules.is_enabled("studio") {
+        return Err(Problem::module_disabled());
+    }
+    let packs: Vec<String> = sqlx::query_scalar("SELECT DISTINCT pack_id FROM pack_seed")
+        .fetch_all(&state.pool)
+        .await
+        .map_err(|e| Problem::internal(&e.into()))?;
+    let trade = packs
+        .iter()
+        .map(|p| trade_of_pack(p))
+        .find(|t| *t != "neutral")
+        .unwrap_or("neutral");
+    let canvas = Canvas {
+        width: 1080,
+        height: if q.story { 1920 } else { 1350 },
+    };
+    Ok(Json(
+        json!({"trade": trade, "document": starter_tip(trade, canvas)}),
+    ))
+}
+
 /// One page as a PNG, and the turn it was drawn in.
 async fn draw(
     composition: Arc<Composition>,
     page: u32,
+    brand: Arc<Brand>,
 ) -> Result<(Vec<u8>, OwnedSemaphorePermit), Problem> {
     let (png, turn) = DrawQueue::shared()
-        .run(move || TakumiRenderer::shared().render_page(&composition, page))
+        .run(move || TakumiRenderer::shared().render_site_page(&composition, page, &brand))
         .await?;
     Ok((png.map_err(render_problem)?, turn))
 }
 
 /// The tag of one page's picture: a hash of everything the page draws (not of
-/// its number or the record's version) and the renderer's revision.
-fn etag(composition: &Composition, page: u32) -> Result<String, Problem> {
-    let look = composition.page_look(page).map_err(render_problem)?;
-    let drawn = format!(
-        "{:?}",
-        (look.width, look.height, look.background, &look.texts)
-    );
+/// the record's version) and the renderer's revision.
+fn etag(composition: &Composition, page: u32, brand: &Brand) -> Result<String, Problem> {
+    let drawn = composition
+        .page_stamp(page, brand)
+        .map_err(render_problem)?;
     let hash: String = Sha256::digest(drawn)
         .iter()
         .take(16)
@@ -212,7 +258,8 @@ async fn preview(
     headers: HeaderMap,
 ) -> Result<Response, Problem> {
     let (composition, _) = load(&state, &user, &[&format!("{TYPE}:read")], &id).await?;
-    let tag = etag(&composition, page)?;
+    let brand = Arc::new(studio_brand::of(&state, &composition).await?);
+    let tag = etag(&composition, page, &brand)?;
     let held = headers
         .get(header::IF_NONE_MATCH)
         .and_then(|v| v.to_str().ok())
@@ -220,7 +267,7 @@ async fn preview(
     if held {
         return Ok((StatusCode::NOT_MODIFIED, preview_headers(&tag)).into_response());
     }
-    let (png, _) = draw(Arc::new(composition), page).await?;
+    let (png, _) = draw(Arc::new(composition), page, brand).await?;
     Ok((
         preview_headers(&tag),
         [(header::CONTENT_TYPE, "image/png")],
@@ -282,6 +329,8 @@ async fn store(
             Ok(_) => render_problem(RenderError::NoSuchPage { page: 0, pages }),
         });
     }
+    // Read once, so every page of one export has the same look.
+    let brand = Arc::new(studio_brand::of(&state, &composition).await?);
     let storage = &state.files.storage;
     let cap = state.config.storage.site_cap_bytes;
     let mut files: Vec<Value> = Vec::with_capacity(pages as usize);
@@ -289,7 +338,7 @@ async fn store(
     for page in 0..pages {
         let one = async {
             // Held to the end of this block: the store decodes the PNG.
-            let (png, _turn) = draw(composition.clone(), page).await?;
+            let (png, _turn) = draw(composition.clone(), page, brand.clone()).await?;
             let now = karb_core::clock::Clock::now(state.clock.as_ref());
             state
                 .files
