@@ -1,7 +1,16 @@
 <script lang="ts">
 	import OperatorHome from './control/OperatorHome.svelte';
 	import { OPERATOR_HOME_FIRST, operator } from './control/gate';
+	import { allowed } from '$lib/menu';
+	import { session } from '$lib/session.svelte';
 	import SiteOverview from './SiteOverview.svelte';
+	import StaffHome from './StaffHome.svelte';
+
+	// A role given only exact grants, none of them the site's state: the ready
+	// secretary and writer. Known once the shell has asked who is signed in.
+	const narrow = $derived(
+		session.perms.length > 0 && !allowed(session.perms, 'site:status') && !session.perms.some((p) => p.endsWith(':*'))
+	);
 
 	/**
 	 * The home address chooses (#804). On the control room, for a person who
@@ -23,7 +32,9 @@
 	});
 </script>
 
-{#if who === true}
+{#if narrow}
+	<StaffHome perms={session.perms} />
+{:else if who === true}
 	<OperatorHome />
 {:else if who === false}
 	<SiteOverview />

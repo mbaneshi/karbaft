@@ -117,15 +117,22 @@ fn may_open(state: &AppState, user: &Actor, table: &str) -> bool {
     !matches!(table, "wallet_price_list" | "ledger_entry") || allowed(state, user, "wallet:read")
 }
 
-/// The table, or 404; an entity table also needs `<type>:read`.
+/// What a table needs: a record type's own `<type>:read`; any other table
+/// (users, the event log, settings) is the owner's.
+fn table_permission(entity_type: Option<&str>) -> String {
+    entity_type.map_or_else(|| PERM_TABLES.to_owned(), |t| format!("{t}:read"))
+}
+
+const PERM_TABLES: &str = "data:tables";
+
+/// The table, or 404; it also needs [`table_permission`].
 async fn spec_for(state: &AppState, user: &Actor, table: &str) -> Result<TableSpec, Problem> {
     let spec = catalogue::table(&state.pool, &entities(state), table)
         .await
         .map_err(|e| Problem::internal(&e))?
         .ok_or(DaftarError::TableNotFound)?;
-    if let Some(def) = &spec.entity
-        && !allowed(state, user, &format!("{}:read", def.type_))
-    {
+    let needed = table_permission(spec.entity.as_ref().map(|d| d.type_.as_str()));
+    if !allowed(state, user, &needed) {
         return Err(Problem::forbidden());
     }
     if !may_open(state, user, &spec.name) {
@@ -162,10 +169,8 @@ pub(crate) async fn readable_tables(state: &AppState, user: &Actor) -> Result<Ve
     let tables = specs
         .iter()
         .filter(|s| {
-            may_open(state, user, &s.name)
-                && s.entity
-                    .as_ref()
-                    .is_none_or(|d| allowed(state, user, &format!("{}:read", d.type_)))
+            let needed = table_permission(s.entity.as_ref().map(|d| d.type_.as_str()));
+            may_open(state, user, &s.name) && allowed(state, user, &needed)
         })
         .map(|s| {
             let editable = s.entity.as_ref().is_some_and(|d| {

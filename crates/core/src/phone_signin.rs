@@ -144,7 +144,13 @@ pub async fn request_sign_in(
 ) -> Result<Option<Requested>, CodeError> {
     let phone = normalize(raw)?;
     let mut tx = pool.begin_with("BEGIN IMMEDIATE").await?;
-    let user = holder(&mut tx, &phone).await?;
+    // A switched-off user's number is answered like an unknown one.
+    let user: Option<String> =
+        sqlx::query_scalar("SELECT id FROM users WHERE phone = ? AND active = 1")
+            .bind(&phone)
+            .fetch_optional(&mut *tx)
+            .await
+            .map_err(anyhow::Error::from)?;
     let entity = user.as_deref().unwrap_or("unknown");
     let visitor = Actor::visitor(Vec::new());
     let after = json!({ "known": user.is_some() });

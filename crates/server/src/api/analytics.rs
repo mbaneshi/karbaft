@@ -1,6 +1,6 @@
 //! `GET /v1/analytics?days=7|30|90`: views per day, top pages, top referrers.
 
-use crate::{analytics::day_of, api::auth::CurrentUser, app::AppState, problem::Problem};
+use crate::{analytics::day_of, api::auth::Statistics, app::AppState, problem::Problem};
 use axum::{
     Json, Router,
     extract::{Query, State},
@@ -53,7 +53,7 @@ const TOP: i64 = 10;
 
 async fn report(
     State(state): State<AppState>,
-    CurrentUser(_): CurrentUser,
+    _: Statistics,
     Query(p): Query<Params>,
 ) -> Result<Json<Report>, Problem> {
     let days = p.days.unwrap_or(30);
