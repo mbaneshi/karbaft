@@ -378,6 +378,10 @@ enum PackCommand {
         /// Take the sample marker away although made-up items stay.
         #[arg(long)]
         accept_kept: bool,
+        /// Delete on a site with no sample marker, which is otherwise only
+        /// listed. Check the list first.
+        #[arg(long)]
+        remove_unmarked: bool,
     },
     /// List the looks a pack can be applied in, `default` first: one
     /// `id<TAB>label<TAB>about` line each, or a JSON array with `--json`.
@@ -646,11 +650,13 @@ async fn main() -> anyhow::Result<()> {
                     pack,
                     dry_run,
                     accept_kept,
+                    remove_unmarked,
                 },
         } => {
             let opts = karb_server::pack_demo_remove::Options {
                 dry_run,
                 accept_kept,
+                remove_unmarked,
             };
             pack_demo_remove(Config::load(&config)?, pack.as_deref(), opts).await
         }

@@ -28,6 +28,10 @@ pub struct Options {
     /// Take the marker away even though made-up rows stay. Without it the
     /// site stays marked while any does.
     pub accept_kept: bool,
+    /// Delete on a site with no sample marker. Without it such a site is only
+    /// listed: a key or a slug that a newer pack calls demo may be a real
+    /// business's own goods, seeded when the pack still held them.
+    pub remove_unmarked: bool,
 }
 
 #[derive(Debug, Default, PartialEq, Eq)]
@@ -326,6 +330,7 @@ pub async fn run(
         None => format!("{} {}", row.0, row.1),
     };
     let mut out = Outcome::default();
+    let list_only = !marked && !opts.remove_unmarked;
     // Referrers first.
     let mut left = removable;
     while !left.is_empty() {
@@ -344,6 +349,10 @@ pub async fn run(
         let Some(version) = left.remove(&row) else {
             continue;
         };
+        if list_only {
+            say(format!("= would remove {}", name(&row)));
+            continue;
+        }
         if !opts.dry_run {
             let command = format!("{}.delete", row.0);
             let ctx = ctx(state, vec![format!("{}:write", row.0)]);
@@ -404,6 +413,13 @@ pub async fn run(
         );
     }
 
+    if list_only {
+        say(
+            "no sample marker: listed only, nothing was removed. If these are demo rows \
+             and not the business's own, run again with --remove-unmarked"
+                .to_owned(),
+        );
+    }
     finish(state, marked, opts, &mut out, say).await?;
     Ok(out)
 }

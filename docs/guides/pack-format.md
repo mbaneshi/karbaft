@@ -151,14 +151,20 @@ How sample people behave:
 **A sample site says so.** `karb pack apply --demo` (not with `--dry-run`, and not when the apply is refused) writes the file `sample-site` in the site's data folder, before the first made-up row. If it cannot be written, the apply stops with no made-up content added. A server that finds the file at start shows «این سایت نمونه است و برای نمایش ساخته شده» above the header of every public page (in Arabic or English on those pages), answers with `noindex` and serves an empty sitemap. No pack or dashboard setting turns it on or off. For the operator:
 
 - The server reads it at start: restart after adding or removing it. `karb-ctl pack-apply` restarts a running site, but not when the apply fails; then restart by hand.
-- The file lives only in the data folder. `karb backup` and `karb-ctl backup` and `restore` copy the database alone, so they neither carry it nor remove it (nor do they copy the other folders there, such as uploads).
-  - A demo restored or copied to another host or folder has no mark: create the file there (one line, `<date> <pack id>`) and restart. Its «نمونهٔ عمومی» setting is in the database and does come along.
+- The file lives only in the data folder. `karb-ctl backup` and `restore` carry the database and the `storage`, `engine`, `themes` and `apps` folders (`karb backup` alone, the database only); none of them carries `sample-site`, and a restore neither adds nor removes it.
   - A client's database restored into an old demo folder shows the line and `noindex`: run `demo-remove` (below), or delete the file, and restart.
 - Demos that already exist keep the notice inside their pages, so they are not silent; they lack `noindex` and get it when you create the file once (any content) and restart.
 - When a demo is bought, `demo-remove` (next) turns the same site into the client's. Delete the file by hand only when no invented content is left.
 - A site theme that replaces `base.html` must carry the line itself.
 
-**When the customer buys: `karb pack demo-remove --config <site.toml> [--pack <name|dir>]`.** On a `karb-ctl` host: `karb-ctl exec <site> -- pack demo-remove …`. `--pack` is the pack applied with `--demo` (the second word in `sample-site`); only a built-in pack can be left out. Run it with `--dry-run` first. It may run beside a serving site; restart afterwards.
+**When the customer buys: `karb pack demo-remove --config <site.toml> [--pack <name|dir>]`.** On a `karb-ctl` host: `karb-ctl exec <site> -- pack demo-remove …`. `--pack` is the pack applied with `--demo` (the second word in `sample-site`); only a built-in pack can be left out. It may run beside a serving site. In this order:
+
+1. Take a copy: `karb-ctl backup <site>`. Deleted rows come back only from that copy (restoring it needs `sample-site` created again).
+2. Run with `--dry-run` and read the list.
+3. Run it for real.
+4. Restart the server.
+
+A site with no `sample-site` file is **only listed**: nothing is deleted without `--remove-unmarked`. A real business seeded when a pack's `pack.json` still held its goods can match the keys a newer `demo.json` uses, so give the flag only for a site you know is a demo.
 
 - **Removed**, through `<type>.delete`: the content rows, sample people and posts of `demo.json` that nobody has changed or translated.
 - **Kept and listed:** edited rows; what a visitor or the owner added (a request for a sample product keeps both); rows a kept row refers to; imports (the sample licences have no delete command); modules the demo switched on; uploaded files. The theme, pages, menu and settings of `pack.json` are not demo data and stay, so review a `demo_only` pack's pages.

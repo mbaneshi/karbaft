@@ -47,6 +47,7 @@ async fn apply(state: &AppState, p: &Pack, demo: bool) {
 const ACCEPT: Options = Options {
     dry_run: false,
     accept_kept: true,
+    remove_unmarked: false,
 };
 
 async fn remove(state: &AppState, p: &Pack, opts: Options) -> (Outcome, Vec<String>) {
@@ -271,4 +272,46 @@ async fn a_mark_without_demo_rows_is_just_taken_away() {
     assert!(out.removed == 0 && out.unmarked, "{lines:?}");
     assert_eq!(counts(&state).await, rows);
     assert!(!sample_site::is_sample(dir.path()));
+}
+
+/// A real shop seeded when `pack.json` still held the goods, and a newer pack
+/// that calls the same keys demo: with no mark, nothing is deleted.
+#[tokio::test]
+async fn an_unmarked_site_is_only_listed() {
+    let old = load("handicrafts");
+    let (state, dir) = site().await;
+    apply(&state, &old, false).await;
+    let root = old.dir.clone().unwrap();
+    let read = |file: &str| -> Value {
+        serde_json::from_str(&std::fs::read_to_string(root.join(file)).unwrap()).unwrap()
+    };
+    let (mut pack, mut demo) = (read("pack.json"), read("demo.json"));
+    let goods = std::mem::take(pack["seed"].as_array_mut().unwrap());
+    demo["seed"].as_array_mut().unwrap().extend(goods);
+    let newer = tempfile::tempdir().unwrap();
+    std::fs::write(newer.path().join("pack.json"), pack.to_string()).unwrap();
+    std::fs::write(newer.path().join("demo.json"), demo.to_string()).unwrap();
+    let newer = pack::from_path(newer.path()).unwrap_or_else(|e| panic!("{e:#}"));
+
+    let (rows, log) = (counts(&state).await, events(&state).await);
+    assert!(rows["shop_product"] > 0);
+    let (out, lines) = remove(&state, &newer, Options::default()).await;
+    assert_eq!((out.removed, out.unmarked), (0, false), "{lines:?}");
+    assert_eq!((counts(&state).await, events(&state).await), (rows, log));
+    assert!(!sample_site::is_sample(dir.path()));
+    assert!(
+        lines
+            .iter()
+            .any(|l| l.starts_with("= would remove shop_product ")),
+        "{lines:?}"
+    );
+    assert!(lines.iter().any(|l| l.contains("--remove-unmarked")));
+    assert!(!lines.iter().any(|l| l.starts_with("- remove")));
+    let explicit = Options {
+        remove_unmarked: true,
+        ..Default::default()
+    };
+    let (out, _) = remove(&state, &newer, explicit).await;
+    assert!(out.removed > 0);
+    assert_eq!(counts(&state).await["shop_product"], 0);
 }
