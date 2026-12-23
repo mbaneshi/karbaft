@@ -540,12 +540,11 @@ async fn deliver(s: &Site, when: DateTime<Utc>) -> (usize, Vec<String>) {
     let reminders = (s.deliver_sms(when).await.iter())
         .filter(|m| m.1.starts_with("یادآوری"))
         .count();
-    let stopped: Vec<String> = sqlx::query_scalar(
-        "SELECT last_error FROM outbox WHERE status = 'failed' ORDER BY rowid",
-    )
-    .fetch_all(s.pool())
-    .await
-    .unwrap();
+    let stopped: Vec<String> =
+        sqlx::query_scalar("SELECT last_error FROM outbox WHERE status = 'failed' ORDER BY rowid")
+            .fetch_all(s.pool())
+            .await
+            .unwrap();
     (reminders, stopped)
 }
 
