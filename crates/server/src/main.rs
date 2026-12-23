@@ -630,7 +630,14 @@ async fn main() -> anyhow::Result<()> {
         } => {
             if let Some(recipe) = recipe {
                 let config = Config::load(&config)?;
-                return karb_server::recipe::apply_cli(config, &recipe, dry_run, demo).await;
+                return karb_server::recipe::apply_cli(
+                    config,
+                    &recipe,
+                    dry_run,
+                    demo,
+                    public_sample,
+                )
+                .await;
             }
             pack_apply(
                 Config::load(&config)?,
@@ -1131,11 +1138,10 @@ async fn pack_apply(
     }
     // After the pack: a refused apply switches nothing.
     if public_sample {
-        if dry_run || karb_server::sample_site::close_forms(&state).await? {
-            println!("+ setting public_sample on");
-        } else {
-            println!("= setting public_sample on");
-        }
+        println!(
+            "{}",
+            karb_server::sample_site::apply_switch(&state, dry_run).await?
+        );
     }
     if dry_run {
         let added: Vec<String> = changes

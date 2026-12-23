@@ -88,6 +88,8 @@ pub struct AppState {
     /// Calls per access key at the MCP door (#459).
     #[cfg(feature = "mcp")]
     pub mcp_limits: Arc<RateLimiter>,
+    /// The public sample switch as last read ([`crate::sample_site`]).
+    pub sample_forms: Arc<std::sync::Mutex<Option<bool>>>,
     /// The last audit-chain verification, for `/readyz` (H0-12).
     pub audit: Arc<std::sync::RwLock<crate::health::AuditStatus>>,
     /// Privacy-preserving page-view counts, buffered in memory (C6).
@@ -853,6 +855,7 @@ async fn build_parts(
         config.appointments.codes_per_hour,
     ));
     let state = AppState {
+        sample_forms: Default::default(),
         files,
         pool,
         read_pool,

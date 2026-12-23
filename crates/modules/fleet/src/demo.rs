@@ -46,8 +46,8 @@ pub mod code {
     pub const STRIP: &str = "strip";
     /// A telephone link on the page.
     pub const PHONE: &str = "phone";
-    /// Neither says it keeps no visitor data nor links a working privacy page.
-    pub const PRIVACY: &str = "privacy";
+    /// The answer does not say that it keeps no visitor data.
+    pub const INTAKE: &str = "intake";
     /// A link on the same host that does not work, or more links than are read.
     pub const LINKS: &str = "links";
 
@@ -61,7 +61,7 @@ pub mod code {
         NOINDEX,
         STRIP,
         PHONE,
-        PRIVACY,
+        INTAKE,
         LINKS,
     ];
 
@@ -79,8 +79,8 @@ pub mod code {
             }
             STRIP => "نوار «نمونه» در صفحهٔ اول نیست؛ «نمونه» بودن سایت را بررسی کنید.",
             PHONE => "صفحهٔ اول پیوند تلفن دارد؛ آن را بردارید.",
-            PRIVACY => {
-                "در تنظیمات همان سایت «نمونهٔ عمومی» را روشن کنید، یا صفحهٔ حریم خصوصی بسازید و در صفحهٔ اول پیوند دهید."
+            INTAKE => {
+                "فرم‌های بازدیدکنندهٔ این نمونه بسته نیست؛ در تنظیمات همان سایت «نمونهٔ عمومی» را روشن کنید."
             }
             LINKS => {
                 "پیوندی در صفحهٔ اول کار نمی‌کند یا پیوندها بیش از اندازه‌اند؛ آن‌ها را بررسی کنید."
