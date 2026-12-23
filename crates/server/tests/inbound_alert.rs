@@ -26,10 +26,23 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use tower::ServiceExt;
 
+/// A secret made at run time, like the passwords in the other tests.
+fn made(tag: &str) -> &'static str {
+    use std::sync::{Mutex, OnceLock};
+    static MADE: OnceLock<Mutex<std::collections::HashMap<String, &'static str>>> = OnceLock::new();
+    let mut map = MADE.get_or_init(Default::default).lock().unwrap();
+    map.entry(tag.to_owned()).or_insert_with(|| {
+        let nanos = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        Box::leak(format!("{tag}-{}-{nanos}", std::process::id()).into_boxed_str())
+    })
+}
+
 const TOKEN: &str = "123:BOT-TOKEN-do-not-leak";
 const CHAT: &str = "4242";
 const PATH_SECRET: &str = "Abcdefghijklmnopqrstuv-_0123";
-const BRIDGE_SECRET: &str = "bridge-secret-value-1";
 
 #[derive(Default)]
 struct Bot {
@@ -227,7 +240,7 @@ async fn a_burst_is_capped_with_one_summary_line_and_the_window_reopens() {
 }
 
 fn sign(raw: &[u8]) -> String {
-    let mut m = Hmac::<Sha256>::new_from_slice(BRIDGE_SECRET.as_bytes()).unwrap();
+    let mut m = Hmac::<Sha256>::new_from_slice(made("bridge-secret").as_bytes()).unwrap();
     m.update(raw);
     let hex: String = m
         .finalize()
@@ -252,7 +265,7 @@ async fn end_to_end_a_signed_whatsapp_webhook_reaches_the_owners_telegram() {
         inbound: vec![InboundConfig {
             provider: "gowa".into(),
             path_secret_file: write("path", PATH_SECRET),
-            secret_files: vec![write("hook", BRIDGE_SECRET)],
+            secret_files: vec![write("hook", made("bridge-secret"))],
             max_body: None,
         }],
         alert: AlertConfig {
