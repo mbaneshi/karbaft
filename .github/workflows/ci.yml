@@ -28,9 +28,14 @@ jobs:
   # the code.
   changes:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read
     outputs:
       code: ${{ steps.diff.outputs.code }}
       full: ${{ steps.diff.outputs.full }}
+      tree: ${{ steps.proven.outputs.tree }}
+      sets: ${{ steps.proven.outputs.sets }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -63,6 +68,21 @@ jobs:
           if [ "$EVENT" = pull_request ] && [ "$DRAFT" = true ]; then full=false; fi
           echo "full=$full" >>"$GITHUB_OUTPUT"
           echo "code checks needed: $code; long jobs: $full"
+      # A rust leg that passed on exactly these files does not run again: a push
+      # that only changes reference pictures, or dev right after the merge of a
+      # tested pull request. The key covers every tracked file except the browser
+      # tests' pictures, which no rust test reads. A leg leaves its mark (an
+      # artifact, 7 days) only when it passed; a mark from a fork does not count,
+      # an answer that cannot be read counts as "not passed", and "Re-run all
+      # jobs" runs everything.
+      - id: proven
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          ATTEMPT: ${{ github.run_attempt }}
+          CODE: ${{ steps.diff.outputs.code }}
+          FULL: ${{ steps.diff.outputs.full }}
+        run: bash scripts/ci-legs.sh
 
   # Heavy jobs run on the repository variable CI_RUNNER (a label of our own runner,
   # docs/ci-runner.md) when it is set, and on GitHub's ubuntu-latest when it is not.
@@ -96,7 +116,7 @@ jobs:
   # Then the other feature sets (without-leads, release, cad), each with its own cache.
   rust:
     needs: changes
-    if: needs.changes.outputs.code == 'true'
+    if: needs.changes.outputs.sets != '[]'
     name: rust (${{ matrix.set }})
     # The test legs link hundreds of programs and ran out of disk on the runners
     # of a private repository (2026-12-23). No debug information: a failed
@@ -107,15 +127,15 @@ jobs:
       CARGO_PROFILE_DEV_STRIP: symbols
       CARGO_PROFILE_TEST_STRIP: symbols
       CARGO_INCREMENTAL: "0"
-    runs-on: ${{ (vars.CI_RUNNER != '' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)) && vars.CI_RUNNER || (matrix.set == 'binary' && 'ubuntu-24.04' || 'ubuntu-latest') }}
+    runs-on: ${{ (vars.CI_RUNNER != '' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)) && vars.CI_RUNNER || 'ubuntu-latest' }}
     strategy:
       fail-fast: false
       matrix:
-        set: ${{ fromJSON(needs.changes.outputs.full == 'true' && '["lint","test","binary","without-leads","release","cad"]' || '["lint"]') }}
+        set: ${{ fromJSON(needs.changes.outputs.sets) }}
     steps:
       # Toolchains of other languages that GitHub's image carries and nothing here uses.
       - name: room for the test programs
-        if: runner.environment == 'github-hosted' && matrix.set != 'lint' && matrix.set != 'binary'
+        if: runner.environment == 'github-hosted' && matrix.set != 'lint'
         run: |
           df -h / | tail -n 1
           sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/local/.ghcup /usr/share/swift
@@ -138,12 +158,13 @@ jobs:
 
       - name: rust toolchain (from rust-toolchain.toml)
         run: rustup show active-toolchain || rustup toolchain install
+      # Before the cache step: these settings are part of its key.
+      - name: cargo settings for the test machines
+        run: mkdir -p .cargo && cp .github/ci-cargo.toml .cargo/config.toml
       # lint and test share one cache (only `test` saves it, so they do not race).
-      # `binary` runs on 24.04, as the browser tests that start its program do
-      # (the newest system library is not in their image), and keeps its own.
       - uses: Swatinem/rust-cache@v2
         with:
-          shared-key: ${{ matrix.set == 'binary' && 'binary-2404' || (contains(fromJSON('["lint","test"]'), matrix.set) && 'default' || matrix.set) }}
+          shared-key: ${{ contains(fromJSON('["lint","test"]'), matrix.set) && 'default' || matrix.set }}
           save-if: ${{ matrix.set != 'lint' }}
 
       - name: fmt
@@ -160,18 +181,6 @@ jobs:
       - name: test
         if: matrix.set == 'test'
         run: cargo test --workspace --locked
-      # The default-feature binary, for the site-e2e job.
-      - name: build karb binary
-        if: matrix.set == 'binary'
-        run: cargo build -p karb-server --locked
-      - name: upload karb binary
-        if: matrix.set == 'binary'
-        uses: actions/upload-artifact@v4
-        with:
-          name: karb-debug
-          path: target/debug/karb
-          retention-days: 3
-
       - name: clippy (build without leads)
         if: matrix.set == 'without-leads'
         run: cargo clippy -p karb-server --all-targets --locked --no-default-features -- -D warnings
@@ -222,6 +231,59 @@ jobs:
         if: matrix.set == 'cad'
         run: cargo test -p karb-server --locked --all-features --test h0_safety
 
+      - name: mark these files as passed
+        run: echo "${{ matrix.set }} passed in run ${{ github.run_id }}" >passed.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: passed-${{ matrix.set }}-${{ needs.changes.outputs.tree }}
+          path: passed.txt
+          retention-days: 7
+          overwrite: true
+
+  # The default-feature program for site-e2e, in a job of its own so that the
+  # public pages are looked at minutes after a push, not after the last test. On
+  # 24.04, as the browser tests that start it do: the newest system library is
+  # not in their image.
+  binary:
+    name: rust (binary)
+    needs: changes
+    if: needs.changes.outputs.full == 'true'
+    env:
+      CARGO_PROFILE_DEV_DEBUG: "0"
+      CARGO_PROFILE_DEV_STRIP: symbols
+      CARGO_INCREMENTAL: "0"
+    runs-on: ${{ (vars.CI_RUNNER != '' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)) && vars.CI_RUNNER || 'ubuntu-24.04' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v6
+        with:
+          version: 9.15.4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 26
+          cache: pnpm
+          cache-dependency-path: web/dashboard/pnpm-lock.yaml
+      - name: dashboard install
+        run: pnpm -C web/dashboard install --frozen-lockfile
+      - name: dashboard build
+        run: pnpm -C web/dashboard build
+      - name: rust toolchain (from rust-toolchain.toml)
+        run: rustup show active-toolchain || rustup toolchain install
+      # Before the cache step: these settings are part of its key.
+      - name: cargo settings for the test machines
+        run: mkdir -p .cargo && cp .github/ci-cargo.toml .cargo/config.toml
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: binary-2404
+      - name: build karb binary
+        run: cargo build -p karb-server --locked
+      - name: upload karb binary
+        uses: actions/upload-artifact@v4
+        with:
+          name: karb-debug
+          path: target/debug/karb
+          retention-days: 3
+
   # Deploy scripts: no Rust needed (test-ctl stubs cargo).
   deploy:
     needs: changes
@@ -231,6 +293,8 @@ jobs:
       - uses: actions/checkout@v4
       - name: deploy gate
         run: bash deploy/test-gate.sh
+      - name: which rust legs run
+        run: shellcheck scripts/ci-legs.sh scripts/test-ci-legs.sh && bash scripts/test-ci-legs.sh
       - name: shellcheck deploy scripts
         run: shellcheck deploy/*.sh deploy/karb-ctl deploy/migrate-ground-to-karb deploy/karbaft-ops deploy/karb-offsite deploy/karb-agent-ops deploy/karb-job-runner deploy/karb-host-ops deploy/restore-drill deploy/rollout-backup deploy/karb-care deploy/care-install
       - name: karb-ctl
@@ -262,7 +326,7 @@ jobs:
   # job succeeded or was skipped because the change is docs only.
   check:
     if: ${{ !cancelled() }}
-    needs: [changes, web, rust, deploy]
+    needs: [changes, web, rust, binary, deploy]
     runs-on: ubuntu-latest
     steps:
       - name: all parts passed
@@ -270,14 +334,17 @@ jobs:
           NEEDS: ${{ toJSON(needs) }}
           CODE: ${{ needs.changes.outputs.code }}
           FULL: ${{ needs.changes.outputs.full }}
+          SETS: ${{ needs.changes.outputs.sets }}
         run: |
-          # On a draft `deploy` is skipped, and `rust` ran its lint leg only.
-          echo "$NEEDS" | jq -e --arg code "$CODE" --arg full "$FULL" '
+          # On a draft `deploy` and `binary` are skipped, and `rust` ran its lint
+          # leg only. `rust` is skipped when every leg passed on these files before.
+          echo "$NEEDS" | jq -e --arg code "$CODE" --arg full "$FULL" --arg sets "$SETS" '
             .changes.result == "success"
             and (del(.changes) | to_entries
                  | all(.value.result == "success"
                        or ($code == "false" and .value.result == "skipped")
-                       or ($full == "false" and .key == "deploy" and .value.result == "skipped")))'
+                       or ($sets == "[]" and .key == "rust" and .value.result == "skipped")
+                       or ($full == "false" and (.key == "deploy" or .key == "binary") and .value.result == "skipped")))'
 
   # Dashboard kit gate (W1-B): screenshots at 360/1280 px in light and dark,
   # axe and keyboard checks, in Chromium. Offline: the suite serves the built
@@ -331,7 +398,7 @@ jobs:
   # Playwright image (`pnpm -C web/dashboard e2e:site:update` regenerates the
   # baselines the same way).
   site-e2e:
-    needs: [changes, rust]
+    needs: [changes, binary]
     if: needs.changes.outputs.full == 'true'
     runs-on: ${{ (vars.CI_RUNNER != '' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)) && vars.CI_RUNNER || 'ubuntu-latest' }}
     container:

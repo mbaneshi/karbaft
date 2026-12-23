@@ -54,6 +54,18 @@ Registering a runner needs a GitHub token, so it is a founder step.
 5. Switch on: `gh variable set CI_RUNNER --body karb-ci --repo mbaneshi/karbaft`.
 6. Switch off: `gh variable delete CI_RUNNER --repo mbaneshi/karbaft`.
 
+## What makes the checks fast
+
+- **A leg that passed on exactly these files does not run again** (`scripts/ci-legs.sh`, job `changes`).
+  Reference pictures of the browser tests do not count, because no Rust test reads them. A leg leaves
+  its mark, an artifact `passed-<leg>-<files>`, only when it passed; marks live seven days. So `dev`
+  right after the merge of a tested, up-to-date pull request runs only the browser and deploy checks.
+  To run everything all the same: "Re-run all jobs".
+- **Libraries are optimised, our own code is not**, and **test sites live in memory**
+  (`.github/ci-cargo.toml`, copied to `.cargo/config.toml` on the runner). The runner needs `/dev/shm`
+  with about 1 GB free per job.
+- **`rust (binary)` is a job of its own**, so the public pages are checked minutes after a push.
+
 ## Three runners on `ubu` (one job at a time per runner)
 
 One runner runs one job at a time, so the seven parallel `rust` jobs would queue behind each
