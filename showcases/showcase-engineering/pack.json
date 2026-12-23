@@ -286,7 +286,7 @@
                     "type": "box",
                     "props": {},
                     "style": {
-                      "surface": "base",
+                      "surface": "light",
                       "pad": "m",
                       "radius": "card",
                       "enter": "rise"
@@ -314,7 +314,7 @@
                     "type": "box",
                     "props": {},
                     "style": {
-                      "surface": "base",
+                      "surface": "light",
                       "pad": "m",
                       "radius": "card",
                       "enter": "rise"
@@ -342,7 +342,7 @@
                     "type": "box",
                     "props": {},
                     "style": {
-                      "surface": "base",
+                      "surface": "light",
                       "pad": "m",
                       "radius": "card",
                       "enter": "rise"
@@ -370,7 +370,7 @@
                     "type": "box",
                     "props": {},
                     "style": {
-                      "surface": "base",
+                      "surface": "light",
                       "pad": "m",
                       "radius": "card",
                       "enter": "rise"
@@ -398,7 +398,7 @@
                     "type": "box",
                     "props": {},
                     "style": {
-                      "surface": "base",
+                      "surface": "light",
                       "pad": "m",
                       "radius": "card",
                       "enter": "rise"
@@ -426,7 +426,7 @@
                     "type": "box",
                     "props": {},
                     "style": {
-                      "surface": "base",
+                      "surface": "light",
                       "pad": "m",
                       "radius": "card",
                       "enter": "rise"
@@ -482,7 +482,7 @@
                     "type": "box",
                     "props": {},
                     "style": {
-                      "surface": "base",
+                      "surface": "light",
                       "pad": "m",
                       "radius": "card"
                     },
@@ -517,7 +517,7 @@
                     "type": "box",
                     "props": {},
                     "style": {
-                      "surface": "base",
+                      "surface": "light",
                       "pad": "m",
                       "radius": "card"
                     },
@@ -552,7 +552,7 @@
                     "type": "box",
                     "props": {},
                     "style": {
-                      "surface": "base",
+                      "surface": "light",
                       "pad": "m",
                       "radius": "card"
                     },
@@ -587,7 +587,7 @@
                     "type": "box",
                     "props": {},
                     "style": {
-                      "surface": "base",
+                      "surface": "light",
                       "pad": "m",
                       "radius": "card"
                     },
@@ -651,7 +651,7 @@
                     "type": "box",
                     "props": {},
                     "style": {
-                      "surface": "base",
+                      "surface": "light",
                       "pad": "m",
                       "radius": "card"
                     },
@@ -678,7 +678,7 @@
                     "type": "box",
                     "props": {},
                     "style": {
-                      "surface": "base",
+                      "surface": "light",
                       "pad": "m",
                       "radius": "card"
                     },
@@ -723,7 +723,7 @@
                     "type": "box",
                     "props": {},
                     "style": {
-                      "surface": "base",
+                      "surface": "light",
                       "pad": "m",
                       "radius": "card"
                     },
