@@ -792,10 +792,29 @@ async fn outreach_parents(w: &World) {
 }
 
 /// Runs `cmd` as the owner (setup); panics on failure.
+/// Commands only the job runner itself may run: the owner is refused.
+const JOB_ONLY: &[&str] = &[
+    "content.publication.record",
+    "content.publication.claim",
+    "content.publication.finish",
+];
+
+/// The caller `cmd` is run as: the owner, or the job runner.
+fn caller(w: &World, cmd: &str) -> Ctx {
+    if JOB_ONLY.contains(&cmd) {
+        Ctx {
+            actor: Actor::job(&["content:record", "content:deliver"]),
+            ..w.owner.clone()
+        }
+    } else {
+        w.owner.clone()
+    }
+}
+
 async fn run_owner(w: &World, cmd: &str, input: Value) -> Value {
     w.state
         .commands
-        .run(&w.owner, cmd, input)
+        .run(&caller(w, cmd), cmd, input)
         .await
         .unwrap_or_else(|e| panic!("{cmd}: {e:?}"))
 }
@@ -2044,7 +2063,7 @@ async fn run_ok(name: &str) -> Run {
     let input = prepare(&w, name).await;
     w.calls.take();
     let before = snapshot(&w.state.pool).await;
-    let out = w.state.commands.run(&w.owner, name, input).await;
+    let out = w.state.commands.run(&caller(&w, name), name, input).await;
     assert!(out.is_ok(), "{name}: the fixture must succeed: {out:?}");
     let after = snapshot(&w.state.pool).await;
     Run {
@@ -2071,7 +2090,7 @@ async fn run_with_cause(name: &str) -> CauseRun {
     let input = prepare(&w, name).await;
     let ctx = Ctx {
         cause: Some(format!("probe:{name}")),
-        ..w.owner.clone()
+        ..caller(&w, name)
     };
     let before = snapshot(&w.state.pool).await;
     let mark: i64 = sqlx::query_scalar("SELECT COALESCE(MAX(seq), 0) FROM event_log")
@@ -2114,7 +2133,7 @@ async fn assert_atomic(name: &str, target: &str, at: usize) {
     let input = prepare(&w, name).await;
     let before = snapshot(&w.state.pool).await;
     arm(&w.state.pool, target, at).await;
-    let out = w.state.commands.run(&w.owner, name, input).await;
+    let out = w.state.commands.run(&caller(&w, name), name, input).await;
     arm(&w.state.pool, target, 0).await;
     assert!(
         out.is_err() || LEFT_FOR_NEXT_PASS.contains(&name),
