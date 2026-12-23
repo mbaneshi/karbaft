@@ -181,6 +181,18 @@ export interface ModuleInfo {
 	reason: string | null;
 	entities: EntityInfo[];
 	settings: Group[];
+	/** Present while the feature is sold on this site and the site has no entitlement. */
+	locked?: { feature: string; unit: string; trial_available: boolean };
+	/**
+	 * Present while the feature is sold here and holds nothing a visitor could
+	 * use. `path` is the screen its owner fills first; `null` when the panel
+	 * has none and the operator loads the data.
+	 */
+	setup?: { path: string | null };
+	/** The label of a locked feature this one shows; visitors do not see it meanwhile. */
+	waits_for?: string;
+	/** Present while the feature is held and its next period may be paid. */
+	renewable?: { feature: string; unit: string; expires_at: string };
 }
 
 export interface EntityRow {

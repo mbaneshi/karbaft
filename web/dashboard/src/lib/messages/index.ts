@@ -58,6 +58,8 @@ const BASE_PROBLEMS: Record<string, string> = bilingual<Record<string, string>>(
 	'block.taken': 'شناسه‌ی این بلوک پیش‌تر استفاده شده است.',
 	'block.type': 'نوع این بلوک درست نیست.',
 	'module.disabled': 'این بخش فعال نیست.',
+	'subscription.ended':
+		'اشتراک این امکان تمام شده است. داده‌هایتان را می‌توانید ببینید و خروجی بگیرید؛ برای تغییر، آن را از صفحهٔ «امکانات سایت» تمدید کنید.',
 	'capability.missing': 'این امکان برای این سایت راه‌اندازی نشده است.',
 	'validation.failed': 'چند مورد را باید اصلاح کنید.',
 	'request.malformed': 'درخواست نامعتبر است.',

@@ -74,6 +74,8 @@ export interface MenuContext {
 	controlRoom?: boolean;
 	/** The ids of the modules switched on for this site (`/v1/modules`); unknown counts as none. */
 	modules?: string[];
+	/** Modules the site is not entitled to: they keep a menu entry, with a lock. */
+	locked?: { id: string; label: string }[];
 }
 
 export type MenuDecl = MenuEntry | ((ctx: MenuContext) => MenuEntry[]);

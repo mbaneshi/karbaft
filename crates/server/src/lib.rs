@@ -42,6 +42,7 @@ mod posts_source;
 pub mod proactive;
 pub mod problem;
 pub mod public;
+pub mod readiness;
 pub mod recipe;
 pub mod render;
 pub mod sample_site;

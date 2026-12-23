@@ -19,6 +19,8 @@ export const WALLET = bilingual({
 	submit: 'پرداخت',
 	tooLow: `مبلغ باید دست‌کم ${MIN_TOPUP_RIAL.toLocaleString('fa-IR')} ریال باشد.`,
 	tooHigh: `مبلغ باید حداکثر ${MAX_TOPUP_RIAL.toLocaleString('fa-IR')} ریال باشد.`,
+	thenFeature: 'پس از تأیید پرداخت، به همان امکان برمی‌گردید.',
+	backToFeature: 'بازگشت به امکان',
 	status: {
 		ok: 'پرداخت تأیید شد و اعتبار کیف پول افزایش یافت.',
 		failed: 'پرداخت انجام نشد یا لغو شد. مبلغی کسر نشده است.',

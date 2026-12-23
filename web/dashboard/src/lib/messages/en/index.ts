@@ -43,6 +43,8 @@ export const BASE_PROBLEMS: Record<string, string> = {
 	'block.taken': 'This block id is already in use.',
 	'block.type': 'This block type is not valid.',
 	'module.disabled': 'This section is not enabled.',
+	'subscription.ended':
+		'This feature’s subscription has ended. You can still read and export your data; to change it, renew it on the site features page.',
 	'capability.missing': 'This capability is not set up for this site.',
 	'validation.failed': 'A few things need fixing.',
 	'request.malformed': 'The request is not valid.',

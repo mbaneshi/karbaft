@@ -2,7 +2,7 @@
 //! commands); the registry turns that into tables, guarded commands and
 //! settings groups, and tracks per-site enablement.
 
-use crate::auth::Actor;
+use crate::auth::{Actor, ActorKind};
 use crate::clock::Clock;
 use crate::command::{Autonomy, Command, CommandError, Commands, ErasedCommand};
 use crate::ctx::Ctx;
@@ -22,7 +22,7 @@ use async_trait::async_trait;
 use schemars::JsonSchema;
 use serde::Deserialize;
 use serde_json::{Value, json};
-use sqlx::SqlitePool;
+use sqlx::{Sqlite, SqlitePool, Transaction};
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::sync::{Arc, RwLock};
 
@@ -46,6 +46,7 @@ const RESERVED_TABLES: &[&str] = &[
     "audit",
     "event_log",
     "site_modules",
+    "site_entitlement",
     "changeset",
     "document",
     "document_version",
@@ -68,6 +69,10 @@ pub struct Manifest {
     pub requires: Vec<String>,
     #[serde(default)]
     pub provides: Vec<String>,
+    /// The modules whose rows this one's public pages show. While one of
+    /// them is locked, they are not shown ([`ModuleRegistry::shows`]).
+    #[serde(default)]
+    pub reads: Vec<String>,
 }
 
 fn is_identifier(s: &str) -> bool {
@@ -338,6 +343,52 @@ fn resolve_refs(builders: &mut [&mut ModuleBuilder]) -> anyhow::Result<()> {
     Ok(())
 }
 
+/// What the gate says of one feature.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Entitled {
+    /// Not sold on this site: the switch alone decides.
+    Free,
+    Yes,
+    /// Locked. `unit` is its price-list unit; `expired` says it was held before.
+    No {
+        unit: String,
+        expired: bool,
+    },
+}
+
+/// The entitlement port, asked by feature key ([`crate::entitlement`]). A
+/// module (`module:<id>`) that is not entitled is a module that is off, so
+/// every surface that asks the switch is covered. A finer feature is asked
+/// by the command that creates the work, never by the one that approves it.
+#[async_trait]
+pub trait Entitlements: Send + Sync {
+    /// Whether the site was ever given `feature`: a row of it exists, ended
+    /// and revoked ones included.
+    fn ever_held(&self, _feature: &str) -> bool {
+        false
+    }
+
+    fn entitled(&self, feature: &str) -> Entitled;
+    /// `(unit, end)` of a held feature whose next period may be paid now.
+    fn renewal(&self, _feature: &str) -> Option<(String, String)> {
+        None
+    }
+    /// Reads what [`Entitlements::entitled`] answers from.
+    async fn refresh(&self) -> anyhow::Result<()> {
+        Ok(())
+    }
+}
+
+/// No gate: every feature is free.
+struct Ungated;
+
+#[async_trait]
+impl Entitlements for Ungated {
+    fn entitled(&self, _feature: &str) -> Entitled {
+        Entitled::Free
+    }
+}
+
 /// `module -> (enabled, reason)`. Never held across an `.await`.
 type Cache = Arc<RwLock<HashMap<String, (bool, Option<String>)>>>;
 
@@ -359,6 +410,7 @@ struct Inner {
     modules: Vec<ModuleInfo>,
     cache: Cache,
     caps: Capabilities,
+    gate: Arc<dyn Entitlements>,
 }
 
 #[derive(Clone)]
@@ -370,7 +422,33 @@ pub struct ModuleRegistry {
 struct Guarded {
     module: String,
     cache: Cache,
+    gate: Arc<dyn Entitlements>,
     inner: Box<dyn ErasedCommand>,
+}
+
+impl Guarded {
+    /// The operator loading a module's data before the site has unlocked it:
+    /// its own import, under the system actor. Nothing is shown until then.
+    fn loads_locked(&self, ctx: &Ctx) -> bool {
+        ctx.actor.kind == ActorKind::System
+            && self.inner.name().strip_suffix(".import") == Some(&self.module)
+            && matches!(
+                self.gate.entitled(&module_feature(&self.module)),
+                Entitled::No { .. }
+            )
+    }
+}
+
+impl Guarded {
+    /// Why a command of a module that is off is refused: a person is told
+    /// that the subscription has ended, when that is why.
+    fn refusal(&self, ctx: &Ctx) -> CommandError {
+        let person = matches!(ctx.actor.kind, ActorKind::Human | ActorKind::Agent);
+        match self.gate.entitled(&module_feature(&self.module)) {
+            Entitled::No { expired: true, .. } if person => CommandError::SubscriptionEnded,
+            _ => CommandError::ModuleDisabled,
+        }
+    }
 }
 
 #[async_trait]
@@ -401,14 +479,14 @@ impl ErasedCommand for Guarded {
             .is_some_and(|(e, _)| *e)
     }
     async fn run(&self, ctx: &Ctx, input: Value) -> Result<Value, CommandError> {
-        if !self.available() {
-            return Err(CommandError::ModuleDisabled);
+        if !self.available() && !self.loads_locked(ctx) {
+            return Err(self.refusal(ctx));
         }
         self.inner.run(ctx, input).await
     }
     async fn dry_run(&self, ctx: &Ctx, input: Value) -> Result<Option<Value>, CommandError> {
-        if !self.available() {
-            return Err(CommandError::ModuleDisabled);
+        if !self.available() && !self.loads_locked(ctx) {
+            return Err(self.refusal(ctx));
         }
         self.inner.dry_run(ctx, input).await
     }
@@ -476,6 +554,93 @@ impl Command for SetEnabled {
     }
 }
 
+/// The feature key of a whole module.
+pub(crate) fn module_feature(id: &str) -> String {
+    format!("module:{id}")
+}
+
+/// The feature keys of `modules`, the kernel's own excepted: what a gate
+/// over them can be asked, and so what may be sold.
+pub fn module_features(modules: &[Box<dyn Module>]) -> anyhow::Result<BTreeSet<String>> {
+    let mut keys = BTreeSet::new();
+    for m in modules {
+        let manifest: Manifest = toml::from_str(m.manifest())?;
+        if manifest.id != "site" {
+            keys.insert(module_feature(&manifest.id));
+        }
+    }
+    Ok(keys)
+}
+
+/// Decides one module's switch and writes it, with its event, when it
+/// changed: at boot, and whenever an entitlement changes. `turn_on` also
+/// undoes an owner's disable (they have just bought the module).
+async fn settle(
+    tx: &mut Transaction<'_, Sqlite>,
+    ctx: &Ctx,
+    command: Option<&str>,
+    manifest: &Manifest,
+    caps: &Capabilities,
+    entitled: &Entitled,
+    turn_on: bool,
+) -> anyhow::Result<(bool, Option<String>)> {
+    let id = &manifest.id;
+    let row: Option<(i64, Option<String>)> =
+        sqlx::query_as("SELECT enabled, reason FROM site_modules WHERE module = ?")
+            .bind(id)
+            .fetch_optional(&mut **tx)
+            .await?;
+    let automatic = |r: &str| r.starts_with("capability.missing:") || r.starts_with("entitlement.");
+    let missing = manifest.requires.iter().find(|r| !caps.has(r));
+    let state = match (row.clone(), missing) {
+        // an owner's disable is kept as is, so it outlives a capability blip
+        (Some((0, None)), Some(_)) => (false, None),
+        // otherwise a missing capability wins, whatever the row says
+        (_, Some(cap)) => (false, Some(format!("capability.missing:{cap}"))),
+        (None, None) => (true, None),
+        // capability or entitlement back: undo only an automatic disable
+        (Some((0, Some(reason))), None) if automatic(&reason) => (true, None),
+        (Some((0, _)), None) if turn_on => (true, None),
+        (Some((e, reason)), None) => (e != 0, reason),
+    };
+    let state = match entitled {
+        Entitled::No { expired, .. } if state.0 => {
+            let why = if *expired { "expired" } else { "missing" };
+            let feature = module_feature(id);
+            (false, Some(format!("entitlement.{why}:{feature}")))
+        }
+        _ => state,
+    };
+    if row.as_ref() == Some(&(i64::from(state.0), state.1.clone())) {
+        return Ok(state);
+    }
+    sqlx::query(
+        "INSERT INTO site_modules (module, enabled, reason, updated_at) VALUES (?1, ?2, ?3, ?4)
+         ON CONFLICT(module) DO UPDATE SET enabled = ?2, reason = ?3, updated_at = ?4",
+    )
+    .bind(id)
+    .bind(i64::from(state.0))
+    .bind(&state.1)
+    .bind(crate::clock::to_db(ctx.clock.now()))
+    .execute(&mut **tx)
+    .await?;
+    eventlog::append(
+        tx,
+        ctx,
+        command,
+        NewEvent {
+            entity_type: "module",
+            entity_id: id,
+            event: if state.0 { "enabled" } else { "disabled" },
+            before: row.map(|(e, r)| json!({"enabled": e != 0, "reason": r})),
+            after: Some(json!({"enabled": state.0, "reason": state.1})),
+            changed: None,
+        },
+    )
+    .await?;
+    Ok(state)
+}
+
 impl ModuleRegistry {
     /// `clock` and `id_gen` stamp the event-log rows that boot reconciliation
     /// writes (as the system actor).
@@ -489,6 +654,33 @@ impl ModuleRegistry {
         clock: Arc<dyn Clock>,
         id_gen: Arc<dyn IdGen>,
         bus: Bus,
+    ) -> anyhow::Result<ModuleRegistry> {
+        Self::build_gated(
+            modules,
+            pool,
+            settings_registry,
+            commands,
+            caps,
+            clock,
+            id_gen,
+            bus,
+            Arc::new(Ungated),
+        )
+        .await
+    }
+
+    /// [`ModuleRegistry::build`] behind an entitlement gate.
+    #[allow(clippy::too_many_arguments)]
+    pub async fn build_gated(
+        modules: Vec<Box<dyn Module>>,
+        pool: SqlitePool,
+        settings_registry: &mut Registry,
+        commands: &mut Commands,
+        caps: &Capabilities,
+        clock: Arc<dyn Clock>,
+        id_gen: Arc<dyn IdGen>,
+        bus: Bus,
+        gate: Arc<dyn Entitlements>,
     ) -> anyhow::Result<ModuleRegistry> {
         // Phase 1: parse and validate everything before touching the db.
         struct Collected {
@@ -632,7 +824,8 @@ impl ModuleRegistry {
             ids: id_gen,
             cause: None,
         };
-        let now = crate::clock::to_db(boot.clock.now());
+        crate::entitlement::settle_marks(&pool).await?;
+        gate.refresh().await?;
         for c in collected {
             let Collected { manifest, builder } = c;
             let entities: Vec<Arc<EntityDef>> =
@@ -643,6 +836,7 @@ impl ModuleRegistry {
                     guarded.push(Guarded {
                         module: manifest.id.clone(),
                         cache: cache.clone(),
+                        gate: gate.clone(),
                         inner: cmd,
                     });
                 }
@@ -674,6 +868,7 @@ impl ModuleRegistry {
                 guarded.push(Guarded {
                     module: manifest.id.clone(),
                     cache: cache.clone(),
+                    gate: gate.clone(),
                     inner: build(db.clone()),
                 });
             }
@@ -682,6 +877,7 @@ impl ModuleRegistry {
                     guarded.push(Guarded {
                         module: manifest.id.clone(),
                         cache: cache.clone(),
+                        gate: gate.clone(),
                         inner: cmd,
                     });
                 }
@@ -690,6 +886,7 @@ impl ModuleRegistry {
                 guarded.push(Guarded {
                     module: manifest.id.clone(),
                     cache: cache.clone(),
+                    gate: gate.clone(),
                     inner: cmd,
                 });
             }
@@ -701,59 +898,8 @@ impl ModuleRegistry {
 
             // IMMEDIATE: read, decide and write (with its event) under one lock.
             let mut tx = pool.begin_with("BEGIN IMMEDIATE").await?;
-            let row: Option<(i64, Option<String>)> =
-                sqlx::query_as("SELECT enabled, reason FROM site_modules WHERE module = ?")
-                    .bind(&manifest.id)
-                    .fetch_optional(&mut *tx)
-                    .await?;
-            let before = row
-                .clone()
-                .map(|(e, r)| json!({"enabled": e != 0, "reason": r}));
-            let missing = manifest.requires.iter().find(|r| !caps.has(r));
-            let auto = |cap: &String| (false, Some(format!("capability.missing:{cap}")));
-            let (state, write) = match (row, missing) {
-                // an owner's disable is kept as is, so it outlives a capability blip
-                (Some((0, None)), Some(_)) => ((false, None), false),
-                // otherwise a missing capability wins, whatever the row says
-                (Some((e, reason)), Some(cap)) => {
-                    let st = auto(cap);
-                    let same = e == 0 && reason == st.1;
-                    (st, !same)
-                }
-                (None, Some(cap)) => (auto(cap), true),
-                // capability back: undo only an automatic disable
-                (Some((0, Some(reason))), None) if reason.starts_with("capability.missing:") => {
-                    ((true, None), true)
-                }
-                (Some((e, reason)), None) => ((e != 0, reason), false),
-                (None, None) => ((true, None), true),
-            };
-            if write {
-                sqlx::query(
-                    "INSERT INTO site_modules (module, enabled, reason, updated_at) VALUES (?1, ?2, ?3, ?4)
-                     ON CONFLICT(module) DO UPDATE SET enabled = ?2, reason = ?3, updated_at = ?4",
-                )
-                .bind(&manifest.id)
-                .bind(i64::from(state.0))
-                .bind(&state.1)
-                .bind(&now)
-                .execute(&mut *tx)
-                .await?;
-                eventlog::append(
-                    &mut tx,
-                    &boot,
-                    None,
-                    NewEvent {
-                        entity_type: "module",
-                        entity_id: &manifest.id,
-                        event: if state.0 { "enabled" } else { "disabled" },
-                        before,
-                        after: Some(json!({"enabled": state.0, "reason": state.1})),
-                        changed: None,
-                    },
-                )
-                .await?;
-            }
+            let entitled = gate.entitled(&module_feature(&manifest.id));
+            let state = settle(&mut tx, &boot, None, &manifest, caps, &entitled, false).await?;
             tx.commit().await?;
             cache
                 .write()
@@ -804,6 +950,7 @@ impl ModuleRegistry {
                 modules: infos,
                 cache,
                 caps: caps.clone(),
+                gate,
             }),
         };
         for g in guarded {
@@ -822,6 +969,63 @@ impl ModuleRegistry {
             .expect("module cache lock")
             .get(id)
             .is_some_and(|(e, _)| *e)
+    }
+
+    /// Whether `id` is off because the site is not entitled to it. An
+    /// owner's own switch is not this.
+    fn locked(&self, id: &str) -> bool {
+        !self.is_enabled(id)
+            && matches!(
+                self.inner.gate.entitled(&module_feature(id)),
+                Entitled::No { .. }
+            )
+    }
+
+    /// Whether `id`'s rows are not the owner's to read: it is locked and the
+    /// site was never given it. Every owner-facing read of module tables (the
+    /// data browser, its query box and export, the site export, the
+    /// assistant's views) asks this.
+    pub fn withholds_rows(&self, id: &str) -> bool {
+        self.locked(id) && !self.inner.gate.ever_held(&module_feature(id))
+    }
+
+    /// Whether `id` is locked and its rows are still the owner's: what it was
+    /// given, or held at the upgrade, stays open to read.
+    pub fn open_to_read(&self, id: &str) -> bool {
+        self.locked(id) && self.inner.gate.ever_held(&module_feature(id))
+    }
+
+    /// The name prefixes of those modules' tables (ADR 0022).
+    pub fn withheld_tables(&self) -> Vec<String> {
+        let ids = self.inner.modules.iter().map(|m| &m.manifest.id);
+        let ids = ids.filter(|id| self.withholds_rows(id));
+        ids.map(|id| format!("{id}_")).collect()
+    }
+
+    /// The label of the first locked module whose rows `id`'s pages show.
+    pub(crate) fn locked_read(&self, id: &str) -> Option<&str> {
+        let reads = &self
+            .inner
+            .modules
+            .iter()
+            .find(|m| m.manifest.id == id)?
+            .manifest
+            .reads;
+        let read = reads.iter().find(|r| self.locked(r))?;
+        let module = self.inner.modules.iter().find(|m| m.manifest.id == *read);
+        Some(module.map_or(read.as_str(), |m| m.manifest.label.as_str()))
+    }
+
+    /// Whether `id` or anything its pages show is locked: what no menu may
+    /// lead to.
+    pub fn withheld(&self, id: &str) -> bool {
+        self.locked(id) || self.locked_read(id).is_some()
+    }
+
+    /// Whether the public may see `id`'s content. Every public read of a
+    /// module (page, block, bound data, sitemap) asks this and nothing else.
+    pub fn shows(&self, id: &str) -> bool {
+        self.is_enabled(id) && self.locked_read(id).is_none()
     }
 
     pub fn entity(&self, type_: &str) -> Option<Arc<EntityDef>> {
@@ -928,27 +1132,36 @@ impl ModuleRegistry {
         m.flat_map(|m| m.templates.iter().copied()).collect()
     }
 
-    /// The sitemap functions of the enabled modules.
+    /// The sitemap functions of the modules the public may see.
     pub fn sitemaps(&self) -> Vec<Sitemap> {
         let on = self
             .inner
             .modules
             .iter()
-            .filter(|m| self.is_enabled(&m.manifest.id));
+            .filter(|m| self.shows(&m.manifest.id));
         on.flat_map(|m| m.sitemaps.iter().copied()).collect()
     }
 
-    /// `[{id, version, label, enabled, reason, entities, settings}]`.
+    /// `[{id, version, label, enabled, reason, entities, settings}]`, and
+    /// `waits_for` on an enabled module whose pages show a locked one.
     pub fn list(&self) -> Value {
+        // Read before the cache is locked: `locked_read` locks it itself.
+        let waits: Vec<Option<&str>> = self
+            .inner
+            .modules
+            .iter()
+            .map(|m| self.locked_read(&m.manifest.id))
+            .collect();
         let cache = self.inner.cache.read().expect("module cache lock");
         Value::Array(
             self.inner
                 .modules
                 .iter()
-                .map(|m| {
+                .zip(waits)
+                .map(|(m, waits)| {
                     let (enabled, reason) =
                         cache.get(&m.manifest.id).cloned().unwrap_or((false, None));
-                    json!({
+                    let mut entry = json!({
                         "id": m.manifest.id,
                         "version": m.manifest.version,
                         "label": m.manifest.label,
@@ -962,7 +1175,23 @@ impl ModuleRegistry {
                             e
                         }).collect::<Vec<_>>(),
                         "settings": m.settings,
-                    })
+                    });
+                    if let Some(label) = waits.filter(|_| enabled) {
+                        entry["waits_for"] = json!(label);
+                    }
+                    let feature = module_feature(&m.manifest.id);
+                    if let Entitled::No { unit, .. } = self.inner.gate.entitled(&feature) {
+                        entry["locked"] = json!({
+                            "feature": feature,
+                            "unit": unit,
+                            "trial_available": false,
+                        });
+                    }
+                    if let Some((unit, expires)) = self.inner.gate.renewal(&feature) {
+                        entry["renewable"] =
+                            json!({"feature": feature, "unit": unit, "expires_at": expires});
+                    }
+                    entry
                 })
                 .collect(),
         )
@@ -988,6 +1217,13 @@ impl ModuleRegistry {
                 .find(|r| !self.inner.caps.has(r))
         {
             return Err(CommandError::CapabilityMissing(cap.clone()));
+        }
+        if enabled {
+            self.inner.gate.refresh().await?;
+            let feature = module_feature(module);
+            if matches!(self.inner.gate.entitled(&feature), Entitled::No { .. }) {
+                return Err(CommandError::EntitlementMissing(feature));
+            }
         }
         let now = crate::clock::to_db(ctx.clock.now());
         let mut tx = self
@@ -1033,5 +1269,48 @@ impl ModuleRegistry {
             .expect("module cache lock")
             .insert(module.to_owned(), (enabled, None));
         Ok(json!({"module": module, "enabled": enabled}))
+    }
+
+    pub(crate) fn ids(&self) -> impl Iterator<Item = &str> {
+        self.inner.modules.iter().map(|m| m.manifest.id.as_str())
+    }
+
+    pub(crate) fn label(&self, module: &str) -> Option<&str> {
+        let mut m = self.inner.modules.iter();
+        m.find(|m| m.manifest.id == module)
+            .map(|m| m.manifest.label.as_str())
+    }
+
+    /// The capability `module` needs and this site lacks.
+    pub(crate) fn missing_capability(&self, module: &str) -> Option<&str> {
+        let m = self
+            .inner
+            .modules
+            .iter()
+            .find(|m| m.manifest.id == module)?;
+        let mut needs = m.manifest.requires.iter();
+        needs.find(|r| !self.inner.caps.has(r)).map(String::as_str)
+    }
+
+    /// [`settle`] on the caller's transaction; after its commit, pass the
+    /// state to [`ModuleRegistry::remember`].
+    pub(crate) async fn settle_tx(
+        &self,
+        tx: &mut Transaction<'_, Sqlite>,
+        ctx: &Ctx,
+        command: &str,
+        module: &str,
+        entitled: &Entitled,
+        turn_on: bool,
+    ) -> Result<(bool, Option<String>), CommandError> {
+        let info = self.inner.modules.iter().find(|m| m.manifest.id == module);
+        let m = &info.ok_or(CommandError::ModuleUnknown)?.manifest;
+        let caps = &self.inner.caps;
+        Ok(settle(tx, ctx, Some(command), m, caps, entitled, turn_on).await?)
+    }
+
+    pub(crate) fn remember(&self, module: &str, state: (bool, Option<String>)) {
+        let mut cache = self.inner.cache.write().expect("module cache lock");
+        cache.insert(module.to_owned(), state);
     }
 }

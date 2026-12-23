@@ -1,4 +1,7 @@
 <script lang="ts">
+	import { goto } from '$app/navigation';
+	import { base } from '$app/paths';
+	import { page } from '$app/state';
 	import { NETWORK_ERROR, Problem } from '$lib/api';
 	import { runCommand } from '$lib/api/commands';
 	import { modules } from '$lib/api/modules';
@@ -6,6 +9,7 @@
 	import { problemMessage } from '$lib/messages';
 	import { MODULES } from '$lib/messages/modules';
 	import type { ModuleInfo } from '$lib/types';
+	import Unlock from './Unlock.svelte';
 
 	/**
 	 * The site's modules as switches (#366). A pack switches on what the
@@ -14,7 +18,10 @@
 	 * listed only where it is already on (the operator's own site). The menu
 	 * is built once per load, so a switch reloads the page.
 	 */
-	let { reload = () => window.location.reload() }: { reload?: () => void } = $props();
+	let {
+		reload = () => window.location.reload(),
+		land = (path) => window.location.assign(path)
+	}: { reload?: () => void; land?: (path: string) => void } = $props();
 
 	let items = $state<ModuleInfo[]>([]);
 	let loaded = $state(false);
@@ -22,6 +29,11 @@
 	let error = $state('');
 	let notice = $state('');
 	let busy = $state<string | null>(null);
+
+	/** The feature whose sheet to open, after a top-up; only one the server lists matches. */
+	const wanted = $derived(page.url.searchParams.get('unlock'));
+	/** Once open, the address forgets it, so a reload does not reopen the sheet. */
+	const opened = () => goto(`${base}/modules`, { replaceState: true, keepFocus: true, noScroll: true });
 
 	const shown = (m: ModuleInfo) => m.id !== 'site' && (m.id !== 'fleet' || m.enabled);
 
@@ -68,10 +80,17 @@
 {:else}
 	<ul class="modules">
 		{#each items as m (m.id)}
-			<li class="card">
-				<Toggle id="module-{m.id}" label={m.label} checked={m.enabled} disabled={busy !== null} onchange={(v) => flip(m, v)} />
-				{#if MODULES.about[m.id]}<p class="about">{MODULES.about[m.id]}</p>{/if}
-				{#if m.reason}<p class="muted">{MODULES.auto}</p>{/if}
+			<li class="card" id="module-card-{m.id}">
+				{#if m.locked && !m.enabled}
+					<h2 id="module-{m.id}">{m.label}</h2>
+					<Unlock module={m} {reload} {land} openNow={wanted === m.id} onopened={opened} />
+				{:else}
+					<Toggle id="module-{m.id}" label={m.label} checked={m.enabled} disabled={busy !== null} showState={!m.waits_for} onchange={(v) => flip(m, v)} />
+					{#if MODULES.about[m.id]}<p class="about">{MODULES.about[m.id]}</p>{/if}
+					{#if m.waits_for}<p class="muted">{MODULES.waits(m.waits_for)}</p>{/if}
+					{#if m.reason}<p class="muted">{MODULES.auto}</p>{/if}
+					{#if m.locked || m.renewable}<Unlock module={m} {reload} {land} openNow={wanted === m.id} onopened={opened} />{/if}
+				{/if}
 			</li>
 		{/each}
 	</ul>
@@ -95,6 +114,10 @@
 		border: 1px solid var(--color-border-default);
 		border-radius: var(--radius-card);
 		min-inline-size: 0;
+	}
+	h2 {
+		margin: 0;
+		font-size: inherit;
 	}
 	.about,
 	.muted {

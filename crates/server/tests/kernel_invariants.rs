@@ -2206,6 +2206,33 @@ async fn prepare(w: &World, name: &str) -> Value {
         }
         // #702: a hold taken 20 minutes ago, past its expiry, for the expiry
         // job (by id) and the hourly sweep (every expired hold).
+        "entitlement.purchase" => {
+            sell_probe(w).await;
+            let ctx = Ctx::system(Actor::system());
+            let wallet = karb_core::wallet::WalletCtx::new(&w.state.pool, &ctx);
+            karb_core::wallet::topup(&wallet, 1000, "k1-topup")
+                .await
+                .unwrap();
+            json!({"feature": "module:k1probe", "unit": "30d", "amount_rial": 100})
+        }
+        "entitlement.grant" => json!({"feature": "module:k1probe"}),
+        // One entitlement ending soon (the owner is told), one module on
+        // sale with none (switched off), one past its end (closed).
+        "entitlement.expire" => {
+            sell_probe(w).await;
+            let soon = karb_core::clock::to_db(w.state.clock.now() + chrono::Duration::days(1));
+            sqlx::query(
+                "INSERT INTO site_entitlement (feature, source, ref, starts_at, expires_at)
+                 VALUES ('module:k1probe', 'grant', 'k1', '2020-01-01T00:00:00.000Z', ?1),
+                        ('module:k1probe', 'grant', 'k1', '2020-01-01T00:00:00.000Z',
+                         '2020-02-01T00:00:00.000Z')",
+            )
+            .bind(soon)
+            .execute(&w.state.pool)
+            .await
+            .unwrap();
+            json!({})
+        }
         "wallet.hold.expire" | "wallet.hold.sweep" => {
             let past = Ctx {
                 clock: Arc::new(karb_core::clock::FixedClock(
@@ -2582,6 +2609,34 @@ fn notice() -> Value {
 
 fn prepare_plan() -> Value {
     json!({"slug": "basic", "name": "پایه", "price_rial": 100_000, "duration_days": 30})
+}
+
+/// The entitlement commands meet their own actor: the operator's grant and
+/// the daily job run as the system actor, never as the owner.
+fn caller(w: &World, name: &str) -> Ctx {
+    match name {
+        "entitlement.grant" => Ctx::system(Actor::job(&["entitlement:grant"])),
+        "entitlement.expire" => Ctx::system(Actor::job(&["entitlement:system"])),
+        _ => w.owner.clone(),
+    }
+}
+
+/// Puts the probe module on sale, the operator's way.
+async fn sell_probe(w: &World) {
+    let ctx = Ctx::system(Actor::system());
+    let units = ["k1probe", "faq"].map(|m| karb_core::wallet::UnitPrice {
+        capability: format!("feature:module:{m}"),
+        unit: "30d".into(),
+        rial_per_unit: 100,
+    });
+    let prices = karb_core::wallet::PriceList {
+        units: units.to_vec(),
+        ..Default::default()
+    };
+    let wallet = karb_core::wallet::WalletCtx::new(&w.state.pool, &ctx);
+    karb_core::wallet::set_prices(&wallet, &prices)
+        .await
+        .unwrap();
 }
 
 async fn command_names() -> Vec<String> {

@@ -60,6 +60,9 @@ pub const DEMO_NAME_WORD: &str = "نمونه";
 /// digits), so the kernel's phone check takes it. The prefix is this one
 /// constant.
 pub const DEMO_PHONE_PREFIX: &str = "09700000";
+/// What the id of every licence a demo file loads starts with: how a sample
+/// is told from a catalogue (`crate::readiness` does not count these).
+pub const DEMO_LICENCE_PREFIX: &str = "nemooneh-";
 /// The types of sample people a demo file may hold: enquiries, purchase
 /// requests and the CRM's records.
 pub const DEMO_TYPES: [&str; 8] = [
@@ -229,6 +232,20 @@ impl Demo {
             );
             walk(&r.data, &r.key)?;
         }
+        for imp in self
+            .imports
+            .iter()
+            .filter(|i| i.command == "licenses.import")
+        {
+            let rows = imp.input["licenses"].as_array();
+            anyhow::ensure!(
+                rows.into_iter().flatten().all(|l| l["id"]
+                    .as_str()
+                    .is_some_and(|id| id.starts_with(DEMO_LICENCE_PREFIX))),
+                "demo import `{}`: every licence id must start with {DEMO_LICENCE_PREFIX}",
+                imp.key
+            );
+        }
         Ok(())
     }
 }
@@ -385,8 +402,14 @@ pub(crate) async fn apply_imports(
             out.push(PackChange::Kept { kind, slug });
             continue;
         }
+        let module = import_module(&imp.command)?;
+        // Like a seed row: added by a later apply, once the module is unlocked.
+        if pack::locked(state, module) {
+            let slug = format!("{slug} (not added: {module} is not unlocked)");
+            out.push(PackChange::Kept { kind, slug });
+            continue;
+        }
         if !dry_run {
-            let module = import_module(&imp.command)?;
             let ctx = actor_ctx(state, vec![format!("{module}:manage")]);
             state
                 .commands
@@ -469,7 +492,7 @@ async fn apply_demo(
             Some(id) if pack::row_exists(state, &entity(row)?.table, &id).await? => {
                 ids.insert(row.key.clone(), id);
             }
-            None if dry_run => {
+            None if dry_run && !pack::locked(state, &entity(row)?.module) => {
                 ids.insert(row.key.clone(), format!("@new:{}", row.key));
             }
             _ => {
@@ -480,6 +503,14 @@ async fn apply_demo(
     for row in demo.seed.iter().filter(|r| is_person(r)) {
         let def = entity(row)?;
         let (kind, slug) = ("demo".to_owned(), format!("{} {}", row.type_, row.key));
+        if pack::locked(state, &def.module)
+            && pack::ledger_get(state, &pack.id, &row.key).await?.is_none()
+        {
+            gone.insert(row.key.clone());
+            let slug = format!("{slug} (not added: {} is not unlocked)", def.module);
+            out.push(PackChange::Kept { kind, slug });
+            continue;
+        }
         let refers_to_gone = pack::seed_keys_in(&row.data)
             .iter()
             .any(|k| gone.contains(*k));

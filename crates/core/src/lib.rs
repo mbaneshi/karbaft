@@ -13,6 +13,7 @@ pub mod db;
 pub mod definition;
 pub mod document;
 pub mod end_user;
+pub mod entitlement;
 pub mod entity;
 pub mod eventlog;
 pub mod events;

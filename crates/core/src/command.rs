@@ -82,10 +82,16 @@ pub enum CommandError {
     },
     #[error("module is disabled")]
     ModuleDisabled,
+    /// A module that is off because what was paid for it has ended.
+    #[error("subscription ended")]
+    SubscriptionEnded,
     #[error("unknown module")]
     ModuleUnknown,
     #[error("missing capability: {0}")]
     CapabilityMissing(String),
+    /// A module that is sold on this site, with no entitlement for it.
+    #[error("not entitled: {0}")]
+    EntitlementMissing(String),
     #[error("changeset not found")]
     ChangesetNotFound,
     #[error("changeset already decided")]
@@ -121,8 +127,10 @@ impl CommandError {
             CommandError::EntityConflict { .. } => "entity.conflict",
             CommandError::EntityReferenced { .. } => "entity.referenced",
             CommandError::ModuleDisabled => "module.disabled",
+            CommandError::SubscriptionEnded => "subscription.ended",
             CommandError::ModuleUnknown => "module.unknown",
             CommandError::CapabilityMissing(_) => "capability.missing",
+            CommandError::EntitlementMissing(_) => "entitlement.missing",
             CommandError::ChangesetNotFound => "changeset.not_found",
             CommandError::ChangesetDecided => "changeset.decided",
             CommandError::ChangesetStale => "changeset.stale",

@@ -181,6 +181,16 @@ pub fn t(lang: Lang, key: &str) -> &'static str {
             "لا توجد مواعيد متاحة حاليًا؛ يرجى الاتصال بنا.",
             "There are no free appointments right now; please contact us.",
         ),
+        "not_open" => (
+            "این بخش هنوز باز نشده است.",
+            "لم يُفتتح هذا القسم بعد.",
+            "This section is not open yet.",
+        ),
+        "only_samples" => (
+            "فعلاً فقط نمونه‌ها در این بخش است؛ هنوز باز نشده است.",
+            "لا يوجد هنا حتى الآن سوى أمثلة؛ لم يُفتتح القسم بعد.",
+            "Only samples so far; this section is not open yet.",
+        ),
         "bk_off" => (
             "نوبت‌دهی آنلاین فعلاً در دسترس نیست.",
             "الحجز عبر الإنترنت غير متاح حاليًا.",

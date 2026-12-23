@@ -227,6 +227,21 @@ fn see(state: &AppState, to: String) -> Response {
     }
 }
 
+/// The one sentence a module's page shows while its owner has not filled it.
+async fn not_open(state: &AppState, lane: &Lane, samples: bool) -> Response {
+    let (site, theme) = match lane {
+        Lane::Base => base_ctx(state).await,
+        Lane::Lang(_, pl) => base_ctx_in(state, None, None, pl).await,
+    };
+    match state
+        .renderer
+        .render("not_open.html", context! { site, theme, samples })
+    {
+        Ok(html) => Html(html).into_response(),
+        Err(e) => server_error(state, "not_open.html", &e),
+    }
+}
+
 async fn view(
     state: &AppState,
     module: &str,
@@ -239,9 +254,13 @@ async fn view(
     // While a module is off, only a page a token opens may still be read, and
     // only when its loader says so (`readable_while_off`): a buyer's open
     // order. Its forms stay refused (`submit`), so the template hides them.
-    let off = !state.modules.is_enabled(module);
+    let off = !state.modules.shows(module);
     if off && !page.path.contains("{token}") {
         return not_found(state).await;
+    }
+    if crate::readiness::waiting(state, module).await {
+        let samples = crate::readiness::only_samples(state, module).await;
+        return not_open(state, lane, samples).await;
     }
     let data = match load(state, page, input).await {
         Ok(Loaded::Data(data)) => {
@@ -302,7 +321,7 @@ async fn submit(
     let Some(target) = page.intake else {
         return forms::closed(state).await;
     };
-    if !state.modules.is_enabled(module) {
+    if !state.modules.shows(module) {
         return not_found(state).await;
     }
     let path = uri.path();
