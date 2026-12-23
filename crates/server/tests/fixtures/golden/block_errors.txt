@@ -55,6 +55,9 @@ form unknown :additionalProperties
 booking fixture -
 booking empty -
 booking unknown :additionalProperties
+facts fixture -
+facts empty /items:required
+facts unknown :additionalProperties
 header fixture -
 header empty -
 header unknown :additionalProperties

@@ -845,6 +845,109 @@ async fn a_box_justifies_its_content() {
     assert!(!b1(&body).contains("data-justify"));
 }
 
+// ---- The brand button and the facts block ----
+
+#[tokio::test]
+async fn a_brand_button_takes_the_brand_pair_and_swaps_it_on_a_brand_band() {
+    let button = |id: &str| {
+        leaf(
+            id,
+            "button",
+            json!({"label": "دیدن", "href": "/work", "kind": "brand"}),
+        )
+    };
+    let doc = json!({"sections": [
+        {"blocks": [button("plain")]},
+        {"band": "brand", "blocks": [button("on-brand")]}
+    ]});
+    let t = setup(doc).await;
+    let body = t.html("/a").await;
+    assert_eq!(
+        body.matches(r#"<span class="btn-brand-face" data-band="brand">"#)
+            .count(),
+        2,
+        "{body}"
+    );
+    let css = page_style(&body).unwrap();
+    for rule in [
+        // Elsewhere: the brand band's own page and text colours.
+        "background:var(--brand-button-fill,var(--color-surface-page));color:var(--brand-button-text,var(--color-text-default))",
+        // On a brand band: the same pair, swapped.
+        "[data-band='brand']:not(.btn-brand-face){--brand-button-fill:var(--color-text-default);--brand-button-text:var(--color-surface-page)}",
+        "[data-band]:not([data-band='brand']){--brand-button-fill:initial;--brand-button-text:initial}",
+    ] {
+        assert_eq!(css.matches(rule).count(), 1, "{rule} in {css}");
+    }
+    // A swap keeps the ratio, so one check holds both ways.
+    for p in karb_core::theme::PRESETS {
+        let i = karb_core::theme::Input::with_colors(p.primary, p.accent);
+        let d = karb_core::theme::derive(&i).unwrap();
+        for mode in karb_core::theme::Mode::ALL {
+            let band = &d.bands[&(karb_core::site::Band::Brand, mode)].colors;
+            assert_eq!(band["color.surface.page"], p.primary);
+            let ratio =
+                karb_core::theme::contrast(band["color.surface.page"], band["color.text.default"]);
+            assert!(ratio >= 4.5, "{mode:?}: {ratio}");
+        }
+    }
+    // A page without a brand button gets none of these rules.
+    t.page(
+        "b",
+        section(vec![leaf(
+            "q",
+            "button",
+            json!({"label": "x", "href": "/x"}),
+        )]),
+    )
+    .await;
+    assert!(!t.html("/b").await.contains("btn-brand"));
+}
+
+#[tokio::test]
+async fn facts_are_a_definition_list_with_checked_links() {
+    let facts = |id: &str| {
+        leaf(
+            id,
+            "facts",
+            json!({"items": [
+                {"term": "تلفن", "value": "<b>۰۲۱</b>", "href": "tel:02100000000"},
+                {"term": "نشانی", "value": "تهران"}
+            ]}),
+        )
+    };
+    let t = setup(section(vec![facts("f1"), facts("f2")])).await;
+    let body = t.html("/a").await;
+    assert!(
+        body.contains(r#"<dl class="facts-list facts-rows"><div><dt>تلفن</dt><dd><a href="tel:02100000000"><bdi>&lt;b&gt;"#),
+        "{body}"
+    );
+    assert!(body.contains("<dd><bdi>تهران</bdi></dd>"), "{body}");
+    let css = page_style(&body).unwrap();
+    assert_eq!(css.matches(".facts-list{").count(), 1, "once a page: {css}");
+    let rules: usize = css
+        .split('}')
+        .filter(|r| r.contains(".facts-"))
+        .map(|r| r.len() + 1)
+        .sum();
+    assert!(rules < 600, "{rules} bytes");
+
+    let errors = |v: Value| karb_core::site::block_errors("facts", &v).unwrap();
+    let one = |item: Value| errors(json!({"items": [item]}));
+    let ok = json!({"term": "a", "value": "b"});
+    assert!(one(ok.clone()).is_empty());
+    assert!(!errors(json!({"items": []})).is_empty());
+    assert!(!errors(json!({"items": vec![ok; 25]})).is_empty());
+    for bad in [
+        json!({"term": "", "value": "b"}),
+        json!({"term": "a", "value": ""}),
+        json!({"term": "a".repeat(61), "value": "b"}),
+        json!({"term": "a", "value": "b".repeat(301)}),
+        json!({"term": "a", "value": "b", "href": "javascript:alert(1)"}),
+    ] {
+        assert!(!one(bad.clone()).is_empty(), "{bad}");
+    }
+}
+
 #[tokio::test]
 async fn a_compact_form_in_a_column_keeps_its_inputs_inside() {
     let form = |variant: &str| {

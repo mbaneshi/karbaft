@@ -36,6 +36,15 @@ const text = (id: string, markdown: string) => leaf(id, 'text', { markdown });
 const image = (id: string, sample: string) =>
 	leaf(id, 'image', { image_src: `/static/samples/${sample}.svg`, image_alt: `نمونهٔ تصویر ${id}` });
 
+// The longest term and value the block allows, without a space to break at.
+const facts = {
+	items: [
+		{ term: 'ن'.repeat(60), value: 'م'.repeat(300) },
+		{ term: 'تلفن', value: '۰۲۱ ۰۰۰۰ ۰۰۰۰', href: 'tel:02100000000' },
+		{ term: 'ساعت کار', value: 'شنبه تا چهارشنبه، ۹ تا ۱۷' }
+	]
+};
+
 const sections = [
 	node(
 		'hero-box',
@@ -64,11 +73,16 @@ const sections = [
 		image('pair-image', 'person')
 	]),
 	leaf('rule', 'divider', {}),
+	node('brand-plain', 'stack', {}, [button('brand-1', 'رنگ اصلی سایت', 'brand')]),
+	node('facts-rows', 'stack', {}, [{ ...leaf('facts-r', 'facts', facts), variant: 'rows' }]),
+	node('facts-cells', 'stack', {}, [{ ...leaf('facts-c', 'facts', facts), variant: 'cells' }]),
 	node('closing', 'stack', { align: 'center' }, [
 		leaf('closing-title', 'heading', { text: 'آماده‌اید؟', level: 2 }),
 		text('closing-text', 'یک پشتهٔ وسط‌چین با تیتر و متن.')
 	])
-].map((b) => ({ blocks: [b] }));
+]
+	.map((b) => ({ blocks: [b] }) as { blocks: unknown[]; band?: string })
+	.concat({ band: 'brand', blocks: [button('brand-2', 'رنگ اصلی سایت', 'brand')] });
 
 const ensureLayoutPage = (request: APIRequestContext, site: string) => ensurePage(request, site, 'layout', 'چیدمان', sections);
 
@@ -119,13 +133,24 @@ for (const mode of ['light', 'dark'] as const)
 				expect(await page.evaluate(() => document.documentElement.dir), `${id}: direction`).toBe('rtl');
 				const [scroll, inner] = await page.evaluate(() => [document.documentElement.scrollWidth, window.innerWidth]);
 				expect(scroll, `${id}: no sideways scroll`).toBeLessThanOrEqual(inner);
-				for (const c of ['hero-box', 'row', 'gallery', 'pair', 'rule', 'closing'])
+				for (const c of ['hero-box', 'row', 'gallery', 'pair', 'rule', 'brand-plain', 'facts-rows', 'facts-cells', 'brand-2', 'closing'])
 					await expect(page.locator(`#${c}`), `${id}: ${c} renders`).toBeVisible();
 				// The stack is a row from the tablet screen up, a column below it.
 				const flow = await page.locator('#row').evaluate((e) => getComputedStyle(e).flexDirection);
 				expect(flow, `${id}: the stack's direction`).toBe(width >= 1280 ? 'row' : 'column');
 				const columns = await page.locator('#gallery').evaluate((e) => getComputedStyle(e).gridTemplateColumns.split(' ').length);
 				expect(columns, `${id}: the grid's columns`).toBe(width >= 1280 ? 3 : 1);
+				// Term over value on a phone, term at the inline start beside it on a wide screen.
+				const [term, value] = await Promise.all(
+					['dt', 'dd'].map((t) => page.locator(`#facts-r ${t}`).nth(2).boundingBox())
+				);
+				if (width >= 1280) expect(term!.x, `${id}: the term is at the start`).toBeGreaterThan(value!.x);
+				else expect(value!.y, `${id}: the value is under the term`).toBeGreaterThan(term!.y);
+				// A brand button stands out from a brand band, and takes its pair swapped there.
+				const colours = (sel: string) =>
+					page.locator(sel).evaluate((e) => [getComputedStyle(e).backgroundColor, getComputedStyle(e).color]);
+				const plain = await colours('#brand-1 > span');
+				expect(await colours('#brand-2 > span'), `${id}: brand on brand`).toEqual([plain[1], plain[0]]);
 				const axe = await new AxeBuilder({ page }).analyze();
 				expect(
 					axe.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target).join(' ')}`),

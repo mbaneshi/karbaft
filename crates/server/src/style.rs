@@ -206,6 +206,26 @@ fn primitive(type_: &str) -> &'static [&'static str] {
         }
         "paragraph" => &[".l-paragraph{margin:0}"],
         "icon" => &[".l-icon{display:inline-flex;line-height:1}"],
+        // The `facts` block; `rows` goes side by side from the tablet screen up.
+        "facts" => &[
+            ".facts-list{display:grid;gap:var(--space-gap-inline);margin-block:0}",
+            ".facts-list>div{min-inline-size:0;overflow-wrap:anywhere}",
+            ".facts-list dt{color:var(--color-text-muted)}",
+            ".facts-list dd{margin-inline:0}",
+            ".facts-list a{display:inline-flex;align-items:center;min-block-size:var(--size-touch)}",
+            ".facts-list.facts-cells{gap:var(--space-gap-stack);grid-template-columns:repeat(auto-fit,minmax(min(100%,max(12rem,22%)),1fr))}",
+        ],
+        // A brand button (ADR 0035's step names only). Its face takes the
+        // brand band's derived, contrast-checked pair through `data-band`,
+        // while the link keeps its surroundings' focus ring and edge. On a
+        // brand band the pair is swapped, so the button still stands out;
+        // the nearest band decides.
+        "button_brand" => &[
+            ".btn.btn-brand{align-items:stretch;padding-inline:0;background:transparent;border-color:var(--color-text-brand)}",
+            ".btn-brand>.btn-brand-face{display:flex;flex:1;align-items:center;justify-content:center;padding-inline:1.4rem;border-radius:inherit;background:var(--brand-button-fill,var(--color-surface-page));color:var(--brand-button-text,var(--color-text-default))}",
+            "[data-band='brand']:not(.btn-brand-face){--brand-button-fill:var(--color-text-default);--brand-button-text:var(--color-surface-page)}",
+            "[data-band]:not([data-band='brand']){--brand-button-fill:initial;--brand-button-text:initial}",
+        ],
         "drawing" => &[
             ".drawing{display:block;inline-size:100%;max-block-size:80svh;stroke-linecap:round;stroke-linejoin:round}\
 .drawing .dr-line{stroke:var(--color-border-strong)}\
@@ -427,7 +447,12 @@ pub fn node_css(scales: &Scales, uses: &[StyleUse]) -> String {
                 sections.insert(full_width(scales, "section[data-width=\"full\"]"));
                 nested.extend(rail_bleed(scales));
             }
-            StyleUse::Primitive { type_ } => prims.extend(primitive(type_).iter().copied()),
+            StyleUse::Primitive { type_ } => {
+                prims.extend(primitive(type_).iter().copied());
+                if type_ == "facts" {
+                    tablet.insert(".facts-rows>div{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;column-gap:var(--space-gap-stack)}".to_owned());
+                }
+            }
             // Its two columns share the form's width, however narrow the
             // container's column is: an input never sizes them.
             StyleUse::CompactFormInColumn => {

@@ -771,6 +771,10 @@ fn render_node<'a>(
             "divider" => uses.push(StyleUse::Primitive { type_: "divider" }),
             "paragraph" => uses.push(StyleUse::Primitive { type_: "paragraph" }),
             "icon" => uses.push(StyleUse::Primitive { type_: "icon" }),
+            "facts" => uses.push(StyleUse::Primitive { type_: "facts" }),
+            "button" if b.props["kind"] == "brand" => uses.push(StyleUse::Primitive {
+                type_: "button_brand",
+            }),
             "drawing" => uses.push(StyleUse::Primitive { type_: "drawing" }),
             _ => {}
         }
