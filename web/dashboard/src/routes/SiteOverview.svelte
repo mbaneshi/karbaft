@@ -12,6 +12,7 @@
 	import { faDigits } from '$lib/components/digits';
 	import { presetDays } from './bazdid/range';
 	import FollowUps from './crm/FollowUps.svelte';
+	import BriefCard from './BriefCard.svelte';
 	import NewRequests from './NewRequests.svelte';
 	import NextBookings from './NextBookings.svelte';
 	import Funnel from './crm/Funnel.svelte';
@@ -159,6 +160,8 @@
 		{/if}
 	</p>
 {/if}
+
+<BriefCard warned={!ov || !!ov.alerts?.unheard} />
 
 <NextBookings />
 

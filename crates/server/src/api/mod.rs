@@ -13,6 +13,7 @@ pub mod analytics;
 pub mod auth;
 pub mod bazdid;
 pub mod bot;
+pub mod brief;
 pub mod changesets;
 pub mod commands;
 pub mod compositions;
@@ -72,6 +73,7 @@ const GROUPS: &[fn() -> Router<AppState>] = &[
     bot::routes,
     ai_usage::routes,
     overview::routes,
+    brief::routes,
     onboarding::routes,
     fleet::routes,
     translations::routes,
