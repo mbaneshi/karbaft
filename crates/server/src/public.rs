@@ -801,9 +801,13 @@ fn render_container<'a>(
     uses: &mut Vec<StyleUse<'a>>,
     count: &mut usize,
 ) -> Option<String> {
+    // A stage draws only frames, at most five; anything else is left out.
+    let stage = b.type_ == "stage";
     let children: Vec<Value> = b
         .children
         .iter()
+        .filter(|c| !stage || c.type_ == "frame")
+        .take(if stage { 5 } else { usize::MAX })
         .filter_map(|c| render_node(state, page, c, cx, uses, true, count))
         .map(Value::from_safe_string)
         .collect();

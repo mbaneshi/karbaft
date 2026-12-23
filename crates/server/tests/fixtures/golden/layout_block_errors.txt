@@ -13,6 +13,9 @@ box unknown :additionalProperties
 frame fixture -
 frame empty /label:required
 frame unknown :additionalProperties
+stage fixture -
+stage empty /label:required
+stage unknown :additionalProperties
 heading fixture -
 heading empty /text:required
 heading unknown :additionalProperties

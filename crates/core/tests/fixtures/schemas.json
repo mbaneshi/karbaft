@@ -2976,6 +2976,69 @@
             "version": 1
           },
           {
+            "accepts": "page",
+            "description": "Three or five `frame` blocks (a picture of a site each) stood on one stage as a fan: the middle one in front and upright, the others leaning outward, dropped a little and behind it, by their distance to the middle. The lean, drop, depth and the one entrance are the platform's, never page values. Only `frame` children are drawn, at most five; with an even count the middle is the later of the two central ones. One picture with one label for a screen reader; below the tablet screen only the middle frame is shown. Use three or five.",
+            "fixtures": [
+              {
+                "arrange": "fan",
+                "label": "پنج سایت نمونه، هر کدام با رنگ خودش"
+              }
+            ],
+            "group": "layout",
+            "hint": "سه یا پنج قاب گوشی روی یک صحنه، میانی در جلو.",
+            "icon": "device-mobile",
+            "kind": "block",
+            "label": "صحنه",
+            "region": "page",
+            "schema": {
+              "$schema": "https://json-schema.org/draft/2020-12/schema",
+              "additionalProperties": false,
+              "description": "Several device frames stood on one stage, the middle one in front.",
+              "properties": {
+                "arrange": {
+                  "default": "fan",
+                  "description": "How the frames stand: only `fan` for now.",
+                  "enum": [
+                    "fan"
+                  ],
+                  "type": "string",
+                  "x-label": "چیدمان",
+                  "x-labels": [
+                    "پنکه‌ای: میانی جلو، بقیه کج و عقب‌تر"
+                  ]
+                },
+                "label": {
+                  "description": "What the whole stage shows: its one accessible name.",
+                  "maxLength": 160,
+                  "minLength": 1,
+                  "type": "string",
+                  "x-label": "این صحنه چه چیزی را نشان می‌دهد",
+                  "x-translatable": true
+                }
+              },
+              "required": [
+                "label"
+              ],
+              "title": "StageProps",
+              "type": "object",
+              "x-order": [
+                "label",
+                "arrange"
+              ]
+            },
+            "slots": [],
+            "type": "stage",
+            "variants": [
+              {
+                "description": "Device frames stood on one stage, the middle one in front.",
+                "hint": "چند قاب گوشی روی یک صحنه.",
+                "id": "default",
+                "label": "معمولی"
+              }
+            ],
+            "version": 1
+          },
+          {
             "description": "One heading line, level 1 to 4 (1 is the page's main heading, use it once when the page has no hero); its text may link somewhere (href).",
             "fixtures": [
               {
