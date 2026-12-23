@@ -29,6 +29,8 @@ journeys = ["karb-modules/journeys"]
 studio = ["karb-modules/studio", "dep:karb-module-studio"]
 # A browser drawing editor mounted at `/cad/` (ADR 0027). Off unless a build asks for it.
 cad = ["karb-modules/cad"]
+# Publishing posts to the business's own channels, by hand (#388). Off unless a build asks for it.
+content = ["karb-modules/content"]
 # Old addresses answer 301 or 410 (NC-14): a site moved from another stack keeps its links.
 redirects = ["karb-modules/redirects"]
 aliases = ["karb-modules/aliases"]
