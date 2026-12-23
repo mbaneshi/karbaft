@@ -5,6 +5,16 @@ use karb_core::auth::{
 use karb_core::db;
 use std::time::Duration;
 
+/// Made at run time: no password is written into the test.
+fn made() -> String {
+    format!("t-{}", uuid::Uuid::now_v7().simple())
+}
+static FIRST: std::sync::LazyLock<String> = std::sync::LazyLock::new(made);
+static SECOND: std::sync::LazyLock<String> = std::sync::LazyLock::new(made);
+static THIRD: std::sync::LazyLock<String> = std::sync::LazyLock::new(made);
+static FOURTH: std::sync::LazyLock<String> = std::sync::LazyLock::new(made);
+static OTHER: std::sync::LazyLock<String> = std::sync::LazyLock::new(made);
+
 async fn pool() -> (tempfile::TempDir, sqlx::SqlitePool) {
     let dir = tempfile::tempdir().unwrap();
     let pool = db::open(dir.path()).await.unwrap();
@@ -14,10 +24,8 @@ async fn pool() -> (tempfile::TempDir, sqlx::SqlitePool) {
 #[tokio::test]
 async fn login_roundtrip() {
     let (_d, pool) = pool().await;
-    create_user(&pool, "admin", "pw-123456", "admin")
-        .await
-        .unwrap();
-    let token = login(&pool, "admin", "pw-123456").await.unwrap();
+    create_user(&pool, "admin", &FIRST, "admin").await.unwrap();
+    let token = login(&pool, "admin", &FIRST).await.unwrap();
     let u = session_user(&pool, &token).await.unwrap().unwrap();
     assert_eq!(u.username, "admin");
     assert!(u.can("settings:write"));
@@ -26,10 +34,8 @@ async fn login_roundtrip() {
 #[tokio::test]
 async fn wrong_password_is_invalid_credentials() {
     let (_d, pool) = pool().await;
-    create_user(&pool, "admin", "pw-123456", "admin")
-        .await
-        .unwrap();
-    let r = login(&pool, "admin", "nope").await;
+    create_user(&pool, "admin", &FIRST, "admin").await.unwrap();
+    let r = login(&pool, "admin", &OTHER).await;
     assert!(matches!(r, Err(AuthError::InvalidCredentials)));
 }
 
@@ -43,10 +49,8 @@ async fn unknown_user_is_invalid_credentials() {
 #[tokio::test]
 async fn logout_invalidates_session() {
     let (_d, pool) = pool().await;
-    create_user(&pool, "admin", "pw-123456", "admin")
-        .await
-        .unwrap();
-    let token = login(&pool, "admin", "pw-123456").await.unwrap();
+    create_user(&pool, "admin", &FIRST, "admin").await.unwrap();
+    let token = login(&pool, "admin", &FIRST).await.unwrap();
     logout(&pool, &token).await.unwrap();
     assert!(session_user(&pool, &token).await.unwrap().is_none());
 }
@@ -54,10 +58,8 @@ async fn logout_invalidates_session() {
 #[tokio::test]
 async fn expired_session_is_none() {
     let (_d, pool) = pool().await;
-    create_user(&pool, "admin", "pw-123456", "admin")
-        .await
-        .unwrap();
-    let token = login(&pool, "admin", "pw-123456").await.unwrap();
+    create_user(&pool, "admin", &FIRST, "admin").await.unwrap();
+    let token = login(&pool, "admin", &FIRST).await.unwrap();
     sqlx::query("UPDATE sessions SET expires_at = '2000-01-01T00:00:00.000Z'")
         .execute(&pool)
         .await
@@ -68,10 +70,8 @@ async fn expired_session_is_none() {
 #[tokio::test]
 async fn token_is_stored_hashed() {
     let (_d, pool) = pool().await;
-    create_user(&pool, "admin", "pw-123456", "admin")
-        .await
-        .unwrap();
-    let token = login(&pool, "admin", "pw-123456").await.unwrap();
+    create_user(&pool, "admin", &FIRST, "admin").await.unwrap();
+    let token = login(&pool, "admin", &FIRST).await.unwrap();
     let stored: String = sqlx::query_scalar("SELECT token_hash FROM sessions")
         .fetch_one(&pool)
         .await
@@ -83,7 +83,7 @@ async fn token_is_stored_hashed() {
 #[tokio::test]
 async fn unknown_role_is_error() {
     let (_d, pool) = pool().await;
-    assert!(create_user(&pool, "x", "pw-123456", "nope").await.is_err());
+    assert!(create_user(&pool, "x", &FIRST, &OTHER).await.is_err());
 }
 
 #[test]
@@ -106,18 +106,16 @@ fn perm_matching() {
 #[tokio::test]
 async fn login_is_bounded() {
     let (_d, pool) = pool().await;
-    create_user(&pool, "admin", "pw-123456", "admin")
-        .await
-        .unwrap();
+    create_user(&pool, "admin", &FIRST, "admin").await.unwrap();
     let gate = PasswordGate::new(1, Duration::from_millis(50));
     let held = gate.semaphore().acquire_owned().await.unwrap();
-    let r = gate.login(&pool, "admin", "pw-123456").await;
+    let r = gate.login(&pool, "admin", &FIRST).await;
     assert!(matches!(r, Err(AuthError::Busy)), "got {r:?}");
-    let r = gate.create_user(&pool, "x", "pw-123456", "admin").await;
+    let r = gate.create_user(&pool, "x", &FIRST, "admin").await;
     assert!(matches!(r, Err(AuthError::Busy)), "got {r:?}");
 
     drop(held);
-    assert!(gate.login(&pool, "admin", "pw-123456").await.is_ok());
+    assert!(gate.login(&pool, "admin", &FIRST).await.is_ok());
 }
 
 // H0-10: password change, session revocation, CLI reset.
@@ -125,16 +123,14 @@ async fn login_is_bounded() {
 #[tokio::test]
 async fn changing_the_password_keeps_this_session_and_ends_the_others() {
     let (_d, pool) = pool().await;
-    let user = create_user(&pool, "admin", "pw-123456", "admin")
-        .await
-        .unwrap();
-    let here = login(&pool, "admin", "pw-123456").await.unwrap();
-    let phone = login(&pool, "admin", "pw-123456").await.unwrap();
-    let laptop = login(&pool, "admin", "pw-123456").await.unwrap();
+    let user = create_user(&pool, "admin", &FIRST, "admin").await.unwrap();
+    let here = login(&pool, "admin", &FIRST).await.unwrap();
+    let phone = login(&pool, "admin", &FIRST).await.unwrap();
+    let laptop = login(&pool, "admin", &FIRST).await.unwrap();
     let gate = PasswordGate::new(1, Duration::from_secs(5));
 
     let revoked = gate
-        .change_password(&pool, &user.sub, "pw-123456", "new-pass-2026", &here)
+        .change_password(&pool, &user.sub, &FIRST, &SECOND, &here)
         .await
         .unwrap();
     assert_eq!(revoked, 2);
@@ -143,47 +139,43 @@ async fn changing_the_password_keeps_this_session_and_ends_the_others() {
         assert!(session_user(&pool, gone).await.unwrap().is_none());
     }
     assert!(matches!(
-        login(&pool, "admin", "pw-123456").await,
+        login(&pool, "admin", &FIRST).await,
         Err(AuthError::InvalidCredentials)
     ));
-    assert!(login(&pool, "admin", "new-pass-2026").await.is_ok());
+    assert!(login(&pool, "admin", &SECOND).await.is_ok());
 }
 
 #[tokio::test]
 async fn a_wrong_current_password_or_a_weak_new_one_changes_nothing() {
     let (_d, pool) = pool().await;
-    let user = create_user(&pool, "admin", "pw-123456", "admin")
-        .await
-        .unwrap();
-    let here = login(&pool, "admin", "pw-123456").await.unwrap();
-    let other = login(&pool, "admin", "pw-123456").await.unwrap();
+    let user = create_user(&pool, "admin", &FIRST, "admin").await.unwrap();
+    let here = login(&pool, "admin", &FIRST).await.unwrap();
+    let other = login(&pool, "admin", &FIRST).await.unwrap();
     let gate = PasswordGate::new(1, Duration::from_secs(5));
 
     let wrong = gate
-        .change_password(&pool, &user.sub, "nope-nope", "new-pass-2026", &here)
+        .change_password(&pool, &user.sub, &OTHER, &SECOND, &here)
         .await;
     assert!(matches!(wrong, Err(AuthError::WrongPassword)), "{wrong:?}");
-    for (new, why) in [("short", "too short"), ("pw-123456", "unchanged")] {
+    for (new, why) in [("short", "too short"), (&FIRST, "unchanged")] {
         let weak = gate
-            .change_password(&pool, &user.sub, "pw-123456", new, &here)
+            .change_password(&pool, &user.sub, &FIRST, new, &here)
             .await;
         assert!(
             matches!(weak, Err(AuthError::WeakPassword(_))),
             "{why}: {weak:?}"
         );
     }
-    assert!(login(&pool, "admin", "pw-123456").await.is_ok());
+    assert!(login(&pool, "admin", &FIRST).await.is_ok());
     assert!(session_user(&pool, &other).await.unwrap().is_some());
 }
 
 #[tokio::test]
 async fn revoking_other_sessions_keeps_only_this_one() {
     let (_d, pool) = pool().await;
-    let user = create_user(&pool, "admin", "pw-123456", "admin")
-        .await
-        .unwrap();
-    let here = login(&pool, "admin", "pw-123456").await.unwrap();
-    let other = login(&pool, "admin", "pw-123456").await.unwrap();
+    let user = create_user(&pool, "admin", &FIRST, "admin").await.unwrap();
+    let here = login(&pool, "admin", &FIRST).await.unwrap();
+    let other = login(&pool, "admin", &FIRST).await.unwrap();
     let n = revoke_other_sessions(&pool, &user.sub, &here)
         .await
         .unwrap();
@@ -195,10 +187,8 @@ async fn revoking_other_sessions_keeps_only_this_one() {
 #[tokio::test]
 async fn a_cli_reset_ends_every_session() {
     let (_d, pool) = pool().await;
-    create_user(&pool, "admin", "pw-123456", "admin")
-        .await
-        .unwrap();
-    let a = login(&pool, "admin", "pw-123456").await.unwrap();
+    create_user(&pool, "admin", &FIRST, "admin").await.unwrap();
+    let a = login(&pool, "admin", &FIRST).await.unwrap();
     assert_eq!(
         set_password(&pool, "admin", "reset-pass-1").await.unwrap(),
         1
@@ -224,15 +214,13 @@ async fn user_events(pool: &sqlx::SqlitePool) -> Vec<(String, String, String, St
 #[tokio::test]
 async fn user_creation_and_password_changes_are_event_logged() {
     let (_d, pool) = pool().await;
-    let u = create_user(&pool, "maryam", "pw-123456", "admin")
-        .await
-        .unwrap();
-    let token = login(&pool, "maryam", "pw-123456").await.unwrap();
+    let u = create_user(&pool, "maryam", &FIRST, "admin").await.unwrap();
+    let token = login(&pool, "maryam", &FIRST).await.unwrap();
     PasswordGate::new(1, Duration::from_secs(5))
-        .change_password(&pool, &u.sub, "pw-123456", "pw-654321x", &token)
+        .change_password(&pool, &u.sub, &FIRST, &THIRD, &token)
         .await
         .unwrap();
-    set_password(&pool, "maryam", "pw-reset-999").await.unwrap();
+    set_password(&pool, "maryam", &FOURTH).await.unwrap();
     let events = user_events(&pool).await;
     let names: Vec<&str> = events.iter().map(|e| e.0.as_str()).collect();
     assert_eq!(
@@ -269,11 +257,7 @@ async fn a_failed_user_event_rolls_the_user_back() {
     .execute(&pool)
     .await
     .unwrap();
-    assert!(
-        create_user(&pool, "maryam", "pw-123456", "admin")
-            .await
-            .is_err()
-    );
+    assert!(create_user(&pool, "maryam", &FIRST, "admin").await.is_err());
     let n: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM users")
         .fetch_one(&pool)
         .await
