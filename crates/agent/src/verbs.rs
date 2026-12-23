@@ -207,7 +207,9 @@ type Body<T> = Result<Json<T>, JsonRejection>;
 
 /// A parsed lifecycle request, owned so it can cross to the blocking pool.
 enum Job {
-    Provision(ProvisionRequest),
+    // Boxed: a provision request carries the client's details and a look
+    // (#831) and is far larger than the other one.
+    Provision(Box<ProvisionRequest>),
     Site(SiteJobRequest),
 }
 
@@ -234,7 +236,12 @@ async fn submit(st: AgentState, verb: &'static str, job: Result<Job, JsonRejecti
 }
 
 pub async fn provision(State(st): State<AgentState>, body: Body<ProvisionRequest>) -> Response {
-    submit(st, "provision", body.map(|Json(r)| Job::Provision(r))).await
+    submit(
+        st,
+        "provision",
+        body.map(|Json(r)| Job::Provision(Box::new(r))),
+    )
+    .await
 }
 
 pub async fn suspend(State(st): State<AgentState>, body: Body<SiteJobRequest>) -> Response {
