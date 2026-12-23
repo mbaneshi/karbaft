@@ -350,6 +350,8 @@ test('the cart is kept by the script, counted in the header and emptied by an or
 	await expect(page.locator('main [data-added]')).toBeVisible();
 	await expect(link).toContainText('(۲)');
 	await page.goto(`${origin}/products`);
+	// On a phone the cart link is in the folded menu, with the other links.
+	await page.locator('.site-fold > summary').click();
 	await link.click();
 	await page.waitForURL((url) => url.pathname === '/cart');
 	await expect(page.locator('main .shop-line')).toHaveCount(1);
