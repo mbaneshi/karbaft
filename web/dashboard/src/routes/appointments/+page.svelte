@@ -20,7 +20,9 @@
 	let off = $state(false);
 	let failure = $state('');
 	let day = $state<DayOut | null>(null);
-	let date = $state<string | null>(toIso(today()));
+	// `?date=` opens one day: the «confirm tomorrow» task links here.
+	const asked = new URLSearchParams(typeof location === 'undefined' ? '' : location.search).get('date');
+	let date = $state<string | null>(asked && /^\d{4}-\d{2}-\d{2}$/.test(asked) ? asked : toIso(today()));
 	let attempt = $state(0);
 	let busy = $state<string | null>(null);
 	let creating = $state(false);

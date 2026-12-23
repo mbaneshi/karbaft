@@ -66,6 +66,11 @@ export const CRM = bilingual({
 
 	followUpsTitle: 'پیگیری‌های امروز',
 	followUpsNone: 'برای امروز پیگیری‌ای نمانده.',
+	todayTitle: 'کارهای امروز',
+	todayNone: 'برای امروز کاری نمانده.',
+	taskDone: 'انجام شد',
+	taskFailed: 'ذخیره نشد؛ دوباره تلاش کنید.',
+	allTasks: 'همهٔ کارها',
 	followUpsAll: 'خط فروش',
 
 	funnelTitle: 'قیف فروش',
