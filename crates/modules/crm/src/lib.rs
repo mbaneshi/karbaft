@@ -1374,6 +1374,7 @@ impl Module for Crm {
         m.entity::<prospect::SiteAudit>();
         m.setup(SETUP);
         m.setup(guard::SETUP);
+        m.setup(direct::SETUP);
         m.setup(history::SETUP);
         m.setup(assess::SETUP);
         m.setup(payments::SETUP);
@@ -1421,12 +1422,14 @@ impl Module for Crm {
 
 mod assess;
 mod channel;
+pub mod direct;
 mod first_contact;
 mod guard;
 mod history;
 mod inbox;
 mod payments;
 mod prospect;
+mod said_no;
 pub use channel::Channel;
 /// The outreach guard's boot SQL (tables, seal reset, monotone backfill);
 /// public so a test can run it again as a reboot would.

@@ -849,6 +849,28 @@ async fn waiting_lead(w: &World) -> String {
         .to_owned()
 }
 
+/// A waiting lead whose follow-up was asked for, on a site that may send:
+/// the outreach settings hold an opt-out line and sending hours (setup).
+#[cfg(feature = "leads")]
+async fn due_lead(w: &World) -> String {
+    outreach_parents(w).await;
+    run_owner(
+        w,
+        "crm.outreach.settings_set",
+        json!({"optout_line": "لغو۱۱"}),
+    )
+    .await;
+    let id = waiting_lead(w).await;
+    run_owner(
+        w,
+        "lead.followup.due",
+        json!({"entity_type": "lead", "entity_id": id, "event": "lead.created",
+               "at": "2026-12-22T09:00:00Z"}),
+    )
+    .await;
+    id
+}
+
 /// A page saved twice (versions 1 and 2), made by the owner (setup).
 async fn page_v2(w: &World) -> String {
     let id = create(w, "page").await;
@@ -1291,7 +1313,7 @@ async fn prepare(w: &World, name: &str) -> Value {
         // Read only (listed in READS).
         "lead.followup.check" => json!({"id": waiting_lead(w).await}),
         // The approved message: one SMS in the outbox, the lead marked.
-        "lead.followup.send" => json!({"id": waiting_lead(w).await,
+        "lead.followup.send" => json!({"id": due_lead(w).await,
             "body": "سلام، برای هماهنگی به همین پیام پاسخ دهید."}),
         // A bale draft: approving it enqueues one message and logs outreach_sent.
         "crm.outreach.approve" => {
@@ -2043,11 +2065,6 @@ const CAUSE_NOT_APPLICABLE: &[&str] = &[
     // Read only; writes nothing (listed in READS).
     #[cfg(feature = "leads")]
     "lead.followup.check",
-    // Not read only: schedules one run-once job (job_once, classed as
-    // infrastructure) and appends its events, so the probe sees no business
-    // change. The cause is unchecked here.
-    #[cfg(feature = "leads")]
-    "lead.followup.due",
     // Not read only: requeues an outbox row, a table classed as infrastructure
     // (INFRASTRUCTURE), so the probe cannot see it. The cause is unchecked.
     "outbox.retry",

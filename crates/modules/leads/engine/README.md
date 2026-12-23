@@ -15,6 +15,40 @@ owner approves the draft there.
    the owner's inbox. On approval the message is queued as an SMS to the lead
    and the lead is marked as contacted.
 
+A run makes two model calls: the one that writes the draft, and a short
+closing answer after the owner's decision. Both are billed to the site's
+wallet and both count toward the run's budget (`budget_usd` in the workflow
+file). The turn limit is two, so a run can make no third.
+
+## Who gets a follow-up, and who never does
+
+- Only a lead whose form had the consent tick. A site whose form has no
+  consent wording stores every lead without the tick, so that site never
+  drafts a follow-up: add the wording to the form first.
+- Only a lead the leads module itself asked a follow-up for, and once. A call
+  that names some other lead is refused.
+- Not a lead a person already answered, and not one that was erased.
+
+## The rules an approved message still has to pass
+
+There is one outreach path. An approved follow-up is queued by the CRM's own
+outreach code, under the site's outreach settings (the dashboard's «قانون‌های
+ارسال پیام»), exactly as an approved CRM draft is:
+
+- **Do-not-contact:** a number a CRM contact holds with «عدم تماس», or whose
+  business holds it, gets nothing.
+- **Opt-out line:** it must be written in the settings, and it is added to the
+  end of the message. With no line, nothing is sent. The cold-SMS switch is
+  not needed, because the lead ticked consent.
+- **Quiet hours:** an approval inside them sends nothing and settles nothing.
+  The draft keeps waiting, the inbox shows the reason, and the same approval
+  works once the hours have passed.
+- **Daily cap:** follow-ups and CRM drafts count toward the same cap.
+
+Before a text is queued it is also checked: 1 to 268 characters, no control
+character, no link or address, no run of five or more digits, and at least
+one Persian letter.
+
 A run is started by the leads module itself (`lead.followup.due`, a day after
 `lead.created`), once per lead.
 
@@ -29,9 +63,13 @@ A run is started by the leads module itself (`lead.followup.due`, a day after
 
 ## Installing it on a site
 
-Before switching it on, check that the site's SMS provider is set up: an
-approved message is queued for it, and the lead is marked as contacted at the
-same moment.
+Before switching it on, check that the site's SMS provider is set up and that
+the outreach settings hold an opt-out line: an approved message is queued for
+the provider, and the lead is marked as contacted at the same moment.
+
+A site whose engine folder does not hold this workflow is skipped: the look a
+day later asks for a run, the engine answers that it has no such workflow,
+and nothing is recorded as failed.
 
 The engine reads `<data_dir>/engine/`.
 
