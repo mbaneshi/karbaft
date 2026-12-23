@@ -946,6 +946,18 @@ check "hub-upgrade needs two arguments" not run hub-upgrade "$T/h1.bin"
 
 check "usage on no command" not run
 
+# A build that failed keeps its site but not its daily backup; resume starts it again.
+printf 'bk bk.example 18098\n' >>"$KARB_ETC/instances"
+run provision bk "$T/v1.bin" v1
+: >"$STUB/log"
+check "backup-off: done" run backup-off bk
+check "backup-off: the timer is stopped" grep -q 'systemctl disable --now karb-backup@bk.timer' "$STUB/log"
+check "backup-off: the site itself is not stopped" not grep -q 'disable --now karb@bk.service' "$STUB/log"
+run suspend bk
+: >"$STUB/log"
+check "resume after it" run resume bk
+check "resume: the daily backup is on again" grep -q 'systemctl enable --now karb-backup@bk.timer' "$STUB/log"
+
 # --- deploy.sh: production deploys a clean, tagged tree (H0-14) ---------------
 # A scratch repository holding deploy.sh, with stub build and transport tools.
 R=$T/repo
