@@ -337,7 +337,7 @@ enum PackCommand {
         /// A recipe: one JSON file that names the pack, its look and the
         /// business (docs/guides/site-recipe.md), in place of `--pack`,
         /// `--vars` and `--direction`.
-        #[arg(long, value_name = "FILE", conflicts_with_all = ["pack", "vars", "direction"])]
+        #[arg(long, value_name = "FILE", conflicts_with_all = ["pack", "vars", "direction", "demo"])]
         recipe: Option<PathBuf>,
         /// Report what would change without writing anything; with
         /// `--vars`, also the filled text of the pages and posts it would add.
@@ -369,6 +369,11 @@ enum PackCommand {
         /// that strangers see. Never for a customer's demo or site.
         #[arg(long)]
         public_sample: bool,
+        /// For a site export only: apply files that differ from its
+        /// `MANIFEST.json` (a change made by hand or in git). A missing file
+        /// is still refused.
+        #[arg(long, conflicts_with = "recipe")]
+        edited: bool,
     },
     /// A sample site stops being one: removes what `apply --demo` made and
     /// nobody has changed, then the sample marker. Safe to run again.
@@ -636,6 +641,7 @@ async fn main() -> anyhow::Result<()> {
                     primary,
                     accent,
                     public_sample,
+                    edited,
                 },
         } => {
             if let Some(recipe) = recipe {
@@ -662,6 +668,7 @@ async fn main() -> anyhow::Result<()> {
                     ..Default::default()
                 },
                 public_sample,
+                edited,
             )
             .await
         }
@@ -1117,8 +1124,39 @@ async fn pack_apply(
     demo: bool,
     colours: karb_server::recipe::RecipeTheme,
     public_sample: bool,
+    edited: bool,
 ) -> anyhow::Result<()> {
     use karb_server::pack::{self, PackChange, PackVars};
+    // A directory `karb home export` wrote is applied as it is: it has no
+    // placeholders, looks or sample people.
+    if karb_server::home_apply::is_export(Path::new(name)) {
+        anyhow::ensure!(
+            vars.is_none()
+                && direction.is_none()
+                && !demo
+                && !public_sample
+                && colours == Default::default(),
+            "--vars, --direction, --demo, --primary, --accent and --public-sample do not apply to a site export"
+        );
+        let caps = karb_server::app::capabilities(&config)?;
+        let mut modules: Vec<Box<dyn karb_core::module::Module>> =
+            vec![Box::new(karb_core::site::SiteModule)];
+        modules.extend(karb_modules::all());
+        let state = karb_server::app::build_state(config, modules, caps).await?;
+        let report =
+            karb_server::home_apply::apply(&state, Path::new(name), dry_run, edited).await?;
+        for line in &report.differs {
+            println!("edited: {line}");
+        }
+        for change in &report.changes {
+            println!("{change}");
+        }
+        if dry_run {
+            eprintln!("dry run: nothing written");
+        }
+        return Ok(());
+    }
+    anyhow::ensure!(!edited, "--edited is for a site export");
     // All are read before the site is opened: a bad file or an unknown
     // direction changes nothing.
     let written = pack::load(name)?;
