@@ -8,7 +8,6 @@
 	import EmptyState from '../EmptyState.svelte';
 	import ErrorPanel from '../ErrorPanel.svelte';
 	import Field from '../Field.svelte';
-	import FilePicker from '../FilePicker.svelte';
 	import { AGENT, AGENT_EXAMPLES, attachedName, readPages, readStart, useExampleLabel, viewNth } from '$lib/messages/agent';
 	import { problemMessage } from '$lib/messages';
 	import type { ChatContext, ChatMessage, ChatReply } from '$lib/types';
@@ -74,6 +73,7 @@
 	let documents = $state(false);
 	let attached = $state<{ id: string; name: string } | null>(null);
 	let attaching = $state(false);
+	let picker = $state<HTMLInputElement>();
 
 	/** A message, with what this screen alone knows about its document. */
 	type Shown = ChatMessage & { file?: string; note?: string };
@@ -107,7 +107,9 @@
 		}
 	}
 
-	async function attach(file: File | null) {
+	async function attach(input: HTMLInputElement) {
+		const file = input.files?.[0];
+		input.value = '';
 		if (!file) return;
 		attaching = true;
 		failure = '';
@@ -237,21 +239,24 @@
 		{/snippet}
 	</Field>
 	{#if documents}
-		<FilePicker
-			id="{idPrefix}-document"
-			label={AGENT.attach}
-			accept=".pdf,.docx,.xlsx,.txt,.csv,.tsv,.md"
-			hint={AGENT.attachNotice}
-			disabled={busy || attaching || !!attached}
-			onpick={attach}
-		/>
-		{#if attaching}<p class="thinking" role="status">{AGENT.attaching}</p>{/if}
-		{#if attached}
-			<div class="attached">
+		<div class="attached">
+			{#if attached}
 				<bdi>{attached.name}</bdi>
 				<Button variant="secondary" aria-label="{AGENT.detach}: {attached.name}" disabled={busy} onclick={() => (attached = null)}>{AGENT.detach}</Button>
-			</div>
-		{/if}
+				<small>{AGENT.attachNotice}</small>
+			{:else}
+				<input
+					bind:this={picker}
+					type="file"
+					accept=".pdf,.docx,.xlsx,.txt,.csv,.tsv,.md"
+					class="kit-visually-hidden"
+					tabindex="-1"
+					aria-hidden="true"
+					onchange={(e) => void attach(e.currentTarget)}
+				/>
+				<Button icon="file" disabled={busy} loading={attaching} onclick={() => picker?.click()}>{AGENT.attach}</Button>
+			{/if}
+		</div>
 	{/if}
 	<div class="send">
 		<Button type="submit" variant="primary" icon="arrow-forward" disabled={attaching} loading={busy}>{AGENT.send}</Button>
@@ -352,10 +357,14 @@
 		display: flex;
 		flex-wrap: wrap;
 		align-items: center;
-		justify-content: space-between;
 		gap: var(--space-gap-inline);
 		margin-block-end: var(--space-gap-stack);
 		overflow-wrap: anywhere;
+	}
+	.attached small {
+		flex-basis: 100%;
+		color: var(--color-text-muted);
+		font-size: var(--font-size-sm);
 	}
 	.send {
 		display: flex;

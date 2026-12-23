@@ -11,6 +11,7 @@ const CODES = [
 	'ai.off',
 	'ai.no_local_model',
 	'agent.documents_off',
+	'agent.conversation_needs_engine',
 	'document.too_large',
 	'document.unpacks_too_large',
 	'document.too_slow',

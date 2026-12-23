@@ -201,6 +201,12 @@ impl Drop for Held {
     }
 }
 
+/// Whether what the run read may carry a file's words: it had a document, or
+/// an earlier turn of its conversation did.
+fn may_quote_a_file(run: &RunRow) -> bool {
+    has_document(run) || run.input["after_document"] == 1
+}
+
 /// Whether the run was asked with a document: its input holds the file's id.
 fn has_document(run: &RunRow) -> bool {
     run.input.get("document").is_some()
@@ -295,8 +301,9 @@ impl Chat {
                 key: &key,
                 summary,
                 // The text is the owner's own, from the dashboard or their
-                // linked chat; a document may be anybody's.
-                provenance: match has_document(run) {
+                // linked chat; a document may be anybody's, and so may the
+                // history of a conversation that had one.
+                provenance: match may_quote_a_file(run) {
                     true => Provenance::Untrusted,
                     false => Provenance::Internal,
                 },
@@ -668,6 +675,27 @@ impl Assistant {
         id: &str,
     ) -> anyhow::Result<Option<Vec<Message>>> {
         history::conversation(&self.inner.chat.pool, owner_sub, id).await
+    }
+
+    /// Whether a turn of this conversation was asked with a document. Its
+    /// later turns are the engine's, which alone files them as untrusted.
+    /// Read from the runs, which keep the mark while the history is kept.
+    pub async fn had_document(
+        &self,
+        owner_sub: &str,
+        conversation_id: &str,
+    ) -> anyhow::Result<bool> {
+        Ok(sqlx::query_scalar(
+            "SELECT EXISTS (SELECT 1 FROM engine_run
+             WHERE kind = 'chat' AND owner_sub = ?
+               AND json_extract(input, '$.conversation_id') = ?
+               AND (json_extract(input, '$.document') IS NOT NULL
+                    OR json_extract(input, '$.after_document') = 1))",
+        )
+        .bind(owner_sub)
+        .bind(conversation_id)
+        .fetch_one(self.inner.pool())
+        .await?)
     }
 
     /// One turn of the signed-in person `owner` (never an agent actor).

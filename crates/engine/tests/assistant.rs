@@ -3217,8 +3217,14 @@ async fn a_turn_with_a_document_files_its_proposals_as_untrusted() {
     t.fake.script.lock().unwrap().extend([
         call("tip__create", &tip("از سند")),
         text("پیشنهاد دادم."),
-        call("tip__create", &tip("از صاحب سایت")),
-        text("این هم."),
+        call("tip__create", &tip("دوم")),
+        text("دومی."),
+        call("tip__create", &tip("سوم")),
+        text("سومی."),
+        call("tip__create", &tip("چهارم")),
+        text("چهارمی."),
+        call("tip__create", &tip("تازه")),
+        text("تازه."),
     ]);
     let out = t
         .assistant
@@ -3227,17 +3233,39 @@ async fn a_turn_with_a_document_files_its_proposals_as_untrusted() {
         .unwrap();
     let first = waiting(&t).await;
     assert_eq!(first[0].provenance, "untrusted");
-    run_turn(
-        &t.assistant,
-        &t.owner,
-        Some(&out.conversation_id),
-        "یکی دیگر",
-    )
-    .await
-    .unwrap();
-    let both = waiting(&t).await;
-    let plain: Vec<_> = both.iter().filter(|p| p.id != first[0].id).collect();
-    assert_eq!(plain[0].provenance, "internal");
+    // The stored answer may carry what the file said, so the conversation's
+    // later turns are filed the same way.
+    let id = out.conversation_id.as_str();
+    run_turn(&t.assistant, &t.owner, Some(id), "یکی دیگر")
+        .await
+        .unwrap();
+    // Closed and opened again: nothing is held in memory, the mark is stored.
+    let mut t = t;
+    t.assistant = assistant(&t.pool, &t.deps, None).await;
+    run_turn(&t.assistant, &t.owner, Some(id), "باز هم")
+        .await
+        .unwrap();
+    // Each later run keeps the mark, without the first one.
+    sqlx::query("DELETE FROM engine_run WHERE json_extract(input, '$.document') IS NOT NULL")
+        .execute(&t.pool)
+        .await
+        .unwrap();
+    run_turn(&t.assistant, &t.owner, Some(id), "و باز")
+        .await
+        .unwrap();
+    // Another conversation is not touched.
+    run_turn(&t.assistant, &t.owner, None, "گفت‌وگوی تازه")
+        .await
+        .unwrap();
+    let all = waiting(&t).await;
+    let filed = |text: &str| {
+        let found = all.iter().find(|p| p.input["data"]["text"] == text);
+        found.unwrap().provenance.clone()
+    };
+    assert_eq!(filed("دوم"), "untrusted");
+    assert_eq!(filed("سوم"), "untrusted");
+    assert_eq!(filed("چهارم"), "untrusted");
+    assert_eq!(filed("تازه"), "internal");
 }
 
 #[tokio::test]

@@ -44,7 +44,6 @@ export const AGENT = {
 	viewEmptyText: 'It will show here once there is some.',
 	attach: 'Attach a document',
 	attachNotice: 'The document’s text goes to the assistant with this message only; later questions do not see it. The file itself stays in Files.',
-	attaching: 'Uploading the document…',
 	detach: 'Remove the document'
 };
 

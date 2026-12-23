@@ -284,6 +284,44 @@ async fn a_person_who_may_not_read_files_attaches_none() {
     assert_eq!(t.calls(), 0);
 }
 
+#[tokio::test]
+async fn only_the_site_s_own_files_are_attached() {
+    let t = site(true, vec![]).await;
+    let theirs = t.store("member-1", "private.txt", b"CANARY-DOC").await;
+    let (status, body) = t.chat(json!({"text": "بخوان", "document": theirs})).await;
+    assert_eq!(status, StatusCode::NOT_FOUND, "{body}");
+    assert_eq!(body["code"], "storage.not_found");
+    assert_eq!((t.calls(), t.runs().await), (0, 0));
+}
+
+#[tokio::test]
+async fn a_conversation_that_had_a_document_stays_on_the_engine() {
+    let t = site(true, vec![says("خواندم."), says("باشه"), says("تازه")]).await;
+    let file = t.store(SITE_SUBJECT, "a.txt", b"words").await;
+    let (status, body) = t.chat(json!({"text": "بخوان", "document": file})).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let id = body["conversation_id"].clone();
+    // A turn that asks for views would take the kernel's path.
+    let follow = json!({"text": "و بعد؟", "conversation_id": id, "views": true});
+    let (status, body) = t.chat(follow.clone()).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(t.runs().await, 2);
+
+    let ctx = Ctx::system(t.owner.clone());
+    t.state
+        .commands
+        .run(&ctx, "engine.assistant.set", json!({"on": false}))
+        .await
+        .unwrap();
+    let (status, body) = t.chat(follow).await;
+    assert_eq!(status, StatusCode::CONFLICT, "{body}");
+    assert_eq!(body["code"], "agent.conversation_needs_engine");
+    assert_eq!(t.calls(), 2);
+    // A new conversation answers as before.
+    let (status, body) = t.chat(json!({"text": "سلام"})).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+}
+
 /// What the subscriber wrote, shared with the test.
 #[derive(Clone, Default)]
 struct Log(Arc<std::sync::Mutex<Vec<u8>>>);

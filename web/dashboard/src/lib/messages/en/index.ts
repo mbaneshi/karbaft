@@ -20,6 +20,7 @@ export const BASE_PROBLEMS: Record<string, string> = {
 	'approval.stale': 'This is no longer needed; what was waiting for it has ended.',
 	'approval.held': 'Held by an emergency stop; try again once it is lifted.',
 	'agent.unavailable': 'The AI assistant is unavailable right now.',
+	'agent.conversation_needs_engine': 'This conversation had a document and cannot continue now. Start a new one.',
 	'agent.documents_off': "This site's assistant does not take documents right now.",
 	'document.too_large': 'This file is larger than the allowed size.',
 	'document.unpacks_too_large': 'The compressed content of this file is too large.',

@@ -65,14 +65,14 @@ describe('conversation pattern', () => {
 	it('offers no document while the site does not take them', async () => {
 		render(Conversation, { idPrefix: 't' });
 		await settle();
-		expect(screen.queryByRole('group', { name: AGENT.attach })).toBeNull();
+		expect(screen.queryByRole('button', { name: AGENT.attach })).toBeNull();
 	});
 
 	async function attach() {
 		vi.mocked(siteInfo).mockResolvedValue({ site_name: 's', operator_name: 'o', bale_bot: false, documents: true });
 		vi.mocked(uploadFile).mockResolvedValue({ id: 'f1' } as Awaited<ReturnType<typeof uploadFile>>);
 		const { container } = render(Conversation, { idPrefix: 't' });
-		await screen.findByRole('group', { name: AGENT.attach });
+		await screen.findByRole('button', { name: AGENT.attach });
 		const input = container.querySelector('input[type="file"]')!;
 		await fireEvent.change(input, { target: { files: [new File(['x'], 'offer.pdf', { type: 'application/pdf' })] } });
 		await screen.findByRole('button', { name: `${AGENT.detach}: offer.pdf` });

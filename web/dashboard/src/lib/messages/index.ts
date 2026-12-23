@@ -34,6 +34,7 @@ const BASE_PROBLEMS: Record<string, string> = bilingual<Record<string, string>>(
 	'approval.stale': 'این مورد دیگر لازم نیست؛ کاری که منتظرش بود تمام یا لغو شده است.',
 	'approval.held': 'با توقف اضطراری نگه داشته شده است؛ بعد از برداشتن توقف دوباره امتحان کنید.',
 	'agent.unavailable': 'دستیار هوش مصنوعی فعلاً در دسترس نیست.',
+	'agent.conversation_needs_engine': 'در این گفت‌وگو سندی پیوست شده بود و اکنون ادامه‌اش ممکن نیست. گفت‌وگوی تازه‌ای باز کنید.',
 	'agent.documents_off': 'دستیار این سایت فعلاً سند نمی‌پذیرد.',
 	'document.too_large': 'حجم این فایل از حد مجاز بیشتر است.',
 	'document.unpacks_too_large': 'محتوای فشردهٔ این فایل بیش از حد بزرگ است.',

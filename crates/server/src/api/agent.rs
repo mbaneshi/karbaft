@@ -20,7 +20,7 @@ use karb_core::{
     auth::Actor,
     ctx::Ctx,
     policy::Decision,
-    storage::Scope,
+    storage::{SITE_SUBJECT, Scope},
 };
 use karb_docs::{Limits, Refusal, sandbox::Sandbox};
 use karb_engine::{ChatError, MAX_DOCUMENT_CHARS, TurnDocument, TurnOutcome};
@@ -131,9 +131,9 @@ pub(crate) async fn documents_offered(state: &AppState, user: &Actor) -> bool {
     may("storage:read") && may("storage:write") && state.assistant.on().await.unwrap_or(false)
 }
 
-/// The text of the stored file `id`, under the files API's rule for a
-/// signed-in person (`storage:read`, any subject). The switch and the right
-/// are asked first, so a refused turn reads no file.
+/// The text of the site's own stored file `id`, for a person with
+/// `storage:read`; never a visitor's or a member's file. The switch and the
+/// right are asked first, so a refused turn reads no file.
 async fn attached(state: &AppState, user: &Actor, id: &str) -> Result<TurnDocument, Problem> {
     if !state
         .assistant
@@ -158,7 +158,7 @@ async fn attached(state: &AppState, user: &Actor, id: &str) -> Result<TurnDocume
     let kept = state
         .files
         .storage
-        .get(id, Scope::All)
+        .get(id, Scope::Subject(SITE_SUBJECT))
         .await
         .map_err(storage_problem)?;
     if kept
@@ -170,7 +170,11 @@ async fn attached(state: &AppState, user: &Actor, id: &str) -> Result<TurnDocume
     let (file, bytes) = state
         .files
         .storage
-        .read(id, Scope::All, limits.max_input_bytes as u64)
+        .read(
+            id,
+            Scope::Subject(SITE_SUBJECT),
+            limits.max_input_bytes as u64,
+        )
         .await
         .map_err(storage_problem)?;
     let readers = *state.readers.get_or_init(Sandbox::this_program);
@@ -234,9 +238,34 @@ async fn chat(
         Some(id) => Some(attached(&state, &user, id).await?),
         None => None,
     };
-    // A document turn is the engine's, which has no view tools.
+    let after_document = match &input.conversation_id {
+        Some(id) => state
+            .assistant
+            .had_document(&user.sub, id)
+            .await
+            .map_err(|e| Problem::internal(&e))?,
+        None => false,
+    };
+    // Such a conversation continues on the engine only, which files what it
+    // proposes as untrusted.
+    if after_document
+        && !state
+            .assistant
+            .on()
+            .await
+            .map_err(|e| Problem::internal(&e))?
+    {
+        return Err(Problem::new(
+            StatusCode::CONFLICT,
+            "agent.conversation_needs_engine",
+            "this conversation had a document; start a new one",
+        ));
+    }
+    // A document turn, and each one after it, is the engine's, which has no
+    // view tools.
+    let engine_only = document.is_some() || after_document;
     let mut options = agent::TurnOptions::default();
-    if input.views && input.context.is_none() && document.is_none() {
+    if input.views && input.context.is_none() && !engine_only {
         let tables = super::daftar::readable_tables(&state, &user).await?;
         let choices = tables
             .into_iter()
@@ -253,9 +282,9 @@ async fn chat(
         None => input.text,
     };
     let id = input.conversation_id.as_deref();
-    // A document turn never falls back to the kernel's path, even when the
-    // switch is turned off while the file is being read.
-    if document.is_some()
+    // Such a turn never falls back to the kernel's path, even when the
+    // switch is turned off while it is being set up.
+    if engine_only
         || state
             .assistant
             .on()
