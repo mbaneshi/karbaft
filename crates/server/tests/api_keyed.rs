@@ -1,0 +1,582 @@
+//! The engine by code: a key's plain HTTP calls. A key does only what was
+//! chosen when it was made, a change waits for the owner, and a repeat with
+//! the same `Idempotency-Key` is not a second call.
+#![cfg(all(feature = "mcp", feature = "shop"))]
+
+use axum::{
+    Router,
+    body::Body,
+    http::{Request, StatusCode, header},
+};
+use http_body_util::BodyExt;
+use karb_core::{auth::create_user, config::Config};
+use karb_server::app::{AppState, build_app};
+use serde_json::{Value, json};
+use tower::ServiceExt;
+
+struct T {
+    app: Router,
+    state: AppState,
+    admin: String,
+    _dir: tempfile::TempDir,
+}
+
+async fn send(app: &Router, req: Request<Body>) -> (StatusCode, Value) {
+    let res = app.clone().oneshot(req).await.unwrap();
+    let status = res.status();
+    let bytes = res.into_body().collect().await.unwrap().to_bytes();
+    (
+        status,
+        serde_json::from_slice(&bytes).unwrap_or(Value::Null),
+    )
+}
+
+/// A dashboard call with a session cookie.
+async fn call(t: &T, method: &str, uri: &str, body: Option<Value>) -> (StatusCode, Value) {
+    let req = Request::builder()
+        .method(method)
+        .uri(uri)
+        .header(header::COOKIE, &t.admin);
+    let req = match body {
+        Some(b) => req
+            .header(header::CONTENT_TYPE, "application/json")
+            .body(Body::from(b.to_string())),
+        None => req.body(Body::empty()),
+    }
+    .unwrap();
+    send(&t.app, req).await
+}
+
+/// A password made once per test run, so no literal secret sits in the tests.
+fn test_password() -> String {
+    static PASSWORD: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+    PASSWORD
+        .get_or_init(|| {
+            let nanos = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|d| d.as_nanos())
+                .unwrap_or(0);
+            format!("pw-{}-{nanos}", std::process::id())
+        })
+        .clone()
+}
+
+async fn login(app: &Router, username: &str) -> String {
+    let res = app
+        .clone()
+        .oneshot(
+            Request::post("/v1/auth/login")
+                .header(header::CONTENT_TYPE, "application/json")
+                .body(Body::from(
+                    json!({"username": username, "password": test_password()}).to_string(),
+                ))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(res.status(), StatusCode::NO_CONTENT);
+    res.headers()[header::SET_COOKIE]
+        .to_str()
+        .unwrap()
+        .split(';')
+        .next()
+        .unwrap()
+        .to_owned()
+}
+
+async fn setup() -> T {
+    let dir = tempfile::tempdir().unwrap();
+    let (app, state) = build_app(Config::minimal(dir.path())).await.unwrap();
+    create_user(&state.pool, "admin", &test_password(), "admin")
+        .await
+        .unwrap();
+    let admin = login(&app, "admin").await;
+    T {
+        app,
+        state,
+        admin,
+        _dir: dir,
+    }
+}
+
+const GRANTS: [&str; 2] = ["shop_product.find", "shop_product.create"];
+
+async fn make(t: &T, input: Value) -> (StatusCode, Value) {
+    call(t, "POST", "/v1/commands/mcp.key.create", Some(input)).await
+}
+
+async fn key(t: &T, grants: &[&str]) -> (String, String) {
+    let (status, body) = make(t, json!({"label": "accounting", "api": grants})).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    (
+        body["id"].as_str().unwrap().to_owned(),
+        body["key"].as_str().unwrap().to_owned(),
+    )
+}
+
+/// One call with `key` as the bearer.
+async fn keyed(
+    t: &T,
+    key: &str,
+    method: &str,
+    uri: &str,
+    body: Option<Value>,
+    repeat: Option<&str>,
+) -> (StatusCode, Value) {
+    let mut req = Request::builder()
+        .method(method)
+        .uri(uri)
+        .header(header::AUTHORIZATION, format!("Bearer {key}"));
+    if let Some(r) = repeat {
+        req = req.header("Idempotency-Key", r);
+    }
+    let req = match body {
+        Some(b) => req
+            .header(header::CONTENT_TYPE, "application/json")
+            .body(Body::from(b.to_string())),
+        None => req.body(Body::empty()),
+    }
+    .unwrap();
+    send(&t.app, req).await
+}
+
+async fn command(t: &T, key: &str, name: &str, input: Value) -> (StatusCode, Value) {
+    let uri = format!("/v1/api/commands/{name}");
+    keyed(t, key, "POST", &uri, Some(input), None).await
+}
+
+async fn category(t: &T) -> String {
+    let data = json!({"data": {"name": "نوشیدنی", "slug": "drinks", "position": 1,
+        "attributes": [], "published": true}});
+    let (status, body) = call(t, "POST", "/v1/commands/shop_category.create", Some(data)).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    body["id"].as_str().unwrap().to_owned()
+}
+
+fn product(category: &str, slug: &str) -> Value {
+    json!({"data": {"name": slug, "slug": slug, "code": slug.to_uppercase(),
+        "category": category, "price_rial": 1000, "in_stock": true, "photos": [],
+        "description": "توضیح", "attributes": [], "published": true}})
+}
+
+async fn products(t: &T) -> i64 {
+    sqlx::query_scalar("SELECT COUNT(*) FROM shop_shop_product")
+        .fetch_one(&t.state.pool)
+        .await
+        .unwrap()
+}
+
+async fn waiting(t: &T) -> i64 {
+    sqlx::query_scalar("SELECT COUNT(*) FROM proposal WHERE status = 'pending'")
+        .fetch_one(&t.state.pool)
+        .await
+        .unwrap()
+}
+
+#[tokio::test]
+async fn a_key_for_a_program_is_made_only_with_something_to_do() {
+    let t = setup().await;
+    for input in [
+        json!({"label": "x", "api": []}),
+        json!({"label": "x", "api": ["shop_product.find"], "types": ["shop_product"]}),
+        json!({"label": "x", "api": ["everything"]}),
+    ] {
+        let (status, body) = make(&t, input).await;
+        assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{body}");
+    }
+}
+
+#[tokio::test]
+async fn a_key_calls_only_what_was_chosen_for_it() {
+    let t = setup().await;
+    // Named or not, a command outside the reviewed list stays out.
+    let (_, plain) = key(&t, &["shop_product.find", "settings.update"]).await;
+    let (status, body) = command(&t, &plain, "shop_product.find", json!({})).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    for name in [
+        "shop_product.create",
+        "settings.update",
+        "mcp.key.create",
+        "none.such",
+    ] {
+        let (status, body) = command(&t, &plain, name, json!({})).await;
+        assert_eq!(status, StatusCode::FORBIDDEN, "{name}: {body}");
+        assert_eq!(body["code"], "api.not_granted");
+    }
+    // The same key offers an assistant nothing.
+    let list = json!({"jsonrpc": "2.0", "id": 1, "method": "tools/list"});
+    let (status, body) = keyed(&t, &plain, "POST", "/v1/mcp", Some(list), None).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["result"]["tools"], json!([]));
+    // An assistant key calls nothing over plain HTTP.
+    let (_, body) = make(&t, json!({"label": "desktop"})).await;
+    let assistant = body["key"].as_str().unwrap().to_owned();
+    let (status, _) = command(&t, &assistant, "shop_product.find", json!({})).await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+}
+
+#[tokio::test]
+async fn a_change_waits_and_the_key_that_asked_reads_its_state() {
+    let t = setup().await;
+    let category = category(&t).await;
+    let (_, mine) = key(&t, &GRANTS).await;
+    let (_, other) = key(&t, &GRANTS).await;
+    let (status, body) = command(&t, &mine, "shop_product.create", product(&category, "tea")).await;
+    assert_eq!(status, StatusCode::ACCEPTED, "{body}");
+    assert_eq!(products(&t).await, 0);
+    let at = body["status_url"].as_str().unwrap().to_owned();
+    let id = body["proposal_id"].as_str().unwrap().to_owned();
+    let (status, body) = keyed(&t, &mine, "GET", &at, None, None).await;
+    assert_eq!(
+        (status, body["status"].as_str()),
+        (StatusCode::OK, Some("waiting"))
+    );
+    let (status, _) = keyed(&t, &other, "GET", &at, None, None).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+
+    let decide = json!({"id": id, "approve": true});
+    let (status, body) = call(&t, "POST", "/v1/commands/proposal.decide", Some(decide)).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let (_, body) = keyed(&t, &mine, "GET", &at, None, None).await;
+    assert_eq!(body["status"], "accepted", "{body}");
+    assert!(body["result_id"].is_string(), "{body}");
+    // The id only: nothing of the record itself.
+    assert_eq!(body.as_object().unwrap().len(), 4, "{body}");
+    assert_eq!(products(&t).await, 1);
+}
+
+#[tokio::test]
+async fn a_repeat_with_the_same_key_header_is_the_same_call() {
+    let t = setup().await;
+    let category = category(&t).await;
+    let (_, k) = key(&t, &GRANTS).await;
+    let uri = "/v1/api/commands/shop_product.create";
+    let tea = product(&category, "tea");
+    let first = keyed(&t, &k, "POST", uri, Some(tea.clone()), Some("order-1")).await;
+    let again = keyed(&t, &k, "POST", uri, Some(tea), Some("order-1")).await;
+    assert_eq!(first.0, StatusCode::ACCEPTED, "{}", first.1);
+    assert_eq!(first, again);
+    assert_eq!(waiting(&t).await, 1);
+    let coffee = Some(product(&category, "coffee"));
+    let (status, body) = keyed(&t, &k, "POST", uri, coffee, Some("order-1")).await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{body}");
+    assert_eq!(body["code"], "api.idempotency_reused");
+}
+
+#[tokio::test]
+async fn refusals_come_as_problems_and_a_revoked_or_switched_off_key_stops() {
+    let t = setup().await;
+    let (id, k) = key(&t, &GRANTS).await;
+    let (status, body) = command(&t, &k, "shop_product.create", json!({"data": {}})).await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{body}");
+    assert!(
+        body["code"].is_string() && body["errors"].is_object(),
+        "{body}"
+    );
+    let (status, _) = command(&t, "karb_mcp_wrong", "shop_product.find", json!({})).await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+
+    let off = json!({"module": "mcp", "enabled": false});
+    let (status, body) = call(&t, "POST", "/v1/commands/modules.set_enabled", Some(off)).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let (status, body) = command(&t, &k, "shop_product.find", json!({})).await;
+    assert_eq!(
+        (status, body["code"].as_str()),
+        (StatusCode::NOT_FOUND, Some("module.disabled"))
+    );
+    let on = json!({"module": "mcp", "enabled": true});
+    call(&t, "POST", "/v1/commands/modules.set_enabled", Some(on)).await;
+
+    let revoke = json!({ "id": id });
+    call(&t, "POST", "/v1/commands/mcp.key.revoke", Some(revoke)).await;
+    let (status, _) = command(&t, &k, "shop_product.find", json!({})).await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+}
+
+#[tokio::test]
+async fn a_key_is_held_to_its_minute() {
+    let t = setup().await;
+    let (_, k) = key(&t, &GRANTS).await;
+    for _ in 0..120 {
+        let (status, _) = command(&t, &k, "shop_product.find", json!({})).await;
+        assert_eq!(status, StatusCode::OK);
+    }
+    let req = Request::post("/v1/api/commands/shop_product.find")
+        .header(header::AUTHORIZATION, format!("Bearer {k}"))
+        .header(header::CONTENT_TYPE, "application/json")
+        .body(Body::from("{}"))
+        .unwrap();
+    let res = t.app.clone().oneshot(req).await.unwrap();
+    assert_eq!(res.status(), StatusCode::TOO_MANY_REQUESTS);
+    assert!(res.headers().contains_key(header::RETRY_AFTER));
+}
+
+#[tokio::test]
+async fn the_description_holds_what_the_key_may_call_and_nothing_else() {
+    let t = setup().await;
+    let (_, k) = key(&t, &GRANTS).await;
+    let (status, doc) = keyed(&t, &k, "GET", "/v1/api/openapi.json", None, None).await;
+    assert_eq!(status, StatusCode::OK, "{doc}");
+    assert_eq!(doc["openapi"], "3.1.0");
+    assert_eq!(doc["info"]["version"], karb_server::api::keyed::API_VERSION);
+    let mut paths: Vec<&String> = doc["paths"].as_object().unwrap().keys().collect();
+    paths.sort();
+    assert_eq!(
+        paths,
+        [
+            "/v1/api/commands/shop_product.create",
+            "/v1/api/commands/shop_product.find",
+            "/v1/api/proposals/{id}",
+        ]
+    );
+    // Every reference leads somewhere in the same document.
+    fn refs(v: &Value, out: &mut Vec<String>) {
+        match v {
+            Value::Object(m) => {
+                if let Some(r) = m.get("$ref").and_then(Value::as_str) {
+                    out.push(r.to_owned());
+                }
+                m.values().for_each(|v| refs(v, out));
+            }
+            Value::Array(a) => a.iter().for_each(|v| refs(v, out)),
+            _ => {}
+        }
+    }
+    let mut found = Vec::new();
+    refs(&doc, &mut found);
+    for r in found {
+        let pointer = r.strip_prefix('#').unwrap();
+        assert!(doc.pointer(pointer).is_some(), "{r}");
+    }
+    // The keys screen's list is for people, not keys.
+    let (status, _) = keyed(&t, &k, "GET", "/v1/api/names", None, None).await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+    let (status, body) = call(&t, "GET", "/v1/api/names", None).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert!(
+        body["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|i| i["name"] == "shop_product.find")
+    );
+}
+
+async fn rows(t: &T) -> Vec<(String, Option<String>)> {
+    sqlx::query_as("SELECT idempotency_key, proposal_id FROM mcp_api_idempotency")
+        .fetch_all(&t.state.pool)
+        .await
+        .unwrap()
+}
+
+#[tokio::test]
+async fn only_a_change_is_remembered_and_only_by_its_proposals_id() {
+    let t = setup().await;
+    let category = category(&t).await;
+    let (_, k) = key(&t, &GRANTS).await;
+    let find = "/v1/api/commands/shop_product.find";
+    let (status, _) = keyed(&t, &k, "POST", find, Some(json!({})), Some("r")).await;
+    assert_eq!(status, StatusCode::OK);
+    let create = "/v1/api/commands/shop_product.create";
+    let bad = Some(json!({"data": {}}));
+    let (status, _) = keyed(&t, &k, "POST", create, bad, Some("bad")).await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+    assert!(rows(&t).await.is_empty());
+    let tea = Some(product(&category, "tea"));
+    let (_, body) = keyed(&t, &k, "POST", create, tea, Some("good")).await;
+    let id = body["proposal_id"].as_str().unwrap().to_owned();
+    assert_eq!(rows(&t).await, [("good".to_owned(), Some(id))]);
+}
+
+#[tokio::test]
+async fn a_call_that_never_answered_holds_its_key_for_a_minute_only() {
+    let t = setup().await;
+    let category = category(&t).await;
+    let (id, k) = key(&t, &GRANTS).await;
+    let tea = product(&category, "tea");
+    let hash = karb_core::proposal::content_hash("shop_product.create", &tea);
+    let claimed = |at: String| {
+        sqlx::query(
+            "INSERT OR REPLACE INTO mcp_api_idempotency \
+             (key_id, idempotency_key, request_hash, created_at) VALUES (?, 'x', ?, ?)",
+        )
+        .bind(id.clone())
+        .bind(hash.clone())
+        .bind(at)
+        .execute(&t.state.pool)
+    };
+    let now = t.state.clock.now();
+    let uri = "/v1/api/commands/shop_product.create";
+    claimed(karb_core::clock::to_db(now)).await.unwrap();
+    let (status, body) = keyed(&t, &k, "POST", uri, Some(tea.clone()), Some("x")).await;
+    assert_eq!(status, StatusCode::CONFLICT, "{body}");
+    claimed(karb_core::clock::to_db(now - chrono::Duration::minutes(2)))
+        .await
+        .unwrap();
+    let (status, body) = keyed(&t, &k, "POST", uri, Some(tea), Some("x")).await;
+    assert_eq!(status, StatusCode::ACCEPTED, "{body}");
+}
+
+#[tokio::test]
+async fn an_ended_key_reads_no_state() {
+    let t = setup().await;
+    let category = category(&t).await;
+    let mut ended = Vec::new();
+    for how in ["revoked", "expired"] {
+        let (id, k) = key(&t, &GRANTS).await;
+        let tea = product(&category, how);
+        let (status, body) = command(&t, &k, "shop_product.create", tea).await;
+        assert_eq!(status, StatusCode::ACCEPTED, "{body}");
+        let at = body["status_url"].as_str().unwrap().to_owned();
+        if how == "revoked" {
+            call(
+                &t,
+                "POST",
+                "/v1/commands/mcp.key.revoke",
+                Some(json!({ "id": id })),
+            )
+            .await;
+        } else {
+            sqlx::query("UPDATE mcp_key SET expires_at = '2000-01-01T00:00:00.000Z' WHERE id = ?")
+                .bind(&id)
+                .execute(&t.state.pool)
+                .await
+                .unwrap();
+        }
+        ended.push((k, at));
+    }
+    for (k, at) in ended {
+        let (status, _) = keyed(&t, &k, "GET", &at, None, None).await;
+        assert_eq!(status, StatusCode::UNAUTHORIZED);
+    }
+}
+
+#[tokio::test]
+async fn old_idempotency_keys_are_forgotten_by_time() {
+    let t = setup().await;
+    for (name, at) in [
+        ("old", "2000-01-01T00:00:00.000Z"),
+        ("new", "2999-01-01T00:00:00.000Z"),
+    ] {
+        sqlx::query(
+            "INSERT INTO mcp_api_idempotency (key_id, idempotency_key, request_hash, created_at) \
+             VALUES ('k', ?, '', ?)",
+        )
+        .bind(name)
+        .bind(at)
+        .execute(&t.state.pool)
+        .await
+        .unwrap();
+    }
+    let ctx = karb_core::ctx::Ctx {
+        lang: None,
+        actor: karb_core::auth::Actor::job(&["mcp:system"]),
+        clock: t.state.clock.clone(),
+        ids: t.state.ids.clone(),
+        cause: None,
+    };
+    let out = t
+        .state
+        .commands
+        .run(&ctx, "mcp.api.sweep", json!({}))
+        .await
+        .unwrap();
+    assert_eq!(out["removed"], 1);
+    assert_eq!(rows(&t).await, [("new".to_owned(), None)]);
+}
+
+#[tokio::test]
+async fn one_key_never_fills_the_queue() {
+    let t = setup().await;
+    let category = category(&t).await;
+    let (_, k) = key(&t, &GRANTS).await;
+    let (_, other) = key(&t, &GRANTS).await;
+    let name = "shop_product.create";
+    for i in 0..10 {
+        let (status, body) = command(&t, &k, name, product(&category, &format!("p{i}"))).await;
+        assert_eq!(status, StatusCode::ACCEPTED, "{body}");
+    }
+    let (status, body) = command(&t, &k, name, product(&category, "p10")).await;
+    assert_eq!(status, StatusCode::TOO_MANY_REQUESTS, "{body}");
+    assert_eq!(body["code"], "api.too_many_waiting");
+    // The same change as one that waits is not another one.
+    let (status, _) = command(&t, &k, name, product(&category, "p0")).await;
+    assert_eq!(status, StatusCode::ACCEPTED);
+    let (status, body) = command(&t, &other, name, product(&category, "q")).await;
+    assert_eq!(status, StatusCode::ACCEPTED, "{body}");
+}
+
+#[tokio::test]
+async fn free_times_answer_a_key_as_they_answer_a_visitor() {
+    let t = setup().await;
+    let add = async |ty: &str, data: Value| {
+        let ctx = karb_core::ctx::Ctx {
+            lang: None,
+            actor: karb_core::auth::Actor::job(&[
+                "location:write",
+                "service:write",
+                "provider:write",
+                "availability_rule:write",
+                "provider_service:write",
+            ]),
+            clock: t.state.clock.clone(),
+            ids: t.state.ids.clone(),
+            cause: None,
+        };
+        let out = t
+            .state
+            .commands
+            .run(&ctx, &format!("{ty}.create"), json!({ "data": data }))
+            .await
+            .unwrap();
+        out["id"].as_str().unwrap().to_owned()
+    };
+    let location = add(
+        "location",
+        json!({"name": "کلینیک", "timezone": "Asia/Tehran"}),
+    )
+    .await;
+    let service = add(
+        "service",
+        json!({"name": "ویزیت", "duration_min": 30, "location": location}),
+    )
+    .await;
+    let provider = add(
+        "provider",
+        json!({"name": "دکتر نمونه", "location": location}),
+    )
+    .await;
+    for day in ["sat", "sun", "mon", "tue", "wed", "thu", "fri"] {
+        add(
+            "availability_rule",
+            json!({"provider": provider, "weekday": day, "start": "09:00", "end": "12:00"}),
+        )
+        .await;
+    }
+    add(
+        "provider_service",
+        json!({"provider": provider, "service": service}),
+    )
+    .await;
+    let (_, k) = key(&t, &["appointment.find_slots"]).await;
+    // Asking for the staff's view changes nothing for a key.
+    let ask = json!({"service": service, "provider": "any", "staff": true});
+    let (status, body) = command(&t, &k, "appointment.find_slots", ask).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert!(!body["days"].as_array().unwrap().is_empty(), "{body}");
+    let ctx = karb_core::ctx::Ctx {
+        lang: None,
+        actor: karb_core::auth::Actor::visitor(vec!["appointment:visit".to_owned()]),
+        clock: t.state.clock.clone(),
+        ids: t.state.ids.clone(),
+        cause: None,
+    };
+    let ask = json!({"service": service, "provider": "any"});
+    let public = t
+        .state
+        .commands
+        .run(&ctx, "appointment.find_slots", ask)
+        .await
+        .unwrap();
+    assert_eq!(body, public);
+}

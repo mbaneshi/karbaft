@@ -67,12 +67,15 @@ pub fn limiter() -> RateLimiter {
 /// The person behind `Authorization: Bearer <access key>`, with the key's
 /// id and label. Any failure is a bare 401: the answer never says whether a
 /// key existed, expired or was revoked.
+#[derive(Clone)]
 pub struct McpCaller {
-    user: User,
-    key_id: String,
-    label: String,
+    pub(crate) user: User,
+    pub(crate) key_id: String,
+    pub(crate) label: String,
     /// The record types the key is limited to; `None` for no limit.
     types: Option<Vec<String>>,
+    /// The commands a key for programs may call over plain HTTP.
+    pub(crate) api: Vec<String>,
 }
 
 fn unauthorized() -> Response {
@@ -113,6 +116,7 @@ impl FromRequestParts<AppState> for McpCaller {
                 key_id: key.key_id,
                 label: key.label,
                 types: key.types,
+                api: key.api,
             }),
             Ok(_) => Err(unauthorized()),
             Err(e) => {
@@ -126,7 +130,7 @@ impl FromRequestParts<AppState> for McpCaller {
 /// The commands this door offers `agent`: what records opted in to, of
 /// those only what the agent's person may run, and of those only the record
 /// types the key is limited to (`types`; `None` for no limit).
-fn offered(state: &AppState, agent: &Actor, types: Option<&[String]>) -> Vec<Value> {
+pub(crate) fn offered(state: &AppState, agent: &Actor, types: Option<&[String]>) -> Vec<Value> {
     let within = |type_: &str| types.is_none_or(|t| t.iter().any(|x| x == type_));
     let mut names = BTreeSet::new();
     for def in state.modules.agent_readable() {
