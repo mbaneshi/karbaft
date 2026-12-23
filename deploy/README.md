@@ -362,7 +362,8 @@ Layout:
 | `suspend <site>` | writes the paused route (same `Host()` rules, every path answered with `paused.html` from `PAUSED_URL`, template `deploy/traefik/karb-paused.yml.example`), then stops and disables `karb@<site>`. Data, backups, config, keys and the backup timer stay |
 | `resume <site>` | enables and starts `karb@<site>`, waits for `/readyz`, then puts the normal route back; a site that does not become ready keeps its paused route |
 | `set-host <site> <host> [--drop-old]` | moves a site to its own domain (#579): validates the name, rewrites the site's line in `instances` and `base_url` in `<site>.toml` (every other key and the mode stay), writes the Traefik route for the new host (exact `Host()` rules, `www.` redirected permanently to the apex, priority 1002) and turns the old host into a permanent redirect (`karb-<site>-oldhost.yml`; `--drop-old` removes it instead), restarts, waits for `/readyz` and runs `smoke`. Any failure puts the inventory line, config and route files back and restarts on the old values. The same host again is a no-op. Prints the DNS records to create; never touches DNS |
-| `pack-apply <site> <pack> [vars-file]` | `karb pack apply --pack <pack>` as the site's own user; the vars file (business name, city) is handed to the site's process as a systemd credential, never read by karb-ctl. A running site is restarted afterwards, since the pack switches its modules (#366) |
+| `pack-looks <binary> <pack>` | the ids of the looks a pack offers, one a line, `default` first: `<binary> pack directions` run as a throwaway user. Reads only the pack, needs no site; the job runner asks it before it builds a site in a look |
+| `pack-apply <site> <pack> [vars-file\|-] [look]` | `karb pack apply --pack <pack>` as the site's own user, in the given look when there is one (`--direction`; `-` stands for no vars file); the vars file (business name, city and the client's other details) is handed to the site's process as a systemd credential, never read by karb-ctl. A running site is restarted afterwards, since the pack switches its modules (#366) |
 | `hub-status` | the hub unit's state, its version and `NRestarts`; says so when the hub is not installed |
 | `hub-upgrade <binary> <version>` | upgrades the Bale hub (see "Bale hub: upgrades"). Does nothing and exits 0 when `karb-hub.service` is not installed |
 | `deploy <site> <binary> <label> [version]` | what `deploy.sh onprem` runs: `upgrade`, then `smoke`; a failed smoke runs `rollback`. Exits 4 when the upgrade itself failed (already rolled back), 1 when the smoke failed and was rolled back, 6 when the rollback failed |
@@ -985,7 +986,9 @@ same binary can check in instead of being polled. Design:
 
 The agent gains **no sudo right** for writes (`karb-agent.sudoers` is
 unchanged). It writes a job file `<id>.job` (and, for `provision`, a vars
-file `<id>.vars` with the business name and city) into
+file `<id>.vars` with the business name and city, then any of the
+client's other details the request gave: `phone`, `mobile`, `address`,
+`map_link`, `instagram`, `hours`, `tagline`, RFC §10.9) into
 `/var/lib/karb-agent/jobs`; `karb-job-runner.path` starts the root
 `karb-job-runner`, which treats every file there as hostile (RFC
 `2026-12-11-host-agent-wireguard-rfc.md` §10, FD-48):
@@ -1004,10 +1007,14 @@ file `<id>.vars` with the business name and city) into
   data and route), not reserved (built-in list plus
   `/etc/karb/reserved-sites`, one name per line), pack directory with a
   `pack.json`, the release binary (root's, not writable by others), site
-  count, free disk, jobs per hour and per day, spool size;
+  count, free disk, jobs per hour and per day, spool size; and when the
+  job names a look (a line `look=<id>` after the pack and the release),
+  that the pack offers it (`karb-ctl pack-looks`, which asks the pack with
+  the release that will apply it);
 - then, one job at a time under `runner.lock`, oldest first, until the
   spool holds no job: inventory line `site site.<zone> port` (lowest free
-  port) → `karb-ctl provision` → `karb-ctl pack-apply` → `karb user
+  port) → `karb-ctl provision` → `karb-ctl pack-apply` (with the look,
+  when there is one) → `karb user
   create-owner --config /etc/karb/<site>.toml owner --setup-link` as the
   site's user (the token goes to `/var/lib/karb-agent/results/<id>.token`,
   the agent's, 0600, by rename) → `karb-ctl smoke` → the site is added to
@@ -1026,8 +1033,19 @@ file `<id>.vars` with the business name and city) into
   `/etc/karb/instances`, then out of `/var/lib/karb-agent/provisioned`; a new
   attempt is a new job id. A job id that already
   has a state file is dropped (a retry after a timeout makes one site);
-- `suspend` and `resume` act only on sites listed in `provisioned`, never on
-  a site provisioned by hand.
+- `suspend`, `resume` and `relink` act only on sites listed in `provisioned`,
+  never on a site provisioned by hand;
+- `relink` (#355) is for an owner whose setup link SMS never arrived: it runs
+  `karb user setup-link owner` as the site's user, which replaces the unused
+  link, and hands the new token to the agent as a provision does
+  (`steps=queued,link_issued`). When the owner has already set a password
+  the site issues nothing and the state says `failed=owner_active`; any other
+  failure is `failed=link_issued`. Neither stops or changes the site. A site
+  gets at most `RELINK_MAX_PER_SITE_PER_DAY` links in 24 hours (the count is
+  in `/var/lib/karb-agent/runner/relinks`); past that the job is refused at
+  preflight. The site's binary must have the `user setup-link` command. A relink
+  writes no route file, so unlike suspend and resume it is not refused when
+  the route directory is out of the runner's reach.
 
 Keys in `/etc/karb/ctl.env` (root-owned, not writable by others; the runner
 parses only these, each against its own pattern, and never sources the
@@ -1040,6 +1058,7 @@ file; `"..."` around a value is allowed, a repeated key is an error):
 | `PROVISION_MAX_SITES` | inventory lines (hand-made sites included) above which a provision is refused |
 | `PROVISION_MIN_FREE_MB` | free MB on `/var/lib` needed before a provision starts |
 | `PROVISION_MAX_JOBS_PER_HOUR`, `PROVISION_MAX_JOBS_PER_DAY` | provisions that passed preflight in the last hour / day |
+| `RELINK_MAX_PER_SITE_PER_DAY` | optional, default 3: new setup links (`relink` jobs) one site may be issued in 24 hours |
 | `SPOOL_MAX_FILES` | a job is refused while the spool holds more files than this |
 | `PACKS_DIR` | root-owned directory of packs; a job's `pack` is a directory name in it (`0755`, so the site's user can read it) |
 | `RELEASES_DIR` | root-owned directory of release pointers: `new-sites` (the default) and any name a job may give as `release`, each a symlink to an installed binary such as `/usr/local/lib/karb/versions/karb-v0.13.0` (its `karb-` suffix becomes the label) |

@@ -13,9 +13,11 @@ import brands from './e2e-site/brands.json' with { type: 'json' };
  */
 const ids = Object.keys(brands).filter((k) => !k.startsWith('$'));
 /** The proof sites (UI primitives stage 5e): a pack each, no theme package. */
-export const PROOF_PORTS = { storefront: 4309, houshkar: 4310 } as const;
+export const PROOF_PORTS = { storefront: 4309, houshkar: 4310, dental: 4313 } as const;
 /** The shop pages (shop step 1): the mobile-shop pack with its pictures. */
 export const SHOP_PORT = 4312;
+/** Two brands once more with visitor sign-in on (member.spec.ts): the brand's port + 20. */
+export const MEMBER_PORTS = { karbaft: 4321, law: 4322 } as const;
 
 export default defineConfig({
 	testDir: 'e2e-site',
@@ -34,6 +36,12 @@ export default defineConfig({
 		...ids.map((id) => ({
 			command: `node e2e-site/serve.mjs ${id}`,
 			url: `http://127.0.0.1:${(brands as Record<string, { port: number }>)[id].port}/`,
+			reuseExistingServer: false,
+			timeout: 60_000
+		})),
+		...Object.entries(MEMBER_PORTS).map(([id, port]) => ({
+			command: `node e2e-site/serve.mjs ${id} member`,
+			url: `http://127.0.0.1:${port}/`,
 			reuseExistingServer: false,
 			timeout: 60_000
 		})),

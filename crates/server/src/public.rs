@@ -1,5 +1,6 @@
 //! The public site: pages, blog, theme static files, form submissions.
 
+use crate::phone_ui::PhoneSettings;
 use crate::style::StyleUse;
 use crate::{
     analytics::{self, Visit},
@@ -35,6 +36,7 @@ pub fn public_router() -> Router<AppState> {
         .route("/static/{*path}", get(static_file))
         .route("/robots.txt", get(crate::seo::robots))
         .route("/sitemap.xml", get(crate::seo::sitemap))
+        .route("/rss.xml", get(crate::seo::rss))
         .route("/whats-new", get(crate::whats_new::whats_new))
         .route(
             "/f/{slug}/{block_id}",
@@ -276,7 +278,11 @@ pub(crate) async fn base_ctx_in(
     site_draft: Option<&SiteSettings>,
     pl: &PageLang,
 ) -> (Value, Value) {
-    let nav_pages = nav_pages(state).await;
+    let published = published_pages(state).await;
+    // The privacy notice is linked only once the owner has published it:
+    // until then the address answers "not found".
+    let privacy_page = published.iter().any(|(slug, _)| slug == "privacy");
+    let nav_pages = menu_pages(published);
     // A second language lists only the pages it has, under its own address.
     let nav_pages: Vec<Value> = if pl.prefix.is_empty() {
         nav_pages
@@ -316,18 +322,35 @@ pub(crate) async fn base_ctx_in(
     let site_info = context! {
         lang => pl.lang.as_str(), dir => pl.dir, alternates => alternates,
         home => if pl.prefix.is_empty() { "/" } else { pl.prefix.as_str() },
+        privacy_page => privacy_page,
         hreflangs => hreflangs, canonical => &pl.canonical, x_default => &pl.x_default,
+        // The footer links to the visitor's account only where sign-in is on
+        // and a provider is set to carry the code. Read from configuration;
+        // a set provider does not prove that it delivers.
+        member_login => state.end_users.enabled() && state.end_users.sms_ready(),
         ..site_info
     };
+    let phone = state
+        .settings
+        .get_typed::<PhoneSettings>()
+        .await
+        .unwrap_or_else(|e| {
+            tracing::warn!(error = %e, "phone settings unreadable; the features stay off");
+            PhoneSettings::default()
+        });
     let (header, footer) = render_chrome(
         state,
+        phone.fold_menu,
         &chrome,
         &site_info,
         &nav_pages,
         (has_posts, &blog_href),
         pl.lang,
     );
+    let bar = phone.bar(&pl.prefix, pl.lang);
     let site = context! {
+        bar => bar,
+        fold => phone.fold_menu,
         nav_pages => nav_pages,
         has_posts => has_posts,
         header => header,
@@ -360,6 +383,11 @@ pub(crate) async fn base_ctx_in(
             },
         ),
         ("look_css", Value::from_safe_string(theme.look_css())),
+        // A site's own first-level heading size wins over a look's motif.
+        (
+            "own_display",
+            Value::from(theme.scales.get("type", "display").is_some()),
+        ),
         ("fonts", Value::from(Serde(&theme.fonts()))),
         (
             "screen",
@@ -450,6 +478,7 @@ fn render_slot(state: &AppState, slot: &Node, extra: Value) -> Option<Value> {
 /// The header and footer slots as HTML (`site.header`, `site.footer`).
 fn render_chrome(
     state: &AppState,
+    fold: bool,
     chrome: &ChromeSettings,
     site: &Value,
     nav_pages: &[Value],
@@ -472,14 +501,64 @@ fn render_chrome(
     let header = render_slot(
         state,
         &chrome.header_block(),
-        context! { site => site.clone(), menu => menu.clone() },
+        context! { site => site.clone(), menu => menu.clone(), fold => fold },
     );
     let footer = render_slot(
         state,
         &chrome.footer_block(),
         context! { site => site.clone(), menu => menu, links => links },
     );
-    (header, footer)
+    // Done here, on the finished slot, so that no theme has to remember it:
+    // a theme prints the owner's links and some of its own.
+    let published = site.get_attr("privacy_page").is_ok_and(|p| p.is_true());
+    let checked = |html: Value| match html.as_str() {
+        Some(h) if !published => Value::from_safe_string(without_privacy_links(h)),
+        _ => html,
+    };
+    (header.map(checked), footer.map(checked))
+}
+
+/// `html` without its links to the privacy notice of this site, in either
+/// language (`/privacy`, `/en/privacy`).
+fn without_privacy_links(html: &str) -> String {
+    let mut out = String::with_capacity(html.len());
+    let mut rest = html;
+    while let Some(at) = rest.find("<a ") {
+        let (before, from) = rest.split_at(at);
+        out.push_str(before);
+        let open = from.find('>').map_or(from.len(), |i| i + 1);
+        let end = from.find("</a>").map_or(from.len(), |i| i + 4);
+        if to_privacy(&from[..open]) {
+            rest = &from[end..];
+        } else {
+            out.push_str(&from[..open]);
+            rest = &from[open..];
+        }
+    }
+    out.push_str(rest);
+    out
+}
+
+/// Whether an `<a …>` tag's address is the privacy notice.
+fn to_privacy(tag: &str) -> bool {
+    let Some((_, value)) = tag.split_once(" href=") else {
+        return false;
+    };
+    let Some(quote) = value.chars().next().filter(|c| matches!(c, '"' | '\'')) else {
+        return false;
+    };
+    let href = value[1..].split(quote).next().unwrap_or_default();
+    // A theme may print an address escaped.
+    let href = href.replace("&#x2f;", "/");
+    let path = href.split(['?', '#']).next().unwrap_or_default();
+    let Some(path) = path.strip_prefix('/') else {
+        return false;
+    };
+    let path = path.strip_suffix('/').unwrap_or(path);
+    match path.split_once('/') {
+        None => path == "privacy",
+        Some((lang, page)) => lang.len() == 2 && page == "privacy",
+    }
 }
 
 pub(crate) async fn not_found(state: &AppState) -> Response {
@@ -507,6 +586,33 @@ async fn not_found_in(state: &AppState, pl: &PageLang) -> Response {
 /// `Page::lenient`: a slug that is text, a title that is text or else empty,
 /// published only when it is `true`; a row that is not JSON is skipped.
 pub(crate) async fn nav_pages(state: &AppState) -> Vec<Value> {
+    menu_pages(published_pages(state).await)
+}
+
+fn menu_pages(published: Vec<(String, String)>) -> Vec<Value> {
+    published
+        .into_iter()
+        .filter(|(slug, _)| slug != "home" && slug != "privacy")
+        .map(|(slug, title)| context! { slug => slug, title => title })
+        .collect()
+}
+
+/// Whether the privacy notice is published, so a link to it leads somewhere.
+async fn privacy_published(state: &AppState) -> bool {
+    sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM site_page
+         WHERE CASE WHEN json_valid(data)
+                    THEN json_extract(data, '$.slug') = 'privacy'
+                         AND json_type(data, '$.published') = 'true'
+                    ELSE 0 END)",
+    )
+    .fetch_one(&state.pool)
+    .await
+    .unwrap_or(false)
+}
+
+/// Every published page, `(slug, title)`, oldest first.
+async fn published_pages(state: &AppState) -> Vec<(String, String)> {
     let rows: Vec<(String, String)> = match sqlx::query_as(
         "SELECT json_extract(data, '$.slug'),
                 CASE WHEN json_type(data, '$.title') = 'text'
@@ -527,10 +633,7 @@ pub(crate) async fn nav_pages(state: &AppState) -> Vec<Value> {
             return Vec::new();
         }
     };
-    rows.into_iter()
-        .filter(|(slug, _)| slug != "home" && slug != "privacy")
-        .map(|(slug, title)| context! { slug => slug, title => title })
-        .collect()
+    rows
 }
 
 pub(crate) async fn load_page(state: &AppState, slug: &str) -> anyhow::Result<Option<Page>> {
@@ -670,11 +773,15 @@ fn render_node<'a>(
         match b.type_.as_str() {
             "divider" => uses.push(StyleUse::Primitive { type_: "divider" }),
             "paragraph" => uses.push(StyleUse::Primitive { type_: "paragraph" }),
+            "drawing" => uses.push(StyleUse::Primitive { type_: "drawing" }),
             _ => {}
         }
         html
     };
     if nested {
+        if b.type_ == "form" && b.variant.as_deref() == Some("compact") {
+            uses.push(StyleUse::CompactFormInColumn);
+        }
         let st = b.style.unwrap_or_default();
         for (key, step) in crate::style::block_steps(&st) {
             uses.push(StyleUse::Nested {
@@ -742,6 +849,13 @@ fn render_container<'a>(
             let step = c.style.and_then(|s| s.enter)?.name();
             Some(StyleUse::Opening { id: &c.id, step })
         }));
+    }
+    if def.type_ == "rail"
+        && b.props.get("edge").and_then(serde_json::Value::as_str) == Some("bleed")
+    {
+        uses.push(StyleUse::Primitive {
+            type_: "rail_bleed",
+        });
     }
     if b.props
         .get("backdrop")
@@ -925,8 +1039,11 @@ pub(crate) async fn render_page_in(
         bound.get(id)?[key].as_array().cloned()
     });
     let page = &expanded;
+    // A form's consent line links the privacy notice only once it is published.
+    let privacy_page = privacy_published(state).await;
     let block_site = context! {
         lang => pl.lang.as_str(),
+        privacy_page => privacy_page,
         home => if pl.prefix.is_empty() { "/" } else { pl.prefix.as_str() },
         // The page is in a second language of the site (it has a prefix).
         second => !pl.prefix.is_empty(),
@@ -1134,7 +1251,8 @@ fn date_key(post: &Post) -> Option<&str> {
 /// only then). If the lookup fails the link stays, as it always was.
 async fn has_published_post(state: &AppState) -> bool {
     let found: Result<bool, sqlx::Error> = sqlx::query_scalar(
-        "SELECT EXISTS(SELECT 1 FROM site_post WHERE json_extract(data, '$.published') = 1)",
+        "SELECT EXISTS(SELECT 1 FROM site_post p WHERE json_extract(p.data, '$.published') = 1
+            AND NOT EXISTS (SELECT 1 FROM record_language r WHERE r.target_id = p.id))",
     )
     .fetch_one(&state.pool)
     .await;
@@ -1149,14 +1267,19 @@ async fn published_posts(state: &AppState) -> anyhow::Result<Vec<Post>> {
     published_posts_on(&mut conn).await
 }
 
-/// The published posts, newest first, on a given connection (the public
-/// source `site.posts` reads them on the read-only snapshot).
+/// The published posts of the base language, newest first, on a given
+/// connection (the public source `site.posts` reads them on the read-only
+/// snapshot). A post written in a second language is not among them: it is
+/// listed under its own language (`language::translated_posts`).
 pub(crate) async fn published_posts_on(
     conn: &mut sqlx::SqliteConnection,
 ) -> anyhow::Result<Vec<Post>> {
-    let rows: Vec<(String,)> = sqlx::query_as("SELECT data FROM site_post")
-        .fetch_all(&mut *conn)
-        .await?;
+    let rows: Vec<(String,)> = sqlx::query_as(
+        "SELECT p.data FROM site_post p
+         WHERE NOT EXISTS (SELECT 1 FROM record_language r WHERE r.target_id = p.id)",
+    )
+    .fetch_all(&mut *conn)
+    .await?;
     let mut posts: Vec<Post> = rows
         .into_iter()
         .filter_map(|(d,)| match serde_json::from_str::<Post>(&d) {
@@ -1331,9 +1454,22 @@ async fn static_file(
 
 const STATIC_CACHE: &str = "public, max-age=86400";
 
-fn static_etag(bytes: &[u8]) -> String {
+pub(crate) fn static_etag(bytes: &[u8]) -> String {
     use sha2::{Digest, Sha256};
     let d = Sha256::digest(bytes);
     let hex: String = d[..12].iter().map(|b| format!("{b:02x}")).collect();
     format!("\"{hex}\"")
+}
+
+#[cfg(test)]
+mod privacy_link_tests {
+    use super::without_privacy_links;
+
+    #[test]
+    fn only_links_to_this_sites_notice_are_taken_out() {
+        let kept = r##"<a href="/privacy-policy">a</a><a href="/blog/privacy">b</a><a href="https://example.com/privacy">c</a><a href="#">d</a><a>e</a>"##;
+        assert_eq!(without_privacy_links(kept), kept);
+        let gone = r#"<a href="/privacy">a</a><a class="x" href="/en/privacy/">b</a><a href='/privacy?x#y' rel="noopener"><bdi>c</bdi></a><a href="&#x2f;privacy">d</a>"#;
+        assert_eq!(without_privacy_links(&format!("<p>{gone}</p>")), "<p></p>");
+    }
 }

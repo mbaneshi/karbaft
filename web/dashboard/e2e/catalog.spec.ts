@@ -60,6 +60,7 @@ const ENTRIES = [
 	'text-field',
 	'toaster',
 	'toggle',
+	'toggle-group',
 	'tooltip',
 	'view-grid',
 	'view-section',
@@ -100,7 +101,11 @@ for (const id of ENTRIES) {
 				await open(page, `/dev-kit/catalog/${id}`, mode);
 				await expect(page.locator('[data-fixture]').first()).toBeVisible();
 				await settle(page);
-				await expect(page).toHaveScreenshot(`${id}-${size.width}-${mode}.png`, { fullPage: true });
+				await expect(page).toHaveScreenshot(`${id}-${size.width}-${mode}.png`, {
+					fullPage: true,
+					// A stuck action row would be drawn across a form's fields: see `unstuck.css`.
+					stylePath: 'e2e/unstuck.css'
+				});
 				for (const o of await overlays(page)) {
 					const trigger = await openOverlay(page, o);
 					await expect(page).toHaveScreenshot(`${id}-${o.id}-open-${size.width}-${mode}.png`);
@@ -139,7 +144,11 @@ for (const id of TREE) {
 				await expect(page.locator('[data-fixture]').first()).toBeVisible();
 				await settle(page);
 				// Today's baseline, under the same name: the tree draws the gallery exactly.
-				await expect(page).toHaveScreenshot(`${id}-${size.width}-${mode}.png`, { fullPage: true });
+				await expect(page).toHaveScreenshot(`${id}-${size.width}-${mode}.png`, {
+					fullPage: true,
+					// A stuck action row would be drawn across a form's fields: see `unstuck.css`.
+					stylePath: 'e2e/unstuck.css'
+				});
 			});
 		}
 	}

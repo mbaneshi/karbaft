@@ -704,7 +704,9 @@ async fn a_site_from_any_pack_starts_at_zero_and_each_sample_ticks_on_confirm() 
         create_user(&state2.pool, "owner", pw(), "admin")
             .await
             .unwrap();
-        let p = karb_server::pack::from_path(&dir).unwrap();
+        let mut p = karb_server::pack::from_path(&dir).unwrap();
+        // A demonstration pack is checked here without its demo data.
+        p.demo_only = false;
         karb_server::pack::apply(&state2, &p, &vars, false)
             .await
             .unwrap_or_else(|e| panic!("{name}: {e:#}"));

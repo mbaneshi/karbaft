@@ -126,8 +126,15 @@ pack-apply)
 		cp -- "\$4" "$T/vars-seen"
 		echo "\$4" >"$T/vars-path"
 	fi ;;
+pack-looks) printf 'default\ncalm\n' ;;
 exec)
-	case "\$*" in *'user create-owner'*'--setup-link'*) echo 'tokABCDEFGHIJKLMNOP_0123456789-xyz' ;; esac ;;
+	case "\$*" in
+	*'user create-owner'*'--setup-link'*) echo 'tokABCDEFGHIJKLMNOP_0123456789-xyz' ;;
+	*'user setup-link'*)
+		[ ! -e "$T/owner-active" ] || exit 3
+		[ ! -e "$T/relink-broken" ] || exit 1
+		if [ -e "$T/relink-bad-token" ]; then echo 'not a token!'; else echo 'newABCDEFGHIJKLMNOP_0123456789-xyz'; fi ;;
+	esac ;;
 esac
 exit 0
 EOF
@@ -427,6 +434,93 @@ newid; provision "$id" eee3
 run
 check "failed readiness: failed=ready, token still handed over" [ "$(state "$id")" = $'verb=provision\nsteps=queued,allocated,provisioned,pack_applied,owner_created\nfailed=ready' ]
 rm "$T/fail-smoke"
+
+# --- a look (RFC §10.9) --------------------------------------------------------
+# The look is a line of the job, after the release when there is one. It is
+# asked of the pack before a name or a port is taken, and goes to pack-apply.
+look_job() { # look_job <id> <site> <lines after pack>
+	put "$1" vars "$VARS"
+	put "$1" job "id=$1"$'\n'"verb=provision"$'\n'"site=$2"$'\n'"pack=professional"$'\n'"$3"
+	echo "$1" >"$T/cur"
+}
+newid; look_job "$id" look1 $'look=calm\n'
+run
+check "a look: the site is built" [ "$(state "$id")" = $'verb=provision\nsteps=queued,allocated,provisioned,pack_applied,owner_created,ready' ]
+check "a look: asked of the pack first, with the release that applies it" [ "$(head -1 "$T/log")" = "pack-looks $R/srv/versions/karb-v1.0.0 $R/srv/packs/professional" ]
+check "a look: pack-apply gets it after the vars copy" grep -Eq "^pack-apply look1 $R/srv/packs/professional $A/runner/$id/vars calm$" "$T/log"
+ln -s ../versions/karb-v1.0.0 "$R/srv/releases/stable"
+newid; look_job "$id" look2 $'release=stable\nlook=calm\n'
+run
+check "a release and a look: both honoured" grep -Eq "^pack-apply look2 .* calm$" "$T/log"
+rm "$R/srv/releases/stable"
+newid; provision "$id" look3
+run
+check "no look: pack-apply gets none, and the pack is not asked" [ "$(grep -c '^pack-looks ' "$T/log")" = 0 -a "$(grep -c "^pack-apply look3 $R/srv/packs/professional $A/runner/$id/vars$" "$T/log")" = 1 ]
+# Refused before anything is built: nothing but the question to the pack.
+only_asked() { # only_asked <what> <id>
+	if [ "$rc" = 0 ] && [ "$(cut -d' ' -f1 "$T/log" | sort -u)" = pack-looks ] && [ "$(inv)" = "$inv0" ] && spool_empty &&
+		grep -qx 'failed=preflight' "$A/state/$2" && grep -qx 'steps=queued' "$A/state/$2"; then
+		ok "$1"
+	else
+		bad "$1 (rc=$rc err=$err state=$(state "$2") log=$(cat "$T/log"))"
+	fi
+}
+inv0=$(inv)
+newid; look_job "$id" look4 $'look=warm\n'
+run; only_asked "a look the pack does not have: refused, nothing built" "$id"
+check "the log says why" grep -q 'a look this pack does not have' "$T/err"
+touch "$T/fail-pack-looks"
+newid; look_job "$id" look4 $'look=calm\n'
+run; only_asked "the pack's looks cannot be read: refused, nothing built" "$id"
+rm "$T/fail-pack-looks"
+newid; look_job "$id" look4 $'look=default\n'
+run; refused "the look default is not a look" "$id"
+newid; look_job "$id" look4 $'look=c\n'
+run; refused "a one-letter look" "$id"
+newid; look_job "$id" look4 $'look=9calm\n'
+run; refused "a look that starts with a digit" "$id"
+newid; look_job "$id" look4 $'look=calm\nrelease=stable\n'
+run; refused "a look before the release" "$id"
+newid; look_job "$id" look4 $'look=calm\nlook=calm\n'
+run; refused "a look given twice" "$id"
+
+# --- relink: a new setup link for the owner (#355) -------------------------------------------
+inv0=$(inv) # `refused` compares against the inventory as it is now
+newid; site_job "$id" relink taban
+refused "relink of a hand-provisioned site refused" "$id"
+newid; put "$id" job "id=$id"$'\nverb=relink\nsite=alpha1\npack=professional\n'; run
+refused "relink with a pack line refused" "$id"
+# A relink writes no route file: it still works with the route directory out
+# of reach (#332), while a suspend there is refused.
+mv "$R/traefik" "$R/traefik.hidden"
+newid; site_job "$id" suspend alpha1
+refused "suspend with the route directory hidden is refused" "$id"
+newid; site_job "$id" relink alpha1
+check "relink with the route directory hidden still issues a link" [ "$(state "$id")" = $'verb=relink\nsteps=queued,link_issued' ]
+mv "$R/traefik.hidden" "$R/traefik"
+rm -f "$A/runner/relinks"
+newid; site_job "$id" relink alpha1
+check "relink: exactly the site's setup-link command" grep -qx 'exec alpha1 -- user setup-link --config /etc/karb/alpha1.toml owner' "$T/log"
+check "relink: only that call" [ "$(wc -l <"$T/log")" = 1 ]
+check "relink: state" [ "$(state "$id")" = $'verb=relink\nsteps=queued,link_issued' ]
+check "relink: the token is handed to the agent" [ "$(cat "$A/results/$id.token")" = 'newABCDEFGHIJKLMNOP_0123456789-xyz' ]
+check "relink: the token file is the agent's, 0600" [ "$(stat -c '%u %a' "$A/results/$id.token")" = "$(id -u) 600" ]
+check "relink: no token in the state, the log or the output" sh -c "! grep -rq newABCDEF '$A/state' '$T/err' '$T/out'"
+check "relink: the work directory is gone" [ ! -e "$A/runner/$id" ]
+touch "$T/owner-active"
+newid; site_job "$id" relink alpha1
+check "relink of an owner who signed in: failed=owner_active" [ "$(state "$id")" = $'verb=relink\nsteps=queued\nfailed=owner_active' ]
+check "owner active: no token file" [ ! -e "$A/results/$id.token" ]
+rm "$T/owner-active"
+touch "$T/relink-bad-token"
+newid; site_job "$id" relink alpha1
+check "relink with output that is not a token: failed=link_issued" [ "$(state "$id")" = $'verb=relink\nsteps=queued\nfailed=link_issued' ]
+check "bad token: nothing handed over, nothing left" [ ! -e "$A/results/$id.token" ] && [ ! -e "$A/runner/$id" ]
+rm "$T/relink-bad-token"
+newid; site_job "$id" relink alpha1
+refused "a fourth relink for one site in a day refused" "$id"
+newid; site_job "$id" suspend alpha1
+check "the relink limit does not stop other verbs" grep -qx 'suspend alpha1' "$T/log"
 
 echo "$passes passed, $fails failed"
 [ "$fails" = 0 ]

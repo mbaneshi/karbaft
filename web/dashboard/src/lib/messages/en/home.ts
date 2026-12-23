@@ -1,6 +1,11 @@
 export const HOME = {
 	nav: 'Control room',
 	title: 'Control room',
+	acceptNamed: (site: string) => `Accept ${site}`,
+	acceptTitle: 'Build this site?',
+	acceptText: (site: string) => `Accepting starts building “${site}” on the server and texts the sign-in link to the business owner.`,
+	acceptConfirm: 'Accept and build',
+	cancel: 'Cancel',
 	intro: 'What waits for your decision, the servers and sites, the requests in progress and the wallet, at a glance.',
 	refresh: 'Refresh',
 	siteStatus: "This site's status",

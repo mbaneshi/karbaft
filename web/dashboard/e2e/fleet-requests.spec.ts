@@ -97,3 +97,40 @@ test('accept runs fleet.site.accept', async ({ page, external }) => {
 	await page.getByRole('button', { name: 'تأیید' }).click();
 	expect((await posted).postDataJSON()).toEqual({ id: 'r1' });
 });
+
+// The client's details and the look (RFC §10.9): a pack with looks, the
+// section open and filled, at 360/1280 light, axe clean; and what is sent.
+async function fillDetails(page: Page) {
+	await mock(page, 'empty');
+	await open(page, '/fleet/requests?pack=dental', 'light');
+	await page.getByTestId('request-form').waitFor();
+	await page.getByTestId('empty').waitFor();
+	await page.getByTestId('site-details').locator('summary').click();
+	await page.getByLabel('تلفن ثابت روی سایت').fill('021 0000 0000');
+	await page.getByLabel('نشانی').fill('خیابان نمونه، پلاک ۱');
+	await page.getByLabel('پیوند نقشه').fill('http://example.com/map');
+	await page.getByLabel('ساعت کاری').fill('شنبه تا چهارشنبه ۹ تا ۱۷');
+}
+
+for (const size of SIZES) {
+	test(`fleet requests details ${size.width} light`, async ({ page, external }) => {
+		void external;
+		await page.setViewportSize(size);
+		await fillDetails(page);
+		await expect(page.getByRole('combobox', { name: /^ظاهر/ })).toBeVisible();
+		// The map link is not https: said under the field, before anything is sent.
+		await expect(page.getByText('پیوند نقشه با https:// شروع شود و فاصله نداشته باشد.')).toBeVisible();
+		// The page as read from the top, with no field in focus.
+		await page.evaluate(() => {
+			(document.activeElement as HTMLElement | null)?.blur();
+			window.scrollTo(0, 0);
+		});
+		await expect(page).toHaveScreenshot(`fleet-requests-details-${size.width}-light.png`, { fullPage: true });
+	});
+}
+
+test('axe: fleet requests details', async ({ page, external }) => {
+	void external;
+	await fillDetails(page);
+	expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+});

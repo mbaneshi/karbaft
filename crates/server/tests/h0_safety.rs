@@ -602,7 +602,26 @@ const REVIEWED_PUBLIC_PAGES: &[(&str, &str, Option<&str>, bool)] = &[
         None,
         cfg!(feature = "licenses"),
     ),
-    // The journeys choice of applicant: reads one licence's header; no form, no script.
+    // Two or three licences side by side; the picks are ids in the query string,
+    // nothing a visitor can write; the page is noindex.
+    (
+        "licenses",
+        "/licenses/compare",
+        None,
+        cfg!(feature = "licenses"),
+    ),
+    // The sectors of the licence catalogue with their counts; reference data, no visitor input.
+    ("licenses", "/sectors", None, cfg!(feature = "licenses")),
+    // One sector's profile, worked out from the imported catalogue; read-only, no form.
+    (
+        "licenses",
+        "/sectors/{slug}",
+        None,
+        cfg!(feature = "licenses"),
+    ),
+    // The start of the journeys flow (a search of the licence catalogue, a plain GET
+    // form: the query is read, nothing is stored) and the choice of applicant for one
+    // licence (reads its header); no intake, no script.
     ("journeys", "/assessment", None, cfg!(feature = "journeys")),
     // The staged roadmap of one licence; answers live in the query string only,
     // nothing a visitor can write; the page is noindex.

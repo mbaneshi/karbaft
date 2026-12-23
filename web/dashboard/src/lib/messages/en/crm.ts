@@ -135,6 +135,8 @@ export const CRM = {
 	noApprovePermission: 'You do not have permission to approve sending.',
 	queuedNote: 'After approval the message stays in the sending queue and cannot be cancelled later.',
 	quietNote: 'Quiet hours also apply to manual approval.',
+	openSiteFirst: 'Before approving, open the site once',
+	openSite: 'Open the site',
 	settingsNothing: 'There is nothing to change.',
 	coldSms: 'SMS to someone who has not talked to us yet',
 	coldSmsWarning:
@@ -185,6 +187,10 @@ export const CRM = {
 		rejected: 'Rejected'
 	} as Record<string, string>,
 	refusals: {
+		look_stale: 'The look at the site is old. Check the site again.',
+		site_changed: 'The site address has changed. Reject this draft.',
+		finding_changed: 'The site has changed and the sentence in this message no longer holds. Reject or edit the draft.',
+		business_rejected: 'This business is marked as rejected.',
 		do_not_contact: 'This business or contact asked not to be contacted again; no message is sent to them.',
 		cold_sms_disabled:
 			'SMS to someone who has not talked to you yet is switched off. Switch it on in "Sending settings" and write the unsubscribe sentence, or use the manual channel.',

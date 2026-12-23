@@ -157,6 +157,7 @@ describe('entity form', () => {
 			throw new Problem({ status: 409, title: 'Conflict', detail: '', code: 'entity.conflict', current_version: 3 });
 		});
 		render(EntityForm, { entity: SALES_ENTITY, id: '1', version: 1, value: { ...seedSales[0] }, run, onreload });
+		await fireEvent.input(screen.getAllByRole('textbox')[0], { target: { value: 'تازه' } });
 		await fireEvent.click(screen.getByRole('button', { name: PATTERNS.save }));
 		await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('این مورد در جای دیگری تغییر کرده'));
 		await fireEvent.click(screen.getByRole('button', { name: PATTERNS.reload }));

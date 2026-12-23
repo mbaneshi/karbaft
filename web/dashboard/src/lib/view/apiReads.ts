@@ -29,15 +29,25 @@ import {
 import { hostsItem, inboxItem, requestsItem, walletItem } from './operatorItems';
 import { bazdidItem, type Item, type ReadProvider, type RecordsSource } from './reads';
 
+/** What a screen that acts on rows is told of an answer (#852). */
+export interface Seen {
+	/** The requests that wait for the operator's accept. */
+	onRequested?: (requests: { id: string; site: string }[]) => void;
+}
+
 /**
  * The operator home's reads (#804): each is the route that already serves
  * its own screen, asked once, and its answer made into the read's item. The
  * clock is read once per answer.
  */
-const HOME_READS: Record<string, () => Promise<Item>> = {
+const HOME_READS: Record<string, (seen: Seen) => Promise<Item>> = {
 	'inbox.waiting': () => inbox().then(inboxItem),
 	'fleet.status': () => fleetStatus().then((s) => hostsItem(s, Date.now())),
-	'fleet.requests': () => listSiteRequests().then((l) => requestsItem(l, Date.now())),
+	'fleet.requests': (seen) =>
+		listSiteRequests().then((l) => {
+			seen.onRequested?.(l.items.filter((r) => r.data.state === 'requested').map((r) => ({ id: r.id, site: r.data.site })));
+			return requestsItem(l, Date.now());
+		}),
 	'wallet.status': () => wallet().then(walletItem)
 };
 
@@ -65,11 +75,11 @@ async function tableOf(name: string): Promise<{ t: Table; info?: EntityInfo }> {
 	return { t, info };
 }
 
-export function apiReads(context?: { range?: { from: string; to: string } }): ReadProvider {
+export function apiReads(context?: { range?: { from: string; to: string } } & Seen): ReadProvider {
 	return {
 		item(bind: ViewBind): Promise<Item> {
 			if (Object.hasOwn(HOME_READS, bind.from)) {
-				return HOME_READS[bind.from]().catch((e: unknown) => {
+				return HOME_READS[bind.from](context ?? {}).catch((e: unknown) => {
 					throw refusal(e);
 				});
 			}

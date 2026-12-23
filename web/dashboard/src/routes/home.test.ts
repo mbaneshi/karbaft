@@ -5,7 +5,7 @@ vi.mock('$app/paths', () => ({ base: '/admin' }));
 vi.mock('$lib/api/site', async (orig) => ({ ...(await orig<typeof import('$lib/api/site')>()), siteInfo: vi.fn() }));
 vi.mock('$lib/api/auth', async (orig) => ({ ...(await orig<typeof import('$lib/api/auth')>()), me: vi.fn() }));
 vi.mock('$lib/api/inbox', () => ({ inbox: vi.fn() }));
-vi.mock('$lib/api/fleet', async (orig) => ({ ...(await orig<typeof import('$lib/api/fleet')>()), fleetStatus: vi.fn(), listSiteRequests: vi.fn() }));
+vi.mock('$lib/api/fleet', async (orig) => ({ ...(await orig<typeof import('$lib/api/fleet')>()), fleetStatus: vi.fn(), listSiteRequests: vi.fn(), siteAction: vi.fn() }));
 vi.mock('$lib/api/wallet', async (orig) => ({ ...(await orig<typeof import('$lib/api/wallet')>()), wallet: vi.fn() }));
 // What the site overview asks, so that it draws quietly when the home address chooses it.
 vi.mock('$lib/api/overview', () => ({ siteOverview: vi.fn() }));
@@ -351,5 +351,42 @@ describe('the menu entries', () => {
 				expect(controlMenu(c, first)).toEqual([]);
 			}
 		}
+	});
+});
+
+describe('accepting a request from its row (#852)', () => {
+	const acceptButton = () => screen.queryByRole('button', { name: HOME.acceptNamed('demo-lab') });
+
+	it('asks first, then accepts and reads again', async () => {
+		as(true, [HOME_PERMISSION, 'fleet:accept']);
+		vi.mocked(fleet.siteAction).mockResolvedValue({ id: 'r1', job_id: 'j1' });
+		render(Home);
+		await operatorHome();
+		await fireEvent.click(acceptButton()!);
+		const dialog = await screen.findByRole('dialog', { name: HOME.acceptTitle });
+		expect(dialog).toHaveTextContent('demo-lab');
+		expect(fleet.siteAction).not.toHaveBeenCalled();
+		await fireEvent.click(within(dialog).getByRole('button', { name: HOME.acceptConfirm }));
+		await waitFor(() => expect(fleet.siteAction).toHaveBeenCalledWith('accept', 'r1'));
+		await waitFor(() => expect(fleet.listSiteRequests).toHaveBeenCalledTimes(2));
+	});
+
+	it('cancelling accepts nothing', async () => {
+		as(true, ['*:*']);
+		render(Home);
+		await operatorHome();
+		await fireEvent.click(acceptButton()!);
+		const dialog = await screen.findByRole('dialog', { name: HOME.acceptTitle });
+		await fireEvent.click(within(dialog).getByRole('button', { name: HOME.cancel }));
+		await settle();
+		expect(fleet.siteAction).not.toHaveBeenCalled();
+	});
+
+	it('a person without fleet:accept sees no action', async () => {
+		as(true, [HOME_PERMISSION, 'fleet_site_request:read']);
+		render(Home);
+		const regions = await operatorHome();
+		expect(regions[2]).toHaveTextContent('demo-lab');
+		expect(acceptButton()).toBeNull();
 	});
 });

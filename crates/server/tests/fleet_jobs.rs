@@ -37,6 +37,10 @@ struct FakeAgent {
     jobs: Mutex<HashMap<String, JobState>>,
     tokens: Mutex<HashMap<String, String>>,
     refuse_posts: AtomicBool,
+    /// Its `provision` verb is version 1: it takes no details and no look.
+    old: AtomicBool,
+    /// Its capabilities cannot be read.
+    silent: AtomicBool,
 }
 
 impl FakeAgent {
@@ -60,6 +64,24 @@ impl FakeAgent {
 #[async_trait]
 impl Transport for FakeAgent {
     async fn get(&self, _: &FleetHost, path: &str) -> Result<Vec<u8>, TransportError> {
+        if path == "/v1/capabilities" {
+            if self.silent.load(Ordering::SeqCst) {
+                return Err(TransportError::Status(502));
+            }
+            let version = if self.old.load(Ordering::SeqCst) {
+                1
+            } else {
+                2
+            };
+            return Ok(
+                json!({"protocol": "v1", "agent_version": "0.0.0", "host_id": "h1",
+                             "verbs": [{"name": "provision", "version": version,
+                                        "class": "lifecycle"}],
+                             "transports": ["http"]})
+                .to_string()
+                .into_bytes(),
+            );
+        }
         let id = path
             .strip_prefix("/v1/job?id=")
             .ok_or(TransportError::Status(404))?;
@@ -281,6 +303,89 @@ async fn assert_token_nowhere(state: &AppState) {
 }
 
 #[tokio::test]
+async fn provision_carries_the_details_and_the_look_but_never_the_owners_mobile() {
+    let w = world().await;
+    let id = w
+        .run(
+            "fleet.site.request",
+            json!({"site": "demo-one", "pack": "dental",
+                   "business_name": "کلینیک نمونه", "city": "شیراز",
+                   "public_phone": "021 0000 0000", "public_mobile": "0900 000 0000",
+                   "address": "خیابان نمونه، پلاک ۱", "map_link": "https://example.com/map",
+                   "instagram": "example_page", "hours": "شنبه تا چهارشنبه ۹ تا ۱۷",
+                   "tagline": "", "look": "warm",
+                   "phone": "+98 912 123 4567", "consent": true, "host_id": "h1"}),
+        )
+        .await["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    w.run("fleet.site.accept", json!({"id": id})).await;
+    w.follow().await;
+    let posts = w.agent.posts();
+    assert_eq!(posts.len(), 1, "{posts:?}");
+    let sent: ProvisionRequest = serde_json::from_value(posts[0].1.clone()).unwrap();
+    assert_eq!(sent.look.as_deref(), Some("warm"));
+    assert_eq!(
+        sent.details.pairs().collect::<Vec<_>>(),
+        [
+            ("phone", "021 0000 0000"),
+            ("mobile", "0900 000 0000"),
+            ("address", "خیابان نمونه، پلاک ۱"),
+            ("map_link", "https://example.com/map"),
+            ("instagram", "example_page"),
+            ("hours", "شنبه تا چهارشنبه ۹ تا ۱۷"),
+        ],
+        "the public numbers, under the pack's own keys; the blank tagline is not sent"
+    );
+    // The whole number: the job's random id is hex and can hold "912".
+    let body = posts[0].1.to_string();
+    for number in ["9121234567", "912 123 4567"] {
+        assert!(
+            !body.contains(number),
+            "the owner's own mobile never goes to the host: {body}"
+        );
+    }
+}
+
+/// The limits a host checks are the pack's own: one list, kept in step.
+#[test]
+fn the_details_a_host_takes_are_the_packs_vars() {
+    use karb_fleet_proto::{DETAIL_KEYS, MAX_FREE_TEXT, MAX_VARS_BYTES};
+    use karb_server::pack::{MAX_VARS_FILE, VAR_KEYS};
+    let mut expected = vec![("business_name", MAX_FREE_TEXT), ("city", MAX_FREE_TEXT)];
+    expected.extend_from_slice(DETAIL_KEYS);
+    assert_eq!(VAR_KEYS, expected.as_slice());
+    assert_eq!(MAX_VARS_FILE, MAX_VARS_BYTES as u64);
+
+    // A file a host writes from details it accepted is a file the pack reads.
+    let details = karb_fleet_proto::ClientDetails {
+        phone: Some("۰۲۱ 0000 0000".into()),
+        mobile: Some("+98 900 000 0000".into()),
+        address: Some("خیابان نمونه، پلاک ۱".into()),
+        map_link: Some("https://example.com/map?q=1".into()),
+        instagram: Some("@example_page".into()),
+        hours: Some("شنبه تا چهارشنبه ۹ تا ۱۷".into()),
+        tagline: Some("لبخند شما، کار ما".into()),
+    };
+    assert_eq!(details.first_invalid(), None);
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("vars");
+    std::fs::write(
+        &path,
+        karb_fleet_proto::vars_file("کلینیک نمونه", "شیراز", &details).unwrap(),
+    )
+    .unwrap();
+    let vars = karb_server::pack::PackVars::from_file(&path).unwrap();
+    assert_eq!(vars.phone.as_deref(), Some("021 0000 0000"));
+    assert_eq!(
+        vars.instagram.as_deref(),
+        Some("https://instagram.com/example_page")
+    );
+    assert_eq!(vars.tagline.as_deref(), Some("لبخند شما، کار ما"));
+}
+
+#[tokio::test]
 async fn accept_posts_provision_once() {
     let w = world().await;
     let (id, job) = w.accepted().await;
@@ -302,6 +407,8 @@ async fn accept_posts_provision_once() {
             release: None,
             business_name: "کلینیک لبخند".into(),
             city: "شیراز".into(),
+            details: Default::default(),
+            look: None,
         }
     );
     assert!(
@@ -456,6 +563,42 @@ async fn a_refused_post_fails_the_request() {
     let row = w.row(&id).await;
     assert_eq!(row["state"], "failed");
     assert_eq!(row["failed_step"], "refused");
+}
+
+/// A host from before the details would build the site with the pack's sample
+/// phone number: the job is not sent to it.
+#[tokio::test]
+async fn details_are_never_posted_to_a_host_too_old_for_them() {
+    let w = world().await;
+    w.agent.old.store(true, Ordering::SeqCst);
+    w.agent.silent.store(true, Ordering::SeqCst);
+    let id = w
+        .run(
+            "fleet.site.request",
+            json!({"site": "demo-one", "pack": "dental",
+                   "business_name": "کلینیک نمونه", "city": "شیراز",
+                   "public_phone": "021 0000 0000",
+                   "phone": "09120000000", "consent": true, "host_id": "h1"}),
+        )
+        .await["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    w.run("fleet.site.accept", json!({"id": id})).await;
+    // Unreadable: it waits, as a failed post does.
+    w.follow().await;
+    assert_eq!(w.row(&id).await["state"], "accepted");
+    w.agent.silent.store(false, Ordering::SeqCst);
+    w.follow().await;
+    let row = w.row(&id).await;
+    assert_eq!(row["state"], "failed");
+    assert_eq!(row["failed_step"], "host_old");
+    assert!(w.agent.posts().is_empty());
+
+    // A request with no details and no look goes to the same host.
+    w.accepted().await;
+    w.follow().await;
+    assert_eq!(w.agent.posts().len(), 1);
 }
 
 #[tokio::test]

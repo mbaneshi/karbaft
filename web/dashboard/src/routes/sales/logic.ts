@@ -35,10 +35,32 @@ export interface Deal {
 	source: string;
 	/** Its verified payments; null when payments could not be read. */
 	payments: Payment[] | null;
+	/** Where and when the business was found, and what was seen then. */
+	found: { source: string; at: string; restrictions: string; finding: string };
+	/** What a person still has to find out, worked out here and never stored. */
+	missing: Missing[];
+	/** The next step a person chose; 'none' until someone does. */
+	step: string;
+	stepReason: string;
 	/** A customer stage with no verified payment behind it. */
 	unverified: boolean;
+	/** The business's fit, 0 to 100, from the site check; null when never scored. */
+	score: number | null;
+	/** The business was rejected, on this desk or elsewhere. */
+	rejected: boolean;
+	/** The newest contact with them, either way; null when nobody has been in touch. */
+	contact: string | null;
 	/** Whole rials (ADR 0003): the contract value once won, the estimate before. */
 	valueRial: number | null;
+}
+
+export type Missing = 'phone' | 'website' | 'address' | 'person';
+
+/** What the records lack. `people` is null when contacts could not be read. */
+export function missingFacts(business: Record<string, unknown>, businessId: string, people: Set<string> | null): Missing[] {
+	const out: Missing[] = (['phone', 'website', 'address'] as const).filter((f) => !str(business[f]).trim());
+	if (people && !people.has(businessId)) out.push('person');
+	return out;
 }
 
 export interface Filters {
@@ -72,6 +94,9 @@ export function dueState(at: string, stage: Stage, now: Date, tz: string): Deal[
 	return day < today ? 'overdue' : day === today ? 'today' : null;
 }
 
+/** The activity kinds that mean someone was in touch (as the first-contact rule reads them). */
+const CONTACT_KINDS = ['outreach_sent', 'message', 'call', 'meeting', 'reply'];
+
 /** Opportunity id → its newest activity. */
 export function lastActivities(activities: EntityRow[]): Map<string, { kind: string; at: string }> {
 	const out = new Map<string, { kind: string; at: string }>();
@@ -92,10 +117,13 @@ export function deals(
 	activities: EntityRow[],
 	now: Date,
 	tz: string,
-	payments: Payment[] | null = null
+	payments: Payment[] | null = null,
+	contacts: EntityRow[] | null = null
 ): Deal[] {
+	const people = contacts && new Set(contacts.filter((c) => str(c.data.name).trim()).map((c) => str(c.data.business)));
 	const biz = new Map(businesses.map((b) => [b.id, b.data]));
 	const last = lastActivities(activities);
+	const touches = lastActivities(activities.filter((a) => CONTACT_KINDS.includes(str(a.data.kind))));
 	return opps.map((o) => {
 		const stage = STAGES.includes(o.data.stage as Stage) ? (o.data.stage as Stage) : 'discovered';
 		const businessId = str(o.data.business);
@@ -120,8 +148,15 @@ export function deals(
 			owner: str(o.data.owner),
 			nextAction: str(o.data.next_action),
 			source: str(o.data.acquisition_source) || 'unknown',
+			found: { source: str(b.source), at: str(b.collected_at), restrictions: str(b.usage_restrictions), finding: str(o.data.observed_problems) },
+			missing: businessId && biz.has(businessId) ? missingFacts(b, businessId, people) : [],
+			step: str(o.data.next_step) || 'none',
+			stepReason: str(o.data.next_step_reason),
 			payments: payments ? payments.filter((p) => p.opportunity === o.id) : null,
 			unverified: payments !== null && CUSTOMER.includes(stage) && !payments.some((p) => p.opportunity === o.id),
+			score: num(b.score),
+			rejected: b.verification === 'rejected',
+			contact: touches.get(o.id)?.kind ?? null,
 			valueRial: CUSTOMER.includes(stage) ? (num(o.data.won_value_rial) ?? num(o.data.estimated_value_rial)) : num(o.data.estimated_value_rial)
 		};
 	});
@@ -190,6 +225,12 @@ export interface RowEdit {
 	source: string;
 }
 
+/** A chosen step as the command takes it, or null when the dialog left it as it was. */
+export function stepChange(d: Deal, step: string, reason: string): { step: string; reason: string } | null {
+	const why = step === 'not_suitable' ? reason.trim() : '';
+	return step === d.step && why === (d.step === 'not_suitable' ? d.stepReason : '') ? null : { step, reason: why };
+}
+
 /** The dialog's starting values for a deal. */
 export function editOf(d: Deal, tz: string): RowEdit {
 	const at = d.followUp ? new Date(d.followUp) : null;
@@ -225,4 +266,48 @@ export function applyEdit(d: Deal, e: RowEdit, tz: string): Record<string, unkno
 	if (e.source !== before.source) data.acquisition_source = e.source;
 	if (e.day !== before.day) data.next_follow_up = e.day ? toUtc({ day: e.day, hour: 9, minute: 0 }, tz) : null;
 	return data;
+}
+
+export const TODAY_LIMIT = 10;
+
+export interface Today {
+	deal: Deal;
+	why: 'due' | 'answered' | 'new';
+}
+
+/** Stages in which nobody has been contacted yet. */
+const UNTOUCHED: Stage[] = ['discovered', 'qualified', 'demo_prepared', 'ready_for_contact'];
+
+/**
+ * Whom to work on today, one row per business: follow-ups due (oldest first),
+ * then answers waiting, then new ones by score, taking the trades in turn. A
+ * business that said no or is not suitable is never listed.
+ */
+export function todayList(list: Deal[], limit = TODAY_LIMIT): Today[] {
+	const key = (d: Deal) => d.businessId || d.id;
+	const no = new Set(list.filter((d) => d.doNotContact || d.rejected).map(key));
+	const open = list.filter((d) => !no.has(key(d)) && !CLOSED.includes(d.stage) && d.step !== 'not_suitable');
+	const seen = new Set<string>();
+	const out: Today[] = [];
+	const take = (d: Deal, why: Today['why']) => {
+		if (out.length >= limit || seen.has(key(d))) return;
+		seen.add(key(d));
+		out.push({ deal: d, why });
+	};
+
+	for (const d of open.filter((d) => d.due).sort((a, b) => a.followUp.localeCompare(b.followUp))) take(d, 'due');
+	for (const d of open.filter((d) => d.contact === 'reply')) take(d, 'answered');
+
+	const contacted = new Set(list.filter((d) => d.contact).map(key));
+	const trades = new Map<string, Deal[]>();
+	const fresh = open.filter((d) => UNTOUCHED.includes(d.stage) && !d.followUp && !contacted.has(key(d)) && !seen.has(key(d)));
+	for (const d of fresh.sort((a, b) => (b.score ?? -1) - (a.score ?? -1))) trades.set(d.category, [...(trades.get(d.category) ?? []), d]);
+	const queues = [...trades.values()];
+	while (out.length < limit && queues.some((q) => q.length)) {
+		for (const q of queues) {
+			const d = q.shift();
+			if (d) take(d, 'new');
+		}
+	}
+	return out;
 }

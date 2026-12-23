@@ -743,6 +743,20 @@ async fn flatten_unwraps_every_container_and_keeps_leaf_order() {
 }
 
 #[tokio::test]
+async fn flatten_by_type_unwraps_only_that_type() {
+    let dir = tempfile::tempdir().unwrap();
+    let cfg = seed_layout(dir.path()).await;
+    karb()
+        .args(["pages", "flatten", "--type", "grid", "--config"])
+        .arg(&cfg)
+        .assert()
+        .success()
+        .stdout("page a: unwrapped 1\n");
+    let rows = pages(&cfg).await;
+    assert!(rows[0].1.contains("\"box\"") && !rows[0].1.contains("\"grid\""));
+}
+
+#[tokio::test]
 async fn flatten_dry_run_writes_nothing() {
     let dir = tempfile::tempdir().unwrap();
     let cfg = seed_layout(dir.path()).await;
