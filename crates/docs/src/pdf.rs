@@ -20,7 +20,7 @@ const MAX_LAYERS: usize = 4;
 pub(crate) fn read(bytes: &[u8], limits: &Limits, out: &mut Output) -> Result<(), Refusal> {
     // Looked for in the raw bytes: the loader would otherwise unlock a file
     // with an empty password and unpack what cannot be measured first.
-    if find(bytes, b"/Encrypt").is_some() {
+    if names_encryption(bytes) {
         return Err(Refusal::Protected);
     }
     measure_streams(bytes, limits, out)?;
@@ -106,6 +106,74 @@ fn find(haystack: &[u8], needle: &[u8]) -> Option<usize> {
     haystack.windows(needle.len()).position(|w| w == needle)
 }
 
+/// Whether the bytes hold `/Encrypt` followed by what a trailer gives it: a
+/// reference or a dictionary. The name is read as the loader reads names, and
+/// the word in running text is left alone.
+fn names_encryption(bytes: &[u8]) -> bool {
+    bytes
+        .iter()
+        .enumerate()
+        .any(|(at, &b)| b == b'/' && after_name(&bytes[at + 1..], b"Encrypt").is_some_and(is_value))
+}
+
+/// What follows `name` at the start of `rest`, any byte of it possibly written
+/// as `#xx`.
+fn after_name<'a>(mut rest: &'a [u8], name: &[u8]) -> Option<&'a [u8]> {
+    let hex = |b: u8| char::from(b).to_digit(16);
+    for &wanted in name {
+        rest = match rest {
+            [b'#', high, low, tail @ ..] if hex(*high)? * 16 + hex(*low)? == u32::from(wanted) => {
+                tail
+            }
+            [b, tail @ ..] if *b == wanted => tail,
+            _ => return None,
+        };
+    }
+    // Anything else here makes it a longer name.
+    match rest.first() {
+        Some(&b) if b == b'#' || !(is_blank(b) || b"()<>[]{}/%".contains(&b)) => None,
+        _ => Some(rest),
+    }
+}
+
+/// `<<`, or `number number R`.
+fn is_value(rest: &[u8]) -> bool {
+    let rest = past_blanks(rest);
+    if rest.starts_with(b"<<") {
+        return true;
+    }
+    let number = |rest| {
+        let tail = past_digits(rest);
+        (tail.len() < rest.len()).then(|| past_blanks(tail))
+    };
+    number(rest)
+        .and_then(number)
+        .is_some_and(|rest| rest.starts_with(b"R"))
+}
+
+fn past_digits(rest: &[u8]) -> &[u8] {
+    let digits = rest.iter().take_while(|b| b.is_ascii_digit()).count();
+    &rest[digits..]
+}
+
+fn is_blank(b: u8) -> bool {
+    b" \t\n\r\0\x0C".contains(&b)
+}
+
+/// Past white space and comments.
+fn past_blanks(mut rest: &[u8]) -> &[u8] {
+    loop {
+        match rest {
+            [b, tail @ ..] if is_blank(*b) => rest = tail,
+            [b'%', tail @ ..] => {
+                let end = tail.iter().position(|b| matches!(b, b'\r' | b'\n'));
+                rest = &tail[end.unwrap_or(tail.len())..];
+            }
+            _ => return rest,
+        }
+    }
+}
+
 /// Unpacks every `stream` in the raw file to nowhere and counts, before the
 /// loader (which unpacks some of them itself, with no limit) sees the file.
 fn measure_streams(bytes: &[u8], limits: &Limits, out: &Output) -> Result<(), Refusal> {
@@ -114,8 +182,13 @@ fn measure_streams(bytes: &[u8], limits: &Limits, out: &Output) -> Result<(), Re
     while let Some(at) = find(&bytes[from..], b"stream") {
         out.check_time()?;
         from += at + b"stream".len();
-        let data = match &bytes[from..] {
-            [b'\r', b'\n', data @ ..] | [b'\n', data @ ..] => data,
+        // As the loader does: spaces and tabs, then one end of line.
+        let mut rest = &bytes[from..];
+        while let [b' ' | b'\t', tail @ ..] = rest {
+            rest = tail;
+        }
+        let data = match rest {
+            [b'\r', b'\n', data @ ..] | [b'\n' | b'\r', data @ ..] => data,
             _ => continue,
         };
         measure(data, 0, &mut left)?;
