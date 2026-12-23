@@ -54,6 +54,7 @@ fn broken(_: &[u8], name: &str, _: &Limits) -> Result<Document, Refusal> {
     Ok(Document {
         text,
         truncated: false,
+        pages: None,
     })
 }
 

@@ -77,6 +77,16 @@ pub struct Document {
     pub text: String,
     /// A limit cut the text short.
     pub truncated: bool,
+    /// For a PDF; other kinds have no pages of their own.
+    pub pages: Option<Pages>,
+}
+
+/// How much of a paged file the text comes from.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Pages {
+    /// Pages read, from the first; the last may be cut short.
+    pub read: usize,
+    pub total: usize,
 }
 
 /// Why a file gave no text.
@@ -233,6 +243,7 @@ struct Output {
     text: String,
     room: usize,
     truncated: bool,
+    pages: Option<Pages>,
     deadline: Instant,
 }
 
@@ -242,6 +253,7 @@ impl Output {
             text: String::new(),
             room: max_chars,
             truncated: false,
+            pages: None,
             deadline,
         }
     }
@@ -274,6 +286,7 @@ impl Output {
         Document {
             text: self.text.trim_end().to_string(),
             truncated: self.truncated,
+            pages: self.pages,
         }
     }
 }
