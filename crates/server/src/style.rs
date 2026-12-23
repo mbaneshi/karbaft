@@ -13,7 +13,7 @@ use karb_core::theme::scale::{
     Align, Columns, Css, Direction, Enter, HeightStep, Hover, Justify, RadiusStep, Responsive,
     Scales, Screen, Scrim, SizeStep, SpaceStep, Tone, Tracks,
 };
-use karb_core::theme::{Band, Derived, Mode, ModeTokens, css_name, palette};
+use karb_core::theme::{Derived, Mode, ModeTokens, css_name, palette};
 use std::collections::BTreeSet;
 
 /// One layout key at one screen: `(key, screen, step)`; `screen` is "" for
