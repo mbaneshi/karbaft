@@ -324,14 +324,11 @@ async fn the_blend_is_painted_on_an_inner_span_only_when_the_key_is_set() {
     let css = page_style(&page);
     // The direction follows the writing direction; one rule each, once.
     assert!(css.contains(".tf{--tf-dir:to right;"), "{css}");
-    assert!(
-        css.contains("html[dir='rtl'] .tf{--tf-dir:to left}"),
-        "{css}"
-    );
+    assert!(css.contains(".tf:dir(rtl){--tf-dir:to left}"), "{css}");
     assert!(
         css.contains(".tf::selection{background-color:var(--color-accent-default);color:var(--color-accent-on-accent);-webkit-text-fill-color:var(--color-accent-on-accent)}"),
         "{css}"
     );
-    assert_eq!(css.matches("html[dir='rtl'] .tf{--tf-dir").count(), 1);
+    assert_eq!(css.matches(".tf:dir(rtl){--tf-dir").count(), 1);
     assert!(css.contains("box-decoration-break:clone"), "{css}");
 }
