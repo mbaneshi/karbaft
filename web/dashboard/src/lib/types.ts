@@ -261,6 +261,8 @@ export interface ConversationSummary {
 export interface ChatMessage {
 	role: string;
 	content: string;
+	/** The file ids of the pictures a message was sent with. */
+	pictures?: string[];
 	/** The view a reply of the assistant carries (UI primitives stage 6b-3): its root node. */
 	view?: ViewNode | null;
 }

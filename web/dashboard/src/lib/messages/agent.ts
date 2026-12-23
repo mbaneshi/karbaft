@@ -83,7 +83,12 @@ export const AGENT = bilingual({
 	attach: 'پیوست سند',
 	attachNotice: 'متن سند فقط با همین پیام برای دستیار فرستاده می‌شود و در پرسش‌های بعدی دیده نمی‌شود. خود فایل در بخش فایل‌ها می‌ماند.',
 	detach: 'برداشتن سند',
-	attachNoRoom: 'الان جای کافی برای خواندن فایل نیست. کمی بعد دوباره بفرستید.'
+	attachNoRoom: 'الان جای کافی برای خواندن فایل نیست. کمی بعد دوباره بفرستید.',
+	attachPicture: 'پیوست تصویر',
+	pictureNotice: 'تصویر همان‌طور که هست برای مدل آنلاین فرستاده می‌شود؛ نوشته‌های داخل آن پوشانده نمی‌شود.',
+	pictureAttaching: 'در حال بارگذاری تصویر…',
+	detachPicture: 'برداشتن تصویر',
+	pictureAttached: 'تصویر پیوست شد'
 } as const, EN_AGENT);
 
 /** Example requests offered while the conversation is empty. */

@@ -6,15 +6,19 @@ vi.mock('$lib/api/agent', async (orig) => ({ ...(await orig<typeof import('$lib/
 const reads = vi.hoisted(() => ({ item: vi.fn(), records: vi.fn(), items: vi.fn() }));
 vi.mock('$lib/view/apiReads', () => ({ apiReads: () => reads }));
 
+vi.mock('$lib/api/settings', () => ({ getSettings: vi.fn() }));
 vi.mock('$lib/api/site', () => ({ siteInfo: vi.fn() }));
 vi.mock('$lib/api/storage', async (orig) => ({ ...(await orig<typeof import('$lib/api/storage')>()), uploadFile: vi.fn() }));
 
 import * as api from '$lib/api/agent';
+import { getSettings } from '$lib/api/settings';
 import { siteInfo } from '$lib/api/site';
 import { uploadFile } from '$lib/api/storage';
 import { Problem } from '$lib/api';
 import type { ViewNode } from '$lib/api/views';
 import { AGENT, attachLimit, attachedName, documentTooLarge, readPages, viewNth } from '$lib/messages/agent';
+import { KIT } from '$lib/messages/kit';
+import { problemMessage } from '$lib/messages';
 import { settle } from '$lib/testing/drawing';
 import { VIEWS } from '$lib/view/registry';
 import Conversation from './Conversation.svelte';
@@ -32,6 +36,7 @@ beforeEach(() => {
 	sessionStorage.clear();
 	reads.item.mockResolvedValue({ visitors: 7 });
 	vi.mocked(siteInfo).mockResolvedValue({ site_name: 's', operator_name: 'o', bale_bot: false });
+	vi.mocked(getSettings).mockResolvedValue({ value: { mode: 'online', pictures: false }, version: 0 });
 });
 
 async function say(text: string) {
@@ -205,6 +210,67 @@ describe('conversation pattern', () => {
 		expect(screen.getByRole('button', { name: `${AGENT.detach}: offer.pdf` })).toBeInTheDocument();
 	});
 
+	it('offers no picture while the site does not read them', async () => {
+		render(Conversation, { idPrefix: 't' });
+		await settle();
+		expect(screen.queryByRole('group', { name: AGENT.attachPicture })).toBeNull();
+	});
+
+	it('sends an attached picture by its file id', async () => {
+		vi.mocked(getSettings).mockResolvedValue({ value: { mode: 'online', pictures: true }, version: 1 });
+		vi.mocked(uploadFile).mockResolvedValue({ id: 'f1' } as Awaited<ReturnType<typeof uploadFile>>);
+		vi.mocked(api.chat).mockResolvedValue({ conversation_id: 'k1', reply: 'خواندم.', changeset_id: null });
+		const { container } = render(Conversation, { idPrefix: 't' });
+		await screen.findByRole('group', { name: AGENT.attachPicture });
+		const input = container.querySelector('input[type="file"]')!;
+		await fireEvent.change(input, { target: { files: [new File(['x'], 'menu.jpg', { type: 'image/jpeg' })] } });
+		await screen.findByText('menu.jpg', { selector: 'li bdi' });
+		await say('این فهرست را بخوان');
+		await waitFor(() => expect(api.chat).toHaveBeenCalledWith('این فهرست را بخوان', null, null, { attachments: ['f1'] }));
+		expect(await screen.findByText(AGENT.pictureAttached)).toBeInTheDocument();
+	});
+
+	it('names no file beside the button once no picture is attached', async () => {
+		vi.mocked(getSettings).mockResolvedValue({ value: { mode: 'online', pictures: true }, version: 1 });
+		vi.mocked(uploadFile).mockResolvedValue({ id: 'f1' } as Awaited<ReturnType<typeof uploadFile>>);
+		vi.mocked(api.chat).mockResolvedValue({ conversation_id: 'k1', reply: 'خواندم.', changeset_id: null });
+		const { container } = render(Conversation, { idPrefix: 't' });
+		await screen.findByRole('group', { name: AGENT.attachPicture });
+		const input = container.querySelector('input[type="file"]')!;
+		const beside = () => container.querySelector('#t-picture-name')!.textContent?.trim();
+		const pick = async () => {
+			await fireEvent.change(input, { target: { files: [new File(['x'], 'menu.jpg', { type: 'image/jpeg' })] } });
+			await screen.findByText('menu.jpg', { selector: 'li bdi' });
+		};
+		await pick();
+		expect(beside()).toBe('menu.jpg');
+		await fireEvent.click(screen.getByRole('button', { name: `${AGENT.detachPicture}: menu.jpg` }));
+		await waitFor(() => expect(beside()).toBe(KIT.noFile));
+		await pick();
+		await say('این را بخوان');
+		await screen.findByText('خواندم.');
+		expect(beside()).toBe(KIT.noFile);
+	});
+
+	it('sends a picture and a document with one message', async () => {
+		vi.mocked(getSettings).mockResolvedValue({ value: { mode: 'online', pictures: true }, version: 1 });
+		vi.mocked(siteInfo).mockResolvedValue({ site_name: 's', operator_name: 'o', bale_bot: false, documents: true });
+		vi.mocked(uploadFile)
+			.mockResolvedValueOnce({ id: 'd1' } as Awaited<ReturnType<typeof uploadFile>>)
+			.mockResolvedValueOnce({ id: 'p1' } as Awaited<ReturnType<typeof uploadFile>>);
+		vi.mocked(api.chat).mockResolvedValue({ conversation_id: 'k1', reply: 'خواندم.', changeset_id: null });
+		const { container } = render(Conversation, { idPrefix: 't' });
+		await screen.findByRole('button', { name: AGENT.attach });
+		await screen.findByRole('group', { name: AGENT.attachPicture });
+		const [documentInput, pictureInput] = ['input[type="file"][accept^=".pdf"]', 'input[type="file"][accept^="image/"]'].map((s) => container.querySelector(s)!);
+		await fireEvent.change(documentInput, { target: { files: [new File(['x'], 'offer.pdf', { type: 'application/pdf' })] } });
+		await screen.findByRole('button', { name: `${AGENT.detach}: offer.pdf` });
+		await fireEvent.change(pictureInput, { target: { files: [new File(['x'], 'menu.jpg', { type: 'image/jpeg' })] } });
+		await screen.findByText('menu.jpg', { selector: 'li bdi' });
+		await say('هر دو را بخوان');
+		await waitFor(() => expect(api.chat).toHaveBeenCalledWith('هر دو را بخوان', null, null, { attachments: ['p1'], document: 'd1' }));
+	});
+
 	it('the panel variant scrolls its messages inside the panel', () => {
 		const { container } = render(Conversation, { idPrefix: 't', variant: 'panel', initial: [{ role: 'user', content: 'الف' }] });
 		expect(container.querySelector('section.conversation.panel')).toBeTruthy();
@@ -316,5 +382,24 @@ describe('conversation pattern', () => {
 			delete VIEWS['test-throws'];
 			quiet.mockRestore();
 		}
+	});
+
+	it('keeps the pictures of a refused turn, but not one the model cannot read', async () => {
+		vi.mocked(getSettings).mockResolvedValue({ value: { mode: 'online', pictures: true }, version: 1 });
+		vi.mocked(uploadFile).mockResolvedValue({ id: 'f1' } as Awaited<ReturnType<typeof uploadFile>>);
+		vi.mocked(api.chat)
+			.mockRejectedValueOnce(new Problem({ status: 503, title: 'x', detail: 'x', code: 'agent.unavailable' }))
+			.mockRejectedValueOnce(new Problem({ status: 422, title: 'x', detail: 'x', code: 'ai.picture_unreadable' }));
+		const { container } = render(Conversation, { idPrefix: 't' });
+		await screen.findByRole('group', { name: AGENT.attachPicture });
+		const input = container.querySelector('input[type="file"]')!;
+		await fireEvent.change(input, { target: { files: [new File(['x'], 'menu.jpg', { type: 'image/jpeg' })] } });
+		await screen.findByText('menu.jpg', { selector: 'li bdi' });
+		await say('این را بخوان');
+		await screen.findByText(problemMessage(new Problem({ status: 503, title: 'x', detail: 'x', code: 'agent.unavailable' })));
+		expect(screen.getByText('menu.jpg', { selector: 'li bdi' })).toBeInTheDocument();
+		await say('این را بخوان');
+		await screen.findByText(problemMessage(new Problem({ status: 422, title: 'x', detail: 'x', code: 'ai.picture_unreadable' })));
+		expect(screen.queryByText('menu.jpg', { selector: 'li bdi' })).toBeNull();
 	});
 });

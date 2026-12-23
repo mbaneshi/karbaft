@@ -94,6 +94,8 @@ pub enum Halted {
     Paused,
     AiOff,
     NoLocalModel,
+    /// The model refused a picture the turn carried.
+    PictureUnreadable,
     Unavailable,
     OverBudget,
     InsufficientFunds {
@@ -110,6 +112,7 @@ impl std::fmt::Debug for Halted {
             Halted::Paused => f.write_str("Paused"),
             Halted::AiOff => f.write_str("AiOff"),
             Halted::NoLocalModel => f.write_str("NoLocalModel"),
+            Halted::PictureUnreadable => f.write_str("PictureUnreadable"),
             Halted::Unavailable => f.write_str("Unavailable"),
             Halted::OverBudget => f.write_str("OverBudget"),
             Halted::InsufficientFunds {

@@ -1,7 +1,8 @@
 {
   "defaults": {
     "ai": {
-      "mode": "online"
+      "mode": "online",
+      "pictures": false
     },
     "brain": {
       "area": "",
@@ -1795,12 +1796,19 @@
                 "روشن (آنلاین)",
                 "فقط مدل محلی"
               ]
+            },
+            "pictures": {
+              "default": false,
+              "type": "boolean",
+              "x-hint": "تصویری که در گفت‌وگو پیوست می‌کنید همان‌طور که هست برای مدل آنلاین فرستاده می‌شود و نام یا شماره‌ای که داخل آن باشد پوشانده نمی‌شود. با روشن کردن این گزینه این را می‌پذیرید.",
+              "x-label": "خواندن تصویر"
             }
           },
           "title": "AiSettings",
           "type": "object",
           "x-order": [
-            "mode"
+            "mode",
+            "pictures"
           ]
         }
       },
