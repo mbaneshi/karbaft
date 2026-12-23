@@ -3,7 +3,7 @@
 	import { Badge, Button, Link } from '$lib/components';
 	import { updateEntity } from '$lib/api/entities';
 	import { modules } from '$lib/api/modules';
-	import { jalali } from '$lib/jalali';
+	import { jalali, jalaliDay } from '$lib/jalali';
 	import type { EntityRow } from '$lib/types';
 	import { crmInfo, listAll, siteTz } from './data';
 	import { dayIn, dueFollowUps, isOverdue, openDraftOpportunities } from './logic';
@@ -96,7 +96,7 @@
 					<li>
 						<a href={about(t)}>{String(t.data.title ?? '')}</a>
 						{#if t.data.assignee}<span class="sub">{String(t.data.assignee)}</span>{/if}
-						<span class="sub">{jalali(`${String(t.data.due)}T12:00:00Z`)}</span>
+						<span class="sub">{jalaliDay(String(t.data.due))}</span>
 						<Badge tone={late ? 'warning' : 'info'}>{late ? CRM.overdue : CRM.today}</Badge>
 						<Button variant="quiet" aria-label="{CRM.taskDone}: {String(t.data.title)}" onclick={() => done(t)}>{CRM.taskDone}</Button>
 					</li>

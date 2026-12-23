@@ -71,7 +71,8 @@ pub struct WorkTask {
         extend("x-label" = "تا روز", "x-widget" = "date")
     )]
     pub due: String,
-    /// A user's id; empty when nobody in particular does it.
+    /// A name, as typed; empty when nobody in particular does it. Not an
+    /// account: the list is not filtered by person yet.
     #[serde(default)]
     #[schemars(length(max = 40), extend("x-label" = "با چه کسی", "x-widget" = "text"))]
     pub assignee: String,

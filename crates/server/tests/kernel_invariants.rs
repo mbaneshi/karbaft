@@ -622,6 +622,7 @@ fn sample(type_: &str, n: u32) -> Value {
             "in_stock": true, "photos": [], "attributes": [], "published": true}),
         "shop_request" => json!({"name": format!("مریم {n}"), "phone": "09121234567",
             "message": "سلام", "page": "home", "product": "k1-shop-product"}),
+        "work_task" => json!({"title": format!("کار {n}"), "due": "2026-12-23"}),
         "redirects_rule" => json!({"from": format!("/k1-old-{n}"), "to": format!("/k1-new-{n}"),
             "kind": "moved"}),
         "alias" => {
