@@ -212,3 +212,18 @@ fn hidden_sheets_and_rows_that_are_read_are_said() {
         []
     );
 }
+
+/// A Word or Excel file that was cut short is damaged, not of some other kind.
+#[test]
+fn a_cut_word_or_excel_file_is_said_to_be_damaged() {
+    for (name, file) in [
+        ("a.docx", docx(&paragraph("some words"))),
+        ("a.XLSX", xlsx(&[], &[("s", "")])),
+    ] {
+        let cut = &file[..file.len() / 2];
+        let kind = detect(cut, name).expect("its name says what it was");
+        let got = extract(cut, kind, &Limits::default());
+        assert_eq!(got, Err(Refusal::Unreadable), "{name}");
+    }
+    assert_eq!(detect(b"PK\x03\x04nothing", "a.zip"), None);
+}

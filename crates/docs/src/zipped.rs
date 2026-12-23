@@ -14,15 +14,16 @@ const MAX_GAP: u32 = 32;
 
 type Archive<'a> = ZipArchive<Cursor<&'a [u8]>>;
 
-pub(crate) fn kind(bytes: &[u8]) -> Option<Kind> {
+/// `None` when the zip cannot be opened at all.
+pub(crate) fn kind(bytes: &[u8]) -> Option<Option<Kind>> {
     let zip = ZipArchive::new(Cursor::new(bytes)).ok()?;
-    if zip.index_for_name("word/document.xml").is_some() {
+    Some(if zip.index_for_name("word/document.xml").is_some() {
         Some(Kind::Docx)
     } else if zip.index_for_name("xl/workbook.xml").is_some() {
         Some(Kind::Xlsx)
     } else {
         None
-    }
+    })
 }
 
 /// Unpacks every entry to nowhere and counts. The sizes a zip declares about
