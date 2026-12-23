@@ -1,4 +1,7 @@
 <script lang="ts">
+	import { goto } from '$app/navigation';
+	import { base } from '$app/paths';
+	import { page } from '$app/state';
 	import { NETWORK_ERROR, Problem } from '$lib/api';
 	import { runCommand } from '$lib/api/commands';
 	import { modules } from '$lib/api/modules';
@@ -23,6 +26,11 @@
 	let error = $state('');
 	let notice = $state('');
 	let busy = $state<string | null>(null);
+
+	/** The feature whose sheet to open, after a top-up; only one the server lists matches. */
+	const wanted = $derived(page.url.searchParams.get('unlock'));
+	/** Once open, the address forgets it, so a reload does not reopen the sheet. */
+	const opened = () => goto(`${base}/modules`, { replaceState: true, keepFocus: true, noScroll: true });
 
 	const shown = (m: ModuleInfo) => m.id !== 'site' && (m.id !== 'fleet' || m.enabled);
 
@@ -72,12 +80,12 @@
 			<li class="card" id="module-card-{m.id}">
 				{#if m.locked && !m.enabled}
 					<h2 id="module-{m.id}">{m.label}</h2>
-					<Unlock module={m} {reload} />
+					<Unlock module={m} {reload} openNow={wanted === m.id} onopened={opened} />
 				{:else}
 					<Toggle id="module-{m.id}" label={m.label} checked={m.enabled} disabled={busy !== null} onchange={(v) => flip(m, v)} />
 					{#if MODULES.about[m.id]}<p class="about">{MODULES.about[m.id]}</p>{/if}
 					{#if m.reason}<p class="muted">{MODULES.auto}</p>{/if}
-					{#if m.locked || m.renewable}<Unlock module={m} {reload} />{/if}
+					{#if m.locked || m.renewable}<Unlock module={m} {reload} openNow={wanted === m.id} onopened={opened} />{/if}
 				{/if}
 			</li>
 		{/each}

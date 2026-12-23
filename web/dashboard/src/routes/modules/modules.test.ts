@@ -1,11 +1,21 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/svelte';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+const url = vi.hoisted(() => ({ current: new URL('http://x/admin/modules') }));
+vi.mock('$app/state', () => ({
+	page: {
+		get url() {
+			return url.current;
+		}
+	}
+}));
+vi.mock('$app/navigation', () => ({ goto: vi.fn() }));
 vi.mock('$lib/api/auth', () => ({ me: vi.fn() }));
 vi.mock('$lib/api/modules', () => ({ modules: vi.fn() }));
 vi.mock('$lib/api/commands', () => ({ runCommand: vi.fn() }));
 vi.mock('$lib/api/wallet', () => ({ wallet: vi.fn() }));
 
+import { goto } from '$app/navigation';
 import * as auth from '$lib/api/auth';
 import type { Me } from '$lib/api/auth';
 import * as mods from '$lib/api/modules';
@@ -14,6 +24,7 @@ import * as money from '$lib/api/wallet';
 import { Problem } from '$lib/api';
 import { jalali } from '$lib/jalali';
 import { MODULES } from '$lib/messages/modules';
+import { MAX_TOPUP_RIAL, MIN_TOPUP_RIAL } from '$lib/walletLimits';
 import type { ModuleInfo, WalletStatus } from '$lib/types';
 import Page from './+page.svelte';
 
@@ -32,6 +43,7 @@ const signedIn = (...perms: string[]) => vi.mocked(auth.me).mockResolvedValue({ 
 beforeEach(() => {
 	vi.resetAllMocks();
 	signedIn('*:*');
+	url.current = new URL('http://x/admin/modules');
 });
 
 describe('site features page (#366)', () => {
@@ -114,6 +126,82 @@ describe('site features page (#366)', () => {
 		expect(await screen.findByText(MODULES.locked('فروشگاه', MODULES.about.shop))).toBeInTheDocument();
 		await waitFor(() => expect(auth.me).toHaveBeenCalled());
 		expect(screen.queryByRole('button', { name: MODULES.unlock })).toBeNull();
+		expect(money.wallet).not.toHaveBeenCalled();
+	});
+
+	const shopAt = (available_rial: number, rial: number) => {
+		const locked = { feature: 'module:shop', unit: 'feature:module:shop', trial_available: false };
+		vi.mocked(mods.modules).mockResolvedValue([{ ...mod('shop', 'فروشگاه', false), locked }]);
+		vi.mocked(money.wallet).mockResolvedValue({
+			available_rial,
+			prices: { units: [{ capability: locked.unit, unit: '30d', rial_per_unit: rial }] }
+		} as WalletStatus);
+	};
+	const unlock = async () => fireEvent.click(await screen.findByRole('button', { name: MODULES.unlock }));
+
+	it('says what is missing and opens the top-up with that amount', async () => {
+		shopAt(20_000, 70_000);
+		render(Page);
+		await unlock();
+		expect(await screen.findByText(MODULES.offer(70_000, 30))).toBeInTheDocument();
+		expect(screen.getByText(MODULES.balance(20_000))).toBeInTheDocument();
+		expect(screen.getByText(MODULES.missing(50_000))).toBeInTheDocument();
+		expect(screen.queryByRole('button', { name: MODULES.confirm })).toBeNull();
+		await fireEvent.click(screen.getByRole('button', { name: MODULES.topup }));
+		expect(goto).toHaveBeenCalledWith('/admin/wallet?amount=50000&for=shop');
+	});
+
+	it.each([
+		[69_000, 70_000, MIN_TOPUP_RIAL, MODULES.minTopup(MIN_TOPUP_RIAL)],
+		[0, MAX_TOPUP_RIAL + 5, MAX_TOPUP_RIAL, MODULES.maxTopup(MAX_TOPUP_RIAL)]
+	])('keeps the filled amount inside the top-up limits (%i of %i)', async (have, price, filled, why) => {
+		shopAt(have, price);
+		render(Page);
+		await unlock();
+		expect(await screen.findByText(why)).toBeInTheDocument();
+		await fireEvent.click(screen.getByRole('button', { name: MODULES.topup }));
+		expect(goto).toHaveBeenCalledWith(`/admin/wallet?amount=${filled}&for=shop`);
+	});
+
+	it('gives the numbers without the button to someone who may not top up', async () => {
+		signedIn('modules:read', 'wallet:read', 'entitlement:purchase');
+		shopAt(20_000, 70_000);
+		render(Page);
+		await unlock();
+		expect(await screen.findByText(MODULES.missing(50_000))).toBeInTheDocument();
+		expect(screen.getByText(MODULES.noTopupRight)).toBeInTheDocument();
+		expect(screen.queryByRole('button', { name: MODULES.topup })).toBeNull();
+	});
+
+	it('shows the shortfall when the balance fell before the purchase', async () => {
+		shopAt(70_000, 70_000);
+		vi.mocked(cmds.runCommand).mockImplementation(async () => {
+			shopAt(20_000, 70_000);
+			throw new Problem({ status: 422, title: '', detail: '', code: 'validation.failed', error_codes: { '/feature': 'insufficient_funds' } });
+		});
+		render(Page);
+		await unlock();
+		await fireEvent.click(await screen.findByRole('button', { name: MODULES.confirm }));
+		expect(await screen.findByText(MODULES.missing(50_000))).toBeInTheDocument();
+		expect(screen.queryByRole('alert')).toBeNull();
+	});
+
+	it('opens the sheet of the feature the owner came back to, without buying', async () => {
+		url.current = new URL('http://x/admin/modules?unlock=shop');
+		shopAt(70_000, 70_000);
+		render(Page);
+		expect(await screen.findByRole('button', { name: MODULES.confirm })).toBeInTheDocument();
+		expect(goto).toHaveBeenCalledWith('/admin/modules', { replaceState: true, keepFocus: true, noScroll: true });
+		expect(cmds.runCommand).not.toHaveBeenCalled();
+	});
+
+	it('opens no sheet on return for someone who may not spend', async () => {
+		signedIn('modules:read', 'wallet:read');
+		url.current = new URL('http://x/admin/modules?unlock=shop');
+		shopAt(70_000, 70_000);
+		render(Page);
+		await screen.findByText(MODULES.locked('فروشگاه', MODULES.about.shop));
+		expect(screen.queryByRole('dialog')).toBeNull();
 		expect(money.wallet).not.toHaveBeenCalled();
 	});
 

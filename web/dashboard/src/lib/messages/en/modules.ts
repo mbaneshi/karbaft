@@ -15,7 +15,13 @@ export const MODULES = {
 	offer: (rial: number, days: number) => `${rial.toLocaleString('en-US')} rial for ${days} days`,
 	balance: (rial: number) => `Wallet balance: ${rial.toLocaleString('en-US')} rial`,
 	confirm: 'Pay from the wallet',
+	missing: (rial: number) => `Short by ${rial.toLocaleString('en-US')} rial`,
 	topup: 'Add wallet credit',
+	minTopup: (rial: number) =>
+		`The smallest top-up is ${rial.toLocaleString('en-US')} rial, so that is filled in; the rest stays in the wallet.`,
+	maxTopup: (rial: number) =>
+		`One payment takes at most ${rial.toLocaleString('en-US')} rial, so that is filled in; top up again for the rest.`,
+	noTopupRight: 'Your account may not add wallet credit; ask the site manager.',
 	noOffer: 'The terms could not be read. Try again shortly.',
 	about: {
 		appointments: 'Online booking, working days, doctors or specialists, and services.',

@@ -1,4 +1,6 @@
 <script lang="ts">
+	import { untrack } from 'svelte';
+	import { goto } from '$app/navigation';
 	import { base } from '$app/paths';
 	import { NETWORK_ERROR, Problem } from '$lib/api';
 	import { me } from '$lib/api/auth';
@@ -10,9 +12,22 @@
 	import { problemMessage } from '$lib/messages';
 	import { MODULES } from '$lib/messages/modules';
 	import type { ModuleInfo } from '$lib/types';
+	import { topupPath } from '$lib/unlockReturn';
+	import { MAX_TOPUP_RIAL, MIN_TOPUP_RIAL } from '$lib/walletLimits';
 
 	/** The sheet of a locked or ending feature: what it does, what it takes, and one action. */
-	let { module, reload }: { module: ModuleInfo; reload: () => void } = $props();
+	let {
+		module,
+		reload,
+		openNow = false,
+		onopened
+	}: {
+		module: ModuleInfo;
+		reload: () => void;
+		/** Open the sheet on arrival: the owner is back from the wallet. */
+		openNow?: boolean;
+		onopened?: () => void;
+	} = $props();
 
 	let open = $state(false);
 	let offer = $state<{ unit: string; rial: number } | null>(null);
@@ -22,15 +37,32 @@
 	/** The sheet shows a price: only for someone who may pay it. Unknown counts as no. */
 	let maySpend = $state(false);
 
+	let mayTopup = $state(false);
+
 	$effect(() => {
 		me().then(
-			(u) => (maySpend = ['wallet:read', 'entitlement:purchase'].every((p) => allowed(u.perms, p))),
+			(u) => {
+				maySpend = ['wallet:read', 'entitlement:purchase'].every((p) => allowed(u.perms, p));
+				mayTopup = allowed(u.perms, 'wallet:topup');
+			},
 			() => (maySpend = false)
 		);
 	});
 
+	$effect(() => {
+		if (openNow && maySpend && target) {
+			untrack(() => {
+				show();
+				onopened?.();
+			});
+		}
+	});
+
 	const target = $derived(module.locked ?? module.renewable);
 	const action = $derived(module.locked ? MODULES.unlock : MODULES.renew);
+
+	/** What the wallet lacks for the offer shown; zero when it is enough. */
+	const missing = $derived(offer ? Math.max(offer.rial - available, 0) : 0);
 
 	const explain = (e: unknown) => (e instanceof Problem ? problemMessage(e) : NETWORK_ERROR);
 
@@ -68,6 +100,9 @@
 			if (e instanceof Problem && e.error_codes?.['/amount_rial'] === 'price_changed') {
 				error = MODULES.priceChanged;
 				await load();
+			} else if (e instanceof Problem && e.error_codes?.['/feature'] === 'insufficient_funds') {
+				// The balance fell since it was read: read it again and show the shortfall.
+				await load();
 			} else {
 				error = explain(e);
 			}
@@ -88,13 +123,23 @@
 	{#if offer}
 		<p>{MODULES.offer(offer.rial, parseInt(offer.unit, 10))}</p>
 		<p>{MODULES.balance(available)}</p>
+		{#if missing}
+			<p>{MODULES.missing(missing)}</p>
+			{#if !mayTopup}
+				<p>{MODULES.noTopupRight}</p>
+			{:else if missing < MIN_TOPUP_RIAL}
+				<p>{MODULES.minTopup(MIN_TOPUP_RIAL)}</p>
+			{:else if missing > MAX_TOPUP_RIAL}
+				<p>{MODULES.maxTopup(MAX_TOPUP_RIAL)}</p>
+			{/if}
+		{/if}
 	{/if}
 	{#if error}<p class="error" role="alert">{error}</p>{/if}
 	{#snippet actions()}
-		{#if offer && available >= offer.rial}
+		{#if offer && !missing}
 			<Button variant="primary" loading={busy} onclick={buy}>{MODULES.confirm}</Button>
-		{:else if offer}
-			<a href="{base}/wallet">{MODULES.topup}</a>
+		{:else if offer && mayTopup}
+			<Button variant="primary" onclick={() => goto(`${base}${topupPath(module.id, missing)}`)}>{MODULES.topup}</Button>
 		{/if}
 	{/snippet}
 </Dialog>

@@ -21,7 +21,13 @@ export const MODULES = bilingual({
 	offer: (rial: number, days: number) => `${rial.toLocaleString('fa-IR')} ریال برای ${days.toLocaleString('fa-IR')} روز`,
 	balance: (rial: number) => `موجودی کیف پول: ${rial.toLocaleString('fa-IR')} ریال`,
 	confirm: 'پرداخت از کیف پول',
+	missing: (rial: number) => `کمبود موجودی: ${rial.toLocaleString('fa-IR')} ریال`,
 	topup: 'افزایش اعتبار کیف پول',
+	minTopup: (rial: number) =>
+		`کمترین افزایش اعتبار ${rial.toLocaleString('fa-IR')} ریال است و همین مبلغ پر می‌شود؛ مازاد در کیف پول می‌ماند.`,
+	maxTopup: (rial: number) =>
+		`هر پرداخت حداکثر ${rial.toLocaleString('fa-IR')} ریال است و همین مبلغ پر می‌شود؛ برای باقی‌مانده دوباره اعتبار بیفزایید.`,
+	noTopupRight: 'افزایش اعتبار کیف پول در دسترسی شما نیست؛ از مدیر سایت بخواهید.',
 	noOffer: 'شرایط فعال‌سازی خوانده نشد. کمی بعد دوباره تلاش کنید.',
 	/** One plain line per module id; a module without one shows only its name. */
 	about: {
