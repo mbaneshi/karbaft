@@ -35,8 +35,8 @@ There is one outreach path. An approved follow-up is queued by the CRM's own
 outreach code, under the site's outreach settings (the dashboard's «قانون‌های
 ارسال پیام»), exactly as an approved CRM draft is:
 
-- **Do-not-contact:** a number a CRM contact holds with «عدم تماس», or whose
-  business holds it, gets nothing.
+- **Do-not-contact:** a business that said «عدم تماس», or where any contact
+  said it, gets nothing, on its own number or a contact's.
 - **Opt-out line:** it must be written in the settings, and it is added to the
   end of the message. With no line, nothing is sent. The cold-SMS switch is
   not needed, because the lead ticked consent.
@@ -51,6 +51,10 @@ one Persian letter.
 
 A run is started by the leads module itself (`lead.followup.due`, a day after
 `lead.created`), once per lead.
+
+A follow-up is one per phone number: a request that was answered, or already
+followed up, settles the others from that number. Nothing is queued in the ten
+minutes before the quiet hours.
 
 ## The files
 
