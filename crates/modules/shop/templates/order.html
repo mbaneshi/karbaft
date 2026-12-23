@@ -25,6 +25,7 @@
 </dl>
 {% if data.state == "new" and not data.placed %}<p>{{ t("shop.order.card_wait" if data.payment_method == "card" and data.payment_state == "unpaid" else "shop.order.stock_first") }}</p>{% endif %}
 {#- The reason on the record is the owner's own note: it is not shown. #}
+{% if data.tracking_code %}<p>{{ t("shop.order.tracking") }}: <bdi class="shop-link" dir="ltr">{{ data.tracking_code }}</bdi></p>{% endif %}
 {% if data.state == "cancelled" %}<p>{{ t("shop.order.cancelled_ask") }}{% if business %} <a href="{{ business|safe_url }}">{% if business is startingwith("tel:") %}<bdi dir="ltr">{{ business|replace("tel:", "")|fa_digits }}</bdi>{% else %}{{ t("shop.order.contact") }}{% endif %}</a>{% endif %}</p>{% endif %}
 {% if data.payment_state == "refunded" %}<p><strong>{{ t("shop.order.money_returned") }} {{ data.returned_on|jalali }}</strong></p>
 {% elif data.state == "cancelled" and data.payment_state == "paid" %}<p><strong>{{ t("shop.order.money_back") }}</strong></p>{% endif %}

@@ -96,7 +96,7 @@ async fn setup(selling: bool) -> T {
             &t,
             "shop_settings.create",
             json!({"key": "site", "on_delivery": true, "card": true,
-                "card_number": "1111 2222 3333 4444", "card_holder": "نمونه",
+                "card_number": "6037 9975 9999 9993", "card_holder": "نمونه",
                 "after_note": "تماس می‌گیریم."}),
         )
         .await;
@@ -446,7 +446,7 @@ async fn an_order_is_placed_without_script_and_reaches_the_owner() {
     )
     .await;
     let (_, body) = private(&t, &claim).await;
-    assert!(body.contains("1111 2222 3333 4444"), "{body}");
+    assert!(body.contains("6037 9975 9999 9993"), "{body}");
     let (status, _, bad) = post(&t, &claim, &[("digits", "1".to_owned())]).await;
     assert_eq!(status, StatusCode::OK, "{bad}");
     assert!(bad.contains("id=\"pay-digits-error\""), "{bad}");
@@ -958,7 +958,7 @@ async fn an_open_order_stays_readable_with_the_shop_switched_off() {
 
     let (status, body) = private(&t, &open).await;
     assert_eq!(status, StatusCode::OK, "{body}");
-    assert!(body.contains("۱۰۰۱") && body.contains("1111 2222 3333 4444"));
+    assert!(body.contains("۱۰۰۱") && body.contains("6037 9975 9999 9993"));
     assert!(
         !body.contains("<form class=\"lead"),
         "no claim form: {body}"
@@ -994,7 +994,7 @@ const CARD_LATER: &str = "اول موجودی را تأیید می‌کنیم. �
 
 #[tokio::test]
 async fn the_card_is_shown_only_once_the_order_is_confirmed() {
-    const CARD: &str = "1111 2222 3333 4444";
+    const CARD: &str = "6037 9975 9999 9993";
     const FORM: &str = "name=\"digits\"";
     let t = setup(true).await;
     let (id, page) = placed_order(&t).await;
@@ -1201,6 +1201,14 @@ async fn a_published_product_without_a_category_is_on_sale() {
         .execute(&t.state.pool)
         .await
         .unwrap();
+    // In a shown category (the one a product without its own may be put
+    // in) it is on sale too.
+    sqlx::query("UPDATE shop_shop_category SET data = json_set(data, '$.name', 'سایر کالاها')")
+        .execute(&t.state.pool)
+        .await
+        .unwrap();
+    let (_, list) = get(&t, "/products").await;
+    assert!(list.contains("href=\"/products/case\""), "{list}");
     sqlx::query(
         "UPDATE shop_shop_category SET data = json_set(data, '$.published', json('false'))",
     )
@@ -1629,4 +1637,37 @@ async fn a_refused_send_redirects() {
     let (status, page) = private(&t, &format!("{other}?again={id}")).await;
     assert_eq!(status, StatusCode::OK);
     assert!(!page.contains("خریدار آزمایشی"), "{page}");
+}
+
+/// The parcel's tracking code, once there is one: selectable, left to right.
+/// Without one the page says nothing of it.
+#[tokio::test]
+async fn the_order_page_shows_the_tracking_code_when_there_is_one() {
+    let t = setup(true).await;
+    let (id, page) = placed_order(&t).await;
+    for stored in [None, Some(""), Some("RR-123456789-IR")] {
+        if let Some(code) = stored {
+            sqlx::query(
+                "UPDATE shop_shop_order SET data = json_set(data, '$.tracking_code', ?) WHERE id = ?",
+            )
+            .bind(code)
+            .bind(&id)
+            .execute(&t.state.pool)
+            .await
+            .unwrap();
+        }
+        let (_, body) = private(&t, &page).await;
+        match stored {
+            Some(code) if !code.is_empty() => {
+                assert!(body.contains("کد رهگیری مرسوله"), "{body}");
+                assert!(
+                    body.contains(&format!(
+                        "<bdi class=\"shop-link\" dir=\"ltr\">{code}</bdi>"
+                    )),
+                    "{body}"
+                );
+            }
+            _ => assert!(!body.contains("کد رهگیری مرسوله"), "{body}"),
+        }
+    }
 }

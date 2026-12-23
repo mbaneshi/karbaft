@@ -272,7 +272,7 @@ async function takeCards(browser: Browser) {
 	const found = await (await api.get(`${origin}/v1/entities/shop_settings`)).json();
 	const row = found.items[0];
 	const saved = await api.put(`${origin}/v1/entities/shop_settings/${row.id}`, {
-		data: { version: row.version, data: { ...row.data, card: true, card_number: '1111 2222 3333 4444', card_holder: 'نمونه (این کارت واقعی نیست)' } }
+		data: { version: row.version, data: { ...row.data, card: true, card_number: '6037 9975 9999 9993', card_holder: 'نمونه' } }
 	});
 	expect(saved.ok(), await saved.text()).toBe(true);
 	await context.close();
@@ -358,7 +358,7 @@ test('an order is placed without script, and its status page is drawn at 360 and
 	// A new card order: no card number and no claim form until the store confirms it.
 	await expect(buyer.getByText('تا آن وقت پولی واریز نکنید')).toBeVisible();
 	await expect(buyer.locator('main input[name="digits"]')).toHaveCount(0);
-	await expect(buyer.getByText('1111 2222 3333 4444')).toHaveCount(0);
+	await expect(buyer.getByText('6037 9975 9999 9993')).toHaveCount(0);
 	await confirmOrders(browser);
 	await buyer.reload();
 	await buyer.locator('main input[name="digits"]').fill('۱۲۳۴');
