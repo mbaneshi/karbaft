@@ -1,0 +1,9 @@
+# OnFailure= handler of karb-backup@<site>.service: one line to the group of
+# the off-site copy, so a backup that failed or lacks its files is not silent.
+# Needs karb-offsite and /etc/karb/offsite.env (deploy/README.md).
+[Unit]
+Description=karb backup %i failure alert
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/karb-offsite --alert "karb-backup@%i.service FAILED (no database copy, or only the files are missing): see journalctl -u karb-backup@%i"
