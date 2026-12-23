@@ -247,6 +247,24 @@ impl Entity for Contact {
     /// Name, phone, Bale id, email and the consent note are personal: masked.
     const AUDIT_VALUES: &'static [&'static str] =
         &["business", "role", "how_obtained", "do_not_contact"];
+
+    async fn on_created(
+        tx: &mut SqliteConnection,
+        ctx: &Ctx,
+        _id: &str,
+        data: &Value,
+    ) -> anyhow::Result<()> {
+        said_no::keep(tx, ctx, data).await
+    }
+
+    async fn on_updated(
+        tx: &mut SqliteConnection,
+        ctx: &Ctx,
+        _id: &str,
+        data: &Value,
+    ) -> anyhow::Result<()> {
+        said_no::keep(tx, ctx, data).await
+    }
 }
 
 /// Where an opportunity stands. `won` is followed by `onboarding`.
@@ -1378,6 +1396,8 @@ impl Module for Crm {
         m.setup(history::SETUP);
         m.setup(assess::SETUP);
         m.setup(payments::SETUP);
+        m.setup(said_no::SETUP);
+        m.command_with(|db| said_no::ClosedBusinesses { db });
         m.command_with(|db| assess::SetNextStep { db });
         m.command_with(|db| first_contact::Prepare { db });
         m.command_with(|db| first_contact::Sent { db });

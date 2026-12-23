@@ -89,3 +89,6 @@ export const markContacted = (opportunity: string, way: ContactWay, text: string
 
 /** Starting texts for the first contact, added as drafts to edit. */
 export const addStarterTexts = () => runCommand<{ added: number }>('crm.first_contact.starters', {});
+
+/** The businesses that must not be called or written to, by the server's one rule. */
+export const closedBusinesses = () => runCommand<{ businesses: string[] }>('crm.contact.closed', {}).then((r) => r.businesses);

@@ -20,7 +20,7 @@
 | `redirects` | نشانی‌های قدیمی | 0.1.0 |  | redirects |
 | `aliases` | نشانی‌های قدیمی با محتوا | 0.1.0 |  | aliases |
 
-## Commands (163)
+## Commands (164)
 
 | name | permission | autonomy | description |
 |---|---|---|---|
@@ -55,6 +55,7 @@
 | `booking_settings.create` | `booking_settings:write` | ask | Create a booking_settings (تنظیمات نوبت‌دهی); returns its id and version. |
 | `booking_settings.delete` | `booking_settings:write` | ask | Delete a booking_settings (تنظیمات نوبت‌دهی); optimistic lock by version, needs approval for agents. |
 | `booking_settings.update` | `booking_settings:write` | ask | Update a booking_settings (تنظیمات نوبت‌دهی); optimistic lock by version. |
+| `crm.contact.closed` | `crm_business:read` | never | The ids of the businesses that must not be called or written to. |
 | `crm.demo_link.open` | `crm:demo_open` | never | Resolve a demo tracking link /d/<tag> to its demo address and, when asked, note a link_opened activity (at most one per ten minutes). Visitors only; reads one opportunity. |
 | `crm.first_contact.prepare` | `crm_opportunity:read` | never | Read only: the first message a person could send this sales opportunity's business, filled from its record, or the reason there is none. Sends and writes nothing. |
 | `crm.first_contact.sent` | `crm_opportunity:write` | never | A person records that they made the first contact themselves: who, when, which way and the exact text, with the day to follow up. It sends nothing. |

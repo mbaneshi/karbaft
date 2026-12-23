@@ -118,7 +118,8 @@ export function deals(
 	now: Date,
 	tz: string,
 	payments: Payment[] | null = null,
-	contacts: EntityRow[] | null = null
+	contacts: EntityRow[] | null = null,
+	closed: ReadonlySet<string> = new Set()
 ): Deal[] {
 	const people = contacts && new Set(contacts.filter((c) => str(c.data.name).trim()).map((c) => str(c.data.business)));
 	const biz = new Map(businesses.map((b) => [b.id, b.data]));
@@ -139,7 +140,7 @@ export function deals(
 			category: str(b.category),
 			city: str(b.city),
 			phone: str(b.phone),
-			doNotContact: b.do_not_contact === true,
+			doNotContact: b.do_not_contact === true || closed.has(businessId),
 			followUp,
 			due: dueState(followUp, stage, now, tz),
 			last: last.get(o.id) ?? null,

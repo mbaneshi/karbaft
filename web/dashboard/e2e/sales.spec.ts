@@ -57,6 +57,7 @@ const COMMANDS: Record<string, unknown> = {
 	'crm.first_contact.prepare': {
 		text: 'سلام، وقتتان به خیر.\nاز کاربافت مزاحم می‌شوم.\nنگاهی به حضور «کلینیک نمونهٔ ۱» در وب انداختم؛ صفحهٔ اول سایت شما برای نمایش روی گوشی تنظیم نشده است.\nاگر وقت داشته باشید چند دقیقه صحبت کنیم. اگر مایل نیستید، بفرمایید تا دیگر مزاحم نشوم.'
 	},
+	'crm.contact.closed': { businesses: [] },
 	'crm.payments': {
 		payments: [{ id: 1, opportunity: 'o8', business: 'b8', amount_rial: 250_000_000, paid_on: '2026-12-07', reference: 'TEST-1001', verified_by: 'admin', verified_at: '2026-12-07T09:00:00.000Z' }]
 	},

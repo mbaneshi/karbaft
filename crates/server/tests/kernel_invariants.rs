@@ -86,6 +86,7 @@ const UNDER_OWNER_EVENT: &[&str] = &["document", "document_version", "document_p
 /// `document.history`, `document.get`: a document's versions, read-only.
 /// `crm.stage_history`, `crm.payments`: the recorded changes and payments.
 /// `crm.first_contact.prepare`: a prepared message for a person, read-only.
+/// `crm.contact.closed`: who must not be contacted, read-only.
 const READS: &[&str] = &[
     "appointment.find_slots",
     "appointment.day",
@@ -103,6 +104,7 @@ const READS: &[&str] = &[
     "crm.stage_history",
     "crm.payments",
     "crm.first_contact.prepare",
+    "crm.contact.closed",
 ];
 
 /// Commands allowed to call a provider, and the one call each may make.
@@ -1265,7 +1267,7 @@ async fn prepare(w: &World, name: &str) -> Value {
             }
         }
         "crm.first_contact.starters" => json!({}),
-        "crm.stage_history" | "crm.payments" => json!({}),
+        "crm.stage_history" | "crm.payments" | "crm.contact.closed" => json!({}),
         "crm.payment.record" => {
             crm_parents(w).await;
             json!({"opportunity": "k1-opp", "amount_rial": 1_000_000,
@@ -2033,6 +2035,7 @@ const CAUSE_NOT_APPLICABLE: &[&str] = &[
     // The CRM's reads of its own side tables: they write nothing at all.
     "crm.payments",
     "crm.stage_history",
+    "crm.contact.closed",
     // Read only; writes its audit event and nothing else.
     "engine.approval.list",
     // Read only; writes its audit event and nothing else.

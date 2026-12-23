@@ -704,6 +704,9 @@ pub(crate) async fn create_draft(
             return Ok(refused("contact_mismatch"));
         }
     }
+    if business_said_no(tx.conn(), &biz_id).await? {
+        return Ok(refused("do_not_contact"));
+    }
     let business: Business = parse(&fetch_ref(tx.conn(), SQL_BUSINESS, &biz_id).await?.0)?;
     let settings = load_settings(tx.conn()).await?;
     let Some(template) = usable_asset(tx.conn(), asset_tag).await? else {

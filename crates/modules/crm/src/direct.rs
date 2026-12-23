@@ -13,7 +13,7 @@
 //! together with the drafts, so both ways of sending share one cap.
 
 use crate::outreach::{check_day, other, queued_body, quiet};
-use crate::said_no::business_said_no;
+use crate::said_no::closed;
 use crate::{Channel, OutreachSettings, load_settings};
 use chrono::{DateTime, Utc};
 use karb_core::sdk::{CommandError, Ctx, SqliteConnection, normalize_ir_mobile, outbox, sqlx};
@@ -43,7 +43,7 @@ pub async fn check_sms(
     let Some(mobile) = normalize_ir_mobile(phone) else {
         return Ok(Err("needs_mobile"));
     };
-    if said_no(conn, &mobile).await? {
+    if closed(conn).await?.number(&mobile) {
         return Ok(Err("do_not_contact"));
     }
     // Every SMS to a person outside carries the way to say no.
@@ -96,34 +96,4 @@ async fn limits(
         return Err("quiet_hours");
     }
     check_day(settings, conn, now).await
-}
-
-/// Whether this mobile belongs to a business that is closed to contact: by
-/// the business's own number or a contact's.
-async fn said_no(conn: &mut SqliteConnection, mobile: &str) -> Result<bool, CommandError> {
-    // The stored form may differ (+98, spaces): match on the last ten
-    // digits in SQL, then compare the normal form.
-    let tail = &mobile[mobile.len().saturating_sub(10)..];
-    let rows: Vec<(String, Option<String>)> = sqlx::query_as(
-        "SELECT business, phone FROM (
-             SELECT json_extract(data, '$.business') AS business,
-                    json_extract(data, '$.phone') AS phone
-             FROM crm_crm_contact
-             UNION ALL
-             SELECT id, json_extract(data, '$.phone') FROM crm_crm_business)
-         WHERE replace(replace(COALESCE(phone, ''), ' ', ''), '-', '') LIKE '%' || ?",
-    )
-    .bind(tail)
-    .fetch_all(&mut *conn)
-    .await
-    .map_err(other)?;
-    for (business, phone) in rows {
-        if phone.as_deref().and_then(normalize_ir_mobile).as_deref() != Some(mobile) {
-            continue;
-        }
-        if business_said_no(conn, &business).await? {
-            return Ok(true);
-        }
-    }
-    Ok(false)
 }
