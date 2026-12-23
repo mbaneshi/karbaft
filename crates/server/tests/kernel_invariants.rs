@@ -1232,6 +1232,22 @@ async fn prepare(w: &World, name: &str) -> Value {
             .unwrap();
             json!({"entity_type": "post", "entity_id": id, "event": "post.created", "at": at})
         }
+        // The brief is on and its window is open now; with nothing waiting it
+        // still sends its quiet line to the linked chat.
+        "brief.send" => {
+            let local = w.state.clock.now().with_timezone(&w.state.config.tz());
+            let hour = chrono::Timelike::hour(&local).saturating_sub(1);
+            let value = json!({"enabled": true, "hour": hour, "quiet_line": true}).to_string();
+            sqlx::query(
+                r#"INSERT INTO settings ("group", value, version, updated_by, updated_at)
+                   VALUES ('brief', ?, 1, 'k1', '2026-12-21T00:00:00.000Z')"#,
+            )
+            .bind(value)
+            .execute(&w.state.pool)
+            .await
+            .unwrap();
+            json!({})
+        }
         "appointment.find_slots" => json!({}),
         "appointment.day" => json!({"date": "2026-12-12"}),
         "appointment.hours.get" => {
@@ -1564,6 +1580,7 @@ async fn prepare(w: &World, name: &str) -> Value {
         // Read only (listed in READS).
         "lead.followup.check" => json!({"id": waiting_lead(w).await}),
         // The approved message: one SMS in the outbox, the lead marked.
+        #[cfg(feature = "leads")]
         "lead.followup.send" => json!({"id": due_lead(w).await,
             "body": "سلام، برای هماهنگی به همین پیام پاسخ دهید."}),
         // A bale draft: approving it enqueues one message and logs outreach_sent.
@@ -2407,6 +2424,9 @@ const CAUSE_NOT_APPLICABLE: &[&str] = &[
     "inbox.notice",
     // Cancels or flags a job_once row (infrastructure) and appends its event.
     "job.stop",
+    // Queues the owner's morning brief (outbox, infrastructure) and appends
+    // its event, so the probe sees no business change.
+    "brief.send",
     // Delivers outbox rows (infrastructure) and writes no event (#702).
     "outbox.send",
     // Moves a bookmark and schedules run-once jobs (both infrastructure),

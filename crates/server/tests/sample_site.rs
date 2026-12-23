@@ -184,7 +184,14 @@ fn no_shipped_pack_marks_a_site_without_demo() {
         applied += usize::from(out.status.success());
         assert!(!site.marker().exists(), "{}", pack.display());
     }
-    assert!(applied >= 9, "{applied} applied");
+    // A build without a module refuses the packs that need it.
+    if cfg!(all(
+        feature = "leads",
+        feature = "appointments",
+        feature = "shop"
+    )) {
+        assert!(applied >= 9, "{applied} applied");
+    }
 }
 
 #[test]
