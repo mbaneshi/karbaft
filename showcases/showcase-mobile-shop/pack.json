@@ -82,7 +82,7 @@
       }
     ],
     "footer_variant": "simple",
-    "header_cta_label": "درخواست",
+    "header_cta_label": "درخواست خرید یا تعمیر",
     "header_cta_href": "/#request",
     "footer_note": "صفحهٔ نمایشی؛ همهٔ اطلاعات ساختگی است.",
     "header_variant": "bar"
@@ -95,161 +95,168 @@
       "doc": {
         "sections": [
           {
+            "spacing": "tight",
             "blocks": [
               {
-                "id": "t47",
+                "id": "open-top",
+                "type": "stack",
+                "props": {},
+                "style": {
+                  "gap": "s",
+                  "align": "start"
+                },
+                "children": [
+                  {
+                    "id": "open-h",
+                    "type": "heading",
+                    "props": {
+                      "text": "{{tagline|گوشی می‌خواهید؟ یا گوشی‌تان خراب شده؟}}",
+                      "level": 1
+                    },
+                    "style": {
+                      "size": "2xl"
+                    }
+                  },
+                  {
+                    "id": "open-p",
+                    "type": "paragraph",
+                    "props": {
+                      "text": "{{business_name|فروشگاه موبایل نمونه}}: گوشی، لوازم جانبی و تعمیر در {{city|شهر شما}}."
+                    },
+                    "variant": "lead"
+                  }
+                ]
+              },
+              {
+                "id": "open-tiles",
                 "type": "grid",
                 "props": {},
                 "style": {
                   "columns": {
                     "base": "1",
-                    "desktop": "2"
+                    "tablet": "2"
                   },
-                  "gap": "l",
-                  "align": "center"
+                  "gap": "m"
                 },
                 "children": [
                   {
-                    "id": "t45",
-                    "type": "stack",
+                    "id": "buy",
+                    "type": "box",
                     "props": {},
                     "style": {
-                      "gap": "m",
+                      "surface": "brand",
+                      "pad": "l",
+                      "radius": "card",
                       "align": "start"
                     },
                     "children": [
                       {
-                        "id": "t32",
+                        "id": "buy-img",
+                        "type": "image",
+                        "props": {
+                          "image_src": "media/g0.jpg",
+                          "image_alt": "گوشی نو"
+                        },
+                        "variant": "contained"
+                      },
+                      {
+                        "id": "buy-h",
                         "type": "heading",
                         "props": {
-                          "text": "گوشی می‌خواهی؟ یا گوشی‌ات خراب شده؟",
-                          "level": 1
-                        }
-                      },
-                      {
-                        "id": "t33",
-                        "type": "paragraph",
-                        "props": {
-                          "text": "فروش گوشی و لوازم جانبی، و تعمیرات موبایل"
+                          "text": "گوشی و لوازم",
+                          "level": 2
                         },
-                        "variant": "lead"
-                      },
-                      {
-                        "id": "t40",
-                        "type": "grid",
-                        "props": {},
                         "style": {
-                          "columns": {
-                            "base": "1",
-                            "tablet": "2"
-                          },
-                          "gap": "m"
-                        },
-                        "children": [
-                          {
-                            "id": "t36",
-                            "type": "box",
-                            "props": {},
-                            "style": {
-                              "surface": "inverse",
-                              "pad": "l",
-                              "radius": "card"
-                            },
-                            "children": [
-                              {
-                                "id": "t34",
-                                "type": "paragraph",
-                                "props": {
-                                  "text": "بگو چه می‌خواهی، تماس می‌گیریم."
-                                }
-                              },
-                              {
-                                "id": "t35",
-                                "type": "button",
-                                "props": {
-                                  "label": "درخواست خرید",
-                                  "href": "#request",
-                                  "kind": "primary"
-                                }
-                              }
-                            ]
-                          },
-                          {
-                            "id": "t39",
-                            "type": "box",
-                            "props": {},
-                            "style": {
-                              "surface": "muted",
-                              "pad": "l",
-                              "radius": "card"
-                            },
-                            "children": [
-                              {
-                                "id": "t37",
-                                "type": "paragraph",
-                                "props": {
-                                  "text": "خرابی را بنویس یا گوشی را بیاور."
-                                }
-                              },
-                              {
-                                "id": "t38",
-                                "type": "button",
-                                "props": {
-                                  "label": "درخواست تعمیر",
-                                  "href": "#request",
-                                  "kind": "primary"
-                                }
-                              }
-                            ]
-                          }
-                        ]
-                      },
-                      {
-                        "id": "t41",
-                        "type": "paragraph",
-                        "props": {
-                          "text": "شنبه تا پنجشنبه، ۱۰ تا ۲۱"
-                        },
-                        "variant": "strong"
-                      },
-                      {
-                        "id": "t42",
-                        "type": "paragraph",
-                        "props": {
-                          "text": "شهر نمونه، خیابان نمونه، پلاک ۱۲"
+                          "size": "xl"
                         }
                       },
                       {
-                        "id": "t43",
+                        "id": "buy-p",
                         "type": "paragraph",
                         "props": {
-                          "text": "تلفن (نمونه): ۰۹۷۰۰۰۰۰۱۷۰"
+                          "text": "بودجه و کاربردتان را بگویید تا چند گزینه پیشنهاد دهیم."
                         }
                       },
                       {
-                        "id": "t44",
-                        "type": "paragraph",
+                        "id": "buy-b",
+                        "type": "button",
                         "props": {
-                          "text": "این صفحه نمونه است؛ نام، نشانی، شماره و کالاها ساختگی‌اند."
-                        },
-                        "variant": "muted"
+                          "label": "درخواست خرید",
+                          "href": "#request",
+                          "kind": "primary"
+                        }
                       }
                     ]
                   },
                   {
-                    "id": "t46",
-                    "type": "image",
-                    "props": {
-                      "image_src": "media/layers.jpg",
-                      "image_alt": "تصویر یک گوشی که لایه‌هایش از هم باز می‌شود"
+                    "id": "fix",
+                    "type": "box",
+                    "props": {},
+                    "style": {
+                      "surface": "inverse",
+                      "pad": "l",
+                      "radius": "card",
+                      "align": "start"
                     },
-                    "variant": "contained"
+                    "children": [
+                      {
+                        "id": "fix-img",
+                        "type": "image",
+                        "props": {
+                          "image_src": "media/layers.jpg",
+                          "image_alt": "گوشی بازشده در چند لایه"
+                        },
+                        "variant": "contained"
+                      },
+                      {
+                        "id": "fix-h",
+                        "type": "heading",
+                        "props": {
+                          "text": "تعمیر",
+                          "level": 2
+                        },
+                        "style": {
+                          "size": "xl"
+                        }
+                      },
+                      {
+                        "id": "fix-p",
+                        "type": "paragraph",
+                        "props": {
+                          "text": "خرابی را بنویسید یا گوشی را بیاورید."
+                        }
+                      },
+                      {
+                        "id": "fix-b",
+                        "type": "button",
+                        "props": {
+                          "label": "درخواست تعمیر",
+                          "href": "#request",
+                          "kind": "primary"
+                        }
+                      }
+                    ]
                   }
                 ]
+              },
+              {
+                "id": "open-facts",
+                "type": "facts",
+                "variant": "line",
+                "props": {
+                  "items": [
+                    {
+                      "term": "ساعت",
+                      "value": "{{hours|شنبه تا پنجشنبه ۱۰ تا ۲۱ (نمونه)}}"
+                    },
+                    {
+                      "term": "نشانی",
+                      "value": "{{address|خیابان نمونه، پاساژ نمونه، طبقهٔ همکف، پلاک ۲۱ (نشانی نمونه)}}"
+                    }
+                  ]
+                }
               }
-            ],
-            "band": "brand",
-            "width": "full"
+            ]
           },
           {
             "blocks": [
@@ -265,7 +272,7 @@
                 "id": "t69",
                 "type": "paragraph",
                 "props": {
-                  "text": "قیمت و موجودی را بپرس. پرداخت اینترنتی نداریم؛ درخواست می‌فرستی و خرید در فروشگاه انجام می‌شود."
+                  "text": "قیمت و موجودی را بپرسید. پرداخت اینترنتی نداریم؛ درخواست می‌فرستید و خرید در فروشگاه انجام می‌شود."
                 },
                 "variant": "lead"
               },
@@ -276,6 +283,9 @@
                   "title": "چند گوشی و قیمتشان (نمونه)",
                   "category": "phones",
                   "limit": 2
+                },
+                "style": {
+                  "space_after": "m"
                 }
               },
               {
@@ -1558,8 +1568,8 @@
         "in_stock": true,
         "photos": [
           {
-            "image": "media/g0.jpg",
-            "alt": "نقاشی یک گوشی نو"
+            "image": "media/five.jpg",
+            "alt": "نقاشی گوشی باز شده در پنج لایه"
           }
         ],
         "description": "پردازندهٔ پرقدرت برای بازی و صفحه‌نمایش ۱۲۰ هرتزی.",
