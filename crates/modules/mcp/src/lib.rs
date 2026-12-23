@@ -661,6 +661,7 @@ impl Module for Mcp {
         m.command_with(|db| notices::Create { db });
         m.command_with(|db| notices::List { db });
         m.command_with(|db| notices::Remove { db });
+        m.command_with(|db| notices::Test { db });
         m.command_with(|db| notices::Queue { db });
         m.command_with(|db| notices::Claim { db });
         m.command_with(|db| notices::Finish { db });

@@ -204,3 +204,31 @@ async fn a_pass_takes_one_per_address_and_too_many_failures_switch_it_off() {
     let listed = run(&s, ActorKind::Human, "mcp.notice.list", json!({})).await;
     assert_eq!(listed["notices"][0]["off"], "failures");
 }
+
+#[tokio::test]
+async fn a_test_is_asked_for_once_tried_once_and_shown_as_the_last_delivery() {
+    let (s, _d) = site().await;
+    address(&s).await;
+    let listed = run(&s, ActorKind::Human, "mcp.notice.list", json!({})).await;
+    assert!(listed["notices"][0]["last"].is_null());
+    let id = listed["notices"][0]["id"].clone();
+    let ask = json!({ "id": id });
+    let first = run(&s, ActorKind::Human, "mcp.notice.test", ask.clone()).await;
+    assert_eq!(first["queued"], true);
+    let second = run(&s, ActorKind::Human, "mcp.notice.test", ask).await;
+    assert_eq!(second["queued"], false);
+    let down = far(false);
+    assert!(deliver_once(&s, &down).await.unwrap());
+    let got = down.got.lock().unwrap().clone();
+    assert_eq!(got.len(), 1);
+    assert!(
+        got[0].body.contains("\"event\":\"test\""),
+        "{}",
+        got[0].body
+    );
+    let listed = run(&s, ActorKind::Human, "mcp.notice.list", json!({})).await;
+    let last = &listed["notices"][0]["last"];
+    assert_eq!(last["event"], "test");
+    assert_eq!(last["state"], "failed");
+    assert_eq!(last["tries"], 1);
+}

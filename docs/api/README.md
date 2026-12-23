@@ -80,7 +80,11 @@ Add an address as the signed-in owner (`POST /v1/commands/mcp.notice.create`):
 The events are `lead.created`, `shop_request.created` and `booking.created`
 (a booking still waiting for its code included). The answer holds the signing
 `secret`, shown once. `mcp.notice.list` and `mcp.notice.remove` manage the
-addresses, at most five per person. There is no dashboard screen for this yet.
+addresses, at most five per person.
+
+`mcp.notice.test` sends a message with the event `test` to one address, once,
+with no retry. The dashboard has all of this under «خبر رسیدن درخواست»: add,
+see the last delivery, send a test, switch off.
 
 The site sends:
 

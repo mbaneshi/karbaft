@@ -1559,6 +1559,10 @@ async fn prepare(w: &World, name: &str) -> Value {
             let made = run_owner(w, "mcp.notice.create", notice_input()).await;
             json!({"id": made["id"]})
         }
+        "mcp.notice.test" => {
+            let made = run_owner(w, "mcp.notice.create", notice_input()).await;
+            json!({"id": made["id"]})
+        }
         "mcp.notice.queue" => {
             run_owner(w, "mcp.notice.create", notice_input()).await;
             due_event()
