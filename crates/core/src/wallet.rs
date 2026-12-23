@@ -1042,6 +1042,7 @@ impl PriceList {
             amount("prompt_per_1k_rial", m.prompt_per_1k_rial)?;
             amount("completion_per_1k_rial", m.completion_per_1k_rial)?;
         }
+        let mut features = std::collections::BTreeSet::new();
         for u in &self.units {
             anyhow::ensure!(
                 !u.capability.trim().is_empty() && !u.unit.trim().is_empty(),
@@ -1054,6 +1055,11 @@ impl PriceList {
                 "units: {}: a feature is sold for a unit of 30d or 365d, not {:?}",
                 u.capability,
                 u.unit
+            );
+            anyhow::ensure!(
+                !u.capability.starts_with("feature:") || features.insert(&u.capability),
+                "units: {}: one period per feature",
+                u.capability
             );
         }
         Ok(())

@@ -819,6 +819,12 @@ async fn wallet_command(command: WalletCommand) -> anyhow::Result<()> {
                 .with_context(|| format!("reading {}", file.display()))?;
             let prices: wallet::PriceList = toml::from_str(&text)
                 .map_err(|e| anyhow::anyhow!("parsing {}: {}", file.display(), e.message()))?;
+            // Refused here rather than at the site's next start.
+            let mut modules: Vec<Box<dyn karb_core::module::Module>> =
+                vec![Box::new(karb_core::site::SiteModule)];
+            modules.extend(karb_modules::all());
+            let sold = karb_core::module::module_features(&modules)?;
+            karb_core::entitlement::check_sold(&prices, &sold)?;
             wallet::set_prices(&wallet::WalletCtx::new(&pool, &ctx), &prices)
                 .await
                 .map_err(|e| anyhow::anyhow!("{e}"))?;
