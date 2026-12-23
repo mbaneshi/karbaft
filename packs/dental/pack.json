@@ -172,85 +172,14 @@
                         "variant": "lead"
                       },
                       {
-                        "id": "t5",
-                        "type": "stack",
-                        "props": {},
-                        "style": {
-                          "direction": "row",
-                          "gap": "s",
-                          "enter": "rise"
+                        "id": "facts",
+                        "type": "text",
+                        "props": {
+                          "markdown": "**کجا** {{address|خیابان نمونه، ساختمان پزشکان نمونه، طبقهٔ ۲ (نشانی نمونه)}}\n\n**کی** {{hours|شنبه تا چهارشنبه ۹ تا ۱۳ و ۱۶ تا ۲۰ (نمونه)}}\n\n**چطور** نوبت را آنلاین بگیرید."
                         },
-                        "children": [
-                          {
-                            "id": "t3",
-                            "type": "paragraph",
-                            "props": {
-                              "text": "کجا"
-                            },
-                            "variant": "strong"
-                          },
-                          {
-                            "id": "t4",
-                            "type": "paragraph",
-                            "props": {
-                              "text": "{{address|خیابان نمونه، ساختمان پزشکان نمونه، طبقهٔ ۲ (نشانی نمونه)}}"
-                            }
-                          }
-                        ]
-                      },
-                      {
-                        "id": "t8",
-                        "type": "stack",
-                        "props": {},
                         "style": {
-                          "direction": "row",
-                          "gap": "s",
                           "enter": "rise"
-                        },
-                        "children": [
-                          {
-                            "id": "t6",
-                            "type": "paragraph",
-                            "props": {
-                              "text": "کی"
-                            },
-                            "variant": "strong"
-                          },
-                          {
-                            "id": "t7",
-                            "type": "paragraph",
-                            "props": {
-                              "text": "{{hours|شنبه تا چهارشنبه ۹ تا ۱۳ و ۱۶ تا ۲۰ (نمونه)}}"
-                            }
-                          }
-                        ]
-                      },
-                      {
-                        "id": "t11",
-                        "type": "stack",
-                        "props": {},
-                        "style": {
-                          "direction": "row",
-                          "gap": "s",
-                          "enter": "rise"
-                        },
-                        "children": [
-                          {
-                            "id": "t9",
-                            "type": "paragraph",
-                            "props": {
-                              "text": "چطور"
-                            },
-                            "variant": "strong"
-                          },
-                          {
-                            "id": "t10",
-                            "type": "paragraph",
-                            "props": {
-                              "text": "نوبت را آنلاین بگیرید."
-                            }
-                          }
-                        ]
+                        }
                       },
                       {
                         "id": "t14",
@@ -336,8 +265,8 @@
                     "id": "t21",
                     "type": "image",
                     "props": {
-                      "image_src": "media/route.png",
-                      "image_alt": "نقاشی نمادین یک مسیر"
+                      "image_src": "/static/drawings/room-tooth-still.svg",
+                      "image_alt": "نقاشی اتاق مطب"
                     },
                     "variant": "contained"
                   },
@@ -414,11 +343,19 @@
                 "children": [
                   {
                     "id": "t33",
-                    "type": "stack",
+                    "type": "grid",
                     "props": {},
                     "style": {
                       "gap": "s",
-                      "enter": "fade"
+                      "enter": "fade",
+                      "columns": {
+                        "base": "2",
+                        "tablet": "1"
+                      },
+                      "align": {
+                        "base": "center",
+                        "tablet": "stretch"
+                      }
                     },
                     "children": [
                       {
@@ -431,66 +368,102 @@
                         "variant": "contained"
                       },
                       {
-                        "id": "t31",
-                        "type": "paragraph",
-                        "props": {
-                          "text": "۱. نوبت می‌گیرید"
+                        "id": "step33-words",
+                        "type": "stack",
+                        "props": {},
+                        "style": {
+                          "gap": "xs"
                         },
-                        "variant": "strong"
-                      },
-                      {
-                        "id": "t32",
-                        "type": "paragraph",
-                        "props": {
-                          "text": "خدمت، پزشک و زمان را انتخاب کنید."
-                        },
-                        "variant": "muted"
+                        "children": [
+                          {
+                            "id": "t31",
+                            "type": "paragraph",
+                            "props": {
+                              "text": "۱. نوبت می‌گیرید"
+                            },
+                            "variant": "strong"
+                          },
+                          {
+                            "id": "t32",
+                            "type": "paragraph",
+                            "props": {
+                              "text": "خدمت، پزشک و زمان را انتخاب کنید."
+                            },
+                            "variant": "muted"
+                          }
+                        ]
                       }
                     ]
                   },
                   {
                     "id": "t37",
-                    "type": "stack",
+                    "type": "grid",
                     "props": {},
                     "style": {
                       "gap": "s",
-                      "enter": "fade"
+                      "enter": "fade",
+                      "columns": {
+                        "base": "2",
+                        "tablet": "1"
+                      },
+                      "align": {
+                        "base": "center",
+                        "tablet": "stretch"
+                      }
                     },
                     "children": [
                       {
                         "id": "t34",
                         "type": "image",
                         "props": {
-                          "image_src": "/static/drawings/visit-2-still.svg",
+                          "image_src": "media/visit-2.webp",
                           "image_alt": "نوبت ثبت می‌شود"
                         },
                         "variant": "contained"
                       },
                       {
-                        "id": "t35",
-                        "type": "paragraph",
-                        "props": {
-                          "text": "۲. نوبت ثبت می‌شود"
+                        "id": "step37-words",
+                        "type": "stack",
+                        "props": {},
+                        "style": {
+                          "gap": "xs"
                         },
-                        "variant": "strong"
-                      },
-                      {
-                        "id": "t36",
-                        "type": "paragraph",
-                        "props": {
-                          "text": "اگر نتوانستید بیایید، به مطب خبر بدهید."
-                        },
-                        "variant": "muted"
+                        "children": [
+                          {
+                            "id": "t35",
+                            "type": "paragraph",
+                            "props": {
+                              "text": "۲. نوبت ثبت می‌شود"
+                            },
+                            "variant": "strong"
+                          },
+                          {
+                            "id": "t36",
+                            "type": "paragraph",
+                            "props": {
+                              "text": "اگر نتوانستید بیایید، به مطب خبر بدهید."
+                            },
+                            "variant": "muted"
+                          }
+                        ]
                       }
                     ]
                   },
                   {
                     "id": "t41",
-                    "type": "stack",
+                    "type": "grid",
                     "props": {},
                     "style": {
                       "gap": "s",
-                      "enter": "fade"
+                      "enter": "fade",
+                      "columns": {
+                        "base": "2",
+                        "tablet": "1"
+                      },
+                      "align": {
+                        "base": "center",
+                        "tablet": "stretch"
+                      }
                     },
                     "children": [
                       {
@@ -503,30 +476,48 @@
                         "variant": "contained"
                       },
                       {
-                        "id": "t39",
-                        "type": "paragraph",
-                        "props": {
-                          "text": "۳. به مطب می‌رسید"
+                        "id": "step41-words",
+                        "type": "stack",
+                        "props": {},
+                        "style": {
+                          "gap": "xs"
                         },
-                        "variant": "strong"
-                      },
-                      {
-                        "id": "t40",
-                        "type": "paragraph",
-                        "props": {
-                          "text": "عکس دندان قبلی را، اگر دارید، همراه بیاورید."
-                        },
-                        "variant": "muted"
+                        "children": [
+                          {
+                            "id": "t39",
+                            "type": "paragraph",
+                            "props": {
+                              "text": "۳. به مطب می‌رسید"
+                            },
+                            "variant": "strong"
+                          },
+                          {
+                            "id": "t40",
+                            "type": "paragraph",
+                            "props": {
+                              "text": "عکس دندان قبلی را، اگر دارید، همراه بیاورید."
+                            },
+                            "variant": "muted"
+                          }
+                        ]
                       }
                     ]
                   },
                   {
                     "id": "t45",
-                    "type": "stack",
+                    "type": "grid",
                     "props": {},
                     "style": {
                       "gap": "s",
-                      "enter": "fade"
+                      "enter": "fade",
+                      "columns": {
+                        "base": "2",
+                        "tablet": "1"
+                      },
+                      "align": {
+                        "base": "center",
+                        "tablet": "stretch"
+                      }
                     },
                     "children": [
                       {
@@ -539,30 +530,48 @@
                         "variant": "contained"
                       },
                       {
-                        "id": "t43",
-                        "type": "paragraph",
-                        "props": {
-                          "text": "۴. معاینه و گفت‌وگو"
+                        "id": "step45-words",
+                        "type": "stack",
+                        "props": {},
+                        "style": {
+                          "gap": "xs"
                         },
-                        "variant": "strong"
-                      },
-                      {
-                        "id": "t44",
-                        "type": "paragraph",
-                        "props": {
-                          "text": "دندان دیده می‌شود و دربارهٔ راه‌های درمان گفت‌وگو می‌کنید."
-                        },
-                        "variant": "muted"
+                        "children": [
+                          {
+                            "id": "t43",
+                            "type": "paragraph",
+                            "props": {
+                              "text": "۴. معاینه و گفت‌وگو"
+                            },
+                            "variant": "strong"
+                          },
+                          {
+                            "id": "t44",
+                            "type": "paragraph",
+                            "props": {
+                              "text": "دندان دیده می‌شود و دربارهٔ راه‌های درمان گفت‌وگو می‌کنید."
+                            },
+                            "variant": "muted"
+                          }
+                        ]
                       }
                     ]
                   },
                   {
                     "id": "t49",
-                    "type": "stack",
+                    "type": "grid",
                     "props": {},
                     "style": {
                       "gap": "s",
-                      "enter": "fade"
+                      "enter": "fade",
+                      "columns": {
+                        "base": "2",
+                        "tablet": "1"
+                      },
+                      "align": {
+                        "base": "center",
+                        "tablet": "stretch"
+                      }
                     },
                     "children": [
                       {
@@ -575,20 +584,30 @@
                         "variant": "contained"
                       },
                       {
-                        "id": "t47",
-                        "type": "paragraph",
-                        "props": {
-                          "text": "۵. برنامهٔ درمان و مراقبت"
+                        "id": "step49-words",
+                        "type": "stack",
+                        "props": {},
+                        "style": {
+                          "gap": "xs"
                         },
-                        "variant": "strong"
-                      },
-                      {
-                        "id": "t48",
-                        "type": "paragraph",
-                        "props": {
-                          "text": "قدم بعد و مراقبت در خانه را با پزشک مرور کنید."
-                        },
-                        "variant": "muted"
+                        "children": [
+                          {
+                            "id": "t47",
+                            "type": "paragraph",
+                            "props": {
+                              "text": "۵. برنامهٔ درمان و مراقبت"
+                            },
+                            "variant": "strong"
+                          },
+                          {
+                            "id": "t48",
+                            "type": "paragraph",
+                            "props": {
+                              "text": "قدم بعد و مراقبت در خانه را با پزشک مرور کنید."
+                            },
+                            "variant": "muted"
+                          }
+                        ]
                       }
                     ]
                   }
