@@ -728,6 +728,7 @@ async fn build_parts(
     let brand = crate::brand::Brand::of_folder(&config.data_dir)?
         .unwrap_or_else(crate::brand::Brand::built_in);
     crate::brand::install(brand);
+    karb_modules::install_brand_name(crate::brand::current().in_texts("fa"));
     // The page blocks every site has, before any page or module block is read.
     karb_modules::install_catalogue();
     let pool = db::open(&config.data_dir).await?;

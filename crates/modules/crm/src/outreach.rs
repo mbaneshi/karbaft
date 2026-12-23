@@ -1361,13 +1361,13 @@ mod tests {
     #[test]
     fn fill_refuses_unknown_and_missing() {
         let s = OutreachSettings {
-            link_base: "https://karbaft.ir/".into(),
+            link_base: "https://example.ir/".into(),
             ..OutreachSettings::default()
         };
         let opp = json!({"demo_tag": "abcdef012345"});
         assert_eq!(
             fill("{business}: {demo_link}", "ک", &opp, &s, None).as_deref(),
-            Ok("ک: https://karbaft.ir/d/abcdef012345")
+            Ok("ک: https://example.ir/d/abcdef012345")
         );
         assert_eq!(
             fill("{name}", "ک", &opp, &s, None),

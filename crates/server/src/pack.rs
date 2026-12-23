@@ -333,7 +333,8 @@ pub fn names() -> Vec<&'static str> {
 pub fn by_name(name: &str) -> Option<Pack> {
     let (_, text) = PACKS.iter().find(|(n, _)| *n == name)?;
     refuse_unread_style(text).expect("built-in pack styles read");
-    Some(serde_json::from_str(text).expect("built-in pack parses"))
+    let text = crate::brand::current().fill(text, "fa");
+    Some(serde_json::from_str(&text).expect("built-in pack parses"))
 }
 
 /// The system actor with a one-off grant of exactly what seeding needs.
@@ -1974,6 +1975,7 @@ pub fn from_path(path: &Path) -> anyhow::Result<Pack> {
     let text =
         std::fs::read_to_string(&file).with_context(|| format!("reading {}", file.display()))?;
     refuse_unread_style(&text).with_context(|| format!("checking {}", file.display()))?;
+    let text = crate::brand::current().fill(&text, "fa");
     let mut pack: Pack =
         serde_json::from_str(&text).with_context(|| format!("parsing {}", file.display()))?;
     pack.dir = file.parent().map(Path::to_path_buf);

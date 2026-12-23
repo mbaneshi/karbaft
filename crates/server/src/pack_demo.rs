@@ -151,6 +151,7 @@ impl Demo {
         }
         let text = std::fs::read_to_string(&file)
             .with_context(|| format!("reading {}", file.display()))?;
+        let text = crate::brand::current().fill(&text, "fa");
         let demo: Demo =
             serde_json::from_str(&text).with_context(|| format!("parsing {}", file.display()))?;
         demo.check_made_up()
@@ -168,7 +169,8 @@ impl Demo {
                 .iter()
                 .find(|(id, _)| *id == pack.id)
                 .map(|(id, text)| {
-                    let demo: Demo = serde_json::from_str(text)
+                    let text = crate::brand::current().fill(text, "fa");
+                    let demo: Demo = serde_json::from_str(&text)
                         .with_context(|| format!("parsing the built-in demo rows of {id}"))?;
                     demo.check_made_up()?;
                     Ok(demo)

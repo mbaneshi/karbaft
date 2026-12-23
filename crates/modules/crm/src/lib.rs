@@ -931,7 +931,7 @@ pub struct OutreachSettings {
     #[schemars(range(min = 0, max = 365), extend("x-label" = "فاصلهٔ تماس مجدد (روز)"))]
     pub recontact_days: u32,
     #[serde(default)]
-    #[schemars(length(max = 300), extend("x-label" = "نشانی پایهٔ سایت", "x-widget" = "text", "x-hint" = "مثلاً https://karbaft.ir؛ خالی: پیام دارای پیوند تأیید نمی‌شود."))]
+    #[schemars(length(max = 300), extend("x-label" = "نشانی پایهٔ سایت", "x-widget" = "text", "x-hint" = "مثلاً https://example.ir؛ خالی: پیام دارای پیوند تأیید نمی‌شود."))]
     pub link_base: String,
     #[serde(default)]
     #[schemars(extend("x-label" = "ضربان پیگیری", "x-hint" = "روشن: پیگیری‌ها خودکار پیش‌نویس می‌شوند؛ چیزی بدون تأیید شما فرستاده نمی‌شود."))]
@@ -1452,7 +1452,7 @@ impl Module for Crm {
 mod assess;
 mod channel;
 pub mod direct;
-mod first_contact;
+pub mod first_contact;
 mod guard;
 mod history;
 mod inbox;
