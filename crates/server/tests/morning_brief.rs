@@ -1,7 +1,9 @@
 //! The owner's morning brief (`karb_server::brief`): off by default, once a
 //! morning across restarts, at the hour in the site's zone, counts and links
 //! only.
-#![cfg(all(feature = "leads", feature = "shop", feature = "appointments"))]
+//!
+//! Runs on every build: a module that is compiled out has no rows seeded and
+//! no line expected.
 
 use async_trait::async_trait;
 use chrono::{DateTime, Timelike, Utc};
@@ -113,41 +115,65 @@ async fn row(state: &AppState, table: &str, id: &str, data: Value, created: &str
         .unwrap();
 }
 
-/// One unanswered lead (two days old), one new shop request, one booking today.
+/// One unanswered lead (two days old), one new shop request, one booking today,
+/// each only where its module is compiled in. A build with none of the three
+/// gets an inbox draft, so that something still waits.
 async fn waiting_work(state: &AppState) {
-    row(
-        state,
-        "appointments_provider",
-        "p1",
-        json!({"name": "دکتر", "active": true}),
-        "2026-12-01T04:00:00Z",
-    )
-    .await;
-    row(
-        state,
-        "leads_lead",
-        "l1",
-        json!({"name": NAME, "phone": PHONE, "status": "new"}),
-        "2026-12-21T04:00:00Z",
-    )
-    .await;
-    row(
-        state,
-        "shop_shop_request",
-        "r1",
-        json!({"name": NAME, "phone": PHONE, "status": "new"}),
-        "2026-12-23T01:00:00Z",
-    )
-    .await;
-    row(
-        state,
-        "appointments_booking",
-        "b1",
-        json!({"name": NAME, "mobile": PHONE, "status": "booked",
-               "provider": "p1", "local_date": "2026-12-23"}),
-        "2026-12-20T04:00:00Z",
-    )
-    .await;
+    if cfg!(feature = "appointments") {
+        row(
+            state,
+            "appointments_provider",
+            "p1",
+            json!({"name": "دکتر", "active": true}),
+            "2026-12-01T04:00:00Z",
+        )
+        .await;
+    }
+    if cfg!(feature = "leads") {
+        row(
+            state,
+            "leads_lead",
+            "l1",
+            json!({"name": NAME, "phone": PHONE, "status": "new"}),
+            "2026-12-21T04:00:00Z",
+        )
+        .await;
+    }
+    if cfg!(feature = "shop") {
+        row(
+            state,
+            "shop_shop_request",
+            "r1",
+            json!({"name": NAME, "phone": PHONE, "status": "new"}),
+            "2026-12-23T01:00:00Z",
+        )
+        .await;
+    }
+    if cfg!(feature = "appointments") {
+        row(
+            state,
+            "appointments_booking",
+            "b1",
+            json!({"name": NAME, "mobile": PHONE, "status": "booked",
+                   "provider": "p1", "local_date": "2026-12-23"}),
+            "2026-12-20T04:00:00Z",
+        )
+        .await;
+    }
+    if !cfg!(any(
+        feature = "leads",
+        feature = "shop",
+        feature = "appointments"
+    )) {
+        row(
+            state,
+            "crm_crm_outreach_draft",
+            "d0",
+            json!({"state": "draft"}),
+            "2026-12-22T04:00:00Z",
+        )
+        .await;
+    }
 }
 
 #[tokio::test]
@@ -195,9 +221,14 @@ async fn it_holds_counts_and_links_and_no_name_or_number() {
     let got = briefs(&state).await;
     assert_eq!(got.len(), 1);
     let text = &got[0];
-    assert!(text.contains("۱ درخواست بی‌پاسخ، قدیمی‌ترین ۲ روز"), "{text}");
-    assert!(text.contains("۱ درخواست خرید تازه"), "{text}");
-    assert!(text.contains("۱ نوبت امروز"), "{text}");
+    for (compiled, line) in [
+        (cfg!(feature = "leads"), "۱ درخواست بی‌پاسخ، قدیمی‌ترین ۲ روز"),
+        (cfg!(feature = "shop"), "۱ درخواست خرید تازه"),
+        (cfg!(feature = "appointments"), "۱ نوبت امروز"),
+    ] {
+        assert_eq!(text.contains(line), compiled, "{line}: {text}");
+    }
+    assert!(!text.contains("بخشی خوانده نشد"), "{text}");
     assert!(text.contains("admin/"), "{text}");
     assert!(!text.contains("مریم") && !text.contains("رضایی"), "{text}");
     assert!(
@@ -207,6 +238,7 @@ async fn it_holds_counts_and_links_and_no_name_or_number() {
     assert!(text.chars().count() <= MAX_CHARS, "{text}");
 }
 
+#[cfg(all(feature = "shop", feature = "appointments"))]
 #[tokio::test]
 async fn a_module_that_is_off_is_left_out() {
     let dir = tempfile::tempdir().unwrap();
@@ -439,7 +471,11 @@ async fn with_no_bale_the_sms_has_no_link_and_fits_two_parts() {
     let text = briefs(&state).await.remove(0);
     assert!(!text.contains("http") && !text.contains("admin"), "{text}");
     assert!(text.encode_utf16().count() <= SMS_MAX_UNITS, "{text}");
-    assert!(text.contains("نوبت امروز"), "{text}");
+    assert_eq!(
+        text.contains("نوبت امروز"),
+        cfg!(feature = "appointments"),
+        "{text}"
+    );
 }
 
 #[tokio::test]
@@ -496,7 +532,11 @@ async fn an_unreadable_part_says_so_and_costs_only_its_line() {
     send(&state, EIGHT).await;
     let text = briefs(&state).await.remove(0);
     assert!(text.contains("بخشی خوانده نشد"), "{text}");
-    assert!(text.contains("نوبت امروز"), "{text}");
+    assert_eq!(
+        text.contains("نوبت امروز"),
+        cfg!(feature = "appointments"),
+        "{text}"
+    );
     assert!(!text.contains("چیز تازه‌ای"), "{text}");
 }
 
@@ -515,6 +555,7 @@ async fn an_unreadable_inbox_on_an_empty_day_is_not_called_quiet() {
     assert!(!text.contains("چیز تازه‌ای"), "{text}");
 }
 
+#[cfg(all(feature = "leads", feature = "appointments"))]
 #[tokio::test]
 async fn each_number_is_what_its_screen_shows() {
     let dir = tempfile::tempdir().unwrap();
