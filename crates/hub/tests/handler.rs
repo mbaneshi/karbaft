@@ -394,6 +394,7 @@ async fn each_site_error_has_its_own_fixed_message() {
         SiteError::ConversationNotFound,
         SiteError::AiOff,
         SiteError::NoLocalModel,
+        SiteError::Paused,
         SiteError::Other,
     ];
     let mut got = Vec::new();

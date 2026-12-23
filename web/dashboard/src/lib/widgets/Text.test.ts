@@ -10,4 +10,9 @@ describe('Text', () => {
 		await fireEvent.blur(box);
 		expect(box).toHaveValue('Tasvir Banesh');
 	});
+
+	it("shows the field's hint (`x-hint`) and ties it to the box", () => {
+		render(Text, { id: 'f-slug', label: 'نشانی', field: { 'x-hint': 'حروف کوچک انگلیسی، رقم و خط تیره؛ مثلاً galaxy-a55' }, value: '' });
+		expect(screen.getByLabelText('نشانی')).toHaveAccessibleDescription('حروف کوچک انگلیسی، رقم و خط تیره؛ مثلاً galaxy-a55');
+	});
 });

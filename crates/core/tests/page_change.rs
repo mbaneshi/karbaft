@@ -1407,3 +1407,125 @@ fn the_operations_apply_to_a_view_tree_too() {
         one("/view/children/0/children/0/variant", "view.variant")
     );
 }
+
+// ---- Steps on a node (#670 package 1): size and the site's palette ----
+
+/// A heading, a paragraph, a button and a box holding a text.
+fn texts() -> Page {
+    karb_module_blocks::install();
+    page(&json!({"sections": [{"blocks": [
+        {"id": "h", "type": "heading", "props": {"text": "تیتر", "level": 2}},
+        {"id": "p", "type": "paragraph", "props": {"text": "متن"}},
+        {"id": "b", "type": "button", "props": {"label": "دکمه", "href": "/"}},
+        {"id": "bx", "type": "box", "props": {}, "children": [
+            {"id": "t", "type": "text", "props": {"markdown": "یک"}}]}]}]}))
+}
+
+fn layout_on() -> ApplyRules {
+    ApplyRules { layout: true }
+}
+
+#[test]
+fn a_size_is_set_and_cleared_by_a_style_op() {
+    let h = texts();
+    let style = |id: &str, style: Value| ops(json!([{"op": "style", "id": id, "style": style}]));
+    for id in ["h", "p", "b"] {
+        let big = apply_with(&h, &style(id, json!({"size": "2xl"})), None, layout_on()).unwrap();
+        let v = serde_json::to_value(&big).unwrap();
+        let i = ["h", "p", "b"].iter().position(|x| *x == id).unwrap();
+        assert_eq!(
+            v["doc"]["sections"][0]["blocks"][i]["style"],
+            json!({"size": "2xl"})
+        );
+        let back = apply_with(&big, &style(id, json!({"size": null})), None, layout_on()).unwrap();
+        assert_eq!(
+            serde_json::to_vec(&back).unwrap(),
+            serde_json::to_vec(&h).unwrap()
+        );
+    }
+    // A text block, a container and a section do not take it.
+    for id in ["t", "bx", "section-1"] {
+        let e = apply_with(&h, &style(id, json!({"size": "lg"})), None, layout_on());
+        assert_eq!(
+            codes(e.unwrap_err()),
+            one("/ops/0/style", "style.not_allowed"),
+            "{id}"
+        );
+    }
+}
+
+#[test]
+fn a_raw_size_is_refused() {
+    let h = texts();
+    for bad in [
+        json!("2rem"),
+        json!("32px"),
+        json!(2),
+        json!("3xl"),
+        json!({"base": "lg"}),
+    ] {
+        let op = ops(json!([{"op": "style", "id": "h", "style": {"size": bad}}]));
+        let e = apply_with(&h, &op, None, layout_on()).unwrap_err();
+        assert_eq!(codes(e), one("/ops/0/style", "style.value"), "{bad}");
+    }
+}
+
+#[test]
+fn a_palette_surface_is_set_and_cleared_by_a_style_op() {
+    let h = texts();
+    let style = |id: &str, style: Value| ops(json!([{"op": "style", "id": id, "style": style}]));
+    for (id, step) in [
+        ("section-1", "blend-2"),
+        ("bx", "tone-4"),
+        ("bx", "inverse"),
+    ] {
+        let on = apply_with(&h, &style(id, json!({"surface": step})), None, layout_on()).unwrap();
+        let v = serde_json::to_value(&on).unwrap();
+        let s = &v["doc"]["sections"][0];
+        if id == "bx" {
+            assert_eq!(s["blocks"][3]["style"], json!({"surface": step}));
+        } else {
+            assert_eq!(s["band"], json!(step));
+        }
+        let off = apply_with(&on, &style(id, json!({"surface": null})), None, layout_on()).unwrap();
+        assert_eq!(
+            serde_json::to_vec(&off).unwrap(),
+            serde_json::to_vec(&h).unwrap()
+        );
+    }
+    // A leaf paints no ground.
+    let e = apply_with(
+        &h,
+        &style("h", json!({"surface": "tone-1"})),
+        None,
+        layout_on(),
+    );
+    assert_eq!(
+        codes(e.unwrap_err()),
+        one("/ops/0/style", "style.not_allowed")
+    );
+}
+
+#[test]
+fn a_colour_is_never_a_style_value() {
+    let h = texts();
+    for bad in [
+        "#F2B84B",
+        "red",
+        "tone-7",
+        "blend-4",
+        "linear-gradient(#fff,#000)",
+        "var(--color-accent-default)",
+        "tone-1;background:red",
+    ] {
+        for id in ["section-1", "bx"] {
+            let op = ops(json!([{"op": "style", "id": id, "style": {"surface": bad}}]));
+            let e = apply_with(&h, &op, None, layout_on()).unwrap_err();
+            assert_eq!(
+                codes(e),
+                one("/ops/0/style", "style.value"),
+                "{bad} on {id}"
+            );
+        }
+    }
+}

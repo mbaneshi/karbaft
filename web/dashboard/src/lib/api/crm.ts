@@ -8,7 +8,7 @@ import { runCommand } from './commands';
 export const attachDemo = (opportunity: string, demoUrl: string) =>
 	runCommand<{ tag: string; link_path: string }>('crm.opportunity.attach_demo', { opportunity, demo_url: demoUrl });
 
-export type OutreachCheck = { ok: boolean; code?: string; recipient_masked: string | null; channel: string; version: number; body: string };
+export type OutreachCheck = { ok: boolean; code?: string; recipient_masked: string | null; channel: string; version: number; body: string; site?: string };
 /** A refusal is a normal result of approve, draft and mark_sent, not an error. */
 export type Refusable<T> = T | { refused: string };
 
@@ -42,13 +42,50 @@ export type OutreachSettings = {
 };
 export const setOutreachSettings = (patch: Partial<OutreachSettings>) => runCommand<Record<string, unknown>>('crm.outreach.settings_set', patch);
 
+/** One verified payment: money collected on a deal, without the voided ones. */
+export type Payment = {
+	id: number;
+	opportunity: string;
+	business: string;
+	amount_rial: number;
+	paid_on: string;
+	reference: string;
+	verified_by: string;
+	verified_at: string;
+};
+export type PaymentEvidence = { amount_rial: number; paid_on: string; reference: string };
+
+/** One recorded stage change; `from` is null when the deal was created. */
+export type StageChange = { opportunity: string; from: string | null; to: string; at: string; actor: string; actor_kind: string };
+/** The changes recorded since `since`; nothing before that date was recorded. */
+export const stageHistory = () => runCommand<{ since: string; changes: StageChange[] }>('crm.stage_history', {});
+
+export const listPayments = () => runCommand<{ payments: Payment[] }>('crm.payments', {});
+
 /**
- * `crm.opportunity.mark_won`: closes an open deal by hand. `value_rial` is
- * optional and in rials. A refusal (`already_closed`, `value_negative`) is a
- * normal result, not an error; an unknown id is an error.
+ * `crm.payment.record`: whoever runs it vouches for the money; an open deal
+ * moves to payment received. A refusal (`deal_lost`, `reference_used`, ...) is
+ * a normal result, not an error.
  */
-export const markWon = (opportunity: string, valueRial?: number) =>
-	runCommand<Refusable<{ stage: 'won'; won_at: string }>>('crm.opportunity.mark_won', {
-		opportunity,
-		...(valueRial === undefined ? {} : { value_rial: valueRial })
-	});
+export const recordPayment = (opportunity: string, evidence: PaymentEvidence) =>
+	runCommand<Refusable<{ recorded: true; stage: string }>>('crm.payment.record', { opportunity, ...evidence });
+
+export const voidPayment = (id: number, reason: string) =>
+	runCommand<Refusable<{ voided: true }>>('crm.payment.void', { id, reason });
+
+/** A person's choice of what to do next on a deal; "not suitable" needs a reason. */
+export const setNextStep = (opportunity: string, step: string, reason: string) =>
+	runCommand<Refusable<{ step: string }>>('crm.next_step.set', { opportunity, step, reason });
+
+export type ContactWay = 'phone' | 'bale' | 'sms' | 'in_person';
+
+/** The prepared first message of a deal; reads only, sends nothing. */
+export const prepareFirstContact = (opportunity: string) =>
+	runCommand<Refusable<{ text: string }>>('crm.first_contact.prepare', { opportunity });
+
+/** A person's record that they made the first contact. */
+export const markContacted = (opportunity: string, way: ContactWay, text: string, followUp: string) =>
+	runCommand<Refusable<{ next_follow_up: string }>>('crm.first_contact.sent', { opportunity, way, text, follow_up: followUp });
+
+/** Starting texts for the first contact, added as drafts to edit. */
+export const addStarterTexts = () => runCommand<{ added: number }>('crm.first_contact.starters', {});

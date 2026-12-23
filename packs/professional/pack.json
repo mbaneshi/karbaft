@@ -1,8 +1,10 @@
 {
   "id": "professional",
-  "version": 2,
+  "version": 3,
   "layout": true,
-  "modules": ["leads"],
+  "modules": [
+    "leads"
+  ],
   "theme": {
     "preset": "custom",
     "primary": "#1F3A5F",
@@ -15,31 +17,96 @@
     "derivation_version": 1
   },
   "brain": {
-    "name": "{{business_name|دفتر خدمات مهندسی}}",
-    "industry": "مهندسی و نقشه‌برداری",
+    "name": "{{business_name|دفتر مشاوره}}",
+    "industry": "مشاوره",
     "services": [
       {
-        "name": "نقشه‌برداری",
+        "name": "مشاورهٔ اولیه",
         "price": null,
-        "note": "برداشت دقیق زمین و ساختمان و تهیهٔ نقشه‌های UTM."
+        "note": "شنیدن مسئلهٔ شما و گفتن راه‌های پیش رو، به زبان ساده."
       },
       {
-        "name": "مشاوره ملکی",
+        "name": "بررسی وضعیت و گزارش",
         "price": null,
-        "note": "بررسی وضعیت حقوقی و فنی ملک پیش از خرید یا ساخت."
+        "note": "بررسی مدارک و شرایط و تحویل گزارش مکتوب."
       },
       {
-        "name": "پیگیری سند",
+        "name": "برنامهٔ کار",
         "price": null,
-        "note": "همراهی در مراحل اداری تا صدور سند."
+        "note": "برنامهٔ مرحله‌به‌مرحله با زمان و مسئول هر کار."
+      },
+      {
+        "name": "همراهی در اجرا",
+        "price": null,
+        "note": "جلسه‌های منظم تا کار طبق برنامه پیش برود."
+      },
+      {
+        "name": "آموزش تیم",
+        "price": null,
+        "note": "کارگاه کوتاه برای همکاران شما دربارهٔ همان موضوع."
+      },
+      {
+        "name": "بازبینی دوره‌ای",
+        "price": null,
+        "note": "مرور نتیجه‌ها و اصلاح برنامه هر چند ماه."
       }
     ],
-    "area": "{{city}}",
+    "area": "{{city|شهر شما}}",
     "hours": "",
     "tone": "رسمی و صمیمی، دقیق و قابل‌اعتماد",
-    "audience": "مالکان و سازندگان ملک",
+    "audience": "کسب‌وکارهای کوچک و خانواده‌ها",
     "faqs": []
   },
+  "phone": {
+    "fold_menu": true
+  },
+  "directions": [
+    {
+      "id": "warm",
+      "label": "گرم و صمیمی",
+      "about": "قهوه‌ای و سبز با خط مرکزی؛ آغاز صفحه وسط‌چین و خدمات به‌صورت فهرست.",
+      "theme": {
+        "preset": "custom",
+        "primary": "#5B4636",
+        "accent": "#2F7A62",
+        "look": "nature",
+        "type_pair": "markazi",
+        "roundness": "soft",
+        "density": "comfortable",
+        "motion": "subtle",
+        "derivation_version": 1
+      },
+      "variants": {
+        "home": {
+          "hero": "plain",
+          "home-services": "list",
+          "steps": "grid"
+        }
+      }
+    },
+    {
+      "id": "clear",
+      "label": "روشن و امروزی",
+      "about": "سبزآبی با خط استعداد؛ پرسش‌ها باز.",
+      "theme": {
+        "preset": "custom",
+        "primary": "#0F5C63",
+        "accent": "#D98A1F",
+        "look": "minimal",
+        "type_pair": "estedad",
+        "roundness": "round",
+        "density": "comfortable",
+        "motion": "subtle",
+        "derivation_version": 1
+      },
+      "variants": {
+        "home": {
+          "faq": "open",
+          "hours": "compact"
+        }
+      }
+    }
+  ],
   "pages": [
     {
       "slug": "home",
@@ -50,14 +117,101 @@
           {
             "blocks": [
               {
-                "id": "hero",
-                "type": "hero",
-                "props": {
-                  "title": "{{business_name|دفتر خدمات مهندسی}}",
-                  "subtitle": "مشاوره، نقشه‌برداری و پیگیری پرونده‌های ملکی {{city}}",
-                  "cta_label": "درخواست مشاوره",
-                  "cta_href": "#contact"
+                "id": "hero-box",
+                "type": "box",
+                "props": {},
+                "style": {
+                  "surface": "muted",
+                  "pad": "xl",
+                  "radius": "card"
                 },
+                "children": [
+                  {
+                    "id": "hero",
+                    "type": "hero",
+                    "props": {
+                      "title": "{{business_name|دفتر مشاوره}}",
+                      "subtitle": "مشاوره و برنامه‌ریزی برای کسب‌وکارها و خانواده‌ها در {{city|شهر شما}}",
+                      "cta_label": "درخواست مشاوره",
+                      "cta_href": "#contact"
+                    },
+                    "variant": "centered",
+                    "version": 2
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "spacing": "tight",
+            "blocks": [
+              {
+                "id": "promise",
+                "type": "cards",
+                "props": {
+                  "items": [
+                    {
+                      "title": "برآورد روشن پیش از شروع"
+                    },
+                    {
+                      "title": "زمان تحویل معلوم"
+                    },
+                    {
+                      "title": "پیگیری تا پایان پرونده"
+                    },
+                    {
+                      "title": "گزارش مکتوب هر مرحله"
+                    }
+                  ]
+                },
+                "variant": "strip"
+              }
+            ]
+          },
+          {
+            "band": "muted",
+            "blocks": [
+              {
+                "id": "home-services",
+                "type": "services",
+                "props": {
+                  "title": "خدمات ما",
+                  "intro": "قیمت‌ها حدودی و به تومان است.",
+                  "items": [
+                    {
+                      "name": "مشاورهٔ اولیه",
+                      "description": "شنیدن مسئلهٔ شما و گفتن راه‌های پیش رو، به زبان ساده.",
+                      "price": "از ۱ میلیون تومان"
+                    },
+                    {
+                      "name": "بررسی وضعیت و گزارش",
+                      "description": "بررسی مدارک و شرایط و تحویل گزارش مکتوب.",
+                      "price": "از ۴ میلیون تومان"
+                    },
+                    {
+                      "name": "برنامهٔ کار",
+                      "description": "برنامهٔ مرحله‌به‌مرحله با زمان و مسئول هر کار.",
+                      "price": "پس از بررسی"
+                    },
+                    {
+                      "name": "همراهی در اجرا",
+                      "description": "جلسه‌های منظم تا کار طبق برنامه پیش برود.",
+                      "price": "پس از بررسی"
+                    },
+                    {
+                      "name": "آموزش تیم",
+                      "description": "کارگاه کوتاه برای همکاران شما دربارهٔ همان موضوع.",
+                      "price": "از ۳ میلیون تومان"
+                    },
+                    {
+                      "name": "بازبینی دوره‌ای",
+                      "description": "مرور نتیجه‌ها و اصلاح برنامه هر چند ماه.",
+                      "price": "از ۲ میلیون تومان"
+                    }
+                  ],
+                  "note": "قیمت‌ها نمونه‌اند؛ برآورد دقیق پس از بررسی داده می‌شود."
+                },
+                "variant": "cards",
                 "version": 2
               }
             ]
@@ -65,63 +219,74 @@
           {
             "blocks": [
               {
-                "id": "services-row",
-                "type": "grid",
-                "props": {},
-                "style": {
-                  "tracks": "start_wide",
-                  "gap": "l",
-                  "align": "start"
+                "id": "steps",
+                "type": "cards",
+                "props": {
+                  "title": "کار چطور پیش می‌رود",
+                  "items": [
+                    {
+                      "title": "درخواست",
+                      "body": "فرم را پر کنید یا تماس بگیرید و مسئله‌تان را در چند جمله بگویید."
+                    },
+                    {
+                      "title": "بررسی و برآورد",
+                      "body": "مدارک را می‌بینیم و هزینه و زمان را پیش از شروع می‌گوییم."
+                    },
+                    {
+                      "title": "انجام کار",
+                      "body": "کار مرحله‌به‌مرحله انجام می‌شود و از هر مرحله خبر دارید."
+                    },
+                    {
+                      "title": "تحویل و پیگیری",
+                      "body": "نتیجه مکتوب تحویل می‌شود و برای پرسش‌های بعدی در دسترس هستیم."
+                    }
+                  ]
                 },
-                "children": [
-                  {
-                    "id": "services",
-                    "type": "cards",
-                    "props": {
-                      "title": "خدمات ما",
-                      "items": [
-                        {
-                          "title": "نقشه‌برداری",
-                          "body": "برداشت دقیق زمین و ساختمان و تهیهٔ نقشه‌های UTM."
-                        },
-                        {
-                          "title": "مشاوره ملکی",
-                          "body": "بررسی وضعیت حقوقی و فنی ملک پیش از خرید یا ساخت."
-                        },
-                        {
-                          "title": "پیگیری سند",
-                          "body": "همراهی در مراحل اداری تا صدور سند."
-                        }
-                      ]
-                    },
-                    "variant": "list",
-                    "version": 2
-                  },
-                  {
-                    "id": "about-box",
-                    "type": "box",
-                    "props": {},
-                    "style": {
-                      "surface": "muted",
-                      "pad": "l",
-                      "radius": "card"
-                    },
-                    "children": [
-                      {
-                        "id": "about",
-                        "type": "text",
-                        "props": {
-                          "markdown": "ما سال‌هاست در {{city}} کنار مالکان و سازندگان کار می‌کنیم. هر پرونده را با دقت و شفافیت تا پایان پیگیری می‌کنیم."
-                        },
-                        "variant": "lead"
-                      }
-                    ]
-                  }
-                ]
+                "variant": "list",
+                "version": 2
               }
             ]
           },
           {
+            "band": "muted",
+            "blocks": [
+              {
+                "id": "faq",
+                "type": "faq",
+                "props": {
+                  "title": "پرسش‌های متداول",
+                  "items": [
+                    {
+                      "question": "چطور وقت بگیرم؟",
+                      "answer": "فرم صفحهٔ «تماس» را پر کنید؛ با شما تماس می‌گیریم."
+                    },
+                    {
+                      "question": "مشاورهٔ اول هزینه دارد؟",
+                      "answer": "گفت‌وگوی اول کوتاه و برای آشنایی با کار شماست."
+                    },
+                    {
+                      "question": "چه مدارکی همراه بیاورم؟",
+                      "answer": "مدارک مربوط به کارتان و کارت ملی؛ فهرست دقیق را در تماس اول می‌گوییم."
+                    },
+                    {
+                      "question": "کار چقدر طول می‌کشد؟",
+                      "answer": "به نوع کار بستگی دارد؛ پیش از شروع، زمان را می‌گوییم."
+                    },
+                    {
+                      "question": "هزینه چطور حساب می‌شود؟",
+                      "answer": "پس از بررسی کار، برآورد را می‌گوییم و بدون توافق شما کاری شروع نمی‌شود."
+                    },
+                    {
+                      "question": "مشاورهٔ تلفنی یا آنلاین هم دارید؟",
+                      "answer": "بله؛ هنگام پر کردن فرم بنویسید کدام برایتان راحت‌تر است."
+                    }
+                  ]
+                }
+              }
+            ]
+          },
+          {
+            "band": "light",
             "blocks": [
               {
                 "id": "contact-box",
@@ -143,6 +308,76 @@
                     }
                   }
                 ]
+              }
+            ]
+          },
+          {
+            "blocks": [
+              {
+                "id": "where-row",
+                "type": "grid",
+                "props": {},
+                "style": {
+                  "columns": {
+                    "base": "1",
+                    "tablet": "2"
+                  },
+                  "gap": "l"
+                },
+                "children": [
+                  {
+                    "id": "address",
+                    "type": "contact",
+                    "props": {
+                      "title": "نشانی و تماس",
+                      "address": "{{address|خیابان نمونه، ساختمان نمونه، واحد ۵ (نشانی نمونه)}}",
+                      "phone": "{{phone?}}",
+                      "mobile": "{{mobile|0900-000-0000}}",
+                      "map_href": "{{map_link?}}"
+                    },
+                    "variant": "card"
+                  },
+                  {
+                    "id": "hours",
+                    "type": "hours",
+                    "props": {
+                      "title": "ساعت کاری",
+                      "rows": [
+                        {
+                          "days": "روزها و ساعت‌ها",
+                          "hours": "{{hours|شنبه تا چهارشنبه ۹ تا ۱۷ (نمونه)}}"
+                        }
+                      ],
+                      "note": "پنجشنبه‌ها فقط با هماهنگی قبلی."
+                    },
+                    "variant": "table"
+                  }
+                ]
+              },
+              {
+                "id": "call",
+                "type": "actions",
+                "props": {
+                  "title": "تماس با دفتر",
+                  "buttons": [
+                    {
+                      "label": "تماس",
+                      "kind": "call",
+                      "href": "tel:{{mobile_tel|+989000000000}}"
+                    },
+                    {
+                      "label": "پیامک",
+                      "kind": "sms",
+                      "href": "sms:{{mobile_tel|+989000000000}}"
+                    },
+                    {
+                      "label": "درخواست مشاوره",
+                      "kind": "link",
+                      "href": "/contact"
+                    }
+                  ]
+                },
+                "variant": "band"
               }
             ]
           }
@@ -161,7 +396,7 @@
                 "id": "about",
                 "type": "text",
                 "props": {
-                  "markdown": "## درباره {{business_name|ما}}\n\n{{business_name|این دفتر}} در {{city|شهر شما}} خدمات مهندسی، نقشه‌برداری و مشاوره ملکی ارائه می‌دهد. این متن را از پیشخوان به معرفی دفتر خودتان تغییر دهید."
+                  "markdown": "## درباره {{business_name|ما}}\n\n{{business_name|این دفتر}} در {{city|شهر شما}} خدمات مشاوره و برنامه‌ریزی ارائه می‌دهد. این متن را از پیشخوان به معرفی دفتر خودتان تغییر دهید."
                 }
               }
             ]
@@ -178,6 +413,52 @@
           {
             "blocks": [
               {
+                "id": "contact-row",
+                "type": "grid",
+                "props": {},
+                "style": {
+                  "columns": {
+                    "base": "1",
+                    "tablet": "2"
+                  },
+                  "gap": "l"
+                },
+                "children": [
+                  {
+                    "id": "address",
+                    "type": "contact",
+                    "props": {
+                      "title": "نشانی و تماس",
+                      "address": "{{address|خیابان نمونه، ساختمان نمونه، واحد ۵ (نشانی نمونه)}}",
+                      "phone": "{{phone?}}",
+                      "mobile": "{{mobile|0900-000-0000}}",
+                      "map_href": "{{map_link?}}"
+                    },
+                    "variant": "card"
+                  },
+                  {
+                    "id": "hours",
+                    "type": "hours",
+                    "props": {
+                      "title": "ساعت کاری",
+                      "rows": [
+                        {
+                          "days": "روزها و ساعت‌ها",
+                          "hours": "{{hours|شنبه تا چهارشنبه ۹ تا ۱۷ (نمونه)}}"
+                        }
+                      ],
+                      "note": "پنجشنبه‌ها فقط با هماهنگی قبلی."
+                    },
+                    "variant": "table"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "band": "light",
+            "blocks": [
+              {
                 "id": "contact-box",
                 "type": "box",
                 "props": {},
@@ -191,11 +472,11 @@
                     "id": "intro",
                     "type": "text",
                     "props": {
-                      "markdown": "برای گفت‌وگو با {{business_name|ما}} فرم زیر را پر کنید؛ به‌زودی با شما تماس می‌گیریم."
+                      "markdown": "کارتان را در چند خط بنویسید؛ با شما تماس می‌گیریم."
                     }
                   },
                   {
-                    "id": "contact",
+                    "id": "form",
                     "type": "form",
                     "props": {
                       "title": "درخواست مشاوره",
@@ -204,6 +485,53 @@
                     }
                   }
                 ]
+              }
+            ]
+          },
+          {
+            "blocks": [
+              {
+                "id": "instagram",
+                "type": "actions",
+                "props": {
+                  "buttons": [
+                    {
+                      "label": "اینستاگرام",
+                      "kind": "link",
+                      "href": "{{instagram|#}}"
+                    }
+                  ]
+                },
+                "variant": "inline"
+              }
+            ]
+          },
+          {
+            "blocks": [
+              {
+                "id": "call",
+                "type": "actions",
+                "props": {
+                  "title": "تماس با دفتر",
+                  "buttons": [
+                    {
+                      "label": "تماس",
+                      "kind": "call",
+                      "href": "tel:{{mobile_tel|+989000000000}}"
+                    },
+                    {
+                      "label": "پیامک",
+                      "kind": "sms",
+                      "href": "sms:{{mobile_tel|+989000000000}}"
+                    },
+                    {
+                      "label": "درخواست مشاوره",
+                      "kind": "link",
+                      "href": "/contact"
+                    }
+                  ]
+                },
+                "variant": "band"
               }
             ]
           }
@@ -237,7 +565,8 @@
       "title": "خوش آمدید",
       "published": true,
       "published_at": null,
-      "body": "به وب‌سایت {{business_name|دفتر}} خوش آمدید.\n\nدر این بخش خبرها و نکته‌های کاربردی دربارهٔ نقشه‌برداری و امور ملکی را می‌نویسیم."
+      "body": "به وب‌سایت {{business_name|دفتر}} خوش آمدید.\n\nدر این بخش خبرها و نکته‌های کاربردی را می‌نویسیم."
     }
-  ]
+  ],
+  "seed": []
 }

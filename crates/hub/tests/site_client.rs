@@ -148,6 +148,16 @@ async fn chat_sends_conversation_id_and_review_fields_parse() {
 }
 
 #[tokio::test]
+async fn agent_paused_has_its_own_message() {
+    let got = chat_err(503, r#"{"code":"agent.paused"}"#).await;
+    assert_eq!(got, SiteError::Paused);
+    assert_ne!(
+        karb_hub::texts::site_error(got),
+        karb_hub::texts::site_error(SiteError::Unavailable)
+    );
+}
+
+#[tokio::test]
 async fn chat_status_mapping() {
     assert_eq!(chat_err(401, "{}").await, SiteError::LinkRevoked);
     assert_eq!(

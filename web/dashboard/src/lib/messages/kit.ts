@@ -20,6 +20,8 @@ export const KIT = bilingual({
 	retry: 'تلاش دوباره',
 	errorTitle: 'مشکلی پیش آمد',
 	emptyTitle: 'چیزی اینجا نیست',
+	/** In place of a card's photo when it has none. */
+	noPhoto: 'بدون عکس',
 	notifications: 'اعلان‌ها',
 	increase: 'افزایش',
 	decrease: 'کاهش',

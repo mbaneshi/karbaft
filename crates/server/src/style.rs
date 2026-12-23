@@ -7,11 +7,13 @@
 //! a transition, both gated by `prefers-reduced-motion:no-preference`, and
 //! nothing at all is emitted when the site's motion base step is zero.
 
-use karb_core::site::{Band, Style};
+use karb_core::site::theme::ThemeSettings;
+use karb_core::site::{Band, Section, Style, Surface};
 use karb_core::theme::scale::{
     Align, Columns, Css, Direction, Enter, HeightStep, Hover, Justify, RadiusStep, Responsive,
-    Scales, Screen, Scrim, SpaceStep, Tracks,
+    Scales, Screen, Scrim, SizeStep, SpaceStep, Tracks,
 };
+use karb_core::theme::{css_name, palette};
 use std::collections::BTreeSet;
 
 /// One layout key at one screen: `(key, screen, step)`; `screen` is "" for
@@ -30,7 +32,7 @@ pub fn layout_steps(st: &Style) -> Vec<LayoutStep> {
     }
     let one = |s: Option<&'static str>| s.map(|s| vec![("", s)]).unwrap_or_default();
     let keys = [
-        ("surface", one(st.surface.map(Band::name))),
+        ("surface", one(st.surface.map(Surface::name))),
         ("gap", one(st.gap.map(SpaceStep::name))),
         ("direction", by(st.direction, Direction::name)),
         ("columns", by(st.columns, Columns::name)),
@@ -49,7 +51,8 @@ pub fn layout_steps(st: &Style) -> Vec<LayoutStep> {
 }
 
 /// A page block's own keys with the step each names, in form order:
-/// `space_after`, `hide_below`, `hide_from` (3b), then `enter`, `hover` (6a).
+/// `space_after`, `hide_below`, `hide_from` (3b), then `enter`, `hover`
+/// (6a), then `size` (#670 package 1).
 pub fn block_steps(st: &Style) -> Vec<(&'static str, &'static str)> {
     let keys = [
         ("space_after", st.space_after.map(SpaceStep::name)),
@@ -57,6 +60,7 @@ pub fn block_steps(st: &Style) -> Vec<(&'static str, &'static str)> {
         ("hide_from", st.hide_from.map(Screen::name)),
         ("enter", st.enter.map(Enter::name)),
         ("hover", st.hover.map(Hover::name)),
+        ("size", st.size.map(SizeStep::name)),
     ];
     keys.into_iter()
         .filter_map(|(k, step)| step.map(|s| (k, s)))
@@ -149,6 +153,8 @@ pub enum StyleUse<'a> {
     /// The base rule of a primitive the page uses (`backdrop`: a box's
     /// background image), once.
     Primitive { type_: &'static str },
+    /// A compact form standing inside a container, once per page.
+    CompactFormInColumn,
 }
 
 /// The base rules of a primitive the page uses.
@@ -162,6 +168,34 @@ fn primitive(type_: &str) -> &'static [&'static str] {
         "grid" => &[
             RESET,
             ".l-grid{display:grid;grid-template-columns:minmax(0,1fr);gap:var(--space-gap-stack)}",
+        ],
+        "rail" => &[
+            RESET,
+            ".l-rail{display:grid;grid-auto-flow:column;grid-auto-columns:min(80%,18rem);gap:var(--space-gap-stack);overflow-x:auto;overscroll-behavior-x:contain;scroll-snap-type:inline mandatory;padding-block-end:var(--space-gap-inline)}",
+            ".l-rail>.block{min-inline-size:0;scroll-snap-align:start}",
+            // Each arrow is named for a screen reader in the page's language.
+            ".l-rail::scroll-button(inline-start){content:\"‹\" / \"قبلی\"}",
+            ".l-rail::scroll-button(inline-end){content:\"›\" / \"بعدی\"}",
+            // Right to left the start is on the right: the arrows swap.
+            ".l-rail:dir(rtl)::scroll-button(inline-start){content:\"›\" / \"قبلی\"}",
+            ".l-rail:dir(rtl)::scroll-button(inline-end){content:\"‹\" / \"بعدی\"}",
+            ".l-rail:lang(ar)::scroll-button(inline-start){content:\"›\" / \"السابق\"}",
+            ".l-rail:lang(ar)::scroll-button(inline-end){content:\"‹\" / \"التالي\"}",
+            ".l-rail:lang(en)::scroll-button(inline-start){content:\"‹\" / \"Previous\"}",
+            ".l-rail:lang(en)::scroll-button(inline-end){content:\"›\" / \"Next\"}",
+            // The buttons are boxes beside the row: inside a stack, a box or a
+            // grid they would take places of their own, so only a rail that
+            // stands directly in a section has them. A nested one still swipes.
+            ".l>.block.l-rail::scroll-button(*){content:none}",
+            // The row clips its overflow: a tile that takes focus itself draws
+            // its ring inside.
+            ".l-rail>.block:focus-visible{outline-offset:-3px}",
+            ".l-rail::scroll-button(*){min-inline-size:var(--size-touch);min-block-size:var(--size-touch);padding:0;border:1px solid var(--color-border-strong);border-radius:var(--radius-pill);background:var(--color-surface-raised);color:var(--color-text-default);box-shadow:none;font-size:var(--font-size-lg)}",
+            ".l-rail::scroll-button(*):disabled{opacity:.4}",
+            // The buttons follow the row: the block gap moves to after them.
+            // One tile is never a row to page through.
+            ".l-rail:not(:has(>:nth-child(2)))::scroll-button(*){content:none}",
+            "@supports selector(::scroll-button(*)){section>.block.l-rail{margin-block-end:var(--space-gap-inline)}.l-rail::scroll-button(*){margin-block-end:var(--space-gap-section)}}",
         ],
         "box" => &[
             RESET,
@@ -190,6 +224,15 @@ fn primitive(type_: &str) -> &'static [&'static str] {
             ".btn-brand>.btn-brand-face{display:flex;flex:1;align-items:center;justify-content:center;padding-inline:1.4rem;border-radius:inherit;background:var(--brand-button-fill,var(--color-surface-page));color:var(--brand-button-text,var(--color-text-default))}",
             "[data-band='brand']:not(.btn-brand-face){--brand-button-fill:var(--color-text-default);--brand-button-text:var(--color-surface-page)}",
             "[data-band]:not([data-band='brand']){--brand-button-fill:initial;--brand-button-text:initial}",
+        ],
+        "drawing" => &[
+            ".drawing{display:block;inline-size:100%;max-block-size:80svh;stroke-linecap:round;stroke-linejoin:round}\
+.drawing .dr-line{stroke:var(--color-border-strong)}\
+.drawing .dr-ink{stroke:var(--color-text-default);fill:var(--color-text-default)}\
+.drawing .dr-accent{stroke:var(--color-accent-edge);fill:var(--color-accent-edge)}\
+.drawing .dr-soft{fill:var(--color-surface-raised)}\
+.drawing .dr-brand{stroke:var(--color-text-brand)}\
+.drawing [fill=\"none\"]{fill:none}.drawing [stroke=\"none\"]{stroke:none}",
         ],
         "backdrop" => &[".l-box[data-backdrop]{background-size:cover;background-position:center}"],
         _ => &[],
@@ -257,6 +300,28 @@ fn full_width(scales: &Scales, full: &str) -> String {
     )
 }
 
+/// A rail that runs to both edges of the screen: only directly in a section
+/// (inside a box it already runs under the box's own room). Its first and
+/// last tile still start and end on the page's gutter, measured from `main`,
+/// so a scrollbar cannot make the page scroll sideways.
+fn rail_bleed(scales: &Scales) -> [String; 4] {
+    let (page, narrow) = (scales.width.page.as_str(), scales.width.narrow.as_str());
+    let gutter =
+        format!("max(var(--space-inset-card),(100cqi - {page})/2 + var(--space-inset-card))");
+    let rail = "main>section>.l-rail[data-bleed]";
+    [
+        "main{container-type:inline-size}".to_owned(),
+        format!(
+            "{rail}{{--bleed:{gutter};--peek:var(--bleed);margin-inline:calc(-1 * var(--bleed));padding-inline:var(--bleed);scroll-padding-inline:var(--bleed)}}"
+        ),
+        format!(
+            "main>section[data-width=\"narrow\"]>.l-rail[data-bleed]{{--bleed:max({gutter},(100cqi - {narrow})/2)}}"
+        ),
+        // A full section has no margin of its own: the gutter is its blocks'.
+        "main>section[data-width=\"full\"]>.l-rail[data-bleed]{margin-inline:0}".to_owned(),
+    ]
+}
+
 /// The rules for exactly the uses given, deduplicated, section rules before
 /// block rules (a block's own spacing wins over its section's gap), with
 /// values from the site's scales; "" when there are none. An unknown key or
@@ -302,6 +367,18 @@ pub fn node_css(scales: &Scales, uses: &[StyleUse]) -> String {
                 "@media (min-width:{}){{{sel}{{display:none}}}}",
                 screen(step)?.as_str()
             ),
+            // A text node's size: a type step, the two large ones fluid and
+            // the site's own; an unbroken word wraps on a narrow screen.
+            "size" => {
+                let steps = &scales.type_.steps;
+                let value = match step {
+                    "sm" | "md" | "lg" | "xl" => format!("var(--font-size-{step})"),
+                    "2xl" => steps.xxl.as_str().to_owned(),
+                    "display" => steps.display.as_str().to_owned(),
+                    _ => return None,
+                };
+                format!("{sel}{{font-size:{value};overflow-wrap:anywhere}}")
+            }
             _ => return None,
         })
     };
@@ -345,11 +422,24 @@ pub fn node_css(scales: &Scales, uses: &[StyleUse]) -> String {
                 }
             }
             StyleUse::Nested { .. } => {}
+            StyleUse::Primitive {
+                type_: "rail_bleed",
+            } => {
+                // The page's measure moves to its sections (as with a full
+                // section), so that the row can reach past it to the screen.
+                sections.insert(full_width(scales, "section[data-width=\"full\"]"));
+                nested.extend(rail_bleed(scales));
+            }
             StyleUse::Primitive { type_ } => {
                 prims.extend(primitive(type_).iter().copied());
                 if type_ == "facts" {
                     tablet.insert(".facts-rows>div{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;column-gap:var(--space-gap-stack)}".to_owned());
                 }
+            }
+            // Its two columns share the form's width, however narrow the
+            // container's column is: an input never sizes them.
+            StyleUse::CompactFormInColumn => {
+                tablet.insert(".l .lead-compact{grid-template-columns:repeat(2,minmax(0,1fr))}.l .lead-compact input:not([type=checkbox]){box-sizing:border-box;inline-size:100%;min-inline-size:0}".to_owned());
             }
             StyleUse::Layout {
                 type_,
@@ -357,7 +447,7 @@ pub fn node_css(scales: &Scales, uses: &[StyleUse]) -> String {
                 screen,
                 step,
             } => {
-                if !["stack", "grid", "box"].contains(&type_) {
+                if !["stack", "grid", "box", "rail"].contains(&type_) {
                     continue;
                 }
                 let on = if ["gap", "align", "justify"].contains(&key) {
@@ -371,6 +461,22 @@ pub fn node_css(scales: &Scales, uses: &[StyleUse]) -> String {
                     (_, "desktop") => &mut desktop,
                     _ => &mut base,
                 };
+                // A rail's columns say how many are in view, with the start of the next.
+                if type_ == "rail" && key == "columns" {
+                    if matches!(step, "1" | "2" | "3" | "4" | "5" | "6") {
+                        group.insert(format!(
+                            "{sel}{{grid-auto-columns:calc((100% + var(--peek,0px) - {step} * var(--space-gap-stack)) / {step}.2)}}"
+                        ));
+                        // Tiles that all fit leave nothing to page through.
+                        if let Ok(n) = step.parse::<u8>() {
+                            group.insert(format!(
+                                "{sel}:not([data-bleed]):not(:has(>:nth-child({})))::scroll-button(*){{content:none}}",
+                                n + 1
+                            ));
+                        }
+                    }
+                    continue;
+                }
                 group.extend(layout_rules(scales, key, step, &sel).into_iter().flatten());
             }
         }
@@ -392,8 +498,151 @@ pub fn node_css(scales: &Scales, uses: &[StyleUse]) -> String {
         out.extend(frames);
         out.extend(enters);
         out.extend(hovers);
+        if uses.contains(&StyleUse::Primitive { type_: "drawing" }) {
+            out += &drawing_beats();
+            out += DRAWING_MOTION;
+        }
     }
     out
 }
 
+/// How a drawing draws itself: once, in beats of its pace, each element
+/// from its hidden state to its drawn one, so the resting state is the whole
+/// picture. A drawing that waits for view (`view`, or unset below the first
+/// section) follows the scroll, and undraws on the way back; a browser
+/// without view timelines shows it whole. Unset in the first section, it
+/// plays once on opening, like `load`.
+const DRAWING_MOTION: &str = "@keyframes karb-do-draw{from{stroke-dasharray:1;stroke-dashoffset:1;fill-opacity:0}to{stroke-dasharray:1;stroke-dashoffset:0}}\
+@keyframes karb-do-fade{from{opacity:0}}\
+@keyframes karb-do-rise{from{opacity:0;translate:0 12px}}\
+@keyframes karb-do-pop{from{opacity:0;scale:.6}}\
+@keyframes karb-do-swing{50%{rotate:8deg}}\
+@media (prefers-reduced-motion:no-preference){\
+.drawing [data-do]{transform-box:fill-box;transform-origin:center;animation-duration:calc(var(--for) * var(--beat));animation-delay:calc(var(--at) * var(--beat));animation-timing-function:ease-out;animation-fill-mode:backwards}\
+.drawing [data-do=\"draw\"]{animation-name:karb-do-draw}\
+.drawing [data-do=\"fade\"]{animation-name:karb-do-fade}\
+.drawing [data-do=\"rise\"]{animation-name:karb-do-rise}\
+.drawing [data-do=\"pop\"]{animation-name:karb-do-pop}\
+.drawing [data-do=\"swing\"]{animation-name:karb-do-swing}\
+@supports (animation-timeline:view()){.drawing[data-start=\"view\"] [data-do],main>section~section .drawing[data-start=\"auto\"] [data-do]{animation-timeline:view();animation-delay:0s;animation-duration:auto;animation-range:cover calc(var(--at) * 3.5%) cover calc((var(--at) + var(--for)) * 3.5%)}}\
+@supports not (animation-timeline:view()){.drawing[data-start=\"view\"] [data-do],main>section~section .drawing[data-start=\"auto\"] [data-do]{animation:none}}}";
+
+/// One beat at each pace, from the scales data: calm unless the drawing says
+/// brisk. Not tied to the site's `motion.base`.
+fn drawing_beats() -> String {
+    static BEATS: std::sync::LazyLock<String> = std::sync::LazyLock::new(|| {
+        let data: serde_json::Value =
+            serde_json::from_str(include_str!("../../../design/tokens/site-scales.json"))
+                .expect("site-scales.json is JSON");
+        let ms = |pace: &str| data["drawing_pace"][pace].as_u64().unwrap_or_default();
+        format!(
+            ".drawing{{--beat:{}ms}}.drawing[data-pace=\"brisk\"]{{--beat:{}ms}}",
+            ms("calm"),
+            ms("brisk")
+        )
+    });
+    BEATS.clone()
+}
+
 const MOTION_KEYS: [&str; 2] = karb_core::site::node::MOTION_STYLE;
+
+/// Where a band would show a stripe of the page's own surface, it does not.
+/// The band the page opens with starts directly under the header, and of two
+/// neighbours of one band the first gives up the room after it. A `light` band
+/// is the page's own colour, so it keeps both. Which section opens the page and
+/// which two are neighbours is worked out for each screen size, past the
+/// sections that size hides. "" for a page with neither.
+pub fn joins_css(scales: &Scales, sections: &[Section]) -> String {
+    let screens = &scales.screen;
+    let widths = [
+        screens.small.as_str(),
+        screens.tablet.as_str(),
+        screens.desktop.as_str(),
+    ];
+    let rank = |s: Screen| match s {
+        Screen::Small => 1,
+        Screen::Tablet => 2,
+        Screen::Desktop => 3,
+    };
+    // Range 0 is narrower than the small screen, range 3 the desktop and up.
+    let shown = |s: &Section, range: usize| {
+        s.hide_below.is_none_or(|b| range >= rank(b)) && s.hide_from.is_none_or(|f| range < rank(f))
+    };
+    let painted = |band: Option<Surface>| band.filter(|b| *b != Surface::Band(Band::Light));
+    let top = std::array::from_fn(|range| -> Option<bool> {
+        let first = sections.iter().find(|s| shown(s, range))?;
+        Some(painted(first.band).is_some())
+    });
+    let mut css = on_screens(&widths, top, "main{padding-block-start:0}");
+    for (i, s) in sections.iter().enumerate() {
+        let Some(band) = painted(s.band) else {
+            continue;
+        };
+        let joined = std::array::from_fn(|range| {
+            let next = sections[i + 1..].iter().find(|n| shown(n, range));
+            shown(s, range).then(|| next.is_some_and(|n| n.band == Some(band)))
+        });
+        let body = format!("main>section:nth-of-type({}){{margin-block-end:0}}", i + 1);
+        css += &on_screens(&widths, joined, &body);
+    }
+    css
+}
+
+/// `rule` for the screen ranges that want it: `Some(false)` must not have it,
+/// `None` (the rule's subject is hidden there) does not matter.
+fn on_screens(widths: &[&str; 3], wants: [Option<bool>; 4], rule: &str) -> String {
+    let mut css = String::new();
+    let mut from = 0;
+    for end in 0..=wants.len() {
+        if end < wants.len() && wants[end] != Some(false) {
+            continue;
+        }
+        if wants[from..end].contains(&Some(true)) {
+            let at_least = (from > 0).then(|| widths[from - 1]);
+            let below = (end < wants.len()).then(|| widths[end - 1]);
+            css += &match (at_least, below) {
+                (None, None) => rule.to_owned(),
+                (Some(a), None) => format!("@media (min-width:{a}){{{rule}}}"),
+                (None, Some(b)) => format!("@media not all and (min-width:{b}){{{rule}}}"),
+                (Some(a), Some(b)) => {
+                    format!("@media (min-width:{a}) and (not (min-width:{b})){{{rule}}}")
+                }
+            };
+        }
+        from = end + 1;
+    }
+    css
+}
+
+/// The schemes of the palette steps a page uses (#670 package 1), once per
+/// step, in step order: the twelve tokens under `[data-band='<step>']` (the
+/// same in light and dark: a site's colour is the site's), and for a blend
+/// its two colours as the background of a box and, for a section band, as
+/// the band that reaches both edges of the screen. Every colour is one the
+/// derivation wrote; a band of the theme's own four, a blend the site did
+/// not set and a step no text reads on write nothing. "" for a page that
+/// names no palette step.
+pub fn schemes_css(theme: &ThemeSettings, uses: &std::collections::BTreeSet<Surface>) -> String {
+    let Some(input) = theme.input() else {
+        return String::new();
+    };
+    let mut out = String::new();
+    for s in uses.iter().filter(|s| s.is_palette()) {
+        let Ok(Some(scheme)) = palette::scheme(&input, *s) else {
+            continue;
+        };
+        let name = s.name();
+        out += &format!("[data-band='{name}']{{");
+        for (k, v) in &scheme.tokens.colors {
+            out += &format!("{}:{v};", css_name(k));
+        }
+        out += "}";
+        if let Some((a, b)) = scheme.blend {
+            out += &format!(
+                "[data-band='{name}']{{background-image:linear-gradient({a},{b})}}\
+                 section.band[data-band='{name}']{{border-image:linear-gradient({a},{b}) fill 0 / / 0 100vw}}"
+            );
+        }
+    }
+    out
+}

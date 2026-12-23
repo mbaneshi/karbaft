@@ -52,6 +52,11 @@ pub struct Lead {
     pub status: LeadStatus,
 }
 
+/// The actor `karb pack apply --demo` creates sample rows as. The same text
+/// as `DEMO_ACTOR` in `crates/server/src/pack_demo.rs` and in
+/// `crates/modules/shop/src/request.rs`; change all three together.
+const DEMO_ACTOR: &str = "system:pack-demo";
+
 /// The Bale message for the owner.
 pub fn owner_text(data: &Value) -> String {
     let s = |k: &str| data[k].as_str().unwrap_or("").to_owned();
@@ -79,6 +84,10 @@ impl Entity for Lead {
         _id: &str,
         data: &Value,
     ) -> anyhow::Result<()> {
+        // Sample rows from a pack's demo file raise no owner notice.
+        if ctx.actor.sub == DEMO_ACTOR {
+            return Ok(());
+        }
         notify::owner(tx, ctx, &owner_text(data)).await?;
         Ok(())
     }

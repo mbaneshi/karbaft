@@ -24,7 +24,7 @@ pub struct Config {
     pub trusted_keys: Vec<String>,
     /// Verbs this host answers; anything else is 404. Default: the read
     /// verbs only (`ping`, `status`, `capabilities`); a lifecycle verb
-    /// (`provision`, `suspend`, `resume`) and `job` must be listed.
+    /// (`provision`, `suspend`, `resume`, `relink`) and `job` must be listed.
     #[serde(default = "default_allowed_verbs")]
     pub allowed_verbs: Vec<String>,
     /// argv prefix of the root wrapper; the verb (`status`) is appended.

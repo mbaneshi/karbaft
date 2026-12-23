@@ -5,7 +5,7 @@ vi.mock('$app/paths', () => ({ base: '/admin' }));
 vi.mock('$lib/api/site', async (orig) => ({ ...(await orig<typeof import('$lib/api/site')>()), siteInfo: vi.fn() }));
 vi.mock('$lib/api/auth', async (orig) => ({ ...(await orig<typeof import('$lib/api/auth')>()), me: vi.fn() }));
 vi.mock('$lib/api/inbox', () => ({ inbox: vi.fn() }));
-vi.mock('$lib/api/fleet', async (orig) => ({ ...(await orig<typeof import('$lib/api/fleet')>()), fleetStatus: vi.fn(), listSiteRequests: vi.fn() }));
+vi.mock('$lib/api/fleet', async (orig) => ({ ...(await orig<typeof import('$lib/api/fleet')>()), fleetStatus: vi.fn(), listSiteRequests: vi.fn(), siteAction: vi.fn() }));
 vi.mock('$lib/api/wallet', async (orig) => ({ ...(await orig<typeof import('$lib/api/wallet')>()), wallet: vi.fn() }));
 // What the site overview asks, so that it draws quietly when the home address chooses it.
 vi.mock('$lib/api/overview', () => ({ siteOverview: vi.fn() }));
@@ -159,10 +159,12 @@ describe('the home address', () => {
 			expect(regions[i - 1].compareDocumentPosition(regions[i]) & Node.DOCUMENT_POSITION_FOLLOWING, sections()[i].title).toBeTruthy();
 		}
 		expect(sections().map((s) => s.href)).toEqual(['/inbox', '/fleet', '/fleet/requests', '/usage']);
-		sections().forEach((s, i) => expect(within(regions[i]).getByRole('link')).toHaveAttribute('href', `/admin${s.href}`));
+		sections().forEach((s, i) => expect(within(regions[i]).getAllByRole('link')[0]).toHaveAttribute('href', `/admin${s.href}`));
 		expect(screen.getByRole('link', { name: HOME.siteStatus })).toHaveAttribute('href', '/admin/overview');
 		// each block holds what its route answered
 		expect(regions[0]).toHaveTextContent('یک پرسش تازه');
+		// a site request that waits for the yes is a decision too, one press away
+		expect(within(regions[0]).getByRole('link', { name: 'کلینیک لبخند' })).toHaveAttribute('href', '/admin/fleet/requests?request=r1');
 		expect(regions[1]).toHaveTextContent('lab.example.ir');
 		expect(regions[2]).toHaveTextContent('demo-lab');
 		expect(within(regions[3]).getAllByRole('article')).toHaveLength(3);
@@ -256,7 +258,8 @@ describe('the operator home reads for itself', () => {
 		// the second answer is what shows
 		const waiting = screen.getByRole('region', { name: sections()[0].title });
 		expect(waiting).not.toHaveTextContent('یک پرسش تازه');
-		expect(within(waiting).queryByRole('listitem')).toBeNull();
+		// only the site request still waits
+		expect(within(waiting).getAllByRole('listitem')).toHaveLength(1);
 	});
 
 	it('a read that fails leaves the other three drawn', async () => {
@@ -351,5 +354,42 @@ describe('the menu entries', () => {
 				expect(controlMenu(c, first)).toEqual([]);
 			}
 		}
+	});
+});
+
+describe('accepting a request from its row (#852)', () => {
+	const acceptButton = () => screen.queryByRole('button', { name: HOME.acceptNamed('demo-lab') });
+
+	it('asks first, then accepts and reads again', async () => {
+		as(true, [HOME_PERMISSION, 'fleet:accept']);
+		vi.mocked(fleet.siteAction).mockResolvedValue({ id: 'r1', job_id: 'j1' });
+		render(Home);
+		await operatorHome();
+		await fireEvent.click(acceptButton()!);
+		const dialog = await screen.findByRole('dialog', { name: HOME.acceptTitle });
+		expect(dialog).toHaveTextContent('demo-lab');
+		expect(fleet.siteAction).not.toHaveBeenCalled();
+		await fireEvent.click(within(dialog).getByRole('button', { name: HOME.acceptConfirm }));
+		await waitFor(() => expect(fleet.siteAction).toHaveBeenCalledWith('accept', 'r1'));
+		await waitFor(() => expect(fleet.listSiteRequests).toHaveBeenCalledTimes(2));
+	});
+
+	it('cancelling accepts nothing', async () => {
+		as(true, ['*:*']);
+		render(Home);
+		await operatorHome();
+		await fireEvent.click(acceptButton()!);
+		const dialog = await screen.findByRole('dialog', { name: HOME.acceptTitle });
+		await fireEvent.click(within(dialog).getByRole('button', { name: HOME.cancel }));
+		await settle();
+		expect(fleet.siteAction).not.toHaveBeenCalled();
+	});
+
+	it('a person without fleet:accept sees no action', async () => {
+		as(true, [HOME_PERMISSION, 'fleet_site_request:read']);
+		render(Home);
+		const regions = await operatorHome();
+		expect(regions[2]).toHaveTextContent('demo-lab');
+		expect(acceptButton()).toBeNull();
 	});
 });

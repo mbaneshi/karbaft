@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import brands from './brands.json' with { type: 'json' };
+import { settled } from './settled';
 
 /**
  * The eight industry packs at version 2 (UI primitives stage 5d-2, #670):
@@ -38,7 +39,7 @@ const VARS: Record<string, string> = { business_name: 'نمونهٔ کارباف
 async function upload(request: APIRequestContext, pack: string, file: string): Promise<string> {
 	const bytes = readFileSync(join(ROOT, 'packs', pack, 'media', file));
 	const start = await request.post(`${origin}/v1/storage/uploads`, {
-		data: { kind: 'media', filename: file, content_type: 'image/webp', size_bytes: bytes.length }
+		data: { kind: 'media', filename: file, content_type: file.endsWith('.jpg') ? 'image/jpeg' : 'image/webp', size_bytes: bytes.length }
 	});
 	expect(start.status(), `${pack}/${file}: ${await start.text()}`).toBe(201);
 	const plan = (await start.json()) as { file: { id: string }; part_size: number; parts: { url: string; headers: [string, string][] }[] };
@@ -134,7 +135,10 @@ for (const mode of ['light', 'dark'] as const)
 				// the variant with a picture holds both).
 				expect(await page.locator('main #hero-panel, main #hero-words').count(), `${pack}: the hero twin`).toBeGreaterThanOrEqual(1);
 				expect(await page.locator('main').innerText(), `${pack}: no path left`).not.toContain('{{');
-				if (mode === 'light') await expect(page).toHaveScreenshot(`packs-v2-${pack}-${width}.png`, { fullPage: true });
+				if (mode === 'light') {
+					await settled(page);
+					await expect(page).toHaveScreenshot(`packs-v2-${pack}-${width}.png`, { fullPage: true });
+				}
 				const axe = await new AxeBuilder({ page }).analyze();
 				expect(
 					axe.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target).join(' ')}`),

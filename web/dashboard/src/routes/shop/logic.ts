@@ -1,0 +1,112 @@
+/** The shop screens' pure logic: what a product's card shows, and the client-side category filter. */
+import { mediaUrl } from '$lib/api/storage';
+import type { Row } from '$lib/api/daftar';
+import { faDigits } from '$lib/components/digits';
+import { formatValue } from '$lib/components/data';
+import type { EntityRow, FieldSchema } from '$lib/types';
+import { ENTITIES } from '$lib/messages/entities';
+import { SHOP } from './messages';
+
+type Tone = 'neutral' | 'info' | 'success' | 'warning' | 'danger';
+
+export interface ProductCard {
+	id: string;
+	title: string;
+	image: string | null;
+	alt: string;
+	note: string;
+	value: string;
+	badges: { text: string; tone?: Tone }[];
+}
+
+/** The width asked of `/media/{id}`: enough for a card on a dense phone screen. */
+export const CARD_PHOTO_WIDTH = 480;
+
+/** A product's first photo that names a stored file: the one its card shows. */
+export function firstPhoto(data: Record<string, unknown>): { image: string; alt: string } | null {
+	const photos = Array.isArray(data.photos) ? data.photos : [];
+	for (const p of photos) {
+		if (p && typeof p === 'object' && typeof (p as { image?: unknown }).image === 'string' && (p as { image: string }).image !== '') {
+			const alt = (p as { alt?: unknown }).alt;
+			return { image: (p as { image: string }).image, alt: typeof alt === 'string' ? alt : '' };
+		}
+	}
+	return null;
+}
+
+/** What the card of one product shows; `categories` is `{id: name}` from the list response. */
+export function productCard(row: EntityRow, categories: Record<string, string>): ProductCard {
+	const d = row.data;
+	const photo = firstPhoto(d);
+	const name = typeof d.name === 'string' && d.name !== '' ? d.name : row.id;
+	const category = typeof d.category === 'string' ? categories[d.category] : undefined;
+	return {
+		id: row.id,
+		title: name,
+		image: photo ? mediaUrl(photo.image, CARD_PHOTO_WIDTH) : null,
+		alt: photo?.alt ?? '',
+		note: category ?? SHOP.noCategory,
+		// Whole rials (K11), through the kit's one rial format.
+		value: typeof d.price_rial === 'number' ? formatValue(d.price_rial, 'rial') : '',
+		badges: [
+			d.in_stock === true ? { text: SHOP.inStock, tone: 'success' } : { text: SHOP.outOfStock, tone: 'warning' },
+			d.published === true ? { text: ENTITIES.published, tone: 'success' } : { text: ENTITIES.draft }
+		]
+	};
+}
+
+/** The products of one category; every product when none is chosen. */
+export function inCategory(rows: EntityRow[], category: string): EntityRow[] {
+	return category === '' ? rows : rows.filter((r) => r.data.category === category);
+}
+
+/** «۳ کالا», or «۳ از ۱۲ کالا» while a category narrows the list. */
+export function countLine(shown: number, all: number): string {
+	return shown === all ? SHOP.count(faDigits(shown)) : SHOP.countOf(faDigits(shown), faDigits(all));
+}
+
+/** The Persian label of an enum value, from the field's own schema (`x-labels`); the value itself when it has none. */
+export function enumLabel(field: FieldSchema | undefined, value: unknown): string {
+	if (typeof value !== 'string') return '';
+	const i = field?.enum?.indexOf(value) ?? -1;
+	return (field?.['x-labels'] as string[] | undefined)?.[i] ?? value;
+}
+
+const text = (v: unknown) => (typeof v === 'string' ? v : '');
+
+/** One line of a longer text for a table cell; the full text is in the opened request. */
+export function excerpt(s: string, max = 80): string {
+	const one = s.split(/\s+/).filter(Boolean).join(' ');
+	return one.length > max ? `${one.slice(0, max).trimEnd()}…` : one;
+}
+
+/** A purchase request as a table row: who, for which product, the message, its status and when it last changed. */
+export function requestRow(r: EntityRow, products: Record<string, string>, status: FieldSchema | undefined, removed: string): Row {
+	const product = text(r.data.product);
+	return {
+		key: r.id,
+		version: r.version,
+		cells: {
+			name: { state: 'value', value: text(r.data.name) || r.id },
+			product: { state: 'value', value: product ? (products[product] ?? removed) : null },
+			message: { state: 'value', value: excerpt(text(r.data.message)) || null },
+			status: { state: 'value', value: enumLabel(status, r.data.status ?? 'new') },
+			updated_at: { state: 'value', value: r.updated_at ?? null }
+		}
+	};
+}
+
+/** A category as a table row: its name, how many attributes describe its products, published or not, last change. */
+export function categoryRow(r: EntityRow): Row {
+	const n = Array.isArray(r.data.attributes) ? r.data.attributes.length : 0;
+	return {
+		key: r.id,
+		version: r.version,
+		cells: {
+			name: { state: 'value', value: text(r.data.name) || r.id },
+			attributes: { state: 'value', value: n ? SHOP.attributes(faDigits(n)) : SHOP.noAttributes },
+			status: { state: 'value', value: r.data.published === true ? ENTITIES.published : ENTITIES.draft },
+			updated_at: { state: 'value', value: r.updated_at ?? null }
+		}
+	};
+}

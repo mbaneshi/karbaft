@@ -31,6 +31,7 @@ export const BASE_PROBLEMS: Record<string, string> = {
 	'validation.failed': 'A few things need fixing.',
 	'request.malformed': 'The request is not valid.',
 	rate_limited: 'Too many attempts; try again shortly.',
+	'server.busy': 'The server is busy; try again in a moment.',
 	internal: 'Server error. Try again.'
 };
 
@@ -46,6 +47,8 @@ export const FIELDS: Record<string, string> = {
 	minItems: 'Fewer items than allowed.',
 	maxItems: 'More items than allowed.',
 	contrast: 'This colour is hard to read on its background; pick another.',
+	'palette.blend': 'Text cannot be read on this blend; pick two colours closer to each other, or leave «to» empty.',
+	'palette.ground': 'The page ground must be a very light, faint colour, like paper; pick a lighter one.',
 	slug: 'An address may only contain lowercase English letters, digits and hyphens, and must not be a reserved address.',
 	'slug.taken': 'This address is already in use.',
 	ref: 'The selected item was not found; choose again.',

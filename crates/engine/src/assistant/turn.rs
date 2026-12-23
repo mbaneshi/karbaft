@@ -1,0 +1,1065 @@
+//! A chat turn as a run: created already claimed by the request, worked
+//! inline to its end, and settled once. The settle step is the only step
+//! with an effect, and it only files: one changeset, the record proposals,
+//! and the history.
+
+use super::history::{self, ConversationLocks};
+use super::prompt::{CAPPED_REPLY, STOPPED_REPLY, not_queued_note, system_prompt};
+use super::tools::{self, Drafts};
+use super::{ASSISTANT_ROLE, AssistantDeps, MAX_MODEL_CALLS, assistant_role, replay};
+use crate::alert::AlertSink;
+use crate::approval::ApprovalStore;
+use crate::budget::BudgetGuard;
+use crate::config::{
+    Budgets, ConfigHash, ConfigStore, EngineConfig, Nodes, PolicyFile, RiskTier, Routing,
+};
+use crate::control::{Control, ControlDecision};
+use crate::credit::CostModel;
+use crate::gateway::Gateway;
+use crate::journal::{Journal, StepKind, StepRecord, effect_cause};
+use crate::run::{
+    CHAT_KIND, Claim, Lease, NewRun, RunId, RunRow, RunStatus, RunStore, StartedChat,
+};
+use crate::runner::{Ending, EngineDeps, Halted, RunKind, Runner};
+use anyhow::{Context as _, anyhow};
+use async_trait::async_trait;
+use chrono::{DateTime, Utc};
+use karb_core::agent::{ASSISTANT_ORIGIN, Brain};
+use karb_core::auth::Actor;
+use karb_core::capability::{AiGate, AiGateError, AiUsage, Message, Role, ToolCall, ToolSpec};
+use karb_core::changeset::Op;
+use karb_core::clock::{Clock, to_db};
+use karb_core::ctx::Ctx;
+use karb_core::eventlog::{self, NewEvent};
+use karb_core::ids::IdGen;
+use karb_core::proposal::{Provenance, Submitted, Why};
+use serde_json::{Value, json};
+use sha2::{Digest, Sha256};
+use sqlx::{SqliteConnection, SqlitePool};
+use std::collections::BTreeMap;
+use std::sync::Arc;
+use tokio::sync::Mutex;
+
+/// What [`Assistant::end_one`] did with a run.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum Ended {
+    Finished,
+    Failed,
+    /// Held by a worker again, or its settle step failed once more.
+    Left,
+}
+
+/// The changeset summary is the reply, cut to this many characters.
+const SUMMARY_CHARS: usize = 200;
+/// The worker name on a chat run's lease.
+const WORKER: &str = "chat";
+
+/// Why a chat turn did not answer. `Debug` prints the variant only: an
+/// error's detail can quote what was written.
+#[derive(thiserror::Error)]
+pub enum ChatError {
+    /// No ai provider is configured (`capability.missing`).
+    #[error("missing capability: ai")]
+    Missing,
+    /// The site's `ai` setting is `off` (`ai.off`).
+    #[error("ai is switched off for this site")]
+    Off,
+    /// The site's `ai` setting is `local_only` with no local model.
+    #[error("this site uses a local model only and none is configured")]
+    NoLocalModel,
+    /// Every ai provider failed over (`agent.unavailable`).
+    #[error("ai unavailable: {0}")]
+    Unavailable(String),
+    #[error("insufficient funds: needed {needed_rial} rial, available {available_rial} rial")]
+    InsufficientFunds {
+        needed_rial: i64,
+        available_rial: i64,
+    },
+    /// No conversation with this id belongs to the caller.
+    #[error("conversation not found")]
+    ConversationNotFound,
+    /// A turn with this caller and `turn_ref` is still running.
+    #[error("turn in progress")]
+    TurnInProgress,
+    /// A kill switch stops the agents (`agent.paused`).
+    #[error("the agents are paused")]
+    Paused,
+    #[error("over budget")]
+    OverBudget,
+    #[error("the turn failed")]
+    Other(#[from] anyhow::Error),
+}
+
+impl std::fmt::Debug for ChatError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(match self {
+            ChatError::Missing => "Missing",
+            ChatError::Off => "Off",
+            ChatError::NoLocalModel => "NoLocalModel",
+            ChatError::Unavailable(_) => "Unavailable",
+            ChatError::InsufficientFunds { .. } => "InsufficientFunds",
+            ChatError::ConversationNotFound => "ConversationNotFound",
+            ChatError::TurnInProgress => "TurnInProgress",
+            ChatError::Paused => "Paused",
+            ChatError::OverBudget => "OverBudget",
+            ChatError::Other(_) => "Other",
+        })
+    }
+}
+
+impl From<AiGateError> for ChatError {
+    fn from(e: AiGateError) -> ChatError {
+        match e {
+            AiGateError::Off => ChatError::Off,
+            AiGateError::NoLocalModel => ChatError::NoLocalModel,
+            other => ChatError::Other(anyhow::Error::new(other)),
+        }
+    }
+}
+
+#[derive(Clone, PartialEq, Eq)]
+pub struct TurnOutcome {
+    pub conversation_id: String,
+    pub reply: String,
+    pub changeset_id: Option<String>,
+    /// The proposals this turn filed for record changes, in the order asked.
+    pub proposal_ids: Vec<String>,
+}
+
+/// Never the reply.
+impl std::fmt::Debug for TurnOutcome {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("TurnOutcome")
+            .field("conversation_id", &self.conversation_id)
+            .field("changeset_id", &self.changeset_id)
+            .field("proposal_ids", &self.proposal_ids)
+            .finish_non_exhaustive()
+    }
+}
+
+/// The engine's stores a chat run needs, and the site's gate.
+pub struct AssistantEngine {
+    pub pool: SqlitePool,
+    /// The site's one door for a model call: `[[ai]]` in order.
+    pub gate: AiGate,
+    pub control: Control,
+    pub approvals: ApprovalStore,
+    pub budgets: BudgetGuard,
+    pub sink: Arc<dyn AlertSink>,
+    pub clock: Arc<dyn Clock>,
+    pub ids: Arc<dyn IdGen>,
+}
+
+/// A chat run is not under the engine's money limits (founder decision
+/// F-1a), so nothing of its cost is counted here; the wallet charges it.
+struct Uncounted;
+
+impl CostModel for Uncounted {
+    fn estimate(&self) -> i64 {
+        0
+    }
+    fn charge(&self, usage: Option<&AiUsage>) -> (i64, Option<i64>) {
+        (0, usage.and_then(|u| u.cost_rial))
+    }
+}
+
+/// What works a chat run: the tools, the opening and the settle step.
+struct Chat {
+    deps: AssistantDeps,
+    pool: SqlitePool,
+    gate: AiGate,
+    journal: Journal,
+    /// One settle at a time: its "already filed?" checks and its writes must
+    /// not interleave with those of another worker of the same run.
+    settling: Mutex<()>,
+}
+
+fn field<'a>(run: &'a RunRow, name: &str) -> anyhow::Result<&'a str> {
+    run.input
+        .get(name)
+        .and_then(Value::as_str)
+        .with_context(|| format!("chat run without {name}"))
+}
+
+fn owner_of(run: &RunRow) -> anyhow::Result<&str> {
+    run.owner_sub
+        .as_deref()
+        .context("chat run without an owner")
+}
+
+impl Chat {
+    /// What `run` already filed, as the value `settle` returns.
+    async fn filed_turn(&self, run: &RunRow) -> anyhow::Result<Option<Value>> {
+        match replay::chat_turn(&self.pool, &run.id, owner_of(run)?).await {
+            Ok(found) => Ok(found.map(outcome_value)),
+            Err(ChatError::Other(e)) => Err(e),
+            Err(e) => Err(anyhow::Error::new(e)),
+        }
+    }
+
+    /// The changeset of `ops`, proposed once under the step's effect cause.
+    async fn propose_once(
+        &self,
+        ctx: &Ctx,
+        run: &RunRow,
+        step_no: i64,
+        summary: &str,
+        ops: Vec<Op>,
+    ) -> anyhow::Result<Option<String>> {
+        if ops.is_empty() {
+            return Ok(None);
+        }
+        let cause = effect_cause(&self.pool, &run.id, step_no).await?;
+        let filed: Option<String> = sqlx::query_scalar(
+            "SELECT entity_id FROM event_log WHERE cause = ? AND event = 'changeset.proposed'",
+        )
+        .bind(&cause)
+        .fetch_optional(&self.pool)
+        .await?;
+        if filed.is_some() {
+            return Ok(filed);
+        }
+        let mut ctx = ctx.clone();
+        ctx.cause = Some(cause);
+        let id = self
+            .deps
+            .changesets
+            .propose(&ctx, summary, ops, Some(field(run, "conversation_id")?))
+            .await
+            .map_err(|e| anyhow::Error::new(e).context("proposing the turn's changeset"))?;
+        Ok(Some(id))
+    }
+
+    /// Each record change as its own proposal, keyed `<run>:<n>`; returns
+    /// the ids and how many could not be filed.
+    async fn submit(
+        &self,
+        ctx: &Ctx,
+        run: &RunRow,
+        summary: &str,
+        changes: Vec<Op>,
+    ) -> anyhow::Result<(Vec<String>, usize)> {
+        let (mut ids, mut left) = (Vec::new(), 0);
+        let Some(records) = &self.deps.records else {
+            return Ok((ids, left));
+        };
+        for (n, op) in changes.into_iter().enumerate() {
+            let key = format!("{}:{n}", run.id.0);
+            // Filed by an earlier attempt, and maybe decided since.
+            let filed: Option<String> = sqlx::query_scalar(
+                "SELECT id FROM proposal WHERE origin = ? AND key = ?
+                 ORDER BY created_at, id LIMIT 1",
+            )
+            .bind(ASSISTANT_ORIGIN)
+            .bind(&key)
+            .fetch_optional(&self.pool)
+            .await?;
+            if let Some(id) = filed {
+                ids.push(id);
+                continue;
+            }
+            let why = Why {
+                origin: ASSISTANT_ORIGIN,
+                key: &key,
+                summary,
+                // The text is the owner's own, from the dashboard or their
+                // linked chat.
+                provenance: Provenance::Internal,
+            };
+            match records
+                .proposals
+                .submit(ctx, &op.command, op.input, why)
+                .await
+            {
+                Ok(Submitted::Proposed(id)) => ids.push(id),
+                // Only `Ask` commands are drafted, which an agent never runs.
+                Ok(Submitted::Ran(_)) => debug_assert!(false, "an agent ran {}", op.command),
+                // The turn is already paid for and the model already said
+                // "queued": it still answers, and says how many were left out.
+                Err(e) => {
+                    tracing::warn!(command = %op.command, code = e.code(), "a record change was not filed");
+                    left += 1;
+                }
+            }
+        }
+        Ok((ids, left))
+    }
+}
+
+/// Errors unless `run` is still `running` under the lease it was loaded with.
+async fn ensure_held(conn: &mut SqliteConnection, run: &RunRow) -> anyhow::Result<()> {
+    let held: Option<i64> = sqlx::query_scalar(
+        "SELECT 1 FROM engine_run WHERE id = ? AND lease_token = ? AND status = 'running'",
+    )
+    .bind(&run.id.0)
+    .bind(run.lease_token)
+    .fetch_optional(conn)
+    .await?;
+    held.map(drop).context("the run is no longer this worker's")
+}
+
+fn outcome_value(o: TurnOutcome) -> Value {
+    json!({"conversation_id": o.conversation_id, "reply": o.reply,
+           "changeset_id": o.changeset_id, "proposal_ids": o.proposal_ids})
+}
+
+fn outcome_of(v: &Value) -> anyhow::Result<TurnOutcome> {
+    let text = |k: &str| v[k].as_str().map(str::to_owned).context("settled turn");
+    Ok(TurnOutcome {
+        conversation_id: text("conversation_id")?,
+        reply: text("reply")?,
+        changeset_id: v["changeset_id"].as_str().map(str::to_owned),
+        proposal_ids: serde_json::from_value(v["proposal_ids"].clone())
+            .context("settled turn proposals")?,
+    })
+}
+
+#[async_trait]
+impl RunKind for Chat {
+    async fn tools(&self, ctx: &Ctx, _run: &RunRow) -> anyhow::Result<Vec<ToolSpec>> {
+        Ok(tools::specs(&self.deps, ctx))
+    }
+
+    async fn opening(&self, run: &RunRow) -> anyhow::Result<Vec<Message>> {
+        let brain: Brain = self.deps.settings.get_typed().await?;
+        let mut opening = vec![Message::system(&system_prompt(&brain))];
+        let seen = run.input["history_seq"].as_i64().unwrap_or(0);
+        if seen > 0 {
+            let id = field(run, "conversation_id")?;
+            let prior = history::read(&self.pool, owner_of(run)?, id, seen).await?;
+            opening.extend(prior.unwrap_or_default());
+        }
+        opening.push(Message::user(field(run, "text")?));
+        Ok(opening)
+    }
+
+    async fn handle(
+        &self,
+        ctx: &Ctx,
+        _run: &RunRow,
+        call: &ToolCall,
+        earlier: &[StepRecord],
+    ) -> anyhow::Result<Option<Value>> {
+        // Always answered: no call of this role reaches the command path.
+        Ok(Some(tools::handle(&self.deps, ctx, call, earlier).await))
+    }
+
+    async fn settle(
+        &self,
+        ctx: &Ctx,
+        run: &RunRow,
+        step_no: i64,
+        end: Ending,
+        said: &[Message],
+    ) -> anyhow::Result<Value> {
+        let _one = self.settling.lock().await;
+        if let Some(filed) = self.filed_turn(run).await? {
+            return Ok(filed);
+        }
+        let owner = owner_of(run)?;
+        let conversation_id = field(run, "conversation_id")?;
+        let mut new = vec![Message::user(field(run, "text")?)];
+        new.extend_from_slice(said);
+        let model_calls = said.iter().filter(|m| m.role == Role::Assistant).count();
+        let tool_calls: usize = said.iter().map(|m| m.tool_calls.len()).sum();
+        if end == Ending::OutOfTurns {
+            new.push(Message::assistant(CAPPED_REPLY));
+        }
+        let mut reply = new.last().map(|m| m.content.clone()).unwrap_or_default();
+
+        // A run ended under this worker (its person was switched off) files
+        // nothing. Asked again inside the history's write below.
+        let mut conn = self.pool.acquire().await?;
+        ensure_held(&mut conn, run).await?;
+        drop(conn);
+        let Drafts { ops, records } = tools::drafts(&self.journal.steps(&run.id).await?)?;
+        let summary: String = reply.chars().take(SUMMARY_CHARS).collect();
+        let changeset_id = self.propose_once(ctx, run, step_no, &summary, ops).await?;
+        let (proposal_ids, left) = self.submit(ctx, run, &summary, records).await?;
+        if left > 0 {
+            reply += &not_queued_note(left);
+            // The stored reply is the one the person reads.
+            if let Some(last) = new.last_mut() {
+                last.content.clone_from(&reply);
+            }
+        }
+
+        // The history, the event and the "turn done" row are one write.
+        let now = to_db(ctx.clock.now());
+        let mut tx = self.pool.begin_with("BEGIN IMMEDIATE").await?;
+        ensure_held(&mut tx, run).await?;
+        let seq = history::append(&mut tx, owner, conversation_id, &new, &now).await?;
+        eventlog::append(
+            &mut tx,
+            ctx,
+            None,
+            NewEvent {
+                entity_type: "agent_conversation",
+                entity_id: conversation_id,
+                event: "agent.turn",
+                before: None,
+                after: Some(json!({"conversation_id": conversation_id,
+                    "model_calls": model_calls, "tool_calls": tool_calls,
+                    "changeset_id": changeset_id, "proposal_ids": proposal_ids})),
+                changed: None,
+            },
+        )
+        .await?;
+        sqlx::query(
+            "INSERT INTO engine_chat_turn
+                 (run_id, key, conversation_id, owner_sub, reply_seq, changeset_id,
+                  proposal_ids, at)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+        )
+        .bind(&run.id.0)
+        .bind(&run.start_key)
+        .bind(conversation_id)
+        .bind(owner)
+        .bind(seq)
+        .bind(&changeset_id)
+        .bind(serde_json::to_string(&proposal_ids)?)
+        .bind(&now)
+        .execute(&mut *tx)
+        .await?;
+        tx.commit().await?;
+        Ok(outcome_value(TurnOutcome {
+            conversation_id: conversation_id.to_owned(),
+            reply,
+            changeset_id,
+            proposal_ids,
+        }))
+    }
+
+    fn interactive(&self) -> bool {
+        true
+    }
+
+    fn capped(&self) -> bool {
+        false
+    }
+
+    fn gate(&self) -> Option<AiGate> {
+        Some(self.gate.clone())
+    }
+
+    fn conversation_id(&self, run: &RunRow) -> String {
+        run.input["conversation_id"]
+            .as_str()
+            .unwrap_or_default()
+            .to_owned()
+    }
+
+    fn grants(&self) -> Vec<String> {
+        vec!["page:read".to_owned(), "settings:read".to_owned()]
+    }
+
+    fn shown(&self, output: &Value) -> String {
+        tools::shown(output)
+    }
+}
+
+/// Releases the run's lease if the worker never returns (it panicked, or its
+/// future was dropped), so the next request takes the run up at once.
+struct Abandoned {
+    runs: RunStore,
+    lease: Option<Lease>,
+}
+
+impl Drop for Abandoned {
+    fn drop(&mut self) {
+        let Some(lease) = self.lease.take() else {
+            return;
+        };
+        let runs = self.runs.clone();
+        if let Ok(rt) = tokio::runtime::Handle::try_current() {
+            rt.spawn(async move {
+                if let Err(e) = runs.release(&lease).await {
+                    tracing::warn!(error = %e, "chat run lease not released");
+                }
+            });
+        }
+    }
+}
+
+/// The key of a message's run. It holds the person: nobody replays another's
+/// turn. The kernel's `bot_turn` rows are keyed the same way.
+fn bot_key(owner: &Actor, turn_ref: &str) -> String {
+    format!("{}:{turn_ref}", owner.sub)
+}
+
+/// The config of a site with no engine folder.
+fn built_in() -> EngineConfig {
+    EngineConfig {
+        agents: BTreeMap::new(),
+        routing: Routing {
+            classes: BTreeMap::new(),
+        },
+        budgets: Budgets::default(),
+        policy: PolicyFile {
+            tiers: BTreeMap::new(),
+            outbound_tools: Default::default(),
+            internal_writes: Default::default(),
+        },
+        nodes: Nodes {
+            this_node: "local".to_owned(),
+            roles: BTreeMap::new(),
+        },
+        workflows: BTreeMap::new(),
+        prompts: BTreeMap::new(),
+    }
+}
+
+/// The dashboard chat and the Bale bot on the engine. Cheap to clone.
+#[derive(Clone)]
+pub struct Assistant {
+    pub(super) inner: Arc<Inner>,
+}
+
+pub(super) struct Inner {
+    chat: Arc<Chat>,
+    runner: Runner,
+    pub(super) runs: RunStore,
+    control: Control,
+    config: EngineConfig,
+    hash: ConfigHash,
+    pub(super) locks: ConversationLocks,
+    pub(super) clock: Arc<dyn Clock>,
+    ids: Arc<dyn IdGen>,
+    /// When this process built the assistant.
+    pub(super) booted: DateTime<Utc>,
+}
+
+impl Inner {
+    pub(super) fn pool(&self) -> &SqlitePool {
+        &self.chat.pool
+    }
+}
+
+impl Assistant {
+    /// `site` is the site's loaded engine config, when it has one; else the
+    /// built-in one. Either way the built-in role is added. Every site builds
+    /// this at boot, switch on or off, so nothing is written here: each run
+    /// pins its own config.
+    pub async fn new(
+        deps: AssistantDeps,
+        engine: AssistantEngine,
+        site: Option<EngineConfig>,
+    ) -> anyhow::Result<Assistant> {
+        let role = assistant_role(&deps.commands, deps.records.as_ref());
+        let config = site.unwrap_or_else(built_in).with_assistant(role)?;
+        let digest = Sha256::digest(serde_json::to_vec(&config)?);
+        let hex: String = digest.iter().map(|b| format!("{b:02x}")).collect();
+        let hash = ConfigHash(format!("assistant-{hex}"));
+        let (pool, clock) = (engine.pool, engine.clock);
+        let runs = RunStore::new(pool.clone(), clock.clone())
+            .with_lease_secs(config.budgets.run_lease_secs);
+        let journal = Journal::new(pool.clone(), clock.clone());
+        let chat = Arc::new(Chat {
+            deps: deps.clone(),
+            pool: pool.clone(),
+            gate: engine.gate.clone(),
+            journal: journal.clone(),
+            settling: Mutex::new(()),
+        });
+        let gateway = Gateway::new(
+            config.routing.clone(),
+            &config.nodes.this_node,
+            BTreeMap::new(),
+        );
+        let runner = Runner::new(EngineDeps {
+            runs: runs.clone(),
+            journal,
+            approvals: engine.approvals,
+            budgets: engine.budgets,
+            control: engine.control.clone(),
+            gateway: Arc::new(gateway),
+            commands: deps.commands.clone(),
+            configs: ConfigStore::new(pool.clone(), clock.clone()),
+            // Every chat run has an owner of its own.
+            owner: Actor::system(),
+            clock: clock.clone(),
+            ids: engine.ids.clone(),
+            sink: engine.sink,
+            pool,
+            cost: Arc::new(Uncounted),
+            gate: engine.gate,
+        })
+        .with_kind(CHAT_KIND, chat.clone());
+        Ok(Assistant {
+            inner: Arc::new(Inner {
+                chat,
+                runner,
+                runs,
+                control: engine.control,
+                config,
+                hash,
+                locks: ConversationLocks::default(),
+                booted: clock.now(),
+                clock,
+                ids: engine.ids,
+            }),
+        })
+    }
+
+    /// Whether this site's switch sends chat through the engine.
+    pub async fn on(&self) -> anyhow::Result<bool> {
+        self.inner.control.assistant_on().await
+    }
+
+    /// Whether a kill switch stops the assistant now.
+    pub async fn paused(&self) -> anyhow::Result<bool> {
+        let decision = self
+            .inner
+            .control
+            .check(ASSISTANT_ROLE, RiskTier::R0)
+            .await?;
+        Ok(matches!(decision, ControlDecision::Stop { .. }))
+    }
+
+    /// The stored messages of `owner_sub`'s conversation; `None` when it
+    /// does not exist or is someone else's.
+    pub async fn conversation(
+        &self,
+        owner_sub: &str,
+        id: &str,
+    ) -> anyhow::Result<Option<Vec<Message>>> {
+        history::conversation(&self.inner.chat.pool, owner_sub, id).await
+    }
+
+    /// One turn of the signed-in person `owner` (never an agent actor).
+    pub async fn chat(
+        &self,
+        owner: &Actor,
+        conversation_id: Option<&str>,
+        text: &str,
+    ) -> Result<TurnOutcome, ChatError> {
+        self.door(owner, conversation_id).await?;
+        match self.start(owner, conversation_id, text, None).await? {
+            Claim::New(lease) => self.work(lease).await,
+            // A run with no key is always new.
+            _ => Err(ChatError::Other(anyhow!("a new chat run was not claimed"))),
+        }
+    }
+
+    /// One turn sent by a client that may deliver the same message twice.
+    /// `turn_ref` is the client's id for the message; with the person it is
+    /// the run's key. The same key again returns the stored outcome when the
+    /// turn is done (no model call, no charge), [`ChatError::TurnInProgress`]
+    /// while it runs, and takes up a turn that was cut off. A failed turn
+    /// frees its key.
+    pub async fn bot_chat(
+        &self,
+        owner: &Actor,
+        conversation_id: Option<&str>,
+        text: &str,
+        turn_ref: &str,
+    ) -> Result<TurnOutcome, ChatError> {
+        let inner = &self.inner;
+        if !inner.chat.gate.has_provider() {
+            return Err(ChatError::Missing);
+        }
+        let key = bot_key(owner, turn_ref);
+        match inner.runs.chat_by_key(&key).await? {
+            // Cut off: taken up below.
+            Some((_, true)) => {}
+            Some((run, false)) => {
+                if let Some(done) = replay::chat_turn(&inner.chat.pool, &run.id, &owner.sub).await?
+                {
+                    return Ok(done);
+                }
+                // Stopped with something already filed: the key stays, so
+                // that nothing is filed twice, and this is the final answer.
+                if run.status == RunStatus::Cancelled {
+                    let conversation = run.input.get("conversation_id").and_then(Value::as_str);
+                    return Ok(TurnOutcome {
+                        conversation_id: conversation.unwrap_or_default().to_owned(),
+                        reply: STOPPED_REPLY.to_owned(),
+                        changeset_id: None,
+                        proposal_ids: Vec::new(),
+                    });
+                }
+                return Err(ChatError::TurnInProgress);
+            }
+            None => {
+                let records = inner.chat.deps.records.as_ref();
+                let done = replay::bot_turn(&inner.chat.pool, records, &key, &owner.sub).await?;
+                if let Some(done) = done {
+                    return Ok(done);
+                }
+                self.door(owner, conversation_id).await?;
+            }
+        }
+        match self.start(owner, conversation_id, text, Some(key)).await? {
+            Claim::New(lease) | Claim::Resume(lease) => self.work(lease).await,
+            Claim::Done(run) => replay::chat_turn(&inner.chat.pool, &run, &owner.sub)
+                .await?
+                .ok_or_else(|| ChatError::Other(anyhow!("a done chat run without its turn"))),
+            Claim::InProgress => Err(ChatError::TurnInProgress),
+        }
+    }
+
+    /// Whether a run holds this message: one that is done, running or cut
+    /// off. [`Assistant::bot_chat`] then answers it even with the switch off,
+    /// so that the kernel's path never runs it a second time.
+    pub async fn has_turn(&self, owner: &Actor, turn_ref: &str) -> anyhow::Result<bool> {
+        let key = bot_key(owner, turn_ref);
+        Ok(self.inner.runs.chat_by_key(&key).await?.is_some())
+    }
+
+    /// What a new turn must pass before anything is stored.
+    async fn door(&self, owner: &Actor, conversation_id: Option<&str>) -> Result<(), ChatError> {
+        let chat = &self.inner.chat;
+        if !chat.gate.has_provider() {
+            return Err(ChatError::Missing);
+        }
+        if let Some(id) = conversation_id
+            && history::conversation(&chat.pool, &owner.sub, id)
+                .await?
+                .is_none()
+        {
+            return Err(ChatError::ConversationNotFound);
+        }
+        chat.gate.check().await?;
+        if self.paused().await? {
+            return Err(ChatError::Paused);
+        }
+        Ok(())
+    }
+
+    async fn start(
+        &self,
+        owner: &Actor,
+        conversation_id: Option<&str>,
+        text: &str,
+        key: Option<String>,
+    ) -> Result<Claim, ChatError> {
+        let inner = &self.inner;
+        let ctx = Ctx {
+            lang: None,
+            actor: Actor::agent_in_role(owner, ASSISTANT_ROLE, &[]),
+            clock: inner.clock.clone(),
+            ids: inner.ids.clone(),
+            cause: None,
+        };
+        let conversation_id = conversation_id.map_or_else(|| ctx.ids.new_id(), str::to_owned);
+        let source = if key.is_some() { "bot" } else { "dashboard" };
+        let claim = inner
+            .runs
+            .start_claimed(
+                &ctx,
+                StartedChat {
+                    run: NewRun {
+                        role: ASSISTANT_ROLE.to_owned(),
+                        pack: "assistant".to_owned(),
+                        config_hash: inner.hash.0.clone(),
+                        code_version: env!("CARGO_PKG_VERSION").to_owned(),
+                        input: json!({"conversation_id": conversation_id, "text": text,
+                            "source": source}),
+                        max_turns: MAX_MODEL_CALLS,
+                        budget_usd_micros: 0,
+                    },
+                    config: &inner.config,
+                    owner_sub: owner.sub.clone(),
+                    key,
+                },
+                WORKER,
+            )
+            .await?;
+        Ok(claim)
+    }
+
+    /// Works the claimed run to its end, one turn at a time per conversation.
+    async fn work(&self, lease: Lease) -> Result<TurnOutcome, ChatError> {
+        let inner = &self.inner;
+        let mut abandoned = Abandoned {
+            runs: inner.runs.clone(),
+            lease: Some(lease.clone()),
+        };
+        // Leased through the wait for the conversation too.
+        let halted = inner
+            .runs
+            .keep_leased(&lease, async {
+                let run = inner
+                    .runs
+                    .get(&lease.run_id)
+                    .await?
+                    .context("claimed run not found")?;
+                let conversation_id = field(&run, "conversation_id")?;
+                let _one_at_a_time = inner.locks.lock(conversation_id).await;
+                self.end_cut_off(conversation_id).await?;
+                inner.runs.set_history_seq(&lease).await?;
+                inner.runner.work_inline(lease.clone()).await
+            })
+            .await;
+        if halted.is_err() {
+            self.give_up(&lease).await;
+        }
+        abandoned.lease = None;
+        match halted? {
+            Halted::Done(output) => Ok(outcome_of(&output)?),
+            Halted::Paused => Err(ChatError::Paused),
+            Halted::AiOff => Err(ChatError::Off),
+            Halted::NoLocalModel => Err(ChatError::NoLocalModel),
+            Halted::Unavailable => Err(ChatError::Unavailable("every provider failed".to_owned())),
+            Halted::OverBudget => Err(ChatError::OverBudget),
+            Halted::InsufficientFunds {
+                needed_rial,
+                available_rial,
+            } => Err(ChatError::InsufficientFunds {
+                needed_rial,
+                available_rial,
+            }),
+        }
+    }
+
+    /// Ends the dashboard turns of this conversation that were cut off: one
+    /// whose settle step was begun may have filed already and is finished,
+    /// any other is failed.
+    async fn end_cut_off(&self, conversation_id: &str) -> anyhow::Result<()> {
+        let inner = &self.inner;
+        for id in inner.runs.cut_off_chats(conversation_id).await? {
+            self.end_one(&id).await?;
+        }
+        Ok(())
+    }
+
+    /// Ends one cut-off chat run: finished when its settle step was begun,
+    /// else failed. Call it with the conversation's lock held. A run whose
+    /// lease is held is left alone.
+    pub(super) async fn end_one(&self, id: &RunId) -> anyhow::Result<Ended> {
+        let inner = &self.inner;
+        let Some(lease) = inner.runs.claim_cut_off(id, WORKER).await? else {
+            return Ok(Ended::Left);
+        };
+        if self.settle_begun(id).await? {
+            let Err(e) = inner.runner.work_inline(lease.clone()).await else {
+                return Ok(Ended::Finished);
+            };
+            tracing::warn!(run_id = id.0, error = %e, "cut-off chat turn not finished");
+            self.give_up(&lease).await;
+            // Failed when it had filed nothing, else left to be tried again.
+            let run = inner.runs.get(id).await?;
+            let failed = run.is_some_and(|r| r.status == RunStatus::Failed);
+            return Ok(if failed { Ended::Failed } else { Ended::Left });
+        }
+        inner
+            .runs
+            .set_status(&lease, RunStatus::Failed, None, None)
+            .await?;
+        Ok(Ended::Failed)
+    }
+
+    async fn settle_begun(&self, id: &RunId) -> anyhow::Result<bool> {
+        let steps = self.inner.chat.journal.steps(id).await?;
+        Ok(steps.last().is_some_and(|s| s.kind == StepKind::Handoff))
+    }
+
+    /// After an error: a run that filed something is left to be taken up
+    /// again, so it is not filed twice; any other is failed, so the same
+    /// message starts over.
+    async fn give_up(&self, lease: &Lease) {
+        let done = async {
+            if self.filed(&lease.run_id).await? {
+                self.inner.runs.release(lease).await
+            } else {
+                self.inner
+                    .runs
+                    .set_status(lease, RunStatus::Failed, None, None)
+                    .await
+                    .map(drop)
+            }
+        };
+        let done: anyhow::Result<()> = done.await;
+        if let Err(e) = done {
+            tracing::warn!(run_id = lease.run_id.0, error = %e, "chat run not ended");
+        }
+    }
+
+    /// Whether the run's settle step wrote a turn, a changeset or a proposal.
+    async fn filed(&self, run: &RunId) -> anyhow::Result<bool> {
+        let found: i64 = sqlx::query_scalar(
+            "SELECT EXISTS (SELECT 1 FROM engine_chat_turn WHERE run_id = ?1)
+                 OR EXISTS (SELECT 1 FROM event_log
+                            WHERE substr(cause, 1, length(?2)) = ?2
+                              AND event = 'changeset.proposed')
+                 OR EXISTS (SELECT 1 FROM proposal
+                            WHERE origin = ?3 AND substr(key, 1, length(?4)) = ?4)",
+        )
+        .bind(&run.0)
+        .bind(format!("engine:{}:", run.0))
+        .bind(ASSISTANT_ORIGIN)
+        .bind(format!("{}:", run.0))
+        .fetch_one(&self.inner.chat.pool)
+        .await?;
+        Ok(found == 1)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::alert::FakeAlertSink;
+    use crate::journal::Provenance as Source;
+    use karb_core::capability::{AiSender, AiSettings, FakeAi};
+    use karb_core::changeset::Changesets;
+    use karb_core::command::Commands;
+    use karb_core::entity::EntityStore;
+    use karb_core::events::Bus;
+    use karb_core::module::{Capabilities, ModuleRegistry};
+    use karb_core::policy::RolePolicy;
+    use karb_core::proposal::Proposals;
+    use karb_core::settings::{Registry, SettingsStore};
+    use karb_core::site::SiteModule;
+
+    async fn assistant(dir: &std::path::Path) -> (Assistant, SqlitePool, Actor) {
+        karb_module_blocks::install();
+        let pool = karb_core::db::open(dir).await.unwrap();
+        crate::schema::setup(&pool).await.unwrap();
+        let password = format!("pw-{}-{}", std::process::id(), dir.display());
+        let owner = karb_core::auth::create_user(&pool, "owner", &password, "admin")
+            .await
+            .unwrap();
+        let (bus, mut registry) = (Bus::new(), Registry::new());
+        registry.register::<Brain>();
+        registry.register::<AiSettings>();
+        let mut commands = Commands::new(Arc::new(RolePolicy));
+        let clock: Arc<dyn Clock> = Arc::new(karb_core::clock::SystemClock);
+        let ids: Arc<dyn IdGen> = Arc::new(karb_core::ids::UuidV7);
+        let modules = ModuleRegistry::build(
+            vec![Box::new(SiteModule)],
+            pool.clone(),
+            &mut registry,
+            &mut commands,
+            &Capabilities::default(),
+            clock.clone(),
+            ids.clone(),
+            bus.clone(),
+        )
+        .await
+        .unwrap();
+        let settings = Arc::new(SettingsStore::new(
+            pool.clone(),
+            Arc::new(registry),
+            bus.clone(),
+        ));
+        let page = modules.entity("page");
+        let entities = EntityStore::new(pool.clone(), bus);
+        let changesets = Changesets::new(entities.clone(), page.clone());
+        changesets.register_commands(&mut commands);
+        let commands = Arc::new(commands);
+        changesets.bind(&commands);
+        let deps = AssistantDeps {
+            commands,
+            changesets,
+            settings: settings.clone(),
+            entities,
+            page,
+            records: None,
+        };
+        let sink = Arc::new(FakeAlertSink::default());
+        let engine = AssistantEngine {
+            pool: pool.clone(),
+            gate: AiGate::new(
+                pool.clone(),
+                settings,
+                AiSender::new(vec![Arc::new(FakeAi::default())]),
+            ),
+            control: Control::new(pool.clone(), clock.clone()),
+            approvals: ApprovalStore::new(
+                Proposals::new(pool.clone(), clock.clone()),
+                pool.clone(),
+            ),
+            budgets: BudgetGuard::new(
+                pool.clone(),
+                clock.clone(),
+                Budgets::default(),
+                sink.clone(),
+            ),
+            sink,
+            clock,
+            ids,
+        };
+        let assistant = Assistant::new(deps, engine, None).await.unwrap();
+        (assistant, pool, owner)
+    }
+
+    #[tokio::test]
+    async fn a_run_ended_under_its_worker_files_nothing() {
+        let dir = tempfile::tempdir().unwrap();
+        let (a, pool, owner) = assistant(dir.path()).await;
+        let Claim::New(lease) = a.start(&owner, None, "salam", None).await.unwrap() else {
+            panic!("not claimed");
+        };
+        let run = a.inner.runs.get(&lease.run_id).await.unwrap().unwrap();
+        let ctx = Ctx {
+            lang: None,
+            actor: Actor::system(),
+            clock: a.inner.clock.clone(),
+            ids: a.inner.ids.clone(),
+            cause: None,
+        };
+        assert_eq!(
+            a.inner.runs.end_owned_by(&ctx, &owner.sub).await.unwrap(),
+            1
+        );
+
+        let said = [Message::assistant("done")];
+        let settled = a
+            .inner
+            .chat
+            .settle(&ctx, &run, 1, Ending::Answered, &said)
+            .await;
+
+        assert!(settled.is_err());
+        let n: i64 = sqlx::query_scalar(
+            "SELECT (SELECT COUNT(*) FROM agent_message)
+                  + (SELECT COUNT(*) FROM engine_chat_turn)",
+        )
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        assert_eq!(n, 0);
+    }
+
+    #[tokio::test]
+    async fn settle_run_twice_at_once_files_once() {
+        let dir = tempfile::tempdir().unwrap();
+        let (a, pool, owner) = assistant(dir.path()).await;
+        let Claim::New(lease) = a.start(&owner, None, "salam", None).await.unwrap() else {
+            panic!("not claimed");
+        };
+        let journal = &a.inner.chat.journal;
+        let doc = json!({"slug": "new", "title": "t", "published": false,
+                         "doc": {"sections": []}});
+        let step = journal
+            .begin(&lease, StepKind::Tool, &json!({}), Source::Untrusted)
+            .await
+            .unwrap();
+        let drafted = json!({"$queued": {"command": "page.create", "input": {"data": doc}},
+                             "record": false});
+        journal
+            .finish(&lease, step, drafted, 0, json!({}))
+            .await
+            .unwrap();
+        let run = a.inner.runs.get(&lease.run_id).await.unwrap().unwrap();
+        let ctx = Ctx {
+            lang: None,
+            actor: Actor::system(),
+            clock: a.inner.clock.clone(),
+            ids: a.inner.ids.clone(),
+            cause: None,
+        };
+        let said = [Message::assistant("done")];
+        let settle = || a.inner.chat.settle(&ctx, &run, 2, Ending::Answered, &said);
+        let (one, two) = tokio::join!(settle(), settle());
+        assert_eq!(one.unwrap(), two.unwrap());
+        for (sql, want) in [
+            ("SELECT COUNT(*) FROM changeset", 1),
+            ("SELECT COUNT(*) FROM agent_message", 2),
+            ("SELECT COUNT(*) FROM engine_chat_turn", 1),
+        ] {
+            let n: i64 = sqlx::query_scalar(sql).fetch_one(&pool).await.unwrap();
+            assert_eq!(n, want, "{sql}");
+        }
+    }
+}

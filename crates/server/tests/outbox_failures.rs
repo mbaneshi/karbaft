@@ -143,6 +143,42 @@ async fn call(
 }
 
 #[tokio::test]
+async fn a_message_being_retried_is_reported_as_waiting_not_sent() {
+    let t = setup().await;
+    let owner = login(&t.app, "owner").await;
+    let mut tx = t.state.pool.begin().await.unwrap();
+    outbox::enqueue(&mut tx, &system(), "bale", "777", BODY)
+        .await
+        .unwrap();
+    tx.commit().await.unwrap();
+    // The alert target is down: the message stays queued for another try.
+    t.fake.down.store(true, std::sync::atomic::Ordering::SeqCst);
+    outbox::run_due(&t.state.pool, &t.caps, t.state.clock.as_ref(), 10)
+        .await
+        .unwrap();
+
+    let get = |uri: &'static str| {
+        let (app, owner) = (t.app.clone(), owner.clone());
+        async move {
+            let (status, text) = call(&app, "GET", uri, &owner, None).await;
+            assert_eq!(status, StatusCode::OK, "{text}");
+            serde_json::from_str::<Value>(&text).unwrap()
+        }
+    };
+    let overview = get("/v1/overview").await;
+    assert_eq!(overview["outbox"]["failed"], 0);
+    assert_eq!(overview["outbox"]["pending"], 1);
+    assert!(
+        overview["outbox"]["waiting_since"].is_string(),
+        "{overview}"
+    );
+    let list = get("/v1/outbox/failures").await;
+    assert_eq!(list["total"], 0);
+    assert_eq!(list["waiting"], 1);
+    assert_eq!(list["waiting_since"], overview["outbox"]["waiting_since"]);
+}
+
+#[tokio::test]
 async fn the_owner_sees_failures_without_personal_data() {
     let t = setup().await;
     let id = failed_message(&t, "5551234777").await;

@@ -1,7 +1,8 @@
-//! The journeys on the public site (ADR 0026): `/assessment?l=<licence>` asks
-//! which kind of applicant, `/roadmap?l=<licence>&who=<applicant>` shows the
-//! staged roadmap. Loaders only read, on a read-only snapshot. The answers
-//! live in the query string, so the address is the save: no script, no cookie.
+//! The journeys on the public site (ADR 0026): `/assessment` finds the
+//! licence (a search in the address), `/assessment?l=<licence>` asks which
+//! kind of applicant, `/roadmap?l=<licence>&who=<applicant>` shows the staged
+//! roadmap. Loaders only read, on a read-only snapshot. The answers live in
+//! the query string, so the address is the save: no script, no cookie.
 
 use karb_core::sdk::{
     ModuleBuilder, PageError, PageFuture, PageInput, PublicPage, Read, Value, json,
@@ -56,14 +57,58 @@ fn licence_id(input: &PageInput) -> Option<String> {
     (!l.is_empty() && l.len() <= MAX_ID_LEN).then(|| l.to_owned())
 }
 
+/// No licence was named at all (the address has no `l`, or a blank one):
+/// the visitor is at the start of the flow.
+fn at_the_start(input: &PageInput) -> bool {
+    input.query.get("l").is_none_or(|l| l.trim().is_empty())
+}
+
+/// The start of the flow: find the licence. It is the licences module's own
+/// finder (`?q=`, `?sector=`, `?p=`), with every result leading to the choice
+/// of applicant. Nothing is listed until the visitor has searched or picked
+/// a sector. Not found while the catalogue is empty.
+async fn start(read: &mut Read, input: &PageInput) -> Result<Value, PageError> {
+    let mut asked = PageInput::default();
+    for key in ["q", "sector", "p"] {
+        if let Some(v) = input.query.get(key) {
+            asked.query.insert(key.to_owned(), v.clone());
+        }
+    }
+    let found = karb_module_licenses::list_page(read, asked).await?;
+    let here = |href: &Value| {
+        href.as_str()
+            .map(|h| h.replacen("/licenses", "/assessment", 1))
+    };
+    let searched = found["filtered"] == json!(true);
+    let licenses: Vec<Value> = found["licenses"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter(|_| searched)
+        .map(|l| {
+            json!({"title": l["title"], "issuer": l["issuer"], "sector_name": l["sector_name"],
+                   "href": format!("/assessment?l={}", l["id"].as_str().unwrap_or_default())})
+        })
+        .collect();
+    Ok(json!({
+        "start": true, "searched": searched, "q": found["q"], "sector": found["sector"],
+        "sectors": found["sectors"], "licenses": licenses, "total": found["total"],
+        "page": found["page"], "pages": found["pages"],
+        "prev_href": here(&found["prev_href"]), "next_href": here(&found["next_href"]),
+    }))
+}
+
 fn failed(e: karb_core::sdk::sqlx::Error) -> PageError {
     PageError::Failed(e.into())
 }
 
-/// The choice of applicant for one licence. No licence in the address, or an
-/// unknown one, is not found.
+/// Without a licence in the address: the start of the flow ([`start`]). With
+/// one: the choice of applicant for it; an unknown licence is not found.
 pub fn assessment_page(read: &mut Read, input: PageInput) -> PageFuture<'_> {
     Box::pin(async move {
+        if at_the_start(&input) {
+            return start(read, &input).await;
+        }
         let id = licence_id(&input).ok_or(PageError::NotFound)?;
         let (head, _) = from_license(read, &id)
             .await
@@ -85,9 +130,21 @@ pub fn assessment_page(read: &mut Read, input: PageInput) -> PageFuture<'_> {
 }
 
 /// The staged roadmap of one licence. An unknown or missing `who` shows the
-/// roadmap with no marking; nothing is ever hidden.
+/// roadmap with no marking; nothing is ever hidden. Without a licence in the
+/// address the page sends the visitor to the start of the flow (not found
+/// while the catalogue is empty).
 pub fn roadmap_page(read: &mut Read, input: PageInput) -> PageFuture<'_> {
     Box::pin(async move {
+        if at_the_start(&input) {
+            return if karb_module_licenses::has_licences(read)
+                .await
+                .map_err(failed)?
+            {
+                Ok(json!({"start": true}))
+            } else {
+                Err(PageError::NotFound)
+            };
+        }
         let id = licence_id(&input).ok_or(PageError::NotFound)?;
         let (head, items) = from_license(read, &id)
             .await

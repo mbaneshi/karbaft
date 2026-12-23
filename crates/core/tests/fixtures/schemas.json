@@ -16,22 +16,6 @@
           "کشیده"
         ]
       },
-      "Band": {
-        "description": "A section's colour scheme: one of the band schemes the theme derives\n(`[data-band]`), so every band stays readable in both modes.",
-        "enum": [
-          "light",
-          "muted",
-          "brand",
-          "inverse"
-        ],
-        "type": "string",
-        "x-labels": [
-          "روشن",
-          "ملایم",
-          "رنگ برند",
-          "معکوس"
-        ]
-      },
       "Block": {
         "properties": {
           "bind": {
@@ -442,7 +426,7 @@
           "band": {
             "anyOf": [
               {
-                "$ref": "#/$defs/Band"
+                "$ref": "#/$defs/Surface"
               },
               {
                 "type": "null"
@@ -523,6 +507,25 @@
           "blocks"
         ],
         "type": "object"
+      },
+      "SizeStep": {
+        "enum": [
+          "sm",
+          "md",
+          "lg",
+          "xl",
+          "2xl",
+          "display"
+        ],
+        "type": "string",
+        "x-labels": [
+          "نوشتهٔ کوچک",
+          "نوشتهٔ معمولی",
+          "نوشتهٔ درشت",
+          "عنوان میانی",
+          "عنوان بزرگ",
+          "بزرگ‌ترین عنوان"
+        ]
       },
       "SpaceStep": {
         "enum": [
@@ -710,6 +713,17 @@
             ],
             "description": "A box with a backdrop: the veil that keeps its text readable."
           },
+          "size": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/SizeStep"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "A heading, a paragraph or a button: how large its text is drawn."
+          },
           "space_after": {
             "anyOf": [
               {
@@ -735,13 +749,13 @@
           "surface": {
             "anyOf": [
               {
-                "$ref": "#/$defs/Band"
+                "$ref": "#/$defs/Surface"
               },
               {
                 "type": "null"
               }
             ],
-            "description": "A section's `band`."
+            "description": "A section's `band`; a box's ground: a band or a step of the site's palette."
           },
           "tracks": {
             "anyOf": [
@@ -767,6 +781,39 @@
           }
         },
         "type": "object"
+      },
+      "Surface": {
+        "enum": [
+          "light",
+          "muted",
+          "brand",
+          "inverse",
+          "tone-1",
+          "tone-2",
+          "tone-3",
+          "tone-4",
+          "tone-5",
+          "tone-6",
+          "blend-1",
+          "blend-2",
+          "blend-3"
+        ],
+        "type": "string",
+        "x-labels": [
+          "روشن",
+          "ملایم",
+          "رنگ برند",
+          "معکوس",
+          "رنگ ۱",
+          "رنگ ۲",
+          "رنگ ۳",
+          "رنگ ۴",
+          "رنگ ۵",
+          "رنگ ۶",
+          "آمیزهٔ ۱",
+          "آمیزهٔ ۲",
+          "آمیزهٔ ۳"
+        ]
       },
       "Tracks": {
         "enum": [
@@ -2861,6 +2908,76 @@
           },
           {
             "accepts": "page",
+            "description": "A container: its blocks in one row the visitor scrolls sideways, with the start of the next one in view. label names the row for a screen reader. Style: columns (1 to 6, may change by screen: how many are in view), gap, align. edge bleed lets the row run to both edges of the screen (only directly in a section). Not for a list that must be seen whole.",
+            "fixtures": [
+              {
+                "label": "نمونه‌کارها"
+              }
+            ],
+            "group": "layout",
+            "hint": "بلوک‌ها در یک ردیف که با کشیدن ورق می‌خورد.",
+            "icon": "columns",
+            "kind": "block",
+            "label": "ردیف کشیدنی",
+            "region": "page",
+            "schema": {
+              "$schema": "https://json-schema.org/draft/2020-12/schema",
+              "additionalProperties": false,
+              "properties": {
+                "edge": {
+                  "description": "Where a rail's scrolling area ends.",
+                  "enum": [
+                    "contained",
+                    "bleed",
+                    null
+                  ],
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "x-label": "لبهٔ ردیف",
+                  "x-labels": [
+                    "داخل صفحه",
+                    "تا لبهٔ صفحه"
+                  ]
+                },
+                "label": {
+                  "maxLength": 120,
+                  "minLength": 1,
+                  "type": "string",
+                  "x-label": "نام ردیف (برای صفحه‌خوان)",
+                  "x-translatable": true
+                }
+              },
+              "required": [
+                "label"
+              ],
+              "title": "RailProps",
+              "type": "object",
+              "x-order": [
+                "label",
+                "edge"
+              ]
+            },
+            "slots": [],
+            "style": [
+              "columns",
+              "gap",
+              "align"
+            ],
+            "type": "rail",
+            "variants": [
+              {
+                "description": "A row scrolled sideways.",
+                "hint": "یک ردیف کشیدنی.",
+                "id": "default",
+                "label": "معمولی"
+              }
+            ],
+            "version": 1
+          },
+          {
+            "accepts": "page",
             "description": "A container drawn as a panel: a surface colour, inner room (pad, may change by screen), rounded corners, a least height (half, tall or the whole screen), justify, which places its content from the top, in the middle, at the bottom or spread, and an optional decorative backdrop image from this site, which needs surface inverse and a scrim so its text stays readable.",
             "fixtures": [
               {}
@@ -2991,6 +3108,9 @@
               ]
             },
             "slots": [],
+            "style": [
+              "size"
+            ],
             "type": "heading",
             "variants": [
               {
@@ -3063,6 +3183,9 @@
               ]
             },
             "slots": [],
+            "style": [
+              "size"
+            ],
             "type": "button",
             "variants": [
               {
@@ -3098,6 +3221,119 @@
               {
                 "description": "A thin rule.",
                 "hint": "یک خط.",
+                "id": "default",
+                "label": "معمولی"
+              }
+            ],
+            "version": 1
+          },
+          {
+            "description": "A small picture of strokes and shapes, named by `name`, that draws itself once and rests, in the site's own colours. `label` says what it shows; leave it out when it only decorates. `start` load plays it as the page opens (use it on the first screen); view (the default) plays it as it comes into view. `pace` brisk or calm (the default) sets how fast it draws. `start` load plays once on opening and rests; view draws along with the scroll and undraws on the way back; unset is load in the first section and view below.",
+            "fixtures": [
+              {
+                "label": "یک دندان",
+                "name": "tooth"
+              }
+            ],
+            "group": "layout",
+            "hint": "یک نقاشی خطی که یک بار خودش کشیده می‌شود.",
+            "icon": "image",
+            "kind": "block",
+            "label": "نقاشی متحرک",
+            "region": "page",
+            "schema": {
+              "$defs": {
+                "DrawingPace": {
+                  "description": "How fast a drawing draws itself.",
+                  "enum": [
+                    "brisk",
+                    "calm"
+                  ],
+                  "type": "string",
+                  "x-labels": [
+                    "تند",
+                    "آرام"
+                  ]
+                },
+                "DrawingStart": {
+                  "description": "When a drawing plays.",
+                  "enum": [
+                    "load",
+                    "view"
+                  ],
+                  "type": "string",
+                  "x-labels": [
+                    "با باز شدن صفحه",
+                    "وقتی دیده شد"
+                  ]
+                }
+              },
+              "$schema": "https://json-schema.org/draft/2020-12/schema",
+              "additionalProperties": false,
+              "description": "One drawing that draws itself, by name.",
+              "properties": {
+                "label": {
+                  "description": "What a screen reader says for it; without one the drawing is decoration.",
+                  "maxLength": 120,
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "x-label": "نام نقاشی برای صفحه‌خوان",
+                  "x-translatable": true
+                },
+                "name": {
+                  "enum": [
+                    "route",
+                    "thread",
+                    "tooth"
+                  ],
+                  "type": "string",
+                  "x-label": "نقاشی"
+                },
+                "pace": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/$defs/DrawingPace"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "Absent means calm.",
+                  "x-label": "سرعت"
+                },
+                "start": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/$defs/DrawingStart"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "x-hint": "«وقتی دیده شد» همراه پیمایش کشیده می‌شود و با برگشتن به بالا پاک می‌شود. «با باز شدن صفحه» یک بار پخش می‌شود و می‌ماند؛ در اولین بخش صفحه همین را بگذارید. اگر انتخاب نشود، در اولین بخش با باز شدن صفحه است و پایین‌تر همراه پیمایش.",
+                  "x-label": "آغاز حرکت"
+                }
+              },
+              "required": [
+                "name"
+              ],
+              "title": "DrawingProps",
+              "type": "object",
+              "x-order": [
+                "name",
+                "label",
+                "start",
+                "pace"
+              ]
+            },
+            "slots": [],
+            "type": "drawing",
+            "variants": [
+              {
+                "description": "A drawing.",
+                "hint": "یک نقاشی.",
                 "id": "default",
                 "label": "معمولی"
               }
@@ -3151,6 +3387,9 @@
               ]
             },
             "slots": [],
+            "style": [
+              "size"
+            ],
             "type": "paragraph",
             "variants": [
               {
@@ -3745,6 +3984,15 @@
                   "muted",
                   "brand",
                   "inverse",
+                  "tone-1",
+                  "tone-2",
+                  "tone-3",
+                  "tone-4",
+                  "tone-5",
+                  "tone-6",
+                  "blend-1",
+                  "blend-2",
+                  "blend-3",
                   null
                 ],
                 "type": [
@@ -3757,6 +4005,15 @@
                   "ملایم",
                   "رنگ برند",
                   "معکوس",
+                  "رنگ ۱",
+                  "رنگ ۲",
+                  "رنگ ۳",
+                  "رنگ ۴",
+                  "رنگ ۵",
+                  "رنگ ۶",
+                  "آمیزهٔ ۱",
+                  "آمیزهٔ ۲",
+                  "آمیزهٔ ۳",
                   "پیش‌فرض"
                 ]
               }
@@ -3774,6 +4031,112 @@
               "gap",
               "align",
               "justify"
+            ]
+          },
+          "button": {
+            "additionalProperties": false,
+            "properties": {
+              "hide_below": {
+                "enum": [
+                  "small",
+                  "tablet",
+                  "desktop",
+                  null
+                ],
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "x-label": "پنهان در صفحه‌های کوچک‌تر از",
+                "x-labels": [
+                  "گوشی کوچک",
+                  "تبلت",
+                  "رایانه",
+                  "پیش‌فرض"
+                ]
+              },
+              "hide_from": {
+                "enum": [
+                  "small",
+                  "tablet",
+                  "desktop",
+                  null
+                ],
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "x-label": "پنهان از این اندازه به بالا",
+                "x-labels": [
+                  "گوشی کوچک",
+                  "تبلت",
+                  "رایانه",
+                  "پیش‌فرض"
+                ]
+              },
+              "size": {
+                "enum": [
+                  "sm",
+                  "md",
+                  "lg",
+                  "xl",
+                  "2xl",
+                  "display",
+                  null
+                ],
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "x-label": "اندازهٔ نوشته",
+                "x-labels": [
+                  "نوشتهٔ کوچک",
+                  "نوشتهٔ معمولی",
+                  "نوشتهٔ درشت",
+                  "عنوان میانی",
+                  "عنوان بزرگ",
+                  "بزرگ‌ترین عنوان",
+                  "پیش‌فرض"
+                ]
+              },
+              "space_after": {
+                "enum": [
+                  "0",
+                  "2xs",
+                  "xs",
+                  "s",
+                  "m",
+                  "l",
+                  "xl",
+                  "2xl",
+                  "3xl",
+                  null
+                ],
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "x-label": "فاصلهٔ پس از بلوک",
+                "x-labels": [
+                  "صفر",
+                  "بسیار بسیار کم",
+                  "بسیار کم",
+                  "کم",
+                  "معمولی",
+                  "زیاد",
+                  "بسیار زیاد",
+                  "بسیار بسیار زیاد",
+                  "بیشترین",
+                  "پیش‌فرض"
+                ]
+              }
+            },
+            "type": "object",
+            "x-order": [
+              "space_after",
+              "hide_below",
+              "hide_from",
+              "size"
             ]
           },
           "grid": {
@@ -4100,6 +4463,112 @@
               "align"
             ]
           },
+          "heading": {
+            "additionalProperties": false,
+            "properties": {
+              "hide_below": {
+                "enum": [
+                  "small",
+                  "tablet",
+                  "desktop",
+                  null
+                ],
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "x-label": "پنهان در صفحه‌های کوچک‌تر از",
+                "x-labels": [
+                  "گوشی کوچک",
+                  "تبلت",
+                  "رایانه",
+                  "پیش‌فرض"
+                ]
+              },
+              "hide_from": {
+                "enum": [
+                  "small",
+                  "tablet",
+                  "desktop",
+                  null
+                ],
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "x-label": "پنهان از این اندازه به بالا",
+                "x-labels": [
+                  "گوشی کوچک",
+                  "تبلت",
+                  "رایانه",
+                  "پیش‌فرض"
+                ]
+              },
+              "size": {
+                "enum": [
+                  "sm",
+                  "md",
+                  "lg",
+                  "xl",
+                  "2xl",
+                  "display",
+                  null
+                ],
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "x-label": "اندازهٔ نوشته",
+                "x-labels": [
+                  "نوشتهٔ کوچک",
+                  "نوشتهٔ معمولی",
+                  "نوشتهٔ درشت",
+                  "عنوان میانی",
+                  "عنوان بزرگ",
+                  "بزرگ‌ترین عنوان",
+                  "پیش‌فرض"
+                ]
+              },
+              "space_after": {
+                "enum": [
+                  "0",
+                  "2xs",
+                  "xs",
+                  "s",
+                  "m",
+                  "l",
+                  "xl",
+                  "2xl",
+                  "3xl",
+                  null
+                ],
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "x-label": "فاصلهٔ پس از بلوک",
+                "x-labels": [
+                  "صفر",
+                  "بسیار بسیار کم",
+                  "بسیار کم",
+                  "کم",
+                  "معمولی",
+                  "زیاد",
+                  "بسیار زیاد",
+                  "بسیار بسیار زیاد",
+                  "بیشترین",
+                  "پیش‌فرض"
+                ]
+              }
+            },
+            "type": "object",
+            "x-order": [
+              "space_after",
+              "hide_below",
+              "hide_from",
+              "size"
+            ]
+          },
           "motion": {
             "additionalProperties": false,
             "properties": {
@@ -4146,6 +4615,416 @@
             "x-order": [
               "enter",
               "hover"
+            ]
+          },
+          "paragraph": {
+            "additionalProperties": false,
+            "properties": {
+              "hide_below": {
+                "enum": [
+                  "small",
+                  "tablet",
+                  "desktop",
+                  null
+                ],
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "x-label": "پنهان در صفحه‌های کوچک‌تر از",
+                "x-labels": [
+                  "گوشی کوچک",
+                  "تبلت",
+                  "رایانه",
+                  "پیش‌فرض"
+                ]
+              },
+              "hide_from": {
+                "enum": [
+                  "small",
+                  "tablet",
+                  "desktop",
+                  null
+                ],
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "x-label": "پنهان از این اندازه به بالا",
+                "x-labels": [
+                  "گوشی کوچک",
+                  "تبلت",
+                  "رایانه",
+                  "پیش‌فرض"
+                ]
+              },
+              "size": {
+                "enum": [
+                  "sm",
+                  "md",
+                  "lg",
+                  "xl",
+                  "2xl",
+                  "display",
+                  null
+                ],
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "x-label": "اندازهٔ نوشته",
+                "x-labels": [
+                  "نوشتهٔ کوچک",
+                  "نوشتهٔ معمولی",
+                  "نوشتهٔ درشت",
+                  "عنوان میانی",
+                  "عنوان بزرگ",
+                  "بزرگ‌ترین عنوان",
+                  "پیش‌فرض"
+                ]
+              },
+              "space_after": {
+                "enum": [
+                  "0",
+                  "2xs",
+                  "xs",
+                  "s",
+                  "m",
+                  "l",
+                  "xl",
+                  "2xl",
+                  "3xl",
+                  null
+                ],
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "x-label": "فاصلهٔ پس از بلوک",
+                "x-labels": [
+                  "صفر",
+                  "بسیار بسیار کم",
+                  "بسیار کم",
+                  "کم",
+                  "معمولی",
+                  "زیاد",
+                  "بسیار زیاد",
+                  "بسیار بسیار زیاد",
+                  "بیشترین",
+                  "پیش‌فرض"
+                ]
+              }
+            },
+            "type": "object",
+            "x-order": [
+              "space_after",
+              "hide_below",
+              "hide_from",
+              "size"
+            ]
+          },
+          "rail": {
+            "additionalProperties": false,
+            "properties": {
+              "align": {
+                "anyOf": [
+                  {
+                    "enum": [
+                      "start",
+                      "center",
+                      "end",
+                      "stretch",
+                      null
+                    ],
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "x-labels": [
+                      "از آغاز",
+                      "وسط",
+                      "در پایان",
+                      "کشیده",
+                      "پیش‌فرض"
+                    ]
+                  },
+                  {
+                    "additionalProperties": false,
+                    "properties": {
+                      "base": {
+                        "enum": [
+                          "start",
+                          "center",
+                          "end",
+                          "stretch"
+                        ],
+                        "type": "string",
+                        "x-labels": [
+                          "از آغاز",
+                          "وسط",
+                          "در پایان",
+                          "کشیده"
+                        ]
+                      },
+                      "desktop": {
+                        "enum": [
+                          "start",
+                          "center",
+                          "end",
+                          "stretch",
+                          null
+                        ],
+                        "type": [
+                          "string",
+                          "null"
+                        ],
+                        "x-labels": [
+                          "از آغاز",
+                          "وسط",
+                          "در پایان",
+                          "کشیده"
+                        ]
+                      },
+                      "tablet": {
+                        "enum": [
+                          "start",
+                          "center",
+                          "end",
+                          "stretch",
+                          null
+                        ],
+                        "type": [
+                          "string",
+                          "null"
+                        ],
+                        "x-labels": [
+                          "از آغاز",
+                          "وسط",
+                          "در پایان",
+                          "کشیده"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "base"
+                    ],
+                    "type": "object"
+                  }
+                ],
+                "x-label": "تراز"
+              },
+              "columns": {
+                "anyOf": [
+                  {
+                    "enum": [
+                      "1",
+                      "2",
+                      "3",
+                      "4",
+                      "5",
+                      "6",
+                      null
+                    ],
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "x-labels": [
+                      "یک ستون",
+                      "دو ستون",
+                      "سه ستون",
+                      "چهار ستون",
+                      "پنج ستون",
+                      "شش ستون",
+                      "پیش‌فرض"
+                    ]
+                  },
+                  {
+                    "additionalProperties": false,
+                    "properties": {
+                      "base": {
+                        "enum": [
+                          "1",
+                          "2",
+                          "3",
+                          "4",
+                          "5",
+                          "6"
+                        ],
+                        "type": "string",
+                        "x-labels": [
+                          "یک ستون",
+                          "دو ستون",
+                          "سه ستون",
+                          "چهار ستون",
+                          "پنج ستون",
+                          "شش ستون"
+                        ]
+                      },
+                      "desktop": {
+                        "enum": [
+                          "1",
+                          "2",
+                          "3",
+                          "4",
+                          "5",
+                          "6",
+                          null
+                        ],
+                        "type": [
+                          "string",
+                          "null"
+                        ],
+                        "x-labels": [
+                          "یک ستون",
+                          "دو ستون",
+                          "سه ستون",
+                          "چهار ستون",
+                          "پنج ستون",
+                          "شش ستون"
+                        ]
+                      },
+                      "tablet": {
+                        "enum": [
+                          "1",
+                          "2",
+                          "3",
+                          "4",
+                          "5",
+                          "6",
+                          null
+                        ],
+                        "type": [
+                          "string",
+                          "null"
+                        ],
+                        "x-labels": [
+                          "یک ستون",
+                          "دو ستون",
+                          "سه ستون",
+                          "چهار ستون",
+                          "پنج ستون",
+                          "شش ستون"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "base"
+                    ],
+                    "type": "object"
+                  }
+                ],
+                "x-label": "شمار ستون‌ها"
+              },
+              "gap": {
+                "enum": [
+                  "0",
+                  "2xs",
+                  "xs",
+                  "s",
+                  "m",
+                  "l",
+                  "xl",
+                  "2xl",
+                  "3xl",
+                  null
+                ],
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "x-label": "فاصلهٔ میان بلوک‌ها",
+                "x-labels": [
+                  "صفر",
+                  "بسیار بسیار کم",
+                  "بسیار کم",
+                  "کم",
+                  "معمولی",
+                  "زیاد",
+                  "بسیار زیاد",
+                  "بسیار بسیار زیاد",
+                  "بیشترین",
+                  "پیش‌فرض"
+                ]
+              },
+              "hide_below": {
+                "enum": [
+                  "small",
+                  "tablet",
+                  "desktop",
+                  null
+                ],
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "x-label": "پنهان در صفحه‌های کوچک‌تر از",
+                "x-labels": [
+                  "گوشی کوچک",
+                  "تبلت",
+                  "رایانه",
+                  "پیش‌فرض"
+                ]
+              },
+              "hide_from": {
+                "enum": [
+                  "small",
+                  "tablet",
+                  "desktop",
+                  null
+                ],
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "x-label": "پنهان از این اندازه به بالا",
+                "x-labels": [
+                  "گوشی کوچک",
+                  "تبلت",
+                  "رایانه",
+                  "پیش‌فرض"
+                ]
+              },
+              "space_after": {
+                "enum": [
+                  "0",
+                  "2xs",
+                  "xs",
+                  "s",
+                  "m",
+                  "l",
+                  "xl",
+                  "2xl",
+                  "3xl",
+                  null
+                ],
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "x-label": "فاصلهٔ پس از بلوک",
+                "x-labels": [
+                  "صفر",
+                  "بسیار بسیار کم",
+                  "بسیار کم",
+                  "کم",
+                  "معمولی",
+                  "زیاد",
+                  "بسیار زیاد",
+                  "بسیار بسیار زیاد",
+                  "بیشترین",
+                  "پیش‌فرض"
+                ]
+              }
+            },
+            "type": "object",
+            "x-order": [
+              "space_after",
+              "hide_below",
+              "hide_from",
+              "columns",
+              "gap",
+              "align"
             ]
           },
           "section": {
@@ -4245,6 +5124,15 @@
                   "muted",
                   "brand",
                   "inverse",
+                  "tone-1",
+                  "tone-2",
+                  "tone-3",
+                  "tone-4",
+                  "tone-5",
+                  "tone-6",
+                  "blend-1",
+                  "blend-2",
+                  "blend-3",
                   null
                 ],
                 "type": [
@@ -4257,6 +5145,15 @@
                   "ملایم",
                   "رنگ برند",
                   "معکوس",
+                  "رنگ ۱",
+                  "رنگ ۲",
+                  "رنگ ۳",
+                  "رنگ ۴",
+                  "رنگ ۵",
+                  "رنگ ۶",
+                  "آمیزهٔ ۱",
+                  "آمیزهٔ ۲",
+                  "آمیزهٔ ۳",
                   "پیش‌فرض"
                 ]
               },
@@ -4816,6 +5713,317 @@
           "پرجنب‌وجوش"
         ]
       },
+      "palette": {
+        "additionalProperties": false,
+        "description": "The site's palette (#670 package 1): the page's ground, six colours\nand three blends a section or a box may be painted with.",
+        "properties": {
+          "blends": {
+            "additionalProperties": false,
+            "properties": {
+              "blend-1": {
+                "additionalProperties": false,
+                "properties": {
+                  "from": {
+                    "enum": [
+                      "primary",
+                      "accent",
+                      "tone-1",
+                      "tone-2",
+                      "tone-3",
+                      "tone-4",
+                      "tone-5",
+                      "tone-6",
+                      null
+                    ],
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "x-label": "از",
+                    "x-labels": [
+                      "رنگ اصلی",
+                      "رنگ تأکید",
+                      "رنگ ۱",
+                      "رنگ ۲",
+                      "رنگ ۳",
+                      "رنگ ۴",
+                      "رنگ ۵",
+                      "رنگ ۶",
+                      "هیچ"
+                    ]
+                  },
+                  "to": {
+                    "enum": [
+                      "primary",
+                      "accent",
+                      "tone-1",
+                      "tone-2",
+                      "tone-3",
+                      "tone-4",
+                      "tone-5",
+                      "tone-6",
+                      null
+                    ],
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "x-label": "تا",
+                    "x-labels": [
+                      "رنگ اصلی",
+                      "رنگ تأکید",
+                      "رنگ ۱",
+                      "رنگ ۲",
+                      "رنگ ۳",
+                      "رنگ ۴",
+                      "رنگ ۵",
+                      "رنگ ۶",
+                      "هیچ"
+                    ]
+                  }
+                },
+                "type": "object",
+                "x-label": "آمیزهٔ ۱",
+                "x-order": [
+                  "from",
+                  "to"
+                ]
+              },
+              "blend-2": {
+                "additionalProperties": false,
+                "properties": {
+                  "from": {
+                    "enum": [
+                      "primary",
+                      "accent",
+                      "tone-1",
+                      "tone-2",
+                      "tone-3",
+                      "tone-4",
+                      "tone-5",
+                      "tone-6",
+                      null
+                    ],
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "x-label": "از",
+                    "x-labels": [
+                      "رنگ اصلی",
+                      "رنگ تأکید",
+                      "رنگ ۱",
+                      "رنگ ۲",
+                      "رنگ ۳",
+                      "رنگ ۴",
+                      "رنگ ۵",
+                      "رنگ ۶",
+                      "هیچ"
+                    ]
+                  },
+                  "to": {
+                    "enum": [
+                      "primary",
+                      "accent",
+                      "tone-1",
+                      "tone-2",
+                      "tone-3",
+                      "tone-4",
+                      "tone-5",
+                      "tone-6",
+                      null
+                    ],
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "x-label": "تا",
+                    "x-labels": [
+                      "رنگ اصلی",
+                      "رنگ تأکید",
+                      "رنگ ۱",
+                      "رنگ ۲",
+                      "رنگ ۳",
+                      "رنگ ۴",
+                      "رنگ ۵",
+                      "رنگ ۶",
+                      "هیچ"
+                    ]
+                  }
+                },
+                "type": "object",
+                "x-label": "آمیزهٔ ۲",
+                "x-order": [
+                  "from",
+                  "to"
+                ]
+              },
+              "blend-3": {
+                "additionalProperties": false,
+                "properties": {
+                  "from": {
+                    "enum": [
+                      "primary",
+                      "accent",
+                      "tone-1",
+                      "tone-2",
+                      "tone-3",
+                      "tone-4",
+                      "tone-5",
+                      "tone-6",
+                      null
+                    ],
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "x-label": "از",
+                    "x-labels": [
+                      "رنگ اصلی",
+                      "رنگ تأکید",
+                      "رنگ ۱",
+                      "رنگ ۲",
+                      "رنگ ۳",
+                      "رنگ ۴",
+                      "رنگ ۵",
+                      "رنگ ۶",
+                      "هیچ"
+                    ]
+                  },
+                  "to": {
+                    "enum": [
+                      "primary",
+                      "accent",
+                      "tone-1",
+                      "tone-2",
+                      "tone-3",
+                      "tone-4",
+                      "tone-5",
+                      "tone-6",
+                      null
+                    ],
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "x-label": "تا",
+                    "x-labels": [
+                      "رنگ اصلی",
+                      "رنگ تأکید",
+                      "رنگ ۱",
+                      "رنگ ۲",
+                      "رنگ ۳",
+                      "رنگ ۴",
+                      "رنگ ۵",
+                      "رنگ ۶",
+                      "هیچ"
+                    ]
+                  }
+                },
+                "type": "object",
+                "x-label": "آمیزهٔ ۳",
+                "x-order": [
+                  "from",
+                  "to"
+                ]
+              }
+            },
+            "type": "object",
+            "x-label": "آمیزه‌ها",
+            "x-order": [
+              "blend-1",
+              "blend-2",
+              "blend-3"
+            ]
+          },
+          "ground": {
+            "pattern": "^#[0-9A-Fa-f]{6}$",
+            "type": [
+              "string",
+              "null"
+            ],
+            "x-label": "زمینهٔ صفحه",
+            "x-widget": "color"
+          },
+          "tones": {
+            "additionalProperties": false,
+            "properties": {
+              "tone-1": {
+                "pattern": "^#[0-9A-Fa-f]{6}$",
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "x-label": "رنگ ۱",
+                "x-widget": "color"
+              },
+              "tone-2": {
+                "pattern": "^#[0-9A-Fa-f]{6}$",
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "x-label": "رنگ ۲",
+                "x-widget": "color"
+              },
+              "tone-3": {
+                "pattern": "^#[0-9A-Fa-f]{6}$",
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "x-label": "رنگ ۳",
+                "x-widget": "color"
+              },
+              "tone-4": {
+                "pattern": "^#[0-9A-Fa-f]{6}$",
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "x-label": "رنگ ۴",
+                "x-widget": "color"
+              },
+              "tone-5": {
+                "pattern": "^#[0-9A-Fa-f]{6}$",
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "x-label": "رنگ ۵",
+                "x-widget": "color"
+              },
+              "tone-6": {
+                "pattern": "^#[0-9A-Fa-f]{6}$",
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "x-label": "رنگ ۶",
+                "x-widget": "color"
+              }
+            },
+            "type": "object",
+            "x-label": "رنگ‌های سایت",
+            "x-order": [
+              "tone-1",
+              "tone-2",
+              "tone-3",
+              "tone-4",
+              "tone-5",
+              "tone-6"
+            ]
+          }
+        },
+        "type": "object",
+        "x-hint": "رنگ‌هایی که یک بخش یا کادر می‌تواند با آن‌ها رنگ شود؛ خالی یعنی رنگ‌هایی که از رنگ برند شما ساخته می‌شود.",
+        "x-label": "رنگ‌های بیشتر",
+        "x-order": [
+          "ground",
+          "tones",
+          "blends"
+        ]
+      },
       "preset": {
         "description": "A built-in palette, or the owner's own pair.",
         "enum": [
@@ -5082,6 +6290,16 @@
           "type": {
             "additionalProperties": false,
             "properties": {
+              "2xl": {
+                "maximum": 4.0,
+                "minimum": 1.5,
+                "type": [
+                  "number",
+                  "null"
+                ],
+                "x-hint": "1.5 تا 4 rem",
+                "x-label": "عنوان‌های بزرگ"
+              },
               "display": {
                 "maximum": 6.0,
                 "minimum": 2.0,
@@ -5140,6 +6358,7 @@
               "sm",
               "lg",
               "xl",
+              "2xl",
               "display",
               "heading_weight"
             ]
@@ -5233,7 +6452,8 @@
       "motion",
       "heading_face",
       "body_face",
-      "scales"
+      "scales",
+      "palette"
     ]
   }
 }
