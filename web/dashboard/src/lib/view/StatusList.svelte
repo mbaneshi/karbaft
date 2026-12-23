@@ -50,7 +50,7 @@
 					{@const action = actions?.(r.key)}
 					<li>
 						<div class="line">
-							<span class="title">{#if r.ltr}<Ltr text={r.title} />{:else}{r.title}{/if}</span>
+							<span class="title">{#if r.href}<a href={r.href}>{r.title}</a>{:else if r.ltr}<Ltr text={r.title} />{:else}{r.title}{/if}</span>
 							{#if r.state}<Badge tone={r.tone ?? 'neutral'}>{r.state}</Badge>{/if}
 						</div>
 						{#if r.sub || r.when}
@@ -113,6 +113,11 @@
 		font-weight: 600;
 		min-inline-size: 0;
 		overflow-wrap: anywhere;
+	}
+	.title a {
+		display: inline-flex;
+		align-items: center;
+		min-block-size: var(--size-touch);
 	}
 	.second {
 		font-size: var(--font-size-sm);

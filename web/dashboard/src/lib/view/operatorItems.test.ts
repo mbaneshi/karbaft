@@ -311,8 +311,8 @@ describe('apiReads and the operator home', () => {
 		const reads = apiReads();
 		const items = [];
 		for (const from of READS) items.push(await reads.item({ from }));
-		expect(urls).toEqual(Object.keys(ANSWERS));
-		expect(items[0]).toEqual(inboxItem(INBOX_VIEW));
+		expect([...urls].sort()).toEqual(Object.keys(ANSWERS).sort());
+		expect(items[0]).toEqual(inboxItem(INBOX_VIEW, REQUEST_LIST.items));
 		expect(items[1]).toEqual(hostsItem(FLEET_STATUS, now));
 		expect(items[2]).toEqual(requestsItem(REQUEST_LIST, now));
 		expect(items[3]).toEqual(walletItem(WALLET));

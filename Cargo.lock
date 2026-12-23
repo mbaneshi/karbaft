@@ -1727,6 +1727,7 @@ dependencies = [
 name = "karb-module-fleet"
 version = "0.1.0"
 dependencies = [
+ "chrono",
  "karb-core",
  "karb-fleet-proto",
  "karb-module-crm",

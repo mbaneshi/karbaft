@@ -259,6 +259,9 @@ async fn request_keeps_the_details_and_the_look() {
     ] {
         input[k] = json!(v);
     }
+    input["sample_data"] = json!(true);
+    input["purpose"] = json!("sample");
+    input["primary_color"] = json!("#112233");
     let out = site.run("fleet.site.request", input).await.unwrap();
     let row = site
         .get("fleet_site_request", out["id"].as_str().unwrap())
@@ -272,6 +275,9 @@ async fn request_keeps_the_details_and_the_look() {
     assert_eq!(d["hours"], "شنبه تا چهارشنبه ۹ تا ۱۷", "trimmed");
     assert!(d["tagline"].is_null(), "a blank is none");
     assert_eq!(d["look"], "calm");
+    assert_eq!(d["sample_data"], true);
+    assert_eq!(d["primary_color"], "#112233");
+    assert!(d["accent_color"].is_null());
     let req: SiteRequest = serde_json::from_value(d.clone()).unwrap();
     assert_eq!(
         req.details().pairs().map(|(k, _)| k).collect::<Vec<_>>(),
@@ -377,6 +383,37 @@ fn the_look_table_is_what_the_packs_offer() {
 }
 
 #[tokio::test]
+async fn one_lead_makes_one_request() {
+    let site = requests_site().await;
+    let from_lead = |name: &str, phone: &str| {
+        let mut data = ask(name, phone);
+        data["lead_id"] = json!("lead-1");
+        data
+    };
+    let asker = requester();
+    let run = async |data| site.run_as(&asker, "fleet.site.request", data).await;
+    let first = run(from_lead("from-lead", "09121111111")).await.unwrap();
+    // A second press, under any name, is refused while the first one stands.
+    let err = run(from_lead("from-lead-2", "09122222222"))
+        .await
+        .unwrap_err();
+    assert!(format!("{err:?}").contains("lead_used"), "{err:?}");
+    // One that can still be sent again holds the lead; one that cannot does not.
+    let set = async |step: &str| {
+        sqlx::query("UPDATE fleet_fleet_site_request SET data = json_set(data, '$.state', 'failed', '$.failed_step', ?) WHERE id = ?")
+            .bind(step)
+            .bind(first["id"].as_str().unwrap())
+            .execute(site.pool())
+            .await
+            .unwrap();
+    };
+    set("pack_applied").await;
+    assert!(run(from_lead("from-lead-3", "09123333333")).await.is_err());
+    set("name_taken").await;
+    run(from_lead("from-lead-4", "09124444444")).await.unwrap();
+}
+
+#[tokio::test]
 async fn a_site_name_in_use_is_refused() {
     let site = requests_site().await;
     site.run("fleet.site.request", ask("demo-one", "09121234567"))
@@ -444,6 +481,7 @@ async fn accept_is_the_owners_and_an_agent_must_ask() {
     for (name, perm) in [
         ("fleet.site.request", "fleet:request"),
         ("fleet.site.accept", "fleet:accept"),
+        ("fleet.site.retry", "fleet:accept"),
         ("fleet.site.suspend", "fleet:lifecycle"),
         ("fleet.site.resume", "fleet:lifecycle"),
     ] {
@@ -546,5 +584,201 @@ async fn site_request_is_personal_data() {
             !after.contains("0912") && !after.contains("لبخند"),
             "{after}"
         );
+    }
+}
+
+#[tokio::test]
+async fn sample_data_is_refused_unless_the_site_is_a_sample() {
+    let site = requests_site().await;
+    for (name, purpose) in [("real-one", json!("client")), ("unsaid-one", json!(null))] {
+        let mut input = ask(name, "09120000001");
+        input["sample_data"] = json!(true);
+        input["purpose"] = purpose;
+        let e = site.run("fleet.site.request", input).await.unwrap_err();
+        assert!(matches!(e, CommandError::Invalid(_)), "{name}: {e:?}");
+    }
+    let mut input = ask("show-one", "09120000002");
+    input["sample_data"] = json!(true);
+    input["purpose"] = json!("sample");
+    site.run("fleet.site.request", input).await.unwrap();
+}
+
+#[tokio::test]
+async fn the_showcase_pack_is_only_for_a_sample_with_its_data() {
+    let site = requests_site().await;
+    let showcase = |name: &str, purpose: &str, data: bool| {
+        let mut input = ask(name, "09120000001");
+        input["pack"] = json!("showcase");
+        input["purpose"] = json!(purpose);
+        input["sample_data"] = json!(data);
+        input
+    };
+    for (name, purpose, data) in [("real-one", "client", false), ("bare-one", "sample", false)] {
+        let e = site
+            .run("fleet.site.request", showcase(name, purpose, data))
+            .await
+            .unwrap_err();
+        assert!(matches!(e, CommandError::Invalid(_)), "{name}: {e:?}");
+    }
+    site.run("fleet.site.request", showcase("show-one", "sample", true))
+        .await
+        .unwrap();
+}
+
+#[tokio::test]
+async fn what_a_request_is_for_is_fixed_once_it_has_a_job() {
+    let site = requests_site().await;
+    let mut input = ask("real-one", "09120000001");
+    input["purpose"] = json!("client");
+    let id = site.run("fleet.site.request", input).await.unwrap()["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let change = async |edit: fn(&mut Value)| {
+        let row = site.get("fleet_site_request", &id).await.unwrap();
+        let mut data = row["data"].clone();
+        edit(&mut data);
+        site.run(
+            "fleet_site_request.update",
+            json!({"id": id, "data": data, "version": row["version"]}),
+        )
+        .await
+    };
+    // Before there is a job it can still be corrected.
+    change(|d| d["purpose"] = json!("sample")).await.unwrap();
+    change(|d| d["purpose"] = json!("client")).await.unwrap();
+    site.run("fleet.site.accept", json!({"id": id}))
+        .await
+        .unwrap();
+    assert!(change(|d| d["purpose"] = json!("sample")).await.is_err());
+    // Nor by taking the job away first.
+    assert!(change(|d| d["job_id"] = Value::Null).await.is_err());
+    let row = site.get("fleet_site_request", &id).await.unwrap();
+    assert_eq!(row["data"]["purpose"], "client");
+    change(|d| d["city"] = json!("تبریز")).await.unwrap();
+}
+
+/// A failed request as the follower leaves it.
+async fn failed_at(site: &TestSite, name: &str, phone: &str, step: &str) -> String {
+    let id = site
+        .run("fleet.site.request", ask(name, phone))
+        .await
+        .unwrap()["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let row = site.get("fleet_site_request", &id).await.unwrap();
+    let mut data = row["data"].clone();
+    data["state"] = json!("failed");
+    data["failed_step"] = json!(step);
+    site.run(
+        "fleet_site_request.update",
+        json!({"id": id, "data": data, "version": row["version"]}),
+    )
+    .await
+    .unwrap();
+    id
+}
+
+#[tokio::test]
+async fn a_request_no_host_took_is_tried_again_once() {
+    let site = requests_site().await;
+    for (n, step) in ["host_old", "refused", "host"].into_iter().enumerate() {
+        let id = failed_at(
+            &site,
+            &format!("demo-{n}-x"),
+            &format!("0912000000{n}"),
+            step,
+        )
+        .await;
+        let first = site
+            .run("fleet.site.retry", json!({"id": id}))
+            .await
+            .unwrap();
+        // A double tap is the same job.
+        let again = site
+            .run("fleet.site.retry", json!({"id": id}))
+            .await
+            .unwrap();
+        assert_eq!(first["job_id"], again["job_id"], "{step}");
+        let row = site.get("fleet_site_request", &id).await.unwrap();
+        assert_eq!(row["data"]["state"], "accepted", "{step}");
+        assert!(row["data"]["failed_step"].is_null(), "{step}");
+    }
+}
+
+#[tokio::test]
+async fn a_request_that_ran_on_a_host_is_not_tried_again() {
+    let site = requests_site().await;
+    for (n, step) in ["name_taken", "suspended", "refused_later"]
+        .into_iter()
+        .enumerate()
+    {
+        let id = failed_at(
+            &site,
+            &format!("demo-{n}-x"),
+            &format!("0912000000{n}"),
+            step,
+        )
+        .await;
+        let e = site
+            .run("fleet.site.retry", json!({"id": id}))
+            .await
+            .unwrap_err();
+        assert!(matches!(e, CommandError::Invalid(_)), "{step}: {e:?}");
+    }
+}
+
+#[tokio::test]
+async fn retry_is_refused_when_the_name_was_asked_for_again_and_for_an_agent() {
+    let site = requests_site().await;
+    let id = failed_at(&site, "demo-one", "09120000001", "refused").await;
+    let e = site
+        .run_as(&site.agent(), "fleet.site.retry", json!({"id": id}))
+        .await
+        .unwrap_err();
+    assert!(matches!(e, CommandError::NeedsApproval), "{e:?}");
+    site.run("fleet.site.request", ask("demo-one", "09120000002"))
+        .await
+        .unwrap();
+    let e = site
+        .run("fleet.site.retry", json!({"id": id}))
+        .await
+        .unwrap_err();
+    assert!(matches!(e, CommandError::Invalid(_)), "{e:?}");
+}
+
+#[tokio::test]
+async fn trying_again_keeps_the_job_number_only_where_the_host_may_not_have_run_it() {
+    let site = requests_site().await;
+    for (n, step) in crate::RETRYABLE_STEPS.iter().enumerate() {
+        let id = failed_at(
+            &site,
+            &format!("demo-{n}-x"),
+            &format!("091200001{n:02}"),
+            step,
+        )
+        .await;
+        let row = site.get("fleet_site_request", &id).await.unwrap();
+        let mut data = row["data"].clone();
+        data["job_id"] = json!("0".repeat(32));
+        data["job_step"] = json!("provisioned");
+        data["link_sent"] = json!(true);
+        site.run(
+            "fleet_site_request.update",
+            json!({"id": id, "data": data, "version": row["version"]}),
+        )
+        .await
+        .unwrap();
+        let job = site
+            .run("fleet.site.retry", json!({"id": id}))
+            .await
+            .unwrap();
+        let kept = job["job_id"] == json!("0".repeat(32));
+        assert_eq!(kept, crate::NEVER_RAN_STEPS.contains(step), "{step}");
+        let row = site.get("fleet_site_request", &id).await.unwrap();
+        assert!(row["data"]["job_step"].is_null(), "{step}");
+        assert_eq!(row["data"]["link_sent"], false, "{step}");
+        assert!(row["data"]["since"].is_string(), "{step}");
     }
 }

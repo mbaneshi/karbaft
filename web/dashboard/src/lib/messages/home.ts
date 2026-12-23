@@ -11,6 +11,7 @@ export const HOME = bilingual({
 	refresh: 'تازه‌سازی',
 	/** Accepting a request from its row (#852). */
 	acceptNamed: (site: string) => `تأیید ${site}`,
+	siteRequest: 'درخواست سایت؛ منتظر تأیید',
 	acceptTitle: 'این سایت ساخته شود؟',
 	acceptText: (site: string) => `با تأیید، ساخت «${site}» روی سرور شروع می‌شود و پیوند ورود برای صاحب کسب‌وکار پیامک می‌شود.`,
 	acceptConfirm: 'تأیید و ساخت',
