@@ -28,7 +28,7 @@ beforeEach(() => vi.resetAllMocks());
 
 describe('failed messages page', () => {
 	it('lists failures with Jalali dates and a masked recipient, never a body', async () => {
-		vi.mocked(api.outboxFailures).mockResolvedValue({ items: [failure('a')], total: 1 });
+		vi.mocked(api.outboxFailures).mockResolvedValue({ items: [failure('a')], total: 1, waiting: 0, waiting_since: null });
 		render(Page);
 		await waitFor(() => expect(screen.getByTestId('total')).toHaveTextContent(OUTBOX.total(1)));
 		expect(screen.getByText('…777')).toBeInTheDocument();
@@ -40,8 +40,8 @@ describe('failed messages page', () => {
 
 	it('retries one message and reloads', async () => {
 		vi.mocked(api.outboxFailures)
-			.mockResolvedValueOnce({ items: [failure('a')], total: 1 })
-			.mockResolvedValueOnce({ items: [], total: 0 });
+			.mockResolvedValueOnce({ items: [failure('a')], total: 1, waiting: 0, waiting_since: null })
+			.mockResolvedValueOnce({ items: [], total: 0, waiting: 0, waiting_since: null });
 		vi.mocked(api.retryOutbox).mockResolvedValue({ id: 'a', status: 'pending' });
 		render(Page);
 		await fireEvent.click(await screen.findByRole('button', { name: OUTBOX.retry }));
@@ -51,14 +51,14 @@ describe('failed messages page', () => {
 	});
 
 	it('offers no retry once retention removed the text', async () => {
-		vi.mocked(api.outboxFailures).mockResolvedValue({ items: [failure('a', false)], total: 1 });
+		vi.mocked(api.outboxFailures).mockResolvedValue({ items: [failure('a', false)], total: 1, waiting: 0, waiting_since: null });
 		render(Page);
 		await waitFor(() => expect(screen.getByText(OUTBOX.expired)).toBeInTheDocument());
 		expect(screen.queryByRole('button', { name: OUTBOX.retry })).not.toBeInTheDocument();
 	});
 
 	it('explains a refused retry in Persian', async () => {
-		vi.mocked(api.outboxFailures).mockResolvedValue({ items: [failure('a')], total: 1 });
+		vi.mocked(api.outboxFailures).mockResolvedValue({ items: [failure('a')], total: 1, waiting: 0, waiting_since: null });
 		vi.mocked(api.retryOutbox).mockRejectedValue(
 			new Problem({
 				status: 422,
@@ -71,5 +71,12 @@ describe('failed messages page', () => {
 		render(Page);
 		await fireEvent.click(await screen.findByRole('button', { name: OUTBOX.retry }));
 		await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('این پیام دیگر ناموفق نیست.'));
+	});
+
+	it('does not say all arrived while a message is waiting', async () => {
+		vi.mocked(api.outboxFailures).mockResolvedValue({ items: [], total: 0, waiting: 1, waiting_since: '2026-12-22T08:00:00Z' });
+		render(Page);
+		await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('۱ پیام هنوز فرستاده نشده'));
+		expect(screen.queryByText(OUTBOX.empty)).toBeNull();
 	});
 });

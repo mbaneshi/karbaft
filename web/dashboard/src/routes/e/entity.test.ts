@@ -10,6 +10,8 @@ vi.mock('$lib/api/modules', async (orig) => ({
 	...(await orig<typeof import('$lib/api/modules')>()),
 	modules: vi.fn()
 }));
+vi.mock('$lib/api/site', () => ({ siteInfo: vi.fn() }));
+vi.mock('$lib/api/auth', async (orig) => ({ ...(await orig<typeof import('$lib/api/auth')>()), me: vi.fn() }));
 vi.mock('$lib/api/commands', () => ({ runCommand: vi.fn() }));
 vi.mock('$lib/api/documents', () => ({ documentHistory: vi.fn() }));
 vi.mock('$lib/api/settings', async (orig) => ({ ...(await orig<typeof import('$lib/api/settings')>()), previewSite: vi.fn() }));
@@ -35,6 +37,8 @@ vi.mock('$lib/api/entities', async (orig) => {
 	};
 });
 
+import * as siteApi from '$lib/api/site';
+import * as authApi from '$lib/api/auth';
 import * as api from '$lib/api/entities';
 import * as commandsApi from '$lib/api/commands';
 import * as documentsApi from '$lib/api/documents';
@@ -70,6 +74,9 @@ afterEach(() => vi.unstubAllGlobals());
 
 beforeEach(() => {
 	vi.resetAllMocks();
+	// Every editor asks who is signed in and what the site has.
+	vi.mocked(authApi.me).mockResolvedValue({ sub: 'u1', username: 'admin', perms: ['*:*'] } as never);
+	vi.mocked(siteApi.siteInfo).mockResolvedValue({ site_name: 'سایت', operator_name: 'x', bale_bot: false });
 	params.type = 'note';
 	params.id = 'new';
 	vi.mocked(modulesApi.modules).mockResolvedValue(mods as never);
@@ -202,7 +209,8 @@ describe('entity edit', () => {
 			new Problem({ status: 409, title: 'c', detail: 'c', code: 'entity.conflict', current_version: 3 })
 		);
 		render(EditPage);
-		await fireEvent.click(await screen.findByRole('button', { name: 'ذخیره' }));
+		await fireEvent.input(await screen.findByLabelText('عنوان'), { target: { value: 'y' } });
+		await fireEvent.click(screen.getByRole('button', { name: 'ذخیره' }));
 		expect(await screen.findByRole('alert')).toHaveTextContent(/تغییر کرده/);
 		expect(screen.getByRole('button', { name: 'بارگذاری دوباره' })).toBeInTheDocument();
 	});
@@ -294,8 +302,9 @@ describe('list side panel and shortcuts', () => {
 		expect(goto).not.toHaveBeenCalled();
 		expect(within(panel).getByRole('link', { name: 'باز کردن کامل' })).toHaveAttribute('href', '/e/note/1');
 		const reads = vi.mocked(api.listEntities).mock.calls.length;
+		await fireEvent.input(within(panel).getByDisplayValue('کتاب اول'), { target: { value: 'کتاب یکم' } });
 		await fireEvent.submit(panel.querySelector('form')!);
-		await waitFor(() => expect(api.updateEntity).toHaveBeenCalledWith('note', '1', { title: 'کتاب اول' }, 3));
+		await waitFor(() => expect(api.updateEntity).toHaveBeenCalledWith('note', '1', { title: 'کتاب یکم' }, 3));
 		await waitFor(() => expect(vi.mocked(api.listEntities).mock.calls.length).toBeGreaterThan(reads));
 	});
 
@@ -471,7 +480,8 @@ describe('page editor with live preview', () => {
 		);
 		render(EditPage);
 		await openForm();
-		await fireEvent.click(await screen.findByRole('button', { name: 'ذخیره' }));
+		await fireEvent.input(await screen.findByLabelText('عنوان'), { target: { value: 'ن' } });
+		await fireEvent.click(screen.getByRole('button', { name: 'ذخیره' }));
 		expect(await screen.findByText('کوتاه‌تر از حد مجاز است.')).toBeInTheDocument();
 	});
 });
@@ -503,6 +513,9 @@ describe('page editor: conversation first', () => {
 
 	beforeEach(() => {
 		sessionStorage.clear();
+		localStorage.clear();
+		vi.mocked(siteApi.siteInfo).mockResolvedValue({ site_name: 'سایت', operator_name: 'x', bale_bot: false, assistant: true });
+		vi.mocked(authApi.me).mockResolvedValue({ sub: 'u1', username: 'admin', perms: ['*:*'] } as never);
 		params.type = 'page';
 		params.id = 'p1';
 		vi.mocked(modulesApi.modules).mockResolvedValue(pageMods as never);
@@ -589,5 +602,201 @@ describe('page editor: conversation first', () => {
 		render(EditPage);
 		await screen.findByLabelText('عنوان');
 		expect(screen.queryByRole('group', { name: 'شیوهٔ ویرایش' })).toBeNull();
+	});
+});
+
+describe('page editor: without the assistant', () => {
+	const mods = [
+		{
+			id: 'site',
+			version: '1',
+			label: 'سایت',
+			enabled: true,
+			reason: null,
+			settings: [],
+			entities: [
+				{
+					type: 'page',
+					label: 'صفحه',
+					label_plural: 'صفحه‌ها',
+					title_field: 'title',
+					schema: { properties: { slug: { type: 'string' }, title: { type: 'string' } } }
+				}
+			]
+		}
+	];
+	const site = (perms: string[]) => {
+		vi.mocked(siteApi.siteInfo).mockResolvedValue({ site_name: 'سایت', operator_name: 'x', bale_bot: false, assistant: false });
+		vi.mocked(authApi.me).mockResolvedValue({ sub: 'u1', username: 'a', perms } as never);
+	};
+
+	beforeEach(() => {
+		localStorage.clear();
+		params.type = 'page';
+		params.id = 'p1';
+		vi.mocked(modulesApi.modules).mockResolvedValue(mods as never);
+		vi.mocked(api.getEntity).mockResolvedValue({ id: 'p1', version: 2, data: { slug: 'home', title: 'خانه', doc: { sections: [] } } } as never);
+		vi.mocked(api.revisions).mockResolvedValue([] as never);
+		vi.mocked(settingsApi.previewSite).mockResolvedValue({ html: '<p>draft</p>', pages: [], colors: null });
+	});
+
+	it('opens on the form; the chat button says why, with the settings link and no input box', async () => {
+		site(['*:*']);
+		render(EditPage);
+		const ways = await screen.findByRole('group', { name: 'شیوهٔ ویرایش' });
+		const [talk, form] = within(ways).getAllByRole('button');
+		expect(form).toHaveAttribute('aria-pressed', 'true');
+		await fireEvent.click(talk);
+		expect(screen.getByText(/دستیار در این سایت راه‌اندازی نشده/)).toBeVisible();
+		expect(screen.getByRole('link', { name: 'تنظیمات هوش مصنوعی' })).toHaveAttribute('href', '/settings/ai');
+		expect(screen.queryByRole('textbox', { name: 'پیام شما' })).toBeNull();
+	});
+
+	it('offers no settings link to a person who may not change settings', async () => {
+		site(['page:write']);
+		render(EditPage);
+		const ways = await screen.findByRole('group', { name: 'شیوهٔ ویرایش' });
+		await fireEvent.click(within(ways).getAllByRole('button')[0]);
+		expect(screen.queryByRole('link', { name: 'تنظیمات هوش مصنوعی' })).toBeNull();
+	});
+});
+
+describe('publishing from the header', () => {
+	const mods = [
+		{
+			id: 'blog',
+			version: '1',
+			label: 'وبلاگ',
+			enabled: true,
+			reason: null,
+			settings: [],
+			entities: [
+				{
+					type: 'post',
+					label: 'نوشته',
+					label_plural: 'وبلاگ',
+					title_field: 'title',
+					schema: {
+						properties: {
+							title: { type: 'string', 'x-label': 'عنوان' },
+							slug: { type: 'string', 'x-label': 'نشانی' },
+							published: { type: 'boolean', 'x-label': 'منتشر شود' }
+						}
+					}
+				}
+			]
+		}
+	];
+	let stored = { title: 'مالیات', slug: 'tax', published: false };
+	let at = 1;
+
+	function open(published: boolean, perms: string[] = ['*:*']) {
+		stored = { title: 'مالیات', slug: 'tax', published };
+		at = 1;
+		vi.mocked(authApi.me).mockResolvedValue({ sub: 'u1', username: 'a', perms } as never);
+		return render(EditPage);
+	}
+
+	beforeEach(() => {
+		params.type = 'post';
+		params.id = 'n1';
+		vi.mocked(modulesApi.modules).mockResolvedValue(mods as never);
+		vi.mocked(api.revisions).mockResolvedValue([] as never);
+		vi.mocked(api.getEntity).mockImplementation(async () => ({ id: 'n1', version: at, data: { ...stored } }) as never);
+		vi.mocked(api.updateEntity).mockReset();
+		vi.mocked(api.updateEntity).mockImplementation(async (_t, _i, data) => {
+			stored = data as typeof stored;
+			at += 1;
+			return { id: 'n1', version: at } as never;
+		});
+	});
+
+	it('publishes a draft by changing only «published», and links the public page', async () => {
+		open(false);
+		await fireEvent.click(await screen.findByRole('button', { name: 'انتشار' }));
+		await waitFor(() => expect(api.updateEntity).toHaveBeenCalledWith('post', 'n1', { title: 'مالیات', slug: 'tax', published: true }, 1));
+		expect(await screen.findByRole('link', { name: 'دیدن در سایت' })).toHaveAttribute('href', '/blog/tax');
+		expect(screen.getByRole('button', { name: 'برداشتن از انتشار' })).toBeEnabled();
+	});
+
+	it('asks before unpublishing', async () => {
+		open(true);
+		await fireEvent.click(await screen.findByRole('button', { name: 'برداشتن از انتشار' }));
+		expect(api.updateEntity).not.toHaveBeenCalled();
+		const dialog = await screen.findByRole('dialog');
+		await fireEvent.click(within(dialog).getByRole('button', { name: 'برداشتن از انتشار' }));
+		await waitFor(() => expect(api.updateEntity).toHaveBeenCalledWith('post', 'n1', { title: 'مالیات', slug: 'tax', published: false }, 1));
+	});
+
+	it('saves unsaved changes together with publishing, and the next save keeps it published', async () => {
+		open(false);
+		await fireEvent.input(await screen.findByRole('textbox', { name: 'عنوان' }), { target: { value: 'مالیات ۱۴۰۵' } });
+		await fireEvent.click(await screen.findByRole('button', { name: 'ذخیره و انتشار' }));
+		await waitFor(() => expect(api.updateEntity).toHaveBeenCalledTimes(1));
+		expect(stored).toEqual({ title: 'مالیات ۱۴۰۵', slug: 'tax', published: true });
+		await screen.findByRole('button', { name: 'برداشتن از انتشار' });
+		expect(screen.getByRole('switch', { name: 'منتشر شود' })).toBeChecked();
+	});
+
+	it('offers no button to a person who may not update the record', async () => {
+		open(false, ['post:read']);
+		await screen.findByRole('textbox', { name: 'عنوان' });
+		expect(screen.queryByRole('button', { name: 'انتشار' })).toBeNull();
+	});
+});
+
+describe('the post editor’s save button', () => {
+	const mods = [
+		{
+			id: 'blog',
+			version: '1',
+			label: 'وبلاگ',
+			enabled: true,
+			reason: null,
+			settings: [],
+			entities: [
+				{
+					type: 'post',
+					label: 'نوشته',
+					label_plural: 'وبلاگ',
+					title_field: 'title',
+					schema: { properties: { title: { type: 'string', 'x-label': 'عنوان' }, slug: { type: 'string', 'x-label': 'نشانی' } } }
+				}
+			]
+		}
+	];
+	beforeEach(() => {
+		params.type = 'post';
+		params.id = 'n1';
+		vi.mocked(modulesApi.modules).mockResolvedValue(mods as never);
+		vi.mocked(api.getEntity).mockResolvedValue({ id: 'n1', version: 1, data: { title: 'الف', slug: 'a' } } as never);
+		vi.mocked(api.revisions).mockResolvedValue([] as never);
+		vi.mocked(api.updateEntity).mockResolvedValue({ id: 'n1', version: 2 } as never);
+	});
+
+	it('is off until something changes, and off again once saved', async () => {
+		render(EditPage);
+		const save = await screen.findByRole('button', { name: 'ذخیره' });
+		await waitFor(() => expect(save).toBeDisabled());
+		await fireEvent.input(screen.getByRole('textbox', { name: 'عنوان' }), { target: { value: 'ب' } });
+		expect(save).toBeEnabled();
+		await fireEvent.click(save);
+		await waitFor(() => expect(api.updateEntity).toHaveBeenCalledTimes(1));
+		await waitFor(() => expect(save).toBeDisabled());
+	});
+
+	it('is on for a new record; pressing it shows each error under its field and focuses the first', async () => {
+		params.id = 'new';
+		vi.mocked(api.createEntity).mockRejectedValue(
+			new Problem({ status: 422, title: 'v', detail: 'v', code: 'validation.failed', error_codes: { '/data/title': 'required', '/data/slug': 'minLength' } })
+		);
+		render(EditPage);
+		const save = await screen.findByRole('button', { name: 'ذخیره' });
+		expect(save).toBeEnabled();
+		await fireEvent.click(save);
+		const title = screen.getByRole('textbox', { name: 'عنوان' });
+		await waitFor(() => expect(title).toHaveFocus());
+		expect(title).toHaveAccessibleDescription(/.+/);
+		expect(screen.getByRole('textbox', { name: 'نشانی' })).toHaveAccessibleDescription(/کوتاه‌تر/);
 	});
 });

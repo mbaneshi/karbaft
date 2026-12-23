@@ -352,7 +352,7 @@ fn etag(m: &std::fs::Metadata) -> String {
 
 /// Whether an `If-None-Match` value covers `tag` (weak comparison, as RFC
 /// 9110 requires for this header).
-fn none_match(value: &str, tag: &str) -> bool {
+pub(crate) fn none_match(value: &str, tag: &str) -> bool {
     value
         .split(',')
         .map(str::trim)

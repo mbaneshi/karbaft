@@ -3,7 +3,8 @@
 A pack seeds a site: `karb pack apply <name-or-dir> [--dry-run]`. It only
 adds what is missing; the owner's edits are kept. Top-level keys: `id`,
 `version`, `modules`, `theme`, `languages`, `brain`, `site`, `chrome`, `pages`, `posts`,
-`plans`, `seed`. Images live in `media/` next to `pack.json` (see `crates/server/src/pack.rs`).
+`posts_in`, `plans`, `seed`, `imports`. Images live in `media/` next to `pack.json` (see `crates/server/src/pack.rs`).
+Made-up content lives in a second file, `demo.json`, and needs `--demo` (see "Demo data" below).
 
 ## Modules
 
@@ -17,6 +18,8 @@ and never switches one off. Every pack
 in `packs/` lists its modules (the every-pack test checks it and the resulting
 menu); a pack without the key (the operator's own `sites/karbaft.ir`) leaves
 every module as it is.
+
+With `--demo`, the nine industry packs also switch on `faq`, with five or six questions as `faq_item` rows, and the dental, dental-leads, law-office and engineering packs switch on `knowledge`, with three or four notes as `kb_source` rows. Both modules are in every build. These rows are what the owner sees under «پرسش‌های متداول» and «منبع‌های دانش» in the dashboard; a visitor sees questions only where a page has an `faq` block, which holds its own copy of the text. Where a pack's home page has such a block, its `faq_item` rows start with the same questions.
 
 - A name not in this build stops apply with `pack needs module <id>` before
   any write. `site` (the kernel) and `fleet` (the control room) may not be
@@ -78,9 +81,90 @@ with `pack needs module <id>` before writing anything.
 A page with a `{"type": "booking", ...}` block (slug `nobat`) and a menu link
 in `chrome` complete a clinic pack. See `crates/server/tests/fixtures/clinic-pack/`.
 
+## Imports
+
+Imports are for data that has no record type, such as the licence catalogue. A module keeps such data in side tables, so `seed` cannot fill them. A pack loads it with `imports`:
+
+```json
+"imports": [
+  {"key": "licence-catalogue", "command": "licenses.import",
+   "input": {"licenses": [ ... ], "derive": true}}
+]
+```
+
+- `command` must be a `<module>.import` command of a module the pack lists, as for `karb data import`. Anything else stops apply before any write.
+- A module that holds personal data (a record type with a retention rule or intake fields, such as `leads`) may not be imported into: apply stops before any write with `pack may not import personal data: <module>`. Sample people go in the seed rows of `demo.json` (below). `input` is the command's input as one object (for licences: `docs/guides/licenses-import.md`; set `derive` so the families and the base kit are worked out).
+- It runs through the command registry as the pack's actor holding only `<module>:manage`, after the seed rows. The command's own checks and audit apply.
+- **Once.** Each `(pack id, key)` is recorded in the `pack_seed` table. An import already recorded is never run again, so applying the pack again does not overwrite what the owner loaded or changed since. Import keys share the ledger with seed keys: a key may not be used by both.
+- A dry run prints `+ import <key>` (would run) or `= import <key>` (already run).
+- The import command decides what a first run does to rows already there. `licenses.import` replaces a licence with the same id and keeps the others.
+
+**Journeys** need nothing of their own. A journey is not stored: `/assessment?l=<licence id>` and `/roadmap?l=<licence id>&who=person|company|foreign` build the staged roadmap from the licence's items when the page is asked for. So a pack gives a site a journey by importing a licence with items and linking to those addresses (the showcase pack's home page does).
+
+## Demo data
+
+A demo site should show each part of it holding something. Without `--demo` an apply adds none of the made-up content described here: no sample enquiries, extra posts, questions, knowledge notes or licences. The sample rows packs already had (shop products, booking doctors and services, one post) come without the flag.
+
+- **A separate file.** `packs/<name>/demo.json`, beside `pack.json`, with any of these keys:
+  - `modules`: module ids added to the pack's list (the pack must have one);
+  - `posts`: the same shape as in `pack.json`;
+  - `seed`: seed rows of the types below;
+  - `imports`: the same shape as in `pack.json`.
+- **A flag.** The file is read only with `karb pack apply --demo`. Without the flag it is not opened. A pack without the file applies as usual with the flag and prints `pack <id> has no demo data`. The built-in `professional` pack carries its `demo.json` inside the binary, so `--pack professional --demo` adds it too.
+
+With the flag the demo data joins the pack before it is applied, so posts, content rows and imports are filled, checked, previewed and recorded like the pack's own. A key or a post slug may not be in both files.
+
+A seed row in `demo.json` is one of two kinds. Any other type (a booking, say) is refused, and the refusal names it.
+
+- **Content:** `faq_item`, `kb_source`, `shop_category`, `shop_product`, `location`, `provider`, `service`, `provider_service`, `availability_rule`, `booking_settings`, `seo_site`, `seo_meta`, `redirects_rule`, `alias`.
+- **Sample people:** enquiries (`lead`), purchase requests (`shop_request`) and the CRM's six (businesses, contacts, opportunities, activities, growth assets, outreach drafts). Such rows look like personal data, so they must never reach a real customer's site: `pack.json` still refuses the personal types.
+
+```json
+{"seed": [
+  {"type": "lead", "key": "demo-lead-1", "data": {"name": "مریم نمونه", "phone": "09700000101",
+    "message": "برای جرم‌گیری وقت می‌خواستم. (پیام نمونه)", "consent": true, "page": "contact", "status": "new"}},
+  {"type": "shop_request", "key": "demo-request-1", "data": {"name": "لیلا نمونه", "phone": "09700000163",
+    "product": "@bowl-turquoise", "page": "products"}}
+]}
+```
+
+**Every sample person is made up on its face.** The file is refused when it is read, before the site is opened, unless, in those rows:
+
+- every `name` holds the word «نمونه» (a person or a business);
+- every `phone` and `mobile` is text: `09700000` plus three digits, in Latin digits. That is a fixed block set aside for sample rows, in the form of an Iranian mobile (`09` and nine more digits). The prefix is one constant, `DEMO_PHONE_PREFIX` in `crates/server/src/pack_demo.rs`. Use each number once in a file;
+- no row has an `email`, a `bale_id` or a `website`: a demo row carries no way to reach anyone.
+
+The rules on `name`, `phone`, `mobile`, `email`, `bale_id` and `website` hold at any depth in a row's `data`. The refusal names the row and the field, never the value. A test (`crates/server/tests/pack_demo.rs`) checks these rules over every `packs/*/demo.json`, and that every sample person has a name and a phone. Start their keys with `demo-`, and say "(نمونه)" in free text.
+
+How sample people behave:
+
+- They are created through `<type>.create` after the pack, so validation and hooks apply. The actor is `system:pack-demo` (`DEMO_ACTOR` in `crates/server/src/pack_demo.rs`), of the system kind; the event log shows it as who made each row.
+- **A demo site alerts nobody.** An enquiry or a purchase request normally queues a Bale and an SMS notice to the site's owner. The two hooks raise no owner notice when the actor is `system:pack-demo`. A test applies every pack with `--demo` on a site whose owner has Bale and SMS set: the outbox stays empty, also after the due jobs run.
+- `@key` may name an earlier demo row or one of the pack's seed rows (a product, for a purchase request).
+- They use the same ledger as seed rows: a second `--demo` apply adds nothing, an edited row keeps its edit and a deleted row stays deleted. Demo keys share the ledger with the pack's seed keys.
+- A demo row is never matched to an existing row by its data: a real visitor's row is never taken for a sample.
+- Checks (types, modules, keys, `@key`) run before anything is written. `{{key}}` placeholders are not filled in sample people.
+- A dry run prints `+ demo <type> <key>` or `= demo <type> <key>`.
+
+**Demonstration packs.** A pack with `"demo_only": true` (`showcase`) is refused without `--demo`, before anything is written. The demo form does not offer it.
+
+**What a demo job must pass.** The job that builds a demo site (`deploy/karb-job-runner`) is the one caller that should add `--demo` to its `karb pack apply` call, and only for a demo site; the flag is passed by hand until the job carries it. A customer's site, or a demo that is being turned into one, is applied without it. The flag is off by default so that forgetting it leaves a site clean.
+
+Every pack in `packs/` ships a `demo.json`: two or three enquiries that fit the industry, two purchase requests where the shop is on, two more posts and some questions. The showcase pack's holds all of its content.
+
+## The showcase pack
+
+`packs/showcase` turns on every business module of the default build (`leads`, `appointments`, `shop`, `licenses`, `journeys`, `seo`, `redirects`, `aliases`, `faq`, `crm`, `knowledge`). Its `pack.json` holds the theme, settings, menu and pages. Applied with `--demo` it puts data in each module, so each screen and public page can be seen working: three posts, a shop, a small booking setup, FAQ items, knowledge notes, SEO rows, two redirect rules (`/shop`, `/news/*`), two aliases, ten made-up licences (three families, a base kit of four checks), three enquiries, two purchase requests and a small CRM set (three businesses with a contact and an opportunity each, four activities, two growth assets and two outreach drafts). Without the flag the site has its pages and settings only; the pages' links to licences, the sample roadmap and the old addresses then lead nowhere. It needs the default build: a build without one of those modules refuses it with `pack needs module <id>`. Its shop rows are the handicrafts pack's.
+
 ## Languages
 
 `"languages": {"base": "fa", "enabled": ["en"]}` sets the site's base language and the extra languages it may be offered in (`fa`, `ar`, `en`). It is applied first, before any text, and only when the site has no `languages` setting yet. A pack whose base language differs from the site's is refused once the site has pages or posts. Translations are not part of the pack: load them with `karb translations import` (`docs/guides/translations-file.md`).
+
+### Posts written in an extra language
+
+`"posts_in": {"en": [ ...posts... ]}` seeds posts that were written in one of the site's extra languages and have no base-language version. Each is listed and served only under its language (`/en/blog/<slug>`, the English blog, a posts block on an English page, the sitemap); the base blog does not show it and `/blog/<slug>` is not found. The language must be one of the site's extra languages, as the site has them or as this pack's `languages` sets them: otherwise apply stops before any write. A post is still added by slug only when missing.
+
+Use `posts` for the base language and translations (`karb translations import`) for a post that exists in both. Use `posts_in` for an article that exists in one extra language only.
 
 ## Vars
 

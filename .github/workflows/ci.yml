@@ -98,6 +98,11 @@ jobs:
     needs: changes
     if: needs.changes.outputs.code == 'true'
     name: rust (${{ matrix.set }})
+    # The test leg ran out of disk compiling the workspace (2026-12-23). Line
+    # tables keep file and line in backtraces at a fraction of the size.
+    env:
+      CARGO_PROFILE_DEV_DEBUG: line-tables-only
+      CARGO_PROFILE_TEST_DEBUG: line-tables-only
     runs-on: ${{ (vars.CI_RUNNER != '' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)) && vars.CI_RUNNER || 'ubuntu-latest' }}
     strategy:
       fail-fast: false

@@ -1034,3 +1034,29 @@ async fn pack_with_the_same_base_language_applies_again() {
     }
     assert_eq!(page_count(&state).await, 2);
 }
+
+/// The first-contact texts (one per trade) are data: each loads, and none
+/// names a price or promises anything about AI.
+#[tokio::test]
+async fn the_first_contact_texts_apply_and_name_no_price() {
+    let mut modules: Vec<Box<dyn Module>> = vec![Box::new(SiteModule)];
+    modules.extend(karb_modules::all());
+    let (state, _d) = site_with(modules).await;
+    let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/../../sites/first-contact");
+    let texts = pack::load(dir).unwrap();
+    assert!(texts.seed.len() >= 9);
+    for row in &texts.seed {
+        let body = row.data["body"].as_str().unwrap();
+        assert!(
+            body.contains("{business}") && body.contains("{finding}"),
+            "{}",
+            row.key
+        );
+        for word in ["تومان", "ریال", "قیمت", "هوش مصنوعی"] {
+            assert!(!body.contains(word), "{}: {word}", row.key);
+        }
+    }
+    pack::apply(&state, &texts, &pack::PackVars::default(), false)
+        .await
+        .unwrap();
+}

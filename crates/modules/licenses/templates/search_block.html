@@ -1,0 +1,16 @@
+{#- The licence search section (module licenses). `block.props`: title, text, ready (searches separated by «،»). A plain GET form, no script. A site overrides it with theme/licenses/search_block.html. -#}
+<section class="licenses-search">
+{% if block.props.title %}<h2>{{ block.props.title }}</h2>{% endif %}
+{% if block.props.text %}<p class="licenses-search-text">{{ block.props.text }}</p>{% endif %}
+<form class="licenses-search-field" method="get" action="/licenses" role="search">
+<input type="search" name="q" maxlength="80" required aria-label="جست‌وجوی مجوز" placeholder="مثلاً: رستوران">
+<button class="btn" type="submit">جست‌وجو</button>
+</form>
+{% if block.props.ready %}<form class="licenses-search-ready" method="get" action="/licenses" aria-label="جست‌وجوهای آماده">{% for word in block.props.ready|split("،") %}{% if word|trim %}<button class="btn btn-quiet" type="submit" name="q" value="{{ word|trim }}">{{ word|trim }}</button>{% endif %}{% endfor %}</form>{% endif %}
+<style>
+.licenses-search { text-align: start; }
+.licenses-search h2 { font-weight: 800; margin-block-end: var(--space-gap-stack); }
+.licenses-search-field, .licenses-search-ready { display: flex; flex-wrap: wrap; gap: var(--space-gap-inline); margin-block-end: var(--space-gap-stack); }
+.licenses-search-field input { flex: 1 1 12rem; min-width: 0; margin: 0; font: inherit; }
+</style>
+</section>

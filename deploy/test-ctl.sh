@@ -39,7 +39,13 @@ serve)
 health) [[ -f $STUB/ready/$(site_of "$3") ]] ;;
 audit) [[ $mode != badaudit ]] && echo "ok: 1 events" ;;
 keycheck) [[ $(cat "$CREDENTIALS_DIRECTORY/keys_kavenegar.key") == KEY ]] ;;
-pack) echo "karb $name $*"; [[ ${*: -2:1} != --vars ]] || { echo "vars:"; cat "${*: -1}"; } ;;
+pack)
+	if [[ $2 == directions ]]; then
+		[[ -f $4/pack.json ]] || exit 1
+		printf 'default\tپیش‌فرض\t\ncalm\tآرام\tرنگ‌های ملایم\n'
+	else
+		echo "karb $name $*"; [[ ${*: -2:1} != --vars ]] || { echo "vars:"; cat "${*: -1}"; }
+	fi ;;
 *) echo "karb $name $*" ;;
 esac
 EOF
@@ -341,6 +347,22 @@ check "pack-apply without vars" run pack-apply beta "$T/packs/pro"
 check "no vars flag without a vars file" grep -Eq "^karb t020 pack apply --config .*/beta/config --pack $T/packs/pro$" "$T/out"
 check "pack-apply refuses a missing vars file" not run pack-apply beta "$T/packs/pro" "$T/none"
 check "pack-apply refuses an unprovisioned site" not run pack-apply gamma "$T/packs/pro"
+# A look goes to the pack as its direction; `-` stands for no vars file.
+check "pack-apply with vars and a look" run pack-apply beta "$T/packs/pro" "$T/vars" calm
+check "the look is the pack's direction, the vars still a credential" grep -Eq "^karb t020 pack apply --config .*/beta/config --pack $T/packs/pro --direction calm --vars .*/beta/vars$" "$T/out"
+check "pack-apply with a look and no vars" run pack-apply beta "$T/packs/pro" - calm
+check "a look without a vars flag" grep -Eq "^karb t020 pack apply --config .*/beta/config --pack $T/packs/pro --direction calm$" "$T/out"
+check "pack-apply refuses a look that is not an id" not run pack-apply beta "$T/packs/pro" "$T/vars" 'Calm look'
+check "pack-apply refuses a fifth argument" not run pack-apply beta "$T/packs/pro" "$T/vars" calm extra
+# pack-looks: what the pack offers, read by a throwaway user, no site needed.
+: >"$T/log"
+echo '{}' >"$T/packs/pro/pack.json"
+check "pack-looks lists the pack's looks" run pack-looks "$T/t020.bin" "$T/packs/pro"
+check "one id a line, default first" [ "$(cat "$T/out")" = "$(printf 'default\ncalm')" ]
+check "the pack was read without privileges" grep -q 'systemd-run .*DynamicUser=yes .*t020.bin pack directions --pack ' "$T/log"
+check "no site's user or config was used" not grep -q 'User=karb-\|LoadCredential' "$T/log"
+check "pack-looks refuses a directory that holds no pack" not run pack-looks "$T/t020.bin" "$T/packs/none"
+check "pack-looks refuses a missing binary" not run pack-looks "$T/none.bin" "$T/packs/pro"
 # The pack switches modules, read at boot (#366): a running site restarts.
 : >"$T/log"
 check "pack-apply on a running site" run pack-apply beta "$T/packs/pro"

@@ -443,9 +443,18 @@ pub(crate) async fn draft_one(
     if let Err(code) = Channel::from(latest.channel).recipient_for(contact.as_ref()) {
         return no(code);
     }
-    let made = create_draft(tx, ctx, id, tag, latest.channel, latest.contact, reason)
-        .await
-        .map_err(refused_write)?;
+    let made = create_draft(
+        tx,
+        ctx,
+        id,
+        tag,
+        latest.channel,
+        latest.contact,
+        reason,
+        None,
+    )
+    .await
+    .map_err(refused_write)?;
     match made["refused"].as_str() {
         Some(code) => no(code),
         None => Ok(()),

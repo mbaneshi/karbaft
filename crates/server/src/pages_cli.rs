@@ -35,7 +35,13 @@ impl std::fmt::Display for Flattened {
 
 /// Every page holding a container, in slug order: `page.change` with one
 /// `unwrap` per container, children before parents. `dry_run`: report only.
-pub async fn flatten(state: &AppState, dry_run: bool) -> anyhow::Result<Vec<Flattened>> {
+/// `only`: unwrap containers of that block type and keep the others (the
+/// back-out of one type, such as `rail`).
+pub async fn flatten(
+    state: &AppState,
+    dry_run: bool,
+    only: Option<&str>,
+) -> anyhow::Result<Vec<Flattened>> {
     let rows: Vec<(String, String, i64)> = sqlx::query_as(
         "SELECT id, data, version FROM site_page ORDER BY json_extract(data, '$.slug'), id",
     )
@@ -62,7 +68,7 @@ pub async fn flatten(state: &AppState, dry_run: bool) -> anyhow::Result<Vec<Flat
         let tree = page.doc.to_node();
         let mut unwrapped: Vec<String> = tree
             .walk()
-            .filter(|(_, n)| is_container(&n.type_))
+            .filter(|(_, n)| is_container(&n.type_) && only.is_none_or(|t| n.type_ == t))
             .map(|(_, n)| n.id.clone())
             .collect();
         if unwrapped.is_empty() {

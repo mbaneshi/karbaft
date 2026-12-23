@@ -1,0 +1,10 @@
+{
+  "enabled": false,
+  "targets": [
+    { "trade": "dental", "city": "شیراز" },
+    { "trade": "law", "city": "شیراز" }
+  ],
+  "per_day": 10,
+  "asset_tag": "",
+  "max_refusals": 3
+}

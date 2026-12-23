@@ -10,7 +10,7 @@
 		type OutreachCheck,
 		type OutreachSettings
 	} from '$lib/api/crm';
-	import { Badge, Button, Checkbox, Dialog, EmptyState, ErrorPanel, NumberField, PageHeader, Skeleton, TextField, toasts } from '$lib/components';
+	import { Badge, Button, Checkbox, Dialog, EmptyState, ErrorPanel, Link, NumberField, PageHeader, Skeleton, TextField, toasts } from '$lib/components';
 	import { me } from '$lib/api/auth';
 	import { jalali } from '$lib/jalali';
 	import { allowed } from '$lib/menu';
@@ -270,6 +270,9 @@
 			</div>
 			<p class="body">{String(r.data.body ?? '')}</p>
 			{#if opp}<p class="sub">{CRM.whyText(opp)}</p>{/if}
+			{#if state === 'draft' && r.check?.site}
+				<p class="sub">{CRM.openSiteFirst}: <Link href={r.check.site} external>{CRM.openSite}</Link></p>
+			{/if}
 			{#if r.check?.recipient_masked}
 				<p class="sub">{CRM.recipient}: <bdi dir="ltr" class="masked">{r.check.recipient_masked}</bdi></p>
 			{:else if r.data.channel === 'manual'}

@@ -1,0 +1,4 @@
+<svg viewBox="0 0 200 600">
+  <path class="line" fill="none" stroke-width="6" data-do="draw" data-at="0" data-for="6" d="M100 10C180 110 20 190 100 300S20 490 100 570"/>
+  <circle class="accent" cx="100" cy="580" r="12" data-do="pop" data-at="6" data-for="1"/>
+</svg>

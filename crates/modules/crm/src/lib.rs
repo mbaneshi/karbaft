@@ -46,7 +46,7 @@ pub enum Verification {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[schemars(extend("x-order" = [
     "name", "category", "city", "district", "address", "website", "phone",
-    "source", "source_ref", "collected_at", "verification", "usage_restrictions", "score", "score_reason",
+    "source", "source_ref", "collected_at", "verification", "verified_at", "usage_restrictions", "score", "score_reason",
     "do_not_contact", "notes"
 ],
     "x-icon" = "map-pin",
@@ -98,6 +98,10 @@ pub struct Business {
     #[serde(default)]
     #[schemars(extend("x-label" = "بررسی"))]
     pub verification: Verification,
+    /// When a person checked the business at its source.
+    #[serde(default)]
+    #[schemars(extend("x-label" = "تاریخ بررسی", "x-widget" = "datetime"))]
+    pub verified_at: Option<String>,
     #[serde(default)]
     #[schemars(
         length(max = 500),
@@ -111,6 +115,16 @@ pub struct Business {
     #[serde(default)]
     #[schemars(length(max = 300), extend("x-label" = "دلیل امتیاز", "x-widget" = "text"))]
     pub score_reason: String,
+    /// The score and reason the client loop last wrote, so a person's own are
+    /// left alone. Never edited by hand.
+    #[serde(default)]
+    #[schemars(extend("x-label" = "امتیاز خودکار", "x-hidden" = true))]
+    pub scored_as: String,
+    /// When the client loop wrote this business's first message; it writes
+    /// one only once, even after the deal is deleted. Never edited by hand.
+    #[serde(default)]
+    #[schemars(extend("x-label" = "نخستین پیش‌نویس", "x-widget" = "datetime", "x-hidden" = true))]
+    pub first_draft_at: Option<String>,
     /// Wins over everything: outreach to this business is refused.
     #[serde(default)]
     #[schemars(extend("x-label" = "تماس نگیرید", "x-hint" = "روشن: هیچ پیام ارسالی برای این کسب‌وکار تأیید نمی‌شود."))]
@@ -138,12 +152,24 @@ impl Entity for Business {
         "source_ref",
         "collected_at",
         "verification",
+        "verified_at",
         "usage_restrictions",
         "score",
         "score_reason",
+        "scored_as",
+        "first_draft_at",
         "do_not_contact",
         "notes",
     ];
+
+    async fn on_updated(
+        tx: &mut SqliteConnection,
+        _ctx: &Ctx,
+        id: &str,
+        data: &Value,
+    ) -> anyhow::Result<()> {
+        assess::release(tx, id, data).await
+    }
 }
 
 /// A person at a business. Name, phone and email are personal data.
@@ -316,10 +342,38 @@ pub const CUSTOMER_STAGES: [&str; 5] = [
     "active",
 ];
 
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "lowercase")]
+#[schemars(inline, extend("x-labels" = ["کم", "معمولی", "زیاد"]))]
+pub enum Priority {
+    Low,
+    #[default]
+    Normal,
+    High,
+}
+
+/// What a person chose to do next on a deal. Nothing sets it by itself.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+#[schemars(inline, extend("x-labels" = [
+    "انتخاب نشده", "کامل‌کردن شماره", "دیدن سایت", "ساختن سایت نمونه", "مناسب نیست", "پیگیری پاسخ"
+]))]
+pub enum NextStep {
+    #[default]
+    None,
+    CompleteNumber,
+    LookAtSite,
+    PrepareSample,
+    NotSuitable,
+    // Set when a person records having sent the first message. (A plain comment:
+    // a documented variant turns the schema's `enum` into `oneOf`.)
+    FollowUp,
+}
+
 /// A chance to sign a business up.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[schemars(extend("x-order" = [
-    "business", "title", "stage", "estimated_value_rial", "won_value_rial", "next_follow_up", "lost_reason", "demo_url", "source_campaign", "acquisition_source", "notes"
+    "business", "title", "stage", "priority", "owner", "observed_problems", "recommended_solution", "effort_days", "estimated_value_rial", "won_value_rial", "next_action", "next_follow_up", "lost_reason", "demo_url", "source_campaign", "acquisition_source", "notes"
 ],
     "x-icon" = "chart",
     "x-section" = "audience",
@@ -341,6 +395,25 @@ pub struct Opportunity {
     /// until 2026-12-14, renamed while no stored opportunity had a value.
     #[schemars(range(min = 0), extend("x-label" = "ارزش تخمینی (ریال)"))]
     pub estimated_value_rial: Option<i64>,
+    #[serde(default)]
+    #[schemars(extend("x-label" = "اولویت"))]
+    pub priority: Priority,
+    /// The username of the person who works this deal.
+    #[serde(default)]
+    #[schemars(length(max = 100), extend("x-label" = "مسئول", "x-widget" = "text"))]
+    pub owner: String,
+    #[serde(default)]
+    #[schemars(length(max = 1000), extend("x-label" = "مشکل‌های دیده‌شده", "x-widget" = "textarea"))]
+    pub observed_problems: String,
+    #[serde(default)]
+    #[schemars(length(max = 1000), extend("x-label" = "راه‌حل پیشنهادی", "x-widget" = "textarea"))]
+    pub recommended_solution: String,
+    #[serde(default)]
+    #[schemars(range(min = 0, max = 365), extend("x-label" = "برآورد زمان تحویل (روز)"))]
+    pub effort_days: Option<i64>,
+    #[serde(default)]
+    #[schemars(length(max = 300), extend("x-label" = "اقدام بعدی", "x-widget" = "text"))]
+    pub next_action: String,
     #[serde(default)]
     #[schemars(extend("x-label" = "پیگیری بعدی", "x-widget" = "datetime"))]
     pub next_follow_up: Option<String>,
@@ -373,6 +446,19 @@ pub struct Opportunity {
         extend("x-label" = "یادداشت و پیوندها", "x-widget" = "textarea", "x-hint" = "پیوند نمایش محصول و پیشنهاد قیمت را اینجا بگذارید")
     )]
     pub notes: String,
+    /// Chosen by a person through `crm.next_step.set`.
+    #[serde(default)]
+    #[schemars(extend("x-label" = "قدم بعدی انتخاب‌شده", "x-hidden" = true))]
+    pub next_step: NextStep,
+    /// Why the deal is not suitable, in a few words.
+    #[serde(default)]
+    #[schemars(length(max = 200), extend("x-label" = "دلیل مناسب نبودن", "x-hidden" = true))]
+    pub next_step_reason: String,
+    /// When the client loop wrote this deal's first message; it writes one only
+    /// once, so this stays when the draft is erased. Never edited by hand.
+    #[serde(default)]
+    #[schemars(extend("x-label" = "نخستین پیش‌نویس", "x-widget" = "datetime", "x-hidden" = true))]
+    pub first_draft_at: Option<String>,
     /// Set by the pulse when an open opportunity has had no activity for
     /// `OutreachSettings::stale_days`; never edited by hand.
     #[serde(default)]
@@ -401,10 +487,18 @@ impl Entity for Opportunity {
     const LABEL_PLURAL: &'static str = "فرصت‌های فروش";
     const TITLE_FIELD: &'static str = "title";
     const AUDIT_VALUES: &'static [&'static str] = &[
+        "next_step",
+        "next_step_reason",
         "business",
         "title",
         "stage",
         "estimated_value_rial",
+        "priority",
+        "owner",
+        "observed_problems",
+        "recommended_solution",
+        "effort_days",
+        "next_action",
         "next_follow_up",
         "lost_reason",
         "demo_url",
@@ -416,6 +510,7 @@ impl Entity for Opportunity {
         "won_at",
         "won_value_rial",
         "referral_asked_at",
+        "first_draft_at",
     ];
 
     async fn on_created(
@@ -424,6 +519,7 @@ impl Entity for Opportunity {
         id: &str,
         data: &Value,
     ) -> anyhow::Result<()> {
+        assess::hold(tx, id, data).await?;
         history::record(tx, ctx, id, data).await
     }
 
@@ -433,10 +529,12 @@ impl Entity for Opportunity {
         id: &str,
         data: &Value,
     ) -> anyhow::Result<()> {
+        assess::hold(tx, id, data).await?;
         history::record(tx, ctx, id, data).await
     }
 
     async fn on_deleted(tx: &mut SqliteConnection, _ctx: &Ctx, id: &str) -> anyhow::Result<()> {
+        assess::forget(tx, id).await?;
         history::forget(tx, id).await
     }
 
@@ -444,11 +542,15 @@ impl Entity for Opportunity {
     fn check(data: &Value) -> Vec<(String, String)> {
         let lost = data["stage"] == "lost";
         let reason = data["lost_reason"].as_str().unwrap_or("").trim();
+        let mut errors = Vec::new();
         if lost && reason.is_empty() {
-            vec![("/lost_reason".to_owned(), "minLength".to_owned())]
-        } else {
-            vec![]
+            errors.push(("/lost_reason".to_owned(), "minLength".to_owned()));
         }
+        let why = data["next_step_reason"].as_str().unwrap_or("").trim();
+        if data["next_step"] == "not_suitable" && why.is_empty() {
+            errors.push(("/next_step_reason".to_owned(), "minLength".to_owned()));
+        }
+        errors
     }
 }
 
@@ -1269,10 +1371,16 @@ impl Module for Crm {
         m.entity::<GrowthAsset>();
         m.entity::<OutreachDraft>();
         m.entity::<OutreachSettings>();
+        m.entity::<prospect::SiteAudit>();
         m.setup(SETUP);
         m.setup(guard::SETUP);
         m.setup(history::SETUP);
+        m.setup(assess::SETUP);
         m.setup(payments::SETUP);
+        m.command_with(|db| assess::SetNextStep { db });
+        m.command_with(|db| first_contact::Prepare { db });
+        m.command_with(|db| first_contact::Sent { db });
+        m.command_with(|db| first_contact::Starters { db });
         m.command_with(|db| payments::RecordPayment { db });
         m.command_with(|db| payments::VoidPayment { db });
         m.command_with(|db| payments::Payments { db });
@@ -1291,6 +1399,8 @@ impl Module for Crm {
         m.command_with(|db| outreach::EraseOutreach { db });
         m.command_with(|db| outreach::SetOutreachSettings { db });
         m.command_with(|db| pulse::PulseRun { db });
+        m.command_with(|db| prospect::FileProspect { db });
+        m.command_with(|db| prospect::ImportProspects { db });
         m.command_with(|db| referral::ReferralAsk { db });
         for subscription in referral::SUBSCRIPTIONS {
             m.on(subscription);
@@ -1309,16 +1419,20 @@ impl Module for Crm {
     }
 }
 
+mod assess;
 mod channel;
+mod first_contact;
 mod guard;
 mod history;
 mod inbox;
 mod payments;
+mod prospect;
 pub use channel::Channel;
 /// The outreach guard's boot SQL (tables, seal reset, monotone backfill);
 /// public so a test can run it again as a reboot would.
 #[doc(hidden)]
 pub use guard::SETUP as GUARD_SETUP;
+pub use prospect::{AuditStatus, SiteAudit};
 pub mod outreach;
 pub use outreach::check_limits;
 mod pulse;

@@ -1,0 +1,6 @@
+/* For pictures of a whole record form: the stuck action row would be drawn
+   across the fields beneath it. That it sticks is checked by rectangles
+   (content.spec.ts) and pictured once per width (`post-editor-stuck-*`). */
+.entity-form .actions {
+	position: static !important;
+}

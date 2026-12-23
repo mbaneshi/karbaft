@@ -156,7 +156,9 @@ export function normaliseOsm(el: OverpassElement, collectedAt: string, category:
   const lon = el.lon ?? el.center?.lon ?? null;
   const city = cityOf(tags, lat, lon);
   const district = cleanText(tags["addr:district"] ?? tags["addr:suburb"] ?? tags["addr:neighbourhood"]);
-  const website = cleanWebsite(tags["website"] ?? tags["contact:website"]);
+  // The first of the two that is a site of its own: a social link in one must
+  // not hide the real site in the other.
+  const website = cleanWebsite(tags["website"]) || cleanWebsite(tags["contact:website"]);
   const phone = pickBusinessPhone(tags["phone"], tags["contact:phone"]);
   const ref = osmRef(el);
   const notes = [nameEn && nameEn !== name ? `name_en=${nameEn}` : "", lat !== null && lon !== null ? `lat=${lat.toFixed(6)} lon=${lon.toFixed(6)}` : ""]

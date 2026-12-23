@@ -20,13 +20,13 @@
 | `redirects` | نشانی‌های قدیمی | 0.1.0 |  | redirects |
 | `aliases` | نشانی‌های قدیمی با محتوا | 0.1.0 |  | aliases |
 
-## Commands (153)
+## Commands (163)
 
 | name | permission | autonomy | description |
 |---|---|---|---|
-| `alias.create` | `alias:write` | ask | Create a alias (نشانی قدیمی); returns its id and version. |
-| `alias.delete` | `alias:write` | ask | Delete a alias (نشانی قدیمی); optimistic lock by version, needs approval for agents. |
-| `alias.update` | `alias:write` | ask | Update a alias (نشانی قدیمی); optimistic lock by version. |
+| `alias.create` | `alias:write` | ask | Create a alias (نشانی قدیمی با محتوا); returns its id and version. |
+| `alias.delete` | `alias:write` | ask | Delete a alias (نشانی قدیمی با محتوا); optimistic lock by version, needs approval for agents. |
+| `alias.update` | `alias:write` | ask | Update a alias (نشانی قدیمی با محتوا); optimistic lock by version. |
 | `appointment.book` | `booking:write` | ask | Book a patient into a free slot, as the receptionist: ignores the online switches, notice and horizon, never double-books, and books outright without an SMS code. |
 | `appointment.cancel_by_link` | `appointment:visit` | never | The patient's cancel link: show the booking the token names and, with cancel set and while self-cancel and the cancellation window allow, cancel it. Visitors only; never an agent. |
 | `appointment.confirm` | `appointment:visit` | never | Confirm a held booking with the 6-digit code sent by SMS: a right code books it, wrong codes count down, an expired hold releases the slot. Visitors only. |
@@ -56,7 +56,12 @@
 | `booking_settings.delete` | `booking_settings:write` | ask | Delete a booking_settings (تنظیمات نوبت‌دهی); optimistic lock by version, needs approval for agents. |
 | `booking_settings.update` | `booking_settings:write` | ask | Update a booking_settings (تنظیمات نوبت‌دهی); optimistic lock by version. |
 | `crm.demo_link.open` | `crm:demo_open` | never | Resolve a demo tracking link /d/<tag> to its demo address and, when asked, note a link_opened activity (at most one per ten minutes). Visitors only; reads one opportunity. |
+| `crm.first_contact.prepare` | `crm_opportunity:read` | never | Read only: the first message a person could send this sales opportunity's business, filled from its record, or the reason there is none. Sends and writes nothing. |
+| `crm.first_contact.sent` | `crm_opportunity:write` | never | A person records that they made the first contact themselves: who, when, which way and the exact text, with the day to follow up. It sends nothing. |
+| `crm.first_contact.starters` | `crm_growth_asset:write` | never | A person adds starting texts for the first contact, one per trade and a general one, as drafts to edit. A tag that already has a message is left alone. Sends nothing. |
+| `crm.import` | `crm:manage` | never | File a batch of found businesses, each as crm.prospect.file would; answers with counts. Run by the operator from the server's console (karb data import). |
 | `crm.log_activity` | `crm_activity:write` | ask | Log an activity on a sales opportunity; a next follow-up date on it also becomes the opportunity's next follow-up. |
+| `crm.next_step.set` | `crm_opportunity:write` | never | A person's choice of what to do next on a sales opportunity. Not suitable needs a reason, marks the business rejected and stops what is waiting; any other step takes that rejection back. |
 | `crm.opportunity.attach_demo` | `crm_opportunity:write` | ask | Attach a demo address to a sales opportunity and give it a short tracking link /d/<tag>; the tag stays when the address changes. |
 | `crm.opportunity.mark_won` | `crm_opportunity:write` | ask | Move a sales opportunity to payment received, with the contract amount in rials if known; clears its follow-up. This is not payment evidence: the deal is not counted as a paying customer until a person records the payment. |
 | `crm.outreach.approve` | `crm_outreach:approve` | never | The founder approves a drafted message at the version he checked: bale and sms are queued for sending, manual waits for mark_sent. A refusal returns {refused: code} and, unless the draft was already decided or changed, is logged as a note. |
@@ -71,6 +76,7 @@
 | `crm.payment.record` | `crm_opportunity:write` | never | Record money collected on a sales opportunity, with its date and reference; whoever runs it is recorded as having verified it. An open opportunity moves to payment received. |
 | `crm.payment.void` | `crm_opportunity:write` | never | Void a recorded payment that was entered by mistake, with the reason; the row stays and is no longer counted. |
 | `crm.payments` | `crm_opportunity:read` | never | The verified payments of sales opportunities, without the voided ones, oldest first. |
+| `crm.prospect.file` | `crm:prospect` | ask | File one found business with the audit of its public site: the business, a sales opportunity, the audit and its score, and a first message that waits for a person's approval. Sends nothing. The same business is filed once; one that was contacted, said no or is in talks gets no message. |
 | `crm.pulse.run` | `crm:system` | never | System only: drafts the due follow-ups of open sales opportunities (never sends; each draft waits for the founder's approval), drafts one referral ask per won deal once the wait after closing has passed, and flags opportunities with no recent activity as stale. Does nothing while the pulse is off in the outreach settings. |
 | `crm.referral.ask` | `crm:system` | never | System only: drafts the one referral ask of a won sales opportunity once the wait after closing has passed (never sends; the draft waits for the founder's approval), or schedules itself for when it is due. While the pulse or the referral message is off in the outreach settings it drafts nothing and looks again a day later. |
 | `crm.stage_history` | `crm_opportunity:read` | never | The recorded stage changes of sales opportunities, oldest first, and the date recording began. Changes before that date were not recorded. |
@@ -96,11 +102,15 @@
 | `crm_outreach_settings.create` | `crm_outreach_settings:write` | ask | Create a crm_outreach_settings (تنظیمات ارسال پیام); returns its id and version. |
 | `crm_outreach_settings.delete` | `crm_outreach_settings:write` | ask | Delete a crm_outreach_settings (تنظیمات ارسال پیام); optimistic lock by version, needs approval for agents. |
 | `crm_outreach_settings.update` | `crm_outreach_settings:write` | ask | Update a crm_outreach_settings (تنظیمات ارسال پیام); optimistic lock by version. |
+| `crm_site_audit.create` | `crm_site_audit:write` | ask | Create a crm_site_audit (بررسی سایت); returns its id and version. |
+| `crm_site_audit.delete` | `crm_site_audit:write` | ask | Delete a crm_site_audit (بررسی سایت); optimistic lock by version, needs approval for agents. |
+| `crm_site_audit.erase` | `crm_site_audit:erase` | never | Erase a crm_site_audit (بررسی سایت); erases personal data on request; people only, never agents. |
+| `crm_site_audit.update` | `crm_site_audit:write` | ask | Update a crm_site_audit (بررسی سایت); optimistic lock by version. |
 | `faq_item.create` | `faq_item:write` | ask | Create a faq_item (پرسش); returns its id and version. |
 | `faq_item.delete` | `faq_item:write` | ask | Delete a faq_item (پرسش); optimistic lock by version, needs approval for agents. |
 | `faq_item.update` | `faq_item:write` | ask | Update a faq_item (پرسش); optimistic lock by version. |
 | `fleet.site.accept` | `fleet:accept` | ask | Accept a site request: the control room then asks its host to build the site and texts the owner a one-time setup link. |
-| `fleet.site.request` | `fleet:request` | ask | Record a request for a new site (name, pack, business name, city, owner's phone, consent); nothing is built until the founder accepts it. |
+| `fleet.site.request` | `fleet:request` | ask | Record a request for a new site (name, pack, business name, city, owner's phone, consent; optionally the public phone, mobile, address, map link, Instagram, hours, tagline and one of the pack's looks); nothing is built until the founder accepts it. |
 | `fleet.site.resume` | `fleet:lifecycle` | ask | Resume a suspended site built from a request. |
 | `fleet.site.suspend` | `fleet:lifecycle` | ask | Suspend a site built from a request: the host stops it and serves a paused page; nothing is deleted. |
 | `fleet_customer_site.create` | `fleet_customer_site:write` | ask | Create a fleet_customer_site (سایت مشتری); returns its id and version. |

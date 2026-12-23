@@ -219,7 +219,7 @@ impl Entity for SeoTag {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[schemars(extend(
     "x-order" = ["name", "defaults", "logo", "phone", "address", "profiles", "seal_image", "seal_link"],
-    "x-icon" = "building",
+    "x-icon" = "globe",
     "x-description" = "معرفی سازمان برای موتورهای جستجو، و نشان اعتماد. فقط یک ردیف."
 ))]
 pub struct SeoSite {

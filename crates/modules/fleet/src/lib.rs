@@ -119,7 +119,8 @@ impl RequestState {
 /// A request for a new site on one of our hosts (a demo or a trial).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[schemars(extend(
-    "x-order" = ["site", "pack", "release", "business_name", "city", "phone", "consent",
+    "x-order" = ["site", "pack", "look", "release", "business_name", "city", "public_phone",
+        "public_mobile", "address", "map_link", "instagram", "hours", "tagline", "phone", "consent",
                  "host_id", "state", "failed_step"],
     "x-icon" = "clock",
     "x-section" = "audience",
@@ -140,6 +141,35 @@ pub struct SiteRequest {
     pub business_name: String,
     #[schemars(length(min = 1, max = 100), extend("x-label" = "شهر", "x-widget" = "text"))]
     pub city: String,
+    /// What the site prints about the business (RFC §10.9): each optional,
+    /// one line, in the form `karb pack apply --vars` takes. `public_phone`
+    /// and `public_mobile` are the numbers visitors call; neither is the
+    /// owner's own mobile, `phone` below, which only receives the setup link.
+    #[serde(default)]
+    #[schemars(length(max = 20), extend("x-label" = "تلفن ثابت روی سایت", "x-widget" = "text"))]
+    pub public_phone: Option<String>,
+    #[serde(default)]
+    #[schemars(length(max = 20), extend("x-label" = "موبایل روی سایت", "x-widget" = "text"))]
+    pub public_mobile: Option<String>,
+    #[serde(default)]
+    #[schemars(length(max = 200), extend("x-label" = "نشانی", "x-widget" = "text"))]
+    pub address: Option<String>,
+    #[serde(default)]
+    #[schemars(length(max = 300), extend("x-label" = "پیوند نقشه", "x-widget" = "text"))]
+    pub map_link: Option<String>,
+    #[serde(default)]
+    #[schemars(length(max = 100), extend("x-label" = "اینستاگرام", "x-widget" = "text"))]
+    pub instagram: Option<String>,
+    #[serde(default)]
+    #[schemars(length(max = 80), extend("x-label" = "ساعت کاری", "x-widget" = "text"))]
+    pub hours: Option<String>,
+    #[serde(default)]
+    #[schemars(length(max = 100), extend("x-label" = "شعار", "x-widget" = "text"))]
+    pub tagline: Option<String>,
+    /// One of the pack's looks, by id; none = the pack as written.
+    #[serde(default)]
+    #[schemars(length(max = 31), extend("x-label" = "ظاهر", "x-widget" = "text"))]
+    pub look: Option<String>,
     #[schemars(extend("x-label" = "موبایل صاحب کسب‌وکار", "x-widget" = "text", "x-type" = "phone"))]
     pub phone: String,
     /// The owner agreed to the terms and to being contacted about the site.
@@ -163,6 +193,59 @@ pub struct SiteRequest {
     #[serde(default)]
     #[schemars(extend("x-label" = "پیوند فرستاده شد", "x-hidden" = true))]
     pub link_sent: bool,
+}
+
+/// The request's fields that hold a detail, with the key each has in a
+/// pack's vars file (`karb_fleet_proto::DETAIL_KEYS`).
+pub const DETAIL_FIELDS: &[(&str, &str)] = &[
+    ("public_phone", "phone"),
+    ("public_mobile", "mobile"),
+    ("address", "address"),
+    ("map_link", "map_link"),
+    ("instagram", "instagram"),
+    ("hours", "hours"),
+    ("tagline", "tagline"),
+];
+
+/// The looks each pack of this repository offers besides the pack as
+/// written: what `karb pack directions` lists for it. A test keeps this in
+/// step with `packs/`.
+pub const PACK_LOOKS: &[(&str, &[&str])] = &[
+    ("dental", &["calm", "warm"]),
+    ("dental-leads", &["calm", "warm"]),
+    ("engineering", &["blueprint", "earth"]),
+    ("handicrafts", &[]),
+    ("law-office", &[]),
+    ("mobile-shop", &[]),
+    ("professional", &[]),
+    ("restaurant", &[]),
+    ("salon", &[]),
+    ("showcase", &[]),
+];
+
+/// Whether `look` can be asked for with `pack`. A pack this table does not
+/// know (one of the host's own) is left to the host, which asks the pack
+/// itself before it builds anything.
+pub fn look_offered(pack: &str, look: &str) -> bool {
+    PACK_LOOKS
+        .iter()
+        .find(|(p, _)| *p == pack)
+        .is_none_or(|(_, looks)| looks.contains(&look))
+}
+
+impl SiteRequest {
+    /// The details as a host takes them.
+    pub fn details(&self) -> karb_fleet_proto::ClientDetails {
+        karb_fleet_proto::ClientDetails {
+            phone: self.public_phone.clone(),
+            mobile: self.public_mobile.clone(),
+            address: self.address.clone(),
+            map_link: self.map_link.clone(),
+            instagram: self.instagram.clone(),
+            hours: self.hours.clone(),
+            tagline: self.tagline.clone(),
+        }
+    }
 }
 
 /// Single line, at most [`karb_fleet_proto::MAX_FREE_TEXT`] characters.
@@ -210,6 +293,43 @@ impl Entity for SiteRequest {
         );
         bad(one_line(s("business_name")), "business_name", "pattern");
         bad(one_line(s("city")), "city", "pattern");
+        for (field, key) in DETAIL_FIELDS {
+            bad(
+                data[*field]
+                    .as_str()
+                    .is_none_or(|v| karb_fleet_proto::valid_detail(key, v)),
+                field,
+                "pattern",
+            );
+        }
+        // With the name and the city, the details fit the host's vars file.
+        let detail = |f: &str| data[f].as_str().map(str::to_owned);
+        let details = karb_fleet_proto::ClientDetails {
+            phone: detail("public_phone"),
+            mobile: detail("public_mobile"),
+            address: detail("address"),
+            map_link: detail("map_link"),
+            instagram: detail("instagram"),
+            hours: detail("hours"),
+            tagline: detail("tagline"),
+        };
+        bad(
+            karb_fleet_proto::vars_file(s("business_name"), s("city"), &details).is_some(),
+            // Said on the longest detail: the one to shorten.
+            DETAIL_FIELDS
+                .iter()
+                .map(|(f, _)| *f)
+                .max_by_key(|f| data[*f].as_str().map_or(0, str::len))
+                .unwrap_or("address"),
+            "too_long",
+        );
+        bad(
+            data["look"]
+                .as_str()
+                .is_none_or(|l| karb_fleet_proto::valid_look(l) && look_offered(s("pack"), l)),
+            "look",
+            "look",
+        );
         bad(data["consent"] == true, "consent", "consent");
         bad(
             data["job_id"].as_str().is_none_or(valid_job_id),

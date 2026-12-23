@@ -137,7 +137,7 @@ async fn a_fresh_site_reports_its_state_without_writing() {
     );
     assert_eq!(
         o["outbox"],
-        json!({"pending": 0, "failed": 0, "failed_24h": 0, "stuck": false})
+        json!({"pending": 0, "failed": 0, "failed_24h": 0, "stuck": false, "waiting_since": null})
     );
     assert_eq!(o["alerts"], json!({"unheard": false}));
     assert_eq!(o["spend"]["month_rial"], 0);

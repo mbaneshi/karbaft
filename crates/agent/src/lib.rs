@@ -152,6 +152,7 @@ fn verb_routes(state: &AgentState) -> Router<AgentState> {
             "provision" => on(filter, verbs::provision),
             "suspend" => on(filter, verbs::suspend),
             "resume" => on(filter, verbs::resume),
+            "relink" => on(filter, verbs::relink),
             "job" => on(filter, verbs::job),
             _ => continue,
         };
