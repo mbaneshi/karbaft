@@ -11,7 +11,11 @@ fn the_state_follows_the_surface_it_stands_on() {
     // Any other band, tone or blend: the text colour of that surface, and no success green.
     let rule = STYLE
         .split('}')
-        .find(|r| r.contains("[data-band]:not([data-band=\"light\"], [data-band=\"muted\"]) .shop-state-in"))
+        .find(|r| {
+            r.contains(
+                "[data-band]:not([data-band=\"light\"], [data-band=\"muted\"]) .shop-state-in",
+            )
+        })
         .expect("the rule for the other surfaces");
     assert!(rule.contains("color: var(--color-text-default)"), "{rule}");
     assert!(!rule.contains("state-success"), "{rule}");
