@@ -22,8 +22,9 @@
 # operator staged in /tmp/karb-release with a matching SHA256SUMS. Exit
 # codes: 2 a refused argument, 3 a refused environment or install, 4 a
 # backup or upgrade refused for now (another one running, the last backup
-# too recent, too little disk), 5 a refused staged release, otherwise the
-# code of the command that failed (karb-ctl, journalctl, systemctl).
+# too recent, too little disk), 5 a refused staged release, 7 a backup whose
+# database copy is saved and files are not, otherwise the code of the command
+# that failed (karb-ctl, journalctl, systemctl).
 set -euo pipefail
 IFS=$' \t\n'
 
@@ -296,8 +297,15 @@ karb_ctl() {
 
 finish() {
 	local rc=$1
-	log "op=$op site=$site result=$([[ $rc == 0 ]] && echo ok || echo failed) code=$rc" || true
-	if ((rc != 0)); then echo "karbaft-ops: $op failed (exit $rc)" >&2; fi
+	local result=failed
+	((rc != 0)) || result=ok
+	# karb-ctl backup: the database copy is saved, the files are not.
+	if [[ $op == backup ]] && ((rc == 7)); then result=database-only; fi
+	log "op=$op site=$site result=$result code=$rc" || true
+	case $result in
+	failed) echo "karbaft-ops: $op failed (exit $rc)" >&2 ;;
+	database-only) echo "karbaft-ops: the database is saved, the files are NOT in this backup (exit $rc)" >&2 ;;
+	esac
 	exit "$rc"
 }
 

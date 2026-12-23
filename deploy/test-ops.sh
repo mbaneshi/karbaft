@@ -525,6 +525,18 @@ check "backup: allowed once the newest is older" run backup
 touch "$T/lock-held"
 check "backup: refused while another runs" backup_refused 'another backup is running'
 rm -f "$T/lock-held"
+# karb-ctl backup: 7 is the database saved and the files not, 1 a failed one.
+backup_exits() { # karb-ctl's code, sentence, journal result
+	local rc=0
+	reset
+	echo "$1" >"$T/rc.karb-ctl"
+	: >"$T/syslog"
+	"$ops" backup >"$T/out" 2>&1 || rc=$?
+	[ "$rc" = "$1" ] && grep -q "$2" "$T/out" && grep -q "result=$3 code=$1" "$T/syslog"
+}
+check "backup: files only failed, said and logged as such" backup_exits 7 'the database is saved, the files are NOT' database-only
+check "backup: a failed backup stays a failure" backup_exits 1 'backup failed (exit 1)' failed
+reset
 echo 1000000 >"$T/df-avail"
 check "backup: refused below 2 GiB free" backup_refused 'need 2048 MiB'
 dd if=/dev/null of="$R/var/lib/private/karb/karbaft/karb.db" bs=1 seek=1073741824 2>/dev/null

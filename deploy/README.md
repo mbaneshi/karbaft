@@ -872,6 +872,10 @@ unit fails: the database copy is there, the files are not in that set, and an
 `OnFailure=karb-backup-alert@<site>.service` posts a line to the off-site
 group once that alert unit is installed (below).
 
+`karb-ctl backup <site>` exits 0 when database and files are saved, 7 when the
+database copy is saved and the files are not, and otherwise no new copy was
+made.
+
 Copy backups off the machine too: a disk failure takes the backup
 directory with it. Backups hold personal data: keep them private, and know
 that a lead erased today stays in older backups until they rotate out.

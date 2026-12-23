@@ -19,6 +19,9 @@
 #   karb-ctl hub-status
 #   karb-ctl hub-upgrade <binary> <version>
 #
+# `backup` exits 0 when database and files are saved, 7 when the database copy
+# is saved and the files are not, and anything else when no new copy was made.
+#
 # Sites are listed in $KARB_ETC/instances, one per line: `site host port`
 # (`#` starts a comment). $KARB_ETC/ctl.env may set TRAEFIK_DYNAMIC, the
 # directory Traefik's file provider watches (FD-5a); without it no route is
@@ -364,8 +367,11 @@ newest_backup() {
 	find "$d" -maxdepth 1 -name 'karb-*.db' -type f | sort | tail -1
 }
 
+# The exit code of a backup whose database copy is saved and files are not.
+DB_ONLY=7
+
 # Runs the site's backup unit once (as the site's own user) and prints the
-# new database copy. Returns 3 when the copy landed but the unit failed
+# new database copy. Returns $DB_ONLY when the copy landed but the unit failed
 # afterwards: the database is saved, the files may not be.
 take_backup() {
 	local site=$1 before after rc=0
@@ -379,7 +385,7 @@ take_backup() {
 	echo "$after"
 	((rc == 0)) && return 0
 	say "WARNING: the database of $site is saved, but the backup unit failed after it: the files are NOT in this backup (journalctl -u karb-backup@$site)"
-	return 3
+	return "$DB_ONLY"
 }
 
 # The files archive that belongs to a database copy.
@@ -780,7 +786,7 @@ cmd_provision() {
 	# adopted: back it up first, then restart it on the pinned binary.
 	if [[ -f $(data_dir "$site")/karb.db ]]; then
 		say "existing database found: backup before adopting $site"
-		take_backup "$site" >/dev/null || (($? == 3)) || exit 1
+		take_backup "$site" >/dev/null || (($? == DB_ONLY)) || exit 1
 	fi
 	"$SYSTEMCTL" enable "karb@$site.service"
 	"$SYSTEMCTL" restart "karb@$site.service" || true
@@ -807,11 +813,11 @@ cmd_upgrade() {
 	# old binary left: a rollback loses no write.
 	"$SYSTEMCTL" stop "karb@$site.service"
 	say "backup before upgrade"
-	# 3: the database is saved and the files are not. An upgrade and its
+	# DB_ONLY: the database is saved and the files are not. An upgrade and its
 	# rollback change only the database, so it goes on.
 	local rc=0
 	pre=$(take_backup "$site") || rc=$?
-	if ((rc != 0 && rc != 3)); then
+	if ((rc != 0 && rc != DB_ONLY)); then
 		"$SYSTEMCTL" start "karb@$site.service" || true
 		die "no backup, no upgrade: $site restarted on $(basename "$prev")"
 	fi
@@ -836,7 +842,7 @@ cmd_upgrade() {
 
 cmd_backup() {
 	lookup "$1" >/dev/null
-	take_backup "$1" || exit 1
+	take_backup "$1" || exit "$?"
 }
 
 RESTORE_HOLD=''
@@ -881,7 +887,7 @@ cmd_restore() {
 		say "safety backup of the current database"
 		# In a subshell: a failed backup must not end the run before the message.
 		(take_backup "$site") >/dev/null || rc=$?
-		((rc == 0 || rc == 3)) ||
+		((rc == 0 || rc == DB_ONLY)) ||
 			die "no safety backup, so nothing was changed. If the current database is damaged, run: karb-ctl restore $site $file --damaged"
 		# The safety backup counts as one more archive, so it may have pushed
 		# the chosen one out: it goes back beside its database copy.

@@ -526,11 +526,19 @@ chmod +x "$T/bin/df-full" "$T/bin/tar-dies"
 count() { find "$B" -name "$1" | wc -l | tr -d ' '; }
 for broken in "DF=$T/bin/df-full" "TAR=$T/bin/tar-dies" "FILES_RESERVE_KB=999999999999"; do
 	dbs=$(count 'karb-*.db') tars=$(count 'karb-*.files.tar')
-	check "${broken%%=*}: backup exits non-zero" not env "$broken" bash "$ctl" backup phi >"$T/out" 2>&1
+	rc=0
+	env "$broken" bash "$ctl" backup phi >"$T/out" 2>&1 || rc=$?
+	check "${broken%%=*}: backup exits 7, database saved" [ "$rc" = 7 ]
 	check "${broken%%=*}: says the files are not in it" grep -q 'NOT in this backup' "$T/out"
 	check "${broken%%=*}: the database copy landed" [ "$(count 'karb-*.db')" = $((dbs + 1)) ]
 	check "${broken%%=*}: no archive, whole or half" [ "$(count 'karb-*.files.tar')" = "$tars" -a -z "$(find "$B" -name '.karb-*')" ]
 done
+# No database copy at all is not the same answer.
+cp "$D/karb.db" "$T/phi.db" && echo broken >"$D/karb.db"
+rc=0
+run backup phi || rc=$?
+check "failed database copy: backup exits 1, not 7" [ "$rc" = 1 ]
+cp "$T/phi.db" "$D/karb.db"
 check "short disk: an upgrade still goes on" env "DF=$T/bin/df-full" bash "$ctl" upgrade phi "$T/v2.bin" v2 >"$T/out" 2>&1
 echo after-upgrade >"$D/storage/objects/o/after-upgrade"
 check "rollback: works" run rollback phi
