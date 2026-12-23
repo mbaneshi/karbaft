@@ -22,6 +22,9 @@ divider unknown :additionalProperties
 drawing fixture -
 drawing empty /name:required
 drawing unknown :additionalProperties
+palettes fixture -
+palettes empty /choices:required
+palettes unknown :additionalProperties
 paragraph fixture -
 paragraph empty /text:required
 paragraph unknown :additionalProperties

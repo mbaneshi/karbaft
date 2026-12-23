@@ -211,10 +211,11 @@ fn every_catalogue_template_is_in_the_default_theme() {
             n += 1;
         }
     }
-    assert_eq!(n, 55, "every variant of the 28 built-in types");
+    assert_eq!(n, 56, "every variant of the 29 built-in types");
 }
 
 /// The layout primitives (UI primitives stage 5b, decision B11; the rail, 4-4): each
+/// The eight layout entries (UI primitives stage 5b, decision B11): each
 /// entry as `the_catalogue_is_unchanged` describes one, with its whole
 /// Definition, and its validation lines as `block_validation_is_unchanged`
 /// writes them.
@@ -225,7 +226,7 @@ async fn the_layout_catalogue_is_stable() {
         .into_iter()
         .filter(|b| b.group == "layout")
         .collect();
-    assert_eq!(layout.len(), 9);
+    assert_eq!(layout.len(), 10);
     let mut entries = vec![];
     let mut lines = String::new();
     for b in layout {

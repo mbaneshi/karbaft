@@ -27,7 +27,7 @@ async fn the_server_installs_the_catalogue_before_any_page_is_read() {
     assert!(builtin_blocks().is_empty());
     let dir = tempfile::tempdir().unwrap();
     let (app, state) = build_app(Config::minimal(dir.path())).await.unwrap();
-    assert_eq!(builtin_blocks().len(), 26);
+    assert_eq!(builtin_blocks().len(), 27);
     let pw = test_password();
     create_user(&state.pool, "admin", &pw, "admin")
         .await

@@ -1,0 +1,3 @@
+# Letters filled with a blend: the `text_fill` style key and its reading rule
+# (core-change, #670). 40,678 lines before, 40,696 after.
+18
