@@ -1,0 +1,320 @@
+//! What each role may read on the dashboard's own routes, in one table.
+//!
+//! The rows are every `GET` route the API declares (a test reads the sources
+//! and fails when one has no row). The columns are a secretary, a writer and
+//! a signed-in person whose role holds nothing; the administrator opens all
+//! of them. A route is `Open` to a role when it answers and `Closed` when it
+//! is refused with 403.
+
+use axum::{
+    Router,
+    body::Body,
+    http::{Request, StatusCode, header},
+};
+use karb_core::{
+    auth::{Actor, create_user},
+    capability::Capabilities,
+    config::Config,
+    module::Module,
+    site::SiteModule,
+};
+use karb_server::app::build_app_with;
+use serde_json::json;
+use tower::ServiceExt;
+
+/// Requests, customers, appointments and orders.
+const SECRETARY: &[&str] = &[
+    "lead:read",
+    "lead:write",
+    "shop_request:read",
+    "shop_order:read",
+    "shop_product:read",
+    "faq_item:read",
+    "crm_contact:read",
+    "crm_contact:write",
+    "crm_business:read",
+    "end_user:read",
+    "booking:read",
+    "booking:write",
+    "service:read",
+    "provider:read",
+];
+
+/// Pages, posts and media; no customer data.
+const WRITER: &[&str] = &[
+    "page:read",
+    "page:write",
+    "post:read",
+    "post:write",
+    "composition:read",
+    "composition:write",
+    "faq_item:read",
+    "faq_item:write",
+    "storage:read",
+    "storage:write",
+];
+
+const ROLES: [(&str, &[&str]); 3] = [
+    ("secretary", SECRETARY),
+    ("writer", WRITER),
+    ("nothing", &[]),
+];
+
+#[derive(Clone, Copy, PartialEq, Debug)]
+enum Sees {
+    Open,
+    Closed,
+}
+use Sees::{Closed as No, Open as Yes};
+
+/// `(route as declared, a request for it, secretary, writer, nothing)`.
+type Row = (&'static str, &'static str, Sees, Sees, Sees);
+
+const PERIOD: &str = "?from=2026-12-01&to=2026-12-07";
+
+#[rustfmt::skip]
+const TABLE: &[Row] = &[
+    // What anyone who is signed in may ask: about themselves, about the
+    // site, and lists that hold only what their permissions open.
+    ("/auth/me", "/auth/me", Yes, Yes, Yes),
+    ("/auth/methods", "/auth/methods", Yes, Yes, Yes),
+    ("/site/info", "/site/info", Yes, Yes, Yes),
+    ("/version", "/version", Yes, Yes, Yes),
+    ("/modules", "/modules", Yes, Yes, Yes),
+    ("/commands", "/commands", Yes, Yes, Yes),
+    ("/views", "/views", Yes, Yes, Yes),
+    ("/sources/{name}", "/sources/none", Yes, Yes, Yes),
+    ("/inbox", "/inbox", Yes, Yes, Yes),
+    ("/bot/links", "/bot/links", Yes, Yes, Yes),
+    ("/agent/tools", "/agent/tools", Yes, Yes, Yes),
+    ("/daftar/tables", "/daftar/tables", Yes, Yes, Yes),
+    // Visit counts: numbers with nobody's name.
+    ("/analytics", "/analytics", Yes, Yes, Yes),
+    ("/bazdid/overview", "/bazdid/overview", Yes, Yes, Yes),
+    ("/bazdid/pages", "/bazdid/pages", Yes, Yes, Yes),
+    ("/bazdid/sources", "/bazdid/sources", Yes, Yes, Yes),
+    ("/bazdid/devices", "/bazdid/devices", Yes, Yes, Yes),
+    ("/bazdid/places", "/bazdid/places", Yes, Yes, Yes),
+    ("/bazdid/clicks", "/bazdid/clicks", Yes, Yes, Yes),
+    ("/bazdid/paths", "/bazdid/paths", Yes, Yes, Yes),
+    ("/bazdid/live", "/bazdid/live", Yes, Yes, Yes),
+    // Customers.
+    ("/end-users", "/end-users", Yes, No, No),
+    ("/entities/{type}", "/entities/lead", Yes, No, No),
+    ("/entities/{type}", "/entities/crm_contact", Yes, No, No),
+    // Pages and files.
+    ("/entities/{type}", "/entities/page", No, Yes, No),
+    ("/compositions/shipped", "/compositions/shipped", No, Yes, No),
+    ("/compositions/{type}/uses", "/compositions/page/uses", No, Yes, No),
+    ("/storage/files", "/storage/files", No, Yes, No),
+    ("/storage/quota", "/storage/quota", No, Yes, No),
+    ("/storage/files/{id}/download", "/storage/files/none/download", No, Yes, No),
+    ("/storage/files/{id}/preview", "/storage/files/none/preview", No, Yes, No),
+    ("/storage/files/{id}/shares", "/storage/files/none/shares", No, Yes, No),
+    ("/changesets/{id}/preview/{page_id}", "/changesets/none/preview/none", No, Yes, No),
+    // The tables behind the records: a record type's table follows the
+    // type, every other table is the administrator's.
+    ("/daftar/tables/{table}/rows", "/daftar/tables/users/rows", No, No, No),
+    ("/daftar/tables/{table}/rows", "/daftar/tables/roles/rows", No, No, No),
+    ("/daftar/tables/{table}/rows", "/daftar/tables/sessions/rows", No, No, No),
+    ("/daftar/tables/{table}/rows", "/daftar/tables/outbox/rows", No, No, No),
+    ("/daftar/tables/{table}/rows", "/daftar/tables/ledger_entry/rows", No, No, No),
+    ("/daftar/tables/{table}/rows/{key}", "/daftar/tables/users/rows/none", No, No, No),
+    ("/daftar/tables/{table}/rows/{key}/history", "/daftar/tables/users/rows/none/history", No, No, No),
+    // The administrator's: settings, money, the agent's work and the health
+    // of the site.
+    ("/schema", "/schema", No, No, No),
+    ("/settings/{group}", "/settings/site", No, No, No),
+    ("/settings/theme/revisions", "/settings/theme/revisions", No, No, No),
+    ("/wallet", "/wallet", No, No, No),
+    ("/wallet/ledger", "/wallet/ledger", No, No, No),
+    ("/plans", "/plans", No, No, No),
+    ("/plans/purchases", "/plans/purchases", No, No, No),
+    ("/plans/entitlements", "/plans/entitlements?subject=none", No, No, No),
+    ("/ai/invocations", "/ai/invocations", No, No, No),
+    ("/agent/conversations/{id}", "/agent/conversations/none", No, No, No),
+    ("/changesets", "/changesets", No, No, No),
+    ("/changesets/{id}", "/changesets/none", No, No, No),
+    ("/overview", "/overview", No, No, No),
+    ("/onboarding", "/onboarding", No, No, No),
+    ("/outbox/failures", "/outbox/failures", No, No, No),
+    ("/studio/templates/tip/starter", "/studio/templates/tip/starter", No, No, No),
+    ("/translations/{lang}/{type}/{id}", "/translations/en/page/none", No, No, No),
+];
+
+/// Declared `GET` routes that the table cannot call on this site, and why.
+const ELSEWHERE: &[(&str, &str)] = &[
+    ("/fleet/status", "control room only: operator_home.rs"),
+    ("/mcp/types", "answers MCP tokens, not a session: mcp.rs"),
+    (
+        "/entities/{type}/{id}",
+        "the type's read permission, as its list",
+    ),
+    (
+        "/entities/{type}/{id}/revisions",
+        "the type's read permission",
+    ),
+    (
+        "/offers/{id}/preview",
+        "needs a priced offer: offer_preview.rs",
+    ),
+    (
+        "/studio/compositions/{id}/pages/{page}/preview",
+        "needs a composition: studio.rs",
+    ),
+];
+
+/// The paths of the `GET` routes declared in `src/api`.
+fn declared() -> Vec<String> {
+    let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/src/api");
+    let mut out = Vec::new();
+    for file in std::fs::read_dir(dir).unwrap() {
+        let text = std::fs::read_to_string(file.unwrap().path()).unwrap();
+        for call in text.split(".route(").skip(1) {
+            let Some(path) = call.trim_start().strip_prefix('"') else {
+                continue;
+            };
+            let Some((path, rest)) = path.split_once('"') else {
+                continue;
+            };
+            // Up to the parenthesis that closes this call: its methods.
+            let mut depth = 1;
+            let methods: String = rest
+                .chars()
+                .take_while(|c| {
+                    depth += i32::from(*c == '(') - i32::from(*c == ')');
+                    depth > 0
+                })
+                .collect();
+            if methods.contains("get(") {
+                out.push(path.to_owned());
+            }
+        }
+    }
+    out.sort();
+    out.dedup();
+    out
+}
+
+#[test]
+fn every_read_route_has_a_row() {
+    let declared = declared();
+    assert!(declared.len() > 40, "{declared:?}");
+    let missing: Vec<&String> = declared
+        .iter()
+        .filter(|path| {
+            !TABLE.iter().any(|row| row.0 == path.as_str())
+                && !ELSEWHERE.iter().any(|row| row.0 == path.as_str())
+        })
+        .collect();
+    assert!(missing.is_empty(), "add a row for {missing:?}");
+    for (path, _) in TABLE.iter().map(|r| (r.0, r.1)) {
+        assert!(declared.iter().any(|d| d == path), "no such route: {path}");
+    }
+}
+
+/// The permission that opens the tables of no record type (accounts, roles,
+/// sessions, the message queue) is the administrator's alone.
+#[test]
+fn no_limited_role_holds_the_permission_for_record_less_tables() {
+    for (role, perms) in ROLES {
+        let actor = Actor::job(perms);
+        assert!(!actor.can("data:read"), "{role} holds data:read");
+    }
+}
+
+fn password() -> String {
+    let nanos = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_nanos();
+    format!("p{}-{nanos:x}", std::process::id())
+}
+
+async fn status(app: &Router, path: &str, cookie: &str) -> StatusCode {
+    let request = Request::get(path)
+        .header(header::COOKIE, cookie)
+        .body(Body::empty())
+        .unwrap();
+    app.clone().oneshot(request).await.unwrap().status()
+}
+
+#[tokio::test]
+async fn each_role_reads_what_the_table_says_and_nothing_more() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut modules: Vec<Box<dyn Module>> = vec![Box::new(SiteModule)];
+    modules.extend(karb_modules::all());
+    let (app, state) = build_app_with(
+        Config::minimal(dir.path()),
+        modules,
+        Capabilities::default(),
+    )
+    .await
+    .unwrap();
+    let secret = password();
+    let mut cookies = Vec::new();
+    for (role, perms) in [("admin", &["*:*"][..])].into_iter().chain(ROLES) {
+        if role != "admin" {
+            sqlx::query("INSERT INTO roles (id, name, perms) VALUES (?1, ?1, ?2)")
+                .bind(role)
+                .bind(serde_json::to_string(perms).unwrap())
+                .execute(&state.pool)
+                .await
+                .unwrap();
+        }
+        create_user(&state.pool, role, &secret, role).await.unwrap();
+        let request = Request::post("/v1/auth/login")
+            .header(header::CONTENT_TYPE, "application/json")
+            .body(Body::from(
+                json!({"username": role, "password": secret}).to_string(),
+            ))
+            .unwrap();
+        let response = app.clone().oneshot(request).await.unwrap();
+        assert_eq!(response.status(), StatusCode::NO_CONTENT, "{role} signs in");
+        let cookie = response.headers()[header::SET_COOKIE].to_str().unwrap();
+        cookies.push(cookie.split(';').next().unwrap().to_owned());
+    }
+
+    let mut wrong = Vec::new();
+    for &(_, request, secretary, writer, nothing) in TABLE {
+        let period = if request.starts_with("/bazdid/") && !request.ends_with("live") {
+            PERIOD
+        } else {
+            ""
+        };
+        let path = format!("/v1{request}{period}");
+        let admin = status(&app, &path, &cookies[0]).await;
+        if admin == StatusCode::FORBIDDEN || admin.is_server_error() {
+            wrong.push(format!("{path}: admin got {admin}"));
+        }
+        for (i, sees) in [secretary, writer, nothing].into_iter().enumerate() {
+            let got = status(&app, &path, &cookies[i + 1]).await;
+            let is = if got == StatusCode::FORBIDDEN {
+                No
+            } else {
+                Yes
+            };
+            if is != sees || got.is_server_error() {
+                wrong.push(format!("{path}: {} got {got}", ROLES[i].0));
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+
+    // The list of tables offers only what the same person may open.
+    for cookie in &cookies[1..] {
+        let request = Request::get("/v1/daftar/tables")
+            .header(header::COOKIE, cookie)
+            .body(Body::empty())
+            .unwrap();
+        let response = app.clone().oneshot(request).await.unwrap();
+        let bytes = http_body_util::BodyExt::collect(response.into_body())
+            .await
+            .unwrap()
+            .to_bytes();
+        let list: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
+        for table in list["tables"].as_array().unwrap() {
+            assert!(table["entity_type"].is_string(), "{}", table["name"]);
+        }
+    }
+}

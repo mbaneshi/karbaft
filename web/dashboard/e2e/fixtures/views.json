@@ -34,7 +34,7 @@
       ],
       "label": "ردیف‌های یک جدول",
       "name": "daftar.browse",
-      "permission": "signed in, and <type>:read on an entity table",
+      "permission": "signed in; <type>:read on an entity table, data:read on any other",
       "route": "GET /v1/daftar/tables/{table}/rows",
       "shape": "records"
     },
@@ -46,7 +46,7 @@
       ],
       "label": "یک ردیف",
       "name": "daftar.row",
-      "permission": "signed in, and <type>:read on an entity table",
+      "permission": "signed in; <type>:read on an entity table, data:read on any other",
       "route": "GET /v1/daftar/tables/{table}/rows/{key}",
       "shape": "records"
     },
