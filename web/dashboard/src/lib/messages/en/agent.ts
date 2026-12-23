@@ -82,6 +82,11 @@ export const AGENT_EXAMPLES = [
 	'Suggest three frequently asked questions about opening hours and how to get in touch.'
 ];
 
+export const assistantOff = (owner: boolean, operator: string) =>
+	owner
+		? `The assistant is not switched on for this site yet; ask ${operator || 'your service provider'} to switch it on.`
+		: "The assistant is not switched on for this site yet; ask the site's manager.";
+
 export const useExampleLabel = (t: string) => `Write this request: ${t}`;
 
 export const viewNth = (n: number) => `The answer's view ${n}`;

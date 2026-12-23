@@ -2,6 +2,7 @@
 	import { onMount } from 'svelte';
 	import { base } from '$app/paths';
 	import { me } from '$lib/api/auth';
+	import { siteInfo } from '$lib/api/site';
 	import { inbox, type InboxItem } from '$lib/api/inbox';
 	import type { EntityInfo } from '$lib/types';
 	import { modules } from '$lib/api/modules';
@@ -9,9 +10,9 @@
 	import { changesets, changeset as getChangeset, previewUrl } from '$lib/api/agent';
 	import { NETWORK_ERROR, Problem } from '$lib/api';
 	import ChangesetCard from '$lib/ChangesetCard.svelte';
-	import { Button, ErrorPanel, Link, PageHeader, Sheet } from '$lib/components';
+	import { Button, ErrorPanel, Link, PageHeader, Sheet, Skeleton } from '$lib/components';
 	import { Conversation } from '$lib/components/patterns';
-	import { AGENT } from '$lib/messages/agent';
+	import { AGENT, assistantOff } from '$lib/messages/agent';
 	import { PAGE_CONVERSATION } from '$lib/messages/pageConversation';
 	import { problemMessage } from '$lib/messages';
 	import type { ChangesetView } from '$lib/types';
@@ -33,6 +34,11 @@
 	let failure = $state('');
 	let busy = $state(false);
 	let count = $state(0);
+	/** Whether the assistant answers here; `null` until the site says. An unanswered question counts as yes. */
+	let on = $state<boolean | null>(null);
+	/** Where it does not: may this person switch things on, and who runs the site. */
+	let owner = $state(false);
+	let operator = $state('');
 	let chat = $state<ReturnType<typeof Conversation>>();
 
 	const message = (e: unknown) => (e instanceof Problem ? problemMessage(e) : NETWORK_ERROR);
@@ -141,7 +147,17 @@
 	// since the drawn preview shows one.
 	const shown = (c: ChangesetView) => !!pageOf(c) && c.changes.length === 1 && (!wide || beside?.id === c.id);
 
+	async function readState() {
+		const info = await siteInfo().catch(() => null);
+		if (info?.assistant !== false) return void (on = true);
+		const user = await me().catch(() => null);
+		owner = !!user && allowed(user.perms, 'settings:write');
+		operator = info.operator_name;
+		on = false;
+	}
+
 	onMount(async () => {
+		void readState();
 		try {
 			for (const c of await changesets('proposed')) addCard(c);
 		} catch (e) {
@@ -150,10 +166,15 @@
 	});
 </script>
 
-<PageHeader title={AGENT.nav} description={AGENT.intro} foldGuide={count > 0}>
+<PageHeader
+	title={AGENT.nav}
+	description={on ? AGENT.intro : undefined}
+	noGuide={!on}
+	foldGuide={count > 0}
+>
 	{#snippet actions()}
 		<Button onclick={() => (past = true)} disabled={busy}>{AGENT.past}</Button>
-		{#if count}<Button icon="plus" onclick={() => chat?.startOver()} disabled={busy}>{AGENT.newConversation}</Button>{/if}
+		{#if on && count}<Button icon="plus" onclick={() => chat?.startOver()} disabled={busy}>{AGENT.newConversation}</Button>{/if}
 	{/snippet}
 </PageHeader>
 
@@ -169,8 +190,14 @@
 			</section>
 		{/if}
 		{#if failure}<ErrorPanel message={failure} />{/if}
+		{#if on === false}
+			<p class="off">{assistantOff(owner, operator)}</p>
+			{#if owner}<p><Link href="{base}/settings/ai">{PAGE_CONVERSATION.aiSettings}</Link></p>{/if}
+		{/if}
 
+		{#if on === null}<Skeleton />{:else}
 		<Conversation
+			readonly={!on}
 			bind:this={chat}
 			bind:busy
 			bind:count
@@ -206,6 +233,7 @@
 				{/each}
 			{/snippet}
 		</Conversation>
+		{/if}
 	</div>
 	{#if beside}
 		<aside class="beside">
@@ -232,6 +260,10 @@
 		gap: var(--space-gap-section);
 		max-inline-size: 48rem;
 		min-inline-size: 0;
+	}
+	.off,
+	.off + p {
+		margin: 0;
 	}
 	.tab {
 		margin: var(--space-gap-stack) 0 0;

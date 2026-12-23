@@ -10,6 +10,7 @@
 	import { logout, me } from '$lib/api/auth';
 	import { modules } from '$lib/api/modules';
 	import { schema } from '$lib/api/settings';
+	import { conversations } from '$lib/api/agent';
 	import { siteInfo } from '$lib/api/site';
 	import { BitsConfig } from 'bits-ui';
 	import { applyLocale, DIR } from '$lib/i18n';
@@ -70,7 +71,12 @@
 				siteInfo().then(
 					(s) => {
 						siteName = s.site_name || KIT.home;
-						ctx = { ...ctx, controlRoom: s.control_room === true };
+						ctx = { ...ctx, controlRoom: s.control_room === true, assistant: s.assistant };
+						if (s.assistant === false)
+							conversations().then(
+								(r) => (ctx = { ...ctx, pastChats: r.conversations.length > 0 }),
+								() => {}
+							);
 					},
 					() => {} // the frame works without it
 				);

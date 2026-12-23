@@ -10,8 +10,17 @@
 		title,
 		description,
 		actions,
-		foldGuide = false
-	}: { title: string; description?: string; actions?: Snippet; /** The screen is in use: its guide is one line. */ foldGuide?: boolean } = $props();
+		foldGuide = false,
+		noGuide = false
+	}: {
+		title: string;
+		description?: string;
+		actions?: Snippet;
+		/** The screen is in use: its guide is one line. */
+		foldGuide?: boolean;
+		/** The screen's feature is not on: nothing to explain. */
+		noGuide?: boolean;
+	} = $props();
 
 	// The gallery and tests may render a header with no address: then there is no guide.
 	const path = $derived(page.url?.pathname.slice((base ?? '').length).replace(/(?<=.)\/$/, '') || '/');
@@ -25,7 +34,7 @@
 	</div>
 	{#if actions}<div class="actions">{@render actions()}</div>{/if}
 </header>
-{#if guide}<ScreenGuide {path} text={guide} shown={description} folded={foldGuide} />{/if}
+{#if guide && !noGuide}<ScreenGuide {path} text={guide} shown={description} folded={foldGuide} />{/if}
 
 <style>
 	.page-header {
