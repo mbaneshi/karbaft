@@ -88,6 +88,9 @@ const UNDER_OWNER_EVENT: &[&str] = &["document", "document_version", "document_p
 /// `crm.first_contact.prepare`: a prepared message for a person, read-only.
 /// `crm.contact.closed`: who must not be contacted, read-only.
 const READS: &[&str] = &[
+    "crm.notice.clients",
+    "crm.notice.preview",
+    "crm.notice.result",
     #[cfg(feature = "content")]
     "content.publication.list",
     "appointment.find_slots",
@@ -740,6 +743,18 @@ async fn shop_parents(w: &World) {
         .await
         .unwrap();
     }
+}
+
+/// `k1-biz` as a client with a Bale contact, outside quiet hours.
+async fn client(w: &World) {
+    outreach_parents(w).await;
+    sqlx::query(
+        "UPDATE crm_crm_opportunity SET data = json_set(data, '$.stage', 'active')
+         WHERE id = 'k1-opp'",
+    )
+    .execute(&w.state.pool)
+    .await
+    .unwrap();
 }
 
 /// The outreach rows the S4 samples point at, on top of `crm_parents`: a
@@ -1422,6 +1437,17 @@ async fn prepare(w: &World, name: &str) -> Value {
         "lead.followup.due" => json!({"entity_type": "lead",
             "entity_id": waiting_lead(w).await, "event": "lead.created",
             "at": "2026-12-22T09:00:00Z"}),
+        // The service notice: one client, reached by Bale.
+        "crm.notice.clients" => json!({}),
+        "crm.notice.preview" => {
+            client(w).await;
+            json!({"body": "خبر", "businesses": ["k1-biz"]})
+        }
+        "crm.notice.send" => {
+            client(w).await;
+            json!({"key": "k1", "body": "خبر", "businesses": ["k1-biz"]})
+        }
+        "crm.notice.result" => json!({"key": "k1"}),
         // Read only (listed in READS).
         "lead.followup.check" => json!({"id": waiting_lead(w).await}),
         // The approved message: one SMS in the outbox, the lead marked.
