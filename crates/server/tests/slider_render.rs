@@ -186,7 +186,7 @@ async fn the_slider_rules_peek_without_arrows_dots_where_drawn_and_nothing_moves
     let css = page_style(&html);
     // One slide in view, about 8% of the next showing; whole only where arrows are drawn.
     assert!(
-        css.contains(r#".l-rail[data-variant="slider"]{grid-auto-columns:calc((100% - var(--space-gap-stack)) / 1.08);scrollbar-width:none}"#),
+        css.contains(r#".l-rail[data-variant="slider"]{grid-auto-columns:round(down,calc((100% - var(--space-gap-stack)) / 1.08),1px);scrollbar-width:none}"#),
         "{css}"
     );
     assert!(

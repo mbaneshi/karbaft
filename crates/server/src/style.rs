@@ -199,10 +199,13 @@ fn primitive(type_: &str) -> &'static [&'static str] {
             // The slider: one slide in view, with the theme's card corners. Where the
             // browser draws arrows the slide is shown whole; where it does not, about 8%
             // of the next one shows so a visitor can see there is more. `columns` is ignored.
-            ".l-rail[data-variant=\"slider\"]{grid-auto-columns:calc((100% - var(--space-gap-stack)) / 1.08);scrollbar-width:none}",
+            ".l-rail[data-variant=\"slider\"]{grid-auto-columns:round(down,calc((100% - var(--space-gap-stack)) / 1.08),1px);scrollbar-width:none}",
             ".l-rail[data-variant=\"slider\"]>.block{min-block-size:clamp(18rem,60svh,36rem);max-block-size:70svh;border-radius:var(--radius-card);overflow:hidden}",
             // A picture directly in a slide fills what is left under the heading and keeps its own shape.
             ".l-rail[data-variant=\"slider\"]>.block>.figure{flex:1 1 0;min-block-size:0;display:flex;margin:0}.l-rail[data-variant=\"slider\"]>.block>.figure .media{inline-size:100%;block-size:100%;aspect-ratio:auto;object-fit:contain;background:transparent;border-radius:0}",
+            // A picture that is itself a slide, its caption under it: the picture fills the
+            // tile above the caption, cropped to fit, with no veil on it.
+            ".l-rail[data-variant=\"slider\"]>.figure{display:flex;flex-direction:column;margin:0}.l-rail[data-variant=\"slider\"]>.figure .media{flex:1 1 0;min-block-size:0;inline-size:100%;block-size:100%;aspect-ratio:auto;object-fit:cover}.l-rail[data-variant=\"slider\"]>.figure figcaption{padding:var(--space-gap-inline) var(--space-inset-card)}",
             "@media (prefers-reduced-motion:no-preference){.l-rail[data-variant=\"slider\"]{scroll-behavior:smooth}}",
             // Dots: the browser's own scroll markers, real focusable controls, one
             // for each tile, named by their number; none for a single tile.
@@ -596,6 +599,10 @@ pub fn node_css(scales: &Scales, uses: &[StyleUse]) -> String {
     // space went past the screen edge, Chrome marked the LAST dot as current at first load
     // and kept it there (read from the computed `::scroll-marker` of each slide); with the
     // row as wide as the screen and the padding inside it, the first dot is current.
+    // Found again on a slider whose slides are pictures: when a slide's width was a fraction
+    // of a pixel (the share of the row minus the gap, divided by 1.08) the last dot was current
+    // in right to left and stayed there, whatever the padding; the same row with whole-pixel
+    // slide widths gave the first dot, so the width is rounded down to a pixel.
     // The slider's arrows, where the browser draws them and the screen is a tablet or wider,
     // sit over the slide's two sides, centred, 44 px, and the slide is then shown whole; on a
     // phone there are none (a swipe and the dots do the work) and about 8% of the next slide shows.

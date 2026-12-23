@@ -93,7 +93,7 @@
         "href": "/contact"
       }
     ],
-    "header_cta_label": "نوبت بگیرید",
+    "header_cta_label": "نوبت آنلاین بگیرید",
     "header_cta_href": "/nobat",
     "footer_links": [
       {
@@ -164,95 +164,144 @@
       "doc": {
         "sections": [
           {
+            "id": "opening",
+            "band": "brand",
             "width": "full",
+            "spacing": "tight",
             "blocks": [
               {
-                "id": "open",
-                "type": "box",
+                "id": "open-art-phone",
+                "type": "image",
                 "props": {
-                  "backdrop": "/static/drawings/salon-tools-still.svg"
+                  "image_src": "media/hair.jpg",
+                  "image_alt": "نقاشی رشته‌های رنگ مو"
                 },
+                "variant": "contained",
                 "style": {
-                  "surface": "inverse",
-                  "scrim": "soft",
-                  "align": "start",
-                  "justify": "end",
-                  "pad": "l",
-                  "height": "tall"
+                  "hide_from": "tablet"
+                }
+              },
+              {
+                "id": "open-grid",
+                "type": "grid",
+                "props": {},
+                "style": {
+                  "columns": {
+                    "base": "1",
+                    "tablet": "2"
+                  },
+                  "gap": "0"
                 },
                 "children": [
                   {
-                    "id": "open-h",
-                    "type": "heading",
-                    "props": {
-                      "text": "{{tagline|رنگِ خودتان، حالِ خودتان}}",
-                      "level": 1
-                    },
-                    "style": {
-                      "size": "display"
-                    }
-                  },
-                  {
-                    "id": "open-p",
-                    "type": "paragraph",
-                    "props": {
-                      "text": "{{business_name|سالن زیبایی نمونه}} · مو، ناخن، پوست و ابرو در {{city|شهر شما}}"
-                    },
-                    "variant": "lead"
-                  },
-                  {
-                    "id": "open-btns",
-                    "type": "stack",
+                    "id": "open-words",
+                    "type": "box",
                     "props": {},
                     "style": {
-                      "direction": "row",
-                      "gap": "s",
-                      "align": "center"
+                      "pad": "l",
+                      "align": "start",
+                      "justify": "center"
                     },
                     "children": [
                       {
-                        "id": "open-b1",
-                        "type": "button",
-                        "props": {
-                          "label": "نوبت آنلاین",
-                          "href": "#book",
-                          "kind": "primary"
-                        }
-                      },
-                      {
-                        "id": "open-b2",
-                        "type": "button",
-                        "props": {
-                          "label": "تماس",
-                          "href": "tel:{{mobile_tel|+989000000000}}",
-                          "kind": "quiet"
-                        }
+                        "id": "open-stack",
+                        "type": "stack",
+                        "props": {},
+                        "style": {
+                          "gap": "s",
+                          "align": "start"
+                        },
+                        "children": [
+                          {
+                            "id": "open-h",
+                            "type": "heading",
+                            "props": {
+                              "text": "{{tagline|رنگِ خودتان، حالِ خودتان}}",
+                              "level": 1
+                            },
+                            "style": {
+                              "size": "2xl"
+                            }
+                          },
+                          {
+                            "id": "open-p",
+                            "type": "paragraph",
+                            "props": {
+                              "text": "{{business_name|سالن زیبایی نمونه}} · مو، ناخن، پوست و ابرو در {{city|شهر شما}}"
+                            },
+                            "style": {
+                              "size": "lg"
+                            }
+                          },
+                          {
+                            "id": "open-btns",
+                            "type": "stack",
+                            "props": {},
+                            "style": {
+                              "direction": "row",
+                              "gap": "s",
+                              "align": "center"
+                            },
+                            "children": [
+                              {
+                                "id": "open-b1",
+                                "type": "button",
+                                "props": {
+                                  "label": "نوبت آنلاین",
+                                  "href": "#book",
+                                  "kind": "primary"
+                                }
+                              },
+                              {
+                                "id": "open-b2",
+                                "type": "button",
+                                "props": {
+                                  "label": "تماس",
+                                  "href": "tel:{{mobile_tel|+989000000000}}",
+                                  "kind": "quiet"
+                                }
+                              }
+                            ]
+                          },
+                          {
+                            "id": "open-facts",
+                            "type": "facts",
+                            "variant": "line",
+                            "props": {
+                              "items": [
+                                {
+                                  "term": "نوبت",
+                                  "value": "آنلاین"
+                                },
+                                {
+                                  "term": "مشاوره",
+                                  "value": "پیش از کار"
+                                },
+                                {
+                                  "term": "قیمت",
+                                  "value": "روشن، پیش از شروع"
+                                },
+                                {
+                                  "term": "شهر",
+                                  "value": "{{city|شهر شما}}"
+                                }
+                              ]
+                            }
+                          }
+                        ]
                       }
                     ]
                   },
                   {
-                    "id": "open-facts",
-                    "type": "facts",
-                    "variant": "line",
+                    "id": "open-art",
+                    "type": "image",
                     "props": {
-                      "items": [
-                        {
-                          "term": "نوبت",
-                          "value": "آنلاین"
-                        },
-                        {
-                          "term": "مشاوره",
-                          "value": "پیش از کار"
-                        },
-                        {
-                          "term": "قیمت",
-                          "value": "روشن، پیش از شروع"
-                        },
-                        {
-                          "term": "شهر",
-                          "value": "{{city|شهر شما}}"
-                        }
-                      ]
+                      "image_src": "media/hair.jpg",
+                      "image_alt": "نقاشی رشته‌های رنگ مو"
+                    },
+                    "variant": "contained",
+                    "style": {
+                      "hide_below": "tablet"
                     }
                   }
                 ]
@@ -281,99 +330,39 @@
                 "children": [
                   {
                     "id": "w1",
-                    "type": "box",
+                    "type": "image",
                     "props": {
-                      "backdrop": "media/hair.jpg"
-                    },
-                    "style": {
-                      "surface": "inverse",
-                      "scrim": "soft",
-                      "align": "start",
-                      "pad": "l",
-                      "justify": "end"
-                    },
-                    "children": [
-                      {
-                        "id": "w1-h",
-                        "type": "heading",
-                        "props": {
-                          "text": "رنگ و هایلایت",
-                          "level": 3
-                        }
-                      }
-                    ]
+                      "image_src": "media/hair.jpg",
+                      "image_alt": "نقاشی رشته‌های رنگ مو",
+                      "caption": "رنگ و هایلایت"
+                    }
                   },
                   {
                     "id": "w2",
-                    "type": "box",
+                    "type": "image",
                     "props": {
-                      "backdrop": "media/nails.jpg"
-                    },
-                    "style": {
-                      "surface": "inverse",
-                      "scrim": "soft",
-                      "align": "start",
-                      "pad": "l",
-                      "justify": "end"
-                    },
-                    "children": [
-                      {
-                        "id": "w2-h",
-                        "type": "heading",
-                        "props": {
-                          "text": "ناخن",
-                          "level": 3
-                        }
-                      }
-                    ]
+                      "image_src": "media/nails.jpg",
+                      "image_alt": "نقاشی ناخن‌های لاک‌زده",
+                      "caption": "ناخن"
+                    }
                   },
                   {
                     "id": "w3",
-                    "type": "box",
+                    "type": "image",
                     "props": {
-                      "backdrop": "media/w2.jpg"
-                    },
-                    "style": {
-                      "surface": "inverse",
-                      "scrim": "soft",
-                      "align": "start",
-                      "pad": "l",
-                      "justify": "end"
-                    },
-                    "children": [
-                      {
-                        "id": "w3-h",
-                        "type": "heading",
-                        "props": {
-                          "text": "ابزار کار",
-                          "level": 3
-                        }
-                      }
-                    ]
+                      "image_src": "media/w2.jpg",
+                      "image_alt": "نقاشی قیچی و برس رنگ",
+                      "caption": "ابزار کار"
+                    }
                   },
                   {
                     "id": "w4",
-                    "type": "box",
+                    "type": "image",
                     "props": {
-                      "backdrop": "media/seat.jpg"
-                    },
-                    "style": {
-                      "surface": "inverse",
-                      "scrim": "soft",
-                      "align": "start",
-                      "pad": "l",
-                      "justify": "end"
-                    },
-                    "children": [
-                      {
-                        "id": "w4-h",
-                        "type": "heading",
-                        "props": {
-                          "text": "فضای سالن",
-                          "level": 3
-                        }
-                      }
-                    ]
+                      "image_src": "media/seat.jpg",
+                      "image_alt": "نقاشی آینه و صندلی سالن",
+                      "caption": "فضای سالن"
+                    }
                   }
                 ]
               }
@@ -387,7 +376,7 @@
                 "type": "services",
                 "variant": "list",
                 "props": {
-                  "title": "خدمات و قیمت",
+                  "title": "خدمات",
                   "items": [
                     {
                       "name": "کوتاهی مو",
