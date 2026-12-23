@@ -101,6 +101,7 @@ const READS: &[&str] = &[
     "crm.first_contact.prepare",
     "crm.offer.preview",
     "crm.offer.list",
+    "crm.offer.states",
 ];
 
 /// Commands allowed to call a provider, and the one call each may make.
@@ -1248,6 +1249,18 @@ async fn prepare(w: &World, name: &str) -> Value {
                 _ => json!({"id": offer_draft(w).await}),
             }
         }
+        "crm.offer.states" => {
+            crm_parents(w).await;
+            offer_draft(w).await;
+            json!({})
+        }
+        // A ready offer a person says they sent.
+        "crm.offer.sent" => {
+            crm_parents(w).await;
+            let id = offer_draft(w).await;
+            run_owner(w, "crm.offer.ready", json!({ "id": id })).await;
+            json!({"id": id, "way": "bale", "follow_up": "2099-01-01T05:30:00Z"})
+        }
         "crm.offer.ready" | "crm.offer.withdraw" => {
             crm_parents(w).await;
             json!({"id": offer_draft(w).await})
@@ -2050,6 +2063,7 @@ const CAUSE_NOT_APPLICABLE: &[&str] = &[
     "crm.first_contact.prepare",
     "crm.offer.preview",
     "crm.offer.list",
+    "crm.offer.states",
     // Read only on a snapshot; writes nothing (listed in READS).
     "crm.outreach.check",
     // Read only; writes nothing (listed in READS).

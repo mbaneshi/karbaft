@@ -1,6 +1,6 @@
 //! The offer of a deal: a prepared page a person reads, then makes ready, so
 //! that its long random address answers. Nothing here sends anything: the
-//! person copies the link.
+//! person copies the link and, having sent it, says so.
 //!
 //! An offer is a draft until a person presses ready, which freezes the text
 //! the client will read. It answers until its date or until it is withdrawn.
@@ -11,10 +11,12 @@
 //! The rows are written only by the commands below, which only a person may
 //! run. They go when their deal or business goes.
 
-use crate::outreach::{SQL_BUSINESS, SQL_OPPORTUNITY, TS, fetch, other};
+use crate::assess::choose;
+use crate::first_contact::ContactWay;
+use crate::outreach::{SQL_BUSINESS, SQL_OPPORTUNITY, TS, activity, fetch, other};
 use crate::payments::person;
 use crate::prospect::current_sentence;
-use crate::{Activity, Opportunity, Verification};
+use crate::{Activity, NextStep, Opportunity, Verification};
 use chrono::{DateTime, Datelike, Days, NaiveDate, Utc};
 use chrono_tz::Asia::Tehran;
 use karb_core::sdk::{
@@ -49,7 +51,9 @@ pub const SETUP: &str = "
         ready_by TEXT,
         ready_at TEXT,
         interested_at TEXT,
-        tasked_at TEXT
+        tasked_at TEXT,
+        sent_at TEXT,
+        sent_by TEXT
     );
 ";
 
@@ -657,36 +661,213 @@ impl Command for List {
             .map_err(other)?;
         let may = may_offer(snapshot.conn(), &input.opportunity).await?;
         let now = today(ctx.clock.now()).to_string();
-        let offers: Vec<Value> = rows
-            .into_iter()
-            .map(Row::from)
-            .map(|r| {
-                let expired = r.state == "ready" && r.valid_until.as_deref() < Some(now.as_str());
-                let blocked = r.state == "ready" && !expired && !may;
-                let state = if expired {
-                    "expired"
-                } else if blocked {
-                    "blocked"
-                } else {
-                    r.state.as_str()
-                };
-                json!({
-                    "id": r.id,
-                    "state": state,
-                    "path": r.token.as_deref().filter(|_| state == "ready").map(address),
-                    "valid_until": r.valid_until,
-                    "interested_at": r.interested_at,
-                    "what_we_do": r.what_we_do,
-                    "included": r.included,
-                    "not_included": r.not_included,
-                    "price_rial": r.price_rial,
-                    "payment_terms": r.payment_terms,
-                    "valid_days": r.valid_days,
-                    "picture": r.picture,
-                })
-            })
-            .collect();
+        let mut offers = Vec::with_capacity(rows.len());
+        for r in rows.into_iter().map(Row::from) {
+            let state = state_today(&r.state, r.valid_until.as_deref(), &now, may);
+            let (sent_at, sent_by): (Option<String>, Option<String>) =
+                sqlx::query_as("SELECT sent_at, sent_by FROM crm_offer WHERE id = ?")
+                    .bind(r.id)
+                    .fetch_one(snapshot.conn())
+                    .await
+                    .map_err(other)?;
+            offers.push(json!({
+                "id": r.id,
+                "state": state,
+                "path": r.token.as_deref().filter(|_| state == "ready").map(address),
+                "valid_until": r.valid_until,
+                "interested_at": r.interested_at,
+                "sent_at": sent_at,
+                "sent_by": sent_by,
+                "what_we_do": r.what_we_do,
+                "included": r.included,
+                "not_included": r.not_included,
+                "price_rial": r.price_rial,
+                "payment_terms": r.payment_terms,
+                "valid_days": r.valid_days,
+                "picture": r.picture,
+            }));
+        }
         Ok(json!({ "offers": offers }))
+    }
+}
+
+/// What an offer is today: its stored state, or why a ready one is closed.
+fn state_today(stored: &str, valid_until: Option<&str>, today: &str, may: bool) -> &'static str {
+    match stored {
+        "ready" if valid_until < Some(today) => "expired",
+        "ready" if !may => "blocked",
+        "ready" => "ready",
+        "draft" => "draft",
+        _ => "withdrawn",
+    }
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct StatesInput {}
+
+pub struct States {
+    pub(crate) db: Db,
+}
+
+#[async_trait]
+impl Command for States {
+    const NAME: &'static str = "crm.offer.states";
+    const DESCRIPTION: &'static str = "A person only: for each deal that has an offer, whether one can be sent today and, if one was sent, when and by whom. No text, price or address.";
+    const PERMISSION: &'static str = "crm_opportunity:read";
+    const AUTONOMY: Autonomy = Autonomy::Never;
+    type Input = StatesInput;
+    type Output = Value;
+
+    async fn execute(&self, ctx: &Ctx, _: StatesInput) -> Result<Value, CommandError> {
+        person(ctx, Self::NAME)?;
+        let mut snapshot = self.db.read().await?;
+        type Seen = (
+            String,
+            String,
+            Option<String>,
+            Option<String>,
+            Option<String>,
+        );
+        let rows: Vec<Seen> = sqlx::query_as(
+            "SELECT opportunity_id, state, valid_until, sent_at, sent_by FROM crm_offer
+             ORDER BY opportunity_id, id DESC",
+        )
+        .fetch_all(snapshot.conn())
+        .await
+        .map_err(other)?;
+        let now = today(ctx.clock.now()).to_string();
+        let mut out = Vec::new();
+        for of_deal in rows.chunk_by(|a, b| a.0 == b.0) {
+            let opportunity = of_deal[0].0.as_str();
+            // The ready one if there is one, else the newest closed one; a
+            // draft only when that is all there is.
+            let (_, stored, until, ..) = of_deal
+                .iter()
+                .find(|r| r.1 == "ready")
+                .or_else(|| of_deal.iter().find(|r| r.1 != "draft"))
+                .unwrap_or(&of_deal[0]);
+            let may = stored != "ready" || may_offer(snapshot.conn(), opportunity).await?;
+            let sent = of_deal
+                .iter()
+                .filter(|r| r.3.is_some())
+                .max_by(|a, b| a.3.cmp(&b.3));
+            out.push(json!({
+                "opportunity": opportunity,
+                "state": state_today(stored, until.as_deref(), &now, may),
+                "sent_at": sent.and_then(|r| r.3.clone()),
+                "sent_by": sent.and_then(|r| r.4.clone()),
+            }));
+        }
+        Ok(json!({ "offers": out }))
+    }
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct SentInput {
+    pub id: i64,
+    pub way: ContactWay,
+    /// When to follow up: an RFC 3339 time in the future.
+    pub follow_up: String,
+    /// The person was told it had been sent and sent it once more.
+    #[serde(default)]
+    pub again: bool,
+}
+
+pub struct Sent {
+    pub(crate) db: Db,
+}
+
+#[async_trait]
+impl Command for Sent {
+    const NAME: &'static str = "crm.offer.sent";
+    const DESCRIPTION: &'static str = "A person records that they sent a ready offer's link themselves: who, when and which way, with the day to follow up. It sends nothing. A second record needs `again`.";
+    const PERMISSION: &'static str = "crm_opportunity:write";
+    const AUTONOMY: Autonomy = Autonomy::Never;
+    type Input = SentInput;
+    type Output = Value;
+
+    async fn execute(&self, ctx: &Ctx, input: SentInput) -> Result<Value, CommandError> {
+        person(ctx, Self::NAME)?;
+        let Ok(at) = DateTime::parse_from_rfc3339(input.follow_up.trim()) else {
+            return Ok(json!({"refused": "date_invalid"}));
+        };
+        if at.with_timezone(&Utc) <= ctx.clock.now() {
+            return Ok(json!({"refused": "date_in_past"}));
+        }
+        let next = at.with_timezone(&Utc).format(TS).to_string();
+        let mut tx = self.db.write(Self::NAME).await?;
+        let offer = row(tx.conn(), input.id).await?;
+        let (deal, _, _, refused) = deal(tx.conn(), &offer.opportunity_id).await?;
+        if let Some(code) = refused {
+            return Ok(json!({"refused": code}));
+        }
+        let now = ctx.clock.now();
+        let today = today(now).to_string();
+        if state_today(&offer.state, offer.valid_until.as_deref(), &today, true) != "ready" {
+            return Ok(json!({"refused": "not_open"}));
+        }
+        let before: Option<String> =
+            sqlx::query_scalar("SELECT sent_at FROM crm_offer WHERE id = ?")
+                .bind(offer.id)
+                .fetch_one(tx.conn())
+                .await
+                .map_err(other)?;
+        if before.is_some() && !input.again {
+            return Ok(json!({"refused": "already_sent"}));
+        }
+        // The same record as a first contact; never the address.
+        let summary = format!(
+            "{}، توسط {}\nپیوند پیشنهاد فرستاده شد",
+            input.way.label(),
+            ctx.actor.username
+        );
+        activity(
+            &mut tx,
+            ctx,
+            &offer.opportunity_id,
+            input.way.kind(),
+            &summary,
+            "",
+            Some(&next),
+        )
+        .await?;
+        // The deal moves forward, never back.
+        let mut also = vec![("next_follow_up", json!(next))];
+        if matches!(
+            deal["stage"].as_str(),
+            Some(
+                "discovered"
+                    | "qualified"
+                    | "demo_prepared"
+                    | "ready_for_contact"
+                    | "contacted"
+                    | "responded"
+                    | "meeting"
+            )
+        ) {
+            also.push(("stage", json!("proposal")));
+        }
+        choose(
+            &mut tx,
+            ctx,
+            &offer.opportunity_id,
+            NextStep::FollowUp,
+            "",
+            &also,
+        )
+        .await?;
+        sqlx::query("UPDATE crm_offer SET sent_at = ?, sent_by = ? WHERE id = ?")
+            .bind(now.format(TS).to_string())
+            .bind(&ctx.actor.username)
+            .bind(offer.id)
+            .execute(tx.conn())
+            .await
+            .map_err(other)?;
+        audit(&mut tx, ctx, offer.id, "crm_offer.sent").await?;
+        tx.commit().await?;
+        Ok(json!({"next_follow_up": next}))
     }
 }
 
@@ -805,6 +986,8 @@ pub(crate) fn register(m: &mut ModuleBuilder) {
     m.command_with(|db| Ready { db });
     m.command_with(|db| Withdraw { db });
     m.command_with(|db| List { db });
+    m.command_with(|db| States { db });
+    m.command_with(|db| Sent { db });
     m.command_with(|db| FollowUp { db });
     m.on(SubscriptionDecl {
         name: "crm.offer.interest",

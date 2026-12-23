@@ -5,7 +5,7 @@
 import type { EntityRow } from '$lib/types';
 import { toUtc } from '$lib/widgets/datetime';
 import { CLOSED, CUSTOMER, STAGES, dayIn, type Stage } from '../crm/logic';
-import type { Payment } from '$lib/api/crm';
+import type { OfferState, Payment } from '$lib/api/crm';
 
 export interface Deal {
 	id: string;
@@ -42,6 +42,8 @@ export interface Deal {
 	/** The next step a person chose; 'none' until someone does. */
 	step: string;
 	stepReason: string;
+	/** What the deal's offer is today and who last sent one: null with no offer, undefined when not read. */
+	offer?: { state: string; sentAt: string | null; sentBy: string | null } | null;
 	/** A customer stage with no verified payment behind it. */
 	unverified: boolean;
 	/** The business's fit, 0 to 100, from the site check; null when never scored. */
@@ -118,8 +120,10 @@ export function deals(
 	now: Date,
 	tz: string,
 	payments: Payment[] | null = null,
-	contacts: EntityRow[] | null = null
+	contacts: EntityRow[] | null = null,
+	offers: OfferState[] | null = null
 ): Deal[] {
+	const offered = offers && new Map(offers.map((o) => [o.opportunity, { state: o.state, sentAt: o.sent_at, sentBy: o.sent_by }]));
 	const people = contacts && new Set(contacts.filter((c) => str(c.data.name).trim()).map((c) => str(c.data.business)));
 	const biz = new Map(businesses.map((b) => [b.id, b.data]));
 	const last = lastActivities(activities);
@@ -152,6 +156,7 @@ export function deals(
 			missing: businessId && biz.has(businessId) ? missingFacts(b, businessId, people) : [],
 			step: str(o.data.next_step) || 'none',
 			stepReason: str(o.data.next_step_reason),
+			offer: offered ? (offered.get(o.id) ?? null) : undefined,
 			payments: payments ? payments.filter((p) => p.opportunity === o.id) : null,
 			unverified: payments !== null && CUSTOMER.includes(stage) && !payments.some((p) => p.opportunity === o.id),
 			score: num(b.score),
@@ -229,6 +234,16 @@ export interface RowEdit {
 export function stepChange(d: Deal, step: string, reason: string): { step: string; reason: string } | null {
 	const why = step === 'not_suitable' ? reason.trim() : '';
 	return step === d.step && why === (d.step === 'not_suitable' ? d.stepReason : '') ? null : { step, reason: why };
+}
+
+export type StepOff = 'none' | 'draft' | 'withdrawn' | 'expired' | 'blocked';
+/**
+ * Why «send the offer» can no longer be done, or '' when it can, when the step
+ * is another one, or when the offers were not read (`state` undefined).
+ */
+export function stepOff(step: string, state: string | null | undefined): StepOff | '' {
+	if (step !== 'send_offer' || state === undefined || state === 'ready') return '';
+	return (state ?? 'none') as StepOff;
 }
 
 /** The dialog's starting values for a deal. */

@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('$lib/api/commands', () => ({ runCommand: vi.fn() }));
 import { runCommand } from '$lib/api/commands';
+import { KIT } from '$lib/messages/kit';
 import { SALES } from '$lib/messages/sales';
 import Offer from './Offer.svelte';
 
@@ -31,7 +32,7 @@ describe('the offer of a deal', () => {
 
 	it('is made ready only after the person has looked at this very draft', async () => {
 		server([], [{ id: 7, state: 'ready', path: '/proposal/abc', valid_until: '2027-01-06' }]);
-		render(Offer, { opportunity: 'o1', solution: 'راه نمونه' });
+		render(Offer, { opportunity: 'o1', tz: 'Asia/Tehran', solution: 'راه نمونه' });
 		await open();
 		await screen.findByLabelText(SALES.offer.included, { exact: false });
 		// No price is ever filled in; the days are only suggested.
@@ -58,7 +59,7 @@ describe('the offer of a deal', () => {
 
 	it('says that the client pressed, and withdraws', async () => {
 		server([{ id: 7, state: 'ready', path: '/proposal/abc', valid_until: '2027-01-06', interested_at: '2026-12-23T00:00:00Z' }], []);
-		render(Offer, { opportunity: 'o1' });
+		render(Offer, { opportunity: 'o1', tz: 'Asia/Tehran' });
 		await open();
 		expect(await screen.findByText(SALES.offer.interested)).toBeInTheDocument();
 		await fireEvent.click(button(SALES.offer.withdraw));
@@ -67,16 +68,53 @@ describe('the offer of a deal', () => {
 
 	it('tells the dialog that there is an offer to send, without being opened', async () => {
 		server([{ id: 7, state: 'ready', path: '/proposal/abc', valid_until: '2027-01-06' }]);
-		const seen: boolean[] = [];
+		const seen: (string | null | undefined)[] = [];
 		render(Offer, {
 			opportunity: 'o1',
-			get hasReady() {
-				return false;
+			tz: 'Asia/Tehran',
+			get current() {
+				return undefined;
 			},
-			set hasReady(v: boolean) {
+			set current(v: string | null | undefined) {
 				seen.push(v);
 			}
 		});
-		await waitFor(() => expect(seen.at(-1)).toBe(true));
+		await waitFor(() => expect(seen.at(-1)).toBe('ready'));
+	});
+
+	it('offers a retry when the list cannot be read', async () => {
+		let n = 0;
+		vi.mocked(runCommand).mockImplementation((async () => {
+			if (n++ === 0) throw new Error('down');
+			return { offers: [] };
+		}) as never);
+		render(Offer, { opportunity: 'o1', tz: 'Asia/Tehran' });
+		await open();
+		await fireEvent.click(await screen.findByRole('button', { name: KIT.retry }));
+		expect(await screen.findByLabelText(SALES.offer.included, { exact: false })).toBeInTheDocument();
+	});
+
+	it('records that the person sent the link', async () => {
+		const onsent = vi.fn();
+		server([{ id: 7, state: 'ready', path: '/proposal/abc', valid_until: '2027-01-06' }]);
+		vi.mocked(runCommand).mockImplementation((async (name: string) =>
+			name === 'crm.offer.list' ? { offers: [{ id: 7, state: 'ready', path: '/proposal/abc', valid_until: '2027-01-06' }] } : { next_follow_up: 'x' }) as never);
+		render(Offer, { opportunity: 'o1', tz: 'Asia/Tehran', onsent });
+		await open();
+		await fireEvent.click(await screen.findByRole('button', { name: SALES.offer.iSent }));
+		await waitFor(() => expect(onsent).toHaveBeenCalled());
+		expect(calls().find((c) => c[0] === 'crm.offer.sent')?.[1]).toMatchObject({ id: 7, way: 'bale', again: false });
+	});
+
+	it('says who sent it and asks before a second time', async () => {
+		server([{ id: 7, state: 'ready', path: '/proposal/abc', valid_until: '2027-01-06', sent_at: '2026-12-23T08:00:00Z', sent_by: 'sara' }]);
+		render(Offer, { opportunity: 'o1', tz: 'Asia/Tehran' });
+		await open();
+		expect(await screen.findByTestId('sent')).toHaveTextContent('sara');
+		// No address to copy until the person says they will send it again.
+		expect(screen.queryByRole('button', { name: SALES.offer.copy })).not.toBeInTheDocument();
+		await fireEvent.click(button(SALES.offer.sendAgain));
+		await fireEvent.click(button(SALES.offer.iSent));
+		await waitFor(() => expect(calls().find((c) => c[0] === 'crm.offer.sent')?.[1]).toMatchObject({ again: true }));
 	});
 });

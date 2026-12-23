@@ -502,3 +502,59 @@ async fn a_second_ready_offer_closes_the_first() {
     assert_eq!(t.get(&first).await.0, StatusCode::NOT_FOUND);
     assert_eq!(t.get(&second).await.0, StatusCode::OK);
 }
+
+#[tokio::test]
+async fn a_person_records_that_they_sent_the_link_and_a_second_time_is_asked() {
+    let t = T::new().await;
+    let (_, deal, id) = t.draft().await;
+    let follow_up = (chrono::Utc::now() + chrono::Duration::days(3)).to_rfc3339();
+    let input =
+        |again: bool| json!({"id": id, "way": "bale", "follow_up": follow_up, "again": again});
+    // Nothing to have sent while it is a draft.
+    assert_eq!(
+        t.run("crm.offer.sent", input(false)).await["refused"],
+        "not_open"
+    );
+
+    let path = t.run("crm.offer.ready", json!({ "id": id })).await["path"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    assert!(t.run("crm.offer.sent", input(false)).await["refused"].is_null());
+    let offer = &t.offers(&deal).await[0];
+    assert_eq!(offer["sent_by"], "admin");
+    assert!(offer["sent_at"].is_string());
+    let after = t.deal(&deal).await;
+    assert_eq!(after["stage"], "proposal");
+    assert_eq!(after["next_step"], "follow_up");
+
+    assert_eq!(
+        t.run("crm.offer.sent", input(false)).await["refused"],
+        "already_sent"
+    );
+    assert!(t.run("crm.offer.sent", input(true)).await["refused"].is_null());
+
+    // The same record as a first contact, without the address.
+    let notes: Vec<String> = sqlx::query_scalar(
+        "SELECT data FROM crm_crm_activity WHERE json_extract(data, '$.kind') = 'message'",
+    )
+    .fetch_all(&t.state.pool)
+    .await
+    .unwrap();
+    assert_eq!(notes.len(), 2);
+    let token = path.rsplit('/').next().unwrap();
+    assert!(notes.iter().all(|n| !n.contains(token)));
+
+    // The desk reads whether it can still be sent, and who sent it.
+    let states = t.run("crm.offer.states", json!({})).await;
+    assert_eq!(states["offers"][0]["state"], "ready");
+    assert_eq!(states["offers"][0]["sent_by"], "admin");
+    t.run("crm.offer.withdraw", json!({ "id": id })).await;
+    let states = t.run("crm.offer.states", json!({})).await;
+    assert_eq!(states["offers"][0]["state"], "withdrawn");
+    assert_eq!(states["offers"][0]["sent_by"], "admin");
+    assert_eq!(
+        t.run("crm.offer.sent", input(true)).await["refused"],
+        "not_open"
+    );
+}

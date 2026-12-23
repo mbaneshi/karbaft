@@ -53,7 +53,25 @@ export const SALES = bilingual({
 			business_rejected: 'این فرصت مناسب نیست یا از دست رفته است.',
 			not_a_draft: 'این پیش‌نویس دیگر پیش‌نویس نیست.'
 		} as Record<string, string>,
-		refusedOther: 'پیشنهاد ساخته نشد.'
+		refusedOther: 'پیشنهاد ساخته نشد.',
+		sent: (day: string, who: string) => `فرستاده شد: ${day}، توسط ${who}`,
+		askAgain: 'این پیوند پیش‌تر فرستاده شده است. دوباره می‌فرستید؟',
+		sendAgain: 'دوباره می‌فرستم',
+		iSent: 'خودم فرستادم',
+		sentRefused: {
+			not_open: 'ثبت نشد: این پیشنهاد دیگر باز نیست.',
+			already_sent: 'ثبت نشد: فرستادن این پیوند پیش‌تر ثبت شده است.',
+			date_in_past: 'روز پیگیری باید پیش رو باشد.'
+		} as Record<string, string>,
+		sentRefusedOther: 'ثبت نشد.',
+		stepOff: {
+			none: 'پیشنهاد آماده‌ای نیست',
+			draft: 'پیشنهاد هنوز پیش‌نویس است',
+			withdrawn: 'پیشنهاد پس گرفته شده است',
+			expired: 'مهلت پیشنهاد تمام شده است',
+			blocked: 'این فرصت دیگر مناسب پیشنهاد نیست'
+		},
+		stepOffLine: (step: string, why: string) => `${step}: دیگر شدنی نیست؛ ${why}.`
 	},
 	moreFilters: 'فیلترهای بیشتر',
 	weeklyTable: 'جدول هفته‌ها',

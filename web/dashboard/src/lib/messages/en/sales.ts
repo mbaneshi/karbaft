@@ -49,7 +49,25 @@ export const SALES = {
 			business_rejected: 'This deal is not suitable or is lost.',
 			not_a_draft: 'This draft is no longer a draft.'
 		} as Record<string, string>,
-		refusedOther: 'The offer was not made.'
+		refusedOther: 'The offer was not made.',
+		sent: (day: string, who: string) => `Sent on ${day} by ${who}`,
+		askAgain: 'This address was already sent. Send it again?',
+		sendAgain: 'I will send it again',
+		iSent: 'I sent it',
+		sentRefused: {
+			not_open: 'Not recorded: this offer is no longer open.',
+			already_sent: 'Not recorded: sending this address is already recorded.',
+			date_in_past: 'The follow-up day must be ahead.'
+		} as Record<string, string>,
+		sentRefusedOther: 'Not recorded.',
+		stepOff: {
+			none: 'there is no ready offer',
+			draft: 'the offer is still a draft',
+			withdrawn: 'the offer was withdrawn',
+			expired: 'the offer is past its date',
+			blocked: 'this deal is no longer one to offer to'
+		},
+		stepOffLine: (step: string, why: string) => `${step}: no longer possible, ${why}.`
 	},
 	moreFilters: 'More filters',
 	weeklyTable: 'Table of weeks',

@@ -17,7 +17,7 @@ import { Problem } from '$lib/api';
 import * as entities from '$lib/api/entities';
 import * as mods from '$lib/api/modules';
 import type { EntityRow, ModuleInfo } from '$lib/types';
-import { NO_FILTERS, applyEdit, deals, editOf, editValid, missingOwnerOrAction, distinct, dueState, fold, lastActivities, matches, sortDeals, stageCounts, stepChange } from './logic';
+import { NO_FILTERS, applyEdit, deals, editOf, editValid, missingOwnerOrAction, distinct, dueState, fold, lastActivities, matches, sortDeals, stageCounts, stepChange, stepOff } from './logic';
 import { menu } from './menu';
 import { SALES } from '$lib/messages/sales';
 import Sales from './+page.svelte';
@@ -416,6 +416,15 @@ describe('why and what next', () => {
 		// A deal whose business could not be read says nothing is known to lack.
 		expect(byId('o4').missing).toEqual([]);
 	});
+	it('says why «send the offer» can no longer be done', () => {
+		expect(stepOff('send_offer', 'ready')).toBe('');
+		expect(stepOff('send_offer', undefined)).toBe('');
+		expect(stepOff('follow_up', 'withdrawn')).toBe('');
+		expect(stepOff('send_offer', 'withdrawn')).toBe('withdrawn');
+		expect(stepOff('send_offer', 'expired')).toBe('expired');
+		expect(stepOff('send_offer', null)).toBe('none');
+	});
+
 	it('sends a step only when it changed, with a reason only for not suitable', () => {
 		expect(stepChange(byId('o1'), 'none', 'x')).toBeNull();
 		expect(stepChange(byId('o1'), 'look_at_site', 'x')).toEqual({ step: 'look_at_site', reason: '' });

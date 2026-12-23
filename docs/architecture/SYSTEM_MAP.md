@@ -20,7 +20,7 @@
 | `redirects` | نشانی‌های قدیمی | 0.1.0 |  | redirects |
 | `aliases` | نشانی‌های قدیمی با محتوا | 0.1.0 |  | aliases |
 
-## Commands (172)
+## Commands (174)
 
 | name | permission | autonomy | description |
 |---|---|---|---|
@@ -65,6 +65,8 @@
 | `crm.offer.preview` | `crm_opportunity:read` | never | A person only: the page a draft offer would show if it were made ready now. |
 | `crm.offer.ready` | `crm_opportunity:write` | never | A person only, after reading the preview: freezes the draft's text and opens its address until its date. Sends nothing. |
 | `crm.offer.save` | `crm_opportunity:write` | never | A person only: writes the deal's one draft offer (what we do, what is included and what is not, the price in rials, how it is paid and for how many days it will be open, at most 60; optionally one of the site's own images as the sample's first screen). The draft answers to no address. |
+| `crm.offer.sent` | `crm_opportunity:write` | never | A person records that they sent a ready offer's link themselves: who, when and which way, with the day to follow up. It sends nothing. A second record needs `again`. |
+| `crm.offer.states` | `crm_opportunity:read` | never | A person only: for each deal that has an offer, whether one can be sent today and, if one was sent, when and by whom. No text, price or address. |
 | `crm.offer.withdraw` | `crm_opportunity:write` | never | A person only: closes a ready offer's address at once, or throws a draft away. |
 | `crm.opportunity.attach_demo` | `crm_opportunity:write` | ask | Attach a demo address to a sales opportunity and give it a short tracking link /d/<tag>; the tag stays when the address changes. |
 | `crm.opportunity.mark_won` | `crm_opportunity:write` | ask | Move a sales opportunity to payment received, with the contract amount in rials if known; clears its follow-up. This is not payment evidence: the deal is not counted as a paying customer until a person records the payment. |

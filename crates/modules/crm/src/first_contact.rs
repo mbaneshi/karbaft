@@ -198,7 +198,7 @@ pub enum ContactWay {
 }
 
 impl ContactWay {
-    fn label(self) -> &'static str {
+    pub(crate) fn label(self) -> &'static str {
         match self {
             Self::Phone => "تلفنی",
             Self::Bale => "با بله",
@@ -208,7 +208,7 @@ impl ContactWay {
     }
 
     /// The activity it is logged as.
-    fn kind(self) -> &'static str {
+    pub(crate) fn kind(self) -> &'static str {
         match self {
             Self::Phone => "call",
             Self::InPerson => "meeting",
