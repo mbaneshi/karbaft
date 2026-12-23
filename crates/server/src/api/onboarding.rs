@@ -450,6 +450,16 @@ async fn steps(state: &AppState, user: &karb_core::auth::User) -> Result<Vec<Ste
             step("permit", (held, !held), "/settings/chrome".into(), false),
         );
     }
+    // What only the owner knows, which a pack therefore never writes on a page.
+    let facts = match brain.industry.as_str() {
+        "رستوران و کافه" => Some("food_facts"),
+        "صنایع دستی و کسب‌وکار خانگی" => Some("craft_facts"),
+        _ => None,
+    };
+    if let Some(key) = facts {
+        let written = confirmed(state, key).await.map_err(internal)?;
+        steps.push(step(key, (written, !written), "/e/page".into(), false));
+    }
     let post_href = match (first_post.1, sample_post_id(state).await.map_err(internal)?) {
         (true, Some(id)) => format!("/e/post/{id}"),
         _ => NEW_POST.into(),

@@ -116,10 +116,71 @@
                       "title": "{{business_name|کارگاه صنایع دستی نمونه}}",
                       "subtitle": "سفال، گلیم و زیورآلات دست‌ساز از {{city|شهر شما}}",
                       "cta_label": "دیدن محصولات",
-                      "cta_href": "/products"
+                      "cta_href": "/products",
+                      "image_src": "media/vase-handmade-1.webp",
+                      "image_alt": "نقاشی یک گلدان سفالی دست‌ساز"
                     },
-                    "variant": "centered",
+                    "variant": "split",
                     "version": 2
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "id": "works-section",
+            "blocks": [
+              {
+                "id": "works-title",
+                "type": "heading",
+                "props": {
+                  "text": "کارهای ما",
+                  "level": 2
+                }
+              },
+              {
+                "id": "works",
+                "type": "rail",
+                "variant": "slider",
+                "props": {
+                  "label": "چهار کار کارگاه"
+                },
+                "children": [
+                  {
+                    "id": "w1",
+                    "type": "image",
+                    "props": {
+                      "image_src": "media/bowl-turquoise-1.webp",
+                      "image_alt": "نقاشی یک کاسهٔ سفالی فیروزه‌ای",
+                      "caption": "سفال"
+                    }
+                  },
+                  {
+                    "id": "w2",
+                    "type": "image",
+                    "props": {
+                      "image_src": "media/kilim-1x15-1.webp",
+                      "image_alt": "نقاشی یک گلیم",
+                      "caption": "گلیم"
+                    }
+                  },
+                  {
+                    "id": "w3",
+                    "type": "image",
+                    "props": {
+                      "image_src": "media/necklace-turquoise-1.webp",
+                      "image_alt": "نقاشی یک گردن‌بند فیروزه",
+                      "caption": "زیورآلات"
+                    }
+                  },
+                  {
+                    "id": "w4",
+                    "type": "image",
+                    "props": {
+                      "image_src": "media/tile-star-1.webp",
+                      "image_alt": "نقاشی یک کاشی ستاره‌ای",
+                      "caption": "کاشی"
+                    }
                   }
                 ]
               }
@@ -281,10 +342,6 @@
                     {
                       "question": "ظرف‌های سفالی برای غذا مناسب‌اند؟",
                       "answer": "پیش از استفاده برای غذا، دربارهٔ لعاب همان ظرف بپرسید."
-                    },
-                    {
-                      "question": "می‌توانم از کارگاه بازدید کنم؟",
-                      "answer": "بله، با هماهنگی قبلی؛ از صفحهٔ تماس پیام بدهید (نمونه)."
                     }
                   ]
                 }
@@ -353,8 +410,7 @@
                           "days": "روزها و ساعت‌ها",
                           "hours": "{{hours|شنبه تا پنجشنبه ۹ تا ۱۸ (نمونه)}}"
                         }
-                      ],
-                      "note": "بازدید از کارگاه با هماهنگی قبلی (نمونه)."
+                      ]
                     },
                     "variant": "table"
                   }
@@ -498,8 +554,7 @@
                           "days": "روزها و ساعت‌ها",
                           "hours": "{{hours|شنبه تا پنجشنبه ۹ تا ۱۸ (نمونه)}}"
                         }
-                      ],
-                      "note": "بازدید از کارگاه با هماهنگی قبلی (نمونه)."
+                      ]
                     },
                     "variant": "table"
                   }

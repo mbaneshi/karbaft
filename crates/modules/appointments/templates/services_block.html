@@ -5,7 +5,7 @@
 <p class="notice" role="note">{{ icon("info") }}<span>{{ t("appointments.none") }}</span></p>
 {%- else %}
 {%- set cards = block.variant == "cards" %}
-<ul class="{{ "cards plain-list" if cards else "price-list" }}">{% for s in block.data.services %}<li{% if cards %} class="card service-card"{% endif %}>{% if not cards %}<div>{% endif %}<h3>{{ s.name }}</h3><p class="muted">{{ s.duration_min|fa_digits }} {{ t("appointments.minutes") }}</p>{% if not cards %}</div>{% endif %}{% if s.price_text %}<p class="price">{{ s.price_text }}</p>{% endif %}</li>{% endfor %}</ul>
+<ul class="{{ "cards plain-list" if cards else "price-list" }}">{% for s in block.data.services %}<li{% if cards %} class="card service-card"{% endif %}>{% if not cards %}<div>{% endif %}<h3>{{ s.name }}</h3>{% if s.description %}<p>{{ s.description }}</p>{% endif %}<p class="muted">{{ s.duration_min|fa_digits }} {{ t("appointments.minutes") }}</p>{% if not cards %}</div>{% endif %}{% if s.price_text %}<p class="price">{{ s.price_text }}</p>{% endif %}</li>{% endfor %}</ul>
 {%- endif %}
 </section>
 {%- endif %}

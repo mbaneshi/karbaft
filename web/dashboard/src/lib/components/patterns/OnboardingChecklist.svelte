@@ -109,7 +109,7 @@
 								{/if}
 								{#if s.review && onconfirm}
 									<Button loading={confirming === s.key} disabled={confirming !== null && confirming !== s.key} onclick={() => keep(s)}>
-										{s.key === 'privacy' ? T.keepPrivacy : s.key === 'booking_hours' ? T.keepBooking : s.key === 'permit' ? T.keepPermit : T.keep}<span class="kit-visually-hidden"> {T.steps[s.key]}</span>
+										{s.key === 'privacy' ? T.keepPrivacy : s.key === 'booking_hours' ? T.keepBooking : s.key === 'permit' ? T.keepPermit : s.key === 'food_facts' || s.key === 'craft_facts' ? T.keepFacts : T.keep}<span class="kit-visually-hidden"> {T.steps[s.key]}</span>
 									</Button>
 								{/if}
 								{#if s.skippable}
