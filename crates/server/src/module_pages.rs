@@ -13,8 +13,10 @@
 //!   where it has one (`crate::action`), else to `<address>?sent=1`; field
 //!   errors re-render the page.
 //! - A page at an address that belongs to one visitor
-//!   (`crate::analytics::is_private`) answers `Cache-Control: no-store` and
-//!   `Referrer-Policy: same-origin`, whatever it answers.
+//!   (`crate::analytics::is_private`, or a path holding `{token}`) is never
+//!   stored and never indexed, whatever it answers. An order, checkout or
+//!   cart page sends its address to this site only; any other `{token}` page
+//!   sends no referrer at all.
 
 use crate::action::{self, Outcome};
 use crate::app::AppState;
@@ -151,20 +153,37 @@ fn page_route(
     let route = route
         .layer(DefaultBodyLimit::max(forms::BODY_LIMIT))
         .layer(middleware::from_fn(crate::origin::same_origin));
+    // The shop's addresses are asked first: `/orders/{token}` holds a token
+    // too, and its forms need a referrer to this site.
     if crate::analytics::is_private(page.path) {
+        route.layer(middleware::map_response(private_to_site))
+    } else if page.path.contains("{token}") {
         route.layer(middleware::map_response(private))
     } else {
         route
     }
 }
 
-async fn private(mut res: Response) -> Response {
-    let headers = res.headers_mut();
-    headers.insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
-    headers.insert(
+/// [`private`], for a page whose own forms post back to this site: the
+/// referrer goes to this site and no other.
+async fn private_to_site(res: Response) -> Response {
+    let mut res = private(res).await;
+    res.headers_mut().insert(
         header::REFERRER_POLICY,
         HeaderValue::from_static("same-origin"),
     );
+    res
+}
+
+/// The headers of a page only its token opens.
+pub(crate) async fn private(mut res: Response) -> Response {
+    let h = res.headers_mut();
+    h.insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
+    h.insert(
+        header::REFERRER_POLICY,
+        HeaderValue::from_static("no-referrer"),
+    );
+    h.insert("x-robots-tag", HeaderValue::from_static("noindex"));
     res
 }
 

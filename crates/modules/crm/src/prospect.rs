@@ -11,6 +11,7 @@
 //! the audit's flags: no text from the looked-at site is stored or sent.
 
 use crate::outreach::{SQL_BUSINESS, SQL_OPPORTUNITY, TS, create_draft, fetch, no_visitors, other};
+use crate::said_no::business_said_no;
 use crate::{Business, Opportunity, OutreachChannel, Priority, Source, Stage, Verification};
 use chrono::{DateTime, Duration, Utc};
 use karb_core::sdk::{
@@ -530,13 +531,7 @@ async fn no_draft(
         .await?
         .ok_or(CommandError::EntityNotFound)?;
     let n = |sql: &'static str| sqlx::query_scalar::<_, i64>(sql).bind(business.to_owned());
-    let people_said_no = n("SELECT COUNT(*) FROM crm_crm_contact
-         WHERE json_extract(data, '$.business') = ?
-           AND json_extract(data, '$.do_not_contact') = 1")
-    .fetch_one(&mut *conn)
-    .await
-    .map_err(other)?;
-    if biz["do_not_contact"] == true || people_said_no > 0 {
+    if business_said_no(&mut *conn, business).await? {
         return Ok(Some("do_not_contact"));
     }
     let in_talks = n("SELECT COUNT(*) FROM crm_crm_opportunity

@@ -224,6 +224,10 @@ pub fn normalize_path(raw: &str) -> String {
     if let Some(masked) = masked(p) {
         return masked;
     }
+    // An offer's address is its key (also under a language prefix).
+    if let Some(at) = p.find("/proposal/") {
+        return p[..at + "/proposal".len()].to_owned();
+    }
     let p = if p.len() > 1 {
         p.trim_end_matches('/')
     } else {
@@ -304,6 +308,16 @@ pub fn is_bot(ua: Option<&str>) -> bool {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn an_offers_address_is_not_counted() {
+        let key = "0123456789abcdef0123456789abcdef";
+        assert_eq!(normalize_path(&format!("/proposal/{key}")), "/proposal");
+        assert_eq!(
+            normalize_path(&format!("/en/proposal/{key}?sent=1")),
+            "/en/proposal"
+        );
+    }
+
     use super::*;
 
     fn visit(path: &str, referer: Option<&str>) -> Visit {

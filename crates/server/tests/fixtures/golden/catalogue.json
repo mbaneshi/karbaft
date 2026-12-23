@@ -785,6 +785,10 @@
   "change_ops_catalogue": {
     "x-actions": [
       {
+        "command": "crm_offer_reply.intake",
+        "label": "پاسخ پیشنهاد"
+      },
+      {
         "command": "lead.intake",
         "label": "سرنخ"
       },
@@ -2839,6 +2843,10 @@
   ],
   "page_schema_catalogue": {
     "x-actions": [
+      {
+        "command": "crm_offer_reply.intake",
+        "label": "پاسخ پیشنهاد"
+      },
       {
         "command": "lead.intake",
         "label": "سرنخ"

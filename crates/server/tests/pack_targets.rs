@@ -397,7 +397,12 @@ async fn missing_pack_media_fails_before_any_write() {
 fn shop_pack_with_a_photo() -> tempfile::TempDir {
     let dir = tempfile::tempdir().unwrap();
     let shop = concat!(env!("CARGO_MANIFEST_DIR"), "/../../packs/mobile-shop");
-    let mut v = serde_json::to_value(pack::load(shop).unwrap()).unwrap();
+    // The goods are demo data: the template itself sells nothing.
+    let mut base = pack::load(shop).unwrap();
+    let demo = karb_server::pack_demo::Demo::of(&base).unwrap().unwrap();
+    base.seed
+        .extend(demo.seed.into_iter().filter(|r| r.type_ == "shop_product"));
+    let mut v = serde_json::to_value(base).unwrap();
     let seed = v["seed"].as_array_mut().unwrap();
     // The pack's own product pictures stay behind: this pack carries one.
     for row in seed.iter_mut().filter(|r| r["type"] == "shop_product") {

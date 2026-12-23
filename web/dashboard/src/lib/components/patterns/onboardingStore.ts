@@ -10,7 +10,7 @@ export const SKIPPED_KEY = 'karb.onboarding.skipped';
 export const CHEERED_KEY = 'karb.onboarding.cheered';
 export const LATER_KEY = 'karb.onboarding.later';
 
-const KEYS: StepKey[] = ['name', 'contact', 'logo', 'privacy', 'bale', 'alerts', 'phone', 'first_post'];
+const KEYS: StepKey[] = ['name', 'contact', 'logo', 'privacy', 'bale', 'alerts', 'phone', 'first_post', 'sample_text', 'booking_hours'];
 
 function read(area: 'localStorage' | 'sessionStorage', key: string): string | null {
 	try {

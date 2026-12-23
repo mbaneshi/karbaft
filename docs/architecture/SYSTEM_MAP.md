@@ -21,7 +21,7 @@
 | `redirects` | نشانی‌های قدیمی | 0.1.0 |  | redirects |
 | `aliases` | نشانی‌های قدیمی با محتوا | 0.1.0 |  | aliases |
 
-## Commands (191)
+## Commands (208)
 
 | name | permission | autonomy | description |
 |---|---|---|---|
@@ -56,6 +56,7 @@
 | `booking_settings.create` | `booking_settings:write` | ask | Create a booking_settings (تنظیمات نوبت‌دهی); returns its id and version. |
 | `booking_settings.delete` | `booking_settings:write` | ask | Delete a booking_settings (تنظیمات نوبت‌دهی); optimistic lock by version, needs approval for agents. |
 | `booking_settings.update` | `booking_settings:write` | ask | Update a booking_settings (تنظیمات نوبت‌دهی); optimistic lock by version. |
+| `crm.contact.closed` | `crm_business:read` | never | The ids of the businesses that must not be called or written to. |
 | `crm.demo_link.open` | `crm:demo_open` | never | Resolve a demo tracking link /d/<tag> to its demo address and, when asked, note a link_opened activity (at most one per ten minutes). Visitors only; reads one opportunity. |
 | `crm.first_contact.prepare` | `crm_opportunity:read` | never | Read only: the first message a person could send this sales opportunity's business, filled from its record, or the reason there is none. Sends and writes nothing. |
 | `crm.first_contact.sent` | `crm_opportunity:write` | never | A person records that they made the first contact themselves: who, when, which way and the exact text, with the day to follow up. It sends nothing. |
@@ -63,6 +64,14 @@
 | `crm.import` | `crm:manage` | never | File a batch of found businesses, each as crm.prospect.file would; answers with counts. Run by the operator from the server's console (karb data import). |
 | `crm.log_activity` | `crm_activity:write` | ask | Log an activity on a sales opportunity; a next follow-up date on it also becomes the opportunity's next follow-up. |
 | `crm.next_step.set` | `crm_opportunity:write` | never | A person's choice of what to do next on a sales opportunity. Not suitable needs a reason, marks the business rejected and stops what is waiting; any other step takes that rejection back. |
+| `crm.offer.follow_up` | `crm:system` | never | System only: after the first press on an offer's button, puts the call on the deal's follow-up, once. |
+| `crm.offer.list` | `crm_opportunity:read` | never | The offers of one deal, newest first. |
+| `crm.offer.preview` | `crm_opportunity:read` | never | A person only: the page a draft offer would show if it were made ready now. |
+| `crm.offer.ready` | `crm_opportunity:write` | never | A person only, after reading the preview: freezes the draft's text and opens its address until its date. Sends nothing. |
+| `crm.offer.save` | `crm_opportunity:write` | never | A person only: writes the deal's one draft offer (what we do, what is included and what is not, the price in rials, how it is paid and for how many days it will be open, at most 60; optionally one of the site's own images as the sample's first screen). The draft answers to no address. |
+| `crm.offer.sent` | `crm_opportunity:write` | never | A person records that they sent a ready offer's link themselves: who, when and which way, with the day to follow up. It sends nothing. A second record needs `again`. |
+| `crm.offer.states` | `crm_opportunity:read` | never | A person only: for each deal that has an offer, whether one can be sent today and, if one was sent, when and by whom. No text, price or address. |
+| `crm.offer.withdraw` | `crm_opportunity:write` | never | A person only: closes a ready offer's address at once, or throws a draft away. |
 | `crm.opportunity.attach_demo` | `crm_opportunity:write` | ask | Attach a demo address to a sales opportunity and give it a short tracking link /d/<tag>; the tag stays when the address changes. |
 | `crm.opportunity.mark_won` | `crm_opportunity:write` | ask | Move a sales opportunity to payment received, with the contract amount in rials if known; clears its follow-up. This is not payment evidence: the deal is not counted as a paying customer until a person records the payment. |
 | `crm.outreach.approve` | `crm_outreach:approve` | never | The founder approves a drafted message at the version he checked: bale and sms are queued for sending, manual waits for mark_sent. A refusal returns {refused: code} and, unless the draft was already decided or changed, is logged as a note. |
@@ -94,6 +103,11 @@
 | `crm_growth_asset.create` | `crm_growth_asset:write` | ask | Create a crm_growth_asset (ابزار رشد); returns its id and version. |
 | `crm_growth_asset.delete` | `crm_growth_asset:write` | ask | Delete a crm_growth_asset (ابزار رشد); optimistic lock by version, needs approval for agents. |
 | `crm_growth_asset.update` | `crm_growth_asset:write` | ask | Update a crm_growth_asset (ابزار رشد); optimistic lock by version. |
+| `crm_offer_reply.create` | `crm_offer_reply:write` | ask | Create a crm_offer_reply (پاسخ پیشنهاد); returns its id and version. |
+| `crm_offer_reply.delete` | `crm_offer_reply:write` | ask | Delete a crm_offer_reply (پاسخ پیشنهاد); optimistic lock by version, needs approval for agents. |
+| `crm_offer_reply.erase` | `crm_offer_reply:erase` | never | Erase a crm_offer_reply (پاسخ پیشنهاد); erases personal data on request; people only, never agents. |
+| `crm_offer_reply.intake` | `crm_offer_reply:intake` | auto | Submit a crm_offer_reply (پاسخ پیشنهاد); public form submission, only the intake fields are kept. |
+| `crm_offer_reply.update` | `crm_offer_reply:write` | ask | Update a crm_offer_reply (پاسخ پیشنهاد); optimistic lock by version. |
 | `crm_opportunity.create` | `crm_opportunity:write` | ask | Create a crm_opportunity (فرصت فروش); returns its id and version. |
 | `crm_opportunity.delete` | `crm_opportunity:write` | ask | Delete a crm_opportunity (فرصت فروش); optimistic lock by version, needs approval for agents. |
 | `crm_opportunity.update` | `crm_opportunity:write` | ask | Update a crm_opportunity (فرصت فروش); optimistic lock by version. |
@@ -119,6 +133,9 @@
 | `fleet_customer_site.create` | `fleet_customer_site:write` | ask | Create a fleet_customer_site (سایت مشتری); returns its id and version. |
 | `fleet_customer_site.delete` | `fleet_customer_site:write` | ask | Delete a fleet_customer_site (سایت مشتری); optimistic lock by version, needs approval for agents. |
 | `fleet_customer_site.update` | `fleet_customer_site:write` | ask | Update a fleet_customer_site (سایت مشتری); optimistic lock by version. |
+| `fleet_demo.create` | `fleet_demo:write` | ask | Create a fleet_demo (نمونه‌سایت); returns its id and version. |
+| `fleet_demo.delete` | `fleet_demo:write` | ask | Delete a fleet_demo (نمونه‌سایت); optimistic lock by version, needs approval for agents. |
+| `fleet_demo.update` | `fleet_demo:write` | ask | Update a fleet_demo (نمونه‌سایت); optimistic lock by version. |
 | `fleet_site_request.create` | `fleet_site_request:write` | ask | Create a fleet_site_request (درخواست سایت); returns its id and version. |
 | `fleet_site_request.delete` | `fleet_site_request:write` | ask | Delete a fleet_site_request (درخواست سایت); optimistic lock by version, needs approval for agents. |
 | `fleet_site_request.erase` | `fleet_site_request:erase` | never | Erase a fleet_site_request (درخواست سایت); erases personal data on request; people only, never agents. |
@@ -133,7 +150,7 @@
 | `lead.find` | `lead:read` | auto | Find lead rows (سرنخ), newest first, by equal values of: page, status. Returns only those fields. |
 | `lead.followup.check` | `lead:read` | auto | Whether a lead still waits for a follow-up: it is new and its form had the consent tick. Returns {waiting} and nothing about the person. A lead that is gone does not wait. |
 | `lead.followup.due` | `lead:system` | never | System only: a day after a lead arrived, asks the engine for one follow-up run for it if it is still new and its form had the consent tick. Sends nothing and calls no model itself. |
-| `lead.followup.send` | `lead:write` | ask | Send one short follow-up message by SMS to a lead that nobody has answered yet, and mark the lead as contacted. An assistant's call is not sent: it waits in the owner's inbox for approval. Refused for a lead that was answered, is gone, or whose form had no consent tick. |
+| `lead.followup.send` | `lead:write` | ask | Send one short follow-up message by SMS to a lead that nobody has answered yet, and mark the lead as contacted. An assistant's call is not sent: it waits in the owner's inbox for approval. Refused for a lead that was answered, is gone, has no follow-up asked for it, or whose form had no consent tick; for a text with a link, a long number or no Persian; and whenever the outreach rules (quiet hours, daily cap, opt-out line, do-not-contact) hold it back. |
 | `lead.intake` | `lead:intake` | auto | Submit a lead (سرنخ); public form submission, only the intake fields are kept. |
 | `lead.read` | `lead:read` | auto | Read one lead (سرنخ) by id. Returns only: page, status. |
 | `lead.update` | `lead:write` | ask | Update a lead (سرنخ); optimistic lock by version. |

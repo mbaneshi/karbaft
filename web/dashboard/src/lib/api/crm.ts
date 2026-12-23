@@ -89,3 +89,52 @@ export const markContacted = (opportunity: string, way: ContactWay, text: string
 
 /** Starting texts for the first contact, added as drafts to edit. */
 export const addStarterTexts = () => runCommand<{ added: number }>('crm.first_contact.starters', {});
+
+export interface Offer {
+	id: number;
+	state: 'draft' | 'ready' | 'withdrawn' | 'expired' | 'blocked';
+	path: string | null;
+	valid_until: string | null;
+	interested_at: string | null;
+	/** When a person last said they sent the link, and who. */
+	sent_at: string | null;
+	sent_by: string | null;
+	what_we_do: string;
+	included: string;
+	not_included: string;
+	price_rial: number;
+	payment_terms: string;
+	valid_days: number;
+	picture: string;
+}
+export interface OfferDraft {
+	opportunity: string;
+	what_we_do: string;
+	included: string;
+	not_included: string;
+	price_rial: number;
+	payment_terms: string;
+	valid_days: number;
+	/** Empty, or one of this site's images: `/media/<id>`. */
+	picture: string;
+}
+export const listOffers = (opportunity: string) => runCommand<{ offers: Offer[] }>('crm.offer.list', { opportunity });
+export const saveOffer = (draft: OfferDraft) => runCommand<Refusable<{ id: number }>>('crm.offer.save', draft);
+export const readyOffer = (id: number) => runCommand<Refusable<{ path: string }>>('crm.offer.ready', { id });
+export const withdrawOffer = (id: number) => runCommand('crm.offer.withdraw', { id });
+/** A person records that they sent the link; `again` once they were told it had gone. */
+export const offerSent = (id: number, way: ContactWay, followUp: string, again: boolean) =>
+	runCommand<Refusable<{ next_follow_up: string }>>('crm.offer.sent', { id, way, follow_up: followUp, again });
+/** Per deal with an offer: whether it can be sent today, and who last sent one. */
+export interface OfferState {
+	opportunity: string;
+	state: Offer['state'];
+	sent_at: string | null;
+	sent_by: string | null;
+}
+export const offerStates = () => runCommand<{ offers: OfferState[] }>('crm.offer.states', {});
+/** The draft as its reader will see it. */
+export const offerPreview = (id: number) => `/v1/offers/${id}/preview`;
+
+/** The businesses that must not be called or written to, by the server's one rule. */
+export const closedBusinesses = () => runCommand<{ businesses: string[] }>('crm.contact.closed', {}).then((r) => r.businesses);

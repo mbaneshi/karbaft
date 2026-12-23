@@ -124,7 +124,7 @@ pub fn demo_phone_ok(s: &str) -> bool {
 }
 
 /// A pack's demo data (`demo.json`), applied only on request.
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Demo {
     /// Module ids added to the pack's list.
@@ -522,6 +522,7 @@ async fn apply_demo(
 /// [`pack::apply`]; with `demo`, of the [`effective`] pack and then the sample
 /// people. The demo data is checked before anything is written, so a bad
 /// `demo.json` changes nothing. The sample people are not filled from `vars`.
+/// With `demo` the site is marked a sample ([`crate::sample_site`]).
 pub async fn apply(
     state: &AppState,
     pack: &Pack,
@@ -534,6 +535,12 @@ pub async fn apply(
     };
     let pack = &effective(pack, demo)?;
     check_demo(state, pack, demo)?;
+    if !dry_run {
+        // Every check first, so a refused apply leaves no mark; then the mark,
+        // before the first row, so a half-done apply still says it is a sample.
+        pack::apply(state, pack, vars, true).await?;
+        crate::sample_site::mark(&state.config.data_dir, &pack.id, state.clock.now())?;
+    }
     let mut out = pack::apply(state, pack, vars, dry_run).await?;
     apply_demo(state, pack, demo, dry_run, &mut out).await?;
     Ok(out)

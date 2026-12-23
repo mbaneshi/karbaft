@@ -587,6 +587,10 @@ async fn visitor_cannot_check_a_lead() {
 /// and a POST runs only the named entity's `.intake`. A new page fails
 /// `module_public_pages_are_reviewed` until it is added here with a reason.
 const REVIEWED_PUBLIC_PAGES: &[(&str, &str, Option<&str>, bool)] = &[
+    // The offer of a deal: only a ready, in-date one, by its 32-character
+    // random address; noindex, not stored, no referrer. Its button posts the
+    // address and nothing else, and records an interest once.
+    ("crm", "/proposal/{token}", Some("crm_offer_reply"), true),
     // The shop's catalogue: published categories and products only.
     ("shop", "/products", None, cfg!(feature = "shop")),
     // One published product; the request form runs `shop_request.intake`.

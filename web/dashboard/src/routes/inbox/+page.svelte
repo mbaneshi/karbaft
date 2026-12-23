@@ -18,7 +18,7 @@
 		decide,
 		detailLines,
 		flags,
-		hasOwnScreen,
+		hasOwnScreen, heldCode,
 		isRefusal,
 		previewOf,
 		showEmpty,
@@ -240,6 +240,8 @@
 						{:else if preview.kind === 'unavailable'}
 							<p class="sub" data-testid="preview-unavailable">{INBOX.previewUnavailable}</p>
 						{/if}
+						{@const held = heldCode(i)}
+						{#if held}<p class="reason" data-testid="held">{INBOX.held} {INBOX.heldWhy[held]}</p>{/if}
 						{#if check && !check.ok}<p class="reason" data-testid="would-refuse">{check.code ? refusalMessage(check.code) : INBOX.notDoneHere}</p>{/if}
 						{#if flags(i).includes('stale')}<p class="sub">{staleNote}</p>{/if}
 					{/if}

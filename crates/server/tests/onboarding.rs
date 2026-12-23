@@ -469,8 +469,8 @@ async fn a_site_built_from_the_starter_pack_shows_its_steps_all_open() {
     let (status, body, _) = get(&app, Some(&owner)).await;
     assert_eq!(status, StatusCode::OK);
     assert_eq!(body["done"], 0, "{body}");
-    // No `[bale]` in this config: five steps.
-    assert_eq!(body["total"], 5, "{body}");
+    // No `[bale]` in this config: five steps, and the pack's sample text.
+    assert_eq!(body["total"], 6, "{body}");
     // The welcome post is published, but the system wrote it.
     let published: i64 = sqlx::query_scalar(
         "SELECT COUNT(*) FROM site_post WHERE json_extract(data, '$.published') = 1",
@@ -791,4 +791,143 @@ async fn the_phone_step_asks_for_a_sign_in_phone_where_sms_works() {
     let (_, body, raw) = get(&app, Some(&owner)).await;
     assert_eq!(step(&body, "phone")["done"], true);
     assert!(!raw.contains("4567"), "no number in the checklist: {raw}");
+}
+
+#[cfg(feature = "leads")]
+#[tokio::test]
+async fn sample_text_is_listed_page_by_page_until_the_owner_replaces_or_keeps_it() {
+    let (app, state, _dir) = setup_from_pack().await;
+    let owner = login(&app, "owner").await;
+    let hrefs = |body: &Value| -> Vec<String> {
+        step(body, "sample_text")["places"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .map(|p| p["href"].as_str().unwrap().to_owned())
+            .collect()
+    };
+    let (id, data, version): (String, String, i64) = sqlx::query_as(
+        "SELECT id, data, version FROM site_page WHERE json_extract(data, '$.slug') = 'contact'",
+    )
+    .fetch_one(&state.pool)
+    .await
+    .unwrap();
+    let here = format!("/e/page/{id}");
+    let (_, body, _) = get(&app, Some(&owner)).await;
+    assert_eq!(step(&body, "sample_text")["review"], true, "{body}");
+    assert!(hrefs(&body).contains(&here), "{body}");
+
+    // The owner's own words take the page off the list.
+    let mut data: Value = serde_json::from_str(&data).unwrap();
+    data["doc"] = json!({"sections": [{"blocks": [contact(json!({"address": ADDRESS}))]}]});
+    let (status, _, text) = call(
+        &app,
+        "PUT",
+        &format!("/v1/entities/page/{id}"),
+        Some(&owner),
+        Some(json!({"data": data, "version": version})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{text}");
+    let (_, body, _) = get(&app, Some(&owner)).await;
+    assert!(!hrefs(&body).contains(&here), "{body}");
+    assert!(!hrefs(&body).is_empty(), "other pages remain: {body}");
+
+    let (status, body, _) = confirm(&app, &owner, "sample_text").await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(step(&body, "sample_text")["done"], true, "{body}");
+    assert!(hrefs(&body).is_empty(), "{body}");
+}
+
+/// A sample shown to others (`--demo`) keeps its sample text; once it stops
+/// being a sample, its owner is shown what is left.
+#[cfg(feature = "leads")]
+#[tokio::test]
+async fn a_sample_site_asks_for_its_sample_text_only_once_it_is_no_longer_one() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut modules: Vec<Box<dyn Module>> = vec![Box::new(SiteModule)];
+    modules.extend(karb_modules::all());
+    let (app, state) = build_app_with(
+        Config::minimal(dir.path()),
+        modules,
+        Capabilities::default(),
+    )
+    .await
+    .unwrap();
+    create_user(&state.pool, "owner", pw(), "admin")
+        .await
+        .unwrap();
+    let pro = karb_server::pack::by_name("professional").unwrap();
+    let demo = karb_server::pack_demo::Demo::of(&pro).unwrap().unwrap();
+    karb_server::pack_demo::apply(
+        &state,
+        &pro,
+        &karb_server::pack::PackVars::default(),
+        Some(&demo),
+        false,
+    )
+    .await
+    .unwrap();
+    let owner = login(&app, "owner").await;
+    let (_, body, _) = get(&app, Some(&owner)).await;
+    let steps = body["steps"].as_array().unwrap();
+    assert!(steps.iter().all(|s| s["key"] != "sample_text"), "{body}");
+
+    // The same site becomes the client's: the mark goes, and the log still
+    // holds that demo rows were once written.
+    std::fs::remove_file(dir.path().join(karb_server::sample_site::FILE)).unwrap();
+    let (_, body, _) = get(&app, Some(&owner)).await;
+    let s = step(&body, "sample_text");
+    assert_eq!(s["review"], true, "{body}");
+    assert!(!s["places"].as_array().unwrap().is_empty(), "{body}");
+}
+
+/// A pack's hours take bookings from the first minute: the owner is asked to
+/// check them until they are saved or confirmed; a sample site is not.
+#[cfg(all(feature = "leads", feature = "appointments"))]
+#[tokio::test]
+async fn a_packs_booking_hours_are_to_be_checked_by_the_owner() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut modules: Vec<Box<dyn Module>> = vec![Box::new(SiteModule)];
+    modules.extend(karb_modules::all());
+    let (app, state) = build_app_with(
+        Config::minimal(dir.path()),
+        modules,
+        Capabilities::default(),
+    )
+    .await
+    .unwrap();
+    create_user(&state.pool, "owner", pw(), "admin")
+        .await
+        .unwrap();
+    let pack = karb_server::pack::from_path(std::path::Path::new(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../packs/dental"
+    )))
+    .unwrap();
+    karb_server::pack::apply(
+        &state,
+        &pack,
+        &karb_server::pack::PackVars::default(),
+        false,
+    )
+    .await
+    .unwrap();
+    let owner = login(&app, "owner").await;
+
+    let (_, body, _) = get(&app, Some(&owner)).await;
+    let s = step(&body, "booking_hours");
+    assert_eq!(s["review"], true, "{body}");
+    assert_eq!(s["href"], "/appointments/settings");
+
+    let mark = dir.path().join(karb_server::sample_site::FILE);
+    std::fs::write(&mark, "x").unwrap();
+    let (_, body, _) = get(&app, Some(&owner)).await;
+    let steps = body["steps"].as_array().unwrap();
+    assert!(steps.iter().all(|s| s["key"] != "booking_hours"), "{body}");
+    std::fs::remove_file(&mark).unwrap();
+
+    let (status, body, _) = confirm(&app, &owner, "booking_hours").await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(step(&body, "booking_hours")["done"], true, "{body}");
 }

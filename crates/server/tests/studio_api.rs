@@ -640,3 +640,235 @@ async fn an_agent_can_dry_run_an_edit_and_nothing_is_written() {
         .unwrap_err();
     assert!(matches!(err, CommandError::NeedsApproval), "{err:?}");
 }
+
+fn template_item(n: u32, layout: &str, slots: Value, props: Value) -> Value {
+    json!({"op": "add_item", "track": "title", "item": {
+        "id": format!("p{n}"), "at": {"page": n},
+        "content": {"type": "template", "template": format!("tip@1/{layout}"), "slots": slots},
+        "props": props}})
+}
+
+/// A cover, one body page and a closing page made from `tip@1`.
+async fn tip_carousel(app: &Router, cookie: &str) -> String {
+    let id = carousel_of(app, cookie, json!([])).await;
+    let ops = json!([
+        template_item(
+            0,
+            "cover",
+            json!({"title": "سه نکتهٔ کوتاه"}),
+            json!({"ground": "primary"})
+        ),
+        template_item(1, "body", json!({"title": "یک", "body": "متن"}), json!({})),
+        template_item(2, "closing", json!({"title": "سر بزنید"}), json!({})),
+    ]);
+    let r = call(
+        app,
+        "POST",
+        "/v1/commands/studio_composition.change",
+        cookie,
+        Some(json!({"id": id, "base": 1, "ops": ops})),
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.json());
+    id
+}
+
+async fn carousel_of(app: &Router, cookie: &str, tracks: Value) -> String {
+    let mut document = json!({"format": 1, "kind": "paged",
+        "canvas": {"width": 1080, "height": 1350},
+        "tracks": [{"id": "title", "kind": "visual", "items": []}]});
+    if tracks.as_array().is_some_and(|t| !t.is_empty()) {
+        document["tracks"] = tracks;
+    }
+    let r = call(
+        app,
+        "POST",
+        "/v1/entities/studio_composition",
+        cookie,
+        Some(json!({"data": {"title": "نکته", "document": document}})),
+    )
+    .await;
+    assert!(r.status.is_success(), "{}", r.json());
+    r.json()["id"].as_str().unwrap().to_owned()
+}
+
+async fn setting(app: &Router, cookie: &str, group: &str, change: Value) {
+    let uri = format!("/v1/settings/{group}");
+    let got = call(app, "GET", &uri, cookie, None).await.json();
+    let mut value = got["value"].clone();
+    for (k, v) in change.as_object().unwrap() {
+        value[k] = v.clone();
+    }
+    let r = call(
+        app,
+        "PUT",
+        &uri,
+        cookie,
+        Some(json!({"value": value, "version": got["version"]})),
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.json());
+}
+
+#[tokio::test]
+async fn a_template_page_takes_the_sites_name_logo_and_theme() {
+    let (app, state, cookie, _dir) = setup().await;
+    let id = tip_carousel(&app, &cookie).await;
+    let preview = |page: u32| {
+        let uri = format!("/v1/studio/compositions/{id}/pages/{page}/preview");
+        let (app, cookie) = (&app, &cookie);
+        async move {
+            let r = call(app, "GET", &uri, cookie, None).await;
+            assert_eq!(r.status, StatusCode::OK, "{}", r.json());
+            let tag = r.headers[header::ETAG].to_str().unwrap().to_owned();
+            (r.body, tag)
+        }
+    };
+    let first = preview(0).await;
+
+    setting(
+        &app,
+        &cookie,
+        "theme",
+        json!({"preset": "custom", "primary": "#7c2d12", "accent": "#166534",
+               "type_pair": "lalezar-vazirmatn"}),
+    )
+    .await;
+    let themed = preview(0).await;
+    assert_ne!(first.1, themed.1);
+    assert_ne!(
+        pixels(&first.0).get_pixel(4, 4),
+        pixels(&themed.0).get_pixel(4, 4)
+    );
+
+    setting(&app, &cookie, "site", json!({"name": "فروشگاه چای"})).await;
+    let named = preview(0).await;
+    assert_ne!(themed.0, named.0);
+
+    let owner_id: String = sqlx::query_scalar("SELECT id FROM users WHERE username = 'owner'")
+        .fetch_one(&state.pool)
+        .await
+        .unwrap();
+    let ctx = karb_core::ctx::Ctx::system(karb_core::auth::Actor {
+        sub: owner_id,
+        username: "owner".into(),
+        perms: vec!["*:*".into()],
+        kind: karb_core::auth::ActorKind::Human,
+    });
+    let mut logo = std::io::Cursor::new(Vec::new());
+    image::RgbaImage::from_pixel(64, 64, image::Rgba([200, 10, 10, 255]))
+        .write_to(&mut logo, image::ImageFormat::Png)
+        .unwrap();
+    let stored = state
+        .files
+        .storage
+        .put_small(
+            &ctx,
+            karb_core::storage::SITE_SUBJECT,
+            Kind::Media,
+            "logo.png",
+            "image/png",
+            logo.into_inner(),
+        )
+        .await
+        .unwrap();
+    setting(&app, &cookie, "site", json!({"logo_file": stored.id})).await;
+    let with_logo = preview(0).await;
+    assert_ne!(named.0, with_logo.0);
+
+    // The export is the preview.
+    let r = call(
+        &app,
+        "POST",
+        &format!("/v1/studio/compositions/{id}/export"),
+        &cookie,
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.json());
+    let file = r.json()["files"][0]["id"].as_str().unwrap().to_owned();
+    let (_, bytes) = state
+        .files
+        .storage
+        .read(&file, Scope::All, 16 * 1024 * 1024)
+        .await
+        .unwrap();
+    assert_eq!(pixels(&bytes), pixels(&with_logo.0));
+}
+
+#[tokio::test]
+async fn a_person_and_the_agent_get_the_same_refusal_for_words_that_do_not_fit() {
+    use karb_core::{auth::Actor, command::CommandError, ctx::Ctx};
+
+    let (app, state, cookie, _dir) = setup().await;
+    let id = tip_carousel(&app, &cookie).await;
+    let input = json!({"id": id, "base": 2, "ops": [{"op": "set_content", "id": "p1",
+        "content": {"type": "template", "template": "tip@1/body",
+                    "slots": {"title": "سلامت دهان ".repeat(30)}}}]});
+    let person = call(
+        &app,
+        "POST",
+        "/v1/commands/studio_composition.change",
+        &cookie,
+        Some(input.clone()),
+    )
+    .await;
+    assert_eq!(person.status, StatusCode::UNPROCESSABLE_ENTITY);
+    let person = person.json();
+    let pointer = "/ops/pages[1].slots.title";
+    assert_eq!(
+        person["error_codes"][pointer], "studio.slot.overflow",
+        "{person}"
+    );
+
+    let owner_id: String = sqlx::query_scalar("SELECT id FROM users WHERE username = 'owner'")
+        .fetch_one(&state.pool)
+        .await
+        .unwrap();
+    let agent = Ctx::system(Actor::agent_for(&Actor {
+        sub: owner_id,
+        username: "owner".into(),
+        perms: vec!["*:*".into()],
+        kind: karb_core::auth::ActorKind::Human,
+    }));
+    let err = state
+        .commands
+        .dry_run(&agent, "studio_composition.change", input)
+        .await
+        .unwrap_err();
+    let CommandError::Invalid(fields) = err else {
+        panic!("{err:?}");
+    };
+    assert_eq!(fields.codes[pointer], "studio.slot.overflow");
+    assert_eq!(person["errors"][pointer], json!(fields.messages[pointer]));
+}
+
+#[tokio::test]
+async fn the_tip_starter_follows_the_sites_industry_pack() {
+    let (app, state, cookie, _dir) = setup().await;
+    let starter = "/v1/studio/templates/tip/starter?story=true";
+    let r = call(&app, "GET", starter, &cookie, None).await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.json());
+    assert_eq!(r.json()["trade"], "neutral");
+    assert_eq!(r.json()["document"]["canvas"]["height"], 1920);
+    sqlx::query(
+        "INSERT INTO pack_seed (pack_id, key, entity_type, entity_id) VALUES ('salon', 'k', 't', 'i')",
+    )
+    .execute(&state.pool)
+    .await
+    .unwrap();
+    let r = call(&app, "GET", starter, &cookie, None).await;
+    assert_eq!(r.json()["trade"], "salon");
+    // What it answers can be stored as it is.
+    let made = call(
+        &app,
+        "POST",
+        "/v1/entities/studio_composition",
+        &cookie,
+        Some(json!({"data": {"title": "نکته", "document": r.json()["document"]}})),
+    )
+    .await;
+    assert!(made.status.is_success(), "{}", made.json());
+    let anonymous = call(&app, "GET", starter, "", None).await;
+    assert_eq!(anonymous.status, StatusCode::UNAUTHORIZED);
+}

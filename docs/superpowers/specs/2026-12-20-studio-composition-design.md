@@ -120,3 +120,13 @@ Built on top of the document, in the same crate and in the server and dashboard.
 - **Screen.** `web/dashboard/src/routes/studio`: a list, and a page per carousel with its pages as the server draws them, the chosen page's title, text and background, and the export. Edits are saved as the person types and when the screen is left.
 
 **What this slice covers, and what later slices add.** This slice is text on a coloured page. Later slices, each with its own issue under #802, add: pictures in a page (media items) and templates; reordering pages; renaming and deleting a carousel from the studio screen (today through the record's own screen); history, revert and pin for a carousel through the `document.*` commands, with the ops of each change (both need the kernel to know this kind); replacing an earlier export of the same version (each export adds files today); and the wallet charge for a render.
+
+## 11. The first template: `tip@1`
+
+- **Data.** `crates/modules/studio/templates/tip@1.json` with five drawings, shipped in the binary. It declares the sizes (1080 by 1350 and 1080 by 1920), the layouts `cover`, `body` and `closing`, their slots and boxes, and the furniture (site mark, page number, drawing, a rule). A test pins its bytes; a change is a new version.
+- **A page** is one item with `Content::Template {template: "tip@1/<layout>", slots}`. Props: `ground` (`page`, `primary`, `accent`), `drawing` (cover only), `page_number` (body only). Plain-text props and anything else the layout has no place for are refused.
+- **The site's look** (`crates/server/src/studio_brand.rs`): name, address (the host of `base_url`), logo, fonts and light-mode colours, read when a page is drawn and not stored in the composition. The drawings are repainted in the site's colours.
+- **Words that do not fit** are refused by the composition's own check, so a person's save, an agent's dry run and the generated create and update give the same code and the slot's place (`pages[N].slots.<name>`). The check measures in every face a theme can choose, at its widest weight, so a change of theme does not break a saved page. The site's name and address are checked when a page is drawn.
+- **Lines.** The last two words of a paragraph are held together, so no paragraph ends with one word alone on a line.
+- **A new carousel** (`GET /v1/studio/templates/tip/starter`) has five filled pages, worded for the trade of the site's industry pack (`templates/tip-examples.json`; dental, law office, salon, mobile shop, surveyor, else neutral). The wording is not part of the pinned template.
+- **Not built:** changing an existing carousel from blank to `tip`, or back; more than one template. The drawings are dental or general; there is none for the other trades.

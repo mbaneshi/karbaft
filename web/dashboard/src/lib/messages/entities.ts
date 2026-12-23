@@ -28,7 +28,8 @@ export const ENTITIES = bilingual({
 	intro: (plural: string) => `همهٔ ${plural} این سایت.`,
 	/** A list subtitle of its own, for types whose plural reads badly in `intro` (polish note 38). */
 	intros: {
-		post: 'نوشته‌های وبلاگ سایت، تازه‌ترین بالا.'
+		post: 'نوشته‌های وبلاگ سایت، تازه‌ترین بالا.',
+		fleet_demo: 'سایت‌های نمونهٔ همگانی هر صنف، در نشانی ‎/demo/‎ و کلید صنف.'
 	} as Record<string, string>,
 	/** The row's edit button: «ویرایش «راهنمای مالیات»». */
 	edit: (name: string) => `ویرایش «${name}»`,
