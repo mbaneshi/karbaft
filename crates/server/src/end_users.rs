@@ -454,6 +454,9 @@ fn day(state: &AppState, lang: Lang, stored: &str) -> String {
         return String::new();
     };
     let local = at.with_timezone(&state.config.tz());
+    if lang == Lang::Pt {
+        return crate::dates::full(local.date_naive());
+    }
     if lang != Lang::Fa {
         return local.format("%Y-%m-%d").to_string();
     }

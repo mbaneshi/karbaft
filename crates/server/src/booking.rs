@@ -19,6 +19,7 @@
 
 use crate::action::{self, field_message};
 use crate::app::AppState;
+use crate::dates;
 use crate::forms::{BODY_LIMIT, ClientKey, RateLimiter};
 use crate::language;
 use crate::public::{FormState, base_ctx, load_page, server_error};
@@ -417,6 +418,10 @@ pub(crate) async fn block_view(
         }
         d
     });
+    let zone = match &q.s {
+        Some(id) if cur() == Lang::Pt => service_zone(state, id).await,
+        _ => None,
+    };
     let path = page_path(&page.slug);
     let back = |q: BookingQuery| href(format!("{path}{}#{}", q.query_string(), block.id));
     context! {
@@ -432,6 +437,7 @@ pub(crate) async fn block_view(
         provider_question => out["provider_question"].as_str().unwrap_or(w("bk_who")),
         days => Value::from(Serde(&days)),
         slots => Value::from(Serde(&slots)),
+        zone,
         empty_note => out["empty_note"].as_bool().unwrap_or(true),
         service => Value::from(Serde(&service)),
         provider_name => provider_name,
@@ -959,36 +965,8 @@ struct Summary {
 /// A `YYYY-MM-DD` day as a page that is not Persian shows it: in words on a
 /// Portuguese one, unchanged elsewhere.
 fn plain_day(date: &str) -> String {
-    const WEEKDAYS: [&str; 7] = [
-        "segunda-feira",
-        "terça-feira",
-        "quarta-feira",
-        "quinta-feira",
-        "sexta-feira",
-        "sábado",
-        "domingo",
-    ];
-    const MONTHS: [&str; 12] = [
-        "janeiro",
-        "fevereiro",
-        "março",
-        "abril",
-        "maio",
-        "junho",
-        "julho",
-        "agosto",
-        "setembro",
-        "outubro",
-        "novembro",
-        "dezembro",
-    ];
     match NaiveDate::parse_from_str(date, "%Y-%m-%d") {
-        Ok(d) if cur() == Lang::Pt => format!(
-            "{}, {} de {}",
-            WEEKDAYS[d.weekday().num_days_from_monday() as usize],
-            d.day(),
-            MONTHS[d.month0() as usize]
-        ),
+        Ok(d) if cur() == Lang::Pt => dates::weekday(d),
         _ => date.to_owned(),
     }
 }
@@ -1010,13 +988,16 @@ async fn summary(state: &AppState, row: &serde_json::Value) -> Summary {
         .and_then(|t| t.parse().ok())
         .unwrap_or(chrono_tz::Asia::Tehran);
     let fa = cur() == Lang::Fa;
+    let pt = cur() == Lang::Pt;
     let day = NaiveDate::parse_from_str(s("local_date"), "%Y-%m-%d")
         .ok()
         .map(|d| {
             if fa {
                 day_label(d)
+            } else if pt {
+                format!("{} de {}", dates::weekday(d), d.year())
             } else {
-                plain_day(&d.format("%Y-%m-%d").to_string())
+                d.format("%Y-%m-%d").to_string()
             }
         });
     let time = DateTime::parse_from_rfc3339(s("start_at")).ok().map(|t| {
@@ -1024,7 +1005,10 @@ async fn summary(state: &AppState, row: &serde_json::Value) -> Summary {
         if fa {
             persian_digits(&hm)
         } else {
-            plain_time(hm)
+            match dates::zone(tz.name()) {
+                Some(zone) if pt => format!("{}, {zone}", plain_time(hm)),
+                _ => plain_time(hm),
+            }
         }
     });
     Summary { service, day, time }
@@ -1230,6 +1214,13 @@ async fn row_field(state: &AppState, table: &str, id: &str, field: &str) -> Opti
         .ok()
         .flatten()
         .flatten()
+}
+
+/// [`dates::zone`] of the place a service is given at.
+async fn service_zone(state: &AppState, service: &str) -> Option<&'static str> {
+    let location = row_field(state, "appointments_service", service, "location").await?;
+    let tz = row_field(state, "appointments_location", &location, "timezone").await?;
+    dates::zone(&tz)
 }
 
 /// The shareable result page: tracking code, status, service, day and time.

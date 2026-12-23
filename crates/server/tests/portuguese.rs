@@ -10,8 +10,10 @@ use axum::{
 };
 use http_body_util::BodyExt;
 use karb_core::{
+    auth::{Actor, ActorKind},
     capability::{Capabilities, CapabilityError, SmsProvider},
     config::Config,
+    ctx::Ctx,
     module::Module,
     site::SiteModule,
     text::Lang,
@@ -21,6 +23,7 @@ use karb_server::{
     pack::{self, PackVars},
     wording::t,
 };
+use serde_json::json;
 use std::{
     net::SocketAddr,
     path::Path,
@@ -156,6 +159,18 @@ async fn the_home_page_and_the_missing_page_are_portuguese() {
     assert!(error.contains("Erro interno"), "{error}");
 }
 
+/// The first open day after today, whose hours cannot all be past.
+fn later_day(days: &str) -> String {
+    days.split(r#"name="d" value=""#)
+        .skip(2)
+        .find(|rest| !rest.split_once('>').unwrap().0.contains("disabled"))
+        .unwrap()
+        .split_once('"')
+        .unwrap()
+        .0
+        .to_owned()
+}
+
 /// Chooses a service, a day after today and its first hour, and holds it; the
 /// code page that follows.
 async fn hold(app: &Router) -> String {
@@ -168,15 +183,7 @@ async fn hold(app: &Router) -> String {
         "any".to_owned()
     };
     let (_, days) = get(app, &format!("/?s={s}&p={p}")).await;
-    // A later day than today, whose hours cannot all be past.
-    let d = days
-        .split(r#"name="d" value=""#)
-        .skip(2)
-        .find(|rest| !rest.split_once('>').unwrap().0.contains("disabled"))
-        .unwrap()
-        .split_once('"')
-        .unwrap()
-        .0;
+    let d = later_day(&days);
     let (_, hours) = get(app, &format!("/?s={s}&p={p}&d={d}")).await;
     let body = format!(
         "s={s}&p={p}&d={d}&k={}&token={}&name=Ana&mobile=09121234567",
@@ -220,4 +227,56 @@ async fn the_booking_step_pages_answer_in_the_sites_base_language() {
         let start = t(base, "bk_sms").split('{').next().unwrap().to_owned();
         assert!(sent.starts_with(&start), "{sent}");
     }
+}
+
+/// Days are in words with the year, the hour says whose it is, and the blog's
+/// days are Portuguese too.
+#[tokio::test]
+async fn days_and_times_read_as_in_portugal() {
+    let (app, state, _sms, _dir) = site().await;
+    let owner = Ctx::system(Actor {
+        sub: "owner".into(),
+        username: "owner".into(),
+        perms: vec!["*:*".into()],
+        kind: ActorKind::Human,
+    });
+    for (type_, data) in [
+        (
+            "post",
+            json!({"slug": "ola", "title": "Olá", "published": true,
+                "published_at": "2027-01-15T10:00:00Z", "body": "Um texto."}),
+        ),
+        (
+            "page",
+            json!({"slug": "novidades", "title": "Novidades", "published": true,
+                "doc": {"sections": [{"blocks": [{"id": "news", "type": "posts", "props": {}}]}]}}),
+        ),
+    ] {
+        state
+            .commands
+            .run(&owner, &format!("{type_}.create"), json!({ "data": data }))
+            .await
+            .unwrap();
+    }
+    let (_, news) = get(&app, "/novidades").await;
+    portuguese(&news);
+    assert!(news.contains(">15 de janeiro de 2027<"), "{news}");
+
+    let (_, home) = get(&app, "/").await;
+    let s = value(&home, "s");
+    let (_, step) = get(&app, &format!("/?s={s}")).await;
+    let p = if step.contains(r#"name="p" value=""#) {
+        value(&step, "p")
+    } else {
+        "any".to_owned()
+    };
+    let (_, days) = get(&app, &format!("/?s={s}&p={p}")).await;
+    let d = later_day(&days);
+    let (_, hours) = get(&app, &format!("/?s={s}&p={p}&d={d}")).await;
+    assert!(hours.contains("(hora de Lisboa)"), "{hours}");
+
+    let code = hold(&app).await;
+    assert!(code.contains("h00, hora de Lisboa<"), "{code}");
+    let year = &d[..4];
+    assert!(code.contains(&format!(" de {year}<")), "{code}");
 }
