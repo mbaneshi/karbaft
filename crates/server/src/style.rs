@@ -226,6 +226,8 @@ fn primitive(type_: &str) -> &'static [&'static str] {
             ".frame-address{flex:1 1 0;min-inline-size:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:center;font-size:var(--font-size-sm);color:var(--color-text-muted);background:var(--color-surface-raised);border-radius:var(--radius-pill);padding-inline:var(--space-inset-card)}",
             ".frame-screen{display:flex;flex-direction:column;gap:var(--space-gap-stack);padding:var(--space-inset-card);min-inline-size:0;overflow:hidden;pointer-events:none;user-select:none}",
             ".frame-screen>.block{margin-block:0;max-inline-size:100%}",
+            // A screenshot in a device keeps its own shape, not the site's 4:3 crop.
+            ".frame-screen .media{display:block;inline-size:100%;block-size:auto;aspect-ratio:auto;border-radius:0}",
             ".l-frame[data-variant=\"phone\"] .frame-device{inline-size:min(100%,20rem);border:var(--space-gap-inline) solid var(--color-border-strong);border-radius:calc(var(--radius-card)*2)}",
             // A phone stands in the middle of its column unless `align` places it.
             ".l-frame[data-variant=\"phone\"]:not([data-align]) .frame-device{margin-inline:auto}",
@@ -244,8 +246,6 @@ fn primitive(type_: &str) -> &'static [&'static str] {
             ".l-stage .stage-item .l-frame{display:block}",
             ".l-stage .stage-item .l-frame[data-variant=\"phone\"] .frame-device{inline-size:100%;margin-inline:0}",
             ".l-stage .stage-item .frame-screen{padding:0;gap:0}",
-            // A screenshot keeps its own shape on a stage, not the site's 4:3 crop.
-            ".l-stage .stage-item .frame-screen .media{display:block;inline-size:100%;block-size:auto;aspect-ratio:auto;border-radius:0}",
             ".l-stage [data-d=\"-4\"]{--d:-4;--ad:4}.l-stage [data-d=\"-3\"]{--d:-3;--ad:3}.l-stage [data-d=\"-2\"]{--d:-2;--ad:2}.l-stage [data-d=\"-1\"]{--d:-1;--ad:1}.l-stage [data-d=\"0\"]{--d:0;--ad:0}.l-stage [data-d=\"1\"]{--d:1;--ad:1}.l-stage [data-d=\"2\"]{--d:2;--ad:2}.l-stage [data-d=\"3\"]{--d:3;--ad:3}.l-stage [data-d=\"4\"]{--d:4;--ad:4}",
         ],
         "backdrop" => &[".l-box[data-backdrop]{background-size:cover;background-position:center}"],

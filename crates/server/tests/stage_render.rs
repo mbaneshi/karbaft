@@ -251,3 +251,14 @@ async fn a_page_without_a_stage_carries_nothing_of_it() {
     let html = t.html().await;
     assert!(!html.contains("l-stage") && !html.contains("karb-stage-fan"));
 }
+
+#[tokio::test]
+async fn a_lone_frame_keeps_its_picture_s_own_shape() {
+    let doc = json!({"sections": [{"blocks": [frame("solo", "نمونه")]}]});
+    let t = setup(doc).await;
+    let css = page_style(&t.html().await);
+    assert!(
+        css.contains(".frame-screen .media{display:block;inline-size:100%;block-size:auto;aspect-ratio:auto;border-radius:0}"),
+        "{css}"
+    );
+}
