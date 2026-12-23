@@ -35,6 +35,7 @@ pub fn public_router() -> Router<AppState> {
         .route("/static/{*path}", get(static_file))
         .route("/robots.txt", get(crate::seo::robots))
         .route("/sitemap.xml", get(crate::seo::sitemap))
+        .route("/rss.xml", get(crate::seo::rss))
         .route("/whats-new", get(crate::whats_new::whats_new))
         .route(
             "/f/{slug}/{block_id}",
@@ -1330,7 +1331,7 @@ async fn static_file(
 
 const STATIC_CACHE: &str = "public, max-age=86400";
 
-fn static_etag(bytes: &[u8]) -> String {
+pub(crate) fn static_etag(bytes: &[u8]) -> String {
     use sha2::{Digest, Sha256};
     let d = Sha256::digest(bytes);
     let hex: String = d[..12].iter().map(|b| format!("{b:02x}")).collect();
