@@ -243,7 +243,7 @@ async fn the_rules_are_logical_below_the_tablet_screen_one_frame_and_the_entranc
     // The one entrance, only where movement is allowed.
     assert!(css.contains("@keyframes karb-stage-fan"), "{css}");
     assert!(
-        css.contains("@media (prefers-reduced-motion:no-preference){.l-stage .stage-item:not([data-d=\"0\"]){animation:karb-stage-fan 700ms ease-out backwards}"),
+        css.contains("@media (prefers-reduced-motion:no-preference){.l-stage .stage-item:not([data-d=\"0\"]){animation:karb-stage-fan 700ms ease-out .35s backwards}"),
         "{css}"
     );
 }
@@ -407,4 +407,42 @@ async fn the_stripes_are_one_band_for_each_frame_in_its_tone_and_the_choice_make
     // Without the option: none of it.
     let none = setup(page(five())).await.html().await;
     assert!(!none.contains("stage-stripes"));
+}
+
+#[tokio::test]
+async fn the_chips_swipe_on_a_phone_the_sentence_clears_the_phones_and_the_opening_has_an_order() {
+    let html = setup(choosing(true)).await.html().await;
+    let css = page_style(&html);
+    // On a phone the chips are one row that swipes, to the screen's edges, the cut one the sign.
+    assert!(css.contains(".l-stage[data-choose] .stage-chips{flex-wrap:nowrap;justify-content:flex-start;overflow-x:auto;"), "{css}");
+    assert!(
+        css.contains(".l-stage[data-choose] .stage-chip{flex:none}"),
+        "{css}"
+    );
+    // The input covers its chip, so the browser scrolls the whole chip into view on focus.
+    assert!(
+        css.contains(".stage-chip input{position:absolute;inset:0;"),
+        "{css}"
+    );
+    // On a wide screen the sentence starts below the outer phones.
+    assert!(css.contains(".l-stage[data-choose] .stage-notes{margin-block-start:calc(var(--space-gap-stack) * 4.5)}"), "{css}");
+    // The opening: the front frame lands, then the fan (delayed), then the sentence (more delayed);
+    // all of it time-based, never the scroll, and only where motion is allowed.
+    assert!(css.contains("@keyframes karb-stage-land"), "{css}");
+    assert!(
+        css.contains("animation:karb-stage-fan 700ms ease-out .35s backwards"),
+        "{css}"
+    );
+    assert!(
+        css.contains(
+            ".l-stage .stage-notes{animation:karb-stage-sentence .4s ease-out .9s backwards}"
+        ),
+        "{css}"
+    );
+    let at = css.find("@keyframes karb-stage-land").unwrap();
+    assert!(css[at..].contains("@media (prefers-reduced-motion:no-preference){.l-stage .stage-item[data-d=\"0\"]{animation:karb-stage-land"), "{css}");
+    assert!(
+        !css[at..at + 400].contains("animation-timeline"),
+        "no scroll timeline in the opening"
+    );
 }

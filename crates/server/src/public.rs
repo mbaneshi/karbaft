@@ -828,6 +828,7 @@ fn render_node<'a>(
                 type_: "button_brand",
             }),
             "drawing" => uses.push(StyleUse::Primitive { type_: "drawing" }),
+            "steps" => uses.push(StyleUse::Primitive { type_: "steps" }),
             _ => {}
         }
         html
