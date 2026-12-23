@@ -633,8 +633,10 @@ impl Entity for Order {
             .ok_or_else(|| refuse(&[("items", "quantity")]))?;
 
         // The buyer agreed to the total the form showed: after a change of a
-        // price the form comes back with the new one, to be sent again.
-        if !order.quoted.is_empty() {
+        // price the form comes back with the new one, to be sent again. A
+        // visitor's order says what it was shown; a person's in the dashboard
+        // comes from no form.
+        if ctx.actor.kind == ActorKind::Visitor || !order.quoted.is_empty() {
             let agreed = format!("{}={}", delivery_id, order.total_rial);
             if !order.quoted.split(';').any(|shown| shown == agreed) {
                 return Err(refuse(&[("quoted", "price")]));

@@ -100,7 +100,37 @@ fn order(store: &Store, token: &str) -> Value {
 /// The buyer's values, as they must appear nowhere but on the order's row.
 const BUYER: [&str; 5] = ["مریم", "09121234567", "پلاک", "7134567890", "زنگ دوم"];
 
-async fn intake(store: &Store, data: Value) -> Result<String, CommandError> {
+/// The total the form would show now for what `data` asks, as `quoted`.
+async fn shown_now(store: &Store, data: &Value) -> String {
+    let products = store.s.list("shop_product").await;
+    let price = |slug: &str| {
+        let found = products.iter().find(|p| p["data"]["slug"] == slug);
+        found.map_or(0, |p| p["data"]["price_rial"].as_i64().unwrap())
+    };
+    let items: i64 = data["items"]
+        .as_str()
+        .unwrap_or("")
+        .split(',')
+        .filter_map(|line| line.split_once(':'))
+        .map(|(slug, qty)| price(slug).saturating_mul(qty.parse().unwrap_or(0)))
+        .fold(0, i64::saturating_add);
+    store
+        .s
+        .list("shop_delivery_method")
+        .await
+        .iter()
+        .map(|m| {
+            let rial = m["data"]["price_rial"].as_i64().unwrap();
+            let id = m["id"].as_str().unwrap();
+            format!("{id}={};", items.saturating_add(rial))
+        })
+        .collect()
+}
+
+async fn intake(store: &Store, mut data: Value) -> Result<String, CommandError> {
+    if data.get("quoted").is_none() {
+        data["quoted"] = json!(shown_now(store, &data).await);
+    }
     let visitor = store.s.visitor();
     let out = store
         .s
@@ -1056,6 +1086,14 @@ async fn a_total_that_is_no_longer_true_is_not_taken() {
             [("/data/quoted".to_owned(), "price".to_owned())]
         );
     }
+    // A form that says no total is not one the store showed.
+    let visitor = st.s.visitor();
+    let by_hand = json!({"data": order(&st, &token())});
+    let out = st.s.run_as(&visitor, "shop_order.intake", by_hand).await;
+    assert_eq!(
+        codes(out.unwrap_err()),
+        [("/data/quoted".to_owned(), "price".to_owned())]
+    );
     assert_eq!(orders(&st).await, 0);
     let id = send(9_600_000).await.unwrap();
     let row = data(&st, &id).await;
