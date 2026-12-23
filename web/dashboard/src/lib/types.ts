@@ -271,6 +271,19 @@ export interface ChatContext {
 
 export type DocumentNote = 'picture_pages' | 'picture_text' | 'headers_footers' | 'footnotes' | 'comments' | 'hidden_sheets' | 'hidden_rows';
 
+/** One thing a running assistant turn did or is doing. Never holds text. */
+export interface TurnStep {
+	kind: 'model' | 'tool' | 'filing';
+	/** A tool step's command (`read.page`, `page.set_block`), while the turn runs; else null. */
+	tool: string | null;
+	status: 'running' | 'done' | 'failed';
+}
+
+export interface TurnProgress {
+	state: 'waiting' | 'working' | 'done' | 'failed' | 'stopped';
+	steps: TurnStep[];
+}
+
 export interface ChatReply {
 	conversation_id: string;
 	reply: string;

@@ -100,6 +100,14 @@ impl Problem {
         )
     }
 
+    pub fn turn_not_found() -> Problem {
+        Problem::new(
+            StatusCode::NOT_FOUND,
+            "agent.turn_not_found",
+            "turn not found",
+        )
+    }
+
     fn unknown_group() -> Problem {
         Problem::new(
             StatusCode::NOT_FOUND,

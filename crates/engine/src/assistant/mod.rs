@@ -9,6 +9,7 @@
 
 mod document;
 mod history;
+mod progress;
 mod prompt;
 mod replay;
 mod sweep;
@@ -24,6 +25,7 @@ use karb_core::settings::SettingsStore;
 use std::sync::Arc;
 
 pub use document::{MAX_DOCUMENT_CHARS, TurnDocument};
+pub use progress::{TurnProgress, TurnState, TurnStep};
 pub use prompt::{CAPPED_REPLY, STOPPED_REPLY};
 pub use turn::{Assistant, AssistantEngine, ChatError, TurnOutcome};
 

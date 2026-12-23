@@ -587,7 +587,7 @@ pub(super) struct Inner {
     runner: Runner,
     pub(super) runs: RunStore,
     control: Control,
-    config: EngineConfig,
+    pub(super) config: EngineConfig,
     hash: ConfigHash,
     pub(super) locks: ConversationLocks,
     pub(super) clock: Arc<dyn Clock>,
@@ -599,6 +599,10 @@ pub(super) struct Inner {
 impl Inner {
     pub(super) fn pool(&self) -> &SqlitePool {
         &self.chat.pool
+    }
+
+    pub(super) fn journal(&self) -> &Journal {
+        &self.chat.journal
     }
 }
 
@@ -728,12 +732,9 @@ impl Assistant {
         conversation_id: Option<&str>,
         text: &str,
     ) -> Result<TurnOutcome, ChatError> {
-        self.ask(owner, conversation_id, text, None).await
+        self.ask(owner, conversation_id, text, None, None).await
     }
 
-    /// [`Assistant::chat`] with a file's text for this one turn. The caller
-    /// has checked that the site's switch is on and that `owner` may read the
-    /// file.
     /// Of `changesets`, those made in a conversation at or after a turn that
     /// had a file: what the approver is told. Read from the runs' stored
     /// input, so it holds after a restart.
@@ -754,6 +755,9 @@ impl Assistant {
         Ok(found.into_iter().collect())
     }
 
+    /// [`Assistant::chat`] with a file's text for this one turn. The caller
+    /// has checked that the site's switch is on and that `owner` may read the
+    /// file.
     pub async fn chat_with_document(
         &self,
         owner: &Actor,
@@ -761,22 +765,45 @@ impl Assistant {
         text: &str,
         document: TurnDocument,
     ) -> Result<TurnOutcome, ChatError> {
-        self.ask(owner, conversation_id, text, Some(document)).await
+        self.ask(owner, conversation_id, text, Some(document), None)
+            .await
     }
 
-    async fn ask(
+    /// [`Assistant::chat`] with the client's own id for the message, by which
+    /// its sender reads the turn's steps while it runs
+    /// ([`Assistant::turn_progress`]). It is not a key: a repeat runs again.
+    /// Reusing a `turn_ref` hides the older turn, even one still running.
+    pub async fn chat_marked(
+        &self,
+        owner: &Actor,
+        conversation_id: Option<&str>,
+        text: &str,
+        turn_ref: Option<&str>,
+    ) -> Result<TurnOutcome, ChatError> {
+        self.ask(owner, conversation_id, text, None, turn_ref).await
+    }
+
+    /// One turn as [`Assistant::chat_marked`] sends it, with the file of
+    /// [`Assistant::chat_with_document`] when there is one.
+    pub async fn ask(
         &self,
         owner: &Actor,
         conversation_id: Option<&str>,
         text: &str,
         document: Option<TurnDocument>,
+        turn_ref: Option<&str>,
     ) -> Result<TurnOutcome, ChatError> {
         self.door(owner, conversation_id).await?;
         let file = document.as_ref().map(|d| d.id.clone());
-        match self
-            .start(owner, conversation_id, text, None, file.as_deref())
-            .await?
-        {
+        let start = self.start(
+            owner,
+            conversation_id,
+            text,
+            None,
+            file.as_deref(),
+            turn_ref,
+        );
+        match start.await? {
             Claim::New(lease) => {
                 let documents = &self.inner.chat.documents;
                 let _held = document.map(|d| documents.hold(&lease.run_id, d));
@@ -836,7 +863,7 @@ impl Assistant {
             }
         }
         match self
-            .start(owner, conversation_id, text, Some(key), None)
+            .start(owner, conversation_id, text, Some(key), None, None)
             .await?
         {
             Claim::New(lease) | Claim::Resume(lease) => self.work(lease).await,
@@ -882,6 +909,7 @@ impl Assistant {
         text: &str,
         key: Option<String>,
         document: Option<&str>,
+        turn_ref: Option<&str>,
     ) -> Result<Claim, ChatError> {
         let inner = &self.inner;
         let ctx = Ctx {
@@ -897,6 +925,9 @@ impl Assistant {
             "source": source});
         if let Some(file) = document {
             input["document"] = json!(file);
+        }
+        if let Some(turn_ref) = turn_ref {
+            input["turn_ref"] = json!(turn_ref);
         }
         let claim = inner
             .runs
@@ -1167,7 +1198,11 @@ mod tests {
     async fn a_run_ended_under_its_worker_files_nothing() {
         let dir = tempfile::tempdir().unwrap();
         let (a, pool, owner) = assistant(dir.path()).await;
-        let Claim::New(lease) = a.start(&owner, None, "salam", None, None).await.unwrap() else {
+        let Claim::New(lease) = a
+            .start(&owner, None, "salam", None, None, None)
+            .await
+            .unwrap()
+        else {
             panic!("not claimed");
         };
         let run = a.inner.runs.get(&lease.run_id).await.unwrap().unwrap();
@@ -1205,7 +1240,11 @@ mod tests {
     async fn settle_run_twice_at_once_files_once() {
         let dir = tempfile::tempdir().unwrap();
         let (a, pool, owner) = assistant(dir.path()).await;
-        let Claim::New(lease) = a.start(&owner, None, "salam", None, None).await.unwrap() else {
+        let Claim::New(lease) = a
+            .start(&owner, None, "salam", None, None, None)
+            .await
+            .unwrap()
+        else {
             panic!("not claimed");
         };
         let journal = &a.inner.chat.journal;
