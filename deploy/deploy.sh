@@ -118,6 +118,10 @@ onprem)
   stage=$(ssh "$DEPLOY_HOST" mktemp -d /tmp/karb-deploy.XXXXXX)
   scp "$root/target/$target/release/karb" "$root/deploy/karb-ctl" \
     "$root/deploy/karb-backup@.service" "$root/deploy/karb-backup@.timer" "$DEPLOY_HOST:$stage/"
+  # The home units are only staged: `karb-ctl home init` installs them.
+  scp "$root/deploy/karb-home-commit@.service" "$root/deploy/karb-home-commit@.timer" \
+    "$root/deploy/karb-home-push@.service" "$root/deploy/karb-home-push@.timer" \
+    "$root/deploy/karb-home-known-hosts" "$DEPLOY_HOST:$stage/"
   scp "$root/deploy/karb.service" "$DEPLOY_HOST:$stage/karb@.service"
   # karb-ctl deploy: upgrade (rolled back if not ready), then smoke; a
   # failed smoke redeploys the previous version and its database.
@@ -128,6 +132,7 @@ trap 'rm -rf "$stage"' EXIT
 sudo install -m 0755 "$stage/karb-ctl" /usr/local/sbin/karb-ctl
 sudo install -d -m 0755 /usr/local/lib/karb/units
 sudo install -m 0644 "$stage/karb@.service" "$stage/karb-backup@.service" "$stage/karb-backup@.timer" /usr/local/lib/karb/units/
+sudo install -m 0644 "$stage"/karb-home-* /usr/local/lib/karb/units/
 sudo /usr/local/sbin/karb-ctl deploy "$site" "$stage/karb" "$label" "$version"
 REMOTE
   ;;
