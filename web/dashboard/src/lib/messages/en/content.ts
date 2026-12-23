@@ -1,0 +1,36 @@
+/** English twin of routes/content/messages.ts (same shape). */
+export const WEEK = {
+	title: 'Week plan',
+	intro: 'Say which post goes where on each day. Nothing is sent by itself.',
+	previous: 'Previous week',
+	next: 'Next week',
+	thisWeek: 'This week',
+	plan: 'Plan a post',
+	emptyDay: 'Nothing planned',
+	today: 'Today',
+	missed: 'Missed',
+	post: 'Post',
+	channel: 'Where it goes',
+	site: 'Website',
+	bale: 'Bale channel',
+	day: 'Day',
+	save: 'Add to the plan',
+	move: 'Move',
+	moveTitle: 'Move to another day',
+	moveSave: 'Move it',
+	remove: 'Take out of the plan',
+	cancel: 'Cancel',
+	noPosts: 'Write a post first.',
+	newPost: 'New post',
+	noChannel: 'To send to Bale, add the channel first.',
+	setChannel: 'Set up the channel',
+	failed: 'That did not work:',
+	states: {
+		planned: 'Planned',
+		missed: 'Missed',
+		sending: 'Sending',
+		refused: 'The channel refused it',
+		unclear: 'Unclear whether it went',
+		done: 'Published'
+	} as Record<string, string>
+};

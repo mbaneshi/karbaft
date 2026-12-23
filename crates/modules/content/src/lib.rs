@@ -41,6 +41,15 @@ CREATE TABLE IF NOT EXISTS content_publication (
 );
 CREATE UNIQUE INDEX IF NOT EXISTS content_publication_bale
     ON content_publication (post_id) WHERE channel = 'bale';
+CREATE TABLE IF NOT EXISTS content_plan (
+    id TEXT PRIMARY KEY,
+    post_id TEXT NOT NULL,
+    channel TEXT NOT NULL,
+    day TEXT NOT NULL,
+    created_by TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    UNIQUE (post_id, channel)
+);
 ";
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]

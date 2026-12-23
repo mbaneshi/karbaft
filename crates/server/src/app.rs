@@ -794,6 +794,15 @@ async fn build_parts(
     commands.register(karb_core::translation::DeleteTranslation::new(pool.clone()));
     commands.register(karb_core::plans::SavePlan::new(pool.clone()));
     commands.register(karb_core::plans::RefundPurchase::new(pool.clone()));
+    #[cfg(feature = "content")]
+    crate::content_plan::register(
+        &mut commands,
+        crate::content_plan::Parts {
+            pool: pool.clone(),
+            modules: Arc::new(modules.clone()),
+            tz: config.tz(),
+        },
+    );
     let entities = EntityStore::new(pool.clone(), bus.clone());
     let changesets = Changesets::new(entities.clone(), modules.entity("page"))
         .with_settings((*settings).clone());
