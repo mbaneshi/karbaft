@@ -1,5 +1,6 @@
 <script lang="ts">
 	import ChartFrame from './ChartFrame.svelte';
+	import { COMMA } from '$lib/i18n';
 	import { bin, byProvince } from './choropleth';
 	import { formatValue, type ValueFormat } from './format';
 	import { seqColor } from './scale';
@@ -95,7 +96,7 @@
 		const code = (e.target as Element).getAttribute('data-code');
 		active = code ? reach.indexOf(code) : -1;
 	}
-	const top = $derived(ranked.slice(0, 3).map(([c, v]) => `${label(c)} ${fmt(v)}`).join('، '));
+	const top = $derived(ranked.slice(0, 3).map(([c, v]) => `${label(c)} ${fmt(v)}`).join(COMMA));
 </script>
 
 <ChartFrame

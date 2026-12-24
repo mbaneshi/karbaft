@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { getContext, tick } from 'svelte';
+	import { COMMA } from '$lib/i18n';
 	import Button from '$lib/components/Button.svelte';
 	import { faDigits } from '$lib/components/digits';
 	import { UI } from '$lib/messages/ui';
@@ -221,7 +222,7 @@
 						<button type="button" class="line" aria-expanded={open} aria-controls="{line(i)}-body" onclick={() => toggle(i)}>
 							{#if sum.pictures.length}<img src={sum.pictures[0].src} alt="" loading="lazy" />{/if}
 							<span class="what">
-								<span class="names">{name}{sum.names.length ? ` · ${sum.names.slice(0, 3).join('، ')}` : ''}</span>
+								<span class="names">{name}{sum.names.length ? ` · ${sum.names.slice(0, 3).join(COMMA)}` : ''}</span>
 								<span class="words">{sum.words || (sum.names.length ? '' : UI.emptySection)}</span>
 							</span>
 							<span class="mark" aria-hidden="true">{open ? '−' : '+'}</span>

@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { tick, untrack } from 'svelte';
+	import { COMMA } from '$lib/i18n';
 	import Icon from './Icon.svelte';
 	import { faDigits } from './digits';
 	import { type JDate, WEEKDAYS, column, WEEKDAYS_SHORT, formatJLong, fromIso, monthGrid, monthTitle, toIso, today } from './jalaliCalendar';
@@ -96,7 +97,7 @@
 		<p class="title" aria-live="polite">{monthTitle(focused.year, focused.month)}</p>
 		<button type="button" class="kit-icon-btn" aria-label={KIT.nextMonth} onclick={() => shiftMonth(1)}><Icon name="chevron-end" /></button>
 	</div>
-	<table bind:this={grid} role="grid" aria-label="{label}، {monthTitle(focused.year, focused.month)}" {onkeydown}>
+	<table bind:this={grid} role="grid" aria-label="{label}{COMMA}{monthTitle(focused.year, focused.month)}" {onkeydown}>
 		<thead>
 			<tr>
 				{#each WEEKDAYS_SHORT as w, i (i)}<th scope="col" abbr={WEEKDAYS[i]}>{w}</th>{/each}

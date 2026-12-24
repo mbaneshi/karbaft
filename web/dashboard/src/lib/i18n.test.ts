@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { readLocale, resolve } from './i18n';
 
 describe('resolve', () => {
@@ -62,5 +62,19 @@ describe('the language a page starts in', () => {
 	it("is a person's own choice over the site's", () => {
 		expect(readLocale('fa', 'en')).toBe('fa');
 		expect(readLocale('en')).toBe('en');
+	});
+});
+
+describe('the small joins', () => {
+	const at = async (lang: string | null) => {
+		vi.resetModules();
+		if (lang) localStorage.setItem('karb.dashboard.lang', lang);
+		else localStorage.removeItem('karb.dashboard.lang');
+		const m = await import('./i18n');
+		return [m.COMMA, m.spanText('1', '9')];
+	};
+	it('follow the dashboard language', async () => {
+		expect(await at('en')).toEqual([', ', '1 to 9']);
+		expect(await at(null)).toEqual(['، ', 'از 1 تا 9']);
 	});
 });

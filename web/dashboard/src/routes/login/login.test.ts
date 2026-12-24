@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/svelte';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/svelte';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('$app/navigation', () => ({ goto: vi.fn() }));
@@ -81,6 +81,17 @@ describe('login page', () => {
 		expect(await screen.findByText(LOGIN.codeSent)).toBeInTheDocument();
 		await typeCode('۱۲۳۴۵۶');
 		await waitFor(() => expect(api.verifyCode).toHaveBeenCalledWith('09121234567', '123456', undefined));
+	});
+
+	it('sends a number from another country as it was typed, and says so when the site refuses it', async () => {
+		render(Page);
+		await askCode('+351 912 345 678');
+		await waitFor(() => expect(api.requestCode).toHaveBeenLastCalledWith('+351912345678'));
+		cleanup();
+		vi.mocked(api.requestCode).mockRejectedValueOnce(problem('auth.invalid_phone', 422));
+		render(Page);
+		await askCode('02112345678');
+		expect(await screen.findByText(LOGIN.badPhone)).toBeInTheDocument();
 	});
 
 	it('waits 60 seconds before offering to send again', async () => {

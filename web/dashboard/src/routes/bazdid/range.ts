@@ -10,6 +10,7 @@
  * (Asia/Tehran by default), which is the same day for an owner in Iran.
  */
 import { MAX_RANGE_DAYS, type RangeQuery } from '$lib/api/bazdid';
+import { spanText } from '$lib/i18n';
 import { formatJ, CALENDAR, fromIso, toIso, today as jToday, type JDate } from '$lib/components/jalaliCalendar';
 import { CalendarDate } from '@internationalized/date';
 
@@ -84,5 +85,5 @@ export function rangeText(r: { from: string; to: string }): string {
 	const a = fromIso(r.from);
 	const b = fromIso(r.to);
 	if (!a || !b) return '';
-	return r.from === r.to ? formatJ(a) : `از ${formatJ(a)} تا ${formatJ(b)}`;
+	return r.from === r.to ? formatJ(a) : spanText(formatJ(a), formatJ(b));
 }

@@ -530,6 +530,49 @@ async fn the_sample_books_without_a_code_and_promises_no_message() {
     }
 }
 
+/// The visitor of the sample is told "we let you know when it is confirmed",
+/// and is, in Portuguese, when the owner approves.
+#[tokio::test]
+async fn an_approved_booking_is_told_in_portuguese() {
+    let (app, state, _sms, _dir) = site_with(Lang::Pt, false).await;
+    book(&app, "912345678").await;
+    let texts = async || -> Vec<String> {
+        sqlx::query_scalar("SELECT body FROM outbox WHERE recipient = '+351912345678' ORDER BY id")
+            .fetch_all(&state.pool)
+            .await
+            .unwrap()
+    };
+    let before = texts().await;
+    assert_eq!(before.len(), 1, "{before:?}");
+    assert!(before[0].contains("avisamos quando for confirmado"));
+    let id: String = sqlx::query_scalar("SELECT id FROM appointments_booking")
+        .fetch_one(&state.pool)
+        .await
+        .unwrap();
+    let owner = Ctx::system(Actor {
+        sub: "owner".into(),
+        username: "owner".into(),
+        perms: vec!["*:*".into()],
+        kind: ActorKind::Human,
+    });
+    state
+        .commands
+        .run(
+            &owner,
+            "appointment.set_status",
+            json!({"booking": id, "status": "booked"}),
+        )
+        .await
+        .unwrap();
+    let after = texts().await;
+    assert_eq!(after.len(), 2, "{after:?}");
+    let told = after.iter().find(|m| !before.contains(m)).unwrap();
+    assert!(
+        told.starts_with("A sua marcação está feita: ") && told.contains(" às "),
+        "{told}"
+    );
+}
+
 /// One Portuguese number, written three ways, is taken by the request form,
 /// booking, member sign-in and the owner's notification number; the owner then
 /// hears of a booking and of its cancelling in Portuguese.

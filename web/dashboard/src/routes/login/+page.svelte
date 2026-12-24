@@ -8,7 +8,7 @@
 	import { faDigits } from '$lib/components/digits';
 	import { problemMessage } from '$lib/messages';
 	import { LOGIN } from '$lib/messages/login';
-	import { codeDigits, normalizeMobile } from '$lib/phone';
+	import { codeDigits, phoneToSend } from '$lib/phone';
 
 	const tabs = [
 		{ value: 'code', label: LOGIN.codeTab },
@@ -68,7 +68,7 @@
 	async function sendCode(e?: SubmitEvent) {
 		e?.preventDefault();
 		error = '';
-		const p = phone || normalizeMobile(phoneInput);
+		const p = phone || phoneToSend(phoneInput);
 		if (!p) {
 			error = LOGIN.badPhone;
 			return;

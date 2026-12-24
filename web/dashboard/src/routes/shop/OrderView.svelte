@@ -1,5 +1,6 @@
 <script lang="ts">
 	import Write from '$lib/Write.svelte';
+	import { COMMA } from '$lib/i18n';
 	import { onMount } from 'svelte';
 	import { base } from '$app/paths';
 	import { NETWORK_ERROR, Problem } from '$lib/api';
@@ -314,7 +315,7 @@
 					<dl class="buyer">
 						<div><dt>{ORDERS.buyerName}</dt><dd>{text(data.name)}</dd></div>
 						<div><dt>{ORDERS.mobile}</dt><dd><Ltr text={faDigits(text(data.mobile))} /></dd></div>
-						<div><dt>{ORDERS.place}</dt><dd>{[text(data.province), text(data.city)].filter(Boolean).join('، ')}</dd></div>
+						<div><dt>{ORDERS.place}</dt><dd>{[text(data.province), text(data.city)].filter(Boolean).join(COMMA)}</dd></div>
 						<div><dt>{ORDERS.address}</dt><dd class="free">{text(data.address)}</dd></div>
 						{#if text(data.postal_code)}<div><dt>{ORDERS.postalCode}</dt><dd><Ltr text={faDigits(text(data.postal_code))} /></dd></div>{/if}
 						{#if text(data.note)}<div><dt>{ORDERS.note}</dt><dd class="free">{text(data.note)}</dd></div>{/if}

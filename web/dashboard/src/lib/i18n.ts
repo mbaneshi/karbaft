@@ -34,6 +34,12 @@ export const LOCALE: Locale = readLocale(
 /** `ltr` for English, `rtl` for Persian. */
 export const DIR: 'ltr' | 'rtl' = LOCALE === 'en' ? 'ltr' : 'rtl';
 
+/** Between two things in a row: a day and an hour, the names in a list. */
+export const COMMA = LOCALE === 'en' ? ', ' : '، ';
+
+/** "3 Dec to 9 Dec", in the reader's language. */
+export const spanText = (from: string, to: string): string => (LOCALE === 'en' ? `${from} to ${to}` : `از ${from} تا ${to}`);
+
 /** Remember a language and reload so every message file resolves again. */
 export function setLocale(next: Locale): void {
 	try {

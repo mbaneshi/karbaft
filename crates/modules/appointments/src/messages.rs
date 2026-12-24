@@ -112,6 +112,15 @@ pub(crate) fn low_slots_pt(free: u32, days: u32) -> String {
     pt::low_slots(free, days)
 }
 
+/// "Your appointment is made", in the site's language.
+pub(crate) fn booked_body(f: &Facts, url: Option<&str>) -> String {
+    if f.pt {
+        pt::booked(f, url)
+    } else {
+        booked_sms(&f.service, &f.day, &f.time, &f.code, url)
+    }
+}
+
 fn other(e: impl Into<anyhow::Error>) -> CommandError {
     CommandError::Other(e.into())
 }
@@ -252,10 +261,8 @@ pub(crate) async fn queue_booked(
             } else {
                 rescheduled_sms(&f.day, &f.time, &f.code)
             }
-        } else if f.pt {
-            pt::booked(&f, cancel_url)
         } else {
-            booked_sms(&f.service, &f.day, &f.time, &f.code, cancel_url)
+            booked_body(&f, cancel_url)
         };
         to_patient(tx, ctx, &f, &body).await?;
     }
