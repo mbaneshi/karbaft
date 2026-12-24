@@ -52,7 +52,7 @@ export const entry: CatalogEntry = {
 	],
 	data: {
 		shape: 'records',
-		fields: 'steps: { key: name | contact | logo | privacy | bale | first_post | sample_text | booking_hours, done, review, href, skippable, places? }[]',
+		fields: 'steps: { key: name | contact | logo | privacy | bale | first_post | sample_text | booking_hours | delivery, done, review, href, skippable, places? }[]',
 		source: 'onboarding.Onboarding'
 	},
 	phone: 'One column: the step text takes the row and its buttons wrap under it; every control keeps the touch size.',

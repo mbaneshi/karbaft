@@ -7,6 +7,7 @@
 //! request) need `agent::answer`, which the kernel does not export. The
 //! server keeps those turns on the kernel's path.
 
+mod document;
 mod history;
 mod prompt;
 mod replay;
@@ -22,6 +23,7 @@ use karb_core::entity::{EntityDef, EntityStore};
 use karb_core::settings::SettingsStore;
 use std::sync::Arc;
 
+pub use document::{MAX_DOCUMENT_CHARS, TurnDocument};
 pub use prompt::{CAPPED_REPLY, STOPPED_REPLY};
 pub use turn::{Assistant, AssistantEngine, ChatError, TurnOutcome};
 

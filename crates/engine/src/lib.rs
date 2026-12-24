@@ -24,8 +24,8 @@ pub use approval::{
     ApprovalError, ApprovalStore, EngineGuard, PendingApproval, register_approval_commands,
 };
 pub use assistant::{
-    ASSISTANT_ROLE, Assistant, AssistantDeps, AssistantEngine, ChatError, MAX_MODEL_CALLS,
-    TurnOutcome, assistant_role,
+    ASSISTANT_ROLE, Assistant, AssistantDeps, AssistantEngine, ChatError, MAX_DOCUMENT_CHARS,
+    MAX_MODEL_CALLS, TurnDocument, TurnOutcome, assistant_role,
 };
 pub use budget::{BudgetDecision, BudgetGuard, BudgetScope};
 pub use commands::{Workflows, register_engine_commands};

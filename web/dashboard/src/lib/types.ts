@@ -245,6 +245,8 @@ export interface ChangesetView {
 	/** Pieces it would save (UI primitives stage 5c-2), with their versions. */
 	pieces?: { type: string; version: number; label: string }[];
 	stale: boolean;
+	/** An attached file had a part in it. */
+	from_file?: boolean;
 }
 
 /** One line of `GET /v1/agent/conversations`; `updated_at` is the last message's time. */
@@ -267,6 +269,8 @@ export interface ChatContext {
 	id: string;
 }
 
+export type DocumentNote = 'picture_pages' | 'picture_text' | 'headers_footers' | 'footnotes' | 'comments' | 'hidden_sheets' | 'hidden_rows';
+
 export interface ChatReply {
 	conversation_id: string;
 	reply: string;
@@ -275,6 +279,15 @@ export interface ChatReply {
 	proposal_ids?: string[];
 	/** The reply's view, when the turn asked for views and the assistant showed one. */
 	view?: ViewNode | null;
+	/** How much of an attached document the turn carried. */
+	document?: {
+		truncated: boolean;
+		chars: number;
+		pages_read: number | null;
+		pages_total: number | null;
+		/** What was left out, or read though the file hides it. */
+		notes?: { kind: DocumentNote; count?: number }[];
+	};
 }
 
 /** `GET /v1/wallet`: amounts are integer rials. */

@@ -69,6 +69,10 @@ impl FleetStore for SqliteFleetStore {
         .bind(json)
         .execute(&self.pool)
         .await?;
+        // The report is stored either way: metering never silences a host.
+        if let Err(e) = crate::usage::record(&self.pool, host_id, at, report).await {
+            tracing::warn!(host = %host_id, error = %e, "fleet usage not counted");
+        }
         Ok(())
     }
 
@@ -134,13 +138,16 @@ pub struct RequestRow {
 }
 
 /// Every request whose host job is in flight (`accepted`, `provisioning`,
-/// `suspending`, `resuming`), oldest change first. A row that does not
+/// `suspending`, `resuming`, `connecting`) or whose domain's certificate is
+/// still awaited, oldest change first. A row that does not
 /// parse (edited by hand into a wrong shape) is skipped, never half-read.
 pub async fn active_requests(pool: &SqlitePool) -> anyhow::Result<Vec<RequestRow>> {
     let rows: Vec<(String, i64, String)> = sqlx::query_as(
         "SELECT id, version, data FROM fleet_fleet_site_request
          WHERE json_extract(data, '$.state')
-               IN ('accepted', 'provisioning', 'suspending', 'resuming')
+               IN ('accepted', 'provisioning', 'suspending', 'resuming', 'connecting')
+            OR (json_extract(data, '$.state') = 'ready'
+                AND json_extract(data, '$.certificate') = 'waiting')
          ORDER BY updated_at, id",
     )
     .fetch_all(pool)

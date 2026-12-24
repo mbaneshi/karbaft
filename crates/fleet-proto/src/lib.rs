@@ -12,10 +12,11 @@ pub use outbound::{
 };
 pub use sign::{PublicKey, SignedHeaders, SigningKey, new_nonce, string_to_sign, verify};
 pub use types::{
-    Capabilities, ClientDetails, DETAIL_KEYS, JobAccepted, JobState, MAX_FREE_TEXT, MAX_VARS_BYTES,
-    OffsiteStatus, Pong, ProvisionRequest, SideEffect, SiteJobRequest, SiteStatus, StatusReport,
-    VerbInfo, valid_colour, valid_detail, valid_job_id, valid_look, valid_pack, valid_release,
-    valid_site, vars_file,
+    Capabilities, ClientDetails, DETAIL_KEYS, JobAccepted, JobState, MAX_FREE_TEXT, MAX_REASON,
+    MAX_VARS_BYTES, OffsiteStatus, Pong, ProvisionRequest, SetHostRequest, SideEffect, SiteCare,
+    SiteJobRequest, SiteStatus, SiteUsage, StatusReport, VerbInfo, clean_reason, valid_colour,
+    valid_detail, valid_host, valid_job_id, valid_look, valid_pack, valid_release, valid_site,
+    vars_file,
 };
 
 /// Protocol version string carried in reports and the signing string prefix.

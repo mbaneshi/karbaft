@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('$lib/api/fleet', async (orig) => {
 	const real = await orig<typeof import('$lib/api/fleet')>();
-	return { ...real, fleetStatus: vi.fn() };
+	return { ...real, fleetStatus: vi.fn(), siteUsageDays: vi.fn() };
 });
 vi.mock('$lib/api/entities', () => ({ listEntities: vi.fn(), createEntity: vi.fn() }));
 
@@ -167,7 +167,12 @@ describe('badge tones and edge cases', () => {
 		set([host()]);
 		render(Page);
 		await screen.findByText('shop.example.ir');
-		expect(notReadyBadge()!.classList.contains('danger')).toBe(true);
+		// The first word says a person is needed; "not ready" moves to the small line.
+		const first = screen.getAllByTestId('site-state')[0];
+		expect(first.textContent?.trim()).toBe(FLEET.needsPerson);
+		expect(first.querySelector('.badge')!.classList.contains('danger')).toBe(true);
+		expect(notReadyBadge()).toBeUndefined();
+		expect(first.parentElement!.textContent).toContain(FLEET.notReady);
 	});
 
 	it('the same site under a failing host is not danger', async () => {
@@ -306,5 +311,96 @@ describe('site list: links, registry, status', () => {
 		render(Page);
 		await screen.findAllByText(FLEET.statusUnknown);
 		expect(screen.getAllByText(FLEET.statusUp)[0].classList.contains('success')).toBe(false);
+	});
+});
+
+describe('what a site uses', () => {
+	const day: api.SiteDay = {
+		day: '2026-12-11',
+		memory_bytes: 10 * 1024 ** 2,
+		memory_most_bytes: 20 * 1024 ** 2,
+		memory_peak_bytes: 64 * 1024 ** 2,
+		memory_high_bytes: 64 * 1024 ** 2,
+		slowed: 3,
+		cpu_used_nsec: 90e9,
+		restarts: 0,
+		data_bytes: 1024 ** 3,
+		database_bytes: 1024 ** 2,
+		warnings: ['memory_slowed']
+	};
+
+	it('says not reported for a host that sends no usage', async () => {
+		set([host()]);
+		render(Page);
+		await screen.findByText('clinic.example.ir');
+		expect(screen.getAllByTestId('no-usage')).toHaveLength(2);
+		expect(screen.queryByTestId('usage')).not.toBeInTheDocument();
+	});
+
+	it('shows the numbers, a plain warning, and the month on request', async () => {
+		const h = host({ today: { clinic: day } });
+		h.report!.sites[0].usage = { memory_bytes: 10 * 1024 ** 2, memory_high_bytes: 64 * 1024 ** 2 };
+		set([h]);
+		vi.mocked(api.siteUsageDays).mockResolvedValue({ days: [day] });
+		render(Page);
+		const use = await screen.findByTestId('usage');
+		expect(use).toHaveTextContent(FLEET.use.warnings.memory_slowed);
+		// A number the host did not send is a dash, not zero.
+		expect(use).toHaveTextContent(`${FLEET.use.disk}: ${FLEET.none}`);
+		await fireEvent.click(screen.getByRole('button', { name: FLEET.use.month }));
+		expect(await screen.findByTestId('days')).toBeInTheDocument();
+		expect(api.siteUsageDays).toHaveBeenCalledWith('arvan-1', 'clinic');
+	});
+
+	it('puts the site that needs a person first, and says why', async () => {
+		const h = host();
+		const [clinic, shop] = h.report!.sites;
+		h.report!.sites = [
+			{ ...clinic, newest_backup_at: ago(90), care: { backup_timer: true, restored_at: ago(90) } },
+			{ ...shop, ready: true, newest_backup_at: ago(90), care: { backup_timer: false } }
+		];
+		reg([{ ...CLINIC, data: { ...CLINIC.data, domain_expires_on: '2000-01-01' } }]);
+		set([h]);
+		render(Page);
+		await screen.findByTestId('care-domain_ending');
+		expect(screen.getByTestId('care-no_backup_timer').textContent).toContain('زمان‌بند پشتیبان ندارد');
+		const names = screen.getAllByText(/^(clinic|shop)\.example\.ir$/).map((e) => e.textContent);
+		expect(names).toHaveLength(2);
+	});
+
+	it('says nothing about care for a host that has gone silent', async () => {
+		const h = host({ ok: false, error: 'unreachable' });
+		h.report!.sites[0].care = { backup_timer: false };
+		set([h]);
+		render(Page);
+		await screen.findByText('clinic.example.ir');
+		expect(screen.queryByTestId('care-no_backup_timer')).toBeNull();
+	});
+
+	it('leads with the worst word, yellow for a site worth a look, green otherwise', async () => {
+		const h = host();
+		const [clinic, shop] = h.report!.sites;
+		h.report!.sites = [
+			{ ...clinic, care: { errors_24h: 3, restored_at: ago(90) } },
+			{ ...shop, ready: true, newest_backup_at: ago(90), care: { restored_at: ago(90) } }
+		];
+		set([h]);
+		render(Page);
+		await screen.findByText('clinic.example.ir');
+		expect(screen.getAllByTestId('site-state').map((e) => e.textContent?.trim())).toEqual([FLEET.needsLook, FLEET.statusUp]);
+	});
+
+	it("names the customer beside the site, from the record's business", async () => {
+		reg([]);
+		vi.mocked(ents.listEntities).mockImplementation((async (type: string) => ({
+			items:
+				type === 'crm_business'
+					? [{ id: 'b1', version: 1, data: { name: 'کلینیک نمونه' } }]
+					: [{ ...CLINIC, version: 1, data: { ...CLINIC.data, business_id: 'b1' } }],
+			next: null
+		})) as never);
+		set([host()]);
+		render(Page);
+		expect((await screen.findByTestId('client')).textContent).toBe('کلینیک نمونه');
 	});
 });

@@ -275,6 +275,8 @@ async fn reads_are_not_checked() {
 /// and notes each once; sends nothing.
 /// `lead.followup.check`: a read; answers only whether a lead still waits for
 /// a follow-up, with nothing about the person, and refuses a visitor.
+/// `shop_order.waiting`: a read of three whole numbers; names no order and
+/// no buyer.
 fn agent_auto_allowed(name: &str) -> bool {
     name.ends_with(".intake")
         || name == "appointment.find_slots"
@@ -282,6 +284,7 @@ fn agent_auto_allowed(name: &str) -> bool {
         || name == "appointment.upcoming"
         || name == "knowledge.search"
         || name == "lead.followup.check"
+        || name == "shop_order.waiting"
         || OUTREACH_AUTO.contains(&name)
 }
 
@@ -599,6 +602,28 @@ const REVIEWED_PUBLIC_PAGES: &[(&str, &str, Option<&str>, bool)] = &[
         Some("shop_request"),
         cfg!(feature = "shop"),
     ),
+    // The cart in the address, priced from published products: no personal data.
+    ("shop", "/cart", None, cfg!(feature = "shop")),
+    // The order summary and its form; the same published products, a new
+    // one-time token and the ways to pay and deliver.
+    ("shop", "/checkout", None, cfg!(feature = "shop")),
+    // The form's own address; it shows nothing of any order. `shop_order.intake`
+    // takes every price from the catalogue.
+    (
+        "shop",
+        "/checkout/{key}/{items}",
+        Some("shop_order"),
+        cfg!(feature = "shop"),
+    ),
+    // One order, found only by its 192-bit token (stored as a hash): number, state, lines,
+    // totals, the store's card and the mobile masked; no name, no address.
+    // A post records a payment claim for that order only.
+    (
+        "shop",
+        "/orders/{token}",
+        Some("shop_payment_claim"),
+        cfg!(feature = "shop"),
+    ),
     // The licence list: reference data imported by the operator; no visitor input.
     ("licenses", "/licenses", None, cfg!(feature = "licenses")),
     // One licence by id; read-only, no form, nothing a visitor can write.
@@ -661,14 +686,21 @@ async fn module_public_pages_are_reviewed() {
 /// added here with a reason.
 const REVIEWED_PUBLIC_SOURCES: &[(&str, &str, &str, &[&str], bool)] = &[
     // Active services, bookable online or not (the section offers no booking):
-    // name, duration and the owner's price text, then price and duration as
-    // text made from them. The online payment amount stays private.
+    // name, the owner's own words about it, duration and price text, then price
+    // and duration as text made from them. The online payment amount stays private.
     // A service is the business's own offer; it holds nothing about a person.
     (
         "appointments",
         "appointments.services",
         "service",
-        &["name", "duration_min", "price_text", "price", "duration"],
+        &[
+            "name",
+            "description",
+            "duration_min",
+            "price_text",
+            "price",
+            "duration",
+        ],
         cfg!(feature = "appointments"),
     ),
     // Published products of published categories; the same fields /products shows,

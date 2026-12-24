@@ -1,6 +1,7 @@
 # CI runner (optional, faster CI)
 
-CI runs on GitHub's shared `ubuntu-latest` machines (4 CPUs). `rust` was one 17-minute job
+CI runs on GitHub's shared `ubuntu-latest` machines. The repository is private since
+2026-12-23, so their minutes count against the plan's monthly quota. `rust` was one 17-minute job
 that compiled from a half-warm cache. A runner of our own keeps its build folders between
 runs, so later runs recompile only what changed. It is **optional and switchable**: the heavy
 jobs (`web`, `rust`, `dashboard-e2e`, `site-e2e`) read the repository variable `CI_RUNNER`.
@@ -15,7 +16,7 @@ A pull request **from a fork never reaches our runner**: the workflow falls back
 
 ## Security (read before registering)
 
-The repository is public and a runner executes whatever a workflow says.
+A runner executes whatever a workflow says, so whoever can push a branch here can run code on it.
 - Only branches of this repository run on it (the fork rule above). Our own agents and
   Dependabot push such branches; treat anything they push as code that runs on the host.
 - Host: `ubu` (the lab server). **Never register a runner on a machine that holds personal

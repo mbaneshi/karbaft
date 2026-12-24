@@ -111,10 +111,18 @@ fn allowed(state: &AppState, user: &Actor, perm: &str) -> bool {
     matches!(state.policy.check(user, perm), Decision::Allow)
 }
 
-/// The wallet's price list and ledger are for someone who may see prices.
-/// The query box (`data:query`) has its own permission.
-fn may_open(state: &AppState, user: &Actor, table: &str) -> bool {
-    !matches!(table, "wallet_price_list" | "ledger_entry") || allowed(state, user, "wallet:read")
+/// Opens the tables that belong to no record type.
+const PERM_TABLES: &str = "data:read";
+
+/// Who may open a table: the wallet's price list and ledger are for someone
+/// who may see prices; a record type's table follows the type (checked beside
+/// this); every other table asks for `data:read`. The query box
+/// (`data:query`) has its own permission.
+fn may_open(state: &AppState, user: &Actor, table: &str, of_a_record_type: bool) -> bool {
+    if matches!(table, "wallet_price_list" | "ledger_entry") {
+        return allowed(state, user, "wallet:read");
+    }
+    of_a_record_type || allowed(state, user, PERM_TABLES)
 }
 
 /// The table, or 404; an entity table also needs `<type>:read`.
@@ -128,7 +136,7 @@ async fn spec_for(state: &AppState, user: &Actor, table: &str) -> Result<TableSp
     {
         return Err(Problem::forbidden());
     }
-    if !may_open(state, user, &spec.name) {
+    if !may_open(state, user, &spec.name, spec.entity.is_some()) {
         return Err(Problem::forbidden());
     }
     Ok(spec)
@@ -162,7 +170,7 @@ pub(crate) async fn readable_tables(state: &AppState, user: &Actor) -> Result<Ve
     let tables = specs
         .iter()
         .filter(|s| {
-            may_open(state, user, &s.name)
+            may_open(state, user, &s.name, s.entity.is_some())
                 && s.entity
                     .as_ref()
                     .is_none_or(|d| allowed(state, user, &format!("{}:read", d.type_)))

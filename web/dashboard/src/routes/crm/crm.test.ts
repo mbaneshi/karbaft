@@ -5,7 +5,7 @@ vi.mock('$app/navigation', () => ({ goto: vi.fn() }));
 vi.mock('$lib/api/modules', () => ({ modules: vi.fn() }));
 vi.mock('$lib/api/entities', async (orig) => {
 	const real = await orig<typeof import('$lib/api/entities')>();
-	return { ...real, listEntities: vi.fn() };
+	return { ...real, listEntities: vi.fn(), updateEntity: vi.fn() };
 });
 
 import * as entities from '$lib/api/entities';
@@ -226,6 +226,41 @@ describe('pipeline and follow-ups', () => {
 		render(FollowUps);
 		const link = await screen.findByRole('link', { name: CRM.hasOpenDraft });
 		expect(link.getAttribute('href')).toContain('/crm/queue');
+		vi.useRealTimers();
+	});
+
+	it('one list holds due tasks and follow-ups, and a task is marked done', async () => {
+		vi.useFakeTimers({ toFake: ['Date'] });
+		vi.setSystemTime(now);
+		vi.mocked(mods.modules).mockResolvedValue([
+			{ id: 'crm', enabled: true, entities: [{ type: 'crm_opportunity', schema: { properties: {} } }] },
+			{ id: 'work', enabled: true, entities: [] }
+		] as unknown as ModuleInfo[]);
+		const task = (id: string, title: string, due: string, extra = {}) => ({
+			id,
+			version: 3,
+			data: { title, due, state: 'open', ...extra }
+		});
+		vi.mocked(entities.listEntities).mockImplementation((async (t: string) => ({
+			items:
+				t === 'work_task'
+					? [
+							task('t1', 'تأیید ۲ نوبت فردا', '2026-12-09', { about: 'bookings', about_id: '2026-12-10' }),
+							task('t2', 'بعداً', '2026-12-30')
+						]
+					: [{ id: 'o1', version: 1, data: { title: 'سایت کلینیک', stage: 'demo', next_follow_up: '2026-12-09T06:00:00.000Z' } }],
+			next: null,
+			ref_titles: {}
+		})) as never);
+		const update = vi.mocked(entities.updateEntity).mockResolvedValue({ version: 4 });
+		render(FollowUps);
+		const link = await screen.findByRole('link', { name: 'تأیید ۲ نوبت فردا' });
+		expect(link.getAttribute('href')).toContain('/appointments?date=2026-12-10');
+		expect(await screen.findByRole('link', { name: 'سایت کلینیک' })).toBeInTheDocument();
+		expect(screen.queryByText('بعداً')).toBeNull();
+		await fireEvent.click(screen.getByRole('button', { name: /انجام شد/ }));
+		expect(update).toHaveBeenCalledWith('work_task', 't1', expect.objectContaining({ state: 'done' }), 3);
+		await waitFor(() => expect(screen.queryByText('تأیید ۲ نوبت فردا')).toBeNull());
 		vi.useRealTimers();
 	});
 

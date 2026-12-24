@@ -2,8 +2,13 @@
 //! A caller that can draw a view under a reply says so (`views`): its turn
 //! is offered the view tools, and the reply and the history carry the
 //! checked tree (UI primitives stage 6b-3).
+//! A turn may carry one stored document: its text is read in a child process,
+//! put in that turn only, and needs the site's engine switch.
 
-use crate::{api::auth::CurrentUser, app::AppState, problem::Problem, public::load_page_by_id};
+use crate::{
+    api::auth::CurrentUser, app::AppState, problem::Problem, public::load_page_by_id,
+    storage::problem as storage_problem,
+};
 use axum::{
     Json, Router,
     extract::{Path, State},
@@ -16,8 +21,10 @@ use karb_core::{
     capability::Message,
     ctx::Ctx,
     policy::Decision,
+    storage::{SITE_SUBJECT, Scope},
 };
-use karb_engine::{ChatError, TurnOutcome};
+use karb_docs::{Limits, Note, Refusal, sandbox::Sandbox};
+use karb_engine::{ChatError, MAX_DOCUMENT_CHARS, TurnDocument, TurnOutcome};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
@@ -66,6 +73,9 @@ struct ChatIn {
     /// The caller can draw a view under the reply (the assistant screen).
     #[serde(default)]
     views: bool,
+    /// A stored file, by id, whose text goes into this turn.
+    #[serde(default)]
+    document: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -116,6 +126,112 @@ fn shown_content(content: &str) -> &str {
 
 const MAX_TEXT: usize = 2000;
 
+/// Whether this person can be offered a document to attach: the engine's
+/// switch is on, and they may upload and read files.
+pub(crate) async fn documents_offered(state: &AppState, user: &Actor) -> bool {
+    let may = |perm| matches!(state.policy.check(user, perm), Decision::Allow);
+    may("storage:read")
+        && may("storage:write")
+        && state.assistant.documents_on().await.unwrap_or(false)
+}
+
+/// The text of the site's own stored file `id`, for a person with
+/// `storage:read`; never a visitor's or a member's file. The switch and the
+/// right are asked first, so a refused turn reads no file.
+async fn attached(
+    state: &AppState,
+    user: &Actor,
+    id: &str,
+) -> Result<(TurnDocument, Vec<Note>), Problem> {
+    if !state
+        .assistant
+        .documents_on()
+        .await
+        .map_err(|e| Problem::internal(&e))?
+    {
+        return Err(Problem::new(
+            StatusCode::CONFLICT,
+            "agent.documents_off",
+            "this site's assistant does not take documents",
+        ));
+    }
+    match state.policy.check(user, "storage:read") {
+        Decision::Allow => {}
+        Decision::Deny { .. } => return Err(Problem::forbidden()),
+    }
+    let limits = Limits {
+        max_output_chars: MAX_DOCUMENT_CHARS,
+        ..Limits::default()
+    };
+    // The reading place comes before the file: no more files are held in
+    // memory than are being read.
+    let readers = *state.readers.get_or_init(Sandbox::this_program);
+    let place = readers.place().map_err(refused)?;
+    let most = limits.max_input_bytes.min(place.max_input_bytes()) as u64;
+    let kept = state
+        .files
+        .storage
+        .get(id, Scope::Subject(SITE_SUBJECT))
+        .await
+        .map_err(storage_problem)?;
+    if kept.size_bytes.is_some_and(|n| n > most) {
+        return Err(refused(Refusal::TooLarge));
+    }
+    let (file, bytes) = state
+        .files
+        .storage
+        .read(id, Scope::Subject(SITE_SUBJECT), most)
+        .await
+        .map_err(storage_problem)?;
+    let name = file.filename.clone();
+    let read = tokio::task::spawn_blocking(move || place.read(&bytes, &name, &limits))
+        .await
+        .map_err(|e| Problem::internal(&e.into()))?
+        .map_err(refused)?;
+    let document = TurnDocument::new(
+        &file.id,
+        &file.filename,
+        &read.text,
+        read.truncated,
+        read.pages.map(|p| (p.read, p.total)),
+    )
+    .with_notes(read.notes.iter().map(ToString::to_string).collect());
+    Ok((document, read.notes))
+}
+
+/// A note as the dashboard names it, which has its own words per language.
+fn note_json(note: &Note) -> Value {
+    match note {
+        Note::PicturePages(count) => json!({"kind": "picture_pages", "count": count}),
+        Note::PictureText => json!({"kind": "picture_text"}),
+        Note::HeadersFooters => json!({"kind": "headers_footers"}),
+        Note::Footnotes => json!({"kind": "footnotes"}),
+        Note::Comments => json!({"kind": "comments"}),
+        Note::HiddenSheets => json!({"kind": "hidden_sheets"}),
+        Note::HiddenRows => json!({"kind": "hidden_rows"}),
+    }
+}
+
+/// Why a file gave no text, as a code of its own and a fixed sentence.
+fn refused(why: Refusal) -> Problem {
+    let code = match why {
+        Refusal::TooLarge => "document.too_large",
+        Refusal::UnpacksTooLarge => "document.unpacks_too_large",
+        Refusal::TooSlow => "document.too_slow",
+        Refusal::Protected => "document.protected",
+        Refusal::NoTextLayer => "document.no_text",
+        Refusal::Unreadable => "document.unreadable",
+        Refusal::Unsupported => "document.unsupported",
+        Refusal::Busy => "document.busy",
+        Refusal::NoRoom => "document.no_room",
+    };
+    let status = match why {
+        Refusal::Busy | Refusal::NoRoom => StatusCode::TOO_MANY_REQUESTS,
+        _ => StatusCode::UNPROCESSABLE_ENTITY,
+    };
+    Problem::new(status, code, why.to_string())
+}
+
 /// One agent turn as the agent of the signed-in person.
 async fn chat(
     State(state): State<AppState>,
@@ -139,8 +255,38 @@ async fn chat(
     // The view tools go to a caller that can draw a view and is not editing
     // a page. A table a view may list is one this person may open: the same
     // list `GET /v1/daftar/tables` gives them, the records' tables of it.
+    let document = match &input.document {
+        Some(id) => Some(attached(&state, &user, id).await?),
+        None => None,
+    };
+    let after_document = match &input.conversation_id {
+        Some(id) => state
+            .assistant
+            .had_document(&user.sub, id)
+            .await
+            .map_err(|e| Problem::internal(&e))?,
+        None => false,
+    };
+    // Such a conversation continues on the engine only, which files what it
+    // proposes as untrusted.
+    if after_document
+        && !state
+            .assistant
+            .on()
+            .await
+            .map_err(|e| Problem::internal(&e))?
+    {
+        return Err(Problem::new(
+            StatusCode::CONFLICT,
+            "agent.conversation_needs_engine",
+            "this conversation had a document; start a new one",
+        ));
+    }
+    // A document turn, and each one after it, is the engine's, which has no
+    // view tools.
+    let engine_only = document.is_some() || after_document;
     let mut options = agent::TurnOptions::default();
-    if input.views && input.context.is_none() {
+    if input.views && input.context.is_none() && !engine_only {
         let tables = super::daftar::readable_tables(&state, &user).await?;
         let choices = tables
             .into_iter()
@@ -157,23 +303,43 @@ async fn chat(
         None => input.text,
     };
     let id = input.conversation_id.as_deref();
-    if state
-        .assistant
-        .on()
-        .await
-        .map_err(|e| Problem::internal(&e))?
+    // Such a turn never falls back to the kernel's path, even when the
+    // switch is turned off while it is being set up.
+    if engine_only
+        || state
+            .assistant
+            .on()
+            .await
+            .map_err(|e| Problem::internal(&e))?
     {
         // A turn that can draw a view stays on the kernel's path: the view
         // tools are not the engine's yet. The kill switches still stop it.
         if options.views.is_none() {
-            let out = engine_turn(&state, user, input.conversation_id, text).await?;
-            return Ok(Json(json!({
+            let read = document.as_ref().map(|(d, notes)| {
+                let pages = d.pages();
+                json!({"truncated": d.truncated(), "chars": d.chars(),
+                       "pages_read": pages.map(|p| p.0), "pages_total": pages.map(|p| p.1),
+                       "notes": notes.iter().map(note_json).collect::<Vec<_>>()})
+            });
+            let out = engine_turn(
+                &state,
+                user,
+                input.conversation_id,
+                text,
+                document.map(|d| d.0),
+            )
+            .await?;
+            let mut body = json!({
                 "conversation_id": out.conversation_id,
                 "reply": out.reply,
                 "changeset_id": out.changeset_id,
                 "proposal_ids": out.proposal_ids,
                 "view": null,
-            })));
+            });
+            if let Some(read) = read {
+                body["document"] = read;
+            }
+            return Ok(Json(body));
         }
         if state
             .assistant
@@ -208,12 +374,15 @@ async fn engine_turn(
     user: Actor,
     conversation_id: Option<String>,
     text: String,
+    document: Option<TurnDocument>,
 ) -> Result<TurnOutcome, Problem> {
     let assistant = state.assistant.clone();
     let turn = tokio::spawn(async move {
-        assistant
-            .chat(&user, conversation_id.as_deref(), &text)
-            .await
+        let id = conversation_id.as_deref();
+        match document {
+            Some(d) => assistant.chat_with_document(&user, id, &text, d).await,
+            None => assistant.chat(&user, id, &text).await,
+        }
     });
     match turn.await {
         Ok(result) => Ok(result?),

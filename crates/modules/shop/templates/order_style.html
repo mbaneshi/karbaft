@@ -1,0 +1,40 @@
+{#- The styles of the cart, checkout and order pages (module shop). Logical properties and theme tokens only, one column on a phone. -#}
+<style>
+.shop-order { display: grid; gap: var(--space-gap-stack); max-inline-size: 40rem; margin-inline: auto; }
+.shop-order :is(h1, h2, p) { margin: 0; }
+.shop-pay { display: grid; gap: var(--space-gap-stack); }
+.shop-lines { display: grid; gap: var(--space-gap-inline); }
+.shop-line { display: grid; grid-template-columns: 4.5rem minmax(0, 1fr); gap: var(--space-gap-inline); align-items: start; padding: var(--space-gap-inline); }
+.shop-line-text { display: grid; gap: var(--space-gap-inline); min-inline-size: 0; }
+.shop-line-text a { overflow-wrap: anywhere; }
+.shop-line-row { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: var(--space-gap-inline); }
+.shop-qty { display: inline-flex; align-items: center; gap: var(--space-gap-inline); }
+.shop-qty a, .shop-remove { display: inline-grid; place-items: center; min-inline-size: var(--size-touch); min-block-size: var(--size-touch); }
+.shop-qty a { border: 1px solid var(--color-border-strong); border-radius: var(--radius-control); text-decoration: none; font-weight: 700; }
+.shop-line-off { color: var(--color-text-muted); }
+.shop-line-item { padding: var(--space-gap-inline); }
+.shop-sums { display: grid; gap: var(--space-gap-inline); margin: 0; }
+.shop-sums > div { display: flex; justify-content: space-between; gap: var(--space-gap-stack); }
+.shop-sums :is(dt, dd) { margin: 0; }
+.shop-sums dd { white-space: nowrap; }
+.shop-sums .shop-total { font-size: var(--font-size-lg); font-weight: 700; border-block-start: 1px solid var(--color-border-default); padding-block-start: var(--space-gap-inline); }
+.shop-choices { display: grid; gap: var(--space-gap-inline); }
+.shop-choice, .shop-checkout label.shop-choice { display: flex; flex-direction: row; gap: var(--space-gap-inline); align-items: center; min-block-size: var(--size-touch); padding: var(--space-gap-inline); border: 1px solid var(--color-border-strong); border-radius: var(--radius-control); }
+a.shop-choice { color: var(--color-text-default); text-decoration: none; }
+a.shop-choice[aria-current="true"] { border-color: var(--color-accent-default); background: var(--color-surface-sunken); font-weight: 700; }
+.shop-choice > span { display: flex; flex: 1; flex-wrap: wrap; justify-content: space-between; gap: 0 var(--space-gap-stack); min-inline-size: 0; }
+.shop-choice input { inline-size: var(--font-size-lg); block-size: var(--font-size-lg); margin: 0; flex: none; accent-color: var(--color-accent-default); }
+.shop-checkout { display: grid; gap: var(--space-gap-stack); }
+.shop-checkout fieldset { display: grid; gap: var(--space-gap-inline); margin: 0; padding: 0; border: 0; min-inline-size: 0; }
+.shop-checkout legend { font-weight: 700; padding: 0; margin-block-end: var(--space-gap-inline); }
+.shop-checkout label:not(.shop-choice) { display: grid; gap: var(--space-gap-inline); min-inline-size: 0; }
+.shop-checkout :is(input[type="text"], input[type="tel"], select, textarea) { font: inherit; inline-size: 100%; min-block-size: var(--size-touch); padding: var(--space-gap-inline); color: var(--color-text-default); background: var(--color-surface-raised); border: 1px solid var(--color-border-strong); border-radius: var(--radius-control); }
+.shop-checkout details { display: grid; gap: var(--space-gap-inline); }
+.shop-checkout summary { display: flex; align-items: center; min-block-size: var(--size-touch); cursor: pointer; text-decoration: underline; }
+.shop-checkout details > label { margin-block-start: var(--space-gap-inline); }
+.shop-choices .note { margin-block-start: var(--space-gap-inline); }
+.shop-submit { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-gap-inline); }
+.shop-placed { display: grid; gap: var(--space-gap-inline); padding: var(--space-gap-stack); }
+.shop-card-number { font-size: var(--font-size-xl); font-weight: 700; letter-spacing: 0.05em; overflow-wrap: anywhere; }
+.shop-link { overflow-wrap: anywhere; }
+</style>

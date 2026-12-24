@@ -39,7 +39,7 @@ pub fn routes() -> Router<AppState> {
     Router::new().route("/d/{tag}", get(open))
 }
 
-fn is_preview(user_agent: &str) -> bool {
+pub(crate) fn is_preview(user_agent: &str) -> bool {
     let ua = user_agent.to_ascii_lowercase();
     PREVIEW_AGENTS.iter().any(|p| ua.contains(p))
 }

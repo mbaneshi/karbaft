@@ -144,6 +144,7 @@
 
 <PageHeader title={CRM.pipeline} description={CRM.pipelineIntro}>
 	{#snippet actions()}
+		<Button onclick={() => goto(`${base}/crm/notice`)}>{CRM.noticeMenu}</Button>
 		<Button icon="table" onclick={() => goto(`${base}/crm/import`)}>{CRM.importAction}</Button>
 		<Button variant="primary" icon="plus" onclick={() => goto(`${base}/e/crm_opportunity/new`)}>{CRM.newOpportunity}</Button>
 	{/snippet}

@@ -15,6 +15,9 @@ pub fn all() -> Vec<Box<dyn Module>> {
     modules.push(Box::new(karb_module_leads::Leads));
     modules.push(Box::new(karb_module_crm::Crm));
     modules.push(Box::new(karb_module_fleet::Fleet));
+    // A site we run for a business makes it a client for a service notice.
+    // Fleet reads its own record; the CRM is only handed the ids.
+    let _ = karb_module_crm::notice::OTHER_CLIENTS.set(karb_module_fleet::client_businesses);
     modules.push(Box::new(karb_module_knowledge::Knowledge));
     #[cfg(feature = "appointments")]
     modules.push(Box::new(karb_module_appointments::Appointments));
@@ -30,12 +33,16 @@ pub fn all() -> Vec<Box<dyn Module>> {
     modules.push(Box::new(karb_module_cad::Cad));
     #[cfg(feature = "content")]
     modules.push(Box::new(karb_module_content::Content));
+    #[cfg(feature = "charges")]
+    modules.push(Box::new(karb_module_charges::Charges));
     #[cfg(feature = "seo")]
     modules.push(Box::new(karb_module_seo::Seo));
     #[cfg(feature = "redirects")]
     modules.push(Box::new(karb_module_redirects::Redirects));
     #[cfg(feature = "aliases")]
     modules.push(Box::new(karb_module_aliases::Aliases));
+    #[cfg(feature = "work")]
+    modules.push(Box::new(karb_module_work::Work));
     #[cfg(feature = "mcp")]
     modules.push(Box::new(karb_module_mcp::Mcp));
     modules

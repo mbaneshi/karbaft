@@ -121,6 +121,7 @@ env >"$T/ctl-env"
 [ \$1 != provision ] || echo "site \$2" >"$R/etc/karb/\$2.toml"
 [ ! -e "$T/say-\$1" ] || cat "$T/say-\$1" >&2
 [ ! -e "$T/fail-\$1" ] || exit 1
+[ ! -e "$T/rc-\$1" ] || exit "\$(cat "$T/rc-\$1")"
 # A kill or a power cut in the middle of this step: the runner dies here.
 [ ! -e "$T/kill-\$1" ] || { rm -f "$T/kill-\$1"; kill -9 \$PPID; exit 1; }
 case \$1 in
@@ -410,6 +411,91 @@ touch "$T/fail-suspend"
 newid; site_job "$id" suspend alpha1
 check "a failed suspend: failed=suspended" [ "$(state "$id")" = $'verb=suspend\nsteps=queued\nfailed=suspended' ]
 rm "$T/fail-suspend"
+
+# --- a site's own name ------------------------------------------------------------
+host_job() { # host_job <id> <site> <host>
+	put "$1" job "id=$1"$'\n'"verb=set-host"$'\n'"site=$2"$'\n'"host=$3"$'\n'
+}
+# The inventory line a provision by the stub would have left.
+echo 'alpha1 alpha1.demo.test 18700' >>"$R/etc/karb/instances"
+newid; host_job "$id" alpha1 shop.example.ir
+run
+check "set-host: karb-ctl is asked, and nothing is redirected yet" [ "$(cat "$T/log")" = 'set-host alpha1 shop.example.ir' ]
+check "set-host: state" [ "$(state "$id")" = $'verb=set-host\nsteps=queued,connected' ]
+sed -i 's|^alpha1 alpha1.demo.test |alpha1 shop.example.ir |' "$R/etc/karb/instances"
+newid; host_job "$id" alpha1 other.example.ir
+run
+check "set-host: a second domain waits for the way back" grep -qx 'failed=preflight' "$A/state/$id"
+check "set-host: and karb-ctl is not asked" no_ctl
+newid; host_job "$id" alpha1 alpha1.demo.test
+run
+check "set-host: going back drops the redirect from the domain" [ "$(cat "$T/log")" = 'set-host alpha1 alpha1.demo.test --drop-old' ]
+for bad in other.demo.test demo.test www.example.ir 1.2.3.4 'Shop.example.ir' 'a.ir;id'; do
+	newid; host_job "$id" alpha1 "$bad"
+	run
+	check "set-host: $bad is refused" [ ! -s "$T/log" ]
+done
+newid; host_job "$id" taban shop2.example.ir
+run
+check "set-host: a site the runner did not make is refused" no_ctl
+touch "$T/fail-set-host"
+sed -i 's|^alpha1 shop.example.ir |alpha1 alpha1.demo.test |' "$R/etc/karb/instances"
+newid; host_job "$id" alpha1 shop.example.ir
+run
+check "set-host: a failure is named" [ "$(state "$id")" = $'verb=set-host\nsteps=queued\nfailed=connected' ]
+rm "$T/fail-set-host"
+for pair in 75:busy 3:unrestored 1:connected; do
+	echo "${pair%:*}" >"$T/rc-set-host"
+	newid; host_job "$id" alpha1 shop.example.ir
+	run
+	check "set-host: karb-ctl's ${pair%:*} is failed=${pair#*:}" grep -qx "failed=${pair#*:}" "$A/state/$id"
+done
+rm "$T/rc-set-host"
+# The redirect is a line of its own, asked once the certificate is there.
+sed -i 's|^alpha1 alpha1.demo.test |alpha1 shop.example.ir |' "$R/etc/karb/instances"
+newid; put "$id" job "id=$id"$'\nverb=set-host\nsite=alpha1\nhost=shop.example.ir\nredirect=old\n'
+run
+check "set-host: the redirect is asked of karb-ctl" [ "$(cat "$T/log")" = 'set-host alpha1 shop.example.ir --redirect-old' ]
+newid; put "$id" job "id=$id"$'\nverb=set-host\nsite=alpha1\nhost=shop.example.ir\nredirect=all\n'
+run
+check "set-host: another fifth line is refused" [ ! -s "$T/log" ]
+sed -i 's|^alpha1 shop.example.ir |alpha1 alpha1.demo.test |' "$R/etc/karb/instances"
+# Killed in the middle: the next run does the move again, and says how it ended.
+for end in connected failed; do
+	newid; host_job "$id" alpha1 shop.example.ir
+	cut=$id
+	touch "$T/kill-set-host"
+	run
+	check "set-host $end: the runner was killed mid-change" [ "$rc" = 137 -a -e "$A/running" ]
+	[ $end = connected ] || touch "$T/fail-set-host"
+	: >"$T/log"
+	run
+	check "set-host $end: karb-ctl is asked again" [ "$(cat "$T/log")" = 'set-host alpha1 shop.example.ir' ]
+	if [ $end = connected ]; then
+		check "set-host: a killed job ends connected" [ "$(state "$cut")" = $'verb=set-host\nsteps=queued,connected' ]
+	else
+		check "set-host: or ends with a failure, never without a word" grep -qx 'failed=connected' "$A/state/$cut"
+		rm "$T/fail-set-host"
+	fi
+	check "set-host $end: nothing is left marked running" [ ! -e "$A/running" ]
+done
+# A job waiting behind a killed one runs in the same round.
+newid; host_job "$id" alpha1 shop.example.ir
+cut=$id
+touch "$T/kill-set-host"
+run
+newid; site_job "$id" suspend alpha1
+next=$id
+: >"$T/log"
+run
+check "set-host: recovery and the next job: exit 0" [ "$rc" = 0 ]
+check "set-host: the killed job ended" grep -q 'connected' "$A/state/$cut"
+check "set-host: the job behind it ran" [ "$(state "$next")" = $'verb=suspend\nsteps=queued,suspended' ]
+: >"$T/log"
+check "set-host: the dry run passes" "$runner" --dry-run-set-host alpha1 shop.example.ir
+check "set-host: the dry run asks karb-ctl to change nothing" [ "$(cat "$T/log")" = 'set-host alpha1 shop.example.ir --dry-run' ]
+check "set-host: the dry run refuses like a job" not "$runner" --dry-run-set-host taban shop.example.ir
+sed -i '/^alpha1 /d' "$R/etc/karb/instances"
 
 # --- two jobs queued, both done, oldest first ---------------------------------------------------
 a=$(printf 'f%031x' 1) b=$(printf 'e%031x' 2)

@@ -165,12 +165,16 @@ Seams 1 and 2 enter `KERNEL.md` as proposed, each with an ADR, in slice 4. **Pho
 IMEI tracking and expiry dates are attributes in v1 (recorded on the purchase line and shown), not per-unit stock tracking; full lot/serial stock is a W item if a real store needs it.
 
 ## 6. Slices
+Order changed on 2026-12-22 (the founder: "yes, buyer's side first"): the buyer's side comes first (catalogue, then cart and order, then online payment), before invoices and stock. The other slices keep their numbers.
+
 1. **Catalogue + configuration:** categories, attribute sets, products, variants, photos, CSV import, the four packs, the public-surface seam, `product_grid` and product page, request form → `request`. (Founder's "catalogue first".)
+- **1b. Cart and order:** a cart, checkout and an order the owner moves through its states; payment by card-to-card or on delivery (`docs/superpowers/specs/2026-12-22-shop-step2-cart-order-brief.md`).
+- **1c. Online payment** through Zibal.
 2. **Invoices and stock:** parties, sale/purchase/return/expense invoices, quick sale, stock moves, average cost, price rules, low stock.
 3. **Money:** payments, cheques, commitments and reminders, the books, balances, profit, Today screen, the metric functions.
 4. **Talk and show:** the two kernel seams (§5.9), Bookkeeper on dashboard and Bale, Reader with supplier-invoice photo first, then sales note, then product photo; drafts inbox; budgets and pause.
 5. **Watcher and earned autonomy:** closing digest, due and shortfall warnings, reorder drafts, A4 opt-in.
-6. **Online checkout** through Zibal; storefront assistant.
+6. **Storefront assistant.**
 
 Every slice ships its metric functions and screens together; each is proven on the four demo stores before any real store's data goes in, and only after H0's exit test.
 

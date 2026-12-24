@@ -19,20 +19,26 @@
 mod demo;
 mod request;
 mod store;
+mod usage;
 
 pub use demo::{
     CHECK_CAUSE, CheckResult, Demo, DemoRefused, DemoRow, LastCheck, code as demo_code, demo_of,
     listed_demos, made_for_a_prospect, own_host, provision_zone,
 };
 pub use request::{
-    Accept, NEVER_RAN_STEPS, RETRYABLE_STEPS, RequestSite, Resume, Retry, STOP_AFTER, STOPPED,
-    StopWaiting, Suspend,
+    Accept, CheckCertificate, NEVER_RAN_STEPS, RETRYABLE_STEPS, RequestSite, Resume, Retry,
+    STOP_AFTER, STOPPED, SetHost, SetHostInput, StopWaiting, Suspend,
 };
 pub use store::{FleetStore, HostRow, RequestRow, SETUP, SqliteFleetStore, active_requests};
+pub use usage::{KEEP_DAYS, MONTH_DAYS, SiteDay, day_of, month, of_day};
 
-use karb_core::sdk::{Entity, Module, ModuleBuilder, Value, anyhow, sqlx};
+use karb_core::sdk::{
+    CommandError, Entity, Module, ModuleBuilder, SqliteConnection, Value, anyhow, sqlx,
+};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
+use std::future::Future;
+use std::pin::Pin;
 
 /// Which brand the customer bought through.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
@@ -45,10 +51,25 @@ pub enum Brand {
     Aiautobiz,
 }
 
+/// The businesses we run a site for.
+pub fn client_businesses(
+    conn: &mut SqliteConnection,
+) -> Pin<Box<dyn Future<Output = Result<Vec<String>, CommandError>> + Send + '_>> {
+    Box::pin(async move {
+        sqlx::query_scalar(
+            "SELECT CAST(json_extract(data, '$.business_id') AS TEXT) FROM fleet_fleet_customer_site
+             WHERE json_extract(data, '$.business_id') IS NOT NULL",
+        )
+        .fetch_all(conn)
+        .await
+        .map_err(|e| CommandError::Other(e.into()))
+    })
+}
+
 /// A site we run for a customer.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[schemars(extend(
-    "x-order" = ["site_id", "host_id", "business_id", "brand", "domain", "notes"],
+    "x-order" = ["site_id", "host_id", "business_id", "brand", "domain", "domain_expires_on", "notes"],
     "x-icon" = "database",
     "x-section" = "audience",
     "x-description" = "سایت‌هایی که برای مشتری‌ها می‌سازیم و نگه می‌داریم، با سرور و دامنهٔ هر کدام."
@@ -69,6 +90,13 @@ pub struct CustomerSite {
     pub brand: Brand,
     #[schemars(length(min = 1, max = 253), extend("x-label" = "دامنه", "x-widget" = "text"))]
     pub domain: String,
+    /// Typed by a person: a host cannot know when a domain ends.
+    #[serde(default)]
+    #[schemars(
+        regex(pattern = r"^\d{4}-\d{2}-\d{2}$"),
+        extend("x-label" = "پایان دامنه", "x-widget" = "date", "x-hint" = "اگر نمی‌دانید خالی بگذارید.")
+    )]
+    pub domain_expires_on: Option<String>,
     #[serde(default)]
     #[schemars(length(max = 4000), extend("x-label" = "یادداشت", "x-widget" = "textarea"))]
     pub notes: Option<String>,
@@ -85,8 +113,24 @@ impl Entity for CustomerSite {
         "business_id",
         "brand",
         "domain",
+        "domain_expires_on",
         "notes",
     ];
+
+    fn check(data: &Value) -> Vec<(String, String)> {
+        match data["domain_expires_on"].as_str() {
+            Some(day) if !day.is_empty() && !real_day(day) => {
+                vec![("/domain_expires_on".to_owned(), "date".to_owned())]
+            }
+            _ => Vec::new(),
+        }
+    }
+}
+
+/// Whether `day` is a day of the calendar, written `YYYY-MM-DD` in full.
+fn real_day(day: &str) -> bool {
+    chrono::NaiveDate::parse_from_str(day, "%Y-%m-%d")
+        .is_ok_and(|d| d.format("%Y-%m-%d").to_string() == day)
 }
 
 /// Where a site request is. `suspending` and `resuming` are the two
@@ -97,7 +141,7 @@ impl Entity for CustomerSite {
     inline,
     extend("x-labels" = [
         "در انتظار تأیید", "تأیید شد", "در حال ساخت", "آماده", "ناموفق",
-        "پیوند نرسید", "در حال توقف", "متوقف", "در حال ادامه"
+        "پیوند نرسید", "در حال توقف", "متوقف", "در حال ادامه", "در حال وصل دامنه"
     ])
 )]
 pub enum RequestState {
@@ -111,6 +155,7 @@ pub enum RequestState {
     Suspending,
     Suspended,
     Resuming,
+    Connecting,
 }
 
 impl RequestState {
@@ -122,6 +167,7 @@ impl RequestState {
                 | RequestState::Provisioning
                 | RequestState::Suspending
                 | RequestState::Resuming
+                | RequestState::Connecting
         )
     }
 }
@@ -131,7 +177,7 @@ impl RequestState {
 #[schemars(extend(
     "x-order" = ["site", "pack", "look", "primary_color", "accent_color", "purpose", "sample_data", "release", "business_name", "city", "public_phone",
         "public_mobile", "address", "map_link", "instagram", "hours", "tagline", "phone", "consent", "lead_id",
-                 "host_id", "state", "failed_step"],
+                 "host_id", "state", "failed_step", "failed_reason"],
     "x-icon" = "clock",
     "x-section" = "audience",
     "x-description" = "درخواست‌های ساخت سایت تازه، از ثبت تا آماده شدن، با شمارهٔ صاحب کسب‌وکار."
@@ -237,10 +283,37 @@ pub struct SiteRequest {
     #[serde(default)]
     #[schemars(length(max = 64), extend("x-label" = "مرحلهٔ ناموفق", "x-widget" = "text"))]
     pub failed_step: Option<String>,
+    /// What the host said about the failure, one plain line.
+    #[serde(default)]
+    #[schemars(length(max = 300), extend("x-label" = "متن سرور", "x-widget" = "text"))]
+    pub failed_reason: Option<String>,
     /// The setup link went out by SMS (the link itself is never kept).
     #[serde(default)]
     #[schemars(extend("x-label" = "پیوند فرستاده شد", "x-hidden" = true))]
     pub link_sent: bool,
+    /// The business's own domain, once the host has reported it connected.
+    #[serde(default)]
+    #[schemars(length(max = 253), extend("x-label" = "دامنهٔ اختصاصی", "x-hidden" = true))]
+    pub domain: Option<String>,
+    /// The name the job in flight gives the site; none = back to its own
+    /// `<site>.<zone>`.
+    #[serde(default)]
+    #[schemars(length(max = 253), extend("x-label" = "دامنهٔ خواسته‌شده", "x-hidden" = true))]
+    pub wanted_domain: Option<String>,
+    /// The step the last change of name failed at.
+    #[serde(default)]
+    #[schemars(length(max = 64), extend("x-label" = "خطای دامنه", "x-hidden" = true))]
+    pub domain_error: Option<String>,
+    /// The own domain's certificate: `waiting`, `ok` or `failed`.
+    #[serde(default)]
+    #[schemars(length(max = 8), extend("x-label" = "گواهی دامنه", "x-hidden" = true))]
+    pub certificate: Option<String>,
+    #[serde(default)]
+    #[schemars(extend("x-label" = "دفعه‌های بررسی گواهی", "x-hidden" = true))]
+    pub certificate_tries: u32,
+    #[serde(default)]
+    #[schemars(length(max = 40), extend("x-label" = "آخرین بررسی گواهی", "x-hidden" = true))]
+    pub certificate_checked: Option<String>,
 }
 
 /// The request's fields that hold a detail, with the key each has in a
@@ -456,12 +529,15 @@ impl Module for Fleet {
         m.entity::<SiteRequest>();
         m.entity::<Demo>();
         m.setup(store::SETUP);
+        m.setup(usage::SETUP);
         m.setup(demo::SETUP);
         m.command_with(|db| RequestSite { db });
         m.command_with(|db| Accept { db });
         m.command_with(|db| Retry { db });
         m.command_with(|db| StopWaiting { db });
         m.command_with(|db| Suspend { db });
+        m.command_with(|db| SetHost { db });
+        m.command_with(|db| CheckCertificate { db });
         m.command_with(|db| Resume { db });
     }
 }

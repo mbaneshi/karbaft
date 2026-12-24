@@ -870,6 +870,14 @@
         "label": "سرنخ"
       },
       {
+        "command": "shop_order.intake",
+        "label": "سفارش"
+      },
+      {
+        "command": "shop_payment_claim.intake",
+        "label": "اعلام پرداخت"
+      },
+      {
         "command": "shop_request.intake",
         "label": "درخواست خرید"
       }
@@ -3151,6 +3159,14 @@
       {
         "command": "lead.intake",
         "label": "سرنخ"
+      },
+      {
+        "command": "shop_order.intake",
+        "label": "سفارش"
+      },
+      {
+        "command": "shop_payment_claim.intake",
+        "label": "اعلام پرداخت"
       },
       {
         "command": "shop_request.intake",

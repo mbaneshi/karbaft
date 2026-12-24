@@ -1,0 +1,18 @@
+# Takes back an upgrade cut short (a power cut) before karb@<site> starts, so
+# the site never stays closed on an unchecked version: see "Maintenance mode"
+# in deploy/README.md. karb@.service pulls it in; it is never enabled itself.
+#
+# A unit of its own, run as root with NO sandboxing: any command of karb@ (even
+# an ExecStartPre with `+`) sees the site unit's private mounts, where the
+# backup under /var/lib/private does not exist. Add no User=, Private*=,
+# Protect*= or path settings here.
+[Unit]
+Description=karb: take back an interrupted upgrade of %i
+Before=karb@%i.service
+# Every start of the site runs it: a rate limit must not skip one.
+StartLimitIntervalSec=0
+
+[Service]
+# oneshot without RemainAfterExit=, so the next start of the site runs it again.
+Type=oneshot
+ExecStart=/usr/local/sbin/karb-ctl upgrade-recover %i --pre-start

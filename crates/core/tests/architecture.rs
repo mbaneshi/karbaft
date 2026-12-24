@@ -237,6 +237,9 @@ const ALLOWED_MODULE_EDGES: &[(&str, &str)] = &[
     // the daily cap hold for it too (#970). A command call would run in a
     // transaction of its own and could not be queued together with the lead's row.
     ("leads", "crm"),
+    // The word that a booking is confirmed goes out through the same door, on the
+    // transaction that confirms it, for the same reasons (#1086).
+    ("appointments", "crm"),
 ];
 
 #[test]

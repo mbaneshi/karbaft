@@ -30,6 +30,7 @@
 use async_trait::async_trait;
 use chrono::{DateTime, Duration, Timelike, Utc};
 use chrono_tz::Tz;
+use karb_core::auth::Actor;
 use karb_core::clock::{Clock, to_db};
 use karb_core::command::{Autonomy, Command, CommandError};
 use karb_core::ctx::Ctx;
@@ -142,11 +143,18 @@ struct Line {
     text: String,
     bare: String,
     path: &'static str,
+    /// Left out of a text message that would not fit otherwise.
+    optional: bool,
 }
 
 impl Line {
     fn new(text: String, bare: String, path: &'static str) -> Line {
-        Line { text, bare, path }
+        Line {
+            text,
+            bare,
+            path,
+            optional: false,
+        }
     }
 
     fn unread() -> Line {
@@ -170,9 +178,39 @@ fn request_line(
     )
 }
 
+/// Whether `actor` may read what the line for `path` counts. A line this list
+/// does not name is told to nobody: it gets its right here first.
+fn may_read(actor: &Actor, path: &str) -> bool {
+    match path {
+        "admin/e/lead?status=new" => actor.can("lead:read"),
+        "admin/e/shop_request?status=new" => actor.can("shop_request:read"),
+        "admin/appointments" => actor.can("booking:read"),
+        "admin/e/work_task" => actor.can("work_task:read"),
+        // Says only that something could not be counted.
+        "admin/" => true,
+        _ => false,
+    }
+}
+
 fn bookings_line(n: i64) -> Line {
     let text = format!("{} نوبت امروز", fa(n));
     Line::new(text.clone(), text, "admin/appointments")
+}
+
+/// Tasks due today or before.
+fn tasks_line(today: i64, late: i64) -> Line {
+    let mut text = format!("{} کار امروز", fa(today));
+    if late > 0 {
+        text.push_str(&format!("، {} عقب‌افتاده", fa(late)));
+    }
+    Line {
+        optional: true,
+        ..Line::new(
+            text.clone(),
+            format!("{} کار", fa(today + late)),
+            "admin/e/work_task",
+        )
+    }
 }
 
 /// The inbox's line; past what its screen shows, «۱۰۰+».
@@ -198,12 +236,14 @@ fn sms_message(lines: &[Line]) -> String {
         return bare;
     }
     // Only the inbox gives up words: the requests keep their nouns.
-    join(
-        lines
-            .iter()
-            .map(|l| l.bare.strip_suffix(APPROVAL).unwrap_or(&l.bare))
-            .collect(),
-    )
+    let short = |l: &'_ Line| l.bare.strip_suffix(APPROVAL).unwrap_or(&l.bare).to_owned();
+    let all: Vec<String> = lines.iter().map(short).collect();
+    let text = join(all.iter().map(String::as_str).collect());
+    if text.encode_utf16().count() <= SMS_MAX_UNITS {
+        return text;
+    }
+    let needed: Vec<String> = lines.iter().filter(|l| !l.optional).map(short).collect();
+    join(needed.iter().map(String::as_str).collect())
 }
 
 /// The inbox as `inbox.notice` counts it: empty while a sent brief's window
@@ -464,6 +504,18 @@ impl SendBrief {
         .await?)
     }
 
+    /// Open tasks due today, and due before it.
+    async fn tasks(&self, day: &str) -> anyhow::Result<(i64, i64)> {
+        Ok(sqlx::query_as(
+            "SELECT COUNT(*) FILTER (WHERE json_extract(data, '$.due') = ?1),
+                    COUNT(*) FILTER (WHERE json_extract(data, '$.due') < ?1)
+             FROM work_work_task WHERE json_extract(data, '$.state') = 'open'",
+        )
+        .bind(day)
+        .fetch_one(&self.pool)
+        .await?)
+    }
+
     /// What waits now, and whether it includes the inbox's full number. A
     /// module that is off is left out; a part that cannot be read is named as unread.
     async fn lines(&self, now: DateTime<Utc>, today: &str) -> (Vec<Line>, bool) {
@@ -516,6 +568,13 @@ impl SendBrief {
                 Err(_) => unread = true,
             }
         }
+        if self.modules.is_enabled("work") {
+            match self.tasks(today).await {
+                Ok((0, 0)) => {}
+                Ok((today, late)) => lines.push(tasks_line(today, late)),
+                Err(_) => unread = true,
+            }
+        }
         // Sources of modules that are off count nothing.
         let (mut waiting, mut inbox_read) = (0_u64, true);
         for source in &self.sources {
@@ -532,6 +591,38 @@ impl SendBrief {
             lines.push(Line::unread());
         }
         (lines, inbox_read && waiting > 0)
+    }
+
+    /// The lines a brief sent at `now` would hold, for the dashboard home:
+    /// each line's words and the dashboard path they are about, and the
+    /// inbox's number. Only what `ctx.actor` may read is told or counted.
+    /// Writes nothing and needs no channel.
+    pub(crate) async fn today(
+        &self,
+        ctx: &Ctx,
+        now: DateTime<Utc>,
+    ) -> (Vec<(String, &'static str)>, u64) {
+        let today = now.with_timezone(&self.tz).date_naive();
+        let (lines, _) = self.lines(now, &today.format("%Y-%m-%d").to_string()).await;
+
+        // A source that shows the reader no item gives them no number either.
+        let mut waiting = 0;
+        for source in &self.sources {
+            match source.waiting(ctx, 1).await {
+                Ok(items) if items.is_empty() => {}
+                Ok(_) => waiting += source.count().await.unwrap_or(0),
+                Err(_) => {}
+            }
+        }
+        let lines = lines
+            .into_iter()
+            .filter_map(|l| match l.path {
+                "admin/inbox" => (waiting > 0).then(|| inbox_line(waiting)),
+                path => may_read(&ctx.actor, path).then_some(l),
+            })
+            .map(|l| (l.text, l.path))
+            .collect();
+        (lines, waiting)
     }
 
     fn message(&self, lines: &[Line]) -> anyhow::Result<String> {

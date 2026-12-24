@@ -1,0 +1,39 @@
+<script lang="ts">
+	import { base } from '$app/paths';
+	import { listEntities } from '$lib/api/entities';
+	import { ORDERS } from './messages';
+
+	/**
+	 * One sentence with a link while the site takes no order: no delivery
+	 * method is offered, or else no way to pay is on (none is until the owner
+	 * turns one on). Silent when a list cannot be read.
+	 */
+	let missing = $state<'delivery' | 'payment' | null>(null);
+
+	async function look() {
+		const delivery = await listEntities('shop_delivery_method', { limit: 100 });
+		if (!delivery.items.some((r) => r.data.active === true)) return 'delivery';
+		const settings = await listEntities('shop_settings', { limit: 10 });
+		const paid = settings.items.some((r) => r.data.key === 'site' && (r.data.on_delivery === true || r.data.card === true));
+		return paid ? null : 'payment';
+	}
+
+	$effect(() => {
+		look().then(
+			(m) => (missing = m),
+			() => (missing = null)
+		);
+	});
+</script>
+
+{#if missing === 'delivery'}
+	<p role="note">{ORDERS.deliveryFirst.lead} <a href="{base}/shop/delivery">{ORDERS.deliveryFirst.add}</a></p>
+{:else if missing === 'payment'}
+	<p role="note">{ORDERS.paymentFirst.lead} <a href="{base}/shop/settings">{ORDERS.paymentFirst.add}</a></p>
+{/if}
+
+<style>
+	p {
+		margin: 0 0 var(--space-gap-stack);
+	}
+</style>

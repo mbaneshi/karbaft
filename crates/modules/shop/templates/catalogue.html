@@ -33,3 +33,4 @@
 {% if data.more %}<p class="shop-more"><a class="btn btn-quiet" href="{{ (bp ~ "/products?" ~ data.more)|safe_url }}">{{ t("shop.more") }}</a></p>{% endif %}
 {% endif %}
 {% endblock %}
+{% block main %}{{ super() }}{% if data.ordering %}{%- set bp = "" if site.home|default("/") == "/" else site.home -%}{% include "shop/tray.html" %}{% endif %}{% endblock %}

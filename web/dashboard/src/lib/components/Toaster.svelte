@@ -9,6 +9,16 @@
 	{#each toasts.items as t (t.id)}
 		<div class="toast {t.tone}" role={t.tone === 'danger' ? 'alert' : 'status'}>
 			<p>{t.text}</p>
+			{#if t.action}
+				<button
+					type="button"
+					class="toast-action"
+					onclick={() => {
+						toasts.dismiss(t.id);
+						t.action?.run();
+					}}>{t.action.label}</button
+				>
+			{/if}
 			<button type="button" class="kit-icon-btn" aria-label={KIT.close} onclick={() => toasts.dismiss(t.id)}><Icon name="close" size={18} /></button>
 		</div>
 	{/each}
@@ -40,6 +50,16 @@
 		border-inline-start: 4px solid var(--tone);
 		border-radius: var(--radius-control);
 		box-shadow: var(--shadow-overlay);
+	}
+	.toast-action {
+		margin-inline-start: auto;
+		min-block-size: var(--size-touch);
+		background: none;
+		border: 0;
+		color: var(--color-text-brand);
+		font: inherit;
+		font-weight: 700;
+		cursor: pointer;
 	}
 	.success {
 		--tone: var(--color-state-success);

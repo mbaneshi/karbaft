@@ -156,6 +156,7 @@
 			{#if isStale}<Badge tone="warning">{AGENT.stale}</Badge>{:else}<Badge tone="info">{AGENT.proposed}</Badge>{/if}
 		{/if}
 	</header>
+	{#if changeset.from_file}<p role="note">{AGENT.fromFile}</p>{/if}
 	{#if isStale}
 		<p class="error" role="alert">{problemMessage(new Problem({ status: 409, title: '', detail: '', code: 'changeset.stale' }))}</p>
 	{/if}

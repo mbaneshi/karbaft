@@ -1,11 +1,14 @@
 <script lang="ts">
 	import { NETWORK_ERROR, Problem } from '$lib/api';
-	import { fleetStatus, type FleetStatus, type HostRow, type SiteStatus } from '$lib/api/fleet';
+	import { fleetStatus, listSiteRequests, type FleetStatus, type HostRow, type SiteStatus } from '$lib/api/fleet';
 	import { createEntity, listEntities } from '$lib/api/entities';
 	import { Badge, Button, EmptyState, ErrorPanel, Ltr, PageHeader, Skeleton } from '$lib/components';
 	import { jalali } from '$lib/jalali';
 	import { problemMessage } from '$lib/messages';
-	import { FLEET, ageText, diskText, errorKind } from '$lib/messages/fleet';
+	import { FLEET, REQUESTS, ageText, diskText, errorKind } from '$lib/messages/fleet';
+	import { careLines, careRank } from '$lib/view/care';
+	import SiteCare from './SiteCare.svelte';
+	import SiteUse from './SiteUse.svelte';
 
 	let status = $state<FleetStatus | null>(null);
 	let loadError = $state('');
@@ -22,30 +25,66 @@
 		}
 	}
 
+	type Customer = { id: string; brand: string; domainExpiresOn?: string; businessId?: string };
+
 	/** The known customer records by `site_id` (scoped to the host so two hosts may reuse an id). */
-	let records = $state<Record<string, { id: string; brand: string }> | null>(null);
+	let records = $state<Record<string, Customer> | null>(null);
 	let registryError = $state(false);
+	/** Business names by id, for the records that name one: an operator knows clients, not site ids. */
+	let clients = $state<Record<string, string>>({});
 	let creating = $state('');
 	let createError = $state('');
 	const key = (host: string, site: string) => `${host}\u0000${site}`;
 
 	async function loadRecords() {
 		try {
-			const out: Record<string, { id: string; brand: string }> = {};
+			const out: Record<string, Customer> = {};
 			let after: string | undefined;
 			do {
 				const page = await listEntities('fleet_customer_site', { limit: 200, after });
 				for (const it of page.items) {
 					const d = it.data as Record<string, unknown>;
-					out[key(String(d.host_id), String(d.site_id))] = { id: it.id, brand: String(d.brand ?? 'karbaft') };
+					out[key(String(d.host_id), String(d.site_id))] = {
+						id: it.id,
+						brand: String(d.brand ?? 'karbaft'),
+						domainExpiresOn: typeof d.domain_expires_on === 'string' ? d.domain_expires_on : undefined,
+						businessId: typeof d.business_id === 'string' ? d.business_id : undefined
+					};
 				}
 				after = page.next ?? undefined;
 			} while (after);
 			records = out;
 			registryError = false;
+			if (Object.values(out).some((r) => r.businessId)) loadClients();
 		} catch {
 			records = null;
 			registryError = true;
+		}
+	}
+
+	/** Names are a help, not the report: without them (no CRM, a failed read) the rows stand as they are. */
+	async function loadClients() {
+		try {
+			const out: Record<string, string> = {};
+			let after: string | undefined;
+			do {
+				const page = await listEntities('crm_business', { limit: 200, after });
+				for (const it of page.items) out[it.id] = String((it.data as Record<string, unknown>).name ?? '');
+				after = page.next ?? undefined;
+			} while (after);
+			clients = out;
+		} catch {
+			clients = {};
+		}
+	}
+
+	/** Sites made from a request; the others were made by hand. Null until read. */
+	let requested = $state<Set<string> | null>(null);
+	async function loadRequested() {
+		try {
+			requested = new Set((await listSiteRequests()).items.map((r) => key(r.data.host_id, r.data.site)));
+		} catch {
+			requested = null;
 		}
 	}
 
@@ -70,12 +109,27 @@
 	$effect(() => {
 		load();
 		loadRecords();
+		loadRequested();
 	});
 
 	const ageOf = (iso: string) => ageText((now - new Date(iso).getTime()) / 1000);
 
 	/** Last-ok sites are only a memory when the host is failing or silent: dim them, no green or red. */
 	const isCurrent = (h: HostRow, stale: boolean) => h.ok && !stale;
+
+	/**
+	 * A host's sites with what each needs, the ones that need a person first.
+	 * A report that is only a memory says nothing about today: no lines.
+	 */
+	function rows(h: HostRow, current: boolean) {
+		const report = h.report!;
+		return report.sites
+			.map((site) => {
+				const expires = records?.[key(h.host_id, site.site)]?.domainExpiresOn;
+				return { site, lines: current ? careLines(site, report, expires, now) : [] };
+			})
+			.sort((a, b) => careRank(b.lines) - careRank(a.lines));
+	}
 
 	/** Silent: no healthy report within the window (or never one). Distinct from a poll error. */
 	function silence(h: HostRow, afterSecs: number): { stale: boolean; age: string } {
@@ -144,15 +198,20 @@
 										<th>{FLEET.cols.customer}</th>
 										<th>{FLEET.cols.backup}</th>
 										<th>{FLEET.cols.offsite}</th>
+										<th>{FLEET.cols.use}</th>
 									</tr>
 								</thead>
 								<tbody>
-									{#each r.sites as site (site.site)}
+									{#each rows(h, current) as { site, lines } (site.site)}
 										{@const url = siteUrl(site.domain)}
 										{@const rec = records?.[key(h.host_id, site.site)]}
+										{@const worst = careRank(lines)}
 										<tr>
 											<td>
 												<div class="stack">
+													{#if rec?.businessId && clients[rec.businessId]}
+														<strong data-testid="client">{clients[rec.businessId]}</strong>
+													{/if}
 													{#if url}
 														<a href={url} target="_blank" rel="noopener noreferrer"><Ltr text={site.domain} /></a>
 														<a class="sub" href="{url}/admin" target="_blank" rel="noopener noreferrer">{FLEET.openAdmin}</a>
@@ -160,15 +219,28 @@
 														<Ltr text={site.domain} />
 													{/if}
 													<span class="muted"><Ltr text={site.site} /></span>
+													{#if requested && !requested.has(key(h.host_id, site.site))}<span class="muted">{REQUESTS.domain.byHand}</span>{/if}
 												</div>
 											</td>
 											<td>
 												<div class="stack">
-													<Badge tone={!current ? 'neutral' : site.ready ? 'success' : 'danger'}
-														>{site.ready ? FLEET.statusUp : FLEET.statusDown}</Badge
-													>
+													<!-- The first word is the worst one; readiness then moves to the small line. -->
+													{#if worst > 0}
+														<span data-testid="site-state"
+															><Badge tone={worst === 2 ? 'danger' : 'warning'}>{worst === 2 ? FLEET.needsPerson : FLEET.needsLook}</Badge></span
+														>
+													{:else}
+														<span data-testid="site-state"
+															><Badge tone={!current ? 'neutral' : site.ready ? 'success' : 'danger'}
+																>{site.ready ? FLEET.statusUp : FLEET.statusDown}</Badge
+															></span
+														>
+													{/if}
 													{#if !current}<span class="muted">{FLEET.statusUnknown}</span>{/if}
-													<span class="muted">{FLEET.version}: {#if site.version}<Ltr text={site.version} />{:else}{FLEET.none}{/if}</span>
+													<span class="muted"
+														>{#if worst > 0}<span>{site.ready ? FLEET.statusUp : FLEET.statusDown}</span>{' · '}{/if}{FLEET.version}: {#if site.version}<Ltr text={site.version} />{:else}{FLEET.none}{/if}</span
+													>
+													<SiteCare {lines} />
 												</div>
 											</td>
 											<td>
@@ -194,11 +266,13 @@
 												{#if site.newest_backup_at}{jalali(site.newest_backup_at)} ({ageOf(site.newest_backup_at)}){:else}{FLEET.none}{/if}
 											</td>
 											<td>{r.offsite ? (r.offsite.sites.includes(site.site) ? FLEET.has : FLEET.hasNot) : FLEET.none}</td>
+											<td><SiteUse host={h.host_id} {site} today={h.today?.[site.site]} /></td>
 										</tr>
 									{/each}
 								</tbody>
 							</table>
 						</div>
+						{#if r.sites.some((x) => x.usage)}<p class="muted">{FLEET.use.note}</p>{/if}
 					{/if}
 				{/if}
 			</li>
