@@ -90,12 +90,12 @@ sudo bash -c 'cd /home/karbci/runner-2 && ./svc.sh install karbci && ./svc.sh st
 
 Each runner keeps its own work folder and build cache (about 20 GB each): check `df -h /` first.
 
-### The fault of 2026-12-18 (fixed in CI)
+### Files of root (2026-12-18, again 2026-12-24)
 
-`dashboard-e2e` and (then) `site-e2e` run in a root container. The files they left in the runner's work
-folder (`.git`, `node_modules`, `.svelte-kit`) belonged to root, so the next job's checkout failed
-with `Permission denied`. Both jobs now end with a step that gives the workspace back to the runner
-user. If it ever happens again: `sudo rm -rf /home/karbci/actions-runner/_work/karbaft`.
+`dashboard-e2e` and `site-e2e` used to run in a root container. What they left in the runner's work
+folder and in its pnpm store belonged to root, and a next job failed with `Permission denied`. Both
+now start the browser with `docker run --user`, so no job writes as root. What is left from before
+goes away with one command on `ubu`: `sudo chown -R karbci:karbci /data/karbci-work`.
 
 ## Trial
 

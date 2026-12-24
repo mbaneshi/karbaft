@@ -303,15 +303,14 @@ jobs:
   # Dashboard kit gate (W1-B): screenshots at 360/1280 px in light and dark,
   # axe and keyboard checks, in Chromium. Offline: the suite serves the built
   # dashboard locally, answers the API from fixtures and fails on any other
-  # request. Runs in the Playwright image so fonts render like the baselines
-  # (`pnpm -C web/dashboard e2e:update` regenerates them the same way).
+  # request. The browser runs in the Playwright image so fonts render like the
+  # baselines (`pnpm -C web/dashboard e2e:update` regenerates them the same way),
+  # and as the runner's own user: a job in a root container left files on our
+  # runner that a next job could not write.
   dashboard-e2e:
     needs: changes
     if: needs.changes.outputs.full == 'true'
     runs-on: ${{ (vars.CI_RUNNER != '' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)) && vars.CI_RUNNER || 'ubuntu-latest' }}
-    container:
-      image: mcr.microsoft.com/playwright:v1.66.0-noble
-      options: --ipc=host
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v6
@@ -325,9 +324,11 @@ jobs:
       - name: dashboard install
         run: pnpm -C web/dashboard install --frozen-lockfile
       - name: playwright (chromium, offline)
-        run: pnpm -C web/dashboard e2e
-        env:
-          CI: '1'
+        run: >-
+          docker run --rm --ipc=host --user "$(id -u):$(id -g)" -e HOME=/tmp -e CI=1
+          -v "$GITHUB_WORKSPACE:$GITHUB_WORKSPACE" -w "$GITHUB_WORKSPACE/web/dashboard"
+          mcr.microsoft.com/playwright:v1.66.0-noble
+          node_modules/.bin/playwright test
       # Only of a failed run, and a full artifact storage turns nothing red.
       - name: upload screenshots and report
         if: failure()
@@ -340,11 +341,6 @@ jobs:
             web/dashboard/test-results/
             web/dashboard/playwright-report/
           retention-days: 2
-      - name: give the workspace back to the runner user
-        # These jobs run in a root container; on a self-hosted runner the files they leave
-        # behind would block the next checkout (Permission denied). Harmless on GitHub's runners.
-        if: always()
-        run: chown -R --reference=/__w/_temp "$GITHUB_WORKSPACE" || true
 
   # Public-site conformance (FD-27, "two brands, one page"): the real binary
   # serves the home page under three brands; screenshots
