@@ -46,9 +46,9 @@ Registering a runner needs a GitHub token, so it is a founder step.
    cd /home/karbci/actions-runner   # or wherever step 1 unpacked it
    sudo ./svc.sh install karbci && sudo ./svc.sh start
    ```
-3. Tools the jobs expect on the host: `git`, `curl`, `jq`, a C toolchain (`build-essential`,
-   `pkg-config`), and `rustup` (the workflow installs the pinned Rust itself). Node and pnpm
-   come from the workflow's own actions. If the first run names something missing, install it
+3. Tools the jobs expect on the host: `git`, `curl`, `jq` and a C toolchain (`build-essential`,
+   `pkg-config`). `rustup` comes into the runner's account with the first job, the pinned Rust
+   with it; Node and pnpm come from the workflow's own actions. If the first run names something missing, install it
    and add it here.
 4. Check that GitHub shows the runner **Idle** (Settings, Actions, Runners).
 5. Switch on: `gh variable set CI_RUNNER --body karb-ci --repo mbaneshi/karbaft`.
