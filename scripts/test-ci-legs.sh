@@ -1,19 +1,26 @@
 #!/usr/bin/env bash
 # Tests of scripts/ci-legs.sh with a stand-in for `gh` and a repository of its own.
 set -euo pipefail
-here=$(cd "$(dirname "$0")" && pwd)
+here=$(CDPATH="" cd "$(dirname "$0")" && pwd)
 dir=$(mktemp -d)
 trap 'rm -rf "$dir"' EXIT
 mkdir -p "$dir/bin" "$dir/repo/web/dashboard/e2e-site/__screenshots__/a" "$dir/repo/web/dashboard/e2e/fixtures"
 
-# Answers from $dir/marks: "<name> <expired> <head repository> <repository>" per line.
+# Answers from $dir/marks, "<key> <ref>" per line; pull request 7 comes from a fork.
 cat >"$dir/bin/gh" <<'EOF'
 #!/usr/bin/env bash
 [ -e "$MARKS.down" ] && exit 1
-name=${2#*name=}; name=${name%%&*}
-awk -v n="$name" 'BEGIN { printf "{\"artifacts\":[" }
-	$1 == n { printf "%s{\"expired\":%s,\"workflow_run\":{\"head_repository_id\":%s,\"repository_id\":%s}}", s, $2, $3, $4; s = "," }
-	END { print "]}" }' "$MARKS" | jq "$4"
+case "$2" in
+*/pulls/7) echo '{"head":{"repo":{"id":2}},"base":{"repo":{"id":1}}}' ;;
+*/pulls/8) echo '{"head":{"repo":null},"base":{"repo":{"id":1}}}' ;;
+*/pulls/*) echo '{"head":{"repo":{"id":1}},"base":{"repo":{"id":1}}}' ;;
+*/actions/caches*)
+	key=${2#*key=}
+	awk -v k="${key%%&*}" 'BEGIN { printf "{\"actions_caches\":[" }
+		index($1, k) == 1 { printf "%s{\"key\":\"%s\",\"ref\":\"%s\"}", s, $1, $2; s = "," }
+		END { print "]}" }' "$MARKS"
+	;;
+esac | jq -r "$4"
 EOF
 chmod +x "$dir/bin/gh"
 export PATH="$dir/bin:$PATH" MARKS="$dir/marks" REPO=o/r
@@ -47,18 +54,20 @@ is "a draft: lint only" "$(sets true false)" '["lint"]'
 is "docs only: none" "$(sets false false)" '[]'
 
 first=$(tree)
-for l in lint test without-leads release cad; do echo "passed-$l-$first false 1 1"; done >"$MARKS"
+for l in lint test without-leads release cad; do echo "passed-$l-$first refs/pull/5/merge"; done >"$MARKS"
 is "all passed on these files: none" "$(sets true true)" '[]'
 is "a second attempt runs everything" "$(sets true true 2)" "$all"
 sed -i.bak '/passed-test-/d' "$MARKS"
 is "one leg has no mark: that one" "$(sets true true)" '["test"]'
-echo "passed-test-$first false 2 1" >>"$MARKS"
+echo "passed-test-$first refs/pull/7/merge" >>"$MARKS"
 is "a mark from a fork does not count" "$(sets true true)" '["test"]'
-echo "passed-test-$first true 1 1" >>"$MARKS"
-is "an old mark does not count" "$(sets true true)" '["test"]'
-echo "passed-test-$first false null null" >>"$MARKS"
-is "a mark of no known run does not count" "$(sets true true)" '["test"]'
-echo "passed-test-$first false 1 1" >>"$MARKS"
+echo "passed-test-$first refs/pull/8/merge" >>"$MARKS"
+is "a mark from a deleted fork does not count" "$(sets true true)" '["test"]'
+echo "passed-test-${first}0 refs/heads/dev" >>"$MARKS"
+is "a longer key is another mark" "$(sets true true)" '["test"]'
+echo "passed-test-$first refs/tags/v1" >>"$MARKS"
+is "a mark of another kind of ref does not count" "$(sets true true)" '["test"]'
+echo "passed-test-$first refs/heads/dev" >>"$MARKS"
 is "a good mark beside bad ones counts" "$(sets true true)" '[]'
 touch "$MARKS.down"
 is "no answer from GitHub: every leg" "$(sets true true)" "$all"
