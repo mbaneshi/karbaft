@@ -66,6 +66,9 @@ Registering a runner needs a GitHub token, so it is a founder step.
   with about 1 GB free per job.
 - **`rust (binary)` is a job of its own**, so the public pages are checked minutes after a push.
 
+- **`setup-node` keeps no package cache on our runner.** `_work` is a link to another disk there, and
+  the action then finds no lock file and stops (2026-12-24). The runner has its own pnpm store.
+
 ## Three runners on `ubu` (one job at a time per runner)
 
 One runner runs one job at a time, so the seven parallel `rust` jobs would queue behind each

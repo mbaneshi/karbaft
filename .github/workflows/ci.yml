@@ -96,10 +96,12 @@ jobs:
       - uses: pnpm/action-setup@v6
         with:
           version: 9.15.4
+      # No package cache on our own runner: it has a store of its own, and its
+      # work folder is a link, which the action does not follow (docs/ci-runner.md).
       - uses: actions/setup-node@v4
         with:
           node-version: 26
-          cache: pnpm
+          cache: ${{ runner.environment == 'github-hosted' && 'pnpm' || '' }}
           cache-dependency-path: web/dashboard/pnpm-lock.yaml
       - name: dashboard install
         run: pnpm -C web/dashboard install --frozen-lockfile
@@ -149,7 +151,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 26
-          cache: pnpm
+          cache: ${{ runner.environment == 'github-hosted' && 'pnpm' || '' }}
           cache-dependency-path: web/dashboard/pnpm-lock.yaml
       - name: dashboard install
         run: pnpm -C web/dashboard install --frozen-lockfile
@@ -261,7 +263,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 26
-          cache: pnpm
+          cache: ${{ runner.environment == 'github-hosted' && 'pnpm' || '' }}
           cache-dependency-path: web/dashboard/pnpm-lock.yaml
       - name: dashboard install
         run: pnpm -C web/dashboard install --frozen-lockfile
@@ -366,7 +368,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 26
-          cache: pnpm
+          cache: ${{ runner.environment == 'github-hosted' && 'pnpm' || '' }}
           cache-dependency-path: web/dashboard/pnpm-lock.yaml
       - name: dashboard install
         run: pnpm -C web/dashboard install --frozen-lockfile
@@ -412,7 +414,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 26
-          cache: pnpm
+          cache: ${{ runner.environment == 'github-hosted' && 'pnpm' || '' }}
           cache-dependency-path: web/dashboard/pnpm-lock.yaml
       - uses: actions/download-artifact@v4
         with:
