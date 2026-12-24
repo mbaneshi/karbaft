@@ -40,7 +40,7 @@ export default defineConfig<Options>({
 		}
 	],
 	webServer: {
-		command: 'pnpm build && pnpm preview --port 4173 --strictPort',
+		command: 'node_modules/.bin/vite build && node_modules/.bin/vite preview --port 4173 --strictPort',
 		url: 'http://localhost:4173/admin/',
 		reuseExistingServer: !process.env.CI,
 		timeout: 180_000
