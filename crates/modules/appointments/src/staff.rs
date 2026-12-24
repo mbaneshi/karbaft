@@ -419,7 +419,7 @@ pub struct SetStatus {
 #[async_trait]
 impl Command for SetStatus {
     const NAME: &'static str = "appointment.set_status";
-    const DESCRIPTION: &'static str = "Change a booking's status along the allowed paths: booked to confirmed, attended, no_show or cancelled; attended and no_show swap; pending_approval to booked or cancelled.";
+    const DESCRIPTION: &'static str = "Change a booking's status along the allowed paths: booked to confirmed, attended, no_show or cancelled; attended and no_show swap; pending_approval to booked or cancelled. The patient is told by SMS of a cancellation, and of the approval of a booking made online.";
     const PERMISSION: &'static str = "booking:write";
     const AUTONOMY: Autonomy = Autonomy::Ask;
     type Input = SetStatusInput;
@@ -445,11 +445,20 @@ impl Command for SetStatus {
             ));
         }
         data["status"] = Value::from(to.as_str());
+        let tell = from == "pending_approval"
+            && to == "booked"
+            && messages::waits_for_word(&data, ctx.clock.now());
+        if tell && crate::due::is_eve(tx.conn(), &data, ctx.clock.now()).await {
+            // This message stands for the evening's reminder.
+            data["reminded_at"] = Value::from(db_time(ctx.clock.now()));
+        }
         tx.update(ctx, "booking", &id, data.clone(), version)
             .await
             .map_err(hook_error)?;
         if to == "cancelled" {
             messages::queue_cancelled(&mut tx, ctx, &data, false).await?;
+        } else if tell {
+            messages::queue_approved(&mut tx, ctx, &data).await?;
         }
         tx.commit().await?;
         Ok(StatusSet {
