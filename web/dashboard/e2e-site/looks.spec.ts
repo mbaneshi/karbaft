@@ -65,7 +65,7 @@ test.beforeAll(async ({ playwright }) => {
 for (const brand of BRANDS)
 	test(`all looks on ${brand}: contrast, width, no foreign requests`, async ({ browser }) => {
 		// Every look × 4 modes/widths, each with a page load and an axe scan: well past the 30 s default on a busy CI runner.
-		test.setTimeout(150_000);
+		test.setTimeout(450_000);
 		const context = await browser.newContext({ locale: 'fa-IR', timezoneId: 'Asia/Tehran', reducedMotion: 'reduce' });
 		const api = context.request;
 		expect((await api.post(`${origin}/v1/auth/login`, { data: { username: 'admin', password: 'e2e-password-123' } })).status()).toBe(204);

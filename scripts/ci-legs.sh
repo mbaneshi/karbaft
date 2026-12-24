@@ -7,7 +7,7 @@
 #
 # Reads CODE and FULL (does this change need the code checks, and the long
 # ones), ATTEMPT (above 1: run everything) and REPO, and asks the repository's
-# artifacts for the marks `passed-<leg>-<tree>`.
+# Actions cache for the marks `passed-<leg>-<tree>`.
 set -euo pipefail
 
 legs=()
@@ -22,15 +22,26 @@ tree=$(git ls-tree -r HEAD |
 	git hash-object --stdin)
 
 # Has this leg passed on this tree, in a run of this repository's own branches?
+# A cache entry names the ref whose run wrote it; a fork's pull request writes
+# under its own refs/pull/<n>/merge.
 passed() {
-	gh api "repos/$REPO/actions/artifacts?name=passed-$1-$tree&per_page=30" --jq '
-		any(.artifacts[]; .expired == false and .workflow_run.repository_id != null
-			and .workflow_run.head_repository_id == .workflow_run.repository_id)' 2>/dev/null || echo unknown
+	local ref n
+	while read -r ref; do
+		case "$ref" in
+		refs/heads/*) return 0 ;;
+		refs/pull/*/merge)
+			n=${ref#refs/pull/}
+			[ "$(gh api "repos/$REPO/pulls/${n%/merge}" --jq '.head.repo.id == .base.repo.id' 2>/dev/null)" = true ] && return 0
+			;;
+		esac
+	done < <(gh api "repos/$REPO/actions/caches?key=passed-$1-$tree&per_page=30" \
+		--jq ".actions_caches[] | select(.key == \"passed-$1-$tree\") | .ref" 2>/dev/null)
+	return 1
 }
 
 todo=()
 for leg in ${legs[@]+"${legs[@]}"}; do
-	if [ "${ATTEMPT:-1}" -le 1 ] && [ "$(passed "$leg")" = true ]; then
+	if [ "${ATTEMPT:-1}" -le 1 ] && passed "$leg"; then
 		echo "$leg: passed on these files before, not run again"
 	else
 		echo "$leg: runs"
