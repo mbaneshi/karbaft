@@ -51,7 +51,7 @@
 	const fields = $derived(orderedFields(schema));
 
 	/** The built-in names a schema may set in `x-widget`; `multi`, `items`, `ref` and `group` come from the field's shape, never by name. */
-	const WIDGETS = ['text', 'textarea', 'datetime', 'date', 'image', 'link', 'color', 'number', 'boolean', 'select', 'markdown', 'bale_link', 'blocks', 'image_file'];
+	const WIDGETS = ['text', 'textarea', 'datetime', 'date', 'image', 'link', 'color', 'number', 'boolean', 'select', 'markdown', 'bale_link', 'blocks', 'image_file', 'answers'];
 	/** The field's JSON type without `null` (an optional field is `["boolean", "null"]`). */
 	const typeOf = (f: FieldSchema) => (Array.isArray(f.type) ? f.type.find((t) => t !== 'null') : f.type);
 	/** A string allowed this long is prose: it gets several lines. */

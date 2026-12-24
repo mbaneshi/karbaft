@@ -56,6 +56,9 @@ CREATE TABLE IF NOT EXISTS mcp_key (
     types TEXT
 );
 CREATE INDEX IF NOT EXISTS mcp_key_user ON mcp_key (user_id);
+-- The keys whose maker chose to show them unpublished records too. A key
+-- without a row here sees published records only.
+CREATE TABLE IF NOT EXISTS mcp_key_unpublished (key_id TEXT PRIMARY KEY);
 CREATE TABLE IF NOT EXISTS mcp_api_grant (
     key_id TEXT NOT NULL,
     name TEXT NOT NULL,
@@ -97,9 +100,10 @@ fn other(e: impl Into<anyhow::Error>) -> CommandError {
     CommandError::Other(e.into())
 }
 
-/// `id, user_id, label, last_used_at, types` of one key.
-type KeyRow = (String, String, String, Option<String>, Option<String>);
-/// `id, label, created_at, expires_at, last_used_at, types` of one key.
+/// `id, user_id, label, last_used_at, types, unpublished` of one key.
+type KeyRow = (String, String, String, Option<String>, Option<String>, bool);
+/// `id, label, created_at, expires_at, last_used_at, types, unpublished` of
+/// one key.
 type ListRow = (
     String,
     String,
@@ -107,6 +111,7 @@ type ListRow = (
     String,
     Option<String>,
     Option<String>,
+    bool,
 );
 
 /// An active key: which one, whose it is, and what its person called it.
@@ -118,6 +123,8 @@ pub struct KeyOwner {
     /// The record types the key is limited to; `None` for every type the
     /// site offers agents.
     pub types: Option<Vec<String>>,
+    /// Whether its maker chose to show it unpublished records.
+    pub unpublished: bool,
     /// The commands the key may call over plain HTTP; empty for an MCP key.
     pub api: Vec<String>,
 }
@@ -148,14 +155,15 @@ pub async fn resolve(
     }
     let at = to_db(now);
     let row: Option<KeyRow> = sqlx::query_as(
-        "SELECT id, user_id, label, last_used_at, types FROM mcp_key \
+        "SELECT id, user_id, label, last_used_at, types, \
+         EXISTS(SELECT 1 FROM mcp_key_unpublished u WHERE u.key_id = mcp_key.id) FROM mcp_key \
          WHERE token_hash = ? AND revoked_at IS NULL AND expires_at > ?",
     )
     .bind(token_hash(token))
     .bind(&at)
     .fetch_optional(pool)
     .await?;
-    let Some((key_id, user_id, label, last_used, types)) = row else {
+    let Some((key_id, user_id, label, last_used, types, unpublished)) = row else {
         return Ok(None);
     };
     let Ok(types) = stored_types(types) else {
@@ -176,6 +184,7 @@ pub async fn resolve(
         user_id,
         label,
         types,
+        unpublished,
     }))
 }
 
@@ -190,6 +199,10 @@ pub struct CreateInput {
     #[serde(default)]
     #[schemars(length(min = 1, max = 50))]
     pub types: Option<Vec<String>>,
+    /// Also show this key what is not published. Left out: it sees published
+    /// records only.
+    #[serde(default)]
+    pub unpublished: bool,
     /// Make a key for programs that call the site over plain HTTP: exactly
     /// these commands and nothing else. Never with `types`, never empty.
     #[serde(default)]
@@ -338,6 +351,13 @@ impl Command for CreateKey {
         .execute(tx.conn())
         .await
         .map_err(other)?;
+        if input.unpublished {
+            sqlx::query("INSERT INTO mcp_key_unpublished (key_id) VALUES (?)")
+                .bind(&id)
+                .execute(tx.conn())
+                .await
+                .map_err(other)?;
+        }
         for name in api.iter().flatten() {
             sqlx::query("INSERT INTO mcp_api_grant (key_id, name) VALUES (?, ?)")
                 .bind(&id)
@@ -352,7 +372,7 @@ impl Command for CreateKey {
                 entity_type: "mcp_key",
                 entity_id: &id,
                 event: "mcp_key.created",
-                changed: &["label", "expires_at", "types", "api"],
+                changed: &["label", "expires_at", "types", "unpublished", "api"],
             },
         )
         .await?;
@@ -379,6 +399,8 @@ pub struct KeyInfo {
     pub last_used_at: Option<String>,
     /// The record types the key is limited to; absent for no limit.
     pub types: Option<Vec<String>>,
+    /// Whether it also sees what is not published.
+    pub unpublished: bool,
     /// The commands a key for programs may call; absent for an MCP key.
     pub api: Option<Vec<String>>,
 }
@@ -405,8 +427,9 @@ impl Command for ListKeys {
     async fn execute(&self, ctx: &Ctx, _input: ListInput) -> Result<Keys, CommandError> {
         let mut read = self.db.read().await?;
         let rows: Vec<ListRow> = sqlx::query_as(
-            "SELECT id, label, created_at, expires_at, last_used_at, types FROM mcp_key \
-             WHERE user_id = ? AND revoked_at IS NULL AND expires_at > ? \
+            "SELECT id, label, created_at, expires_at, last_used_at, types, \
+             EXISTS(SELECT 1 FROM mcp_key_unpublished u WHERE u.key_id = mcp_key.id) \
+             FROM mcp_key WHERE user_id = ? AND revoked_at IS NULL AND expires_at > ? \
              ORDER BY created_at DESC, id DESC",
         )
         .bind(&ctx.actor.sub)
@@ -433,7 +456,7 @@ impl Command for ListKeys {
         let keys = rows
             .into_iter()
             .map(
-                |(id, label, created_at, expires_at, last_used_at, types)| KeyInfo {
+                |(id, label, created_at, expires_at, last_used_at, types, unpublished)| KeyInfo {
                     api: api_of(&id),
                     id,
                     label,
@@ -443,6 +466,7 @@ impl Command for ListKeys {
                     // Unreadable: the key is refused, so it reaches
                     // nothing. Listed all the same, to be revoked.
                     types: stored_types(types).unwrap_or_else(|_| Some(Vec::new())),
+                    unpublished,
                 },
             )
             .collect();

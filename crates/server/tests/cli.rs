@@ -1602,3 +1602,30 @@ async fn unstep_dry_run_writes_nothing() {
     assert!(err.contains("dry run: nothing written"), "{err}");
     assert_eq!((pages(&cfg).await, stored_theme(&cfg).await), before);
 }
+
+/// The operator loads a sold module before the site has unlocked it.
+#[cfg(feature = "licenses")]
+#[tokio::test]
+async fn data_import_loads_a_locked_module() {
+    let _one = ONE.lock().await;
+    let dir = tempfile::tempdir().unwrap();
+    let cfg = write_config(dir.path());
+    let prices = dir.path().join("prices.toml");
+    let sold = "[[units]]\ncapability = \"feature:module:licenses\"\nunit = \"30d\"\nrial_per_unit = 700\n";
+    std::fs::write(&prices, sold).unwrap();
+    karb()
+        .args(["migrate", "--config"])
+        .arg(&cfg)
+        .assert()
+        .success();
+    karb()
+        .args(["wallet", "prices", "set", "--config"])
+        .arg(&cfg)
+        .arg("--file")
+        .arg(&prices)
+        .assert()
+        .success();
+    let file = dir.path().join("in.jsonl");
+    std::fs::write(&file, format!("{}\n", licence_line("1", "cost"))).unwrap();
+    data_import(&cfg, "licenses.import", &file).success();
+}

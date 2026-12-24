@@ -79,7 +79,7 @@ pub const VOCABULARY: &[Keyword] = keywords![
 #[rustfmt::skip]
 pub const WIDGETS: &[&str] = &[
     "text", "textarea", "datetime", "date", "image", "link", "color", "number",
-    "boolean", "select", "markdown", "bale_link", "blocks", "image_file",
+    "boolean", "select", "markdown", "bale_link", "blocks", "image_file", "answers",
 ];
 
 /// The values `x-type` may name.

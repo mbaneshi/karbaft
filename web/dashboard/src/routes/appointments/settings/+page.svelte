@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Write from '$lib/Write.svelte';
 	import { NETWORK_ERROR, Problem } from '$lib/api';
 	import { siteOverview } from '$lib/api/overview';
 	import { ErrorPanel, Link, PageHeader, Skeleton, toasts } from '$lib/components';
@@ -104,8 +105,8 @@
 	<Skeleton lines={8} />
 {:else}
 	{#if noSms && smsCodeOn}<p class="warning" role="alert">{APPT.noSms}</p>{/if}
-	<WorkingHours />
-	<SchemaForm {schema} bind:value {errorCodes} {busy} {note} {reset} onsubmit={save} />
+	<Write frozen><WorkingHours />
+	<SchemaForm {schema} bind:value {errorCodes} {busy} {note} {reset} onsubmit={save} /></Write>
 {/if}
 
 <style>

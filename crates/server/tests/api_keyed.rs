@@ -686,3 +686,182 @@ async fn a_record_with_nothing_marked_is_changed_field_by_field() {
     let (status, out) = command(&t, &k, "faq_item.update", change).await;
     assert_eq!(status, StatusCode::ACCEPTED, "{out}");
 }
+
+/// Both doors hold one rule: a key reads published records only, unless its
+/// maker chose otherwise.
+#[tokio::test]
+async fn a_key_reads_published_records_unless_its_maker_chose_more() {
+    let t = setup().await;
+    let category = category(&t).await;
+    let mut draft = product(&category, "draft");
+    draft["data"]["published"] = json!(false);
+    for data in [product(&category, "open"), draft] {
+        let (status, body) = call(&t, "POST", "/v1/commands/shop_product.create", Some(data)).await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+    }
+    let grants = ["shop_product.find"];
+    let (_, plain) = key(&t, &grants).await;
+    let (status, body) = make(
+        &t,
+        json!({"label": "all", "api": grants, "unpublished": true}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let all = body["key"].as_str().unwrap().to_owned();
+    for (k, sees_draft) in [(&plain, false), (&all, true)] {
+        let (status, body) = command(&t, k, "shop_product.find", json!({})).await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert!(body.to_string().contains("open"), "{body}");
+        assert_eq!(body.to_string().contains("draft"), sees_draft, "{body}");
+        let (status, doc) = keyed(&t, k, "GET", "/v1/api/openapi.json", None, None).await;
+        assert_eq!(status, StatusCode::OK);
+        let schema = &doc["paths"]["/v1/api/commands/shop_product.find"]["post"]["requestBody"]["content"]
+            ["application/json"]["schema"];
+        assert_eq!(
+            schema["properties"].get("rows").is_some(),
+            sees_draft,
+            "{schema}"
+        );
+    }
+    let (status, body) = command(&t, &plain, "shop_product.find", json!({"rows": "all"})).await;
+    assert_eq!(status, StatusCode::FORBIDDEN, "{body}");
+    assert_eq!(body["code"], "api.published_only");
+}
+
+/// One maker, one key for each door (a key is for one door only) made with the
+/// same choice, and the same hidden product: the two doors answer the same.
+#[tokio::test]
+async fn both_doors_answer_the_same_about_a_hidden_product() {
+    let t = setup().await;
+    let category = category(&t).await;
+    let mut ids = vec![];
+    for (slug, published) in [("open", true), ("hidden", false)] {
+        let mut data = product(&category, slug);
+        data["data"]["published"] = json!(published);
+        let (status, body) = call(&t, "POST", "/v1/commands/shop_product.create", Some(data)).await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        ids.push(body["id"].as_str().unwrap().to_owned());
+    }
+    let grants = ["shop_product.find", "shop_product.read"];
+    for unpublished in [false, true] {
+        let mut keys = vec![];
+        for mut input in [
+            json!({"label": "program", "api": grants}),
+            json!({"label": "desktop"}),
+        ] {
+            input["unpublished"] = json!(unpublished);
+            let (status, body) = make(&t, input).await;
+            assert_eq!(status, StatusCode::OK, "{body}");
+            keys.push(body["key"].as_str().unwrap().to_owned());
+        }
+        let calls = [
+            ("find", json!({})),
+            ("read", json!({"id": ids[0]})),
+            ("read", json!({"id": ids[1]})),
+        ];
+        for (i, (verb, input)) in calls.into_iter().enumerate() {
+            let http = command(&t, &keys[0], &format!("shop_product.{verb}"), input.clone()).await;
+            let params = json!({"name": format!("shop_product__{verb}"), "arguments": input});
+            let rpc = json!({"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": params});
+            let (status, mcp) = keyed(&t, &keys[1], "POST", "/v1/mcp", Some(rpc), None).await;
+            assert_eq!(status, StatusCode::OK, "{mcp}");
+            let refused = i == 2 && !unpublished;
+            assert_eq!(mcp["result"]["isError"], refused, "{mcp}");
+            if refused {
+                assert_eq!(http.0, StatusCode::NOT_FOUND, "{}", http.1);
+                let code = http.1["code"].as_str().unwrap();
+                assert!(mcp["result"].to_string().contains(code), "{code}: {mcp}");
+                assert!(!format!("{}{mcp}", http.1).contains("HIDDEN"), "{mcp}");
+            } else {
+                assert_eq!(http.0, StatusCode::OK, "{}", http.1);
+                assert_eq!(mcp["result"]["structuredContent"], http.1);
+                let shown = http.1.to_string().contains("HIDDEN");
+                assert_eq!(shown, unpublished && i != 1, "{}", http.1);
+            }
+        }
+    }
+}
+
+/// A change names only rows the key may see: for a key that reads published
+/// records only, a hidden row answers as a missing one, at both doors.
+#[tokio::test]
+async fn a_change_names_only_rows_the_key_may_see() {
+    let t = setup().await;
+    let open = category(&t).await;
+    let closed = json!({"data": {"name": "پنهان", "slug": "closed", "position": 2,
+        "attributes": [], "published": false}});
+    let (status, body) = call(
+        &t,
+        "POST",
+        "/v1/commands/shop_category.create",
+        Some(closed),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let closed = body["id"].as_str().unwrap().to_owned();
+    // A product hidden by its own flag, one hidden through its category.
+    let mut own = product(&open, "own");
+    own["data"]["published"] = json!(false);
+    let mut hidden = vec![];
+    for data in [own, product(&closed, "parent"), product(&open, "shown")] {
+        let (status, body) = call(&t, "POST", "/v1/commands/shop_product.create", Some(data)).await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        hidden.push(body["id"].as_str().unwrap().to_owned());
+    }
+    let shown = hidden.pop().unwrap();
+    let grants = ["shop_product.create", "shop_product.update"];
+    let mut keys = vec![];
+    for input in [
+        json!({"label": "program", "api": grants}),
+        json!({"label": "desktop"}),
+    ] {
+        let (status, body) = make(&t, input).await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        keys.push(body["key"].as_str().unwrap().to_owned());
+    }
+    let missing = "11111111-2222-3333-4444-555555555555";
+    let update =
+        |id: &str, version: i64| json!({"id": id, "version": version, "data": {"price_rial": 5}});
+    let in_category = |category: &str| product(category, "new");
+    let answers = async |verb: &str, input: Value| {
+        let http = command(&t, &keys[0], &format!("shop_product.{verb}"), input.clone()).await;
+        let params = json!({"name": format!("shop_product__{verb}"), "arguments": input});
+        let rpc = json!({"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": params});
+        let (status, mcp) = keyed(&t, &keys[1], "POST", "/v1/mcp", Some(rpc), None).await;
+        assert_eq!(status, StatusCode::OK, "{mcp}");
+        (http, mcp)
+    };
+    for version in [1, 9] {
+        let none = answers("update", update(missing, version)).await;
+        assert_eq!(none.0.0, StatusCode::NOT_FOUND, "{:?}", none.0);
+        assert_eq!(none.1["result"]["isError"], true, "{}", none.1);
+        for id in &hidden {
+            assert_eq!(answers("update", update(id, version)).await, none);
+        }
+    }
+    // A hidden category is named no better than a missing one.
+    let none = answers("create", in_category(missing)).await;
+    let same = answers("create", in_category(&closed)).await;
+    let text = |a: &((StatusCode, Value), Value), id: &str| {
+        format!("{}{}{}", a.0.0, a.0.1, a.1).replace(id, "ID")
+    };
+    assert_eq!(text(&same, &closed), text(&none, missing));
+    assert_ne!(none.0.0, StatusCode::ACCEPTED, "{:?}", none.0);
+    assert_eq!(waiting(&t).await, 0);
+    // A published row is changed as before.
+    let ((status, body), mcp) = answers("update", update(&shown, 1)).await;
+    assert_eq!(status, StatusCode::ACCEPTED, "{body}");
+    assert_eq!(mcp["result"]["isError"], false, "{mcp}");
+}
+
+#[tokio::test]
+async fn a_key_is_not_made_to_read_what_it_never_could() {
+    let t = setup().await;
+    let mut input = json!({"label": "x", "api": ["lead.find"]});
+    let (status, body) = make(&t, input.clone()).await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{body}");
+    assert_eq!(body["error_codes"]["/api"], "mcp.api_unpublished", "{body}");
+    input["unpublished"] = json!(true);
+    let (status, body) = make(&t, input).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+}

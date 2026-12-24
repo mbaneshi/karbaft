@@ -96,6 +96,16 @@ async fn faq_appears_in_modules() {
         .find(|e| e["type"] == "faq_item")
         .unwrap_or_else(|| panic!("faq_item missing: {faq}"));
     assert_eq!(ent["label_plural"], "پرسش‌های متداول");
+    // Whether the assistant may propose changes to this record type.
+    assert_eq!(ent["agent_proposes"], true, "{ent}");
+    let page = body
+        .as_array()
+        .unwrap()
+        .iter()
+        .flat_map(|m| m["entities"].as_array().unwrap())
+        .find(|e| e["type"] == "page")
+        .unwrap_or_else(|| panic!("page missing: {body}"));
+    assert_eq!(page["agent_proposes"], false, "{page}");
 }
 
 #[tokio::test]

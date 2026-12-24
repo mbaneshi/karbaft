@@ -737,7 +737,105 @@ pub fn block_errors(type_: &str, props: &Value) -> Option<Vec<(String, String)>>
         .map(|(ptr, code, _)| (ptr, code))
         .collect();
     missing_alt(props, "", &mut out);
+    check_questions(props, &mut out);
     Some(out)
+}
+
+/// What is asked of a form's questions when a page is saved, and not when it
+/// is shown: a page saved before these limits existed still renders.
+pub(crate) fn question_list_errors(props: &Value) -> Vec<(String, String)> {
+    let mut out = Vec::new();
+    for (i, q) in props["questions"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .enumerate()
+    {
+        if q["label"]
+            .as_str()
+            .is_some_and(|s| !s.is_empty() && s.trim().is_empty())
+        {
+            out.push((format!("/questions/{i}/label"), "required".to_owned()));
+        }
+        if q["kind"] != "choice" {
+            continue;
+        }
+        let lines = q["options"].as_str().unwrap_or("").lines();
+        let code = match lines.filter(|o| !o.trim().is_empty()).count() {
+            0 | 1 => "form.choices_few",
+            2..=8 => continue,
+            _ => "form.choices_many",
+        };
+        out.push((format!("/questions/{i}/options"), code.to_owned()));
+    }
+    out
+}
+
+/// What a form may not ask a visitor, as it reads after [`plain`].
+const REFUSED_QUESTIONS: [&str; 23] = [
+    "کدملی",
+    "شمارهیملی",
+    "شمارهیکارت",
+    "شمارهیحساب",
+    "کارتبانکی",
+    "گذرواژه",
+    "تصویرسند",
+    "تصویرکارت",
+    "nationalid",
+    "شمارهملی",
+    "کارتملی",
+    "شمارهکارت",
+    "شمارهحساب",
+    "شبا",
+    "رمز",
+    "مدرک",
+    "مدارک",
+    "شناسنامه",
+    "گذرنامه",
+    "nationalcode",
+    "cardnumber",
+    "password",
+    "passport",
+];
+
+/// Arabic letter forms as Persian ones; no spaces, joiners or marks.
+fn plain(s: &str) -> String {
+    s.chars()
+        .filter_map(|c| match c {
+            'ي' | 'ى' => Some('ی'),
+            'ك' => Some('ک'),
+            'ۀ' => Some('ه'),
+            'ـ' => None,
+            c if c.is_alphabetic() && !('\u{064b}'..='\u{065f}').contains(&c) => {
+                Some(c.to_ascii_lowercase())
+            }
+            _ => None,
+        })
+        .collect()
+}
+
+/// A form's own `questions`: none asks for an identity number, a bank number,
+/// a password or a document (`form.sensitive`), and only a record that takes
+/// `answers` in may have any (`form.questions_target`).
+fn check_questions(props: &Value, out: &mut Vec<(String, String)>) {
+    let Some(questions) = props["questions"].as_array().filter(|q| !q.is_empty()) else {
+        return;
+    };
+    if let Some(target) = props["target"].as_str()
+        && let Some((_, fields)) = super::action::intake(target)
+        && !fields.iter().any(|f| f == "answers")
+    {
+        out.push(("/questions".to_owned(), "form.questions_target".to_owned()));
+    }
+    for (i, q) in questions.iter().enumerate() {
+        let texts = [&q["label"], &q["options"]];
+        if texts.into_iter().filter_map(Value::as_str).any(|t| {
+            let t = plain(t);
+            REFUSED_QUESTIONS.iter().any(|w| t.contains(w))
+        }) {
+            out.push((format!("/questions/{i}/label"), "form.sensitive".to_owned()));
+        }
+    }
 }
 
 /// `*_src` set and non-empty → `*_alt` must be non-blank (WCAG 1.1.1).

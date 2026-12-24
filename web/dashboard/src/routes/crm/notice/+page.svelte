@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Write from '$lib/Write.svelte';
 	import { NETWORK_ERROR, Problem } from '$lib/api';
 	import { runCommand } from '$lib/api/commands';
 	import { Badge, Button, Checkbox, Dialog, EmptyState, ErrorPanel, Field, NumberField, PageHeader, Select, Skeleton } from '$lib/components';
@@ -152,6 +153,7 @@
 {:else if clients.length === 0}
 	<EmptyState title={CRM.noticeNone} />
 {:else}
+	<Write>
 	<section class="box" aria-labelledby="notice-who">
 		<h2 id="notice-who">{CRM.noticeWho}</h2>
 		<Select id="notice-kind" label={CRM.noticeKind} bind:value={kind} hint={CRM.noticeKindHint} options={[{ value: 'service', label: CRM.noticeKinds.service }, { value: 'offer', label: CRM.noticeKinds.offer }]} onchange={() => (chosen = {})} />
@@ -204,6 +206,7 @@
 			<Button variant="primary" disabled={busy || stale || preview.recipients.length === 0} onclick={() => (confirming = true)}>{CRM.noticeSend(faDigits(preview.recipients.length))}</Button>
 		</section>
 	{/if}
+	</Write>
 {/if}
 
 {#if messages.length}
@@ -222,7 +225,7 @@
 		<p class="hint">{CRM.noticeResultHint}</p>
 		<div class="row">
 			{#if messages.some((m) => m.state === 'waiting')}
-				<Button variant="quiet" onclick={stop}>{CRM.noticeStop}</Button>
+				<Write><Button variant="quiet" onclick={stop}>{CRM.noticeStop}</Button></Write>
 			{/if}
 			<Button variant="quiet" onclick={() => refresh(key).catch((e) => (failure = message(e)))}>{CRM.noticeRefresh}</Button>
 		</div>

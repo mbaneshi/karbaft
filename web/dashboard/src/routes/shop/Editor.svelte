@@ -1,4 +1,6 @@
 <script lang="ts">
+	import RecordView from '$lib/RecordView.svelte';
+	import { useReadOnly } from '$lib/readOnly';
 	import { goto } from '$app/navigation';
 	import { base } from '$app/paths';
 	import { createEntity, deleteEntity, getEntity, revisions as fetchRevisions, updateEntity } from '$lib/api/entities';
@@ -58,6 +60,7 @@
 	let restored = $state(false);
 	let formKey = $state(0);
 
+	const readOnly = useReadOnly();
 	const isNew = $derived(id === 'new');
 	const listHref = $derived(`${base}${list}`);
 
@@ -79,7 +82,7 @@
 				const row = await getEntity(type, id);
 				saved = row.data;
 				version = row.version;
-				void loadHistory();
+				if (!readOnly()) void loadHistory();
 			}
 			draftStart = saved;
 			formKey++;
@@ -177,6 +180,9 @@
 		{/snippet}
 	</PageHeader>
 
+	{#if readOnly()}
+		{#if !isNew}<RecordView {info} data={saved} />{/if}
+	{:else}
 	<div class="layout">
 		<section class="card">
 			{#if restored}<p class="notice" role="status">{ENTITIES.restoredNotice}</p>{/if}
@@ -198,6 +204,7 @@
 		</section>
 		{#if !isNew}<Revisions revisions={history} onrestore={restore} />{/if}
 	</div>
+	{/if}
 {/if}
 
 <style>

@@ -56,6 +56,8 @@ pub struct McpKey {
     pub user_id: String,
     pub label: String,
     pub types: Option<Vec<String>>,
+    /// Whether its maker chose to show it unpublished records.
+    pub unpublished: bool,
     /// The commands a key for programs may call; empty for an assistant key.
     pub api: Vec<String>,
 }
@@ -76,6 +78,7 @@ pub async fn mcp_key_user(
                 user_id: k.user_id,
                 label: k.label,
                 types: k.types,
+                unpublished: k.unpublished,
                 api: k.api,
             }))
     }

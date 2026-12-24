@@ -242,6 +242,13 @@ const ALLOWED_MODULE_EDGES: &[(&str, &str)] = &[
     ("appointments", "crm"),
 ];
 
+/// Edges that carry no row to the public site, so `reads` would be untrue and
+/// would take the module's own pages down while the other one is locked.
+const SHOWS_NOTHING_OF: &[(&str, &str)] = &[
+    // Booking only queues its confirmation through the CRM's sending door.
+    ("appointments", "crm"),
+];
+
 #[test]
 fn f22_module_dependencies_are_allow_listed() {
     let modules = repo_root().join("crates/modules");
@@ -275,6 +282,44 @@ fn f22_module_dependencies_are_allow_listed() {
          commands/events, or record the edge in ALLOWED_MODULE_EDGES with a reason):\n{}",
         unexpected.join("\n")
     );
+}
+
+/// A module with public pages that is built on another one's crate may show its
+/// rows, and says so in `module.toml`: that line is what keeps them off the public site while
+/// the other module is locked. It sees Cargo dependencies only: raw SQL into
+/// another module's tables declares nothing and is not caught here.
+#[test]
+fn a_module_that_uses_another_declares_what_it_reads() {
+    let modules = repo_root().join("crates/modules");
+    for entry in std::fs::read_dir(&modules).unwrap() {
+        let dir = entry.unwrap().path();
+        let Ok(manifest) = std::fs::read_to_string(dir.join("module.toml")) else {
+            continue;
+        };
+        // Only a module with something on the public site can show them.
+        let mut sources = Vec::new();
+        files(&dir.join("src"), "rs", &mut sources);
+        let public = sources.iter().any(|f| {
+            let text = std::fs::read_to_string(f).unwrap();
+            text.contains(".public_page(") || text.contains("m.block(")
+        });
+        if !public {
+            continue;
+        }
+        let cargo = std::fs::read_to_string(dir.join("Cargo.toml")).unwrap();
+        let deps = cargo.split("[dev-dependencies]").next().unwrap();
+        for name in deps.lines().filter_map(|l| l.strip_prefix("karb-module-")) {
+            let name = name.split([' ', '=', '.']).next().unwrap();
+            let module = dir.file_name().unwrap().to_string_lossy();
+            if SHOWS_NOTHING_OF.contains(&(module.as_ref(), name)) {
+                continue;
+            }
+            let declared = manifest
+                .lines()
+                .any(|l| l.starts_with("reads") && l.contains(&format!("\"{name}\"")));
+            assert!(declared, "{}: reads = [\"{name}\"]", dir.display());
+        }
+    }
 }
 
 /// A file the program embeds from outside `crates/` must be copied by

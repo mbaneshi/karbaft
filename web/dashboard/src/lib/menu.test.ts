@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { allowed, buildMenu, currentEntry, groupMenu, isCurrent, routeMenus, type MenuContext, type MenuDecl } from './menu';
 import type { EntityInfo, Group } from './types';
 import { entityIcon, entitySection } from '../routes/e/menu';
+import { AGENT } from './messages/agent';
 
 const SCHEMAS = { page: { 'x-icon': 'file' }, post: { 'x-icon': 'article' }, faq_item: { 'x-icon': 'question' }, lead: { 'x-icon': 'address-book', 'x-section': 'audience' } } as Record<string, object>;
 
@@ -64,6 +65,13 @@ describe('menu registry', () => {
 		// Making demos needs its own grant (owner only today).
 		expect(hrefs({ ...ctx, perms: ['fleet:read'] })).not.toContain('/fleet/requests');
 		expect(hrefs({ ...ctx, controlRoom: false })).not.toContain('/fleet/requests');
+	});
+
+	it('drops the assistant where it does not answer, keeping only the way to earlier conversations', () => {
+		const entry = (c: MenuContext) => buildMenu(routeMenus, c).find((e) => e.href === '/agent');
+		expect(entry({ ...ctx, assistant: false })).toBeUndefined();
+		expect(entry({ ...ctx, assistant: false, pastChats: true })?.label).toBe(AGENT.past);
+		expect(entry({ ...ctx, assistant: true })?.label).toBe(AGENT.nav);
 	});
 
 	it('no two static or control-room entries share an order', () => {

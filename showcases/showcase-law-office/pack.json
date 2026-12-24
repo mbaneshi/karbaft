@@ -543,7 +543,14 @@
                     "props": {
                       "target": "lead",
                       "title": "نوبت مشاوره",
-                      "submit_label": "درخواست نوبت"
+                      "submit_label": "درخواست نوبت",
+                      "questions": [
+                        {
+                          "label": "موضوع",
+                          "kind": "choice",
+                          "options": "ملک و اجاره\nخانواده\nچک و سفته\nکار و بیمه\nقرارداد\nموضوع دیگر"
+                        }
+                      ]
                     }
                   }
                 ]
@@ -791,7 +798,14 @@
                     "props": {
                       "title": "پیام به دفتر",
                       "target": "lead",
-                      "submit_label": "ارسال پیام"
+                      "submit_label": "ارسال پیام",
+                      "questions": [
+                        {
+                          "label": "موضوع",
+                          "kind": "choice",
+                          "options": "ملک و اجاره\nخانواده\nچک و سفته\nکار و بیمه\nقرارداد\nموضوع دیگر"
+                        }
+                      ]
                     }
                   }
                 ]

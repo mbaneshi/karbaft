@@ -68,7 +68,12 @@ export const AGENT = {
 	attach: 'Attach a document',
 	attachNotice: 'The document’s text goes to the assistant with this message only; later questions do not see it. The file itself stays in Files.',
 	detach: 'Remove the document',
-	attachNoRoom: 'There is not enough free memory to read a file now. Try again later.'
+	attachNoRoom: 'There is not enough free memory to read a file now. Try again later.',
+	attachPicture: 'Attach a picture',
+	pictureNotice: 'The picture is sent to the online model as it is; what is written inside it is not hidden.',
+	pictureAttaching: 'Uploading the picture…',
+	detachPicture: 'Remove the picture',
+	pictureAttached: 'Picture attached'
 };
 
 export const AGENT_EXAMPLES = [
@@ -76,6 +81,11 @@ export const AGENT_EXAMPLES = [
 	'Make the home page title warmer and shorter.',
 	'Suggest three frequently asked questions about opening hours and how to get in touch.'
 ];
+
+export const assistantOff = (owner: boolean, operator: string) =>
+	owner
+		? `The assistant is not switched on for this site yet; ask ${operator || 'your service provider'} to switch it on.`
+		: "The assistant is not switched on for this site yet; ask the site's manager.";
 
 export const useExampleLabel = (t: string) => `Write this request: ${t}`;
 

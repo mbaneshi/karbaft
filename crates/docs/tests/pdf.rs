@@ -1,6 +1,7 @@
 mod support;
 
 use karb_docs::{Document, Kind, Limits, Note, Pages, Refusal, extract};
+use lopdf::dictionary;
 use support::*;
 
 fn read(bytes: &[u8]) -> Result<Document, Refusal> {
@@ -349,4 +350,57 @@ fn lines_shown_with_the_quote_operators_are_read() {
     assert_eq!(read(&file).unwrap().text, "a\nb\nc");
     let only = redrawn(b"BT /F1 10 Tf 14 TL 100 700 Td <0002> ' ET");
     assert_eq!(read(&only).unwrap().text, "b");
+}
+
+/// The data of a stream starts where the loader says it does: after any
+/// spaces or tabs and one line end, `\r\n`, `\n` or `\r`.
+#[test]
+fn a_compression_bomb_is_counted_however_its_stream_line_ends() {
+    let file = bomb_pdf(8 << 20);
+    let marker = b"stream\n";
+    let at = (0..file.len())
+        .find(|&i| file[i..].starts_with(marker) && file[i + marker.len()] == 0x78)
+        .unwrap();
+    let limits = Limits {
+        max_unpacked_bytes: 1 << 20,
+        ..Limits::default()
+    };
+    for blank in ["", " ", "\t", "   ", " \t \t"] {
+        for end in ["\n", "\r\n", "\r"] {
+            let mut bent = file[..at].to_vec();
+            bent.extend_from_slice(format!("stream{blank}{end}").as_bytes());
+            bent.extend_from_slice(&file[at + marker.len()..]);
+            assert_eq!(
+                extract(&bent, Kind::Pdf, &limits),
+                Err(Refusal::UnpacksTooLarge),
+                "{blank:?} {end:?}"
+            );
+        }
+    }
+}
+
+#[test]
+fn a_pdf_that_only_mentions_encryption_is_read() {
+    let file = pdf(&[vec![on_screen(&["a", "b"])]]);
+    let mut doc = lopdf::Document::load_mem(&file).unwrap();
+    doc.add_object(dictionary! {
+        "Note" => lopdf::Object::string_literal("the /Encrypt key, /Encrypt 5"),
+        "EncryptMetadata" => dictionary! {},
+    });
+    let mut bytes = Vec::new();
+    doc.save_to(&mut bytes).unwrap();
+    assert_eq!(read(&bytes).unwrap().text, "ab");
+}
+
+/// A file that opens with an empty password is still a protected file,
+/// however its trailer spells the name.
+#[test]
+fn a_protected_pdf_is_known_by_an_escaped_name_too() {
+    let file = unlocked_but_encrypted_pdf();
+    assert_eq!(read(&file), Err(Refusal::Protected));
+    let at = file.windows(8).rposition(|w| w == b"/Encrypt").unwrap();
+    let mut bent = file[..at].to_vec();
+    bent.extend_from_slice(b"/Encr#79pt % a comment\n ");
+    bent.extend_from_slice(&file[at + 8..]);
+    assert_eq!(read(&bent), Err(Refusal::Protected));
 }

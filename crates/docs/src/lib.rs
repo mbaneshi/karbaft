@@ -17,6 +17,14 @@
 //! # Persian
 //!
 //! In text read from a PDF the half-space (ZWNJ) comes out as a plain space.
+//!
+//! # Known limits
+//!
+//! Text from a PDF is rebuilt line by line from where the letters sit, so:
+//!
+//! - columns side by side come out merged, one line across all of them;
+//! - a mostly-English line that holds Persian may come out in another order
+//!   than it was typed in.
 
 mod pdf;
 mod room;
@@ -207,7 +215,8 @@ impl fmt::Display for Refusal {
 impl std::error::Error for Refusal {}
 
 /// The kind of a file, from its bytes; `name` only tells text files apart
-/// from other bytes, and a protected Office file from an old one.
+/// from other bytes, and a protected Office file from an old one. A zip over
+/// the default [`Limits::max_input_bytes`] is not opened: its name decides.
 pub fn detect(bytes: &[u8], name: &str) -> Option<Kind> {
     let extension = name.rsplit_once('.').map(|(_, e)| e.to_ascii_lowercase());
     let extension = extension.as_deref();
@@ -220,6 +229,9 @@ pub fn detect(bytes: &[u8], name: &str) -> Option<Kind> {
             Some("xlsx") => Some(Kind::Xlsx),
             _ => None,
         };
+        if bytes.len() > Limits::default().max_input_bytes {
+            return named;
+        }
         // A file cut short has lost its list of contents: its name still
         // says what it was, and reading it says it is damaged.
         return quietly(|| Ok(zipped::kind(bytes).unwrap_or(named)))

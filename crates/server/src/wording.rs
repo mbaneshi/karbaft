@@ -181,6 +181,16 @@ pub fn t(lang: Lang, key: &str) -> &'static str {
             "لا توجد مواعيد متاحة حاليًا؛ يرجى الاتصال بنا.",
             "There are no free appointments right now; please contact us.",
         ),
+        "not_open" => (
+            "این بخش هنوز باز نشده است.",
+            "لم يُفتتح هذا القسم بعد.",
+            "This section is not open yet.",
+        ),
+        "only_samples" => (
+            "فعلاً فقط نمونه‌ها در این بخش است؛ هنوز باز نشده است.",
+            "لا يوجد هنا حتى الآن سوى أمثلة؛ لم يُفتتح القسم بعد.",
+            "Only samples so far; this section is not open yet.",
+        ),
         "bk_off" => (
             "نوبت‌دهی آنلاین فعلاً در دسترس نیست.",
             "الحجز عبر الإنترنت غير متاح حاليًا.",
@@ -430,6 +440,16 @@ pub fn t(lang: Lang, key: &str) -> &'static str {
             "بلندتر از حد مجاز است.",
             "النص أطول من الحد المسموح.",
             "This is longer than allowed.",
+        ),
+        "err_questions" => (
+            "پرسش‌های این فرم عوض شده است؛ لطفاً یک بار دیگر نگاهشان کنید.",
+            "تغيّرت أسئلة هذا النموذج؛ يُرجى مراجعتها مرة أخرى.",
+            "The questions of this form have changed; please look once more.",
+        ),
+        "err_choice" => (
+            "یکی از گزینه‌های فهرست را انتخاب کنید.",
+            "اختر إحدى الإجابات من القائمة.",
+            "Choose one of the answers in the list.",
         ),
         "err_phone" => (
             "شمارهٔ موبایل درست نیست.",

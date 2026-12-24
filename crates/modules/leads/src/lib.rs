@@ -22,7 +22,7 @@ pub enum LeadStatus {
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[schemars(extend(
-    "x-order" = ["name", "phone", "message", "consent", "page", "status"],
+    "x-order" = ["name", "phone", "message", "answers", "consent", "page", "status"],
     "x-icon" = "address-book",
     "x-section" = "audience",
     "x-description" = "درخواست‌ها و پیام‌هایی که بازدیدکنندگان از فرم‌های سایت فرستاده‌اند."
@@ -37,6 +37,12 @@ pub struct Lead {
     /// for agents (`x-agent`) like `page` and `status` are.
     #[schemars(length(max = 2000), extend("x-label" = "پیام", "x-widget" = "textarea"))]
     pub message: String,
+    /// The answers to the form's own questions; the server builds them, each
+    /// with the question as it read when the request was sent. Personal, like
+    /// `message`: not marked for agents.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[schemars(length(max = 4), extend("x-label" = "پاسخ‌ها", "x-widget" = "answers"))]
+    pub answers: Vec<Answer>,
     /// True when the form showed the consent wording and the visitor ticked it.
     #[serde(default)]
     #[schemars(extend(
@@ -52,6 +58,16 @@ pub struct Lead {
     pub status: LeadStatus,
 }
 
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+#[schemars(inline, extend("x-order" = ["label", "value"]))]
+pub struct Answer {
+    #[schemars(length(min = 1, max = 80), extend("x-label" = "پرسش"))]
+    pub label: String,
+    #[schemars(length(max = 200), extend("x-label" = "پاسخ"))]
+    pub value: String,
+}
+
 /// The actor `karb pack apply --demo` creates sample rows as. The same text
 /// as `DEMO_ACTOR` in `crates/server/src/pack_demo.rs` and in
 /// `crates/modules/shop/src/request.rs`; change all three together.
@@ -59,9 +75,40 @@ const DEMO_ACTOR: &str = "system:pack-demo";
 
 /// The Bale message for the owner.
 pub fn owner_text(data: &Value) -> String {
+    alert(data, true)
+}
+
+/// The same alert by SMS: the answers are only counted, so long ones cannot
+/// make it run over several messages or push the visitor's own words away.
+pub fn owner_sms(data: &Value) -> String {
+    alert(data, false)
+}
+
+fn alert(data: &Value, full: bool) -> String {
     let s = |k: &str| data[k].as_str().unwrap_or("").to_owned();
+    let answers: String = data["answers"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|a| {
+            // Each question and its answer take one line of the alert.
+            let line = |k: &str| {
+                Some(
+                    a[k].as_str()?
+                        .replace(['\r', '\n', '\u{2028}', '\u{2029}'], " "),
+                )
+            };
+            Some(format!("{}: {}\n", line("label")?, line("value")?))
+        })
+        .collect();
+    let count = data["answers"].as_array().map_or(0, Vec::len);
+    let answers = match count {
+        0 => answers,
+        _ if full => answers,
+        n => format!("پاسخ به {n} پرسش، در پیشخوان\n"),
+    };
     format!(
-        "سرنخ تازه از {}\nنام: {}\nتلفن: {}\n{}",
+        "سرنخ تازه از {}\nنام: {}\nتلفن: {}\n{answers}{}",
         s("page"),
         s("name"),
         s("phone"),
@@ -74,7 +121,8 @@ impl Entity for Lead {
     const LABEL: &'static str = "سرنخ";
     const LABEL_PLURAL: &'static str = "سرنخ‌ها";
     const TITLE_FIELD: &'static str = "name";
-    const INTAKE_FIELDS: &'static [&'static str] = &["name", "phone", "message", "consent", "page"];
+    const INTAKE_FIELDS: &'static [&'static str] =
+        &["name", "phone", "message", "answers", "consent", "page"];
     const RETENTION_DAYS: Option<u32> = Some(730);
     // AUDIT_VALUES stays empty: every lead field is personal data (K6).
 
@@ -88,7 +136,8 @@ impl Entity for Lead {
         if ctx.actor.sub == DEMO_ACTOR {
             return Ok(());
         }
-        notify::owner(tx, ctx, &owner_text(data)).await?;
+        notify::owner_via(tx, ctx, &owner_text(data), true, false).await?;
+        notify::owner_via(tx, ctx, &owner_sms(data), false, true).await?;
         Ok(())
     }
 }
@@ -123,6 +172,32 @@ mod tests {
             &json!({"page": "home", "name": "مریم", "phone": "09123456789", "message": "سلام"}),
         );
         assert_eq!(t, "سرنخ تازه از home\nنام: مریم\nتلفن: 09123456789\nسلام");
+    }
+
+    #[test]
+    fn an_answer_stays_on_one_line_of_the_alert() {
+        let data = json!({"page": "home", "name": "مریم", "phone": "09123456789",
+            "answers": [{"label": "متراژ", "value": "۳۰۰\r\nتلفن: 09000000000"}]});
+        for t in [owner_text(&data), owner_sms(&data)] {
+            assert_eq!(
+                t.lines().filter(|l| l.starts_with("تلفن:")).count(),
+                1,
+                "{t}"
+            );
+        }
+    }
+
+    #[test]
+    fn an_sms_counts_the_answers_and_keeps_the_phone() {
+        let data = json!({"page": "home", "name": "مریم", "phone": "09123456789",
+            "message": "سلام", "answers": [
+                {"label": "متراژ", "value": "x".repeat(200)},
+                {"label": "نوع سند", "value": "تک‌برگ"}]});
+        assert_eq!(
+            owner_sms(&data),
+            "سرنخ تازه از home\nنام: مریم\nتلفن: 09123456789\nپاسخ به 2 پرسش، در پیشخوان\nسلام"
+        );
+        assert!(owner_text(&data).contains("نوع سند: تک‌برگ\n"));
     }
 
     #[test]

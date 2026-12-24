@@ -175,6 +175,31 @@ async fn the_cap_is_per_origin() {
 }
 
 #[tokio::test]
+async fn one_proposer_of_an_origin_leaves_room_for_the_others() {
+    let t = setup().await;
+    t.props.limit("a", 3);
+    t.props.limit_each("a", 1);
+    let inputs: Vec<Value> = (0..2).map(|n| json!({"n": n})).collect();
+    t.props
+        .propose(&t.ctx, new("a", "k0", &inputs[0]))
+        .await
+        .unwrap();
+    let err = t
+        .props
+        .propose(&t.ctx, new("a", "k1", &inputs[1]))
+        .await
+        .unwrap_err();
+    assert!(err.downcast_ref::<ProposalError>().is_some());
+    let mut other = t.ctx.clone();
+    other.actor.sub = "someone-else".to_owned();
+    assert_eq!(t.props.room_for("a", &other.actor.sub).await.unwrap(), 1);
+    t.props
+        .propose(&other, new("a", "k1", &inputs[1]))
+        .await
+        .unwrap();
+}
+
+#[tokio::test]
 async fn pending_leaves_out_expired_rows_and_filters_by_origin() {
     let t = setup().await;
     let input = json!({});

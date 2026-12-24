@@ -227,3 +227,19 @@ fn a_cut_word_or_excel_file_is_said_to_be_damaged() {
     }
     assert_eq!(detect(b"PK\x03\x04nothing", "a.zip"), None);
 }
+
+/// A zip over the size limit is named from its file name, without being opened.
+#[test]
+fn a_zip_over_the_size_limit_is_not_opened_to_find_its_kind() {
+    let filler = vec![0; Limits::default().max_input_bytes];
+    let mut zip = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
+    let stored =
+        zip::write::SimpleFileOptions::default().compression_method(zip::CompressionMethod::Stored);
+    for (name, body) in [("word/document.xml", &b""[..]), ("filler", &filler)] {
+        zip.start_file(name, stored).unwrap();
+        std::io::Write::write_all(&mut zip, body).unwrap();
+    }
+    let file = zip.finish().unwrap().into_inner();
+    assert_eq!(detect(&file, "a.xlsx"), Some(Kind::Xlsx));
+    assert_eq!(detect(&file, "a.bin"), None);
+}

@@ -72,8 +72,14 @@ export interface MenuContext {
 	perms: string[];
 	/** True on the control room (`/v1/site/info` `control_room`); unknown counts as false. */
 	controlRoom?: boolean;
+	/** `/v1/site/info` `assistant`; only `false` takes the assistant out of the menu. */
+	assistant?: boolean;
+	/** Asked only when `assistant` is false: this person has earlier conversations to read. */
+	pastChats?: boolean;
 	/** The ids of the modules switched on for this site (`/v1/modules`); unknown counts as none. */
 	modules?: string[];
+	/** Modules the site is not entitled to: they keep a menu entry, with a lock. */
+	locked?: { id: string; label: string; ended?: boolean }[];
 }
 
 export type MenuDecl = MenuEntry | ((ctx: MenuContext) => MenuEntry[]);

@@ -249,6 +249,12 @@ jobs:
         if: always()
         run: df -h / | tail -n 1
 
+      # Every record type of every feature needs its reviewed answer for
+      # visitors and agents; a build without its feature does not list it.
+      - name: test (record types of every feature)
+        if: matrix.set == 'cad'
+        run: cargo test -p karb-server --locked --all-features --test h0_safety
+
       - name: mark these files as passed
         run: echo "${{ matrix.set }} passed in run ${{ github.run_id }}" >passed.txt
       # In the cache, not an artifact: a private repository's artifact storage is

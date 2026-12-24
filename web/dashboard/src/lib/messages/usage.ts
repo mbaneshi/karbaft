@@ -60,7 +60,30 @@ export const USAGE = bilingual({
 		ai: 'هوش مصنوعی',
 		sms: 'پیامک',
 		storage: 'فضای ذخیره‌سازی'
-	} as Record<string, string>
+	} as Record<string, string>,
+	/** A sold feature by its module id; the ledger's key is never shown. */
+	features: {
+		aliases: 'نشانی‌های قدیمی با محتوا',
+		appointments: 'نوبت‌دهی',
+		cad: 'نقشه‌کشی',
+		charges: 'اجاره و شارژ',
+		content: 'محتوا',
+		crm: 'مشتریان',
+		faq: 'پرسش‌های متداول',
+		fleet: 'ناوگان',
+		journeys: 'سفرها',
+		knowledge: 'دانش',
+		leads: 'سرنخ‌ها',
+		licenses: 'مجوزها',
+		mcp: 'درِ عامل‌های بیرونی (MCP)',
+		redirects: 'نشانی‌های قدیمی',
+		seo: 'سئو',
+		shop: 'فروشگاه',
+		studio: 'استودیو',
+		work: 'کارها'
+	} as Record<string, string>,
+	otherFeature: 'امکان دیگر',
+	units: { '30d': 'یک ماه', '365d': 'یک سال', message: 'هر پیام' } as Record<string, string>
 }, EN_USAGE);
 
 /** Problem codes of the wallet feature, merged into `problemMessage` by the index. */

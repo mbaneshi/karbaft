@@ -14,6 +14,10 @@ The site must have the `mcp` module built in and switched on.
 
 - Every request carries `Authorization: Bearer <key>`.
 - A read answers `200`. A change answers `202` and waits for the owner.
+- A read returns published records only, and a part with no published state
+  cannot be read at all, unless the maker ticked that the key also reads what
+  is not published. Without it, asking for other rows answers `403`
+  (`api.published_only`).
 - Send `Idempotency-Key: <your own id>` with a change. The same key and body
   within 24 hours get the first answer again. A refused call is not
   remembered. A read ignores the header.

@@ -1,4 +1,4 @@
-use super::blocks::{block_errors, builtin_blocks};
+use super::blocks::{block_errors, builtin_blocks, question_list_errors};
 use super::{node, slug_ok};
 use crate::entity::Entity;
 use crate::theme::scale::{Screen, SpaceStep, WidthStep};
@@ -363,7 +363,9 @@ pub(crate) fn check_doc(data: &Value, pieces: bool) -> Vec<(String, String)> {
                     }
                     // An item path in a source repeat is filled and checked at render.
                     let repeated = repeats.iter().any(|r| ptr.starts_with(&format!("{r}/")));
-                    for (ptr, code) in block_errors(type_, &block["props"]).unwrap_or_default() {
+                    let mut found = block_errors(type_, &block["props"]).unwrap_or_default();
+                    found.extend(question_list_errors(&block["props"]));
+                    for (ptr, code) in found {
                         let v = block["props"].pointer(&ptr).and_then(Value::as_str);
                         if repeated && v.is_some_and(|s| s.starts_with("{{item.")) {
                             continue;

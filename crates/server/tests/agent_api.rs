@@ -5,11 +5,13 @@ use axum::{
 };
 use http_body_util::BodyExt;
 use karb_core::{
-    auth::create_user,
+    auth::{Actor, create_user},
     capability::{AiResponse, CapabilityError, FakeAi, ToolCall},
     config::Config,
+    ctx::Ctx,
     module::Capabilities,
     site::SiteModule,
+    storage::{Kind, SITE_SUBJECT},
 };
 use karb_server::app::{AppState, build_app_with};
 use serde_json::{Value, json};
@@ -675,4 +677,141 @@ async fn a_chat_shows_in_its_persons_list_only_with_the_right_to_chat() {
         listed == StatusCode::FORBIDDEN,
         by_id == StatusCode::FORBIDDEN
     );
+}
+
+/// A 2000 x 100 picture kept as `subject`'s private file.
+async fn stored_picture(t: &T, subject: &str) -> (String, Vec<u8>) {
+    let mut png = std::io::Cursor::new(Vec::new());
+    image::DynamicImage::new_rgb8(2000, 100)
+        .write_to(&mut png, image::ImageFormat::Png)
+        .unwrap();
+    let png = png.into_inner();
+    let file = t
+        .state
+        .files
+        .storage
+        .put_small(
+            &Ctx::system(Actor::system()),
+            subject,
+            Kind::File,
+            "prices.png",
+            "image/png",
+            png.clone(),
+        )
+        .await
+        .unwrap();
+    (file.id, png)
+}
+
+async fn switch_pictures_on(t: &T) {
+    let (status, body) = call(
+        &t.app,
+        "PUT",
+        "/v1/settings/ai",
+        Some(&t.owner),
+        Some(json!({"value": {"mode": "online", "pictures": true}, "version": 0})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+}
+
+async fn ask_about(t: &T, files: &[&str]) -> (StatusCode, Value) {
+    call(
+        &t.app,
+        "POST",
+        "/v1/agent/chat",
+        Some(&t.owner),
+        Some(json!({"text": "قیمت‌ها را بخوان", "attachments": files})),
+    )
+    .await
+}
+
+#[tokio::test]
+async fn a_picture_is_refused_by_default_and_no_model_is_asked() {
+    let f = fake(vec![]);
+    let t = setup(Capabilities::default().with_ai(f.clone())).await;
+    let (file, _) = stored_picture(&t, SITE_SUBJECT).await;
+    let (status, body) = ask_about(&t, &[&file]).await;
+    assert_eq!(status, StatusCode::FORBIDDEN, "{body}");
+    assert_eq!(body["code"], "ai.pictures_off");
+    assert!(f.seen.lock().unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn a_picture_goes_as_a_smaller_copy_and_history_keeps_its_id() {
+    let f = fake(vec![]);
+    let t = setup(Capabilities::default().with_ai(f.clone())).await;
+    switch_pictures_on(&t).await;
+    let (file, original) = stored_picture(&t, SITE_SUBJECT).await;
+    let (status, body) = ask_about(&t, &[&file]).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+
+    {
+        let seen = f.seen.lock().unwrap();
+        let sent = &seen[0].messages.last().unwrap().pictures;
+        assert_eq!(sent.len(), 1);
+        assert_ne!(sent[0].bytes, original);
+        let copy = image::load_from_memory(&sent[0].bytes).unwrap();
+        assert_eq!((copy.width(), copy.height()), (1280, 64));
+    }
+    let images: Vec<i64> = sqlx::query_scalar("SELECT images FROM ai_invocation")
+        .fetch_all(&t.state.pool)
+        .await
+        .unwrap();
+    assert_eq!(images, [1]);
+    let stored: String =
+        sqlx::query_scalar("SELECT content FROM agent_message WHERE role = 'user'")
+            .fetch_one(&t.state.pool)
+            .await
+            .unwrap();
+    let stored: Value = serde_json::from_str(&stored).unwrap();
+    assert_eq!(stored["pictures"], json!([{"file": file}]));
+
+    let id = body["conversation_id"].as_str().unwrap();
+    let (status, body) = call(
+        &t.app,
+        "GET",
+        &format!("/v1/agent/conversations/{id}"),
+        Some(&t.owner),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["messages"][0]["pictures"], json!([file]));
+}
+
+/// The assistant screen asks for views with every turn: its pictures must
+/// reach the model on that path too, on either engine.
+#[tokio::test]
+async fn a_picture_goes_with_a_turn_that_can_draw_a_view() {
+    let f = fake(vec![]);
+    let t = setup(Capabilities::default().with_ai(f.clone())).await;
+    switch_pictures_on(&t).await;
+    let (file, _) = stored_picture(&t, SITE_SUBJECT).await;
+    let (status, body) = call(
+        &t.app,
+        "POST",
+        "/v1/agent/chat",
+        Some(&t.owner),
+        Some(json!({"text": "قیمت‌ها را بخوان", "attachments": [file], "views": true})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+
+    let seen = f.seen.lock().unwrap();
+    assert!(seen[0].tools.iter().any(|t| t.name == "view__show"));
+    assert_eq!(seen[0].messages.last().unwrap().pictures.len(), 1);
+}
+
+#[tokio::test]
+async fn only_a_file_of_the_site_can_be_attached() {
+    let f = fake(vec![]);
+    let t = setup(Capabilities::default().with_ai(f.clone())).await;
+    switch_pictures_on(&t).await;
+    let (theirs, _) = stored_picture(&t, "member-1").await;
+    let (status, body) = ask_about(&t, &[&theirs]).await;
+    assert_eq!(status, StatusCode::NOT_FOUND, "{body}");
+    let (status, body) = ask_about(&t, &["a", "b", "c"]).await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{body}");
+    assert!(f.seen.lock().unwrap().is_empty());
 }

@@ -1,6 +1,6 @@
 {
 	"dental": {
-		"hash": "8ddb7cf62843887c350c85916e8f7c62440ab2fb5dc8b4a5c524243266bf5e6b",
+		"hash": "a3df88078d76203b8f84b002a6cd2cf0f5ea091cfbdf5aa6c7654e5e43a81057",
 		"looks": {
 			"": {
 				"primary": "#0e4f5c",
@@ -17,7 +17,7 @@
 		}
 	},
 	"dental-leads": {
-		"hash": "216871f32b688588e3d8c0297893e7903b0ba379f6ec923cdd8e76d094ecbf35",
+		"hash": "860cb4d86288277786f8718cdd9081c310f6c1acba51b6f30d18f05e4aae43f0",
 		"looks": {
 			"": {
 				"primary": "#0e4f5c",
@@ -34,7 +34,7 @@
 		}
 	},
 	"engineering": {
-		"hash": "ea7532438ca375e8050ff5c80bd52721b944d6d2ca07fa074f6227ac4b3c6e7e",
+		"hash": "0fd64a3b0e5ab7dcd2f7a231da67c9a91af666cf76f7c12b9bdfd5623cfb30b7",
 		"looks": {
 			"": {
 				"primary": "#13211c",
@@ -68,7 +68,7 @@
 		}
 	},
 	"law-office": {
-		"hash": "4910e1b78657dad90febdc0ede2b0eb007c9f3746e071c20649db80c2851792c",
+		"hash": "90b3136acffe8fa06c597d3ca4cfb49e6cf88b2451ad917372ac931d7efe00a2",
 		"looks": {
 			"": {
 				"primary": "#741F2E",
@@ -153,7 +153,7 @@
 		}
 	},
 	"salon": {
-		"hash": "0f6c048bb73a0a1d6805c2e3b91eaa2d94e827ab19f4924bb01dcd4544e3ee57",
+		"hash": "39c7fe8b28f424ed787551fe507e66c0de5849c4950ac124d883fe2734405dfd",
 		"looks": {
 			"": {
 				"primary": "#8A2566",

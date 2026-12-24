@@ -15,11 +15,14 @@
 	let types = $state<McpType[]>([]);
 	let loaded = $state(false);
 	let loadError = $state('');
+	/** The module is not on for this site: a state, with nothing to retry. */
+	let off = $state(false);
 	let error = $state('');
 	let notice = $state('');
 
 	let label = $state('');
 	let limited = $state(false);
+	let unpublished = $state(false);
 	let chosen = $state<Record<string, boolean>>({});
 	let creating = $state(false);
 	let program = $state(false);
@@ -33,7 +36,8 @@
 	let revoking = $state<string | null>(null);
 
 	const address = $derived(`${location.origin}${freshForProgram ? '/v1/api/openapi.json' : '/v1/mcp'}`);
-	const granting = $derived(names.filter((n) => allowed[n.name]));
+	const shown = $derived(names.filter((n) => unpublished || !n.unpublished_only));
+	const granting = $derived(shown.filter((n) => allowed[n.name]));
 	const nameLabel = $derived(new Map(names.map((n) => [n.name, n.label])));
 	const picked = $derived(types.filter((t) => chosen[t.type]).map((t) => t.type));
 	const typeLabel = $derived(new Map(types.map((t) => [t.type, t.label])));
@@ -59,7 +63,8 @@
 				.then((n) => n?.items ?? [])
 				.catch(() => []);
 		} catch (e) {
-			loadError = message(e);
+			off = e instanceof Problem && e.code === 'module.disabled';
+			loadError = off ? '' : message(e);
 		}
 	}
 
@@ -83,12 +88,13 @@
 		try {
 			const forProgram = program;
 			fresh = forProgram
-				? await createApiKey(label.trim(), granting.map((n) => n.name))
-				: await createMcpKey(label.trim(), limited ? picked : undefined);
+				? await createApiKey(label.trim(), granting.map((n) => n.name), unpublished)
+				: await createMcpKey(label.trim(), limited ? picked : undefined, unpublished);
 			freshForProgram = forProgram;
 			copyNote = '';
 			label = '';
 			limited = false;
+			unpublished = false;
 			chosen = {};
 			program = false;
 			allowed = {};
@@ -126,17 +132,22 @@
 		}
 	}
 
+	/** An assistant's key reads; a program's only where one of its calls does. */
+	const reads = (k: McpKey) => !k.api?.length || k.api.some((n) => n.endsWith('.read') || n.endsWith('.find'));
+
 	function can(t: McpType): string {
 		return [t.read && MCP.can.read, t.propose && MCP.can.propose].filter(Boolean).join('، ');
 	}
 </script>
 
-<PageHeader title={MCP.title} description={MCP.intro} />
+<PageHeader noGuide={off} title={MCP.title} description={MCP.intro} />
 
 {#if error}<p class="error" role="alert">{error}</p>{/if}
 {#if notice}<p class="notice" role="status">{notice}</p>{/if}
 
-{#if loadError}
+{#if off}
+	<EmptyState title={MCP.off} icon="power" />
+{:else if loadError}
 	<ErrorPanel message={loadError} onretry={load} />
 {:else if !loaded}
 	<Skeleton lines={4} />
@@ -179,7 +190,7 @@
 					<legend>{MCP.mayTitle}</legend>
 					<p class="muted">{MCP.mayPick}</p>
 					<div class="types">
-						{#each names as n (n.name)}
+						{#each shown as n (n.name)}
 							<Checkbox
 								id="mcp-api-{n.name}"
 								label={n.label}
@@ -197,8 +208,8 @@
 							</ul>
 						</div>
 					{/if}
-					{#if granting.some((n) => !n.waits)}
-						<p class="muted">{MCP.readsAll}</p>
+					{#if names.some((n) => !n.waits)}
+						<Checkbox id="mcp-api-unpublished" label={MCP.unpublished} hint={MCP.unpublishedHint} bind:checked={unpublished} />
 					{/if}
 				</fieldset>
 			{:else}
@@ -222,7 +233,7 @@
 						</div>
 					{/if}
 					{#if types.some((t) => t.read)}
-						<p class="muted">{MCP.readsAll}</p>
+						<Checkbox id="mcp-unpublished" label={MCP.unpublished} hint={MCP.unpublishedHint} bind:checked={unpublished} />
 					{/if}
 				{/if}
 			</fieldset>
@@ -255,6 +266,7 @@
 									{:else}
 										<Badge tone="info">{MCP.all}</Badge>
 									{/if}
+									{#if k.unpublished}<Badge tone="info">{MCP.seesUnpublished}</Badge>{:else if reads(k)}<Badge>{MCP.publishedOnly}</Badge>{/if}
 								</dd>
 							</div>
 						</dl>

@@ -88,6 +88,11 @@ enum Command {
         #[command(subcommand)]
         command: WalletCommand,
     },
+    /// What this site is entitled to (the operator's).
+    Entitlement {
+        #[command(subcommand)]
+        command: EntitlementCommand,
+    },
     /// The operator's raw data tools (never exposed over HTTP).
     Data {
         #[command(subcommand)]
@@ -237,6 +242,24 @@ enum WalletCommand {
 }
 
 #[derive(Subcommand)]
+enum EntitlementCommand {
+    /// Give the site a feature without a charge. A running server applies it
+    /// at its next start or daily check.
+    Grant {
+        #[arg(long)]
+        config: PathBuf,
+        /// A feature key, e.g. `module:shop`.
+        #[arg(long)]
+        feature: String,
+        /// RFC 3339; left out: no end.
+        #[arg(long)]
+        until: Option<String>,
+        #[arg(long, default_value = "")]
+        note: String,
+    },
+}
+
+#[derive(Subcommand)]
 enum PricesCommand {
     /// Print the effective price list as TOML and where it comes from.
     Show {
@@ -250,7 +273,17 @@ enum PricesCommand {
         config: PathBuf,
         #[arg(long)]
         file: PathBuf,
+        /// For a module that is off on this site and priced for the first
+        /// time: give it to this site, or sell it to it. Required then.
+        #[arg(long)]
+        off_modules: Option<OffModules>,
     },
+}
+
+#[derive(Clone, Copy, PartialEq, clap::ValueEnum)]
+enum OffModules {
+    Grant,
+    Sell,
 }
 
 #[derive(Subcommand)]
@@ -733,6 +766,15 @@ async fn run(cli: Cli) -> anyhow::Result<()> {
             command: PagesCommand::Unstep { config, dry_run },
         } => pages_flatten(Config::load(&config)?, dry_run, "unstep", None).await,
         Command::Wallet { command } => wallet_command(command).await,
+        Command::Entitlement {
+            command:
+                EntitlementCommand::Grant {
+                    config,
+                    feature,
+                    until,
+                    note,
+                },
+        } => entitlement_grant(Config::load(&config)?, feature, until, note).await,
         Command::Data { command } => data_command(command).await,
         Command::Translations {
             command:
@@ -938,7 +980,8 @@ async fn data_import(
         sub: "operator:cli".to_owned(),
         username: "operator".to_owned(),
         perms: vec![format!("{module}:manage")],
-        kind: auth::ActorKind::Human,
+        // The operator on the server: may load a module not yet unlocked.
+        kind: auth::ActorKind::System,
     };
     let ctx = karb_core::ctx::Ctx::system(operator);
     let (mut batches, mut bad) = (0usize, Vec::new());
@@ -974,6 +1017,55 @@ async fn data_import(
     Ok(())
 }
 
+/// The modules `new` puts a first price on that are off on this site and were
+/// never given to it, and those off at the upgrade that nobody has decided on.
+async fn off_and_newly_priced(
+    pool: &sqlx::SqlitePool,
+    from_config: Option<&karb_core::wallet::PriceList>,
+    new: &karb_core::wallet::PriceList,
+) -> anyhow::Result<Vec<String>> {
+    use karb_core::entitlement::{held_back, off_undecided};
+    let (now, _) = karb_core::wallet::prices(pool, from_config).await?;
+    let held = held_back(pool).await?;
+    let priced = |list: &karb_core::wallet::PriceList, module: &str| {
+        let name = format!("feature:module:{module}");
+        list.units.iter().any(|u| u.capability == name)
+    };
+    let mut ask: std::collections::BTreeSet<String> = off_undecided(pool)
+        .await?
+        .into_iter()
+        .filter(|m| priced(new, m) && !priced(&now, m))
+        .collect();
+    ask.extend(held.into_iter().filter(|m| priced(new, m)));
+    Ok(ask.into_iter().collect())
+}
+
+/// `karb entitlement grant`: as the system actor, the only one that may,
+/// through the command registry.
+async fn entitlement_grant(
+    config: Config,
+    feature: String,
+    until: Option<String>,
+    note: String,
+) -> anyhow::Result<()> {
+    let caps = karb_server::app::capabilities(&config)?;
+    let mut modules: Vec<Box<dyn karb_core::module::Module>> =
+        vec![Box::new(karb_core::site::SiteModule)];
+    modules.extend(karb_modules::all());
+    let state = karb_server::app::build_state(config, modules, caps).await?;
+    let ctx = karb_core::ctx::Ctx::system(auth::Actor::job(&[
+        karb_core::entitlement::GRANT_PERMISSION,
+    ]));
+    let input = serde_json::json!({"feature": feature, "until": until, "note": note});
+    let out = state
+        .commands
+        .run(&ctx, "entitlement.grant", input)
+        .await
+        .map_err(|e| anyhow::anyhow!("{e}"))?;
+    println!("{out}");
+    Ok(())
+}
+
 async fn wallet_command(command: WalletCommand) -> anyhow::Result<()> {
     use karb_core::wallet;
     let config = match &command {
@@ -1001,11 +1093,40 @@ async fn wallet_command(command: WalletCommand) -> anyhow::Result<()> {
     let ctx = karb_core::ctx::Ctx::system(operator);
     let from_config = config.wallet.as_ref().and_then(|w| w.prices.as_ref());
     if let WalletCommand::Prices { command } = &command {
-        if let PricesCommand::Set { file, .. } = command {
+        let mut modules: Vec<Box<dyn karb_core::module::Module>> =
+            vec![Box::new(karb_core::site::SiteModule)];
+        modules.extend(karb_modules::all());
+        let sold = karb_core::module::module_features(&modules)?;
+        if let PricesCommand::Set {
+            file, off_modules, ..
+        } = command
+        {
             let text = std::fs::read_to_string(file)
                 .with_context(|| format!("reading {}", file.display()))?;
             let prices: wallet::PriceList = toml::from_str(&text)
                 .map_err(|e| anyhow::anyhow!("parsing {}: {}", file.display(), e.message()))?;
+            // Refused here rather than at the site's next start.
+            karb_core::entitlement::check_sold(&prices, &sold)?;
+            let off = off_and_newly_priced(&pool, from_config, &prices).await?;
+            if !off.is_empty() {
+                let choice = off_modules.with_context(|| {
+                    format!(
+                        "off on this site and priced for the first time: {}. \
+                         Add --off-modules grant (this site keeps them) or sell",
+                        off.join(", ")
+                    )
+                })?;
+                for module in &off {
+                    if choice == OffModules::Grant {
+                        let feature = format!("module:{module}");
+                        let note = "off when first priced".to_owned();
+                        entitlement_grant(config.clone(), feature, None, note).await?;
+                    } else {
+                        let now = karb_core::clock::to_db(chrono::Utc::now());
+                        karb_core::entitlement::choose_to_sell(&pool, module, &now).await?;
+                    }
+                }
+            }
             wallet::set_prices(&wallet::WalletCtx::new(&pool, &ctx), &prices)
                 .await
                 .map_err(|e| anyhow::anyhow!("{e}"))?;
@@ -1019,6 +1140,9 @@ async fn wallet_command(command: WalletCommand) -> anyhow::Result<()> {
             "# source: {}",
             serde_json::to_value(source)?.as_str().unwrap_or("")
         );
+        for name in karb_core::entitlement::unsold(&prices, &sold) {
+            println!("# ignored, this build has no such feature: {name:?}");
+        }
         print!("{}", toml::to_string(&prices)?);
         return Ok(());
     }

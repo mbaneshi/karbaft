@@ -3,6 +3,7 @@
 
 mod agent_read;
 pub mod commands;
+pub mod partial;
 
 pub use agent_read::MAX_FIND;
 pub use commands::crud_commands;
@@ -21,6 +22,18 @@ use sqlx::{AssertSqlSafe, SqliteConnection, SqlitePool};
 use std::future::Future;
 use std::pin::Pin;
 use std::sync::Arc;
+
+/// Which rows of a record type a visitor may see ([`Entity::PUBLIC`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct PublicRule {
+    /// A true/false field that must be `true`; `None`: every row is public.
+    pub flag: Option<&'static str>,
+    /// Reference fields (`x-ref`) whose target row must be public too. An
+    /// empty reference hides the row, as a page that joins the two does.
+    pub through: &'static [&'static str],
+    /// The fields a visitor may see of a public row.
+    pub fields: &'static [&'static str],
+}
 
 pub trait Entity: Serialize + DeserializeOwned + JsonSchema + Send + Sync + 'static {
     /// e.g. "faq_item"; the table is `<module>_<TYPE>`, built by the registry.
@@ -64,6 +77,9 @@ pub trait Entity: Serialize + DeserializeOwned + JsonSchema + Send + Sync + 'sta
     /// `data`. Written in the save's own transaction; a delete erases the
     /// history with the row.
     const VERSIONED: bool = false;
+    /// Which rows a visitor may see. `None`: none of them. Checked at boot;
+    /// not for a record that holds personal data (intake or retention).
+    const PUBLIC: Option<PublicRule> = None;
 
     /// Runs inside the create transaction, after the event-log append; an
     /// `Err` rolls the whole create back (row, event and the hook's writes).
@@ -168,6 +184,11 @@ pub struct EntityDef {
     /// may read through the generated `<type>.read` and `<type>.find`. Set
     /// from the schema only: see [`EntityDef::agent_fields`].
     agent_fields: Vec<String>,
+    /// See [`Entity::PUBLIC`].
+    pub public: Option<PublicRule>,
+    /// The rule as SQL, `{row}` standing for the row's table or alias. Set
+    /// by the registry, which knows the tables `through` leads to.
+    pub(crate) public_sql: Option<String>,
     /// Top-level properties with `x-type: phone`, normalized on every write.
     phone_fields: Vec<String>,
     /// Top-level properties with `x-ref: <type>`: each holds the id of a row
@@ -259,6 +280,8 @@ impl EntityDef {
             retention_where: E::RETENTION_WHERE.map(str::to_owned),
             audit_values: E::AUDIT_VALUES.iter().map(|f| (*f).to_owned()).collect(),
             agent_fields,
+            public: E::PUBLIC,
+            public_sql: None,
             phone_fields,
             refs,
             referenced_by: Vec::new(),
@@ -295,6 +318,15 @@ impl EntityDef {
     /// marks `x-agent: true`, in name order.
     pub fn agent_fields(&self) -> &[String] {
         &self.agent_fields
+    }
+
+    /// The SQL condition true for a public row of this type, `row` being the
+    /// table name or the alias the query gives it. `None`: the type has no
+    /// rule, so no row is public.
+    pub fn public_condition(&self, row: &str) -> Option<String> {
+        self.public_sql
+            .as_ref()
+            .map(|sql| sql.replace("{row}", row))
     }
 
     pub fn is_intake(&self) -> bool {

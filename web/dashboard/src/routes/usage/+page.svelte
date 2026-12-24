@@ -3,6 +3,7 @@
 	import type { Row } from '$lib/api/daftar';
 	import { aiInvocations, type AiInvocation } from '$lib/api/aiUsage';
 	import { siteInfo } from '$lib/api/site';
+	import { typedOperator } from '$lib/operatorName';
 	import { wallet, walletLedger } from '$lib/api/wallet';
 	import { EmptyState, ErrorPanel, Ltr, PageHeader, Skeleton } from '$lib/components';
 	import { DataTable, StatCard, type TableColumn, type TableQuery } from '$lib/components/data';
@@ -26,14 +27,26 @@
 	let calls = $state<AiInvocation[]>([]);
 	let callsError = $state('');
 
-	const capabilityLabel = (c: string | null) => (c ? (USAGE.capabilities[c] ?? c) : '—');
+	function capabilityLabel(c: string | null): string {
+		if (!c) return '—';
+		if (!c.startsWith('feature:')) return USAGE.capabilities[c] ?? c;
+		const key = c.slice('feature:'.length);
+		const id = key.startsWith('module:') ? key.slice('module:'.length) : key.split('.')[0];
+		return USAGE.features[id] ?? USAGE.otherFeature;
+	}
+	/** A feature is bought for a period: its row says which. */
+	function bought(e: LedgerEntry): string {
+		const name = capabilityLabel(e.capability);
+		const period = e.capability?.startsWith('feature:') && e.unit ? USAGE.units[e.unit] : undefined;
+		return period ? `${name} (${period})` : name;
+	}
 	const quantity = (n: number | null) => (n === null ? null : n);
 
 	$effect(() => {
 		void attempt;
 		error = '';
 		siteInfo()
-			.then((info) => (operator = info.operator_name))
+			.then((info) => (operator = typedOperator(info.operator_name) || USAGE.operatorFallback))
 			.catch(() => {
 				// the hint keeps its neutral wording
 			});
@@ -115,7 +128,7 @@
 		id: e.id,
 		at: e.at,
 		kind: USAGE.kinds[e.kind] ?? e.kind,
-		capability: capabilityLabel(e.capability),
+		capability: bought(e),
 		amount: rial(e.amount_rial),
 		quantity: quantity(e.quantity),
 		note: e.note
@@ -186,7 +199,7 @@
 				{#each status.prices.units as u (u.capability + u.unit)}
 					<li>
 						<span class="model">{capabilityLabel(u.capability)}</span>
-						<span>{USAGE.unit}: <Ltr text={u.unit} /></span>
+						<span>{USAGE.unit}: {#if USAGE.units[u.unit]}{USAGE.units[u.unit]}{:else}<Ltr text={u.unit} />{/if}</span>
 						<span>{USAGE.perUnit}: {rial(u.rial_per_unit)}</span>
 					</li>
 				{/each}

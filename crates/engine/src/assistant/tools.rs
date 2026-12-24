@@ -11,11 +11,12 @@ use super::AssistantDeps;
 use crate::journal::{StepKind, StepRecord, StepStatus};
 use anyhow::{Context as _, anyhow};
 use karb_core::agent::tools::{command_name, command_tools};
-use karb_core::agent::{ASSISTANT_ORIGIN, Brain};
+use karb_core::agent::{ASSISTANT_ORIGIN, Brain, update_input};
 use karb_core::capability::{ToolCall, ToolSpec};
 use karb_core::changeset::{FieldErrorsAt, Op, SIMULATED_COMMANDS};
 use karb_core::command::{Autonomy, CommandError, FieldErrors};
 use karb_core::ctx::Ctx;
+use karb_core::entity::partial;
 use karb_core::settings::SettingsGroup;
 use serde_json::{Value, json};
 use std::collections::BTreeSet;
@@ -92,9 +93,13 @@ fn toolbox(deps: &AssistantDeps, ctx: &Ctx) -> Toolbox {
     for mut spec in command_tools(&list) {
         let command = command_name(&spec.name);
         if proposes(deps, &command) {
-            // The turn fills the version of the row an update names.
-            if command.ends_with(".update") {
+            // The turn fills the version of the row an update names, and
+            // the fields the model leaves out.
+            if let Some((type_, "update")) = command.split_once('.')
+                && let Some(def) = deps.records.as_ref().and_then(|r| r.defs.get(type_))
+            {
                 without_version(&mut spec.parameters);
+                spec.parameters = partial::schema(def, spec.parameters);
             }
             without_form_hints(&mut spec.parameters);
             records.insert(command);
@@ -234,9 +239,19 @@ fn queued(op: &Op, record: bool) -> Value {
     json!({ DRAFT: op, "record": record })
 }
 
+/// What the model reads when a record change is refused.
+fn not_queued(e: &CommandError) -> Value {
+    match e {
+        CommandError::Invalid(errors) => {
+            json!({"error": "the change was not queued", "errors": field_errors(errors)})
+        }
+        e => json!({"error": "the change was not queued", "code": e.code()}),
+    }
+}
+
 /// A record change the model asked for: checked now with the command's dry
 /// run, so the model sees a refusal and can correct it; filed when the turn
-/// ends. An update gets the version of the row it names.
+/// ends. An update is completed from the row it names ([`update_input`]).
 async fn record_tool(
     deps: &AssistantDeps,
     ctx: &Ctx,
@@ -254,27 +269,33 @@ async fn record_tool(
     }
     // The queue has a cap: a call that would not fit is refused now, so the
     // model can say so, and not after the turn was billed.
-    let room = records.proposals.room(ASSISTANT_ORIGIN).await?;
+    let room = records
+        .proposals
+        .room_for(ASSISTANT_ORIGIN, &ctx.actor.sub)
+        .await?;
     if proposed >= room as usize {
         return Ok(tool_error(
             "too many changes are waiting for the owner; this one was not queued",
         ));
     }
+    let mut sent = None;
     if let Some((type_, "update")) = command.split_once('.')
         && let Some(def) = records.defs.get(type_)
-        && let Some(id) = input.get("id").and_then(Value::as_str)
     {
-        let stored = deps.entities.get(def, id).await?;
-        input["version"] = json!(stored.and_then(|row| row["version"].as_i64()).unwrap_or(0));
+        let filled = match update_input(&deps.entities, def, &input).await {
+            Ok(filled) => filled,
+            Err(e) => return Ok(not_queued(&e)),
+        };
+        sent = Some(std::mem::replace(&mut input, filled));
     }
     Ok(
         match deps.commands.dry_run(ctx, &command, input.clone()).await {
             Ok(Some(_)) => queued(&Op { command, input }, true),
             Ok(None) => tool_error("this change cannot be proposed"),
-            Err(CommandError::Invalid(errors)) => {
-                json!({"error": "the change was not queued", "errors": field_errors(&errors)})
-            }
-            Err(e) => json!({"error": "the change was not queued", "code": e.code()}),
+            Err(e) => not_queued(&match &sent {
+                Some(sent) => partial::guard(sent, e),
+                None => e,
+            }),
         },
     )
 }
