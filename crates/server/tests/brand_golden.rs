@@ -12,12 +12,7 @@ use http_body_util::BodyExt;
 use karb_core::{
     auth::create_user, capability::Capabilities, config::Config, module::Module, site::SiteModule,
 };
-use karb_server::{
-    app::AppState,
-    app::build_app_with,
-    pack_demo::{self, Demo},
-    render::Renderer,
-};
+use karb_server::{app::AppState, app::build_app_with, render::Renderer};
 use minijinja::context;
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
@@ -59,6 +54,7 @@ async fn send(app: &Router, request: Request<Body>) -> (axum::http::response::Pa
     (parts, String::from_utf8_lossy(&bytes).into_owned())
 }
 
+#[cfg(all(feature = "leads", feature = "appointments", feature = "shop"))]
 /// Uploaded pictures get a new id on every run.
 fn without_ids(page: &str) -> String {
     let mut parts = page.split("/media/");
@@ -205,11 +201,13 @@ async fn the_starter_messages() {
     golden("starter-messages.txt", &bodies.join("\n"));
 }
 
+#[cfg(all(feature = "leads", feature = "appointments", feature = "shop"))]
 #[tokio::test]
 async fn the_showcase_site() {
+    use karb_server::pack_demo;
     let (app, state, _dir) = site().await;
     let pack = karb_server::pack::load(root().join("packs/showcase").to_str().unwrap()).unwrap();
-    let demo = Demo::of(&pack).unwrap().unwrap();
+    let demo = pack_demo::Demo::of(&pack).unwrap().unwrap();
     pack_demo::apply(&state, &pack, &Default::default(), Some(&demo), false)
         .await
         .unwrap();

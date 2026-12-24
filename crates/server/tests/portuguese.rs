@@ -1,5 +1,6 @@
 //! A Portuguese site: the sample pack in `showcases/showcase-portuguese`,
 //! its public pages and the booking flow. No page of it shows Persian.
+#![cfg(all(feature = "leads", feature = "appointments"))]
 
 use async_trait::async_trait;
 use axum::{

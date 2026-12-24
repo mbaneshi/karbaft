@@ -1,6 +1,7 @@
 //! What a command writes into a site's database uses that site's brand: a
 //! partner's site and a neutral one never get our name stored. Runs the
 //! program itself, so the order it starts things in is what is tested.
+#![cfg(all(feature = "leads", feature = "appointments", feature = "shop"))]
 
 use sqlx::{Row, sqlite::SqliteConnectOptions};
 use std::path::Path;
