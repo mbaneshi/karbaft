@@ -1,4 +1,4 @@
-# Spec: foreign provider adapters, the facts per provider (Stripe, ifthenpay, Telegram, Instagram, WhatsApp, OpenRouter)
+# Spec: foreign provider adapters, the facts per provider (ifthenpay, Telegram, Instagram, WhatsApp, OpenRouter)
 
 **Status:** draft for review. Nothing here is built. **Decision owner:** the founder. **Related:** ADR 0029 (foreign lane), `2026-12-21-foreign-adapter-contracts.md` (the generic contracts: money type, payments v2, inbound intake), `2026-12-22-inbound-event-intake-design.md` (the intake that receives signed events), `2026-12-22-foreign-channels-credentials-and-relay-rfc.md` (credentials and relay).
 
@@ -7,8 +7,8 @@
 The contracts spec says what a foreign adapter must look like. This spec says what each first provider actually does on the wire, as of 2026-12-24, taken from the providers' own documentation, so that each adapter is a small crate with no guessing. Each section ends with what we could **not** confirm; those lines are open questions to settle against a real test account before the adapter is called done, never assumptions to code around.
 
 **Goals.** One section per provider: calls, credentials as configuration, how events are verified, limits that change behaviour, test plan. A build order.
-**Non-goals.** Choosing a client's provider (ADR 0029 point 3: per client and per market). Changing any Iran-lane adapter. Core wiring of the config blocks (a separate, small core change after the current core hold).
-**Anti-goals.** A secret in the repository, in a log or in an error text. A foreign adapter reachable from an `iran` site. A webhook that is trusted without its signature or key check.
+**Non-goals.** Choosing a client's provider (ADR 0029 point 3: per client and per market). Changing any adapter of the other lane. Core wiring of the config blocks (a separate, small core change after the current core hold).
+**Anti-goals.** A secret in the repository, in a log or in an error text. A foreign adapter reachable from a site of the other lane. A webhook that is trusted without its signature or key check.
 
 ## 2. Rules every adapter follows
 
@@ -34,15 +34,6 @@ The contracts spec says what a foreign adapter must look like. This spec says wh
 - The shared key in a query string is a weak check on its own: the intake route's secret path plus the key, constant-time compare, and a re-read of the payment status through the status call before a payment is marked paid.
 **Mapping.** `request_money` (EUR) starts MB WAY, a Multibanco reference or a checkout address; `verify_money` and `inquire` use the status call; `refund` uses the refund call and answers `Unsupported` for a method without one; `parse_event` handles both callback forms.
 **Not confirmed (settle with a test account):** the exact current v2 endpoint addresses and response schemas (the reference pages did not render for our reader; the provider ships a Postman collection that gives them), whether the callback verifies anything beyond the shared key, fees, company and bank prerequisites, rate limits, Multibanco refunds, whether the webhook tester simulates payments.
-
-### 3.2 Stripe (optional per client; not first)
-Hosted Checkout fits the payment contract v2 exactly: no card data reaches us. Whether a given client may use it is that client's own eligibility check with the provider; the adapter is generic and no site gets it unless its configuration lists it.
-**Credentials (config):** secret key file (`sk_test_` or `sk_live_`, or a restricted `rk_live_`), webhook signing secret file (`whsec_`). Live keys stay refused unless the site explicitly allows live mode (as the existing storefront rule does).
-**Calls.** `POST https://api.stripe.com/v1/checkout/sessions`, form-encoded, `Authorization: Bearer <key>`, with `mode=payment`, `line_items[0][price_data][currency|unit_amount|product_data][name]`, `line_items[0][quantity]`, `success_url`, optional `cancel_url`, `client_reference_id` (our order reference, max 200 characters), `expires_at` (30 minutes to 24 hours). `Idempotency-Key` header on every POST (max 255 characters; stored at least 24 hours; same key with different parameters is an error). Pin a `Stripe-Version` header and create the webhook endpoint with the same version. Read a session with `GET /v1/checkout/sessions/{id}`: `status` (`open`, `complete`, `expired`) and `payment_status` (`paid`, `unpaid`, `no_payment_required`); fulfil only on `paid`. Refund: `POST /v1/refunds` with `payment_intent`, optional `amount` (minor units; partial refunds repeatable up to the original amount).
-**Portuguese methods.** MB WAY: EUR only, 0.50 to 5,000 EUR, business-to-consumer only, the customer approves within 4 minutes, result asynchronous, refundable for 1 year. Multibanco: EUR only, 0.50 to 99,999 EUR, a voucher valid 7 days, **not** redirected to `success_url` (the customer lands on a Stripe-hosted voucher page), refundable for 456 days. Both are asked for through Dashboard-enabled dynamic payment methods or the `allowed_payment_method_types[]` filter (`mb_way`, `multibanco`).
-**Events.** Header `Stripe-Signature: t=<ts>,v1=<hex>[,v1=...]`. Verify: HMAC-SHA256 over `timestamp + "." + raw body` with the endpoint secret, constant-time compare against every `v1`, then a 300-second tolerance (never 0). Accept unknown entries. Events: `checkout.session.completed` (for Multibanco this means the voucher was issued, not paid), `checkout.session.async_payment_succeeded` (fulfil), `checkout.session.async_payment_failed`, and `refund.updated` / `refund.failed`. Event id `evt_...` is the de-duplication key; also de-duplicate on `data.object.id` plus `type`, because two events can describe one thing. Delivery order is not guaranteed. Live retries run up to 3 days; any non-2xx or a redirect counts as failure. Rate limit: 100 requests per second live, 25 in test, 25 per endpoint.
-**Test.** Test cards (`4242...`), Multibanco outcomes by the entered email (`succeed_immediately@x`, `expire_immediately@x`, ...), MB WAY outcomes by phone number (`+351911111112` succeeds after about 30 seconds, `...113` to `...116` fail in different ways).
-**Not confirmed:** `checkout.session.expired` and `charge.refunded` on a read page; tax behaviour for Portugal (`automatic_tax`); the order of events for MB WAY.
 
 ## 4. Messaging
 
@@ -86,7 +77,7 @@ OpenRouter speaks the OpenAI chat-completions format at `https://openrouter.ai/a
 1. ifthenpay payments (needs its Postman collection and a test account to close the unconfirmed list first).
 2. Telegram sending.
 3. Instagram sending, then official WhatsApp sending.
-4. OpenRouter check by configuration; Stripe when a client's contract asks for it.
+4. OpenRouter check by configuration. Stripe is not planned; ifthenpay and EuPago are the payment providers to ask.
 5. Core wiring of the config blocks (one PR), with its line-budget claim.
 
 Each adapter: its own issue and draft PR, fake-server tests, a contract-suite run, and a short operator note for the keys it needs.
@@ -94,5 +85,4 @@ Each adapter: its own issue and draft PR, fake-server tests, a contract-suite ru
 ## 8. Open decisions for the founder
 
 - Which provider's account comes first (ifthenpay needs a Portuguese company and a contract, so the operator there applies for it).
-- Whether Stripe is written now (documented option) or only when a client asks.
 - Whether the first sending adapter after payments is Telegram (founder's own alerts and backups) or Instagram.
