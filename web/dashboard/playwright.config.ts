@@ -18,6 +18,8 @@ export default defineConfig<Options>({
 	fullyParallel: true,
 	forbidOnly: !!process.env.CI,
 	retries: 0,
+	// Our own runner has an old processor: a long test there takes up to 40 s.
+	timeout: process.env.CI ? 90_000 : 30_000,
 	reporter: process.env.CI ? [['list'], ['html', { open: 'never' }]] : 'list',
 	expect: {
 		toHaveScreenshot: { animations: 'disabled', caret: 'hide', maxDiffPixelRatio: 0.002 }
