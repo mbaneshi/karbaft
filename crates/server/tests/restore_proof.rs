@@ -741,11 +741,12 @@ async fn the_backup_file_holds_every_table_and_every_row_of_the_site() {
     // A finished backup marks its time on the site it was taken from
     // (`backup_mark`, after the copy): the mark is the one thing site A has
     // that its own backup does not, so a restored site shows no backup time
-    // until its next backup.
+    // until its next backup. Site A keeps running meanwhile: its heartbeat
+    // and `job_state`, the jobs' own bookkeeping, may move on by themselves.
     let now = dump(&s.a.state.pool).await;
     let later: Vec<String> = changed_tables(&s.at_backup, &now)
         .into_keys()
-        .filter(|t| t != "heartbeat")
+        .filter(|t| t != "heartbeat" && t != "job_state")
         .collect();
     assert_eq!(later, ["backup_mark"], "what the backup changed on site A");
     assert_eq!(rows("backup_mark"), 0, "the backup holds its own mark");

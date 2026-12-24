@@ -89,7 +89,7 @@ async function setGroup(request: APIRequestContext, group: string, value: unknow
 
 // One test opens every pack's home, waits until it is still and reads it with
 // axe: about three seconds a page on a CI runner, so the default 30 is too near.
-test.describe.configure({ mode: 'serial', timeout: 120_000 });
+test.describe.configure({ mode: 'serial', timeout: 300_000 });
 
 test.beforeAll(async ({ playwright }) => {
 	test.setTimeout(120_000); // eight packs with their pictures are uploaded here

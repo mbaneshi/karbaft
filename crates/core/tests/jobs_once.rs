@@ -175,7 +175,7 @@ fn once<'a>(key: &'a str, command: &'a str, input: &'a Value, at: DateTime<Utc>)
 
 /// Schedules on a transaction of its own and commits it.
 async fn schedule(t: &T, o: Once<'_>) -> String {
-    let mut tx = t.pool.begin().await.unwrap();
+    let mut tx = t.pool.begin_with("BEGIN IMMEDIATE").await.unwrap();
     let id = at(&mut tx, &ctx(t), "test", o).await.unwrap();
     tx.commit().await.unwrap();
     id
@@ -224,7 +224,7 @@ async fn a_job_runs_once_at_its_time_with_its_input() {
 async fn a_job_scheduled_in_a_rolled_back_transaction_never_runs() {
     let t = setup().await;
     let input = json!({});
-    let mut tx = t.pool.begin().await.unwrap();
+    let mut tx = t.pool.begin_with("BEGIN IMMEDIATE").await.unwrap();
     at(
         &mut tx,
         &ctx(&t),
@@ -259,7 +259,7 @@ async fn the_same_key_twice_is_one_job() {
     let b = schedule(&t, once("k", "test.ok", &input, now + Cd::hours(1))).await;
     assert_eq!(a, b);
     // The same key in another module is another job.
-    let mut tx = t.pool.begin().await.unwrap();
+    let mut tx = t.pool.begin_with("BEGIN IMMEDIATE").await.unwrap();
     let c = at(
         &mut tx,
         &ctx(&t),
@@ -390,7 +390,7 @@ async fn a_cancelled_key_does_not_run() {
     let t = setup().await;
     let input = json!({});
     let id = schedule(&t, once("k", "test.ok", &input, t.clock.now())).await;
-    let mut tx = t.pool.begin().await.unwrap();
+    let mut tx = t.pool.begin_with("BEGIN IMMEDIATE").await.unwrap();
     assert!(cancel_key(&mut tx, &ctx(&t), "test", "k").await.unwrap());
     tx.commit().await.unwrap();
     // Nothing left to cancel.
@@ -1095,7 +1095,7 @@ async fn running_jobs_stay_in_the_list_behind_a_large_backlog() {
     let now = t.clock.now();
     let running = schedule(&t, once("r", "test.ok", &json!({}), now)).await;
     make_running(&t, &running, now + Cd::minutes(5)).await;
-    let mut tx = t.pool.begin().await.unwrap();
+    let mut tx = t.pool.begin_with("BEGIN IMMEDIATE").await.unwrap();
     for i in 0..600 {
         sqlx::query(
             "INSERT INTO job_once (id, module, key, command, input, perms, lane, status,
@@ -1123,7 +1123,7 @@ async fn running_jobs_stay_in_the_list_behind_a_large_backlog() {
 /// keys `<prefix><i>`, each a minute after the one before.
 async fn fill(t: &T, prefix: &str, n: i64, status: &str, first: DateTime<Utc>) {
     let finished = status != "pending";
-    let mut tx = t.pool.begin().await.unwrap();
+    let mut tx = t.pool.begin_with("BEGIN IMMEDIATE").await.unwrap();
     for i in 0..n {
         let at = karb_core::clock::to_db(first + Cd::minutes(i));
         sqlx::query(

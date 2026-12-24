@@ -46,13 +46,37 @@ Registering a runner needs a GitHub token, so it is a founder step.
    cd /home/karbci/actions-runner   # or wherever step 1 unpacked it
    sudo ./svc.sh install karbci && sudo ./svc.sh start
    ```
-3. Tools the jobs expect on the host: `git`, `curl`, `jq`, a C toolchain (`build-essential`,
-   `pkg-config`), and `rustup` (the workflow installs the pinned Rust itself). Node and pnpm
-   come from the workflow's own actions. If the first run names something missing, install it
+3. Tools the jobs expect on the host: `git`, `curl`, `jq` and a C toolchain (`build-essential`,
+   `pkg-config`). `rustup` comes into the runner's account with the first job, the pinned Rust
+   with it; Node and pnpm come from the workflow's own actions. If the first run names something missing, install it
    and add it here.
 4. Check that GitHub shows the runner **Idle** (Settings, Actions, Runners).
 5. Switch on: `gh variable set CI_RUNNER --body karb-ci --repo mbaneshi/karbaft`.
 6. Switch off: `gh variable delete CI_RUNNER --repo mbaneshi/karbaft`.
+
+## What makes the checks fast
+
+- **A leg that passed on exactly these files does not run again** (`scripts/ci-legs.sh`, job `changes`).
+  Reference pictures of the browser tests do not count, because no Rust test reads them. A leg leaves
+  its mark, a line in the Actions cache `passed-<leg>-<files>`, only when it passed. So `dev`
+  right after the merge of a tested, up-to-date pull request runs only the browser and deploy checks.
+  To run everything all the same: "Re-run all jobs".
+- **Libraries are optimised, our own code is not**, and **test sites live in memory**
+  (`.github/ci-cargo.toml`, copied to `.cargo/config.toml` on the runner). The runner needs `/dev/shm`
+  with about 1 GB free per job.
+- **Several test programs run at once** (`scripts/ci-test`, in place of `cargo test`), behind other work on
+  the same machine (`nice`). Same tests, same folder, same settings, and the documentation's examples after
+  them. A program that dies or says nothing counts as failed. The longest programs start first and each of
+  their tests gets a process of its own: many test sites in one process wait for each other.
+- **`site-e2e` builds its own program**, so the public pages are checked minutes after a push.
+- **Our runner keeps the compiled libraries on its disk** (`_work/karb-target`), GitHub's machines fetch
+  them from the Actions cache. Our own code is compiled anew in both places, so a leftover of another
+  branch never counts. Past 30 GB the folder starts empty.
+- **`setup-node` keeps no package cache on our runner.** `_work` is a link to another disk there, and
+  the action then finds no lock file and stops (2026-12-24). The runner has its own pnpm store.
+- **Nothing depends on artifact storage.** A private repository has little of it, it is counted over
+  the month, and once it is full every upload fails. Pictures are kept only when a run failed, two
+  days, and a failed upload turns nothing red.
 
 ## Three runners on `ubu` (one job at a time per runner)
 
@@ -73,12 +97,12 @@ sudo bash -c 'cd /home/karbci/runner-2 && ./svc.sh install karbci && ./svc.sh st
 
 Each runner keeps its own work folder and build cache (about 20 GB each): check `df -h /` first.
 
-### The fault of 2026-12-18 (fixed in CI)
+### Files of root (2026-12-18, again 2026-12-24)
 
-`dashboard-e2e` and `site-e2e` run in a root container. The files they left in the runner's work
-folder (`.git`, `node_modules`, `.svelte-kit`) belonged to root, so the next job's checkout failed
-with `Permission denied`. Both jobs now end with a step that gives the workspace back to the runner
-user. If it ever happens again: `sudo rm -rf /home/karbci/actions-runner/_work/karbaft`.
+`dashboard-e2e` and `site-e2e` used to run in a root container. What they left in the runner's work
+folder and in its pnpm store belonged to root, and a next job failed with `Permission denied`. Both
+now start the browser with `docker run --user`, so no job writes as root. What is left from before
+goes away with one command on `ubu`: `sudo chown -R karbci:karbci /data/karbci-work`.
 
 ## Trial
 

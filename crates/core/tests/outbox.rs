@@ -60,7 +60,7 @@ async fn setup() -> T {
 }
 
 async fn enqueue(t: &T, recipient: &str, body: &str) -> String {
-    let mut tx = t.pool.begin().await.unwrap();
+    let mut tx = t.pool.begin_with("BEGIN IMMEDIATE").await.unwrap();
     let id = outbox::enqueue(&mut tx, &t.ctx, "bale", recipient, body)
         .await
         .unwrap();
@@ -85,7 +85,7 @@ fn at(clock: &ManualClock, d: Duration) -> String {
 #[tokio::test]
 async fn enqueue_is_part_of_caller_tx() {
     let t = setup().await;
-    let mut tx = t.pool.begin().await.unwrap();
+    let mut tx = t.pool.begin_with("BEGIN IMMEDIATE").await.unwrap();
     outbox::enqueue(&mut tx, &t.ctx, "bale", "777", "hi")
         .await
         .unwrap();
@@ -259,7 +259,7 @@ async fn limit_caps_one_run_and_last_error_is_truncated() {
 #[tokio::test]
 async fn enqueue_rejects_unknown_channel() {
     let t = setup().await;
-    let mut tx = t.pool.begin().await.unwrap();
+    let mut tx = t.pool.begin_with("BEGIN IMMEDIATE").await.unwrap();
     assert!(
         outbox::enqueue(&mut tx, &t.ctx, "pigeon", "777", "hi")
             .await
@@ -452,7 +452,7 @@ async fn sms_rows_go_out_through_the_sms_capability() {
     let t = setup().await;
     let sms = Arc::new(karb_core::capability::FakeSms::default());
     let caps = Capabilities::default().with_sms(sms.clone());
-    let mut tx = t.pool.begin().await.unwrap();
+    let mut tx = t.pool.begin_with("BEGIN IMMEDIATE").await.unwrap();
     let id = outbox::enqueue(&mut tx, &t.ctx, "sms", "09123456789", "سرنخ تازه")
         .await
         .unwrap();
