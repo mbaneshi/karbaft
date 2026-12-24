@@ -15,7 +15,10 @@ pub fn normalize_ir_mobile(s: &str) -> Option<String> {
             _ => return None,
         }
     }
-    let _ = plus;
+    // Another country's code: not Iranian, however many digits follow.
+    if plus && !d.starts_with("98") && !d.starts_with('0') {
+        return None;
+    }
     let rest = if let Some(r) = d.strip_prefix("0098") {
         r
     } else if let Some(r) = d.strip_prefix("98") {
@@ -129,6 +132,10 @@ mod tests {
             ("۰۹۱۲۱۲۳۴۵۶۷", Some("09121234567")),
             ("٠٩١٢١٢٣٤٥٦٧", Some("09121234567")),
             ("0912 123-4567", Some("09121234567")),
+            ("+961 3 123 456", None),
+            ("+960 912 3456", None),
+            ("+9123456789", None),
+            ("+09121234567", Some("09121234567")),
             ("0212345678", None),
             ("0912", None),
             ("abc", None),
