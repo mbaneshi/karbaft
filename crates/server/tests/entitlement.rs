@@ -300,6 +300,34 @@ async fn the_owner_sees_the_lock_pays_with_a_test_payment_and_the_shop_answers()
     assert_eq!(t.public_status().await, StatusCode::OK);
 }
 
+/// The daily pass may wait for the database behind a payment. It judges by
+/// the time it got its turn: what was given while it waited has begun.
+#[tokio::test]
+async fn the_daily_pass_keeps_on_what_was_given_while_it_waited() {
+    let t = shop_on_sale().await;
+    assert_eq!(t.shop().await["enabled"], json!(false));
+    let mut giving = t.state.pool.begin_with("BEGIN IMMEDIATE").await.unwrap();
+    let state = t.state.clone();
+    let pass = tokio::spawn(async move {
+        let ctx = Ctx::system(Actor::job(&["entitlement:system"]));
+        let commands = &state.commands;
+        commands.run(&ctx, "entitlement.expire", json!({})).await
+    });
+    // Long enough for the pass to stand in the queue.
+    tokio::time::sleep(std::time::Duration::from_millis(300)).await;
+    sqlx::query(
+        "INSERT INTO site_entitlement (feature, source, ref, starts_at)
+         VALUES ('module:shop', 'grant', 'test', ?)",
+    )
+    .bind(karb_core::clock::to_db(chrono::Utc::now()))
+    .execute(&mut *giving)
+    .await
+    .unwrap();
+    giving.commit().await.unwrap();
+    pass.await.unwrap().unwrap();
+    assert_eq!(t.shop().await["enabled"], json!(true));
+}
+
 /// The price list decides what is sold and the rows what is held: only the
 /// operator writes either without paying.
 /// The owner holds every permission of the site and tries each way in.
@@ -1657,12 +1685,15 @@ async fn fleet_is_not_sold_without_a_control_room() {
     );
 }
 
-/// Every row of every table, as text: what a read must leave untouched.
+/// Every row of every table, as text: what a read must leave untouched. Not
+/// the tables the running site writes by itself, whatever is asked of it: its
+/// heartbeat, the jobs' own bookkeeping and the scan job's position.
 #[cfg(feature = "appointments")]
 async fn dump(pool: &SqlitePool) -> Vec<String> {
     use sqlx::{AssertSqlSafe, Row};
     let tables: Vec<String> = sqlx::query_scalar(
-        "SELECT name FROM sqlite_schema WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY 1",
+        "SELECT name FROM sqlite_schema WHERE type = 'table' AND name NOT LIKE 'sqlite_%'
+         AND name NOT IN ('heartbeat', 'job_state', 'subscription_bookmark') ORDER BY 1",
     )
     .fetch_all(pool)
     .await
