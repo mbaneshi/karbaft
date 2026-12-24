@@ -213,7 +213,8 @@
         "sms_code": false,
         "confirmation": "staff_approval",
         "reminder": false,
-        "self_cancel": false
+        "self_cancel": false,
+        "provider_label": "Colaborador"
       }
     },
     {

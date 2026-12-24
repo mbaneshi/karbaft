@@ -9,6 +9,7 @@
 	import { DataTable, StatCard, type TableColumn, type TableQuery } from '$lib/components/data';
 	import { localPage } from '$lib/components/patterns';
 	import { faDigits } from '$lib/components/digits';
+	import { LOCALE } from '$lib/i18n';
 	import { USAGE } from '$lib/messages/usage';
 	import { problemMessage, rial } from '$lib/messages';
 	import type { LedgerEntry, WalletStatus } from '$lib/types';
@@ -181,7 +182,7 @@
 		<dl class="prices">
 			<div><dt>{USAGE.holdPerCall}</dt><dd>{rial(status.prices.ai_hold_rial)}</dd></div>
 			<div><dt>{USAGE.minCharge}</dt><dd>{rial(status.prices.min_charge_rial)}</dd></div>
-			<div><dt>{USAGE.markup}</dt><dd>٪{faDigits(status.prices.ai_markup_percent)}</dd></div>
+			<div><dt>{USAGE.markup}</dt><dd>{LOCALE === 'en' ? `${status.prices.ai_markup_percent}%` : `٪${faDigits(status.prices.ai_markup_percent)}`}</dd></div>
 		</dl>
 		{#if status.prices.ai_models.length > 0}
 			<ul class="models">
