@@ -230,6 +230,43 @@ pub enum Scope<'a> {
     Subject(&'a str),
 }
 
+/// The subject of the files a person attaches to their assistant chats:
+/// `chat:<user id>`. Who sees them is the server's rule.
+pub const CHAT_SUBJECT: &str = "chat:";
+
+/// Moves one of the site's own private files (`kind = file`) to `subject`.
+/// Any other file stays as it is.
+pub async fn move_from_site(
+    pool: &SqlitePool,
+    ctx: &Ctx,
+    id: &str,
+    subject: &str,
+) -> Result<(), StorageError> {
+    let mut tx = pool.begin_with("BEGIN IMMEDIATE").await?;
+    let moved = sqlx::query(
+        "UPDATE storage_object SET subject_id = ?
+         WHERE id = ? AND subject_id = ? AND kind = 'file' AND state != 'deleted'",
+    )
+    .bind(subject)
+    .bind(id)
+    .bind(SITE_SUBJECT)
+    .execute(&mut *tx)
+    .await?
+    .rows_affected();
+    if moved > 0 {
+        log(
+            &mut tx,
+            ctx,
+            "storage.moved",
+            id,
+            json!({"subject": subject}),
+        )
+        .await?;
+    }
+    tx.commit().await?;
+    Ok(())
+}
+
 /// A subject id is opaque but bounded: 1..=128 of `[A-Za-z0-9._:-]`.
 pub fn valid_subject(s: &str) -> bool {
     !s.is_empty()

@@ -75,7 +75,8 @@
 	const previewSrc = (f: StoredFile, w: number) => `/v1/storage/files/${encodeURIComponent(f.id)}/preview?w=${w}`;
 	const hasPreview = (f: StoredFile) => PREVIEWABLE.includes(f.content_type) && !noThumb[f.id];
 	const iconOf = (f: StoredFile) => (f.content_type.startsWith('image/') ? 'image' : f.content_type.startsWith('text/') || f.content_type === 'application/pdf' ? 'article' : 'file');
-	const ownerOf = (f: StoredFile) => (f.subject_id === 'site' ? FILES.siteOwner : FILES.userOwner(f.subject_id));
+	const ofChat = (f: StoredFile) => f.subject_id.startsWith('chat:');
+	const ownerOf = (f: StoredFile) => (f.subject_id === 'site' ? FILES.siteOwner : ofChat(f) ? FILES.chatOwner : FILES.userOwner(f.subject_id));
 
 	function openView(f: StoredFile) {
 		menuFor = null;
@@ -266,7 +267,7 @@
 						{#if f.kind === 'media' || f.subject_id !== 'site' || f.expires_at}
 							<span class="tags">
 								{#if f.kind === 'media'}<span title={FILES.mediaHint}><Badge tone="info">{FILES.media}</Badge></span>{/if}
-								{#if f.subject_id !== 'site'}<Badge>{FILES.userFile}</Badge>{/if}
+								{#if f.subject_id !== 'site'}<Badge>{ofChat(f) ? FILES.chatFile : FILES.userFile}</Badge>{/if}
 								{#if f.expires_at}<span class="expiry">{FILES.expires}: {jalali(f.expires_at)}</span>{/if}
 							</span>
 						{/if}

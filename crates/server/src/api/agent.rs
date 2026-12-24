@@ -21,7 +21,7 @@ use karb_core::{
     capability::Message,
     ctx::Ctx,
     policy::Decision,
-    storage::{SITE_SUBJECT, Scope},
+    storage::{CHAT_SUBJECT, SITE_SUBJECT, Scope, StorageError, move_from_site},
 };
 use karb_docs::{Limits, Note, Refusal, sandbox::Sandbox};
 use karb_engine::{ChatError, MAX_DOCUMENT_CHARS, TurnDocument, TurnOutcome};
@@ -135,8 +135,9 @@ pub(crate) async fn documents_offered(state: &AppState, user: &Actor) -> bool {
         && state.assistant.documents_on().await.unwrap_or(false)
 }
 
-/// The text of the site's own stored file `id`, for a person with
-/// `storage:read`; never a visitor's or a member's file. The switch and the
+/// The text of the stored file `id`, for a person with `storage:read`: one of
+/// the site's own, or of a chat whose files they see; never a visitor's or a
+/// member's file. The switch and the
 /// right are asked first, so a refused turn reads no file.
 async fn attached(
     state: &AppState,
@@ -171,16 +172,22 @@ async fn attached(
     let kept = state
         .files
         .storage
-        .get(id, Scope::Subject(SITE_SUBJECT))
+        .get(id, Scope::All)
         .await
         .map_err(storage_problem)?;
+    let own = crate::chat_files::subject(&user.sub);
+    let another_chat = kept.subject_id.starts_with(CHAT_SUBJECT)
+        && matches!(state.policy.check(user, "data:read"), Decision::Allow);
+    if !(kept.subject_id == SITE_SUBJECT || kept.subject_id == own || another_chat) {
+        return Err(storage_problem(StorageError::NotFound));
+    }
     if kept.size_bytes.is_some_and(|n| n > most) {
         return Err(refused(Refusal::TooLarge));
     }
     let (file, bytes) = state
         .files
         .storage
-        .read(id, Scope::Subject(SITE_SUBJECT), most)
+        .read(id, Scope::Subject(&kept.subject_id), most)
         .await
         .map_err(storage_problem)?;
     let name = file.filename.clone();
@@ -196,6 +203,19 @@ async fn attached(
         read.pages.map(|p| (p.read, p.total)),
     )
     .with_notes(read.notes.iter().map(ToString::to_string).collect());
+    // From here it is a file of this person's chat.
+    if kept.subject_id == SITE_SUBJECT {
+        let ctx = Ctx {
+            lang: None,
+            actor: user.clone(),
+            clock: state.clock.clone(),
+            ids: state.ids.clone(),
+            cause: Some(format!("chat:{}", user.sub)),
+        };
+        move_from_site(&state.pool, &ctx, id, &own)
+            .await
+            .map_err(storage_problem)?;
+    }
     Ok((document, read.notes))
 }
 

@@ -157,6 +157,8 @@ describe('conversation pattern', () => {
 			document: { truncated: true, chars: 30000, pages_read: 12, pages_total: 80, notes: [{ kind: 'picture_pages', count: 3 }] }
 		});
 		await attach();
+		// Uploaded as a file of this person's chat.
+		expect(uploadFile).toHaveBeenCalledWith(expect.any(File), undefined, undefined, 'file', true);
 		await say('خلاصه کن');
 		await waitFor(() => expect(api.chat).toHaveBeenCalledWith('خلاصه کن', null, null, { document: 'f1' }));
 		expect(await screen.findByText(`${readPages(12, 80)} ۳ صفحه عکس بود و خوانده نشد.`)).toBeInTheDocument();

@@ -7,6 +7,7 @@ pub mod app_mounts;
 pub mod bazdid;
 pub mod booking;
 pub mod brief;
+mod chat_files;
 pub mod colleagues;
 #[cfg(feature = "content")]
 pub mod content_deliver;

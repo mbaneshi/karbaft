@@ -1,0 +1,4 @@
+# Colleague limits (core-change, #1351): a record type may keep delete as its own
+# permission, a locked field a module trigger names is a field error, and a
+# chat's files move to their person.
+43

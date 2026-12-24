@@ -924,6 +924,7 @@ async fn build_parts(
         tz: config.tz(),
     });
     crate::colleagues::ensure_roles(&pool).await?;
+    crate::chat_files::keep_attached(&pool, &clock, &ids).await?;
     commands.register(crate::colleagues::EndTurns);
     let mut declared = modules.subscriptions();
     declared.extend(crate::colleagues::subscriptions());
