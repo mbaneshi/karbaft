@@ -159,6 +159,13 @@ jobs:
       - name: dashboard build
         run: pnpm -C web/dashboard build
 
+      # GitHub's machines bring rustup; our own runner gets it once, in its own account.
+      - name: rustup
+        run: |
+          echo "$HOME/.cargo/bin" >>"$GITHUB_PATH"
+          PATH="$HOME/.cargo/bin:$PATH"
+          command -v rustup || curl --proto '=https' --tlsv1.2 --retry 5 -fsSL https://sh.rustup.rs |
+            sh -s -- -y --profile minimal --default-toolchain none --no-modify-path
       - name: rust toolchain (from rust-toolchain.toml)
         run: rustup show active-toolchain || rustup toolchain install
       # Before the cache step: these settings are part of its key.
@@ -169,6 +176,8 @@ jobs:
         with:
           shared-key: ${{ contains(fromJSON('["lint","test"]'), matrix.set) && 'default' || matrix.set }}
           save-if: ${{ matrix.set != 'lint' }}
+          # Otherwise it removes the rustup of our own runner after the job.
+          cache-bin: false
 
       - name: fmt
         if: matrix.set == 'lint'
@@ -374,6 +383,13 @@ jobs:
         run: pnpm -C web/dashboard install --frozen-lockfile
       - name: dashboard build
         run: pnpm -C web/dashboard build
+      # GitHub's machines bring rustup; our own runner gets it once, in its own account.
+      - name: rustup
+        run: |
+          echo "$HOME/.cargo/bin" >>"$GITHUB_PATH"
+          PATH="$HOME/.cargo/bin:$PATH"
+          command -v rustup || curl --proto '=https' --tlsv1.2 --retry 5 -fsSL https://sh.rustup.rs |
+            sh -s -- -y --profile minimal --default-toolchain none --no-modify-path
       - name: rust toolchain (from rust-toolchain.toml)
         run: rustup show active-toolchain || rustup toolchain install
       # Before the cache step: these settings are part of its key.
@@ -382,6 +398,7 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           shared-key: binary-2404
+          cache-bin: false
       - name: build karb binary
         run: cargo build -p karb-server --locked
       - name: playwright (chromium, offline, real server)
