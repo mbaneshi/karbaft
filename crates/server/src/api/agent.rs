@@ -21,7 +21,7 @@ use karb_core::{
     capability::Message,
     ctx::Ctx,
     policy::Decision,
-    storage::{CHAT_SUBJECT, SITE_SUBJECT, Scope, StorageError, move_from_site},
+    storage::{CHAT_SUBJECT, SITE_SUBJECT, Scope, StorageError},
 };
 use karb_docs::{Limits, Note, Refusal, sandbox::Sandbox};
 use karb_engine::{ChatError, MAX_DOCUMENT_CHARS, TurnDocument, TurnOutcome};
@@ -203,19 +203,6 @@ async fn attached(
         read.pages.map(|p| (p.read, p.total)),
     )
     .with_notes(read.notes.iter().map(ToString::to_string).collect());
-    // From here it is a file of this person's chat.
-    if kept.subject_id == SITE_SUBJECT {
-        let ctx = Ctx {
-            lang: None,
-            actor: user.clone(),
-            clock: state.clock.clone(),
-            ids: state.ids.clone(),
-            cause: Some(format!("chat:{}", user.sub)),
-        };
-        move_from_site(&state.pool, &ctx, id, &own)
-            .await
-            .map_err(storage_problem)?;
-    }
     Ok((document, read.notes))
 }
 
