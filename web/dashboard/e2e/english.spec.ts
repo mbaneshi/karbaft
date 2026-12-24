@@ -60,13 +60,13 @@ for (const [language, sample] of [
 	['fa', 'کلینیک دندان‌پزشکی نمونه'],
 	['pt', 'Sample Dental Clinic']
 ] as const) {
-	test(`a new section on a ${language} site starts with its sample; the labels are English`, async ({ page }) => {
+	test(`a new section on a ${language} site starts with its sample; the labels are English`, async ({ page, external: _ }) => {
 		await newPage(page, language);
 		await expect(page.getByRole('textbox', { name: 'Title' }).last()).toHaveValue(sample);
 	});
 }
 
-test('the arrows of an English page point the way it reads', async ({ page }) => {
+test('the arrows of an English page point the way it reads', async ({ page, external: _ }) => {
 	await newPage(page, 'fa');
 	const arrows = page.locator('nav svg[data-icon*="chevron-end"]').first();
 	await expect(arrows).toHaveCSS('transform', 'matrix(-1, 0, 0, 1, 0, 0)');
