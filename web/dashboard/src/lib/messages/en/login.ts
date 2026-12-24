@@ -9,7 +9,7 @@ export const LOGIN = {
 	phoneHint: 'From another country: with its country code, e.g. +351 912 345 678',
 	badPhone: 'That mobile number is not valid here. Check it, and write a number from another country with its country code.',
 	sendCode: 'Send code',
-	codeSent: 'If this number has an account, a sign-in code was sent by SMS (and on Bale, if you linked it).',
+	codeSent: 'If this number has an account, a sign-in code was sent by SMS (and to your messenger, if you linked one).',
 	code: 'Sign-in code',
 	codeHint: '6 digits; valid for 5 minutes.',
 	resend: 'Send again',
