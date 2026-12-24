@@ -65,6 +65,8 @@ COPY packs ./packs
 COPY design ./design
 # The What's new page embeds the release notes at compile time (#456); without this the build fails (v0.18.9).
 COPY docs/releases ./docs/releases
+# The control room names a CDN by its address ranges (crates/server/src/fleet/domain.rs).
+COPY deploy/cdn-ranges.txt ./deploy/cdn-ranges.txt
 COPY --from=dashboard /src/web/dashboard/build ./web/dashboard/build
 ARG FEATURES=leads
 # The release tag (`karb --version`, `karb-hub --version`, H0-14); .git

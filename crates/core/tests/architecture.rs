@@ -321,3 +321,57 @@ fn a_module_that_uses_another_declares_what_it_reads() {
         }
     }
 }
+
+/// A file the program embeds from outside `crates/` must be copied by
+/// `deploy/Dockerfile`, or the release image does not build. Nothing else says
+/// so before a tag (v0.18.9 and v0.18.28 are tags without an image). Code
+/// after a file's first `#[cfg(test)]` is not part of the image.
+#[test]
+fn the_release_image_copies_every_embedded_file() {
+    let root = repo_root().canonicalize().unwrap();
+    let dockerfile = std::fs::read_to_string(root.join("deploy/Dockerfile")).unwrap();
+    let copied: Vec<PathBuf> = dockerfile
+        .lines()
+        .filter_map(|l| l.strip_prefix("COPY "))
+        .filter(|l| !l.starts_with("--"))
+        .flat_map(|l| {
+            let words: Vec<&str> = l.split_whitespace().collect();
+            words[..words.len() - 1].to_vec()
+        })
+        .map(|p| root.join(p))
+        .collect();
+    let mut sources = Vec::new();
+    files(&root.join("crates"), "rs", &mut sources);
+    let (mut seen, mut missing) = (0, Vec::new());
+    for source in sources {
+        if source.components().any(|c| c.as_os_str() == "tests") {
+            continue;
+        }
+        let text = std::fs::read_to_string(&source).unwrap();
+        let code = text.split("#[cfg(test)]").next().unwrap();
+        for call in ["include_str!(", "include_bytes!("] {
+            for rest in code.split(call).skip(1) {
+                let Some(path) = rest.trim_start().strip_prefix('"') else {
+                    continue;
+                };
+                let path = &path[..path.find('"').unwrap()];
+                let Ok(file) = source.parent().unwrap().join(path).canonicalize() else {
+                    continue;
+                };
+                if file.starts_with(root.join("crates")) {
+                    continue;
+                }
+                seen += 1;
+                if !copied.iter().any(|c| file.starts_with(c)) {
+                    let name = file.strip_prefix(&root).unwrap().display().to_string();
+                    missing.push(format!("{name} (embedded by {})", source.display()));
+                }
+            }
+        }
+    }
+    assert!(seen > 5, "the scan found only {seen} embedded files");
+    assert!(
+        missing.is_empty(),
+        "deploy/Dockerfile has no COPY line for: {missing:#?}"
+    );
+}
