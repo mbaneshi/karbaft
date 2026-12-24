@@ -26,6 +26,11 @@ describe('server names in English', () => {
 		expect(inEnglish({ fixtures: [{ body: 'نام', rows: [{ days: 'روشن' }] }] }, NAMES)).toEqual({ fixtures: [{ body: 'Name', rows: [{ days: 'On' }] }] });
 	});
 
+	it("leaves a sample in Persian when told to, and still translates the screen's words", () => {
+		const served = { label: 'نام', fixtures: [{ title: 'نام', body: 'روشن' }] };
+		expect(inEnglish(served, NAMES, false)).toEqual({ label: 'Name', fixtures: [{ title: 'نام', body: 'روشن' }] });
+	});
+
 	it('translates a composed sentence and keeps a typed name as typed', () => {
 		expect(inEnglish([{ label: 'جست‌وجو در «پزشک»' }], NAMES)).toEqual([{ label: 'Search "Doctor"' }]);
 		expect(inEnglish({ title: 'درخواست «نام» از بیرون: x.create' }, NAMES)).toEqual({ title: 'Outside request from "نام": x.create' });

@@ -7,6 +7,7 @@
 
 use crate::{api::auth::CurrentUser, app::AppState};
 use axum::{Json, Router, extract::State, routing::get};
+use karb_core::{settings::languages::Languages, text::Lang};
 use karb_docs::sandbox::Sandbox;
 use serde::{Deserialize, Serialize};
 
@@ -21,6 +22,10 @@ pub fn routes() -> Router<AppState> {
 pub struct SiteInfo {
     /// The `site` settings group's name, as live.
     pub site_name: String,
+    /// The language the site is written in (`languages.base`): what visitors
+    /// read, whatever language the dashboard is in.
+    #[serde(default)]
+    pub language: Lang,
     /// `[operator] name` from the site config (a neutral default if unset).
     pub operator_name: String,
     /// True when the site config has its own Bale bot (`[bale]`): only then
@@ -66,6 +71,12 @@ async fn info(State(state): State<AppState>, CurrentUser(user): CurrentUser) -> 
     let documents = assistant && crate::api::agent::documents_offered(&state, &user).await;
     Json(SiteInfo {
         site_name: state.live.site().name.clone(),
+        language: state
+            .settings
+            .get_typed::<Languages>()
+            .await
+            .unwrap_or_default()
+            .base,
         operator_name: state.config.operator.name.clone(),
         bale_bot: state.config.bale.is_some(),
         control_room: state.config.control_room.is_some(),

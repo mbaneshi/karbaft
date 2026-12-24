@@ -21,7 +21,10 @@ export const DEFINITIONS = [
 
 /** Keys whose text a screen shows. Stored values (`enum`, `default`, `const`) are never here. */
 const SHOWN = new Set(['label', 'label_plural', 'title', 'description', 'hint', 'text', 'x-label', 'x-labels', 'x-hint', 'x-description']);
-/** Sample content: every text in it is ours. */
+/**
+ * Sample content: every text in it is ours. It is copied into pages, so
+ * visitors read it: its language is the site's, not the dashboard's.
+ */
 const SAMPLES = 'fixtures';
 
 type Names = Record<string, string>;
@@ -47,8 +50,11 @@ function patterns(names: Names): Pattern[] {
 
 const latin = (s: string) => s.replace(/[۰-۹]/g, (d) => String(d.charCodeAt(0) - 0x06f0));
 
-/** A copy of `data` with every name the dictionary has in English. */
-export function inEnglish<T>(data: T, names: Names): T {
+/**
+ * A copy of `data` with every name the dictionary has in English. With
+ * `samples` off the sample content stays as served (Persian).
+ */
+export function inEnglish<T>(data: T, names: Names, samples = true): T {
 	const composed = patterns(names);
 	const one = (fa: string): string => {
 		const exact = Object.hasOwn(names, fa) ? names[fa] : undefined;
@@ -65,7 +71,7 @@ export function inEnglish<T>(data: T, names: Names): T {
 		return fa;
 	};
 	const walk = (v: unknown, shown: boolean, sample: boolean): unknown => {
-		if (typeof v === 'string') return shown || sample ? one(v) : v;
+		if (typeof v === 'string') return (sample ? samples : shown) ? one(v) : v;
 		if (Array.isArray(v)) return v.map((x) => walk(x, shown, sample));
 		if (v === null || typeof v !== 'object') return v;
 		return Object.fromEntries(
@@ -83,9 +89,24 @@ export function inEnglish<T>(data: T, names: Names): T {
 	return walk(data, false, false) as T;
 }
 
-/** `data` read from `path`, in English. The dictionary is fetched only when this runs. */
-export async function named<T>(path: string, data: T): Promise<T> {
+let base: Promise<string | undefined> | undefined;
+
+/** The site's language, asked once a page load; a failed question is asked again. */
+function siteLanguage(ask: () => Promise<{ language?: string }>): Promise<string | undefined> {
+	base ??= ask().then(
+		(info) => info.language,
+		() => ((base = undefined), undefined)
+	);
+	return base;
+}
+
+/**
+ * `data` read from `path`, in English. The dictionary is fetched only when this
+ * runs. A Persian site keeps its Persian samples, and so does a site whose
+ * language is not known.
+ */
+export async function named<T>(path: string, data: T, info: () => Promise<{ language?: string }>): Promise<T> {
 	if (!DEFINITIONS.includes(path)) return data;
-	const names = (await import('$lib/messages/en/server-names.json')).default;
-	return inEnglish(data, names);
+	const [names, language] = await Promise.all([import('$lib/messages/en/server-names.json'), siteLanguage(info)]);
+	return inEnglish(data, names.default, language !== undefined && language !== 'fa');
 }
