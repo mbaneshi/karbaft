@@ -723,6 +723,7 @@ async fn pages(cfg: &Path) -> Vec<(String, String, i64)> {
 
 #[tokio::test]
 async fn flatten_unwraps_every_container_and_keeps_leaf_order() {
+    let _one = ONE.lock().await;
     let dir = tempfile::tempdir().unwrap();
     let cfg = seed_layout(dir.path()).await;
     karb()
@@ -744,6 +745,7 @@ async fn flatten_unwraps_every_container_and_keeps_leaf_order() {
 
 #[tokio::test]
 async fn flatten_by_type_unwraps_only_that_type() {
+    let _one = ONE.lock().await;
     let dir = tempfile::tempdir().unwrap();
     let cfg = seed_layout(dir.path()).await;
     karb()
@@ -758,6 +760,7 @@ async fn flatten_by_type_unwraps_only_that_type() {
 
 #[tokio::test]
 async fn flatten_dry_run_writes_nothing() {
+    let _one = ONE.lock().await;
     let dir = tempfile::tempdir().unwrap();
     let cfg = seed_layout(dir.path()).await;
     let before = pages(&cfg).await;
