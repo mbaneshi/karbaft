@@ -233,7 +233,7 @@ async fn expired_or_used_code_ignored() {
 #[tokio::test]
 async fn owner_without_link_writes_nothing() {
     let t = setup().await;
-    let mut tx = t.pool.begin().await.unwrap();
+    let mut tx = t.pool.begin_with("BEGIN IMMEDIATE").await.unwrap();
     assert!(!notify::owner(&mut tx, &t.ctx, "hi").await.unwrap());
     tx.commit().await.unwrap();
     let (c,): (i64,) = sqlx::query_as("SELECT COUNT(*) FROM outbox")
@@ -257,16 +257,16 @@ async fn owner_with_link_enqueues_in_tx() {
         .await
         .unwrap();
 
-    let mut tx = t.pool.begin().await.unwrap();
+    let mut tx = t.pool.begin_with("BEGIN IMMEDIATE").await.unwrap();
     assert!(notify::owner(&mut tx, &t.ctx, "سرنخ جدید").await.unwrap());
-    drop(tx); // rolled back: nothing is written
+    tx.rollback().await.unwrap(); // nothing is written
     let (c,): (i64,) = sqlx::query_as("SELECT COUNT(*) FROM outbox")
         .fetch_one(&t.pool)
         .await
         .unwrap();
     assert_eq!(c, 0);
 
-    let mut tx = t.pool.begin().await.unwrap();
+    let mut tx = t.pool.begin_with("BEGIN IMMEDIATE").await.unwrap();
     assert!(notify::owner(&mut tx, &t.ctx, "سرنخ جدید").await.unwrap());
     tx.commit().await.unwrap();
     let rows: Vec<(String, String)> =
@@ -383,7 +383,7 @@ async fn owner_fans_out_to_bale_and_sms() {
         json!({"bale_chat_id": "777", "sms_phone": "۰۹۱۲ ۳۴۵ ۶۷۸۹"}),
     )
     .await;
-    let mut tx = t.pool.begin().await.unwrap();
+    let mut tx = t.pool.begin_with("BEGIN IMMEDIATE").await.unwrap();
     assert!(notify::owner(&mut tx, &t.ctx, "سرنخ جدید").await.unwrap());
     tx.commit().await.unwrap();
     assert_eq!(
@@ -399,7 +399,7 @@ async fn owner_fans_out_to_bale_and_sms() {
 async fn owner_with_only_sms_still_notifies() {
     let t = setup().await;
     seed_notify(&t, json!({"sms_phone": "09123456789"})).await;
-    let mut tx = t.pool.begin().await.unwrap();
+    let mut tx = t.pool.begin_with("BEGIN IMMEDIATE").await.unwrap();
     assert!(notify::owner(&mut tx, &t.ctx, "hi").await.unwrap());
     tx.commit().await.unwrap();
     let rows = outbox_rows(&t).await;
@@ -415,7 +415,7 @@ async fn owner_via_limits_the_channels() {
         json!({"bale_chat_id": "777", "sms_phone": "09123456789"}),
     )
     .await;
-    let mut tx = t.pool.begin().await.unwrap();
+    let mut tx = t.pool.begin_with("BEGIN IMMEDIATE").await.unwrap();
     assert!(
         notify::owner_via(&mut tx, &t.ctx, "b", true, false)
             .await
@@ -446,7 +446,7 @@ async fn owner_via_limits_the_channels() {
 async fn owner_via_skips_a_channel_not_set_up() {
     let t = setup().await;
     seed_notify(&t, json!({"sms_phone": "09123456789"})).await;
-    let mut tx = t.pool.begin().await.unwrap();
+    let mut tx = t.pool.begin_with("BEGIN IMMEDIATE").await.unwrap();
     assert!(
         !notify::owner_via(&mut tx, &t.ctx, "b", true, false)
             .await

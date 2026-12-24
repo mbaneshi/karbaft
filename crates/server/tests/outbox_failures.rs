@@ -66,7 +66,7 @@ fn system() -> Ctx {
 
 /// Queues `BODY` for `recipient` and lets delivery fail for good.
 async fn failed_message(t: &T, recipient: &str) -> String {
-    let mut tx = t.state.pool.begin().await.unwrap();
+    let mut tx = t.state.pool.begin_with("BEGIN IMMEDIATE").await.unwrap();
     let id = outbox::enqueue(&mut tx, &system(), "bale", recipient, BODY)
         .await
         .unwrap();
@@ -146,7 +146,7 @@ async fn call(
 async fn a_message_being_retried_is_reported_as_waiting_not_sent() {
     let t = setup().await;
     let owner = login(&t.app, "owner").await;
-    let mut tx = t.state.pool.begin().await.unwrap();
+    let mut tx = t.state.pool.begin_with("BEGIN IMMEDIATE").await.unwrap();
     outbox::enqueue(&mut tx, &system(), "bale", "777", BODY)
         .await
         .unwrap();

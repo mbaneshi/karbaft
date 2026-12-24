@@ -804,15 +804,17 @@ impl Command for Expire {
     async fn execute(&self, ctx: &Ctx, _input: ExpireInput) -> Result<Value, CommandError> {
         self.gate.observe().await?;
         let offers = self.gate.offers().await?;
-        let time = self.gate.now();
-        let now = to_db(time);
-        let soon = to_db(time + Duration::days(ALERT_DAYS));
         let mut tx = self
             .gate
             .pool
             .begin_with("BEGIN IMMEDIATE")
             .await
             .map_err(db)?;
+        // Read under the lock: a payment this pass waited for has begun by
+        // now, and is not to be switched off as one that has not.
+        let time = self.gate.now();
+        let now = to_db(time);
+        let soon = to_db(time + Duration::days(ALERT_DAYS));
         // Ending soon, with nothing held that lasts longer, and not yet told.
         let ending: Vec<(i64, String, String)> = sqlx::query_as(
             "SELECT e.id, e.feature, e.expires_at FROM site_entitlement e

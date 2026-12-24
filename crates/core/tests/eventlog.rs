@@ -203,7 +203,7 @@ async fn forbidden_writes_no_event() {
 #[tokio::test]
 async fn append_is_usable_directly() {
     let t = setup().await;
-    let mut tx = t.pool.begin().await.unwrap();
+    let mut tx = t.pool.begin_with("BEGIN IMMEDIATE").await.unwrap();
     let seq = eventlog::append(
         &mut tx,
         &t.admin,

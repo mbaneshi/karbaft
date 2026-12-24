@@ -201,21 +201,22 @@ jobs:
       - name: clippy (mcp feature)
         if: matrix.set == 'lint'
         run: cargo clippy --workspace --all-targets --locked --features mcp -- -D warnings
+      # scripts/ci-test: `cargo test`, several of its programs at once.
       - name: test
         if: matrix.set == 'test'
-        run: cargo test --workspace --locked
+        run: scripts/ci-test --workspace --locked
       - name: clippy (build without leads)
         if: matrix.set == 'without-leads'
         run: cargo clippy -p karb-server --all-targets --locked --no-default-features -- -D warnings
       - name: test (build without leads)
         if: matrix.set == 'without-leads'
-        run: cargo test -p karb-server --locked --no-default-features
+        run: scripts/ci-test -p karb-server --locked --no-default-features
 
       # What a release ships: deploy builds with `--no-default-features
       # --features "$FEATURES"`, and FEATURES defaults to `leads` (no shop).
       - name: test (release build, leads without shop)
         if: matrix.set == 'release'
-        run: cargo test -p karb-server --locked --no-default-features --features leads
+        run: scripts/ci-test -p karb-server --locked --no-default-features --features leads
       # Runs the "feature off" side of crates/modules/all/tests/features.rs.
       - name: test (module list without default features)
         if: matrix.set == 'release'
@@ -239,7 +240,7 @@ jobs:
       - name: test (mcp and charges features)
         if: matrix.set == 'cad'
         run: >-
-          cargo test --workspace --locked --features mcp,karb-server/charges
+          scripts/ci-test --workspace --locked --features mcp,karb-server/charges
           --test mcp_door --test bot_api --test kernel_invariants --test h0_safety
           --test reserved_module_prefixes --test features
           --test charges --test home_export
@@ -275,6 +276,8 @@ jobs:
         run: bash deploy/test-gate.sh
       - name: which rust legs run
         run: shellcheck scripts/ci-legs.sh scripts/test-ci-legs.sh && bash scripts/test-ci-legs.sh
+      - name: the runner of the test programs
+        run: shellcheck scripts/test-ci-test && bash scripts/test-ci-test
       - name: shellcheck deploy scripts
         run: shellcheck deploy/*.sh deploy/karb-ctl deploy/migrate-ground-to-karb deploy/karbaft-ops deploy/karb-offsite deploy/karb-agent-ops deploy/karb-job-runner deploy/karb-host-ops deploy/restore-drill deploy/rollout-backup deploy/karb-care deploy/care-install
       - name: karb-ctl

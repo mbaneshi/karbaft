@@ -64,6 +64,10 @@ Registering a runner needs a GitHub token, so it is a founder step.
 - **Libraries are optimised, our own code is not**, and **test sites live in memory**
   (`.github/ci-cargo.toml`, copied to `.cargo/config.toml` on the runner). The runner needs `/dev/shm`
   with about 1 GB free per job.
+- **Several test programs run at once** (`scripts/ci-test`, in place of `cargo test`), behind other work on
+  the same machine (`nice`). Same tests, same folder, same settings, and the documentation's examples after
+  them. A program that dies or says nothing counts as failed. The longest programs start first and each of
+  their tests gets a process of its own: many test sites in one process wait for each other.
 - **`site-e2e` builds its own program**, so the public pages are checked minutes after a push.
 - **Our runner keeps the compiled libraries on its disk** (`_work/karb-target`), GitHub's machines fetch
   them from the Actions cache. Our own code is compiled anew in both places, so a leftover of another
