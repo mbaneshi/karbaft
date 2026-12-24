@@ -76,7 +76,6 @@ async fn make(t: &T, cookie: &str, type_: &str, data: Value) -> String {
     body["id"].as_str().unwrap().to_owned()
 }
 
-#[cfg(feature = "shop")]
 async fn row(t: &T, cookie: &str, type_: &str, id: &str) -> Value {
     let uri = format!("/v1/entities/{type_}/{id}");
     let (status, body) = send(t, "GET", &uri, cookie, Value::Null).await;
@@ -299,4 +298,72 @@ async fn a_payment_is_recorded_and_voided_with_its_own_permission() {
         assert_eq!(status, StatusCode::OK, "{body}");
         assert_eq!(body["voided"], true, "{body}");
     }
+}
+
+#[tokio::test]
+async fn a_deal_with_a_recorded_payment_is_kept() {
+    let t = site().await;
+    let owner = signed_in(&t, "admin").await;
+    let secretary = signed_in(&t, "secretary").await;
+    let (status, body) = send(
+        &t,
+        "POST",
+        "/v1/commands/modules.set_enabled",
+        &owner,
+        json!({"module": "crm", "enabled": true}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let business = make(&t, &owner, "crm_business", json!({"name": "نمونه"})).await;
+    let deal = make(
+        &t,
+        &owner,
+        "crm_opportunity",
+        json!({"business": business, "title": "فرصت"}),
+    )
+    .await;
+    let (status, body) = send(
+        &t,
+        "POST",
+        "/v1/commands/crm.payment.record",
+        &owner,
+        json!({"opportunity": deal, "amount_rial": 1000, "paid_on": "2026-01-10",
+            "reference": "r-1"}),
+    )
+    .await;
+    assert_eq!(body["recorded"], true, "{status} {body}");
+
+    let refused = async || {
+        let version = row(&t, &owner, "crm_opportunity", &deal).await["version"].clone();
+        let uri = format!("/v1/entities/crm_opportunity/{deal}?version={version}");
+        let input = json!({"id": deal, "version": version});
+        for cookie in [&owner, &secretary] {
+            for (method, uri, body) in [
+                ("DELETE", uri.as_str(), Value::Null),
+                ("POST", "/v1/commands/crm_opportunity.delete", input.clone()),
+            ] {
+                let (status, body) = send(&t, method, uri, cookie, body).await;
+                assert_eq!(status, StatusCode::CONFLICT, "{method} {body}");
+                assert_eq!(body["code"], "entity.referenced", "{body}");
+                assert_eq!(
+                    body["error_codes"],
+                    json!({"": "payment.recorded"}),
+                    "{body}"
+                );
+            }
+        }
+    };
+    refused().await;
+    // A voided payment is still on record.
+    let (_, listed) = send(&t, "POST", "/v1/commands/crm.payments", &owner, json!({})).await;
+    let (status, body) = send(
+        &t,
+        "POST",
+        "/v1/commands/crm.payment.void",
+        &owner,
+        json!({"id": listed["payments"][0]["id"], "reason": "اشتباه"}),
+    )
+    .await;
+    assert_eq!(body["voided"], true, "{status} {body}");
+    refused().await;
 }

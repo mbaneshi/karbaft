@@ -64,6 +64,7 @@ export const FIELDS: Record<string, string> = {
 	slug: 'An address may only contain lowercase English letters, digits and hyphens, and must not be a reserved address.',
 	'slug.taken': 'This address is already in use.',
 	'field.locked': 'This field is not edited by hand.',
+	'payment.recorded': 'A payment is recorded on this deal, so it cannot be deleted.',
 	ref: 'The selected item was not found; choose again.',
 	'block.id': 'A block id may only contain lowercase English letters, digits and hyphens.',
 	'block.unknown': 'This block type is not known.',

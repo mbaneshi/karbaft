@@ -520,6 +520,8 @@ impl Entity for Opportunity {
     const LABEL: &'static str = "فرصت فروش";
     const LABEL_PLURAL: &'static str = "فرصت‌های فروش";
     const TITLE_FIELD: &'static str = "title";
+    /// A deal with a recorded payment, voided or not, is kept.
+    const HELD_BY: &'static [(&'static str, &'static str)] = &[("crm_payment", "opportunity_id")];
     const AUDIT_VALUES: &'static [&'static str] = &[
         "next_step",
         "next_step_reason",

@@ -102,6 +102,10 @@ pub trait Entity: Serialize + DeserializeOwned + JsonSchema + Send + Sync + 'sta
     /// updates only.
     const DELETE_APART: bool = false;
 
+    /// `(table, column)` of module rows outside the records that keep a row:
+    /// while the column holds its id, `<type>.delete` is refused.
+    const HELD_BY: &'static [(&'static str, &'static str)] = &[];
+
     /// Validation beyond the JSON Schema, on the canonical data: returns
     /// `(pointer relative to data, code)` pairs, reported as `/data<pointer>`.
     fn check(_data: &Value) -> Vec<(String, String)> {
@@ -182,6 +186,7 @@ pub struct EntityDef {
     /// The fields of other entities (or this one) that point at this type;
     /// filled by the registry. A row they point at cannot be deleted.
     pub referenced_by: Vec<Backref>,
+    held_by: &'static [(&'static str, &'static str)],
     validator: jsonschema::Validator,
     /// Round-trips through the Rust type: the canonical form that gets
     /// stored, so keys the type does not declare are dropped.
@@ -269,6 +274,7 @@ impl EntityDef {
             phone_fields,
             refs,
             referenced_by: Vec::new(),
+            held_by: E::HELD_BY,
             validator,
             canonical: |v| serde_json::to_value(serde_json::from_value::<E>(v)?),
             check: E::check,
@@ -417,7 +423,8 @@ async fn check_refs(
     }
 }
 
-/// Refuses to delete a row that another row still points at.
+/// Refuses to delete a row that another row still points at, or that a
+/// module's own rows hold ([`Entity::HELD_BY`]).
 async fn check_unreferenced(
     tx: &mut SqliteConnection,
     def: &EntityDef,
@@ -436,6 +443,22 @@ async fn check_unreferenced(
             return Err(CommandError::EntityReferenced {
                 by: b.type_.clone(),
                 field: b.field.clone(),
+                count,
+            });
+        }
+    }
+    for &(table, column) in def.held_by {
+        let count: i64 = sqlx::query_scalar(AssertSqlSafe(format!(
+            "SELECT COUNT(*) FROM {table} WHERE {column} = ?"
+        )))
+        .bind(id)
+        .fetch_one(&mut *tx)
+        .await
+        .map_err(anyhow::Error::from)?;
+        if count > 0 {
+            return Err(CommandError::EntityReferenced {
+                by: table.to_owned(),
+                field: column.to_owned(),
                 count,
             });
         }

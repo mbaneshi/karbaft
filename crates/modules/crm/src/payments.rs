@@ -5,8 +5,8 @@
 //! The rows are written only by the two commands below, which only a person
 //! may run; the generated record commands cannot reach them. A row is never
 //! edited or removed: a mistake is voided, with a reason, and stays. It holds
-//! no contact data, and it stays when its deal is deleted, because money that
-//! was collected was collected.
+//! no contact data, and a deal that holds one, voided or not, is not deleted
+//! (`Opportunity::HELD_BY`).
 
 use crate::outreach::no_visitors;
 use crate::{CUSTOMER_STAGES, Opportunity};

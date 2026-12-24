@@ -77,6 +77,8 @@ const PROBLEM_FALLBACK = bilingual('خطایی رخ داد. دوباره امت�
 
 export function problemMessage(p: Problem): string {
 	if (p.code === 'agent.paused' && p.unfinished) return stoppedReply(p.charged_rial);
+	if (p.code === 'entity.referenced' && p.error_codes?.[''] === 'payment.recorded')
+		return OWNER_FIELDS['payment.recorded'];
 	return (p.code !== undefined && PROBLEMS[p.code]) || PROBLEM_FALLBACK;
 }
 
@@ -109,6 +111,7 @@ const OWNER_FIELDS: Record<string, string> = bilingual<Record<string, string>>({
 	slug: 'نشانی فقط می‌تواند حروف کوچک انگلیسی، رقم و خط تیره داشته باشد و نباید از نشانی‌های رزروشده باشد.',
 	'slug.taken': 'این نشانی پیش‌تر استفاده شده است.',
 	'field.locked': 'این خانه با دست عوض نمی‌شود.',
+	'payment.recorded': 'روی این فرصت فروش پرداختی ثبت شده است و حذف نمی‌شود.',
 	ref: 'مورد انتخاب‌شده پیدا نشد؛ دوباره انتخاب کنید.',
 	'block.id': 'شناسه‌ی بلوک فقط می‌تواند حروف کوچک انگلیسی، رقم و خط تیره داشته باشد.',
 	'block.unknown': 'این نوع بلوک شناخته نیست.',
