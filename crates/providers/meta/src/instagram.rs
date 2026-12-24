@@ -19,7 +19,7 @@ use serde_json::{Value, json};
 pub const MAX_TEXT_BYTES: usize = 1000;
 
 pub struct Instagram {
-    token: String,
+    token: std::sync::RwLock<String>,
     ig_id: String,
     version: String,
     api_base: url::Url,
@@ -59,12 +59,31 @@ impl Instagram {
         );
         graph::check_base(&api_base)?;
         Ok(Instagram {
-            token,
+            token: std::sync::RwLock::new(token),
             ig_id,
             version,
             api_base,
             client: graph::client()?,
         })
+    }
+}
+
+impl Instagram {
+    /// The token in use now (it changes when a refresh succeeds). Never log it.
+    pub(crate) fn token(&self) -> String {
+        self.token.read().expect("token lock").clone()
+    }
+
+    pub(crate) fn set_token(&self, t: String) {
+        *self.token.write().expect("token lock") = t;
+    }
+
+    pub(crate) fn api_base(&self) -> &url::Url {
+        &self.api_base
+    }
+
+    pub(crate) fn client(&self) -> &reqwest::Client {
+        &self.client
     }
 }
 
@@ -90,7 +109,7 @@ impl MessengerProvider for Instagram {
             &self.client,
             "instagram",
             graph::url(&self.api_base, &[&self.version, &self.ig_id, "messages"]),
-            &self.token,
+            &self.token(),
             &body,
             &[2534022],
             "outside the 24 hour reply window",
