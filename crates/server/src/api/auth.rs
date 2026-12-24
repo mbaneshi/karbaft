@@ -9,6 +9,7 @@ use axum::{
 };
 use karb_core::auth::{self, User};
 use karb_core::phone_signin::{self, CodeError, Purpose};
+use karb_core::types::phone::Country;
 use karb_core::types::phone::local_mobile;
 use serde::Deserialize;
 
@@ -250,17 +251,22 @@ struct CodeBody {
     password: Option<String>,
 }
 
-fn invalid_phone() -> Problem {
+fn invalid_phone(country: Country) -> Problem {
     Problem::new(
         StatusCode::UNPROCESSABLE_ENTITY,
         "auth.invalid_phone",
-        "not an Iranian mobile number",
+        match country {
+            Country::Ir => "not an Iranian mobile number",
+            Country::Pt => {
+                "not a mobile number: enter it with its country code, like +351 912 345 678"
+            }
+        },
     )
 }
 
-fn code_problem(e: CodeError) -> Problem {
+fn code_problem(e: CodeError, country: Country) -> Problem {
     match e {
-        CodeError::InvalidPhone => invalid_phone(),
+        CodeError::InvalidPhone => invalid_phone(country),
         CodeError::NoCode => Problem::new(
             StatusCode::BAD_REQUEST,
             "auth.code_invalid",
@@ -326,8 +332,8 @@ fn code_sent() -> Response {
 
 /// Throttles, then the normalized phone; `Err` is the response to give.
 fn admit(state: &AppState, client: &str, raw: &str) -> Result<String, Response> {
-    let phone =
-        local_mobile(raw, state.config.country).ok_or_else(|| invalid_phone().into_response())?;
+    let phone = local_mobile(raw, state.config.country)
+        .ok_or_else(|| invalid_phone(state.config.country).into_response())?;
     let pc = &state.phone_codes;
     if !pc.ready() {
         return Err(Problem::new(
@@ -361,7 +367,7 @@ async fn ask_code(
     let now = state.clock.now();
     if let Some(r) = phone_signin::request_sign_in(&state.pool, &phone, now)
         .await
-        .map_err(code_problem)?
+        .map_err(|e| code_problem(e, state.config.country))?
     {
         state.phone_codes.count_site(now);
         phone_codes::deliver(&state, r, Purpose::SignIn);
@@ -377,7 +383,8 @@ async fn verify_code(
     body: Result<Json<CodeBody>, JsonRejection>,
 ) -> Result<Response, Problem> {
     let Json(body) = body?;
-    let phone = local_mobile(&body.phone, state.config.country).ok_or_else(invalid_phone)?;
+    let phone = local_mobile(&body.phone, state.config.country)
+        .ok_or_else(|| invalid_phone(state.config.country))?;
     let pc = &state.phone_codes;
     let now = state.clock.now();
     if let Some(wait) = pc.wrong_by_ip.retry_after(&client, now) {
@@ -390,13 +397,13 @@ async fn verify_code(
             if !matches!(e, CodeError::Other(_)) {
                 pc.wrong_by_ip.record(&client, now);
             }
-            return Err(code_problem(e));
+            return Err(code_problem(e, state.config.country));
         }
     };
     let user = auth::user_by_id(&state.pool, &user_id)
         .await
         .map_err(|e| Problem::internal(&e))?
-        .ok_or_else(|| code_problem(CodeError::NoCode))?;
+        .ok_or_else(|| code_problem(CodeError::NoCode, state.config.country))?;
     let operator = phone_codes::is_operator(&user, pc.control_room);
     if operator {
         let Some(password) = body.password.as_deref().filter(|p| !p.is_empty()) else {
@@ -420,14 +427,14 @@ async fn verify_code(
                         "the password is wrong",
                     )
                     .with_left(left),
-                    e => code_problem(e),
+                    e => code_problem(e, state.config.country),
                 },
             );
         }
     }
     let token = phone_signin::finish_sign_in(&state.pool, &phone, &user_id, operator, now)
         .await
-        .map_err(code_problem)?;
+        .map_err(|e| code_problem(e, state.config.country))?;
     Ok((
         StatusCode::NO_CONTENT,
         [(header::SET_COOKIE, cookie_header(&state, &token, false))],
@@ -457,7 +464,7 @@ async fn ask_phone_code(
     let now = state.clock.now();
     let r = phone_signin::request_verify(&state.pool, &user.sub, &phone, now)
         .await
-        .map_err(code_problem)?;
+        .map_err(|e| code_problem(e, state.config.country))?;
     state.phone_codes.count_site(now);
     phone_codes::deliver(&state, r, Purpose::Verify);
     Ok(code_sent())
@@ -482,7 +489,7 @@ async fn verify_phone(
             if matches!(e, CodeError::WrongCode { .. } | CodeError::Burnt) {
                 pc.wrong_by_ip.record(&client, now);
             }
-            Err(code_problem(e))
+            Err(code_problem(e, state.config.country))
         }
     }
 }

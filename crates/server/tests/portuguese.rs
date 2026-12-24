@@ -676,3 +676,75 @@ async fn the_country_is_not_a_setting_anyone_edits() {
     }
     assert_eq!(country_row(&state).await, before);
 }
+
+/// The owner's two text messages, the sign-in code and the new enquiry, are in
+/// the site's language; the API's refusal of a number fits its country.
+#[tokio::test]
+async fn the_owners_texts_are_portuguese() {
+    let (app, state, sms, _dir) = site().await;
+    let owner = Ctx::system(Actor {
+        sub: "owner".into(),
+        username: "owner".into(),
+        perms: vec!["*:*".into()],
+        kind: ActorKind::Human,
+    });
+    let version: Option<i64> =
+        sqlx::query_scalar(r#"SELECT version FROM settings WHERE "group" = 'notify'"#)
+            .fetch_optional(&state.pool)
+            .await
+            .unwrap();
+    state
+        .commands
+        .run(
+            &owner,
+            "settings.update",
+            json!({"group": "notify", "value": {"sms_phone": "912345678"}, "version": version.unwrap_or(0)}),
+        )
+        .await
+        .unwrap();
+    let (status, _, html) =
+        post_form(&app, "/f/home/ask", "name=Rui&phone=912345679&message=Ola").await;
+    assert_eq!(status, StatusCode::SEE_OTHER, "{html}");
+    let alerts: Vec<String> = sqlx::query_scalar("SELECT body FROM outbox WHERE channel = 'sms'")
+        .fetch_all(&state.pool)
+        .await
+        .unwrap();
+    assert!(
+        alerts
+            .iter()
+            .any(|a| a.starts_with("Novo contacto de ") && a.contains("\nNome: Rui\n")),
+        "{alerts:?}"
+    );
+
+    let password = format!("{:032x}", rand::random::<u128>());
+    karb_core::auth::create_user(&state.pool, "owner", &password, "admin")
+        .await
+        .unwrap();
+    karb_core::phone_signin::set_phone(&state.pool, "owner", "912345678")
+        .await
+        .unwrap();
+    let ask = |phone: &str| {
+        Request::post("/v1/auth/code")
+            .header(header::CONTENT_TYPE, "application/json")
+            .body(Body::from(json!({ "phone": phone }).to_string()))
+            .unwrap()
+    };
+    let (status, _, refused) = send(&app, ask("123")).await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{refused}");
+    assert!(!refused.contains("Iran"), "{refused}");
+    assert!(refused.contains("country code"), "{refused}");
+    let (status, _, body) = send(&app, ask("912345678")).await;
+    assert!(status.is_success(), "{body}");
+    let mut sent = String::new();
+    for _ in 0..100 {
+        sent = sms.0.lock().unwrap().join("\n");
+        if !sent.is_empty() {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+    }
+    assert!(
+        sent.starts_with("O seu código de acesso ao painel de "),
+        "{sent}"
+    );
+}

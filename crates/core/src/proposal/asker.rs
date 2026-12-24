@@ -13,7 +13,7 @@ fn left(lang: Lang) -> &'static str {
         Lang::Fa => "کسی که دیگر اینجا نیست",
         Lang::Ar => "شخص لم يعد هنا",
         Lang::En => "someone who has left",
-        Lang::Pt => "alguém que já não está aqui",
+        Lang::Pt => "um antigo utilizador",
     }
 }
 
