@@ -1,0 +1,70 @@
+#!/usr/bin/env bash
+# Tests for scripts/ci-test, with a stand-in for cargo. Run: scripts/test-ci-test
+set -u
+here="$(CDPATH='' cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+tmp="$(mktemp -d)"
+trap 'rm -rf "$tmp"' EXIT
+mkdir -p "$tmp/pkg"
+program() { # name script
+  printf '#!/bin/sh\n%s\n' "$2" >"$tmp/$1"
+  chmod +x "$tmp/$1"
+}
+# shellcheck disable=SC2016  # for the program to expand
+program good-0123456789abcdef 'pwd >"$CARGO_MANIFEST_DIR/folder"; echo "test result: ok. 3 passed; 0 failed; 1 ignored; 0 measured"'
+program bad-0123456789abcdef 'echo "the reason"; echo "test result: FAILED. 1 passed; 2 failed; 0 ignored; 0 measured"; exit 101'
+program own-0123456789abcdef 'echo "test one ... ok"; echo "test two ... ok"'
+program silent-0123456789abcdef 'exit 0'
+# A long one: each of its tests is started by name.
+# shellcheck disable=SC2016
+program pack_demo-0123456789abcdef 'case "$*" in
+  *--list*) printf "one: test\ntwo::three: test\n" ;;
+  "--exact one") echo "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1 filtered out" ;;
+  "--exact two::three") echo "test result: ok. ${FOUND:-1} passed; 0 failed; 0 ignored; 0 measured; 1 filtered out" ;;
+  *) exit 9 ;;
+esac'
+program killed-0123456789abcdef 'kill -9 $$'
+# The stand-in: says which programs it built, and notes that the examples ran.
+cat >"$tmp/cargo" <<'C'
+#!/bin/sh
+case "$*" in
+  *--no-run*) [ -z "${NO_BUILD:-}" ] || { echo "error: it does not compile" >&2; exit 101; }
+    echo "not json"
+    for p in $BUILT; do printf '{"reason":"compiler-artifact","manifest_path":"%s/pkg/Cargo.toml","profile":{"test":true},"executable":"%s/%s-0123456789abcdef"}\n' "$T" "$T" "$p"; done
+    printf '{"reason":"compiler-artifact","manifest_path":"%s/pkg/Cargo.toml","profile":{"test":false},"executable":"%s/not-a-test"}\n' "$T" "$T" ;;
+  *--doc*) echo "$*" >"$T/docs"; exit "${DOC_STATUS:-0}" ;;
+esac
+C
+chmod +x "$tmp/cargo"
+export T="$tmp" CARGO="$tmp/cargo" BUILT="good"
+fail=0
+expect() { # name wanted-status wanted-text args...
+  local name="$1" want="$2" text="$3" got
+  shift 3
+  "$here/ci-test" "$@" >"$tmp/out" 2>&1
+  got=$?
+  if [ "$got" -eq "$want" ] && grep -qF -- "$text" "$tmp/out"; then
+    echo "ok   $name"
+  else
+    echo "FAIL $name (want $want, got $got)"
+    cat "$tmp/out"
+    fail=1
+  fi
+}
+expect "all pass" 0 "3 passed, 0 failed, 1 ignored" --workspace
+[ "$(cd "$tmp/pkg" && pwd -P)" = "$(cat "$tmp/pkg/folder")" ] || { echo "FAIL runs in the package folder"; fail=1; }
+grep -qF -- "--doc --workspace" "$tmp/docs" || { echo "FAIL the examples run too"; fail=1; }
+rm "$tmp/docs"
+expect "a named test runs no examples" 0 "3 passed" -p pkg --test good
+[ ! -e "$tmp/docs" ] || { echo "FAIL a named test ran the examples"; fail=1; }
+BUILT="good bad" expect "a failure fails, with its output" 1 "the reason" --workspace
+BUILT="good bad" expect "a failure is named" 1 "not passed: bad" --workspace
+BUILT="good own" expect "a program with its own main counts" 0 "5 passed" --workspace
+BUILT="good pack_demo" expect "a long one runs test by test" 0 "5 passed" --workspace
+FOUND=0 BUILT="good pack_demo" expect "a test that was not found fails" 1 "not passed: pack_demo two::three" --workspace
+BUILT="good silent" expect "a program that says nothing fails" 1 "not passed: silent" --workspace
+BUILT="good killed" expect "a killed program fails" 1 "not passed: killed" --workspace
+BUILT="" expect "nothing built fails" 1 "no test program" --workspace
+NO_BUILD=1 expect "a build error fails" 101 "does not compile" --workspace
+DOC_STATUS=101 expect "a broken example fails" 1 "3 passed" --workspace
+expect "no arguments is a usage error" 1 "usage:"
+exit $fail

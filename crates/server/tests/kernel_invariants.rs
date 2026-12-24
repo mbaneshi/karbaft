@@ -2698,11 +2698,48 @@ async fn assert_atomic(name: &str, target: &str, at: usize) {
 
 // ---------------------------------------------------------------- tests
 
-/// K1 / F3: complete atomic audit for every registered command.
+/// A check over every registered command, in parts that run side by side: each
+/// command gets sites of its own, so the order means nothing. `part_n` takes
+/// every eighth command from the n-th on; together they are all of them.
+macro_rules! in_parts {
+    ($name:ident, $check:path) => {
+        mod $name {
+            in_parts!(@ $check, part_0 0, part_1 1, part_2 2, part_3 3,
+                part_4 4, part_5 5, part_6 6, part_7 7);
+        }
+    };
+    (@ $check:path, $($part:ident $n:literal),*) => {
+        $(#[tokio::test]
+        async fn $part() {
+            $check($n).await;
+        })*
+    };
+}
+
+const PARTS: usize = 8;
+
+async fn commands_of(part: usize) -> Vec<String> {
+    let all = command_names().await;
+    all.into_iter().skip(part).step_by(PARTS).collect()
+}
+
+/// The parts leave out no command and take none twice.
 #[tokio::test]
-async fn k1_f3_every_command_is_completely_and_atomically_audited() {
+async fn the_parts_are_all_the_commands() {
+    let mut parts = vec![];
+    for n in 0..PARTS {
+        parts.extend(commands_of(n).await);
+    }
+    parts.sort();
+    let mut all = command_names().await;
+    all.sort();
+    assert_eq!(parts, all);
+}
+
+/// K1 / F3: complete atomic audit for every registered command.
+async fn audited(part: usize) {
     let mut checked = 0;
-    for name in command_names().await {
+    for name in commands_of(part).await {
         let run = run_ok(&name).await;
         if READS.contains(&name.as_str()) {
             assert!(
@@ -2738,8 +2775,12 @@ async fn k1_f3_every_command_is_completely_and_atomically_audited() {
         }
         checked += 1;
     }
-    assert!(checked > 10);
+    assert!(checked > 0);
 }
+in_parts!(
+    k1_f3_every_command_is_completely_and_atomically_audited,
+    super::audited
+);
 
 /// Commands whose events do not carry the caller's cause. The engine cannot
 /// prove such a command ran once, so none of these may be offered to an agent.
@@ -2860,10 +2901,10 @@ const CAUSE_NOT_APPLICABLE: &[&str] = &[
 /// K1 companion: a command that changes business data writes at least one
 /// event carrying the caller's cause. The engine's exactly-once check
 /// (`engine:<run_id>:<step_no>`) depends on it.
-#[tokio::test]
-async fn k1_every_change_carries_the_callers_cause() {
+async fn carried(part: usize) {
     let (mut checked, mut skipped) = (0, BTreeSet::new());
-    for name in command_names().await {
+    let names = commands_of(part).await;
+    for name in names.clone() {
         if KNOWN_CAUSE_GAPS.contains(&name.as_str()) {
             continue;
         }
@@ -2880,6 +2921,7 @@ async fn k1_every_change_carries_the_callers_cause() {
     let listed: BTreeSet<String> = CAUSE_NOT_APPLICABLE
         .iter()
         .map(|n| (*n).to_owned())
+        .filter(|n| names.contains(n))
         .collect();
     let unlisted: Vec<_> = skipped.difference(&listed).collect();
     let stale: Vec<_> = listed.difference(&skipped).collect();
@@ -2889,7 +2931,17 @@ async fn k1_every_change_carries_the_callers_cause() {
          not listed: {unlisted:?}; listed but not skipped: {stale:?}"
     );
     eprintln!("cause probe: {checked} checked, {} skipped", skipped.len());
-    assert!(checked > 10);
+    assert!(checked > 0);
+}
+in_parts!(k1_every_change_carries_the_callers_cause, super::carried);
+
+/// A listed name that no command has any more is stale too: no part meets it.
+#[tokio::test]
+async fn the_commands_without_a_cause_to_check_exist() {
+    let names = command_names().await;
+    for listed in CAUSE_NOT_APPLICABLE {
+        assert!(names.iter().any(|n| n == listed), "{listed} is no command");
+    }
 }
 
 /// The gap list cannot go stale: each listed command still fails the property.
@@ -2961,10 +3013,9 @@ async fn k3_lead_effects_go_through_the_outbox() {
 }
 
 /// K3 / F4: commands never call providers.
-#[tokio::test]
-async fn k3_f4_commands_never_call_providers() {
+async fn without_providers(part: usize) {
     let mut leaks = vec![];
-    for name in command_names().await {
+    for name in commands_of(part).await {
         let run = run_ok(&name).await;
         let allowed: Vec<String> = PROVIDER_CALL_ALLOWED
             .iter()
@@ -2977,6 +3028,10 @@ async fn k3_f4_commands_never_call_providers() {
     }
     assert!(leaks.is_empty(), "commands called providers: {leaks:#?}");
 }
+in_parts!(
+    k3_f4_commands_never_call_providers,
+    super::without_providers
+);
 
 /// Runs an infrastructure path and returns the tables it changed.
 async fn infra_changes<F, Fut>(w: &World, path: F) -> BTreeSet<String>
