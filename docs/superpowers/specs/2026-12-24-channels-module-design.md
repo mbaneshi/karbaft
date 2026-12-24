@@ -63,7 +63,7 @@ What it does for the founder, plainly: every message a customer sends to Karbaft
 
 1. **A `channels` module on the existing primitives (chosen by the founder, 2026-12-24).** Its own records, commands, events and screen; receives through the intake door; sends through the outbox under the CRM's rules; reacts through subscriptions, workflows and proposals. Modular, sellable per site, reuses every primitive. Cost: depends on the intake drafts landing.
 2. **Grow the CRM module to receive.** Fastest, but the CRM swells, nothing else can reuse it, and it cannot be sold separately. Rejected.
-3. **Wait for the envelope spine and build on it.** Purest, but the envelope is parked with no code. Rejected for now; §6.13 keeps the move cheap.
+3. **Wait for the envelope spine and build on it.** Purest, but the envelope is unmerged draft code (#828, shipped dark) and not yet reconciled with the intake drafts. Rejected for now; §6.13 keeps the move cheap.
 
 ## 6. Design
 
