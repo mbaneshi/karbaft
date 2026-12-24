@@ -153,10 +153,12 @@ async fn post(app: &Router, uri: &str, body: &str) -> Res {
 /// Every table's row count.
 async fn rows(state: &AppState) -> BTreeMap<String, i64> {
     let tables: Vec<String> =
-        // `subscription_bookmark` is the kernel's own scan job's position,
-        // written in the background whatever the requests do.
+        // `subscription_bookmark` is the kernel's own scan job's position and
+        // `heartbeat` its sign of life (first written just after the start):
+        // both are written in the background whatever the requests do.
         sqlx::query_scalar(
-            "SELECT name FROM sqlite_master WHERE type = 'table' AND name != 'subscription_bookmark'",
+            "SELECT name FROM sqlite_master WHERE type = 'table'
+             AND name NOT IN ('subscription_bookmark', 'heartbeat')",
         )
             .fetch_all(&state.pool)
             .await
