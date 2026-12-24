@@ -72,7 +72,7 @@ pub struct RecordPayment {
 impl Command for RecordPayment {
     const NAME: &'static str = "crm.payment.record";
     const DESCRIPTION: &'static str = "Record money collected on a sales opportunity, with its date and reference; whoever runs it is recorded as having verified it. An open opportunity moves to payment received.";
-    const PERMISSION: &'static str = "crm_opportunity:write";
+    const PERMISSION: &'static str = "crm_payment:write";
     const AUTONOMY: Autonomy = Autonomy::Never;
     type Input = RecordPaymentInput;
     type Output = Value;
@@ -176,7 +176,7 @@ pub struct VoidPayment {
 impl Command for VoidPayment {
     const NAME: &'static str = "crm.payment.void";
     const DESCRIPTION: &'static str = "Void a recorded payment that was entered by mistake, with the reason; the row stays and is no longer counted.";
-    const PERMISSION: &'static str = "crm_opportunity:write";
+    const PERMISSION: &'static str = "crm_payment:write";
     const AUTONOMY: Autonomy = Autonomy::Never;
     type Input = VoidPaymentInput;
     type Output = Value;

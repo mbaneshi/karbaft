@@ -4,7 +4,7 @@
 	import { createEntity, deleteEntity, getEntity, updateEntity } from '$lib/api/entities';
 	import { NETWORK_ERROR, Problem } from '$lib/api';
 	import { problemMessage } from '$lib/messages';
-	import { may } from '$lib/session.svelte';
+	import { may, mayDelete } from '$lib/session.svelte';
 	import { ENTITIES } from '$lib/messages/entities';
 	import type { EntityInfo } from '$lib/types';
 	import Button from '$lib/components/Button.svelte';
@@ -95,7 +95,7 @@
 	{:else}
 		<div oninput={() => (dirty = true)} onchange={() => (dirty = true)}>
 			<EntityForm
-				entity={{ label: info.label, labelPlural: info.label_plural, columns: [], schema: info.schema, commands: may(`${info.type}:write`) ? { create: 'create', update: 'update', delete: 'delete' } : {} }}
+				entity={{ label: info.label, labelPlural: info.label_plural, columns: [], schema: info.schema, commands: may(`${info.type}:write`) ? { create: 'create', update: 'update', ...(mayDelete(info.type) ? { delete: 'delete' } : {}) } : {} }}
 				{id}
 				version={row.version}
 				value={row.data}

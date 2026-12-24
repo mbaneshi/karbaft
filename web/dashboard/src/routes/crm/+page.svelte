@@ -223,7 +223,7 @@
 								}}>{CRM.replyAction}</Button
 							>
 							{/if}
-							{#if canCloseDeal(stage)}
+							{#if canCloseDeal(stage) && may('crm_payment:write')}
 								<Button
 									variant="quiet"
 									icon="check"

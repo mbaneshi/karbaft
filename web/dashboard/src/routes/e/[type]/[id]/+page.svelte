@@ -6,7 +6,7 @@
 	import { me } from '$lib/api/auth';
 	import { siteInfo } from '$lib/api/site';
 	import { allowed } from '$lib/menu';
-	import { may } from '$lib/session.svelte';
+	import { may, mayDelete } from '$lib/session.svelte';
 	import { mayRequestSite } from '$lib/mayRequestSite';
 	import { REQUESTS as FLEET_REQUESTS } from '$lib/messages/fleet';
 	import Dialog from '$lib/components/Dialog.svelte';
@@ -167,7 +167,7 @@
 
 	const entity = $derived<EntityDescription | null>(
 		info
-			? { ...describeRecord(info), commands: may(`${type}:write`) ? { create: 'create', update: 'update', delete: 'delete' } : {} }
+			? { ...describeRecord(info), commands: may(`${type}:write`) ? { create: 'create', update: 'update', ...(mayDelete(type) ? { delete: 'delete' } : {}) } : {} }
 			: null
 	);
 
