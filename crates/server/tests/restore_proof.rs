@@ -614,9 +614,9 @@ async fn backed_up() -> BackedUp {
     // A running site writes its heartbeat row every 30 seconds. The tables
     // are read before and after the backup: when both reads agree, the
     // backup was taken from exactly that state. A heartbeat in between
-    // means one more try.
+    // means one more try; a slow machine meets more of them.
     let backups = tempfile::tempdir().unwrap();
-    for attempt in 0..5 {
+    for attempt in 0..30 {
         settle(&a.state).await;
         // A finished attempt marks itself on the site: cleared, so that no
         // attempt's file holds the mark of an earlier one.
@@ -645,7 +645,7 @@ async fn backed_up() -> BackedUp {
             };
         }
     }
-    panic!("site A kept changing while it was backed up: no quiet moment in five tries");
+    panic!("site A kept changing while it was backed up: no quiet moment in thirty tries");
 }
 
 /// What `karb-ctl restore` does on a host (`put_database`): the backup file

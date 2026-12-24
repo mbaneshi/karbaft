@@ -71,7 +71,7 @@ async fn report(app: &Router, cookie: &str, q: &str) -> (StatusCode, Value) {
 
 #[tokio::test]
 async fn only_successful_public_html_views_are_counted() {
-    let (app, state, cookie, _d) = setup().await;
+    let (app, _s, cookie, _d) = setup().await;
     // Counted: the built-in home page and the blog list (two paths).
     assert_eq!(
         visit(&app, "/?utm=1", UA, Some("https://t.me/chan/12?x=1")).await,
@@ -94,7 +94,7 @@ async fn only_successful_public_html_views_are_counted() {
     )
     .await;
 
-    assert_eq!(state.analytics.buffered_keys(), 2);
+    // Not asked of the buffer: its own flush, once a minute, may come between.
     let (status, r) = report(&app, &cookie, "?days=7").await;
     assert_eq!(status, StatusCode::OK);
     assert_eq!(r["total"], 2);
