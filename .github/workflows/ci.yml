@@ -171,13 +171,24 @@ jobs:
       # Before the cache step: these settings are part of its key.
       - name: cargo settings for the test machines
         run: mkdir -p .cargo && cp .github/ci-cargo.toml .cargo/config.toml
+      # Our own runner keeps the compiled libraries on its disk; GitHub's machines
+      # fetch them from the cache below. Everything of ours counts as changed, so
+      # it is compiled anew in both places. Past 30 GB the folder starts empty.
+      - name: keep the libraries on this machine
+        if: runner.environment == 'self-hosted'
+        run: |
+          dir="${RUNNER_TEMP%/_temp}/karb-target"
+          mkdir -p "$dir"
+          if [ "$(du -sm "$dir" | cut -f1)" -gt 30000 ]; then rm -rf "$dir" && mkdir -p "$dir"; fi
+          git ls-files -z | xargs -0 touch -c
+          echo "CARGO_TARGET_DIR=$dir" >>"$GITHUB_ENV"
+          df -h "$dir" | tail -n 1
       # lint and test share one cache (only `test` saves it, so they do not race).
       - uses: Swatinem/rust-cache@v2
+        if: runner.environment == 'github-hosted'
         with:
           shared-key: ${{ contains(fromJSON('["lint","test"]'), matrix.set) && 'default' || matrix.set }}
           save-if: ${{ matrix.set != 'lint' }}
-          # Otherwise it removes the rustup of our own runner after the job.
-          cache-bin: false
 
       - name: fmt
         if: matrix.set == 'lint'
@@ -401,12 +412,29 @@ jobs:
       # Before the cache step: these settings are part of its key.
       - name: cargo settings for the test machines
         run: mkdir -p .cargo && cp .github/ci-cargo.toml .cargo/config.toml
+      # Our own runner keeps the compiled libraries on its disk; GitHub's machines
+      # fetch them from the cache below. Everything of ours counts as changed, so
+      # it is compiled anew in both places. Past 30 GB the folder starts empty.
+      - name: keep the libraries on this machine
+        if: runner.environment == 'self-hosted'
+        run: |
+          dir="${RUNNER_TEMP%/_temp}/karb-target"
+          mkdir -p "$dir"
+          if [ "$(du -sm "$dir" | cut -f1)" -gt 30000 ]; then rm -rf "$dir" && mkdir -p "$dir"; fi
+          git ls-files -z | xargs -0 touch -c
+          echo "CARGO_TARGET_DIR=$dir" >>"$GITHUB_ENV"
+          df -h "$dir" | tail -n 1
       - uses: Swatinem/rust-cache@v2
+        if: runner.environment == 'github-hosted'
         with:
           shared-key: binary-2404
-          cache-bin: false
+      # The browser's container sees the workspace only, so the program goes there.
       - name: build karb binary
-        run: cargo build -p karb-server --locked
+        run: |
+          cargo build -p karb-server --locked
+          if [ -n "${CARGO_TARGET_DIR:-}" ]; then
+            mkdir -p target/debug && cp "$CARGO_TARGET_DIR/debug/karb" target/debug/karb
+          fi
       - name: playwright (chromium, offline, real server)
         run: >-
           docker run --rm --ipc=host --user "$(id -u):$(id -g)" -e HOME=/tmp -e CI=1

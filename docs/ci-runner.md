@@ -65,6 +65,9 @@ Registering a runner needs a GitHub token, so it is a founder step.
   (`.github/ci-cargo.toml`, copied to `.cargo/config.toml` on the runner). The runner needs `/dev/shm`
   with about 1 GB free per job.
 - **`site-e2e` builds its own program**, so the public pages are checked minutes after a push.
+- **Our runner keeps the compiled libraries on its disk** (`_work/karb-target`), GitHub's machines fetch
+  them from the Actions cache. Our own code is compiled anew in both places, so a leftover of another
+  branch never counts. Past 30 GB the folder starts empty.
 - **`setup-node` keeps no package cache on our runner.** `_work` is a link to another disk there, and
   the action then finds no lock file and stops (2026-12-24). The runner has its own pnpm store.
 - **Nothing depends on artifact storage.** A private repository has little of it, it is counted over

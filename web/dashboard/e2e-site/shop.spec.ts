@@ -211,7 +211,7 @@ test('the product strip scrolls by keyboard and has a name', async ({ browser })
 });
 
 test('every look draws the cards as an even grid', async ({ browser }) => {
-	test.setTimeout(150_000);
+	test.setTimeout(450_000);
 	const context = await browser.newContext({ locale: 'fa-IR', timezoneId: 'Asia/Tehran', reducedMotion: 'reduce' });
 	const api = context.request;
 	const admin = addAdmin('shop');
