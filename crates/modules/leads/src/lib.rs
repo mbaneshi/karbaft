@@ -5,7 +5,9 @@
 //! A lead is personal data: kept for `RETENTION_DAYS`, readable only with
 //! `lead:read`, and never logged.
 
-use karb_core::sdk::{Ctx, Entity, Module, ModuleBuilder, SqliteConnection, Value, anyhow, notify};
+use karb_core::sdk::{
+    Ctx, Entity, Lang, Module, ModuleBuilder, SqliteConnection, Value, anyhow, base_lang_in, notify,
+};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
@@ -75,16 +77,62 @@ const DEMO_ACTOR: &str = "system:pack-demo";
 
 /// The Bale message for the owner.
 pub fn owner_text(data: &Value) -> String {
-    alert(data, true)
+    alert(data, true, Lang::Fa)
 }
 
 /// The same alert by SMS: the answers are only counted, so long ones cannot
 /// make it run over several messages or push the visitor's own words away.
 pub fn owner_sms(data: &Value) -> String {
-    alert(data, false)
+    alert(data, false, Lang::Fa)
 }
 
-fn alert(data: &Value, full: bool) -> String {
+/// The alert's own words. A module cannot read the server's tables, and the
+/// shared one holds no Portuguese.
+struct Words {
+    new: &'static str,
+    name: &'static str,
+    phone: &'static str,
+    /// `{n}` is how many questions were answered.
+    counted: &'static str,
+}
+
+fn words(lang: Lang) -> Words {
+    let (new, name, phone, counted) = match lang {
+        Lang::Fa => (
+            "سرنخ تازه از",
+            "نام",
+            "تلفن",
+            "پاسخ به {n} پرسش، در پیشخوان",
+        ),
+        Lang::Ar => (
+            "طلب جديد من",
+            "الاسم",
+            "الهاتف",
+            "إجابات عن {n} أسئلة في لوحة التحكم",
+        ),
+        Lang::En => (
+            "New enquiry from",
+            "Name",
+            "Phone",
+            "Answers to {n} questions in the dashboard",
+        ),
+        Lang::Pt => (
+            "Novo contacto de",
+            "Nome",
+            "Telefone",
+            "Respostas a {n} perguntas no painel",
+        ),
+    };
+    Words {
+        new,
+        name,
+        phone,
+        counted,
+    }
+}
+
+fn alert(data: &Value, full: bool, lang: Lang) -> String {
+    let w = words(lang);
     let s = |k: &str| data[k].as_str().unwrap_or("").to_owned();
     let answers: String = data["answers"]
         .as_array()
@@ -105,12 +153,15 @@ fn alert(data: &Value, full: bool) -> String {
     let answers = match count {
         0 => answers,
         _ if full => answers,
-        n => format!("پاسخ به {n} پرسش، در پیشخوان\n"),
+        n => format!("{}\n", w.counted.replace("{n}", &n.to_string())),
     };
     format!(
-        "سرنخ تازه از {}\nنام: {}\nتلفن: {}\n{answers}{}",
+        "{} {}\n{}: {}\n{}: {}\n{answers}{}",
+        w.new,
         s("page"),
+        w.name,
         s("name"),
+        w.phone,
         s("phone"),
         s("message")
     )
@@ -136,8 +187,9 @@ impl Entity for Lead {
         if ctx.actor.sub == DEMO_ACTOR {
             return Ok(());
         }
-        notify::owner_via(tx, ctx, &owner_text(data), true, false).await?;
-        notify::owner_via(tx, ctx, &owner_sms(data), false, true).await?;
+        let lang = base_lang_in(tx).await?;
+        notify::owner_via(tx, ctx, &alert(data, true, lang), true, false).await?;
+        notify::owner_via(tx, ctx, &alert(data, false, lang), false, true).await?;
         Ok(())
     }
 }

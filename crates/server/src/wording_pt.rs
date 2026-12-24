@@ -24,12 +24,16 @@ pub const PT: &[(&str, &str)] = &[
         "err_questions",
         "As perguntas deste formulário mudaram; reveja-as, por favor.",
     ),
-    ("err_choice", "Escolha uma das respostas da lista."),
+    ("err_choice", "Escolha uma das opções da lista."),
     (
         "demo_down",
         "Esta demonstração não está disponível de momento; envie um pedido e entraremos em contacto consigo.",
     ),
     ("demo_request", "Enviar pedido"),
+    (
+        "owner_code",
+        "O seu código de acesso ao painel de {site}: {code}\nNão dê este código a ninguém.",
+    ),
     ("main_nav", "Principal"),
     ("footer_nav", "Rodapé"),
     ("menu_toggle", "Menu"),

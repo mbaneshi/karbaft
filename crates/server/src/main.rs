@@ -625,6 +625,16 @@ async fn run(cli: Cli) -> anyhow::Result<()> {
                 })
                 .transpose()?;
             let pool = db::open(&config.data_dir).await?;
+            follow_country(&pool, &config).await?;
+            // An owner is made whole or not at all: a phone someone already
+            // has is refused before the user exists.
+            if let Some(phone) = &phone {
+                let taken: Option<i64> = sqlx::query_scalar("SELECT 1 FROM users WHERE phone = ?")
+                    .bind(phone)
+                    .fetch_optional(&pool)
+                    .await?;
+                anyhow::ensure!(taken.is_none(), "another user has this phone");
+            }
             // A random password nobody sees; the setup link replaces it.
             let unusable: String = rand::random::<[u8; 32]>()
                 .iter()
@@ -657,6 +667,7 @@ async fn run(cli: Cli) -> anyhow::Result<()> {
             let db_file = config.data_dir.join(db::DB_FILE);
             anyhow::ensure!(db_file.exists(), "no database at {}", db_file.display());
             let pool = db::open(&config.data_dir).await?;
+            follow_country(&pool, &config).await?;
             karb_core::phone_signin::set_phone(&pool, &username, &phone).await?;
             eprintln!("phone set for {username}; they can sign in by code");
             Ok(())
@@ -823,6 +834,12 @@ async fn run(cli: Cli) -> anyhow::Result<()> {
 /// The config of a site, with its brand read before anything else happens.
 /// Backup, health and status name nothing and load the config alone, so a
 /// brand folder that cannot be read never stops a backup.
+/// The database's copy of the config's country, as a start would write it: a
+/// host command may run before the first one since the config changed.
+async fn follow_country(pool: &sqlx::SqlitePool, config: &Config) -> anyhow::Result<()> {
+    karb_core::settings::store_country(pool, config.country, !config.sms.is_empty()).await
+}
+
 fn load_site(path: impl AsRef<std::path::Path>) -> anyhow::Result<Config> {
     let config = Config::load(path.as_ref())?;
     karb_server::brand::install_for(&config)?;

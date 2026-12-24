@@ -34,6 +34,11 @@ pub fn t(lang: Lang, key: &str) -> &'static str {
             "This demo is not available right now; send a request and we will call you.",
         ),
         "demo_request" => ("ثبت درخواست", "إرسال طلب", "Send a request"),
+        "owner_code" => (
+            "کد ورود به پیشخوان {site}: {code}\nاین کد را به هیچ‌کس ندهید.",
+            "رمز الدخول إلى لوحة تحكم {site}: {code}\nلا تعطِ هذا الرمز لأحد.",
+            "Your dashboard sign-in code for {site}: {code}\nDo not give this code to anyone.",
+        ),
         "main_nav" => ("اصلی", "الرئيسية", "Main"),
         "footer_nav" => ("پانویس", "التذييل", "Footer"),
         "menu_toggle" => ("منو", "القائمة", "Menu"),
