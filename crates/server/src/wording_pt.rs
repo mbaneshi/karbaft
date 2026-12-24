@@ -14,7 +14,7 @@ pub const PT: &[(&str, &str)] = &[
         "sample_closed",
         "Este é um site de exemplo; os formulários estão fechados e nada é registado.",
     ),
-    ("sample_contact", "Contactar"),
+    ("sample_contact", "Contactar {brand}"),
     ("not_open", "Esta secção ainda não está aberta."),
     (
         "only_samples",

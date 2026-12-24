@@ -24,7 +24,7 @@ fn the_contact_block_dials_both_numbers() {
     let html = render(
         false,
         "blocks/contact.html",
-        context! { block => context! { id => "c", props => context! { phone => TYPED, mobile => "۰۹۱۲ ۰۰۰ ۰۰۰۰" } } },
+        context! { site => site(), block => context! { id => "c", props => context! { phone => TYPED, mobile => "۰۹۱۲ ۰۰۰ ۰۰۰۰" } } },
     );
     assert!(html.contains(DIALLED), "{html}");
     assert!(html.contains("href=\"tel:09120000000\""), "{html}");

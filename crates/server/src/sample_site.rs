@@ -331,9 +331,10 @@ async fn discarded(state: &AppState, parts: &Parts) -> Response {
         _ => "en",
     };
     // A Portuguese sample is another brand's: no link to ours.
-    let link = match pl.lang {
-        karb_core::text::Lang::Pt => String::new(),
-        l => brand.fill(crate::wording::t(l, "sample_contact"), code),
+    let link = if pl.lang == karb_core::text::Lang::Pt && brand.is_built_in() {
+        String::new()
+    } else {
+        brand.fill(crate::wording::t(pl.lang, "sample_contact"), code)
     };
     match state.renderer.render(
         "sample_notice.html",
