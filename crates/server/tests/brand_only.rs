@@ -40,7 +40,7 @@ const LINES: [(&str, &str); 3] = [
 /// who runs their own clients needs it under their brand. Each entry is a
 /// file, the line it was on when written, and what that line holds. Take an
 /// entry out when its line is done; a new mention fails the test.
-const TODO: [(&str, u32, &str); 16] = [
+const TODO: [(&str, u32, &str); 18] = [
     (
         "crates/modules/fleet/src/tests.rs",
         53,
@@ -100,6 +100,17 @@ const TODO: [(&str, u32, &str); 16] = [
         "web/dashboard/src/lib/messages/en/fleet.ts",
         36,
         "brands: {",
+    ),
+    // The dashboard's English of two control-room lines above; they go together.
+    (
+        "web/dashboard/src/lib/messages/en/server-names.json",
+        388,
+        "<نام>.karbaft.ir",
+    ),
+    (
+        "web/dashboard/src/lib/messages/en/server-names.json",
+        1340,
+        "\"کاربافت\": \"Karbaft\"",
     ),
 ];
 
