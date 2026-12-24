@@ -338,7 +338,7 @@ async fn sweep_settles_as_approved_when_the_effect_already_happened() {
         },
         ..t.ctx.clone()
     };
-    let mut tx = t.pool.begin().await.unwrap();
+    let mut tx = t.pool.begin_with("BEGIN IMMEDIATE").await.unwrap();
     karb_core::eventlog::append(
         &mut tx,
         &ran,

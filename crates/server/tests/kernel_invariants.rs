@@ -2173,7 +2173,7 @@ async fn prepare(w: &World, name: &str) -> Value {
         }
         // #702: one queued message for the delivery pass to send.
         "outbox.send" => {
-            let mut tx = w.state.pool.begin().await.unwrap();
+            let mut tx = w.state.pool.begin_with("BEGIN IMMEDIATE").await.unwrap();
             outbox::enqueue(&mut tx, &w.owner, "bale", "777", "پیام")
                 .await
                 .unwrap();
@@ -2349,7 +2349,7 @@ async fn prepare(w: &World, name: &str) -> Value {
         "shop_order.close_money" => {
             let id = create(w, "shop_order").await;
             // Where an order stands moves only while the shop marks it.
-            let mut tx = w.state.pool.begin().await.unwrap();
+            let mut tx = w.state.pool.begin_with("BEGIN IMMEDIATE").await.unwrap();
             for sql in [
                 "INSERT INTO shop_order_move (id) VALUES (?)",
                 "UPDATE shop_shop_order SET data = json_set(data, '$.state', 'cancelled',
@@ -3170,7 +3170,7 @@ async fn k2_link_code_misses_never_change_business_state() {
 async fn k2_outbox_delivery_never_changes_business_state() {
     let w = world().await;
     for reject in [false, true] {
-        let mut tx = w.state.pool.begin().await.unwrap();
+        let mut tx = w.state.pool.begin_with("BEGIN IMMEDIATE").await.unwrap();
         outbox::enqueue(&mut tx, &w.owner, "bale", "777", "پیام")
             .await
             .unwrap();
