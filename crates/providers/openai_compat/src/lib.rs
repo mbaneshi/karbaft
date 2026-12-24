@@ -20,7 +20,11 @@ pub struct OpenAiCompat {
     model: String,
     client: reqwest::Client,
     local: bool,
+    extra_body: Option<serde_json::Map<String, Value>>,
 }
+
+/// Keys of the request body that this provider owns: an extra body may not set them.
+const RESERVED_BODY_KEYS: [&str; 5] = ["model", "messages", "tools", "response_format", "stream"];
 
 impl std::fmt::Debug for OpenAiCompat {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -59,7 +63,24 @@ impl OpenAiCompat {
             model,
             client,
             local: false,
+            extra_body: None,
         })
+    }
+
+    /// Adds fixed keys to every request body, for a gateway that takes routing or privacy
+    /// settings there. OpenRouter's, for example: `{"provider": {"zdr": true,
+    /// "data_collection": "deny"}}` keeps a prompt away from providers that retain it. The
+    /// keys this provider owns (`model`, `messages`, `tools`, `response_format`, `stream`)
+    /// are refused, so an extra body can never change what is asked.
+    pub fn extra_body(mut self, extra: Value) -> anyhow::Result<OpenAiCompat> {
+        let Value::Object(map) = extra else {
+            anyhow::bail!("ai extra body must be a json object");
+        };
+        if let Some(k) = RESERVED_BODY_KEYS.iter().find(|k| map.contains_key(**k)) {
+            anyhow::bail!("ai extra body may not set `{k}`");
+        }
+        self.extra_body = Some(map).filter(|m| !m.is_empty());
+        Ok(self)
     }
 
     /// Marks the model as running on the site's own machines (`[[ai]]
@@ -100,6 +121,11 @@ impl OpenAiCompat {
         }
         if let Some(f) = &req.response_format {
             body["response_format"] = f.clone();
+        }
+        if let Some(extra) = &self.extra_body {
+            for (k, v) in extra {
+                body[k.as_str()] = v.clone();
+            }
         }
         body
     }
@@ -243,7 +269,8 @@ fn retry_wait(resp: &reqwest::Response) -> Option<Duration> {
 fn map_status(id: &str, code: u16) -> CapabilityError {
     match code {
         401 | 403 => CapabilityError::Auth,
-        429 => CapabilityError::Quota,
+        // 402 is "out of credit" (OpenRouter): the same as a spent quota, so a caller fails over.
+        402 | 429 => CapabilityError::Quota,
         500..=599 => CapabilityError::Unavailable(format!("ai {id}: HTTP {code}")),
         c => CapabilityError::Other(anyhow::anyhow!("ai {id}: HTTP {c}")),
     }
