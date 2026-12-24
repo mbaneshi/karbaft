@@ -1,6 +1,6 @@
 # Channels module: conversations with customers over SMS and Bale, then every other channel
 
-Status: **draft, for the founder's approval.** Docs only; nothing is built. Extends issue #324 (unified inbox). Author: the session "Nkarbaft server diagnostics", 2026-12-24, after read-only inspection of `dev` at 32055476 and of the open draft PRs, and after a status check with `sv`.
+Status: **draft r2, for the founder's approval** (r2 folds in `sv`'s review of 2026-12-24 against v0.18.30). Docs only; nothing is built. Extends issue #324 (unified inbox). Author: the session "Nkarbaft server diagnostics", 2026-12-24, after read-only inspection of `dev` at 32055476 and of the open draft PRs, and after a status check with `sv`.
 Builds on: `2026-12-21-foreign-adapter-contracts.md` (messenger v2, inbound intake, opt-in record), `2026-12-22-foreign-channels-credentials-and-relay-rfc.md` (webhooks both ways, secrets in root-only files, hub on ger), `2026-12-22-inbound-event-intake-design.md` (the `/hooks` door), `2026-12-18-envelope-design.md` (the later single door), ADR 0023 (integration kinds), 0029 (two lanes), 0031/0042 (jobs), 0037 (proposals and the approval inbox), 0049 (subscriptions), 0050 (read projection), 0051 (workflows), 0052 (AI gate), FD-20 (prepaid wallet), FD-21 (Iranian critical path), payment gate #829/#1307/#1369.
 
 ## 1. Intent
@@ -69,42 +69,47 @@ What it does for the founder, plainly: every message a customer sends to Karbaft
 
 ### 6.1 The module
 
-`crates/modules/channels`, manifest id `channels`, cargo feature `channels` in `modules/all` and the server, `requires = ["crm"]`. Box: customer space (one per site). Payment key `module:channels` once #1369 is on dev; until then it is on wherever the feature is built, like every module. Menu entry `/admin/channels`, shown when the module is on.
+`crates/modules/channels`, manifest id `channels`, **non-default** cargo feature `channels` in `modules/all` and the server (like `content`), so no build carries it until it is named (decision D0). `requires = ["sms", "messenger"]`: `requires` names capabilities, not modules. The CRM is used as a library, the way `leads` uses `crm::direct`; while the CRM module is off or locked, threads still store and show, but contact linking and every send are refused with `crm_unavailable`. Box: customer space (one per site). The payment key `module:channels` exists as soon as the module is built on v0.18.30. Menu entry `/admin/channels`, shown when the module is on.
+
+**States** (*sv's default, adopted*): never bought or switched off = the `/hooks` routes for its providers answer 404 and nothing is stored; period ended = inbound messages are still stored and readable, but no send and no drafts. **Opt-out words and owner link codes work in every state**, so they live outside the channels handler (§6.3).
 
 ### 6.2 Records
 
-**`channels_thread`** (entity `thread`): one per (channel, account, address).
+**`channels_thread`** (entity type `channels_thread`): one per (channel, account, address).
 - `channel` (`sms` | `bale`, later others), `account` (which number or bot of the site; the provider's account id), `address` (phone in E.164 or Bale chat id; masked, not `x-agent`), `contact_id` (optional link to `crm_contact`), `state` (`open` | `waiting` | `closed`), `last_in_at`, `last_out_at`, `unread` (count), `assignee` (optional user).
 - `x-agent` readable: `channel`, `state`, times, `unread`, `contact_id`. Not the address.
 
-**`channels_message`** (entity `message`): one per message in or out.
+**`channels_message`** (entity type `channels_message`): one per message in or out.
 - `thread_id`, `direction` (`in` | `out`), `body` (text; masked; never `x-agent` by default), `kind` (`text`, or the attachment kind recorded as `unsupported:<kind>` in v1), `status` (`received` | `queued` | `sent` | `delivered` | `failed`), `reason` (failure code, no content), `provider_ref` (the provider's message id), `outbox_id`, `origin` (`customer` | `human` | `agent` | `rule` | `code`), `proposal_id` (when an agent's draft was approved), `purpose` (`service` | `marketing`, for outbound).
-- `RETENTION_DAYS = 365` (setting), so both types are withheld from the home export by the existing lock.
+- `RETENTION_DAYS = 365` (a constant in the kernel's entity contract; changing it is a code change), so both types are withheld from the home export by the existing lock.
+- **Sealed like the CRM's outreach records** (`crates/modules/crm/src/guard.rs`): the generic create/update/delete commands every entity gets cannot write a message, change its direction, status or origin, or delete it; only the channels handler and commands can, through a seal row consumed in the same transaction.
 - Unique on (`channel`, `account`, `provider_ref`) for inbound, so a re-delivered webhook never makes a second row.
 
 ### 6.3 Receiving
 
-One path for every channel: **provider → `/hooks/{provider}/{secret}` (intake #845) → verified, de-duplicated `inbound_event` → `inbound.process` job (#848) → the channels handler for kinds `message.received` and `message.status`.**
+One path for every channel: **provider → `/hooks/{provider}/{secret}` (intake #845) → verified, de-duplicated `inbound_event` → `inbound.process` job (#848) → the handler for kinds `message` and `status`.**
 
 The handler, in one transaction:
 1. Finds or opens the thread by (channel, account, address).
 2. Links a contact when exactly one `crm_contact` matches the phone or Bale id (a new exported CRM lookup, §6.6). No match: the thread stays unlinked and shows "add to CRM" (decision D1).
 3. Writes the message (`direction=in`, `origin=customer`), bumps `unread` and `last_in_at`.
-4. Opt-out words («لغو», «11», "stop", a list that is a setting) set the contact's `do_not_contact` through the CRM and answer nothing.
-5. The entity write emits `channels_message.created` (names only), which is what everything else subscribes to.
-For `message.status` it updates the outbound message found by `provider_ref` and never moves a status backwards.
+4. The entity write emits `channels_message.created` (names only), which is what everything else subscribes to. It also fires for our own replies, so **every reaction checks `direction = in` first**, or a reply would start a draft.
 
-**SMS adapter** (`crates/providers/smsgate`, inbound part): implements `InboundProvider` for the phone gateway: `verify` checks `X-Signature` (HMAC-SHA256 of raw body + `X-Timestamp`) with the site's signing key and the 5-minute window; `parse` maps `sms:received` to `message.received` and `sms:sent|delivered|failed` to `message.status`. Webhooks are registered on the phone by a command (`channels.sms.register_hooks`) that calls the gateway's `POST /webhooks`, so setup is repeatable and visible.
-Transport (decision D3): the phone only posts to HTTPS with a trusted certificate. The default is **Tailscale HTTPS on the site's host**: `tailscale serve` gives karbaft a trusted certificate for its tailnet name, reachable only from the tailnet, forwarding to the site's `/hooks/smsgate/...`. Nothing is opened to the internet, and the phone and karbaft already share the tailnet since 2026-12-24.
+**Before channels sees anything** (works whether or not channels is on, bought or locked): the intake's handler for a provider first runs the kernel-level checks: a 6-digit owner link code goes to linking; opt-out words («لغو», «11», "stop"; a list in settings) set `do_not_contact` through the CRM rules. Only then is the message handed to channels, if channels is on.
+For `status` it updates the outbound message found by `provider_ref` and never moves a status backwards.
 
-**Bale adapter** (`crates/providers/bale`, inbound part): the relay RFC's answer 4 (event-driven, not polling) applies where the site is reachable. **One consumer of the bot's updates per site, in one of two modes** (a site setting, *builder's call recorded here*): `webhook` (default on cloud sites: `setWebhook` on `https://<site>/hooks/bale/{secret}`, verified by Bale's secret header) or `poll` (for onprem sites and any site Bale cannot reach: one long-poll loop that persists its offset and hands each update to the same intake as if it had arrived by webhook). Either way **`notify::poll_links` stops being its own loop and becomes a handler**: a 6-digit code goes to linking first, everything else to channels. No offset race, and owner linking keeps working on onprem sites. Until S5 lands, nothing changes for linking.
+**SMS adapter** (`crates/providers/smsgate`, inbound part): implements `InboundProvider` for the phone gateway: `verify` checks `X-Signature` (HMAC-SHA256 of raw body + `X-Timestamp`) with the site's signing key and the 5-minute window; `parse` maps `sms:received` to kind `message` and `sms:sent|delivered|failed` to kind `status`. Webhooks are registered on the phone by a command (`channels.sms.register_hooks`) that calls the gateway's `POST /webhooks`, so setup is repeatable and visible.
+Transport (decision D3, *default turned round after sv's review*): the phone only posts to HTTPS with a trusted certificate. Default: **the site's public, signed `/hooks/smsgate/{secret}` route** on karbaft.ir's existing certificate. The Bale webhook needs that door anyway, a customer's phone cannot join our tailnet, and Tailscale is a foreign service that should not sit on an Iranian site's critical path (FD-21). Tailscale stays the operator's admin path (sending to the phone's API), not the receiving path.
+**Selling note:** SMS-in only works for a site with its own number (its own phone or its own Kavenegar line); a reply to a number shared by several sites cannot be matched to one of them. Bale with the site's own bot has no such limit.
+
+**Bale adapter** (`crates/providers/bale`, inbound part): the relay RFC's answer 4 (event-driven, not polling) applies where the site is reachable. **One consumer of the bot's updates per site, in one of two modes** (a site setting, *builder's call recorded here*): `webhook` (default on cloud sites: `setWebhook` on `https://<site>/hooks/bale/{secret}`, verified by the bot's secret header; Telegram's `secret_token`; **UNVERIFIED for Bale**: the docs do not show it and `docs/runbooks/bale-hub-live-probe.md` has empty setWebhook rows; test on a throwaway bot before S5, and if Bale has no secret header the unguessable path secret is the only check) or `poll` (for onprem sites and any site Bale cannot reach: one long-poll loop that persists its offset and hands each update to the same intake as if it had arrived by webhook). Either way **`notify::poll_links` stops being its own loop and becomes a handler**: a 6-digit code goes to linking first, everything else to channels. No offset race, and owner linking keeps working on onprem sites. Until S5 lands, nothing changes for linking.
 
 ### 6.4 Processing (event-driven, autonomous by steps)
 
 Everything reacts to `channels_message.created` through subscriptions (`m.on`), so each reaction is a separate, replaceable piece:
 - **Notice:** the owner gets a short Bale or SMS alert through `notify::owner` (count and channel only, no text) unless they are already looking at the screen within the last minutes. Setting, default on.
-- **Draft reply (slice S6):** a subscription starts the workflow `channels.reply_draft` (a file in the site's engine folder). The run reads thread facts through the read projection, but message bodies stay out of `x-agent`: **the body reaches the model only through one server-side engine tool, `channels.thread_text`, that passes the last N messages straight into the AI gate with redaction** and returns only the model's draft (*my call*: an engine tool, not a change to the read projection, so S6 does not touch the kernel). The run and ends by calling `channels.reply` as an agent. Because that command is `Ask`, the reply becomes a **proposal** in the approval inbox; the card shows the recipient and the text before the approve button (the founder's 21 Dec one-tap rule).
-- **Proactive (slice S6):** a recurring job finds threads `open` with an unanswered customer message older than N hours (setting) and raises one notice or a draft. Rules are workflow files, so they live in the site's home and can be changed without code.
+- **Draft reply (slice S6), in ADR 0051's shape:** a subscription (direction `in` only) starts the workflow `channels.reply_draft`, a file in the site's engine folder. Fixed steps run first: one fixed step reads the last N messages of the thread (bodies stay out of `x-agent`; the step is server-side). Then **one model step, last**, through the AI gate with redaction, sees that text as fenced data, and its only tool is `channels.reply` for this thread. The working example is #825 (lead follow-up). Step results are kept in the run's journal, so **message text lands there: the journal is covered by the same retention and by erasure** (§6.8). Because `channels.reply` is `Ask`, the reply becomes a **proposal** in the approval inbox; the card shows the recipient and the text before the approve button (the founder's 21 Dec one-tap rule).
+- **Proactive (slice S7):** a recurring job finds threads `open` with an unanswered customer message older than N hours (setting) and raises one notice or a draft. Rules are workflow files, so they live in the site's home and can be changed without code.
 - **Lead:** a first message from an unknown number may create a lead (decision D1); the leads module's own follow-up rules then apply.
 
 The customer's text is untrusted input: the workflow's tools are fixed by the workflow file, the recipient is fixed to the thread, and nothing in the body can widen either.
@@ -114,12 +119,12 @@ The customer's text is untrusted input: the workflow's tools are fixed by the wo
 Commands (all through the existing outbox, so retries, backoff and failure screens are shared):
 - `channels.reply { thread_id, body }`: the recipient comes from the thread. Humans with `channels:send` run it; agents get `Ask` (a proposal).
 - `channels.send { contact_id | address, channel, body, purpose }`: for code, rules and the keyed API. `purpose=marketing` requires `offers_ok` and adds the opt-out line; `service` (a reply, a booking, a receipt) does not. Agents get `Ask`.
-- **A reply stays on the thread's account** (*my call*): a reply to a text that came to the phone's number goes out through the phone, never through Kavenegar, because the customer's next answer would land on another line. If the phone is down, the message waits as `queued` with reason `gateway_down`, the owner is alerted, and the thread offers "send from the Kavenegar line instead" as an explicit, per-message choice. `channels.send` (a new conversation) may use the normal failover order. This needs a send call pinned to one provider (a small addition to `SmsSender`).
+- **A reply stays on the thread's account** (*my call*): a reply to a text that came to the phone's number goes out through the phone, never through Kavenegar, because the customer's next answer would land on another line. If the phone is down, the message waits as `queued` with reason `gateway_down`, the owner is alerted, and the thread offers "send from the Kavenegar line instead" as an explicit, per-message choice. `channels.send` (a new conversation) may use the normal failover order. This needs the outbox's pinned provider (S2).
 - **Bale sends only to a chat that started this site's bot** (*my call*): `send_bale` refuses with `needs_started_chat` unless the site has received at least one message from that chat id on its own bot. A `bale_id` typed by hand or from the shared @KarBaftBot is not enough.
-- Both call the CRM's rules first: do-not-contact, opt-out line, length, quiet hours, the daily cap (`crm::direct`), extended with a Bale counterpart (§6.6). A refusal is a code shown on the message, never a silent drop.
-- Keyed API: `channels.send` and `channels.reply` join the keyed allow-list, so a script with a site key can send under the same rules; the key's permissions decide.
+- **Rules depend on who starts** (decision D6, *sv's default*): a **person's reply within a set time after the customer's last message** (default 24 h) is an answer, not outreach: no opt-out line, no quiet hours, its own daily count; do-not-contact still applies. **Everything else** (agents, rules, code, and anything outside that window) goes through `crm::direct`'s full rules: do-not-contact, opt-out line, length, quiet hours, the shared daily cap, extended with a Bale counterpart (§6.6). A refusal is a code shown on the message, never a silent drop. A customer who said stop and later asks a question is the founder's call (D7).
+- Keyed API: the keyed door belongs to the `mcp` module (`/v1/api/commands/{name}`), which is not in released builds yet, and a key's change waits for the owner. So "a script sends" means **one tap per send** unless the founder decides otherwise (D8).
 
-**Outbox change (kernel, small):** `outbox` keeps the provider's message id (`provider_ref`) returned by `send` and lets a module read a row's state by id. That is the only way a delivery webhook can find its message. It is one `core-change` PR, coordinated with #607 (idempotency) and #499 (cancel), which touch the same file; sending SMS with `withDeliveryReport` is part of it.
+**Outbox change (kernel, slice S2, first):** the outbox row keeps the provider's message id (`provider_ref`), a pinned provider (`via`, optional: when set, `SmsSender` uses only that provider and the row waits instead of failing over), and a module can read a row's state by id. That is how a delivery webhook finds its message and how a reply stays on its line, and both must sit in the kernel because `SmsSender` and the outbox are there. One kernel PR, run by a second session (FD-63), coordinated with #607 (idempotency) and #499 (cancel); sending SMS with `withDeliveryReport` is part of it. **Metering** (one charge per message, FD-20) also belongs at the outbox, for every sender, not in this module; it is noted for that PR or its own, not built here.
 
 ### 6.6 Changes in the CRM module
 
@@ -154,11 +159,12 @@ Channels                                      [SMS ✓] [Bale ✓]   search…
 
 - The message rows are the log. Audit events (`channels_message.created/updated`, `channels_thread.*`) carry names and ids only.
 - Counters per channel for the control room: received, sent, delivered, failed, refused, last success. No content, no numbers.
-- Metering (FD-20): one unit per outbound message per channel, and the AI gate's own units for drafts.
+- Metering (FD-20): at the outbox (§6.5), and the AI gate's own units for drafts.
+- **Erasing a person** reaches the thread, its messages, the outbox rows, the stored hook bodies (already self-expiring after 7 days) and the run journal entries that hold their text.
 
 ### 6.9 Payment gate
 
-`module:channels` gates the whole module when the operator sets a price; no price means free (the gate's rule). Finer keys are reserved, not built: `channels.ai_drafts`, `channels.code_api`. Karbaft's own site has no price, so it is on for us.
+`module:channels` exists once the module is built on v0.18.30 and gates the whole module when the operator sets a price; no price means free. Locked behaviour is in §6.1. Finer keys are reserved, not built: `channels.ai_drafts`, `channels.code_api`. Karbaft's own site has no price, so it is on for us.
 
 ### 6.10 Home, repository, memory, skills
 
@@ -169,11 +175,11 @@ Channels                                      [SMS ✓] [Bale ✓]   search…
 
 ### 6.11 Code and automation for the founder
 
-The founder asked for "send SMS to our customers by code": a site key with `channels:send` calls `POST /v1/commands/channels.send`. The same command is what workflows and rules call. One door, one set of rules.
+The founder asked for "send SMS to our customers by code": a site key calls `POST /v1/api/commands/channels.send` once the `mcp` module is in the build; each send waits for one tap unless D8 says otherwise. The same command is what workflows and rules call. One door, one set of rules.
 
 ### 6.12 Foreign channels later
 
-Telegram, Instagram and WhatsApp arrive as new `InboundProvider`s (on foreign-lane sites directly; for karbaft.ir through the hub on ger) that emit the same `message.received` / `message.status` kinds. Messenger v2 (#855) adds the reply window and templates; `channels.reply` asks the adapter's `window(chat)` and refuses with a code outside it. No change to records, screen or rules. WhatsApp stays foreign-lane only (Meta's rules exclude Iran).
+Telegram, Instagram and WhatsApp arrive as new `InboundProvider`s (on foreign-lane sites directly; for karbaft.ir through the hub on ger) that emit the same `message` / `status` kinds. Messenger v2 (#855) adds the reply window and templates; `channels.reply` asks the adapter's `window(chat)` and refuses with a code outside it. No change to records, screen or rules. WhatsApp stays foreign-lane only (Meta's rules exclude Iran).
 
 ### 6.13 Moving onto the envelope later
 
@@ -184,27 +190,31 @@ Telegram, Instagram and WhatsApp arrive as new `InboundProvider`s (on foreign-la
 | Slice | What | Done when | Kernel? |
 |---|---|---|---|
 | S0 | This spec approved | Founder's yes recorded | no |
-| S1 | Intake lands: #839, #845, #848 (existing drafts), shaped by this spec: provider-neutral kinds `message.received` / `message.status`, and one provider's events handed to an ordered list of handlers (linking before channels) | Fake provider tests green; second-session run (FD-63) | yes |
-| S2 | Outbox keeps `provider_ref`; module reads a row's state | Existing outbox tests unchanged; new state test | yes |
-| S3 | `channels` module: records, screen, `channels.reply`/`send` by hand, CRM lookups, `send_bale`, provider-pinned SMS send; outbound only. Privacy text updated before it is switched on for karbaft.ir (decision D0) | Owner sends SMS and Bale from a thread; sent log shows status | no |
-| S4 | SMS in: smsgate `InboundProvider`, hook registration, Tailscale HTTPS on karbaft | A text to the s22 appears in the thread; delivery ticks move | no (host step needs the founder's go) |
-| S5 | Bale in: webhook, `poll_links` moved onto intake | A Bale message appears; owner linking still works | no |
-| S6 | AI draft replies as proposals; one-tap card | A draft waits in the inbox and sends on approve | no |
-| S7 | Code and rules: keyed allow-list, unanswered-thread job, workflow files | A script sends under the rules; a stale thread raises one notice | no |
-| S8 | Payment gate key and metering once #1369 is on dev | A priced site without entitlement sees the module locked | no |
+| S2 | Outbox: `provider_ref`, pinned provider, state by id, delivery reports. **First.** | Existing outbox tests unchanged; new tests; second-session run (FD-63) | yes |
+| S1 | Intake lands: #839, #845, #848 as drafted (kinds `message`, `message_edited`, `other`), plus kind `status`; one handler per provider kind that does link codes and opt-out words first, then hands to channels. Channels is the first real user #839 waited for | Fake provider tests green; second-session run; the founder's word on #839 | yes |
+| S3 | `channels` module: sealed records, screen, `channels.reply`/`send` by hand, CRM lookups, `send_bale` | Owner sends from a thread; status shows | no |
+| S5 | Bale in: webhook (cloud) or one poll loop (onprem); `poll_links` becomes a handler | A Bale message appears; owner linking works in both modes | no |
+| S4 | SMS in: smsgate `InboundProvider` on the public `/hooks` route, hook registration command | A text to the phone appears; delivery ticks move | no (registering the phone's webhook is a host step: the founder's go) |
+| S6 | AI draft replies (ADR 0051 shape) as proposals; one-tap card | A draft waits in the inbox and sends on approve | no |
+| S7 | Proactive: unanswered-thread job and workflow files | A stale thread raises one notice | no |
+| S8 | Metering at the outbox (if not in S2) | A charge per message in the wallet | yes |
 | S9 | Kavenegar inbound (after verifying its callback format) | A reply to the Kavenegar line appears | no |
 | S10 | Foreign channels through the hub (existing drafts #850, #1366, #855) | Its own go per the relay RFC | — |
 
-S3 does not need S1 and can go first, so the founder sees threads and sending before receiving lands.
+**First milestone (sv's suggestion, adopted): Bale both ways = S2, S1, S3, S5.** Bale needs neither the phone nor a line, and a screen that only sends shows little. SMS in (S4) follows.
+**Release order:** nothing branches from dev for S2, S3 or S5 until #1369 and then the Portuguese-language PR are merged, because the latter changes `sms.rs`, `notify.rs`, `crm/direct.rs` and `outreach.rs`.
 
 ## 8. Decisions for the founder (asked one at a time, each with a default)
 
-- **D0 Privacy text and production.** Channels keeps customers' messages and numbers for a year. Default: it is built into karbaft.ir only after the site's privacy text says so (the same rule that holds booking and shop); the founder reads the new paragraph once. Alternative: ship it now, switched off, which needs an "off at first start" path that does not exist.
+- **D0 Privacy text and production.** Channels keeps customers' messages and numbers for a year. Default: a non-default cargo feature, left out of karbaft.ir's build until the privacy text says so; the founder reads the new paragraph once. Before S6 the text must also name the AI provider that drafts replies.
 - **D1 Unknown sender.** Default: the thread opens unlinked with an "add to CRM" button; nothing is created automatically. Alternative: auto-create a lead.
 - **D2 Which Bale bot customers write to.** Default: the site's own bot (karbaft.ir's bot), so each customer site later has its own. Alternative: the shared @KarBaftBot through the hub.
-- **D3 Phone gateway transport.** Default: Tailscale HTTPS on karbaft (needs HTTPS certificates switched on once in the Tailscale admin). Alternative: a public `/hooks` route on karbaft.ir with the phone on mobile data.
-- **D4 Message retention.** Default 365 days, a setting.
+- **D3 Phone gateway transport.** Default: the public signed `/hooks` route on karbaft.ir. Alternative: Tailscale HTTPS (foreign service on the path; customers' phones cannot use it).
+- **D4 Message retention.** Default 365 days (a constant; changing it is a code change).
 - **D5 AI drafts.** Default off until S6 is built and he switches it on.
+- **D6 Reply rules.** Default: a person's reply within 24 h of the customer's last message has no opt-out line, no quiet hours and its own count; agents, rules and code keep every limit.
+- **D7 Stop, then a question.** A customer who sent «لغو» later writes again. Default: the thread shows it, but nothing is sent until a person lifts do-not-contact for that contact.
+- **D8 Sends from code.** Default: each keyed send waits for one tap. Alternative: the owner allows a key to send without a tap, within the daily cap.
 
 ## 9. Risks
 
@@ -212,7 +222,7 @@ S3 does not need S1 and can go first, so the founder sees threads and sending be
 - **Personal SIM throttling** if used for volume; marketing sends should use Kavenegar or Melli Payamak (the `purpose` field makes routing possible later).
 - **Bale webhook switch** could break owner linking if done half-way; S5 moves both in one change, with a linking test in both modes (webhook and poll).
 - **Duplicates** (#607): inbound is de-duplicated by the intake; outbound stays at-least-once until #607 is fixed.
-- **Kernel queue:** S1 and S2 wait on the founder's word and FD-63; S3 is the hedge.
+- **Kernel queue:** S2 and S1 wait on a second session (FD-63) and, for #839, the founder's word.
 
 ## 10. Left to the builder
 

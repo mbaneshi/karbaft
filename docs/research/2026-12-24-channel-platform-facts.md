@@ -27,6 +27,7 @@ Research note for `docs/superpowers/specs/2026-12-24-channels-module-design.md`.
 - `getUpdates` or `setWebhook` (ports 443 or 88), `deleteWebhook`, `getWebhookInfo`; updates kept 24 h, last 2,000.
 - Text, media, keyboards, edit/delete; invoices through the Bale wallet.
 - Business API: paid per message, private chats only, only users who already started the bot. Safir bulk service: UNVERIFIED.
+- A webhook secret header like Telegram's `secret_token`: UNVERIFIED for Bale (not shown in the docs; `docs/runbooks/bale-hub-live-probe.md` has empty setWebhook rows). Test on a throwaway bot.
 - No delivery receipts documented. Reachable directly from Iran.
 
 ## SMS Gateway for Android (capcom6)
