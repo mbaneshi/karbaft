@@ -377,6 +377,19 @@ class English(unittest.TestCase):
         rules = {r["data"]["from"]: r["data"]["to"] for r in pack["seed"] if r["type"] == "redirects_rule"}
         self.assertEqual(rules, {"/en/about.html": "/en/about", "/en/index.html": "/en"})
 
+    def test_no_english_copy_at_all_is_still_reported(self):
+        persian = {p: h for p, h in self.PAGES.items() if not p.startswith("/en/")}
+        _, _, report = self.rows(persian)
+        self.assertIn("English pages 0, left out because the two copies split differently 0", report)
+
+    def test_menu_labels_without_an_english_one_are_reported(self):
+        _, _, report = self.rows()
+        self.assertIn("menu labels left in Persian: 0", report)
+        longer = self.PAGES["/en/"].replace(">About</a></nav>", '>About</a><a href="x.html">More</a></nav>')
+        _, rows, report = self.rows({**self.PAGES, "/en/": longer})
+        self.assertNotIn("menu:/about.html/label", rows["settings:chrome"]["fields"])
+        self.assertIn("menu labels left in Persian: 1", report)
+
     def test_without_english_the_pack_is_as_before(self):
         pack, _ = c.build(c.Site("https://farzanica.ir"), self.PAGES)
         self.assertNotIn("translations", pack)

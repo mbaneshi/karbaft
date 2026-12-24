@@ -627,8 +627,9 @@ def english_path(path):
 def translations_of(site, pages_html, pages, slug_at, chrome):
     """Rows for `karb translations import`: each plain page that has an
     English copy, then the name, menu and footer of the English home page.
-    Returns the rows and the slugs left out because the two copies do not
-    split into the same number of blocks."""
+    Returns the rows, the slugs left out because the two copies do not split
+    into the same number of blocks, and how many menu and footer links keep
+    their Persian label."""
 
     def by_slug(to):
         # The language prefix is added to a page's own address (`/about`), not
@@ -640,6 +641,8 @@ def translations_of(site, pages_html, pages, slug_at, chrome):
         return ("/" if slug == "home" else "/" + slug) + ("#" + frag if frag else "")
 
     rows, uneven, home_en = [], [], None
+    lists = (("menu", "menu"), ("footer_link", "footer_links"))
+    unlabelled = sum(len(chrome[key]) for _, key in lists) if chrome else 0
     for path, slug, page in pages:
         other = english_path(path)
         h = pages_html.get(other) if other else None
@@ -663,14 +666,15 @@ def translations_of(site, pages_html, pages, slug_at, chrome):
             rows.append({"target": "settings:site", "lang": "en", "published": True,
                          "fields": {"name": settings["name"]}})
             fields = {}
-            for kind, key in (("menu", "menu"), ("footer_link", "footer_links")):
+            for kind, key in lists:
                 if len(chrome[key]) == len(en_chrome[key]):
+                    unlabelled -= len(chrome[key])
                     for a, b in zip(chrome[key], en_chrome[key]):
                         fields[f"{kind}:{a['href']}/label"] = b["label"]
             if chrome.get("footer_note") and en_chrome.get("footer_note"):
                 fields["footer_note"] = en_chrome["footer_note"]
             rows.append({"target": "settings:chrome", "lang": "en", "published": True, "fields": fields})
-    return rows, uneven
+    return rows, uneven, unlabelled
 
 
 def build(site, pages_html, english=False):
@@ -691,7 +695,7 @@ def build(site, pages_html, english=False):
     site.known, site.outside = known, 0
     slugs, taken, n_alias = set(), 0, 0
     home_html, settings, chrome = None, None, None
-    built, slug_at, rows, uneven = [], {}, [], []
+    built, slug_at, rows, uneven, unlabelled = [], {}, [], [], 0
     try:
         for path in wanted:
             h = pages_html[path]
@@ -736,7 +740,7 @@ def build(site, pages_html, english=False):
             settings, chrome = chrome_of(site, home_html, PRIMARY)
         outside = site.outside
         if english:
-            rows, uneven = translations_of(site, pages_html, built, slug_at, chrome)
+            rows, uneven, unlabelled = translations_of(site, pages_html, built, slug_at, chrome)
     finally:
         site.known, site.outside = None, 0
     pack = {
@@ -753,9 +757,9 @@ def build(site, pages_html, english=False):
         # An alias cannot stand under a language prefix, so each old English
         # address is sent on to the translated page.
         pack["modules"].append("redirects")
-        english = {r["target"].removeprefix("page:") for r in rows}
+        translated = {r["target"].removeprefix("page:") for r in rows}
         for path, slug, page in built:
-            if page["slug"] in english:
+            if page["slug"] in translated:
                 old, new = ("/en/index.html", "/en") if slug == "home" else (english_path(path), "/en/" + page["slug"])
                 seed.append({"type": "redirects_rule", "key": "en-" + page["slug"],
                              "data": {"from": normal(old), "to": new, "kind": "moved"}})
@@ -769,6 +773,7 @@ def build(site, pages_html, english=False):
     if english:
         lines.append(f"English pages {sum(1 for r in rows if r['target'].startswith('page:'))}, "
                      f"left out because the two copies split differently {len(uneven)}")
+        lines.append(f"menu labels left in Persian: {unlabelled}")
     return pack, "\n".join(lines) + "\n"
 
 
