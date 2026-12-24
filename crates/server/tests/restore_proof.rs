@@ -29,6 +29,7 @@ use karb_core::{
     db, eventlog,
 };
 use karb_server::app::{AppState, build_app};
+use karb_server::maintenance;
 use serde_json::{Value, json};
 use sqlx::SqlitePool;
 use sqlx::sqlite::{SqliteConnectOptions, SqlitePoolOptions};
@@ -611,10 +612,16 @@ async fn settle(state: &AppState) {
 async fn backed_up() -> BackedUp {
     let a = original().await;
 
-    // A running site writes its heartbeat row every 30 seconds. The tables
-    // are read before and after the backup: when both reads agree, the
-    // backup was taken from exactly that state. A heartbeat in between
-    // means one more try; a slow machine meets more of them.
+    // The site is closed for the backup, as an upgrade closes it: its jobs
+    // wait, and on a slow machine there is a quiet moment too. The switch is
+    // a file beside the database, so neither the site nor its backup holds it.
+    let closed = a.dir.path().join(maintenance::FILE);
+    std::fs::write(&closed, "").unwrap();
+
+    // It still writes its heartbeat row every 30 seconds. The tables are read
+    // before and after the backup: when both reads agree, the backup was
+    // taken from exactly that state. A heartbeat in between means one more
+    // try; a slow machine meets more of them.
     let backups = tempfile::tempdir().unwrap();
     for attempt in 0..30 {
         settle(&a.state).await;
@@ -636,6 +643,7 @@ async fn backed_up() -> BackedUp {
                 .unwrap()
                 .head
                 .expect("site A has events");
+            std::fs::remove_file(&closed).unwrap();
             return BackedUp {
                 a,
                 file,

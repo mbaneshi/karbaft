@@ -19,10 +19,12 @@ use axum::{
     body::Body,
     http::{HeaderMap, Method, Request, StatusCode, header},
 };
+use chrono::Utc;
 use http_body_util::BodyExt;
 use karb_core::{
     auth::{Actor, ActorKind},
     capability::{Capabilities, CapabilityError, SmsProvider},
+    clock::to_db,
     config::Config,
     ctx::Ctx,
     module::Module,
@@ -174,6 +176,35 @@ async fn rows(state: &AppState) -> BTreeMap<String, i64> {
     out
 }
 
+/// Does now what the site still has to do for what came before: its waiting
+/// messages, and the follow-ups its scan books. Left alone it does so within
+/// ten seconds, on a slow machine in the middle of a comparison.
+async fn settle(state: &AppState) {
+    let job = Ctx::system(Actor::job(&["subscription:system", "outbox:system"]));
+    for _ in 0..200 {
+        for command in ["subscription.scan", "outbox.send"] {
+            state.commands.run(&job, command, json!({})).await.unwrap();
+        }
+        while state.jobs.run_due().await.unwrap() > 0 {}
+        let left: i64 = sqlx::query_scalar(
+            "SELECT (SELECT COUNT(*) FROM subscription_bookmark
+                     WHERE seq < (SELECT COALESCE(MAX(seq), 0) FROM event_log))
+                  + (SELECT COUNT(*) FROM job_once
+                     WHERE status = 'running' OR (status = 'pending' AND run_at <= ?))
+                  + (SELECT COUNT(*) FROM outbox WHERE status = 'pending')",
+        )
+        .bind(to_db(Utc::now()))
+        .fetch_one(&state.pool)
+        .await
+        .unwrap();
+        if left == 0 {
+            return;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+    }
+    panic!("the site still had work of its own to do");
+}
+
 /// The tables that gained rows, and how many.
 fn gained(before: &BTreeMap<String, i64>, after: &BTreeMap<String, i64>) -> BTreeMap<String, i64> {
     after
@@ -266,6 +297,7 @@ async fn a_customer_demo_takes_the_forms_until_the_panel_closes_them() {
     let held = gained(&before, &rows(&site.state).await);
     assert!(held.keys().any(|t| t.contains("appointment")), "{held:?}");
 
+    settle(&site.state).await;
     let (before, sent) = (rows(&site.state).await, site.sms.count());
     let res = post(&site.app, "/u/sign-in", SIGN_IN).await;
     assert_eq!(res.status, StatusCode::OK, "{}", res.body);
@@ -278,6 +310,7 @@ async fn a_customer_demo_takes_the_forms_until_the_panel_closes_them() {
     switch(&site, &cookie, true, 0).await;
     let first = get(&site.app, "/").await;
     assert_eq!(first.headers[INTAKE_HEADER], INTAKE_DISCARDED);
+    settle(&site.state).await;
     let (before, sent) = (rows(&site.state).await, site.sms.count());
     for (uri, body) in [
         ("/f/contact/form", LEAD),
@@ -386,6 +419,7 @@ async fn no_write_on_any_route_changes_a_table() {
     paths.insert("/no/such/path".into());
     paths.insert("/unknown".into());
 
+    settle(&site.state).await;
     let before = rows(&site.state).await;
     let mut refused = 0;
     for path in &paths {
