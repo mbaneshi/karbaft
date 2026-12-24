@@ -1,0 +1,91 @@
+/**
+ * English for the names the program serves in Persian: record types, fields,
+ * choices, settings groups, views and help lines. It is applied to the
+ * definition reads only, never to a record or a saved setting, so words a
+ * person typed stay as typed. `crates/server/tests/english_names.rs` asks a
+ * running program for these reads and names every entry that is missing.
+ * A key with `{}` is a sentence the server composes; `{=}` keeps what it
+ * holds (a name somebody typed).
+ */
+
+/** The reads that hold definitions, not data. The Rust test calls the same list. */
+export const DEFINITIONS = [
+	'/v1/schema',
+	'/v1/modules',
+	'/v1/views',
+	'/v1/compositions/shipped',
+	'/v1/daftar/tables',
+	'/v1/mcp/types',
+	'/v1/api/names'
+];
+
+/** Keys whose text a screen shows. Stored values (`enum`, `default`, `const`) are never here. */
+const SHOWN = new Set(['label', 'label_plural', 'title', 'description', 'hint', 'text', 'x-label', 'x-labels', 'x-hint', 'x-description']);
+/** Sample content: every text in it is ours. */
+const SAMPLES = 'fixtures';
+
+type Names = Record<string, string>;
+interface Pattern {
+	match: RegExp;
+	english: string;
+	keep: boolean[];
+}
+
+function patterns(names: Names): Pattern[] {
+	const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+	return Object.entries(names)
+		.filter(([fa]) => /\{=?\}/.test(fa))
+		.map(([fa, english]) => {
+			const parts = fa.split(/(\{=?\})/);
+			return {
+				match: new RegExp(`^${parts.map((p, i) => (i % 2 ? '(.+?)' : escape(p))).join('')}$`, 's'),
+				english,
+				keep: parts.filter((_, i) => i % 2).map((p) => p === '{=}')
+			};
+		});
+}
+
+const latin = (s: string) => s.replace(/[۰-۹]/g, (d) => String(d.charCodeAt(0) - 0x06f0));
+
+/** A copy of `data` with every name the dictionary has in English. */
+export function inEnglish<T>(data: T, names: Names): T {
+	const composed = patterns(names);
+	const one = (fa: string): string => {
+		const exact = Object.hasOwn(names, fa) ? names[fa] : undefined;
+		if (exact !== undefined) return exact;
+		for (const p of composed) {
+			const found = p.match.exec(fa);
+			if (!found) continue;
+			let i = 0;
+			return p.english.replace(/\{=?\}/g, () => {
+				const held = found[i + 1]!;
+				return p.keep[i++] ? held : latin(one(held));
+			});
+		}
+		return fa;
+	};
+	const walk = (v: unknown, shown: boolean, sample: boolean): unknown => {
+		if (typeof v === 'string') return shown || sample ? one(v) : v;
+		if (Array.isArray(v)) return v.map((x) => walk(x, shown, sample));
+		if (v === null || typeof v !== 'object') return v;
+		return Object.fromEntries(
+			Object.entries(v).map(([k, x]) => {
+				// A shown key holds a text, a list of texts, or (`x-labels`) a map of them.
+				// A field that happens to be named `title` holds a schema: go on as usual.
+				if (k === 'x-labels' && x !== null && typeof x === 'object' && !Array.isArray(x)) {
+					return [k, Object.fromEntries(Object.entries(x).map(([choice, label]) => [choice, walk(label, true, sample)]))];
+				}
+				const texts = SHOWN.has(k) && (typeof x === 'string' || Array.isArray(x));
+				return [k, walk(x, texts, sample || k === SAMPLES)];
+			})
+		);
+	};
+	return walk(data, false, false) as T;
+}
+
+/** `data` read from `path`, in English. The dictionary is fetched only when this runs. */
+export async function named<T>(path: string, data: T): Promise<T> {
+	if (!DEFINITIONS.includes(path)) return data;
+	const names = (await import('$lib/messages/en/server-names.json')).default;
+	return inEnglish(data, names);
+}

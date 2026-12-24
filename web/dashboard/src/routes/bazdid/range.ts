@@ -10,7 +10,7 @@
  * (Asia/Tehran by default), which is the same day for an owner in Iran.
  */
 import { MAX_RANGE_DAYS, type RangeQuery } from '$lib/api/bazdid';
-import { formatJ, fromIso, persian, toIso, today as jToday, type JDate } from '$lib/components/jalaliCalendar';
+import { formatJ, CALENDAR, fromIso, toIso, today as jToday, type JDate } from '$lib/components/jalaliCalendar';
 import { CalendarDate } from '@internationalized/date';
 
 export const PRESETS = ['today', '7d', '30d', 'month'] as const;
@@ -39,7 +39,7 @@ export function presetDays(p: Preset, today: JDate): { from: string; to: string 
 		case '30d':
 			return { from: toIso(today.subtract({ days: 29 })), to };
 		case 'month':
-			return { from: toIso(new CalendarDate(persian, today.year, today.month, 1)), to };
+			return { from: toIso(new CalendarDate(CALENDAR, today.year, today.month, 1)), to };
 	}
 }
 
