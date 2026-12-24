@@ -76,6 +76,7 @@ async fn make(t: &T, cookie: &str, type_: &str, data: Value) -> String {
     body["id"].as_str().unwrap().to_owned()
 }
 
+#[cfg(feature = "shop")]
 async fn row(t: &T, cookie: &str, type_: &str, id: &str) -> Value {
     let uri = format!("/v1/entities/{type_}/{id}");
     let (status, body) = send(t, "GET", &uri, cookie, Value::Null).await;
