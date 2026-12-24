@@ -1272,6 +1272,25 @@ async fn the_site_export_leaves_out_a_module_never_granted() {
     assert!(tree.contains_key(path), "{:?}", tree.keys());
 }
 
+/// `karb wallet prices set` beside a running site. Off this thread: the site
+/// may be in the middle of a write, and has to go on for the command to get
+/// its turn.
+async fn set_prices(
+    file: &std::path::Path,
+    config: &std::path::Path,
+    more: &[&str],
+) -> std::process::Output {
+    let mut karb = std::process::Command::new(env!("CARGO_BIN_EXE_karb"));
+    karb.args(["wallet", "prices", "set", "--file"])
+        .arg(file)
+        .args(more)
+        .arg("--config")
+        .arg(config);
+    tokio::task::spawn_blocking(move || karb.output().unwrap())
+        .await
+        .unwrap()
+}
+
 /// The first price of a module that is off today is stored only with the
 /// operator's word on whether this site is given it or sold it.
 #[tokio::test]
@@ -1296,17 +1315,8 @@ async fn the_first_price_of_a_module_that_is_off_needs_grant_or_sell() {
             ..PriceList::default()
         };
         std::fs::write(&file, toml::to_string(&list).unwrap()).unwrap();
-        let set = |more: &[&str]| {
-            std::process::Command::new(env!("CARGO_BIN_EXE_karb"))
-                .args(["wallet", "prices", "set", "--file"])
-                .arg(&file)
-                .args(more)
-                .arg("--config")
-                .arg(&config)
-                .output()
-                .unwrap()
-        };
-        let refused = set(&[]);
+        let set = async |more: &[&str]| set_prices(&file, &config, more).await;
+        let refused = set(&[]).await;
         let err = String::from_utf8_lossy(&refused.stderr);
         assert!(!refused.status.success() && err.contains("shop"), "{err}");
         let stored: String = sqlx::query_scalar("SELECT value FROM wallet_price_list")
@@ -1315,7 +1325,7 @@ async fn the_first_price_of_a_module_that_is_off_needs_grant_or_sell() {
             .unwrap();
         assert!(!stored.contains("module:shop"), "{stored}");
 
-        let done = set(&["--off-modules", choice]);
+        let done = set(&["--off-modules", choice]).await;
         let err = String::from_utf8_lossy(&done.stderr);
         assert!(done.status.success(), "{err}");
         let rows: i64 = sqlx::query_scalar(
@@ -1332,7 +1342,7 @@ async fn the_first_price_of_a_module_that_is_off_needs_grant_or_sell() {
             .unwrap();
         assert_eq!(on, 0, "it stays off");
         // Priced now, so a later list asks nothing.
-        assert!(set(&[]).status.success());
+        assert!(set(&[]).await.status.success());
     }
 }
 
@@ -1457,18 +1467,9 @@ async fn a_config_price_on_a_module_off_at_the_upgrade_waits_for_a_choice() {
         "{said}"
     );
 
-    let set = |more: &[&str]| {
-        std::process::Command::new(env!("CARGO_BIN_EXE_karb"))
-            .args(["wallet", "prices", "set", "--file"])
-            .arg(&file)
-            .args(more)
-            .arg("--config")
-            .arg(&path)
-            .output()
-            .unwrap()
-    };
-    assert!(!set(&[]).status.success());
-    let done = set(&["--off-modules", "sell"]);
+    let set = async |more: &[&str]| set_prices(&file, &path, more).await;
+    assert!(!set(&[]).await.status.success());
+    let done = set(&["--off-modules", "sell"]).await;
     let err = String::from_utf8_lossy(&done.stderr);
     assert!(done.status.success(), "{err}");
     assert!(line().await.is_none());

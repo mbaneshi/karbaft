@@ -199,6 +199,27 @@ pub(crate) async fn queue_cancelled(
     Ok(())
 }
 
+/// Whether the patient was told "you hear from us once it is approved" and
+/// the visit is still ahead: a booking made online, or one moved here. One the
+/// clinic made itself speaks only through its own `notify`.
+pub(crate) fn waits_for_word(booking: &Value, now: DateTime<Utc>) -> bool {
+    (booking["source"] == "web" || booking["rescheduled_from"].is_string())
+        && booking["start_at"]
+            .as_str()
+            .is_some_and(|t| t > crate::occupancy::db_time(now).as_str())
+}
+
+/// Queues the word an approved booking was waiting for.
+pub(crate) async fn queue_approved(
+    tx: &mut Tx,
+    ctx: &Ctx,
+    booking: &Value,
+) -> Result<(), CommandError> {
+    let f = facts(tx.conn(), booking).await?;
+    let body = crate::approve::approval_text(tx.conn(), booking).await?;
+    to_patient(tx, ctx, &f, &body).await
+}
+
 /// Queues the day-before reminder.
 pub(crate) async fn queue_reminder(
     tx: &mut Tx,
