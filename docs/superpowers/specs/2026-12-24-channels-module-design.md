@@ -69,9 +69,12 @@ What it does for the founder, plainly: every message a customer sends to Karbaft
 
 ### 6.1 The module
 
-`crates/modules/channels`, manifest id `channels`, **non-default** cargo feature `channels` in `modules/all` and the server (like `content`), so no build carries it until it is named (decision D0). `requires = ["sms", "messenger"]`: `requires` names capabilities, not modules. The CRM is used as a library, the way `leads` uses `crm::direct`; while the CRM module is off or locked, threads still store and show, but contact linking and every send are refused with `crm_unavailable`. Box: customer space (one per site). The payment key `module:channels` exists as soon as the module is built on v0.18.30. Menu entry `/admin/channels`, shown when the module is on.
+`crates/modules/channels`, manifest id `channels`, **non-default** cargo feature `channels` in `modules/all` and the server (like `content`), so no build carries it until it is named (decision D0). `requires = []`: `requires` names capabilities, not modules, and lists all of them, so naming both would switch off a site that has only its Bale bot. Each channel instead asks `caps.has("sms")` / `caps.has("messenger")` itself, and the screen says which channel is missing and why. The CRM is used as a library, the way `leads` uses `crm::direct`; while the CRM module is off or locked, threads still store and show, but contact linking and every send are refused with `crm_unavailable`. Box: customer space (one per site). The payment key `module:channels` exists as soon as the module is built on v0.18.30. Menu entry `/admin/channels`, shown when the module is on.
 
-**States** (*sv's default, adopted*): never bought or switched off = the `/hooks` routes for its providers answer 404 and nothing is stored; period ended = inbound messages are still stored and readable, but no send and no drafts. **Opt-out words and owner link codes work in every state**, so they live outside the channels handler (§6.3).
+**States.** The `/hooks/{provider}` route belongs to the provider, not to this module: it answers whenever that provider is configured for the site. **Owner link codes and opt-out words run first, in every state** (§6.3). Only then does the module's state decide:
+- on, or paid period ended: the message is stored and readable (period ended: no send, no drafts);
+- never bought, or switched off by the owner: nothing is stored, and the raw hook body is cleared at once instead of after 7 days.
+One test per state (on, ended, never bought, switched off), each also checking that a link code and an opt-out word still work.
 
 ### 6.2 Records
 
@@ -95,7 +98,7 @@ The handler, in one transaction:
 3. Writes the message (`direction=in`, `origin=customer`), bumps `unread` and `last_in_at`.
 4. The entity write emits `channels_message.created` (names only), which is what everything else subscribes to. It also fires for our own replies, so **every reaction checks `direction = in` first**, or a reply would start a draft.
 
-**Before channels sees anything** (works whether or not channels is on, bought or locked): the intake's handler for a provider first runs the kernel-level checks: a 6-digit owner link code goes to linking; opt-out words («لغو», «11», "stop"; a list in settings) set `do_not_contact` through the CRM rules. Only then is the message handed to channels, if channels is on.
+**Before channels sees anything** (works whether or not channels is on, bought or locked): the intake's handler for a provider first runs the kernel-level checks: a 6-digit owner link code goes to linking; opt-out words («لغو», «11», "stop"; a list in settings) set `do_not_contact` through the CRM rules. **A whole-message match only**, never a word inside a sentence; because a bare «11» can be an honest answer, the thread marks "contact closed by this message" with a one-tap undo for a person. Only then is the message handed to channels, if channels is on.
 For `status` it updates the outbound message found by `provider_ref` and never moves a status backwards.
 
 **SMS adapter** (`crates/providers/smsgate`, inbound part): implements `InboundProvider` for the phone gateway: `verify` checks `X-Signature` (HMAC-SHA256 of raw body + `X-Timestamp`) with the site's signing key and the 5-minute window; `parse` maps `sms:received` to kind `message` and `sms:sent|delivered|failed` to kind `status`. Webhooks are registered on the phone by a command (`channels.sms.register_hooks`) that calls the gateway's `POST /webhooks`, so setup is repeatable and visible.
