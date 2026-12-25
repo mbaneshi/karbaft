@@ -31,6 +31,12 @@ impl Clock for ManualClock {
 #[derive(Default)]
 struct Teller {
     n: Mutex<u32>,
+    /// Between the `t` and the number of its ids: which of two it is.
+    mark: &'static str,
+    /// Takes no message; the next provider does.
+    full: Mutex<bool>,
+    /// A question about this one fails, and the rest of the call with it.
+    stuck: Mutex<Option<String>>,
     says: Mutex<HashMap<String, (Delivery, &'static str)>>,
     /// Every call of `reports`: the ids it was asked about.
     asked: Mutex<Vec<Vec<String>>>,
@@ -43,9 +49,12 @@ impl SmsProvider for Teller {
         "teller"
     }
     async fn send(&self, _: &str, _: &str) -> Result<String, CapabilityError> {
+        if *self.full.lock().unwrap() {
+            return Err(CapabilityError::Quota);
+        }
         let mut n = self.n.lock().unwrap();
         *n += 1;
-        Ok(format!("t{n}"))
+        Ok(format!("t{}{n}", self.mark))
     }
     fn report_batch(&self) -> usize {
         2
@@ -56,7 +65,14 @@ impl SmsProvider for Teller {
             return Err(CapabilityError::Unavailable("asleep".into()));
         }
         let says = self.says.lock().unwrap();
-        Ok(ids
+        let stuck = self.stuck.lock().unwrap().clone();
+        let heard = (ids.iter())
+            .position(|id| Some(id) == stuck.as_ref())
+            .unwrap_or(ids.len());
+        if heard == 0 {
+            return Err(CapabilityError::Unavailable("timed out".into()));
+        }
+        Ok(ids[..heard]
             .iter()
             .filter_map(|id| {
                 says.get(id).map(|(state, code)| Report {
@@ -287,6 +303,80 @@ async fn a_long_list_is_asked_in_turns() {
     let mut seen = t.teller.asked.lock().unwrap().concat();
     seen.sort();
     assert_eq!(seen, ["t1", "t2", "t3", "t4", "t5"]);
+}
+
+#[tokio::test]
+async fn one_message_nobody_can_answer_for_does_not_keep_the_others_waiting() {
+    let t = T::new().await;
+    let (bad, good) = (t.queue("sms", TO).await, t.queue("sms", TO).await);
+    t.send().await;
+    *t.teller.stuck.lock().unwrap() = t.row(&bad).await[1].clone();
+    let id = t.row(&good).await[1].clone().unwrap();
+    t.says(&id, Delivery::Delivered, "10");
+    // Both are always asked in one call, and the order within it changes.
+    for _ in 0..40 {
+        t.pass(Duration::hours(1));
+        t.ask().await;
+    }
+    assert_eq!(t.delivery(&good).await, some("delivered"));
+    assert_eq!(t.delivery(&bad).await, some("awaiting"));
+}
+
+#[tokio::test]
+async fn two_providers_of_one_kind_are_both_asked() {
+    let mut t = T::new().await;
+    let second = Arc::new(Teller {
+        mark: "b",
+        ..Teller::default()
+    });
+    t.caps = Capabilities::default()
+        .with_sms(t.teller.clone())
+        .with_sms(second.clone());
+    let other = |state, code| {
+        (second.says.lock().unwrap()).insert("tb1".to_owned(), (state, code));
+    };
+    *t.teller.full.lock().unwrap() = true;
+    let id = t.queue("sms", TO).await;
+    t.send().await;
+    assert_eq!(t.row(&id).await[1], some("tb1"), "the second took it");
+
+    // The first does not know it, the second cannot be reached: still open.
+    t.says("tb1", Delivery::Unknown, "404");
+    *second.silent.lock().unwrap() = true;
+    t.pass(Duration::hours(1));
+    assert_eq!(t.ask().await, (1, 0));
+    assert_eq!(t.delivery(&id).await, some("awaiting"));
+
+    // The second knows it: what the first does not know says nothing.
+    *second.silent.lock().unwrap() = false;
+    other(Delivery::Awaiting, "Sent");
+    t.pass(Duration::hours(1));
+    assert_eq!(t.ask().await, (1, 0));
+    assert_eq!(t.row(&id).await[2], some("Sent"));
+    other(Delivery::Delivered, "Delivered");
+    t.pass(Duration::hours(1));
+    assert_eq!(t.ask().await, (1, 1));
+    assert_eq!(t.stage(&id).await.stage, Stage::Delivered);
+
+    // One the first took is settled there; the second is not asked about it.
+    *t.teller.full.lock().unwrap() = false;
+    let mine = t.queue("sms", TO).await;
+    t.send().await;
+    t.says("t1", Delivery::Undelivered, "11");
+    let before = second.asked.lock().unwrap().len();
+    t.pass(Duration::minutes(5));
+    assert_eq!(t.ask().await, (1, 1));
+    assert_eq!(t.delivery(&mine).await, some("undelivered"));
+    assert_eq!(second.asked.lock().unwrap().len(), before);
+
+    // Nobody knows it when both say so.
+    let lost = t.queue("sms", TO).await;
+    t.send().await;
+    t.says("t2", Delivery::Unknown, "404");
+    (second.says.lock().unwrap()).insert("t2".to_owned(), (Delivery::Unknown, "404"));
+    t.pass(Duration::minutes(5));
+    assert_eq!(t.ask().await, (1, 1));
+    assert_eq!(t.stage(&lost).await.stage, Stage::Unknown);
 }
 
 #[tokio::test]

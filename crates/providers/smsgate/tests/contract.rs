@@ -447,11 +447,15 @@ async fn reports_ask_message_by_message() {
         .collect();
     assert_eq!(got, want);
 
-    // It stops at the first question that fails and keeps what it heard.
-    let some = g.reports(&ids(&["msg-1", "boom", "Failed"])).await.unwrap();
-    assert_eq!(some.len(), 1);
-    let e = g.reports(&ids(&["boom", "msg-1"])).await.unwrap_err();
-    assert!(matches!(e, CapabilityError::Unavailable(_)), "{e:?}");
+    // A message the phone has no usable answer about is left out, wherever
+    // it stands, and the others are asked about.
+    for list in [["boom", "msg-1", "Failed"], ["msg-1", "boom", "Failed"]] {
+        let some = g.reports(&ids(&list)).await.unwrap();
+        let some: Vec<_> = some.iter().map(|r| r.id.as_str()).collect();
+        assert_eq!(some, ["msg-1", "Failed"]);
+    }
+    let e = g.reports(&ids(&["boom"])).await.unwrap_err();
+    assert!(e.to_string().contains("500"), "{e}");
     // An unanswered question does not keep the phone from sending.
     assert!(g.failing_since().is_none());
     g.send("09121234567", "سلام").await.unwrap();

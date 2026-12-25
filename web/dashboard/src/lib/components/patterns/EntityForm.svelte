@@ -137,11 +137,14 @@
 	let actionRow = $state<HTMLElement>();
 	/**
 	 * A field already on screen but under the bar counts as visible to the
-	 * browser, so focusing it does not scroll: bring it clear ourselves.
+	 * browser, so focusing it does not scroll: bring it clear ourselves. Not
+	 * a switch or button while it is being pressed: it would move away under
+	 * the pointer, and the press would do nothing.
 	 */
+	let pressing = false;
 	function clearOfBar(e: FocusEvent) {
 		const field = e.target as HTMLElement;
-		if (!actionRow || actionRow.contains(field)) return;
+		if (!actionRow || actionRow.contains(field) || (pressing && !field.matches('input, textarea'))) return;
 		const box = field.getBoundingClientRect();
 		const top = actionRow.getBoundingClientRect().top;
 		if (box.bottom > top && box.top < top + actionRow.offsetHeight) field.scrollIntoView({ block: 'center' });
@@ -276,9 +279,11 @@
 	};
 </script>
 
+<svelte:window onpointerup={() => (pressing = false)} onpointercancel={() => (pressing = false)} />
+
 <!-- Esc from any field inside the form is Cancel; the fields stay the interactive elements. -->
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
-<form class="entity-form" onfocusin={clearOfBar} novalidate aria-label={isNew ? PATTERNS.newTitle(entity.label) : PATTERNS.editTitle(entity.label)} onsubmit={submit} {onkeydown}>
+<form class="entity-form" onpointerdown={() => (pressing = true)} onfocusin={clearOfBar} novalidate aria-label={isNew ? PATTERNS.newTitle(entity.label) : PATTERNS.editTitle(entity.label)} onsubmit={submit} {onkeydown}>
 	{#if failure}
 		<div class="failure" role="alert">
 			<p>{failure}</p>

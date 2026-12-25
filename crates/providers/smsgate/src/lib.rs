@@ -249,7 +249,7 @@ impl SmsGate {
 
     /// The delivery state of a sent message (`Pending`, `Sent`, `Delivered`,
     /// `Failed`, ...), as the phone reports it; `None` when it does not know
-    /// the message.
+    /// the message, `Other` when its answer is of no use.
     pub async fn delivery_state(&self, id: &str) -> Result<Option<String>, CapabilityError> {
         let resp = self
             .client
@@ -262,9 +262,10 @@ impl SmsGate {
             200 => {}
             404 => return Ok(None),
             401 | 403 => return Err(CapabilityError::Auth),
-            s => return Err(CapabilityError::Unavailable(format!("smsgate: status {s}"))),
+            s => return Err(anyhow::anyhow!("smsgate: status {s}").into()),
         }
-        let v: Value = resp.json().await.map_err(Self::transport)?;
+        let body = resp.text().await.map_err(Self::transport)?;
+        let v: Value = serde_json::from_str(&body).unwrap_or_default();
         v["state"]
             .as_str()
             .map(|s| Some(s.to_owned()))
@@ -316,10 +317,11 @@ impl SmsProvider for SmsGate {
         STATE_BATCH
     }
 
-    /// One call per message, up to the first that fails: a phone that does
-    /// not answer is not asked twenty times. Not answering here is no reason
-    /// to skip the phone for sending, so the safeguards are left alone; while
-    /// they skip it, it is not asked either.
+    /// One call per message. One the phone has no usable answer about is left
+    /// out and the next is asked about; a phone that does not answer at all,
+    /// or refuses us, is not asked twenty times. Not answering here is no
+    /// reason to skip the phone for sending, so the safeguards are left
+    /// alone; while they skip it, it is not asked either.
     async fn reports(&self, ids: &[String]) -> Result<Vec<Report>, CapabilityError> {
         let cooling = self.health().cooldown_until;
         if cooling.is_some_and(|t| Instant::now() < t) {
@@ -328,12 +330,19 @@ impl SmsProvider for SmsGate {
             ));
         }
         let mut out = Vec::new();
+        let mut failed = None;
         for id in ids {
             let (state, code) = match self.delivery_state(id).await {
                 Ok(Some(s)) => (delivery(&s), s),
                 Ok(None) => (Delivery::Unknown, "404".to_owned()),
-                Err(e) if out.is_empty() => return Err(e),
-                Err(_) => break,
+                Err(e) => {
+                    let answered = matches!(e, CapabilityError::Other(_));
+                    failed = Some(e);
+                    if answered {
+                        continue;
+                    }
+                    break;
+                }
             };
             out.push(Report {
                 id: id.clone(),
@@ -341,7 +350,10 @@ impl SmsProvider for SmsGate {
                 code,
             });
         }
-        Ok(out)
+        match failed {
+            Some(e) if out.is_empty() => Err(e),
+            _ => Ok(out),
+        }
     }
 }
 

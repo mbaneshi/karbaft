@@ -16,7 +16,7 @@
 //! Delivery is at-least-once: a send that the provider accepted but whose
 //! answer was lost (timeout), or whose `sent` update didn't land, is retried.
 
-use crate::capability::{Accepted, Capabilities, CapabilityError, Delivery, Report};
+use crate::capability::{Accepted, Capabilities, CapabilityError, Delivery, Report, SmsProvider};
 use crate::clock::{Clock, to_db};
 use crate::command::{Autonomy, Command, CommandError, FieldErrors};
 use crate::ctx::Ctx;
@@ -27,7 +27,8 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use sqlx::{SqliteConnection, SqlitePool};
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
+use std::sync::Arc;
 
 /// Channels the outbox can deliver, and the capability each one needs.
 const CHANNELS: &[(&str, &str)] = &[("bale", "messenger"), ("sms", "sms")];
@@ -225,7 +226,9 @@ const ASK_EVERY_MINUTES: (i64, i64) = (5, 60);
 /// Asks each provider that can tell about the messages it took and has not
 /// settled, one call per provider; past [`ASK_HOURS`] a message still open is
 /// `unknown`. Returns (asked, settled). A provider that does not answer is
-/// asked again at the next turn, not at the next run.
+/// asked again at the next turn, not at the next run; messages of one turn
+/// come in a new order each time, so one that a provider stops at does not
+/// keep the same ones behind it.
 pub async fn ask_due(
     pool: &SqlitePool,
     caps: &Capabilities,
@@ -241,46 +244,79 @@ pub async fn ask_due(
     .execute(pool)
     .await?
     .rows_affected();
-    for p in caps.sms().reporting() {
+    let sms = caps.sms();
+    let mut kinds: BTreeMap<&str, Vec<&Arc<dyn SmsProvider>>> = BTreeMap::new();
+    for p in sms.reporting() {
+        kinds.entry(p.id()).or_default().push(p);
+    }
+    for (kind, providers) in kinds {
+        let batch = providers.iter().map(|p| p.report_batch()).min();
         let ids: Vec<String> = sqlx::query_scalar(
             "SELECT provider_id FROM outbox
              WHERE delivery = 'awaiting' AND provider = ?1 AND sent_at <= ?2
                AND (delivery_asked_at IS NULL OR delivery_asked_at <= ?3
                     OR (sent_at > ?4 AND delivery_asked_at <= ?5))
-             ORDER BY delivery_asked_at, sent_at LIMIT ?6",
+             ORDER BY delivery_asked_at, random() LIMIT ?6",
         )
-        .bind(p.id())
+        .bind(kind)
         .bind(ago(Duration::seconds(ASK_AFTER_SECS)))
         .bind(ago(Duration::minutes(ASK_EVERY_MINUTES.1)))
         .bind(ago(Duration::hours(1)))
         .bind(ago(Duration::minutes(ASK_EVERY_MINUTES.0)))
-        .bind(p.report_batch() as i64)
+        .bind(batch.unwrap_or(0) as i64)
         .fetch_all(pool)
         .await?;
         if ids.is_empty() {
             continue;
         }
         asked += ids.len();
-        let answer = p.reports(&ids).await;
+        let reports = ask_kind(&providers, &ids).await;
         let mut tx = pool.begin_with("BEGIN IMMEDIATE").await?;
         sqlx::query(
             "UPDATE outbox SET delivery_asked_at = ?1 WHERE delivery = 'awaiting' AND provider = ?2
                AND provider_id IN (SELECT value FROM json_each(?3))",
         )
         .bind(to_db(clock.now()))
-        .bind(p.id())
+        .bind(kind)
         .bind(serde_json::to_string(&ids)?)
         .execute(&mut *tx)
         .await?;
-        match answer {
-            Ok(reports) => settled += record_reports(&mut tx, p.id(), &reports).await?,
-            Err(e) => {
-                tracing::warn!(provider = p.id(), error = %e, "no answer about sent messages");
-            }
-        }
+        settled += record_reports(&mut tx, kind, &reports).await?;
         tx.commit().await?;
     }
     Ok((asked, settled))
+}
+
+/// What the providers of one kind say about these messages. A row names the
+/// kind that took it, not which of two phones: each is asked about what those
+/// before it do not know, and `Unknown` stands only when all of them say it.
+async fn ask_kind(providers: &[&Arc<dyn SmsProvider>], ids: &[String]) -> Vec<Report> {
+    let mut open = ids.to_vec();
+    let mut said = Vec::new();
+    let mut unknown: Option<HashMap<String, Report>> = None;
+    for p in providers {
+        if open.is_empty() {
+            break;
+        }
+        let reports = p.reports(&open).await.unwrap_or_else(|e| {
+            tracing::warn!(provider = p.id(), error = %e, "no answer about sent messages");
+            Vec::new()
+        });
+        let (not_known, known): (Vec<_>, Vec<_>) =
+            (reports.into_iter()).partition(|r| r.state == Delivery::Unknown);
+        open.retain(|id| known.iter().all(|r| r.id != *id));
+        said.extend(known);
+        let not_known = not_known.into_iter().map(|r| (r.id.clone(), r));
+        unknown = Some(match unknown {
+            None => not_known.collect(),
+            Some(before) => not_known
+                .filter(|(id, _)| before.contains_key(id))
+                .collect(),
+        });
+    }
+    let mut unknown = unknown.unwrap_or_default();
+    said.extend(open.iter().filter_map(|id| unknown.remove(id)));
+    said
 }
 
 /// Writes what `provider` said about messages it took: the one place that

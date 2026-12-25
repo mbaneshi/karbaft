@@ -62,7 +62,7 @@ export const SHOP = {
 		unpublished: '«Published» is off.',
 		inactive: '«Active» is off.',
 		category: 'Its category is not published.',
-		outOfStock: 'Buyers see it, but it is out of stock and cannot be bought.',
+		outOfStock: 'But it is out of stock and cannot be bought.',
 		show: 'Show to buyers',
 		saveShow: 'Save and show to buyers',
 		showCategory: 'Publish the category',

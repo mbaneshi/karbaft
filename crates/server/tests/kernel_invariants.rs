@@ -14,12 +14,13 @@
 //! covered automatically, or fails here until it has a fixture.
 
 use async_trait::async_trait;
+use karb_core::clock::to_db;
 use karb_core::{
     auth::{self, Actor, ActorKind},
     capability::{
-        AiProvider, AiRequest, AiResponse, Capabilities, CapabilityError, FakeAi, FakeMessenger,
-        FakePayments, FakeSms, Inquiry, MessengerProvider, PaymentError, PaymentProvider,
-        PaymentStart, SmsProvider, Update, Verified,
+        AiProvider, AiRequest, AiResponse, Capabilities, CapabilityError, Delivery, FakeAi,
+        FakeMessenger, FakePayments, FakeSms, Inquiry, MessengerProvider, PaymentError,
+        PaymentProvider, PaymentStart, Report, SmsProvider, Update, Verified,
     },
     changeset::Op,
     config::Config,
@@ -3267,6 +3268,64 @@ async fn k2_outbox_delivery_never_changes_business_state() {
         .await
         .unwrap();
     assert_eq!(statuses, ["sent", "failed"]);
+}
+
+/// Takes every text and says of each that it arrived.
+struct Arrives;
+
+#[async_trait]
+impl SmsProvider for Arrives {
+    fn id(&self) -> &'static str {
+        "arrives"
+    }
+    async fn send(&self, _: &str, _: &str) -> Result<String, CapabilityError> {
+        Ok("a1".into())
+    }
+    fn report_batch(&self) -> usize {
+        20
+    }
+    async fn reports(&self, ids: &[String]) -> Result<Vec<Report>, CapabilityError> {
+        let arrived = |id: &String| Report {
+            id: id.clone(),
+            state: Delivery::Delivered,
+            code: "10".into(),
+        };
+        Ok(ids.iter().map(arrived).collect())
+    }
+}
+
+/// K2: a provider's answer about a sent text (`outbox.delivery`).
+#[tokio::test]
+async fn k2_what_became_of_a_text_never_changes_business_state() {
+    let w = world().await;
+    let caps = Capabilities::default().with_sms(Arc::new(Arrives));
+    let clock = w.state.clock.as_ref();
+    let mut tx = w.state.pool.begin_with("BEGIN IMMEDIATE").await.unwrap();
+    let id = outbox::enqueue(&mut tx, &w.owner, "sms", "09121234567", "یادآوری")
+        .await
+        .unwrap();
+    tx.commit().await.unwrap();
+    outbox::run_due(&w.state.pool, &caps, clock, 10)
+        .await
+        .unwrap();
+    // Taken long enough ago to be asked about.
+    sqlx::query("UPDATE outbox SET sent_at = ? WHERE id = ?")
+        .bind(to_db(clock.now() - chrono::Duration::hours(2)))
+        .bind(&id)
+        .execute(&w.state.pool)
+        .await
+        .unwrap();
+    let changed = infra_changes(&w, || async {
+        outbox::ask_due(&w.state.pool, &caps, clock).await.unwrap();
+    })
+    .await;
+    assert_infrastructure_only("asking about sent texts", &changed, "outbox");
+    let delivery: String = sqlx::query_scalar("SELECT delivery FROM outbox WHERE id = ?")
+        .bind(&id)
+        .fetch_one(&w.state.pool)
+        .await
+        .unwrap();
+    assert_eq!(delivery, "delivered");
 }
 
 /// K2: the readiness heartbeat and the analytics flush.
