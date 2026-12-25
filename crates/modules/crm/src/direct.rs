@@ -13,7 +13,7 @@
 //! together with the drafts, so both ways of sending share one cap.
 
 use crate::outreach::{check_day, other, queued_body, quiet};
-use crate::said_no::closed;
+use crate::said_no::{closed, number_keys};
 use crate::{Channel, OutreachSettings, load_settings};
 use chrono::{DateTime, Utc};
 use karb_core::sdk::{CommandError, Ctx, SqliteConnection, mobile_in, outbox, sqlx};
@@ -110,4 +110,141 @@ pub(crate) async fn limits(
         return Err("quiet_hours");
     }
     check_day(settings, conn, now).await
+}
+
+/// What the channels module needs to know about one contact before it writes
+/// to them.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ContactFlags {
+    pub phone: Option<String>,
+    pub bale_id: Option<String>,
+    pub do_not_contact: bool,
+    pub offers_ok: bool,
+}
+
+/// The id of the one contact whose phone field holds `phone`, whatever the
+/// spelling of either (the number keys of the do-not-contact rule). `None`
+/// for no match or for several: a number two records share names nobody.
+pub async fn contact_by_phone(
+    conn: &mut SqliteConnection,
+    phone: &str,
+) -> Result<Option<String>, CommandError> {
+    let asked = number_keys(phone);
+    if asked.is_empty() {
+        return Ok(None);
+    }
+    let rows: Vec<(String, String)> = sqlx::query_as(
+        "SELECT id, CAST(json_extract(data, '$.phone') AS TEXT)
+         FROM crm_crm_contact
+         WHERE json_extract(data, '$.phone') IS NOT NULL",
+    )
+    .fetch_all(conn)
+    .await
+    .map_err(other)?;
+    Ok(only(
+        rows.into_iter()
+            .filter(|(_, p)| number_keys(p).iter().any(|k| asked.contains(k)))
+            .map(|(id, _)| id),
+    ))
+}
+
+/// The id of the one contact with this Bale chat id; `None` for none or
+/// several.
+pub async fn contact_by_bale_id(
+    conn: &mut SqliteConnection,
+    chat_id: &str,
+) -> Result<Option<String>, CommandError> {
+    let chat_id = chat_id.trim();
+    if chat_id.is_empty() {
+        return Ok(None);
+    }
+    let rows: Vec<(String,)> = sqlx::query_as(
+        "SELECT id FROM crm_crm_contact
+         WHERE CAST(json_extract(data, '$.bale_id') AS TEXT) = ? LIMIT 2",
+    )
+    .bind(chat_id)
+    .fetch_all(conn)
+    .await
+    .map_err(other)?;
+    Ok(only(rows.into_iter().map(|(id,)| id)))
+}
+
+fn only(mut ids: impl Iterator<Item = String>) -> Option<String> {
+    let first = ids.next()?;
+    ids.next().is_none().then_some(first)
+}
+
+/// The contact's addresses and flags, or `None` when it is gone.
+pub async fn contact_flags(
+    conn: &mut SqliteConnection,
+    contact_id: &str,
+) -> Result<Option<ContactFlags>, CommandError> {
+    type Row = (Option<String>, Option<String>, Option<i64>, Option<i64>);
+    let row: Option<Row> = sqlx::query_as(
+        "SELECT CAST(json_extract(data, '$.phone') AS TEXT),
+                CAST(json_extract(data, '$.bale_id') AS TEXT),
+                json_extract(data, '$.do_not_contact') = 1,
+                json_extract(data, '$.offers_ok') = 1
+         FROM crm_crm_contact WHERE id = ?",
+    )
+    .bind(contact_id)
+    .fetch_optional(conn)
+    .await
+    .map_err(other)?;
+    Ok(row.map(|(phone, bale_id, no, offers)| ContactFlags {
+        phone: phone.filter(|p| !p.trim().is_empty()),
+        bale_id: bale_id.filter(|b| !b.trim().is_empty()),
+        do_not_contact: no == Some(1),
+        offers_ok: offers == Some(1),
+    }))
+}
+
+/// A Bale message to a contact's chat, under the same rules as an SMS: the
+/// contact or its business closed (`do_not_contact`), the body's length,
+/// quiet hours, the daily cap. No opt-out line: the person can block the
+/// bot. Queued and counted on the caller's write transaction; returns the
+/// outbox id or the refusal code. Whether the chat has started with this
+/// site's bot is the caller's rule.
+pub async fn send_bale(
+    conn: &mut SqliteConnection,
+    ctx: &Ctx,
+    source: &str,
+    contact_id: &str,
+    chat_id: &str,
+    body: &str,
+) -> Result<Result<String, &'static str>, CommandError> {
+    let settings = load_settings(conn).await?;
+    let own_no = match contact_flags(conn, contact_id).await? {
+        Some(flags) => flags.do_not_contact,
+        None => return Ok(Err("contact_gone")),
+    };
+    if own_no || contact_closed(conn, contact_id).await? {
+        return Ok(Err("do_not_contact"));
+    }
+    if body.chars().count() > MAX_SMS_CHARS {
+        return Ok(Err("body_too_long"));
+    }
+    if let Err(code) = limits(conn, &settings, ctx.clock.now()).await {
+        return Ok(Err(code));
+    }
+    Ok(Ok(queue(conn, ctx, source, "bale", chat_id, body).await?))
+}
+
+/// Whether the contact's business is closed to contact.
+async fn contact_closed(
+    conn: &mut SqliteConnection,
+    contact_id: &str,
+) -> Result<bool, CommandError> {
+    let business: Option<(Option<String>,)> = sqlx::query_as(
+        "SELECT CAST(json_extract(data, '$.business') AS TEXT)
+         FROM crm_crm_contact WHERE id = ?",
+    )
+    .bind(contact_id)
+    .fetch_optional(&mut *conn)
+    .await
+    .map_err(other)?;
+    let Some((Some(business),)) = business else {
+        return Ok(false);
+    };
+    Ok(closed(conn).await?.businesses.contains(&business))
 }
