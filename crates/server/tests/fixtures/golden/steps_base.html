@@ -159,7 +159,10 @@ form.lead .consent .field-error { grid-column: 1 / -1; }
 .hp { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .post-list { list-style: none; padding: 0; }
 .post-list li { margin-bottom: var(--space-gap-stack); }
-.prose table { border-collapse: collapse; }
+/* On a narrow screen a long word breaks, and a wide table or code scrolls in its own frame instead of the page. */
+.prose { overflow-wrap: break-word; }
+.prose pre { overflow-x: auto; }
+.prose table { display: block; inline-size: fit-content; max-inline-size: 100%; overflow-x: auto; border-collapse: collapse; }
 .prose th, .prose td { border: 1px solid var(--color-border-strong); padding: 0.3rem 0.6rem; }
 .notice { display: flex; gap: var(--space-gap-inline); align-items: center; padding: var(--space-inset-card); border-radius: var(--radius-card); background: var(--color-surface-raised); border: 1px solid var(--color-border-default); }
 .plan { display: flex; flex-direction: column; gap: var(--space-gap-inline); }
@@ -455,7 +458,10 @@ form.lead .consent .field-error { grid-column: 1 / -1; }
 .hp { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .post-list { list-style: none; padding: 0; }
 .post-list li { margin-bottom: var(--space-gap-stack); }
-.prose table { border-collapse: collapse; }
+/* On a narrow screen a long word breaks, and a wide table or code scrolls in its own frame instead of the page. */
+.prose { overflow-wrap: break-word; }
+.prose pre { overflow-x: auto; }
+.prose table { display: block; inline-size: fit-content; max-inline-size: 100%; overflow-x: auto; border-collapse: collapse; }
 .prose th, .prose td { border: 1px solid var(--color-border-strong); padding: 0.3rem 0.6rem; }
 .notice { display: flex; gap: var(--space-gap-inline); align-items: center; padding: var(--space-inset-card); border-radius: var(--radius-card); background: var(--color-surface-raised); border: 1px solid var(--color-border-default); }
 .plan { display: flex; flex-direction: column; gap: var(--space-gap-inline); }
@@ -752,7 +758,10 @@ form.lead .consent .field-error { grid-column: 1 / -1; }
 .hp { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .post-list { list-style: none; padding: 0; }
 .post-list li { margin-bottom: var(--space-gap-stack); }
-.prose table { border-collapse: collapse; }
+/* On a narrow screen a long word breaks, and a wide table or code scrolls in its own frame instead of the page. */
+.prose { overflow-wrap: break-word; }
+.prose pre { overflow-x: auto; }
+.prose table { display: block; inline-size: fit-content; max-inline-size: 100%; overflow-x: auto; border-collapse: collapse; }
 .prose th, .prose td { border: 1px solid var(--color-border-strong); padding: 0.3rem 0.6rem; }
 .notice { display: flex; gap: var(--space-gap-inline); align-items: center; padding: var(--space-inset-card); border-radius: var(--radius-card); background: var(--color-surface-raised); border: 1px solid var(--color-border-default); }
 .plan { display: flex; flex-direction: column; gap: var(--space-gap-inline); }
