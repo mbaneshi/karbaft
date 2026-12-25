@@ -1,5 +1,6 @@
 import { bilingual } from '$lib/i18n';
 import { MCP as EN_MCP, MCP_ERRORS as EN_MCP_ERRORS } from './en/mcp';
+import { MCP as PT_MCP, MCP_ERRORS as PT_MCP_ERRORS } from './pt/mcp';
 
 /** Copy for the access keys of outside assistants (the MCP door, #459). */
 export const MCP = bilingual({
@@ -53,7 +54,7 @@ export const MCP = bilingual({
 	waits: 'با تأیید شما',
 	apiHowTo: 'کلید را در سرآیند «Authorization: Bearer <کلید>» بفرستید. شرح کامل درخواست‌ها در همین نشانی است.',
 	kind: 'برای برنامه'
-}, EN_MCP);
+}, EN_MCP, PT_MCP);
 
 /** Persian copy for a refused key, by error code. */
 export const MCP_ERRORS: Record<string, string> = bilingual({
@@ -62,4 +63,4 @@ export const MCP_ERRORS: Record<string, string> = bilingual({
 	'mcp.api_unpublished': 'این بخش هیچ‌وقت منتشر نمی‌شود، مثل فهرست مشتریان؛ برای خواندنش تیک «این کلید چیزهای منتشرنشده را هم بخواند» را بزنید.',
 	'mcp.api': 'کارهای انتخاب‌شده درست نیستند.',
 	length: 'نام باید ۱ تا ۶۰ نویسه باشد.'
-}, EN_MCP_ERRORS);
+}, EN_MCP_ERRORS, PT_MCP_ERRORS);

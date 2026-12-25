@@ -1,5 +1,6 @@
 import { bilingual } from '$lib/i18n';
 import { WALLET as EN_WALLET } from './messages/en/wallet';
+import { WALLET as PT_WALLET } from './messages/pt/wallet';
 import { MAX_TOPUP_RIAL, MIN_TOPUP_RIAL } from './walletLimits';
 
 /** The smallest and largest top-up the server accepts, in rial. */
@@ -28,4 +29,4 @@ export const WALLET = bilingual({
 		pending: 'نتیجه‌ی پرداخت هنوز روشن نیست؛ چند دقیقه‌ی دیگر خودکار بررسی می‌شود.',
 		unknown: 'این پرداخت شناخته نشد.'
 	} as Record<string, string>
-}, EN_WALLET);
+}, EN_WALLET, PT_WALLET);

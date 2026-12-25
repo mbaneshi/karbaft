@@ -1,5 +1,6 @@
 import { bilingual } from '../i18n';
 import * as EN_LESSONS from '../messages/en/lessons';
+import * as PT_LESSONS from '../messages/pt/lessons';
 import type { Lesson } from './types';
 
 export const ai: Lesson = bilingual<Lesson>({
@@ -32,4 +33,4 @@ export const ai: Lesson = bilingual<Lesson>({
 		{ term: 'پیشنهاد', meaning: 'تغییری که دستیار در سایت می‌خواهد بدهد و منتظر تأیید شماست.' }
 	],
 	screen: { href: '/settings/brain', label: 'اطلاعات کسب‌وکار' }
-}, EN_LESSONS.ai);
+}, EN_LESSONS.ai, PT_LESSONS.ai);

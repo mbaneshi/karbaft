@@ -1,5 +1,6 @@
 import { bilingual } from '../i18n';
 import * as EN_LESSONS from '../messages/en/lessons';
+import * as PT_LESSONS from '../messages/pt/lessons';
 import { ltr, type Lesson } from './types';
 
 export const domain: Lesson = bilingual<Lesson>({
@@ -21,4 +22,4 @@ export const domain: Lesson = bilingual<Lesson>({
 		{ term: ltr('.ir'), meaning: 'پایان نشانی سایت‌های ایرانی؛ این دامنه‌ها را ایرنیک ثبت می‌کند.' },
 		{ term: 'تمدید', meaning: 'پرداخت دوبارهٔ اجارهٔ دامنه پیش از تمام‌شدن مدتش.' }
 	]
-}, EN_LESSONS.domain);
+}, EN_LESSONS.domain, PT_LESSONS.domain);

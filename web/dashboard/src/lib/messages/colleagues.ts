@@ -1,5 +1,6 @@
 import { bilingual } from '$lib/i18n';
 import { COLLEAGUES as EN_COLLEAGUES } from './en/colleagues';
+import { COLLEAGUES as PT_COLLEAGUES } from './pt/colleagues';
 
 /** Copy for «همکاران»: who works in the dashboard, and what each may see. */
 export const COLLEAGUES = bilingual(
@@ -79,5 +80,6 @@ export const COLLEAGUES = bilingual(
 		smsNewHint: 'خالی بگذارید تا پیامکی فرستاده نشود.',
 		stopBale: 'دیگر به این گفتگوی بله فرستاده نشود'
 	},
-	EN_COLLEAGUES
+	EN_COLLEAGUES,
+	PT_COLLEAGUES
 );

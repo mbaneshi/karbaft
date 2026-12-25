@@ -1,5 +1,6 @@
 import { bilingual } from '../i18n';
 import * as EN_LESSONS from '../messages/en/lessons';
+import * as PT_LESSONS from '../messages/pt/lessons';
 import type { Lesson } from './types';
 
 export const website: Lesson = bilingual<Lesson>({
@@ -22,4 +23,4 @@ export const website: Lesson = bilingual<Lesson>({
 		{ term: 'مرورگر', meaning: 'برنامه‌ای که بازدیدکننده با آن سایت را باز می‌کند.' }
 	],
 	screen: { href: '/settings/site', label: 'تنظیمات سایت' }
-}, EN_LESSONS.website);
+}, EN_LESSONS.website, PT_LESSONS.website);

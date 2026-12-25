@@ -1,5 +1,6 @@
 import { bilingual } from '../i18n';
 import * as EN_LESSONS from '../messages/en/lessons';
+import * as PT_LESSONS from '../messages/pt/lessons';
 import type { Lesson } from './types';
 
 export const sms: Lesson = bilingual<Lesson>({
@@ -28,4 +29,4 @@ export const sms: Lesson = bilingual<Lesson>({
 		{ term: 'کد ورود', meaning: 'چند رقمی که با پیامک می‌آید تا معلوم شود گوشی مال خود مشتری است.' }
 	],
 	screen: { href: '/settings/notify', label: 'اعلان‌ها' }
-}, EN_LESSONS.sms);
+}, EN_LESSONS.sms, PT_LESSONS.sms);
