@@ -76,8 +76,8 @@ impl Entity for Thread {
         guard::consume(tx, Self::TYPE).await
     }
 
-    async fn on_deleted(tx: &mut SqliteConnection, _ctx: &Ctx, _id: &str) -> anyhow::Result<()> {
-        guard::consume(tx, Self::TYPE).await
+    async fn on_deleted(tx: &mut SqliteConnection, ctx: &Ctx, _id: &str) -> anyhow::Result<()> {
+        guard::consume_delete(tx, ctx, Self::TYPE).await
     }
 }
 
@@ -150,7 +150,7 @@ impl Entity for Message {
         guard::consume(tx, Self::TYPE).await
     }
 
-    async fn on_deleted(tx: &mut SqliteConnection, _ctx: &Ctx, _id: &str) -> anyhow::Result<()> {
-        guard::consume(tx, Self::TYPE).await
+    async fn on_deleted(tx: &mut SqliteConnection, ctx: &Ctx, _id: &str) -> anyhow::Result<()> {
+        guard::consume_delete(tx, ctx, Self::TYPE).await
     }
 }

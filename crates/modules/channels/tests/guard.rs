@@ -1,3 +1,4 @@
+use karb_core::sdk::sqlx;
 use karb_core::sdk::testkit::TestSite;
 use karb_module_channels::testing::{
     ChannelsForTests, SEALED_WRITE, sealed_create, sealed_delete, sealed_update,
@@ -105,4 +106,33 @@ async fn generic_delete_of_a_message_is_refused() {
         "{err:?}"
     );
     assert!(s.get("channels_message", &m).await.is_some());
+}
+
+#[tokio::test]
+async fn the_retention_sweep_purges_old_channels_rows() {
+    let s = site().await;
+    let (t, m) = seeded(&s).await;
+    // Age both rows past the 180 days (the sweep runs on the real clock).
+    for table in [
+        s.def("channels_thread").table.clone(),
+        s.def("channels_message").table.clone(),
+    ] {
+        sqlx::query(sqlx::AssertSqlSafe(format!(
+            "UPDATE {table} SET created_at = '2000-01-01T00:00:00.000Z'"
+        )))
+        .execute(s.pool())
+        .await
+        .unwrap();
+    }
+    let defs = vec![s.def("channels_thread"), s.def("channels_message")];
+    let report = karb_core::retention::sweep(
+        s.pool(),
+        &defs,
+        std::sync::Arc::new(karb_core::clock::SystemClock),
+    )
+    .await
+    .expect("the sweep is not aborted by the guard");
+    assert_eq!(report.purged, 2);
+    assert!(s.get("channels_thread", &t).await.is_none());
+    assert!(s.get("channels_message", &m).await.is_none());
 }

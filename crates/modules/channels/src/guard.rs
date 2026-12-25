@@ -6,7 +6,7 @@
 //! reach the hooks with no seal, are refused. A seal lives and dies inside one
 //! transaction; [`check_consumed`] fails the command if a write left one.
 
-use karb_core::sdk::{CommandError, SqliteConnection, anyhow, sqlx};
+use karb_core::sdk::{ActorKind, CommandError, Ctx, SqliteConnection, anyhow, sqlx};
 
 pub(crate) const SETUP: &str = "
     CREATE TABLE IF NOT EXISTS channels_seal (kind TEXT NOT NULL);
@@ -35,6 +35,24 @@ pub(crate) async fn check_consumed(tx: &mut SqliteConnection) -> Result<(), Comm
         )));
     }
     Ok(())
+}
+
+/// True for the kernel's retention sweep (system actor, cause `retention`),
+/// the only unsealed delete let through: it purges rows past their days.
+pub(crate) fn retention_sweep(ctx: &Ctx) -> bool {
+    ctx.actor.kind == ActorKind::System && ctx.cause.as_deref() == Some("retention")
+}
+
+/// The delete hooks' side: the retention sweep passes, anything else needs a seal.
+pub(crate) async fn consume_delete(
+    tx: &mut SqliteConnection,
+    ctx: &Ctx,
+    kind: &str,
+) -> anyhow::Result<()> {
+    if retention_sweep(ctx) {
+        return Ok(());
+    }
+    consume(tx, kind).await
 }
 
 /// The entity hooks' side: takes the seal of `kind`, or refuses the write.
