@@ -3,6 +3,7 @@
 
 mod guard;
 mod records;
+mod send;
 #[doc(hidden)]
 pub mod testing;
 
@@ -20,5 +21,6 @@ impl Module for Channels {
         m.setup(guard::SETUP);
         m.entity::<Thread>();
         m.entity::<Message>();
+        m.command_with(|db| send::Send { db });
     }
 }
