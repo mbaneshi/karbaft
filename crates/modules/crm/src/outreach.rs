@@ -14,7 +14,7 @@ use crate::prospect::{finding_refusal, finding_site};
 use crate::said_no::business_said_no;
 use crate::{
     Activity, Business, Channel, Contact, DraftState, Opportunity, OutreachChannel, OutreachDraft,
-    OutreachSettings, load_settings,
+    OutreachSettings, load_settings, stored_settings,
 };
 use chrono::{DateTime, Duration, NaiveDate, TimeZone, Timelike, Utc};
 use chrono_tz::Tz;
@@ -1286,7 +1286,7 @@ impl Command for SetOutreachSettings {
                 .await
                 .map_err(other)?;
         // The stored settings (defaults filled in) with the input over them.
-        let mut data = serde_json::to_value(load_settings(tx.conn()).await?).map_err(other)?;
+        let mut data = serde_json::to_value(stored_settings(tx.conn()).await?).map_err(other)?;
         if let Value::Object(patch) = serde_json::to_value(&input).map_err(other)? {
             for (k, v) in patch {
                 data[k] = v;
@@ -1303,7 +1303,7 @@ impl Command for SetOutreachSettings {
             }
         }
         seal.done(tx.conn()).await?;
-        let stored = load_settings(tx.conn()).await?;
+        let stored = stored_settings(tx.conn()).await?;
         tx.commit().await?;
         Ok(serde_json::to_value(stored).map_err(other)?)
     }

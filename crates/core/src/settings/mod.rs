@@ -218,6 +218,37 @@ pub async fn country_in(conn: &mut SqliteConnection) -> anyhow::Result<Country> 
     })
 }
 
+/// The config's `timezone`, copied into the database at start like the
+/// country. No row means Tehran, the config's own default.
+pub async fn store_zone(pool: &SqlitePool, zone: chrono_tz::Tz) -> anyhow::Result<()> {
+    if zone == chrono_tz::Asia::Tehran {
+        sqlx::query(r#"DELETE FROM settings WHERE "group" = 'timezone'"#)
+            .execute(pool)
+            .await?;
+        return Ok(());
+    }
+    sqlx::query(
+        r#"INSERT INTO settings ("group", value, version) VALUES ('timezone', ?, 1)
+           ON CONFLICT("group") DO UPDATE SET value = excluded.value"#,
+    )
+    .bind(serde_json::json!({"name": zone.name()}).to_string())
+    .execute(pool)
+    .await?;
+    Ok(())
+}
+
+/// The site's time zone: what a record that names none of its own is read in.
+pub async fn zone_in(conn: &mut SqliteConnection) -> anyhow::Result<chrono_tz::Tz> {
+    let row: Option<String> = sqlx::query_scalar(
+        r#"SELECT json_extract(value, '$.name') FROM settings WHERE "group" = 'timezone'"#,
+    )
+    .fetch_optional(&mut *conn)
+    .await?;
+    Ok(row
+        .and_then(|z| z.parse().ok())
+        .unwrap_or(chrono_tz::Asia::Tehran))
+}
+
 /// [`local_mobile`] under the site's country.
 pub async fn mobile_in(conn: &mut SqliteConnection, s: &str) -> anyhow::Result<Option<String>> {
     Ok(local_mobile(s, country_in(conn).await?))

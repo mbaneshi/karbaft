@@ -220,6 +220,11 @@ async fn a_reminder_is_sent_to_who_owes_once_a_week_and_not_at_night() {
     let night = "2027-01-05T18:00:00Z".parse().unwrap();
     let out = st.s.run_at(st.s.owner(), send, remind(0), night).await;
     assert_eq!(code(out), "night");
+    // 21:30 in Tehran is 18:00 in Lisbon: the hours are the site's.
+    st.s.set_zone(chrono_tz::Europe::Lisbon).await;
+    let late = "2027-01-05T21:30:00Z".parse().unwrap();
+    let out = st.s.run_at(st.s.owner(), send, remind(0), late).await;
+    assert_eq!(code(out), "night");
     let out = st.s.run_at(&st.s.agent(), send, remind(0), noon()).await;
     assert!(matches!(out, Err(CommandError::NeedsApproval)), "{out:?}");
 
