@@ -87,7 +87,7 @@ a { color: var(--color-text-brand); }
 .brand-logo { inline-size: auto; max-inline-size: 8rem; border-radius: 0; object-fit: contain; }
 .mode-switch[hidden] { display: none; }
 .site-nav .mode-switch, .site-nav .mode-switch:hover { inline-size: var(--size-touch); block-size: var(--size-touch); margin-block: 0.25rem; padding: 0; border-radius: var(--radius-pill); margin-inline-start: auto; background: transparent; color: var(--color-text-default); border-color: var(--color-border-strong); box-shadow: none; transform: none; }
-.site-nav .nav-cta + .mode-switch, .site-nav-centered .mode-switch { margin-inline-start: 0; }
+.site-nav .nav-cta ~ .mode-switch, .site-nav-centered .mode-switch { margin-inline-start: 0; }
 .mode-switch > span { display: inline-flex; }
 .mode-switch[aria-pressed="true"] .to-dark, .mode-switch:not([aria-pressed="true"]) .to-light { display: none; }
 main { flex: 1 0 auto; inline-size: 100%; max-width: 56rem; margin: 0 auto; padding: var(--space-inset-page) var(--space-inset-card); }
