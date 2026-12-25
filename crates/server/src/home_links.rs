@@ -140,7 +140,7 @@ impl Hidden {
         tx: &mut SqliteConnection,
     ) -> anyhow::Result<()> {
         let (_, ready) = crate::language::available(state).await;
-        for code in ["ar", "en"] {
+        for code in ["ar", "en", "pt"] {
             let Some(lang) = crate::language::parse(code) else {
                 continue;
             };

@@ -281,7 +281,7 @@ export const REQUESTS = {
 			host: 'Write the domain like example.ir; enter a Persian name in its xn-- form.',
 			taken: 'Another site has this domain.',
 			has_domain: 'Go back to the old address first.',
-			own_zone: 'This name is one of Karbaft\'s own, not the business\'s domain.',
+			own_zone: 'This name is one of our own, not the business\'s domain.',
 			state: 'The site’s state does not allow this.'
 		} as Record<string, string>
 	},

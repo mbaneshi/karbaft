@@ -838,3 +838,31 @@ describe('a new service', () => {
 		expect(vi.mocked(api.createEntity).mock.lastCall?.[1]).toMatchObject({ needs_provider: true });
 	});
 });
+
+describe('a module that may be read and not changed', () => {
+	const ended = mods.map((m) => ({
+		...m,
+		enabled: false,
+		locked: { feature: 'module:notes', unit: 'feature:module:notes', trial_available: false, ended_at: '2026-12-20T08:00:00.000Z', readable: true }
+	}));
+
+	it('lists the rows with no way to add or edit', async () => {
+		vi.mocked(modulesApi.modules).mockResolvedValue(ended as never);
+		vi.mocked(api.listEntities).mockResolvedValue({ items: [{ id: '1', version: 1, data: { title: 'ردیف قدیمی' } }], next: null });
+		render(ListPage);
+		expect(await screen.findByText('ردیف قدیمی')).toBeInTheDocument();
+		expect(screen.queryByRole('button', { name: /ساخت|تازه|ویرایش/ })).toBeNull();
+	});
+
+	it('shows one record as text, with no form to save', async () => {
+		params.id = '1';
+		vi.mocked(modulesApi.modules).mockResolvedValue(ended as never);
+		vi.mocked(api.getEntity).mockResolvedValue({ id: '1', version: 1, data: { title: 'ردیف قدیمی' } });
+		render(EditPage);
+		expect(await screen.findByText('عنوان')).toBeInTheDocument();
+		expect(screen.getAllByText('ردیف قدیمی').length).toBeGreaterThan(0);
+		expect(screen.queryByRole('textbox')).toBeNull();
+		expect(screen.queryByRole('button', { name: /ذخیره|حذف/ })).toBeNull();
+		params.id = 'new';
+	});
+});

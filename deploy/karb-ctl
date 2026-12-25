@@ -84,7 +84,7 @@ FILES_KEEP=${FILES_KEEP-7}
 # Reads a database copy before it is restored.
 KARB_PYTHON=${KARB_PYTHON:-python3}
 # What a backup carries beside the database, under the data directory.
-FILE_DIRS="storage engine themes apps"
+FILE_DIRS="storage engine themes apps brand"
 # The tests run unprivileged against a temporary root.
 REQUIRE_ROOT=${REQUIRE_ROOT:-1}
 UNITS="karb@.service karb-backup@.service karb-backup@.timer karb-recover@.service"
@@ -495,7 +495,7 @@ check_archive() {
 	names=$(LC_ALL=C "$TAR" -tf "$tar") || die "$shown cannot be read; nothing was changed"
 	types=$(LC_ALL=C "$TAR" -tvf "$tar") || die "$shown cannot be read; nothing was changed"
 	[[ -n $names ]] || return 0
-	if grep -Evq '^(storage|engine|themes|apps)(/|$)' <<<"$names" ||
+	if grep -Evq "^(${FILE_DIRS// /|})(/|\$)" <<<"$names" ||
 		grep -Eq '(^|/)\.\.(/|$)' <<<"$names" || grep -q '^[^-d]' <<<"$types"; then
 		die "$shown holds a path or a link that a karb backup never does; nothing was changed (to restore the database alone, move that file away)"
 	fi
@@ -526,6 +526,9 @@ unpack_files() {
 swap_files() {
 	local stage=$1 dir=$2 stamp=$3 d
 	for d in $FILE_DIRS; do
+		# The brand says whose site this is. A backup from before brand folders
+		# holds none: the one in place stays.
+		if [[ $d == brand && ! -d $stage/$d ]]; then continue; fi
 		if [[ -e $dir/$d || -L $dir/$d ]]; then
 			mv "$dir/$d" "$dir/$d.before-$stamp" || return 1
 			say "previous $d/ kept as $dir/$d.before-$stamp"

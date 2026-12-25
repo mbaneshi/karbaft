@@ -4,6 +4,8 @@ import { describe, expect, it, vi } from 'vitest';
 vi.mock('$lib/api/commands', () => ({ runCommand: vi.fn() }));
 
 import { runCommand } from '$lib/api/commands';
+import { reachable } from '$lib/reachable';
+import { readOnlyContext } from '$lib/readOnly';
 import { CRM } from '../messages';
 import Page from './+page.svelte';
 
@@ -55,5 +57,18 @@ describe('service notice', () => {
 		expect(calls('crm.notice.send')[0][1]).toMatchObject({ body: 'سلام' + CRM.noticeNameToken, businesses: ['b1'], confirmed: 1 });
 		await fireEvent.click(screen.getByRole('button', { name: CRM.noticeStop }));
 		expect(calls('crm.notice.stop')[0][1]).toEqual({ key: 'k' });
+	});
+});
+
+describe('a notice screen that may only be read', () => {
+	it('has nothing to compose or send', async () => {
+		vi.mocked(runCommand).mockImplementation((async (name: string) =>
+			name === 'crm.notice.clients'
+				? { clients: [{ business: 'b1', name: 'کلینیک الف', category: '', channel: 'sms', why: null }], daily_cap: 20, sms_part_rial: 900 }
+				: { key: 'k', messages: [{ name: 'کلینیک ب', channel: 'sms', state: 'waiting', why: null }] }) as never);
+		render(Page, { context: readOnlyContext() });
+		await screen.findByText('کلینیک ب');
+		expect(screen.queryByRole('textbox')).toBeNull();
+		expect(reachable()).toEqual([CRM.noticeRefresh]);
 	});
 });

@@ -2,7 +2,9 @@
 //! appended as the kernel's turn did it, and one lock per conversation.
 
 use anyhow::Context as _;
+use karb_core::agent::conversation_with_views;
 use karb_core::capability::Message;
+use serde_json::Value;
 use sqlx::{SqliteConnection, SqlitePool};
 use std::collections::HashMap;
 use std::sync::{Arc, Weak};
@@ -42,6 +44,33 @@ pub(super) async fn read(
         .map(Some)
 }
 
+/// The latest view that still passes today's check among the messages of the
+/// conversation up to and with message `seq`.
+pub(super) async fn last_view(
+    pool: &SqlitePool,
+    owner: &str,
+    id: &str,
+    seq: i64,
+) -> anyhow::Result<Option<Value>> {
+    // Counted, not read: the messages themselves are read once, below, which
+    // also answers `None` for a conversation that is not `owner`'s. Both are
+    // in message order, so the first `seen` of them are the ones.
+    let seen: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*) FROM agent_message WHERE conversation_id = ? AND seq <= ?",
+    )
+    .bind(id)
+    .bind(seq)
+    .fetch_one(pool)
+    .await?;
+    let all = conversation_with_views(pool, owner, id).await?;
+    Ok(all
+        .unwrap_or_default()
+        .into_iter()
+        .take(usize::try_from(seen).unwrap_or(0))
+        .filter_map(|(_, view)| view)
+        .next_back())
+}
+
 /// The text of `owner`'s message `seq`; `None` when it is gone.
 pub(super) async fn content_at(
     pool: &SqlitePool,
@@ -67,12 +96,14 @@ pub(super) async fn content_at(
 }
 
 /// Appends `messages` to the conversation inside the caller's write
-/// transaction and returns the last one's number.
+/// transaction and returns the last one's number. `view`, the reply's checked
+/// tree, goes on that last message's row.
 pub(super) async fn append(
     tx: &mut SqliteConnection,
     owner: &str,
     conversation_id: &str,
     messages: &[Message],
+    view: Option<&Value>,
     now: &str,
 ) -> anyhow::Result<i64> {
     let mut seq: i64 = sqlx::query_scalar(
@@ -81,12 +112,13 @@ pub(super) async fn append(
     .bind(conversation_id)
     .fetch_one(&mut *tx)
     .await?;
+    let end = seq + i64::try_from(messages.len())?;
     for m in messages {
         seq += 1;
         let role = serde_json::to_value(m.role)?;
         sqlx::query(
-            "INSERT INTO agent_message (conversation_id, owner, seq, role, content, at)
-             VALUES (?, ?, ?, ?, ?, ?)",
+            "INSERT INTO agent_message (conversation_id, owner, seq, role, content, at, view)
+             VALUES (?, ?, ?, ?, ?, ?, ?)",
         )
         .bind(conversation_id)
         .bind(owner)
@@ -94,6 +126,7 @@ pub(super) async fn append(
         .bind(role.as_str().unwrap_or_default())
         .bind(serde_json::to_string(m)?)
         .bind(now)
+        .bind(view.filter(|_| seq == end).map(Value::to_string))
         .execute(&mut *tx)
         .await?;
     }

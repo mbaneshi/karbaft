@@ -974,8 +974,14 @@ const JOB_ONLY: &[&str] = &[
 ];
 
 /// The caller `cmd` is run as: the owner, or the job runner; at noon in Tehran
-/// for the one command that refuses the night.
+/// for the one command that refuses the night. The operator's grant of a paid
+/// module and its daily check run as the system, never as the owner.
 fn caller(w: &World, cmd: &str) -> Ctx {
+    match cmd {
+        "entitlement.grant" => return Ctx::system(Actor::job(&["entitlement:grant"])),
+        "entitlement.expire" => return Ctx::system(Actor::job(&["entitlement:system"])),
+        _ => {}
+    }
     if JOB_ONLY.contains(&cmd) {
         return Ctx {
             actor: Actor::job(&["content:record", "content:deliver"]),
@@ -2167,7 +2173,7 @@ async fn prepare(w: &World, name: &str) -> Value {
         }
         // #702: one queued message for the delivery pass to send.
         "outbox.send" => {
-            let mut tx = w.state.pool.begin().await.unwrap();
+            let mut tx = w.state.pool.begin_with("BEGIN IMMEDIATE").await.unwrap();
             outbox::enqueue(&mut tx, &w.owner, "bale", "777", "پیام")
                 .await
                 .unwrap();
@@ -2206,6 +2212,33 @@ async fn prepare(w: &World, name: &str) -> Value {
         }
         // #702: a hold taken 20 minutes ago, past its expiry, for the expiry
         // job (by id) and the hourly sweep (every expired hold).
+        "entitlement.purchase" => {
+            sell_probe(w).await;
+            let ctx = Ctx::system(Actor::system());
+            let wallet = karb_core::wallet::WalletCtx::new(&w.state.pool, &ctx);
+            karb_core::wallet::topup(&wallet, 1000, "k1-topup")
+                .await
+                .unwrap();
+            json!({"feature": "module:k1probe", "unit": "30d", "amount_rial": 100})
+        }
+        "entitlement.grant" => json!({"feature": "module:k1probe"}),
+        // One entitlement ending soon (the owner is told), one module on
+        // sale with none (switched off), one past its end (closed).
+        "entitlement.expire" => {
+            sell_probe(w).await;
+            let soon = karb_core::clock::to_db(w.state.clock.now() + chrono::Duration::days(1));
+            sqlx::query(
+                "INSERT INTO site_entitlement (feature, source, ref, starts_at, expires_at)
+                 VALUES ('module:k1probe', 'grant', 'k1', '2020-01-01T00:00:00.000Z', ?1),
+                        ('module:k1probe', 'grant', 'k1', '2020-01-01T00:00:00.000Z',
+                         '2020-02-01T00:00:00.000Z')",
+            )
+            .bind(soon)
+            .execute(&w.state.pool)
+            .await
+            .unwrap();
+            json!({})
+        }
         "wallet.hold.expire" | "wallet.hold.sweep" => {
             let past = Ctx {
                 clock: Arc::new(karb_core::clock::FixedClock(
@@ -2316,7 +2349,7 @@ async fn prepare(w: &World, name: &str) -> Value {
         "shop_order.close_money" => {
             let id = create(w, "shop_order").await;
             // Where an order stands moves only while the shop marks it.
-            let mut tx = w.state.pool.begin().await.unwrap();
+            let mut tx = w.state.pool.begin_with("BEGIN IMMEDIATE").await.unwrap();
             for sql in [
                 "INSERT INTO shop_order_move (id) VALUES (?)",
                 "UPDATE shop_shop_order SET data = json_set(data, '$.state', 'cancelled',
@@ -2584,6 +2617,24 @@ fn prepare_plan() -> Value {
     json!({"slug": "basic", "name": "پایه", "price_rial": 100_000, "duration_days": 30})
 }
 
+/// Puts the probe module on sale, the operator's way.
+async fn sell_probe(w: &World) {
+    let ctx = Ctx::system(Actor::system());
+    let units = ["k1probe", "faq"].map(|m| karb_core::wallet::UnitPrice {
+        capability: format!("feature:module:{m}"),
+        unit: "30d".into(),
+        rial_per_unit: 100,
+    });
+    let prices = karb_core::wallet::PriceList {
+        units: units.to_vec(),
+        ..Default::default()
+    };
+    let wallet = karb_core::wallet::WalletCtx::new(&w.state.pool, &ctx);
+    karb_core::wallet::set_prices(&wallet, &prices)
+        .await
+        .unwrap();
+}
+
 async fn command_names() -> Vec<String> {
     let w = world().await;
     let names: Vec<String> = w
@@ -2698,11 +2749,48 @@ async fn assert_atomic(name: &str, target: &str, at: usize) {
 
 // ---------------------------------------------------------------- tests
 
-/// K1 / F3: complete atomic audit for every registered command.
+/// A check over every registered command, in parts that run side by side: each
+/// command gets sites of its own, so the order means nothing. `part_n` takes
+/// every eighth command from the n-th on; together they are all of them.
+macro_rules! in_parts {
+    ($name:ident, $check:path) => {
+        mod $name {
+            in_parts!(@ $check, part_0 0, part_1 1, part_2 2, part_3 3,
+                part_4 4, part_5 5, part_6 6, part_7 7);
+        }
+    };
+    (@ $check:path, $($part:ident $n:literal),*) => {
+        $(#[tokio::test]
+        async fn $part() {
+            $check($n).await;
+        })*
+    };
+}
+
+const PARTS: usize = 8;
+
+async fn commands_of(part: usize) -> Vec<String> {
+    let all = command_names().await;
+    all.into_iter().skip(part).step_by(PARTS).collect()
+}
+
+/// The parts leave out no command and take none twice.
 #[tokio::test]
-async fn k1_f3_every_command_is_completely_and_atomically_audited() {
+async fn the_parts_are_all_the_commands() {
+    let mut parts = vec![];
+    for n in 0..PARTS {
+        parts.extend(commands_of(n).await);
+    }
+    parts.sort();
+    let mut all = command_names().await;
+    all.sort();
+    assert_eq!(parts, all);
+}
+
+/// K1 / F3: complete atomic audit for every registered command.
+async fn audited(part: usize) {
     let mut checked = 0;
-    for name in command_names().await {
+    for name in commands_of(part).await {
         let run = run_ok(&name).await;
         if READS.contains(&name.as_str()) {
             assert!(
@@ -2738,8 +2826,12 @@ async fn k1_f3_every_command_is_completely_and_atomically_audited() {
         }
         checked += 1;
     }
-    assert!(checked > 10);
+    assert!(checked > 0);
 }
+in_parts!(
+    k1_f3_every_command_is_completely_and_atomically_audited,
+    super::audited
+);
 
 /// Commands whose events do not carry the caller's cause. The engine cannot
 /// prove such a command ran once, so none of these may be offered to an agent.
@@ -2860,10 +2952,10 @@ const CAUSE_NOT_APPLICABLE: &[&str] = &[
 /// K1 companion: a command that changes business data writes at least one
 /// event carrying the caller's cause. The engine's exactly-once check
 /// (`engine:<run_id>:<step_no>`) depends on it.
-#[tokio::test]
-async fn k1_every_change_carries_the_callers_cause() {
+async fn carried(part: usize) {
     let (mut checked, mut skipped) = (0, BTreeSet::new());
-    for name in command_names().await {
+    let names = commands_of(part).await;
+    for name in names.clone() {
         if KNOWN_CAUSE_GAPS.contains(&name.as_str()) {
             continue;
         }
@@ -2880,6 +2972,7 @@ async fn k1_every_change_carries_the_callers_cause() {
     let listed: BTreeSet<String> = CAUSE_NOT_APPLICABLE
         .iter()
         .map(|n| (*n).to_owned())
+        .filter(|n| names.contains(n))
         .collect();
     let unlisted: Vec<_> = skipped.difference(&listed).collect();
     let stale: Vec<_> = listed.difference(&skipped).collect();
@@ -2889,7 +2982,17 @@ async fn k1_every_change_carries_the_callers_cause() {
          not listed: {unlisted:?}; listed but not skipped: {stale:?}"
     );
     eprintln!("cause probe: {checked} checked, {} skipped", skipped.len());
-    assert!(checked > 10);
+    assert!(checked > 0);
+}
+in_parts!(k1_every_change_carries_the_callers_cause, super::carried);
+
+/// A listed name that no command has any more is stale too: no part meets it.
+#[tokio::test]
+async fn the_commands_without_a_cause_to_check_exist() {
+    let names = command_names().await;
+    for listed in CAUSE_NOT_APPLICABLE {
+        assert!(names.iter().any(|n| n == listed), "{listed} is no command");
+    }
 }
 
 /// The gap list cannot go stale: each listed command still fails the property.
@@ -2961,10 +3064,9 @@ async fn k3_lead_effects_go_through_the_outbox() {
 }
 
 /// K3 / F4: commands never call providers.
-#[tokio::test]
-async fn k3_f4_commands_never_call_providers() {
+async fn without_providers(part: usize) {
     let mut leaks = vec![];
-    for name in command_names().await {
+    for name in commands_of(part).await {
         let run = run_ok(&name).await;
         let allowed: Vec<String> = PROVIDER_CALL_ALLOWED
             .iter()
@@ -2977,6 +3079,10 @@ async fn k3_f4_commands_never_call_providers() {
     }
     assert!(leaks.is_empty(), "commands called providers: {leaks:#?}");
 }
+in_parts!(
+    k3_f4_commands_never_call_providers,
+    super::without_providers
+);
 
 /// Runs an infrastructure path and returns the tables it changed.
 async fn infra_changes<F, Fut>(w: &World, path: F) -> BTreeSet<String>
@@ -3064,7 +3170,7 @@ async fn k2_link_code_misses_never_change_business_state() {
 async fn k2_outbox_delivery_never_changes_business_state() {
     let w = world().await;
     for reject in [false, true] {
-        let mut tx = w.state.pool.begin().await.unwrap();
+        let mut tx = w.state.pool.begin_with("BEGIN IMMEDIATE").await.unwrap();
         outbox::enqueue(&mut tx, &w.owner, "bale", "777", "پیام")
             .await
             .unwrap();

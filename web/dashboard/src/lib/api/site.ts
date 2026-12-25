@@ -3,6 +3,8 @@ import { request } from './core';
 /** `GET /v1/site/info` (S2): who the site is and who runs it for its owner. */
 export interface SiteInfo {
 	site_name: string;
+	/** The language the site is written in (`fa`, `ar`, `en`, `pt`). */
+	language?: string;
 	/** `[operator] name` from the site config; a neutral default when unset. */
 	operator_name: string;
 	/** True when the site config has its own Bale bot (`[bale]`); without one the code flow can't run. */

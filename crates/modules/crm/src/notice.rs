@@ -284,6 +284,9 @@ impl Command for ClientList {
     const DESCRIPTION: &'static str = "The clients a message of this kind can go to: name, trade, by which channel, or why not. No number.";
     const PERMISSION: &'static str = APPROVE_PERMISSION;
     const AUTONOMY: Autonomy = Autonomy::Never;
+    fn reads(&self) -> bool {
+        true
+    }
     type Input = ClientsInput;
     type Output = Value;
 
@@ -637,6 +640,9 @@ impl Command for Result_ {
     const DESCRIPTION: &'static str = "Who got a notice and who did not: waiting, stopped, left out and why, queued, handed to the provider, or failed. Without a key, the latest notice.";
     const PERMISSION: &'static str = APPROVE_PERMISSION;
     const AUTONOMY: Autonomy = Autonomy::Never;
+    fn reads(&self) -> bool {
+        true
+    }
     type Input = LatestKey;
     type Output = Value;
 

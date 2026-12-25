@@ -21,9 +21,7 @@ pub async fn approval_text(
     booking: &Value,
 ) -> Result<String, CommandError> {
     let f = messages::facts(conn, booking).await?;
-    Ok(messages::booked_sms(
-        &f.service, &f.day, &f.time, &f.code, None,
-    ))
+    Ok(messages::booked_body(&f, None))
 }
 
 #[derive(Debug, Deserialize, JsonSchema)]

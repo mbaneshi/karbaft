@@ -7,6 +7,7 @@ import {
 	AGENT_EXAMPLES as EN_AGENT_EXAMPLES,
 	attachedName as EN_attachedName,
 	attachLimit as EN_attachLimit,
+	assistantOff as EN_assistantOff,
 	documentNote as EN_documentNote,
 	documentTooLarge as EN_documentTooLarge,
 	readPages as EN_readPages,
@@ -83,7 +84,12 @@ export const AGENT = bilingual({
 	attach: 'پیوست سند',
 	attachNotice: 'متن سند فقط با همین پیام برای دستیار فرستاده می‌شود و در پرسش‌های بعدی دیده نمی‌شود. خود فایل در بخش فایل‌ها می‌ماند.',
 	detach: 'برداشتن سند',
-	attachNoRoom: 'الان جای کافی برای خواندن فایل نیست. کمی بعد دوباره بفرستید.'
+	attachNoRoom: 'الان جای کافی برای خواندن فایل نیست. کمی بعد دوباره بفرستید.',
+	attachPicture: 'پیوست تصویر',
+	pictureNotice: 'تصویر همان‌طور که هست برای مدل آنلاین فرستاده می‌شود؛ نوشته‌های داخل آن پوشانده نمی‌شود.',
+	pictureAttaching: 'در حال بارگذاری تصویر…',
+	detachPicture: 'برداشتن تصویر',
+	pictureAttached: 'تصویر پیوست شد'
 } as const, EN_AGENT);
 
 /** Example requests offered while the conversation is empty. */
@@ -92,6 +98,15 @@ export const AGENT_EXAMPLES = bilingual([
 	'عنوان صفحهٔ اصلی را گرم‌تر و کوتاه‌تر کن.',
 	'سه پرسش متداول دربارهٔ ساعت کاری و شیوهٔ تماس پیشنهاد بده.'
 ], EN_AGENT_EXAMPLES);
+
+/** The assistant screen where the assistant does not answer: who can switch it on. */
+export const assistantOff = bilingual(
+	(owner: boolean, operator: string) =>
+		owner
+			? `دستیار هنوز برای این سایت روشن نشده است؛ برای روشن کردنش به ${operator || 'ارائه‌دهندهٔ سرویس'} پیام بدهید.`
+			: 'دستیار هنوز برای این سایت روشن نشده است؛ از مدیر سایت بپرسید.',
+	EN_assistantOff
+);
 
 /** The accessible name of an example button. */
 export const useExampleLabel = bilingual((t: string) => `نوشتن این درخواست: ${t}`, EN_useExampleLabel);

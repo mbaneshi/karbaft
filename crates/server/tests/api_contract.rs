@@ -31,7 +31,7 @@ async fn a_changed_input_moves_the_version() {
         perms: vec!["*:*".into()],
         kind: ActorKind::Agent,
     };
-    let commands: Map<String, Value> = surface(&state, &agent)
+    let commands: Map<String, Value> = surface(&state, &agent, true)
         .keys()
         .map(|name| {
             // As a door offers it.

@@ -114,10 +114,9 @@ pub fn deliver(state: &AppState, r: Requested, purpose: Purpose) {
     let state = state.clone();
     tokio::spawn(async move {
         let site = state.live.site().name.clone();
-        let text = format!(
-            "کد ورود به پیشخوان {site}: {}\nاین کد را به هیچ‌کس ندهید.",
-            r.code
-        );
+        let text = crate::wording::t(state.live.base(), "owner_code")
+            .replace("{code}", &r.code)
+            .replace("{site}", &site);
         let now = state.clock.now();
         let pc = &state.phone_codes;
         let mut channels: Vec<&str> = Vec::new();

@@ -119,6 +119,17 @@
           "بزرگ شدن"
         ]
       },
+      "Flow": {
+        "enum": [
+          "normal",
+          "reverse"
+        ],
+        "type": "string",
+        "x-labels": [
+          "به ترتیب نوشته‌شده",
+          "برعکس"
+        ]
+      },
       "HeightStep": {
         "enum": [
           "auto",
@@ -294,6 +305,46 @@
                 "anyOf": [
                   {
                     "$ref": "#/$defs/Direction"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "required": [
+              "base"
+            ],
+            "type": "object"
+          }
+        ],
+        "description": "A style value that may change by screen: one step, or the step on phones\n(`base`) and from the site's `tablet` and `desktop` screens up."
+      },
+      "Responsive_Flow": {
+        "anyOf": [
+          {
+            "$ref": "#/$defs/Flow"
+          },
+          {
+            "additionalProperties": false,
+            "properties": {
+              "base": {
+                "$ref": "#/$defs/Flow"
+              },
+              "desktop": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/Flow"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "tablet": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/Flow"
                   },
                   {
                     "type": "null"
@@ -613,6 +664,17 @@
               }
             ],
             "description": "A page block: how it comes into view (UI primitives stage 6a)."
+          },
+          "flow": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/Responsive_Flow"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "A grid: its children in the written order or in the reverse one, per screen."
           },
           "gap": {
             "anyOf": [
@@ -2586,6 +2648,64 @@
               "$schema": "https://json-schema.org/draft/2020-12/schema",
               "additionalProperties": false,
               "properties": {
+                "questions": {
+                  "description": "Up to four questions of the owner's own, asked above the message.",
+                  "items": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "kind": {
+                        "default": "text",
+                        "enum": [
+                          "text",
+                          "choice"
+                        ],
+                        "type": "string",
+                        "x-label": "نوع پاسخ",
+                        "x-labels": [
+                          "نوشتنی",
+                          "چندگزینه‌ای"
+                        ]
+                      },
+                      "label": {
+                        "maxLength": 80,
+                        "minLength": 1,
+                        "type": "string",
+                        "x-hint": "کد ملی، شمارهٔ کارت، اطلاعات سلامت یا مدرک نپرسید؛ پاسخ‌ها مثل پیام درخواست نگه داشته می‌شوند.",
+                        "x-label": "پرسش",
+                        "x-translatable": true
+                      },
+                      "options": {
+                        "description": "The choices of a `choice` question, one per line; the first eight are offered.",
+                        "maxLength": 500,
+                        "type": "string",
+                        "x-hint": "برای پرسش چندگزینه‌ای؛ هر گزینه در یک خط، تا هشت گزینه.",
+                        "x-label": "گزینه‌ها",
+                        "x-show-when": {
+                          "kind": "choice"
+                        },
+                        "x-widget": "textarea"
+                      },
+                      "required": {
+                        "default": false,
+                        "type": "boolean",
+                        "x-label": "پاسخ لازم است"
+                      }
+                    },
+                    "required": [
+                      "label"
+                    ],
+                    "type": "object",
+                    "x-order": [
+                      "label",
+                      "kind",
+                      "options",
+                      "required"
+                    ]
+                  },
+                  "maxItems": 4,
+                  "type": "array",
+                  "x-label": "پرسش‌های شما"
+                },
                 "submit_label": {
                   "default": "ارسال",
                   "type": "string",
@@ -2614,7 +2734,8 @@
               "x-order": [
                 "title",
                 "target",
-                "submit_label"
+                "submit_label",
+                "questions"
               ]
             },
             "slots": [],
@@ -2877,7 +2998,7 @@
           },
           {
             "accepts": "page",
-            "description": "A container: its blocks in equal columns (columns 1 to 6, may change by screen), or in two unequal columns from the tablet screen up (tracks start_wide or end_wide; not with columns). One column on phones unless columns says otherwise.",
+            "description": "A container: its blocks in equal columns (columns 1 to 6, may change by screen), or in two unequal columns from the tablet screen up (tracks start_wide or end_wide; not with columns). One column on phones unless columns says otherwise. flow (normal or reverse, may change by screen) puts its blocks in the reverse order on the screens named: one picture can stand above the words on a phone and beside them on a tablet.",
             "fixtures": [
               {}
             ],
@@ -2899,7 +3020,8 @@
               "columns",
               "tracks",
               "gap",
-              "align"
+              "align",
+              "flow"
             ],
             "type": "grid",
             "variants": [
@@ -3066,7 +3188,7 @@
             "description": "A device drawn around its children, as a picture of a site: a browser window (a top bar with an address line) or a phone. Its content is shown and never used: nothing inside can be clicked, focused or submitted, and the whole frame is one image named by `label`. Put one image (a screenshot) in it, or a small tree of box, heading, paragraph and grid. Its size comes from its column; `align` places a phone at the start, the middle or the end.",
             "fixtures": [
               {
-                "address": "shoma.karbaft.ir",
+                "address": "shoma.example.ir",
                 "label": "نمونهٔ سایت یک مطب دندان‌پزشکی"
               }
             ],
@@ -4937,6 +5059,77 @@
                 ],
                 "x-label": "شمار ستون‌ها"
               },
+              "flow": {
+                "anyOf": [
+                  {
+                    "enum": [
+                      "normal",
+                      "reverse",
+                      null
+                    ],
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "x-labels": [
+                      "به ترتیب نوشته‌شده",
+                      "برعکس",
+                      "پیش‌فرض"
+                    ]
+                  },
+                  {
+                    "additionalProperties": false,
+                    "properties": {
+                      "base": {
+                        "enum": [
+                          "normal",
+                          "reverse"
+                        ],
+                        "type": "string",
+                        "x-labels": [
+                          "به ترتیب نوشته‌شده",
+                          "برعکس"
+                        ]
+                      },
+                      "desktop": {
+                        "enum": [
+                          "normal",
+                          "reverse",
+                          null
+                        ],
+                        "type": [
+                          "string",
+                          "null"
+                        ],
+                        "x-labels": [
+                          "به ترتیب نوشته‌شده",
+                          "برعکس"
+                        ]
+                      },
+                      "tablet": {
+                        "enum": [
+                          "normal",
+                          "reverse",
+                          null
+                        ],
+                        "type": [
+                          "string",
+                          "null"
+                        ],
+                        "x-labels": [
+                          "به ترتیب نوشته‌شده",
+                          "برعکس"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "base"
+                    ],
+                    "type": "object"
+                  }
+                ],
+                "x-label": "ترتیب چیدن"
+              },
               "gap": {
                 "enum": [
                   "0",
@@ -5065,7 +5258,8 @@
               "columns",
               "tracks",
               "gap",
-              "align"
+              "align",
+              "flow"
             ]
           },
           "heading": {

@@ -28,9 +28,15 @@ jobs:
   # the code.
   changes:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read
+      pull-requests: read
     outputs:
       code: ${{ steps.diff.outputs.code }}
       full: ${{ steps.diff.outputs.full }}
+      tree: ${{ steps.proven.outputs.tree }}
+      sets: ${{ steps.proven.outputs.sets }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -63,6 +69,21 @@ jobs:
           if [ "$EVENT" = pull_request ] && [ "$DRAFT" = true ]; then full=false; fi
           echo "full=$full" >>"$GITHUB_OUTPUT"
           echo "code checks needed: $code; long jobs: $full"
+      # A rust leg that passed on exactly these files does not run again: a push
+      # that only changes reference pictures, or dev right after the merge of a
+      # tested pull request. The key covers every tracked file except the browser
+      # tests' pictures, which no rust test reads. A leg leaves its mark (a line
+      # in the Actions cache) only when it passed; a mark from a fork does not count,
+      # an answer that cannot be read counts as "not passed", and "Re-run all
+      # jobs" runs everything.
+      - id: proven
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          ATTEMPT: ${{ github.run_attempt }}
+          CODE: ${{ steps.diff.outputs.code }}
+          FULL: ${{ steps.diff.outputs.full }}
+        run: bash scripts/ci-legs.sh
 
   # Heavy jobs run on the repository variable CI_RUNNER (a label of our own runner,
   # docs/ci-runner.md) when it is set, and on GitHub's ubuntu-latest when it is not.
@@ -76,10 +97,12 @@ jobs:
       - uses: pnpm/action-setup@v6
         with:
           version: 9.15.4
+      # No package cache on our own runner: it has a store of its own, and its
+      # work folder is a link, which the action does not follow (docs/ci-runner.md).
       - uses: actions/setup-node@v4
         with:
           node-version: 26
-          cache: pnpm
+          cache: ${{ runner.environment == 'github-hosted' && 'pnpm' || '' }}
           cache-dependency-path: web/dashboard/pnpm-lock.yaml
       - name: dashboard install
         run: pnpm -C web/dashboard install --frozen-lockfile
@@ -96,7 +119,7 @@ jobs:
   # Then the other feature sets (without-leads, release, cad), each with its own cache.
   rust:
     needs: changes
-    if: needs.changes.outputs.code == 'true'
+    if: needs.changes.outputs.sets != '[]'
     name: rust (${{ matrix.set }})
     # The test legs link hundreds of programs and ran out of disk on the runners
     # of a private repository (2026-12-23). No debug information: a failed
@@ -107,15 +130,15 @@ jobs:
       CARGO_PROFILE_DEV_STRIP: symbols
       CARGO_PROFILE_TEST_STRIP: symbols
       CARGO_INCREMENTAL: "0"
-    runs-on: ${{ (vars.CI_RUNNER != '' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)) && vars.CI_RUNNER || (matrix.set == 'binary' && 'ubuntu-24.04' || 'ubuntu-latest') }}
+    runs-on: ${{ (vars.CI_RUNNER != '' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)) && vars.CI_RUNNER || 'ubuntu-latest' }}
     strategy:
       fail-fast: false
       matrix:
-        set: ${{ fromJSON(needs.changes.outputs.full == 'true' && '["lint","test","binary","without-leads","release","cad"]' || '["lint"]') }}
+        set: ${{ fromJSON(needs.changes.outputs.sets) }}
     steps:
       # Toolchains of other languages that GitHub's image carries and nothing here uses.
       - name: room for the test programs
-        if: runner.environment == 'github-hosted' && matrix.set != 'lint' && matrix.set != 'binary'
+        if: runner.environment == 'github-hosted' && matrix.set != 'lint'
         run: |
           df -h / | tail -n 1
           sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/local/.ghcup /usr/share/swift
@@ -129,21 +152,42 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 26
-          cache: pnpm
+          cache: ${{ runner.environment == 'github-hosted' && 'pnpm' || '' }}
           cache-dependency-path: web/dashboard/pnpm-lock.yaml
       - name: dashboard install
         run: pnpm -C web/dashboard install --frozen-lockfile
       - name: dashboard build
         run: pnpm -C web/dashboard build
 
+      # GitHub's machines bring rustup; our own runner gets it once, in its own account.
+      - name: rustup
+        run: |
+          echo "$HOME/.cargo/bin" >>"$GITHUB_PATH"
+          PATH="$HOME/.cargo/bin:$PATH"
+          command -v rustup || curl --proto '=https' --tlsv1.2 --retry 5 -fsSL https://sh.rustup.rs |
+            sh -s -- -y --profile minimal --default-toolchain none --no-modify-path
       - name: rust toolchain (from rust-toolchain.toml)
         run: rustup show active-toolchain || rustup toolchain install
+      # Before the cache step: these settings are part of its key.
+      - name: cargo settings for the test machines
+        run: mkdir -p .cargo && cp .github/ci-cargo.toml .cargo/config.toml
+      # Our own runner keeps the compiled libraries on its disk; GitHub's machines
+      # fetch them from the cache below. Everything of ours counts as changed, so
+      # it is compiled anew in both places. Past 30 GB the folder starts empty.
+      - name: keep the libraries on this machine
+        if: runner.environment == 'self-hosted'
+        run: |
+          dir="${RUNNER_TEMP%/_temp}/karb-target"
+          mkdir -p "$dir"
+          if [ "$(du -sm "$dir" | cut -f1)" -gt 30000 ]; then rm -rf "$dir" && mkdir -p "$dir"; fi
+          git ls-files -z | xargs -0 touch -c
+          echo "CARGO_TARGET_DIR=$dir" >>"$GITHUB_ENV"
+          df -h "$dir" | tail -n 1
       # lint and test share one cache (only `test` saves it, so they do not race).
-      # `binary` runs on 24.04, as the browser tests that start its program do
-      # (the newest system library is not in their image), and keeps its own.
       - uses: Swatinem/rust-cache@v2
+        if: runner.environment == 'github-hosted'
         with:
-          shared-key: ${{ matrix.set == 'binary' && 'binary-2404' || (contains(fromJSON('["lint","test"]'), matrix.set) && 'default' || matrix.set) }}
+          shared-key: ${{ contains(fromJSON('["lint","test"]'), matrix.set) && 'default' || matrix.set }}
           save-if: ${{ matrix.set != 'lint' }}
 
       - name: fmt
@@ -157,33 +201,22 @@ jobs:
       - name: clippy (mcp feature)
         if: matrix.set == 'lint'
         run: cargo clippy --workspace --all-targets --locked --features mcp -- -D warnings
+      # scripts/ci-test: `cargo test`, several of its programs at once.
       - name: test
         if: matrix.set == 'test'
-        run: cargo test --workspace --locked
-      # The default-feature binary, for the site-e2e job.
-      - name: build karb binary
-        if: matrix.set == 'binary'
-        run: cargo build -p karb-server --locked
-      - name: upload karb binary
-        if: matrix.set == 'binary'
-        uses: actions/upload-artifact@v4
-        with:
-          name: karb-debug
-          path: target/debug/karb
-          retention-days: 3
-
+        run: scripts/ci-test --workspace --locked
       - name: clippy (build without leads)
         if: matrix.set == 'without-leads'
         run: cargo clippy -p karb-server --all-targets --locked --no-default-features -- -D warnings
       - name: test (build without leads)
         if: matrix.set == 'without-leads'
-        run: cargo test -p karb-server --locked --no-default-features
+        run: scripts/ci-test -p karb-server --locked --no-default-features
 
       # What a release ships: deploy builds with `--no-default-features
       # --features "$FEATURES"`, and FEATURES defaults to `leads` (no shop).
       - name: test (release build, leads without shop)
         if: matrix.set == 'release'
-        run: cargo test -p karb-server --locked --no-default-features --features leads
+        run: scripts/ci-test -p karb-server --locked --no-default-features --features leads
       # Runs the "feature off" side of crates/modules/all/tests/features.rs.
       - name: test (module list without default features)
         if: matrix.set == 'release'
@@ -207,7 +240,7 @@ jobs:
       - name: test (mcp and charges features)
         if: matrix.set == 'cad'
         run: >-
-          cargo test --workspace --locked --features mcp,karb-server/charges
+          scripts/ci-test --workspace --locked --features mcp,karb-server/charges
           --test mcp_door --test bot_api --test kernel_invariants --test h0_safety
           --test reserved_module_prefixes --test features
           --test charges --test home_export
@@ -215,6 +248,22 @@ jobs:
       - name: disk after the run
         if: always()
         run: df -h / | tail -n 1
+
+      # Every record type of every feature needs its reviewed answer for
+      # visitors and agents; a build without its feature does not list it.
+      - name: test (record types of every feature)
+        if: matrix.set == 'cad'
+        run: cargo test -p karb-server --locked --all-features --test h0_safety
+
+      - name: mark these files as passed
+        run: echo "${{ matrix.set }} passed in run ${{ github.run_id }}" >passed.txt
+      # In the cache, not an artifact: a private repository's artifact storage is
+      # small and counted over the month, and once it is full every upload fails.
+      - uses: actions/cache/save@v4
+        continue-on-error: true
+        with:
+          path: passed.txt
+          key: passed-${{ matrix.set }}-${{ needs.changes.outputs.tree }}
 
   # Deploy scripts: no Rust needed (test-ctl stubs cargo).
   deploy:
@@ -225,6 +274,10 @@ jobs:
       - uses: actions/checkout@v4
       - name: deploy gate
         run: bash deploy/test-gate.sh
+      - name: which rust legs run
+        run: shellcheck scripts/ci-legs.sh scripts/test-ci-legs.sh && bash scripts/test-ci-legs.sh
+      - name: the runner of the test programs
+        run: shellcheck scripts/test-ci-test && bash scripts/test-ci-test
       - name: shellcheck deploy scripts
         run: shellcheck deploy/*.sh deploy/karb-ctl deploy/migrate-ground-to-karb deploy/karbaft-ops deploy/karb-offsite deploy/karb-agent-ops deploy/karb-job-runner deploy/karb-host-ops deploy/restore-drill deploy/rollout-backup deploy/karb-care deploy/care-install
       - name: karb-ctl
@@ -264,27 +317,29 @@ jobs:
           NEEDS: ${{ toJSON(needs) }}
           CODE: ${{ needs.changes.outputs.code }}
           FULL: ${{ needs.changes.outputs.full }}
+          SETS: ${{ needs.changes.outputs.sets }}
         run: |
           # On a draft `deploy` is skipped, and `rust` ran its lint leg only.
-          echo "$NEEDS" | jq -e --arg code "$CODE" --arg full "$FULL" '
+          # `rust` is skipped when every leg passed on these files before.
+          echo "$NEEDS" | jq -e --arg code "$CODE" --arg full "$FULL" --arg sets "$SETS" '
             .changes.result == "success"
             and (del(.changes) | to_entries
                  | all(.value.result == "success"
                        or ($code == "false" and .value.result == "skipped")
+                       or ($sets == "[]" and .key == "rust" and .value.result == "skipped")
                        or ($full == "false" and .key == "deploy" and .value.result == "skipped")))'
 
   # Dashboard kit gate (W1-B): screenshots at 360/1280 px in light and dark,
   # axe and keyboard checks, in Chromium. Offline: the suite serves the built
   # dashboard locally, answers the API from fixtures and fails on any other
-  # request. Runs in the Playwright image so fonts render like the baselines
-  # (`pnpm -C web/dashboard e2e:update` regenerates them the same way).
+  # request. The browser runs in the Playwright image so fonts render like the
+  # baselines (`pnpm -C web/dashboard e2e:update` regenerates them the same way),
+  # and as the runner's own user: a job in a root container left files on our
+  # runner that a next job could not write.
   dashboard-e2e:
     needs: changes
     if: needs.changes.outputs.full == 'true'
     runs-on: ${{ (vars.CI_RUNNER != '' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)) && vars.CI_RUNNER || 'ubuntu-latest' }}
-    container:
-      image: mcr.microsoft.com/playwright:v1.66.0-noble
-      options: --ipc=host
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v6
@@ -293,16 +348,20 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 26
-          cache: pnpm
+          cache: ${{ runner.environment == 'github-hosted' && 'pnpm' || '' }}
           cache-dependency-path: web/dashboard/pnpm-lock.yaml
       - name: dashboard install
         run: pnpm -C web/dashboard install --frozen-lockfile
       - name: playwright (chromium, offline)
-        run: pnpm -C web/dashboard e2e
-        env:
-          CI: '1'
+        run: >-
+          docker run --rm --ipc=host --user "$(id -u):$(id -g)" -e HOME=/tmp -e CI=1
+          -v "$GITHUB_WORKSPACE:$GITHUB_WORKSPACE" -w "$GITHUB_WORKSPACE/web/dashboard"
+          mcr.microsoft.com/playwright:v1.66.0-noble
+          node_modules/.bin/playwright test
+      # Only of a failed run, and a full artifact storage turns nothing red.
       - name: upload screenshots and report
-        if: always()
+        if: failure()
+        continue-on-error: true
         uses: actions/upload-artifact@v4
         with:
           name: dashboard-e2e
@@ -310,27 +369,26 @@ jobs:
             web/dashboard/e2e/__screenshots__/
             web/dashboard/test-results/
             web/dashboard/playwright-report/
-          retention-days: 14
-      - name: give the workspace back to the runner user
-        # These jobs run in a root container; on a self-hosted runner the files they leave
-        # behind would block the next checkout (Permission denied). Harmless on GitHub's runners.
-        if: always()
-        run: chown -R --reference=/__w/_temp "$GITHUB_WORKSPACE" || true
+          retention-days: 2
 
   # Public-site conformance (FD-27, "two brands, one page"): the real binary
-  # from the rust (binary) job serves the home page under three brands; screenshots
+  # serves the home page under three brands; screenshots
   # at 360/1280 px in light and dark with motion none and full, axe, the
   # accessibility tree and a keyboard walk through the lead form identical
   # across brands, and the draft → preview → publish flow. Offline, in the
   # Playwright image (`pnpm -C web/dashboard e2e:site:update` regenerates the
   # baselines the same way).
+  # The job builds that program itself, on 24.04 like the image: the program may
+  # not need a newer system library than the image has. The browser runs in the
+  # image as the runner's own user, so no file is left that a next job cannot remove.
   site-e2e:
-    needs: [changes, rust]
+    needs: changes
     if: needs.changes.outputs.full == 'true'
-    runs-on: ${{ (vars.CI_RUNNER != '' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)) && vars.CI_RUNNER || 'ubuntu-latest' }}
-    container:
-      image: mcr.microsoft.com/playwright:v1.66.0-noble
-      options: --ipc=host
+    env:
+      CARGO_PROFILE_DEV_DEBUG: "0"
+      CARGO_PROFILE_DEV_STRIP: symbols
+      CARGO_INCREMENTAL: "0"
+    runs-on: ${{ (vars.CI_RUNNER != '' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)) && vars.CI_RUNNER || 'ubuntu-24.04' }}
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v6
@@ -339,22 +397,58 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 26
-          cache: pnpm
+          cache: ${{ runner.environment == 'github-hosted' && 'pnpm' || '' }}
           cache-dependency-path: web/dashboard/pnpm-lock.yaml
-      - uses: actions/download-artifact@v4
-        with:
-          name: karb-debug
-          path: karb-bin
       - name: dashboard install
         run: pnpm -C web/dashboard install --frozen-lockfile
-      - name: playwright (chromium, offline, real server)
+      - name: dashboard build
+        run: pnpm -C web/dashboard build
+      # GitHub's machines bring rustup; our own runner gets it once, in its own account.
+      - name: rustup
         run: |
-          chmod +x karb-bin/karb
-          KARB_BIN="$GITHUB_WORKSPACE/karb-bin/karb" pnpm -C web/dashboard e2e:site
-        env:
-          CI: '1'
+          echo "$HOME/.cargo/bin" >>"$GITHUB_PATH"
+          PATH="$HOME/.cargo/bin:$PATH"
+          command -v rustup || curl --proto '=https' --tlsv1.2 --retry 5 -fsSL https://sh.rustup.rs |
+            sh -s -- -y --profile minimal --default-toolchain none --no-modify-path
+      - name: rust toolchain (from rust-toolchain.toml)
+        run: rustup show active-toolchain || rustup toolchain install
+      # Before the cache step: these settings are part of its key.
+      - name: cargo settings for the test machines
+        run: mkdir -p .cargo && cp .github/ci-cargo.toml .cargo/config.toml
+      # Our own runner keeps the compiled libraries on its disk; GitHub's machines
+      # fetch them from the cache below. Everything of ours counts as changed, so
+      # it is compiled anew in both places. Past 30 GB the folder starts empty.
+      - name: keep the libraries on this machine
+        if: runner.environment == 'self-hosted'
+        run: |
+          dir="${RUNNER_TEMP%/_temp}/karb-target"
+          mkdir -p "$dir"
+          if [ "$(du -sm "$dir" | cut -f1)" -gt 30000 ]; then rm -rf "$dir" && mkdir -p "$dir"; fi
+          git ls-files -z | xargs -0 touch -c
+          echo "CARGO_TARGET_DIR=$dir" >>"$GITHUB_ENV"
+          df -h "$dir" | tail -n 1
+      - uses: Swatinem/rust-cache@v2
+        if: runner.environment == 'github-hosted'
+        with:
+          shared-key: binary-2404
+      # The browser's container sees the workspace only, so the program goes there.
+      - name: build karb binary
+        run: |
+          cargo build -p karb-server --locked
+          if [ -n "${CARGO_TARGET_DIR:-}" ]; then
+            mkdir -p target/debug && cp "$CARGO_TARGET_DIR/debug/karb" target/debug/karb
+          fi
+      - name: playwright (chromium, offline, real server)
+        run: >-
+          docker run --rm --ipc=host --user "$(id -u):$(id -g)" -e HOME=/tmp -e CI=1
+          -e KARB_BIN="$GITHUB_WORKSPACE/target/debug/karb"
+          -v "$GITHUB_WORKSPACE:$GITHUB_WORKSPACE" -w "$GITHUB_WORKSPACE/web/dashboard"
+          mcr.microsoft.com/playwright:v1.66.0-noble
+          node_modules/.bin/playwright test -c playwright.site.config.ts
+      # Only of a failed run, and a full artifact storage turns nothing red.
       - name: upload screenshots and report
-        if: always()
+        if: failure()
+        continue-on-error: true
         uses: actions/upload-artifact@v4
         with:
           name: site-e2e
@@ -362,9 +456,4 @@ jobs:
             web/dashboard/e2e-site/__screenshots__/
             web/dashboard/test-results-site/
             web/dashboard/playwright-site-report/
-          retention-days: 14
-      - name: give the workspace back to the runner user
-        # These jobs run in a root container; on a self-hosted runner the files they leave
-        # behind would block the next checkout (Permission denied). Harmless on GitHub's runners.
-        if: always()
-        run: chown -R --reference=/__w/_temp "$GITHUB_WORKSPACE" || true
+          retention-days: 2

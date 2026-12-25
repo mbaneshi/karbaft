@@ -2,9 +2,9 @@ export const OUTBOX = {
 	nav: 'Failed sends',
 	title: 'Failed sends',
 	intro:
-		'SMS the site sends to its users (such as sign-in codes) and Bale messages it sends to you land here if they did not arrive after several tries. "Send again" sends the same message again. Message text is not shown, to protect privacy.',
+		'SMS the site sends to its users (such as sign-in codes) and messages it sends to your messenger land here if they did not arrive after several tries. "Send again" sends the same message again. Message text is not shown, to protect privacy.',
 	total: (n: number) => `${n} failed send${n === 1 ? '' : 's'}`,
-	empty: 'All SMS and Bale messages arrived.',
+	empty: 'All messages arrived.',
 	waitingTitle: 'Nothing has failed for good, but not everything has arrived yet.',
 	waiting: (n: string, since: string) => `${n} message(s) not sent yet; they will be tried again (oldest from ${since}).`,
 	emptyText: 'If a message does not arrive after several tries, it will show up here.',

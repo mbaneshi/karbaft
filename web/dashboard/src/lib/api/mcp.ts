@@ -10,6 +10,8 @@ export interface McpKey {
 	last_used_at: string | null;
 	/** The record types the key is limited to; absent or null for no limit. */
 	types?: string[] | null;
+	/** Whether it also reads what is not published. */
+	unpublished?: boolean;
 	/** The calls a key for programs may make; absent or null for an assistant key. */
 	api?: string[] | null;
 }
@@ -30,9 +32,12 @@ export interface McpType {
 }
 
 export const mcpKeys = () => runCommand<{ keys: McpKey[] }>('mcp.key.list', {});
-/** `types` left out: every record type the site offers agents. */
-export const createMcpKey = (label: string, types?: string[]) =>
-	runCommand<NewMcpKey>('mcp.key.create', types ? { label, types } : { label });
+/**
+ * `types` left out: every record type the site offers agents. Without
+ * `unpublished` the key reads published records only.
+ */
+export const createMcpKey = (label: string, types?: string[], unpublished = false) =>
+	runCommand<NewMcpKey>('mcp.key.create', { label, ...(types && { types }), ...(unpublished && { unpublished }) });
 export const revokeMcpKey = (id: string) => runCommand<{ revoked: boolean }>('mcp.key.revoke', { id });
 export const mcpTypes = () => request<{ items: McpType[] }>('GET', '/v1/mcp/types');
 
@@ -41,9 +46,12 @@ export interface ApiName {
 	name: string;
 	label: string;
 	waits: boolean;
+	/** A read only a key that also sees unpublished records can make. */
+	unpublished_only?: boolean;
 }
 
 export const apiNames = () => request<{ items: ApiName[] }>('GET', '/v1/api/names');
 
-/** A key for programs: exactly these calls, over plain HTTP. */
-export const createApiKey = (label: string, api: string[]) => runCommand<NewMcpKey>('mcp.key.create', { label, api });
+/** A key for programs: exactly these calls, over plain HTTP; `unpublished` as above. */
+export const createApiKey = (label: string, api: string[], unpublished = false) =>
+	runCommand<NewMcpKey>('mcp.key.create', { label, api, ...(unpublished && { unpublished }) });

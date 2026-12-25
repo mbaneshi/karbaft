@@ -9,6 +9,8 @@ vi.mock('$app/state', () => ({
 		}
 	}
 }));
+vi.mock('$app/navigation', () => ({ goto: vi.fn() }));
+vi.mock('$lib/api/modules', () => ({ modules: vi.fn() }));
 vi.mock('$lib/api/wallet', async (orig) => {
 	const real = await orig<typeof import('$lib/api/wallet')>();
 	return { ...real, topup: vi.fn() };
@@ -18,9 +20,12 @@ vi.mock('$lib/wallet', async (orig) => {
 	return { ...real, goToGateway: vi.fn() };
 });
 
+import { goto } from '$app/navigation';
+import * as mods from '$lib/api/modules';
 import * as api from '$lib/api/wallet';
 import { Problem } from '$lib/api';
 import * as wallet from '$lib/wallet';
+import type { ModuleInfo } from '$lib/types';
 import { WALLET } from '$lib/wallet';
 import Page from './+page.svelte';
 
@@ -30,6 +35,7 @@ const field = (t: string) => new RegExp(`^${t.replace(/[()]/g, '\\$&')}`);
 beforeEach(() => {
 	vi.resetAllMocks();
 	url.current = new URL('http://x/admin/wallet');
+	sessionStorage.clear();
 });
 
 async function pay(amount: string) {
@@ -81,5 +87,68 @@ describe('wallet page', () => {
 		url.current = new URL('http://x/admin/wallet?topup=failed');
 		render(Page);
 		expect(screen.getByRole('status')).toHaveTextContent(WALLET.status.failed);
+	});
+});
+
+describe('a top-up for a locked feature', () => {
+	const at = (query: string) => (url.current = new URL(`http://x/admin/wallet${query}`));
+	const KEY = 'karb.unlock.return';
+	const known = () => vi.mocked(mods.modules).mockResolvedValue([{ id: 'shop' } as ModuleInfo]);
+	const gateway = () =>
+		vi.mocked(api.topup).mockResolvedValue({ intent_id: 'i1', track_id: '42', redirect_url: 'https://gw/42' });
+
+	it('fills in the amount and keeps the feature while the owner pays', async () => {
+		at('?amount=50000&for=shop');
+		gateway();
+		render(Page);
+		await fireEvent.submit(screen.getByRole('button', { name: WALLET.submit }).closest('form')!);
+		await waitFor(() => expect(wallet.goToGateway).toHaveBeenCalled());
+		expect(api.topup).toHaveBeenCalledWith(50000);
+		expect(sessionStorage.getItem(KEY)).toBe('shop');
+	});
+
+	it.each(['500', '900000000', '-5', '1e6', 'x'])('ignores the amount %s from the address', (bad) => {
+		at(`?amount=${bad}`);
+		render(Page);
+		expect(screen.getByLabelText(field(WALLET.amount))).toHaveValue('');
+	});
+
+	it('keeps nothing that is not a module id, and forgets an older one', async () => {
+		sessionStorage.setItem(KEY, 'shop');
+		at('?for=https://evil.example');
+		gateway();
+		render(Page);
+		await pay('250000');
+		await waitFor(() => expect(wallet.goToGateway).toHaveBeenCalled());
+		expect(sessionStorage.getItem(KEY)).toBeNull();
+	});
+
+	it('goes back to the feature when the server confirmed the payment', async () => {
+		sessionStorage.setItem(KEY, 'shop');
+		at('?topup=ok');
+		known();
+		render(Page);
+		await waitFor(() => expect(goto).toHaveBeenCalledWith('/admin/modules?unlock=shop', { replaceState: true }));
+		expect(sessionStorage.getItem(KEY)).toBeNull();
+	});
+
+	it.each(['failed', 'pending', 'mismatch', 'unknown'])('stays on a %s payment, with a way back', async (status) => {
+		sessionStorage.setItem(KEY, 'shop');
+		at(`?topup=${status}`);
+		known();
+		render(Page);
+		expect(await screen.findByRole('link', { name: WALLET.backToFeature })).toHaveAttribute('href', '/admin/modules?unlock=shop');
+		expect(screen.getByRole('status')).toHaveTextContent(WALLET.status[status]);
+		expect(goto).not.toHaveBeenCalled();
+	});
+
+	it('goes nowhere for a feature the server does not list', async () => {
+		sessionStorage.setItem(KEY, 'gone');
+		at('?topup=ok');
+		known();
+		render(Page);
+		await waitFor(() => expect(mods.modules).toHaveBeenCalled());
+		expect(goto).not.toHaveBeenCalled();
+		expect(screen.queryByRole('link', { name: WALLET.backToFeature })).toBeNull();
 	});
 });

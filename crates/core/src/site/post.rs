@@ -1,5 +1,5 @@
 use super::slug_ok;
-use crate::entity::Entity;
+use crate::entity::{Entity, PublicRule};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -33,6 +33,11 @@ impl Entity for Post {
     const LABEL: &'static str = "نوشته";
     const LABEL_PLURAL: &'static str = "وبلاگ";
     const TITLE_FIELD: &'static str = "title";
+    const PUBLIC: Option<PublicRule> = Some(PublicRule {
+        flag: Some("published"),
+        through: &[],
+        fields: &["slug", "title", "body", "published_at"],
+    });
     /// Every field: post content is not personal, and revisions restore from these.
     const AUDIT_VALUES: &'static [&'static str] =
         &["slug", "title", "body", "published", "published_at"];

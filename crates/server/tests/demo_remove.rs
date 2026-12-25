@@ -11,7 +11,7 @@ use karb_core::{
     site::SiteModule,
 };
 use karb_server::{
-    app::{AppState, build_app_with},
+    app::{AppState, build_state},
     pack::{self, Pack, PackVars},
     pack_demo::{self, Demo},
     pack_demo_remove::{Options, Outcome, run},
@@ -21,12 +21,14 @@ use serde_json::{Value, json};
 use std::collections::BTreeMap;
 use std::path::Path;
 
+/// The site as the command opens it: with no background work, whose own
+/// events (a follow-up booked for a demo lead) would count as the removal's.
 async fn site() -> (AppState, tempfile::TempDir) {
     let dir = tempfile::tempdir().unwrap();
     let mut modules: Vec<Box<dyn Module>> = vec![Box::new(SiteModule)];
     modules.extend(karb_modules::all());
     let config = Config::minimal(dir.path());
-    let (_, state) = build_app_with(config, modules, Capabilities::default())
+    let state = build_state(config, modules, Capabilities::default())
         .await
         .unwrap();
     (state, dir)

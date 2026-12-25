@@ -1,6 +1,6 @@
 import AxeBuilder from '@axe-core/playwright';
 import type { Locator, Page } from '@playwright/test';
-import { expect, MODES, open, SIZES, test } from './fixtures';
+import { expect, MODES, open, quiet, SIZES, test } from './fixtures';
 
 /**
  * Content screens and the rest on the kit (W1-C2, #108): entity lists and
@@ -405,7 +405,7 @@ const UNSTUCK = 'e2e/unstuck.css';
 
 /** Wait until tables and sections have settled. */
 async function settle(page: Page) {
-	await page.waitForLoadState('networkidle');
+	await quiet(page);
 	await page.waitForFunction(() => !document.querySelector('[aria-busy="true"]'));
 	await page.evaluate(() => document.fonts.ready);
 	// A live page preview draws in a frame a moment after the page: wait for its content.

@@ -128,6 +128,8 @@ A seed row in `demo.json` is one of two kinds. Any other type (a booking, say) i
 ]}
 ```
 
+**Every sample licence is marked in its id.** Each `id` in a `licenses.import` of `demo.json` starts with `nemooneh-` (`DEMO_LICENCE_PREFIX`), or the file is refused. Those licences do not count as loaded when the site decides whether a module that shows them may be sold.
+
 **Every sample person is made up on its face.** The file is refused when it is read, before the site is opened, unless, in those rows:
 
 - every `name` holds the word «نمونه» (a person or a business);

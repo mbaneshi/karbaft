@@ -2,6 +2,8 @@
 	import { onMount } from 'svelte';
 	import { base } from '$app/paths';
 	import { me } from '$lib/api/auth';
+	import { siteInfo } from '$lib/api/site';
+	import { typedOperator } from '$lib/operatorName';
 	import { inbox, type InboxItem } from '$lib/api/inbox';
 	import type { EntityInfo } from '$lib/types';
 	import { modules } from '$lib/api/modules';
@@ -9,14 +11,14 @@
 	import { changesets, changeset as getChangeset, previewUrl } from '$lib/api/agent';
 	import { NETWORK_ERROR, Problem } from '$lib/api';
 	import ChangesetCard from '$lib/ChangesetCard.svelte';
-	import { Button, ErrorPanel, Link, PageHeader, Sheet } from '$lib/components';
+	import { Button, ErrorPanel, Link, PageHeader, Sheet, Skeleton } from '$lib/components';
 	import { Conversation } from '$lib/components/patterns';
-	import { AGENT } from '$lib/messages/agent';
+	import { AGENT, assistantOff } from '$lib/messages/agent';
 	import { PAGE_CONVERSATION } from '$lib/messages/pageConversation';
 	import { problemMessage } from '$lib/messages';
 	import type { ChangesetView } from '$lib/types';
 	import ProposalPreview from '../e/[type]/[id]/ProposalPreview.svelte';
-	import { INBOX_LIMIT, previewOf } from '../inbox/logic';
+	import { INBOX_LIMIT, offNames, previewOf } from '../inbox/logic';
 	import { INBOX } from '../inbox/messages';
 	import PastConversations from './PastConversations.svelte';
 	import RecordProposal from './RecordProposal.svelte';
@@ -33,6 +35,11 @@
 	let failure = $state('');
 	let busy = $state(false);
 	let count = $state(0);
+	/** Whether the assistant answers here; `null` until the site says. An unanswered question counts as yes. */
+	let on = $state<boolean | null>(null);
+	/** Where it does not: may this person switch things on, and who runs the site. */
+	let owner = $state(false);
+	let operator = $state('');
 	let chat = $state<ReturnType<typeof Conversation>>();
 
 	const message = (e: unknown) => (e instanceof Problem ? problemMessage(e) : NETWORK_ERROR);
@@ -67,6 +74,8 @@
 	let filed = $state<Record<string, InboxItem | null>>({});
 	let types = $state<Record<string, { label: string; titleField: string; fields: Record<string, string>; info: EntityInfo }>>({});
 	let mayRead = $state(true);
+	/** Modules that are off, and their record types. */
+	let off = $state<Set<string>>(new Set());
 	let perms = $state<string[]>([]);
 	/** The inbox lists oldest first and stops at its limit: when it is full, a new proposal can be outside it. */
 	let listFull = $state(false);
@@ -83,6 +92,7 @@
 			const [view, mods, user] = await Promise.all([inbox(), modules().catch(() => []), me().catch(() => null)]);
 			perms = user?.perms ?? [];
 			mayRead = !user || allowed(user.perms, 'proposal:read');
+			off = offNames(mods);
 			for (const m of mods.filter((m) => m.enabled)) {
 				for (const e of m.entities) {
 					const fields: Record<string, string> = {};
@@ -138,7 +148,17 @@
 	// since the drawn preview shows one.
 	const shown = (c: ChangesetView) => !!pageOf(c) && c.changes.length === 1 && (!wide || beside?.id === c.id);
 
+	async function readState() {
+		const info = await siteInfo().catch(() => null);
+		if (info?.assistant !== false) return void (on = true);
+		const user = await me().catch(() => null);
+		owner = !!user && allowed(user.perms, 'settings:write');
+		operator = typedOperator(info.operator_name);
+		on = false;
+	}
+
 	onMount(async () => {
+		void readState();
 		try {
 			for (const c of await changesets('proposed')) addCard(c);
 		} catch (e) {
@@ -147,10 +167,15 @@
 	});
 </script>
 
-<PageHeader title={AGENT.nav} description={AGENT.intro} foldGuide={count > 0}>
+<PageHeader
+	title={AGENT.nav}
+	description={on ? AGENT.intro : undefined}
+	noGuide={!on}
+	foldGuide={count > 0}
+>
 	{#snippet actions()}
 		<Button onclick={() => (past = true)} disabled={busy}>{AGENT.past}</Button>
-		{#if count}<Button icon="plus" onclick={() => chat?.startOver()} disabled={busy}>{AGENT.newConversation}</Button>{/if}
+		{#if on && count}<Button icon="plus" onclick={() => chat?.startOver()} disabled={busy}>{AGENT.newConversation}</Button>{/if}
 	{/snippet}
 </PageHeader>
 
@@ -166,8 +191,14 @@
 			</section>
 		{/if}
 		{#if failure}<ErrorPanel message={failure} />{/if}
+		{#if on === false}
+			<p class="off">{assistantOff(owner, operator)}</p>
+			{#if owner}<p><Link href="{base}/settings/ai">{PAGE_CONVERSATION.aiSettings}</Link></p>{/if}
+		{/if}
 
+		{#if on === null}<Skeleton />{:else}
 		<Conversation
+			readonly={!on}
 			bind:this={chat}
 			bind:busy
 			bind:count
@@ -194,7 +225,7 @@
 					{@const item = filed[id]}
 					{#if item}
 						{@const type = typeOf(item)}
-						<RecordProposal {item} kind={type?.label} labels={type?.fields} titleField={type?.titleField} info={type?.info} mayWrite={!!type && allowed(perms, `${type.info.type}:write`)} />
+						<RecordProposal {item} kind={type?.label} labels={type?.fields} titleField={type?.titleField} info={type?.info} mayWrite={!!type && allowed(perms, `${type.info.type}:write`)} {off} />
 					{:else if item === null}
 						<p class="hint">
 							{#if mayRead}{listFull ? AGENT.notShown : AGENT.notWaiting} <Link href="{base}/inbox">{INBOX.title}</Link>{:else}{AGENT.whoApproves}{/if}
@@ -203,6 +234,7 @@
 				{/each}
 			{/snippet}
 		</Conversation>
+		{/if}
 	</div>
 	{#if beside}
 		<aside class="beside">
@@ -229,6 +261,10 @@
 		gap: var(--space-gap-section);
 		max-inline-size: 48rem;
 		min-inline-size: 0;
+	}
+	.off,
+	.off + p {
+		margin: 0;
 	}
 	.tab {
 		margin: var(--space-gap-stack) 0 0;

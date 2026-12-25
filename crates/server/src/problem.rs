@@ -100,6 +100,14 @@ impl Problem {
         )
     }
 
+    pub fn turn_not_found() -> Problem {
+        Problem::new(
+            StatusCode::NOT_FOUND,
+            "agent.turn_not_found",
+            "turn not found",
+        )
+    }
+
     fn unknown_group() -> Problem {
         Problem::new(
             StatusCode::NOT_FOUND,
@@ -270,6 +278,12 @@ impl From<CommandError> for Problem {
                 "module.disabled",
                 "this module is disabled",
             ),
+            CommandError::SubscriptionEnded => Problem::new(
+                StatusCode::CONFLICT,
+                "subscription.ended",
+                "اشتراک این امکان تمام شده است. داده‌هایتان را می‌توانید ببینید و خروجی \
+                 بگیرید؛ برای تغییر، آن را از صفحهٔ «امکانات سایت» تمدید کنید.",
+            ),
             CommandError::ModuleUnknown => {
                 Problem::new(StatusCode::NOT_FOUND, "module.unknown", "unknown module")
             }
@@ -277,6 +291,11 @@ impl From<CommandError> for Problem {
                 StatusCode::CONFLICT,
                 "capability.missing",
                 format!("missing capability: {cap}"),
+            ),
+            CommandError::EntitlementMissing(feature) => Problem::new(
+                StatusCode::CONFLICT,
+                "entitlement.missing",
+                format!("this site is not entitled to {feature}"),
             ),
             CommandError::ChangesetNotFound => Problem::changeset_not_found(),
             CommandError::ChangesetDecided => Problem::new(
@@ -325,6 +344,9 @@ impl From<ChatError> for Problem {
             ChatError::Missing => AgentError::Missing.into(),
             ChatError::Off => AgentError::Off.into(),
             ChatError::NoLocalModel => AgentError::NoLocalModel.into(),
+            ChatError::PicturesOff => AgentError::PicturesOff.into(),
+            ChatError::PicturesLocalOnly => AgentError::PicturesLocalOnly.into(),
+            ChatError::PictureUnreadable => AgentError::PictureUnreadable.into(),
             ChatError::Unavailable(detail) => AgentError::Unavailable(detail).into(),
             // A chat run is under no engine money limit, so never met.
             ChatError::OverBudget => AgentError::Unavailable("over budget".to_owned()).into(),
@@ -397,6 +419,21 @@ impl From<AgentError> for Problem {
                 StatusCode::SERVICE_UNAVAILABLE,
                 "ai.no_local_model",
                 "this site uses a local model only and none is set up",
+            ),
+            AgentError::PicturesOff => Problem::new(
+                StatusCode::FORBIDDEN,
+                "ai.pictures_off",
+                "reading pictures is switched off in this site's settings",
+            ),
+            AgentError::PicturesLocalOnly => Problem::new(
+                StatusCode::FORBIDDEN,
+                "ai.pictures_local_only",
+                "this site uses a local model only and no picture is sent",
+            ),
+            AgentError::PictureUnreadable => Problem::new(
+                StatusCode::UNPROCESSABLE_ENTITY,
+                "ai.picture_unreadable",
+                "the model could not read this picture",
             ),
             AgentError::Other(err) => Problem::internal(&err),
         }

@@ -19,13 +19,13 @@ describe('lesson', () => {
 	it('draws the parts in order', () => {
 		const { container } = render(Lesson, { lesson: bare });
 		const text = container.textContent ?? '';
-		const at = [bare.title, bare.answer, bare.comparison, bare.steps[0], GUIDE.yours, GUIDE.ours, GUIDE.words, bare.words[2].meaning].map((s) => text.indexOf(s));
+		const at = [bare.title, bare.answer, bare.comparison, bare.steps[0], GUIDE.yours, GUIDE.ours(''), GUIDE.words, bare.words[2].meaning].map((s) => text.indexOf(s));
 		expect(at.every((i) => i >= 0)).toBe(true);
 		expect([...at].sort((a, b) => a - b)).toEqual(at);
 		const ol = container.querySelector('ol')!;
 		expect(within(ol).getAllByRole('listitem')).toHaveLength(bare.steps.length);
 		expect(screen.getByRole('heading', { name: GUIDE.yours })).toBeInTheDocument();
-		expect(screen.getByRole('heading', { name: GUIDE.ours })).toBeInTheDocument();
+		expect(screen.getByRole('heading', { name: GUIDE.ours('') })).toBeInTheDocument();
 	});
 
 	it('no media and no screen draw nothing for them', () => {

@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { onMount, tick, type Snippet } from 'svelte';
 	import { chat, conversation } from '$lib/api/agent';
+	import { getSettings } from '$lib/api/settings';
 	import { siteInfo } from '$lib/api/site';
 	import { uploadFile } from '$lib/api/storage';
 	import { NETWORK_ERROR, Problem } from '$lib/api';
@@ -8,6 +9,7 @@
 	import EmptyState from '../EmptyState.svelte';
 	import ErrorPanel from '../ErrorPanel.svelte';
 	import Field from '../Field.svelte';
+	import FilePicker from '../FilePicker.svelte';
 	import { AGENT, AGENT_EXAMPLES, attachLimit, attachedName, documentNote, documentTooLarge, readPages, readStart, useExampleLabel, viewNth } from '$lib/messages/agent';
 	import { faDigits } from '../digits';
 	import { problemMessage } from '$lib/messages';
@@ -22,8 +24,9 @@
 	 * the screen decides where the proposal is shown. Used by the assistant
 	 * screen and by the page editor (with the page as `context`). With `views`
 	 * a turn says it can draw a view, and a reply that carries one gets it
-	 * under its text (catalog pattern `answer-view`). Where the server says so
-	 * (`documents` of site info), one document can go with a message.
+ * under its text (catalog pattern `answer-view`). A site with `ai.pictures`
+ * on can attach up to two pictures, kept as private files. Where the server
+ * says so (`documents` of site info), one document can go with a message too.
 	 */
 	let {
 		idPrefix = 'agent',
@@ -41,6 +44,7 @@
 		under,
 		current = $bindable(null),
 		placedRecords = $bindable([]),
+		readonly = false,
 		records,
 		onproposal
 	}: {
@@ -76,6 +80,8 @@
 		records?: Snippet<[string[]]>;
 		/** The proposal ids now drawn under a reply. */
 		placedRecords?: string[];
+		/** Earlier messages only: no examples and no message box. */
+		readonly?: boolean;
 	} = $props();
 
 	// The props seed the state once; the conversation owns it afterwards.
@@ -91,8 +97,8 @@
 	let largest = $state<number>();
 	/** Under a tenth of a megabyte is no file at all. */
 	const noRoom = $derived(largest !== undefined && largest < 104858);
-	let attached = $state<{ id: string; name: string } | null>(null);
-	let attaching = $state(false);
+	let attachedDoc = $state<{ id: string; name: string } | null>(null);
+	let readingDoc = $state(false);
 	let picker = $state<HTMLInputElement>();
 
 	/** A message, with what this screen alone knows about its document. */
@@ -105,6 +111,12 @@
 		const cut = !read.truncated ? [] : [n !== null && total !== null && n < total ? readPages(n, total) : readStart(chars)];
 		return [...cut, ...(read.notes ?? []).map((note) => documentNote(note.kind, note.count))].join(' ') || undefined;
 	}
+	/** The site reads pictures: the switch is on and the model is online. */
+	let pictures = $state(false);
+	let attached = $state<{ id: string; name: string }[]>([]);
+	let attaching = $state(false);
+	/** The name beside the file button: the newest picture still attached, none once they are gone. */
+	let picked = $derived(attached.at(-1)?.name ?? '');
 	/** A touch keyboard has no Shift+Enter: there Enter is a new line and the button sends. */
 	let touch = $state(false);
 	let seconds = $state(0);
@@ -157,11 +169,11 @@
 		}
 	}
 
-	async function attach(input: HTMLInputElement) {
+	async function attachDocument(input: HTMLInputElement) {
 		const file = input.files?.[0];
 		input.value = '';
 		if (!file) return;
-		attaching = true;
+		readingDoc = true;
 		failure = '';
 		try {
 			// The limit follows the free memory, so it is asked again.
@@ -171,9 +183,34 @@
 				return;
 			}
 			const stored = await uploadFile(file);
-			attached = { id: stored.id, name: file.name };
+			attachedDoc = { id: stored.id, name: file.name };
 		} catch (e) {
 			failure = message(e);
+		} finally {
+			readingDoc = false;
+		}
+	}
+
+	/** Without the right to read settings there is simply no attach button. */
+	async function readSwitch() {
+		try {
+			const { value } = await getSettings('ai');
+			pictures = value.pictures === true && (value.mode ?? 'online') === 'online';
+		} catch {
+			pictures = false;
+		}
+	}
+
+	async function attach(file: File | null) {
+		if (!file || attached.length >= 2) return;
+		attaching = true;
+		failure = '';
+		try {
+			const stored = await uploadFile(file);
+			attached = [...attached, { id: stored.id, name: file.name }];
+		} catch (e) {
+			failure = message(e);
+			picked = attached.at(-1)?.name ?? '';
 		} finally {
 			attaching = false;
 		}
@@ -209,6 +246,7 @@
 
 	onMount(async () => {
 		void offerDocuments();
+		void readSwitch();
 		touch = window.matchMedia?.('(pointer: coarse)').matches ?? false;
 		const id = storageKey ? sessionStorage.getItem(storageKey) : null;
 		if (!id) return;
@@ -228,16 +266,19 @@
 		if (!t || busy) return;
 		busy = true;
 		failure = '';
-		const doc = attached;
-		const sent: Shown = { role: 'user', content: t, ...(doc ? { file: doc.name } : {}) };
+		const doc = attachedDoc;
+		const carried = attached;
+		const ids = carried.map((a) => a.id);
+		const sent: Shown = { role: 'user', content: t, ...(ids.length ? { pictures: ids } : {}), ...(doc ? { file: doc.name } : {}) };
 		messages = [...messages, sent];
 		text = '';
-		attached = null;
+		attachedDoc = null;
+		attached = [];
 		void follow();
 		let answered = false;
 		try {
-			const options = { ...(views ? { views: true } : {}), ...(doc ? { document: doc.id } : {}) };
-			const r = views || doc ? await chat(t, conversationId, context, options) : await chat(t, conversationId, context);
+			const options = { ...(views ? { views: true } : {}), ...(ids.length ? { attachments: ids } : {}), ...(doc ? { document: doc.id } : {}) };
+			const r = views || ids.length || doc ? await chat(t, conversationId, context, options) : await chat(t, conversationId, context);
 			answered = true;
 			conversationId = r.conversation_id;
 			if (storageKey) sessionStorage.setItem(storageKey, r.conversation_id);
@@ -254,9 +295,12 @@
 			failure = message(e);
 			if (!answered) {
 				messages = messages.slice(0, -1);
+				// A refused turn keeps its pictures, so they need not be chosen again,
+				// except one the model cannot read: sending it again would fail again.
+				attached = e instanceof Problem && e.code === 'ai.picture_unreadable' ? [] : carried;
 				text = text.trim() ? `${t}\n${text}` : t;
 				// A refused turn keeps its document, so it need not be chosen again.
-				attached = doc;
+				attachedDoc = doc;
 			}
 		} finally {
 			busy = false;
@@ -314,7 +358,8 @@
 		rows = {};
 		conversationId = null;
 		messages = [];
-		attached = null;
+		attachedDoc = null;
+		attached = [];
 		failure = '';
 	}
 </script>
@@ -322,6 +367,7 @@
 <section class="conversation" class:panel={variant === 'panel'} aria-labelledby="{idPrefix}-conversation">
 	<h2 id="{idPrefix}-conversation" class="kit-visually-hidden">{label}</h2>
 	{#if visible.length === 0 && !busy}
+		{#if !readonly}
 		<EmptyState title={AGENT.emptyTitle} text={AGENT.emptyText} icon="assistant">
 			{#snippet action()}
 				<ul class="examples">
@@ -331,6 +377,7 @@
 				</ul>
 			{/snippet}
 		</EmptyState>
+		{/if}
 	{:else}
 		<ol class="messages" bind:this={list}>
 			{#each visible as m, i (i)}
@@ -341,6 +388,7 @@
 					{#if m.content !== ''}<div class="bubble" dir="auto">{m.content}</div>{/if}
 					{#if m.file}<span class="who">{attachedName(m.file)}</span>{/if}
 					{#if m.note}<span class="who" role="note">{m.note}</span>{/if}
+					{#if m.pictures?.length}<span class="who">{AGENT.pictureAttached}</span>{/if}
 					{#if views && m.view}
 						<div class="view"><AnswerView root={m.view} open={i === newest} label={viewNames[i]} /></div>
 					{/if}
@@ -363,6 +411,7 @@
 	{#if failure}<ErrorPanel message={failure} />{/if}
 </section>
 
+{#if !readonly}
 <form
 	class="composer"
 	class:stuck={variant === 'screen' && visible.length > 0}
@@ -376,7 +425,7 @@
 		{#snippet control({ id, describedby })}
 			<!-- One line: room at its start for an attach button, then the text, then send. -->
 			<div class="line">
-				{#if documents && !attached}
+				{#if documents && !attachedDoc}
 					<input
 						bind:this={picker}
 						type="file"
@@ -384,9 +433,9 @@
 						class="kit-visually-hidden"
 						tabindex="-1"
 						aria-hidden="true"
-						onchange={(e) => void attach(e.currentTarget)}
+						onchange={(e) => void attachDocument(e.currentTarget)}
 					/>
-					<Button icon="file" disabled={busy} loading={attaching} onclick={() => picker?.click()}>{AGENT.attach}</Button>
+					<Button icon="file" disabled={busy} loading={readingDoc} onclick={() => picker?.click()}>{AGENT.attach}</Button>
 				{/if}
 				<!-- RTL while empty, so the caret and any punctuation start on the right; then the text decides. -->
 				<textarea
@@ -400,22 +449,49 @@
 					bind:value={text}
 					{onkeydown}
 				></textarea>
-				<Button type="submit" variant="primary" icon="arrow-forward" disabled={attaching} loading={busy}>{AGENT.send}</Button>
+				<Button type="submit" variant="primary" icon="arrow-forward" disabled={readingDoc || attaching} loading={busy}>{AGENT.send}</Button>
 			</div>
 		{/snippet}
 	</Field>
 	{#if documents}
-		<div class="attached">
-			{#if attached}
-				<bdi>{attached.name}</bdi>
-				<Button variant="secondary" aria-label="{AGENT.detach}: {attached.name}" disabled={busy} onclick={() => (attached = null)}>{AGENT.detach}</Button>
+		<div class="attached-doc">
+			{#if attachedDoc}
+				<bdi>{attachedDoc.name}</bdi>
+				<Button variant="secondary" aria-label="{AGENT.detach}: {attachedDoc.name}" disabled={busy} onclick={() => (attachedDoc = null)}>{AGENT.detach}</Button>
 				<small>{AGENT.attachNotice}</small>
 			{:else if largest !== undefined}
 				<small>{noRoom ? AGENT.attachNoRoom : attachLimit(largest)}</small>
 			{/if}
 		</div>
 	{/if}
+	{#if pictures}
+		<div class="attach">
+			<FilePicker
+				id="{idPrefix}-picture"
+				bind:name={picked}
+				label={AGENT.attachPicture}
+				accept="image/jpeg,image/png,image/webp,image/gif"
+				hint={AGENT.pictureNotice}
+				disabled={busy || attaching || attached.length >= 2}
+				onpick={attach}
+			/>
+			{#if attaching}<p class="thinking" role="status">{AGENT.pictureAttaching}</p>{/if}
+			{#if attached.length}
+				<ul class="attached">
+					{#each attached as a (a.id)}
+						<li>
+							<bdi>{a.name}</bdi>
+							<Button variant="secondary" aria-label="{AGENT.detachPicture}: {a.name}" disabled={busy} onclick={() => (attached = attached.filter((x) => x.id !== a.id))}
+								>{AGENT.detachPicture}</Button
+							>
+						</li>
+					{/each}
+				</ul>
+			{/if}
+		</div>
+	{/if}
 </form>
+{/if}
 
 <style>
 	h2 {
@@ -513,7 +589,7 @@
 		z-index: 1;
 		padding: var(--space-gap-inline);
 	}
-	.attached {
+	.attached-doc {
 		display: flex;
 		flex-wrap: wrap;
 		align-items: center;
@@ -521,7 +597,7 @@
 		margin-block-start: var(--space-gap-inline);
 		overflow-wrap: anywhere;
 	}
-	.attached small {
+	.attached-doc small {
 		flex-basis: 100%;
 		color: var(--color-text-muted);
 		font-size: var(--font-size-sm);
@@ -537,7 +613,7 @@
 	}
 	/* On a narrow screen the line stays one line tall; the key hint is still read out. */
 	@media (max-width: 40rem) {
-		.composer :global(.hint) {
+		.composer :global(.kit-field .hint) {
 			position: absolute;
 			inline-size: 1px;
 			block-size: 1px;
@@ -560,6 +636,25 @@
 		max-block-size: 10rem;
 		padding-block: 0.5rem;
 		resize: none;
+	}
+	.attached {
+		list-style: none;
+		margin: 0 0 var(--space-gap-stack);
+		padding: 0;
+		display: flex;
+		flex-direction: column;
+		gap: var(--space-gap-inline);
+	}
+	.attached li {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		justify-content: space-between;
+		gap: var(--space-gap-inline);
+		overflow-wrap: anywhere;
+	}
+	.attach {
+		margin-block-start: var(--space-gap-stack);
 	}
 	.seconds {
 		margin-inline-start: 0.5rem;

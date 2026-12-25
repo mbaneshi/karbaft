@@ -1,4 +1,4 @@
-use crate::types::phone::normalize_ir_mobile;
+use crate::types::phone::{normalize_international, normalize_ir_mobile};
 use async_trait::async_trait;
 use std::sync::Arc;
 use std::sync::Mutex;
@@ -47,11 +47,21 @@ pub trait SmsProvider: Send + Sync {
 #[derive(Clone)]
 pub struct SmsSender {
     providers: Vec<Arc<dyn SmsProvider>>,
+    /// The site is not Iranian: a `+` number is a recipient too.
+    abroad: bool,
 }
 
 impl SmsSender {
     pub fn new(providers: Vec<Arc<dyn SmsProvider>>) -> SmsSender {
-        SmsSender { providers }
+        SmsSender {
+            providers,
+            abroad: false,
+        }
+    }
+
+    pub fn abroad(mut self, abroad: bool) -> SmsSender {
+        self.abroad = abroad;
+        self
     }
 
     /// At least one provider is configured: without one no SMS can go out.
@@ -82,7 +92,9 @@ impl SmsSender {
         code: Option<&str>,
         text: &str,
     ) -> Result<String, CapabilityError> {
-        let to = normalize_ir_mobile(to).ok_or(CapabilityError::InvalidRecipient)?;
+        let to = normalize_ir_mobile(to)
+            .or_else(|| self.abroad.then(|| normalize_international(to)).flatten())
+            .ok_or(CapabilityError::InvalidRecipient)?;
         let mut last = CapabilityError::Unavailable("no sms provider configured".into());
         for p in &self.providers {
             let r = match code {
@@ -208,6 +220,33 @@ mod tests {
     #[tokio::test]
     async fn fake_passes_contract() {
         sms_contract(|| Arc::new(FakeSms::default())).await;
+    }
+
+    #[derive(Default)]
+    struct Takes(Mutex<Vec<String>>);
+    #[async_trait]
+    impl SmsProvider for Takes {
+        fn id(&self) -> &'static str {
+            "takes"
+        }
+        async fn send(&self, to: &str, _: &str) -> Result<String, CapabilityError> {
+            self.0.lock().unwrap().push(to.to_owned());
+            Ok("1".into())
+        }
+    }
+
+    /// A `+` number that is not Iranian is refused at the sender itself on
+    /// an Iranian site, whatever let it into the queue.
+    #[tokio::test]
+    async fn only_a_site_outside_iran_sends_to_a_number_from_abroad() {
+        let takes = Arc::new(Takes::default());
+        let iran = Capabilities::default().with_sms(takes.clone());
+        let e = iran.sms().send("+351912345678", "hi").await.unwrap_err();
+        assert!(matches!(e, CapabilityError::InvalidRecipient));
+        assert!(takes.0.lock().unwrap().is_empty());
+        let abroad = iran.with_abroad(true);
+        abroad.sms().send("+351912345678", "hi").await.unwrap();
+        assert_eq!(*takes.0.lock().unwrap(), ["+351912345678"]);
     }
 
     #[tokio::test]

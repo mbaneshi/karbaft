@@ -88,6 +88,11 @@ enum Command {
         #[command(subcommand)]
         command: WalletCommand,
     },
+    /// What this site is entitled to (the operator's).
+    Entitlement {
+        #[command(subcommand)]
+        command: EntitlementCommand,
+    },
     /// The operator's raw data tools (never exposed over HTTP).
     Data {
         #[command(subcommand)]
@@ -237,6 +242,24 @@ enum WalletCommand {
 }
 
 #[derive(Subcommand)]
+enum EntitlementCommand {
+    /// Give the site a feature without a charge. A running server applies it
+    /// at its next start or daily check.
+    Grant {
+        #[arg(long)]
+        config: PathBuf,
+        /// A feature key, e.g. `module:shop`.
+        #[arg(long)]
+        feature: String,
+        /// RFC 3339; left out: no end.
+        #[arg(long)]
+        until: Option<String>,
+        #[arg(long, default_value = "")]
+        note: String,
+    },
+}
+
+#[derive(Subcommand)]
 enum PricesCommand {
     /// Print the effective price list as TOML and where it comes from.
     Show {
@@ -250,7 +273,17 @@ enum PricesCommand {
         config: PathBuf,
         #[arg(long)]
         file: PathBuf,
+        /// For a module that is off on this site and priced for the first
+        /// time: give it to this site, or sell it to it. Required then.
+        #[arg(long)]
+        off_modules: Option<OffModules>,
     },
+}
+
+#[derive(Clone, Copy, PartialEq, clap::ValueEnum)]
+enum OffModules {
+    Grant,
+    Sell,
 }
 
 #[derive(Subcommand)]
@@ -486,7 +519,7 @@ async fn run(cli: Cli) -> anyhow::Result<()> {
 
     match cli.command {
         Command::ReadDocument => unreachable!("handled before the runtime starts"),
-        Command::Serve { config } => serve(Config::load(&config)?).await,
+        Command::Serve { config } => serve(load_site(&config)?).await,
         Command::Backup {
             config,
             dir,
@@ -510,7 +543,7 @@ async fn run(cli: Cli) -> anyhow::Result<()> {
             Ok(())
         }
         Command::Migrate { config } => {
-            let config = Config::load(&config)?;
+            let config = load_site(&config)?;
             db::open(&config.data_dir).await?;
             eprintln!("migrations applied in {}", config.data_dir.display());
             Ok(())
@@ -518,7 +551,7 @@ async fn run(cli: Cli) -> anyhow::Result<()> {
         Command::Audit {
             command: AuditCommand::Verify { config },
         } => {
-            let config = Config::load(&config)?;
+            let config = load_site(&config)?;
             let pool = db::open(&config.data_dir).await?;
             let v = eventlog::verify(&pool).await?;
             match v.first_bad_seq {
@@ -563,7 +596,7 @@ async fn run(cli: Cli) -> anyhow::Result<()> {
                     role,
                 },
         } => {
-            let config = Config::load(&config)?;
+            let config = load_site(&config)?;
             let password = read_password()?;
             let pool = db::open(&config.data_dir).await?;
             let user = auth::create_user(&pool, &username, &password, &role).await?;
@@ -583,14 +616,25 @@ async fn run(cli: Cli) -> anyhow::Result<()> {
                 setup_link || phone.is_some(),
                 "create-owner needs --phone or --setup-link"
             );
+            let config = load_site(&config)?;
             let phone = phone
                 .map(|p| {
-                    karb_core::types::phone::normalize_ir_mobile(&p)
-                        .ok_or_else(|| anyhow::anyhow!("--phone is not an Iranian mobile number"))
+                    karb_core::types::phone::local_mobile(&p, config.country).ok_or_else(|| {
+                        anyhow::anyhow!("--phone is not a mobile number this site accepts")
+                    })
                 })
                 .transpose()?;
-            let config = Config::load(&config)?;
             let pool = db::open(&config.data_dir).await?;
+            follow_country(&pool, &config).await?;
+            // An owner is made whole or not at all: a phone someone already
+            // has is refused before the user exists.
+            if let Some(phone) = &phone {
+                let taken: Option<i64> = sqlx::query_scalar("SELECT 1 FROM users WHERE phone = ?")
+                    .bind(phone)
+                    .fetch_optional(&pool)
+                    .await?;
+                anyhow::ensure!(taken.is_none(), "another user has this phone");
+            }
             // A random password nobody sees; the setup link replaces it.
             let unusable: String = rand::random::<[u8; 32]>()
                 .iter()
@@ -619,10 +663,11 @@ async fn run(cli: Cli) -> anyhow::Result<()> {
                     config,
                 },
         } => {
-            let config = Config::load(&config)?;
+            let config = load_site(&config)?;
             let db_file = config.data_dir.join(db::DB_FILE);
             anyhow::ensure!(db_file.exists(), "no database at {}", db_file.display());
             let pool = db::open(&config.data_dir).await?;
+            follow_country(&pool, &config).await?;
             karb_core::phone_signin::set_phone(&pool, &username, &phone).await?;
             eprintln!("phone set for {username}; they can sign in by code");
             Ok(())
@@ -630,7 +675,7 @@ async fn run(cli: Cli) -> anyhow::Result<()> {
         Command::User {
             command: UserCommand::SetPassword { config, username },
         } => {
-            let config = Config::load(&config)?;
+            let config = load_site(&config)?;
             let password = read_password()?;
             let db_file = config.data_dir.join(db::DB_FILE);
             anyhow::ensure!(db_file.exists(), "no database at {}", db_file.display());
@@ -655,7 +700,7 @@ async fn run(cli: Cli) -> anyhow::Result<()> {
                 },
         } => {
             if let Some(recipe) = recipe {
-                let config = Config::load(&config)?;
+                let config = load_site(&config)?;
                 return karb_server::recipe::apply_cli(
                     config,
                     &recipe,
@@ -666,7 +711,7 @@ async fn run(cli: Cli) -> anyhow::Result<()> {
                 .await;
             }
             pack_apply(
-                Config::load(&config)?,
+                load_site(&config)?,
                 &pack.context("--pack or --recipe is needed")?,
                 vars.as_deref(),
                 direction.as_deref(),
@@ -696,7 +741,7 @@ async fn run(cli: Cli) -> anyhow::Result<()> {
                 accept_kept,
                 remove_unmarked,
             };
-            pack_demo_remove(Config::load(&config)?, pack.as_deref(), opts).await
+            pack_demo_remove(load_site(&config)?, pack.as_deref(), opts).await
         }
         Command::Pack {
             command: PackCommand::Directions { pack, json },
@@ -708,16 +753,16 @@ async fn run(cli: Cli) -> anyhow::Result<()> {
                     dry_run,
                     only,
                 },
-        } => pages_flatten(Config::load(&config)?, dry_run, "flatten", only.as_deref()).await,
+        } => pages_flatten(load_site(&config)?, dry_run, "flatten", only.as_deref()).await,
         Command::Pages {
             command: PagesCommand::DetachAll { config, dry_run },
-        } => pages_flatten(Config::load(&config)?, dry_run, "detach-all", None).await,
+        } => pages_flatten(load_site(&config)?, dry_run, "detach-all", None).await,
         Command::Pages {
             command: PagesCommand::Untwin { config, dry_run },
-        } => pages_flatten(Config::load(&config)?, dry_run, "untwin", None).await,
+        } => pages_flatten(load_site(&config)?, dry_run, "untwin", None).await,
         Command::Pages {
             command: PagesCommand::Unmotion { config, dry_run },
-        } => pages_flatten(Config::load(&config)?, dry_run, "unmotion", None).await,
+        } => pages_flatten(load_site(&config)?, dry_run, "unmotion", None).await,
         Command::Home {
             command:
                 HomeCommand::Export {
@@ -725,14 +770,23 @@ async fn run(cli: Cli) -> anyhow::Result<()> {
                     dir,
                     dry_run,
                 },
-        } => home_export(Config::load(&config)?, &dir, dry_run).await,
+        } => home_export(load_site(&config)?, &dir, dry_run).await,
         Command::Pages {
             command: PagesCommand::Unfull { config, dry_run },
-        } => pages_flatten(Config::load(&config)?, dry_run, "unfull", None).await,
+        } => pages_flatten(load_site(&config)?, dry_run, "unfull", None).await,
         Command::Pages {
             command: PagesCommand::Unstep { config, dry_run },
-        } => pages_flatten(Config::load(&config)?, dry_run, "unstep", None).await,
+        } => pages_flatten(load_site(&config)?, dry_run, "unstep", None).await,
         Command::Wallet { command } => wallet_command(command).await,
+        Command::Entitlement {
+            command:
+                EntitlementCommand::Grant {
+                    config,
+                    feature,
+                    until,
+                    note,
+                },
+        } => entitlement_grant(Config::load(&config)?, feature, until, note).await,
         Command::Data { command } => data_command(command).await,
         Command::Translations {
             command:
@@ -777,11 +831,26 @@ async fn run(cli: Cli) -> anyhow::Result<()> {
     }
 }
 
+/// The database's copy of the config's country, as a start would write it: a
+/// host command may run before the first one since the config changed.
+async fn follow_country(pool: &sqlx::SqlitePool, config: &Config) -> anyhow::Result<()> {
+    karb_core::settings::store_country(pool, config.country, !config.sms.is_empty()).await
+}
+
+/// The config of a site, with its brand read before anything else happens.
+/// Backup, health and status name nothing and load the config alone, so a
+/// brand folder that cannot be read never stops a backup.
+fn load_site(path: impl AsRef<std::path::Path>) -> anyhow::Result<Config> {
+    let config = Config::load(path.as_ref())?;
+    karb_server::brand::install_for(&config)?;
+    Ok(config)
+}
+
 /// `karb translations missing`: read-only, no command is run.
 async fn translations_missing(config: PathBuf, lang: String) -> anyhow::Result<()> {
     let lang: karb_core::text::Lang = serde_json::from_value(serde_json::Value::String(lang))
         .context("the language is `fa`, `ar` or `en`")?;
-    let config = Config::load(&config)?;
+    let config = load_site(&config)?;
     let db_file = config.data_dir.join(db::DB_FILE);
     anyhow::ensure!(db_file.exists(), "no database at {}", db_file.display());
     let caps = karb_server::app::capabilities(&config)?;
@@ -825,7 +894,7 @@ async fn translations_import(
 ) -> anyhow::Result<()> {
     let text =
         std::fs::read_to_string(file).with_context(|| format!("reading {}", file.display()))?;
-    let config = Config::load(&config)?;
+    let config = load_site(&config)?;
     let db_file = config.data_dir.join(db::DB_FILE);
     anyhow::ensure!(db_file.exists(), "no database at {}", db_file.display());
     let caps = karb_server::app::capabilities(&config)?;
@@ -870,7 +939,7 @@ async fn data_command(command: DataCommand) -> anyhow::Result<()> {
                 .with_context(|| format!("--set {s:?} is not column=value"))
         })
         .collect::<anyhow::Result<Vec<_>>>()?;
-    let config = Config::load(&config)?;
+    let config = load_site(&config)?;
     let db_file = config.data_dir.join(db::DB_FILE);
     anyhow::ensure!(db_file.exists(), "no database at {}", db_file.display());
     let caps = karb_server::app::capabilities(&config)?;
@@ -926,7 +995,7 @@ async fn data_import(
         .with_context(|| format!("{command:?} is not an import command (<module>.import)"))?;
     let file =
         std::fs::File::open(input).with_context(|| format!("opening {}", input.display()))?;
-    let config = Config::load(&config)?;
+    let config = load_site(&config)?;
     let db_file = config.data_dir.join(db::DB_FILE);
     anyhow::ensure!(db_file.exists(), "no database at {}", db_file.display());
     let caps = karb_server::app::capabilities(&config)?;
@@ -938,7 +1007,8 @@ async fn data_import(
         sub: "operator:cli".to_owned(),
         username: "operator".to_owned(),
         perms: vec![format!("{module}:manage")],
-        kind: auth::ActorKind::Human,
+        // The operator on the server: may load a module not yet unlocked.
+        kind: auth::ActorKind::System,
     };
     let ctx = karb_core::ctx::Ctx::system(operator);
     let (mut batches, mut bad) = (0usize, Vec::new());
@@ -974,6 +1044,55 @@ async fn data_import(
     Ok(())
 }
 
+/// The modules `new` puts a first price on that are off on this site and were
+/// never given to it, and those off at the upgrade that nobody has decided on.
+async fn off_and_newly_priced(
+    pool: &sqlx::SqlitePool,
+    from_config: Option<&karb_core::wallet::PriceList>,
+    new: &karb_core::wallet::PriceList,
+) -> anyhow::Result<Vec<String>> {
+    use karb_core::entitlement::{held_back, off_undecided};
+    let (now, _) = karb_core::wallet::prices(pool, from_config).await?;
+    let held = held_back(pool).await?;
+    let priced = |list: &karb_core::wallet::PriceList, module: &str| {
+        let name = format!("feature:module:{module}");
+        list.units.iter().any(|u| u.capability == name)
+    };
+    let mut ask: std::collections::BTreeSet<String> = off_undecided(pool)
+        .await?
+        .into_iter()
+        .filter(|m| priced(new, m) && !priced(&now, m))
+        .collect();
+    ask.extend(held.into_iter().filter(|m| priced(new, m)));
+    Ok(ask.into_iter().collect())
+}
+
+/// `karb entitlement grant`: as the system actor, the only one that may,
+/// through the command registry.
+async fn entitlement_grant(
+    config: Config,
+    feature: String,
+    until: Option<String>,
+    note: String,
+) -> anyhow::Result<()> {
+    let caps = karb_server::app::capabilities(&config)?;
+    let mut modules: Vec<Box<dyn karb_core::module::Module>> =
+        vec![Box::new(karb_core::site::SiteModule)];
+    modules.extend(karb_modules::all());
+    let state = karb_server::app::build_state(config, modules, caps).await?;
+    let ctx = karb_core::ctx::Ctx::system(auth::Actor::job(&[
+        karb_core::entitlement::GRANT_PERMISSION,
+    ]));
+    let input = serde_json::json!({"feature": feature, "until": until, "note": note});
+    let out = state
+        .commands
+        .run(&ctx, "entitlement.grant", input)
+        .await
+        .map_err(|e| anyhow::anyhow!("{e}"))?;
+    println!("{out}");
+    Ok(())
+}
+
 async fn wallet_command(command: WalletCommand) -> anyhow::Result<()> {
     use karb_core::wallet;
     let config = match &command {
@@ -983,7 +1102,7 @@ async fn wallet_command(command: WalletCommand) -> anyhow::Result<()> {
             command: PricesCommand::Show { config } | PricesCommand::Set { config, .. },
         } => config,
     };
-    let config = Config::load(config)?;
+    let config = load_site(config)?;
     let db_file = config.data_dir.join(db::DB_FILE);
     anyhow::ensure!(db_file.exists(), "no database at {}", db_file.display());
     let pool = db::open(&config.data_dir).await?;
@@ -1001,11 +1120,40 @@ async fn wallet_command(command: WalletCommand) -> anyhow::Result<()> {
     let ctx = karb_core::ctx::Ctx::system(operator);
     let from_config = config.wallet.as_ref().and_then(|w| w.prices.as_ref());
     if let WalletCommand::Prices { command } = &command {
-        if let PricesCommand::Set { file, .. } = command {
+        let mut modules: Vec<Box<dyn karb_core::module::Module>> =
+            vec![Box::new(karb_core::site::SiteModule)];
+        modules.extend(karb_modules::all());
+        let sold = karb_core::module::module_features(&modules)?;
+        if let PricesCommand::Set {
+            file, off_modules, ..
+        } = command
+        {
             let text = std::fs::read_to_string(file)
                 .with_context(|| format!("reading {}", file.display()))?;
             let prices: wallet::PriceList = toml::from_str(&text)
                 .map_err(|e| anyhow::anyhow!("parsing {}: {}", file.display(), e.message()))?;
+            // Refused here rather than at the site's next start.
+            karb_core::entitlement::check_sold(&prices, &sold)?;
+            let off = off_and_newly_priced(&pool, from_config, &prices).await?;
+            if !off.is_empty() {
+                let choice = off_modules.with_context(|| {
+                    format!(
+                        "off on this site and priced for the first time: {}. \
+                         Add --off-modules grant (this site keeps them) or sell",
+                        off.join(", ")
+                    )
+                })?;
+                for module in &off {
+                    if choice == OffModules::Grant {
+                        let feature = format!("module:{module}");
+                        let note = "off when first priced".to_owned();
+                        entitlement_grant(config.clone(), feature, None, note).await?;
+                    } else {
+                        let now = karb_core::clock::to_db(chrono::Utc::now());
+                        karb_core::entitlement::choose_to_sell(&pool, module, &now).await?;
+                    }
+                }
+            }
             wallet::set_prices(&wallet::WalletCtx::new(&pool, &ctx), &prices)
                 .await
                 .map_err(|e| anyhow::anyhow!("{e}"))?;
@@ -1019,6 +1167,9 @@ async fn wallet_command(command: WalletCommand) -> anyhow::Result<()> {
             "# source: {}",
             serde_json::to_value(source)?.as_str().unwrap_or("")
         );
+        for name in karb_core::entitlement::unsold(&prices, &sold) {
+            println!("# ignored, this build has no such feature: {name:?}");
+        }
         print!("{}", toml::to_string(&prices)?);
         return Ok(());
     }

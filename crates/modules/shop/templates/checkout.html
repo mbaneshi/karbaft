@@ -21,9 +21,9 @@
 {% elif data["items"] %}
 {%- set order = ["items", "name", "mobile", "province", "city", "address", "postal_code", "note", "delivery", "payment_method", "agree"] %}
 {%- set first = order|select("in", errors)|first|default("") %}
-{% if errors.key %}<p class="notice" role="alert">{{ icon("info") }}<span>{{ t("shop.order.already") }}</span></p>
-{% elif errors.items %}<p class="notice" role="alert">{{ icon("info") }}<span>{{ t("shop.order.changed") }}</span></p>
-{% elif errors.quoted %}{% for m in data.delivery %}{% if values.delivery == m.id %}<p class="notice" role="alert">{{ icon("info") }}<span>{{ t("shop.order.price_changed") }} <strong>{{ m.total_rial|toman }}</strong></span></p>{% endif %}{% endfor %}{% endif %}
+{% if errors.key %}<p class="notice" role="alert" tabindex="-1" autofocus>{{ icon("info") }}<span>{{ t("shop.order.already") }}</span></p>
+{% elif errors.items %}<p class="notice" role="alert" tabindex="-1" autofocus>{{ icon("info") }}<span>{{ t("shop.order.changed") }}</span></p>
+{% elif errors.quoted %}{% for m in data.delivery %}{% if values.delivery == m.id %}<p class="notice" role="alert" tabindex="-1" autofocus>{{ icon("info") }}<span>{{ t("shop.order.price_changed") }} <strong>{{ m.total_rial|toman }}</strong></span></p>{% endif %}{% endfor %}{% endif %}
 <form class="lead shop-checkout" method="post" action="{{ (bp ~ data.action)|safe_url }}">
 <div class="hp" aria-hidden="true"><input type="text" name="website" value="" tabindex="-1" autocomplete="off"></div>
 <input type="hidden" name="items" value="{{ data["items"] }}">
@@ -46,7 +46,7 @@
 <fieldset><legend>{{ t("shop.order.delivery") }}</legend>
 <div class="shop-choices">{% for m in data.delivery %}
 <label class="shop-choice"><input type="radio" name="delivery" value="{{ m.id }}" required{% if (values.delivery and values.delivery == m.id) or (not values.delivery and m.chosen) %} checked{% endif %}><span><span>{{ m.name }}</span><strong>{{ m.total_rial|toman }}</strong></span></label>{% endfor %}
-</div>{% if errors.delivery %}<p class="field-error">{{ errors.delivery }}</p>{% endif %}
+</div>{% if errors.delivery %}<p class="field-error" role="alert"{% if first == "delivery" %} tabindex="-1" autofocus{% endif %}>{{ errors.delivery }}</p>{% endif %}
 </fieldset>
 <fieldset><legend>{{ t("shop.order.payment") }}</legend>
 <div class="shop-choices">
@@ -55,7 +55,7 @@
 {%- endif %}{% if data.card %}
 <div><label class="shop-choice"><input type="radio" name="payment_method" value="card" aria-describedby="order-pay-card" required{% if values.payment_method == "card" or not data.on_delivery %} checked{% endif %}><span>{{ t("shop.order.card") }}</span></label><p class="note" id="order-pay-card">{{ t("shop.order.card_later") }}</p></div>
 {%- endif %}
-</div>{% if errors.payment_method %}<p class="field-error">{{ errors.payment_method }}</p>{% endif %}
+</div>{% if errors.payment_method %}<p class="field-error" role="alert"{% if first == "payment_method" %} tabindex="-1" autofocus{% endif %}>{{ errors.payment_method }}</p>{% endif %}
 </fieldset>
 <label class="shop-choice"><input type="checkbox" name="agree" value="1" required{% if values.agree %} checked{% endif %}{% if errors.agree %} aria-invalid="true" aria-describedby="order-agree-error"{% endif %}{% if first == "agree" %} autofocus{% endif %}><span>{{ t("shop.order.agree") }}</span></label>
 <p class="note"><a href="/privacy">{{ t("shop.order.privacy") }}</a></p>

@@ -16,15 +16,15 @@ use axum::{
     routing::{get, post},
 };
 use karb_core::{
-    agent::{self, tools::command_tools},
+    agent::{self, AgentError, tools::command_tools},
     auth::Actor,
-    capability::Message,
+    capability::{Message, Picture},
     ctx::Ctx,
     policy::Decision,
     storage::{SITE_SUBJECT, Scope},
 };
 use karb_docs::{Limits, Note, Refusal, sandbox::Sandbox};
-use karb_engine::{ChatError, MAX_DOCUMENT_CHARS, TurnDocument, TurnOutcome};
+use karb_engine::{MAX_DOCUMENT_CHARS, TurnDocument, TurnOutcome, TurnProgress};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
@@ -34,6 +34,7 @@ pub fn routes() -> Router<AppState> {
         .route("/agent/chat", post(chat))
         .route("/agent/conversations", get(conversations))
         .route("/agent/conversations/{id}", get(conversation))
+        .route("/agent/turns/{turn_ref}", get(turn))
 }
 
 /// The actor's permitted commands as OpenAI-style function tools.
@@ -76,6 +77,14 @@ struct ChatIn {
     /// A stored file, by id, whose text goes into this turn.
     #[serde(default)]
     document: Option<String>,
+    /// The caller's own id for this message, to read the turn's steps by
+    /// while it runs ([`turn`]).
+    #[serde(default)]
+    turn_ref: Option<String>,
+    /// Stored pictures of the site's own, by file id, for the assistant to
+    /// read with this message (`ai.pictures`).
+    #[serde(default)]
+    attachments: Vec<String>,
 }
 
 #[derive(Deserialize)]
@@ -125,6 +134,50 @@ fn shown_content(content: &str) -> &str {
 }
 
 const MAX_TEXT: usize = 2000;
+const MAX_ATTACHMENTS: usize = 2;
+
+/// The attached pictures as a model may be shown them. The switch is asked
+/// first, so a refused turn reads no file; then the person must be allowed
+/// to read files, and only the site's own are taken, never a visitor's or a
+/// member's.
+async fn attached_pictures(
+    state: &AppState,
+    user: &Actor,
+    mut ids: Vec<String>,
+) -> Result<Vec<Picture>, Problem> {
+    ids.dedup();
+    if ids.is_empty() {
+        return Ok(Vec::new());
+    }
+    if ids.len() > MAX_ATTACHMENTS {
+        return Err(Problem::invalid_field(
+            "/attachments",
+            "maxItems",
+            "at most 2 pictures",
+        ));
+    }
+    match state.policy.check(user, "storage:read") {
+        Decision::Allow => {}
+        Decision::Deny { .. } => return Err(Problem::forbidden()),
+    }
+    state
+        .agent
+        .gate
+        .check_pictures()
+        .await
+        .map_err(|e| Problem::from(AgentError::from(e)))?;
+    let mut pictures = Vec::new();
+    for id in &ids {
+        let picture = state
+            .files
+            .storage
+            .picture(id, Scope::Subject(SITE_SUBJECT))
+            .await
+            .map_err(storage_problem)?;
+        pictures.push(picture);
+    }
+    Ok(pictures)
+}
 
 /// Whether this person can be offered a document to attach: the engine's
 /// switch is on, and they may upload and read files.
@@ -138,7 +191,7 @@ pub(crate) async fn documents_offered(state: &AppState, user: &Actor) -> bool {
 /// The text of the site's own stored file `id`, for a person with
 /// `storage:read`; never a visitor's or a member's file. The switch and the
 /// right are asked first, so a refused turn reads no file.
-async fn attached(
+async fn attached_document(
     state: &AppState,
     user: &Actor,
     id: &str,
@@ -252,11 +305,17 @@ async fn chat(
             "text must be 1 to 2000 characters",
         ));
     }
+    if let Some(turn_ref) = &input.turn_ref
+        && !super::bot::valid_turn_ref(turn_ref)
+    {
+        return Err(super::bot::bad_turn_ref());
+    }
     // The view tools go to a caller that can draw a view and is not editing
     // a page. A table a view may list is one this person may open: the same
     // list `GET /v1/daftar/tables` gives them, the records' tables of it.
+    let pictures = attached_pictures(&state, &user, input.attachments).await?;
     let document = match &input.document {
-        Some(id) => Some(attached(&state, &user, id).await?),
+        Some(id) => Some(attached_document(&state, &user, id).await?),
         None => None,
     };
     let after_document = match &input.conversation_id {
@@ -282,15 +341,19 @@ async fn chat(
             "this conversation had a document; start a new one",
         ));
     }
-    // A document turn, and each one after it, is the engine's, which has no
-    // view tools.
+    // A document turn, and each one after it, is the engine's.
     let engine_only = document.is_some() || after_document;
-    let mut options = agent::TurnOptions::default();
-    if input.views && input.context.is_none() && !engine_only {
+    let mut options = agent::TurnOptions {
+        pictures,
+        ..Default::default()
+    };
+    if input.views && input.context.is_none() {
         let tables = super::daftar::readable_tables(&state, &user).await?;
+        let withheld = state.modules.withheld_tables();
         let choices = tables
             .into_iter()
             .filter(|t| t.entity_type.is_some())
+            .filter(|t| !withheld.iter().any(|p| t.name.starts_with(p)))
             .map(|t| agent::Choice {
                 label: t.label.unwrap_or_else(|| t.name.clone()),
                 value: t.name,
@@ -312,43 +375,33 @@ async fn chat(
             .await
             .map_err(|e| Problem::internal(&e))?
     {
-        // A turn that can draw a view stays on the kernel's path: the view
-        // tools are not the engine's yet. The kill switches still stop it.
-        if options.views.is_none() {
-            let read = document.as_ref().map(|(d, notes)| {
-                let pages = d.pages();
-                json!({"truncated": d.truncated(), "chars": d.chars(),
-                       "pages_read": pages.map(|p| p.0), "pages_total": pages.map(|p| p.1),
-                       "notes": notes.iter().map(note_json).collect::<Vec<_>>()})
-            });
-            let out = engine_turn(
-                &state,
-                user,
-                input.conversation_id,
-                text,
-                document.map(|d| d.0),
-            )
-            .await?;
-            let mut body = json!({
-                "conversation_id": out.conversation_id,
-                "reply": out.reply,
-                "changeset_id": out.changeset_id,
-                "proposal_ids": out.proposal_ids,
-                "view": null,
-            });
-            if let Some(read) = read {
-                body["document"] = read;
-            }
-            return Ok(Json(body));
+        let read = document.as_ref().map(|(d, notes)| {
+            let pages = d.pages();
+            json!({"truncated": d.truncated(), "chars": d.chars(),
+                   "pages_read": pages.map(|p| p.0), "pages_total": pages.map(|p| p.1),
+                   "notes": notes.iter().map(note_json).collect::<Vec<_>>()})
+        });
+        let out = engine_turn(
+            &state,
+            user,
+            input.conversation_id,
+            text,
+            options,
+            document.map(|d| d.0),
+            input.turn_ref,
+        )
+        .await?;
+        let mut body = json!({
+            "conversation_id": out.conversation_id,
+            "reply": out.reply,
+            "changeset_id": out.changeset_id,
+            "proposal_ids": out.proposal_ids,
+            "view": out.view,
+        });
+        if let Some(read) = read {
+            body["document"] = read;
         }
-        if state
-            .assistant
-            .paused()
-            .await
-            .map_err(|e| Problem::internal(&e))?
-        {
-            return Err(ChatError::Paused.into());
-        }
+        return Ok(Json(body));
     }
     let ctx = Ctx {
         lang: None,
@@ -374,15 +427,16 @@ async fn engine_turn(
     user: Actor,
     conversation_id: Option<String>,
     text: String,
+    options: agent::TurnOptions,
     document: Option<TurnDocument>,
+    turn_ref: Option<String>,
 ) -> Result<TurnOutcome, Problem> {
     let assistant = state.assistant.clone();
     let turn = tokio::spawn(async move {
         let id = conversation_id.as_deref();
-        match document {
-            Some(d) => assistant.chat_with_document(&user, id, &text, d).await,
-            None => assistant.chat(&user, id, &text).await,
-        }
+        assistant
+            .ask(&user, id, &text, options, document, turn_ref.as_deref())
+            .await
     });
     match turn.await {
         Ok(result) => Ok(result?),
@@ -443,7 +497,25 @@ async fn conversations(
     Ok(Json(json!({ "conversations": conversations })))
 }
 
-/// `{messages: [{role, content, view?}]}`, oldest first, without tool
+/// What the caller's turn marked `turn_ref` is doing: `{state, steps: [{kind,
+/// tool, status}]}`. Only a turn on the engine has steps. 404
+/// `agent.turn_not_found` when the caller has no such turn (yet).
+async fn turn(
+    State(state): State<AppState>,
+    CurrentUser(user): CurrentUser,
+    Path(turn_ref): Path<String>,
+) -> Result<Json<TurnProgress>, Problem> {
+    require_chat(&state, &user)?;
+    state
+        .assistant
+        .turn_progress(&user.sub, &turn_ref)
+        .await
+        .map_err(|e| Problem::internal(&e))?
+        .map(Json)
+        .ok_or_else(Problem::turn_not_found)
+}
+
+/// `{messages: [{role, content, pictures?, view?}]}`, oldest first, without tool
 /// messages; `view` only on a reply that carries one and still passes the
 /// check. 404 `agent.conversation_not_found` unless it is the caller's.
 async fn conversation(
@@ -466,6 +538,9 @@ async fn conversation(
                 &m.content
             };
             let mut message = json!({"role": m.role, "content": content});
+            if !m.pictures.is_empty() {
+                message["pictures"] = m.pictures.iter().map(|p| p.file.as_str()).collect();
+            }
             if let Some(view) = view {
                 message["view"] = view;
             }

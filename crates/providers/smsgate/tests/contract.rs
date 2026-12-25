@@ -358,10 +358,16 @@ async fn smsgate_times_out_and_kavenegar_sends() {
     assert_eq!(sender.send("09121234567", "hi").await.unwrap(), "77");
     assert_eq!(kv_calls.load(Ordering::SeqCst), 1);
     assert!(g.failing_since().is_some());
-    // during the cooldown the phone is skipped at once
-    let started = std::time::Instant::now();
-    assert_eq!(sender.send("09121234567", "hi").await.unwrap(), "77");
-    assert!(started.elapsed() < Duration::from_millis(100));
+    // During the cooldown the phone is skipped at once. The best of five: a
+    // busy machine may be slow in one, but a call to the phone never takes
+    // less than its timeout.
+    let mut best = Duration::MAX;
+    for _ in 0..5 {
+        let started = std::time::Instant::now();
+        assert_eq!(sender.send("09121234567", "hi").await.unwrap(), "77");
+        best = best.min(started.elapsed());
+    }
+    assert!(best < fast_timeout().timeout, "{best:?}");
 }
 
 #[tokio::test]

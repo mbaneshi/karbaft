@@ -224,7 +224,7 @@ async fn outbox_last_error_never_contains_token() {
     ] {
         let caps =
             Capabilities::default().with_messenger(Arc::new(Bale::new(TOKEN, base).unwrap()));
-        let mut tx = pool.begin().await.unwrap();
+        let mut tx = pool.begin_with("BEGIN IMMEDIATE").await.unwrap();
         let id = outbox::enqueue(&mut tx, &ctx, "bale", chat, "hi")
             .await
             .unwrap();

@@ -222,10 +222,14 @@ impl Journal {
     }
 
     pub async fn steps(&self, id: &RunId) -> anyhow::Result<Vec<StepRecord>> {
-        let rows = sqlx::query("SELECT * FROM engine_step WHERE run_id = ? ORDER BY step_no")
-            .bind(&id.0)
-            .fetch_all(&self.pool)
-            .await?;
+        let rows = sqlx::query(
+            "SELECT run_id, step_no, kind, input_hash, provenance, output, status,
+                    cost_usd_micros, attrs
+             FROM engine_step WHERE run_id = ? ORDER BY step_no",
+        )
+        .bind(&id.0)
+        .fetch_all(&self.pool)
+        .await?;
         rows.iter()
             .map(|r| {
                 Ok(StepRecord {

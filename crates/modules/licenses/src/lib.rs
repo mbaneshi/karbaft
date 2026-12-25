@@ -1,5 +1,5 @@
-//! Licences: a read-only reference catalogue of licence types (spec
-//! `docs/superpowers/specs/2026-12-17-rah-andaz-on-karbaft-design.md`).
+//! Licences: a read-only reference catalogue of licence types (the rah-andaz
+//! design spec of 2026-12-17 in `docs/superpowers/specs/`).
 //! The data lives in side tables, not entities: thousands of rows need no
 //! dashboard editing. The `licenses.import` batch command fills them and
 //! public pages (ADR 0026) show them.

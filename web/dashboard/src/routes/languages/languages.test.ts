@@ -66,6 +66,15 @@ describe('languages screen', () => {
 		expect(settings.putSettings).toHaveBeenCalledWith('languages', { base: 'en', enabled: ['fa', 'ar'] }, 2);
 	});
 
+	it('keeps a language it does not offer when another one is switched', async () => {
+		vi.mocked(settings.getSettings).mockResolvedValue(stored(['pt'], 3));
+		vi.mocked(settings.putSettings).mockResolvedValue({ version: 4 });
+		render(Page);
+		await fireEvent.click(await screen.findByRole('switch', { name: T.names.en }));
+		expect(settings.putSettings).toHaveBeenCalledWith('languages', { base: 'fa', enabled: ['en', 'pt'] }, 3);
+		expect(screen.getByRole('switch', { name: T.names.pt })).toHaveAttribute('aria-checked', 'true');
+	});
+
 	it('on a conflict says so and shows what is stored now', async () => {
 		vi.mocked(settings.getSettings).mockResolvedValueOnce(stored([], 3)).mockResolvedValueOnce(stored(['ar'], 4));
 		vi.mocked(settings.putSettings).mockRejectedValue(new Problem({ status: 409, title: 'conflict', detail: '' }));

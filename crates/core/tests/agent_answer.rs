@@ -328,6 +328,7 @@ fn choices() -> Choices {
 fn drawing() -> TurnOptions {
     TurnOptions {
         views: Some(choices()),
+        ..Default::default()
     }
 }
 
@@ -751,7 +752,10 @@ async fn a_filter_takes_only_a_value_the_caller_offered() {
         .unwrap()
         .extend([show(one(table("rows", "note"))), text("نشد.")]);
     let none: Choices = [("aa.rows.table".to_owned(), vec![])].into();
-    let options = TurnOptions { views: Some(none) };
+    let options = TurnOptions {
+        views: Some(none),
+        ..Default::default()
+    };
     let out = run_turn_with(&t.deps, &t.agent, None, "فهرست", options)
         .await
         .unwrap();
