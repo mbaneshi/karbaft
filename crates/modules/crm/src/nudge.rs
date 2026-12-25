@@ -7,10 +7,9 @@ use crate::offer::may_offer;
 use crate::outreach::{SQL_BUSINESS, SQL_OPPORTUNITY, TS, activity, fetch, other};
 use crate::{direct, said_no::closed};
 use chrono::{DateTime, Utc};
-use chrono_tz::Asia::Tehran;
 use karb_core::sdk::{
     ActorKind, Audit, Autonomy, Command, CommandError, Ctx, Db, FieldErrors, SqliteConnection,
-    Value, anyhow, async_trait, json, normalize_ir_mobile, sqlx,
+    Value, anyhow, async_trait, json, normalize_ir_mobile, sqlx, zone_in,
 };
 use schemars::JsonSchema;
 use serde::Deserialize;
@@ -45,7 +44,10 @@ pub async fn nudge_target(
     id: i64,
     now: DateTime<Utc>,
 ) -> Result<Result<Nudge, &'static str>, CommandError> {
-    let today = now.with_timezone(&Tehran).date_naive().to_string();
+    let today = now
+        .with_timezone(&zone_in(conn).await?)
+        .date_naive()
+        .to_string();
     type Found = (String, String, String, String, Option<String>);
     let found: Option<Found> = sqlx::query_as(
         "SELECT o.opportunity_id, o.business_id, o.valid_until, o.sent_at, s.nudged_at

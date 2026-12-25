@@ -693,7 +693,18 @@ async fn load(s: &Site) -> karb_module_crm::OutreachSettings {
 #[tokio::test]
 async fn settings_default_when_no_row() {
     let s = site().await;
-    assert_eq!(load(&s).await, karb_module_crm::OutreachSettings::default());
+    let default = karb_module_crm::OutreachSettings::default;
+    let in_force = karb_module_crm::OutreachSettings {
+        timezone: "Asia/Tehran".to_owned(),
+        ..default()
+    };
+    assert_eq!(load(&s).await, in_force);
+    // Saving something else leaves the zone to the site.
+    s.run("crm.outreach.settings_set", json!({"daily_cap": 5}))
+        .await
+        .unwrap();
+    s.set_zone(chrono_tz::Europe::Lisbon).await;
+    assert_eq!(load(&s).await.timezone, "Europe/Lisbon");
 }
 
 #[tokio::test]

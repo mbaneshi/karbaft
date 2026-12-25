@@ -831,10 +831,11 @@ async fn run(cli: Cli) -> anyhow::Result<()> {
     }
 }
 
-/// The database's copy of the config's country, as a start would write it: a
+/// The database's copy of the config's country and time zone, as a start would write them: a
 /// host command may run before the first one since the config changed.
 async fn follow_country(pool: &sqlx::SqlitePool, config: &Config) -> anyhow::Result<()> {
-    karb_core::settings::store_country(pool, config.country, !config.sms.is_empty()).await
+    karb_core::settings::store_country(pool, config.country, !config.sms.is_empty()).await?;
+    karb_core::settings::store_zone(pool, config.tz()).await
 }
 
 /// The config of a site, with its brand read before anything else happens.
