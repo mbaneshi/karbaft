@@ -2,7 +2,8 @@
 //! what was written are personal data: kept 180 days, never shown to the
 //! assistant, never exported.
 
-use karb_core::sdk::Entity;
+use crate::guard;
+use karb_core::sdk::{Ctx, Entity, SqliteConnection, Value, anyhow};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
@@ -56,6 +57,28 @@ impl Entity for Thread {
     const LABEL_PLURAL: &'static str = "گفتگوها";
     const TITLE_FIELD: &'static str = "address";
     const RETENTION_DAYS: Option<u32> = Some(RETENTION_DAYS);
+
+    async fn on_created(
+        tx: &mut SqliteConnection,
+        _ctx: &Ctx,
+        _id: &str,
+        _data: &Value,
+    ) -> anyhow::Result<()> {
+        guard::consume(tx, Self::TYPE).await
+    }
+
+    async fn on_updated(
+        tx: &mut SqliteConnection,
+        _ctx: &Ctx,
+        _id: &str,
+        _data: &Value,
+    ) -> anyhow::Result<()> {
+        guard::consume(tx, Self::TYPE).await
+    }
+
+    async fn on_deleted(tx: &mut SqliteConnection, _ctx: &Ctx, _id: &str) -> anyhow::Result<()> {
+        guard::consume(tx, Self::TYPE).await
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
@@ -108,4 +131,26 @@ impl Entity for Message {
     const LABEL_PLURAL: &'static str = "پیام‌ها";
     const TITLE_FIELD: &'static str = "body";
     const RETENTION_DAYS: Option<u32> = Some(RETENTION_DAYS);
+
+    async fn on_created(
+        tx: &mut SqliteConnection,
+        _ctx: &Ctx,
+        _id: &str,
+        _data: &Value,
+    ) -> anyhow::Result<()> {
+        guard::consume(tx, Self::TYPE).await
+    }
+
+    async fn on_updated(
+        tx: &mut SqliteConnection,
+        _ctx: &Ctx,
+        _id: &str,
+        _data: &Value,
+    ) -> anyhow::Result<()> {
+        guard::consume(tx, Self::TYPE).await
+    }
+
+    async fn on_deleted(tx: &mut SqliteConnection, _ctx: &Ctx, _id: &str) -> anyhow::Result<()> {
+        guard::consume(tx, Self::TYPE).await
+    }
 }

@@ -1,7 +1,10 @@
 //! Conversations with customers over SMS and Bale: one thread per person and
 //! channel, and the messages in it. Not in the default build.
 
+mod guard;
 mod records;
+#[doc(hidden)]
+pub mod testing;
 
 pub use records::{Message, Thread};
 
@@ -14,6 +17,7 @@ impl Module for Channels {
         include_str!("../module.toml")
     }
     fn register(&self, m: &mut ModuleBuilder) {
+        m.setup(guard::SETUP);
         m.entity::<Thread>();
         m.entity::<Message>();
     }
