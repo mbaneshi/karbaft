@@ -1,0 +1,87 @@
+# Spec: country profiles and one-command provisioning (foreign lane, Europe first)
+
+**Status:** draft for review. Nothing here is built. **Decision owner:** the founder. **Related:** ADR 0029 (foreign lane), `2026-12-24-foreign-adapter-facts.md` (what each provider needs), `2026-12-21-foreign-adapter-contracts.md` (payment, money, inbound contracts), issue 1364 (config blocks for foreign providers).
+
+## 1. Intent
+
+A business in another country should get the same kind of site we give in the home market, adapted to its country: its language in the site and in the dashboard, its currency, phone format and legal footer, its local payment and messaging providers, and mail and DNS set up the way that country's businesses expect. The first country is Portugal. The work must be done once for Europe, not once per country: a new country is a folder of data, not a release.
+
+## 2. Goals, non-goals, anti-goals
+
+**Goals.** One command creates a customer site for a country from that country's profile. The site and the dashboard open in the country's language by default. Country knowledge (language, currency, phone, legal fields, providers per capability, DNS and mail recipe, starter packs) lives in data files. Common European rules (privacy and cookie text, VAT, SEPA, card payments) are written once and shared.
+
+**Non-goals.** A self-service sign-up page. Choosing a customer's provider for them (ADR 0029 point 3: per client and per market). Changing any adapter of the other lane. Hosting policy (which server a real customer lives on) is separate and decided by the operator.
+
+**Anti-goals.** A secret in the repository, in a log, in a profile file or in an error text. Country logic in the kernel as `if country == ...`. A profile that switches a provider on without that site's own keys. Customer data of two customers in one database or one backup.
+
+## 3. The model: three layers
+
+1. **Common (Europe).** Privacy and cookie wording, VAT fields, euro and SEPA, the card option. Written once.
+2. **Country profile** `countries/<CC>/profile.toml`, plus the country's starter packs and mail and DNS recipe. One small folder per country.
+3. **Customer.** Name, brand folder, domain, owner, keys. Never in the repository.
+
+A later layer overrides an earlier one; a profile may only add or narrow, never remove a common rule.
+
+## 4. The profile file (shape, not final)
+
+```toml
+code = "PT"
+lane = "foreign"                 # fixed when the site is made
+[locale]
+site = "pt-PT"                   # base language of the pack
+dashboard = "pt"                 # default language of the dashboard
+timezone = "Europe/Lisbon"
+phone_country_code = "351"
+currency = "EUR"
+[legal]
+company_id_label = "NIPC"        # shown beside the legal name in the footer
+footer_fields = ["legal_name", "company_id", "address", "email"]
+[providers]                      # capability -> adapter ids, in order of preference; names are data
+payments  = ["local-methods"]    # example id: the adapter for the country's local methods
+card      = ["card-checkout"]    # optional per customer, behind that customer's own eligibility
+sms       = []
+email     = []
+invoicing = []
+[dns]
+mail = "routing-only"            # one of: none, routing-only, sender
+```
+
+The loader reads a profile and the customer's overlay and produces the site's config, key folder layout and mail and DNS records. A provider named in a profile is only a default: a site has it when its configuration lists it and its key files exist.
+
+## 5. Provisioning command
+
+`provision --country <CC> --customer <slug>` (one script, idempotent, with a rollback):
+
+1. read the profile and the customer overlay;
+2. write the site config before the first start: lane, country, timezone, base address;
+3. create the instance on the chosen host (the existing lifecycle tool), key folder empty and root-only;
+4. place the brand folder, apply the country's starter pack, check that the first page renders in the country's language;
+5. write the web-server block and print the DNS and mail records to add (never change DNS itself);
+6. print the owner setup command for the customer to run (the setup link is a secret and is not stored).
+
+Each step names what it changes and how to undo it.
+
+## 6. What the profile needs from the product
+
+- **Dashboard language per country.** Today the dashboard has two languages. Each country adds one; the default follows the site's base language. This is a product task, one language at a time, Portuguese first.
+- **Provider selection from configuration** (issue 1364): the config blocks and registration that let a site list its providers.
+- **Legal footer fields** driven by the profile, so the pack does not hard-code a country.
+
+## 7. Approaches considered
+
+- **A (chosen): profiles as data in the repository**, read by the provisioning script and by the product where needed. A new country is a folder.
+- **B: a code plugin per country.** More flexible, but each country needs a release.
+- **C: by hand per country.** Does not scale.
+
+## 8. Rollout
+
+1. Portugal as the reference profile, taken from what was done by hand for the first Portuguese site.
+2. The provisioning script, against Portugal.
+3. Dashboard language for Portugal.
+4. A second country, to prove that it is only data (Spain or France).
+
+## 9. Not decided
+
+- Which host a real customer lives on, and the per-customer backup target.
+- Where the profile files live (a top-level `countries/` folder or inside the provisioning tool).
+- Whether the starter packs for a country are per business type (clinic, shop, studio) in the same folder.
