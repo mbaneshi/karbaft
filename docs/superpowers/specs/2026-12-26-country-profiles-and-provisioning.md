@@ -85,3 +85,31 @@ Each step names what it changes and how to undo it.
 - Which host a real customer lives on, and the per-customer backup target.
 - Where the profile files live (a top-level `countries/` folder or inside the provisioning tool).
 - Whether the starter packs for a country are per business type (clinic, shop, studio) in the same folder.
+
+## 10. The flow, step by step: what is country-specific
+
+This table is the design for every European country. "Yes" rows are the places a country profile (data) or an adapter (a crate behind a port) must supply something; "no" rows are written once. It describes the flow as it runs for the home market today and as it was done by hand for the first Portuguese site.
+
+| # | Step | Country-specific? | Portugal equivalent (data or adapter) |
+|---|---|---|---|
+| 1 | Choose lane, country, timezone (fixed when the site is made) | yes | profile: `lane`, `code`, `timezone` |
+| 2 | Domain, DNS host, web certificate | partly: registrar and DNS norms differ, the certificate flow does not | profile `[dns]` recipe; certificate is common |
+| 3 | Mail for the domain: receive, send, SPF, DKIM, DMARC | yes | profile `dns.mail` (`routing-only` first, `sender` later) plus an outbound-mail adapter (none exists yet) |
+| 4 | Host, web-server route, readiness check, smoke test | no | common (existing lifecycle tool); only the host's region is a choice |
+| 5 | Site config before the first start | partly | generated from the profile: lane, country, timezone, base address |
+| 6 | Site language (pack base language) | yes | profile `locale.site` and the country's starter pack |
+| 7 | Dashboard language | yes | profile `locale.dashboard`; needs a dashboard locale (product task) |
+| 8 | Brand folder | no (customer layer) | per customer |
+| 9 | Starter pack by business type | yes (text, law, habits) | pack folder under the country |
+| 10 | Legal footer: company id label, VAT id, address | yes | profile `[legal]` |
+| 11 | First owner: one-time setup link | no | common; the person types the password |
+| 12 | Owner sign-in by phone code, reminders | yes | SMS adapter per country; phone format from `phone_country_code` |
+| 13 | Payment | yes | adapter for local methods plus an optional card adapter; currency change in core (money slices, ADR) |
+| 14 | Invoicing, VAT, e-invoicing rules | yes | invoicing adapter and tax data |
+| 15 | Messaging channels (chat apps, social inbox) | mostly no | global adapters; accounts belong to the customer's company |
+| 16 | Parcels (shop only) | yes | national carrier adapter |
+| 17 | Backup and restore | no | common; target per customer, never shared with another customer |
+| 18 | Privacy, cookies, terms pages | partly | Europe-common text plus country law references |
+| 19 | Care and alerts | no | common |
+
+**What this means for order of work.** The yes rows that need no core change are data and adapters: profile files, the country's pack, a Portuguese dashboard, an outbound-mail adapter, an SMS adapter. The rows that touch the kernel (money in euro, config blocks for providers) go through the core owners first. Provider accounts, keys, DNS changes and any production step are the operator's, each with that operator's own go.
