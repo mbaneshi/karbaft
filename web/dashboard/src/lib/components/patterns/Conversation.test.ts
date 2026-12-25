@@ -173,7 +173,7 @@ describe('conversation pattern', () => {
 	});
 
 	it('keeps an attached picture with this chat’s files', async () => {
-		vi.mocked(getSettings).mockResolvedValue({ value: { pictures: true, mode: 'online' } } as Awaited<ReturnType<typeof getSettings>>);
+		vi.mocked(getSettings).mockResolvedValue({ value: { pictures: true, mode: 'online' }, version: 1 } as Awaited<ReturnType<typeof getSettings>>);
 		vi.mocked(uploadFile).mockResolvedValue({ id: 'p1' } as Awaited<ReturnType<typeof uploadFile>>);
 		const { container } = render(Conversation, { idPrefix: 't' });
 		await screen.findByText(AGENT.pictureNotice);
