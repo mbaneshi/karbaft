@@ -41,7 +41,8 @@
 		onchange,
 		unsaved = false,
 		folded = [],
-		foldedLabel = ''
+		foldedLabel = '',
+		prepare
 	}: {
 		entity: EntityDescription;
 		/** Absent: create. */
@@ -67,6 +68,8 @@
 		/** Schema fields shown in one closed list under the others (still on screen, still saved). */
 		folded?: string[];
 		foldedLabel?: string;
+		/** Fills what the person may leave empty, just before the command is sent. */
+		prepare?: (data: Record<string, unknown>) => Promise<Record<string, unknown>>;
 	} = $props();
 
 	let foldOpen = $state(false);
@@ -187,6 +190,8 @@
 		}
 		if (e.status === 422 && e.error_codes) {
 			errorCodes = Object.fromEntries(Object.entries(e.error_codes).map(([k, v]) => [k.replace(/^\/data(?=\/|$)/, ''), v]));
+			// An address is the one field whose pattern we can put in words.
+			if (errorCodes['/slug'] === 'pattern') errorCodes['/slug'] = 'slug';
 		}
 		conflict = e.code === 'entity.conflict';
 		const root = errorCodes[''];
@@ -223,8 +228,8 @@
 		failure = '';
 		errorCodes = {};
 		conflict = false;
-		const data = payload();
 		try {
+			const data = prepare ? await prepare(payload()) : payload();
 			if (isNew) {
 				const r = await run(command, { data });
 				onsaved?.({ id: String(r.id), version: Number(r.version), data });

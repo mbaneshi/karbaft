@@ -1,5 +1,5 @@
 import { bilingual } from '$lib/i18n';
-import { GUIDES as EN_GUIDES, GUIDE_UI as EN_GUIDE_UI } from './en/guides';
+import { GUIDES as EN_GUIDES, GUIDE_UI as EN_GUIDE_UI, NOTIFY_SHOP_GUIDE as EN_NOTIFY_SHOP_GUIDE } from './en/guides';
 
 /**
  * What each screen is for, in the owner's words (founder asked, 2026-12-17). Keyed by the
@@ -82,6 +82,12 @@ export const GUIDES: Record<string, ScreenGuideText> = bilingual({
 	'/settings/brain': { why: 'آنچه دستیار دربارهٔ کسب‌وکارتان می‌داند.', example: 'خدمات، ساعت کاری و لحن.', steps: ['اطلاعات را کامل کنید', 'ذخیره کنید', 'از دستیار امتحان کنید'] },
 	'/settings/notify': { why: 'خبر درخواست‌ها به کجا برسد.', example: 'پیام در بله برای هر سرنخ.', steps: ['راه خبر را انتخاب کنید', 'وصل کنید', 'ذخیره کنید'] },
 }, EN_GUIDES);
+
+/** The notifications guide where the shop is on: orders are news too. */
+export const NOTIFY_SHOP_GUIDE: ScreenGuideText = bilingual(
+	{ why: 'خبر سفارش و درخواست تازه به کجا برسد.', example: 'پیام در بله برای هر سفارش یا سرنخ تازه.', steps: ['راه خبر را انتخاب کنید', 'وصل کنید', 'ذخیره کنید'] },
+	EN_NOTIFY_SHOP_GUIDE
+);
 
 export const guideFor = (path: string): ScreenGuideText | null => GUIDES[path] ?? null;
 

@@ -673,6 +673,7 @@ fn order_page(read: &mut Read, input: PageInput) -> PageFuture<'_> {
             "payment_state": order.payment_state,
             "payment_method": order.payment_method,
             "returned_on": order.returned_on,
+            "tracking_code": order.tracking_code,
             "lines": order.lines,
             "items_rial": order.items_rial,
             "delivery_name": order.delivery_name,

@@ -69,3 +69,5 @@ export const GUIDES = {
 };
 
 export const GUIDE_UI = { what: 'What is this page?', gotIt: 'Got it', example: 'Example:' };
+
+export const NOTIFY_SHOP_GUIDE = { why: 'Where the news of new orders and requests goes.', example: 'A Bale message for every new order or lead.', steps: ['Choose the channel', 'Connect it', 'Save'] };

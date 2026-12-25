@@ -1,7 +1,7 @@
 /** The order screens' pure logic: rows, the day's three queues, the allowed moves and the timeline. */
 import type { Row } from '$lib/api/daftar';
 import { whoActed } from '$lib/actors';
-import { faDigits } from '$lib/components/digits';
+import { faDigits, latinDigits } from '$lib/components/digits';
 import { formatJ, fromIso } from '$lib/components/jalaliCalendar';
 import { toman } from '$lib/messages/plans';
 import type { EntityRow, Revision } from '$lib/types';
@@ -187,4 +187,26 @@ export function timeline(revisions: Revision[], claims: EntityRow[], data: Recor
 	// A stable sort: of two things at one instant the later written stays on top.
 	const time = (m: Moment) => Date.parse(m.at) || 0;
 	return moments.reverse().sort((a, b) => time(b) - time(a));
+}
+
+/** Text as it is compared: one letter for ي/ی and ك/ک, Latin digits, no case, joiners or outer spaces. */
+const folded = (s: string) =>
+	latinDigits(s)
+		.replace(/ي/g, 'ی')
+		.replace(/ك/g, 'ک')
+		.replace(/\u200c/g, ' ')
+		.replace(/\s+/g, ' ')
+		.trim()
+		.toLowerCase();
+
+/** Whether an order is the one looked for: its number, its buyer's name or mobile. */
+export function matches(data: Record<string, unknown>, typed: string): boolean {
+	const want = folded(typed);
+	if (!want) return true;
+	const digits = want.replace(/[^0-9]/g, '');
+	const mobile = latinDigits(text(data.mobile)).replace(/[^0-9]/g, '');
+	// «0912…», «+98912…» and «912…» are one number: compare without the prefix.
+	const bare = (n: string) => n.replace(/^(0098|98|0)/, '');
+	const asPhone = /^[0-9+ -]+$/.test(want) && digits.length >= 4;
+	return String(num(data.number)) === want || folded(text(data.name)).includes(want) || (asPhone && mobile !== '' && mobile.includes(bare(digits)));
 }

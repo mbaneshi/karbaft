@@ -96,7 +96,7 @@ async fn setup(selling: bool) -> T {
             &t,
             "shop_settings.create",
             json!({"key": "site", "on_delivery": true, "card": true,
-                "card_number": "1111 2222 3333 4444", "card_holder": "نمونه",
+                "card_number": "6037 9975 9999 9993", "card_holder": "نمونه",
                 "after_note": "تماس می‌گیریم."}),
         )
         .await;
@@ -427,12 +427,12 @@ async fn an_order_is_placed_without_script_and_reaches_the_owner() {
     )
     .await;
     let (_, body) = private(&t, &claim).await;
-    assert!(body.contains("1111 2222 3333 4444"), "{body}");
+    assert!(body.contains("6037 9975 9999 9993"), "{body}");
     let (status, _, bad) = post(&t, &claim, &[("digits", "1".to_owned())]).await;
     assert_eq!(status, StatusCode::OK, "{bad}");
     assert!(bad.contains("id=\"pay-digits-error\""), "{bad}");
     // A whole card number is refused, with a sentence that says what to type.
-    let (status, _, card) = post(&t, &claim, &[("digits", "6037 9912 3456 7890".to_owned())]).await;
+    let (status, _, card) = post(&t, &claim, &[("digits", "6037 9975 9999 9993".to_owned())]).await;
     assert_eq!(status, StatusCode::OK);
     assert!(card.contains("نه کل شمارهٔ کارت"), "{card}");
     let (status, location, _) = post(&t, &claim, &[("digits", "4321".to_owned())]).await;
@@ -933,7 +933,7 @@ async fn an_open_order_stays_readable_with_the_shop_switched_off() {
 
     let (status, body) = private(&t, &open).await;
     assert_eq!(status, StatusCode::OK, "{body}");
-    assert!(body.contains("۱۰۰۱") && body.contains("1111 2222 3333 4444"));
+    assert!(body.contains("۱۰۰۱") && body.contains("6037 9975 9999 9993"));
     assert!(
         !body.contains("<form class=\"lead"),
         "no claim form: {body}"
@@ -969,7 +969,7 @@ const CARD_LATER: &str = "اول موجودی را تأیید می‌کنیم. �
 
 #[tokio::test]
 async fn the_card_is_shown_only_once_the_order_is_confirmed() {
-    const CARD: &str = "1111 2222 3333 4444";
+    const CARD: &str = "6037 9975 9999 9993";
     const FORM: &str = "name=\"digits\"";
     let t = setup(true).await;
     let (id, page) = placed_order(&t).await;

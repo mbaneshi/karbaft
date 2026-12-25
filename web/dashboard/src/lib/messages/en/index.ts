@@ -69,6 +69,8 @@ export const FIELDS: Record<string, string> = {
 	'palette.ground': 'The page ground must be a very light, faint colour, like paper; pick a lighter one.',
 	slug: 'An address may only contain lowercase English letters, digits and hyphens, and must not be a reserved address.',
 	'slug.taken': 'This address is already in use.',
+	'card.number': 'This card number is not right. Check the 16 digits on the card one by one.',
+	'card.holder': 'Write the card holder\'s name, so the buyer can check it before paying.',
 	ref: 'The selected item was not found; choose again.',
 	'block.id': 'A block id may only contain lowercase English letters, digits and hyphens.',
 	'block.unknown': 'This block type is not known.',

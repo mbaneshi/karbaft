@@ -9,6 +9,7 @@ export const SETTINGS = {
 	refusal: (label: string, ratio: string, min: string) =>
 		`"${label}" is hard to read on its background (ratio ${ratio}, at least ${min} needed). The nearest readable colour:`,
 	useSuggestion: 'Use the suggested colour',
+	notifyShop: 'Where word of a new order or request reaches you: a mobile number or Bale.',
 	description: {
 		site: "The site's name, tagline, logo and icon; what visitors see at the top of the page and in the browser tab.",
 		theme: "The site's colours, fonts and overall feel. The preview shows the site's own pages with your choices before you save.",

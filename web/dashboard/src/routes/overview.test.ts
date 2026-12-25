@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('$lib/api/overview', () => ({ siteOverview: vi.fn() }));
 vi.mock('$lib/api/onboarding', () => ({ onboarding: vi.fn() }));
+vi.mock('$lib/api/modules', () => ({ modules: vi.fn() }));
 vi.mock('$lib/api/wallet', async (orig) => {
 	const real = await orig<typeof import('$lib/api/wallet')>();
 	return { ...real, wallet: vi.fn() };
@@ -18,6 +19,7 @@ vi.mock('$lib/api/bazdid', async (orig) => {
 
 import { Problem } from '$lib/api';
 import * as bazdid from '$lib/api/bazdid';
+import * as mods from '$lib/api/modules';
 import * as onb from '$lib/api/onboarding';
 import * as ov from '$lib/api/overview';
 import * as site from '$lib/api/site';
@@ -76,6 +78,7 @@ beforeEach(() => {
 	vi.mocked(site.siteInfo).mockResolvedValue({ site_name: 'کافه نمونه', operator_name: 'x', bale_bot: true });
 	vi.mocked(wallet.wallet).mockResolvedValue(money);
 	vi.mocked(bazdid.overview).mockResolvedValue(visits);
+	vi.mocked(mods.modules).mockResolvedValue([]);
 	// The checklist is not what these tests are about: by default it is not shown.
 	vi.mocked(onb.onboarding).mockRejectedValue(new Problem({ status: 403, title: 'forbidden', detail: '', code: 'auth.forbidden' }));
 	localStorage.clear();
@@ -143,6 +146,15 @@ describe('dashboard home (site overview)', () => {
 			'href',
 			'/admin/settings/notify'
 		);
+	});
+
+	it('where the shop is on, says that orders are missed too', async () => {
+		vi.mocked(mods.modules).mockResolvedValue([{ id: 'shop', enabled: true, entities: [{ type: 'shop_product' }] } as never]);
+		vi.mocked(ov.siteOverview).mockResolvedValue({ ...healthy, health: { level: 'degraded', checks: healthy.health.checks }, alerts: { unheard: true } });
+		render(Page);
+		const status = await screen.findByTestId('status');
+		await waitFor(() => expect(status).toHaveTextContent(T.alertsUnheardShop));
+		expect(status).not.toHaveTextContent(T.alertsUnheard);
 	});
 
 	it('names what needs attention when the site is not healthy', async () => {

@@ -866,7 +866,7 @@ async fn order_parents(w: &World, type_: &str) {
         rows.push((
             "shop_shop_settings",
             "k1-shop-settings",
-            r#"{"key":"site","on_delivery":true,"card":true,"card_number":"1111 2222 3333 4444","card_holder":"","after_note":""}"#.to_owned(),
+            r#"{"key":"site","on_delivery":true,"card":true,"card_number":"6037 9975 9999 9993","card_holder":"","after_note":""}"#.to_owned(),
         ));
     }
     if type_ == "shop_payment_claim" {
