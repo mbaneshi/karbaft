@@ -38,6 +38,8 @@ pub(crate) struct VisitorAction {
     pub page: Option<String>,
     /// The form's own questions, in the base language; posted as `q0`…`q3`.
     pub questions: Vec<Question>,
+    /// A module page's own form, which a buyer's limits apply to.
+    pub module_page: bool,
 }
 
 pub(crate) struct Question {
@@ -117,6 +119,9 @@ pub(crate) enum Outcome {
         errors: BTreeMap<String, String>,
         values: BTreeMap<String, String>,
     },
+    /// A buyer's send over a bound ([`crate::forms::BuyerLimits`]): nothing
+    /// ran; `values` is what was typed, to be shown again.
+    Limited { values: BTreeMap<String, String> },
     /// Already answered: closed, rate limited, a server error.
     Answer(Response),
 }
@@ -138,6 +143,7 @@ pub(crate) fn of_block(page: &Page, block_id: &str) -> Option<VisitorAction> {
         records_consent: true,
         page: Some(page.slug.clone()),
         questions: questions_of(&node.props),
+        module_page: false,
     })
 }
 
@@ -155,6 +161,7 @@ pub(crate) fn of_module_page(target: &str, path: &str) -> Option<VisitorAction> 
             .iter()
             .any(|f| f == "page")
             .then(|| path.trim_start_matches('/').to_owned()),
+        module_page: true,
     })
 }
 
@@ -170,6 +177,18 @@ pub(crate) fn of_module_page(target: &str, path: &str) -> Option<VisitorAction> 
 /// record without an address refuses a repeat the same way and the visitor
 /// sees what a sent form shows.
 const ADDRESSED: &[(&str, &str)] = &[("shop_order", "/orders/")];
+
+/// Fields a visitor must choose: one that was not posted is sent empty.
+const CHOSEN: &[&str] = &["payment_method"];
+
+/// What a buyer sends on a module page: `(type, the field that names what it
+/// is about, whether it makes a new order or request)`. These are limited by
+/// [`crate::forms::BuyerLimits`] instead of the one limit of every other form.
+const BUYER: &[(&str, &str, bool)] = &[
+    ("shop_order", "items", true),
+    ("shop_request", "product", true),
+    ("shop_payment_claim", "page", false),
+];
 
 /// Made at process start and kept in memory only.
 static SECRET: LazyLock<[u8; 32]> = LazyLock::new(rand::random);
@@ -212,8 +231,14 @@ pub(crate) async fn run(
     {
         return Outcome::Pretend;
     }
-    // 3. Per-address limit; every submission past the honeypot counts.
-    if let Some(res) = rate_limited(state, client).await {
+    // 3. Per-address limit; every submission past the honeypot counts. A
+    // buyer's send is limited below, once what was typed is in hand.
+    let buyer = BUYER
+        .iter()
+        .find(|(type_, ..)| a.module_page && *type_ == a.target);
+    if buyer.is_none()
+        && let Some(res) = rate_limited(state, client).await
+    {
         return Outcome::Answer(res);
     }
     // Only the declared input is read; anything else the visitor sent is dropped.
@@ -297,6 +322,13 @@ pub(crate) async fn run(
     if consent {
         values.insert("consent".to_owned(), "1".to_owned());
     }
+    // A way to pay is the buyer's to name: a send without one is refused
+    // under its field rather than given the record's default.
+    for field in CHOSEN {
+        if a.input.contains_key(*field) {
+            data.entry(*field).or_insert_with(|| json!(""));
+        }
+    }
     let address = ADDRESSED
         .iter()
         .find(|(type_, _)| *type_ == a.target)
@@ -305,6 +337,17 @@ pub(crate) async fn run(
             data.insert("token".to_owned(), json!(token));
             format!("{prefix}{token}?placed=1")
         });
+    let admitted = match buyer {
+        Some((_, subject, purchase)) => {
+            let subject = data.get(*subject).and_then(Value::as_str).unwrap_or("");
+            let now = state.clock.now();
+            match state.buyer_limits.admit(client, subject, *purchase, now) {
+                Some(admitted) => Some(admitted),
+                None => return Outcome::Limited { values },
+            }
+        }
+        None => None,
+    };
     // 5. The intake command, as an anonymous visitor holding only the intake
     // permissions of enabled modules.
     let ctx = Ctx {
@@ -316,12 +359,19 @@ pub(crate) async fn run(
     };
     let input = json!({ "data": Value::Object(data) });
     let command = format!("{}.intake", a.target);
-    match state
+    let done = state
         .commands
         .run(&ctx, &command, input)
         .await
-        .map_err(unwrapped)
+        .map_err(unwrapped);
+    // Only what was stored counts against a buyer: not a mistyped mobile, a
+    // sold-out product or the same form sent twice.
+    if done.is_err()
+        && let Some(admitted) = admitted
     {
+        state.buyer_limits.release(admitted);
+    }
+    match done {
         Ok(_) => Outcome::Created { next: address },
         // The same thing sent twice: answered like the first send.
         Err(CommandError::Invalid(e))

@@ -2,6 +2,7 @@
 	import Write from '$lib/Write.svelte';
 	import { useReadOnly } from '$lib/readOnly';
 	import { MODULES } from '$lib/messages/modules';
+	import { may } from '$lib/session.svelte';
 	import { goto } from '$app/navigation';
 	import { base } from '$app/paths';
 	import { listEntities } from '$lib/api/entities';
@@ -109,7 +110,7 @@
 {:else}
 	<PageHeader {title} description={intro}>
 		{#snippet actions()}
-			<Write>{#if create}<Button variant="primary" icon="plus" onclick={() => goto(href('new'))}>{create.label}</Button>{/if}</Write>
+			<Write>{#if create && may(`${type}:write`)}<Button variant="primary" icon="plus" onclick={() => goto(href('new'))}>{create.label}</Button>{/if}</Write>
 		{/snippet}
 	</PageHeader>
 
@@ -117,7 +118,7 @@
 		<Write><Button variant="primary" icon="plus" onclick={() => goto(href('new'))}>{create?.first}</Button></Write>
 	{/snippet}
 	{#snippet none()}
-		<EmptyState title={empty.title} text={readOnly() ? undefined : empty.text} icon={empty.icon} action={create ? first : undefined} />
+		<EmptyState title={empty.title} text={readOnly() ? undefined : empty.text} icon={empty.icon} action={create && may(`${type}:write`) ? first : undefined} />
 	{/snippet}
 
 	{#snippet rowAction({ row, name }: { row: Row; name: string })}

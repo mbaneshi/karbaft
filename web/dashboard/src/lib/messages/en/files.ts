@@ -13,6 +13,8 @@ export const FILES = {
 	siteOwner: 'The site itself (uploaded from the dashboard)',
 	userOwner: (id: string) => `One of the site\'s users (${id})`,
 	userFile: 'User file',
+	chatOwner: 'A chat with the assistant',
+	chatFile: 'Chat file',
 	actions: (name: string) => `Actions for "${name}"`,
 	preview: 'Preview',
 	previewOf: (name: string) => `Preview of "${name}"`,

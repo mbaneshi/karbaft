@@ -21,7 +21,7 @@ use karb_core::{
     capability::{Message, Picture},
     ctx::Ctx,
     policy::Decision,
-    storage::{SITE_SUBJECT, Scope},
+    storage::{CHAT_SUBJECT, SITE_SUBJECT, Scope, StorageError},
 };
 use karb_docs::{Limits, Note, Refusal, sandbox::Sandbox};
 use karb_engine::{MAX_DOCUMENT_CHARS, TurnDocument, TurnOutcome, TurnProgress};
@@ -136,10 +136,19 @@ fn shown_content(content: &str) -> &str {
 const MAX_TEXT: usize = 2000;
 const MAX_ATTACHMENTS: usize = 2;
 
+/// Whether `user` may attach a file of `subject`: one of the site's own, of
+/// their own chat, or of a chat whose files they see; never a visitor's or a
+/// member's.
+fn attachable(state: &AppState, user: &Actor, subject: &str) -> bool {
+    subject == SITE_SUBJECT
+        || subject == crate::chat_files::subject(&user.sub)
+        || (subject.starts_with(CHAT_SUBJECT)
+            && matches!(state.policy.check(user, "data:read"), Decision::Allow))
+}
+
 /// The attached pictures as a model may be shown them. The switch is asked
 /// first, so a refused turn reads no file; then the person must be allowed
-/// to read files, and only the site's own are taken, never a visitor's or a
-/// member's.
+/// to read files, and only what [`attachable`] allows is taken.
 async fn attached_pictures(
     state: &AppState,
     user: &Actor,
@@ -168,10 +177,19 @@ async fn attached_pictures(
         .map_err(|e| Problem::from(AgentError::from(e)))?;
     let mut pictures = Vec::new();
     for id in &ids {
+        let kept = state
+            .files
+            .storage
+            .get(id, Scope::All)
+            .await
+            .map_err(storage_problem)?;
+        if !attachable(state, user, &kept.subject_id) {
+            return Err(storage_problem(StorageError::NotFound));
+        }
         let picture = state
             .files
             .storage
-            .picture(id, Scope::Subject(SITE_SUBJECT))
+            .picture(id, Scope::Subject(&kept.subject_id))
             .await
             .map_err(storage_problem)?;
         pictures.push(picture);
@@ -188,8 +206,9 @@ pub(crate) async fn documents_offered(state: &AppState, user: &Actor) -> bool {
         && state.assistant.documents_on().await.unwrap_or(false)
 }
 
-/// The text of the site's own stored file `id`, for a person with
-/// `storage:read`; never a visitor's or a member's file. The switch and the
+/// The text of the stored file `id`, for a person with `storage:read`: one of
+/// the site's own, or of a chat whose files they see; never a visitor's or a
+/// member's file. The switch and the
 /// right are asked first, so a refused turn reads no file.
 async fn attached_document(
     state: &AppState,
@@ -224,16 +243,19 @@ async fn attached_document(
     let kept = state
         .files
         .storage
-        .get(id, Scope::Subject(SITE_SUBJECT))
+        .get(id, Scope::All)
         .await
         .map_err(storage_problem)?;
+    if !attachable(state, user, &kept.subject_id) {
+        return Err(storage_problem(StorageError::NotFound));
+    }
     if kept.size_bytes.is_some_and(|n| n > most) {
         return Err(refused(Refusal::TooLarge));
     }
     let (file, bytes) = state
         .files
         .storage
-        .read(id, Scope::Subject(SITE_SUBJECT), most)
+        .read(id, Scope::Subject(&kept.subject_id), most)
         .await
         .map_err(storage_problem)?;
     let name = file.filename.clone();

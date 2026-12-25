@@ -8,6 +8,8 @@ pub mod bazdid;
 pub mod booking;
 pub mod brand;
 pub mod brief;
+mod chat_files;
+pub mod colleagues;
 #[cfg(feature = "content")]
 pub mod content_deliver;
 #[cfg(feature = "content")]
@@ -18,6 +20,7 @@ pub mod demo_link;
 pub mod end_users;
 mod engine;
 mod engine_alerts;
+mod flash;
 pub mod fleet;
 pub mod forms;
 pub mod header_ui;

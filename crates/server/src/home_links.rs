@@ -1,7 +1,7 @@
 //! Which SEO, alias and redirect rows of the home export stay home: those
 //! whose address or target is an unpublished page, post or product, judged
-//! as the public site judges it (a product is shown only when it and its
-//! category are published). A page or post under a language prefix is judged
+//! as the public site judges it (a product is shown only when it is
+//! published and its category, when it has one, is too). A page or post under a language prefix is judged
 //! by its translation too.
 
 use crate::app::AppState;
@@ -109,7 +109,7 @@ impl Hidden {
             let rows: Vec<(String, bool)> = sqlx::query_as(
                 "SELECT json_extract(p.data, '$.slug'),
                         COALESCE(json_extract(p.data, '$.published') = 1
-                                 AND json_extract(c.data, '$.published') = 1, 0)
+                                 AND COALESCE(json_extract(c.data, '$.published'), 1) = 1, 0)
                  FROM shop_shop_product p
                  LEFT JOIN shop_shop_category c ON c.id = json_extract(p.data, '$.category')
                  WHERE json_extract(p.data, '$.slug') IS NOT NULL",

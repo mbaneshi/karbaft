@@ -12,7 +12,7 @@ import * as entities from '$lib/api/entities';
 import * as mods from '$lib/api/modules';
 import type { EntityRow, FieldSchema, ModuleInfo } from '$lib/types';
 import { listUpTo, PAGE, shopInfo } from './data';
-import { categoryRow, countLine, enumLabel, excerpt, firstPhoto, inCategory, productCard, requestRow } from './logic';
+import { categoryRow, countLine, enumLabel, excerpt, firstPhoto, freeName, hiddenBy, inCategory, productCard, requestRow, slugOf } from './logic';
 import { SHOP } from './messages';
 import Products from './+page.svelte';
 
@@ -27,6 +27,35 @@ const shop = (enabled = true) =>
 beforeEach(() => {
 	vi.mocked(mods.modules).mockReset();
 	vi.mocked(entities.listEntities).mockReset();
+});
+
+describe('what a buyer sees', () => {
+	const published = new Set(['c1']);
+
+	it('a product needs its own switch and a published category', () => {
+		expect(hiddenBy('shop_product', { published: true, category: 'c1' }, published)).toEqual([]);
+		expect(hiddenBy('shop_product', { published: false, category: 'c2' }, published)).toEqual(['unpublished', 'category']);
+		// With no category chosen yet it goes into the published one made for it.
+		expect(hiddenBy('shop_product', { published: true }, published)).toEqual([]);
+		// Who may not read categories is told nothing about them.
+		expect(hiddenBy('shop_product', { published: true, category: 'c2' }, null)).toEqual([]);
+	});
+
+	it('a category and a delivery method need their own switch', () => {
+		expect(hiddenBy('shop_category', {}, null)).toEqual(['unpublished']);
+		expect(hiddenBy('shop_delivery_method', { active: false }, null)).toEqual(['inactive']);
+		expect(hiddenBy('shop_delivery_method', { active: true }, null)).toEqual([]);
+	});
+});
+
+describe('an address made from a name', () => {
+	it('takes the Latin words and digits, and numbers a name that has none', () => {
+		expect(slugOf('قاب Galaxy A۵۵')).toBe('galaxy-a55');
+		expect(slugOf('لیوان ۲')).toBe('');
+		expect(freeName('', 'p', new Set(['p-1']))).toBe('p-2');
+		expect(freeName('mug', 'p', new Set())).toBe('mug');
+		expect(freeName('mug', 'p', new Set(['mug', 'mug-2']))).toBe('mug-3');
+	});
 });
 
 describe('a product card', () => {
@@ -189,18 +218,13 @@ describe('the products screen', () => {
 		expect(screen.getByRole('button', { name: SHOP.newProduct })).toBeInTheDocument();
 	});
 
-	it('teaches an empty shop: a category first, then the first product', async () => {
+	it('teaches an empty shop: the first product, with no category to make first', async () => {
 		vi.mocked(mods.modules).mockResolvedValue([shop()]);
 		answer([], []);
-		const first = render(Products);
-		expect(await screen.findByText(SHOP.needCategoryTitle)).toBeInTheDocument();
-		expect(screen.getByRole('button', { name: SHOP.firstCategory })).toBeInTheDocument();
-		expect(screen.queryByRole('button', { name: SHOP.newProduct })).toBeNull();
-		first.unmount();
-		answer([], cats);
 		render(Products);
 		expect(await screen.findByText(SHOP.emptyTitle)).toBeInTheDocument();
 		expect(screen.getByRole('button', { name: SHOP.firstProduct })).toBeInTheDocument();
+		expect(screen.getByRole('button', { name: SHOP.newProduct })).toBeInTheDocument();
 		expect(screen.queryByRole('search')).toBeNull();
 	});
 

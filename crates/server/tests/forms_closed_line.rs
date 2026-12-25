@@ -207,7 +207,7 @@ async fn the_shop_s_order_and_payment_claim_forms_close_too() {
     let (app, state) = start(dir.path()).await;
     sqlx::query(
         "UPDATE shop_shop_settings SET data = json_set(data, '$.card', json('true'), \
-         '$.card_number', '1111 2222 3333 4444', '$.card_holder', 'نمونه')",
+         '$.card_number', '6037 9975 9999 9993', '$.card_holder', 'نمونه')",
     )
     .execute(&state.pool)
     .await

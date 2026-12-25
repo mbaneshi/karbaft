@@ -1,5 +1,5 @@
 import { bilingual } from '$lib/i18n';
-import { GUIDES as EN_GUIDES, GUIDE_UI as EN_GUIDE_UI } from './en/guides';
+import { GUIDES as EN_GUIDES, GUIDE_UI as EN_GUIDE_UI, NOTIFY_SHOP_GUIDE as EN_NOTIFY_SHOP_GUIDE } from './en/guides';
 
 /**
  * What each screen is for, in the owner's words (founder asked, 2026-12-17). Keyed by the
@@ -67,6 +67,7 @@ export const GUIDES: Record<string, ScreenGuideText> = bilingual({
 	'/daftar': { why: 'همهٔ داده‌های سایت، جدول‌به‌جدول.', example: 'دیدن همهٔ درخواست‌های یک ماه.', steps: ['جدول را انتخاب کنید', 'فیلتر کنید', 'ردیف را باز کنید'] },
 	'/charges': { why: 'اجاره و شارژ هر ماه: چه کسی باید بدهد، چه کسی داده و چه کسی هنوز بدهکار است.', example: 'واحد ۳ اجاره را کارت‌به‌کارت کرده و شما «پرداخت شد» را می‌زنید.', steps: ['ساختمان، واحد، مستأجر و قرارداد را بسازید', '«ماه تازه» را ببینید و ثبت کنید', 'پرداخت‌ها را ثبت کنید و به بدهکاران یادآوری بفرستید'] },
 	'/modules': { why: 'امکانات سایت را روشن یا خاموش کنید.', example: 'فروشگاه را خاموش کنید.', steps: ['امکان را پیدا کنید', 'روشن یا خاموش کنید', 'منو را دوباره ببینید'] },
+	'/colleagues': { why: 'کسانی که در داشبورد کار می‌کنند و اندازهٔ دسترسی هر کدام.', example: 'منشی که فقط درخواست‌ها و نوبت‌ها را می‌بیند.', steps: ['همکار را اضافه کنید', 'پیوند ورود را به او بدهید', 'وقتی رفت، خاموشش کنید'] },
 	'/end-users': { why: 'بازدیدکننده‌هایی که در سایت با کد پیامکی وارد شده‌اند (نه مدیران داشبورد).', example: 'مشتری‌ای که با موبایل وارد شده.', steps: ['فهرست را ببینید', 'کاربر را پیدا کنید', 'اگر خواست، داده‌هایش را پاک کنید'] },
 	'/control': { why: 'هرچه برای گرداندن کاربافت باید ببینید، یک‌جا.', example: 'مثلاً یک درخواست سایت منتظر تأیید شماست و یک سرور بی‌خبر مانده است.', steps: ['اول «منتظر تصمیم» را ببینید', 'سرور یا سایتی را که آماده نیست پیدا کنید', 'با پیوند هر بخش به صفحهٔ کاملش بروید'] },
 	'/overview': { why: 'سلامت، نسخه، پشتیبان و سرویس‌های همین سایت.', example: 'مثلاً پشتیبان دیشب گرفته شده و پیامک هنوز وصل نیست.', steps: ['سلامت و نسخه را ببینید', 'سرویسی را که وصل نیست پیدا کنید', 'روی آن بزنید و وصلش کنید'] },
@@ -82,6 +83,12 @@ export const GUIDES: Record<string, ScreenGuideText> = bilingual({
 	'/settings/brain': { why: 'آنچه دستیار دربارهٔ کسب‌وکارتان می‌داند.', example: 'خدمات، ساعت کاری و لحن.', steps: ['اطلاعات را کامل کنید', 'ذخیره کنید', 'از دستیار امتحان کنید'] },
 	'/settings/notify': { why: 'خبر درخواست‌ها به کجا برسد.', example: 'پیام در بله برای هر سرنخ.', steps: ['راه خبر را انتخاب کنید', 'وصل کنید', 'ذخیره کنید'] },
 }, EN_GUIDES);
+
+/** The notifications guide where the shop is on: orders are news too. */
+export const NOTIFY_SHOP_GUIDE: ScreenGuideText = bilingual(
+	{ why: 'خبر سفارش و درخواست تازه به کجا برسد.', example: 'پیام در بله برای هر سفارش یا سرنخ تازه.', steps: ['راه خبر را انتخاب کنید', 'وصل کنید', 'ذخیره کنید'] },
+	EN_NOTIFY_SHOP_GUIDE
+);
 
 export const guideFor = (path: string): ScreenGuideText | null => GUIDES[path] ?? null;
 

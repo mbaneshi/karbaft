@@ -22,6 +22,7 @@ export const OVERVIEW = {
 	outboxStuck: 'Message sending is behind',
 	backupOverdue: 'The daily backup was not made',
 	alertsUnheard: 'Requests arrive but nobody is alerted. Set up notifications',
+	alertsUnheardShop: 'Nobody is told of a new order or request. Set up notifications',
 
 	alertsAsk: 'Nothing reaches you yet. Enter your mobile number',
 	alertsOurs: 'Your number is saved, but SMS is not connected on this site yet. That part is ours to finish, not yours.',

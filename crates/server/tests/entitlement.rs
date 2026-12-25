@@ -1412,6 +1412,7 @@ async fn before_the_upgrade(with_rows: bool) -> tempfile::TempDir {
         "ALTER TABLE outbox DROP COLUMN provider_code",
         "ALTER TABLE outbox DROP COLUMN delivery",
         "ALTER TABLE outbox DROP COLUMN delivery_asked_at",
+        "ALTER TABLE users DROP COLUMN active",
         "DELETE FROM _sqlx_migrations WHERE version >= 20261222200000",
     ] {
         sqlx::query(sql).execute(&state.pool).await.unwrap();
@@ -1630,6 +1631,7 @@ async fn a_price_takes_nothing_from_a_site_that_held_the_module() {
         "ALTER TABLE outbox DROP COLUMN provider_code",
         "ALTER TABLE outbox DROP COLUMN delivery",
         "ALTER TABLE outbox DROP COLUMN delivery_asked_at",
+        "ALTER TABLE users DROP COLUMN active",
         "DELETE FROM _sqlx_migrations WHERE version >= 20261222200000",
     ] {
         sqlx::query(sql).execute(&state.pool).await.unwrap();

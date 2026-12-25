@@ -780,6 +780,31 @@ async fn a_picture_goes_as_a_smaller_copy_and_history_keeps_its_id() {
     assert_eq!(body["messages"][0]["pictures"], json!([file]));
 }
 
+/// A picture uploaded in the person's own chat is read like one of the
+/// site's own.
+#[tokio::test]
+async fn a_picture_of_one_s_own_chat_is_attached() {
+    let f = fake(vec![]);
+    let t = setup(Capabilities::default().with_ai(f.clone())).await;
+    switch_pictures_on(&t).await;
+    let me: String = sqlx::query_scalar("SELECT id FROM users WHERE username = 'owner'")
+        .fetch_one(&t.state.pool)
+        .await
+        .unwrap();
+    let (file, _) = stored_picture(&t, &format!("chat:{me}")).await;
+    let (status, body) = ask_about(&t, &[&file]).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(
+        f.seen.lock().unwrap()[0]
+            .messages
+            .last()
+            .unwrap()
+            .pictures
+            .len(),
+        1
+    );
+}
+
 /// The assistant screen asks for views with every turn: its pictures must
 /// reach the model on that path too, on either engine.
 #[tokio::test]

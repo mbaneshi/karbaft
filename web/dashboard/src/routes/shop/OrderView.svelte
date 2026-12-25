@@ -57,11 +57,13 @@
 	/** Why the last action did not happen, in words. */
 	let refused = $state('');
 	let busy = $state('');
-	let asking = $state<'pay' | 'delivered' | 'cancel' | 'return' | 'nothing' | 'unstep' | 'unpay' | null>(null);
+	let asking = $state<'pay' | 'send' | 'delivered' | 'cancel' | 'return' | 'nothing' | 'unstep' | 'unpay' | null>(null);
 	let day = $state<string | null>(null);
 	let dayError = $state('');
 	let reason = $state('');
 	let reasonError = $state('');
+	let tracking = $state('');
+	let trackingError = $state('');
 
 	const message = (e: unknown) => (e instanceof Problem ? problemMessage(e) : NETWORK_ERROR);
 
@@ -95,7 +97,8 @@
 	/** A card order that would be sent before its money is confirmed. */
 	const unpaidCard = $derived(methodOf(data) === 'card' && takesPayment(data));
 	/** The money is the first thing to settle for a card order; at the door it comes last. */
-	const payFirst = $derived(takesPayment(data) && (methodOf(data) === 'card' || moves.length === 0));
+	// A new order is confirmed first: until then its buyer has been shown no card.
+	const payFirst = $derived(takesPayment(data) && (standing !== 'new' || paymentOf(data) === 'claimed') && (methodOf(data) === 'card' || moves.length === 0));
 
 	async function run(command: string, input: Record<string, unknown>) {
 		if (busy) return;
@@ -103,6 +106,7 @@
 		refused = '';
 		reasonError = '';
 		dayError = '';
+		trackingError = '';
 		try {
 			// What the screen shows goes with the action: it is done only while that holds.
 			await runCommand(command, { id, ...input, seen_state: standing, seen_payment: paymentOf(data) });
@@ -115,6 +119,8 @@
 			const codes = e instanceof Problem ? (e.error_codes ?? {}) : {};
 			if (codes['/reason']) {
 				reasonError = command === 'shop_order.step_back' ? ORDERS.backReasonRequired : ORDERS.reasonRequired;
+			} else if (codes['/tracking_code'] === 'maxLength') {
+				trackingError = ORDERS.trackingLong;
 			} else if (codes['/day']) {
 				dayError = ORDERS.dayWrong;
 			} else {
@@ -133,7 +139,8 @@
 	}
 
 	const move = (to: Exclude<Step, 'new'>) => {
-		if (to === 'delivered') asking = 'delivered';
+		if (to === 'sent') ((tracking = ''), (trackingError = ''), (asking = 'send'));
+		else if (to === 'delivered') asking = 'delivered';
 		else void run('shop_order.set_state', { state: to });
 	};
 	function cancel(e?: SubmitEvent) {
@@ -252,12 +259,12 @@
 							{/if}
 						</div>
 					{/if}
-					{#if previous || canUnpay(data)}
+					{#if previous || (canUnpay(data) && claims !== null)}
 						<div class="actions">
 							{#if previous}
 								<Button variant="quiet" disabled={!!busy} onclick={() => askBack('unstep')}>{ORDERS.backStep(backWord)}</Button>
 							{/if}
-							{#if canUnpay(data)}
+							{#if canUnpay(data) && claims !== null}
 								<Button variant="quiet" disabled={!!busy} onclick={() => askBack('unpay')}>{ORDERS.unpay}</Button>
 							{/if}
 						</div>
@@ -317,6 +324,7 @@
 						<div><dt>{ORDERS.mobile}</dt><dd><Ltr text={faDigits(text(data.mobile))} /></dd></div>
 						<div><dt>{ORDERS.place}</dt><dd>{[text(data.province), text(data.city)].filter(Boolean).join(COMMA)}</dd></div>
 						<div><dt>{ORDERS.address}</dt><dd class="free">{text(data.address)}</dd></div>
+						{#if text(data.tracking_code)}<div><dt>{ORDERS.trackingCode}</dt><dd><Ltr text={text(data.tracking_code)} /></dd></div>{/if}
 						{#if text(data.postal_code)}<div><dt>{ORDERS.postalCode}</dt><dd><Ltr text={faDigits(text(data.postal_code))} /></dd></div>{/if}
 						{#if text(data.note)}<div><dt>{ORDERS.note}</dt><dd class="free">{text(data.note)}</dd></div>{/if}
 					</dl>
@@ -352,6 +360,14 @@
 	{#snippet actions()}
 		<Button variant="quiet" onclick={() => (asking = null)}>{ORDERS.keep}</Button>
 		<Button variant="primary" loading={!!busy} onclick={() => run('shop_order.confirm_payment', {})}>{ORDERS.payYes}</Button>
+	{/snippet}
+</Dialog>
+
+<Dialog bind:open={() => asking === 'send', (v) => !v && (asking = null)} title={ORDERS.sendTitle} description={ORDERS.sendText}>
+	<TextField id="o-tracking" label={ORDERS.trackingCode} hint={ORDERS.trackingHint} error={trackingError || undefined} bind:value={tracking} />
+	{#snippet actions()}
+		<Button variant="quiet" onclick={() => (asking = null)}>{ORDERS.keep}</Button>
+		<Button variant="primary" loading={!!busy} onclick={() => run('shop_order.set_state', { state: 'sent', tracking_code: tracking.trim() })}>{ORDERS.sendYes}</Button>
 	{/snippet}
 </Dialog>
 

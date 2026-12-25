@@ -162,12 +162,24 @@ describe('conversation pattern', () => {
 			document: { truncated: true, chars: 30000, pages_read: 12, pages_total: 80, notes: [{ kind: 'picture_pages', count: 3 }] }
 		});
 		await attach();
+		// Uploaded as a file of this person's chat.
+		expect(uploadFile).toHaveBeenCalledWith(expect.any(File), undefined, undefined, 'file', true);
 		await say('خلاصه کن');
 		await waitFor(() => expect(api.chat).toHaveBeenCalledWith('خلاصه کن', null, null, { document: 'f1' }));
 		expect(await screen.findByText(`${readPages(12, 80)} ۳ صفحه عکس بود و خوانده نشد.`)).toBeInTheDocument();
 		expect(screen.getByText(attachedName('offer.pdf'))).toBeInTheDocument();
 		// One message only carries it.
 		expect(screen.queryByRole('button', { name: `${AGENT.detach}: offer.pdf` })).toBeNull();
+	});
+
+	it('keeps an attached picture with this chat’s files', async () => {
+		vi.mocked(getSettings).mockResolvedValue({ value: { pictures: true, mode: 'online' }, version: 1 } as Awaited<ReturnType<typeof getSettings>>);
+		vi.mocked(uploadFile).mockResolvedValue({ id: 'p1' } as Awaited<ReturnType<typeof uploadFile>>);
+		const { container } = render(Conversation, { idPrefix: 't' });
+		await screen.findByText(AGENT.pictureNotice);
+		const input = container.querySelector('input[type="file"]')!;
+		await fireEvent.change(input, { target: { files: [new File(['x'], 'a.png', { type: 'image/png' })] } });
+		await waitFor(() => expect(uploadFile).toHaveBeenCalledWith(expect.any(File), undefined, undefined, 'file', true));
 	});
 
 	it.each([

@@ -26,7 +26,7 @@ use crate::attributes::fold;
 use crate::catalogue::{CatalogueInput, MAX_QUERY_CHARS, Sort, load_catalogue, load_product};
 use karb_core::sdk::{
     ModuleBuilder, PageError, PageFuture, PageInput, PublicPage, Read, SitemapEntry, SitemapFuture,
-    Value, json, sqlx,
+    SqliteConnection, Value, anyhow, json, sqlx,
 };
 
 /// The shop pages' fixed wording, `[fa, ar, en]` (ADR 0028, slice 4).
@@ -257,6 +257,18 @@ fn query_string(pairs: &[(&str, String)]) -> String {
     out
 }
 
+/// Whether any product is on sale: published, in no hidden category.
+pub async fn on_sale(conn: &mut SqliteConnection) -> anyhow::Result<bool> {
+    Ok(sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM shop_shop_product p
+         LEFT JOIN shop_shop_category c ON c.id = json_extract(p.data, '$.category')
+         WHERE json_extract(p.data, '$.published') = 1
+           AND COALESCE(json_extract(c.data, '$.published'), 1) = 1)",
+    )
+    .fetch_one(conn)
+    .await?)
+}
+
 /// [`load_catalogue`] for the address's filters (see the module text), plus
 /// what the page draws around the list: `current`, the chosen category
 /// (`{slug, name}`); `filter`, what was asked as the form shows it again
@@ -289,15 +301,7 @@ pub fn catalogue_page(read: &mut Read, input: PageInput) -> PageFuture<'_> {
             .cloned();
         data["current"] = current.unwrap_or(Value::Null);
         // Whether a visitor could see anything at all, whatever was asked.
-        let any: bool = sqlx::query_scalar(
-            "SELECT EXISTS (SELECT 1 FROM shop_shop_product p
-             JOIN shop_shop_category c ON c.id = json_extract(p.data, '$.category')
-             WHERE json_extract(p.data, '$.published') = 1
-               AND json_extract(c.data, '$.published') = 1)",
-        )
-        .fetch_one(read.conn())
-        .await
-        .map_err(failed)?;
+        let any = on_sale(read.conn()).await.map_err(PageError::Failed)?;
         data["any"] = json!(any);
 
         // What was asked, as the next page's address carries it on.
@@ -409,9 +413,9 @@ pub fn addresses(read: &mut Read) -> SitemapFuture<'_> {
     Box::pin(async move {
         let rows: Vec<(String, String)> = sqlx::query_as(
             "SELECT json_extract(p.data, '$.slug'), p.updated_at FROM shop_shop_product p
-             JOIN shop_shop_category c ON c.id = json_extract(p.data, '$.category')
+             LEFT JOIN shop_shop_category c ON c.id = json_extract(p.data, '$.category')
              WHERE json_extract(p.data, '$.published') = 1
-               AND json_extract(c.data, '$.published') = 1
+               AND COALESCE(json_extract(c.data, '$.published'), 1) = 1
              ORDER BY p.updated_at DESC, json_extract(p.data, '$.slug')",
         )
         .fetch_all(read.conn())

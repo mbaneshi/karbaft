@@ -94,8 +94,8 @@
 | `crm.outreach.reconcile` | `crm_outreach_draft:write` | auto | Move queued outreach messages to sent or failed from the delivery queue, logging each once. Safe to run any time. |
 | `crm.outreach.reject` | `crm_outreach_draft:write` | ask | Reject a drafted (or approved, not yet sent) message with a reason; nothing is sent. |
 | `crm.outreach.settings_set` | `crm_outreach_settings:write` | never | The founder sets the outreach rules (cold SMS, opt-out line, daily cap, quiet hours, time zone, re-contact days, link base, the follow-up pulse, and the referral ask on won deals: its message tag and the days to wait after closing); fields left out keep their stored value. Returns the stored settings. |
-| `crm.payment.record` | `crm_opportunity:write` | never | Record money collected on a sales opportunity, with its date and reference; whoever runs it is recorded as having verified it. An open opportunity moves to payment received. |
-| `crm.payment.void` | `crm_opportunity:write` | never | Void a recorded payment that was entered by mistake, with the reason; the row stays and is no longer counted. |
+| `crm.payment.record` | `crm_payment:write` | never | Record money collected on a sales opportunity, with its date and reference; whoever runs it is recorded as having verified it. An open opportunity moves to payment received. |
+| `crm.payment.void` | `crm_payment:write` | never | Void a recorded payment that was entered by mistake, with the reason; the row stays and is no longer counted. |
 | `crm.payments` | `crm_opportunity:read` | never | The verified payments of sales opportunities, without the voided ones, oldest first. |
 | `crm.prospect.file` | `crm:prospect` | ask | File one found business with the audit of its public site: the business, a sales opportunity, the audit and its score, and a first message that waits for a person's approval. Sends nothing. The same business is filed once; one that was contacted, said no or is in talks gets no message. |
 | `crm.pulse.run` | `crm:system` | never | System only: drafts the due follow-ups of open sales opportunities (never sends; each draft waits for the founder's approval), drafts one referral ask per won deal once the wait after closing has passed, and flags opportunities with no recent activity as stale. Does nothing while the pulse is off in the outreach settings. |
@@ -217,7 +217,7 @@
 | `shop_order.close_money` | `shop_order:write` | never | On a cancelled order, record the money as returned, or as never arrived. |
 | `shop_order.confirm_payment` | `shop_order:write` | never | Record that an order's money was received. |
 | `shop_order.create` | `shop_order:write` | ask | Create a shop_order (سفارش); returns its id and version. |
-| `shop_order.delete` | `shop_order:write` | ask | Delete a shop_order (سفارش); optimistic lock by version, needs approval for agents. |
+| `shop_order.delete` | `shop_order:delete` | ask | Delete a shop_order (سفارش); optimistic lock by version, needs approval for agents. |
 | `shop_order.erase` | `shop_order:erase` | never | Erase a shop_order (سفارش); erases personal data on request; people only, never agents. |
 | `shop_order.intake` | `shop_order:intake` | auto | Submit a shop_order (سفارش); public form submission, only the intake fields are kept. |
 | `shop_order.note_claim` | `shop_order:system` | never | System only: writes a buyer's payment claim into the history of its order. |

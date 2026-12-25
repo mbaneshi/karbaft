@@ -38,6 +38,7 @@ export const ICONS: Record<string, { weights: readonly IconWeight[]; flip: boole
 	'article': { weights: ["regular"], flip: false },
 	'question': { weights: ["regular"], flip: false },
 	'address-book': { weights: ["regular"], flip: false },
+	'identification-badge': { weights: ["regular"], flip: false },
 	'database': { weights: ["regular"], flip: false },
 	'folder': { weights: ["regular"], flip: false },
 	'copy': { weights: ["regular"], flip: false },

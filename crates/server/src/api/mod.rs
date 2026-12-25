@@ -15,6 +15,7 @@ pub mod bazdid;
 pub mod bot;
 pub mod brief;
 pub mod changesets;
+pub mod colleagues;
 pub mod commands;
 pub mod compositions;
 pub mod daftar;
@@ -79,6 +80,7 @@ const GROUPS: &[fn() -> Router<AppState>] = &[
     translations::routes,
     inbox::routes,
     views::routes,
+    colleagues::routes,
     #[cfg(feature = "mcp")]
     mcp::routes,
     #[cfg(feature = "mcp")]

@@ -36,6 +36,7 @@ describe('menu registry', () => {
 			'/fleet/requests',
 			'/wallet',
 			'/plans',
+			'/colleagues',
 			'/account'
 		]);
 	});
@@ -106,7 +107,7 @@ describe('menu registry', () => {
 			['audience', ['/e/lead', '/bazdid', '/end-users']],
 			['money', ['/usage', '/wallet', '/plans']],
 			['control', ['/fleet', '/fleet/requests']],
-			['system', ['/overview', '/outbox', '/settings/notify', '/daftar', '/modules', '/account']]
+			['system', ['/overview', '/outbox', '/settings/notify', '/daftar', '/modules', '/colleagues', '/account']]
 		]);
 		expect(groupMenu([{ label: 'x', href: '/x', order: 1 }]).map((s) => s.id)).toEqual(['system']);
 		// Sections are named for what the owner is doing (founder, 2026-12-17).
@@ -162,14 +163,14 @@ describe('menu registry', () => {
 		expect(some).not.toContain('/shop/requests');
 	});
 
-	it('puts orders first in the shop, with their count only for who may ask it; settings fold', () => {
+	it('puts orders first in the shop, with their count only for who may ask it; how orders are paid is in sight', () => {
 		const ent = (type: string) => ({ type, label: type, label_plural: type, schema: {} }) as EntityInfo;
 		const entities = ['shop_product', 'shop_order', 'shop_payment_claim', 'shop_delivery_method', 'shop_settings'].map(ent);
 		const at = (perms: string[]) => buildMenu(routeMenus, { ...ctx, perms, entities }).filter((e) => e.section === 'shop');
 		const all = at(['*:*']);
 		expect(all.map((e) => e.href)).toEqual(['/shop/orders', '/shop', '/shop/delivery', '/shop/settings']);
 		expect(all[0].count).toBeDefined();
-		expect(all[3].advanced).toBe(true);
+		expect(all[3].advanced).toBeFalsy();
 		expect(at(['shop_order:read'])[0].count).toBeUndefined();
 		expect(at(['shop_product:read']).map((e) => e.href)).not.toContain('/shop/orders');
 		const hrefs = buildMenu(routeMenus, { ...ctx, perms: ['*:*'], entities }).map((e) => e.href);

@@ -595,3 +595,114 @@ async fn a_document_cannot_get_a_table_or_chart_of_records_the_person_may_not_re
     assert!(!sent.contains(&planted), "{sent}");
     assert!(!body.to_string().contains(&planted), "{body}");
 }
+
+/// Uploads `name` from the chat screen: the file is that person's chat's.
+async fn uploaded_in_chat(t: &T, cookie: &str, name: &str) -> String {
+    let uri = format!("/v1/storage/small?filename={name}&subject=chat");
+    let req = Request::post(uri)
+        .header(header::CONTENT_TYPE, "application/octet-stream")
+        .header(header::COOKIE, cookie)
+        .body(Body::from("CANARY-DOC"))
+        .unwrap();
+    let res = t.app.clone().oneshot(req).await.unwrap();
+    assert_eq!(res.status(), StatusCode::CREATED);
+    let bytes = res.into_body().collect().await.unwrap().to_bytes();
+    let file: Value = serde_json::from_slice(&bytes).unwrap();
+    file["id"].as_str().unwrap().to_owned()
+}
+
+/// The file names `cookie` is listed.
+async fn names(t: &T, cookie: &str, query: &str) -> (StatusCode, Vec<String>) {
+    let uri = format!("/v1/storage/files{query}");
+    let (status, body) = call(&t.app, "GET", &uri, cookie, Value::Null).await;
+    let names = body["items"]
+        .as_array()
+        .map(|a| {
+            a.iter()
+                .map(|f| f["filename"].as_str().unwrap().to_owned())
+                .collect()
+        })
+        .unwrap_or_default();
+    (status, names)
+}
+
+async fn subject_of(state: &AppState, id: &str) -> String {
+    sqlx::query_scalar("SELECT subject_id FROM storage_object WHERE id = ?")
+        .bind(id)
+        .fetch_one(&state.pool)
+        .await
+        .unwrap()
+}
+
+async fn joined(t: &T, name: &str, role: &str) -> String {
+    create_user(&t.state.pool, name, &t.password, role)
+        .await
+        .unwrap();
+    login(&t.app, name, &t.password).await
+}
+
+#[tokio::test]
+async fn a_file_uploaded_in_a_chat_is_seen_by_its_person_and_by_who_reads_every_chat() {
+    let t = site(true, vec![says("خواندم.")]).await;
+    let second = joined(&t, "second", "admin").await;
+    let writer = joined(&t, "writer", "writer").await;
+    t.store(SITE_SUBJECT, "shared.txt", b"for the team").await;
+    let uploaded = uploaded_in_chat(&t, &t.cookie, "quote.txt").await;
+    let owners_chat = format!("chat:{}", t.owner.sub);
+    assert_eq!(subject_of(&t.state, &uploaded).await, owners_chat);
+    let (status, body) = t.chat(json!({"text": "بخوان", "document": uploaded})).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+
+    assert_eq!(names(&t, &writer, "").await.1, ["shared.txt"]);
+    // A page of one is still filled past the files that are not shown.
+    assert_eq!(names(&t, &writer, "?limit=1").await.1, ["shared.txt"]);
+    for reader in [&t.cookie, &second] {
+        assert_eq!(names(&t, reader, "").await.1, ["quote.txt", "shared.txt"]);
+    }
+    let (status, _) = names(&t, &writer, &format!("?subject={owners_chat}")).await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+
+    for (method, tail) in [
+        ("GET", "/download"),
+        ("GET", "/preview"),
+        ("GET", "/shares"),
+        ("DELETE", ""),
+    ] {
+        let uri = format!("/v1/storage/files/{uploaded}{tail}");
+        let (status, body) = call(&t.app, method, &uri, &writer, Value::Null).await;
+        assert_eq!(status, StatusCode::NOT_FOUND, "{method} {tail}: {body}");
+    }
+    let uri = format!("/v1/storage/uploads/{uploaded}");
+    let (status, body) = call(&t.app, "DELETE", &uri, &writer, Value::Null).await;
+    assert_eq!(status, StatusCode::NOT_FOUND, "{body}");
+    let uri = format!("/v1/storage/files/{uploaded}/download");
+    for reader in [&t.cookie, &second] {
+        let (status, body) = call(&t.app, "GET", &uri, reader, Value::Null).await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+    }
+}
+
+#[tokio::test]
+async fn a_site_file_attached_to_a_chat_stays_a_site_file() {
+    let t = site(true, vec![says("خواندم.")]).await;
+    let writer = joined(&t, "writer", "writer").await;
+    let file = t.store(SITE_SUBJECT, "shared.txt", b"CANARY-DOC").await;
+    let (status, body) = t.chat(json!({"text": "بخوان", "document": file})).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+
+    assert_eq!(subject_of(&t.state, &file).await, SITE_SUBJECT);
+    assert_eq!(names(&t, &writer, "").await.1, ["shared.txt"]);
+    let uri = format!("/v1/storage/files/{file}/download");
+    let (status, body) = call(&t.app, "GET", &uri, &writer, Value::Null).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+
+    // And after the next boot.
+    let (_app, state) = build_app_with(
+        Config::minimal(t._dir.path()),
+        vec![Box::new(SiteModule)],
+        Capabilities::default(),
+    )
+    .await
+    .unwrap();
+    assert_eq!(subject_of(&state, &file).await, SITE_SUBJECT);
+}

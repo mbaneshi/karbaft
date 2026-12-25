@@ -34,6 +34,13 @@ async function typeCode(code: string) {
 }
 
 describe('login page', () => {
+	it('says whom to ask for a forgotten password, on both tabs', async () => {
+		render(Page);
+		expect(screen.getByText(LOGIN.forgot)).toBeTruthy();
+		await fireEvent.click(screen.getByRole('tab', { name: LOGIN.passwordTab }));
+		expect(screen.getByText(LOGIN.forgot)).toBeTruthy();
+	});
+
 	it('opens on the SMS code tab, password second', () => {
 		render(Page);
 		const tabs = screen.getAllByRole('tab');

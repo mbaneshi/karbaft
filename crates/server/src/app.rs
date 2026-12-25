@@ -1,7 +1,8 @@
 use crate::supervise::{TaskBoard, supervise_on};
 use crate::{
     admin, api,
-    forms::RateLimiter,
+    flash::Flash,
+    forms::{BuyerLimits, RateLimiter},
     health,
     live::{Live, spawn_reloader},
     maintenance::Maintenance,
@@ -87,6 +88,10 @@ pub struct AppState {
     pub readers: Arc<std::sync::OnceLock<&'static karb_docs::sandbox::Sandbox>>,
     /// Per-IP limit for public form submissions.
     pub intake_limiter: Arc<RateLimiter>,
+    /// Refused sends waiting for their redirect to be read ([`Flash`]).
+    pub flash: Arc<Flash>,
+    /// The store's order, request and payment-note sends ([`BuyerLimits`]).
+    pub buyer_limits: Arc<BuyerLimits>,
     /// Per-IP limit for booking holds and code confirms (separate budget).
     pub booking_limiter: Arc<RateLimiter>,
     /// Booking codes by SMS: the site-wide hourly cap and wrong codes per
@@ -906,6 +911,8 @@ async fn build_parts(
             bot: config.bale.is_some(),
         },
     );
+    let staff = karb_core::staff::Staff::new(pool.clone(), PasswordGate::standard());
+    karb_core::staff::Staff::register_commands(&Arc::new(staff), &mut commands);
     let entities = EntityStore::new(pool.clone(), bus.clone());
     let changesets = Changesets::new(entities.clone(), modules.entity("page"))
         .with_settings((*settings).clone());
@@ -979,8 +986,11 @@ async fn build_parts(
         commands: scan_commands.clone(),
         tz: config.tz(),
     });
-    let subscriptions =
-        karb_core::subscription::Subscriptions::new(pool.clone(), modules.subscriptions())?;
+    crate::colleagues::ensure_roles(&pool).await?;
+    commands.register(crate::colleagues::EndTurns);
+    let mut declared = modules.subscriptions();
+    declared.extend(crate::colleagues::subscriptions());
+    let subscriptions = karb_core::subscription::Subscriptions::new(pool.clone(), declared)?;
     subscriptions.register_commands(&mut commands);
     let commands = Arc::new(commands);
     subscriptions.check(&commands)?;
@@ -1098,6 +1108,8 @@ async fn build_parts(
         assistant,
         readers: Arc::default(),
         intake_limiter: Arc::new(RateLimiter::intake()),
+        flash: Arc::default(),
+        buyer_limits: Arc::new(BuyerLimits::new()),
         booking_limiter: Arc::new(RateLimiter::booking()),
         booking_limits,
         login_by_ip: Arc::new(RateLimiter::login_by_ip()),
