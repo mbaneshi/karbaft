@@ -25,7 +25,8 @@ export const LOGIN = bilingual({
 		`رمز عبور درست نیست. ${left.toLocaleString('fa-IR')} بار دیگر می‌توانید امتحان کنید.`,
 	username: 'نام کاربری',
 	password: 'رمز عبور',
-	submit: 'ورود'
+	submit: 'ورود',
+	forgot: 'رمز را فراموش کرده‌اید؟ از مدیر سایت یک پیوند ورود تازه بخواهید.'
 }, EN_LOGIN);
 
 export const PROBLEMS: Record<string, string> = bilingual<Record<string, string>>({

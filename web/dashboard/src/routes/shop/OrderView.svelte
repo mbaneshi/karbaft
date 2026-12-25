@@ -259,12 +259,12 @@
 							{/if}
 						</div>
 					{/if}
-					{#if previous || canUnpay(data)}
+					{#if previous || (canUnpay(data) && claims !== null)}
 						<div class="actions">
 							{#if previous}
 								<Button variant="quiet" disabled={!!busy} onclick={() => askBack('unstep')}>{ORDERS.backStep(backWord)}</Button>
 							{/if}
-							{#if canUnpay(data)}
+							{#if canUnpay(data) && claims !== null}
 								<Button variant="quiet" disabled={!!busy} onclick={() => askBack('unpay')}>{ORDERS.unpay}</Button>
 							{/if}
 						</div>

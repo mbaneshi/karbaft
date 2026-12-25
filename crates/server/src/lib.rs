@@ -8,6 +8,8 @@ pub mod bazdid;
 pub mod booking;
 pub mod brand;
 pub mod brief;
+mod chat_files;
+pub mod colleagues;
 #[cfg(feature = "content")]
 pub mod content_deliver;
 #[cfg(feature = "content")]

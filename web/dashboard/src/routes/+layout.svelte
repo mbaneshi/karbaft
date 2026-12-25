@@ -20,6 +20,7 @@
 	import { siteInfo } from '$lib/api/site';
 	import { BitsConfig } from 'bits-ui';
 	import { applyLocale, DIR } from '$lib/i18n';
+	import { session } from '$lib/session.svelte';
 	import AppShell from '$lib/components/frame/AppShell.svelte';
 	import ErrorPanel from '$lib/components/ErrorPanel.svelte';
 	import { colorMode } from '$lib/components/mode.svelte';
@@ -73,6 +74,7 @@
 		(async () => {
 			try {
 				const user = await me();
+				// Answers only the groups this person may read.
 				const groups = (await schema()).groups;
 				const all = await modules();
 				const enabled = all.filter((m) => m.enabled);
@@ -82,6 +84,7 @@
 				readOnlyModules = all.filter(readOnly);
 				ctx = { groups, entities, perms: user.perms, modules: enabled.map((m) => m.id), locked };
 				username = user.username;
+				session.perms = user.perms;
 				ready = true;
 				loadBrandName();
 				siteInfo().then(
@@ -110,6 +113,7 @@
 			// the session may already be gone; leave regardless
 		}
 		ctx = { groups: [], entities: [], perms: [] };
+		session.perms = [];
 		ready = false;
 		await goto(`${base}/login`);
 	}

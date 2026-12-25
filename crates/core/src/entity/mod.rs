@@ -115,6 +115,14 @@ pub trait Entity: Serialize + DeserializeOwned + JsonSchema + Send + Sync + 'sta
         async { Ok(()) }
     }
 
+    /// Deleting a row needs `<type>:delete`; `<type>:write` creates and
+    /// updates only.
+    const DELETE_APART: bool = false;
+
+    /// `(table, column)` of module rows outside the records that keep a row:
+    /// while the column holds its id, `<type>.delete` is refused.
+    const HELD_BY: &'static [(&'static str, &'static str)] = &[];
+
     /// Validation beyond the JSON Schema, on the canonical data: returns
     /// `(pointer relative to data, code)` pairs, reported as `/data<pointer>`.
     fn check(_data: &Value) -> Vec<(String, String)> {
@@ -176,6 +184,8 @@ pub struct EntityDef {
     pub intake_fields: Vec<String>,
     /// See [`Entity::AGENT_PROPOSES`].
     pub agent_proposes: bool,
+    /// See [`Entity::DELETE_APART`].
+    pub delete_apart: bool,
     pub retention_days: Option<u32>,
     /// See [`Entity::RETENTION_WHERE`].
     pub retention_where: Option<String>,
@@ -198,6 +208,7 @@ pub struct EntityDef {
     /// The fields of other entities (or this one) that point at this type;
     /// filled by the registry. A row they point at cannot be deleted.
     pub referenced_by: Vec<Backref>,
+    held_by: &'static [(&'static str, &'static str)],
     validator: jsonschema::Validator,
     /// Round-trips through the Rust type: the canonical form that gets
     /// stored, so keys the type does not declare are dropped.
@@ -277,6 +288,7 @@ impl EntityDef {
             versioned: E::VERSIONED,
             intake_fields: E::INTAKE_FIELDS.iter().map(|f| (*f).to_owned()).collect(),
             agent_proposes: E::AGENT_PROPOSES,
+            delete_apart: E::DELETE_APART,
             retention_days: E::RETENTION_DAYS,
             retention_where: E::RETENTION_WHERE.map(str::to_owned),
             audit_values: E::AUDIT_VALUES.iter().map(|f| (*f).to_owned()).collect(),
@@ -286,6 +298,7 @@ impl EntityDef {
             phone_fields,
             refs,
             referenced_by: Vec::new(),
+            held_by: E::HELD_BY,
             validator,
             canonical: |v| serde_json::to_value(serde_json::from_value::<E>(v)?),
             check: E::check,
@@ -452,7 +465,8 @@ async fn check_refs(
     }
 }
 
-/// Refuses to delete a row that another row still points at.
+/// Refuses to delete a row that another row still points at, or that a
+/// module's own rows hold ([`Entity::HELD_BY`]).
 async fn check_unreferenced(
     tx: &mut SqliteConnection,
     def: &EntityDef,
@@ -471,6 +485,22 @@ async fn check_unreferenced(
             return Err(CommandError::EntityReferenced {
                 by: b.type_.clone(),
                 field: b.field.clone(),
+                count,
+            });
+        }
+    }
+    for &(table, column) in def.held_by {
+        let count: i64 = sqlx::query_scalar(AssertSqlSafe(format!(
+            "SELECT COUNT(*) FROM {table} WHERE {column} = ?"
+        )))
+        .bind(id)
+        .fetch_one(&mut *tx)
+        .await
+        .map_err(anyhow::Error::from)?;
+        if count > 0 {
+            return Err(CommandError::EntityReferenced {
+                by: table.to_owned(),
+                field: column.to_owned(),
                 count,
             });
         }
@@ -1194,6 +1224,18 @@ async fn record_version(
 /// migrations follow for a unique entity field) becomes a field error
 /// `/data/<field>` with code `<field>.taken`; anything else stays internal.
 fn write_error(def: &EntityDef, e: sqlx::Error) -> CommandError {
+    // A module's trigger names a field that is not edited by hand.
+    if let Some(db) = e.as_database_error()
+        && let Some(field) = db.message().strip_prefix("field.locked:")
+    {
+        let mut errors = FieldErrors::default();
+        errors.insert(
+            format!("/data/{field}"),
+            "field.locked".to_owned(),
+            format!("{field} is not edited by hand"),
+        );
+        return CommandError::Invalid(errors);
+    }
     if let Some(db) = e.as_database_error()
         && db.is_unique_violation()
         && let Some(index) = db.message().split("index '").nth(1)

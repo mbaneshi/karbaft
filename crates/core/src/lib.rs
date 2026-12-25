@@ -39,6 +39,7 @@ pub mod retention;
 pub mod sdk;
 pub mod settings;
 pub mod site;
+pub mod staff;
 pub mod storage;
 pub mod subscription;
 #[cfg(feature = "testkit")]

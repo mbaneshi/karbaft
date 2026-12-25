@@ -182,7 +182,7 @@
 				failure = noRoom ? AGENT.attachNoRoom : documentTooLarge(largest!);
 				return;
 			}
-			const stored = await uploadFile(file);
+			const stored = await uploadFile(file, undefined, undefined, 'file', true);
 			attachedDoc = { id: stored.id, name: file.name };
 		} catch (e) {
 			failure = message(e);

@@ -94,7 +94,7 @@ pub(crate) const SETUP: &str = "
     CREATE TABLE IF NOT EXISTS shop_order_move (id TEXT PRIMARY KEY);
     CREATE TABLE IF NOT EXISTS shop_order_counter (
         id INTEGER PRIMARY KEY CHECK (id = 1), last INTEGER NOT NULL);
-    CREATE TRIGGER IF NOT EXISTS shop_shop_order_guard
+    CREATE TRIGGER IF NOT EXISTS shop_shop_order_guard_2
     BEFORE UPDATE OF data ON shop_shop_order
     WHEN json_extract(OLD.data, '$.number') > 0 AND (
         json_extract(NEW.data, '$.number') IS NOT json_extract(OLD.data, '$.number')
@@ -135,8 +135,14 @@ pub(crate) const SETUP: &str = "
         OR coalesce(json_extract(NEW.data, '$.key'), '') <> ''
     )
     BEGIN
-        SELECT RAISE(ABORT, 'shop_order.guard');
-    END;";
+        SELECT CASE
+            WHEN json_extract(NEW.data, '$.total_rial') IS NOT json_extract(OLD.data, '$.total_rial')
+            THEN RAISE(ABORT, 'field.locked:total_rial')
+            ELSE RAISE(ABORT, 'shop_order.guard')
+        END;
+    END;
+    -- Its earlier name; the guard above is in place before it goes.
+    DROP TRIGGER IF EXISTS shop_shop_order_guard;";
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
@@ -461,6 +467,8 @@ impl Entity for Order {
     const LABEL: &'static str = "سفارش";
     const LABEL_PLURAL: &'static str = "سفارش‌ها";
     const TITLE_FIELD: &'static str = "title";
+    /// Removing an order is the owner's; working on one does not include it.
+    const DELETE_APART: bool = true;
     const INTAKE_FIELDS: &'static [&'static str] = &[
         "items",
         "delivery",

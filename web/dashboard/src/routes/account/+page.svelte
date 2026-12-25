@@ -5,6 +5,7 @@
 	import { Button, LanguageSwitch, Ltr, PageHeader, TextField } from '$lib/components';
 	import { faDigits } from '$lib/components/digits';
 	import { jalali } from '$lib/jalali';
+	import { may } from '$lib/session.svelte';
 	import { ACCOUNT } from '$lib/messages/account';
 	import { problemMessage } from '$lib/messages';
 	import { codeDigits, phoneToSend } from '$lib/phone';
@@ -228,6 +229,7 @@
 		<Button variant="danger" onclick={signOutOthers} loading={devicesBusy}>{ACCOUNT.revoke}</Button>
 	</section>
 
+	{#if may('agent:chat')}
 	<section class="card" aria-labelledby="account-chat">
 		<h2 id="account-chat">{ACCOUNT.chatTitle}</h2>
 		<p class="hint">{ACCOUNT.chatHint}</p>
@@ -265,6 +267,7 @@
 			</ul>
 		{/if}
 	</section>
+	{/if}
 </div>
 
 <style>

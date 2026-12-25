@@ -5,6 +5,7 @@
 	import { faDigits } from '$lib/components/digits';
 	import { UI } from '$lib/messages/ui';
 	import { getSettings } from '$lib/api/settings';
+	import { may } from '$lib/session.svelte';
 	import { PAGE_JOURNAL, pageBlocks, withSectionIds, type Doc as PageDoc, type PageJournal } from '$lib/pageOps';
 	import { listPieces, listShipped } from '$lib/api/compositions';
 	import { allPieceDefs, instanceOf, pieceDefs, twinDefs, type PieceRow, type Shipped } from './pieces';
@@ -119,6 +120,7 @@
 				() => void (shipped = [])
 			);
 	$effect(() => {
+		if (!may('settings:read')) return;
 		getSettings('layout').then(
 			(r) => {
 				builder = r.value?.enabled === true;

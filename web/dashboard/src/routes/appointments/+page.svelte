@@ -2,6 +2,7 @@
 	import Write from '$lib/Write.svelte';
 	import { goto } from '$app/navigation';
 	import { base } from '$app/paths';
+	import { may } from '$lib/session.svelte';
 	import { NETWORK_ERROR, Problem } from '$lib/api';
 	import { Badge, Button, EmptyState, ErrorPanel, PageHeader, Skeleton, toasts } from '$lib/components';
 	import { fromIso, toIso, today } from '$lib/components/jalaliCalendar';
@@ -101,7 +102,7 @@
 <PageHeader title={APPT.title} description={words.intro}>
 	{#snippet actions()}
 		<Button icon="table" onclick={() => goto(`${base}/appointments/all`)}>{APPT.allBookings}</Button>
-		<Button icon="settings" onclick={() => goto(`${base}/appointments/settings`)}>{APPT.settings}</Button>
+		{#if may('booking_settings:write')}<Button icon="settings" onclick={() => goto(`${base}/appointments/settings`)}>{APPT.settings}</Button>{/if}
 		<Write><Button variant="primary" icon="plus" disabled={off} onclick={() => (creating = true)}>{APPT.newBooking}</Button></Write>
 	{/snippet}
 </PageHeader>

@@ -21,7 +21,7 @@ use karb_core::{
     capability::{Message, Picture},
     ctx::Ctx,
     policy::Decision,
-    storage::{SITE_SUBJECT, Scope},
+    storage::{CHAT_SUBJECT, SITE_SUBJECT, Scope, StorageError},
 };
 use karb_docs::{Limits, Note, Refusal, sandbox::Sandbox};
 use karb_engine::{MAX_DOCUMENT_CHARS, TurnDocument, TurnOutcome, TurnProgress};
@@ -188,8 +188,9 @@ pub(crate) async fn documents_offered(state: &AppState, user: &Actor) -> bool {
         && state.assistant.documents_on().await.unwrap_or(false)
 }
 
-/// The text of the site's own stored file `id`, for a person with
-/// `storage:read`; never a visitor's or a member's file. The switch and the
+/// The text of the stored file `id`, for a person with `storage:read`: one of
+/// the site's own, or of a chat whose files they see; never a visitor's or a
+/// member's file. The switch and the
 /// right are asked first, so a refused turn reads no file.
 async fn attached_document(
     state: &AppState,
@@ -224,16 +225,22 @@ async fn attached_document(
     let kept = state
         .files
         .storage
-        .get(id, Scope::Subject(SITE_SUBJECT))
+        .get(id, Scope::All)
         .await
         .map_err(storage_problem)?;
+    let own = crate::chat_files::subject(&user.sub);
+    let another_chat = kept.subject_id.starts_with(CHAT_SUBJECT)
+        && matches!(state.policy.check(user, "data:read"), Decision::Allow);
+    if !(kept.subject_id == SITE_SUBJECT || kept.subject_id == own || another_chat) {
+        return Err(storage_problem(StorageError::NotFound));
+    }
     if kept.size_bytes.is_some_and(|n| n > most) {
         return Err(refused(Refusal::TooLarge));
     }
     let (file, bytes) = state
         .files
         .storage
-        .read(id, Scope::Subject(SITE_SUBJECT), most)
+        .read(id, Scope::Subject(&kept.subject_id), most)
         .await
         .map_err(storage_problem)?;
     let name = file.filename.clone();

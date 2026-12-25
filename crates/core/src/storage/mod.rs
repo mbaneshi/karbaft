@@ -233,6 +233,10 @@ pub enum Scope<'a> {
     Subject(&'a str),
 }
 
+/// The subject of the files a person uploads in their assistant chats:
+/// `chat:<user id>`. Who sees them is the server's rule.
+pub const CHAT_SUBJECT: &str = "chat:";
+
 /// A subject id is opaque but bounded: 1..=128 of `[A-Za-z0-9._:-]`.
 pub fn valid_subject(s: &str) -> bool {
     !s.is_empty()

@@ -3,6 +3,7 @@
 	import Write from '$lib/Write.svelte';
 	import { goto } from '$app/navigation';
 	import { base } from '$app/paths';
+	import { may } from '$lib/session.svelte';
 	import { NETWORK_ERROR, Problem } from '$lib/api';
 	import { updateEntity } from '$lib/api/entities';
 	import { Badge, Button, Dialog, EmptyState, ErrorPanel, PageHeader, Select, Skeleton, TextField, toasts } from '$lib/components';
@@ -148,8 +149,8 @@
 
 <PageHeader title={CRM.pipeline} description={CRM.pipelineIntro}>
 	{#snippet actions()}
-		<Button onclick={() => goto(`${base}/crm/notice`)}>{CRM.noticeMenu}</Button>
-		<Write><Button icon="table" onclick={() => goto(`${base}/crm/import`)}>{CRM.importAction}</Button></Write>
+		{#if may('crm_outreach:approve')}<Button onclick={() => goto(`${base}/crm/notice`)}>{CRM.noticeMenu}</Button>{/if}
+		<Write>{#if may('crm:manage')}<Button icon="table" onclick={() => goto(`${base}/crm/import`)}>{CRM.importAction}</Button>{/if}</Write>
 		<Write><Button variant="primary" icon="plus" onclick={() => goto(`${base}/e/crm_opportunity/new`)}>{CRM.newOpportunity}</Button></Write>
 	{/snippet}
 </PageHeader>
@@ -162,7 +163,7 @@
 	<Skeleton lines={6} />
 {:else if opps?.length === 0}
 	<EmptyState title={CRM.empty} text={readOnly() ? undefined : CRM.emptyText} icon="columns">
-		{#snippet action()}<Write><Button variant="primary" onclick={() => goto(`${base}/crm/import`)}>{CRM.importAction}</Button></Write>{/snippet}
+		{#snippet action()}<Write>{#if may('crm:manage')}<Button variant="primary" onclick={() => goto(`${base}/crm/import`)}>{CRM.importAction}</Button>{/if}</Write>{/snippet}
 	</EmptyState>
 {:else}
 	<div class="board" data-testid="pipeline">
@@ -194,7 +195,7 @@
 									<span class="sub">{CRM.trackingLink}</span>
 									<code dir="ltr">{link}</code>
 									<Button variant="quiet" icon="copy" onclick={() => void copy(link)}>{CRM.copyLink}</Button>
-									<span class="sub">{CRM.linkCaveat} <a href="{base}/fleet/requests">{CRM.linkCaveatLink}</a></span>
+									{#if may('fleet:request')}<span class="sub">{CRM.linkCaveat} <a href="{base}/fleet/requests">{CRM.linkCaveatLink}</a></span>{/if}
 								</div>
 							{/if}
 							<Write>
@@ -206,7 +207,7 @@
 								disabled={busy === o.id}
 								onchange={(v) => void move(o, v as Stage)}
 							/>
-							{#if !o.data.demo_url}
+							{#if !o.data.demo_url && may('fleet:request')}
 								<Button variant="quiet" icon="plus" onclick={() => goto(demoHref(o, title))}>{CRM.makeDemo}</Button>
 							{/if}
 							<Button
@@ -217,6 +218,7 @@
 									activityOpen = true;
 								}}>{CRM.logActivity}</Button
 							>
+							{#if may('crm_outreach_draft:write')}
 							<Button
 								variant="quiet"
 								icon="pencil"
@@ -225,7 +227,8 @@
 									replyOpen = true;
 								}}>{CRM.replyAction}</Button
 							>
-							{#if canCloseDeal(stage)}
+							{/if}
+							{#if canCloseDeal(stage) && may('crm_payment:write')}
 								<Button
 									variant="quiet"
 									icon="check"
@@ -235,6 +238,7 @@
 									}}>{CRM.closeDeal}</Button
 								>
 							{/if}
+							{#if may('crm_outreach_draft:write')}
 							<Button
 								variant="quiet"
 								icon="plus"
@@ -243,6 +247,7 @@
 									draftOpen = true;
 								}}>{CRM.draftAction}</Button
 							>
+							{/if}
 							</Write>
 						</li>
 					{/each}

@@ -142,9 +142,18 @@ async fn a_password_change_revokes_the_keys_made_before_it() {
 async fn the_password_subscription_is_declared() {
     let site = site().await;
     let subs = site.subscriptions();
-    assert!(subs.iter().any(|(module, s)| module == "mcp"
-        && s.event == "user.password_changed"
-        && s.command == "mcp.key.revoke_for_user"));
+    for event in [
+        "user.password_changed",
+        "user.switched_off",
+        "user.link_issued",
+    ] {
+        assert!(
+            subs.iter().any(|(module, s)| module == "mcp"
+                && s.event == event
+                && s.command == "mcp.key.revoke_for_user"),
+            "{event}"
+        );
+    }
 }
 
 #[tokio::test]

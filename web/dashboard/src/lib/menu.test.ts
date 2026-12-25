@@ -36,6 +36,7 @@ describe('menu registry', () => {
 			'/fleet/requests',
 			'/wallet',
 			'/plans',
+			'/colleagues',
 			'/account'
 		]);
 	});
@@ -106,7 +107,7 @@ describe('menu registry', () => {
 			['audience', ['/e/lead', '/bazdid', '/end-users']],
 			['money', ['/usage', '/wallet', '/plans']],
 			['control', ['/fleet', '/fleet/requests']],
-			['system', ['/overview', '/outbox', '/settings/notify', '/daftar', '/modules', '/account']]
+			['system', ['/overview', '/outbox', '/settings/notify', '/daftar', '/modules', '/colleagues', '/account']]
 		]);
 		expect(groupMenu([{ label: 'x', href: '/x', order: 1 }]).map((s) => s.id)).toEqual(['system']);
 		// Sections are named for what the owner is doing (founder, 2026-12-17).

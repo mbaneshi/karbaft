@@ -2,6 +2,7 @@
 	import { tick } from 'svelte';
 	import { goto } from '$app/navigation';
 	import { base } from '$app/paths';
+	import { may } from '$lib/session.svelte';
 	import { NETWORK_ERROR, Problem } from '$lib/api';
 	import { Badge, Button, EmptyState, ErrorPanel, Ltr, PageHeader, Select, Skeleton, TextField, Toggle, toasts } from '$lib/components';
 	import { faDigits } from '$lib/components/digits';
@@ -163,7 +164,7 @@
 	{#snippet actions()}
 		<Button icon="chart" onclick={() => goto(`${base}/sales/numbers`)}>{SALES.numbersAction}</Button>
 		<Button icon="columns" onclick={() => goto(`${base}/crm`)}>{SALES.pipelineAction}</Button>
-		<Button icon="table" onclick={() => goto(`${base}/crm/import`)}>{SALES.importAction}</Button>
+		{#if may('crm:manage')}<Button icon="table" onclick={() => goto(`${base}/crm/import`)}>{SALES.importAction}</Button>{/if}
 	{/snippet}
 </PageHeader>
 
@@ -175,7 +176,7 @@
 	<Skeleton lines={8} />
 {:else if all.length === 0}
 	<EmptyState title={SALES.empty} text={SALES.emptyText} icon="phone">
-		{#snippet action()}<Button variant="primary" onclick={() => goto(`${base}/crm/import`)}>{SALES.importAction}</Button>{/snippet}
+		{#snippet action()}{#if may('crm:manage')}<Button variant="primary" onclick={() => goto(`${base}/crm/import`)}>{SALES.importAction}</Button>{/if}{/snippet}
 	</EmptyState>
 {:else}
 	{#each notes as note (note)}

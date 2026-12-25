@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { useReadOnly } from '$lib/readOnly';
 	import Write from '$lib/Write.svelte';
+	import { may } from '$lib/session.svelte';
 	import { goto } from '$app/navigation';
 	import { base } from '$app/paths';
 	import { NETWORK_ERROR, Problem } from '$lib/api';
@@ -100,14 +101,14 @@
 {:else}
 	<PageHeader title={SHOP.products} description={intro}>
 		{#snippet actions()}
-			<Write><Button variant="primary" icon="plus" onclick={() => goto(newHref)}>{SHOP.newProduct}</Button></Write>
+			<Write>{#if may('shop_product:write')}<Button variant="primary" icon="plus" onclick={() => goto(newHref)}>{SHOP.newProduct}</Button>{/if}</Write>
 		{/snippet}
 	</PageHeader>
 
 	{#if products.length === 0 && !filtering}
 		<EmptyState title={SHOP.emptyTitle} text={readOnly() ? undefined : SHOP.emptyText} icon="images">
 			{#snippet action()}
-				<Write><Button variant="primary" icon="plus" onclick={() => goto(newHref)}>{SHOP.firstProduct}</Button></Write>
+				<Write>{#if may('shop_product:write')}<Button variant="primary" icon="plus" onclick={() => goto(newHref)}>{SHOP.firstProduct}</Button>{/if}</Write>
 			{/snippet}
 		</EmptyState>
 	{:else}

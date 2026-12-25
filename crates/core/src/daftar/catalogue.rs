@@ -57,7 +57,7 @@ const RULES: &[Rule] = &[
         "users",
         Personal,
         Some("/account"),
-        &["id", "created_at", "kind"],
+        &["id", "created_at", "kind", "active"],
         &["password_hash"],
     ),
     rule(

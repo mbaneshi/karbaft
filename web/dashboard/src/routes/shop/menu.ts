@@ -24,6 +24,7 @@ export const menu: MenuDecl = ({ entities, perms }) => {
 	const on = (type: string) => entities.some((e) => e.type === type);
 	return SCREENS.filter(([types]) => on(types[0])).map(([types, entry]) => ({
 		...entry,
+		permission: entry.permission ?? `${types[0]}:read`,
 		section: 'shop' as const,
 		replaces: types.map((t) => `/e/${t}`),
 		...(entry.href === '/shop/orders' && allowed(perms, 'shop_order:count') ? { count: newOrders } : {})
