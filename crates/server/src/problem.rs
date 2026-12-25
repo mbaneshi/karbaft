@@ -211,7 +211,7 @@ impl From<AuthError> for Problem {
                 "auth.invalid_credentials",
                 "invalid username or password",
             ),
-            AuthError::Busy => Problem::rate_limited(),
+            AuthError::Busy => Problem::busy(),
             // 403, not 401: the caller is signed in, only the check failed.
             AuthError::WrongPassword => Problem::new(
                 StatusCode::FORBIDDEN,
