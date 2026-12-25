@@ -90,7 +90,7 @@ One test per state (on, ended, never bought, switched off), each also checking t
 - `thread_id`, `direction` (`in` | `out`), `body` (text; masked; never `x-agent` by default), `kind` (`text`, or the attachment kind recorded as `unsupported:<kind>` in v1), `origin` (`customer` | `human` | `agent` | `rule` | `code`), `proposal_id` (when an agent's draft was approved), `purpose` (`service` | `marketing`, for outbound; the CRM's consent class, not the outbox's "what it is about").
 - **Inbound only:** `provider_ref` (the provider's id of the message we received).
 - **Outbound only:** `outbox_id` (the row `enqueue` returned) or `refused` (the rule's code when nothing was queued: `do_not_contact`, `quiet_hours`, `needs_started_chat`, …). **No status column for outbound:** the screen reads `sdk::outbox::progress` for the ids on screen, so the kernel's stage is the only record of whether the text reached the phone (#1373: one result, one owner). This is the same pattern appointments uses since #1374.
-- `RETENTION_DAYS = 365` (a constant in the kernel's entity contract; changing it is a code change), so both types are withheld from the home export by the existing lock.
+- `RETENTION_DAYS = 180` (D4, the founder's choice; a constant in the kernel's entity contract; changing it is a code change), so both types are withheld from the home export by the existing lock.
 - **Sealed like the CRM's outreach records** (`crates/modules/crm/src/guard.rs`): the generic create/update/delete commands every entity gets cannot write a message, change its direction, status or origin, or delete it; only the channels handler and commands can, through a seal row consumed in the same transaction.
 - Unique on (`channel`, `account`, `provider_ref`) for inbound, so a re-delivered webhook never makes a second row.
 
@@ -215,11 +215,13 @@ Telegram, Instagram and WhatsApp arrive as new `InboundProvider`s (on foreign-la
 
 ## 8. Decisions for the founder (asked one at a time, each with a default)
 
-- **D0 Privacy text and production.** Channels keeps customers' messages and numbers for a year. Default: a non-default cargo feature, left out of karbaft.ir's build until the privacy text says so; the founder reads the new paragraph once. Before S6 the text must also name the AI provider that drafts replies.
+**All answered on 2026-12-25 in session `chnl`, in the question dialog:** D0 default (out of karbaft.ir's build until the privacy text says so), D1 default (unlinked thread, "add to CRM"), D2 default (the site's own bot), D3 default (public signed `/hooks` route), **D4 180 days, not the default 365**, D5 default (AI drafts off until switched on), D6 default (24-hour reply window for a person), D7 default (show it; a person lifts do-not-contact), D8 default (one tap per keyed send), D9 intake.
+
+- **D0 Privacy text and production.** Channels keeps customers' messages and numbers for 180 days (D4). Default: a non-default cargo feature, left out of karbaft.ir's build until the privacy text says so; the founder reads the new paragraph once. Before S6 the text must also name the AI provider that drafts replies.
 - **D1 Unknown sender.** Default: the thread opens unlinked with an "add to CRM" button; nothing is created automatically. Alternative: auto-create a lead.
 - **D2 Which Bale bot customers write to.** Default: the site's own bot (karbaft.ir's bot), so each customer site later has its own. Alternative: the shared @KarBaftBot through the hub.
 - **D3 Phone gateway transport.** Default: the public signed `/hooks` route on karbaft.ir. Alternative: Tailscale HTTPS (foreign service on the path; customers' phones cannot use it).
-- **D4 Message retention.** Default 365 days (a constant; changing it is a code change).
+- **D4 Message retention.** Default was 365 days; **the founder chose 180 days** (a constant; changing it is a code change).
 - **D5 AI drafts.** Default off until S6 is built and he switches it on.
 - **D6 Reply rules.** Default: a person's reply within 24 h of the customer's last message has no opt-out line, no quiet hours and its own count; agents, rules and code keep every limit.
 - **D7 Stop, then a question.** A customer who sent «لغو» later writes again. Default: the thread shows it, but nothing is sent until a person lifts do-not-contact for that contact.
