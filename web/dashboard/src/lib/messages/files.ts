@@ -1,4 +1,4 @@
-import { bilingual, LOCALE, resolve } from '$lib/i18n';
+import { bilingual, LOCALE, NUMBER_TAG, resolve } from '$lib/i18n';
 import { FILES as EN_FILES, PROBLEMS as EN_PROBLEMS, TYPE_NAMES as EN_TYPE_NAMES, FAMILY as EN_FAMILY, UNITS as EN_UNITS } from './en/files';
 
 /** Copy for the Files screen (#90). */
@@ -125,5 +125,5 @@ export function bytes(n: number): string {
 		u++;
 	}
 	const digits = u === 0 || v >= 100 ? 0 : 1;
-	return `${v.toLocaleString(resolve(LOCALE, 'fa-IR', 'en-US'), { maximumFractionDigits: digits })} ${UNITS[u]}`;
+	return `${v.toLocaleString(NUMBER_TAG, { maximumFractionDigits: digits })} ${UNITS[u]}`;
 }

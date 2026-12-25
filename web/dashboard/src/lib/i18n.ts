@@ -109,11 +109,11 @@ export type Twin<T> = T extends string
 
 /** A message file's export: Persian source, an English twin and an optional Portuguese twin, all of the same shape. */
 export function bilingual<T>(fa: T, en: Twin<T>, pt?: Twin<T>): T {
-	REGISTRY.push({ file: callerFile(), en, pt });
+	if (import.meta.env.MODE === 'test') REGISTRY.push({ file: callerFile(), en, pt });
 	return resolve(LOCALE, fa, en as unknown as T, pt as unknown as T | undefined);
 }
 
-/** Every `bilingual()` call, with the file it came from, so a test can count what Portuguese still lacks. */
+/** Every `bilingual()` call, with the file it came from, filled only under test, so a test can count what Portuguese still lacks. */
 export const REGISTRY: { file: string; en: unknown; pt?: unknown }[] = [];
 
 function callerFile(): string {

@@ -2,6 +2,9 @@ import { describe, expect, it } from 'vitest';
 import { REGISTRY } from '../i18n';
 import baseline from './portuguese-baseline.json';
 
+// NOTE: this counts `bilingual()` calls only. It does not count the short pairs written with
+// `resolve(LOCALE, ...)` (files.ts, plans.ts, switchHints.ts) or the server names in
+// `server-names.json` (about 1,505, a separate twin, last). 100% here is not 'finished'.
 // Every message file registers its twins when it loads. Importing them all lets this test count,
 // per file, how many English texts have no Portuguese twin yet, so what is left is known, never guessed.
 await Promise.all(
@@ -58,7 +61,7 @@ describe('Portuguese twins', () => {
 		const left = files.filter((f) => rows[f].missing > 0);
 		const total = files.reduce((n, f) => n + rows[f].total, 0);
 		const missing = files.reduce((n, f) => n + rows[f].missing, 0);
-		console.info(`Portuguese: ${total - missing} of ${total} texts have a twin; ${left.length} of ${files.length} files still lack some.`);
+		console.info(`Portuguese: ${total - missing} of ${total} texts have a twin; ${left.length} of ${files.length} files still lack some. (bilingual() calls only: not the resolve(LOCALE, ...) pairs, not the server names.)`);
 		for (const f of left) console.info(`  ${String(rows[f].missing).padStart(4)} of ${String(rows[f].total).padStart(4)}  ${f}`);
 		const lower = files.filter((f) => rows[f].missing < ((baseline as Record<string, number>)[f] ?? Infinity));
 		if (lower.length) {

@@ -1,4 +1,4 @@
-import { bilingual, LOCALE, resolve } from '$lib/i18n';
+import { bilingual, LOCALE, NUMBER_TAG, resolve } from '$lib/i18n';
 import { PLANS as EN_PLANS, PLAN_FIELD_ERRORS as EN_PLAN_FIELD_ERRORS } from './en/plans';
 
 /** Copy for the plans screen (#92): plans end users buy, and their purchases. */
@@ -9,7 +9,7 @@ export function toman(rial: number): string {
 	return `${Math.trunc(rial / 10).toLocaleString(NUM)} ${resolve(LOCALE, 'تومان', 'toman')}`;
 }
 
-const NUM = resolve(LOCALE, 'fa-IR', 'en-US');
+const NUM = NUMBER_TAG;
 export const GB = 1_000_000_000;
 export const MB = 1_000_000;
 

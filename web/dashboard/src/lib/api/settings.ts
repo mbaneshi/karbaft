@@ -1,6 +1,9 @@
-import { LOCALE } from '$lib/i18n';
+import { LOCALE, type Locale } from '$lib/i18n';
 import { request } from './core';
 import type { Group, Revision } from '$lib/types';
+
+/** The program's name for the home page, in the languages that are not Persian. */
+const HOME_TITLE: Partial<Record<Locale, string>> = { en: 'Home page', pt: 'Página inicial' };
 
 export const schema = () => request<{ groups: Group[] }>('GET', '/v1/schema');
 export const getSettings = (group: string) =>
@@ -58,5 +61,5 @@ export const previewSite = (
 ) =>
 	request<SitePreview>('POST', '/v1/theme/preview', draft, signal).then((p) =>
 		// The home page's name is the program's; every other title is the owner's.
-		LOCALE === 'en' ? { ...p, pages: p.pages.map((x) => (x.slug === 'home' ? { ...x, title: 'Home page' } : x)) } : p
+		LOCALE !== 'fa' ? { ...p, pages: p.pages.map((x) => (x.slug === 'home' ? { ...x, title: HOME_TITLE[LOCALE] ?? 'Home page' } : x)) } : p
 	);
