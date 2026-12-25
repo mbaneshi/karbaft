@@ -380,7 +380,8 @@ async fn a_put_changes_no_order_s_state_lines_or_amounts() {
     let before = row(&t, &owner, "shop_order", &id).await;
     let uri = format!("/v1/entities/shop_order/{id}");
     let mut lines = before["data"]["lines"].clone();
-    lines[0]["quantity"] = json!(9);
+    assert!(lines[0]["qty"].is_number(), "{lines}");
+    lines[0]["qty"] = json!(9);
     let changes = [
         ("state", json!("confirmed")),
         ("state", json!("delivered")),

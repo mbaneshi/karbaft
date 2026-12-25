@@ -94,7 +94,7 @@ pub(crate) const SETUP: &str = "
     CREATE TABLE IF NOT EXISTS shop_order_move (id TEXT PRIMARY KEY);
     CREATE TABLE IF NOT EXISTS shop_order_counter (
         id INTEGER PRIMARY KEY CHECK (id = 1), last INTEGER NOT NULL);
-    CREATE TRIGGER IF NOT EXISTS shop_shop_order_guard_2
+    CREATE TRIGGER IF NOT EXISTS shop_shop_order_guard_3
     BEFORE UPDATE OF data ON shop_shop_order
     WHEN json_extract(OLD.data, '$.number') > 0 AND (
         json_extract(NEW.data, '$.number') IS NOT json_extract(OLD.data, '$.number')
@@ -138,10 +138,21 @@ pub(crate) const SETUP: &str = "
         SELECT CASE
             WHEN json_extract(NEW.data, '$.total_rial') IS NOT json_extract(OLD.data, '$.total_rial')
             THEN RAISE(ABORT, 'field.locked:total_rial')
+            WHEN json_extract(NEW.data, '$.items_rial') IS NOT json_extract(OLD.data, '$.items_rial')
+            THEN RAISE(ABORT, 'field.locked:items_rial')
+            WHEN json_extract(NEW.data, '$.delivery_rial') IS NOT json_extract(OLD.data, '$.delivery_rial')
+            THEN RAISE(ABORT, 'field.locked:delivery_rial')
+            WHEN json_extract(NEW.data, '$.lines') IS NOT json_extract(OLD.data, '$.lines')
+            THEN RAISE(ABORT, 'field.locked:lines')
+            WHEN json_extract(NEW.data, '$.state') IS NOT json_extract(OLD.data, '$.state')
+            THEN RAISE(ABORT, 'field.locked:state')
+            WHEN json_extract(NEW.data, '$.payment_state') IS NOT json_extract(OLD.data, '$.payment_state')
+            THEN RAISE(ABORT, 'field.locked:payment_state')
             ELSE RAISE(ABORT, 'shop_order.guard')
         END;
     END;
-    -- Its earlier name; the guard above is in place before it goes.
+    -- Its earlier names; the guard above is in place before they go.
+    DROP TRIGGER IF EXISTS shop_shop_order_guard_2;
     DROP TRIGGER IF EXISTS shop_shop_order_guard;";
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
