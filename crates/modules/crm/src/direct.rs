@@ -16,7 +16,7 @@ use crate::outreach::{check_day, other, queued_body, quiet};
 use crate::said_no::{closed, number_keys};
 use crate::{Channel, OutreachSettings, load_settings};
 use chrono::{DateTime, Utc};
-use karb_core::sdk::{CommandError, Ctx, SqliteConnection, mobile_in, outbox, sqlx};
+use karb_core::sdk::{CommandError, Ctx, SqliteConnection, anyhow, mobile_in, outbox, sqlx};
 
 pub const SETUP: &str = "
     CREATE TABLE IF NOT EXISTS crm_outreach_direct (
@@ -228,6 +228,54 @@ pub async fn send_bale(
         return Ok(Err(code));
     }
     Ok(Ok(queue(conn, ctx, source, "bale", chat_id, body).await?))
+}
+
+/// An answer to a person who wrote in, sent by a person (the channels
+/// module decides that, from its own thread): only the stop rule and the
+/// body's length apply. Still refused `do_not_contact` when the contact, its
+/// business or (for SMS) the number is closed; no opt-out line, no quiet
+/// hours, no daily cap, and still counted under `source`. `channel` is "sms"
+/// (`recipient` a mobile in any spelling) or "bale" (a chat id). Queued on
+/// the caller's write transaction; returns the outbox id or the refusal code.
+pub async fn send_answer(
+    conn: &mut SqliteConnection,
+    ctx: &Ctx,
+    source: &str,
+    channel: &str,
+    contact_id: &str,
+    recipient: &str,
+    body: &str,
+) -> Result<Result<String, &'static str>, CommandError> {
+    let own_no = match contact_flags(conn, contact_id).await? {
+        Some(flags) => flags.do_not_contact,
+        None => return Ok(Err("contact_gone")),
+    };
+    if own_no || contact_closed(conn, contact_id).await? {
+        return Ok(Err("do_not_contact"));
+    }
+    let recipient = match channel {
+        "sms" => {
+            let Some(mobile) = mobile_in(conn, recipient).await? else {
+                return Ok(Err("needs_mobile"));
+            };
+            if closed(conn).await?.number(&mobile) {
+                return Ok(Err("do_not_contact"));
+            }
+            mobile
+        }
+        "bale" => recipient.to_owned(),
+        other_channel => {
+            return Err(CommandError::Other(anyhow::anyhow!(
+                "send_answer: unknown channel {other_channel}"
+            )));
+        }
+    };
+    if body.chars().count() > MAX_SMS_CHARS {
+        return Ok(Err("body_too_long"));
+    }
+    Ok(Ok(
+        queue(conn, ctx, source, channel, &recipient, body).await?
+    ))
 }
 
 /// Whether the contact's business is closed to contact.

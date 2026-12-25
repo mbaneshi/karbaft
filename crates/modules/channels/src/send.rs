@@ -98,13 +98,7 @@ impl Command for Send {
         } else {
             direct::send_bale(tx.conn(), ctx, SOURCE, &i.contact_id, &address, &i.body)
                 .await?
-                .map_err(|code| {
-                    if code == "contact_gone" {
-                        "no_contact"
-                    } else {
-                        code
-                    }
-                })
+                .map_err(no_contact)
         };
         let outbox_id = sent.as_ref().ok().cloned();
         let refused = sent.as_ref().err().map(|c| (*c).to_owned());
@@ -154,8 +148,18 @@ fn check_input(i: &SendInput) -> Result<(), CommandError> {
     }
 }
 
+/// The CRM's `contact_gone` is this module's `no_contact`; every other code
+/// passes as it is.
+pub(crate) fn no_contact(code: &'static str) -> &'static str {
+    if code == "contact_gone" {
+        "no_contact"
+    } else {
+        code
+    }
+}
+
 /// Who wrote an outbound message, from the actor that ran the command.
-fn origin(ctx: &Ctx) -> &'static str {
+pub(crate) fn origin(ctx: &Ctx) -> &'static str {
     match ctx.actor.kind {
         ActorKind::Agent => "agent",
         ActorKind::System => "code",
@@ -170,7 +174,7 @@ pub(crate) fn e164(phone: &str) -> Option<String> {
 }
 
 /// The thread's address as stored: an SMS number in E.164 when it is one.
-fn address_key(channel: &str, address: &str) -> String {
+pub(crate) fn address_key(channel: &str, address: &str) -> String {
     let address = address.trim();
     match channel {
         "sms" => e164(address).unwrap_or_else(|| address.to_owned()),
@@ -181,7 +185,7 @@ fn address_key(channel: &str, address: &str) -> String {
 /// Whether the CRM is switched on for this site (not off by the owner, not
 /// locked by an entitlement). The SDK gives a module no view of another
 /// module's switch, so this reads the kernel's own `site_modules` row.
-async fn crm_on(conn: &mut SqliteConnection) -> Result<bool, CommandError> {
+pub(crate) async fn crm_on(conn: &mut SqliteConnection) -> Result<bool, CommandError> {
     let row: Option<(i64,)> =
         sqlx::query_as("SELECT enabled FROM site_modules WHERE module = 'crm'")
             .fetch_optional(conn)
@@ -192,7 +196,10 @@ async fn crm_on(conn: &mut SqliteConnection) -> Result<bool, CommandError> {
 
 /// Whether the person has written into this thread: the Bale rule (spec
 /// §6.5), a bot may only answer a chat that started with it.
-async fn chat_started(conn: &mut SqliteConnection, thread_id: &str) -> Result<bool, CommandError> {
+pub(crate) async fn chat_started(
+    conn: &mut SqliteConnection,
+    thread_id: &str,
+) -> Result<bool, CommandError> {
     let row: Option<(i64,)> = sqlx::query_as(
         "SELECT 1 FROM channels_channels_message
          WHERE json_extract(data, '$.thread_id') = ?
@@ -300,7 +307,7 @@ pub(crate) async fn write_out(
     Ok(id)
 }
 
-async fn update<T: Serialize>(
+pub(crate) async fn update<T: Serialize>(
     tx: &mut Tx,
     ctx: &Ctx,
     type_: &str,
