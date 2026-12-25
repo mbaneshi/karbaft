@@ -1,0 +1,258 @@
+#!/usr/bin/env bash
+# karb-provision: make one customer site for a country, from the country's profile.
+#
+#   karb-provision --country PT --customer FILE --binary PATH [--dry-run]
+#                  [--countries-dir DIR] [--owner NAME]
+#
+# It sits on top of karb-ctl (the host lifecycle tool) and is safe to run twice:
+# the second run finds everything in place and says it has nothing to change.
+# --dry-run prints the plan and changes nothing.
+#
+# What it does, in order (see countries/README.md):
+#   1 checks: profile, customer file, binary, name, host, port;
+#   2 the site config, written BEFORE the first start (lane and country cannot change after);
+#   3 the line in the instance list;
+#   4 the instance (karb-ctl provision);
+#   5 for a site made by this run: the first data folder is set aside, the database is migrated,
+#     the brand folder is placed and the starter pack applied, then the site starts;
+#   6 a web-server block, written to a STAGING file (never installed);
+#   7 the DNS and mail records to add, and the owner's one-time setup command, printed.
+#
+# It never changes DNS, never installs a web-server block, never restarts the web server and
+# never reads or prints a secret. Run it only where the operator has named the server.
+#
+# Environment (the same names karb-ctl uses, so a test can point everything at a temporary root):
+#   KARB_ETC KARB_LIB KARB_STATE KARB_CTL SYSTEMCTL COUNTRIES_DIR PORT_FROM REQUIRE_ROOT
+set -euo pipefail
+
+KARB_ETC=${KARB_ETC:-/etc/karb}
+KARB_LIB=${KARB_LIB:-/usr/local/lib/karb}
+KARB_STATE=${KARB_STATE:-/var/lib/private}
+KARB_CTL=${KARB_CTL:-karb-ctl}
+SYSTEMCTL=${SYSTEMCTL:-systemctl}
+PORT_FROM=${PORT_FROM:-8100}
+REQUIRE_ROOT=${REQUIRE_ROOT:-1}
+here=$(CDPATH='' cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
+COUNTRIES_DIR=${COUNTRIES_DIR:-$here/../countries}
+
+country='' customer='' binary='' owner='owner' dry=0
+while (($#)); do
+	case $1 in
+	--country) country=${2:?}; shift 2 ;;
+	--customer) customer=${2:?}; shift 2 ;;
+	--binary) binary=${2:?}; shift 2 ;;
+	--owner) owner=${2:?}; shift 2 ;;
+	--countries-dir) COUNTRIES_DIR=${2:?}; shift 2 ;;
+	--dry-run) dry=1; shift ;;
+	-h | --help) sed -n '2,24p' "$0"; exit 0 ;;
+	*) echo "karb-provision: unknown argument $1" >&2; exit 2 ;;
+	esac
+done
+
+die() { echo "karb-provision: $*" >&2; exit "${2:-1}"; }
+say() { printf '== %s\n' "$*"; }
+note() { printf '   %s\n' "$*"; }
+
+# A value from a flat TOML file: toml_get FILE SECTION KEY (SECTION empty for top-level keys).
+toml_get() {
+	awk -v sec="$2" -v key="$3" '
+		/^[[:space:]]*#/ { next }
+		/^[[:space:]]*\[/ { cur = $0; gsub(/[][[:space:]]/, "", cur); next }
+		{
+			line = $0; sub(/[[:space:]]+#.*$/, "", line)
+			if (line !~ /^[[:space:]]*[A-Za-z0-9_.-]+[[:space:]]*=/) next
+			k = line; sub(/[[:space:]]*=.*/, "", k); gsub(/[[:space:]]/, "", k)
+			if (cur == sec && k == key) {
+				v = line; sub(/^[^=]*=[[:space:]]*/, "", v); gsub(/^"|"[[:space:]]*$/, "", v)
+				print v; exit
+			}
+		}' "$1"
+}
+
+CHANGED=0
+# act "what it does" command args...: runs it, or only says so in a dry run.
+act() {
+	local what=$1; shift
+	if ((dry)); then note "would: $what"; else note "$what"; "$@"; fi
+	CHANGED=$((CHANGED + 1))
+}
+kept() { note "kept: $*"; }
+
+((dry)) || [[ $REQUIRE_ROOT == 0 || $(id -u) -eq 0 ]] || die "run as root (or use --dry-run)" 2
+
+# --- 1 checks (read only) ---------------------------------------------------
+say "1 checks"
+[[ -n $country && -n $customer && -n $binary ]] || die "needs --country, --customer and --binary" 2
+profile=$COUNTRIES_DIR/$country/profile.toml
+[[ $country =~ ^[A-Z]{2}$ ]] || die "the country is a two-letter code, like PT" 2
+[[ -f $profile ]] || die "no profile at $profile" 2
+[[ -f $customer ]] || die "no customer file at $customer" 2
+[[ -x $binary && ! -d $binary ]] || die "the binary $binary is not an executable file" 2
+
+lane=$(toml_get "$profile" '' lane)
+code=$(toml_get "$profile" country code)
+tz=$(toml_get "$profile" country timezone)
+mail=$(toml_get "$profile" dns mail)
+[[ $lane == foreign ]] || die "the profile's lane must be foreign (found '$lane')" 2
+[[ $code == "$country" ]] || die "the profile says country '$code', not $country" 2
+[[ -n $tz ]] || die "the profile has no timezone" 2
+
+# Only the known keys are read from the customer file; anything else is refused.
+if bad=$(grep -E '^[[:space:]]*[A-Za-z0-9_.-]+[[:space:]]*=' "$customer" | sed 's/[[:space:]]*=.*//; s/^[[:space:]]*//' | grep -Ev '^(site|host|port|label|brand_dir|pack_dir)$'); then
+	die "unknown keys in the customer file: $(echo "$bad" | tr '\n' ' ')" 2
+fi
+site=$(toml_get "$customer" '' site)
+host=$(toml_get "$customer" '' host)
+port=$(toml_get "$customer" '' port)
+label=$(toml_get "$customer" '' label)
+brand_dir=$(toml_get "$customer" '' brand_dir)
+pack_dir=$(toml_get "$customer" '' pack_dir)
+[[ $site =~ ^[a-z0-9][a-z0-9-]{1,40}$ ]] || die "the site name must be 2 to 41 characters: lower case, digits, hyphens" 2
+[[ $host =~ ^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$ && $host == *.* ]] || die "the host '$host' is not a host name" 2
+[[ -z $brand_dir || -f $brand_dir/brand.toml ]] || die "brand_dir has no brand.toml" 2
+[[ -z $pack_dir || -f $pack_dir/pack.json ]] || die "pack_dir has no pack.json" 2
+version=$("$binary" --version 2>/dev/null) || die "the binary does not answer --version" 2
+: "${label:=$(basename "$binary")}"
+
+instances=$KARB_ETC/instances
+cfg=$KARB_ETC/$site.toml
+listed=$(awk -v s="$site" '$1 == s { print $2, $3 }' "$instances" 2>/dev/null || true)
+if [[ -n $listed ]]; then
+	read -r l_host l_port <<<"$listed"
+	[[ $l_host == "$host" ]] || die "$site is already listed with host $l_host, not $host" 3
+	[[ -z $port || $l_port == "$port" ]] || die "$site is already listed on port $l_port, not $port" 3
+	port=$l_port
+elif [[ -z $port ]]; then
+	port=$PORT_FROM
+	while awk -v p="$port" '$3 == p { f = 1 } END { exit !f }' "$instances" 2>/dev/null; do port=$((port + 1)); done
+fi
+[[ $port =~ ^[0-9]{3,5}$ ]] || die "the port '$port' is not a port number" 2
+note "country $country (lane $lane, timezone $tz), site $site, host $host, port $port"
+note "program: $version"
+
+provisioned=0
+[[ -L $KARB_LIB/sites/$site ]] && provisioned=1
+stage=$KARB_ETC/provision
+done_mark=$stage/$site.done
+if ((provisioned)) && [[ ! -f $done_mark ]]; then
+	die "$site exists but an earlier run did not finish (no $done_mark). Look at it by hand; this script will not guess." 4
+fi
+
+# --- 2 config, before the first start --------------------------------------
+say "2 site config"
+if [[ -f $cfg ]]; then
+	have_lane=$(toml_get "$cfg" '' lane); have_country=$(toml_get "$cfg" '' country)
+	[[ $have_lane == "$lane" && $have_country == "$country" ]] ||
+		die "$cfg says lane '$have_lane' country '$have_country'; they cannot change after a site is made" 3
+	kept "$cfg (lane and country match)"
+else
+	write_config() {
+		local tmp; tmp=$(umask 077; mktemp "$cfg.XXXXXX")
+		printf '%s\n' \
+			"lane = \"$lane\"" \
+			"country = \"$country\"" \
+			"data_dir = \"/var/lib/karb/$site\"" \
+			"bind = \"127.0.0.1:$port\"" \
+			"base_url = \"https://$host/\"" \
+			"timezone = \"$tz\"" \
+			"trust_proxy = true" >"$tmp"
+		chmod 0600 "$tmp"; mv "$tmp" "$cfg"
+	}
+	act "write $cfg (lane, country, timezone and address before the first start)" bash -c "$(declare -f write_config); cfg='$cfg' lane='$lane' country='$country' site='$site' port='$port' host='$host' tz='$tz'; mkdir -p '$KARB_ETC'; write_config"
+fi
+
+# --- 3 instance list --------------------------------------------------------
+say "3 instance list"
+if [[ -n $listed ]]; then
+	kept "$site $host $port is already listed"
+else
+	act "add '$site $host $port' to $instances" bash -c "mkdir -p '$KARB_ETC'; printf '%s %s %s\n' '$site' '$host' '$port' >>'$instances'"
+fi
+
+# --- 4 + 5 the instance, and its first content -----------------------------
+say "4 instance"
+fresh=0
+if ((provisioned)); then
+	kept "$site is already provisioned; its brand and pack are left as they are"
+else
+	fresh=1
+	act "karb-ctl provision $site $(basename "$binary") $label" "$KARB_CTL" provision "$site" "$binary" "$label"
+fi
+
+say "5 first content"
+if ((fresh)) && [[ -n $pack_dir || -n $brand_dir ]]; then
+	data=$KARB_STATE/karb/$site
+	ts=$(date -u +%Y%m%dT%H%MZ)
+	if [[ -n $pack_dir ]]; then
+		packs=$KARB_LIB/packs/$site
+		act "place the starter pack in $packs" bash -c "mkdir -p '$packs' && cp -R '$pack_dir/.' '$packs/'"
+	fi
+	# The first start made default content; a pack does not apply on top of content. So: stop,
+	# set that first folder aside (kept, never deleted), migrate an empty one, then place and apply.
+	act "stop $site" "$SYSTEMCTL" stop "karb@$site.service"
+	act "set the first data folder aside as $data.fresh-$ts" bash -c "[[ ! -e '$data' ]] || mv '$data' '$data.fresh-$ts'"
+	act "migrate an empty database" "$KARB_CTL" exec "$site" -- migrate --config "$cfg"
+	if [[ -n $brand_dir ]]; then
+		place_brand() {
+			local d=$data/brand uid gid
+			uid=$(stat -c %u "$data" 2>/dev/null || stat -f %u "$data"); gid=$(stat -c %g "$data" 2>/dev/null || stat -f %g "$data")
+			own=(); [[ $(id -u) -ne 0 ]] || own=(-o "$uid" -g "$gid")
+			(cd "$brand_dir" && find . -type d | while read -r x; do install -d ${own[@]+"${own[@]}"} -m 0755 "$d/$x"; done)
+			(cd "$brand_dir" && find . -type f | while read -r x; do install ${own[@]+"${own[@]}"} -m 0644 "$brand_dir/$x" "$d/$x"; done)
+		}
+		act "place the brand folder in $data/brand" bash -c "$(declare -f place_brand); data='$data' brand_dir='$brand_dir'; place_brand"
+	fi
+	if [[ -n $pack_dir ]]; then
+		act "apply the starter pack (before the site starts with content)" "$KARB_CTL" pack-apply "$site" "$packs"
+	fi
+	act "start $site" "$SYSTEMCTL" start "karb@$site.service"
+	act "smoke test" "$KARB_CTL" smoke "$site"
+elif ((fresh)); then
+	kept "no brand and no pack in the customer file: the site starts with the program's own default content"
+else
+	kept "nothing to place"
+fi
+
+# --- 6 web-server block, staged only ---------------------------------------
+say "6 web-server block (staged, not installed)"
+block=$(cat <<EOF
+# $site: staged by karb-provision. Install by hand, then restart the web server once.
+# noindex until the owner and the operator agree to open the site to search engines.
+$host {
+	header X-Robots-Tag "noindex, nofollow, noarchive"
+	encode zstd gzip
+	reverse_proxy 127.0.0.1:$port {
+		header_up X-Forwarded-For {remote_host}
+		header_up X-Forwarded-Host {host}
+		header_up X-Forwarded-Proto https
+	}
+}
+EOF
+)
+if [[ -f $stage/$site.caddy && $(cat "$stage/$site.caddy") == "$block" ]]; then
+	kept "$stage/$site.caddy is up to date"
+else
+	act "write $stage/$site.caddy" bash -c "mkdir -p '$stage' && cat >'$stage/$site.caddy'" <<<"$block"
+fi
+
+# --- 7 what to do by hand ---------------------------------------------------
+say "7 by hand (never done by this script)"
+note "DNS: an A record for $host pointing at this server (DNS only, no proxy)."
+case $mail in
+routing-only) note "Mail: forwarding only (Email Routing or similar). SPF must list the forwarder; a strict policy that says 'no mail' blocks a sender added later." ;;
+sender) note "Mail: add the sender's SPF and signing (DKIM) records before the site sends any mail." ;;
+*) note "Mail: none for this country profile." ;;
+esac
+note "Web server: install $stage/$site.caddy, validate, restart once (every site on the host loses connections for about a second)."
+note "Owner: sudo $KARB_CTL exec $site -- user create-owner --setup-link --config $cfg $owner   (the person opens the printed link and chooses a password)"
+
+if ((fresh && !dry)); then
+	mkdir -p "$stage"; date -u +%Y-%m-%dT%H:%MZ >"$done_mark"
+fi
+if ((CHANGED == 0)); then
+	say "nothing to change: $site is already as the profile and the customer file say"
+elif ((dry)); then
+	say "dry run: $CHANGED step(s) would change something; nothing was changed"
+else
+	say "done: $CHANGED step(s) changed"
+fi
