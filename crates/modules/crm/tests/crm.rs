@@ -1185,3 +1185,22 @@ async fn a_voided_payment_stays_uncounted_and_keeps_its_deal() {
     assert_eq!(refused.code(), "entity.referenced");
     assert_eq!(payments(&s).await.len(), 1);
 }
+
+/// Payments and offers are whole-rial SQL columns: on a site whose currency is
+/// not rial the commands refuse and write nothing (ADR 00NN, M2).
+#[tokio::test]
+async fn payments_are_closed_on_a_site_that_is_not_rial() {
+    let s = site().await;
+    let biz = business(&s, 1).await;
+    let opp = opportunity(&s, &biz).await;
+    sqlx::query(r#"INSERT INTO settings ("group", value, version) VALUES ('currency', '{"code":"EUR"}', 1)"#)
+        .execute(s.pool())
+        .await
+        .unwrap();
+    let out = s
+        .run("crm.payment.record", payment(&opp, 5_000, "trk-eur"))
+        .await
+        .unwrap();
+    assert_eq!(out["refused"], "currency_closed");
+    assert!(payments(&s).await.is_empty());
+}
