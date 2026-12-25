@@ -26,8 +26,8 @@
 use crate::attributes::fold;
 use crate::cart::{self, Problem};
 use karb_core::sdk::{
-    ActorKind, CommandError, Ctx, Currency, Entity, FieldErrors, SqliteConnection, Value, anyhow,
-    currency_in, jalali, json, normalize_ir_mobile, notify, sqlx, toman,
+    ActorKind, CommandError, Ctx, Currency, Entity, FieldErrors, Lang, Money, SqliteConnection,
+    Value, anyhow, currency_in, display_money, jalali, json, normalize_ir_mobile, notify, sqlx,
 };
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -653,7 +653,8 @@ impl Entity for Order {
             });
         }
         order.items_rial = items_rial;
-        order.currency = match currency_in(tx).await? {
+        let currency = currency_in(tx).await?;
+        order.currency = match currency {
             Currency::IRR => String::new(),
             other => other.code().to_owned(),
         };
@@ -705,7 +706,7 @@ impl Entity for Order {
             &format!(
                 "{} تازه ثبت شد، جمع {}",
                 order.title,
-                toman(order.total_rial)
+                display_money(Money::new(order.total_rial, currency), Lang::Fa)
             ),
         )
         .await?;
