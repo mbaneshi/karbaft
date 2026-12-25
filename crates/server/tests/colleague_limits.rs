@@ -367,3 +367,83 @@ async fn a_deal_with_a_recorded_payment_is_kept() {
     assert_eq!(body["voided"], true, "{status} {body}");
     refused().await;
 }
+
+/// An order's state, lines and amounts move only by the shop's own commands:
+/// a whole-record write is refused and nothing changes.
+#[cfg(feature = "shop")]
+#[tokio::test]
+async fn a_put_changes_no_order_s_state_lines_or_amounts() {
+    let t = site().await;
+    let owner = signed_in(&t, "admin").await;
+    let handler = signed_in(&t, "orders").await;
+    let id = order(&t, &owner, 1).await;
+    let before = row(&t, &owner, "shop_order", &id).await;
+    let uri = format!("/v1/entities/shop_order/{id}");
+    let mut lines = before["data"]["lines"].clone();
+    lines[0]["quantity"] = json!(9);
+    let changes = [
+        ("state", json!("confirmed")),
+        ("state", json!("delivered")),
+        ("payment_state", json!("paid")),
+        ("lines", lines),
+        ("items_rial", json!(10)),
+        ("delivery_rial", json!(10)),
+        ("total_rial", json!(10)),
+    ];
+    for cookie in [&owner, &handler] {
+        for (field, value) in &changes {
+            let mut data = before["data"].clone();
+            assert_ne!(&data[*field], value, "{field}");
+            data[*field] = value.clone();
+            let body = json!({"data": data, "version": before["version"]});
+            let (status, body) = send(&t, "PUT", &uri, cookie, body).await;
+            assert!(status.is_client_error(), "{field}: {status} {body}");
+            assert_eq!(row(&t, &owner, "shop_order", &id).await, before, "{field}");
+        }
+    }
+    // The same write with nothing changed goes through: the refusals above
+    // were about what changed.
+    let body = json!({"data": before["data"], "version": before["version"]});
+    let (status, body) = send(&t, "PUT", &uri, &owner, body).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+}
+
+/// A file of the owner's chat is not among a colleague's files.
+#[tokio::test]
+async fn a_chat_file_is_not_a_colleague_s_to_read() {
+    let t = site().await;
+    signed_in(&t, "admin").await;
+    let owner_id: String = sqlx::query_scalar("SELECT id FROM users WHERE username = 'admin'")
+        .fetch_one(&t.state.pool)
+        .await
+        .unwrap();
+    let ctx = karb_core::ctx::Ctx::system(karb_core::auth::Actor::system());
+    let id = t
+        .state
+        .files
+        .storage
+        .put_small(
+            &ctx,
+            &format!("chat:{owner_id}"),
+            karb_core::storage::Kind::File,
+            "note.png",
+            "image/png",
+            b"x".to_vec(),
+        )
+        .await
+        .unwrap()
+        .id;
+    for role in ["secretary", "writer", "orders"] {
+        let cookie = signed_in(&t, role).await;
+        let (_, list) = send(&t, "GET", "/v1/storage/files", &cookie, Value::Null).await;
+        assert!(!list.to_string().contains(&id), "{role}: {list}");
+        for end in ["download", "preview"] {
+            let uri = format!("/v1/storage/files/{id}/{end}");
+            let (status, _) = send(&t, "GET", &uri, &cookie, Value::Null).await;
+            assert!(
+                status == StatusCode::FORBIDDEN || status == StatusCode::NOT_FOUND,
+                "{role} {end}: {status}"
+            );
+        }
+    }
+}

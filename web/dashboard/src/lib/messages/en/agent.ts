@@ -70,7 +70,7 @@ export const AGENT = {
 	detach: 'Remove the document',
 	attachNoRoom: 'There is not enough free memory to read a file now. Try again later.',
 	attachPicture: 'Attach a picture',
-	pictureNotice: 'The picture is sent to the online model as it is; what is written inside it is not hidden.',
+	pictureNotice: 'The picture is sent to the online model as it is; what is written inside it is not hidden. A picture is kept with this chat’s files, like a document; earlier pictures stay under Files.',
 	pictureAttaching: 'Uploading the picture…',
 	detachPicture: 'Remove the picture',
 	pictureAttached: 'Picture attached'

@@ -172,6 +172,16 @@ describe('conversation pattern', () => {
 		expect(screen.queryByRole('button', { name: `${AGENT.detach}: offer.pdf` })).toBeNull();
 	});
 
+	it('keeps an attached picture with this chat’s files', async () => {
+		vi.mocked(getSettings).mockResolvedValue({ value: { pictures: true, mode: 'online' } } as Awaited<ReturnType<typeof getSettings>>);
+		vi.mocked(uploadFile).mockResolvedValue({ id: 'p1' } as Awaited<ReturnType<typeof uploadFile>>);
+		const { container } = render(Conversation, { idPrefix: 't' });
+		await screen.findByText(AGENT.pictureNotice);
+		const input = container.querySelector('input[type="file"]')!;
+		await fireEvent.change(input, { target: { files: [new File(['x'], 'a.png', { type: 'image/png' })] } });
+		await waitFor(() => expect(uploadFile).toHaveBeenCalledWith(expect.any(File), undefined, undefined, 'file', true));
+	});
+
 	it.each([
 		[4 * 1048576, () => attachLimit(4 * 1048576)],
 		[0, () => AGENT.attachNoRoom]
