@@ -343,7 +343,15 @@ pub(crate) async fn base_ctx_in(
     } else {
         (false, false)
     };
+    // The site's currency, for prices on its pages (`|toman` reads it).
+    let currency = match state.read_pool.acquire().await {
+        Ok(mut conn) => karb_core::settings::currency_in(&mut conn)
+            .await
+            .unwrap_or(karb_core::money::Currency::IRR),
+        Err(_) => karb_core::money::Currency::IRR,
+    };
     let site_info = context! {
+        currency => currency.code(),
         cart => takes_orders,
         // The site's own address, for one that is to be copied elsewhere.
         origin => state.config.base_url.as_str().trim_end_matches('/'),
