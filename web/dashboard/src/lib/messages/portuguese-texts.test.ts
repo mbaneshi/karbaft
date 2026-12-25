@@ -55,6 +55,16 @@ describe('Portuguese message files', () => {
 		expect(all.filter((t) => BRAZILIAN.test(t.text)).map((t) => `${t.file} ${t.path}: ${t.text}`)).toEqual([]);
 	});
 
+	it('keeps the provider word lower case inside a sentence', async () => {
+		localStorage.setItem('karb.dashboard.lang', 'pt');
+		vi.resetModules();
+		const { APPT } = await import('../../routes/appointments/messages');
+		const w = APPT.words('Colaborador');
+		expect(w.intro).toContain('separadas por colaborador.');
+		expect(w.none).toContain('«Colaborador»');
+		localStorage.removeItem('karb.dashboard.lang');
+	});
+
 	it('shows on a Portuguese dashboard', async () => {
 		localStorage.setItem('karb.dashboard.lang', 'pt');
 		vi.resetModules();

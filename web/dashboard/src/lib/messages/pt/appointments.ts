@@ -1,5 +1,8 @@
 import { DEFAULT_PROVIDER } from '$lib/providerWord';
 
+/** The site's word for the provider, as it stands mid-sentence: a role word has no capital there. */
+const inSentence = (word: string) => word.charAt(0).toLowerCase() + word.slice(1);
+
 export const APPT = {
 	title: 'Marcações',
 	intro: 'As marcações de um dia, separadas por médico. Altere o estado de cada marcação com os botões por baixo dela.',
@@ -50,9 +53,9 @@ export const APPT = {
 		return {
 			provider: l,
 			any: clinic ? 'Qualquer médico' : 'Qualquer',
-			pick: `Depois escolha: ${l}.`,
+			pick: `Depois escolha: ${inSentence(l)}.`,
 			none: clinic ? 'Ainda não foi definido nenhum médico.' : `Ainda não foi definido nenhum «${l}».`,
-			intro: `As marcações de um dia, separadas por ${l}. Altere o estado de cada marcação com os botões por baixo dela.`
+			intro: `As marcações de um dia, separadas por ${inSentence(l)}. Altere o estado de cada marcação com os botões por baixo dela.`
 		};
 	},
 	patientName: 'Nome do doente',
