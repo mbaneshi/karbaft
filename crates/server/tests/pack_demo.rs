@@ -213,7 +213,7 @@ async fn the_showcase_pack_fills_every_module_and_its_pages_answer() {
         // name only modules its build has.
         .filter(|id| {
             ![
-                "site", "fleet", "cad", "studio", "content", "mcp", "work", "charges",
+                "site", "fleet", "cad", "studio", "content", "mcp", "work", "charges", "channels",
             ]
             .contains(&id.as_str())
         })
