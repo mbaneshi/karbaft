@@ -214,11 +214,10 @@ pub async fn send_bale(
     body: &str,
 ) -> Result<Result<String, &'static str>, CommandError> {
     let settings = load_settings(conn).await?;
-    let own_no = match contact_flags(conn, contact_id).await? {
-        Some(flags) => flags.do_not_contact,
-        None => return Ok(Err("contact_gone")),
-    };
-    if own_no || contact_closed(conn, contact_id).await? {
+    if contact_flags(conn, contact_id).await?.is_none() {
+        return Ok(Err("contact_gone"));
+    }
+    if contact_stopped(conn, contact_id).await? {
         return Ok(Err("do_not_contact"));
     }
     if body.chars().count() > MAX_SMS_CHARS {
@@ -246,11 +245,10 @@ pub async fn send_answer(
     recipient: &str,
     body: &str,
 ) -> Result<Result<String, &'static str>, CommandError> {
-    let own_no = match contact_flags(conn, contact_id).await? {
-        Some(flags) => flags.do_not_contact,
-        None => return Ok(Err("contact_gone")),
-    };
-    if own_no || contact_closed(conn, contact_id).await? {
+    if contact_flags(conn, contact_id).await?.is_none() {
+        return Ok(Err("contact_gone"));
+    }
+    if contact_stopped(conn, contact_id).await? {
         return Ok(Err("do_not_contact"));
     }
     let recipient = match channel {
@@ -276,6 +274,19 @@ pub async fn send_answer(
     Ok(Ok(
         queue(conn, ctx, source, channel, &recipient, body).await?
     ))
+}
+
+/// Whether the contact said stop, or its business is closed to contact
+/// (the stop rule of [`send_bale`] and [`send_answer`]). A gone contact is
+/// not stopped: the caller reports it as gone.
+pub async fn contact_stopped(
+    conn: &mut SqliteConnection,
+    contact_id: &str,
+) -> Result<bool, CommandError> {
+    let own_no = contact_flags(conn, contact_id)
+        .await?
+        .is_some_and(|f| f.do_not_contact);
+    Ok(own_no || contact_closed(conn, contact_id).await?)
 }
 
 /// Whether the contact's business is closed to contact.

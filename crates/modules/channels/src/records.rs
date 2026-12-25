@@ -32,7 +32,7 @@ pub struct Thread {
     )]
     pub address: String,
     #[serde(default)]
-    #[schemars(extend("x-label" = "مخاطب", "x-ref" = "crm_contact", "x-agent" = true))]
+    #[schemars(extend("x-label" = "مخاطب", "x-agent" = true))]
     pub contact_id: Option<String>,
     /// `open`, `waiting` or `closed`.
     #[schemars(extend("x-label" = "وضعیت", "x-agent" = true))]

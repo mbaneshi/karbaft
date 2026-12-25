@@ -245,6 +245,10 @@ async fn reply_to_a_stopped_contact_is_refused_even_inside_the_window() {
     )
     .await
     .unwrap();
+    // A Bale thread the customer never wrote in: the stop comes first.
+    let silent = thread(&s, "bale", "551234777", &c, None, false).await;
+    let out = reply(&s, &silent, "سلام", DAYTIME).await;
+    assert_eq!(out["refused"], "do_not_contact", "{out}");
     for t in [&sms, &bale] {
         for at in [DAYTIME, "2026-12-18T09:00:00Z"] {
             let out = reply(&s, t, "سلام", at).await;
@@ -263,22 +267,17 @@ async fn reply_after_contact_deleted_is_refused() {
     let s = site().await;
     let c = contact(&s, json!({"phone": PHONE})).await;
     let t = thread(&s, "sms", PHONE, &c, Some(TWO_HOURS_AGO), true).await;
-    // `crm_contact.delete` is refused while a thread points at the contact
-    // (`x-ref`), so the row goes the way an erasure would take it.
+    // A contact with a conversation is erasable through the CRM's own delete.
     let row = s.get("crm_contact", &c).await.unwrap();
-    let e = s
-        .run(
-            "crm_contact.delete",
-            json!({"id": c, "version": row["version"]}),
-        )
-        .await
-        .unwrap_err();
-    assert!(matches!(e, CommandError::EntityReferenced { .. }), "{e:?}");
-    sqlx::query("DELETE FROM crm_crm_contact WHERE id = ?")
-        .bind(&c)
-        .execute(s.pool())
-        .await
-        .unwrap();
+    s.run(
+        "crm_contact.delete",
+        json!({"id": c, "version": row["version"]}),
+    )
+    .await
+    .unwrap();
+    assert!(s.get("crm_contact", &c).await.is_none());
+    // The thread stays, pointing at nobody.
+    assert_eq!(thread_data(&s, &t).await["contact_id"], c.as_str());
     let out = reply(&s, &t, "سلام", DAYTIME).await;
     assert_eq!(out["refused"], "no_contact", "{out}");
     assert_eq!(out["thread_id"], t.as_str());

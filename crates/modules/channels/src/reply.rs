@@ -70,6 +70,10 @@ impl Command for Reply {
             Some(contact) if direct::contact_flags(tx.conn(), contact).await?.is_none() => {
                 Err("no_contact")
             }
+            // D7 before the Bale rule: a stopped contact hears that first.
+            Some(contact) if direct::contact_stopped(tx.conn(), contact).await? => {
+                Err("do_not_contact")
+            }
             Some(_)
                 if thread.channel == "bale" && !chat_started(tx.conn(), &i.thread_id).await? =>
             {
