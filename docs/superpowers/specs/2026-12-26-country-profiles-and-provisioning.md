@@ -104,6 +104,7 @@ Proposed by the core owners: first the Portuguese dashboard (no kernel change, n
 - Which host a real customer lives on, and the per-customer backup target.
 - Where the profile files live (a top-level `countries/` folder or inside the provisioning tool).
 - Whether the starter packs for a country are per business type (clinic, shop, studio) in the same folder.
+- Open: home-market channels are offered in the dashboard of a foreign site (home card, onboarding step, CRM channel list, guides). The right test is whether the site can use that channel at all, and the server has to say so; it is not decided by language.
 
 ## 10. The flow, step by step: what is country-specific
 
