@@ -3,17 +3,21 @@
  * `provider_label`: «آرایشگر», «وکیل»…), put on the panel's titles of the
  * booking records. Nothing set, or the default «پزشک», keeps them as served.
  */
+import { LOCALE } from '$lib/i18n';
 import type { EntityInfo, ModuleInfo } from '$lib/types';
 
-const DEFAULT = 'پزشک';
+/** The word the server sends when the owner set none. */
+export const DEFAULT_PROVIDER = 'پزشک';
 
 export function wordFor(e: EntityInfo, word: string): EntityInfo {
-	const many = `${word}\u200cها`;
+	// The owner's word stays as typed; in English nothing Persian is put around it.
+	const en = LOCALE === 'en';
+	const many = en ? word : `${word}\u200cها`;
 	const own =
 		e.type === 'provider'
 			? { label: word, label_plural: many }
 			: e.type === 'provider_service'
-				? { label: `خدمتِ ${word}`, label_plural: `خدمات ${many}` }
+				? { label: en ? `${word}: service` : `خدمتِ ${word}`, label_plural: en ? `${word}: services` : `خدمات ${many}` }
 				: {};
 	const properties = e.schema?.properties;
 	if (!properties) return { ...e, ...own };
@@ -31,6 +35,6 @@ export function wordFor(e: EntityInfo, word: string): EntityInfo {
 
 export function withProviderWord(mods: ModuleInfo[], label: string | undefined): ModuleInfo[] {
 	const word = label?.trim();
-	if (!word || word === DEFAULT) return mods;
+	if (!word || word === DEFAULT_PROVIDER) return mods;
 	return mods.map((m) => (m.id === 'appointments' ? { ...m, entities: m.entities.map((e) => wordFor(e, word)) } : m));
 }

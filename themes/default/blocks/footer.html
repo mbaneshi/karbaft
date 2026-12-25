@@ -8,8 +8,8 @@
 {%- endmacro -%}
 {#- The developer credit, on by default; the owner may hide it (chrome setting `footer_credit_hidden`). -#}
 {%- macro credit() -%}
-{%- if not p.credit_hidden -%}
-<p class="footer-credit">{{ t("credit") }} <a href="https://mbaneshi.ir" rel="noopener"><bdi dir="ltr">mbaneshi.ir</bdi></a></p>
+{%- if not p.credit_hidden and brand.credit -%}
+<p class="footer-credit">{{ t("credit") }} <a href="{{ brand.credit.href|safe_url }}" rel="noopener"><bdi dir="ltr">{{ brand.credit.name }}</bdi></a></p>
 {%- endif -%}
 {%- endmacro -%}
 {%- if block.variant == "columns" -%}

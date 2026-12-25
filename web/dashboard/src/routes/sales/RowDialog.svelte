@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { untrack } from 'svelte';
+	import { COMMA } from '$lib/i18n';
 	import { NETWORK_ERROR, Problem } from '$lib/api';
 	import { updateEntity } from '$lib/api/entities';
 	import { recordPayment, setNextStep, voidPayment } from '$lib/api/crm';
@@ -154,14 +155,14 @@
 				{#if deal.found.source || deal.found.at}
 					<dt>{SALES.foundOn}</dt>
 					<dd>
-						{[foundBy[deal.found.source] ?? deal.found.source, deal.found.at ? jalali(deal.found.at) : ''].filter(Boolean).join('، ')}
+						{[foundBy[deal.found.source] ?? deal.found.source, deal.found.at ? jalali(deal.found.at) : ''].filter(Boolean).join(COMMA)}
 						{#if deal.found.restrictions}<span class="licence" dir="auto">{deal.found.restrictions}</span>{/if}
 					</dd>
 				{/if}
 				<dt>{SALES.finding}</dt>
 				<dd>{deal.found.finding || SALES.noFinding}</dd>
 				<dt>{SALES.missingTitle}</dt>
-				<dd>{deal.missing.length ? deal.missing.map((m) => SALES.missing[m]).join('، ') : SALES.missingNone}</dd>
+				<dd>{deal.missing.length ? deal.missing.map((m) => SALES.missing[m]).join(COMMA) : SALES.missingNone}</dd>
 			</dl>
 			{#if steps.length}
 				<Select id="sales-row-step" label={SALES.nextStep} options={offered} bind:value={step} />

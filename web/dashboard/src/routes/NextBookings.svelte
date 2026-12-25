@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { base } from '$app/paths';
+	import { COMMA } from '$lib/i18n';
 	import { Badge, Link } from '$lib/components';
 	import { faDigits } from '$lib/components/digits';
 	import { apptInfo, loadUpcoming, type UpcomingBooking } from './appointments/data';
@@ -36,7 +37,7 @@
 				{#each rows as b (b.id)}
 					<li>
 						<a href="{base}/appointments?day={b.date}">
-							<strong>{b.day_label}، <bdi>{b.start_label}</bdi></strong>
+							<strong>{b.day_label}{COMMA}<bdi>{b.start_label}</bdi></strong>
 							<span>{b.name}</span>
 							<span class="sub">{b.service}</span>
 						</a>

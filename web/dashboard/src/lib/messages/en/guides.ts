@@ -48,7 +48,7 @@ export const GUIDES = {
 	'/agent': { why: 'Say in plain words what change you want.', example: '"Move the services section up".', steps: ['Write the request', 'Look at the suggestion', 'Approve or reject'] },
 	'/files': { why: 'Your photos and files.', example: 'A photo of the office for the front page.', steps: ['Upload the file', 'Find it', 'Use it on a page'] },
 	'/languages': { why: 'The other languages your site is offered in.', example: 'Switching on English for a foreign customer.', steps: ['Switch the language on', 'Go to "Translations"', 'Write the translation and publish'] },
-	'/translations': { why: 'Opens the site to Arabic or English visitors too, without changing the Persian text.', example: 'The home page title and menu in English.', steps: ['Choose the language', 'Write the translation beside the Persian text', 'Save and publish'] },
+	'/translations': { why: 'Opens the site to visitors in another language too, without changing its own text.', example: 'The home page title and menu in English.', steps: ['Choose the language', 'Write the translation beside the original text', 'Save and publish'] },
 	'/outbox': { why: 'SMS and messages that were not sent.', example: 'One failed SMS.', steps: ['Look at the failed ones', 'Read the reason', 'Send again'] },
 	'/daftar': { why: 'All of the site\'s data, table by table.', example: 'Seeing all the requests of one month.', steps: ['Choose the table', 'Filter', 'Open a row'] },
 	'/modules': { why: 'Turn the site\'s features on or off.', example: 'Turn the shop off.', steps: ['Find the feature', 'Turn it on or off', 'Check the menu again'] },
@@ -65,7 +65,7 @@ export const GUIDES = {
 	'/settings/theme': { why: 'The site\'s colours and look.', example: 'Your own brand colour.', steps: ['Choose the colour', 'Look at the preview', 'Save'] },
 	'/settings/chrome': { why: 'The site\'s top and bottom menus.', example: 'Adding "Contact" to the menu.', steps: ['Add the link', 'Arrange the order', 'Save'] },
 	'/settings/brain': { why: 'What the assistant knows about your business.', example: 'Services, opening hours and tone.', steps: ['Fill in the details', 'Save', 'Try the assistant'] },
-	'/settings/notify': { why: 'Where the news of new requests goes.', example: 'A Bale message for every lead.', steps: ['Choose the channel', 'Connect it', 'Save'] }
+	'/settings/notify': { why: 'Where the news of new requests goes.', example: 'A message for every lead.', steps: ['Choose the channel', 'Connect it', 'Save'] }
 };
 
 export const GUIDE_UI = { what: 'What is this page?', gotIt: 'Got it', example: 'Example:' };

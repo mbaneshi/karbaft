@@ -31,6 +31,7 @@ pub mod payment;
 pub mod phone_signin;
 pub mod plans;
 pub mod policy;
+pub mod portuguese;
 pub mod proposal;
 pub mod public_page;
 pub mod reserved;

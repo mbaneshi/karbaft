@@ -1,4 +1,6 @@
 /** English twin of routes/appointments/messages.ts (same shape). */
+import { DEFAULT_PROVIDER } from '$lib/providerWord';
+
 export const APPT = {
 	title: 'Appointments',
 	intro: 'One day\'s appointments, split by doctor. Change the status of each appointment with the buttons under it.',
@@ -39,7 +41,9 @@ export const APPT = {
 	pickService: 'Choose the service first.',
 	pickProvider: 'Then choose the doctor.',
 	words: (label?: string) => {
-		const l = label?.trim() || 'doctor';
+		// The server sends its default word in Persian when the owner set none.
+		const own = label?.trim();
+		const l = !own || own === DEFAULT_PROVIDER ? 'doctor' : own;
 		const clinic = l === 'doctor';
 		return {
 			provider: l,

@@ -1,3 +1,4 @@
+import { LOCALE } from '$lib/i18n';
 import { request } from './core';
 import type { Group, Revision } from '$lib/types';
 
@@ -54,4 +55,8 @@ export const previewSite = (
 		draft_page?: { slug: string; title: string; doc: unknown };
 	},
 	signal?: AbortSignal
-) => request<SitePreview>('POST', '/v1/theme/preview', draft, signal);
+) =>
+	request<SitePreview>('POST', '/v1/theme/preview', draft, signal).then((p) =>
+		// The home page's name is the program's; every other title is the owner's.
+		LOCALE === 'en' ? { ...p, pages: p.pages.map((x) => (x.slug === 'home' ? { ...x, title: 'Home page' } : x)) } : p
+	);

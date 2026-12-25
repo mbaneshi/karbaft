@@ -3,7 +3,7 @@
 //! `manual` is the founder writing by hand, so nothing is enqueued.
 
 use crate::{Contact, OutreachChannel};
-use karb_core::sdk::normalize_ir_mobile;
+use karb_core::sdk::{Country, local_mobile};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Channel {
@@ -49,11 +49,20 @@ impl Channel {
     /// The outbox recipient (`None` for manual). The error is a refusal
     /// code; no number is ever put into it.
     pub fn recipient_for(self, contact: Option<&Contact>) -> Result<Option<String>, &'static str> {
+        self.recipient_in(contact, Country::Ir)
+    }
+
+    /// [`Channel::recipient_for`] under the site's country.
+    pub fn recipient_in(
+        self,
+        contact: Option<&Contact>,
+        country: Country,
+    ) -> Result<Option<String>, &'static str> {
         match self {
             Channel::Manual => Ok(None),
             Channel::Sms => contact
                 .and_then(|c| c.phone.as_deref())
-                .and_then(normalize_ir_mobile)
+                .and_then(|p| local_mobile(p, country))
                 .map(Some)
                 .ok_or("needs_mobile"),
             Channel::Bale => contact

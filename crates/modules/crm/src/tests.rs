@@ -222,14 +222,14 @@ fn demo_url_rules() {
     assert_eq!(exact.len(), 300);
     assert_eq!(over.len(), 301);
     for (url, ok) in [
-        ("https://amir.karbaft.ir", true),
-        ("https://amir.karbaft.ir/path?x=1", true),
-        ("http://amir.karbaft.ir", false),
+        ("https://amir.example.ir", true),
+        ("https://amir.example.ir/path?x=1", true),
+        ("http://amir.example.ir", false),
         ("javascript:alert(1)", false),
-        ("//amir.karbaft.ir", false),
-        ("https://user:pw@amir.karbaft.ir", false),
+        ("//amir.example.ir", false),
+        ("https://user:pw@amir.example.ir", false),
         ("https://localhost", false),
-        ("https://amir karbaft.ir", false),
+        ("https://amir example.ir", false),
         ("https://", false),
         ("", false),
         (long.as_str(), false),
@@ -355,8 +355,8 @@ fn settings_check_timezone_and_link_base() {
         OutreachSettings::check(&json!({"timezone": "Mars/Base"})),
         vec![("/timezone".to_owned(), "timezone".to_owned())]
     );
-    assert!(OutreachSettings::check(&json!({"link_base": "https://karbaft.ir"})).is_empty());
-    for bad in ["http://karbaft.ir", "karbaft.ir", "https://karbaft.ir/?a=1"] {
+    assert!(OutreachSettings::check(&json!({"link_base": "https://example.ir"})).is_empty());
+    for bad in ["http://example.ir", "example.ir", "https://example.ir/?a=1"] {
         assert_eq!(
             OutreachSettings::check(&json!({ "link_base": bad })),
             vec![("/link_base".to_owned(), "format".to_owned())],

@@ -11,8 +11,8 @@ use chrono::{Datelike, NaiveDate};
 use karb_core::sdk::FieldErrors;
 use karb_core::sdk::jalali::{latin_digits, to_jalali};
 use karb_core::sdk::{
-    ActorKind, Audit, Autonomy, Command, CommandError, Ctx, Db, Tx, Value, anyhow, async_trait,
-    sqlx,
+    ActorKind, Audit, Autonomy, Command, CommandError, Ctx, Db, Lang, Tx, Value, anyhow,
+    async_trait, base_lang_in, sqlx,
 };
 use rand::Rng;
 use schemars::JsonSchema;
@@ -121,7 +121,12 @@ pub(crate) async fn finalize(
         .as_str()
         .and_then(|d| NaiveDate::parse_from_str(d, "%Y-%m-%d").ok())
         .ok_or_else(|| other(anyhow::anyhow!("booking without local_date")))?;
-    let (year, _, _) = to_jalali(day.year(), day.month(), day.day());
+    let portuguese = base_lang_in(tx.conn()).await.is_ok_and(|l| l == Lang::Pt);
+    let year = if portuguese {
+        day.year()
+    } else {
+        to_jalali(day.year(), day.month(), day.day()).0
+    };
     let tracking_code = unused_tracking_code(tx.conn(), year).await?;
 
     let cancel_url = match cancel {

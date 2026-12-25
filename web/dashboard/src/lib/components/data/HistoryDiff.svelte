@@ -1,5 +1,6 @@
 <script lang="ts">
 	import type { ColumnKind, HistoryEntry } from '$lib/api/daftar';
+	import { COMMA } from '$lib/i18n';
 	import { jalali } from '$lib/jalali';
 	import { KIT_DATA } from '$lib/messages/kit-data';
 	import Badge from '../Badge.svelte';
@@ -95,7 +96,7 @@
 							</table>
 						{/if}
 						<p class="foot">
-							{#if hiddenFields.length}<span>{KIT_DATA.masked}: {hiddenFields.join('، ')}</span>{/if}
+							{#if hiddenFields.length}<span>{KIT_DATA.masked}: {hiddenFields.join(COMMA)}</span>{/if}
 							{#if entry.event === 'updated'}
 								{@const n = fieldCount(entry) - shownChanges.length - hiddenFields.length}
 								{#if n > 0}<span>{KIT_DATA.unchanged(faDigits(n))}</span>{/if}

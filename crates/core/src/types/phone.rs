@@ -62,6 +62,62 @@ pub fn normalize_phone(s: &str, allow_foreign: bool) -> Option<String> {
     normalize_ir_mobile(s).or_else(|| allow_foreign.then(|| normalize_international(s)).flatten())
 }
 
+/// The country a site's bare numbers are read as: the config key `country`.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, serde::Deserialize)]
+pub enum Country {
+    #[default]
+    #[serde(rename = "IR")]
+    Ir,
+    #[serde(rename = "PT")]
+    Pt,
+}
+
+/// A number typed by a person, as the site stores it. Iran: the Iranian
+/// mobile only. Portugal: a nine-digit mobile starting 9, or any number with
+/// its country code; both stored as `+<digits>`.
+pub fn local_mobile(s: &str, country: Country) -> Option<String> {
+    match country {
+        Country::Ir => normalize_ir_mobile(s),
+        Country::Pt => normalize_international(s).or_else(|| {
+            let n = normalize_international(&format!("+{}", s.trim()))?;
+            (n.len() == 10 && n.starts_with("+9")).then(|| format!("+351{}", &n[1..]))
+        }),
+    }
+}
+
+#[cfg(test)]
+mod country_tests {
+    use super::*;
+
+    #[test]
+    fn iran_is_the_iranian_rule_unchanged() {
+        for s in ["09121234567", "+989121234567", "912345678", "+351912345678"] {
+            assert_eq!(local_mobile(s, Country::Ir), normalize_ir_mobile(s), "{s}");
+        }
+    }
+
+    #[test]
+    fn portugal_takes_its_bare_mobile_and_any_number_with_a_code() {
+        for (i, o) in [
+            ("912345678", Some("+351912345678")),
+            ("912 345 678", Some("+351912345678")),
+            ("+351 912 345 678", Some("+351912345678")),
+            ("00351912345678", Some("+351912345678")),
+            ("+34612345678", Some("+34612345678")),
+            ("+5511912345678", Some("+5511912345678")),
+            ("+989121234567", Some("+989121234567")),
+            ("212345678", None),
+            ("91234567", None),
+            ("9123456789", None),
+            ("09121234567", None),
+            ("++351912345678", None),
+            ("abc", None),
+        ] {
+            assert_eq!(local_mobile(i, Country::Pt).as_deref(), o, "{i}");
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

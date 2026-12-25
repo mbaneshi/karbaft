@@ -105,10 +105,13 @@ pub use crate::inbox::{Call, InboxItem, InboxSource};
 pub use crate::jobs::{Flow, JobDecl, Lane, Once, at, cancel_key, progress};
 pub use crate::module::{AppMount, Module, ModuleBuilder};
 pub use crate::module_db::{Audit, Db, Read, Tx};
+pub use crate::portuguese;
 pub use crate::proposal::{Provenance, Submitted, Why};
 pub use crate::public_page::{
     PageError, PageFuture, PageInput, PublicPage, SitemapEntry, SitemapFuture,
 };
+pub use crate::settings::base_lang_in;
+pub use crate::settings::{country_in, messages_go_out, mobile_in};
 pub use crate::site::action::BlockAct;
 pub use crate::site::source::{BlockRead, SourceDecl, SourceQuery, SourceRead};
 pub use crate::site::{Accepts, BlockData, BlockDef, Layout, ModuleBlock, Slot, Variant};
@@ -118,6 +121,7 @@ pub use crate::types::PHONE;
 /// The canonical Iranian mobile (`0912…`) of any accepted spelling; the
 /// normalizer behind `x-type phone`.
 pub use crate::types::phone::normalize_ir_mobile;
+pub use crate::types::phone::{Country, local_mobile};
 
 /// The connection an entity hook (`Entity::on_created`) writes through: the
 /// create's own transaction.

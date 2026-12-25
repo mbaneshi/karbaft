@@ -7,6 +7,12 @@ pub fn install_catalogue() {
     karb_module_blocks::install()
 }
 
+/// The name the modules' shipped texts put where they say `{brand}`. The
+/// server calls it once, before the modules are built.
+pub fn install_brand_name(name: &str) {
+    karb_module_crm::first_contact::install_brand_name(name)
+}
+
 pub fn all() -> Vec<Box<dyn Module>> {
     install_catalogue();
     #[allow(unused_mut)]

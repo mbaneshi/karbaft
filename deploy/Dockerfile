@@ -67,6 +67,8 @@ COPY design ./design
 COPY docs/releases ./docs/releases
 # Read into the program at compile time (crates/server/src/fleet/domain.rs).
 COPY deploy/cdn-ranges.txt ./deploy/cdn-ranges.txt
+# The built-in brand (crates/server/src/brand.rs).
+COPY brand ./brand
 COPY --from=dashboard /src/web/dashboard/build ./web/dashboard/build
 ARG FEATURES=leads
 # The release tag (`karb --version`, `karb-hub --version`, H0-14); .git

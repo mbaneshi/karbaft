@@ -647,7 +647,7 @@ pub(crate) struct FooterProps {
     #[schemars(regex(pattern = ENAMAD_CODE), extend("x-label" = "کد نماد اعتماد"))]
     pub(crate) enamad_code: Option<String>,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    #[schemars(extend("x-label" = "پنهان کردن نام طراح و توسعه‌دهنده (mbaneshi.ir)"))]
+    #[schemars(extend("x-label" = "پنهان کردن نام طراح و توسعه‌دهنده"))]
     pub(crate) credit_hidden: bool,
 }
 
