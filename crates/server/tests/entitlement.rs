@@ -1405,6 +1405,13 @@ async fn before_the_upgrade(with_rows: bool) -> tempfile::TempDir {
         "UPDATE site_modules SET enabled = 0, reason = NULL WHERE module = 'shop'",
         "DROP TABLE site_entitlement",
         "ALTER TABLE ai_invocation DROP COLUMN images",
+        "DROP INDEX outbox_provider_id",
+        "DROP INDEX outbox_delivery",
+        "ALTER TABLE outbox DROP COLUMN provider",
+        "ALTER TABLE outbox DROP COLUMN provider_id",
+        "ALTER TABLE outbox DROP COLUMN provider_code",
+        "ALTER TABLE outbox DROP COLUMN delivery",
+        "ALTER TABLE outbox DROP COLUMN delivery_asked_at",
         "DELETE FROM _sqlx_migrations WHERE version >= 20261222200000",
     ] {
         sqlx::query(sql).execute(&state.pool).await.unwrap();
@@ -1616,6 +1623,13 @@ async fn a_price_takes_nothing_from_a_site_that_held_the_module() {
         "DELETE FROM appointments_availability_override",
         "DROP TABLE site_entitlement",
         "ALTER TABLE ai_invocation DROP COLUMN images",
+        "DROP INDEX outbox_provider_id",
+        "DROP INDEX outbox_delivery",
+        "ALTER TABLE outbox DROP COLUMN provider",
+        "ALTER TABLE outbox DROP COLUMN provider_id",
+        "ALTER TABLE outbox DROP COLUMN provider_code",
+        "ALTER TABLE outbox DROP COLUMN delivery",
+        "ALTER TABLE outbox DROP COLUMN delivery_asked_at",
         "DELETE FROM _sqlx_migrations WHERE version >= 20261222200000",
     ] {
         sqlx::query(sql).execute(&state.pool).await.unwrap();

@@ -20,7 +20,7 @@ use chrono_tz::Tz;
 use karb_core::sdk::jalali::{day_label, latin_digits, persian_digits};
 use karb_core::sdk::{
     ActorKind, Autonomy, Command, CommandError, Ctx, Db, PHONE, SqliteConnection, Tx, Value,
-    async_trait, json, mobile_in, sqlx,
+    async_trait, json, mobile_in, outbox, sqlx,
 };
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -448,17 +448,19 @@ impl Command for SetStatus {
         let tell = from == "pending_approval"
             && to == "booked"
             && messages::waits_for_word(&data, ctx.clock.now());
-        if tell && crate::due::is_eve(tx.conn(), &data, ctx.clock.now()).await {
-            // This message stands for the evening's reminder.
-            data["reminded_at"] = Value::from(db_time(ctx.clock.now()));
+        if tell {
+            let queued = messages::queue_approved(&mut tx, ctx, &data).await?;
+            if crate::due::is_eve(tx.conn(), &data, ctx.clock.now()).await {
+                // This message stands for the evening's reminder.
+                data["reminded_at"] = Value::from(db_time(ctx.clock.now()));
+                data["reminder"] = messages::reminder_note(queued, true);
+            }
         }
         tx.update(ctx, "booking", &id, data.clone(), version)
             .await
             .map_err(hook_error)?;
         if to == "cancelled" {
             messages::queue_cancelled(&mut tx, ctx, &data, false).await?;
-        } else if tell {
-            messages::queue_approved(&mut tx, ctx, &data).await?;
         }
         tx.commit().await?;
         Ok(StatusSet {
@@ -497,6 +499,18 @@ pub struct DayBooking {
     pub allowed: Vec<String>,
     /// Whether `appointment.reschedule` can move it.
     pub movable: bool,
+    /// What became of its reminder; absent before it was due, and on a
+    /// booking reminded before this was kept.
+    pub reminder: Option<ReminderLine>,
+}
+
+#[derive(Debug, Serialize, JsonSchema)]
+pub struct ReminderLine {
+    /// Where the message stands; absent when none was queued.
+    pub message: Option<outbox::Progress>,
+    /// `approval`: the approval message stood for it. `no_texts`: this site
+    /// sends no text messages.
+    pub reason: Option<String>,
 }
 
 #[derive(Debug, Serialize, JsonSchema)]
@@ -600,9 +614,18 @@ impl Command for Day {
         .filter_map(|(id, z)| z.parse::<Tz>().ok().map(|z| (id, z)))
         .collect();
 
+        let rows: Vec<(String, Value)> = rows
+            .into_iter()
+            .map(|(id, text)| Ok((id, serde_json::from_str(&text).map_err(other)?)))
+            .collect::<Result<_, CommandError>>()?;
+        let sent: Vec<String> = rows
+            .iter()
+            .filter_map(|(_, d)| Some(d["reminder"]["outbox_id"].as_str()?.to_owned()))
+            .collect();
+        let mut stands = outbox::progress(conn, &sent).await.map_err(other)?;
+
         let mut by: HashMap<String, Vec<DayBooking>> = HashMap::new();
-        for (id, text) in rows {
-            let d: Value = serde_json::from_str(&text).map_err(other)?;
+        for (id, d) in rows {
             let g = |k: &str| d[k].as_str().unwrap_or_default().to_owned();
             let tz = tzs
                 .get(&g("location"))
@@ -617,6 +640,13 @@ impl Command for Day {
                 service: svcs.get(&g("service")).cloned().unwrap_or_default(),
                 service_id: g("service"),
                 movable: MOVABLE.contains(&status.as_str()),
+                reminder: d["reminder"].as_object().map(|r| ReminderLine {
+                    message: r
+                        .get("outbox_id")
+                        .and_then(Value::as_str)
+                        .and_then(|id| stands.remove(id)),
+                    reason: r.get("reason").and_then(Value::as_str).map(str::to_owned),
+                }),
                 allowed: allowed_next(&status)
                     .iter()
                     .map(|s| (*s).to_owned())

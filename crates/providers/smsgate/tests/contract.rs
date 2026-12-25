@@ -8,7 +8,7 @@ use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
 use axum::{Json, Router};
 use karb_core::capability::contract::sms_contract;
-use karb_core::capability::{CapabilityError, SmsProvider, SmsSender};
+use karb_core::capability::{CapabilityError, Delivery, SmsProvider, SmsSender};
 use karb_provider_kavenegar::Kavenegar;
 use karb_provider_smsgate::{Limits, SmsGate};
 use serde_json::{Value, json};
@@ -66,10 +66,13 @@ async fn state(Path(id): Path<String>, headers: HeaderMap) -> Response {
     if headers.get("authorization").and_then(|v| v.to_str().ok()) != Some(BASIC) {
         return (StatusCode::UNAUTHORIZED, "Unauthorized").into_response();
     }
-    if id == "msg-1" {
-        Json(json!({"id": "msg-1", "state": "Delivered"})).into_response()
-    } else {
-        StatusCode::NOT_FOUND.into_response()
+    match id.as_str() {
+        "msg-1" => Json(json!({"id": "msg-1", "state": "Delivered"})).into_response(),
+        "Pending" | "Processed" | "Sent" | "Failed" => {
+            Json(json!({"id": id, "state": id})).into_response()
+        }
+        "boom" => StatusCode::INTERNAL_SERVER_ERROR.into_response(),
+        _ => StatusCode::NOT_FOUND.into_response(),
     }
 }
 
@@ -124,7 +127,10 @@ async fn send_converts_to_plus98_and_returns_the_id() {
     assert_eq!(g.id(), "smsgate");
     assert_eq!(g.send("09121234567", "سلام").await.unwrap(), "msg-1");
     assert_eq!(*stub.got.lock().unwrap(), vec![vec!["+989121234567"]]);
-    assert_eq!(g.delivery_state("msg-1").await.unwrap(), "Delivered");
+    assert_eq!(
+        g.delivery_state("msg-1").await.unwrap().as_deref(),
+        Some("Delivered")
+    );
 }
 
 #[tokio::test]
@@ -408,4 +414,55 @@ async fn real_gateway_smoke() {
         .await
         .unwrap();
     assert!(!id.is_empty());
+}
+
+#[tokio::test]
+async fn reports_ask_message_by_message() {
+    let (base, _) = fake().await;
+    let g = gate(&base, Limits::default());
+    let ids = |l: &[&str]| l.iter().map(|s| (*s).to_owned()).collect::<Vec<_>>();
+    let got = g
+        .reports(&ids(&[
+            "Pending",
+            "Processed",
+            "Sent",
+            "msg-1",
+            "Failed",
+            "gone",
+        ]))
+        .await
+        .unwrap();
+    use Delivery::*;
+    let want = [
+        ("Pending", Awaiting, "Pending"),
+        ("Processed", Awaiting, "Processed"),
+        ("Sent", Awaiting, "Sent"),
+        ("msg-1", Delivered, "Delivered"),
+        ("Failed", Undelivered, "Failed"),
+        ("gone", Unknown, "404"),
+    ];
+    let got: Vec<_> = got
+        .iter()
+        .map(|r| (r.id.as_str(), r.state, r.code.as_str()))
+        .collect();
+    assert_eq!(got, want);
+
+    // It stops at the first question that fails and keeps what it heard.
+    let some = g.reports(&ids(&["msg-1", "boom", "Failed"])).await.unwrap();
+    assert_eq!(some.len(), 1);
+    let e = g.reports(&ids(&["boom", "msg-1"])).await.unwrap_err();
+    assert!(matches!(e, CapabilityError::Unavailable(_)), "{e:?}");
+    // An unanswered question does not keep the phone from sending.
+    assert!(g.failing_since().is_none());
+    g.send("09121234567", "سلام").await.unwrap();
+}
+
+#[tokio::test]
+async fn a_phone_that_is_being_skipped_is_not_asked() {
+    let (base, stub) = fake().await;
+    let g = gate(&base, Limits::default());
+    stub.down.store(true, Ordering::SeqCst);
+    g.send("09121234567", "hi").await.unwrap_err();
+    let e = g.reports(&["msg-1".to_owned()]).await.unwrap_err();
+    assert!(format!("{e}").contains("cooling down"), "{e}");
 }

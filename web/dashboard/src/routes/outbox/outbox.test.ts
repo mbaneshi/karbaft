@@ -79,4 +79,22 @@ describe('failed messages page', () => {
 		await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('۱ پیام هنوز فرستاده نشده'));
 		expect(screen.queryByText(OUTBOX.empty)).toBeNull();
 	});
+
+	it('says a text was not received and why, and offers no second one', async () => {
+		vi.mocked(api.outboxFailures).mockResolvedValue({
+			items: [{ ...failure('u', false), channel: 'sms', error: null, undelivered: true, why: 'kavenegar:11' }],
+			total: 0,
+			undelivered: 1,
+			waiting: 0,
+			waiting_since: null
+		});
+		render(Page);
+		await waitFor(() => expect(screen.getByTestId('undelivered')).toHaveTextContent(OUTBOX.undelivered(1)));
+		expect(screen.queryByTestId('total')).toBeNull();
+		expect(screen.getByText(OUTBOX.notArrived)).toBeInTheDocument();
+		expect(document.body.textContent).toContain('شاید گوشی خاموش');
+		expect(screen.getByText(OUTBOX.noResend)).toBeInTheDocument();
+		expect(screen.queryByText(OUTBOX.expired)).toBeNull();
+		expect(screen.queryByRole('button', { name: OUTBOX.retry })).toBeNull();
+	});
 });

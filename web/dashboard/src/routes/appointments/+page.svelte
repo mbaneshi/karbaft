@@ -9,9 +9,10 @@
 	import type { EntityInfo } from '$lib/types';
 	import JalaliDate from '$lib/widgets/JalaliDate.svelte';
 	import NewBooking from './NewBooking.svelte';
-	import { apptInfo, type DayOut, loadDay, loadUpcoming, setStatus, type UpcomingBooking } from './data';
+	import { apptInfo, type DayOut, loadDay, loadUpcoming, type ReminderLine, setStatus, type UpcomingBooking } from './data';
 	import { faDigits } from '$lib/components/digits';
 	import { APPT } from './messages';
+	import { DELIVERY_WHY } from '$lib/messages/delivery';
 
 	/**
 	 * One day's schedule, a column per provider (stacked on phones). Each
@@ -55,6 +56,16 @@
 	const label = (s: string) => statusField?.['x-labels']?.[statusField.enum?.indexOf(s) ?? -1] ?? s;
 	const tone = (s: string) =>
 		s === 'attended' || s === 'confirmed' ? 'success' : s === 'no_show' || s === 'cancelled' ? 'danger' : s.startsWith('pending') ? 'warning' : 'info';
+
+	/** What became of the reminder, in one line; empty when there is nothing to say. */
+	function reminder(r: ReminderLine | null | undefined): string {
+		if (!r) return '';
+		if (!r.message) return APPT.noReminder[r.reason ?? ''] ? APPT.reminderOf(APPT.noReminder[r.reason ?? '']) : '';
+		const { stage, why } = r.message;
+		const said = `${APPT.reminder[stage] ?? stage}${why && DELIVERY_WHY[why] ? ` (${DELIVERY_WHY[why]})` : ''}`;
+		return r.reason === 'approval' ? APPT.approvalOf(said) : APPT.reminderOf(said);
+	}
+	const missed = (r: ReminderLine | null | undefined) => !!r && (!r.message || ['failed', 'undelivered'].includes(r.message.stage));
 
 	async function load() {
 		failure = '';
@@ -145,6 +156,9 @@
 							<p class="who">{b.name}</p>
 							<p class="meta">{b.service}</p>
 							<p class="meta" dir="auto">{APPT.phone(b.mobile)}{b.tracking_code ? ` · ${APPT.tracking(b.tracking_code)}` : ''}</p>
+							{#if b.status !== 'attended' && reminder(b.reminder)}
+								<p class="meta" class:missed={missed(b.reminder)} data-testid="reminder-{b.id}">{reminder(b.reminder)}</p>
+							{/if}
 							{#if b.allowed.length || b.movable}
 <Write>
 								<div class="moves">
@@ -248,6 +262,10 @@
 	.empty,
 	.note {
 		color: var(--color-text-muted);
+	}
+	.missed {
+		color: var(--color-text-default);
+		font-weight: 600;
 	}
 	.moves {
 		display: flex;

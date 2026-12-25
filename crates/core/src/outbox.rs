@@ -8,20 +8,26 @@
 //! A message that fails for good stays `failed`, listed by [`failures`]
 //! and put back in the queue by the audited `outbox.retry` (K7, H0-9).
 //!
+//! "Sent" means a provider took the message. Whether it reached the phone is
+//! the row's `delivery`, which [`AskDue`] asks the provider about for two days
+//! and only [`record_reports`] moves on. A message that did not arrive is never
+//! sent again by itself.
+//!
 //! Delivery is at-least-once: a send that the provider accepted but whose
 //! answer was lost (timeout), or whose `sent` update didn't land, is retried.
 
-use crate::capability::{Capabilities, CapabilityError};
+use crate::capability::{Accepted, Capabilities, CapabilityError, Delivery, Report};
 use crate::clock::{Clock, to_db};
 use crate::command::{Autonomy, Command, CommandError, FieldErrors};
 use crate::ctx::Ctx;
 use crate::eventlog::{self, NewEvent};
 use async_trait::async_trait;
-use chrono::Duration;
+use chrono::{DateTime, Duration, Utc};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use sqlx::{SqliteConnection, SqlitePool};
+use std::collections::HashMap;
 
 /// Channels the outbox can deliver, and the capability each one needs.
 const CHANNELS: &[(&str, &str)] = &[("bale", "messenger"), ("sms", "sms")];
@@ -117,15 +123,19 @@ pub async fn run_due(
 
             let attempt = attempts + 1;
             let result = match channel {
-                "bale" => caps.messenger().send(&recipient, &body).await,
-                "sms" => caps.sms().send(&recipient, &body).await,
+                "bale" => (caps.messenger().send(&recipient, &body).await).map(|id| Accepted {
+                    provider: "bale".to_owned(),
+                    id,
+                    tracked: false,
+                }),
+                "sms" => caps.sms().submit(&recipient, &body).await,
                 other => unreachable!("channel {other} is listed but not dispatched"),
             };
             // Results are recorded at the time the attempt finished, and only
             // while this run still holds the lease.
             let done = clock.now();
             let (outcome, stop) = match &result {
-                Ok(_) => (Outcome::Sent, false),
+                Ok(taken) => (Outcome::Sent(taken), false),
                 Err(CapabilityError::InvalidRecipient | CapabilityError::Other(_)) => {
                     (Outcome::Failed, false)
                 }
@@ -145,12 +155,16 @@ pub async fn run_due(
             };
             let error = result.as_ref().err().map(|e| truncate(&e.to_string()));
             let q = match outcome {
-                Outcome::Sent => sqlx::query(
+                Outcome::Sent(taken) => sqlx::query(
                     "UPDATE outbox SET status = 'sent', attempts = ?, sent_at = ?,
-                     last_error = NULL WHERE id = ? AND next_at = ?",
+                     last_error = NULL, provider = ?, provider_id = ?, delivery = ?
+                     WHERE id = ? AND next_at = ?",
                 )
                 .bind(attempt)
-                .bind(to_db(done)),
+                .bind(to_db(done))
+                .bind(&taken.provider)
+                .bind(&taken.id)
+                .bind(taken.tracked.then_some(Delivery::Awaiting.as_str())),
                 Outcome::Failed => sqlx::query(
                     "UPDATE outbox SET status = 'failed', attempts = ?, last_error = ?
                      WHERE id = ? AND next_at = ?",
@@ -174,8 +188,9 @@ pub async fn run_due(
                 .bind(error)
                 .bind(to_db(done + Duration::seconds(AUTH_WAIT_SECS))),
             };
+            let was_sent = matches!(outcome, Outcome::Sent(_));
             q.bind(&id).bind(&lease).execute(pool).await?;
-            if matches!(outcome, Outcome::Sent) {
+            if was_sent {
                 sent += 1;
             }
             if stop {
@@ -186,8 +201,8 @@ pub async fn run_due(
     Ok(sent)
 }
 
-enum Outcome {
-    Sent,
+enum Outcome<'a> {
+    Sent(&'a Accepted),
     Failed,
     Retry,
     /// Not tried on its merits (credentials rejected): no attempt counted.
@@ -198,13 +213,218 @@ fn truncate(s: &str) -> String {
     s.chars().take(LAST_ERROR_CHARS).collect()
 }
 
+// ------------------------------------------------------------- delivery
+
+/// How long a provider is asked about a message; Kavenegar forgets it then.
+const ASK_HOURS: i64 = 48;
+/// The first question comes this long after the message was taken.
+const ASK_AFTER_SECS: i64 = 60;
+/// Between two questions: in the message's first hour, and after it.
+const ASK_EVERY_MINUTES: (i64, i64) = (5, 60);
+
+/// Asks each provider that can tell about the messages it took and has not
+/// settled, one call per provider; past [`ASK_HOURS`] a message still open is
+/// `unknown`. Returns (asked, settled). A provider that does not answer is
+/// asked again at the next turn, not at the next run.
+pub async fn ask_due(
+    pool: &SqlitePool,
+    caps: &Capabilities,
+    clock: &dyn Clock,
+) -> anyhow::Result<(usize, u64)> {
+    let now = clock.now();
+    let ago = |d: Duration| to_db(now - d);
+    let (mut asked, mut settled) = (0, 0);
+    settled += sqlx::query(
+        "UPDATE outbox SET delivery = 'unknown' WHERE delivery = 'awaiting' AND sent_at <= ?",
+    )
+    .bind(ago(Duration::hours(ASK_HOURS)))
+    .execute(pool)
+    .await?
+    .rows_affected();
+    for p in caps.sms().reporting() {
+        let ids: Vec<String> = sqlx::query_scalar(
+            "SELECT provider_id FROM outbox
+             WHERE delivery = 'awaiting' AND provider = ?1 AND sent_at <= ?2
+               AND (delivery_asked_at IS NULL OR delivery_asked_at <= ?3
+                    OR (sent_at > ?4 AND delivery_asked_at <= ?5))
+             ORDER BY delivery_asked_at, sent_at LIMIT ?6",
+        )
+        .bind(p.id())
+        .bind(ago(Duration::seconds(ASK_AFTER_SECS)))
+        .bind(ago(Duration::minutes(ASK_EVERY_MINUTES.1)))
+        .bind(ago(Duration::hours(1)))
+        .bind(ago(Duration::minutes(ASK_EVERY_MINUTES.0)))
+        .bind(p.report_batch() as i64)
+        .fetch_all(pool)
+        .await?;
+        if ids.is_empty() {
+            continue;
+        }
+        asked += ids.len();
+        let answer = p.reports(&ids).await;
+        let mut tx = pool.begin_with("BEGIN IMMEDIATE").await?;
+        sqlx::query(
+            "UPDATE outbox SET delivery_asked_at = ?1 WHERE delivery = 'awaiting' AND provider = ?2
+               AND provider_id IN (SELECT value FROM json_each(?3))",
+        )
+        .bind(to_db(clock.now()))
+        .bind(p.id())
+        .bind(serde_json::to_string(&ids)?)
+        .execute(&mut *tx)
+        .await?;
+        match answer {
+            Ok(reports) => settled += record_reports(&mut tx, p.id(), &reports).await?,
+            Err(e) => {
+                tracing::warn!(provider = p.id(), error = %e, "no answer about sent messages");
+            }
+        }
+        tx.commit().await?;
+    }
+    Ok((asked, settled))
+}
+
+/// Writes what `provider` said about messages it took: the one place that
+/// moves `delivery` on, never back (`delivered` stays). Returns how many it
+/// settled. A row this site did not send through `provider`, or does not
+/// track, is not touched.
+pub async fn record_reports(
+    tx: &mut SqliteConnection,
+    provider: &str,
+    reports: &[Report],
+) -> anyhow::Result<u64> {
+    let mut settled = 0;
+    for r in reports {
+        let below: Vec<&str> = [Delivery::Awaiting, Delivery::Unknown, Delivery::Undelivered]
+            .into_iter()
+            .filter(|d| *d < r.state || *d == Delivery::Awaiting)
+            .map(Delivery::as_str)
+            .collect();
+        let n = sqlx::query(
+            "UPDATE outbox SET delivery = ?1, provider_code = ?2
+             WHERE provider = ?3 AND provider_id = ?4 AND status = 'sent'
+               AND delivery IN (SELECT value FROM json_each(?5))",
+        )
+        .bind(r.state.as_str())
+        .bind(&r.code)
+        .bind(provider)
+        .bind(&r.id)
+        .bind(serde_json::to_string(&below)?)
+        .execute(&mut *tx)
+        .await?
+        .rows_affected();
+        if r.state != Delivery::Awaiting {
+            settled += n;
+        }
+    }
+    Ok(settled)
+}
+
+/// Where a queued message stands.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum Stage {
+    Queued,
+    /// Given up on: no provider took it.
+    Failed,
+    /// A provider took it; whether it arrived is not known (yet).
+    Sent,
+    Delivered,
+    Undelivered,
+    /// The provider could not say.
+    Unknown,
+}
+
+/// A queued message as the record that queued it may show it: no text, no
+/// recipient.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, JsonSchema)]
+pub struct Progress {
+    pub stage: Stage,
+    /// Why it did not arrive, as `provider:code`.
+    pub why: Option<String>,
+}
+
+fn why(provider: Option<&str>, code: Option<&str>) -> Option<String> {
+    Some(format!("{}:{}", provider?, code?))
+}
+
+/// Where the messages with these ids stand; an id that is gone is left out.
+pub async fn progress(
+    conn: &mut SqliteConnection,
+    ids: &[String],
+) -> anyhow::Result<HashMap<String, Progress>> {
+    type Row = (
+        String,
+        String,
+        Option<String>,
+        Option<String>,
+        Option<String>,
+    );
+    let rows: Vec<Row> = sqlx::query_as(
+        "SELECT id, status, delivery, provider, provider_code FROM outbox
+         WHERE id IN (SELECT value FROM json_each(?))",
+    )
+    .bind(serde_json::to_string(ids)?)
+    .fetch_all(conn)
+    .await?;
+    Ok(rows
+        .into_iter()
+        .map(|(id, status, delivery, provider, code)| {
+            let stage = match (status.as_str(), delivery.as_deref()) {
+                ("pending", _) => Stage::Queued,
+                ("failed", _) => Stage::Failed,
+                (_, Some("delivered")) => Stage::Delivered,
+                (_, Some("undelivered")) => Stage::Undelivered,
+                (_, Some("unknown")) => Stage::Unknown,
+                _ => Stage::Sent,
+            };
+            let why = (stage == Stage::Undelivered)
+                .then(|| why(provider.as_deref(), code.as_deref()))
+                .flatten();
+            (id, Progress { stage, why })
+        })
+        .collect())
+}
+
+/// `outbox.delivery`: one pass of [`ask_due`]. Run by the kernel's job of the
+/// same name. Writes only outbox rows, no event (S1-R2).
+pub struct AskDue {
+    pool: SqlitePool,
+    caps: Capabilities,
+}
+
+impl AskDue {
+    pub fn new(pool: SqlitePool, caps: Capabilities) -> AskDue {
+        AskDue { pool, caps }
+    }
+}
+
+#[async_trait]
+impl Command for AskDue {
+    const NAME: &'static str = "outbox.delivery";
+    const DESCRIPTION: &'static str =
+        "Ask the SMS providers whether the messages they took arrived.";
+    const PERMISSION: &'static str = "outbox:system";
+    const AUTONOMY: Autonomy = Autonomy::Never;
+    type Input = SendDueInput;
+    type Output = Value;
+
+    async fn execute(&self, ctx: &Ctx, _input: SendDueInput) -> Result<Value, CommandError> {
+        let (asked, settled) = ask_due(&self.pool, &self.caps, ctx.clock.as_ref()).await?;
+        Ok(json!({ "asked": asked, "settled": settled }))
+    }
+}
+
 // ------------------------------------------------------------------ K7
 
 /// A failed message keeps its text this long after it was queued, so the
 /// owner can retry it (H0-9); the retention sweep empties it afterwards.
 pub const RETRY_DAYS: i64 = 7;
 
-/// One message that reached a terminal failure, as shown to the owner.
+/// How long a message that was sent and did not arrive stays listed.
+const UNDELIVERED_DAYS: i64 = 7;
+
+/// One message that reached a terminal failure, or was sent and did not
+/// arrive (`undelivered`), as shown to the owner.
 /// Never the message text (it can name a lead, K6): only metadata, the
 /// recipient masked and the error with phone numbers, emails and cards
 /// replaced.
@@ -215,12 +435,18 @@ pub struct Failure {
     /// The last three characters only, e.g. `…777`.
     pub recipient: String,
     pub created_at: String,
-    /// When the last attempt ended (the row's lease time).
+    /// When the last attempt ended (the row's lease time), or when the
+    /// provider said it did not arrive.
     pub failed_at: String,
     pub attempts: i64,
     pub error: Option<String>,
     /// False once retention removed the text: nothing is left to send.
+    /// Always false for `undelivered`: a provider did send it.
     pub retryable: bool,
+    /// A provider took it and it did not reach the phone.
+    pub undelivered: bool,
+    /// Why, as `provider:code`.
+    pub why: Option<String>,
 }
 
 fn mask(recipient: &str) -> String {
@@ -246,43 +472,68 @@ fn redact_error(error: &str, recipient: &str) -> String {
     crate::capability::Redactor::default().redact(&e)
 }
 
-/// id, channel, recipient, created_at, failed_at, attempts, error, has body.
-type FailureRow = (
-    String,
-    String,
-    String,
-    String,
-    String,
-    i64,
-    Option<String>,
-    bool,
-);
+#[derive(sqlx::FromRow)]
+struct FailureRow {
+    id: String,
+    channel: String,
+    recipient: String,
+    created_at: String,
+    ended_at: String,
+    attempts: i64,
+    last_error: Option<String>,
+    has_body: bool,
+    undelivered: bool,
+    provider: Option<String>,
+    provider_code: Option<String>,
+}
 
-/// Failed messages, newest failure first, at most `limit`.
-pub async fn failures(pool: &SqlitePool, limit: i64) -> anyhow::Result<Vec<Failure>> {
+/// Failed messages, and those of the last [`UNDELIVERED_DAYS`] days that did
+/// not arrive; newest first, at most `limit`.
+pub async fn failures(
+    pool: &SqlitePool,
+    now: DateTime<Utc>,
+    limit: i64,
+) -> anyhow::Result<Vec<Failure>> {
     let rows: Vec<FailureRow> = sqlx::query_as(
-        "SELECT id, channel, recipient, created_at, next_at, attempts, last_error,
-                    body != ''
-             FROM outbox WHERE status = 'failed' ORDER BY next_at DESC, id DESC LIMIT ?",
+        "SELECT id, channel, recipient, created_at, attempts, last_error, body != '' AS has_body,
+                status = 'sent' AS undelivered, provider, provider_code,
+                CASE status WHEN 'sent' THEN COALESCE(delivery_asked_at, sent_at)
+                            ELSE next_at END AS ended_at
+         FROM outbox
+         WHERE status = 'failed' OR (delivery = 'undelivered' AND sent_at > ?)
+         ORDER BY ended_at DESC, id DESC LIMIT ?",
     )
+    .bind(to_db(now - Duration::days(UNDELIVERED_DAYS)))
     .bind(limit)
     .fetch_all(pool)
     .await?;
     Ok(rows
         .into_iter()
-        .map(
-            |(id, channel, recipient, created_at, failed_at, attempts, error, retryable)| Failure {
-                id,
-                channel,
-                error: error.map(|e| redact_error(&e, &recipient)),
-                recipient: mask(&recipient),
-                created_at,
-                failed_at,
-                attempts,
-                retryable,
-            },
-        )
+        .map(|r| Failure {
+            id: r.id,
+            channel: r.channel,
+            error: r.last_error.map(|e| redact_error(&e, &r.recipient)),
+            recipient: mask(&r.recipient),
+            created_at: r.created_at,
+            failed_at: r.ended_at,
+            attempts: r.attempts,
+            retryable: r.has_body && !r.undelivered,
+            undelivered: r.undelivered,
+            why: (r.undelivered)
+                .then(|| why(r.provider.as_deref(), r.provider_code.as_deref()))
+                .flatten(),
+        })
         .collect())
+}
+
+/// How many messages of the last [`UNDELIVERED_DAYS`] days did not arrive.
+pub async fn undelivered_count(pool: &SqlitePool, now: DateTime<Utc>) -> anyhow::Result<i64> {
+    Ok(sqlx::query_scalar(
+        "SELECT COUNT(*) FROM outbox WHERE delivery = 'undelivered' AND sent_at > ?",
+    )
+    .bind(to_db(now - Duration::days(UNDELIVERED_DAYS)))
+    .fetch_one(pool)
+    .await?)
 }
 
 /// How many messages are failed (waiting for a retry or for nothing).

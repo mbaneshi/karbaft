@@ -618,6 +618,11 @@ pub struct Booking {
     #[serde(default)]
     #[schemars(extend("x-label" = "زمان یادآوری", "x-hidden" = true))]
     pub reminded_at: Option<String>,
+    /// `{outbox_id, reason}`: the message that was its reminder, or why none
+    /// went out (`messages::reminder_note`).
+    #[serde(default)]
+    #[schemars(extend("x-label" = "پیام یادآوری", "x-hidden" = true))]
+    pub reminder: Value,
 }
 
 fn empty_object() -> Value {

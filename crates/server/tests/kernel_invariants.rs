@@ -156,7 +156,8 @@ const LEFT_FOR_NEXT_PASS: &[&str] = &["payment.reconcile"];
 /// and write no event (K2), so K1's fault injection has nothing to bite on.
 /// `outbox.send`: one outbox delivery pass (#702), as the `outbox.send` job
 /// runs it; K2 for delivery itself is `k2_outbox_delivery_never_changes_business_state`.
-const INFRA_RUNS: &[&str] = &["outbox.send"];
+/// `outbox.delivery`: asks what became of the sent ones, and writes only that.
+const INFRA_RUNS: &[&str] = &["outbox.send", "outbox.delivery"];
 
 // ---------------------------------------------------------------- fakes
 
@@ -2180,6 +2181,22 @@ async fn prepare(w: &World, name: &str) -> Value {
             tx.commit().await.unwrap();
             json!({})
         }
+        // A text sent three days ago that nobody could say anything about.
+        "outbox.delivery" => {
+            sqlx::query(
+                "INSERT INTO outbox (id, channel, recipient, body, status, attempts, next_at,
+                                     created_at, sent_at, provider, provider_id, delivery)
+                 VALUES ('k1-sent', 'sms', '09120000000', '', 'sent', 1, ?1, ?1, ?1,
+                         'kavenegar', '1', 'awaiting')",
+            )
+            .bind(karb_core::clock::to_db(
+                w.state.clock.now() - chrono::Duration::days(3),
+            ))
+            .execute(&w.state.pool)
+            .await
+            .unwrap();
+            json!({})
+        }
         // #702: a top-up opened an hour ago and paid at the gateway, never
         // called back, so the reconcile asks, verifies and credits it.
         "payment.reconcile" => {
@@ -2944,6 +2961,8 @@ const CAUSE_NOT_APPLICABLE: &[&str] = &[
     "brief.send",
     // Delivers outbox rows (infrastructure) and writes no event (#702).
     "outbox.send",
+    // Settles what became of sent outbox rows (infrastructure), no event.
+    "outbox.delivery",
     // Moves a bookmark and schedules run-once jobs (both infrastructure),
     // with each job's own event.
     "subscription.scan",

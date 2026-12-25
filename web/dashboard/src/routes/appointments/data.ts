@@ -20,6 +20,14 @@ export interface DayBooking {
 	allowed: string[];
 	/** `appointment.reschedule` can move it (booked, confirmed, pending approval). */
 	movable: boolean;
+	/** What became of its reminder; none before it is due. */
+	reminder?: ReminderLine | null;
+}
+export interface ReminderLine {
+	/** Where the text stands (`outbox::Stage`), and why it did not arrive (`provider:code`). */
+	message: { stage: string; why: string | null } | null;
+	/** `approval` or `no_texts`. */
+	reason: string | null;
 }
 export interface DayProvider {
 	id: string;

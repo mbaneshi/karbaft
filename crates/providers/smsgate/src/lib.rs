@@ -26,7 +26,7 @@
 //! The password never appears in an error or in `Debug`.
 
 use async_trait::async_trait;
-use karb_core::capability::{CapabilityError, SmsProvider};
+use karb_core::capability::{CapabilityError, Delivery, Report, SmsProvider};
 use serde_json::{Value, json};
 use std::sync::Mutex;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
@@ -80,6 +80,19 @@ impl std::fmt::Debug for SmsGate {
             .field("password", &"[redacted]")
             .field("limits", &self.limits)
             .finish()
+    }
+}
+
+/// Messages asked about in one go; each is a call of its own.
+const STATE_BATCH: usize = 20;
+
+/// The phone's word for a message's state. `Sent` is the carrier's yes, not
+/// the recipient's.
+fn delivery(state: &str) -> Delivery {
+    match state {
+        "Delivered" => Delivery::Delivered,
+        "Failed" => Delivery::Undelivered,
+        _ => Delivery::Awaiting,
     }
 }
 
@@ -235,8 +248,9 @@ impl SmsGate {
     }
 
     /// The delivery state of a sent message (`Pending`, `Sent`, `Delivered`,
-    /// `Failed`, ...), as the phone reports it.
-    pub async fn delivery_state(&self, id: &str) -> Result<String, CapabilityError> {
+    /// `Failed`, ...), as the phone reports it; `None` when it does not know
+    /// the message.
+    pub async fn delivery_state(&self, id: &str) -> Result<Option<String>, CapabilityError> {
         let resp = self
             .client
             .get(self.url(&["message", id]))
@@ -246,13 +260,14 @@ impl SmsGate {
             .map_err(Self::transport)?;
         match resp.status().as_u16() {
             200 => {}
+            404 => return Ok(None),
             401 | 403 => return Err(CapabilityError::Auth),
             s => return Err(CapabilityError::Unavailable(format!("smsgate: status {s}"))),
         }
         let v: Value = resp.json().await.map_err(Self::transport)?;
         v["state"]
             .as_str()
-            .map(str::to_owned)
+            .map(|s| Some(s.to_owned()))
             .ok_or_else(|| CapabilityError::Other(anyhow::anyhow!("smsgate: reply has no state")))
     }
 }
@@ -295,6 +310,38 @@ impl SmsProvider for SmsGate {
             Err(_) => {}
         }
         r
+    }
+
+    fn report_batch(&self) -> usize {
+        STATE_BATCH
+    }
+
+    /// One call per message, up to the first that fails: a phone that does
+    /// not answer is not asked twenty times. Not answering here is no reason
+    /// to skip the phone for sending, so the safeguards are left alone; while
+    /// they skip it, it is not asked either.
+    async fn reports(&self, ids: &[String]) -> Result<Vec<Report>, CapabilityError> {
+        let cooling = self.health().cooldown_until;
+        if cooling.is_some_and(|t| Instant::now() < t) {
+            return Err(CapabilityError::Unavailable(
+                "smsgate: skipped, cooling down after a failure".into(),
+            ));
+        }
+        let mut out = Vec::new();
+        for id in ids {
+            let (state, code) = match self.delivery_state(id).await {
+                Ok(Some(s)) => (delivery(&s), s),
+                Ok(None) => (Delivery::Unknown, "404".to_owned()),
+                Err(e) if out.is_empty() => return Err(e),
+                Err(_) => break,
+            };
+            out.push(Report {
+                id: id.clone(),
+                state,
+                code,
+            });
+        }
+        Ok(out)
     }
 }
 

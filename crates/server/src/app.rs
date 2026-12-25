@@ -320,11 +320,22 @@ const OUTBOX_JOB: JobDecl = JobDecl {
     lane: Lane::Network,
 };
 
+/// Asks every minute what became of the text messages a provider took (each
+/// message on its own, slower turn). Declared only with a provider that can
+/// tell. In the `heavy` lane: a phone that does not answer must not hold up
+/// the outbox.
+const DELIVERY_JOB: JobDecl = JobDecl {
+    name: "outbox.delivery",
+    command: "outbox.delivery",
+    every: Duration::from_secs(60),
+    perms: &["outbox:system"],
+    lane: Lane::Heavy,
+};
+
 /// Settles or expires payment intents open for more than 15 minutes, every
 /// minute. Declared only with a payment provider. Its lane is `heavy`, not
 /// `network`: a lane runs one job at a time, and a gateway that hangs must
-/// not hold up the outbox (it had a loop of its own before #702); the heavy
-/// lane has no other job yet.
+/// not hold up the outbox (it had a loop of its own before #702).
 const PAYMENT_JOB: JobDecl = JobDecl {
     name: "payment.reconcile",
     command: "payment.reconcile",
@@ -403,6 +414,9 @@ fn kernel_jobs(caps: &Capabilities) -> Vec<(String, JobDecl)> {
     jobs.push((KERNEL.to_owned(), crate::work_rules::JOB));
     if caps.has("messenger") || caps.has("sms") {
         jobs.push((KERNEL.to_owned(), OUTBOX_JOB));
+    }
+    if caps.sms().reporting().next().is_some() {
+        jobs.push((KERNEL.to_owned(), DELIVERY_JOB));
     }
     if caps.payments().is_some() {
         jobs.push((KERNEL.to_owned(), PAYMENT_JOB));
@@ -871,6 +885,7 @@ async fn build_parts(
         pool: pool.clone(),
         tz: config.tz(),
     });
+    commands.register(outbox::AskDue::new(pool.clone(), caps.clone()));
     commands.register(karb_core::payment::Reconcile::new(
         payments.clone(),
         chrono::Duration::minutes(crate::pay::STALE_AFTER_MINUTES),
@@ -1176,6 +1191,11 @@ mod tests {
         assert_eq!(gates.len(), 1);
         assert!(!format!("{caps:?} {:?}", gates[0]).contains("SECRET"));
         assert!(format!("{caps:?}").contains("[\"smsgate\", \"kavenegar\"]"));
+        // Both can say what became of a message, so the site asks them.
+        let asks = |c: &Capabilities| kernel_jobs(c).iter().any(|(_, j)| *j == DELIVERY_JOB);
+        assert!(asks(&caps));
+        let fake = Arc::new(karb_core::capability::FakeSms::default());
+        assert!(!asks(&Capabilities::default().with_sms(fake)));
     }
 
     #[test]

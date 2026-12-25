@@ -325,7 +325,9 @@ async fn a_failure_whose_text_retention_removed_is_not_retryable() {
         .await
         .unwrap();
     assert_eq!(r.outbox_bodies, 1);
-    let list = outbox::failures(&t.state.pool, 10).await.unwrap();
+    let list = outbox::failures(&t.state.pool, t.state.clock.now(), 10)
+        .await
+        .unwrap();
     assert!(!list[0].retryable);
     let owner = login(&t.app, "owner").await;
     let (status, text) = call(
@@ -351,4 +353,45 @@ impl karb_core::clock::Clock for Fixed {
     fn now(&self) -> chrono::DateTime<chrono::Utc> {
         self.0
     }
+}
+
+/// A text the provider took and that did not reach the phone: listed as such,
+/// without the number, not counted as failed, and no reason to call the site
+/// unhealthy.
+#[tokio::test]
+async fn a_text_that_did_not_arrive_is_listed_and_is_no_failure() {
+    let t = setup().await;
+    let owner = login(&t.app, "owner").await;
+    let now = karb_core::clock::to_db(t.state.clock.now());
+    sqlx::query(
+        "INSERT INTO outbox (id, channel, recipient, body, status, attempts, next_at, created_at,
+                             sent_at, provider, provider_id, provider_code, delivery)
+         VALUES ('u1', 'sms', '09121234567', 'متن', 'sent', 1, ?1, ?1, ?1, 'kavenegar', '9', '11',
+                 'undelivered')",
+    )
+    .bind(&now)
+    .execute(&t.state.pool)
+    .await
+    .unwrap();
+    let (status, text) = call(&t.app, "GET", "/v1/outbox/failures", &owner, None).await;
+    assert_eq!(status, StatusCode::OK, "{text}");
+    let v: Value = serde_json::from_str(&text).unwrap();
+    assert_eq!((&v["total"], &v["undelivered"]), (&json!(0), &json!(1)));
+    let f = &v["items"][0];
+    assert_eq!(
+        (&f["undelivered"], &f["retryable"]),
+        (&json!(true), &json!(false))
+    );
+    assert_eq!(f["why"], "kavenegar:11");
+    assert!(
+        !text.contains("09121234567") && !text.contains("متن"),
+        "{text}"
+    );
+    let counts = karb_server::status::outbox_counts(&t.state.pool, t.state.clock.now())
+        .await
+        .unwrap();
+    assert_eq!(
+        (counts.failed, counts.failed_24h, counts.pending),
+        (0, 0, 0)
+    );
 }

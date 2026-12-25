@@ -135,6 +135,14 @@ async fn the_fixture_database_survives_every_later_migration() {
     assert_eq!(count(&pool, "site_page").await, 3);
     assert_eq!(count(&pool, "site_post").await, 2);
     assert_eq!(count(&pool, "outbox").await, 3);
+    // A message sent before the outbox kept its provider claims nothing.
+    let claims: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*) FROM outbox WHERE COALESCE(provider, provider_id, delivery) IS NOT NULL",
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(claims, 0);
     assert_eq!(count(&pool, "ledger_entry").await, 3);
     assert_eq!(count(&pool, "pageview_daily").await, 4);
     // Migration 0015: the v1 theme is now v2 (custom brand, radius 20 px →

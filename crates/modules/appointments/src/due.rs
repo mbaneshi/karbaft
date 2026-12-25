@@ -10,7 +10,7 @@
 //! `appointment.remind`, which go through the same code as the pass, and
 //! `appointment.low_slots`, the owner's alert, every five minutes.
 
-use crate::messages::{location_tz, queue_reminder};
+use crate::messages::{location_tz, queue_reminder, reminder_note};
 use crate::occupancy::db_time;
 use crate::schedule::{self, REMINDED};
 use crate::switches::Effective;
@@ -202,8 +202,10 @@ pub(crate) async fn is_eve(
 /// Queues the day-before reminder of booking `id` and stamps `reminded_at`
 /// in the same transaction, when it is due at `now`: `booked` or `confirmed`,
 /// not yet reminded, still ahead, reminder on, its date tomorrow in its
-/// location's timezone and the reminder hour reached. Returns whether it
-/// was sent. A second call finds `reminded_at` set and sends nothing.
+/// location's timezone and the reminder hour reached. `reminder` keeps the
+/// queued message, or why there is none (the stamp then only says it was
+/// dealt with). Returns whether it was. A second call finds `reminded_at` set
+/// and sends nothing.
 async fn remind_one(
     tx: &mut Tx,
     ctx: &Ctx,
@@ -213,6 +215,11 @@ async fn remind_one(
     version: i64,
 ) -> Result<bool, CommandError> {
     let now_db = db_time(now);
+    // A booking from before numbers were checked can hold none: there is no one
+    // to remind, and stamping it would be refused and stop the whole pass.
+    if data["mobile"].as_str().is_none_or(str::is_empty) {
+        return Ok(false);
+    }
     if !data["status"]
         .as_str()
         .is_some_and(|s| REMINDED.contains(&s))
@@ -235,7 +242,8 @@ async fn remind_one(
     {
         return Ok(false);
     }
-    queue_reminder(tx, ctx, &data).await?;
+    let queued = queue_reminder(tx, ctx, &data).await?;
+    data["reminder"] = reminder_note(queued, false);
     data["reminded_at"] = Value::from(now_db.as_str());
     tx.update(ctx, "booking", id, data, version).await?;
     Ok(true)

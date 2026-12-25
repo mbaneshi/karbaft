@@ -29,6 +29,12 @@ export const APPT = bilingual({
 	noProviders: 'هنوز پزشکی تعریف نشده است.',
 	phone: (m: string) => `موبایل ${m}`,
 	tracking: (c: string) => `کد پیگیری ${c}`,
+	/** What became of the reminder text, by `message.stage`. */
+	reminder: { queued: 'در صف ارسال', failed: 'فرستاده نشد', sent: 'فرستاده شد', delivered: 'به گوشی رسید', undelivered: 'به گوشی نرسید', unknown: 'معلوم نشد رسید یا نه' } as Record<string, string>,
+	/** Why no reminder text was written, by `reason`. */
+	noReminder: { no_texts: 'فرستاده نشد؛ این سایت پیامک نمی‌فرستد' } as Record<string, string>,
+	reminderOf: (said: string) => `یادآوری: ${said}`,
+	approvalOf: (said: string) => `پیامک تأیید، به‌جای یادآوری: ${said}`,
 	statusFailed: 'وضعیت نوبت عوض نشد:',
 	statusDone: 'وضعیت نوبت عوض شد.',
 	retry: 'دوباره',

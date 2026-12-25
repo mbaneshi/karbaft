@@ -8,8 +8,8 @@ use chrono::{DateTime, NaiveDate, Utc};
 use chrono_tz::Tz;
 use karb_core::sdk::jalali::{day_label, persian_digits};
 use karb_core::sdk::{
-    CommandError, Ctx, Lang, SqliteConnection, Tx, Value, anyhow, base_lang_in, messages_go_out,
-    notify, outbox, portuguese, sqlx,
+    CommandError, Ctx, Lang, SqliteConnection, Tx, Value, anyhow, base_lang_in, json,
+    messages_go_out, notify, outbox, portuguese, sqlx,
 };
 
 /// «نوبت شما ثبت شد: …» and, with a cancel URL, the link on its own line.
@@ -212,14 +212,31 @@ pub(crate) async fn facts(conn: &mut SqliteConnection, b: &Value) -> Result<Fact
     })
 }
 
-async fn to_patient(tx: &mut Tx, ctx: &Ctx, f: &Facts, body: &str) -> Result<(), CommandError> {
+/// Queues `body` for the patient and returns its outbox id; none when the
+/// site has no way to send a text (or an old booking holds no number).
+async fn to_patient(
+    tx: &mut Tx,
+    ctx: &Ctx,
+    f: &Facts,
+    body: &str,
+) -> Result<Option<String>, CommandError> {
     if f.mobile.is_empty() || !messages_go_out(tx.conn()).await? {
-        return Ok(());
+        return Ok(None);
     }
     outbox::enqueue(tx.conn(), ctx, "sms", &f.mobile, body)
         .await
-        .map_err(other)?;
-    Ok(())
+        .map(Some)
+        .map_err(other)
+}
+
+/// A booking's `reminder`: the message that is its reminder (with `reason`
+/// `approval` when the approval message stood for it), or why there is none.
+pub(crate) fn reminder_note(queued: Option<String>, approval: bool) -> Value {
+    match queued {
+        Some(id) if approval => json!({ "outbox_id": id, "reason": "approval" }),
+        Some(id) => json!({ "outbox_id": id }),
+        None => json!({ "reason": "no_texts" }),
+    }
 }
 
 async fn to_owner(tx: &mut Tx, ctx: &Ctx, f: &Facts, text: &str) -> Result<(), CommandError> {
@@ -318,7 +335,7 @@ pub(crate) async fn queue_approved(
     tx: &mut Tx,
     ctx: &Ctx,
     booking: &Value,
-) -> Result<(), CommandError> {
+) -> Result<Option<String>, CommandError> {
     let f = facts(tx.conn(), booking).await?;
     let body = crate::approve::approval_text(tx.conn(), booking).await?;
     to_patient(tx, ctx, &f, &body).await
@@ -329,7 +346,7 @@ pub(crate) async fn queue_reminder(
     tx: &mut Tx,
     ctx: &Ctx,
     booking: &Value,
-) -> Result<(), CommandError> {
+) -> Result<Option<String>, CommandError> {
     let f = facts(tx.conn(), booking).await?;
     let body = if f.pt {
         pt::reminder(&f)
