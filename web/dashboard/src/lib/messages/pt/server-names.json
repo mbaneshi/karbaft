@@ -900,7 +900,7 @@
 	"مثل رنگ یا حافظه.": "Como a cor ou a memória.",
 	"مثلاً 09:00، مضرب ۵ دقیقه.": "Por exemplo 09:00, um múltiplo de 5 minutos.",
 	"مثلاً 13:30.": "Por exemplo 13:30.",
-	"مثلاً Asia/Tehran": "Por exemplo Asia/Tehran",
+	"مثلاً Asia/Tehran؛ خالی: منطقهٔ زمانی سایت": "Por exemplo, Europe/Lisbon; vazio: o fuso horário do site",
 	"مثلاً https://dental.example.ir": "Por exemplo https://dental.example.ir",
 	"مثلاً https://example.ir؛ خالی: پیام دارای پیوند تأیید نمی‌شود.": "Por exemplo https://example.ir; vazio: uma mensagem com uma ligação não é aprovada.",
 	"مثلاً osm:node/123 یا نشانی صفحه": "Por exemplo osm:node/123 ou o endereço de uma página",
