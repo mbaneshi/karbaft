@@ -330,6 +330,7 @@ async fn refunds_the_payment_with_an_idempotency_key() {
         let c = calls.iter().find(|c| c.path == "POST /v1/refunds").unwrap();
         assert_eq!(c.form["payment_intent"], "pi_1");
         assert_eq!(c.form["amount"], "1000");
+        assert_eq!(c.form["metadata[karb_track]"], "cs_paid");
         assert!(c.idem.starts_with("karb-"));
     }
     p.refund("cs_paid", &eur(1000), "ref-key-1").await.unwrap();
@@ -447,7 +448,7 @@ async fn maps_checkout_events_after_a_good_signature() {
             "{k}"
         );
     }
-    for k in ["refund.updated", "charge.refunded", "customer.created"] {
+    for k in ["charge.refunded", "customer.created"] {
         assert!(
             matches!(at(k, json!({"id":"re_1"})).unwrap(), PaymentEvent::Ignored),
             "{k}"
@@ -529,5 +530,55 @@ async fn without_a_webhook_secret_events_are_unsupported() {
     assert!(matches!(
         p.parse_event(&[], b"{}"),
         Err(PaymentError::Unsupported(_))
+    ));
+}
+
+#[tokio::test]
+async fn a_refund_event_is_never_silently_dropped() {
+    let (p, _, _, hook) = client().await;
+    let at = |kind: &str, obj: Value| {
+        let body = event(kind, obj, false);
+        let h = hdr(format!("t={NOW},v1={}", sign(&hook, NOW, &body)));
+        p.parse_event_at(&h, &body, NOW)
+    };
+    let refund = |status: &str, meta: Value| {
+        json!({"id":"re_1","status":status,"amount":1000,"currency":"eur",
+               "payment_intent":"pi_1","metadata":meta})
+    };
+    let ours = json!({"karb_track":"cs_paid"});
+    for k in ["refund.created", "refund.updated"] {
+        match at(k, refund("succeeded", ours.clone())).unwrap() {
+            PaymentEvent::Refunded { track_id, amount } => {
+                assert_eq!(track_id, "cs_paid");
+                assert_eq!(amount, eur(1000));
+            }
+            other => panic!("{other:?}"),
+        }
+        assert!(matches!(
+            at(k, refund("pending", ours.clone())).unwrap(),
+            PaymentEvent::Ignored
+        ));
+        for bad in ["failed", "canceled"] {
+            assert!(
+                matches!(
+                    at(k, refund(bad, ours.clone())),
+                    Err(PaymentError::Rejected(_))
+                ),
+                "{bad}"
+            );
+        }
+        // A refund made elsewhere (the dashboard) has no marker: loud, not dropped.
+        assert!(matches!(
+            at(k, refund("succeeded", json!({}))),
+            Err(PaymentError::Rejected(_))
+        ));
+        assert!(matches!(
+            at(k, refund("succeeded", json!({"karb_track":"pi_1"}))),
+            Err(PaymentError::Rejected(_))
+        ));
+    }
+    assert!(matches!(
+        at("refund.failed", refund("failed", ours)),
+        Err(PaymentError::Rejected(_))
     ));
 }

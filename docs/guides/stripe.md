@@ -26,7 +26,7 @@ site uses another provider.
 | `request_money` (EUR, AED, USD) | creates a Checkout Session; the track id is the session id; `success_url` is the callback with `session_id={CHECKOUT_SESSION_ID}` |
 | `inquire`, `verify`, `verify_money` | reads the session; only `payment_status = paid` is paid |
 | `refund` | refunds the session's payment intent (full or partial), with an idempotency key |
-| `parse_event` | checks `Stripe-Signature` (300 s tolerance), then maps `checkout.session.completed` (when paid), `async_payment_succeeded`, `async_payment_failed`, `expired` |
+| `parse_event` | checks `Stripe-Signature` (300 s tolerance), then maps `checkout.session.completed` (when paid), `async_payment_succeeded`, `async_payment_failed`, `expired`, and the refund events |
 
 Rial (`request`) is `Unsupported`. A test-mode site refuses live-mode events and the reverse.
 
@@ -34,10 +34,12 @@ Rial (`request`) is `Unsupported`. A test-mode site refuses live-mode events and
 
 - Config block and registration: the `[[payments]]` entry for this provider and its
   key files are a core change (issue 1364), held with the other config wiring.
-- Refund events (`refund.updated`, `charge.refunded`) answer `Ignored`: they carry the
-  payment intent, not the session id, and `parse_event` cannot call the API. The
-  result of our own `refund` call is authoritative. Mapping them needs a stored link
-  from payment intent to session in core.
+- Refund events carry the payment intent, not the session id. Every refund we start is
+  marked with the session id (`metadata[karb_track]`), and `refund.created` /
+  `refund.updated` read it back: succeeded is `Refunded`, pending is `Ignored`, failed or
+  cancelled is an error. A refund that was not started here (made in the Stripe
+  dashboard) has no marker and is an error too: it is never dropped silently, because
+  a missed refund is a money error. `charge.refunded` repeats the same fact and is `Ignored`.
 - Multibanco and MB WAY through Stripe: `checkout.session.completed` means a voucher was
   issued, not paid; the adapter waits for `async_payment_succeeded`. The order of events
   is unconfirmed until a test account is read.

@@ -16,11 +16,13 @@
 //! - `parse_event`: checks the `Stripe-Signature` header (HMAC-SHA256 over
 //!   `timestamp.body`, 300 seconds tolerance) and maps the Checkout events.
 //!
-//! Not mapped, on purpose: refund events (`refund.updated`, `charge.refunded`) answer
-//! `Ignored`, because they carry the payment intent and not the session id, and
-//! `parse_event` cannot call the API. The result of our own `refund` call is
-//! authoritative. Mapping them needs a stored link from payment intent to session
-//! in core.
+//! Refund events carry the payment intent, not the session id, and `parse_event`
+//! cannot call the API. So every refund we start is marked with `metadata[karb_track]`
+//! (the session id), and `refund.created` / `refund.updated` read it back: a refund that
+//! succeeded is `Refunded`, a pending one is `Ignored` (its next update decides), a
+//! failed or cancelled one is an error, and so is a refund that did NOT start here
+//! (for example one made in the dashboard): it has no marker, and a refund that is
+//! silently dropped would be a money error. `charge.refunded` repeats the same fact and is `Ignored`.
 //!
 //! **Unconfirmed until a test account is read:** the pinned API version (the caller
 //! supplies it and creates the webhook endpoint with the same one), and the
@@ -224,9 +226,38 @@ impl Stripe {
             "checkout.session.async_payment_failed" | "checkout.session.expired" => {
                 Ok(PaymentEvent::Failed { track_id: track()? })
             }
+            "refund.created" | "refund.updated" => refund_event(obj),
+            "refund.failed" => Err(PaymentError::Rejected("stripe: a refund failed".into())),
             _ => Ok(PaymentEvent::Ignored),
         }
     }
+}
+
+/// A refund we started carries the session id in `metadata.karb_track`.
+fn refund_event(obj: &Value) -> Result<PaymentEvent, PaymentError> {
+    match obj["status"].as_str() {
+        Some("pending" | "requires_action") => return Ok(PaymentEvent::Ignored),
+        Some("succeeded") => {}
+        _ => {
+            return Err(PaymentError::Rejected(
+                "stripe: a refund failed or was cancelled".into(),
+            ));
+        }
+    }
+    let track_id = obj["metadata"]["karb_track"]
+        .as_str()
+        .filter(|s| valid_session_id(s))
+        .map(str::to_owned)
+        .ok_or_else(|| {
+            PaymentError::Rejected("stripe: a refund that was not started here".into())
+        })?;
+    let amount = obj["amount"]
+        .as_i64()
+        .filter(|n| *n > 0)
+        .zip(obj["currency"].as_str().and_then(|c| c.parse().ok()))
+        .map(|(n, c)| Money::new(n, c))
+        .ok_or_else(|| PaymentError::Other(anyhow::anyhow!("stripe: refund has no amount")))?;
+    Ok(PaymentEvent::Refunded { track_id, amount })
 }
 
 fn paid(obj: &Value, track_id: String) -> Result<PaymentEvent, PaymentError> {
@@ -480,6 +511,7 @@ impl PaymentProvider for Stripe {
         let form = [
             ("payment_intent", pi),
             ("amount", amount.minor_units.to_string()),
+            ("metadata[karb_track]", track_id.to_owned()),
         ];
         let v = self
             .send(
