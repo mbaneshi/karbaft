@@ -1711,7 +1711,7 @@ cmd_upgrade_release() {
 	prev=$(current_version "$site")
 	[[ -n $prev ]] || refuse "$site is not provisioned"
 	cur=${prev##*/}
-	[[ $cur =~ ^karb-(v[0-9]{1,4}\.[0-9]{1,4}\.[0-9]{1,4})(-f\.[a-z0-9][a-z0-9.]{0,63})?$ ]] ||
+	[[ $cur =~ ^karb-(v[0-9]{1,4}\.[0-9]{1,4}\.[0-9]{1,4})(-f\.[a-z0-9][a-z0-9.]{0,127})?$ ]] ||
 		refuse "$site runs '$cur', not a vX.Y.Z release"
 	cur_v=${BASH_REMATCH[1]} suffix=${BASH_REMATCH[2]}
 	(($(vnum "$v") >= $(vnum "$cur_v"))) || refuse "$v is older than the running $cur_v (going back is karb-ctl rollback)"
