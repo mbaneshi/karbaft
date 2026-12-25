@@ -408,31 +408,32 @@ async fn a_put_changes_no_order_s_state_lines_or_amounts() {
     assert_eq!(status, StatusCode::OK, "{body}");
 }
 
-/// A file of the owner's chat is not among a colleague's files.
+/// A picture sent to a chat by a direct call is put in the sender's own chat
+/// by the server, and is not among a colleague's files.
 #[tokio::test]
-async fn a_chat_file_is_not_a_colleague_s_to_read() {
+async fn a_chat_picture_is_not_a_colleague_s_to_read() {
     let t = site().await;
-    signed_in(&t, "admin").await;
+    let owner = signed_in(&t, "admin").await;
     let owner_id: String = sqlx::query_scalar("SELECT id FROM users WHERE username = 'admin'")
         .fetch_one(&t.state.pool)
         .await
         .unwrap();
-    let ctx = karb_core::ctx::Ctx::system(karb_core::auth::Actor::system());
-    let id = t
-        .state
-        .files
-        .storage
-        .put_small(
-            &ctx,
-            &format!("chat:{owner_id}"),
-            karb_core::storage::Kind::File,
-            "note.png",
-            "image/png",
-            b"x".to_vec(),
-        )
+    let req = Request::post("/v1/storage/small?filename=note.png&subject=chat")
+        .header(header::CONTENT_TYPE, "application/octet-stream")
+        .header(header::COOKIE, &owner)
+        .body(Body::from("x"))
+        .unwrap();
+    let res = t.app.clone().oneshot(req).await.unwrap();
+    assert_eq!(res.status(), StatusCode::CREATED);
+    let bytes = res.into_body().collect().await.unwrap().to_bytes();
+    let file: Value = serde_json::from_slice(&bytes).unwrap();
+    let id = file["id"].as_str().unwrap().to_owned();
+    let subject: String = sqlx::query_scalar("SELECT subject_id FROM storage_object WHERE id = ?")
+        .bind(&id)
+        .fetch_one(&t.state.pool)
         .await
-        .unwrap()
-        .id;
+        .unwrap();
+    assert_eq!(subject, format!("chat:{owner_id}"));
     for role in ["secretary", "writer", "orders"] {
         let cookie = signed_in(&t, role).await;
         let (_, list) = send(&t, "GET", "/v1/storage/files", &cookie, Value::Null).await;
