@@ -351,7 +351,7 @@
 			<NumberField id="out-cap" label={CRM.dailyCap} min={1} max={1000} bind:value={form.daily_cap as number | null} />
 			<NumberField id="out-qf" label={CRM.quietFrom} min={0} max={23} bind:value={form.quiet_from_hour as number | null} />
 			<NumberField id="out-qt" label={CRM.quietTo} min={0} max={23} bind:value={form.quiet_to_hour as number | null} />
-			<TextField id="out-tz" label={CRM.timezone} bind:value={form.timezone} dir="ltr" />
+			<TextField id="out-tz" label={CRM.timezone} hint={CRM.timezoneHint} bind:value={form.timezone} dir="ltr" />
 			<NumberField id="out-recontact" label={CRM.recontactDays} min={0} max={365} bind:value={form.recontact_days as number | null} />
 			<TextField id="out-optout" label={CRM.optoutLine} bind:value={form.optout_line} />
 			<Checkbox id="out-pulse" label={CRM.pulseEnabled} bind:checked={form.pulse_enabled} />

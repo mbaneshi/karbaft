@@ -222,6 +222,11 @@ impl TestSite {
             .expect("event log read")
     }
 
+    /// The site's own time zone, as its config would set it at start.
+    pub async fn set_zone(&self, zone: chrono_tz::Tz) {
+        crate::settings::store_zone(&self.pool, zone).await.unwrap();
+    }
+
     /// The database, for reads the helpers above do not cover.
     pub fn pool(&self) -> &SqlitePool {
         &self.pool

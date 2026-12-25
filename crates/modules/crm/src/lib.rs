@@ -10,7 +10,7 @@
 
 use karb_core::sdk::{
     Autonomy, Command, CommandError, Ctx, Db, Entity, FieldErrors, JobDecl, Lane, Module,
-    ModuleBuilder, SqliteConnection, Value, anyhow, async_trait, json, sqlx,
+    ModuleBuilder, SqliteConnection, Value, anyhow, async_trait, json, sqlx, zone_in,
 };
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -935,8 +935,9 @@ pub struct OutreachSettings {
     #[serde(default = "default_quiet_to")]
     #[schemars(range(min = 0, max = 23), extend("x-label" = "پایان ساعت سکوت"))]
     pub quiet_to_hour: u8,
-    #[serde(default = "default_timezone")]
-    #[schemars(length(min = 1, max = 64), extend("x-label" = "منطقهٔ زمانی", "x-widget" = "text", "x-hint" = "مثلاً Asia/Tehran"))]
+    /// Empty: the site's own zone; [`load_settings`] fills it in.
+    #[serde(default)]
+    #[schemars(length(max = 64), extend("x-label" = "منطقهٔ زمانی", "x-widget" = "text", "x-hint" = "مثلاً Asia/Tehran؛ خالی: منطقهٔ زمانی سایت"))]
     pub timezone: String,
     #[serde(default = "default_recontact_days")]
     #[schemars(range(min = 0, max = 365), extend("x-label" = "فاصلهٔ تماس مجدد (روز)"))]
@@ -989,9 +990,6 @@ fn default_quiet_from() -> u8 {
 fn default_quiet_to() -> u8 {
     9
 }
-fn default_timezone() -> String {
-    "Asia/Tehran".to_owned()
-}
 fn default_recontact_days() -> u32 {
     14
 }
@@ -1005,7 +1003,7 @@ impl Default for OutreachSettings {
             daily_cap: default_daily_cap(),
             quiet_from_hour: default_quiet_from(),
             quiet_to_hour: default_quiet_to(),
-            timezone: default_timezone(),
+            timezone: String::new(),
             recontact_days: default_recontact_days(),
             link_base: String::new(),
             pulse_enabled: false,
@@ -1047,6 +1045,7 @@ impl Entity for OutreachSettings {
     fn check(data: &Value) -> Vec<(String, String)> {
         let mut out = vec![];
         if let Some(tz) = data["timezone"].as_str()
+            && !tz.is_empty()
             && tz.parse::<chrono_tz::Tz>().is_err()
         {
             out.push(("/timezone".to_owned(), "timezone".to_owned()));
@@ -1100,10 +1099,10 @@ impl Entity for OutreachSettings {
     }
 }
 
-/// The settings row, or the defaults while none has been saved. Read it in
-/// the same transaction as the decision it governs.
-pub async fn load_settings(
-    conn: &mut karb_core::sdk::sqlx::SqliteConnection,
+/// The settings row as saved, or the defaults while none has been: an empty
+/// time zone stays empty. Only for writing the row back.
+pub(crate) async fn stored_settings(
+    conn: &mut SqliteConnection,
 ) -> Result<OutreachSettings, CommandError> {
     let row: Option<(String,)> =
         sqlx::query_as("SELECT data FROM crm_crm_outreach_settings LIMIT 1")
@@ -1114,6 +1113,17 @@ pub async fn load_settings(
         Some((d,)) => Ok(serde_json::from_str(&d).map_err(anyhow::Error::from)?),
         None => Ok(OutreachSettings::default()),
     }
+}
+
+/// The settings in force: [`stored_settings`] with the site's time zone where
+/// the row has none. Read it in the same transaction as the decision it
+/// governs.
+pub async fn load_settings(conn: &mut SqliteConnection) -> Result<OutreachSettings, CommandError> {
+    let mut settings = stored_settings(conn).await?;
+    if settings.timezone.is_empty() {
+        settings.timezone = zone_in(conn).await?.name().to_owned();
+    }
+    Ok(settings)
 }
 
 /// A demo address a visitor may be sent to: `https://`, a host with at least
