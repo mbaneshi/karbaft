@@ -1,5 +1,6 @@
 import { bilingual } from '$lib/i18n';
 import { KIT_DATA as EN_KIT_DATA } from './en/kit-data';
+import { KIT_DATA as PT_KIT_DATA } from './pt/kit-data';
 
 /** Copy for the dashboard kit's data components (W2-B2, issue #87). */
 export const KIT_DATA = bilingual({
@@ -88,4 +89,4 @@ export const KIT_DATA = bilingual({
 	events: { created: 'ساخته شد', updated: 'ویرایش شد', deleted: 'حذف شد' },
 	noHistory: 'این ردیف هنوز تاریخچه‌ای ندارد.',
 	historyOf: 'تاریخچهٔ ردیف'
-} as const, EN_KIT_DATA);
+} as const, EN_KIT_DATA, PT_KIT_DATA);

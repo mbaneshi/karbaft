@@ -1,5 +1,6 @@
 import { bilingual } from '$lib/i18n';
 import { PATTERNS as EN_PATTERNS } from './en/patterns';
+import { PATTERNS as PT_PATTERNS } from './pt/patterns';
 
 /** Copy for the catalog patterns (list → detail, entity form; issue #89, FD-27). */
 export const PATTERNS = bilingual({
@@ -35,4 +36,4 @@ export const PATTERNS = bilingual({
 	discardText: 'اگر فرم را ببندید، آنچه نوشته‌اید از بین می‌رود.',
 	keepEditing: 'ادامهٔ ویرایش',
 	discard: 'بستن بدون ذخیره'
-}, EN_PATTERNS);
+}, EN_PATTERNS, PT_PATTERNS);

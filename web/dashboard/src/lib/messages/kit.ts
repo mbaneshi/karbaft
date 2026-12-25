@@ -1,5 +1,6 @@
 import { bilingual } from '$lib/i18n';
 import { KIT as EN_KIT } from './en/kit';
+import { KIT as PT_KIT } from './pt/kit';
 
 /** Copy for the dashboard kit and frame (W1-B). */
 export const KIT = bilingual({
@@ -47,4 +48,4 @@ export const KIT = bilingual({
 	treeView: 'درخت',
 	compareView: 'کنار هم',
 	footer: 'ساخته‌شده با karb، نرم‌افزار آزاد'
-} as const, EN_KIT);
+} as const, EN_KIT, PT_KIT);

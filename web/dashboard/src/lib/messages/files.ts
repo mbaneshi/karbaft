@@ -1,5 +1,6 @@
 import { bilingual, LOCALE, NUMBER_TAG, resolve } from '$lib/i18n';
 import { FILES as EN_FILES, PROBLEMS as EN_PROBLEMS, TYPE_NAMES as EN_TYPE_NAMES, FAMILY as EN_FAMILY, UNITS as EN_UNITS } from './en/files';
+import { FILES as PT_FILES, PROBLEMS as PT_PROBLEMS, TYPE_NAMES as PT_TYPE_NAMES, FAMILY as PT_FAMILY, UNITS as PT_UNITS } from './pt/files';
 
 /** Copy for the Files screen (#90). */
 export const FILES = bilingual({
@@ -58,7 +59,7 @@ export const FILES = bilingual({
 	} as Record<string, string>,
 	more: 'بیشتر',
 	uploadFailed: 'بارگذاری کامل نشد. دوباره امتحان کنید.'
-}, EN_FILES);
+}, EN_FILES, PT_FILES);
 
 /** Plain Persian names for common file types. */
 const TYPE_NAMES: Record<string, string> = bilingual({
@@ -86,9 +87,9 @@ const TYPE_NAMES: Record<string, string> = bilingual({
 	'application/vnd.ms-powerpoint': 'ارائهٔ PowerPoint',
 	'application/vnd.openxmlformats-officedocument.presentationml.presentation': 'ارائهٔ PowerPoint',
 	'application/octet-stream': 'فایل'
-}, EN_TYPE_NAMES);
+}, EN_TYPE_NAMES, PT_TYPE_NAMES);
 
-const FAMILY: Record<string, string> = bilingual({ image: 'تصویر', video: 'ویدیو', audio: 'صدا', text: 'متن' }, EN_FAMILY);
+const FAMILY: Record<string, string> = bilingual({ image: 'تصویر', video: 'ویدیو', audio: 'صدا', text: 'متن' }, EN_FAMILY, PT_FAMILY);
 
 /** A content type in plain words: «image/png» → «تصویر PNG», «video/mp4» → «ویدیو MP4». */
 export function typeName(contentType: string): string {
@@ -112,9 +113,9 @@ export const PROBLEMS: Record<string, string> = bilingual({
 	'storage.not_found': 'فایل پیدا نشد.',
 	'storage.link_gone': 'پیوند منقضی شده یا سقف دانلودش پر شده است.',
 	'storage.unavailable': 'فضای ذخیره‌سازی در دسترس نیست؛ کمی بعد دوباره امتحان کنید.'
-}, EN_PROBLEMS);
+}, EN_PROBLEMS, PT_PROBLEMS);
 
-const UNITS = bilingual(['بایت', 'کیلوبایت', 'مگابایت', 'گیگابایت', 'ترابایت'], EN_UNITS);
+const UNITS = bilingual(['بایت', 'کیلوبایت', 'مگابایت', 'گیگابایت', 'ترابایت'], EN_UNITS, PT_UNITS);
 
 /** A byte count in Persian digits, e.g. «۱٫۵ مگابایت». */
 export function bytes(n: number): string {
