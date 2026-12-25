@@ -26,8 +26,8 @@
 use crate::attributes::fold;
 use crate::cart::{self, Problem};
 use karb_core::sdk::{
-    ActorKind, CommandError, Ctx, Entity, FieldErrors, SqliteConnection, Value, anyhow, jalali,
-    json, normalize_ir_mobile, notify, sqlx,
+    ActorKind, CommandError, Ctx, Currency, Entity, FieldErrors, SqliteConnection, Value, anyhow,
+    currency_in, jalali, json, normalize_ir_mobile, notify, sqlx,
 };
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -150,6 +150,16 @@ pub(crate) const SETUP: &str = "
             THEN RAISE(ABORT, 'field.locked:payment_state')
             ELSE RAISE(ABORT, 'shop_order.guard')
         END;
+    END;
+    -- The currency an order was placed in never changes (ADR 0003: an amount is
+    -- stored next to its currency; an order without the field is rial).
+    CREATE TRIGGER IF NOT EXISTS shop_shop_order_guard_currency
+    BEFORE UPDATE OF data ON shop_shop_order
+    WHEN json_extract(OLD.data, '$.number') > 0
+        AND coalesce(json_extract(NEW.data, '$.currency'), '')
+            IS NOT coalesce(json_extract(OLD.data, '$.currency'), '')
+    BEGIN
+        SELECT RAISE(ABORT, 'field.locked:currency');
     END;
     -- Its earlier names; the guard above is in place before they go.
     DROP TRIGGER IF EXISTS shop_shop_order_guard_2;
@@ -299,6 +309,12 @@ pub struct Order {
     #[serde(default, skip_serializing_if = "String::is_empty")]
     #[schemars(length(max = 40), extend("x-label" = "کد رهگیری مرسوله", "x-widget" = "text"))]
     pub tracking_code: String,
+    /// The currency the amounts are in, as a code (`EUR`): written when the
+    /// order is placed, from the site's currency; absent means rial. Every
+    /// `*_rial` amount of the order is minor units of it.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    #[schemars(length(max = 3), extend("x-label" = "ارز", "x-hidden" = true))]
+    pub currency: String,
     /// The order has been marked sent: stepping back from delivered goes there.
     #[serde(default)]
     #[schemars(extend("x-label" = "فرستاده شده", "x-hidden" = true))]
@@ -542,6 +558,7 @@ impl Entity for Order {
             || !order.lines.is_empty()
             || !order.returned_on.is_empty()
             || (order.items_rial, order.delivery_rial, order.total_rial) != (0, 0, 0)
+            || !order.currency.is_empty()
         {
             return Err(refuse(&[("state", "computed")]));
         }
@@ -649,6 +666,10 @@ impl Entity for Order {
             });
         }
         order.items_rial = items_rial;
+        order.currency = match currency_in(tx).await? {
+            Currency::IRR => String::new(),
+            other => other.code().to_owned(),
+        };
         let delivery_id = delivery.id;
         order.delivery_name = delivery.name;
         order.delivery_rial = delivery.price_rial;

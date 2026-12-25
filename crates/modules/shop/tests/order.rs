@@ -180,6 +180,7 @@ async fn an_order_takes_every_price_from_the_catalogue() {
     // What a visitor may not set is dropped, whatever the form says.
     for (field, value) in [
         ("total_rial", json!(1)),
+        ("currency", json!("EUR")),
         ("items_rial", json!(1)),
         ("delivery_rial", json!(0)),
         ("state", json!("delivered")),
@@ -1516,4 +1517,32 @@ async fn a_card_payment_is_claimed_only_once_the_order_is_confirmed() {
     let confirm = json!({"id": id, "state": "confirmed"});
     act(&st, "shop_order.set_state", confirm).await.unwrap();
     claim(&st, &page, "4321").await.unwrap();
+}
+
+/// The site's currency, as a start on a new database would have stored it.
+async fn site_in(st: &Store, code: &str) {
+    sqlx::query(r#"INSERT INTO settings ("group", value, version) VALUES ('currency', ?, 1)"#)
+        .bind(format!("{{\"code\":\"{code}\"}}"))
+        .execute(st.s.pool())
+        .await
+        .unwrap();
+}
+
+#[tokio::test]
+async fn an_order_of_a_rial_site_carries_no_currency_field() {
+    let st = store().await;
+    let (id, _) = placed(&st).await;
+    assert!(data(&st, &id).await.get("currency").is_none());
+}
+
+#[tokio::test]
+async fn an_order_carries_the_currency_it_was_placed_in_and_a_buyer_cannot_set_it() {
+    let st = store().await;
+    site_in(&st, "EUR").await;
+    let (id, _) = placed(&st).await;
+    assert_eq!(data(&st, &id).await["currency"], "EUR");
+    // A buyer's own value is refused, not copied.
+    let mut posted = order(&st, &token());
+    posted["currency"] = json!("IRR");
+    assert!(intake(&st, posted).await.is_err());
 }
