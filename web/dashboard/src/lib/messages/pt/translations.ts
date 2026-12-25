@@ -4,8 +4,8 @@ export const TRANSLATIONS = {
 	intro:
 		'Veja o texto de cada página ao lado da sua tradução e escreva-a. As traduções ficam em rascunho, ocultas aos visitantes, até as publicar. Traduzir nunca altera o texto original do site.',
 	noLanguage: 'Ainda não há um segundo idioma ativado no site.',
-	noLanguageText: 'Ative o árabe ou o inglês no ecrã "Idiomas"; depois escreva aqui as traduções.',
-	toLanguages: 'Ir para "Idiomas"',
+	noLanguageText: 'Ative o árabe ou o inglês no ecrã «Idiomas»; depois escreva aqui as traduções.',
+	toLanguages: 'Ir para «Idiomas»',
 	languages: 'Idioma',
 	targets: 'Partes do site',
 	siteName: 'Nome e slogan do site',
@@ -27,8 +27,8 @@ export const TRANSLATIONS = {
 			: `${n} traduções antigas cujo texto de origem mudou ou foi removido; não são mostradas.`,
 	fields: {
 		title: 'Título',
-		block: (id: string, prop: string) => `Bloco "${id}" — ${prop}`,
-		item: (id: string, list: string, prop: string) => `Bloco "${id}" — ${list}, ${prop}`,
+		block: (id: string, prop: string) => `Bloco «${id}» — ${prop}`,
+		item: (id: string, list: string, prop: string) => `Bloco «${id}» — ${list}, ${prop}`,
 		other: (p: string) => (p === 'body' ? 'Texto' : p)
 	},
 	empty: 'Esta parte não tem texto para traduzir.',

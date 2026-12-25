@@ -6,7 +6,7 @@ export const LOGIN = {
 	codeUnavailable: 'Este site ainda não pode enviar códigos. Inicie sessão com o nome de utilizador e a palavra-passe.',
 	tabsLabel: 'Método de início de sessão',
 	phone: 'Número de telemóvel',
-	phoneHint: 'De outro país: com o indicativo, por exemplo +351 912 345 678',
+	phoneHint: 'De outro país: com o indicativo, por exemplo +34 612 345 678',
 	badPhone: 'Esse número de telemóvel não é válido aqui. Verifique-o e, se for de outro país, escreva-o com o indicativo.',
 	sendCode: 'Enviar código',
 	codeSent: 'Se este número tiver uma conta, foi enviado um código de início de sessão por SMS (e para a sua aplicação de mensagens, se a tiver associado).',

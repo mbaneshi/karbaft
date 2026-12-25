@@ -1,3 +1,5 @@
+import { LOCALE } from './i18n';
+
 /**
  * English for the names the program serves in Persian: record types, fields,
  * choices, settings groups, views and help lines. It is applied to the
@@ -101,12 +103,15 @@ function siteLanguage(ask: () => Promise<{ language?: string }>): Promise<string
 }
 
 /**
- * `data` read from `path`, in English. The dictionary is fetched only when this
+ * `data` read from `path`, in English (or Portuguese, with English where a name is missing). The dictionary is fetched only when this
  * runs. A Persian site keeps its Persian samples, and so does a site whose
  * language is not known.
  */
 export async function named<T>(path: string, data: T, info: () => Promise<{ language?: string }>): Promise<T> {
 	if (!DEFINITIONS.includes(path)) return data;
 	const [names, language] = await Promise.all([import('$lib/messages/en/server-names.json'), siteLanguage(info)]);
-	return inEnglish(data, names.default, language !== undefined && language !== 'fa');
+	// Portuguese lays its own names over the English ones: a name it lacks shows in English, never Persian.
+	const dictionary =
+		LOCALE === 'pt' ? { ...names.default, ...(await import('$lib/messages/pt/server-names.json')).default } : names.default;
+	return inEnglish(data, dictionary, language !== undefined && language !== 'fa');
 }

@@ -4,7 +4,7 @@ export const HOME = {
 	acceptNamed: (site: string) => `Aceitar ${site}`,
 	siteRequest: 'Pedido de site, à espera do seu sim',
 	acceptTitle: 'Construir este site?',
-	acceptText: (site: string) => `Ao aceitar, começa a construção de “${site}” no servidor e o proprietário do negócio recebe por SMS a ligação de acesso.`,
+	acceptText: (site: string) => `Ao aceitar, começa a construção de «${site}» no servidor e o proprietário do negócio recebe por SMS a ligação de acesso.`,
 	acceptConfirm: 'Aceitar e construir',
 	cancel: 'Cancelar',
 	intro: 'O que aguarda a sua decisão, os servidores e os sites, os pedidos em curso e a carteira, de relance.',

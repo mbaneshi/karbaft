@@ -2,7 +2,7 @@ export const LANGUAGES = {
 	nav: 'Idiomas',
 	title: 'Idiomas do site',
 	intro:
-		'Escolha os outros idiomas em que o seu site é oferecido. Depois de ativar um idioma, escreva as traduções no ecrã "Traduções"; uma página abre nesse idioma quando estiver toda traduzida e publicada.',
+		'Escolha os outros idiomas em que o seu site é oferecido. Depois de ativar um idioma, escreva as traduções no ecrã «Traduções»; uma página abre nesse idioma quando estiver toda traduzida e publicada.',
 	base: 'Idioma principal',
 	baseHint: 'O idioma em que escreve o site. Não pode ser alterado aqui.',
 	others: 'Outros idiomas',
