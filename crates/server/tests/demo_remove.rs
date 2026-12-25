@@ -169,6 +169,45 @@ async fn the_showcase_keeps_only_the_licence_catalogue() {
     assert!(out.unmarked && !sample_site::is_sample(dir.path()));
 }
 
+/// A sample deal money was recorded on cannot be deleted: the dry run says
+/// the same as the real run does.
+#[tokio::test]
+async fn a_dry_run_says_what_a_deal_with_a_payment_will_do() {
+    let p = load("showcase");
+    let (state, _dir) = site().await;
+    apply(&state, &p, true).await;
+    let mut deals = vec![];
+    for n in 1..=3 {
+        let deal = demo_id(&state, &format!("demo-opp-{n}")).await;
+        by(
+            &state,
+            ActorKind::Human,
+            "crm.payment.record",
+            "crm_payment:write",
+            json!({"opportunity": deal, "amount_rial": 1_000_000,
+                "paid_on": state.clock.now().date_naive().to_string(),
+                "reference": format!("ref-{n}")}),
+        )
+        .await;
+        deals.push(deal);
+    }
+    let dry = Options {
+        dry_run: true,
+        ..ACCEPT
+    };
+    let (would, said) = remove(&state, &p, dry).await;
+    let (did, lines) = remove(&state, &p, ACCEPT).await;
+    assert!(
+        !lines.iter().any(|l| l.starts_with("! not removed")),
+        "{lines:?}"
+    );
+    assert_eq!(would.removed, did.removed, "{said:?} {lines:?}");
+    assert_eq!(would.kept, did.kept);
+    for deal in deals {
+        assert!(exists(&state, "crm_opportunity", &deal).await);
+    }
+}
+
 /// A visitor's request for a sample product: both stay, both are listed.
 #[cfg(all(
     feature = "licenses",

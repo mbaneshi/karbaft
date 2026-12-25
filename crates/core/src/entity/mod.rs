@@ -228,6 +228,11 @@ fn is_identifier(s: &str) -> bool {
 }
 
 impl EntityDef {
+    /// [`Entity::HELD_BY`]: the module tables whose rows hold one of these.
+    pub fn held_by(&self) -> &'static [(&'static str, &'static str)] {
+        self.held_by
+    }
+
     /// This record type's Definition: the menu keywords of its schema give
     /// its description, icon and group.
     pub fn definition(&self) -> crate::definition::Definition {
