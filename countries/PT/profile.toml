@@ -1,0 +1,39 @@
+# Portugal: the country profile (data only). Read by deploy/karb-provision.
+# Nothing here is a key, a password or a customer detail: those live in the
+# customer file, outside the repository. See countries/README.md.
+
+# Fixed when a site is made, and written into its config before its first start.
+lane = "foreign"
+
+[country]
+code = "PT"
+timezone = "Europe/Lisbon"
+phone_country_code = "351"
+
+# Language, country and currency are three separate settings.
+[language]
+site = "pt-PT"        # the base language of the starter pack
+dashboard = "pt"      # the default language of the dashboard
+
+[money]
+# Documented here, NOT applied by provisioning: stored money is still rial-based
+# in the shop and the plans, and the money change is its own piece of work.
+currency = "EUR"
+
+[legal]
+company_id_label = "NIPC"
+footer_fields = ["legal_name", "company_id", "address", "email"]
+
+[dns]
+# none | routing-only | sender. The script prints the records; it never edits DNS.
+mail = "routing-only"
+
+[providers]
+# Capability -> adapter ids, by preference. Empty on purpose: a provider is
+# switched on by a site's own configuration and key files, and the config blocks
+# for foreign providers are not wired into the program yet.
+payments = []
+card = []
+sms = []
+email = []
+invoicing = []

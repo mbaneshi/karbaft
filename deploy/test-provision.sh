@@ -1,0 +1,182 @@
+#!/usr/bin/env bash
+# Tests deploy/karb-provision in a temporary root, with a stand-in karb-ctl and systemctl. Touches no
+# real unit, port, host or DNS. Run: bash deploy/test-provision.sh
+# With KARB_BIN=/path/to/karb it also runs the real program for the migrate, pack and serve steps
+# (the order that matters: a pack does not apply on a site that already has content).
+set -euo pipefail
+root=$(CDPATH='' cd -- "$(dirname "$0")/.." && pwd)
+prov=$root/deploy/karb-provision
+T=$(mktemp -d)
+# shellcheck disable=SC2329 # run by the trap below
+cleanup() {
+	# Stop any program the stand-in systemctl started (by the pid it wrote), then the folder.
+	for f in "$T"/pid-*; do [[ -f $f ]] && kill "$(cat "$f")" 2>/dev/null || true; done
+	rm -rf "$T"
+}
+trap cleanup EXIT
+
+export KARB_ETC=$T/etc/karb KARB_LIB=$T/lib/karb KARB_STATE=$T/var/lib/private REQUIRE_ROOT=0 STUB=$T
+export KARB_CTL=$T/bin/karb-ctl SYSTEMCTL=$T/bin/systemctl COUNTRIES_DIR=$root/countries
+mkdir -p "$T/bin" "$T/cust" "$T/brand/icons" "$T/pack"
+fail=0
+ok() { echo "ok   $1"; }
+bad() { echo "FAIL $1"; fail=1; }
+check() { local name=$1; shift; if "$@"; then ok "$name"; else bad "$name"; fi; }
+
+# --- the program: the real one when KARB_BIN is set, else a stand-in that keeps the same rules ---
+if [[ -n ${KARB_BIN:-} ]]; then
+	cp "$KARB_BIN" "$T/bin/karb"
+	REAL=1
+else
+	REAL=0
+	cat >"$T/bin/karb" <<'EOF'
+#!/usr/bin/env bash
+set -eu
+cfg=''; for ((i = 1; i <= $#; i++)); do [[ ${!i} == --config ]] && { j=$((i + 1)); cfg=${!j}; }; done
+data=''; [[ -z $cfg ]] || data=$(sed -n 's/^data_dir = "\(.*\)"/\1/p' "$cfg")
+case $1 in
+--version) echo "karb 0.0.0-test" ;;
+migrate) mkdir -p "$data"; echo db >"$data/karb.db"; echo "migrations applied in $data" ;;
+pack) # a pack does not apply on a site that already has content
+	[[ ! -e $data/seeded ]] || { echo "the site already has content" >&2; exit 1; }
+	: >"$data/packed"; echo "+ page home" ;;
+serve) mkdir -p "$data"; echo db >"$data/karb.db"; : >"$data/seeded" ;;
+esac
+EOF
+fi
+chmod +x "$T/bin/karb"
+
+# --- stand-in karb-ctl and systemctl: they run the program the way the host would ---
+cat >"$T/bin/karb-ctl" <<'EOF'
+#!/usr/bin/env bash
+set -eu
+echo "karb-ctl $*" >>"$STUB/log"
+site=${2:-}
+cfg=$KARB_ETC/$site.toml
+# What systemd does: the data folder lives under the state directory.
+runcfg() {
+	local d=$KARB_STATE/karb/$site port; port=$(sed -n 's/^bind = ".*:\([0-9]*\)"/\1/p' "$cfg")
+	sed "s|^data_dir = .*|data_dir = \"$d\"|; s|^bind = .*|bind = \"127.0.0.1:$port\"|" "$cfg" >"$STUB/run-$site.toml"
+}
+case $1 in
+provision)
+	# The config must be there, with lane and country, BEFORE the first start.
+	grep -q '^lane = "foreign"' "$cfg" && grep -q '^country = "' "$cfg" || { echo "config missing at provision" >&2; exit 1; }
+	echo "provision-saw-config $site" >>"$STUB/log"
+	mkdir -p "$KARB_LIB/sites" "$KARB_STATE/karb/$site"; ln -s "$3" "$KARB_LIB/sites/$site"
+	"$SYSTEMCTL" start "karb@$site.service" ;;
+exec) runcfg; shift 3; args=(); for a in "$@"; do [[ $a == "$cfg" ]] && a=$STUB/run-$site.toml; args+=("$a"); done
+	"$KARB_LIB/sites/$site" "${args[@]}" ;;
+pack-apply) runcfg; "$KARB_LIB/sites/$site" pack apply --config "$STUB/run-$site.toml" --pack "$3" ;;
+smoke) [[ -f $STUB/running-$site ]] ;;
+esac
+EOF
+cat >"$T/bin/systemctl" <<'EOF'
+#!/usr/bin/env bash
+set -eu
+echo "systemctl $*" >>"$STUB/log"
+unit=${2:-}; s=${unit#karb@}; s=${s%.service}
+case $1 in
+start) cfg=$KARB_ETC/$s.toml; d=$KARB_STATE/karb/$s
+	port=$(sed -n 's/^bind = ".*:\([0-9]*\)"/\1/p' "$cfg")
+	sed "s|^data_dir = .*|data_dir = \"$d\"|" "$cfg" >"$STUB/run-$s.toml"
+	if [[ ${REAL:-0} == 1 ]]; then
+		"$KARB_LIB/sites/$s" serve --config "$STUB/run-$s.toml" >"$STUB/serve-$s.log" 2>&1 &
+		echo $! >"$STUB/pid-$s"
+		for _ in $(seq 1 40); do curl -s -o /dev/null "http://127.0.0.1:$port/" && break; sleep 0.25; done
+	else "$KARB_LIB/sites/$s" serve --config "$STUB/run-$s.toml"; fi
+	: >"$STUB/running-$s" ;;
+stop) [[ ! -f $STUB/pid-$s ]] || { kill "$(cat "$STUB/pid-$s")" 2>/dev/null || true; rm -f "$STUB/pid-$s"; sleep 0.5; }
+	rm -f "$STUB/running-$s" ;;
+esac
+EOF
+chmod +x "$T/bin/karb-ctl" "$T/bin/systemctl"
+export REAL
+
+# --- a customer, a brand folder and a starter pack (all invented) ---
+printf 'name = "Exemplo"\nlink = "https://example.pt"\n' >"$T/brand/brand.toml"
+printf '<svg xmlns="http://www.w3.org/2000/svg"/>' >"$T/brand/favicon.svg"
+# A real 192 by 192 PNG, made here: the program checks that an icon is the picture its name says.
+python3 - "$T/brand/icons/icon-192.png" <<'PY'
+import struct, sys, zlib
+def chunk(t, d): return struct.pack('>I', len(d)) + t + d + struct.pack('>I', zlib.crc32(t + d) & 0xffffffff)
+w = h = 192
+raw = b''.join(b'\x00' + b'\x00\x69\x6d' * w for _ in range(h))
+png = b'\x89PNG\r\n\x1a\n' + chunk(b'IHDR', struct.pack('>IIBBBBB', w, h, 8, 2, 0, 0, 0)) + chunk(b'IDAT', zlib.compress(raw)) + chunk(b'IEND', b'')
+open(sys.argv[1], 'wb').write(png)
+PY
+if ((REAL)); then
+	cp -R "$root/showcases/showcase-portuguese/." "$T/pack/"
+else
+	printf '{"id":"test"}' >"$T/pack/pack.json"
+fi
+PORT=18733
+cust() { cat >"$T/cust/$1.toml" <<EOF
+site = "$1"
+host = "$1.example.pt"
+port = $2
+brand_dir = "$T/brand"
+pack_dir = "$T/pack"
+EOF
+}
+cust clinica-exemplo "$PORT"
+run() { bash "$prov" --country PT --customer "$T/cust/$1.toml" --binary "$T/bin/karb" "${@:2}"; }
+
+# 1 a dry run changes nothing
+out=$(run clinica-exemplo --dry-run 2>&1) || bad "the dry run runs"
+check "dry run says what it would do" grep -q "would: karb-ctl provision clinica-exemplo" <<<"$out"
+check "dry run ends by saying nothing was changed" grep -q "nothing was changed" <<<"$out"
+check "dry run creates nothing" test -z "$(find "$T/etc" "$T/lib" "$T/var" -type f 2>/dev/null)"
+
+# 2 the first real run
+out=$(run clinica-exemplo 2>&1) || { echo "$out"; bad "the first run succeeds"; }
+check "the config has lane, country and timezone from the profile" bash -c "grep -q '^lane = \"foreign\"' '$KARB_ETC/clinica-exemplo.toml' && grep -q '^country = \"PT\"' '$KARB_ETC/clinica-exemplo.toml' && grep -q '^timezone = \"Europe/Lisbon\"' '$KARB_ETC/clinica-exemplo.toml'"
+check "the config is private (0600)" bash -c "[[ \$(stat -c %a '$KARB_ETC/clinica-exemplo.toml' 2>/dev/null || stat -f %Lp '$KARB_ETC/clinica-exemplo.toml') == 600 ]]"
+check "the config was there before the first start" grep -q "provision-saw-config clinica-exemplo" "$T/log"
+check "the site is listed" grep -qx "clinica-exemplo clinica-exemplo.example.pt $PORT" "$KARB_ETC/instances"
+check "the first data folder was set aside, not deleted" bash -c "ls -d '$KARB_STATE'/karb/clinica-exemplo.fresh-* >/dev/null"
+check "the brand folder is in the data folder" test -f "$KARB_STATE/karb/clinica-exemplo/brand/brand.toml"
+check "the brand icon is in the data folder" test -f "$KARB_STATE/karb/clinica-exemplo/brand/icons/icon-192.png"
+if ((REAL)); then
+	check "the real pack made a Portuguese home page" bash -c "curl -s http://127.0.0.1:$PORT/ | grep -q 'lang=\"pt\"'"
+else
+	check "the pack was applied on the empty database" test -f "$KARB_STATE/karb/clinica-exemplo/packed"
+fi
+check "the web-server block is staged" grep -q "reverse_proxy 127.0.0.1:$PORT" "$KARB_ETC/provision/clinica-exemplo.caddy"
+check "the block says noindex" grep -q "noindex" "$KARB_ETC/provision/clinica-exemplo.caddy"
+check "it never ran a web server or DNS command" bash -c "! grep -Eqi 'caddy|dig |cloudflare|nsupdate' '$T/log'"
+check "it printed the owner command and the DNS reminder" bash -c "grep -q 'create-owner --setup-link' <<<\"\$1\" && grep -q 'A record for clinica-exemplo.example.pt' <<<\"\$1\"" _ "$out"
+check "the printed output has no password, key or token word" bash -c "! grep -Eqi 'password *=|secret|token *=|api[_-]?key' <<<\"\$1\"" _ "$out"
+
+# 3 a second run changes nothing
+calls=$(grep -c '^karb-ctl provision' "$T/log")
+out=$(run clinica-exemplo 2>&1) || { echo "$out"; bad "the second run succeeds"; }
+check "the second run says there is nothing to change" grep -q "nothing to change" <<<"$out"
+check "the second run provisions nothing again" test "$(grep -c '^karb-ctl provision' "$T/log")" = "$calls"
+check "the second run leaves one data folder set aside" test "$(find "$KARB_STATE/karb" -maxdepth 1 -name 'clinica-exemplo.fresh-*' | wc -l | tr -d ' ')" = 1
+
+# 4 refusals
+cust other 18734; sed -i.bak 's/^host = .*/host = "clinica-exemplo.example.pt"/;s/^site = .*/site = "clinica-exemplo"/' "$T/cust/other.toml"
+sed -i.bak 's/^host = .*/host = "different.example.pt"/' "$T/cust/other.toml"
+set +e; run other >/dev/null 2>&1; rc=$?; set -e
+check "a listed site with another host is refused (3)" test "$rc" = 3
+printf 'lane = "foreign"\ncountry = "ES"\n' >"$KARB_ETC/clash.toml"; cust clash 18735
+set +e; run clash >/dev/null 2>&1; rc=$?; set -e
+check "a config with another country is refused (3)" test "$rc" = 3
+cust badkey 18736; echo 'password = "x"' >>"$T/cust/badkey.toml"
+set +e; run badkey >/dev/null 2>&1; rc=$?; set -e
+check "an unknown key in the customer file is refused (2)" test "$rc" = 2
+cust nobrand 18737; sed -i.bak "s|^brand_dir = .*|brand_dir = \"$T/cust\"|" "$T/cust/nobrand.toml"
+set +e; run nobrand >/dev/null 2>&1; rc=$?; set -e
+check "a brand folder without brand.toml is refused (2)" test "$rc" = 2
+set +e; bash "$prov" --country XX --customer "$T/cust/clinica-exemplo.toml" --binary "$T/bin/karb" >/dev/null 2>&1; rc=$?; set -e
+check "a country with no profile is refused (2)" test "$rc" = 2
+mkdir -p "$KARB_LIB/sites"; ln -s "$T/bin/karb" "$KARB_LIB/sites/halfway"; cust halfway 18738
+set +e; run halfway >/dev/null 2>&1; rc=$?; set -e
+check "a site that exists without a finished run is not touched (4)" test "$rc" = 4
+
+# 5 no real secret ever appears in what the repository holds
+check "the profile holds no key, password or company detail (outside comments)" bash -c "! grep -v '^[[:space:]]*#' '$root/countries/PT/profile.toml' | grep -Eqi 'password|secret|token|nipc *= *\"[0-9]|@'"
+
+if ((REAL)); then echo "(the real program was used for migrate, pack and serve)"; else echo "(stand-in program; set KARB_BIN to use the real one)"; fi
+exit "$fail"
