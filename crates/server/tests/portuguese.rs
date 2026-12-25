@@ -797,7 +797,9 @@ async fn the_owners_texts_are_portuguese() {
 async fn a_colleague_is_added_with_a_portuguese_number() {
     let dir = tempfile::tempdir().unwrap();
     let (_, state) = start(dir.path(), Arc::new(Sms::default())).await;
-    let ctx = karb_core::ctx::Ctx::system(karb_core::auth::Actor::system());
+    let mut owner = karb_core::auth::Actor::system();
+    owner.perms = vec![karb_core::staff::PERMISSION.into()];
+    let ctx = karb_core::ctx::Ctx::system(owner);
     let add = |name: &str, phone: &str| json!({"username": name, "phone": phone, "role": "writer"});
     state
         .commands
