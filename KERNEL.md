@@ -11,6 +11,11 @@ It is not designed upfront. It is extracted from real use.
 - **Two to enter, three to freeze.** A capability enters the kernel as `proposed` at its second real consumer; its interface may still change. It is `admitted` (frozen) when a third consumer uses it without changing the interface. With one consumer it stays inside that module. Full catalog and build order: [`docs/PRIMITIVES.md`](docs/PRIMITIVES.md).
 - **Review date.** Every `proposed` primitive carries a review date 60 days after it entered. No third consumer by then means deciding again whether it belongs in the kernel.
 - **One line of justification.** Each admitted primitive states what it does and why it belongs in the kernel rather than in a plugin. If that line can't be written, it isn't kernel.
+- **A new primitive brings its proof.** At its second consumer it brings one contract test that both consumers run, and a kernel invariant (K) if it touches writes or outside effects.
+- **The judges do not change silently.** A change to `crates/core/tests/architecture.rs`, `crates/core/tests/sdk_boundary.rs`, `crates/core/tests/frozen_migrations.rs` (or its frozen list) or `crates/server/tests/kernel_invariants.rs` does not sit in the same pull request as the kernel code it judges, unless the pull request text names it and the second session that runs the change confirms it.
+- **Mechanism or meaning.** The kernel owns mechanisms: a counter, a time window, a suppression check, a record of what is known. Modules own meaning: what consent, a daily limit or success is. Each concept has one owner.
+- **Three kinds of result, kept apart.** A command committed, an outside effect reached the world, and a goal was met are three different facts, each with its own states. A record of one never stands in for another. The goal kind stays a sentence until something reads it.
+- **One name for one thing.** *Permission* is what an actor may do (for example `booking:write`). *Provider port* is the interface to an outside service such as SMS or a messenger; the code keeps the name `capability` for it. New text says "permission" and "provider port".
 - **Never break the ABI.** The public API (`/v1/...`) and event schemas change only through versioning and deprecation.
 - **Size alarm.** More than about 15 admitted primitives means application logic is leaking in.
 

@@ -7,7 +7,7 @@ The rules every module, plugin and contributor follows. Each one is backed by a 
 3. **Access is closed by default.** Every action is a typed Command that passes a Policy check, whether a person or an AI agent runs it. ([0006](docs/adr/0006-commands.md))
 4. **Iran first.** It builds and runs with no international internet: Iranian providers behind adapters, vendored assets, offline upgrades. ([0012](docs/adr/0012-migrations-and-versions.md))
 5. **Localization is display only.** Stored data is UTC, ISO dates, integer rial with a currency code, and cleaned Persian letters; Jalali, toman and Persian digits appear only on screen. ([0002](docs/adr/0002-time.md), [0003](docs/adr/0003-money.md), [0004](docs/adr/0004-persian-text.md))
-6. **Modules talk only through contracts.** They extend the kernel and never modify it; events and Commands connect them. ([0009](docs/adr/0009-modules-extend-kernel.md))
+6. **Modules talk only through contracts.** They extend the kernel and never modify it; events and Commands connect them. The kernel gives mechanisms and modules give meaning, and every concept has one owner and one name. ([0009](docs/adr/0009-modules-extend-kernel.md))
 7. **The data belongs to the customer** and can always be exported in full. ([0017](docs/adr/0017-export.md))
 8. **The agent is an operator, not a feature.** It uses the same Commands, permissions and history as a person, within an autonomy level per Command. ([0016](docs/adr/0016-agent-operator.md))
 
