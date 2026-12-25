@@ -4,7 +4,9 @@
 
 ## 1. Intent
 
-A business in another country should get the same kind of site we give in the home market, adapted to its country: its language in the site and in the dashboard, its currency, phone format and legal footer, its local payment and messaging providers, and mail and DNS set up the way that country's businesses expect. The first country is Portugal. The work must be done once for Europe, not once per country. The goal is that a new country becomes data plus a small number of adapters. That is **not true today**, see section 6a.
+A business in another country should get the same kind of site we give in the home market, adapted to its country: its language in the site and in the dashboard, its currency, phone format and legal footer, its local payment and messaging providers, and mail and DNS set up the way that country's businesses expect. The first country is Portugal. The work must be done once for Europe, not once per country. A folder of data is the goal. It is **not true today**: the kernel knows countries and languages as closed lists (section 6a). Today a new country or a new language is a small release. The phone rule moves to data when a second European country is really wanted; the program's own texts move to data when a fifth language is.
+
+**One rule for new code from now on:** no new `match` on `Country` or on `Lang::Pt`; call the one existing function instead.
 
 ## 2. Goals, non-goals, anti-goals
 
@@ -73,6 +75,7 @@ Each step names what it changes and how to undo it.
 
 Today a country still needs product work, in every case:
 
+- **The kernel knows countries and languages as closed lists.** `Country` has only two countries today, with the mobile-number rule written in code (`crates/core/src/types/phone.rs`). `Lang` has four languages, and Portuguese is handled in about 35 places in 20 files (`crates/core/src/text.rs`). A second country means core code, texts and a release.
 - About 1,505 server-side names and about 3,100 lines of dashboard text exist only in Persian and English. A third dashboard language means translating all of them.
 - The shipped font has no Cyrillic, Armenian or Georgian glyphs, so those scripts need a font change before they can be offered.
 - The brand folder and the starter packs ship inside the program, so a new pack or brand reaches a site through a release or a placement on the host.
@@ -116,16 +119,23 @@ This table is the design for every European country. "Yes" rows are the places a
 | 6 | Site language (pack base language) | yes | profile `language.site` and the country's starter pack |
 | 7 | Dashboard language | yes | profile `language.dashboard`; needs a dashboard language (product task) |
 | 8 | Brand folder | no (customer layer) | per customer |
-| 9 | Starter pack by business type | yes (text, law, habits) | pack folder under the country |
+| 9 | Starter pack by business type | yes (text, law, habits) | pack folder under the country. **Not existing today:** dev has no Portuguese pack; the only one is a private draft. To be written by business type, with a native reader |
 | 10 | Legal footer: company id label, VAT id, address | yes | profile `[legal]` |
 | 11 | First owner: one-time setup link | no | common; the person types the password |
 | 12 | Owner sign-in by phone code, reminders | yes | SMS adapter per country; phone format from `phone_country_code` |
-| 13 | Payment | yes | adapter for local methods plus an optional card adapter; currency change in core (money slices, ADR) |
+| 13 | Payment | yes | adapter for local methods plus an optional card adapter. Shop and plan prices are stored in rial today, so euro is a change of stored data: it needs an ADR and the operator's own decision |
 | 14 | Invoicing, VAT, e-invoicing rules | yes | invoicing adapter and tax data |
 | 15 | Messaging channels (chat apps, social inbox) | mostly no | global adapters; accounts belong to the customer's company |
 | 16 | Parcels (shop only) | yes | national carrier adapter |
-| 17 | Backup and restore | no | common; target per customer, never shared with another customer |
+| 17 | Backup and restore | no | common; target per customer, never shared with another customer. ADR 0029 point 5: a foreign site's off-site copy must not go to the private group used by the home lane; the target is still open |
 | 18 | Privacy, cookies, terms pages | partly | Europe-common text plus country law references |
 | 19 | Care and alerts | no | common |
+| 20 | Country and language known to the kernel | **yes, a core change** | `Country` and `Lang` are closed lists in the kernel with the phone rule in code; see 6a. Rule: no new `match` on `Country` or on `Lang::Pt` |
+| 21 | The program's own words to visitors: form errors, booking steps, confirmations, SMS texts | yes | not the pack and not the dashboard; kernel texts per language (a small release today) |
+| 22 | Checking phone numbers in forms and at sign-in | yes | in the kernel, apart from the SMS adapter of row 12 |
+| 23 | Number, date and money format, first day of the week, usual opening days | yes | profile `[country]` and the formatting layer; never derived from the language |
+| 24 | The assistant's model provider for the foreign lane | yes | ADR 0029: per customer and per market |
+| 25 | Analytics and ad tags | yes | only behind consent (ADR 0029 point 4); the tags differ by market |
+| 26 | How long personal data is kept; export or deletion on request | yes | retention and erasure rules per country; row 18 covers only the pages |
 
 **What this means for order of work.** The yes rows that need no core change are data and adapters: profile files, the country's pack, a Portuguese dashboard, an outbound-mail adapter, an SMS adapter. The rows that touch the kernel (money in euro, config blocks for providers) go through the core owners first. Provider accounts, keys, DNS changes and any production step are the operator's, each with that operator's own go.
