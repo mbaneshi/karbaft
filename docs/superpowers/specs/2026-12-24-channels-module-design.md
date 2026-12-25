@@ -197,7 +197,7 @@ Telegram, Instagram and WhatsApp arrive as new `InboundProvider`s (on foreign-la
 
 | Slice | What | Done when | Kernel? |
 |---|---|---|---|
-| S0 | This spec approved, and D9 answered | Founder's yes recorded | no |
+| S0 | This spec approved (D9 answered 2026-12-25: intake) | Founder's yes recorded | no |
 | ~~S2a~~ | Outbox: provider, provider id, delivery asked by the kernel, state by id. **Done in v0.18.33 (#1374).** | Live on karbaft.ir | — |
 | S2b | Outbox: pinned provider only (§6.5) | Existing outbox and appointments tests unchanged; contract test; second-session run (FD-63) | yes |
 | S1 | The inbound door D9 chose lands. If intake: #839, #845, #848 (+ #854's configuration) as drafted, kind `message` (and `message_edited`, `other`), handlers run in registration order (link codes, then the CRM's opt-out, then channels). Channels is the first real user #839 waited for | Fake provider tests green; second-session run | yes |
@@ -224,7 +224,7 @@ Telegram, Instagram and WhatsApp arrive as new `InboundProvider`s (on foreign-la
 - **D6 Reply rules.** Default: a person's reply within 24 h of the customer's last message has no opt-out line, no quiet hours and its own count; agents, rules and code keep every limit.
 - **D7 Stop, then a question.** A customer who sent «لغو» later writes again. Default: the thread shows it, but nothing is sent until a person lifts do-not-contact for that contact.
 - **D8 Sends from code.** Default: each keyed send waits for one tap. Alternative: the owner allows a key to send without a tap, within the daily cap.
-- **D9 Which inbound door** (new in r4; ask first, it decides S1). Two unmerged drafts each claim to be "the one door" for anything arriving from outside: the **intake** (#839/#845/#848/#854: a verified, de-duplicated event row and a job that hands it to a handler by kind; small, ready for review, built for exactly this) and the **envelope spine** (#828: one record for every message with labels and lineage, broader, shipped dark, not yet reconciled with intake). Default: **land the intake now as the door, and let the envelope later wrap intake events** (its §6.13 move stays cheap, because the handler and records here do not change). Alternative: settle the envelope first, which delays every inbound slice until #828 is reconciled. Either way the decision is recorded once, so a third door is never drafted.
+- **D9 Which inbound door: ANSWERED 2026-12-25, the founder: "yes, land the intake drafts now".** The intake (#839, #845, #848) is the door; the envelope later wraps intake events. Original question, for the record: Two unmerged drafts each claim to be "the one door" for anything arriving from outside: the **intake** (#839/#845/#848/#854: a verified, de-duplicated event row and a job that hands it to a handler by kind; small, ready for review, built for exactly this) and the **envelope spine** (#828: one record for every message with labels and lineage, broader, shipped dark, not yet reconciled with intake). Default: **land the intake now as the door, and let the envelope later wrap intake events** (its §6.13 move stays cheap, because the handler and records here do not change). Alternative: settle the envelope first, which delays every inbound slice until #828 is reconciled. Either way the decision is recorded once, so a third door is never drafted.
 
 ## 9. Risks
 
