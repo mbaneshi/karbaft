@@ -208,6 +208,44 @@ async fn a_dry_run_says_what_a_deal_with_a_payment_will_do() {
     }
 }
 
+/// A deal the demo made and nobody touched, that a payment row still holds:
+/// both runs keep it. Recording a payment through the command changes the
+/// deal too, so the row is written directly here.
+#[tokio::test]
+async fn a_dry_run_keeps_a_deal_that_only_a_payment_row_holds() {
+    let p = load("showcase");
+    let (state, _dir) = site().await;
+    apply(&state, &p, true).await;
+    let deal = demo_id(&state, "demo-opp-1").await;
+    sqlx::query(
+        "INSERT INTO crm_payment (opportunity_id, business_id, amount_rial, paid_on,
+                                  reference, verified_by, verified_at)
+         VALUES (?, 'b', 1, '2026-01-01', 'r', 'owner', '2026-01-01T00:00:00Z')",
+    )
+    .bind(&deal)
+    .execute(&state.pool)
+    .await
+    .unwrap();
+    let dry = Options {
+        dry_run: true,
+        ..ACCEPT
+    };
+    let (would, said) = remove(&state, &p, dry).await;
+    let (did, lines) = remove(&state, &p, ACCEPT).await;
+    assert!(
+        said.iter()
+            .any(|l| l.ends_with(&format!("{deal}: crm_payment holds it"))),
+        "{said:?}"
+    );
+    assert!(
+        !lines.iter().any(|l| l.starts_with("! not removed")),
+        "{lines:?}"
+    );
+    assert_eq!(would.removed, did.removed, "{said:?} {lines:?}");
+    assert_eq!(would.kept, did.kept);
+    assert!(exists(&state, "crm_opportunity", &deal).await);
+}
+
 /// A visitor's request for a sample product: both stay, both are listed.
 #[cfg(all(
     feature = "licenses",
