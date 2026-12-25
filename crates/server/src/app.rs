@@ -86,6 +86,8 @@ pub struct AppState {
     /// (`karb_docs::sandbox`). Unset until the first one, then this program;
     /// a test, which is not `karb`, sets it first.
     pub readers: Arc<std::sync::OnceLock<&'static karb_docs::sandbox::Sandbox>>,
+    /// Providers that push events to this site: limits, counters and the sink (F2b).
+    pub inbound: Arc<crate::hooks::Inbound>,
     /// Per-IP limit for public form submissions.
     pub intake_limiter: Arc<RateLimiter>,
     /// Refused sends waiting for their redirect to be read ([`Flash`]).
@@ -736,6 +738,7 @@ pub async fn build_app_with(
         .merge(admin::admin_router())
         .merge(health::health_router())
         .merge(crate::pay::callback_routes())
+        .merge(crate::hooks::routes())
         .merge(api::bazdid::public_routes())
         .merge(crate::storage::public_routes())
         .merge(crate::plans::public_routes())
@@ -870,6 +873,16 @@ async fn build_parts(
         bus.clone(),
     ));
     commands.register(UpdateSettings::new((*settings).clone()));
+    // Provider events: the route stores them, a run-once job processes them (F2b, F2c).
+    let inbound = Arc::new(crate::hooks::Inbound::new());
+    inbound.set_sink(Arc::new(crate::inbound_work::JobSink::new(
+        clock.clone(),
+        ids.clone(),
+    )));
+    commands.register(crate::inbound_work::Process::new(
+        pool.clone(),
+        inbound.clone(),
+    ));
     commands.register(LinkCode::new(pool.clone()));
     commands.register(karb_core::outbox::Retry::new(pool.clone()));
     commands.register(karb_core::jobs::Pause::new(pool.clone()));
@@ -1108,6 +1121,7 @@ async fn build_parts(
         agent,
         assistant,
         readers: Arc::default(),
+        inbound,
         intake_limiter: Arc::new(RateLimiter::intake()),
         flash: Arc::default(),
         buyer_limits: Arc::new(BuyerLimits::new()),
