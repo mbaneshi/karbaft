@@ -320,5 +320,81 @@ class Convert(unittest.TestCase):
         self.assertEqual(c.head_of(two)["jsonld"], '[{"a":1},{"b":2}]')
 
 
+def plain_page(h1, body, extra=""):
+    return ('<html><head><title>t</title></head><body><nav><a class="brand" href="./">%s</a>'
+            '<a href="about.html">%s</a></nav><main><h1>%s</h1>%s</main>'
+            '<footer><p>%s</p></footer></body></html>') % (extra or "فرزانیکا", "درباره", h1, body, "یادداشت")
+
+
+class English(unittest.TestCase):
+    PAGES = {
+        "/": plain_page("خانه", '<p><a href="about.html">درباره</a></p>'),
+        "/about.html": plain_page("درباره", "<p>متن</p>"),
+        "/en/": plain_page("Map", '<p><a href="about.html">About</a> <a href="library/c/a/001.html">lesson</a></p>', "Farzanica")
+            .replace(">درباره</a></nav>", ">About</a></nav>").replace("<p>یادداشت</p>", "<p>Note</p>"),
+        "/en/about.html": plain_page("About", "<p>Words</p>"),
+        "/library/c/a/001.html": CHAPTER,
+    }
+
+    def rows(self, pages=None):
+        pack, report = c.build(c.Site("https://farzanica.ir"), pages or self.PAGES, english=True)
+        return pack, {r["target"]: r for r in pack["translations"]}, report
+
+    def test_english_copies_become_published_translations_of_their_pages(self):
+        pack, rows, report = self.rows()
+        self.assertEqual(pack["languages"], {"base": "fa", "enabled": ["en"]})
+        about = rows["page:about"]
+        self.assertEqual((about["lang"], about["published"]), ("en", True))
+        self.assertEqual(about["fields"]["title"], "About")
+        self.assertIn("Words", about["fields"]["block:body-1/markdown"])
+        self.assertIn("English pages 2", report)
+
+    def test_english_links_name_the_page_so_the_language_prefix_can_be_added(self):
+        _, rows, _ = self.rows()
+        md = rows["page:home"]["fields"]["block:body-1/markdown"]
+        self.assertIn("[About](/about)", md)
+        self.assertIn("[lesson](/a-001)", md)
+
+    def test_the_name_menu_and_footer_are_translated_by_their_persian_links(self):
+        _, rows, _ = self.rows()
+        self.assertEqual(rows["settings:site"]["fields"]["name"], "Farzanica")
+        chrome = rows["settings:chrome"]["fields"]
+        self.assertEqual(chrome["menu:/about.html/label"], "About")
+        self.assertEqual(chrome["footer_note"], "Note")
+
+    def test_an_english_copy_that_splits_differently_is_cut_to_match(self):
+        for n, count in ((2, 1), (1, 3), (3, 2)):
+            blocks = c.text_blocks("\n\n".join(f"p{i}" for i in range(6)))
+            blocks = [{"props": {"markdown": "\n\n".join(f"p{i}-{j}" for j in range(6))}} for i in range(count)]
+            parts = c.fit_parts([b["props"]["markdown"] for b in blocks], n)
+            self.assertEqual(len(parts), n)
+            self.assertEqual("\n\n".join(parts), "\n\n".join(b["props"]["markdown"] for b in blocks))
+        self.assertIsNone(c.fit_parts(["one paragraph"], 2))
+
+    def test_old_english_addresses_are_redirected_to_the_new_ones(self):
+        pack, _, _ = self.rows()
+        self.assertIn("redirects", pack["modules"])
+        rules = {r["data"]["from"]: r["data"]["to"] for r in pack["seed"] if r["type"] == "redirects_rule"}
+        self.assertEqual(rules, {"/en/about.html": "/en/about", "/en/index.html": "/en"})
+
+    def test_no_english_copy_at_all_is_still_reported(self):
+        persian = {p: h for p, h in self.PAGES.items() if not p.startswith("/en/")}
+        _, _, report = self.rows(persian)
+        self.assertIn("English pages 0, left out because the two copies split differently 0", report)
+
+    def test_menu_labels_without_an_english_one_are_reported(self):
+        _, _, report = self.rows()
+        self.assertIn("menu labels left in Persian: 0", report)
+        longer = self.PAGES["/en/"].replace(">About</a></nav>", '>About</a><a href="x.html">More</a></nav>')
+        _, rows, report = self.rows({**self.PAGES, "/en/": longer})
+        self.assertNotIn("menu:/about.html/label", rows["settings:chrome"]["fields"])
+        self.assertIn("menu labels left in Persian: 1", report)
+
+    def test_without_english_the_pack_is_as_before(self):
+        pack, _ = c.build(c.Site("https://farzanica.ir"), self.PAGES)
+        self.assertNotIn("translations", pack)
+        self.assertNotIn("languages", pack)
+
+
 if __name__ == "__main__":
     unittest.main()
