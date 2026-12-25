@@ -43,7 +43,7 @@
 	"lib/messages/plans.ts": 0,
 	"lib/messages/publish.ts": 0,
 	"lib/messages/requests.ts": 0,
-	"lib/messages/sales.ts": 195,
+	"lib/messages/sales.ts": 0,
 	"lib/messages/settings.ts": 0,
 	"lib/messages/setup.ts": 0,
 	"lib/messages/shell.ts": 0,
@@ -55,6 +55,6 @@
 	"routes/content/messages.ts": 0,
 	"routes/crm/messages.ts": 0,
 	"routes/inbox/messages.ts": 0,
-	"routes/shop/messages.ts": 226,
+	"routes/shop/messages.ts": 0,
 	"routes/studio/messages.ts": 0
 }
