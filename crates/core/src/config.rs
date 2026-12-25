@@ -47,6 +47,11 @@ pub struct Config {
     /// changing it on a site that already has records is not supported.
     #[serde(default)]
     pub country: crate::types::phone::Country,
+    /// The site's currency (ADR 00NN): the key a site that is not rial must
+    /// carry. Absent: keep the stored one (rial while there is none). Only
+    /// `IRR` is open for now; `load` refuses the rest.
+    #[serde(default)]
+    pub currency: Option<crate::money::Currency>,
     /// The Bale bot (bring-your-own token, ruling S1-R4). Absent: no
     /// messenger capability, and outbox rows for Bale wait.
     #[serde(default)]
@@ -970,6 +975,15 @@ impl Config {
                 path.display()
             )
         })?;
+        if let Some(c) = config
+            .currency
+            .filter(|c| *c != crate::money::Currency::IRR)
+        {
+            anyhow::bail!(
+                "currency {c} in config {} is not open yet: only IRR is",
+                path.display()
+            );
+        }
         if let Some(p) = config.wallet.as_ref().and_then(|w| w.prices.as_ref()) {
             p.validate()
                 .with_context(|| format!("[wallet.prices] in config {}", path.display()))?;
