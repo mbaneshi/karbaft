@@ -83,4 +83,32 @@ is "taken back: the same files again" "$(tree)" "$first"
 chmod +x code.rs && save
 is "another mode: other files" "$([ "$(tree)" = "$first" ] && echo same || echo other)" other
 
+# The documents left out of the key.
+before=$(tree)
+mkdir -p docs/superpowers docs/releases .claude
+echo 2 >PRINCIPLES.md
+echo 2 >docs/superpowers/plan.md
+echo 2 >.claude/CLAUDE.md
+save
+is "documents no rust reads: the same files" "$(tree)" "$before"
+echo 2 >docs/releases/v1.md
+save
+is "a release note, built into the server: other files" "$([ "$(tree)" = "$before" ] && echo same || echo other)" other
+
+# Lines of code (not comments) under crates/ that mention a left-out path.
+mentions() {
+	git -C "$1" grep -n -E '(KERNEL|PARKING|PRINCIPLES|SECURITY|VISION)\.md|\.claude|docs/(adr|api|business|guides|legal|operations|research|roadmap|runbooks|superpowers)|"docs"' \
+		-- 'crates/*.rs' 'crates/*Cargo.toml' |
+		grep -v -E '^[^:]*:[0-9]+:[[:space:]]*(//|#)' |
+		grep -v -F 'is kernel (KERNEL.md)' || true
+}
+mkdir -p crates/x/tests
+echo '// see docs/superpowers/specs/a.md' >crates/x/tests/t.rs
+save
+is "a comment is not a read" "$(mentions .)" ""
+echo 'include_str!("../../../PRINCIPLES.md");' >>crates/x/tests/t.rs
+save
+is "a read of a left-out file is found" "$(mentions . | wc -l | tr -d ' ')" 1
+is "no code mentions a left-out file" "$(mentions "$here/..")" ""
+
 exit $failed
