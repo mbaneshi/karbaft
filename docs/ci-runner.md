@@ -8,8 +8,8 @@ jobs (`web`, `rust`, `dashboard-e2e`, `site-e2e`) read the repository variable `
 
 | `CI_RUNNER` | Where the heavy jobs run |
 |---|---|
-| not set (today) | GitHub's `ubuntu-latest` |
-| `karb-ci` | our runner, for pushes to `dev` and for pull requests from branches of this repository |
+| not set | GitHub's `ubuntu-latest` |
+| `karb-ci` (in use on 2026-12-25) | our runner, for pushes to `dev` and for pull requests from branches of this repository |
 
 A pull request **from a fork never reaches our runner**: the workflow falls back to
 `ubuntu-latest` for it. To go back at any time: delete the variable. Nothing else changes.

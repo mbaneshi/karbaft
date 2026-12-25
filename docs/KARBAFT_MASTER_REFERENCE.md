@@ -1,7 +1,7 @@
 # Karbaft — Master Product, Business & Architecture Reference
 
 **Date:** 2026-12-11  
-**Status:** Consolidated discussion reference; not an approved implementation specification  
+**Status:** Consolidated discussion reference; not an approved implementation specification. Kept as written on 2026-12-11; for what exists today read the [README](../README.md), for the current architecture [`architecture/README.md`](architecture/README.md)  
 **Audience:** Founder, engineers, coding agents, product and commercial collaborators
 
 ## 0. How to use this document

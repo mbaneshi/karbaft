@@ -1,75 +1,99 @@
 # karbaft
 
-**An Iranian CMS in one binary: cheap to run, Persian-first, and able to run on a small machine in your own office.**
+**One program that runs a business's website and the work behind it: Persian-first, on Iranian services, in the cloud or on a small machine in your own office.**
 
-> Status: early, and live. [karbaft.ir](https://karbaft.ir) runs on the engine (`karb`), and the first customer sites are in private preview. Releases are tagged `vX.Y.Z`; `main` is always the latest release. Join the conversation in [Discussions](https://github.com/mbaneshi/karbaft/discussions).
+> Status (2026-12-25): live and early. [karbaft.ir](https://karbaft.ir) runs on the engine (`karb`); the first customer sites are private previews. Releases are tagged `vX.Y.Z`, `main` is always the latest release, and what each one changed is in [`docs/releases/`](docs/releases/). The repository is private at the moment.
 
-Website: https://mbaneshi.github.io/karbaft/
+## What it does today
 
-## What it is
+**The site**
 
-A content platform in the spirit of WordPress, written in Rust and Svelte:
+- Pages and posts built from blocks, with an editor that handles Persian, mixed English and the zero-width non-joiner (نیم‌فاصله).
+- Persian addresses, Jalali dates, sitemap, structured data and link previews; old addresses keep working after a move.
+- Starting packs per trade (clinic, restaurant, salon, law office, engineering office, mobile shop, handicrafts and more), each with its own look.
+- Visitor statistics with no cookies and no foreign scripts.
 
-- pages and posts, with a rich-text editor that handles Persian, mixed English and the zero-width non-joiner (نیم‌فاصله) correctly
-- Persian SEO: Persian slugs, Jalali dates, sitemap, structured data, Open Graph
-- a dashboard where everything is configured, with changes applied live and no restart
-- media, users and roles, an audit log of who changed what, structured logs
-- self-hosted analytics, with no cookies and no foreign scripts
+**The work behind it** (modules, switched on per site)
 
-It ships as **one binary** with SQLite. There's no Node, no separate database server, and no foreign CDN at runtime.
+| Module | What it gives |
+|---|---|
+| Leads and customers | forms, an inbox, follow-up, sales opportunities |
+| Booking | working hours, free times, an SMS code, a reminder and whether it arrived |
+| Shop | products, cart, order, delivery methods, payment on delivery or card to card, tracking code |
+| Colleagues | people with a role who see only their own part |
+| Questions, knowledge, licences, journeys | reference content and staged guides |
+| Assistant | reads and proposes; a person approves before anything that matters changes |
+
+**Underneath:** every change is one typed command, checked against permissions and written to a history that is never edited. The generated list of modules and commands is [`docs/architecture/SYSTEM_MAP.md`](docs/architecture/SYSTEM_MAP.md).
+
+It ships as **one binary** with SQLite: no Node, no separate database server and no foreign CDN at runtime.
+
+## Not built yet
+
+- Importing a WordPress site.
+- E-invoicing with the national tax system (سامانه مودیان).
+- An offline AI model: it is meant to work through the same adapter as the online one, but no local server has been tested end to end.
+- Paying a shop order online: an order is paid on delivery or card to card. The payment gateway serves wallet top-ups and plans a site sells to its users.
+- Accounting, stock and point of sale.
 
 ## Why
 
-**Cost.** A typical small site today needs a stack of services: a hosted database, a headless CMS, a Node frontend and an analytics server. Each one costs money and RAM. Here, one small process does the job. We measure success in monthly infrastructure cost and RAM per site, before and after.
+**Cost.** A typical small site today needs a hosted database, a headless CMS, a Node frontend and an analytics server. Each costs money and memory. Here one small process does the job. The measured memory per site is in [`docs/metrics.md`](docs/metrics.md).
 
 **It runs where you are.** The same build runs on ArvanCloud or on a cheap mini PC inside a business, which keeps working through international internet cutoffs and keeps the data with its owner.
 
-## What comes next
+## Services it can use
 
-We build in **waves**. Wave 0 is the core CMS, proved by a real small business: a real surveying office in Shiraz, whose site and leads run on it. After that, each wave completes one kind of business, and it counts as done only when a real business of that kind runs on it:
+Each sits behind a small adapter, so it can be swapped or doubled up. An adapter in the code does not mean a site is connected to it: that needs the site's own account.
 
-| Wave | Adds | For |
-|---|---|---|
-| 0 | Core CMS: content, media, lead intake | A real surveying office in Shiraz: site live, leads arriving |
-| 1 | Lead inbox, auto-reply, content engine, follow-up, SMS, payment links | Professional services (A1), e.g. a surveying office |
-| 2+ | Booking, Moadian e-invoicing, shop, POS, inventory, accounting… | Clinics, shops, distributors, workshops |
-
-What goes into each wave is decided by a public need matrix, not by taste: see [`docs/roadmap/`](docs/roadmap/). Small businesses pay for more customers before they pay for bookkeeping, so growth tools come before the back office.
-
-## Built on Iranian infrastructure
-
-| Need | Provider |
+| Need | Adapters |
 |---|---|
-| Hosting, CDN, object storage | [ArvanCloud](https://www.arvancloud.ir), or your own machine |
-| SMS | [Kavenegar](https://kavenegar.com), plus a second gateway for failover |
-| Online payments | [Zibal](https://zibal.ir) |
-| AI, online | [AvalAI](https://avalai.ir) |
-| AI, offline | A local model (llama.cpp) |
+| Hosting, CDN, object storage | [ArvanCloud](https://www.arvancloud.ir) (any S3-compatible storage), or your own machine |
+| SMS | [Kavenegar](https://kavenegar.com), Melli Payamak, or your own phone as a gateway |
+| Online payments (wallet, plans) | [Zibal](https://zibal.ir), ZarinPal |
+| Messenger | Bale |
+| AI, online | [AvalAI](https://avalai.ir), or any service that speaks the same API |
 
-Each provider sits behind a small adapter, so it can be swapped or doubled up. AvalAI routes to models hosted abroad and stops working during an international cutoff, which is why the local model is a first-class driver.
+AvalAI routes to models hosted abroad and stops working during an international cutoff.
+
+Sites outside Iran follow their own rules for services and page scripts: [ADR 0029](docs/adr/0029-foreign-lane.md).
 
 ## Stack
 
-- **Server:** Rust (axum, SQLite via sqlx), with public pages rendered by minijinja templates
-- **Dashboard and interactive widgets:** Svelte, compiled and embedded in the binary
-- **Deploy:** Docker and Caddy on a VM, or a systemd service on a mini PC
+- **Server:** Rust (axum, SQLite through sqlx), public pages rendered with minijinja templates.
+- **Dashboard and interactive widgets:** Svelte 5, compiled and embedded in the binary.
+- **Deploy:** a static binary under systemd, on a server or a mini PC.
 
-Designs are in [`docs/superpowers/specs/`](docs/superpowers/specs/), and kernel decisions in [`KERNEL.md`](KERNEL.md).
+## Where to read what
+
+| You want | Read |
+|---|---|
+| Where this is going | [`VISION.md`](VISION.md) |
+| The rules every part follows | [`PRINCIPLES.md`](PRINCIPLES.md) |
+| How the system is built | [`docs/architecture/README.md`](docs/architecture/README.md), which says which document is current |
+| Why a decision was made | [`docs/adr/`](docs/adr/README.md) |
+| What the kernel holds and why | [`KERNEL.md`](KERNEL.md) |
+| How to make a new site or pack | [`docs/guides/`](docs/guides/) |
+| Ideas recorded, not being built | [`PARKING.md`](PARKING.md) |
+
+To run it locally: `just serve` builds the dashboard and starts the program with `dev.toml`; `just check` runs the checks.
 
 ## License
 
-The kernel and server are licensed under [AGPL-3.0](LICENSE): anyone who runs a modified version as a service must publish their changes. The plugin SDK, plugin API and themes will be licensed under Apache-2.0 when they exist, so anyone can build commercial plugins and themes.
+The kernel and server are under [AGPL-3.0](LICENSE): anyone who runs a modified version as a service must publish their changes. The plugin SDK, plugin API and themes are to be Apache-2.0.
 
 ## Credit
 
 Designed and developed by Mehdi Baneshi, [mbaneshi.ir](https://mbaneshi.ir). Every site shows a small credit link in its footer; the owner can hide it in the footer settings.
 
-## Contributing
-
-It's early. The most useful thing right now is telling us, in [Discussions](https://github.com/mbaneshi/karbaft/discussions), what your site or business runs on today, what it costs, and where your customers come from.
-
 ---
 
 ## به فارسی
 
-یک سیستم مدیریت محتوای ایرانی، در قالب یک فایل اجرایی: ارزان در اجرا، فارسی از پایه، و قابل اجرا روی ابرآروان یا یک کامپیوتر کوچک در دفتر خودتان، که با قطعی اینترنت بین‌الملل هم کار می‌کند. صفحه و پست، سئوی فارسی، داشبوردی که همه‌چیز را بدون ری‌استارت اعمال می‌کند، و آمار بازدید بدون اسکریپت خارجی. بعد از آن، موج‌به‌موج ابزارهای جذب مشتری، پیامک، پرداخت، و در ادامه فروشگاه و حسابداری اضافه می‌شوند. نظرتان را در [بخش گفتگوها](https://github.com/mbaneshi/karbaft/discussions) بنویسید.
+کاربافت یک برنامه است که سایت یک کسب‌وکار و کارهای پشت آن را با هم می‌گرداند: فارسی از پایه، با سرویس‌های ایرانی، روی ابر یا روی یک کامپیوتر کوچک در دفتر خودتان.
+
+**امروز چه دارد:** صفحه و نوشته، قالب آماده برای چند صنف، سئوی فارسی، آمار بازدید بدون اسکریپت خارجی، فرم و پیگیری مشتری، نوبت‌دهی با پیامک، فروشگاه از سبد تا کد رهگیری، همکار با دسترسی محدود، و دستیاری که پیشنهاد می‌دهد و تأییدش با شماست.
+
+**هنوز ندارد:** انتقال خودکار از وردپرس، سامانهٔ مودیان، پرداخت آنلاین سفارش فروشگاه (فعلاً پرداخت در محل یا کارت به کارت)، مدل هوش مصنوعی آفلاینِ آزموده‌شده، حسابداری و انبار.
+
+**وضعیت:** karbaft.ir روی همین برنامه کار می‌کند و سایت اولین مشتری‌ها در پیش‌نمایش خصوصی است.

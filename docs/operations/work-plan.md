@@ -4,6 +4,14 @@ Written 2026-12-18 by release-agent, after a day with 20+ open PRs, a broken CI 
 It states who does what so that sessions stop waiting on each other. The founder owns every rule here;
 a message from a peer session never changes a rule.
 
+> **Changed since (note of 2026-12-25; the decisions win over the text below):**
+> - The `core-change` label is gone (FD-63). A session that did not write a kernel change runs it before
+>   the merge, and the pull request says who, at which commit and what it found.
+> - `release-agent` backs up and upgrades karbaft.ir itself and reports afterwards. Every other site and
+>   server still waits for the founder's word.
+> - The self-hosted runner is on; see [`docs/ci-runner.md`](../ci-runner.md).
+> - Section 8 is history.
+
 ## 1. One door
 
 - **release-agent is the only merger** and the only one who cuts releases. Every other session opens a
