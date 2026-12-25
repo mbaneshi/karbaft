@@ -15,6 +15,9 @@ await Promise.all(
 	}).map((load) => (load as () => Promise<unknown>)().catch(() => undefined))
 );
 
+/** Files whose Portuguese is deliberately not written: our own control-room screens, no customer sees them. */
+const EXEMPT = new Set(['lib/messages/fleet.ts']);
+
 type Tree = Record<string, unknown>;
 const isTree = (v: unknown): v is Tree => v !== null && typeof v === 'object' && !Array.isArray(v);
 
@@ -60,10 +63,11 @@ describe('Portuguese twins', () => {
 	});
 
 	it('prints what is left (files with texts still missing)', () => {
-		const left = files.filter((f) => rows[f].missing > 0);
-		const total = files.reduce((n, f) => n + rows[f].total, 0);
-		const missing = files.reduce((n, f) => n + rows[f].missing, 0);
-		console.info(`Portuguese: ${total - missing} of ${total} texts have a twin; ${left.length} of ${files.length} files still lack some. (bilingual() calls only: not the resolve(LOCALE, ...) pairs, not the server names.)`);
+		const left = files.filter((f) => rows[f].missing > 0 && !EXEMPT.has(f));
+		const counted = files.filter((f) => !EXEMPT.has(f));
+		const total = counted.reduce((n, f) => n + rows[f].total, 0);
+		const missing = counted.reduce((n, f) => n + rows[f].missing, 0);
+		console.info(`Portuguese: ${total - missing} of ${total} texts have a twin (not counting the control-room screens, English is fine there); ${left.length} of ${counted.length} files still lack some. (bilingual() calls only: not the resolve(LOCALE, ...) pairs, not the server names.)`);
 		for (const f of left) console.info(`  ${String(rows[f].missing).padStart(4)} of ${String(rows[f].total).padStart(4)}  ${f}`);
 		const lower = files.filter((f) => rows[f].missing < ((baseline as Record<string, number>)[f] ?? Infinity));
 		if (lower.length) {
