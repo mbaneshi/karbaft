@@ -4,7 +4,7 @@
 
 ## 1. Intent
 
-A business in another country should get the same kind of site we give in the home market, adapted to its country: its language in the site and in the dashboard, its currency, phone format and legal footer, its local payment and messaging providers, and mail and DNS set up the way that country's businesses expect. The first country is Portugal. The work must be done once for Europe, not once per country: a new country is a folder of data, not a release.
+A business in another country should get the same kind of site we give in the home market, adapted to its country: its language in the site and in the dashboard, its currency, phone format and legal footer, its local payment and messaging providers, and mail and DNS set up the way that country's businesses expect. The first country is Portugal. The work must be done once for Europe, not once per country. The goal is that a new country becomes data plus a small number of adapters. That is **not true today**, see section 6a.
 
 ## 2. Goals, non-goals, anti-goals
 
@@ -27,12 +27,14 @@ A later layer overrides an earlier one; a profile may only add or narrow, never 
 ```toml
 code = "PT"
 lane = "foreign"                 # fixed when the site is made
-[locale]
+[language]                       # language, country and currency are three separate settings
 site = "pt-PT"                   # base language of the pack
 dashboard = "pt"                 # default language of the dashboard
+[country]
+phone_country_code = "351"       # whose phone numbers
 timezone = "Europe/Lisbon"
-phone_country_code = "351"
-currency = "EUR"
+[money]
+currency = "EUR"                 # never derived from the language or the country
 [legal]
 company_id_label = "NIPC"        # shown beside the legal name in the footer
 footer_fields = ["legal_name", "company_id", "address", "email"]
@@ -67,13 +69,27 @@ Each step names what it changes and how to undo it.
 - **Provider selection from configuration** (issue 1364): the config blocks and registration that let a site list its providers.
 - **Legal footer fields** driven by the profile, so the pack does not hard-code a country.
 
+## 6a. Why a new country is not yet "a folder, not a release"
+
+Today a country still needs product work, in every case:
+
+- About 1,505 server-side names and about 3,100 lines of dashboard text exist only in Persian and English. A third dashboard language means translating all of them.
+- The shipped font has no Cyrillic, Armenian or Georgian glyphs, so those scripts need a font change before they can be offered.
+- The brand folder and the starter packs ship inside the program, so a new pack or brand reaches a site through a release or a placement on the host.
+- Stored money is rial-based in many places (the shop, plans, render). Euro in the shop needs the money slices, an ADR and the operator's own decision.
+
+For the Latin-script languages of western Europe the font is not a blocker. Until these are done, a new country needs a release for its dashboard language, even when its profile is only data.
+
 ## 7. Approaches considered
 
-- **A (chosen): profiles as data in the repository**, read by the provisioning script and by the product where needed. A new country is a folder.
+- **A (chosen): profiles as data in the repository**, read by the provisioning script and by the product where needed. A new country is mostly data, once section 6a is done.
 - **B: a code plugin per country.** More flexible, but each country needs a release.
 - **C: by hand per country.** Does not scale.
 
-## 8. Rollout
+## 8. Rollout (proposed order; the operator decides)
+
+Proposed by the core owners: first the Portuguese dashboard (no kernel change, no keys), then the provider config blocks (issue 1364, without which no payment, SMS or mail adapter can be switched on), then the outbound-mail adapter, and euro in the shop last (it changes stored money and needs its own decision).
+
 
 1. Portugal as the reference profile, taken from what was done by hand for the first Portuguese site.
 2. The provisioning script, against Portugal.
@@ -92,13 +108,13 @@ This table is the design for every European country. "Yes" rows are the places a
 
 | # | Step | Country-specific? | Portugal equivalent (data or adapter) |
 |---|---|---|---|
-| 1 | Choose lane, country, timezone (fixed when the site is made) | yes | profile: `lane`, `code`, `timezone` |
+| 1 | Choose lane, country, timezone (fixed when the site is made) | yes | profile: `lane`, `code`, `country.timezone` |
 | 2 | Domain, DNS host, web certificate | partly: registrar and DNS norms differ, the certificate flow does not | profile `[dns]` recipe; certificate is common |
 | 3 | Mail for the domain: receive, send, SPF, DKIM, DMARC | yes | profile `dns.mail` (`routing-only` first, `sender` later) plus an outbound-mail adapter (none exists yet) |
 | 4 | Host, web-server route, readiness check, smoke test | no | common (existing lifecycle tool); only the host's region is a choice |
-| 5 | Site config before the first start | partly | generated from the profile: lane, country, timezone, base address |
-| 6 | Site language (pack base language) | yes | profile `locale.site` and the country's starter pack |
-| 7 | Dashboard language | yes | profile `locale.dashboard`; needs a dashboard locale (product task) |
+| 5 | Site config before the first start | partly | generated from the profile: lane, country, timezone, base address. It must be written before the first start: a zone already saved in a row stays, so a later change does not fix old rows. Issue 1379 (sites follow their own time zone) makes the modules read it |
+| 6 | Site language (pack base language) | yes | profile `language.site` and the country's starter pack |
+| 7 | Dashboard language | yes | profile `language.dashboard`; needs a dashboard language (product task) |
 | 8 | Brand folder | no (customer layer) | per customer |
 | 9 | Starter pack by business type | yes (text, law, habits) | pack folder under the country |
 | 10 | Legal footer: company id label, VAT id, address | yes | profile `[legal]` |
