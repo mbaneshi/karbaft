@@ -1,5 +1,6 @@
 import { bilingual } from '$lib/i18n';
 import { ACCOUNT as EN_ACCOUNT } from './en/account';
+import { ACCOUNT as PT_ACCOUNT } from './pt/account';
 
 export const ACCOUNT = bilingual({
 	nav: 'حساب کاربری',
@@ -45,4 +46,4 @@ export const ACCOUNT = bilingual({
 	phoneCode: 'کد تأیید',
 	phoneVerify: 'تأیید شماره',
 	phoneDone: 'شماره تأیید شد. از این پس می‌توانید با کد پیامکی وارد شوید.'
-}, EN_ACCOUNT);
+}, EN_ACCOUNT, PT_ACCOUNT);

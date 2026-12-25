@@ -18,20 +18,22 @@ await Promise.all(
 type Tree = Record<string, unknown>;
 const isTree = (v: unknown): v is Tree => v !== null && typeof v === 'object' && !Array.isArray(v);
 
-/** Paths of the texts of an English twin: strings, functions and lists count as one text each. */
-function leaves(v: unknown, at = ''): string[] {
-	if (isTree(v)) return Object.entries(v).flatMap(([k, x]) => leaves(x, at ? `${at}.${k}` : k));
+/** Paths (as key lists) of the texts of an English twin: strings, functions and lists count as one text each. */
+function leaves(v: unknown, at: string[] = []): string[][] {
+	if (isTree(v)) return Object.entries(v).flatMap(([k, x]) => leaves(x, [...at, k]));
 	return [at];
 }
 
-function has(v: unknown, path: string): boolean {
+function has(v: unknown, path: string[]): boolean {
 	let cur: unknown = v;
-	for (const k of path.split('.')) {
+	for (const k of path) {
 		if (!isTree(cur) || !(k in cur)) return false;
 		cur = cur[k];
 	}
 	return cur !== undefined;
 }
+
+const keyOf = (path: string[]) => JSON.stringify(path);
 
 export function coverage(): Record<string, { total: number; missing: number; extra: number }> {
 	const out: Record<string, { total: number; missing: number; extra: number }> = {};
@@ -42,8 +44,8 @@ export function coverage(): Record<string, { total: number; missing: number; ext
 		row.total += all.length;
 		row.missing += all.filter((p) => !has(pt, p)).length;
 		if (pt !== undefined) {
-			const known = new Set(all);
-			row.extra += leaves(pt).filter((p) => !known.has(p)).length;
+			const known = new Set(all.map(keyOf));
+			row.extra += leaves(pt).filter((p) => !known.has(keyOf(p))).length;
 		}
 	}
 	return out;

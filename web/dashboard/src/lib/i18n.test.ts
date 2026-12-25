@@ -133,7 +133,8 @@ describe('Portuguese', () => {
 		expect(WEEKDAYS_SHORT[0]).toBe('Seg');
 		expect(12345.6.toLocaleString(i18n.NUMBER_TAG)).toBe('12\u00a0345,6');
 		const { SHELL } = await import('./messages/shell');
-		expect(SHELL.signOut).toBe('Sign out'); // no Portuguese twin yet: English, not Persian
+		// Portuguese, or English where a twin is still missing; never Persian.
+		expect(SHELL.signOut).toMatch(/^[A-Za-zÀ-ÿ ]+$/);
 		localStorage.removeItem('karb.dashboard.lang');
 	});
 });

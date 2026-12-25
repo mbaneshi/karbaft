@@ -1,5 +1,6 @@
 import { bilingual } from '$lib/i18n';
 import { TRANSLATIONS as EN_TRANSLATIONS } from './en/translations';
+import { TRANSLATIONS as PT_TRANSLATIONS } from './pt/translations';
 
 /** Copy for the translations screen (language layer, slice 2b). */
 export const TRANSLATIONS = bilingual({
@@ -40,4 +41,4 @@ export const TRANSLATIONS = bilingual({
 		'translation.invalid': 'متن ترجمه با این بخش از صفحه جور نیست (مثلاً بلندتر از حد مجاز است).',
 		'translation.unknown_field': 'این بخش دیگر وجود ندارد. صفحه را دوباره باز کنید.'
 	} as Record<string, string>
-}, EN_TRANSLATIONS);
+}, EN_TRANSLATIONS, PT_TRANSLATIONS);
