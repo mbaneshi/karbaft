@@ -36,10 +36,10 @@ pub struct SendInput {
 
 #[derive(Debug, Serialize)]
 pub struct SendOutput {
-    /// Empty when nothing was written (no thread to attach the refusal to).
-    pub thread_id: String,
-    /// Empty when nothing was written.
-    pub message_id: String,
+    /// `None` when nothing was written (no thread to attach the refusal to).
+    pub thread_id: Option<String>,
+    /// `None` when nothing was written.
+    pub message_id: Option<String>,
     pub outbox_id: Option<String>,
     pub refused: Option<String>,
 }
@@ -61,8 +61,8 @@ impl Command for Send {
         check_input(&i)?;
         let mut tx = self.db.write(Self::NAME).await?;
         let refused_bare = |code: &str| SendOutput {
-            thread_id: String::new(),
-            message_id: String::new(),
+            thread_id: None,
+            message_id: None,
             outbox_id: None,
             refused: Some(code.to_owned()),
         };
@@ -121,8 +121,8 @@ impl Command for Send {
         guard::check_consumed(tx.conn()).await?;
         tx.commit().await?;
         Ok(SendOutput {
-            thread_id,
-            message_id,
+            thread_id: Some(thread_id),
+            message_id: Some(message_id),
             outbox_id,
             refused,
         })

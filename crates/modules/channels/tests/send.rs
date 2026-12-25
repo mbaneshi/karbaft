@@ -137,6 +137,7 @@ async fn bale_before_the_customer_wrote_is_refused() {
     let c = contact(&s, json!({"bale_id": "551234777"})).await;
     let out = send(&s, &c, "bale", "سلام", "service").await;
     assert_eq!(out["refused"], "needs_started_chat");
+    assert!(out["thread_id"].is_string(), "{out}");
     let m = message(&s, out["message_id"].as_str().unwrap()).await;
     assert_eq!(m["refused"], "needs_started_chat");
     assert!(s.outbox().await.is_empty());
@@ -145,6 +146,8 @@ async fn bale_before_the_customer_wrote_is_refused() {
     let c2 = contact(&s, json!({"phone": "09121234567"})).await;
     let out = send(&s, &c2, "bale", "سلام", "service").await;
     assert_eq!(out["refused"], "needs_bale_id");
+    assert_eq!(out["thread_id"], Value::Null);
+    assert_eq!(out["message_id"], Value::Null);
     assert!(s.outbox().await.is_empty());
 }
 
@@ -219,6 +222,8 @@ async fn crm_switched_off_is_refused() {
     s.set_enabled("crm", false).await;
     let out = send(&s, &c, "sms", "سلام", "service").await;
     assert_eq!(out["refused"], "crm_unavailable");
+    assert_eq!(out["thread_id"], Value::Null);
+    assert_eq!(out["message_id"], Value::Null);
     assert!(s.outbox().await.is_empty());
     assert!(s.list("channels_message").await.is_empty());
 }
@@ -228,5 +233,7 @@ async fn a_gone_contact_is_refused() {
     let s = site().await;
     let out = send(&s, "no-such-contact", "sms", "سلام", "service").await;
     assert_eq!(out["refused"], "no_contact");
+    assert_eq!(out["thread_id"], Value::Null);
+    assert_eq!(out["message_id"], Value::Null);
     assert!(s.list("channels_message").await.is_empty());
 }

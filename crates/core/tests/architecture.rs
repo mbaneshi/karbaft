@@ -240,6 +240,10 @@ const ALLOWED_MODULE_EDGES: &[(&str, &str)] = &[
     // The word that a booking is confirmed goes out through the same door, on the
     // transaction that confirms it, for the same reasons (#1086).
     ("appointments", "crm"),
+    // A conversation's sends go through the CRM's one door (direct::send_sms /
+    // send_bale) on the caller's transaction, so consent, the opt-out line and the
+    // daily cap stay one rule.
+    ("channels", "crm"),
 ];
 
 /// Edges that carry no row to the public site, so `reads` would be untrue and
