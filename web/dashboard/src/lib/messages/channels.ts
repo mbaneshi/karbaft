@@ -5,7 +5,6 @@ import { CHANNELS as EN_CHANNELS } from './en/channels';
 export const CHANNELS = bilingual(
 	{
 		title: 'گفتگوها',
-		intro: 'گفتگوی پیامکی و بله با مشتریان؛ هر پیام مرحله واقعی خودش را دارد.',
 		tabs: 'بخش‌ها',
 		threadsTab: 'گفتگوها',
 		logTab: 'گزارش ارسال',
@@ -15,7 +14,6 @@ export const CHANNELS = bilingual(
 		newConversation: 'گفتگوی تازه',
 		searchContact: 'جستجوی مخاطب',
 		noContacts: 'مخاطبی پیدا نشد.',
-		contact: 'مخاطب',
 		channel: 'کانال',
 		purpose: 'هدف',
 		purposes: { service: 'خدمات', marketing: 'تبلیغات' } as Record<string, string>,
@@ -26,14 +24,11 @@ export const CHANNELS = bilingual(
 		pick: 'یک گفتگو را باز کنید.',
 		unread: (n: number) => `${n.toLocaleString('fa-IR')} نخوانده`,
 		unknownContact: 'مخاطب نامشخص',
-		openCard: 'کارت مخاطب',
 		message: 'پیام',
 		send: 'ارسال',
 		sending: 'در حال ارسال…',
 		sent: 'پیام در صف ارسال قرار گرفت.',
 		noMessages: 'پیامی نیست.',
-		in: 'دریافتی',
-		out: 'ارسالی',
 		stages: {
 			queued: 'در صف',
 			sent: 'فرستاده شد',
@@ -46,8 +41,6 @@ export const CHANNELS = bilingual(
 		allStages: 'همه مرحله‌ها',
 		stage: 'مرحله',
 		logEmpty: 'پیامی با این مرحله نیست.',
-		loadFailed: 'گفتگوها بارگذاری نشد.',
-		retry: 'دوباره',
 		generic: 'این پیام فرستاده نشد.',
 		refusals: {
 			do_not_contact: 'این مخاطب نخواسته پیامی دریافت کند.',

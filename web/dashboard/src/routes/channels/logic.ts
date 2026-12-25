@@ -28,7 +28,7 @@ export function tick(stage: string | null): { mark: string; tone: Tone } {
 }
 
 /** One Persian line for a refusal code; an unknown code gets the generic line, never the raw code. */
-export const refusalLine = (code: string | null | undefined): string => (code && CHANNELS.refusals[code]) || CHANNELS.generic;
+export const refusalLine = (code: string | null | undefined): string => (code && Object.hasOwn(CHANNELS.refusals, code) ? CHANNELS.refusals[code] : CHANNELS.generic);
 
 /** The line to show after a send or a reply: empty when it went through. */
 export const outcome = (r: SendResult): string => (r.refused ? refusalLine(r.refused) : '');

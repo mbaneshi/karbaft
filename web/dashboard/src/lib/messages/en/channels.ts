@@ -1,7 +1,6 @@
 /** English twin of ../channels.ts. */
 export const CHANNELS = {
 	title: 'Conversations',
-	intro: 'SMS and Bale conversations with customers; every message shows its real stage.',
 	tabs: 'Sections',
 	threadsTab: 'Conversations',
 	logTab: 'Sent log',
@@ -11,7 +10,6 @@ export const CHANNELS = {
 	newConversation: 'New conversation',
 	searchContact: 'Search contacts',
 	noContacts: 'No contact found.',
-	contact: 'Contact',
 	channel: 'Channel',
 	purpose: 'Purpose',
 	purposes: { service: 'Service', marketing: 'Marketing' } as Record<string, string>,
@@ -22,14 +20,11 @@ export const CHANNELS = {
 	pick: 'Open a conversation.',
 	unread: (n: number) => `${n} unread`,
 	unknownContact: 'Unknown contact',
-	openCard: 'Contact card',
 	message: 'Message',
 	send: 'Send',
 	sending: 'Sending…',
 	sent: 'The message is queued.',
 	noMessages: 'No messages.',
-	in: 'Received',
-	out: 'Sent',
 	stages: {
 		queued: 'Queued',
 		sent: 'Sent',
@@ -42,8 +37,6 @@ export const CHANNELS = {
 	allStages: 'All stages',
 	stage: 'Stage',
 	logEmpty: 'No message at this stage.',
-	loadFailed: 'The conversations did not load.',
-	retry: 'Retry',
 	generic: 'This message was not sent.',
 	refusals: {
 		do_not_contact: 'This contact asked not to be messaged.',

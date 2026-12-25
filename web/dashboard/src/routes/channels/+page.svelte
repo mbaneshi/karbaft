@@ -157,7 +157,9 @@
 					</ul>
 					<section>
 						{#if open}
-							<Thread threadId={open} changed={() => void load()} />
+							{#key open}
+								<Thread threadId={open} changed={() => void load()} />
+							{/key}
 						{:else}
 							<p>{CHANNELS.pick}</p>
 						{/if}
