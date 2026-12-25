@@ -5,7 +5,7 @@
 	import { UI } from '$lib/messages/ui';
 	import { enumOptions, orderedFields } from '$lib/schemaFields';
 	import type { EntityInfo, FieldSchema } from '$lib/types';
-	import { LOCALE } from '$lib/i18n';
+	import { NUMBER_TAG } from '$lib/i18n';
 	import { MODULES } from '$lib/messages/modules';
 
 	/** One record as text, for a module that may be read and not changed. */
@@ -34,7 +34,7 @@
 		if (f.enum) return enumOptions(f).find((o) => o.value === v)?.label ?? String(v);
 		if (typeof v === 'boolean') return v ? MODULES.yes : MODULES.no;
 		if (f['x-widget'] === 'datetime' && typeof v === 'string') return jalali(v);
-		if (typeof v === 'number') return v.toLocaleString(LOCALE === 'en' ? 'en-US' : 'fa-IR', { useGrouping: f['x-widget'] === 'money' });
+		if (typeof v === 'number') return v.toLocaleString(NUMBER_TAG, { useGrouping: f['x-widget'] === 'money' });
 		return typeof v === 'string' ? v : JSON.stringify(v);
 	}
 </script>

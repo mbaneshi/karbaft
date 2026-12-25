@@ -2,13 +2,13 @@ import { NETWORK_ERROR, Problem } from '$lib/api';
 import { runCommand } from '$lib/api/commands';
 import { faDigits, parseNumber } from '$lib/components/digits';
 import { jalaliDay, jalaliMonthLength, toJalali } from '$lib/jalali';
-import { LOCALE } from '$lib/i18n';
+import { LATIN } from '$lib/i18n';
 import { problemMessage } from '$lib/messages';
 import { CHARGES } from '$lib/messages/charges';
 
 /** The server keeps rials; people here read and type toman. */
 export const money = (rial: number) =>
-	CHARGES.toman(faDigits(Math.trunc(rial / 10).toLocaleString('en-US')).replace(/,/g, LOCALE === 'en' ? ',' : '٬'));
+	CHARGES.toman(faDigits(Math.trunc(rial / 10).toLocaleString('en-US')).replace(/,/g, LATIN ? ',' : '٬'));
 
 /** What a person typed in toman, as rials; null unless a whole amount above zero. */
 export function rials(typed: string): number | null {
@@ -23,7 +23,7 @@ export const monthValue = (y: number, m: number) => `${y}-${String(m).padStart(2
 
 export function monthLabel(value: string): string {
 	const [y, m] = value.split('-').map(Number);
-	const names = LOCALE === 'en' ? MONTHS_EN : MONTHS_FA;
+	const names = LATIN ? MONTHS_EN : MONTHS_FA;
 	return `${names[m - 1] ?? value} ${faDigits(y)}`;
 }
 

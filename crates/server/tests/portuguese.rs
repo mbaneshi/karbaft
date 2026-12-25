@@ -635,17 +635,17 @@ async fn one_number_is_taken_by_all_four_forms() {
     }
 }
 
-/// The dashboard starts in English on a Portuguese site and in Persian on a
-/// Persian one.
+/// The dashboard starts in Portuguese on a Portuguese site and in Persian on a
+/// Persian one, and the two pages are cached apart.
 #[tokio::test]
-async fn the_dashboard_starts_in_english_only_on_a_portuguese_site() {
-    for (base, english) in [(Lang::Pt, true), (Lang::Fa, false)] {
+async fn the_dashboard_starts_in_portuguese_only_on_a_portuguese_site() {
+    for (base, portuguese) in [(Lang::Pt, true), (Lang::Fa, false)] {
         let (app, _state, _sms, _dir) = site_in(base).await;
         let (status, html) = get(&app, "/admin/").await;
         assert_eq!(status, StatusCode::OK);
         assert_eq!(
-            html.contains(r#"data-default-lang="en""#),
-            english,
+            html.contains(r#"data-default-lang="pt""#),
+            portuguese,
             "{base:?}"
         );
     }

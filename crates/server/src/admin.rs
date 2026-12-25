@@ -36,9 +36,10 @@ pub fn admin_router() -> Router<AppState> {
 }
 
 /// The page's opening tag as built, and as a site that is not Persian-speaking
-/// gets it: the dashboard starts in English until a person chooses.
+/// gets it: the dashboard starts in Portuguese on a Portuguese site until a person
+/// chooses. A text the Portuguese dashboard does not have yet shows in English.
 const PERSIAN_TAG: &str = r#"<html lang="fa" dir="rtl">"#;
-const ENGLISH_TAG: &str = r#"<html lang="en" dir="ltr" data-default-lang="en">"#;
+const PORTUGUESE_TAG: &str = r#"<html lang="pt-PT" dir="ltr" data-default-lang="pt">"#;
 
 fn serve(path: &str, asked: &HeaderMap, state: &AppState) -> Response {
     let path = path.trim_start_matches('/');
@@ -59,15 +60,15 @@ fn serve(path: &str, asked: &HeaderMap, state: &AppState) -> Response {
     }
     match Dashboard::get("index.html") {
         Some(mut index) => {
-            // The tag names the built file, so the English page has its own.
+            // The tag names the built file, so the Portuguese page has its own.
             let mut variant = "";
             if state.live.base() == Lang::Pt {
                 let html = String::from_utf8_lossy(&index.data);
                 index.data = html
-                    .replacen(PERSIAN_TAG, ENGLISH_TAG, 1)
+                    .replacen(PERSIAN_TAG, PORTUGUESE_TAG, 1)
                     .into_bytes()
                     .into();
-                variant = "-en";
+                variant = "-pt";
             }
             respond_as("index.html", index, asked, variant)
         }

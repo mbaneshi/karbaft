@@ -1,7 +1,7 @@
-import { LOCALE } from '$lib/i18n';
+import { LATIN } from '$lib/i18n';
 import { fromJalali, jalaliMonthLength, toJalali } from '$lib/jalali';
 
-const EN = LOCALE === 'en';
+const EN = LATIN;
 
 /** Days in a month of the calendar the fields show: Jalali, or Gregorian in English. */
 export function monthLength(y: number, m: number): number {
