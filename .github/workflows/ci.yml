@@ -233,17 +233,18 @@ jobs:
           cargo test -p karb-server --locked --features cad --test app_mounts --test storage_api
           cargo test -p karb-module-cad --locked
 
-      # Default features plus mcp and the rent module (also off by default): the
+      # Default features plus mcp, the rent module and content (also off by default): the
       # door's tests, the module list, the rent module's HTTP test, the export
       # lists and the kernel's safety suites with both features on. In this leg
       # because it is the shortest one; `test` is the longest.
-      - name: test (mcp and charges features)
+      - name: test (mcp, charges and content features)
         if: matrix.set == 'cad'
         run: >-
-          scripts/ci-test --workspace --locked --features mcp,karb-server/charges
+          scripts/ci-test --workspace --locked --features mcp,karb-server/charges,karb-server/content
           --test mcp_door --test bot_api --test kernel_invariants --test h0_safety
           --test reserved_module_prefixes --test features
           --test charges --test home_export --test staff
+          --test content_delivery --test content_job_only
 
       - name: disk after the run
         if: always()

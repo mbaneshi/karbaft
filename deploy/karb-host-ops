@@ -504,7 +504,7 @@ op_upgrade_site() {
 	before=$(/usr/bin/readlink -- "$KARB_LIB/sites/$site")
 	cur=${before##*/}
 	cur=${cur#karb-}
-	[[ $cur =~ ^(v[0-9]{1,4}\.[0-9]{1,4}\.[0-9]{1,4})(-f\.[a-z0-9][a-z0-9.]{0,63})?$ ]] ||
+	[[ $cur =~ ^(v[0-9]{1,4}\.[0-9]{1,4}\.[0-9]{1,4})(-f\.[a-z0-9][a-z0-9.]{0,127})?$ ]] ||
 		die 5 "refused: $site runs '$cur', not a vX.Y.Z-f.<features> release"
 	cur_v=${BASH_REMATCH[1]} suffix=${BASH_REMATCH[2]}
 	[[ $suffix == "-f.$features" ]] || die 5 "refused: $site runs ${suffix#-} features, not f.$features: a feature change needs the founder"
