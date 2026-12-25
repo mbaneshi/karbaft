@@ -7,6 +7,7 @@ mod reply;
 mod send;
 #[doc(hidden)]
 pub mod testing;
+mod views;
 
 pub use records::{Message, Thread};
 
@@ -24,5 +25,8 @@ impl Module for Channels {
         m.entity::<Message>();
         m.command_with(|db| send::Send { db });
         m.command_with(|db| reply::Reply { db });
+        m.command_with(|db| views::Threads { db });
+        m.command_with(|db| views::ThreadView { db });
+        m.command_with(|db| views::MarkRead { db });
     }
 }
