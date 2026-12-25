@@ -2331,6 +2331,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "karb-provider-stripe"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "async-trait",
+ "axum",
+ "hmac",
+ "karb-core",
+ "reqwest",
+ "serde_json",
+ "sha2 0.11.3",
+ "tokio",
+ "url",
+]
+
+[[package]]
 name = "karb-provider-zarinpal"
 version = "0.1.0"
 dependencies = [
