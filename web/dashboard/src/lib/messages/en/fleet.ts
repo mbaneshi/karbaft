@@ -39,6 +39,22 @@ export const FLEET = {
 		days: 'days',
 		ended: 'ended'
 	},
+	work: {
+		title: 'Work per site',
+		intro: 'How long making and keeping each site took, from what you wrote down. Making is up to the day the site went live, care is after it.',
+		none: 'No work has been written down yet.',
+		noLive: 'No site has a live day yet, so there is no middle value.',
+		middle: (n: number, time: string, days: number) => `Middle of ${faDigits(n)} live sites: ${time} of a person's work over ${faDigits(days)} days.`,
+		first: 'First work',
+		live: 'Went live',
+		notYet: 'Not yet',
+		days: 'Days',
+		person: 'Making, person',
+		assistant: 'Making, assistant',
+		care: 'Care',
+		write: 'Write new work and see every row',
+		again: 'Again'
+	},
 	use: {
 		none: 'Not reported',
 		memory: 'Memory',

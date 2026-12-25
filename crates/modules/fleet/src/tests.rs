@@ -942,3 +942,77 @@ fn near_the_limit() {
     };
     assert!(quiet.warnings().is_empty());
 }
+
+async fn work_site(rows: &[Value]) -> TestSite {
+    let site = TestSite::new(vec![Box::new(karb_module_crm::Crm), Box::new(Fleet)]).await;
+    site.set_enabled("crm", true).await;
+    site.set_enabled("fleet", true).await;
+    for row in rows {
+        site.create("fleet_site_work", row.clone()).await.unwrap();
+    }
+    site
+}
+
+/// With nothing written down there is no average, not an average of zero.
+#[tokio::test]
+async fn no_work_written_down_gives_no_average() {
+    let site = work_site(&[json!({"site": "a-clinic", "day": "2026-12-01", "minutes": 40})]).await;
+    let out = site
+        .run("fleet.site.work_summary", json!({}))
+        .await
+        .unwrap();
+    assert_eq!(out["live"], 0);
+    assert_eq!(out["middle_person_minutes"], Value::Null);
+    assert_eq!(out["middle_days"], Value::Null);
+    assert_eq!(out["sites"][0]["making_person"], 40);
+    assert_eq!(out["sites"][0]["live_on"], Value::Null);
+}
+
+/// Minutes up to the live day are the making, later ones the care; people and
+/// assistants are counted apart; the middle stands on live sites only.
+#[tokio::test]
+async fn work_is_split_at_the_day_a_site_went_live() {
+    let site = work_site(&[
+        json!({"site": "one", "day": "2026-12-03", "minutes": 60, "live": true}),
+        json!({"site": "one", "day": "2026-12-01", "minutes": 30}),
+        json!({"site": "one", "day": "2026-12-02", "minutes": 200, "done_by": "assistant"}),
+        json!({"site": "one", "day": "2026-12-09", "minutes": 15, "kind": "fixes"}),
+        json!({"site": "one", "day": "2026-12-20", "minutes": 5, "live": true}),
+        json!({"site": "two", "day": "2026-12-05", "minutes": 130, "live": true}),
+        json!({"site": "three", "day": "2026-12-05", "minutes": 900}),
+    ])
+    .await;
+    let out = site
+        .run("fleet.site.work_summary", json!({}))
+        .await
+        .unwrap();
+    assert_eq!(
+        out["sites"][0],
+        json!({"site": "one", "first_day": "2026-12-01", "live_on": "2026-12-03", "days": 3,
+               "making_person": 90, "making_assistant": 200, "care_person": 20, "care_assistant": 0})
+    );
+    assert_eq!(out["live"], 2);
+    assert_eq!(out["middle_person_minutes"], 110, "between 90 and 130");
+    assert_eq!(out["middle_days"], 2, "between 3 and 1");
+}
+
+#[tokio::test]
+async fn a_row_of_work_names_a_real_day_and_possible_minutes() {
+    let site = work_site(&[]).await;
+    let row = json!({"site": "one", "day": "2026-12-01", "minutes": 30});
+    for (field, bad) in [
+        ("site", json!("Taban")),
+        ("site", json!("")),
+        ("day", json!("2026-02-30")),
+        ("minutes", json!(0)),
+        ("minutes", json!(1441)),
+    ] {
+        let mut data = row.clone();
+        data[field] = bad;
+        let out = site.create("fleet_site_work", data).await;
+        assert!(
+            matches!(&out, Err(CommandError::Invalid(e)) if e.codes.keys().any(|k| k.ends_with(field))),
+            "{field}: {out:?}"
+        );
+    }
+}

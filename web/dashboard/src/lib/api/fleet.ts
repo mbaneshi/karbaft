@@ -171,6 +171,26 @@ export const requestSite = (input: NewSiteRequest) => command<{ id: string }>('f
 export const siteAction = (verb: 'accept' | 'retry' | 'stop_waiting' | 'suspend' | 'resume', id: string) =>
 	command<{ id: string; job_id: string }>(`fleet.site.${verb}`, { id });
 
+/** `SiteEffort` in crates/modules/fleet/src/effort.rs; minutes, days as `YYYY-MM-DD`. */
+export interface SiteEffort {
+	site: string;
+	first_day: string;
+	live_on: string | null;
+	days: number | null;
+	making_person: number;
+	making_assistant: number;
+	care_person: number;
+	care_assistant: number;
+}
+export interface WorkSummary {
+	sites: SiteEffort[];
+	live: number;
+	/** Null while no site is live: there is no average then, not a zero. */
+	middle_person_minutes: number | null;
+	middle_days: number | null;
+}
+export const workSummary = () => command<WorkSummary>('fleet.site.work_summary', {});
+
 export interface DomainRecord {
 	name: string;
 	state: 'ok' | 'missing' | 'elsewhere' | 'foreign_v6' | 'extra' | 'unknown';

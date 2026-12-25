@@ -120,6 +120,7 @@ const READS: &[&str] = &[
     "crm.offer.list",
     "crm.offer.states",
     "crm.contact.closed",
+    "fleet.site.work_summary",
     #[cfg(feature = "charges")]
     "charges.month.preview",
     #[cfg(feature = "charges")]
@@ -620,6 +621,8 @@ fn sample(type_: &str, n: u32) -> Value {
         }
         "fleet_customer_site" => json!({"site_id": format!("site-{n}"), "host_id": "host-1",
             "business_id": "k1-biz", "brand": "karbaft", "domain": format!("site{n}.example.ir")}),
+        "fleet_site_work" => json!({"site": format!("k1-site-{n}"), "day": "2026-12-01",
+            "minutes": 30 + n}),
         "fleet_site_request" => json!({"site": format!("k1-site-{n}"), "pack": "professional",
             "business_name": "کلینیک", "city": "شیراز", "phone": "09121234567",
             "consent": true, "host_id": "host-1"}),
@@ -1347,6 +1350,7 @@ async fn prepare(w: &World, name: &str) -> Value {
             json!({"building": "k1-bld"})
         }
         "charges.leases.ending" => json!({}),
+        "fleet.site.work_summary" => json!({}),
         "charges.charge.add" => {
             charges_parents(w).await;
             json!({"lease": "k1-lease", "month": "1405-09", "amount_rial": 1000, "title": "k1",
@@ -2985,6 +2989,7 @@ const CAUSE_NOT_APPLICABLE: &[&str] = &[
     "crm.offer.preview",
     "crm.offer.list",
     "crm.offer.states",
+    "fleet.site.work_summary",
     // Read only on a snapshot; writes nothing (listed in READS).
     "crm.outreach.check",
     // Read only; writes nothing (listed in READS).

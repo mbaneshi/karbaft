@@ -17,6 +17,7 @@
 //! A [`Demo`] is one public demo of a trade (see `demo`).
 
 mod demo;
+mod effort;
 mod request;
 mod store;
 mod usage;
@@ -25,6 +26,7 @@ pub use demo::{
     CHECK_CAUSE, CheckResult, Demo, DemoRefused, DemoRow, LastCheck, code as demo_code, demo_of,
     listed_demos, made_for_a_prospect, own_host, provision_zone,
 };
+pub use effort::{DoneBy, SiteEffort, SiteWork, WorkKind, WorkSummary};
 pub use request::{
     Accept, CheckCertificate, NEVER_RAN_STEPS, RETRYABLE_STEPS, RequestSite, Resume, Retry,
     STOP_AFTER, STOPPED, SetHost, SetHostInput, StopWaiting, Suspend,
@@ -528,6 +530,7 @@ impl Module for Fleet {
         m.entity::<CustomerSite>();
         m.entity::<SiteRequest>();
         m.entity::<Demo>();
+        m.entity::<effort::SiteWork>();
         m.setup(store::SETUP);
         m.setup(usage::SETUP);
         m.setup(demo::SETUP);
@@ -539,6 +542,7 @@ impl Module for Fleet {
         m.command_with(|db| SetHost { db });
         m.command_with(|db| CheckCertificate { db });
         m.command_with(|db| Resume { db });
+        m.command_with(|db| effort::Summary { db });
     }
 }
 

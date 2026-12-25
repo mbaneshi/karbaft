@@ -46,6 +46,7 @@ const WITHHELD_TYPES: &[(&str, &str)] = &[
     ("fleet_customer_site", "the operator's customers"),
     ("fleet_demo", "the operator's public demos"),
     ("fleet_site_request", "a requester's name and mobile"),
+    ("fleet_site_work", "the operator's own hours per site"),
     ("kb_source", "uploaded documents, not reviewed for export"),
     ("lead", "a visitor's name, phone and message"),
     ("provider", "a staff member's name, title and photo"),

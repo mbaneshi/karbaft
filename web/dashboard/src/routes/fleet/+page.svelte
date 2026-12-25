@@ -9,6 +9,7 @@
 	import { careLines, careRank } from '$lib/view/care';
 	import SiteCare from './SiteCare.svelte';
 	import SiteUse from './SiteUse.svelte';
+	import SiteWork from './SiteWork.svelte';
 
 	let status = $state<FleetStatus | null>(null);
 	let loadError = $state('');
@@ -279,6 +280,7 @@
 		{/each}
 	</ul>
 {/if}
+{#if status}<SiteWork />{/if}
 
 <style>
 	.hosts {

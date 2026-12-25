@@ -3,13 +3,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('$lib/api/fleet', async (orig) => {
 	const real = await orig<typeof import('$lib/api/fleet')>();
-	return { ...real, fleetStatus: vi.fn(), siteUsageDays: vi.fn() };
+	return { ...real, fleetStatus: vi.fn(), siteUsageDays: vi.fn(), workSummary: vi.fn() };
 });
 vi.mock('$lib/api/entities', () => ({ listEntities: vi.fn(), createEntity: vi.fn() }));
 
 import * as api from '$lib/api/fleet';
 import * as ents from '$lib/api/entities';
-import { FLEET } from '$lib/messages/fleet';
+import { FLEET, minutesText } from '$lib/messages/fleet';
 import Page from './+page.svelte';
 
 const NOW = new Date('2026-12-11T12:00:00.000Z');
@@ -48,6 +48,7 @@ const set = (hosts: api.HostRow[]) => vi.mocked(api.fleetStatus).mockResolvedVal
 beforeEach(() => {
 	vi.resetAllMocks();
 	reg([]);
+	vi.mocked(api.workSummary).mockResolvedValue({ sites: [], live: 0, middle_person_minutes: null, middle_days: null });
 	vi.useFakeTimers({ toFake: ['Date'] });
 	vi.setSystemTime(NOW);
 });
@@ -402,5 +403,40 @@ describe('what a site uses', () => {
 		set([host()]);
 		render(Page);
 		expect((await screen.findByTestId('client')).textContent).toBe('کلینیک نمونه');
+	});
+});
+
+describe('work per site', () => {
+	const row = (over: Partial<api.SiteEffort>): api.SiteEffort => ({
+		site: 'clinic', first_day: '2026-12-01', live_on: null, days: null,
+		making_person: 90, making_assistant: 200, care_person: 0, care_assistant: 0, ...over
+	});
+
+	it('says there is no middle value while no site is live', async () => {
+		set([]);
+		vi.mocked(api.workSummary).mockResolvedValue({ sites: [row({})], live: 0, middle_person_minutes: null, middle_days: null });
+		render(Page);
+		expect(await screen.findByTestId('middle')).toHaveTextContent(FLEET.work.noLive);
+		expect(screen.getByText(FLEET.work.notYet)).toBeInTheDocument();
+		expect(screen.getByText(minutesText(90))).toBeInTheDocument();
+	});
+
+	it('shows the middle of the live sites and the care apart', async () => {
+		set([]);
+		vi.mocked(api.workSummary).mockResolvedValue({
+			sites: [row({ live_on: '2026-12-03', days: 3, care_person: 15, care_assistant: 5 })],
+			live: 1, middle_person_minutes: 90, middle_days: 3
+		});
+		render(Page);
+		expect(await screen.findByTestId('middle')).toHaveTextContent(FLEET.work.middle(1, minutesText(90), 3));
+		expect(screen.getByText(minutesText(20))).toBeInTheDocument();
+	});
+
+	it('offers another try when it cannot be read', async () => {
+		set([]);
+		vi.mocked(api.workSummary).mockRejectedValueOnce(new Error('down'));
+		render(Page);
+		await fireEvent.click(await screen.findByRole('button', { name: FLEET.work.again }));
+		expect(await screen.findByText(FLEET.work.none)).toBeInTheDocument();
 	});
 });

@@ -403,6 +403,7 @@ const PUBLIC_ROWS: &[(&str, Visitors)] = &[
     ("fleet_customer_site", Visitors::None),
     ("fleet_demo", Visitors::None),
     ("fleet_site_request", Visitors::None),
+    ("fleet_site_work", Visitors::None),
     ("kb_source", Visitors::None),
     ("lead", Visitors::None),
     ("location", Visitors::None),

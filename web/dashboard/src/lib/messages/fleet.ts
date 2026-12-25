@@ -43,6 +43,23 @@ export const FLEET = bilingual({
 		days: 'روز',
 		ended: 'تمام شده'
 	},
+	work: {
+		title: 'کار هر سایت',
+		intro: 'زمانی که ساختن و نگه‌داشتن هر سایت برده است، از روی آنچه نوشته‌اید. ساختن تا روز راه افتادن سایت است و نگه‌داری پس از آن.',
+		none: 'هنوز کاری نوشته نشده است.',
+		noLive: 'هنوز برای هیچ سایتی روز راه افتادن نوشته نشده است؛ پس میانه‌ای هم نیست.',
+		middle: (n: number, time: string, days: number) =>
+			`میانهٔ ${faDigits(n)} سایتِ راه‌افتاده: ${time} کار آدم در ${faDigits(days)} روز.`,
+		first: 'نخستین کار',
+		live: 'راه افتاد',
+		notYet: 'هنوز نه',
+		days: 'روز',
+		person: 'ساختن، آدم',
+		assistant: 'ساختن، دستیار',
+		care: 'نگه‌داری',
+		write: 'نوشتن کار تازه و دیدن همهٔ سطرها',
+		again: 'دوباره'
+	},
 	use: {
 		none: 'گزارش نشده',
 		memory: 'حافظه',
@@ -132,6 +149,9 @@ export function diskText(bytes: number | null): string {
 	const [n, unit] = bytes >= GIB ? [bytes / GIB, units.gib] : [bytes / MIB, units.mib];
 	return `${new Intl.NumberFormat(resolve(LOCALE, 'fa-IR', 'en-US'), { maximumFractionDigits: 1 }).format(n)} ${unit}`;
 }
+
+/** Minutes of work: minutes below an hour, else hours. */
+export const minutesText = (minutes: number): string => cpuText(minutes * 60e9);
 
 /** Processor time: seconds, minutes or hours, whichever reads best. */
 export function cpuText(nsec: number): string {

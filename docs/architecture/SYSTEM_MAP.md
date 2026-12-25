@@ -22,7 +22,7 @@
 | `aliases` | نشانی‌های قدیمی با محتوا | 0.1.0 |  | aliases |
 | `work` | کارها | 0.1.0 |  | tasks |
 
-## Commands (228)
+## Commands (232)
 
 | name | permission | autonomy | description |
 |---|---|---|---|
@@ -143,6 +143,7 @@
 | `fleet.site.set_host` | `fleet:lifecycle` | ask | Connect a built site to the business's own domain, or (with no host) take it back to its <name>.<zone> address. The old address is served beside a new domain until its certificate is there, then redirects to it. |
 | `fleet.site.stop_waiting` | `fleet:accept` | ask | Stop waiting for a host that has not answered about a build for an hour. The site name stays taken until the host has been asked again (fleet.site.retry); nothing is deleted. |
 | `fleet.site.suspend` | `fleet:lifecycle` | ask | Suspend a site built from a request: the host stops it and serves a paused page; nothing is deleted. |
+| `fleet.site.work_summary` | `fleet_site_work:read` | never | How much work each site took: minutes of people and of assistants before and after it went live, the days from the first work to live, and the middle live site. Changes nothing. |
 | `fleet_customer_site.create` | `fleet_customer_site:write` | ask | Create a fleet_customer_site (سایت مشتری); returns its id and version. |
 | `fleet_customer_site.delete` | `fleet_customer_site:write` | ask | Delete a fleet_customer_site (سایت مشتری); optimistic lock by version, needs approval for agents. |
 | `fleet_customer_site.update` | `fleet_customer_site:write` | ask | Update a fleet_customer_site (سایت مشتری); optimistic lock by version. |
@@ -153,6 +154,9 @@
 | `fleet_site_request.delete` | `fleet_site_request:write` | ask | Delete a fleet_site_request (درخواست سایت); optimistic lock by version, needs approval for agents. |
 | `fleet_site_request.erase` | `fleet_site_request:erase` | never | Erase a fleet_site_request (درخواست سایت); erases personal data on request; people only, never agents. |
 | `fleet_site_request.update` | `fleet_site_request:write` | ask | Update a fleet_site_request (درخواست سایت); optimistic lock by version. |
+| `fleet_site_work.create` | `fleet_site_work:write` | ask | Create a fleet_site_work (کار روی سایت); returns its id and version. |
+| `fleet_site_work.delete` | `fleet_site_work:write` | ask | Delete a fleet_site_work (کار روی سایت); optimistic lock by version, needs approval for agents. |
+| `fleet_site_work.update` | `fleet_site_work:write` | ask | Update a fleet_site_work (کار روی سایت); optimistic lock by version. |
 | `kb_source.create` | `kb_source:write` | ask | Create a kb_source (منبع دانش); returns its id and version. |
 | `kb_source.delete` | `kb_source:write` | ask | Delete a kb_source (منبع دانش); optimistic lock by version, needs approval for agents. |
 | `kb_source.update` | `kb_source:write` | ask | Update a kb_source (منبع دانش); optimistic lock by version. |
