@@ -12,6 +12,15 @@ export function jalali(iso?: string): string {
 	return Number.isNaN(d.getTime()) ? '' : fmt.format(d);
 }
 
+const dateFmt = new Intl.DateTimeFormat(TAG, { dateStyle: 'medium' });
+
+/** The date alone of an ISO timestamp; empty when absent or unparseable. */
+export function jalaliDate(iso?: string): string {
+	if (!iso) return '';
+	const d = new Date(iso);
+	return Number.isNaN(d.getTime()) ? '' : dateFmt.format(d);
+}
+
 const dayFmt = new Intl.DateTimeFormat(TAG, {
 	month: 'short',
 	day: 'numeric',

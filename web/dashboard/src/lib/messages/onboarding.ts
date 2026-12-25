@@ -24,7 +24,10 @@ export const ONBOARDING = bilingual({
 		first_post: 'اولین نوشتهٔ وبلاگ را منتشر کنید',
 		sample_text: 'متن‌های نمونه را عوض کنید و آنچه دربارهٔ کارتان نوشته شده بخوانید',
 		booking_hours: 'ساعت‌ها و نام‌های نوبت‌دهی را بررسی کنید',
-		permit: 'پیش از دادن نشانی سایت به کسی: شمارهٔ نظام پزشکی و مجوز تبلیغات نظام پزشکی (با کد QR) لازم است'
+		permit: 'پیش از دادن نشانی سایت به کسی: شمارهٔ نظام پزشکی و مجوز تبلیغات نظام پزشکی (با کد QR) لازم است',
+		food_facts: 'روی سایت بنویسید: کدام غذاها بدون گوشت‌اند، بیرون‌بر در چه ظرفی است و سر میز کارت‌خوان دارید یا نه',
+		craft_facts: 'روی سایت بنویسید: بازدید از کارگاه ممکن است یا نه، و چطور',
+		delivery: 'برای گرفتن سفارش، روش ارسال و روش پرداخت را تعیین کنید'
 	} as Record<StepKey, string>,
 	guide: `راهنمای ساده: ${guideList}`,
 	/** A settings screen among the places that hold sample text, by its `href`. */
@@ -40,6 +43,7 @@ export const ONBOARDING = bilingual({
 	/** The privacy text is a promise in the owner's name: the word says they read it. */
 	keepBooking: 'درست است',
 	keepPermit: 'مجوز را گرفتم و در سایت گذاشتم',
+	keepFacts: 'نوشتم',
 	keepPrivacy: 'خواندم؛ همین بماند',
 	keepFailed: 'ثبت نشد؛ دوباره امتحان کنید.',
 	/** Read out for a closed step; the tick alone would be colour and shape only. */

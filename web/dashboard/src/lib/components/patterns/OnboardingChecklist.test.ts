@@ -13,11 +13,14 @@ const HREFS: Record<StepKey, string> = {
 	bale: '/settings/notify',
 	alerts: '/settings/notify',
 	permit: '/settings/chrome',
+	food_facts: '/e/page',
+	craft_facts: '/e/page',
 	phone: '/account',
 	first_product: '/shop/products/new',
 	first_post: '/e/post/new',
 	sample_text: '/e/page/p3',
-	booking_hours: '/appointments/settings'
+	booking_hours: '/appointments/settings',
+	delivery: '/shop/delivery'
 };
 const ORDER: StepKey[] = ['name', 'contact', 'logo', 'privacy', 'bale', 'first_post'];
 

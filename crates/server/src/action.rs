@@ -10,6 +10,7 @@ use crate::forms::{closed, rate_limited};
 use crate::public::server_error;
 use crate::wording::t;
 use axum::response::Response;
+use hmac::{Hmac, KeyInit, Mac};
 use karb_core::site::action::{action_of, default_input, intake};
 use karb_core::site::{Page, acts_of};
 use karb_core::{
@@ -19,7 +20,9 @@ use karb_core::{
     text::Lang,
 };
 use serde_json::{Map, Value, json};
+use sha2::{Digest, Sha256};
 use std::collections::BTreeMap;
+use std::sync::LazyLock;
 
 /// What a visitor's submit runs.
 pub(crate) struct VisitorAction {
@@ -33,12 +36,82 @@ pub(crate) struct VisitorAction {
     pub records_consent: bool,
     /// The value of `page`, when it is sent.
     pub page: Option<String>,
+    /// The form's own questions, in the base language; posted as `q0`…`q3`.
+    pub questions: Vec<Question>,
+}
+
+pub(crate) struct Question {
+    pub label: String,
+    /// Empty: the visitor writes; otherwise they post a choice's position.
+    pub options: Vec<String>,
+    pub required: bool,
+}
+
+/// The longest written answer, in characters (the record's own limit).
+const ANSWER_MAX: usize = 200;
+
+fn questions_of(props: &Value) -> Vec<Question> {
+    let list = props["questions"].as_array().into_iter().flatten();
+    list.take(4)
+        .filter_map(|q| {
+            let options = q["options"].as_str().filter(|_| q["kind"] == "choice");
+            let mut question = Question {
+                label: q["label"].as_str()?.to_owned(),
+                // The same lines the form offers, in the same order; fewer
+                // than two is nothing to choose, so the visitor writes.
+                options: options
+                    .into_iter()
+                    .flat_map(str::lines)
+                    .filter(|o| !o.trim().is_empty())
+                    .take(8)
+                    .map(|o| o.trim().to_owned())
+                    .collect(),
+                required: q["required"] == true,
+            };
+            if question.options.len() < 2 {
+                question.options.clear();
+            }
+            Some(question)
+        })
+        .collect()
+}
+
+/// A short mark of the question list as a visitor was shown it: the form sends
+/// it back, so no answer is filed under a question that moved or changed.
+/// Empty when the form asks nothing of its own.
+pub(crate) fn questions_mark(props: &Value) -> String {
+    let asked = questions_of(props);
+    if asked.is_empty() {
+        return String::new();
+    }
+    let mut hash = Sha256::new();
+    for q in &asked {
+        for part in std::iter::once(&q.label).chain(&q.options) {
+            hash.update(part.as_bytes());
+            hash.update([0]);
+        }
+        hash.update([1]);
+    }
+    hash.finalize()[..8]
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect()
+}
+
+/// The mark of the form `block_id` on the page as shown.
+pub(crate) fn mark_of_block(page: &Page, block_id: &str) -> String {
+    let tree = karb_core::site::expand::expanded(page).doc.to_node();
+    tree.find(block_id)
+        .map(|(_, node)| questions_mark(&node.props))
+        .unwrap_or_default()
 }
 
 pub(crate) enum Outcome {
     /// The honeypot was filled: answer as if it worked.
     Pretend,
-    Created,
+    /// Stored. `next` is the record's own address, for a record that has
+    /// one ([`ADDRESSED`]).
+    Created { next: Option<String> },
     /// Field errors and the posted values, both by posted field.
     Fields {
         errors: BTreeMap<String, String>,
@@ -64,6 +137,7 @@ pub(crate) fn of_block(page: &Page, block_id: &str) -> Option<VisitorAction> {
         asks_consent: variant.is_some_and(|v| acts.consent_variants.contains(&v)),
         records_consent: true,
         page: Some(page.slug.clone()),
+        questions: questions_of(&node.props),
     })
 }
 
@@ -76,11 +150,39 @@ pub(crate) fn of_module_page(target: &str, path: &str) -> Option<VisitorAction> 
         input: default_input(target)?,
         asks_consent: false,
         records_consent: false,
+        questions: Vec::new(),
         page: fields
             .iter()
             .any(|f| f == "page")
             .then(|| path.trim_start_matches('/').to_owned()),
     })
+}
+
+/// Records that get an address of their own when a visitor sends one:
+/// `(type, address prefix)`. The token in the address is made by the server
+/// and is not stored.
+///
+/// The server puts it into the data as `token`, whatever was posted there.
+/// The record's create hook keeps only a hash of it. It is derived from
+/// everything sent, so the same form sent twice has the same token: a hook
+/// that finds it has already stored that one refuses with the code `again`
+/// on `/data/token`, and the visitor lands where the first send did. A
+/// record without an address refuses a repeat the same way and the visitor
+/// sees what a sent form shows.
+const ADDRESSED: &[(&str, &str)] = &[("shop_order", "/orders/")];
+
+/// Made at process start and kept in memory only.
+static SECRET: LazyLock<[u8; 32]> = LazyLock::new(rand::random);
+
+/// 48 hex letters from everything in `data` but `token` itself.
+fn address_token(data: &Map<String, Value>) -> String {
+    let sent: BTreeMap<&String, &Value> = data.iter().filter(|(k, _)| *k != "token").collect();
+    let mut mac = <Hmac<Sha256>>::new_from_slice(SECRET.as_slice()).expect("any key length");
+    mac.update(json!(sent).to_string().as_bytes());
+    mac.finalize().into_bytes()[..24]
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect()
 }
 
 /// The first value of a posted field, trimmed.
@@ -96,6 +198,7 @@ pub(crate) async fn run(
     client: &str,
     fields: &[(String, String)],
     lang: Option<Lang>,
+    mark: &str,
 ) -> Outcome {
     // 1. Closed unless an enabled module takes this record in.
     let perms = state.modules.intake_perms();
@@ -122,9 +225,62 @@ pub(crate) async fn run(
             values.insert(posted.clone(), v);
         }
     }
+    // The question list changed while the page was open: nothing is stored,
+    // and the form comes back with what does not depend on the questions.
+    if first(fields, "qv").unwrap_or_default() != mark {
+        if first(fields, "consent").is_some_and(|v| !v.is_empty()) {
+            values.insert("consent".to_owned(), "1".to_owned());
+        }
+        let said = t(lang.unwrap_or_default(), "err_questions").to_owned();
+        let errors = BTreeMap::from([("questions".to_owned(), said)]);
+        return Outcome::Fields { errors, values };
+    }
+    // The form's own questions: each answer is stored with the question as it
+    // reads now, so a later edit of the page changes no stored request.
+    let mut answers = Vec::new();
+    let mut wrong = BTreeMap::new();
+    for (i, q) in a.questions.iter().enumerate() {
+        let name = format!("q{i}");
+        let v = first(fields, &name).unwrap_or_default();
+        values.insert(name.clone(), v.clone());
+        let (answer, code) = if v.is_empty() {
+            if q.required {
+                wrong.insert(name, "required");
+            }
+            continue;
+        } else if q.options.is_empty() {
+            ((v.chars().count() <= ANSWER_MAX).then_some(v), "maxLength")
+        } else {
+            // Posted as its text, not its place: the owner may edit the list
+            // while the page is open.
+            (q.options.iter().find(|o| **o == v).cloned(), "choice")
+        };
+        match answer {
+            Some(value) => answers.push(json!({"label": q.label, "value": value})),
+            None => {
+                wrong.insert(name, code);
+            }
+        }
+    }
+    if !wrong.is_empty() {
+        let lang = lang.unwrap_or_default();
+        let errors = wrong
+            .into_iter()
+            .map(|(f, code)| (f, field_message(lang, code).to_owned()))
+            .collect();
+        return Outcome::Fields { errors, values };
+    }
+    if !answers.is_empty() {
+        data.insert("answers".to_owned(), Value::Array(answers));
+    }
     // 4. A block that asks for consent is not sent without it.
     let consent = a.asks_consent && first(fields, "consent").is_some_and(|v| !v.is_empty());
-    let lang_or_base = lang.unwrap_or_default();
+    // The base address has no language of its own: a Portuguese site's words
+    // are Portuguese there, every other site's as they were.
+    let lang_or_base = lang.unwrap_or_else(|| match state.live.base() {
+        Lang::Pt => Lang::Pt,
+        _ => Lang::Fa,
+    });
     if a.asks_consent && !consent {
         let errors = BTreeMap::from([(
             "consent".to_owned(),
@@ -141,6 +297,14 @@ pub(crate) async fn run(
     if consent {
         values.insert("consent".to_owned(), "1".to_owned());
     }
+    let address = ADDRESSED
+        .iter()
+        .find(|(type_, _)| *type_ == a.target)
+        .map(|(_, prefix)| {
+            let token = address_token(&data);
+            data.insert("token".to_owned(), json!(token));
+            format!("{prefix}{token}?placed=1")
+        });
     // 5. The intake command, as an anonymous visitor holding only the intake
     // permissions of enabled modules.
     let ctx = Ctx {
@@ -152,8 +316,19 @@ pub(crate) async fn run(
     };
     let input = json!({ "data": Value::Object(data) });
     let command = format!("{}.intake", a.target);
-    match state.commands.run(&ctx, &command, input).await {
-        Ok(_) => Outcome::Created,
+    match state
+        .commands
+        .run(&ctx, &command, input)
+        .await
+        .map_err(unwrapped)
+    {
+        Ok(_) => Outcome::Created { next: address },
+        // The same thing sent twice: answered like the first send.
+        Err(CommandError::Invalid(e))
+            if e.codes.get("/data/token").map(String::as_str) == Some("again") =>
+        {
+            Outcome::Created { next: address }
+        }
         Err(CommandError::Invalid(e)) => {
             let shown = |path: &str| {
                 let f = path.split('/').next()?;
@@ -177,6 +352,20 @@ pub(crate) async fn run(
     }
 }
 
+/// A record's create hook can only fail with `anyhow`, so one that refuses a
+/// field wraps `CommandError::Invalid`: that, and only that, is taken back
+/// out here and shown under the fields. Every other error stays as it is.
+fn unwrapped(e: CommandError) -> CommandError {
+    match e {
+        CommandError::Other(e) => match e.downcast::<CommandError>() {
+            Ok(CommandError::Invalid(fields)) => CommandError::Invalid(fields),
+            Ok(other) => CommandError::Other(other.into()),
+            Err(e) => CommandError::Other(e),
+        },
+        e => e,
+    }
+}
+
 /// The one table: a field error code a visitor can see -> its wording key
 /// in `wording.rs` (fa, ar, en). Any other code shows [`FIELD_FALLBACK`].
 /// The dashboard's rows for these codes are generated from it
@@ -185,6 +374,7 @@ pub const FIELD_CODES: &[(&str, &str)] = &[
     ("required", "err_required"),
     ("minLength", "err_min"),
     ("maxLength", "err_max"),
+    ("choice", "err_choice"),
     ("phone", "err_phone"),
     ("consent", "err_consent"),
 ];
@@ -216,6 +406,20 @@ pub(crate) fn field_errors(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_token_follows_what_was_sent_and_never_what_was_posted_as_a_token() {
+        let data = |name: &str, token: &str| {
+            json!({"name": name, "token": token})
+                .as_object()
+                .unwrap()
+                .clone()
+        };
+        let first = address_token(&data("a", ""));
+        assert_eq!(first.len(), 48);
+        assert_eq!(first, address_token(&data("a", "chosen")));
+        assert_ne!(first, address_token(&data("b", "")));
+    }
 
     #[test]
     fn codes_map_to_persian() {

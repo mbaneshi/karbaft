@@ -7,7 +7,7 @@
 	import { jalali } from '$lib/jalali';
 	import { ACCOUNT } from '$lib/messages/account';
 	import { problemMessage } from '$lib/messages';
-	import { codeDigits, normalizeMobile } from '$lib/phone';
+	import { codeDigits, phoneToSend } from '$lib/phone';
 
 	let current = $state('');
 	let next = $state('');
@@ -81,7 +81,7 @@
 		e.preventDefault();
 		phoneError = '';
 		phoneNote = '';
-		const p = normalizeMobile(phoneInput);
+		const p = phoneToSend(phoneInput);
 		if (!p) {
 			phoneError = ACCOUNT.phoneBad;
 			return;

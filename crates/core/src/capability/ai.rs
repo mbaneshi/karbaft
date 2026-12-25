@@ -32,6 +32,38 @@ pub struct Message {
     pub content: String,
     pub tool_calls: Vec<ToolCall>,
     pub tool_call_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub pictures: Vec<Picture>,
+}
+
+/// A picture beside a message's text. History keeps `file`; the bytes are
+/// loaded for the call that sends them and are never stored.
+#[derive(Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Picture {
+    pub file: String,
+    #[serde(skip)]
+    pub content_type: String,
+    /// Empty once stored: such a picture is not sent again.
+    #[serde(skip)]
+    pub bytes: Vec<u8>,
+}
+
+/// Never the bytes.
+impl std::fmt::Debug for Picture {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "Picture({}, {} bytes)", self.file, self.bytes.len())
+    }
+}
+
+impl Picture {
+    /// The `data:` URL a provider sends; `None` when nothing is loaded.
+    pub fn data_url(&self) -> Option<String> {
+        use base64::Engine as _;
+        (!self.bytes.is_empty()).then(|| {
+            let data = base64::engine::general_purpose::STANDARD.encode(&self.bytes);
+            format!("data:{};base64,{data}", self.content_type)
+        })
+    }
 }
 
 impl Message {
@@ -41,6 +73,7 @@ impl Message {
             content: text.to_owned(),
             tool_calls: Vec::new(),
             tool_call_id: None,
+            pictures: Vec::new(),
         }
     }
     pub fn system(text: &str) -> Message {
@@ -121,6 +154,12 @@ pub trait AiProvider: Send + Sync {
     }
     async fn complete(&self, req: &AiRequest) -> Result<AiResponse, CapabilityError>;
 }
+
+/// A provider answered that the request itself is not acceptable (HTTP
+/// 400), carried inside [`CapabilityError::Other`].
+#[derive(Debug, thiserror::Error)]
+#[error("{0}")]
+pub struct RequestRefused(pub String);
 
 /// Tries providers in order with failover. A chain is sent through only by
 /// the gate ([`super::AiGate`]), which is the one door for a model call.

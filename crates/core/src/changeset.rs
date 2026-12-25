@@ -573,7 +573,7 @@ impl Changesets {
         lang: Lang,
         pieces: &[PieceDef],
     ) -> Result<Page, Fail> {
-        let data = with_drafts(pieces, || def.validate(data, lang, false));
+        let data = with_drafts(pieces, || def.validate(data, lang, Default::default()));
         let data = data.map_err(|e| match e {
             CommandError::Invalid(errors) => at(op, errors),
             other => Fail::Other(anyhow!(other)),

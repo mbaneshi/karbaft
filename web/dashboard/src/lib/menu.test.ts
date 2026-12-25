@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { allowed, buildMenu, currentEntry, groupMenu, isCurrent, routeMenus, type MenuContext, type MenuDecl } from './menu';
 import type { EntityInfo, Group } from './types';
 import { entityIcon, entitySection } from '../routes/e/menu';
+import { AGENT } from './messages/agent';
 
 const SCHEMAS = { page: { 'x-icon': 'file' }, post: { 'x-icon': 'article' }, faq_item: { 'x-icon': 'question' }, lead: { 'x-icon': 'address-book', 'x-section': 'audience' } } as Record<string, object>;
 
@@ -64,6 +65,13 @@ describe('menu registry', () => {
 		// Making demos needs its own grant (owner only today).
 		expect(hrefs({ ...ctx, perms: ['fleet:read'] })).not.toContain('/fleet/requests');
 		expect(hrefs({ ...ctx, controlRoom: false })).not.toContain('/fleet/requests');
+	});
+
+	it('drops the assistant where it does not answer, keeping only the way to earlier conversations', () => {
+		const entry = (c: MenuContext) => buildMenu(routeMenus, c).find((e) => e.href === '/agent');
+		expect(entry({ ...ctx, assistant: false })).toBeUndefined();
+		expect(entry({ ...ctx, assistant: false, pastChats: true })?.label).toBe(AGENT.past);
+		expect(entry({ ...ctx, assistant: true })?.label).toBe(AGENT.nav);
 	});
 
 	it('no two static or control-room entries share an order', () => {
@@ -152,6 +160,20 @@ describe('menu registry', () => {
 		const some = buildMenu(routeMenus, { ...ctx, entities: [ent('shop_product')] }).map((e) => e.href);
 		expect(some).toContain('/shop');
 		expect(some).not.toContain('/shop/requests');
+	});
+
+	it('puts orders first in the shop, with their count only for who may ask it; settings fold', () => {
+		const ent = (type: string) => ({ type, label: type, label_plural: type, schema: {} }) as EntityInfo;
+		const entities = ['shop_product', 'shop_order', 'shop_payment_claim', 'shop_delivery_method', 'shop_settings'].map(ent);
+		const at = (perms: string[]) => buildMenu(routeMenus, { ...ctx, perms, entities }).filter((e) => e.section === 'shop');
+		const all = at(['*:*']);
+		expect(all.map((e) => e.href)).toEqual(['/shop/orders', '/shop', '/shop/delivery', '/shop/settings']);
+		expect(all[0].count).toBeDefined();
+		expect(all[3].advanced).toBe(true);
+		expect(at(['shop_order:read'])[0].count).toBeUndefined();
+		expect(at(['shop_product:read']).map((e) => e.href)).not.toContain('/shop/orders');
+		const hrefs = buildMenu(routeMenus, { ...ctx, perms: ['*:*'], entities }).map((e) => e.href);
+		for (const e of entities) expect(hrefs).not.toContain(`/e/${e.type}`);
 	});
 
 	it('an entry leaves the menu only while the screen that replaces it is visible', () => {

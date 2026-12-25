@@ -1,0 +1,72 @@
+{#- Checkout (module shop): `/checkout?items=...` shows the summary and the order form, which posts to `data.action`, its own address with a one-time key. A site overrides it with theme/shop/checkout.html. -#}
+{% extends "base.html" %}
+{% block title %}{{ t("shop.order.title") }} · {{ site.name }}{% endblock %}
+{% block head_style %}<meta name="robots" content="noindex"><meta name="referrer" content="same-origin">{% endblock %}
+{% block content %}
+{%- set bp = "" if site.home|default("/") == "/" else site.home -%}
+{% include "shop/style.html" %}{% include "shop/order_style.html" %}
+<div class="block shop-order">
+<h1>{{ t("shop.order.title") }}</h1>
+{% if not data.lines %}<p class="notice" role="note">{{ icon("info") }}<span>{{ t("shop.cart.empty") }}</span></p>
+<p><a class="btn" href="{{ (bp ~ "/products")|safe_url }}">{{ t("shop.products") }}</a></p>
+{% else %}
+<h2>{{ t("shop.order.summary") }}</h2>
+<ul class="shop-lines plain-list">{% for line in data.lines %}
+<li class="card shop-line{% if line.problem %} shop-line-off{% endif %}"><span class="shop-photo">{% if line.photo %}<img src="/media/{{ line.photo }}?w=320" alt="">{% else %}{{ icon("image") }}{% endif %}</span><div class="shop-line-text"><span>{% if line.name %}{{ line.name }}{% else %}<bdi>{{ line.slug }}</bdi>{% endif %}</span>
+{% if line.problem %}<p class="note">{{ t("shop.cart." ~ line.problem) }}</p>{% else %}<div class="shop-line-row"><span class="muted note">{{ line.qty|fa_digits }} × {{ line.price_rial|toman }}</span><strong>{{ line.total_rial|toman }}</strong></div>{% endif %}</div></li>{% endfor %}
+</ul>
+<dl class="shop-sums"><div class="shop-total"><dt>{{ t("shop.cart.items") }}</dt><dd>{{ data.items_rial|toman }}</dd></div></dl>
+<p><a href="{{ (bp ~ "/cart?items=" ~ data.cart)|safe_url }}">{{ t("shop.order.edit") }}</a></p>
+{% if not data.ordering %}<p class="notice" role="note">{{ icon("info") }}<span>{{ t("shop.order.closed") }}</span></p>
+{% elif data["items"] %}
+{%- set order = ["items", "name", "mobile", "province", "city", "address", "postal_code", "note", "delivery", "payment_method", "agree"] %}
+{%- set first = order|select("in", errors)|first|default("") %}
+{% if errors.key %}<p class="notice" role="alert" tabindex="-1" autofocus>{{ icon("info") }}<span>{{ t("shop.order.already") }}</span></p>
+{% elif errors.items %}<p class="notice" role="alert" tabindex="-1" autofocus>{{ icon("info") }}<span>{{ t("shop.order.changed") }}</span></p>
+{% elif errors.quoted %}{% for m in data.delivery %}{% if values.delivery == m.id %}<p class="notice" role="alert" tabindex="-1" autofocus>{{ icon("info") }}<span>{{ t("shop.order.price_changed") }} <strong>{{ m.total_rial|toman }}</strong></span></p>{% endif %}{% endfor %}{% endif %}
+<form class="lead shop-checkout" method="post" action="{{ (bp ~ data.action)|safe_url }}">
+<div class="hp" aria-hidden="true"><input type="text" name="website" value="" tabindex="-1" autocomplete="off"></div>
+<input type="hidden" name="items" value="{{ data["items"] }}">
+<input type="hidden" name="key" value="{{ data.key }}">
+<input type="hidden" name="quoted" value="{% for m in data.delivery %}{{ m.id }}={{ m.total_rial }};{% endfor %}">
+<fieldset><legend>{{ t("shop.order.buyer") }}</legend>
+{%- for f in [("name", "shop.order.name", "text", 80, "name"), ("mobile", "shop.order.mobile", "tel", 20, "tel")] %}
+<label>{{ t(f[1]) }}<input type="{{ f[2] }}" name="{{ f[0] }}" value="{{ values[f[0]]|default("") }}" maxlength="{{ f[3] }}" autocomplete="{{ f[4] }}" required{% if errors[f[0]] %} aria-invalid="true" aria-describedby="order-{{ f[0] }}-error"{% endif %}{% if first == f[0] %} autofocus{% endif %}>{% if errors[f[0]] %}<span class="field-error" id="order-{{ f[0] }}-error">{{ errors[f[0]] }}</span>{% endif %}</label>
+{%- endfor %}
+<label>{{ t("shop.order.province") }}<select name="province" autocomplete="address-level1" required{% if errors.province %} aria-invalid="true" aria-describedby="order-province-error"{% endif %}{% if first == "province" %} autofocus{% endif %}>
+<option value="">{{ t("shop.order.province_pick") }}</option>{% for p in data.provinces %}<option value="{{ p }}"{% if values.province == p %} selected{% endif %}>{{ p }}</option>{% endfor %}
+</select>{% if errors.province %}<span class="field-error" id="order-province-error">{{ errors.province }}</span>{% endif %}</label>
+<label>{{ t("shop.order.city") }}<input type="text" name="city" value="{{ values.city|default("") }}" maxlength="60" autocomplete="address-level2" required{% if errors.city %} aria-invalid="true" aria-describedby="order-city-error"{% endif %}{% if first == "city" %} autofocus{% endif %}>{% if errors.city %}<span class="field-error" id="order-city-error">{{ errors.city }}</span>{% endif %}</label>
+<label>{{ t("shop.order.address") }}<textarea name="address" rows="3" maxlength="400" autocomplete="street-address" required{% if errors.address %} aria-invalid="true" aria-describedby="order-address-error"{% endif %}{% if first == "address" %} autofocus{% endif %}>{{ values.address|default("") }}</textarea>{% if errors.address %}<span class="field-error" id="order-address-error">{{ errors.address }}</span>{% endif %}</label>
+<details{% if values.postal_code or values.note or errors.postal_code or errors.note %} open{% endif %}><summary>{{ t("shop.order.optional") }}</summary>
+<label>{{ t("shop.order.postal") }}<input type="text" name="postal_code" value="{{ values.postal_code|default("") }}" maxlength="20" inputmode="numeric" autocomplete="postal-code"{% if errors.postal_code %} aria-invalid="true" aria-describedby="order-postal-error"{% endif %}{% if first == "postal_code" %} autofocus{% endif %}>{% if errors.postal_code %}<span class="field-error" id="order-postal-error">{{ t("shop.order.postal_bad") }}</span>{% endif %}</label>
+<label>{{ t("shop.order.note") }}<textarea name="note" rows="2" maxlength="500"{% if errors.note %} aria-invalid="true" aria-describedby="order-note-error"{% endif %}{% if first == "note" %} autofocus{% endif %}>{{ values.note|default("") }}</textarea>{% if errors.note %}<span class="field-error" id="order-note-error">{{ errors.note }}</span>{% endif %}</label>
+</details>
+</fieldset>
+<fieldset><legend>{{ t("shop.order.delivery") }}</legend>
+<div class="shop-choices">{% for m in data.delivery %}
+<label class="shop-choice"><input type="radio" name="delivery" value="{{ m.id }}" required{% if (values.delivery and values.delivery == m.id) or (not values.delivery and m.chosen) %} checked{% endif %}><span><span>{{ m.name }}</span><strong>{{ m.total_rial|toman }}</strong></span></label>{% endfor %}
+</div>{% if errors.delivery %}<p class="field-error" role="alert"{% if first == "delivery" %} tabindex="-1" autofocus{% endif %}>{{ errors.delivery }}</p>{% endif %}
+</fieldset>
+<fieldset><legend>{{ t("shop.order.payment") }}</legend>
+<div class="shop-choices">
+{%- if data.on_delivery %}
+<div><label class="shop-choice"><input type="radio" name="payment_method" value="on_delivery" aria-describedby="order-pay-delivery" required{% if values.payment_method != "card" or not data.card %} checked{% endif %}><span>{{ t("shop.order.on_delivery") }}</span></label><p class="note" id="order-pay-delivery">{{ t("shop.order.delivery_pay") }}</p></div>
+{%- endif %}{% if data.card %}
+<div><label class="shop-choice"><input type="radio" name="payment_method" value="card" aria-describedby="order-pay-card" required{% if values.payment_method == "card" or not data.on_delivery %} checked{% endif %}><span>{{ t("shop.order.card") }}</span></label><p class="note" id="order-pay-card">{{ t("shop.order.card_later") }}</p></div>
+{%- endif %}
+</div>{% if errors.payment_method %}<p class="field-error" role="alert"{% if first == "payment_method" %} tabindex="-1" autofocus{% endif %}>{{ errors.payment_method }}</p>{% endif %}
+</fieldset>
+<label class="shop-choice"><input type="checkbox" name="agree" value="1" required{% if values.agree %} checked{% endif %}{% if errors.agree %} aria-invalid="true" aria-describedby="order-agree-error"{% endif %}{% if first == "agree" %} autofocus{% endif %}><span>{{ t("shop.order.agree") }}</span></label>
+<p class="note"><a href="/privacy">{{ t("shop.order.privacy") }}</a></p>
+{% if errors.agree %}<p class="field-error" id="order-agree-error">{{ errors.agree }}</p>{% endif %}
+{%- for m in data.delivery %}{% if (values.delivery and values.delivery == m.id) or (not values.delivery and m.chosen) %}
+<dl class="shop-sums"><div class="shop-total"><dt>{{ t("shop.order.sum_with") }} «{{ m.name }}»</dt><dd>{{ m.total_rial|toman }}</dd></div></dl>
+{%- endif %}{% endfor %}
+<div class="shop-submit"><button type="submit">{{ t("shop.order.place") }}</button><span class="note">{{ t("shop.order.not_payment") }}</span></div>
+</form>
+{% endif %}
+{% endif %}
+</div>
+{% endblock %}
+{% block main %}{{ super() }}{%- set bp = "" if site.home|default("/") == "/" else site.home -%}{% include "shop/tray.html" %}{% endblock %}

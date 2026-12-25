@@ -211,7 +211,12 @@ async fn the_showcase_pack_fills_every_module_and_its_pages_answer() {
         .map(|m| m["id"].as_str().unwrap().to_owned())
         // The production feature list does not have these, and a pack may
         // name only modules its build has.
-        .filter(|id| !["site", "fleet", "cad", "studio", "content", "mcp"].contains(&id.as_str()))
+        .filter(|id| {
+            ![
+                "site", "fleet", "cad", "studio", "content", "mcp", "work", "charges",
+            ]
+            .contains(&id.as_str())
+        })
         .collect();
     assert_eq!(
         listed,
@@ -1035,4 +1040,19 @@ fn the_command_applies_a_pack_in_two_given_colours() {
         .clone();
     let out = String::from_utf8(out.stdout).unwrap();
     assert!(out.contains("+ page home"), "{out}");
+}
+
+/// A demo's licences carry the sample mark in their ids, which is how they
+/// are told from a catalogue that was loaded.
+#[test]
+fn a_demo_licence_without_the_sample_mark_is_refused() {
+    let demo = |id: &str| {
+        let text = json!({"imports": [{"key": "c", "command": "licenses.import",
+            "input": {"licenses": [{"id": id}]}}]});
+        serde_json::from_value::<Demo>(text)
+            .unwrap()
+            .check_made_up()
+    };
+    assert!(demo("nemooneh-1").is_ok());
+    assert!(demo("1").is_err());
 }

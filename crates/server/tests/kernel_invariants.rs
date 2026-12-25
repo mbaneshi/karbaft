@@ -31,6 +31,7 @@ use karb_core::{
 use karb_server::analytics::Visit;
 use karb_server::app::{AppState, build_state};
 use serde_json::{Value, json};
+use sha2::{Digest, Sha256};
 use sqlx::{AssertSqlSafe, SqlitePool};
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -86,8 +87,12 @@ const UNDER_OWNER_EVENT: &[&str] = &["document", "document_version", "document_p
 /// `document.history`, `document.get`: a document's versions, read-only.
 /// `crm.stage_history`, `crm.payments`: the recorded changes and payments.
 /// `crm.first_contact.prepare`: a prepared message for a person, read-only.
+/// `shop_order.waiting`: three counts, read-only.
 /// `crm.contact.closed`: who must not be contacted, read-only.
 const READS: &[&str] = &[
+    "crm.notice.clients",
+    "crm.notice.preview",
+    "crm.notice.result",
     #[cfg(feature = "content")]
     "content.publication.list",
     #[cfg(feature = "content")]
@@ -109,10 +114,21 @@ const READS: &[&str] = &[
     "crm.stage_history",
     "crm.payments",
     "crm.first_contact.prepare",
+    "shop_order.waiting",
     "crm.offer.preview",
     "crm.offer.list",
     "crm.offer.states",
     "crm.contact.closed",
+    #[cfg(feature = "charges")]
+    "charges.month.preview",
+    #[cfg(feature = "charges")]
+    "charges.month.view",
+    #[cfg(feature = "charges")]
+    "charges.unit.account",
+    #[cfg(feature = "charges")]
+    "charges.expense.list",
+    #[cfg(feature = "charges")]
+    "charges.leases.ending",
 ];
 
 /// Commands allowed to call a provider, and the one call each may make.
@@ -585,6 +601,12 @@ fn sample(type_: &str, n: u32) -> Value {
         "crm_site_audit" => json!({"business": "k1-biz", "score": 10 + n,
             "checked_at": format!("2026-12-1{n}T08:00:00Z")}),
         // Unlisted, so it needs no provision zone.
+        "charges_building" => json!({"title": format!("ساختمان {n}")}),
+        "charges_unit" => json!({"label": format!("k1-{n}"), "building": "k1-bld"}),
+        "charges_tenant" => json!({"name": format!("مستأجر {n}")}),
+        // On the second unit: the first already has the parents' lease.
+        "charges_lease" => json!({"unit": "k1-free", "tenant": "k1-tenant",
+            "from": "2026-02-01", "rent_rial": 1000 + n}),
         "fleet_demo" => {
             let letter = char::from(b'a' + (n % 26) as u8);
             json!({"trade": format!("k-sample-{letter}"), "title": "نمونه",
@@ -625,6 +647,20 @@ fn sample(type_: &str, n: u32) -> Value {
             "in_stock": true, "photos": [], "attributes": [], "published": true}),
         "shop_request" => json!({"name": format!("مریم {n}"), "phone": "09121234567",
             "message": "سلام", "page": "home", "product": "k1-shop-product"}),
+        "work_task" => json!({"title": format!("کار {n}"), "due": "2026-12-23"}),
+        // `k1-shop-delivery`, the settings and the claimed order are made by
+        // `order_parents`.
+        "shop_order" => json!({"items": "k1-shop-product:1", "delivery": "k1-shop-delivery",
+            "payment_method": "card", "name": format!("مریم {n}"), "mobile": "09121234567",
+            "province": "تهران", "city": "تهران", "address": "خیابان یک", "agree": "1",
+            "token": format!("{n:048x}"), "key": format!("{n:048x}")}),
+        "shop_delivery_method" => {
+            json!({"name": format!("پیک {n}"), "price_rial": n, "position": n, "active": true})
+        }
+        "shop_settings" => json!({"key": "site", "on_delivery": n == 1, "card": false}),
+        "shop_payment_claim" => {
+            json!({"page": format!("orders/{PARENT_TOKEN:048x}"), "digits": format!("{n}234")})
+        }
         "redirects_rule" => json!({"from": format!("/k1-old-{n}"), "to": format!("/k1-new-{n}"),
             "kind": "moved"}),
         "alias" => {
@@ -745,6 +781,141 @@ async fn shop_parents(w: &World) {
     }
 }
 
+/// The rows the rent samples point at, written directly (setup only): a
+/// building, two units, a tenant and a lease. Nothing in a build without the
+/// module.
+async fn charges_parents(w: &World) {
+    if !cfg!(feature = "charges") {
+        return;
+    }
+    for (table, id, data) in [
+        ("charges_charges_building", "k1-bld", r#"{"title":"k1"}"#),
+        (
+            "charges_charges_unit",
+            "k1-unit",
+            r#"{"label":"1","building":"k1-bld","active":true}"#,
+        ),
+        (
+            "charges_charges_unit",
+            "k1-free",
+            r#"{"label":"2","building":"k1-bld","active":true}"#,
+        ),
+        (
+            "charges_charges_tenant",
+            "k1-tenant",
+            r#"{"name":"k1","phone":"09120000000"}"#,
+        ),
+        (
+            "charges_charges_lease",
+            "k1-lease",
+            r#"{"title":"1","unit":"k1-unit","tenant":"k1-tenant","from":"2026-01-01","rent_rial":1000}"#,
+        ),
+    ] {
+        sqlx::query(AssertSqlSafe(format!(
+            "INSERT OR IGNORE INTO {table} (id, data, version, search_key, created_at, updated_at)
+             VALUES (?, ?, 1, '', '2026-12-10T00:00:00Z', '2026-12-10T00:00:00Z')"
+        )))
+        .bind(id)
+        .bind(data)
+        .execute(&w.state.pool)
+        .await
+        .unwrap();
+    }
+}
+
+/// One amount the sample lease owes (setup); the first money line of a site.
+async fn charges_owed(w: &World) {
+    charges_parents(w).await;
+    run_owner(
+        w,
+        "charges.charge.add",
+        json!({"lease": "k1-lease", "month": "1405-09", "amount_rial": 1000, "title": "k1",
+               "request_id": "k1-charge-owed"}),
+    )
+    .await;
+}
+
+/// `k1-biz` as a client with a Bale contact, outside quiet hours.
+async fn client(w: &World) {
+    outreach_parents(w).await;
+    sqlx::query(
+        "UPDATE crm_crm_opportunity SET data = json_set(data, '$.stage', 'active')
+         WHERE id = 'k1-opp'",
+    )
+    .execute(&w.state.pool)
+    .await
+    .unwrap();
+}
+
+/// The token of the order `order_parents` writes.
+const PARENT_TOKEN: u32 = 900;
+
+/// What an order needs (a delivery method and the ways to pay), and an order
+/// for a payment claim, written directly (setup only).
+async fn order_parents(w: &World, type_: &str) {
+    if !cfg!(feature = "shop") {
+        return;
+    }
+    let mut rows = vec![];
+    if type_ == "shop_order" {
+        rows.push((
+            "shop_shop_delivery_method",
+            "k1-shop-delivery",
+            r#"{"name":"k1","price_rial":1,"position":0,"active":true}"#.to_owned(),
+        ));
+        rows.push((
+            "shop_shop_settings",
+            "k1-shop-settings",
+            r#"{"key":"site","on_delivery":true,"card":true,"card_number":"1111 2222 3333 4444","card_holder":"","after_note":""}"#.to_owned(),
+        ));
+    }
+    if type_ == "shop_payment_claim" {
+        rows.push((
+            "shop_shop_order",
+            "k1-shop-order",
+            order_row(999, "new", PARENT_TOKEN),
+        ));
+    }
+    for (table, id, data) in rows {
+        insert_row(w, table, id, &data, "2026-12-10T00:00:00Z").await;
+    }
+}
+
+/// A stored order paid by card, in `state`.
+fn order_row(number: u32, state: &str, token: u32) -> String {
+    json!({"title": "k1", "number": number, "state": state, "payment_state": "unpaid",
+        "payment_method": "card", "lines": [], "items_rial": 1, "delivery_name": "k1",
+        "delivery_rial": 0, "total_rial": 1, "name": "k1", "mobile": "09121234567",
+        "province": "k1", "city": "k1", "address": "k1", "postal_code": "", "note": "",
+        "cancel_reason": "", "items": "", "delivery": "", "agree": "", "agreed_to": "k1",
+        "agreed_at": null, "token": "", "token_hash": token_hash(token), "key": "",
+        "key_hash": "", "placed_at": null,
+        "blanked_at": null})
+    .to_string()
+}
+
+/// What an order row keeps of its token.
+fn token_hash(token: u32) -> String {
+    Sha256::digest(format!("{token:048x}").as_bytes())
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect()
+}
+
+async fn insert_row(w: &World, table: &str, id: &str, data: &str, at: &str) {
+    sqlx::query(AssertSqlSafe(format!(
+        "INSERT OR IGNORE INTO {table} (id, data, version, search_key, created_at, updated_at)
+         VALUES (?, ?, 1, '', ?, ?)"
+    )))
+    .bind(id)
+    .bind(data)
+    .bind(at)
+    .bind(at)
+    .execute(&w.state.pool)
+    .await
+    .unwrap();
+}
+
 /// The outreach rows the S4 samples point at, on top of `crm_parents`: a
 /// contact with a Bale id and an approved message asset (setup only).
 async fn outreach_parents(w: &World) {
@@ -802,16 +973,30 @@ const JOB_ONLY: &[&str] = &[
     "content.publication.finish",
 ];
 
-/// The caller `cmd` is run as: the owner, or the job runner.
+/// The caller `cmd` is run as: the owner, or the job runner; at noon in Tehran
+/// for the one command that refuses the night. The operator's grant of a paid
+/// module and its daily check run as the system, never as the owner.
 fn caller(w: &World, cmd: &str) -> Ctx {
+    match cmd {
+        "entitlement.grant" => return Ctx::system(Actor::job(&["entitlement:grant"])),
+        "entitlement.expire" => return Ctx::system(Actor::job(&["entitlement:system"])),
+        _ => {}
+    }
     if JOB_ONLY.contains(&cmd) {
-        Ctx {
+        return Ctx {
             actor: Actor::job(&["content:record", "content:deliver"]),
             ..w.owner.clone()
-        }
-    } else {
-        w.owner.clone()
+        };
     }
+    if cmd == "charges.reminder.send" {
+        let today = w.state.clock.now().date_naive();
+        let noon = today.and_hms_opt(8, 30, 0).expect("a time").and_utc();
+        return Ctx {
+            clock: Arc::new(karb_core::clock::FixedClock(noon)),
+            ..w.owner.clone()
+        };
+    }
+    w.owner.clone()
 }
 
 async fn run_owner(w: &World, cmd: &str, input: Value) -> Value {
@@ -863,6 +1048,8 @@ async fn outreach_seal(w: &World) {
 async fn create(w: &World, type_: &str) -> String {
     crm_parents(w).await;
     shop_parents(w).await;
+    charges_parents(w).await;
+    order_parents(w, type_).await;
     if type_ == "crm_outreach_settings" {
         outreach_seal(w).await;
     }
@@ -988,6 +1175,95 @@ async fn file_proposal(w: &World, origin: &str, key: &str) {
     .unwrap();
 }
 
+/// A sent offer on a deal whose business has a mobile, on a site that may
+/// send; returns (offer id, the page's token).
+async fn sent_offer(w: &World) -> (Value, String) {
+    outreach_parents(w).await;
+    run_owner(
+        w,
+        "crm.outreach.settings_set",
+        json!({"optout_line": "لغو۱۱"}),
+    )
+    .await;
+    sqlx::query(
+        "UPDATE crm_crm_business SET data = json_set(data, '$.phone', '09121112233')
+         WHERE id = 'k1-biz'",
+    )
+    .execute(&w.state.pool)
+    .await
+    .unwrap();
+    // Recording the send moves an early deal on to `proposal`.
+    sqlx::query(
+        "UPDATE crm_crm_opportunity SET data = json_set(data, '$.stage', 'qualified')
+         WHERE id = 'k1-opp'",
+    )
+    .execute(&w.state.pool)
+    .await
+    .unwrap();
+    let id = offer_draft(w).await;
+    let ready = run_owner(w, "crm.offer.ready", json!({ "id": id })).await;
+    run_owner(
+        w,
+        "crm.offer.sent",
+        json!({"id": id, "way": "bale", "follow_up": "2099-01-01T05:30:00Z"}),
+    )
+    .await;
+    let path = ready["path"].as_str().unwrap();
+    (id, path.rsplit('/').next().unwrap().to_owned())
+}
+
+/// The offer's page was opened ten days ago (setup).
+async fn opened_long_ago(w: &World, offer: &Value) {
+    sqlx::query("INSERT INTO crm_offer_seen (offer, opened_at) VALUES (?, ?)")
+        .bind(offer.as_i64().unwrap())
+        .bind(karb_core::clock::to_db(
+            w.state.clock.now() - chrono::Duration::days(10),
+        ))
+        .execute(&w.state.pool)
+        .await
+        .unwrap();
+}
+
+/// A booking for tomorrow that waits for approval, and the message approving
+/// it would send.
+#[cfg(feature = "appointments")]
+async fn waiting_booking(w: &World) -> Value {
+    outreach_parents(w).await;
+    run_owner(
+        w,
+        "crm.outreach.settings_set",
+        json!({"optout_line": "لغو۱۱"}),
+    )
+    .await;
+    let tz = chrono_tz::Asia::Tehran;
+    let tomorrow = w.state.clock.now().with_timezone(&tz).date_naive() + chrono::Duration::days(1);
+    let start = tomorrow
+        .and_hms_opt(12, 0, 0)
+        .unwrap()
+        .and_local_timezone(tz)
+        .unwrap()
+        .with_timezone(&chrono::Utc);
+    let mut d = sample("booking", 12);
+    d["local_date"] = json!(tomorrow.format("%Y-%m-%d").to_string());
+    d["start_at"] = json!(start.to_rfc3339());
+    d["end_at"] = json!((start + chrono::Duration::minutes(30)).to_rfc3339());
+    d["status"] = json!("pending_approval");
+    d["mobile"] = json!("09361234567");
+    let made = run_owner(w, "booking.create", json!({ "data": d })).await;
+    let id = made["id"].as_str().unwrap().to_owned();
+    let data: String = sqlx::query_scalar("SELECT data FROM appointments_booking WHERE id = ?")
+        .bind(&id)
+        .fetch_one(&w.state.pool)
+        .await
+        .unwrap();
+    let mut conn = w.state.pool.acquire().await.unwrap();
+    let body =
+        karb_module_appointments::approval_text(&mut conn, &serde_json::from_str(&data).unwrap())
+            .await
+            .unwrap();
+    json!({"booking": id, "body": body})
+}
+
 /// Does any setup `name` needs and returns an input on which it succeeds
 /// and writes. Panics for a command it does not know, so a new command
 /// cannot slip past these invariants.
@@ -1006,6 +1282,87 @@ async fn prepare(w: &World, name: &str) -> Value {
             "value": {"primary": "#112233", "accent": "#445566", "radius": 4, "scale": 1.0}}),
         "notify.link_code" => json!({}),
         "job.list" => json!({}),
+        "charges.setup.units" => {
+            charges_parents(w).await;
+            json!({"building": "k1-bld", "from": 5, "to": 6})
+        }
+        "charges.setup.leases" => {
+            charges_parents(w).await;
+            json!({"building": "k1-bld", "rows": [{"unit": "2", "name": "k1",
+                "rent_rial": 1000, "from": "2026-02-01"}]})
+        }
+        "charges.month.preview" => {
+            charges_parents(w).await;
+            json!({"building": "k1-bld", "month": "1405-10"})
+        }
+        "charges.month.post" => {
+            charges_parents(w).await;
+            json!({"building": "k1-bld", "month": "1405-10", "shared_total_rial": 100,
+                   "request_id": "k1-request"})
+        }
+        "charges.month.view" => {
+            charges_parents(w).await;
+            json!({"building": "k1-bld", "month": "1405-10"})
+        }
+        "charges.unit.account" => {
+            charges_parents(w).await;
+            json!({"unit": "k1-unit"})
+        }
+        "charges.expense.list" => {
+            charges_parents(w).await;
+            json!({"building": "k1-bld"})
+        }
+        "charges.leases.ending" => json!({}),
+        "charges.charge.add" => {
+            charges_parents(w).await;
+            json!({"lease": "k1-lease", "month": "1405-09", "amount_rial": 1000, "title": "k1",
+                   "request_id": "k1-charge"})
+        }
+        "charges.payment.record" => {
+            charges_parents(w).await;
+            json!({"lease": "k1-lease", "amount_rial": 1000, "paid_on": "2026-12-01",
+                   "method": "cash", "request_id": "k1-payment"})
+        }
+        "charges.line.reverse" => {
+            charges_owed(w).await;
+            json!({"line": 1, "reason": "k1"})
+        }
+        "charges.expense.add" => {
+            charges_parents(w).await;
+            json!({"building": "k1-bld", "category": "cleaning", "title": "k1",
+                   "amount_rial": 1000, "spent_on": "2026-12-01", "request_id": "k1-expense"})
+        }
+        "charges.expense.reverse" => {
+            charges_parents(w).await;
+            run_owner(
+                w,
+                "charges.expense.add",
+                json!({"building": "k1-bld", "category": "cleaning", "title": "k1",
+                       "amount_rial": 1000, "spent_on": "2026-12-01", "request_id": "k1-expense"}),
+            )
+            .await;
+            json!({"expense": 1, "reason": "k1"})
+        }
+        "charges.reminder.send" => {
+            charges_owed(w).await;
+            json!({"lease": "k1-lease"})
+        }
+        "charges.tenant.erase" => {
+            charges_parents(w).await;
+            json!({"tenant": "k1-tenant"})
+        }
+        // A tenant whose lease ended long ago and who owes nothing.
+        "charges.retention" => {
+            charges_parents(w).await;
+            sqlx::query(
+                "UPDATE charges_charges_lease
+                 SET data = json_set(data, '$.until', '2020-01-01', '$.from', '2019-01-01')",
+            )
+            .execute(&w.state.pool)
+            .await
+            .unwrap();
+            json!({})
+        }
         // A page at version 2, put back to version 1.
         "document.revert" => {
             let id = page_v2(w).await;
@@ -1460,8 +1817,71 @@ async fn prepare(w: &World, name: &str) -> Value {
         "lead.followup.due" => json!({"entity_type": "lead",
             "entity_id": waiting_lead(w).await, "event": "lead.created",
             "at": "2026-12-22T09:00:00Z"}),
+        // The task rules: the command a rule runs, on one made-up key.
+        "work.ensure" => ensure_task(),
+        "work.close" => {
+            run_owner(w, "work.ensure", ensure_task()).await;
+            json!({"key": "request:probe", "state": "done"})
+        }
+        // The rules job with a rule on and one new request: one task, one event.
+        #[cfg(feature = "leads")]
+        "work.rules" => {
+            run_owner(
+                w,
+                "settings.update",
+                json!({"group": "task_rules", "version": 0, "value": {"new_request": true}}),
+            )
+            .await;
+            waiting_lead(w).await;
+            json!({})
+        }
+        // The service notice: one client, reached by Bale.
+        "crm.notice.clients" => json!({}),
+        "crm.notice.preview" => {
+            client(w).await;
+            json!({"body": "خبر", "businesses": ["k1-biz"]})
+        }
+        "crm.notice.send" => {
+            client(w).await;
+            notice()
+        }
+        "crm.notice.feed" => {
+            client(w).await;
+            run_owner(w, "crm.notice.send", notice()).await;
+            json!({})
+        }
+        "crm.notice.stop" => {
+            client(w).await;
+            run_owner(w, "crm.notice.send", notice()).await;
+            json!({"key": "k1"})
+        }
+        "crm.notice.result" => json!({"key": "k1"}),
         // Read only (listed in READS).
         "lead.followup.check" => json!({"id": waiting_lead(w).await}),
+        "lead.followup.claim" => json!({"id": waiting_lead(w).await}),
+        #[cfg(feature = "appointments")]
+        "appointment.approve_and_tell" => waiting_booking(w).await,
+        "crm.offer.opened" => json!({"token": sent_offer(w).await.1}),
+        "crm.offer.nudge" => {
+            let (id, _) = sent_offer(w).await;
+            opened_long_ago(w, &id).await;
+            json!({"id": id, "body": karb_module_crm::NUDGE_TEXT})
+        }
+        // One rule on and one case for it: one card.
+        "proactive.scan" => {
+            let (id, _) = sent_offer(w).await;
+            opened_long_ago(w, &id).await;
+            let value = json!({"offer_enabled": true}).to_string();
+            sqlx::query(
+                r#"INSERT INTO settings ("group", value, version, updated_by, updated_at)
+                   VALUES ('proactive', ?, 1, 'k1', '2026-12-21T00:00:00.000Z')"#,
+            )
+            .bind(value)
+            .execute(&w.state.pool)
+            .await
+            .unwrap();
+            json!({})
+        }
         // The approved message: one SMS in the outbox, the lead marked.
         #[cfg(feature = "leads")]
         "lead.followup.send" => json!({"id": due_lead(w).await,
@@ -1680,6 +2100,23 @@ async fn prepare(w: &World, name: &str) -> Value {
                 .unwrap_or_else(|e| panic!("creating a failed site request: {e:?}"));
             json!({"id": out["id"]})
         }
+        "fleet.site.set_host" => {
+            json!({"id": site_request(w, "ready").await, "host": "k1.example.ir"})
+        }
+        "fleet.site.check_certificate" => {
+            let mut data = sample("fleet_site_request", 1);
+            data["state"] = json!("ready");
+            data["domain"] = json!("k1.example.ir");
+            data["certificate"] = json!("failed");
+            let input = json!({ "data": data });
+            let out = w
+                .state
+                .commands
+                .run(&w.owner, "fleet_site_request.create", input)
+                .await
+                .unwrap_or_else(|e| panic!("creating a connected site request: {e:?}"));
+            json!({"id": out["id"]})
+        }
         // Knowledge Karb: a read that logs only that it searched.
         "knowledge.search" => {
             create(w, "kb_source").await;
@@ -1736,7 +2173,7 @@ async fn prepare(w: &World, name: &str) -> Value {
         }
         // #702: one queued message for the delivery pass to send.
         "outbox.send" => {
-            let mut tx = w.state.pool.begin().await.unwrap();
+            let mut tx = w.state.pool.begin_with("BEGIN IMMEDIATE").await.unwrap();
             outbox::enqueue(&mut tx, &w.owner, "bale", "777", "پیام")
                 .await
                 .unwrap();
@@ -1775,6 +2212,33 @@ async fn prepare(w: &World, name: &str) -> Value {
         }
         // #702: a hold taken 20 minutes ago, past its expiry, for the expiry
         // job (by id) and the hourly sweep (every expired hold).
+        "entitlement.purchase" => {
+            sell_probe(w).await;
+            let ctx = Ctx::system(Actor::system());
+            let wallet = karb_core::wallet::WalletCtx::new(&w.state.pool, &ctx);
+            karb_core::wallet::topup(&wallet, 1000, "k1-topup")
+                .await
+                .unwrap();
+            json!({"feature": "module:k1probe", "unit": "30d", "amount_rial": 100})
+        }
+        "entitlement.grant" => json!({"feature": "module:k1probe"}),
+        // One entitlement ending soon (the owner is told), one module on
+        // sale with none (switched off), one past its end (closed).
+        "entitlement.expire" => {
+            sell_probe(w).await;
+            let soon = karb_core::clock::to_db(w.state.clock.now() + chrono::Duration::days(1));
+            sqlx::query(
+                "INSERT INTO site_entitlement (feature, source, ref, starts_at, expires_at)
+                 VALUES ('module:k1probe', 'grant', 'k1', '2020-01-01T00:00:00.000Z', ?1),
+                        ('module:k1probe', 'grant', 'k1', '2020-01-01T00:00:00.000Z',
+                         '2020-02-01T00:00:00.000Z')",
+            )
+            .bind(soon)
+            .execute(&w.state.pool)
+            .await
+            .unwrap();
+            json!({})
+        }
         "wallet.hold.expire" | "wallet.hold.sweep" => {
             let past = Ctx {
                 clock: Arc::new(karb_core::clock::FixedClock(
@@ -1814,7 +2278,10 @@ async fn prepare(w: &World, name: &str) -> Value {
         // A read that logs only that it listed.
         "engine.approval.list" => json!({}),
         "engine.pause_role" => json!({"role": "writer", "on": true}),
-        "engine.pause_agents" | "engine.hold_outbox" | "engine.assistant.set" => {
+        "engine.pause_agents"
+        | "engine.hold_outbox"
+        | "engine.assistant.set"
+        | "engine.documents.set" => {
             json!({"on": true})
         }
         "engine.budget.raise_today" => json!({"scope_key": "global", "usd": 1.0}),
@@ -1844,6 +2311,73 @@ async fn prepare(w: &World, name: &str) -> Value {
         "shop.product.check" => {
             shop_parents(w).await;
             json!({"category": "k1-shop-cat", "attributes": []})
+        }
+        // Shop step 2. The generated update may not change what the order
+        // computed, so it changes the buyer's note on the stored row.
+        "shop_order.update" => {
+            let id = create(w, "shop_order").await;
+            let stored: String =
+                sqlx::query_scalar("SELECT data FROM shop_shop_order WHERE id = ?")
+                    .bind(&id)
+                    .fetch_one(&w.state.pool)
+                    .await
+                    .unwrap();
+            let mut data: Value = serde_json::from_str(&stored).unwrap();
+            data["note"] = json!("زنگ بزنید");
+            json!({"id": id, "version": 1, "data": data})
+        }
+        "shop_order.confirm_payment" => json!({"id": create(w, "shop_order").await,
+            "seen_state": "new", "seen_payment": "unpaid"}),
+        "shop_order.set_state" => json!({"id": create(w, "shop_order").await,
+            "state": "confirmed", "seen_state": "new", "seen_payment": "unpaid"}),
+        "shop_order.cancel" => json!({"id": create(w, "shop_order").await,
+            "reason": "پشیمان شد", "seen_state": "new", "seen_payment": "unpaid"}),
+        // Confirmed, then taken back.
+        "shop_order.step_back" => {
+            let id = create(w, "shop_order").await;
+            let confirm = json!({"id": id, "state": "confirmed",
+                "seen_state": "new", "seen_payment": "unpaid"});
+            w.state
+                .commands
+                .run(&w.owner, "shop_order.set_state", confirm)
+                .await
+                .unwrap();
+            json!({"id": id, "step": "state", "reason": "k1",
+                "seen_state": "confirmed", "seen_payment": "unpaid"})
+        }
+        // A cancelled order whose buyer says they paid.
+        "shop_order.close_money" => {
+            let id = create(w, "shop_order").await;
+            // Where an order stands moves only while the shop marks it.
+            let mut tx = w.state.pool.begin_with("BEGIN IMMEDIATE").await.unwrap();
+            for sql in [
+                "INSERT INTO shop_order_move (id) VALUES (?)",
+                "UPDATE shop_shop_order SET data = json_set(data, '$.state', 'cancelled',
+                     '$.cancel_reason', 'k1', '$.payment_state', 'claimed') WHERE id = ?",
+                "DELETE FROM shop_order_move WHERE id = ?",
+            ] {
+                sqlx::query(sql).bind(&id).execute(&mut *tx).await.unwrap();
+            }
+            tx.commit().await.unwrap();
+            json!({"id": id, "outcome": "nothing_arrived",
+                "seen_state": "cancelled", "seen_payment": "claimed"})
+        }
+        "shop_order.waiting" => json!({}),
+        "shop_order.note_claim" => json!({"entity_type": "shop_payment_claim",
+            "entity_id": create(w, "shop_payment_claim").await,
+            "event": "shop_payment_claim.created",
+            "at": "2026-12-22T00:00:00Z"}),
+        // A delivered order older than the period asked for.
+        "shop_order.retention" => {
+            insert_row(
+                w,
+                "shop_shop_order",
+                "k1-old-order",
+                &order_row(998, "delivered", 901),
+                "2020-01-01T00:00:00Z",
+            )
+            .await;
+            json!({"older_than_days": 365})
         }
         // Licences: a batch of one licence with one item; it logs the batch.
         "licenses.import" => json!({"licenses": [{
@@ -1908,6 +2442,8 @@ async fn prepare(w: &World, name: &str) -> Value {
             }
             crm_parents(w).await;
             shop_parents(w).await;
+            charges_parents(w).await;
+            order_parents(w, type_).await;
             let input = generic_input(w, type_, verb).await;
             if type_ == "crm_outreach_settings" {
                 outreach_seal(w).await;
@@ -2068,8 +2604,35 @@ async fn appointment_clinic(w: &World) -> Clinic {
     }
 }
 
+fn ensure_task() -> Value {
+    json!({"rule": "new_request", "key": "request:probe", "title": "تماس", "kind": "call",
+           "due": "2026-12-23", "about": "request", "about_id": "probe"})
+}
+
+fn notice() -> Value {
+    json!({"key": "k1", "body": "خبر", "businesses": ["k1-biz"], "confirmed": 1})
+}
+
 fn prepare_plan() -> Value {
     json!({"slug": "basic", "name": "پایه", "price_rial": 100_000, "duration_days": 30})
+}
+
+/// Puts the probe module on sale, the operator's way.
+async fn sell_probe(w: &World) {
+    let ctx = Ctx::system(Actor::system());
+    let units = ["k1probe", "faq"].map(|m| karb_core::wallet::UnitPrice {
+        capability: format!("feature:module:{m}"),
+        unit: "30d".into(),
+        rial_per_unit: 100,
+    });
+    let prices = karb_core::wallet::PriceList {
+        units: units.to_vec(),
+        ..Default::default()
+    };
+    let wallet = karb_core::wallet::WalletCtx::new(&w.state.pool, &ctx);
+    karb_core::wallet::set_prices(&wallet, &prices)
+        .await
+        .unwrap();
 }
 
 async fn command_names() -> Vec<String> {
@@ -2186,11 +2749,48 @@ async fn assert_atomic(name: &str, target: &str, at: usize) {
 
 // ---------------------------------------------------------------- tests
 
-/// K1 / F3: complete atomic audit for every registered command.
+/// A check over every registered command, in parts that run side by side: each
+/// command gets sites of its own, so the order means nothing. `part_n` takes
+/// every eighth command from the n-th on; together they are all of them.
+macro_rules! in_parts {
+    ($name:ident, $check:path) => {
+        mod $name {
+            in_parts!(@ $check, part_0 0, part_1 1, part_2 2, part_3 3,
+                part_4 4, part_5 5, part_6 6, part_7 7);
+        }
+    };
+    (@ $check:path, $($part:ident $n:literal),*) => {
+        $(#[tokio::test]
+        async fn $part() {
+            $check($n).await;
+        })*
+    };
+}
+
+const PARTS: usize = 8;
+
+async fn commands_of(part: usize) -> Vec<String> {
+    let all = command_names().await;
+    all.into_iter().skip(part).step_by(PARTS).collect()
+}
+
+/// The parts leave out no command and take none twice.
 #[tokio::test]
-async fn k1_f3_every_command_is_completely_and_atomically_audited() {
+async fn the_parts_are_all_the_commands() {
+    let mut parts = vec![];
+    for n in 0..PARTS {
+        parts.extend(commands_of(n).await);
+    }
+    parts.sort();
+    let mut all = command_names().await;
+    all.sort();
+    assert_eq!(parts, all);
+}
+
+/// K1 / F3: complete atomic audit for every registered command.
+async fn audited(part: usize) {
     let mut checked = 0;
-    for name in command_names().await {
+    for name in commands_of(part).await {
         let run = run_ok(&name).await;
         if READS.contains(&name.as_str()) {
             assert!(
@@ -2226,8 +2826,12 @@ async fn k1_f3_every_command_is_completely_and_atomically_audited() {
         }
         checked += 1;
     }
-    assert!(checked > 10);
+    assert!(checked > 0);
 }
+in_parts!(
+    k1_f3_every_command_is_completely_and_atomically_audited,
+    super::audited
+);
 
 /// Commands whose events do not carry the caller's cause. The engine cannot
 /// prove such a command ran once, so none of these may be offered to an agent.
@@ -2239,6 +2843,20 @@ const KNOWN_CAUSE_GAPS: [&str; 0] = [];
 /// Adding a command here is a reviewed act: it exempts that command from
 /// `k1_every_change_carries_the_callers_cause`.
 const CAUSE_NOT_APPLICABLE: &[&str] = &[
+    // The rent module's views and its preview of a month: they write nothing.
+    #[cfg(feature = "charges")]
+    "charges.expense.list",
+    #[cfg(feature = "charges")]
+    "charges.leases.ending",
+    #[cfg(feature = "charges")]
+    "charges.month.preview",
+    #[cfg(feature = "charges")]
+    "charges.month.view",
+    #[cfg(feature = "charges")]
+    "charges.unit.account",
+    "crm.notice.clients",
+    "crm.notice.preview",
+    "crm.notice.result",
     // A list of what was sent to a channel: read only.
     #[cfg(feature = "content")]
     "content.publication.list",
@@ -2258,6 +2876,9 @@ const CAUSE_NOT_APPLICABLE: &[&str] = &[
     // The CRM's reads of its own side tables: they write nothing at all.
     "crm.payments",
     "crm.stage_history",
+    // Read only; writes nothing (also in `READS`).
+    #[cfg(feature = "shop")]
+    "shop_order.waiting",
     "crm.contact.closed",
     // Read only; writes its audit event and nothing else.
     "engine.approval.list",
@@ -2331,10 +2952,10 @@ const CAUSE_NOT_APPLICABLE: &[&str] = &[
 /// K1 companion: a command that changes business data writes at least one
 /// event carrying the caller's cause. The engine's exactly-once check
 /// (`engine:<run_id>:<step_no>`) depends on it.
-#[tokio::test]
-async fn k1_every_change_carries_the_callers_cause() {
+async fn carried(part: usize) {
     let (mut checked, mut skipped) = (0, BTreeSet::new());
-    for name in command_names().await {
+    let names = commands_of(part).await;
+    for name in names.clone() {
         if KNOWN_CAUSE_GAPS.contains(&name.as_str()) {
             continue;
         }
@@ -2351,6 +2972,7 @@ async fn k1_every_change_carries_the_callers_cause() {
     let listed: BTreeSet<String> = CAUSE_NOT_APPLICABLE
         .iter()
         .map(|n| (*n).to_owned())
+        .filter(|n| names.contains(n))
         .collect();
     let unlisted: Vec<_> = skipped.difference(&listed).collect();
     let stale: Vec<_> = listed.difference(&skipped).collect();
@@ -2360,7 +2982,17 @@ async fn k1_every_change_carries_the_callers_cause() {
          not listed: {unlisted:?}; listed but not skipped: {stale:?}"
     );
     eprintln!("cause probe: {checked} checked, {} skipped", skipped.len());
-    assert!(checked > 10);
+    assert!(checked > 0);
+}
+in_parts!(k1_every_change_carries_the_callers_cause, super::carried);
+
+/// A listed name that no command has any more is stale too: no part meets it.
+#[tokio::test]
+async fn the_commands_without_a_cause_to_check_exist() {
+    let names = command_names().await;
+    for listed in CAUSE_NOT_APPLICABLE {
+        assert!(names.iter().any(|n| n == listed), "{listed} is no command");
+    }
 }
 
 /// The gap list cannot go stale: each listed command still fails the property.
@@ -2432,10 +3064,9 @@ async fn k3_lead_effects_go_through_the_outbox() {
 }
 
 /// K3 / F4: commands never call providers.
-#[tokio::test]
-async fn k3_f4_commands_never_call_providers() {
+async fn without_providers(part: usize) {
     let mut leaks = vec![];
-    for name in command_names().await {
+    for name in commands_of(part).await {
         let run = run_ok(&name).await;
         let allowed: Vec<String> = PROVIDER_CALL_ALLOWED
             .iter()
@@ -2448,6 +3079,10 @@ async fn k3_f4_commands_never_call_providers() {
     }
     assert!(leaks.is_empty(), "commands called providers: {leaks:#?}");
 }
+in_parts!(
+    k3_f4_commands_never_call_providers,
+    super::without_providers
+);
 
 /// Runs an infrastructure path and returns the tables it changed.
 async fn infra_changes<F, Fut>(w: &World, path: F) -> BTreeSet<String>
@@ -2535,7 +3170,7 @@ async fn k2_link_code_misses_never_change_business_state() {
 async fn k2_outbox_delivery_never_changes_business_state() {
     let w = world().await;
     for reject in [false, true] {
-        let mut tx = w.state.pool.begin().await.unwrap();
+        let mut tx = w.state.pool.begin_with("BEGIN IMMEDIATE").await.unwrap();
         outbox::enqueue(&mut tx, &w.owner, "bale", "777", "پیام")
             .await
             .unwrap();

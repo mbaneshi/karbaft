@@ -7,15 +7,46 @@ use serde::Deserialize;
 use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
 
+/// Which of the two lanes a site is in (ADR 0029).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize)]
+#[serde(try_from = "String")]
+pub enum Lane {
+    #[default]
+    Iran,
+    Foreign,
+}
+
+impl TryFrom<String> for Lane {
+    type Error = &'static str;
+
+    fn try_from(word: String) -> Result<Lane, Self::Error> {
+        match word.as_str() {
+            "iran" => Ok(Lane::Iran),
+            "foreign" => Ok(Lane::Foreign),
+            _ => Err("lane must be \"iran\" or \"foreign\""),
+        }
+    }
+}
+
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Config {
     pub data_dir: PathBuf,
+    /// `lane = "iran"` (the default) or `"foreign"` (ADR 0029). Read today
+    /// only where the brand is chosen: a foreign site without a `brand/`
+    /// folder shows no brand.
+    #[serde(default)]
+    pub lane: Lane,
     pub bind: SocketAddr,
     pub base_url: url::Url,
     /// IANA zone name for rendering local time; storage stays UTC.
     #[serde(default = "default_tz")]
     pub timezone: String,
+    /// Whose phone numbers a bare number is read as: `IR` (the default) or
+    /// `PT`. Its own key, not the lane. It is chosen when the site is made:
+    /// changing it on a site that already has records is not supported.
+    #[serde(default)]
+    pub country: crate::types::phone::Country,
     /// The Bale bot (bring-your-own token, ruling S1-R4). Absent: no
     /// messenger capability, and outbox rows for Bale wait.
     #[serde(default)]
@@ -1003,6 +1034,17 @@ mod ai_tests {
     }
 
     #[test]
+    fn a_site_without_a_lane_is_iran_and_an_unknown_lane_is_refused() {
+        assert_eq!(load("").unwrap().lane, Lane::Iran);
+        assert_eq!(load("lane = \"foreign\"\n").unwrap().lane, Lane::Foreign);
+        let error = format!("{:#}", load("lane = \"abroad\"\n").unwrap_err());
+        assert!(
+            error.ends_with("line 4: lane must be \"iran\" or \"foreign\""),
+            "{error}"
+        );
+    }
+
+    #[test]
     fn ai_config_error_never_echoes_token() {
         let e = load(
             "[[ai]]\nid = \"a\"\napi_base = \"http://h/v1\"\nmodel = \"m\"\ntoken = \"sk-SECRET\"\nbogus = 1\n",
@@ -1238,7 +1280,7 @@ mod key_file_tests {
 
     fn load(extra: &str, creds: Option<&Path>) -> (tempfile::TempDir, anyhow::Result<Config>) {
         let dir = tempfile::tempdir().unwrap();
-        let p = dir.path().join("karbaft.toml");
+        let p = dir.path().join("shoma.toml");
         std::fs::write(&p, format!("{HEAD}{extra}")).unwrap();
         let c = Config::load_with_credentials(&p, creds);
         (dir, c)
@@ -1246,18 +1288,15 @@ mod key_file_tests {
 
     #[test]
     fn bare_names_resolve_into_the_credentials_directory_under_systemd() {
-        let (_d, c) = load(
-            KEYS,
-            Some(Path::new("/run/credentials/karb@karbaft.service")),
-        );
+        let (_d, c) = load(KEYS, Some(Path::new("/run/credentials/karb@shoma.service")));
         let c = c.unwrap();
         assert_eq!(
             c.sms[0].key_file,
-            Path::new("/run/credentials/karb@karbaft.service/keys_kavenegar.key")
+            Path::new("/run/credentials/karb@shoma.service/keys_kavenegar.key")
         );
         assert_eq!(
             c.storage.s3.unwrap().secret_key_file,
-            Path::new("/run/credentials/karb@karbaft.service/keys_s3.secret")
+            Path::new("/run/credentials/karb@shoma.service/keys_s3.secret")
         );
     }
 
@@ -1265,10 +1304,10 @@ mod key_file_tests {
     fn bare_names_resolve_into_the_site_key_directory_without_systemd() {
         let (d, c) = load(KEYS, None);
         let c = c.unwrap();
-        assert_eq!(c.sms[0].key_file, d.path().join("karbaft.d/kavenegar.key"));
+        assert_eq!(c.sms[0].key_file, d.path().join("shoma.d/kavenegar.key"));
         assert_eq!(
             c.storage.s3.unwrap().secret_key_file,
-            d.path().join("karbaft.d/s3.secret")
+            d.path().join("shoma.d/s3.secret")
         );
     }
 

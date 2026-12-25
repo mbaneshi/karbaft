@@ -238,10 +238,11 @@ unsafe fn text<'a>(p: *const c_char) -> &'a str {
     }
 }
 
-/// The SQLite authorizer: reading and functions only; hidden columns read
-/// as NULL. Holds no state, so it is safe on any connection and thread.
+/// The SQLite authorizer: reading and functions only; hidden columns, and
+/// every column of a withheld table, read as NULL. Its user data is the
+/// withheld table prefixes, only read.
 unsafe extern "C" fn authorize(
-    _user: *mut c_void,
+    user: *mut c_void,
     action: c_int,
     a1: *const c_char,
     a2: *const c_char,
@@ -254,8 +255,12 @@ unsafe extern "C" fn authorize(
         ffi::SQLITE_SELECT | ffi::SQLITE_RECURSIVE => ffi::SQLITE_OK,
         ffi::SQLITE_READ => {
             let (table, column) = unsafe { (text(a1), text(a2)) };
-            if super::catalogue::hidden_pairs()
-                .any(|(t, c)| t.eq_ignore_ascii_case(table) && c.eq_ignore_ascii_case(column))
+            // SAFETY: the `Vec` `run_with_timeout` owns for the connection's life.
+            let withheld = unsafe { &*user.cast::<Vec<String>>() };
+            let lower = table.to_ascii_lowercase();
+            if withheld.iter().any(|p| lower.starts_with(p.as_str()))
+                || super::catalogue::hidden_pairs()
+                    .any(|(t, c)| t.eq_ignore_ascii_case(table) && c.eq_ignore_ascii_case(column))
             {
                 ffi::SQLITE_IGNORE
             } else {
@@ -287,18 +292,21 @@ unsafe extern "C" fn authorize(
 /// Runs one query for the owner. The caller checks `data:query`;
 /// [`super::owner_only`] runs here too. `pool` is the site's normal pool,
 /// for the event; the query itself runs on a fresh read-only connection
-/// to the database in `data_dir`.
+/// to the database in `data_dir`. Tables whose name starts with one of
+/// `withheld` keep their rows' count and read as NULL.
 pub async fn run(
     pool: &SqlitePool,
     data_dir: &Path,
     ctx: &Ctx,
     sql: &str,
+    withheld: &[String],
 ) -> Result<QueryResponse, DaftarError> {
     run_with_timeout(
         pool,
         data_dir,
         ctx,
         sql,
+        withheld,
         Duration::from_millis(QUERY_TIMEOUT_MS),
     )
     .await
@@ -310,6 +318,7 @@ pub async fn run_with_timeout(
     data_dir: &Path,
     ctx: &Ctx,
     sql: &str,
+    withheld: &[String],
     limit: Duration,
 ) -> Result<QueryResponse, DaftarError> {
     super::owner_only(&ctx.actor)?;
@@ -323,8 +332,10 @@ pub async fn run_with_timeout(
         json!({"sql": strip_literals(sql), "sha256": sha256_hex(sql)}),
     )
     .await?;
+    // Outlives the connection that points at it.
+    let withheld = Box::new(withheld.to_vec());
     let ro = crate::db::open_read_only(data_dir).await?;
-    let out = execute(&ro, sql, limit).await;
+    let out = execute(&ro, sql, &withheld, limit).await;
     ro.close().await;
     let (columns, rows, truncated, elapsed_ms) = out?;
     Ok(QueryResponse {
@@ -338,7 +349,12 @@ pub async fn run_with_timeout(
 
 type Output = (Vec<String>, Vec<Vec<Value>>, bool, u64);
 
-async fn execute(ro: &SqlitePool, sql: &str, limit: Duration) -> Result<Output, DaftarError> {
+async fn execute(
+    ro: &SqlitePool,
+    sql: &str,
+    withheld: &Vec<String>,
+    limit: Duration,
+) -> Result<Output, DaftarError> {
     let mut conn = ro.acquire().await?;
     sqlx::query("PRAGMA query_only = ON")
         .execute(&mut *conn)
@@ -347,13 +363,13 @@ async fn execute(ro: &SqlitePool, sql: &str, limit: Duration) -> Result<Output, 
     let deadline = started + limit;
     {
         let mut handle = conn.lock_handle().await?;
-        // SAFETY: the handle is locked (no statement runs concurrently),
-        // and `authorize` is a stateless `extern "C"` fn with no user data.
+        // SAFETY: the handle is locked (no statement runs concurrently), and
+        // `authorize` only reads `withheld`, which outlives the connection.
         unsafe {
             libsqlite3_sys::sqlite3_set_authorizer(
                 handle.as_raw_handle().as_ptr(),
                 Some(authorize),
-                std::ptr::null_mut(),
+                std::ptr::from_ref(withheld).cast_mut().cast(),
             );
         }
         handle.set_progress_handler(1_000, move || Instant::now() < deadline);

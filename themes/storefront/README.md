@@ -1,4 +1,4 @@
-# storefront: a reusable Karbaft theme package
+# storefront: a reusable karb theme package
 
 Full-bleed hero with optional video, sticky header, three-column footer, tiered shop catalogue and product pages.
 It contains **no client text**. Everything specific to one site lives in that site's overlay.
@@ -22,7 +22,7 @@ It contains **no client text**. Everything specific to one site lives in that si
 
 ## Build
 
-    python3 tools/build.py --engine-themes <karbaft>/themes/default --site <overlay> --out <dir>
+    python3 tools/build.py --engine-themes <repo>/themes/default --site <overlay> --out <dir>
 
 Output: `<dir>/active/` (copy to `<data_dir>/themes/active`), `<dir>/pack/`, `MANIFEST.json` (sha256 per file) and a `.tar.gz`.
 The build fails if the package leaks a term from `leakcheck.txt`, or if the engine's `base.html` no longer has the injection point.

@@ -1,4 +1,4 @@
-import { test as base, expect, type Page } from '@playwright/test';
+import { test as base, expect, type Page, type Request } from '@playwright/test';
 import VIEWS from './fixtures/views.json' with { type: 'json' };
 
 /** What the mocked API answers; enough for the frame and the gallery. */
@@ -50,8 +50,29 @@ export interface Options {
 	tree: boolean;
 }
 
-export const test = base.extend<{ external: string[]; treeSwitch: void } & Options>({
+/** A page's requests under way, and when that last changed. */
+const traffic = new WeakMap<Page, { open: Set<Request>; changed: number }>();
+
+export const test = base.extend<{ external: string[]; requests: void; treeSwitch: void } & Options>({
 	tree: [false, { option: true }],
+	// Counted from the first request on, for `quiet`.
+	requests: [
+		async ({ page }, use) => {
+			const seen = { open: new Set<Request>(), changed: Date.now() };
+			traffic.set(page, seen);
+			page.on('request', (r) => {
+				seen.open.add(r);
+				seen.changed = Date.now();
+			});
+			for (const end of ['requestfinished', 'requestfailed'] as const)
+				page.on(end as 'requestfinished', (r) => {
+					seen.open.delete(r);
+					seen.changed = Date.now();
+				});
+			await use();
+		},
+		{ auto: true }
+	],
 	// Sets the browser's own switch before every page loads, as `open()` sets the colour mode.
 	treeSwitch: [
 		async ({ page, tree }, use) => {
@@ -91,6 +112,19 @@ export async function open(page: Page, path: string, mode: Mode) {
 	await page.goto(`/admin${path}`);
 	await page.waitForSelector('#main');
 	await page.evaluate(() => document.fonts.ready);
+}
+
+/**
+ * Wait until no request has been under way for half a second. Not Playwright's
+ * `networkidle`: on a slow machine a page can be quiet before it asks for its
+ * data, and when a frame opens after that, `networkidle` never comes
+ * (Playwright 1.66: the frame takes the state back, and nothing counts again).
+ */
+export async function quiet(page: Page) {
+	const seen = traffic.get(page)!;
+	await expect
+		.poll(() => seen.open.size === 0 && Date.now() - seen.changed >= 500, { message: 'the page stops asking the server', timeout: 60_000, intervals: [50] })
+		.toBe(true);
 }
 
 export const SIZES = [

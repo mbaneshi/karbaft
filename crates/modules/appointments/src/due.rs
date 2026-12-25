@@ -16,7 +16,8 @@ use crate::schedule::{self, REMINDED};
 use crate::switches::Effective;
 use chrono::{DateTime, Duration, NaiveDate, Timelike, Utc};
 use karb_core::sdk::{
-    Autonomy, Command, CommandError, Ctx, Db, Tx, Value, anyhow, async_trait, sqlx,
+    Autonomy, Command, CommandError, Ctx, Db, Lang, SqliteConnection, Tx, Value, anyhow,
+    async_trait, base_lang_in, sqlx,
 };
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -184,6 +185,20 @@ async fn expire_one(
     Ok(())
 }
 
+/// Whether the booking's day is tomorrow in its location's timezone.
+pub(crate) async fn is_eve(
+    conn: &mut SqliteConnection,
+    booking: &Value,
+    now: DateTime<Utc>,
+) -> bool {
+    let tz = location_tz(conn, booking["location"].as_str().unwrap_or_default()).await;
+    let tomorrow = now.with_timezone(&tz).date_naive() + Duration::days(1);
+    booking["local_date"]
+        .as_str()
+        .and_then(|d| NaiveDate::parse_from_str(d, "%Y-%m-%d").ok())
+        == Some(tomorrow)
+}
+
 /// Queues the day-before reminder of booking `id` and stamps `reminded_at`
 /// in the same transaction, when it is due at `now`: `booked` or `confirmed`,
 /// not yet reminded, still ahead, reminder on, its date tomorrow in its
@@ -215,12 +230,9 @@ async fn remind_one(
         return Ok(false);
     }
     let tz = location_tz(tx.conn(), data["location"].as_str().unwrap_or_default()).await;
-    let local = now.with_timezone(&tz);
-    let tomorrow = local.date_naive() + Duration::days(1);
-    let day = data["local_date"]
-        .as_str()
-        .and_then(|d| NaiveDate::parse_from_str(d, "%Y-%m-%d").ok());
-    if day != Some(tomorrow) || local.hour() < u32::from(eff.reminder_hour) {
+    if now.with_timezone(&tz).hour() < u32::from(eff.reminder_hour)
+        || !is_eve(tx.conn(), &data, now).await
+    {
         return Ok(false);
     }
     queue_reminder(tx, ctx, &data).await?;
@@ -419,7 +431,11 @@ async fn low_slots(tx: &mut Tx, ctx: &Ctx, now: DateTime<Utc>) -> Result<u32, Co
     if free >= site.low_slots_threshold.unwrap_or(LOW_THRESHOLD) {
         return Ok(0);
     }
-    let text = crate::messages::low_slots_text(free, days);
+    let text = if base_lang_in(tx.conn()).await.is_ok_and(|l| l == Lang::Pt) {
+        crate::messages::low_slots_pt(free, days)
+    } else {
+        crate::messages::low_slots_text(free, days)
+    };
     karb_core::sdk::notify::owner_via(tx.conn(), ctx, &text, bale, sms)
         .await
         .map_err(other)?;

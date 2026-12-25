@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { NETWORK_ERROR, Problem } from '$lib/api';
+	import { COMMA } from '$lib/i18n';
 	import { runCommand } from '$lib/api/commands';
 	import { Button, Checkbox, ErrorPanel, Link, Select, Skeleton, TextField, toasts } from '$lib/components';
 	import { faDigits } from '$lib/components/digits';
@@ -39,7 +40,7 @@
 	/** Plain on purpose: `load` runs in an effect and must not depend on what it sets. */
 	let loaded = false;
 
-	const dayNames = (list: string[]) => list.map((d) => HOURS.weekdays[WEEK.indexOf(d as (typeof WEEK)[number])]).join('، ');
+	const dayNames = (list: string[]) => list.map((d) => HOURS.weekdays[WEEK.indexOf(d as (typeof WEEK)[number])]).join(COMMA);
 	const times = (list: Range[]) =>
 		list
 			.filter((r) => r.start || r.end)

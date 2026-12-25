@@ -13,6 +13,9 @@ export const INBOX = bilingual(
 		} as Record<string, string>,
 		approve: 'تأیید',
 		reject: 'رد',
+		send: 'بفرست',
+		setAside: 'نه، کنار بگذار',
+		notSent: 'چیزی فرستاده نشد. این مورد دیگر به این پیام نیاز ندارد یا قانون‌های ارسال اکنون اجازه نمی‌دهند.',
 		review: 'باز کردن و بررسی',
 		filed: 'ثبت‌شده',
 		expires: 'مهلت',
@@ -49,6 +52,23 @@ export const INBOX = bilingual(
 		record: 'مورد',
 		newRecord: 'تازه',
 		listSep: '، ',
+		yes: 'بله',
+		no: 'خیر',
+		photos: (n: string) => `${n} عکس`,
+		removed: (field: string) => `${field}: حذف می‌شود`,
+		askedBy: 'درخواست از',
+		askers: {
+			assistant: 'دستیار',
+			proactive: 'یادآوری پیگیری',
+			engine: 'کار خودکار',
+			mcp: 'برنامهٔ هوش مصنوعی بیرونی',
+			api: 'برنامهٔ بیرونی با کلید دسترسی'
+		} as Record<string, string>,
+		blocked: {
+			expired: 'مهلت این پیشنهاد گذشته است و دیگر تأیید نمی‌شود.',
+			module_off: 'این بخش خاموش است؛ تا روشن نشود تأیید کار نمی‌کند.',
+			changed: 'اکنون تأیید نمی‌شود: مورد پس از این پیشنهاد عوض شده یا ورودی دیگر پذیرفته نیست.'
+		},
 		actionLabel: (action: string, source: string) => `${action}: ${source}`
 	},
 	EN_INBOX

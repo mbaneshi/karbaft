@@ -63,6 +63,9 @@ impl Command for Upcoming {
     const DESCRIPTION: &'static str = "The bookings still ahead, soonest first (or the past ones, newest first), with day, time, service, provider and status, and how many wait for a confirmation. For an agent the patient's name and mobile are hidden.";
     const PERMISSION: &'static str = "booking:read";
     const AUTONOMY: Autonomy = Autonomy::Auto;
+    fn reads(&self) -> bool {
+        true
+    }
     type Input = UpcomingInput;
     type Output = UpcomingOut;
 

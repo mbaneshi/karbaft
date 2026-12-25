@@ -24,7 +24,8 @@ pub struct Config {
     pub trusted_keys: Vec<String>,
     /// Verbs this host answers; anything else is 404. Default: the read
     /// verbs only (`ping`, `status`, `capabilities`); a lifecycle verb
-    /// (`provision`, `suspend`, `resume`, `relink`) and `job` must be listed.
+    /// (`provision`, `suspend`, `resume`, `relink`, `set-host`) and `job` must be
+    /// listed.
     #[serde(default = "default_allowed_verbs")]
     pub allowed_verbs: Vec<String>,
     /// argv prefix of the root wrapper; the verb (`status`) is appended.
@@ -45,6 +46,10 @@ pub struct Config {
     /// Where the job runner leaves a one-time setup token for `job`.
     #[serde(default = "default_result_dir")]
     pub result_dir: PathBuf,
+    /// The address customers' DNS records must point to, reported in status.
+    /// Never guessed: unset, the control room says how to set it.
+    #[serde(default)]
+    pub public_ipv4: Option<std::net::Ipv4Addr>,
     /// Outbound mode: this host calls the control room (see `outbound`).
     #[serde(default)]
     pub outbound: Option<OutboundConfig>,

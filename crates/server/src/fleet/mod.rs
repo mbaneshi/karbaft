@@ -5,6 +5,7 @@
 
 mod checkin;
 mod demos;
+pub mod domain;
 mod jobs;
 mod poller;
 mod settings;
@@ -18,9 +19,10 @@ pub use demos::{
     Answer, CHECK_EVERY_SECS, DemoProbe, HttpProbe, MAX_LINKS, PROBE_BODY_LIMIT, ProbeFailed,
     check_demos, routes as demo_routes, spawn_demo_checker,
 };
+pub(crate) use jobs::public_ipv4;
 pub use jobs::{
-    BLOCKER_SMS, BLOCKER_ZONE, JOB_CAUSE, NO_HOST, REFUSED, Round, follow, follow_jobs,
-    provision_blockers,
+    BLOCKER_SMS, BLOCKER_ZONE, DNS_NOT_READY, JOB_CAUSE, NO_HOST, REFUSED, Round, follow,
+    follow_jobs, provision_blockers,
 };
 pub use karb_core::config::{ControlRoomConfig, FleetHost};
 pub use poller::{MISMATCH, POLLER_TASK, STATUS_PATH, poll_once, spawn_poller};

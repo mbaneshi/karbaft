@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { approveChangeset, previewUrl, rejectChangeset } from '$lib/api/agent';
+	import { COMMA } from '$lib/i18n';
 	import { NETWORK_ERROR, Problem } from '$lib/api';
 	import { AGENT } from '$lib/messages/agent';
 	import { PAGE_CONVERSATION } from '$lib/messages/pageConversation';
@@ -156,12 +157,13 @@
 			{#if isStale}<Badge tone="warning">{AGENT.stale}</Badge>{:else}<Badge tone="info">{AGENT.proposed}</Badge>{/if}
 		{/if}
 	</header>
+	{#if changeset.from_file}<p role="note">{AGENT.fromFile}</p>{/if}
 	{#if isStale}
 		<p class="error" role="alert">{problemMessage(new Problem({ status: 409, title: '', detail: '', code: 'changeset.stale' }))}</p>
 	{/if}
 	{#each changeset.pieces ?? [] as p (p.type)}
 		<p class="prop" data-testid="piece-{p.type}">
-			<strong>{AGENT.newPiece}:</strong> <span dir="auto">{p.label}</span>، {AGENT.version} {faDigits(p.version)}
+			<strong>{AGENT.newPiece}:</strong> <span dir="auto">{p.label}</span>{COMMA}{AGENT.version} {faDigits(p.version)}
 		</p>
 	{/each}
 	{#each changeset.changes as c (c.page_id)}

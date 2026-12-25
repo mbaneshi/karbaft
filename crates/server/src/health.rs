@@ -2,7 +2,8 @@
 //! #58 / decision D2).
 //!
 //! - `GET /healthz` (and `karb health`): public. The process answers and
-//!   the database reads; `ok` or 503, no details, no writes.
+//!   the database reads; `ok` (`maintenance` while the site is closed for an
+//!   upgrade, still 200) or 503, no details, no writes.
 //! - `GET /readyz` (and `karb health --ready`): loopback only, never
 //!   through the proxy (a request carrying a forwarding header gets 404).
 //!   Ready when the background write probe succeeded within 90 s, every
@@ -53,11 +54,13 @@ pub const CRITICAL_TASKS: &[&str] = &[
     "live-reloader",
 ];
 
-/// 200 `ok` when the database answers a read, 503 `unavailable` otherwise.
+/// 200 `ok`, or `maintenance` ([`crate::maintenance`]), when the database
+/// answers a read; 503 `unavailable` otherwise.
 async fn healthz(State(state): State<AppState>) -> (StatusCode, &'static str) {
     let read =
         tokio::time::timeout(CHECK_TIMEOUT, sqlx::query("select 1").execute(&state.pool)).await;
     match read {
+        Ok(Ok(_)) if state.maintenance.on() => (StatusCode::OK, "maintenance"),
         Ok(Ok(_)) => (StatusCode::OK, "ok"),
         Ok(Err(err)) => {
             tracing::warn!(%err, "health check: database unavailable");

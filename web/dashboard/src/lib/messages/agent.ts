@@ -1,6 +1,20 @@
+import type { DocumentNote } from '$lib/types';
 import { bilingual } from '$lib/i18n';
 import { rial } from './format';
-import { AGENT as EN_AGENT, stoppedReply as EN_stoppedReply, AGENT_EXAMPLES as EN_AGENT_EXAMPLES, useExampleLabel as EN_useExampleLabel, viewNth as EN_viewNth } from './en/agent';
+import {
+	AGENT as EN_AGENT,
+	stoppedReply as EN_stoppedReply,
+	AGENT_EXAMPLES as EN_AGENT_EXAMPLES,
+	attachedName as EN_attachedName,
+	attachLimit as EN_attachLimit,
+	assistantOff as EN_assistantOff,
+	documentNote as EN_documentNote,
+	documentTooLarge as EN_documentTooLarge,
+	readPages as EN_readPages,
+	readStart as EN_readStart,
+	useExampleLabel as EN_useExampleLabel,
+	viewNth as EN_viewNth
+} from './en/agent';
 
 /** Copy for the agent chat panel and changeset cards. */
 export const AGENT = bilingual({
@@ -50,6 +64,7 @@ export const AGENT = bilingual({
 	pendingIntro: 'پیش از انتشار، تغییرها را ببینید و تأیید یا رد کنید.',
 	proposed: 'در انتظار تأیید',
 	stale: 'کهنه',
+	fromFile: 'بر پایهٔ یک فایل پیوست',
 	fieldTitle: 'عنوان',
 	fieldSlug: 'نشانی',
 	fieldPublished: 'منتشرشده',
@@ -65,7 +80,16 @@ export const AGENT = bilingual({
 	viewNow: 'عددها همین حالا از داده‌های شما خوانده شده‌اند؛ دستیار آن‌ها را ندیده و ننوشته است.',
 	viewFailed: 'این نما را نمی‌شود نشان داد.',
 	viewEmptyTitle: 'هنوز داده‌ای برای این نما نیست',
-	viewEmptyText: 'وقتی داده‌ای ثبت شود، همین‌جا دیده می‌شود.'
+	viewEmptyText: 'وقتی داده‌ای ثبت شود، همین‌جا دیده می‌شود.',
+	attach: 'پیوست سند',
+	attachNotice: 'متن سند فقط با همین پیام برای دستیار فرستاده می‌شود و در پرسش‌های بعدی دیده نمی‌شود. خود فایل در بخش فایل‌ها می‌ماند.',
+	detach: 'برداشتن سند',
+	attachNoRoom: 'الان جای کافی برای خواندن فایل نیست. کمی بعد دوباره بفرستید.',
+	attachPicture: 'پیوست تصویر',
+	pictureNotice: 'تصویر همان‌طور که هست برای مدل آنلاین فرستاده می‌شود؛ نوشته‌های داخل آن پوشانده نمی‌شود.',
+	pictureAttaching: 'در حال بارگذاری تصویر…',
+	detachPicture: 'برداشتن تصویر',
+	pictureAttached: 'تصویر پیوست شد'
 } as const, EN_AGENT);
 
 /** Example requests offered while the conversation is empty. */
@@ -75,11 +99,56 @@ export const AGENT_EXAMPLES = bilingual([
 	'سه پرسش متداول دربارهٔ ساعت کاری و شیوهٔ تماس پیشنهاد بده.'
 ], EN_AGENT_EXAMPLES);
 
+/** The assistant screen where the assistant does not answer: who can switch it on. */
+export const assistantOff = bilingual(
+	(owner: boolean, operator: string) =>
+		owner
+			? `دستیار هنوز برای این سایت روشن نشده است؛ برای روشن کردنش به ${operator || 'ارائه‌دهندهٔ سرویس'} پیام بدهید.`
+			: 'دستیار هنوز برای این سایت روشن نشده است؛ از مدیر سایت بپرسید.',
+	EN_assistantOff
+);
+
 /** The accessible name of an example button. */
 export const useExampleLabel = bilingual((t: string) => `نوشتن این درخواست: ${t}`, EN_useExampleLabel);
 
 /** The accessible name of the second and later views of a conversation (the first is `AGENT.viewLabel`). */
 export const viewNth = bilingual((n: number) => `نمای پاسخ ${n.toLocaleString('fa-IR')}`, EN_viewNth);
+
+/** Under a message that carried a document. */
+export const attachedName = bilingual((name: string) => `سند پیوست: ${name}`, EN_attachedName);
+/** Bytes as megabytes, rounded down to one place. */
+const megabytes = (bytes: number) => Math.floor((bytes / 1048576) * 10) / 10;
+const NOTES: Record<DocumentNote, (count: number) => string> = {
+	picture_pages: (count) => `${count.toLocaleString('fa-IR')} صفحه عکس بود و خوانده نشد.`,
+	picture_text: () => 'نوشته‌های داخل عکس خوانده نمی‌شود.',
+	headers_footers: () => 'سرصفحه و پاصفحه خوانده نشد.',
+	footnotes: () => 'پانویس‌ها خوانده نشد.',
+	comments: () => 'یادداشت‌های کنار متن خوانده نشد.',
+	hidden_sheets: () => 'برگه‌های پنهان هم خوانده شد.',
+	hidden_rows: () => 'ردیف‌ها یا ستون‌های پنهان هم خوانده شد.'
+};
+/** What the reader says about a document. */
+export const documentNote = bilingual((kind: DocumentNote, count = 0) => NOTES[kind](count), EN_documentNote);
+/** Said by the attach button, before a file is chosen. */
+export const attachLimit = bilingual(
+	(bytes: number) => `تا حدود ${megabytes(bytes).toLocaleString('fa-IR')} مگابایت`,
+	EN_attachLimit
+);
+/** A file over what can be read now, before it is uploaded. */
+export const documentTooLarge = bilingual(
+	(bytes: number) => `سند باید کمتر از ${megabytes(bytes).toLocaleString('fa-IR')} مگابایت باشد.`,
+	EN_documentTooLarge
+);
+/** A paged document that was not read whole. */
+export const readPages = bilingual(
+	(read: number, total: number) => `فقط صفحه‌های ۱ تا ${read.toLocaleString('fa-IR')} از ${total.toLocaleString('fa-IR')} خوانده شد.`,
+	EN_readPages
+);
+/** A document without pages that was not read whole. */
+export const readStart = bilingual(
+	(chars: number) => `فقط ابتدای سند خوانده شد (${chars.toLocaleString('fa-IR')} نویسه).`,
+	EN_readStart
+);
 
 /** A half-way stop: the answer is unfinished, and what the wallet took when that is known. */
 export const stoppedReply = bilingual((charged?: number) => {

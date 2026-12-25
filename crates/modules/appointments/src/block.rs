@@ -69,7 +69,14 @@ const VARIANTS: &[Variant] = &[
 
 /// What a visitor sees of a service, then two made from these for a repeated
 /// card: `price` and `duration`.
-const FIELDS: &[&str] = &["name", "duration_min", "price_text", "price", "duration"];
+const FIELDS: &[&str] = &[
+    "name",
+    "description",
+    "duration_min",
+    "price_text",
+    "price",
+    "duration",
+];
 
 /// The active services, oldest first, whether or not they can be booked
 /// online: the section only lists them and offers no booking.
@@ -107,6 +114,7 @@ async fn base_lang(conn: &mut SqliteConnection) -> anyhow::Result<Lang> {
     Ok(match base.as_deref() {
         Some("ar") => Lang::Ar,
         Some("en") => Lang::En,
+        Some("pt") => Lang::Pt,
         _ => Lang::Fa,
     })
 }
@@ -119,6 +127,7 @@ fn card(s: Service, lang: Lang) -> Value {
         Lang::Fa => format!("{} {}", persian_digits(&n), MINUTES[0]),
         Lang::Ar => format!("{n} {}", MINUTES[1]),
         Lang::En => format!("{n} {}", MINUTES[2]),
+        Lang::Pt => format!("{n} min"),
     };
     let mut out = json!({
         "name": s.name,
@@ -126,6 +135,9 @@ fn card(s: Service, lang: Lang) -> Value {
         "price_text": s.price_text,
         "duration": duration,
     });
+    if !s.description.trim().is_empty() {
+        out["description"] = json!(s.description);
+    }
     if !s.price_text.is_empty() {
         out["price"] = json!(s.price_text);
     }

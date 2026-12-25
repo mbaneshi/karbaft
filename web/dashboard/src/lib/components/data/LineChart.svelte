@@ -1,5 +1,6 @@
 <script lang="ts">
 	import ChartFrame from './ChartFrame.svelte';
+	import { COMMA, spanText } from '$lib/i18n';
 	import { axisLabel, formatValue, type ValueFormat } from './format';
 	import { linear, niceTicks, seriesColor, thin } from './scale';
 	import type { Series } from './types';
@@ -61,7 +62,7 @@
 	const head = $derived([KIT_DATA.day, ...shown.map((s) => s.label)]);
 	const rows = $derived(xs.map((d, i) => [axisLabel(d), ...shown.map((s) => fmt(s.points[i]?.y ?? 0))]));
 	const announce = (i: number) =>
-		`${axisLabel(xs[i])}: ${shown.map((s) => `${s.label} ${fmt(s.points[i]?.y ?? 0)}`).join('، ')}`;
+		`${axisLabel(xs[i])}: ${shown.map((s) => `${s.label} ${fmt(s.points[i]?.y ?? 0)}`).join(COMMA)}`;
 	const tip = (i: number) => ({
 		x: x(i),
 		y: Math.min(...shown.map((s) => y(s.points[i]?.y ?? 0))),
@@ -92,7 +93,7 @@
 			aria-label={title} aria-describedby="{uid}-d"
 			onpointermove={nearest}
 		>
-			<desc id="{uid}-d">{n ? `${axisLabel(xs[0])} تا ${axisLabel(xs[n - 1])}` : ''}</desc>
+			<desc id="{uid}-d">{n ? spanText(axisLabel(xs[0]), axisLabel(xs[n - 1])) : ''}</desc>
 			{#each ticks as t (t)}
 				<line class="grid" x1={x0} x2={x1} y1={y(t)} y2={y(t)} />
 				<text x={x1 + 8} y={y(t)} dy="0.32em" text-anchor="end">{formatValue(t, 'compact')}</text>

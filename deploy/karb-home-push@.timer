@@ -1,0 +1,12 @@
+# Enabled by `karb-ctl home init <site> --remote <address>`. A push that fails
+# is tried again at the next tick.
+[Unit]
+Description=karb home push %i
+
+[Timer]
+OnCalendar=*:2/5
+RandomizedDelaySec=2m
+AccuracySec=30s
+
+[Install]
+WantedBy=timers.target

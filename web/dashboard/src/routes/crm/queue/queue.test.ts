@@ -23,6 +23,8 @@ vi.mock('$lib/api/crm', () => ({
 }));
 
 import { Problem } from '$lib/api';
+import { reachable } from '$lib/reachable';
+import { readOnlyContext } from '$lib/readOnly';
 import * as auth from '$lib/api/auth';
 import * as crm from '$lib/api/crm';
 import * as entities from '$lib/api/entities';
@@ -760,5 +762,15 @@ describe('referral tag refusal copy (#415)', () => {
 		await fireEvent.click(screen.getByRole('button', { name: CRM.settingsSave }));
 		expect(await screen.findByTestId('settings-error')).toHaveTextContent(CRM.refusals.referral_tag_shape);
 		expect((screen.getByLabelText(CRM.referralTag) as HTMLInputElement).value).toBe('ask-1');
+	});
+});
+
+describe('a queue that may only be read', () => {
+	it('shows the drafts with no approval, no rejection and dead settings', async () => {
+		setup([draft('s', { channel: 'sms' }), draft('m')]);
+		vi.mocked(crm.checkOutreach).mockImplementation(checkBy());
+		render(Queue, { context: readOnlyContext() });
+		expect(await screen.findAllByTestId('draft')).toHaveLength(2);
+		expect(reachable()).toEqual([]);
 	});
 });

@@ -7,6 +7,8 @@
 
 use crate::{api::auth::CurrentUser, app::AppState};
 use axum::{Json, Router, extract::State, routing::get};
+use karb_core::{settings::languages::Languages, text::Lang};
+use karb_docs::sandbox::Sandbox;
 use serde::{Deserialize, Serialize};
 
 pub fn routes() -> Router<AppState> {
@@ -20,6 +22,10 @@ pub fn routes() -> Router<AppState> {
 pub struct SiteInfo {
     /// The `site` settings group's name, as live.
     pub site_name: String,
+    /// The language the site is written in (`languages.base`): what visitors
+    /// read, whatever language the dashboard is in.
+    #[serde(default)]
+    pub language: Lang,
     /// `[operator] name` from the site config (a neutral default if unset).
     pub operator_name: String,
     /// True when the site config has its own Bale bot (`[bale]`): only then
@@ -35,6 +41,15 @@ pub struct SiteInfo {
     /// through. The page editor opens on the chat only then.
     #[serde(default)]
     pub assistant: bool,
+    /// True when this person may attach a document to a question: the
+    /// assistant answers here, on the engine, documents are switched on and
+    /// they may upload and read files.
+    #[serde(default)]
+    pub documents: bool,
+    /// With `documents`: the largest file read now. It follows the memory
+    /// that is free.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub document_max_bytes: Option<usize>,
 }
 
 /// `GET /v1/version`.
@@ -51,13 +66,26 @@ pub const VERSION: &str = env!("KARB_VERSION");
 /// The running binary's build id (see `build.rs`).
 pub const BUILD: &str = env!("KARB_BUILD");
 
-async fn info(State(state): State<AppState>, CurrentUser(_): CurrentUser) -> Json<SiteInfo> {
+async fn info(State(state): State<AppState>, CurrentUser(user): CurrentUser) -> Json<SiteInfo> {
+    let assistant = state.agent.gate.has_provider() && state.agent.gate.check().await.is_ok();
+    let documents = assistant && crate::api::agent::documents_offered(&state, &user).await;
     Json(SiteInfo {
         site_name: state.live.site().name.clone(),
+        language: state
+            .settings
+            .get_typed::<Languages>()
+            .await
+            .unwrap_or_default()
+            .base,
         operator_name: state.config.operator.name.clone(),
         bale_bot: state.config.bale.is_some(),
         control_room: state.config.control_room.is_some(),
-        assistant: state.agent.gate.has_provider() && state.agent.gate.check().await.is_ok(),
+        assistant,
+        documents,
+        document_max_bytes: documents.then(|| {
+            let readers = *state.readers.get_or_init(Sandbox::this_program);
+            readers.limits().max_input_bytes
+        }),
     })
 }
 

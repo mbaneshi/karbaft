@@ -27,6 +27,7 @@
 //! with exactly that permission and cause `fleet:job`, so each is in the
 //! audit log. Errors are logged by kind; no body, phone or token is logged.
 
+use super::domain;
 use super::settings::ControlRoomSettings;
 use super::transport::{Transport, TransportError};
 use crate::app::AppState;
@@ -35,9 +36,13 @@ use karb_core::auth::Actor;
 use karb_core::capability::SmsSender;
 use karb_core::config::FleetHost;
 use karb_core::ctx::Ctx;
-use karb_fleet_proto::{Capabilities, ClientDetails, JobState, ProvisionRequest, SiteJobRequest};
-use karb_module_fleet::{RequestRow, RequestState, active_requests};
+use karb_fleet_proto::{
+    Capabilities, ClientDetails, JobState, ProvisionRequest, SetHostRequest, SiteJobRequest,
+    clean_reason, valid_job_id,
+};
+use karb_module_fleet::{FleetStore, RequestRow, RequestState, SqliteFleetStore, active_requests};
 use serde_json::json;
+use std::net::Ipv4Addr;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 /// `event_log.cause` of every write the follower makes.
@@ -72,6 +77,8 @@ const LEFT_ON_HOST: &[&str] = &[
 const PROVISION_WITH_DETAILS: u64 = 2;
 /// The first that takes sample data and the business's colours.
 const PROVISION_WITH_DEMO: u64 = 3;
+/// The domain's records did not point to the host when the job was to go.
+pub const DNS_NOT_READY: &str = "dns_not_ready";
 
 /// `provision_zone` is not set: a new site would have no address.
 pub const BLOCKER_ZONE: &str = "zone";
@@ -105,14 +112,17 @@ pub enum Round<'a> {
 
 impl Round<'_> {
     fn takes(self, row: &RequestRow) -> bool {
-        use RequestState::{Accepted, Provisioning, Resuming, Suspending};
+        use RequestState::{Accepted, Connecting, Provisioning, Resuming, Suspending};
         let state = row.data.state;
         match self {
             Round::All => true,
-            Round::Asked(id) => row.id == id && matches!(state, Accepted | Suspending | Resuming),
+            Round::Asked(id) => {
+                row.id == id && matches!(state, Accepted | Suspending | Resuming | Connecting)
+            }
             // A silent one is asked about at the status poll's pace.
             Round::Working => {
-                matches!(state, Provisioning | Suspending | Resuming) && row.data.waiting.is_none()
+                matches!(state, Provisioning | Suspending | Resuming | Connecting)
+                    && row.data.waiting.is_none()
             }
         }
     }
@@ -162,6 +172,11 @@ pub async fn follow(
         unreached: Default::default(),
     };
     for row in rows {
+        // In the list for its certificate alone: no job to follow.
+        if !row.data.state.in_flight() {
+            f.certificate(&row).await;
+            continue;
+        }
         let Some(host) = hosts.iter().find(|h| h.id == row.data.host_id) else {
             f.fail(&row, NO_HOST).await;
             continue;
@@ -209,6 +224,42 @@ impl Follower<'_> {
     async fn post(&self, row: &RequestRow, host: &FleetHost, job_id: &str) {
         let r = &row.data;
         let (path, body) = match r.state {
+            RequestState::Connecting => {
+                let Some(zone) = self.zone else {
+                    tracing::warn!(request = %row.id, "fleet jobs: a domain waits for control_room.provision_zone");
+                    return;
+                };
+                // The proof is taken here, whatever the dashboard showed.
+                // Not on the redirect pass: the certificate is there, and the
+                // owner may have the CDN's cloud on again by now.
+                if let Some(domain) = r.wanted_domain.as_deref().filter(|_| !redirect_pass(r)) {
+                    let address = self.public_ipv4(&r.host_id).await;
+                    let [a, b] = domain::names(domain);
+                    let found = [self.t.resolve(&a).await, self.t.resolve(&b).await];
+                    // No answer from DNS is not an answer about the name.
+                    if found.iter().any(Option::is_none) {
+                        return self.note_unreached(row).await;
+                    }
+                    if !domain::judge(domain, address, found).ready {
+                        return self.fail(row, DNS_NOT_READY).await;
+                    }
+                }
+                match self.verb_version(host, "set-host").await {
+                    Some(0) => return self.fail(row, HOST_OLD).await,
+                    Some(_) => {}
+                    None => return,
+                }
+                let req = SetHostRequest {
+                    job_id: job_id.to_owned(),
+                    site: r.site.clone(),
+                    host: r
+                        .wanted_domain
+                        .clone()
+                        .unwrap_or_else(|| format!("{}.{zone}", r.site)),
+                    redirect: redirect_pass(r),
+                };
+                ("/v1/set-host", serde_json::to_vec(&req))
+            }
             RequestState::Accepted | RequestState::Provisioning => {
                 // No token is minted while the link would have nowhere to
                 // point, or no way to reach the owner.
@@ -231,7 +282,7 @@ impl Follower<'_> {
                         None
                     };
                 if let Some(needs) = needs {
-                    match self.provision_version(host).await {
+                    match self.verb_version(host, "provision").await {
                         Some(v) if v >= needs => {}
                         Some(_) => return self.fail(row, HOST_OLD).await,
                         // Not read: asked again next round, like a failed post.
@@ -285,9 +336,59 @@ impl Follower<'_> {
         }
     }
 
-    /// The version of the host's `provision` verb: 0 when it does not offer
-    /// the verb, none when its capabilities cannot be read.
-    async fn provision_version(&self, host: &FleetHost) -> Option<u64> {
+    /// The address a domain's records must point to, from the host's last
+    /// report.
+    async fn public_ipv4(&self, host_id: &str) -> Option<Ipv4Addr> {
+        public_ipv4(&self.state.pool, host_id).await
+    }
+
+    /// The certificate of a connected domain, looked at now and then until it
+    /// is there or the tries run out.
+    async fn certificate(&self, row: &RequestRow) {
+        let r = &row.data;
+        let Some(domain) = r.domain.as_deref() else {
+            return;
+        };
+        let now = self.state.clock.now();
+        let due = r
+            .certificate_checked
+            .as_deref()
+            .and_then(|at| DateTime::parse_from_rfc3339(at).ok())
+            .is_none_or(|at| {
+                now.signed_duration_since(at)
+                    .to_std()
+                    .is_ok_and(|d| d >= domain::CERT_EVERY)
+            });
+        let Some(address) = self.public_ipv4(&r.host_id).await.filter(|_| due) else {
+            return;
+        };
+        let mut next = r.clone();
+        next.certificate_checked = Some(now.to_rfc3339());
+        if self.t.https_answers(domain, address).await {
+            next.certificate = Some("ok".to_owned());
+            // Now the old address can be sent on: the same name once more.
+            let id: String = self.state.ids.new_id().replace('-', "");
+            if valid_job_id(&id) {
+                next.state = RequestState::Connecting;
+                next.job_id = Some(id);
+                next.wanted_domain = next.domain.clone();
+                next.domain_error = None;
+                next.job_step = None;
+                next.waiting = None;
+                next.since = Some(now.to_rfc3339());
+            }
+        } else {
+            next.certificate_tries += 1;
+            if next.certificate_tries >= domain::CERT_TRIES {
+                next.certificate = Some("failed".to_owned());
+            }
+        }
+        self.save(row, next).await;
+    }
+
+    /// The version of one of the host's verbs: 0 when it does not offer the
+    /// verb, none when its capabilities cannot be read.
+    async fn verb_version(&self, host: &FleetHost, name: &str) -> Option<u64> {
         let body = match self.t.get(host, "/v1/capabilities").await {
             Ok(body) => body,
             Err(e) => {
@@ -299,7 +400,7 @@ impl Follower<'_> {
             tracing::warn!(host = %host.id, "fleet jobs: capabilities unreadable");
             return None;
         };
-        let verb = caps.verbs.iter().find(|v| v.name == "provision");
+        let verb = caps.verbs.iter().find(|v| v.name == name);
         Some(verb.map_or(0, |v| u64::from(v.version)))
     }
 
@@ -321,8 +422,20 @@ impl Follower<'_> {
         if row.data.state == RequestState::Provisioning {
             next.job_step = job.steps.last().map(|s| s.chars().take(64).collect());
         }
-        if let Some(step) = job.failed_step {
+        if row.data.state == RequestState::Connecting {
+            if let Some(step) = job.failed_step {
+                domain_failed(&mut next, &step);
+            } else if job.steps.last().map(String::as_str) == Some(done_step(row.data.state)) {
+                domain_done(&mut next);
+            } else {
+                let now = self.state.clock.now();
+                next.since.get_or_insert_with(|| now.to_rfc3339());
+                next.waiting = overdue(&next, now).map(str::to_owned);
+            }
+        } else if let Some(step) = job.failed_step {
             next.state = RequestState::Failed;
+            // The agent is another machine: cleaned again here.
+            next.failed_reason = job.failed_reason.as_deref().and_then(clean_reason);
             next.failed_step = Some(match row.data.state {
                 // A suspend or resume that failed is named after itself: it
                 // is not a build to try again.
@@ -346,7 +459,10 @@ impl Follower<'_> {
             next.since.get_or_insert_with(|| now.to_rfc3339());
             next.waiting = overdue(&next, now).map(str::to_owned);
         }
-        if next.state != RequestState::Provisioning {
+        if !matches!(
+            next.state,
+            RequestState::Provisioning | RequestState::Connecting
+        ) {
             next.waiting = None;
         }
         if next != row.data {
@@ -368,8 +484,10 @@ impl Follower<'_> {
             return Err("token unusable");
         }
         let text = format!(
-            "کاربافت: سایت «{}» ساخته شد. برای گذاشتن رمز ورود این پیوند را باز کنید (یک بار، تا ۷۲ ساعت):\nhttps://{}.{zone}/admin/setup?token={token}",
-            r.business_name, r.site
+            "{}: سایت «{}» ساخته شد. برای گذاشتن رمز ورود این پیوند را باز کنید (یک بار، تا ۷۲ ساعت):\nhttps://{}.{zone}/admin/setup?token={token}",
+            crate::brand::current().local_name("fa"),
+            r.business_name,
+            r.site
         );
         // The error's kind only: a provider message could echo the text.
         self.sms
@@ -388,7 +506,7 @@ impl Follower<'_> {
     async fn note_unreached(&self, row: &RequestRow) {
         let waiting = matches!(
             row.data.state,
-            RequestState::Accepted | RequestState::Provisioning
+            RequestState::Accepted | RequestState::Provisioning | RequestState::Connecting
         );
         let Some(step) = overdue(&row.data, self.state.clock.now()).filter(|_| waiting) else {
             return;
@@ -405,8 +523,14 @@ impl Follower<'_> {
     /// not offered for retry: something may exist there.
     async fn fail(&self, row: &RequestRow, step: &str) {
         let mut next = row.data.clone();
+        // A change of name that failed leaves a built site as it was.
+        if row.data.state == RequestState::Connecting {
+            domain_failed(&mut next, step);
+            return self.save(row, next).await;
+        }
         next.state = RequestState::Failed;
         next.waiting = None;
+        next.failed_reason = None;
         // The host is gone from the config with the job: something may be
         // there under the name.
         next.holds_name |= step == NO_HOST && row.data.state != RequestState::Accepted;
@@ -458,11 +582,52 @@ fn overdue(r: &karb_module_fleet::SiteRequest, now: DateTime<Utc>) -> Option<&'s
     }
 }
 
+/// The second job of a connect: the name the site already has, asked again so
+/// that the old address is sent to it.
+fn redirect_pass(r: &karb_module_fleet::SiteRequest) -> bool {
+    r.domain.is_some() && r.wanted_domain == r.domain
+}
+
+fn domain_failed(next: &mut karb_module_fleet::SiteRequest, step: &str) {
+    if redirect_pass(next) {
+        // The domain works and both addresses answer: only the redirect is
+        // missing, and checking the certificate again asks for it again.
+        next.domain_error = Some("redirect".to_owned());
+        next.certificate = Some("failed".to_owned());
+    } else {
+        next.domain_error = Some(step.chars().take(64).collect());
+    }
+    next.state = RequestState::Ready;
+    next.wanted_domain = None;
+    next.waiting = None;
+}
+
+fn domain_done(next: &mut karb_module_fleet::SiteRequest) {
+    next.state = RequestState::Ready;
+    next.waiting = None;
+    if redirect_pass(next) {
+        next.wanted_domain = None;
+        return;
+    }
+    next.domain = next.wanted_domain.take();
+    next.certificate = next.domain.is_some().then(|| "waiting".to_owned());
+    next.certificate_tries = 0;
+    next.certificate_checked = None;
+}
+
+/// The address the host said its sites' records must point to.
+pub(crate) async fn public_ipv4(pool: &sqlx::SqlitePool, host_id: &str) -> Option<Ipv4Addr> {
+    let rows = SqliteFleetStore::new(pool.clone()).latest().await.ok()?;
+    let row = rows.into_iter().find(|r| r.host_id == host_id)?;
+    row.report?.public_ipv4?.parse().ok()
+}
+
 /// The step the job runner writes last when a job of this kind succeeds.
 fn done_step(state: RequestState) -> &'static str {
     match state {
         RequestState::Suspending => "suspended",
         RequestState::Resuming => "resumed",
+        RequestState::Connecting => "connected",
         _ => "ready",
     }
 }
@@ -475,7 +640,7 @@ mod tests {
     fn blockers_name_only_what_is_missing() {
         assert_eq!(provision_blockers(None, false), [BLOCKER_ZONE, BLOCKER_SMS]);
         assert_eq!(provision_blockers(None, true), [BLOCKER_ZONE]);
-        assert_eq!(provision_blockers(Some("karbaft.ir"), false), [BLOCKER_SMS]);
-        assert!(provision_blockers(Some("karbaft.ir"), true).is_empty());
+        assert_eq!(provision_blockers(Some("example.ir"), false), [BLOCKER_SMS]);
+        assert!(provision_blockers(Some("example.ir"), true).is_empty());
     }
 }

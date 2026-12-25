@@ -1,0 +1,141 @@
+#!/usr/bin/env bash
+# karb-care: the numbers about each site that take time or must be watched,
+# written as small files that `karb-ctl status --json` only reads. It keeps
+# counts, sizes and times: never a line of a log or a row of a database.
+#
+#   karb-care errors   error lines of the last 24 hours (hourly)
+#   karb-care cert     when each certificate ends, and
+#                      whether it is for the site's name (daily)
+#   karb-care check    integrity of the newest backup   (weekly)
+#
+# A number that cannot be read is not written: status then says it is unknown.
+# The jobs are called by name ("${1}_site").
+# shellcheck disable=SC2016,SC2329
+set -uo pipefail
+umask 077
+export LC_ALL=C
+
+KARB_ETC=${KARB_ETC:-/etc/karb}
+KARB_STATE=${KARB_STATE:-/var/lib/private}
+SYSTEMCTL=${SYSTEMCTL:-systemctl}
+JOURNALCTL=${JOURNALCTL:-journalctl}
+OPENSSL=${OPENSSL:-openssl}
+KARB_PYTHON=${KARB_PYTHON:-python3}
+# Where TLS ends on this host.
+TLS_ADDRESS=${TLS_ADDRESS:-127.0.0.1:443}
+# Seconds between looks at whether a backup is running.
+BACKUP_WAIT=${BACKUP_WAIT:-30}
+REQUIRE_ROOT=${REQUIRE_ROOT:-1}
+if [[ -r $KARB_ETC/ctl.env ]]; then
+	# shellcheck source=/dev/null
+	. "$KARB_ETC/ctl.env"
+fi
+
+die() {
+	echo "karb-care: $*" >&2
+	exit 1
+}
+
+sites() { awk '!/^[[:space:]]*(#|$)/ { print $1 }' "$KARB_ETC/instances"; }
+host_of() { awk -v s="$1" '!/^[[:space:]]*(#|$)/ && $1 == s { print $2 }' "$KARB_ETC/instances"; }
+
+# The site's directory of numbers.
+care_dir() {
+	local d=$KARB_STATE/karb-care/$1
+	mkdir -p "$d" && echo "$d"
+}
+
+# Replaces $1 with the text $2 in one step.
+put() {
+	printf '%s\n' "$2" >"$1.new" && mv -f "$1.new" "$1"
+}
+
+number() { [[ $1 =~ ^[0-9]+$ ]]; }
+
+# How many lines at level ERROR the site wrote in 24 hours. Only the number is
+# kept.
+errors_site() {
+	local site=$1 d count
+	d=$(care_dir "$site") || return 0
+	count=$(
+		set -o pipefail
+		"$JOURNALCTL" -u "karb@$site.service" --since "24 hours ago" -o cat -a --no-pager |
+			sed -e 's/\x1b\[[0-9;]*m//g' | awk '$2 == "ERROR" { n++ } END { print n + 0 }'
+	) || return 0
+	number "$count" && put "$d/errors" "$count $(date +%s)"
+}
+
+cert_site() {
+	local site=$1 d host answer end iso
+	host=$(host_of "$site")
+	d=$(care_dir "$site") || return 0
+	answer=$("$OPENSSL" s_client -connect "$TLS_ADDRESS" -servername "$host" </dev/null 2>/dev/null |
+		"$OPENSSL" x509 -noout -enddate -checkhost "$host" 2>/dev/null) || return 0
+	end=$(sed -n 's/^notAfter=//p' <<<"$answer")
+	[[ -n $end ]] || return 0
+	iso=$(date -u -d "$end" +%Y-%m-%dT%H:%M:%SZ 2>/dev/null) || return 0
+	# openssl says it in words and exits 0 either way.
+	case $answer in
+	*" does match certificate"*) put "$d/cert" "$iso" ;;
+	*" does NOT match certificate"*) put "$d/cert" "$iso other-name" ;;
+	esac
+}
+
+backup_running() {
+	[[ -n $("$SYSTEMCTL" list-units --no-legend --state=activating --state=active 'karb-backup@*.service' 2>/dev/null) ]]
+}
+
+# Reads every page and index of the copy $1 without writing to it: 0 sound,
+# 3 damaged, anything else the check could not run.
+integrity() {
+	"$KARB_PYTHON" -I -c 'import sys
+try:
+    import sqlite3
+    db = sqlite3.connect("file:" + sys.argv[1] + "?mode=ro&immutable=1", uri=True)
+    sys.exit(0 if db.execute("PRAGMA integrity_check(1)").fetchall() == [("ok",)] else 3)
+except SystemExit:
+    raise
+except Exception as e:
+    sys.exit(3 if type(e).__name__ == "DatabaseError" else 4)' "$1"
+}
+
+# The newest backup copy, never the running database, and never while any
+# site's backup runs: a backup that starts stops the check, which begins again.
+check_site() {
+	local site=$1 d copy pid rc tries=0
+	copy=$(find "$KARB_STATE/karb-backups/$site" -maxdepth 1 -type f -name 'karb-*.db' 2>/dev/null | sort | tail -n 1)
+	[[ -n $copy ]] || return 0
+	d=$(care_dir "$site") || return 0
+	while ((tries++ < 20)); do
+		while backup_running; do sleep "$BACKUP_WAIT"; done
+		integrity "$copy" &
+		pid=$!
+		while kill -0 "$pid" 2>/dev/null; do
+			if backup_running; then
+				kill "$pid" 2>/dev/null
+				break
+			fi
+			sleep 1
+		done
+		wait "$pid" 2>/dev/null
+		rc=$?
+		case $rc in
+		0) put "$d/check" "$(date -u +%Y-%m-%dT%H:%M:%SZ) ok" ;;
+		3) put "$d/check" "$(date -u +%Y-%m-%dT%H:%M:%SZ) failed" ;;
+		*) if ((rc > 128)); then continue; fi ;;
+		esac
+		return 0
+	done
+}
+
+[[ $# == 1 ]] || die "usage: karb-care errors|cert|check"
+case $1 in
+errors | cert | check) ;;
+*) die "usage: karb-care errors|cert|check" ;;
+esac
+if [[ $REQUIRE_ROOT == 1 && $(id -u) != 0 ]]; then die "run as root"; fi
+[[ -f $KARB_ETC/instances ]] || die "no inventory at $KARB_ETC/instances"
+for site in $(sites); do
+	[[ $site =~ ^[a-z0-9][a-z0-9-]*$ ]] && "${1}_site" "$site"
+done
+exit 0

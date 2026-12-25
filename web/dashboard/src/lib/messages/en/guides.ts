@@ -14,6 +14,10 @@ export const GUIDES = {
 	'/e/shop_category': { why: 'The categories of the shop\'s goods.', example: '"Phone cases" and "Chargers".', steps: ['Make a category', 'Define its properties', 'Publish'] },
 	'/e/shop_product': { why: 'The goods you show on the site.', example: 'A black case with a photo and a price.', steps: ['Make the product', 'Add a photo and a price', 'Publish'] },
 	'/e/shop_request': { why: 'Visitors\' purchase requests.', example: 'Someone asked for the black case.', steps: ['Open the request', 'Call them', 'Record the status'] },
+	'/e/shop_order': { why: 'Buyers\' orders from the site.', example: 'Two cases by courier, paid by transfer.', steps: ['Open the order', 'Check the payment', 'Send the goods'] },
+	'/e/shop_payment_claim': { why: 'Buyers who say they have paid.', example: 'Card ending 1234.', steps: ['Open the claim', 'Check the bank account', 'Find the order'] },
+	'/e/shop_delivery_method': { why: 'The ways an order reaches the buyer, and their prices.', example: 'City courier, 60 thousand toman.', steps: ['Make the method', 'Set its price', 'Turn it on'] },
+	'/e/shop_settings': { why: 'How orders are paid.', example: 'Card-to-card and the store\'s card number.', steps: ['Open the setting', 'Write the card number', 'Save'] },
 	'/e/location': { why: 'The places where you give appointments.', example: 'The Mollasadra office.', steps: ['Record the place', 'Add the services', 'Set the opening hours'] },
 	'/e/service': { why: 'What a customer books an appointment for.', example: '"Check-up", 30 minutes.', steps: ['Make the service', 'Set the duration', 'Link it to a provider'] },
 	'/e/provider': { why: 'The person who performs the service.', example: 'A sample person.', steps: ['Record the name', 'Link their services', 'Set their hours'] },
@@ -30,9 +34,13 @@ export const GUIDES = {
 	'/appointments': { why: 'Today\'s appointments and the days after.', example: 'You can see that 11 o\'clock is free.', steps: ['Choose the day', 'Open the appointment', 'Mark present or absent'] },
 	'/appointments/closed': { why: 'Close a day you are away.', example: 'Tomorrow is closed.', steps: ['Choose the day', 'Pick closed or open', 'Save'] },
 	'/appointments/settings': { why: 'The SMS messages and booking rules.', example: 'A reminder one day before.', steps: ['Change the option', 'Look at the text', 'Save'] },
+	'/charges': { why: 'Each month\'s rent and shared charge: who should pay, who has, and who still owes.', example: 'Unit 3 paid by card transfer and you press "Paid".', steps: ['Add the building, units, tenants and leases', 'Preview the new month and post it', 'Record payments and remind those who owe'] },
 	'/shop': { why: 'The shop\'s products with their photo, price and state. Click a product\'s card to edit it.', example: 'A black case, in stock and published.', related: 'Every product is in one category; visitors\' purchase requests arrive under "Purchase requests".', steps: ['Make a new product', 'Add a photo and a price', 'Publish'] },
 	'/shop/categories': { why: 'Every product is in one category. The properties of the products of each category (such as colour or storage) are defined here too.', example: '"Phone cases" with the property "colour".', steps: ['Make a category', 'Define its properties', 'Publish'] },
 	'/shop/requests': { why: 'Requests visitors sent from the site\'s purchase form. Each person\'s name, phone and message are their personal data.', example: 'Someone asked for the black case.', steps: ['Open the request', 'Call them', 'Record the status'] },
+	'/shop/orders': { why: 'The orders from the site: what is new, who has paid and what to send today.', example: 'Order 1001, two cases by courier, paid card to card.', steps: ['Open a new order', 'Check the payment', 'Send it and record the state'] },
+	'/shop/delivery': { why: 'The ways an order reaches the buyer, and the price of each.', example: 'City courier, 600,000 rials.', steps: ['Make the method', 'Set its price', 'Turn it on'] },
+	'/shop/settings': { why: 'How orders are paid, and the message after ordering.', example: "Card to card with the store's card number.", steps: ['Turn a way to pay on', 'Write the card number', 'Save'] },
 	'/crm': { why: 'The same sales opportunities as stage columns; move the cards.', example: 'Three offers are waiting for a reply.', related: 'Each card is a sales opportunity; a stage changed here changes in the list of opportunities too.', steps: ['Look at the columns', 'Move the opportunity', 'Set a follow-up'] },
 	'/sales': { why: 'Every sales opportunity at a glance, with city, phone, stage and next follow-up.', example: 'Two clinics need a follow-up today.', related: 'These are the same opportunities as the pipeline; to change a stage, open the opportunity or go to the pipeline.', steps: ['Look at the overdue ones', 'Narrow by stage or city', 'Open the opportunity'] },
 	'/bazdid': { why: 'How many people came to your site and which pages they saw, without cookies.', example: 'Most visits are from phones.', steps: ['Choose the period', 'See the most visited pages', 'Improve those'] },
@@ -40,7 +48,7 @@ export const GUIDES = {
 	'/agent': { why: 'Say in plain words what change you want.', example: '"Move the services section up".', steps: ['Write the request', 'Look at the suggestion', 'Approve or reject'] },
 	'/files': { why: 'Your photos and files.', example: 'A photo of the office for the front page.', steps: ['Upload the file', 'Find it', 'Use it on a page'] },
 	'/languages': { why: 'The other languages your site is offered in.', example: 'Switching on English for a foreign customer.', steps: ['Switch the language on', 'Go to "Translations"', 'Write the translation and publish'] },
-	'/translations': { why: 'Opens the site to Arabic or English visitors too, without changing the Persian text.', example: 'The home page title and menu in English.', steps: ['Choose the language', 'Write the translation beside the Persian text', 'Save and publish'] },
+	'/translations': { why: 'Opens the site to visitors in another language too, without changing its own text.', example: 'The home page title and menu in English.', steps: ['Choose the language', 'Write the translation beside the original text', 'Save and publish'] },
 	'/outbox': { why: 'SMS and messages that were not sent.', example: 'One failed SMS.', steps: ['Look at the failed ones', 'Read the reason', 'Send again'] },
 	'/daftar': { why: 'All of the site\'s data, table by table.', example: 'Seeing all the requests of one month.', steps: ['Choose the table', 'Filter', 'Open a row'] },
 	'/modules': { why: 'Turn the site\'s features on or off.', example: 'Turn the shop off.', steps: ['Find the feature', 'Turn it on or off', 'Check the menu again'] },
@@ -57,7 +65,7 @@ export const GUIDES = {
 	'/settings/theme': { why: 'The site\'s colours and look.', example: 'Your own brand colour.', steps: ['Choose the colour', 'Look at the preview', 'Save'] },
 	'/settings/chrome': { why: 'The site\'s top and bottom menus.', example: 'Adding "Contact" to the menu.', steps: ['Add the link', 'Arrange the order', 'Save'] },
 	'/settings/brain': { why: 'What the assistant knows about your business.', example: 'Services, opening hours and tone.', steps: ['Fill in the details', 'Save', 'Try the assistant'] },
-	'/settings/notify': { why: 'Where the news of new requests goes.', example: 'A Bale message for every lead.', steps: ['Choose the channel', 'Connect it', 'Save'] }
+	'/settings/notify': { why: 'Where the news of new requests goes.', example: 'A message for every lead.', steps: ['Choose the channel', 'Connect it', 'Save'] }
 };
 
 export const GUIDE_UI = { what: 'What is this page?', gotIt: 'Got it', example: 'Example:' };

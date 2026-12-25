@@ -167,6 +167,8 @@ export interface RecordDefinition {
 	schema: ObjectSchema;
 	label_plural: string;
 	title_field: string;
+	/** The assistant may propose changes to records of this type. Absent on older servers. */
+	agent_proposes?: boolean;
 }
 
 export type EntityInfo = RecordDefinition;
@@ -179,6 +181,28 @@ export interface ModuleInfo {
 	reason: string | null;
 	entities: EntityInfo[];
 	settings: Group[];
+	/** Present while the feature is sold on this site and the site has no entitlement. */
+	locked?: {
+		feature: string;
+		unit: string;
+		trial_available: boolean;
+		/** When the paid period ran out; absent for a module never bought or taken back. */
+		ended_at?: string;
+		/** The owner's rows stay open to read. */
+		readable?: boolean;
+	};
+	/**
+	 * Present while the feature is sold here and holds nothing a visitor could
+	 * use. `path` is the screen its owner fills first; `null` when the panel
+	 * has none and the operator loads the data.
+	 */
+	setup?: { path: string | null };
+	/** The label of a locked feature this one shows; visitors do not see it meanwhile. */
+	waits_for?: string;
+	/** The end of the period the site holds now; absent when it has no end. */
+	paid_until?: string;
+	/** Present while the feature is held and its next period may be paid. */
+	renewable?: { feature: string; unit: string; expires_at: string };
 }
 
 export interface EntityRow {
@@ -245,6 +269,8 @@ export interface ChangesetView {
 	/** Pieces it would save (UI primitives stage 5c-2), with their versions. */
 	pieces?: { type: string; version: number; label: string }[];
 	stale: boolean;
+	/** An attached file had a part in it. */
+	from_file?: boolean;
 }
 
 /** One line of `GET /v1/agent/conversations`; `updated_at` is the last message's time. */
@@ -257,6 +283,8 @@ export interface ConversationSummary {
 export interface ChatMessage {
 	role: string;
 	content: string;
+	/** The file ids of the pictures a message was sent with. */
+	pictures?: string[];
 	/** The view a reply of the assistant carries (UI primitives stage 6b-3): its root node. */
 	view?: ViewNode | null;
 }
@@ -267,6 +295,21 @@ export interface ChatContext {
 	id: string;
 }
 
+export type DocumentNote = 'picture_pages' | 'picture_text' | 'headers_footers' | 'footnotes' | 'comments' | 'hidden_sheets' | 'hidden_rows';
+
+/** One thing a running assistant turn did or is doing. Never holds text. */
+export interface TurnStep {
+	kind: 'model' | 'tool' | 'filing';
+	/** A tool step's command (`read.page`, `page.set_block`), while the turn runs; else null. */
+	tool: string | null;
+	status: 'running' | 'done' | 'failed';
+}
+
+export interface TurnProgress {
+	state: 'waiting' | 'working' | 'done' | 'failed' | 'stopped';
+	steps: TurnStep[];
+}
+
 export interface ChatReply {
 	conversation_id: string;
 	reply: string;
@@ -275,6 +318,15 @@ export interface ChatReply {
 	proposal_ids?: string[];
 	/** The reply's view, when the turn asked for views and the assistant showed one. */
 	view?: ViewNode | null;
+	/** How much of an attached document the turn carried. */
+	document?: {
+		truncated: boolean;
+		chars: number;
+		pages_read: number | null;
+		pages_total: number | null;
+		/** What was left out, or read though the file hides it. */
+		notes?: { kind: DocumentNote; count?: number }[];
+	};
 }
 
 /** `GET /v1/wallet`: amounts are integer rials. */

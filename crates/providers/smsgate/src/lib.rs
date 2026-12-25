@@ -105,8 +105,14 @@ fn tehran_day(now: SystemTime) -> i64 {
     ((secs + TEHRAN_OFFSET_SECS) / 86_400) as i64
 }
 
-/// `09xxxxxxxxx` to `+989xxxxxxxxx`; anything else is not a number we send to.
+/// `09xxxxxxxxx` to `+989xxxxxxxxx`; a `+` number (the sender lets one through
+/// only on a site outside Iran) as it is; anything else is not a number we
+/// send to.
 fn international(to: &str) -> Option<String> {
+    if let Some(d) = to.strip_prefix('+') {
+        let ok = (8..=15).contains(&d.len()) && d.bytes().all(|b| b.is_ascii_digit());
+        return ok.then(|| to.to_owned());
+    }
     let ok = to.len() == 11 && to.starts_with("09") && to.bytes().all(|b| b.is_ascii_digit());
     ok.then(|| format!("+98{}", &to[1..]))
 }

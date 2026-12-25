@@ -11,6 +11,7 @@ use crate::ctx::Ctx;
 use crate::eventlog::{self, NewEvent};
 use crate::events::{Bus, Event};
 use crate::text::Lang;
+use crate::types::phone::{Country, local_mobile};
 use crate::validate::{keyword_code, normalize_strings};
 use anyhow::anyhow;
 use schemars::JsonSchema;
@@ -42,6 +43,12 @@ pub trait SettingsGroup:
     /// default). Errors are keyed by JSON pointer like schema errors.
     fn check(&self) -> Result<(), FieldErrors> {
         Ok(())
+    }
+
+    /// [`SettingsGroup::check`] under the site's country: only a group that
+    /// holds a phone number reads it.
+    fn check_in(&self, _country: Country) -> Result<(), FieldErrors> {
+        self.check()
     }
 }
 
@@ -85,13 +92,15 @@ struct Entry {
     default: Value,
     audit_values: &'static [&'static str],
     listed: bool,
-    typed_check: fn(&Value) -> Result<(), FieldErrors>,
+    typed_check: fn(&Value, Country) -> Result<(), FieldErrors>,
     upgrade: fn(Value) -> Value,
 }
 
 #[derive(Default)]
 pub struct Registry {
     entries: Vec<Entry>,
+    /// The config's `country`, for the groups that check a phone number.
+    pub country: Country,
 }
 
 impl Registry {
@@ -111,8 +120,8 @@ impl Registry {
             default,
             audit_values: G::AUDIT_VALUES,
             listed: G::LISTED,
-            typed_check: |v| match serde_json::from_value::<G>(v.clone()) {
-                Ok(g) => g.check(),
+            typed_check: |v, c| match serde_json::from_value::<G>(v.clone()) {
+                Ok(g) => g.check_in(c),
                 Err(e) => Err(FieldErrors::root("invalid", e.to_string())),
             },
             upgrade: G::upgrade,
@@ -172,6 +181,53 @@ pub async fn foreign_phones_in(conn: &mut SqliteConnection) -> anyhow::Result<bo
         .and_then(|v| serde_json::from_str::<Value>(&v).ok())
         .and_then(|v| v.get("enabled")?.as_array().map(|a| !a.is_empty()))
         .unwrap_or(false))
+}
+
+/// The config's `country`, copied into the database at start so that
+/// commands and modules can read it. The config owns it: no row means Iran.
+/// Not a settings group: nobody edits it on a screen.
+pub async fn store_country(pool: &SqlitePool, country: Country, sms: bool) -> anyhow::Result<()> {
+    if country == Country::Ir {
+        sqlx::query(r#"DELETE FROM settings WHERE "group" = 'country'"#)
+            .execute(pool)
+            .await?;
+        return Ok(());
+    }
+    sqlx::query(
+        r#"INSERT INTO settings ("group", value, version) VALUES ('country', ?, 1)
+           ON CONFLICT("group") DO UPDATE SET value = excluded.value"#,
+    )
+    .bind(serde_json::json!({"code": "PT", "sms": sms}).to_string())
+    .execute(pool)
+    .await?;
+    Ok(())
+}
+
+async fn country_row(conn: &mut SqliteConnection) -> anyhow::Result<Option<Value>> {
+    let row: Option<String> =
+        sqlx::query_scalar(r#"SELECT value FROM settings WHERE "group" = 'country'"#)
+            .fetch_optional(&mut *conn)
+            .await?;
+    Ok(row.and_then(|v| serde_json::from_str(&v).ok()))
+}
+
+pub async fn country_in(conn: &mut SqliteConnection) -> anyhow::Result<Country> {
+    Ok(match country_row(conn).await? {
+        Some(v) if v["code"] == "PT" => Country::Pt,
+        _ => Country::Ir,
+    })
+}
+
+/// [`local_mobile`] under the site's country.
+pub async fn mobile_in(conn: &mut SqliteConnection, s: &str) -> anyhow::Result<Option<String>> {
+    Ok(local_mobile(s, country_in(conn).await?))
+}
+
+/// Whether a confirmation or reminder is worth queueing. An Iranian site
+/// queues with or without a provider, as it always has; elsewhere a site
+/// without one queues nothing.
+pub async fn messages_go_out(conn: &mut SqliteConnection) -> anyhow::Result<bool> {
+    Ok(country_row(conn).await?.is_none_or(|v| v["sms"] == true))
 }
 
 #[derive(Clone)]
@@ -523,7 +579,7 @@ impl SettingsStore {
             );
         }
         if errors.is_empty()
-            && let Err(e) = (entry.typed_check)(&value)
+            && let Err(e) = (entry.typed_check)(&value, self.registry.country)
         {
             errors = e;
         }

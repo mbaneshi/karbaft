@@ -1,6 +1,6 @@
 {
 	"dental": {
-		"hash": "23e89fcf5c0d4f44f7986c34c74db59945b9742c1f28666f19419bbc92312a53",
+		"hash": "a3df88078d76203b8f84b002a6cd2cf0f5ea091cfbdf5aa6c7654e5e43a81057",
 		"looks": {
 			"": {
 				"primary": "#0e4f5c",
@@ -17,7 +17,7 @@
 		}
 	},
 	"dental-leads": {
-		"hash": "37e13652bb52119da9fcfac3dd5a93555e3c991a6708085519bb2528a0ca7cb2",
+		"hash": "860cb4d86288277786f8718cdd9081c310f6c1acba51b6f30d18f05e4aae43f0",
 		"looks": {
 			"": {
 				"primary": "#0e4f5c",
@@ -34,7 +34,7 @@
 		}
 	},
 	"engineering": {
-		"hash": "00b3cf7d315936c2cca0188cb6509f9579e5da6e4bc99ba3f4f1392e77de5213",
+		"hash": "0fd64a3b0e5ab7dcd2f7a231da67c9a91af666cf76f7c12b9bdfd5623cfb30b7",
 		"looks": {
 			"": {
 				"primary": "#13211c",
@@ -51,7 +51,7 @@
 		}
 	},
 	"handicrafts": {
-		"hash": "225b91895a39f3d9602fa83a85f0388cd5fdf94a13be88885fead172ecf5202f",
+		"hash": "de0b9a287d224c04dfc6e73a5af489deb29ab3679a842494df8f70b76cc8314c",
 		"looks": {
 			"": {
 				"primary": "#8A4B2A",
@@ -68,7 +68,7 @@
 		}
 	},
 	"law-office": {
-		"hash": "907fd886f72d2ccd1cbf3b5ff50225a050ff35c4a85c350d022c8c9c7d957ffb",
+		"hash": "90b3136acffe8fa06c597d3ca4cfb49e6cf88b2451ad917372ac931d7efe00a2",
 		"looks": {
 			"": {
 				"primary": "#741F2E",
@@ -85,7 +85,7 @@
 		}
 	},
 	"mobile-shop": {
-		"hash": "3fa73eaf35b88aa12ec01a122d67e6a118b85f15da65fdd59f4222b33222a691",
+		"hash": "ba0ebe2018a41179cd1113cca586b349a35ba7d2cd4913a7d9015a91788ba6b9",
 		"looks": {
 			"": {
 				"primary": "#2B35F0",
@@ -136,7 +136,7 @@
 		}
 	},
 	"restaurant": {
-		"hash": "32a696a9014e158b4daa3b87ce2b0a21d6d9540c22de302805c1cb469499e990",
+		"hash": "d8ef7cb9f79177df7c586b56874de0c1327a1782139f9b0509d2f4c3292585b2",
 		"looks": {
 			"": {
 				"primary": "#7A2E1F",
@@ -153,7 +153,7 @@
 		}
 	},
 	"salon": {
-		"hash": "661d226cbd5baae8b517f34678f60ff5d7d51594eb6e0e148c1b7e6dee009ca0",
+		"hash": "39c7fe8b28f424ed787551fe507e66c0de5849c4950ac124d883fe2734405dfd",
 		"looks": {
 			"": {
 				"primary": "#8A2566",
@@ -170,7 +170,7 @@
 		}
 	},
 	"showcase": {
-		"hash": "735369f647def7a963b13b6c0bc60db1f354fada9469a71643380506f1c1f6f9",
+		"hash": "b4b3fb33a05c96c79ee6ad3ade4c4ecd6c17d0975ea4d3ed0563ee550f0b59ad",
 		"looks": {
 			"": {
 				"primary": "#1F5F8B",

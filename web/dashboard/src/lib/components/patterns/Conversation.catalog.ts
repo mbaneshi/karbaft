@@ -10,6 +10,23 @@ const CODES = [
 	'agent.conversation_not_found',
 	'ai.off',
 	'ai.no_local_model',
+	'agent.documents_off',
+	'agent.conversation_needs_engine',
+	'document.too_large',
+	'document.unpacks_too_large',
+	'document.too_slow',
+	'document.protected',
+	'document.no_text',
+	'document.unreadable',
+	'document.unsupported',
+	'document.busy',
+	'document.no_room',
+	'storage.not_found',
+	'storage.too_large',
+	'ai.pictures_off',
+	'ai.pictures_local_only',
+	'ai.picture_unreadable',
+	'storage.invalid',
 	'capability.missing',
 	'entity.not_found',
 	'auth.forbidden',
@@ -30,7 +47,7 @@ export const entry: CatalogEntry = {
 	version: '1.4.0',
 	title: 'گفت‌وگو با دستیار',
 	summary:
-		'The conversation with the assistant: messages (the person on the start side, the assistant on the end side), example requests while it is empty, a "thinking" line with the seconds passed while a turn runs, an error panel, and the message line (Enter sends, Shift+Enter is a new line; on a touch screen Enter is a new line and the button sends). On the screen variant the line stays at the bottom once there is a message; on a narrow screen the key hint is for a screen reader only. The box grows with its text and stays usable while a turn runs; a message that failed comes back into it. A turn that proposes a change hands its changeset id to the screen, which shows the proposal where it fits: the assistant screen as a card, the page editor in its preview frame. The conversation never approves anything itself.',
+		'The conversation with the assistant: messages (the person on the start side, the assistant on the end side), example requests while it is empty, a "thinking" line with the seconds passed while a turn runs, an error panel, and the message line (Enter sends, Shift+Enter is a new line; on a touch screen Enter is a new line and the button sends). On the screen variant the line stays at the bottom once there is a message; on a narrow screen the key hint is for a screen reader only. The box grows with its text and stays usable while a turn runs; a message that failed comes back into it. A turn that proposes a change hands its changeset id to the screen, which shows the proposal where it fits: the assistant screen as a card, the page editor in its preview frame. The conversation never approves anything itself. On a site whose assistant runs on the engine a person can attach one document to a message; its text is read for that turn only.',
 	component: Conversation,
 	props: [
 		{ name: 'idPrefix', type: 'string', doc: "Default 'agent'. Element ids are `${idPrefix}-message` and `${idPrefix}-conversation`." },
@@ -70,15 +87,15 @@ export const entry: CatalogEntry = {
 	},
 	operations: {
 		commands: [
-			{ name: 'POST /v1/agent/chat', input: "{ text, conversation_id?, context?: { type: 'page', id }, views?: true }", output: '{ conversation_id, reply, changeset_id, view }' },
+			{ name: 'POST /v1/agent/chat', input: "{ text, conversation_id?, context?: { type: 'page', id }, views?: true, document?: file id }", output: '{ conversation_id, reply, changeset_id, view, document?: { truncated, chars, pages_read, pages_total } }' },
 			{ name: 'GET /v1/agent/conversations/{id}', input: '-', output: '{ messages: { role, content, view? }[] }' }
 		],
 		errors
 	},
 	phone: 'One column; bubbles take up to 90 % of the width; the example buttons are full width and wrap; the send button keeps the touch size.',
 	motion: { none: 'Static.', full: 'Static; only the kit button spinner while a turn runs.' },
-	permissions: ['agent:chat', 'page:read (with a page context)'],
-	keyboard: 'Tab reaches each example (Enter fills the box and focuses it), then the message box and the send button. In the box Enter sends and Shift+Enter starts a new line (touch: Enter is a new line). Focus stays in the box after sending.',
+	permissions: ['agent:chat', 'page:read (with a page context)', 'storage:read and storage:write (to attach a document)'],
+	keyboard: 'Tab reaches each example (Enter fills the box and focuses it), then the file button where documents are taken, the message box and the send button. In the box Enter sends and Shift+Enter starts a new line (touch: Enter is a new line). Focus stays in the box after sending.',
 	fixtures: [
 		{ id: 'empty', label: 'گفت‌وگوی خالی با نمونه‌ها', props: { idPrefix: 'cv-empty', label: 'گفت‌وگوی خالی' } },
 		{ id: 'page', label: 'گفت‌وگو دربارهٔ یک صفحه', props: { idPrefix: 'cv-page', label: 'گفت‌وگو دربارهٔ صفحه', variant: 'panel', examples: PAGE_EXAMPLES, initial: TALK } },

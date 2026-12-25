@@ -293,6 +293,12 @@ pub struct SeedRow {
     pub type_: String,
     pub key: String,
     pub data: Value,
+    /// Only for a new site: the row is added when, before this apply, the pack
+    /// had never seeded this site and no type the pack seeds held a row. A row
+    /// that switches something on (a way to pay or to deliver) is marked so,
+    /// and a later apply never turns it on for a business already at work.
+    #[serde(default)]
+    pub new_site_only: bool,
 }
 
 fn theme_any_version<'de, D: serde::Deserializer<'de>>(d: D) -> Result<ThemeSettings, D::Error> {
@@ -333,7 +339,8 @@ pub fn names() -> Vec<&'static str> {
 pub fn by_name(name: &str) -> Option<Pack> {
     let (_, text) = PACKS.iter().find(|(n, _)| *n == name)?;
     refuse_unread_style(text).expect("built-in pack styles read");
-    Some(serde_json::from_str(text).expect("built-in pack parses"))
+    let text = crate::brand::current().fill(text, "fa");
+    Some(serde_json::from_str(&text).expect("built-in pack parses"))
 }
 
 /// The system actor with a one-off grant of exactly what seeding needs.
@@ -403,16 +410,25 @@ fn module_ids(state: &AppState) -> Vec<String> {
         .unwrap_or_default()
 }
 
-/// Whether `module` is on once the pack is applied. On a fresh site, as the
-/// pack's list says when it has one. On a seeded site the list only adds:
-/// what is on stays on. Without a list, as the site has it. The kernel and
-/// the control room's module are never the pack's to switch.
+/// Whether `module` is sold on this site and not yet unlocked here.
+pub(crate) fn locked(state: &AppState, module: &str) -> bool {
+    let list = state.modules.list();
+    list.as_array().is_some_and(|a| {
+        a.iter()
+            .any(|m| m["id"] == module && m.get("locked").is_some())
+    })
+}
+
+/// Whether the pack counts on `module`. On a fresh site, as the pack's list
+/// says when it has one. On a seeded site the list only adds: what is on
+/// stays on. Without a list, as the site has it, or will once it is unlocked.
+/// The kernel and the control room's module are never the pack's to switch.
 fn will_enable(state: &AppState, pack: &Pack, fresh: bool, module: &str) -> bool {
     match &pack.modules {
         Some(list) if module != KERNEL_MODULE && module != FLEET_MODULE => {
             list.iter().any(|m| m == module) || (!fresh && state.modules.is_enabled(module))
         }
-        _ => state.modules.is_enabled(module),
+        _ => state.modules.is_enabled(module) || locked(state, module),
     }
 }
 
@@ -454,7 +470,9 @@ fn check_modules(state: &AppState, pack: &Pack) -> anyhow::Result<()> {
 /// module. On a fresh site the modules are switched to the list: `<id> on`
 /// or `<id> off`. On a seeded site the dashboard owns the switches: a
 /// listed module that is off is switched on, and a module that is on but
-/// not listed is kept, reported as `<id> on (not in the pack's list)`.
+/// not listed is kept, reported as `<id> on (not in the pack's list)`. On
+/// either, a module the site has not unlocked stays off, and the change
+/// says so.
 async fn apply_modules(
     state: &AppState,
     ctx: &Ctx,
@@ -487,6 +505,13 @@ async fn apply_modules(
             out.push(PackChange::Kept {
                 kind: "module".into(),
                 slug,
+            });
+            continue;
+        }
+        if want && locked(state, &id) {
+            out.push(PackChange::Kept {
+                kind: "module".into(),
+                slug: format!("{id} off (not unlocked: unlock it on the features page)"),
             });
             continue;
         }
@@ -1226,6 +1251,7 @@ pub fn arrange(pack: &mut Pack, vars: &PackVars) -> anyhow::Result<Vec<String>> 
                     key: format!("{provider}-{day}-{}", start.replace(':', "")),
                     data: json!({"provider": format!("@{provider}"), "weekday": day,
                                  "start": start, "end": end}),
+                    new_site_only: false,
                 });
             }
         }
@@ -1708,6 +1734,8 @@ pub async fn apply(
     let mut ids: BTreeMap<String, String> = BTreeMap::new();
     // Keys whose row the owner deleted: not re-made, nor what refers to them.
     let mut gone: BTreeSet<String> = BTreeSet::new();
+    // Asked before the first row is made.
+    let new_site = pack.seed.iter().any(|r| r.new_site_only) && is_new_site(state, pack).await?;
     for row in &pack.seed {
         let def = state
             .modules
@@ -1718,6 +1746,15 @@ pub async fn apply(
             kind: "seed".into(),
             slug: slug.clone(),
         };
+        // Added by a later apply, once the module is unlocked.
+        if locked(state, &def.module) {
+            gone.insert(row.key.clone());
+            out.push(PackChange::Kept {
+                kind: "seed".into(),
+                slug: format!("{slug} (not added: {} is not unlocked)", def.module),
+            });
+            continue;
+        }
         if seed_keys_in(&row.data).iter().any(|k| gone.contains(*k)) {
             gone.insert(row.key.clone());
             out.push(kept);
@@ -1729,6 +1766,10 @@ pub async fn apply(
             } else {
                 gone.insert(row.key.clone());
             }
+            out.push(kept);
+            continue;
+        }
+        if row.new_site_only && !new_site {
             out.push(kept);
             continue;
         }
@@ -1772,6 +1813,43 @@ pub async fn apply(
     }
     crate::pack_demo::apply_imports(state, pack, dry_run, &mut out).await?;
     Ok(out)
+}
+
+/// Whether this pack has never seeded the site and none of the types it seeds
+/// holds a row.
+async fn is_new_site(state: &AppState, pack: &Pack) -> anyhow::Result<bool> {
+    let seeded: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM pack_seed WHERE pack_id = ?")
+        .bind(&pack.id)
+        .fetch_one(&state.pool)
+        .await?;
+    if seeded > 0 {
+        return Ok(false);
+    }
+    let tables: BTreeSet<String> = pack
+        .seed
+        .iter()
+        .filter_map(|r| state.modules.entity(&r.type_))
+        .map(|def| def.table.clone())
+        .collect();
+    for table in tables {
+        // `table` comes from the module registry, never from the pack.
+        let sql = format!("SELECT COUNT(*) FROM {table}");
+        // A module the pack is only about to switch on has no rows yet.
+        let exists: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM sqlite_master WHERE name = ?")
+            .bind(&table)
+            .fetch_one(&state.pool)
+            .await?;
+        if exists == 0 {
+            continue;
+        }
+        let n: i64 = sqlx::query_scalar(sqlx::AssertSqlSafe(sql))
+            .fetch_one(&state.pool)
+            .await?;
+        if n > 0 {
+            return Ok(false);
+        }
+    }
+    Ok(true)
 }
 
 /// The `@key` names a seed row's data refers to.
@@ -1974,6 +2052,7 @@ pub fn from_path(path: &Path) -> anyhow::Result<Pack> {
     let text =
         std::fs::read_to_string(&file).with_context(|| format!("reading {}", file.display()))?;
     refuse_unread_style(&text).with_context(|| format!("checking {}", file.display()))?;
+    let text = crate::brand::current().fill(&text, "fa");
     let mut pack: Pack =
         serde_json::from_str(&text).with_context(|| format!("parsing {}", file.display()))?;
     pack.dir = file.parent().map(Path::to_path_buf);

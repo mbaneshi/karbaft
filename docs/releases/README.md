@@ -56,3 +56,8 @@ version is known as `$tag`, with the repo root as the working directory):
 If the script has no `$REPO_ROOT`, use the checkout it already `cd`s into
 (for example `./scripts/check-release-note "$tag"`). The note must already be
 merged to `dev`, since the page embeds it at build time.
+
+## The brand's name
+
+Write `{brand}` where a note means the product's name; the build of another
+brand must not carry ours. A test (`brand_only`) refuses a note that spells it.

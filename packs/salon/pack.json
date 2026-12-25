@@ -170,18 +170,6 @@
             "spacing": "tight",
             "blocks": [
               {
-                "id": "open-art-phone",
-                "type": "image",
-                "props": {
-                  "image_src": "media/hair.jpg",
-                  "image_alt": "نقاشی رشته‌های رنگ مو"
-                },
-                "variant": "contained",
-                "style": {
-                  "hide_from": "tablet"
-                }
-              },
-              {
                 "id": "open-grid",
                 "type": "grid",
                 "props": {},
@@ -190,7 +178,11 @@
                     "base": "1",
                     "tablet": "2"
                   },
-                  "gap": "0"
+                  "gap": "0",
+                  "flow": {
+                    "base": "reverse",
+                    "tablet": "normal"
+                  }
                 },
                 "children": [
                   {
@@ -299,10 +291,7 @@
                       "image_src": "media/hair.jpg",
                       "image_alt": "نقاشی رشته‌های رنگ مو"
                     },
-                    "variant": "contained",
-                    "style": {
-                      "hide_below": "tablet"
-                    }
+                    "variant": "contained"
                   }
                 ]
               }
@@ -373,37 +362,10 @@
             "blocks": [
               {
                 "id": "price-list",
-                "type": "services",
+                "type": "appointments_services",
                 "variant": "list",
                 "props": {
-                  "title": "خدمات",
-                  "items": [
-                    {
-                      "name": "کوتاهی مو",
-                      "description": "کوتاهی و حالت‌دهی با مشاورهٔ مدل."
-                    },
-                    {
-                      "name": "رنگ مو",
-                      "description": "رنگ کامل یا ریشه."
-                    },
-                    {
-                      "name": "هایلایت و بالیاژ",
-                      "description": "روشن کردن بخشی از مو با تکنیک دلخواه."
-                    },
-                    {
-                      "name": "کاشت و ترمیم ناخن",
-                      "description": "کاشت ژل یا پودر و ترمیم."
-                    },
-                    {
-                      "name": "اصلاح و لیفت ابرو",
-                      "description": "اصلاح، رنگ و لیفت ابرو."
-                    },
-                    {
-                      "name": "پاکسازی پوست",
-                      "description": "پاکسازی عمیق و ماسک متناسب با پوست."
-                    }
-                  ],
-                  "note": "قیمت هر خدمت را سالن خودش اینجا می‌نویسد (نمونه)."
+                  "title": "خدمات"
                 }
               },
               {
@@ -585,44 +547,11 @@
             "blocks": [
               {
                 "id": "services",
-                "type": "services",
-                "props": {
-                  "title": "خدمات",
-                  "items": [
-                    {
-                      "name": "کوتاهی مو",
-                      "description": "کوتاهی و حالت‌دهی با مشاورهٔ مدل.",
-                      "price": "تماس بگیرید"
-                    },
-                    {
-                      "name": "رنگ مو",
-                      "description": "رنگ کامل یا ریشه.",
-                      "price": "تماس بگیرید"
-                    },
-                    {
-                      "name": "هایلایت و بالیاژ",
-                      "description": "روشن کردن بخشی از مو با تکنیک دلخواه.",
-                      "price": "تماس بگیرید"
-                    },
-                    {
-                      "name": "کاشت و ترمیم ناخن",
-                      "description": "کاشت ژل یا پودر و ترمیم.",
-                      "price": "تماس بگیرید"
-                    },
-                    {
-                      "name": "اصلاح و لیفت ابرو",
-                      "description": "اصلاح، رنگ و لیفت ابرو.",
-                      "price": "تماس بگیرید"
-                    },
-                    {
-                      "name": "پاکسازی پوست",
-                      "description": "پاکسازی عمیق و ماسک متناسب با پوست.",
-                      "price": "تماس بگیرید"
-                    }
-                  ]
-                },
+                "type": "appointments_services",
                 "variant": "cards",
-                "version": 2
+                "props": {
+                  "title": "خدمات"
+                }
               }
             ]
           }

@@ -1,11 +1,12 @@
 /** The shop screens' I/O: all through the generic entity API (every write is a command, so it is audited). */
 import { listEntities } from '$lib/api/entities';
 import { modules } from '$lib/api/modules';
+import { usable } from '$lib/moduleState';
 import type { EntityInfo, EntityRow } from '$lib/types';
 
 /** The shop's entity types when the module is on for this site; null when it is off or absent. */
 export async function shopInfo(): Promise<Record<string, EntityInfo> | null> {
-	const shop = (await modules()).find((m) => m.enabled && m.entities.some((e) => e.type === 'shop_product'));
+	const shop = (await modules()).find((m) => usable(m) && m.entities.some((e) => e.type === 'shop_product'));
 	return shop ? Object.fromEntries(shop.entities.map((e) => [e.type, e])) : null;
 }
 

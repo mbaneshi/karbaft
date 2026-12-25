@@ -1,0 +1,12 @@
+# Installed by deploy/care-install.
+[Unit]
+Description=karb care: check
+
+[Timer]
+# Backups run from 03:30 to 04:00.
+OnCalendar=Fri *-*-* 05:30:00
+Persistent=true
+Unit=karb-care@check.service
+
+[Install]
+WantedBy=timers.target

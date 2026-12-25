@@ -58,17 +58,23 @@ fn label(lang: Lang) -> &'static str {
         Lang::Fa => "فارسی",
         Lang::Ar => "العربية",
         Lang::En => "English",
+        Lang::Pt => "Português",
     }
 }
 
 fn dir(lang: Lang) -> &'static str {
-    if lang == Lang::En { "ltr" } else { "rtl" }
+    if matches!(lang, Lang::En | Lang::Pt) {
+        "ltr"
+    } else {
+        "rtl"
+    }
 }
 
 pub fn parse(code: &str) -> Option<Lang> {
     match code {
         "ar" => Some(Lang::Ar),
         "en" => Some(Lang::En),
+        "pt" => Some(Lang::Pt),
         // Persian is a second language on a site whose base is another one.
         "fa" => Some(Lang::Fa),
         _ => None,
@@ -113,6 +119,7 @@ pub fn localize(prefix: &str, href: &str) -> String {
         "ar",
         "en",
         "fa",
+        "pt",
     ];
     if prefix.is_empty()
         || !own

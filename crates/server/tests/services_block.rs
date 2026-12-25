@@ -259,3 +259,30 @@ async fn the_editors_draft_render_says_why_it_is_empty() {
     let (_, visitor) = get(&s, "/prices").await;
     assert!(!visitor.contains(note), "{visitor}");
 }
+
+#[tokio::test]
+async fn a_description_is_text_only_and_a_missing_one_draws_no_line() {
+    let s = site().await;
+    let location = create(&s, "location", json!({"name": "مطب"})).await;
+    for (name, description) in [
+        ("tagged", "<script>alert(1)</script> & کوتاه"),
+        ("blank", "   "),
+        ("none", ""),
+    ] {
+        let data = json!({"name": name, "description": description,
+                          "duration_min": 30, "location": location});
+        create(&s, "service", data).await;
+    }
+    for variant in ["list", "cards"] {
+        let slug = format!("d-{variant}");
+        page(&s, &slug, json!([services_block(variant)])).await;
+        let (status, html) = get(&s, &format!("/{slug}")).await;
+        assert_eq!(status, StatusCode::OK);
+        let main = main_of(&html);
+        assert!(!main.contains("<script"), "{main}");
+        assert!(main.contains("&lt;script&gt;"), "{main}");
+        // One line for the description that has words, none for the others:
+        // every other paragraph carries a class.
+        assert_eq!(main.matches("<p>").count(), 1, "{main}");
+    }
+}

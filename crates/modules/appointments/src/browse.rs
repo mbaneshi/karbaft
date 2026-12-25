@@ -9,14 +9,14 @@ use crate::model::{
     Question, ResourceUnit, Service, ServiceRequirement,
 };
 use crate::occupancy::db_time;
-use crate::switches::{BookingSettings, Effective, resolve};
+use crate::switches::{BookingSettings, Effective, PROVIDER_QUESTION, resolve};
 use base64::{Engine as _, engine::general_purpose::URL_SAFE_NO_PAD};
 use chrono::{DateTime, Days, Duration, NaiveDate, NaiveTime, Utc};
 use chrono_tz::Tz;
 use karb_core::sdk::jalali::{day_label, persian_digits};
 use karb_core::sdk::{
-    ActorKind, Autonomy, Command, CommandError, Ctx, Db, FieldErrors, SqliteConnection, anyhow,
-    async_trait, sqlx,
+    ActorKind, Autonomy, Command, CommandError, Ctx, Db, FieldErrors, Lang, SqliteConnection,
+    anyhow, async_trait, base_lang_in, sqlx,
 };
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
@@ -695,7 +695,15 @@ impl Command for FindSlots {
             providers: vec![],
             any_provider: false,
             provider_label: site.provider_label(),
-            provider_question: site.provider_question(),
+            // Empty: the page asks in its own words.
+            provider_question: match site.provider_question() {
+                q if q == PROVIDER_QUESTION
+                    && base_lang_in(conn).await.is_ok_and(|l| l == Lang::Pt) =>
+                {
+                    String::new()
+                }
+                q => q,
+            },
             days: vec![],
             slots: vec![],
             page: 0,

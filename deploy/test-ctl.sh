@@ -27,7 +27,7 @@ EOF
 chmod +x "$T/dbcheck"
 mkdir -p "$T/bin" "$T/ready" "$KARB_ETC" "$T/traefik" "$KARB_LIB/units"
 cp "$root/deploy/karb.service" "$KARB_LIB/units/karb@.service"
-cp "$root/deploy/karb-backup@.service" "$root/deploy/karb-backup@.timer" "$KARB_LIB/units/"
+cp "$root/deploy/karb-backup@.service" "$root/deploy/karb-backup@.timer" "$root/deploy/karb-recover@.service" "$KARB_LIB/units/"
 
 printf '# site host port\nalpha alpha.example 18081\nbeta beta.example 18082\n' >"$KARB_ETC/instances"
 printf 'TRAEFIK_DYNAMIC=%s\nPAUSED_URL=http://127.0.0.1:18999\n' "$T/traefik" >"$KARB_ETC/ctl.env"
@@ -37,6 +37,7 @@ printf 'TRAEFIK_DYNAMIC=%s\nPAUSED_URL=http://127.0.0.1:18999\n' "$T/traefik" >"
 # unless the build is broken; `audit verify` fails for a badaudit build.
 mkbin() {
 	printf '#!/usr/bin/env bash\nset -eu\nname=%s version=%s mode=%s\n' "$1" "${2:-$1}" "${3:-}" >"$T/$1.bin"
+	[[ ${3:-} == nomaint ]] || echo '# knows x-karb-maintenance' >>"$T/$1.bin"
 	cat >>"$T/$1.bin" <<'EOF'
 # A credential path is <dir named for the site>/config.
 site_of() { local b; b=$(basename "$1" .toml); [[ $b != config ]] || b=$(basename "$(dirname "$1")"); echo "$b"; }
@@ -81,6 +82,8 @@ cat >"$T/bin/systemctl" <<'EOF'
 #!/usr/bin/env bash
 set -eu
 echo "systemctl $*" >>"$STUB/log"
+# A visitor tries to write before and after every step.
+"$STUB/bin/visitor"; trap '"$STUB/bin/visitor"' EXIT
 unit=${2:-}
 case $1 in
 start | restart)
@@ -104,7 +107,20 @@ start | restart)
 		s=${unit#karb@}; s=${s%.service}
 		# Test hooks: one restart that fails, or one that never gets ready.
 		if [[ -f $STUB/failrestart ]]; then rm -f "$STUB/failrestart"; exit 1; fi
+		# The restart after this one fails.
+		if [[ -f $STUB/failnext ]]; then mv "$STUB/failnext" "$STUB/failrestart"; fi
+		# Test hook: whoever asked for this restart is killed in the middle.
+		if [[ -f $STUB/killonrestart ]]; then rm -f "$STUB/killonrestart"; kill -9 "$PPID"; exit 1; fi
 		rm -f "$STUB/ready/$s"; touch "$STUB/running-$s"
+		# Like the units: karb-recover@ first (Wants=, so its failure is
+		# ignored), then the program. A recovery that waits for the lock of the
+		# script calling us hangs.
+		if grep -qsx 'Wants=karb-recover@%i.service' "$SYSTEMD_DIR/karb@.service" &&
+			grep -qs '^ExecStart=.*upgrade-recover %i --pre-start$' "$SYSTEMD_DIR/karb-recover@.service"; then
+			rc=0
+			timeout 20 bash "$CTL" upgrade-recover "$s" --pre-start >>"$STUB/prestart" 2>&1 || rc=$?
+			echo "prestart $s $rc" >>"$STUB/log"
+		fi
 		"$KARB_LIB/sites/$s" serve "$s"
 		if [[ -f $STUB/unreadyonce ]]; then rm -f "$STUB/unreadyonce" "$STUB/ready/$s"; fi ;;
 	karb-hub.service)
@@ -116,6 +132,8 @@ start | restart)
 		touch "$STUB/running-karb-hub" ;;
 	esac ;;
 show)
+	# `status --json` asks for every site's counters in one call.
+	if [[ ${3:-} == Id,* ]]; then cat "$STUB/show-usage" 2>/dev/null || true; exit 0; fi
 	# A crash-looping hub is restarted by systemd between two reads.
 	n=$(cat "$STUB/hub-nrestarts" 2>/dev/null || echo 0)
 	if [[ $(cat "$STUB/hub-mode" 2>/dev/null) == crashloop ]]; then n=$((n + 1)); echo "$n" >"$STUB/hub-nrestarts"; fi
@@ -134,6 +152,7 @@ EOF
 cat >"$T/bin/systemd-run" <<'EOF'
 #!/usr/bin/env bash
 echo "systemd-run $*" >>"$STUB/log"
+"$STUB/bin/visitor"
 while (($#)); do
 	case $1 in
 	-p) case $2 in
@@ -161,17 +180,47 @@ fi
 exec "$@"
 EOF
 # curl: the site behind the port answers when it reports ready. /readyz
-# prints the code (-w); any other page fails like `curl -f` when not ready.
+# prints the code (-w); any other page fails like `curl -f` when not ready. A
+# closed site of a build that knows maintenance mode turns away a request
+# without the file's value (read from stdin, as -K - does).
 cat >"$T/bin/curl" <<'EOF'
 #!/usr/bin/env bash
 url=${*: -1}; port=${url#http://127.0.0.1:}; path=/${port#*/}; port=${port%%/*}
 s=$(awk -v p="$port" '$3 == p { print $1 }' "$KARB_ETC/instances")
 if [[ $path == /readyz ]]; then
 	if [[ -f $STUB/ready/$s ]]; then printf 200; else printf 503; fi
-else
-	echo "curl $*" >>"$STUB/log"
-	[[ -f $STUB/ready/$s ]] || exit 22
+	exit
 fi
+echo "curl $*" >>"$STUB/log"
+"$STUB/bin/visitor"
+sent=''
+if [[ " $* " == *' -K - '* ]]; then sent=$(sed -n 's/^header = "x-karb-maintenance: \(.*\)"$/\1/p'); fi
+[[ -f $STUB/ready/$s ]] || exit 22
+f=$KARB_STATE/karb/$s/maintenance
+if [[ -f $f ]] && grep -q x-karb-maintenance "$KARB_LIB/sites/$s"; then
+	stat -c %a "$f" >>"$STUB/modes"
+	if [[ -n $sent && $sent == "$(head -1 "$f")" ]]; then
+		echo "$sent" >>"$STUB/values"
+	else
+		[[ " $* " != *' -D - '* ]] || printf 'HTTP/1.1 503\r\nx-karb-maintenance: on\r\n'
+		[[ " $* " != *' -fsS '* ]] || exit 22
+	fi
+fi
+EOF
+# A visitor of the site `rel`, while $STUB/visitors is there: writes to the
+# live database when the site is up and open, and keeps a list of what it wrote.
+cat >"$T/bin/visitor" <<'EOF'
+#!/usr/bin/env bash
+[[ -f $STUB/visitors ]] || exit 0
+if [[ ! -f $STUB/running-rel || ! -f $STUB/ready/rel ]] ||
+	{ [[ -e $KARB_STATE/karb/rel/maintenance ]] && grep -q x-karb-maintenance "$KARB_LIB/sites/rel"; }; then
+	echo "visitor refused" >>"$STUB/log"
+	exit 0
+fi
+n=$(($(wc -l <"$STUB/visitors") + 1))
+echo "visit $n" >>"$STUB/visitors"
+echo "visit $n" >>"$KARB_STATE/karb/rel/karb.db"
+echo "visitor wrote" >>"$STUB/log"
 EOF
 chmod +x "$T/bin/"*
 
@@ -233,6 +282,50 @@ check "json lists alpha ready on karb-v1" jq -e '.[] | select(.site=="alpha") | 
 check "json is one array" jq -e 'type=="array"' "$T/out"
 check "status --json filters to one site" run status --json alpha
 check "json filter yields only alpha" jq -e 'length==1 and .[0].site=="alpha"' "$T/out"
+
+# --- usage (metering) ------------------------------------------------------------
+export CGROUP_ROOT=$T/cgroup
+mkdir -p "$CGROUP_ROOT/karb/alpha"
+printf 'low 0\nhigh 7\nmax 0\noom 0\n' >"$CGROUP_ROOT/karb/alpha/memory.events"
+cat >"$T/show-usage" <<'SHOW'
+Id=karb@alpha.service
+MemoryCurrent=10485760
+MemoryPeak=31457280
+MemoryHigh=67108864
+MemoryMax=100663296
+CPUUsageNSec=1500000000
+CPUQuotaPerSecUSec=500ms
+NRestarts=2
+InvocationID=0123456789abcdef0123456789abcdef
+ControlGroup=/karb/alpha
+
+Id=karb@beta.service
+MemoryCurrent=[not set]
+MemoryPeak=18446744073709551615
+MemoryHigh=infinity
+MemoryMax=infinity
+CPUUsageNSec=[not set]
+CPUQuotaPerSecUSec=infinity
+NRestarts=0
+InvocationID=
+ControlGroup=
+SHOW
+mkdir -p "$KARB_STATE/karb/alpha/storage"
+head -c 40000 /dev/zero >"$KARB_STATE/karb/alpha/storage/blob"
+ln -s / "$KARB_STATE/karb/alpha/themes"
+: >"$T/log"
+check "status --json with usage" run status --json
+usage() { jq -e ".[] | select(.site==\"$1\") | .usage | $2" "$T/out" >/dev/null; }
+check "memory, limits and processor time" usage alpha '.memory_bytes==10485760 and .memory_peak_bytes==31457280 and .memory_high_bytes==67108864 and .memory_max_bytes==100663296 and .cpu_nsec==1500000000 and .cpu_quota_percent==50'
+check "restarts, slowed count and the run" usage alpha '.restarts==2 and .memory_slowed==7 and .run=="0123456789abcdef0123456789abcdef"'
+check "disk: files counted, a planted link not followed" usage alpha '.files_bytes>=40000 and .files_bytes<1000000 and .data_bytes>=.files_bytes and .database_bytes>0'
+check "what systemd does not know is left out, not zero" usage beta 'has("memory_bytes") or has("memory_peak_bytes") or has("memory_high_bytes") or has("cpu_nsec") or has("cpu_quota_percent") or has("run") or has("memory_slowed") | not'
+check "one systemctl show for all sites" [ "$(grep -c '^systemctl show -p Id,' "$T/log")" = 1 ]
+check "out of time: disk is left out, not zero" env DU_BUDGET=0 bash "$ctl" status --json alpha
+DU_BUDGET=0 run status --json alpha
+check "no disk numbers without time" usage alpha 'has("data_bytes") or has("files_bytes") or has("database_bytes") | not'
+rm -rf "$KARB_STATE/karb/alpha/storage" "$KARB_STATE/karb/alpha/themes"
+rm -f "$T/show-usage"
 
 # --- upgrade keeps keys, recreates a missing key directory -------------------------
 printf 'KEY\n' >"$KARB_ETC/alpha.d/kavenegar.key"
@@ -359,6 +452,32 @@ check "a failed resume keeps the paused route" grep -q 'karb-alpha-paused' "$T/t
 rm "$KARB_LIB/sites/alpha"
 mv "$T/alpha.link" "$KARB_LIB/sites/alpha"
 check "resume alpha" run resume alpha
+# The home repository's timers stop and start with the site.
+mkdir -p "$KARB_ETC/beta.home"
+echo git@example.test:o/r >"$KARB_ETC/beta.home/remote"
+: >"$T/log"
+check "suspend with a home repository" run suspend beta
+check "suspend stops the home timers" grep -q 'disable --now karb-home-commit@beta.timer karb-home-push@beta.timer' "$T/log"
+: >"$T/log"
+check "resume with a home repository" run resume beta
+check "resume starts the commit timer" grep -q 'enable --now karb-home-commit@beta.timer' "$T/log"
+check "resume starts the push timer" grep -q 'enable --now karb-home-push@beta.timer' "$T/log"
+rm "$KARB_ETC/beta.home/remote"
+run suspend beta
+: >"$T/log"
+check "resume without a remote" run resume beta
+check "resume starts the commit timer alone" grep -q 'enable --now karb-home-commit@beta.timer' "$T/log"
+check "resume starts no push without a remote" not grep -q 'karb-home-push@beta.timer' "$T/log"
+touch "$KARB_ETC/beta.home/off"
+run suspend beta
+: >"$T/log"
+check "resume of a switched-off home" run resume beta
+check "resume leaves a switched-off home off" not grep -q 'enable --now karb-home' "$T/log"
+rm -rf "$KARB_ETC/beta.home"
+run suspend beta
+: >"$T/log"
+check "resume without a home repository" run resume beta
+check "resume touches no home timer without one" not grep -q 'karb-home' "$T/log"
 
 # --- pack-apply: the pack and the vars file, as the site's user (#191) ------------
 mkdir -p "$T/packs/pro"
@@ -428,6 +547,9 @@ inv_other_before=$(grep -v '^sigma ' "$KARB_ETC/instances")
 check "set-host: provisioned route has the default priority" grep -q 'priority: 1000' "$T/traefik/karb-sigma.yml"
 check "set-host: unknown site refused" not run set-host nosuch new.example
 check "set-host: unknown site says so" grep -q 'not in' "$T/out"
+before=$(cksum "$KARB_ETC/instances" "$KARB_ETC/sigma.toml" "$T/traefik/karb-sigma.yml")
+check "set-host --dry-run" run set-host sigma dry.example --dry-run
+check "set-host --dry-run changes nothing" [ "$(cksum "$KARB_ETC/instances" "$KARB_ETC/sigma.toml" "$T/traefik/karb-sigma.yml")" = "$before" ]
 check "set-host: usage without a host" not run set-host sigma
 for h in Gamma.Example https://new.example new.example:8443 new.example/path 203.0.113.9 '' localhost -new.example new..example www.new.example 'new example'; do
 	check "set-host: bad host '$h' refused" not run set-host sigma "$h"
@@ -453,10 +575,15 @@ check "set-host: priority 1002" [ "$(grep -c 'priority: 1002' "$T/traefik/karb-s
 check "set-host: www redirects permanently to the apex" grep -q 'replacement: "https://sigma.ir/${1}"' "$T/traefik/karb-sigma.yml"
 check "set-host: same service and port" grep -q 'url: "http://127.0.0.1:18093"' "$T/traefik/karb-sigma.yml"
 oldr=$T/traefik/karb-sigma-oldhost.yml
-check "set-host: old host redirect written, ours" [ "$(head -1 "$oldr" | cut -c1-23)" = '# Generated by karb-ctl' ]
-check "set-host: old host redirect rule" grep -q 'rule: "Host(`sigma.example`)"' "$oldr"
-check "set-host: old www redirect rule" grep -q 'rule: "Host(`www.sigma.example`)"' "$oldr"
-check "set-host: old host redirect is permanent to the new host" grep -q 'replacement: "https://sigma.ir/${2}"' "$oldr"
+check "set-host: old address still served, ours" [ "$(head -1 "$oldr" | cut -c1-23)" = '# Generated by karb-ctl' ]
+check "set-host: old host rule" grep -q 'rule: "Host(`sigma.example`)"' "$oldr"
+check "set-host: old www rule" grep -q 'rule: "Host(`www.sigma.example`)"' "$oldr"
+check "set-host: old address is served, not redirected yet" grep -q 'service: karb-sigma$' "$oldr"
+check "set-host: no redirect before it is asked for" not grep -q redirectRegex "$oldr"
+check "set-host: redirect of another name refused" not run set-host sigma other.example --redirect-old
+check "set-host: --redirect-old on the new name" run set-host sigma sigma.ir --redirect-old
+check "set-host: old host redirects to the new host" grep -q 'replacement: "https://sigma.ir/${2}"' "$oldr"
+check "set-host: the redirect is temporary" grep -q 'permanent: false' "$oldr"
 check "set-host: old redirect regex escapes the dots" grep -qF 'sigma\\.example' "$oldr"
 check "set-host: unit restarted" grep -q 'restart karb@sigma.service' "$T/log"
 check "set-host: smoke ran on the new host" grep -q 'curl .*Host: sigma.example\|curl .*127.0.0.1:18093/' "$T/log"
@@ -472,7 +599,7 @@ cp "$KARB_ETC/instances" "$T/inv.snap"; : >"$T/log"
 check "set-host: same host again succeeds" run set-host sigma sigma.ir
 check "set-host: same host says nothing to do" grep -q 'nothing to do' "$T/out"
 check "set-host: same host changes nothing" cmp -s "$KARB_ETC/instances" "$T/inv.snap"
-check "set-host: same host does not restart" [ ! -s "$T/log" ]
+check "set-host: same host does not restart" not grep -q restart "$T/log"
 # resume/suspend keep priority 1002 and the new host
 check "set-host: suspend keeps the new host and priority" run suspend sigma
 check "set-host: paused route priority 1002" grep -q 'priority: 1002' "$T/traefik/karb-sigma.yml"
@@ -482,7 +609,13 @@ check "set-host: resume uses the new host" grep -q 'Host(`sigma.ir`)' "$T/traefi
 # KARB_PUBLIC_IPV4 is printed when set and sane
 check "set-host: move again, with a public address" env KARB_PUBLIC_IPV4=198.51.100.7 bash "$ctl" set-host sigma sigma.com >"$T/out" 2>&1
 check "set-host: prints the given address" grep -q 'sigma.com      A  198.51.100.7' "$T/out"
-check "set-host: old redirect now points to the newest host" grep -q 'replacement: "https://sigma.com/${2}"' "$oldr"
+check "set-host: the old file follows the newest move" grep -q 'Host(`sigma.ir`)' "$oldr"
+# While both are served, a paused site's old address still leads to it.
+check "set-host: suspend with both served" run suspend sigma
+check "set-host: paused before the certificate, the old address shows the paused page" grep -q 'service: karb-sigma-paused' "$oldr"
+check "set-host: and is not sent to the name without one" not grep -q redirectRegex "$oldr"
+check "set-host: resume with both served" run resume sigma
+check "set-host: resumed, both served again" grep -q 'service: karb-sigma$' "$oldr"
 
 # Rollback after a failed restart
 snap() { cp -p "$KARB_ETC/instances" "$T/s-inv"; cp -p "$KARB_ETC/sigma.toml" "$T/s-cfg"; cp -p "$T/traefik/karb-sigma.yml" "$T/s-route"; cp -p "$oldr" "$T/s-old"; }
@@ -501,6 +634,110 @@ check "set-host: failed readiness restarts on the old values" [ -f "$T/ready/sig
 check "set-host: config mode survives the rollback" [ "$(mode_of "$KARB_ETC/sigma.toml")" = 600 ]
 check "set-host: after rollback a retry works" run set-host sigma later.example
 check "set-host: retry moved the inventory" [ "$(inv sigma)" = later.example ]
+
+# Killed in the middle (SIGKILL at the restart): the next run puts back what it
+# found, does the move again and only then calls it done.
+snap
+touch "$T/killonrestart"
+check "set-host: a killed run does not succeed" not run set-host sigma killed.example
+check "set-host: run again after a kill succeeds" run set-host sigma killed.example
+check "set-host: after a kill it is not 'nothing to do'" not grep -q 'nothing to do' "$T/out"
+check "set-host: after a kill the site is restarted and ready" [ -f "$T/ready/sigma" ]
+check "set-host: after a kill the inventory is the new one" [ "$(inv sigma)" = killed.example ]
+check "set-host: after a kill the old address is still served" grep -q 'Host(`later.example`)' "$oldr"
+snap
+touch "$T/killonrestart"
+run set-host sigma killed2.example || true
+touch "$T/failnext" # the first restart is the one that restores
+check "set-host: after a kill, a failing rerun rolls back" not run set-host sigma killed2.example
+check "set-host: back to what was there before the kill" same
+# Never restarted and not ready, with every file already new: not 'connected'.
+rm -f "$T/ready/sigma"; : >"$T/log"
+check "set-host: same host, site not ready, is redone" run set-host sigma killed.example
+check "set-host: it was restarted" grep -q 'restart karb@sigma.service' "$T/log"
+# A rollback that does not come ready has its own exit code.
+printf '#!/usr/bin/env bash\nexit 1\n' >"$T/bin/systemctl-norestart"
+printf '#!/usr/bin/env bash\ncase $1 in restart) rm -f "%s/ready/sigma"; exit 1 ;; is-active) echo active ;; esac\n' "$T" >"$T/bin/systemctl-norestart"
+chmod +x "$T/bin/systemctl-norestart"
+rc=0; env SYSTEMCTL="$T/bin/systemctl-norestart" bash "$ctl" set-host sigma never.example >"$T/out" 2>&1 || rc=$?
+check "set-host: an unrestored site exits 3" [ "$rc" = 3 ]
+touch "$T/ready/sigma"
+# Another route that is not ours holds the name.
+printf 'http:\n  routers:\n    x:\n      rule: "Host(`held.example`)"\n' >"$T/traefik/other.yml"
+check "set-host: a name another route holds is refused" not run set-host sigma held.example
+check "set-host: and says so" grep -q 'already routed' "$T/out"
+rm -f "$T/traefik/other.yml"
+# Busy: a different exit code, nothing changed.
+if command -v flock >/dev/null; then
+	( exec 9>"$KARB_LIB/.lock"; flock 9; sleep 3 ) & holder=$!
+	sleep 0.5
+	rc=0; run set-host sigma busy.example || rc=$?
+	check "set-host: busy exits 75" [ "$rc" = 75 ]
+	wait "$holder"
+fi
+run set-host sigma later.example
+
+# A killed move is a record of one site: what happened to other sites since
+# stays, and a command on this site settles it first.
+printf 'rho rho.example 18098\n' >>"$KARB_ETC/instances"
+touch "$T/killonrestart"
+run set-host sigma between.example || true
+check "set-host: between: another site is provisioned" run provision rho "$T/v1.bin" v1
+printf 'psi psi.example 18097\n' >>"$KARB_ETC/instances"
+check "set-host: between: a second one" run provision psi "$T/v1.bin" v1
+check "set-host: between: and one is suspended" run suspend rho
+check "set-host: the killed move is run again" run set-host sigma between.example
+check "set-host: a site added in between is still in the inventory" [ "$(inv psi)" = psi.example ]
+check "set-host: a site suspended in between stays paused" grep -q 'paused' "$T/traefik/karb-rho.yml"
+touch "$T/killonrestart"
+run set-host sigma halfway.example || true
+check "set-host: suspend settles a killed move first" run suspend sigma
+check "set-host: the address is the one before it" [ "$(inv sigma)" = between.example ]
+check "set-host: and the site is paused" grep -q 'paused' "$T/traefik/karb-sigma.yml"
+check "set-host: resume after it" run resume sigma
+check "set-host: resumed on the address before" grep -q 'Host(`between.example`)' "$T/traefik/karb-sigma.yml"
+check "set-host: nothing is left pending" [ ! -e "$KARB_LIB/set-host/sigma" ]
+# A record is for the site it was written for. Removed by hand, or made again on
+# another port, it is dropped and nothing is put back.
+pending=$KARB_LIB/set-host/sigma
+touch "$T/killonrestart"
+run set-host sigma gone.example || true
+cp "$KARB_ETC/instances" "$T/inst.keep"
+sed -i '/^sigma /d' "$KARB_ETC/instances"
+cp "$KARB_ETC/instances" "$T/inst.without"
+cp "$KARB_ETC/sigma.toml" "$T/cfg.half"
+run suspend sigma || true
+check "set-host: a site gone from the inventory drops the record" [ ! -e "$pending" ]
+check "set-host: and writes nothing for it" cmp -s "$KARB_ETC/instances" "$T/inst.without"
+check "set-host: nor its config" cmp -s "$KARB_ETC/sigma.toml" "$T/cfg.half"
+cp "$T/inst.keep" "$KARB_ETC/instances"
+run set-host sigma later.example
+touch "$T/killonrestart"
+run set-host sigma again.example || true
+sed -i 's/^sigma .*/sigma fresh.example 18071/' "$KARB_ETC/instances"
+run suspend sigma || true
+check "set-host: a site made again on another port drops the record" [ ! -e "$pending" ]
+check "set-host: and its new line is kept" grep -qx 'sigma fresh.example 18071' "$KARB_ETC/instances"
+cp "$T/inst.keep" "$KARB_ETC/instances"
+run resume sigma
+run set-host sigma later.example
+check "set-host: no half record is left" not compgen -G "$KARB_LIB/set-host/*"
+
+touch "$T/killonrestart"
+run set-host sigma beforeup.example || true
+run upgrade-release sigma v9.9.9 || true
+check "set-host: upgrade-release settles a killed move first" [ ! -e "$KARB_LIB/set-host/sigma" ]
+check "set-host: upgrade-release: the address is the one before it" [ "$(inv sigma)" = later.example ]
+
+# Other ways a route file names a host.
+for rule in 'Host(`a.example`, `held.example`)' 'Host("held.example")' 'Host( `www.held.example` )' 'Host(`HELD.example`) && PathPrefix(`/x`)'; do
+	printf "http:\n  routers:\n    x:\n      rule: '%s'\n" "$rule" >"$T/traefik/other.yml"
+	check "set-host: held by $rule" not run set-host sigma held.example
+done
+printf 'http:\n  routers:\n    x:\n      rule: "Host(`notheld.example`)"\n' >"$T/traefik/other.yml"
+check "set-host: a longer name is another name" run set-host sigma held.example
+rm -f "$T/traefik/other.yml"
+run set-host sigma later.example
 
 # --drop-old removes the redirect instead of writing one
 check "set-host: --drop-old" run set-host sigma final.example --drop-old
@@ -535,6 +772,7 @@ echo half >"$D/storage/objects/o/x.tmp"
 echo budget >"$D/engine/agents/drafter.toml"
 echo theme >"$D/themes/active/home.html"
 echo app >"$D/apps/cad/index.html"
+mkdir -p "$D/brand" && echo 'name = "Partner"' >"$D/brand/brand.toml"
 ln -s /etc/hostname "$D/apps/cad/outside"
 backup_of() { run backup phi && tail -1 "$T/out"; }
 arch() { echo "${1%.db}.files.tar"; }
@@ -543,7 +781,7 @@ inode() { stat -c %i "$1" 2>/dev/null || stat -f %i "$1"; }
 set1=$(backup_of)
 check "files: the archive is beside the database copy" [ -f "$(arch "$set1")" ]
 check "files: the archive is 0600" [ "$(mode_of "$(arch "$set1")")" = 600 ]
-for f in 'storage/objects/o/picture one' storage/signing.key engine/agents/drafter.toml themes/active/home.html apps/cad/index.html; do
+for f in 'storage/objects/o/picture one' storage/signing.key engine/agents/drafter.toml themes/active/home.html apps/cad/index.html brand/brand.toml; do
 	check "files: carries $f" listed "$set1" "$f"
 done
 check "files: leaves out unfinished uploads and links" not grep -Eq 'uploads/|storage/tmp|x\.tmp|outside' <(tar -tf "$(arch "$set1")")
@@ -591,17 +829,256 @@ check "rollback: leaves newer files where they are" [ -f "$D/storage/objects/o/a
 check "rollback: says so" grep -q 'files in .* stay as they are' "$T/out"
 rm "$D/storage/objects/o/after-upgrade"
 
+# --- upgrade-release: the unattended upgrade -----------------------------------
+export BACKUP_WAIT=5
+mkbin r100 v1.0.0
+mkbin r110 v1.1.0
+mkbin r120 v1.2.0 broken
+mkbin r130 v1.3.0 badaudit
+mkbin r140 v1.4.0
+mkbin r160 v1.6.0 nomaint
+printf 'rel rel.example 18090\n' >>"$KARB_ETC/instances"
+cp "$KARB_ETC/ctl.env" "$T/ctl.env.rel"
+check "release: provision rel" run provision rel "$T/r100.bin" v1.0.0-f.leads
+for v in 110:v1.1.0 120:v1.2.0 130:v1.3.0 140:v1.4.0; do
+	cp "$T/r${v%%:*}.bin" "$KARB_LIB/versions/karb-${v#*:}-f.leads"
+done
+cp "$T/r140.bin" "$KARB_LIB/versions/karb-v1.5.0-f.leads.shop"
+cp "$T/r160.bin" "$KARB_LIB/versions/karb-v1.6.0-f.leads"
+R=$KARB_STATE/karb/rel
+mkdir -p "$R/storage"
+echo file >"$R/storage/a"
+job=$KARB_LIB/sites/rel.job
+# rel_is <version>: the link, and the site is up
+rel_is() { [[ $(link rel) == "$KARB_LIB/versions/karb-$1-f.leads" && -f $T/ready/rel ]]; }
+# ends <code> <args...>
+ends() { local want=$1 rc=0; shift; run "$@" || rc=$?; [[ $rc == "$want" ]]; }
+untouched() { rel_is "$1" && [[ ! -e $job ]] && ! grep -q 'stop karb@rel' "$T/log"; }
+
+: >"$T/log"
+check "release: upgraded, exit 0" ends 0 upgrade-release rel v1.1.0
+check "release: same feature set" rel_is v1.1.0
+check "release: fresh backup with files" grep -q 'karb-backup@rel' "$T/log"
+check "release: stop, then backup, then start" awk '/stop karb@rel/ { a = NR } /start karb-backup@rel/ { b = NR } /start karb@rel/ { c = NR } END { exit !(a && a < b && b < c) }' "$T/log"
+check "release: job closed" [ ! -e "$job" ]
+mm=$R/maintenance
+check "release: opened" [ ! -e "$mm" ]
+check "release: the recovery unit ran and did not hang" grep -qx 'prestart rel 0' "$T/log"
+check "release: ... and left the run alone" not grep -q 'maintenance ended' "$T/prestart"
+check "release: the smoke test sent the value" [ -s "$T/values" ]
+check "release: ... 64 random characters" grep -qxE '[0-9a-f]{64}' <(head -1 "$T/values")
+check "release: ... file for root and the site's user only" [ "$(sort -u "$T/modes")" = 600 ]
+check "release: ... never printed or logged" not grep -qF "$(head -1 "$T/values")" "$T/out" "$T/log" "$T/prestart"
+
+# Visitors: none can write from the backup until the site is opened again, and
+# whatever they wrote is in the live database, after success and after failure.
+# closed_from_backup <end|start: the last start, after which it may be open>
+closed_from_backup() {
+	awk -v last="$1" '/start karb-backup@rel/ { b = NR } /start karb@rel/ { s = NR }
+		/visitor wrote/ { w[NR] = 1 } /visitor refused/ { if (b) r++ }
+		END { to = last == "end" ? NR + 1 : s; for (n in w) if (b && n + 0 > b && n + 0 < to) exit 1; exit !(b && r) }' "$T/log"
+}
+nothing_lost() {
+	local v
+	[[ -s $T/visitors ]] || return 1
+	while IFS= read -r v; do
+		grep -qx "$v" "$R/karb.db" || return 1
+	done <"$T/visitors"
+}
+: >"$T/visitors"
+: >"$T/log"
+check "visitors: upgrade" ends 0 upgrade-release rel v1.4.0
+check "visitors: wrote before the stop" grep -q 'visitor wrote' "$T/log"
+check "visitors: none from the backup to the opening" closed_from_backup end
+check "visitors: nothing lost" nothing_lost
+ln -sfn "$KARB_LIB/versions/karb-v1.1.0-f.leads" "$KARB_LIB/sites/rel"
+for broken in v1.2.0 v1.3.0; do
+	: >"$T/log"
+	check "visitors: $broken fails" ends 20 upgrade-release rel "$broken"
+	check "visitors: ... none until the previous version is back" closed_from_backup start
+	check "visitors: ... write again afterwards" awk '/start karb@rel/ { s = NR } /visitor wrote/ { w = NR } END { exit !(w > s) }' "$T/log"
+	check "visitors: ... nothing lost" nothing_lost
+done
+rm "$T/visitors"
+: >"$T/log"
+check "release: a release without maintenance mode refused" ends 22 upgrade-release rel v1.6.0
+check "release: ... says so" grep -q 'no maintenance mode' "$T/out"
+check "release: ... untouched" untouched v1.1.0
+cp "$SYSTEMD_DIR/karb@.service" "$T/unit.installed"
+sed -i '/karb-recover@/d' "$SYSTEMD_DIR/karb@.service" "$KARB_LIB/units/karb@.service"
+check "release: a site unit that does not pull in the recovery refuses" ends 22 upgrade-release rel v1.4.0
+check "release: ... untouched" untouched v1.1.0
+cp "$T/unit.installed" "$SYSTEMD_DIR/karb@.service"
+cp "$T/unit.installed" "$KARB_LIB/units/karb@.service"
+mv "$SYSTEMD_DIR/karb-recover@.service" "$T/recover.installed"
+mv "$KARB_LIB/units/karb-recover@.service" "$T/recover.staged"
+check "release: no recovery unit refuses" ends 22 upgrade-release rel v1.4.0
+check "release: ... untouched" untouched v1.1.0
+mv "$T/recover.installed" "$SYSTEMD_DIR/karb-recover@.service"
+mv "$T/recover.staged" "$KARB_LIB/units/karb-recover@.service"
+: >"$T/log"
+check "release: already on it, exit 0" ends 0 upgrade-release rel v1.1.0
+check "release: ... untouched" untouched v1.1.0
+check "release: older refused" ends 22 upgrade-release rel v1.0.0
+check "release: not installed refused" ends 22 upgrade-release rel v9.0.0
+check "release: not with that feature set refused" ends 22 upgrade-release rel v1.5.0
+check "release: ... says so" grep -q 'feature set' "$T/out"
+check "release: a path is not a version" ends 22 upgrade-release rel "$T/r140.bin"
+check "release: unknown site refused" ends 22 upgrade-release nope v1.4.0
+check "release: refusals touched nothing" untouched v1.1.0
+
+before=$(db rel)
+check "release: not ready, rolled back, exit 20" ends 20 upgrade-release rel v1.2.0
+check "release: ... previous version up" rel_is v1.1.0
+check "release: ... database back" [ "$(db rel)" = "$(printf '%s\nmigrated by r110' "$before")" ]
+check "release: ... job closed" [ ! -e "$job" ]
+check "release: smoke failure, exit 20" ends 20 upgrade-release rel v1.3.0
+check "release: ... previous version up" rel_is v1.1.0
+
+# Both the new and the previous version fail to come up.
+cp "$KARB_LIB/versions/karb-v1.1.0-f.leads" "$T/r110.keep"
+sed -i 's/ mode=$/ mode=/; s/\[\[ $mode == broken \]\] || touch/[[ $mode == broken || -f $STUB\/allbroken ]] || touch/' "$KARB_LIB/versions/karb-v1.1.0-f.leads"
+touch "$T/allbroken"
+check "release: rollback failed, exit 21" ends 21 upgrade-release rel v1.2.0
+check "release: ... job kept" grep -qx restored "$job"
+check "release: a pending job blocks a manual upgrade" not run upgrade rel "$T/r140.bin" v1.4.0-f.leads
+check "release: ... and pack-apply" not run pack-apply rel dental
+rm "$T/allbroken"
+cp "$T/r110.keep" "$KARB_LIB/versions/karb-v1.1.0-f.leads"
+echo "written meanwhile" >>"$R/karb.db"
+check "recover: the previous version starts, exit 20" ends 20 upgrade-recover rel
+check "recover: ... the database is not replaced again" grep -q 'written meanwhile' "$R/karb.db"
+check "recover: nothing left" ends 0 upgrade-recover rel
+
+# Database-only backup, and no database copy at all.
+: >"$T/log"
+rc=0
+env "DF=$T/bin/df-full" bash "$ctl" upgrade-release rel v1.4.0 >"$T/out" 2>&1 || rc=$?
+check "release: database-only backup refuses the upgrade" [ "$rc" = 20 ]
+check "release: ... still up on the old version" rel_is v1.1.0
+
+# A running backup is waited for, then a fresh one taken.
+cp "$T/bin/systemctl" "$T/bin/systemctl.real"
+cat >"$T/bin/systemctl" <<'EOF'
+#!/usr/bin/env bash
+if [[ $1 == is-active && ${2:-} == karb-backup@* && -s $STUB/busy ]]; then
+	n=$(<"$STUB/busy")
+	echo "busy $n" >>"$STUB/log"
+	if ((n > 1)); then echo $((n - 1)) >"$STUB/busy"; else : >"$STUB/busy"; fi
+	echo activating
+	exit 3
+fi
+if [[ $1 == is-enabled && -f $STUB/disabled ]]; then echo disabled; exit 1; fi
+exec "$STUB/bin/systemctl.real" "$@"
+EOF
+echo 99 >"$T/busy"
+: >"$T/log"
+check "release: a backup that never ends refuses" ends 22 upgrade-release rel v1.4.0
+check "release: ... untouched" untouched v1.1.0
+echo 3 >"$T/busy"
+: >"$T/log"
+check "release: waits for a running backup" ends 0 upgrade-release rel v1.4.0
+check "release: ... then takes its own" awk '/^busy 1$/ { a = NR } /start karb-backup@rel/ { b = NR } END { exit !(a && a < b) }' "$T/log"
+
+# Suspended, stopped, new unit files, the lock.
+ln -sfn "$KARB_LIB/versions/karb-v1.1.0-f.leads" "$KARB_LIB/sites/rel"
+: >"$T/log"
+touch "$T/disabled"
+check "release: a disabled unit refuses" ends 22 upgrade-release rel v1.4.0
+rm "$T/disabled"
+check "release: suspend rel" run suspend rel
+: >"$T/log"
+check "release: a suspended site is refused" ends 22 upgrade-release rel v1.4.0
+check "release: ... and never started" not grep -q 'start karb@rel' "$T/log"
+check "release: resume rel" run resume rel
+rm "$T/running-rel"
+check "release: a stopped site is refused" ends 22 upgrade-release rel v1.4.0
+touch "$T/running-rel"
+echo '# newer' >>"$KARB_LIB/units/karb@.service"
+cp "$SYSTEMD_DIR/karb@.service" "$T/unit.installed"
+: >"$T/log"
+check "release: new unit files refuse" ends 22 upgrade-release rel v1.4.0
+check "release: ... says a person must" grep -q 'a person must' "$T/out"
+check "release: ... none installed" cmp -s "$T/unit.installed" "$SYSTEMD_DIR/karb@.service"
+check "release: ... untouched" untouched v1.1.0
+cp "$T/unit.installed" "$KARB_LIB/units/karb@.service"
+if command -v flock >/dev/null; then
+	exec 7>"$KARB_LIB/.lock"
+	flock 7
+	check "release: another karb-ctl holds the lock" ends 22 upgrade-release rel v1.4.0
+	check "release: pack-apply waits for the lock" not env LOCK_WAIT=0 bash "$ctl" pack-apply rel dental
+	exec 7>&-
+fi
+
+# A killed run: the job file, the link, the switch and the database as it left
+# them.
+pre=$(find "$KARB_STATE/karb-backups/rel" -name 'karb-*.db' | sort | tail -1)
+killed() { # killed <phase> <next version>
+	printf '%s\n' "$1" "$KARB_LIB/versions/karb-v1.1.0-f.leads" "$KARB_LIB/versions/karb-$2-f.leads" "$pre" >"$job"
+}
+switched() { # switched <phase> <next version>
+	killed "$1" "$2"
+	echo pass >"$mm"
+	ln -sfn "$KARB_LIB/versions/karb-$2-f.leads" "$KARB_LIB/sites/rel"
+}
+killed backup v1.4.0
+rm -f "$T/running-rel" "$T/ready/rel"
+check "killed before the switch: taken back" ends 20 upgrade-recover rel
+check "killed before the switch: ... up" rel_is v1.1.0
+switched switched v1.4.0
+check "killed while closed: taken back" ends 20 upgrade-recover rel
+check "killed while closed: ... previous version, open" rel_is v1.1.0
+check "killed while closed: ... database from before" cmp -s "$pre" <(head -n "$(wc -l <"$pre")" "$R/karb.db")
+check "killed while closed: ... switch and job gone" [ ! -e "$mm" -a ! -e "$job" ]
+switched opened v1.4.0
+echo 'written by a visitor' >>"$R/karb.db"
+check "killed after it passed: stays" ends 0 upgrade-recover rel
+check "killed after it passed: ... on the new version, open" [ "$(link rel)" = "$KARB_LIB/versions/karb-v1.4.0-f.leads" -a ! -e "$mm" ]
+check "killed after it passed: ... keeps the writes" grep -q 'written by a visitor' "$R/karb.db"
+check "killed after it passed: ... rollback still works" run rollback rel
+switched switched v1.2.0
+check "killed, broken: the next run takes it back, then upgrades" ends 0 upgrade-release rel v1.4.0
+check "killed, broken: ... says taking back" grep -q 'taking back' "$T/out"
+check "killed, broken: ... on the wanted version" rel_is v1.4.0
+
+# A power cut: the run dies as the new program starts, and the machine comes
+# back with the unit starting by itself.
+ln -sfn "$KARB_LIB/versions/karb-v1.1.0-f.leads" "$KARB_LIB/sites/rel"
+cp "$KARB_LIB/versions/karb-v1.4.0-f.leads" "$T/r140.keep"
+sed -i 's/^serve)$/serve)\n\tif [[ -f $STUB\/kill ]]; then rm "$STUB\/kill"; kill -9 "$(<"$STUB\/ctlpid")"; exit 1; fi/' "$KARB_LIB/versions/karb-v1.4.0-f.leads"
+power_cut() {
+	touch "$T/kill"
+	# shellcheck disable=SC2016 # expanded by the inner bash
+	bash -c 'echo $$ >"$STUB/ctlpid"; exec bash "$CTL" upgrade-release rel v1.4.0' >"$T/out" 2>&1 || true
+	rm -f "$T/running-rel" "$T/ready/rel"
+}
+before=$(db rel)
+power_cut
+check "power cut: job says switched" grep -qx switched "$job"
+check "power cut: ... site closed" [ -f "$mm" ]
+check "power cut: the unit starts" "$T/bin/systemctl" start karb@rel.service
+check "power cut: ... previous version, open" rel_is v1.1.0
+check "power cut: ... database from before" [ "$(db rel)" = "$(printf '%s\nmigrated by r110' "$before")" ]
+check "power cut: ... nothing left" [ ! -e "$mm" -a ! -e "$job" ]
+power_cut
+check "killed for real: recovered by hand" ends 20 upgrade-recover rel
+check "killed for real: ... previous version" rel_is v1.1.0
+cp "$T/r140.keep" "$KARB_LIB/versions/karb-v1.4.0-f.leads"
+mv "$T/bin/systemctl.real" "$T/bin/systemctl"
+cp "$T/ctl.env.rel" "$KARB_ETC/ctl.env"
+
 # --- restore puts the files back ---------------------------------------------
 rm "$D/apps/cad/outside"
 set4=$(backup_of)
 rm "$D/storage/objects/o/picture one"
-rm -r "$D/themes"
+rm -r "$D/themes" "$D/brand"
 echo newer >"$D/storage/objects/o/newer"
 if [[ $(id -u) == 0 ]]; then chown -R 65534:65534 "$D"; fi
 owner() { stat -c %u:%g "$1" 2>/dev/null || stat -f %u:%g "$1"; }
 check "restore with files" run restore phi "$set4"
 check "restore: the uploaded picture is back" [ "$(cat "$D/storage/objects/o/picture one" 2>/dev/null)" = PICTURE ]
 check "restore: engine, themes and apps are back" [ -f "$D/engine/agents/drafter.toml" -a -f "$D/themes/active/home.html" -a -f "$D/apps/cad/index.html" ]
+check "restore: the brand is back" grep -q Partner "$D/brand/brand.toml"
 check "restore: a file uploaded since is kept aside, not overwritten" [ -n "$(ls "$D"/storage.before-*/objects/o/newer 2>/dev/null)" ]
 check "restore: it is not in the restored storage" [ ! -e "$D/storage/objects/o/newer" ]
 check "restore: files are owned like the data directory" [ "$(owner "$D/storage/objects/o/picture one")" = "$(owner "$D")" ]
@@ -615,6 +1092,13 @@ check "restore of a backup the safety backup rotates" run restore phi "$set4"
 check "rotated: it was rotated away" [ ! -e "$set4" ]
 check "rotated: and still restored, with its files" [ -f "$D/storage/objects/o/picture one" -a -f "$D/karb.db" ]
 check "rotated: the site is ready" [ -f "$T/ready/phi" ]
+
+# A backup from before brand folders: the site keeps the brand it has.
+mv "$D/brand" "$T/brand.hold"
+set5=$(backup_of)
+mv "$T/brand.hold" "$D/brand"
+check "restore of a backup with no brand folder" run restore phi "$set5"
+check "no brand in it: the one in place stays" grep -q Partner "$D/brand/brand.toml"
 
 # A backup from before files were carried.
 cp "$set3" "$T/old.db"
@@ -762,6 +1246,73 @@ check "damaged: the damaged database is kept" grep -qx CORRUPT <(for f in "$D"/k
 check "damaged: its wal and shm are kept" [ "$(cat "$D"/karb.db-wal.before-*)" = wal -a "$(cat "$D"/karb.db-shm.before-*)" = shm ]
 check "damaged: says what was not saved and where it is" grep -q "NOT saved: .*$D/karb.db\*.before-" "$T/out"
 check "damaged: the site is ready" [ -f "$T/ready/phi" ]
+
+# --- maintenance mode: status, and recovery of an interrupted upgrade -------------
+mm=$KARB_STATE/karb/alpha/maintenance
+# Read from the unit files themselves, since systemd is a stub here. No command
+# of karb@ can recover: even with `+` it sees the site's private mounts, where
+# the backup does not exist.
+site_unit=$root/deploy/karb.service recover_unit=$root/deploy/karb-recover@.service
+check "the site unit runs no recovery itself" not grep -Eq '^Exec[A-Za-z]*=.*(upgrade-recover|karb-ctl)' "$site_unit"
+check "... it pulls in the recovery unit" grep -qx 'Wants=karb-recover@%i.service' "$site_unit"
+check "... and starts after it" grep -qx 'After=karb-recover@%i.service' "$site_unit"
+check "the recovery is ordered before the site" grep -qx 'Before=karb@%i.service' "$recover_unit"
+check "... is a oneshot" grep -qx 'Type=oneshot' "$recover_unit"
+check "... that runs again at each start" not grep -q '^RemainAfterExit=' "$recover_unit"
+check "... and recovers" grep -qx 'ExecStart=/usr/local/sbin/karb-ctl upgrade-recover %i --pre-start' "$recover_unit"
+check "... as root, with no sandbox of its own" not grep -Eq '^(User|Group|DynamicUser|Private[A-Za-z]*|Protect[A-Za-z]*|[A-Za-z]*Paths|TemporaryFileSystem|Root[A-Za-z]*|[A-Za-z]*Directory|MountAPIVFS|NoNewPrivileges|CapabilityBoundingSet)=' "$recover_unit"
+check "no switch: status says nothing of it" run status alpha
+check "no switch: no maintenance line" not grep -q MAINTENANCE "$T/out"
+echo pass >"$mm"
+check "status shows a closed site" run status alpha
+check "status names it" grep -q 'MAINTENANCE: alpha is CLOSED' "$T/out"
+check "status --json marks it" run status --json alpha
+check "json maintenance true" jq -e '.[0].maintenance == true' "$T/out"
+check "a forgotten file goes at the next start" run upgrade-recover alpha --pre-start
+check "switch removed" [ ! -e "$mm" ]
+check "no switch: recover does nothing" run upgrade-recover alpha --pre-start
+check "no switch: recover is silent" [ ! -s "$T/out" ]
+
+# An upgrade as it stands when the power goes: backup, job, new binary.
+old=$(link alpha)
+job=$KARB_LIB/sites/alpha.job
+printf 'SQLite format 3 before\n' >"$T/pre.db"
+cp "$T/v2.bin" "$KARB_LIB/versions/karb-unpassed"
+half_upgrade() { # half_upgrade <phase>
+	echo pass >"$mm"
+	printf '%s\n' "$1" "$old" "$KARB_LIB/versions/karb-unpassed" "$T/pre.db" >"$job"
+	ln -sfn "$KARB_LIB/versions/karb-unpassed" "$KARB_LIB/sites/alpha"
+	echo 'migrated by unpassed' >>"$KARB_STATE/karb/alpha/karb.db"
+}
+half_upgrade switched
+if command -v flock >/dev/null; then
+	exec 7>"$KARB_LIB/sites/alpha.upgrade.lock"
+	flock -n 7
+	check "a running upgrade is left alone" run upgrade-recover alpha --pre-start
+	check "still closed, still on the new binary" [ -e "$mm" -a "$(link alpha)" = "$KARB_LIB/versions/karb-unpassed" ]
+	exec 7>&-
+fi
+exec 6>"$KARB_LIB/.lock"
+if command -v flock >/dev/null; then flock -n 6; fi
+check "an interrupted upgrade is undone, whatever other karb-ctl runs" run upgrade-recover alpha --pre-start
+exec 6>&-
+check "back on the program that passed" [ "$(link alpha)" = "$old" ]
+check "database from before the upgrade" [ "$(db alpha)" = 'SQLite format 3 before' ]
+check "new database kept aside" grep -lq 'migrated by unpassed' "$KARB_STATE/karb/alpha/"karb.db.before-*
+check "site opened" [ ! -e "$mm" -a ! -e "$job" ]
+
+# Power lost during the way back, before the symlink moved.
+half_upgrade rollback
+check "a cut rollback goes on" run upgrade-recover alpha --pre-start
+check "back again" [ "$(link alpha)" = "$old" -a "$(db alpha)" = 'SQLite format 3 before' ]
+
+# Passed, power lost before the switch was removed.
+half_upgrade opened
+check "passed but not yet opened" run upgrade-recover alpha --pre-start
+check "keeps the new binary and database" [ "$(link alpha)" = "$KARB_LIB/versions/karb-unpassed" ]
+check "keeps the writes" grep -q 'migrated by unpassed' "$KARB_STATE/karb/alpha/karb.db"
+check "and opens" [ ! -e "$mm" -a ! -e "$job" ]
+ln -sfn "$old" "$KARB_LIB/sites/alpha"
 
 # --- remove --------------------------------------------------------------------
 check "remove alpha" run remove alpha
@@ -960,7 +1511,7 @@ printf 'psi2 psi2.example 18100\n' >>"$KARB_ETC/instances"
 check "closed umask: a folder left closed is opened by the next provision" [ -n "$(find "$fresh/sites" -maxdepth 0 -perm 755)" ]
 
 # A build that failed keeps its site but not its daily backup; resume starts it again.
-printf 'bk bk.example 18098\n' >>"$KARB_ETC/instances"
+printf 'bk bk.example 18108\n' >>"$KARB_ETC/instances"
 run provision bk "$T/v1.bin" v1
 : >"$STUB/log"
 check "backup-off: done" run backup-off bk
@@ -1080,6 +1631,8 @@ check "migrate: sites point at the karb binary" [ "$(readlink "$M/lib/karb/sites
 check "migrate: ground-era rollback file set aside" [ -f "$M/lib/karb/sites/m1.previous.ground" -a ! -e "$M/lib/karb/sites/m1.previous" ]
 check "migrate: units installed" cmp -s "$root/deploy/karb.service" "$M/systemd/karb@.service"
 check "migrate: units staged for karb-ctl" [ -f "$M/lib/karb/units/karb-backup@.timer" ]
+check "migrate: recovery unit installed" cmp -s "$root/deploy/karb-recover@.service" "$M/systemd/karb-recover@.service"
+check "migrate: recovery unit staged" [ -f "$M/lib/karb/units/karb-recover@.service" ]
 check "migrate: karb-ctl installed" [ -x "$M/sbin/karb-ctl" ]
 check "migrate: dangling ground link removed" [ ! -L "$M/var/lib/ground" ]
 check "migrate: ground stopped before karb started" awk '/stop ground@m1.service/ { s = NR } /start karb@m1.service/ { k = NR } END { exit !(s && k && s < k) }' "$T/log"

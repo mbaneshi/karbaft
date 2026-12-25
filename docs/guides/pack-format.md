@@ -116,7 +116,7 @@ With the flag the demo data joins the pack before it is applied, so posts, conte
 
 A seed row in `demo.json` is one of two kinds. Any other type (a booking, say) is refused, and the refusal names it.
 
-- **Content:** `faq_item`, `kb_source`, `shop_category`, `shop_product`, `location`, `provider`, `service`, `provider_service`, `availability_rule`, `booking_settings`, `seo_site`, `seo_meta`, `redirects_rule`, `alias`.
+- **Content:** `faq_item`, `kb_source`, `shop_category`, `shop_product`, `shop_delivery_method`, `shop_settings`, `location`, `provider`, `service`, `provider_service`, `availability_rule`, `booking_settings`, `seo_site`, `seo_meta`, `redirects_rule`, `alias`.
 - **Sample people:** enquiries (`lead`), purchase requests (`shop_request`) and the CRM's six (businesses, contacts, opportunities, activities, growth assets, outreach drafts). Such rows look like personal data, so they must never reach a real customer's site: `pack.json` still refuses the personal types.
 
 ```json
@@ -127,6 +127,8 @@ A seed row in `demo.json` is one of two kinds. Any other type (a booking, say) i
     "product": "@bowl-turquoise", "page": "products"}}
 ]}
 ```
+
+**Every sample licence is marked in its id.** Each `id` in a `licenses.import` of `demo.json` starts with `nemooneh-` (`DEMO_LICENCE_PREFIX`), or the file is refused. Those licences do not count as loaded when the site decides whether a module that shows them may be sold.
 
 **Every sample person is made up on its face.** The file is refused when it is read, before the site is opened, unless, in those rows:
 

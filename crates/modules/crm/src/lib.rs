@@ -179,7 +179,7 @@ impl Entity for Business {
 /// A person at a business. Name, phone and email are personal data.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[schemars(extend(
-    "x-order" = ["business", "name", "role", "phone", "bale_id", "email", "how_obtained", "consent_note", "do_not_contact"],
+    "x-order" = ["business", "name", "role", "phone", "bale_id", "email", "how_obtained", "consent_note", "do_not_contact", "offers_ok"],
     "x-icon" = "users",
     "x-section" = "audience",
     "x-description" = "آدم‌های هر کسب‌وکار؛ موبایل و ایمیل دادهٔ شخصی‌اند و در فهرست‌ها پوشیده می‌مانند."
@@ -222,6 +222,10 @@ pub struct Contact {
     #[serde(default)]
     #[schemars(extend("x-label" = "تماس نگیرید", "x-hint" = "روشن: هیچ پیام ارسالی برای این شخص تأیید نمی‌شود."))]
     pub do_not_contact: bool,
+    /// Agreed to get offers: advertising goes only to such a person.
+    #[serde(default)]
+    #[schemars(extend("x-label" = "موافق دریافت تبلیغ", "x-hint" = "فقط وقتی خودش گفته پیام تبلیغاتی می‌خواهد."))]
+    pub offers_ok: bool,
 }
 
 /// A contact is kept while anything about its business moves: erased when
@@ -249,8 +253,13 @@ impl Entity for Contact {
     const RETENTION_DAYS: Option<u32> = Some(CONTACT_RETENTION_DAYS);
     const RETENTION_WHERE: Option<&'static str> = Some(CONTACT_RETENTION_WHERE);
     /// Name, phone, Bale id, email and the consent note are personal: masked.
-    const AUDIT_VALUES: &'static [&'static str] =
-        &["business", "role", "how_obtained", "do_not_contact"];
+    const AUDIT_VALUES: &'static [&'static str] = &[
+        "business",
+        "role",
+        "how_obtained",
+        "do_not_contact",
+        "offers_ok",
+    ];
 
     async fn on_created(
         tx: &mut SqliteConnection,
@@ -931,7 +940,7 @@ pub struct OutreachSettings {
     #[schemars(range(min = 0, max = 365), extend("x-label" = "فاصلهٔ تماس مجدد (روز)"))]
     pub recontact_days: u32,
     #[serde(default)]
-    #[schemars(length(max = 300), extend("x-label" = "نشانی پایهٔ سایت", "x-widget" = "text", "x-hint" = "مثلاً https://karbaft.ir؛ خالی: پیام دارای پیوند تأیید نمی‌شود."))]
+    #[schemars(length(max = 300), extend("x-label" = "نشانی پایهٔ سایت", "x-widget" = "text", "x-hint" = "مثلاً https://example.ir؛ خالی: پیام دارای پیوند تأیید نمی‌شود."))]
     pub link_base: String,
     #[serde(default)]
     #[schemars(extend("x-label" = "ضربان پیگیری", "x-hint" = "روشن: پیگیری‌ها خودکار پیش‌نویس می‌شوند؛ چیزی بدون تأیید شما فرستاده نمی‌شود."))]
@@ -1405,6 +1414,7 @@ impl Module for Crm {
         m.setup(assess::SETUP);
         m.setup(payments::SETUP);
         offer::register(m);
+        notice::register(m);
         m.setup(said_no::SETUP);
         m.command_with(|db| said_no::ClosedBusinesses { db });
         m.command_with(|db| assess::SetNextStep { db });
@@ -1452,12 +1462,15 @@ impl Module for Crm {
 mod assess;
 mod channel;
 pub mod direct;
-mod first_contact;
+pub mod first_contact;
 mod guard;
 mod history;
 mod inbox;
+pub mod notice;
+mod nudge;
 mod offer;
 mod payments;
+pub use nudge::{NUDGE_TEXT, Nudge, nudge_target};
 pub use offer::{MAX_VALID_DAYS, OfferReply};
 mod prospect;
 mod said_no;

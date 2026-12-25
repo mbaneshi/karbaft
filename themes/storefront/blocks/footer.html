@@ -7,13 +7,13 @@
 <nav aria-label="{{ s.explore }}"><h2>{{ s.explore }}</h2>{% if d.footer_nav %}{% set pre = "" if site.home == "/" else site.home %}{% for l in d.footer_nav %}<a href="{{ (site.home if l.href == "/" else pre ~ l.href)|safe_url }}">{{ l[site.lang] if site.lang in l else l.en }}</a>{% endfor %}{% else %}{% for l in menu %}<a href="{{ l.href|safe_url }}">{{ l.label }}</a>{% endfor %}{% endif %}</nav>
 <div>{% if links %}<h2>{{ s.connect }}</h2>{% for l in links %}<a href="{{ l.href|safe_url }}" rel="noopener">{{ l.label }}</a>{% endfor %}{% endif %}
 {% if d.contact.phone or d.contact.email or s.address %}<h2 class="tf-h2-gap">{{ s.contact }}</h2>
-{% if d.contact.phone %}<p>{{ s.phone }}: <a href="tel:{{ d.contact.phone }}" dir="ltr">{{ d.contact.phone_label }}</a></p>{% endif %}
+{% if d.contact.phone %}<p>{{ s.phone }}: <a href="{{ ("tel:" ~ d.contact.phone)|safe_url }}" dir="ltr">{{ d.contact.phone_label }}</a></p>{% endif %}
 {% if d.contact.email %}<p>{{ s.email }}: <a href="mailto:{{ d.contact.email }}" dir="ltr">{{ d.contact.email }}</a></p>{% endif %}
 {% if s.address %}<p>{{ s.address }}</p>{% endif %}{% endif %}</div>
 </div>
 <div class="tf-foot-bar"><div>{% if s.rights %}<p>{{ s.rights }}</p>{% endif %}
 {% if s.licence %}<p>{{ s.licence }}</p>{% endif %}
 {% if s.hours %}<p>{{ s.hours }}</p>{% endif %}
-{%- if not p.credit_hidden %}{% if d.credit and d.credit.text %}<p class="footer-credit">{{ d.credit.text[site.lang] if site.lang in d.credit.text else d.credit.text.en }} <a href="{{ d.credit.href|safe_url }}" rel="noopener">{{ d.credit.name }}</a></p>{% else %}<p class="footer-credit">{{ t("credit") }} <a href="https://mbaneshi.ir" rel="noopener">mbaneshi.ir</a></p>{% endif %}{% endif %}</div>
+{%- if not p.credit_hidden %}{% if d.credit and d.credit.text %}<p class="footer-credit">{{ d.credit.text[site.lang] if site.lang in d.credit.text else d.credit.text.en }} <a href="{{ d.credit.href|safe_url }}" rel="noopener">{{ d.credit.name }}</a></p>{% elif brand.credit %}<p class="footer-credit">{{ t("credit") }} <a href="{{ brand.credit.href|safe_url }}" rel="noopener">{{ brand.credit.name }}</a></p>{% endif %}{% endif %}</div>
 <div>{% if s.privacy_note %}<p>{{ s.privacy_note }}</p>{% endif %}<p class="tf-legal">{% if d.legal_links %}{% set pre = "" if site.home == "/" else site.home %}{% for l in d.legal_links %}<a href="{{ (pre ~ l.href)|safe_url }}">{{ l[site.lang] if site.lang in l else l.en }}</a>{% endfor %}{% if site.member_login %}<a href="/u/account">{{ t("member_login") }}</a>{% endif %}{% else %}{% if site.privacy_page %}<a href="/privacy">{{ t("privacy") }}</a>{% endif %}{% if site.member_login %}<a href="/u/account">{{ t("member_login") }}</a>{% endif %}<a href="/admin/">{{ t("admin_login") }}</a>{% endif %}</p></div></div>
 </footer>

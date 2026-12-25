@@ -7,7 +7,7 @@ export const GUIDE = bilingual({
 	title: 'راهنما',
 	description: 'چیزهایی که خوب است دربارهٔ سایتتان بدانید. هر کدام دو دقیقه.',
 	yours: 'کار شما',
-	ours: 'کار کارباف',
+	ours: (brand: string) => (brand ? `کار ${brand}` : 'کار ما'),
 	words: 'واژه‌هایی که می‌شنوید',
 	steps: 'قدم‌ها',
 	goTo: (label: string) => `برو به ${label}`,

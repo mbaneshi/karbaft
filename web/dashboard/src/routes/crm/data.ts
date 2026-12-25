@@ -1,6 +1,7 @@
 /** CRM v1: the screens' I/O, all through the generic entity API (every write is a command, so it is audited). */
 import { listEntities } from '$lib/api/entities';
 import { modules } from '$lib/api/modules';
+import { usable } from '$lib/moduleState';
 import type { EntityInfo, EntityRow } from '$lib/types';
 import { DEFAULT_TZ, knownTz } from '$lib/widgets/datetime';
 
@@ -22,7 +23,7 @@ export async function listAll(type: string): Promise<{ items: EntityRow[]; refTi
 /** The CRM's entity types when the module is enabled; null when it is off or absent. */
 export async function crmInfo(): Promise<Record<string, EntityInfo> | null> {
 	const mods = await modules();
-	const crm = mods.find((m) => m.id === 'crm' && m.enabled);
+	const crm = mods.find((m) => m.id === 'crm' && usable(m));
 	if (!crm) return null;
 	return Object.fromEntries(crm.entities.map((e) => [e.type, e]));
 }

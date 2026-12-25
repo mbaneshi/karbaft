@@ -10,8 +10,9 @@
 	import { orderedFields } from '$lib/schemaFields';
 	import type { EntityInfo } from '$lib/types';
 	import { describeRecord } from '../daftar/describe';
-	import { canApprove, decide, isRefusal, previewOf } from '../inbox/logic';
+	import { askedBy, blockedReason, canApprove, decide, isRefusal, previewOf } from '../inbox/logic';
 	import { INBOX } from '../inbox/messages';
+	import PlainText from '../inbox/PlainText.svelte';
 	import Preview from '../inbox/Preview.svelte';
 
 	/**
@@ -32,7 +33,8 @@
 		labels = {},
 		titleField = '',
 		info,
-		mayWrite = false
+		mayWrite = false,
+		off = new Set()
 	}: {
 		item: InboxItem;
 		/** The record type's own label («محصول»). */
@@ -43,6 +45,8 @@
 		info?: EntityInfo;
 		/** The person holds `<type>:write`. */
 		mayWrite?: boolean;
+		/** Modules that are off, and their record types. */
+		off?: ReadonlySet<string>;
 	} = $props();
 
 	let outcome = $state<'approved' | 'rejected' | 'saved' | 'savedOldWaits' | null>(null);
@@ -53,6 +57,8 @@
 	let busy = $state(false);
 
 	const preview = $derived(previewOf(item));
+	const blocked = $derived(blockedReason(item, off));
+	const asker = $derived(askedBy(item));
 	const title = $derived.by(() => {
 		const t = preview.kind === 'changes' ? preview.record[titleField] : undefined;
 		return typeof t === 'string' ? t : '';
@@ -149,7 +155,8 @@
 </script>
 
 <article class="record" aria-label={item.summary}>
-	<p class="summary" dir="auto">{item.summary}</p>
+	<p class="summary" dir="auto"><PlainText text={item.summary} /></p>
+	{#if asker}<p class="note" data-testid="asked-by">{INBOX.askedBy}: {asker}</p>{/if}
 	<!-- The open form shows the same values; after a conflict the proposal's own are worth seeing again. -->
 	{#if preview.kind === 'changes' && (!editing || editing.current)}
 		<Preview
@@ -201,9 +208,15 @@
 		{/key}
 	{:else}
 		{#if !canApprove(item)}<p class="note">{AGENT.whoApproves}</p>{/if}
+		{#if blocked && canApprove(item)}<p class="error" id="rp-{item.id}-blocked">{INBOX.blocked[blocked]}</p>{/if}
 		{#if canApprove(item) || offered}
 			<div class="actions">
-				{#if canApprove(item)}<Button variant="primary" disabled={busy} onclick={() => run(true)}>{INBOX.approve}</Button>{/if}
+				{#if canApprove(item)}<Button
+						variant="primary"
+						disabled={busy || !!blocked}
+						aria-describedby={blocked ? `rp-${item.id}-blocked` : undefined}
+						onclick={() => run(true)}>{INBOX.approve}</Button
+					>{/if}
 				{#if offered}<Button disabled={busy} onclick={edit}>{AGENT.editRecord}</Button>{/if}
 				{#if canApprove(item)}<Button variant="quiet" disabled={busy} onclick={() => run(false)}>{INBOX.reject}</Button>{/if}
 			</div>

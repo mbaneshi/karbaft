@@ -4,6 +4,8 @@
 #   karb-ctl status    [--json] [site]
 #   karb-ctl provision <site> <binary> [label]
 #   karb-ctl upgrade   <site> <binary> [label]
+#   karb-ctl upgrade-release <site> <vX.Y.Z>
+#   karb-ctl upgrade-recover <site> [--pre-start]   (--pre-start: karb-recover@ only)
 #   karb-ctl backup    <site>
 #   karb-ctl restore   <site> <backup-file> [--damaged]
 #   karb-ctl backup-files <data-dir> <backup-dir>   (run by karb-backup@)
@@ -15,12 +17,24 @@
 #   karb-ctl suspend   <site>
 #   karb-ctl resume    <site>
 #   karb-ctl backup-off <site>
-#   karb-ctl set-host  <site> <host> [--drop-old]
+#   karb-ctl set-host  <site> <host> [--drop-old] [--dry-run]
 #   karb-ctl pack-apply <site> <pack> [vars-file|-] [look|-] [sample] [primary=#rrggbb] [accent=#rrggbb]
 #   karb-ctl pack-looks <binary> <pack>
 #   karb-ctl pack-flags <binary>
 #   karb-ctl hub-status
 #   karb-ctl hub-upgrade <binary> <version>
+#   karb-ctl home      init <site> [--remote <address> [--unchecked]] | off <site> | status [site]
+#
+# `upgrade-release` is the unattended upgrade to a release already installed
+# under $KARB_LIB/versions, with the site's feature set: stop, back up, close
+# the site (maintenance mode), start the new version closed, smoke test it,
+# open. No visitor can write between the backup and the opening, so a failed
+# one goes back with nothing lost. It exits 0 upgraded, 20 not upgraded and
+# running as before, 21 rollback failed (look now), 22 refused with nothing
+# changed. A release without maintenance mode is refused. `upgrade-recover`
+# takes back a run that was killed before it opened the site (upgrade-release
+# does the same first); karb-recover@ runs it with --pre-start before each start
+# of karb@, which covers a power cut.
 #
 # `backup` exits 0 when database and files are saved, 7 when the database copy
 # is saved and the files are not, and anything else when no new copy was made.
@@ -55,6 +69,12 @@ READY_INTERVAL=${READY_INTERVAL:-1}
 TIMEZONE=${TIMEZONE:-Asia/Tehran}
 TAR=${TAR:-tar}
 DF=${DF:-df}
+# `status --json` reads each site's use (metering): systemd's counters in one
+# call, the cgroup's memory.events, and du under a time limit. All the du calls
+# of one status share DU_BUDGET seconds; past it, disk is left out.
+CGROUP_ROOT=${CGROUP_ROOT:-/sys/fs/cgroup}
+DU_BUDGET=${DU_BUDGET:-8}
+USAGE_PROPS=Id,MemoryCurrent,MemoryPeak,MemoryHigh,MemoryMax,CPUUsageNSec,CPUQuotaPerSecUSec,NRestarts,InvocationID,ControlGroup
 # Free space the files archive must leave for the site and tomorrow's
 # database copy (or 3 times the database, if that is more).
 FILES_RESERVE_KB=${FILES_RESERVE_KB:-2097152}
@@ -64,19 +84,28 @@ FILES_KEEP=${FILES_KEEP-7}
 # Reads a database copy before it is restored.
 KARB_PYTHON=${KARB_PYTHON:-python3}
 # What a backup carries beside the database, under the data directory.
-FILE_DIRS="storage engine themes apps"
+FILE_DIRS="storage engine themes apps brand"
 # The tests run unprivileged against a temporary root.
 REQUIRE_ROOT=${REQUIRE_ROOT:-1}
-UNITS="karb@.service karb-backup@.service karb-backup@.timer"
+UNITS="karb@.service karb-backup@.service karb-backup@.timer karb-recover@.service"
 # The hub: its unit, the binary a unit from before hub-upgrade runs (adopted
 # once, never removed), and how long a restarted hub must stay up.
 HUB_UNIT=karb-hub.service
 HUB_LEGACY_BIN=${HUB_LEGACY_BIN:-/usr/local/bin/karb-hub}
 HUB_SETTLE=${HUB_SETTLE:-8}
+# The home repository (`home init`): its units are installed only by that
+# command, never by provision or upgrade.
+HOME_UNITS="karb-home-commit@.service karb-home-commit@.timer karb-home-push@.service karb-home-push@.timer"
+GIT=${GIT:-git}
+SSH_KEYGEN=${SSH_KEYGEN:-ssh-keygen}
+# What may be in a home repository: the export's layout and the two files
+# written beside it.
+HOME_PATHS='^(cell\.json|README\.md|HEAD\.json|MANIFEST\.json|modules\.json|(definitions|settings)/[^/]+\.json|records/[^/]+/[^/]+\.json|translations/[^/]+/[^/]+/[^/]+\.json)$'
+HOME_SENTENCE='this backs up the definition, not your data'
 
 die() { echo "karb-ctl: $*" >&2; exit 1; }
 say() { echo "== $*" >&2; }
-usage() { sed -n '2,21p' "$0" | sed 's/^# \{0,1\}//' >&2; exit 2; }
+usage() { sed -n '2,26p' "$0" | sed 's/^# \{0,1\}//' >&2; exit 2; }
 
 # shellcheck source=/dev/null
 # -r: the backup unit runs backup-files as the site's user.
@@ -116,6 +145,23 @@ site_link() { echo "$KARB_LIB/sites/$1"; }
 # Written by a successful upgrade: the previous version, the pre-upgrade
 # backup and the new version, one per line, for `rollback`.
 previous_file() { echo "$KARB_LIB/sites/$1.previous"; }
+# Present while an upgrade-release runs, or after one was killed or failed to
+# roll back: phase, previous version, new version, backup, one per line.
+job_file() { echo "$KARB_LIB/sites/$1.job"; }
+no_pending_job() {
+	[[ ! -e $(job_file "$1") ]] || die "$1 has an unfinished upgrade: run karb-ctl upgrade-recover $1 first"
+}
+
+# While this file exists the site answers 503 (maintenance mode).
+maintenance_file() { echo "$(data_dir "$1")/maintenance"; }
+is_closed() { [[ -e $(maintenance_file "$1") || -L $(maintenance_file "$1") ]]; }
+# Held (flock) for as long as an upgrade of the site, or a recovery, runs:
+# how the pre-start recovery knows the script is alive.
+upgrade_lock() { echo "$KARB_LIB/sites/$1.upgrade.lock"; }
+# The header of the one-time value, and the sign that a binary knows the mode.
+PASS_HEADER=x-karb-maintenance
+# The one-time value of this run. Never printed, logged or put in argv.
+SMOKE_PASS=''
 
 # --- pieces ----------------------------------------------------------------
 
@@ -163,7 +209,7 @@ point() {
 	local link
 	link=$(site_link "$1")
 	ln -sfn "$2" "$link.tmp"
-	mv -f "$link.tmp" "$link"
+	mv -f "$link.tmp" "$link" && sync
 }
 
 base() { if [[ -n ${1:-} ]]; then basename "$1"; else echo -; fi; }
@@ -193,6 +239,7 @@ install_units() {
 		chmod 0644 "$SYSTEMD_DIR/$u.tmp"
 		mv "$SYSTEMD_DIR/$u.tmp" "$SYSTEMD_DIR/$u"
 	done
+	sync
 	"$SYSTEMCTL" daemon-reload
 	say "installed units from $src"
 }
@@ -427,10 +474,13 @@ put_database() {
 	cp "$file" "$dir/karb.db.tmp" || { rm -f "$dir/karb.db.tmp"; return 1; }
 	chmod 0600 "$dir/karb.db.tmp" || return 1
 	chown_like "$dir" "$dir/karb.db.tmp" || return 1
+	# On disk before it takes the live database's name, and the names after.
+	sync || return 1
 	for f in karb.db karb.db-wal karb.db-shm; do
 		if [[ -e $dir/$f ]]; then mv "$dir/$f" "$dir/$f.before-$stamp" || return 1; fi
 	done
 	mv "$dir/karb.db.tmp" "$dir/karb.db" || return 1
+	sync || return 1
 	say "previous database kept as $dir/karb.db.before-$stamp"
 }
 
@@ -445,7 +495,7 @@ check_archive() {
 	names=$(LC_ALL=C "$TAR" -tf "$tar") || die "$shown cannot be read; nothing was changed"
 	types=$(LC_ALL=C "$TAR" -tvf "$tar") || die "$shown cannot be read; nothing was changed"
 	[[ -n $names ]] || return 0
-	if grep -Evq '^(storage|engine|themes|apps)(/|$)' <<<"$names" ||
+	if grep -Evq "^(${FILE_DIRS// /|})(/|\$)" <<<"$names" ||
 		grep -Eq '(^|/)\.\.(/|$)' <<<"$names" || grep -q '^[^-d]' <<<"$types"; then
 		die "$shown holds a path or a link that a karb backup never does; nothing was changed (to restore the database alone, move that file away)"
 	fi
@@ -476,6 +526,9 @@ unpack_files() {
 swap_files() {
 	local stage=$1 dir=$2 stamp=$3 d
 	for d in $FILE_DIRS; do
+		# The brand says whose site this is. A backup from before brand folders
+		# holds none: the one in place stays.
+		if [[ $d == brand && ! -d $stage/$d ]]; then continue; fi
 		if [[ -e $dir/$d || -L $dir/$d ]]; then
 			mv "$dir/$d" "$dir/$d.before-$stamp" || return 1
 			say "previous $d/ kept as $dir/$d.before-$stamp"
@@ -538,7 +591,9 @@ check_sum() {
 add_sum() {
 	local tmp=$1/.${2##*/}.partial
 	if { [[ ! -f $2 ]] || cat "$2"; } >"$tmp" 2>/dev/null && (cd "$1" && sha256sum "$3") >>"$tmp" 2>/dev/null; then
-		mv -f "$tmp" "$2"
+		# A power cut left a sums file of 0 bytes: this puts it, and the copy
+		# or archive it names, on disk.
+		mv -f "$tmp" "$2" && sync
 	else
 		rm -f "$tmp"
 		say "WARNING: no checksum could be written for $3: a restore can only check its structure"
@@ -724,47 +779,591 @@ old_route_is_ours() {
 	[[ ! -e $f ]] || [[ $(head -1 "$f") == "$ROUTE_MARK"* ]]
 }
 
-# A permanent redirect of the old host (and www.) to the new one, so links
-# that were already handed out keep working. No service: the redirect
-# middleware answers.
+# The old address (and its www.) after a move. `serve` answers it like the new
+# one; `redirect` sends it on, temporarily. The header's `mode` is what was
+# asked for; a paused site is written as `redirect` whatever it says, so that
+# the old address leads to the paused page.
 old_host_route() {
-	local site=$1 old=$2 new=$3 re pr=$SET_HOST_PRIORITY r
+	local site=$1 old=$2 new=$3 how=$4 mode=$5 re pr=$SET_HOST_PRIORITY r service
 	re="^https?://(www\\\\.)?${old//./\\\\.}/(.*)"
-	echo "$ROUTE_MARK for $site: $old now redirects to $new; edit the inventory, not this file."
+	echo "$ROUTE_MARK for $site: the old address of $new; edit the inventory, not this file."
+	echo "# old-host: $old"
+	echo "# mode: $mode"
 	echo "http:"
 	echo "  routers:"
+	case $how in
+	serve) service=karb-$site ;;
+	paused) service=karb-$site-paused ;;
+	*) service=noop@internal ;;
+	esac
 	for r in "karb-$site-old:$old" "karb-$site-old-www:www.$old"; do
-		cat <<EOF
-    ${r%%:*}:
-      rule: "Host(\`${r#*:}\`)"
-      priority: $pr
-      entryPoints: [websecure]
-      middlewares: [karb-$site-old-to-new]
-      service: noop@internal
-      tls:
-        certResolver: letsencrypt
-EOF
+		echo "    ${r%%:*}:"
+		echo "      rule: \"Host(\`${r#*:}\`)\""
+		echo "      priority: $pr"
+		echo "      entryPoints: [websecure]"
+		case $how in
+		redirect) echo "      middlewares: [karb-$site-old-to-new]" ;;
+		paused) echo "      middlewares: [karb-$site-paused]" ;;
+		esac
+		echo "      service: $service"
+		echo "      tls:"
+		echo "        certResolver: letsencrypt"
 	done
+	[[ $how == redirect ]] || return 0
 	cat <<EOF
   middlewares:
     karb-$site-old-to-new:
       redirectRegex:
         regex: "$re"
         replacement: "https://$new/\${2}"
-        permanent: true
+        permanent: false
 EOF
+}
+
+write_old_route() { # site old new how mode
+	local f
+	f=$(old_route_file "$1")
+	old_host_route "$@" >"$f.tmp" && mv "$f.tmp" "$f" || return 1
+	say "$4 $2 -> $3 in $f"
+}
+
+old_route_field() { sed -n "s/^# $2: //p" "$(old_route_file "$1")" 2>/dev/null | head -1; }
+
+# Writes our old-address file again for a site on `new`: `keep` as its mode
+# says; `paused` shows the paused page on an old address still being served, and
+# leaves a redirect as it is (the new name's certificate is there).
+rewrite_old_route() {
+	local site=$1 new=$2 how=$3 old mode
+	[[ -e $(old_route_file "$site") ]] && old_route_is_ours "$site" || return 0
+	old=$(old_route_field "$site" old-host) mode=$(old_route_field "$site" mode)
+	[[ -n $old && -n $mode ]] || return 0
+	[[ $how != keep ]] || how=$mode
+	[[ $how != paused || $mode == serve ]] || how=$mode
+	write_old_route "$site" "$old" "$new" "$how" "$mode"
 }
 
 # --- commands --------------------------------------------------------------
 
+# The `care` object of a site in `status --json`: what karb-care wrote and the
+# sizes of the backup copies. Anything not known is null.
+care_json() {
+	local d=$KARB_STATE/karb-care/$1 b newest oldest db='' first='' first_at='' files=''
+	local checked='' ok='' restored='' cert='' cert_name='' cert_ours='' errors='' timer=false
+	b=$(backup_dir "$1")
+	newest=$(newest_backup "$1")
+	# A timer that is not both enabled and waiting makes no copy.
+	if "$SYSTEMCTL" is-enabled --quiet "karb-backup@$1.timer" >/dev/null 2>&1 &&
+		"$SYSTEMCTL" is-active --quiet "karb-backup@$1.timer" >/dev/null 2>&1; then timer=true; fi
+	if [[ -n $newest ]]; then
+		oldest=$(find "$b" -maxdepth 1 -name 'karb-*.db' -type f | sort | head -n 1)
+		db=$(stat -c %s "$newest" 2>/dev/null || true)
+		first=$(stat -c %s "$oldest" 2>/dev/null || true)
+		first_at=${oldest##*/}
+		if [[ -f $(files_of "$newest") ]]; then files=true; else files=false; fi
+	fi
+	if [[ -f $d/check ]]; then
+		read -r checked ok <"$d/check" || true
+		if [[ $ok == ok ]]; then ok=true; else ok=false; fi
+	fi
+	[[ ! -f $d/restored ]] || read -r restored <"$d/restored" || true
+	# A certificate for another name has no last day to show for this site.
+	if [[ -f $d/cert ]]; then
+		read -r cert cert_name <"$d/cert" || true
+		if [[ $cert_name == other-name ]]; then
+			cert='' cert_ours=false
+		elif [[ -n $cert ]]; then
+			cert_ours=true
+		fi
+	fi
+	# An error count older than three hours says nothing about now.
+	if [[ -f $d/errors ]]; then
+		errors=$(awk -v from=$(($(date +%s) - 10800)) '$2 >= from { print $1 }' "$d/errors")
+	fi
+	jq -nc --arg db "$db" --arg first "$first" --arg first_at "$first_at" --arg files "$files" \
+		--arg checked "$checked" --arg ok "$ok" --arg restored "$restored" --arg cert "$cert" \
+		--arg cert_ours "$cert_ours" --arg errors "$errors" --argjson timer "$timer" '
+		def n: if . == "" then null else tonumber end;
+		def s: if . == "" then null else . end;
+		def b: if . == "" then null else . == "true" end;
+		{backup_bytes: ($db | n), oldest_backup_bytes: ($first | n), oldest_backup: ($first_at | s),
+		 backup_has_files: ($files | b), checked_at: ($checked | s), check_ok: ($ok | b),
+		 restored_at: ($restored | s), cert_not_after: ($cert | s), cert_for_host: ($cert_ours | b), errors_24h: ($errors | n), backup_timer: $timer}'
+}
+
+# du_bytes <path>...: the disk the paths take, in bytes; nothing when it cannot
+# be read in time. du does not follow a link it finds, or is given.
+du_bytes() {
+	local kb
+	((SECONDS < du_until)) || return 0
+	kb=$(timeout -s KILL 3 du -skc -- "$@" 2>/dev/null | awk 'END { print $1 }') || return 0
+	if [[ $kb =~ ^[0-9]+$ ]]; then echo $((kb * 1024)); fi
+}
+
+# site_usage <site> <systemctl show output for all sites>: the site's `usage`
+# object. A number that cannot be read is left out, never written as 0.
+site_usage() {
+	local site=$1 block cg events slowed='' data total='' files='' db='' d
+	local dirs=() dbs=()
+	block=$(awk -v RS= -v id="Id=karb@$site.service" 'index("\n" $0 "\n", "\n" id "\n")' <<<"$2")
+	cg=$(sed -n 's/^ControlGroup=//p' <<<"$block")
+	events=$CGROUP_ROOT$cg/memory.events
+	if [[ -n $cg && -r $events ]]; then slowed=$(awk '$1 == "high" { print $2 }' "$events"); fi
+	data=$(data_dir "$site")
+	if [[ -d $data ]]; then
+		total=$(du_bytes "$data/")
+		for d in $FILE_DIRS; do
+			if [[ -d $data/$d && ! -L $data/$d ]]; then dirs+=("$data/$d"); fi
+		done
+		if ((${#dirs[@]})); then files=$(du_bytes "${dirs[@]}"); elif [[ -n $total ]]; then files=0; fi
+		for d in karb.db karb.db-wal; do
+			if [[ -f $data/$d ]]; then dbs+=("$data/$d"); fi
+		done
+		if ((${#dbs[@]})); then db=$(du_bytes "${dbs[@]}"); fi
+	fi
+	jq -nc --arg show "$block" --arg slowed "$slowed" --arg data "$total" --arg files "$files" --arg db "$db" '
+		def n: if . != null and test("^[0-9]{1,19}$") and . != "18446744073709551615" then tonumber else null end;
+		def pct: (capture("^(?<v>[0-9]+([.][0-9]+)?)(?<u>ms|s)$")
+			| (.v | tonumber) * (if .u == "ms" then 0.1 else 100 end) | round) // null;
+		($show | split("\n") | map(select(contains("=")) | {key: .[:index("=")], value: .[index("=") + 1:]}) | from_entries) as $p
+		| {memory_bytes: ($p.MemoryCurrent | n), memory_peak_bytes: ($p.MemoryPeak | n),
+		   memory_high_bytes: ($p.MemoryHigh | n), memory_max_bytes: ($p.MemoryMax | n),
+		   memory_slowed: ($slowed | n), cpu_nsec: ($p.CPUUsageNSec | n),
+		   cpu_quota_percent: (($p.CPUQuotaPerSecUSec // "") | pct), restarts: ($p.NRestarts | n),
+		   run: (($p.InvocationID // "") | if . == "" then null else . end),
+		   data_bytes: ($data | n), files_bytes: ($files | n), database_bytes: ($db | n)}
+		| with_entries(select(.value != null))'
+}
+
+# --- home repository ---------------------------------------------------------
+# `home-commit` and `home-push` are what the two units run; each has only what
+# it needs. `home init`, `home off` and `home status` are the operator's.
+
+home_etc() { echo "$KARB_ETC/$1.home"; }
+
+# Git on a home repository: nothing in the repository or the account may run a
+# program.
+home_git() {
+	local repo=$1
+	shift
+	GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null GIT_TERMINAL_PROMPT=0 GIT_NO_REPLACE_OBJECTS=1 \
+		"$GIT" -c core.hooksPath=/dev/null -c core.fsmonitor=false -c core.quotePath=true \
+		-c commit.gpgsign=false -c credential.helper= -C "$repo" "$@"
+}
+
+# One line into a file, whole or not at all.
+put_line() { printf '%s\n' "$2" >"$1.tmp" && mv -f "$1.tmp" "$1"; }
+
+# The last change that is not a visitor's, as "<seq> <time>". A visitor's
+# request writes only rows that are never exported.
+last_change() {
+	"$KARB_PYTHON" - "$1" <<'PY'
+import sqlite3, sys
+db = sqlite3.connect("file:%s?mode=ro" % sys.argv[1], uri=True, timeout=30)
+row = db.execute(
+    "SELECT seq, at FROM event_log WHERE actor_kind IS NOT 'visitor' ORDER BY seq DESC LIMIT 1"
+).fetchone()
+print("%d %s" % row if row else "0 -")
+PY
+}
+
+# main as one file, whole or not at all, in the folder the push unit reads.
+home_bundle() {
+	local repo=$1 out=$2 head
+	head=$(home_git "$repo" rev-parse -q --verify refs/heads/main) || return 0
+	[[ ! -f $out/head.bundle || $(cat "$out/head" 2>/dev/null) != "$head" ]] || return 0
+	mkdir -p "$out"
+	home_git "$repo" bundle create -q "$out/head.bundle.tmp" main
+	chmod 0644 "$out/head.bundle.tmp"
+	mv -f "$out/head.bundle.tmp" "$out/head.bundle"
+	put_line "$out/head" "$head"
+}
+
+# home-commit <site> <binary> <config> <data-dir> <home-dir> <out-dir>
+cmd_home_commit() {
+	local site=$1 bin=$2 cfg=$3 data=$4 home=$5 out=$6 repo change stamp files message
+	valid_site "$site"
+	repo=$home/repo
+	mkdir -p "$repo"
+	[[ -d $repo/.git ]] || home_git "$repo" init -q -b main
+	change=$(last_change "$data/karb.db")
+	# Another export only when the site changed, its program did, or a day
+	# passed (for anything that changes the export without an event).
+	stamp="${change%% *} $(readlink -f "$bin") $(date -u +%F)"
+	if [[ -f $home/stamp && $(cat "$home/stamp") == "$stamp" ]] &&
+		home_git "$repo" rev-parse -q --verify HEAD >/dev/null; then
+		home_bundle "$repo" "$out"
+		return 0
+	fi
+	"$bin" home export --config "$cfg" --dir "$repo" >/dev/null
+	[[ -f $repo/cell.json ]] || printf '{"format":1,"site":"%s"}\n' "$site" >"$repo/cell.json"
+	# shellcheck disable=SC2016 # the backticks are Markdown
+	[[ -f $repo/README.md ]] || printf '# %s\n\nThe definition of one site, written by `karb home export`: %s.\n' \
+		"$site" "$HOME_SENTENCE" >"$repo/README.md"
+	home_git "$repo" add -A .
+	if ! home_git "$repo" diff --cached --quiet; then
+		# Paths only: they name a type and an id.
+		files=$(home_git "$repo" diff --cached --name-status --no-renames)
+		message="$site: $(wc -l <<<"$files" | tr -d ' ') files"$'\n\n'"$(head -n 200 <<<"$files")"
+		home_git "$repo" -c user.name="karb $site" -c user.email="$site@karb.invalid" \
+			commit -q -m "$message"
+		put_line "$home/commit" "$(date -u +%FT%TZ)"
+	fi
+	home_bundle "$repo" "$out"
+	put_line "$home/change" "${change#* }"
+	put_line "$home/stamp" "$stamp"
+}
+
+# The https address of an ssh remote, for asking it without a key. Empty when
+# there is none to ask.
+home_https() {
+	local url=${1/ssh.github.com:443/github.com}
+	url=${url/ssh.github.com/github.com}
+	if [[ $url =~ ^git@([a-z0-9.-]+):([A-Za-z0-9._/-]+)$ ]]; then
+		echo "https://${BASH_REMATCH[1]}/${BASH_REMATCH[2]%.git}.git"
+	elif [[ $url =~ ^ssh://git@([a-z0-9.-]+)/([A-Za-z0-9._/-]+)$ ]]; then
+		echo "https://${BASH_REMATCH[1]}/${BASH_REMATCH[2]%.git}.git"
+	fi
+}
+
+# public | private | unchecked: whether anyone can read the repository. Only
+# a plain "not without a key" (401, 404) counts as private.
+home_visibility() {
+	local https code
+	https=$(home_https "$1")
+	[[ -n $https ]] || { echo unchecked && return; }
+	code=$("$CURL" -s -o /dev/null -m 15 -w '%{http_code}' "$https/info/refs?service=git-upload-pack" 2>/dev/null) || code=000
+	case $code in
+	200 | 301 | 302) echo public ;;
+	401 | 404) echo private ;;
+	*) echo unchecked ;;
+	esac
+}
+
+home_address_ok() {
+	[[ $1 != */ ]] || return 1
+	[[ -n $(home_https "$1") || $1 =~ ^ssh://git@[a-z0-9.-]+:[0-9]+/[A-Za-z0-9._/-]+$ ]] && return 0
+	# The tests push to a bare repository in their own folder.
+	((REQUIRE_ROOT == 0)) && [[ $1 == /* && $1 != *' '* ]]
+}
+
+HOME_FILE_MAX=$((4 * 1024 * 1024))
+HOME_BUNDLE_MAX=$((64 * 1024 * 1024))
+
+# Reads `git log --raw` lines: every file sent, except README.md, is JSON and
+# every file is within the size limit; every cell.json names this site.
+home_contents() {
+	"$KARB_PYTHON" -I -c '
+import json, os, subprocess, sys
+git, repo, cell, limit = sys.argv[1], sys.argv[2], sys.argv[3], int(sys.argv[4])
+env = dict(os.environ, GIT_NO_REPLACE_OBJECTS="1", GIT_CONFIG_NOSYSTEM="1", GIT_CONFIG_GLOBAL="/dev/null")
+# One reader for all files.
+reader = subprocess.Popen([git, "--git-dir", repo, "cat-file", "--batch"], env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE)
+def no_constant(name):
+    raise ValueError(name)
+seen = set()
+for line in sys.stdin.read().splitlines():
+    meta, path = line.split("\t", 1)
+    oid = meta.split()[3]
+    if set(oid) == {"0"} or (oid, path) in seen:
+        continue
+    seen.add((oid, path))
+    reader.stdin.write(oid.encode() + b"\n")
+    reader.stdin.flush()
+    head = reader.stdout.readline().split()
+    if len(head) != 3 or head[1] != b"blob":
+        sys.exit("unreadable object")
+    size = int(head[2])
+    if size > limit:
+        sys.exit(print("a file over the size limit: " + path))
+    body = reader.stdout.read(size + 1)[:size]
+    if len(body) != size:
+        sys.exit("unreadable object")
+    if path == "cell.json" and body != cell.encode() + b"\n":
+        sys.exit(print("cell.json does not name this site"))
+    if path != "README.md":
+        try:
+            json.loads(body.decode("utf-8"), parse_constant=no_constant)
+        except (ValueError, RecursionError):
+            sys.exit(print("a file that is not JSON: " + path))
+' "$GIT" "$1" "$2" "$HOME_FILE_MAX"
+}
+
+# home-push <site> <in-dir> <state-dir> <credentials-dir>
+#
+# Git never runs in the site's repository: the commits arrive as one bundle and
+# are checked and sent from a bare repository made here.
+cmd_home_push() {
+	local site=$1 bundle=$2/head.bundle state=$3 creds=$4 url word head seen probe theirs
+	local bad paths changes range remote_head owner cell allow
+	valid_site "$site"
+	url=$(head -n 1 "$creds/remote")
+	word=$(sed -n 2p "$creds/remote")
+	cell="{\"format\":1,\"site\":\"$site\"}"
+	mkdir -p "$state"
+	refuse() {
+		put_line "$state/problem" "$1"
+		die "home push $site: $1"
+	}
+	home_address_ok "$url" || refuse "the remote is not an ssh address"
+	[[ -e $bundle || -L $bundle ]] || return 0
+	[[ -f $bundle && ! -L $bundle ]] || refuse "the bundle is not a plain file"
+	(($(wc -c <"$bundle") <= HOME_BUNDLE_MAX)) || refuse "the bundle is over the size limit"
+	seen=$(home_visibility "$url")
+	put_line "$state/visibility" "$seen"
+	[[ $seen != public ]] || refuse "the repository is public: anyone can read it. Make it private"
+	# No answer is no permission. For a server that cannot be asked, the
+	# operator says so at init; GitHub can always be asked.
+	[[ $seen == private || ($word == unchecked && $url != *github.com*) ]] ||
+		refuse "could not check that the repository is private"
+	export GIT_SSH_COMMAND="ssh -i $creds/key -o IdentitiesOnly=yes -o BatchMode=yes -o ConnectTimeout=20 -o StrictHostKeyChecking=yes -o UserKnownHostsFile=$creds/known_hosts"
+	probe=$state/probe.git theirs=$state/theirs.git
+	rm -rf "$probe" "$theirs"
+	home_git "$state" init -q --bare "$probe"
+	home_git "$state" init -q --bare "$theirs"
+	allow=(-c protocol.allow=never -c protocol.ssh.allow=always)
+	((REQUIRE_ROOT != 0)) || allow+=(-c protocol.file.allow=always)
+
+	head=$(home_git "$probe" "${allow[@]}" bundle unbundle "$bundle" | awk '$2 == "refs/heads/main" { print $1 }') ||
+		refuse "the bundle could not be read"
+	[[ -n $head ]] || refuse "the bundle has no main branch"
+	home_git "$probe" fsck --strict --no-dangling >/dev/null 2>&1 || refuse "the commits are not well formed"
+	owner=$(home_git "$probe" cat-file blob "$head:cell.json" 2>/dev/null) || owner=''
+	[[ $owner == "$cell" ]] || refuse "cell.json does not name this site"
+
+	remote_head=$(home_git "$theirs" "${allow[@]}" ls-remote "$url" refs/heads/main) || refuse "the remote did not answer"
+	remote_head=${remote_head%%$'\t'*}
+	if [[ -z $remote_head ]]; then
+		[[ -z $(home_git "$theirs" "${allow[@]}" ls-remote "$url") ]] || refuse "the remote is not empty and has no main branch: it is not this site's"
+	else
+		home_git "$theirs" "${allow[@]}" fetch -q --depth 1 "$url" refs/heads/main || refuse "the remote did not answer"
+		owner=$(home_git "$theirs" cat-file blob FETCH_HEAD:cell.json 2>/dev/null) || owner=''
+		[[ $owner == "$cell" ]] || refuse "the remote belongs to another site, or to no site"
+	fi
+	if [[ $remote_head != "$head" ]]; then
+		if [[ -n $remote_head ]]; then
+			home_git "$probe" merge-base --is-ancestor "$remote_head" "$head" 2>/dev/null ||
+				refuse "the repository has commits this site does not have; nothing was sent"
+		fi
+		# Every commit to be sent: no merge, and each path, mode and file.
+		range=${remote_head:+$remote_head..}$head
+		bad=$(home_git "$probe" rev-list --min-parents=2 "$range") || refuse "the commits could not be read"
+		[[ -z $bad ]] || refuse "a merge commit: the export never makes one"
+		changes=$(home_git "$probe" log --format= --raw --no-abbrev --no-renames --root \
+			--ignore-submodules=none "$range") || refuse "the commits could not be read"
+		paths=$(cut -f 2- <<<"$changes")
+		bad=$(grep -v '^$' <<<"$paths" | grep -Ev "$HOME_PATHS" || true)
+		[[ -z $bad ]] || refuse "a file outside the export's layout: ${bad%%$'\n'*}"
+		bad=$(awk 'NF && $2 != "100644" && $2 != "000000"' <<<"$changes")
+		[[ -z $bad ]] || refuse "a file that is not a plain file"
+		bad=$(grep -v '^$' <<<"$changes" | home_contents "$probe" "$cell") || refuse "the files could not be read"
+		[[ -z $bad ]] || refuse "${bad%%$'\n'*}"
+		home_git "$probe" "${allow[@]}" push -q "$url" "$head:refs/heads/main" ||
+			refuse "the push failed; it is tried again"
+		put_line "$state/pushed" "$(date -u +%FT%TZ)"
+	fi
+	rm -f "$state/problem"
+}
+
+# A line a unit wrote. The unit's user owns the file, so a link is not
+# followed and odd characters are dropped.
+home_line() {
+	[[ -f $1 && ! -L $1 ]] || return 0
+	head -n 1 "$1" | tr -cd 'A-Za-z0-9 .,:;_/-' | head -c 200
+}
+
+# The timers follow the site: `suspend` stops them and `resume` starts the ones
+# `home init` turned on. $KARB_ETC/<site>.home/off is `home off`; the address
+# on file is what turns the push on.
+home_timers_stop() {
+	[[ -d $(home_etc "$1") ]] || return 0
+	"$SYSTEMCTL" disable --now "karb-home-commit@$1.timer" "karb-home-push@$1.timer" || say "$1: the home timers did not stop"
+}
+
+home_timers_start() {
+	local etc
+	etc=$(home_etc "$1")
+	[[ -d $etc && ! -f $etc/off ]] || return 0
+	"$SYSTEMCTL" enable --now "karb-home-commit@$1.timer" || say "$1: the home commit timer did not start"
+	[[ ! -f $etc/remote ]] || "$SYSTEMCTL" enable --now "karb-home-push@$1.timer" || say "$1: the home push timer did not start"
+}
+
+# A suspended (or removed) site's unit is disabled.
+site_disabled() { ! "$SYSTEMCTL" is-enabled --quiet "karb@$1.service" 2>/dev/null; }
+
+cmd_home_off() {
+	local site=$1 etc
+	lookup "$site" >/dev/null
+	etc=$(home_etc "$site")
+	[[ -d $etc ]] || die "$site has no home repository"
+	"$SYSTEMCTL" disable --now "karb-home-commit@$site.timer" "karb-home-push@$site.timer" ||
+		die "$site: the home timers did not stop"
+	touch "$etc/off"
+	"$SYSTEMCTL" stop "karb-home-push@$site.service" || true
+	say "$site: home repository off: no more commits or pushes. Commits made so far stay in $KARB_STATE/karb-home/$site/repo."
+	say "the deploy key stays in $etc/key; to end its access, delete the deploy key from the repository (\`home init\` turns it on again)"
+}
+
+# One line per site, for every site on the host or the one named.
+cmd_home_status() {
+	local list site
+	if (($#)); then
+		home_status_line "$1"
+		return
+	fi
+	list=$(sites)
+	for site in $list; do
+		# In a subshell: one site that cannot be read does not hide the rest.
+		(home_status_line "$site") || echo "$site: status not readable"
+	done
+}
+
+home_status_line() {
+	local site=$1 etc home push url='' out seen problem change commit pushed
+	lookup "$site" >/dev/null
+	etc=$(home_etc "$site")
+	[[ -d $etc ]] || { echo "$site: no home repository (karb-ctl home init $site)" && return; }
+	home=$KARB_STATE/karb-home/$site
+	push=$KARB_STATE/karb-home-push/$site
+	change=$(home_line "$home/change")
+	commit=$(home_line "$home/commit")
+	pushed=$(home_line "$push/pushed")
+	if [[ -f $etc/off ]]; then
+		echo "$site: switched off (home off), last commit ${commit:-never}; the repository stays on this host"
+		return
+	fi
+	out="$site: last change ${change:--}, last commit ${commit:-never}"
+	! site_disabled "$site" || out="$out, suspended: timers stopped"
+	[[ ! -f $etc/remote ]] || url=$(head -n 1 "$etc/remote")
+	if [[ -z $url ]]; then
+		echo "$out, no remote: commits stay on this host"
+		return
+	fi
+	seen=$(home_visibility "$url")
+	case $seen in
+	public) seen="PUBLIC: nothing is sent" ;;
+	unchecked)
+		if [[ $(sed -n 2p "$etc/remote") == unchecked ]]; then
+			seen="private: not checked, on the operator's word"
+		else
+			seen="could not check: nothing is sent"
+		fi
+		;;
+	esac
+	out="$out, last push ${pushed:-never} -> $url ($seen)"
+	problem=$(home_line "$push/problem")
+	echo "$out${problem:+, NOT SENT: $problem}"
+}
+
+# On a host with home units installed, an upgrade brings the staged ones in.
+refresh_home_units() {
+	local u
+	[[ -f $SYSTEMD_DIR/karb-home-commit@.service ]] || return 0
+	for u in $HOME_UNITS; do
+		[[ -f $KARB_LIB/units/$u ]] || return 0
+	done
+	install_home_units
+}
+
+# Installs the home units staged beside the others.
+install_home_units() {
+	local u changed=''
+	for u in $HOME_UNITS; do
+		[[ -f $KARB_LIB/units/$u ]] || die "$KARB_LIB/units/$u is missing: copy the home units there first"
+		cmp -s "$KARB_LIB/units/$u" "$SYSTEMD_DIR/$u" || changed=1
+	done
+	[[ -n $changed ]] || return 0
+	mkdir -p "$SYSTEMD_DIR"
+	for u in $HOME_UNITS; do
+		cp "$KARB_LIB/units/$u" "$SYSTEMD_DIR/$u.tmp"
+		chmod 0644 "$SYSTEMD_DIR/$u.tmp"
+		mv "$SYSTEMD_DIR/$u.tmp" "$SYSTEMD_DIR/$u"
+	done
+	"$SYSTEMCTL" daemon-reload
+}
+
+cmd_home_init() {
+	local site=$1 url=${2:-} word=${3:-} etc other
+	lookup "$site" >/dev/null
+	[[ -n $(current_version "$site") ]] || die "$site is not provisioned"
+	"$(site_link "$site")" home export --help >/dev/null 2>&1 ||
+		die "$site runs a version without \`home export\`: upgrade it first"
+	command -v "$GIT" >/dev/null || die "git is not installed"
+	etc=$(home_etc "$site")
+	if [[ -n $url ]]; then
+		home_address_ok "$url" || die "not an ssh address (git@host:owner/repo or ssh://git@host/path, no trailing slash): $url"
+		[[ -n $word || -n $(home_https "$url") ]] ||
+			die "$url cannot be asked whether it is private; add --unchecked if you have made sure it is"
+		for other in "$KARB_ETC"/*.home/remote; do
+			[[ -f $other && $other != "$etc/remote" ]] || continue
+			[[ $(head -n 1 "$other") != "$url" ]] || die "that repository is already $(basename "$(dirname "$other")" .home)'s: one repository per site"
+		done
+	fi
+	install_home_units
+	ensure_key_dirs "$site"
+	mkdir -p "$etc"
+	chmod 0700 "$etc"
+	[[ -f $etc/key ]] || "$SSH_KEYGEN" -q -t ed25519 -N '' -C "karb-home-$site" -f "$etc/key"
+	chmod 0600 "$etc/key"
+	if [[ ! -f $etc/known_hosts ]]; then
+		cp "$KARB_LIB/units/karb-home-known-hosts" "$etc/known_hosts" 2>/dev/null || : >"$etc/known_hosts"
+	fi
+	rm -f "$etc/off"
+	if [[ -n $url ]]; then
+		put_line "$etc/remote" "$url${word:+$'\n'$word}"
+	elif [[ -f $etc/remote ]]; then
+		"$SYSTEMCTL" disable --now "karb-home-push@$site.timer"
+		rm -f "$etc/remote"
+		say "the push is off and the address forgotten; the deploy key stays in $etc/key: delete it from the repository to end its access"
+	fi
+	if site_disabled "$site"; then
+		say "$site is suspended: \`karb-ctl resume $site\` starts the home timers"
+	else
+		home_timers_start "$site"
+	fi
+	if [[ -n $url ]]; then
+		[[ $url == *github.com* ]] || say "add the host key of this remote to $etc/known_hosts"
+	fi
+	say "$site: $HOME_SENTENCE. Database backups stay separate (karb-backup@)."
+	if [[ -f $etc/remote ]]; then
+		say "add this public key to the repository as a deploy key with write access:"
+		cat "$etc/key.pub"
+	else
+		say "no remote: commits stay on this host (home init $site --remote <address>)"
+	fi
+}
+
+cmd_home() {
+	case ${1:-} in
+	init)
+		if (($# == 2)); then
+			cmd_home_init "$2"
+		elif [[ $# -eq 4 && $3 == --remote ]]; then
+			cmd_home_init "$2" "$4"
+		elif [[ $# -eq 5 && $3 == --remote && $5 == --unchecked ]]; then
+			cmd_home_init "$2" "$4" unchecked
+		else
+			usage
+		fi
+		;;
+	off) (($# == 2)) || usage; cmd_home_off "$2" ;;
+	status) (($# <= 2)) || usage; shift; cmd_home_status "$@" ;;
+	*) usage ;;
+	esac
+}
+
 cmd_status() {
-	local list site hp host port json=0 objs='' unit ver ready nb cs
+	local list site hp host port json=0 objs='' obj unit ver ready nb cs closed
 	if [[ ${1:-} == --json ]]; then
 		json=1
 		shift
 		command -v jq >/dev/null || die "status --json needs jq (not installed)"
 	fi
 	if (($#)); then list=$1; else list=$(sites); fi
+	if ((json)); then
+		local units=() show='' usage du_until=$((SECONDS + DU_BUDGET))
+		for site in $list; do units+=("karb@$site.service"); done
+		if ((${#units[@]})); then show=$("$SYSTEMCTL" show -p "$USAGE_PROPS" -- "${units[@]}" 2>/dev/null || true); fi
+	fi
 	((json)) || printf '%-14s %-24s %-10s %-22s %-6s %-28s %s\n' SITE HOST UNIT VERSION READY "NEWEST BACKUP" "CHECKED SINCE"
 	for site in $list; do
 		hp=$(lookup "$site")
@@ -774,17 +1373,27 @@ cmd_status() {
 		ready=$(ready_code "$port")
 		nb=$(newest_backup "$site")
 		cs=$(checked_since "$(backup_dir "$site")")
+		closed=''
+		if [[ -e $(maintenance_file "$site") || -L $(maintenance_file "$site") ]]; then closed=1; fi
 		if ((json)); then
-			objs+=$(jq -nc --arg site "$site" --arg domain "$host" --arg unit "$unit" \
+			usage=$(site_usage "$site" "$show") || usage='{}'
+			obj=$(jq -nc --argjson usage "$usage" --arg site "$site" --arg domain "$host" --arg unit "$unit" \
 				--arg version "$(base "$ver")" --arg code "$ready" --arg nb "$(base "$nb")" --arg cs "$cs" \
+				--argjson care "$(care_json "$site")" \
 				'{site: $site, domain: $domain, unit: $unit,
 				  version: (if $version == "-" then null else $version end),
 				  ready: ($code == "200"),
 				  newest_backup: (if $nb == "-" then null else $nb end),
-				  checked_since: (if $cs == "" then null else $cs end)}')
-			objs+=$'\n'
+				  checked_since: (if $cs == "" then null else $cs end),
+				  care: $care}
+				+ (if $usage == {} then {} else {usage: $usage} end)')
+			if [[ -n $closed ]]; then obj=$(jq -c '. + {maintenance: true}' <<<"$obj"); fi
+			objs+=$obj$'\n'
 		else
 			printf '%-14s %-24s %-10s %-22s %-6s %-28s %s\n' "$site" "$host" "$unit" "$(base "$ver")" "$ready" "$(base "$nb")" "${cs:-none yet}"
+			if [[ -n $closed ]]; then
+				echo "  MAINTENANCE: $site is CLOSED to visitors ($(maintenance_file "$site")). With no upgrade running, restart karb@$site to open it (an unfinished upgrade is undone)."
+			fi
 		fi
 	done
 	if ((json)); then printf '%s' "$objs" | jq -s .; fi
@@ -793,6 +1402,7 @@ cmd_status() {
 cmd_provision() {
 	local site=$1 bin=$2 label=${3:-} hp host port version
 	hp=$(lookup "$site")
+	no_pending_job "$site"
 	host=${hp% *} port=${hp#* }
 	[[ -z $(current_version "$site") ]] || die "$site is already provisioned; use upgrade"
 	if [[ -n $TRAEFIK_DYNAMIC ]] && ! route_is_ours "$site"; then
@@ -821,6 +1431,7 @@ cmd_provision() {
 cmd_upgrade() {
 	local site=$1 bin=$2 label=${3:-} hp port prev next pre
 	hp=$(lookup "$site")
+	no_pending_job "$site"
 	port=${hp#* }
 	prev=$(current_version "$site")
 	[[ -n $prev ]] || die "$site is not provisioned; use provision"
@@ -831,6 +1442,7 @@ cmd_upgrade() {
 	fi
 	ensure_key_dirs "$site"
 	install_units "$site"
+	refresh_home_units
 	# Stopped before the backup, so the backup is exactly the database the
 	# old binary left: a rollback loses no write.
 	"$SYSTEMCTL" stop "karb@$site.service"
@@ -862,6 +1474,299 @@ cmd_upgrade() {
 	die "upgrade failed AND the rollback is not ready: look at journalctl -u karb@$site now"
 }
 
+# --- the unattended upgrade ------------------------------------------------
+
+E_BACK=20
+E_STUCK=21
+E_REFUSED=22
+# How many times (READY_INTERVAL apart) to look for a running backup to end.
+BACKUP_WAIT=${BACKUP_WAIT:-1800}
+
+refuse() { echo "karb-ctl: refused: $*" >&2; exit "$E_REFUSED"; }
+
+vnum() {
+	[[ $1 =~ ^v([0-9]{1,4})\.([0-9]{1,4})\.([0-9]{1,4})$ ]] || return 1
+	echo $((10#${BASH_REMATCH[1]} * 100000000 + 10#${BASH_REMATCH[2]} * 10000 + 10#${BASH_REMATCH[3]}))
+}
+
+# `systemctl start` of a backup already running joins it, and its copy may be
+# from before the site stopped: so wait for it to end first.
+wait_backup_idle() {
+	local i state
+	for ((i = 0; i < BACKUP_WAIT; i++)); do
+		state=$("$SYSTEMCTL" is-active "karb-backup@$1.service" 2>/dev/null || true)
+		case $state in
+		active | activating | deactivating | reloading) sleep "$READY_INTERVAL" ;;
+		*) return 0 ;;
+		esac
+	done
+	return 1
+}
+
+# Suspended: the paused route is in place, or the unit is disabled.
+is_suspended() {
+	if [[ -n $TRAEFIK_DYNAMIC ]] && grep -qs "karb-$1-paused" "$(route_file "$1")"; then return 0; fi
+	[[ $("$SYSTEMCTL" is-enabled "karb@$1.service" 2>/dev/null || true) == disabled ]]
+}
+
+# Whether installing the staged unit files would change the installed ones.
+units_differ() {
+	local u
+	for u in $UNITS; do
+		[[ -f $KARB_LIB/units/$u ]] || continue
+		cmp -s "$KARB_LIB/units/$u" "$SYSTEMD_DIR/$u" || return 0
+	done
+	return 1
+}
+
+write_job() { # write_job <site> <phase> <prev> <next> <backup>
+	local f
+	f=$(job_file "$1")
+	printf '%s\n' "${@:2}" >"$f.tmp" && mv -f "$f.tmp" "$f" && sync
+}
+
+# Sets phase, prev, next and pre (the caller's locals) from the job file.
+read_job() {
+	{
+		read -r phase && read -r prev && read -r next
+		read -r pre || pre=''
+	} <"$(job_file "$1")"
+}
+
+# The new version passed: recorded so that `rollback` works, job closed.
+job_done() { # job_done <site> <prev> <next> <backup>
+	printf '%s\n%s\n%s\n' "$2" "$4" "$3" >"$(previous_file "$1")"
+	sync
+	rm -f "$(job_file "$1")"
+}
+
+# Whether the killed run had passed its smoke test, or the site was opened by
+# hand: visitors may have written to the new version, so it stays.
+was_opened() { # was_opened <site> <phase> <next>
+	[[ $2 == opened ]] || { [[ $2 == switched && $(current_version "$1") == "$3" ]] && ! is_closed "$1"; }
+}
+
+# Closes the site with a new one-time value, readable by root and the site's
+# user only. The site must be stopped: its user could not swap the file.
+close_site() {
+	local dir f tmp
+	dir=$(data_dir "$1")
+	f=$(maintenance_file "$1")
+	SMOKE_PASS=$(head -c 32 /dev/urandom | od -An -tx1 | tr -d ' \n') || return 1
+	[[ ${#SMOKE_PASS} -eq 64 && ! -d $f ]] || return 1
+	tmp=$(mktemp "$dir/.maintenance.XXXXXX") || return 1
+	if chmod 0600 "$tmp" && chown_like "$dir" "$tmp" && printf '%s\n' "$SMOKE_PASS" >"$tmp" &&
+		mv -f "$tmp" "$f" && sync; then return 0; fi
+	rm -f "$tmp"
+	return 1
+}
+
+# Whether the installed units recover an interrupted upgrade before a start.
+recovers_before_start() {
+	grep -qsx 'Wants=karb-recover@%i.service' "$SYSTEMD_DIR/karb@.service" &&
+		grep -qsx 'After=karb-recover@%i.service' "$SYSTEMD_DIR/karb@.service" &&
+		grep -qsx 'ExecStart=/usr/local/sbin/karb-ctl upgrade-recover %i --pre-start' "$SYSTEMD_DIR/karb-recover@.service"
+}
+
+# Whether the running program turns a visitor away.
+turns_visitors_away() { # turns_visitors_away <host> <port>
+	local head
+	head=$("$CURL" -s -D - -o /dev/null -m 10 -H "Host: $1" -H "X-Forwarded-Proto: https" "http://127.0.0.1:$2/") || return 1
+	grep -qix "$PASS_HEADER: on" <<<"${head//$'\r'/}"
+}
+
+# The database and program from before the switch. The site must not be
+# running the new program; it has been closed since the backup.
+restore_previous() { # restore_previous <site> <prev> <next> <backup>
+	[[ -x $2 && -f $4 ]] || return 1
+	(put_database "$1" "$4") || return 1
+	point "$1" "$2" || return 1
+	write_job "$1" restored "$2" "$3" "$4"
+}
+
+# Takes an unfinished job back to the previous version and opens the site. The
+# database is put back only while the symlink still names the new version:
+# past that point the previous one may have taken writes. Returns $E_BACK, or
+# $E_STUCK with the job file kept and, if not restored, the site closed.
+take_back() {
+	local site=$1 phase prev next pre hp port
+	hp=$(lookup "$site")
+	port=${hp#* }
+	read_job "$site" || return "$E_STUCK"
+	if [[ $(current_version "$site") == "$next" && $next != "$prev" ]]; then
+		say "$site: taking back $(basename "$next"): $(basename "$prev") and $pre"
+		write_job "$site" rollback "$prev" "$next" "$pre" || return "$E_STUCK"
+		"$SYSTEMCTL" stop "karb@$site.service" || return "$E_STUCK"
+		restore_previous "$site" "$prev" "$next" "$pre" || return "$E_STUCK"
+	fi
+	rm -f "$(maintenance_file "$site")" || return "$E_STUCK"
+	if is_suspended "$site"; then
+		say "$site is suspended: left stopped on $(basename "$prev")"
+	else
+		"$SYSTEMCTL" start "karb@$site.service" || true
+		wait_ready "$port" || return "$E_STUCK"
+		say "$site runs $(basename "$prev")"
+	fi
+	rm -f "$(job_file "$site")"
+	return "$E_BACK"
+}
+
+# Takes back and ends the run.
+job_fail() {
+	local rc=0
+	take_back "$1" || rc=$?
+	if ((rc == E_BACK)); then
+		say "$1 was NOT upgraded: it is as before"
+	else
+		say "ROLLBACK FAILED on $1: look at journalctl -u karb@$1 now"
+	fi
+	exit "$rc"
+}
+
+# A run that was killed: taken back, unless the new version had already been
+# let in. Returns 0 (it stays on the new version), $E_BACK or $E_STUCK.
+recover_job() {
+	local site=$1 phase prev next pre hp port
+	hp=$(lookup "$site")
+	port=${hp#* }
+	read_job "$site" || return "$E_STUCK"
+	say "$site: an upgrade to $(basename "$next") did not finish (stopped at: $phase)"
+	if was_opened "$site" "$phase" "$next"; then
+		rm -f "$(maintenance_file "$site")"
+		if ! is_suspended "$site"; then
+			"$SYSTEMCTL" start "karb@$site.service" || true
+			wait_ready "$port" || return "$E_STUCK"
+		fi
+		job_done "$site" "$prev" "$next" "$pre"
+		say "$site: it had passed and was open; it stays on $(basename "$next")"
+		return 0
+	fi
+	take_back "$site"
+}
+
+# Takes the site's upgrade lock; the rest are flock's options.
+lock_upgrade() {
+	command -v flock >/dev/null || return 0
+	mkdir -p "$KARB_LIB/sites"
+	exec 8>"$(upgrade_lock "$1")"
+	flock "${@:2}" 8
+}
+
+# Run by karb-recover@<site> before each start of karb@<site>. It must not wait
+# for a lock or call systemctl: the script that holds the lock may be the one
+# starting the site, and systemd holds that start until this returns.
+# A free lock with a job or a maintenance file means the script is gone (a
+# power cut): an upgrade that had not opened the site is undone here, before
+# the program starts.
+recover_before_start() {
+	local site=$1 phase='' prev='' next='' pre=''
+	valid_site "$site"
+	[[ -e $(job_file "$site") ]] || is_closed "$site" || return 0
+	lookup "$site" >/dev/null
+	lock_upgrade "$site" -n || return 0
+	if [[ -e $(job_file "$site") ]]; then
+		read_job "$site" || die "unreadable $(job_file "$site"); $site stays closed"
+		if was_opened "$site" "$phase" "$next"; then
+			job_done "$site" "$prev" "$next" "$pre"
+		else
+			if [[ $(current_version "$site") == "$next" && $next != "$prev" ]]; then
+				say "$site: interrupted upgrade: back to $(basename "$prev") and $pre"
+				restore_previous "$site" "$prev" "$next" "$pre" ||
+					die "$(job_file "$site") could not be undone; $site stays closed"
+			fi
+			rm -f "$(job_file "$site")"
+		fi
+	fi
+	rm -f "$(maintenance_file "$site")"
+	say "$site: maintenance ended"
+}
+
+cmd_upgrade_recover() {
+	local site=$1 rc=0
+	if [[ ${2:-} == --pre-start ]]; then
+		recover_before_start "$site"
+		return
+	fi
+	[[ $# -eq 1 ]] || usage
+	lookup "$site" >/dev/null || exit "$E_REFUSED"
+	lock_upgrade "$site" -w 60 || refuse "another run holds $(upgrade_lock "$site")"
+	if [[ ! -e $(job_file "$site") ]]; then
+		say "$site has no unfinished upgrade"
+		return
+	fi
+	recover_job "$site" || rc=$?
+	exit "$rc"
+}
+
+cmd_upgrade_release() {
+	local site=$1 v=$2 hp host port prev cur cur_v suffix next pre rc=0
+	vnum "$v" >/dev/null || refuse "the version is vX.Y.Z, not '$v'"
+	hp=$(lookup "$site") || exit "$E_REFUSED"
+	host=${hp% *} port=${hp#* }
+	lock_upgrade "$site" -w 60 || refuse "another run holds $(upgrade_lock "$site")"
+	if [[ -e $(job_file "$site") ]]; then
+		recover_job "$site" || rc=$?
+		((rc == 0 || rc == E_BACK)) || exit "$rc"
+	fi
+	prev=$(current_version "$site")
+	[[ -n $prev ]] || refuse "$site is not provisioned"
+	cur=${prev##*/}
+	[[ $cur =~ ^karb-(v[0-9]{1,4}\.[0-9]{1,4}\.[0-9]{1,4})(-f\.[a-z0-9][a-z0-9.]{0,63})?$ ]] ||
+		refuse "$site runs '$cur', not a vX.Y.Z release"
+	cur_v=${BASH_REMATCH[1]} suffix=${BASH_REMATCH[2]}
+	(($(vnum "$v") >= $(vnum "$cur_v"))) || refuse "$v is older than the running $cur_v (going back is karb-ctl rollback)"
+	next=$KARB_LIB/versions/karb-$v$suffix
+	[[ -f $next && -x $next ]] ||
+		refuse "no release $v with the feature set of $site is installed (wanted $next)"
+	! is_suspended "$site" || refuse "$site is suspended; it is not upgraded"
+	[[ $("$SYSTEMCTL" is-active "karb@$site.service" 2>/dev/null || true) == active ]] ||
+		refuse "$site is not running; it is not started by an upgrade"
+	if [[ $next == "$prev" ]]; then
+		(cmd_smoke "$site" "$v") || refuse "$site already runs $cur, and its smoke test fails"
+		say "$site already runs $cur"
+		return
+	fi
+	# The header's name is in every binary that has the mode.
+	LC_ALL=C grep -qaF "$PASS_HEADER" "$next" ||
+		refuse "$v has no maintenance mode: visitors could write before it is checked (karb-ctl upgrade, by a person)"
+	! units_differ ||
+		refuse "the unit files in $KARB_LIB/units differ from the installed ones: a person must install them (karb-ctl upgrade)"
+	recovers_before_start ||
+		refuse "the installed units do not recover before a start: a person must install the units (karb-ctl upgrade)"
+	ensure_key_dirs "$site"
+	wait_backup_idle "$site" || refuse "a backup of $site is still running"
+
+	# From here a killed run leaves the job file, and any exit that is not one
+	# of the three end states counts as stuck.
+	trap 'rc=$?; case $rc in 0 | '"$E_BACK | $E_STUCK"') ;; *) exit '"$E_STUCK"' ;; esac' EXIT
+	write_job "$site" backup "$prev" "$next" ''
+	"$SYSTEMCTL" stop "karb@$site.service" || job_fail "$site"
+	wait_backup_idle "$site" || job_fail "$site"
+	say "backup before upgrade"
+	# Anything but 0 (the database-only backup too) stops the upgrade.
+	rc=0
+	pre=$(take_backup "$site") || rc=1
+	if ((rc != 0)) || [[ ! -f $(files_of "$pre") ]]; then
+		say "no complete backup (database and files), no upgrade"
+		job_fail "$site"
+	fi
+	close_site "$site" || job_fail "$site"
+	write_job "$site" switched "$prev" "$next" "$pre" || job_fail "$site"
+	say "$site: $cur -> ${next##*/}, closed to visitors while it is checked"
+	point "$site" "$next" || job_fail "$site"
+	"$SYSTEMCTL" start "karb@$site.service" || true
+	if wait_ready "$port" && turns_visitors_away "$host" "$port" && (cmd_smoke "$site" "$v"); then
+		# Recorded before the site opens: from then on it is never taken back
+		# by a recovery.
+		write_job "$site" opened "$prev" "$next" "$pre" || job_fail "$site"
+		rm -f "$(maintenance_file "$site")" || job_fail "$site"
+		job_done "$site" "$prev" "$next" "$pre"
+		say "$site upgraded to ${next##*/}; pre-upgrade backup $pre"
+		return
+	fi
+	job_fail "$site"
+}
+
 cmd_backup() {
 	lookup "$1" >/dev/null
 	take_backup "$1" || exit "$?"
@@ -885,6 +1790,7 @@ stop_mid_restore() {
 cmd_restore() {
 	local site=$1 file=$2 damaged=${3:-} hp port dir files='' stage='' sums='' stamp rc=0
 	hp=$(lookup "$site")
+	no_pending_job "$site"
 	port=${hp#* }
 	[[ -z $damaged || $damaged == --damaged ]] || usage
 	[[ -f $file ]] || die "no backup at $file"
@@ -945,17 +1851,26 @@ cmd_restore() {
 	if [[ -z $files ]]; then
 		say "this backup has no files archive: storage, engine, themes and apps were NOT restored and are as they were"
 	fi
+	# The day this site's backup was last proven by putting it back.
+	if ! { mkdir -p "$KARB_STATE/karb-care/$site" && date -u +%Y-%m-%dT%H:%M:%SZ >"$KARB_STATE/karb-care/$site/restored"; }; then
+		say "WARNING: the date of this restore could not be written"
+	fi
 	say "$site restored from $file; check it with: karb-ctl exec $site -- audit verify --config $KARB_ETC/$site.toml"
 }
 
 cmd_remove() {
 	local site=$1 f
 	lookup "$site" >/dev/null
+	no_pending_job "$site"
 	"$SYSTEMCTL" disable --now "karb-backup@$site.timer" || true
+	# Marked off: a site provisioned again under this name starts no timer by itself.
+	if [[ -d $(home_etc "$site") ]]; then touch "$(home_etc "$site")/off"; fi
+	home_timers_stop "$site"
 	"$SYSTEMCTL" disable --now "karb@$site.service" || true
 	if [[ -n $TRAEFIK_DYNAMIC ]]; then
 		f=$(route_file "$site")
 		if route_is_ours "$site"; then rm -f "$f"; else say "leaving $f alone: it was not written by karb-ctl"; fi
+		if old_route_is_ours "$site"; then rm -f "$(old_route_file "$site")"; fi
 	fi
 	rm -f "$(site_link "$site")"
 	say "$site stopped and unrouted. Kept: $(data_dir "$site"), $(backup_dir "$site"), $KARB_ETC/$site.toml, $(key_dir "$site")"
@@ -986,7 +1901,9 @@ cmd_smoke() {
 		[[ $got == "karb ${want#v}" ]] || die "smoke: $site reports '$got', expected 'karb ${want#v}'"
 	fi
 	run_as_site "$site" health --config "$cfg" --ready >/dev/null || die "smoke: $site is not ready"
-	"$CURL" -fsS -o /dev/null -m 10 -H "Host: $host" -H "X-Forwarded-Proto: https" "http://127.0.0.1:$port/" ||
+	# -K -: the one-time value of a closed site goes by stdin, not argv.
+	{ [[ -z $SMOKE_PASS ]] || printf 'header = "%s: %s"\n' "$PASS_HEADER" "$SMOKE_PASS"; } |
+		"$CURL" -K - -fsS -o /dev/null -m 10 -H "Host: $host" -H "X-Forwarded-Proto: https" "http://127.0.0.1:$port/" ||
 		die "smoke: $site's home page failed"
 	run_as_site "$site" audit verify --config "$cfg" || die "smoke: $site's audit chain does not verify"
 	say "smoke: $site ok on $(basename "$(current_version "$site")")"
@@ -997,6 +1914,7 @@ cmd_smoke() {
 cmd_rollback() {
 	local site=$1 hp port f prev pre next cur
 	hp=$(lookup "$site")
+	no_pending_job "$site"
 	port=${hp#* }
 	f=$(previous_file "$site")
 	[[ -f $f ]] || die "$site has no upgrade to roll back"
@@ -1045,9 +1963,11 @@ cmd_suspend() {
 		paused_route "$site" "$host" >"$f.tmp"
 		mv "$f.tmp" "$f"
 		say "route $f: paused page"
+		rewrite_old_route "$site" "$host" paused
 	else
 		say "TRAEFIK_DYNAMIC not set in $KARB_ETC/ctl.env: no paused route written"
 	fi
+	home_timers_stop "$site"
 	"$SYSTEMCTL" disable --now "karb@$site.service"
 	say "$site suspended. Kept: $(data_dir "$site"), $(backup_dir "$site"), $KARB_ETC/$site.toml"
 }
@@ -1065,6 +1985,7 @@ cmd_backup_off() {
 cmd_resume() {
 	local site=$1 hp host port
 	hp=$(lookup "$site")
+	no_pending_job "$site"
 	host=${hp% *} port=${hp#* }
 	[[ -n $(current_version "$site") ]] || die "$site is not provisioned"
 	"$SYSTEMCTL" enable "karb@$site.service"
@@ -1072,6 +1993,8 @@ cmd_resume() {
 	wait_ready "$port" || die "$site did not become ready on :$port; it stays paused (journalctl -u karb@$site)"
 	write_route "$site" "$host" "$port"
 	"$SYSTEMCTL" enable --now "karb-backup@$site.timer"
+	[[ -z $TRAEFIK_DYNAMIC ]] || rewrite_old_route "$site" "$host" keep
+	home_timers_start "$site"
 	say "$site resumed on $host"
 }
 
@@ -1121,19 +2044,22 @@ EOF
 
 # The steps of set-host, each failing the function on its own.
 set_host_apply() {
-	local site=$1 old=$2 new=$3 port=$4 drop=$5 f
+	local site=$1 old=$2 new=$3 port=$4 drop=$5 redirect=$6 f how=serve
+	((!redirect)) || how=redirect
 	set_inventory_host "$site" "$new" || return 1
 	set_base_url "$site" "$new" || return 1
 	if [[ -n $TRAEFIK_DYNAMIC ]]; then
 		FORCE_PRIORITY=$SET_HOST_PRIORITY write_route "$site" "$new" "$port" || return 1
 		f=$(old_route_file "$site")
-		if ((drop)); then
-			if old_route_is_ours "$site"; then rm -f "$f"; fi
-		elif old_route_is_ours "$site"; then
-			old_host_route "$site" "$old" "$new" >"$f.tmp" && mv "$f.tmp" "$f" || return 1
-			say "redirect $f: $old -> $new"
-		else
+		if ! old_route_is_ours "$site"; then
 			say "leaving $f alone: it was not written by karb-ctl"
+		elif ((drop)); then
+			rm -f "$f"
+		elif [[ $old != "$new" ]]; then
+			write_old_route "$site" "$old" "$new" "$how" "$how" || return 1
+		elif ((redirect)); then
+			old=$(old_route_field "$site" old-host)
+			[[ -z $old ]] || write_old_route "$site" "$old" "$new" redirect redirect || return 1
 		fi
 	else
 		say "TRAEFIK_DYNAMIC not set in $KARB_ETC/ctl.env: no route written"
@@ -1143,54 +2069,173 @@ set_host_apply() {
 	(cmd_smoke "$site") || return 1
 }
 
-# Moves a site from its current address to its own domain: inventory, base_url,
-# Traefik routes (the new host, plus a permanent redirect from the old one;
-# --drop-old removes that redirect instead), restart, ready, smoke. Anything
-# failing puts every file back and restarts the site on the old values.
+# Whether everything a move to `new` would leave behind is already there, and
+# the site answers. A half-done move is not.
+set_host_done() {
+	local site=$1 new=$2 port=$3 drop=$4 redirect=$5 f
+	grep -qxF "base_url = \"https://$new/\"" "$KARB_ETC/$site.toml" || return 1
+	if [[ -n $TRAEFIK_DYNAMIC ]]; then
+		grep -qF "Host(\`$new\`)" "$(route_file "$site")" 2>/dev/null || return 1
+		f=$(old_route_file "$site")
+		if [[ -e $f ]] && old_route_is_ours "$site"; then
+			((!drop)) || return 1
+			((!redirect)) || [[ $(old_route_field "$site" mode) == redirect ]] || return 1
+		fi
+	fi
+	[[ $(ready_code "$port") == 200 ]]
+}
+
+# The name (or its www.) inside a Host() rule of a route file that is not this
+# site's, however the rule is quoted or spaced and with however many names.
+routed_elsewhere() {
+	local site=$1 host=${2//./[.]} f
+	for f in "$TRAEFIK_DYNAMIC"/*.yml "$TRAEFIK_DYNAMIC"/*.yaml; do
+		[[ -f $f && $f != "$(route_file "$site")" && $f != "$(old_route_file "$site")" ]] || continue
+		if grep -qiE "Host[[:space:]]*\(([^)]*[^a-z0-9.-])?(www[.])?${host}([^a-z0-9.-][^)]*)?\)" "$f"; then return 0; fi
+	done
+	return 1
+}
+
+# A move in progress is a record of ONE site: the address it had and its own
+# files. Putting it back touches that site's inventory line and files only.
+set_host_files() {
+	echo "$KARB_ETC/$1.toml"
+	[[ -z $TRAEFIK_DYNAMIC ]] || { route_file "$1"; old_route_file "$1"; }
+}
+
+restore_move() { # site record
+	local site=$1 files
+	mapfile -t files < <(set_host_files "$site")
+	SNAP=$2
+	set_inventory_host "$site" "$(<"$2/host")"
+	snap_restore "${files[@]}"
+}
+
+# Renamed first: a kill during the removal leaves no half a record.
+drop_record() {
+	rm -rf "$1.old"
+	mv -T "$1" "$1.old"
+	rm -rf "$1.old"
+}
+
+# A set-host that was killed half way is undone before anything else touches
+# that site. A record whose site is gone from the inventory, or is on another
+# port (removed by hand and made again), is dropped.
+settle_set_host() {
+	local site=$1 pending=$KARB_LIB/set-host/$1 hp
+	[[ -d $pending ]] || return 0
+	if [[ $(awk -v s="$site" '!/^[[:space:]]*(#|$)/ && $1 == s { print $3 }' "$KARB_ETC/instances") != "$(<"$pending/port")" ]]; then
+		say "dropping what an interrupted set-host kept of $site: it is not the site in the inventory now"
+		drop_record "$pending"
+		return 0
+	fi
+	say "an earlier set-host on $site was interrupted: putting back what it found"
+	restore_move "$site" "$pending"
+	if hp=$(lookup "$site" 2>/dev/null) && [[ $("$SYSTEMCTL" is-active "karb@$site.service" 2>/dev/null || true) == active ]]; then
+		"$SYSTEMCTL" restart "karb@$site.service" || true
+		wait_ready "${hp#* }" || true
+	fi
+	drop_record "$pending"
+}
+
+# Moves a site to another address: inventory, base_url, Traefik routes, restart,
+# ready, smoke. The old address is served beside the new one until
+# --redirect-old (the same host again, once its certificate is there) sends it
+# on; --drop-old stops routing it. Anything failing puts every file back and
+# restarts the site on the old values (exit 1; 3 when it does not come ready).
+# What was there is kept under $KARB_LIB until the move ends, so a run that was
+# killed is undone by the next one before it starts.
 cmd_set_host() {
-	local site=$1 new=$2 drop=0 hp old port f
+	local site=$1 new=$2 drop=0 redirect=0 dry=0 hp old port pending
 	shift 2
 	if [[ ${1:-} == --drop-old ]]; then drop=1; shift; fi
-	(($# == 0)) || usage
+	if [[ ${1:-} == --redirect-old ]]; then redirect=1; shift; fi
+	if [[ ${1:-} == --dry-run ]]; then dry=1; shift; fi
+	(($# == 0 && drop + redirect < 2)) || usage
 	valid_host "$new" || die "not a plain lowercase DNS name (no scheme, port, path or IP; not www.): '$new'"
+	lookup "$site" >/dev/null
+	((dry)) || settle_set_host "$site"
 	hp=$(lookup "$site")
-	old=${hp% *} port=${hp#* }
+	no_pending_job "$site"
+	port=${hp#* }
+	pending=$KARB_LIB/set-host/$site
+	old=${hp% *}
 	[[ -n $(current_version "$site") ]] || die "$site is not provisioned"
 	[[ -f $KARB_ETC/$site.toml ]] || die "no config at $KARB_ETC/$site.toml"
-	if [[ $old == "$new" ]]; then
-		say "$site already uses $new: nothing to do"
-		return
+	if ((redirect)) && [[ $old != "$new" ]]; then
+		die "$new is not the address of $site: move it first"
 	fi
 	if awk -v s="$site" -v h="$new" '!/^[[:space:]]*(#|$)/ && $1 != s && ($2 == h || "www." $2 == h || $2 == "www." h) { f = 1 } END { exit !f }' "$KARB_ETC/instances"; then
 		die "$new is already used by another site in $KARB_ETC/instances"
+	fi
+	if [[ -n $TRAEFIK_DYNAMIC ]] && routed_elsewhere "$site" "$new"; then
+		die "$new is already routed by another file in $TRAEFIK_DYNAMIC"
 	fi
 	[[ $("$SYSTEMCTL" is-active "karb@$site.service" 2>/dev/null || true) == active ]] ||
 		die "$site is not running (suspended?); resume it first"
 	if [[ -n $TRAEFIK_DYNAMIC ]]; then
 		route_is_ours "$site" || die "$(route_file "$site") was not written by karb-ctl; not touching it"
 	fi
-	SNAP=$(mktemp -d)
-	local files=("$KARB_ETC/instances" "$KARB_ETC/$site.toml")
-	if [[ -n $TRAEFIK_DYNAMIC ]]; then files+=("$(route_file "$site")" "$(old_route_file "$site")"); fi
+	if [[ $old == "$new" ]] && set_host_done "$site" "$new" "$port" "$drop" "$redirect"; then
+		say "$site already uses $new: nothing to do"
+		return
+	fi
+	if ((dry)); then
+		say "$site: $old -> $new (dry run: nothing is changed)"
+		say "would write: $KARB_ETC/instances, $KARB_ETC/$site.toml (base_url)"
+		if [[ -n $TRAEFIK_DYNAMIC ]]; then
+			say "would route $new and www.$new in $(route_file "$site")"
+			if ((drop)); then
+				say "would remove $(old_route_file "$site")"
+			elif ((redirect)); then
+				say "would redirect the old address to $new in $(old_route_file "$site")"
+			else
+				say "would keep serving $old and www.$old in $(old_route_file "$site")"
+			fi
+		else
+			say "TRAEFIK_DYNAMIC not set: no route would be written"
+		fi
+		say "would restart karb@$site.service, then check that it is ready"
+		print_dns_checklist "$new"
+		return
+	fi
+	mkdir -p "$KARB_LIB/set-host"
+	chmod 0700 "$KARB_LIB/set-host"
+	SNAP=$pending.new
+	rm -rf "$SNAP"
+	mkdir -m 0700 "$SNAP"
+	echo "$old" >"$SNAP/host"
+	echo "$port" >"$SNAP/port"
+	local files
+	mapfile -t files < <(set_host_files "$site")
 	snap_files "${files[@]}"
+	mv -T "$SNAP" "$pending"
+	SNAP=$pending
 	say "$site: $old -> $new"
-	if set_host_apply "$site" "$old" "$new" "$port" "$drop"; then
-		rm -rf "$SNAP"
+	if set_host_apply "$site" "$old" "$new" "$port" "$drop" "$redirect"; then
+		drop_record "$pending"
 		say "$site now answers on $new (https://$new/)"
 		if [[ -n $TRAEFIK_DYNAMIC ]]; then
-			if ((drop)); then say "$old is no longer routed to this site"; else say "$old redirects permanently to $new"; fi
+			if ((drop)); then
+				say "the old address is no longer routed to this site"
+			elif ((redirect)); then
+				say "the old address redirects to $new"
+			elif [[ $old != "$new" ]]; then
+				say "$old is still served; run set-host $site $new --redirect-old once https://$new/ answers"
+			fi
 		fi
 		print_dns_checklist "$new"
 		return
 	fi
 	say "set-host FAILED on $site: restoring $old"
-	snap_restore "${files[@]}"
-	rm -rf "$SNAP"
+	restore_move "$site" "$pending"
+	drop_record "$pending"
 	"$SYSTEMCTL" restart "karb@$site.service" || true
 	if wait_ready "$port"; then
 		die "set-host failed and was rolled back; $site answers on $old again (journalctl -u karb@$site)"
 	fi
-	die "set-host failed AND the rollback is not ready: look at journalctl -u karb@$site now"
+	say "set-host failed AND the rollback is not ready: look at journalctl -u karb@$site now"
+	exit 3
 }
 
 # `karb pack apply` as the site's user. The vars file (free text: business
@@ -1200,6 +2245,7 @@ cmd_set_host() {
 cmd_pack_apply() {
 	local site=$1 pack=$2 vars=${3:-} look=${4:-} sample='' colours=() extra args hp
 	hp=$(lookup "$site")
+	no_pending_job "$site"
 	[[ -n $(current_version "$site") ]] || die "$site is not provisioned"
 	[[ $vars != - ]] || vars=''
 	[[ $look != - ]] || look=''
@@ -1388,7 +2434,7 @@ cmd_hub_upgrade() {
 cmd=$1
 shift
 case $cmd in
-status | provision | upgrade | backup | backup-files | restore | remove | exec | smoke | rollback | deploy | suspend | resume | backup-off | set-host | pack-apply | pack-looks | pack-flags | hub-status | hub-upgrade) ;;
+status | provision | upgrade | upgrade-release | upgrade-recover | backup | backup-files | restore | remove | exec | smoke | rollback | deploy | suspend | resume | backup-off | set-host | pack-apply | pack-looks | pack-flags | hub-status | hub-upgrade | home | home-commit | home-push) ;;
 -h | --help | help) usage ;;
 *) usage ;;
 esac
@@ -1399,20 +2445,47 @@ if [[ $cmd == backup-files ]]; then
 	cmd_backup_files "$@"
 	exit
 fi
+# The home units' steps: unprivileged, and they change no site.
+if [[ $cmd == home-commit ]]; then
+	(($# == 6)) || usage
+	cmd_home_commit "$@"
+	exit
+fi
+if [[ $cmd == home-push ]]; then
+	(($# == 4)) || usage
+	cmd_home_push "$@"
+	exit
+fi
 
 if [[ $REQUIRE_ROOT == 1 && $(id -u) != 0 ]]; then die "run as root (sudo karb-ctl $cmd ...)"; fi
 
 # One change at a time per host (flock is util-linux; absent on macOS tests).
-if [[ $cmd != status && $cmd != exec && $cmd != smoke && $cmd != pack-apply && $cmd != pack-looks && $cmd != pack-flags && $cmd != hub-status ]] && command -v flock >/dev/null; then
+if [[ $cmd != status && $cmd != exec && $cmd != smoke && $cmd != pack-looks && $cmd != pack-flags && $cmd != hub-status && "$cmd ${1:-}" != "home status" && ! ($cmd == upgrade-recover && ${2:-} == --pre-start) ]] && command -v flock >/dev/null; then
 	shared_dirs "$KARB_LIB"
 	exec 9>"$KARB_LIB/.lock"
-	flock -n 9 || die "another karb-ctl is running"
+	if [[ $cmd == pack-apply ]]; then
+		# It writes the database and restarts the site: it waits its turn.
+		flock -w "${LOCK_WAIT:-600}" 9 || die "another karb-ctl is running"
+	elif ! flock -n 9; then
+		[[ $cmd != upgrade-release && $cmd != upgrade-recover ]] || refuse "another karb-ctl is running"
+		# set-host is asked by a job, which tells "busy" by the code.
+		if [[ $cmd == set-host ]]; then say "another karb-ctl is running" && exit 75; fi
+		die "another karb-ctl is running"
+	fi
 fi
 
+# Whatever changes a site first puts back a move of it that was cut off.
+case $cmd in
+provision | upgrade | upgrade-release | restore | remove | rollback | deploy | suspend | resume)
+	if [[ ${1:-} =~ ^[a-z][a-z0-9-]*$ ]]; then settle_set_host "$1"; fi
+	;;
+esac
 case $cmd in
 status) (($# <= 1)) || [[ $# -eq 2 && $1 == --json ]] || usage; cmd_status "$@" ;;
 provision) (($# == 2 || $# == 3)) || usage; cmd_provision "$@" ;;
 upgrade) (($# == 2 || $# == 3)) || usage; cmd_upgrade "$@" ;;
+upgrade-release) (($# == 2)) || usage; cmd_upgrade_release "$@" ;;
+upgrade-recover) (($# == 1 || $# == 2)) || usage; cmd_upgrade_recover "$@" ;;
 backup) (($# == 1)) || usage; cmd_backup "$@" ;;
 restore) (($# == 2 || $# == 3)) || usage; cmd_restore "$@" ;;
 remove) (($# == 1)) || usage; cmd_remove "$@" ;;
@@ -1423,10 +2496,11 @@ deploy) (($# == 3 || $# == 4)) || usage; cmd_deploy "$@" ;;
 suspend) (($# == 1)) || usage; cmd_suspend "$@" ;;
 resume) (($# == 1)) || usage; cmd_resume "$@" ;;
 backup-off) (($# == 1)) || usage; cmd_backup_off "$@" ;;
-set-host) (($# == 2 || $# == 3)) || usage; cmd_set_host "$@" ;;
+set-host) (($# >= 2 && $# <= 4)) || usage; cmd_set_host "$@" ;;
 pack-apply) (($# >= 2 && $# <= 7)) || usage; cmd_pack_apply "$@" ;;
 pack-looks) (($# == 2)) || usage; cmd_pack_looks "$@" ;;
 pack-flags) (($# == 1)) || usage; cmd_pack_flags "$@" ;;
 hub-status) (($# == 0)) || usage; cmd_hub_status ;;
 hub-upgrade) (($# == 2)) || usage; cmd_hub_upgrade "$@" ;;
+home) cmd_home "$@" ;;
 esac

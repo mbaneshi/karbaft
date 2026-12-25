@@ -12,6 +12,7 @@
 	import { faDigits } from '$lib/components/digits';
 	import { presetDays } from './bazdid/range';
 	import FollowUps from './crm/FollowUps.svelte';
+	import BriefCard from './BriefCard.svelte';
 	import NewRequests from './NewRequests.svelte';
 	import NextBookings from './NextBookings.svelte';
 	import Funnel from './crm/Funnel.svelte';
@@ -135,12 +136,14 @@
 			: s.payments.test_mode
 				? [T.testMode, 'warning']
 				: [T.connected, 'success'];
-		return [
+		const all = [
 			{ key: 'ai', label: T.ai, icon: 'brain', href: '/settings/brain', hint: T.aiHint, state: ai, tone: aiTone },
 			{ key: 'sms', label: T.sms, icon: 'device-mobile', href: '/end-users', hint: T.smsHint, state: sms, tone: smsTone },
 			{ key: 'bale', label: T.bale, icon: 'chat', href: '/account', hint: T.baleHint, state: bale, tone: baleTone },
 			{ key: 'payments', label: T.payments, icon: 'wallet', href: '/wallet', hint: T.paymentsHint, state: pay, tone: payTone }
 		];
+		// With no AI provider there is no assistant to offer on the home screen.
+		return all.filter((x) => x.key !== 'ai' || s.ai.configured);
 	});
 
 	const week = $derived(visits?.trend.map((p) => ({ key: p.day, value: p.visitors })) ?? []);
@@ -159,6 +162,8 @@
 		{/if}
 	</p>
 {/if}
+
+<BriefCard warned={!ov || !!ov.alerts?.unheard} />
 
 <NextBookings />
 

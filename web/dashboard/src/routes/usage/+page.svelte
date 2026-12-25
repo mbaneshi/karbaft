@@ -3,11 +3,13 @@
 	import type { Row } from '$lib/api/daftar';
 	import { aiInvocations, type AiInvocation } from '$lib/api/aiUsage';
 	import { siteInfo } from '$lib/api/site';
+	import { typedOperator } from '$lib/operatorName';
 	import { wallet, walletLedger } from '$lib/api/wallet';
 	import { EmptyState, ErrorPanel, Ltr, PageHeader, Skeleton } from '$lib/components';
 	import { DataTable, StatCard, type TableColumn, type TableQuery } from '$lib/components/data';
 	import { localPage } from '$lib/components/patterns';
 	import { faDigits } from '$lib/components/digits';
+	import { LOCALE } from '$lib/i18n';
 	import { USAGE } from '$lib/messages/usage';
 	import { problemMessage, rial } from '$lib/messages';
 	import type { LedgerEntry, WalletStatus } from '$lib/types';
@@ -26,14 +28,26 @@
 	let calls = $state<AiInvocation[]>([]);
 	let callsError = $state('');
 
-	const capabilityLabel = (c: string | null) => (c ? (USAGE.capabilities[c] ?? c) : '—');
+	function capabilityLabel(c: string | null): string {
+		if (!c) return '—';
+		if (!c.startsWith('feature:')) return USAGE.capabilities[c] ?? c;
+		const key = c.slice('feature:'.length);
+		const id = key.startsWith('module:') ? key.slice('module:'.length) : key.split('.')[0];
+		return USAGE.features[id] ?? USAGE.otherFeature;
+	}
+	/** A feature is bought for a period: its row says which. */
+	function bought(e: LedgerEntry): string {
+		const name = capabilityLabel(e.capability);
+		const period = e.capability?.startsWith('feature:') && e.unit ? USAGE.units[e.unit] : undefined;
+		return period ? `${name} (${period})` : name;
+	}
 	const quantity = (n: number | null) => (n === null ? null : n);
 
 	$effect(() => {
 		void attempt;
 		error = '';
 		siteInfo()
-			.then((info) => (operator = info.operator_name))
+			.then((info) => (operator = typedOperator(info.operator_name) || USAGE.operatorFallback))
 			.catch(() => {
 				// the hint keeps its neutral wording
 			});
@@ -115,7 +129,7 @@
 		id: e.id,
 		at: e.at,
 		kind: USAGE.kinds[e.kind] ?? e.kind,
-		capability: capabilityLabel(e.capability),
+		capability: bought(e),
 		amount: rial(e.amount_rial),
 		quantity: quantity(e.quantity),
 		note: e.note
@@ -168,7 +182,7 @@
 		<dl class="prices">
 			<div><dt>{USAGE.holdPerCall}</dt><dd>{rial(status.prices.ai_hold_rial)}</dd></div>
 			<div><dt>{USAGE.minCharge}</dt><dd>{rial(status.prices.min_charge_rial)}</dd></div>
-			<div><dt>{USAGE.markup}</dt><dd>٪{faDigits(status.prices.ai_markup_percent)}</dd></div>
+			<div><dt>{USAGE.markup}</dt><dd>{LOCALE === 'en' ? `${status.prices.ai_markup_percent}%` : `٪${faDigits(status.prices.ai_markup_percent)}`}</dd></div>
 		</dl>
 		{#if status.prices.ai_models.length > 0}
 			<ul class="models">
@@ -186,7 +200,7 @@
 				{#each status.prices.units as u (u.capability + u.unit)}
 					<li>
 						<span class="model">{capabilityLabel(u.capability)}</span>
-						<span>{USAGE.unit}: <Ltr text={u.unit} /></span>
+						<span>{USAGE.unit}: {#if USAGE.units[u.unit]}{USAGE.units[u.unit]}{:else}<Ltr text={u.unit} />{/if}</span>
 						<span>{USAGE.perUnit}: {rial(u.rial_per_unit)}</span>
 					</li>
 				{/each}
