@@ -30,6 +30,8 @@ for (const mode of MODES) {
 
 test('the token leaves the address bar and is posted once', async ({ page, external }) => {
 	void external;
+	const broke: string[] = [];
+	page.on('pageerror', (e) => broke.push(e.message));
 	const posted: unknown[] = [];
 	await page.route('**/v1/auth/setup', (route) => {
 		posted.push(route.request().postDataJSON());
@@ -43,6 +45,7 @@ test('the token leaves the address bar and is posted once', async ({ page, exter
 	await expect(page.getByRole('heading', { name: 'رمز عبور ذخیره شد' })).toBeVisible();
 	await expect(page.getByText('owner')).toBeVisible();
 	expect(posted).toEqual([{ token: 'tok-123', password: 'first-pass-1' }]);
+	expect(broke).toEqual([]);
 });
 
 test('mismatched passwords are caught before posting', async ({ page, external }) => {

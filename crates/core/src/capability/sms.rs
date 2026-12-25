@@ -20,6 +20,47 @@ pub enum CapabilityError {
     Other(#[from] anyhow::Error),
 }
 
+/// What became of a message a provider took.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Delivery {
+    /// On its way, or the provider has not heard yet.
+    Awaiting,
+    /// The provider cannot say (any more).
+    Unknown,
+    Undelivered,
+    Delivered,
+}
+
+impl Delivery {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Delivery::Awaiting => "awaiting",
+            Delivery::Unknown => "unknown",
+            Delivery::Undelivered => "undelivered",
+            Delivery::Delivered => "delivered",
+        }
+    }
+}
+
+/// A provider's answer about one message it took.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Report {
+    /// The id `send` returned.
+    pub id: String,
+    pub state: Delivery,
+    /// The provider's own word for it, e.g. `11` or `Failed`.
+    pub code: String,
+}
+
+/// A message a provider took.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Accepted {
+    pub provider: String,
+    pub id: String,
+    /// The provider can be asked what became of it.
+    pub tracked: bool,
+}
+
 #[async_trait]
 pub trait SmsProvider: Send + Sync {
     /// "fake", "kavenegar", "smsgate".
@@ -40,6 +81,16 @@ pub trait SmsProvider: Send + Sync {
     ) -> Result<String, CapabilityError> {
         let _ = code;
         self.send(to, fallback_text).await
+    }
+    /// How many ids one call of [`SmsProvider::reports`] takes; 0 when the
+    /// provider cannot say what became of a message.
+    fn report_batch(&self) -> usize {
+        0
+    }
+    /// What became of the messages with these ids. One the provider says
+    /// nothing about is left out; it is asked about again later.
+    async fn reports(&self, _ids: &[String]) -> Result<Vec<Report>, CapabilityError> {
+        Ok(Vec::new())
     }
 }
 
@@ -72,7 +123,17 @@ impl SmsSender {
     /// Normalizes first. `Unavailable`, `Quota` and `Auth` fall through to the
     /// next provider; `InvalidRecipient` stops; the first Ok id wins.
     pub async fn send(&self, to: &str, text: &str) -> Result<String, CapabilityError> {
+        Ok(self.submit(to, text).await?.id)
+    }
+
+    /// Like [`SmsSender::send`], and says which provider took it.
+    pub async fn submit(&self, to: &str, text: &str) -> Result<Accepted, CapabilityError> {
         self.deliver(to, None, text).await
+    }
+
+    /// The providers that can say what became of a message.
+    pub fn reporting(&self) -> impl Iterator<Item = &Arc<dyn SmsProvider>> {
+        self.providers.iter().filter(|p| p.report_batch() > 0)
     }
 
     /// Like [`SmsSender::send`], for a one-time code: each provider may use
@@ -83,7 +144,7 @@ impl SmsSender {
         code: &str,
         text: &str,
     ) -> Result<String, CapabilityError> {
-        self.deliver(to, Some(code), text).await
+        Ok(self.deliver(to, Some(code), text).await?.id)
     }
 
     async fn deliver(
@@ -91,7 +152,7 @@ impl SmsSender {
         to: &str,
         code: Option<&str>,
         text: &str,
-    ) -> Result<String, CapabilityError> {
+    ) -> Result<Accepted, CapabilityError> {
         let to = normalize_ir_mobile(to)
             .or_else(|| self.abroad.then(|| normalize_international(to)).flatten())
             .ok_or(CapabilityError::InvalidRecipient)?;
@@ -102,7 +163,13 @@ impl SmsSender {
                 None => p.send(&to, text).await,
             };
             match r {
-                Ok(id) => return Ok(id),
+                Ok(id) => {
+                    return Ok(Accepted {
+                        provider: p.id().to_owned(),
+                        id,
+                        tracked: p.report_batch() > 0,
+                    });
+                }
                 Err(CapabilityError::InvalidRecipient) => {
                     return Err(CapabilityError::InvalidRecipient);
                 }

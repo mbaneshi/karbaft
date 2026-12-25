@@ -8,10 +8,12 @@
 //!   page can give its form an address of its own, which Back returns to.
 //! - `POST` (only when the page names an intake entity): the same-origin
 //!   check, then the one visitor path (`crate::action`) with every intake
-//!   field of the entity: honeypot, per-IP limit, `<entity>.intake` as an
-//!   anonymous visitor; success answers 303 to the record's own address
+//!   field of the entity: honeypot, limits (a buyer's own for the store's
+//!   sends, `forms::BuyerLimits`), `<entity>.intake` as an anonymous visitor; success answers 303 to the record's own address
 //!   where it has one (`crate::action`), else to `<address>?sent=1`; field
-//!   errors re-render the page.
+//!   errors re-render the page. On a visitor's own page (cart, checkout,
+//!   order) a refusal is a redirect too (`crate::flash`), so Back and reload
+//!   never offer to send again.
 //! - A page at an address that belongs to one visitor
 //!   (`crate::analytics::is_private`, or a path holding `{token}`) is never
 //!   stored and never indexed, whatever it answers. An order, checkout or
@@ -20,6 +22,7 @@
 
 use crate::action::{self, Outcome};
 use crate::app::AppState;
+use crate::flash::Refusal;
 use crate::forms::{self, ClientKey};
 use crate::language::{self, PageLang};
 use crate::public::{
@@ -124,16 +127,22 @@ fn page_route(
                 Ok(l) => l,
                 Err(res) => return counted(&state, &visit, res),
             };
-            let form = FormState {
-                sent: query.get("sent").is_some_and(|v| v == "1"),
-                ..Default::default()
-            };
+            let refusal = query
+                .get("again")
+                .and_then(|id| state.flash.read(id, uri.path(), state.clock.now()));
+            let sent = query.get("sent").is_some_and(|v| v == "1");
             let input = page_input(&params, query);
-            counted(
-                &state,
-                &visit,
-                view(&state, &m, &page, &uri, input, form, &lane).await,
-            )
+            let res = match refusal {
+                Some(r) => refused(&state, &m, &page, &uri, input, r, &lane).await,
+                None => {
+                    let form = FormState {
+                        sent,
+                        ..Default::default()
+                    };
+                    view(&state, &m, &page, &uri, input, form, &lane).await
+                }
+            };
+            counted(&state, &visit, res)
         },
     );
     if page.intake.is_some() {
@@ -343,15 +352,66 @@ async fn submit(
         ),
         Outcome::Pretend | Outcome::Created { next: None } => sent(),
         Outcome::Fields { errors, values } => {
-            let form = FormState {
+            let refusal = Refusal {
                 errors,
                 values,
-                ..Default::default()
+                limited: false,
             };
-            view(state, module, page, uri, input, form, lane).await
+            answer_refusal(state, module, page, uri, input, refusal, lane).await
+        }
+        Outcome::Limited { values } => {
+            let refusal = Refusal {
+                errors: BTreeMap::from([("limit".to_owned(), "limit".to_owned())]),
+                values,
+                limited: true,
+            };
+            answer_refusal(state, module, page, uri, input, refusal, lane).await
         }
         Outcome::Answer(res) => res,
     }
+}
+
+/// A refused send: on a visitor's own page, a redirect to read it at
+/// (`?again=`); on any other page, the page itself.
+async fn answer_refusal(
+    state: &AppState,
+    module: &str,
+    page: &PublicPage,
+    uri: &Uri,
+    input: PageInput,
+    refusal: Refusal,
+    lane: &Lane,
+) -> Response {
+    if crate::analytics::is_private(page.path) {
+        let path = uri.path();
+        let id = state.flash.keep(path, refusal, state.clock.now());
+        return see(state, format!("{path}?again={id}"));
+    }
+    refused(state, module, page, uri, input, refusal, lane).await
+}
+
+/// The page with a refused send's errors and what was typed.
+async fn refused(
+    state: &AppState,
+    module: &str,
+    page: &PublicPage,
+    uri: &Uri,
+    input: PageInput,
+    refusal: Refusal,
+    lane: &Lane,
+) -> Response {
+    let form = FormState {
+        errors: refusal.errors,
+        values: refusal.values,
+        ..Default::default()
+    };
+    let mut res = view(state, module, page, uri, input, form, lane).await;
+    if refusal.limited && res.status() == StatusCode::OK {
+        *res.status_mut() = StatusCode::TOO_MANY_REQUESTS;
+        res.headers_mut()
+            .insert(header::RETRY_AFTER, HeaderValue::from_static("600"));
+    }
+    res
 }
 
 /// The enabled modules' sitemap entries; a failing one is logged and left out.

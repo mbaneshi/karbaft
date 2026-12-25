@@ -79,7 +79,7 @@ async fn store() -> Store {
         .create(
             "shop_settings",
             json!({"key": "site", "on_delivery": true, "card": true,
-                "card_number": "1111 2222 3333 4444", "card_holder": "نمونه", "after_note": ""}),
+                "card_number": "6037 9975 9999 9993", "card_holder": "نمونه", "after_note": ""}),
         )
         .await
         .unwrap();
@@ -717,13 +717,13 @@ async fn the_card_number_is_sixteen_digits_and_there_is_one_settings_row() {
     let st = store().await;
     let row = |number: &str, key: &str| {
         json!({"key": key, "on_delivery": true, "card": true, "card_number": number,
-            "card_holder": "", "after_note": ""})
+            "card_holder": "نمونه", "after_note": ""})
     };
     for data in [
         row("1234", "site"),
         row("", "site"),
-        row("1111 2222 3333 4444", "other"),
-        row("1111 2222 3333 4444", "site"),
+        row("6037 9975 9999 9993", "other"),
+        row("6037 9975 9999 9993", "site"),
     ] {
         assert!(st.s.create("shop_settings", data).await.is_err());
     }
@@ -959,7 +959,7 @@ async fn the_claim_subscription_schedules_its_command() {
 async fn a_card_of_zeros_is_refused_so_card_payment_is_not_offered() {
     let st = store().await;
     let data = json!({"key": "site", "on_delivery": true, "card": true,
-        "card_number": "0000 0000 0000 0000", "card_holder": "", "after_note": ""});
+        "card_number": "0000 0000 0000 0000", "card_holder": "نمونه", "after_note": ""});
     let out =
         st.s.run(
             "shop_settings.update",
@@ -967,6 +967,64 @@ async fn a_card_of_zeros_is_refused_so_card_payment_is_not_offered() {
         )
         .await;
     assert!(out.is_err(), "{out:?}");
+}
+
+#[tokio::test]
+async fn a_mistyped_card_or_a_missing_holder_is_refused_on_save() {
+    let st = store().await;
+    let save = async |number: &str, holder: &str| {
+        let data = json!({"key": "site", "on_delivery": true, "card": true,
+            "card_number": number, "card_holder": holder, "after_note": ""});
+        st.s.run(
+            "shop_settings.update",
+            json!({"id": st.settings, "data": data, "version": 1}),
+        )
+        .await
+    };
+    // Sixteen digits whose check digit does not hold.
+    let refused = codes(save("1234 5678 1234 5678", "نمونه").await.unwrap_err());
+    assert_eq!(
+        refused,
+        [("/data/card_number".into(), "card.number".into())]
+    );
+    let refused = codes(save("6037 9975 9999 9993", "  ").await.unwrap_err());
+    assert_eq!(
+        refused,
+        [("/data/card_holder".into(), "card.holder".into())]
+    );
+    // Persian digits are read as the same number.
+    save("۶۰۳۷۹۹۷۵۹۹۹۹۹۹۹۳", "نمونه").await.unwrap();
+}
+
+#[tokio::test]
+async fn the_tracking_code_goes_with_sending_and_is_taken_back_with_it() {
+    let st = store().await;
+    let (id, _) = accepted(&st).await;
+    let to = |state: &str, code: &str| json!({"id": id, "state": state, "tracking_code": code});
+    let early = act(&st, "shop_order.set_state", to("packed", "123")).await;
+    assert!(early.is_err(), "{early:?}");
+    act(
+        &st,
+        "shop_order.set_state",
+        json!({"id": id, "state": "packed"}),
+    )
+    .await
+    .unwrap();
+    // As every order before this field: none is stored.
+    assert_eq!(data(&st, &id).await.get("tracking_code"), None);
+    let long = "1".repeat(41);
+    assert!(
+        act(&st, "shop_order.set_state", to("sent", &long))
+            .await
+            .is_err()
+    );
+    act(&st, "shop_order.set_state", to("sent", " 21130-4455 "))
+        .await
+        .unwrap();
+    assert_eq!(data(&st, &id).await["tracking_code"], "21130-4455");
+    let back = json!({"id": id, "step": "state", "reason": "نرفت"});
+    act(&st, "shop_order.step_back", back).await.unwrap();
+    assert_eq!(data(&st, &id).await.get("tracking_code"), None);
 }
 
 #[tokio::test]
@@ -1049,9 +1107,9 @@ async fn a_claim_never_keeps_a_card_number() {
     let (_, token) = accepted(&st).await;
     let page = format!("orders/{token}");
     for typed in [
-        "6037991234567890",
-        "6037 9912 3456 7890",
-        "6037-9912-3456-7890",
+        "6037997599999993",
+        "6037 9975 9999 9993",
+        "6037-9975-9999-9993",
         "۶۰۳۷۹۹۱۲۳۴۵۶۷۸۹۰",
         "۶۰۳۷ ۹۹۱۲ ۳۴۵۶ ۷۸۹۰",
         "١٢٣٤-٥٦٧٨-٩٠١٢-٣",
@@ -1074,7 +1132,7 @@ async fn a_claim_never_keeps_a_card_number() {
     // Nor by editing a claim afterwards.
     let row = st.s.list("shop_payment_claim").await.remove(0);
     let mut data = row["data"].clone();
-    data["digits"] = json!("6037991234567890");
+    data["digits"] = json!("6037997599999993");
     let out =
         st.s.run(
             "shop_payment_claim.update",

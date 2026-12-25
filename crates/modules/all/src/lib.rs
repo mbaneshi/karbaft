@@ -169,6 +169,22 @@ pub fn booking_token_service(token: &str) -> Option<String> {
     }
 }
 
+/// What the site's chrome says of the store: whether a product is on sale
+/// (the menu then leads to it) and whether orders are taken (every page then
+/// carries the cart). Both false in a build without the `shop` module, and
+/// when the reading fails.
+pub async fn store_front(pool: &karb_core::sdk::sqlx::SqlitePool) -> (bool, bool) {
+    #[cfg(feature = "shop")]
+    {
+        karb_module_shop::front(pool).await.unwrap_or_default()
+    }
+    #[cfg(not(feature = "shop"))]
+    {
+        let _ = pool;
+        (false, false)
+    }
+}
+
 /// Whether this build can accept leads (personal data) from visitors.
 pub const ACCEPTS_LEADS: bool = cfg!(feature = "leads");
 

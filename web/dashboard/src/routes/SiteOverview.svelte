@@ -21,6 +21,7 @@
 	import { problemMessage } from '$lib/messages';
 	import { OVERVIEW as T } from '$lib/messages/overview';
 	import type { WalletStatus } from '$lib/types';
+	import { shopInfo } from './shop/data';
 
 	/**
 	 * The dashboard home: a site overview in the manner of a hosting
@@ -92,6 +93,16 @@
 	type Tone = 'success' | 'warning' | 'danger' | 'neutral' | 'info';
 	const levelTone: Record<string, Tone> = { healthy: 'success', degraded: 'warning', critical: 'danger' };
 
+	/** A shop's owner waits for word of orders; other sites have none to miss. */
+	let shop = $state(false);
+	$effect(() => {
+		if (!ov?.alerts?.unheard) return;
+		shopInfo().then(
+			(s) => (shop = s !== null),
+			() => (shop = false)
+		);
+	});
+
 	/** Plain-word reasons behind a non-healthy level. */
 	const reasons = $derived.by(() => {
 		if (!ov) return [] as string[];
@@ -99,7 +110,7 @@
 		if (ov.outbox.failed_24h > 0) out.push(`${faDigits(ov.outbox.failed_24h)} ${T.outboxFailed}`);
 		if (ov.outbox.stuck) out.push(T.outboxStuck);
 		if (ov.backup.overdue) out.push(T.backupOverdue);
-		if (ov.alerts?.unheard) out.push(ov.alerts.no_provider ? T.alertsOurs : T.alertsUnheard);
+		if (ov.alerts?.unheard) out.push(ov.alerts.no_provider ? T.alertsOurs : shop ? T.alertsUnheardShop : T.alertsUnheard);
 		return out;
 	});
 

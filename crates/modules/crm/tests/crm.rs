@@ -1133,7 +1133,7 @@ async fn an_agent_cannot_vouch_for_money_and_a_lost_deal_takes_none() {
 }
 
 #[tokio::test]
-async fn a_voided_payment_stays_but_is_not_counted_and_deleting_the_deal_keeps_it() {
+async fn a_voided_payment_stays_uncounted_and_keeps_its_deal() {
     let s = site().await;
     let biz = business(&s, 1).await;
     let opp = opportunity(&s, &biz).await;
@@ -1163,11 +1163,14 @@ async fn a_voided_payment_stays_but_is_not_counted_and_deleting_the_deal_keeps_i
         .await
         .unwrap();
     let row = s.get("crm_opportunity", &opp).await.unwrap();
-    s.run(
-        "crm_opportunity.delete",
-        json!({"id": opp, "version": row["version"]}),
-    )
-    .await
-    .unwrap();
+    // The deal holds that record, so it stays.
+    let refused = s
+        .run(
+            "crm_opportunity.delete",
+            json!({"id": opp, "version": row["version"]}),
+        )
+        .await
+        .unwrap_err();
+    assert_eq!(refused.code(), "entity.referenced");
     assert_eq!(payments(&s).await.len(), 1);
 }

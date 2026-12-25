@@ -106,10 +106,10 @@ pub async fn line(conn: &mut SqliteConnection, slug: &str, qty: u32) -> anyhow::
         "SELECT json_extract(p.data, '$.name'), json_extract(p.data, '$.price_rial'),
                 json_extract(p.data, '$.in_stock'), json_extract(p.data, '$.photos[0].image')
          FROM shop_shop_product p
-         JOIN shop_shop_category c ON c.id = json_extract(p.data, '$.category')
+         LEFT JOIN shop_shop_category c ON c.id = json_extract(p.data, '$.category')
          WHERE json_extract(p.data, '$.slug') = ?
            AND json_extract(p.data, '$.published') = 1
-           AND json_extract(c.data, '$.published') = 1",
+           AND COALESCE(json_extract(c.data, '$.published'), 1) = 1",
     )
     .bind(slug)
     .fetch_optional(&mut *conn)

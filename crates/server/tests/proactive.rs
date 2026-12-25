@@ -247,6 +247,36 @@ async fn a_waiting_booking_gets_one_card_and_one_message_on_the_tap() {
     assert_eq!(status, "booked");
 }
 
+/// Approved with its message three days ahead, the booking still gets its
+/// reminder the evening before.
+#[tokio::test]
+async fn an_early_approval_does_not_take_the_reminder_away() {
+    let site = clinic().await;
+    let booking = pending_booking(&site).await;
+    let body = {
+        let data: String = sqlx::query_scalar("SELECT data FROM appointments_booking WHERE id = ?")
+            .bind(&booking)
+            .fetch_one(&site.state.pool)
+            .await
+            .unwrap();
+        let mut conn = site.state.pool.acquire().await.unwrap();
+        karb_module_appointments::approval_text(&mut conn, &serde_json::from_str(&data).unwrap())
+            .await
+            .unwrap()
+    };
+    run(
+        &site,
+        t("2026-12-13T08:00:00Z"),
+        "appointment.approve_and_tell",
+        json!({"booking": booking, "body": body}),
+    )
+    .await;
+    let told = queued_to(&site, MOBILE).await.len();
+    let evening = t("2026-12-15T15:00:00Z");
+    run(&site, evening, "appointment.run_due", json!({})).await;
+    assert_eq!(queued_to(&site, MOBILE).await.len(), told + 1);
+}
+
 #[tokio::test]
 async fn a_booking_approved_elsewhere_makes_the_card_send_nothing() {
     let site = clinic().await;

@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { useReadOnly } from '$lib/readOnly';
 	import Write from '$lib/Write.svelte';
+	import { may } from '$lib/session.svelte';
 	import { goto } from '$app/navigation';
 	import { base } from '$app/paths';
 	import { NETWORK_ERROR, Problem } from '$lib/api';
@@ -100,26 +101,16 @@
 {:else}
 	<PageHeader title={SHOP.products} description={intro}>
 		{#snippet actions()}
-			{#if categories.length}
-				<Write><Button variant="primary" icon="plus" onclick={() => goto(newHref)}>{SHOP.newProduct}</Button></Write>
-			{/if}
+			<Write>{#if may('shop_product:write')}<Button variant="primary" icon="plus" onclick={() => goto(newHref)}>{SHOP.newProduct}</Button>{/if}</Write>
 		{/snippet}
 	</PageHeader>
 
 	{#if products.length === 0 && !filtering}
-		{#if categories.length === 0}
-			<EmptyState title={readOnly() ? SHOP.emptyTitle : SHOP.needCategoryTitle} text={readOnly() ? undefined : SHOP.needCategoryText} icon="folder">
-				{#snippet action()}
-					<Write><Button variant="primary" icon="plus" onclick={() => goto(`${base}/shop/categories/new`)}>{SHOP.firstCategory}</Button></Write>
-				{/snippet}
-			</EmptyState>
-		{:else}
-			<EmptyState title={SHOP.emptyTitle} text={readOnly() ? undefined : SHOP.emptyText} icon="images">
-				{#snippet action()}
-					<Write><Button variant="primary" icon="plus" onclick={() => goto(newHref)}>{SHOP.firstProduct}</Button></Write>
-				{/snippet}
-			</EmptyState>
-		{/if}
+		<EmptyState title={SHOP.emptyTitle} text={readOnly() ? undefined : SHOP.emptyText} icon="images">
+			{#snippet action()}
+				<Write>{#if may('shop_product:write')}<Button variant="primary" icon="plus" onclick={() => goto(newHref)}>{SHOP.firstProduct}</Button>{/if}</Write>
+			{/snippet}
+		</EmptyState>
 	{:else}
 		<form class="filters" role="search" aria-label={SHOP.search} onsubmit={applyNow}>
 			<TextField id="shop-search" type="search" label={SHOP.search} hint={SHOP.searchHint} bind:value={typed} oninput={onsearch} />

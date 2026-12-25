@@ -25,8 +25,6 @@ export const SHOP = {
 
 	emptyTitle: 'You have no products yet',
 	emptyText: 'Add a product with its name, photo and price. It is not shown on the site until you switch "Publish" on.',
-	needCategoryTitle: 'Make a category first',
-	needCategoryText: 'Every product is in one category, for example "Phone cases". Make the category, then add its products.',
 	noMatchTitle: 'No product matches',
 	noMatchText: 'Try other words or choose another category.',
 	clearFilters: 'Show all products',
@@ -51,6 +49,26 @@ export const SHOP = {
 
 	newTitle: { shop_product: 'New product', shop_category: 'New category', shop_request: 'New purchase request', shop_delivery_method: 'New delivery method', shop_settings: 'Ways to pay' } as Record<string, string>,
 	back: (plural: string) => `Back to ${plural}`,
+	advanced: 'Advanced (address on the site)',
+	slugHint: 'Leave it empty and it is made for you. If you write one: small Latin letters, digits and hyphens.',
+	codeHint: 'Leave it empty if the product has no code; it is numbered for you.',
+	categoryHint: 'If you choose none, it goes into «Other products».',
+	otherCategory: 'Other products',
+	seen: {
+		yes: { shop_product: 'Buyers see this product now.', shop_category: 'Buyers see this category now.', shop_delivery_method: 'Buyers see this delivery method now.' } as Record<string, string>,
+		no: { shop_product: 'Buyers do not see this product.', shop_category: 'Buyers do not see this category or its products.', shop_delivery_method: 'Buyers do not see this delivery method.' } as Record<string, string>,
+		willYes: 'After saving, buyers see it.',
+		willNo: 'Even after saving, buyers do not see it.',
+		unpublished: '«Published» is off.',
+		inactive: '«Active» is off.',
+		category: 'Its category is not published.',
+		outOfStock: 'But it is out of stock and cannot be bought.',
+		show: 'Show to buyers',
+		saveShow: 'Save and show to buyers',
+		showCategory: 'Publish the category',
+		stock: 'It is in stock',
+		savedHidden: 'Saved, but buyers do not see it yet.'
+	},
 	notFound: 'This item was not found.'
 };
 
@@ -77,6 +95,8 @@ export const ORDERS = {
 	},
 	methods: { on_delivery: 'On delivery', card: 'Card to card' },
 
+	find: 'Find an order',
+	findHint: 'Order number, buyer name or mobile',
 	queues: "Today's work",
 	queue: { all: 'All', new: 'New', check: 'Payments to check', send: 'To send' },
 	queueCount: (name: string, n: string) => `${name} (${n})`,
@@ -152,6 +172,12 @@ export const ORDERS = {
 	address: 'Address',
 	postalCode: 'Postal code',
 	note: "Buyer's note",
+	trackingCode: 'Tracking code',
+	sendTitle: 'Has the order been sent?',
+	sendText: 'If the post gave a tracking code, write it so the buyer sees it on their order page. You may leave it empty.',
+	trackingHint: 'Optional',
+	trackingLong: 'The tracking code is longer than 40 characters.',
+	sendYes: 'Yes, sent',
 	blanked: "The buyer's details have been erased.",
 	payment: 'Payment',
 	method: 'Method',

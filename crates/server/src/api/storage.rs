@@ -14,6 +14,10 @@
 //! | `DELETE /storage/shares/{id}` | revoke |
 //! | `GET /storage/quota?subject=` · `PUT {subject_id, max_bytes}` | |
 //!
+//! A file of an assistant chat (`chat:<user id>`, uploaded with subject
+//! `chat`) is seen by that person and by who may read every chat
+//! (`data:read`).
+//!
 //! **Who:** a signed-in site user needs `storage:read` / `storage:write`
 //! (`storage:quota` to set quotas) and may act for any subject (default
 //! `site`). An end user, resolved by [`crate::storage::SubjectResolver`],
@@ -51,8 +55,8 @@ use karb_core::{
     end_user,
     policy::Decision,
     storage::{
-        CompletedPart, FileView, Kind, SITE_SUBJECT, Scope, StartUpload, Storage, StorageError,
-        valid_subject,
+        CHAT_SUBJECT, CompletedPart, FileView, Kind, SITE_SUBJECT, Scope, StartUpload, Storage,
+        StorageError, valid_subject,
     },
 };
 use serde::Deserialize;
@@ -83,21 +87,61 @@ pub struct Caller {
     own: Option<String>,
     /// `Some` for an end user with a narrowed surface.
     limits: Option<MemberLimits>,
+    /// A dashboard user without `storage:members`: the site's own files
+    /// and their own chat's only, never another subject's.
+    site_only: bool,
+    /// A dashboard user with `data:read`, who may read every chat and so
+    /// every chat's files.
+    every_chat: bool,
 }
 
 impl Caller {
     fn scope(&self) -> Scope<'_> {
         match &self.own {
             Some(s) => Scope::Subject(s),
+            None if self.site_only => Scope::Subject(SITE_SUBJECT),
             None => Scope::All,
         }
     }
 
+    /// Whether this caller sees the files of `subject`. A chat's files are
+    /// its person's, and theirs who may read every chat.
+    fn sees(&self, subject: &str) -> bool {
+        if let Some(own) = &self.own {
+            return own == subject;
+        }
+        match subject.strip_prefix(CHAT_SUBJECT) {
+            Some(person) => self.every_chat || person == self.ctx.actor.sub,
+            None => !self.site_only || subject == SITE_SUBJECT,
+        }
+    }
+
+    /// The subject to look for file `id` under: its own when this caller
+    /// sees it, else the file is not there.
+    async fn subject_of(&self, state: &AppState, id: &str) -> Result<String, Problem> {
+        if let Some(own) = &self.own {
+            return Ok(own.clone());
+        }
+        let file = state
+            .files
+            .storage
+            .get(id, Scope::All)
+            .await
+            .map_err(problem)?;
+        if self.sees(&file.subject_id) {
+            Ok(file.subject_id)
+        } else {
+            Err(problem(StorageError::NotFound))
+        }
+    }
+
     /// The subject a new file belongs to: an end user's own, else the
-    /// requested one (default `site`).
+    /// requested one (default `site`). `chat` is the caller's own chat.
     fn subject_for(&self, requested: Option<&str>) -> Result<String, Problem> {
         match (&self.own, requested) {
             (Some(own), _) => Ok(own.clone()),
+            (None, Some("chat")) => Ok(format!("{CHAT_SUBJECT}{}", self.ctx.actor.sub)),
+            (None, Some(s)) if !self.sees(s) => Err(Problem::forbidden()),
             (None, Some(s)) if valid_subject(s) => Ok(s.to_owned()),
             (None, Some(_)) => Err(Problem::invalid_field(
                 "/subject_id",
@@ -155,10 +199,18 @@ impl FromRequestParts<AppState> for Caller {
         } else {
             match CurrentUser::from_request_parts(parts, state).await {
                 Ok(CurrentUser(user)) => {
+                    let site_only = !matches!(
+                        state.policy.check(&user, "storage:members"),
+                        Decision::Allow
+                    );
+                    let every_chat =
+                        matches!(state.policy.check(&user, "data:read"), Decision::Allow);
                     return Ok(Caller {
+                        every_chat,
                         ctx: ctx(user),
                         own: None,
                         limits: None,
+                        site_only,
                     });
                 }
                 Err(e) => e,
@@ -181,6 +233,8 @@ impl FromRequestParts<AppState> for Caller {
                     }),
                     own: Some(subject),
                     limits: resolver.limits(),
+                    site_only: false,
+                    every_chat: false,
                 })
             }
             _ => Err(refused),
@@ -211,16 +265,30 @@ async fn list(
     }
     let scope = match (&caller.own, &q.subject) {
         (Some(_), _) => caller.scope(),
+        (None, Some(s)) if !caller.sees(s) => {
+            return Err(Problem::forbidden());
+        }
         (None, Some(s)) => Scope::Subject(s),
-        (None, None) => Scope::All,
+        (None, None) => caller.scope(),
     };
     let limit = q.limit.unwrap_or(50).clamp(1, 200);
-    let mut items = state
-        .files
-        .storage
-        .list(scope, kind, q.before.as_deref(), limit + 1)
-        .await
-        .map_err(problem)?;
+    // Pages are read until enough files this caller sees are found.
+    let mut items: Vec<FileView> = Vec::new();
+    let mut before = q.before.clone();
+    loop {
+        let page = state
+            .files
+            .storage
+            .list(scope, kind, before.as_deref(), limit + 1)
+            .await
+            .map_err(problem)?;
+        let full = page.len() as u32 == limit + 1;
+        before = page.last().map(|f| f.id.clone());
+        items.extend(page.into_iter().filter(|f| caller.sees(&f.subject_id)));
+        if !full || items.len() as u32 > limit {
+            break;
+        }
+    }
     let next = (items.len() as u32 > limit).then(|| {
         items.truncate(limit as usize);
         items.last().map(|f| f.id.clone())
@@ -290,10 +358,11 @@ async fn complete(
 ) -> Result<Json<Value>, Problem> {
     caller.require(&state, "storage:write")?;
     caller.unrestricted()?;
+    let subject = caller.subject_of(&state, &id).await?;
     let f = state
         .files
         .storage
-        .complete_upload(&caller.ctx, &id, caller.scope(), &b.parts)
+        .complete_upload(&caller.ctx, &id, Scope::Subject(&subject), &b.parts)
         .await
         .map_err(problem)?;
     Ok(Json(json!(f)))
@@ -306,10 +375,11 @@ async fn abort(
 ) -> Result<StatusCode, Problem> {
     caller.require(&state, "storage:write")?;
     caller.unrestricted()?;
+    let subject = caller.subject_of(&state, &id).await?;
     state
         .files
         .storage
-        .abort_upload(&caller.ctx, &id, caller.scope())
+        .abort_upload(&caller.ctx, &id, Scope::Subject(&subject))
         .await
         .map_err(problem)?;
     Ok(StatusCode::NO_CONTENT)
@@ -443,12 +513,13 @@ async fn download(
     Path(id): Path<String>,
 ) -> Result<Json<Value>, Problem> {
     caller.require(&state, "storage:read")?;
+    let subject = caller.subject_of(&state, &id).await?;
     let r = state
         .files
         .storage
         .download(
             &id,
-            caller.scope(),
+            Scope::Subject(&subject),
             karb_core::clock::Clock::now(state.clock.as_ref()),
         )
         .await
@@ -470,12 +541,13 @@ async fn preview(
     Query(q): Query<PreviewQuery>,
 ) -> Result<Response, Problem> {
     caller.require(&state, "storage:read")?;
+    let subject = caller.subject_of(&state, &id).await?;
     let r = state
         .files
         .storage
         .preview_url(
             &id,
-            caller.scope(),
+            Scope::Subject(&subject),
             q.w.unwrap_or(320).min(4096),
             karb_core::clock::Clock::now(state.clock.as_ref()),
         )
@@ -504,10 +576,11 @@ async fn remove(
     Path(id): Path<String>,
 ) -> Result<StatusCode, Problem> {
     caller.require(&state, "storage:write")?;
+    let subject = caller.subject_of(&state, &id).await?;
     state
         .files
         .storage
-        .delete(&caller.ctx, &id, caller.scope())
+        .delete(&caller.ctx, &id, Scope::Subject(&subject))
         .await
         .map_err(problem)?;
     Ok(StatusCode::NO_CONTENT)
@@ -520,10 +593,11 @@ async fn shares(
 ) -> Result<Json<Value>, Problem> {
     caller.require(&state, "storage:read")?;
     caller.unrestricted()?;
+    let subject = caller.subject_of(&state, &id).await?;
     let items = state
         .files
         .storage
-        .shares(&id, caller.scope())
+        .shares(&id, Scope::Subject(&subject))
         .await
         .map_err(problem)?;
     Ok(Json(json!({ "items": items })))
@@ -544,13 +618,14 @@ async fn share(
 ) -> Result<(StatusCode, Json<Value>), Problem> {
     caller.require(&state, "storage:share")?;
     caller.unrestricted()?;
+    let subject = caller.subject_of(&state, &id).await?;
     let (share, token) = state
         .files
         .storage
         .create_share(
             &caller.ctx,
             &id,
-            caller.scope(),
+            Scope::Subject(&subject),
             b.expires_in_hours,
             b.max_downloads,
         )
@@ -634,6 +709,7 @@ async fn set_quota(
     if caller.own.is_some() {
         return Err(Problem::forbidden());
     }
+    caller.require(&state, "storage:quota")?;
     state
         .files
         .storage

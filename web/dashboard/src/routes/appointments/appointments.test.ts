@@ -103,6 +103,31 @@ describe('appointments day view', () => {
 		expect(within(cols[1]).queryByTestId('booking-b1')).toBeNull();
 	});
 
+	it('says what became of the reminder', async () => {
+		const [p] = day.providers;
+		const cases: [unknown, string | null, boolean][] = [
+			[{ message: { stage: 'delivered', why: null }, reason: null }, 'یادآوری: به گوشی رسید', false],
+			[{ message: { stage: 'sent', why: null }, reason: null }, 'یادآوری: فرستاده شد', false],
+			[{ message: { stage: 'undelivered', why: 'kavenegar:14' }, reason: null }, 'یادآوری: به گوشی نرسید (گیرنده پیامک این نوع خط را بسته است)', true],
+			[{ message: { stage: 'undelivered', why: 'other:9' }, reason: null }, 'یادآوری: به گوشی نرسید', true],
+			[{ message: { stage: 'queued', why: null }, reason: 'approval' }, 'پیامک تأیید، به‌جای یادآوری: در صف ارسال', false],
+			[{ message: null, reason: 'no_texts' }, 'یادآوری: فرستاده نشد؛ این سایت پیامک نمی‌فرستد', true],
+			[{ message: null, reason: 'approval' }, null, false],
+			[null, null, false]
+		];
+		for (const [reminder, said, missed] of cases) {
+			run.mockImplementation(async (name: string) =>
+				name === 'appointment.day' ? { ...day, providers: [{ ...p, bookings: [{ ...p.bookings[0], reminder }] }] } : { bookings: [], waiting: 0 }
+			);
+			const { unmount } = render(Page);
+			await screen.findByTestId('booking-b1');
+			const line = screen.queryByTestId('reminder-b1');
+			expect(line?.textContent ?? null).toBe(said);
+			expect(line?.classList.contains('missed') ?? false).toBe(missed);
+			unmount();
+		}
+	});
+
 	it('status_button_runs_set_status', async () => {
 		render(Page);
 		const card = await screen.findByTestId('booking-b1');

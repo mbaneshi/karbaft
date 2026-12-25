@@ -17,6 +17,8 @@ export const FILES = bilingual({
 	siteOwner: 'خود سایت (بارگذاری از پیشخوان)',
 	userOwner: (id: string) => `یکی از کاربران سایت (${id})`,
 	userFile: 'فایل کاربر',
+	chatOwner: 'گفتگو با دستیار',
+	chatFile: 'فایل گفتگو',
 	actions: (name: string) => `کارهای «${name}»`,
 	preview: 'پیش‌نمایش',
 	previewOf: (name: string) => `پیش‌نمایش «${name}»`,

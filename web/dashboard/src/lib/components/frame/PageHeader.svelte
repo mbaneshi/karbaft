@@ -2,7 +2,7 @@
 	import type { Snippet } from 'svelte';
 	import { base } from '$app/paths';
 	import { page } from '$app/state';
-	import { guideFor } from '$lib/messages/guides';
+	import { guideFor, type ScreenGuideText } from '$lib/messages/guides';
 	import ScreenGuide from '../patterns/ScreenGuide.svelte';
 	import { useReadOnly } from '$lib/readOnly';
 
@@ -12,7 +12,8 @@
 		description,
 		actions,
 		foldGuide = false,
-		noGuide = false
+		noGuide = false,
+		guideText
 	}: {
 		title: string;
 		description?: string;
@@ -21,6 +22,8 @@
 		foldGuide?: boolean;
 		/** The screen's feature is not on: nothing to explain. */
 		noGuide?: boolean;
+		/** Said instead of the address's own guide, where what is on changes it. */
+		guideText?: ScreenGuideText;
 	} = $props();
 
 	/** A screen that may only be read teaches nobody to make something. */
@@ -28,7 +31,7 @@
 
 	// The gallery and tests may render a header with no address: then there is no guide.
 	const path = $derived(page.url?.pathname.slice((base ?? '').length).replace(/(?<=.)\/$/, '') || '/');
-	const guide = $derived(page.url ? guideFor(path) : null);
+	const guide = $derived(page.url ? (guideText ?? guideFor(path)) : null);
 </script>
 
 <header class="page-header">

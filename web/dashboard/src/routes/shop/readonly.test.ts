@@ -82,7 +82,7 @@ describe('an empty list that may only be read', () => {
 		vi.mocked(entities.listEntities).mockResolvedValue({ items: [], next: null });
 		render(Products, { context });
 		await screen.findByText(SHOP.emptyTitle);
-		for (const text of [SHOP.emptyText, SHOP.needCategoryText, SHOP.needCategoryTitle]) expect(screen.queryByText(text)).toBeNull();
+		expect(screen.queryByText(SHOP.emptyText)).toBeNull();
 		expect(screen.queryByRole('region', { name: GUIDE_UI.what })).toBeNull();
 		expect(screen.queryByRole('button', { name: GUIDE_UI.what })).toBeNull();
 	});
@@ -90,7 +90,7 @@ describe('an empty list that may only be read', () => {
 	it('still explains itself where it may be written', async () => {
 		vi.mocked(entities.listEntities).mockResolvedValue({ items: [], next: null });
 		render(Products);
-		await screen.findByText(SHOP.needCategoryText);
+		await screen.findByText(SHOP.emptyText);
 		expect(screen.getByRole('region', { name: GUIDE_UI.what })).toBeInTheDocument();
 	});
 });

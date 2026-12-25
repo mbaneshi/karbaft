@@ -34,8 +34,18 @@ pub use pages::{addresses, catalogue_page, product_page};
 pub use product::{Photo, Product};
 pub use request::{Request, RequestStatus, owner_text};
 
-use karb_core::sdk::{JobDecl, Lane, Module, ModuleBuilder, SubscriptionDecl};
+use karb_core::sdk::{JobDecl, Lane, Module, ModuleBuilder, SubscriptionDecl, anyhow, sqlx};
 use std::time::Duration;
+
+/// For the site's chrome: whether a product is on sale and whether orders
+/// are taken.
+pub async fn front(pool: &sqlx::SqlitePool) -> anyhow::Result<(bool, bool)> {
+    let mut conn = pool.acquire().await?;
+    Ok((
+        pages::on_sale(&mut conn).await?,
+        cart::ordering(&mut conn).await?,
+    ))
+}
 
 /// Unique fields. The store reports a violation of an index named
 /// `<table>_<field>_uq` as `<field>.taken` on that field.

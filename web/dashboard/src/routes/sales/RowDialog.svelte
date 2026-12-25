@@ -7,6 +7,7 @@
 	import { Button, DatePicker, Dialog, NumberField, Select, TextField } from '$lib/components';
 	import type { Option } from '$lib/components';
 	import { problemMessage } from '$lib/messages';
+	import { may } from '$lib/session.svelte';
 	import { SALES } from '$lib/messages/sales';
 	import FirstContact from './FirstContact.svelte';
 	import Offer from './Offer.svelte';
@@ -80,9 +81,11 @@
 	const edit = $derived({ stage: stage as Stage, day, lostReason, owner, nextAction, source });
 	const name = $derived(deal.business || deal.title);
 	const takesPayment = $derived(deal.payments !== null && CUSTOMER.includes(stage as Stage));
+	// Recording and voiding have a permission of their own; the list is read by all who open the deal.
+	const records = may('crm_payment:write');
 	// Typed in toman; `tomanToRial`, inside `paymentOf`, is the only conversion.
 	const typed = $derived(amount === null ? '' : String(amount));
-	const evidence = $derived(takesPayment ? paymentOf(typed, paidOn, reference) : 'empty');
+	const evidence = $derived(takesPayment && records ? paymentOf(typed, paidOn, reference) : 'empty');
 	const echo = $derived(tomanEcho(typed));
 
 	const message = (err: unknown) => (err instanceof Problem ? problemMessage(err) : NETWORK_ERROR);
@@ -215,20 +218,24 @@
 						{#each deal.payments as p (p.id)}
 							<li>
 								<span>{SALES.paymentLine(tomanDigits(p.amount_rial), jalaliDay(p.paid_on), p.reference, p.verified_by)}</span>
-								<Button variant="quiet" disabled={!voidReason.trim() || busy} onclick={() => void voidOne(p.id)}>{SALES.paymentVoid}</Button>
+								{#if records}<Button variant="quiet" disabled={!voidReason.trim() || busy} onclick={() => void voidOne(p.id)}>{SALES.paymentVoid}</Button>{/if}
 							</li>
 						{/each}
 					</ul>
-					<TextField id="sales-pay-void" label={SALES.paymentVoidReason} bind:value={voidReason} maxlength={200} />
-					<p class="note">{SALES.paymentAdd}</p>
+					{#if records}
+						<TextField id="sales-pay-void" label={SALES.paymentVoidReason} bind:value={voidReason} maxlength={200} />
+						<p class="note">{SALES.paymentAdd}</p>
+					{/if}
 				{:else}
 					<p class="note">{SALES.paymentNone}</p>
 				{/if}
+				{#if records}
 				<NumberField id="sales-pay-amount" label={CRM.closeDealAmount} bind:value={amount} min={1} steppers={false} />
 				<p class="note" aria-live="polite">{echo ? CRM.paymentEcho(faDigits(echo)) : ''}</p>
 				<DatePicker id="sales-pay-day" label={CRM.paymentDay} bind:value={paidOn} />
 				<TextField id="sales-pay-ref" label={CRM.paymentReference} hint={CRM.paymentReferenceHint} bind:value={reference} maxlength={120} dir="ltr" />
 				{#if evidence === 'partial'}<p class="note">{CRM.paymentIncomplete}</p>{:else if evidence !== 'empty'}<p class="note">{CRM.closeDealConfirm}</p>{/if}
+				{/if}
 			</fieldset>
 		{/if}
 		{#if failure}<p class="error" role="alert">{failure}</p>{/if}

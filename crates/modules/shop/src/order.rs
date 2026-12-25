@@ -94,7 +94,7 @@ pub(crate) const SETUP: &str = "
     CREATE TABLE IF NOT EXISTS shop_order_move (id TEXT PRIMARY KEY);
     CREATE TABLE IF NOT EXISTS shop_order_counter (
         id INTEGER PRIMARY KEY CHECK (id = 1), last INTEGER NOT NULL);
-    CREATE TRIGGER IF NOT EXISTS shop_shop_order_guard
+    CREATE TRIGGER IF NOT EXISTS shop_shop_order_guard_3
     BEFORE UPDATE OF data ON shop_shop_order
     WHEN json_extract(OLD.data, '$.number') > 0 AND (
         json_extract(NEW.data, '$.number') IS NOT json_extract(OLD.data, '$.number')
@@ -135,8 +135,25 @@ pub(crate) const SETUP: &str = "
         OR coalesce(json_extract(NEW.data, '$.key'), '') <> ''
     )
     BEGIN
-        SELECT RAISE(ABORT, 'shop_order.guard');
-    END;";
+        SELECT CASE
+            WHEN json_extract(NEW.data, '$.total_rial') IS NOT json_extract(OLD.data, '$.total_rial')
+            THEN RAISE(ABORT, 'field.locked:total_rial')
+            WHEN json_extract(NEW.data, '$.items_rial') IS NOT json_extract(OLD.data, '$.items_rial')
+            THEN RAISE(ABORT, 'field.locked:items_rial')
+            WHEN json_extract(NEW.data, '$.delivery_rial') IS NOT json_extract(OLD.data, '$.delivery_rial')
+            THEN RAISE(ABORT, 'field.locked:delivery_rial')
+            WHEN json_extract(NEW.data, '$.lines') IS NOT json_extract(OLD.data, '$.lines')
+            THEN RAISE(ABORT, 'field.locked:lines')
+            WHEN json_extract(NEW.data, '$.state') IS NOT json_extract(OLD.data, '$.state')
+            THEN RAISE(ABORT, 'field.locked:state')
+            WHEN json_extract(NEW.data, '$.payment_state') IS NOT json_extract(OLD.data, '$.payment_state')
+            THEN RAISE(ABORT, 'field.locked:payment_state')
+            ELSE RAISE(ABORT, 'shop_order.guard')
+        END;
+    END;
+    -- Its earlier names; the guard above is in place before they go.
+    DROP TRIGGER IF EXISTS shop_shop_order_guard_2;
+    DROP TRIGGER IF EXISTS shop_shop_order_guard;";
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
@@ -213,7 +230,7 @@ pub struct OrderLine {
     "x-order" = [
         "title", "state", "payment_state", "payment_method", "lines", "items_rial",
         "delivery_name", "delivery_rial", "total_rial", "name", "mobile", "province", "city",
-        "address", "postal_code", "note", "cancel_reason"
+        "address", "postal_code", "note", "cancel_reason", "tracking_code"
     ],
     "x-icon" = "squares",
     "x-section" = "audience",
@@ -277,6 +294,11 @@ pub struct Order {
     #[serde(default)]
     #[schemars(length(max = 200), extend("x-label" = "دلیل لغو", "x-widget" = "text"))]
     pub cancel_reason: String,
+    /// The postal tracking number, if the shop gave one when it sent the
+    /// parcel. The buyer's order page shows it.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    #[schemars(length(max = 40), extend("x-label" = "کد رهگیری مرسوله", "x-widget" = "text"))]
+    pub tracking_code: String,
     /// The order has been marked sent: stepping back from delivered goes there.
     #[serde(default)]
     #[schemars(extend("x-label" = "فرستاده شده", "x-hidden" = true))]
@@ -456,6 +478,8 @@ impl Entity for Order {
     const LABEL: &'static str = "سفارش";
     const LABEL_PLURAL: &'static str = "سفارش‌ها";
     const TITLE_FIELD: &'static str = "title";
+    /// Removing an order is the owner's; working on one does not include it.
+    const DELETE_APART: bool = true;
     const INTAKE_FIELDS: &'static [&'static str] = &[
         "items",
         "delivery",
@@ -725,7 +749,6 @@ impl Entity for DeliveryMethod {
     ],
     "x-icon" = "squares",
     "x-section" = "audience",
-    "x-menu-advanced" = true,
     "x-description" = "روش‌های پرداخت سفارش‌ها و پیام پس از ثبت."
 ))]
 pub struct ShopSettings {
@@ -752,8 +775,8 @@ pub struct ShopSettings {
     pub blank_after_days: Option<u32>,
 }
 
-/// Sixteen digits that are not all zeros: without such a number card payment
-/// is not offered.
+/// Sixteen digits that are not all zeros and whose check digit holds, as on
+/// every bank card: without such a number card payment is not offered.
 pub(crate) fn real_card(number: &str) -> bool {
     let number: String = fold(number)
         .chars()
@@ -762,6 +785,17 @@ pub(crate) fn real_card(number: &str) -> bool {
     number.len() == 16
         && number.bytes().all(|b| b.is_ascii_digit())
         && number.bytes().any(|b| b != b'0')
+        && number
+            .bytes()
+            .rev()
+            .enumerate()
+            .map(|(i, b)| {
+                let d = u32::from(b - b'0') * (1 + u32::from(i % 2 == 1));
+                if d > 9 { d - 9 } else { d }
+            })
+            .sum::<u32>()
+            % 10
+            == 0
 }
 
 impl ShopSettings {
@@ -788,7 +822,11 @@ impl Entity for ShopSettings {
         }
         let number = data["card_number"].as_str().unwrap_or("").trim();
         if !real_card(number) && (!number.is_empty() || data["card"] == true) {
-            errors.push(("/card_number".to_owned(), "pattern".to_owned()));
+            errors.push(("/card_number".to_owned(), "card.number".to_owned()));
+        }
+        // A buyer checks the name before sending money.
+        if data["card"] == true && data["card_holder"].as_str().unwrap_or("").trim().is_empty() {
+            errors.push(("/card_holder".to_owned(), "card.holder".to_owned()));
         }
         errors
     }

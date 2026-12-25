@@ -8,7 +8,7 @@
 use crate::cart::{self, Delivery, Line, Problem};
 use crate::order::{
     MAX_CLAIMS, Order, OrderState, PROVINCES, PaymentClaim, PaymentMethod, PaymentState,
-    TOKEN_BYTES, hash, is_token,
+    TOKEN_BYTES, hash, is_token, real_card,
 };
 use karb_core::sdk::{
     Lang, ModuleBuilder, PageError, PageFuture, PageInput, PublicPage, Read, Value, anyhow, json,
@@ -87,6 +87,22 @@ const WORDING: &[(&str, [&str; 3])] = &[
         ],
     ),
     (
+        "shop.order.left_out",
+        [
+            "سفارش ثبت نشد، چون این کالا اکنون فروخته نمی‌شود:",
+            "لم يُسجَّل الطلب لأن هذا المنتج غير متاح الآن:",
+            "The order was not placed: this product cannot be bought now:",
+        ],
+    ),
+    (
+        "shop.order.rest",
+        [
+            "بقیهٔ سبد و آنچه نوشتید همین‌جاست. اگر بدون آن می‌خواهید، دوباره ثبت کنید.",
+            "بقية السلة وما كتبته باقية هنا. إن أردت الطلب بدونه فأرسله من جديد.",
+            "The rest of your cart and what you typed are still here. To order without it, place the order again.",
+        ],
+    ),
+    (
         "shop.order.price_changed",
         [
             "قیمت کالا یا هزینهٔ ارسال تغییر کرده و سفارش ثبت نشد. اگر جمع تازه را می‌پذیرید، دوباره ثبت کنید. جمع تازه:",
@@ -139,6 +155,38 @@ const WORDING: &[(&str, [&str; 3])] = &[
         ["روش ارسال", "طريقة التوصيل", "Delivery"],
     ),
     ("shop.order.free", ["رایگان", "مجانًا", "Free"]),
+    (
+        "shop.order.before_delivery",
+        [
+            "هزینهٔ ارسال در این مبلغ نیست؛ با انتخاب روش ارسال معلوم می‌شود.",
+            "لا يشمل هذا المبلغ تكلفة التوصيل؛ تظهر عند اختيار طريقة التوصيل.",
+            "Delivery is not in this amount; it shows once you choose a way of delivery.",
+        ],
+    ),
+    (
+        "shop.limit",
+        [
+            "تلاش‌ها زیاد بود. آنچه نوشته‌اید همین‌جا مانده است؛ چند دقیقه بعد دوباره بفرستید.",
+            "المحاولات كثيرة. ما كتبته باقٍ هنا؛ أرسله من جديد بعد بضع دقائق.",
+            "Too many tries. What you typed is still here; send it again in a few minutes.",
+        ],
+    ),
+    (
+        "shop.order.pick_delivery",
+        [
+            "یک روش ارسال انتخاب کنید.",
+            "اختر طريقة التوصيل.",
+            "Choose a way of delivery.",
+        ],
+    ),
+    (
+        "shop.order.pick_payment",
+        [
+            "یک روش پرداخت انتخاب کنید.",
+            "اختر طريقة الدفع.",
+            "Choose a way to pay.",
+        ],
+    ),
     ("shop.order.total", ["مبلغ کل", "الإجمالي", "Total"]),
     (
         "shop.order.payment",
@@ -285,11 +333,44 @@ const WORDING: &[(&str, [&str; 3])] = &[
         ],
     ),
     (
-        "shop.order.keep",
+        "shop.order.here_card",
         [
-            "این نشانی را نگه دارید؛ وضعیت سفارش را از آن می‌بینید.",
-            "احتفظ بهذا الرابط لمتابعة طلبك.",
-            "Save this link: it shows where your order is.",
+            "شمارهٔ کارت و وضعیت سفارش در همین نشانی نشان داده می‌شود؛ آن را نگه دارید.",
+            "يظهر رقم البطاقة وحالة الطلب في هذا الرابط؛ احتفظ به.",
+            "The card number and the state of your order appear at this address; keep it.",
+        ],
+    ),
+    (
+        "shop.order.here",
+        [
+            "وضعیت سفارش در همین نشانی نشان داده می‌شود؛ آن را نگه دارید.",
+            "تظهر حالة الطلب في هذا الرابط؛ احتفظ به.",
+            "The state of your order appears at this address; keep it.",
+        ],
+    ),
+    (
+        "shop.order.cancelled_ask",
+        [
+            "این سفارش لغو شده است. اگر پرسشی دارید با فروشگاه تماس بگیرید.",
+            "أُلغي هذا الطلب. إن كان لديك سؤال فاتصل بالمتجر.",
+            "This order was cancelled. If you have a question, contact the store.",
+        ],
+    ),
+    (
+        "shop.order.contact",
+        ["تماس با فروشگاه", "التواصل مع المتجر", "Contact the store"],
+    ),
+    (
+        "shop.order.copy",
+        ["کپی نشانی", "نسخ الرابط", "Copy the address"],
+    ),
+    ("shop.order.copied", ["کپی شد", "تم النسخ", "Copied"]),
+    (
+        "shop.order.tracking",
+        [
+            "کد رهگیری مرسوله",
+            "رقم تتبع الشحنة",
+            "Parcel tracking code",
         ],
     ),
     ("shop.order.number", ["سفارش شمارهٔ", "الطلب رقم", "Order"]),
@@ -422,6 +503,10 @@ pub(crate) fn register(m: &mut ModuleBuilder) {
             include_str!("../templates/checkout.html"),
         ),
         ("shop/order.html", include_str!("../templates/order.html")),
+        (
+            "shop/order_link.html",
+            include_str!("../templates/order_link.html"),
+        ),
         ("shop/tray.html", include_str!("../templates/tray.html")),
         (
             "shop/order_style.html",
@@ -468,9 +553,14 @@ async fn quote(
     delivery: Option<&str>,
 ) -> Result<Value, PageError> {
     let methods: Vec<Delivery> = cart::deliveries(read.conn()).await.map_err(failed)?;
+    // The way the buyer chose (`?delivery=`), or the only one there is. With
+    // several and none chosen there is none: nothing is chosen for the buyer.
     let chosen = delivery
         .and_then(|id| methods.iter().find(|m| m.id == id))
-        .or(methods.first());
+        .or(match methods.as_slice() {
+            [only] => Some(only),
+            _ => None,
+        });
     let chosen_id = chosen.map(|m| m.id.as_str());
 
     let mut lines = vec![];
@@ -518,6 +608,7 @@ async fn quote(
         "items_rial": total,
         "delivery": deliveries,
         "delivery_rial": delivery_rial,
+        "delivery_chosen": chosen_id.is_some(),
         "total_rial": total.saturating_add(delivery_rial),
         "checkout": match chosen_id {
             Some(id) => format!("items={items}&delivery={id}"),
@@ -664,15 +755,26 @@ fn order_page(read: &mut Read, input: PageInput) -> PageFuture<'_> {
         .map_err(|e| failed(e.into()))?;
         // Only once the store has confirmed the order: nothing is to be paid
         // for goods it may not have.
-        let card = (owes && order.state != OrderState::New && !settings.card_number.is_empty())
+        let card = (owes && order.state != OrderState::New && real_card(&settings.card_number))
             .then(|| json!({"number": settings.card_number, "holder": settings.card_holder}));
+        // Read from the record itself: empty when the order carries none.
+        let tracking_code: String = sqlx::query_scalar(
+            "SELECT COALESCE(json_extract(data, '$.tracking_code'), '') FROM shop_shop_order
+             WHERE json_extract(data, '$.token_hash') = ?",
+        )
+        .bind(hash(&token))
+        .fetch_one(read.conn())
+        .await
+        .map_err(|e| failed(e.into()))?;
         Ok(json!({
+            "tracking_code": tracking_code,
             "token": token,
             "number": order.number,
             "state": order.state,
             "payment_state": order.payment_state,
             "payment_method": order.payment_method,
             "returned_on": order.returned_on,
+            "tracking_code": order.tracking_code,
             "lines": order.lines,
             "items_rial": order.items_rial,
             "delivery_name": order.delivery_name,
@@ -682,6 +784,7 @@ fn order_page(read: &mut Read, input: PageInput) -> PageFuture<'_> {
             "card": card,
             "claimable": claims < MAX_CLAIMS,
             "readable_while_off": open(&order),
+            "ordering": cart::ordering(read.conn()).await.map_err(failed)?,
             "placed": input.query.get("placed").is_some_and(|v| v == "1"),
             "note": settings.after_note,
         }))

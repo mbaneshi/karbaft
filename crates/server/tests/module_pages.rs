@@ -561,15 +561,15 @@ async fn the_request_form_keeps_the_honeypot_the_limit_and_the_origin_check() {
     assert!(body.contains("شمارهٔ موبایل درست نیست."), "{body}");
     assert!(body.contains("value=\"مریم\""), "{body}");
     assert!(body.contains("<h1>گلکسی A55</h1>"));
-    // The honeypot hit was not counted; the bad phone was: four more pass the
-    // limit check, the sixth counted one is refused.
-    for i in 0..4 {
+    // Only stored requests count (not the honeypot hit, not the bad phone):
+    // five pass, the sixth is put off.
+    for i in 0..5 {
         let (status, _, _) = post(&t, uri, &[("name", "علی"), ("phone", "09123456789")], &[]).await;
         assert_eq!(status, StatusCode::SEE_OTHER, "submission {i}");
     }
     let (status, _, _) = post(&t, uri, &[("name", "علی"), ("phone", "09123456789")], &[]).await;
     assert_eq!(status, StatusCode::TOO_MANY_REQUESTS);
-    assert_eq!(requests(&t).await.len(), 4);
+    assert_eq!(requests(&t).await.len(), 5);
 }
 
 #[tokio::test]

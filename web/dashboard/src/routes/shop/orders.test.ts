@@ -18,7 +18,7 @@ import { claimsOf, refusal } from './orderData';
 import Orders from './orders/+page.svelte';
 import DeliveryFirst from './DeliveryFirst.svelte';
 import OrderView from './OrderView.svelte';
-import { backTo, canCancel, canUnpay, cancelledFrom, inView, moneyWord, movesFrom, orderRow, retentionLine, takesPayment, timeline } from './orders';
+import { backTo, canCancel, canUnpay, cancelledFrom, inView, moneyWord, movesFrom, orderRow, matches, retentionLine, takesPayment, timeline } from './orders';
 import { ORDERS } from './messages';
 import { FRESH_MS, newOrders, refreshWaiting } from './waiting.svelte';
 
@@ -112,6 +112,20 @@ describe('the three queues', () => {
 		expect(inView(d('sent', 'paid'), 'state:sent')).toBe(true);
 		expect(inView(d('sent', 'paid'), 'state:new')).toBe(false);
 		expect(inView(d('cancelled', 'unpaid'), '')).toBe(true);
+	});
+});
+
+describe('finding an order', () => {
+	const d = { number: 1001, name: 'علی كريمي', mobile: '09120000000' };
+
+	it('by number, name or mobile, however it is typed', () => {
+		for (const typed of ['۱۰۰۱', '1001', 'کریمی', 'علي ک', '0912 000', '۰۹۱۲۰۰۰', '+98912000', '']) expect(matches(d, typed), typed).toBe(true);
+		for (const typed of ['1002', 'رضا', '0935000', '100']) expect(matches(d, typed), typed).toBe(false);
+	});
+
+	it('finds nothing by name or mobile once they are erased, only by number', () => {
+		expect(matches({ number: 1001 }, '0912000')).toBe(false);
+		expect(matches({ number: 1001 }, '1001')).toBe(true);
 	});
 });
 
@@ -317,6 +331,19 @@ describe('a person without the permission', () => {
 	});
 });
 
+describe('an order whose payment claim is hidden', () => {
+	it('offers nothing about a claim the person cannot see', async () => {
+		vi.mocked(entities.getEntity).mockResolvedValue(order('o1', { state: 'cancelled', payment_state: 'paid', cancel_reason: 'x' }));
+		vi.mocked(entities.revisions).mockResolvedValue([]);
+		vi.mocked(entities.listEntities).mockRejectedValue(new Problem({ status: 403, code: 'auth.forbidden', title: '', detail: '' }));
+		vi.mocked(auth.me).mockResolvedValue({ sub: 'u', username: 'u', perms: ['shop_order:read', 'shop_order:write'] });
+		render(OrderView, { id: 'o1' });
+		await screen.findByText(ORDERS.claimsOff);
+		expect(screen.getByRole('button', { name: ORDERS.returnMoney })).toBeTruthy();
+		expect(screen.queryByRole('button', { name: ORDERS.unpay })).toBeNull();
+	});
+});
+
 describe('the order page', () => {
 	async function show(data: Record<string, unknown>) {
 		vi.mocked(entities.getEntity).mockResolvedValue(order('o1', data));
@@ -329,8 +356,30 @@ describe('the order page', () => {
 	}
 	const names = (scope: ReturnType<typeof within>) => scope.queryAllByRole('button').map((b: HTMLElement) => b.textContent?.trim());
 
-	it('a card order: the money first, then the step, then cancel', async () => {
-		expect(names(await show({}))).toEqual([ORDERS.confirmPayment, ORDERS.move.confirmed, ORDERS.cancel]);
+	it('a new order: confirm first, for its buyer has been shown no card yet', async () => {
+		expect(names(await show({}))).toEqual([ORDERS.move.confirmed, ORDERS.confirmPayment, ORDERS.cancel]);
+	});
+
+	it('a confirmed card order: the money first, then the step, then cancel', async () => {
+		expect(names(await show({ state: 'confirmed' })).slice(0, 3)).toEqual([ORDERS.confirmPayment, ORDERS.move.packed, ORDERS.cancel]);
+	});
+
+	it('sending asks for a tracking code, which may be left empty', async () => {
+		const scope = await show({ payment_method: 'on_delivery', state: 'packed' });
+		vi.mocked(commands.runCommand).mockResolvedValue({});
+		scope.getByRole('button', { name: ORDERS.move.sent }).click();
+		const dialog = within(await screen.findByRole('dialog'));
+		await fireEvent.input(dialog.getByLabelText(ORDERS.trackingCode, { exact: false }), { target: { value: ' 2113-044 ' } });
+		dialog.getByRole('button', { name: ORDERS.sendYes }).click();
+		await waitFor(() =>
+			expect(commands.runCommand).toHaveBeenCalledWith('shop_order.set_state', {
+				id: 'o1',
+				state: 'sent',
+				tracking_code: '2113-044',
+				seen_state: 'packed',
+				seen_payment: 'unpaid'
+			})
+		);
 	});
 
 	it('paid at the door: the step first', async () => {

@@ -1153,7 +1153,7 @@ async fn a_pack_never_switches_ordering_on_for_a_shop_at_work() {
     // The owner's real number is kept by a second apply.
     sqlx::query(
         "UPDATE shop_shop_settings
-         SET data = json_set(data, '$.card', json('true'), '$.card_number', '1111 2222 3333 4444')",
+         SET data = json_set(data, '$.card', json('true'), '$.card_number', '6037 9975 9999 9993')",
     )
     .execute(&state.pool)
     .await
@@ -1164,7 +1164,7 @@ async fn a_pack_never_switches_ordering_on_for_a_shop_at_work() {
             .fetch_one(&state.pool)
             .await
             .unwrap();
-    assert_eq!(number, "1111 2222 3333 4444");
+    assert_eq!(number, "6037 9975 9999 9993");
 
     // A shop with ordering off (no payment row, no delivery method) stays
     // off when the pack is applied again.

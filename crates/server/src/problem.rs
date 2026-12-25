@@ -265,14 +265,23 @@ impl From<CommandError> for Problem {
                 "record not found",
             ),
             CommandError::EntityConflict { current } => Problem::entity_conflict(current),
-            CommandError::EntityReferenced { by, field, count } => Problem::new(
-                StatusCode::CONFLICT,
-                "entity.referenced",
-                format!(
-                    "this record is still used by {count} {by} record(s) (field {field}); \
-                     change or delete those first"
-                ),
-            ),
+            CommandError::EntityReferenced { by, field, count } => {
+                let mut p = Problem::new(
+                    StatusCode::CONFLICT,
+                    "entity.referenced",
+                    format!(
+                        "this record is still used by {count} {by} record(s) (field {field}); \
+                         change or delete those first"
+                    ),
+                );
+                // A payment row is never removed, so it gets its own words.
+                if by == "crm_payment" {
+                    let why = "a payment is recorded on this deal, so it is not deleted";
+                    p.errors = Some(FieldErrors::root("payment.recorded", why.to_owned()));
+                    p.detail = why.to_owned();
+                }
+                p
+            }
             CommandError::ModuleDisabled => Problem::new(
                 StatusCode::NOT_FOUND,
                 "module.disabled",

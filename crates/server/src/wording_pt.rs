@@ -304,6 +304,7 @@ pub const PT: &[(&str, &str)] = &[
     ("alert_warning", "Aviso"),
     ("alert_caution", "Cuidado"),
     ("shop.products", "Produtos"),
+    ("nav_products", "Produtos"),
     ("shop.path", "Caminho de navegação"),
     ("shop.categories", "Categorias"),
     ("shop.all", "Todos"),

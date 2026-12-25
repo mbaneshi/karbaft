@@ -2,7 +2,7 @@
 	import { base } from '$app/paths';
 	import { page } from '$app/state';
 	import { replaceState } from '$app/navigation';
-	import { onMount } from 'svelte';
+	import { onMount, tick } from 'svelte';
 	import { setupPassword } from '$lib/api/auth';
 	import { NETWORK_ERROR, Problem } from '$lib/api';
 	import { Button, Link, Ltr, TextField } from '$lib/components';
@@ -18,7 +18,8 @@
 	let username = $state('');
 
 	onMount(() => {
-		if (page.url.search) replaceState(`${base}/setup`, {});
+		// A tick later: on a first load the router is not there yet when this runs.
+		if (page.url.search) void tick().then(() => replaceState(`${base}/setup`, {}));
 	});
 
 	async function submit(e: SubmitEvent) {

@@ -72,7 +72,7 @@ async fn waiting(
 #[async_trait]
 impl Command for ApproveAndTell {
     const NAME: &'static str = "appointment.approve_and_tell";
-    const DESCRIPTION: &'static str = "Approve a booking that waits for approval and send the patient one SMS saying so, in place of the day-before reminder. Refused when it no longer waits, has changed, or the outreach rules hold the message back.";
+    const DESCRIPTION: &'static str = "Approve a booking that waits for approval and send the patient one SMS saying so; on the day before the visit it stands for the reminder. Refused when it no longer waits, has changed, or the outreach rules hold the message back.";
     const PERMISSION: &'static str = "booking:write";
     const AUTONOMY: Autonomy = Autonomy::Ask;
     type Input = ApproveInput;
@@ -86,16 +86,23 @@ impl Command for ApproveAndTell {
         }
         let mut tx = self.db.write(Self::NAME).await?;
         let (mut data, version, mobile) = waiting(tx.conn(), ctx, &input).await?;
-        if let Err(code) =
-            direct::send_sms(tx.conn(), ctx, "appointments", &mobile, &input.body).await?
-        {
-            return Err(root(
-                code,
-                "the outreach rules do not allow this message now",
-            ));
-        }
+        let sent = direct::send_sms(tx.conn(), ctx, "appointments", &mobile, &input.body).await?;
+        let queued = match sent {
+            Ok(id) => id,
+            Err(code) => {
+                return Err(root(
+                    code,
+                    "the outreach rules do not allow this message now",
+                ));
+            }
+        };
         data["status"] = Value::from("booked");
-        data["reminded_at"] = Value::from(db_time(ctx.clock.now()));
+        // Only the evening before does it stand for the reminder; approved
+        // earlier, the booking still gets its own.
+        if crate::due::is_eve(tx.conn(), &data, ctx.clock.now()).await {
+            data["reminded_at"] = Value::from(db_time(ctx.clock.now()));
+            data["reminder"] = messages::reminder_note(Some(queued), true);
+        }
         tx.update(ctx, "booking", &input.booking, data, version)
             .await
             .map_err(hook_error)?;

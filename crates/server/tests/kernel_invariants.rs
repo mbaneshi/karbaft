@@ -14,12 +14,13 @@
 //! covered automatically, or fails here until it has a fixture.
 
 use async_trait::async_trait;
+use karb_core::clock::to_db;
 use karb_core::{
     auth::{self, Actor, ActorKind},
     capability::{
-        AiProvider, AiRequest, AiResponse, Capabilities, CapabilityError, FakeAi, FakeMessenger,
-        FakePayments, FakeSms, Inquiry, MessengerProvider, PaymentError, PaymentProvider,
-        PaymentStart, SmsProvider, Update, Verified,
+        AiProvider, AiRequest, AiResponse, Capabilities, CapabilityError, Delivery, FakeAi,
+        FakeMessenger, FakePayments, FakeSms, Inquiry, MessengerProvider, PaymentError,
+        PaymentProvider, PaymentStart, Report, SmsProvider, Update, Verified,
     },
     changeset::Op,
     config::Config,
@@ -129,6 +130,10 @@ const READS: &[&str] = &[
     "charges.expense.list",
     #[cfg(feature = "charges")]
     "charges.leases.ending",
+    // Colleagues: the list writes nothing, and the server's place for ending
+    // a switched-off user's turns does nothing until the engine offers it.
+    "users.list",
+    "colleagues.end_turns",
 ];
 
 /// Commands allowed to call a provider, and the one call each may make.
@@ -156,7 +161,8 @@ const LEFT_FOR_NEXT_PASS: &[&str] = &["payment.reconcile"];
 /// and write no event (K2), so K1's fault injection has nothing to bite on.
 /// `outbox.send`: one outbox delivery pass (#702), as the `outbox.send` job
 /// runs it; K2 for delivery itself is `k2_outbox_delivery_never_changes_business_state`.
-const INFRA_RUNS: &[&str] = &["outbox.send"];
+/// `outbox.delivery`: asks what became of the sent ones, and writes only that.
+const INFRA_RUNS: &[&str] = &["outbox.send", "outbox.delivery"];
 
 // ---------------------------------------------------------------- fakes
 
@@ -866,7 +872,7 @@ async fn order_parents(w: &World, type_: &str) {
         rows.push((
             "shop_shop_settings",
             "k1-shop-settings",
-            r#"{"key":"site","on_delivery":true,"card":true,"card_number":"1111 2222 3333 4444","card_holder":"","after_note":""}"#.to_owned(),
+            r#"{"key":"site","on_delivery":true,"card":true,"card_number":"6037 9975 9999 9993","card_holder":"","after_note":""}"#.to_owned(),
         ));
     }
     if type_ == "shop_payment_claim" {
@@ -1278,6 +1284,34 @@ async fn offer_draft(w: &World) -> Value {
 
 async fn prepare(w: &World, name: &str) -> Value {
     match name {
+        // Colleagues: the acting owner and one more user have to exist.
+        "users.list" => {
+            staff_rows(w).await;
+            json!({})
+        }
+        "users.add" => {
+            staff_rows(w).await;
+            json!({"username": "k1-hamkar", "phone": "09121234567", "role": "admin"})
+        }
+        "users.set_role" => {
+            staff_rows(w).await;
+            karb_core::staff::ensure_role(&w.state.pool, "k1-role", &["page:read".to_owned()])
+                .await
+                .unwrap();
+            json!({"id": "k1-user", "role": "k1-role"})
+        }
+        "users.set_active" => {
+            staff_rows(w).await;
+            json!({"id": "k1-user", "active": false})
+        }
+        "users.sign_in_link" => {
+            staff_rows(w).await;
+            json!({"id": "k1-user"})
+        }
+        "colleagues.end_turns" => {
+            json!({"entity_type": "user", "entity_id": "k1-user",
+                   "event": "user.switched_off", "at": "2026-12-22T09:00:00.000Z"})
+        }
         "settings.update" => json!({"group": "theme", "version": 0,
             "value": {"primary": "#112233", "accent": "#445566", "radius": 4, "scale": 1.0}}),
         "notify.link_code" => json!({}),
@@ -2180,6 +2214,22 @@ async fn prepare(w: &World, name: &str) -> Value {
             tx.commit().await.unwrap();
             json!({})
         }
+        // A text sent three days ago that nobody could say anything about.
+        "outbox.delivery" => {
+            sqlx::query(
+                "INSERT INTO outbox (id, channel, recipient, body, status, attempts, next_at,
+                                     created_at, sent_at, provider, provider_id, delivery)
+                 VALUES ('k1-sent', 'sms', '09120000000', '', 'sent', 1, ?1, ?1, ?1,
+                         'kavenegar', '1', 'awaiting')",
+            )
+            .bind(karb_core::clock::to_db(
+                w.state.clock.now() - chrono::Duration::days(3),
+            ))
+            .execute(&w.state.pool)
+            .await
+            .unwrap();
+            json!({})
+        }
         // #702: a top-up opened an hour ago and paid at the gateway, never
         // called back, so the reconcile asks, verifies and credits it.
         "payment.reconcile" => {
@@ -2481,6 +2531,29 @@ async fn content_draft(w: &World) -> String {
     let data = json!({"slug": "k1-draft", "title": "پیش‌نویس", "body": "متن", "published": false});
     let out = run_owner(w, "post.create", json!({ "data": data })).await;
     out["id"].as_str().unwrap().to_owned()
+}
+
+/// Two owners in the database: the acting one (`owner-1`) and `k1-user`.
+async fn staff_rows(w: &World) {
+    for (id, name) in [("owner-1", "owner"), ("k1-user", "k1-other")] {
+        sqlx::query(
+            "INSERT INTO users (id, username, password_hash, created_at)
+             VALUES (?, ?, '!', '2026-12-22T00:00:00.000Z')",
+        )
+        .bind(id)
+        .bind(name)
+        .execute(&w.state.pool)
+        .await
+        .unwrap();
+        sqlx::query(
+            "INSERT INTO user_roles (user_id, role_id)
+             SELECT ?, id FROM roles WHERE name = 'admin'",
+        )
+        .bind(id)
+        .execute(&w.state.pool)
+        .await
+        .unwrap();
+    }
 }
 
 /// The input of a generic entity command (`<type>.<verb>`), after its setup.
@@ -2944,9 +3017,15 @@ const CAUSE_NOT_APPLICABLE: &[&str] = &[
     "brief.send",
     // Delivers outbox rows (infrastructure) and writes no event (#702).
     "outbox.send",
+    // Settles what became of sent outbox rows (infrastructure), no event.
+    "outbox.delivery",
     // Moves a bookmark and schedules run-once jobs (both infrastructure),
     // with each job's own event.
     "subscription.scan",
+    // Writes nothing (listed in READS).
+    "users.list",
+    // Writes nothing yet (listed in READS).
+    "colleagues.end_turns",
 ];
 
 /// K1 companion: a command that changes business data writes at least one
@@ -3189,6 +3268,64 @@ async fn k2_outbox_delivery_never_changes_business_state() {
         .await
         .unwrap();
     assert_eq!(statuses, ["sent", "failed"]);
+}
+
+/// Takes every text and says of each that it arrived.
+struct Arrives;
+
+#[async_trait]
+impl SmsProvider for Arrives {
+    fn id(&self) -> &'static str {
+        "arrives"
+    }
+    async fn send(&self, _: &str, _: &str) -> Result<String, CapabilityError> {
+        Ok("a1".into())
+    }
+    fn report_batch(&self) -> usize {
+        20
+    }
+    async fn reports(&self, ids: &[String]) -> Result<Vec<Report>, CapabilityError> {
+        let arrived = |id: &String| Report {
+            id: id.clone(),
+            state: Delivery::Delivered,
+            code: "10".into(),
+        };
+        Ok(ids.iter().map(arrived).collect())
+    }
+}
+
+/// K2: a provider's answer about a sent text (`outbox.delivery`).
+#[tokio::test]
+async fn k2_what_became_of_a_text_never_changes_business_state() {
+    let w = world().await;
+    let caps = Capabilities::default().with_sms(Arc::new(Arrives));
+    let clock = w.state.clock.as_ref();
+    let mut tx = w.state.pool.begin_with("BEGIN IMMEDIATE").await.unwrap();
+    let id = outbox::enqueue(&mut tx, &w.owner, "sms", "09121234567", "یادآوری")
+        .await
+        .unwrap();
+    tx.commit().await.unwrap();
+    outbox::run_due(&w.state.pool, &caps, clock, 10)
+        .await
+        .unwrap();
+    // Taken long enough ago to be asked about.
+    sqlx::query("UPDATE outbox SET sent_at = ? WHERE id = ?")
+        .bind(to_db(clock.now() - chrono::Duration::hours(2)))
+        .bind(&id)
+        .execute(&w.state.pool)
+        .await
+        .unwrap();
+    let changed = infra_changes(&w, || async {
+        outbox::ask_due(&w.state.pool, &caps, clock).await.unwrap();
+    })
+    .await;
+    assert_infrastructure_only("asking about sent texts", &changed, "outbox");
+    let delivery: String = sqlx::query_scalar("SELECT delivery FROM outbox WHERE id = ?")
+        .bind(&id)
+        .fetch_one(&w.state.pool)
+        .await
+        .unwrap();
+    assert_eq!(delivery, "delivered");
 }
 
 /// K2: the readiness heartbeat and the analytics flush.
