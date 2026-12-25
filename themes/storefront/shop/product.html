@@ -2,8 +2,8 @@
 {% block title %}{{ data.name }} · {{ site.name }}{% endblock %}
 {% block content %}
 {#@site-data#}
-<script type="application/ld+json">{{ {"@context": "https://schema.org", "@type": "Product", "name": data.name, "sku": data.slug, "category": data.category.name, "image": [d.photos.base ~ data.slug ~ "." ~ d.photos.ext[data.slug]|default(d.photos.default_ext)]}|tojson }}</script>
-<nav class="shop-crumbs" aria-label="Breadcrumb"><a href="/products">{{ d.strings.en.shop_label }}</a> / <a href="/products?category={{ data.category.slug }}">{{ data.category.name }}</a></nav>
+<script type="application/ld+json">{{ {"@context": "https://schema.org", "@type": "Product", "name": data.name, "sku": data.slug, "category": data.category.name if data.category else none, "image": [d.photos.base ~ data.slug ~ "." ~ d.photos.ext[data.slug]|default(d.photos.default_ext)]}|tojson }}</script>
+<nav class="shop-crumbs" aria-label="Breadcrumb"><a href="/products">{{ d.strings.en.shop_label }}</a>{% if data.category %} / <a href="/products?category={{ data.category.slug }}">{{ data.category.name }}</a>{% endif %}</nav>
 <article class="block product-page">
 <h1>{{ data.name }}</h1>
 <div class="product-split">
@@ -22,7 +22,8 @@
 <section id="request" class="block" aria-labelledby="request-title">
 <h2 id="request-title">Send an enquiry</h2>
 {% if sent %}<p class="thanks" role="status">{{ icon("check-circle", weight="fill") }}Thanks, we have your enquiry and will reply soon.</p>
-{% else %}<form class="lead" method="post" action="/products/{{ data.slug }}">
+{% else %}{% if errors.limit %}<p class="field-error" role="alert">{{ t("shop.limit") }}</p>
+{% endif %}<form class="lead" method="post" action="/products/{{ data.slug }}">
 <div class="hp" aria-hidden="true"><input type="text" name="website" value="" tabindex="-1" autocomplete="off"></div>
 <input type="hidden" name="product" value="{{ data.id }}">
 <label>Name<input type="text" name="name" value="{{ values.name|default("") }}" maxlength="80" required autocomplete="name"{% if first == "name" %} autofocus{% endif %}>{% if errors.name %}<span class="field-error">Please enter your name.</span>{% endif %}</label>

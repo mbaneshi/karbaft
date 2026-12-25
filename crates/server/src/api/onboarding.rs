@@ -531,9 +531,9 @@ async fn first_product(state: &AppState) -> anyhow::Result<Option<Step>> {
     }
     let done: bool = sqlx::query_scalar(
         "SELECT EXISTS (SELECT 1 FROM shop_shop_product p
-           JOIN shop_shop_category c ON c.id = json_extract(p.data, '$.category')
+           LEFT JOIN shop_shop_category c ON c.id = json_extract(p.data, '$.category')
            WHERE json_extract(p.data, '$.published') = 1
-             AND json_extract(c.data, '$.published') = 1
+             AND COALESCE(json_extract(c.data, '$.published'), 1) = 1
              AND COALESCE(p.updated_by, p.created_by) <> 'system')",
     )
     .fetch_one(&state.pool)

@@ -12,6 +12,7 @@ pub fn t(lang: Lang, key: &str) -> &'static str {
         return crate::wording_pt::get(key).unwrap_or_else(|| t(Lang::En, key));
     }
     let (fa, ar, en) = match key {
+        "nav_products" => ("محصولات", "المنتجات", "Products"),
         "sample_site" => (
             crate::sample_site::LINE_FA,
             crate::sample_site::LINE_AR,

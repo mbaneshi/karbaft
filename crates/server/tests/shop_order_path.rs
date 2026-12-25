@@ -121,6 +121,19 @@ async fn get(t: &T, uri: &str) -> (StatusCode, String) {
 }
 
 async fn post(t: &T, uri: &str, fields: &[(&str, String)]) -> (StatusCode, Option<String>, String) {
+    // A new address each time: the per-address form limits are not the subject.
+    static NEXT: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(1);
+    let host = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    post_from(t, host, uri, fields).await
+}
+
+/// A send from one address, `203.0.113.{host}`.
+async fn post_from(
+    t: &T,
+    host: u8,
+    uri: &str,
+    fields: &[(&str, String)],
+) -> (StatusCode, Option<String>, String) {
     let enc = |s: &str| -> String {
         s.bytes()
             .map(|b| match b {
@@ -135,16 +148,22 @@ async fn post(t: &T, uri: &str, fields: &[(&str, String)]) -> (StatusCode, Optio
         .iter()
         .map(|(k, v)| format!("{k}={}", enc(v)))
         .collect();
-    // A new address each time: the per-address form limit is not the subject.
-    static NEXT: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(1);
-    let host = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
     let peer = SocketAddr::from(([203, 0, 113, host], 40000));
     let req = Request::post(uri)
         .header(header::CONTENT_TYPE, "application/x-www-form-urlencoded")
         .extension(ConnectInfo(peer))
         .body(Body::from(body.join("&")))
         .unwrap();
-    send(t, req).await
+    let answer = send(t, req).await;
+    // A refused send answers with the form's own address to read (see
+    // `a_refused_send_redirects`): followed here as a browser does.
+    match &answer.1 {
+        Some(to) if to.contains("?again=") => {
+            let (status, body) = get(t, to).await;
+            (status, None, body)
+        }
+        _ => answer,
+    }
 }
 
 /// The value of the first `name="..."` input, or of the attribute `name`.
@@ -373,7 +392,7 @@ async fn an_order_is_placed_without_script_and_reaches_the_owner() {
         "سفارش شما ثبت شد.",
         "۱۰۰۱",
         CARD_LATER,
-        "این نشانی را نگه دارید",
+        "همین نشانی نشان داده می‌شود",
         "با شمارهٔ سفارش به فروشگاه زنگ بزنید",
         "تماس می‌گیریم.",
     ] {
@@ -501,8 +520,14 @@ async fn the_sum_is_the_same_in_the_cart_at_checkout_and_on_the_order() {
             "پست" => "۵۹۰٬۰۰۰ تومان",
             _ => "۵۰۰٬۰۰۰ تومان",
         };
-        // The label of the choice, in the cart and at checkout.
-        let label = format!("<span>{name}</span><strong>{sum}</strong>");
+        // The label of the choice, in the cart and at checkout: what this
+        // way of delivery costs, not the total.
+        let postage = match name.as_str() {
+            "پیک" => "۶۰٬۰۰۰ تومان",
+            "پست" => "۹۰٬۰۰۰ تومان",
+            _ => "رایگان",
+        };
+        let label = format!("<span>{name}</span><strong>{postage}</strong>");
         let (_, cart) = private(&t, &format!("/cart?items=case:2&delivery={id}")).await;
         assert!(cart.contains(&label), "{name}: {cart}");
         assert!(cart.contains(&format!("<dd>{sum}</dd>")), "{name}: {cart}");
@@ -1080,4 +1105,572 @@ fn a_shop_pack_s_privacy_text_says_how_long_a_purchase_request_is_kept() {
         assert_eq!(text.contains(SENTENCE), shop, "{}", pack["id"]);
     }
     assert_eq!(shops, 4);
+}
+
+/// Each way of delivery shows its own price; the total stands below the
+/// form's fields, one row per way so that it follows the choice with no
+/// script, and the form still posts totals.
+#[tokio::test]
+async fn a_delivery_choice_shows_its_price_and_the_total_stands_once() {
+    let t = setup(true).await;
+    run(
+        &t,
+        "shop_delivery_method.create",
+        json!({"name": "پست", "price_rial": 900_000, "position": 2, "active": true}),
+    )
+    .await;
+    let (_, page) = get_checkout(&t).await;
+    for (name, postage, total) in [
+        ("پیک", "۶۰٬۰۰۰ تومان", "۳۱۰٬۰۰۰ تومان"),
+        ("پست", "۹۰٬۰۰۰ تومان", "۳۴۰٬۰۰۰ تومان"),
+    ] {
+        assert!(
+            page.contains(&format!("<span>{name}</span><strong>{postage}</strong>")),
+            "{page}"
+        );
+        assert_eq!(page.matches(total).count(), 1, "{total}: {page}");
+        assert!(page.contains(&format!("«{name}»</dt><dd>{total}</dd>")));
+    }
+    // With `:has`, only the checked way's total is drawn.
+    assert!(page.contains(".shop-checkout .shop-way-total { display: none; }"));
+    assert!(page.contains(":checked)"), "{page}");
+    let quoted = after(&page, "name=\"quoted\" value=\"");
+    assert!(
+        quoted.contains("=3100000;") && quoted.contains("=3400000;"),
+        "{quoted}"
+    );
+}
+
+/// A number that is not a card's is never shown to a buyer, whatever the
+/// settings row holds.
+#[tokio::test]
+async fn only_a_real_card_number_is_shown() {
+    let t = setup(true).await;
+    let (id, page) = placed_order(&t).await;
+    moved(
+        &t,
+        "shop_order.set_state",
+        &id,
+        json!({"state": "confirmed"}),
+    )
+    .await;
+    for number in ["1234", "0000 0000 0000 0000", "کارت نداریم"] {
+        sqlx::query("UPDATE shop_shop_settings SET data = json_set(data, '$.card_number', ?)")
+            .bind(number)
+            .execute(&t.state.pool)
+            .await
+            .unwrap();
+        for uri in [page.clone(), format!("{page}?placed=1")] {
+            let (_, body) = private(&t, &uri).await;
+            assert!(!body.contains(number), "{uri}: {body}");
+            assert!(!body.contains("shop-card-number\">"), "{uri}: {body}");
+            assert!(!body.contains("name=\"digits\""), "{uri}: {body}");
+        }
+    }
+}
+
+/// A published product with no category is on sale like any other: listed,
+/// with its own page, in the sitemap, and it can be ordered.
+#[tokio::test]
+async fn a_published_product_without_a_category_is_on_sale() {
+    let t = setup(true).await;
+    sqlx::query("UPDATE shop_shop_product SET data = json_set(data, '$.category', '')")
+        .execute(&t.state.pool)
+        .await
+        .unwrap();
+    let (status, list) = get(&t, "/products").await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(list.contains("href=\"/products/case\""), "{list}");
+    let (status, page) = get(&t, "/products/case").await;
+    assert_eq!(status, StatusCode::OK, "{page}");
+    assert!(page.contains("action=\"/checkout\""), "{page}");
+    assert!(!page.contains("?category=\""), "{page}");
+    let (_, sitemap) = get(&t, "/sitemap.xml").await;
+    assert!(sitemap.contains("/products/case</loc>"), "{sitemap}");
+    let (_, cart) = private(&t, "/cart?items=case:1").await;
+    assert!(cart.contains("قاب سیلیکونی"), "{cart}");
+    placed_order(&t).await;
+
+    // A hidden category still hides its products.
+    let category: String = sqlx::query_scalar("SELECT id FROM shop_shop_category")
+        .fetch_one(&t.state.pool)
+        .await
+        .unwrap();
+    sqlx::query("UPDATE shop_shop_product SET data = json_set(data, '$.category', ?)")
+        .bind(&category)
+        .execute(&t.state.pool)
+        .await
+        .unwrap();
+    // In a shown category (the one a product without its own may be put
+    // in) it is on sale too.
+    sqlx::query("UPDATE shop_shop_category SET data = json_set(data, '$.name', 'سایر کالاها')")
+        .execute(&t.state.pool)
+        .await
+        .unwrap();
+    let (_, list) = get(&t, "/products").await;
+    assert!(list.contains("href=\"/products/case\""), "{list}");
+    sqlx::query(
+        "UPDATE shop_shop_category SET data = json_set(data, '$.published', json('false'))",
+    )
+    .execute(&t.state.pool)
+    .await
+    .unwrap();
+    let (_, list) = get(&t, "/products").await;
+    assert!(!list.contains("href=\"/products/case\""), "{list}");
+    assert_eq!(get(&t, "/products/case").await.0, StatusCode::NOT_FOUND);
+}
+
+const PENDING: &str = "هزینهٔ ارسال در این مبلغ نیست";
+
+/// Whether an input of `name` is drawn already checked.
+fn preselected(page: &str, name: &str) -> bool {
+    page.split('<')
+        .filter(|tag| tag.starts_with("input ") && tag.contains(&format!("name=\"{name}\"")))
+        .any(|tag| tag.split('>').next().unwrap().contains(" checked"))
+}
+
+async fn second_way(t: &T) -> String {
+    run(
+        t,
+        "shop_delivery_method.create",
+        json!({"name": "پست", "price_rial": 900_000, "position": 2, "active": true}),
+    )
+    .await
+}
+
+#[tokio::test]
+async fn the_only_way_to_deliver_is_chosen_already() {
+    let t = setup(true).await;
+    let (_, page) = get_checkout(&t).await;
+    assert!(preselected(&page, "delivery"), "{page}");
+    assert!(!page.contains(PENDING), "{page}");
+    // Two ways to pay: the buyer says which.
+    assert!(!preselected(&page, "payment_method"), "{page}");
+}
+
+#[tokio::test]
+async fn with_several_ways_the_buyer_chooses_and_the_total_says_so() {
+    let t = setup(true).await;
+    let post_id = second_way(&t).await;
+    let (_, page) = get_checkout(&t).await;
+    assert!(!preselected(&page, "delivery"), "{page}");
+    assert!(page.contains(PENDING), "{page}");
+    let (_, cart) = private(&t, "/cart?items=case:2").await;
+    assert!(!cart.contains("\" aria-current=\"true\">"), "{cart}");
+    assert!(cart.contains(PENDING), "{cart}");
+    assert!(!cart.contains("۵۶۰٬۰۰۰ تومان"), "no total yet: {cart}");
+    assert!(cart.contains("/checkout?items=case:2\""), "{cart}");
+
+    // Chosen in the cart: kept at checkout.
+    let at = form_address(&t, &format!("/checkout?items=case:2&delivery={post_id}")).await;
+    let (_, chosen) = private(&t, &at).await;
+    assert!(
+        chosen.contains(&format!("value=\"{post_id}\" required checked")),
+        "{chosen}"
+    );
+    assert!(!chosen.contains(PENDING), "{chosen}");
+}
+
+/// A send without a way of delivery or of payment places nothing: the form
+/// comes back at the choice with everything typed.
+#[tokio::test]
+async fn a_send_without_a_choice_returns_to_it_with_what_was_typed() {
+    let t = setup(true).await;
+    second_way(&t).await;
+    for (missing, said) in [
+        ("delivery", "یک روش ارسال انتخاب کنید"),
+        ("payment_method", "یک روش پرداخت انتخاب کنید"),
+    ] {
+        let (action, mut fields) = filled(&t, "case:1").await;
+        fields.retain(|(k, _)| *k != missing);
+        fields.push(("agree", "1".to_owned()));
+        let (status, location, body) = post(&t, &action, &fields).await;
+        assert_eq!(
+            (status, location),
+            (StatusCode::OK, None),
+            "{missing}: {body}"
+        );
+        assert!(body.contains(said), "{missing}: {body}");
+        for kept in ["خریدار آزمایشی", "09121234567", "خیابان نمونه", "شیراز"]
+        {
+            assert!(body.contains(kept), "{missing}: {kept}");
+        }
+        assert!(!preselected(&body, missing), "{missing}: {body}");
+    }
+    assert!(order_rows(&t).await.is_empty());
+}
+
+const TOO_MANY: &str = "تلاش‌ها زیاد بود";
+/// One address shared by many buyers, as on a mobile network.
+const SHARED: u8 = 200;
+
+/// Sends the order form for `items` from the shared address.
+async fn order_from_shared(t: &T, items: &str, mobile: &str) -> (StatusCode, String) {
+    let (action, mut fields) = filled(t, items).await;
+    fields.push(("agree", "1".to_owned()));
+    fields.iter_mut().find(|(k, _)| *k == "mobile").unwrap().1 = mobile.to_owned();
+    let (status, _, body) = post_from(t, SHARED, &action, &fields).await;
+    (status, body)
+}
+
+const MOBILE: &str = "09121234567";
+
+#[tokio::test]
+async fn a_refused_send_keeps_what_was_typed_and_counts_as_no_order() {
+    let t = setup(true).await;
+    // A mistyped mobile, again and again: nothing is used up.
+    for _ in 0..8 {
+        let (status, body) = order_from_shared(&t, "case:1", "0912").await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+    }
+    // Five orders of one cart, then that cart waits.
+    for _ in 0..5 {
+        let (status, body) = order_from_shared(&t, "case:1", MOBILE).await;
+        assert_eq!(status, StatusCode::SEE_OTHER, "{body}");
+    }
+    let (status, body) = order_from_shared(&t, "case:1", MOBILE).await;
+    assert_eq!(status, StatusCode::TOO_MANY_REQUESTS, "{body}");
+    assert!(body.contains(TOO_MANY), "{body}");
+    for kept in ["خریدار آزمایشی", MOBILE, "خیابان نمونه", "شیراز"] {
+        assert!(body.contains(kept), "{kept}: {body}");
+    }
+    assert_eq!(order_rows(&t).await.len(), 5);
+    // Another cart behind the same address is another buyer's.
+    let (status, body) = order_from_shared(&t, "case:2", MOBILE).await;
+    assert_eq!(status, StatusCode::SEE_OTHER, "{body}");
+}
+
+#[tokio::test]
+async fn one_address_has_a_bound_whatever_the_cart() {
+    let t = setup(true).await;
+    for qty in 1..=20 {
+        let (status, body) = order_from_shared(&t, &format!("case:{qty}"), MOBILE).await;
+        assert_eq!(status, StatusCode::SEE_OTHER, "{qty}: {body}");
+    }
+    let (status, body) = order_from_shared(&t, "case:1", MOBILE).await;
+    assert_eq!(status, StatusCode::TOO_MANY_REQUESTS, "{body}");
+    assert_eq!(order_rows(&t).await.len(), 20);
+
+    // Saying that an order was paid is no new order.
+    let id: String = sqlx::query_scalar("SELECT id FROM shop_shop_order LIMIT 1")
+        .fetch_one(&t.state.pool)
+        .await
+        .unwrap();
+    moved(
+        &t,
+        "shop_order.set_state",
+        &id,
+        json!({"state": "confirmed"}),
+    )
+    .await;
+    let (action, mut fields) = filled(&t, "case:1").await;
+    fields.push(("agree", "1".to_owned()));
+    let (_, location, body) = post(&t, &action, &fields).await;
+    let page = location.expect(&body).replace("?placed=1", "");
+    let id: String = sqlx::query_scalar(
+        "SELECT id FROM shop_shop_order ORDER BY json_extract(data, '$.number') DESC LIMIT 1",
+    )
+    .fetch_one(&t.state.pool)
+    .await
+    .unwrap();
+    moved(
+        &t,
+        "shop_order.set_state",
+        &id,
+        json!({"state": "confirmed"}),
+    )
+    .await;
+    let (status, _, body) = post_from(&t, SHARED, &page, &[("digits", "4321".to_owned())]).await;
+    assert_eq!(status, StatusCode::SEE_OTHER, "{body}");
+}
+
+#[tokio::test]
+async fn sends_from_one_address_are_bounded_even_when_all_are_refused() {
+    let t = setup(true).await;
+    let (action, fields) = filled(&t, "case:1").await;
+    for n in 0..60 {
+        let (status, _, body) = post_from(&t, SHARED, &action, &fields).await;
+        assert_eq!(status, StatusCode::OK, "{n}: {body}");
+    }
+    let (status, _, body) = post_from(&t, SHARED, &action, &fields).await;
+    assert_eq!(status, StatusCode::TOO_MANY_REQUESTS, "{body}");
+    assert!(body.contains("خیابان نمونه"), "{body}");
+}
+
+async fn stock(t: &T, slug: &str, on: bool) {
+    let sql = "UPDATE shop_shop_product SET data = json_set(data, '$.in_stock', json(?))
+               WHERE json_extract(data, '$.slug') = ?";
+    sqlx::query(sql)
+        .bind(if on { "true" } else { "false" })
+        .bind(slug)
+        .execute(&t.state.pool)
+        .await
+        .unwrap();
+}
+
+/// Sold out while the form was open: the buyer is told which product, keeps
+/// the rest of the cart and what they typed, and has a way to the products.
+#[tokio::test]
+async fn a_product_sold_out_at_checkout_is_named_and_the_rest_is_kept() {
+    let t = setup(true).await;
+    let category: String = sqlx::query_scalar("SELECT id FROM shop_shop_category")
+        .fetch_one(&t.state.pool)
+        .await
+        .unwrap();
+    run(
+        &t,
+        "shop_product.create",
+        json!({"name": "شارژر دیواری", "slug": "charger", "code": "C2", "category": category,
+            "price_rial": 4_000_000, "in_stock": true, "photos": [], "description": "",
+            "attributes": [], "published": true}),
+    )
+    .await;
+    let (action, mut fields) = filled(&t, "case:1,charger:1").await;
+    fields.push(("agree", "1".to_owned()));
+    stock(&t, "charger", false).await;
+
+    let (status, _, body) = post(&t, &action, &fields).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let alert = &body[body.find("role=\"alert\"").expect(&body)..];
+    let alert = &alert[..alert.find("</div>").unwrap()];
+    assert!(alert.contains("شارژر دیواری"), "{alert}");
+    assert!(!alert.contains("قاب سیلیکونی"), "{alert}");
+    assert!(alert.contains("href=\"/products\""), "{alert}");
+    assert!(body.contains("name=\"items\" value=\"case:1\""), "{body}");
+    for kept in ["خریدار آزمایشی", "09121234567", "خیابان نمونه", "شیراز"]
+    {
+        assert!(body.contains(kept), "{kept}");
+    }
+    // Sent again as the page now stands: the rest is ordered.
+    for field in ["items", "quoted"] {
+        fields.iter_mut().find(|(k, _)| *k == field).unwrap().1 =
+            after(&body, &format!("name=\"{field}\" value=\"")).to_owned();
+    }
+    let (status, _, body) = post(&t, &action, &fields).await;
+    assert_eq!(status, StatusCode::SEE_OTHER, "{body}");
+    assert_eq!(order_rows(&t).await[0]["lines"][0]["slug"], "case");
+
+    // Nothing left to buy: what was typed still stands, with no total.
+    let (action, mut fields) = filled(&t, "case:1").await;
+    fields.push(("agree", "1".to_owned()));
+    stock(&t, "case", false).await;
+    let (status, _, body) = post(&t, &action, &fields).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert!(body.contains("قاب سیلیکونی"), "{body}");
+    assert!(body.contains("value=\"خریدار آزمایشی\""), "{body}");
+    assert!(body.contains("href=\"/products\""), "{body}");
+    assert!(!body.contains("type=\"submit\">ثبت سفارش"), "{body}");
+}
+
+async fn page(t: &T, slug: &str) {
+    run(
+        t,
+        "page.create",
+        json!({"slug": slug, "title": "دربارهٔ ما", "published": true,
+            "doc": {"sections": [{"blocks": [
+                {"id": "a", "type": "text", "props": {"markdown": "سلام"}}]}]}}),
+    )
+    .await;
+}
+
+const SHOP_LINK: &str = "href=\"/products\"";
+
+/// A new site: the menu leads to the store as soon as a product is on sale,
+/// and every page can show the cart. A menu the owner wrote is left as it is.
+#[tokio::test]
+async fn a_new_site_leads_to_its_store_and_its_cart() {
+    let t = setup(true).await;
+    page(&t, "about").await;
+    let (_, body) = get(&t, "/about").await;
+    assert!(
+        body.contains(SHOP_LINK) && body.contains(">محصولات</a>"),
+        "{body}"
+    );
+    assert_eq!(body.matches("<script data-shop-cart").count(), 1, "{body}");
+    // Once on the store's own pages too.
+    let (action, mut fields) = filled(&t, "case:1").await;
+    let (_, _, again) = post(&t, &action, &fields).await;
+    fields.push(("agree", "1".to_owned()));
+    let (_, location, _) = post(&t, &action, &fields).await;
+    let (_, placed) = private(&t, &location.unwrap()).await;
+    let (_, list) = get(&t, "/products").await;
+    let (_, product) = get(&t, "/products/case").await;
+    let (_, cart) = private(&t, "/cart?items=case:1").await;
+    for body in [again, placed, list, product, cart] {
+        assert_eq!(body.matches("<script data-shop-cart").count(), 1, "{body}");
+    }
+
+    // The owner's own menu.
+    command(
+        &t,
+        "settings.update",
+        json!({"group": "chrome", "version": 0,
+            "value": {"menu": [{"label": "خانه", "href": "/"}]}}),
+    )
+    .await;
+    let (_, body) = get(&t, "/about").await;
+    assert!(!body.contains(SHOP_LINK), "{body}");
+
+    // Nothing on sale, nothing to lead to.
+    let t = setup(false).await;
+    page(&t, "about").await;
+    let (_, body) = get(&t, "/about").await;
+    assert!(body.contains(SHOP_LINK), "on sale, ordering or not: {body}");
+    assert!(!body.contains("data-shop-cart"), "{body}");
+    sqlx::query("UPDATE shop_shop_product SET data = json_set(data, '$.published', json('false'))")
+        .execute(&t.state.pool)
+        .await
+        .unwrap();
+    let (_, body) = get(&t, "/about").await;
+    assert!(!body.contains(SHOP_LINK), "{body}");
+}
+
+/// The order's page shows its own address in full, as text a buyer can
+/// select, and says what appears there; copying is an addition.
+#[tokio::test]
+async fn the_order_page_shows_its_full_address() {
+    let t = setup(true).await;
+    let origin = t
+        .state
+        .config
+        .base_url
+        .as_str()
+        .trim_end_matches('/')
+        .to_owned();
+    let (_, page) = placed_order(&t).await;
+    let full = format!(">{origin}{page}</bdi>");
+    for uri in [page.clone(), format!("{page}?placed=1")] {
+        let (_, body) = private(&t, &uri).await;
+        assert_eq!(body.matches(&full).count(), 1, "{uri}: {body}");
+        assert!(
+            body.contains("شمارهٔ کارت و وضعیت سفارش در همین نشانی"),
+            "{body}"
+        );
+        assert!(body.contains("data-copy hidden"), "{uri}: {body}");
+    }
+    // Paid at the door: there is no card to speak of.
+    let (action, mut fields) = filled(&t, "case:1").await;
+    fields.retain(|(k, _)| *k != "payment_method");
+    fields.push(("payment_method", "on_delivery".to_owned()));
+    fields.push(("agree", "1".to_owned()));
+    let (_, location, body) = post(&t, &action, &fields).await;
+    let (_, body) = private(&t, &location.expect(&body)).await;
+    assert!(body.contains("وضعیت سفارش در همین نشانی"), "{body}");
+    assert!(!body.contains("شمارهٔ کارت و وضعیت"), "{body}");
+}
+
+/// A cancelled order's page offers the shop's phone. The reason the owner
+/// wrote is theirs: the dashboard asks for it as a note to themselves.
+#[tokio::test]
+async fn a_cancelled_order_offers_the_shops_phone_and_keeps_the_note_private() {
+    const ASK: &str = "این سفارش لغو شده است";
+    let t = setup(true).await;
+    let (id, page) = placed_order(&t).await;
+    let (_, body) = private(&t, &page).await;
+    assert!(!body.contains(ASK), "{body}");
+    cancelled(&t, &id).await;
+    let (_, body) = private(&t, &page).await;
+    assert!(body.contains(ASK) && !body.contains("تمام شد"), "{body}");
+    // No card will appear for it any more, so none is spoken of.
+    assert!(body.contains("وضعیت سفارش در همین نشانی"), "{body}");
+    assert!(!body.contains("شمارهٔ کارت و وضعیت"), "{body}");
+
+    run(
+        &t,
+        "page.create",
+        json!({"slug": "contact", "title": "تماس", "published": true,
+            "doc": {"sections": [{"blocks": [
+                {"id": "c", "type": "contact", "props": {"mobile": "0900-000-0000"}}]}]}}),
+    )
+    .await;
+    let (_, body) = private(&t, &page).await;
+    assert!(body.contains("href=\"tel:09000000000\""), "{body}");
+    assert!(body.contains("۰۹۰۰۰۰۰۰۰۰۰"), "{body}");
+}
+
+/// The tick's privacy link is there once there is a page for it to open.
+#[tokio::test]
+async fn the_privacy_link_beside_the_tick_always_opens() {
+    const LINK: &str = "href=\"/privacy\"";
+    let t = setup(true).await;
+    let (_, page) = get_checkout(&t).await;
+    assert!(!page.contains(LINK), "{page}");
+    self::page(&t, "privacy").await;
+    let (_, page) = get_checkout(&t).await;
+    let after_tick = &page[page.find("name=\"agree\"").unwrap()..];
+    assert!(
+        after_tick[..after_tick.find("</form>").unwrap()].contains(LINK),
+        "{page}"
+    );
+    assert_eq!(get(&t, "/privacy").await.0, StatusCode::OK);
+}
+
+/// Post, redirect, get for a refusal too: going Back from the order's page
+/// lands on a page that was read, never on a send to be repeated. The address
+/// carries nothing that was typed, and opens for its own form only.
+#[tokio::test]
+async fn a_refused_send_redirects() {
+    let t = setup(true).await;
+    let (action, fields) = filled(&t, "case:1").await;
+    let body: String = fields
+        .iter()
+        .map(|(k, v)| format!("{k}={}&", v.replace(' ', "+")))
+        .collect();
+    let req = Request::post(&action)
+        .header(header::CONTENT_TYPE, "application/x-www-form-urlencoded")
+        .body(Body::from(body))
+        .unwrap();
+    let (status, location, _) = send(&t, req).await;
+    assert_eq!(status, StatusCode::SEE_OTHER);
+    let to = location.unwrap();
+    let id = to.strip_prefix(&format!("{action}?again=")).expect(&to);
+    assert!(
+        id.len() == 32 && id.bytes().all(|b| b.is_ascii_hexdigit()),
+        "{to}"
+    );
+    // Read twice (a reload, or Back): the same page.
+    for _ in 0..2 {
+        let (status, page) = private(&t, &to).await;
+        assert_eq!(status, StatusCode::OK);
+        assert!(page.contains("id=\"order-agree-error\""), "{page}");
+        assert!(page.contains("value=\"خریدار آزمایشی\""), "{page}");
+    }
+    // Under another form's address it shows nothing of this one.
+    let (other, _) = filled(&t, "case:1").await;
+    let (status, page) = private(&t, &format!("{other}?again={id}")).await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(!page.contains("خریدار آزمایشی"), "{page}");
+}
+
+/// The parcel's tracking code, once there is one: selectable, left to right.
+/// Without one the page says nothing of it.
+#[tokio::test]
+async fn the_order_page_shows_the_tracking_code_when_there_is_one() {
+    let t = setup(true).await;
+    let (id, page) = placed_order(&t).await;
+    for stored in [None, Some(""), Some("RR-123456789-IR")] {
+        if let Some(code) = stored {
+            sqlx::query(
+                "UPDATE shop_shop_order SET data = json_set(data, '$.tracking_code', ?) WHERE id = ?",
+            )
+            .bind(code)
+            .bind(&id)
+            .execute(&t.state.pool)
+            .await
+            .unwrap();
+        }
+        let (_, body) = private(&t, &page).await;
+        match stored {
+            Some(code) if !code.is_empty() => {
+                assert!(body.contains("کد رهگیری مرسوله"), "{body}");
+                assert!(
+                    body.contains(&format!(
+                        "<bdi class=\"shop-link\" dir=\"ltr\">{code}</bdi>"
+                    )),
+                    "{body}"
+                );
+            }
+            _ => assert!(!body.contains("کد رهگیری مرسوله"), "{body}"),
+        }
+    }
 }
