@@ -19,7 +19,8 @@ use crate::clock::to_db;
 use crate::command::{Autonomy, Command, CommandError, Commands, FieldErrors};
 use crate::ctx::Ctx;
 use crate::eventlog::{self, NewEvent};
-use crate::types::phone::normalize_ir_mobile;
+use crate::settings::country_in;
+use crate::types::phone::{Country, local_mobile};
 use anyhow::{Context, anyhow};
 use async_trait::async_trait;
 use chrono::{DateTime, Duration, Utc};
@@ -319,8 +320,6 @@ impl Command for Add {
         if username.is_empty() || username.chars().count() > MAX_USERNAME {
             return Err(refused("username", "length", "1 to 40 characters"));
         }
-        let phone = normalize_ir_mobile(&input.phone)
-            .ok_or_else(|| refused("phone", "phone", "not an Iranian mobile number"))?;
         // A password nobody knows: the link sets the first one.
         let unusable = self
             .0
@@ -330,6 +329,17 @@ impl Command for Add {
             .map_err(|e| other(anyhow!(e)))?;
         let now = ctx.clock.now();
         let mut tx = self.0.begin(ctx).await?;
+        // The site's country, as at sign-in, and its words for a bad number.
+        let country = country_in(&mut tx).await.map_err(other)?;
+        let phone = local_mobile(&input.phone, country).ok_or_else(|| {
+            let says = match country {
+                Country::Ir => "not an Iranian mobile number",
+                Country::Pt => {
+                    "not a mobile number: enter it with its country code, like +351 912 345 678"
+                }
+            };
+            refused("phone", "phone", says)
+        })?;
         let role = role_id(&mut tx, &input.role).await?;
         for (field, sql, value) in [
             (

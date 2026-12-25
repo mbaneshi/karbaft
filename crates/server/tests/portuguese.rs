@@ -791,3 +791,28 @@ async fn the_owners_texts_are_portuguese() {
         "{sent}"
     );
 }
+
+/// A colleague is added with a number of the site's country, bare or not.
+#[tokio::test]
+async fn a_colleague_is_added_with_a_portuguese_number() {
+    let dir = tempfile::tempdir().unwrap();
+    let (_, state) = start(dir.path(), Arc::new(Sms::default())).await;
+    let ctx = karb_core::ctx::Ctx::system(karb_core::auth::Actor::system());
+    let add = |name: &str, phone: &str| json!({"username": name, "phone": phone, "role": "writer"});
+    state
+        .commands
+        .run(&ctx, "users.add", add("ana", "912 345 678"))
+        .await
+        .unwrap();
+    let phone: String = sqlx::query_scalar("SELECT phone FROM users WHERE username = 'ana'")
+        .fetch_one(&state.pool)
+        .await
+        .unwrap();
+    assert_eq!(phone, "+351912345678");
+    let err = state
+        .commands
+        .run(&ctx, "users.add", add("rui", "12345"))
+        .await
+        .unwrap_err();
+    assert!(format!("{err:?}").contains("country code"), "{err:?}");
+}

@@ -15,6 +15,7 @@ use karb_core::eventlog::{self, NewEvent};
 use karb_core::notify::NotifySettings;
 use karb_core::policy::Decision;
 use karb_core::settings::SettingsGroup;
+use karb_core::types::phone::local_mobile;
 use karb_core::{phone_signin, staff};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -72,7 +73,7 @@ async fn alerts(
         theirs_sms: sms_phone.is_some()
             && sms_phone
                 .as_deref()
-                .and_then(karb_core::types::phone::normalize_ir_mobile)
+                .and_then(|p| local_mobile(p, state.config.country))
                 == phone,
         theirs_bale: chat.as_ref().is_some_and(|c| chats.contains(c)),
         bale: chat.is_some(),
