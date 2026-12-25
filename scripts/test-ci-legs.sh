@@ -51,6 +51,7 @@ all='["lint","test","without-leads","release","cad"]'
 
 is "nothing passed before: every leg" "$(sets true true)" "$all"
 is "a draft: lint only" "$(sets true false)" '["lint"]'
+is "the light set: lint and test" "$(SCOPE=light sets true true)" '["lint","test"]'
 is "docs only: none" "$(sets false false)" '[]'
 
 first=$(tree)

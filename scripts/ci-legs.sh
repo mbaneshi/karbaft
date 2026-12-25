@@ -7,13 +7,15 @@
 #   sets  the legs to run, as a JSON list; [] when all of them passed on `tree`
 #
 # Reads CODE and FULL (does this change need the code checks, and the long
-# ones), ATTEMPT (above 1: run everything) and REPO, and asks the repository's
+# ones), SCOPE ("light": lint and test only), ATTEMPT (above 1: run everything) and REPO, and asks the repository's
 # Actions cache for the marks `passed-<leg>-<tree>`.
 set -euo pipefail
 
 legs=()
 if [ "$FULL" = true ]; then
-	legs=(lint test without-leads release cad)
+	legs=(lint test)
+	# Only a plain "light" leaves the other legs out (scripts/ci-scope.sh).
+	[ "${SCOPE:-}" = light ] || legs+=(without-leads release cad)
 elif [ "$CODE" = true ]; then
 	legs=(lint)
 fi
