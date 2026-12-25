@@ -33,6 +33,8 @@ cad = ["karb-modules/cad"]
 content = ["karb-modules/content"]
 # Rent and the shared charge of a building (#993). Not default.
 charges = ["karb-modules/charges"]
+# Conversations with customers over SMS and Bale. Not default.
+channels = ["karb-modules/channels"]
 # Old addresses answer 301 or 410 (NC-14): a site moved from another stack keeps its links.
 redirects = ["karb-modules/redirects"]
 aliases = ["karb-modules/aliases"]

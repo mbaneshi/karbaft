@@ -31,6 +31,11 @@ const WITHHELD_TYPES: &[(&str, &str)] = &[
         "channel_profile",
         "where the owner's posts are sent, with an internal note on tone",
     ),
+    ("channels_message", "what customers and the business wrote"),
+    (
+        "channels_thread",
+        "who a business talks to, by phone or Bale",
+    ),
     ("crm_activity", "what was said to and by a contact"),
     ("crm_business", "a prospect or customer"),
     ("crm_contact", "a person"),
