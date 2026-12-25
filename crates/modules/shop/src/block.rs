@@ -5,7 +5,7 @@
 use crate::catalogue::{CatalogueInput, load_catalogue};
 use karb_core::sdk::{
     BlockData, BlockDef, BlockRead, Layout, ModuleBlock, PageFuture, Read, Slot, SourceDecl,
-    SourceQuery, Value, Variant, json,
+    SourceQuery, Value, Variant, json, toman,
 };
 use schemars::JsonSchema;
 use serde::Deserialize;
@@ -120,20 +120,6 @@ fn with_ready_fields(mut p: Value, prefix: &str) -> Value {
         p["stock_note"] = json!("ناموجود");
     }
     p
-}
-
-/// Whole rials as Toman text with Persian digits and «٬» every three
-/// digits: what the server's `toman` filter writes.
-fn toman(rial: i64) -> String {
-    let digits = (rial / 10).to_string();
-    let mut out = String::new();
-    for (i, c) in digits.chars().enumerate() {
-        if i > 0 && (digits.len() - i).is_multiple_of(3) {
-            out.push('٬');
-        }
-        out.push(c);
-    }
-    format!("{} تومان", karb_core::sdk::jalali::persian_digits(&out))
 }
 
 /// `shop.products`: the public read the product section shows.

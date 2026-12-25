@@ -27,7 +27,7 @@ use crate::attributes::fold;
 use crate::cart::{self, Problem};
 use karb_core::sdk::{
     ActorKind, CommandError, Ctx, Currency, Entity, FieldErrors, SqliteConnection, Value, anyhow,
-    currency_in, jalali, json, normalize_ir_mobile, notify, sqlx,
+    currency_in, jalali, json, normalize_ir_mobile, notify, sqlx, toman,
 };
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -434,19 +434,6 @@ fn no_agents(ctx: &Ctx) -> anyhow::Result<()> {
 /// Now, as the store writes its timestamps.
 pub(crate) fn timestamp(ctx: &Ctx) -> String {
     ctx.clock.now().format("%Y-%m-%dT%H:%M:%S%.3fZ").to_string()
-}
-
-/// `۱٬۲۳۰٬۰۰۰ تومان` from whole rials.
-fn toman(rial: i64) -> String {
-    let n = (rial / 10).to_string();
-    let mut out = String::new();
-    for (i, c) in n.chars().enumerate() {
-        if i > 0 && (n.len() - i).is_multiple_of(3) {
-            out.push('٬');
-        }
-        out.push(c);
-    }
-    format!("{} تومان", jalali::persian_digits(&out))
 }
 
 /// Lets the order's state and payment change until [`moved`], in the same
