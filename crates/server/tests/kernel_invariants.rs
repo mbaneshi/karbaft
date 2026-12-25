@@ -47,6 +47,9 @@ const INFRASTRUCTURE: &[&str] = &[
     "notify_link_codes",
     "chat_link_code",
     "outbox",
+    // Provider events the route accepted: operational state; what a handler does with one is
+    // audited by the handler's own command (F2b, F2c).
+    "inbound_event",
     "job_state",
     "job_once",
     "subscription_bookmark",
@@ -162,7 +165,8 @@ const LEFT_FOR_NEXT_PASS: &[&str] = &["payment.reconcile"];
 /// `outbox.send`: one outbox delivery pass (#702), as the `outbox.send` job
 /// runs it; K2 for delivery itself is `k2_outbox_delivery_never_changes_business_state`.
 /// `outbox.delivery`: asks what became of the sent ones, and writes only that.
-const INFRA_RUNS: &[&str] = &["outbox.send", "outbox.delivery"];
+/// `inbound.process`: marks an accepted provider event done or failed (F2c).
+const INFRA_RUNS: &[&str] = &["outbox.send", "outbox.delivery", "inbound.process"];
 
 // ---------------------------------------------------------------- fakes
 
@@ -2260,6 +2264,18 @@ async fn prepare(w: &World, name: &str) -> Value {
                 .unwrap();
             json!({})
         }
+        // F2c: an accepted provider event waiting for its job. No provider is enabled in this
+        // world, so the run marks it failed: an infrastructure write, no event.
+        "inbound.process" => {
+            sqlx::query(
+                "INSERT INTO inbound_event (id, provider, event_id, received_at, body)
+                 VALUES ('k1-event', 'fake', 'k1', '2026-12-22T00:00:00.000Z', '{}')",
+            )
+            .execute(&w.state.pool)
+            .await
+            .unwrap();
+            json!({"id": "k1-event"})
+        }
         // #702: a hold taken 20 minutes ago, past its expiry, for the expiry
         // job (by id) and the hourly sweep (every expired hold).
         "entitlement.purchase" => {
@@ -3019,6 +3035,8 @@ const CAUSE_NOT_APPLICABLE: &[&str] = &[
     "outbox.send",
     // Settles what became of sent outbox rows (infrastructure), no event.
     "outbox.delivery",
+    // Marks an accepted provider event done or failed (infrastructure) and writes no event (F2c).
+    "inbound.process",
     // Moves a bookmark and schedules run-once jobs (both infrastructure),
     // with each job's own event.
     "subscription.scan",
