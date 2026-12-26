@@ -153,20 +153,12 @@ impl RunRules {
         Ok(changed)
     }
 
-    /// How many of `day`'s bookings still wait for a confirmation: a direct call
-    /// into the appointments module (a hook would replace it), only asked while
-    /// it is on, which a build without it never is.
-    #[cfg(feature = "appointments")]
+    /// How many of `day`'s bookings still wait for a confirmation. Not the same
+    /// query as the owner brief's `bookings` (other status list): do not join them.
     async fn unconfirmed(&self, day: &str) -> Result<i64, CommandError> {
-        let mut conn = self.pool.acquire().await.map_err(other)?;
-        karb_module_appointments::unconfirmed_bookings(&mut conn, day)
+        crate::booking_facts::unconfirmed_bookings(&self.pool, day)
             .await
             .map_err(other)
-    }
-
-    #[cfg(not(feature = "appointments"))]
-    async fn unconfirmed(&self, _: &str) -> Result<i64, CommandError> {
-        Ok(0)
     }
 
     /// One task a day for tomorrow's unconfirmed bookings; past days' tasks

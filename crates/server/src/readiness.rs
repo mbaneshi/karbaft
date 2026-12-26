@@ -65,26 +65,12 @@ async fn holds(state: &AppState, sql: &'static str) -> sqlx::Result<bool> {
     sqlx::query_scalar(sql).fetch_one(&state.read_pool).await
 }
 
-/// The first missing step of booking. A direct call into the appointments
-/// module, which asks its own tables (a hook the module declares would replace
-/// it); it answers the same whether the module is on or off. A build without
-/// the module has no booking to fill in.
-#[cfg(feature = "appointments")]
-async fn booking_step(pool: &SqlitePool) -> sqlx::Result<Option<Missing>> {
-    let mut conn = pool.acquire().await?;
-    let path = karb_module_appointments::first_missing_step(&mut conn).await?;
-    Ok(path.map(|path| Missing { path: Some(path) }))
-}
-
-#[cfg(not(feature = "appointments"))]
-async fn booking_step(_: &SqlitePool) -> sqlx::Result<Option<Missing>> {
-    Ok(None)
-}
-
 async fn step(state: &AppState, module: &str) -> sqlx::Result<Option<Missing>> {
     let at = |path| Some(Missing { path });
     Ok(match module {
-        "appointments" => booking_step(&state.read_pool).await?,
+        "appointments" => crate::booking_facts::first_missing_step(&state.read_pool)
+            .await?
+            .map(|path| Missing { path: Some(path) }),
         "shop" if holds(state, PRODUCT).await? => None,
         "shop" if holds(state, CATEGORY).await? => at(Some("/e/shop_product")),
         "shop" => at(Some("/e/shop_category")),
@@ -211,18 +197,4 @@ pub(crate) fn leads_to(closed: &[String], prefix: &str, href: &str) -> bool {
         let c = c.trim_matches('/');
         path == c || path.strip_prefix(c).is_some_and(|r| r.starts_with('/'))
     })
-}
-
-/// A build that leaves booking out has nothing to fill in for it (the same
-/// answer as a site where the module is carried and set up). The arm that
-/// answers "booking is on or off" lives in the module's own tests.
-#[cfg(all(test, not(feature = "appointments")))]
-mod tests {
-    use super::*;
-
-    #[tokio::test]
-    async fn a_build_without_booking_has_no_booking_step() {
-        let pool = SqlitePool::connect("sqlite::memory:").await.unwrap();
-        assert!(booking_step(&pool).await.unwrap().is_none());
-    }
 }

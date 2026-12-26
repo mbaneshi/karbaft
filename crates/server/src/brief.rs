@@ -489,18 +489,10 @@ impl SendBrief {
     }
 
     /// The bookings the day screen shows for `day`: its statuses, and only
-    /// those of a provider it has a column for. A direct call into the
-    /// appointments module (a hook would replace it); only asked while it is
-    /// on, which a build without it never is.
-    #[cfg(feature = "appointments")]
+    /// those of a provider it has a column for. Not the same query as the task
+    /// rule's `work_rules::unconfirmed` (other status list): do not join them.
     async fn bookings(&self, day: &str) -> anyhow::Result<i64> {
-        let mut conn = self.pool.acquire().await?;
-        Ok(karb_module_appointments::day_screen_bookings(&mut conn, day).await?)
-    }
-
-    #[cfg(not(feature = "appointments"))]
-    async fn bookings(&self, _: &str) -> anyhow::Result<i64> {
-        Ok(0)
+        Ok(crate::booking_facts::day_screen_bookings(&self.pool, day).await?)
     }
 
     /// Open tasks due today, and due before it.

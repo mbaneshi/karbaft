@@ -287,21 +287,10 @@ async fn receiver(state: &AppState, detail: &Value) -> anyhow::Result<Receiver> 
     })
 }
 
-/// One booking's mobile and local date: a direct call into the appointments
-/// module (a hook would replace it); a build without it has no booking rows.
-#[cfg(feature = "appointments")]
+/// One booking's mobile and local date.
 async fn booking_contact(
     state: &AppState,
     id: Option<&str>,
-) -> anyhow::Result<Option<karb_module_appointments::BookingContact>> {
-    let mut conn = state.pool.acquire().await?;
-    Ok(karb_module_appointments::booking_contact(&mut conn, id).await?)
-}
-
-#[cfg(not(feature = "appointments"))]
-async fn booking_contact(
-    _: &AppState,
-    _: Option<&str>,
-) -> anyhow::Result<Option<(Option<String>, Option<String>)>> {
-    Ok(None)
+) -> anyhow::Result<Option<crate::booking_facts::BookingContact>> {
+    Ok(crate::booking_facts::booking_contact(&state.pool, id).await?)
 }

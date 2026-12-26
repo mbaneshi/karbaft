@@ -955,15 +955,9 @@ fn choices_of(row: &serde_json::Value) -> BookingQuery {
     )
 }
 
-/// One booking row's data, if it exists: a direct call into the appointments
-/// module (a hook would replace it); a build without it has no booking rows.
-#[cfg(feature = "appointments")]
+/// One booking row's data, if it exists.
 async fn booking_row(state: &AppState, id: &str) -> Option<serde_json::Value> {
-    let found = match state.pool.acquire().await {
-        Ok(mut conn) => karb_module_appointments::booking_data(&mut conn, id).await,
-        Err(e) => Err(e),
-    };
-    let row = match found {
+    let row = match crate::booking_facts::booking_data(&state.pool, id).await {
         Ok(r) => r,
         Err(e) => {
             tracing::warn!(error = %e, "booking lookup failed");
@@ -971,11 +965,6 @@ async fn booking_row(state: &AppState, id: &str) -> Option<serde_json::Value> {
         }
     };
     row.and_then(|d| serde_json::from_str(&d).ok())
-}
-
-#[cfg(not(feature = "appointments"))]
-async fn booking_row(_: &AppState, _: &str) -> Option<serde_json::Value> {
-    None
 }
 
 /// What a booking is for, in words: service name, Jalali day and local
