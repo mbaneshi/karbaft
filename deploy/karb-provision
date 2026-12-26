@@ -2,11 +2,12 @@
 # karb-provision: make one customer site for a country, from the country's profile.
 #
 #   karb-provision --country PT --customer FILE --binary PATH [--dry-run]
-#                  [--countries-dir DIR] [--owner NAME]
+#                  [--countries-dir DIR] [--owner NAME] [--accept-rial]
 #
 # It sits on top of karb-ctl (the host lifecycle tool) and is safe to run twice:
 # the second run finds everything in place and says it has nothing to change.
 # --dry-run prints the plan and changes nothing.
+# --accept-rial: go on with a program that cannot make a site in the profile's currency (see step 1).
 #
 # What it does, in order (see countries/README.md):
 #   1 checks: profile, customer file, binary, name, host, port;
@@ -38,7 +39,7 @@ READY_INTERVAL=${READY_INTERVAL:-1}
 here=$(CDPATH='' cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 COUNTRIES_DIR=${COUNTRIES_DIR:-$here/../countries}
 
-country='' customer='' binary='' owner='owner' dry=0
+country='' customer='' binary='' owner='owner' dry=0 accept_rial=0
 while (($#)); do
 	case $1 in
 	--country) country=${2:?}; shift 2 ;;
@@ -47,7 +48,8 @@ while (($#)); do
 	--owner) owner=${2:?}; shift 2 ;;
 	--countries-dir) COUNTRIES_DIR=${2:?}; shift 2 ;;
 	--dry-run) dry=1; shift ;;
-	-h | --help) sed -n '2,24p' "$0"; exit 0 ;;
+	--accept-rial) accept_rial=1; shift ;;
+	-h | --help) sed -n '2,25p' "$0"; exit 0 ;;
 	*) echo "karb-provision: unknown argument $1" >&2; exit 2 ;;
 	esac
 done
@@ -96,6 +98,7 @@ write_config() {
 		"timezone = \"$tz\"" \
 		"trust_proxy = true" >"$tmp"
 	if ((knows_languages)); then echo "dashboard_languages = $offered" >>"$tmp"; fi
+	if ((write_currency)); then echo "currency = \"$currency\"" >>"$tmp"; fi
 	chmod 0600 "$tmp"
 	mv "$tmp" "$cfg"
 }
@@ -147,6 +150,9 @@ code=$(toml_get "$profile" country code)
 tz=$(toml_get "$profile" country timezone)
 mail=$(toml_get "$profile" dns mail)
 offered=$(toml_get "$profile" language dashboard_offered)
+currency=$(toml_get "$profile" money currency)
+: "${currency:=IRR}"
+[[ $currency =~ ^[A-Z]{3}$ ]] || die "the profile's currency '$currency' is not a three-letter currency code" 2
 if [[ -n $offered ]]; then
 	[[ $offered =~ ^\[\"(fa|en|pt)\"(,[[:space:]]*\"(fa|en|pt)\")*\]$ ]] || die "the profile's dashboard_offered must list fa, en or pt" 2
 fi
@@ -190,6 +196,29 @@ if [[ -n $offered ]]; then
 	if ((knows_languages)); then note "this program knows dashboard_languages: $offered"
 	else note "this program does not know dashboard_languages yet: the key is NOT written (a site on it would not start)"; fi
 fi
+
+# The site's currency is stored by the FIRST command that opens a new database with a config, and it
+# can never be changed afterwards (ADR 0609, decision 2): a missing key means rial for ever. So for a
+# profile whose currency is not rial, ask the program first, on a throwaway config in a throwaway
+# folder, whether it accepts that currency. A rial profile never gets the key.
+write_currency=0
+expect_currency=IRR
+if [[ $currency != IRR ]]; then
+	probe=$(mktemp -d)
+	printf 'data_dir = "%s/d"\nbind = "127.0.0.1:0"\nbase_url = "http://probe.invalid/"\ncurrency = "%s"\n' "$probe" "$currency" >"$probe/c.toml"
+	if "$binary" migrate --config "$probe/c.toml" >/dev/null 2>&1; then write_currency=1; fi
+	rm -rf "$probe"
+	if ((write_currency)); then
+		note "this program knows currency $currency: the key is written before the first command touches the database"
+		expect_currency=$currency
+	elif ((accept_rial)); then
+		note "WARNING (--accept-rial): this program cannot make a $currency site; this site will count in rial for ever. Use it only for a site that will never show a price."
+	else
+		die "this program cannot make a $currency site, and a site made now would stay rial for ever (the currency is fixed by the first command and cannot be changed). Use a newer program. Only for a site that will never show a price: add --accept-rial." 6
+	fi
+fi
+# What the site stored is read back at the end and compared with the profile: that needs sqlite3.
+if ((!dry)); then command -v sqlite3 >/dev/null 2>&1 || die "sqlite3 is needed to read back the stored currency; install it first" 2; fi
 
 instances=$KARB_ETC/instances
 cfg=$KARB_ETC/$site.toml
@@ -276,6 +305,17 @@ elif ((fresh)); then
 	kept "no brand and no pack in the customer file: the site starts with the program's own default content"
 else
 	kept "nothing to place"
+fi
+
+# What the site stored is read back and compared with the profile: a difference is an error, because
+# the currency can never be changed afterwards. No row means rial (a program from before the row).
+if ((!dry)) && [[ -f $done_mark || $fresh == 1 ]]; then
+	db=$KARB_STATE/karb/$site/karb.db
+	[[ -f $db ]] || die "cannot read back the currency: $db does not exist" 7
+	stored=$(sqlite3 -readonly "$db" "SELECT value FROM settings WHERE \"group\" = 'currency'" 2>/dev/null | sed -n 's/.*"code"[[:space:]]*:[[:space:]]*"\([A-Z]*\)".*/\1/p' | head -1 || true)
+	: "${stored:=IRR}"
+	[[ $stored == "$expect_currency" ]] || die "$site stored currency $stored but the profile says $expect_currency; the currency cannot be changed afterwards, so make the site again" 7
+	note "currency read back from the database: $stored (as the profile says)"
 fi
 
 # --- 6 web-server block, staged only ---------------------------------------

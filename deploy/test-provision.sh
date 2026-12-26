@@ -38,13 +38,24 @@ data=''; [[ -z $cfg ]] || data=$(sed -n 's/^data_dir = "\(.*\)"/\1/p' "$cfg")
 if [[ -n $cfg ]] && grep -q '^dashboard_languages' "$cfg" && [[ ${KNOWS_LANGS:-0} != 1 ]]; then
 	echo "unknown field dashboard_languages" >&2; exit 1
 fi
+# Like the real program: the currency key is known only to a newer program, and the FIRST command on
+# a new database stores it (rial when the key is missing). STORE_CURRENCY lets a test make it lie.
+if [[ -n $cfg ]] && grep -q '^currency' "$cfg" && [[ ${KNOWS_CURRENCY:-0} != 1 ]]; then
+	echo "unknown field currency" >&2; exit 1
+fi
+newdb() { # newdb DIR: make the database with the stored currency, only when it is new
+	[[ -f $1/karb.db ]] && return 0
+	mkdir -p "$1"
+	local code; code=$(sed -n 's/^currency = "\(.*\)"/\1/p' "$cfg"); code=${STORE_CURRENCY:-${code:-IRR}}
+	sqlite3 "$1/karb.db" "CREATE TABLE settings (\"group\" TEXT, value TEXT); INSERT INTO settings VALUES ('currency', '{\"code\":\"$code\"}');"
+}
 case $1 in
 --version) echo "karb 0.0.0-test" ;;
-migrate) mkdir -p "$data"; echo db >"$data/karb.db"; echo "migrations applied in $data" ;;
+migrate) if [[ -n $data ]]; then newdb "$data"; fi; echo "migrations applied in $data" ;;
 pack) # a pack does not apply on a site that already has content
 	[[ ! -e $data/seeded ]] || { echo "the site already has content" >&2; exit 1; }
 	: >"$data/packed"; echo "+ page home" ;;
-serve) mkdir -p "$data"; echo db >"$data/karb.db"; : >"$data/seeded" ;;
+serve) newdb "$data"; : >"$data/seeded" ;;
 esac
 EOF
 fi
@@ -142,7 +153,10 @@ pack_dir = "$T/pack"
 EOF
 }
 cust clinica-exemplo "$PORT"
-run() { bash "$prov" --country PT --customer "$T/cust/$1.toml" --binary "$T/bin/karb" "${@:2}"; }
+# The stand-in knows the currency key; a real program from before the money change does not, so for it
+# the ordinary runs go on in rial on purpose (--accept-rial), and the refusal is tested below.
+if ((REAL)); then ACCEPT=(--accept-rial); else export KNOWS_CURRENCY=1; ACCEPT=(); fi
+run() { bash "$prov" --country PT --customer "$T/cust/$1.toml" --binary "$T/bin/karb" ${ACCEPT[@]+"${ACCEPT[@]}"} "${@:2}"; }
 
 # 1 a dry run changes nothing
 out=$(run clinica-exemplo --dry-run 2>&1) || bad "the dry run runs"
@@ -201,8 +215,42 @@ check "a site that exists without a finished run is not touched (4)" test "$rc" 
 pm=$(stat -c %a "$KARB_LIB/packs/clinica-exemplo/pack.json" 2>/dev/null || stat -f %Lp "$KARB_LIB/packs/clinica-exemplo/pack.json")
 check "a 0600 pack file is readable by others once installed (mode $pm)" bash -c "[[ '$pm' =~ [4-7]\$ ]]"
 
-# 4b the profile documents a currency, but no config ever gets the key (an older program would refuse it)
-check "no site config carries a currency key" bash -c "! grep -qs '^currency' '$KARB_ETC'/*.toml"
+# 4b the currency: fixed by the first command on a new database, so the script asks the program first
+# (the profile says EUR). Four cases, then a lie caught.
+cur_in() { sed -n 's/^currency = "\(.*\)"/\1/p' "$1"; }
+db_cur() { sqlite3 -readonly "$KARB_STATE/karb/$1/karb.db" "SELECT value FROM settings WHERE \"group\"='currency'" 2>/dev/null | sed -n 's/.*"code":"\([A-Z]*\)".*/\1/p'; }
+if ((!REAL)); then
+	check "a: a program that accepts EUR gets the key in the config" test "$(cur_in "$KARB_ETC/clinica-exemplo.toml")" = EUR
+	check "a: and the site stored EUR (read back)" test "$(db_cur clinica-exemplo)" = EUR
+	check "a: the output says so" grep -q "knows currency EUR" <<<"$out"
+	check "a: and that it was read back" grep -q "currency read back from the database: EUR" <<<"$out"
+fi
+cust cur-b 18750
+set +e; out=$(KNOWS_CURRENCY=0 bash "$prov" --country PT --customer "$T/cust/cur-b.toml" --binary "$T/bin/karb" 2>&1); rc=$?; set -e
+check "b: a program that cannot make EUR stops before anything is made (6)" test "$rc" = 6
+check "b: with the plain sentence" grep -q "this program cannot make a EUR site, and a site made now would stay rial" <<<"$out"
+check "b: nothing was written for it" bash -c "[[ ! -e '$KARB_ETC/cur-b.toml' ]] && ! grep -q '^cur-b ' '$KARB_ETC/instances'"
+cust cur-c 18751
+set +e; out=$(KNOWS_CURRENCY=0 bash "$prov" --country PT --customer "$T/cust/cur-c.toml" --binary "$T/bin/karb" --accept-rial 2>&1); rc=$?; set -e
+check "c: with --accept-rial it goes on (0)" test "$rc" = 0
+check "c: it says the site stays rial for ever" grep -q "count in rial for ever" <<<"$out"
+check "c: no currency key is written" bash -c "! grep -q '^currency' '$KARB_ETC/cur-c.toml'"
+if ((!REAL)); then check "c: the site stored rial (read back)" test "$(db_cur cur-c)" = IRR; fi
+# d: a rial profile never gets the key, even from a program that knows it
+mkdir -p "$T/countries/PT"
+sed 's/^currency = .*/currency = "IRR"/' "$root/countries/PT/profile.toml" >"$T/countries/PT/profile.toml"
+cust cur-d 18752
+out=$(KNOWS_CURRENCY=1 bash "$prov" --country PT --countries-dir "$T/countries" --customer "$T/cust/cur-d.toml" --binary "$T/bin/karb" 2>&1) || { echo "$out"; bad "d: a rial profile is made"; }
+check "d: a rial profile never gets the currency key" bash -c "! grep -q '^currency' '$KARB_ETC/cur-d.toml'"
+if ((!REAL)); then check "d: and the site stored rial (read back)" test "$(db_cur cur-d)" = IRR; fi
+# e: if the site stored something else than the profile says, that is an error (7)
+if ((!REAL)); then
+	cust cur-e 18753
+	set +e; out=$(KNOWS_CURRENCY=1 STORE_CURRENCY=IRR bash "$prov" --country PT --customer "$T/cust/cur-e.toml" --binary "$T/bin/karb" 2>&1); rc=$?; set -e
+	check "e: a difference between the stored currency and the profile is an error (7)" test "$rc" = 7
+	check "e: and it says the site must be made again" grep -q "make the site again" <<<"$out"
+	check "e: and no done mark was written" test ! -f "$KARB_ETC/provision/cur-e.done"
+fi
 
 # 4c the start returns at once and the site is ready a moment later: the script waits for it
 # (the stand-in waits one second; smoke looks once, like karb-ctl smoke)
