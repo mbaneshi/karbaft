@@ -885,7 +885,10 @@ pub async fn hold(
         // No turn at the database in time: nothing was held; the form again
         // with what was typed, one sentence, 503.
         Err(CommandError::Busy) => {
-            let errors = BTreeMap::from([("form".to_owned(), w("err_busy").to_owned())]);
+            let errors = BTreeMap::from([(
+                crate::public::FORM_WIDE_ERROR.to_owned(),
+                w("err_busy").to_owned(),
+            )]);
             let mut res =
                 crate::forms::render_in_lang(&state, &page, &rerender(errors), second()).await;
             *res.status_mut() = StatusCode::SERVICE_UNAVAILABLE;
