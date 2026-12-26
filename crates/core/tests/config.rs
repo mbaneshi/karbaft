@@ -181,7 +181,7 @@ fn the_currency_key_is_optional_and_rial_is_the_only_one_open_for_now() {
 
 /// The floor for a euro site is free: `Config` denies unknown keys, so a
 /// program from before the `currency` key refuses a config that has it
-/// (ADR 00NN, M1). This pins the property the floor stands on.
+/// (ADR 0609, M1). This pins the property the floor stands on.
 #[test]
 fn a_config_with_a_key_the_program_does_not_know_is_refused() {
     let dir = tempfile::tempdir().unwrap();

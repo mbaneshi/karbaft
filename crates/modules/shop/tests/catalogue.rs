@@ -520,7 +520,7 @@ async fn the_plain_read_functions_return_what_the_commands_return() {
 }
 
 /// A reader that sees `{"price_rial": 1999}` must also be told the unit
-/// (ADR 00NN, M3c): every catalogue answer names its currency.
+/// (ADR 0609, M3c): every catalogue answer names its currency.
 #[tokio::test]
 async fn every_catalogue_answer_names_the_currency_its_prices_are_in() {
     let s = site().await;

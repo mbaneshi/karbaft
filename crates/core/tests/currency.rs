@@ -1,4 +1,4 @@
-//! A site's currency (ADR 00NN, money per site, step M1): it is fixed when the
+//! A site's currency (ADR 0609, money per site, step M1): it is fixed when the
 //! site is made, the first command with a config on a new database writes the
 //! row, and after that the stored row always wins.
 

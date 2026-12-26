@@ -1,4 +1,4 @@
-//! How an amount is written and read (ADR 00NN, M3a): one formatter, one parser.
+//! How an amount is written and read (ADR 0609, M3a): one formatter, one parser.
 
 use karb_core::money::{Currency, Money, display, parse_major, toman, toman_number};
 use karb_core::text::Lang;

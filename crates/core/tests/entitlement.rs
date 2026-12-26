@@ -615,7 +615,7 @@ async fn a_held_feature_is_renewable_in_its_last_days_from_its_old_end() {
 }
 
 /// A purchase is paid from the rial wallet: closed on a site whose currency
-/// is not rial (ADR 00NN, M3b).
+/// is not rial (ADR 0609, M3b).
 #[tokio::test]
 async fn a_purchase_is_closed_on_a_site_that_is_not_rial() {
     let dir = tempfile::tempdir().unwrap();

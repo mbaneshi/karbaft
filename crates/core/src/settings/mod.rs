@@ -284,7 +284,7 @@ pub async fn currency_in(conn: &mut SqliteConnection) -> anyhow::Result<Currency
 }
 
 /// The operator's own billing (the wallet, plans, module purchases) and the
-/// building ledger count whole rials only (ADR 00NN): on a site whose
+/// building ledger count whole rials only (ADR 0609): on a site whose
 /// currency is not rial they are closed, not converted. The currency rule
 /// answers before any provider is asked.
 pub async fn ensure_rial(conn: &mut SqliteConnection) -> Result<(), CommandError> {

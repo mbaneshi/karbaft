@@ -47,7 +47,7 @@ pub struct Config {
     /// changing it on a site that already has records is not supported.
     #[serde(default)]
     pub country: crate::types::phone::Country,
-    /// The site's currency (ADR 00NN): the key a site that is not rial must
+    /// The site's currency (ADR 0609): the key a site that is not rial must
     /// carry. Absent: keep the stored one (rial while there is none). Only
     /// `IRR` is open for now; reading the key refuses the rest.
     #[serde(default, deserialize_with = "open_currency")]

@@ -96,7 +96,7 @@ impl Command for RecordPayment {
         }
         let mut tx = self.db.write(Self::NAME).await?;
         // Payments are stored as whole rials (SQL column): closed on a site
-        // whose currency is not rial (ADR 00NN, M2).
+        // whose currency is not rial (ADR 0609, M2).
         if currency_in(tx.conn())
             .await
             .map_err(crate::outreach::other)?

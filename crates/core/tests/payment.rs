@@ -670,7 +670,7 @@ async fn reconcile_picks_up_a_not_paid_intent_that_became_paid() {
 }
 
 /// The wallet counts whole rials: on a site whose currency is not rial a
-/// top-up is closed before any gateway is asked (ADR 00NN, M3b).
+/// top-up is closed before any gateway is asked (ADR 0609, M3b).
 #[tokio::test]
 async fn a_topup_is_closed_on_a_site_that_is_not_rial() {
     let t = setup().await;

@@ -1187,7 +1187,7 @@ async fn a_voided_payment_stays_uncounted_and_keeps_its_deal() {
 }
 
 /// Payments and offers are whole-rial SQL columns: on a site whose currency is
-/// not rial the commands refuse and write nothing (ADR 00NN, M2).
+/// not rial the commands refuse and write nothing (ADR 0609, M2).
 #[tokio::test]
 async fn payments_are_closed_on_a_site_that_is_not_rial() {
     let s = site().await;

@@ -1,5 +1,5 @@
 /**
- * Amounts on the dashboard (ADR 00NN, M3b). A stored amount is a whole number
+ * Amounts on the dashboard (ADR 0609, M3b). A stored amount is a whole number
  * of minor units of the site's currency (whole rials for IRR, cents for EUR);
  * the site's currency comes once from `/v1/site/info` into `session.currency`
  * and is empty until it is known. Never assume rial.

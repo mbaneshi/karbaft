@@ -454,7 +454,7 @@ impl Command for Save {
         }
         let mut tx = self.db.write(Self::NAME).await?;
         // An offer's price is a whole-rial SQL column: closed on a site whose
-        // currency is not rial (ADR 00NN, M2).
+        // currency is not rial (ADR 0609, M2).
         if currency_in(tx.conn()).await.map_err(other)? != Currency::IRR {
             return Ok(json!({"refused": "currency_closed"}));
         }

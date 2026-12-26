@@ -1,4 +1,4 @@
-//! `x-money` (ADR 00NN, M3c part 2): a generated read puts the currency of
+//! `x-money` (ADR 0609, M3c part 2): a generated read puts the currency of
 //! an amount beside it: the record's own `currency` when the type has one,
 //! otherwise the site's. A record that states its own is never read in the
 //! site's currency.

@@ -791,7 +791,7 @@ pub async fn build_state(
 }
 
 /// Says loudly when the config and the stored currency disagree; the site
-/// runs on the stored one (ADR 00NN, decision 2).
+/// runs on the stored one (ADR 0609, decision 2).
 pub fn report_currency(note: karb_core::settings::CurrencyNote) {
     use karb_core::settings::CurrencyNote::*;
     match note {

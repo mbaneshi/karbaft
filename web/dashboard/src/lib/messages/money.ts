@@ -2,7 +2,7 @@ import { bilingual } from '$lib/i18n';
 import { MONEY as EN_MONEY } from './en/money';
 import { MONEY as PT_MONEY } from './pt/money';
 
-/** Copy for money on the dashboard (ADR 00NN, M3b). */
+/** Copy for money on the dashboard (ADR 0609, M3b). */
 export const MONEY = bilingual(
 	{
 		rial: 'ریال',

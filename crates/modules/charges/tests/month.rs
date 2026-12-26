@@ -538,7 +538,7 @@ async fn a_lease_has_a_start_date_on_every_road() {
 
 /// Rent and charges are whole rials in Jalali months: on a site whose
 /// currency is not rial every command that takes or computes an amount is
-/// closed (ADR 00NN, M3b). One table through all nine, so a tenth added
+/// closed (ADR 0609, M3b). One table through all nine, so a tenth added
 /// later without the guard shows up here as a missing row.
 #[tokio::test]
 async fn the_building_ledger_is_closed_on_a_site_that_is_not_rial() {

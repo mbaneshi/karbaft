@@ -533,7 +533,7 @@ async fn checkout_without_a_gateway_or_subject_is_refused() {
 }
 
 /// Plans are priced in whole rials: on a site whose currency is not rial the
-/// checkout is closed before the gateway is asked (ADR 00NN, M3b).
+/// checkout is closed before the gateway is asked (ADR 0609, M3b).
 #[tokio::test]
 async fn a_checkout_is_closed_on_a_site_that_is_not_rial() {
     let t = setup().await;
