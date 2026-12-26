@@ -2,7 +2,7 @@
 
 Date: 2026-12-23. Part of #670 (the UI primitives program). A builder holds the pull request against this note; a reviewer checks it against the same note. Every path is relative to the repository root. "Rules for whoever builds this" in `docs/superpowers/plans/2026-12-22-ui-expressiveness-steps-badge-connector.md` apply to this pull request, all twelve, unchanged.
 
-**Place in the package.** This note is item 4-1 of package 4 (`docs/superpowers/specs/2026-12-22-ui-shape-layout-reach.md`, from pull request #840 (the shapes of packages 4 and 5)), refined. Where the two differ, this note wins and item 4-1 is read as superseded. The differences: a span is a value by screen (it was one value for every screen), a span may be `1`, a grid that holds a two-row cell draws its rows at equal height, and the questions of flow, phones, hidden cells and right to left are answered here. Items 4-2 to 4-5 are unchanged.
+**Place in the package.** This note is item 4-1 of package 4 (`docs/superpowers/specs/2026-12-22-ui-shape-layout-reach.md`, from pull request #840 (the shapes of packages 4 and 5)), refined. Where the two differ, this note wins and item 4-1 is read as superseded. The differences: a span is a value by screen (it was one value for every screen), a span may be `1`, a cell that covers two rows spans two rows that keep the height of their own content (amended, see U3), and the questions of flow, phones, hidden cells and right to left are answered here. Items 4-2 to 4-5 are unchanged.
 
 ## What it is
 
@@ -57,7 +57,7 @@ The server knows the grid's columns on each screen: its `columns`, carried from 
 
 (A grid's children are always inside the grid's own element, so the `.l>.block` form holds for every cell. The rule keyed by the grid itself, below, uses the selector spacing and motion already use: `section>.block[id="<id>"]` for a grid directly in a section, `.l>.block[id="<id>"]` for a nested one.) A cell therefore never asks for a column its grid does not have on that screen, and a grid that is one column on a phone stays one column whatever its cells say.
 
-**Rows of equal height.** On each screen where the grid holds at least one shown cell that covers two rows, the server also writes, once for that grid, `SEL{grid-auto-rows:1fr}` (`SEL` being the grid's own selector as described), and `grid-auto-rows:auto` on a wider screen where no such cell is left. Every row is then as tall as the tallest row, so a tile of two rows is exactly two small tiles and the gap between them. A grid with no row span keeps rows that follow their content, as today.
+**Rows keep the height of their content.** A cell that covers two rows spans two rows, and the server writes no row height: the grid's rows stay as tall as their own cells (`grid-auto-rows` stays `auto`), and the cell shares its extra height between the two rows it covers. A tile of two rows is therefore as tall as the two rows it spans, however tall each is. (Amended after a measurement on a real sample page: with equal rows, `grid-auto-rows:1fr`, every row took the height of the tallest one, a wide picture card at the bottom; the grid grew from 793 to 1007 px, the two small cards beside the lead card held 214 px of empty space each where rows by content leave none, and the lead card's own empty space fell from 509 to 296 px. `rows: equal` stays an additive option, U3.)
 
 **A tile fills its cell.** A block in a grid stretches to its cell unless the grid's `align` says `start`, `center` or `end`; a `box` (the usual tile) therefore fills the cell it spans, and its own surface covers it.
 
@@ -69,7 +69,7 @@ The server knows the grid's columns on each screen: its `columns`, carried from 
 | More children than cells | The grid adds rows. Children are placed in stored order, and a cell never moves back before an earlier one. No child is dropped or hidden |
 | A cell does not fit the rest of its row | It starts the next row and the cells after it follow; the room it leaves at the end of the earlier row stays empty. A pack whose spans add up to the columns leaves none |
 | Dense packing | Not offered (decision U4): it would draw a later cell in an earlier gap, so the order on the screen would differ from the order a keyboard and a screen reader meet |
-| A cell hidden on a screen | It takes no cell there; the cells after it place themselves as if it were absent. Its keys are not counted for that screen's equal rows |
+| A cell hidden on a screen | It takes no cell there; the cells after it place themselves as if it were absent. |
 | Right to left | Columns count from the inline start, so the same stored page mirrors. The server writes no physical side |
 | A grid with `tracks` | Its two columns are the columns: `full` and `2` cover both; `span_rows` works as in any grid. `tracks` with `columns` is still refused |
 | A span outside a grid | Kept, draws nothing (decision U7) |
@@ -113,7 +113,7 @@ The mobile shop's first screen: a six-column bento on the desktop screen, a two-
 
 On the tablet screen the last row is the where tile alone with two empty columns beside it: spans that do not add up to the columns leave room, by the rule above. (A pack that wants none writes `span: "full"` on the tablet arm of `b-where`.)
 
-The assistant writes `{"op": "style", "id": "b-device", "style": {"span": {"base": "1", "desktop": "2"}, "span_rows": "2"}}`, and `{"op": "style", "id": "b-where", "style": {"span": "full"}}`. It is told, in one sentence appended to `INSTRUCTIONS` in `crates/core/src/agent/turn.rs`: "A block inside a grid may take span (1, 2, 3, 4, full: how many columns its cell covers) and span_rows (1, 2), each one value or by screen; where the grid has fewer columns the cell takes what there is, and a grid with a two-row cell has rows of equal height."
+The assistant writes `{"op": "style", "id": "b-device", "style": {"span": {"base": "1", "desktop": "2"}, "span_rows": "2"}}`, and `{"op": "style", "id": "b-where", "style": {"span": "full"}}`. It is told, in one sentence appended to `INSTRUCTIONS` in `crates/core/src/agent/turn.rs`: "A block inside a grid may take span (1, 2, 3, 4, full: how many columns its cell covers) and span_rows (1, 2), each one value or by screen; where the grid has fewer columns the cell takes what there is."
 
 ## Guarantees, each with the test that holds it
 
@@ -124,9 +124,9 @@ New Rust tests go in `crates/server/tests/layout_reach.rs` (new file) and `crate
 | **The phone contract: nothing overflows a 360 px page.** | `layout-reach.spec.ts: nothing scrolls sideways at 360 px`, on the three brand sites and on the two sites that hold every scale at its extreme (`scales`, `scales-compact` of `e2e-site/brands.json`), with a six-column grid whose cells span 4 and `full` and a one-column grid whose cells span 4 |
 | **A cell never covers a column its grid does not have on that screen.** | `layout_reach.rs: a_span_never_exceeds_the_columns_of_its_grid_on_any_screen` (grids of 1 to 6 columns and of each `tracks` preset, every span value on each of three screens, every emitted rule read back); `a_row_span_is_dropped_on_a_one_column_screen` |
 | **A span by screen carries from the smaller screen.** | `layout_reach.rs: an_absent_arm_carries_from_the_smaller_screen`, `a_cell_goes_back_to_one_column_with_span_one`; `crates/core/tests/page_change.rs: a_span_with_only_its_base_is_refused` |
-| **Rows of equal height where a cell covers two rows, and only there.** | `layout_reach.rs: a_grid_with_a_two_row_cell_has_equal_rows`, `a_grid_without_a_row_span_keeps_content_rows`, `equal_rows_follow_the_screen_the_row_span_draws_on`; in the browser, a two-row tile is as tall as two one-row tiles plus the gap, within 1 px |
+| **A two-row cell spans two rows, and no row height is written.** | `place.rs: a_lead_card_takes_two_by_two_from_the_tablet_and_one_cell_on_a_phone` (the rule `grid-row:span 2` is there and no `grid-auto-rows` anywhere), `a_row_span_counts_for_nothing_on_a_one_column_grid`; in the browser, a two-row tile ends where the second of its rows ends, within 1 px |
 | **No child is lost; the reading order is the stored order.** | `layout_reach.rs: every_child_is_drawn_once_in_stored_order`; in the browser, for each pair of neighbouring cells the row start never decreases and, within a row, the inline start never moves back, at 360 and 1280 |
-| **Hidden cells take no place.** | `layout_reach.rs: a_hidden_cell_takes_no_cell_and_no_equal_rows`; the browser measures the shop bento at each of three screens with its last two cells hidden |
+| **Hidden cells take no place.** | `layout_reach.rs: a_hidden_cell_takes_no_cell`; the browser measures the shop bento at each of three screens with its last two cells hidden |
 | **Right to left.** | `node_style.rs: node_css_uses_logical_properties_only`, one new batch with the same refused list; in the browser the same page in Persian and in English: every tile's rectangle is the mirror of its twin (its inline start measured from the opposite edge), within 1 px |
 | **A tile fills the cell it covers.** | `layout-reach.spec.ts: a box fills the cells it spans` (the box's rectangle equals the cell's, with `align` unset), and `a grid that aligns to start lets a tile keep its own height` |
 | **No raw value.** | `crates/core/tests/page_change.rs: a_raw_span_is_refused`, `a_span_of_five_is_refused`, `a_third_row_is_refused`; `crates/core/tests/node.rs: place_keys_are_allowed_on_every_page_block_only`; `crates/core/tests/layout.rs: a_container_may_not_declare_a_place_key_as_its_own` |
@@ -161,7 +161,7 @@ An older binary does not know the keys. From Part A of the expressiveness plan o
 
 ## Size and cut
 
-One pull request from `dev`, opened as a draft, saying `Part of #670` (the UI primitives program). About 850 changed lines (kernel about +52; server about 260; dashboard about 60; tests, fixtures and baselines the rest), one and a half working days. Commits, in this order: (1) the snapshot of today's bytes and the by-screen reader, committed alone on the base; (2) the two enums, the keys, the kind, the schema and the kernel tests; (3) the rules for spans and the caps; (4) equal rows and hidden cells; (5) the editor fold and the words; (6) the back-out command; (7) the browser spec and its baselines.
+One pull request from `dev`, opened as a draft, saying `Part of #670` (the UI primitives program). About 850 changed lines (kernel about +52; server about 260; dashboard about 60; tests, fixtures and baselines the rest), one and a half working days. Commits, in this order: (1) the snapshot of today's bytes and the by-screen reader, committed alone on the base; (2) the two enums, the keys, the kind, the schema and the kernel tests; (3) the rules for spans and the caps; (4) hidden cells; (5) the editor fold and the words; (6) the back-out command; (7) the browser spec and its baselines.
 
 ## Decisions (defaults)
 
@@ -171,9 +171,9 @@ The first option is the default.
 |---|---|---|---|---|
 | U1 | A span by screen | **(a)** A value by screen, `Responsive`, like `columns`: one step or `{base, tablet, desktop}` | (b) One value for every screen, cut to the grid's columns | One value cannot say "the whole row on a phone, a third of the grid on a desktop", nor "one column wide on a two-column phone, two columns wide on a six-column desktop". Both are the first screen of a shop; (b) leaves a phone with the desktop's idea cut down |
 | U2 | `1` as a value | **(a)** Allowed, drawn as no key | (b) Absent only | A wider screen needs a way back to one column |
-| U3 | Equal rows | **(a)** Implied wherever a shown cell covers two rows | (b) A grid key `rows: equal` the owner sets | A tall tile beside short ones is only right on equal rows, so a key would be a second thing to forget. (b) is additive if a grid ever wants equal rows with no tall tile |
+| U3 | Rows of a two-row cell | **(a)** Rows keep the height of their own content; the cell spans two of them (amended) | (b) A grid key `rows: equal` the owner sets, rows of equal height | Measured on a real page: equal rows made every row as tall as the tallest (grid 1007 px against 793, small cards 214 px empty against 0), because one wide picture card needed a tall row. Rows by content cost nothing and leave only the ordinary equal height of a row. (b) is additive, for a designer who wants identical rows |
 | U4 | Flow | **(a)** Sparse, in stored order; no dense packing | (b) A grid key `flow: dense` | Reading, keyboard and screen-reader order stay the order the page was written in. (b) is additive and could be offered for a grid whose cells hold no link or input |
-| U5 | Rows | **(a)** `1` and `2` | (b) Up to `3` or `4` | Three rows of equal height already say a bento; a taller one nests a grid. (b) is additive |
+| U5 | Rows | **(a)** `1` and `2` | (b) Up to `3` or `4` | Three rows already say a bento; a taller one nests a grid. (b) is additive |
 | U6 | Where the key lives | **(a)** Two style keys of a fourth kind, `place` | (b) A layout block `cell` that holds one block and carries the two as props | (b) needs no kernel line and no label, at the price of one more level in every tile's tree (the depth limit is 8), a wrapper the assistant has to remember, and a span that cannot be put on any block directly. It is the way to ship without the founder's label if the label is the bottleneck |
 | U7 | A span outside a grid | **(a)** Kept, draws nothing | (b) Refused when saved | (b) makes `move`, `unwrap` and `karb pages flatten` fail on a page that holds one |
 | U8 | A span above the grid's columns on a screen | **(a)** Cut to the columns there | (b) Refused when saved | One rule for every grid and screen, and no page can ask for a column that is not there |
@@ -193,7 +193,7 @@ None migrates stored pages; none changes what an existing site shows.
 Each line is a contract a rule must keep; if the browser shows a rule above does not keep it, change the rule, keep the contract, and say so in the pull request.
 
 - That a later screen's rule replaces an earlier one for the same cell as written, and that `grid-column:1/-1` covers both columns of a grid with `tracks`.
-- That `grid-auto-rows:1fr` gives rows of equal height in a grid whose height comes from its content, in each engine, and that a two-row tile equals two rows plus the gap.
+- That a two-row tile ends where the second of its rows ends in each engine, with rows that follow their content.
 - That a box in a spanned cell fills it under every look, with each of the three brands' card styles.
 - Firefox and Safari altogether: the site suite runs Chromium only.
 - Not measured: the kernel line count (measure again on the branch, and correct the claim file); whether any dashboard screenshot moves (the new fold is closed by default, as the motion fold was).
