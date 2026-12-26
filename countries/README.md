@@ -31,6 +31,8 @@ customer file, using `karb-ctl`. It is safe to run twice: the second run says it
 
 **The dashboard languages key.** The profile lists `dashboard_offered`; the script writes it into the config as `dashboard_languages` only after asking the program: a program that does not know the key refuses to start on it (unknown keys are refused). **Rollback point:** to go back to an older program, remove that line from the site's config first, then roll back.
 
+**The currency key is never written today.** Newer programs accept an optional `currency` key in the site config, but a program that does not know it refuses to start on it, even for `IRR`, so a rial site must not get one while the way back to an older version is wanted. The profile's `currency` is documentation. When euro opens, the script writes the key for non-rial profiles only, after asking the program as it does for `dashboard_languages`.
+
 **Later:** `karb-ctl provision --no-start` would let step 5 skip the set-aside of the first data folder. It is done when a second site needs it.
 
 It never changes DNS, never installs a web-server block, never restarts the web server, and never reads
