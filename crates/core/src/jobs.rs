@@ -383,7 +383,7 @@ impl Command for Pause {
 
     async fn execute(&self, ctx: &Ctx, input: PauseInput) -> Result<Value, CommandError> {
         let db = |e: sqlx::Error| CommandError::Other(e.into());
-        let mut tx = self.pool.begin_with("BEGIN IMMEDIATE").await.map_err(db)?;
+        let mut tx = crate::db::begin_write_in(&self.pool).await.map_err(db)?;
         let found = sqlx::query("UPDATE job_state SET paused = ? WHERE name = ?")
             .bind(input.on)
             .bind(&input.name)
