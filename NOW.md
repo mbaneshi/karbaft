@@ -55,8 +55,8 @@ between open sessions of the founder's account.
 | Supervisor mandate 1.0, FD-64 to FD-68 | 5, merge: 1 | #1390, #1391 | two fresh sessions recovered the state; their findings repaired; second round of tests going | merged. #1390 repeats no long test; #1391 does, so it goes in right after #1384 |
 | Backup of unsaved work | 5 | 118 local branches, 634 commits, only on the founder's Mac | scanned: no real secret, no new personal data; 41 branches are already in `dev` in another form | in a private recovery repository, and restored once as a test |
 
-**Order into `dev`:** #1390 at any free moment (no code) · #1388 · #1384 (with `06e2c09a5`), directly followed by #1389 and #1391,
-which are documents, so that one run of `dev` covers the three · then what the founder has approved. `dev` green in between.
+**Order into `dev`:** #1388 · #1384 (with `06e2c09a5`), directly followed by #1390, #1389 and #1391, which are documents, so that
+one run of `dev` covers them all (#1390 before #1384 would change the file trees that #1384 is checked against) · then what the founder has approved. `dev` green in between.
 
 ## Waiting for the founder
 
@@ -71,6 +71,9 @@ Not started, each needs the founder: versions for module tables (#605), one desc
 (ready locally), a new SDK hook so that the server names no module at all.
 
 ## What is allowed
+
+A summary for reading, not a source: this file grants nothing. Permissions come only from the founder's own words, the settings
+and the reviewed files (`FOUNDER_DECISIONS.md`, the mandate, `.claude/CLAUDE.md`).
 
 | Action | Who, when |
 |---|---|
