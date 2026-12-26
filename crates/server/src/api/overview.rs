@@ -48,6 +48,8 @@ pub struct Overview {
 pub struct Alerts {
     /// Visitor requests arrive but no owner alert target is set (#321).
     pub unheard: bool,
+    /// Unheard only because the site has no SMS provider for the mobile set.
+    pub no_provider: bool,
 }
 
 #[derive(Debug, Serialize)]
@@ -281,6 +283,7 @@ async fn overview(
         },
         alerts: Alerts {
             unheard: alerts.unheard(),
+            no_provider: alerts.no_provider(),
         },
         spend: Spend {
             month_from: month_start.0.format("%Y-%m-%d").to_string(),

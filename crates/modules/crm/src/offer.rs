@@ -18,11 +18,10 @@ use crate::payments::person;
 use crate::prospect::current_sentence;
 use crate::{Activity, NextStep, Opportunity, Verification};
 use chrono::{DateTime, Datelike, Days, NaiveDate, Utc};
-use chrono_tz::Asia::Tehran;
 use karb_core::sdk::{
-    ActorKind, Audit, Autonomy, Command, CommandError, Ctx, Db, Entity, FieldErrors, ModuleBuilder,
-    PageError, PageFuture, PageInput, PublicPage, Read, SqliteConnection, SubscriptionDecl, Value,
-    anyhow, async_trait, jalali, json, sqlx,
+    ActorKind, Audit, Autonomy, Command, CommandError, Ctx, Currency, Db, Entity, FieldErrors,
+    ModuleBuilder, PageError, PageFuture, PageInput, PublicPage, Read, SqliteConnection,
+    SubscriptionDecl, Value, anyhow, async_trait, currency_in, jalali, json, sqlx, zone_in,
 };
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -93,8 +92,9 @@ pub struct OfferReply {
     pub presses: i64,
 }
 
-fn today(now: DateTime<Utc>) -> NaiveDate {
-    now.with_timezone(&Tehran).date_naive()
+/// The day `now` falls on in the site's time zone.
+async fn today(conn: &mut SqliteConnection, now: DateTime<Utc>) -> anyhow::Result<NaiveDate> {
+    Ok(now.with_timezone(&zone_in(conn).await?).date_naive())
 }
 
 fn jalali_date(day: NaiveDate) -> String {
@@ -131,7 +131,8 @@ impl Entity for OfferReply {
             return Ok(());
         }
         let now = ctx.clock.now();
-        let Some(offer) = open_offer(tx, token_of(page), today(now)).await? else {
+        let day = today(tx, now).await?;
+        let Some(offer) = open_offer(tx, token_of(page), day).await? else {
             return drop_reply(tx, id).await;
         };
         let counted = sqlx::query(
@@ -213,7 +214,10 @@ async fn open_offer(
 
 /// Whether the deal is still one to offer to: it and its business are there,
 /// no "do not contact", not rejected, not lost.
-async fn may_offer(conn: &mut SqliteConnection, opportunity: &str) -> anyhow::Result<bool> {
+pub(crate) async fn may_offer(
+    conn: &mut SqliteConnection,
+    opportunity: &str,
+) -> anyhow::Result<bool> {
     match deal(conn, opportunity).await {
         Ok((_, _, _, refused)) => Ok(refused.is_none()),
         Err(CommandError::EntityNotFound) => Ok(false),
@@ -222,6 +226,7 @@ async fn may_offer(conn: &mut SqliteConnection, opportunity: &str) -> anyhow::Re
 }
 
 pub(crate) async fn forget_deal(conn: &mut SqliteConnection, id: &str) -> anyhow::Result<()> {
+    crate::nudge::forget_deal(conn, id).await?;
     sqlx::query("DELETE FROM crm_offer WHERE opportunity_id = ?")
         .bind(id)
         .execute(conn)
@@ -230,6 +235,7 @@ pub(crate) async fn forget_deal(conn: &mut SqliteConnection, id: &str) -> anyhow
 }
 
 pub(crate) async fn forget_business(conn: &mut SqliteConnection, id: &str) -> anyhow::Result<()> {
+    crate::nudge::forget_business(conn, id).await?;
     sqlx::query("DELETE FROM crm_offer WHERE business_id = ?")
         .bind(id)
         .execute(conn)
@@ -349,7 +355,8 @@ async fn compose(
     let finding = current_sentence(conn, &business, website, now).await?;
     let demo = deal["demo_url"].as_str().unwrap_or("").trim();
     let days = u64::try_from(draft.valid_days.clamp(1, MAX_VALID_DAYS)).unwrap_or(1);
-    let until = today(now)
+    let until = today(conn, now)
+        .await?
         .checked_add_days(Days::new(days))
         .ok_or_else(|| other(anyhow::anyhow!("no such day")))?;
     let page = Page {
@@ -446,6 +453,11 @@ impl Command for Save {
             }
         }
         let mut tx = self.db.write(Self::NAME).await?;
+        // An offer's price is a whole-rial SQL column: closed on a site whose
+        // currency is not rial (ADR 0609, M2).
+        if currency_in(tx.conn()).await.map_err(other)? != Currency::IRR {
+            return Ok(json!({"refused": "currency_closed"}));
+        }
         let (_, _, business, refused) = deal(tx.conn(), &input.opportunity).await?;
         if let Some(code) = refused {
             return Ok(json!({"refused": code}));
@@ -660,7 +672,7 @@ impl Command for List {
             .await
             .map_err(other)?;
         let may = may_offer(snapshot.conn(), &input.opportunity).await?;
-        let now = today(ctx.clock.now()).to_string();
+        let now = today(snapshot.conn(), ctx.clock.now()).await?.to_string();
         let mut offers = Vec::with_capacity(rows.len());
         for r in rows.into_iter().map(Row::from) {
             let state = state_today(&r.state, r.valid_until.as_deref(), &now, may);
@@ -736,7 +748,7 @@ impl Command for States {
         .fetch_all(snapshot.conn())
         .await
         .map_err(other)?;
-        let now = today(ctx.clock.now()).to_string();
+        let now = today(snapshot.conn(), ctx.clock.now()).await?.to_string();
         let mut out = Vec::new();
         for of_deal in rows.chunk_by(|a, b| a.0 == b.0) {
             let opportunity = of_deal[0].0.as_str();
@@ -804,7 +816,7 @@ impl Command for Sent {
             return Ok(json!({"refused": code}));
         }
         let now = ctx.clock.now();
-        let today = today(now).to_string();
+        let today = today(tx.conn(), now).await?.to_string();
         if state_today(&offer.state, offer.valid_until.as_deref(), &today, true) != "ready" {
             return Ok(json!({"refused": "not_open"}));
         }
@@ -926,9 +938,13 @@ impl Command for FollowUp {
         let step = deal["next_action"].as_str().unwrap_or("").trim().to_owned();
         let date = deal["next_follow_up"].as_str().unwrap_or("").to_owned();
         if !step.is_empty() || !date.is_empty() {
-            let day = DateTime::parse_from_rfc3339(&date)
-                .map(|d| format!("، تاریخ {}", jalali_date(today(d.with_timezone(&Utc)))))
-                .unwrap_or_default();
+            let day = match DateTime::parse_from_rfc3339(&date) {
+                Ok(d) => {
+                    let day = today(tx.conn(), d.with_timezone(&Utc)).await?;
+                    format!("، تاریخ {}", jalali_date(day))
+                }
+                Err(_) => String::new(),
+            };
             let step = if step.is_empty() {
                 "پیگیری"
             } else {
@@ -964,7 +980,10 @@ impl Command for FollowUp {
 fn load(read: &mut Read, input: PageInput) -> PageFuture<'_> {
     Box::pin(async move {
         let token = input.params.get("token").map_or("", String::as_str);
-        let Some(open) = open_offer(read.conn(), token, today(Utc::now()))
+        let day = today(read.conn(), Utc::now())
+            .await
+            .map_err(PageError::Failed)?;
+        let Some(open) = open_offer(read.conn(), token, day)
             .await
             .map_err(PageError::Failed)?
         else {
@@ -981,6 +1000,9 @@ fn load(read: &mut Read, input: PageInput) -> PageFuture<'_> {
 pub(crate) fn register(m: &mut ModuleBuilder) {
     m.entity::<OfferReply>();
     m.setup(SETUP);
+    m.setup(crate::nudge::SETUP);
+    m.command_with(|db| crate::nudge::Opened { db });
+    m.command_with(|db| crate::nudge::SendNudge { db });
     m.command_with(|db| Save { db });
     m.command_with(|db| Preview { db });
     m.command_with(|db| Ready { db });

@@ -10,6 +10,8 @@ export const WALLET = {
 	submit: 'Pay',
 	tooLow: `The amount must be at least ${MIN_TOPUP_RIAL.toLocaleString('en-US')} rial.`,
 	tooHigh: `The amount must be at most ${MAX_TOPUP_RIAL.toLocaleString('en-US')} rial.`,
+	thenFeature: 'Once the payment is confirmed you go back to the feature.',
+	backToFeature: 'Back to the feature',
 	status: {
 		ok: 'The payment was confirmed and the wallet credit went up.',
 		failed: 'The payment did not go through or was cancelled. Nothing was charged.',

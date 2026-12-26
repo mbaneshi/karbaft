@@ -108,7 +108,7 @@ pub struct Demo {
     pub title: String,
     #[schemars(
         length(min = 1, max = 270),
-        extend("x-label" = "نشانی نمونه", "x-widget" = "text", "x-hint" = "مثلاً https://dental.karbaft.ir")
+        extend("x-label" = "نشانی نمونه", "x-widget" = "text", "x-hint" = "مثلاً https://dental.example.ir")
     )]
     pub address: String,
     #[serde(default)]
@@ -477,44 +477,44 @@ mod tests {
 
     #[test]
     fn only_our_own_hosts() {
-        for ok in ["https://dental.karbaft.ir", "https://dental.karbaft.ir/"] {
+        for ok in ["https://dental.example.ir", "https://dental.example.ir/"] {
             assert_eq!(
-                own_host(ok, "karbaft.ir"),
-                Some("dental.karbaft.ir"),
+                own_host(ok, "example.ir"),
+                Some("dental.example.ir"),
                 "{ok}"
             );
         }
         for bad in [
-            "http://dental.karbaft.ir",
-            "//dental.karbaft.ir",
-            "dental.karbaft.ir",
-            "HTTPS://dental.karbaft.ir",
-            "https://karbaft.ir",
+            "http://dental.example.ir",
+            "//dental.example.ir",
+            "dental.example.ir",
+            "HTTPS://dental.example.ir",
+            "https://example.ir",
             "https://example.com",
-            "https://dental.karbaft.ir.evil.com",
-            "https://dentalkarbaft.ir",
-            "https://dental.evilkarbaft.ir",
-            "https://a.b.karbaft.ir",
-            "https://dental.karbaft.ir:443",
-            "https://dental.karbaft.ir:8443",
-            "https://user@dental.karbaft.ir",
-            "https://dental.karbaft.ir@evil.com",
-            "https://evil.com/dental.karbaft.ir",
-            "https://evil.com#.karbaft.ir",
-            "https://evil.com?.karbaft.ir",
-            "https://evil.com\\.karbaft.ir",
-            "https://evil.com%2f.karbaft.ir",
-            "https://dental.karbaft.ir/path",
-            "https://dental.karbaft.ir?next=x",
-            "https://dental.karbaft.ir.",
-            "https://dental.karbaft.ir//",
-            "https://-dental.karbaft.ir",
-            "https://Dental.karbaft.ir",
-            "https://dental。karbaft.ir",
-            " https://dental.karbaft.ir",
-            "https://dental.karbaft.ir\n",
+            "https://dental.example.ir.evil.com",
+            "https://dentalexample.ir",
+            "https://dental.evilexample.ir",
+            "https://a.b.example.ir",
+            "https://dental.example.ir:443",
+            "https://dental.example.ir:8443",
+            "https://user@dental.example.ir",
+            "https://dental.example.ir@evil.com",
+            "https://evil.com/dental.example.ir",
+            "https://evil.com#.example.ir",
+            "https://evil.com?.example.ir",
+            "https://evil.com\\.example.ir",
+            "https://evil.com%2f.example.ir",
+            "https://dental.example.ir/path",
+            "https://dental.example.ir?next=x",
+            "https://dental.example.ir.",
+            "https://dental.example.ir//",
+            "https://-dental.example.ir",
+            "https://Dental.example.ir",
+            "https://dental。example.ir",
+            " https://dental.example.ir",
+            "https://dental.example.ir\n",
         ] {
-            assert_eq!(own_host(bad, "karbaft.ir"), None, "{bad:?}");
+            assert_eq!(own_host(bad, "example.ir"), None, "{bad:?}");
         }
     }
 }

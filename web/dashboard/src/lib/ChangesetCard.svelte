@@ -1,7 +1,9 @@
 <script lang="ts">
 	import { approveChangeset, previewUrl, rejectChangeset } from '$lib/api/agent';
+	import { COMMA } from '$lib/i18n';
 	import { NETWORK_ERROR, Problem } from '$lib/api';
 	import { AGENT } from '$lib/messages/agent';
+	import { PAGE_CONVERSATION } from '$lib/messages/pageConversation';
 	import { UI } from '$lib/messages/ui';
 	import { problemMessage } from '$lib/messages';
 	import { Badge, Button, Link, Ltr } from '$lib/components';
@@ -9,8 +11,19 @@
 	import { diffDoc, pageBlocks, withSectionIds } from './pageOps';
 	import type { ChangesetChange, ChangesetOp, ChangesetView } from './types';
 
-	let { changeset, ondecided }: { changeset: ChangesetView; ondecided?: (status: string) => void } =
-		$props();
+	/** `previewLink` false: the screen shows the preview itself, so the card does not offer its own. */
+	let {
+		changeset,
+		ondecided,
+		previewLink = true,
+		onpreview
+	}: {
+		changeset: ChangesetView;
+		ondecided?: (status: string) => void;
+		previewLink?: boolean;
+		/** Given: a button beside approve and refuse opens the screen's own preview. */
+		onpreview?: () => void;
+	} = $props();
 
 	let status = $state('');
 	let failure = $state('');
@@ -144,12 +157,13 @@
 			{#if isStale}<Badge tone="warning">{AGENT.stale}</Badge>{:else}<Badge tone="info">{AGENT.proposed}</Badge>{/if}
 		{/if}
 	</header>
+	{#if changeset.from_file}<p role="note">{AGENT.fromFile}</p>{/if}
 	{#if isStale}
 		<p class="error" role="alert">{problemMessage(new Problem({ status: 409, title: '', detail: '', code: 'changeset.stale' }))}</p>
 	{/if}
 	{#each changeset.pieces ?? [] as p (p.type)}
 		<p class="prop" data-testid="piece-{p.type}">
-			<strong>{AGENT.newPiece}:</strong> <span dir="auto">{p.label}</span>، {AGENT.version} {faDigits(p.version)}
+			<strong>{AGENT.newPiece}:</strong> <span dir="auto">{p.label}</span>{COMMA}{AGENT.version} {faDigits(p.version)}
 		</p>
 	{/each}
 	{#each changeset.changes as c (c.page_id)}
@@ -194,7 +208,7 @@
 					</li>
 				{/each}
 			</ul>
-			{#if current === 'proposed'}
+			{#if current === 'proposed' && previewLink}
 				<Link href={previewUrl(changeset.id, c.page_id)} external>{AGENT.preview}</Link>
 			{/if}
 		</section>
@@ -217,9 +231,10 @@
 	{:else if current === 'rejected'}
 		<p class="muted">{AGENT.rejected}</p>
 	{:else}
-		<div class="actions">
+		<div class="actions" class:three={!!onpreview}>
 			<Button variant="primary" disabled={busy} onclick={() => decide('approve')}>{AGENT.approve}</Button>
 			<Button variant="quiet" disabled={busy} onclick={() => decide('reject')}>{AGENT.reject}</Button>
+			{#if onpreview}<Button onclick={onpreview}>{PAGE_CONVERSATION.openProposal}</Button>{/if}
 		</div>
 	{/if}
 </article>
@@ -285,5 +300,14 @@
 		display: flex;
 		flex-wrap: wrap;
 		gap: var(--space-gap-inline);
+	}
+	/* Approve, refuse and see it stay in one row on a narrow phone; the touch height is the kit's. */
+	@media (max-width: 24rem) {
+		.actions.three {
+			gap: 0.25rem;
+		}
+		.actions.three :global(.btn) {
+			padding-inline: 0.625rem;
+		}
 	}
 </style>

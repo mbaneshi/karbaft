@@ -59,8 +59,8 @@ cat >"$R/usr/local/sbin/karb-ctl" <<EOF
 #!$BASH
 echo "karb-ctl \$*" >>"$T/log"
 env >"$T/env.karb-ctl"
-if [ "\$1" = upgrade ] && [ ! -f "$T/rc.upgrade" ] && [ ! -f "$T/upgrade-noop" ]; then
-	/bin/ln -sfn "\$3" "$L/sites/\$2"
+if [ "\$1" = upgrade-release ] && [ ! -f "$T/rc.upgrade-release" ]; then
+	/bin/ln -sfn "$L/versions/karb-\$3-f.leads" "$L/sites/\$2"
 fi
 rc=0
 [ -f "$T/rc.\$1" ] && rc=\$(<"$T/rc.\$1")
@@ -129,7 +129,7 @@ chmod 1777 "$R/tmp"
 chmod 0755 "$T"
 
 run() { "$ops" "$@" >"$T/out" 2>&1; }
-reset() { rm -f "$T/log" "$T/env."* "$T/rc."* "$T/upgrade-noop"; : >"$T/log"; : >"$T/syslog"; }
+reset() { rm -f "$T/log" "$T/env."* "$T/rc."*; : >"$T/log"; : >"$T/syslog"; }
 called() { grep -q -e "$1" "$T/log"; }
 quiet() { ! grep -q '^karb-ctl' "$T/log"; }
 # refused <code> <reason grep> <args...>
@@ -346,9 +346,8 @@ check "install-packs: a refusal changed nothing live" grep -q '"v": 2' "$PK/dent
 # --- upgrade-site ---------------------------------------------------------------------
 reset
 check "upgrade-site demo1 v0.19.0 leads" run upgrade-site demo1 v0.19.0 leads
-check "upgrade-site: karb-ctl upgrade with the installed version" called "^karb-ctl upgrade demo1 $L/versions/karb-v0.19.0-f.leads v0.19.0-f.leads\$"
-check "upgrade-site: then smoke" called '^karb-ctl smoke demo1 v0.19.0$'
-check "upgrade-site: no rollback" not called '^karb-ctl rollback'
+check "upgrade-site: one karb-ctl upgrade-release" called '^karb-ctl upgrade-release demo1 v0.19.0$'
+check "upgrade-site: and nothing else" [ "$(grep -c '^karb-ctl' "$T/log")" = 1 ]
 check "upgrade-site: karb-ctl gets a clean PATH" grep -qx 'PATH=/usr/sbin:/usr/bin' "$T/env.karb-ctl"
 check "upgrade-site: logged" grep -q 'op=upgrade-site site=demo1 from=v0.18.4-f.leads to=v0.19.0-f.leads' "$T/syslog"
 check "refused: a hand-made site" refused 5 'not made by the job runner' upgrade-site clinic v0.19.0 leads
@@ -379,23 +378,14 @@ echo 2097152 >"$T/df-avail"
 check "refused: too little disk once the files count" refused 4 'need 20[45][0-9] MiB' upgrade-site demo2 v0.19.0 leads
 rm -rf "$R/var/lib/private/karb/demo2/themes"
 echo 20000000 >"$T/df-avail"
-reset
-echo 1 >"$T/rc.upgrade"
-rc=0
-"$ops" upgrade-site demo2 v0.19.0 leads >"$T/out" 2>&1 || rc=$?
-check "failure: karb-ctl upgrade's code is kept" [ "$rc" = 1 ]
-check "failure: ... no smoke" not called '^karb-ctl smoke'
-reset
-echo 1 >"$T/rc.smoke"
-rc=0
-"$ops" upgrade-site demo2 v0.19.0 leads >"$T/out" 2>&1 || rc=$?
-check "failure: a failed smoke exits non-zero" [ "$rc" = 1 ]
-check "failure: ... and rolls the site back" called '^karb-ctl rollback demo2$'
-reset
-touch "$T/upgrade-noop"
-echo 1 >"$T/rc.smoke"
-"$ops" upgrade-site demo1 v0.19.0 leads >"$T/out" 2>&1 || true
-check "failure: no rollback when the version did not change" not called '^karb-ctl rollback'
+for code in 20 21 22; do
+	reset
+	echo "$code" >"$T/rc.upgrade-release"
+	rc=0
+	"$ops" upgrade-site demo2 v0.19.0 leads >"$T/out" 2>&1 || rc=$?
+	check "failure: exit $code is passed on" [ "$rc" = "$code" ]
+	check "failure: $code: no smoke ok, nothing else run" [ "$(grep -c -e 'smoke ok' "$T/out")$(grep -c '^karb-ctl' "$T/log")" = 01 ]
+done
 
 if ((fails)); then
 	echo "$fails karb-host-ops test(s) failed" >&2

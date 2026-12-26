@@ -1,7 +1,7 @@
-import { LOCALE } from './i18n';
+import { DATE_TAG } from './i18n';
 
 /** Persian users read Jalali dates in Persian digits; English users read Gregorian ones. */
-const TAG = LOCALE === 'en' ? 'en-GB' : 'fa-IR-u-ca-persian';
+const TAG = DATE_TAG;
 
 const fmt = new Intl.DateTimeFormat(TAG, { dateStyle: 'medium', timeStyle: 'short' });
 
@@ -10,6 +10,15 @@ export function jalali(iso?: string): string {
 	if (!iso) return '';
 	const d = new Date(iso);
 	return Number.isNaN(d.getTime()) ? '' : fmt.format(d);
+}
+
+const dateFmt = new Intl.DateTimeFormat(TAG, { dateStyle: 'medium' });
+
+/** The date alone of an ISO timestamp; empty when absent or unparseable. */
+export function jalaliDate(iso?: string): string {
+	if (!iso) return '';
+	const d = new Date(iso);
+	return Number.isNaN(d.getTime()) ? '' : dateFmt.format(d);
 }
 
 const dayFmt = new Intl.DateTimeFormat(TAG, {

@@ -14,4 +14,5 @@
 | `COMPOSITION.md` | component model research |
 | `SYSTEM_ARCHITECTURE.md` | system description at the same snapshot |
 | `FINAL_REVIEW.md` | final review before the baseline |
+| `AUDIT_DELTA_2026-12-13.md` | what had changed since the audit, 2026-12-13 |
 | `reviews/` | dated review rounds and the 2026-12-10 engineering handover |

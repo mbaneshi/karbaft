@@ -14,13 +14,13 @@ use crate::prospect::{finding_refusal, finding_site};
 use crate::said_no::business_said_no;
 use crate::{
     Activity, Business, Channel, Contact, DraftState, Opportunity, OutreachChannel, OutreachDraft,
-    OutreachSettings, load_settings,
+    OutreachSettings, load_settings, stored_settings,
 };
 use chrono::{DateTime, Duration, NaiveDate, TimeZone, Timelike, Utc};
 use chrono_tz::Tz;
 use karb_core::sdk::{
     ActorKind, Autonomy, Command, CommandError, Ctx, Db, Entity, SqliteConnection, Tx, Value,
-    anyhow, async_trait, json, outbox, sqlx,
+    anyhow, async_trait, country_in, json, outbox, sqlx,
 };
 use schemars::JsonSchema;
 use serde::Deserialize;
@@ -366,7 +366,7 @@ async fn evaluate(
         Some(id) => Some(parse(&fetch_ref(conn, SQL_CONTACT, id).await?.0)?),
         None => None,
     };
-    let recipient = channel.recipient_for(contact.as_ref());
+    let recipient = channel.recipient_in(contact.as_ref(), country_in(conn).await?);
     let masked = recipient
         .as_ref()
         .ok()
@@ -1286,7 +1286,7 @@ impl Command for SetOutreachSettings {
                 .await
                 .map_err(other)?;
         // The stored settings (defaults filled in) with the input over them.
-        let mut data = serde_json::to_value(load_settings(tx.conn()).await?).map_err(other)?;
+        let mut data = serde_json::to_value(stored_settings(tx.conn()).await?).map_err(other)?;
         if let Value::Object(patch) = serde_json::to_value(&input).map_err(other)? {
             for (k, v) in patch {
                 data[k] = v;
@@ -1303,7 +1303,7 @@ impl Command for SetOutreachSettings {
             }
         }
         seal.done(tx.conn()).await?;
-        let stored = load_settings(tx.conn()).await?;
+        let stored = stored_settings(tx.conn()).await?;
         tx.commit().await?;
         Ok(serde_json::to_value(stored).map_err(other)?)
     }
@@ -1361,13 +1361,13 @@ mod tests {
     #[test]
     fn fill_refuses_unknown_and_missing() {
         let s = OutreachSettings {
-            link_base: "https://karbaft.ir/".into(),
+            link_base: "https://example.ir/".into(),
             ..OutreachSettings::default()
         };
         let opp = json!({"demo_tag": "abcdef012345"});
         assert_eq!(
             fill("{business}: {demo_link}", "ک", &opp, &s, None).as_deref(),
-            Ok("ک: https://karbaft.ir/d/abcdef012345")
+            Ok("ک: https://example.ir/d/abcdef012345")
         );
         assert_eq!(
             fill("{name}", "ک", &opp, &s, None),

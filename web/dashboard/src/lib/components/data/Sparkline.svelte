@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { formatValue, type ValueFormat } from './format';
+	import { spanText } from '$lib/i18n';
 	import { linear, seriesColor } from './scale';
 
 	/**
@@ -36,7 +37,7 @@
 	const x = $derived((i: number) => (n <= 1 ? width / 2 : PAD + ((width - 2 * PAD) * i) / (n - 1)));
 	const d = $derived(values.map((v, i) => `${i ? 'L' : 'M'}${x(i).toFixed(1)} ${y(v).toFixed(1)}`).join(''));
 	const name = $derived(
-		n ? `${label}: از ${formatValue(values[0], format)} تا ${formatValue(values[n - 1], format)}` : label
+		n ? `${label}: ${spanText(formatValue(values[0], format), formatValue(values[n - 1], format))}` : label
 	);
 </script>
 

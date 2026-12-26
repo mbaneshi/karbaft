@@ -1,5 +1,6 @@
 import { bilingual } from '$lib/i18n';
 import { DOC_HISTORY as EN_DOC_HISTORY } from './en/docHistory';
+import { DOC_HISTORY as PT_DOC_HISTORY } from './pt/docHistory';
 
 /** Copy for the version history of a page and the site theme (stage 7, #725). */
 export const DOC_HISTORY = bilingual({
@@ -30,4 +31,4 @@ export const DOC_HISTORY = bilingual({
 	viewRegion: 'نمایش نسخه',
 	unsaved: 'تغییرات ذخیره‌نشدهٔ فرم از بین می‌رود.',
 	staleTheme: 'تنظیمات ظاهر سایت در این فاصله تغییر کرده است؛ صفحه را دوباره باز کنید.'
-}, EN_DOC_HISTORY);
+}, EN_DOC_HISTORY, PT_DOC_HISTORY);

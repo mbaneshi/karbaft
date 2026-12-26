@@ -7,6 +7,8 @@
 import type { Problem } from '$lib/api';
 import { bilingual } from '$lib/i18n';
 import * as en from './en/index';
+import { stoppedReply } from './agent';
+import { MONEY } from './money';
 import CODES from './field-codes.json';
 
 export { rial } from './format';
@@ -34,13 +36,31 @@ const BASE_PROBLEMS: Record<string, string> = bilingual<Record<string, string>>(
 	'approval.stale': 'این مورد دیگر لازم نیست؛ کاری که منتظرش بود تمام یا لغو شده است.',
 	'approval.held': 'با توقف اضطراری نگه داشته شده است؛ بعد از برداشتن توقف دوباره امتحان کنید.',
 	'agent.unavailable': 'دستیار هوش مصنوعی فعلاً در دسترس نیست.',
+	'agent.conversation_needs_engine': 'در این گفت‌وگو سندی پیوست شده بود و اکنون ادامه‌اش ممکن نیست. گفت‌وگوی تازه‌ای باز کنید.',
+	'agent.documents_off': 'دستیار این سایت فعلاً سند نمی‌پذیرد.',
+	'document.too_large': 'حجم این فایل از حد مجاز بیشتر است.',
+	'document.unpacks_too_large': 'محتوای فشردهٔ این فایل بیش از حد بزرگ است.',
+	'document.too_slow': 'خواندن این فایل بیش از حد طول کشید.',
+	'document.protected': 'این فایل رمز دارد. نسخهٔ بدون رمز آن را بفرستید.',
+	'document.no_text': 'این PDF تصویر است (اسکن) و متنی برای خواندن ندارد.',
+	'document.unreadable': 'این فایل خراب است یا قابل خواندن نیست.',
+	'document.unsupported': 'این نوع فایل خوانده نمی‌شود.',
+	'document.no_room': 'الان جای کافی برای خواندن فایل نیست. کمی بعد دوباره بفرستید.',
+	'document.busy': 'الان فایل‌های دیگری در حال خواندن است. کمی بعد دوباره بفرستید.',
 	'agent.conversation_not_found': 'این گفت‌وگو پیدا نشد.',
+	'agent.turn_not_found': 'این نوبت پیدا نشد.',
+	'agent.paused': 'دستیار فعلاً متوقف شده است. پس از راه‌اندازی دوباره، پیامتان را بفرستید.',
 	'ai.off': 'هوش مصنوعی در تنظیمات این سایت خاموش است.',
 	'ai.no_local_model': 'این سایت فقط از مدل محلی استفاده می‌کند و مدل محلی هنوز راه‌اندازی نشده است.',
+	'ai.pictures_off': 'خواندن تصویر در تنظیمات این سایت خاموش است.',
+	'ai.pictures_local_only': 'این سایت فقط از مدل محلی استفاده می‌کند و تصویر برای آن فرستاده نمی‌شود.',
+	'ai.picture_unreadable': 'مدل این سایت نتوانست این تصویر را بخواند. تصویر کنار گذاشته شد؛ می‌توانید پیام را بدون آن بفرستید.',
 	'block.not_found': 'این بلوک پیدا نشد.',
 	'block.taken': 'شناسه‌ی این بلوک پیش‌تر استفاده شده است.',
 	'block.type': 'نوع این بلوک درست نیست.',
 	'module.disabled': 'این بخش فعال نیست.',
+	'subscription.ended':
+		'اشتراک این امکان تمام شده است. داده‌هایتان را می‌توانید ببینید و خروجی بگیرید؛ برای تغییر، آن را از صفحهٔ «امکانات سایت» تمدید کنید.',
 	'capability.missing': 'این امکان برای این سایت راه‌اندازی نشده است.',
 	'validation.failed': 'چند مورد را باید اصلاح کنید.',
 	'request.malformed': 'درخواست نامعتبر است.',
@@ -63,6 +83,11 @@ const PROBLEMS: Record<string, string> = Object.assign(
 const PROBLEM_FALLBACK = bilingual('خطایی رخ داد. دوباره امتحان کنید.', en.PROBLEM_FALLBACK);
 
 export function problemMessage(p: Problem): string {
+	if (p.code === 'agent.paused' && p.unfinished) return stoppedReply(p.charged_rial);
+	if (p.code === 'entity.referenced' && p.error_codes?.[''] === 'payment.recorded')
+		return OWNER_FIELDS['payment.recorded'];
+	// A rial-only action refused on a site that is not rial (any status): one plain sentence.
+	if (p.error_codes?.[''] === 'currency_closed') return MONEY.closed;
 	return (p.code !== undefined && PROBLEMS[p.code]) || PROBLEM_FALLBACK;
 }
 
@@ -94,6 +119,10 @@ const OWNER_FIELDS: Record<string, string> = bilingual<Record<string, string>>({
 	'palette.ground': 'زمینهٔ صفحه باید رنگی بسیار روشن و کم‌رنگ باشد، مثل کاغذ؛ رنگ روشن‌تری انتخاب کنید.',
 	slug: 'نشانی فقط می‌تواند حروف کوچک انگلیسی، رقم و خط تیره داشته باشد و نباید از نشانی‌های رزروشده باشد.',
 	'slug.taken': 'این نشانی پیش‌تر استفاده شده است.',
+	'card.number': 'این شمارهٔ کارت درست نیست. ۱۶ رقم روی کارت را یکی‌یکی دوباره ببینید.',
+	'card.holder': 'نام صاحب کارت را بنویسید تا خریدار پیش از واریز آن را ببیند.',
+	'field.locked': 'این خانه با دست عوض نمی‌شود.',
+	'payment.recorded': 'روی این فرصت فروش پرداختی ثبت شده است و حذف نمی‌شود.',
 	ref: 'مورد انتخاب‌شده پیدا نشد؛ دوباره انتخاب کنید.',
 	'block.id': 'شناسه‌ی بلوک فقط می‌تواند حروف کوچک انگلیسی، رقم و خط تیره داشته باشد.',
 	'block.unknown': 'این نوع بلوک شناخته نیست.',
@@ -109,6 +138,10 @@ const OWNER_FIELDS: Record<string, string> = bilingual<Record<string, string>>({
 	'on.shape': 'تنظیم عمل این فرم درست نیست.',
 	'on.command': 'فرم فقط می‌تواند درخواستی را ثبت کند که بازدیدکننده می‌فرستد.',
 	'on.target': 'عمل فرم باید همان مقصد فرم باشد.',
+	'form.sensitive': 'کد ملی، شمارهٔ کارت و حساب، رمز و مدرک را نمی‌شود در فرم پرسید: این‌ها اطلاعات حساس‌اند و نباید همراه درخواست نگه داشته شوند.',
+	'form.choices_few': 'پرسش چندگزینه‌ای دست‌کم دو گزینه می‌خواهد؛ هر گزینه در یک خط.',
+	'form.choices_many': 'بیش از هشت گزینه نمی‌شود؛ گزینه‌های اضافه را بردارید.',
+	'form.questions_target': 'این فرم پرسش دلخواه نمی‌پذیرد؛ پرسش‌ها فقط در فرم درخواست کار می‌کنند.',
 	'on.input': 'این خانه را فرم نمی‌تواند بفرستد؛ صفحه و رضایت را سایت خودش می‌گذارد.',
 	'expr.path': 'این باید یک نشانی ساده مثل {{form.name}} باشد.',
 	'expr.root': 'این نشانی فقط می‌تواند از خانه‌های همین فرم باشد.',

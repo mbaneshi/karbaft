@@ -1,11 +1,12 @@
 import type { StepKey } from '$lib/api/onboarding';
-import { LESSONS } from '$lib/lessons';
+import { HOWTO, LESSONS } from '$lib/lessons';
 
 import { bilingual } from '$lib/i18n';
 import { ONBOARDING as EN_ONBOARDING } from './en/onboarding';
+import { ONBOARDING as PT_ONBOARDING } from './pt/onboarding';
 
 /** «الف، ب و ج» from the lessons' short names, in the guide's order. */
-const shorts = LESSONS.map((l) => l.short);
+const shorts = LESSONS.filter((l) => !HOWTO.includes(l)).map((l) => l.short);
 const guideList = `${shorts.slice(0, -1).join('، ')} و ${shorts[shorts.length - 1]}`;
 
 /** Copy for the owner's first-run checklist (#202). */
@@ -20,9 +21,14 @@ export const ONBOARDING = bilingual({
 		bale: 'گفتگوی بله را وصل کنید تا درخواست‌ها به شما برسد',
 		alerts: 'اعلان‌ها را تنظیم کنید تا درخواست‌ها به شما برسد',
 		phone: 'شماره موبایلتان را ثبت کنید تا بدون رمز عبور، با کد پیامکی وارد شوید',
+		first_product: 'اولین محصولتان را اضافه کنید',
 		first_post: 'اولین نوشتهٔ وبلاگ را منتشر کنید',
 		sample_text: 'متن‌های نمونه را عوض کنید و آنچه دربارهٔ کارتان نوشته شده بخوانید',
-		booking_hours: 'ساعت‌ها و نام‌های نوبت‌دهی را بررسی کنید'
+		booking_hours: 'ساعت‌ها و نام‌های نوبت‌دهی را بررسی کنید',
+		permit: 'پیش از دادن نشانی سایت به کسی: شمارهٔ نظام پزشکی و مجوز تبلیغات نظام پزشکی (با کد QR) لازم است',
+		food_facts: 'روی سایت بنویسید: کدام غذاها بدون گوشت‌اند، بیرون‌بر در چه ظرفی است و سر میز کارت‌خوان دارید یا نه',
+		craft_facts: 'روی سایت بنویسید: بازدید از کارگاه ممکن است یا نه، و چطور',
+		delivery: 'برای گرفتن سفارش، روش ارسال و روش پرداخت را تعیین کنید'
 	} as Record<StepKey, string>,
 	guide: `راهنمای ساده: ${guideList}`,
 	/** A settings screen among the places that hold sample text, by its `href`. */
@@ -37,9 +43,11 @@ export const ONBOARDING = bilingual({
 	keep: 'همین بماند',
 	/** The privacy text is a promise in the owner's name: the word says they read it. */
 	keepBooking: 'درست است',
+	keepPermit: 'مجوز را گرفتم و در سایت گذاشتم',
+	keepFacts: 'نوشتم',
 	keepPrivacy: 'خواندم؛ همین بماند',
 	keepFailed: 'ثبت نشد؛ دوباره امتحان کنید.',
 	/** Read out for a closed step; the tick alone would be colour and shape only. */
 	closed: 'انجام شده',
 	open: 'انجام نشده'
-}, EN_ONBOARDING);
+}, EN_ONBOARDING, PT_ONBOARDING);

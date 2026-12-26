@@ -209,9 +209,14 @@ async fn the_showcase_pack_fills_every_module_and_its_pages_answer() {
         .unwrap()
         .iter()
         .map(|m| m["id"].as_str().unwrap().to_owned())
-        // The studio is not in the production feature list, and a pack may
+        // The production feature list does not have these, and a pack may
         // name only modules its build has.
-        .filter(|id| !["site", "fleet", "cad", "studio"].contains(&id.as_str()))
+        .filter(|id| {
+            ![
+                "site", "fleet", "cad", "studio", "content", "mcp", "work", "charges",
+            ]
+            .contains(&id.as_str())
+        })
         .collect();
     assert_eq!(
         listed,
@@ -391,6 +396,17 @@ async fn without_the_demo_flag_no_pack_adds_made_up_content() {
 async fn the_showcase_pack_without_the_demo_flag_is_refused_and_writes_nothing() {
     let p = pack::from_path(&packs_root().join("showcase")).unwrap();
     let (_app, state, _d) = demo_site().await;
+    // What the site holds before the apply (the start itself stores the site's
+    // country and currency): a refused apply must leave exactly that.
+    let rows = || async {
+        sqlx::query_as::<_, (String, String)>(
+            r#"SELECT "group", value FROM settings ORDER BY "group""#,
+        )
+        .fetch_all(&state.read_pool)
+        .await
+        .unwrap()
+    };
+    let before = rows().await;
     for dry_run in [true, false] {
         let err = pack_demo::apply(&state, &p, &vars(), None, dry_run)
             .await
@@ -401,11 +417,7 @@ async fn the_showcase_pack_without_the_demo_flag_is_refused_and_writes_nothing()
             "pack `showcase` is a demonstration: apply it with --demo"
         );
     }
-    let theme: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM settings")
-        .fetch_one(&state.read_pool)
-        .await
-        .unwrap();
-    assert_eq!(theme, 0, "a refused apply wrote a setting");
+    assert_eq!(rows().await, before, "a refused apply wrote a setting");
 }
 
 /// A key or a post slug in both `pack.json` and `demo.json` stops the apply
@@ -1035,4 +1047,19 @@ fn the_command_applies_a_pack_in_two_given_colours() {
         .clone();
     let out = String::from_utf8(out.stdout).unwrap();
     assert!(out.contains("+ page home"), "{out}");
+}
+
+/// A demo's licences carry the sample mark in their ids, which is how they
+/// are told from a catalogue that was loaded.
+#[test]
+fn a_demo_licence_without_the_sample_mark_is_refused() {
+    let demo = |id: &str| {
+        let text = json!({"imports": [{"key": "c", "command": "licenses.import",
+            "input": {"licenses": [{"id": id}]}}]});
+        serde_json::from_value::<Demo>(text)
+            .unwrap()
+            .check_made_up()
+    };
+    assert!(demo("nemooneh-1").is_ok());
+    assert!(demo("1").is_err());
 }

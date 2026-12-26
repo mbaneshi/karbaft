@@ -57,7 +57,7 @@ const RULES: &[Rule] = &[
         "users",
         Personal,
         Some("/account"),
-        &["id", "created_at", "kind"],
+        &["id", "created_at", "kind", "active"],
         &["password_hash"],
     ),
     rule(
@@ -137,6 +137,10 @@ const RULES: &[Rule] = &[
             "next_at",
             "created_at",
             "sent_at",
+            "provider",
+            "provider_code",
+            "delivery",
+            "delivery_asked_at",
         ],
         &[],
     ),
@@ -177,6 +181,15 @@ const RULES: &[Rule] = &[
         None,
         &["user_id", "expires_at", "used_at"],
         &["code_hash"],
+    ),
+    // Inbound provider events: the raw body is what a person sent, so it stays hidden here; the
+    // retention sweep empties it after seven days.
+    rule(
+        "inbound_event",
+        Personal,
+        None,
+        &["id", "provider", "received_at", "status"],
+        &["account", "event_id", "body"],
     ),
     rule(
         "changeset",
@@ -228,6 +241,7 @@ const RULES: &[Rule] = &[
             "status",
             "error_category",
             "tool_call_names",
+            "images",
         ],
         &[],
     ),

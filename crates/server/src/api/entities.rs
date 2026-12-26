@@ -37,7 +37,8 @@ fn readable(
     if let Decision::Deny { .. } = state.policy.check(user, &format!("{type_}:read")) {
         return Err(Problem::forbidden());
     }
-    if !state.modules.is_enabled(&def.module) {
+    // After a subscription ends, reading stays open; writing is refused.
+    if !state.modules.is_enabled(&def.module) && !state.modules.open_to_read(&def.module) {
         return Err(Problem::module_disabled());
     }
     Ok(def)

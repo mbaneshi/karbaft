@@ -1,5 +1,6 @@
 import { bilingual } from '$lib/i18n';
 import { END_USERS as EN_END_USERS, PROBLEMS as EN_PROBLEMS } from './en/end-users';
+import { END_USERS as PT_END_USERS, PROBLEMS as PT_PROBLEMS } from './pt/end-users';
 
 /** Copy for the end-users screen (#91). */
 export const END_USERS = bilingual({
@@ -47,6 +48,6 @@ export const END_USERS = bilingual({
 	eraseConfirm: 'پاک شود',
 	cancel: 'انصراف',
 	erased: 'حساب پاک شد.'
-}, EN_END_USERS);
+}, EN_END_USERS, PT_END_USERS);
 
-export const PROBLEMS: Record<string, string> = bilingual({}, EN_PROBLEMS);
+export const PROBLEMS: Record<string, string> = bilingual({}, EN_PROBLEMS, PT_PROBLEMS);

@@ -109,6 +109,24 @@ describe('UI copy', () => {
 	it('has distinct strings', () => expect(new Set(Object.values(UI)).size).toBe(Object.keys(UI).length));
 });
 
+describe('a paused assistant', () => {
+	const paused = (extra: { unfinished?: boolean; charged_rial?: number } = {}) =>
+		problemMessage(new Problem({ status: 503, title: '', detail: '', code: 'agent.paused', ...extra }));
+
+	it('has its own line when the message was never started', () => {
+		expect(paused()).not.toBe(problemMessage(problem('nope')));
+		expect(paused()).not.toContain('کامل نشد');
+	});
+	it('says a half-way answer is unfinished and what it cost', () => {
+		expect(paused({ unfinished: true, charged_rial: 12000 })).toContain('کامل نشد');
+		expect(paused({ unfinished: true, charged_rial: 12000 })).toContain('۱۲٬۰۰۰ ریال');
+		expect(paused({ unfinished: true, charged_rial: 0 })).toContain('چیزی');
+		expect(paused({ unfinished: true, charged_rial: 0 })).not.toContain('ریال');
+		expect(paused({ unfinished: true })).toContain('کامل نشد');
+		expect(paused({ unfinished: true })).not.toContain('ریال');
+	});
+});
+
 describe('S2 copy', () => {
 	it('messages has Persian for all S2 codes', () => {
 		const codes = ['changeset.not_found', 'changeset.decided', 'changeset.stale', 'agent.unavailable', 'agent.conversation_not_found', 'block.not_found', 'block.taken', 'block.type'];

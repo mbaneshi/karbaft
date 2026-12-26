@@ -12,4 +12,4 @@ A pull request that changes the size of `crates/core/src` adds **one file here**
 
 Lines starting with `#` say why. Exactly one line holds the signed line count: positive when the kernel grows, negative when code leaves it. Measure the count on the branch after rebasing; if a later rebase changes it, update the number in your own file.
 
-Every claim is its own file, so two lanes never edit the same line and never conflict over the limit. A kernel pull request still needs the `core-change` label.
+Every claim is its own file, so two lanes never edit the same line and never conflict over the limit. A kernel pull request is run by a second session before it merges (ADR 0024, FD-63).

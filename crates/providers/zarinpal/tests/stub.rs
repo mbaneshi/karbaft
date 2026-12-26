@@ -123,7 +123,7 @@ fn callback() -> url::Url {
 #[tokio::test]
 async fn request_sends_rial_and_redirects_to_startpay() {
     let (base, s) = stub().await;
-    let z = zp(base.clone(), "m-1");
+    let z = zp(base.clone(), "m-1").named("KarBaft");
     let start = z
         .request(REAL_AMOUNT_AT_GATEWAY, &callback(), "topup:abc")
         .await
@@ -141,6 +141,8 @@ async fn request_sends_rial_and_redirects_to_startpay() {
     assert_eq!(b["currency"], "IRR");
     assert_eq!(b["callback_url"], "https://site.example/pay/callback");
     assert_eq!(b["metadata"]["order_id"], "topup:abc");
+    // What the payer reads on the gateway page.
+    assert_eq!(b["description"], "KarBaft payment");
 }
 
 #[tokio::test]

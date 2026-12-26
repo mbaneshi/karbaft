@@ -1,6 +1,7 @@
 //! Contract suites: every provider of a capability must pass its suite.
 
 use super::ai::{AiProvider, AiRequest, Message, ToolSpec};
+use super::inbound::{Headers, InboundProvider, Refusal, SecretSet};
 use super::messenger::MessengerProvider;
 use super::payments::{Inquiry, PaymentError, PaymentProvider};
 use super::sms::{CapabilityError, SmsProvider};
@@ -168,5 +169,90 @@ pub async fn payments_rial_only_suite(p: &dyn PaymentProvider) {
     match p.parse_event(&[], b"{}") {
         Err(PaymentError::Unsupported(_)) => {}
         other => panic!("events must be Unsupported on a rial gateway, got {other:?}"),
+    }
+}
+
+/// `headers` and `raw` are a request the provider must accept with `secrets`. `signs_body` says
+/// whether the credential covers the body (a signature) or only the request (a token).
+pub fn inbound_suite(
+    p: &dyn InboundProvider,
+    headers: &Headers,
+    raw: &[u8],
+    secrets: &SecretSet,
+    signs_body: bool,
+) {
+    assert!(!p.id().is_empty(), "provider id must be non-empty");
+    assert_eq!(p.id(), p.id(), "provider id must be stable");
+    assert_eq!(p.lane(), p.lane(), "lane must be stable");
+
+    let first = p
+        .verify(headers, raw, secrets)
+        .expect("a good request verifies");
+    assert!(!first.event_id.is_empty(), "event id must be non-empty");
+    let again = p
+        .verify(headers, raw, secrets)
+        .expect("verify is repeatable");
+    assert_eq!(first, again, "verify must not depend on earlier calls");
+
+    let events = p.parse(raw).expect("a verified body parses");
+    assert!(!events.is_empty(), "a verified body carries an event");
+
+    let wrong = SecretSet::new(vec![b"not-the-secret".to_vec()]);
+    assert!(
+        p.verify(headers, raw, &wrong).is_err(),
+        "a wrong secret must be refused"
+    );
+    assert!(
+        p.verify(headers, raw, &SecretSet::default()).is_err(),
+        "no secret configured must refuse everything"
+    );
+    assert!(
+        matches!(
+            p.verify(&Headers::default(), raw, secrets),
+            Err(Refusal::MissingCredential | Refusal::BadCredential)
+        ),
+        "a request with no credential must be refused"
+    );
+
+    let rotating = SecretSet::new(vec![
+        b"not-the-secret".to_vec(),
+        secrets.iter().next().unwrap().to_vec(),
+    ]);
+    assert!(
+        p.verify(headers, raw, &rotating).is_ok(),
+        "either of two secrets is accepted during a rotation"
+    );
+
+    if signs_body {
+        // Change one letter inside a string value: the body stays valid JSON, so only the
+        // signature can notice.
+        let mut tampered = raw.to_vec();
+        let mut in_string = false;
+        let mut escaped = false;
+        let mut at = None;
+        for (i, b) in raw.iter().enumerate() {
+            if in_string {
+                if escaped {
+                    escaped = false;
+                } else if *b == b'\\' {
+                    escaped = true;
+                } else if *b == b'"' {
+                    in_string = false;
+                } else if b.is_ascii_alphanumeric() {
+                    at = Some(i);
+                }
+            } else if *b == b'"' {
+                in_string = true;
+            }
+        }
+        let at = at.expect("the suite needs a body with a string value to tamper with");
+        tampered[at] = if tampered[at] == b'x' { b'y' } else { b'x' };
+        assert!(
+            matches!(
+                p.verify(headers, &tampered, secrets),
+                Err(Refusal::BadCredential)
+            ),
+            "a changed body must fail a body signature with BadCredential"
+        );
     }
 }

@@ -354,6 +354,8 @@ Layout:
 | `status [site]` | unit state, pinned version, `/readyz` code, newest backup, per site |
 | `provision <site> <binary> [label]` | installs the version, writes `/etc/karb/<site>.toml` (never overwritten), points the symlink, installs the units, enables the site and its daily backup timer, waits for `/readyz`, then writes the Traefik route. A site that already has a database (set up before karb-ctl) is backed up first and adopted |
 | `upgrade <site> <binary> [label]` | stops the site, backs it up, switches its symlink, starts it and waits for `/readyz`. If it isn't ready, puts back the previous binary **and the pre-upgrade database** (the failed one is moved aside, never deleted), restarts and exits non-zero |
+| `upgrade-release <site> <vX.Y.Z>` | the unattended upgrade, to a release already in `versions/` with the site's feature set: waits for a running backup, stops the site, takes a fresh backup (database **and** files, or no upgrade), closes the site ("Maintenance mode"), starts the new version closed, smokes it, opens; on failure puts version and database back. No visitor writes between the backup and the opening. Refuses a release without maintenance mode, staged unit files that differ from the installed ones, installed units without the recovery before a start, a suspended or stopped site. Exits 0 upgraded, 20 as before, 21 rollback failed, 22 refused. A migration longer than `READY_TIMEOUT` (60 s) goes back cleanly; such a site is upgraded by a person with a higher value (`sudo READY_TIMEOUT=600 karb-ctl upgrade-release ...`) |
+| `upgrade-recover <site>` | takes back a run that was killed before it opened the site (one that had passed keeps the new version); `upgrade-release` does this first. Until then other changes to the site are refused (`suspend` and `backup` are not). `--pre-start` is the form `karb-recover@` runs before each start of `karb@` |
 | `backup <site>` | runs `karb-backup@<site>` once (database copy, then files archive, as the site's user) and prints the new database file |
 | `restore <site> <file> [--damaged]` | takes a safety backup, stops the site, puts the database copy and its files archive in place, keeping what it replaces as `*.before-<time>`, starts and waits for `/readyz`. `--damaged` skips the safety backup of an unreadable database |
 | `remove <site>` | stops and disables the site and its timer, removes its route and symlink. Data, backups and config stay |
@@ -361,13 +363,107 @@ Layout:
 | `smoke <site> [version]` | post-deploy smoke: the binary reports `version`, `karb health --ready`, the home page answers, `audit verify` passes |
 | `rollback <site>` | puts back the version and the pre-upgrade database from before the last successful upgrade (the newer database is moved aside); usable once per upgrade |
 | `suspend <site>` | writes the paused route (same `Host()` rules, every path answered with `paused.html` from `PAUSED_URL`, template `deploy/traefik/karb-paused.yml.example`), then stops and disables `karb@<site>`. Data, backups, config, keys and the backup timer stay |
-| `resume <site>` | enables and starts `karb@<site>`, waits for `/readyz`, then puts the normal route back; a site that does not become ready keeps its paused route |
-| `set-host <site> <host> [--drop-old]` | moves a site to its own domain (#579): validates the name, rewrites the site's line in `instances` and `base_url` in `<site>.toml` (every other key and the mode stay), writes the Traefik route for the new host (exact `Host()` rules, `www.` redirected permanently to the apex, priority 1002) and turns the old host into a permanent redirect (`karb-<site>-oldhost.yml`; `--drop-old` removes it instead), restarts, waits for `/readyz` and runs `smoke`. Any failure puts the inventory line, config and route files back and restarts on the old values. The same host again is a no-op. Prints the DNS records to create; never touches DNS |
+| `backup-off <site>` | stops the site's daily backup timer and nothing else; the job runner asks for it when a build fails. `resume` starts it again |
+| `resume <site>` | enables and starts `karb@<site>`, waits for `/readyz`, then puts the normal route back and the daily backup timer on; a site that does not become ready keeps its paused route |
+| `set-host <site> <host> [--drop-old \| --redirect-old]` | moves a site to its own domain (#579): validates the name, rewrites the site's line in `instances` and `base_url` in `<site>.toml` (every other key and the mode stay), writes the Traefik route for the new host (exact `Host()` rules, `www.` redirected permanently to the apex, priority 1002), restarts, waits for `/readyz` and runs `smoke`. The old host keeps being served beside the new one (`karb-<site>-oldhost.yml`); `--redirect-old`, run with the same new host once its certificate is there, turns it into a temporary redirect, and `--drop-old` removes it. Any failure puts the inventory line, config and route files back and restarts on the old values (exit 1; 3 when the site then does not come ready; 75 when another karb-ctl is running). A move in progress is kept under `/usr/local/lib/karb/set-host/<site>/` as a record of that one site (the address it had and its own files), written before and removed after. After a killed run, the next command that changes that site (`set-host`, `suspend`, `resume`, `remove`, `upgrade`, `restore`, `rollback`, `deploy`, `provision`) puts it back first; other sites are not touched. A finished move asked again does nothing. Prints the DNS records to create; never touches DNS |
 | `pack-looks <binary> <pack>` | the ids of the looks a pack offers, one a line, `default` first: `<binary> pack directions` run as a throwaway user. Reads only the pack, needs no site; the job runner asks it before it builds a site in a look |
 | `pack-apply <site> <pack> [vars-file\|-] [look]` | `karb pack apply --pack <pack>` as the site's own user, in the given look when there is one (`--direction`; `-` stands for no vars file); the vars file (business name, city and the client's other details) is handed to the site's process as a systemd credential, never read by karb-ctl. A running site is restarted afterwards, since the pack switches its modules (#366) |
 | `hub-status` | the hub unit's state, its version and `NRestarts`; says so when the hub is not installed |
 | `hub-upgrade <binary> <version>` | upgrades the Bale hub (see "Bale hub: upgrades"). Does nothing and exits 0 when `karb-hub.service` is not installed |
 | `deploy <site> <binary> <label> [version]` | what `deploy.sh onprem` runs: `upgrade`, then `smoke`; a failed smoke runs `rollback`. Exits 4 when the upgrade itself failed (already rolled back), 1 when the smoke failed and was rolled back, 6 when the rollback failed |
+
+### First install of the recovery unit
+
+A power cut during an upgrade is undone by `karb-recover@<site>.service`
+before the site starts. A person installs it, once on each host, after the
+founder's yes for that host.
+
+What it changes: one new unit, `karb-recover@.service` (a root oneshot with no
+sandbox, so that it sees the backups; it runs `karb-ctl upgrade-recover <site>
+--pre-start`), and two lines in `karb@.service`, `Wants=` and `After=` that
+unit. Its failure does not stop the site's start. Both need the `karb-ctl` of
+the same checkout. Running sites are not restarted, and nothing is enabled.
+
+```sh
+# from a checkout of the release, on the host
+sudo cp /etc/systemd/system/karb@.service /root/karb@.service.before
+sudo cp /usr/local/sbin/karb-ctl /root/karb-ctl.before
+sudo install -o root -g root -m 0755 deploy/karb-ctl /usr/local/sbin/karb-ctl
+sudo install -m 0644 deploy/karb-recover@.service /usr/local/lib/karb/units/karb-recover@.service
+sudo install -m 0644 deploy/karb-recover@.service /etc/systemd/system/karb-recover@.service
+sudo install -m 0644 deploy/karb.service /usr/local/lib/karb/units/karb@.service
+sudo install -m 0644 deploy/karb.service /etc/systemd/system/karb@.service
+sudo systemctl daemon-reload
+```
+
+How to check it (`<site>` from `/etc/karb/instances`):
+
+```sh
+systemctl cat karb@<site> | grep karb-recover      # Wants= and After=
+sudo systemctl start karb-recover@<site>; echo $?  # 0, nothing to do
+sudo karb-ctl status <site>                        # active, ready 200, no MAINTENANCE line
+```
+
+After the site's next start, `journalctl -u karb-recover@<site>` shows that it
+ran first.
+
+The way back (first see that `status` shows no `MAINTENANCE` line):
+
+```sh
+sudo install -m 0644 /root/karb@.service.before /etc/systemd/system/karb@.service
+sudo install -m 0644 /root/karb@.service.before /usr/local/lib/karb/units/karb@.service
+sudo install -m 0755 /root/karb-ctl.before /usr/local/sbin/karb-ctl
+sudo rm /etc/systemd/system/karb-recover@.service /usr/local/lib/karb/units/karb-recover@.service
+sudo systemctl daemon-reload
+```
+
+### Maintenance mode
+
+The file `/var/lib/karb/<site>/maintenance` closes a site while an upgrade is
+checked. Only root and the site's user can write it. The server looks at it on
+every request, so no restart is needed. While it is there:
+
+- every request answers 503 with `Retry-After: 120`, the header
+  `x-karb-maintenance: on` and one Persian sentence (a plain page for a
+  browser), except `/healthz` (200, `maintenance`) and `/readyz` (as usual);
+- jobs, payment check, reminders, outbox, Bale link polling, engine and the
+  other background writers wait, and run afterwards; the Bale hub asks again
+  for up to 15 minutes;
+- a request with the file's first line in the `x-karb-maintenance` header is
+  served as usual (the smoke test). The line must be at least 32 characters,
+  e.g. `openssl rand -hex 32`; an empty file lets nothing through.
+
+The file must be readable by the site's user (give it the data directory's
+owner, mode 0600).
+
+`upgrade-release` uses it in this order, holding karb-ctl's host lock and
+`flock` on `/usr/local/lib/karb/sites/<site>.upgrade.lock` to the end. Each
+step is written to `/usr/local/lib/karb/sites/<site>.job` (writable by root
+only: phase, previous version, new version, pre-upgrade database copy):
+
+1. `backup`: stop the site, back it up (database and files);
+2. write the maintenance file (64 random hex characters, mode 0600, the data
+   directory's owner; never printed, logged or put on a command line);
+3. `switched`: switch the symlink, start, wait for `/readyz`, check that a
+   request without the value is turned away, smoke test with the value;
+4. passed: `opened`, remove the maintenance file, remove the job. Failed:
+   restore the previous database and version, remove the file, start.
+
+A target release is refused when its binary does not contain
+`x-karb-maintenance`, the sign that it has this mode.
+
+`karb-recover@<site>` runs `karb-ctl upgrade-recover <site> --pre-start` before
+each start of `karb@<site>` (a unit of its own: the site unit's commands, even
+with `+`, do not see the backups). It never waits for a lock and never calls
+`systemctl`, so the script that starts the site is not blocked: with the upgrade
+lock held it does nothing.
+With the lock free (the script is gone: a power cut) it puts back the previous
+version and database of an upgrade that had not opened the site, and removes
+the file; one that had passed stays on the new version. A file with no job is
+removed, so a file written by hand lasts only until the next start. A job in
+`switched` whose file was removed by hand counts as opened.
+`karb-ctl status` prints a `MAINTENANCE` line (`"maintenance": true` with
+`--json`) for a closed site.
 
 `/readyz` answers on loopback only, so `karb-ctl` probes
 `http://127.0.0.1:<port>/readyz` with `curl` on the host; it waits up to 60 s
@@ -387,7 +483,22 @@ sudo karb-ctl status
 Move a site to its own domain (the DNS part is yours, karb-ctl never does it):
 
 ```sh
-sudo karb-ctl set-host example example.ir      # add --drop-old to remove the old host's redirect
+sudo karb-ctl set-host example example.ir                  # both addresses are served
+sudo karb-ctl set-host example example.ir --redirect-old   # once https://example.ir/ answers
+```
+
+A site the job runner made can be given its domain from the control room (verb
+`set-host`; add it to the agent's `allowed_verbs` and set `public_ipv4` in
+`agent.toml`: without the verb listed, the panel says the server's programs are
+old). The control room checks the new name's certificate by asking this host's
+public address, so where the control room runs on the same box, the box must be
+able to reach its own public address. Which
+CDN a name stands behind is read from the list shipped as `cdn-ranges.txt`; to
+renew it without a build, put a new copy in the control room's data folder. On the host, this prints what such a job would do and changes
+nothing:
+
+```bash
+sudo karb-job-runner --dry-run-set-host <site> <domain>
 ```
 
 Create these records at the registrar or DNS provider (the command prints
@@ -401,11 +512,11 @@ www.example.ir  A  <this host's public IPv4>
 Let's Encrypt (HTTP-01) issues the certificate on its own once both names
 resolve to this host; no wildcard is needed. Refused: an unknown site, a name
 already used by another site, a name that is not plain lowercase DNS (scheme,
-port, path, IP, uppercase, `www.`), a suspended site, and a route file karb-ctl
-did not write. Rollback is automatic when the restart, readiness or smoke
+port, path, IP, uppercase, `www.`), a name another route file holds, a
+suspended site, and a route file karb-ctl did not write. Rollback is automatic when the restart, readiness or smoke
 fails (files restored, site restarted on the old host); to undo a successful
 move run `set-host <site> <old-host>` again. A second move replaces the old-host
-redirect, so links to the very first host stop redirecting.
+file, so the very first host is no longer routed.
 
 A route file in `TRAEFIK_DYNAMIC` that karb-ctl did not write (its first
 line isn't `# Generated by karb-ctl`) is never overwritten or removed;
@@ -415,6 +526,24 @@ line isn't `# Generated by karb-ctl`) is never overwritten or removed;
 with stub `systemctl`, `systemd-run` and `curl`, including an upgrade to a
 broken build that rolls back both binary and database, and hub upgrades
 that fail `karb-hub check` or crash-loop and roll back.
+
+### Site care: the numbers a person watches
+
+`karb-care` writes counts, sizes and times about each site to
+`/var/lib/private/karb-care/<site>/`; `karb-ctl status --json` adds them to each
+site as `care` (memory and disk use of a site are reported apart, as `usage`).
+It never keeps a line of a log or a row of a database.
+
+| job | when | what |
+|---|---|---|
+| `errors` | hourly | lines at level ERROR in 24 hours |
+| `cert` | daily | when the certificate ends, from a handshake on this host |
+| `check` | Friday 05:30 | `integrity_check` on the newest backup copy, lowest priority, never while a backup runs |
+
+A restore by `karb-ctl restore` writes its date; until then the site has never
+been proven restorable. `care-install` puts this on a host and
+`care-install --undo` takes it away and puts the earlier `karb-ctl` back. The
+sites are not restarted.
 
 ## karbaft-ops: password-free operations (OPS-1)
 
@@ -485,7 +614,7 @@ operation runs.
 | itself | `/usr/local/sbin/karbaft-ops` (run as root, by that path) |
 | the system tools it calls | `/usr/bin/bash`, `du`, `env`, `head`, `find`, `sed`, `readlink`, `wc`, `systemctl`, `systemd-run`, `journalctl`, `logger`, `flock`, `df`; `/usr/sbin`, `/usr/bin` (karb-ctl's `PATH`: curl, awk, sha256sum, ... live there). A tool may be a chain of symlinks (Ubuntu 26.04: `env`, `head`, `readlink`, `wc` point into uutils under `/usr/lib/cargo/bin/coreutils/`, `df` to `gnudf`): every link must be root's, in a trusted directory, at most 8 deep, and end at a trusted file |
 | karb-ctl | `/usr/local/sbin/karb-ctl`, `/etc/karb/instances`, `/etc/karb/ctl.env` (sourced, if present) |
-| the units karb-ctl starts | `/etc/systemd/system/karb@.service`, `karb-backup@.service`, `karb-backup@.timer`, `karb-hub.service` (if present), and every drop-in directory and file for them or for this site's instances (`karb@<site>.service.d/` ...) |
+| the units karb-ctl starts | `/etc/systemd/system/karb@.service`, `karb-backup@.service`, `karb-backup@.timer`, `karb-recover@.service` and `karb-hub.service` (if present), and every drop-in directory and file for them or for this site's instances (`karb@<site>.service.d/` ...) |
 | the site | `/etc/karb/<site>.toml`, `/etc/karb/<site>.d/` and its files |
 | the binaries the units run | `/usr/local/lib/karb/sites/<site>`: root's symlink to an absolute `/usr/local/lib/karb/versions/karb-*` that is a regular, trusted file (no `..`, no relative target, no symlink chain); the same for `hub/current` into `hub/versions/karb-hub-*` |
 | `backup` | `/run` and `/run/karbaft-ops-backup.lock` |
@@ -596,7 +725,7 @@ with `logger -t karb-host-ops`) and has exactly three verbs:
 |---|---|---|
 | `install-new-sites <vX.Y.Z> <features>` | installs `/tmp/karb-agent-stage/karb-<v>-f.<features>` as the immutable `/usr/local/lib/karb/versions/karb-<v>-f.<features>` (root, 0755) and points `/usr/local/lib/karb/releases/new-sites` at it by `rename(2)`: the job runner's default release for new demo sites | a stage that is not `ubuntu`'s, a symlink, a second hard link, group- or other-writable, over 256 MiB; a name not in `/tmp/karb-agent-stage/SHA256SUMS` or not matching it; a binary whose sandboxed `--version` is not `karb X.Y.Z`; other bytes under an already installed name |
 | `install-packs <dir under /home/ubuntu>` | copies `<dir>/packs/<name>` (without following links) into root's copy, checks it, makes it root's with `go=rX`, moves it to `/usr/local/share/karb/packs/.versions/<name>.<stamp>` and swaps `packs/<name>` (a symlink) to it by `rename(2)`; keeps the previous version, removes older ones; a pack installed earlier as a plain directory is moved into the store once | a path outside `/home/ubuntu`, with `..` or a hidden component, deeper than 4 levels; any directory on the way not `ubuntu`'s or writable by others or a symlink; a symlink, fifo or device anywhere in the tree; an entry that is not a directory with a job-runner pack name (`[a-z][a-z0-9-]{1,30}`) and a `pack.json`; no pack, more than 64 packs, 4096 files or a file over 16 MiB. One bad entry refuses the whole run |
-| `upgrade-site <site> <vX.Y.Z> <features>` | `karb-ctl upgrade <site> /usr/local/lib/karb/versions/karb-<v>-f.<features> <v>-f.<features>`, then `karb-ctl smoke <site> <v>`; a failed smoke rolls back what this run changed | a site not listed once in `/etc/karb/instances` **and** once in `/var/lib/karb-agent/provisioned` (so every hand-made customer site); a version not installed yet; a feature change; a version lower than the running one; too little disk for the pre-upgrade backup |
+| `upgrade-site <site> <vX.Y.Z> <features>` | `karb-ctl upgrade-release <site> <v>`; its exit code (0, 20, 21, 22) is passed on | a site not listed once in `/etc/karb/instances` **and** once in `/var/lib/karb-agent/provisioned` (so every hand-made customer site); a version not installed yet; a feature change; a version lower than the running one; too little disk for the pre-upgrade backup |
 
 ```sh
 # the agent, from the laptop: stage a demo binary and its checksum, then install it
@@ -842,6 +971,7 @@ must be installed with the unit:
 ```sh
 sudo install -m 0755 deploy/karb-ctl /usr/local/sbin/karb-ctl
 sudo install -m 0644 deploy/karb-backup@.service deploy/karb-backup@.timer \
+  deploy/karb-recover@.service \
   /usr/local/lib/karb/units/        # installed by the next provision or upgrade
 sudo systemctl enable --now karb-backup@<site>.timer   # 03:30 ± 30 min
 sudo systemctl start karb-backup@<site>                # one now
@@ -1081,6 +1211,25 @@ user: `karb-offsite` writes it `0644` in a `0755` directory
 hashes. A missing file is reported as no offsite; an unreadable or malformed
 one is logged by kind and also reported as no offsite.
 
+### What each site uses (metering)
+
+`karb-ctl status --json` adds a `usage` object to each site; the agent carries it
+in the signed status, and the control room keeps one line per site per day
+(Tehran days) for 400 days. An older host or agent sends none and the panel says
+"not reported". A number that cannot be read is left out, never shown as 0.
+
+| Shown | Comes from | Does not count |
+|---|---|---|
+| memory now, most since the last start | `MemoryCurrent`, `MemoryPeak` of `karb@<site>`: the cgroup, file cache included, not RSS | the backup unit, the proxy, the hub |
+| limit, and "slowed" | `MemoryHigh`; `high` in the cgroup's `memory.events` | |
+| processor today | what `CPUUsageNSec` grew by between reports, against `CPUQuota` | what a run used after its last report before a restart |
+| automatic restarts today | what `NRestarts` grew by | restarts by hand, upgrades |
+| disk, database, files | `du` of the site's data directory; `karb.db` and its WAL; `storage`, `engine`, `themes`, `apps` | backup copies, files on S3 |
+
+Traffic, SMS, AI and wallet use are not in it. All the `du` calls of one status
+share 8 seconds (3 each at most); past that the disk numbers are left out. A host
+whose check-in would pass 64 KiB sends it without `usage`.
+
 ### Outbound mode: the host calls the control room
 
 For a host where a tunnel from the control room does not fit (a host abroad), the
@@ -1145,7 +1294,9 @@ client's other details the request gave: `phone`, `mobile`, `address`,
   `verb=`, `steps=queued,allocated,provisioned,pack_applied,owner_created,ready`
   (`queued,suspended` / `queued,resumed` for the other verbs) and, on
   failure, `failed=<step>`; a refusal before any change is
-  `steps=queued` and `failed=preflight` (the reason goes to the journal).
+  `steps=queued` and `failed=preflight`. A failed job also has `reason=`:
+  the last error lines of `karb-ctl` or `karb`, or the runner's own words,
+  in plain ASCII, with no line that holds a value of the details file.
   No token and no personal data are ever in it;
 - a job that was begun and not finished (a kill, a power cut) leaves
   `/var/lib/karb-agent/running`; `karb-job-runner.path` starts the runner for
@@ -1161,8 +1312,13 @@ client's other details the request gave: `phone`, `mobile`, `address`,
   was set aside holds the site's database and keys and is removed 30 days
   later** (`cleared/keep-until`, by the first job run after that time): copy
   out before then anything you want to keep;
-- a `ctl.env` or inventory the runner refuses is told to every waiting job
-  (`failed=host_config`), which is taken off the spool;
+- a `ctl.env` or inventory the runner refuses is told to the oldest waiting
+  job (`failed=host_config`), which is taken off the spool; the others wait
+  and run once the file is put right and the path unit is started again
+  (`systemctl reset-failed karb-job-runner.path karb-job-runner.service`,
+  then `systemctl start karb-job-runner.path`);
+- a provision that fails after preflight also stops the site's daily backup
+  timer (`karb-ctl backup-off`);
 - a failure after preflight stops: the site is put behind its paused page
   (`karb-ctl suspend`), nothing is deleted, the job copy stays in the work
   directory, nothing is retried on its own. To clear it without building
@@ -1232,6 +1388,21 @@ of a provision (#332).
 
 Install (as root; a production step, only with the founder's go):
 
+On a host that has no site yet, first lay down what `karb-ctl` and
+`karb-host-ops` expect to find (the unit is `karb.service`, installed under its
+template name):
+
+```sh
+install -d -m 0755 -o root -g root /etc/karb /usr/local/lib/karb /usr/local/lib/karb/units /usr/local/lib/karb/versions
+for d in /etc/systemd/system /usr/local/lib/karb/units; do
+  install -m 0644 deploy/karb.service "$d/karb@.service"
+  install -m 0644 deploy/karb-backup@.service deploy/karb-backup@.timer deploy/karb-backup-alert@.service "$d/"
+done
+install -m 0644 -o root -g root /dev/null /etc/karb/instances   # empty; only on a new host
+```
+
+`ctl.env` and `instances` must not be writable by group or others.
+
 ```sh
 install -m 0755 -o root -g root deploy/karb-job-runner /usr/local/sbin/karb-job-runner
 install -m 0755 -o root -g root deploy/karb-ctl /usr/local/sbin/karb-ctl
@@ -1271,6 +1442,36 @@ the sites themselves.
 builds a copy of the runner with only the root prefix and uid changed, and
 covers every refusal above, the vars hand-over, the token, the same id twice,
 two queued jobs, a runner waiting on the lock, and a failure at each step.
+
+### Renewing a host's programs
+
+A release that changes the agent, the job runner or `karb-ctl` renews all
+three together, on the host first and the control room after it. Put the
+release's `karb-agent` binary, `deploy/karb-job-runner`, `deploy/karb-ctl`
+and `deploy/karb-host-renew` in one directory on the host, then (a production
+step, only with the founder's go). Where the installed backup unit calls
+`karb-ctl backup-files`, a `karb-ctl` without that command is refused, both
+when renewing and when going back:
+
+```sh
+sudo bash karb-host-renew --check .   # which unit runs, what would change
+sudo bash karb-host-renew .           # renew; prints the way back
+sudo bash karb-host-renew --back <stamp>
+```
+
+Before anything is replaced, the files are checked (a `SHA256SUMS` beside them,
+the agent's machine type, that the scripts are whole) and the new agent runs its
+own self-test. It refuses while `karb-ctl` or a job is running.
+
+The old files stay beside the new ones as `<name>.before-<stamp>` (hard links:
+going back needs no free space; do not overwrite an installed program in place).
+If a copy fails, the run is interrupted, or the new agent fails its self-test or
+does not stay running, they are put back at once. A kill that cannot be caught
+(`kill -9`, power loss) leaves each file whole but may leave some old and some
+new: run the renewal again, or `--back` with the stamp it printed first. It
+renews no unit file, and it renews only: a host with no agent needs "Host agent"
+above first. The release for new sites and the packs are renewed apart
+(`karb-host-ops`).
 
 ### Control room
 
@@ -1328,7 +1529,8 @@ Register a host:
 ## Health, readiness and status (H0-12, #58)
 
 - `GET /healthz` is public and cheap: `ok` when the process answers and the
-  database reads, 503 otherwise. It writes nothing and returns no details.
+  database reads (`maintenance`, still 200, in maintenance mode), 503
+  otherwise. It writes nothing and returns no details.
   Use it for the proxy's or Traefik's health check.
 - `GET /readyz` answers on loopback only. A request carrying
   `X-Forwarded-For`, `Forwarded` or `X-Real-IP` (anything through the
@@ -1463,3 +1665,61 @@ Your Bale user id is not shown in the Bale app. Link first, then read it:
    fixed "private" sentence. Your own messages still reach the site.
 
 Removing `allowed_users` (and restarting) opens the bot to everyone again.
+
+## A site's home repository
+
+Each site's definition can be kept in its own private git repository: what
+`karb home export` writes (public pages, posts, catalogue and set-up records,
+public settings, published translations, which modules are on). **This backs
+up the definition, not your data.** The database, visitors and customers,
+orders, the wallet, the event log, keys and stored files are never in it;
+`karb-backup@` stays the backup of the data.
+
+Nothing is installed until `home init`. `deploy.sh onprem` stages the home
+units and GitHub's host keys beside the other units; on a host updated another
+way, copy them once (git and ssh must be installed):
+
+```bash
+sudo install -m 0644 deploy/karb-home-* /usr/local/lib/karb/units/
+```
+
+Then, per site:
+
+```bash
+sudo karb-ctl home init <site> --remote git@github.com:<owner>/<repo>.git
+sudo karb-ctl home status <site>
+sudo karb-ctl home status          # one line per site on the host
+sudo karb-ctl home off <site>
+```
+
+`init` prints the site's public key; add it to that one repository as a deploy
+key with write access. Without `--remote` the commits stay on the host. For a
+remote that is not GitHub, add its host key to
+`/etc/karb/<site>.home/known_hosts`.
+
+- `karb-home-commit@<site>` runs every five minutes, spread over the host's
+  sites. It has the database and no network, and exports only when the site
+  changed.
+- `karb-home-push@<site>` runs as its own user (`kh-<site>`), has the network,
+  and never opens the repository: the commit unit writes `main` as a bundle
+  into a folder the push unit sees read only, and the push unit checks and
+  sends from a bare repository of its own. It has no view of the database or
+  the site's config, and it never forces a push.
+- A repository is sent to only when it answers, over https and without a key,
+  that it cannot be read (401 or 404). For a server that cannot be asked, make
+  sure yourself that it is private and add `--unchecked` to `home init`; GitHub
+  is always asked. An address has no trailing slash.
+- Every commit to be sent is checked: no merge commit, only plain files in the
+  export's layout, JSON apart from `README.md`, 4 MiB a file, `cell.json`
+  naming this site. Nothing goes to another site's repository or over commits
+  this site does not have. `home status` says why.
+- If the remote cannot be reached, commits wait on the host and the push is
+  tried again; the site is not affected.
+- `home off <site>` stops both timers; the repository and the deploy key stay
+  on the host (delete the key from the remote repository to end its access).
+  `home init` again turns it on. `home init` without `--remote` turns only the
+  push off and forgets the address.
+- `suspend` stops the site's home timers and `resume` starts the ones `home
+  init` turned on.
+
+The repository is in `/var/lib/private/karb-home/<site>/repo`.

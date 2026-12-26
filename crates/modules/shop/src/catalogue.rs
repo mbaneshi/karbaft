@@ -14,7 +14,7 @@ use crate::attributes::{AttrValue, fold, validate_attributes};
 use crate::category::AttributeDef;
 use karb_core::sdk::{
     Audit, Autonomy, Command, CommandError, Ctx, Db, FieldErrors, SqliteConnection, Tx, Value,
-    anyhow, async_trait, json, sqlx,
+    anyhow, async_trait, currency_in, json, sqlx,
 };
 use schemars::JsonSchema;
 use serde::Deserialize;
@@ -107,12 +107,13 @@ pub struct CatalogueInput {
     /// The order; newest first when omitted.
     #[serde(default)]
     pub sort: Option<Sort>,
-    /// The lowest price in whole rials. A product priced 0 ("call us") has
+    /// The lowest price in the smallest unit of the site's currency (whole
+    /// rials on a rial site). A product priced 0 ("call us") has
     /// no known price, so a price bound leaves it out.
     #[serde(default)]
     #[schemars(range(min = 0))]
     pub min_price: Option<i64>,
-    /// The highest price in whole rials.
+    /// The highest price, in the same unit.
     #[serde(default)]
     #[schemars(range(min = 0))]
     pub max_price: Option<i64>,
@@ -195,7 +196,8 @@ macro_rules! word {
     };
 }
 
-/// What a visitor may see, narrowed by the filters. `?1` category slug,
+/// What a visitor may see (a published product whose category, when it has
+/// one, is published), narrowed by the filters. `?1` category slug,
 /// `?2` in stock only, `?3` lowest and `?4` highest price, `?5` to `?9`
 /// the search words; each is null when not asked for. Everything is a bound
 /// value.
@@ -203,9 +205,9 @@ macro_rules! visible {
     () => {
         concat!(
             " FROM shop_shop_product p
-             JOIN shop_shop_category c ON c.id = json_extract(p.data, '$.category')
+             LEFT JOIN shop_shop_category c ON c.id = json_extract(p.data, '$.category')
              WHERE json_extract(p.data, '$.published') = 1
-               AND json_extract(c.data, '$.published') = 1
+               AND COALESCE(json_extract(c.data, '$.published'), 1) = 1
                AND (?1 IS NULL OR json_extract(c.data, '$.slug') = ?1)
                AND (?2 IS NULL OR json_extract(p.data, '$.in_stock') = 1)
                AND (?3 IS NULL OR (json_extract(p.data, '$.price_rial') > 0
@@ -288,10 +290,10 @@ pub async fn load_catalogue(
             sqlx::query_as(
                 "SELECT p.created_at, p.id, json_extract(p.data, '$.price_rial')
                  FROM shop_shop_product p
-                 JOIN shop_shop_category c ON c.id = json_extract(p.data, '$.category')
+                 LEFT JOIN shop_shop_category c ON c.id = json_extract(p.data, '$.category')
                  WHERE json_extract(p.data, '$.slug') = ?
                    AND json_extract(p.data, '$.published') = 1
-                   AND json_extract(c.data, '$.published') = 1",
+                   AND COALESCE(json_extract(c.data, '$.published'), 1) = 1",
             )
             .bind(slug)
             .fetch_optional(&mut *conn)
@@ -327,7 +329,15 @@ pub async fn load_catalogue(
         .await
         .map_err(anyhow::Error::from)?;
 
-    type Row = (String, String, String, i64, i64, Option<String>, String);
+    type Row = (
+        String,
+        String,
+        String,
+        i64,
+        i64,
+        Option<String>,
+        Option<String>,
+    );
     let mut rows: Vec<Row> = sqlx::query_as(concat!(
         "SELECT json_extract(p.data, '$.slug'), json_extract(p.data, '$.name'),
                 json_extract(p.data, '$.code'), json_extract(p.data, '$.price_rial'),
@@ -375,7 +385,10 @@ pub async fn load_catalogue(
     } else {
         None
     };
+    let currency = currency_in(&mut *conn).await?;
     Ok(json!({
+        // Every amount below is minor units of this currency (whole rials for IRR).
+        "currency": currency.code(),
         "categories": categories
             .into_iter()
             .map(|(slug, name)| json!({"slug": slug, "name": name}))
@@ -403,7 +416,7 @@ impl Command for Catalogue {
     const NAME: &'static str = "shop.catalogue";
     const DESCRIPTION: &'static str = "List the store's published categories and a page of its published products, \
          optionally of one category, found by words in the name or code (`q`), within a price range in \
-         rials or in stock only, ordered by `sort` (newest, cheapest, dearest); `next` is the cursor \
+         the smallest unit of the site's currency (the answer's `currency`; whole rials on a rial site) or in stock only, ordered by `sort` (newest, cheapest, dearest); `next` is the cursor \
          for the following page and `total` counts every match.";
     const PERMISSION: &'static str = READ;
     /// `Ask` for now: `Auto` (spec §5.9, R0) needs a reviewed entry in the
@@ -445,12 +458,12 @@ pub struct ProductInput {
 /// One published product as its page shows it: what `shop.product`
 /// returns. A plain read on `conn`, like [`load_catalogue`].
 pub async fn load_product(conn: &mut SqliteConnection, slug: &str) -> Result<Value, CommandError> {
-    let row: Option<(String, String, String)> = sqlx::query_as(
+    let row: Option<(String, Option<String>, Option<String>)> = sqlx::query_as(
         "SELECT p.data, c.data, c.id FROM shop_shop_product p
-         JOIN shop_shop_category c ON c.id = json_extract(p.data, '$.category')
+         LEFT JOIN shop_shop_category c ON c.id = json_extract(p.data, '$.category')
          WHERE json_extract(p.data, '$.slug') = ?
            AND json_extract(p.data, '$.published') = 1
-           AND json_extract(c.data, '$.published') = 1",
+           AND COALESCE(json_extract(c.data, '$.published'), 1) = 1",
     )
     .bind(slug)
     .fetch_optional(&mut *conn)
@@ -459,11 +472,16 @@ pub async fn load_product(conn: &mut SqliteConnection, slug: &str) -> Result<Val
     let Some((product, category, category_id)) = row else {
         return Err(CommandError::NotFound(format!("product {slug}")));
     };
-    let (product, category) = (parse(&product)?, parse(&category)?);
+    let product = parse(&product)?;
+    // A product with no category has no attribute set, no breadcrumb and no
+    // related list.
+    let category = category.as_deref().map(parse).transpose()?;
     // The set decides what shows and in which order: a value whose
     // attribute left the set, or is not for the site, stays off the page.
     let values = product["attributes"].as_array();
-    let attributes: Vec<Value> = attribute_set(&category)?
+    let set = category.as_ref().map(attribute_set).transpose()?;
+    let attributes: Vec<Value> = set
+        .unwrap_or_default()
         .into_iter()
         .filter(|def| def.on_site)
         .filter_map(|def| {
@@ -506,11 +524,16 @@ pub async fn load_product(conn: &mut SqliteConnection, slug: &str) -> Result<Val
         .map(|(slug, name, code, price_rial, in_stock, photo)| {
             json!({
                 "slug": slug, "name": name, "code": code, "price_rial": price_rial,
-                "in_stock": in_stock != 0, "photo": photo, "category": category["slug"],
+                "in_stock": in_stock != 0, "photo": photo,
+                "category": category.as_ref().map(|c| c["slug"].clone()),
             })
         })
         .collect();
+    let currency = currency_in(&mut *conn).await?;
     Ok(json!({
+        // `price_rial` and the prices in `related` are minor units of this
+        // currency (whole rials for IRR).
+        "currency": currency.code(),
         "slug": product["slug"],
         "name": product["name"],
         "code": product["code"],
@@ -518,7 +541,7 @@ pub async fn load_product(conn: &mut SqliteConnection, slug: &str) -> Result<Val
         "in_stock": product["in_stock"],
         "description": product["description"],
         "photos": photos,
-        "category": {"slug": category["slug"], "name": category["name"]},
+        "category": category.map(|c| json!({"slug": c["slug"], "name": c["name"]})),
         "attributes": attributes,
         "related": related,
     }))

@@ -16,6 +16,13 @@ export const flags = (item: InboxItem): ('untrusted' | 'stale')[] => {
 	return out;
 };
 
+/** A card of the follow-up rules: its buttons say what a tap does. */
+export const isProactive = (item: InboxItem): boolean => item.source === 'proposal' && item.detail?.origin === 'proactive';
+
+/** The words on a card's two buttons. */
+export const buttonLabels = (item: InboxItem): { approve: string; reject: string } =>
+	isProactive(item) ? { approve: INBOX.send, reject: INBOX.setAside } : { approve: INBOX.approve, reject: INBOX.reject };
+
 /** The inbox's own address: an item that points here has no screen of its own to open. */
 const OWN_PATH = '/inbox';
 
@@ -41,8 +48,35 @@ export const canApprove = (item: InboxItem): boolean =>
 	INLINE_APPROVE.includes(item.source) &&
 	item.detail?.input !== undefined;
 
+/** Why approving cannot work now. */
+export type Blocked = 'expired' | 'module_off' | 'changed';
+
+/** The names of the modules that are off and of their record types: a command starts with one of them. */
+export const offNames = (mods: { id: string; enabled: boolean; entities: { type: string }[] }[]): Set<string> =>
+	new Set(mods.filter((m) => !m.enabled).flatMap((m) => [m.id, ...m.entities.map((e) => e.type)]));
+
+export function blockedReason(item: InboxItem, off: ReadonlySet<string> = new Set(), now = Date.now()): Blocked | null {
+	if (item.source !== 'proposal') return null;
+	if (item.expires_at && Date.parse(item.expires_at) <= now) return 'expired';
+	const command = item.detail?.command;
+	if (typeof command === 'string' && off.has(command.split('.')[0])) return 'module_off';
+	return previewOf(item).kind === 'unavailable' ? 'changed' : null;
+}
+
+/** Who filed a proposal, in words; '' when the item does not say. */
+export function askedBy(item: InboxItem): string {
+	const origin = item.source === 'proposal' ? item.detail?.origin : undefined;
+	return typeof origin === 'string' ? (INBOX.askers[origin] ?? origin) : '';
+}
+
+/** The person who asked, as the server words it (one who has left included); '' when no person did. */
+export function askedByName(item: InboxItem): string {
+	const name = item.source === 'proposal' ? item.detail?.asked_by : undefined;
+	return typeof name === 'string' ? name : '';
+}
+
 /** One fact a card shows: its label, its text, and whether the text is code (left to right). */
-export type DetailLine = { label: string; text: string; code: boolean };
+export type DetailLine = { label: string; text: string; code: boolean; value?: unknown };
 
 const text = (v: unknown): string => (typeof v === 'string' ? v : v === undefined || v === null ? '' : JSON.stringify(v));
 
@@ -61,7 +95,8 @@ export function detailLines(item: InboxItem): DetailLine[] {
 		case 'proposal':
 			add(INBOX.command, d.command, true);
 			// The preview table shows what the input changes; the raw input is for a proposal without one.
-			if (d.input !== undefined && previewOf(item).kind !== 'changes') out.push({ label: INBOX.input, text: JSON.stringify(d.input), code: true });
+			if (d.input !== undefined && previewOf(item).kind !== 'changes')
+				out.push({ label: INBOX.input, text: '', code: false, value: d.input });
 			break;
 		case 'changeset':
 			add(INBOX.pages, Array.isArray(d.pages) ? d.pages.map(text).join(INBOX.listSep) : '', false);

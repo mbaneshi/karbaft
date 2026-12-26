@@ -1,0 +1,3 @@
+# A paid module says until when it is open: `paid_until` in the module list
+# (core-change, #1307). Counted against refs/sv/M.
+18

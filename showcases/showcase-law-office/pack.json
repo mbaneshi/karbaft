@@ -155,6 +155,60 @@
                               "text": "وکالت و مشاورهٔ حقوقی برای خانواده‌ها و کسب‌وکارهای کوچک"
                             },
                             "variant": "lead"
+                          },
+                          {
+                            "id": "where-top",
+                            "type": "stack",
+                            "props": {},
+                            "style": {
+                              "direction": "row",
+                              "gap": "s",
+                              "enter": "rise"
+                            },
+                            "children": [
+                              {
+                                "id": "where-top-k",
+                                "type": "paragraph",
+                                "props": {
+                                  "text": "کجا"
+                                },
+                                "variant": "strong"
+                              },
+                              {
+                                "id": "where-top-v",
+                                "type": "paragraph",
+                                "props": {
+                                  "text": "شهر نمونه، خیابان نمونه، ساختمان نمونه، طبقهٔ دوم"
+                                }
+                              }
+                            ]
+                          },
+                          {
+                            "id": "when-top",
+                            "type": "stack",
+                            "props": {},
+                            "style": {
+                              "direction": "row",
+                              "gap": "s",
+                              "enter": "rise"
+                            },
+                            "children": [
+                              {
+                                "id": "when-top-k",
+                                "type": "paragraph",
+                                "props": {
+                                  "text": "کی"
+                                },
+                                "variant": "strong"
+                              },
+                              {
+                                "id": "when-top-v",
+                                "type": "paragraph",
+                                "props": {
+                                  "text": "شنبه تا چهارشنبه، ۱۰ تا ۱۸؛ پنجشنبه و جمعه تعطیل"
+                                }
+                              }
+                            ]
                           }
                         ]
                       }
@@ -489,7 +543,14 @@
                     "props": {
                       "target": "lead",
                       "title": "نوبت مشاوره",
-                      "submit_label": "درخواست نوبت"
+                      "submit_label": "درخواست نوبت",
+                      "questions": [
+                        {
+                          "label": "موضوع",
+                          "kind": "choice",
+                          "options": "ملک و اجاره\nخانواده\nچک و سفته\nکار و بیمه\nقرارداد\nموضوع دیگر"
+                        }
+                      ]
                     }
                   }
                 ]
@@ -737,7 +798,14 @@
                     "props": {
                       "title": "پیام به دفتر",
                       "target": "lead",
-                      "submit_label": "ارسال پیام"
+                      "submit_label": "ارسال پیام",
+                      "questions": [
+                        {
+                          "label": "موضوع",
+                          "kind": "choice",
+                          "options": "ملک و اجاره\nخانواده\nچک و سفته\nکار و بیمه\nقرارداد\nموضوع دیگر"
+                        }
+                      ]
                     }
                   }
                 ]
@@ -753,7 +821,7 @@
                   "title": "تماس با دفتر",
                   "buttons": [
                     {
-                      "label": "تماس",
+                      "label": "درخواست تماس",
                       "kind": "call",
                       "href": "#book"
                     },

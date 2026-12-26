@@ -7,15 +7,56 @@ use serde::Deserialize;
 use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
 
+/// Which of the two lanes a site is in (ADR 0029).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize)]
+#[serde(try_from = "String")]
+pub enum Lane {
+    #[default]
+    Iran,
+    Foreign,
+}
+
+impl TryFrom<String> for Lane {
+    type Error = &'static str;
+
+    fn try_from(word: String) -> Result<Lane, Self::Error> {
+        match word.as_str() {
+            "iran" => Ok(Lane::Iran),
+            "foreign" => Ok(Lane::Foreign),
+            _ => Err("lane must be \"iran\" or \"foreign\""),
+        }
+    }
+}
+
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Config {
     pub data_dir: PathBuf,
+    /// `lane = "iran"` (the default) or `"foreign"` (ADR 0029). Read today
+    /// only where the brand is chosen: a foreign site without a `brand/`
+    /// folder shows no brand.
+    #[serde(default)]
+    pub lane: Lane,
     pub bind: SocketAddr,
     pub base_url: url::Url,
     /// IANA zone name for rendering local time; storage stays UTC.
     #[serde(default = "default_tz")]
     pub timezone: String,
+    /// Whose phone numbers a bare number is read as: `IR` (the default) or
+    /// `PT`. Its own key, not the lane. It is chosen when the site is made:
+    /// changing it on a site that already has records is not supported.
+    #[serde(default)]
+    pub country: crate::types::phone::Country,
+    /// The site's currency (ADR 0609): the key a site that is not rial must
+    /// carry. Absent: keep the stored one (rial while there is none). Only
+    /// `IRR` is open for now; reading the key refuses the rest.
+    #[serde(default, deserialize_with = "open_currency")]
+    pub currency: Option<crate::money::Currency>,
+    /// The dashboard languages this site offers its people, from `fa`, `en` and `pt`. Absent: the
+    /// default rule (Persian and English, and Portuguese on a Portuguese site). A person keeps
+    /// a language they already chose.
+    #[serde(default)]
+    pub dashboard_languages: Option<Vec<String>>,
     /// The Bale bot (bring-your-own token, ruling S1-R4). Absent: no
     /// messenger capability, and outbox rows for Bale wait.
     #[serde(default)]
@@ -41,6 +82,14 @@ pub struct Config {
     /// has ONE payment provider: setting both is a startup error.
     #[serde(default)]
     pub zarinpal: Option<ZarinpalConfig>,
+    /// `[ifthenpay]`: MB WAY and Multibanco (euro). A foreign-lane site only, and it
+    /// counts as the site's ONE payment provider. Keys are key-file references.
+    #[serde(default)]
+    pub ifthenpay: Option<IfthenpayConfig>,
+    /// `[stripe]`: Stripe Checkout. A foreign-lane site only, and the site's ONE
+    /// payment provider. Keys are key-file references.
+    #[serde(default)]
+    pub stripe: Option<StripeConfig>,
     /// `[wallet]`: operator settings for the prepaid wallet (#59).
     #[serde(default)]
     pub wallet: Option<WalletConfig>,
@@ -480,6 +529,170 @@ impl std::fmt::Debug for ZarinpalConfig {
     }
 }
 
+/// What the foreign payment blocks share: a table, only the keys it knows, and no error
+/// that quotes a value (a key name or a number is fine, a file name or a key is not).
+struct Block<'a> {
+    name: &'static str,
+    table: &'a toml::Table,
+}
+
+impl<'a> Block<'a> {
+    fn open<E: serde::de::Error>(
+        name: &'static str,
+        v: toml::Value,
+        known: &[&str],
+    ) -> Result<toml::Table, E> {
+        let toml::Value::Table(t) = v else {
+            return Err(E::custom(format!("[{name}] must be a table")));
+        };
+        if let Some(k) = t.keys().find(|k| !known.contains(&k.as_str())) {
+            let k: String = k.chars().take(32).collect();
+            return Err(E::custom(format!(
+                "unknown key `{k}` in [{name}]; expected {}",
+                known
+                    .iter()
+                    .map(|k| format!("`{k}`"))
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            )));
+        }
+        Ok(t)
+    }
+
+    fn string<E: serde::de::Error>(&self, key: &str, required: bool) -> Result<Option<String>, E> {
+        match self.table.get(key) {
+            Some(toml::Value::String(s)) if !s.trim().is_empty() => Ok(Some(s.clone())),
+            Some(toml::Value::String(_)) => {
+                Err(E::custom(format!("[{}] {key} is empty", self.name)))
+            }
+            Some(_) => Err(E::custom(format!("[{}] {key} must be a string", self.name))),
+            None if required => Err(E::custom(format!("[{}] {key} is missing", self.name))),
+            None => Ok(None),
+        }
+    }
+
+    fn path<E: serde::de::Error>(&self, key: &str, required: bool) -> Result<Option<PathBuf>, E> {
+        Ok(self.string(key, required)?.map(PathBuf::from))
+    }
+
+    fn url<E: serde::de::Error>(&self, key: &str) -> Result<Option<url::Url>, E> {
+        self.string::<E>(key, false)?
+            .map(|s| {
+                url::Url::parse(&s)
+                    .map_err(|_| E::custom(format!("[{}] {key} is not a valid url", self.name)))
+            })
+            .transpose()
+    }
+
+    fn timeout<E: serde::de::Error>(&self) -> Result<u64, E> {
+        match self.table.get("timeout_secs") {
+            None => Ok(20),
+            Some(toml::Value::Integer(n)) if *n > 0 => Ok(*n as u64),
+            Some(_) => Err(E::custom(format!(
+                "[{}] timeout_secs must be a positive integer",
+                self.name
+            ))),
+        }
+    }
+}
+
+/// `[ifthenpay]` (MB WAY, Multibanco). Every key is a key-file reference, resolved like
+/// `[[sms]] key_file`; at least one of `mbway_key_file` and `multibanco_key_file` is needed.
+#[derive(Clone, Debug)]
+pub struct IfthenpayConfig {
+    pub mbway_key_file: Option<PathBuf>,
+    pub multibanco_key_file: Option<PathBuf>,
+    pub backoffice_key_file: Option<PathBuf>,
+    pub callback_key_file: Option<PathBuf>,
+    pub api_base: Option<url::Url>,
+    pub refund_base: Option<url::Url>,
+    pub timeout_secs: u64,
+}
+
+impl<'de> Deserialize<'de> for IfthenpayConfig {
+    fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<IfthenpayConfig, D::Error> {
+        use serde::de::Error;
+        const KEYS: [&str; 7] = [
+            "mbway_key_file",
+            "multibanco_key_file",
+            "backoffice_key_file",
+            "callback_key_file",
+            "api_base",
+            "refund_base",
+            "timeout_secs",
+        ];
+        let table = Block::open("ifthenpay", toml::Value::deserialize(d)?, &KEYS)?;
+        let b = Block {
+            name: "ifthenpay",
+            table: &table,
+        };
+        let c = IfthenpayConfig {
+            mbway_key_file: b.path("mbway_key_file", false)?,
+            multibanco_key_file: b.path("multibanco_key_file", false)?,
+            backoffice_key_file: b.path("backoffice_key_file", false)?,
+            callback_key_file: b.path("callback_key_file", false)?,
+            api_base: b.url("api_base")?,
+            refund_base: b.url("refund_base")?,
+            timeout_secs: b.timeout()?,
+        };
+        if c.mbway_key_file.is_none() && c.multibanco_key_file.is_none() {
+            return Err(D::Error::custom(
+                "[ifthenpay] needs `mbway_key_file` or `multibanco_key_file`",
+            ));
+        }
+        Ok(c)
+    }
+}
+
+/// `[stripe]` (Stripe Checkout). The keys are key-file references. `api_version` has no
+/// default: it must match the version the webhook endpoint was made with. A live key is
+/// refused unless `allow_live` is true.
+#[derive(Clone, Debug)]
+pub struct StripeConfig {
+    pub secret_key_file: PathBuf,
+    pub webhook_secret_file: Option<PathBuf>,
+    pub api_version: String,
+    pub allow_live: bool,
+    pub api_base: Option<url::Url>,
+    pub timeout_secs: u64,
+}
+
+impl<'de> Deserialize<'de> for StripeConfig {
+    fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<StripeConfig, D::Error> {
+        use serde::de::Error;
+        const KEYS: [&str; 6] = [
+            "secret_key_file",
+            "webhook_secret_file",
+            "api_version",
+            "allow_live",
+            "api_base",
+            "timeout_secs",
+        ];
+        let table = Block::open("stripe", toml::Value::deserialize(d)?, &KEYS)?;
+        let b = Block {
+            name: "stripe",
+            table: &table,
+        };
+        let allow_live = match table.get("allow_live") {
+            None => false,
+            Some(toml::Value::Boolean(v)) => *v,
+            Some(_) => {
+                return Err(D::Error::custom(
+                    "[stripe] allow_live must be true or false",
+                ));
+            }
+        };
+        Ok(StripeConfig {
+            secret_key_file: b.path("secret_key_file", true)?.expect("required"),
+            webhook_secret_file: b.path("webhook_secret_file", false)?,
+            api_version: b.string("api_version", true)?.expect("required"),
+            allow_live,
+            api_base: b.url("api_base")?,
+            timeout_secs: b.timeout()?,
+        })
+    }
+}
+
 /// `[wallet]` in the site config file. Owned by the operator (`[operator]`),
 /// never editable from the dashboard.
 #[derive(Debug, Clone, Default, Deserialize)]
@@ -857,6 +1070,23 @@ fn default_bale_api_base() -> url::Url {
     url::Url::parse("https://tapi.bale.ai/").expect("static url")
 }
 
+/// The `currency` key: only `"IRR"` is open for now, and the message names the
+/// key and says so (the last money step opens the rest).
+fn open_currency<'de, D>(d: D) -> Result<Option<crate::money::Currency>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    let Some(code) = Option::<String>::deserialize(d)? else {
+        return Ok(None);
+    };
+    match code.parse::<crate::money::Currency>() {
+        Ok(c) if c == crate::money::Currency::IRR => Ok(Some(c)),
+        _ => Err(serde::de::Error::custom(format!(
+            "the currency key takes \"IRR\" only for now: {code:?} is not open yet"
+        ))),
+    }
+}
+
 fn default_tz() -> String {
     "Asia/Tehran".to_owned()
 }
@@ -943,9 +1173,54 @@ impl Config {
             p.validate()
                 .with_context(|| format!("[wallet.prices] in config {}", path.display()))?;
         }
+        if let Some(list) = &config.dashboard_languages {
+            let ok = !list.is_empty()
+                && list
+                    .iter()
+                    .all(|l| matches!(l.as_str(), "fa" | "en" | "pt"))
+                && list.iter().enumerate().all(|(i, l)| !list[..i].contains(l));
+            anyhow::ensure!(
+                ok,
+                "dashboard_languages in config {} must list `fa`, `en` or `pt`, each once",
+                path.display()
+            );
+        }
         for s in &mut config.sms {
             s.key_file =
                 resolve_key_file(&s.key_file, path, credentials_dir).context("[[sms]] key_file")?;
+        }
+        // The foreign payment blocks exist only on a foreign-lane site (ADR 0029).
+        for (block, set) in [
+            ("ifthenpay", config.ifthenpay.is_some()),
+            ("stripe", config.stripe.is_some()),
+        ] {
+            if set && config.lane != Lane::Foreign {
+                anyhow::bail!(
+                    "[{block}] in config {} is for a foreign-lane site, and this site's lane is not foreign",
+                    path.display()
+                );
+            }
+        }
+        if let Some(i) = config.ifthenpay.as_mut() {
+            for (k, f) in [
+                ("mbway_key_file", &mut i.mbway_key_file),
+                ("multibanco_key_file", &mut i.multibanco_key_file),
+                ("backoffice_key_file", &mut i.backoffice_key_file),
+                ("callback_key_file", &mut i.callback_key_file),
+            ] {
+                if let Some(p) = f {
+                    *p = resolve_key_file(p, path, credentials_dir)
+                        .with_context(|| format!("[ifthenpay] {k}"))?;
+                }
+            }
+        }
+        if let Some(st) = config.stripe.as_mut() {
+            st.secret_key_file = resolve_key_file(&st.secret_key_file, path, credentials_dir)
+                .context("[stripe] secret_key_file")?;
+            if let Some(w) = st.webhook_secret_file.as_mut() {
+                *w = resolve_key_file(w, path, credentials_dir)
+                    .context("[stripe] webhook_secret_file")?;
+            }
         }
         if let Some(s3) = config.storage.s3.as_mut() {
             s3.secret_key_file = resolve_key_file(&s3.secret_key_file, path, credentials_dir)
@@ -1000,6 +1275,34 @@ mod ai_tests {
         let p = dir.path().join("site.toml");
         std::fs::write(&p, format!("{HEAD}{extra}")).unwrap();
         Config::load(&p)
+    }
+
+    #[test]
+    fn dashboard_languages_are_a_short_checked_list() {
+        assert_eq!(load("").unwrap().dashboard_languages, None);
+        assert_eq!(
+            load("dashboard_languages = [\"pt\", \"en\"]\n")
+                .unwrap()
+                .dashboard_languages,
+            Some(vec!["pt".to_owned(), "en".to_owned()])
+        );
+        for bad in ["[]", "[\"de\"]", "[\"pt\", \"pt\"]", "\"pt\""] {
+            assert!(
+                load(&format!("dashboard_languages = {bad}\n")).is_err(),
+                "{bad}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_site_without_a_lane_is_iran_and_an_unknown_lane_is_refused() {
+        assert_eq!(load("").unwrap().lane, Lane::Iran);
+        assert_eq!(load("lane = \"foreign\"\n").unwrap().lane, Lane::Foreign);
+        let error = format!("{:#}", load("lane = \"abroad\"\n").unwrap_err());
+        assert!(
+            error.ends_with("line 4: lane must be \"iran\" or \"foreign\""),
+            "{error}"
+        );
     }
 
     #[test]
@@ -1238,7 +1541,7 @@ mod key_file_tests {
 
     fn load(extra: &str, creds: Option<&Path>) -> (tempfile::TempDir, anyhow::Result<Config>) {
         let dir = tempfile::tempdir().unwrap();
-        let p = dir.path().join("karbaft.toml");
+        let p = dir.path().join("shoma.toml");
         std::fs::write(&p, format!("{HEAD}{extra}")).unwrap();
         let c = Config::load_with_credentials(&p, creds);
         (dir, c)
@@ -1246,18 +1549,15 @@ mod key_file_tests {
 
     #[test]
     fn bare_names_resolve_into_the_credentials_directory_under_systemd() {
-        let (_d, c) = load(
-            KEYS,
-            Some(Path::new("/run/credentials/karb@karbaft.service")),
-        );
+        let (_d, c) = load(KEYS, Some(Path::new("/run/credentials/karb@shoma.service")));
         let c = c.unwrap();
         assert_eq!(
             c.sms[0].key_file,
-            Path::new("/run/credentials/karb@karbaft.service/keys_kavenegar.key")
+            Path::new("/run/credentials/karb@shoma.service/keys_kavenegar.key")
         );
         assert_eq!(
             c.storage.s3.unwrap().secret_key_file,
-            Path::new("/run/credentials/karb@karbaft.service/keys_s3.secret")
+            Path::new("/run/credentials/karb@shoma.service/keys_s3.secret")
         );
     }
 
@@ -1265,10 +1565,10 @@ mod key_file_tests {
     fn bare_names_resolve_into_the_site_key_directory_without_systemd() {
         let (d, c) = load(KEYS, None);
         let c = c.unwrap();
-        assert_eq!(c.sms[0].key_file, d.path().join("karbaft.d/kavenegar.key"));
+        assert_eq!(c.sms[0].key_file, d.path().join("shoma.d/kavenegar.key"));
         assert_eq!(
             c.storage.s3.unwrap().secret_key_file,
-            d.path().join("karbaft.d/s3.secret")
+            d.path().join("shoma.d/s3.secret")
         );
     }
 

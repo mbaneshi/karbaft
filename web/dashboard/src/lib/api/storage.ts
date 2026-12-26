@@ -100,10 +100,13 @@ export async function uploadFile(
 	putPart: (req: Presigned, body: Blob) => Promise<Response> = (req, body) =>
 		fetch(req.url, { method: 'PUT', body, headers: Object.fromEntries(req.headers) }),
 	/** `media`: a site image, public at {@link mediaUrl} once ready. */
-	kind: StoredFile['kind'] = 'file'
+	kind: StoredFile['kind'] = 'file',
+	/** A file of the signed-in person's assistant chat, which others do not see. */
+	chat = false
 ): Promise<StoredFile> {
 	const plan = await request<UploadPlan>('POST', STORAGE_PATHS.uploads, {
 		...(kind === 'media' ? { kind } : {}),
+		...(chat ? { subject_id: 'chat' } : {}),
 		filename: file.name,
 		content_type: file.type || 'application/octet-stream',
 		size_bytes: file.size

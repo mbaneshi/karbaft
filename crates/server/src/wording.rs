@@ -7,7 +7,12 @@ use karb_core::text::Lang;
 /// The wording for `key`; an unknown key shows as `??` on the page, so a typo
 /// in a template is seen instead of vanishing.
 pub fn t(lang: Lang, key: &str) -> &'static str {
+    // Portuguese has its own table; a word it lacks is the English one.
+    if lang == Lang::Pt {
+        return crate::wording_pt::get(key).unwrap_or_else(|| t(Lang::En, key));
+    }
     let (fa, ar, en) = match key {
+        "nav_products" => ("محصولات", "المنتجات", "Products"),
         "sample_site" => (
             crate::sample_site::LINE_FA,
             crate::sample_site::LINE_AR,
@@ -23,13 +28,18 @@ pub fn t(lang: Lang, key: &str) -> &'static str {
             "هذا موقع تجريبي؛ النماذج مغلقة ولا يُسجَّل أي شيء.",
             "This is a sample site; the forms are closed and nothing is recorded.",
         ),
-        "sample_contact" => ("تماس با کارباف", "تواصل مع كارباف", "Contact Karbaft"),
+        "sample_contact" => ("تماس با {brand}", "تواصل مع {brand}", "Contact {brand}"),
         "demo_down" => (
             "این نمونه الان در دسترس نیست؛ درخواست بدهید تا با شما تماس بگیریم.",
             "هذا النموذج غير متاح الآن؛ أرسل طلبك لنتواصل معك.",
             "This demo is not available right now; send a request and we will call you.",
         ),
         "demo_request" => ("ثبت درخواست", "إرسال طلب", "Send a request"),
+        "owner_code" => (
+            "کد ورود به پیشخوان {site}: {code}\nاین کد را به هیچ‌کس ندهید.",
+            "رمز الدخول إلى لوحة تحكم {site}: {code}\nلا تعطِ هذا الرمز لأحد.",
+            "Your dashboard sign-in code for {site}: {code}\nDo not give this code to anyone.",
+        ),
         "main_nav" => ("اصلی", "الرئيسية", "Main"),
         "footer_nav" => ("پانویس", "التذييل", "Footer"),
         "menu_toggle" => ("منو", "القائمة", "Menu"),
@@ -180,6 +190,16 @@ pub fn t(lang: Lang, key: &str) -> &'static str {
             "فعلاً نوبت آزادی نیست؛ لطفاً با ما تماس بگیرید.",
             "لا توجد مواعيد متاحة حاليًا؛ يرجى الاتصال بنا.",
             "There are no free appointments right now; please contact us.",
+        ),
+        "not_open" => (
+            "این بخش هنوز باز نشده است.",
+            "لم يُفتتح هذا القسم بعد.",
+            "This section is not open yet.",
+        ),
+        "only_samples" => (
+            "فعلاً فقط نمونه‌ها در این بخش است؛ هنوز باز نشده است.",
+            "لا يوجد هنا حتى الآن سوى أمثلة؛ لم يُفتتح القسم بعد.",
+            "Only samples so far; this section is not open yet.",
         ),
         "bk_off" => (
             "نوبت‌دهی آنلاین فعلاً در دسترس نیست.",
@@ -431,6 +451,16 @@ pub fn t(lang: Lang, key: &str) -> &'static str {
             "النص أطول من الحد المسموح.",
             "This is longer than allowed.",
         ),
+        "err_questions" => (
+            "پرسش‌های این فرم عوض شده است؛ لطفاً یک بار دیگر نگاهشان کنید.",
+            "تغيّرت أسئلة هذا النموذج؛ يُرجى مراجعتها مرة أخرى.",
+            "The questions of this form have changed; please look once more.",
+        ),
+        "err_choice" => (
+            "یکی از گزینه‌های فهرست را انتخاب کنید.",
+            "اختر إحدى الإجابات من القائمة.",
+            "Choose one of the answers in the list.",
+        ),
         "err_phone" => (
             "شمارهٔ موبایل درست نیست.",
             "أدخل رقم هاتف صحيحًا. خارج إيران ابدأ بـ + ورمز الدولة.",
@@ -452,7 +482,7 @@ pub fn t(lang: Lang, key: &str) -> &'static str {
                 match lang {
                     Lang::Fa => 0,
                     Lang::Ar => 1,
-                    Lang::En => 2,
+                    Lang::En | Lang::Pt => 2,
                 },
             )
             .unwrap_or("??");
@@ -461,7 +491,7 @@ pub fn t(lang: Lang, key: &str) -> &'static str {
     match lang {
         Lang::Fa => fa,
         Lang::Ar => ar,
-        Lang::En => en,
+        Lang::En | Lang::Pt => en,
     }
 }
 
@@ -470,6 +500,7 @@ pub fn lang_of(code: &str) -> Lang {
     match code {
         "ar" => Lang::Ar,
         "en" => Lang::En,
+        "pt" => Lang::Pt,
         _ => Lang::Fa,
     }
 }

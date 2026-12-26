@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { beforeNavigate } from '$app/navigation';
+	import { COMMA } from '$lib/i18n';
 	import { base } from '$app/paths';
 	import { page } from '$app/state';
 	import { NETWORK_ERROR, Problem } from '$lib/api';
@@ -141,7 +142,7 @@
 				const at = e instanceof Problem ? refusedSlot(e.error_codes) : null;
 				if (at && sent[at.page]) {
 					refused = { key: sent[at.page].key, slot: at.slot, text: STUDIO.slotRefused(at.code) };
-					saveError = `${STUDIO.saveFailed} ${STUDIO.pageN(at.page + 1)}، ${STUDIO.slot(at.slot)}: ${refused.text}`;
+					saveError = `${STUDIO.saveFailed} ${STUDIO.pageN(at.page + 1)}${COMMA}${STUDIO.slot(at.slot)}: ${refused.text}`;
 				} else saveError = `${STUDIO.saveFailed} ${message(e)}`;
 			}
 		}

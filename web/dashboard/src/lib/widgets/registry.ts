@@ -10,6 +10,7 @@
  */
 import type { Component } from 'svelte';
 import type { FieldSchema } from '$lib/types';
+import Answers from './Answers.svelte';
 import Color from './Color.svelte';
 import DateTime from './DateTime.svelte';
 import Image from './Image.svelte';
@@ -17,6 +18,7 @@ import ImageFile from './ImageFile.svelte';
 import JalaliDate from './JalaliDate.svelte';
 import Link from './Link.svelte';
 import Markdown from './Markdown.svelte';
+import Money from './Money.svelte';
 import Multi from './Multi.svelte';
 import Number from './Number.svelte';
 import Ref from './Ref.svelte';
@@ -49,7 +51,9 @@ const BUILT_IN: Record<string, WidgetComponent> = {
 	image_file: ImageFile,
 	color: Color,
 	number: Number,
-	select: Select
+	money: Money,
+	select: Select,
+	answers: Answers
 };
 
 /** Names `SchemaForm` renders itself; a registration may not take them either. */

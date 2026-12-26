@@ -4,19 +4,20 @@
 //! handing them to the pure engine. It returns no personal data.
 
 use crate::engine::{self, OverrideIn, RuleIn, Span, Want};
+use crate::messages::location_tz;
 use crate::model::{
-    AvailabilityOverride, AvailabilityRule, Location, OverrideKind, Provider, ProviderService,
-    Question, ResourceUnit, Service, ServiceRequirement,
+    AvailabilityOverride, AvailabilityRule, OverrideKind, Provider, ProviderService, Question,
+    ResourceUnit, Service, ServiceRequirement,
 };
 use crate::occupancy::db_time;
-use crate::switches::{BookingSettings, Effective, resolve};
+use crate::switches::{BookingSettings, Effective, PROVIDER_QUESTION, resolve};
 use base64::{Engine as _, engine::general_purpose::URL_SAFE_NO_PAD};
 use chrono::{DateTime, Days, Duration, NaiveDate, NaiveTime, Utc};
 use chrono_tz::Tz;
 use karb_core::sdk::jalali::{day_label, persian_digits};
 use karb_core::sdk::{
-    ActorKind, Autonomy, Command, CommandError, Ctx, Db, FieldErrors, SqliteConnection, anyhow,
-    async_trait, sqlx,
+    ActorKind, Autonomy, Command, CommandError, Ctx, Db, FieldErrors, Lang, SqliteConnection,
+    anyhow, async_trait, base_lang_in, sqlx,
 };
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
@@ -161,7 +162,7 @@ async fn load<T: DeserializeOwned>(
 }
 
 /// Every row of a table (oldest first), typed, with ids.
-async fn load_all<T: DeserializeOwned>(
+pub(crate) async fn load_all<T: DeserializeOwned>(
     conn: &mut SqliteConnection,
     table: &str,
     filter: &str,
@@ -269,10 +270,7 @@ pub(crate) async fn service_ctx_as(
     if !service.active || !(online || staff) {
         return Ok(None);
     }
-    let tz = load::<Location>(conn, "appointments_location", &service.location)
-        .await?
-        .and_then(|l| l.timezone.parse::<Tz>().ok())
-        .unwrap_or(chrono_tz::Asia::Tehran);
+    let tz = location_tz(conn, &service.location).await;
     let links: Vec<(String, ProviderService)> = load_all(
         conn,
         "appointments_provider_service",
@@ -695,7 +693,15 @@ impl Command for FindSlots {
             providers: vec![],
             any_provider: false,
             provider_label: site.provider_label(),
-            provider_question: site.provider_question(),
+            // Empty: the page asks in its own words.
+            provider_question: match site.provider_question() {
+                q if q == PROVIDER_QUESTION
+                    && base_lang_in(conn).await.is_ok_and(|l| l == Lang::Pt) =>
+                {
+                    String::new()
+                }
+                q => q,
+            },
             days: vec![],
             slots: vec![],
             page: 0,

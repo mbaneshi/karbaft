@@ -1,5 +1,6 @@
 import { bilingual } from '$lib/i18n';
 import { MCP as EN_MCP, MCP_ERRORS as EN_MCP_ERRORS } from './en/mcp';
+import { MCP as PT_MCP, MCP_ERRORS as PT_MCP_ERRORS } from './pt/mcp';
 
 /** Copy for the access keys of outside assistants (the MCP door, #459). */
 export const MCP = bilingual({
@@ -14,7 +15,9 @@ export const MCP = bilingual({
 	scopeAll: 'هر چه سایت برای دستیارها باز گذاشته',
 	scopeSome: 'این کلید را به چند بخش محدود کن',
 	scopeNone: 'دست‌کم یکی را انتخاب کنید.',
-	readsAll: 'دسترسی خواندن، ردیف‌های منتشرنشده را هم در بر می‌گیرد.',
+	unpublished: 'این کلید چیزهای منتشرنشده را هم بخواند',
+	unpublishedHint: 'خاموش: فقط چیزهایی را می‌خواند که روی سایت منتشر کرده‌اید. چیزهایی که هرگز منتشر نمی‌شوند، مثل فهرست مشتریان، را اصلاً نمی‌خواند.',
+	seesUnpublished: 'منتشرنشده‌ها هم',
 	noTypes: 'هنوز هیچ بخشی از این سایت برای دستیارها باز نیست.',
 	can: { read: 'خواندن', propose: 'پیشنهاد تغییر' },
 	create: 'ساخت کلید',
@@ -27,6 +30,7 @@ export const MCP = bilingual({
 	copyFailed: 'کپی نشد. متن را انتخاب و دستی کپی کنید.',
 	howTo: 'در دستیار خود یک سرور MCP با این نشانی اضافه کنید و کلید را در سرآیند «Authorization: Bearer <کلید>» بفرستید.',
 	done: 'ذخیره کردم',
+	publishedOnly: 'فقط منتشرشده‌ها را می‌خواند',
 	listTitle: 'کلیدهای فعال',
 	empty: 'هنوز کلیدی نیست.',
 	emptyText: 'برای وصل‌کردن یک دستیار بیرونی، یک کلید بسازید.',
@@ -41,12 +45,22 @@ export const MCP = bilingual({
 	revokeYes: 'بله، لغو کن',
 	cancel: 'انصراف',
 	revoked: 'کلید لغو شد و دیگر کار نمی‌کند.',
-	off: 'این بخش برای این سایت روشن نیست.'
-}, EN_MCP);
+	off: 'این بخش برای این سایت روشن نیست.',
+	forProgram: 'کلید برای برنامه‌نویس (API)',
+	forProgramHint: 'برنامه یا سرویس دیگری با درخواست‌های ساده با سایت کار می‌کند. فقط کارهایی که اینجا انتخاب می‌کنید.',
+	mayTitle: 'این کلید چه کارهایی می‌تواند بکند',
+	mayPick: 'کارهای مجاز را انتخاب کنید. تا چیزی انتخاب نکنید، کلید ساخته نمی‌شود.',
+	may: 'این کلید می‌تواند:',
+	waits: 'با تأیید شما',
+	apiHowTo: 'کلید را در سرآیند «Authorization: Bearer <کلید>» بفرستید. شرح کامل درخواست‌ها در همین نشانی است.',
+	kind: 'برای برنامه'
+}, EN_MCP, PT_MCP);
 
 /** Persian copy for a refused key, by error code. */
 export const MCP_ERRORS: Record<string, string> = bilingual({
 	'mcp.too_many_keys': 'به بیشترین تعداد کلید رسیده‌اید. اول یکی را لغو کنید.',
 	'mcp.types': 'بخش‌های انتخاب‌شده درست نیستند.',
+	'mcp.api_unpublished': 'این بخش هیچ‌وقت منتشر نمی‌شود، مثل فهرست مشتریان؛ برای خواندنش تیک «این کلید چیزهای منتشرنشده را هم بخواند» را بزنید.',
+	'mcp.api': 'کارهای انتخاب‌شده درست نیستند.',
 	length: 'نام باید ۱ تا ۶۰ نویسه باشد.'
-}, EN_MCP_ERRORS);
+}, EN_MCP_ERRORS, PT_MCP_ERRORS);

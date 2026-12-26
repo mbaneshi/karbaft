@@ -1,0 +1,21 @@
+# Our brand. It is built into the program and is what a site of the Iran
+# lane shows when its data folder has no `brand/` folder of its own.
+name = "Karbaft"
+# The name on the payment gateway's page.
+payment_name = "KarBaft"
+link = "https://karbaft.ir"
+support = "https://karbaft.ir/contact"
+
+[names]
+fa = "کاربافت"
+ar = "كاربافت"
+
+# The developer credit under every page (the owner may hide it).
+[credit]
+name = "mbaneshi.ir"
+href = "https://mbaneshi.ir"
+
+# The dashboard's hue, light and dark: the built-in values.
+[colors]
+primary = "#006b70"
+primary_dark = "#38c8be"

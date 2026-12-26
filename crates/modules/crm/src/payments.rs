@@ -5,14 +5,14 @@
 //! The rows are written only by the two commands below, which only a person
 //! may run; the generated record commands cannot reach them. A row is never
 //! edited or removed: a mistake is voided, with a reason, and stays. It holds
-//! no contact data, and it stays when its deal is deleted, because money that
-//! was collected was collected.
+//! no contact data, and a deal that holds one, voided or not, is not deleted
+//! (`Opportunity::HELD_BY`).
 
 use crate::outreach::no_visitors;
 use crate::{CUSTOMER_STAGES, Opportunity};
 use karb_core::sdk::{
-    ActorKind, Audit, Autonomy, Command, CommandError, Ctx, Db, Entity, Value, anyhow, async_trait,
-    json, sqlx,
+    ActorKind, Audit, Autonomy, Command, CommandError, Ctx, Currency, Db, Entity, Value, anyhow,
+    async_trait, currency_in, json, sqlx,
 };
 use schemars::JsonSchema;
 use serde::Deserialize;
@@ -72,7 +72,7 @@ pub struct RecordPayment {
 impl Command for RecordPayment {
     const NAME: &'static str = "crm.payment.record";
     const DESCRIPTION: &'static str = "Record money collected on a sales opportunity, with its date and reference; whoever runs it is recorded as having verified it. An open opportunity moves to payment received.";
-    const PERMISSION: &'static str = "crm_opportunity:write";
+    const PERMISSION: &'static str = "crm_payment:write";
     const AUTONOMY: Autonomy = Autonomy::Never;
     type Input = RecordPaymentInput;
     type Output = Value;
@@ -95,6 +95,15 @@ impl Command for RecordPayment {
             return refused("date_in_future");
         }
         let mut tx = self.db.write(Self::NAME).await?;
+        // Payments are stored as whole rials (SQL column): closed on a site
+        // whose currency is not rial (ADR 0609, M2).
+        if currency_in(tx.conn())
+            .await
+            .map_err(crate::outreach::other)?
+            != Currency::IRR
+        {
+            return refused("currency_closed");
+        }
         let found: Option<(String, i64)> =
             sqlx::query_as("SELECT data, version FROM crm_crm_opportunity WHERE id = ?")
                 .bind(&input.opportunity)
@@ -176,7 +185,7 @@ pub struct VoidPayment {
 impl Command for VoidPayment {
     const NAME: &'static str = "crm.payment.void";
     const DESCRIPTION: &'static str = "Void a recorded payment that was entered by mistake, with the reason; the row stays and is no longer counted.";
-    const PERMISSION: &'static str = "crm_opportunity:write";
+    const PERMISSION: &'static str = "crm_payment:write";
     const AUTONOMY: Autonomy = Autonomy::Never;
     type Input = VoidPaymentInput;
     type Output = Value;

@@ -28,7 +28,7 @@
 <form class="lead" method="post" action="/u/sign-in">
 <div class="hp" aria-hidden="true"><input type="text" name="website" value="" tabindex="-1" autocomplete="off"></div>
 <input type="hidden" name="next" value="{{ next }}">
-<label>{{ t("member_phone") }}<input type="tel" name="phone" inputmode="tel" dir="ltr" maxlength="20" required autocomplete="tel" placeholder="09xxxxxxxxx" autofocus{% if error %} aria-invalid="true" aria-describedby="member-error"{% endif %}></label>
+<label>{{ t("member_phone") }}<input type="tel" name="phone" inputmode="tel" dir="ltr" maxlength="20" required autocomplete="tel" placeholder="{{ "+351 912 345 678" if site.lang == "pt" else "09xxxxxxxxx" }}" autofocus{% if error %} aria-invalid="true" aria-describedby="member-error"{% endif %}></label>
 <button type="submit">{{ t("member_send_code") }}</button>
 </form>
 {% if site.privacy_page %}<p class="muted">{{ privacy }}</p>{% endif %}
@@ -50,7 +50,7 @@
 <p class="muted"><a href="/u/sign-in?next={{ next_q }}">{{ t("member_change") }}</a></p>
 {% elif step == "account" %}
 <h1>{{ t("member_account") }}</h1>
-{% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
+{% if error %}<p class="error" role="alert" tabindex="-1" autofocus>{{ error }}</p>{% endif %}
 <dl>
 <dt>{{ t("member_phone") }}</dt><dd><span class="ltr">{{ hint }}</span></dd>
 <dt>{{ t("member_since") }}</dt><dd>{{ since }}</dd>

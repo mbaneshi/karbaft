@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { allowed, buildMenu, currentEntry, groupMenu, isCurrent, routeMenus, type MenuContext, type MenuDecl } from './menu';
 import type { EntityInfo, Group } from './types';
 import { entityIcon, entitySection } from '../routes/e/menu';
+import { AGENT } from './messages/agent';
 
 const SCHEMAS = { page: { 'x-icon': 'file' }, post: { 'x-icon': 'article' }, faq_item: { 'x-icon': 'question' }, lead: { 'x-icon': 'address-book', 'x-section': 'audience' } } as Record<string, object>;
 
@@ -9,7 +10,8 @@ const ctx: MenuContext = {
 	groups: [{ group: 'site', label: 'نام و شعار سایت' } as Group],
 	entities: [{ type: 'note', label: 'یادداشت', label_plural: 'یادداشت‌ها' } as EntityInfo],
 	perms: ['*:*'],
-	controlRoom: true
+	controlRoom: true,
+	currency: 'IRR'
 };
 
 describe('menu registry', () => {
@@ -35,6 +37,7 @@ describe('menu registry', () => {
 			'/fleet/requests',
 			'/wallet',
 			'/plans',
+			'/colleagues',
 			'/account'
 		]);
 	});
@@ -54,6 +57,27 @@ describe('menu registry', () => {
 		expect(hrefs.indexOf('/demo')).toBe(hrefs.indexOf('/bazdid') + 1);
 	});
 
+	it('the rial-only screens wait for a site known to be rial, and never guess', () => {
+		const rialOnly = ['/wallet', '/usage', '/plans'];
+		const hrefs = (c: MenuContext) => buildMenu(routeMenus, c).map((e) => e.href);
+		const withCharges: MenuContext = { ...ctx, entities: [...ctx.entities, { type: 'charges_building', label: 'x', label_plural: 'x' } as EntityInfo] };
+		for (const h of [...rialOnly, '/charges']) expect(hrefs(withCharges), h).toContain(h);
+		for (const currency of ['EUR', 'USD', '', undefined]) {
+			const here = hrefs({ ...withCharges, currency });
+			for (const h of [...rialOnly, '/charges']) expect(here, `${h} on ${currency}`).not.toContain(h);
+			// What does not count in rial stays.
+			expect(here).toContain('/modules');
+		}
+	});
+
+	it('a locked module keeps its way to be bought only on a rial site', () => {
+		const locked = [{ id: 'shop', label: 'فروشگاه' }];
+		const hrefs = (c: MenuContext) => buildMenu(routeMenus, c).map((e) => e.href);
+		expect(hrefs({ ...ctx, locked })).toContain('/modules#module-shop');
+		expect(hrefs({ ...ctx, locked, currency: 'EUR' })).not.toContain('/modules#module-shop');
+		expect(hrefs({ ...ctx, locked, currency: undefined })).not.toContain('/modules#module-shop');
+	});
+
 	it('shows the fleet page only on the control room, and only with fleet:read', () => {
 		const hrefs = (c: MenuContext) => buildMenu(routeMenus, c).map((e) => e.href);
 		expect(hrefs(ctx)).toContain('/fleet');
@@ -64,6 +88,13 @@ describe('menu registry', () => {
 		// Making demos needs its own grant (owner only today).
 		expect(hrefs({ ...ctx, perms: ['fleet:read'] })).not.toContain('/fleet/requests');
 		expect(hrefs({ ...ctx, controlRoom: false })).not.toContain('/fleet/requests');
+	});
+
+	it('drops the assistant where it does not answer, keeping only the way to earlier conversations', () => {
+		const entry = (c: MenuContext) => buildMenu(routeMenus, c).find((e) => e.href === '/agent');
+		expect(entry({ ...ctx, assistant: false })).toBeUndefined();
+		expect(entry({ ...ctx, assistant: false, pastChats: true })?.label).toBe(AGENT.past);
+		expect(entry({ ...ctx, assistant: true })?.label).toBe(AGENT.nav);
 	});
 
 	it('no two static or control-room entries share an order', () => {
@@ -98,7 +129,7 @@ describe('menu registry', () => {
 			['audience', ['/e/lead', '/bazdid', '/end-users']],
 			['money', ['/usage', '/wallet', '/plans']],
 			['control', ['/fleet', '/fleet/requests']],
-			['system', ['/overview', '/outbox', '/settings/notify', '/daftar', '/modules', '/account']]
+			['system', ['/overview', '/outbox', '/settings/notify', '/daftar', '/modules', '/colleagues', '/account']]
 		]);
 		expect(groupMenu([{ label: 'x', href: '/x', order: 1 }]).map((s) => s.id)).toEqual(['system']);
 		// Sections are named for what the owner is doing (founder, 2026-12-17).
@@ -122,6 +153,7 @@ describe('menu registry', () => {
 		const s = sections.find((x) => x.id === 'booking');
 		expect(s?.items.map((e) => [e.href, e.advanced === true])).toEqual([
 			['/appointments', false],
+			['/appointments/closed', false],
 			['/e/provider', false],
 			['/e/service', false],
 			['/e/availability_rule', false],
@@ -151,6 +183,20 @@ describe('menu registry', () => {
 		const some = buildMenu(routeMenus, { ...ctx, entities: [ent('shop_product')] }).map((e) => e.href);
 		expect(some).toContain('/shop');
 		expect(some).not.toContain('/shop/requests');
+	});
+
+	it('puts orders first in the shop, with their count only for who may ask it; how orders are paid is in sight', () => {
+		const ent = (type: string) => ({ type, label: type, label_plural: type, schema: {} }) as EntityInfo;
+		const entities = ['shop_product', 'shop_order', 'shop_payment_claim', 'shop_delivery_method', 'shop_settings'].map(ent);
+		const at = (perms: string[]) => buildMenu(routeMenus, { ...ctx, perms, entities }).filter((e) => e.section === 'shop');
+		const all = at(['*:*']);
+		expect(all.map((e) => e.href)).toEqual(['/shop/orders', '/shop', '/shop/delivery', '/shop/settings']);
+		expect(all[0].count).toBeDefined();
+		expect(all[3].advanced).toBeFalsy();
+		expect(at(['shop_order:read'])[0].count).toBeUndefined();
+		expect(at(['shop_product:read']).map((e) => e.href)).not.toContain('/shop/orders');
+		const hrefs = buildMenu(routeMenus, { ...ctx, perms: ['*:*'], entities }).map((e) => e.href);
+		for (const e of entities) expect(hrefs).not.toContain(`/e/${e.type}`);
 	});
 
 	it('an entry leaves the menu only while the screen that replaces it is visible', () => {

@@ -1,7 +1,8 @@
 {
   "defaults": {
     "ai": {
-      "mode": "online"
+      "mode": "online",
+      "pictures": false
     },
     "brain": {
       "area": "",
@@ -1500,9 +1501,9 @@
           "properties": {
             "footer_credit_hidden": {
               "default": false,
-              "description": "The developer credit (a link to mbaneshi.ir) is shown unless the\nowner hides it.",
+              "description": "The developer credit the brand names is shown unless the\nowner hides it.",
               "type": "boolean",
-              "x-label": "پنهان کردن نام طراح و توسعه‌دهنده (mbaneshi.ir)"
+              "x-label": "پنهان کردن نام طراح و توسعه‌دهنده"
             },
             "footer_enamad_code": {
               "default": null,
@@ -1795,12 +1796,19 @@
                 "روشن (آنلاین)",
                 "فقط مدل محلی"
               ]
+            },
+            "pictures": {
+              "default": false,
+              "type": "boolean",
+              "x-hint": "تصویری که در گفت‌وگو پیوست می‌کنید همان‌طور که هست برای مدل آنلاین فرستاده می‌شود و نام یا شماره‌ای که داخل آن باشد پوشانده نمی‌شود. با روشن کردن این گزینه این را می‌پذیرید.",
+              "x-label": "خواندن تصویر"
             }
           },
           "title": "AiSettings",
           "type": "object",
           "x-order": [
-            "mode"
+            "mode",
+            "pictures"
           ]
         }
       },

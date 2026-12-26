@@ -10,13 +10,14 @@
 //! `appointment.remind`, which go through the same code as the pass, and
 //! `appointment.low_slots`, the owner's alert, every five minutes.
 
-use crate::messages::{location_tz, queue_reminder};
+use crate::messages::{location_tz, queue_reminder, reminder_note};
 use crate::occupancy::db_time;
 use crate::schedule::{self, REMINDED};
 use crate::switches::Effective;
 use chrono::{DateTime, Duration, NaiveDate, Timelike, Utc};
 use karb_core::sdk::{
-    Autonomy, Command, CommandError, Ctx, Db, Tx, Value, anyhow, async_trait, sqlx,
+    Autonomy, Command, CommandError, Ctx, Db, Lang, SqliteConnection, Tx, Value, anyhow,
+    async_trait, base_lang_in, sqlx,
 };
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -184,11 +185,27 @@ async fn expire_one(
     Ok(())
 }
 
+/// Whether the booking's day is tomorrow in its location's timezone.
+pub(crate) async fn is_eve(
+    conn: &mut SqliteConnection,
+    booking: &Value,
+    now: DateTime<Utc>,
+) -> bool {
+    let tz = location_tz(conn, booking["location"].as_str().unwrap_or_default()).await;
+    let tomorrow = now.with_timezone(&tz).date_naive() + Duration::days(1);
+    booking["local_date"]
+        .as_str()
+        .and_then(|d| NaiveDate::parse_from_str(d, "%Y-%m-%d").ok())
+        == Some(tomorrow)
+}
+
 /// Queues the day-before reminder of booking `id` and stamps `reminded_at`
 /// in the same transaction, when it is due at `now`: `booked` or `confirmed`,
 /// not yet reminded, still ahead, reminder on, its date tomorrow in its
-/// location's timezone and the reminder hour reached. Returns whether it
-/// was sent. A second call finds `reminded_at` set and sends nothing.
+/// location's timezone and the reminder hour reached. `reminder` keeps the
+/// queued message, or why there is none (the stamp then only says it was
+/// dealt with). Returns whether it was. A second call finds `reminded_at` set
+/// and sends nothing.
 async fn remind_one(
     tx: &mut Tx,
     ctx: &Ctx,
@@ -198,6 +215,11 @@ async fn remind_one(
     version: i64,
 ) -> Result<bool, CommandError> {
     let now_db = db_time(now);
+    // A booking from before numbers were checked can hold none: there is no one
+    // to remind, and stamping it would be refused and stop the whole pass.
+    if data["mobile"].as_str().is_none_or(str::is_empty) {
+        return Ok(false);
+    }
     if !data["status"]
         .as_str()
         .is_some_and(|s| REMINDED.contains(&s))
@@ -215,15 +237,13 @@ async fn remind_one(
         return Ok(false);
     }
     let tz = location_tz(tx.conn(), data["location"].as_str().unwrap_or_default()).await;
-    let local = now.with_timezone(&tz);
-    let tomorrow = local.date_naive() + Duration::days(1);
-    let day = data["local_date"]
-        .as_str()
-        .and_then(|d| NaiveDate::parse_from_str(d, "%Y-%m-%d").ok());
-    if day != Some(tomorrow) || local.hour() < u32::from(eff.reminder_hour) {
+    if now.with_timezone(&tz).hour() < u32::from(eff.reminder_hour)
+        || !is_eve(tx.conn(), &data, now).await
+    {
         return Ok(false);
     }
-    queue_reminder(tx, ctx, &data).await?;
+    let queued = queue_reminder(tx, ctx, &data).await?;
+    data["reminder"] = reminder_note(queued, false);
     data["reminded_at"] = Value::from(now_db.as_str());
     tx.update(ctx, "booking", id, data, version).await?;
     Ok(true)
@@ -419,7 +439,11 @@ async fn low_slots(tx: &mut Tx, ctx: &Ctx, now: DateTime<Utc>) -> Result<u32, Co
     if free >= site.low_slots_threshold.unwrap_or(LOW_THRESHOLD) {
         return Ok(0);
     }
-    let text = crate::messages::low_slots_text(free, days);
+    let text = if base_lang_in(tx.conn()).await.is_ok_and(|l| l == Lang::Pt) {
+        crate::messages::low_slots_pt(free, days)
+    } else {
+        crate::messages::low_slots_text(free, days)
+    };
     karb_core::sdk::notify::owner_via(tx.conn(), ctx, &text, bale, sms)
         .await
         .map_err(other)?;

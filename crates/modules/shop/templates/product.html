@@ -5,7 +5,7 @@
 {%- set bp = "" if site.home|default("/") == "/" else site.home -%}
 <script type="application/ld+json">{{ data.ld|tojson }}</script>
 {% include "shop/style.html" %}{% include "shop/page_style.html" %}
-<nav class="shop-crumbs" aria-label="{{ t("shop.path") }}"><a href="{{ (bp ~ "/products")|safe_url }}">{{ t("shop.products") }}</a> / <a href="{{ (bp ~ "/products?category=" ~ data.category.slug)|safe_url }}">{{ data.category.name }}</a></nav>
+<nav class="shop-crumbs" aria-label="{{ t("shop.path") }}"><a href="{{ (bp ~ "/products")|safe_url }}">{{ t("shop.products") }}</a>{% if data.category %} / <a href="{{ (bp ~ "/products?category=" ~ data.category.slug)|safe_url }}">{{ data.category.name }}</a>{% endif %}</nav>
 <article class="block shop-product">
 <div class="shop-product-top">
 <div class="shop-gallery">
@@ -19,7 +19,19 @@
 <p class="price">{% if data.price_rial > 0 %}{{ data.price_rial|toman }}{% else %}{{ t("shop.call") }}{% endif %}</p>
 <p class="shop-state{% if data.in_stock %} shop-state-in{% endif %}">{% if data.in_stock %}{{ t("shop.in") }}{% else %}{{ t("shop.out") }}{% endif %}</p>
 <p class="muted note">{{ t("shop.code") }}: {{ data.code }}</p>
-<p><a class="btn" href="#request">{{ t("shop.request") }}</a></p>
+{%- if data.ordering and data.price_rial > 0 and data.in_stock %}
+<style>
+.shop-buy { display: flex; flex-wrap: wrap; gap: var(--space-gap-inline); align-items: center; margin: 0; }
+.shop-buy label { display: inline-flex; align-items: center; gap: var(--space-gap-inline); }
+.shop-buy select { font: inherit; min-block-size: var(--size-touch); padding-inline: var(--space-gap-inline); color: var(--color-text-default); background: var(--color-surface-raised); border: 1px solid var(--color-border-strong); border-radius: var(--radius-control); }
+</style>
+<form class="shop-buy" method="get" action="{{ (bp ~ "/checkout")|safe_url }}">
+<label>{{ t("shop.cart.qty") }}<select name="items" data-qty>{% for n in range(1, 21) %}<option value="{{ data.slug }}:{{ n }}">{{ n|fa_digits }}</option>{% endfor %}</select></label>
+<button type="submit">{{ t("shop.order.this") }}</button>
+<button type="button" class="btn-quiet" data-add hidden>{{ t("shop.cart.add") }}</button>
+</form>
+<p class="note" role="status" data-added hidden>{{ t("shop.cart.added") }}</p>{% endif %}
+<p><a class="btn{% if data.ordering and data.price_rial > 0 and data.in_stock %} btn-quiet{% endif %}" href="#request">{{ t("shop.request") }}</a></p>
 </div>
 </div>
 {% if data.attributes %}<h2>{{ t("shop.specs") }}</h2>
@@ -37,7 +49,8 @@
 <section id="request" class="block" aria-labelledby="request-title">
 <h2 id="request-title">{{ t("shop.request") }}</h2>
 {% if sent %}<p class="thanks" role="status">{{ icon("check-circle", weight="fill") }}{{ t("shop.thanks") }}</p>
-{% else %}<form class="lead" method="post" action="{{ (bp ~ "/products/" ~ data.slug)|safe_url }}">
+{% else %}{% if errors.limit %}<p class="notice" role="alert">{{ icon("info") }}<span>{{ t("shop.limit") }}</span></p>
+{% endif %}<form class="lead" method="post" action="{{ (bp ~ "/products/" ~ data.slug)|safe_url }}">
 <div class="hp" aria-hidden="true"><input type="text" name="website" value="" tabindex="-1" autocomplete="off"></div>
 <input type="hidden" name="product" value="{{ data.id }}">
 <label>{{ t("shop.name") }}<input type="text" name="name" value="{{ values.name|default("") }}" maxlength="80" required autocomplete="name"{% if errors.name %} aria-invalid="true" aria-describedby="request-name-error"{% endif %}{% if first == "name" %} autofocus{% endif %}>{% if errors.name %}<span class="field-error" id="request-name-error">{{ errors.name }}</span>{% endif %}</label>
@@ -47,3 +60,4 @@
 </form>{% endif %}
 </section>
 {% endblock %}
+{% block main %}{{ super() }}{% if data.ordering %}{%- set bp = "" if site.home|default("/") == "/" else site.home -%}{% include "shop/tray.html" %}{% endif %}{% endblock %}

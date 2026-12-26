@@ -6,10 +6,10 @@ export const LOGIN = {
 	codeUnavailable: 'This site cannot send codes yet. Sign in with your username and password.',
 	tabsLabel: 'Sign-in method',
 	phone: 'Mobile number',
-	phoneHint: 'e.g. 09121234567',
-	badPhone: 'That mobile number is not valid. Enter an Iranian mobile number, e.g. 09121234567.',
+	phoneHint: 'From another country: with its country code, e.g. +351 912 345 678',
+	badPhone: 'That mobile number is not valid here. Check it, and write a number from another country with its country code.',
 	sendCode: 'Send code',
-	codeSent: 'If this number has an account, a sign-in code was sent by SMS (and on Bale, if you linked it).',
+	codeSent: 'If this number has an account, a sign-in code was sent by SMS (and to your messenger, if you linked one).',
 	code: 'Sign-in code',
 	codeHint: '6 digits; valid for 5 minutes.',
 	resend: 'Send again',
@@ -21,7 +21,8 @@ export const LOGIN = {
 		`That password is not right. You can try ${left} more time${left === 1 ? '' : 's'}.`,
 	username: 'Username',
 	password: 'Password',
-	submit: 'Sign in'
+	submit: 'Sign in',
+	forgot: 'Forgot your password? Ask the site owner for a new sign-in link.'
 };
 
 export const PROBLEMS: Record<string, string> = {

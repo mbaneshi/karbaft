@@ -655,6 +655,12 @@ run_on v0.18.4-f.leads.shop
 upf
 check "upgrade: two features" up 0 v0.19.0
 check "upgrade: ... are kept" called " v0.19.0-f.leads.shop\$"
+# karbaft.ir's eight modules plus content: the label outgrew 64 characters.
+nine=f.leads.appointments.shop.licenses.journeys.redirects.seo.aliases.content
+run_on "v0.18.4-$nine"
+upf
+check "upgrade: nine modules" up 0 v0.19.0
+check "upgrade: ... all nine are kept" called " v0.19.0-$nine\$"
 run_on v0.19.0-f.leads
 upf
 check "upgrade: the same version again is allowed (karb-ctl says it already runs)" up 0 v0.19.0

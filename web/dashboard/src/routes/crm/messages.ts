@@ -1,6 +1,7 @@
 import { faDigits } from '$lib/components/digits';
 import { bilingual } from '$lib/i18n';
 import { CRM as EN_CRM } from '$lib/messages/en/crm';
+import { CRM as PT_CRM } from '$lib/messages/pt/crm';
 
 /** Copy for the CRM screens (plain words, Persian digits through `faDigits`). */
 /** One string for the client check and the server's `referral_tag_shape` refusal. */
@@ -64,8 +65,54 @@ export const CRM = bilingual({
 	colPhone: 'تلفن',
 	colVerdict: 'نتیجه',
 
+	noticeTitle: 'پیام به مشتریان',
+	noticeIntro: 'یک پیام به چند مشتری. تا پیش‌نمایش را نبینید و تأیید نکنید، چیزی فرستاده نمی‌شود.',
+	noticeNone: 'هنوز مشتری‌ای نیست: فرصتی با «پرداخت دریافت شد» یا سایتی که برایش می‌گردانیم.',
+	noticeWho: 'به چه کسانی',
+	noticeTrade: 'صنف',
+	noticeAllTrades: 'همه',
+	noticeChooseShown: 'انتخاب همهٔ این‌ها',
+	noticeChannel: { sms: 'پیامک', bale: 'بله' } as Record<string, string>,
+	noticeWhy: {
+		do_not_contact: 'گفته تماس نگیرید',
+		no_consent: 'برای تبلیغ موافقت نداده',
+		no_way: 'شمارهٔ موبایل یا بله ندارد',
+		optout_missing: 'سطر لغو پیامک تنظیم نشده',
+		over_count: 'بیشتر از تعدادی که تأیید کردید',
+		changed: 'بعد از تأیید وضعیتش عوض شد'
+	} as Record<string, string>,
+	noticeText: 'متن پیام',
+	noticeTextHint: 'جای نام هر مشتری {نام} می‌آید.',
+	noticeName: 'نام مشتری',
+	noticeNameToken: '{نام}',
+	noticePreviewTitle: 'پیش‌نمایش',
+	noticeStale: 'متن یا انتخاب عوض شد؛ دوباره پیش‌نمایش بگیرید.',
+	noticePrice: 'قیمت هر بخش پیامک (ریال)',
+	noticePreview: (n: string) => `پیش‌نمایش برای ${n} مشتری`,
+	noticeCount: (n: string) => `به ${n} مشتری می‌رود.`,
+	noticeCost: (parts: string, rial: string | null) => (rial == null ? `${parts} بخش پیامک.` : `${parts} بخش پیامک، حدود ${rial} ریال.`),
+	noticeLeftOut: (n: string) => `کنار گذاشته شدند: ${n}`,
+	noticeSend: (n: string) => `بفرست به ${n} مشتری`,
+	noticeConfirm: (n: string) => `به ${n} مشتری فرستاده شود؟`,
+	noticeProgress: (sent: string, all: string) => `فرستاده شد: ${sent} از ${all}`,
+	noticeState: { waiting: 'در نوبت', stopped: 'متوقف شد', left: 'کنار گذاشته شد', pending: 'در صف', sent: 'تحویل سرویس پیام شد', failed: 'ناموفق' } as Record<string, string>,
+	noticeResultHint: '«تحویل سرویس پیام شد» یعنی سرویس‌دهنده آن را پذیرفته، نه اینکه به گوشی رسیده. اگر سرور درست میان پذیرش سرویس و ثبت ما از کار بیفتد، ممکن است یک پیام دو بار برود.',
+	noticeRefresh: 'تازه کردن وضعیت',
+	noticeKind: 'نوع پیام',
+	noticeKinds: { service: 'خبر خدمت', offer: 'تبلیغ' },
+	noticeKindHint: 'خبر خدمت دربارهٔ کاری است که مشتری دارد؛ تبلیغ فقط به کسی می‌رود که گفته آن را می‌خواهد.',
+	noticeCap: (n: string) => `روزی دست‌بالا ${n} پیام می‌رود و در ساعت سکوت هیچ؛ بقیه بعداً می‌روند.`,
+	noticeExample: (channel: string, n: string) => `${channel}، ${n} نفر. نمونهٔ متن:`,
+	noticeGot: 'آخرین پیام: به چه کسانی رسید',
+	noticeStop: 'توقف',
+	noticeMenu: 'پیام به مشتریان',
 	followUpsTitle: 'پیگیری‌های امروز',
 	followUpsNone: 'برای امروز پیگیری‌ای نمانده.',
+	todayTitle: 'کارهای امروز',
+	todayNone: 'برای امروز کاری نمانده.',
+	taskDone: 'انجام شد',
+	taskFailed: 'ذخیره نشد؛ دوباره تلاش کنید.',
+	allTasks: 'همهٔ کارها',
 	followUpsAll: 'خط فروش',
 
 	funnelTitle: 'قیف فروش',
@@ -137,7 +184,7 @@ export const CRM = bilingual({
 	settingsBadNumber: (label: string, min: number, max: number) => `«${label}» باید عددی صحیح بین ${faDigits(min)} و ${faDigits(max)} باشد.`,
 	settingsBadLink: 'نشانی پایهٔ سایت باید با https:// شروع شود.',
 	settingsQuietEqual: 'ساعت شروع و پایان سکوت نباید برابر باشند.',
-	settingsBadTimezone: 'منطقهٔ زمانی را بنویسید (مثلاً Asia/Tehran، حداکثر ۶۴ نویسه).',
+	settingsBadTimezone: 'نام منطقهٔ زمانی حداکثر ۶۴ نویسه است (مثلاً Asia/Tehran).',
 	settingsLongLine: 'جملهٔ لغو عضویت حداکثر ۲۰۰ نویسه می‌تواند باشد.',
 	checkFailed: 'بررسی این پیش‌نویس انجام نشد؛ تأیید ممکن نیست. صفحه را دوباره باز کنید.',
 	noApprovePermission: 'شما اجازهٔ تأیید ارسال را ندارید.',
@@ -155,6 +202,7 @@ export const CRM = bilingual({
 	quietFrom: 'شروع ساعت سکوت',
 	quietTo: 'پایان ساعت سکوت',
 	timezone: 'منطقهٔ زمانی',
+	timezoneHint: 'خالی: منطقهٔ زمانی سایت.',
 	recontactDays: 'فاصلهٔ تماس مجدد (روز)',
 	linkBase: 'نشانی پایهٔ سایت',
 	pulseEnabled: 'پیگیری خودکار',
@@ -233,4 +281,4 @@ export const CRM = bilingual({
 		limits_unavailable: 'سقف‌ها و ساعت سکوت را نتوانستیم بسنجیم، پس چیزی فرستاده نمی‌شود. کمی بعد دوباره امتحان کنید.'
 	} as Record<string, string>,
 	refusalUnknown: (code: string) => `پیام فرستاده نشد و دلیلش را نمی‌شناسیم (کد: \u200E${code}\u200E). پیش‌نویس را دوباره بررسی کنید.`
-}, EN_CRM);
+}, EN_CRM, PT_CRM);

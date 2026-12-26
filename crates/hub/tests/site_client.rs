@@ -158,6 +158,33 @@ async fn agent_paused_has_its_own_message() {
 }
 
 #[tokio::test]
+async fn a_turn_stopped_half_way_says_it_is_unfinished_and_what_it_cost() {
+    let body = r#"{"code":"agent.paused","unfinished":true,"charged_rial":12000}"#;
+    let got = chat_err(503, body).await;
+    let charged_rial = Some(12_000);
+    assert_eq!(got, SiteError::Stopped { charged_rial });
+    let text = karb_hub::texts::site_error(got);
+    assert!(text.contains("کامل نشد"), "{text}");
+    assert!(text.contains("۱۲٬۰۰۰ ریال"), "{text}");
+
+    let got = chat_err(
+        503,
+        r#"{"code":"agent.paused","unfinished":true,"charged_rial":0}"#,
+    )
+    .await;
+    let free = karb_hub::texts::site_error(got);
+    assert!(free.contains("کامل نشد") && free.contains("چیزی"), "{free}");
+    assert!(!free.contains("ریال"), "{free}");
+
+    // The site could not read the charge: no number is given.
+    let got = chat_err(503, r#"{"code":"agent.paused","unfinished":true}"#).await;
+    assert_eq!(got, SiteError::Stopped { charged_rial: None });
+    let unknown = karb_hub::texts::site_error(got);
+    assert!(unknown.contains("کامل نشد"), "{unknown}");
+    assert!(!unknown.contains("ریال"), "{unknown}");
+}
+
+#[tokio::test]
 async fn chat_status_mapping() {
     assert_eq!(chat_err(401, "{}").await, SiteError::LinkRevoked);
     assert_eq!(
@@ -330,4 +357,52 @@ async fn fake_site_records_and_scripts() {
     assert_eq!(calls[0].turn_ref, "t1");
     assert_eq!(calls[0].conversation_id.as_deref(), Some("c"));
     assert_eq!(f.redeem_calls()[0].external_ref, "bale:1");
+}
+
+/// Answers `closed` times as a site in maintenance, then answers `chat`.
+async fn spawn_closed(closed: usize) -> (HttpSite, Arc<Mutex<usize>>) {
+    let asked = Arc::new(Mutex::new(0));
+    let n = asked.clone();
+    let app = Router::new().fallback(move || {
+        let n = n.clone();
+        async move {
+            let mut n = n.lock().unwrap();
+            *n += 1;
+            if *n <= closed {
+                (
+                    StatusCode::SERVICE_UNAVAILABLE,
+                    [("x-karb-maintenance", "on")],
+                    "closed",
+                )
+                    .into_response()
+            } else {
+                r#"{"reply":"hi","conversation_id":"c1"}"#.into_response()
+            }
+        }
+    });
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+    let sites = [SiteEntry {
+        id: "demo".into(),
+        base_url: format!("http://{addr}/").parse().unwrap(),
+    }];
+    let site = HttpSite::new(&sites, Duration::from_secs(5))
+        .holding(Duration::from_millis(20), Duration::from_millis(500));
+    (site, asked)
+}
+
+#[tokio::test]
+async fn a_message_for_a_site_in_maintenance_waits_until_it_opens() {
+    let (site, asked) = spawn_closed(3).await;
+    let chat = site.chat("demo", "tok", "t1", None, "hi").await.unwrap();
+    assert_eq!(chat.reply, "hi");
+    assert_eq!(*asked.lock().unwrap(), 4);
+    // Not for ever: a site that stays closed is reported unavailable.
+    let (site, _) = spawn_closed(usize::MAX).await;
+    let err = site
+        .chat("demo", "tok", "t1", None, "hi")
+        .await
+        .unwrap_err();
+    assert_eq!(err, SiteError::Unavailable);
 }

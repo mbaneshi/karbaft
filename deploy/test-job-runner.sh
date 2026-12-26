@@ -119,7 +119,9 @@ echo "\$*" >>"$T/log"
 env >"$T/ctl-env"
 [ \$1 != smoke ] || ls "$A/results" >"$T/at-smoke"
 [ \$1 != provision ] || echo "site \$2" >"$R/etc/karb/\$2.toml"
+[ ! -e "$T/say-\$1" ] || cat "$T/say-\$1" >&2
 [ ! -e "$T/fail-\$1" ] || exit 1
+[ ! -e "$T/rc-\$1" ] || exit "\$(cat "$T/rc-\$1")"
 # A kill or a power cut in the middle of this step: the runner dies here.
 [ ! -e "$T/kill-\$1" ] || { rm -f "$T/kill-\$1"; kill -9 \$PPID; exit 1; }
 case \$1 in
@@ -167,7 +169,8 @@ provision() { # provision <id> <site> [release]: a job and its vars
 	put "$1" job "id=$1"$'\n'"verb=provision"$'\n'"site=$2"$'\n'"pack=professional"$'\n'"$rel"
 	echo "$1" >"$T/cur"
 }
-state() { cat "$A/state/$1" 2>/dev/null || true; }
+# The state without its reason line, which has checks of its own.
+state() { grep -v '^reason=' "$A/state/$1" 2>/dev/null || true; }
 inv() { cksum <"$R/etc/karb/instances"; }
 spool_empty() { [ -z "$(ls -A "$A/jobs")" ]; }
 no_ctl() { [ ! -s "$T/log" ]; }
@@ -187,7 +190,7 @@ run
 check "wrong uid refused (exit 3)" [ "$rc" = 3 ]
 build "$me"
 settings_refused() { # settings_refused <what>: exit 4, the waiting job says why, nothing built
-	check "$1: exit 4, the job says host_config" [ "$rc" = 4 -a "$(state "$id")" = $'verb=unknown\nsteps=queued\nfailed=host_config' ]
+	check "$1: exit 4, the job says host_config" [ "$rc" = 4 -a "$(state "$id" | head -3)" = $'verb=unknown\nsteps=queued\nfailed=host_config' ]
 	check "$1: the job and its vars are taken away, karb-ctl not asked" [ -z "$(ls -A "$A/jobs")" -a ! -s "$T/log" ]
 }
 newid
@@ -408,6 +411,91 @@ touch "$T/fail-suspend"
 newid; site_job "$id" suspend alpha1
 check "a failed suspend: failed=suspended" [ "$(state "$id")" = $'verb=suspend\nsteps=queued\nfailed=suspended' ]
 rm "$T/fail-suspend"
+
+# --- a site's own name ------------------------------------------------------------
+host_job() { # host_job <id> <site> <host>
+	put "$1" job "id=$1"$'\n'"verb=set-host"$'\n'"site=$2"$'\n'"host=$3"$'\n'
+}
+# The inventory line a provision by the stub would have left.
+echo 'alpha1 alpha1.demo.test 18700' >>"$R/etc/karb/instances"
+newid; host_job "$id" alpha1 shop.example.ir
+run
+check "set-host: karb-ctl is asked, and nothing is redirected yet" [ "$(cat "$T/log")" = 'set-host alpha1 shop.example.ir' ]
+check "set-host: state" [ "$(state "$id")" = $'verb=set-host\nsteps=queued,connected' ]
+sed -i 's|^alpha1 alpha1.demo.test |alpha1 shop.example.ir |' "$R/etc/karb/instances"
+newid; host_job "$id" alpha1 other.example.ir
+run
+check "set-host: a second domain waits for the way back" grep -qx 'failed=preflight' "$A/state/$id"
+check "set-host: and karb-ctl is not asked" no_ctl
+newid; host_job "$id" alpha1 alpha1.demo.test
+run
+check "set-host: going back drops the redirect from the domain" [ "$(cat "$T/log")" = 'set-host alpha1 alpha1.demo.test --drop-old' ]
+for bad in other.demo.test demo.test www.example.ir 1.2.3.4 'Shop.example.ir' 'a.ir;id'; do
+	newid; host_job "$id" alpha1 "$bad"
+	run
+	check "set-host: $bad is refused" [ ! -s "$T/log" ]
+done
+newid; host_job "$id" taban shop2.example.ir
+run
+check "set-host: a site the runner did not make is refused" no_ctl
+touch "$T/fail-set-host"
+sed -i 's|^alpha1 shop.example.ir |alpha1 alpha1.demo.test |' "$R/etc/karb/instances"
+newid; host_job "$id" alpha1 shop.example.ir
+run
+check "set-host: a failure is named" [ "$(state "$id")" = $'verb=set-host\nsteps=queued\nfailed=connected' ]
+rm "$T/fail-set-host"
+for pair in 75:busy 3:unrestored 1:connected; do
+	echo "${pair%:*}" >"$T/rc-set-host"
+	newid; host_job "$id" alpha1 shop.example.ir
+	run
+	check "set-host: karb-ctl's ${pair%:*} is failed=${pair#*:}" grep -qx "failed=${pair#*:}" "$A/state/$id"
+done
+rm "$T/rc-set-host"
+# The redirect is a line of its own, asked once the certificate is there.
+sed -i 's|^alpha1 alpha1.demo.test |alpha1 shop.example.ir |' "$R/etc/karb/instances"
+newid; put "$id" job "id=$id"$'\nverb=set-host\nsite=alpha1\nhost=shop.example.ir\nredirect=old\n'
+run
+check "set-host: the redirect is asked of karb-ctl" [ "$(cat "$T/log")" = 'set-host alpha1 shop.example.ir --redirect-old' ]
+newid; put "$id" job "id=$id"$'\nverb=set-host\nsite=alpha1\nhost=shop.example.ir\nredirect=all\n'
+run
+check "set-host: another fifth line is refused" [ ! -s "$T/log" ]
+sed -i 's|^alpha1 shop.example.ir |alpha1 alpha1.demo.test |' "$R/etc/karb/instances"
+# Killed in the middle: the next run does the move again, and says how it ended.
+for end in connected failed; do
+	newid; host_job "$id" alpha1 shop.example.ir
+	cut=$id
+	touch "$T/kill-set-host"
+	run
+	check "set-host $end: the runner was killed mid-change" [ "$rc" = 137 -a -e "$A/running" ]
+	[ $end = connected ] || touch "$T/fail-set-host"
+	: >"$T/log"
+	run
+	check "set-host $end: karb-ctl is asked again" [ "$(cat "$T/log")" = 'set-host alpha1 shop.example.ir' ]
+	if [ $end = connected ]; then
+		check "set-host: a killed job ends connected" [ "$(state "$cut")" = $'verb=set-host\nsteps=queued,connected' ]
+	else
+		check "set-host: or ends with a failure, never without a word" grep -qx 'failed=connected' "$A/state/$cut"
+		rm "$T/fail-set-host"
+	fi
+	check "set-host $end: nothing is left marked running" [ ! -e "$A/running" ]
+done
+# A job waiting behind a killed one runs in the same round.
+newid; host_job "$id" alpha1 shop.example.ir
+cut=$id
+touch "$T/kill-set-host"
+run
+newid; site_job "$id" suspend alpha1
+next=$id
+: >"$T/log"
+run
+check "set-host: recovery and the next job: exit 0" [ "$rc" = 0 ]
+check "set-host: the killed job ended" grep -q 'connected' "$A/state/$cut"
+check "set-host: the job behind it ran" [ "$(state "$next")" = $'verb=suspend\nsteps=queued,suspended' ]
+: >"$T/log"
+check "set-host: the dry run passes" "$runner" --dry-run-set-host alpha1 shop.example.ir
+check "set-host: the dry run asks karb-ctl to change nothing" [ "$(cat "$T/log")" = 'set-host alpha1 shop.example.ir --dry-run' ]
+check "set-host: the dry run refuses like a job" not "$runner" --dry-run-set-host taban shop.example.ir
+sed -i '/^alpha1 /d' "$R/etc/karb/instances"
 
 # --- two jobs queued, both done, oldest first ---------------------------------------------------
 a=$(printf 'f%031x' 1) b=$(printf 'e%031x' 2)
@@ -738,6 +826,45 @@ run
 check "bad ctl.env after a kill: the job is still marked and the site paused" [ "$rc" = 4 -a ! -e "$A/running" ]
 check "and it says where it stopped" grep -qx 'failed=pack_applied' "$A/state/$cut"
 env_default
+
+rm -f "$A/jobs/"*
+setenv PROVISION_MAX_SITES 99
+setenv PROVISION_MAX_JOBS_PER_HOUR 99
+setenv PROVISION_MAX_JOBS_PER_DAY 99
+# Only the oldest waiting job is told; the others wait for the host to be put right.
+newid; first=$id; provision "$first" beta1
+touch -d '1 minute ago' "$A/jobs/$first.job"
+newid; second=$id; provision "$second" beta2
+setenv PROVISION_ZONE 'bad zone'
+run
+check "host settings: the oldest job is told, with the reason" grep -qx 'reason=ctl.env: bad PROVISION_ZONE' "$A/state/$first"
+check "host settings: the next one waits" [ -e "$A/jobs/$second.job" -a -e "$A/jobs/$second.vars" -a ! -e "$A/state/$second" ]
+run
+check "host settings: a later run tells no other job" [ "$rc" = 4 -a -e "$A/jobs/$second.job" -a ! -e "$A/state/$second" ]
+env_default
+setenv PROVISION_MAX_SITES 99
+setenv PROVISION_MAX_JOBS_PER_HOUR 99
+setenv PROVISION_MAX_JOBS_PER_DAY 99
+run
+check "host settings put right: the waiting job runs" grep -qx 'steps=queued,allocated,provisioned,pack_applied,owner_created,ready' "$A/state/$second"
+
+# Why a job failed stands in its state, without a value from the details file.
+echo 'Error: vars line 2: phone takes 4 to 20 digits' >"$T/say-pack-apply"
+printf '%s\n' 'Error: no page for شیراز' 'karb-ctl: city=شیراز refused' 'some other chatter' >>"$T/say-pack-apply"
+touch "$T/fail-pack-apply"
+newid; provision "$id" why1; run
+check "a failed job: the reason is in its state" grep -q '^reason=Error: vars line 2: phone takes 4 to 20 digits' "$A/state/$id"
+check "the reason holds no value of the details file, no other chatter" not grep -Eq 'شیراز|city=|chatter' "$A/state/$id"
+check "a failed build: its daily backup is switched off" grep -qx 'backup-off why1' "$T/log"
+rm -f "$T/fail-pack-apply" "$T/say-pack-apply"
+newid; provision "$id" admin; run
+check "a refused job says why" grep -qx 'reason=reserved name' "$A/state/$id"
+printf 'karb-ctl: why2 is not ok\n' >"$T/say-smoke"
+touch "$T/fail-smoke"
+newid; provision "$id" why2; run
+check "failed at the check: the reason" grep -qx 'reason=karb-ctl: why2 is not ok' "$A/state/$id"
+check "failed at the check: its daily backup is switched off" grep -qx 'backup-off why2' "$T/log"
+rm -f "$T/fail-smoke" "$T/say-smoke"
 
 echo "$passes passed, $fails failed"
 [ "$fails" = 0 ]

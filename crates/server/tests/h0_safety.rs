@@ -264,7 +264,8 @@ async fn reads_are_not_checked() {
 /// `appointment.find_slots`: a read of free times; no personal data, and a
 /// visitor may already run it.
 /// `appointment.day`: a read (`Auto`); an agent sees no patient name and only the
-/// last four digits of a mobile.
+/// last four digits of a mobile. `appointment.upcoming`: the same read, the
+/// same masking, for the bookings ahead.
 /// `knowledge.search`: it only reads; the search is audited without the query
 /// text; its results are untrusted data, never instructions.
 /// `crm.outreach.draft`: writes a draft that waits for the founder's
@@ -274,12 +275,16 @@ async fn reads_are_not_checked() {
 /// and notes each once; sends nothing.
 /// `lead.followup.check`: a read; answers only whether a lead still waits for
 /// a follow-up, with nothing about the person, and refuses a visitor.
+/// `shop_order.waiting`: a read of three whole numbers; names no order and
+/// no buyer.
 fn agent_auto_allowed(name: &str) -> bool {
     name.ends_with(".intake")
         || name == "appointment.find_slots"
         || name == "appointment.day"
+        || name == "appointment.upcoming"
         || name == "knowledge.search"
         || name == "lead.followup.check"
+        || name == "shop_order.waiting"
         || OUTREACH_AUTO.contains(&name)
 }
 
@@ -357,6 +362,106 @@ const OUTREACH_AUTO: &[&str] = &[
 /// (`Entity::AGENT_PROPOSES`), reviewed: neither holds personal data, and a
 /// proposal only waits in the inbox until a person decides.
 const AGENT_PROPOSED_TYPES: &[&str] = &["faq_item", "shop_product"];
+
+/// Which rows of each record type a visitor may see (`Entity::PUBLIC`).
+#[derive(Debug, PartialEq, Eq)]
+enum Visitors {
+    /// No row: the type declares no rule.
+    None,
+    /// The rows whose named field is `true`.
+    #[allow(dead_code)]
+    Flag(&'static str),
+    /// Every row, said explicitly.
+    #[allow(dead_code)]
+    EveryRow,
+}
+
+/// Every record type there is, with its answer. A new type fails the test
+/// below until someone decides, and a declaration changes its line here.
+const PUBLIC_ROWS: &[(&str, Visitors)] = &[
+    ("alias", Visitors::None),
+    ("availability_override", Visitors::None),
+    ("availability_rule", Visitors::None),
+    ("booking", Visitors::None),
+    ("booking_settings", Visitors::None),
+    ("channel_profile", Visitors::None),
+    ("charges_building", Visitors::None),
+    ("charges_lease", Visitors::None),
+    ("charges_tenant", Visitors::None),
+    ("charges_unit", Visitors::None),
+    ("composition", Visitors::None),
+    ("crm_activity", Visitors::None),
+    ("crm_business", Visitors::None),
+    ("crm_contact", Visitors::None),
+    ("crm_growth_asset", Visitors::None),
+    ("crm_offer_reply", Visitors::None),
+    ("crm_opportunity", Visitors::None),
+    ("crm_outreach_draft", Visitors::None),
+    ("crm_outreach_settings", Visitors::None),
+    ("crm_site_audit", Visitors::None),
+    ("faq_item", Visitors::Flag("published")),
+    ("fleet_customer_site", Visitors::None),
+    ("fleet_demo", Visitors::None),
+    ("fleet_site_request", Visitors::None),
+    ("kb_source", Visitors::None),
+    ("lead", Visitors::None),
+    ("location", Visitors::None),
+    ("page", Visitors::None),
+    ("post", Visitors::Flag("published")),
+    ("provider", Visitors::None),
+    ("provider_service", Visitors::None),
+    ("redirects_rule", Visitors::None),
+    ("resource_pool", Visitors::None),
+    ("resource_unit", Visitors::None),
+    ("seo_meta", Visitors::None),
+    ("seo_site", Visitors::None),
+    ("seo_tag", Visitors::None),
+    ("service", Visitors::Flag("active")),
+    ("service_requirement", Visitors::None),
+    ("shop_category", Visitors::Flag("published")),
+    ("shop_delivery_method", Visitors::None),
+    ("shop_order", Visitors::None),
+    ("shop_payment_claim", Visitors::None),
+    ("shop_product", Visitors::Flag("published")),
+    ("shop_request", Visitors::None),
+    ("shop_settings", Visitors::None),
+    ("studio_composition", Visitors::None),
+    ("work_task", Visitors::None),
+];
+
+#[tokio::test]
+async fn every_record_type_has_its_answer_for_visitors() {
+    let (_app, state, _d) = setup().await;
+    let modules = state.modules.list();
+    let types = modules
+        .as_array()
+        .unwrap()
+        .iter()
+        .flat_map(|m| m["entities"].as_array().unwrap())
+        .map(|e| e["type"].as_str().unwrap().to_owned());
+    for type_ in types {
+        let answer = match state.modules.entity(&type_).unwrap().public {
+            None => Visitors::None,
+            Some(rule) => rule.flag.map_or(Visitors::EveryRow, Visitors::Flag),
+        };
+        let listed = PUBLIC_ROWS.iter().find(|(t, _)| *t == type_);
+        assert_eq!(
+            listed.map(|(_, a)| a),
+            Some(&answer),
+            "record type `{type_}`: write its answer in PUBLIC_ROWS"
+        );
+    }
+    // No booking switch and no amount asked online: the price a visitor
+    // sees is the owner's own text.
+    #[cfg(feature = "appointments")]
+    {
+        let service = state.modules.entity("service").unwrap().public.unwrap();
+        assert_eq!(
+            service.fields,
+            ["name", "description", "duration_min", "price_text"]
+        );
+    }
+}
 
 /// F1: a record type opts in to the assistant's proposals only when it is on
 /// the reviewed list, and a listed type that is built in has opted in.
@@ -597,6 +702,28 @@ const REVIEWED_PUBLIC_PAGES: &[(&str, &str, Option<&str>, bool)] = &[
         Some("shop_request"),
         cfg!(feature = "shop"),
     ),
+    // The cart in the address, priced from published products: no personal data.
+    ("shop", "/cart", None, cfg!(feature = "shop")),
+    // The order summary and its form; the same published products, a new
+    // one-time token and the ways to pay and deliver.
+    ("shop", "/checkout", None, cfg!(feature = "shop")),
+    // The form's own address; it shows nothing of any order. `shop_order.intake`
+    // takes every price from the catalogue.
+    (
+        "shop",
+        "/checkout/{key}/{items}",
+        Some("shop_order"),
+        cfg!(feature = "shop"),
+    ),
+    // One order, found only by its 192-bit token (stored as a hash): number, state, lines,
+    // totals, the store's card and the mobile masked; no name, no address.
+    // A post records a payment claim for that order only.
+    (
+        "shop",
+        "/orders/{token}",
+        Some("shop_payment_claim"),
+        cfg!(feature = "shop"),
+    ),
     // The licence list: reference data imported by the operator; no visitor input.
     ("licenses", "/licenses", None, cfg!(feature = "licenses")),
     // One licence by id; read-only, no form, nothing a visitor can write.
@@ -658,6 +785,24 @@ async fn module_public_pages_are_reviewed() {
 /// visitor. A new source fails `public_sources_are_reviewed` until it is
 /// added here with a reason.
 const REVIEWED_PUBLIC_SOURCES: &[(&str, &str, &str, &[&str], bool)] = &[
+    // Active services, bookable online or not (the section offers no booking):
+    // name, the owner's own words about it, duration and price text, then price
+    // and duration as text made from them. The online payment amount stays private.
+    // A service is the business's own offer; it holds nothing about a person.
+    (
+        "appointments",
+        "appointments.services",
+        "service",
+        &[
+            "name",
+            "description",
+            "duration_min",
+            "price_text",
+            "price",
+            "duration",
+        ],
+        cfg!(feature = "appointments"),
+    ),
     // Published products of published categories; the same fields /products shows,
     // then four made from them on the server (stage 5e): the page address, the
     // first photo's address, the Toman text of the price, the out-of-stock note.

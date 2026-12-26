@@ -1,0 +1,12 @@
+# Cargo settings for CI's test machines only; the workflow copies this file to
+# .cargo/config.toml. Two things made the tests slow there (2026-12-24): the
+# libraries were compiled without optimisation, and every test site waited for
+# the disk each time it saved. Our own code is still built as in development,
+# with its overflow checks and debug assertions.
+
+[profile.dev.package."*"]
+opt-level = 2
+
+# Test programs keep their temporary sites in memory.
+[target.'cfg(target_os = "linux")']
+runner = "env TMPDIR=/dev/shm"

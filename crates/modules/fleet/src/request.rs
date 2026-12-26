@@ -305,6 +305,7 @@ async fn start_job(
     req.state = to;
     req.job_id = Some(job_id.clone());
     req.failed_step = None;
+    req.failed_reason = None;
     let data = serde_json::to_value(&req).map_err(anyhow::Error::from)?;
     tx.update(ctx, SiteRequest::TYPE, id, data, version).await?;
     tx.commit().await?;
@@ -397,7 +398,7 @@ impl Command for StopWaiting {
         let (version, mut req) = load(&mut tx, &input.id).await?;
         let silent = matches!(
             req.state,
-            RequestState::Accepted | RequestState::Provisioning
+            RequestState::Accepted | RequestState::Provisioning | RequestState::Connecting
         ) && req.waiting.is_some()
             && req
                 .since
@@ -408,13 +409,26 @@ impl Command for StopWaiting {
             return Err(invalid(
                 "/id",
                 "state",
-                "only a build no host has answered about for an hour can be stopped",
+                "only work no host has answered about for an hour can be stopped",
             ));
         };
-        req.state = RequestState::Failed;
-        req.failed_step = Some(STOPPED.to_owned());
+        if req.state == RequestState::Connecting {
+            // A built site stays ready; whether it moved is not known.
+            if req.domain.is_some() && req.wanted_domain == req.domain {
+                req.domain_error = Some("redirect".to_owned());
+                req.certificate = Some("failed".to_owned());
+            } else {
+                req.domain_error = Some(STOPPED.to_owned());
+            }
+            req.state = RequestState::Ready;
+            req.wanted_domain = None;
+        } else {
+            req.state = RequestState::Failed;
+            req.failed_step = Some(STOPPED.to_owned());
+            req.failed_reason = None;
+            req.holds_name = true;
+        }
         req.waiting = None;
-        req.holds_name = true;
         let data = serde_json::to_value(&req).map_err(anyhow::Error::from)?;
         tx.update(ctx, SiteRequest::TYPE, &input.id, data, version)
             .await?;
@@ -508,5 +522,167 @@ impl Command for Resume {
             RequestState::Resuming,
         )
         .await
+    }
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct SetHostInput {
+    /// The site request's id.
+    pub id: String,
+    /// The business's own domain; none = back to `<site>.<zone>`.
+    #[serde(default)]
+    pub host: Option<String>,
+}
+
+/// `fleet.site.set_host`: give a built site the name it answers on. The
+/// follower looks at the DNS records before it asks the host, and the record's
+/// domain changes only when the host reports the job done.
+pub struct SetHost {
+    pub db: Db,
+}
+
+#[async_trait]
+impl Command for SetHost {
+    const NAME: &'static str = "fleet.site.set_host";
+    const DESCRIPTION: &'static str = "Connect a built site to the business's own domain, or (with no host) take it back to its <name>.<zone> address. The old address is served beside a new domain until its certificate is there, then redirects to it.";
+    const PERMISSION: &'static str = "fleet:lifecycle";
+    const AUTONOMY: Autonomy = Autonomy::Ask;
+    type Input = SetHostInput;
+    type Output = JobOutput;
+
+    async fn execute(&self, ctx: &Ctx, input: SetHostInput) -> Result<JobOutput, CommandError> {
+        let host = input
+            .host
+            .map(|h| h.trim().to_ascii_lowercase())
+            .filter(|h| !h.is_empty());
+        if let Some(h) = &host
+            && !karb_fleet_proto::valid_host(h)
+        {
+            return Err(invalid(
+                "/host",
+                "host",
+                "a domain name such as example.ir, without www or https://",
+            ));
+        }
+        let mut tx = self.db.write(Self::NAME).await?;
+        if let Some(h) = &host
+            && let Some(zone) = crate::demo::provision_zone(tx.conn()).await?
+            && (*h == zone || h.ends_with(&format!(".{zone}")))
+        {
+            return Err(invalid(
+                "/host",
+                "own_zone",
+                "this name is one of ours, not the business's own domain",
+            ));
+        }
+        let (version, mut req) = load(&mut tx, &input.id).await?;
+        if req.state == RequestState::Connecting
+            && req.wanted_domain == host
+            && let Some(job_id) = req.job_id.clone()
+        {
+            return Ok(JobOutput {
+                id: input.id,
+                job_id,
+            });
+        }
+        if req.state != RequestState::Ready {
+            return Err(invalid(
+                "/id",
+                "state",
+                "only a ready site's domain can be changed",
+            ));
+        }
+        // One domain at a time: a second one waits for the way back, so the
+        // first address handed out never stops redirecting.
+        match (&host, &req.domain) {
+            (Some(_), Some(_)) => {
+                return Err(invalid(
+                    "/host",
+                    "has_domain",
+                    "take the site back to its own address first",
+                ));
+            }
+            // After a failure the host may have moved even though the record
+            // has no domain: the way back is always open then.
+            (None, None) if req.domain_error.is_none() => {
+                return Err(invalid("/host", "no_domain", "the site has no domain"));
+            }
+            _ => {}
+        }
+        if let Some(h) = &host {
+            let others: i64 = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
+                "SELECT COUNT(*) FROM {TABLE}
+                 WHERE id != ?1 AND (json_extract(data, '$.domain') = ?2
+                                     OR json_extract(data, '$.wanted_domain') = ?2)"
+            )))
+            .bind(&input.id)
+            .bind(h)
+            .fetch_one(tx.conn())
+            .await
+            .map_err(anyhow::Error::from)?;
+            if others > 0 {
+                return Err(invalid("/host", "taken", "another site has this domain"));
+            }
+        }
+        let job_id = new_job_id(ctx)?;
+        req.state = RequestState::Connecting;
+        req.job_id = Some(job_id.clone());
+        req.wanted_domain = host;
+        req.domain_error = None;
+        req.waiting = None;
+        req.job_step = None;
+        req.since = Some(ctx.clock.now().to_rfc3339());
+        let data = serde_json::to_value(&req).map_err(anyhow::Error::from)?;
+        tx.update(ctx, SiteRequest::TYPE, &input.id, data, version)
+            .await?;
+        tx.commit().await?;
+        Ok(JobOutput {
+            id: input.id,
+            job_id,
+        })
+    }
+}
+
+#[derive(Debug, Serialize)]
+pub struct Checked {
+    pub id: String,
+}
+
+/// `fleet.site.check_certificate`: start counting again after the checks of a
+/// domain's certificate stopped.
+pub struct CheckCertificate {
+    pub db: Db,
+}
+
+#[async_trait]
+impl Command for CheckCertificate {
+    const NAME: &'static str = "fleet.site.check_certificate";
+    const DESCRIPTION: &'static str =
+        "Check a connected domain's certificate again after the checks stopped.";
+    const PERMISSION: &'static str = "fleet:lifecycle";
+    const AUTONOMY: Autonomy = Autonomy::Ask;
+    type Input = IdInput;
+    type Output = Checked;
+
+    async fn execute(&self, ctx: &Ctx, input: IdInput) -> Result<Checked, CommandError> {
+        let mut tx = self.db.write(Self::NAME).await?;
+        let (version, mut req) = load(&mut tx, &input.id).await?;
+        if req.domain.is_none() || req.certificate.as_deref() != Some("failed") {
+            return Err(invalid(
+                "/id",
+                "state",
+                "there is no stopped check to start",
+            ));
+        }
+        req.certificate = Some("waiting".to_owned());
+        req.domain_error = None;
+        req.certificate_tries = 0;
+        req.certificate_checked = None;
+        let data = serde_json::to_value(&req).map_err(anyhow::Error::from)?;
+        tx.update(ctx, SiteRequest::TYPE, &input.id, data, version)
+            .await?;
+        tx.commit().await?;
+        Ok(Checked { id: input.id })
     }
 }

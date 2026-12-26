@@ -346,13 +346,16 @@ const SWEEP_EVERY: Duration = Duration::from_secs(60 * 60);
 /// and retried at the next tick; a panic restarts it (H0-5).
 pub fn spawn_sweep(state: &AppState) {
     let (files, clock) = (state.files.clone(), state.clock.clone());
+    let maintenance = state.maintenance.clone();
     crate::supervise::supervise_on(&state.tasks, "storage-sweep", move || {
         let (files, clock) = (files.clone(), clock.clone());
+        let maintenance = maintenance.clone();
         async move {
             let mut tick = tokio::time::interval(SWEEP_EVERY);
             tick.set_missed_tick_behavior(MissedTickBehavior::Delay);
             loop {
                 tick.tick().await;
+                maintenance.open().await;
                 match files.storage.sweep(clock.clone()).await {
                     Ok(r) => tracing::info!(
                         expired = r.expired_files,

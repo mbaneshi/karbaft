@@ -6,12 +6,36 @@
 //! leaves this crate.
 
 use async_trait::async_trait;
-use karb_core::capability::{CapabilityError, SmsProvider};
+use karb_core::capability::{CapabilityError, Delivery, Report, SmsProvider};
 use reqwest::StatusCode;
 use serde_json::Value;
 use std::time::Duration;
 
 const DEFAULT_TIMEOUT: Duration = Duration::from_secs(10);
+/// Ids one `sms/status` call takes (error 414 past it).
+const STATUS_BATCH: usize = 500;
+
+/// Kavenegar's table 2 of message states. 6: the carrier failed; 11: not
+/// received, e.g. a phone that is off; 13: cancelled and refunded; 14: the
+/// recipient blocks such lines; 100: no longer known (older than 48 hours).
+/// Any other number is a message on its way.
+fn delivery(status: u64) -> Delivery {
+    match status {
+        10 => Delivery::Delivered,
+        6 | 11 | 13 | 14 => Delivery::Undelivered,
+        100 => Delivery::Unknown,
+        _ => Delivery::Awaiting,
+    }
+}
+
+/// The `messageid` of one entry of a reply, a number or a word.
+fn message_id(entry: &Value) -> Option<String> {
+    match &entry["messageid"] {
+        Value::Number(n) => Some(n.to_string()),
+        Value::String(s) if !s.is_empty() => Some(s.clone()),
+        _ => None,
+    }
+}
 
 pub struct Kavenegar {
     key: String,
@@ -96,7 +120,22 @@ impl Kavenegar {
         }
     }
 
+    /// Sends one message; the reply's first entry holds its id.
     async fn call(&self, method: &str, params: &[(&str, &str)]) -> Result<String, CapabilityError> {
+        self.entries(method, params)
+            .await?
+            .first()
+            .and_then(message_id)
+            .ok_or_else(|| {
+                CapabilityError::Other(anyhow::anyhow!("kavenegar: reply has no message id"))
+            })
+    }
+
+    async fn entries(
+        &self,
+        method: &str,
+        params: &[(&str, &str)],
+    ) -> Result<Vec<Value>, CapabilityError> {
         let form: String = url::form_urlencoded::Serializer::new(String::new())
             .extend_pairs(params)
             .finish();
@@ -120,17 +159,10 @@ impl Kavenegar {
             .map(|s| s as u16)
             .unwrap_or(http.as_u16());
         if status == 200 {
-            return body
+            return Ok(body
                 .as_ref()
-                .and_then(|b| b["entries"].as_array()?.first())
-                .and_then(|e| match &e["messageid"] {
-                    Value::Number(n) => Some(n.to_string()),
-                    Value::String(s) if !s.is_empty() => Some(s.clone()),
-                    _ => None,
-                })
-                .ok_or_else(|| {
-                    CapabilityError::Other(anyhow::anyhow!("kavenegar: reply has no message id"))
-                });
+                .and_then(|b| b["entries"].as_array().cloned())
+                .unwrap_or_default());
         }
         let note = body
             .as_ref()
@@ -200,5 +232,27 @@ impl SmsProvider for Kavenegar {
             )));
         }
         self.send_template(to, template, &[code]).await
+    }
+
+    fn report_batch(&self) -> usize {
+        STATUS_BATCH
+    }
+
+    async fn reports(&self, ids: &[String]) -> Result<Vec<Report>, CapabilityError> {
+        let list = ids.join(",");
+        let entries = self
+            .entries("sms/status.json", &[("messageid", &list)])
+            .await?;
+        Ok(entries
+            .iter()
+            .filter_map(|e| {
+                let status = e["status"].as_u64()?;
+                Some(Report {
+                    id: message_id(e)?,
+                    state: delivery(status),
+                    code: status.to_string(),
+                })
+            })
+            .collect())
     }
 }

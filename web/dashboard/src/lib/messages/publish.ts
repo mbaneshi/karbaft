@@ -1,5 +1,6 @@
 import { bilingual } from '$lib/i18n';
 import { PUBLISH as EN } from './en/publish';
+import { PUBLISH as PT } from './pt/publish';
 
 /** Copy for publishing from a record's header. */
 export const PUBLISH = bilingual({
@@ -13,4 +14,4 @@ export const PUBLISH = bilingual({
 	confirmTitle: 'از انتشار برداشته شود؟',
 	confirmText: 'بازدیدکنندگان دیگر آن را نمی‌بینند. متن و تنظیم‌ها پاک نمی‌شود.',
 	keep: 'منتشر بماند'
-} as const, EN);
+} as const, EN, PT);

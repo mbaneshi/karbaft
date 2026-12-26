@@ -5,12 +5,14 @@
 {%- set bp = "" if site.home|default("/") == "/" else site.home -%}
 {% include "shop/style.html" %}{% include "shop/page_style.html" %}
 <nav class="shop-crumbs" aria-label="{{ t("shop.path") }}"><a href="{{ (bp ~ "/products")|safe_url }}">{{ t("shop.products") }}</a>{% if data.current %} / <span aria-current="page">{{ data.current.name }}</span>{% endif %}</nav>
+{#- Nothing published at all: one sentence and a way to reach the business. -#}
+{%- set empty = not data.any %}
 <h1>{% if data.current %}{{ data.current.name }}{% else %}{{ t("shop.products") }}{% endif %}</h1>
-{% if data.categories %}<ul class="buttons plain-list shop-cats" aria-label="{{ t("shop.categories") }}">
+{% if data.categories and not empty %}<ul class="buttons plain-list shop-cats" aria-label="{{ t("shop.categories") }}">
 <li><a class="btn btn-quiet" href="{{ (bp ~ "/products")|safe_url }}"{% if not data.current %} aria-current="page"{% endif %}>{{ t("shop.all") }}</a></li>
 {% for c in data.categories %}<li><a class="btn btn-quiet" href="{{ (bp ~ "/products?category=" ~ c.slug)|safe_url }}"{% if data.current and data.current.slug == c.slug %} aria-current="page"{% endif %}>{{ c.name }}</a></li>
 {% endfor %}</ul>{% endif %}
-{% if data.products or data.filtered %}<form class="shop-find" method="get" action="{{ (bp ~ "/products")|safe_url }}" role="search" aria-label="{{ t("shop.find") }}">
+{% if not empty and (data.products or data.filtered) %}<form class="shop-find" method="get" action="{{ (bp ~ "/products")|safe_url }}" role="search" aria-label="{{ t("shop.find") }}">
 {% if data.current %}<input type="hidden" name="category" value="{{ data.current.slug }}">{% endif %}
 <label class="shop-find-q">{{ t("shop.search") }}<input type="search" name="q" value="{{ data.filter.q }}" maxlength="100" placeholder="{{ t("shop.search_hint") }}"></label>
 <label>{{ t("shop.sort") }}<select name="sort">{% for s in data.sorts %}<option value="{{ s }}"{% if s == data.filter.sort %} selected{% endif %}>{{ t("shop.sort." ~ s) }}</option>{% endfor %}</select></label>
@@ -22,10 +24,13 @@
 <label class="shop-find-check"><input type="checkbox" name="stock" value="1"{% if data.filter.stock %} checked{% endif %}>{{ t("shop.only_in") }}</label>
 </div></details>
 </form>{% endif %}
-{% if not data.products %}<p class="notice" role="note">{{ icon("info") }}<span>{% if data.filtered %}{{ t("shop.no_match") }}{% else %}{{ t("shop.none") }}{% endif %}</span></p>
+{% if empty %}<p class="notice" role="note">{{ icon("info") }}<span>{{ t("shop.empty") }}</span></p>
+{% if business %}<p class="shop-more"><a class="btn" href="{{ business|safe_url }}">{{ t("shop.call") }}</a></p>{% endif %}
+{% elif not data.products %}<p class="notice" role="note">{{ icon("info") }}<span>{% if data.filtered %}{{ t("shop.no_match") }}{% else %}{{ t("shop.none") }}{% endif %}</span></p>
 {% if data.filtered %}<p class="shop-more"><a class="btn btn-quiet" href="{{ (bp ~ "/products" ~ ("?category=" ~ data.current.slug if data.current else ""))|safe_url }}">{{ t("shop.clear") }}</a></p>{% endif %}
 {% else %}<p class="muted note shop-count">{{ data.total|fa_digits }} {{ t("shop.count") }}{% if data.filtered %} · <a href="{{ (bp ~ "/products" ~ ("?category=" ~ data.current.slug if data.current else ""))|safe_url }}">{{ t("shop.clear") }}</a>{% endif %}</p>
 {% set items = data.products %}{% set hl = 2 %}{% include "shop/card.html" %}
 {% if data.more %}<p class="shop-more"><a class="btn btn-quiet" href="{{ (bp ~ "/products?" ~ data.more)|safe_url }}">{{ t("shop.more") }}</a></p>{% endif %}
 {% endif %}
 {% endblock %}
+{% block main %}{{ super() }}{% if data.ordering %}{%- set bp = "" if site.home|default("/") == "/" else site.home -%}{% include "shop/tray.html" %}{% endif %}{% endblock %}

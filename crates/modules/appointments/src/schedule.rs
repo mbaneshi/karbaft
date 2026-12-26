@@ -63,8 +63,8 @@ fn hold_at(data: &Value) -> Option<DateTime<Utc>> {
 
 /// When the booking is to be reminded: the local day before its date at the
 /// reminder hour, in its location's timezone. None when it gets no reminder
-/// (not booked or confirmed, already reminded, reminder off) or when its own
-/// local day has begun: `run_due` never reminded a same-day booking.
+/// (not booked or confirmed, already reminded, no number, reminder off) or when
+/// its own local day has begun: `run_due` never reminded a same-day booking.
 pub(crate) async fn reminder_at(
     conn: &mut SqliteConnection,
     data: &Value,
@@ -74,6 +74,7 @@ pub(crate) async fn reminder_at(
         .as_str()
         .is_some_and(|s| REMINDED.contains(&s))
         || !data["reminded_at"].is_null()
+        || data["mobile"].as_str().is_none_or(str::is_empty)
     {
         return None;
     }

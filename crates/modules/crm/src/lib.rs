@@ -10,7 +10,7 @@
 
 use karb_core::sdk::{
     Autonomy, Command, CommandError, Ctx, Db, Entity, FieldErrors, JobDecl, Lane, Module,
-    ModuleBuilder, SqliteConnection, Value, anyhow, async_trait, json, sqlx,
+    ModuleBuilder, SqliteConnection, Value, anyhow, async_trait, json, sqlx, zone_in,
 };
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -179,7 +179,7 @@ impl Entity for Business {
 /// A person at a business. Name, phone and email are personal data.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[schemars(extend(
-    "x-order" = ["business", "name", "role", "phone", "bale_id", "email", "how_obtained", "consent_note", "do_not_contact"],
+    "x-order" = ["business", "name", "role", "phone", "bale_id", "email", "how_obtained", "consent_note", "do_not_contact", "offers_ok"],
     "x-icon" = "users",
     "x-section" = "audience",
     "x-description" = "آدم‌های هر کسب‌وکار؛ موبایل و ایمیل دادهٔ شخصی‌اند و در فهرست‌ها پوشیده می‌مانند."
@@ -222,6 +222,10 @@ pub struct Contact {
     #[serde(default)]
     #[schemars(extend("x-label" = "تماس نگیرید", "x-hint" = "روشن: هیچ پیام ارسالی برای این شخص تأیید نمی‌شود."))]
     pub do_not_contact: bool,
+    /// Agreed to get offers: advertising goes only to such a person.
+    #[serde(default)]
+    #[schemars(extend("x-label" = "موافق دریافت تبلیغ", "x-hint" = "فقط وقتی خودش گفته پیام تبلیغاتی می‌خواهد."))]
+    pub offers_ok: bool,
 }
 
 /// A contact is kept while anything about its business moves: erased when
@@ -249,8 +253,13 @@ impl Entity for Contact {
     const RETENTION_DAYS: Option<u32> = Some(CONTACT_RETENTION_DAYS);
     const RETENTION_WHERE: Option<&'static str> = Some(CONTACT_RETENTION_WHERE);
     /// Name, phone, Bale id, email and the consent note are personal: masked.
-    const AUDIT_VALUES: &'static [&'static str] =
-        &["business", "role", "how_obtained", "do_not_contact"];
+    const AUDIT_VALUES: &'static [&'static str] = &[
+        "business",
+        "role",
+        "how_obtained",
+        "do_not_contact",
+        "offers_ok",
+    ];
 
     async fn on_created(
         tx: &mut SqliteConnection,
@@ -418,7 +427,7 @@ pub struct Opportunity {
     #[serde(default)]
     /// Whole rials (ADR 0003); the board shows toman. Was `estimated_value_toman`
     /// until 2026-12-14, renamed while no stored opportunity had a value.
-    #[schemars(range(min = 0), extend("x-label" = "ارزش تخمینی (ریال)"))]
+    #[schemars(range(min = 0), extend("x-label" = "ارزش تخمینی", "x-money" = true))]
     pub estimated_value_rial: Option<i64>,
     #[serde(default)]
     #[schemars(extend("x-label" = "اولویت"))]
@@ -497,7 +506,7 @@ pub struct Opportunity {
     #[serde(default)]
     #[schemars(
         range(min = 0),
-        extend("x-label" = "ارزش قرارداد (ریال)")
+        extend("x-label" = "ارزش قرارداد", "x-money" = true)
     )]
     pub won_value_rial: Option<i64>,
     /// Set by the pulse in the same transaction as the referral draft; never edited by hand.
@@ -511,6 +520,8 @@ impl Entity for Opportunity {
     const LABEL: &'static str = "فرصت فروش";
     const LABEL_PLURAL: &'static str = "فرصت‌های فروش";
     const TITLE_FIELD: &'static str = "title";
+    /// A deal with a recorded payment, voided or not, is kept.
+    const HELD_BY: &'static [(&'static str, &'static str)] = &[("crm_payment", "opportunity_id")];
     const AUDIT_VALUES: &'static [&'static str] = &[
         "next_step",
         "next_step_reason",
@@ -924,14 +935,15 @@ pub struct OutreachSettings {
     #[serde(default = "default_quiet_to")]
     #[schemars(range(min = 0, max = 23), extend("x-label" = "پایان ساعت سکوت"))]
     pub quiet_to_hour: u8,
-    #[serde(default = "default_timezone")]
-    #[schemars(length(min = 1, max = 64), extend("x-label" = "منطقهٔ زمانی", "x-widget" = "text", "x-hint" = "مثلاً Asia/Tehran"))]
+    /// Empty: the site's own zone; [`load_settings`] fills it in.
+    #[serde(default)]
+    #[schemars(length(max = 64), extend("x-label" = "منطقهٔ زمانی", "x-widget" = "text", "x-hint" = "مثلاً Asia/Tehran؛ خالی: منطقهٔ زمانی سایت"))]
     pub timezone: String,
     #[serde(default = "default_recontact_days")]
     #[schemars(range(min = 0, max = 365), extend("x-label" = "فاصلهٔ تماس مجدد (روز)"))]
     pub recontact_days: u32,
     #[serde(default)]
-    #[schemars(length(max = 300), extend("x-label" = "نشانی پایهٔ سایت", "x-widget" = "text", "x-hint" = "مثلاً https://karbaft.ir؛ خالی: پیام دارای پیوند تأیید نمی‌شود."))]
+    #[schemars(length(max = 300), extend("x-label" = "نشانی پایهٔ سایت", "x-widget" = "text", "x-hint" = "مثلاً https://example.ir؛ خالی: پیام دارای پیوند تأیید نمی‌شود."))]
     pub link_base: String,
     #[serde(default)]
     #[schemars(extend("x-label" = "ضربان پیگیری", "x-hint" = "روشن: پیگیری‌ها خودکار پیش‌نویس می‌شوند؛ چیزی بدون تأیید شما فرستاده نمی‌شود."))]
@@ -978,9 +990,6 @@ fn default_quiet_from() -> u8 {
 fn default_quiet_to() -> u8 {
     9
 }
-fn default_timezone() -> String {
-    "Asia/Tehran".to_owned()
-}
 fn default_recontact_days() -> u32 {
     14
 }
@@ -994,7 +1003,7 @@ impl Default for OutreachSettings {
             daily_cap: default_daily_cap(),
             quiet_from_hour: default_quiet_from(),
             quiet_to_hour: default_quiet_to(),
-            timezone: default_timezone(),
+            timezone: String::new(),
             recontact_days: default_recontact_days(),
             link_base: String::new(),
             pulse_enabled: false,
@@ -1036,6 +1045,7 @@ impl Entity for OutreachSettings {
     fn check(data: &Value) -> Vec<(String, String)> {
         let mut out = vec![];
         if let Some(tz) = data["timezone"].as_str()
+            && !tz.is_empty()
             && tz.parse::<chrono_tz::Tz>().is_err()
         {
             out.push(("/timezone".to_owned(), "timezone".to_owned()));
@@ -1089,10 +1099,10 @@ impl Entity for OutreachSettings {
     }
 }
 
-/// The settings row, or the defaults while none has been saved. Read it in
-/// the same transaction as the decision it governs.
-pub async fn load_settings(
-    conn: &mut karb_core::sdk::sqlx::SqliteConnection,
+/// The settings row as saved, or the defaults while none has been: an empty
+/// time zone stays empty. Only for writing the row back.
+pub(crate) async fn stored_settings(
+    conn: &mut SqliteConnection,
 ) -> Result<OutreachSettings, CommandError> {
     let row: Option<(String,)> =
         sqlx::query_as("SELECT data FROM crm_crm_outreach_settings LIMIT 1")
@@ -1103,6 +1113,17 @@ pub async fn load_settings(
         Some((d,)) => Ok(serde_json::from_str(&d).map_err(anyhow::Error::from)?),
         None => Ok(OutreachSettings::default()),
     }
+}
+
+/// The settings in force: [`stored_settings`] with the site's time zone where
+/// the row has none. Read it in the same transaction as the decision it
+/// governs.
+pub async fn load_settings(conn: &mut SqliteConnection) -> Result<OutreachSettings, CommandError> {
+    let mut settings = stored_settings(conn).await?;
+    if settings.timezone.is_empty() {
+        settings.timezone = zone_in(conn).await?.name().to_owned();
+    }
+    Ok(settings)
 }
 
 /// A demo address a visitor may be sent to: `https://`, a host with at least
@@ -1405,6 +1426,7 @@ impl Module for Crm {
         m.setup(assess::SETUP);
         m.setup(payments::SETUP);
         offer::register(m);
+        notice::register(m);
         m.setup(said_no::SETUP);
         m.command_with(|db| said_no::ClosedBusinesses { db });
         m.command_with(|db| assess::SetNextStep { db });
@@ -1452,12 +1474,15 @@ impl Module for Crm {
 mod assess;
 mod channel;
 pub mod direct;
-mod first_contact;
+pub mod first_contact;
 mod guard;
 mod history;
 mod inbox;
+pub mod notice;
+mod nudge;
 mod offer;
 mod payments;
+pub use nudge::{NUDGE_TEXT, Nudge, nudge_target};
 pub use offer::{MAX_VALID_DAYS, OfferReply};
 mod prospect;
 mod said_no;

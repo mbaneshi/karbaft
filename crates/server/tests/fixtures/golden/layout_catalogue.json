@@ -53,7 +53,7 @@
   {
     "definition": {
       "accepts": "page",
-      "description": "A container: its blocks in equal columns (columns 1 to 6, may change by screen), or in two unequal columns from the tablet screen up (tracks start_wide or end_wide; not with columns). One column on phones unless columns says otherwise.",
+      "description": "A container: its blocks in equal columns (columns 1 to 6, may change by screen), or in two unequal columns from the tablet screen up (tracks start_wide or end_wide; not with columns). One column on phones unless columns says otherwise. flow (normal or reverse, may change by screen) puts its blocks in the reverse order on the screens named: one picture can stand above the words on a phone and beside them on a tablet.",
       "fixtures": [
         {}
       ],
@@ -75,7 +75,8 @@
         "columns",
         "tracks",
         "gap",
-        "align"
+        "align",
+        "flow"
       ],
       "type": "grid",
       "variants": [
@@ -120,6 +121,14 @@
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "additionalProperties": false,
         "properties": {
+          "dots": {
+            "description": "Dots under the row, one for each tile; on by default in the `slider`\nvariant, off in the plain row. They need a browser that draws them.",
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "x-label": "نقطه‌های پایین ردیف"
+          },
           "edge": {
             "description": "Where a rail's scrolling area ends.",
             "enum": [
@@ -152,7 +161,8 @@
         "type": "object",
         "x-order": [
           "label",
-          "edge"
+          "edge",
+          "dots"
         ]
       },
       "slots": [],
@@ -164,10 +174,16 @@
       "type": "rail",
       "variants": [
         {
-          "description": "A row scrolled sideways.",
+          "description": "A row scrolled sideways, several tiles in view.",
           "hint": "یک ردیف کشیدنی.",
           "id": "default",
-          "label": "معمولی"
+          "label": "ردیف"
+        },
+        {
+          "description": "One slide in view at a time, snapping, with dots under it (`dots` is a setting). Where the browser draws arrows they sit over the slide's two sides; where it does not, about 8% of the next slide shows. Each slide is any block, usually a box with a backdrop picture, a scrim and text over it, or a surface. Nothing moves by itself; `columns` is ignored.",
+          "hint": "یک اسلاید در هر نما، با نقطه‌ها.",
+          "id": "slider",
+          "label": "اسلایدر"
         }
       ],
       "version": 1
@@ -187,6 +203,11 @@
       {
         "deprecated": false,
         "id": "default",
+        "template": "blocks/rail.html"
+      },
+      {
+        "deprecated": false,
+        "id": "slider",
         "template": "blocks/rail.html"
       }
     ],
@@ -276,6 +297,248 @@
         "deprecated": false,
         "id": "banner",
         "template": "blocks/box.html"
+      }
+    ],
+    "version": 1
+  },
+  {
+    "definition": {
+      "accepts": "page",
+      "description": "A device drawn around its children, as a picture of a site: a browser window (a top bar with an address line) or a phone. Its content is shown and never used: nothing inside can be clicked, focused or submitted, and the whole frame is one image named by `label`. Put one image (a screenshot) in it, or a small tree of box, heading, paragraph and grid. Its size comes from its column; `align` places a phone at the start, the middle or the end.",
+      "fixtures": [
+        {
+          "address": "shoma.example.ir",
+          "label": "نمونهٔ سایت یک مطب دندان‌پزشکی"
+        }
+      ],
+      "group": "layout",
+      "hint": "تصویری از یک سایت، در قاب مرورگر یا گوشی.",
+      "icon": "device-mobile",
+      "kind": "block",
+      "label": "قاب دستگاه",
+      "region": "page",
+      "schema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "additionalProperties": false,
+        "description": "A device drawn around its children: a picture of a site.",
+        "properties": {
+          "address": {
+            "description": "The browser's address line, drawn left to right; a phone has none.",
+            "maxLength": 60,
+            "type": [
+              "string",
+              "null"
+            ],
+            "x-label": "نشانی در نوار مرورگر"
+          },
+          "chip": {
+            "description": "On a stage that lets the visitor choose: this frame's short chip.",
+            "maxLength": 24,
+            "minLength": 1,
+            "type": [
+              "string",
+              "null"
+            ],
+            "x-label": "برچسب دکمهٔ انتخاب",
+            "x-translatable": true
+          },
+          "label": {
+            "description": "What the picture shows: the frame's accessible name.",
+            "maxLength": 160,
+            "minLength": 1,
+            "type": "string",
+            "x-label": "این تصویر چه چیزی را نشان می‌دهد",
+            "x-translatable": true
+          },
+          "note": {
+            "description": "On a stage that lets the visitor choose: one sentence shown with this frame.",
+            "maxLength": 140,
+            "minLength": 1,
+            "type": [
+              "string",
+              "null"
+            ],
+            "x-label": "یک جمله برای همین قاب",
+            "x-translatable": true
+          },
+          "tone": {
+            "description": "On a stage that lets the visitor choose: one of the site's tones, the\ncolour of this frame's chip, sentence and ground.",
+            "pattern": "^tone-[1-6]$",
+            "type": [
+              "string",
+              "null"
+            ],
+            "x-label": "رنگ این قاب"
+          }
+        },
+        "required": [
+          "label"
+        ],
+        "title": "FrameProps",
+        "type": "object",
+        "x-order": [
+          "label",
+          "address",
+          "chip",
+          "note",
+          "tone"
+        ]
+      },
+      "slots": [],
+      "style": [
+        "align"
+      ],
+      "type": "frame",
+      "variants": [
+        {
+          "description": "A browser window: a top bar with three dots and an address line.",
+          "hint": "پنجرهٔ مرورگر با نوار نشانی.",
+          "id": "browser",
+          "label": "مرورگر"
+        },
+        {
+          "description": "A phone: a rounded body with a notch, one fixed width, never wider than its column.",
+          "hint": "یک گوشی با بدنهٔ گرد.",
+          "id": "phone",
+          "label": "گوشی"
+        }
+      ],
+      "version": 1
+    },
+    "fixture": {
+      "address": "shoma.example.ir",
+      "label": "نمونهٔ سایت یک مطب دندان‌پزشکی"
+    },
+    "slot": "page",
+    "translatable": {
+      "lists": [],
+      "props": [
+        "label",
+        "chip",
+        "note"
+      ]
+    },
+    "type": "frame",
+    "variants": [
+      {
+        "deprecated": false,
+        "id": "browser",
+        "template": "blocks/frame.html"
+      },
+      {
+        "deprecated": false,
+        "id": "phone",
+        "template": "blocks/frame.html"
+      }
+    ],
+    "version": 1
+  },
+  {
+    "definition": {
+      "accepts": "page",
+      "description": "Three or five `frame` blocks (a picture of a site each) stood on one stage as a fan: the middle one in front and upright, the others leaning outward, dropped a little and behind it, by their distance to the middle. The lean, drop, depth and the one entrance are the platform's, never page values. Only `frame` children are drawn, at most five; with an even count the middle is the later of the two central ones. A labelled group (each frame keeps its own label); below the tablet screen a snapping row of the frames, the middle one drawn first: a frame holds nothing one can tab to (its content is inert), so the drawing order never changes the tab order. Use three or five.",
+      "fixtures": [
+        {
+          "arrange": "fan",
+          "label": "پنج سایت نمونه، هر کدام با رنگ خودش"
+        }
+      ],
+      "group": "layout",
+      "hint": "سه یا پنج قاب گوشی روی یک صحنه، میانی در جلو.",
+      "icon": "device-mobile",
+      "kind": "block",
+      "label": "صحنه",
+      "region": "page",
+      "schema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "additionalProperties": false,
+        "description": "Several device frames stood on one stage, the middle one in front.",
+        "properties": {
+          "arrange": {
+            "default": "fan",
+            "description": "How the frames stand: only `fan` for now.",
+            "enum": [
+              "fan"
+            ],
+            "type": "string",
+            "x-label": "چیدمان",
+            "x-labels": [
+              "پنکه‌ای: میانی جلو، بقیه کج و عقب‌تر"
+            ]
+          },
+          "choose": {
+            "description": "Let the visitor choose which frame stands in front: a real radio group of\nthe frames' chips; the sentence and the colour follow the choice. No script.",
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "x-label": "انتخاب قاب توسط بازدیدکننده"
+          },
+          "ground": {
+            "description": "What stands behind the frames: `stripes`, hard-edged skewed bands, one for\neach frame in its tone (the site's own colours); with `choose` the chosen\nframe's band is the strong one.",
+            "enum": [
+              "stripes",
+              null
+            ],
+            "type": [
+              "string",
+              "null"
+            ],
+            "x-label": "زمینهٔ پشت قاب‌ها",
+            "x-labels": [
+              "نوارهای رنگی کج"
+            ]
+          },
+          "label": {
+            "description": "What the whole stage shows: its one accessible name.",
+            "maxLength": 160,
+            "minLength": 1,
+            "type": "string",
+            "x-label": "این صحنه چه چیزی را نشان می‌دهد",
+            "x-translatable": true
+          }
+        },
+        "required": [
+          "label"
+        ],
+        "title": "StageProps",
+        "type": "object",
+        "x-order": [
+          "label",
+          "arrange",
+          "choose",
+          "ground"
+        ]
+      },
+      "slots": [],
+      "type": "stage",
+      "variants": [
+        {
+          "description": "Device frames stood on one stage, the middle one in front.",
+          "hint": "چند قاب گوشی روی یک صحنه.",
+          "id": "default",
+          "label": "معمولی"
+        }
+      ],
+      "version": 1
+    },
+    "fixture": {
+      "arrange": "fan",
+      "label": "پنج سایت نمونه، هر کدام با رنگ خودش"
+    },
+    "slot": "page",
+    "translatable": {
+      "lists": [],
+      "props": [
+        "label"
+      ]
+    },
+    "type": "stage",
+    "variants": [
+      {
+        "deprecated": false,
+        "id": "default",
+        "template": "blocks/stage.html"
       }
     ],
     "version": 1
@@ -386,7 +649,7 @@
   },
   {
     "definition": {
-      "description": "One button that links somewhere: a label, a link and its kind (primary or quiet).",
+      "description": "One button that links somewhere: a label, a link and its kind: primary (the accent colour), brand (the site's primary colour) or quiet.",
       "fixtures": [
         {
           "href": "/work",
@@ -414,13 +677,15 @@
             "description": "How a button looks.",
             "enum": [
               "primary",
+              "brand",
               "quiet"
             ],
             "type": "string",
             "x-label": "نمای دکمه",
             "x-labels": [
               "پررنگ",
-              "کم‌رنگ"
+              "رنگ اصلی سایت",
+              "آرام"
             ]
           },
           "label": {
@@ -519,6 +784,146 @@
         "deprecated": false,
         "id": "default",
         "template": "blocks/divider.html"
+      }
+    ],
+    "version": 1
+  },
+  {
+    "definition": {
+      "description": "One small drawing from the shared icon set, named by `name`; it takes the size and colour of the text around it; style `size` draws it larger. `label` is its accessible name; leave it out when the icon only decorates.",
+      "fixtures": [
+        {
+          "label": "انجام شد",
+          "name": "check"
+        }
+      ],
+      "group": "layout",
+      "hint": "یک نشانهٔ کوچک از مجموعهٔ نشانه‌های سایت.",
+      "icon": "image",
+      "kind": "block",
+      "label": "نشانه",
+      "region": "page",
+      "schema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "additionalProperties": false,
+        "description": "One drawing from the shared set, by name. It takes the size and colour\nof the text around it.",
+        "properties": {
+          "label": {
+            "description": "What a screen reader says for it; without one the icon is decoration.",
+            "maxLength": 80,
+            "minLength": 1,
+            "type": [
+              "string",
+              "null"
+            ],
+            "x-label": "نام نشانه برای صفحه‌خوان",
+            "x-translatable": true
+          },
+          "name": {
+            "enum": [
+              "address-book",
+              "alert",
+              "arrow-down",
+              "arrow-forward",
+              "arrow-up",
+              "article",
+              "assistant",
+              "bell",
+              "brain",
+              "calendar",
+              "chart",
+              "chat",
+              "chat-text",
+              "check",
+              "chevron-down",
+              "chevron-end",
+              "chevron-start",
+              "clock",
+              "close",
+              "columns",
+              "copy",
+              "database",
+              "device-mobile",
+              "empty",
+              "envelope",
+              "file",
+              "folder",
+              "globe",
+              "identification-badge",
+              "image",
+              "images",
+              "info",
+              "list-checks",
+              "logout",
+              "map-pin",
+              "megaphone",
+              "menu",
+              "meter",
+              "moon",
+              "outbox",
+              "palette",
+              "pencil",
+              "phone",
+              "plus",
+              "power",
+              "question",
+              "quotes",
+              "search",
+              "settings",
+              "squares",
+              "sun",
+              "table",
+              "trash",
+              "user",
+              "users",
+              "wallet"
+            ],
+            "type": "string",
+            "x-label": "نشانه"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "title": "IconProps",
+        "type": "object",
+        "x-order": [
+          "name",
+          "label"
+        ]
+      },
+      "slots": [],
+      "style": [
+        "size"
+      ],
+      "type": "icon",
+      "variants": [
+        {
+          "description": "An icon from the shared set.",
+          "hint": "یک نشانه.",
+          "id": "default",
+          "label": "معمولی"
+        }
+      ],
+      "version": 1
+    },
+    "fixture": {
+      "label": "انجام شد",
+      "name": "check"
+    },
+    "slot": "page",
+    "translatable": {
+      "lists": [],
+      "props": [
+        "label"
+      ]
+    },
+    "type": "icon",
+    "variants": [
+      {
+        "deprecated": false,
+        "id": "default",
+        "template": "blocks/icon.html"
       }
     ],
     "version": 1
@@ -654,6 +1059,156 @@
         "deprecated": false,
         "id": "default",
         "template": "blocks/drawing.html"
+      }
+    ],
+    "version": 1
+  },
+  {
+    "definition": {
+      "description": "Two to six numbered steps (`items`, each a `title` and an optional `text`) that light one after another as the visitor scrolls down: a numbered badge and a line to the next step. Four or fewer stand in a row on a wide screen; more, and a phone, stand in a column. Where the browser cannot follow the scroll, with reduced motion and in print, every step is lit. Nothing moves by itself.",
+      "fixtures": [
+        {
+          "items": [
+            {
+              "text": "نیازتان را می‌شنویم.",
+              "title": "گفت‌وگو"
+            },
+            {
+              "text": "نمونهٔ سایت را می‌سازیم.",
+              "title": "طراحی"
+            },
+            {
+              "title": "راه‌اندازی"
+            }
+          ],
+          "label": "از اول تا تحویل"
+        }
+      ],
+      "group": "layout",
+      "hint": "دو تا شش گام شماره‌دار که با پایین رفتن صفحه یکی‌یکی روشن می‌شوند.",
+      "icon": "list-numbers",
+      "kind": "block",
+      "label": "گام‌ها",
+      "region": "page",
+      "schema": {
+        "$defs": {
+          "StepItem": {
+            "additionalProperties": false,
+            "description": "One step of a `steps` block.",
+            "properties": {
+              "text": {
+                "maxLength": 200,
+                "minLength": 1,
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "x-label": "توضیح",
+                "x-translatable": true,
+                "x-widget": "textarea"
+              },
+              "title": {
+                "maxLength": 60,
+                "minLength": 1,
+                "type": "string",
+                "x-label": "عنوان گام",
+                "x-translatable": true
+              }
+            },
+            "required": [
+              "title"
+            ],
+            "type": "object",
+            "x-order": [
+              "title",
+              "text"
+            ]
+          }
+        },
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "additionalProperties": false,
+        "description": "Numbered steps that light as the visitor scrolls.",
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/$defs/StepItem"
+            },
+            "maxItems": 6,
+            "minItems": 2,
+            "type": "array",
+            "x-label": "گام‌ها"
+          },
+          "label": {
+            "description": "The list's accessible name; leave it out when a heading above says it.",
+            "maxLength": 160,
+            "minLength": 1,
+            "type": [
+              "string",
+              "null"
+            ],
+            "x-label": "نام فهرست برای نابینایان",
+            "x-translatable": true
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "title": "StepsProps",
+        "type": "object",
+        "x-order": [
+          "label",
+          "items"
+        ]
+      },
+      "slots": [],
+      "type": "steps",
+      "variants": [
+        {
+          "description": "Numbered steps that light as you scroll.",
+          "hint": "گام‌های شماره‌دار.",
+          "id": "default",
+          "label": "معمولی"
+        }
+      ],
+      "version": 1
+    },
+    "fixture": {
+      "items": [
+        {
+          "text": "نیازتان را می‌شنویم.",
+          "title": "گفت‌وگو"
+        },
+        {
+          "text": "نمونهٔ سایت را می‌سازیم.",
+          "title": "طراحی"
+        },
+        {
+          "title": "راه‌اندازی"
+        }
+      ],
+      "label": "از اول تا تحویل"
+    },
+    "slot": "page",
+    "translatable": {
+      "lists": [
+        [
+          "items",
+          [
+            "title",
+            "text"
+          ]
+        ]
+      ],
+      "props": [
+        "label"
+      ]
+    },
+    "type": "steps",
+    "variants": [
+      {
+        "deprecated": false,
+        "id": "default",
+        "template": "blocks/steps.html"
       }
     ],
     "version": 1

@@ -1,5 +1,6 @@
 import { bilingual } from '$lib/i18n';
 import { EN as EN_SHELL } from './en/shell';
+import { PT as PT_SHELL } from './pt/shell';
 
 /** Copy for the dashboard frame (menu, account actions). */
 export const SHELL = bilingual({
@@ -25,4 +26,4 @@ export const SHELL = bilingual({
 		control: 'کارگاه کاربافت',
 		system: 'تنظیمات و ابزار'
 	}
-} as const, EN_SHELL);
+} as const, EN_SHELL, PT_SHELL);

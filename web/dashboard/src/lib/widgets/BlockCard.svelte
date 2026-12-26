@@ -1,7 +1,9 @@
 <script lang="ts">
+	import { untrack } from 'svelte';
 	import Button from '$lib/components/Button.svelte';
 	import { faDigits } from '$lib/components/digits';
 	import { fieldMessage } from '$lib/messages';
+	import { backdropStyle } from './backdrop';
 	import { UI } from '$lib/messages/ui';
 	import { under } from '$lib/pointers';
 	import SchemaForm from '$lib/SchemaForm.svelte';
@@ -103,6 +105,17 @@
 		if (Object.keys(style).length) block.style = style;
 		else delete block.style;
 	}
+	// A picture put behind a box: the inverse surface and a scrim are set here, so the page is valid.
+	let styleRev = $state(0);
+	$effect(() => {
+		const patch = backdropStyle(block.type, block.props, block.style);
+		const keys = Object.keys(patch);
+		if (!keys.length) return;
+		untrack(() => {
+			for (const k of keys) blockWrite(k, patch[k]);
+			styleRev += 1;
+		});
+	});
 	function bindWrite(bind: Record<string, unknown> | undefined) {
 		if (bind) block.bind = bind;
 		else delete block.bind;
@@ -187,63 +200,24 @@
 		cx.journal?.record({ op: 'pin', id: block.id, version: 1 });
 	}
 	let confirmDetach = $state(false);
+	/** The card's own state, so a change to the block never shuts the fold again. */
+	let more = $state(false);
+	$effect(() => {
+		if (blockError('variant')) more = true;
+	});
 	async function detach() {
 		confirmDetach = false;
 		await cx.actions?.detach(block.id);
 	}
 </script>
 
-<div class="block" role="group" aria-label={def?.label ?? block.type}>
+<div class="block" class:box={container} data-block={block.id} role="group" aria-label={def?.label ?? block.type}>
 	<div class="head">
 		<h3>{title}</h3>
-		<div class="tools">
-			{#if cx.builder}
-				<label class="pick"><input type="checkbox" checked={selected} onchange={(e) => onselect(e.currentTarget.checked)} />{UI.select}</label>
-			{/if}
-			<button type="button" class="grip" aria-label={UI.drag} title={UI.drag} onpointerdown={ondrag}>⠿</button>
-			<Button variant="quiet" icon="arrow-up" aria-label={UI.moveUp} title={UI.moveUp} onclick={() => onmove(-1)} disabled={first} />
-			<Button variant="quiet" icon="arrow-down" aria-label={UI.moveDown} title={UI.moveDown} onclick={() => onmove(1)} disabled={last} />
-			{#if oninto}<Button variant="quiet" onclick={oninto}>{UI.intoAbove}</Button>{/if}
-			{#if onout}<Button variant="quiet" onclick={onout}>{UI.outOf}</Button>{/if}
-			{#if container}<Button variant="quiet" onclick={onunwrap}>{UI.unwrap}</Button>{/if}
-			{#if piece && cx.actions}<Button variant="quiet" onclick={() => (confirmDetach = true)}>{UI.detach}</Button>{/if}
-			<Button variant="quiet" icon="trash" onclick={onremove}>{UI.removeBlock}</Button>
-		</div>
 	</div>
 	{#each [blockError('type'), blockError('id'), blockError('variant')] as msg}
 		{#if msg}<p class="error" role="alert">{msg}</p>{/if}
 	{/each}
-	{#if def && (def.variants?.length ?? 0) > 1}
-		<fieldset class="choice">
-			<legend>{UI.blockVariant}</legend>
-			<div class="layouts">
-				{#each def.variants ?? [] as v (v.id)}
-					<label class="layout">
-						<input
-							type="radio"
-							name="{prefix}-variant"
-							value={v.id}
-							checked={(block.variant ?? def.variants?.[0]?.id) === v.id}
-							onchange={() => setVariant(def, v.id)}
-						/>
-						<span class="layout-text">
-							<span class="layout-name">{v.label}</span>
-							{#if v.hint}<span class="layout-hint">{v.hint}</span>{/if}
-						</span>
-					</label>
-				{/each}
-			</div>
-			<LessonHint id="ladder" />
-		</fieldset>
-	{/if}
-	{#if twin?.version !== undefined}
-		<div class="newer" role="group" aria-label={UI.toTwin}>
-			<span>{UI.toTwinHint}</span>
-			<Button onclick={() => toTwin(twin!.version!)}>{UI.toTwin}</Button>
-		</div>
-	{:else if twinned}
-		<div class="newer"><Button onclick={toTemplate}>{UI.toTemplate}</Button></div>
-	{/if}
 	{#if newer !== undefined}
 		<div class="newer" role="group" aria-label={UI.newerVersion}>
 			<span>{UI.newerVersion} ({UI.versionWord} {faDigits(newer)})</span>
@@ -255,31 +229,13 @@
 	{#if adopted}
 		<ChangesetCard changeset={adopted} ondecided={(s) => s === 'approved' && void cx.actions?.reload()} />
 	{/if}
-	{#if def}
+	{#if def && !container}
 		<SchemaForm bare idPrefix="{prefix}-" schema={def.schema} bind:value={block.props} errorCodes={under(cx.errorCodes, `${ptr}/props`)} />
 	{/if}
 	{#if block.type === 'box' && block.props.backdrop}
 		<p class="note">{UI.backdropNote}</p>
 	{/if}
 	{#if unread}<p class="note">{UI.unreadStyle}</p>{/if}
-	{#if styleSchema}
-		<StyleFields
-			idPrefix="{prefix}-style-"
-			label={container ? UI.containerStyle : UI.blockStyle}
-			schema={styleSchema}
-			read={(k) => block.style?.[k]}
-			write={(k, v) => blockWrite(k, v)}
-		/>
-	{/if}
-	{#if motionSchema}
-		<StyleFields
-			idPrefix="{prefix}-motion-"
-			label={UI.blockMotion}
-			schema={motionSchema}
-			read={(k) => block.style?.[k]}
-			write={(k, v) => blockWrite(k, v)}
-		/>
-	{/if}
 	{#if sourceOf(def)}
 		<BindFields idPrefix="{prefix}-bind-" source={sourceOf(def)!} read={() => block.bind} write={(b) => bindWrite(b)} />
 	{/if}
@@ -321,6 +277,77 @@
 			<BlockPicker groups={cx.grouped} where={title} label={UI.addInContainer} onpick={addInside} />
 		</div>
 	{/if}
+	<!-- A block with an error in its looks opens this by itself. -->
+	<details class="more" bind:open={more}>
+		<summary>{container ? UI.containerMore : UI.blockMore}</summary>
+		<div class="tools">
+			{#if cx.builder}
+				<label class="pick"><input type="checkbox" checked={selected} onchange={(e) => onselect(e.currentTarget.checked)} />{UI.select}</label>
+			{/if}
+			<button type="button" class="grip" aria-label={UI.drag} title={UI.drag} onpointerdown={ondrag}>⠿</button>
+			<Button variant="quiet" icon="arrow-up" aria-label={UI.moveUp} title={UI.moveUp} onclick={() => onmove(-1)} disabled={first} />
+			<Button variant="quiet" icon="arrow-down" aria-label={UI.moveDown} title={UI.moveDown} onclick={() => onmove(1)} disabled={last} />
+			{#if oninto}<Button variant="quiet" onclick={oninto}>{UI.intoAbove}</Button>{/if}
+			{#if onout}<Button variant="quiet" onclick={onout}>{UI.outOf}</Button>{/if}
+			{#if container}<Button variant="quiet" onclick={onunwrap}>{UI.unwrap}</Button>{/if}
+			{#if piece && cx.actions}<Button variant="quiet" onclick={() => (confirmDetach = true)}>{UI.detach}</Button>{/if}
+			<Button variant="quiet" icon="trash" onclick={onremove}>{UI.removeBlock}</Button>
+		</div>
+	{#if def && (def.variants?.length ?? 0) > 1}
+		<fieldset class="choice">
+			<legend>{UI.blockVariant}</legend>
+			<div class="layouts">
+				{#each def.variants ?? [] as v (v.id)}
+					<label class="layout">
+						<input
+							type="radio"
+							name="{prefix}-variant"
+							value={v.id}
+							checked={(block.variant ?? def.variants?.[0]?.id) === v.id}
+							onchange={() => setVariant(def, v.id)}
+						/>
+						<span class="layout-text">
+							<span class="layout-name">{v.label}</span>
+							{#if v.hint}<span class="layout-hint">{v.hint}</span>{/if}
+						</span>
+					</label>
+				{/each}
+			</div>
+			<LessonHint id="ladder" />
+		</fieldset>
+	{/if}
+	{#if def && container}
+		<SchemaForm bare idPrefix="{prefix}-" schema={def.schema} bind:value={block.props} errorCodes={under(cx.errorCodes, `${ptr}/props`)} />
+	{/if}
+	{#if styleSchema}
+		{#key styleRev}
+			<StyleFields
+				idPrefix="{prefix}-style-"
+				label={container ? UI.containerStyle : UI.blockStyle}
+				schema={styleSchema}
+				read={(k) => block.style?.[k]}
+				write={(k, v) => blockWrite(k, v)}
+			/>
+		{/key}
+	{/if}
+	{#if motionSchema}
+		<StyleFields
+			idPrefix="{prefix}-motion-"
+			label={UI.blockMotion}
+			schema={motionSchema}
+			read={(k) => block.style?.[k]}
+			write={(k, v) => blockWrite(k, v)}
+		/>
+	{/if}
+	{#if twin?.version !== undefined}
+		<div class="newer" role="group" aria-label={UI.toTwin}>
+			<span>{UI.toTwinHint}</span>
+			<Button onclick={() => toTwin(twin!.version!)}>{UI.toTwin}</Button>
+		</div>
+	{:else if twinned}
+		<div class="newer"><Button onclick={toTemplate}>{UI.toTemplate}</Button></div>
+	{/if}
+	</details>
 </div>
 
 <style>
@@ -345,6 +372,28 @@
 	h3 {
 		margin: 0;
 		font-size: var(--font-size-md);
+	}
+	.block {
+		scroll-margin-block-start: 5rem;
+	}
+	/* On a phone a box draws no frame of its own: three boxes deep left a field a few letters wide. */
+	@media (max-width: 40rem) {
+		.block.box {
+			padding: 0;
+			border: 0;
+			background: none;
+		}
+		.block.box > .inside {
+			padding-inline-start: 0;
+			border-inline-start: 0;
+		}
+	}
+	.more > summary {
+		min-block-size: var(--size-touch);
+		padding-block: 0.6rem;
+		font-size: var(--font-size-sm);
+		font-weight: 600;
+		cursor: pointer;
 	}
 	.tools {
 		display: flex;

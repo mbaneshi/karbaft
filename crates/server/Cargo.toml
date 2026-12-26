@@ -12,13 +12,13 @@ name = "karb"
 path = "src/main.rs"
 
 [features]
-default = ["leads", "appointments", "shop", "licenses", "journeys", "redirects", "seo", "aliases", "studio"]
+default = ["leads", "appointments", "shop", "licenses", "journeys", "redirects", "seo", "aliases", "studio", "work"]
 # The leads module (visitor intake of personal data). Off for builds that
 # must carry no lead surface. Production ships every default feature since
 # 2026-12-22 (the founder's decision); before that, `leads` only.
 leads = ["karb-modules/leads"]
 # Slot booking for clinics; holds visitor names and mobiles.
-appointments = ["karb-modules/appointments"]
+appointments = ["karb-modules/appointments", "dep:karb-module-appointments"]
 # The shop module (catalogue, purchase requests from visitors). Off unless a store's build asks for it.
 shop = ["karb-modules/shop"]
 # The licences module: a public reference catalogue of licence types, no visitor input.
@@ -31,9 +31,12 @@ studio = ["karb-modules/studio", "dep:karb-module-studio", "dep:image"]
 cad = ["karb-modules/cad"]
 # Publishing posts to the business's own channels, by hand (#388). Off unless a build asks for it.
 content = ["karb-modules/content"]
+# Rent and the shared charge of a building (#993). Not default.
+charges = ["karb-modules/charges"]
 # Old addresses answer 301 or 410 (NC-14): a site moved from another stack keeps its links.
 redirects = ["karb-modules/redirects"]
 aliases = ["karb-modules/aliases"]
+work = ["karb-modules/work"]
 # Titles, descriptions, canonical, Open Graph and JSON-LD per address (NC-15).
 seo = ["karb-modules/seo"]
 # The MCP door: outside agents reach the site at `/v1/mcp` with an access key (#459). Off unless a build asks for it.
@@ -49,8 +52,11 @@ chrono = { version = "0.4.45", default-features = false, features = ["clock"] }
 chrono-tz = "0.10.4"
 clap = { version = "4.6.10", features = ["derive"] }
 karb-core = { path = "../core" }
+karb-docs = { path = "../docs" }
 karb-engine = { path = "../engine" }
 karb-fleet-proto = { path = "../fleet-proto" }
+karb-module-appointments = { path = "../modules/appointments", optional = true }
+karb-module-crm = { path = "../modules/crm" }
 karb-module-fleet = { path = "../modules/fleet" }
 karb-modules = { path = "../modules/all", default-features = false }
 karb-module-studio = { path = "../modules/studio", optional = true }
@@ -61,6 +67,8 @@ karb-provider-s3 = { path = "../providers/s3" }
 karb-provider-smsgate = { path = "../providers/smsgate" }
 karb-provider-openai-compat = { path = "../providers/openai_compat" }
 karb-provider-zarinpal = { path = "../providers/zarinpal" }
+karb-provider-ifthenpay = { path = "../providers/ifthenpay" }
+karb-provider-stripe = { path = "../providers/stripe" }
 karb-provider-zibal = { path = "../providers/zibal" }
 futures-util = { version = "0.3.34", default-features = false }
 hmac = "0.13.0"
@@ -86,9 +94,11 @@ tracing-subscriber = { version = "0.3.23", features = ["env-filter"] }
 [dev-dependencies]
 karb-agent = { path = "../agent" }
 karb-contract = { path = "../contract" }
+lopdf = "0.42.0"
 ring = "0.17.14"
 assert_cmd = "2.2.2"
 http-body-util = "0.1.3"
 image = { version = "0.25.10", default-features = false, features = ["png"] }
 tokio = { version = "1.54.1", features = ["test-util"] }
 tower = { version = "0.5.3", features = ["util"] }
+zip = { version = "9.10.1", default-features = false, features = ["deflate"] }

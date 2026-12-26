@@ -22,6 +22,12 @@
             "null"
           ]
         },
+        "council_number": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
         "hours": {
           "type": [
             "string",
@@ -63,12 +69,21 @@
     },
     "Lang": {
       "description": "A language a site can publish in (ADR 0028). A closed list: each carries\nits own save rule, and adding one is a code change.",
-      "enum": [
-        "fa",
-        "ar",
-        "en"
-      ],
-      "type": "string"
+      "oneOf": [
+        {
+          "enum": [
+            "fa",
+            "ar",
+            "en"
+          ],
+          "type": "string"
+        },
+        {
+          "const": "pt",
+          "description": "European Portuguese.",
+          "type": "string"
+        }
+      ]
     },
     "Languages": {
       "additionalProperties": false,

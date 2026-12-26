@@ -13,7 +13,7 @@
     "accent": "#FFC4A3",
     "look": "nature",
     "type_pair": "estedad",
-    "roundness": "round",
+    "roundness": "soft",
     "density": "comfortable",
     "motion": "expressive",
     "derivation_version": 1,
@@ -69,7 +69,8 @@
     "name": "سالن زیبایی نمونه",
     "tagline": "{{tagline|نوبت آنلاین، همان ساعتی که می‌خواهید}}",
     "primary_color": "#7A2E58",
-    "show_tagline": true
+    "show_tagline": true,
+    "logo_file": "media/mark.png"
   },
   "phone": {
     "fold_menu": true
@@ -77,23 +78,23 @@
   "chrome": {
     "menu": [
       {
-        "label": "رنگ",
-        "href": "/#hair"
+        "label": "خانه",
+        "href": "/"
+      },
+      {
+        "label": "نوبت آنلاین",
+        "href": "/nobat"
       },
       {
         "label": "خدمات",
-        "href": "/#hair"
+        "href": "/services"
       },
       {
-        "label": "فضای سالن",
-        "href": "/#place"
-      },
-      {
-        "label": "نشانی و ساعت",
-        "href": "/#where"
+        "label": "تماس",
+        "href": "/contact"
       }
     ],
-    "header_cta_label": "نوبت بگیرید",
+    "header_cta_label": "نوبت آنلاین بگیرید",
     "header_cta_href": "/#book",
     "header_variant": "bar",
     "footer_variant": "simple",
@@ -107,319 +108,13 @@
       "doc": {
         "sections": [
           {
-            "blocks": [
-              {
-                "id": "t124",
-                "type": "stack",
-                "props": {},
-                "style": {
-                  "align": "start",
-                  "gap": "s"
-                },
-                "children": [
-                  {
-                    "id": "t119",
-                    "type": "heading",
-                    "props": {
-                      "text": "رنگِ خودت، حالِ خودت",
-                      "level": 1
-                    }
-                  },
-                  {
-                    "id": "t120",
-                    "type": "paragraph",
-                    "props": {
-                      "text": "سالن زیبایی بانوان در شهر شما: مو، ناخن، پوست و ابرو"
-                    },
-                    "variant": "lead"
-                  },
-                  {
-                    "id": "t123",
-                    "type": "stack",
-                    "props": {},
-                    "style": {
-                      "direction": "row",
-                      "gap": "s",
-                      "align": "center"
-                    },
-                    "children": [
-                      {
-                        "id": "t121",
-                        "type": "button",
-                        "props": {
-                          "label": "نوبت آنلاین",
-                          "href": "#book",
-                          "kind": "primary"
-                        }
-                      },
-                      {
-                        "id": "t122",
-                        "type": "paragraph",
-                        "props": {
-                          "text": "تلفن (نمونه): ۰۹۷۰۰۰۰۰۱۲۰"
-                        }
-                      }
-                    ]
-                  }
-                ]
-              },
-              {
-                "id": "t125",
-                "type": "gallery",
-                "props": {
-                  "items": [
-                    {
-                      "image_src": "media/w0.jpg",
-                      "image_alt": "رنگ و هایلایت",
-                      "caption": "رنگ و هایلایت"
-                    },
-                    {
-                      "image_src": "media/w1.jpg",
-                      "image_alt": "ناخن",
-                      "caption": "ناخن"
-                    },
-                    {
-                      "image_src": "media/w2.jpg",
-                      "image_alt": "ابزار کار",
-                      "caption": "ابزار کار"
-                    },
-                    {
-                      "image_src": "media/w4.jpg",
-                      "image_alt": "نمونهٔ رنگ",
-                      "caption": "نمونهٔ رنگ"
-                    },
-                    {
-                      "image_src": "media/w5.jpg",
-                      "image_alt": "فضای سالن",
-                      "caption": "فضای سالن"
-                    }
-                  ]
-                },
-                "style": {
-                  "enter": "rise",
-                  "hide_from": "tablet"
-                },
-                "variant": "scroll"
-              },
-              {
-                "id": "t135",
-                "type": "grid",
-                "props": {},
-                "style": {
-                  "columns": {
-                    "base": "1",
-                    "tablet": "3"
-                  },
-                  "gap": "m",
-                  "hide_below": "tablet",
-                  "enter": "rise"
-                },
-                "children": [
-                  {
-                    "id": "t128",
-                    "type": "stack",
-                    "props": {},
-                    "style": {
-                      "gap": "2xs",
-                      "align": "start"
-                    },
-                    "children": [
-                      {
-                        "id": "t126",
-                        "type": "image",
-                        "props": {
-                          "image_src": "media/w0.jpg",
-                          "image_alt": "رنگ و هایلایت"
-                        },
-                        "variant": "contained"
-                      },
-                      {
-                        "id": "t127",
-                        "type": "paragraph",
-                        "props": {
-                          "text": "رنگ و هایلایت"
-                        },
-                        "variant": "muted"
-                      }
-                    ]
-                  },
-                  {
-                    "id": "t131",
-                    "type": "stack",
-                    "props": {},
-                    "style": {
-                      "gap": "2xs",
-                      "align": "start"
-                    },
-                    "children": [
-                      {
-                        "id": "t129",
-                        "type": "image",
-                        "props": {
-                          "image_src": "media/w1.jpg",
-                          "image_alt": "ناخن"
-                        },
-                        "variant": "contained"
-                      },
-                      {
-                        "id": "t130",
-                        "type": "paragraph",
-                        "props": {
-                          "text": "ناخن"
-                        },
-                        "variant": "muted"
-                      }
-                    ]
-                  },
-                  {
-                    "id": "t134",
-                    "type": "stack",
-                    "props": {},
-                    "style": {
-                      "gap": "2xs",
-                      "align": "start"
-                    },
-                    "children": [
-                      {
-                        "id": "t132",
-                        "type": "image",
-                        "props": {
-                          "image_src": "media/w2.jpg",
-                          "image_alt": "ابزار کار"
-                        },
-                        "variant": "contained"
-                      },
-                      {
-                        "id": "t133",
-                        "type": "paragraph",
-                        "props": {
-                          "text": "ابزار کار"
-                        },
-                        "variant": "muted"
-                      }
-                    ]
-                  }
-                ]
-              },
-              {
-                "id": "t139",
-                "type": "stack",
-                "props": {},
-                "style": {
-                  "align": "start",
-                  "gap": "2xs"
-                },
-                "children": [
-                  {
-                    "id": "t136",
-                    "type": "paragraph",
-                    "props": {
-                      "text": "شنبه تا پنجشنبه، ۱۰ تا ۲۰"
-                    },
-                    "variant": "strong"
-                  },
-                  {
-                    "id": "t137",
-                    "type": "paragraph",
-                    "props": {
-                      "text": "شهر شما، خیابان نمونه، پلاک نمونه"
-                    }
-                  },
-                  {
-                    "id": "t138",
-                    "type": "paragraph",
-                    "props": {
-                      "text": "سایت نمونه است: نام، شماره و نشانی ساختگی‌اند."
-                    },
-                    "variant": "muted"
-                  }
-                ]
-              }
-            ],
+            "id": "opening",
             "band": "brand",
-            "width": "full"
-          },
-          {
+            "width": "full",
+            "spacing": "tight",
             "blocks": [
               {
-                "id": "t140",
-                "type": "image_text",
-                "props": {
-                  "title": "مو",
-                  "markdown": "پیش از شروع دربارهٔ مدل و رنگ حرف می‌زنیم.\n\n- **کوتاهی**: کوتاهی و حالت‌دهی با مشاورهٔ مدل\n- **رنگ**: رنگ کامل یا ریشه\n- **هایلایت و بالیاژ**: روشن کردن بخشی از مو",
-                  "image_src": "media/hair.jpg",
-                  "image_alt": "نقاشی دسته‌های رنگ مو"
-                },
-                "variant": "image-end"
-              }
-            ],
-            "band": "brand",
-            "anchor": "hair"
-          },
-          {
-            "blocks": [
-              {
-                "id": "t141",
-                "type": "image_text",
-                "props": {
-                  "title": "ناخن",
-                  "markdown": "کاشت ژل یا پودر، و ترمیم.\n\nبادامی، گرد، مربعی",
-                  "image_src": "media/nails.jpg",
-                  "image_alt": "نقاشی پنج ناخن رنگی"
-                },
-                "variant": "image-start"
-              }
-            ],
-            "band": "muted"
-          },
-          {
-            "blocks": [
-              {
-                "id": "skin-stack",
-                "type": "stack",
-                "props": {},
-                "style": {
-                  "gap": "s",
-                  "align": "start"
-                },
-                "children": [
-                  {
-                    "id": "skin-h",
-                    "type": "heading",
-                    "props": {
-                      "text": "پوست و ابرو",
-                      "level": 2
-                    }
-                  },
-                  {
-                    "id": "skin-intro",
-                    "type": "paragraph",
-                    "props": {
-                      "text": "آرام و بی‌عجله، با مشورت پیش از شروع."
-                    }
-                  },
-                  {
-                    "id": "skin-clean",
-                    "type": "paragraph",
-                    "props": {
-                      "text": "پاکسازی پوست: پاکسازی و ماسک متناسب با پوست"
-                    }
-                  },
-                  {
-                    "id": "skin-brow",
-                    "type": "paragraph",
-                    "props": {
-                      "text": "اصلاح و لیفت ابرو: اصلاح، رنگ و لیفت"
-                    }
-                  }
-                ]
-              }
-            ]
-          },
-          {
-            "blocks": [
-              {
-                "id": "t146",
+                "id": "open-grid",
                 "type": "grid",
                 "props": {},
                 "style": {
@@ -427,34 +122,317 @@
                     "base": "1",
                     "tablet": "2"
                   },
-                  "gap": "m",
-                  "align": "center"
+                  "gap": "0",
+                  "flow": {
+                    "base": "reverse",
+                    "tablet": "normal"
+                  }
                 },
                 "children": [
                   {
-                    "id": "t143",
-                    "type": "heading",
-                    "props": {
-                      "text": "جای نشستن تو",
-                      "level": 2
-                    }
+                    "id": "open-words",
+                    "type": "box",
+                    "props": {},
+                    "style": {
+                      "pad": "l",
+                      "align": "start",
+                      "justify": "center"
+                    },
+                    "children": [
+                      {
+                        "id": "open-stack",
+                        "type": "stack",
+                        "props": {},
+                        "style": {
+                          "gap": "s",
+                          "align": "start"
+                        },
+                        "children": [
+                          {
+                            "id": "open-h",
+                            "type": "heading",
+                            "props": {
+                              "text": "{{tagline|رنگِ خودتان، حالِ خودتان}}",
+                              "level": 1
+                            },
+                            "style": {
+                              "size": "2xl"
+                            }
+                          },
+                          {
+                            "id": "open-p",
+                            "type": "paragraph",
+                            "props": {
+                              "text": "{{business_name|سالن زیبایی نمونه}} · مو، ناخن، پوست و ابرو در {{city|شهر شما}}"
+                            },
+                            "style": {
+                              "size": "lg"
+                            }
+                          },
+                          {
+                            "id": "open-btns",
+                            "type": "stack",
+                            "props": {},
+                            "style": {
+                              "direction": "row",
+                              "gap": "s",
+                              "align": "center"
+                            },
+                            "children": [
+                              {
+                                "id": "open-b1",
+                                "type": "button",
+                                "props": {
+                                  "label": "نوبت آنلاین",
+                                  "href": "#book",
+                                  "kind": "primary"
+                                }
+                              },
+                              {
+                                "id": "open-b2",
+                                "type": "button",
+                                "props": {
+                                  "label": "تماس",
+                                  "href": "tel:{{mobile_tel|+989000000000}}",
+                                  "kind": "quiet"
+                                }
+                              }
+                            ]
+                          },
+                          {
+                            "id": "open-facts",
+                            "type": "facts",
+                            "variant": "line",
+                            "props": {
+                              "items": [
+                                {
+                                  "term": "نوبت",
+                                  "value": "آنلاین"
+                                },
+                                {
+                                  "term": "مشاوره",
+                                  "value": "پیش از کار"
+                                },
+                                {
+                                  "term": "قیمت",
+                                  "value": "روشن، پیش از شروع"
+                                },
+                                {
+                                  "term": "شهر",
+                                  "value": "{{city|شهر شما}}"
+                                }
+                              ]
+                            }
+                          }
+                        ]
+                      }
+                    ]
                   },
                   {
-                    "id": "t144",
+                    "id": "open-art",
                     "type": "image",
                     "props": {
-                      "image_src": "media/seat.jpg",
-                      "image_alt": "نقاشی گوشه‌ای از سالن"
+                      "image_src": "media/hair.jpg",
+                      "image_alt": "نقاشی رشته‌های رنگ مو"
                     },
                     "variant": "contained"
                   }
                 ]
               }
-            ],
-            "anchor": "place"
+            ]
+          },
+          {
+            "spacing": "loose",
+            "width": "full",
+            "blocks": [
+              {
+                "id": "works-h",
+                "type": "heading",
+                "props": {
+                  "text": "کارهای ما",
+                  "level": 2
+                }
+              },
+              {
+                "id": "works",
+                "type": "rail",
+                "variant": "slider",
+                "props": {
+                  "label": "چهار کار سالن"
+                },
+                "children": [
+                  {
+                    "id": "w1",
+                    "type": "image",
+                    "props": {
+                      "image_src": "media/nails.jpg",
+                      "image_alt": "نقاشی ناخن‌های لاک‌زده",
+                      "caption": "ناخن"
+                    }
+                  },
+                  {
+                    "id": "w2",
+                    "type": "image",
+                    "props": {
+                      "image_src": "media/w2.jpg",
+                      "image_alt": "نقاشی قیچی و برس رنگ",
+                      "caption": "ابزار کار"
+                    }
+                  },
+                  {
+                    "id": "w3",
+                    "type": "image",
+                    "props": {
+                      "image_src": "media/seat.jpg",
+                      "image_alt": "نقاشی آینه و صندلی سالن",
+                      "caption": "فضای سالن"
+                    }
+                  },
+                  {
+                    "id": "w4",
+                    "type": "image",
+                    "props": {
+                      "image_src": "media/polish.webp",
+                      "image_alt": "نقاشی سه شیشهٔ لاک",
+                      "caption": "لاک"
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "spacing": "loose",
+            "blocks": [
+              {
+                "id": "price-list",
+                "type": "services",
+                "variant": "list",
+                "props": {
+                  "title": "خدمات",
+                  "items": [
+                    {
+                      "name": "کوتاهی مو",
+                      "description": "کوتاهی و حالت‌دهی با مشاورهٔ مدل.",
+                      "price": "۳۵۰ هزار تومان"
+                    },
+                    {
+                      "name": "رنگ مو",
+                      "description": "رنگ کامل یا ریشه.",
+                      "price": "از ۱٫۲ میلیون تومان"
+                    },
+                    {
+                      "name": "هایلایت و بالیاژ",
+                      "description": "روشن کردن بخشی از مو با تکنیک دلخواه.",
+                      "price": "از ۲٫۵ میلیون تومان"
+                    },
+                    {
+                      "name": "کاشت و ترمیم ناخن",
+                      "description": "کاشت ژل یا پودر و ترمیم.",
+                      "price": "از ۸۰۰ هزار تومان"
+                    },
+                    {
+                      "name": "اصلاح و لیفت ابرو",
+                      "description": "اصلاح، رنگ و لیفت ابرو.",
+                      "price": "از ۴۰۰ هزار تومان"
+                    },
+                    {
+                      "name": "پاکسازی پوست",
+                      "description": "پاکسازی عمیق و ماسک متناسب با پوست.",
+                      "price": "از ۹۰۰ هزار تومان"
+                    }
+                  ],
+                  "note": "قیمت‌ها نمونه‌اند؛ سالن واقعی قیمت خودش را می‌نویسد."
+                }
+              },
+              {
+                "id": "price-more",
+                "type": "button",
+                "props": {
+                  "label": "همهٔ خدمات",
+                  "href": "/services",
+                  "kind": "quiet"
+                }
+              }
+            ]
+          },
+          {
+            "spacing": "loose",
+            "blocks": [
+              {
+                "id": "steps-h",
+                "type": "heading",
+                "props": {
+                  "text": "نوبت شما در سه گام",
+                  "level": 2
+                }
+              },
+              {
+                "id": "steps",
+                "type": "steps",
+                "props": {
+                  "label": "سه گام نوبت",
+                  "items": [
+                    {
+                      "title": "خدمت و همکار را انتخاب کنید",
+                      "text": "در صفحهٔ «نوبت آنلاین» خدمت، همکار و ساعت خالی را ببینید."
+                    },
+                    {
+                      "title": "مشاورهٔ پیش از کار",
+                      "text": "پیش از شروع، مدل، رنگ و قیمت دقیق را با هم مرور می‌کنیم."
+                    },
+                    {
+                      "title": "مراقبت پس از کار",
+                      "text": "می‌گوییم در خانه چه کنید تا نتیجه بیشتر بماند."
+                    }
+                  ]
+                }
+              }
+            ]
           },
           {
             "blocks": [
+              {
+                "id": "faq",
+                "type": "faq",
+                "props": {
+                  "title": "پرسش‌های متداول",
+                  "items": [
+                    {
+                      "question": "نوبت آنلاین چطور است؟",
+                      "answer": "خدمت و همکار و زمان را انتخاب کنید؛ نوبت همان لحظه ثبت می‌شود."
+                    },
+                    {
+                      "question": "برای رنگ مو باید تست بدهم؟",
+                      "answer": "دربارهٔ تست حساسیت، چند روز پیش از نوبت بپرسید."
+                    },
+                    {
+                      "question": "قیمت‌ها قطعی است؟",
+                      "answer": "قیمت به طول و حجم مو بستگی دارد."
+                    },
+                    {
+                      "question": "اگر نتوانم بیایم چه کنم؟",
+                      "answer": "تا چند ساعت پیش از نوبت تماس بگیرید یا پیام بدهید تا زمان به نفر بعد برسد."
+                    },
+                    {
+                      "question": "برای عروس و مراسم هم نوبت می‌دهید؟",
+                      "answer": "بله؛ برای مراسم از چند هفته پیش فرم را پر کنید تا روز و همکار را با هم هماهنگ کنیم."
+                    }
+                  ]
+                }
+              }
+            ]
+          },
+          {
+            "blocks": [
+              {
+                "id": "sample-book",
+                "type": "paragraph",
+                "props": {
+                  "text": "این سایت نمونه است؛ نوبت واقعی ثبت نمی‌شود."
+                },
+                "variant": "muted"
+              },
               {
                 "id": "book-form",
                 "type": "booking",
@@ -574,6 +552,14 @@
         "sections": [
           {
             "blocks": [
+              {
+                "id": "sample-book-page",
+                "type": "paragraph",
+                "props": {
+                  "text": "این سایت نمونه است؛ نوبت واقعی ثبت نمی‌شود."
+                },
+                "variant": "muted"
+              },
               {
                 "id": "nobat",
                 "type": "booking",
@@ -836,7 +822,7 @@
                   "title": "تماس با سالن",
                   "buttons": [
                     {
-                      "label": "تماس",
+                      "label": "انتخاب وقت",
                       "kind": "call",
                       "href": "#book"
                     },

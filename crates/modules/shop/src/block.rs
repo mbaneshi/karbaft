@@ -4,8 +4,9 @@
 
 use crate::catalogue::{CatalogueInput, load_catalogue};
 use karb_core::sdk::{
-    BlockData, BlockDef, BlockRead, Layout, ModuleBlock, PageFuture, Read, Slot, SourceDecl,
-    SourceQuery, Value, Variant, json,
+    BlockData, BlockDef, BlockRead, Currency, Lang, Layout, ModuleBlock, Money, PageError,
+    PageFuture, Read, Slot, SourceDecl, SourceQuery, Value, Variant, currency_in, display_money,
+    json, toman,
 };
 use schemars::JsonSchema;
 use serde::Deserialize;
@@ -30,6 +31,13 @@ struct Props {
     #[serde(default)]
     #[schemars(length(max = 120), extend("x-label" = "عنوان بالای فهرست"))]
     title: Option<String>,
+    /// The label of a button under the grid to the full list (the block's
+    /// category, when it has one). Drawn only when there is something to
+    /// show. Read by the template.
+    #[allow(dead_code)]
+    #[serde(default)]
+    #[schemars(length(max = 60), extend("x-label" = "دکمهٔ فهرست کامل", "x-hint" = "خالی یعنی بدون دکمه."))]
+    more_label: Option<String>,
 }
 
 const VARIANTS: &[Variant] = &[
@@ -83,12 +91,14 @@ fn products<'a>(read: &'a mut Read, q: &'a SourceQuery) -> PageFuture<'a> {
             ..CatalogueInput::default()
         };
         let data = load_catalogue(read.conn(), &input).await?;
+        let currency = currency_in(read.conn()).await.map_err(PageError::Failed)?;
+        let lang = q.lang.unwrap_or(Lang::Fa);
         let prefix = q.lang.map_or(String::new(), |l| format!("/{}", l.as_str()));
         let items = data["products"]
             .as_array()
             .into_iter()
             .flatten()
-            .map(|p| with_ready_fields(p.clone(), &prefix))
+            .map(|p| with_ready_fields(p.clone(), &prefix, (currency, lang)))
             .collect();
         Ok(Value::Array(items))
     })
@@ -96,10 +106,10 @@ fn products<'a>(read: &'a mut Read, q: &'a SourceQuery) -> PageFuture<'a> {
 
 /// A product with the values a repeated card shows as they are: `href`
 /// (its page, under the language prefix), `image` (its first photo at card
-/// width; absent without one), `price` (Toman text; absent when the price
-/// is 0) and `stock_note` («ناموجود»; absent when in stock). An absent
+/// width; absent without one), `price` (the price as text: Toman on a rial
+/// site; absent when the price is 0) and `stock_note` («ناموجود»; absent when in stock). An absent
 /// field leaves the node that shows it out of the card.
-fn with_ready_fields(mut p: Value, prefix: &str) -> Value {
+fn with_ready_fields(mut p: Value, prefix: &str, (currency, lang): (Currency, Lang)) -> Value {
     let slug = p["slug"].as_str().unwrap_or_default().to_owned();
     p["href"] = json!(format!("{prefix}/products/{slug}"));
     if let Some(photo) = p["photo"].as_str().filter(|s| !s.is_empty()) {
@@ -107,26 +117,17 @@ fn with_ready_fields(mut p: Value, prefix: &str) -> Value {
     }
     let rial = p["price_rial"].as_i64().unwrap_or(0);
     if rial > 0 {
-        p["price"] = json!(toman(rial));
+        // A rial site keeps its Toman text as it always was; any other
+        // currency is written in the page's language.
+        p["price"] = match currency {
+            Currency::IRR => json!(toman(rial)),
+            other => json!(display_money(Money::new(rial, other), lang)),
+        };
     }
     if p["in_stock"] == json!(false) {
         p["stock_note"] = json!("ناموجود");
     }
     p
-}
-
-/// Whole rials as Toman text with Persian digits and «٬» every three
-/// digits: what the server's `toman` filter writes.
-fn toman(rial: i64) -> String {
-    let digits = (rial / 10).to_string();
-    let mut out = String::new();
-    for (i, c) in digits.chars().enumerate() {
-        if i > 0 && (digits.len() - i).is_multiple_of(3) {
-            out.push('٬');
-        }
-        out.push(c);
-    }
-    format!("{} تومان", karb_core::sdk::jalali::persian_digits(&out))
 }
 
 /// `shop.products`: the public read the product section shows.
@@ -190,6 +191,7 @@ mod ready_field_tests {
         let p = with_ready_fields(
             json!({"slug": "a", "price_rial": 0, "in_stock": true, "photo": null}),
             "",
+            (Currency::IRR, Lang::Fa),
         );
         assert_eq!(p["href"], "/products/a");
         for k in ["image", "price", "stock_note"] {

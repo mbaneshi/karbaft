@@ -20,7 +20,7 @@
  * its blocks reads for itself through `apiReads`.
  */
 import type { ViewNode } from '$lib/api/views';
-import { LOCALE } from '$lib/i18n';
+import { LATIN } from '$lib/i18n';
 import bazdidOverview from './bazdid-overview.json';
 import daftarTable from './daftar-table.json';
 import bazdidOverviewEn from './en/bazdid-overview.json';
@@ -55,9 +55,9 @@ const document = (file: unknown) => file as ScreenDocument;
 
 /** Each screen's document, in the language of this page load (the English twin where one exists). */
 export const SCREENS: Record<ScreenName, ScreenDocument> = {
-	'bazdid-overview': document(LOCALE === 'en' ? bazdidOverviewEn : bazdidOverview),
+	'bazdid-overview': document(LATIN ? bazdidOverviewEn : bazdidOverview),
 	'daftar-table': document(daftarTable),
-	'operator-home': document(LOCALE === 'en' ? operatorHomeEn : operatorHome)
+	'operator-home': document(LATIN ? operatorHomeEn : operatorHome)
 };
 
 /**

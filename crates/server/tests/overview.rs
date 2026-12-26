@@ -139,7 +139,7 @@ async fn a_fresh_site_reports_its_state_without_writing() {
         o["outbox"],
         json!({"pending": 0, "failed": 0, "failed_24h": 0, "stuck": false, "waiting_since": null})
     );
-    assert_eq!(o["alerts"], json!({"unheard": false}));
+    assert_eq!(o["alerts"], json!({"unheard": false, "no_provider": false}));
     assert_eq!(o["brief_channel"], "none");
     assert_eq!(o["spend"]["month_rial"], 0);
 
@@ -233,6 +233,7 @@ async fn requests_with_no_alert_target_are_degraded_until_one_is_set() {
     .unwrap();
     let (_, o, _) = get(&app, Some(&owner)).await;
     assert_eq!(o["alerts"]["unheard"], true, "{o}");
+    assert_eq!(o["alerts"]["no_provider"], false, "{o}");
     assert_ne!(o["health"]["level"], "healthy", "{o}");
 
     // A mobile alone is not a target while the site has no SMS provider.
@@ -244,6 +245,7 @@ async fn requests_with_no_alert_target_are_degraded_until_one_is_set() {
     .unwrap();
     let (_, o, _) = get(&app, Some(&owner)).await;
     assert_eq!(o["alerts"]["unheard"], true, "{o}");
+    assert_eq!(o["alerts"]["no_provider"], true, "{o}");
 
     sqlx::query(r#"UPDATE settings SET value = '{"bale_chat_id":"777"}' WHERE "group" = 'notify'"#)
         .execute(&state.pool)

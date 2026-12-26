@@ -1,5 +1,6 @@
 import { bilingual } from '$lib/i18n';
 import { MODULES as EN_MODULES } from './en/modules';
+import { MODULES as PT_MODULES } from './pt/modules';
 
 /** Copy for the site's features page (#366): which parts of the dashboard are on. */
 export const MODULES = bilingual({
@@ -9,6 +10,45 @@ export const MODULES = bilingual({
 	switched: (label: string, on: boolean) => `«${label}» ${on ? 'روشن' : 'خاموش'} شد. منو دوباره بارگذاری می‌شود.`,
 	failed: 'تغییر انجام نشد:',
 	auto: 'این بخش خودکار خاموش است، چون سرویسی که لازم دارد برای این سایت تنظیم نشده.',
+	/** One sentence: what a locked feature does and how to get it. */
+	locked: (label: string, about: string | undefined) =>
+		`«${label}»${about ? ` برای ${about.replace(/\.$/, '')} است و` : ''} با «فعال‌سازی» و پرداخت از کیف پول سایت باز می‌شود؛ داده‌هایتان می‌ماند.`,
+	lockedNav: (label: string) => `${label} (قفل)`,
+	endedNav: (label: string) => `${label} (تمام شده)`,
+	ended: (label: string, date: string) =>
+		`دسترسی به «${label}» در ${date} تمام شد. داده‌هایتان می‌ماند و می‌توانید آن‌ها را ببینید؛ برای تغییر، تمدید کنید.`,
+	yes: 'بله',
+	no: 'خیر',
+	until: (label: string, date: string) => `دسترسی به «${label}» تا ${date} باز است.`,
+	cannotRenew: 'فعلاً از این‌جا تمدید نمی‌شود.',
+	view: (label: string) => `دیدن ${label}`,
+	/** Over a locked module's own screens. */
+	readOnlyEnded: 'اشتراک این امکان تمام شده است. داده‌هایتان را می‌توانید ببینید؛ برای تغییر، آن را تمدید کنید.',
+	readOnlyLocked: 'این امکان فعال نیست. داده‌هایتان را می‌توانید ببینید؛ برای تغییر، آن را فعال کنید.',
+	waits: (label: string) => `منتظر «${label}»: تا فعال‌شدن آن، بازدیدکننده‌ها این بخش را نمی‌بینند.`,
+	unlock: 'فعال‌سازی',
+	ending: (label: string, date: string) =>
+		`دسترسی به «${label}» در ${date} تمام می‌شود؛ تمدید، دورهٔ تازه را از همان تاریخ شروع می‌کند.`,
+	renew: 'تمدید',
+	priceChanged: 'قیمت تغییر کرده است؛ دوباره نگاه کنید.',
+	offer: (rial: number, days: number) => `${rial.toLocaleString('fa-IR')} ریال برای ${days.toLocaleString('fa-IR')} روز`,
+	balance: (rial: number) => `موجودی کیف پول: ${rial.toLocaleString('fa-IR')} ریال`,
+	confirm: 'پرداخت از کیف پول',
+	missing: (rial: number) => `کمبود موجودی: ${rial.toLocaleString('fa-IR')} ریال`,
+	topup: 'افزایش اعتبار کیف پول',
+	minTopup: (rial: number) =>
+		`کمترین افزایش اعتبار ${rial.toLocaleString('fa-IR')} ریال است و همین مبلغ پر می‌شود؛ مازاد در کیف پول می‌ماند.`,
+	maxTopup: (rial: number) =>
+		`هر پرداخت حداکثر ${rial.toLocaleString('fa-IR')} ریال است و همین مبلغ پر می‌شود؛ برای باقی‌مانده دوباره اعتبار بیفزایید.`,
+	noTopupRight: 'افزایش اعتبار کیف پول در دسترسی شما نیست؛ از مدیر سایت بخواهید.',
+	/** What the owner fills in before visitors can use a feature. */
+	needs: {
+		appointments: 'پیش از آن‌که بازدیدکننده‌ها بتوانند نوبت بگیرند، باید شعبه، خدمت، پزشک یا کارشناس و ساعت کاری را خودتان وارد کنید.',
+		shop: 'پیش از باز شدن فروشگاه برای بازدیدکننده‌ها، باید دست‌کم یک دسته و یک کالا را خودتان وارد و منتشر کنید.'
+	} as Record<string, string>,
+	notLoaded:
+		'فهرست مجوزها هنوز روی این سایت بارگذاری نشده و از پنل وارد نمی‌شود؛ تا مدیر فنی آن را بارگذاری نکند، فعال‌سازی ممکن نیست.',
+	noOffer: 'شرایط فعال‌سازی خوانده نشد. کمی بعد دوباره تلاش کنید.',
 	/** One plain line per module id; a module without one shows only its name. */
 	about: {
 		appointments: 'نوبت‌دهی آنلاین، روز کاری، پزشکان یا کارشناسان و خدمات.',
@@ -19,4 +59,4 @@ export const MODULES = bilingual({
 		knowledge: 'منبع‌های دانش برای دستیار هوشمند.',
 		fleet: 'اتاق کنترل: سایت‌های مشتری و درخواست‌های سایت.'
 	} as Record<string, string>
-} as const, EN_MODULES);
+} as const, EN_MODULES, PT_MODULES);

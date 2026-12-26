@@ -1,5 +1,6 @@
 import { bilingual } from '$lib/i18n';
 import { OVERVIEW as EN_OVERVIEW } from './en/overview';
+import { OVERVIEW as PT_OVERVIEW } from './pt/overview';
 
 /** Copy for the dashboard home, the site overview (polish note 65). */
 export const OVERVIEW = bilingual({
@@ -27,6 +28,11 @@ export const OVERVIEW = bilingual({
 	outboxStuck: 'ارسال پیام‌ها عقب افتاده',
 	backupOverdue: 'پشتیبان روزانه گرفته نشده',
 	alertsUnheard: 'درخواست‌ها می‌رسند ولی به کسی خبر داده نمی‌شود؛ اعلان‌ها را تنظیم کنید',
+	alertsUnheardShop: 'خبرِ سفارش و درخواست تازه به کسی نمی‌رسد؛ اعلان‌ها را تنظیم کنید',
+
+	/** The line at the top of home while no alert can reach anyone. */
+	alertsAsk: 'هنوز خبری به شما نمی‌رسد؛ شمارهٔ موبایل را وارد کنید',
+	alertsOurs: 'شمارهٔ شما ثبت شده، ولی پیامک این سایت هنوز وصل نیست. این قسمت با ماست، نه با شما.',
 
 	version: 'نسخه',
 	build: 'ساخت ',
@@ -64,4 +70,4 @@ export const OVERVIEW = bilingual({
 	failedSome: 'برای ارسال دوباره باز کنید',
 	week: 'بازدیدکنندگان هفت روز اخیر',
 	allVisits: 'همهٔ آمار بازدید'
-}, EN_OVERVIEW);
+}, EN_OVERVIEW, PT_OVERVIEW);

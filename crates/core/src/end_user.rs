@@ -21,7 +21,7 @@ use crate::ctx::Ctx;
 use crate::eventlog::{self, NewEvent};
 use crate::ids::IdGen;
 use crate::otp::{Judged, new_code, sha_hex};
-use crate::types::phone::normalize_ir_mobile;
+use crate::types::phone::{Country, local_mobile, normalize_international, normalize_ir_mobile};
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
 use chrono::{DateTime, Duration, Utc};
 use rand::Rng;
@@ -91,7 +91,12 @@ fn new_token() -> String {
 
 /// The phone as the platform stores it, or `InvalidPhone`.
 pub fn normalize(raw: &str) -> Result<String, CodeError> {
-    normalize_ir_mobile(raw).ok_or(CodeError::InvalidPhone)
+    normalize_in(raw, Country::Ir)
+}
+
+/// [`normalize`] under the site's country.
+pub fn normalize_in(raw: &str, country: Country) -> Result<String, CodeError> {
+    local_mobile(raw, country).ok_or(CodeError::InvalidPhone)
 }
 
 /// The actor an end user acts as in the event log: a visitor with no
@@ -113,7 +118,10 @@ pub async fn issue_code(
     raw_phone: &str,
     now: DateTime<Utc>,
 ) -> Result<Issued, CodeError> {
-    let phone = normalize(raw_phone)?;
+    let phone = normalize_in(
+        raw_phone,
+        crate::settings::country_in(&mut *pool.acquire().await?).await?,
+    )?;
     let mut tx = pool.begin_with("BEGIN IMMEDIATE").await?;
     let last: Option<String> =
         sqlx::query_scalar("SELECT sent_at FROM end_user_code WHERE phone = ?")
@@ -167,7 +175,10 @@ pub async fn verify_code(
     now: DateTime<Utc>,
     ids: &dyn IdGen,
 ) -> Result<SignedIn, CodeError> {
-    let phone = normalize(raw_phone)?;
+    let phone = normalize_in(
+        raw_phone,
+        crate::settings::country_in(&mut *pool.acquire().await?).await?,
+    )?;
     let code = crate::otp::ascii_code(code);
     let mut tx = pool.begin_with("BEGIN IMMEDIATE").await?;
     let row: Option<(String, String, i64)> =
@@ -329,8 +340,15 @@ pub async fn list(
     phone: Option<&str>,
     now: DateTime<Utc>,
 ) -> anyhow::Result<Vec<EndUser>> {
+    let country = crate::settings::country_in(&mut *pool.acquire().await?).await?;
+    // A number stored under another country is still findable.
+    let typed = |p: &str| {
+        local_mobile(p, country)
+            .or_else(|| normalize_ir_mobile(p))
+            .or_else(|| normalize_international(p))
+    };
     let (phone, last4) = match phone {
-        Some(p) => match (last_four(p), normalize_ir_mobile(p)) {
+        Some(p) => match (last_four(p), typed(p)) {
             (Some(l), _) => (None, Some(l)),
             (None, Some(p)) => (Some(p), None),
             (None, None) => return Ok(Vec::new()),

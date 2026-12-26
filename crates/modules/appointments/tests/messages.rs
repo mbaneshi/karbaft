@@ -186,6 +186,90 @@ async fn pending_approval_sends_the_pending_text() {
     );
 }
 
+async fn approve(s: &Site, booking: &str, when: DateTime<Utc>) {
+    s.run_at(
+        s.owner(),
+        "appointment.set_status",
+        json!({"booking": booking, "status": "booked"}),
+        when,
+    )
+    .await
+    .unwrap();
+}
+
+/// The waiting text says "we tell you once it is approved": so it does.
+#[tokio::test]
+async fn an_approved_online_booking_is_told_once() {
+    let s = site().await;
+    let c = clinic(&s).await;
+    owner_channels(&s).await;
+    settings(&s, json!({"confirmation": "staff_approval"})).await;
+    let (id, code) = book_as_visitor(&s, &c, now()).await;
+    approve(&s, &id, now()).await;
+    let out = s.outbox().await;
+    let patient = to(&out, "sms", MOBILE);
+    assert_eq!(patient.len(), 2, "{out:?}");
+    assert!(
+        patient[1].starts_with("نوبت شما ثبت شد: ویزیت، ") && patient[1].contains("ساعت ۱۰:۰۰"),
+        "{}",
+        patient[1]
+    );
+    assert!(
+        patient[1].ends_with(&format!("کد پیگیری: {code}")),
+        "{}",
+        patient[1]
+    );
+    // The owner approved it themselves: no second alert.
+    assert_eq!(to(&out, "bale", OWNER_CHAT).len(), 1, "{out:?}");
+    // Approved four days ahead: the reminder still goes out the evening before.
+    run_due(&s, at(15, "20:00")).await;
+    assert_eq!(to(&s.outbox().await, "sms", MOBILE).len(), 3);
+}
+
+#[tokio::test]
+async fn an_approval_the_day_before_stands_for_the_reminder() {
+    let s = site().await;
+    let c = clinic(&s).await;
+    settings(&s, json!({"confirmation": "staff_approval"})).await;
+    let (id, _) = book_as_visitor(&s, &c, now()).await;
+    approve(&s, &id, at(15, "12:00")).await;
+    run_due(&s, at(15, "20:00")).await;
+    let out = s.outbox().await;
+    assert_eq!(to(&out, "sms", MOBILE).len(), 2, "{out:?}");
+}
+
+#[tokio::test]
+async fn an_approval_after_the_time_has_passed_sends_nothing() {
+    let s = site().await;
+    let c = clinic(&s).await;
+    settings(&s, json!({"confirmation": "staff_approval"})).await;
+    let (id, _) = book_as_visitor(&s, &c, now()).await;
+    approve(&s, &id, at(16, "10:05")).await;
+    let out = s.outbox().await;
+    assert_eq!(to(&out, "sms", MOBILE).len(), 1, "{out:?}");
+}
+
+/// A booking the clinic made without telling the patient stays silent.
+#[tokio::test]
+async fn approving_the_clinics_own_booking_sends_nothing() {
+    let s = site().await;
+    let c = clinic(&s).await;
+    settings(&s, json!({"confirmation": "staff_approval"})).await;
+    let booked = s
+        .run_at(
+            s.owner(),
+            "appointment.book",
+            json!({"service": c.svc, "provider": c.p1, "start": at(16, "10:00").to_rfc3339(),
+                   "name": NAME, "mobile": MOBILE, "answers": {}, "idempotency_key": "k1"}),
+            now(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(booked["status"], "pending_approval");
+    approve(&s, booked["booking"].as_str().unwrap(), now()).await;
+    assert!(s.outbox().await.is_empty());
+}
+
 #[tokio::test]
 async fn owner_alert_switch_bale_only() {
     let s = site().await;
@@ -532,4 +616,163 @@ async fn low_slots_alert_respects_owner_alert_none() {
     .await;
     assert_eq!(run_due(&s, at(12, "08:00")).await["slot_alerts"], 0);
     assert!(s.outbox().await.is_empty());
+}
+
+/// The one booking of the 16th as the day view shows it, or null.
+async fn line(s: &Site) -> Value {
+    let day = s
+        .run_at(
+            s.owner(),
+            "appointment.day",
+            json!({"date": "2026-12-16"}),
+            now(),
+        )
+        .await
+        .unwrap();
+    day["providers"][0]["bookings"][0]["reminder"].clone()
+}
+
+async fn mark(s: &Site, set: &str) {
+    sqlx::query(sqlx::AssertSqlSafe(format!(
+        "UPDATE outbox SET {set} WHERE body LIKE 'یادآوری%'"
+    )))
+    .execute(s.pool())
+    .await
+    .unwrap();
+}
+
+#[tokio::test]
+async fn the_day_view_says_what_became_of_the_reminder() {
+    let s = site().await;
+    let c = clinic(&s).await;
+    let (id, _) = book_as_visitor(&s, &c, now()).await;
+    assert_eq!(line(&s).await, Value::Null, "not due yet");
+    run_due(&s, at(15, "18:00")).await;
+    let at_stage =
+        |stage: &str, why: Value| json!({"message": {"stage": stage, "why": why}, "reason": null});
+    assert_eq!(line(&s).await, at_stage("queued", Value::Null));
+    mark(
+        &s,
+        "status = 'sent', provider = 'kavenegar', provider_id = '9', delivery = 'awaiting'",
+    )
+    .await;
+    assert_eq!(line(&s).await, at_stage("sent", Value::Null));
+    mark(&s, "delivery = 'undelivered', provider_code = '11'").await;
+    assert_eq!(
+        line(&s).await,
+        at_stage("undelivered", json!("kavenegar:11"))
+    );
+    mark(&s, "delivery = 'delivered', provider_code = '10'").await;
+    assert_eq!(line(&s).await, at_stage("delivered", Value::Null));
+
+    // Moved after that: the new booking has a reminder of its own to come,
+    // and the old one is no longer on the day.
+    let moved = s
+        .run_at(
+            s.owner(),
+            "appointment.reschedule",
+            json!({"booking": id, "start": at(17, "10:00").to_rfc3339(), "idempotency_key": "m"}),
+            at(15, "19:00"),
+        )
+        .await
+        .unwrap();
+    assert_eq!(line(&s).await, Value::Null);
+    let new = s
+        .get("booking", moved["booking"].as_str().unwrap())
+        .await
+        .unwrap();
+    assert_eq!(new["data"]["reminder"], Value::Null);
+    assert_eq!(new["data"]["reminded_at"], Value::Null);
+    run_due(&s, at(16, "18:00")).await;
+    let new = s
+        .get("booking", moved["booking"].as_str().unwrap())
+        .await
+        .unwrap();
+    assert!(new["data"]["reminder"]["outbox_id"].is_string());
+}
+
+/// Cancelled between the reminder and the visit: the day no longer shows it,
+/// and the record still says which message went out.
+#[tokio::test]
+async fn a_booking_cancelled_after_its_reminder_keeps_the_note() {
+    let s = site().await;
+    let c = clinic(&s).await;
+    let (id, _) = book_as_visitor(&s, &c, now()).await;
+    run_due(&s, at(15, "18:00")).await;
+    s.run_at(
+        s.owner(),
+        "appointment.set_status",
+        json!({"booking": id, "status": "cancelled"}),
+        at(15, "19:00"),
+    )
+    .await
+    .unwrap();
+    assert_eq!(line(&s).await, Value::Null);
+    let b = s.get("booking", &id).await.unwrap();
+    assert!(b["data"]["reminder"]["outbox_id"].is_string());
+}
+
+#[tokio::test]
+async fn an_approval_that_stood_for_the_reminder_says_so() {
+    let s = site().await;
+    let c = clinic(&s).await;
+    settings(&s, json!({"confirmation": "staff_approval"})).await;
+    let (id, _) = book_as_visitor(&s, &c, now()).await;
+    approve(&s, &id, at(15, "12:00")).await;
+    assert_eq!(
+        line(&s).await,
+        json!({"message": {"stage": "queued", "why": null}, "reason": "approval"})
+    );
+}
+
+/// A site that sends no texts: nothing is queued, and the booking says why.
+/// One reminded before the note was kept says nothing.
+#[tokio::test]
+async fn a_site_without_texts_says_why_there_was_no_reminder() {
+    let s = site().await;
+    let c = clinic(&s).await;
+    book_as_visitor(&s, &c, now()).await;
+    let before = s.outbox().await.len();
+    sqlx::query(
+        r#"INSERT INTO settings ("group", value, version, updated_by, updated_at)
+           VALUES ('country', '{"code":"IR","sms":false}', 1, 'system', '2026-01-01T00:00:00.000Z')"#,
+    )
+    .execute(s.pool())
+    .await
+    .unwrap();
+    run_due(&s, at(15, "18:00")).await;
+    assert_eq!(s.outbox().await.len(), before);
+    assert_eq!(
+        line(&s).await,
+        json!({"message": null, "reason": "no_texts"})
+    );
+    sqlx::query("UPDATE appointments_booking SET data = json_remove(data, '$.reminder')")
+        .execute(s.pool())
+        .await
+        .unwrap();
+    assert_eq!(line(&s).await, Value::Null);
+}
+
+/// An old booking without a number stops nobody else's reminder.
+#[tokio::test]
+async fn a_booking_without_a_number_does_not_stop_the_pass() {
+    let s = site().await;
+    let c = clinic(&s).await;
+    let (old, _) = book_as_visitor(&s, &c, now()).await;
+    sqlx::query("UPDATE appointments_booking SET data = json_set(data, '$.mobile', '')")
+        .execute(s.pool())
+        .await
+        .unwrap();
+    s.run_at(
+        s.owner(),
+        "appointment.book",
+        json!({"service": c.svc, "provider": c.p1, "start": at(16, "11:00").to_rfc3339(),
+               "name": NAME, "mobile": MOBILE, "answers": {}, "idempotency_key": "k2"}),
+        now(),
+    )
+    .await
+    .unwrap();
+    assert_eq!(run_due(&s, at(15, "18:00")).await["reminded"], 1);
+    let b = s.get("booking", &old).await.unwrap();
+    assert_eq!(b["data"]["reminded_at"], Value::Null);
 }

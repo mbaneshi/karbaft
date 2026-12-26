@@ -9,12 +9,13 @@ export const SETTINGS = {
 	refusal: (label: string, ratio: string, min: string) =>
 		`"${label}" is hard to read on its background (ratio ${ratio}, at least ${min} needed). The nearest readable colour:`,
 	useSuggestion: 'Use the suggested colour',
+	notifyShop: 'Where word of a new order or request reaches you: a mobile number or Bale.',
 	description: {
 		site: "The site's name, tagline, logo and icon; what visitors see at the top of the page and in the browser tab.",
 		theme: "The site's colours, fonts and overall feel. The preview shows the site's own pages with your choices before you save.",
 		brain: "Your business's name, work, hours, services and frequently asked questions. The assistant and the Bale bot answer from this information.",
 		chrome: 'The top menu, the button beside it and the footer, on every page of the site.',
-		notify: 'Site messages, such as a new lead, reach you on Bale.'
+		notify: 'Where messages about your site, such as a new lead, reach you.'
 	},
 	preview: {
 		title: 'Preview',

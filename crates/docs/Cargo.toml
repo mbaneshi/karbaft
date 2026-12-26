@@ -1,0 +1,30 @@
+[package]
+name = "karb-docs"
+description = "Plain text out of an uploaded document (PDF, XLSX, DOCX, text), treating it as untrusted input."
+edition.workspace = true
+license.workspace = true
+version.workspace = true
+authors.workspace = true
+homepage.workspace = true
+repository.workspace = true
+
+# All Rust, no C library; licences all compatible with AGPL-3.0 and Apache-2.0.
+[dependencies]
+calamine = "0.40.0" # MIT: XLSX
+flate2 = "1.1" # MIT OR Apache-2.0: measuring PDF streams
+lopdf = "0.42.0" # MIT: PDF structure (what pdf-extract uses)
+pdf-extract = "0.12.1" # MIT: PDF fonts and glyphs
+quick-xml = "0.42.0" # MIT: DOCX (calamine's version)
+unicode-normalization = "0.1.25" # MIT OR Apache-2.0: Arabic-script shapes to letters
+zip = { version = "9.10.1", default-features = false, features = ["deflate"] } # MIT
+
+[target.'cfg(unix)'.dependencies]
+rustix = { version = "1.1", features = ["param", "process"] } # MIT OR Apache-2.0: the reader's own limits
+
+[dev-dependencies]
+lopdf = "0.42.0"
+
+# Its own `main`: the test program is also the child it starts.
+[[test]]
+name = "sandbox"
+harness = false

@@ -52,6 +52,8 @@ async fn list(
         .list(q.status.as_deref())
         .await
         .map_err(|e| Problem::internal(&e))?;
+    let mut items: Vec<Value> = items.iter().map(|view| json!(view)).collect();
+    mark_from_file(&state, &mut items).await?;
     Ok(Json(json!({ "items": items })))
 }
 
@@ -67,7 +69,28 @@ async fn read(
         .await
         .map_err(|e| Problem::internal(&e))?
         .ok_or_else(Problem::changeset_not_found)?;
-    Ok(Json(json!(view)))
+    let mut one = [json!(view)];
+    mark_from_file(&state, &mut one).await?;
+    let [view] = one;
+    Ok(Json(view))
+}
+
+/// `from_file` on each: whether an attached file had a part in it, so the
+/// approver is told.
+async fn mark_from_file(state: &AppState, views: &mut [Value]) -> Result<(), Problem> {
+    let ids: Vec<String> = views
+        .iter()
+        .filter_map(|v| v["id"].as_str().map(str::to_owned))
+        .collect();
+    let found = state
+        .assistant
+        .from_a_file(&ids)
+        .await
+        .map_err(|e| Problem::internal(&e))?;
+    for view in views {
+        view["from_file"] = json!(view["id"].as_str().is_some_and(|id| found.contains(id)));
+    }
+    Ok(())
 }
 
 async fn decide(

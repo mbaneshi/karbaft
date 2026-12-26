@@ -153,6 +153,7 @@ fn verb_routes(state: &AgentState) -> Router<AgentState> {
             "suspend" => on(filter, verbs::suspend),
             "resume" => on(filter, verbs::resume),
             "relink" => on(filter, verbs::relink),
+            "set-host" => on(filter, verbs::set_host),
             "job" => on(filter, verbs::job),
             _ => continue,
         };

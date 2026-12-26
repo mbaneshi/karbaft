@@ -8,28 +8,34 @@ pub mod ai;
 #[cfg(any(test, feature = "contract"))]
 pub mod contract;
 pub mod gate;
+pub mod inbound;
 pub mod messenger;
 pub mod payments;
 pub mod redact;
 pub mod sms;
 
 pub use ai::{
-    AiProvider, AiRequest, AiResponse, AiSender, AiUsage, FakeAi, Message, Role, ToolCall, ToolSpec,
+    AiProvider, AiRequest, AiResponse, AiSender, AiUsage, FakeAi, Message, Picture, RequestRefused,
+    Role, ToolCall, ToolSpec,
 };
-pub use gate::{AiCall, AiGate, AiGateError, AiMode, AiSettings};
+pub use gate::{AiCall, AiGate, AiGateError, AiMode, AiSettings, PICTURE_UNIT};
+pub use inbound::{
+    FakeInbound, Headers, Inbound, InboundProvider, Query, Refusal, Reply, SecretSet, SiteLane,
+};
 pub use messenger::{FakeMessenger, MessengerProvider, MessengerSender, Update};
 pub use payments::{
     FakePayments, Inquiry, PaymentError, PaymentEvent, PaymentProvider, PaymentStart, Refund,
     Settlement, Verified,
 };
 pub use redact::Redactor;
-pub use sms::{CapabilityError, FakeSms, SmsProvider, SmsSender};
+pub use sms::{Accepted, CapabilityError, Delivery, FakeSms, Report, SmsProvider, SmsSender};
 
 #[derive(Clone, Default)]
 pub struct Capabilities {
     /// Name-only capabilities (no provider behind them yet).
     names: BTreeSet<String>,
     sms: Vec<Arc<dyn SmsProvider>>,
+    abroad: bool,
     messenger: Vec<Arc<dyn MessengerProvider>>,
     ai: Vec<Arc<dyn AiProvider>>,
     /// At most one: a payment is bound to the provider that issued it.
@@ -66,6 +72,7 @@ impl Capabilities {
                 .filter(|n| n != "sms" && n != "messenger" && n != "ai" && n != "payments")
                 .collect(),
             sms: Vec::new(),
+            abroad: false,
             messenger: Vec::new(),
             ai: Vec::new(),
             payments: None,
@@ -81,6 +88,12 @@ impl Capabilities {
     /// Add a messenger provider; providers are tried in the order added.
     pub fn with_messenger(mut self, p: Arc<dyn MessengerProvider>) -> Capabilities {
         self.messenger.push(p);
+        self
+    }
+
+    /// Text messages may go to `+` numbers: the site is not Iranian.
+    pub fn with_abroad(mut self, abroad: bool) -> Capabilities {
+        self.abroad = abroad;
         self
     }
 
@@ -107,7 +120,7 @@ impl Capabilities {
     }
 
     pub fn sms(&self) -> SmsSender {
-        SmsSender::new(self.sms.clone())
+        SmsSender::new(self.sms.clone()).abroad(self.abroad)
     }
 
     pub fn messenger(&self) -> MessengerSender {

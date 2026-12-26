@@ -1,5 +1,6 @@
 import { bilingual } from '$lib/i18n';
 import { BAZDID as EN_BAZDID, PROBLEMS as EN_PROBLEMS } from './en/bazdid';
+import { BAZDID as PT_BAZDID, PROBLEMS as PT_PROBLEMS } from './pt/bazdid';
 
 /** Copy for Bazdid, the visitor dashboard (W2-C2, issue #88). */
 import type { ClickKind, SourceKind } from '$lib/api/bazdid';
@@ -146,7 +147,7 @@ export const BAZDID = bilingual({
 	livePaused: 'تازه‌سازی تا بازگشت به این تب متوقف است.',
 	liveNone: 'در ۵ دقیقهٔ گذشته بازدیدکننده‌ای دیده نشده است.',
 	liveWhy: 'بازدیدکنندگانی که «ردیابی نکن» را روشن کرده‌اند در این فهرست نمی‌آیند.'
-}, EN_BAZDID);
+}, EN_BAZDID, PT_BAZDID);
 
 /** Problem codes the Bazdid API can answer with; field errors (bad range) use the generic text. */
-export const PROBLEMS: Record<string, string> = bilingual({}, EN_PROBLEMS);
+export const PROBLEMS: Record<string, string> = bilingual({}, EN_PROBLEMS, PT_PROBLEMS);

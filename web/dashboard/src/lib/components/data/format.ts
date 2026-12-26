@@ -5,15 +5,18 @@
  */
 import type { Cell, ColumnKind } from '$lib/api/daftar';
 import { jalali, jalaliDay } from '$lib/jalali';
+import { NUMBER_TAG } from '$lib/i18n';
+import { rial } from '$lib/messages/format';
 import { KIT_DATA } from '$lib/messages/kit-data';
 import { faDigits } from '../digits';
 
 /** How a measure is shown. */
 export type ValueFormat = 'number' | 'percent' | 'duration' | 'rial' | 'compact';
 
-const num = new Intl.NumberFormat('fa-IR', { maximumFractionDigits: 1 });
-const compact = new Intl.NumberFormat('fa-IR', { notation: 'compact', maximumFractionDigits: 1 });
-const pct = new Intl.NumberFormat('fa-IR', { style: 'percent', maximumFractionDigits: 1 });
+const TAG = NUMBER_TAG;
+const num = new Intl.NumberFormat(TAG, { maximumFractionDigits: 1 });
+const compact = new Intl.NumberFormat(TAG, { notation: 'compact', maximumFractionDigits: 1 });
+const pct = new Intl.NumberFormat(TAG, { style: 'percent', maximumFractionDigits: 1 });
 
 /** «۱۲٬۳۴۵» */
 export function faNumber(n: number): string {
@@ -41,7 +44,7 @@ export function formatValue(v: number, format: ValueFormat = 'number'): string {
 		case 'duration':
 			return faDuration(v);
 		case 'rial':
-			return `${num.format(Math.round(v))} ریال`;
+			return rial(Math.round(v));
 		case 'compact':
 			return compact.format(v);
 		default:

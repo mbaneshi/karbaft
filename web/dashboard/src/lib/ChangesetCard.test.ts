@@ -40,6 +40,11 @@ describe('ChangesetCard', () => {
 		expect(link).toHaveAttribute('target', '_blank');
 	});
 
+	it('says when a file had a part in the change', () => {
+		render(ChangesetCard, { changeset: view({ from_file: true }) });
+		expect(screen.getByRole('note')).toHaveTextContent('بر پایهٔ یک فایل پیوست');
+	});
+
 	it('approve calls api and shows published state', async () => {
 		vi.mocked(api.approveChangeset).mockResolvedValue(view({ status: 'approved' }));
 		render(ChangesetCard, { changeset: view() });
@@ -72,11 +77,11 @@ describe('ChangesetCard', () => {
 			})
 		});
 		const slug = screen.getByTestId('field-slug');
-		expect(slug).toHaveTextContent('قبل: home');
-		expect(slug).toHaveTextContent('بعد: about');
+		expect(slug).toHaveTextContent('پیش از این: home');
+		expect(slug).toHaveTextContent('پیشنهاد: about');
 		const published = screen.getByTestId('field-published');
-		expect(published).toHaveTextContent('قبل: بله');
-		expect(published).toHaveTextContent('بعد: خیر');
+		expect(published).toHaveTextContent('پیش از این: بله');
+		expect(published).toHaveTextContent('پیشنهاد: خیر');
 		expect(screen.queryByTestId('field-title')).toBeNull();
 		expect(screen.queryByTestId('other-ops')).toBeNull();
 	});
@@ -87,8 +92,8 @@ describe('ChangesetCard', () => {
 			changeset: view({ changes: [{ page_id: 'p1', slug: 'home', base_version: 1, before: page('قدیمی'), after }] })
 		});
 		const title = screen.getByTestId('field-title');
-		expect(title).toHaveTextContent('قبل: خانه');
-		expect(title).toHaveTextContent('بعد: درباره‌ی ما');
+		expect(title).toHaveTextContent('پیش از این: خانه');
+		expect(title).toHaveTextContent('پیشنهاد: درباره‌ی ما');
 	});
 
 	it('lists ops the preview does not show', () => {
@@ -117,7 +122,7 @@ describe('ChangesetCard', () => {
 			})
 		});
 		expect(screen.queryByTestId('other-ops')).toBeNull();
-		expect(screen.getByTestId('field-slug')).toHaveTextContent('بعد: new');
+		expect(screen.getByTestId('field-slug')).toHaveTextContent('پیشنهاد: new');
 	});
 
 	it('shows the stale message up front', () => {

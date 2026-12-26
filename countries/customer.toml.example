@@ -1,0 +1,8 @@
+# One customer, for deploy/karb-provision. Keep the real file OUTSIDE the
+# repository (it names a person's business). Every value here is invented.
+site = "clinica-exemplo"            # the instance name: lower case, digits, hyphens
+host = "clinica-exemplo.example.pt" # the public host name
+# port = 8100                       # optional; the next free port when left out
+# label = "v1.2.3"                  # optional; names the binary in the lifecycle tool
+brand_dir = "/path/to/brand"        # optional: a folder with brand.toml (and icons)
+pack_dir = "/path/to/pack"          # optional: a folder with pack.json (the starter pack)

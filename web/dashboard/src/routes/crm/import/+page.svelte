@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Write from '$lib/Write.svelte';
 	import { base } from '$app/paths';
 	import { NETWORK_ERROR, Problem } from '$lib/api';
 	import { createEntity } from '$lib/api/entities';
@@ -109,6 +110,7 @@
 {:else if failure}
 	<ErrorPanel message={failure} onretry={() => location.reload()} />
 {:else}
+	<Write>
 	<div class="file">
 		<FilePicker id="crm-file" label={CRM.file} accept=".csv,text/csv" hint={CRM.fileHint} error={fileError || undefined} disabled={running} onpick={pick} />
 	</div>
@@ -171,6 +173,7 @@
 			<ul class="error" role="alert">{#each errors as e, i (i)}<li>{e}</li>{/each}</ul>
 		{/if}
 	{/if}
+	</Write>
 {/if}
 
 <style>

@@ -1,0 +1,318 @@
+//! An offer the client's side opened and has not answered: when its page was
+//! first opened, whether one reminder SMS is still right, and the command that
+//! sends it once, on a person's word. Only the time of the first opening is
+//! kept, nothing about who opened it.
+
+use crate::offer::may_offer;
+use crate::outreach::{SQL_BUSINESS, SQL_OPPORTUNITY, TS, activity, fetch, other};
+use crate::{direct, said_no::closed};
+use chrono::{DateTime, Utc};
+use karb_core::sdk::{
+    ActorKind, Audit, Autonomy, Command, CommandError, Ctx, Db, FieldErrors, SqliteConnection,
+    Value, anyhow, async_trait, json, normalize_ir_mobile, sqlx, zone_in,
+};
+use schemars::JsonSchema;
+use serde::Deserialize;
+
+/// The reminder's text. No link and no name: the client has both already.
+pub const NUDGE_TEXT: &str =
+    "سلام. پیشنهادی که برایتان فرستادیم هنوز باز است. اگر پرسشی دارید، با ما تماس بگیرید.";
+
+pub(crate) const SETUP: &str = "
+    CREATE TABLE IF NOT EXISTS crm_offer_seen (
+        offer INTEGER PRIMARY KEY,
+        opened_at TEXT NOT NULL,
+        nudged_at TEXT
+    );";
+
+/// Whom a reminder would go to.
+pub struct Nudge {
+    pub phone: String,
+    pub business: String,
+    pub opportunity: String,
+    /// The last day the offer is open (`YYYY-MM-DD`).
+    pub valid_until: String,
+}
+
+/// Whether offer `id` still waits for an answer and may be reminded at `now`:
+/// ready and in date, recorded as sent, its page opened after that, no press,
+/// no reply, the deal not moved on, no follow-up draft waiting on it, never
+/// reminded, and a mobile nobody said no on. `Err` holds the code of what is
+/// not so.
+pub async fn nudge_target(
+    conn: &mut SqliteConnection,
+    id: i64,
+    now: DateTime<Utc>,
+) -> Result<Result<Nudge, &'static str>, CommandError> {
+    let today = now
+        .with_timezone(&zone_in(conn).await?)
+        .date_naive()
+        .to_string();
+    type Found = (String, String, String, String, Option<String>);
+    let found: Option<Found> = sqlx::query_as(
+        "SELECT o.opportunity_id, o.business_id, o.valid_until, o.sent_at, s.nudged_at
+         FROM crm_offer o JOIN crm_offer_seen s ON s.offer = o.id
+         WHERE o.id = ? AND o.state = 'ready' AND o.valid_until >= ?
+           AND o.sent_at IS NOT NULL AND o.interested_at IS NULL",
+    )
+    .bind(id)
+    .bind(&today)
+    .fetch_optional(&mut *conn)
+    .await
+    .map_err(other)?;
+    let Some((opportunity, business, valid_until, sent_at, None)) = found else {
+        return Ok(Err("stale"));
+    };
+    if !may_offer(conn, &opportunity).await.map_err(other)? {
+        return Ok(Err("stale"));
+    }
+    let Some((deal, _)) = fetch(conn, SQL_OPPORTUNITY, &opportunity).await? else {
+        return Ok(Err("stale"));
+    };
+    // Sending the offer leaves the deal at `proposal`; a deal anywhere else
+    // was moved by a person who knows more than this rule.
+    if deal["stage"] != "proposal" {
+        return Ok(Err("stale"));
+    }
+    let answered: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*) FROM crm_crm_activity
+         WHERE json_extract(data, '$.opportunity') = ?
+           AND json_extract(data, '$.kind') IN ('reply', 'meeting')
+           AND json_extract(data, '$.occurred_at') >= ?",
+    )
+    .bind(&opportunity)
+    .bind(&sent_at)
+    .fetch_one(&mut *conn)
+    .await
+    .map_err(other)?;
+    if answered > 0 {
+        return Ok(Err("stale"));
+    }
+    let waiting: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*) FROM crm_crm_outreach_draft
+         WHERE json_extract(data, '$.opportunity') = ?
+           AND COALESCE(json_extract(data, '$.state'), 'draft') IN ('draft', 'approved')",
+    )
+    .bind(&opportunity)
+    .fetch_one(&mut *conn)
+    .await
+    .map_err(other)?;
+    if waiting > 0 {
+        return Ok(Err("draft_waiting"));
+    }
+    let Some((biz, _)) = fetch(conn, SQL_BUSINESS, &business).await? else {
+        return Ok(Err("stale"));
+    };
+    let Some(phone) = mobile_of(conn, &business, &biz).await? else {
+        return Ok(Err("needs_mobile"));
+    };
+    if closed(conn).await?.number(&phone) {
+        return Ok(Err("do_not_contact"));
+    }
+    Ok(Ok(Nudge {
+        phone,
+        business: biz["name"].as_str().unwrap_or("").to_owned(),
+        opportunity,
+        valid_until,
+    }))
+}
+
+/// The business's own mobile, else the mobile of its one contact who has
+/// one. Two contacts with mobiles: nobody is guessed.
+async fn mobile_of(
+    conn: &mut SqliteConnection,
+    id: &str,
+    business: &Value,
+) -> Result<Option<String>, CommandError> {
+    if let Some(m) = business["phone"].as_str().and_then(normalize_ir_mobile) {
+        return Ok(Some(m));
+    }
+    let phones: Vec<(Option<String>,)> = sqlx::query_as(
+        "SELECT json_extract(data, '$.phone') FROM crm_crm_contact
+         WHERE json_extract(data, '$.business') = ?",
+    )
+    .bind(id)
+    .fetch_all(conn)
+    .await
+    .map_err(other)?;
+    let mut mobiles = phones
+        .iter()
+        .filter_map(|(p,)| p.as_deref().and_then(normalize_ir_mobile));
+    Ok(match (mobiles.next(), mobiles.next()) {
+        (Some(only), None) => Some(only),
+        _ => None,
+    })
+}
+
+fn refuse(code: &str) -> CommandError {
+    CommandError::Invalid(FieldErrors::root(code, "nothing was sent".to_owned()))
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct OpenedInput {
+    pub token: String,
+}
+
+/// Records the first opening of a sent offer's page, once.
+pub struct Opened {
+    pub(crate) db: Db,
+}
+
+#[async_trait]
+impl Command for Opened {
+    const NAME: &'static str = "crm.offer.opened";
+    const DESCRIPTION: &'static str = "System only: records when the page of a sent offer was first opened. Nothing about who opened it is kept.";
+    const PERMISSION: &'static str = "crm:offer_open";
+    const AUTONOMY: Autonomy = Autonomy::Never;
+    type Input = OpenedInput;
+    type Output = Value;
+
+    async fn execute(&self, ctx: &Ctx, input: OpenedInput) -> Result<Value, CommandError> {
+        let nothing = json!({"recorded": false});
+        let mut tx = self.db.write(Self::NAME).await?;
+        let offer: Option<(i64,)> = sqlx::query_as(
+            "SELECT id FROM crm_offer
+             WHERE token = ? AND state = 'ready' AND sent_at IS NOT NULL",
+        )
+        .bind(&input.token)
+        .fetch_optional(tx.conn())
+        .await
+        .map_err(other)?;
+        let Some((id,)) = offer else {
+            return Ok(nothing);
+        };
+        let added =
+            sqlx::query("INSERT OR IGNORE INTO crm_offer_seen (offer, opened_at) VALUES (?, ?)")
+                .bind(id)
+                .bind(ctx.clock.now().format(TS).to_string())
+                .execute(tx.conn())
+                .await
+                .map_err(other)?
+                .rows_affected();
+        if added == 0 {
+            return Ok(nothing);
+        }
+        tx.audit(
+            ctx,
+            Audit {
+                entity_type: "crm_offer",
+                entity_id: &id.to_string(),
+                event: "crm_offer.opened",
+                changed: &[],
+            },
+        )
+        .await?;
+        tx.commit().await?;
+        Ok(json!({"recorded": true}))
+    }
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct NudgeInput {
+    /// The offer to remind about.
+    pub id: i64,
+    /// The message; only [`NUDGE_TEXT`] is sent.
+    pub body: String,
+}
+
+pub struct SendNudge {
+    pub(crate) db: Db,
+}
+
+#[async_trait]
+impl Command for SendNudge {
+    const NAME: &'static str = "crm.offer.nudge";
+    const DESCRIPTION: &'static str = "Send one reminder SMS about a sent offer whose page was opened and that nobody answered, once. Refused when it was answered, closed, already reminded, a follow-up draft waits on the deal, or the outreach rules hold it back.";
+    const PERMISSION: &'static str = "crm_opportunity:write";
+    const AUTONOMY: Autonomy = Autonomy::Ask;
+    type Input = NudgeInput;
+    type Output = Value;
+
+    async fn execute(&self, ctx: &Ctx, input: NudgeInput) -> Result<Value, CommandError> {
+        if ctx.actor.kind != ActorKind::Human {
+            return Err(CommandError::Forbidden {
+                reason: format!("only a person may run {}", Self::NAME),
+            });
+        }
+        if input.body != NUDGE_TEXT {
+            return Err(refuse("body"));
+        }
+        let mut tx = self.db.write(Self::NAME).await?;
+        let now = ctx.clock.now();
+        let target = nudge_target(tx.conn(), input.id, now)
+            .await?
+            .map_err(refuse)?;
+        if let Err(code) =
+            direct::send_sms(tx.conn(), ctx, "crm", &target.phone, &input.body).await?
+        {
+            return Err(refuse(code));
+        }
+        sqlx::query("UPDATE crm_offer_seen SET nudged_at = ? WHERE offer = ?")
+            .bind(now.format(TS).to_string())
+            .bind(input.id)
+            .execute(tx.conn())
+            .await
+            .map_err(other)?;
+        activity(
+            &mut tx,
+            ctx,
+            &target.opportunity,
+            "note",
+            "پیامک یادآوری پیشنهاد فرستاده شد",
+            "",
+            None,
+        )
+        .await?;
+        tx.commit().await?;
+        Ok(json!({"queued": true}))
+    }
+
+    async fn dry_run(&self, ctx: &Ctx, input: NudgeInput) -> Result<Option<Value>, CommandError> {
+        if input.body != NUDGE_TEXT {
+            return Err(refuse("body"));
+        }
+        let mut read = self.db.read().await?;
+        let now = ctx.clock.now();
+        let target = nudge_target(read.conn(), input.id, now)
+            .await?
+            .map_err(refuse)?;
+        let mut preview = json!({
+            "before": { "reminded": false },
+            "after": { "reminded": true },
+            "sms": { "characters": input.body.chars().count() },
+        });
+        if ctx.actor.kind == ActorKind::Human {
+            preview["sms"]["to"] = json!(target.business);
+        }
+        match direct::check_sms(read.conn(), now, &target.phone, &input.body).await? {
+            Ok(text) => preview["sms"]["characters"] = json!(text.chars().count()),
+            Err(code) => preview["held"] = json!(code),
+        }
+        Ok(Some(preview))
+    }
+}
+
+/// The record goes when its offer's deal or business goes.
+pub(crate) async fn forget_deal(conn: &mut SqliteConnection, id: &str) -> anyhow::Result<()> {
+    sqlx::query(
+        "DELETE FROM crm_offer_seen WHERE offer IN
+         (SELECT id FROM crm_offer WHERE opportunity_id = ?)",
+    )
+    .bind(id)
+    .execute(conn)
+    .await?;
+    Ok(())
+}
+
+pub(crate) async fn forget_business(conn: &mut SqliteConnection, id: &str) -> anyhow::Result<()> {
+    sqlx::query(
+        "DELETE FROM crm_offer_seen WHERE offer IN
+         (SELECT id FROM crm_offer WHERE business_id = ?)",
+    )
+    .bind(id)
+    .execute(conn)
+    .await?;
+    Ok(())
+}

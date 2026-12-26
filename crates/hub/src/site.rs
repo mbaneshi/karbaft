@@ -1,12 +1,13 @@
 //! Client for the two site routes the hub relays to (`/v1/bot/links/redeem`
 //! and `/v1/bot/chat`), plus an in-memory double for handler tests.
 //!
-//! Errors are mapped from the HTTP status and the problem `code` field only.
-//! Nothing from a site response body ever lands in a [`SiteError`], a log
-//! line or a chat message, and the bearer token is never logged.
+//! Errors are mapped from the HTTP status and the problem `code` field, plus
+//! the charge of a stopped answer. No text from a site response body ever
+//! lands in a [`SiteError`], a log line or a chat message, and the bearer
+//! token is never logged.
 
 use async_trait::async_trait;
-use reqwest::{Client, StatusCode, redirect::Policy};
+use reqwest::{Client, RequestBuilder, StatusCode, redirect::Policy};
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, VecDeque};
 use std::fmt;
@@ -17,6 +18,12 @@ use crate::config::SiteEntry;
 
 /// Redeem is a quick lookup, so it never waits as long as a chat turn.
 const REDEEM_TIMEOUT: Duration = Duration::from_secs(15);
+/// A site closed for an upgrade is asked again this often, for at most this
+/// long, so the message is answered once it opens.
+const HOLD_EVERY: Duration = Duration::from_secs(5);
+const HOLD_FOR: Duration = Duration::from_secs(15 * 60);
+/// The header of a site's maintenance answer.
+const MAINTENANCE: &str = "x-karb-maintenance";
 
 /// A successful link redemption. The token is a secret.
 #[derive(Clone, Deserialize)]
@@ -66,6 +73,11 @@ pub enum SiteError {
     NoLocalModel,
     /// A kill switch stops the site's agents.
     Paused,
+    /// A kill switch stopped this message's answer before it was finished.
+    /// `charged_rial` is what the site says its wallet took.
+    Stopped {
+        charged_rial: Option<u64>,
+    },
     Other,
 }
 
@@ -84,6 +96,7 @@ impl fmt::Display for SiteError {
             SiteError::AiOff => "ai switched off",
             SiteError::NoLocalModel => "no local model",
             SiteError::Paused => "agents paused",
+            SiteError::Stopped { .. } => "turn stopped unfinished",
             SiteError::Other => "site error",
         })
     }
@@ -118,6 +131,8 @@ pub struct HttpSite {
     bases: HashMap<String, String>,
     chat_timeout: Duration,
     redeem_timeout: Duration,
+    hold_every: Duration,
+    hold_for: Duration,
 }
 
 impl HttpSite {
@@ -146,6 +161,8 @@ impl HttpSite {
             bases,
             chat_timeout: timeout,
             redeem_timeout: timeout.min(REDEEM_TIMEOUT),
+            hold_every: HOLD_EVERY,
+            hold_for: HOLD_FOR,
         }
     }
 
@@ -187,7 +204,22 @@ async fn finish<T: serde::de::DeserializeOwned>(
         return serde_json::from_slice(&body).map_err(|_| SiteError::Other);
     }
     let code = problem_code(&body);
-    Err(map_error(status, code.as_deref()))
+    Err(match map_error(status, code.as_deref()) {
+        SiteError::Paused => paused_error(&body),
+        other => other,
+    })
+}
+
+/// `agent.paused`, with `unfinished` when the answer had been started. The
+/// amount is the one thing kept from a body: a number, never its text.
+fn paused_error(body: &[u8]) -> SiteError {
+    let v: serde_json::Value = serde_json::from_slice(body).unwrap_or_default();
+    if v["unfinished"] != true {
+        return SiteError::Paused;
+    }
+    SiteError::Stopped {
+        charged_rial: v["charged_rial"].as_u64(),
+    }
 }
 
 /// Redeem: 404 `bot.invalid_code`; 429 `rate_limited` (the site also sends
@@ -229,6 +261,33 @@ fn chat_error(status: StatusCode, code: Option<&str>) -> SiteError {
     }
 }
 
+impl HttpSite {
+    /// Shorter waits for a closed site, for tests.
+    pub fn holding(mut self, every: Duration, at_most: Duration) -> HttpSite {
+        self.hold_every = every;
+        self.hold_for = at_most;
+        self
+    }
+
+    /// Sends, and sends again while the site says it is in maintenance: it
+    /// handled nothing of such a request.
+    async fn send(&self, req: RequestBuilder) -> Result<reqwest::Response, reqwest::Error> {
+        let since = tokio::time::Instant::now();
+        loop {
+            let Some(again) = req.try_clone() else {
+                return req.send().await;
+            };
+            let resp = again.send().await?;
+            let closed = resp.status() == StatusCode::SERVICE_UNAVAILABLE
+                && resp.headers().contains_key(MAINTENANCE);
+            if !closed || since.elapsed() >= self.hold_for {
+                return Ok(resp);
+            }
+            tokio::time::sleep(self.hold_every).await;
+        }
+    }
+}
+
 #[async_trait]
 impl SiteApi for HttpSite {
     async fn redeem(
@@ -238,13 +297,12 @@ impl SiteApi for HttpSite {
         external_ref: &str,
     ) -> Result<Redeemed, SiteError> {
         let url = self.url(site_id, "bot/links/redeem")?;
-        let sent = self
+        let req = self
             .client
             .post(url)
             .timeout(self.redeem_timeout)
-            .json(&RedeemBody { code, external_ref })
-            .send()
-            .await;
+            .json(&RedeemBody { code, external_ref });
+        let sent = self.send(req).await;
         finish(sent, redeem_error).await
     }
 
@@ -257,7 +315,7 @@ impl SiteApi for HttpSite {
         text: &str,
     ) -> Result<Chat, SiteError> {
         let url = self.url(site_id, "bot/chat")?;
-        let sent = self
+        let req = self
             .client
             .post(url)
             .timeout(self.chat_timeout)
@@ -266,9 +324,8 @@ impl SiteApi for HttpSite {
                 conversation_id,
                 text,
                 turn_ref,
-            })
-            .send()
-            .await;
+            });
+        let sent = self.send(req).await;
         finish(sent, chat_error).await
     }
 }

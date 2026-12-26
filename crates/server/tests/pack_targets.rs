@@ -1101,3 +1101,112 @@ async fn the_first_contact_texts_apply_and_name_no_price() {
         .await
         .unwrap();
 }
+
+/// A shop pack opens no ordering by itself; its sample does, on a new site
+/// only. Applying either again, or for the first time on a shop already at
+/// work, switches neither ordering nor a way to pay on.
+#[cfg(feature = "shop")]
+#[tokio::test]
+async fn a_pack_never_switches_ordering_on_for_a_shop_at_work() {
+    let mut modules: Vec<Box<dyn Module>> = vec![Box::new(SiteModule)];
+    modules.extend(karb_modules::all());
+    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../packs/mobile-shop");
+    let client = pack::load(dir.to_str().unwrap()).unwrap();
+    let demo = karb_server::pack_demo::Demo::from_dir(&dir)
+        .unwrap()
+        .unwrap();
+    let pack = karb_server::pack_demo::effective(&client, &demo).unwrap();
+    let count = async |state: &AppState, table: &str| -> i64 {
+        sqlx::query_scalar(sqlx::AssertSqlSafe(format!("SELECT COUNT(*) FROM {table}")))
+            .fetch_one(&state.pool)
+            .await
+            .unwrap()
+    };
+    let apply = async |state: &AppState| {
+        pack::apply(state, &pack, &pack::PackVars::default(), false)
+            .await
+            .unwrap()
+    };
+
+    // A new shop from the template alone takes no orders yet.
+    let (state, _d) = site_with(modules).await;
+    pack::apply(&state, &client, &pack::PackVars::default(), false)
+        .await
+        .unwrap();
+    assert_eq!(count(&state, "shop_shop_settings").await, 0);
+    assert_eq!(count(&state, "shop_shop_delivery_method").await, 0);
+
+    // A new sample site: delivery and payment on delivery, no card.
+    let mut modules: Vec<Box<dyn Module>> = vec![Box::new(SiteModule)];
+    modules.extend(karb_modules::all());
+    let (state, _d) = site_with(modules).await;
+    apply(&state).await;
+    assert_eq!(count(&state, "shop_shop_delivery_method").await, 3);
+    let settings: String = sqlx::query_scalar("SELECT data FROM shop_shop_settings")
+        .fetch_one(&state.pool)
+        .await
+        .unwrap();
+    let settings: serde_json::Value = serde_json::from_str(&settings).unwrap();
+    assert_eq!(settings["card"], false);
+    assert_eq!(settings["on_delivery"], true);
+
+    // The owner's real number is kept by a second apply.
+    sqlx::query(
+        "UPDATE shop_shop_settings
+         SET data = json_set(data, '$.card', json('true'), '$.card_number', '6037 9975 9999 9993')",
+    )
+    .execute(&state.pool)
+    .await
+    .unwrap();
+    apply(&state).await;
+    let number: String =
+        sqlx::query_scalar("SELECT json_extract(data, '$.card_number') FROM shop_shop_settings")
+            .fetch_one(&state.pool)
+            .await
+            .unwrap();
+    assert_eq!(number, "6037 9975 9999 9993");
+
+    // A shop with ordering off (no payment row, no delivery method) stays
+    // off when the pack is applied again.
+    for table in ["shop_shop_settings", "shop_shop_delivery_method"] {
+        sqlx::query(sqlx::AssertSqlSafe(format!("DELETE FROM {table}")))
+            .execute(&state.pool)
+            .await
+            .unwrap();
+    }
+    sqlx::query("DELETE FROM pack_seed WHERE key LIKE 'delivery-%' OR key = 'shop-settings'")
+        .execute(&state.pool)
+        .await
+        .unwrap();
+    apply(&state).await;
+    assert_eq!(count(&state, "shop_shop_settings").await, 0);
+    assert_eq!(count(&state, "shop_shop_delivery_method").await, 0);
+
+    // And so does a shop already at work that takes the pack for the first
+    // time.
+    let mut modules: Vec<Box<dyn Module>> = vec![Box::new(SiteModule)];
+    modules.extend(karb_modules::all());
+    let (state, _d) = site_with(modules).await;
+    let mut actor = karb_core::auth::Actor::system();
+    actor.perms = vec!["shop_category:write".into()];
+    let ctx = karb_core::ctx::Ctx {
+        lang: None,
+        actor,
+        clock: std::sync::Arc::new(karb_core::clock::SystemClock),
+        ids: std::sync::Arc::new(karb_core::ids::UuidV7),
+        cause: None,
+    };
+    state
+        .commands
+        .run(
+            &ctx,
+            "shop_category.create",
+            serde_json::json!({"data": {"name": "دستی", "slug": "by-hand", "position": 1,
+                "attributes": [], "published": true}}),
+        )
+        .await
+        .unwrap();
+    apply(&state).await;
+    assert_eq!(count(&state, "shop_shop_settings").await, 0);
+    assert_eq!(count(&state, "shop_shop_delivery_method").await, 0);
+}

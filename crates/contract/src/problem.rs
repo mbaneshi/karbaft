@@ -30,7 +30,8 @@ pub struct Problem {
     /// With `validation.failed`: JSON pointer to message (`""` is the root).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub errors: Option<BTreeMap<String, String>>,
-    /// With `validation.failed`: JSON pointer to the failing keyword.
+    /// With `validation.failed`: JSON pointer to the failing keyword. With
+    /// `entity.referenced`: a reason that has words of its own, at `""`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error_codes: Option<BTreeMap<String, String>>,
 }

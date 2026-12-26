@@ -20,7 +20,9 @@
 	import { labelsOf } from '../preview';
 	import { SCREEN_LESSONS } from '$lib/lessons';
 	import { LessonLinks } from '$lib/components/patterns';
+	import { NOTIFY_SHOP_GUIDE } from '$lib/messages/guides';
 	import { withoutBaleChat } from '../notify';
+	import { shopInfo } from '../../shop/data';
 
 	let group = $state<Group | null>(null);
 	let value = $state<Record<string, unknown>>({});
@@ -112,6 +114,16 @@
 		restored = true;
 	}
 
+	// With a shop on, what people come to this page for is the word of a new order.
+	let shop = $state(false);
+	$effect(() => {
+		if (group?.group !== 'notify') return;
+		shopInfo().then(
+			(s) => (shop = s !== null),
+			() => (shop = false)
+		);
+	});
+
 	const isTheme = $derived(group?.group === 'theme');
 	const isSite = $derived(group?.group === 'site');
 
@@ -150,7 +162,7 @@
 {/snippet}
 
 {#if group}
-	<PageHeader title={group.label} description={SETTINGS.description[group.group]} actions={screenLessons.length ? lessonActions : undefined} />
+	<PageHeader title={group.label} description={group.group === 'notify' && shop ? SETTINGS.notifyShop : SETTINGS.description[group.group]} guideText={group.group === 'notify' && shop ? NOTIFY_SHOP_GUIDE : undefined} actions={screenLessons.length ? lessonActions : undefined} />
 	{#if official}
 		<div class="notice"><OfficialBotNotice /></div>
 	{/if}

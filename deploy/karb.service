@@ -7,6 +7,11 @@
 Description=karb site %i
 After=network-online.target
 Wants=network-online.target
+# An upgrade cut short is undone first, by a unit of its own (it must see the
+# backups, which this unit does not). Wants=, not Requires=: a host where that
+# fails still starts, and a site it could not recover stays closed.
+Wants=karb-recover@%i.service
+After=karb-recover@%i.service
 
 [Service]
 # The config holds secrets, so it is root-only (0600). systemd copies it into a

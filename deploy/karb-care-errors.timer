@@ -1,0 +1,12 @@
+# Installed by deploy/care-install.
+[Unit]
+Description=karb care: errors
+
+[Timer]
+OnCalendar=hourly
+RandomizedDelaySec=5min
+Persistent=true
+Unit=karb-care@errors.service
+
+[Install]
+WantedBy=timers.target

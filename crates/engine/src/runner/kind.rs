@@ -27,7 +27,8 @@ pub trait RunKind: Send + Sync {
     /// it; `None` = the governed command path. It must have no effect: a
     /// resumed step asks again. Asked only about offered tools. It must
     /// answer every call that writes: a failed or paused chat run frees its
-    /// key, so a retry would run a directly run command again.
+    /// key, so a retry would run a directly run command again. An answer with
+    /// an `error` key is shown to the sender as a failed step.
     async fn handle(
         &self,
         ctx: &Ctx,
@@ -93,6 +94,8 @@ pub enum Halted {
     Paused,
     AiOff,
     NoLocalModel,
+    /// The model refused a picture the turn carried.
+    PictureUnreadable,
     Unavailable,
     OverBudget,
     InsufficientFunds {
@@ -109,6 +112,7 @@ impl std::fmt::Debug for Halted {
             Halted::Paused => f.write_str("Paused"),
             Halted::AiOff => f.write_str("AiOff"),
             Halted::NoLocalModel => f.write_str("NoLocalModel"),
+            Halted::PictureUnreadable => f.write_str("PictureUnreadable"),
             Halted::Unavailable => f.write_str("Unavailable"),
             Halted::OverBudget => f.write_str("OverBudget"),
             Halted::InsufficientFunds {

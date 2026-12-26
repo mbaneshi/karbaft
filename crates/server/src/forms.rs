@@ -19,6 +19,7 @@ use chrono::{DateTime, Duration, Utc};
 use karb_core::site::Page;
 use karb_core::text::Lang;
 use minijinja::context;
+use sha2::{Digest, Sha256};
 use std::collections::{HashMap, VecDeque};
 use std::convert::Infallible;
 use std::net::{IpAddr, SocketAddr};
@@ -176,6 +177,86 @@ impl RateLimiter {
     }
 }
 
+/// The limits of what a buyer sends on the store's pages: an order, a purchase
+/// request, a note of payment. Many phones share one address, so what fills up
+/// is narrow and only what was stored counts.
+///
+/// Per 10 minutes:
+/// - 5 new records per address and subject (the cart, the product or the
+///   order's page);
+/// - 20 new orders and requests per address, whatever the subject, so a
+///   different cart each time is no way round;
+/// - 60 sends per address in all, stored or refused.
+pub struct BuyerLimits {
+    sends: RateLimiter,
+    purchases: RateLimiter,
+    subjects: RateLimiter,
+}
+
+/// What [`BuyerLimits::admit`] set aside, to give back when nothing was stored.
+pub struct Admitted {
+    client: String,
+    subject: String,
+    purchase: bool,
+}
+
+impl BuyerLimits {
+    pub fn new() -> BuyerLimits {
+        let window = Duration::minutes(10);
+        BuyerLimits {
+            sends: RateLimiter::new(60, window, 10_000),
+            purchases: RateLimiter::new(20, window, 10_000),
+            subjects: RateLimiter::new(5, window, 10_000),
+        }
+    }
+
+    /// `None` when over a bound. `purchase`: the send makes a new order or
+    /// request, not a note on one.
+    pub fn admit(
+        &self,
+        client: &str,
+        subject: &str,
+        purchase: bool,
+        now: DateTime<Utc>,
+    ) -> Option<Admitted> {
+        if !self.sends.allow(client, now) {
+            return None;
+        }
+        // Hashed: a key stays short whatever was posted, and holds no words.
+        let subject: String = Sha256::digest(subject.as_bytes())
+            .iter()
+            .map(|b| format!("{b:02x}"))
+            .collect();
+        let subject = format!("{client} {subject}");
+        if !self.subjects.allow(&subject, now) {
+            return None;
+        }
+        if purchase && !self.purchases.allow(client, now) {
+            self.subjects.refund(&subject);
+            return None;
+        }
+        Some(Admitted {
+            client: client.to_owned(),
+            subject,
+            purchase,
+        })
+    }
+
+    /// Nothing was stored: only the send itself still counts.
+    pub fn release(&self, admitted: Admitted) {
+        self.subjects.refund(&admitted.subject);
+        if admitted.purchase {
+            self.purchases.refund(&admitted.client);
+        }
+    }
+}
+
+impl Default for BuyerLimits {
+    fn default() -> BuyerLimits {
+        BuyerLimits::new()
+    }
+}
+
 /// The rate-limit key: the TCP peer, or with `trust_proxy` the last
 /// `X-Forwarded-For` entry (the address our own proxy saw; earlier entries
 /// are client-supplied). IPv6 is keyed by its /64, which one client
@@ -242,12 +323,20 @@ async fn notice(
 }
 
 pub(crate) async fn closed(state: &AppState) -> Response {
+    let (title, message) = if state.live.base() == Lang::Pt {
+        (
+            "Este formulário não está disponível",
+            "Este formulário foi fechado ou não existe.",
+        )
+    } else {
+        ("این فرم در دسترس نیست", "این فرم بسته شده یا وجود ندارد.")
+    };
     notice(
         state,
         StatusCode::NOT_FOUND,
         "intake.closed",
-        "این فرم در دسترس نیست",
-        "این فرم بسته شده یا وجود ندارد.",
+        title,
+        message,
     )
     .await
 }
@@ -274,12 +363,23 @@ pub(crate) async fn rate_limited(state: &AppState, client: &str) -> Option<Respo
     if state.intake_limiter.allow(client, state.clock.now()) {
         return None;
     }
+    let (title, message) = if state.live.base() == Lang::Pt {
+        (
+            "Demasiadas tentativas",
+            "Demasiadas tentativas; volte a tentar dentro de alguns minutos.",
+        )
+    } else {
+        (
+            "تلاش‌ها زیاد بود",
+            "تلاش‌ها زیاد بود؛ چند دقیقه بعد دوباره امتحان کنید.",
+        )
+    };
     let mut res = notice(
         state,
         StatusCode::TOO_MANY_REQUESTS,
         "intake.rate_limited",
-        "تلاش‌ها زیاد بود",
-        "تلاش‌ها زیاد بود؛ چند دقیقه بعد دوباره امتحان کنید.",
+        title,
+        message,
     )
     .await;
     res.headers_mut()
@@ -303,7 +403,7 @@ pub(crate) async fn render_in_lang(
             let shown = language::translated_page(state, lang, &page.slug)
                 .await
                 .unwrap_or_else(|| page.clone());
-            render_page_in(state, &shown, form, false, None, None, &pl).await
+            render_page_in(state, &shown, form, false, None, None, false, &pl).await
         }
         None => render_page(state, page, form, false, None).await,
     }
@@ -317,7 +417,7 @@ async fn render_form_page(
     pl: Option<&PageLang>,
 ) -> Response {
     match pl {
-        Some(pl) => render_page_in(state, page, form, false, None, None, pl).await,
+        Some(pl) => render_page_in(state, page, form, false, None, None, false, pl).await,
         None => render_page(state, page, form, false, None).await,
     }
 }
@@ -359,9 +459,10 @@ pub async fn submit(
         None => (None, page.clone(), None),
     };
 
-    match action::run(&state, &act, &client, &fields, lang).await {
+    let mark = action::mark_of_block(&shown, &block_id);
+    match action::run(&state, &act, &client, &fields, lang, &mark).await {
         // POST/redirect/GET; a filled honeypot is answered the same way.
-        Outcome::Pretend | Outcome::Created => sent(&state, &page.slug, &block_id, lang),
+        Outcome::Pretend | Outcome::Created { .. } => sent(&state, &page.slug, &block_id, lang),
         Outcome::Fields { errors, values } => {
             let form = FormState {
                 sent: false,
@@ -372,6 +473,8 @@ pub async fn submit(
             };
             render_form_page(&state, &shown, &form, pl.as_ref()).await
         }
+        // A block's form is never limited as a buyer's send is.
+        Outcome::Limited { .. } => closed(&state).await,
         Outcome::Answer(res) => res,
     }
 }

@@ -1,3 +1,5 @@
+import { LATIN } from '$lib/i18n';
+import { named } from '$lib/serverNames';
 import type { Errors } from '$lib/types';
 
 /** A non-2xx API response, parsed from application/problem+json. */
@@ -11,6 +13,9 @@ export class Problem extends Error {
 	current_version?: number;
 	/** One-time codes (#192): tries left. */
 	left?: number;
+	/** A stopped assistant turn that had started, and what the wallet took for it. */
+	unfinished?: boolean;
+	charged_rial?: number;
 
 	constructor(init: {
 		status: number;
@@ -21,6 +26,8 @@ export class Problem extends Error {
 		error_codes?: Errors;
 		current_version?: number;
 		left?: number;
+		unfinished?: boolean;
+		charged_rial?: number;
 	}) {
 		super(init.detail || init.title);
 		this.name = 'Problem';
@@ -32,6 +39,8 @@ export class Problem extends Error {
 		this.error_codes = init.error_codes;
 		this.current_version = init.current_version;
 		this.left = init.left;
+		this.unfinished = init.unfinished;
+		this.charged_rial = init.charged_rial;
 	}
 }
 
@@ -66,11 +75,15 @@ export async function request<T>(method: string, path: string, body?: unknown, s
 					? (p.error_codes as Errors)
 					: undefined,
 			current_version: typeof p.current_version === 'number' ? p.current_version : undefined,
-			left: typeof p.left === 'number' ? p.left : undefined
+			left: typeof p.left === 'number' ? p.left : undefined,
+			unfinished: p.unfinished === true || undefined,
+			charged_rial: typeof p.charged_rial === 'number' ? p.charged_rial : undefined
 		});
 	}
 	if (res.status === 204) return undefined as T;
-	return (await res.json()) as T;
+	const data = (await res.json()) as T;
+	// Definitions arrive with Persian names; an English dashboard says them in English.
+	return LATIN && method === 'GET' ? named(path, data, () => request('GET', '/v1/site/info')) : data;
 }
 
 /** Shown when fetch itself fails (offline, server restarting). */

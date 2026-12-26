@@ -239,6 +239,11 @@ impl PasswordGate {
         self.permits.clone()
     }
 
+    /// The stored form of `password`, hashed within the gate.
+    pub(crate) async fn hash(&self, password: String) -> Result<String, AuthError> {
+        Ok(self.run(move || hash_password(&password)).await??)
+    }
+
     async fn run<T, F>(&self, f: F) -> Result<T, AuthError>
     where
         T: Send + 'static,
@@ -276,7 +281,7 @@ impl PasswordGate {
         password: &str,
     ) -> Result<String, AuthError> {
         let row: Option<(String, String)> =
-            sqlx::query_as("SELECT id, password_hash FROM users WHERE username = ?")
+            sqlx::query_as("SELECT id, password_hash FROM users WHERE username = ? AND active = 1")
                 .bind(username)
                 .fetch_optional(pool)
                 .await?;
@@ -302,7 +307,7 @@ impl PasswordGate {
         password: &str,
     ) -> Result<bool, AuthError> {
         let phc: Option<String> =
-            sqlx::query_scalar("SELECT password_hash FROM users WHERE id = ?")
+            sqlx::query_scalar("SELECT password_hash FROM users WHERE id = ? AND active = 1")
                 .bind(user_id)
                 .fetch_optional(pool)
                 .await?;
@@ -321,15 +326,20 @@ pub(crate) async fn start_session(
     now: chrono::DateTime<chrono::Utc>,
 ) -> anyhow::Result<String> {
     let token = new_token();
-    sqlx::query(
-        "INSERT INTO sessions (token_hash, user_id, created_at, expires_at) VALUES (?, ?, ?, ?)",
+    let made = sqlx::query(
+        "INSERT INTO sessions (token_hash, user_id, created_at, expires_at)
+         SELECT ?, id, ?, ? FROM users WHERE id = ? AND active = 1",
     )
     .bind(token_hash(&token))
-    .bind(user_id)
     .bind(clock::to_db(now))
     .bind(clock::to_db(now + chrono::Duration::days(SESSION_DAYS)))
+    .bind(user_id)
     .execute(conn)
     .await?;
+    anyhow::ensure!(
+        made.rows_affected() == 1,
+        "no session for a user who is off"
+    );
     Ok(token)
 }
 
@@ -563,7 +573,7 @@ pub async fn redeem_setup_link(
     let hash = token_hash(token);
     let row: Option<(String, String, String)> = sqlx::query_as(
         "SELECT s.user_id, s.expires_at, u.username FROM setup_link s \
-         JOIN users u ON u.id = s.user_id WHERE s.token_hash = ?",
+         JOIN users u ON u.id = s.user_id WHERE s.token_hash = ? AND u.active = 1",
     )
     .bind(&hash)
     .fetch_optional(pool)
@@ -613,10 +623,11 @@ pub async fn session_user(pool: &SqlitePool, token: &str) -> anyhow::Result<Opti
 }
 
 /// The user `id` (= its `sub`) with the permissions of its current roles,
-/// read fresh on every call; `None` when there is no such user.
+/// read fresh on every call; `None` when there is no such user or the user
+/// is switched off, so nothing can act for them.
 pub async fn user_by_id(pool: &SqlitePool, id: &str) -> anyhow::Result<Option<User>> {
     let row: Option<(String, String, String)> =
-        sqlx::query_as("SELECT id, username, kind FROM users WHERE id = ?")
+        sqlx::query_as("SELECT id, username, kind FROM users WHERE id = ? AND active = 1")
             .bind(id)
             .fetch_optional(pool)
             .await?;

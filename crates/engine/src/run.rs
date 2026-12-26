@@ -176,6 +176,22 @@ fn opt_time(s: Option<String>) -> anyhow::Result<Option<DateTime<Utc>>> {
     s.as_deref().map(parse_time).transpose()
 }
 
+/// Reads whole runs; the argument is what follows the table's name. The columns
+/// are named: with `*`, a connection that knows the table from before a schema
+/// step added columns fails on its first read.
+macro_rules! select_runs {
+    ($rest:literal) => {
+        concat!(
+            "SELECT id, role, pack, config_hash, code_version, status, input, wake_at,
+                    parked_on, lease_worker, lease_token, lease_expires_at, max_turns,
+                    budget_usd_micros, spent_usd_micros, created_at, updated_at,
+                    owner_sub, workflow, start_key, kind
+             FROM engine_run ",
+            $rest
+        )
+    };
+}
+
 fn row_of(r: &SqliteRow) -> anyhow::Result<RunRow> {
     Ok(RunRow {
         id: RunId(r.try_get("id")?),
@@ -542,7 +558,7 @@ impl RunStore {
     /// The chat run holding `key`, and whether its lease has run out while
     /// it was `running`. A failed run holds no key.
     pub(crate) async fn chat_by_key(&self, key: &str) -> anyhow::Result<Option<(RunRow, bool)>> {
-        let row = sqlx::query("SELECT * FROM engine_run WHERE kind = 'chat' AND start_key = ?")
+        let row = sqlx::query(select_runs!("WHERE kind = 'chat' AND start_key = ?"))
             .bind(key)
             .fetch_optional(&self.pool)
             .await?;
@@ -579,11 +595,10 @@ impl RunStore {
         &self,
         lapsed_by: DateTime<Utc>,
     ) -> anyhow::Result<Vec<RunRow>> {
-        let rows = sqlx::query(
-            "SELECT * FROM engine_run
-             WHERE kind = 'chat' AND status = 'running' AND lease_expires_at <= ?
-             ORDER BY created_at, id",
-        )
+        let rows = sqlx::query(select_runs!(
+            "WHERE kind = 'chat' AND status = 'running' AND lease_expires_at <= ?
+             ORDER BY created_at, id"
+        ))
         .bind(to_db(lapsed_by))
         .fetch_all(&self.pool)
         .await?;
@@ -635,7 +650,15 @@ impl RunStore {
             "UPDATE engine_run
              SET input = json_set(input, '$.history_seq',
                  (SELECT COALESCE(MAX(seq), 0) FROM agent_message
-                  WHERE conversation_id = json_extract(engine_run.input, '$.conversation_id')))
+                  WHERE conversation_id = json_extract(engine_run.input, '$.conversation_id')),
+                 '$.after_document',
+                 (SELECT EXISTS (SELECT 1 FROM engine_run e
+                  WHERE e.kind = 'chat' AND e.id != engine_run.id
+                    AND e.owner_sub = engine_run.owner_sub
+                    AND json_extract(e.input, '$.conversation_id')
+                        = json_extract(engine_run.input, '$.conversation_id')
+                    AND (json_extract(e.input, '$.document') IS NOT NULL
+                         OR json_extract(e.input, '$.after_document') = 1))))
              WHERE id = ? AND lease_token = ? AND kind = 'chat'
                AND json_extract(input, '$.history_seq') IS NULL",
         )
@@ -782,7 +805,7 @@ impl RunStore {
     }
 
     pub async fn get(&self, id: &RunId) -> anyhow::Result<Option<RunRow>> {
-        let row = sqlx::query("SELECT * FROM engine_run WHERE id = ?")
+        let row = sqlx::query(select_runs!("WHERE id = ?"))
             .bind(&id.0)
             .fetch_optional(&self.pool)
             .await?;

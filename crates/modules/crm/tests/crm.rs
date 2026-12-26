@@ -693,7 +693,18 @@ async fn load(s: &Site) -> karb_module_crm::OutreachSettings {
 #[tokio::test]
 async fn settings_default_when_no_row() {
     let s = site().await;
-    assert_eq!(load(&s).await, karb_module_crm::OutreachSettings::default());
+    let default = karb_module_crm::OutreachSettings::default;
+    let in_force = karb_module_crm::OutreachSettings {
+        timezone: "Asia/Tehran".to_owned(),
+        ..default()
+    };
+    assert_eq!(load(&s).await, in_force);
+    // Saving something else leaves the zone to the site.
+    s.run("crm.outreach.settings_set", json!({"daily_cap": 5}))
+        .await
+        .unwrap();
+    s.set_zone(chrono_tz::Europe::Lisbon).await;
+    assert_eq!(load(&s).await.timezone, "Europe/Lisbon");
 }
 
 #[tokio::test]
@@ -1133,7 +1144,7 @@ async fn an_agent_cannot_vouch_for_money_and_a_lost_deal_takes_none() {
 }
 
 #[tokio::test]
-async fn a_voided_payment_stays_but_is_not_counted_and_deleting_the_deal_keeps_it() {
+async fn a_voided_payment_stays_uncounted_and_keeps_its_deal() {
     let s = site().await;
     let biz = business(&s, 1).await;
     let opp = opportunity(&s, &biz).await;
@@ -1163,11 +1174,33 @@ async fn a_voided_payment_stays_but_is_not_counted_and_deleting_the_deal_keeps_i
         .await
         .unwrap();
     let row = s.get("crm_opportunity", &opp).await.unwrap();
-    s.run(
-        "crm_opportunity.delete",
-        json!({"id": opp, "version": row["version"]}),
-    )
-    .await
-    .unwrap();
+    // The deal holds that record, so it stays.
+    let refused = s
+        .run(
+            "crm_opportunity.delete",
+            json!({"id": opp, "version": row["version"]}),
+        )
+        .await
+        .unwrap_err();
+    assert_eq!(refused.code(), "entity.referenced");
     assert_eq!(payments(&s).await.len(), 1);
+}
+
+/// Payments and offers are whole-rial SQL columns: on a site whose currency is
+/// not rial the commands refuse and write nothing (ADR 0609, M2).
+#[tokio::test]
+async fn payments_are_closed_on_a_site_that_is_not_rial() {
+    let s = site().await;
+    let biz = business(&s, 1).await;
+    let opp = opportunity(&s, &biz).await;
+    sqlx::query(r#"INSERT INTO settings ("group", value, version) VALUES ('currency', '{"code":"EUR"}', 1)"#)
+        .execute(s.pool())
+        .await
+        .unwrap();
+    let out = s
+        .run("crm.payment.record", payment(&opp, 5_000, "trk-eur"))
+        .await
+        .unwrap();
+    assert_eq!(out["refused"], "currency_closed");
+    assert!(payments(&s).await.is_empty());
 }

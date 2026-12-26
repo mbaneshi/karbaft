@@ -1,6 +1,8 @@
 <script lang="ts">
+	import Write from '$lib/Write.svelte';
 	import { goto } from '$app/navigation';
 	import { base } from '$app/paths';
+	import { may } from '$lib/session.svelte';
 	import { NETWORK_ERROR, Problem } from '$lib/api';
 	import { Badge, Button, EmptyState, ErrorPanel, PageHeader, Skeleton, toasts } from '$lib/components';
 	import { fromIso, toIso, today } from '$lib/components/jalaliCalendar';
@@ -8,8 +10,10 @@
 	import type { EntityInfo } from '$lib/types';
 	import JalaliDate from '$lib/widgets/JalaliDate.svelte';
 	import NewBooking from './NewBooking.svelte';
-	import { apptInfo, type DayOut, loadDay, setStatus } from './data';
+	import { apptInfo, type DayOut, loadDay, loadUpcoming, type ReminderLine, setStatus, type UpcomingBooking } from './data';
+	import { faDigits } from '$lib/components/digits';
 	import { APPT } from './messages';
+	import { DELIVERY_WHY } from '$lib/messages/delivery';
 
 	/**
 	 * One day's schedule, a column per provider (stacked on phones). Each
@@ -20,7 +24,21 @@
 	let off = $state(false);
 	let failure = $state('');
 	let day = $state<DayOut | null>(null);
-	let date = $state<string | null>(toIso(today()));
+	/** A link names its day: `?day=` from the home screen, `?date=` from a task. */
+	const query = new URLSearchParams(typeof location === 'undefined' ? '' : location.search);
+	const asked = query.get('day') ?? query.get('date');
+	let date = $state<string | null>(asked && fromIso(asked) ? asked : toIso(today()));
+	/** What is booked in the seven days after today, said while today is shown. */
+	let week = $state<UpcomingBooking[]>([]);
+	$effect(() => {
+		void attempt;
+		const from = toIso(today());
+		const until = toIso(today().add({ days: 7 }));
+		loadUpcoming({ live: true, limit: 200 }).then(
+			(o) => (week = o.bookings.filter((b) => b.date > (from ?? '') && b.date <= (until ?? ''))),
+			() => (week = [])
+		);
+	});
 	let attempt = $state(0);
 	let busy = $state<string | null>(null);
 	let creating = $state(false);
@@ -39,6 +57,16 @@
 	const label = (s: string) => statusField?.['x-labels']?.[statusField.enum?.indexOf(s) ?? -1] ?? s;
 	const tone = (s: string) =>
 		s === 'attended' || s === 'confirmed' ? 'success' : s === 'no_show' || s === 'cancelled' ? 'danger' : s.startsWith('pending') ? 'warning' : 'info';
+
+	/** What became of the reminder, in one line; empty when there is nothing to say. */
+	function reminder(r: ReminderLine | null | undefined): string {
+		if (!r) return '';
+		if (!r.message) return APPT.noReminder[r.reason ?? ''] ? APPT.reminderOf(APPT.noReminder[r.reason ?? '']) : '';
+		const { stage, why } = r.message;
+		const said = `${APPT.reminder[stage] ?? stage}${why && DELIVERY_WHY[why] ? ` (${DELIVERY_WHY[why]})` : ''}`;
+		return r.reason === 'approval' ? APPT.approvalOf(said) : APPT.reminderOf(said);
+	}
+	const missed = (r: ReminderLine | null | undefined) => !!r && (!r.message || ['failed', 'undelivered'].includes(r.message.stage));
 
 	async function load() {
 		failure = '';
@@ -84,9 +112,9 @@
 
 <PageHeader title={APPT.title} description={words.intro}>
 	{#snippet actions()}
-		<Button icon="table" onclick={() => goto(`${base}/e/booking`)}>{APPT.allBookings}</Button>
-		<Button icon="settings" onclick={() => goto(`${base}/appointments/settings`)}>{APPT.settings}</Button>
-		<Button variant="primary" icon="plus" disabled={off} onclick={() => (creating = true)}>{APPT.newBooking}</Button>
+		<Button icon="table" onclick={() => goto(`${base}/appointments/all`)}>{APPT.allBookings}</Button>
+		{#if may('booking_settings:write')}<Button icon="settings" onclick={() => goto(`${base}/appointments/settings`)}>{APPT.settings}</Button>{/if}
+		<Write><Button variant="primary" icon="plus" disabled={off} onclick={() => (creating = true)}>{APPT.newBooking}</Button></Write>
 	{/snippet}
 </PageHeader>
 
@@ -101,6 +129,12 @@
 			<Button onclick={() => step(1)}>{APPT.nextDay}</Button>
 		</div>
 	</div>
+	{#if week.length && date === toIso(today())}
+		<p class="week" data-testid="week-ahead">
+			{APPT.more(faDigits(week.length))}
+			<Button onclick={() => (date = week[0].date)}>{APPT.goTo(week[0].day_label)}</Button>
+		</p>
+	{/if}
 	{#if day}<p class="label" data-testid="date-label">{day.date_label}</p>{/if}
 
 	{#if failure}
@@ -123,7 +157,11 @@
 							<p class="who">{b.name}</p>
 							<p class="meta">{b.service}</p>
 							<p class="meta" dir="auto">{APPT.phone(b.mobile)}{b.tracking_code ? ` · ${APPT.tracking(b.tracking_code)}` : ''}</p>
+							{#if b.status !== 'attended' && reminder(b.reminder)}
+								<p class="meta" class:missed={missed(b.reminder)} data-testid="reminder-{b.id}">{reminder(b.reminder)}</p>
+							{/if}
 							{#if b.allowed.length || b.movable}
+<Write>
 								<div class="moves">
 									{#each b.allowed as s (s)}
 										<Button variant={s === 'cancelled' ? 'danger' : 'secondary'} disabled={busy === b.id} onclick={() => move(b.id, s)}>{label(s)}</Button>
@@ -135,6 +173,7 @@
 											}}>{APPT.move}</Button>
 									{/if}
 								</div>
+							</Write>
 							{/if}
 						</article>
 					{:else}
@@ -168,6 +207,13 @@
 		flex-wrap: wrap;
 		gap: var(--space-gap-inline);
 		margin-block-end: var(--space-gap-stack);
+	}
+	.week {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: var(--space-gap-inline);
+		margin: 0 0 var(--space-gap-stack);
 	}
 	.label {
 		margin: 0 0 var(--space-gap-stack);
@@ -217,6 +263,10 @@
 	.empty,
 	.note {
 		color: var(--color-text-muted);
+	}
+	.missed {
+		color: var(--color-text-default);
+		font-weight: 600;
 	}
 	.moves {
 		display: flex;

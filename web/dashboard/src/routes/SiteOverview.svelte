@@ -12,13 +12,16 @@
 	import { faDigits } from '$lib/components/digits';
 	import { presetDays } from './bazdid/range';
 	import FollowUps from './crm/FollowUps.svelte';
+	import BriefCard from './BriefCard.svelte';
 	import NewRequests from './NewRequests.svelte';
+	import NextBookings from './NextBookings.svelte';
 	import Funnel from './crm/Funnel.svelte';
 	import { today } from '$lib/components/jalaliCalendar';
 	import { jalali, jalaliDay } from '$lib/jalali';
 	import { problemMessage } from '$lib/messages';
 	import { OVERVIEW as T } from '$lib/messages/overview';
 	import type { WalletStatus } from '$lib/types';
+	import { shopInfo } from './shop/data';
 
 	/**
 	 * The dashboard home: a site overview in the manner of a hosting
@@ -90,6 +93,16 @@
 	type Tone = 'success' | 'warning' | 'danger' | 'neutral' | 'info';
 	const levelTone: Record<string, Tone> = { healthy: 'success', degraded: 'warning', critical: 'danger' };
 
+	/** A shop's owner waits for word of orders; other sites have none to miss. */
+	let shop = $state(false);
+	$effect(() => {
+		if (!ov?.alerts?.unheard) return;
+		shopInfo().then(
+			(s) => (shop = s !== null),
+			() => (shop = false)
+		);
+	});
+
 	/** Plain-word reasons behind a non-healthy level. */
 	const reasons = $derived.by(() => {
 		if (!ov) return [] as string[];
@@ -97,7 +110,7 @@
 		if (ov.outbox.failed_24h > 0) out.push(`${faDigits(ov.outbox.failed_24h)} ${T.outboxFailed}`);
 		if (ov.outbox.stuck) out.push(T.outboxStuck);
 		if (ov.backup.overdue) out.push(T.backupOverdue);
-		if (ov.alerts?.unheard) out.push(T.alertsUnheard);
+		if (ov.alerts?.unheard) out.push(ov.alerts.no_provider ? T.alertsOurs : shop ? T.alertsUnheardShop : T.alertsUnheard);
 		return out;
 	});
 
@@ -134,12 +147,14 @@
 			: s.payments.test_mode
 				? [T.testMode, 'warning']
 				: [T.connected, 'success'];
-		return [
+		const all = [
 			{ key: 'ai', label: T.ai, icon: 'brain', href: '/settings/brain', hint: T.aiHint, state: ai, tone: aiTone },
 			{ key: 'sms', label: T.sms, icon: 'device-mobile', href: '/end-users', hint: T.smsHint, state: sms, tone: smsTone },
 			{ key: 'bale', label: T.bale, icon: 'chat', href: '/account', hint: T.baleHint, state: bale, tone: baleTone },
 			{ key: 'payments', label: T.payments, icon: 'wallet', href: '/wallet', hint: T.paymentsHint, state: pay, tone: payTone }
 		];
+		// With no AI provider there is no assistant to offer on the home screen.
+		return all.filter((x) => x.key !== 'ai' || s.ai.configured);
 	});
 
 	const week = $derived(visits?.trend.map((p) => ({ key: p.day, value: p.visitors })) ?? []);
@@ -148,6 +163,20 @@
 </script>
 
 <PageHeader title={site || T.title} description={T.intro} />
+
+{#if ov?.alerts?.unheard}
+	<p class="unheard" role="status" data-testid="unheard">
+		{#if ov.alerts.no_provider}
+			{T.alertsOurs}
+		{:else}
+			<Link href="{base}/settings/notify">{T.alertsAsk}</Link>
+		{/if}
+	</p>
+{/if}
+
+<BriefCard warned={!ov || !!ov.alerts?.unheard} />
+
+<NextBookings />
 
 <NewRequests />
 
@@ -324,6 +353,14 @@
 </section>
 
 <style>
+	.unheard {
+		margin: 0 0 var(--space-gap-section);
+		padding: var(--space-inset-card);
+		border: 1px solid var(--color-state-warning);
+		border-radius: var(--radius-card);
+		background: var(--color-surface-raised);
+		font-weight: 600;
+	}
 	.block {
 		margin-block-end: var(--space-gap-section);
 	}

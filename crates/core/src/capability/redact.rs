@@ -230,7 +230,7 @@ impl Redactor {
                     // An international number needs its `+` or `00`.
                     let plus = if chars[first] == '+' { "+" } else { "" };
                     let found = if digits >= 10 {
-                        normalize_ir_mobile(&canon)
+                        normalize_ir_mobile(&format!("{plus}{canon}"))
                     } else {
                         None
                     }
@@ -422,6 +422,15 @@ mod tests {
     #[test]
     fn digits_inside_email_are_not_a_phone() {
         assert_eq!(Redactor::default().redact("09123456789@x.ir"), "[EMAIL_1]");
+    }
+
+    #[test]
+    fn a_number_from_abroad_is_not_the_iranian_one_with_its_digits() {
+        let mut r = Redactor::default();
+        let s = "+961 3 123 456 or 0961 312 3456";
+        let red = r.redact(s);
+        assert_eq!(red, "[PHONE_1] or [PHONE_2]");
+        assert_eq!(r.restore(&red), s);
     }
 
     #[test]

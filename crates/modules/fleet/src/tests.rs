@@ -1,7 +1,7 @@
 use super::*;
 use karb_core::sdk::testkit::TestSite;
 use karb_core::sdk::{CommandError, json, sqlx};
-use karb_fleet_proto::{SiteStatus, StatusReport};
+use karb_fleet_proto::{SiteStatus, SiteUsage, StatusReport};
 
 fn report(host: &str, sites: &[&str]) -> StatusReport {
     StatusReport {
@@ -10,6 +10,8 @@ fn report(host: &str, sites: &[&str]) -> StatusReport {
         host_id: host.into(),
         generated_at: "2026-12-11T10:00:00Z".into(),
         disk_free_bytes: Some(1000),
+        disk_total_bytes: None,
+        public_ipv4: None,
         sites: sites
             .iter()
             .map(|s| SiteStatus {
@@ -19,6 +21,8 @@ fn report(host: &str, sites: &[&str]) -> StatusReport {
                 version: Some("0.1.0".into()),
                 ready: true,
                 newest_backup_at: None,
+                care: None,
+                usage: None,
             })
             .collect(),
         offsite: None,
@@ -53,6 +57,34 @@ async fn entity_registers() {
         json!(["karbaft", "houshkar", "aiautobiz"])
     );
     assert_eq!(s["x-section"], "audience");
+}
+
+#[tokio::test]
+async fn a_domains_last_day_is_a_day_of_the_calendar_or_nothing() {
+    let site = TestSite::new(vec![Box::new(karb_module_crm::Crm), Box::new(Fleet)]).await;
+    site.set_enabled("crm", true).await;
+    site.set_enabled("fleet", true).await;
+    let body = |day: serde_json::Value| json!({"site_id": "s1", "host_id": "h1", "domain": "a.ir", "domain_expires_on": day});
+    for bad in ["2027-02-30", "2027-2-3", "soon"] {
+        assert!(
+            site.create("fleet_customer_site", body(json!(bad)))
+                .await
+                .is_err(),
+            "{bad}"
+        );
+    }
+    let id = site
+        .create("fleet_customer_site", body(json!("2027-03-01")))
+        .await
+        .unwrap();
+    assert_eq!(
+        site.get("fleet_customer_site", &id).await.unwrap()["data"]["domain_expires_on"],
+        "2027-03-01"
+    );
+    // Not known is left empty.
+    site.create("fleet_customer_site", body(serde_json::Value::Null))
+        .await
+        .unwrap();
 }
 
 #[tokio::test]
@@ -781,4 +813,132 @@ async fn trying_again_keeps_the_job_number_only_where_the_host_may_not_have_run_
         assert_eq!(row["data"]["link_sent"], false, "{step}");
         assert!(row["data"]["since"].is_string(), "{step}");
     }
+}
+
+fn used(u: SiteUsage) -> StatusReport {
+    let mut r = report("h1", &["x"]);
+    r.sites[0].usage = Some(u);
+    r
+}
+
+fn counters(run: &str, cpu: u64, slowed: u64, restarts: u64) -> SiteUsage {
+    SiteUsage {
+        run: Some(run.into()),
+        cpu_nsec: Some(cpu),
+        memory_slowed: Some(slowed),
+        restarts: Some(restarts),
+        memory_bytes: Some(10),
+        ..Default::default()
+    }
+}
+
+#[tokio::test]
+async fn a_day_holds_what_the_counters_grew_by_and_a_reset_is_not_counted_twice() {
+    let (site, s) = store().await;
+    for (at, u) in [
+        // The first report counts nothing: its totals are older than today.
+        ("2026-12-11T06:00:00.000Z", counters("a", 1000, 5, 0)),
+        ("2026-12-11T07:00:00.000Z", counters("a", 1500, 7, 0)),
+        // A new run (restart, upgrade, reboot): its counters are all today's.
+        ("2026-12-11T08:00:00.000Z", counters("b", 200, 1, 1)),
+        ("2026-12-11T09:00:00.000Z", counters("b", 300, 1, 1)),
+    ] {
+        s.record_ok("h1", at, &used(u)).await.unwrap();
+    }
+    let days = month(site.pool(), "h1", "x").await.unwrap();
+    assert_eq!(days.len(), 1);
+    let d = &days[0];
+    assert_eq!(d.cpu_used_nsec, 500 + 200 + 100);
+    assert_eq!(d.slowed, 2 + 1);
+    assert_eq!(d.restarts, 1);
+    assert_eq!(d.warnings(), ["memory_slowed", "restarts"]);
+}
+
+#[tokio::test]
+async fn days_are_tehran_days_and_disk_not_read_keeps_the_last_reading() {
+    let (site, s) = store().await;
+    let mut first = counters("a", 100, 0, 0);
+    first.data_bytes = Some(4096);
+    s.record_ok("h1", "2026-12-11T19:00:00.000Z", &used(first))
+        .await
+        .unwrap();
+    s.record_ok(
+        "h1",
+        "2026-12-11T20:00:00.000Z",
+        &used(counters("a", 150, 0, 0)),
+    )
+    .await
+    .unwrap();
+    // 20:40 UTC is past midnight in Tehran.
+    s.record_ok(
+        "h1",
+        "2026-12-11T20:40:00.000Z",
+        &used(counters("a", 180, 0, 0)),
+    )
+    .await
+    .unwrap();
+    let days = month(site.pool(), "h1", "x").await.unwrap();
+    let seen: Vec<_> = days
+        .iter()
+        .map(|d| (d.day.as_str(), d.cpu_used_nsec, d.data_bytes))
+        .collect();
+    assert_eq!(
+        seen,
+        [("2026-12-12", 30, None), ("2026-12-11", 50, Some(4096))]
+    );
+}
+
+#[tokio::test]
+async fn an_old_host_gets_no_line() {
+    let (site, s) = store().await;
+    s.record_ok("h1", "2026-12-11T06:00:00.000Z", &report("h1", &["x"]))
+        .await
+        .unwrap();
+    assert!(month(site.pool(), "h1", "x").await.unwrap().is_empty());
+    assert!(
+        of_day(site.pool(), "h1", "2026-12-11")
+            .await
+            .unwrap()
+            .is_empty()
+    );
+}
+
+#[tokio::test]
+async fn a_line_is_deleted_after_its_keep_time() {
+    let (site, s) = store().await;
+    for at in [
+        "2026-01-01T06:00:00.000Z",
+        "2027-02-05T06:00:00.000Z",
+        "2027-02-06T06:00:00.000Z",
+    ] {
+        s.record_ok("h1", at, &used(counters("a", 1, 0, 0)))
+            .await
+            .unwrap();
+    }
+    // 2026-01-01 is 400 days before 2027-02-05, and 401 before the 6th.
+    let days: Vec<_> = month(site.pool(), "h1", "x")
+        .await
+        .unwrap()
+        .into_iter()
+        .map(|d| d.day)
+        .collect();
+    assert_eq!(days, ["2027-02-06", "2027-02-05"]);
+}
+
+#[test]
+fn near_the_limit() {
+    let d = SiteDay {
+        memory_peak_bytes: Some(64),
+        memory_high_bytes: Some(64),
+        cpu_quota_percent: Some(50),
+        cpu_used_nsec: 34_560_000_000_000,
+        ..Default::default()
+    };
+    assert_eq!(d.warnings(), ["memory_peak", "cpu"]);
+    let quiet = SiteDay {
+        cpu_used_nsec: 34_559_999_999_999,
+        memory_peak_bytes: Some(63),
+        ..d
+    };
+    assert!(quiet.warnings().is_empty());
 }

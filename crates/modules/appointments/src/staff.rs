@@ -20,7 +20,7 @@ use chrono_tz::Tz;
 use karb_core::sdk::jalali::{day_label, latin_digits, persian_digits};
 use karb_core::sdk::{
     ActorKind, Autonomy, Command, CommandError, Ctx, Db, PHONE, SqliteConnection, Tx, Value,
-    async_trait, json, normalize_ir_mobile, sqlx,
+    async_trait, json, mobile_in, outbox, sqlx, zone_in,
 };
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -231,8 +231,9 @@ impl Command for Book {
     type Output = Booked;
 
     async fn execute(&self, ctx: &Ctx, input: BookInput) -> Result<Booked, CommandError> {
-        let mobile = normalize_ir_mobile(&latin_digits(&input.mobile))
-            .ok_or_else(|| field("/mobile", PHONE, "not an Iranian mobile number"))?;
+        let mobile = mobile_in(self.db.read().await?.conn(), &latin_digits(&input.mobile))
+            .await?
+            .ok_or_else(|| field("/mobile", PHONE, "not a mobile number this site accepts"))?;
         let name = input.name.trim();
         if name.is_empty() || name.chars().count() > 80 {
             return Err(field("/name", "length", "name must be 1 to 80 characters"));
@@ -418,7 +419,7 @@ pub struct SetStatus {
 #[async_trait]
 impl Command for SetStatus {
     const NAME: &'static str = "appointment.set_status";
-    const DESCRIPTION: &'static str = "Change a booking's status along the allowed paths: booked to confirmed, attended, no_show or cancelled; attended and no_show swap; pending_approval to booked or cancelled.";
+    const DESCRIPTION: &'static str = "Change a booking's status along the allowed paths: booked to confirmed, attended, no_show or cancelled; attended and no_show swap; pending_approval to booked or cancelled. The patient is told by SMS of a cancellation, and of the approval of a booking made online.";
     const PERMISSION: &'static str = "booking:write";
     const AUTONOMY: Autonomy = Autonomy::Ask;
     type Input = SetStatusInput;
@@ -444,6 +445,17 @@ impl Command for SetStatus {
             ));
         }
         data["status"] = Value::from(to.as_str());
+        let tell = from == "pending_approval"
+            && to == "booked"
+            && messages::waits_for_word(&data, ctx.clock.now());
+        if tell {
+            let queued = messages::queue_approved(&mut tx, ctx, &data).await?;
+            if crate::due::is_eve(tx.conn(), &data, ctx.clock.now()).await {
+                // This message stands for the evening's reminder.
+                data["reminded_at"] = Value::from(db_time(ctx.clock.now()));
+                data["reminder"] = messages::reminder_note(queued, true);
+            }
+        }
         tx.update(ctx, "booking", &id, data.clone(), version)
             .await
             .map_err(hook_error)?;
@@ -487,6 +499,18 @@ pub struct DayBooking {
     pub allowed: Vec<String>,
     /// Whether `appointment.reschedule` can move it.
     pub movable: bool,
+    /// What became of its reminder; absent before it was due, and on a
+    /// booking reminded before this was kept.
+    pub reminder: Option<ReminderLine>,
+}
+
+#[derive(Debug, Serialize, JsonSchema)]
+pub struct ReminderLine {
+    /// Where the message stands; absent when none was queued.
+    pub message: Option<outbox::Progress>,
+    /// `approval`: the approval message stood for it. `no_texts`: this site
+    /// sends no text messages.
+    pub reason: Option<String>,
 }
 
 #[derive(Debug, Serialize, JsonSchema)]
@@ -509,7 +533,7 @@ pub struct Day {
 }
 
 /// What an agent sees of a mobile: seven stars and the last four digits.
-fn mask(mobile: &str) -> String {
+pub(crate) fn mask(mobile: &str) -> String {
     let tail: String = mobile
         .chars()
         .rev()
@@ -533,6 +557,9 @@ impl Command for Day {
     const DESCRIPTION: &'static str = "One day's schedule, grouped by provider, with each booking's status and the statuses it may move to. For an agent the patient's name and mobile are hidden.";
     const PERMISSION: &'static str = "booking:read";
     const AUTONOMY: Autonomy = Autonomy::Auto;
+    fn reads(&self) -> bool {
+        true
+    }
     type Input = DayInput;
     type Output = DayOut;
 
@@ -577,6 +604,7 @@ impl Command for Day {
         .map_err(other)?
         .into_iter()
         .collect();
+        let site = zone_in(conn).await?;
         let tzs: HashMap<String, Tz> = sqlx::query_as::<_, (String, String)>(
             "SELECT id, json_extract(data, '$.timezone') FROM appointments_location",
         )
@@ -587,14 +615,20 @@ impl Command for Day {
         .filter_map(|(id, z)| z.parse::<Tz>().ok().map(|z| (id, z)))
         .collect();
 
+        let rows: Vec<(String, Value)> = rows
+            .into_iter()
+            .map(|(id, text)| Ok((id, serde_json::from_str(&text).map_err(other)?)))
+            .collect::<Result<_, CommandError>>()?;
+        let sent: Vec<String> = rows
+            .iter()
+            .filter_map(|(_, d)| Some(d["reminder"]["outbox_id"].as_str()?.to_owned()))
+            .collect();
+        let mut stands = outbox::progress(conn, &sent).await.map_err(other)?;
+
         let mut by: HashMap<String, Vec<DayBooking>> = HashMap::new();
-        for (id, text) in rows {
-            let d: Value = serde_json::from_str(&text).map_err(other)?;
+        for (id, d) in rows {
             let g = |k: &str| d[k].as_str().unwrap_or_default().to_owned();
-            let tz = tzs
-                .get(&g("location"))
-                .copied()
-                .unwrap_or(chrono_tz::Asia::Tehran);
+            let tz = tzs.get(&g("location")).copied().unwrap_or(site);
             let status = g("status");
             let mobile = g("mobile");
             by.entry(g("provider")).or_default().push(DayBooking {
@@ -604,6 +638,13 @@ impl Command for Day {
                 service: svcs.get(&g("service")).cloned().unwrap_or_default(),
                 service_id: g("service"),
                 movable: MOVABLE.contains(&status.as_str()),
+                reminder: d["reminder"].as_object().map(|r| ReminderLine {
+                    message: r
+                        .get("outbox_id")
+                        .and_then(Value::as_str)
+                        .and_then(|id| stands.remove(id)),
+                    reason: r.get("reason").and_then(Value::as_str).map(str::to_owned),
+                }),
                 allowed: allowed_next(&status)
                     .iter()
                     .map(|s| (*s).to_owned())

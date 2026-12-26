@@ -2,6 +2,9 @@
 	import { Ltr } from '$lib/components';
 	import type { FieldChange } from './logic';
 	import { INBOX } from './messages';
+	import PlainText from './PlainText.svelte';
+	import PlainValue from './PlainValue.svelte';
+	import { isEmpty } from './text';
 
 	/**
 	 * The fields a proposal would change, before and after. `labels` are the
@@ -30,14 +33,12 @@
 		/** The stored record was readable; only then does an empty list mean "no change". */
 		comparable?: boolean;
 	} = $props();
-
-	const show = (v: unknown): string => (typeof v === 'string' ? v : JSON.stringify(v));
 </script>
 
 <!-- Which record: its own title and id, never only the summary's word for it. -->
 <p class="record" data-testid="preview-record">
 	<span class="sub">{kind || INBOX.record}:</span>
-	{#if title}<strong dir="auto">{title}</strong>{/if}
+	{#if title}<strong dir="auto"><PlainText text={title} /></strong>{/if}
 	{#if id}<Ltr code text={id} />{:else}<span class="sub">({INBOX.newRecord})</span>{/if}
 </p>
 {#if deleting}<p class="deletes" data-testid="preview-deletes">{INBOX.deletes}</p>{/if}
@@ -60,11 +61,13 @@
 					{#if labels[c.field]}<span>{labels[c.field]}</span>{:else}<Ltr code text={c.field} />{/if}
 				</th>
 				<td class="before">
-					{#if c.before === undefined}<span class="sub">{INBOX.empty_value}</span>{:else}<span dir="auto">{show(c.before)}</span>{/if}
+					<PlainValue value={c.before} {labels} />
 				</td>
-				<td class="after">
-					{#if c.after === undefined}<span class="sub">{INBOX.empty_value}</span>{:else}<span dir="auto">{show(c.after)}</span>{/if}
-				</td>
+				{#if !deleting && isEmpty(c.after) && !isEmpty(c.before)}
+					<td class="removed">{INBOX.removed(labels[c.field] ?? c.field)}</td>
+				{:else}
+					<td class="after"><PlainValue value={c.after} {labels} /></td>
+				{/if}
 			</tr>
 		{/each}
 	</tbody>
@@ -113,5 +116,8 @@
 	}
 	.after {
 		color: var(--color-state-success);
+	}
+	.removed {
+		color: var(--color-state-warning);
 	}
 </style>

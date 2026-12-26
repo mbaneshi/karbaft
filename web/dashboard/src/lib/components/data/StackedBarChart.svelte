@@ -1,5 +1,6 @@
 <script lang="ts">
 	import ChartFrame from './ChartFrame.svelte';
+	import { COMMA } from '$lib/i18n';
 	import { axisLabel, formatValue, type ValueFormat } from './format';
 	import { barPath, linear, niceTicks, seriesColor, thin } from './scale';
 	import type { StackSeries } from './types';
@@ -68,7 +69,7 @@
 	}
 
 	const announce = (i: number) =>
-		`${axisLabel(categories[i])}: ${shown.map((s) => `${s.label} ${fmt(s.values[i] ?? 0)}`).join('، ')}، ${KIT_DATA.total} ${fmt(totals[i])}`;
+		`${axisLabel(categories[i])}: ${shown.map((s) => `${s.label} ${fmt(s.values[i] ?? 0)}`).join(COMMA)}${COMMA}${KIT_DATA.total} ${fmt(totals[i])}`;
 	const tip = (i: number) => ({
 		x: cx(i),
 		y: y(totals[i]),

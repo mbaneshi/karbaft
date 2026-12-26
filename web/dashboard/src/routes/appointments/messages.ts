@@ -1,5 +1,6 @@
 import { bilingual } from '$lib/i18n';
-import { APPT as EN_APPT, SWITCHES as EN_SWITCHES, HOURS as EN_HOURS } from '$lib/messages/en/appointments';
+import { APPT as EN_APPT, SWITCHES as EN_SWITCHES, HOURS as EN_HOURS, CLOSED as EN_CLOSED } from '$lib/messages/en/appointments';
+import { APPT as PT_APPT, SWITCHES as PT_SWITCHES, HOURS as PT_HOURS, CLOSED as PT_CLOSED } from '$lib/messages/pt/appointments';
 
 /** Copy for the appointment screens (plain words, Persian digits through `faDigits`). */
 export const APPT = bilingual({
@@ -9,6 +10,17 @@ export const APPT = bilingual({
 	settings: 'تنظیمات نوبت‌دهی',
 	/** The full list of bookings (the `booking` entity), one click from the day view. */
 	allBookings: 'همهٔ نوبت‌ها',
+	allIntro: 'نوبت‌ها به ترتیب زمان.',
+	ahead: 'پیشِ رو',
+	past: 'گذشته',
+	search: 'جست‌وجو در همهٔ نوبت‌ها',
+	noneAhead: 'هنوز نوبتی برای روزهای پیشِ رو ثبت نشده است.',
+	nonePast: 'هنوز نوبتی نگذشته است.',
+	col: { day: 'روز', time: 'ساعت', name: 'نام', service: 'خدمت', provider: 'با', status: 'وضعیت', code: 'کد پیگیری', updated: 'آخرین تغییر' },
+	next: 'نوبت‌های پیشِ رو',
+	waiting: (n: string) => `${n} نوبت منتظر تأیید است`,
+	more: (n: string) => `${n} نوبت دیگر در ۷ روز آینده`,
+	goTo: (day: string) => `رفتن به ${day}`,
 	newBooking: 'نوبت جدید',
 	today: 'امروز',
 	previousDay: 'روز قبل',
@@ -18,6 +30,12 @@ export const APPT = bilingual({
 	noProviders: 'هنوز پزشکی تعریف نشده است.',
 	phone: (m: string) => `موبایل ${m}`,
 	tracking: (c: string) => `کد پیگیری ${c}`,
+	/** What became of the reminder text, by `message.stage`. */
+	reminder: { queued: 'در صف ارسال', failed: 'فرستاده نشد', sent: 'فرستاده شد', delivered: 'به گوشی رسید', undelivered: 'به گوشی نرسید', unknown: 'معلوم نشد رسید یا نه' } as Record<string, string>,
+	/** Why no reminder text was written, by `reason`. */
+	noReminder: { no_texts: 'فرستاده نشد؛ این سایت پیامک نمی‌فرستد' } as Record<string, string>,
+	reminderOf: (said: string) => `یادآوری: ${said}`,
+	approvalOf: (said: string) => `پیامک تأیید، به‌جای یادآوری: ${said}`,
 	statusFailed: 'وضعیت نوبت عوض نشد:',
 	statusDone: 'وضعیت نوبت عوض شد.',
 	retry: 'دوباره',
@@ -60,9 +78,37 @@ export const APPT = bilingual({
 	moved: (code: string) => `نوبت جابه‌جا شد. کد پیگیری تازه ${code}`,
 	movedPlain: 'نوبت جابه‌جا شد.',
 	noSms: 'کد پیامکی روشن است ولی هیچ سرویس پیامکی برای این سایت تنظیم نشده؛ بیماران نمی‌توانند آنلاین نوبت بگیرند. کد پیامکی را خاموش کنید یا پیامک را راه بیندازید.'
-}, EN_APPT);
+}, EN_APPT, PT_APPT);
 
 /** Copy for the working-hours card. */
+export const CLOSED = bilingual({
+	title: 'روزهای تعطیل',
+	intro: 'روزی که نیستید ببندید تا کسی برای آن نوبت نگیرد. روزی را هم که بیرون از ساعت همیشگی می‌آیید، این‌جا باز کنید.',
+	from: 'روز',
+	until: 'تا روز (اگر چند روز است)',
+	who: 'برای',
+	all: 'همه',
+	branch: 'شعبه',
+	kind: 'این روز',
+	closed: 'تعطیل',
+	open: 'باز',
+	start: 'از ساعت (مثلاً ۱۰:۰۰)',
+	end: 'تا ساعت',
+	save: 'ثبت',
+	saved: 'ثبت شد.',
+	remove: 'برداشتن',
+	removeOf: (day: string) => `برداشتن ${day}`,
+	removed: 'برداشته شد.',
+	list: 'روزهای ثبت‌شده',
+	none: 'روزی ثبت نشده است.',
+	past: 'این روز گذشته است؛ روز امروز یا بعد از آن را انتخاب کنید.',
+	order: 'روز پایان پیش از روز شروع است.',
+	pickDay: 'روز را انتخاب کنید.',
+	times: 'برای روز باز، ساعت شروع و پایان را بنویسید.',
+	booked: (n: string) => `در روز اول ${n} نوبت ثبت شده است. بستن روز آن‌ها را لغو نمی‌کند؛ خودتان خبر دهید.`,
+	range: (a: string, b: string) => `${a} تا ${b}`
+}, EN_CLOSED, PT_CLOSED);
+
 export const HOURS = bilingual({
 	title: 'ساعت کاری نوبت‌دهی',
 	intro: 'بیمار فقط در همین روزها و ساعت‌ها می‌تواند نوبت بگیرد. اگر ظهر تعطیل است، بازهٔ دوم را هم پر کنید.',
@@ -79,7 +125,12 @@ export const HOURS = bilingual({
 	confirm: 'بله، ذخیره شود',
 	saved: 'ساعت کاری ذخیره شد.',
 	invalid: 'ساعت‌ها را بررسی کنید: هر بازه باید پس از شروع تمام شود، دقیقه‌ها مضرب ۵ باشند و دو بازه روی هم نیفتند.',
-	replaces: (names: string) => `ساعت‌های جداگانهٔ این افراد جایگزین می‌شود: ${names}`,
+	others: (name: string) => `پزشکان دیگر ساعت دیگری دارند؛ این‌جا فقط ساعت ${name} عوض می‌شود.`,
+	closes: (days: string, name: string) => `${days} برای ${name} بسته می‌شود`,
+	opens: (days: string, name: string) => `${days} برای ${name} باز می‌شود`,
+	moves: (name: string, days: string, from: string, to: string) => `${name}، ${days}: ${from} می‌شود ${to}`,
+	between: (start: string, end: string) => `${start} تا ${end}`,
+	and: ' و ',
 	outside: (n: string) => `${n} نوبتِ ثبت‌شده بیرون از این ساعت‌هاست. لغو نمی‌شوند و سر جایشان می‌مانند.`,
 	noDoctors: 'اول پزشک را اضافه کنید.',
 	closed: (days: string) => `${days} تعطیل ثبت شده است و وقتی نشان داده نمی‌شود. اگر آن روز کار می‌کنید، اول آن را از «روزهای تعطیل» بردارید و ذخیره کنید؛ اگر فقط برای یک پزشک تعطیل است، در مشخصات همان پزشک.`,
@@ -87,11 +138,11 @@ export const HOURS = bilingual({
 	toClosedDays: 'روزهای تعطیل (پایین همین صفحه)',
 	toDoctors: 'مشخصات پزشکان',
 	openings: (n: string) => `${n} زمان تاریخ‌دار یا بازشدن استثنایی هم هست که جدا برقرار می‌ماند و ممکن است بیرون از این ساعت‌ها وقت باز کند.`,
-	toOverrides: 'استثناها',
+	toOverrides: 'روزهای تعطیل',
 	toRules: 'ساعت‌های کاری تاریخ‌دار',
 	pageText: 'متن «ساعت کاری» روی صفحه‌های سایت جداگانه است؛ آن را هم همین‌طور بنویسید.',
-	toSettings: 'تنظیمات سایت'
-}, EN_HOURS);
+	toPages: 'صفحه‌ها'
+}, EN_HOURS, PT_HOURS);
 
 /** Copy for the switches page. */
 export const SWITCHES = bilingual({
@@ -107,4 +158,4 @@ export const SWITCHES = bilingual({
 	on: 'روشن',
 	off_: 'خاموش',
 	sameAsDuration: 'برابر مدت خدمت'
-}, EN_SWITCHES);
+}, EN_SWITCHES, PT_SWITCHES);

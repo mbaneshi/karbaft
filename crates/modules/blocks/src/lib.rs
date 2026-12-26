@@ -1,4 +1,4 @@
-//! The base block catalogue: the page blocks every site has (seventeen, and
+//! The base block catalogue: the page blocks every site has (eighteen, and
 //! since UI primitives stage 5b the six layout primitives), as data
 //! the kernel checks at install (UI primitives stage 5a, #670). The templates
 //! are the theme's (`themes/default/blocks/`); this crate only describes them.
@@ -54,7 +54,7 @@ macro_rules! variants {
     };
 }
 
-/// The seventeen page blocks, their groups and sample props, in catalogue order.
+/// The page blocks, their groups and sample props, in catalogue order.
 pub fn catalogue() -> Catalogue {
     let fixtures: Value =
         serde_json::from_str(include_str!("fixtures.json")).expect("fixtures parse");
@@ -358,6 +358,25 @@ pub fn catalogue() -> Catalogue {
             schema: schema_of::<BookingProps>(),
             variants: variants![
                 "default", "معمولی", "blocks/booking.html", "گام‌ها زیر هم، روی کادر.", "Steps one under another on a raised panel; every choice is a button.";
+            ],
+            slot: Slot::Page,
+            version: 1,
+            layout: Layout::LEAF,
+            data: BlockData::NONE,
+        },
+        // Last of the page blocks, so the frozen every-block page only grows.
+        BlockDef {
+            type_: "facts",
+            label: "اطلاعات در یک نگاه",
+            hint: "نشانی، ساعت، تلفن و مانند آن، هر کدام با عنوانش.",
+            icon: "list-checks",
+            group: "content",
+            description: "Small repeated facts as term and value pairs: where, when, how to reach us, licence number, areas served. Plain text, each value with an optional link. Use instead of loose paragraphs.",
+            schema: schema_of::<FactsProps>(),
+            variants: variants![
+                "rows", "ردیفی", "blocks/facts.html", "هر مورد در یک ردیف، عنوان کنار مقدار.", "One row per fact, the term beside its value; the term above it on a narrow screen.";
+                "cells", "خانه‌ای", "blocks/facts.html", "موردها کنار هم، عنوان بالای مقدار.", "Facts in cells side by side, term above value; one column on a phone.";
+                "line", "یک‌خطی", "blocks/facts.html", "سه تا پنج مورد کوتاه در یک خط، بدون جعبه.", "One line of three to five short facts, each its term and value side by side, no boxes: the trust line under a headline; it wraps on a phone, each row from the reading side.";
             ],
             slot: Slot::Page,
             version: 1,

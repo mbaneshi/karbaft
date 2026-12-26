@@ -15,7 +15,7 @@ use chrono::{DateTime, Duration, Utc};
 use karb_core::sdk::jalali::latin_digits;
 use karb_core::sdk::{
     ActorKind, Autonomy, Command, CommandError, Ctx, Db, FieldErrors, PHONE, SqliteConnection, Tx,
-    Value, anyhow, async_trait, json, normalize_ir_mobile, sqlx,
+    Value, anyhow, async_trait, json, mobile_in, sqlx,
 };
 use rand::RngExt;
 use schemars::JsonSchema;
@@ -319,8 +319,15 @@ impl Command for Hold {
     async fn execute(&self, ctx: &Ctx, input: HoldInput) -> Result<Held, CommandError> {
         let now = ctx.clock.now();
         let now_db = db_time(now);
-        let mobile = normalize_ir_mobile(&latin_digits(&input.mobile))
-            .ok_or_else(|| field("/data/mobile", PHONE, "not an Iranian mobile number"))?;
+        let mobile = mobile_in(self.db.read().await?.conn(), &latin_digits(&input.mobile))
+            .await?
+            .ok_or_else(|| {
+                field(
+                    "/data/mobile",
+                    PHONE,
+                    "not a mobile number this site accepts",
+                )
+            })?;
         let key = input
             .idempotency_key
             .as_deref()

@@ -203,6 +203,12 @@
         "regular"
       ]
     },
+    "identification-badge": {
+      "ph": "identification-badge",
+      "weights": [
+        "regular"
+      ]
+    },
     "database": {
       "ph": "database",
       "weights": [

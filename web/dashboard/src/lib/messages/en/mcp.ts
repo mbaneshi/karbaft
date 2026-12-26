@@ -10,7 +10,9 @@ export const MCP = {
 	scopeAll: 'Everything the site offers assistants',
 	scopeSome: 'Limit this key to some parts',
 	scopeNone: 'Choose at least one.',
-	readsAll: 'Read access also covers unpublished rows.',
+	unpublished: 'This key also reads what is not published',
+	unpublishedHint: 'Off: it reads only what you have published on the site. What is never published, such as your customer list, it does not read at all.',
+	seesUnpublished: 'unpublished too',
 	noTypes: 'No part of this site is offered to assistants yet.',
 	can: { read: 'read', propose: 'propose changes' },
 	create: 'Make key',
@@ -23,6 +25,7 @@ export const MCP = {
 	copyFailed: 'Could not copy. Select the text and copy it by hand.',
 	howTo: 'In your assistant, add an MCP server with this address and send the key in the header "Authorization: Bearer <key>".',
 	done: 'I saved it',
+	publishedOnly: 'reads published items only',
 	listTitle: 'Active keys',
 	empty: 'No key yet.',
 	emptyText: 'Make a key to connect an outside assistant.',
@@ -37,11 +40,21 @@ export const MCP = {
 	revokeYes: 'Yes, revoke',
 	cancel: 'Cancel',
 	revoked: 'The key was revoked and no longer works.',
-	off: 'This part is not switched on for this site.'
+	off: 'This part is not switched on for this site.',
+	forProgram: 'A key for a programmer (API)',
+	forProgramHint: 'Another program or service works with the site over plain requests. Only what you choose here.',
+	mayTitle: 'What this key may do',
+	mayPick: 'Choose what is allowed. Until you choose something, no key is made.',
+	may: 'This key may:',
+	waits: 'with your approval',
+	apiHowTo: 'Send the key in the header "Authorization: Bearer <key>". This address describes every request.',
+	kind: 'For a program'
 };
 
 export const MCP_ERRORS = {
 	'mcp.too_many_keys': 'You have the most keys allowed. Revoke one first.',
+	'mcp.api_unpublished': 'This part is never published, such as your customer list; tick "This key also reads what is not published" to let the key read it.',
+	'mcp.api': 'The chosen calls are not right.',
 	'mcp.types': 'The chosen parts are not valid.',
 	length: 'The name must be 1 to 60 characters.'
 };

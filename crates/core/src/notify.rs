@@ -13,7 +13,7 @@ use crate::outbox;
 use crate::settings::site::SiteSettings;
 use crate::settings::{SettingsGroup, SettingsStore};
 use crate::text::search_key;
-use crate::types::phone::normalize_ir_mobile;
+use crate::types::phone::{Country, local_mobile};
 use async_trait::async_trait;
 use chrono::Duration;
 use rand::Rng;
@@ -50,8 +50,12 @@ impl SettingsGroup for NotifySettings {
     // personal (K6).
 
     fn check(&self) -> Result<(), FieldErrors> {
+        self.check_in(Country::Ir)
+    }
+
+    fn check_in(&self, country: Country) -> Result<(), FieldErrors> {
         match self.sms_phone.as_deref().filter(|p| !p.trim().is_empty()) {
-            Some(p) if normalize_ir_mobile(p).is_none() => Err({
+            Some(p) if local_mobile(p, country).is_none() => Err({
                 let mut e = FieldErrors::default();
                 e.insert(
                     "/sms_phone".into(),
@@ -293,12 +297,11 @@ pub async fn owner_via(
         outbox::enqueue(tx, ctx, "bale", &chat, text).await?;
         queued = true;
     }
-    if let Some(phone) = settings
-        .sms_phone
-        .as_deref()
-        .filter(|_| sms)
-        .and_then(normalize_ir_mobile)
-    {
+    let phone = match settings.sms_phone.as_deref().filter(|_| sms) {
+        Some(p) => crate::settings::mobile_in(tx, p).await?,
+        None => None,
+    };
+    if let Some(phone) = phone {
         outbox::enqueue(tx, ctx, "sms", &phone, text).await?;
         queued = true;
     }

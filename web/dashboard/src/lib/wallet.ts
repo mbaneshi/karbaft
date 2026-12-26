@@ -1,5 +1,6 @@
 import { bilingual } from '$lib/i18n';
 import { WALLET as EN_WALLET } from './messages/en/wallet';
+import { WALLET as PT_WALLET } from './messages/pt/wallet';
 import { MAX_TOPUP_RIAL, MIN_TOPUP_RIAL } from './walletLimits';
 
 /** The smallest and largest top-up the server accepts, in rial. */
@@ -19,6 +20,8 @@ export const WALLET = bilingual({
 	submit: 'پرداخت',
 	tooLow: `مبلغ باید دست‌کم ${MIN_TOPUP_RIAL.toLocaleString('fa-IR')} ریال باشد.`,
 	tooHigh: `مبلغ باید حداکثر ${MAX_TOPUP_RIAL.toLocaleString('fa-IR')} ریال باشد.`,
+	thenFeature: 'پس از تأیید پرداخت، به همان امکان برمی‌گردید.',
+	backToFeature: 'بازگشت به امکان',
 	status: {
 		ok: 'پرداخت تأیید شد و اعتبار کیف پول افزایش یافت.',
 		failed: 'پرداخت انجام نشد یا لغو شد. مبلغی کسر نشده است.',
@@ -26,4 +29,4 @@ export const WALLET = bilingual({
 		pending: 'نتیجه‌ی پرداخت هنوز روشن نیست؛ چند دقیقه‌ی دیگر خودکار بررسی می‌شود.',
 		unknown: 'این پرداخت شناخته نشد.'
 	} as Record<string, string>
-}, EN_WALLET);
+}, EN_WALLET, PT_WALLET);

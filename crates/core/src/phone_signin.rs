@@ -18,7 +18,7 @@ use crate::clock::to_db;
 use crate::ctx::Ctx;
 use crate::eventlog::{self, NewEvent};
 use crate::otp::{Judged, code_hash, new_code, phone_end};
-use crate::types::phone::normalize_ir_mobile;
+use crate::settings::mobile_in;
 use anyhow::anyhow;
 use chrono::{DateTime, Duration, Utc};
 use serde_json::{Value, json};
@@ -67,8 +67,11 @@ impl std::fmt::Debug for Requested {
     }
 }
 
-fn normalize(raw: &str) -> Result<String, CodeError> {
-    normalize_ir_mobile(raw).ok_or(CodeError::InvalidPhone)
+async fn normalize(pool: &SqlitePool, raw: &str) -> Result<String, CodeError> {
+    let mut conn = pool.acquire().await?;
+    mobile_in(&mut conn, raw)
+        .await?
+        .ok_or(CodeError::InvalidPhone)
 }
 
 /// The user's verified phone, if any.
@@ -85,7 +88,9 @@ pub async fn phone_of(pool: &SqlitePool, user_id: &str) -> anyhow::Result<Option
 /// The host CLI's break-glass (`karb user set-phone`): sets `username`'s
 /// phone without a code. Refuses a number another user holds.
 pub async fn set_phone(pool: &SqlitePool, username: &str, raw: &str) -> anyhow::Result<()> {
-    let phone = normalize(raw).map_err(|_| anyhow!("not an Iranian mobile number"))?;
+    let phone = normalize(pool, raw)
+        .await
+        .map_err(|_| anyhow!("not a mobile number this site accepts"))?;
     let mut tx = pool.begin_with("BEGIN IMMEDIATE").await?;
     let id: Option<String> = sqlx::query_scalar("SELECT id FROM users WHERE username = ?")
         .bind(username)
@@ -142,9 +147,15 @@ pub async fn request_sign_in(
     raw: &str,
     now: DateTime<Utc>,
 ) -> Result<Option<Requested>, CodeError> {
-    let phone = normalize(raw)?;
+    let phone = normalize(pool, raw).await?;
     let mut tx = pool.begin_with("BEGIN IMMEDIATE").await?;
-    let user = holder(&mut tx, &phone).await?;
+    // A switched-off user's number is answered like an unknown one.
+    let user: Option<String> =
+        sqlx::query_scalar("SELECT id FROM users WHERE phone = ? AND active = 1")
+            .bind(&phone)
+            .fetch_optional(&mut *tx)
+            .await
+            .map_err(anyhow::Error::from)?;
     let entity = user.as_deref().unwrap_or("unknown");
     let visitor = Actor::visitor(Vec::new());
     let after = json!({ "known": user.is_some() });
@@ -174,7 +185,7 @@ pub async fn request_verify(
     raw: &str,
     now: DateTime<Utc>,
 ) -> Result<Requested, CodeError> {
-    let phone = normalize(raw)?;
+    let phone = normalize(pool, raw).await?;
     let mut tx = pool.begin_with("BEGIN IMMEDIATE").await?;
     if holder(&mut tx, &phone).await?.is_some_and(|h| h != user_id) {
         return Err(CodeError::PhoneTaken);
@@ -265,7 +276,7 @@ pub async fn check_sign_in(
     code: &str,
     now: DateTime<Utc>,
 ) -> Result<String, CodeError> {
-    let phone = normalize(raw)?;
+    let phone = normalize(pool, raw).await?;
     check(pool, Purpose::SignIn, &phone, None, Some(code), now).await
 }
 
@@ -325,7 +336,7 @@ pub async fn confirm_verify(
     code: &str,
     now: DateTime<Utc>,
 ) -> Result<(), CodeError> {
-    let phone = normalize(raw)?;
+    let phone = normalize(pool, raw).await?;
     check(
         pool,
         Purpose::Verify,
