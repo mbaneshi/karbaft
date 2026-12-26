@@ -43,7 +43,7 @@ impl Proposals {
         };
         let now = to_db(self.clock.now());
         let cutoff = to_db(self.clock.now() - Duration::days(BLANK_AFTER_DAYS));
-        let mut tx = self.pool.begin_with("BEGIN IMMEDIATE").await?;
+        let mut tx = crate::db::begin_write_in(&self.pool).await?;
         let due: Vec<String> = sqlx::query_scalar(
             "SELECT id FROM proposal WHERE status = 'pending' AND expires_at <= ?
              ORDER BY expires_at, id LIMIT ?",

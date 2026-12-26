@@ -831,9 +831,7 @@ async fn claim(
     key: &str,
     conversation_id: Option<&str>,
 ) -> Result<Claim, AgentError> {
-    let mut tx = deps
-        .pool
-        .begin_with("BEGIN IMMEDIATE")
+    let mut tx = crate::db::begin_write_in(&deps.pool)
         .await
         .context("claiming the bot turn")?;
     let found: Option<(String, String, Option<i64>, Option<String>)> = sqlx::query_as(
@@ -1119,7 +1117,7 @@ async fn store(
     bot: Option<(&str, Option<&str>)>,
 ) -> anyhow::Result<()> {
     let now = crate::clock::to_db(ctx.clock.now());
-    let mut tx = deps.pool.begin_with("BEGIN IMMEDIATE").await?;
+    let mut tx = crate::db::begin_write_in(&deps.pool).await?;
     let last: i64 = sqlx::query_scalar(
         "SELECT COALESCE(MAX(seq), 0) FROM agent_message WHERE conversation_id = ?",
     )
