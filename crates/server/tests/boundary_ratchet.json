@@ -7,7 +7,7 @@
     "crates/server/src/home_links.rs": 2,
     "crates/server/src/main.rs": 1,
     "crates/server/src/proactive.rs": 3,
-    "crates/server/src/readiness.rs": 15,
+    "crates/server/src/readiness.rs": 3,
     "crates/server/src/work_rules.rs": 2
   },
   "L2": {
@@ -29,6 +29,7 @@
     "crates/modules/appointments/src/messages.rs": 2,
     "crates/modules/appointments/src/model.rs": 1,
     "crates/modules/appointments/src/occupancy.rs": 4,
+    "crates/modules/appointments/src/readiness.rs": 3,
     "crates/modules/appointments/src/release.rs": 2,
     "crates/modules/appointments/src/schedule.rs": 4,
     "crates/modules/appointments/src/staff.rs": 7,
@@ -110,7 +111,7 @@
     "crates/server/src/pack_demo.rs": 2,
     "crates/server/src/proactive.rs": 6,
     "crates/server/src/public.rs": 3,
-    "crates/server/src/readiness.rs": 7,
+    "crates/server/src/readiness.rs": 10,
     "crates/server/src/seo.rs": 3,
     "crates/server/src/status.rs": 1,
     "crates/server/src/views.rs": 2,

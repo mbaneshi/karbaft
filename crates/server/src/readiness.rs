@@ -20,63 +20,6 @@ pub struct Missing {
 /// The modules with a public page that shows the owner's own rows.
 pub(crate) const MODULES: [&str; 4] = ["appointments", "shop", "licenses", "journeys"];
 
-macro_rules! active {
-    ($row:literal) => {
-        concat!("coalesce(json_extract(", $row, ".data, '$.active'), 1) = 1")
-    };
-}
-
-/// A service a visitor can find a time for: with a provider who has hours,
-/// or, needing none, a resource that has hours.
-const BOOKABLE: &str = concat!(
-    "SELECT EXISTS(SELECT 1 FROM appointments_service s WHERE ",
-    active!("s"),
-    " AND CASE WHEN coalesce(json_extract(s.data, '$.needs_provider'), 1) = 1
-       THEN EXISTS(SELECT 1 FROM appointments_provider_service l
-         JOIN appointments_provider p ON p.id = json_extract(l.data, '$.provider')
-         WHERE json_extract(l.data, '$.service') = s.id AND ",
-    active!("p"),
-    " AND (EXISTS(SELECT 1 FROM appointments_availability_rule r
-             WHERE json_extract(r.data, '$.provider') = p.id)
-           OR EXISTS(SELECT 1 FROM appointments_availability_override o
-             WHERE json_extract(o.data, '$.kind') = 'open'
-               AND coalesce(json_extract(o.data, '$.provider'), p.id) = p.id)))
-       ELSE EXISTS(SELECT 1 FROM appointments_availability_rule r
-         WHERE json_extract(r.data, '$.unit') IS NOT NULL) END)"
-);
-
-/// Each step's test, in the order the owner fills them.
-const BOOKING_STEPS: [(&str, &str); 4] = [
-    (
-        "SELECT EXISTS(SELECT 1 FROM appointments_location)",
-        "/e/location",
-    ),
-    (
-        concat!(
-            "SELECT EXISTS(SELECT 1 FROM appointments_service s WHERE ",
-            active!("s"),
-            ")"
-        ),
-        "/e/service",
-    ),
-    (
-        concat!(
-            "SELECT EXISTS(SELECT 1 FROM appointments_service s
-             WHERE coalesce(json_extract(s.data, '$.needs_provider'), 1) = 0)
-             OR EXISTS(SELECT 1 FROM appointments_provider p WHERE ",
-            active!("p"),
-            ")"
-        ),
-        "/e/provider",
-    ),
-    (
-        "SELECT EXISTS(SELECT 1 FROM appointments_service s
-         WHERE coalesce(json_extract(s.data, '$.needs_provider'), 1) = 0)
-         OR EXISTS(SELECT 1 FROM appointments_provider_service)",
-        "/e/provider_service",
-    ),
-];
-
 const PRODUCT: &str = "SELECT EXISTS(SELECT 1 FROM shop_shop_product p
      JOIN shop_shop_category c ON c.id = json_extract(p.data, '$.category')
      WHERE json_extract(p.data, '$.published') = 1
@@ -122,20 +65,26 @@ async fn holds(state: &AppState, sql: &'static str) -> sqlx::Result<bool> {
     sqlx::query_scalar(sql).fetch_one(&state.read_pool).await
 }
 
+/// The first missing step of booking. A direct call into the appointments
+/// module, which asks its own tables (a hook the module declares would replace
+/// it); it answers the same whether the module is on or off. A build without
+/// the module has no booking to fill in.
+#[cfg(feature = "appointments")]
+async fn booking_step(pool: &SqlitePool) -> sqlx::Result<Option<Missing>> {
+    let mut conn = pool.acquire().await?;
+    let path = karb_module_appointments::first_missing_step(&mut conn).await?;
+    Ok(path.map(|path| Missing { path: Some(path) }))
+}
+
+#[cfg(not(feature = "appointments"))]
+async fn booking_step(_: &SqlitePool) -> sqlx::Result<Option<Missing>> {
+    Ok(None)
+}
+
 async fn step(state: &AppState, module: &str) -> sqlx::Result<Option<Missing>> {
     let at = |path| Some(Missing { path });
     Ok(match module {
-        "appointments" => {
-            if holds(state, BOOKABLE).await? {
-                return Ok(None);
-            }
-            for (done, path) in BOOKING_STEPS {
-                if !holds(state, done).await? {
-                    return Ok(at(Some(path)));
-                }
-            }
-            at(Some("/appointments/settings"))
-        }
+        "appointments" => booking_step(&state.read_pool).await?,
         "shop" if holds(state, PRODUCT).await? => None,
         "shop" if holds(state, CATEGORY).await? => at(Some("/e/shop_product")),
         "shop" => at(Some("/e/shop_category")),
@@ -262,4 +211,18 @@ pub(crate) fn leads_to(closed: &[String], prefix: &str, href: &str) -> bool {
         let c = c.trim_matches('/');
         path == c || path.strip_prefix(c).is_some_and(|r| r.starts_with('/'))
     })
+}
+
+/// A build that leaves booking out has nothing to fill in for it (the same
+/// answer as a site where the module is carried and set up). The arm that
+/// answers "booking is on or off" lives in the module's own tests.
+#[cfg(all(test, not(feature = "appointments")))]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn a_build_without_booking_has_no_booking_step() {
+        let pool = SqlitePool::connect("sqlite::memory:").await.unwrap();
+        assert!(booking_step(&pool).await.unwrap().is_none());
+    }
 }

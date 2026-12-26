@@ -18,6 +18,7 @@ pub mod hours;
 pub mod messages;
 pub mod model;
 pub mod occupancy;
+pub mod readiness;
 mod release;
 mod schedule;
 mod staff;
@@ -29,6 +30,7 @@ pub use approve::approval_text;
 pub use block::{services_section, services_source};
 use karb_core::sdk::{JobDecl, Lane, Module, ModuleBuilder};
 use model::*;
+pub use readiness::first_missing_step;
 use std::time::Duration;
 
 pub struct Appointments;
