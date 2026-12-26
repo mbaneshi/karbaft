@@ -199,7 +199,7 @@ async fn link(
         cause: Some(LINK_CAUSE.to_owned()),
     };
     let now = to_db(clock.now());
-    let mut tx = crate::db::begin_write_in(&settings.pool()).await?;
+    let mut tx = crate::db::begin_write_in(settings.pool()).await?;
     let used = sqlx::query(
         "UPDATE notify_link_codes SET used_at = ?
          WHERE code = ? AND used_at IS NULL AND expires_at > ?",

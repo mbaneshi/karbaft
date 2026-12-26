@@ -339,7 +339,7 @@ pub async fn ask_due(
         }
         asked += ids.len();
         let reports = ask_kind(&providers, &ids).await;
-        let mut tx = crate::db::begin_write_in(&pool).await?;
+        let mut tx = crate::db::begin_write_in(pool).await?;
         sqlx::query(
             "UPDATE outbox SET delivery_asked_at = ?1 WHERE delivery = 'awaiting' AND provider = ?2
                AND provider_id IN (SELECT value FROM json_each(?3))",

@@ -153,7 +153,7 @@ impl Analytics {
 }
 
 async fn write(pool: &SqlitePool, batch: &HashMap<Key, u64>) -> anyhow::Result<()> {
-    let mut tx = karb_core::db::begin_write_in(&pool).await?;
+    let mut tx = karb_core::db::begin_write_in(pool).await?;
     for ((day, path, referrer), views) in batch {
         sqlx::query(
             "INSERT INTO pageview_daily (day, path, referrer_host, views) VALUES (?, ?, ?, ?) \

@@ -485,7 +485,7 @@ pub async fn checkout(
     let intent_id = ctx.ids.new_id();
     let reference = format!("purchase:{id}");
     let at = to_db(ctx.clock.now());
-    let mut tx = crate::db::begin_write_in(&pool).await.map_err(db)?;
+    let mut tx = crate::db::begin_write_in(pool).await.map_err(db)?;
     payments
         .open_tx(
             &mut tx,

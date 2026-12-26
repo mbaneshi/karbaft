@@ -95,7 +95,7 @@ pub async fn put(
         keys.join(", "),
         vec!["?"; keys.len()].join(", ")
     );
-    let mut tx = crate::db::begin_write_in(&pool).await?;
+    let mut tx = crate::db::begin_write_in(pool).await?;
     let affected = bind_all(sqlx::query(AssertSqlSafe(sql)), &binds)
         .execute(&mut *tx)
         .await
