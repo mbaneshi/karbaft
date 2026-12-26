@@ -14,7 +14,10 @@
 //! released); `LOAD_WRITERS` list; `LOAD_SECS` per run; `LOAD_PREFILL`
 //! bookings written first (small 0, medium about 20000); `LOAD_SETTLE` seconds
 //! to wait after the last writer before the final WAL size (300 for the real
-//! run). Prints one markdown row per run; paste the rows, with `uptime`.
+//! run); `LOAD_GATE=1` queues the writers first come first served before the
+//! write lock; `LOAD_LIMIT=1` sets `journal_size_limit` (64 MB); `LOAD_TRUNCATE=1`
+//! runs `wal_checkpoint(TRUNCATE)` when the long reader closes; `LOAD_AFTER`
+//! (default 50) writes after the reader closes, then the WAL is measured again. Prints one markdown row per run; paste the rows, with `uptime`.
 
 use karb_core::sdk::testkit::TestSite as Site;
 use karb_core::sdk::{Value, json, sqlx};
@@ -163,15 +166,33 @@ async fn one_run(scenario: &str, writers: usize, secs: u64, prefill: u64, settle
             .await
             .unwrap();
     }
+    // LOAD_LIMIT=1: `journal_size_limit` (64 MB) on every pooled connection
+    // (the pragma is per connection; the pool holds 8). Harness only: this is
+    // what the program would set in `db::open`, to see what it would change.
+    if env_or("LOAD_LIMIT", "0") == "1" {
+        let mut held = Vec::new();
+        for _ in 0..8 {
+            let mut conn = s.pool().acquire().await.unwrap();
+            sqlx::query("PRAGMA journal_size_limit = 67108864")
+                .execute(&mut *conn)
+                .await
+                .unwrap();
+            held.push(conn);
+        }
+    }
     let (main0, _) = db_file_bytes(&s).await;
     let ev0 = events(&s).await;
 
     let stop = Arc::new(AtomicBool::new(false));
     let counter = Arc::new(AtomicU64::new(0));
+    // LOAD_GATE=1: writers queue in the program, first come first served,
+    // before they ask SQLite for the write lock. Harness only.
+    let gate = (env_or("LOAD_GATE", "0") == "1").then(|| Arc::new(tokio::sync::Mutex::new(())));
     let mut tasks = Vec::new();
     for w in 0..writers {
         let (s, c, stop, counter) = (s.clone(), c.clone(), stop.clone(), counter.clone());
         let scen = scenario.to_owned();
+        let gate = gate.clone();
         tasks.push(tokio::spawn(async move {
             let mut t = Tally::default();
             while !stop.load(Ordering::Relaxed) {
@@ -184,7 +205,12 @@ async fn one_run(scenario: &str, writers: usize, secs: u64, prefill: u64, settle
                     (&c.providers[(w + n as usize) % c.providers.len()], n)
                 };
                 let start = Instant::now();
+                let turn = match &gate {
+                    Some(g) => Some(g.lock().await),
+                    None => None,
+                };
                 let r = s.create("booking", booking(&c, provider, k)).await;
+                drop(turn);
                 t.waits.push(start.elapsed());
                 match r {
                     Ok(_) => t.ok += 1,
@@ -251,6 +277,22 @@ async fn one_run(scenario: &str, writers: usize, secs: u64, prefill: u64, settle
     if let Some(mut conn) = long_reader {
         sqlx::query("COMMIT").execute(&mut *conn).await.unwrap();
     }
+    // LOAD_TRUNCATE=1: what a periodic `wal_checkpoint(TRUNCATE)` would do now.
+    if env_or("LOAD_TRUNCATE", "0") == "1" {
+        sqlx::query("PRAGMA wal_checkpoint(TRUNCATE)")
+            .execute(s.pool())
+            .await
+            .unwrap();
+    }
+    let wal_closed = db_file_bytes(&s).await.1;
+    // A little writing after the reader is gone (LOAD_AFTER tries, one at a
+    // time): does the WAL shrink, stay, or get reused?
+    let after_writes: u64 = env_or("LOAD_AFTER", "50").parse().unwrap();
+    for i in 0..after_writes {
+        let k = 4_000_000 + i;
+        let _ = s.create("booking", booking(&c, &c.providers[0], k)).await;
+    }
+    let wal_rewritten = db_file_bytes(&s).await.1;
     tokio::time::sleep(Duration::from_secs(settle)).await;
     let (main1, wal_after) = db_file_bytes(&s).await;
     let ev1 = events(&s).await;
@@ -260,7 +302,7 @@ async fn one_run(scenario: &str, writers: usize, secs: u64, prefill: u64, settle
     let load = std::fs::read_to_string("/proc/loadavg").unwrap_or_default();
     let store = storage(&s).await;
     println!(
-        "| {scenario} | {writers} | {secs}s | {prefill} | {total} | {ok} | {conf} | {locked} ({share:.2}%) | {other} | {p50:.1} | {p99:.1} | {p999:.1} | {max:.1} | {reads} | {ev:.2} | {bytes:.0} | {peak:.1} | {after:.1} | {load} | {store} |",
+        "| {scenario} | {writers} | {secs}s | {prefill} | {total} | {ok} | {conf} | {locked} ({share:.2}%) | {other} | {p50:.1} | {p99:.1} | {p999:.1} | {max:.1} | {reads} | {ev:.2} | {bytes:.0} | {peak:.1} | {closed:.1} | {rewritten:.1} | {after:.1} | {load} | {store} |",
         ok = all.ok,
         conf = all.conflict,
         locked = all.locked,
@@ -273,6 +315,8 @@ async fn one_run(scenario: &str, writers: usize, secs: u64, prefill: u64, settle
         ev = (ev1 - ev0) as f64 / total as f64,
         bytes = (main1.saturating_sub(main0)) as f64 / total as f64,
         peak = peak_wal as f64 / 1_048_576.0,
+        closed = wal_closed as f64 / 1_048_576.0,
+        rewritten = wal_rewritten as f64 / 1_048_576.0,
         after = wal_after as f64 / 1_048_576.0,
         load = load
             .split_whitespace()
@@ -291,9 +335,11 @@ async fn measure_write_load() {
     let prefill: u64 = env_or("LOAD_PREFILL", "0").parse().unwrap();
     let settle: u64 = env_or("LOAD_SETTLE", "10").parse().unwrap();
     println!(
-        "| scenario | writers | length | prefill | tries | ok | conflict (expected) | locked | other errors | p50 ms | p99 ms | p99.9 ms | max ms | list reads | events/try | db bytes/try | WAL peak MB | WAL after MB | loadavg | storage |"
+        "| scenario | writers | length | prefill | tries | ok | conflict (expected) | locked | other errors | p50 ms | p99 ms | p99.9 ms | max ms | list reads | events/try | db bytes/try | WAL peak MB | WAL reader closed MB | WAL after rewrite MB | WAL after settle MB | loadavg | storage |"
     );
-    println!("|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|");
+    println!(
+        "|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|"
+    );
     for w in env_or("LOAD_WRITERS", "1,4,8").split(',') {
         one_run(&scenario, w.trim().parse().unwrap(), secs, prefill, settle).await;
     }
