@@ -13,14 +13,19 @@ pub mod analytics;
 pub mod auth;
 pub mod bazdid;
 pub mod bot;
+pub mod brief;
 pub mod changesets;
+pub mod colleagues;
 pub mod commands;
 pub mod compositions;
 pub mod daftar;
 pub mod end_users;
 pub mod entities;
 pub mod fleet;
+pub mod inbound;
 pub mod inbox;
+#[cfg(feature = "mcp")]
+pub mod keyed;
 #[cfg(feature = "mcp")]
 pub mod mcp;
 pub mod modules;
@@ -28,6 +33,8 @@ pub mod offer_preview;
 pub mod onboarding;
 pub mod outbox;
 pub mod overview;
+#[cfg(feature = "mcp")]
+pub mod partial;
 pub mod plans;
 pub mod settings;
 pub mod site;
@@ -68,13 +75,18 @@ const GROUPS: &[fn() -> Router<AppState>] = &[
     bot::routes,
     ai_usage::routes,
     overview::routes,
+    brief::routes,
     onboarding::routes,
     fleet::routes,
     translations::routes,
     inbox::routes,
+    inbound::routes,
     views::routes,
+    colleagues::routes,
     #[cfg(feature = "mcp")]
     mcp::routes,
+    #[cfg(feature = "mcp")]
+    keyed::routes,
     offer_preview::routes,
 ];
 

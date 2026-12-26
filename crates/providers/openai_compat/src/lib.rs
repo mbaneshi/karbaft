@@ -8,7 +8,8 @@
 
 use async_trait::async_trait;
 use karb_core::capability::{
-    AiProvider, AiRequest, AiResponse, AiUsage, CapabilityError, Message, Role, ToolCall,
+    AiProvider, AiRequest, AiResponse, AiUsage, CapabilityError, Message, RequestRefused, Role,
+    ToolCall,
 };
 use serde_json::{Value, json};
 use std::time::Duration;
@@ -20,7 +21,11 @@ pub struct OpenAiCompat {
     model: String,
     client: reqwest::Client,
     local: bool,
+    extra_body: Option<serde_json::Map<String, Value>>,
 }
+
+/// Keys of the request body that this provider owns: an extra body may not set them.
+const RESERVED_BODY_KEYS: [&str; 5] = ["model", "messages", "tools", "response_format", "stream"];
 
 impl std::fmt::Debug for OpenAiCompat {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -59,7 +64,24 @@ impl OpenAiCompat {
             model,
             client,
             local: false,
+            extra_body: None,
         })
+    }
+
+    /// Adds fixed keys to every request body, for a gateway that takes routing or privacy
+    /// settings there. OpenRouter's, for example: `{"provider": {"zdr": true,
+    /// "data_collection": "deny"}}` keeps a prompt away from providers that retain it. The
+    /// keys this provider owns (`model`, `messages`, `tools`, `response_format`, `stream`)
+    /// are refused, so an extra body can never change what is asked.
+    pub fn extra_body(mut self, extra: Value) -> anyhow::Result<OpenAiCompat> {
+        let Value::Object(map) = extra else {
+            anyhow::bail!("ai extra body must be a json object");
+        };
+        if let Some(k) = RESERVED_BODY_KEYS.iter().find(|k| map.contains_key(**k)) {
+            anyhow::bail!("ai extra body may not set `{k}`");
+        }
+        self.extra_body = Some(map).filter(|m| !m.is_empty());
+        Ok(self)
     }
 
     /// Marks the model as running on the site's own machines (`[[ai]]
@@ -100,6 +122,11 @@ impl OpenAiCompat {
         }
         if let Some(f) = &req.response_format {
             body["response_format"] = f.clone();
+        }
+        if let Some(extra) = &self.extra_body {
+            for (k, v) in extra {
+                body[k.as_str()] = v.clone();
+            }
         }
         body
     }
@@ -204,6 +231,18 @@ fn message_json(m: &Message) -> Value {
         Role::Tool => "tool",
     };
     let mut v = json!({"role": role, "content": m.content});
+    // Loaded pictures go as parts beside the text; a stored one has no
+    // bytes and is left out.
+    let pictures: Vec<String> = m.pictures.iter().filter_map(|p| p.data_url()).collect();
+    if !pictures.is_empty() {
+        let mut parts = vec![json!({"type": "text", "text": m.content})];
+        parts.extend(
+            pictures
+                .into_iter()
+                .map(|url| json!({"type": "image_url", "image_url": {"url": url}})),
+        );
+        v["content"] = Value::Array(parts);
+    }
     if !m.tool_calls.is_empty() {
         v["tool_calls"] = m
             .tool_calls
@@ -243,8 +282,10 @@ fn retry_wait(resp: &reqwest::Response) -> Option<Duration> {
 fn map_status(id: &str, code: u16) -> CapabilityError {
     match code {
         401 | 403 => CapabilityError::Auth,
-        429 => CapabilityError::Quota,
+        // 402 is "out of credit" (OpenRouter): the same as a spent quota, so a caller fails over.
+        402 | 429 => CapabilityError::Quota,
         500..=599 => CapabilityError::Unavailable(format!("ai {id}: HTTP {code}")),
+        400 => CapabilityError::Other(RequestRefused(format!("ai {id}: HTTP 400")).into()),
         c => CapabilityError::Other(anyhow::anyhow!("ai {id}: HTTP {c}")),
     }
 }
@@ -373,6 +414,37 @@ mod tests {
         assert!(!p("http://127.0.0.1:8080/v1").is_local());
         assert!(p("http://127.0.0.1:8080/v1").local(true).is_local());
         assert!(!p("http://127.0.0.1:8080/v1").local(false).is_local());
+    }
+
+    #[test]
+    fn a_loaded_picture_is_an_image_url_part() {
+        let mut m = Message::user("قیمت‌ها؟");
+        m.pictures.push(karb_core::capability::Picture {
+            file: "f1".into(),
+            content_type: "image/jpeg".into(),
+            bytes: b"abc".to_vec(),
+        });
+        assert_eq!(
+            message_json(&m)["content"],
+            json!([
+                {"type": "text", "text": "قیمت‌ها؟"},
+                {"type": "image_url", "image_url": {"url": "data:image/jpeg;base64,YWJj"}},
+            ])
+        );
+        m.pictures[0].bytes.clear();
+        assert_eq!(message_json(&m)["content"], json!("قیمت‌ها؟"));
+    }
+
+    #[test]
+    fn a_bad_request_is_told_apart() {
+        let CapabilityError::Other(e) = map_status("x", 400) else {
+            panic!("not Other");
+        };
+        assert!(e.is::<karb_core::capability::RequestRefused>());
+        let CapabilityError::Other(e) = map_status("x", 404) else {
+            panic!("not Other");
+        };
+        assert!(!e.is::<karb_core::capability::RequestRefused>());
     }
 
     #[test]

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Compose a deployable theme from the generic package plus one site overlay.
 
-  build.py --engine-themes <karbaft>/themes/default --site <site dir> --out <dir>
+  build.py --engine-themes <repo>/themes/default --site <site dir> --out <dir>
 
 Writes <out>/active/ (a ready `themes/active`), <out>/pack/ (the site's pack, if any),
 <out>/MANIFEST.json (sha256 of every file) and <out>/<theme>-<site>-<version>.tar.gz.

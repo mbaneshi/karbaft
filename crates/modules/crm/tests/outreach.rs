@@ -1289,6 +1289,21 @@ async fn quiet_hours_refuse_at_22_and_at_02_and_allow_at_10() {
     assert_eq!(check_on(&s, &id, "2026-12-17T06:30:00Z").await["ok"], true);
 }
 
+/// Without a zone of its own, the quiet hours are the site's: ten at night in
+/// Tehran is half past six in the evening in Lisbon.
+#[tokio::test]
+async fn quiet_hours_follow_the_sites_time_zone() {
+    let s = site().await;
+    let f = fx(&s).await;
+    let id = draft(&s, &f, "bale", Some(&f.contact)).await;
+    let (evening, night) = ("2026-12-17T18:30:00Z", "2026-12-17T22:30:00Z");
+    assert_eq!(check_on(&s, &id, evening).await["code"], "quiet_hours");
+    // `fx` saved other settings before; that did not fix the zone in the row.
+    s.set_zone(chrono_tz::Europe::Lisbon).await;
+    assert_eq!(check_on(&s, &id, evening).await["ok"], true);
+    assert_eq!(check_on(&s, &id, night).await["code"], "quiet_hours");
+}
+
 #[tokio::test]
 async fn recontact_refuses_within_14_days_per_contact_and_per_business_without_contact_and_allows_after()
  {

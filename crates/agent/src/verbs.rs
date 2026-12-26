@@ -11,8 +11,8 @@ use axum::http::{Method, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use chrono::{DateTime, NaiveDateTime, SecondsFormat};
 use karb_fleet_proto::{
-    Capabilities, JobAccepted, OffsiteStatus, PROTOCOL, Pong, ProvisionRequest, SideEffect,
-    SiteJobRequest, SiteStatus, StatusReport, VerbInfo,
+    Capabilities, JobAccepted, OffsiteStatus, PROTOCOL, Pong, ProvisionRequest, SetHostRequest,
+    SideEffect, SiteCare, SiteJobRequest, SiteStatus, StatusReport, VerbInfo,
 };
 use serde::Deserialize;
 use std::path::Path;
@@ -78,6 +78,13 @@ pub const VERBS: &[Verb] = &[
         path: "/v1/relink",
     },
     Verb {
+        name: "set-host",
+        version: 1,
+        class: SideEffect::Lifecycle,
+        method: Method::POST,
+        path: "/v1/set-host",
+    },
+    Verb {
         name: "job",
         version: 1,
         class: SideEffect::Read,
@@ -134,6 +141,21 @@ pub(crate) struct CtlSite {
     version: Option<String>,
     ready: bool,
     newest_backup: Option<String>,
+    #[serde(default)]
+    care: Option<CtlCare>,
+    /// Read leniently: a shape this agent does not know costs the site its
+    /// usage, not the host its status.
+    #[serde(default)]
+    usage: Option<serde_json::Value>,
+}
+
+/// The `care` object, as the host writes it: a backup is named by its file.
+#[derive(Deserialize)]
+struct CtlCare {
+    #[serde(default)]
+    oldest_backup: Option<String>,
+    #[serde(flatten)]
+    numbers: SiteCare,
 }
 
 #[derive(Deserialize)]
@@ -212,6 +234,7 @@ enum Job {
     // (#831) and is far larger than the other one.
     Provision(Box<ProvisionRequest>),
     Site(SiteJobRequest),
+    Host(SetHostRequest),
 }
 
 /// Run a spool submit off the async runtime and answer `202 {job_id}`.
@@ -223,6 +246,7 @@ async fn submit(st: AgentState, verb: &'static str, job: Result<Job, JsonRejecti
     let res = tokio::task::spawn_blocking(move || match &job {
         Job::Provision(req) => spool.submit(verb, JobRequest::Provision(req)),
         Job::Site(req) => spool.submit(verb, JobRequest::Site(req)),
+        Job::Host(req) => spool.submit(verb, JobRequest::Host(req)),
     })
     .await
     .unwrap_or(Err(SpoolError::Io(std::io::ErrorKind::Other)));
@@ -257,6 +281,11 @@ pub async fn resume(State(st): State<AgentState>, body: Body<SiteJobRequest>) ->
 /// back once through `job`, as after a provision.
 pub async fn relink(State(st): State<AgentState>, body: Body<SiteJobRequest>) -> Response {
     submit(st, "relink", body.map(|Json(r)| Job::Site(r))).await
+}
+
+/// Give a site the name it answers on (the owner's domain, or back).
+pub async fn set_host(State(st): State<AgentState>, body: Body<SetHostRequest>) -> Response {
+    submit(st, "set-host", body.map(|Json(r)| Job::Host(r))).await
 }
 
 /// `GET /v1/job?id=<job id>`. Unknown id: bare 404. The setup token, when
@@ -313,6 +342,11 @@ pub(crate) async fn build_status(st: &AgentState) -> Option<StatusReport> {
             unit: s.unit,
             version: s.version,
             ready: s.ready,
+            care: s.care.map(|c| SiteCare {
+                oldest_backup_at: c.oldest_backup.as_deref().and_then(backup_time),
+                ..c.numbers
+            }),
+            usage: s.usage.and_then(|v| serde_json::from_value(v).ok()),
         })
         .collect();
     let offsite = match &st.cfg.offsite_status {
@@ -336,6 +370,8 @@ pub(crate) async fn build_status(st: &AgentState) -> Option<StatusReport> {
         host_id: st.cfg.host_id.clone(),
         generated_at,
         disk_free_bytes,
+        disk_total_bytes: disk_total_bytes(&st.cfg.disk_path).ok(),
+        public_ipv4: st.cfg.public_ipv4.map(|a| a.to_string()),
         sites,
         offsite,
     })
@@ -404,6 +440,22 @@ async fn read_offsite(path: &Path) -> Option<OffsiteStatus> {
 
 /// Bytes available to unprivileged users on the filesystem holding `path`.
 pub fn disk_free_bytes(path: &Path) -> std::io::Result<u64> {
+    let s = filesystem(path)?;
+    // The field widths differ by platform (u32 on macOS, u64 on Linux).
+    #[allow(clippy::unnecessary_cast)]
+    let bytes = (s.f_bavail as u64).saturating_mul(s.f_frsize as u64);
+    Ok(bytes)
+}
+
+/// The size of the filesystem holding `path`.
+pub fn disk_total_bytes(path: &Path) -> std::io::Result<u64> {
+    let s = filesystem(path)?;
+    #[allow(clippy::unnecessary_cast)]
+    let bytes = (s.f_blocks as u64).saturating_mul(s.f_frsize as u64);
+    Ok(bytes)
+}
+
+fn filesystem(path: &Path) -> std::io::Result<libc::statvfs> {
     use std::os::unix::ffi::OsStrExt;
     let c = std::ffi::CString::new(path.as_os_str().as_bytes())?;
     let mut buf = std::mem::MaybeUninit::<libc::statvfs>::zeroed();
@@ -414,11 +466,7 @@ pub fn disk_free_bytes(path: &Path) -> std::io::Result<u64> {
         return Err(std::io::Error::last_os_error());
     }
     // SAFETY: statvfs returned 0, so it has filled the (already zeroed) struct.
-    let s = unsafe { buf.assume_init() };
-    // The field widths differ by platform (u32 on macOS, u64 on Linux).
-    #[allow(clippy::unnecessary_cast)]
-    let bytes = (s.f_bavail as u64).saturating_mul(s.f_frsize as u64);
-    Ok(bytes)
+    Ok(unsafe { buf.assume_init() })
 }
 
 #[cfg(test)]

@@ -20,8 +20,16 @@ use axum::{
 };
 use chrono::{TimeZone, Utc};
 use http_body_util::BodyExt;
-use karb_core::{auth::create_user, backup, config::Config, db, eventlog};
+use karb_core::{
+    auth::{Actor, create_user},
+    backup,
+    clock::to_db,
+    config::Config,
+    ctx::Ctx,
+    db, eventlog,
+};
 use karb_server::app::{AppState, build_app};
+use karb_server::maintenance;
 use serde_json::{Value, json};
 use sqlx::SqlitePool;
 use sqlx::sqlite::{SqliteConnectOptions, SqlitePoolOptions};
@@ -570,20 +578,53 @@ fn without_backup_mark(mut dump: Dump) -> Dump {
     dump
 }
 
+/// Waits until the site has done what follows from its own events. A running
+/// site reads them every ten seconds and runs the jobs they schedule; a copy
+/// taken in between goes on with the rest when it starts, as it should, but
+/// then a start on the copy changes more than the start itself does.
+async fn settle(state: &AppState) {
+    let job = Ctx::system(Actor::job(&["subscription:system"]));
+    for _ in 0..200 {
+        state
+            .commands
+            .run(&job, "subscription.scan", json!({}))
+            .await
+            .unwrap();
+        while state.jobs.run_due().await.unwrap() > 0 {}
+        let left: i64 = sqlx::query_scalar(
+            "SELECT (SELECT COUNT(*) FROM subscription_bookmark
+                     WHERE seq < (SELECT COALESCE(MAX(seq), 0) FROM event_log))
+                  + (SELECT COUNT(*) FROM job_once
+                     WHERE status = 'running' OR (status = 'pending' AND run_at <= ?))",
+        )
+        .bind(to_db(Utc::now()))
+        .fetch_one(&state.pool)
+        .await
+        .unwrap();
+        if left == 0 {
+            return;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+    }
+    panic!("site A still had work of its own to do");
+}
+
 async fn backed_up() -> BackedUp {
     let a = original().await;
-    let head_at_backup = eventlog::verify(&a.state.pool)
-        .await
-        .unwrap()
-        .head
-        .expect("site A has events");
 
-    // A running site writes its heartbeat row every 30 seconds. The tables
-    // are read before and after the backup: when both reads agree, the
-    // backup was taken from exactly that state. A heartbeat in between
-    // means one more try.
+    // The site is closed for the backup, as an upgrade closes it: its jobs
+    // wait, and on a slow machine there is a quiet moment too. The switch is
+    // a file beside the database, so neither the site nor its backup holds it.
+    let closed = a.dir.path().join(maintenance::FILE);
+    std::fs::write(&closed, "").unwrap();
+
+    // It still writes its heartbeat row every 30 seconds. The tables are read
+    // before and after the backup: when both reads agree, the backup was
+    // taken from exactly that state. A heartbeat in between means one more
+    // try; a slow machine meets more of them.
     let backups = tempfile::tempdir().unwrap();
-    for attempt in 0..5 {
+    for attempt in 0..30 {
+        settle(&a.state).await;
         // A finished attempt marks itself on the site: cleared, so that no
         // attempt's file holds the mark of an earlier one.
         sqlx::query("DELETE FROM backup_mark")
@@ -597,6 +638,12 @@ async fn backed_up() -> BackedUp {
             .unwrap();
         let after = without_backup_mark(dump(&a.state.pool).await);
         if after == before {
+            let head_at_backup = eventlog::verify(&a.state.pool)
+                .await
+                .unwrap()
+                .head
+                .expect("site A has events");
+            std::fs::remove_file(&closed).unwrap();
             return BackedUp {
                 a,
                 file,
@@ -606,7 +653,7 @@ async fn backed_up() -> BackedUp {
             };
         }
     }
-    panic!("site A kept changing while it was backed up: no quiet moment in five tries");
+    panic!("site A kept changing while it was backed up: no quiet moment in thirty tries");
 }
 
 /// What `karb-ctl restore` does on a host (`put_database`): the backup file
@@ -702,11 +749,12 @@ async fn the_backup_file_holds_every_table_and_every_row_of_the_site() {
     // A finished backup marks its time on the site it was taken from
     // (`backup_mark`, after the copy): the mark is the one thing site A has
     // that its own backup does not, so a restored site shows no backup time
-    // until its next backup.
+    // until its next backup. Site A keeps running meanwhile: its heartbeat
+    // and `job_state`, the jobs' own bookkeeping, may move on by themselves.
     let now = dump(&s.a.state.pool).await;
     let later: Vec<String> = changed_tables(&s.at_backup, &now)
         .into_keys()
-        .filter(|t| t != "heartbeat")
+        .filter(|t| t != "heartbeat" && t != "job_state")
         .collect();
     assert_eq!(later, ["backup_mark"], "what the backup changed on site A");
     assert_eq!(rows("backup_mark"), 0, "the backup holds its own mark");

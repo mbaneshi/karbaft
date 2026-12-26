@@ -99,13 +99,13 @@ mod tests {
 
     #[test]
     fn zones() {
-        for ok in ["karbaft.ir", "demo.karbaft.ir", "a-1.b2.ir"] {
+        for ok in ["example.ir", "demo.example.ir", "a-1.b2.ir"] {
             assert!(valid_zone(ok), "{ok}");
         }
         for bad in [
             "ir",
             "",
-            "Karbaft.ir",
+            "Example.ir",
             "a..ir",
             "-a.ir",
             "a-.ir",

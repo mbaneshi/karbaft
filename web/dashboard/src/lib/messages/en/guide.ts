@@ -3,7 +3,7 @@ export const GUIDE = {
 	title: 'Guide',
 	description: 'Things worth knowing about your site. Two minutes each.',
 	yours: 'Your part',
-	ours: "Karbaft's part",
+	ours: (brand: string) => (brand ? `${brand}'s part` : 'Our part'),
 	words: 'Words you will hear',
 	steps: 'Steps',
 	goTo: (label: string) => `Go to ${label}`,

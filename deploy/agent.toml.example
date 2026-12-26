@@ -16,9 +16,13 @@ trusted_keys = [
 
 # Default: the read verbs below. Anything not listed answers 404.
 # The lifecycle verbs write job files for the root job runner and are off
-# until listed: add "provision", "suspend", "resume", "relink" and "job" only once the
+# until listed: add "provision", "suspend", "resume", "relink", "set-host" and "job" only once the
 # runner and its units are installed (RFC §10.6 step 1, founder's go).
 allowed_verbs = ["ping", "status", "capabilities"]
+
+# The address customers' DNS records point to. The control room shows it when
+# a site is given its own domain; it is never guessed.
+# public_ipv4 = "203.0.113.10"
 
 # Default: the root wrapper through sudo. The verb is appended to this argv.
 ops_command = ["sudo", "-n", "/usr/local/sbin/karb-agent-ops"]

@@ -1,9 +1,12 @@
 <script lang="ts">
+	import { rowTitle } from '$lib/entityTitle';
 	import { goto } from '$app/navigation';
 	import { base } from '$app/paths';
 	import { page } from '$app/state';
 	import { listEntities } from '$lib/api/entities';
+	import { may } from '$lib/session.svelte';
 	import { modules } from '$lib/api/modules';
+	import { readOnly, usable } from '$lib/moduleState';
 	import { NETWORK_ERROR, Problem } from '$lib/api';
 	import { Button, EmptyState, ErrorPanel, Link, PageHeader, Skeleton, TextField } from '$lib/components';
 	import { DataTable, type TableColumn, type TableQuery } from '$lib/components/data';
@@ -28,6 +31,8 @@
 	 */
 	let info = $state<EntityInfo | null>(null);
 	let failure = $state('');
+	/** The module's period ended or was never renewed: its rows are read, not changed. */
+	let locked = $state(false);
 	let typed = $state('');
 	let q = $state('');
 	let attempt = $state(0);
@@ -41,6 +46,7 @@
 	const statusField = $derived(info?.schema?.properties?.status as { enum?: string[]; 'x-labels'?: string[] } | undefined);
 	const only = $derived(statusField?.enum?.includes(wanted) ? wanted : '');
 	const guide = $derived(guideFor(`/e/${type}`));
+	const writes = $derived(may(`${type}:write`));
 
 	$effect(() => {
 		const t = type;
@@ -50,7 +56,9 @@
 		typed = q = '';
 		modules().then(
 			(mods) => {
-				info = mods.filter((m) => m.enabled).flatMap((m) => m.entities).find((e) => e.type === t) ?? null;
+				const owner = mods.filter(usable).find((m) => m.entities.some((e) => e.type === t));
+				locked = !!owner && readOnly(owner);
+				info = owner?.entities.find((e) => e.type === t) ?? null;
 				if (!info) failure = ENTITIES.notFound;
 			},
 			(e) => (failure = e instanceof Problem ? problemMessage(e) : NETWORK_ERROR)
@@ -74,8 +82,7 @@
 	]);
 
 	function titleOf(r: EntityRow): string {
-		const v = info ? r.data[info.title_field] : undefined;
-		return typeof v === 'string' && v !== '' ? v : String(v ?? r.id);
+		return rowTitle(info, r.data) ?? String((info ? r.data[info.title_field] : undefined) ?? r.id);
 	}
 
 	function refTitle(v: unknown): string | null {
@@ -177,7 +184,7 @@
 		const wide = typeof matchMedia === 'function' && matchMedia('(min-width: 48rem)').matches;
 		// Services and providers show inherited site defaults only on the full page.
 		const full = !!info?.schema?.properties?.doc || type === 'service' || type === 'provider';
-		if (wide && !full) panel = r.key;
+		if (wide && !full && !locked) panel = r.key;
 		else void goto(editHref(r.key));
 	}
 
@@ -189,7 +196,7 @@
 		if (e.code === 'Slash') {
 			e.preventDefault();
 			document.getElementById('entity-search')?.focus();
-		} else if (e.code === 'KeyN') {
+		} else if (e.code === 'KeyN' && !locked && writes) {
 			e.preventDefault();
 			void goto(`${base}/e/${type}/new`);
 		}
@@ -215,8 +222,10 @@
 {:else}
 	<PageHeader title={info.label_plural} description={ENTITIES.intros[type] ?? guide?.why ?? ENTITIES.intro(info.label_plural)}>
 		{#snippet actions()}
-			{#if type === 'page'}<NewFromTemplate />{/if}
-			<Button variant="primary" icon="plus" onclick={() => goto(`${base}/e/${type}/new`)}>{ENTITIES.create(info!.label)}</Button>
+			{#if writes && !locked}
+				{#if type === 'page'}<NewFromTemplate />{/if}
+				<Button variant="primary" icon="plus" onclick={() => goto(`${base}/e/${type}/new`)}>{ENTITIES.create(info!.label)}</Button>
+			{/if}
 		{/snippet}
 	</PageHeader>
 
@@ -239,11 +248,11 @@
 		{:else}
 			<EmptyState
 				title={ENTITIES.emptyTitle(info!.label)}
-				text={guide ? `${GUIDE_UI.example} ${guide.example} ${ENTITIES.emptyText}` : ENTITIES.emptyText}
+				text={locked ? undefined : guide ? `${GUIDE_UI.example} ${guide.example} ${ENTITIES.emptyText}` : ENTITIES.emptyText}
 				icon="empty"
 			>
 				{#snippet action()}
-					<Button variant="primary" icon="plus" onclick={() => goto(`${base}/e/${type}/new`)}>{ENTITIES.createFirst(info!.label)}</Button>
+					{#if writes && !locked}<Button variant="primary" icon="plus" onclick={() => goto(`${base}/e/${type}/new`)}>{ENTITIES.createFirst(info!.label)}</Button>{/if}
 				{/snippet}
 			</EmptyState>
 		{/if}
@@ -264,7 +273,7 @@
 				pageSize={25}
 				tools={false}
 				{empty}
-				{rowAction}
+				rowAction={locked ? undefined : rowAction}
 				rowActionLabel={ENTITIES.colActions}
 				onrowopen={open}
 			/>

@@ -1,1 +1,1 @@
-<a id="{{ block.id }}" class="block btn l-button{% if block.props.kind == "quiet" %} btn-quiet{% endif %}" href="{{ block.props.href|safe_url }}">{{ block.props.label }}</a>
+<a id="{{ block.id }}" class="block btn l-button{% if block.props.kind == "quiet" %} btn-quiet{% elif block.props.kind == "brand" %} btn-brand{% endif %}" href="{{ block.props.href|safe_url }}">{% if block.props.kind == "brand" %}<span class="btn-brand-face" data-band="brand">{{ block.props.label }}</span>{% else %}{{ block.props.label }}{% endif %}</a>

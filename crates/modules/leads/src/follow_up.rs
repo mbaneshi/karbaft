@@ -23,7 +23,8 @@
 use crate::{Lead, LeadStatus};
 use karb_core::sdk::{
     ActorKind, Audit, Autonomy, Command, CommandError, Ctx, Db, Entity, FieldErrors, Lane, Once,
-    SqliteConnection, SubscriptionDecl, Value, async_trait, at, json, normalize_ir_mobile, sqlx,
+    SqliteConnection, SubscriptionDecl, Value, async_trait, at, country_in, json, local_mobile,
+    sqlx,
 };
 use karb_module_crm::direct;
 use schemars::JsonSchema;
@@ -101,7 +102,8 @@ async fn number_settled(
     id: &str,
     phone: &str,
 ) -> Result<Option<&'static str>, CommandError> {
-    let Some(mobile) = normalize_ir_mobile(phone) else {
+    let country = country_in(conn).await?;
+    let Some(mobile) = local_mobile(phone, country) else {
         return Ok(None);
     };
     // Stored forms differ (+98, spaces): narrow by the last ten digits, then
@@ -121,7 +123,7 @@ async fn number_settled(
     .map_err(other)?;
     for (data, sent_at) in rows {
         let lead: Lead = serde_json::from_str(&data).map_err(other)?;
-        if normalize_ir_mobile(&lead.phone).as_deref() != Some(mobile.as_str()) {
+        if local_mobile(&lead.phone, country).as_deref() != Some(mobile.as_str()) {
             continue;
         }
         if lead.status != LeadStatus::New || sent_at.is_some() {
@@ -227,6 +229,64 @@ impl Command for Due {
         .await?;
         tx.commit().await?;
         Ok(json!({ "asked": true }))
+    }
+}
+
+/// Takes a lead for a follow-up written without a model: the same rules as
+/// [`Due`], without asking the engine for anything. The lead is then in the
+/// follow-up table, so [`Send`] may write to it, once.
+pub struct Claim {
+    pub(crate) db: Db,
+}
+
+#[async_trait]
+impl Command for Claim {
+    const NAME: &'static str = "lead.followup.claim";
+    const DESCRIPTION: &'static str = "System only: whether a lead may get a fixed follow-up (still new, consent ticked, number not answered, nothing sent) and, if so, notes that one was asked for. Sends nothing.";
+    const PERMISSION: &'static str = "lead:system";
+    const AUTONOMY: Autonomy = Autonomy::Never;
+    type Input = CheckInput;
+    type Output = Value;
+
+    async fn execute(&self, ctx: &Ctx, input: CheckInput) -> Result<Value, CommandError> {
+        no_visitors(ctx, Self::NAME)?;
+        let no = json!({ "claimed": false });
+        let id = input.id.as_str();
+        let mut tx = self.db.write(Self::NAME).await?;
+        let lead = load(tx.conn(), id).await?;
+        let Some((lead, _)) = lead.filter(|(l, _)| settled(Some(l)).is_none()) else {
+            return Ok(no);
+        };
+        if number_settled(tx.conn(), id, &lead.phone).await?.is_some() {
+            return Ok(no);
+        }
+        let row: Option<(Option<String>,)> =
+            sqlx::query_as("SELECT sent_at FROM leads_follow_up WHERE lead = ?")
+                .bind(id)
+                .fetch_optional(tx.conn())
+                .await
+                .map_err(other)?;
+        if let Some((sent_at,)) = row {
+            return Ok(json!({ "claimed": sent_at.is_none() }));
+        }
+        sqlx::query("INSERT INTO leads_follow_up (lead, asked_at) VALUES (?, ?)")
+            .bind(id)
+            .bind(ctx.clock.now().to_rfc3339())
+            .execute(tx.conn())
+            .await
+            .map_err(other)?;
+        tx.audit(
+            ctx,
+            Audit {
+                entity_type: Lead::TYPE,
+                entity_id: id,
+                event: "lead.followup_due",
+                changed: &[],
+            },
+        )
+        .await?;
+        tx.commit().await?;
+        Ok(json!({ "claimed": true }))
     }
 }
 

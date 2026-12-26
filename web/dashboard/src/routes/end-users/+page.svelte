@@ -4,6 +4,7 @@
 	import type { Row } from '$lib/api/daftar';
 	import { endUsers, eraseEndUser, lastFour, maskedLast4, PERM_ERASE, type SignInState } from '$lib/api/endUsers';
 	import { siteInfo } from '$lib/api/site';
+	import { typedOperator } from '$lib/operatorName';
 	import { Button, Dialog, EmptyState, Field, Link, Ltr, PageHeader, toasts } from '$lib/components';
 	import { DataTable, type TableColumn, type TableQuery } from '$lib/components/data';
 	import { allowed } from '$lib/menu';
@@ -48,7 +49,7 @@
 	$effect(() => {
 		if (ready) return;
 		siteInfo()
-			.then((i) => (operator = i.operator_name || END_USERS.operatorFallback))
+			.then((i) => (operator = typedOperator(i.operator_name) || END_USERS.operatorFallback))
 			.catch(() => {});
 	});
 

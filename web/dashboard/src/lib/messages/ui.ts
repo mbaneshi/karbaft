@@ -1,5 +1,6 @@
 import { bilingual } from '$lib/i18n';
 import { UI as EN_UI, REVISION_EVENTS as EN_REVISION_EVENTS, itemMoved as enItemMoved, timeIn as enTimeIn } from './en/ui';
+import { UI as PT_UI, REVISION_EVENTS as PT_REVISION_EVENTS, itemMoved as ptItemMoved, timeIn as ptTimeIn } from './pt/ui';
 
 /** Copy for the generic entity pages. */
 export const UI = bilingual({
@@ -56,7 +57,7 @@ export const UI = bilingual({
 	intoAbove: 'به درون کادر بالایی',
 	outOf: 'بیرون از کادر',
 	containerStyle: 'چیدمان و ظاهر',
-	backdropNote: 'خوانایی متن روی تصویر با پرده تضمین می‌شود، نه روی خود عکس.',
+	backdropNote: 'با گذاشتن تصویر پشت کادر، رنگ «وارونه» و پردهٔ روی تصویر خودکار گذاشته می‌شود؛ خوانایی متن با همین پرده تضمین می‌شود، نه با خود عکس. پرده را می‌توانید در «چیدمان و ظاهر» پررنگ‌تر کنید.',
 	everywhere: 'همه‌جا',
 	byScreen: 'اندازهٔ صفحه‌نمایش',
 	fromTablet: 'از تبلت به بالا',
@@ -67,6 +68,13 @@ export const UI = bilingual({
 	markdownPreview: 'پیش‌نمایش',
 	refHint: 'نام را بنویسید تا پیدا شود.',
 	refClear: 'برداشتن انتخاب',
+	emptySection: 'خالی',
+	toPicture: 'عکس',
+	sectionMore: 'بیشتر: رنگ، چیدمان و حذف بخش',
+	backToSections: 'بازگشت به فهرست بخش‌ها',
+	blockMore: 'بیشتر: ظاهر و جابه‌جایی',
+	containerMore: 'بیشتر: چیدمان این کادر',
+	refOff: 'خاموش',
 	refRemoved: 'حذف‌شده',
 	pickImage: 'انتخاب از فایل‌ها',
 	uploadImage: 'بارگذاری تصویر تازه',
@@ -124,7 +132,7 @@ export const UI = bilingual({
 	newFromTemplateHint: 'صفحهٔ تازه رونوشتی از الگو است و تغییرهای بعدی الگو به آن نمی‌رسد.',
 	pickTemplate: 'الگو',
 	createPage: 'ساختن صفحه'
-} as const, EN_UI);
+} as const, EN_UI, PT_UI);
 
 /** Revision event verbs (`created` / `updated` / `deleted`) as Persian labels. */
 export const REVISION_EVENTS: Record<string, string> = bilingual<Record<string, string>>(
@@ -133,11 +141,12 @@ export const REVISION_EVENTS: Record<string, string> = bilingual<Record<string, 
 		updated: 'ویرایش',
 		deleted: 'حذف'
 	},
-	EN_REVISION_EVENTS
+	EN_REVISION_EVENTS,
+	PT_REVISION_EVENTS
 );
 
 /** The date-time field's hint for a site outside Iran's timezone. */
-export const timeIn = bilingual((tz: string) => `به وقت ${tz}`, enTimeIn);
+export const timeIn = bilingual((tz: string) => `به وقت ${tz}`, enTimeIn, ptTimeIn);
 
 /** Announced when an item of a list field is moved (places count from one, digits already Persian). */
-export const itemMoved = bilingual((from: string, to: string) => `مورد ${from} به جای ${to} رفت.`, enItemMoved);
+export const itemMoved = bilingual((from: string, to: string) => `مورد ${from} به جای ${to} رفت.`, enItemMoved, ptItemMoved);

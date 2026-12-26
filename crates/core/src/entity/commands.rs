@@ -233,6 +233,7 @@ pub fn crud_commands(def: Arc<EntityDef>, store: EntityStore) -> Vec<Box<dyn Era
                 permission: match op {
                     Op::Intake => format!("{}:intake", def.type_),
                     Op::Erase => format!("{}:erase", def.type_),
+                    Op::Delete if def.delete_apart => format!("{}:delete", def.type_),
                     _ => format!("{}:write", def.type_),
                 },
                 description: format!(

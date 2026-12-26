@@ -6,12 +6,15 @@
 	import { me } from '$lib/api/auth';
 	import { siteInfo } from '$lib/api/site';
 	import { allowed } from '$lib/menu';
+	import { may, mayDelete } from '$lib/session.svelte';
 	import { mayRequestSite } from '$lib/mayRequestSite';
 	import { REQUESTS as FLEET_REQUESTS } from '$lib/messages/fleet';
 	import Dialog from '$lib/components/Dialog.svelte';
 	import { PUBLISH } from '$lib/messages/publish';
 	import { createEntity, deleteEntity, getEntity, listEntities, revisions as fetchRevisions, updateEntity } from '$lib/api/entities';
 	import { modules } from '$lib/api/modules';
+	import { readOnly, usable } from '$lib/moduleState';
+	import RecordView from '$lib/RecordView.svelte';
 	import { runCommand } from '$lib/api/commands';
 	import { setContext } from 'svelte';
 	import { PAGE_JOURNAL, PageJournal, asFormProblem, pageChange, withSectionIds, type Doc } from '$lib/pageOps';
@@ -20,6 +23,7 @@
 	import { EntityForm, type CommandRunner, type EntityDescription } from '$lib/components/patterns';
 	import { problemMessage } from '$lib/messages';
 	import { ENTITIES } from '$lib/messages/entities';
+	import { rowTitle } from '$lib/entityTitle';
 	import Revisions from '$lib/Revisions.svelte';
 	import DocHistory from '$lib/DocHistory.svelte';
 	import type { EntityInfo, Revision } from '$lib/types';
@@ -54,6 +58,8 @@
 	let draftStart = $state<Record<string, unknown>>({});
 	let version = $state(0);
 	let failure = $state('');
+	/** The module may not be written: the record is shown, not edited. */
+	let locked = $state(false);
 	let history = $state<Revision[]>([]);
 	let restored = $state(false);
 	let formKey = $state(0);
@@ -114,7 +120,8 @@
 			// Neither is needed to edit: without them the form opens and no publish button shows.
 			const site = isNew || type !== 'page' ? Promise.resolve(null) : siteInfo().catch(() => null);
 			const user = isNew ? Promise.resolve(null) : me().catch(() => null);
-			const mods = (await modules()).filter((m) => m.enabled);
+			const mods = (await modules()).filter(usable);
+			locked = mods.some((m) => readOnly(m) && m.entities.some((e) => e.type === type));
 			let found = mods.flatMap((m) => m.entities).find((e) => e.type === type) ?? null;
 			if (found && (type === 'service' || type === 'provider') && mods.some((m) => m.id === 'appointments' && m.entities.includes(found!))) {
 				// Under each empty override, what it inherits from the site's switches.
@@ -133,7 +140,7 @@
 				// A page's sections carry ids, so a save can name what moved.
 				saved = type === 'page' && row.data.doc ? { ...row.data, doc: withSectionIds(row.data.doc as Doc) } : row.data;
 				version = row.version;
-				void loadHistory();
+				if (!locked) void loadHistory();
 			}
 			draftStart = saved;
 			journal.reset(docOf(saved));
@@ -165,7 +172,7 @@
 
 	const entity = $derived<EntityDescription | null>(
 		info
-			? { ...describeRecord(info), commands: { create: 'create', update: 'update', delete: 'delete' } }
+			? { ...describeRecord(info), commands: may(`${type}:write`) ? { create: 'create', update: 'update', ...(mayDelete(type) ? { delete: 'delete' } : {}) } : {} }
 			: null
 	);
 
@@ -237,7 +244,9 @@
 	async function onsaved(r: { id: string; version: number; data: Record<string, unknown> }) {
 		if (isNew) {
 			toasts.show(ENTITIES.created, 'success');
-			await goto(listHref);
+			// A new service has no one yet: stay on it and say so (a machine-only one needs no one).
+			const unoffered = type === 'service' && r.data.needs_provider !== false;
+			await goto(unoffered ? `${base}/e/service/${r.id}?unoffered=1` : listHref);
 			return;
 		}
 		version = r.version;
@@ -309,8 +318,7 @@
 	const title = $derived.by(() => {
 		if (!info) return '';
 		if (isNew) return ENTITIES.newTitle(info.label);
-		const v = saved[info.title_field];
-		return typeof v === 'string' && v ? v : info.label;
+		return rowTitle(info, saved) ?? info.label;
 	});
 	/** Only the site's own pages have a live preview. */
 	const previewDraft = $derived(
@@ -319,7 +327,7 @@
 			: null
 	);
 	/** Conversation-first editing: a saved page of the site. */
-	const talkable = $derived(type === 'page' && !isNew);
+	const talkable = $derived(type === 'page' && !isNew && may('agent:chat'));
 	const hasPublished = $derived(info?.schema?.properties?.published?.type === 'boolean');
 	/** The server checks again; this only decides whether the button is offered. */
 	const canPublish = $derived(hasPublished && !isNew && allowed(perms, `${type}:write`));
@@ -328,6 +336,11 @@
 {#if failure}
 	<PageHeader title={info?.label ?? ENTITIES.notFound} />
 	<ErrorPanel message={failure} onretry={load} />
+{:else if locked && info}
+	<PageHeader title={isNew ? info.label_plural : (rowTitle(info, saved) ?? info.label)} description={isNew ? undefined : info.label}>
+		{#snippet actions()}<Link href={listHref}>{ENTITIES.back(info!.label_plural)}</Link>{/snippet}
+	</PageHeader>
+	{#if !isNew}<RecordView {info} data={saved} />{/if}
 {:else if !info || !entity}
 	<Skeleton lines={8} />
 {:else}
@@ -351,6 +364,12 @@
 		{/snippet}
 	</PageHeader>
 
+	{#if type === 'service' && !isNew && page.url?.searchParams.has('unoffered')}
+		<p class="notice" role="status">
+			{ENTITIES.unofferedService}
+			<a href="{base}/e/provider_service/new">{ENTITIES.chooseWho}</a>
+		</p>
+	{/if}
 	{#if justPublished}
 		<p class="notice" role="status">
 			{PUBLISH.published}
@@ -424,9 +443,9 @@
 				{:else}
 					<PagePreview draft={previewDraft} blocks={info.schema?.properties?.doc?.['x-blocks']} />
 				{/if}
-				{#if !isNew}{@render historyPanel()}{/if}
+				{#if !isNew && may(`${type}:write`)}{@render historyPanel()}{/if}
 			</div>
-		{:else if !isNew}
+		{:else if !isNew && may(`${type}:write`)}
 			{@render historyPanel()}
 		{/if}
 	</div>

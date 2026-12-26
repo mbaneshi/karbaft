@@ -7,7 +7,7 @@ use karb_core::agent::telemetry::{self, ErrorCategory, InvStatus, Invocation, In
 use karb_core::auth::{Actor, ActorKind};
 use karb_core::capability::{
     AiCall, AiGate, AiGateError, AiMode, AiProvider, AiRequest, AiResponse, AiSender, AiSettings,
-    AiUsage, CapabilityError, FakeAi, Message, Redactor, ToolCall, ToolSpec,
+    AiUsage, CapabilityError, FakeAi, Message, PICTURE_UNIT, Picture, Redactor, ToolCall, ToolSpec,
 };
 use karb_core::command::Command;
 use karb_core::ctx::Ctx;
@@ -15,7 +15,7 @@ use karb_core::db;
 use karb_core::events::Bus;
 use karb_core::settings::commands::{UpdateSettings, UpdateSettingsInput};
 use karb_core::settings::{Registry, SettingsStore};
-use karb_core::wallet::{self, WalletCtx, WalletError};
+use karb_core::wallet::{self, PriceList, UnitPrice, WalletCtx, WalletError};
 use serde_json::json;
 use std::sync::Arc;
 
@@ -72,12 +72,16 @@ async fn fund(t: &T, rial: i64) {
 }
 
 async fn set_mode(t: &T, mode: &str) {
+    save_ai(t, json!({"mode": mode})).await;
+}
+
+async fn save_ai(t: &T, value: serde_json::Value) {
     UpdateSettings::new((*t.settings).clone())
         .execute(
             &Ctx::system(owner()),
             UpdateSettingsInput {
                 group: "ai".into(),
-                value: json!({"mode": mode}),
+                value,
                 version: 0,
             },
         )
@@ -466,4 +470,113 @@ async fn release_open_frees_what_a_crashed_attempt_held() {
         ]
     );
     assert_eq!(wallet::status(&t.pool).await.unwrap().held_rial, 10_000);
+}
+
+fn picture_call(turn_ref: &str) -> AiCall {
+    let mut call = a_call(turn_ref, 0, "شماره 09121234567 در این تصویر است؟");
+    call.request.messages[0].pictures.push(Picture {
+        file: "f1".into(),
+        content_type: "image/jpeg".into(),
+        bytes: b"jpeg".to_vec(),
+    });
+    call
+}
+
+#[tokio::test]
+async fn a_picture_is_refused_until_the_site_switches_it_on() {
+    let t = setup().await;
+    fund(&t, 100_000).await;
+    assert!(matches!(
+        t.gate.check_pictures().await,
+        Err(AiGateError::PicturesOff)
+    ));
+    let r = t
+        .gate
+        .call(&t.agent, picture_call("t1"), &mut Redactor::default())
+        .await;
+    assert!(matches!(r, Err(AiGateError::PicturesOff)), "{r:?}");
+    assert_eq!(seen(&t.fake), 0);
+    assert!(holds(&t).await.is_empty());
+}
+
+#[tokio::test]
+async fn a_picture_is_refused_when_ai_is_off_or_local_only() {
+    for (mode, want_off) in [("off", true), ("local_only", false)] {
+        let t = setup().await;
+        fund(&t, 100_000).await;
+        save_ai(&t, json!({"mode": mode, "pictures": true})).await;
+        let r = t
+            .gate
+            .call(&t.agent, picture_call("t1"), &mut Redactor::default())
+            .await;
+        match r {
+            Err(AiGateError::Off) => assert!(want_off),
+            Err(AiGateError::PicturesLocalOnly) => assert!(!want_off),
+            other => panic!("{mode}: {other:?}"),
+        }
+        assert_eq!(seen(&t.fake), 0);
+        assert!(holds(&t).await.is_empty());
+    }
+}
+
+/// A gate whose operator charges `rial` for each picture.
+async fn priced_pictures(t: &T, rial: i64) -> AiGate {
+    save_ai(t, json!({"mode": "online", "pictures": true})).await;
+    t.gate.clone().with_config_prices(Some(PriceList {
+        units: vec![UnitPrice {
+            capability: "ai".into(),
+            unit: PICTURE_UNIT.into(),
+            rial_per_unit: rial,
+        }],
+        ..Default::default()
+    }))
+}
+
+#[tokio::test]
+async fn a_picture_is_priced_counted_and_the_text_still_redacted() {
+    let t = setup().await;
+    fund(&t, 100_000).await;
+    let gate = priced_pictures(&t, 2_000).await;
+    t.fake
+        .script
+        .lock()
+        .unwrap()
+        .push_back(priced("بله", 3_000));
+    gate.call(&t.agent, picture_call("t1"), &mut Redactor::default())
+        .await
+        .unwrap();
+    let rows = rows(&t).await;
+    assert_eq!(rows.len(), 1);
+    assert_eq!(rows[0].images, 1);
+    assert_eq!(rows[0].customer_charge_rial, 5_000);
+    let sent = t.fake.seen.lock().unwrap();
+    assert!(!sent[0].messages[0].content.contains("09121234567"));
+    assert_eq!(sent[0].messages[0].pictures[0].bytes, b"jpeg");
+}
+
+#[tokio::test]
+async fn nothing_is_called_when_the_wallet_cannot_hold_the_picture() {
+    let t = setup().await;
+    // Enough for the call's own hold, not for the picture with it.
+    fund(&t, 100_000).await;
+    let gate = priced_pictures(&t, 200_000).await;
+    let r = gate
+        .call(&t.agent, picture_call("t1"), &mut Redactor::default())
+        .await;
+    assert!(
+        matches!(
+            r,
+            Err(AiGateError::Wallet(WalletError::InsufficientFunds { .. }))
+        ),
+        "{r:?}"
+    );
+    assert_eq!(seen(&t.fake), 0);
+}
+
+#[test]
+fn a_stored_message_keeps_the_file_id_and_never_the_bytes() {
+    let message = picture_call("t1").request.messages.remove(0);
+    let stored = serde_json::to_value(&message).unwrap();
+    assert_eq!(stored["pictures"], json!([{"file": "f1"}]));
+    assert!(!format!("{message:?}").contains("106, 112"));
 }

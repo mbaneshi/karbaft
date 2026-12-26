@@ -1,6 +1,7 @@
 import { faDigits } from '$lib/components/digits';
 import { bilingual } from '$lib/i18n';
 import { HOME as EN_HOME } from './en/home';
+import { HOME as PT_HOME } from './pt/home';
 
 /** Copy for the operator home (#804) and for the rows its blocks draw. */
 export const HOME = bilingual({
@@ -33,4 +34,4 @@ export const HOME = bilingual({
 	/** The third figure of the money block: the sum of what every capability has cost. */
 	spent: 'مصرف تا امروز',
 	uses: (n: number) => `${faDigits(n)} بار استفاده`
-}, EN_HOME);
+}, EN_HOME, PT_HOME);

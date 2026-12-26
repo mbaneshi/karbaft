@@ -1,5 +1,5 @@
-//! `GET /v1/outbox/failures` (H0-9, K7): messages that failed for good, for
-//! the owner. Metadata only, never the message text; retry is the
+//! `GET /v1/outbox/failures` (H0-9, K7): messages that failed for good, and
+//! those that were sent and did not arrive, for the owner. Metadata only, never the message text; retry is the
 //! `outbox.retry` command (`POST /v1/commands/outbox.retry`).
 
 use crate::{api::auth::CurrentUser, app::AppState, problem::Problem};
@@ -21,7 +21,8 @@ struct Params {
     limit: Option<i64>,
 }
 
-/// `{items, total, waiting, waiting_since}`: newest failure first, `limit` 1..=200 (default 50).
+/// `{items, total, undelivered, waiting, waiting_since}`: newest first, `limit`
+/// 1..=200 (default 50). `total` counts the failed ones, `undelivered` the rest.
 async fn failures(
     State(state): State<AppState>,
     CurrentUser(user): CurrentUser,
@@ -32,10 +33,14 @@ async fn failures(
         return Err(Problem::forbidden());
     }
     let limit = p.limit.unwrap_or(50).clamp(1, 200);
-    let items = outbox::failures(&state.pool, limit)
+    let now = state.clock.now();
+    let items = outbox::failures(&state.pool, now, limit)
         .await
         .map_err(|e| Problem::internal(&e))?;
     let total = outbox::failed_count(&state.pool)
+        .await
+        .map_err(|e| Problem::internal(&e))?;
+    let undelivered = outbox::undelivered_count(&state.pool, now)
         .await
         .map_err(|e| Problem::internal(&e))?;
     let (waiting, waiting_since) = crate::status::outbox_waiting(&state.pool)
@@ -44,6 +49,7 @@ async fn failures(
     Ok(Json(json!({
         "items": items,
         "total": total,
+        "undelivered": undelivered,
         "waiting": waiting,
         "waiting_since": waiting_since,
     })))

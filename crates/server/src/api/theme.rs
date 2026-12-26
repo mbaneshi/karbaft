@@ -154,7 +154,12 @@ async fn preview(
     CurrentUser(user): CurrentUser,
     body: Result<Json<PreviewBody>, JsonRejection>,
 ) -> Result<Json<Value>, Problem> {
-    if let Decision::Deny { .. } = state.policy.check(&user, "settings:write") {
+    // Drawing a page over the saved theme and site is also for who may write
+    // pages; a draft theme or site is the brand screen's.
+    let may = |perm| matches!(state.policy.check(&user, perm), Decision::Allow);
+    let draws_pages =
+        may("page:write") && matches!(&body, Ok(Json(b)) if b.theme.is_none() && b.site.is_none());
+    if !may("settings:write") && !draws_pages {
         return Err(Problem::forbidden());
     }
     let Json(b) = body?;
@@ -202,6 +207,7 @@ async fn preview(
                 false,
                 Some(&theme),
                 site.as_ref(),
+                drafted.is_some(),
             )
             .await
         }

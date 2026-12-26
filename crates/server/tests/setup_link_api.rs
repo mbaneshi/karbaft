@@ -308,3 +308,73 @@ async fn cli_set_phone() {
             .unwrap();
     assert_eq!(phone.as_deref(), Some("09121234567"));
 }
+
+fn portuguese_config(dir: &Path) -> PathBuf {
+    let path = write_config(dir);
+    let text = std::fs::read_to_string(&path).unwrap();
+    std::fs::write(&path, format!("{text}country = \"PT\"\n")).unwrap();
+    path
+}
+
+async fn users(dir: &Path) -> Vec<(String, Option<String>)> {
+    let pool = karb_core::db::open(&dir.join("data")).await.unwrap();
+    sqlx::query_as("SELECT username, phone FROM users ORDER BY username")
+        .fetch_all(&pool)
+        .await
+        .unwrap()
+}
+
+fn karb(args: &[&str], cfg: &Path) -> assert_cmd::assert::Assert {
+    Command::cargo_bin("karb")
+        .unwrap()
+        .args(args)
+        .arg("--config")
+        .arg(cfg)
+        .assert()
+}
+
+/// Before the first start the database has not heard of the config's country:
+/// the host commands follow the config all the same.
+#[tokio::test]
+async fn host_commands_follow_the_configs_country_before_the_first_start() {
+    let dir = tempfile::tempdir().unwrap();
+    let cfg = portuguese_config(dir.path());
+    karb(
+        &["user", "create-owner", "owner", "--phone", "+351912345678"],
+        &cfg,
+    )
+    .success();
+    assert_eq!(
+        users(dir.path()).await,
+        [("owner".to_owned(), Some("+351912345678".to_owned()))]
+    );
+
+    let dir = tempfile::tempdir().unwrap();
+    let cfg = write_config(dir.path());
+    karb(&["user", "create-owner", "owner", "--setup-link"], &cfg).success();
+    let cfg = portuguese_config(dir.path());
+    karb(&["user", "set-phone", "owner", "912345678"], &cfg).success();
+    assert_eq!(
+        users(dir.path()).await[0].1.as_deref(),
+        Some("+351912345678")
+    );
+}
+
+/// An owner is made whole or not at all.
+#[tokio::test]
+async fn create_owner_with_a_taken_phone_leaves_no_user() {
+    let dir = tempfile::tempdir().unwrap();
+    let cfg = write_config(dir.path());
+    karb(
+        &["user", "create-owner", "owner", "--phone", "09121234567"],
+        &cfg,
+    )
+    .success();
+    karb(
+        &["user", "create-owner", "second", "--phone", "09121234567"],
+        &cfg,
+    )
+    .failure();
+    let names: Vec<String> = users(dir.path()).await.into_iter().map(|u| u.0).collect();
+    assert_eq!(names, ["owner"]);
+}

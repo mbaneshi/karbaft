@@ -1,7 +1,7 @@
 //! Template rendering: the default theme is embedded in the binary; a theme
 //! directory under the data dir can override any template or static file.
 
-use minijinja::{Environment, Value};
+use minijinja::{Environment, Value, context};
 use rust_embed::RustEmbed;
 use std::collections::BTreeMap;
 use std::path::{Component, Path, PathBuf};
@@ -54,6 +54,8 @@ impl Renderer {
         env.add_function("t", wording_function);
         env.add_function("drawing", drawing_function);
         env.add_filter("jalali", jalali_filter);
+        env.add_filter("pt_date", |s: &str| crate::dates::full_text(s));
+        env.add_global("brand", brand_value());
         let mut error_env = Environment::new();
         error_env.set_fuel(Some(FUEL));
         load_templates(&mut error_env, None);
@@ -61,6 +63,7 @@ impl Renderer {
         error_env.add_filter("safe_url", safe_url_filter);
         error_env.add_filter("picture", picture_filter);
         env.add_filter("safe_url", safe_url_filter);
+        error_env.add_global("brand", brand_value());
         Renderer {
             env,
             error_env,
@@ -87,9 +90,14 @@ impl Renderer {
 
     /// HTML for a 500 response. Never fails.
     pub fn render_error(&self) -> String {
+        self.render_error_in("fa")
+    }
+
+    /// [`Renderer::render_error`] in a site's language.
+    pub fn render_error_in(&self, lang: &str) -> String {
         self.error_env
             .get_template("error.html")
-            .and_then(|t| t.render(Value::UNDEFINED))
+            .and_then(|t| t.render(minijinja::context! { lang }))
             .unwrap_or_else(|e| {
                 tracing::error!(error = %e, "error.html failed to render");
                 FALLBACK_ERROR.to_owned()
@@ -343,6 +351,20 @@ fn picture_filter(url: &str, slot: &str) -> Value {
 }
 
 /// `{{ text|markdown }}`: sanitised HTML, marked safe for autoescape.
+/// `brand` as every template sees it.
+fn brand_value() -> Value {
+    let b = crate::brand::current();
+    let credit = b.credit().map(|c| {
+        context! { name => c.name.clone(), href => c.href.clone() }
+    });
+    context! {
+        name => b.name(),
+        local => b.local_name("fa"),
+        credit => credit,
+        touch_icon => b.has_touch_icon(),
+    }
+}
+
 fn markdown_filter(src: &str) -> Value {
     Value::from_safe_string(crate::markdown::markdown_to_html(src))
 }
@@ -397,6 +419,24 @@ fn page_lang(state: &minijinja::State) -> String {
 /// `{{ rial|toman }}`: Persian digits and «تومان» on Persian pages, Latin
 /// digits with commas and `Toman` on the others.
 fn toman_filter(state: &minijinja::State, rial: i64) -> String {
+    // A site whose currency is not rial (`site.currency`, written by
+    // public.rs): the number is minor units of that currency, shown in major
+    // units with the language's own separators.
+    let currency = state
+        .lookup("site")
+        .and_then(|s| s.get_attr("currency").ok())
+        .and_then(|v| v.to_string().parse::<karb_core::money::Currency>().ok())
+        .filter(|c| *c != karb_core::money::Currency::IRR);
+    if let Some(currency) = currency {
+        use karb_core::text::Lang;
+        let lang = match page_lang(state).as_str() {
+            "fa" => Lang::Fa,
+            "ar" => Lang::Ar,
+            "pt" => Lang::Pt,
+            _ => Lang::En,
+        };
+        return karb_core::money::display(karb_core::money::Money::new(rial, currency), lang);
+    }
     match page_lang(state).as_str() {
         "fa" => crate::plans::toman(rial),
         lang => {

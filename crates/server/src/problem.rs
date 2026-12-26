@@ -30,6 +30,9 @@ enum Number {
     CurrentVersion(i64),
     /// `left`: tries a one-time code still allows (#192).
     Left(i64),
+    /// `unfinished` and `charged_rial`: a stopped chat turn and what the
+    /// wallet took for it, left out when that is not known.
+    Unfinished(Option<i64>),
 }
 
 impl Problem {
@@ -94,6 +97,14 @@ impl Problem {
             StatusCode::NOT_FOUND,
             "agent.conversation_not_found",
             "conversation not found",
+        )
+    }
+
+    pub fn turn_not_found() -> Problem {
+        Problem::new(
+            StatusCode::NOT_FOUND,
+            "agent.turn_not_found",
+            "turn not found",
         )
     }
 
@@ -254,18 +265,33 @@ impl From<CommandError> for Problem {
                 "record not found",
             ),
             CommandError::EntityConflict { current } => Problem::entity_conflict(current),
-            CommandError::EntityReferenced { by, field, count } => Problem::new(
-                StatusCode::CONFLICT,
-                "entity.referenced",
-                format!(
-                    "this record is still used by {count} {by} record(s) (field {field}); \
-                     change or delete those first"
-                ),
-            ),
+            CommandError::EntityReferenced { by, field, count } => {
+                let mut p = Problem::new(
+                    StatusCode::CONFLICT,
+                    "entity.referenced",
+                    format!(
+                        "this record is still used by {count} {by} record(s) (field {field}); \
+                         change or delete those first"
+                    ),
+                );
+                // A payment row is never removed, so it gets its own words.
+                if by == "crm_payment" {
+                    let why = "a payment is recorded on this deal, so it is not deleted";
+                    p.errors = Some(FieldErrors::root("payment.recorded", why.to_owned()));
+                    p.detail = why.to_owned();
+                }
+                p
+            }
             CommandError::ModuleDisabled => Problem::new(
                 StatusCode::NOT_FOUND,
                 "module.disabled",
                 "this module is disabled",
+            ),
+            CommandError::SubscriptionEnded => Problem::new(
+                StatusCode::CONFLICT,
+                "subscription.ended",
+                "اشتراک این امکان تمام شده است. داده‌هایتان را می‌توانید ببینید و خروجی \
+                 بگیرید؛ برای تغییر، آن را از صفحهٔ «امکانات سایت» تمدید کنید.",
             ),
             CommandError::ModuleUnknown => {
                 Problem::new(StatusCode::NOT_FOUND, "module.unknown", "unknown module")
@@ -274,6 +300,11 @@ impl From<CommandError> for Problem {
                 StatusCode::CONFLICT,
                 "capability.missing",
                 format!("missing capability: {cap}"),
+            ),
+            CommandError::EntitlementMissing(feature) => Problem::new(
+                StatusCode::CONFLICT,
+                "entitlement.missing",
+                format!("this site is not entitled to {feature}"),
             ),
             CommandError::ChangesetNotFound => Problem::changeset_not_found(),
             CommandError::ChangesetDecided => Problem::new(
@@ -304,7 +335,10 @@ impl From<CommandError> for Problem {
                 match err.downcast_ref::<karb_module_fleet::DemoRefused>() {
                     // Refused by a record's own hook, with its field.
                     Some(refused) => Problem::invalid(refused.0.clone()),
-                    None => Problem::internal(&err),
+                    None => match err.downcast_ref::<CommandError>() {
+                        Some(CommandError::Invalid(fields)) => Problem::invalid(fields.clone()),
+                        _ => Problem::internal(&err),
+                    },
                 }
             }
         }
@@ -319,6 +353,9 @@ impl From<ChatError> for Problem {
             ChatError::Missing => AgentError::Missing.into(),
             ChatError::Off => AgentError::Off.into(),
             ChatError::NoLocalModel => AgentError::NoLocalModel.into(),
+            ChatError::PicturesOff => AgentError::PicturesOff.into(),
+            ChatError::PicturesLocalOnly => AgentError::PicturesLocalOnly.into(),
+            ChatError::PictureUnreadable => AgentError::PictureUnreadable.into(),
             ChatError::Unavailable(detail) => AgentError::Unavailable(detail).into(),
             // A chat run is under no engine money limit, so never met.
             ChatError::OverBudget => AgentError::Unavailable("over budget".to_owned()).into(),
@@ -337,6 +374,17 @@ impl From<ChatError> for Problem {
                 "agent.paused",
                 "the assistant is paused on this site",
             ),
+            // The same code, so that a client which knows only it still says
+            // "paused".
+            ChatError::Stopped { charged_rial } => {
+                let mut p = Problem::new(
+                    StatusCode::SERVICE_UNAVAILABLE,
+                    "agent.paused",
+                    "the assistant was paused before the answer was finished",
+                );
+                p.number = Some(Number::Unfinished(charged_rial));
+                p
+            }
             ChatError::Other(err) => AgentError::Other(err).into(),
         }
     }
@@ -381,6 +429,21 @@ impl From<AgentError> for Problem {
                 "ai.no_local_model",
                 "this site uses a local model only and none is set up",
             ),
+            AgentError::PicturesOff => Problem::new(
+                StatusCode::FORBIDDEN,
+                "ai.pictures_off",
+                "reading pictures is switched off in this site's settings",
+            ),
+            AgentError::PicturesLocalOnly => Problem::new(
+                StatusCode::FORBIDDEN,
+                "ai.pictures_local_only",
+                "this site uses a local model only and no picture is sent",
+            ),
+            AgentError::PictureUnreadable => Problem::new(
+                StatusCode::UNPROCESSABLE_ENTITY,
+                "ai.picture_unreadable",
+                "the model could not read this picture",
+            ),
             AgentError::Other(err) => Problem::internal(&err),
         }
     }
@@ -410,6 +473,12 @@ impl IntoResponse for Problem {
             Some(Number::Left(n)) => {
                 body.insert("left".into(), json!(n));
             }
+            Some(Number::Unfinished(charged)) => {
+                body.insert("unfinished".into(), json!(true));
+                if let Some(rial) = charged {
+                    body.insert("charged_rial".into(), json!(rial));
+                }
+            }
             None => {}
         }
         if let Some(errors) = self.errors {
@@ -422,5 +491,23 @@ impl IntoResponse for Problem {
             header::HeaderValue::from_static("application/problem+json"),
         );
         res
+    }
+}
+
+#[cfg(test)]
+mod refused_by_a_record {
+    use super::Problem;
+    use karb_core::sdk::{CommandError, FieldErrors};
+
+    /// A record's own check refuses inside the write, so its refusal arrives
+    /// wrapped: it is still the caller's field to correct, not our fault.
+    #[test]
+    fn a_wrapped_refusal_answers_422_with_its_field() {
+        let mut fields = FieldErrors::default();
+        fields.insert("/from".to_owned(), "overlap".to_owned(), "taken".to_owned());
+        let wrapped = CommandError::Other(anyhow::Error::new(CommandError::Invalid(fields)));
+        let problem = Problem::from(wrapped);
+        let shown = format!("{problem:?}");
+        assert!(shown.contains("422") && shown.contains("/from"), "{shown}");
     }
 }

@@ -255,7 +255,7 @@ fn the_primitives_declare_their_layout() {
     };
     for (t, own) in [
         ("stack", &["direction", "gap", "align", "justify"][..]),
-        ("grid", &["columns", "tracks", "gap", "align"][..]),
+        ("grid", &["columns", "tracks", "gap", "align", "flow"][..]),
         (
             "box",
             &[
@@ -272,6 +272,7 @@ fn the_primitives_declare_their_layout() {
         ("heading", &["size"][..]),
         ("button", &["size"][..]),
         ("paragraph", &["size"][..]),
+        ("icon", &["size"][..]),
         ("divider", &[][..]),
     ] {
         let b = def(t);
@@ -626,7 +627,7 @@ fn the_section_and_block_style_forms_are_unchanged() {
     assert_eq!(s["block"], lit(BLOCK_FORM));
     for (t, own) in [
         ("stack", &["direction", "gap", "align", "justify"][..]),
-        ("grid", &["columns", "tracks", "gap", "align"][..]),
+        ("grid", &["columns", "tracks", "gap", "align", "flow"][..]),
         (
             "box",
             &[

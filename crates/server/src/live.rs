@@ -4,6 +4,7 @@
 
 use crate::supervise::{TaskBoard, supervise_on};
 use arc_swap::ArcSwap;
+use karb_core::text::Lang;
 use karb_core::{
     events::{Bus, Event},
     settings::{SettingsStore, site::SiteSettings},
@@ -22,6 +23,8 @@ pub const POLL: Duration = Duration::from_secs(30);
 
 pub struct Live {
     site: ArcSwap<SiteSettings>,
+    /// The site's base language, for the paths that cannot wait for a read.
+    base: ArcSwap<Lang>,
 }
 
 impl Live {
@@ -29,11 +32,16 @@ impl Live {
         let site = store.get_typed::<SiteSettings>().await?;
         Ok(Arc::new(Live {
             site: ArcSwap::from_pointee(site),
+            base: ArcSwap::from_pointee(store.base_lang().await?),
         }))
     }
 
     pub fn site(&self) -> Arc<SiteSettings> {
         self.site.load_full()
+    }
+
+    pub fn base(&self) -> Lang {
+        **self.base.load()
     }
 }
 
@@ -69,7 +77,7 @@ pub fn spawn_reloader(
             loop {
                 tokio::select! {
                     event = rx.recv() => match event {
-                        Ok(Event::SettingsChanged { group }) if group == "site" => {}
+                        Ok(Event::SettingsChanged { group }) if group == "site" || group == "languages" => {}
                         // other settings groups, entity changes: nothing to reload
                         Ok(_) => continue,
                         // We may have missed a site change: reload to be safe.
@@ -86,6 +94,10 @@ pub fn spawn_reloader(
 }
 
 async fn reload(live: &Live, store: &SettingsStore) {
+    match store.base_lang().await {
+        Ok(base) => live.base.store(Arc::new(base)),
+        Err(e) => tracing::warn!(error = %e, "base language not reloaded"),
+    }
     match store.get_typed::<SiteSettings>().await {
         Ok(site) => live.site.store(Arc::new(site)),
         Err(e) => tracing::warn!(error = %e, "live site reload failed; keeping previous value"),

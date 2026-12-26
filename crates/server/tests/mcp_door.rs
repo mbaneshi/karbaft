@@ -602,3 +602,133 @@ async fn a_site_with_no_key_gives_nothing_away() {
         }
     }
 }
+
+/// The names `shop_product__find` answers this key with.
+async fn found(t: &T, key: &str) -> Vec<String> {
+    let body = tool(t, key, "shop_product__find", json!({})).await;
+    assert_eq!(body["result"]["isError"], false, "{body}");
+    body["result"]["structuredContent"]["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|i| i["data"]["name"].as_str().unwrap().to_owned())
+        .collect()
+}
+
+/// A published product `چای` and an unpublished one `قهوه`.
+async fn one_of_each(t: &T) -> String {
+    let (category, _) = a_product(t, "چای").await;
+    let mut hidden = product(&category, "قهوه", "coffee");
+    hidden["data"]["published"] = json!(false);
+    let (status, body) = call(t, "POST", "/v1/commands/shop_product.create", Some(hidden)).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    body["id"].as_str().unwrap().to_owned()
+}
+
+/// As on the shop's own pages: a published product is public only while its
+/// category is published.
+#[tokio::test]
+async fn hiding_a_category_hides_its_products_from_a_key() {
+    let t = setup().await;
+    let (_, key) = new_key(&t).await;
+    let (category, product) = a_product(&t, "چای").await;
+    assert_eq!(found(&t, &key).await, ["چای"]);
+
+    let hide = r#"UPDATE shop_shop_category
+                  SET data = json_set(data, '$.published', json('false')) WHERE id = ?"#;
+    let done = sqlx::query(hide)
+        .bind(&category)
+        .execute(&t.state.pool)
+        .await
+        .unwrap();
+    assert_eq!(done.rows_affected(), 1);
+
+    assert!(found(&t, &key).await.is_empty());
+    let body = tool(&t, &key, "shop_product__read", json!({"id": product})).await;
+    assert_eq!(body["result"]["isError"], true, "{body}");
+}
+
+/// A key made with no choice about unpublished records, as every key made
+/// before the choice existed.
+#[tokio::test]
+async fn a_key_sees_published_records_only_unless_its_maker_chose_more() {
+    let t = setup().await;
+    let (_, key) = new_key(&t).await;
+    let hidden = one_of_each(&t).await;
+
+    assert_eq!(found(&t, &key).await, ["چای"]);
+    let body = tool(&t, &key, "shop_product__read", json!({"id": hidden})).await;
+    assert_eq!(body["result"]["isError"], true, "{body}");
+    // Asking for everything is refused, not quietly narrowed.
+    let body = tool(&t, &key, "shop_product__find", json!({"rows": "all"})).await;
+    assert_eq!(body["error"]["code"], -32602, "{body}");
+
+    let (status, body) = call(
+        &t,
+        "POST",
+        "/v1/commands/mcp.key.create",
+        Some(json!({"label": "mine", "unpublished": true})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let open = body["key"].as_str().unwrap().to_owned();
+    let mut names = found(&t, &open).await;
+    names.sort();
+    assert_eq!(names, ["قهوه", "چای"]);
+    let (status, body) = call(&t, "POST", "/v1/commands/mcp.key.list", Some(json!({}))).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let choices: Vec<(&str, bool)> = body["keys"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|k| {
+            (
+                k["label"].as_str().unwrap(),
+                k["unpublished"].as_bool().unwrap(),
+            )
+        })
+        .collect();
+    assert_eq!(choices, [("mine", true), ("desktop assistant", false)]);
+}
+
+/// A record type that says nothing about visitors has nothing for such a key.
+#[cfg(feature = "leads")]
+#[tokio::test]
+async fn a_key_gets_no_read_of_a_type_with_no_rule() {
+    let t = setup().await;
+    let (_, key) = new_key(&t).await;
+    let (_, body) = mcp(
+        &t,
+        &key,
+        json!({"jsonrpc": "2.0", "id": 1, "method": "tools/list"}),
+    )
+    .await;
+    let names: Vec<&str> = body["result"]["tools"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|t| t["name"].as_str().unwrap())
+        .collect();
+    assert!(names.contains(&"shop_product__find"), "{names:?}");
+    assert!(!names.contains(&"lead__find"), "{names:?}");
+    let body = tool(&t, &key, "lead__find", json!({})).await;
+    assert_eq!(body["error"]["code"], -32602, "{body}");
+}
+
+#[tokio::test]
+async fn an_update_sends_only_what_changes() {
+    let t = setup().await;
+    let (_, key) = new_key(&t).await;
+    let (_, id) = a_product(&t, "چای").await;
+    let change = json!({"id": id, "version": 1, "data": {"price_rial": 2000}});
+    let body = tool(&t, &key, "shop_product__update", change).await;
+    assert_eq!(body["result"]["isError"], false, "{body}");
+    assert_eq!(
+        body["result"]["structuredContent"]["kept"],
+        json!(["attributes", "photos", "slug"])
+    );
+    let hidden = json!({"id": id, "version": 1, "data": {"slug": "x"}});
+    let body = tool(&t, &key, "shop_product__update", hidden).await;
+    assert_eq!(body["result"]["isError"], true, "{body}");
+    assert!(body.to_string().contains("/data/slug"), "{body}");
+}

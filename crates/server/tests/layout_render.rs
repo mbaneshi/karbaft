@@ -845,6 +845,109 @@ async fn a_box_justifies_its_content() {
     assert!(!b1(&body).contains("data-justify"));
 }
 
+// ---- The brand button and the facts block ----
+
+#[tokio::test]
+async fn a_brand_button_takes_the_brand_pair_and_swaps_it_on_a_brand_band() {
+    let button = |id: &str| {
+        leaf(
+            id,
+            "button",
+            json!({"label": "دیدن", "href": "/work", "kind": "brand"}),
+        )
+    };
+    let doc = json!({"sections": [
+        {"blocks": [button("plain")]},
+        {"band": "brand", "blocks": [button("on-brand")]}
+    ]});
+    let t = setup(doc).await;
+    let body = t.html("/a").await;
+    assert_eq!(
+        body.matches(r#"<span class="btn-brand-face" data-band="brand">"#)
+            .count(),
+        2,
+        "{body}"
+    );
+    let css = page_style(&body).unwrap();
+    for rule in [
+        // Elsewhere: the brand band's own page and text colours.
+        "background:var(--brand-button-fill,var(--color-surface-page));color:var(--brand-button-text,var(--color-text-default))",
+        // On a brand band: the same pair, swapped.
+        "[data-band='brand']:not(.btn-brand-face){--brand-button-fill:var(--color-text-default);--brand-button-text:var(--color-surface-page)}",
+        "[data-band]:not([data-band='brand']){--brand-button-fill:initial;--brand-button-text:initial}",
+    ] {
+        assert_eq!(css.matches(rule).count(), 1, "{rule} in {css}");
+    }
+    // A swap keeps the ratio, so one check holds both ways.
+    for p in karb_core::theme::PRESETS {
+        let i = karb_core::theme::Input::with_colors(p.primary, p.accent);
+        let d = karb_core::theme::derive(&i).unwrap();
+        for mode in karb_core::theme::Mode::ALL {
+            let band = &d.bands[&(karb_core::site::Band::Brand, mode)].colors;
+            assert_eq!(band["color.surface.page"], p.primary);
+            let ratio =
+                karb_core::theme::contrast(band["color.surface.page"], band["color.text.default"]);
+            assert!(ratio >= 4.5, "{mode:?}: {ratio}");
+        }
+    }
+    // A page without a brand button gets none of these rules.
+    t.page(
+        "b",
+        section(vec![leaf(
+            "q",
+            "button",
+            json!({"label": "x", "href": "/x"}),
+        )]),
+    )
+    .await;
+    assert!(!t.html("/b").await.contains("btn-brand"));
+}
+
+#[tokio::test]
+async fn facts_are_a_definition_list_with_checked_links() {
+    let facts = |id: &str| {
+        leaf(
+            id,
+            "facts",
+            json!({"items": [
+                {"term": "تلفن", "value": "<b>۰۲۱</b>", "href": "tel:02100000000"},
+                {"term": "نشانی", "value": "تهران"}
+            ]}),
+        )
+    };
+    let t = setup(section(vec![facts("f1"), facts("f2")])).await;
+    let body = t.html("/a").await;
+    assert!(
+        body.contains(r#"<dl class="facts-list facts-rows"><div><dt>تلفن</dt><dd><a href="tel:02100000000"><bdi>&lt;b&gt;"#),
+        "{body}"
+    );
+    assert!(body.contains("<dd><bdi>تهران</bdi></dd>"), "{body}");
+    let css = page_style(&body).unwrap();
+    assert_eq!(css.matches(".facts-list{").count(), 1, "once a page: {css}");
+    let rules: usize = css
+        .split('}')
+        .filter(|r| r.contains(".facts-"))
+        .map(|r| r.len() + 1)
+        .sum();
+    assert!(rules < 600, "{rules} bytes");
+
+    let errors = |v: Value| karb_core::site::block_errors("facts", &v).unwrap();
+    let one = |item: Value| errors(json!({"items": [item]}));
+    let ok = json!({"term": "a", "value": "b"});
+    assert!(one(ok.clone()).is_empty());
+    assert!(!errors(json!({"items": []})).is_empty());
+    assert!(!errors(json!({"items": vec![ok; 25]})).is_empty());
+    for bad in [
+        json!({"term": "", "value": "b"}),
+        json!({"term": "a", "value": ""}),
+        json!({"term": "a".repeat(61), "value": "b"}),
+        json!({"term": "a", "value": "b".repeat(301)}),
+        json!({"term": "a", "value": "b", "href": "javascript:alert(1)"}),
+    ] {
+        assert!(!one(bad.clone()).is_empty(), "{bad}");
+    }
+}
+
 #[tokio::test]
 async fn a_compact_form_in_a_column_keeps_its_inputs_inside() {
     let form = |variant: &str| {
@@ -1056,4 +1159,311 @@ async fn a_rail_inside_another_container_has_no_arrows() {
     );
     // The arrows carry a name for a screen reader.
     assert!(body.contains("content:\"‹\" / \"بعدی\""), "{body}");
+}
+
+// ---- The icon leaf: one drawing of the shared set, by name ----
+
+#[tokio::test]
+async fn an_icon_draws_one_of_the_shared_set_and_nothing_else() {
+    let blocks = vec![
+        leaf("i0", "icon", json!({"name": "check"})),
+        leaf("i1", "icon", json!({"name": "phone", "label": "تلفن <ما>"})),
+    ];
+    let t = setup(section(blocks)).await;
+    let body = t.html("/a").await;
+    let main = main_of(&body);
+    for want in [
+        r##"<span id="i0" class="block l-icon"><svg class="icon" width="1.25em" height="1.25em" aria-hidden="true" focusable="false"><use href="/static/icons.svg#check"></use></svg></span>"##,
+        r##"role="img" aria-label="تلفن &lt;ما&gt;" focusable="false"><use href="/static/icons.svg#phone">"##,
+    ] {
+        assert!(main.contains(want), "{want} in {main}");
+    }
+    assert!(body.contains(".l-icon{display:inline-flex;line-height:1}"));
+
+    // A name outside the set, a path or markup is refused when the page is saved.
+    for bad in [
+        json!({"name": "no-such-icon"}),
+        json!({"name": "/media/abc"}),
+        json!({"name": "<svg onload=x>"}),
+        json!({"name": "check", "src": "/media/abc"}),
+        json!({}),
+        json!({"name": "check", "label": ""}),
+    ] {
+        let page = json!({
+            "slug": "b", "title": "ب", "published": true,
+            "doc": {"sections": [{"blocks": [leaf("x", "icon", bad.clone())]}]}
+        });
+        let errors = <karb_core::site::Page as karb_core::entity::Entity>::check(&page);
+        assert!(!errors.is_empty(), "{bad} was accepted");
+    }
+}
+
+// ---- The frame container: a device drawn around a picture of a site ----
+
+fn frame(id: &str, variant: &str, props: Value, children: Vec<Value>) -> Value {
+    json!({"id": id, "type": "frame", "variant": variant, "props": props, "children": children})
+}
+
+#[tokio::test]
+async fn a_frame_is_one_named_picture_and_its_content_is_inert() {
+    let shot = leaf(
+        "shot",
+        "image",
+        json!({"image_src": "/static/samples/room.svg", "image_alt": "نمای سایت"}),
+    );
+    let tree = json!({"id": "inner", "type": "box", "props": {}, "children": [
+        leaf("in-h", "heading", json!({"text": "مطب دکتر نمونه", "level": 3})),
+        leaf("in-b", "button", json!({"label": "نوبت بگیرید", "href": "/contact"})),
+    ]});
+    let blocks = vec![
+        frame(
+            "f1",
+            "browser",
+            json!({"label": "نمونهٔ سایت <مطب>", "address": "shoma.karbaft.ir/<x>"}),
+            vec![shot],
+        ),
+        frame(
+            "f2",
+            "phone",
+            json!({"label": "همان سایت روی گوشی", "address": "x.ir"}),
+            vec![tree],
+        ),
+    ];
+    let t = setup(section(blocks)).await;
+    let body = t.html("/a").await;
+    let main = main_of(&body);
+
+    // One image, named by its label; the device and all it holds are hidden
+    // from a screen reader, so nothing is read twice.
+    for want in [
+        r#"<div id="f1" class="block l l-frame" data-variant="browser" role="img" aria-label="نمونهٔ سایت &lt;مطب&gt;"><div class="frame-device" aria-hidden="true">"#,
+        r#"<div id="f2" class="block l l-frame" data-variant="phone" role="img" aria-label="همان سایت روی گوشی"><div class="frame-device" aria-hidden="true"><span class="frame-notch"></span><div class="frame-screen" inert>"#,
+        // The address is escaped and stays left to right on a right-to-left page.
+        r#"<bdi class="frame-address" dir="ltr">shoma.karbaft.ir&#x2f;&lt;x&gt;</bdi></div><div class="frame-screen" inert>"#,
+    ] {
+        assert!(main.contains(want), "{want} in {main}");
+    }
+    // Every child sits inside an inert screen: not focusable, not clickable.
+    for (i, child) in ["id=\"shot\"", "id=\"in-b\""].iter().enumerate() {
+        let at = main
+            .find(child)
+            .unwrap_or_else(|| panic!("child {i} is missing"));
+        let open = main[..at].rfind(r#"<div class="frame-screen" inert>"#);
+        assert!(open.is_some(), "child {i} is outside the screen");
+    }
+    // A phone has no address line; the chrome is markup and CSS only.
+    let phone = &main[main.find(r#"id="f2""#).unwrap()..];
+    assert!(!phone.contains("frame-address"), "{phone}");
+    for no in [
+        "<iframe", "<script", "<object", "<embed", "http://", "https://",
+    ] {
+        assert!(!main.contains(no), "{no} in {main}");
+    }
+}
+
+#[tokio::test]
+async fn a_frame_takes_only_its_two_props_and_align() {
+    let child = || vec![leaf("c", "heading", json!({"text": "الف", "level": 3}))];
+    // Booting a site installs the block catalogue the check reads.
+    let _site = setup(section(child())).await;
+    let check = |node: Value| {
+        let page = json!({
+            "slug": "b", "title": "ب", "published": true,
+            "doc": {"sections": [{"blocks": [node]}]}
+        });
+        <karb_core::site::Page as karb_core::entity::Entity>::check(&page)
+    };
+    let ok = frame("f", "phone", json!({"label": "یک سایت"}), child());
+    assert!(check(ok.clone()).is_empty(), "{:?}", check(ok));
+    let mut aligned = frame("f", "browser", json!({"label": "یک سایت"}), child());
+    aligned["style"] = json!({"align": "center"});
+    assert!(check(aligned.clone()).is_empty(), "{:?}", check(aligned));
+
+    let long = "ا".repeat(161);
+    let bad_props = [
+        json!({}),
+        json!({"label": ""}),
+        json!({"label": long}),
+        json!({"label": "x", "address": "a".repeat(61)}),
+        json!({"label": "x", "src": "https://example.com"}),
+        json!({"label": "x", "width": "400px"}),
+    ];
+    for (i, props) in bad_props.into_iter().enumerate() {
+        let node = frame("f", "browser", props, child());
+        assert!(!check(node).is_empty(), "props case {i} was accepted");
+    }
+    for (i, style) in [
+        json!({"pad": "l"}),
+        json!({"surface": "inverse"}),
+        json!({"columns": "2"}),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let mut node = frame("f", "browser", json!({"label": "x"}), child());
+        node["style"] = style;
+        assert!(!check(node).is_empty(), "style case {i} was accepted");
+    }
+    let mut tablet = frame("f", "browser", json!({"label": "x"}), child());
+    tablet["variant"] = json!("tablet");
+    assert!(!check(tablet).is_empty(), "an unknown device was accepted");
+}
+
+/// An icon that points a way is turned over only in a right-to-left page: the
+/// mark is on the drawing in both, and the one rule that mirrors it asks for
+/// `dir="rtl"`. A drawing that points nowhere carries no mark.
+#[tokio::test]
+async fn a_mirrored_icon_turns_in_right_to_left_pages_only() {
+    let blocks = vec![
+        leaf("i0", "icon", json!({"name": "arrow-forward"})),
+        leaf("i1", "icon", json!({"name": "chevron-end"})),
+        leaf("i2", "icon", json!({"name": "check"})),
+    ];
+    let t = setup(section(blocks)).await;
+    let languages = json!({"base": "fa", "enabled": ["en"]});
+    t.run(
+        "settings.update",
+        json!({"group": "languages", "version": 0, "value": languages}),
+    )
+    .await;
+    let site = json!({"name": "کلینیک", "tagline": "", "primary_color": "#16235A",
+                      "show_tagline": true});
+    t.run(
+        "settings.update",
+        json!({"group": "site", "version": 0, "value": site}),
+    )
+    .await;
+    for (target, fields) in [
+        ("site", json!({"name": "The Clinic"})),
+        ("chrome", json!({})),
+    ] {
+        t.run(
+            "translation.set",
+            json!({"target_type": "settings", "target_id": target, "lang": "en",
+                   "fields": fields, "published": true}),
+        )
+        .await;
+    }
+    // A second language goes live once the home page is translated too.
+    let words = json!([{"id": "t1", "type": "text", "props": {"markdown": "سلام"}}]);
+    let home = t
+        .page("home", json!({"sections": [{"blocks": words}]}))
+        .await;
+    t.run(
+        "translation.set",
+        json!({"target_type": "page", "target_id": home, "lang": "en",
+               "fields": {"title": "Home", "block:t1/markdown": "Hello"}, "published": true}),
+    )
+    .await;
+    let id: String =
+        sqlx::query_scalar("SELECT id FROM site_page WHERE json_extract(data, '$.slug') = 'a'")
+            .fetch_one(&t.state.pool)
+            .await
+            .unwrap();
+    t.run(
+        "translation.set",
+        json!({"target_type": "page", "target_id": id, "lang": "en",
+               "fields": {"title": "Icons"}, "published": true}),
+    )
+    .await;
+    for (uri, dir) in [("/a", "rtl"), ("/en/a", "ltr")] {
+        let html = t.html(uri).await;
+        assert!(html.contains(&format!("dir=\"{dir}\"")), "{uri}");
+        assert!(html.contains("[dir=\"rtl\"] .icon-flip { transform: scaleX(-1); }"));
+        assert!(!html.contains("[dir=\"ltr\"] .icon-flip"));
+        let main = main_of(&html);
+        // `chevron-end` is drawn already pointing the right-to-left way and
+        // carries no mark: in a left-to-right page it points to the start.
+        for (name, class) in [
+            ("arrow-forward", "icon icon-flip"),
+            ("chevron-end", "icon"),
+            ("check", "icon"),
+        ] {
+            let use_ = format!("<use href=\"/static/icons.svg#{name}\">");
+            let at = main
+                .find(&use_)
+                .unwrap_or_else(|| panic!("{uri} {name}: {main}"));
+            let svg = &main[main[..at].rfind("<svg").unwrap()..at];
+            assert!(
+                svg.starts_with(&format!("<svg class=\"{class}\" ")),
+                "{uri} {svg}"
+            );
+        }
+    }
+}
+
+/// Every name the icon block offers must be a symbol of the sprite the site
+/// serves, or a saved page would draw nothing.
+#[tokio::test]
+async fn every_name_the_icon_block_offers_is_in_the_sprite() {
+    let t = setup(section(vec![])).await;
+    let sprite = t.html("/static/icons.svg").await;
+    let icon = karb_core::site::block_def("icon").expect("the icon block");
+    let schema = serde_json::to_value(&icon.schema).unwrap();
+    let names = schema["properties"]["name"]["enum"].as_array().unwrap();
+    assert!(!names.is_empty());
+    for name in names {
+        let id = format!("id=\"{}\"", name.as_str().unwrap());
+        assert!(sprite.contains(&id), "{id}");
+    }
+}
+
+/// The address takes Persian text and markup characters as text, an image in
+/// a frame stays lazy, and the phone is centred only where `align` is unset.
+#[tokio::test]
+async fn a_frame_writes_its_address_as_text_and_keeps_its_image_lazy() {
+    let shot = || {
+        vec![leaf(
+            "s",
+            "image",
+            json!({"image_src": "/static/samples/room.svg", "image_alt": "نما"}),
+        )]
+    };
+    let props = json!({"label": "نمونه", "address": "مطب<نمونه>.ir"});
+    // A page's first picture loads at once, so another stands before the frame.
+    let first = leaf(
+        "top",
+        "image",
+        json!({"image_src": "/static/samples/room.svg", "image_alt": "بالا"}),
+    );
+    let framed = frame("f", "browser", props, shot());
+    let t = setup(section(vec![first, framed])).await;
+    let html = t.html("/a").await;
+    let main = main_of(&html);
+    assert!(
+        main.contains("dir=\"ltr\">مطب&lt;نمونه&gt;.ir</bdi>"),
+        "{main}"
+    );
+    assert!(!main.contains("<نمونه>"), "{main}");
+    let framed = &main[main.find("frame-screen").expect("the frame")..];
+    assert!(framed.contains("loading=\"lazy\""), "{main}");
+    assert!(
+        html.contains(
+            ".l-frame[data-variant=\"phone\"]:not([data-align]) .frame-device{margin-inline:auto}"
+        ),
+        "{html}"
+    );
+}
+
+/// An icon takes a size step: the drawing is in `em`, so the font size the
+/// step sets on its block is its size.
+#[tokio::test]
+async fn an_icon_takes_a_size_step() {
+    let mut big = leaf("i0", "icon", json!({"name": "check"}));
+    big["style"] = json!({"size": "display"});
+    let blocks = vec![big, leaf("i1", "icon", json!({"name": "check"}))];
+    let t = setup(section(blocks)).await;
+    let html = t.html("/a").await;
+    let css = &html;
+    let at = css.find("[id=\"i0\"]{font-size:").expect("the size rule");
+    assert!(
+        css[at..]
+            .split('}')
+            .next()
+            .unwrap()
+            .contains("overflow-wrap"),
+        "{css}"
+    );
+    assert!(!css.contains("[id=\"i1\"]{font-size:"), "{css}");
+    assert!(main_of(&html).contains("width=\"1.25em\""));
 }

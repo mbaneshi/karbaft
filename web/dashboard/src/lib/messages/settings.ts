@@ -1,5 +1,6 @@
 import { bilingual } from '$lib/i18n';
 import { SETTINGS as EN_SETTINGS } from './en/settings';
+import { SETTINGS as PT_SETTINGS } from './pt/settings';
 
 /** Copy for the settings screens and the schema form (#107). */
 export const SETTINGS = bilingual({
@@ -13,6 +14,7 @@ export const SETTINGS = bilingual({
 	refusal: (label: string, ratio: string, min: string) =>
 		`«${label}» با زمینه‌اش خوانا نیست (نسبت ${ratio}، دست‌کم ${min} لازم است). نزدیک‌ترین رنگ خوانا:`,
 	useSuggestion: 'استفاده از رنگ پیشنهادی',
+	notifyShop: 'خبر سفارش تازه و درخواست‌ها کجا به دست شما برسد؛ شمارهٔ موبایل یا بله را بنویسید.',
 	description: {
 		site: 'نام، شعار، نشان و آیکون سایت؛ همان چیزی که بازدیدکننده بالای صفحه و در زبانهٔ مرورگر می‌بیند.',
 		theme: 'رنگ، فونت و حس کلی سایت. پیش‌نمایش، صفحه‌های خود سایت را پیش از ذخیره با انتخاب‌های شما نشان می‌دهد.',
@@ -83,4 +85,4 @@ export const SETTINGS = bilingual({
 		failed: 'کد اتصال گرفته نشد. دوباره امتحان کنید.',
 		unlinkHint: 'پس از قطع اتصال، با «ذخیره» تغییر ثبت می‌شود.'
 	}
-} as const, EN_SETTINGS);
+} as const, EN_SETTINGS, PT_SETTINGS);

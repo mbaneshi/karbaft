@@ -25,7 +25,7 @@
 //! agent string, a visitor key or a form value; sessions appear only as
 //! aggregates (paths are counted flows, never one visitor's trail).
 
-use crate::{api::auth::CurrentUser, app::AppState, problem::Problem};
+use crate::{api::auth::Statistics, app::AppState, problem::Problem};
 use axum::{
     Json, Router,
     extract::{Query, State},
@@ -400,7 +400,7 @@ async fn totals(pool: &SqlitePool, s: &Span) -> Result<Totals, Problem> {
 
 async fn overview(
     State(state): State<AppState>,
-    CurrentUser(_): CurrentUser,
+    _: Statistics,
     Query(q): Query<RangeQuery>,
 ) -> Result<Json<Overview>, Problem> {
     let s = span(&q)?;
@@ -469,7 +469,7 @@ type PageTuple = (String, i64, i64, i64, i64, i64, i64);
 
 async fn pages(
     State(state): State<AppState>,
-    CurrentUser(_): CurrentUser,
+    _: Statistics,
     Query(q): Query<RangeQuery>,
 ) -> Result<Json<Report<PageRow>>, Problem> {
     let s = span(&q)?;
@@ -513,7 +513,7 @@ const SOURCES: &str = "SELECT host, MAX(kind), SUM(views) AS v, SUM(visitors) \
 
 async fn sources(
     State(state): State<AppState>,
-    CurrentUser(_): CurrentUser,
+    _: Statistics,
     Query(q): Query<RangeQuery>,
 ) -> Result<Json<Report<SourceRow>>, Problem> {
     let s = span(&q)?;
@@ -546,7 +546,7 @@ async fn sources(
 
 async fn devices(
     State(state): State<AppState>,
-    CurrentUser(_): CurrentUser,
+    _: Statistics,
     Query(q): Query<RangeQuery>,
 ) -> Result<Json<Devices>, Problem> {
     let s = span(&q)?;
@@ -583,7 +583,7 @@ async fn devices(
 
 async fn places(
     State(state): State<AppState>,
-    CurrentUser(_): CurrentUser,
+    _: Statistics,
     Query(q): Query<RangeQuery>,
 ) -> Result<Json<Report<PlaceRow>>, Problem> {
     let s = span(&q)?;
@@ -651,7 +651,7 @@ const CLICKS: &str = "SELECT path, kind, target, SUM(clicks) AS c FROM visit_dai
 
 async fn clicks(
     State(state): State<AppState>,
-    CurrentUser(_): CurrentUser,
+    _: Statistics,
     Query(q): Query<RangeQuery>,
 ) -> Result<Json<Report<ClickRow>>, Problem> {
     let s = span(&q)?;
@@ -686,7 +686,7 @@ async fn clicks(
 
 async fn paths(
     State(state): State<AppState>,
-    CurrentUser(_): CurrentUser,
+    _: Statistics,
     Query(q): Query<RangeQuery>,
 ) -> Result<Json<Paths>, Problem> {
     let s = span(&q)?;
@@ -725,7 +725,7 @@ async fn paths(
     }))
 }
 
-async fn live(State(state): State<AppState>, CurrentUser(_): CurrentUser) -> Json<Live> {
+async fn live(State(state): State<AppState>, _: Statistics) -> Json<Live> {
     let now = state.clock.now();
     let (visitors, pages) = state.bazdid.live(now);
     let last_seen = match state.bazdid.last_view() {

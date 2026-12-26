@@ -51,7 +51,7 @@
 	const fields = $derived(orderedFields(schema));
 
 	/** The built-in names a schema may set in `x-widget`; `multi`, `items`, `ref` and `group` come from the field's shape, never by name. */
-	const WIDGETS = ['text', 'textarea', 'datetime', 'date', 'image', 'link', 'color', 'number', 'boolean', 'select', 'markdown', 'bale_link', 'blocks', 'image_file'];
+	const WIDGETS = ['text', 'textarea', 'datetime', 'date', 'image', 'link', 'color', 'number', 'boolean', 'select', 'markdown', 'bale_link', 'blocks', 'image_file', 'answers'];
 	/** The field's JSON type without `null` (an optional field is `["boolean", "null"]`). */
 	const typeOf = (f: FieldSchema) => (Array.isArray(f.type) ? f.type.find((t) => t !== 'null') : f.type);
 	/** A string allowed this long is prose: it gets several lines. */
@@ -62,6 +62,8 @@
 	 */
 	function widgetFor(field: FieldSchema): string {
 		if (field['x-ref']) return 'ref';
+		// An amount in the site's currency (`x-money`): its own field, never the plain number.
+		if (field['x-money'] === true) return 'money';
 		const w = field['x-widget'];
 		if (w !== undefined && (WIDGETS.includes(w) || isAddedWidget(w))) return w;
 		if (w === undefined) {
@@ -82,7 +84,9 @@
 		const items = field.items;
 		if (!items) return undefined;
 		const ref = items.$ref?.match(/^#\/\$defs\/(.+)$/)?.[1];
-		if (ref) return schema.$defs?.[ref];
+		// The item's own form needs the definitions too: it may hold a list of its own.
+		const def = ref ? schema.$defs?.[ref] : undefined;
+		if (ref) return def && { ...def, $defs: schema.$defs };
 		return items as ObjectSchema;
 	}
 
@@ -153,7 +157,7 @@
 				<Widget {id} {label} {field} {error} bind:value={value[name]} />
 			{/if}
 		{/if}
-		{#if (widget === 'boolean' || widget === 'number' || widget === 'multi') && isNullable(field) && (reset ? reset.show(name) : value[name] != null)}
+		{#if (widget === 'boolean' || widget === 'number' || widget === 'money' || widget === 'multi') && isNullable(field) && (reset ? reset.show(name) : value[name] != null)}
 			<div class="reset">
 				<Button variant="quiet" onclick={() => (reset ? reset.apply(name) : (value[name] = null))}>{UI.resetToDefault}</Button>
 			</div>

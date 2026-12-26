@@ -531,3 +531,19 @@ async fn checkout_without_a_gateway_or_subject_is_refused() {
             .is_empty()
     );
 }
+
+/// Plans are priced in whole rials: on a site whose currency is not rial the
+/// checkout is closed before the gateway is asked (ADR 0609, M3b).
+#[tokio::test]
+async fn a_checkout_is_closed_on_a_site_that_is_not_rial() {
+    let t = setup().await;
+    pro(&t).await;
+    sqlx::query(r#"INSERT INTO settings ("group", value, version) VALUES ('currency', '{"code":"EUR"}', 1)"#)
+        .execute(&t.pool)
+        .await
+        .unwrap();
+    let r = plans::checkout(&t.payments, &t.pool, &visitor_at(t0()), "sub-1", "pro").await;
+    let err = format!("{:?}", r.unwrap_err());
+    assert!(err.contains("currency_closed"), "{err}");
+    assert_eq!(count(&t, "SELECT COUNT(*) FROM plan_purchase").await, 0);
+}

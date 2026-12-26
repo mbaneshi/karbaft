@@ -274,7 +274,7 @@ const BEFORE: &[(&str, &[&str], Lists)] = &[
     ("hero", &["title", "subtitle", "cta_label", "image_alt"], &[]),
     ("text", &["markdown"], &[]),
     ("cards", &["title"], &[("items", &["title", "body"])]),
-    ("form", &["title", "submit_label"], &[]),
+    ("form", &["title", "submit_label"], &[("questions", &["label"])]),
     ("booking", &["title", "submit_label"], &[]),
     ("image_text", &["title", "markdown", "image_alt", "cta_label"], &[]),
     ("image", &["image_alt", "caption"], &[]),
@@ -288,6 +288,7 @@ const BEFORE: &[(&str, &[&str], Lists)] = &[
     ("actions", &["title", "text"], &[("buttons", &["label"])]),
     ("before_after", &["title"], &[("items", &["before_alt", "after_alt", "caption"])]),
     ("posts", &["title"], &[]),
+    ("facts", &["title", "note"], &[("items", &["term", "value"])]),
 ];
 
 #[test]

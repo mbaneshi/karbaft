@@ -1,5 +1,5 @@
 import type { MenuDecl } from '$lib/menu';
-import { APPT } from './messages';
+import { APPT, CLOSED } from './messages';
 
 /**
  * The «نوبت‌دهی» section (#366): the day view first (order 22, before the
@@ -9,7 +9,8 @@ import { APPT } from './messages';
 export const menu: MenuDecl = ({ entities }) =>
 	entities.some((e) => e.type === 'booking')
 		? [
-				{ label: APPT.title, href: '/appointments', icon: 'calendar', order: 22, section: 'booking' },
-				{ label: APPT.settings, href: '/appointments/settings', icon: 'settings', order: 27, section: 'booking', advanced: true }
+				{ label: APPT.title, href: '/appointments', icon: 'calendar', order: 22, permission: 'booking:read', section: 'booking' },
+				{ label: CLOSED.title, href: '/appointments/closed', icon: 'calendar', order: 22.5, permission: 'availability_override:write', section: 'booking' },
+				{ label: APPT.settings, href: '/appointments/settings', icon: 'settings', order: 27, permission: 'booking_settings:write', section: 'booking', advanced: true }
 			]
 		: [];

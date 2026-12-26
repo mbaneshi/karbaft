@@ -1,11 +1,12 @@
 /** The shop screens' pure logic: what a product's card shows, and the client-side category filter. */
 import { mediaUrl } from '$lib/api/storage';
 import type { Row } from '$lib/api/daftar';
-import { faDigits } from '$lib/components/digits';
-import { formatValue } from '$lib/components/data';
+import { faDigits, latinDigits } from '$lib/components/digits';
+import { showAmount } from '$lib/money';
+import { session } from '$lib/session.svelte';
 import type { EntityRow, FieldSchema } from '$lib/types';
 import { ENTITIES } from '$lib/messages/entities';
-import { SHOP } from './messages';
+import { ORDERS, SHOP } from './messages';
 
 type Tone = 'neutral' | 'info' | 'success' | 'warning' | 'danger';
 
@@ -46,8 +47,8 @@ export function productCard(row: EntityRow, categories: Record<string, string>):
 		image: photo ? mediaUrl(photo.image, CARD_PHOTO_WIDTH) : null,
 		alt: photo?.alt ?? '',
 		note: category ?? SHOP.noCategory,
-		// Whole rials (K11), through the kit's one rial format.
-		value: typeof d.price_rial === 'number' ? formatValue(d.price_rial, 'rial') : '',
+		// Minor units of the site's currency: rial through the kit's one rial format, as it always was.
+		value: typeof d.price_rial === 'number' ? showAmount(d.price_rial, session.currency, 'rial') : '',
 		badges: [
 			d.in_stock === true ? { text: SHOP.inStock, tone: 'success' } : { text: SHOP.outOfStock, tone: 'warning' },
 			d.published === true ? { text: ENTITIES.published, tone: 'success' } : { text: ENTITIES.draft }
@@ -109,4 +110,45 @@ export function categoryRow(r: EntityRow): Row {
 			updated_at: { state: 'value', value: r.updated_at ?? null }
 		}
 	};
+}
+
+/** A delivery method as a table row: its name, price in rials as its form takes it, place and whether it is offered. */
+export function methodRow(r: EntityRow): Row {
+	return {
+		key: r.id,
+		version: r.version,
+		cells: {
+			name: { state: 'value', value: text(r.data.name) || r.id },
+			price: { state: 'value', value: typeof r.data.price_rial === 'number' ? showAmount(r.data.price_rial, session.currency, 'rial') : null },
+			position: { state: 'value', value: typeof r.data.position === 'number' ? r.data.position : null },
+			status: { state: 'value', value: r.data.active === true ? ORDERS.active : ORDERS.inactive }
+		}
+	};
+}
+
+/** Why a buyer does not see a record as these values stand; empty when they do. */
+export function hiddenBy(type: string, data: Record<string, unknown>, publishedCategories: Set<string> | null): ('unpublished' | 'inactive' | 'category')[] {
+	if (type === 'shop_delivery_method') return data.active === true ? [] : ['inactive'];
+	const why: ('unpublished' | 'category')[] = data.published === true ? [] : ['unpublished'];
+	const category = text(data.category);
+	if (type === 'shop_product' && category && publishedCategories && !publishedCategories.has(category)) why.push('category');
+	return why;
+}
+
+/** The first of `base`, `base-2`, … not yet used; with no base, `prefix-1`, `prefix-2`, …. */
+export function freeName(base: string, prefix: string, used: Set<string>): string {
+	if (base && !used.has(base)) return base;
+	const stem = base || prefix;
+	for (let n = base ? 2 : 1; ; n++) if (!used.has(`${stem}-${n}`)) return `${stem}-${n}`;
+}
+
+/** An address from a name: its Latin letters and digits; empty for a name with none. */
+export function slugOf(name: unknown): string {
+	const s = latinDigits(text(name))
+		.toLowerCase()
+		.replace(/[^a-z0-9]+/g, '-')
+		.replace(/^-+|-+$/g, '')
+		.slice(0, 50)
+		.replace(/-+$/, '');
+	return /[a-z]/.test(s) ? s : '';
 }

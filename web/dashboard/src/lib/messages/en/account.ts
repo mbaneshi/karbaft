@@ -37,7 +37,7 @@ export const ACCOUNT = {
 	phoneCurrent: (hint: string) => `Registered number: ${hint}`,
 	phoneNew: 'Mobile number',
 	phoneSend: 'Send confirmation code',
-	phoneBad: 'That mobile number is not valid. Enter an Iranian mobile number, e.g. 09121234567.',
+	phoneBad: 'That mobile number is not valid here. Check it, and write a number from another country with its country code.',
 	phoneSent: 'A confirmation code was sent to this number by SMS.',
 	phoneCode: 'Confirmation code',
 	phoneVerify: 'Confirm number',

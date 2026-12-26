@@ -51,6 +51,8 @@ pub struct Zarinpal {
     merchant: String,
     api_base: url::Url,
     client: reqwest::Client,
+    /// What the payer reads on the gateway page.
+    description: String,
     known: Mutex<Cache>,
 }
 
@@ -64,6 +66,12 @@ impl std::fmt::Debug for Zarinpal {
 }
 
 impl Zarinpal {
+    /// The name on the gateway page: `<name> payment`.
+    pub fn named(mut self, name: &str) -> Zarinpal {
+        self.description = format!("{name} payment").trim().to_owned();
+        self
+    }
+
     pub fn new(
         merchant: String,
         api_base: url::Url,
@@ -79,6 +87,7 @@ impl Zarinpal {
             .build()
             .map_err(|e| anyhow::anyhow!("building http client: {}", e.without_url()))?;
         Ok(Zarinpal {
+            description: "payment".to_owned(),
             merchant,
             api_base,
             client,
@@ -243,7 +252,7 @@ impl PaymentProvider for Zarinpal {
                     "amount": amount_rial,
                     "currency": "IRR",
                     "callback_url": callback_url.as_str(),
-                    "description": "KarBaft payment",
+                    "description": self.description,
                     "metadata": {"order_id": reference},
                 }),
             )

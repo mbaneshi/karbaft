@@ -2,6 +2,7 @@
 import { faDigits } from '$lib/components/digits';
 import { bilingual } from '$lib/i18n';
 import { SALES as EN_SALES } from './en/sales';
+import { SALES as PT_SALES } from './pt/sales';
 
 export const SALES = bilingual({
 	title: 'میز فروش',
@@ -213,4 +214,4 @@ export const SALES = bilingual({
 	numbersNoActivities: 'فعالیت‌ها خوانده نشد؛ فقط اعداد فرصت‌ها درست است.',
 	activitiesFailed: 'فعالیت‌ها خوانده نشد؛ ستون «آخرین کار» خالی است.',
 	businessesFailed: 'کسب‌وکارها خوانده نشد؛ شهر و تلفن خالی است.'
-}, EN_SALES);
+}, EN_SALES, PT_SALES);

@@ -2,9 +2,11 @@
 //! HTTP over the private tunnel, every request signed with the control
 //! room's Ed25519 key (`karb-fleet-proto`).
 
+use super::domain;
 use async_trait::async_trait;
 use karb_core::config::FleetHost;
 use karb_fleet_proto::{SigningKey, new_nonce};
+use std::net::{IpAddr, Ipv4Addr};
 use std::path::Path;
 use std::time::Duration;
 
@@ -49,6 +51,14 @@ pub trait Transport: Send + Sync {
         path: &str,
         body: &[u8],
     ) -> Result<Vec<u8>, TransportError>;
+    /// The addresses a customer's domain answers with now.
+    async fn resolve(&self, name: &str) -> Option<Vec<IpAddr>> {
+        domain::resolve(name).await
+    }
+    /// Whether `ip` answers `name` over HTTPS with a trusted certificate.
+    async fn https_answers(&self, name: &str, ip: Ipv4Addr) -> bool {
+        domain::https_answers(name, ip).await
+    }
 }
 
 /// Reads the control room's PKCS#8 signing key. Errors name the config key

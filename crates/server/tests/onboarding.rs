@@ -756,6 +756,53 @@ async fn a_site_from_any_pack_starts_at_zero_and_each_sample_ticks_on_confirm() 
     }
 }
 
+/// A shop takes orders with a way to deliver and a way to pay, and is asked
+/// until it has both, whatever products it already holds.
+#[cfg(feature = "shop")]
+#[tokio::test]
+async fn a_shop_is_asked_for_a_delivery_method_and_a_way_to_pay() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut modules: Vec<Box<dyn Module>> = vec![Box::new(SiteModule)];
+    modules.extend(karb_modules::all());
+    let (app, state) = build_app_with(
+        Config::minimal(dir.path()),
+        modules,
+        Capabilities::default(),
+    )
+    .await
+    .unwrap();
+    create_user(&state.pool, "owner", pw(), "admin")
+        .await
+        .unwrap();
+    let owner = login(&app, "owner").await;
+    let (_, body, _) = get(&app, Some(&owner)).await;
+    let s = step(&body, "delivery");
+    assert_eq!(s["done"], false, "{body}");
+    assert_eq!(s["skippable"], true, "{body}");
+    assert_eq!(s["href"], "/shop/delivery", "{body}");
+    create(
+        &app,
+        &owner,
+        "shop_delivery_method",
+        json!({"name": "تحویل حضوری", "price_rial": 0, "position": 1, "active": true}),
+    )
+    .await;
+    let (_, body, _) = get(&app, Some(&owner)).await;
+    let s = step(&body, "delivery");
+    assert_eq!(s["done"], false, "no way to pay yet: {body}");
+    assert_eq!(s["href"], "/shop/settings", "{body}");
+    create(
+        &app,
+        &owner,
+        "shop_settings",
+        json!({"key": "site", "on_delivery": true, "card": false, "card_number": "",
+            "card_holder": "", "after_note": ""}),
+    )
+    .await;
+    let (_, body, _) = get(&app, Some(&owner)).await;
+    assert_eq!(step(&body, "delivery")["done"], true, "{body}");
+}
+
 /// #192: where the site can send SMS, the owner is asked to add a phone
 /// for code sign-in; the step is done once the viewer's phone is verified.
 #[tokio::test]
@@ -884,6 +931,46 @@ async fn a_sample_site_asks_for_its_sample_text_only_once_it_is_no_longer_one() 
 
 /// A pack's hours take bookings from the first minute: the owner is asked to
 /// check them until they are saved or confirmed; a sample site is not.
+/// Providers with no hours at all (a customer's site whose hours nobody
+/// gave): the owner is asked to set them.
+#[cfg(all(feature = "leads", feature = "appointments"))]
+#[tokio::test]
+async fn providers_with_no_hours_leave_the_step_open() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut modules: Vec<Box<dyn Module>> = vec![Box::new(SiteModule)];
+    modules.extend(karb_modules::all());
+    let (app, state) = build_app_with(
+        Config::minimal(dir.path()),
+        modules,
+        Capabilities::default(),
+    )
+    .await
+    .unwrap();
+    create_user(&state.pool, "owner", pw(), "admin")
+        .await
+        .unwrap();
+    let mut pack = karb_server::pack::from_path(std::path::Path::new(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../packs/dental"
+    )))
+    .unwrap();
+    assert!(karb_server::pack::without_sample_hours(&mut pack));
+    karb_server::pack::apply(
+        &state,
+        &pack,
+        &karb_server::pack::PackVars::default(),
+        false,
+    )
+    .await
+    .unwrap();
+    let owner = login(&app, "owner").await;
+
+    let (_, body, _) = get(&app, Some(&owner)).await;
+    let s = step(&body, "booking_hours");
+    assert_eq!(s["done"], false, "{body}");
+    assert_eq!(s["href"], "/appointments/settings");
+}
+
 #[cfg(all(feature = "leads", feature = "appointments"))]
 #[tokio::test]
 async fn a_packs_booking_hours_are_to_be_checked_by_the_owner() {

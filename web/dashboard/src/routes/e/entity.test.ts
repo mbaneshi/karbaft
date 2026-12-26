@@ -509,7 +509,8 @@ describe('page editor: conversation first', () => {
 	const row = { id: 'p1', version: 2, data: { slug: 'home', title: 'خانه', doc: { sections: [] } } };
 	const after = { id: 'p1', version: 3, data: { slug: 'home', title: 'خانهٔ گرم', doc: { sections: [] } } };
 	const cs = { id: 'cs1', status: 'proposed', summary: 'عنوان صفحه', stale: false, changes: [], settings: [], ops: [] };
-	const wide = (matches: boolean) => vi.stubGlobal('matchMedia', () => ({ matches, addEventListener() {}, removeEventListener() {} }));
+	// A wide screen with a mouse: only the width answers yes, not the touch pointer.
+	const wide = (matches: boolean) => vi.stubGlobal('matchMedia', (q: string) => ({ matches: matches && !q.includes('pointer'), addEventListener() {}, removeEventListener() {} }));
 
 	beforeEach(() => {
 		sessionStorage.clear();
@@ -798,5 +799,70 @@ describe('the post editor’s save button', () => {
 		await waitFor(() => expect(title).toHaveFocus());
 		expect(title).toHaveAccessibleDescription(/.+/);
 		expect(screen.getByRole('textbox', { name: 'نشانی' })).toHaveAccessibleDescription(/کوتاه‌تر/);
+	});
+});
+
+describe('a new service', () => {
+	const services = [
+		{ ...mods[0], entities: [{ type: 'service', label: 'خدمت', label_plural: 'خدمات', title_field: 'name', schema: { type: 'object', properties: { name: { type: 'string', 'x-label': 'نام' }, needs_provider: { type: 'boolean', default: true, 'x-label': 'نیازمند پزشک' } } } }] }
+	];
+
+	async function create(data: Record<string, unknown>) {
+		params.type = 'service';
+		params.id = 'new';
+		goto.mockClear();
+		vi.mocked(modulesApi.modules).mockResolvedValue(services as never);
+		vi.mocked(api.createEntity).mockResolvedValue({ id: 's1', version: 1 } as never);
+		render(EditPage);
+		await fireEvent.input(await screen.findByLabelText(/^نام/), { target: { value: 'کشیدن دندان' } });
+		if (data.needs_provider === false) {
+			// The owner of a machine-only service switches it off.
+			await fireEvent.click(screen.getByRole('switch', { name: /نیازمند پزشک/ }));
+		}
+		await fireEvent.click(screen.getByRole('button', { name: 'ذخیره' }));
+	}
+
+	it('stays on the service, which nobody offers yet', async () => {
+		await create({ name: 'کشیدن دندان', needs_provider: true });
+		await waitFor(() => expect(goto).toHaveBeenCalledWith('/e/service/s1?unoffered=1'));
+	});
+
+	it('goes to the list when the service needs no person', async () => {
+		await create({ name: 'تصویربرداری', needs_provider: false });
+		await waitFor(() => expect(goto).toHaveBeenCalledWith('/e/service'));
+	});
+
+	it('starts a switch the server leaves on as on, and sends it so', async () => {
+		await create({ name: 'کشیدن دندان' });
+		await waitFor(() => expect(api.createEntity).toHaveBeenCalled());
+		expect(vi.mocked(api.createEntity).mock.lastCall?.[1]).toMatchObject({ needs_provider: true });
+	});
+});
+
+describe('a module that may be read and not changed', () => {
+	const ended = mods.map((m) => ({
+		...m,
+		enabled: false,
+		locked: { feature: 'module:notes', unit: 'feature:module:notes', trial_available: false, ended_at: '2026-12-20T08:00:00.000Z', readable: true }
+	}));
+
+	it('lists the rows with no way to add or edit', async () => {
+		vi.mocked(modulesApi.modules).mockResolvedValue(ended as never);
+		vi.mocked(api.listEntities).mockResolvedValue({ items: [{ id: '1', version: 1, data: { title: 'ردیف قدیمی' } }], next: null });
+		render(ListPage);
+		expect(await screen.findByText('ردیف قدیمی')).toBeInTheDocument();
+		expect(screen.queryByRole('button', { name: /ساخت|تازه|ویرایش/ })).toBeNull();
+	});
+
+	it('shows one record as text, with no form to save', async () => {
+		params.id = '1';
+		vi.mocked(modulesApi.modules).mockResolvedValue(ended as never);
+		vi.mocked(api.getEntity).mockResolvedValue({ id: '1', version: 1, data: { title: 'ردیف قدیمی' } });
+		render(EditPage);
+		expect(await screen.findByText('عنوان')).toBeInTheDocument();
+		expect(screen.getAllByText('ردیف قدیمی').length).toBeGreaterThan(0);
+		expect(screen.queryByRole('textbox')).toBeNull();
+		expect(screen.queryByRole('button', { name: /ذخیره|حذف/ })).toBeNull();
+		params.id = 'new';
 	});
 });

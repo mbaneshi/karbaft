@@ -20,6 +20,7 @@
 	<svg
 		class="icon"
 		class:flip={icon.flip}
+		class:mirror={name === 'chevron-start' || name === 'chevron-end'}
 		width={size}
 		height={size}
 		role={label ? 'img' : undefined}
@@ -36,6 +37,10 @@
 		display: block;
 	}
 	:global([dir='rtl']) .flip {
+		transform: scaleX(-1);
+	}
+	/* `chevron-start` and `chevron-end` are drawn for right-to-left pages. */
+	:global([dir='ltr']) .mirror {
 		transform: scaleX(-1);
 	}
 </style>

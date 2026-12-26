@@ -4,6 +4,10 @@
 //! is kept. A run that is queued, running, parked or waiting is never
 //! removed, and neither is one with an approval still pending.
 //!
+//! A chat run that read a document, or came after one, stays while its
+//! conversation has a message: its mark (ids only, no text) is what files
+//! later turns' proposals as untrusted.
+//!
 //! What stays: `engine_spend` (money, no text; the budgets read it), pinned
 //! configs, and in `engine_run_key` the key of a workflow run, so that the
 //! same key still starts nothing.
@@ -49,6 +53,16 @@ pub async fn sweep_records(pool: &SqlitePool, now: DateTime<Utc>) -> anyhow::Res
                                  AND substr(p.key, 1, length(r.id) + 1) = r.id || ':')
                AND NOT EXISTS (SELECT 1 FROM engine_approval a
                                WHERE a.run_id = r.id AND a.status = 'pending')
+               AND NOT (r.kind = 'chat'
+                        AND (json_extract(r.input, '$.document') IS NOT NULL
+                             OR json_extract(r.input, '$.after_document') = 1)
+                        AND (EXISTS (SELECT 1 FROM agent_message m
+                                     WHERE m.conversation_id
+                                         = json_extract(r.input, '$.conversation_id'))
+                             OR EXISTS (SELECT 1 FROM changeset c
+                                        WHERE c.status = 'proposed'
+                                          AND c.conversation_id
+                                              = json_extract(r.input, '$.conversation_id'))))
              LIMIT ?2",
         )
         .bind(&cutoff)

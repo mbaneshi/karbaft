@@ -8,7 +8,7 @@ use axum::response::{IntoResponse, Response};
 use axum::routing::post;
 use axum::{Json, Router};
 use karb_core::capability::contract::sms_contract;
-use karb_core::capability::{CapabilityError, SmsProvider};
+use karb_core::capability::{CapabilityError, Delivery, SmsProvider};
 use karb_provider_kavenegar::Kavenegar;
 use serde_json::{Value, json};
 use std::collections::HashMap;
@@ -112,8 +112,31 @@ async fn lookup(
     }
 }
 
+/// Each id is answered with itself as its status, so a test asks for the
+/// state it wants; id 7 is one the reply says nothing about.
+async fn status(
+    Path(key): Path<String>,
+    RawQuery(query): RawQuery,
+    Form(q): Form<HashMap<String, String>>,
+) -> Response {
+    assert!(query.is_none(), "{query:?}");
+    if key != KEY {
+        return reply(StatusCode::FORBIDDEN, 403, "apikey نامعتبر", json!(null));
+    }
+    let entries: Vec<Value> = q["messageid"]
+        .split(',')
+        .filter(|id| *id != "7")
+        .map(|id| {
+            let n: u64 = id.parse().unwrap();
+            json!({"messageid": n, "status": n, "statustext": "x"})
+        })
+        .collect();
+    reply(StatusCode::OK, 200, "تایید شد", json!(entries))
+}
+
 async fn fake() -> url::Url {
     let app = Router::new()
+        .route("/v1/{key}/sms/status.json", post(status))
         .route("/v1/{key}/sms/send.json", post(send))
         .route("/v1/{key}/verify/lookup.json", post(lookup));
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
@@ -315,4 +338,53 @@ async fn real_api_smoke() {
     let k = Kavenegar::new(key, Kavenegar::default_api_base(), None, None).unwrap();
     let id = k.send(&to, "karb smoke test").await.unwrap();
     assert!(!id.is_empty());
+}
+
+/// Kavenegar's table 2 of message states.
+#[tokio::test]
+async fn reports_read_the_state_table() {
+    let k = client().await;
+    assert_eq!(k.report_batch(), 500);
+    let ids: Vec<String> = [1, 2, 4, 5, 6, 7, 10, 11, 13, 14, 100]
+        .map(|n: u64| n.to_string())
+        .to_vec();
+    let got: Vec<(String, Delivery)> = k
+        .reports(&ids)
+        .await
+        .unwrap()
+        .into_iter()
+        .map(|r| {
+            assert_eq!(r.id, r.code);
+            (r.id, r.state)
+        })
+        .collect();
+    use Delivery::*;
+    let want = [
+        ("1", Awaiting),
+        ("2", Awaiting),
+        ("4", Awaiting),
+        ("5", Awaiting),
+        ("6", Undelivered),
+        ("10", Delivered),
+        ("11", Undelivered),
+        ("13", Undelivered),
+        ("14", Undelivered),
+        ("100", Unknown),
+    ];
+    assert_eq!(got, want.map(|(id, s)| (id.to_owned(), s)));
+
+    let wrong = Kavenegar::new("WRONG", fake().await, None, None).unwrap();
+    let e = wrong.reports(&ids).await.unwrap_err();
+    assert!(matches!(e, CapabilityError::Auth), "{e:?}");
+}
+
+/// Real API, reads only and sends nothing: `KAVENEGAR_API_KEY`.
+#[tokio::test]
+#[ignore = "calls the real Kavenegar API"]
+async fn real_api_status() {
+    let key = std::env::var("KAVENEGAR_API_KEY").expect("KAVENEGAR_API_KEY");
+    let k = Kavenegar::new(key, Kavenegar::default_api_base(), None, None).unwrap();
+    // An id that is not ours: the account answers 100, "not known".
+    let r = k.reports(&["1".to_owned()]).await.unwrap();
+    assert_eq!((r[0].state, r[0].code.as_str()), (Delivery::Unknown, "100"));
 }

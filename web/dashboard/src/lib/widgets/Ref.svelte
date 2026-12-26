@@ -6,6 +6,7 @@
 	import { getEntity, listEntities } from '$lib/api/entities';
 	import { modules } from '$lib/api/modules';
 	import { UI } from '$lib/messages/ui';
+	import { rowTitle } from '$lib/entityTitle';
 	import type { EntityInfo, EntityRow, FieldSchema } from '$lib/types';
 
 	/**
@@ -33,9 +34,10 @@
 	let searchFailure = $state('');
 	let seq = 0;
 
+	/** A row that is switched off says so, wherever its title is shown. */
 	function titleOf(r: EntityRow): string {
-		const v = info ? r.data[info.title_field] : undefined;
-		return typeof v === 'string' && v !== '' ? v : r.id;
+		const title = rowTitle(info, r.data) ?? r.id;
+		return r.data.active === false ? `${title} (${UI.refOff})` : title;
 	}
 
 	async function search(q: string) {
@@ -45,7 +47,9 @@
 		searchFailure = '';
 		try {
 			const res = await listEntities(target, { q: q || undefined, limit: 20 });
-			if (mine === seq) options = res.items.map((r) => ({ value: r.id, label: titleOf(r) }));
+			// Switched-off rows last: a new link is rarely meant for them.
+			const rows = [...res.items].sort((a, b) => Number(a.data.active === false) - Number(b.data.active === false));
+			if (mine === seq) options = rows.map((r) => ({ value: r.id, label: titleOf(r) }));
 		} catch {
 			if (mine === seq) {
 				options = [];

@@ -723,6 +723,7 @@ async fn pages(cfg: &Path) -> Vec<(String, String, i64)> {
 
 #[tokio::test]
 async fn flatten_unwraps_every_container_and_keeps_leaf_order() {
+    let _one = ONE.lock().await;
     let dir = tempfile::tempdir().unwrap();
     let cfg = seed_layout(dir.path()).await;
     karb()
@@ -744,6 +745,7 @@ async fn flatten_unwraps_every_container_and_keeps_leaf_order() {
 
 #[tokio::test]
 async fn flatten_by_type_unwraps_only_that_type() {
+    let _one = ONE.lock().await;
     let dir = tempfile::tempdir().unwrap();
     let cfg = seed_layout(dir.path()).await;
     karb()
@@ -758,6 +760,7 @@ async fn flatten_by_type_unwraps_only_that_type() {
 
 #[tokio::test]
 async fn flatten_dry_run_writes_nothing() {
+    let _one = ONE.lock().await;
     let dir = tempfile::tempdir().unwrap();
     let cfg = seed_layout(dir.path()).await;
     let before = pages(&cfg).await;
@@ -1598,4 +1601,31 @@ async fn unstep_dry_run_writes_nothing() {
     let err = String::from_utf8_lossy(&out.stderr);
     assert!(err.contains("dry run: nothing written"), "{err}");
     assert_eq!((pages(&cfg).await, stored_theme(&cfg).await), before);
+}
+
+/// The operator loads a sold module before the site has unlocked it.
+#[cfg(feature = "licenses")]
+#[tokio::test]
+async fn data_import_loads_a_locked_module() {
+    let _one = ONE.lock().await;
+    let dir = tempfile::tempdir().unwrap();
+    let cfg = write_config(dir.path());
+    let prices = dir.path().join("prices.toml");
+    let sold = "[[units]]\ncapability = \"feature:module:licenses\"\nunit = \"30d\"\nrial_per_unit = 700\n";
+    std::fs::write(&prices, sold).unwrap();
+    karb()
+        .args(["migrate", "--config"])
+        .arg(&cfg)
+        .assert()
+        .success();
+    karb()
+        .args(["wallet", "prices", "set", "--config"])
+        .arg(&cfg)
+        .arg("--file")
+        .arg(&prices)
+        .assert()
+        .success();
+    let file = dir.path().join("in.jsonl");
+    std::fs::write(&file, format!("{}\n", licence_line("1", "cost"))).unwrap();
+    data_import(&cfg, "licenses.import", &file).success();
 }

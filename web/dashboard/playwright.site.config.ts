@@ -14,6 +14,8 @@ import brands from './e2e-site/brands.json' with { type: 'json' };
 const ids = Object.keys(brands).filter((k) => !k.startsWith('$'));
 /** The proof sites (UI primitives stage 5e): a pack each, no theme package. */
 export const PROOF_PORTS = { storefront: 4309, houshkar: 4310, dental: 4313 } as const;
+/** The dental pack once more, for a page of bands (band-joins.spec.ts). */
+export const BANDS_PORT = 4315;
 /** The shop pages (shop step 1): the mobile-shop pack with its pictures. */
 export const SHOP_PORT = 4312;
 /** Two brands once more with visitor sign-in on (member.spec.ts): the brand's port + 20. */
@@ -28,13 +30,20 @@ export default defineConfig({
 	fullyParallel: true,
 	forbidOnly: !!process.env.CI,
 	retries: 0,
+	// Our own runner has an old processor: a long test there takes up to 40 s.
+	timeout: process.env.CI ? 90_000 : 30_000,
 	reporter: process.env.CI ? [['list'], ['html', { open: 'never', outputFolder: 'playwright-site-report' }]] : 'list',
 	outputDir: 'test-results-site',
 	expect: {
 		toHaveScreenshot: { animations: 'disabled', caret: 'hide', maxDiffPixelRatio: 0.002 }
 	},
 	use: { locale: 'fa-IR', timezoneId: 'Asia/Tehran', trace: 'retain-on-failure' },
-	projects: [{ name: 'chromium', use: { ...devices['Desktop Chrome'] } }],
+	// `header-stay` changes the menu of a brand's site that other pages are drawn
+	// on, so it runs alone, after them.
+	projects: [
+		{ name: 'chromium', testIgnore: '**/header-stay.spec.ts', use: { ...devices['Desktop Chrome'] } },
+		{ name: 'menu', testMatch: '**/header-stay.spec.ts', dependencies: ['chromium'], use: { ...devices['Desktop Chrome'] } }
+	],
 	webServer: [
 		...ids.map((id) => ({
 			command: `node e2e-site/serve.mjs ${id}`,
@@ -60,6 +69,12 @@ export default defineConfig({
 			reuseExistingServer: false,
 			timeout: 60_000
 		})),
+		{
+			command: `node e2e-site/serve-proof.mjs dental ${BANDS_PORT}`,
+			url: `http://127.0.0.1:${BANDS_PORT}/`,
+			reuseExistingServer: false,
+			timeout: 60_000
+		},
 		{
 			command: `node e2e-site/serve-shop.mjs ${SHOP_PORT}`,
 			url: `http://127.0.0.1:${SHOP_PORT}/`,

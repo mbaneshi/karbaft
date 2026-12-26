@@ -1,5 +1,7 @@
 # Roadmap method
 
+> **Read as a method, not as today's plan (note of 2026-12-25).** How capabilities are rated still holds. The order of work is set by the founder's decisions FD-42 and FD-43 and the ones after them ([list](../architecture/reviews/2026-12-07-fable/FOUNDER_DECISIONS.md)). The wave table below is history: booking, the shop and wallet payments were built before their wave. What exists today is in the [README](../../README.md).
+
 The build order is decided by a repeatable method, not by taste. Anyone who runs it on the same evidence should get the same order.
 
 ## Archetypes

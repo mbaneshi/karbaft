@@ -1,4 +1,6 @@
 export const ENTITIES = {
+	unofferedService: 'Nobody offers this service yet; no time is shown for it until you choose who does.',
+	chooseWho: 'Choose who does it',
 	openFull: 'Open in full',
 	unsaved: 'Changes are not saved.',
 	keepEditing: 'Keep editing',

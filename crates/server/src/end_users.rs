@@ -297,7 +297,7 @@ impl Msg {
 fn number(lang: Lang, n: i64) -> String {
     match lang {
         Lang::Fa => fa_digits(&n.to_string()),
-        Lang::Ar | Lang::En => n.to_string(),
+        Lang::Ar | Lang::En | Lang::Pt => n.to_string(),
     }
 }
 
@@ -454,6 +454,9 @@ fn day(state: &AppState, lang: Lang, stored: &str) -> String {
         return String::new();
     };
     let local = at.with_timezone(&state.config.tz());
+    if lang == Lang::Pt {
+        return crate::dates::full(local.date_naive());
+    }
     if lang != Lang::Fa {
         return local.format("%Y-%m-%d").to_string();
     }
@@ -543,7 +546,7 @@ async fn send_code(
         error: Some(error),
         ..View::default()
     };
-    let Ok(phone) = end_user::normalize(&f.phone) else {
+    let Ok(phone) = end_user::normalize_in(&f.phone, state.config.country) else {
         return render(
             &state,
             StatusCode::UNPROCESSABLE_ENTITY,
@@ -654,7 +657,7 @@ async fn verify(
         return not_found(&state).await;
     }
     let next = safe_next(f.next.as_deref());
-    let Ok(phone) = end_user::normalize(&f.phone) else {
+    let Ok(phone) = end_user::normalize_in(&f.phone, state.config.country) else {
         return render(
             &state,
             StatusCode::UNPROCESSABLE_ENTITY,

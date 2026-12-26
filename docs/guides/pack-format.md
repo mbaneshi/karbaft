@@ -116,7 +116,7 @@ With the flag the demo data joins the pack before it is applied, so posts, conte
 
 A seed row in `demo.json` is one of two kinds. Any other type (a booking, say) is refused, and the refusal names it.
 
-- **Content:** `faq_item`, `kb_source`, `shop_category`, `shop_product`, `location`, `provider`, `service`, `provider_service`, `availability_rule`, `booking_settings`, `seo_site`, `seo_meta`, `redirects_rule`, `alias`.
+- **Content:** `faq_item`, `kb_source`, `shop_category`, `shop_product`, `shop_delivery_method`, `shop_settings`, `location`, `provider`, `service`, `provider_service`, `availability_rule`, `booking_settings`, `seo_site`, `seo_meta`, `redirects_rule`, `alias`.
 - **Sample people:** enquiries (`lead`), purchase requests (`shop_request`) and the CRM's six (businesses, contacts, opportunities, activities, growth assets, outreach drafts). Such rows look like personal data, so they must never reach a real customer's site: `pack.json` still refuses the personal types.
 
 ```json
@@ -127,6 +127,8 @@ A seed row in `demo.json` is one of two kinds. Any other type (a booking, say) i
     "product": "@bowl-turquoise", "page": "products"}}
 ]}
 ```
+
+**Every sample licence is marked in its id.** Each `id` in a `licenses.import` of `demo.json` starts with `nemooneh-` (`DEMO_LICENCE_PREFIX`), or the file is refused. Those licences do not count as loaded when the site decides whether a module that shows them may be sold.
 
 **Every sample person is made up on its face.** The file is refused when it is read, before the site is opened, unless, in those rows:
 
@@ -212,6 +214,10 @@ Use `posts` for the base language and translations (`karb translations import`) 
 | `instagram` | The Instagram page | a name, `@name` or its `instagram.com` link; filled as `https://instagram.com/<name>` |
 | `hours` | Working hours in one line | up to 80 characters |
 | `tagline` | The line under the site's name | up to 100 characters |
+| `open` | Opening hours for booking | days `sat`…`fri` and times, `sat-wed 09:00-13:00,16:00-20:00; thu 09:00-12:00`, up to 200 characters |
+| `bale` | The Bale chat | `@name` or a name (filled as `https://ble.ir/<name>`), or an `https://` link |
+| `holidays` | When the business is closed, as a sentence | up to 120 characters |
+| `provider_1` … `provider_9` | The names of the pack's providers, in its order | up to 60 characters each |
 
 Every value is one line with no control characters; the file is at most 2048 bytes. An unknown key, a key given twice or a value of the wrong form refuses the whole file before the site is opened, and the refusal names the line and the key, never the value.
 
@@ -222,7 +228,16 @@ In a pack:
 - `"field": "{{key?}}"` (the whole value) takes the member out when the value is missing. Use it for a field that may not be empty, such as a contact block's `map_href` or `phone`.
 - `{{phone_tel}}` and `{{mobile_tel}}` are the number with only its digits and a leading `+`, for a link: `"href": "tel:{{mobile_tel|+989000000000}}"`.
 
-The dental, dental-leads and engineering packs use every key.
+The dental, dental-leads and engineering packs use every key up to `tagline`.
+
+The last four keys are for a details file only (the control room's form and a recipe do not take them), and a `karb` from before them refuses the whole file. A missing `{{key?}}` as a link's `href` takes the whole link out.
+
+What the keys do to booking:
+
+- `open` gives every provider those hours, and fills `{{hours}}` with the Persian sentence when `hours` is not given. A site that already has booking hours keeps them.
+- With any `provider_N`, the providers with no name are left out with their hours; a service nobody else offers is left out of booking, and the apply says which.
+- A details file applied without `--demo` or `--public-sample` and without `open` is a customer's site: the pack's sample hours are not added.
+- Such an apply ends with each line of the site that still says «(نمونه)».
 
 ## Directions: other looks for the same pack
 

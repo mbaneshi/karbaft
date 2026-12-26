@@ -644,6 +644,64 @@ pub async fn topup_tx(
     Ok(())
 }
 
+/// Takes a fixed `amount_rial` at once, on the caller's transaction, as one
+/// `capture` entry; returns its id. Unlike a metered capture it never runs
+/// free: without a wallet holding the amount it fails.
+pub(crate) async fn spend_tx(
+    tx: &mut Transaction<'_, Sqlite>,
+    ctx: &Ctx,
+    amount_rial: i64,
+    capability: &str,
+    unit: &str,
+) -> Result<i64, WalletError> {
+    authorize(ctx, Op::Capture)?;
+    amount_ok("amount_rial", amount_rial)?;
+    let (balance, held) = balances(tx).await?.unwrap_or((0, 0));
+    let available = balance - held;
+    let paid = sqlx::query(
+        "UPDATE wallet SET balance_rial = balance_rial - ?1, version = version + 1
+         WHERE id = 1 AND balance_rial - held_rial >= ?1",
+    )
+    .bind(amount_rial)
+    .execute(&mut **tx)
+    .await?;
+    if paid.rows_affected() == 0 {
+        return Err(WalletError::InsufficientFunds {
+            needed_rial: amount_rial,
+            available_rial: available,
+        });
+    }
+    append_ledger(
+        tx,
+        ctx,
+        &to_db(ctx.clock.now()),
+        LedgerRow {
+            kind: "capture",
+            amount_rial,
+            capability: Some(capability),
+            provider: None,
+            unit: Some(unit),
+            quantity: Some(1.0),
+            reference: None,
+            hold_id: None,
+            note: None,
+        },
+    )
+    .await?;
+    let entry: i64 = sqlx::query_scalar("SELECT last_insert_rowid()")
+        .fetch_one(&mut **tx)
+        .await?;
+    log(
+        tx,
+        ctx,
+        "wallet.capture",
+        "1",
+        json!({"charged_rial": amount_rial, "capability": capability}),
+    )
+    .await?;
+    Ok(entry)
+}
+
 /// Releases every open hold past its expiry, as the System actor; returns
 /// how many. Run once at the server's start, for holds taken before each
 /// hold had its own job (#702); [`ExpireHold`] does it per hold since.
@@ -984,12 +1042,25 @@ impl PriceList {
             amount("prompt_per_1k_rial", m.prompt_per_1k_rial)?;
             amount("completion_per_1k_rial", m.completion_per_1k_rial)?;
         }
+        let mut features = std::collections::BTreeSet::new();
         for u in &self.units {
             anyhow::ensure!(
                 !u.capability.trim().is_empty() && !u.unit.trim().is_empty(),
                 "units: capability and unit must not be empty"
             );
             amount("rial_per_unit", u.rial_per_unit)?;
+            anyhow::ensure!(
+                !u.capability.starts_with("feature:")
+                    || crate::entitlement::period_days(&u.unit).is_some(),
+                "units: {}: a feature is sold for a unit of 30d or 365d, not {:?}",
+                u.capability,
+                u.unit
+            );
+            anyhow::ensure!(
+                !u.capability.starts_with("feature:") || features.insert(&u.capability),
+                "units: {}: one period per feature",
+                u.capability
+            );
         }
         Ok(())
     }

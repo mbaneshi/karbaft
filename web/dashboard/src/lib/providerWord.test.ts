@@ -47,6 +47,16 @@ describe("the site's word for a provider", () => {
 		expect(await titles(word)).toEqual([many, `خدمات ${many}`, word, `خدمتِ ${word}`, word]);
 	});
 
+	it('says the services in Portuguese on a Portuguese dashboard', async () => {
+		localStorage.setItem('karb.dashboard.lang', 'pt');
+		vi.resetModules();
+		const { wordFor } = await import('./providerWord');
+		const link = served[0].entities.find((e) => e.type === 'provider_service')!;
+		const out = wordFor(link as never, 'Colaborador');
+		expect([out.label, out.label_plural]).toEqual(['Colaborador: serviço', 'Colaborador: serviços']);
+		localStorage.removeItem('karb.dashboard.lang');
+	});
+
 	it.each([['nothing set', ''], ['the default word', 'پزشک'], ['the word cannot be read', null]])('keeps the served titles: %s', async (_, word) => {
 		expect(await titles(word)).toEqual(['پزشکان', 'خدمات پزشکان', 'پزشک', 'خدمتِ پزشک', 'پزشک']);
 	});

@@ -22,6 +22,8 @@ pub enum Lang {
     Fa,
     Ar,
     En,
+    /// European Portuguese.
+    Pt,
 }
 
 impl Lang {
@@ -30,6 +32,7 @@ impl Lang {
             Lang::Fa => "fa",
             Lang::Ar => "ar",
             Lang::En => "en",
+            Lang::Pt => "pt",
         }
     }
 }

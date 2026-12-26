@@ -194,6 +194,8 @@ pub async fn collect(
         Err(e) => r.push("alerts", Level::Degraded, format!("unreadable: {e:#}")),
     }
 
+    held_back_prices(&mut r, pool, config).await;
+
     key_files(&mut r, config);
 
     r.push(
@@ -319,6 +321,8 @@ pub struct Alerts {
     pub takes_requests: bool,
     /// A Bale chat is linked.
     pub bale: bool,
+    /// A mobile is set, whether or not the site can send it an SMS.
+    pub number: bool,
     /// A mobile is set and the site has an SMS provider to reach it.
     pub sms: bool,
 }
@@ -327,6 +331,12 @@ impl Alerts {
     /// Requests arrive but nobody is alerted.
     pub fn unheard(&self) -> bool {
         self.takes_requests && !self.bale && !self.sms
+    }
+
+    /// Unheard although the owner did their part: a mobile is set and the
+    /// site has no SMS provider to send to it.
+    pub fn no_provider(&self) -> bool {
+        self.unheard() && self.number
     }
 }
 
@@ -367,6 +377,7 @@ pub async fn alerts(pool: &SqlitePool, config: &Config) -> anyhow::Result<Alerts
     Ok(Alerts {
         takes_requests: on > 0,
         bale: set(&notify.bale_chat_id),
+        number: set(&notify.sms_phone),
         sms: set(&notify.sms_phone) && !config.sms.is_empty(),
     })
 }
@@ -397,6 +408,35 @@ async fn sms(r: &mut Report, pool: &SqlitePool, config: &Config) {
         }
     }
     r.push("sms", level, detail);
+}
+
+/// Prices of the config file that wait for the operator's word.
+async fn held_back_prices(r: &mut Report, pool: &SqlitePool, config: &Config) {
+    let Some(list) = config.wallet.as_ref().and_then(|w| w.prices.as_ref()) else {
+        return;
+    };
+    // An unreadable table is the migrations line's finding.
+    let held = karb_core::entitlement::held_back(pool)
+        .await
+        .unwrap_or_default();
+    let waiting: Vec<String> = held
+        .into_iter()
+        .filter(|m| {
+            let name = format!("feature:module:{m}");
+            list.units.iter().any(|u| u.capability == name)
+        })
+        .collect();
+    if !waiting.is_empty() {
+        r.push(
+            "prices",
+            Level::Degraded,
+            format!(
+                "[wallet.prices] not applied to {} (off at the upgrade): run `karb wallet \
+                 prices set --config <config> --file <list> --off-modules grant|sell`",
+                waiting.join(", ")
+            ),
+        );
+    }
 }
 
 /// Each provider key file (#128) must be readable and non-empty, or that

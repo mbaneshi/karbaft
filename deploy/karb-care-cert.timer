@@ -1,0 +1,12 @@
+# Installed by deploy/care-install.
+[Unit]
+Description=karb care: cert
+
+[Timer]
+OnCalendar=*-*-* 05:10:00
+RandomizedDelaySec=20min
+Persistent=true
+Unit=karb-care@cert.service
+
+[Install]
+WantedBy=timers.target

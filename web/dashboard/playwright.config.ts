@@ -18,6 +18,8 @@ export default defineConfig<Options>({
 	fullyParallel: true,
 	forbidOnly: !!process.env.CI,
 	retries: 0,
+	// Our own runner has an old processor: a long test there takes up to 40 s.
+	timeout: process.env.CI ? 90_000 : 30_000,
 	reporter: process.env.CI ? [['list'], ['html', { open: 'never' }]] : 'list',
 	expect: {
 		toHaveScreenshot: { animations: 'disabled', caret: 'hide', maxDiffPixelRatio: 0.002 }
@@ -40,7 +42,7 @@ export default defineConfig<Options>({
 		}
 	],
 	webServer: {
-		command: 'pnpm build && pnpm preview --port 4173 --strictPort',
+		command: 'node_modules/.bin/vite build && node_modules/.bin/vite preview --port 4173 --strictPort',
 		url: 'http://localhost:4173/admin/',
 		reuseExistingServer: !process.env.CI,
 		timeout: 180_000

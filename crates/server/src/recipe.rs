@@ -99,6 +99,8 @@ pub struct Business {
     pub hours: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub tagline: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub council_number: Option<String>,
 }
 
 /// The recipe's JSON Schema, as `packs/recipe.schema.json` holds it.

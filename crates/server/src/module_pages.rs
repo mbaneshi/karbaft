@@ -4,19 +4,30 @@
 //!   address parameters and the query string; its output is the template's
 //!   `data`, rendered inside the site's chrome. Not-found, or a module that
 //!   is switched off, shows the site's not-found page. A view writes nothing.
+//!   Data with `see_other` (an address on this site) answers 303 to it, so a
+//!   page can give its form an address of its own, which Back returns to.
 //! - `POST` (only when the page names an intake entity): the same-origin
 //!   check, then the one visitor path (`crate::action`) with every intake
-//!   field of the entity: honeypot, per-IP limit, `<entity>.intake` as an
-//!   anonymous visitor; success answers 303 to `<address>?sent=1`, field
-//!   errors re-render the page.
-//! - A page whose address holds a `{token}` is for the one who was given it:
-//!   never stored, never indexed, and it sends no referrer on.
+//!   field of the entity: honeypot, limits (a buyer's own for the store's
+//!   sends, `forms::BuyerLimits`), `<entity>.intake` as an anonymous visitor; success answers 303 to the record's own address
+//!   where it has one (`crate::action`), else to `<address>?sent=1`; field
+//!   errors re-render the page. On a visitor's own page (cart, checkout,
+//!   order) a refusal is a redirect too (`crate::flash`), so Back and reload
+//!   never offer to send again.
+//! - A page at an address that belongs to one visitor
+//!   (`crate::analytics::is_private`, or a path holding `{token}`) is never
+//!   stored and never indexed, whatever it answers. An order, checkout or
+//!   cart page sends its address to this site only; any other `{token}` page
+//!   sends no referrer at all.
 
 use crate::action::{self, Outcome};
 use crate::app::AppState;
+use crate::flash::Refusal;
 use crate::forms::{self, ClientKey};
 use crate::language::{self, PageLang};
-use crate::public::{FormState, base_ctx, base_ctx_in, counted, not_found, server_error};
+use crate::public::{
+    FormState, base_ctx, base_ctx_in, business_contact, counted, not_found, server_error,
+};
 use axum::{
     Form, Router,
     extract::{DefaultBodyLimit, Query, RawPathParams, State},
@@ -116,16 +127,22 @@ fn page_route(
                 Ok(l) => l,
                 Err(res) => return counted(&state, &visit, res),
             };
-            let form = FormState {
-                sent: query.get("sent").is_some_and(|v| v == "1"),
-                ..Default::default()
-            };
+            let refusal = query
+                .get("again")
+                .and_then(|id| state.flash.read(id, uri.path(), state.clock.now()));
+            let sent = query.get("sent").is_some_and(|v| v == "1");
             let input = page_input(&params, query);
-            counted(
-                &state,
-                &visit,
-                view(&state, &m, &page, &uri, input, form, &lane).await,
-            )
+            let res = match refusal {
+                Some(r) => refused(&state, &m, &page, &uri, input, r, &lane).await,
+                None => {
+                    let form = FormState {
+                        sent,
+                        ..Default::default()
+                    };
+                    view(&state, &m, &page, &uri, input, form, &lane).await
+                }
+            };
+            counted(&state, &visit, res)
         },
     );
     if page.intake.is_some() {
@@ -144,12 +161,29 @@ fn page_route(
             },
         );
     }
-    if page.path.contains("{token}") {
-        route = route.layer(middleware::map_response(private));
-    }
-    route
+    let route = route
         .layer(DefaultBodyLimit::max(forms::BODY_LIMIT))
-        .layer(middleware::from_fn(crate::origin::same_origin))
+        .layer(middleware::from_fn(crate::origin::same_origin));
+    // The shop's addresses are asked first: `/orders/{token}` holds a token
+    // too, and its forms need a referrer to this site.
+    if crate::analytics::is_private(page.path) {
+        route.layer(middleware::map_response(private_to_site))
+    } else if page.path.contains("{token}") {
+        route.layer(middleware::map_response(private))
+    } else {
+        route
+    }
+}
+
+/// [`private`], for a page whose own forms post back to this site: the
+/// referrer goes to this site and no other.
+async fn private_to_site(res: Response) -> Response {
+    let mut res = private(res).await;
+    res.headers_mut().insert(
+        header::REFERRER_POLICY,
+        HeaderValue::from_static("same-origin"),
+    );
+    res
 }
 
 /// The headers of a page only its token opens.
@@ -173,12 +207,48 @@ fn page_input(params: &RawPathParams, query: BTreeMap<String, String>) -> PageIn
     PageInput { params, query }
 }
 
-async fn load(state: &AppState, page: &PublicPage, input: PageInput) -> Result<Value, PageError> {
+/// What a loader answered with: data to draw, or another address.
+enum Loaded {
+    Data(Value),
+    SeeOther(String),
+}
+
+async fn load(state: &AppState, page: &PublicPage, input: PageInput) -> Result<Loaded, PageError> {
     let mut read = Read::begin(&state.read_pool)
         .await
         .map_err(|e| PageError::Failed(e.into()))?;
     let data = (page.load)(&mut read, input).await?;
-    Ok(Value::from(minijinja::value::Serde(&data)))
+    // A path on this site only: `//host` would leave it.
+    let to = data["see_other"]
+        .as_str()
+        .filter(|to| to.starts_with('/') && !to.starts_with("//") && !to.contains('\\'));
+    Ok(match to {
+        Some(to) => Loaded::SeeOther(to.to_owned()),
+        None => Loaded::Data(Value::from(minijinja::value::Serde(&data))),
+    })
+}
+
+/// 303 to `to`.
+fn see(state: &AppState, to: String) -> Response {
+    match HeaderValue::try_from(to) {
+        Ok(to) => (StatusCode::SEE_OTHER, [(header::LOCATION, to)]).into_response(),
+        Err(e) => server_error(state, "page redirect", &e),
+    }
+}
+
+/// The one sentence a module's page shows while its owner has not filled it.
+async fn not_open(state: &AppState, lane: &Lane, samples: bool) -> Response {
+    let (site, theme) = match lane {
+        Lane::Base => base_ctx(state).await,
+        Lane::Lang(_, pl) => base_ctx_in(state, None, None, pl).await,
+    };
+    match state
+        .renderer
+        .render("not_open.html", context! { site, theme, samples })
+    {
+        Ok(html) => Html(html).into_response(),
+        Err(e) => server_error(state, "not_open.html", &e),
+    }
 }
 
 async fn view(
@@ -190,11 +260,37 @@ async fn view(
     form: FormState,
     lane: &Lane,
 ) -> Response {
-    if !state.modules.is_enabled(module) {
+    // While a module is off, only a page a token opens may still be read, and
+    // only when its loader says so (`readable_while_off`): a buyer's open
+    // order. Its forms stay refused (`submit`), so the template hides them.
+    let off = !state.modules.shows(module);
+    if off && !page.path.contains("{token}") {
         return not_found(state).await;
     }
+    if crate::readiness::waiting(state, module).await {
+        let samples = crate::readiness::only_samples(state, module).await;
+        return not_open(state, lane, samples).await;
+    }
     let data = match load(state, page, input).await {
-        Ok(data) => data,
+        Ok(Loaded::Data(data)) => {
+            let readable = data
+                .get_attr("readable_while_off")
+                .is_ok_and(|v| v.is_true());
+            if off && !readable {
+                return not_found(state).await;
+            }
+            data
+        }
+        Ok(Loaded::SeeOther(_)) if off => return not_found(state).await,
+        Ok(Loaded::SeeOther(to)) => {
+            return see(
+                state,
+                match lane {
+                    Lane::Base => to,
+                    Lane::Lang(l, _) => format!("/{}{to}", l.as_str()),
+                },
+            );
+        }
         Err(PageError::NotFound) => return not_found(state).await,
         Err(PageError::Failed(e)) => return server_error(state, page.template, &e),
     };
@@ -202,8 +298,13 @@ async fn view(
         Lane::Base => base_ctx(state).await,
         Lane::Lang(_, pl) => base_ctx_in(state, None, None, pl).await,
     };
+    let business = business_contact(state).await.map(|href| match lane {
+        Lane::Lang(_, pl) if href.starts_with('/') => crate::language::localize(&pl.prefix, &href),
+        _ => href,
+    });
     let ctx = context! {
-        site, theme, data,
+        site, theme, data, business,
+        module_off => off,
         page => context! { path => uri.path() },
         sent => form.sent,
         errors => form.errors,
@@ -229,14 +330,11 @@ async fn submit(
     let Some(target) = page.intake else {
         return forms::closed(state).await;
     };
-    if !state.modules.is_enabled(module) {
+    if !state.modules.shows(module) {
         return not_found(state).await;
     }
     let path = uri.path();
-    let sent = || match HeaderValue::try_from(format!("{path}?sent=1")) {
-        Ok(to) => (StatusCode::SEE_OTHER, [(header::LOCATION, to)]).into_response(),
-        Err(e) => server_error(state, "form redirect", &e),
-    };
+    let sent = || see(state, format!("{path}?sent=1"));
     let Some(act) = action::of_module_page(target, path) else {
         return forms::closed(state).await;
     };
@@ -244,18 +342,76 @@ async fn submit(
         Lane::Base => None,
         Lane::Lang(l, _) => Some(*l),
     };
-    match action::run(state, &act, client, &fields, lang).await {
-        Outcome::Pretend | Outcome::Created => sent(),
+    match action::run(state, &act, client, &fields, lang, "").await {
+        Outcome::Created { next: Some(next) } => see(
+            state,
+            match lang {
+                Some(l) => format!("/{}{next}", l.as_str()),
+                None => next,
+            },
+        ),
+        Outcome::Pretend | Outcome::Created { next: None } => sent(),
         Outcome::Fields { errors, values } => {
-            let form = FormState {
+            let refusal = Refusal {
                 errors,
                 values,
-                ..Default::default()
+                limited: false,
             };
-            view(state, module, page, uri, input, form, lane).await
+            answer_refusal(state, module, page, uri, input, refusal, lane).await
+        }
+        Outcome::Limited { values } => {
+            let refusal = Refusal {
+                errors: BTreeMap::from([("limit".to_owned(), "limit".to_owned())]),
+                values,
+                limited: true,
+            };
+            answer_refusal(state, module, page, uri, input, refusal, lane).await
         }
         Outcome::Answer(res) => res,
     }
+}
+
+/// A refused send: on a visitor's own page, a redirect to read it at
+/// (`?again=`); on any other page, the page itself.
+async fn answer_refusal(
+    state: &AppState,
+    module: &str,
+    page: &PublicPage,
+    uri: &Uri,
+    input: PageInput,
+    refusal: Refusal,
+    lane: &Lane,
+) -> Response {
+    if crate::analytics::is_private(page.path) {
+        let path = uri.path();
+        let id = state.flash.keep(path, refusal, state.clock.now());
+        return see(state, format!("{path}?again={id}"));
+    }
+    refused(state, module, page, uri, input, refusal, lane).await
+}
+
+/// The page with a refused send's errors and what was typed.
+async fn refused(
+    state: &AppState,
+    module: &str,
+    page: &PublicPage,
+    uri: &Uri,
+    input: PageInput,
+    refusal: Refusal,
+    lane: &Lane,
+) -> Response {
+    let form = FormState {
+        errors: refusal.errors,
+        values: refusal.values,
+        ..Default::default()
+    };
+    let mut res = view(state, module, page, uri, input, form, lane).await;
+    if refusal.limited && res.status() == StatusCode::OK {
+        *res.status_mut() = StatusCode::TOO_MANY_REQUESTS;
+        res.headers_mut()
+            .insert(header::RETRY_AFTER, HeaderValue::from_static("600"));
+    }
+    res
 }
 
 /// The enabled modules' sitemap entries; a failing one is logged and left out.

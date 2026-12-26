@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { may } from '$lib/session.svelte';
 	import { NETWORK_ERROR, Problem } from '$lib/api';
 	import { addStarterTexts, markContacted, prepareFirstContact, type ContactWay } from '$lib/api/crm';
 	import { Button, DatePicker, Select } from '$lib/components';
@@ -89,7 +90,7 @@
 {#if box === 'no-text'}
 	<p class="note">{SALES.noText} {SALES.addTextsHint}</p>
 	<div class="row">
-		<Button loading={busy} onclick={() => void starters()}>{SALES.addTexts}</Button>
+		{#if may('crm_growth_asset:write')}<Button loading={busy} onclick={() => void starters()}>{SALES.addTexts}</Button>{/if}
 	</div>
 {:else if box === 'ready'}
 	<section class="first" data-testid="first-contact" aria-labelledby="sales-first">

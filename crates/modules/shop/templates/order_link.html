@@ -1,0 +1,5 @@
+{#- The order page's own address, in full (module shop): selectable text, and a button that copies it where the browser can. `bp` is the address prefix. #}
+<p><strong>{{ t("shop.order.here_card" if data.payment_method == "card" and data.payment_state in ["unpaid", "claimed"] and data.state not in ["delivered", "cancelled"] else "shop.order.here") }}</strong></p>
+<div><p class="shop-link"><bdi dir="ltr">{{ (site.origin ~ bp ~ "/orders/" ~ data.token)|safe_url }}</bdi></p>
+<button type="button" class="btn-quiet" data-done="{{ t("shop.order.copied") }}" data-copy hidden>{{ t("shop.order.copy") }}</button></div>
+<script data-copy-address>(function(s){var b=s.previousElementSibling.lastElementChild,c=navigator.clipboard;if(!c)return;b.hidden=false;b.onclick=()=>c.writeText(b.previousElementSibling.textContent).then(()=>b.textContent=b.dataset.done)})(document.currentScript)</script>

@@ -1,5 +1,6 @@
 import { bilingual } from '$lib/i18n';
 import { ENTITIES as EN_ENTITIES } from './en/entities';
+import { ENTITIES as PT_ENTITIES } from './pt/entities';
 
 /** Copy for the entity screens: pages, posts, FAQ and every module entity (issue #108). */
 
@@ -16,6 +17,9 @@ export function linked(label: string): string {
 }
 
 export const ENTITIES = bilingual({
+	/** Said right after a new service is saved: it has no times until linked. */
+	unofferedService: 'هنوز هیچ‌کس این خدمت را انجام نمی‌دهد؛ تا انتخاب نکنید وقتی نشان داده نمی‌شود.',
+	chooseWho: 'انتخاب کنید چه کسی انجامش می‌دهد',
 	openFull: 'باز کردن کامل',
 	unsaved: 'تغییرات ذخیره نشده‌اند.',
 	keepEditing: 'ادامهٔ ویرایش',
@@ -53,7 +57,7 @@ export const ENTITIES = bilingual({
 	created: 'ساخته شد.',
 	deleted: 'حذف شد.',
 	history: 'تاریخچه',
-	historyIntro: 'هر ذخیره یک نسخه می‌سازد. بازگردانی، آن نسخه را در فرم می‌گذارد و تا ذخیره نکنید چیزی عوض نمی‌شود.',
+	historyIntro: 'اگر چیزی را اشتباه ذخیره کردید، حالت قبلی این‌جاست: «بازگردانی» را بزنید و بعد «ذخیره» را.',
 	historyEmpty: 'هنوز نسخهٔ دیگری ثبت نشده است.',
 	restore: 'بازگردانی',
 	restoreVersion: (n: string, at: string) => `بازگردانی نسخهٔ ${n} از ${at}`,
@@ -65,4 +69,4 @@ export const ENTITIES = bilingual({
 	agentFor: 'دستیار برای',
 	events: { created: 'ساخته شد', updated: 'ویرایش شد', deleted: 'حذف شد' } as Record<string, string>,
 	notFound: 'این بخش پیدا نشد.'
-}, EN_ENTITIES);
+}, EN_ENTITIES, PT_ENTITIES);

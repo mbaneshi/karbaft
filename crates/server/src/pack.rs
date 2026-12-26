@@ -28,7 +28,8 @@
 //! either way; `{{business_name|text}}` fills with `text` instead when the
 //! value is missing or blank (the fallback is the pack's own text, copied
 //! as it is). A member whose whole value is `{{key?}}` is taken out when
-//! the value is missing, for a field that may not be empty (a map link).
+//! the value is missing, for a field that may not be empty (a map link). A
+//! list item whose `href` is such a member is taken out whole (a footer link).
 //! Any other `{{…}}` is left as it is. A pack without its own
 //! `site` settings is given the site name from a non-blank `business_name`
 //! (#336), so a demo's header carries the business's name.
@@ -292,6 +293,12 @@ pub struct SeedRow {
     pub type_: String,
     pub key: String,
     pub data: Value,
+    /// Only for a new site: the row is added when, before this apply, the pack
+    /// had never seeded this site and no type the pack seeds held a row. A row
+    /// that switches something on (a way to pay or to deliver) is marked so,
+    /// and a later apply never turns it on for a business already at work.
+    #[serde(default)]
+    pub new_site_only: bool,
 }
 
 fn theme_any_version<'de, D: serde::Deserializer<'de>>(d: D) -> Result<ThemeSettings, D::Error> {
@@ -332,7 +339,8 @@ pub fn names() -> Vec<&'static str> {
 pub fn by_name(name: &str) -> Option<Pack> {
     let (_, text) = PACKS.iter().find(|(n, _)| *n == name)?;
     refuse_unread_style(text).expect("built-in pack styles read");
-    Some(serde_json::from_str(text).expect("built-in pack parses"))
+    let text = crate::brand::current().fill(text, "fa");
+    Some(serde_json::from_str(&text).expect("built-in pack parses"))
 }
 
 /// The system actor with a one-off grant of exactly what seeding needs.
@@ -402,16 +410,25 @@ fn module_ids(state: &AppState) -> Vec<String> {
         .unwrap_or_default()
 }
 
-/// Whether `module` is on once the pack is applied. On a fresh site, as the
-/// pack's list says when it has one. On a seeded site the list only adds:
-/// what is on stays on. Without a list, as the site has it. The kernel and
-/// the control room's module are never the pack's to switch.
+/// Whether `module` is sold on this site and not yet unlocked here.
+pub(crate) fn locked(state: &AppState, module: &str) -> bool {
+    let list = state.modules.list();
+    list.as_array().is_some_and(|a| {
+        a.iter()
+            .any(|m| m["id"] == module && m.get("locked").is_some())
+    })
+}
+
+/// Whether the pack counts on `module`. On a fresh site, as the pack's list
+/// says when it has one. On a seeded site the list only adds: what is on
+/// stays on. Without a list, as the site has it, or will once it is unlocked.
+/// The kernel and the control room's module are never the pack's to switch.
 fn will_enable(state: &AppState, pack: &Pack, fresh: bool, module: &str) -> bool {
     match &pack.modules {
         Some(list) if module != KERNEL_MODULE && module != FLEET_MODULE => {
             list.iter().any(|m| m == module) || (!fresh && state.modules.is_enabled(module))
         }
-        _ => state.modules.is_enabled(module),
+        _ => state.modules.is_enabled(module) || locked(state, module),
     }
 }
 
@@ -453,7 +470,9 @@ fn check_modules(state: &AppState, pack: &Pack) -> anyhow::Result<()> {
 /// module. On a fresh site the modules are switched to the list: `<id> on`
 /// or `<id> off`. On a seeded site the dashboard owns the switches: a
 /// listed module that is off is switched on, and a module that is on but
-/// not listed is kept, reported as `<id> on (not in the pack's list)`.
+/// not listed is kept, reported as `<id> on (not in the pack's list)`. On
+/// either, a module the site has not unlocked stays off, and the change
+/// says so.
 async fn apply_modules(
     state: &AppState,
     ctx: &Ctx,
@@ -486,6 +505,13 @@ async fn apply_modules(
             out.push(PackChange::Kept {
                 kind: "module".into(),
                 slug,
+            });
+            continue;
+        }
+        if want && locked(state, &id) {
+            out.push(PackChange::Kept {
+                kind: "module".into(),
+                slug: format!("{id} off (not unlocked: unlock it on the features page)"),
             });
             continue;
         }
@@ -848,6 +874,17 @@ pub struct PackVars {
     /// Working hours in one line, e.g. «شنبه تا چهارشنبه ۹ تا ۱۷».
     pub hours: Option<String>,
     pub tagline: Option<String>,
+    /// Opening hours a program can read (see [`crate::opening`]).
+    pub open: Option<String>,
+    /// A link to the Bale chat (see [`bale_value`]).
+    pub bale: Option<String>,
+    /// When the business is closed besides Fridays, as a sentence.
+    pub holidays: Option<String>,
+    /// `provider_1` … `provider_9`: the names of the pack's providers.
+    pub providers: [Option<String>; 9],
+    /// A medical practice's council registration number. A pack reads it as
+    /// `council_line`, the whole sentence, so nothing shows without it.
+    pub council_number: Option<String>,
 }
 
 /// The keys of a vars file and the longest value each may hold, in
@@ -863,7 +900,44 @@ pub const VAR_KEYS: &[(&str, usize)] = &[
     ("instagram", MAX_VAR_CHARS),
     ("hours", 80),
     ("tagline", MAX_VAR_CHARS),
+    ("council_number", 20),
 ];
+
+/// A Bale chat as a link: an `https://` link, or a name or `@name`, which
+/// is `https://ble.ir/<name>`.
+fn bale_value(v: &str) -> Option<String> {
+    let v = v.trim();
+    if v.starts_with("https://") {
+        return map_value(v);
+    }
+    let name = v.strip_prefix('@').unwrap_or(v);
+    let ok = (3..=32).contains(&name.len())
+        && name.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_');
+    ok.then(|| format!("https://ble.ir/{name}"))
+}
+
+/// The keys only a details file may hold: the control room's form does not
+/// send them yet.
+pub const FILE_KEYS: &[(&str, usize)] = &[
+    ("open", 200),
+    ("bale", 100),
+    ("holidays", 120),
+    ("provider_1", 60),
+    ("provider_2", 60),
+    ("provider_3", 60),
+    ("provider_4", 60),
+    ("provider_5", 60),
+    ("provider_6", 60),
+    ("provider_7", 60),
+    ("provider_8", 60),
+    ("provider_9", 60),
+];
+
+/// `provider_3` as its place, 2.
+fn provider_place(key: &str) -> Option<usize> {
+    let n: usize = key.strip_prefix("provider_")?.parse().ok()?;
+    (1..=9).contains(&n).then(|| n - 1)
+}
 
 /// A phone number as a contact block takes it: Persian and Arabic digits
 /// become Latin ones; then 4 to 20 digits, `+`, `-` or spaces.
@@ -922,7 +996,11 @@ impl PackVars {
             "instagram" => &mut self.instagram,
             "hours" => &mut self.hours,
             "tagline" => &mut self.tagline,
-            _ => return None,
+            "open" => &mut self.open,
+            "bale" => &mut self.bale,
+            "holidays" => &mut self.holidays,
+            "council_number" => &mut self.council_number,
+            _ => &mut self.providers[provider_place(key)?],
         })
     }
 
@@ -950,7 +1028,7 @@ impl PackVars {
             let (key, value) = line
                 .split_once('=')
                 .ok_or_else(|| anyhow!("vars line {n}: not key=value"))?;
-            let Some(&(_, max)) = VAR_KEYS.iter().find(|(k, _)| *k == key) else {
+            let Some(&(_, max)) = VAR_KEYS.iter().chain(FILE_KEYS).find(|(k, _)| *k == key) else {
                 anyhow::bail!("vars line {n}: unknown key {key:?}");
             };
             anyhow::ensure!(
@@ -971,13 +1049,26 @@ impl PackVars {
                     })?,
                     "map_link" => map_value(value)
                         .ok_or_else(|| anyhow!("vars line {n}: {key} takes an https:// link"))?,
+                    "bale" => bale_value(value).ok_or_else(|| {
+                        anyhow!(
+                            "vars line {n}: {key} takes a chat name (@name) or an https:// link"
+                        )
+                    })?,
+                    "open" => {
+                        anyhow::ensure!(
+                            crate::opening::parse(value).is_some(),
+                            "vars line {n}: {key} takes days and hours, such as \
+                             sat-wed 09:00-13:00,16:00-20:00; thu 09:00-12:00"
+                        );
+                        value.to_owned()
+                    }
                     "instagram" => instagram_value(value).ok_or_else(|| {
                         anyhow!("vars line {n}: {key} takes a page name or its instagram.com link")
                     })?,
                     _ => value.to_owned(),
                 }
             };
-            let slot = vars.slot(key).expect("a key of VAR_KEYS");
+            let slot = vars.slot(key).expect("a key of the two lists");
             anyhow::ensure!(slot.is_none(), "vars line {n}: {key} given twice");
             *slot = Some(value);
         }
@@ -1004,13 +1095,30 @@ impl PackVars {
             "address" => self.address.clone(),
             "map_link" => self.map_link.clone(),
             "instagram" => self.instagram.clone(),
-            "hours" => self.hours.clone(),
+            // The sentence on the page follows from `open` unless one is given.
+            "hours" => self
+                .hours
+                .clone()
+                .filter(|v| !v.trim().is_empty())
+                .or_else(|| Some(crate::opening::sentence(&self.spans()?))),
             "tagline" => self.tagline.clone(),
+            "bale" => self.bale.clone(),
+            "holidays" => self.holidays.clone(),
+            "council_number" => self.council_number.clone(),
+            "council_line" => self
+                .council_number
+                .as_deref()
+                .filter(|v| !v.trim().is_empty())
+                .map(|v| format!("شمارهٔ نظام پزشکی: {v}")),
             "phone_tel" => tel(&self.phone),
             "mobile_tel" => tel(&self.mobile),
             _ => return Err(()),
         };
         Ok(value.filter(|v| !v.trim().is_empty()))
+    }
+
+    fn spans(&self) -> Option<Vec<crate::opening::Span>> {
+        crate::opening::parse(self.open.as_deref()?)
     }
 
     /// `key` or `key|fallback`: the value, or the fallback (empty for a bare
@@ -1066,7 +1174,12 @@ impl PackVars {
     fn fill_value(&self, v: &mut Value) {
         match v {
             Value::String(s) if s.contains("{{") => *s = self.fill_str(s),
-            Value::Array(a) => a.iter_mut().for_each(|x| self.fill_value(x)),
+            Value::Array(a) => {
+                // A link with nowhere to go is no link: an item whose
+                // `href` is a missing `{{key?}}` goes as a whole.
+                a.retain(|x| !x["href"].as_str().is_some_and(|s| self.drops(s)));
+                a.iter_mut().for_each(|x| self.fill_value(x));
+            }
             Value::Object(o) => {
                 o.retain(|_, x| !matches!(x, Value::String(s) if self.drops(s)));
                 o.values_mut().for_each(|x| self.fill_value(x));
@@ -1074,6 +1187,170 @@ impl PackVars {
             _ => {}
         }
     }
+}
+
+/// Takes the pack's sample booking hours out, for a customer's site whose
+/// hours nobody gave: a visitor must not book a time the pack made up.
+/// Returns whether it had any.
+pub fn without_sample_hours(pack: &mut Pack) -> bool {
+    let before = pack.seed.len();
+    pack.seed.retain(|row| row.type_ != "availability_rule");
+    pack.seed.len() != before
+}
+
+/// Gives the pack's booking setup the business's own people and hours from
+/// `vars`, and returns a line for each thing the person delivering should
+/// know. Refused, with nothing written, when a name is for a provider the
+/// pack does not have.
+pub fn arrange(pack: &mut Pack, vars: &PackVars) -> anyhow::Result<Vec<String>> {
+    let mut notes = Vec::new();
+    let named = vars
+        .providers
+        .iter()
+        .any(|p| p.as_deref().is_some_and(|name| !name.trim().is_empty()));
+    let spans = vars.spans();
+    let keys: Vec<String> = pack
+        .seed
+        .iter()
+        .filter(|r| r.type_ == "provider")
+        .map(|r| r.key.clone())
+        .collect();
+    if keys.is_empty() {
+        if named || spans.is_some() {
+            notes.push("this pack has no booking: open and provider_N are not used".into());
+        }
+        return Ok(notes);
+    }
+    if named {
+        let past = vars.providers.iter().skip(keys.len()).any(|p| p.is_some());
+        anyhow::ensure!(!past, "the pack has only {} providers", keys.len());
+        let mut left_out = Vec::new();
+        let mut names = vars.providers.iter();
+        for row in pack.seed.iter_mut().filter(|r| r.type_ == "provider") {
+            match names.next().and_then(Option::as_deref).map(str::trim) {
+                Some(name) if !name.is_empty() => row.data["name"] = json!(name),
+                _ => left_out.push(row.key.clone()),
+            }
+        }
+        remove_providers(pack, &left_out, &mut notes);
+    }
+    if let Some(spans) = spans {
+        pack.seed.retain(|r| r.type_ != "availability_rule");
+        let providers: Vec<String> = pack
+            .seed
+            .iter()
+            .filter(|r| r.type_ == "provider")
+            .map(|r| r.key.clone())
+            .collect();
+        for provider in providers {
+            for s in &spans {
+                let day = crate::opening::DAYS[s.day];
+                let (start, end) = (crate::opening::clock(s.start), crate::opening::clock(s.end));
+                pack.seed.push(SeedRow {
+                    type_: "availability_rule".into(),
+                    key: format!("{provider}-{day}-{}", start.replace(':', "")),
+                    data: json!({"provider": format!("@{provider}"), "weekday": day,
+                                 "start": start, "end": end}),
+                    new_site_only: false,
+                });
+            }
+        }
+    }
+    Ok(notes)
+}
+
+/// Takes out these providers with what points at them, and then each service
+/// that nobody left offers, saying which by name.
+fn remove_providers(pack: &mut Pack, gone: &[String], notes: &mut Vec<String>) {
+    let refs: Vec<String> = gone.iter().map(|k| format!("@{k}")).collect();
+    let of_gone = |r: &SeedRow| {
+        r.data["provider"]
+            .as_str()
+            .is_some_and(|p| refs.iter().any(|g| g == p))
+    };
+    let offered = |rows: &[SeedRow]| -> std::collections::BTreeSet<String> {
+        rows.iter()
+            .filter(|r| r.type_ == "provider_service")
+            .filter_map(|r| r.data["service"].as_str().map(str::to_owned))
+            .collect()
+    };
+    let before = offered(&pack.seed);
+    pack.seed
+        .retain(|r| !(r.type_ == "provider" && gone.contains(&r.key)) && !of_gone(r));
+    let after = offered(&pack.seed);
+    pack.seed.retain(|r| {
+        let at = format!("@{}", r.key);
+        let orphan = r.type_ == "service" && before.contains(&at) && !after.contains(&at);
+        if orphan {
+            notes.push(format!(
+                "{}: nobody offers it, left out of booking; a page may still name it",
+                r.data["name"].as_str().unwrap_or(&r.key)
+            ));
+        }
+        !orphan
+    });
+}
+
+/// A line for each string of the site that still says it is a sample, with
+/// where it is, for the person who delivers the site.
+pub async fn sample_strings(state: &AppState) -> anyhow::Result<Vec<String>> {
+    fn walk(v: &Value, at: &str, out: &mut Vec<String>) {
+        match v {
+            // A long text is shown by the lines that hold the mark.
+            Value::String(s) => out.extend(
+                s.lines()
+                    .filter(|line| crate::sample_text::is_sample_text(line))
+                    .map(|line| format!("  {at}: {}", line.trim())),
+            ),
+            Value::Array(a) => a.iter().for_each(|x| walk(x, at, out)),
+            Value::Object(o) => o.values().for_each(|x| walk(x, at, out)),
+            _ => {}
+        }
+    }
+    let mut out = Vec::new();
+    for (table, what) in [
+        ("site_page", "page"),
+        ("site_post", "post"),
+        ("appointments_location", "location"),
+        ("appointments_provider", "provider"),
+        ("appointments_service", "service"),
+        ("shop_shop_category", "category"),
+        ("shop_shop_product", "product"),
+    ] {
+        let there: bool = sqlx::query_scalar(
+            "SELECT EXISTS (SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?)",
+        )
+        .bind(table)
+        .fetch_one(&state.pool)
+        .await?;
+        if !there {
+            continue;
+        }
+        let rows: Vec<String> =
+            sqlx::query_scalar(sqlx::AssertSqlSafe(format!("SELECT data FROM {table}")))
+                .fetch_all(&state.pool)
+                .await?;
+        for row in rows {
+            let data: Value = serde_json::from_str(&row)?;
+            let name = ["slug", "name", "title"]
+                .iter()
+                .find_map(|k| data[*k].as_str())
+                .unwrap_or("");
+            walk(&data, &format!("{what} {name}"), &mut out);
+        }
+    }
+    let groups: Vec<(String, String)> =
+        sqlx::query_as(r#"SELECT "group", value FROM settings ORDER BY "group""#)
+            .fetch_all(&state.pool)
+            .await?;
+    for (group, value) in groups {
+        walk(
+            &serde_json::from_str(&value)?,
+            &format!("settings {group}"),
+            &mut out,
+        );
+    }
+    Ok(out)
 }
 
 /// The pack with every string filled from `vars` (see the module notes).
@@ -1457,6 +1734,8 @@ pub async fn apply(
     let mut ids: BTreeMap<String, String> = BTreeMap::new();
     // Keys whose row the owner deleted: not re-made, nor what refers to them.
     let mut gone: BTreeSet<String> = BTreeSet::new();
+    // Asked before the first row is made.
+    let new_site = pack.seed.iter().any(|r| r.new_site_only) && is_new_site(state, pack).await?;
     for row in &pack.seed {
         let def = state
             .modules
@@ -1467,6 +1746,15 @@ pub async fn apply(
             kind: "seed".into(),
             slug: slug.clone(),
         };
+        // Added by a later apply, once the module is unlocked.
+        if locked(state, &def.module) {
+            gone.insert(row.key.clone());
+            out.push(PackChange::Kept {
+                kind: "seed".into(),
+                slug: format!("{slug} (not added: {} is not unlocked)", def.module),
+            });
+            continue;
+        }
         if seed_keys_in(&row.data).iter().any(|k| gone.contains(*k)) {
             gone.insert(row.key.clone());
             out.push(kept);
@@ -1478,6 +1766,10 @@ pub async fn apply(
             } else {
                 gone.insert(row.key.clone());
             }
+            out.push(kept);
+            continue;
+        }
+        if row.new_site_only && !new_site {
             out.push(kept);
             continue;
         }
@@ -1521,6 +1813,43 @@ pub async fn apply(
     }
     crate::pack_demo::apply_imports(state, pack, dry_run, &mut out).await?;
     Ok(out)
+}
+
+/// Whether this pack has never seeded the site and none of the types it seeds
+/// holds a row.
+async fn is_new_site(state: &AppState, pack: &Pack) -> anyhow::Result<bool> {
+    let seeded: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM pack_seed WHERE pack_id = ?")
+        .bind(&pack.id)
+        .fetch_one(&state.pool)
+        .await?;
+    if seeded > 0 {
+        return Ok(false);
+    }
+    let tables: BTreeSet<String> = pack
+        .seed
+        .iter()
+        .filter_map(|r| state.modules.entity(&r.type_))
+        .map(|def| def.table.clone())
+        .collect();
+    for table in tables {
+        // `table` comes from the module registry, never from the pack.
+        let sql = format!("SELECT COUNT(*) FROM {table}");
+        // A module the pack is only about to switch on has no rows yet.
+        let exists: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM sqlite_master WHERE name = ?")
+            .bind(&table)
+            .fetch_one(&state.pool)
+            .await?;
+        if exists == 0 {
+            continue;
+        }
+        let n: i64 = sqlx::query_scalar(sqlx::AssertSqlSafe(sql))
+            .fetch_one(&state.pool)
+            .await?;
+        if n > 0 {
+            return Ok(false);
+        }
+    }
+    Ok(true)
 }
 
 /// The `@key` names a seed row's data refers to.
@@ -1723,6 +2052,7 @@ pub fn from_path(path: &Path) -> anyhow::Result<Pack> {
     let text =
         std::fs::read_to_string(&file).with_context(|| format!("reading {}", file.display()))?;
     refuse_unread_style(&text).with_context(|| format!("checking {}", file.display()))?;
+    let text = crate::brand::current().fill(&text, "fa");
     let mut pack: Pack =
         serde_json::from_str(&text).with_context(|| format!("parsing {}", file.display()))?;
     pack.dir = file.parent().map(Path::to_path_buf);

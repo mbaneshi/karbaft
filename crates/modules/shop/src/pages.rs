@@ -25,8 +25,9 @@
 use crate::attributes::fold;
 use crate::catalogue::{CatalogueInput, MAX_QUERY_CHARS, Sort, load_catalogue, load_product};
 use karb_core::sdk::{
-    ModuleBuilder, PageError, PageFuture, PageInput, PublicPage, Read, SitemapEntry, SitemapFuture,
-    Value, json, sqlx,
+    Currency, ModuleBuilder, Money, PageError, PageFuture, PageInput, PublicPage, Read,
+    SitemapEntry, SitemapFuture, SqliteConnection, Value, anyhow, currency_in, json, parse_major,
+    sqlx,
 };
 
 /// The shop pages' fixed wording, `[fa, ar, en]` (ADR 0028, slice 4).
@@ -41,6 +42,30 @@ const WORDING: &[(&str, [&str; 3])] = &[
             "هنوز کالایی اینجا نیست.",
             "لا توجد منتجات هنا بعد.",
             "No products here yet.",
+        ],
+    ),
+    (
+        "shop.none_preview",
+        [
+            "هنوز محصولی منتشر نشده است؛ بازدیدکننده این بخش را نمی‌بیند.",
+            "لم يُنشر أي منتج بعد؛ لا يرى الزائر هذا القسم.",
+            "Nothing is published yet, so visitors do not see this section.",
+        ],
+    ),
+    (
+        "shop.none_in_category",
+        [
+            "در این دسته هنوز محصولی منتشر نشده است؛ بازدیدکننده این بخش را نمی‌بیند.",
+            "لم يُنشر أي منتج في هذه الفئة بعد؛ لا يرى الزائر هذا القسم.",
+            "Nothing in this category is published yet, so visitors do not see this section.",
+        ],
+    ),
+    (
+        "shop.empty",
+        [
+            "فهرست ما هنوز اینجا قرار نگرفته است.",
+            "قائمتنا ليست هنا بعد.",
+            "Our list is not here yet.",
         ],
     ),
     ("shop.call", ["تماس بگیرید", "اتصل بنا", "Contact us"]),
@@ -233,6 +258,18 @@ fn query_string(pairs: &[(&str, String)]) -> String {
     out
 }
 
+/// Whether any product is on sale: published, in no hidden category.
+pub async fn on_sale(conn: &mut SqliteConnection) -> anyhow::Result<bool> {
+    Ok(sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM shop_shop_product p
+         LEFT JOIN shop_shop_category c ON c.id = json_extract(p.data, '$.category')
+         WHERE json_extract(p.data, '$.published') = 1
+           AND COALESCE(json_extract(c.data, '$.published'), 1) = 1)",
+    )
+    .fetch_one(conn)
+    .await?)
+}
+
 /// [`load_catalogue`] for the address's filters (see the module text), plus
 /// what the page draws around the list: `current`, the chosen category
 /// (`{slug, name}`); `filter`, what was asked as the form shows it again
@@ -243,8 +280,15 @@ pub fn catalogue_page(read: &mut Read, input: PageInput) -> PageFuture<'_> {
     Box::pin(async move {
         let q = query(&input, "q").map(|q| q.chars().take(MAX_QUERY_CHARS).collect::<String>());
         let sort = query(&input, "sort").and_then(|name| Sort::parse(&name));
-        let min = query(&input, "min").and_then(|v| toman_to_rial(&v));
-        let max = query(&input, "max").and_then(|v| toman_to_rial(&v));
+        // A visitor types toman on a rial site and major units (euros) on any
+        // other; the catalogue compares the stored minor units.
+        let currency = currency_in(read.conn()).await.map_err(PageError::Failed)?;
+        let typed = |v: String| match currency {
+            Currency::IRR => toman_to_rial(&v),
+            other => parse_major(&v, other),
+        };
+        let min = query(&input, "min").and_then(typed);
+        let max = query(&input, "max").and_then(typed);
         let stock = query(&input, "stock").is_some_and(|v| v == "1");
         let wanted = CatalogueInput {
             category: query(&input, "category"),
@@ -264,6 +308,9 @@ pub fn catalogue_page(read: &mut Read, input: PageInput) -> PageFuture<'_> {
             .find(|c| wanted.category.as_deref() == c["slug"].as_str())
             .cloned();
         data["current"] = current.unwrap_or(Value::Null);
+        // Whether a visitor could see anything at all, whatever was asked.
+        let any = on_sale(read.conn()).await.map_err(PageError::Failed)?;
+        data["any"] = json!(any);
 
         // What was asked, as the next page's address carries it on.
         let mut pairs: Vec<(&str, String)> = vec![];
@@ -289,11 +336,16 @@ pub fn catalogue_page(read: &mut Read, input: PageInput) -> PageFuture<'_> {
         data["filter"] = json!({
             "q": q.unwrap_or_default(),
             "sort": sort.unwrap_or_default().as_str(),
-            "min": min.map(|rial| rial / 10),
-            "max": max.map(|rial| rial / 10),
+            "min": min.map(|n| shown(n, currency)),
+            "max": max.map(|n| shown(n, currency)),
             "stock": stock,
         });
         data["sorts"] = json!(Sort::ALL.map(Sort::as_str));
+        data["ordering"] = json!(
+            crate::cart::ordering(read.conn())
+                .await
+                .map_err(PageError::Failed)?
+        );
         data["more"] = match data["next"].as_str() {
             Some(next) => {
                 pairs.push(("after", next.to_owned()));
@@ -319,14 +371,30 @@ pub fn product_page(read: &mut Read, input: PageInput) -> PageFuture<'_> {
         .await
         .map_err(failed)?;
         data["id"] = json!(id);
-        data["ld"] = json_ld(&data);
+        data["ordering"] = json!(
+            crate::cart::ordering(read.conn())
+                .await
+                .map_err(PageError::Failed)?
+        );
+        let currency = currency_in(read.conn()).await.map_err(PageError::Failed)?;
+        data["ld"] = json_ld(&data, currency);
         Ok(data)
     })
 }
 
-/// schema.org `Product`: price in whole rials (IRR); a price of 0 means
-/// "call us", so the offer then carries no price.
-fn json_ld(p: &Value) -> Value {
+/// What a filter field shows again: toman on a rial site, major units elsewhere.
+fn shown(minor: i64, currency: Currency) -> Value {
+    match currency {
+        Currency::IRR => json!(minor / 10),
+        other => json!(Money::new(minor, other).major_decimal()),
+    }
+}
+
+/// schema.org `Product`: on a rial site the price in whole rials (IRR); on any
+/// other the site's currency code and the price in major units as text
+/// (`"19.99"`, never cents). A price of 0 means "call us", so the offer then
+/// carries no price.
+fn json_ld(p: &Value, currency: Currency) -> Value {
     let photos = p["photos"].as_array().into_iter().flatten();
     let images: Vec<String> = photos
         .filter_map(|ph| ph["image"].as_str())
@@ -339,11 +407,14 @@ fn json_ld(p: &Value) -> Value {
     };
     let mut offer = json!({
         "@type": "Offer",
-        "priceCurrency": "IRR",
+        "priceCurrency": currency.code(),
         "availability": format!("https://schema.org/{stock}"),
     });
-    if p["price_rial"].as_i64().is_some_and(|r| r > 0) {
-        offer["price"] = p["price_rial"].clone();
+    if let Some(minor) = p["price_rial"].as_i64().filter(|r| *r > 0) {
+        offer["price"] = match currency {
+            Currency::IRR => p["price_rial"].clone(),
+            other => json!(Money::new(minor, other).major_decimal()),
+        };
     }
     json!({
         "@context": "https://schema.org",
@@ -364,9 +435,9 @@ pub fn addresses(read: &mut Read) -> SitemapFuture<'_> {
     Box::pin(async move {
         let rows: Vec<(String, String)> = sqlx::query_as(
             "SELECT json_extract(p.data, '$.slug'), p.updated_at FROM shop_shop_product p
-             JOIN shop_shop_category c ON c.id = json_extract(p.data, '$.category')
+             LEFT JOIN shop_shop_category c ON c.id = json_extract(p.data, '$.category')
              WHERE json_extract(p.data, '$.published') = 1
-               AND json_extract(c.data, '$.published') = 1
+               AND COALESCE(json_extract(c.data, '$.published'), 1) = 1
              ORDER BY p.updated_at DESC, json_extract(p.data, '$.slug')",
         )
         .fetch_all(read.conn())
@@ -424,6 +495,8 @@ mod tests {
         );
     }
 
+    /// The wording of step 1 (the catalogue and the request form). The cart
+    /// and order have their own table (`order_pages`).
     #[test]
     fn the_wording_says_request_never_cart_or_order() {
         for (key, texts) in WORDING {
@@ -435,11 +508,12 @@ mod tests {
         assert_eq!(fa("shop.request"), "درخواست خرید");
     }
 
+    /// The cards and the section an owner puts on a page still speak of no
+    /// buying. The catalogue and product pages left this list with step 2:
+    /// where a store takes orders they offer the cart (`order_pages`).
     #[test]
     fn the_templates_say_neither() {
         for (name, source) in [
-            ("catalogue", include_str!("../templates/catalogue.html")),
-            ("product", include_str!("../templates/product.html")),
             (
                 "products_block",
                 include_str!("../templates/products_block.html"),

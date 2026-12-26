@@ -94,10 +94,10 @@ pub struct ChromeSettings {
     #[serde(default)]
     #[schemars(regex(pattern = ENAMAD_CODE), extend("x-label" = "کد نماد اعتماد"))]
     pub footer_enamad_code: Option<String>,
-    /// The developer credit (a link to mbaneshi.ir) is shown unless the
+    /// The developer credit the brand names is shown unless the
     /// owner hides it.
     #[serde(default)]
-    #[schemars(extend("x-label" = "پنهان کردن نام طراح و توسعه‌دهنده (mbaneshi.ir)"))]
+    #[schemars(extend("x-label" = "پنهان کردن نام طراح و توسعه‌دهنده"))]
     pub footer_credit_hidden: bool,
 }
 

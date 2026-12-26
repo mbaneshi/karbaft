@@ -1039,6 +1039,11 @@ async fn a_stored_action_that_is_not_intake_is_never_run() {
         json!([block("f", "form", json!({"target": "lead"}))]),
     )
     .await;
+    // The follow-up of that lead is booked now; else the site's own scan books
+    // it within ten seconds, on a slow machine between the two counts below.
+    let job = karb_core::ctx::Ctx::system(karb_core::auth::Actor::job(&["subscription:system"]));
+    let scan = s.state.commands.run(&job, "subscription.scan", json!({}));
+    scan.await.unwrap();
     let mut ip = 10;
     for command in [
         "lead.delete",

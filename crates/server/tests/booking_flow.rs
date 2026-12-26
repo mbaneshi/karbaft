@@ -972,6 +972,12 @@ mod cancel_link {
     async fn inside_the_window_the_page_shows_no_button() {
         let mut t = setup(Setup::default()).await;
         let path = booked_link(&t).await;
+        // A number typed on a Persian keyboard.
+        sqlx::query("UPDATE appointments_location SET data = json_set(data, '$.phone', ?)")
+            .bind("۰۷۱-۳۲۲۲ ۲۲۲۲")
+            .execute(&t.state.pool)
+            .await
+            .unwrap();
         // Tuesday 11:00 Tehran: 22 hours before, inside the 24-hour window.
         advance(&mut t, 3 * 24 * 60 - 30);
         let (s, _, html) = get(&t, &path).await;
@@ -979,6 +985,9 @@ mod cancel_link {
         let main = main_of(&html);
         assert!(!main.contains(r#"<form method="post""#), "{main}");
         assert!(main.contains("تماس بگیرید"), "{main}");
+        // Dialled in Latin digits, read as typed.
+        assert!(main.contains(r#"href="tel:07132222222""#), "{main}");
+        assert!(main.contains(">۰۷۱-۳۲۲۲ ۲۲۲۲</bdi>"), "{main}");
         let (_, _, _) = post(&t, &path, &[]).await;
         assert_eq!(booking_rows(&t).await[0]["status"], "booked");
     }

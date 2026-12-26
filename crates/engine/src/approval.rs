@@ -154,7 +154,8 @@ impl ApproveGuard for EngineGuard {
                     (SELECT w.owner_sub FROM engine_workflow w
                      WHERE w.name = r.workflow AND w.enabled = 1
                        AND w.owner_sub = r.owner_sub
-                       AND EXISTS (SELECT 1 FROM users u WHERE u.id = r.owner_sub))
+                       AND EXISTS (SELECT 1 FROM users u
+                                   WHERE u.id = r.owner_sub AND u.active = 1))
              FROM engine_run r WHERE r.id = ?",
         )
         .bind(run_id)

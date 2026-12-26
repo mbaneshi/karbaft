@@ -1,5 +1,5 @@
 /** A plain-language lesson for the site's owner (#202). The shape is fixed by the owner-lessons spec. */
-export type LessonId = 'website' | 'domain' | 'payment' | 'sms' | 'ai' | 'ladder' | 'bands' | 'blocks' | 'history' | 'moduleBlocks';
+export type LessonId = 'website' | 'domain' | 'payment' | 'sms' | 'ai' | 'ladder' | 'bands' | 'blocks' | 'history' | 'moduleBlocks' | 'price' | 'hours' | 'photo' | 'closeDay';
 
 export interface LessonMedia {
 	/** A bare file name (e.g. `domain.webp`) of a file under `src/lib/lessons/media/`. */
@@ -25,7 +25,7 @@ export interface Lesson {
 	steps: string[];
 	/** What the owner does. */
 	yours: string[];
-	/** What Karbaft does. */
+	/** What we do. */
 	ours: string[];
 	/** 2 to 4 words, each with one plain line. */
 	words: { term: string; meaning: string }[];

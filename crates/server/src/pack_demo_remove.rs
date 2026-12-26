@@ -214,6 +214,28 @@ async fn referrers(state: &AppState, (type_, id): &Row) -> anyhow::Result<Vec<Ro
     Ok(out)
 }
 
+/// The module table whose rows hold this row ([`Entity::HELD_BY`]): its
+/// delete would be refused, so a dry run says so too.
+///
+/// [`Entity::HELD_BY`]: karb_core::entity::Entity::HELD_BY
+async fn holder(state: &AppState, (type_, id): &Row) -> anyhow::Result<Option<&'static str>> {
+    let Some(def) = state.modules.entity(type_) else {
+        return Ok(None);
+    };
+    for &(table, column) in def.held_by() {
+        // Table and column come from the module registry.
+        let sql = format!("SELECT COUNT(*) FROM {table} WHERE {column} = ?");
+        let n: i64 = sqlx::query_scalar(sqlx::AssertSqlSafe(sql))
+            .bind(id)
+            .fetch_one(&state.pool)
+            .await?;
+        if n > 0 {
+            return Ok(Some(table));
+        }
+    }
+    Ok(None)
+}
+
 /// Removes what the demo data made (see the module notes). `pack` is the one
 /// applied with `--demo`; without it only the sample people can be told.
 pub async fn run(
@@ -434,9 +456,14 @@ pub async fn run(
                     format!("the delete is refused: module {module} is off"),
                 );
             }
-            None => {
-                removable.insert(row, version);
-            }
+            None => match holder(state, &row).await? {
+                Some(table) => {
+                    kept.insert(row, format!("{table} holds it"));
+                }
+                None => {
+                    removable.insert(row, version);
+                }
+            },
             Some(why) => {
                 if why == NOT_OURS {
                     persons.insert(row.clone());

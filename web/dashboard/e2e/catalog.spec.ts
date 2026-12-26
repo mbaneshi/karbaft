@@ -56,6 +56,7 @@ const ENTRIES = [
 	'sparkline',
 	'stacked-bar-chart',
 	'stat-card',
+	'stepper',
 	'tabs',
 	'text-field',
 	'toaster',

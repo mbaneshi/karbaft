@@ -6,11 +6,13 @@ pub mod languages;
 pub mod layout;
 pub mod site;
 
-use crate::command::FieldErrors;
+use crate::command::{CommandError, FieldErrors};
 use crate::ctx::Ctx;
 use crate::eventlog::{self, NewEvent};
 use crate::events::{Bus, Event};
+use crate::money::Currency;
 use crate::text::Lang;
+use crate::types::phone::{Country, local_mobile};
 use crate::validate::{keyword_code, normalize_strings};
 use anyhow::anyhow;
 use schemars::JsonSchema;
@@ -42,6 +44,12 @@ pub trait SettingsGroup:
     /// default). Errors are keyed by JSON pointer like schema errors.
     fn check(&self) -> Result<(), FieldErrors> {
         Ok(())
+    }
+
+    /// [`SettingsGroup::check`] under the site's country: only a group that
+    /// holds a phone number reads it.
+    fn check_in(&self, _country: Country) -> Result<(), FieldErrors> {
+        self.check()
     }
 }
 
@@ -85,13 +93,15 @@ struct Entry {
     default: Value,
     audit_values: &'static [&'static str],
     listed: bool,
-    typed_check: fn(&Value) -> Result<(), FieldErrors>,
+    typed_check: fn(&Value, Country) -> Result<(), FieldErrors>,
     upgrade: fn(Value) -> Value,
 }
 
 #[derive(Default)]
 pub struct Registry {
     entries: Vec<Entry>,
+    /// The config's `country`, for the groups that check a phone number.
+    pub country: Country,
 }
 
 impl Registry {
@@ -111,8 +121,8 @@ impl Registry {
             default,
             audit_values: G::AUDIT_VALUES,
             listed: G::LISTED,
-            typed_check: |v| match serde_json::from_value::<G>(v.clone()) {
-                Ok(g) => g.check(),
+            typed_check: |v, c| match serde_json::from_value::<G>(v.clone()) {
+                Ok(g) => g.check_in(c),
                 Err(e) => Err(FieldErrors::root("invalid", e.to_string())),
             },
             upgrade: G::upgrade,
@@ -172,6 +182,196 @@ pub async fn foreign_phones_in(conn: &mut SqliteConnection) -> anyhow::Result<bo
         .and_then(|v| serde_json::from_str::<Value>(&v).ok())
         .and_then(|v| v.get("enabled")?.as_array().map(|a| !a.is_empty()))
         .unwrap_or(false))
+}
+
+/// The config's `country`, copied into the database at start so that
+/// commands and modules can read it. The config owns it: no row means Iran.
+/// Not a settings group: nobody edits it on a screen.
+pub async fn store_country(pool: &SqlitePool, country: Country, sms: bool) -> anyhow::Result<()> {
+    if country == Country::Ir {
+        sqlx::query(r#"DELETE FROM settings WHERE "group" = 'country'"#)
+            .execute(pool)
+            .await?;
+        return Ok(());
+    }
+    sqlx::query(
+        r#"INSERT INTO settings ("group", value, version) VALUES ('country', ?, 1)
+           ON CONFLICT("group") DO UPDATE SET value = excluded.value"#,
+    )
+    .bind(serde_json::json!({"code": "PT", "sms": sms}).to_string())
+    .execute(pool)
+    .await?;
+    Ok(())
+}
+
+async fn country_row(conn: &mut SqliteConnection) -> anyhow::Result<Option<Value>> {
+    let row: Option<String> =
+        sqlx::query_scalar(r#"SELECT value FROM settings WHERE "group" = 'country'"#)
+            .fetch_optional(&mut *conn)
+            .await?;
+    Ok(row.and_then(|v| serde_json::from_str(&v).ok()))
+}
+
+pub async fn country_in(conn: &mut SqliteConnection) -> anyhow::Result<Country> {
+    Ok(match country_row(conn).await? {
+        Some(v) if v["code"] == "PT" => Country::Pt,
+        _ => Country::Ir,
+    })
+}
+
+/// The config's `timezone`, copied into the database at start like the
+/// country. No row means Tehran, the config's own default.
+pub async fn store_zone(pool: &SqlitePool, zone: chrono_tz::Tz) -> anyhow::Result<()> {
+    if zone == chrono_tz::Asia::Tehran {
+        sqlx::query(r#"DELETE FROM settings WHERE "group" = 'timezone'"#)
+            .execute(pool)
+            .await?;
+        return Ok(());
+    }
+    sqlx::query(
+        r#"INSERT INTO settings ("group", value, version) VALUES ('timezone', ?, 1)
+           ON CONFLICT("group") DO UPDATE SET value = excluded.value"#,
+    )
+    .bind(serde_json::json!({"name": zone.name()}).to_string())
+    .execute(pool)
+    .await?;
+    Ok(())
+}
+
+/// The site's time zone: what a record that names none of its own is read in.
+pub async fn zone_in(conn: &mut SqliteConnection) -> anyhow::Result<chrono_tz::Tz> {
+    let row: Option<String> = sqlx::query_scalar(
+        r#"SELECT json_extract(value, '$.name') FROM settings WHERE "group" = 'timezone'"#,
+    )
+    .fetch_optional(&mut *conn)
+    .await?;
+    Ok(row
+        .and_then(|z| z.parse().ok())
+        .unwrap_or(chrono_tz::Asia::Tehran))
+}
+
+/// What [`store_currency`] did, for the caller to log.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CurrencyNote {
+    /// Nothing to write or to say: the key agrees with the stored currency, or
+    /// there is no key and the site is rial.
+    Unchanged,
+    /// The row was written, once, when the site was made (or, for a site from
+    /// before the row existed, as rial).
+    Written(Currency),
+    /// The stored currency won over the config: `wanted` is the config's key
+    /// (`None`: the key is missing on a site that is not rial). The site runs
+    /// on `stored`; the caller reports it loudly.
+    KeptStored {
+        stored: Currency,
+        wanted: Option<Currency>,
+    },
+}
+
+async fn stored_currency(conn: &mut SqliteConnection) -> anyhow::Result<Option<Currency>> {
+    let row: Option<String> =
+        sqlx::query_scalar(r#"SELECT value FROM settings WHERE "group" = 'currency'"#)
+            .fetch_optional(&mut *conn)
+            .await?;
+    Ok(row
+        .and_then(|v| serde_json::from_str::<Value>(&v).ok())
+        .and_then(|v| v["code"].as_str()?.parse().ok()))
+}
+
+/// The site's currency: the stored one, rial while there is no row.
+pub async fn currency_in(conn: &mut SqliteConnection) -> anyhow::Result<Currency> {
+    Ok(stored_currency(conn).await?.unwrap_or(Currency::IRR))
+}
+
+/// The operator's own billing (the wallet, plans, module purchases) and the
+/// building ledger count whole rials only (ADR 0609): on a site whose
+/// currency is not rial they are closed, not converted. The currency rule
+/// answers before any provider is asked.
+pub async fn ensure_rial(conn: &mut SqliteConnection) -> Result<(), CommandError> {
+    if currency_in(conn).await? == Currency::IRR {
+        return Ok(());
+    }
+    Err(CommandError::Invalid(FieldErrors::root(
+        "currency_closed",
+        "this is open only on a site that counts in rial: the wallet, plans, \
+         module purchases and building charges are closed on any other currency"
+            .to_owned(),
+    )))
+}
+
+/// [`ensure_rial`] on a pool.
+pub async fn ensure_rial_site(pool: &SqlitePool) -> Result<(), CommandError> {
+    let mut conn = pool
+        .acquire()
+        .await
+        .map_err(|e| CommandError::Other(e.into()))?;
+    ensure_rial(&mut conn).await
+}
+
+/// A database nobody has used: no event, no user.
+async fn database_is_new(conn: &mut SqliteConnection) -> anyhow::Result<bool> {
+    let used: i64 =
+        sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM event_log) OR EXISTS(SELECT 1 FROM users)")
+            .fetch_one(&mut *conn)
+            .await?;
+    Ok(used == 0)
+}
+
+/// The site's currency is fixed when the site is made: the first command that
+/// runs with a config on a new database writes the row, rial included. After
+/// that the stored row always wins; a missing key or a different key changes
+/// nothing, and the row is never deleted. A database that is not new and has
+/// no row (a site from before this row) gets rial. A wrong currency on a fresh
+/// site is put right by making the site again. Not a settings group.
+pub async fn store_currency(
+    pool: &SqlitePool,
+    wanted: Option<Currency>,
+) -> anyhow::Result<CurrencyNote> {
+    let mut conn = pool.acquire().await?;
+    if let Some(stored) = stored_currency(&mut conn).await? {
+        return Ok(match wanted {
+            Some(w) if w != stored => CurrencyNote::KeptStored {
+                stored,
+                wanted: Some(w),
+            },
+            None if stored != Currency::IRR => CurrencyNote::KeptStored {
+                stored,
+                wanted: None,
+            },
+            _ => CurrencyNote::Unchanged,
+        });
+    }
+    let value = if database_is_new(&mut conn).await? {
+        wanted.unwrap_or(Currency::IRR)
+    } else {
+        Currency::IRR
+    };
+    sqlx::query(
+        r#"INSERT INTO settings ("group", value, version) VALUES ('currency', ?, 1)
+           ON CONFLICT("group") DO NOTHING"#,
+    )
+    .bind(json!({"code": value.code()}).to_string())
+    .execute(&mut *conn)
+    .await?;
+    Ok(match wanted {
+        Some(w) if w != value => CurrencyNote::KeptStored {
+            stored: value,
+            wanted: Some(w),
+        },
+        _ => CurrencyNote::Written(value),
+    })
+}
+
+/// [`local_mobile`] under the site's country.
+pub async fn mobile_in(conn: &mut SqliteConnection, s: &str) -> anyhow::Result<Option<String>> {
+    Ok(local_mobile(s, country_in(conn).await?))
+}
+
+/// Whether a confirmation or reminder is worth queueing. An Iranian site
+/// queues with or without a provider, as it always has; elsewhere a site
+/// without one queues nothing.
+pub async fn messages_go_out(conn: &mut SqliteConnection) -> anyhow::Result<bool> {
+    Ok(country_row(conn).await?.is_none_or(|v| v["sms"] == true))
 }
 
 #[derive(Clone)]
@@ -523,7 +723,7 @@ impl SettingsStore {
             );
         }
         if errors.is_empty()
-            && let Err(e) = (entry.typed_check)(&value)
+            && let Err(e) = (entry.typed_check)(&value, self.registry.country)
         {
             errors = e;
         }

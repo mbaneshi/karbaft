@@ -230,7 +230,7 @@ pub(crate) fn server_error(state: &AppState, what: &str, e: &dyn std::fmt::Displ
     tracing::error!(error = %e, "{what} failed");
     (
         StatusCode::INTERNAL_SERVER_ERROR,
-        Html(state.renderer.render_error()),
+        Html(state.renderer.render_error_in(state.live.base().as_str())),
     )
         .into_response()
 }
@@ -303,10 +303,26 @@ pub(crate) async fn base_ctx_in(
         language::has_translated_post(state, pl.lang).await
     };
     let blog_href = format!("{}/blog", pl.prefix);
-    let chrome = match &pl.chrome {
+    let mut chrome = match &pl.chrome {
         Some(c) => c.clone(),
         None => chrome(state).await,
     };
+    // No menu leads to a page that is not open yet.
+    let closed = crate::readiness::closed_addresses(state).await;
+    let leads = |href: &str| crate::readiness::leads_to(&closed, &pl.prefix, href);
+    chrome.menu.retain(|m| !leads(&m.href));
+    chrome.footer_links.retain(|m| !leads(&m.href));
+    if chrome.header_cta_href.as_deref().is_some_and(leads) {
+        chrome.header_cta_label = None;
+        chrome.header_cta_href = None;
+    }
+    let nav_pages: Vec<Value> = nav_pages
+        .into_iter()
+        .filter(|p| {
+            let slug = p.get_attr("slug").ok();
+            !slug.is_some_and(|s| leads(&format!("/{s}")))
+        })
+        .collect();
     let site_info = match (site_draft, &pl.site) {
         (Some(s), _) | (None, Some(s)) => Value::from(Serde(s)),
         (None, None) => Value::from(Serde(&*state.live.site())),
@@ -321,7 +337,24 @@ pub(crate) async fn base_ctx_in(
         .iter()
         .map(|(l, u)| context! { lang => *l, url => u })
         .collect();
+    // What the chrome says of the store (`karb_modules::store_front`).
+    let (on_sale, takes_orders) = if state.modules.is_enabled("shop") {
+        karb_modules::store_front(&state.read_pool).await
+    } else {
+        (false, false)
+    };
+    // The site's currency, for prices on its pages (`|toman` reads it).
+    let currency = match state.read_pool.acquire().await {
+        Ok(mut conn) => karb_core::settings::currency_in(&mut conn)
+            .await
+            .unwrap_or(karb_core::money::Currency::IRR),
+        Err(_) => karb_core::money::Currency::IRR,
+    };
     let site_info = context! {
+        currency => currency.code(),
+        cart => takes_orders,
+        // The site's own address, for one that is to be copied elsewhere.
+        origin => state.config.base_url.as_str().trim_end_matches('/'),
         lang => pl.lang.as_str(), dir => pl.dir, alternates => alternates,
         home => if pl.prefix.is_empty() { "/" } else { pl.prefix.as_str() },
         privacy_page => privacy_page,
@@ -356,6 +389,7 @@ pub(crate) async fn base_ctx_in(
         &site_info,
         &nav_pages,
         (has_posts, &blog_href),
+        on_sale.then(|| format!("{}/products", pl.prefix)),
         pl.lang,
     );
     let bar = phone.bar(&pl.prefix, pl.lang);
@@ -430,12 +464,14 @@ async fn chrome(state: &AppState) -> ChromeSettings {
 }
 
 /// The menu the header shows: the owner's items, or the automatic one
-/// (published pages, then the blog once it has a published post: a link to
-/// an empty blog only makes a new site look unfinished).
+/// (published pages, then the store once a product is on sale and the blog
+/// once it has a published post: a link to an empty list only makes a new
+/// site look unfinished).
 fn menu_items(
     chrome: &ChromeSettings,
     nav_pages: &[Value],
     blog: (bool, &str),
+    store: Option<String>,
     lang: karb_core::text::Lang,
 ) -> Vec<Value> {
     let (has_posts, blog_href) = blog;
@@ -456,6 +492,9 @@ fn menu_items(
                 .unwrap_or_default();
             context! { label => p.get_attr("title").ok(), href => format!("/{slug}") }
         })
+        .chain(store.map(
+            |href| context! { label => crate::wording::t(lang, "nav_products"), href => href },
+        ))
         .chain(
             has_posts
                 .then(|| context! { label => crate::wording::t(lang, "blog"), href => blog_href }),
@@ -488,6 +527,7 @@ fn render_slot(state: &AppState, slot: &Node, extra: Value) -> Option<Value> {
 }
 
 /// The header and footer slots as HTML (`site.header`, `site.footer`).
+#[allow(clippy::too_many_arguments)]
 fn render_chrome(
     state: &AppState,
     (fold, stay): (bool, bool),
@@ -495,9 +535,10 @@ fn render_chrome(
     site: &Value,
     nav_pages: &[Value],
     blog: (bool, &str),
+    store: Option<String>,
     lang: karb_core::text::Lang,
 ) -> (Option<Value>, Option<Value>) {
-    let menu = menu_items(chrome, nav_pages, blog, lang);
+    let menu = menu_items(chrome, nav_pages, blog, store, lang);
     // The footer repeats the menu; the owner's footer links follow, minus
     // any the menu already has.
     let in_menu: Vec<String> = menu
@@ -623,6 +664,46 @@ async fn privacy_published(state: &AppState) -> bool {
     .unwrap_or(false)
 }
 
+/// The business's own way to be reached, from its published pages: the
+/// first phone in a contact block, else the contact page.
+pub(crate) async fn business_contact(state: &AppState) -> Option<String> {
+    let rows: Vec<String> = sqlx::query_scalar(
+        "SELECT data FROM site_page
+         WHERE CASE WHEN json_valid(data) THEN json_type(data, '$.published') = 'true' ELSE 0 END
+         ORDER BY created_at, id",
+    )
+    .fetch_all(&state.pool)
+    .await
+    .unwrap_or_default();
+    let pages: Vec<Page> = rows
+        .iter()
+        .filter_map(|d| Page::lenient(&serde_json::from_str(d).ok()?))
+        .collect();
+    let phone = pages
+        .iter()
+        .flat_map(|p| p.doc.blocks().filter(|b| b.type_ == "contact"))
+        .flat_map(|b| [&b.props["mobile"], &b.props["phone"]])
+        .filter_map(|v| v.as_str())
+        .map(|v| {
+            v.chars()
+                .filter_map(|c| match c {
+                    '+' => Some(c),
+                    '۰'..='۹' => char::from_digit(u32::from(c) - u32::from('۰'), 10),
+                    '٠'..='٩' => char::from_digit(u32::from(c) - u32::from('٠'), 10),
+                    c => c.is_ascii_digit().then_some(c),
+                })
+                .collect::<String>()
+        })
+        .find(|v| !v.is_empty());
+    match phone {
+        Some(p) => Some(format!("tel:{p}")),
+        None => pages
+            .iter()
+            .any(|p| p.slug == "contact")
+            .then(|| "/contact".to_owned()),
+    }
+}
+
 /// Every published page, `(slug, title)`, oldest first.
 async fn published_pages(state: &AppState) -> Vec<(String, String)> {
     let rows: Vec<(String, String)> = match sqlx::query_as(
@@ -692,10 +773,7 @@ async fn bound_data(
     let tree = page.doc.to_node();
     for (_, n) in tree.walk() {
         let module = karb_core::site::module_block(&n.type_).map(|m| m.1);
-        if module
-            .as_ref()
-            .is_some_and(|m| !state.modules.is_enabled(m))
-        {
+        if module.as_ref().is_some_and(|m| !state.modules.shows(m)) {
             continue;
         }
         let reads = karb_core::site::reads_of(&n.type_);
@@ -707,8 +785,7 @@ async fn bound_data(
             }
             continue;
         };
-        let on =
-            source::source(&bind.from).is_some_and(|(owner, _)| state.modules.is_enabled(&owner));
+        let on = source::source(&bind.from).is_some_and(|(owner, _)| state.modules.shows(&owner));
         if !on {
             continue;
         }
@@ -782,11 +859,33 @@ fn render_node<'a>(
         match b.type_.as_str() {
             "divider" => uses.push(StyleUse::Primitive { type_: "divider" }),
             "paragraph" => uses.push(StyleUse::Primitive { type_: "paragraph" }),
+            "icon" => uses.push(StyleUse::Primitive { type_: "icon" }),
+            "facts" => {
+                uses.push(StyleUse::Primitive { type_: "facts" });
+                match b.variant.as_deref() {
+                    Some("line") => uses.push(StyleUse::Primitive {
+                        type_: "facts_line",
+                    }),
+                    Some("cells") => uses.push(StyleUse::Primitive {
+                        type_: "facts_cells",
+                    }),
+                    _ => {}
+                }
+            }
+            "button" if b.props["kind"] == "brand" => uses.push(StyleUse::Primitive {
+                type_: "button_brand",
+            }),
             "drawing" => uses.push(StyleUse::Primitive { type_: "drawing" }),
+            "steps" => uses.push(StyleUse::Primitive { type_: "steps" }),
             _ => {}
         }
         html
     };
+    // A block that writes nothing draws nothing: neither does a container
+    // or a section holding only such blocks.
+    if html.trim().is_empty() {
+        return None;
+    }
     if nested {
         if b.type_ == "form" && b.variant.as_deref() == Some("compact") {
             uses.push(StyleUse::CompactFormInColumn);
@@ -812,9 +911,13 @@ fn render_container<'a>(
     uses: &mut Vec<StyleUse<'a>>,
     count: &mut usize,
 ) -> Option<String> {
+    // A stage draws only frames, at most five; anything else is left out.
+    let stage = b.type_ == "stage";
     let children: Vec<Value> = b
         .children
         .iter()
+        .filter(|c| !stage || c.type_ == "frame")
+        .take(if stage { 5 } else { usize::MAX })
         .filter_map(|c| render_node(state, page, c, cx, uses, true, count))
         .map(Value::from_safe_string)
         .collect();
@@ -832,9 +935,23 @@ fn render_container<'a>(
         .iter()
         .map(|(key, screen, step)| [crate::style::layout_attr(key, screen), (*step).to_owned()])
         .collect();
+    // What a stage's template needs from its frames: their chip, sentence and tone.
+    let frames: Vec<Value> = if stage {
+        b.children
+            .iter()
+            .filter(|c| c.type_ == "frame")
+            .take(5)
+            .map(|c| {
+                let text = |k: &str| c.props.get(k).and_then(serde_json::Value::as_str);
+                context! { label => text("label"), chip => text("chip"), note => text("note"), tone => text("tone") }
+            })
+            .collect()
+    } else {
+        vec![]
+    };
     let ctx = context! {
         block => context! { id => &b.id, type => &b.type_, variant => variant.id,
-            props => Value::from(Serde(&b.props)), attrs => Value::from(Serde(&attrs)) },
+            props => Value::from(Serde(&b.props)), attrs => Value::from(Serde(&attrs)), frames => frames },
         children => children,
         site => cx.site.clone(),
     };
@@ -851,6 +968,21 @@ fn render_container<'a>(
     {
         uses.push(StyleUse::Primitive {
             type_: "rail_bleed",
+        });
+    }
+    if stage && b.props.get("ground").and_then(serde_json::Value::as_str) == Some("stripes") {
+        uses.push(StyleUse::Primitive {
+            type_: "stage_stripes",
+        });
+    }
+    if stage && b.props.get("choose").and_then(serde_json::Value::as_bool) == Some(true) {
+        uses.push(StyleUse::Primitive {
+            type_: "stage_choose",
+        });
+    }
+    if def.type_ == "rail" && variant.id == "slider" {
+        uses.push(StyleUse::Primitive {
+            type_: "rail_slider",
         });
     }
     if b.props
@@ -923,6 +1055,7 @@ fn render_block(
         site => site.clone(),
         booking => bookings.get(&block.id).cloned().unwrap_or(Value::UNDEFINED),
         sent => form.sent,
+        qv => crate::action::questions_mark(&block.props),
         errors => if mine { &form.errors } else { &empty },
         values => if mine { &form.values } else { &empty },
     };
@@ -943,7 +1076,8 @@ fn render_block(
         _ => own,
     };
     match state.renderer.render(variant.template, ctx) {
-        Ok(html) => Some(html),
+        // A template that writes nothing draws nothing.
+        Ok(html) => Some(html).filter(|h| !h.trim().is_empty()),
         Err(e) => {
             tracing::warn!(page = %page.slug, block = %block.id, error = %e, "block render failed; skipped");
             None
@@ -996,10 +1130,11 @@ pub async fn render_page(
     preview: bool,
     theme: Option<&ThemeSettings>,
 ) -> Response {
-    render_page_drafts(state, page, form, preview, theme, None).await
+    render_page_drafts(state, page, form, preview, theme, None, false).await
 }
 
-/// [`render_page`] with a draft `site` value too.
+/// [`render_page`] with a draft `site` value too. `draft` marks the page
+/// editor's render of an unsaved page: blocks see it as `site.draft`.
 pub(crate) async fn render_page_drafts(
     state: &AppState,
     page: &Page,
@@ -1007,12 +1142,14 @@ pub(crate) async fn render_page_drafts(
     preview: bool,
     theme: Option<&ThemeSettings>,
     site_draft: Option<&SiteSettings>,
+    draft: bool,
 ) -> Response {
     let pl = language::for_base(state, Some(&page.slug)).await;
-    render_page_in(state, page, form, preview, theme, site_draft, &pl).await
+    render_page_in(state, page, form, preview, theme, site_draft, draft, &pl).await
 }
 
 /// [`render_page_drafts`] in a given language.
+#[allow(clippy::too_many_arguments)]
 pub(crate) async fn render_page_in(
     state: &AppState,
     page: &Page,
@@ -1020,6 +1157,7 @@ pub(crate) async fn render_page_in(
     preview: bool,
     theme: Option<&ThemeSettings>,
     site_draft: Option<&SiteSettings>,
+    draft: bool,
     pl: &PageLang,
 ) -> Response {
     // Pieces become the nodes of their bodies (UI primitives stage 5c).
@@ -1054,6 +1192,10 @@ pub(crate) async fn render_page_in(
         home => if pl.prefix.is_empty() { "/" } else { pl.prefix.as_str() },
         // The page is in a second language of the site (it has a prefix).
         second => !pl.prefix.is_empty(),
+        // The editor's private preview: a block may say why it is empty.
+        preview => preview,
+        // The page editor's render of an unsaved page: the same, and nothing else.
+        draft => draft,
     };
     let cx = RenderCx {
         form,
@@ -1067,12 +1209,16 @@ pub(crate) async fn render_page_in(
     // The first picture of the page's sections loads at once; the templates
     // mark every one lazy.
     let mut eager_done = false;
+    // A section whose blocks all draw nothing is left out whole, its style
+    // too. A preview (of a changeset, or of a draft) keeps it.
+    let keep_empty = preview || theme.is_some();
+    let mut drawn = vec![];
     let sections: Vec<Value> = page
         .doc
         .sections
         .iter()
-        .map(|s| {
-            surfaces.extend(s.band);
+        .filter_map(|s| {
+            let mark = uses.len();
             let gap = s.gap.map(SpaceStep::name);
             let width = s.width.map(WidthStep::name);
             let (below, from) = (
@@ -1109,13 +1255,19 @@ pub(crate) async fn render_page_in(
                     Value::from_safe_string(html)
                 })
                 .collect();
-            context! {
+            if blocks.is_empty() && !keep_empty {
+                uses.truncate(mark);
+                return None;
+            }
+            surfaces.extend(s.band);
+            drawn.push(s.clone());
+            Some(context! {
                 band => s.band.map(Surface::name),
                 spacing => s.spacing.map(Spacing::name),
                 anchor => &s.anchor,
                 gap, width, hide_below => below, hide_from => from,
                 blocks => blocks,
-            }
+            })
         })
         .collect();
     let resolved = match theme {
@@ -1125,9 +1277,44 @@ pub(crate) async fn render_page_in(
     // Only the style this page uses, sized by the site's own scales; then
     // the scheme of each palette step the page names.
     surfaces.extend(page.doc.blocks().filter_map(|b| b.style?.surface));
+    // A stage's stripes: each frame's tone, or the site's tones in order when it names none.
+    for b in page.doc.blocks().filter(|b| {
+        b.type_ == "stage" && b.props.get("ground").and_then(|g| g.as_str()) == Some("stripes")
+    }) {
+        for (i, f) in b
+            .children
+            .iter()
+            .filter(|c| c.type_ == "frame")
+            .take(5)
+            .enumerate()
+        {
+            let named = f.props.get("tone").and_then(|t| t.as_str());
+            let tone = named
+                .and_then(|n| {
+                    karb_core::theme::scale::Tone::ALL
+                        .into_iter()
+                        .find(|x| x.name() == n)
+                })
+                .or(karb_core::theme::scale::Tone::ALL.get(i).copied());
+            surfaces.extend(tone.map(Surface::Tone));
+        }
+    }
+    // The tones a stage's frames name for their chip, sentence and ground.
+    surfaces.extend(
+        page.doc
+            .blocks()
+            .filter(|b| b.type_ == "frame")
+            .filter_map(|b| b.props.get("tone")?.as_str())
+            .filter_map(|t| {
+                karb_core::theme::scale::Tone::ALL
+                    .into_iter()
+                    .find(|x| x.name() == t)
+            })
+            .map(Surface::Tone),
+    );
     let mut page_css = crate::style::node_css(&resolved.scales(), &uses);
     page_css += &crate::style::schemes_css(&resolved, &surfaces);
-    page_css += &crate::style::joins_css(&resolved.scales(), &page.doc.sections);
+    page_css += &crate::style::joins_css(&resolved.scales(), &drawn);
     let (site, theme) = base_ctx_in(state, Some(&resolved), site_draft, pl).await;
     let page_css = Value::from_safe_string(page_css);
     match state.renderer.render(
@@ -1241,7 +1428,9 @@ async fn lang_inner(
         return not_found_in(state, &pl.without_head()).await;
     }
     match language::translated_page(state, lang, slug).await {
-        Some(page) => render_page_in(state, &page, &q.form_state(), false, None, None, &pl).await,
+        Some(page) => {
+            render_page_in(state, &page, &q.form_state(), false, None, None, false, &pl).await
+        }
         // A page with no translation yet: the base page, not a dead link.
         None if matches!(load_page(state, slug).await, Ok(Some(_))) => to_base(StatusCode::FOUND),
         None => not_found_in(state, &pl.without_head()).await,

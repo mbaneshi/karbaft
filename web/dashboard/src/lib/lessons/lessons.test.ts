@@ -18,14 +18,14 @@ const mediaUrl = new URL('./media/', import.meta.url);
 const MEDIA_DIR = mediaUrl.protocol === 'file:' ? fileURLToPath(mediaUrl) : (proc as unknown as { cwd(): string }).cwd() + mediaUrl.pathname;
 
 const KB = 1024;
-const base = LESSONS[0];
+const base = LESSONS.find((l) => l.id === 'website')!;
 const withMedia = (id: Lesson['id'], src: string, bytes: number): Lesson => ({ ...base, id, media: { src, kind: 'image', alt: 'x', bytes } });
 
 describe('lessons', () => {
 	it('every lesson has the shape the spec fixes', () => {
 		for (const l of LESSONS) expect(lessonProblems(l), l.id).toEqual([]);
 		const ids = LESSONS.map((l) => l.id);
-		expect(ids).toEqual(['website', 'domain', 'payment', 'sms', 'ai', 'ladder', 'bands', 'blocks', 'history', 'moduleBlocks']);
+		expect(ids).toEqual(['price', 'hours', 'photo', 'closeDay', 'website', 'domain', 'payment', 'sms', 'ai', 'ladder', 'bands', 'blocks', 'history', 'moduleBlocks']);
 		expect(lessonById('website')?.title).toBe('سایت چطور کار می‌کند؟');
 		expect(lessonById('nope')).toBeUndefined();
 	});

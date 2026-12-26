@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { LATIN } from '$lib/i18n';
 	/** A person's initials (or a picture from the site's own origin). */
 	let {
 		name,
@@ -15,7 +16,7 @@
 			.slice(0, 2)
 			.map((w) => w[0] ?? '')
 			.join('')
-			.toUpperCase() || '؟'
+			.toUpperCase() || (LATIN ? '?' : '؟')
 	);
 </script>
 

@@ -464,12 +464,12 @@ fn no_walker_knows_the_two_levels_by_hand() {
         !public.contains("\"sections\""),
         "public.rs walks \"sections\""
     );
-    // The render loop, and the rule for two neighbouring sections of one
-    // colour, which looks at the top level only.
+    // The render loop. The rule for neighbouring sections looks at the ones
+    // that were drawn.
     assert_eq!(
         public.matches(".sections").count(),
-        2,
-        "public.rs: only the render loop and the joins between sections read .sections"
+        1,
+        "public.rs: only the render loop reads .sections"
     );
 }
 
@@ -999,8 +999,8 @@ fn size_is_taken_by_the_kinds_that_declare_it() {
     ] {
         assert!(!node::style_allowed(t, "size"), "{t}");
     }
-    assert_eq!(node::STYLE_KEYS.len(), 19);
-    assert_eq!(node::STYLE_KEYS[18], "size");
+    assert_eq!(node::STYLE_KEYS.len(), 20);
+    assert_eq!(node::STYLE_KEYS[19], "size");
     assert_eq!(node::LEAF_STYLE, ["size"]);
     let s: Style = serde_json::from_value(json!({"size": "2xl"})).unwrap();
     assert_eq!(serde_json::to_value(s).unwrap(), json!({"size": "2xl"}));

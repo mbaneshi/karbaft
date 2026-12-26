@@ -4,12 +4,14 @@
 	import { Badge, Button, EmptyState, ErrorPanel, Ltr, PageHeader, Skeleton } from '$lib/components';
 	import { faDigits } from '$lib/components/digits';
 	import { jalali } from '$lib/jalali';
+	import { DELIVERY_WHY } from '$lib/messages/delivery';
 	import { OUTBOX, OUTBOX_RETRY_ERRORS } from '$lib/messages/outbox';
 	import { problemMessage } from '$lib/messages';
 
-	/** Messages that failed after every retry: one card each, with "send again" while the text is kept. */
+	/** Messages that failed after every retry, with "send again" while the text is kept, and those that were sent and did not arrive: one card each. */
 	let items = $state<OutboxFailure[]>([]);
 	let total = $state(0);
+	let undelivered = $state(0);
 	let loaded = $state(false);
 	/** Messages not sent yet: the page must not then say all arrived. */
 	let waiting = $state<{ n: number; since: string | null }>({ n: 0, since: null });
@@ -30,6 +32,7 @@
 			const r = await outboxFailures();
 			items = r.items;
 			total = r.total;
+			undelivered = r.undelivered ?? 0;
 			waiting = { n: r.waiting, since: r.waiting_since };
 			loaded = true;
 		} catch (e) {
@@ -75,12 +78,14 @@
 		<EmptyState title={waiting.n > 0 ? OUTBOX.waitingTitle : OUTBOX.empty} text={OUTBOX.emptyText} icon={waiting.n > 0 ? 'clock' : 'check-circle'} />
 	</div>
 {:else}
-	<p class="total" data-testid="total">{OUTBOX.total(total)}</p>
+	{#if total}<p class="total" data-testid="total">{OUTBOX.total(total)}</p>{/if}
+	{#if undelivered}<p class="total" data-testid="undelivered">{OUTBOX.undelivered(undelivered)}</p>{/if}
 	<ul class="failures">
 		{#each items as f (f.id)}
 			<li class="card" aria-labelledby="ob-{f.id}">
 				<div class="head" id="ob-{f.id}">
-					<Badge tone="danger">{OUTBOX.channels[f.channel] ?? f.channel}</Badge>
+					<Badge tone={f.undelivered ? 'warning' : 'danger'}>{OUTBOX.channels[f.channel] ?? f.channel}</Badge>
+					{#if f.undelivered}<span>{OUTBOX.notArrived}</span>{/if}
 					<span>{OUTBOX.recipient}: <Ltr text={f.recipient} /></span>
 				</div>
 				<dl>
@@ -91,7 +96,12 @@
 				{#if f.error}
 					<p class="detail"><span class="label">{OUTBOX.error}:</span> <Ltr code text={f.error} /></p>
 				{/if}
-				{#if f.retryable}
+				{#if f.why && DELIVERY_WHY[f.why]}
+					<p class="detail"><span class="label">{OUTBOX.reason}:</span> {DELIVERY_WHY[f.why]}</p>
+				{/if}
+				{#if f.undelivered}
+					<p class="muted">{OUTBOX.noResend}</p>
+				{:else if f.retryable}
 					<Button loading={busy === f.id} disabled={busy !== null && busy !== f.id} onclick={() => retry(f.id)}>{OUTBOX.retry}</Button>
 				{:else}
 					<p class="muted">{OUTBOX.expired}</p>

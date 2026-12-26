@@ -53,6 +53,16 @@ export interface MenuEntry {
 	 * of its types' generic lists). The replaced screens stay reachable by address.
 	 */
 	replaces?: string[];
+	/** A number of things waiting on this screen, shown beside its name while it is above zero. */
+	count?: MenuCount;
+}
+
+/** A menu entry's count of waiting things. `value` is reactive; `load` asks for it again. */
+export interface MenuCount {
+	load(): void;
+	value(): number;
+	/** The count in words for a screen reader, with the number already in the reader's digits. */
+	label(n: string): string;
 }
 
 /** What a dynamic entry may depend on. */
@@ -62,8 +72,16 @@ export interface MenuContext {
 	perms: string[];
 	/** True on the control room (`/v1/site/info` `control_room`); unknown counts as false. */
 	controlRoom?: boolean;
+	/** `/v1/site/info` `assistant`; only `false` takes the assistant out of the menu. */
+	assistant?: boolean;
+	/** Asked only when `assistant` is false: this person has earlier conversations to read. */
+	pastChats?: boolean;
+	/** `/v1/site/info` `currency`; the rial-only screens show only once it is known to be `IRR`. */
+	currency?: string;
 	/** The ids of the modules switched on for this site (`/v1/modules`); unknown counts as none. */
 	modules?: string[];
+	/** Modules the site is not entitled to: they keep a menu entry, with a lock. */
+	locked?: { id: string; label: string; ended?: boolean }[];
 }
 
 export type MenuDecl = MenuEntry | ((ctx: MenuContext) => MenuEntry[]);

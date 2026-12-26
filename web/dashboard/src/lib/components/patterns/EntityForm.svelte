@@ -39,7 +39,10 @@
 		oncancel,
 		onreload,
 		onchange,
-		unsaved = false
+		unsaved = false,
+		folded = [],
+		foldedLabel = '',
+		prepare
 	}: {
 		entity: EntityDescription;
 		/** Absent: create. */
@@ -62,7 +65,18 @@
 		onchange?: (draft: Record<string, unknown>) => void;
 		/** `value` is not what is saved (a restored revision): save is offered at once. */
 		unsaved?: boolean;
+		/** Schema fields shown in one closed list under the others (still on screen, still saved). */
+		folded?: string[];
+		foldedLabel?: string;
+		/** Fills what the person may leave empty, just before the command is sent. */
+		prepare?: (data: Record<string, unknown>) => Promise<Record<string, unknown>>;
 	} = $props();
+
+	let foldOpen = $state(false);
+	const part = (inFold: boolean) => ({
+		...entity.schema,
+		properties: Object.fromEntries(Object.entries(entity.schema.properties ?? {}).filter(([n]) => folded.includes(n) === inFold))
+	});
 
 	const isNew = $derived(id === undefined);
 	const command = $derived(isNew ? entity.commands.create : entity.commands.update);
@@ -71,6 +85,12 @@
 	function initial(): Draft {
 		if (!entity.fields) {
 			const d = $state.snapshot(value) as Draft;
+			// A new row starts as the server would fill it: a switch whose default is on is on.
+			if (id === undefined) {
+				for (const [name, f] of Object.entries(entity.schema.properties ?? {})) {
+					if (d[name] === undefined && f.default !== undefined) d[name] = structuredClone(f.default);
+				}
+			}
 			fillDefaults(entity.schema, d);
 			return d;
 		}
@@ -117,11 +137,14 @@
 	let actionRow = $state<HTMLElement>();
 	/**
 	 * A field already on screen but under the bar counts as visible to the
-	 * browser, so focusing it does not scroll: bring it clear ourselves.
+	 * browser, so focusing it does not scroll: bring it clear ourselves. Not
+	 * a switch or button while it is being pressed: it would move away under
+	 * the pointer, and the press would do nothing.
 	 */
+	let pressing = false;
 	function clearOfBar(e: FocusEvent) {
 		const field = e.target as HTMLElement;
-		if (!actionRow || actionRow.contains(field)) return;
+		if (!actionRow || actionRow.contains(field) || (pressing && !field.matches('input, textarea'))) return;
 		const box = field.getBoundingClientRect();
 		const top = actionRow.getBoundingClientRect().top;
 		if (box.bottom > top && box.top < top + actionRow.offsetHeight) field.scrollIntoView({ block: 'center' });
@@ -170,10 +193,13 @@
 		}
 		if (e.status === 422 && e.error_codes) {
 			errorCodes = Object.fromEntries(Object.entries(e.error_codes).map(([k, v]) => [k.replace(/^\/data(?=\/|$)/, ''), v]));
+			// An address is the one field whose pattern we can put in words.
+			if (errorCodes['/slug'] === 'pattern') errorCodes['/slug'] = 'slug';
 		}
 		conflict = e.code === 'entity.conflict';
 		const root = errorCodes[''];
 		failure = root ? fieldMessage(root) : e.code === 'validation.failed' ? PATTERNS.fixErrors : problemMessage(e);
+		if (folded.some((n) => errorCodes[`/${n}`])) foldOpen = true;
 		await tick();
 		const first = fieldNames.find((n) => errorCodes[`/${n}`]);
 		if (first) document.getElementById(`${idPrefix}f-${first}`)?.focus();
@@ -205,8 +231,8 @@
 		failure = '';
 		errorCodes = {};
 		conflict = false;
-		const data = payload();
 		try {
+			const data = prepare ? await prepare(payload()) : payload();
 			if (isNew) {
 				const r = await run(command, { data });
 				onsaved?.({ id: String(r.id), version: Number(r.version), data });
@@ -253,9 +279,11 @@
 	};
 </script>
 
+<svelte:window onpointerup={() => (pressing = false)} onpointercancel={() => (pressing = false)} />
+
 <!-- Esc from any field inside the form is Cancel; the fields stay the interactive elements. -->
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
-<form class="entity-form" onfocusin={clearOfBar} novalidate aria-label={isNew ? PATTERNS.newTitle(entity.label) : PATTERNS.editTitle(entity.label)} onsubmit={submit} {onkeydown}>
+<form class="entity-form" onpointerdown={() => (pressing = true)} onfocusin={clearOfBar} novalidate aria-label={isNew ? PATTERNS.newTitle(entity.label) : PATTERNS.editTitle(entity.label)} onsubmit={submit} {onkeydown}>
 	{#if failure}
 		<div class="failure" role="alert">
 			<p>{failure}</p>
@@ -263,7 +291,15 @@
 		</div>
 	{/if}
 
-	{#if !entity.fields}
+	<!-- With no command to save with, the record is read, not edited. -->
+	<fieldset class="whole" disabled={!command}>
+	{#if !entity.fields && folded.length}
+		<SchemaForm schema={part(false)} bind:value={draft} {errorCodes} bare idPrefix={idPrefix} />
+		<details class="fold" bind:open={foldOpen}>
+			<summary>{foldedLabel}</summary>
+			<SchemaForm schema={part(true)} bind:value={draft} {errorCodes} bare idPrefix={idPrefix} />
+		</details>
+	{:else if !entity.fields}
 		<SchemaForm schema={entity.schema} bind:value={draft} {errorCodes} bare idPrefix={idPrefix} />
 	{:else}
 		{#each entity.fields as f (f.name)}
@@ -302,11 +338,14 @@
 			{/if}
 		{/each}
 	{/if}
+	</fieldset>
 
 	<div class="actions" bind:this={actionRow}>
-		<span class="save">
-			<Button type="submit" variant="primary" loading={busy} disabled={!command || pristine}>{PATTERNS.save}</Button>
-		</span>
+		{#if command}
+			<span class="save">
+				<Button type="submit" variant="primary" loading={busy} disabled={pristine}>{PATTERNS.save}</Button>
+			</span>
+		{/if}
 		{#if oncancel}<Button variant="quiet" onclick={cancel}>{PATTERNS.cancel}</Button>{/if}
 		{#if !isNew && entity.commands.delete}
 			<span class="spacer"></span>
@@ -344,10 +383,20 @@
 {/if}
 
 <style>
+	.whole {
+		display: contents;
+	}
 	.entity-form {
 		display: flex;
 		flex-direction: column;
 		min-inline-size: 0;
+	}
+	.fold summary {
+		cursor: pointer;
+		min-block-size: var(--size-touch);
+		display: flex;
+		align-items: center;
+		color: var(--color-text-muted);
 	}
 	.failure {
 		display: flex;

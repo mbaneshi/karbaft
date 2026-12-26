@@ -18,8 +18,12 @@ async fn schema(
     State(state): State<AppState>,
     CurrentUser(user): CurrentUser,
 ) -> Result<Json<Value>, Problem> {
-    require_read(&state, &user)?;
-    Ok(Json(state.registry.schemas()))
+    // Only the groups the person may read: without `settings:read` the list
+    // is empty, and the dashboard's frame still draws.
+    Ok(Json(match require_read(&state, &user) {
+        Ok(()) => state.registry.schemas(),
+        Err(_) => json!({ "groups": [] }),
+    }))
 }
 
 async fn get_group(

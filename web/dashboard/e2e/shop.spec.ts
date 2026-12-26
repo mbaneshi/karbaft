@@ -147,6 +147,20 @@ for (const view of Object.keys(VIEWS) as View[]) {
 	}
 }
 
+test('a switch half under the save bar answers the first press', async ({ page, external }) => {
+	void external;
+	await page.setViewportSize({ width: 1280, height: 860 });
+	await show(page, 'product-form', 'light');
+	const sw = page.locator('#f-in_stock');
+	const bar = await page.locator('.entity-form > .actions').evaluate((e) => (e as HTMLElement).offsetHeight);
+	const at = (await sw.boundingBox())!;
+	// The bar now covers the switch's lower part; the press lands on what is left.
+	await page.setViewportSize({ width: 1280, height: Math.round(at.y + at.height - 6 + bar) });
+	const before = await sw.getAttribute('aria-checked');
+	await page.mouse.click(at.x + at.width / 2, at.y + 5);
+	await expect(sw).toHaveAttribute('aria-checked', before === 'true' ? 'false' : 'true');
+});
+
 const cards = (page: Page) => page.getByRole('list', { name: 'فهرست کالاها' }).getByRole('listitem');
 
 test('the menu has a shop section in place of the three generic lists; they stay reachable', async ({ page, external }) => {

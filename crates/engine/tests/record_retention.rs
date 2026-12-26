@@ -116,6 +116,59 @@ async fn finished_runs_older_than_ninety_days_are_swept() {
     assert_eq!(sweep_records(&pool, now()).await.unwrap(), Swept::default());
 }
 
+/// The mark a later turn of the conversation reads stays while the history
+/// it speaks of does.
+#[tokio::test]
+async fn a_run_that_had_a_document_stays_while_its_conversation_does() {
+    let pool = pool().await;
+    for (id, input) in [
+        ("asked", r#"{"conversation_id": "c1", "document": "f"}"#),
+        ("later", r#"{"conversation_id": "c1", "after_document": 1}"#),
+        ("plain", r#"{"conversation_id": "c1", "after_document": 0}"#),
+    ] {
+        run(&pool, id, "done", 91).await;
+        sqlx::query("UPDATE engine_run SET kind = 'chat', input = ? WHERE id = ?")
+            .bind(input)
+            .bind(id)
+            .execute(&pool)
+            .await
+            .unwrap();
+    }
+    sqlx::query(
+        "INSERT INTO agent_message (conversation_id, owner, seq, role, content, at)
+         VALUES ('c1', 'u', 1, 'user', '{}', ?)",
+    )
+    .bind(to_db(now()))
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    assert_eq!(sweep_records(&pool, now()).await.unwrap().runs, 1);
+    assert_eq!(ids(&pool, RUNS).await, ["asked", "later"]);
+
+    sqlx::query("DELETE FROM agent_message")
+        .execute(&pool)
+        .await
+        .unwrap();
+    // A change still waiting for the owner keeps them too: it says it was
+    // made from a file.
+    sqlx::query(
+        "INSERT INTO changeset (id, status, summary, ops, base, proposed_by, conversation_id,
+                                created_at)
+         VALUES ('cs', 'proposed', 's', '[]', '{}', 'u', 'c1', ?)",
+    )
+    .bind(to_db(now()))
+    .execute(&pool)
+    .await
+    .unwrap();
+    assert_eq!(sweep_records(&pool, now()).await.unwrap().runs, 0);
+    sqlx::query("UPDATE changeset SET status = 'rejected'")
+        .execute(&pool)
+        .await
+        .unwrap();
+    assert_eq!(sweep_records(&pool, now()).await.unwrap().runs, 2);
+}
+
 #[tokio::test]
 async fn unfinished_runs_are_never_swept() {
     let pool = pool().await;

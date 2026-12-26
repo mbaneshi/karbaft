@@ -3,6 +3,7 @@
 
 mod agent_read;
 pub mod commands;
+pub mod partial;
 
 pub use agent_read::MAX_FIND;
 pub use commands::crud_commands;
@@ -12,6 +13,7 @@ use crate::ctx::Ctx;
 use crate::eventlog::{self, NewEvent};
 use crate::events::{Bus, Event};
 use crate::text::{Lang, search_key};
+use crate::types::phone::{Country, local_mobile, normalize_phone};
 use crate::validate::{normalize_strings, schema_errors};
 use anyhow::anyhow;
 use schemars::JsonSchema;
@@ -21,6 +23,18 @@ use sqlx::{AssertSqlSafe, SqliteConnection, SqlitePool};
 use std::future::Future;
 use std::pin::Pin;
 use std::sync::Arc;
+
+/// Which rows of a record type a visitor may see ([`Entity::PUBLIC`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct PublicRule {
+    /// A true/false field that must be `true`; `None`: every row is public.
+    pub flag: Option<&'static str>,
+    /// Reference fields (`x-ref`) whose target row must be public too. An
+    /// empty reference hides the row, as a page that joins the two does.
+    pub through: &'static [&'static str],
+    /// The fields a visitor may see of a public row.
+    pub fields: &'static [&'static str],
+}
 
 pub trait Entity: Serialize + DeserializeOwned + JsonSchema + Send + Sync + 'static {
     /// e.g. "faq_item"; the table is `<module>_<TYPE>`, built by the registry.
@@ -64,6 +78,9 @@ pub trait Entity: Serialize + DeserializeOwned + JsonSchema + Send + Sync + 'sta
     /// `data`. Written in the save's own transaction; a delete erases the
     /// history with the row.
     const VERSIONED: bool = false;
+    /// Which rows a visitor may see. `None`: none of them. Checked at boot;
+    /// not for a record that holds personal data (intake or retention).
+    const PUBLIC: Option<PublicRule> = None;
 
     /// Runs inside the create transaction, after the event-log append; an
     /// `Err` rolls the whole create back (row, event and the hook's writes).
@@ -97,6 +114,14 @@ pub trait Entity: Serialize + DeserializeOwned + JsonSchema + Send + Sync + 'sta
     ) -> impl Future<Output = anyhow::Result<()>> + Send {
         async { Ok(()) }
     }
+
+    /// Deleting a row needs `<type>:delete`; `<type>:write` creates and
+    /// updates only.
+    const DELETE_APART: bool = false;
+
+    /// `(table, column)` of module rows outside the records that keep a row:
+    /// while the column holds its id, `<type>.delete` is refused.
+    const HELD_BY: &'static [(&'static str, &'static str)] = &[];
 
     /// Validation beyond the JSON Schema, on the canonical data: returns
     /// `(pointer relative to data, code)` pairs, reported as `/data<pointer>`.
@@ -159,6 +184,8 @@ pub struct EntityDef {
     pub intake_fields: Vec<String>,
     /// See [`Entity::AGENT_PROPOSES`].
     pub agent_proposes: bool,
+    /// See [`Entity::DELETE_APART`].
+    pub delete_apart: bool,
     pub retention_days: Option<u32>,
     /// See [`Entity::RETENTION_WHERE`].
     pub retention_where: Option<String>,
@@ -168,6 +195,17 @@ pub struct EntityDef {
     /// may read through the generated `<type>.read` and `<type>.find`. Set
     /// from the schema only: see [`EntityDef::agent_fields`].
     agent_fields: Vec<String>,
+    /// Top-level properties marked `x-money: true`: whole numbers in minor
+    /// units, in name order. Their currency is the record's own `currency`
+    /// field when the schema has one, else the site's.
+    money_fields: Vec<String>,
+    /// The schema has a top-level `currency` property of its own.
+    own_currency: bool,
+    /// See [`Entity::PUBLIC`].
+    pub public: Option<PublicRule>,
+    /// The rule as SQL, `{row}` standing for the row's table or alias. Set
+    /// by the registry, which knows the tables `through` leads to.
+    pub(crate) public_sql: Option<String>,
     /// Top-level properties with `x-type: phone`, normalized on every write.
     phone_fields: Vec<String>,
     /// Top-level properties with `x-ref: <type>`: each holds the id of a row
@@ -176,6 +214,7 @@ pub struct EntityDef {
     /// The fields of other entities (or this one) that point at this type;
     /// filled by the registry. A row they point at cannot be deleted.
     pub referenced_by: Vec<Backref>,
+    held_by: &'static [(&'static str, &'static str)],
     validator: jsonschema::Validator,
     /// Round-trips through the Rust type: the canonical form that gets
     /// stored, so keys the type does not declare are dropped.
@@ -195,6 +234,11 @@ fn is_identifier(s: &str) -> bool {
 }
 
 impl EntityDef {
+    /// [`Entity::HELD_BY`]: the module tables whose rows hold one of these.
+    pub fn held_by(&self) -> &'static [(&'static str, &'static str)] {
+        self.held_by
+    }
+
     /// This record type's Definition: the menu keywords of its schema give
     /// its description, icon and group.
     pub fn definition(&self) -> crate::definition::Definition {
@@ -235,6 +279,8 @@ impl EntityDef {
         let validator = jsonschema::validator_for(&schema).expect("generated schema is valid");
         let phone_fields = fields_of_type(&schema, crate::types::PHONE);
         let agent_fields = agent_fields(&schema);
+        let money_fields = money_fields(&schema);
+        let own_currency = schema["properties"].get("currency").is_some();
         let refs = fields_with(&schema, "x-ref")
             .into_iter()
             .map(|(field, target)| RefField {
@@ -255,13 +301,19 @@ impl EntityDef {
             versioned: E::VERSIONED,
             intake_fields: E::INTAKE_FIELDS.iter().map(|f| (*f).to_owned()).collect(),
             agent_proposes: E::AGENT_PROPOSES,
+            delete_apart: E::DELETE_APART,
             retention_days: E::RETENTION_DAYS,
             retention_where: E::RETENTION_WHERE.map(str::to_owned),
             audit_values: E::AUDIT_VALUES.iter().map(|f| (*f).to_owned()).collect(),
             agent_fields,
+            money_fields,
+            own_currency,
+            public: E::PUBLIC,
+            public_sql: None,
             phone_fields,
             refs,
             referenced_by: Vec::new(),
+            held_by: E::HELD_BY,
             validator,
             canonical: |v| serde_json::to_value(serde_json::from_value::<E>(v)?),
             check: E::check,
@@ -273,14 +325,23 @@ impl EntityDef {
 
     /// Replaces each present, non-null phone field with its canonical form,
     /// or records a `phone` error for it.
-    fn normalize_phones(&self, data: &mut Value, errors: &mut FieldErrors, foreign: bool) {
+    fn normalize_phones(
+        &self,
+        data: &mut Value,
+        errors: &mut FieldErrors,
+        (country, foreign): (Country, bool),
+    ) {
         let Some(obj) = data.as_object_mut() else {
             return;
         };
         for f in &self.phone_fields {
             let Some(v) = obj.get_mut(f) else { continue };
             let Some(s) = v.as_str() else { continue };
-            match crate::types::phone::normalize_phone(s, foreign) {
+            let n = match country {
+                Country::Ir => normalize_phone(s, foreign),
+                c => local_mobile(s, c),
+            };
+            match n {
                 Some(n) => *v = Value::String(n),
                 None => errors.insert(
                     format!("/data/{f}"),
@@ -297,6 +358,26 @@ impl EntityDef {
         &self.agent_fields
     }
 
+    /// The fields marked `x-money: true`, in name order.
+    pub fn money_fields(&self) -> &[String] {
+        &self.money_fields
+    }
+
+    /// Whether amounts of this type are in the record's own `currency` field
+    /// (an order) and not in the site's.
+    pub fn has_own_currency(&self) -> bool {
+        self.own_currency
+    }
+
+    /// The SQL condition true for a public row of this type, `row` being the
+    /// table name or the alias the query gives it. `None`: the type has no
+    /// rule, so no row is public.
+    pub fn public_condition(&self, row: &str) -> Option<String> {
+        self.public_sql
+            .as_ref()
+            .map(|sql| sql.replace("{row}", row))
+    }
+
     pub fn is_intake(&self) -> bool {
         !self.intake_fields.is_empty()
     }
@@ -308,11 +389,11 @@ impl EntityDef {
         &self,
         data: Value,
         lang: Lang,
-        foreign_phones: bool,
+        phones: (Country, bool),
     ) -> Result<Value, CommandError> {
         let mut data = normalize_strings(data, lang);
         let mut errors = FieldErrors::default();
-        self.normalize_phones(&mut data, &mut errors, foreign_phones);
+        self.normalize_phones(&mut data, &mut errors, phones);
         // `insert` keeps the first error per pointer, so a phone error wins.
         for (pointer, code, message) in schema_errors(&self.validator, &data) {
             errors.insert(format!("/data{pointer}"), code, message);
@@ -410,7 +491,8 @@ async fn check_refs(
     }
 }
 
-/// Refuses to delete a row that another row still points at.
+/// Refuses to delete a row that another row still points at, or that a
+/// module's own rows hold ([`Entity::HELD_BY`]).
 async fn check_unreferenced(
     tx: &mut SqliteConnection,
     def: &EntityDef,
@@ -429,6 +511,22 @@ async fn check_unreferenced(
             return Err(CommandError::EntityReferenced {
                 by: b.type_.clone(),
                 field: b.field.clone(),
+                count,
+            });
+        }
+    }
+    for &(table, column) in def.held_by {
+        let count: i64 = sqlx::query_scalar(AssertSqlSafe(format!(
+            "SELECT COUNT(*) FROM {table} WHERE {column} = ?"
+        )))
+        .bind(id)
+        .fetch_one(&mut *tx)
+        .await
+        .map_err(anyhow::Error::from)?;
+        if count > 0 {
+            return Err(CommandError::EntityReferenced {
+                by: table.to_owned(),
+                field: column.to_owned(),
                 count,
             });
         }
@@ -904,6 +1002,34 @@ async fn forget_record_lang(tx: &mut SqliteConnection, id: &str) -> anyhow::Resu
     Ok(())
 }
 
+/// What a phone field takes: the site's country, and whether a number from
+/// abroad is taken beside an Iranian one.
+async fn phones_in(conn: &mut SqliteConnection) -> anyhow::Result<(Country, bool)> {
+    Ok((
+        crate::settings::country_in(conn).await?,
+        crate::settings::foreign_phones_in(conn).await?,
+    ))
+}
+
+/// `pt` is a language's address: no page is created at it or renamed to it.
+/// One stored under it before then stays editable.
+fn refuse_language_slug(
+    def: &EntityDef,
+    data: &Value,
+    before: Option<&Value>,
+) -> Result<(), CommandError> {
+    if def.type_ != "page" || data["slug"] != "pt" || before.is_some_and(|b| b["slug"] == "pt") {
+        return Ok(());
+    }
+    let mut errors = FieldErrors::default();
+    errors.insert(
+        "/data/slug".to_owned(),
+        "slug".to_owned(),
+        "this address belongs to a language".to_owned(),
+    );
+    Err(CommandError::Invalid(errors))
+}
+
 /// What a create would store: the data validated in the record's language
 /// with its references checked, then that language and the site's base
 /// language. The write and its dry run both call this.
@@ -915,8 +1041,9 @@ async fn checked_new(
 ) -> Result<(Value, Lang, Lang), CommandError> {
     let base = crate::settings::base_lang_in(tx).await?;
     let lang = ctx.lang.unwrap_or(base);
-    let foreign = crate::settings::foreign_phones_in(tx).await?;
-    let data = def.validate(data, lang, foreign)?;
+    let phones = phones_in(tx).await?;
+    let data = def.validate(data, lang, phones)?;
+    refuse_language_slug(def, &data, None)?;
     check_refs(tx, def, &data, None).await?;
     Ok((data, lang, base))
 }
@@ -934,9 +1061,10 @@ async fn checked_update(
         .await?
         .or(ctx.lang)
         .unwrap_or(crate::settings::base_lang_in(tx).await?);
-    let foreign = crate::settings::foreign_phones_in(tx).await?;
-    let data = def.validate(data, lang, foreign)?;
+    let phones = phones_in(tx).await?;
+    let data = def.validate(data, lang, phones)?;
     let before = fetch_data(tx, def, id).await?;
+    refuse_language_slug(def, &data, before.as_ref())?;
     check_refs(tx, def, &data, before.as_ref()).await?;
     Ok((before, data))
 }
@@ -1122,6 +1250,18 @@ async fn record_version(
 /// migrations follow for a unique entity field) becomes a field error
 /// `/data/<field>` with code `<field>.taken`; anything else stays internal.
 fn write_error(def: &EntityDef, e: sqlx::Error) -> CommandError {
+    // A module's trigger names a field that is not edited by hand.
+    if let Some(db) = e.as_database_error()
+        && let Some(field) = db.message().strip_prefix("field.locked:")
+    {
+        let mut errors = FieldErrors::default();
+        errors.insert(
+            format!("/data/{field}"),
+            "field.locked".to_owned(),
+            format!("{field} is not edited by hand"),
+        );
+        return CommandError::Invalid(errors);
+    }
     if let Some(db) = e.as_database_error()
         && db.is_unique_violation()
         && let Some(index) = db.message().split("index '").nth(1)
@@ -1213,6 +1353,19 @@ async fn append(
 /// Top-level properties marked `x-agent: true`, in name order. A name that
 /// is not a plain identifier is left out: the generated search builds a
 /// JSON path from it.
+fn money_fields(schema: &Value) -> Vec<String> {
+    let Some(props) = schema.get("properties").and_then(Value::as_object) else {
+        return vec![];
+    };
+    let mut out: Vec<String> = props
+        .iter()
+        .filter(|(_, p)| p.get("x-money").and_then(Value::as_bool) == Some(true))
+        .map(|(k, _)| k.clone())
+        .collect();
+    out.sort();
+    out
+}
+
 fn agent_fields(schema: &Value) -> Vec<String> {
     let Some(props) = schema.get("properties").and_then(Value::as_object) else {
         return vec![];

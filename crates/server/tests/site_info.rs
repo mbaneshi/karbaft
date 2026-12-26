@@ -90,6 +90,7 @@ async fn site_info_defaults_to_a_neutral_operator() {
     let cookie = login(&app).await;
     let (_, info, _) = call(&app, "GET", "/v1/site/info", Some(&cookie), None).await;
     assert_eq!(info["operator_name"], DEFAULT_OPERATOR_NAME);
+    assert_eq!(info["language"], "fa", "a new site is written in Persian");
     assert_eq!(
         info["bale_bot"], false,
         "no [bale] in the config: no own bot"
@@ -175,4 +176,42 @@ fn version_matches_the_cli() {
         printed.trim(),
         format!("karb {}", karb_server::api::site::VERSION)
     );
+}
+
+#[tokio::test]
+async fn site_info_says_the_sites_currency_once_for_the_dashboard() {
+    let dir = tempfile::tempdir().unwrap();
+    let app = setup(Config::minimal(dir.path())).await;
+    let cookie = login(&app).await;
+    let (_, info, _) = call(&app, "GET", "/v1/site/info", Some(&cookie), None).await;
+    assert_eq!(
+        info["currency"], "IRR",
+        "a site that has started counts in rial"
+    );
+    // The start stored the row; make it the euro the site was made with.
+    let pool = karb_core::db::open(dir.path()).await.unwrap();
+    let changed =
+        sqlx::query(r#"UPDATE settings SET value = '{"code":"EUR"}' WHERE "group" = 'currency'"#)
+            .execute(&pool)
+            .await
+            .unwrap()
+            .rows_affected();
+    assert_eq!(changed, 1, "the start stores the site's currency");
+    let (_, info, _) = call(&app, "GET", "/v1/site/info", Some(&cookie), None).await;
+    assert_eq!(info["currency"], "EUR");
+}
+
+#[tokio::test]
+async fn site_info_reads_a_site_without_the_row_as_rial() {
+    let dir = tempfile::tempdir().unwrap();
+    let app = setup(Config::minimal(dir.path())).await;
+    let cookie = login(&app).await;
+    // A site from before the row existed: no row at all.
+    let pool = karb_core::db::open(dir.path()).await.unwrap();
+    sqlx::query(r#"DELETE FROM settings WHERE "group" = 'currency'"#)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let (_, info, _) = call(&app, "GET", "/v1/site/info", Some(&cookie), None).await;
+    assert_eq!(info["currency"], "IRR");
 }
