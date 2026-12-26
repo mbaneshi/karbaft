@@ -1,6 +1,6 @@
 # Now
 
-**Updated: 2026-12-26 22:37 Tehran** by session 5, the supervisor. State of the hour: `.claude/skills/takeover/supervisor brief`.
+**Updated: 2026-12-26 22:53 Tehran** by session 5, the supervisor. State of the hour: `.claude/skills/takeover/supervisor brief`.
 The role and its limits: `docs/operations/SUPERVISOR_MANDATE.md`. Until #1390 is merged, this file and the script are only on the
 branch `docs/supervisor-mandate`, and FD-64 to FD-69 only on `docs/founder-decisions-dec-26` (#1391).
 
@@ -45,7 +45,7 @@ between open sessions of the founder's account.
 
 | Work | Owner | Where | State | Finished when |
 |---|---|---|---|---|
-| Write queue (#608): no more "database is locked" | 3, merge: 1 | #1388, `28b8e2435` | second session's run passed; GitHub's checks and `dev`'s run of #1387 going; the founder said yes (FD-67). Session 1 also asked in its own window and waits for one word there | merged, `dev` green. A 60 s run on a quiet Linux host stays open in #608 |
+| Write queue (#608): no more "database is locked" | 3, merge: 1 | #1388, `28b8e2435` | second session's run passed; GitHub's checks and `dev`'s run of #1387 going; the founder said yes to session 5 and in session 1's own window (FD-67). Session 1 merges when both are green, only this head and only onto `4e6993799` | merged, `dev` green. A 60 s run on a quiet Linux host stays open in #608 |
 | Send and reply by hand | 6 | #1384, local `a48d16e33`, not pushed | tested on top of the queue. After #1388: merge `dev`, tree must be `8bbf901fc`; merge `06e2c09a5`, tree must be `978d134c0`; then push and mark ready | merged; stays off by default, switching on is the founder's |
 | Checks are not repeated on files they passed | 4 | `06e2c09a5`, rides with #1384; text in #1389 | tested, broken on purpose 4 ways, all noticed | minutes measured before and after |
 | Tests that count how often server and modules reach into each other, and a small test module | 3 | local `9c6f6188b` | pass; 6 breaks on purpose, all noticed | merged; then the counts may only fall |
@@ -60,10 +60,9 @@ one run of `dev` covers them all (#1390 before #1384 would change the file trees
 
 ## Waiting for the founder
 
-1. One word in session 1's window for #1388.
-2. Close 43 old pull requests whose work is in `dev` (38 merged in other form, 5 more), branches kept. List: below.
-3. #851: are FD-61 and FD-62 written down correctly, and does "merge dark now" for #828 (envelope spine) still stand?
-4. Describe the kernel as nine parts instead of 22 proposed ones: on paper only.
+1. Close 43 old pull requests whose work is in `dev` (38 merged in other form, 5 more), branches kept. List: below.
+2. #851: are FD-61 and FD-62 written down correctly, and does "merge dark now" for #828 (envelope spine) still stand?
+3. Describe the kernel as nine parts instead of 22 proposed ones: on paper only.
 
 Not started, each needs the founder: versions for module tables (#605), one description for every new site, shops in euro
 (ready locally), a new SDK hook so that the server names no module at all.
