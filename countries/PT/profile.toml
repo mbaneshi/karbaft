@@ -24,8 +24,10 @@ dashboard_offered = ["pt", "en"]
 # in the shop and the plans, and the money change is its own piece of work. When it opens, the
 # `currency` key is written into a site's config for a non-rial profile ONLY, and only after the
 # program says it knows the key: a program that does not know it refuses to start on any
-# `currency` line (even IRR), which would close the way back to an older version. A rial site
-# never gets the key.
+# `currency` line (even IRR), which would close the way back to an older program: the bare way back
+# is to v0.18.35 only (v0.18.34 does not start on a database that went through #1376's migration;
+# to v0.18.34 only the backup from before the upgrade works, and its config file is separate from
+# the database). A rial site never gets the key.
 currency = "EUR"
 
 [legal]
