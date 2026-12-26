@@ -30,7 +30,8 @@ mod upcoming;
 pub use approve::approval_text;
 pub use block::{services_section, services_source};
 pub use counts::{
-    BookingContact, booking_contact, booking_data, day_screen_bookings, unconfirmed_bookings,
+    BookingContact, HoursRow, PendingBooking, booking_contact, booking_data, day_screen_bookings,
+    has_any_hours, pending_approvals, provider_hours, unconfirmed_bookings,
 };
 use karb_core::sdk::{JobDecl, Lane, Module, ModuleBuilder};
 use model::*;

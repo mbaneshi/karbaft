@@ -318,15 +318,13 @@ impl Scan {
         let Some(tomorrow) = local.date_naive().succ_opt() else {
             return Ok(());
         };
-        let rows: Vec<(String, String)> = sqlx::query_as(
-            "SELECT id, data FROM appointments_booking
-             WHERE json_extract(data, '$.status') = 'pending_approval'
-               AND json_extract(data, '$.local_date') = ?
-             ORDER BY json_extract(data, '$.start_at'), id",
+        let mut conn = self.pool.acquire().await?;
+        let rows = karb_module_appointments::pending_approvals(
+            &mut conn,
+            &tomorrow.format("%Y-%m-%d").to_string(),
         )
-        .bind(tomorrow.format("%Y-%m-%d").to_string())
-        .fetch_all(&self.pool)
         .await?;
+        drop(conn);
         for (id, data) in rows {
             let Ok(data) = serde_json::from_str::<Value>(&data) else {
                 continue;
@@ -429,6 +427,19 @@ impl Scan {
         Ok(())
     }
 
+    /// The stored weekly hours rules: a direct call into the appointments
+    /// module (a hook would replace it); a build without it has none.
+    #[cfg(feature = "appointments")]
+    async fn hours_rows(&self) -> anyhow::Result<Vec<karb_module_appointments::HoursRow>> {
+        let mut conn = self.pool.acquire().await?;
+        Ok(karb_module_appointments::provider_hours(&mut conn).await?)
+    }
+
+    #[cfg(not(feature = "appointments"))]
+    async fn hours_rows(&self) -> anyhow::Result<Vec<(String, String, String)>> {
+        Ok(Vec::new())
+    }
+
     /// The weekly working hours as written for the clinic's providers: per
     /// weekday, merged ranges in minutes. Empty when none are written.
     async fn hours(&self) -> anyhow::Result<[Vec<(u32, u32)>; 7]> {
@@ -436,15 +447,7 @@ impl Scan {
         if !cfg!(feature = "appointments") || !self.modules.is_enabled("appointments") {
             return Ok(week);
         }
-        let rows: Vec<(String, String, String)> = sqlx::query_as(
-            "SELECT json_extract(data, '$.weekday'), json_extract(data, '$.start'),
-                    json_extract(data, '$.end')
-             FROM appointments_availability_rule
-             WHERE json_extract(data, '$.provider') IS NOT NULL
-               AND json_extract(data, '$.valid_until') IS NULL",
-        )
-        .fetch_all(&self.pool)
-        .await?;
+        let rows = self.hours_rows().await?;
         let minutes = |t: &str| {
             let (h, m) = t.split_once(':')?;
             Some(h.parse::<u32>().ok()? * 60 + m.parse::<u32>().ok()?)

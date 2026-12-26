@@ -1344,10 +1344,7 @@ async fn pack_apply(
     // Hours are only ever added, so a second set would offer the times of
     // both: a site that has some keeps them as they are.
     if vars.open.is_some() {
-        let has: bool =
-            sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM appointments_availability_rule)")
-                .fetch_one(&state.pool)
-                .await?;
+        let has = site_has_booking_hours(&state).await?;
         if has && pack::without_sample_hours(&mut pack) {
             println!("booking hours: the site already has some; they are left as they are");
         }
@@ -1495,4 +1492,18 @@ async fn shutdown() {
     let term = std::future::pending::<()>();
     tokio::select! { _ = ctrl_c => {}, _ = term => {} }
     tracing::info!("shutting down");
+}
+
+/// Whether the site already has booking hours: a direct call into the
+/// appointments module (a hook would replace it). A build without the module
+/// has none.
+#[cfg(feature = "appointments")]
+async fn site_has_booking_hours(state: &karb_server::app::AppState) -> anyhow::Result<bool> {
+    let mut conn = state.pool.acquire().await?;
+    Ok(karb_module_appointments::has_any_hours(&mut conn).await?)
+}
+
+#[cfg(not(feature = "appointments"))]
+async fn site_has_booking_hours(_: &karb_server::app::AppState) -> anyhow::Result<bool> {
+    Ok(false)
 }

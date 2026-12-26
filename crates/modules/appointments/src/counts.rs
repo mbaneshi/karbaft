@@ -58,3 +58,45 @@ pub async fn booking_contact(
     .fetch_optional(&mut *conn)
     .await
 }
+
+/// A booking waiting for approval: its id and its `data` as stored (JSON text).
+pub type PendingBooking = (String, String);
+
+/// The bookings on `day` that wait for approval, in start order.
+pub async fn pending_approvals(
+    conn: &mut SqliteConnection,
+    day: &str,
+) -> sqlx::Result<Vec<PendingBooking>> {
+    sqlx::query_as(
+        "SELECT id, data FROM appointments_booking
+         WHERE json_extract(data, '$.status') = 'pending_approval'
+           AND json_extract(data, '$.local_date') = ?
+         ORDER BY json_extract(data, '$.start_at'), id",
+    )
+    .bind(day)
+    .fetch_all(&mut *conn)
+    .await
+}
+
+/// A provider's weekly hours rule as stored: weekday, start and end text.
+pub type HoursRow = (String, String, String);
+
+/// The weekly hours written for providers that are still valid.
+pub async fn provider_hours(conn: &mut SqliteConnection) -> sqlx::Result<Vec<HoursRow>> {
+    sqlx::query_as(
+        "SELECT json_extract(data, '$.weekday'), json_extract(data, '$.start'),
+                json_extract(data, '$.end')
+         FROM appointments_availability_rule
+         WHERE json_extract(data, '$.provider') IS NOT NULL
+           AND json_extract(data, '$.valid_until') IS NULL",
+    )
+    .fetch_all(&mut *conn)
+    .await
+}
+
+/// Whether the site has any booking hours at all.
+pub async fn has_any_hours(conn: &mut SqliteConnection) -> sqlx::Result<bool> {
+    sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM appointments_availability_rule)")
+        .fetch_one(&mut *conn)
+        .await
+}
