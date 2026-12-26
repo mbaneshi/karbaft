@@ -1,6 +1,6 @@
 # Now
 
-**Updated: 2026-12-27 01:20 Tehran** by session 5, the supervisor. State of the hour: `.claude/skills/takeover/supervisor brief`.
+**Updated: 2026-12-27 02:03 Tehran** by session 5, the supervisor. State of the hour: `.claude/skills/takeover/supervisor brief`.
 The role and its limits: `docs/operations/SUPERVISOR_MANDATE.md`. Until #1390 is merged, this file and the script are only on the
 branch `docs/supervisor-mandate`, and FD-64 to FD-69 only on `docs/founder-decisions-dec-26` (#1391).
 
@@ -62,7 +62,7 @@ one run of `dev` covers them all (#1390 before #1384 would change the file trees
 
 ## Waiting for the founder
 
-1. Close 42 old pull requests whose work is in `dev`, branches kept. List: below. The founder has the command.
+1. Ten old pull requests, from the steward's register (#1393): 1297, 1307, 1353 hold a decision in their own text; 885, 894, 895, 900, 959, 976, 1301 are replaced by newer work.
 2. #851: are FD-61 and FD-62 written down correctly, and does "merge dark now" for #828 (envelope spine) still stand?
 3. Describe the kernel as nine parts instead of 22 proposed ones: on paper only.
 4. The Mac's shared build folder (223 GB): build without debug information, and keep two copies of each test program. Note and script by session 4, tried on a made-up folder only: `.claude-drafts/port/build-folder-size.md`. Ask when session 2 is through; until then one build at a time, `CARGO_INCREMENTAL=0`, stop at 15 GB free.
@@ -112,10 +112,14 @@ About 45 more hold something new but conflict with `dev`; they are sorted after 
 
 - `AGENTS.md` in the main folder is untracked and out of date.
 
-## The 42 pull requests
+## Old pull requests closed
 
-In `dev` through #1376: 845 848 · #949: 899 · #1011: 961 · #1339: 1015 1019 1022 1023 1030 1031 1080 1084 1085 1104 1226
-1294 1295 1300 · #1343: 943 1016 1034 1086 1175 1297 1305 1342 · #1369: 947 1307 1321 1340 · #1370: 1347 1350 1352 ·
-#1374: 1349 1351 1353 · #1383: 1382 · commit `c50fc349`: 895. Change by change: 885 894. In a later form: 900 1301.
-Not on the list any more: 883 (the shared toggle group on the sales page never landed).
-Keep the branches: 854 stands on 848, 1068 on 1023, 1177 on 1034. Checked by session 7 in two independent ways, and by session 5 on 2026-12-27 against `fab0ce819`.
+34 were closed on 2026-12-27 at 01:58 by the cloud session `steward`; its register (#1393) quotes the founder's approval. Session 5 checked
+afterwards: every closed head is in `dev` and every branch is still there. 89 were open at 02:00. #883 (toggle group on the sales page) stays open.
+Keep the branches: 854 stands on 848, 1068 on 1023, 1177 on 1034.
+
+## The repository steward
+
+A separate role beside the supervisor: labels, documents, forgotten work. It does not merge, assign, or use the test machine. Register and handoff:
+#1393. Its proposed mandate #1394 and its document corrections #1395 are drafts; they join `dev` after #1384, with the other texts, in session 1's order.
+Cloud sessions cannot message sessions on the Mac; it leaves notes for the supervisor in #1393 or on #1390.
