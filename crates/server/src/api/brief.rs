@@ -260,13 +260,7 @@ async fn receiver(state: &AppState, detail: &Value) -> anyhow::Result<Receiver> 
             }
         }
         Some("appointment.approve_and_tell") => {
-            let row: Option<(Option<String>, Option<String>)> = sqlx::query_as(
-                "SELECT json_extract(data, '$.mobile'), json_extract(data, '$.local_date')
-                 FROM appointments_booking WHERE id = ?",
-            )
-            .bind(detail["input"]["booking"].as_str())
-            .fetch_optional(&state.pool)
-            .await?;
+            let row = booking_contact(state, detail["input"]["booking"].as_str()).await?;
             if let Some((number, date)) = row {
                 phone = number;
                 days = date
@@ -291,4 +285,23 @@ async fn receiver(state: &AppState, detail: &Value) -> anyhow::Result<Receiver> 
         phone: phone.unwrap_or_default(),
         days,
     })
+}
+
+/// One booking's mobile and local date: a direct call into the appointments
+/// module (a hook would replace it); a build without it has no booking rows.
+#[cfg(feature = "appointments")]
+async fn booking_contact(
+    state: &AppState,
+    id: Option<&str>,
+) -> anyhow::Result<Option<karb_module_appointments::BookingContact>> {
+    let mut conn = state.pool.acquire().await?;
+    Ok(karb_module_appointments::booking_contact(&mut conn, id).await?)
+}
+
+#[cfg(not(feature = "appointments"))]
+async fn booking_contact(
+    _: &AppState,
+    _: Option<&str>,
+) -> anyhow::Result<Option<(Option<String>, Option<String>)>> {
+    Ok(None)
 }

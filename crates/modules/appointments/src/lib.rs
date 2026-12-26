@@ -29,7 +29,9 @@ mod upcoming;
 
 pub use approve::approval_text;
 pub use block::{services_section, services_source};
-pub use counts::{day_screen_bookings, unconfirmed_bookings};
+pub use counts::{
+    BookingContact, booking_contact, booking_data, day_screen_bookings, unconfirmed_bookings,
+};
 use karb_core::sdk::{JobDecl, Lane, Module, ModuleBuilder};
 use model::*;
 pub use readiness::{first_missing_step, hours_as_seeded};

@@ -1,5 +1,5 @@
-//! Counts the server's owner brief and its task rules ask of the booking
-//! tables. Direct calls from the server, like [`crate::first_missing_step`]
+//! Counts and one-row lookups the server's owner brief, task rules and booking
+//! pages ask of the booking tables. Direct calls from the server, like [`crate::first_missing_step`]
 //! (a hook the module declares would replace them): read only, the same
 //! answer whether the module is on or off, and only asked while it is on.
 
@@ -31,5 +31,30 @@ pub async fn unconfirmed_bookings(conn: &mut SqliteConnection, day: &str) -> sql
     )
     .bind(day)
     .fetch_one(&mut *conn)
+    .await
+}
+
+/// One booking's `data` as stored (JSON text), if the row exists.
+pub async fn booking_data(conn: &mut SqliteConnection, id: &str) -> sqlx::Result<Option<String>> {
+    sqlx::query_scalar("SELECT data FROM appointments_booking WHERE id = ?")
+        .bind(id)
+        .fetch_optional(&mut *conn)
+        .await
+}
+
+/// A booking's mobile number and local date (`YYYY-MM-DD`).
+pub type BookingContact = (Option<String>, Option<String>);
+
+/// One booking's [`BookingContact`], if the row exists.
+pub async fn booking_contact(
+    conn: &mut SqliteConnection,
+    id: Option<&str>,
+) -> sqlx::Result<Option<BookingContact>> {
+    sqlx::query_as(
+        "SELECT json_extract(data, '$.mobile'), json_extract(data, '$.local_date')
+         FROM appointments_booking WHERE id = ?",
+    )
+    .bind(id)
+    .fetch_optional(&mut *conn)
     .await
 }
