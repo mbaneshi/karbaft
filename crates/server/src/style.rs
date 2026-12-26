@@ -191,33 +191,6 @@ pub fn place_steps(p: &Placed) -> Vec<PlaceStep> {
     out
 }
 
-/// Whether a block is drawn at a screen (`0` base, `1` tablet, `2` desktop):
-/// not hidden there by `hide_below` or `hide_from`.
-pub fn shown_at(st: &Style, screen: usize) -> bool {
-    let rank = |s: Screen| match s.name() {
-        "desktop" => 2,
-        "tablet" => 1,
-        _ => 0,
-    };
-    st.hide_below.is_none_or(|s| screen >= rank(s)) && st.hide_from.is_none_or(|s| screen < rank(s))
-}
-
-/// The rules a grid itself needs for its cells: rows of equal height on each
-/// screen where a drawn cell covers two rows, so a tall cell is exactly two
-/// short ones and the gap between them.
-pub fn grid_rows(cells: &[Placed], styles: &[Style]) -> Vec<PlaceStep> {
-    let any: [bool; 3] = std::array::from_fn(|i| {
-        cells
-            .iter()
-            .zip(styles)
-            .any(|(c, st)| c.span_rows[i].is_some() && shown_at(st, i))
-    });
-    changes(
-        any.map(|b| b.then_some("grid-auto-rows:1fr")),
-        "grid-auto-rows:auto",
-    )
-}
-
 /// Whether the site moves at all: its resolved `motion.base` is not zero
 /// (the choice «بدون حرکت», or the site's own value 0).
 pub fn motion_on(scales: &Scales) -> bool {

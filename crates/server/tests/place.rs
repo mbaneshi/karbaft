@@ -1,6 +1,6 @@
 //! Kind `place` (`span`, `span_rows`, `stay`): one set of rules for where a block stands in its
 //! parent. A span is limited to the columns the grid has on that screen; a row span counts for
-//! nothing on a one-column screen; a grid with a two-row cell has equal rows; outside a grid the
+//! nothing on a one-column screen; a two-row cell spans two rows and no row height is set; outside a grid the
 //! keys draw nothing; a page without the keys writes none of it.
 
 #![allow(dead_code)]
@@ -139,10 +139,8 @@ async fn a_lead_card_takes_two_by_two_from_the_tablet_and_one_cell_on_a_phone() 
     assert!(open, "{css}");
     let (rows, open) = at(&css, &rule("lead", "grid-row:span 2"));
     assert!(open && rows > cols, "{css}");
-    // The grid's rows are equal from the tablet, where a drawn cell covers two rows.
-    let (eq, open) = at(&css, &rule("g", "grid-auto-rows:1fr"));
-    assert!(open, "{css}");
-    assert!(css.find(&rule("g", "grid-auto-rows:1fr")) == Some(eq));
+    // The rows take the height of their own content: no row height is written.
+    assert!(!css.contains("grid-auto-rows"), "{css}");
     // `full` is the whole row from the tablet (one column on a phone needs no rule).
     assert_eq!(
         css.matches(&rule("c", "grid-column:1/-1")).count(),
@@ -203,18 +201,6 @@ async fn a_row_span_counts_for_nothing_on_a_one_column_grid() {
     let css = page_style(&setup(d).await.html().await);
     assert!(!css.contains("grid-row"), "{css}");
     assert!(!css.contains("grid-auto-rows"), "{css}");
-}
-
-#[tokio::test]
-async fn a_hidden_cell_does_not_make_the_rows_equal() {
-    let d = grid(
-        json!({"base": "2", "tablet": "2"}),
-        vec![p("t", json!({"span_rows": "2", "hide_below": "tablet"}))],
-    );
-    let css = page_style(&setup(d).await.html().await);
-    // Hidden on the base screen, drawn from the tablet.
-    let (_, open) = at(&css, &rule("g", "grid-auto-rows:1fr"));
-    assert!(open, "{css}");
 }
 
 #[tokio::test]
