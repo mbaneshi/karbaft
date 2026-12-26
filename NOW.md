@@ -1,6 +1,6 @@
 # Now
 
-**Updated: 2026-12-26 23:28 Tehran** by session 5, the supervisor. State of the hour: `.claude/skills/takeover/supervisor brief`.
+**Updated: 2026-12-26 23:35 Tehran** by session 5, the supervisor. State of the hour: `.claude/skills/takeover/supervisor brief`.
 The role and its limits: `docs/operations/SUPERVISOR_MANDATE.md`. Until #1390 is merged, this file and the script are only on the
 branch `docs/supervisor-mandate`, and FD-64 to FD-69 only on `docs/founder-decisions-dec-26` (#1391).
 
@@ -97,9 +97,9 @@ About 45 more hold something new but conflict with `dev`; they are sorted after 
 
 ## Known gaps
 
-- Docker on the Mac is down since 23:24 on 2026-12-26: the automatic Homebrew update quit OrbStack, moved the app aside and stopped at a password. The data file
-  is in place, the old app is whole in Homebrew's folder. Session 5 asks the founder before it is put back. GitHub's checks are not affected. The full run of shop
-  and CRM was cut off by it: default build 4620 passed, 1 failed (repaired in `c17d6fcc0`, not yet run again), leads-only passed; the rest has not run.
+- Docker on the Mac was down from 23:24 to 23:34 on 2026-12-26: the nightly Homebrew update quit OrbStack and stopped at a password. With the founder's yes the
+  old app was put back and is held (`brew pin --cask orbstack`; undo with `brew unpin --cask orbstack`). Someone updates it by hand now and then, when nothing runs.
+  It cut off the full run of shop and CRM: default build 4620 passed, 1 failed (repaired in `c17d6fcc0`), leads-only passed; the missing parts run since 23:35.
 
 - Tests on GitHub run one job at a time on one machine (`docs/ci-runner.md`); that queue is the narrowest point of all work.
 - Nobody has measured one mini PC or server with many sites; the number of sites to aim for is not decided.
