@@ -703,9 +703,7 @@ impl Command for SendBrief {
         };
         let notify = self.settings.get_typed().await?;
         let (chat, phone) = recipients(&self.pool, notify, self.bale, self.sms, now).await?;
-        let mut tx = self
-            .pool
-            .begin_with("BEGIN IMMEDIATE")
+        let mut tx = karb_core::db::begin_write_in(&self.pool)
             .await
             .map_err(anyhow::Error::from)?;
         if Self::decided(&mut tx, &day, &today).await? {

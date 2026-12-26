@@ -343,7 +343,7 @@ impl WorkflowStore {
             return Err(SwitchError::NeedsAPerson.into());
         }
         let now = to_db(self.clock.now());
-        let mut tx = self.pool.begin_with("BEGIN IMMEDIATE").await?;
+        let mut tx = karb_core::db::begin_write_in(&self.pool).await?;
         if on {
             sqlx::query(
                 "INSERT INTO engine_workflow (name, enabled, owner_sub, set_at) VALUES (?, 1, ?, ?)

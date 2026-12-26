@@ -1632,7 +1632,7 @@ pub async fn apply(
     }
 
     if !pieces.is_empty() {
-        let mut tx = state.pool.begin_with("BEGIN IMMEDIATE").await?;
+        let mut tx = karb_core::db::begin_write_in(&state.pool).await?;
         let done = karb_core::site::library::install_batch(&mut tx, &ctx, &pieces, !dry_run)
             .await
             .map_err(|e| pieces_error(&pieces, e))?;
