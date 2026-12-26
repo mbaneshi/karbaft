@@ -14,6 +14,16 @@ pub enum SiteLane {
     Foreign,
 }
 
+/// A site's lane as its configuration says it (`lane = ...`), in the words the intake uses.
+impl From<crate::config::Lane> for SiteLane {
+    fn from(lane: crate::config::Lane) -> SiteLane {
+        match lane {
+            crate::config::Lane::Iran => SiteLane::Iran,
+            crate::config::Lane::Foreign => SiteLane::Foreign,
+        }
+    }
+}
+
 /// Refuses to enable a provider on a site of the other lane; checked when the site is configured.
 pub fn check_lane(provider: &dyn InboundProvider, site: SiteLane) -> Result<(), String> {
     if provider.lane() == site {
@@ -262,6 +272,13 @@ impl InboundProvider for FakeInbound {
 mod tests {
     use super::*;
     use crate::capability::contract::inbound_suite;
+
+    #[test]
+    fn a_site_lane_from_its_configuration() {
+        use crate::config::Lane;
+        assert_eq!(SiteLane::from(Lane::Iran), SiteLane::Iran);
+        assert_eq!(SiteLane::from(Lane::Foreign), SiteLane::Foreign);
+    }
 
     #[test]
     fn the_fake_passes_the_contract_suite() {

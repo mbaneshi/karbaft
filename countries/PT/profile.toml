@@ -1,0 +1,48 @@
+# Portugal: the country profile (data only). Read by deploy/karb-provision.
+# Nothing here is a key, a password or a customer detail: those live in the
+# customer file, outside the repository. See countries/README.md.
+
+# Fixed when a site is made, and written into its config before its first start.
+lane = "foreign"
+
+[country]
+code = "PT"
+timezone = "Europe/Lisbon"
+phone_country_code = "351"
+
+# Language, country and currency are three separate settings.
+[language]
+site = "pt-PT"        # the base language of the starter pack
+dashboard = "pt"      # the default language of the dashboard
+# The dashboard languages the site offers its people (the switch shows exactly these). Written into
+# the site config as `dashboard_languages` ONLY when the program knows that key: a program that does
+# not know it refuses to start on it, so karb-provision asks the program first and says so.
+dashboard_offered = ["pt", "en"]
+
+[money]
+# The site's currency. It is fixed by the first command on a new database and never changes
+# afterwards, so karb-provision asks the program first whether it accepts this currency: if yes the
+# `currency` key is written into the site config before anything touches the database; if not it
+# stops (or goes on in rial only with --accept-rial, for a site that will never show a price). A rial
+# profile (IRR) never gets the key: a program that does not know the key refuses any `currency` line,
+# which would close the way back to an older program (the bare way back is to v0.18.35 only; to
+# v0.18.34 only the backup from before the upgrade works). The stored value is read back and compared.
+currency = "EUR"
+
+[legal]
+company_id_label = "NIPC"
+footer_fields = ["legal_name", "company_id", "address", "email"]
+
+[dns]
+# none | routing-only | sender. The script prints the records; it never edits DNS.
+mail = "routing-only"
+
+[providers]
+# Capability -> adapter ids, by preference. Empty on purpose: a provider is
+# switched on by a site's own configuration and key files, and the config blocks
+# for foreign providers are not wired into the program yet.
+payments = []
+card = []
+sms = []
+email = []
+invoicing = []
