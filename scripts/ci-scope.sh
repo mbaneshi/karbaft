@@ -7,8 +7,9 @@
 #                        left out, for the run's summary page
 #
 # A single pull request gets the light set: lint, test, web and deploy. The full
-# set runs on a push to dev, on a release carrier (batch/*, release/*) and on a
-# change to CI itself. Whenever this cannot decide, the answer is full.
+# set runs on a push to dev, on a release carrier (batch/*, release/*), on a
+# change to CI itself and on a change to the browser suites, which the light set
+# leaves out and would otherwise first try on dev. Whenever this cannot decide, the answer is full.
 #
 # A release is tagged only from a commit of dev whose own run was green, and a
 # push to dev is always full, so nothing is released on the light set.
@@ -54,6 +55,8 @@ while IFS= read -r f; do
 	n=$((n + 1))
 	case "$f" in
 	.github/* | scripts/ci* | scripts/test-ci*) full "it changes CI itself" ;;
+	web/dashboard/e2e/* | web/dashboard/e2e-site/* | web/dashboard/playwright*.config.ts | web/dashboard/scripts/e2e*-docker.sh)
+		full "it changes the browser tests" ;;
 	esac
 done
 [ "$n" -gt 0 ] || full "the changed files are unknown"
