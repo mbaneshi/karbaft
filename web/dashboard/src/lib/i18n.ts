@@ -109,7 +109,8 @@ export type Twin<T> = T extends string
 
 /** A message file's export: Persian source, an English twin and an optional Portuguese twin, all of the same shape. */
 export function bilingual<T>(fa: T, en: Twin<T>, pt?: Twin<T>): T {
-	if (import.meta.env.MODE === 'test') REGISTRY.push({ file: callerFile(), en, pt });
+	// `env` is missing when Playwright loads a message file in plain Node.
+	if (import.meta.env?.MODE === 'test') REGISTRY.push({ file: callerFile(), en, pt });
 	return resolve(LOCALE, fa, en as unknown as T, pt as unknown as T | undefined);
 }
 
