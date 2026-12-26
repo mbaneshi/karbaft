@@ -7,7 +7,7 @@ use karb_core::sdk::{Ctx, Entity, SqliteConnection, Value, anyhow};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-/// Days a thread or a message is kept.
+/// Days a message is kept, and an emptied thread after its last activity.
 pub const RETENTION_DAYS: u32 = 180;
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
@@ -67,6 +67,16 @@ impl Entity for Thread {
     const LABEL_PLURAL: &'static str = "گفتگوها";
     const TITLE_FIELD: &'static str = "address";
     const RETENTION_DAYS: Option<u32> = Some(RETENTION_DAYS);
+    /// A live thread stays: it goes only once no message is left in it and
+    /// its latest activity (last sent, last received, or its creation) is
+    /// past the cutoff. Messages keep their own 180 days by `created_at`.
+    const RETENTION_WHERE: Option<&'static str> = Some(
+        "NOT EXISTS (SELECT 1 FROM channels_channels_message m
+                     WHERE json_extract(m.data, '$.thread_id') = t.id)
+         AND MAX(COALESCE(json_extract(t.data, '$.last_out_at'), ''),
+                 COALESCE(json_extract(t.data, '$.last_in_at'), ''),
+                 t.created_at) < ?1",
+    );
 
     async fn on_created(
         tx: &mut SqliteConnection,
