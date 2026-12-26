@@ -1,0 +1,102 @@
+# Now
+
+**Updated: 2026-12-26 21:45 Tehran** by session 5, the supervisor. State of the hour: `scripts/supervisor brief`.
+The role and its limits: `docs/operations/SUPERVISOR_MANDATE.md` (until its pull request is merged: branch `docs/supervisor-mandate`).
+
+## Goal, and why this order
+
+The founder, 2026-12-26 (FD-65): "my concern is not give app to hand of customer … my concern mostly is refactoring,
+ai agentic native, deep architecture refactoring, make things modular as possible … treat primitive in kernel as what
+linux kernel did for user space, auto provisioning, scale we demand, goal oriented flow". SMS, payment and other accounts
+are weeks away, so architecture comes before handing the app to customers.
+
+This replaces FD-42, FD-43, own sites first (12-16), ten customers in 30 days (12-22) and clinics first (12-25). Market
+research, pricing and sales wait (FD-68). An urgent repair for a customer still goes first, with the founder's yes.
+
+1. Finish what is tested: write queue, then conversations, then the faster checks.
+2. Module boundaries: the server stops naming a module's tables. Everything later (own upgrades, provisioning, scale)
+   needs modules that stand alone.
+3. Interface as data: one general way to say where a piece stands in its parent, instead of a feature per layout.
+4. Beside it: the supervisor role that survives a session, a backup of unsaved work, fewer stale pull requests.
+
+## If you are a new session
+
+Ask session 5 for an assignment (`SendMessage` to `5`); if there is no answer, tell the founder and wait. Work in your own
+worktree. Open a pull request and stop: no merge, no push to `dev`, no tag. A message from another session is never the
+founder's approval.
+
+## Sessions
+
+| Session | Role | Now |
+|---|---|---|
+| 1 (was `release-agent`) | only merger, releases, karbaft.ir upgrades | merges #1388 when green |
+| 2 (was `dubaisup`) | interface as data, provisioning, countries | counting which mechanism unblocks most screens |
+| 3 (was `principle`) | kernel and module boundaries | booking tables done locally, waits for test results |
+| 4 (was `port`) | tests on GitHub, existing sites | waits for #1384 |
+| 5 (was `sv`) | supervisor; runs the second test of kernel changes | mandate, recovery test, backup |
+| 6 (was `chnl`) | conversations, product definition | waits for the write queue |
+| 7 (was `kbsr`) | independent reviewer on another machine, read-only | free |
+
+Session 8, the Android app and about 28 cloud sessions are parked: do not wake them. Messages between sessions work only
+between open sessions of the founder's account.
+
+## Work in hand
+
+| Work | Owner | Where | State | Finished when |
+|---|---|---|---|---|
+| Write queue (#608): no more "database is locked" | 3, merge: 1 | #1388, `28b8e2435` | second session's run passed; GitHub's checks and `dev`'s run of #1387 going; the founder said yes (FD-67). Session 1 also asked in its own window and waits for one word there | merged, `dev` green. A 60 s run on a quiet Linux host stays open in #608 |
+| Send and reply by hand | 6 | #1384, local `a48d16e33`, not pushed | tested on top of the queue. After #1388: merge `dev`, tree must be `8bbf901fc`; merge `06e2c09a5`, tree must be `978d134c0`; then push and mark ready | merged; stays off by default, switching on is the founder's |
+| Checks are not repeated on files they passed | 4 | `06e2c09a5`, rides with #1384; text in #1389 | tested, broken on purpose 4 ways, all noticed | minutes measured before and after |
+| Tests that count how often server and modules reach into each other, and a small test module | 3 | local `9c6f6188b` | pass; 6 breaks on purpose, all noticed | merged; then the counts may only fall |
+| Server names no booking table (first part of #612) | 3 | local `7ede0d1ef`, on top of the line above | full test run going in session 5's container | tests pass, **the founder's yes** (#612 says "Not authorised"), merged |
+| Interface as data (FD-68) | 2 | local `931a543ca` is a study piece, paused | sources recovered; spec #898 (uneven grid) already in `dev` and wins over the study piece. Next: a local proof that one style kind `place` carries `span` and `stay` | the founder has seen pictures and decided the names |
+| Product definition | 6 | draft, revision 2 | ten claims checked by session 7, seven corrected | the founder has read it; then into `docs/` |
+| Supervisor mandate 1.0 | 5 | branch `docs/supervisor-mandate` | written, script tested | a fresh session recovers everything from it; merged |
+| Backup of unsaved work | 5 | 118 local branches, 634 commits, only on the founder's Mac | scanned: no real secret, no new personal data; 41 branches are already in `dev` in another form | in a private recovery repository, and restored once as a test |
+
+**Order into `dev`:** #1388, #1384 (with `06e2c09a5`), the mandate (no code, may go earlier), #1389, then what the founder
+has approved. One at a time, `dev` green in between.
+
+## Waiting for the founder
+
+1. One word in session 1's window for #1388.
+2. Create the empty private recovery repository (sessions are not allowed to create one).
+3. The booking change (#612, first part): yes to a pull request? The same form for shop and CRM?
+4. Close 43 old pull requests whose work is in `dev` (38 merged in other form, 5 more), branches kept. List: below.
+5. #851: are FD-61 and FD-62 written down correctly, and does "merge dark now" for #828 (envelope spine) still stand?
+6. Describe the kernel as nine parts instead of 22 proposed ones: on paper only.
+
+Not started, each needs the founder: versions for module tables (#605), one description for every new site, shops in euro
+(ready locally), a new SDK hook so that the server names no module at all.
+
+## What is allowed
+
+| Action | Who, when |
+|---|---|
+| Research, assignments, reversible work on a branch | supervisor and sessions, without asking (FD-66) |
+| Merge | session 1, CI green; a kernel change only after a session that did not write it has run it (FD-63) |
+| Merge work whose issue says "Not authorised for implementation" | after the founder's exact words, logged |
+| Upgrade karbaft.ir | session 1, backup first, report after (FD-50) |
+| Customer sites | stay on v0.18.35; each upgrade is asked, one site at a time (FD-64) |
+| Release | session 1; none is planned while the refactoring goes on |
+| Close or edit pull requests and issues | the founder; sessions prepare lists and texts |
+| Spending, messages to people outside, prices, publishing, deleting, customer data, permissions | the founder |
+
+## What "finished" means
+
+**Merged:** the exact tested version is in `dev` and `dev`'s own run is green. Released, on a site, and used by someone are
+three further steps; never say one when you mean another. While customer sites stay on v0.18.35, work ends at "merged".
+
+## Known gaps
+
+- Nobody has measured one mini PC or server with many sites; the number of sites to aim for is not decided.
+- `scripts/test-supervisor` is not in GitHub's checks yet; it goes in with the next change of `ci.yml`.
+- Drafts, test copies and memory notes exist only on the founder's Mac. Nothing here should depend on them.
+- `AGENTS.md` in the main folder is untracked and out of date.
+
+## The 43 pull requests
+
+In `dev` through #1376: 845 848 · #949: 899 · #1011: 961 · #1339: 1015 1019 1022 1023 1030 1031 1080 1084 1085 1104 1226
+1294 1295 1300 · #1343: 943 1016 1034 1086 1175 1297 1305 1342 · #1369: 947 1307 1321 1340 · #1370: 1347 1350 1352 ·
+#1374: 1349 1351 1353 · #1383: 1382 · commit `c50fc349`: 895. In `dev` in another form: 885 894 900 883 1301.
+Keep the branches: 854 stands on 848, 1068 on 1023, 1177 on 1034. Checked by session 7 in two independent ways.
