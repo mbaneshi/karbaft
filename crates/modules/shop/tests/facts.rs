@@ -114,6 +114,7 @@ async fn only_the_owners_published_product_counts_as_their_own() {
     }
 
     // the owner's published product in a published category does
+    s.set_enabled("shop", true).await;
     s.create("shop_product", product("mine", &shown))
         .await
         .unwrap();
