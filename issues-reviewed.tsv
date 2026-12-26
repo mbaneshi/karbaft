@@ -77,7 +77,7 @@ issue	kind	state	canonical	evidence	note
 623	requirement	deferred	361	issue text: nothing starts before founder go	
 622	task	open	628	no thread on dev	follow-on tracer after primitives
 621	decision	needs-founder	-	issue text: proposed principle	principle 11
-620	tracking	superseded	1393	steward pass RS-2 redoes it	boxes never approved
+620	tracking	needs-founder	1393	steward pass RS-2 redoes it	steward: open founder decisions in it
 619	research	open	-	no verdict on dev	UI review against go-to-market
 618	requirement	partly built	670	6c918ea6	catalog atoms added; descriptor open
 617	requirement	partly built	-	crates/modules/studio; 58b8cd5d	phase 1 landed
@@ -114,7 +114,7 @@ issue	kind	state	canonical	evidence	note
 575	task	deferred	-	issue text: parked or not scheduled; no envelope code	envelope
 574	task	needs-founder	423	issue text: founder decides	who writes English text
 570	operations	needs-founder	545	issue text: parked or not scheduled; three founder gos	also sales, waits under FD-68
-567	tracking	superseded	415	docs/superpowers/plans/2026-12-20-revenue-circulation-s6.md	old handoff
+567	tracking	needs-founder	415	docs/superpowers/plans/2026-12-20-revenue-circulation-s6.md	steward: open founder decisions in it
 565	task	open	-	config.rs still names providers	
 557	tracking	open	-	issue text: research only	foundation audit; findings #599-#616
 551	task	open	421	no parity report on dev	own site port
