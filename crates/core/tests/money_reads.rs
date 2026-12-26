@@ -75,6 +75,8 @@ struct T {
     _dir: tempfile::TempDir,
     pool: SqlitePool,
     commands: Commands,
+    /// The person who makes the records; the reads below are the agent's.
+    admin: Ctx,
     agent: Ctx,
 }
 
@@ -105,18 +107,14 @@ async fn setup() -> T {
         _dir: dir,
         pool,
         commands,
+        admin,
         agent: Ctx::system(actor),
     }
 }
 
 async fn create(t: &T, ty: &str, data: Value) -> String {
-    let admin = {
-        let mut a = Actor::agent_for(&t.agent.actor);
-        a.perms = vec!["*:*".to_owned()];
-        Ctx::system(a)
-    };
     t.commands
-        .run(&admin, &format!("{ty}.create"), json!({"data": data}))
+        .run(&t.admin, &format!("{ty}.create"), json!({"data": data}))
         .await
         .unwrap()["id"]
         .as_str()

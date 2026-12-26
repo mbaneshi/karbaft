@@ -1541,8 +1541,10 @@ async fn an_order_carries_the_currency_it_was_placed_in_and_a_buyer_cannot_set_i
     site_in(&st, "EUR").await;
     let (id, _) = placed(&st).await;
     assert_eq!(data(&st, &id).await["currency"], "EUR");
-    // A buyer's own value is refused, not copied.
+    // A buyer's own value is dropped at the public door (`currency` is not an
+    // intake field) and the site's is written: never the buyer's.
     let mut posted = order(&st, &token());
     posted["currency"] = json!("IRR");
-    assert!(intake(&st, posted).await.is_err());
+    let id2 = intake(&st, posted).await.unwrap();
+    assert_eq!(data(&st, &id2).await["currency"], "EUR");
 }
