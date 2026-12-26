@@ -190,6 +190,12 @@ fn without_trailing_slash(uri: &Uri) -> Option<String> {
     })
 }
 
+/// The key of an error that belongs to the whole form, not to one field: the
+/// form block and the booking block print `errors.<this key>` above their
+/// fields (`themes/default/blocks/form.html` and `booking.html` read the same
+/// word). Written by the busy answer of a visitor's send.
+pub const FORM_WIDE_ERROR: &str = "form";
+
 /// What a form re-render needs (Task 6 passes the errors and values of the
 /// submitted block; `sent` comes from `?sent=1` and applies to every form).
 #[derive(Debug, Default, Clone)]

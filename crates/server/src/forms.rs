@@ -482,7 +482,7 @@ pub async fn submit(
                 sent: false,
                 block_id: Some(block_id.clone()),
                 errors: BTreeMap::from([(
-                    "form".to_owned(),
+                    crate::public::FORM_WIDE_ERROR.to_owned(),
                     crate::wording::t(lang.unwrap_or_default(), "err_busy").to_owned(),
                 )]),
                 values,
