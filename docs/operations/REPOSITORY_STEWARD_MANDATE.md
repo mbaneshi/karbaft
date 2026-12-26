@@ -72,6 +72,18 @@ needs, its own branch, and reports once in the register. It opens no sessions, c
 authority and does not contact the founder. The steward checks a sample before relying on a result. No extra capacity is
 bought.
 
+**How a worker is run** (used on 2026-12-26; what it cost is in the register):
+
+- *Create:* the cloud session tool `create_session`: repository, starting branch, one branch it may push to, model, and the
+  assignment as its first message. It is a separate session on its own machine with its own clone, not a subagent.
+- *Give work:* the register holds the batch and the rules; the first message names the batch and points there.
+- *Get results:* files on its branch or a draft pull request, plus one comment in the register. A short message to the
+  steward (`send_message`) only says that they are there. A comment alone wakes nobody.
+- *Watch:* `get_session` gives state, context used and an estimated cost; `list_events` gives the transcript.
+- *Limits:* a cloud session cannot message a session on the founder's own computer, so the supervisor and the release owner
+  are reached through GitHub or a line the founder passes on. GraphQL is refused, so project boards are out of reach.
+- *End:* a finished worker is left idle; it keeps no authority.
+
 The shared Rust machine is used only after agreeing it with the supervisor.
 
 ## 7. Taking over
