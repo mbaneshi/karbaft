@@ -22,6 +22,7 @@ pub mod daftar;
 pub mod end_users;
 pub mod entities;
 pub mod fleet;
+pub mod inbound;
 pub mod inbox;
 #[cfg(feature = "mcp")]
 pub mod keyed;
@@ -79,6 +80,7 @@ const GROUPS: &[fn() -> Router<AppState>] = &[
     fleet::routes,
     translations::routes,
     inbox::routes,
+    inbound::routes,
     views::routes,
     colleagues::routes,
     #[cfg(feature = "mcp")]
