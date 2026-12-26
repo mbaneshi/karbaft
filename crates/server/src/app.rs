@@ -38,10 +38,12 @@ use karb_core::{
 };
 use karb_engine::register_engine_commands;
 use karb_provider_bale::Bale;
+use karb_provider_ifthenpay::Ifthenpay;
 use karb_provider_kavenegar::Kavenegar;
 use karb_provider_mellipayamak::MelliPayamak;
 use karb_provider_openai_compat::OpenAiCompat;
 use karb_provider_smsgate::{Limits, SmsGate};
+use karb_provider_stripe::Stripe;
 use karb_provider_zarinpal::Zarinpal;
 use karb_provider_zibal::Zibal;
 use sqlx::SqlitePool;
@@ -274,10 +276,62 @@ pub fn capabilities_and_gates(
             .local(a.local),
         ));
     }
+    let payment_blocks = [
+        config.zibal.is_some(),
+        config.zarinpal.is_some(),
+        config.ifthenpay.is_some(),
+        config.stripe.is_some(),
+    ];
     anyhow::ensure!(
-        config.zibal.is_none() || config.zarinpal.is_none(),
-        "[zibal] and [zarinpal] are both set: a site has one payment provider"
+        payment_blocks.iter().filter(|set| **set).count() <= 1,
+        "more than one payment block is set ([zibal], [zarinpal], [ifthenpay], [stripe]): a site has one payment provider"
     );
+    // A block that already exists is never refused for its lane (a running site must start again
+    // at its next upgrade); it is only said once.
+    if config.lane == karb_core::config::Lane::Foreign
+        && (config.zibal.is_some() || config.zarinpal.is_some())
+    {
+        tracing::warn!("a home-market payment gateway block is set on a foreign-lane site");
+    }
+    if let Some(i) = &config.ifthenpay {
+        let key =
+            |f: &Option<std::path::PathBuf>, setting: &str| -> anyhow::Result<Option<String>> {
+                f.as_ref().map(|p| read_secret(p, setting)).transpose()
+            };
+        caps = caps.with_payments(Arc::new(Ifthenpay::new(
+            karb_provider_ifthenpay::Keys {
+                mbway: key(&i.mbway_key_file, "[ifthenpay] mbway_key_file")?,
+                multibanco: key(&i.multibanco_key_file, "[ifthenpay] multibanco_key_file")?,
+                backoffice: key(&i.backoffice_key_file, "[ifthenpay] backoffice_key_file")?,
+                callback: key(&i.callback_key_file, "[ifthenpay] callback_key_file")?,
+            },
+            i.api_base
+                .clone()
+                .unwrap_or_else(karb_provider_ifthenpay::default_api_base),
+            i.refund_base
+                .clone()
+                .unwrap_or_else(karb_provider_ifthenpay::default_refund_base),
+            Duration::from_secs(i.timeout_secs),
+        )?));
+    }
+    if let Some(st) = &config.stripe {
+        caps = caps.with_payments(Arc::new(Stripe::new(
+            karb_provider_stripe::Config {
+                secret_key: read_secret(&st.secret_key_file, "[stripe] secret_key_file")?,
+                webhook_secret: st
+                    .webhook_secret_file
+                    .as_ref()
+                    .map(|p| read_secret(p, "[stripe] webhook_secret_file"))
+                    .transpose()?,
+                api_version: st.api_version.clone(),
+                allow_live: st.allow_live,
+            },
+            st.api_base
+                .clone()
+                .unwrap_or_else(karb_provider_stripe::default_api_base),
+            Duration::from_secs(st.timeout_secs),
+        )?));
+    }
     if let Some(z) = &config.zarinpal {
         caps = caps.with_payments(Arc::new(
             Zarinpal::new(
@@ -300,6 +354,16 @@ pub fn capabilities_and_gates(
         )?));
     }
     Ok((caps, gates))
+}
+
+/// A secret from its key file, once at start. An error names the setting and the path, never the
+/// content; an empty file is refused.
+fn read_secret(path: &std::path::Path, setting: &str) -> anyhow::Result<String> {
+    let text = std::fs::read_to_string(path)
+        .map_err(|e| anyhow::anyhow!("reading {setting} {}: {e}", path.display()))?;
+    let secret = text.trim().to_owned();
+    anyhow::ensure!(!secret.is_empty(), "{setting} {} is empty", path.display());
+    Ok(secret)
 }
 
 /// A startup warning when the config looks like it sits behind a local
