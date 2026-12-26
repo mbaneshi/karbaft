@@ -1,6 +1,6 @@
 # Now
 
-**Updated: 2026-12-26 21:49 Tehran** by session 5, the supervisor. State of the hour: `.claude/skills/takeover/supervisor brief`.
+**Updated: 2026-12-26 21:58 Tehran** by session 5, the supervisor. State of the hour: `.claude/skills/takeover/supervisor brief`.
 The role and its limits: `docs/operations/SUPERVISOR_MANDATE.md`. Until #1390 is merged, this file and the script are only on the
 branch `docs/supervisor-mandate`, and FD-64 to FD-68 only on `docs/founder-decisions-dec-26` (#1391).
 
@@ -36,7 +36,7 @@ founder's approval.
 | 4 (was `port`) | tests on GitHub, existing sites | waits for #1384 |
 | 5 (was `sv`) | supervisor; runs the second test of kernel changes | mandate, recovery test, backup |
 | 6 (was `chnl`) | conversations, product definition | waits for the write queue |
-| 7 (was `kbsr`) | independent reviewer on another machine, read-only | free |
+| 7 (was `kbsr`) | independent reviewer on another machine, read-only | free; next: the layout proof of session 2 |
 
 Session 8, the Android app and about 28 cloud sessions are parked: do not wake them. Messages between sessions work only
 between open sessions of the founder's account.
@@ -52,7 +52,7 @@ between open sessions of the founder's account.
 | Server names no booking table (serves #612, module boundaries; #612 does not name it) | 3 | local `7ede0d1ef`, on top of the line above | full test run going in session 5's container | tests pass, **the founder's yes** (#612 says "Not authorised"; session 5 applies that here too), merged |
 | Interface as data (FD-68) | 2 | local `931a543ca` is a study piece, paused | sources recovered; spec #898 (uneven grid) already in `dev` and wins over the study piece. Next: a local proof that one style kind `place` carries `span` and `stay` | the founder has seen pictures and decided the names |
 | Product definition | 6 | draft, revision 2 | ten claims checked by session 7, seven corrected | the founder has read it; then into `docs/` |
-| Supervisor mandate 1.0, FD-64 to FD-68 | 5, merge: 1 | #1390, #1391 | two fresh sessions recovered the state; their findings repaired; second round of tests going | merged. #1390 repeats no long test; #1391 does, so it goes in right after #1384 |
+| Supervisor mandate 1.0, FD-64 to FD-68 | 5, merge: 1 | #1390, #1391 | six fresh sessions tried it, one on another machine: state recovered, a held role was not taken; findings repaired | merged. #1390 repeats no long test; #1391 does, so it goes in right after #1384 |
 | Backup of unsaved work | 5 | 118 local branches, 634 commits, only on the founder's Mac | scanned: no real secret, no new personal data; 41 branches are already in `dev` in another form | in a private recovery repository, and restored once as a test |
 
 **Order into `dev`:** #1388 · #1384 (with `06e2c09a5`), directly followed by #1390, #1389 and #1391, which are documents, so that
@@ -93,6 +93,7 @@ three further steps; never say one when you mean another. While customer sites s
 
 ## Known gaps
 
+- Tests on GitHub run one job at a time on one machine (`docs/ci-runner.md`); that queue is the narrowest point of all work.
 - Nobody has measured one mini PC or server with many sites; the number of sites to aim for is not decided.
 - `.claude/skills/takeover/test-supervisor` is not in GitHub's checks yet; it goes in with the next change of `ci.yml`.
 - #1388 and #1384 run no browser tests on GitHub before they are merged; both were run locally (session 5: site 132 cases on
