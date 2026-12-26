@@ -1,6 +1,6 @@
 # Now
 
-**Updated: 2026-12-26 23:35 Tehran** by session 5, the supervisor. State of the hour: `.claude/skills/takeover/supervisor brief`.
+**Updated: 2026-12-26 23:51 Tehran** by session 5, the supervisor. State of the hour: `.claude/skills/takeover/supervisor brief`.
 The role and its limits: `docs/operations/SUPERVISOR_MANDATE.md`. Until #1390 is merged, this file and the script are only on the
 branch `docs/supervisor-mandate`, and FD-64 to FD-69 only on `docs/founder-decisions-dec-26` (#1391).
 
@@ -31,8 +31,8 @@ founder's approval.
 | Session | Role | Now |
 |---|---|---|
 | 1 (was `release-agent`) | only merger, releases, karbaft.ir upgrades | merges #1388 when green |
-| 2 (was `dubaisup`) | interface as data, provisioning, countries | finishes #1336 and #1335 locally while it waits; the layout proof starts after #1388 and goes first |
-| 3 (was `principle`) | kernel and module boundaries | opens the booking pull request as a draft; then shop and CRM |
+| 2 (was `dubaisup`) | interface as data, provisioning, countries | #1336 and #1335 are done locally; the layout proof starts after #1388 |
+| 3 (was `principle`) | kernel and module boundaries | all three modules are done; joins `dev` into booking (#1392) once #1384 is in |
 | 4 (was `port`) | tests on GitHub, existing sites | waits for #1384 |
 | 5 (was `sv`) | supervisor; runs the second test of kernel changes | mandate, recovery test, backup |
 | 6 (was `chnl`) | conversations, product definition | waits for the write queue |
@@ -45,11 +45,11 @@ between open sessions of the founder's account.
 
 | Work | Owner | Where | State | Finished when |
 |---|---|---|---|---|
-| Write queue (#608): no more "database is locked" | 3, merge: 1 | #1388, `28b8e2435` | second session's run passed; GitHub's checks and `dev`'s run of #1387 going; the founder said yes to session 5 and in session 1's own window (FD-67). Session 1 merges when both are green, only this head and only onto `4e6993799` | merged, `dev` green. A 60 s run on a quiet Linux host stays open in #608 |
+| Write queue (#608): no more "database is locked" | 3, merge: 1 | #1388, `28b8e2435` | second session's run passed; `dev`'s run of #1387 is green; GitHub's style and main tests of #1388 still to finish; the founder said yes to session 5 and in session 1's own window (FD-67). Session 1 merges when they are green, only this head and only onto `4e6993799` | merged, `dev` green. A 60 s run on a quiet Linux host stays open in #608 |
 | Send and reply by hand | 6 | #1384, local `a48d16e33`, not pushed | tested on top of the queue. After #1388: merge `dev`, tree must be `8bbf901fc`; merge `06e2c09a5`, tree must be `978d134c0`; then push and mark ready | merged; stays off by default, switching on is the founder's |
 | Checks are not repeated on files they passed | 4 | `06e2c09a5`, rides with #1384; text in #1389 | tested, broken on purpose 4 ways, all noticed | minutes measured before and after |
 | Tests that count how often server and modules reach into each other, and a small test module | 3 | local `9c6f6188b` | pass; 6 breaks on purpose, all noticed | merged; then the counts may only fall |
-| Server names no table of booking, shop or CRM (serves #612, module boundaries) | 3 | booking: draft #1392, `7ede0d1ef`; shop and CRM: local `7f815c4a6` on top | the founder said yes to all three (FD-69). Booking: second session's run complete, no failure. Shop and CRM: read line by line, full run going, one new test needs a line | merged after #1384, each part first run by a second session; the count of such places falls 36 → 11 → 2 |
+| Server names no table of booking, shop or CRM (serves #612, module boundaries) | 3 | booking: draft #1392, `7ede0d1ef`; shop and CRM: local `c17d6fcc0` on top | the founder said yes to all three (FD-69). Booking: second session's run complete, no failure. Shop and CRM: read line by line, second session's run complete on `c17d6fcc0`, no failure | merged after #1384, each part first run by a second session; the count of such places falls 36 → 11 → 2 |
 | Interface as data (FD-68) | 2 | local `931a543ca` is a study piece, paused | sources recovered; spec #898 (uneven grid) already in `dev` and wins over the study piece. Next: a local proof that one style kind `place` carries `span` and `stay` | the founder has seen pictures and decided the names |
 | Two old provisioning pieces: languages checked before anything is written (#1336), a test that applies every sample site (#1335) | 2 | local only: `local/recipe-languages` ec7fa37e2, `local/showcases-test` 267d2d384 (both in the recovery repository) | done, their own tests pass on today's `dev` | a turn after booking and shop, with a full run |
 | Product definition | 6 | draft, revision 2 | ten claims checked by session 7, seven corrected | the founder has read it; then into `docs/` |
@@ -99,7 +99,7 @@ About 45 more hold something new but conflict with `dev`; they are sorted after 
 
 - Docker on the Mac was down from 23:24 to 23:34 on 2026-12-26: the nightly Homebrew update quit OrbStack and stopped at a password. With the founder's yes the
   old app was put back and is held (`brew pin --cask orbstack`; undo with `brew unpin --cask orbstack`). Someone updates it by hand now and then, when nothing runs.
-  It cut off the full run of shop and CRM: default build 4620 passed, 1 failed (repaired in `c17d6fcc0`), leads-only passed; the missing parts run since 23:35.
+  The full run of shop and CRM that it cut off was completed at 23:50 and passes on `c17d6fcc0`: every build, 132 browser tests, contract unchanged.
 
 - Tests on GitHub run one job at a time on one machine (`docs/ci-runner.md`); that queue is the narrowest point of all work.
 - Nobody has measured one mini PC or server with many sites; the number of sites to aim for is not decided.
