@@ -31,6 +31,30 @@ function stored(): string | null {
 export const SERVED: string | null =
 	typeof document === 'undefined' ? null : (document.documentElement.dataset.defaultLang ?? null);
 
+const KNOWN: Locale[] = ['fa', 'en', 'pt'];
+
+/** The dashboard languages a list names (`pt,en`), in the dashboard's own order; null for no list. */
+export function parseOffered(raw: string | null | undefined): Locale[] | null {
+	const named = (raw ?? '').split(',').map((x) => x.trim());
+	const list = KNOWN.filter((l) => named.includes(l));
+	return list.length ? list : null;
+}
+
+/**
+ * The languages the switch shows. A site that lists its dashboard languages (`dashboard_languages`
+ * in its config, put on the page as `data-languages`) offers exactly those, and a person keeps the
+ * language they already chose. A site with no list offers Persian and English, and Portuguese on a
+ * Portuguese site or to a person who chose it.
+ */
+export function offeredLocales(listed: Locale[] | null, served: string | null, current: Locale): Locale[] {
+	if (listed) return KNOWN.filter((l) => listed.includes(l) || l === current);
+	return KNOWN.filter((l) => l !== 'pt' || served === 'pt' || current === 'pt');
+}
+
+/** The languages the site says it offers, or null when it does not say. */
+export const OFFERED: Locale[] | null =
+	typeof document === 'undefined' ? null : parseOffered(document.documentElement.dataset.languages);
+
 /** The language of this page load. */
 export const LOCALE: Locale = readLocale(
 	stored(),
