@@ -1,0 +1,281 @@
+#!/usr/bin/env python3
+"""Upgrade check: an OLD karb program makes a site, a NEW one takes it over, then the ways back.
+
+    scripts/upgrade-check OLD NEW [--keep-text-diffs] [--pack=NAME]
+
+OLD and NEW are paths to `karb` programs. This builds nothing and downloads
+nothing. Everything happens in a throwaway folder with made-up data, through
+the programs' own command line and web doors (the same ones on every release
+since v0.14: migrate, user add, pack apply, serve, backup, audit verify, the
+/v1 API and the public forms). A step OLD cannot do is SKIPPED and named, never
+passed silently.
+
+Prints PASS, FAIL, SKIP or INFO per line. Exit code: 0 when nothing FAILED
+(skips are listed at the end), 1 when something failed, 2 for a wrong call.
+See docs/upgrade-check.md.
+"""
+import json, re, secrets, shutil, socket, sqlite3, subprocess, sys, tempfile, time
+import html, urllib.error, urllib.parse, urllib.request
+from pathlib import Path
+
+args = [a for a in sys.argv[1:] if not a.startswith("--")]
+flags = [a for a in sys.argv[1:] if a.startswith("--")]
+if len(args) != 2 or any(f not in ("--keep-text-diffs", "--pack") and not f.startswith("--pack=") for f in flags):
+    print(__doc__); sys.exit(2)
+OLD, NEW = args
+TEXT_DIFF_OK = "--keep-text-diffs" in flags
+PACK = next((f.split("=", 1)[1] for f in flags if f.startswith("--pack=")), "professional")
+for p in (OLD, NEW):
+    if not Path(p).is_file():
+        print(f"not a file: {p}"); sys.exit(2)
+
+counts = {"PASS": 0, "FAIL": 0, "SKIP": 0}
+skipped = []
+def say(kind, name, detail=""):
+    counts[kind] = counts.get(kind, 0) + 1
+    if kind == "SKIP": skipped.append(f"{name}: {detail}")
+    tail = f"  [{str(detail)[:300]}]" if detail and kind != "PASS" else ""
+    print(f"{kind} {name}{tail}", flush=True)
+def check(name, ok, detail=""): say("PASS" if ok else "FAIL", name, detail)
+def info(text): print("INFO " + text, flush=True)
+
+root = Path(tempfile.mkdtemp(prefix="upgrade-check-"))
+data, cfg = root / "data", root / "site.toml"
+with socket.socket() as s: s.bind(("127.0.0.1", 0)); PORT = s.getsockname()[1]
+BASE = f"http://127.0.0.1:{PORT}"
+CFG = f'data_dir = "{data}"\nbind = "127.0.0.1:{PORT}"\nbase_url = "{BASE}/"\ntrust_proxy = true\n'
+cfg.write_text(CFG)
+PW = "p" + secrets.token_hex(12)
+
+class NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, *a, **k): return None
+opener = urllib.request.build_opener(NoRedirect)
+def http(method, path, js=None, form=None, cookie=None, ip=None):
+    h, body = {"sec-fetch-site": "same-origin"}, None
+    if js is not None: body, h["content-type"] = json.dumps(js).encode(), "application/json"
+    if form is not None: body, h["content-type"] = urllib.parse.urlencode(form).encode(), "application/x-www-form-urlencoded"
+    if cookie: h["cookie"] = cookie
+    if ip: h["x-forwarded-for"] = ip
+    try:
+        with opener.open(urllib.request.Request(BASE + path, data=body, method=method, headers=h), timeout=30) as r:
+            return r.status, r.headers, r.read().decode("utf-8", "replace")
+    except urllib.error.HTTPError as e:
+        return e.code, e.headers, e.read().decode("utf-8", "replace")
+
+def run(binary, *a, inp=None):
+    return subprocess.run([binary, *a], capture_output=True, text=True, input=inp, timeout=180)
+
+class Site:
+    """One program serving the folder, with the owner signed in."""
+    def __init__(self, binary, name):
+        self.name = name
+        self.logfile = root / f"serve-{name}.log"
+        self.log = open(self.logfile, "w")
+        self.p = subprocess.Popen([binary, "serve", "--config", str(cfg)], stdout=self.log, stderr=self.log)
+        self.up, self.cookie = False, None
+        for _ in range(240):
+            if self.p.poll() is not None: break
+            try:
+                if http("GET", "/healthz")[0] == 200: self.up = True; break
+            except OSError: pass
+            time.sleep(0.25)
+        if self.up:
+            s, h, b = http("POST", "/v1/auth/login", js={"username": "owner", "password": PW})
+            for v in h.get_all("set-cookie") or []:
+                self.cookie = v.split(";")[0]; break
+    def why_not(self): self.log.flush(); return self.logfile.read_text()[-500:].replace("\n", " | ")
+    def stop(self):
+        if self.p.poll() is None: self.p.terminate()
+        try: self.p.wait(30)
+        except subprocess.TimeoutExpired: self.p.kill()
+        self.log.close()
+    def entities(self, kind):
+        s, _, b = http("GET", f"/v1/entities/{kind}?limit=200", cookie=self.cookie)
+        if s != 200: s, _, b = http("GET", f"/v1/entities/{kind}", cookie=self.cookie)
+        if s != 200: return []
+        try: return json.loads(b).get("items", [])
+        except ValueError: return []
+    def change_page(self, suffix):
+        for item in self.entities("page"):
+            d = item["data"]; d["title"] = f'{d.get("title", "")}{suffix}'
+            s, _, b = http("PUT", f"/v1/entities/page/{item['id']}", js={"data": d, "version": item["version"]}, cookie=self.cookie)
+            return s == 200, (s, b[:200])
+        return None, "no page to change"
+
+def tables(path):
+    c = sqlite3.connect(f"file:{path}?mode=ro", uri=True)
+    try:
+        names = [r[0] for r in c.execute("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' ORDER BY name")]
+        out = {}
+        for n in names:
+            try: out[n] = c.execute(f'SELECT count(*) FROM "{n}"').fetchone()[0]
+            except sqlite3.Error: pass
+        return out
+    finally: c.close()
+def scalar(q):
+    c = sqlite3.connect(f"file:{data/'karb.db'}?mode=ro", uri=True)
+    try: r = c.execute(q).fetchone(); return r[0] if r else None
+    finally: c.close()
+
+def visible(page_html):
+    t = re.sub(r"(?is)<(script|style)[^>]*>.*?</\1>|<!--.*?-->", " ", page_html)
+    m = re.search(r"(?is)<main[^>]*>(.*?)</main>", t) or re.search(r"(?is)<body[^>]*>(.*?)</body>", t)
+    t = re.sub(r"(?s)<[^>]+>", " ", m.group(1) if m else t)
+    return re.sub(r"\s+", " ", html.unescape(t)).strip()
+def public_paths(site):
+    paths = ["/"]
+    for item in site.entities("page"):
+        d = item["data"]
+        if d.get("published") and d.get("slug") not in (None, "home"): paths.append("/" + d["slug"])
+    for item in site.entities("post")[:5]:
+        d = item["data"]
+        if d.get("published") and d.get("slug"): paths.append("/blog/" + d["slug"])
+    return paths
+def read_pages(site, paths):
+    out = {}
+    for p in paths:
+        s, _, b = http("GET", p, ip="198.51.100.9"); out[p] = (s, visible(b) if s == 200 else "")
+    return out
+def find_forms(site):
+    found = []
+    def walk(node, slug):
+        if isinstance(node, dict):
+            if node.get("type") == "form" and node.get("id"): found.append((slug, node["id"]))
+            for v in node.values(): walk(v, slug)
+        elif isinstance(node, list):
+            for v in node: walk(v, slug)
+    for item in site.entities("page"):
+        d = item["data"]
+        if d.get("published"): walk(d.get("doc"), d.get("slug", "home"))
+    return found
+def send_form(slug, block, n):
+    s, h, b = http("POST", f"/f/{slug}/{block}", form={"website": "", "name": f"مریم {n}", "phone": f"0912000{n:04d}", "message": "آزمایش", "consent": "1"}, ip=f"203.0.113.{n}")
+    return s, (h or {}).get("location", ""), b
+def seed_shop(site):
+    s, _, b = http("POST", "/v1/commands/shop_category.create", js={"data": {"name": "لوازم", "slug": "things", "position": 1, "attributes": [], "published": True}}, cookie=site.cookie)
+    if s == 404: return "OLD has no shop module"
+    if s != 200: return f"shop_category.create answered {s}: {b[:160]}"
+    cat = json.loads(b)["id"]
+    for cmd, d in [("shop_product.create", {"name": "قاب", "slug": "case", "code": "C1", "category": cat, "price_rial": 2500000, "in_stock": True, "photos": [], "description": "", "attributes": [], "published": True}),
+                   ("shop_delivery_method.create", {"name": "پیک", "price_rial": 600000, "position": 1, "active": True}),
+                   ("shop_settings.create", {"key": "site", "on_delivery": True, "card": True, "card_number": "6037 9975 9999 9993", "card_holder": "نمونه", "after_note": "تماس می‌گیریم."})]:
+        s, _, b = http("POST", f"/v1/commands/{cmd}", js={"data": d}, cookie=site.cookie)
+        if s != 200: return f"{cmd} answered {s}: {b[:160]}"
+    return None
+def place_order(n):
+    ip = f"203.0.113.{n}"
+    s, h, b = http("GET", "/checkout?items=case%3A2", ip=ip)
+    if s != 303: return f"/checkout answered {s}"
+    at = h["location"]; s, _, page = http("GET", at, ip=ip)
+    val = lambda k: (re.search(rf'name="{k}" value="([^"]*)"', page) or [None, ""])[1].replace("&amp;", "&")
+    f = {"website": "", "items": "case:2", "key": val("key"), "quoted": val("quoted"), "name": f"خریدار {n}", "mobile": f"0912000{n:04d}",
+         "province": "فارس", "city": "شیراز", "address": "خیابان نمونه", "postal_code": "", "note": "", "delivery": val("delivery"), "payment_method": "card", "agree": "1"}
+    s, h, b = http("POST", at, form=f, ip=ip)
+    return None if s == 303 and "/orders/" in (h.get("location") or "") else f"the order form answered {s}"
+
+mig_before = mig_after = None
+try:
+    print(f"== OLD {OLD}\n== NEW {NEW}\n== folder {root}")
+    print("== 1. the old program makes the site")
+    r = run(OLD, "migrate", "--config", str(cfg))
+    if r.returncode != 0: raise SystemExit(f"FAIL OLD cannot migrate a new folder: {(r.stderr or r.stdout)[-300:]}")
+    r = run(OLD, "user", "add", "--config", str(cfg), "--username", "owner", "--role", "admin", inp=PW + "\n")
+    if r.returncode != 0: raise SystemExit(f"FAIL OLD cannot add the owner: {(r.stderr or r.stdout)[-300:]}")
+    help_ = run(OLD, "pack", "apply", "--help"); demo = "--demo" in help_.stdout
+    r = run(OLD, "pack", "apply", "--config", str(cfg), "--pack", PACK, *(["--demo"] if demo else []))
+    check(f"OLD applies the pack {PACK}" + (" with its demo data" if demo else ""), r.returncode == 0, r.stderr + r.stdout)
+    if not demo: say("SKIP", "the pack's demo data", "OLD has no --demo")
+    s = Site(OLD, "old1")
+    if not (s.up and s.cookie): raise SystemExit(f"FAIL OLD does not serve or the owner cannot sign in: {s.why_not()}")
+    ok, d = s.change_page(" (by hand)"); 
+    if ok is None: say("SKIP", "a page changed by hand", d)
+    else: check("a page is changed by hand on OLD", ok, d)
+    forms = find_forms(s); sent = 0
+    if not forms: say("SKIP", "form entries", "no published page of this pack has a form block")
+    else:
+        for n in range(1, 4):
+            st, loc, body = send_form(forms[0][0], forms[0][1], n); sent += st == 303
+        if sent == 3: say("PASS", "three form entries are taken on OLD")
+        else: say("SKIP", "form entries", f"the form door answered something else than 303 ({sent} of 3): the form may ask other fields or its module may be off")
+    why = seed_shop(s)
+    if why: say("SKIP", "a shop with orders", why)
+    else:
+        bad = [m for m in (place_order(n) for n in range(10, 13)) if m]
+        if bad: say("SKIP", "shop orders", bad[0])
+        else: say("PASS", "three shop orders are placed on OLD")
+    say("SKIP", "a booking", "not seeded yet: it needs a clinic set up first")
+    paths = public_paths(s); old_pages = read_pages(s, paths)
+    check("OLD's public pages answer 200", all(v[0] == 200 for v in old_pages.values()), {p: v[0] for p, v in old_pages.items() if v[0] != 200})
+    s.stop()
+    before = tables(data / "karb.db")
+    mig_before = scalar("SELECT count(*) FROM _sqlx_migrations")
+    r = run(OLD, "audit", "verify", "--config", str(cfg)); check("OLD's event-log chain verifies", r.returncode == 0, r.stdout + r.stderr)
+    saved = root / "before-upgrade"; saved.mkdir()
+    r = run(OLD, "backup", "--config", str(cfg), "--dir", str(saved))
+    copy = next(iter(sorted(saved.glob("karb-*.db"))), None); check("OLD's backup before the upgrade is made", copy is not None, r.stdout + r.stderr)
+    info(f"before: {len(before)} tables, {sum(before.values())} rows, {mig_before} migrations")
+
+    print("== 2. the new program takes the folder over")
+    s = Site(NEW, "new")
+    check("NEW starts on OLD's folder", s.up, s.why_not())
+    check("the owner signs in on NEW", bool(s.cookie))
+    if s.up:
+        after = tables(data / "karb.db"); mig_after = scalar("SELECT count(*) FROM _sqlx_migrations")
+        lost = {t: (n, after.get(t)) for t, n in before.items() if after.get(t) is None or after[t] < n}
+        check("no table lost rows or went away", not lost, lost)
+        grew = {t: (before.get(t), n) for t, n in after.items() if n != before.get(t)}
+        info(f"after: {mig_after} migrations; tables that grew or are new: {dict(sorted(grew.items()))}")
+        new_pages = read_pages(s, paths)
+        check("NEW's public pages answer 200", all(v[0] == 200 for v in new_pages.values()), {p: v[0] for p, v in new_pages.items() if v[0] != 200})
+        diff = [p for p in paths if old_pages[p][1] != new_pages[p][1]]
+        if diff:
+            a, b = old_pages[diff[0]][1], new_pages[diff[0]][1]
+            at = next((i for i, (x, y) in enumerate(zip(a, b)) if x != y), min(len(a), len(b)))
+            msg = f"{len(diff)} of {len(paths)} pages differ in visible text; first {diff[0]} at char {at}: OLD «{a[max(0,at-30):at+50]}» NEW «{b[max(0,at-30):at+50]}»"
+            if TEXT_DIFF_OK: say("INFO", "visible text", msg)
+            else: check("the pages show the same visible text", False, msg)
+        else: say("PASS", "the pages show the same visible text")
+        ok, d = s.change_page(" (after)")
+        if ok is None: say("SKIP", "a page change on NEW", d)
+        else: check("a page change works on NEW", ok, d)
+        if forms:
+            st, loc, body = send_form(forms[0][0], forms[0][1], 20)
+            if sent == 3: check("a form entry works on NEW", st == 303, st)
+            else: say("SKIP", "a form entry on NEW", "no form entry worked on OLD either")
+        s.stop()
+    r = run(NEW, "audit", "verify", "--config", str(cfg)); check("the event-log chain verifies after the upgrade", r.returncode == 0, r.stdout + r.stderr)
+    c = sqlite3.connect(f"file:{data/'karb.db'}?mode=ro", uri=True)
+    try: ic = c.execute("PRAGMA integrity_check").fetchone()[0]
+    finally: c.close()
+    check("database integrity is ok after the upgrade", ic == "ok", ic)
+    s = Site(NEW, "new2"); check("a second start of NEW works", s.up, s.why_not()); s.stop()
+
+    print("== 3. the way back")
+    expect_refuse = mig_after is not None and mig_before is not None and mig_after > mig_before
+    s = Site(OLD, "old2")
+    if expect_refuse:
+        info(f"NEW added {mig_after - mig_before} migration(s): OLD is expected to refuse the upgraded folder")
+        check("OLD refuses the upgraded folder (bare way back is closed)", not s.up, "it started")
+        if not s.up: info("OLD said: " + s.why_not()[-240:])
+    else:
+        check("OLD starts on the upgraded folder (no migration was added)", s.up and bool(s.cookie), s.why_not())
+    if s.up: s.stop()
+    print("== 4. the rollback: the backup from before, with the old program")
+    if copy is None: say("SKIP", "the rollback", "no backup was made")
+    else:
+        for f in data.glob("karb.db*"): f.rename(root / f"upgraded-{f.name}")
+        shutil.copy(copy, data / "karb.db")
+        s = Site(OLD, "old3"); check("OLD starts on the backup and the owner signs in", s.up and bool(s.cookie), s.why_not())
+        if s.up:
+            back = read_pages(s, paths)
+            check("the pages answer 200 again", all(v[0] == 200 for v in back.values()), {p: v[0] for p, v in back.items() if v[0] != 200})
+            s.stop()
+            now = tables(data / "karb.db")
+            check("every table has the rows it had before the upgrade", all(now.get(t) == n for t, n in before.items()), {t: (n, now.get(t)) for t, n in before.items() if now.get(t) != n})
+except SystemExit as e:
+    if e.code not in (0, None): say("FAIL", "the run could go on", e.code)
+except Exception as e:
+    say("FAIL", "the run could go on", repr(e))
+print(f"== {counts['PASS']} passed, {counts['FAIL']} failed, {counts['SKIP']} skipped; folder kept at {root}")
+for line in skipped: print("   skipped - " + line)
+sys.exit(1 if counts["FAIL"] else 0)
