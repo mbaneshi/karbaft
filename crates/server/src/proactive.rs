@@ -368,12 +368,10 @@ impl Scan {
         settings: &ProactiveSettings,
     ) -> anyhow::Result<()> {
         let now = ctx.clock.now();
-        let rows: Vec<(i64, String)> = sqlx::query_as(
-            "SELECT offer, opened_at FROM crm_offer_seen
-             WHERE nudged_at IS NULL ORDER BY opened_at, offer",
-        )
-        .fetch_all(&self.pool)
-        .await?;
+        let rows = {
+            let mut conn = self.pool.acquire().await?;
+            karb_module_crm::unreminded_offers(&mut conn).await?
+        };
         for (id, opened) in rows {
             let Ok(opened) = DateTime::parse_from_rfc3339(&opened) else {
                 continue;

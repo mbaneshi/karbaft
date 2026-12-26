@@ -1482,7 +1482,7 @@ pub mod notice;
 mod nudge;
 mod offer;
 mod payments;
-pub use nudge::{NUDGE_TEXT, Nudge, nudge_target};
+pub use nudge::{NUDGE_TEXT, Nudge, nudge_target, unreminded_offers};
 pub use offer::{MAX_VALID_DAYS, OfferReply};
 mod prospect;
 mod said_no;
