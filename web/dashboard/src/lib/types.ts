@@ -30,6 +30,8 @@ export interface FieldSchema {
 	anyOf?: FieldSchema[];
 	/** On a `datetime` field: the site's IANA timezone (added by the server from config). */
 	'x-timezone'?: string;
+	/** A whole number in minor units of the site's currency (the record's own `currency` when it has one). */
+	'x-money'?: boolean;
 	/** On a `blocks` field: the block types the editor may add. */
 	'x-blocks'?: BlockDef[];
 	/** On a `blocks` field: the purpose groups of `x-blocks`, in catalogue order. */

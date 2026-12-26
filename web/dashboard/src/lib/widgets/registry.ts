@@ -18,6 +18,7 @@ import ImageFile from './ImageFile.svelte';
 import JalaliDate from './JalaliDate.svelte';
 import Link from './Link.svelte';
 import Markdown from './Markdown.svelte';
+import Money from './Money.svelte';
 import Multi from './Multi.svelte';
 import Number from './Number.svelte';
 import Ref from './Ref.svelte';
@@ -50,6 +51,7 @@ const BUILT_IN: Record<string, WidgetComponent> = {
 	image_file: ImageFile,
 	color: Color,
 	number: Number,
+	money: Money,
 	select: Select,
 	answers: Answers
 };

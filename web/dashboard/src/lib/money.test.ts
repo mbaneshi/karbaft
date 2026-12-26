@@ -1,0 +1,55 @@
+import { describe, expect, it } from 'vitest';
+import { closedHere, isForeign, majorText, parseMajor, unitLabel } from './money';
+
+describe('the site currency on the dashboard', () => {
+	it('knows when a screen is closed', () => {
+		expect(closedHere('EUR', '/wallet')).toBe(true);
+		expect(closedHere('EUR', '/plans/pro')).toBe(true);
+		expect(closedHere('EUR', '/charges')).toBe(true);
+		expect(closedHere('EUR', '/shop')).toBe(false);
+		expect(closedHere('IRR', '/wallet')).toBe(false);
+		// Not known yet: nothing is closed by guessing.
+		expect(closedHere('', '/wallet')).toBe(false);
+		expect(closedHere(undefined, '/wallet')).toBe(false);
+		expect(isForeign('')).toBe(false);
+	});
+
+	it('names the unit only when the currency is known', () => {
+		expect(unitLabel('')).toBe('');
+		expect(unitLabel(undefined)).toBe('');
+		expect(unitLabel('EUR')).toBe('€');
+		expect(unitLabel('AED')).toBe('AED');
+		expect(unitLabel('IRR')).not.toBe('');
+	});
+
+	it('shows minor units as major units', () => {
+		expect(majorText(1999, 'EUR')).toBe('19.99');
+		expect(majorText(5, 'EUR')).toBe('0.05');
+		expect(majorText(-50, 'EUR')).toBe('-0.50');
+		expect(majorText(1500000, 'IRR')).toBe('1500000');
+	});
+
+	it('reads a typed price the way the server does', () => {
+		const eur: [string, number | null][] = [
+			['19,99', 1999],
+			['19.99', 1999],
+			['۱۹٫۹۹', 1999],
+			['19,5', 1950],
+			['19', 1900],
+			['1.234,56', 123456],
+			['1,234.56', 123456],
+			['1 234', 123400],
+			['1,234', 123400],
+			['0,05', 5],
+			['19,999', 1999900],
+			['19,', 1900],
+			['', null],
+			['abc', null],
+			['-5', null],
+			['1234567890123456', null]
+		];
+		for (const [typed, cents] of eur) expect(parseMajor(typed, 'EUR'), typed).toBe(cents);
+		expect(parseMajor('1500', 'IRR')).toBe(1500);
+		expect(parseMajor('15,5', 'IRR')).toBe(155);
+	});
+});

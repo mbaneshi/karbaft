@@ -227,11 +227,11 @@ pub struct OrderLine {
     pub slug: String,
     #[schemars(extend("x-label" = "نام کالا", "x-widget" = "text"))]
     pub name: String,
-    #[schemars(extend("x-label" = "قیمت هر عدد (ریال)", "x-money" = true))]
+    #[schemars(extend("x-label" = "قیمت هر عدد", "x-money" = true))]
     pub price_rial: i64,
     #[schemars(extend("x-label" = "تعداد"))]
     pub qty: u32,
-    #[schemars(extend("x-label" = "جمع (ریال)", "x-money" = true))]
+    #[schemars(extend("x-label" = "جمع", "x-money" = true))]
     pub total_rial: i64,
 }
 
@@ -267,16 +267,16 @@ pub struct Order {
     #[schemars(extend("x-label" = "کالاها"))]
     pub lines: Vec<OrderLine>,
     #[serde(default)]
-    #[schemars(extend("x-label" = "جمع کالاها (ریال)", "x-money" = true))]
+    #[schemars(extend("x-label" = "جمع کالاها", "x-money" = true))]
     pub items_rial: i64,
     #[serde(default)]
     #[schemars(length(max = 60), extend("x-label" = "روش ارسال", "x-widget" = "text"))]
     pub delivery_name: String,
     #[serde(default)]
-    #[schemars(extend("x-label" = "هزینهٔ ارسال (ریال)", "x-money" = true))]
+    #[schemars(extend("x-label" = "هزینهٔ ارسال", "x-money" = true))]
     pub delivery_rial: i64,
     #[serde(default)]
-    #[schemars(extend("x-label" = "مبلغ کل (ریال)", "x-money" = true))]
+    #[schemars(extend("x-label" = "مبلغ کل", "x-money" = true))]
     pub total_rial: i64,
     // What the buyer typed. Lengths only here: the hook says what is required,
     // because retention empties these and the row must stay valid.
@@ -733,7 +733,7 @@ impl Entity for Order {
 pub struct DeliveryMethod {
     #[schemars(length(min = 1, max = 60), extend("x-label" = "نام", "x-widget" = "text"))]
     pub name: String,
-    #[schemars(range(min = 0, max = 1_000_000_000_000_i64), extend("x-label" = "هزینه (ریال)", "x-money" = true))]
+    #[schemars(range(min = 0, max = 1_000_000_000_000_i64), extend("x-label" = "هزینه", "x-money" = true))]
     pub price_rial: i64,
     #[schemars(range(min = 0), extend("x-label" = "ترتیب"))]
     pub position: i64,

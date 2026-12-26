@@ -12,7 +12,7 @@ vi.mock('$lib/api/auth', () => ({
 vi.mock('$lib/api/settings', () => ({ schema: vi.fn().mockResolvedValue({ groups: [{ group: 'site', label: 'نام و شعار سایت' }] }) }));
 vi.mock('$lib/api/modules', () => ({ modules: vi.fn().mockResolvedValue([]) }));
 vi.mock('$lib/api/site', () => ({
-	siteInfo: vi.fn().mockResolvedValue({ site_name: 'کافه نمونه', operator_name: 'x' }),
+	siteInfo: vi.fn().mockResolvedValue({ site_name: 'کافه نمونه', operator_name: 'x', currency: 'IRR' }),
 	version: vi.fn().mockResolvedValue({ version: '0.9.0', build: 'abc' })
 }));
 
@@ -22,6 +22,7 @@ import { siteInfo } from '$lib/api/site';
 import { FLEET } from '$lib/messages/fleet';
 import { AGENT } from '$lib/messages/agent';
 import { SHELL } from '$lib/messages/shell';
+import { WALLET } from '$lib/wallet';
 
 const children = createRawSnippet(() => ({ render: () => '<p>child</p>' }));
 
@@ -64,5 +65,13 @@ describe('dashboard shell', () => {
 		expect(alert).toHaveTextContent('تلاش دوباره');
 		await fireEvent.click(within(alert).getByRole('button', { name: 'تلاش دوباره' }));
 		expect(await screen.findByRole('navigation', { name: SHELL.menu })).toBeInTheDocument();
+	});
+	it('leaves the rial-only screens out of the menu on a site that is not rial', async () => {
+		vi.mocked(siteInfo).mockResolvedValueOnce({ site_name: 'x', operator_name: 'x', bale_bot: false, currency: 'EUR' });
+		render(Layout, { children });
+		const nav = within(await screen.findByRole('navigation', { name: SHELL.menu }));
+		// Wallet, usage and plans (three entries) wait for a site known to be rial.
+		await waitFor(() => expect(nav.getAllByRole('link', { hidden: true })).toHaveLength(15));
+		expect(nav.queryByRole('link', { name: WALLET.nav, hidden: true })).toBeNull();
 	});
 });

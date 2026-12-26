@@ -76,6 +76,8 @@ export interface MenuContext {
 	assistant?: boolean;
 	/** Asked only when `assistant` is false: this person has earlier conversations to read. */
 	pastChats?: boolean;
+	/** `/v1/site/info` `currency`; the rial-only screens show only once it is known to be `IRR`. */
+	currency?: string;
 	/** The ids of the modules switched on for this site (`/v1/modules`); unknown counts as none. */
 	modules?: string[];
 	/** Modules the site is not entitled to: they keep a menu entry, with a lock. */
