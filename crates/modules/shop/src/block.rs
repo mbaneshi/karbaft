@@ -191,6 +191,7 @@ mod ready_field_tests {
         let p = with_ready_fields(
             json!({"slug": "a", "price_rial": 0, "in_stock": true, "photo": null}),
             "",
+            (Currency::IRR, Lang::Fa),
         );
         assert_eq!(p["href"], "/products/a");
         for k in ["image", "price", "stock_note"] {

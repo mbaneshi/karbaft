@@ -186,15 +186,32 @@ async fn site_info_says_the_sites_currency_once_for_the_dashboard() {
     let (_, info, _) = call(&app, "GET", "/v1/site/info", Some(&cookie), None).await;
     assert_eq!(
         info["currency"], "IRR",
-        "a site without the row counts in rial"
+        "a site that has started counts in rial"
     );
+    // The start stored the row; make it the euro the site was made with.
     let pool = karb_core::db::open(dir.path()).await.unwrap();
-    sqlx::query(
-        r#"INSERT INTO settings ("group", value, version) VALUES ('currency', '{"code":"EUR"}', 1)"#,
-    )
-    .execute(&pool)
-    .await
-    .unwrap();
+    let changed =
+        sqlx::query(r#"UPDATE settings SET value = '{"code":"EUR"}' WHERE "group" = 'currency'"#)
+            .execute(&pool)
+            .await
+            .unwrap()
+            .rows_affected();
+    assert_eq!(changed, 1, "the start stores the site's currency");
     let (_, info, _) = call(&app, "GET", "/v1/site/info", Some(&cookie), None).await;
     assert_eq!(info["currency"], "EUR");
+}
+
+#[tokio::test]
+async fn site_info_reads_a_site_without_the_row_as_rial() {
+    let dir = tempfile::tempdir().unwrap();
+    let app = setup(Config::minimal(dir.path())).await;
+    let cookie = login(&app).await;
+    // A site from before the row existed: no row at all.
+    let pool = karb_core::db::open(dir.path()).await.unwrap();
+    sqlx::query(r#"DELETE FROM settings WHERE "group" = 'currency'"#)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let (_, info, _) = call(&app, "GET", "/v1/site/info", Some(&cookie), None).await;
+    assert_eq!(info["currency"], "IRR");
 }
