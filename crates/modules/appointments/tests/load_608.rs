@@ -23,6 +23,10 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 
+/// First slot of the prefill: about 285 years out, so no load (whatever its
+/// speed in 60 s) reaches it and no conflict with it can appear.
+const PREFILL_FROM: u64 = 5_000_000;
+
 fn env_or(key: &str, default: &str) -> String {
     std::env::var(key).unwrap_or_else(|_| default.to_owned())
 }
@@ -112,6 +116,27 @@ async fn db_file_bytes(s: &Site) -> (u64, u64) {
     (main, wal)
 }
 
+/// What the database file sits on: the filesystem type and device of the longest
+/// mount point that is a prefix of its path (`/proc/mounts`; "unknown" off Linux).
+async fn storage(s: &Site) -> String {
+    let path: String =
+        sqlx::query_scalar("SELECT file FROM pragma_database_list WHERE name='main'")
+            .fetch_one(s.pool())
+            .await
+            .unwrap();
+    let mounts = std::fs::read_to_string("/proc/mounts").unwrap_or_default();
+    mounts
+        .lines()
+        .filter_map(|l| {
+            let f: Vec<&str> = l.split_whitespace().collect();
+            (f.len() > 2 && path.starts_with(f[1]))
+                .then(|| (f[1].len(), format!("{} {}", f[2], f[0])))
+        })
+        .max_by_key(|(n, _)| *n)
+        .map(|(_, v)| v)
+        .unwrap_or_else(|| "unknown".to_owned())
+}
+
 async fn events(s: &Site) -> i64 {
     sqlx::query_scalar("SELECT count(*) FROM event_log")
         .fetch_one(s.pool())
@@ -134,7 +159,7 @@ async fn one_run(scenario: &str, writers: usize, secs: u64, prefill: u64, settle
     // written one at a time through the same command path.
     for i in 0..prefill {
         let p = &c.providers[(i as usize) % c.providers.len()];
-        s.create("booking", booking(&c, p, 100_000 + i / 50))
+        s.create("booking", booking(&c, p, PREFILL_FROM + i / 50))
             .await
             .unwrap();
     }
@@ -234,7 +259,7 @@ async fn one_run(scenario: &str, writers: usize, secs: u64, prefill: u64, settle
     let total = (all.ok + all.conflict + all.locked + all.other).max(1);
     let load = std::fs::read_to_string("/proc/loadavg").unwrap_or_default();
     println!(
-        "| {scenario} | {writers} | {secs}s | {prefill} | {total} | {ok} | {conf} | {locked} ({share:.2}%) | {other} | {p50:.1} | {p99:.1} | {p999:.1} | {max:.1} | {reads} | {ev:.2} | {bytes:.0} | {peak:.1} | {after:.1} | {load} |",
+        "| {scenario} | {writers} | {secs}s | {prefill} | {total} | {ok} | {conf} | {locked} ({share:.2}%) | {other} | {p50:.1} | {p99:.1} | {p999:.1} | {max:.1} | {reads} | {ev:.2} | {bytes:.0} | {peak:.1} | {after:.1} | {load} | {store} |",
         ok = all.ok,
         conf = all.conflict,
         locked = all.locked,
@@ -265,9 +290,9 @@ async fn measure_write_load() {
     let prefill: u64 = env_or("LOAD_PREFILL", "0").parse().unwrap();
     let settle: u64 = env_or("LOAD_SETTLE", "10").parse().unwrap();
     println!(
-        "| scenario | writers | length | prefill | tries | ok | conflict (expected) | locked | other errors | p50 ms | p99 ms | p99.9 ms | max ms | list reads | events/try | db bytes/try | WAL peak MB | WAL after MB | loadavg |"
+        "| scenario | writers | length | prefill | tries | ok | conflict (expected) | locked | other errors | p50 ms | p99 ms | p99.9 ms | max ms | list reads | events/try | db bytes/try | WAL peak MB | WAL after MB | loadavg | storage |"
     );
-    println!("|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|");
+    println!("|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|");
     for w in env_or("LOAD_WRITERS", "1,4,8").split(',') {
         one_run(&scenario, w.trim().parse().unwrap(), secs, prefill, settle).await;
     }
