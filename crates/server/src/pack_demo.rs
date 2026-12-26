@@ -132,6 +132,10 @@ pub fn demo_phone_ok(s: &str) -> bool {
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Demo {
+    /// The currency of the prices in these rows (ADR 0609, decision 6): it
+    /// must be the pack's, or the pack's gets it when the pack names none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub currency: Option<karb_core::money::Currency>,
     /// Module ids added to the pack's list.
     #[serde(default)]
     pub modules: Vec<String>,
@@ -288,6 +292,16 @@ pub fn effective(pack: &Pack, demo: &Demo) -> anyhow::Result<Pack> {
         );
     }
     let mut out = pack.clone();
+    if let Some(c) = demo.currency {
+        if let Some(own) = pack.currency {
+            anyhow::ensure!(
+                own == c,
+                "the demo has its prices in {c}, the pack `{}` in {own}",
+                pack.id
+            );
+        }
+        out.currency = Some(c);
+    }
     // With its demo data a demonstration pack may be applied.
     out.demo_only = false;
     if !demo.modules.is_empty() {
@@ -608,6 +622,7 @@ mod tests {
     #[test]
     fn a_demo_row_must_read_as_made_up() {
         let demo = |data: Value| Demo {
+            currency: None,
             modules: vec![],
             posts: vec![],
             imports: vec![],
@@ -649,6 +664,7 @@ mod tests {
     #[test]
     fn a_demo_row_is_of_a_demo_type() {
         let demo = |type_: &str| Demo {
+            currency: None,
             modules: vec![],
             posts: vec![],
             imports: vec![],

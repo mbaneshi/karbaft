@@ -1,0 +1,5 @@
+# The config's currency key takes every currency the platform knows, step M4
+# of the money ADR (core-change): known_currency replaces open_currency in
+# config.rs (18 lines added, 12 removed).
+# Measured on the branch of the landing head 87a745159; measure again after rebasing.
+6

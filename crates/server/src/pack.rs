@@ -67,6 +67,12 @@ pub struct Pack {
     /// the module notes).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub modules: Option<Vec<String>>,
+    /// The currency of the prices this pack carries (ADR 0609, decision 6):
+    /// `karb pack apply` refuses the pack, before writing anything, on a site
+    /// whose currency is another. Absent: the pack carries no price (a pack
+    /// with `plans` counts as rial) and applies on any site.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub currency: Option<karb_core::money::Currency>,
     /// The site's base language and extra languages (ADR 0028); seeded first,
     /// because the language decides how every later text is saved.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -442,6 +448,28 @@ async fn is_fresh(state: &AppState) -> anyhow::Result<bool> {
         .await
         .map_err(|e| anyhow!("reading theme settings: {e}"))?;
     Ok(version == 0)
+}
+
+/// The pack's prices are in the site's currency (ADR 0609, decision 6). A pack
+/// that names none carries no price and applies anywhere; plans carry
+/// `price_rial`, so a pack with plans and no name counts as rial. Checked
+/// before any write, so a refused apply leaves the site as it was.
+async fn check_currency(state: &AppState, pack: &Pack) -> anyhow::Result<()> {
+    let Some(named) = pack
+        .currency
+        .or_else(|| (!pack.plans.is_empty()).then_some(karb_core::money::Currency::IRR))
+    else {
+        return Ok(());
+    };
+    let mut conn = state.read_pool.acquire().await?;
+    let site = karb_core::settings::currency_in(&mut conn).await?;
+    anyhow::ensure!(
+        named == site,
+        "pack `{}` has its prices in {named}, but this site's currency is {site}: \
+         nothing was written (a pack is not converted between currencies)",
+        pack.id
+    );
+    Ok(())
 }
 
 /// The pack's module list names modules of this build, each once, and
@@ -1487,6 +1515,7 @@ pub async fn apply(
         pack.id
     );
     let pack = &fill(pack, vars)?;
+    check_currency(state, pack).await?;
     check_modules(state, pack)?;
     let fresh = is_fresh(state).await?;
     check_form_targets(state, pack, fresh)?;

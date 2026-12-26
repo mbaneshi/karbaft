@@ -152,30 +152,29 @@ fn sms_template_is_kavenegar_only_and_validated() {
 }
 
 #[test]
-fn the_currency_key_is_optional_and_rial_is_the_only_one_open_for_now() {
+fn the_currency_key_is_optional_and_takes_every_currency_the_platform_knows() {
     use karb_core::money::Currency;
     let dir = tempfile::tempdir().unwrap();
     assert_eq!(Config::load(&write(dir.path(), "")).unwrap().currency, None);
-    let c = Config::load(&write(dir.path(), "currency = \"IRR\"\n")).unwrap();
-    assert_eq!(c.currency, Some(Currency::IRR));
-    for bad in ["EUR", "AED", "USD"] {
-        let path = write(dir.path(), &format!("currency = \"{bad}\"\n"));
-        let err = format!("{:#}", Config::load(&path).unwrap_err());
-        assert!(err.contains("not open"), "{bad}: {err}");
+    for (code, want) in [
+        ("IRR", Currency::IRR),
+        ("EUR", Currency::EUR),
+        ("AED", Currency::AED),
+        ("USD", Currency::USD),
+    ] {
+        let c = Config::load(&write(dir.path(), &format!("currency = \"{code}\"\n"))).unwrap();
+        assert_eq!(c.currency, Some(want), "{code}");
     }
+    // A code the platform does not know is refused, and the message names the
+    // key and every code that is open: an operator who follows it does not
+    // meet a second refusal.
     let err = format!(
         "{:#}",
         Config::load(&write(dir.path(), "currency = \"XYZ\"\n")).unwrap_err()
     );
     assert!(err.contains("currency"), "{err}");
-    // The message names the key and only the open currency: an operator who
-    // follows it does not meet a second refusal.
-    assert!(err.contains("IRR"), "{err}");
-    for closed in ["EUR", "AED", "USD"] {
-        assert!(
-            !err.contains(closed),
-            "{closed} is offered but not open: {err}"
-        );
+    for open in ["IRR", "EUR", "AED", "USD"] {
+        assert!(err.contains(open), "{open} is open but not offered: {err}");
     }
 }
 
