@@ -54,6 +54,30 @@ Registering a runner needs a GitHub token, so it is a founder step.
 5. Switch on: `gh variable set CI_RUNNER --body karb-ci --repo mbaneshi/karbaft`.
 6. Switch off: `gh variable delete CI_RUNNER --repo mbaneshi/karbaft`.
 
+## What a pull request runs, and the rules that go with it
+
+| Run | Jobs |
+|---|---|
+| a single pull request | `changes`, `lint`, `test`, `web`, `deploy` |
+| a push to `dev`, a release carrier (`batch/*`, `release/*`), a change to `.github/` or `scripts/ci*` | everything |
+
+A single pull request therefore leaves out the `without-leads`, `release` and `cad` legs and both browser
+suites (`dashboard-e2e`, `site-e2e`). The rule is `scripts/ci-scope.sh`; the run's summary says what was left out.
+
+- A change to the kernel or to a migration: the second session that runs it covers what the light set
+  leaves out, and the pull request names that run and the commit.
+- While the full run on `dev` is red, nothing else merges until it is repaired or taken back.
+- A branch that joins several pieces of work and is not named `batch/*` or `release/*` is safe on the light
+  set only when a second session has run every leg and both browser suites on its exact tree.
+
+Measured on 2026-12-26 on our runner, one run of each, so a first figure and not an average:
+
+| Run | Machine time | Start to end |
+|---|---|---|
+| full pull request round before the light set (median of 11 green runs) | | 158 min |
+| first light run (#1387, a joined branch) | about 75 min | 130 min, part of it waiting for the runner |
+| `dev` after a merge whose Rust legs had all passed (#1385) | about 69 min | 69 min |
+
 ## What makes the checks fast
 
 - **A leg that passed on exactly these files does not run again** (`scripts/ci-legs.sh`, job `changes`).
