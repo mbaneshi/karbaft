@@ -1,6 +1,6 @@
 # Now
 
-**Updated: 2026-12-26 22:30 Tehran** by session 5, the supervisor. State of the hour: `.claude/skills/takeover/supervisor brief`.
+**Updated: 2026-12-26 22:37 Tehran** by session 5, the supervisor. State of the hour: `.claude/skills/takeover/supervisor brief`.
 The role and its limits: `docs/operations/SUPERVISOR_MANDATE.md`. Until #1390 is merged, this file and the script are only on the
 branch `docs/supervisor-mandate`, and FD-64 to FD-69 only on `docs/founder-decisions-dec-26` (#1391).
 
@@ -49,11 +49,11 @@ between open sessions of the founder's account.
 | Send and reply by hand | 6 | #1384, local `a48d16e33`, not pushed | tested on top of the queue. After #1388: merge `dev`, tree must be `8bbf901fc`; merge `06e2c09a5`, tree must be `978d134c0`; then push and mark ready | merged; stays off by default, switching on is the founder's |
 | Checks are not repeated on files they passed | 4 | `06e2c09a5`, rides with #1384; text in #1389 | tested, broken on purpose 4 ways, all noticed | minutes measured before and after |
 | Tests that count how often server and modules reach into each other, and a small test module | 3 | local `9c6f6188b` | pass; 6 breaks on purpose, all noticed | merged; then the counts may only fall |
-| Server names no table of booking, shop or CRM (serves #612, module boundaries) | 3 | local `7ede0d1ef`, on top of the line above | the founder said yes to all three (FD-69). Booking: second session's run complete, 4,615 tests and 132 browser tests, no failure. Shop, then CRM: next | merged after #1384, each part first run by a second session; the count of such places falls 36 → 11 → 2 |
+| Server names no table of booking, shop or CRM (serves #612, module boundaries) | 3 | booking: draft #1392, `7ede0d1ef`; shop and CRM: local `7f815c4a6` on top | the founder said yes to all three (FD-69). Booking: second session's run complete, no failure. Shop and CRM: read line by line, full run going, one new test needs a line | merged after #1384, each part first run by a second session; the count of such places falls 36 → 11 → 2 |
 | Interface as data (FD-68) | 2 | local `931a543ca` is a study piece, paused | sources recovered; spec #898 (uneven grid) already in `dev` and wins over the study piece. Next: a local proof that one style kind `place` carries `span` and `stay` | the founder has seen pictures and decided the names |
 | Product definition | 6 | draft, revision 2 | ten claims checked by session 7, seven corrected | the founder has read it; then into `docs/` |
 | Supervisor mandate 1.0, FD-64 to FD-69 | 5, merge: 1 | #1390, #1391 | six fresh sessions tried it, one on another machine: state recovered, a held role was not taken; findings repaired | merged. #1390 repeats no long test; #1391 does, so it goes in right after #1384 |
-| Backup of unsaved work | 5 | 118 local branches, 634 commits; private repository `mbaneshi/karbaft-recovery` exists since 22:21 | scanned: no real secret, no new personal data; upload going | every branch arrived with the same commit, and a restore into an empty folder passed (`restore-test.sh`, private drafts). Then: drafts, encrypted |
+| Backup of unsaved work | 5 | private repository `mbaneshi/karbaft-recovery`: 118 branches as `mac/NAME`; its first page says how to bring one back | restored once from GitHub into an empty folder: every branch the same commit, every object there. Branches made later are not in it until the copy runs again | drafts and notes follow, only the engineering part, encrypted with a key the founder keeps; the copy runs again after each day of work |
 
 **Order into `dev`:** #1388 · #1384 (with `06e2c09a5`), directly followed by #1390, #1389 and #1391, which are documents, so that
 one run of `dev` covers them all (#1390 before #1384 would change the file trees that #1384 is checked against) · then what the founder has approved. `dev` green in between.
@@ -96,7 +96,7 @@ three further steps; never say one when you mean another. While customer sites s
 - `.claude/skills/takeover/test-supervisor` is not in GitHub's checks yet; it goes in with the next change of `ci.yml`.
 - #1388 and #1384 run no browser tests on GitHub before they are merged; both were run locally (session 5: site 132 cases on
   #1388, dashboard 1,038 and site 132 on #1384 with the queue), and `dev`'s own run repeats them.
-- Drafts, test copies and memory notes exist only on the founder's Mac. Nothing here should depend on them.
+- Drafts, test copies, uncommitted files and memory notes exist only on the founder's Mac. Nothing here should depend on them.
 - `AGENTS.md` in the main folder is untracked and out of date.
 
 ## The 43 pull requests
