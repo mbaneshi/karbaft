@@ -124,6 +124,57 @@ async fn get(app: &Router, uri: &str) -> (StatusCode, String) {
     (status, body)
 }
 
+/// A site started on `dir` that lists its dashboard languages, or does not.
+async fn start_listing(dir: &Path, languages: Option<&[&str]>) -> Router {
+    let mut modules: Vec<Box<dyn Module>> = vec![Box::new(SiteModule)];
+    modules.extend(karb_modules::all());
+    let mut config = Config::minimal(dir);
+    config.country = Country::Pt;
+    config.dashboard_languages = languages.map(|l| l.iter().map(|x| (*x).to_owned()).collect());
+    build_app_with(config, modules, Capabilities::default())
+        .await
+        .unwrap()
+        .0
+}
+
+/// The dashboard's first page, with the tag it was sent with.
+async fn admin_page(app: &Router) -> (String, String) {
+    let mut req = Request::get("/admin/").body(Body::empty()).unwrap();
+    req.extensions_mut()
+        .insert(ConnectInfo(SocketAddr::from(([127, 0, 0, 1], 5000))));
+    let res = app.clone().oneshot(req).await.unwrap();
+    let etag = res
+        .headers()
+        .get(header::ETAG)
+        .unwrap()
+        .to_str()
+        .unwrap()
+        .to_owned();
+    let body = res.into_body().collect().await.unwrap().to_bytes();
+    (String::from_utf8_lossy(&body).into_owned(), etag)
+}
+
+/// A site that lists its dashboard languages says so on the page, so the language switch can
+/// leave one out; a site that lists none says nothing, and the two pages are cached apart.
+#[tokio::test]
+async fn a_site_that_lists_its_dashboard_languages_says_so_on_the_page() {
+    let (app, state, _sms, dir) = site_in(Lang::Pt).await;
+    drop((app, state));
+    let (plain, plain_tag) = admin_page(&start_listing(dir.path(), None).await).await;
+    let (listed, listed_tag) =
+        admin_page(&start_listing(dir.path(), Some(&["pt", "en"])).await).await;
+    assert!(!plain.contains("data-languages"), "{plain}");
+    assert!(listed.contains(r#"data-languages="pt,en""#), "{listed}");
+    // Still a Portuguese site's dashboard.
+    for html in [&plain, &listed] {
+        assert!(html.contains(r#"data-default-lang="pt""#), "{html}");
+    }
+    assert_ne!(
+        plain_tag, listed_tag,
+        "the two pages must not share a cache entry"
+    );
+}
+
 /// The page is Portuguese, left to right, and has no Persian outside its
 /// style sheet.
 #[track_caller]

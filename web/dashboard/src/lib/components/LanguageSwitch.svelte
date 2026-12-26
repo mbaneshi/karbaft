@@ -1,13 +1,13 @@
 <script lang="ts">
-	import { LOCALE, SERVED, setLocale, type Locale } from '$lib/i18n';
+	import { LOCALE, OFFERED, SERVED, offeredLocales, setLocale, type Locale } from '$lib/i18n';
 
-	/** Both names are written in their own language, so each is findable whatever the page shows. */
-	const OPTIONS: { code: Locale; label: string }[] = [
-		{ code: 'fa', label: 'فارسی' },
-		{ code: 'en', label: 'English' },
-		// Portuguese is offered on a Portuguese site, or to a person who already chose it.
-		...(SERVED === 'pt' || LOCALE === 'pt' ? [{ code: 'pt' as Locale, label: 'Português' }] : [])
-	];
+	/** Every name is written in its own language, so each is findable whatever the page shows. */
+	const LABELS: Record<Locale, string> = { fa: 'فارسی', en: 'English', pt: 'Português' };
+	// What the site offers (its own list, or the default rule), plus the language already chosen.
+	const OPTIONS: { code: Locale; label: string }[] = offeredLocales(OFFERED, SERVED, LOCALE).map((code) => ({
+		code,
+		label: LABELS[code]
+	}));
 </script>
 
 <div class="lang" role="group" aria-label="Language / زبان">

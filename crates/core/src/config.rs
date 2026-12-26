@@ -52,6 +52,11 @@ pub struct Config {
     /// `IRR` is open for now; reading the key refuses the rest.
     #[serde(default, deserialize_with = "open_currency")]
     pub currency: Option<crate::money::Currency>,
+    /// The dashboard languages this site offers its people, from `fa`, `en` and `pt`. Absent: the
+    /// default rule (Persian and English, and Portuguese on a Portuguese site). A person keeps
+    /// a language they already chose.
+    #[serde(default)]
+    pub dashboard_languages: Option<Vec<String>>,
     /// The Bale bot (bring-your-own token, ruling S1-R4). Absent: no
     /// messenger capability, and outbox rows for Bale wait.
     #[serde(default)]
@@ -996,6 +1001,18 @@ impl Config {
             p.validate()
                 .with_context(|| format!("[wallet.prices] in config {}", path.display()))?;
         }
+        if let Some(list) = &config.dashboard_languages {
+            let ok = !list.is_empty()
+                && list
+                    .iter()
+                    .all(|l| matches!(l.as_str(), "fa" | "en" | "pt"))
+                && list.iter().enumerate().all(|(i, l)| !list[..i].contains(l));
+            anyhow::ensure!(
+                ok,
+                "dashboard_languages in config {} must list `fa`, `en` or `pt`, each once",
+                path.display()
+            );
+        }
         for s in &mut config.sms {
             s.key_file =
                 resolve_key_file(&s.key_file, path, credentials_dir).context("[[sms]] key_file")?;
@@ -1053,6 +1070,23 @@ mod ai_tests {
         let p = dir.path().join("site.toml");
         std::fs::write(&p, format!("{HEAD}{extra}")).unwrap();
         Config::load(&p)
+    }
+
+    #[test]
+    fn dashboard_languages_are_a_short_checked_list() {
+        assert_eq!(load("").unwrap().dashboard_languages, None);
+        assert_eq!(
+            load("dashboard_languages = [\"pt\", \"en\"]\n")
+                .unwrap()
+                .dashboard_languages,
+            Some(vec!["pt".to_owned(), "en".to_owned()])
+        );
+        for bad in ["[]", "[\"de\"]", "[\"pt\", \"pt\"]", "\"pt\""] {
+            assert!(
+                load(&format!("dashboard_languages = {bad}\n")).is_err(),
+                "{bad}"
+            );
+        }
     }
 
     #[test]
