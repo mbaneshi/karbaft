@@ -1,6 +1,6 @@
 # Now
 
-**Updated: 2026-12-27 03:18 Tehran** by session 5, the supervisor. State of the hour: `.claude/skills/takeover/supervisor brief`.
+**Updated: 2026-12-27 03:24 Tehran** by session 5, the supervisor. State of the hour: `.claude/skills/takeover/supervisor brief`.
 The role and its limits: `docs/operations/SUPERVISOR_MANDATE.md`. Until #1390 is merged, this file and the script are only on the
 branch `docs/supervisor-mandate`, and FD-64 to FD-69 only on `docs/founder-decisions-dec-26` (#1391).
 
@@ -47,13 +47,13 @@ between open sessions of the founder's account.
 |---|---|---|---|---|
 | Write queue (#608): no more "database is locked" | 3, merge: 1 | #1388, merged as `fab0ce819` on 2026-12-27 00:46 | in `dev` with exactly the tested files; `dev`'s run 52009844961 going | `dev` green. A 60 s run on a quiet Linux host stays open in #608 |
 | Send and reply by hand | 6, merge: 1 | #1384 at `c15bbdac4`, on `dev` `fab0ce819` | second session's run complete, text says so; in run 52010273310 one job is red: dashboard-e2e, 2 of 1,038 tests, both pictures of the page editor, which this change does not touch; reproduced on a slowed machine (1 of 16), timing in the editor's preview. When the run has ended, the founder is asked to repeat that one job (about 24 minutes); no push to the branch before that | merged; in no build until the privacy text covers it, switching on is the founder's |
-| "Stop all agents" also stops the older chat path and the Bale bot (#598) | 6 | `fix/stop-covers-old-chat` `1feae9656`, local only: no push, no pull request, no merge | the founder on 2026-12-27: "yes, let session 6 prepare the stop switch fix". Written, read, its own tests pass, 5 of 7 fail without it; session 5's run: 4,609 server tests passed, 0 failed, the seven new ones also run by name; the build without leads is running | green in session 5's run, then the founder is asked about merging |
+| "Stop all agents" also stops the older chat path and the Bale bot (#598) | 6 | `fix/stop-covers-old-chat` `1feae9656`, local only: no push, no pull request, no merge | the founder on 2026-12-27: "yes, let session 6 prepare the stop switch fix". Written, read, its own tests pass, 5 of 7 fail without it; session 5's run: 4,609 server tests passed, 0 failed, the seven new ones also run by name; the build without leads: 1,238 passed, 0 failed | the founder has answered whether it may be merged after the waiting work |
 | Checks are not repeated on files they passed | 4 | `06e2c09a5`, rides with #1384; text in #1389 | tested, broken on purpose 4 ways, all noticed | minutes measured before and after |
 | Tests that count how often server and modules reach into each other, and a small test module | 3 | local `9c6f6188b` | pass; 6 breaks on purpose, all noticed | merged; then the counts may only fall |
 | Server names no table of booking, shop or CRM (serves #612, module boundaries) | 3 | booking: draft #1392, `7ede0d1ef`; shop and CRM: local `c17d6fcc0` on top | the founder said yes to all three (FD-69). Booking: second session's run complete, no failure. Shop and CRM: read line by line, second session's run complete on `c17d6fcc0`, no failure | merged after #1384, each part first run by a second session; the count of such places falls 36 → 11 → 2 |
 | Interface as data (FD-68) | 2 | local `local/place-kind` `705d371d5`, on `fab0ce819`: one style kind `place` with `span`, `span_rows`, `stay` | existing pages byte for byte the same; session 5's run: site browser suite 148 of 148 (16 new), server tests going. No push before the founder has seen the pictures | the founder has decided the names and whether `fill` (a picture fills its card) is wanted |
 | Two old provisioning pieces: languages checked before anything is written (#1336), a test that applies every sample site (#1335) | 2 | local only: `local/recipe-languages` ec7fa37e2, `local/showcases-test` 267d2d384 (both in the recovery repository) | done, their own tests pass on today's `dev` | a turn after booking and shop, with a full run |
-| First goal, as a local demonstration (#326): at least 90% of enquiries answered within 24 hours | 6 | nothing written yet; builds on #825 (merged) and the plan in #786 | approved by the founder on 2026-12-27, before voice, with limits: an example of a general capability, synthetic data, local, no new kernel primitive, no architecture change, no production, no real messages. Reading now; code only after the stop switch is verified | one test shows goal off (missed) and on (met), with proposals, approvals, actions and verified outcomes counted apart, a second goal on another measure, and the stop switch obeyed; then the founder gets the result |
+| First goal, as a local demonstration (#326): at least 90% of enquiries answered within 24 hours | 6 | own branch from `dev` `fab0ce819`, started 2026-12-27 03:24; builds on #825 (merged) and the plan in #786 | approved by the founder on 2026-12-27, before voice, with limits: an example of a general capability, synthetic data, local, no new kernel primitive, no architecture change, no production, no real messages. The stop switch is verified; the design was read by session 5 and changed in five points (a fixed catalogue in code instead of command names in the record; only a person switches a goal on) | one test shows goal off (missed) and on (met), with proposals, approvals, actions and verified outcomes counted apart, a second goal on another measure, and the stop switch obeyed; then the founder gets the result |
 | What an agent may do alone (#597 to #599) | 6 | draft r2 of 2026-12-27, on the Mac only | read and checked against the code; nothing decided | the founder has decided |
 | The page editor's preview is drawn, then says "drawing" again | 2, then 3 | `local/preview-blink-fab` `efdb9f1a1` on `dev` `fab0ce819`; rides with #1392 as its own commit | cause found: the editor mounts the preview again whenever the window's width crosses a limit, and the picture tool sets the width to 1 for a moment. Repaired: 5 of 32 failed before, 0 of 32 after; read and accepted by session 5 | the whole dashboard browser suite passes on the joined tree of #1392 |
 | A card may cover several columns or rows, a block may stay in view (#670, #898) | 2 | `local/place-kind` `705d371d5`, no push; text ready | session 5's run complete: 4,619 server tests, 148 browser tests, 0 failed. The founder is asked about the pull request and the merge | the founder has answered |
@@ -66,10 +66,17 @@ one run of `dev` covers them all (#1390 before #1384 would change the file trees
 
 ## Waiting for the founder
 
-1. Ten old pull requests, from the steward's register (#1393): 1297, 1307, 1353 hold a decision in their own text; 885, 894, 895, 900, 959, 976, 1301 are replaced by newer work.
-2. #851: are FD-61 and FD-62 written down correctly, and does "merge dark now" for #828 (envelope spine) still stand?
-3. Describe the kernel as nine parts instead of 22 proposed ones: on paper only.
-4. The Mac's shared build folder (223 GB): build without debug information, and keep two copies of each test program. Note and script by session 4, tried on a made-up folder only: `.claude-drafts/port/build-folder-size.md`. Ask when session 2 is through; until then one build at a time, `CARGO_INCREMENTAL=0`, stop at 15 GB free.
+Asked on 2026-12-27 at 03:25, on one page and in session 5's window:
+1. The layout feature (`705d371d5`): pull request, then merge after the waiting work, with the three stored names as they are?
+2. The stop switch fix (`1feae9656`): pull request, then merge after the waiting work?
+3. The two role texts, #1390 (supervisor) and #1394 (steward).
+
+When run 52010273310 has ended, about 07:00: repeat its one red job. Only the founder may do that.
+
+Not urgent, asked one at a time: #1297, #1307 and #1353 each hold a decision in their own text · #851: are FD-61 and FD-62 written down
+correctly, and does "merge dark now" for #828 (envelope spine) still stand · #1003 (kernel batch) waits for the founder's own word · the kernel
+as nine parts instead of 22, on paper only · the Mac's shared build folder (223 GB; note and script by session 4 in
+`.claude-drafts/port/build-folder-size.md`; until then one build at a time, `CARGO_INCREMENTAL=0`, stop at 15 GB free).
 
 Not started, each needs the founder: versions for module tables (#605), one description for every new site, shops in euro
 (ready locally), a new SDK hook so that the server names no module at all.
@@ -119,7 +126,7 @@ About 45 more hold something new but conflict with `dev`; they are sorted after 
 ## Old pull requests closed
 
 34 were closed on 2026-12-27 at 01:58 by the cloud session `steward`; its register (#1393) quotes the founder's approval. Session 5 checked
-afterwards: every closed head is in `dev` and every branch is still there. 89 were open at 02:00. #883 (toggle group on the sales page) stays open.
+afterwards: every closed head is in `dev` and every branch is still there. Seven replaced ones (885, 894, 895, 900, 959, 976, 1301) followed at 02:46, and 16 issues. 82 pull requests were open at 03:20. #883 (toggle group on the sales page) stays open.
 Keep the branches: 854 stands on 848, 1068 on 1023, 1177 on 1034.
 
 ## The repository steward
