@@ -1,0 +1,274 @@
+//! #608 measurement harness: how write waiting and the WAL behave under
+//! concurrent writers, on the program's own paths (real `db::open`, real
+//! command layer, real booking overlap grid). It measures; it changes nothing.
+//!
+//! Ignored by default (it runs for minutes). Run on purpose:
+//!
+//! ```text
+//! LOAD_SCENARIO=s1 LOAD_WRITERS=1,4,8,16,32 LOAD_SECS=60 LOAD_PREFILL=0 \
+//!   cargo test -p karb-module-appointments --test load_608 --release -- --ignored --nocapture
+//! ```
+//!
+//! Env: `LOAD_SCENARIO` s1 (contended booking burst), s2 (mixed: distinct
+//! bookings plus list reads), s3 (s2 with one long reader held open, then
+//! released); `LOAD_WRITERS` list; `LOAD_SECS` per run; `LOAD_PREFILL`
+//! bookings written first (small 0, medium about 20000); `LOAD_SETTLE` seconds
+//! to wait after the last writer before the final WAL size (300 for the real
+//! run). Prints one markdown row per run; paste the rows, with `uptime`.
+
+use karb_core::sdk::testkit::TestSite as Site;
+use karb_core::sdk::{Value, json, sqlx};
+use karb_module_appointments::Appointments;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::time::{Duration, Instant};
+
+fn env_or(key: &str, default: &str) -> String {
+    std::env::var(key).unwrap_or_else(|_| default.to_owned())
+}
+
+struct Clinic {
+    loc: String,
+    svc: String,
+    providers: Vec<String>,
+}
+
+async fn clinic(s: &Site, providers: usize) -> Clinic {
+    let loc = s
+        .create("location", json!({"name": "کلینیک"}))
+        .await
+        .unwrap();
+    let svc = s
+        .create(
+            "service",
+            json!({"name": "ویزیت", "duration_min": 30, "location": loc}),
+        )
+        .await
+        .unwrap();
+    let mut ps = Vec::new();
+    for i in 0..providers {
+        ps.push(
+            s.create(
+                "provider",
+                json!({"name": format!("دکتر {i}"), "location": loc}),
+            )
+            .await
+            .unwrap(),
+        );
+    }
+    Clinic {
+        loc,
+        svc,
+        providers: ps,
+    }
+}
+
+/// A booking in half-hour slot number `k` (from 2027-01-01), on `provider`.
+fn booking(c: &Clinic, provider: &str, k: u64) -> Value {
+    let base = chrono::DateTime::parse_from_rfc3339("2027-01-01T00:00:00Z")
+        .unwrap()
+        .with_timezone(&chrono::Utc);
+    let start = base + chrono::Duration::minutes(30 * k as i64);
+    let end = start + chrono::Duration::minutes(30);
+    json!({
+        "service": c.svc, "provider": provider, "location": c.loc,
+        "location_mode": "in_person",
+        "start_at": start.format("%Y-%m-%dT%H:%M:%SZ").to_string(),
+        "end_at": end.format("%Y-%m-%dT%H:%M:%SZ").to_string(),
+        "local_date": start.format("%Y-%m-%d").to_string(), "status": "booked",
+        "name": "مریم", "mobile": "09123456789", "source": "web"
+    })
+}
+
+#[derive(Default)]
+struct Tally {
+    ok: u64,
+    conflict: u64,
+    locked: u64,
+    other: u64,
+    waits: Vec<Duration>,
+}
+
+fn kind(e: &str) -> &'static str {
+    if e.contains("locked") || e.contains("busy") {
+        "locked"
+    } else if e.contains("slot.taken") || e.contains("overlap") {
+        "conflict"
+    } else {
+        "other"
+    }
+}
+
+async fn db_file_bytes(s: &Site) -> (u64, u64) {
+    let path: String =
+        sqlx::query_scalar("SELECT file FROM pragma_database_list WHERE name='main'")
+            .fetch_one(s.pool())
+            .await
+            .unwrap();
+    let main = std::fs::metadata(&path).map(|m| m.len()).unwrap_or(0);
+    let wal = std::fs::metadata(format!("{path}-wal"))
+        .map(|m| m.len())
+        .unwrap_or(0);
+    (main, wal)
+}
+
+async fn events(s: &Site) -> i64 {
+    sqlx::query_scalar("SELECT count(*) FROM event_log")
+        .fetch_one(s.pool())
+        .await
+        .unwrap()
+}
+
+fn pct(v: &[Duration], p: f64) -> f64 {
+    if v.is_empty() {
+        return 0.0;
+    }
+    let i = (((v.len() - 1) as f64) * p).round() as usize;
+    v[i].as_secs_f64() * 1000.0
+}
+
+async fn one_run(scenario: &str, writers: usize, secs: u64, prefill: u64, settle: u64) {
+    let s = Arc::new(Site::new(vec![Box::new(Appointments)]).await);
+    let c = Arc::new(clinic(&s, 50).await);
+    // Prefill: far in the past of the load's slots, spread over the providers,
+    // written one at a time through the same command path.
+    for i in 0..prefill {
+        let p = &c.providers[(i as usize) % c.providers.len()];
+        s.create("booking", booking(&c, p, 100_000 + i / 50))
+            .await
+            .unwrap();
+    }
+    let (main0, _) = db_file_bytes(&s).await;
+    let ev0 = events(&s).await;
+
+    let stop = Arc::new(AtomicBool::new(false));
+    let counter = Arc::new(AtomicU64::new(0));
+    let mut tasks = Vec::new();
+    for w in 0..writers {
+        let (s, c, stop, counter) = (s.clone(), c.clone(), stop.clone(), counter.clone());
+        let scen = scenario.to_owned();
+        tasks.push(tokio::spawn(async move {
+            let mut t = Tally::default();
+            while !stop.load(Ordering::Relaxed) {
+                let n = counter.fetch_add(1, Ordering::Relaxed);
+                // s1: four tries compete for every slot of one provider.
+                // s2/s3: every try has its own slot and provider.
+                let (provider, k) = if scen == "s1" {
+                    (&c.providers[0], n / 4)
+                } else {
+                    (&c.providers[(w + n as usize) % c.providers.len()], n)
+                };
+                let start = Instant::now();
+                let r = s.create("booking", booking(&c, provider, k)).await;
+                t.waits.push(start.elapsed());
+                match r {
+                    Ok(_) => t.ok += 1,
+                    Err(e) => match kind(&format!("{e:?}")) {
+                        "conflict" => t.conflict += 1,
+                        "locked" => t.locked += 1,
+                        _ => t.other += 1,
+                    },
+                }
+            }
+            t
+        }));
+    }
+    // Readers for s2/s3: a dashboard list in a loop.
+    let mut readers = Vec::new();
+    if scenario != "s1" {
+        for _ in 0..2 {
+            let (s, stop) = (s.clone(), stop.clone());
+            readers.push(tokio::spawn(async move {
+                let mut n = 0u64;
+                while !stop.load(Ordering::Relaxed) {
+                    let _ = s.list("booking").await;
+                    n += 1;
+                }
+                n
+            }));
+        }
+    }
+    // s3: one long reader holds a read transaction open for the whole run.
+    let mut long_reader = None;
+    if scenario == "s3" {
+        let mut conn = s.pool().acquire().await.unwrap();
+        sqlx::query("BEGIN").execute(&mut *conn).await.unwrap();
+        let _: i64 = sqlx::query_scalar("SELECT count(*) FROM event_log")
+            .fetch_one(&mut *conn)
+            .await
+            .unwrap();
+        long_reader = Some(conn);
+    }
+
+    // Sample the WAL once a second for the peak.
+    let mut peak_wal = 0u64;
+    let began = Instant::now();
+    while began.elapsed() < Duration::from_secs(secs) {
+        tokio::time::sleep(Duration::from_secs(1)).await;
+        peak_wal = peak_wal.max(db_file_bytes(&s).await.1);
+    }
+    stop.store(true, Ordering::Relaxed);
+    let mut all = Tally::default();
+    for t in tasks {
+        let t = t.await.unwrap();
+        all.ok += t.ok;
+        all.conflict += t.conflict;
+        all.locked += t.locked;
+        all.other += t.other;
+        all.waits.extend(t.waits);
+    }
+    let mut reads = 0;
+    for r in readers {
+        reads += r.await.unwrap();
+    }
+    peak_wal = peak_wal.max(db_file_bytes(&s).await.1);
+    // Close the long reader, then wait and look at the WAL again.
+    if let Some(mut conn) = long_reader {
+        sqlx::query("COMMIT").execute(&mut *conn).await.unwrap();
+    }
+    tokio::time::sleep(Duration::from_secs(settle)).await;
+    let (main1, wal_after) = db_file_bytes(&s).await;
+    let ev1 = events(&s).await;
+
+    all.waits.sort();
+    let total = (all.ok + all.conflict + all.locked + all.other).max(1);
+    let load = std::fs::read_to_string("/proc/loadavg").unwrap_or_default();
+    println!(
+        "| {scenario} | {writers} | {secs}s | {prefill} | {total} | {ok} | {conf} | {locked} ({share:.2}%) | {other} | {p50:.1} | {p99:.1} | {p999:.1} | {max:.1} | {reads} | {ev:.2} | {bytes:.0} | {peak:.1} | {after:.1} | {load} |",
+        ok = all.ok,
+        conf = all.conflict,
+        locked = all.locked,
+        share = 100.0 * all.locked as f64 / total as f64,
+        other = all.other,
+        p50 = pct(&all.waits, 0.50),
+        p99 = pct(&all.waits, 0.99),
+        p999 = pct(&all.waits, 0.999),
+        max = pct(&all.waits, 1.0),
+        ev = (ev1 - ev0) as f64 / total as f64,
+        bytes = (main1.saturating_sub(main0)) as f64 / total as f64,
+        peak = peak_wal as f64 / 1_048_576.0,
+        after = wal_after as f64 / 1_048_576.0,
+        load = load
+            .split_whitespace()
+            .take(3)
+            .collect::<Vec<_>>()
+            .join(" "),
+    );
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+#[ignore = "measurement, minutes long: run on purpose (see the file header)"]
+async fn measure_write_load() {
+    let scenario = env_or("LOAD_SCENARIO", "s1");
+    assert!(["s1", "s2", "s3"].contains(&scenario.as_str()));
+    let secs: u64 = env_or("LOAD_SECS", "10").parse().unwrap();
+    let prefill: u64 = env_or("LOAD_PREFILL", "0").parse().unwrap();
+    let settle: u64 = env_or("LOAD_SETTLE", "10").parse().unwrap();
+    println!(
+        "| scenario | writers | length | prefill | tries | ok | conflict (expected) | locked | other errors | p50 ms | p99 ms | p99.9 ms | max ms | list reads | events/try | db bytes/try | WAL peak MB | WAL after MB | loadavg |"
+    );
+    println!("|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|");
+    for w in env_or("LOAD_WRITERS", "1,4,8").split(',') {
+        one_run(&scenario, w.trim().parse().unwrap(), secs, prefill, settle).await;
+    }
+}
