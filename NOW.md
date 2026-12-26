@@ -1,6 +1,6 @@
 # Now
 
-**Updated: 2026-12-26 23:51 Tehran** by session 5, the supervisor. State of the hour: `.claude/skills/takeover/supervisor brief`.
+**Updated: 2026-12-27 00:47 Tehran** by session 5, the supervisor. State of the hour: `.claude/skills/takeover/supervisor brief`.
 The role and its limits: `docs/operations/SUPERVISOR_MANDATE.md`. Until #1390 is merged, this file and the script are only on the
 branch `docs/supervisor-mandate`, and FD-64 to FD-69 only on `docs/founder-decisions-dec-26` (#1391).
 
@@ -30,12 +30,12 @@ founder's approval.
 
 | Session | Role | Now |
 |---|---|---|
-| 1 (was `release-agent`) | only merger, releases, karbaft.ir upgrades | merges #1388 when green |
-| 2 (was `dubaisup`) | interface as data, provisioning, countries | #1336 and #1335 are done locally; the layout proof starts after #1388 |
+| 1 (was `release-agent`) | only merger, releases, karbaft.ir upgrades | merged #1388; next #1384 when `dev`'s run 52009844961 is green |
+| 2 (was `dubaisup`) | interface as data, provisioning, countries | the layout proof (`place` with `span` and `stay`), local, on `fab0ce819`; uses the test container |
 | 3 (was `principle`) | kernel and module boundaries | all three modules are done; joins `dev` into booking (#1392) once #1384 is in |
 | 4 (was `port`) | tests on GitHub, existing sites | waits for #1384 |
 | 5 (was `sv`) | supervisor; runs the second test of kernel changes | mandate, recovery test, backup |
-| 6 (was `chnl`) | conversations, product definition | waits for the write queue |
+| 6 (was `chnl`) | conversations, product definition | joins `dev` into #1384 and marks it ready; drafts on goals and agent authority are written |
 | 7 (was `kbsr`) | independent reviewer on another machine, read-only | free; next: the layout proof of session 2 |
 
 Session 8, the Android app and about 28 cloud sessions are parked: do not wake them. Messages between sessions work only
@@ -45,18 +45,19 @@ between open sessions of the founder's account.
 
 | Work | Owner | Where | State | Finished when |
 |---|---|---|---|---|
-| Write queue (#608): no more "database is locked" | 3, merge: 1 | #1388, `28b8e2435` | second session's run passed; `dev`'s run of #1387 is green; GitHub's style and main tests of #1388 still to finish; the founder said yes to session 5 and in session 1's own window (FD-67). Session 1 merges when they are green, only this head and only onto `4e6993799` | merged, `dev` green. A 60 s run on a quiet Linux host stays open in #608 |
-| Send and reply by hand | 6 | #1384, local `a48d16e33`, not pushed | tested on top of the queue. After #1388: merge `dev`, tree must be `8bbf901fc`; merge `06e2c09a5`, tree must be `978d134c0`; then push and mark ready | merged; stays off by default, switching on is the founder's |
+| Write queue (#608): no more "database is locked" | 3, merge: 1 | #1388, merged as `fab0ce819` on 2026-12-27 00:46 | in `dev` with exactly the tested files; `dev`'s run 52009844961 going | `dev` green. A 60 s run on a quiet Linux host stays open in #608 |
+| Send and reply by hand | 6 | #1384, local `a48d16e33`, not pushed | tested on top of the queue. Now: merge `dev`, tree must be `8bbf901fc`; merge `06e2c09a5`, tree must be `978d134c0`; then push and mark ready | merged; stays off by default, switching on is the founder's |
 | Checks are not repeated on files they passed | 4 | `06e2c09a5`, rides with #1384; text in #1389 | tested, broken on purpose 4 ways, all noticed | minutes measured before and after |
 | Tests that count how often server and modules reach into each other, and a small test module | 3 | local `9c6f6188b` | pass; 6 breaks on purpose, all noticed | merged; then the counts may only fall |
 | Server names no table of booking, shop or CRM (serves #612, module boundaries) | 3 | booking: draft #1392, `7ede0d1ef`; shop and CRM: local `c17d6fcc0` on top | the founder said yes to all three (FD-69). Booking: second session's run complete, no failure. Shop and CRM: read line by line, second session's run complete on `c17d6fcc0`, no failure | merged after #1384, each part first run by a second session; the count of such places falls 36 → 11 → 2 |
 | Interface as data (FD-68) | 2 | local `931a543ca` is a study piece, paused | sources recovered; spec #898 (uneven grid) already in `dev` and wins over the study piece. Next: a local proof that one style kind `place` carries `span` and `stay` | the founder has seen pictures and decided the names |
 | Two old provisioning pieces: languages checked before anything is written (#1336), a test that applies every sample site (#1335) | 2 | local only: `local/recipe-languages` ec7fa37e2, `local/showcases-test` 267d2d384 (both in the recovery repository) | done, their own tests pass on today's `dev` | a turn after booking and shop, with a full run |
+| What a goal is, and what an agent may do alone (#326, #597 to #599) | 6 | drafts r2 of 2026-12-27, on the Mac only | read and checked against the code; nothing decided. The founder was asked whether the first goal (90% of enquiries answered within 24 hours, demo site, sample data) is built after #1384 and ahead of voice | the founder has answered |
 | Product definition | 6 | draft, revision 2 | ten claims checked by session 7, seven corrected | the founder has read it; then into `docs/` |
 | Supervisor mandate 1.0, FD-64 to FD-69 | 5, merge: 1 | #1390, #1391 | six fresh sessions tried it, one on another machine: state recovered, a held role was not taken; findings repaired | merged. #1390 repeats no long test; #1391 does, so it goes in right after #1384 |
 | Backup of unsaved work | 5 | private repository `mbaneshi/karbaft-recovery`: 118 branches as `mac/NAME`; its first page says how to bring one back | restored once from GitHub into an empty folder: every branch the same commit, every object there. Branches made later are not in it until the copy runs again | drafts and notes follow, only the engineering part, encrypted with a key the founder keeps; the copy runs again after each day of work |
 
-**Order into `dev`:** #1388 · #1384 (with `06e2c09a5`), directly followed by #1390, #1389 and #1391, which are documents, so that
+**Order into `dev`:** #1384 (with `06e2c09a5`), directly followed by #1390, #1389 and #1391, which are documents, so that
 one run of `dev` covers them all (#1390 before #1384 would change the file trees that #1384 is checked against) · then what the founder has approved. `dev` green in between.
 
 ## Waiting for the founder
