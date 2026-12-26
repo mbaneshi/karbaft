@@ -136,6 +136,8 @@ mark web 13 refs/pull/7/merge
 is "a job mark from a fork does not count" "$(proven)" '[]'
 echo "passed-web-$whole refs/heads/dev" >"$MARKS"
 is "a mark without a run does not count" "$(proven)" '[]'
+echo "passed-web-$whole-abc refs/heads/dev" >"$MARKS"
+is "a mark whose end is not a number does not count" "$(proven)" '[]'
 echo "passed-test-$whole-14 refs/heads/dev" >"$MARKS"
 is "a rust leg's mark proves no job" "$(proven)" '[]'
 : >"$MARKS"
