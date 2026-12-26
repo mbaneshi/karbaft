@@ -533,13 +533,7 @@ impl SendBrief {
             }
         }
         if self.modules.is_enabled("shop") {
-            match self
-                .new_requests(
-                    "SELECT COUNT(*), MIN(created_at) FROM shop_shop_request
-                     WHERE COALESCE(json_extract(data, '$.status'), 'new') = 'new'",
-                )
-                .await
-            {
+            match crate::shop_facts::new_requests(&self.pool).await {
                 Ok((0, _)) => {}
                 Ok((n, oldest)) => lines.push(request_line(
                     n,

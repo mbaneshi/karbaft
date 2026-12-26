@@ -474,17 +474,7 @@ async fn delivery_step(state: &AppState) -> anyhow::Result<Option<Step>> {
     if !state.modules.is_enabled("shop") {
         return Ok(None);
     }
-    let (delivers, paid): (bool, bool) = sqlx::query_as(
-        "SELECT \
-           EXISTS (SELECT 1 FROM shop_shop_delivery_method \
-             WHERE json_extract(data, '$.active') = 1), \
-           EXISTS (SELECT 1 FROM shop_shop_settings \
-             WHERE json_extract(data, '$.key') = 'site' \
-               AND (json_extract(data, '$.on_delivery') = 1 \
-                 OR json_extract(data, '$.card') = 1))",
-    )
-    .fetch_one(&state.pool)
-    .await?;
+    let (delivers, paid) = crate::shop_facts::delivery_and_payment(&state.pool).await?;
     // Done, or with nothing to deliver by: the delivery methods.
     let href = if delivers && !paid {
         "/shop/settings"
@@ -519,15 +509,7 @@ async fn first_product(state: &AppState) -> anyhow::Result<Option<Step>> {
     if !on {
         return Ok(None);
     }
-    let done: bool = sqlx::query_scalar(
-        "SELECT EXISTS (SELECT 1 FROM shop_shop_product p
-           LEFT JOIN shop_shop_category c ON c.id = json_extract(p.data, '$.category')
-           WHERE json_extract(p.data, '$.published') = 1
-             AND COALESCE(json_extract(c.data, '$.published'), 1) = 1
-             AND COALESCE(p.updated_by, p.created_by) <> 'system')",
-    )
-    .fetch_one(&state.pool)
-    .await?;
+    let done = crate::shop_facts::has_own_product(&state.pool).await?;
     Ok(Some(Step {
         key: "first_product",
         done,

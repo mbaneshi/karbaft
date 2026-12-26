@@ -1,10 +1,7 @@
 {
   "L1": {
-    "crates/server/src/api/onboarding.rs": 4,
-    "crates/server/src/brief.rs": 1,
     "crates/server/src/home_links.rs": 2,
-    "crates/server/src/proactive.rs": 1,
-    "crates/server/src/readiness.rs": 3
+    "crates/server/src/proactive.rs": 1
   },
   "L2": {
     "crates/modules/appointments/Cargo.toml -> karb-module-crm": 1,
@@ -79,6 +76,7 @@
     "crates/modules/seo/src/lib.rs": 8,
     "crates/modules/shop/src/cart.rs": 3,
     "crates/modules/shop/src/catalogue.rs": 7,
+    "crates/modules/shop/src/facts.rs": 9,
     "crates/modules/shop/src/lib.rs": 1,
     "crates/modules/shop/src/order.rs": 12,
     "crates/modules/shop/src/order_commands.rs": 9,
@@ -109,8 +107,9 @@
     "crates/server/src/pack_demo.rs": 2,
     "crates/server/src/proactive.rs": 6,
     "crates/server/src/public.rs": 3,
-    "crates/server/src/readiness.rs": 7,
+    "crates/server/src/readiness.rs": 5,
     "crates/server/src/seo.rs": 3,
+    "crates/server/src/shop_facts.rs": 5,
     "crates/server/src/status.rs": 1,
     "crates/server/src/views.rs": 2,
     "crates/server/src/work_rules.rs": 3
