@@ -113,7 +113,7 @@ impl Command for Threads {
     const DESCRIPTION: &'static str =
         "Lists conversations, newest first, with masked addresses and no message text.";
     const PERMISSION: &'static str = PERMISSION;
-    const AUTONOMY: Autonomy = Autonomy::Auto;
+    const AUTONOMY: Autonomy = Autonomy::Never;
     type Input = ThreadsInput;
     type Output = ThreadsOutput;
 
@@ -247,7 +247,7 @@ impl Command for ThreadView {
     const DESCRIPTION: &'static str =
         "One conversation with its messages (oldest first) and the real stage of each sent one.";
     const PERMISSION: &'static str = PERMISSION;
-    const AUTONOMY: Autonomy = Autonomy::Auto;
+    const AUTONOMY: Autonomy = Autonomy::Never;
     type Input = ThreadInput;
     type Output = ThreadOutput;
 
@@ -366,7 +366,7 @@ impl Command for MarkRead {
     const NAME: &'static str = "channels.mark_read";
     const DESCRIPTION: &'static str = "Marks a conversation as read.";
     const PERMISSION: &'static str = PERMISSION;
-    const AUTONOMY: Autonomy = Autonomy::Auto;
+    const AUTONOMY: Autonomy = Autonomy::Never;
     type Input = MarkReadInput;
     type Output = MarkReadOutput;
 
