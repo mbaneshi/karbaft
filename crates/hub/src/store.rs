@@ -148,7 +148,7 @@ impl Store {
         if updates.is_empty() {
             return Ok(Vec::new());
         }
-        let mut tx = self.pool.begin_with("BEGIN IMMEDIATE").await?;
+        let mut tx = karb_core::db::begin_write_in(&self.pool).await?;
         let at = now();
         let mut out = Vec::with_capacity(updates.len());
         for u in updates {
@@ -296,7 +296,7 @@ impl Store {
             .map_err(|_| anyhow::anyhow!("expires_at is not RFC 3339"))?
             .with_timezone(&Utc));
         let id = uuid::Uuid::now_v7().to_string();
-        let mut tx = self.pool.begin_with("BEGIN IMMEDIATE").await?;
+        let mut tx = karb_core::db::begin_write_in(&self.pool).await?;
         let old: Vec<String> = sqlx::query_scalar(
             "SELECT id FROM link WHERE bale_user_id = ? AND site_id = ? AND revoked_at IS NULL",
         )
@@ -345,7 +345,7 @@ impl Store {
     }
 
     async fn revoke(&self, link_id: &str, clear_selection: bool) -> anyhow::Result<()> {
-        let mut tx = self.pool.begin_with("BEGIN IMMEDIATE").await?;
+        let mut tx = karb_core::db::begin_write_in(&self.pool).await?;
         sqlx::query("UPDATE link SET revoked_at = ? WHERE id = ? AND revoked_at IS NULL")
             .bind(now())
             .bind(link_id)

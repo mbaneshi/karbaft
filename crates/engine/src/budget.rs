@@ -193,7 +193,7 @@ impl BudgetGuard {
         rial: Option<i64>,
     ) -> anyhow::Result<()> {
         let now = self.clock.now();
-        let mut tx = self.pool.begin_with("BEGIN IMMEDIATE").await?;
+        let mut tx = karb_core::db::begin_write_in(&self.pool).await?;
         sqlx::query(
             "INSERT INTO engine_spend (run_id, role, usd_micros, rial, at) VALUES (?, ?, ?, ?, ?)",
         )
@@ -313,9 +313,7 @@ impl BudgetGuard {
             )));
         }
         let day = windows(self.clock.now())?.day.label;
-        let mut tx = self
-            .pool
-            .begin_with("BEGIN IMMEDIATE")
+        let mut tx = karb_core::db::begin_write_in(&self.pool)
             .await
             .map_err(anyhow::Error::from)?;
         sqlx::query(

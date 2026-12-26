@@ -190,9 +190,7 @@ async fn confirm(
         ids: state.ids.clone(),
         cause: None,
     };
-    let mut tx = state
-        .pool
-        .begin_with("BEGIN IMMEDIATE")
+    let mut tx = karb_core::db::begin_write_in(&state.pool)
         .await
         .map_err(|e| internal(e.into()))?;
     eventlog::append(
