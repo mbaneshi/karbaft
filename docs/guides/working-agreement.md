@@ -16,7 +16,7 @@ On 2026-12-14 the work moved fast, but the way it moved cost too much:
 
 ## The agreement
 
-1. **One status page.** A pinned GitHub issue, *Now*, kept current by the agent that ships: what is live (version, features), what is in flight (PR, owner, next step), and **the founder's queue**. Chat answers point to it instead of rebuilding the picture.
+1. **One status page.** A pinned GitHub issue, *Now*, kept current by the agent that ships: what is live (version, features), what is in flight (PR, owner, next step), and **the founder's queue**. Chat answers point to it instead of rebuilding the picture. *(Since 2026-12-26, FD-68: it is `NOW.md` on the branch `supervisor`, printed by `scripts/supervisor now`, because sessions may not edit issues.)*
 
 2. **One lane per session.** Exactly one session owns releases and production (staging, upgrades, server checks); it is named on the *Now* issue. Other sessions open PRs and nothing more: they never stage a release, never edit the main checkout, never remove a worktree they did not create. Each session works in its own worktree; the main checkout stays clean.
 
