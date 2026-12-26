@@ -1,0 +1,315 @@
+issue	kind	state	canonical	evidence	note
+1371	task	deferred	802	FD-68 (PR #1391): market research, pricing, sales wait	first post for sales; own steps 3-4 are later
+1364	task	partly built	803	PR #1387; config.rs has [ifthenpay] [stripe]	telegram, instagram, whatsapp blocks missing
+1363	task	built	-	10682ff0 bb1f6583; stripe/tests/stub.rs	acceptance tests not run here
+1362	task	built	-	86a60c06; docs/guides/openrouter.md; tests/openrouter.rs	
+1361	task	open	803	no crate under crates/providers	foreign lane adapter
+1360	task	open	803	no crate under crates/providers	foreign lane adapter
+1359	task	built	-	262c34ea; ifthenpay/tests/stub.rs	acceptance tests not run here
+1087	tracking	deferred	-	FD-68 (PR #1391): market research, pricing, sales wait	parent of the country research set
+1032	research	open	-	no doc on dev	
+993	research	partly built	-	crates/modules/charges	recurring charges; charges module exists, check overlap
+992	research	open	-	no module or spec found on dev for the whole	check comments before acting
+991	research	open	-	no module or spec found on dev for the whole	check comments before acting
+990	research	open	-	no module or spec found on dev for the whole	check comments before acting
+907	task	open	734	no commit cites it	founder asked; fits architecture goal
+853	requirement	open	804	no commit cites it	
+852	requirement	partly built	804	cb97511c	accept button only; relink and demo actions remain
+834	requirement	partly built	-	95a4b7b7 4ed295eb a7ce4f8a	merged behind per-site switch, per last comment
+826	task	open	807	no genome code under crates	plan accepted 12-22
+810	decision	needs-founder	807	issue text: decision gate is the founder	one-way decision record
+809	decision	needs-founder	807	issue text: decision gate is the founder	one-way decision record
+808	decision	needs-founder	807	issue text: decision gate is the founder	one-way decision record
+807	requirement	needs-founder	-	spec not found on dev	proposal, nothing approved
+804	tracking	partly built	-	PR #847; cb97511c; ADR 0804	steps 2-3 in #852 #853
+803	requirement	partly built	-	262c34ea 10682ff0	foreign channels RFC and Telegram not on dev
+802	requirement	partly built	-	crates/modules/content studio	medium end to end not shown
+751	task	partly built	-	9814388f	one of six boxes evident
+745	idea	deferred	-	FD-68 (PR #1391): market research, pricing, sales wait; spec 6d25c4a1	market intelligence
+744	requirement	open	-	no preflight command found	
+742	research	deferred	734	#734 text: sub-issues wait for founder to schedule	not labelled: FD-65 may reopen
+741	research	deferred	734	#734 text: sub-issues wait for founder to schedule	not labelled: FD-65 may reopen
+740	research	deferred	734	#734 text: sub-issues wait for founder to schedule	not labelled: FD-65 may reopen
+739	research	deferred	734	#734 text: sub-issues wait for founder to schedule	not labelled: FD-65 may reopen
+738	research	deferred	734	#734 text: sub-issues wait for founder to schedule	not labelled: FD-65 may reopen
+734	tracking	deferred	-	issue text: all sub-issues deferred	FD-65 refactoring may reopen
+733	research	deferred	734	#734 text: sub-issues wait for founder to schedule	not labelled: FD-65 may reopen
+732	research	deferred	734	#734 text: sub-issues wait for founder to schedule	not labelled: FD-65 may reopen
+731	research	deferred	734	#734 text: sub-issues wait for founder to schedule	not labelled: FD-65 may reopen
+730	research	deferred	734	#734 text: sub-issues wait for founder to schedule	not labelled: FD-65 may reopen
+729	research	deferred	734	#734 text: sub-issues wait for founder to schedule	not labelled: FD-65 may reopen
+728	research	deferred	734	#734 text: sub-issues wait for founder to schedule	not labelled: FD-65 may reopen
+725	task	built	-	6823a370 (PR #753); ADR 0043	follow-ups in #751
+720	task	partly built	-	78c30f99	two of four boxes done
+719	research	deferred	-	issue title: deferred until after first sales	storage ports; relates #612
+716	research	deferred	-	FD-68 (PR #1391): market research, pricing, sales wait	sales landing page
+702	task	built	-	81ca2932 (PR #721); ADR 0042	
+700	task	partly built	685	f693866e	small follow-ups
+694	research	open	-	issue text: research only, not approved	findings as comments
+693	research	open	-	issue text: research only, not approved	outside-product study; relates #628 #807
+692	research	open	-	issue text: research only, not approved	outside-product study; relates #628 #807
+691	research	open	-	issue text: research only, not approved	outside-product study; relates #628 #807
+690	research	open	-	issue text: research only, not approved	findings as comments
+685	task	built	-	11f50824; /v1/inbox; ADR 0037	follow-ups in #700; boxes not rechecked one by one
+678	task	partly built	-	81ca2932	lanes done; watchdog and clock rule unverified
+670	tracking	partly built	-	c4feb460 18bca66d b89d3a91	UI primitives program, stages 1-6 landed
+658	research	built	-	docs/research/2026-12-20-ui-primitives-inventory.md	
+653	requirement	partly built	670	spec on dev	slice 1 not found
+651	research	built	-	docs/superpowers/specs/2026-12-20-page-model-layout-as-data-rfc.md	
+642	research	deferred	380	issue text: needs founder go; #380 on hold	
+641	research	deferred	380	issue text: #380 #381 stay on hold	individuals line
+640	research	deferred	380	issue text: #380 #381 stay on hold	individuals line
+639	research	deferred	380	issue text: #380 #381 stay on hold	individuals line
+638	research	deferred	380	issue text: #380 #381 stay on hold	individuals line
+637	research	deferred	380	issue text: #380 #381 stay on hold	individuals line
+636	research	deferred	380	issue text: #380 #381 stay on hold	individuals line
+635	research	deferred	380	issue text: #380 #381 stay on hold	individuals line
+634	research	deferred	380	issue text: #380 #381 stay on hold	individuals line
+633	decision	deferred	380	issue text: #380 #381 stay on hold	founder decision when line resumes
+632	decision	deferred	380	issue text: #380 #381 stay on hold	founder decision when line resumes
+631	research	deferred	527	FD-68 (PR #1391): market research, pricing, sales wait	consumer cost measure
+630	decision	needs-founder	-	issue text: two founder decisions	where brief runs; fate of #519
+629	decision	unclear	628	crates/modules/crm/src/pulse.rs	later plan chose lead follow-up as first proof
+628	tracking	partly built	-	docs/superpowers/plans/2026-12-20-ai-native-primitives.md	primitives program; stages landing
+627	research	unclear	557	plan on dev says checks kept outside the repo	probably done, not provable on dev
+626	research	unclear	557	plan on dev says checks kept outside the repo	probably done, not provable on dev
+624	research	deferred	380	PR #586 closed unmerged; #380 on hold	individuals findings
+623	requirement	deferred	361	issue text: nothing starts before founder go	
+622	task	open	628	no thread on dev	follow-on tracer after primitives
+621	decision	needs-founder	-	issue text: proposed principle	principle 11
+620	tracking	superseded	1393	steward pass RS-2 redoes it	boxes never approved
+619	research	open	-	no verdict on dev	UI review against go-to-market
+618	requirement	partly built	670	6c918ea6	catalog atoms added; descriptor open
+617	requirement	partly built	-	crates/modules/studio; 58b8cd5d	phase 1 landed
+616	task	open	-	no glossary file under docs	
+615	task	needs-founder	-	only LICENSE at root	licence and CLA choice
+614	operations	open	-	docs/metrics.md	capacity and restore drill
+613	requirement	partly built	-	c1907c26 packs/dental-leads	dental done; other packs not checked
+612	requirement	current	-	NOW.md goal 2; draft PR #1392	module boundaries
+611	requirement	partly built	-	PR #1387; config.rs	payments widened; SMS contract unverified
+610	requirement	open	-	no commit cites it	
+609	requirement	partly built	-	PR #1386; ADR 0609	currency per site; euro not open
+608	bug	current	-	NOW.md goal 1; PR #1388 fab0ce819	60 s quiet-host run still open
+607	bug	partly built	-	b61aa162 05e17a78	idempotency keys not found
+606	requirement	open	-	no commit cites it	legal reading pending
+605	requirement	needs-founder	-	NOW.md: not started, needs the founder	module table versions
+604	research	open	-	no revert for leads or bookings found	pages have history (#725)
+603	bug	open	-	settings still writes revisions	
+602	decision	unclear	-	FD-63 replaced the founder label	premise changed; budget still editable
+601	task	open	-	no commit cites it	
+600	task	open	-	no commit cites it	
+599	decision	current	326	NOW.md: goals and agent authority drafts	nothing decided yet
+598	decision	current	326	NOW.md: goals and agent authority drafts	nothing decided yet
+597	decision	current	326	NOW.md: goals and agent authority drafts	nothing decided yet
+596	requirement	open	326	no commit cites it	System actor allow-list
+595	research	open	1393	issue text: research only, not approved	backlog reconciliation; overlaps #1393
+594	research	open	-	issue text: research only, not approved	horizon research
+593	research	open	-	issue text: research only, not approved	horizon research
+592	research	open	-	issue text: research only, not approved	horizon research
+591	research	open	-	issue text: research only, not approved	horizon research
+590	research	open	-	issue text: research only, not approved	horizon research
+589	idea	open	-	1199a562 shared contract crate	exploration only
+577	task	deferred	-	issue text: parked or not scheduled	apply to a preview waits for founder go
+576	task	deferred	421	issue text: parked or not scheduled	preview swap waits for founder go
+575	task	deferred	-	issue text: parked or not scheduled; no envelope code	envelope
+574	task	needs-founder	423	issue text: founder decides	who writes English text
+570	operations	needs-founder	545	issue text: parked or not scheduled; three founder gos	also sales, waits under FD-68
+567	tracking	superseded	415	docs/superpowers/plans/2026-12-20-revenue-circulation-s6.md	old handoff
+565	task	open	-	config.rs still names providers	
+557	tracking	open	-	issue text: research only	foundation audit; findings #599-#616
+551	task	open	421	no parity report on dev	own site port
+550	task	open	421	no parity report on dev	own site port
+549	task	unclear	-	no commit found by title or number	language work later landed; check ADR 0028
+548	requirement	partly built	-	crates/core/src/types/phone.rs; redact.rs	form behaviour not verified
+547	requirement	partly built	-	web/dashboard/src/routes/translations	list item ids not verified
+546	task	open	-	no commit cites it	minor follow-ups
+545	tracking	deferred	-	FD-68 (PR #1391): market research, pricing, sales wait	go-to-market roadmap
+540	idea	needs-founder	520	issue text: awaits FD-55	PR #519 closed unmerged
+539	research	open	520	PR #519 closed unmerged	planning only
+538	research	open	520	PR #519 closed unmerged	planning only
+537	research	open	520	PR #519 closed unmerged	planning only
+534	research	deferred	520	FD-68 (PR #1391): market research, pricing, sales wait	market intelligence
+532	research	deferred	524	FD-68 (PR #1391): market research, pricing, sales wait	pricing research
+531	research	deferred	524	FD-68 (PR #1391): market research, pricing, sales wait	pricing research
+530	research	deferred	524	FD-68 (PR #1391): market research, pricing, sales wait	pricing research
+529	research	deferred	524	FD-68 (PR #1391): market research, pricing, sales wait	pricing research
+528	research	deferred	524	FD-68 (PR #1391): market research, pricing, sales wait	pricing research
+527	research	deferred	524	FD-68 (PR #1391): market research, pricing, sales wait	pricing research
+526	research	deferred	524	FD-68 (PR #1391): market research, pricing, sales wait	pricing research
+525	research	deferred	524	FD-68 (PR #1391): market research, pricing, sales wait	pricing research
+524	tracking	deferred	520	FD-68 (PR #1391): market research, pricing, sales wait	pricing epic
+521	research	deferred	520	FD-68 (PR #1391): market research, pricing, sales wait	tiers and commercial pages
+520	tracking	open	-	PR #519 closed unmerged	planning program; pricing parts wait
+515	task	unclear	-	themes/storefront on dev	client theme steps; private overlay not visible
+514	task	partly built	-	tools/pixel-check	tool exists; tests and HTML report not seen
+504	task	open	-	no deny.toml on dev	
+499	requirement	open	498	outbox.rs has no cancel	
+498	requirement	partly built	-	crm.outreach.erase in outreach.rs	retention and outbox copy open
+496	task	built	-	crates/modules/journeys	production apply is #577
+476	bug	built	-	.github/workflows/release-image.yml; d9efc727	
+474	decision	needs-founder	-	FD-52 area; no ADR for the host	foreign host and first client
+459	requirement	partly built	-	bab07d67	MCP door slice 1 landed
+458	requirement	open	-	no commit cites it	academy and docs
+453	idea	built	496	crates/modules/journeys	spec and module exist
+451	requirement	open	421	no commit cites it	native gap item
+450	requirement	open	421	no commit cites it	native gap item
+449	requirement	open	421	no commit cites it	native gap item
+448	requirement	partly built	421	4d53ac58 ea2ac99f	sign-in page done; member gating not verified
+447	requirement	open	421	no share module found	needs ADR and founder yes
+446	requirement	open	427	no commit cites it	blocked on real product
+445	requirement	open	421	no commit cites it	native gap item
+444	requirement	partly built	421	0dfcfc8f 5f3edb16	course-site importer
+443	requirement	open	421	no commit cites it	native gap item
+442	requirement	open	421	no commit cites it	native gap item
+441	requirement	open	421	no commit cites it	native gap item
+440	requirement	partly built	421	markdown.rs has footnotes	callouts, TOC, maths not found
+439	requirement	partly built	421	crates/modules/seo/src/head.rs	OG done; JSON-LD not found
+438	requirement	partly built	421	5e847bc1 crates/modules/redirects	parity address-list mode not verified
+436	requirement	open	421	no commit cites it	native gap item
+435	requirement	open	421	no commit cites it	native gap item
+434	requirement	open	421	no commit cites it	native gap item
+430	task	open	421	no parity report on dev	customer roster
+429	operations	needs-founder	421	issue text: founder go per site	cut-over
+428	decision	needs-founder	421	issue text: founder decides first	site or product
+427	decision	needs-founder	421	issue text: founder decides first	site or product
+426	task	partly built	421	fb0d445c f527ac05 ecfe4cef	licences stages 1-2 landed
+425	task	open	421	customer sites stay on v0.18.35 (FD-64)	each upgrade is asked
+424	task	needs-founder	421	issue text: founder checks placement	
+423	task	partly built	421	df50e127	importer only; see comments on scope
+422	task	partly built	421	tools/pixel-check; sites/	pilot parity report not verified
+421	tracking	open	-	children #422-#430 #550 #551	own sites port
+415	tracking	deferred	-	FD-68 (PR #1391): market research, pricing, sales wait; #567 parked S6-S8	S1-S5 on dev
+404	task	open	-	package.json: kit ^2.70.4	
+394	research	deferred	-	issue title: on hold	outcome pricing
+393	requirement	open	326	no commit cites it	candidate first goal
+392	requirement	open	326	no commit cites it	goals in pack manifest
+391	decision	open	361	no RFC on dev	relay publisher
+390	requirement	open	361	no commit cites it	content engine slice
+389	requirement	open	361	no commit cites it	content engine slice
+388	requirement	partly built	361	6f0aef80 9d74671f a3bcf527	publishing records landed
+387	requirement	open	361	no commit cites it	
+386	requirement	unclear	-	no order-wording setting found	
+385	requirement	partly built	-	provider_question in booking.html and packs	booking vs reservation word not verified
+384	idea	open	340	no packs/education	demo pack
+383	idea	open	340	no packs/counselling	demo pack
+381	idea	deferred	-	CLAUDE.md on dev: #198 #380 #381 on hold	vision
+380	idea	deferred	381	CLAUDE.md on dev: #198 #380 #381 on hold	personal product epic
+378	requirement	open	-	FD-59 lifted the hold	server dashboard
+377	requirement	partly built	415	47e23b6e	sales desk landed; selling waits (FD-68)
+363	requirement	built	-	7c5a8723; fleet/requests suggestSite, city combobox	UI not run here
+361	tracking	partly built	-	crates/modules/content; FD-49	content engine
+359	requirement	open	-	no commit cites it	carries voice, image, file intake
+356	operations	open	-	needs #319 activation	SMS reliability
+355	bug	partly built	-	14805f7f (#799)	relink done; timeout and alert unverified
+353	requirement	partly built	-	aa6a9e9e	immediate send done; live push not built
+352	requirement	partly built	-	aa6a9e9e; fleet/jobs.rs	timing acceptance not measured
+345	tracking	superseded	-	NOW.md goals replace 12-14 priorities	old priority list
+344	idea	superseded	380	#380 text: expands #344	
+343	requirement	open	-	no SMS log page found	
+342	idea	open	337	no app code	owner apps
+341	idea	open	-	no commit cites it	Google connection
+340	requirement	partly built	-	packs/; 62d05369	demos; home page section unverified
+338	idea	deferred	-	issue title: parked	
+337	idea	deferred	-	issue title: parked	
+335	decision	partly built	-	crates/agent; deploy/karb-ctl	Rust host ops RFC
+334	requirement	open	359	no commit cites it	
+333	requirement	open	326	no commit cites it	interview by assistant
+331	requirement	open	323	no commit cites it	
+330	decision	needs-founder	-	issue title: decide when	tax e-invoicing
+329	requirement	open	-	commerce spec; no invoices on dev	
+328	tracking	superseded	1393	map of 12-14; states now stale	historical record
+327	tracking	open	-	see #991	realtime is also #991
+326	requirement	current	-	NOW.md: first goal asked of founder	goals and background agent
+325	requirement	open	-	no feature-set cache found	
+324	requirement	current	-	NOW.md: conversations, PR #1384	subject of unified inbox
+323	requirement	partly built	-	CRM import; translations import	full export missing
+320	operations	needs-founder	319	issue text: founder fills blanks	payment review
+319	operations	needs-founder	-	NOW.md: accounts are weeks away	SMS and payment accounts
+317	operations	open	-	runbook only	host setup scripts
+316	tracking	deferred	-	issue text: research only, later	WordPress gap map
+315	research	deferred	316	#316 text: later; FD-68	WordPress gap layer
+314	research	deferred	316	#316 text: later; FD-68	WordPress gap layer
+313	research	deferred	316	#316 text: later; FD-68	WordPress gap layer
+312	research	deferred	316	#316 text: later; FD-68	WordPress gap layer
+311	research	deferred	316	#316 text: later; FD-68	WordPress gap layer
+310	research	deferred	316	#316 text: later; FD-68	WordPress gap layer
+309	research	deferred	316	#316 text: later; FD-68	WordPress gap layer
+308	research	deferred	316	#316 text: later; FD-68	WordPress gap layer
+307	research	deferred	316	#316 text: later; FD-68	WordPress gap layer
+306	research	deferred	316	#316 text: later; FD-68	WordPress gap layer
+305	research	deferred	316	#316 text: later; FD-68	WordPress gap layer
+304	research	deferred	316	#316 text: later; FD-68	WordPress gap layer
+303	research	deferred	316	#316 text: later; FD-68	WordPress gap layer
+302	research	deferred	316	#316 text: later; FD-68	WordPress gap layer
+301	research	deferred	316	#316 text: later; FD-68	WordPress gap layer
+300	research	deferred	316	#316 text: later; FD-68	WordPress gap layer
+299	research	deferred	316	#316 text: later; FD-68	WordPress gap layer
+298	research	deferred	316	#316 text: later; FD-68	WordPress gap layer
+297	requirement	open	359	no commit cites it	
+293	research	open	-	issue text: research, not approved	
+292	research	open	-	issue text: research, not approved	design research
+291	research	open	-	issue text: research, not approved	list predates #670
+290	research	open	-	issue text: research, not approved	
+289	research	open	-	issue text: research, not approved	design research
+288	research	open	-	issue text: research, not approved	relates page-as-data work #670
+287	research	open	259	no verification on dev	
+286	research	deferred	281	FD-68 (PR #1391): market research, pricing, sales wait	market research
+285	research	open	280	awaits founder-run research	
+284	research	open	280	awaits founder-run research	
+283	research	open	280	awaits founder-run research	
+281	research	open	280	no commit cites it	prior-art list
+280	research	open	-	no map on dev	business knowledge map
+271	requirement	open	257	no commit cites it	
+270	task	built	-	crates/agent; karb-ctl suspend/resume; FD-48	
+269	task	built	-	PR #205 closed unmerged	nothing left to close
+268	task	partly built	191	PR #267 merged	comment on #191 not seen
+265	decision	needs-founder	257	issue text: founder decisions	families, demos, explore, RAM
+264	requirement	open	257	no commit cites it	licence demo epic
+263	requirement	open	257	no commit cites it	licence demo epic
+262	requirement	open	257	no commit cites it	licence demo epic
+261	requirement	open	257	no commit cites it	licence demo epic
+260	requirement	open	257	no commit cites it	licence demo epic
+259	task	partly built	257	data/licenses on dev	family approval is #265
+257	tracking	open	-	children #258-#265	licence demos
+249	task	partly built	-	ci.yml changes job; NOW.md checks work	timings not measured
+238	task	open	-	no commit cites it	
+237	operations	unclear	-	deploy-time check, not visible on dev	
+235	decision	partly built	-	3d2a7d67	policy.toml lists internal writes
+234	decision	open	326	no commit cites it	tools an agent may never use
+203	requirement	deferred	-	FD-68 (PR #1391): market research, pricing, sales wait	advertising
+202	requirement	partly built	-	CLAUDE.md: #225 #232 merged	academy open
+201	requirement	partly built	-	fleet request, demo, pack apply	tiers not in spec
+200	requirement	partly built	-	PR #1369 paid modules	single gate not verified
+199	requirement	open	-	no Connections page found	
+198	requirement	deferred	-	CLAUDE.md on dev: #198 #380 #381 on hold	customer portal
+197	requirement	partly built	-	wallet, plans, zibal on dev	invoices, suspension unverified
+196	requirement	partly built	-	dab0e7fc	custom domain done; wildcard not found
+195	requirement	partly built	-	PR #231 landing per CLAUDE.md	self-serve sign-up open
+194	requirement	partly built	377	fleet/demo.rs	send link with consent unverified
+193	requirement	open	-	no commit cites it	
+191	task	built	-	PR #206 5cafdbb; FD-48	
+190	requirement	partly built	-	crates/modules/fleet; #206	live status on both sites unverified
+189	tracking	partly built	-	#190-#202	customer sites epic
+187	operations	unclear	-	server state not visible from repo	confirm backup; urgent if unfixed
+184	research	unclear	520	no roadmap doc found	overlaps planning program
+183	requirement	open	628	no commit cites it	
+182	requirement	open	685	no commit cites it	
+181	requirement	open	-	redact.rs redacts; no placeholders found	
+180	requirement	open	359	no commit cites it	Bale media intake
+179	requirement	built	-	11f50824 (#685 stage 2b)	opted-in record types only
+178	tracking	partly built	628	11f50824 and primitives stages	vision epic
+177	requirement	built	-	25c3cb83 (PR #675)	
+175	decision	needs-founder	-	comment 12-20: no box ticked	commercial launch checklist
+173	operations	needs-founder	-	issue text: founder approves removal	deletes data copies
+172	bug	partly built	-	4dac1892	formatting fixed; self-description unverified
+171	requirement	superseded	178	#628 program replaces rejected draft	old re-plan
+170	decision	superseded	524	#524 carries pricing (FD-54 era)	
+169	research	deferred	-	FD-68 (PR #1391): market research, pricing, sales wait	competitor teardown
+147	requirement	open	-	no bot count in analytics.rs	
+117	task	partly built	-	app.rs MemberSubjects wired	quota from plans unverified
+95	requirement	superseded	670	c4feb460 1aa48500	composer replaced by UI primitives
+94	task	superseded	428	#428 text; ground renamed	old move plan
+93	task	built	-	FD-39 exit approved	two non-blocking follow-ups stay
+27	operations	unclear	-	server state not visible from repo	move public sites off lab host
+13	bug	unclear	-	review of S2 at 98834a9	items need recheck one by one
+3	requirement	partly built	550	CMS on dev; acceptance is dideeno live	
