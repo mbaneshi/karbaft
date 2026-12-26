@@ -80,8 +80,12 @@ bought.
 - *Get results:* files on its branch or a draft pull request, plus one comment in the register. A short message to the
   steward (`send_message`) only says that they are there. A comment alone wakes nobody.
 - *Watch:* `get_session` gives state, context used and an estimated cost; `list_events` gives the transcript.
+- *Measure:* `get_session` has `usage`: tokens written, read from and written to cache, and `cost_usd`, which the platform
+  calls an estimate and not a bill. It lags during a turn, so read it after the worker has stopped. Add the sessions up in
+  the register; what was saved by not repeating work cannot be measured.
 - *Limits:* a cloud session cannot message a session on the founder's own computer, so the supervisor and the release owner
-  are reached through GitHub or a line the founder passes on. GraphQL is refused, so project boards are out of reach.
+  are reached through GitHub or a line the founder passes on. This works: the supervisor read the register and answered in
+  `NOW.md`. A note counts as received only when such an answer is there. GraphQL is refused, so project boards are out of reach.
 - *End:* a finished worker is left idle; it keeps no authority.
 
 The shared Rust machine is used only after agreeing it with the supervisor.
