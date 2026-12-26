@@ -86,7 +86,7 @@ limits.
 | Rule | How it holds |
 |---|---|
 | No direct push to `dev` or `main` | mechanical, only where the repository's hooks are installed (`scripts/setup-hooks`); GitHub itself does not enforce it |
-| One supervisor at a time | mechanical inside the script `supervisor` (claiming, publishing); that sessions obey only the holder is an instruction |
+| One supervisor at a time | mechanical inside the script `supervisor` (claiming, publishing); that sessions obey only the holder is an instruction. A session's own helpers share its id, so to the script they are the holder |
 | Code, contract and boundary rules | checked automatically by the tests |
 | A kernel change is run by a session that did not write it | verified independently; the pull request names session, commit and result |
 | Closing pull requests or issues, and similar, is left to the founder | mechanical on the founder's Mac (personal settings), an instruction elsewhere |
@@ -127,7 +127,7 @@ never go into the repository.
 2. Claim: `supervisor claim NAME`. If somebody holds the role, stop. Only the founder replaces a holder, in the
    new session's own window; then claim with `--from`.
 3. Say to the founder in a few lines: role and version, state, what differs from `NOW.md`, first step, what is unclear.
-4. Tell the working sessions who leads now. Until a session has seen the lease, it keeps its last assignment.
+4. Tell the working sessions who leads now, and only those: `NOW.md` names the parked ones, which stay asleep. Until a session has seen the lease, it keeps its last assignment.
 5. The replaced supervisor stops directing as soon as the lease is not its own. It may answer questions.
 
 Before stopping, and after every change that a successor would need: `supervisor publish FILE`. A planned handover

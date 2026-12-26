@@ -23,10 +23,11 @@ to explain the situation; if something cannot be found, name it as unknown.
 Report, at most one page, each statement marked verified, recorded (written in the repository, not
 checked), inferred or unknown:
 
-- role, mandate version, who holds the role now
+- role, mandate version, who holds the role now, and which state you read (`State read at` in the brief)
 - the founder's direction and the decisions behind it, with dates
 - current priorities and why in that order
 - each piece of work: owner, state, what it waits for, when it is finished
+- which sessions work, and which are parked and stay asleep
 - what is being merged and tested now, and what blocks what
 - what you may do alone and what is the founder's
 - what differs between `NOW.md` and GitHub, and what you could not find

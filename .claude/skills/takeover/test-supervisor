@@ -35,8 +35,8 @@ two() { (cd "$tmp/b" && CLAUDE_CODE_SESSION_ID=two bash "$s" "$@"); }
 nobody() { (cd "$tmp/b" && env -u CLAUDE_CODE_SESSION_ID bash "$s" "$@"); }
 # shellcheck disable=SC2329 # called through `is`
 gone() { (cd "$tmp/b" && SUPERVISOR_REMOTE="$tmp/none.git" CLAUDE_CODE_SESSION_ID=two bash "$s" "$@"); }
-printf '# Now\n\n**Updated: day one**\n' >"$tmp/now1"
-printf '# Now\n\n**Updated: day two**\n' >"$tmp/now2"
+printf '# Now\n\n**Updated: by hand** by one\n\nday one\n' >"$tmp/now1"
+printf '# Now\n\n**Updated: by hand** by two\n\nday two\n' >"$tmp/now2"
 printf '# Now\n' >"$tmp/nodate"
 
 is "before anybody: no state" 1 "no state yet" one now
@@ -48,6 +48,8 @@ is "the first claim wins" 0 "You hold" one claim five
 is "claiming again changes nothing" 0 "You hold the supervisor role (five" one claim five
 is "the holder publishes" 0 "published" one publish "$tmp/now1"
 is "another session reads it" 0 "day one" two now
+is "the clock wrote the time, the rest of the line stays" 0 "^\*\*Updated: 20[0-9-]* [0-9:]* Tehran\*\* by one$" two now
+is "the file it came from is untouched" 0 "by hand" cat "$tmp/now1"
 is "another session sees the holder" 0 "Held by five, session one" two lease
 is "a second claim is refused" 1 "Only the founder can replace" two claim six
 is "a second claim with the wrong holder is refused" 1 "not taken" two claim six --from three
@@ -78,6 +80,7 @@ is "and the other one holds it" 0 "Held by six, session two" one lease
 
 is "the brief names the mandate, the holder and dev" 0 "Mandate: version 1.0" one brief
 is "a silent GitHub is 'unknown', not an end" 0 "unknown" one brief
+is "the brief names the state it read" 0 "State read at: [0-9a-f]\{7,\}, 20" one brief
 is "history is kept" 0 "lease: six takes the supervisor role from one" git --git-dir="$tmp/hub.git" log --format=%s supervisor
 is "the state branch holds two files and no code" 0 "^2$" sh -c "git --git-dir='$tmp/hub.git' ls-tree -r --name-only supervisor | wc -l | tr -d ' '"
 printf '# Mandate without a number\n' >"$tmp/a/docs/operations/SUPERVISOR_MANDATE.md"
