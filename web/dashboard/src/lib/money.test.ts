@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { closedHere, isForeign, majorText, ownCurrency, parseMajor, showAmount, unitLabel } from './money';
 
 describe('the site currency on the dashboard', () => {
@@ -69,5 +69,27 @@ describe('the site currency on the dashboard', () => {
 		expect(euro).not.toContain('ریال');
 		expect(showAmount(1999, undefined)).not.toMatch(/€|تومان|ریال/);
 		expect(showAmount(1999, '')).not.toMatch(/€|تومان|ریال/);
+	});
+});
+
+describe('on a Portuguese dashboard', () => {
+	afterEach(() => {
+		localStorage.removeItem('karb.dashboard.lang');
+		vi.resetModules();
+	});
+
+	it('writes a euro amount in the language\'s own separators, with no Persian digit or mark', async () => {
+		localStorage.setItem('karb.dashboard.lang', 'pt');
+		vi.resetModules();
+		const { showAmount, unitLabel } = await import('./money');
+		const text = showAmount(123456, 'EUR');
+		expect(text).not.toMatch(/[\u0600-\u06ff]/);
+		expect(text).toMatch(/1\D?234,56/);
+		expect(text).toContain('€');
+		// The unit and the closed-screen sentence are Portuguese too, never Persian or English.
+		expect(unitLabel('IRR')).toBe('rial');
+		const { MONEY } = await import('$lib/messages/money');
+		expect(MONEY.closed).not.toMatch(/[\u0600-\u06ff]/);
+		expect(MONEY.closed).toContain('ecrã');
 	});
 });

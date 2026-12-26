@@ -1,4 +1,13 @@
 {
+	"ارز": "Moeda",
+	"جمع": "Total",
+	"جمع کالاها": "Total dos artigos",
+	"هزینهٔ ارسال": "Custo de envio",
+	"مبلغ کل": "Montante total",
+	"هزینه": "Custo",
+	"ارزش تخمینی": "Valor estimado",
+	"ارزش قرارداد": "Valor do contrato",
+	"قیمت هر عدد": "Preço por unidade",
 	"کد رهگیری مرسوله": "Código de seguimento da encomenda",
 	"0 تا 2 rem": "0 a 2 rem",
 	"0 تا 2.75 rem": "0 a 2,75 rem",
