@@ -613,3 +613,19 @@ async fn a_held_feature_is_renewable_in_its_last_days_from_its_old_end() {
     assert!(site.entry().get("renewable").is_none(), "renewed");
     assert_eq!(site.balance().await, FAKE_TOPUP - 2 * FAKE_PRICE);
 }
+
+/// A purchase is paid from the rial wallet: closed on a site whose currency
+/// is not rial (ADR 00NN, M3b).
+#[tokio::test]
+async fn a_purchase_is_closed_on_a_site_that_is_not_rial() {
+    let dir = tempfile::tempdir().unwrap();
+    let site = Site::boot(dir.path(), start(), true).await;
+    site.topup().await;
+    sqlx::query(r#"INSERT INTO settings ("group", value, version) VALUES ('currency', '{"code":"EUR"}', 1)"#)
+        .execute(&site.pool)
+        .await
+        .unwrap();
+    let err = format!("{:?}", site.buy().await.unwrap_err());
+    assert!(err.contains("currency_closed"), "{err}");
+    assert_eq!(site.rows().await, 0);
+}

@@ -6,7 +6,7 @@ pub mod languages;
 pub mod layout;
 pub mod site;
 
-use crate::command::FieldErrors;
+use crate::command::{CommandError, FieldErrors};
 use crate::ctx::Ctx;
 use crate::eventlog::{self, NewEvent};
 use crate::events::{Bus, Event};
@@ -281,6 +281,31 @@ async fn stored_currency(conn: &mut SqliteConnection) -> anyhow::Result<Option<C
 /// The site's currency: the stored one, rial while there is no row.
 pub async fn currency_in(conn: &mut SqliteConnection) -> anyhow::Result<Currency> {
     Ok(stored_currency(conn).await?.unwrap_or(Currency::IRR))
+}
+
+/// Karbaft's own billing (the wallet, plans, module purchases) and the
+/// building ledger count whole rials only (ADR 00NN): on a site whose
+/// currency is not rial they are closed, not converted. The currency rule
+/// answers before any provider is asked.
+pub async fn ensure_rial(conn: &mut SqliteConnection) -> Result<(), CommandError> {
+    if currency_in(conn).await? == Currency::IRR {
+        return Ok(());
+    }
+    Err(CommandError::Invalid(FieldErrors::root(
+        "currency_closed",
+        "this is open only on a site that counts in rial: the wallet, plans, \
+         module purchases and building charges are closed on any other currency"
+            .to_owned(),
+    )))
+}
+
+/// [`ensure_rial`] on a pool.
+pub async fn ensure_rial_site(pool: &SqlitePool) -> Result<(), CommandError> {
+    let mut conn = pool
+        .acquire()
+        .await
+        .map_err(|e| CommandError::Other(e.into()))?;
+    ensure_rial(&mut conn).await
 }
 
 /// A database nobody has used: no event, no user.

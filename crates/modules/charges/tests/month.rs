@@ -535,3 +535,25 @@ async fn a_lease_has_a_start_date_on_every_road() {
         "name": "مستأجر ساختگی", "rent_rial": 1, "from": ""}]});
     assert_eq!(code(st.run("charges.setup.leases", input).await), "date");
 }
+
+/// Rent and charges are whole rials in Jalali months: on a site whose
+/// currency is not rial the ledger commands are closed (ADR 00NN, M3b).
+#[tokio::test]
+async fn the_building_ledger_is_closed_on_a_site_that_is_not_rial() {
+    let st = site().await;
+    sqlx::query(
+        r#"INSERT INTO settings ("group", value, version) VALUES ('currency', '{"code":"EUR"}', 1)"#,
+    )
+    .execute(st.s.pool())
+    .await
+    .unwrap();
+    let err =
+        st.s.run(
+            "charges.charge.add",
+            json!({"lease": st.leases[0], "month": "1405-10", "amount_rial": 1000,
+                "title": "x", "request_id": "r1"}),
+        )
+        .await
+        .unwrap_err();
+    assert!(format!("{err:?}").contains("currency_closed"), "{err:?}");
+}

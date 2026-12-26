@@ -197,6 +197,7 @@ impl Command for Charge {
     type Output = Value;
 
     async fn execute(&self, ctx: &Ctx, input: ChargeInput) -> Result<Value, CommandError> {
+        karb_core::sdk::ensure_rial(self.db.read().await?.conn()).await?;
         person(ctx)?;
         let period = month_name(month("month", &input.month)?);
         let rial = amount("amount_rial", input.amount_rial)?;
@@ -287,6 +288,7 @@ impl Command for Pay {
     type Output = Value;
 
     async fn execute(&self, ctx: &Ctx, input: PayInput) -> Result<Value, CommandError> {
+        karb_core::sdk::ensure_rial(self.db.read().await?.conn()).await?;
         person(ctx)?;
         let request_id = request(&input.request_id)?;
         let rial = amount("amount_rial", input.amount_rial)?;
@@ -375,6 +377,7 @@ impl Command for Reverse {
     type Output = Value;
 
     async fn execute(&self, ctx: &Ctx, input: ReverseInput) -> Result<Value, CommandError> {
+        karb_core::sdk::ensure_rial(self.db.read().await?.conn()).await?;
         person(ctx)?;
         let reason = text("reason", &input.reason, 200, true)?;
         let mut tx = self.db.write(Self::NAME).await?;
@@ -460,6 +463,7 @@ impl Command for AddExpense {
     type Output = Value;
 
     async fn execute(&self, ctx: &Ctx, input: ExpenseInput) -> Result<Value, CommandError> {
+        karb_core::sdk::ensure_rial(self.db.read().await?.conn()).await?;
         use chrono::Datelike;
         person(ctx)?;
         if !CATEGORIES.contains(&input.category.as_str()) {
@@ -546,6 +550,7 @@ impl Command for ReverseExpense {
     type Output = Value;
 
     async fn execute(&self, ctx: &Ctx, input: ReverseExpenseInput) -> Result<Value, CommandError> {
+        karb_core::sdk::ensure_rial(self.db.read().await?.conn()).await?;
         person(ctx)?;
         let reason = text("reason", &input.reason, 100, true)?;
         let mut tx = self.db.write(Self::NAME).await?;
