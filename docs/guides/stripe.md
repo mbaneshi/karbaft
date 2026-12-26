@@ -30,10 +30,38 @@ site uses another provider.
 
 Rial (`request`) is `Unsupported`. A test-mode site refuses live-mode events and the reverse.
 
+## The config block
+
+```toml
+lane = "foreign"
+[stripe]
+secret_key_file = "stripe-secret.key"   # a key-file reference, never the key itself
+webhook_secret_file = "stripe-webhook.key"   # optional: without it, events answer Unsupported
+api_version = "..."                      # required: the version the webhook endpoint was made with
+allow_live = false                       # a live key is refused unless this is true
+# api_base, timeout_secs (default 20)
+```
+
+Only a foreign-lane site accepts the block; unknown keys are refused; no error quotes a value; a
+missing or empty key file stops the start and names the setting. A site has one payment provider:
+`[zibal]`, `[zarinpal]`, `[ifthenpay]` and `[stripe]` together may not be set more than once.
+
+**A site with `[stripe]` cannot take a payment yet.** The payment desk (`crates/core/src/payment.rs`,
+`start`) only calls the rial `request`, which this provider answers with `Unsupported`, and nothing
+outside the providers and their tests calls `request_money`. The failure is safe: the intent is
+closed as failed and the payer sees "payment unavailable". The block and the provider are ready for
+the step that teaches the desk to start a payment in a site's own currency.
+
+**For that desk step.** `inquire` and `verify` return the amount in the field named `amount_rial`,
+and for this provider it holds the smallest unit of the payment's own currency (cents). Harmless
+today, because no such payment can start; before the first euro payment the desk must use
+`verify_money`, which carries the currency.
+
+**Rollback.** An older program refuses an unknown block. To roll back, remove `[stripe]` from the
+site's config first, then roll back.
+
 ## Not done
 
-- Config block and registration: the `[[payments]]` entry for this provider and its
-  key files are a core change (issue 1364), held with the other config wiring.
 - Refund events carry the payment intent, not the session id. Every refund we start is
   marked with the session id (`metadata[karb_track]`), and `refund.created` /
   `refund.updated` read it back: succeeded is `Refunded`, pending is `Ignored`, failed or
