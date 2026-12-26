@@ -65,6 +65,7 @@ one run of `dev` covers them all (#1390 before #1384 would change the file trees
 1. Close 42 old pull requests whose work is in `dev`, branches kept. List: below. The founder has the command.
 2. #851: are FD-61 and FD-62 written down correctly, and does "merge dark now" for #828 (envelope spine) still stand?
 3. Describe the kernel as nine parts instead of 22 proposed ones: on paper only.
+4. The Mac's shared build folder (223 GB): build without debug information, and keep two copies of each test program. Note and script by session 4, tried on a made-up folder only: `.claude-drafts/port/build-folder-size.md`. Ask when session 2 is through; until then one build at a time, `CARGO_INCREMENTAL=0`, stop at 15 GB free.
 
 Not started, each needs the founder: versions for module tables (#605), one description for every new site, shops in euro
 (ready locally), a new SDK hook so that the server names no module at all.
@@ -105,10 +106,9 @@ About 45 more hold something new but conflict with `dev`; they are sorted after 
 - Tests on GitHub run one job at a time on one machine (`docs/ci-runner.md`); that queue is the narrowest point of all work.
 - Nobody has measured one mini PC or server with many sites; the number of sites to aim for is not decided.
 - `.claude/skills/takeover/test-supervisor` is not in GitHub's checks yet; it goes in with the next change of `ci.yml`.
-- #1388 and #1384 run no browser tests on GitHub before they are merged; both were run locally (session 5: site 132 cases on
-  #1388, dashboard 1,038 and site 132 on #1384 with the queue), and `dev`'s own run repeats them.
+- #1388 ran no browser tests on GitHub before its merge; they were run locally (session 5: site 132 cases), and `dev`'s own run
+  repeats them. #1384 changes the CI files, so its run 52010273310 has the full set.
 - Drafts, test copies, uncommitted files and memory notes exist only on the founder's Mac. Nothing here should depend on them.
-4. The Mac's shared build folder (223 GB): build without debug information, and keep two copies of each test program. Note and script by session 4, tried on a made-up folder only: `.claude-drafts/port/build-folder-size.md`. Ask when session 2 is through; until then one build at a time, `CARGO_INCREMENTAL=0`, stop at 15 GB free.
 
 - `AGENTS.md` in the main folder is untracked and out of date.
 
