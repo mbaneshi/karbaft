@@ -1,4 +1,4 @@
-import { LOCALE } from '$lib/i18n';
+import { LATIN } from '$lib/i18n';
 import { named } from '$lib/serverNames';
 import type { Errors } from '$lib/types';
 
@@ -83,7 +83,7 @@ export async function request<T>(method: string, path: string, body?: unknown, s
 	if (res.status === 204) return undefined as T;
 	const data = (await res.json()) as T;
 	// Definitions arrive with Persian names; an English dashboard says them in English.
-	return LOCALE === 'en' && method === 'GET' ? named(path, data, () => request('GET', '/v1/site/info')) : data;
+	return LATIN && method === 'GET' ? named(path, data, () => request('GET', '/v1/site/info')) : data;
 }
 
 /** Shown when fetch itself fails (offline, server restarting). */

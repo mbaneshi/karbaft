@@ -31,4 +31,4 @@ export function pathLabel(path: string, names: { title: string; block: (id: stri
 }
 
 /** Text direction of a language's field. */
-export const dirOf = (lang: string): 'rtl' | 'ltr' => (lang === 'en' ? 'ltr' : 'rtl');
+export const dirOf = (lang: string): 'rtl' | 'ltr' => (lang === 'en' || lang === 'pt' ? 'ltr' : 'rtl');

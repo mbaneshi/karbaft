@@ -448,10 +448,10 @@ describe('outreach settings in the queue', () => {
 		await fireEvent.click(screen.getByRole('button', { name: CRM.settingsSave }));
 		expect(await screen.findByTestId('settings-error')).toHaveTextContent(CRM.settingsQuietEqual);
 		await fireEvent.input(screen.getByLabelText(CRM.quietFrom), { target: { value: '21' } });
-		await fireEvent.input(screen.getByLabelText(CRM.timezone), { target: { value: '' } });
+		await fireEvent.input(screen.getByLabelText(CRM.timezone), { target: { value: 'x'.repeat(65) } });
 		await fireEvent.click(screen.getByRole('button', { name: CRM.settingsSave }));
 		expect(await screen.findByTestId('settings-error')).toHaveTextContent(CRM.settingsBadTimezone);
-		await fireEvent.input(screen.getByLabelText(CRM.timezone), { target: { value: 'Asia/Tehran' } });
+		await fireEvent.input(screen.getByLabelText(CRM.timezone), { target: { value: '' } });
 		await fireEvent.input(screen.getByLabelText(CRM.optoutLine), { target: { value: 'x'.repeat(201) } });
 		await fireEvent.click(screen.getByRole('button', { name: CRM.settingsSave }));
 		expect(await screen.findByTestId('settings-error')).toHaveTextContent(CRM.settingsLongLine);

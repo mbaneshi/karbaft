@@ -15,6 +15,20 @@ import {
 	useExampleLabel as EN_useExampleLabel,
 	viewNth as EN_viewNth
 } from './en/agent';
+import {
+	AGENT as PT_AGENT,
+	stoppedReply as PT_stoppedReply,
+	AGENT_EXAMPLES as PT_AGENT_EXAMPLES,
+	attachedName as PT_attachedName,
+	attachLimit as PT_attachLimit,
+	assistantOff as PT_assistantOff,
+	documentNote as PT_documentNote,
+	documentTooLarge as PT_documentTooLarge,
+	readPages as PT_readPages,
+	readStart as PT_readStart,
+	useExampleLabel as PT_useExampleLabel,
+	viewNth as PT_viewNth
+} from './pt/agent';
 
 /** Copy for the agent chat panel and changeset cards. */
 export const AGENT = bilingual({
@@ -90,14 +104,14 @@ export const AGENT = bilingual({
 	pictureAttaching: 'در حال بارگذاری تصویر…',
 	detachPicture: 'برداشتن تصویر',
 	pictureAttached: 'تصویر پیوست شد'
-} as const, EN_AGENT);
+} as const, EN_AGENT, PT_AGENT);
 
 /** Example requests offered while the conversation is empty. */
 export const AGENT_EXAMPLES = bilingual([
 	'یک صفحهٔ «دربارهٔ ما» با معرفی کوتاه کسب‌وکار بساز.',
 	'عنوان صفحهٔ اصلی را گرم‌تر و کوتاه‌تر کن.',
 	'سه پرسش متداول دربارهٔ ساعت کاری و شیوهٔ تماس پیشنهاد بده.'
-], EN_AGENT_EXAMPLES);
+], EN_AGENT_EXAMPLES, PT_AGENT_EXAMPLES);
 
 /** The assistant screen where the assistant does not answer: who can switch it on. */
 export const assistantOff = bilingual(
@@ -105,17 +119,18 @@ export const assistantOff = bilingual(
 		owner
 			? `دستیار هنوز برای این سایت روشن نشده است؛ برای روشن کردنش به ${operator || 'ارائه‌دهندهٔ سرویس'} پیام بدهید.`
 			: 'دستیار هنوز برای این سایت روشن نشده است؛ از مدیر سایت بپرسید.',
-	EN_assistantOff
+	EN_assistantOff,
+	PT_assistantOff
 );
 
 /** The accessible name of an example button. */
-export const useExampleLabel = bilingual((t: string) => `نوشتن این درخواست: ${t}`, EN_useExampleLabel);
+export const useExampleLabel = bilingual((t: string) => `نوشتن این درخواست: ${t}`, EN_useExampleLabel, PT_useExampleLabel);
 
 /** The accessible name of the second and later views of a conversation (the first is `AGENT.viewLabel`). */
-export const viewNth = bilingual((n: number) => `نمای پاسخ ${n.toLocaleString('fa-IR')}`, EN_viewNth);
+export const viewNth = bilingual((n: number) => `نمای پاسخ ${n.toLocaleString('fa-IR')}`, EN_viewNth, PT_viewNth);
 
 /** Under a message that carried a document. */
-export const attachedName = bilingual((name: string) => `سند پیوست: ${name}`, EN_attachedName);
+export const attachedName = bilingual((name: string) => `سند پیوست: ${name}`, EN_attachedName, PT_attachedName);
 /** Bytes as megabytes, rounded down to one place. */
 const megabytes = (bytes: number) => Math.floor((bytes / 1048576) * 10) / 10;
 const NOTES: Record<DocumentNote, (count: number) => string> = {
@@ -128,26 +143,30 @@ const NOTES: Record<DocumentNote, (count: number) => string> = {
 	hidden_rows: () => 'ردیف‌ها یا ستون‌های پنهان هم خوانده شد.'
 };
 /** What the reader says about a document. */
-export const documentNote = bilingual((kind: DocumentNote, count = 0) => NOTES[kind](count), EN_documentNote);
+export const documentNote = bilingual((kind: DocumentNote, count = 0) => NOTES[kind](count), EN_documentNote, PT_documentNote);
 /** Said by the attach button, before a file is chosen. */
 export const attachLimit = bilingual(
 	(bytes: number) => `تا حدود ${megabytes(bytes).toLocaleString('fa-IR')} مگابایت`,
-	EN_attachLimit
+	EN_attachLimit,
+	PT_attachLimit
 );
 /** A file over what can be read now, before it is uploaded. */
 export const documentTooLarge = bilingual(
 	(bytes: number) => `سند باید کمتر از ${megabytes(bytes).toLocaleString('fa-IR')} مگابایت باشد.`,
-	EN_documentTooLarge
+	EN_documentTooLarge,
+	PT_documentTooLarge
 );
 /** A paged document that was not read whole. */
 export const readPages = bilingual(
 	(read: number, total: number) => `فقط صفحه‌های ۱ تا ${read.toLocaleString('fa-IR')} از ${total.toLocaleString('fa-IR')} خوانده شد.`,
-	EN_readPages
+	EN_readPages,
+	PT_readPages
 );
 /** A document without pages that was not read whole. */
 export const readStart = bilingual(
 	(chars: number) => `فقط ابتدای سند خوانده شد (${chars.toLocaleString('fa-IR')} نویسه).`,
-	EN_readStart
+	EN_readStart,
+	PT_readStart
 );
 
 /** A half-way stop: the answer is unfinished, and what the wallet took when that is known. */
@@ -159,4 +178,4 @@ export const stoppedReply = bilingual((charged?: number) => {
 				? 'برای این پیام چیزی از کیف پول کم نشد.'
 				: `برای این پیام ${rial(charged)} از کیف پول کم شد.`;
 	return `دستیار وسط کار متوقف شد و پاسخ شما کامل نشد. ${cost} پس از راه‌اندازی دوباره، پیامتان را دوباره بفرستید.`;
-}, EN_stoppedReply);
+}, EN_stoppedReply, PT_stoppedReply);

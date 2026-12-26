@@ -1,5 +1,6 @@
 import { bilingual } from '../i18n';
 import * as EN_LESSONS from '../messages/en/lessons';
+import * as PT_LESSONS from '../messages/pt/lessons';
 import type { Lesson } from './types';
 
 export const ladder: Lesson = bilingual<Lesson>({
@@ -23,4 +24,4 @@ export const ladder: Lesson = bilingual<Lesson>({
 		{ term: 'چیدمان', meaning: 'شکل نمایش یک بلوک؛ مثلاً بنر می‌تواند وسط‌چین باشد یا با عکس در یک طرف.' }
 	],
 	screen: { href: '/e/page', label: 'صفحه‌ها' }
-}, EN_LESSONS.ladder);
+}, EN_LESSONS.ladder, PT_LESSONS.ladder);

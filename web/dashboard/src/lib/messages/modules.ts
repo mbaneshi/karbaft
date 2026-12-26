@@ -1,5 +1,6 @@
 import { bilingual } from '$lib/i18n';
 import { MODULES as EN_MODULES } from './en/modules';
+import { MODULES as PT_MODULES } from './pt/modules';
 
 /** Copy for the site's features page (#366): which parts of the dashboard are on. */
 export const MODULES = bilingual({
@@ -58,4 +59,4 @@ export const MODULES = bilingual({
 		knowledge: 'منبع‌های دانش برای دستیار هوشمند.',
 		fleet: 'اتاق کنترل: سایت‌های مشتری و درخواست‌های سایت.'
 	} as Record<string, string>
-} as const, EN_MODULES);
+} as const, EN_MODULES, PT_MODULES);

@@ -1,5 +1,6 @@
 import { bilingual } from '$lib/i18n';
 import { BRIEF as EN_BRIEF } from './en/brief';
+import { BRIEF as PT_BRIEF } from './pt/brief';
 
 /** Copy for the daily brief card on the dashboard home. */
 export const BRIEF = bilingual(
@@ -19,5 +20,6 @@ export const BRIEF = bilingual(
 		others: (n: string) => `و ${n} مورد دیگر در صندوق تأیید`,
 		done: { sent: 'در صف ارسال قرار گرفت', set_aside: 'کنار گذاشته شد' }
 	},
-	EN_BRIEF
+	EN_BRIEF,
+	PT_BRIEF
 );

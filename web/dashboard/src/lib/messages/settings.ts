@@ -1,5 +1,6 @@
 import { bilingual } from '$lib/i18n';
 import { SETTINGS as EN_SETTINGS } from './en/settings';
+import { SETTINGS as PT_SETTINGS } from './pt/settings';
 
 /** Copy for the settings screens and the schema form (#107). */
 export const SETTINGS = bilingual({
@@ -84,4 +85,4 @@ export const SETTINGS = bilingual({
 		failed: 'کد اتصال گرفته نشد. دوباره امتحان کنید.',
 		unlinkHint: 'پس از قطع اتصال، با «ذخیره» تغییر ثبت می‌شود.'
 	}
-} as const, EN_SETTINGS);
+} as const, EN_SETTINGS, PT_SETTINGS);

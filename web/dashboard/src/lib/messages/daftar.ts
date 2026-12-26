@@ -1,5 +1,6 @@
 import { bilingual } from '$lib/i18n';
 import { DAFTAR as EN_DAFTAR, TABLES as EN_TABLES, PROBLEMS as EN_PROBLEMS } from './en/daftar';
+import { DAFTAR as PT_DAFTAR, TABLES as PT_TABLES, PROBLEMS as PT_PROBLEMS } from './pt/daftar';
 
 /** Copy for Daftar, the data dashboard (issue #89; spec 2026-12-08 Part 4). */
 import { faDigits } from '$lib/components/digits';
@@ -54,7 +55,7 @@ export const DAFTAR = bilingual({
 	},
 	forbidden: 'دسترسی ندارید',
 	forbiddenText: 'این بخش فقط برای کسی است که اجازه‌اش را دارد.'
-}, EN_DAFTAR);
+}, EN_DAFTAR, PT_DAFTAR);
 
 /**
  * Persian names and one-line descriptions of the engine's own tables
@@ -105,7 +106,7 @@ export const TABLES: Record<string, { title: string; text: string }> = bilingual
 	bot_turn: { title: 'نوبت‌های گفت‌وگوی بله', text: 'پیام‌های رسیده از بله و پاسخ دستیار به هر کدام.' },
 	chat_link: { title: 'حساب‌های وصل‌شدهٔ بله', text: 'حساب‌های بله که به پیشخوان وصل شده‌اند.' },
 	chat_link_code: { title: 'کدهای وصل کردن بله', text: 'کدهای یک‌بارمصرف برای وصل کردن حساب بله.' }
-}, EN_TABLES);
+}, EN_TABLES, PT_TABLES);
 
 /**
  * Tables shown with the business data although they are not entities:
@@ -126,4 +127,4 @@ export const PROBLEMS: Record<string, string> = bilingual({
 	'data.query_rejected': 'فقط یک پرس‌وجوی خواندنی (SELECT، WITH یا EXPLAIN) پذیرفته می‌شود.',
 	'data.query_timeout': 'پرس‌وجو بیش از ۲ ثانیه طول کشید و متوقف شد. آن را محدودتر کنید.',
 	'data.query_failed': 'پرس‌وجو اجرا نشد. نام جدول‌ها و ستون‌ها را بررسی کنید.'
-}, EN_PROBLEMS);
+}, EN_PROBLEMS, PT_PROBLEMS);

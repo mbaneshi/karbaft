@@ -1,5 +1,6 @@
 import { bilingual } from '$lib/i18n';
 import { LANGUAGES as EN_LANGUAGES } from './en/languages';
+import { LANGUAGES as PT_LANGUAGES } from './pt/languages';
 
 /** Copy for the languages screen: which extra languages the site is offered in. */
 export const LANGUAGES = bilingual({
@@ -21,4 +22,4 @@ export const LANGUAGES = bilingual({
 	toTranslations: 'نوشتن ترجمه‌ها',
 	failed: 'تغییر ذخیره نشد:',
 	conflict: 'در این فاصله کس دیگری زبان‌ها را عوض کرده است. صفحه وضعیت تازه را نشان می‌دهد؛ دوباره امتحان کنید.'
-}, EN_LANGUAGES);
+}, EN_LANGUAGES, PT_LANGUAGES);
