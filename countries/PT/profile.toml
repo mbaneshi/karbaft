@@ -14,6 +14,10 @@ phone_country_code = "351"
 [language]
 site = "pt-PT"        # the base language of the starter pack
 dashboard = "pt"      # the default language of the dashboard
+# The dashboard languages the site offers its people (the switch shows exactly these). Written into
+# the site config as `dashboard_languages` ONLY when the program knows that key: a program that does
+# not know it refuses to start on it, so karb-provision asks the program first and says so.
+dashboard_offered = ["pt", "en"]
 
 [money]
 # Documented here, NOT applied by provisioning: stored money is still rial-based

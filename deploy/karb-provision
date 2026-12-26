@@ -93,6 +93,10 @@ lane=$(toml_get "$profile" '' lane)
 code=$(toml_get "$profile" country code)
 tz=$(toml_get "$profile" country timezone)
 mail=$(toml_get "$profile" dns mail)
+offered=$(toml_get "$profile" language dashboard_offered)
+if [[ -n $offered ]]; then
+	[[ $offered =~ ^\[\"(fa|en|pt)\"(,[[:space:]]*\"(fa|en|pt)\")*\]$ ]] || die "the profile's dashboard_offered must list fa, en or pt" 2
+fi
 [[ $lane == foreign ]] || die "the profile's lane must be foreign (found '$lane')" 2
 [[ $code == "$country" ]] || die "the profile says country '$code', not $country" 2
 [[ -n $tz ]] || die "the profile has no timezone" 2
@@ -113,6 +117,19 @@ pack_dir=$(toml_get "$customer" '' pack_dir)
 [[ -z $pack_dir || -f $pack_dir/pack.json ]] || die "pack_dir has no pack.json" 2
 version=$("$binary" --version 2>/dev/null) || die "the binary does not answer --version" 2
 : "${label:=$(basename "$binary")}"
+
+# Does this program know `dashboard_languages`? A program that does not refuses to start on a config
+# that has it (unknown keys are refused), so the key is written only after a probe on a throwaway
+# config in a throwaway folder: the program must accept it.
+knows_languages=0
+if [[ -n $offered ]]; then
+	probe=$(mktemp -d)
+	printf 'data_dir = "%s/d"\nbind = "127.0.0.1:0"\nbase_url = "http://probe.invalid/"\ndashboard_languages = %s\n' "$probe" "$offered" >"$probe/c.toml"
+	if "$binary" migrate --config "$probe/c.toml" >/dev/null 2>&1; then knows_languages=1; fi
+	rm -rf "$probe"
+	if ((knows_languages)); then note "this program knows dashboard_languages: $offered"
+	else note "this program does not know dashboard_languages yet: the key is NOT written (a site on it would not start)"; fi
+fi
 
 instances=$KARB_ETC/instances
 cfg=$KARB_ETC/$site.toml
@@ -156,9 +173,10 @@ else
 			"base_url = \"https://$host/\"" \
 			"timezone = \"$tz\"" \
 			"trust_proxy = true" >"$tmp"
+		((knows_languages)) && echo "dashboard_languages = $offered" >>"$tmp"
 		chmod 0600 "$tmp"; mv "$tmp" "$cfg"
 	}
-	act "write $cfg (lane, country, timezone and address before the first start)" bash -c "$(declare -f write_config); cfg='$cfg' lane='$lane' country='$country' site='$site' port='$port' host='$host' tz='$tz'; mkdir -p '$KARB_ETC'; write_config"
+	act "write $cfg (lane, country, timezone and address before the first start)" bash -c "$(declare -f write_config); cfg='$cfg' lane='$lane' country='$country' site='$site' port='$port' host='$host' tz='$tz' knows_languages='$knows_languages' offered='$offered'; mkdir -p '$KARB_ETC'; write_config"
 fi
 
 # --- 3 instance list --------------------------------------------------------
