@@ -354,7 +354,7 @@ test('notifications without the site\'s own Bale bot: say where alerts come from
 	void external;
 	await mock(page);
 	await page.route('**/v1/site/info', (route) =>
-		route.fulfill({ json: { site_name: 'کافه نمونه', operator_name: 'ارائه‌دهندهٔ سرویس', bale_bot: false } })
+		route.fulfill({ json: { site_name: 'کافه نمونه', operator_name: 'ارائه‌دهندهٔ سرویس', bale_bot: false, currency: 'IRR' } })
 	);
 	await page.setViewportSize({ width: 1280, height: 860 });
 	await open(page, '/settings/notify', 'light');

@@ -195,6 +195,12 @@ pub struct EntityDef {
     /// may read through the generated `<type>.read` and `<type>.find`. Set
     /// from the schema only: see [`EntityDef::agent_fields`].
     agent_fields: Vec<String>,
+    /// Top-level properties marked `x-money: true`: whole numbers in minor
+    /// units, in name order. Their currency is the record's own `currency`
+    /// field when the schema has one, else the site's.
+    money_fields: Vec<String>,
+    /// The schema has a top-level `currency` property of its own.
+    own_currency: bool,
     /// See [`Entity::PUBLIC`].
     pub public: Option<PublicRule>,
     /// The rule as SQL, `{row}` standing for the row's table or alias. Set
@@ -273,6 +279,8 @@ impl EntityDef {
         let validator = jsonschema::validator_for(&schema).expect("generated schema is valid");
         let phone_fields = fields_of_type(&schema, crate::types::PHONE);
         let agent_fields = agent_fields(&schema);
+        let money_fields = money_fields(&schema);
+        let own_currency = schema["properties"].get("currency").is_some();
         let refs = fields_with(&schema, "x-ref")
             .into_iter()
             .map(|(field, target)| RefField {
@@ -298,6 +306,8 @@ impl EntityDef {
             retention_where: E::RETENTION_WHERE.map(str::to_owned),
             audit_values: E::AUDIT_VALUES.iter().map(|f| (*f).to_owned()).collect(),
             agent_fields,
+            money_fields,
+            own_currency,
             public: E::PUBLIC,
             public_sql: None,
             phone_fields,
@@ -346,6 +356,17 @@ impl EntityDef {
     /// marks `x-agent: true`, in name order.
     pub fn agent_fields(&self) -> &[String] {
         &self.agent_fields
+    }
+
+    /// The fields marked `x-money: true`, in name order.
+    pub fn money_fields(&self) -> &[String] {
+        &self.money_fields
+    }
+
+    /// Whether amounts of this type are in the record's own `currency` field
+    /// (an order) and not in the site's.
+    pub fn has_own_currency(&self) -> bool {
+        self.own_currency
     }
 
     /// The SQL condition true for a public row of this type, `row` being the
@@ -1332,6 +1353,19 @@ async fn append(
 /// Top-level properties marked `x-agent: true`, in name order. A name that
 /// is not a plain identifier is left out: the generated search builds a
 /// JSON path from it.
+fn money_fields(schema: &Value) -> Vec<String> {
+    let Some(props) = schema.get("properties").and_then(Value::as_object) else {
+        return vec![];
+    };
+    let mut out: Vec<String> = props
+        .iter()
+        .filter(|(_, p)| p.get("x-money").and_then(Value::as_bool) == Some(true))
+        .map(|(k, _)| k.clone())
+        .collect();
+    out.sort();
+    out
+}
+
 fn agent_fields(schema: &Value) -> Vec<String> {
     let Some(props) = schema.get("properties").and_then(Value::as_object) else {
         return vec![];

@@ -3,7 +3,7 @@ import type { Row } from '$lib/api/daftar';
 import { whoActed } from '$lib/actors';
 import { faDigits, latinDigits } from '$lib/components/digits';
 import { formatJ, fromIso } from '$lib/components/jalaliCalendar';
-import { toman } from '$lib/messages/plans';
+import { ownCurrency, showAmount } from '$lib/money';
 import type { EntityRow, Revision } from '$lib/types';
 import { ORDERS } from './messages';
 
@@ -71,7 +71,7 @@ export function orderRow(r: EntityRow): Row {
 			number: { state: 'value', value: numberOf(d) },
 			placed_at: { state: 'value', value: text(d.placed_at) || null },
 			name: { state: 'value', value: text(d.name) || null },
-			total: { state: 'value', value: toman(num(d.total_rial)) },
+			total: { state: 'value', value: showAmount(num(d.total_rial), ownCurrency(d)) },
 			state: { state: 'value', value: stateWord(stateOf(d)) },
 			payment: { state: 'value', value: moneyWord(d) }
 		}

@@ -134,6 +134,46 @@ impl ReadCommand {
         Value::Object(out)
     }
 
+    /// Whether an answer with these `fields` holds an amount (`x-money`).
+    fn needs_currency(&self, fields: &[String]) -> bool {
+        fields.iter().any(|f| self.def.money_fields().contains(f))
+    }
+
+    /// The site's currency code, unless the type states its own on each
+    /// record (an order): then `None`.
+    async fn site_currency(&self) -> Result<Option<String>, CommandError> {
+        if self.def.has_own_currency() {
+            return Ok(None);
+        }
+        let mut conn = self
+            .store
+            .pool
+            .acquire()
+            .await
+            .map_err(anyhow::Error::from)?;
+        Ok(Some(
+            crate::settings::currency_in(&mut conn)
+                .await?
+                .code()
+                .to_owned(),
+        ))
+    }
+
+    /// Puts the currency of the amounts beside them: the site's, or the
+    /// record's own (absent means rial). Never the site's for a record that
+    /// states its own.
+    fn stamp(&self, shown: &mut Value, data: &Value, site: Option<&str>) {
+        let code = match site {
+            Some(code) => code.to_owned(),
+            None => data["currency"]
+                .as_str()
+                .filter(|c| !c.is_empty())
+                .unwrap_or("IRR")
+                .to_owned(),
+        };
+        shown["currency"] = Value::from(code);
+    }
+
     /// One event per call: which record (or `*` for a search), which fields,
     /// and for a search how many rows and which fields it searched on.
     async fn audit(
@@ -193,7 +233,11 @@ impl ReadCommand {
         // A hidden row answers as one that is not there.
         .ok_or(CommandError::EntityNotFound)?;
         let fields = self.visible(rows);
-        let shown = self.project(&data, &fields);
+        let mut shown = self.project(&data, &fields);
+        if self.needs_currency(&fields) {
+            let site = self.site_currency().await?;
+            self.stamp(&mut shown, &data, site.as_deref());
+        }
         self.audit(ctx, &i.id, fields, None).await?;
         Ok(json!({"id": i.id, "data": shown}))
     }
@@ -255,8 +299,18 @@ impl ReadCommand {
             .await
             .map_err(anyhow::Error::from)?;
         let mut items = Vec::with_capacity(rows.len());
+        let site = if self.needs_currency(&fields) {
+            Some(self.site_currency().await?)
+        } else {
+            None
+        };
         for (id, data) in rows {
-            items.push(json!({"id": id, "data": self.project(&stored(&data)?, &fields)}));
+            let data = stored(&data)?;
+            let mut shown = self.project(&data, &fields);
+            if let Some(site) = &site {
+                self.stamp(&mut shown, &data, site.as_deref());
+            }
+            items.push(json!({"id": id, "data": shown}));
         }
         let searched: Vec<&String> = i.filter.keys().collect();
         self.audit(

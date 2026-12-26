@@ -544,7 +544,8 @@ async fn run(cli: Cli) -> anyhow::Result<()> {
         }
         Command::Migrate { config } => {
             let config = load_site(&config)?;
-            db::open(&config.data_dir).await?;
+            let pool = db::open(&config.data_dir).await?;
+            follow_country(&pool, &config).await?;
             eprintln!("migrations applied in {}", config.data_dir.display());
             Ok(())
         }
@@ -599,6 +600,7 @@ async fn run(cli: Cli) -> anyhow::Result<()> {
             let config = load_site(&config)?;
             let password = read_password()?;
             let pool = db::open(&config.data_dir).await?;
+            follow_country(&pool, &config).await?;
             let user = auth::create_user(&pool, &username, &password, &role).await?;
             eprintln!("created user {} ({})", user.username, user.sub);
             Ok(())
@@ -835,7 +837,11 @@ async fn run(cli: Cli) -> anyhow::Result<()> {
 /// host command may run before the first one since the config changed.
 async fn follow_country(pool: &sqlx::SqlitePool, config: &Config) -> anyhow::Result<()> {
     karb_core::settings::store_country(pool, config.country, !config.sms.is_empty()).await?;
-    karb_core::settings::store_zone(pool, config.tz()).await
+    karb_core::settings::store_zone(pool, config.tz()).await?;
+    karb_server::app::report_currency(
+        karb_core::settings::store_currency(pool, config.currency).await?,
+    );
+    Ok(())
 }
 
 /// The config of a site, with its brand read before anything else happens.

@@ -8,6 +8,7 @@ import type { Problem } from '$lib/api';
 import { bilingual } from '$lib/i18n';
 import * as en from './en/index';
 import { stoppedReply } from './agent';
+import { MONEY } from './money';
 import CODES from './field-codes.json';
 
 export { rial } from './format';
@@ -85,6 +86,8 @@ export function problemMessage(p: Problem): string {
 	if (p.code === 'agent.paused' && p.unfinished) return stoppedReply(p.charged_rial);
 	if (p.code === 'entity.referenced' && p.error_codes?.[''] === 'payment.recorded')
 		return OWNER_FIELDS['payment.recorded'];
+	// A rial-only action refused on a site that is not rial (any status): one plain sentence.
+	if (p.error_codes?.[''] === 'currency_closed') return MONEY.closed;
 	return (p.code !== undefined && PROBLEMS[p.code]) || PROBLEM_FALLBACK;
 }
 

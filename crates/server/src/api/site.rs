@@ -50,6 +50,11 @@ pub struct SiteInfo {
     /// that is free.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub document_max_bytes: Option<usize>,
+    /// The site's currency code (`IRR`, `EUR`): what every amount on its
+    /// screens is counted in. The dashboard reads it once; until it is known
+    /// it shows amounts without a unit and keeps money inputs off.
+    #[serde(default)]
+    pub currency: String,
 }
 
 /// `GET /v1/version`.
@@ -69,7 +74,15 @@ pub const BUILD: &str = env!("KARB_BUILD");
 async fn info(State(state): State<AppState>, CurrentUser(user): CurrentUser) -> Json<SiteInfo> {
     let assistant = state.agent.gate.has_provider() && state.agent.gate.check().await.is_ok();
     let documents = assistant && crate::api::agent::documents_offered(&state, &user).await;
+    // A read that fails answers rial, what a site without the row is.
+    let currency = match state.read_pool.acquire().await {
+        Ok(mut conn) => karb_core::settings::currency_in(&mut conn)
+            .await
+            .unwrap_or(karb_core::money::Currency::IRR),
+        Err(_) => karb_core::money::Currency::IRR,
+    };
     Json(SiteInfo {
+        currency: currency.code().to_owned(),
         site_name: state.live.site().name.clone(),
         language: state
             .settings

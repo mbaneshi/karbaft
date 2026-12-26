@@ -26,8 +26,8 @@
 use crate::attributes::fold;
 use crate::cart::{self, Problem};
 use karb_core::sdk::{
-    ActorKind, CommandError, Ctx, Entity, FieldErrors, SqliteConnection, Value, anyhow, jalali,
-    json, normalize_ir_mobile, notify, sqlx,
+    ActorKind, CommandError, Ctx, Currency, Entity, FieldErrors, Lang, Money, SqliteConnection,
+    Value, anyhow, currency_in, display_money, jalali, json, normalize_ir_mobile, notify, sqlx,
 };
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -151,6 +151,16 @@ pub(crate) const SETUP: &str = "
             ELSE RAISE(ABORT, 'shop_order.guard')
         END;
     END;
+    -- The currency an order was placed in never changes (ADR 0003: an amount is
+    -- stored next to its currency; an order without the field is rial).
+    CREATE TRIGGER IF NOT EXISTS shop_shop_order_guard_currency
+    BEFORE UPDATE OF data ON shop_shop_order
+    WHEN json_extract(OLD.data, '$.number') > 0
+        AND coalesce(json_extract(NEW.data, '$.currency'), '')
+            IS NOT coalesce(json_extract(OLD.data, '$.currency'), '')
+    BEGIN
+        SELECT RAISE(ABORT, 'field.locked:currency');
+    END;
     -- Its earlier names; the guard above is in place before they go.
     DROP TRIGGER IF EXISTS shop_shop_order_guard_2;
     DROP TRIGGER IF EXISTS shop_shop_order_guard;";
@@ -217,11 +227,11 @@ pub struct OrderLine {
     pub slug: String,
     #[schemars(extend("x-label" = "نام کالا", "x-widget" = "text"))]
     pub name: String,
-    #[schemars(extend("x-label" = "قیمت هر عدد (ریال)"))]
+    #[schemars(extend("x-label" = "قیمت هر عدد", "x-money" = true))]
     pub price_rial: i64,
     #[schemars(extend("x-label" = "تعداد"))]
     pub qty: u32,
-    #[schemars(extend("x-label" = "جمع (ریال)"))]
+    #[schemars(extend("x-label" = "جمع", "x-money" = true))]
     pub total_rial: i64,
 }
 
@@ -257,16 +267,16 @@ pub struct Order {
     #[schemars(extend("x-label" = "کالاها"))]
     pub lines: Vec<OrderLine>,
     #[serde(default)]
-    #[schemars(extend("x-label" = "جمع کالاها (ریال)"))]
+    #[schemars(extend("x-label" = "جمع کالاها", "x-money" = true))]
     pub items_rial: i64,
     #[serde(default)]
     #[schemars(length(max = 60), extend("x-label" = "روش ارسال", "x-widget" = "text"))]
     pub delivery_name: String,
     #[serde(default)]
-    #[schemars(extend("x-label" = "هزینهٔ ارسال (ریال)"))]
+    #[schemars(extend("x-label" = "هزینهٔ ارسال", "x-money" = true))]
     pub delivery_rial: i64,
     #[serde(default)]
-    #[schemars(extend("x-label" = "مبلغ کل (ریال)"))]
+    #[schemars(extend("x-label" = "مبلغ کل", "x-money" = true))]
     pub total_rial: i64,
     // What the buyer typed. Lengths only here: the hook says what is required,
     // because retention empties these and the row must stay valid.
@@ -299,6 +309,12 @@ pub struct Order {
     #[serde(default, skip_serializing_if = "String::is_empty")]
     #[schemars(length(max = 40), extend("x-label" = "کد رهگیری مرسوله", "x-widget" = "text"))]
     pub tracking_code: String,
+    /// The currency the amounts are in, as a code (`EUR`): written when the
+    /// order is placed, from the site's currency; absent means rial. Every
+    /// `*_rial` amount of the order is minor units of it.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    #[schemars(length(max = 3), extend("x-label" = "ارز", "x-hidden" = true))]
+    pub currency: String,
     /// The order has been marked sent: stepping back from delivered goes there.
     #[serde(default)]
     #[schemars(extend("x-label" = "فرستاده شده", "x-hidden" = true))]
@@ -420,19 +436,6 @@ pub(crate) fn timestamp(ctx: &Ctx) -> String {
     ctx.clock.now().format("%Y-%m-%dT%H:%M:%S%.3fZ").to_string()
 }
 
-/// `۱٬۲۳۰٬۰۰۰ تومان` from whole rials.
-fn toman(rial: i64) -> String {
-    let n = (rial / 10).to_string();
-    let mut out = String::new();
-    for (i, c) in n.chars().enumerate() {
-        if i > 0 && (n.len() - i).is_multiple_of(3) {
-            out.push('٬');
-        }
-        out.push(c);
-    }
-    format!("{} تومان", jalali::persian_digits(&out))
-}
-
 /// Lets the order's state and payment change until [`moved`], in the same
 /// transaction.
 pub(crate) async fn moving(tx: &mut SqliteConnection, id: &str) -> sqlx::Result<()> {
@@ -542,6 +545,7 @@ impl Entity for Order {
             || !order.lines.is_empty()
             || !order.returned_on.is_empty()
             || (order.items_rial, order.delivery_rial, order.total_rial) != (0, 0, 0)
+            || !order.currency.is_empty()
         {
             return Err(refuse(&[("state", "computed")]));
         }
@@ -649,6 +653,11 @@ impl Entity for Order {
             });
         }
         order.items_rial = items_rial;
+        let currency = currency_in(tx).await?;
+        order.currency = match currency {
+            Currency::IRR => String::new(),
+            other => other.code().to_owned(),
+        };
         let delivery_id = delivery.id;
         order.delivery_name = delivery.name;
         order.delivery_rial = delivery.price_rial;
@@ -697,7 +706,7 @@ impl Entity for Order {
             &format!(
                 "{} تازه ثبت شد، جمع {}",
                 order.title,
-                toman(order.total_rial)
+                display_money(Money::new(order.total_rial, currency), Lang::Fa)
             ),
         )
         .await?;
@@ -724,7 +733,7 @@ impl Entity for Order {
 pub struct DeliveryMethod {
     #[schemars(length(min = 1, max = 60), extend("x-label" = "نام", "x-widget" = "text"))]
     pub name: String,
-    #[schemars(range(min = 0, max = 1_000_000_000_000_i64), extend("x-label" = "هزینه (ریال)"))]
+    #[schemars(range(min = 0, max = 1_000_000_000_000_i64), extend("x-label" = "هزینه", "x-money" = true))]
     pub price_rial: i64,
     #[schemars(range(min = 0), extend("x-label" = "ترتیب"))]
     pub position: i64,
