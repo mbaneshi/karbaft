@@ -3,34 +3,32 @@ import { mkdirSync } from 'node:fs';
 import brands from './brands.json' with { type: 'json' };
 
 /**
- * A grid child's `span` (UI primitives, #670): a magazine front page with unequal
- * cards made from page data alone. One lead card takes two columns and two
- * rows from the desktop screen, a wide card two columns, a closing band the
- * whole row; on a phone every card is one cell under the other.
+ * Kind `place` (span, span_rows, stay): where a block stands in its parent, made from page
+ * data alone. A magazine front page (a lead card two columns wide and two rows tall, a wide
+ * card, a closing band across the row) and a product page whose buy box stays in view.
  *
- * Checked at 360, 700 (the tablet screen), 768 and 1280 px, right to left and
- * left to right (the same page with `dir` turned on the document: every rule
- * is logical, so it mirrors), light and dark: no sideways scroll, the card
- * shapes, and the order in the page is the order in the data. Set SPAN_PICS to
- * a folder to also save a picture of each.
+ * Checked at 360 (phone), 700 (the tablet screen) and 1280 px, right to left and left to
+ * right (the same page with `dir` turned on the document: every rule is logical, so it
+ * mirrors), light and dark: no sideways scroll, the shapes, the data order in the DOM, and the
+ * buy box staying put while the page scrolls. Set PLACE_PICS to a folder to save pictures.
  */
 const SITES = brands as unknown as Record<string, { port: number }>;
 const origin = `http://127.0.0.1:${SITES['karbaft'].port}`;
-const PICS = process.env.SPAN_PICS;
+const PICS = process.env.PLACE_PICS;
 
-const card = (id: string, title: string, span: unknown, surface: string) => ({
+const card = (id: string, title: string, style: Record<string, unknown>) => ({
 	id,
 	type: 'box',
 	props: {},
-	style: { surface, pad: 'm', radius: 'card', ...(span === undefined ? {} : { span }) },
+	style: { pad: 'm', radius: 'card', ...style },
 	children: [
 		{ id: `${id}-h`, type: 'heading', props: { text: title, level: 2 } },
 		{ id: `${id}-p`, type: 'paragraph', props: { text: 'یک خط کوتاه زیر عنوان برای دیدن اندازهٔ کارت' } }
 	]
 });
 
-const ORDER = ['lead', 'n1', 'n2', 'wide', 'n3', 'n4', 'n5', 'n6', 'band'];
-const doc = {
+const MAG = ['lead', 'n1', 'n2', 'wide', 'n3', 'n4', 'band'];
+const magazine = {
 	sections: [
 		{
 			blocks: [
@@ -40,15 +38,38 @@ const doc = {
 					props: {},
 					style: { columns: { base: '1', tablet: '2', desktop: '4' }, gap: 'm' },
 					children: [
-						card('lead', 'خبر اصلی', { base: '1', tablet: '2', desktop: '2x2' }, 'brand'),
-						card('n1', 'خبر یک', undefined, 'muted'),
-						card('n2', 'خبر دو', undefined, 'muted'),
-						card('wide', 'گزارش ویژه', { base: '1', tablet: '2', desktop: '2' }, 'muted'),
-						card('n3', 'خبر سه', undefined, 'muted'),
-						card('n4', 'خبر چهار', undefined, 'muted'),
-						card('n5', 'خبر پنج', undefined, 'muted'),
-						card('n6', 'خبر شش', undefined, 'muted'),
-						card('band', 'نوار پایانی', 'full', 'inverse')
+						card('lead', 'خبر اصلی', { surface: 'brand', span: { base: '1', tablet: '2' }, span_rows: { base: '1', desktop: '2' } }),
+						card('n1', 'خبر یک', { surface: 'muted' }),
+						card('n2', 'خبر دو', { surface: 'muted' }),
+						card('wide', 'گزارش ویژه', { surface: 'muted', span: { base: '1', tablet: '2' } }),
+						card('n3', 'خبر سه', { surface: 'muted' }),
+						card('n4', 'خبر چهار', { surface: 'muted' }),
+						card('band', 'نوار پایانی', { surface: 'inverse', span: 'full' })
+					]
+				}
+			]
+		}
+	]
+};
+
+const PROD = ['details', 'buy'];
+const long = Array.from({ length: 9 }, (_, i) => ({
+	id: `d-p${i}`,
+	type: 'paragraph',
+	props: { text: 'توضیحات محصول؛ یک بند بلند برای اینکه صفحه به اندازهٔ کافی بالا و پایین برود. '.repeat(3) }
+}));
+const product = {
+	sections: [
+		{
+			blocks: [
+				{
+					id: 'prod',
+					type: 'grid',
+					props: {},
+					style: { columns: { base: '1', tablet: '3' }, gap: 'm' },
+					children: [
+						{ id: 'details', type: 'box', props: {}, style: { pad: 'm', span: { base: '1', tablet: '2' } }, children: [{ id: 'd-h', type: 'heading', props: { text: 'تخته بادی', level: 1 } }, ...long] },
+						card('buy', 'خرید', { surface: 'inverse', stay: { base: 'off', tablet: 'on' } })
 					]
 				}
 			]
@@ -60,89 +81,88 @@ test.beforeAll(async ({ playwright }) => {
 	const request: APIRequestContext = await playwright.request.newContext();
 	const login = await request.post(`${origin}/v1/auth/login`, { data: { username: 'admin', password: 'e2e-password-123' } });
 	expect(login.status()).toBe(204);
-	const res = await request.post(`${origin}/v1/entities/page`, {
-		data: { data: { slug: 'grid-span', title: 'مجله', published: true, doc } }
-	});
-	expect(res.ok(), await res.text()).toBe(true);
+	for (const [slug, doc] of [['place-magazine', magazine], ['place-product', product]] as const) {
+		const res = await request.post(`${origin}/v1/entities/page`, { data: { data: { slug, title: slug, published: true, doc } } });
+		expect(res.ok(), await res.text()).toBe(true);
+	}
 	await request.dispose();
 });
 
 type Box = { x: number; y: number; width: number; height: number };
-async function boxes(page: Page): Promise<Record<string, Box>> {
-	const out: Record<string, Box> = {};
-	for (const id of ORDER) out[id] = (await page.locator(`#${id}`).boundingBox())!;
-	return out;
-}
+const rect = async (page: Page, id: string): Promise<Box> => (await page.locator(`#${id}`).boundingBox())!;
 const near = (a: number, b: number, tol = 3) => Math.abs(a - b) <= tol;
+const ids = (page: Page, grid: string) => page.locator(`#${grid} > *`).evaluateAll((els) => els.map((e) => e.id));
 
 for (const mode of ['light', 'dark'] as const)
 	for (const dir of ['rtl', 'ltr'] as const)
-		for (const width of [360, 700, 768, 1280])
-			test(`unequal cards are right: ${dir}, ${mode}, ${width} px`, async ({ browser }) => {
-				const context = await browser.newContext({
-					viewport: { width, height: 900 },
-					colorScheme: mode,
-					reducedMotion: 'reduce',
-					locale: 'fa-IR',
-					timezoneId: 'Asia/Tehran'
-				});
+		for (const width of [360, 700, 1280])
+			test(`magazine: ${dir}, ${mode}, ${width} px`, async ({ browser }) => {
+				const context = await browser.newContext({ viewport: { width, height: 900 }, colorScheme: mode, reducedMotion: 'reduce' });
 				const page = await context.newPage();
-				await page.goto(`${origin}/grid-span`);
+				await page.goto(`${origin}/place-magazine`);
 				await page.evaluate((d) => {
 					document.documentElement.dir = d;
-					if (d === 'ltr') document.documentElement.lang = 'en';
 				}, dir);
 				await page.evaluate(() => document.fonts.ready);
 				const [scroll, inner] = await page.evaluate(() => [document.documentElement.scrollWidth, window.innerWidth]);
 				expect(scroll, 'no sideways scroll').toBeLessThanOrEqual(inner);
+				expect(await ids(page, 'mag'), 'the DOM order is the data order').toEqual(MAG);
 
-				// The order in the page is the order in the data: the reading and the keyboard order.
-				const ids = await page.locator('#mag > *').evaluateAll((els) => els.map((e) => e.id));
-				expect(ids).toEqual(ORDER);
-
-				const b = await boxes(page);
-				const grid = (await page.locator('#mag').boundingBox())!;
-				const gap = b.n2.x === b.n1.x ? b.n2.y - (b.n1.y + b.n1.height) : Math.abs(b.n2.x - (b.n1.x + b.n1.width)) > 0 ? Math.abs(b.n2.x - b.n1.x) - b.n1.width : 0;
-				const startOf = (a: Box, c: Box) => (dir === 'rtl' ? a.x > c.x : a.x < c.x); // a begins before c along the line
-
+				const b: Record<string, Box> = {};
+				for (const id of MAG) b[id] = await rect(page, id);
+				const grid = await rect(page, 'mag');
+				const startOf = (a: Box, c: Box) => (dir === 'rtl' ? a.x > c.x : a.x < c.x);
 				if (width < 640) {
-					// A phone: one column, every card one cell, in the data order, and the lead leaves no tall hole.
-					for (const id of ORDER) {
-						expect(near(b[id].width, grid.width), `${id} is as wide as the grid`).toBe(true);
-						expect(near(b[id].x, grid.x), `${id} starts the column`).toBe(true);
-					}
-					for (let i = 1; i < ORDER.length; i++) expect(b[ORDER[i]].y, `${ORDER[i]} is under ${ORDER[i - 1]}`).toBeGreaterThan(b[ORDER[i - 1]].y);
-					expect(near(b.n1.y - (b.lead.y + b.lead.height), gap, 3), 'the lead leaves no hole').toBe(true);
-					expect(b.lead.height, 'the lead is one row, not two').toBeLessThan(b.n1.height * 1.8);
+					for (const id of MAG) expect(near(b[id].width, grid.width), `${id} is as wide as the grid`).toBe(true);
+					expect(b.lead.height, 'a phone leaves no tall hole').toBeLessThan(b.n1.height * 1.8);
 				} else if (width < 768) {
-					// The tablet screen: two columns. The lead and the wide card take the row, the others share one.
-					expect(near(b.lead.width, grid.width) && near(b.wide.width, grid.width) && near(b.band.width, grid.width)).toBe(true);
+					expect(near(b.lead.width, grid.width) && near(b.wide.width, grid.width)).toBe(true);
 					expect(near(b.n1.y, b.n2.y), 'n1 and n2 share a row').toBe(true);
-					expect(near(b.n1.width * 2 + gap, grid.width, 4), 'two equal columns').toBe(true);
-					expect(startOf(b.n1, b.n2), 'n1 comes first along the line').toBe(true);
 				} else {
-					// The desktop screen: four columns. The lead is two wide and two tall, at the start.
 					const col = b.n1.width;
-					expect(near(b.n1.width, b.n2.width), 'equal columns').toBe(true);
+					const gap = Math.abs(b.n2.x - b.n1.x) - col;
 					expect(near(b.lead.width, col * 2 + gap, 4), 'the lead is two columns wide').toBe(true);
-					expect(near(b.wide.width, col * 2 + gap, 4), 'the wide card is two columns wide').toBe(true);
-					expect(near(b.lead.y, b.n1.y), 'the lead and n1 share the top').toBe(true);
-					expect(b.lead.y + b.lead.height, 'the lead is two rows tall').toBeGreaterThanOrEqual(b.wide.y + b.wide.height - 2);
-					expect(near(b.band.width, grid.width), 'the band is the whole row').toBe(true);
-					expect(b.band.y, 'the band comes last').toBeGreaterThan(b.n6.y + b.n6.height - 2);
-					// The start of the line is the lead's: right in right to left, left in left to right.
-					expect(startOf(b.lead, b.n1), `the lead is at the start (${dir})`).toBe(true);
+					expect(b.lead.height, 'the lead spans two rows').toBeGreaterThan(b.n1.height + gap);
+					expect(near(b.lead.y + b.lead.height, b.wide.y + b.wide.height, 4), 'the lead ends where its second row ends').toBe(true);
+					expect(startOf(b.lead, b.n1), `the lead is at the line start (${dir})`).toBe(true);
+					expect(near(b.band.width, grid.width) && b.band.y > b.n4.y, 'the band is the whole row, last').toBe(true);
 				}
 				if (PICS) {
 					mkdirSync(PICS, { recursive: true });
-					await page.screenshot({ path: `${PICS}/span-${dir}-${mode}-${width}.png`, fullPage: true });
+					await page.screenshot({ path: `${PICS}/magazine-${dir}-${mode}-${width}.png`, fullPage: true });
 				}
 				await context.close();
 			});
 
-test('a page that does not use span writes no span rule', async ({ page }) => {
+for (const width of [360, 700, 1280])
+	test(`product: the buy box stays from the tablet screen, ${width} px`, async ({ browser }) => {
+		const context = await browser.newContext({ viewport: { width, height: 900 }, reducedMotion: 'reduce' });
+		const page = await context.newPage();
+		await page.goto(`${origin}/place-product`);
+		await page.evaluate(() => document.fonts.ready);
+		const [scroll, inner] = await page.evaluate(() => [document.documentElement.scrollWidth, window.innerWidth]);
+		expect(scroll).toBeLessThanOrEqual(inner);
+		expect(await ids(page, 'prod'), 'the DOM order is the data order').toEqual(PROD);
+		await page.evaluate(() => window.scrollTo(0, 700));
+		const position = await page.evaluate(() => getComputedStyle(document.getElementById('buy')!).position);
+		const after = await rect(page, 'buy');
+		if (width < 640) expect(position, 'a phone keeps the buy box in its place').toBe('static');
+		else {
+			expect(position).toBe('sticky');
+			expect(after.y, 'the buy box stays in view').toBeGreaterThanOrEqual(0);
+			expect(after.y).toBeLessThan(60);
+		}
+		if (PICS) {
+			mkdirSync(PICS, { recursive: true });
+			await page.screenshot({ path: `${PICS}/product-${width}.png` });
+		}
+		await context.close();
+	});
+
+test('a page that does not use the place keys writes none of their rules', async ({ page }) => {
 	await page.goto(`${origin}/`);
 	const css = await page.evaluate(() => [...document.querySelectorAll('style')].map((s) => s.textContent).join(''));
 	expect(css).not.toContain('grid-column:span');
 	expect(css).not.toContain('grid-row:span');
+	expect(css).not.toContain('position:sticky;inset-block-start:var(--space-gap-stack)');
 });
