@@ -218,10 +218,12 @@ def place_order(n):
     s, h, b = http("POST", at, form=f, ip=ip)
     return None if s == 303 and "/orders/" in (h.get("location") or "") else f"the order form answered {s}"
 
-# Tables that change by themselves between two starts: a row of them that differs or is gone is let
-# through, and printed, never silently.
-ALLOW = [(r"session", "sign-in sessions"), (r"visit|analytics", "visit counts"), (r"^job_state$", "background job state"),
-         (r"rate|limit|flash", "counters that expire")]
+# Tables that change by themselves at a start, by exact name: a pattern such as "session" or "rate" would
+# also hide a customer's own table one day. The flag says whether a row may also go away (they expire).
+# What is let through is printed, never silent.
+ALLOW = {"sessions": ("sign-in sessions", True), "end_user_session": ("sign-in sessions", True), "visit_session": ("open visits", True),
+         "job_state": ("background job state", False), "heartbeat": ("the program's own sign of life", False),
+         **{f"visit_daily{x}": ("visit counts", False) for x in ("", "_page", "_dim", "_flow", "_source", "_place", "_click")}}
 def rows_of(path, table, cols, pks):
     c = sqlite3.connect(f"file:{path}?mode=ro", uri=True)
     try:
@@ -236,7 +238,13 @@ def compare_rows(old_file, new_file):
     co = sqlite3.connect(f"file:{old_file}?mode=ro", uri=True); cn = sqlite3.connect(f"file:{new_file}?mode=ro", uri=True)
     bad, let, rows_seen, tables_seen = [], [], 0, 0
     try:
-        names = [r[0] for r in co.execute("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' ORDER BY name")]
+        # A search index is a virtual table: this Python's SQLite may be too old to open it, and its
+        # content lives in ordinary tables beside it, which are compared like the rest.
+        virtual = {r[0] for r in co.execute("SELECT name FROM sqlite_master WHERE type='table' AND sql LIKE 'CREATE VIRTUAL%'")}
+        still = {r[0] for r in cn.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+        bad += [f"table {t} is gone" for t in sorted(virtual - still)]
+        if virtual: info(f"{len(virtual)} search index(es) compared through their own inner tables: {sorted(virtual)}")
+        names = [r[0] for r in co.execute("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' ORDER BY name") if r[0] not in virtual]
         for t in names:
             info_o = co.execute(f'PRAGMA table_info("{t}")').fetchall()
             info_n = cn.execute(f'PRAGMA table_info("{t}")').fetchall()
@@ -248,12 +256,13 @@ def compare_rows(old_file, new_file):
             try:
                 a, b = rows_of(old_file, t, cols, pks), rows_of(new_file, t, cols, pks)
             except sqlite3.Error as e:
-                info(f"not compared: table {t} ({e})"); continue
+                bad.append(f"table {t} could not be compared ({e})"); continue
             tables_seen += 1; rows_seen += len(a)
             missing = sum(1 for k in a if k not in b); changed = sum(1 for k, v in a.items() if k in b and b[k] != v)
             if dropped: bad.append(f"table {t}: column(s) {dropped} are gone")
             if missing or changed:
-                why = next((w for pat, w in ALLOW if re.search(pat, t) and w), None)
+                why, may_go = ALLOW.get(t, (None, False))
+                if missing and not may_go: why = None
                 (let if why else bad).append(f"table {t}: {missing} row(s) missing, {changed} changed" + (f" (let through: {why})" if why else ""))
     finally: co.close(); cn.close()
     for line in let: info(line)
