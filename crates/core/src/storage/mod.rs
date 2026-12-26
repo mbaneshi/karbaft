@@ -1360,7 +1360,7 @@ impl Storage {
             }
         }
         let cutoff = to_db(now - Duration::days(TOMBSTONE_DAYS));
-        let mut tx = self.pool.begin().await?;
+        let mut tx = crate::db::begin_write_in(&self.pool).await?;
         let shares = sqlx::query(
             "DELETE FROM storage_share WHERE expires_at <= ?1 OR revoked_at <= ?1
                OR object_id IN (SELECT id FROM storage_object WHERE state = 'deleted' AND deleted_at <= ?1)",

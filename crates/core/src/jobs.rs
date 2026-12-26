@@ -150,7 +150,7 @@ impl Jobs {
     /// the others, and removes rows of jobs no longer declared.
     pub async fn sync(&self) -> anyhow::Result<()> {
         let now = to_db(self.clock.now());
-        let mut tx = self.pool.begin().await?;
+        let mut tx = crate::db::begin_write_in(&self.pool).await?;
         for (name, (module, d, every)) in self.decls.iter() {
             sqlx::query(
                 "INSERT INTO job_state (name, module, command, every_secs, next_due_at, lane)

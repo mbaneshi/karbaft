@@ -422,7 +422,7 @@ struct CreditsThenFails(FakeWallet);
 impl karb_core::payment::WalletSink for CreditsThenFails {
     async fn topup_tx(
         &self,
-        tx: &mut sqlx::Transaction<'_, sqlx::Sqlite>,
+        tx: &mut sqlx::SqliteConnection,
         ctx: &Ctx,
         amount_rial: i64,
         reference: &str,

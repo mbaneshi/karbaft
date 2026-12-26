@@ -138,7 +138,9 @@ async fn switch_off(
         let input = json!({"group": NotifySettings::GROUP, "value": value, "version": version});
         state.commands.run(&ctx, "settings.update", input).await?;
     }
-    let mut tx = state.pool.begin().await.map_err(internal)?;
+    let mut tx = karb_core::db::begin_write_in(&state.pool)
+        .await
+        .map_err(internal)?;
     eventlog::append(
         &mut tx,
         &ctx,

@@ -149,7 +149,9 @@ impl Command for Add {
         p.content_on()?;
         let day = p.day(ctx, &input.day)?;
         let channel = input.channel.name();
-        let mut tx = p.pool.begin_with("BEGIN IMMEDIATE").await.map_err(failed)?;
+        let mut tx = karb_core::db::begin_write_in(&p.pool)
+            .await
+            .map_err(failed)?;
         let published: Option<Option<bool>> = sqlx::query_scalar(
             "SELECT json_extract(data, '$.published') FROM site_post WHERE id = ?",
         )
@@ -226,7 +228,9 @@ impl Command for Move {
         let p = &self.0;
         p.content_on()?;
         let day = p.day(ctx, &input.day)?;
-        let mut tx = p.pool.begin_with("BEGIN IMMEDIATE").await.map_err(failed)?;
+        let mut tx = karb_core::db::begin_write_in(&p.pool)
+            .await
+            .map_err(failed)?;
         let was: Option<String> = sqlx::query_scalar("SELECT day FROM content_plan WHERE id = ?")
             .bind(&input.id)
             .fetch_optional(&mut *tx)
@@ -275,7 +279,9 @@ impl Command for Cancel {
     async fn execute(&self, ctx: &Ctx, input: CancelInput) -> Result<Value, CommandError> {
         let p = &self.0;
         p.content_on()?;
-        let mut tx = p.pool.begin_with("BEGIN IMMEDIATE").await.map_err(failed)?;
+        let mut tx = karb_core::db::begin_write_in(&p.pool)
+            .await
+            .map_err(failed)?;
         let was: Option<(String, String, String)> =
             sqlx::query_as("SELECT post_id, channel, day FROM content_plan WHERE id = ?")
                 .bind(&input.id)

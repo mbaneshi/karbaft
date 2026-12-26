@@ -251,7 +251,7 @@ impl RunStore {
     pub async fn create(&self, ctx: &Ctx, r: NewRun) -> anyhow::Result<RunId> {
         let id = ctx.ids.new_id();
         let now = to_db(self.clock.now());
-        let mut tx = self.pool.begin_with("BEGIN IMMEDIATE").await?;
+        let mut tx = karb_core::db::begin_write_in(&self.pool).await?;
         sqlx::query(
             "INSERT INTO engine_run (id, role, pack, config_hash, code_version, status, input,
                                      max_turns, budget_usd_micros, spent_usd_micros,
@@ -296,7 +296,7 @@ impl RunStore {
         let id = ctx.ids.new_id();
         let now = to_db(self.clock.now());
         let r = s.run;
-        let mut tx = self.pool.begin_with("BEGIN IMMEDIATE").await?;
+        let mut tx = karb_core::db::begin_write_in(&self.pool).await?;
         if let Some(key) = &s.key {
             let existing: Option<String> = sqlx::query_scalar(
                 "SELECT id FROM engine_run WHERE workflow = ?1 AND start_key = ?2
@@ -380,7 +380,7 @@ impl RunStore {
             token,
             expires_at,
         };
-        let mut tx = self.pool.begin_with("BEGIN IMMEDIATE").await?;
+        let mut tx = karb_core::db::begin_write_in(&self.pool).await?;
         if let Some(key) = &s.key {
             let existing = sqlx::query(
                 "SELECT id, status, lease_expires_at FROM engine_run
@@ -475,7 +475,7 @@ impl RunStore {
     pub async fn claim_due(&self, worker: &str, limit: i64) -> anyhow::Result<Vec<Lease>> {
         let now = self.clock.now();
         let (now_s, exp) = (to_db(now), to_db(now + self.lease()));
-        let mut tx = self.pool.begin_with("BEGIN IMMEDIATE").await?;
+        let mut tx = karb_core::db::begin_write_in(&self.pool).await?;
         let rows = sqlx::query(
             "UPDATE engine_run
              SET status = 'running', lease_worker = ?1, lease_token = lease_token + 1,
@@ -687,7 +687,7 @@ impl RunStore {
             s,
             RunStatus::Done | RunStatus::Failed | RunStatus::Cancelled | RunStatus::OverBudget
         );
-        let mut tx = self.pool.begin_with("BEGIN IMMEDIATE").await?;
+        let mut tx = karb_core::db::begin_write_in(&self.pool).await?;
         let res = sqlx::query(
             "UPDATE engine_run
              SET status = ?1, wake_at = ?2, parked_on = ?3, updated_at = ?4,
@@ -740,7 +740,7 @@ impl RunStore {
     /// Returns how many runs it ended; safe to call again.
     pub async fn end_owned_by(&self, ctx: &Ctx, owner_sub: &str) -> anyhow::Result<u64> {
         let now = to_db(self.clock.now());
-        let mut tx = self.pool.begin_with("BEGIN IMMEDIATE").await?;
+        let mut tx = karb_core::db::begin_write_in(&self.pool).await?;
         let ids: Vec<String> = sqlx::query_scalar(
             "SELECT id FROM engine_run
              WHERE owner_sub = ? AND status IN ('queued', 'running', 'parked', 'waiting')

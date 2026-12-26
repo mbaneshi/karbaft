@@ -384,7 +384,7 @@ async fn store(
         ));
     }
     let logged = async {
-        let mut tx = state.pool.begin_with("BEGIN IMMEDIATE").await?;
+        let mut tx = karb_core::db::begin_write_in(&state.pool).await?;
         eventlog::append(
             &mut tx,
             &ctx,
