@@ -34,6 +34,17 @@ const columns = {
 		}
 	]
 };
+const span = {
+	'x-label': 'جای در شبکه',
+	anyOf: [
+		choice('', ['1', '2', 'full'], ['یک ستون', 'دو ستون', 'تمام عرض']),
+		{
+			type: 'object',
+			required: ['base'],
+			properties: { base: { type: 'string', enum: ['1', '2', 'full'] }, tablet: choice('', ['1', '2', 'full']), desktop: choice('', ['1', '2', 'full']) }
+		}
+	]
+};
 const container = (type: string, label: string): BlockDef => ({
 	type,
 	label,
@@ -61,7 +72,8 @@ const field = {
 			type: 'object',
 			'x-order': ['space_after', 'columns'],
 			properties: { space_after: choice('فاصلهٔ پس از بلوک', ['s', 'm']), columns }
-		}
+		},
+		child: { type: 'object', 'x-order': ['span'], properties: { span } }
 	}
 };
 type B = { id: string; type: string; version?: number; props: Record<string, unknown>; style?: Record<string, unknown>; children?: B[] };
@@ -163,6 +175,39 @@ describe('Outline (UI primitives stage 5b-2)', () => {
 		expect(value.sections[0].blocks[0].style).toEqual({ columns: '3' });
 		await choose(set, UI.everywhere, 'پیش‌فرض');
 		expect('style' in value.sections[0].blocks[0]).toBe(false);
+	});
+
+	it("a card in a grid is offered its place in the grid, and only there", async () => {
+		builder(false);
+		const { value } = mount({ sections: [{ blocks: [box('g1', 'grid', [text('t1')]), box('s1', 'stack', [text('t2')]), text('t3')] }] });
+		// One fold: the grid's child. The stack's child, the grid and the top-level card have none.
+		const folds = screen.getAllByText(UI.blockSpan);
+		expect(folds).toHaveLength(1);
+		await fireEvent.click(folds[0]);
+		const set = screen.getByRole('group', { name: 'جای در شبکه' });
+		await choose(set, UI.everywhere, 'دو ستون');
+		expect(value.sections[0].blocks[0].children![0].style).toEqual({ span: '2' });
+		await choose(set, UI.fromTablet, 'تمام عرض');
+		expect(value.sections[0].blocks[0].children![0].style).toEqual({ span: { base: '2', tablet: 'full' } });
+		await choose(set, UI.everywhere, 'پیش‌فرض');
+		expect(value.sections[0].blocks[0].children![0].style).toBeUndefined();
+	});
+
+	it('a card moved out of a grid loses its span by itself', async () => {
+		builder(false);
+		const grid = box('g1', 'grid', [{ ...text('t1'), style: { span: '2' } }]);
+		const { value } = mount({ sections: [{ blocks: [grid] }] });
+		await fireEvent.click(screen.getByRole('button', { name: UI.outOf }));
+		await waitFor(() => expect(value.sections[0].blocks.map((b) => b.id)).toEqual(['g1', 't1']));
+		await waitFor(() => expect(value.sections[0].blocks[1].style).toBeUndefined());
+	});
+
+	it('a grid turned into a stack takes the span off its cards', async () => {
+		builder(false);
+		const { value } = mount({ sections: [{ blocks: [box('g1', 'grid', [{ ...text('t1'), style: { span: { base: '1', tablet: '2' }, space_after: 's' } }])] }] });
+		expect(value.sections[0].blocks[0].children![0].style).toHaveProperty('span');
+		value.sections[0].blocks[0].type = 'stack';
+		await waitFor(() => expect(value.sections[0].blocks[0].children![0].style).toEqual({ space_after: 's' }));
 	});
 
 	it("with the builder off a page without containers shows today's editor", async () => {

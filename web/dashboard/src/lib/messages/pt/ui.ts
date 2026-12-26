@@ -21,6 +21,7 @@ export const UI = {
 	unreadStyle: 'Este bloco tem uma definição que esta versão não conhece; será removida na próxima vez que guardar.',
 	blockStyle: 'Aspeto do bloco',
 	blockMotion: 'Movimento',
+	blockSpan: 'Colocação na grelha',
 	bindData: 'Dados',
 	bindLimit: 'Quantos',
 	bindWhere: 'Apenas estes',

@@ -440,6 +440,46 @@
         ],
         "description": "A style value that may change by screen: one step, or the step on phones\n(`base`) and from the site's `tablet` and `desktop` screens up."
       },
+      "Responsive_Span": {
+        "anyOf": [
+          {
+            "$ref": "#/$defs/Span"
+          },
+          {
+            "additionalProperties": false,
+            "properties": {
+              "base": {
+                "$ref": "#/$defs/Span"
+              },
+              "desktop": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/Span"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "tablet": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/Span"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "required": [
+              "base"
+            ],
+            "type": "object"
+          }
+        ],
+        "description": "A style value that may change by screen: one step, or the step on phones\n(`base`) and from the site's `tablet` and `desktop` screens up."
+      },
       "Screen": {
         "enum": [
           "small",
@@ -615,6 +655,27 @@
           "کم",
           "معمولی",
           "زیاد"
+        ]
+      },
+      "Span": {
+        "enum": [
+          "1",
+          "2",
+          "3",
+          "4",
+          "full",
+          "1x2",
+          "2x2"
+        ],
+        "type": "string",
+        "x-labels": [
+          "یک ستون",
+          "دو ستون",
+          "سه ستون",
+          "چهار ستون",
+          "تمام عرض",
+          "یک ستون، دو ردیف",
+          "دو ستون، دو ردیف"
         ]
       },
       "Style": {
@@ -807,6 +868,17 @@
               }
             ],
             "description": "A section's `spacing`."
+          },
+          "span": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/Responsive_Span"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "A direct child of a grid: how many columns, or columns by rows, it takes, per screen."
           },
           "surface": {
             "anyOf": [
@@ -2998,7 +3070,7 @@
           },
           {
             "accepts": "page",
-            "description": "A container: its blocks in equal columns (columns 1 to 6, may change by screen), or in two unequal columns from the tablet screen up (tracks start_wide or end_wide; not with columns). One column on phones unless columns says otherwise. flow (normal or reverse, may change by screen) puts its blocks in the reverse order on the screens named: one picture can stand above the words on a phone and beside them on a tablet.",
+            "description": "A container: its blocks in equal columns (columns 1 to 6, may change by screen), or in two unequal columns from the tablet screen up (tracks start_wide or end_wide; not with columns). One column on phones unless columns says otherwise. flow (normal or reverse, may change by screen) puts its blocks in the reverse order on the screens named: one picture can stand above the words on a phone and beside them on a tablet. A direct child of a grid may take span (1, 2, 3, 4, full, 1x2, 2x2; may change by screen) to be wider or taller than its neighbours; wider than the grid has on that screen is limited to the grid's columns.",
             "fixtures": [
               {}
             ],
@@ -4697,6 +4769,126 @@
               "hide_below",
               "hide_from",
               "size"
+            ]
+          },
+          "child": {
+            "additionalProperties": false,
+            "properties": {
+              "span": {
+                "anyOf": [
+                  {
+                    "enum": [
+                      "1",
+                      "2",
+                      "3",
+                      "4",
+                      "full",
+                      "1x2",
+                      "2x2",
+                      null
+                    ],
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "x-labels": [
+                      "یک ستون",
+                      "دو ستون",
+                      "سه ستون",
+                      "چهار ستون",
+                      "تمام عرض",
+                      "یک ستون، دو ردیف",
+                      "دو ستون، دو ردیف",
+                      "پیش‌فرض"
+                    ]
+                  },
+                  {
+                    "additionalProperties": false,
+                    "properties": {
+                      "base": {
+                        "enum": [
+                          "1",
+                          "2",
+                          "3",
+                          "4",
+                          "full",
+                          "1x2",
+                          "2x2"
+                        ],
+                        "type": "string",
+                        "x-labels": [
+                          "یک ستون",
+                          "دو ستون",
+                          "سه ستون",
+                          "چهار ستون",
+                          "تمام عرض",
+                          "یک ستون، دو ردیف",
+                          "دو ستون، دو ردیف"
+                        ]
+                      },
+                      "desktop": {
+                        "enum": [
+                          "1",
+                          "2",
+                          "3",
+                          "4",
+                          "full",
+                          "1x2",
+                          "2x2",
+                          null
+                        ],
+                        "type": [
+                          "string",
+                          "null"
+                        ],
+                        "x-labels": [
+                          "یک ستون",
+                          "دو ستون",
+                          "سه ستون",
+                          "چهار ستون",
+                          "تمام عرض",
+                          "یک ستون، دو ردیف",
+                          "دو ستون، دو ردیف"
+                        ]
+                      },
+                      "tablet": {
+                        "enum": [
+                          "1",
+                          "2",
+                          "3",
+                          "4",
+                          "full",
+                          "1x2",
+                          "2x2",
+                          null
+                        ],
+                        "type": [
+                          "string",
+                          "null"
+                        ],
+                        "x-labels": [
+                          "یک ستون",
+                          "دو ستون",
+                          "سه ستون",
+                          "چهار ستون",
+                          "تمام عرض",
+                          "یک ستون، دو ردیف",
+                          "دو ستون، دو ردیف"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "base"
+                    ],
+                    "type": "object"
+                  }
+                ],
+                "x-label": "جای در شبکه"
+              }
+            },
+            "type": "object",
+            "x-order": [
+              "span"
             ]
           },
           "frame": {

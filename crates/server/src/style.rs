@@ -11,7 +11,7 @@ use karb_core::site::theme::ThemeSettings;
 use karb_core::site::{Band, Section, Style, Surface};
 use karb_core::theme::scale::{
     Align, Columns, Css, Direction, Enter, Flow, HeightStep, Hover, Justify, RadiusStep,
-    Responsive, Scales, Screen, Scrim, SizeStep, SpaceStep, Tracks,
+    Responsive, Scales, Screen, Scrim, SizeStep, SpaceStep, Span, Tracks,
 };
 use karb_core::theme::{css_name, palette};
 use std::collections::BTreeSet;
@@ -66,6 +66,75 @@ pub fn block_steps(st: &Style) -> Vec<(&'static str, &'static str)> {
     keys.into_iter()
         .filter_map(|(k, step)| step.map(|s| (k, s)))
         .collect()
+}
+
+/// A grid's child at one screen: the columns and rows it takes there, as
+/// `(screen, columns, rows)`; `screen` is "" for the base, else "tablet" or
+/// "desktop"; `columns` is "1" to "6" or "full" (the whole row), `rows` "1" or "2".
+pub type SpanStep = (&'static str, &'static str, &'static str);
+
+/// What a child's `span` comes to on each screen, given its grid's own style.
+/// A span wider than the grid has at that screen is LIMITED to the columns the
+/// grid has there (never refused: editing the grid's columns later cannot
+/// break a stored page); `full` always fits. The grid's columns per screen are
+/// `columns` (a screen without a value keeps the one before it), else two from
+/// the tablet screen up when `tracks` is set, else one. The base is always
+/// written; the tablet and desktop only where the result changes.
+pub fn span_steps(grid: &Style, child: &Style) -> Vec<SpanStep> {
+    let Some(span) = child.span else {
+        return vec![];
+    };
+    let n = |c: Columns| -> u8 { c.name().parse().unwrap_or(1) };
+    let at = |r: Option<Responsive<Columns>>, screen: &str| -> Option<u8> {
+        r?.per_screen()
+            .into_iter()
+            .find(|(s, _)| *s == screen)
+            .map(|(_, c)| n(c))
+    };
+    let base_cols = at(grid.columns, "").unwrap_or(1);
+    let tablet_cols = at(grid.columns, "tablet").unwrap_or(match (grid.columns, grid.tracks) {
+        (None, Some(_)) => 2,
+        _ => base_cols,
+    });
+    let desktop_cols = at(grid.columns, "desktop").unwrap_or(tablet_cols);
+    let spans = {
+        let per = span.per_screen();
+        let get = |screen: &str| per.iter().find(|(s, _)| *s == screen).map(|(_, v)| *v);
+        let base = get("").unwrap_or(Span::One);
+        let tablet = get("tablet").unwrap_or(base);
+        let desktop = get("desktop").unwrap_or(tablet);
+        [base, tablet, desktop]
+    };
+    let name =
+        |c: u8| -> &'static str { ["1", "2", "3", "4", "5", "6"][usize::from(c.clamp(1, 6)) - 1] };
+    let resolve = |sp: Span, cols: u8| -> (&'static str, &'static str) {
+        match sp {
+            Span::Full => ("full", "1"),
+            Span::One => ("1", "1"),
+            Span::Two => (name(2.min(cols)), "1"),
+            Span::Three => (name(3.min(cols)), "1"),
+            Span::Four => (name(4.min(cols)), "1"),
+            Span::OneByTwo => ("1", "2"),
+            Span::TwoByTwo => (name(2.min(cols)), "2"),
+        }
+    };
+    let screens = [
+        ("", base_cols),
+        ("tablet", tablet_cols),
+        ("desktop", desktop_cols),
+    ];
+    let mut out: Vec<SpanStep> = vec![];
+    let mut last = None;
+    for ((screen, cols), sp) in screens.into_iter().zip(spans) {
+        let (c, r) = resolve(sp, cols);
+        // On a one-column screen the rows count as one: a 2x2 card would leave a tall hole.
+        let r = if cols == 1 { "1" } else { r };
+        if last != Some((c, r)) {
+            out.push((screen, c, r));
+            last = Some((c, r));
+        }
+    }
+    out
 }
 
 /// Whether the site moves at all: its resolved `motion.base` is not zero
@@ -142,6 +211,14 @@ pub enum StyleUse<'a> {
         id: &'a str,
         key: &'static str,
         step: &'static str,
+    },
+    /// A direct child of a grid: the room it takes at a screen (`span`), already
+    /// limited to the grid's columns there ([`span_steps`]).
+    GridChild {
+        id: &'a str,
+        screen: &'static str,
+        cols: &'static str,
+        rows: &'static str,
     },
     /// A container's layout key at a screen ("" for the base): one rule
     /// shared by every node of the page that uses it.
@@ -543,6 +620,29 @@ pub fn node_css(scales: &Scales, uses: &[StyleUse]) -> String {
                 }
             }
             StyleUse::Nested { .. } => {}
+            StyleUse::GridChild {
+                id,
+                screen,
+                cols,
+                rows,
+            } if id_ok(id) => {
+                let column = match cols {
+                    "full" => "grid-column:1/-1".to_owned(),
+                    "1" | "2" | "3" | "4" | "5" | "6" => format!("grid-column:span {cols}"),
+                    _ => continue,
+                };
+                let row = match rows {
+                    "1" | "2" => format!("grid-row:span {rows}"),
+                    _ => continue,
+                };
+                let group = match screen {
+                    "tablet" => &mut tablet,
+                    "desktop" => &mut desktop,
+                    _ => &mut base,
+                };
+                group.insert(format!(".l>.block[id=\"{id}\"]{{{column};{row}}}"));
+            }
+            StyleUse::GridChild { .. } => {}
             StyleUse::Primitive {
                 type_: "rail_bleed",
             } => {

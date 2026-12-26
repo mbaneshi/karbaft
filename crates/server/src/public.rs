@@ -963,6 +963,22 @@ fn render_container<'a>(
         }
     };
     uses.push(StyleUse::Primitive { type_: def.type_ });
+    // What a grid's children take (`span`), limited to the grid's own columns.
+    if def.type_ == "grid" {
+        let grid = b.style.unwrap_or_default();
+        for c in &b.children {
+            for (screen, cols, rows) in
+                crate::style::span_steps(&grid, &c.style.unwrap_or_default())
+            {
+                uses.push(StyleUse::GridChild {
+                    id: &c.id,
+                    screen,
+                    cols,
+                    rows,
+                });
+            }
+        }
+    }
     if def.type_ == "rail"
         && b.props.get("edge").and_then(serde_json::Value::as_str) == Some("bleed")
     {

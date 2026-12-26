@@ -105,6 +105,14 @@ steps!(
     #[schemars(extend("x-labels" = ["به ترتیب نوشته‌شده", "برعکس"]))]
     Flow { Normal = "normal", Reverse = "reverse" }
 );
+// How much room a child of a grid takes (`span`): a number of columns, the whole row, or columns
+// by rows. Wider than the grid has at that screen is limited at render, never refused.
+steps!(
+    #[schemars(extend("x-labels" = ["یک ستون", "دو ستون", "سه ستون", "چهار ستون", "تمام عرض",
+        "یک ستون، دو ردیف", "دو ستون، دو ردیف"]))]
+    Span { One = "1", Two = "2", Three = "3", Four = "4", Full = "full", OneByTwo = "1x2",
+        TwoByTwo = "2x2" }
+);
 steps!(
     #[schemars(extend("x-labels" = ["از آغاز", "وسط", "در پایان", "با فاصلهٔ برابر"]))]
     Justify { Start = "start", Center = "center", End = "end", Between = "between" }

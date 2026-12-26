@@ -1,0 +1,3 @@
+# A direct child of a grid may take span: columns, rows or the whole row, per screen
+# (core-change, grid span). Core changed by +54 lines (node.rs, change.rs, scale.rs, agent/turn.rs).
+54

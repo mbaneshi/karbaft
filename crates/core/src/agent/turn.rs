@@ -84,6 +84,10 @@ inverse; never write a colour or a gradient, the owner sets those in the theme. 
 Any block may also take enter (fade, rise, zoom) and hover (lift, glow), named motion steps the \
 site sizes; add motion only when the owner asks for it, and say that visitors who turned motion \
 off will not see it. \
+A direct child of a grid may take span (1, 2, 3, 4, full, or columns by rows: 1x2, 2x2; may change by screen like columns): \
+one card can take two columns or two rows, so a front page or a bento page needs no CSS. A span wider than \
+the grid has on that screen is limited to the grid's columns, and a block outside a grid refuses span; \
+the order in the data stays the reading and keyboard order, so write the cards in the order a person should read them. \
 A block that reads data (the latest posts, the shop's products) may carry bind {from, where, limit}: \
 from is the source its catalogue entry names, where filters on the names the source lists, limit is \
 at most the source's maximum; you never see what a binding reads. \

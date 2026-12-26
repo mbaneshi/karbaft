@@ -11,7 +11,7 @@ use crate::command::FieldErrors;
 use crate::theme::palette::Surface;
 use crate::theme::scale::{
     Align, Columns, Direction, Enter, Flow, HeightStep, Hover, Justify, RadiusStep, Responsive,
-    Screen, Scrim, SizeStep, SpaceStep, Tracks, WidthStep,
+    Screen, Scrim, SizeStep, SpaceStep, Span, Tracks, WidthStep,
 };
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -123,6 +123,9 @@ pub struct Style {
     /// A heading, a paragraph or a button: how large its text is drawn.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub size: Option<SizeStep>,
+    /// A direct child of a grid: how many columns, or columns by rows, it takes, per screen.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub span: Option<Responsive<Span>>,
 }
 
 /// The style keys a section takes, in form order.
@@ -141,9 +144,13 @@ pub const BLOCK_STYLE: [&str; 3] = ["space_after", "hide_below", "hide_from"];
 pub const MOTION_STYLE: [&str; 2] = ["enter", "hover"];
 /// The look keys a leaf block may declare on its entry (#670 package 1).
 pub const LEAF_STYLE: [&str; 1] = ["size"];
+/// The key a direct child of a grid takes (`span`); served as its own kind
+/// so the section, block and motion forms stay as they were. A block takes it
+/// only inside a grid (`style.not_allowed` anywhere else).
+pub const CHILD_STYLE: [&str; 1] = ["span"];
 /// Every style key: a section's, then `space_after`, then a container's own,
 /// then the motion keys, then a leaf's look keys.
-pub const STYLE_KEYS: [&str; 20] = [
+pub const STYLE_KEYS: [&str; 21] = [
     "surface",
     "space_block",
     "gap",
@@ -164,6 +171,7 @@ pub const STYLE_KEYS: [&str; 20] = [
     "enter",
     "hover",
     "size",
+    "span",
 ];
 
 impl Style {
@@ -342,7 +350,9 @@ pub fn style_allowed(type_: &str, key: &str) -> bool {
         SECTION => SECTION_STYLE.contains(&key),
         t => {
             let own = || style_of(t).is_some_and(|s| s.contains(&key));
-            let block = BLOCK_STYLE.contains(&key) || MOTION_STYLE.contains(&key);
+            let block = BLOCK_STYLE.contains(&key)
+                || MOTION_STYLE.contains(&key)
+                || CHILD_STYLE.contains(&key);
             page_accepts(SECTION, t) && (block || own())
         }
     }
@@ -409,7 +419,7 @@ pub fn style_schema() -> Value {
         motion["properties"][k]["x-hint"] = json!(MOTION_HINT);
     }
     let mut out = json!({"section": kind(&SECTION_STYLE), "block": kind(&BLOCK_STYLE),
-        "motion": motion});
+        "motion": motion, "child": kind(&CHILD_STYLE)});
     for b in builtin_blocks()
         .iter()
         .filter(|b| !b.layout.style.is_empty())
@@ -423,7 +433,7 @@ pub fn style_schema() -> Value {
 const MOTION_HINT: &str =
     "فقط وقتی دیده می‌شود که پویانمایی سایت روشن باشد و بازدیدکننده حرکت کمتر نخواسته باشد.";
 
-const STYLE_LABELS: [(&str, &str); 20] = [
+const STYLE_LABELS: [(&str, &str); 21] = [
     ("surface", "رنگ زمینه"),
     ("space_block", "فاصلهٔ بالا و پایین"),
     ("gap", "فاصلهٔ میان بلوک‌ها"),
@@ -444,6 +454,7 @@ const STYLE_LABELS: [(&str, &str); 20] = [
     ("enter", "ورود به دید"),
     ("hover", "زیر نشانگر"),
     ("size", "اندازهٔ نوشته"),
+    ("span", "جای در شبکه"),
 ];
 
 /// Style a stored page holds that no screen would show (`hide_from` at or
@@ -467,8 +478,19 @@ pub fn check_style(doc: &Value) -> Vec<(String, String)> {
         if nowhere(style) {
             out.push((format!("/doc{ptr}/style/hide_from"), "style.value".into()));
         }
+        // `span` only means something for a direct child of a grid.
+        if style.get("span").is_some() && !in_grid(doc, &ptr) {
+            out.push((format!("/doc{ptr}/style/span"), "style.not_allowed".into()));
+        }
     }
     out
+}
+
+/// Whether the block at `ptr` (a `doc_blocks` pointer) is a direct child of a grid.
+fn in_grid(doc: &Value, ptr: &str) -> bool {
+    ptr.rsplit_once("/children/")
+        .and_then(|(parent, _)| doc.pointer(parent))
+        .is_some_and(|p| p["type"] == "grid")
 }
 
 /// Bounds on a tree's depth, node count and children per node.

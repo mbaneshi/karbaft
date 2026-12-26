@@ -226,7 +226,7 @@ fn check_new(
             ("node.bind", "", "only a block that reads may bind")
         } else if n.on.is_some() && !(rules.acts)(&n.type_) {
             ("node.on", "", "only a block that acts may carry on")
-        } else if !fits(n) {
+        } else if !fits(n) || (n.style.is_some_and(|s| s.span.is_some()) && parent != "grid") {
             (
                 "style.not_allowed",
                 "/style",
@@ -348,6 +348,13 @@ fn apply_one(
                     "not accepted by this parent",
                 ));
             }
+            if n.style.is_some_and(|s| s.span.is_some()) && p.type_ != "grid" {
+                return Err(one(
+                    &format!("{at}/parent"),
+                    "style.not_allowed",
+                    "span is taken only by a direct child of a grid; clear it first",
+                ));
+            }
             if after.as_deref() == Some(id.as_str()) {
                 return Err(one(
                     &format!("{at}/after"),
@@ -398,6 +405,19 @@ fn apply_one(
                     &format!("{at}/style"),
                     "style.not_allowed",
                     "a style key this node does not take",
+                ));
+            }
+            // `span` is the one key that depends on the parent: only a grid's child takes it.
+            let sets_span = patch.get("span").is_some_and(|v| !v.is_null());
+            let parent_is_grid = path
+                .split_last()
+                .and_then(|(_, up)| tree.at(up))
+                .is_some_and(|p| p.type_ == "grid");
+            if sets_span && !parent_is_grid {
+                return Err(one(
+                    &format!("{at}/style/span"),
+                    "style.not_allowed",
+                    "span is taken only by a direct child of a grid",
                 ));
             }
             let now = serde_json::to_value(n.style.unwrap_or_default()).expect("style");
