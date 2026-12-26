@@ -12,7 +12,9 @@
 
 use crate::guard;
 use crate::records::Thread;
-use crate::send::{SendOutput, chat_started, crm_on, no_contact, origin, update, write_out};
+use crate::send::{
+    SendOutput, author, chat_started, crm_on, no_contact, too_long, update, write_out,
+};
 use chrono::{DateTime, TimeDelta, Utc};
 use karb_core::sdk::{
     ActorKind, Autonomy, Command, CommandError, Ctx, Db, Entity, FieldErrors, Tx, anyhow,
@@ -49,14 +51,18 @@ impl Command for Reply {
 
     async fn execute(&self, ctx: &Ctx, i: ReplyInput) -> Result<SendOutput, CommandError> {
         check_input(&i)?;
+        let refused_bare = |code: &str| SendOutput {
+            thread_id: None,
+            message_id: None,
+            outbox_id: None,
+            refused: Some(code.to_owned()),
+        };
+        if too_long(&i.body) {
+            return Ok(refused_bare("body_too_long"));
+        }
         let mut tx = self.db.write(Self::NAME).await?;
         if !crm_on(tx.conn()).await? {
-            return Ok(SendOutput {
-                thread_id: None,
-                message_id: None,
-                outbox_id: None,
-                refused: Some("crm_unavailable".to_owned()),
-            });
+            return Ok(refused_bare("crm_unavailable"));
         }
         let (thread, _) = load(&mut tx, &i.thread_id).await?;
         let answer = answer_window(
@@ -101,8 +107,8 @@ impl Command for Reply {
         };
         let outbox_id = sent.as_ref().ok().cloned();
         let refused = sent.as_ref().err().map(|c| (*c).to_owned());
-        let message_id =
-            write_out(&mut tx, ctx, &i.thread_id, &i.body, origin(ctx), None, sent).await?;
+        let by = author(tx.conn(), ctx).await?;
+        let message_id = write_out(&mut tx, ctx, &i.thread_id, &i.body, &by, None, sent).await?;
         if outbox_id.is_some() {
             reopen(&mut tx, ctx, &i.thread_id).await?;
         }
@@ -141,9 +147,6 @@ fn check_input(i: &ReplyInput) -> Result<(), CommandError> {
     let mut e = FieldErrors::default();
     if i.body.trim().is_empty() {
         e.insert("/body".into(), "minLength".into(), "empty".into());
-    }
-    if i.body.chars().count() > 4000 {
-        e.insert("/body".into(), "maxLength".into(), "over 4000".into());
     }
     if e.messages.is_empty() {
         Ok(())

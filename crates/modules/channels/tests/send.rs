@@ -164,6 +164,20 @@ async fn persian_body_over_limit_is_refused() {
 }
 
 #[tokio::test]
+async fn a_body_over_400_characters_is_refused_without_a_row() {
+    let s = site().await;
+    let c = contact(&s, json!({"phone": "09121234567"})).await;
+    let body: String = "س".repeat(401);
+    let out = send(&s, &c, "sms", &body, "service").await;
+    assert_eq!(out["refused"], "body_too_long", "{out}");
+    assert_eq!(out["thread_id"], Value::Null);
+    assert_eq!(out["message_id"], Value::Null);
+    assert!(s.outbox().await.is_empty());
+    assert!(s.list("channels_message").await.is_empty());
+    assert!(s.list("channels_thread").await.is_empty());
+}
+
+#[tokio::test]
 async fn an_agent_send_becomes_a_proposal() {
     let s = site().await;
     let c = contact(&s, json!({"phone": "09121234567"})).await;

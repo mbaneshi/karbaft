@@ -59,13 +59,16 @@ impl Command for Send {
 
     async fn execute(&self, ctx: &Ctx, i: SendInput) -> Result<SendOutput, CommandError> {
         check_input(&i)?;
-        let mut tx = self.db.write(Self::NAME).await?;
         let refused_bare = |code: &str| SendOutput {
             thread_id: None,
             message_id: None,
             outbox_id: None,
             refused: Some(code.to_owned()),
         };
+        if too_long(&i.body) {
+            return Ok(refused_bare("body_too_long"));
+        }
+        let mut tx = self.db.write(Self::NAME).await?;
         if !crm_on(tx.conn()).await? {
             return Ok(refused_bare("crm_unavailable"));
         }
@@ -102,12 +105,13 @@ impl Command for Send {
         };
         let outbox_id = sent.as_ref().ok().cloned();
         let refused = sent.as_ref().err().map(|c| (*c).to_owned());
+        let by = author(tx.conn(), ctx).await?;
         let message_id = write_out(
             &mut tx,
             ctx,
             &thread_id,
             &i.body,
-            origin(ctx),
+            &by,
             Some(&i.purpose),
             sent,
         )
@@ -138,14 +142,22 @@ fn check_input(i: &SendInput) -> Result<(), CommandError> {
     if i.body.trim().is_empty() {
         e.insert("/body".into(), "minLength".into(), "empty".into());
     }
-    if i.body.chars().count() > 4000 {
-        e.insert("/body".into(), "maxLength".into(), "over 4000".into());
-    }
     if e.messages.is_empty() {
         Ok(())
     } else {
         Err(CommandError::Invalid(e))
     }
+}
+
+/// The longest body a person may write, in characters: the CRM's own SMS
+/// limit, the same on Bale.
+pub(crate) const MAX_BODY_CHARS: usize = direct::MAX_SMS_CHARS;
+
+/// A body past [`MAX_BODY_CHARS`] is refused `body_too_long` before
+/// anything is stored. A body under it can still be refused by the CRM once
+/// the opt-out line is added; that refusal is stored on the message.
+pub(crate) fn too_long(body: &str) -> bool {
+    body.chars().count() > MAX_BODY_CHARS
 }
 
 /// The CRM's `contact_gone` is this module's `no_contact`; every other code
@@ -158,13 +170,48 @@ pub(crate) fn no_contact(code: &'static str) -> &'static str {
     }
 }
 
-/// Who wrote an outbound message, from the actor that ran the command.
-pub(crate) fn origin(ctx: &Ctx) -> &'static str {
+/// Who wrote an outbound message.
+pub(crate) struct Author {
+    /// `human`, `agent` or `code`.
+    pub(crate) origin: &'static str,
+    /// The approved proposal this message came from.
+    pub(crate) proposal_id: Option<String>,
+}
+
+/// Who wrote an outbound message, from the actor that ran the command. An
+/// approved proposal runs as the approving person with the proposal's
+/// effect key as its cause (`proposal:<id>` by default, an engine step's
+/// own key for engine approvals): that message is the agent's, and carries
+/// the proposal's id.
+pub(crate) async fn author(conn: &mut SqliteConnection, ctx: &Ctx) -> Result<Author, CommandError> {
+    let plain = |origin| Author {
+        origin,
+        proposal_id: None,
+    };
     match ctx.actor.kind {
-        ActorKind::Agent => "agent",
-        ActorKind::System => "code",
-        _ => "human",
+        ActorKind::Agent => return Ok(plain("agent")),
+        ActorKind::System => return Ok(plain("code")),
+        _ => {}
     }
+    let Some(cause) = ctx.cause.as_deref() else {
+        return Ok(plain("human"));
+    };
+    let found: Option<(String,)> =
+        sqlx::query_as("SELECT id FROM proposal WHERE effect_key = ? LIMIT 1")
+            .bind(cause)
+            .fetch_optional(conn)
+            .await
+            .map_err(anyhow::Error::from)?;
+    let proposal_id = found
+        .map(|(id,)| id)
+        .or_else(|| cause.strip_prefix("proposal:").map(str::to_owned));
+    Ok(match proposal_id {
+        Some(id) => Author {
+            origin: "agent",
+            proposal_id: Some(id),
+        },
+        None => plain("human"),
+    })
 }
 
 /// An Iranian mobile as E.164 (`09121234567` → `+989121234567`), from any
@@ -269,7 +316,7 @@ pub(crate) async fn write_out(
     ctx: &Ctx,
     thread_id: &str,
     body: &str,
-    origin: &str,
+    by: &Author,
     purpose: Option<&str>,
     sent: Result<String, &'static str>,
 ) -> Result<String, CommandError> {
@@ -283,8 +330,8 @@ pub(crate) async fn write_out(
         direction: "out".to_owned(),
         body: body.to_owned(),
         kind: "text".to_owned(),
-        origin: origin.to_owned(),
-        proposal_id: None,
+        origin: by.origin.to_owned(),
+        proposal_id: by.proposal_id.clone(),
         purpose: purpose.map(str::to_owned),
         provider_ref: None,
         outbox_id,

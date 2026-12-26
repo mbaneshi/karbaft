@@ -231,6 +231,20 @@ async fn reply_inside_24h_by_an_agent_keeps_every_rule() {
 }
 
 #[tokio::test]
+async fn a_reply_over_400_characters_is_refused_without_a_row() {
+    let s = site().await;
+    let c = contact(&s, json!({"phone": PHONE})).await;
+    let t = thread(&s, "sms", PHONE, &c, Some(TWO_HOURS_AGO), true).await;
+    let before = s.list("channels_message").await.len();
+    let body: String = "س".repeat(401);
+    let out = reply(&s, &t, &body, DAYTIME).await;
+    assert_eq!(out["refused"], "body_too_long", "{out}");
+    assert_eq!(out["message_id"], Value::Null);
+    assert!(s.outbox().await.is_empty());
+    assert_eq!(s.list("channels_message").await.len(), before);
+}
+
+#[tokio::test]
 async fn reply_to_a_stopped_contact_is_refused_even_inside_the_window() {
     let s = site().await;
     let c = contact(&s, json!({"phone": PHONE, "bale_id": "551234777"})).await;
