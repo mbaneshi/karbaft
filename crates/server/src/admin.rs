@@ -60,17 +60,23 @@ fn serve(path: &str, asked: &HeaderMap, state: &AppState) -> Response {
     }
     match Dashboard::get("index.html") {
         Some(mut index) => {
-            // The tag names the built file, so the Portuguese page has its own.
-            let mut variant = "";
+            // The tag names the built file, so each variant of the page has its own.
+            let mut variant = String::new();
+            let mut html = String::from_utf8_lossy(&index.data).into_owned();
             if state.live.base() == Lang::Pt {
-                let html = String::from_utf8_lossy(&index.data);
-                index.data = html
-                    .replacen(PERSIAN_TAG, PORTUGUESE_TAG, 1)
-                    .into_bytes()
-                    .into();
-                variant = "-pt";
+                html = html.replacen(PERSIAN_TAG, PORTUGUESE_TAG, 1);
+                variant.push_str("-pt");
             }
-            respond_as("index.html", index, asked, variant)
+            // A site that lists its dashboard languages says so on the page (checked at load).
+            if let Some(list) = &state.config.dashboard_languages {
+                let joined = list.join(",");
+                html = html.replacen("<html ", &format!("<html data-languages=\"{joined}\" "), 1);
+                variant.push_str(&format!("-l{}", joined.replace(',', "")));
+            }
+            if !variant.is_empty() {
+                index.data = html.into_bytes().into();
+            }
+            respond_as("index.html", index, asked, &variant)
         }
         None => StatusCode::NOT_FOUND.into_response(),
     }
