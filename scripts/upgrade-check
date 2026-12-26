@@ -201,10 +201,21 @@ def seed_shop(site):
     if s == 404: return "the shop is not on for this site (the pack leaves it off, or OLD has no shop)"
     if s != 200: return f"shop_category.create answered {s}: {b[:160]}"
     cat = json.loads(b)["id"]
-    for cmd, d in [("shop_product.create", {"name": "قاب", "slug": "case", "code": "C1", "category": cat, "price_rial": 2500000, "in_stock": True, "photos": [], "description": "", "attributes": [], "published": True}),
-                   ("shop_delivery_method.create", {"name": "پیک", "price_rial": 600000, "position": 1, "active": True}),
-                   ("shop_settings.create", {"key": "site", "on_delivery": True, "card": True, "card_number": "6037 9975 9999 9993", "card_holder": "نمونه", "after_note": "تماس می‌گیریم."})]:
+    steps = [("shop_product.create", {"name": "قاب", "slug": "case", "code": "C1", "category": cat, "price_rial": 2500000, "in_stock": True, "photos": [], "description": "", "attributes": [], "published": True}),
+             ("shop_delivery_method.create", {"name": "پیک", "price_rial": 600000, "position": 1, "active": True}),
+             ("shop_settings.create", {"key": "site", "on_delivery": True, "card": True, "card_number": "6037 9975 9999 9993", "card_holder": "نمونه", "after_note": "تماس می‌گیریم."})]
+    for cmd, d in steps:
         s, _, b = http("POST", f"/v1/commands/{cmd}", js={"data": d}, cookie=site.cookie)
+        if s == 404 and cmd == "shop_delivery_method.create":
+            info("OLD has no shop_delivery_method.create: going on without a delivery method"); continue
+        if s == 422 and cmd == "shop_settings.create" and "key.taken" in b:
+            # The pack already made the shop's settings row: change it instead of creating it.
+            rows = site.entities("shop_settings")
+            if not rows: return f"{cmd} answered 422 key.taken but no shop_settings row can be read"
+            row = rows[0]; data = dict(row["data"]); data.update(d)
+            s2, _, b2 = http("PUT", f"/v1/entities/shop_settings/{row['id']}", js={"data": data, "version": row["version"]}, cookie=site.cookie)
+            if s2 != 200: return f"updating the existing shop_settings row answered {s2}: {b2[:160]}"
+            info("the pack's own shop_settings row was updated instead of created"); continue
         if s != 200: return f"{cmd} answered {s}: {b[:160]}"
     return None
 def place_order(n):
@@ -223,7 +234,11 @@ def place_order(n):
 # What is let through is printed, never silent.
 ALLOW = {"sessions": ("sign-in sessions", True), "end_user_session": ("sign-in sessions", True), "visit_session": ("open visits", True),
          "job_state": ("background job state", False), "heartbeat": ("the program's own sign of life", False),
+         "engine_schema_version": ("the engine's own schema version moves on purpose between releases", False),
          **{f"visit_daily{x}": ("visit counts", False) for x in ("", "_page", "_dim", "_flow", "_source", "_place", "_click")}}
+# One row, one change, exactly: table -> [(key, {column: (before, after)}, columns that may also differ, why)].
+ALLOW_ROWS = {"site_modules": [(("fleet",), {"enabled": (1, 0)}, {"reason", "updated_at"},
+              "the fleet module is switched off at start on a site without [control_room] (app.rs fleet_only_on_control_room)")]}
 def rows_of(path, table, cols, pks):
     c = sqlite3.connect(f"file:{path}?mode=ro", uri=True)
     try:
@@ -258,7 +273,16 @@ def compare_rows(old_file, new_file):
             except sqlite3.Error as e:
                 bad.append(f"table {t} could not be compared ({e})"); continue
             tables_seen += 1; rows_seen += len(a)
-            missing = sum(1 for k in a if k not in b); changed = sum(1 for k, v in a.items() if k in b and b[k] != v)
+            missing = sum(1 for k in a if k not in b)
+            changed_keys = [k for k, v in a.items() if k in b and b[k] != v]
+            rows_let = []
+            for rule_key, want, may_also, why_row in ALLOW_ROWS.get(t, []):
+                if rule_key in changed_keys:
+                    diffs = {cols[i]: (a[rule_key][i], b[rule_key][i]) for i in range(len(cols)) if a[rule_key][i] != b[rule_key][i]}
+                    if all(diffs.get(c) == v for c, v in want.items()) and set(diffs) <= set(want) | may_also:
+                        changed_keys.remove(rule_key); rows_let.append(f"table {t}, row {rule_key[0]}: {', '.join(f'{c} {v[0]} to {v[1]}' for c, v in want.items())} (let through: {why_row})")
+            let.extend(rows_let)
+            changed = len(changed_keys)
             if dropped: bad.append(f"table {t}: column(s) {dropped} are gone")
             if missing or changed:
                 why, may_go = ALLOW.get(t, (None, False))
