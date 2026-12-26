@@ -1674,3 +1674,24 @@ async fn the_order_page_shows_the_tracking_code_when_there_is_one() {
         }
     }
 }
+
+/// An order sent while the database has no turn to give (#608): the form
+/// again with what was typed, one sentence, and 503; no order is stored; the
+/// same send works once the turn is free.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn an_order_sent_while_the_database_is_busy_comes_back_filled_with_a_sentence_and_503() {
+    let t = setup(true).await;
+    let (action, mut fields) = filled(&t, "case:2").await;
+    fields.push(("agree", "1".to_owned()));
+    karb_core::db::tune_write_queue(&t.state.pool, std::time::Duration::from_millis(200), false);
+    let held = karb_core::db::begin_write(&t.state.pool).await.unwrap();
+    let (status, _, body) = post(&t, &action, &fields).await;
+    assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE, "{body}");
+    assert!(body.contains("سرور اکنون شلوغ است"), "{body}");
+    assert!(body.contains("خریدار آزمایشی"), "what was typed: {body}");
+    held.commit().await.unwrap();
+    assert!(order_rows(&t).await.is_empty(), "no order stored");
+    let (status, _, body) = post(&t, &action, &fields).await;
+    assert_eq!(status, StatusCode::SEE_OTHER, "{body}");
+    assert_eq!(order_rows(&t).await.len(), 1);
+}
