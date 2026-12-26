@@ -258,6 +258,7 @@ async fn one_run(scenario: &str, writers: usize, secs: u64, prefill: u64, settle
     all.waits.sort();
     let total = (all.ok + all.conflict + all.locked + all.other).max(1);
     let load = std::fs::read_to_string("/proc/loadavg").unwrap_or_default();
+    let store = storage(&s).await;
     println!(
         "| {scenario} | {writers} | {secs}s | {prefill} | {total} | {ok} | {conf} | {locked} ({share:.2}%) | {other} | {p50:.1} | {p99:.1} | {p999:.1} | {max:.1} | {reads} | {ev:.2} | {bytes:.0} | {peak:.1} | {after:.1} | {load} | {store} |",
         ok = all.ok,
