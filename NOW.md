@@ -1,7 +1,8 @@
 # Now
 
-**Updated: 2026-12-26 21:45 Tehran** by session 5, the supervisor. State of the hour: `scripts/supervisor brief`.
-The role and its limits: `docs/operations/SUPERVISOR_MANDATE.md` (until its pull request is merged: branch `docs/supervisor-mandate`).
+**Updated: 2026-12-26 21:49 Tehran** by session 5, the supervisor. State of the hour: `.claude/skills/takeover/supervisor brief`.
+The role and its limits: `docs/operations/SUPERVISOR_MANDATE.md`. Until #1390 is merged, this file and the script are only on the
+branch `docs/supervisor-mandate`, and FD-64 to FD-68 only on `docs/founder-decisions-dec-26` (#1391).
 
 ## Goal, and why this order
 
@@ -30,7 +31,7 @@ founder's approval.
 | Session | Role | Now |
 |---|---|---|
 | 1 (was `release-agent`) | only merger, releases, karbaft.ir upgrades | merges #1388 when green |
-| 2 (was `dubaisup`) | interface as data, provisioning, countries | counting which mechanism unblocks most screens |
+| 2 (was `dubaisup`) | interface as data, provisioning, countries | count done; the local proof starts after #1388 |
 | 3 (was `principle`) | kernel and module boundaries | booking tables done locally, waits for test results |
 | 4 (was `port`) | tests on GitHub, existing sites | waits for #1384 |
 | 5 (was `sv`) | supervisor; runs the second test of kernel changes | mandate, recovery test, backup |
@@ -51,11 +52,11 @@ between open sessions of the founder's account.
 | Server names no booking table (first part of #612) | 3 | local `7ede0d1ef`, on top of the line above | full test run going in session 5's container | tests pass, **the founder's yes** (#612 says "Not authorised"), merged |
 | Interface as data (FD-68) | 2 | local `931a543ca` is a study piece, paused | sources recovered; spec #898 (uneven grid) already in `dev` and wins over the study piece. Next: a local proof that one style kind `place` carries `span` and `stay` | the founder has seen pictures and decided the names |
 | Product definition | 6 | draft, revision 2 | ten claims checked by session 7, seven corrected | the founder has read it; then into `docs/` |
-| Supervisor mandate 1.0 | 5 | branch `docs/supervisor-mandate` | written, script tested | a fresh session recovers everything from it; merged |
+| Supervisor mandate 1.0, FD-64 to FD-68 | 5, merge: 1 | #1390, #1391 | two fresh sessions recovered the state; their findings repaired; second round of tests going | merged. #1390 repeats no long test; #1391 does, so it goes in right after #1384 |
 | Backup of unsaved work | 5 | 118 local branches, 634 commits, only on the founder's Mac | scanned: no real secret, no new personal data; 41 branches are already in `dev` in another form | in a private recovery repository, and restored once as a test |
 
-**Order into `dev`:** #1388, #1384 (with `06e2c09a5`), the mandate (no code, may go earlier), #1389, then what the founder
-has approved. One at a time, `dev` green in between.
+**Order into `dev`:** #1390 at any free moment (no code) · #1388 · #1384 (with `06e2c09a5`), directly followed by #1389 and #1391,
+which are documents, so that one run of `dev` covers the three · then what the founder has approved. `dev` green in between.
 
 ## Waiting for the founder
 
@@ -90,7 +91,9 @@ three further steps; never say one when you mean another. While customer sites s
 ## Known gaps
 
 - Nobody has measured one mini PC or server with many sites; the number of sites to aim for is not decided.
-- `scripts/test-supervisor` is not in GitHub's checks yet; it goes in with the next change of `ci.yml`.
+- `.claude/skills/takeover/test-supervisor` is not in GitHub's checks yet; it goes in with the next change of `ci.yml`.
+- #1388 and #1384 run no browser tests on GitHub before they are merged; both were run locally (session 5: site 132 cases on
+  #1388, dashboard 1,038 and site 132 on #1384 with the queue), and `dev`'s own run repeats them.
 - Drafts, test copies and memory notes exist only on the founder's Mac. Nothing here should depend on them.
 - `AGENTS.md` in the main folder is untracked and out of date.
 
