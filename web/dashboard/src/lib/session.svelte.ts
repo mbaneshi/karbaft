@@ -1,7 +1,11 @@
 import { allowed } from '$lib/menu';
 
-/** What the signed-in person holds, set by the shell before any screen draws. */
-export const session = $state<{ perms: string[] }>({ perms: [] });
+/**
+ * What the signed-in person holds, set by the shell before any screen draws,
+ * and the site's currency code (`IRR`, `EUR`) once `/v1/site/info` has said
+ * it: empty until then. Never assume rial while it is empty.
+ */
+export const session = $state<{ perms: string[]; currency: string }>({ perms: [], currency: '' });
 
 /**
  * Whether to offer an action. Before the shell has asked (and in a screen's

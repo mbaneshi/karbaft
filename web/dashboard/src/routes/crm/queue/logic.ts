@@ -45,7 +45,7 @@ export const DEFAULT_SETTINGS: OutreachSettings = {
 	daily_cap: 20,
 	quiet_from_hour: 21,
 	quiet_to_hour: 9,
-	timezone: 'Asia/Tehran',
+	timezone: '',
 	recontact_days: 14,
 	link_base: '',
 	pulse_enabled: false,
@@ -88,7 +88,7 @@ export function settingsError(s: OutreachSettings): string | null {
 	}
 	if (s.quiet_from_hour === s.quiet_to_hour) return CRM.settingsQuietEqual;
 	const tz = s.timezone.trim();
-	if (!tz || tz.length > 64) return CRM.settingsBadTimezone;
+	if (tz.length > 64) return CRM.settingsBadTimezone;
 	if (s.optout_line.length > 200) return CRM.settingsLongLine;
 	const link = s.link_base.trim();
 	if (link && !link.startsWith('https://')) return CRM.settingsBadLink;

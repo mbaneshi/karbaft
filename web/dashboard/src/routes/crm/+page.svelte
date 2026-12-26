@@ -3,7 +3,9 @@
 	import Write from '$lib/Write.svelte';
 	import { goto } from '$app/navigation';
 	import { base } from '$app/paths';
-	import { may } from '$lib/session.svelte';
+	import { may, session } from '$lib/session.svelte';
+	import { MONEY } from '$lib/messages/money';
+	import { isForeign, showAmount } from '$lib/money';
 	import { NETWORK_ERROR, Problem } from '$lib/api';
 	import { updateEntity } from '$lib/api/entities';
 	import { Badge, Button, Dialog, EmptyState, ErrorPanel, PageHeader, Select, Skeleton, TextField, toasts } from '$lib/components';
@@ -141,8 +143,13 @@
 	}
 
 	// Stored in rials (ADR 0003); shown in toman.
+	// Opportunity values are minor units of the site's currency: toman on a rial site, as ever.
 	const money = (rial: unknown) =>
-		typeof rial === 'number' ? CRM.toman(faDigits(Math.trunc(rial / 10).toLocaleString('en-US').replace(/,/g, '٬'))) : '';
+		typeof rial !== 'number'
+			? ''
+			: isForeign(session.currency)
+				? showAmount(rial, session.currency)
+				: CRM.toman(faDigits(Math.trunc(rial / 10).toLocaleString('en-US').replace(/,/g, '٬')));
 
 	const readOnly = useReadOnly();
 </script>
@@ -154,6 +161,10 @@
 		<Write><Button variant="primary" icon="plus" onclick={() => goto(`${base}/e/crm_opportunity/new`)}>{CRM.newOpportunity}</Button></Write>
 	{/snippet}
 </PageHeader>
+
+{#if isForeign(session.currency)}
+	<p class="note" role="status">{MONEY.closed}</p>
+{/if}
 
 {#if off}
 	<p class="note">{CRM.off}</p>
@@ -228,7 +239,7 @@
 								}}>{CRM.replyAction}</Button
 							>
 							{/if}
-							{#if canCloseDeal(stage) && may('crm_payment:write')}
+							{#if canCloseDeal(stage) && may('crm_payment:write') && session.currency === 'IRR'}
 								<Button
 									variant="quiet"
 									icon="check"

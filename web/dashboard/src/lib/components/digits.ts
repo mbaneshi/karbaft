@@ -1,11 +1,11 @@
-import { LOCALE } from '$lib/i18n';
+import { LATIN } from '$lib/i18n';
 
 const FA = '۰۱۲۳۴۵۶۷۸۹';
 const AR = '٠١٢٣٤٥٦٧٨٩';
 
 /** Latin digits to Persian digits (other characters unchanged); English keeps Latin digits. */
 export function faDigits(v: string | number): string {
-	if (LOCALE === 'en') return String(v);
+	if (LATIN) return String(v);
 	return String(v).replace(/[0-9]/g, (d) => FA[Number(d)]);
 }
 

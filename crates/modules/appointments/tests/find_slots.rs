@@ -597,3 +597,34 @@ async fn empty_note_spans_the_horizon_and_days_page() {
     let out = find(&s, json!({"service": c.svc, "provider": c.p1})).await;
     assert_eq!(out["empty_note"], true);
 }
+
+/// A location that names no zone works in the site's: nine in the morning is
+/// nine in Lisbon on a Portuguese site and nine in Tehran on an Iranian one.
+#[tokio::test]
+async fn a_location_without_a_zone_uses_the_sites() {
+    for (zone, first) in [
+        (chrono_tz::Asia::Tehran, "2026-12-16T05:30:00Z"),
+        (chrono_tz::Europe::Lisbon, "2026-12-16T09:00:00Z"),
+    ] {
+        let s = site().await;
+        s.set_zone(zone).await;
+        let loc = s.create("location", json!({"name": "A"})).await.unwrap();
+        let row = s.get("location", &loc).await.unwrap();
+        assert_eq!(row["data"]["timezone"], "");
+        let svc = s
+            .create(
+                "service",
+                json!({"name": "B", "duration_min": 30, "location": loc}),
+            )
+            .await
+            .unwrap();
+        let p = s
+            .create("provider", json!({"name": "C", "location": loc}))
+            .await
+            .unwrap();
+        link(&s, &p, &svc, None).await;
+        open_hours(&s, &p, "09:00", "10:00").await;
+        let out = find(&s, json!({"service": svc, "provider": p, "day": a_day()})).await;
+        assert_eq!(out["slots"][0]["start"], first, "{zone}: {out}");
+    }
+}

@@ -1,5 +1,6 @@
 import { bilingual } from '$lib/i18n';
 import { APPT as EN_APPT, SWITCHES as EN_SWITCHES, HOURS as EN_HOURS, CLOSED as EN_CLOSED } from '$lib/messages/en/appointments';
+import { APPT as PT_APPT, SWITCHES as PT_SWITCHES, HOURS as PT_HOURS, CLOSED as PT_CLOSED } from '$lib/messages/pt/appointments';
 
 /** Copy for the appointment screens (plain words, Persian digits through `faDigits`). */
 export const APPT = bilingual({
@@ -77,7 +78,7 @@ export const APPT = bilingual({
 	moved: (code: string) => `نوبت جابه‌جا شد. کد پیگیری تازه ${code}`,
 	movedPlain: 'نوبت جابه‌جا شد.',
 	noSms: 'کد پیامکی روشن است ولی هیچ سرویس پیامکی برای این سایت تنظیم نشده؛ بیماران نمی‌توانند آنلاین نوبت بگیرند. کد پیامکی را خاموش کنید یا پیامک را راه بیندازید.'
-}, EN_APPT);
+}, EN_APPT, PT_APPT);
 
 /** Copy for the working-hours card. */
 export const CLOSED = bilingual({
@@ -106,7 +107,7 @@ export const CLOSED = bilingual({
 	times: 'برای روز باز، ساعت شروع و پایان را بنویسید.',
 	booked: (n: string) => `در روز اول ${n} نوبت ثبت شده است. بستن روز آن‌ها را لغو نمی‌کند؛ خودتان خبر دهید.`,
 	range: (a: string, b: string) => `${a} تا ${b}`
-}, EN_CLOSED);
+}, EN_CLOSED, PT_CLOSED);
 
 export const HOURS = bilingual({
 	title: 'ساعت کاری نوبت‌دهی',
@@ -141,7 +142,7 @@ export const HOURS = bilingual({
 	toRules: 'ساعت‌های کاری تاریخ‌دار',
 	pageText: 'متن «ساعت کاری» روی صفحه‌های سایت جداگانه است؛ آن را هم همین‌طور بنویسید.',
 	toPages: 'صفحه‌ها'
-}, EN_HOURS);
+}, EN_HOURS, PT_HOURS);
 
 /** Copy for the switches page. */
 export const SWITCHES = bilingual({
@@ -157,4 +158,4 @@ export const SWITCHES = bilingual({
 	on: 'روشن',
 	off_: 'خاموش',
 	sameAsDuration: 'برابر مدت خدمت'
-}, EN_SWITCHES);
+}, EN_SWITCHES, PT_SWITCHES);

@@ -67,7 +67,7 @@ pub struct Product {
     #[schemars(
         range(min = 0),
         extend(
-            "x-label" = "قیمت (ریال)",
+            "x-label" = "قیمت", "x-money" = true,
             "x-hint" = "به ریال بنویسید، نه تومان: ده برابر قیمت تومانی.",
             "x-agent" = true
         )

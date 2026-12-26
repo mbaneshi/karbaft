@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { LOCALE } from '$lib/i18n';
+	import { LATIN } from '$lib/i18n';
 	import { base } from '$app/paths';
 	import { lessonById, type LessonId } from '$lib/lessons';
 	import { GUIDE } from '$lib/messages/guide';
@@ -13,7 +13,7 @@
 </script>
 
 {#if lesson}
-	<a class="hint" href="{base}/guide/{lesson.id}" aria-label={GUIDE.hintLabel(lesson.short)} title={GUIDE.hintLabel(lesson.short)}>{LOCALE === 'en' ? '?' : '؟'}</a>
+	<a class="hint" href="{base}/guide/{lesson.id}" aria-label={GUIDE.hintLabel(lesson.short)} title={GUIDE.hintLabel(lesson.short)}>{LATIN ? '?' : '؟'}</a>
 {/if}
 
 <style>

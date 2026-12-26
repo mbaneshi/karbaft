@@ -27,7 +27,7 @@ fn err(at: &str, keyword: &str, code: &'static str) -> KeywordError {
 
 #[test]
 fn every_keyword_is_listed_once_and_starts_with_x() {
-    assert_eq!(VOCABULARY.len(), 25);
+    assert_eq!(VOCABULARY.len(), 26);
     let mut names: Vec<&str> = VOCABULARY.iter().map(|k| k.name).collect();
     assert!(names.iter().all(|n| n.starts_with("x-")), "{names:?}");
     names.sort_unstable();
@@ -564,4 +564,28 @@ fn a_view_kind_serializes_as_view() {
         serde_json::to_value(karb_core::definition::Kind::View).unwrap(),
         json!("view")
     );
+}
+
+#[test]
+fn x_money_is_for_whole_numbers_only() {
+    // An integer, or an integer that may be absent, passes.
+    for ty in [json!("integer"), json!(["integer", "null"])] {
+        let s = json!({"type": "object", "properties": {
+            "price": {"type": ty, "x-money": true}}});
+        assert!(check_schema(&s).is_empty(), "{ty}");
+    }
+    // Any other type is refused, and the error says so.
+    for ty in [json!("string"), json!("number"), json!(["number", "null"])] {
+        let s = json!({"type": "object", "properties": {
+            "price": {"type": ty, "x-money": true}}});
+        let errors = check_schema(&s);
+        assert_eq!(errors.len(), 1, "{ty}");
+        assert_eq!(errors[0].code, "money.type");
+        assert_eq!(errors[0].at, "/properties/price");
+    }
+    // `false` marks nothing, a non-boolean is a wrong value.
+    let off = json!({"properties": {"p": {"type": "string", "x-money": false}}});
+    assert!(check_schema(&off).is_empty());
+    let bad = json!({"properties": {"p": {"type": "integer", "x-money": "yes"}}});
+    assert_eq!(check_schema(&bad)[0].code, "keyword.value");
 }

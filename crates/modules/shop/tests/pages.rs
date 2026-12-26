@@ -118,3 +118,42 @@ async fn an_empty_store_lists_nothing() {
     let mut read = Read::begin(s.pool()).await.unwrap();
     assert!(addresses(&mut read).await.unwrap().is_empty());
 }
+
+/// The site's currency as a start on a new database would have stored it.
+async fn in_euro(s: &Site) {
+    karb_core::sdk::sqlx::query(
+        r#"INSERT INTO settings ("group", value, version) VALUES ('currency', '{"code":"EUR"}', 1)"#,
+    )
+    .execute(s.pool())
+    .await
+    .unwrap();
+}
+
+#[tokio::test]
+async fn a_euro_sites_product_data_carries_its_currency_and_major_units() {
+    let (s, _) = store().await;
+    in_euro(&s).await;
+    let mut read = Read::begin(s.pool()).await.unwrap();
+    let mut input = PageInput::default();
+    input.params.insert("slug".into(), "red".into());
+    let p = product_page(&mut read, input).await.unwrap();
+    // 2_500_000 stored is 2,500,000 cents: 25000.00, never the cent count.
+    assert_eq!(p["ld"]["offers"]["priceCurrency"], "EUR");
+    assert_eq!(p["ld"]["offers"]["price"], "25000.00");
+}
+
+#[tokio::test]
+async fn a_euro_sites_price_filter_is_typed_in_euros_and_shown_back_in_euros() {
+    let (s, _) = store().await;
+    in_euro(&s).await;
+    let mut read = Read::begin(s.pool()).await.unwrap();
+    let from = catalogue_page(&mut read, query(&[("min", "25000")]))
+        .await
+        .unwrap();
+    assert_eq!(slugs(&from), ["red"]);
+    assert_eq!(from["filter"]["min"], "25000.00");
+    let above = catalogue_page(&mut read, query(&[("min", "25000,01")]))
+        .await
+        .unwrap();
+    assert!(slugs(&above).is_empty());
+}

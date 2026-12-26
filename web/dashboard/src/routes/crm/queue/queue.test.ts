@@ -1,6 +1,7 @@
 import { KIT } from '$lib/messages/kit';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/svelte';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { session } from '$lib/session.svelte';
 
 vi.mock('$app/navigation', () => ({ goto: vi.fn() }));
 vi.mock('$lib/api/modules', () => ({ modules: vi.fn() }));
@@ -31,6 +32,7 @@ import * as entities from '$lib/api/entities';
 import * as mods from '$lib/api/modules';
 import type { ModuleInfo } from '$lib/types';
 import { CRM } from '../messages';
+import { MONEY } from '$lib/messages/money';
 import { menu } from '../menu';
 import Pipeline from '../+page.svelte';
 import { isReferral, isFollowUp, settingsError, channelLabel, newestFirst, refusalMessage, settingsPatch, DEFAULT_SETTINGS, stateLabel, visibleInQueue } from './logic';
@@ -55,6 +57,11 @@ const CODES = [
 	'limits_unavailable'
 ];
 const STATES = ['draft', 'queued', 'sent', 'failed', 'approved', 'sent_manual', 'rejected'];
+
+// These screens count in rial; the shell sets the currency once `/v1/site/info` has answered.
+beforeEach(() => {
+	session.currency = 'IRR';
+});
 
 describe('queue copy', () => {
 	it.each(CODES)('has Persian copy for %s', (code) => {
@@ -448,10 +455,10 @@ describe('outreach settings in the queue', () => {
 		await fireEvent.click(screen.getByRole('button', { name: CRM.settingsSave }));
 		expect(await screen.findByTestId('settings-error')).toHaveTextContent(CRM.settingsQuietEqual);
 		await fireEvent.input(screen.getByLabelText(CRM.quietFrom), { target: { value: '21' } });
-		await fireEvent.input(screen.getByLabelText(CRM.timezone), { target: { value: '' } });
+		await fireEvent.input(screen.getByLabelText(CRM.timezone), { target: { value: 'x'.repeat(65) } });
 		await fireEvent.click(screen.getByRole('button', { name: CRM.settingsSave }));
 		expect(await screen.findByTestId('settings-error')).toHaveTextContent(CRM.settingsBadTimezone);
-		await fireEvent.input(screen.getByLabelText(CRM.timezone), { target: { value: 'Asia/Tehran' } });
+		await fireEvent.input(screen.getByLabelText(CRM.timezone), { target: { value: '' } });
 		await fireEvent.input(screen.getByLabelText(CRM.optoutLine), { target: { value: 'x'.repeat(201) } });
 		await fireEvent.click(screen.getByRole('button', { name: CRM.settingsSave }));
 		expect(await screen.findByTestId('settings-error')).toHaveTextContent(CRM.settingsLongLine);
@@ -674,6 +681,19 @@ describe('close a deal by hand (#415)', () => {
 		render(Pipeline);
 		await screen.findAllByTestId('opportunity');
 		expect(screen.getAllByRole('button', { name: CRM.closeDeal })).toHaveLength(2);
+	});
+
+	it('offers no way to record a payment on a site that is not rial, and says why once', async () => {
+		board(['proposal', 'discovered']);
+		for (const currency of ['EUR', '']) {
+			session.currency = currency;
+			const { unmount } = render(Pipeline);
+			await screen.findAllByTestId('opportunity');
+			expect(screen.queryAllByRole('button', { name: CRM.closeDeal })).toHaveLength(0);
+			if (currency) expect(screen.getByRole('status')).toHaveTextContent(MONEY.closed);
+			unmount();
+		}
+		session.currency = 'IRR';
 	});
 
 	const open = async () => {

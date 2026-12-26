@@ -1,5 +1,6 @@
 import { bilingual } from '$lib/i18n';
 import { INBOX as EN_INBOX } from '$lib/messages/en/inbox';
+import { INBOX as PT_INBOX } from '$lib/messages/pt/inbox';
 
 /** Copy for the approvals inbox. */
 export const INBOX = bilingual(
@@ -71,5 +72,6 @@ export const INBOX = bilingual(
 		},
 		actionLabel: (action: string, source: string) => `${action}: ${source}`
 	},
-	EN_INBOX
+	EN_INBOX,
+	PT_INBOX
 );

@@ -1,5 +1,6 @@
-import { bilingual, LOCALE, resolve } from '$lib/i18n';
+import { bilingual, LOCALE, NUMBER_TAG, resolve } from '$lib/i18n';
 import { PLANS as EN_PLANS, PLAN_FIELD_ERRORS as EN_PLAN_FIELD_ERRORS } from './en/plans';
+import { PLANS as PT_PLANS, PLAN_FIELD_ERRORS as PT_PLAN_FIELD_ERRORS } from './pt/plans';
 
 /** Copy for the plans screen (#92): plans end users buy, and their purchases. */
 import type { PurchaseStatus } from '$lib/api/plans';
@@ -9,7 +10,7 @@ export function toman(rial: number): string {
 	return `${Math.trunc(rial / 10).toLocaleString(NUM)} ${resolve(LOCALE, 'تومان', 'toman')}`;
 }
 
-const NUM = resolve(LOCALE, 'fa-IR', 'en-US');
+const NUM = NUMBER_TAG;
 export const GB = 1_000_000_000;
 export const MB = 1_000_000;
 
@@ -78,7 +79,7 @@ export const PLANS = bilingual({
 		expired: 'منقضی',
 		refunded: 'بازپرداخت‌شده'
 	} as Record<PurchaseStatus, string>
-}, EN_PLANS);
+}, EN_PLANS, PT_PLANS);
 
 function bytes(n: number): string {
 	const u = bilingual({ gb: 'گیگابایت', mb: 'مگابایت', b: 'بایت' }, { gb: 'GB', mb: 'MB', b: 'bytes' });
@@ -102,4 +103,4 @@ export const PLAN_FIELD_ERRORS: Record<string, string> = bilingual({
 	maxLength: 'بلندتر از حد مجاز است.',
 	refunded: 'این خرید پیش‌تر بازپرداخت شده است.',
 	not_paid: 'فقط خرید پرداخت‌شده بازپرداخت می‌شود.'
-}, EN_PLAN_FIELD_ERRORS);
+}, EN_PLAN_FIELD_ERRORS, PT_PLAN_FIELD_ERRORS);

@@ -627,6 +627,7 @@ impl Command for Purchase {
     type Output = Value;
 
     async fn execute(&self, ctx: &Ctx, input: PurchaseInput) -> Result<Value, CommandError> {
+        crate::settings::ensure_rial_site(&self.gate.pool).await?;
         let feature = input.feature.as_str();
         let module = module_of(&self.gate, feature)?;
         if let Some(cap) = module.and_then(|m| self.registry.missing_capability(m)) {

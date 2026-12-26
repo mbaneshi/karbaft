@@ -142,16 +142,13 @@ pub struct Location {
     #[serde(default)]
     #[schemars(length(max = 40), extend("x-label" = "تلفن", "x-widget" = "text", "x-hint" = "به بیماری نشان داده می‌شود که دیگر نمی‌تواند آنلاین لغو کند."))]
     pub phone: String,
-    #[serde(default = "default_tz")]
+    /// Empty: the site's own zone (`zone_in`).
+    #[serde(default)]
     #[schemars(
         length(max = 60),
-        extend("x-label" = "منطقهٔ زمانی", "x-widget" = "text", "x-hint" = "مثلاً Asia/Tehran")
+        extend("x-label" = "منطقهٔ زمانی", "x-widget" = "text", "x-hint" = "مثلاً Asia/Tehran؛ خالی: منطقهٔ زمانی سایت")
     )]
     pub timezone: String,
-}
-
-fn default_tz() -> String {
-    "Asia/Tehran".to_owned()
 }
 
 impl Entity for Location {
@@ -161,7 +158,9 @@ impl Entity for Location {
     const TITLE_FIELD: &'static str = "name";
     fn check(data: &Value) -> Vec<(String, String)> {
         match s(data, "timezone") {
-            Some(tz) if tz.parse::<chrono_tz::Tz>().is_err() => vec![err("/timezone", "timezone")],
+            Some(tz) if !tz.is_empty() && tz.parse::<chrono_tz::Tz>().is_err() => {
+                vec![err("/timezone", "timezone")]
+            }
             _ => vec![],
         }
     }
@@ -207,7 +206,7 @@ pub struct Service {
     #[schemars(length(max = 120), extend("x-label" = "قیمت (متن)", "x-widget" = "text", "x-hint" = "آنچه بیمار می‌بیند، مثلاً «از ۵۰۰ هزار تومان»."))]
     pub price_text: String,
     #[serde(default)]
-    #[schemars(range(min = 0), extend("x-label" = "قیمت (ریال)", "x-hint" = "فقط برای پرداخت آنلاین."))]
+    #[schemars(range(min = 0), extend("x-label" = "قیمت", "x-money" = true, "x-hint" = "فقط برای پرداخت آنلاین."))]
     pub price_rial: Option<i64>,
     #[serde(default)]
     #[schemars(extend("x-label" = "پرسش‌ها", "x-hint" = "پرسش‌هایی که بیمار هنگام رزرو پاسخ می‌دهد."))]

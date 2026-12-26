@@ -1,5 +1,6 @@
 import { bilingual } from '$lib/i18n';
 import { ENTITIES as EN_ENTITIES } from './en/entities';
+import { ENTITIES as PT_ENTITIES } from './pt/entities';
 
 /** Copy for the entity screens: pages, posts, FAQ and every module entity (issue #108). */
 
@@ -68,4 +69,4 @@ export const ENTITIES = bilingual({
 	agentFor: 'دستیار برای',
 	events: { created: 'ساخته شد', updated: 'ویرایش شد', deleted: 'حذف شد' } as Record<string, string>,
 	notFound: 'این بخش پیدا نشد.'
-}, EN_ENTITIES);
+}, EN_ENTITIES, PT_ENTITIES);

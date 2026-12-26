@@ -419,6 +419,24 @@ fn page_lang(state: &minijinja::State) -> String {
 /// `{{ rial|toman }}`: Persian digits and «تومان» on Persian pages, Latin
 /// digits with commas and `Toman` on the others.
 fn toman_filter(state: &minijinja::State, rial: i64) -> String {
+    // A site whose currency is not rial (`site.currency`, written by
+    // public.rs): the number is minor units of that currency, shown in major
+    // units with the language's own separators.
+    let currency = state
+        .lookup("site")
+        .and_then(|s| s.get_attr("currency").ok())
+        .and_then(|v| v.to_string().parse::<karb_core::money::Currency>().ok())
+        .filter(|c| *c != karb_core::money::Currency::IRR);
+    if let Some(currency) = currency {
+        use karb_core::text::Lang;
+        let lang = match page_lang(state).as_str() {
+            "fa" => Lang::Fa,
+            "ar" => Lang::Ar,
+            "pt" => Lang::Pt,
+            _ => Lang::En,
+        };
+        return karb_core::money::display(karb_core::money::Money::new(rial, currency), lang);
+    }
     match page_lang(state).as_str() {
         "fa" => crate::plans::toman(rial),
         lang => {

@@ -220,6 +220,11 @@ async fn a_reminder_is_sent_to_who_owes_once_a_week_and_not_at_night() {
     let night = "2027-01-05T18:00:00Z".parse().unwrap();
     let out = st.s.run_at(st.s.owner(), send, remind(0), night).await;
     assert_eq!(code(out), "night");
+    // 21:30 in Tehran is 18:00 in Lisbon: the hours are the site's.
+    st.s.set_zone(chrono_tz::Europe::Lisbon).await;
+    let late = "2027-01-05T21:30:00Z".parse().unwrap();
+    let out = st.s.run_at(st.s.owner(), send, remind(0), late).await;
+    assert_eq!(code(out), "night");
     let out = st.s.run_at(&st.s.agent(), send, remind(0), noon()).await;
     assert!(matches!(out, Err(CommandError::NeedsApproval)), "{out:?}");
 
@@ -529,4 +534,60 @@ async fn a_lease_has_a_start_date_on_every_road() {
     let input = json!({"building": st.building, "rows": [{"unit": "۳",
         "name": "مستأجر ساختگی", "rent_rial": 1, "from": ""}]});
     assert_eq!(code(st.run("charges.setup.leases", input).await), "date");
+}
+
+/// Rent and charges are whole rials in Jalali months: on a site whose
+/// currency is not rial every command that takes or computes an amount is
+/// closed (ADR 0609, M3b). One table through all nine, so a tenth added
+/// later without the guard shows up here as a missing row.
+#[tokio::test]
+async fn the_building_ledger_is_closed_on_a_site_that_is_not_rial() {
+    let st = site().await;
+    sqlx::query(
+        r#"INSERT INTO settings ("group", value, version) VALUES ('currency', '{"code":"EUR"}', 1)"#,
+    )
+    .execute(st.s.pool())
+    .await
+    .unwrap();
+    let (b, l) = (&st.building, &st.leases[0]);
+    let table = [
+        (
+            "charges.month.preview",
+            json!({"building": b, "month": "1405-10"}),
+        ),
+        (
+            "charges.month.post",
+            json!({"building": b, "month": "1405-10", "request_id": "r1"}),
+        ),
+        ("charges.setup.leases", json!({"building": b, "rows": []})),
+        ("charges.reminder.send", json!({"lease": l})),
+        (
+            "charges.charge.add",
+            json!({"lease": l, "month": "1405-10", "amount_rial": 1000,
+                "title": "x", "request_id": "r2"}),
+        ),
+        (
+            "charges.payment.record",
+            json!({"lease": l, "amount_rial": 1000, "paid_on": "2027-01-05",
+                "method": "cash", "tracking": "", "request_id": "r3"}),
+        ),
+        ("charges.line.reverse", json!({"line": 1, "reason": "x"})),
+        (
+            "charges.expense.add",
+            json!({"building": b, "category": "x", "title": "x", "amount_rial": 1000,
+                "spent_on": "2027-01-05", "request_id": "r4"}),
+        ),
+        (
+            "charges.expense.reverse",
+            json!({"expense": 1, "reason": "x"}),
+        ),
+    ];
+    assert_eq!(table.len(), 9);
+    for (name, input) in table {
+        let err = st.s.run(name, input).await.unwrap_err();
+        assert!(
+            format!("{err:?}").contains("currency_closed"),
+            "{name}: {err:?}"
+        );
+    }
 }

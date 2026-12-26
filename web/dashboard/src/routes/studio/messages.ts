@@ -1,5 +1,6 @@
 import { bilingual } from '$lib/i18n';
 import { STUDIO as EN_STUDIO } from '$lib/messages/en/studio';
+import { STUDIO as PT_STUDIO } from '$lib/messages/pt/studio';
 import { faDigits } from '$lib/components/digits';
 
 /** Copy for the studio screens (plain words, Persian digits through `faDigits`). */
@@ -85,5 +86,6 @@ export const STUDIO = bilingual(
 				'studio.render.canvas_too_large': 'اندازهٔ تصویر بزرگ‌تر از حد مجاز است.'
 			})[code ?? ''] ?? 'این صفحه رسم نشد. دوباره امتحان کنید.'
 	},
-	EN_STUDIO
+	EN_STUDIO,
+	PT_STUDIO
 );

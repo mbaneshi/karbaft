@@ -1,5 +1,6 @@
 import { bilingual } from '../i18n';
 import * as EN_LESSONS from '../messages/en/lessons';
+import * as PT_LESSONS from '../messages/pt/lessons';
 import type { Lesson } from './types';
 
 export const moduleBlocks: Lesson = bilingual<Lesson>({
@@ -20,4 +21,4 @@ export const moduleBlocks: Lesson = bilingual<Lesson>({
 		{ term: 'ماژول', meaning: 'یک بستهٔ کار آماده، مثل فروشگاه یا نوبت‌دهی، که می‌تواند بلوک تازه هم بیاورد.' },
 		{ term: 'بلوک ماژول', meaning: 'بلوکی که فقط با روشن‌بودن ماژولش دیده می‌شود.' }
 	]
-}, EN_LESSONS.moduleBlocks);
+}, EN_LESSONS.moduleBlocks, PT_LESSONS.moduleBlocks);

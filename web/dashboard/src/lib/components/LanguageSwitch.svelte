@@ -1,10 +1,12 @@
 <script lang="ts">
-	import { LOCALE, setLocale, type Locale } from '$lib/i18n';
+	import { LOCALE, SERVED, setLocale, type Locale } from '$lib/i18n';
 
 	/** Both names are written in their own language, so each is findable whatever the page shows. */
 	const OPTIONS: { code: Locale; label: string }[] = [
 		{ code: 'fa', label: 'فارسی' },
-		{ code: 'en', label: 'English' }
+		{ code: 'en', label: 'English' },
+		// Portuguese is offered on a Portuguese site, or to a person who already chose it.
+		...(SERVED === 'pt' || LOCALE === 'pt' ? [{ code: 'pt' as Locale, label: 'Português' }] : [])
 	];
 </script>
 

@@ -327,3 +327,24 @@ async fn the_layout_switch_is_off_by_default_and_saves() {
     let typed: LayoutSettings = c.store.get_typed().await.unwrap();
     assert!(typed.enabled);
 }
+
+/// The config's time zone reaches the database, follows a change of the
+/// config, and leaves no row for Tehran.
+#[tokio::test]
+async fn the_sites_time_zone_is_read_from_the_database() {
+    use chrono_tz::{Asia::Tehran, Europe::Lisbon, Tz};
+    use karb_core::settings::{store_zone, zone_in};
+    let c = ctx().await;
+    let mut conn = c.pool.acquire().await.unwrap();
+    assert_eq!(zone_in(&mut conn).await.unwrap(), Tehran);
+    for (zone, rows) in [(Lisbon, 1), (Tz::Europe__Berlin, 1), (Tehran, 0)] {
+        store_zone(&c.pool, zone).await.unwrap();
+        assert_eq!(zone_in(&mut conn).await.unwrap(), zone);
+        let n: i64 =
+            sqlx::query_scalar(r#"SELECT COUNT(*) FROM settings WHERE "group" = 'timezone'"#)
+                .fetch_one(&c.pool)
+                .await
+                .unwrap();
+        assert_eq!(n, rows, "{zone}");
+    }
+}

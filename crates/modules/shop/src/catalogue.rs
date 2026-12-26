@@ -14,7 +14,7 @@ use crate::attributes::{AttrValue, fold, validate_attributes};
 use crate::category::AttributeDef;
 use karb_core::sdk::{
     Audit, Autonomy, Command, CommandError, Ctx, Db, FieldErrors, SqliteConnection, Tx, Value,
-    anyhow, async_trait, json, sqlx,
+    anyhow, async_trait, currency_in, json, sqlx,
 };
 use schemars::JsonSchema;
 use serde::Deserialize;
@@ -107,12 +107,13 @@ pub struct CatalogueInput {
     /// The order; newest first when omitted.
     #[serde(default)]
     pub sort: Option<Sort>,
-    /// The lowest price in whole rials. A product priced 0 ("call us") has
+    /// The lowest price in the smallest unit of the site's currency (whole
+    /// rials on a rial site). A product priced 0 ("call us") has
     /// no known price, so a price bound leaves it out.
     #[serde(default)]
     #[schemars(range(min = 0))]
     pub min_price: Option<i64>,
-    /// The highest price in whole rials.
+    /// The highest price, in the same unit.
     #[serde(default)]
     #[schemars(range(min = 0))]
     pub max_price: Option<i64>,
@@ -384,7 +385,10 @@ pub async fn load_catalogue(
     } else {
         None
     };
+    let currency = currency_in(&mut *conn).await?;
     Ok(json!({
+        // Every amount below is minor units of this currency (whole rials for IRR).
+        "currency": currency.code(),
         "categories": categories
             .into_iter()
             .map(|(slug, name)| json!({"slug": slug, "name": name}))
@@ -412,7 +416,7 @@ impl Command for Catalogue {
     const NAME: &'static str = "shop.catalogue";
     const DESCRIPTION: &'static str = "List the store's published categories and a page of its published products, \
          optionally of one category, found by words in the name or code (`q`), within a price range in \
-         rials or in stock only, ordered by `sort` (newest, cheapest, dearest); `next` is the cursor \
+         the smallest unit of the site's currency (the answer's `currency`; whole rials on a rial site) or in stock only, ordered by `sort` (newest, cheapest, dearest); `next` is the cursor \
          for the following page and `total` counts every match.";
     const PERMISSION: &'static str = READ;
     /// `Ask` for now: `Auto` (spec §5.9, R0) needs a reviewed entry in the
@@ -525,7 +529,11 @@ pub async fn load_product(conn: &mut SqliteConnection, slug: &str) -> Result<Val
             })
         })
         .collect();
+    let currency = currency_in(&mut *conn).await?;
     Ok(json!({
+        // `price_rial` and the prices in `related` are minor units of this
+        // currency (whole rials for IRR).
+        "currency": currency.code(),
         "slug": product["slug"],
         "name": product["name"],
         "code": product["code"],

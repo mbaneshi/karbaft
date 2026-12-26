@@ -2,6 +2,7 @@ import { paymentOf, tomanEcho } from '../crm/logic';
 import { CRM } from '../crm/messages';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/svelte';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { session } from '$lib/session.svelte';
 
 vi.mock('$app/navigation', () => ({ goto: vi.fn() }));
 vi.mock('$lib/api/commands', () => ({ runCommand: vi.fn(async () => ({ payments: [] })) }));
@@ -20,6 +21,7 @@ import type { EntityRow, ModuleInfo } from '$lib/types';
 import { NO_FILTERS, applyEdit, deals, editOf, editValid, missingOwnerOrAction, distinct, dueState, fold, lastActivities, matches, sortDeals, stageCounts, stepChange, stepOff } from './logic';
 import { menu } from './menu';
 import { SALES } from '$lib/messages/sales';
+import { MONEY } from '$lib/messages/money';
 import Sales from './+page.svelte';
 import opportunitySchema from './opportunity.schema.json';
 import { todayList, type Deal } from './logic';
@@ -48,6 +50,11 @@ const ACTIVITIES = [
 ];
 const all = () => deals(OPPS, BUSINESSES, ACTIVITIES, NOW, TZ);
 const byId = (id: string) => all().find((d) => d.id === id)!;
+
+// These screens count in rial; the shell sets the currency once `/v1/site/info` has answered.
+beforeEach(() => {
+	session.currency = 'IRR';
+});
 
 describe('sales desk logic', () => {
 	it('joins a deal with its business and its newest activity', () => {
@@ -333,6 +340,19 @@ describe('sales desk screen', () => {
 		await fireEvent.click(within(dialog).getByRole('button', { name: SALES.save }));
 		await waitFor(() => expect(entities.updateEntity).toHaveBeenCalledTimes(1));
 		expect(vi.mocked(entities.updateEntity).mock.calls[0][2]).toMatchObject({ owner: 'mehdi', next_action: 'تماس برای جلسه', stage: 'contacted' });
+	});
+
+	it('offers neither an offer nor a payment on a site that is not rial, and says why', async () => {
+		setup();
+		session.currency = 'EUR';
+		render(Sales);
+		const rows = within(await screen.findByTestId('deals')).getAllByTestId('deal');
+		await fireEvent.click(within(rows[0]).getByRole('button', { name: SALES.edit }));
+		const dialog = await screen.findByRole('dialog');
+		await choose(dialog, SALES.stage, 'راه‌اندازی');
+		expect(within(dialog).queryByTestId('payment')).toBeNull();
+		expect(within(dialog).getByRole('status')).toHaveTextContent(MONEY.closed);
+		session.currency = 'IRR';
 	});
 
 	it('takes payment evidence at a customer stage: the edit first, then the record', async () => {

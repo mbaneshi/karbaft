@@ -1,6 +1,7 @@
 import { faDigits } from '$lib/components/digits';
 import { bilingual } from '$lib/i18n';
 import { CRM as EN_CRM } from '$lib/messages/en/crm';
+import { CRM as PT_CRM } from '$lib/messages/pt/crm';
 
 /** Copy for the CRM screens (plain words, Persian digits through `faDigits`). */
 /** One string for the client check and the server's `referral_tag_shape` refusal. */
@@ -183,7 +184,7 @@ export const CRM = bilingual({
 	settingsBadNumber: (label: string, min: number, max: number) => `«${label}» باید عددی صحیح بین ${faDigits(min)} و ${faDigits(max)} باشد.`,
 	settingsBadLink: 'نشانی پایهٔ سایت باید با https:// شروع شود.',
 	settingsQuietEqual: 'ساعت شروع و پایان سکوت نباید برابر باشند.',
-	settingsBadTimezone: 'منطقهٔ زمانی را بنویسید (مثلاً Asia/Tehran، حداکثر ۶۴ نویسه).',
+	settingsBadTimezone: 'نام منطقهٔ زمانی حداکثر ۶۴ نویسه است (مثلاً Asia/Tehran).',
 	settingsLongLine: 'جملهٔ لغو عضویت حداکثر ۲۰۰ نویسه می‌تواند باشد.',
 	checkFailed: 'بررسی این پیش‌نویس انجام نشد؛ تأیید ممکن نیست. صفحه را دوباره باز کنید.',
 	noApprovePermission: 'شما اجازهٔ تأیید ارسال را ندارید.',
@@ -201,6 +202,7 @@ export const CRM = bilingual({
 	quietFrom: 'شروع ساعت سکوت',
 	quietTo: 'پایان ساعت سکوت',
 	timezone: 'منطقهٔ زمانی',
+	timezoneHint: 'خالی: منطقهٔ زمانی سایت.',
 	recontactDays: 'فاصلهٔ تماس مجدد (روز)',
 	linkBase: 'نشانی پایهٔ سایت',
 	pulseEnabled: 'پیگیری خودکار',
@@ -279,4 +281,4 @@ export const CRM = bilingual({
 		limits_unavailable: 'سقف‌ها و ساعت سکوت را نتوانستیم بسنجیم، پس چیزی فرستاده نمی‌شود. کمی بعد دوباره امتحان کنید.'
 	} as Record<string, string>,
 	refusalUnknown: (code: string) => `پیام فرستاده نشد و دلیلش را نمی‌شناسیم (کد: \u200E${code}\u200E). پیش‌نویس را دوباره بررسی کنید.`
-}, EN_CRM);
+}, EN_CRM, PT_CRM);

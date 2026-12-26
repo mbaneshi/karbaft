@@ -1,5 +1,6 @@
 import { bilingual } from '$lib/i18n';
 import { OVERVIEW as EN_OVERVIEW } from './en/overview';
+import { OVERVIEW as PT_OVERVIEW } from './pt/overview';
 
 /** Copy for the dashboard home, the site overview (polish note 65). */
 export const OVERVIEW = bilingual({
@@ -69,4 +70,4 @@ export const OVERVIEW = bilingual({
 	failedSome: 'برای ارسال دوباره باز کنید',
 	week: 'بازدیدکنندگان هفت روز اخیر',
 	allVisits: 'همهٔ آمار بازدید'
-}, EN_OVERVIEW);
+}, EN_OVERVIEW, PT_OVERVIEW);

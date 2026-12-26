@@ -1,5 +1,6 @@
 import { render, screen, waitFor, within } from '@testing-library/svelte';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { session } from '$lib/session.svelte';
 
 vi.mock('$app/navigation', () => ({ goto: vi.fn() }));
 vi.mock('$lib/api/modules', () => ({ modules: vi.fn() }));
@@ -27,6 +28,11 @@ const shop = (enabled = true) =>
 beforeEach(() => {
 	vi.mocked(mods.modules).mockReset();
 	vi.mocked(entities.listEntities).mockReset();
+});
+
+// These screens count in rial; the shell sets the currency once `/v1/site/info` has answered.
+beforeEach(() => {
+	session.currency = 'IRR';
 });
 
 describe('what a buyer sees', () => {
@@ -60,6 +66,16 @@ describe('an address made from a name', () => {
 
 describe('a product card', () => {
 	const names = { c1: 'قاب گوشی' };
+
+	it('writes the price in the site\'s currency: euros on a euro site, bare while it is not known', () => {
+		const names2 = { c1: 'قاب گوشی' };
+		session.currency = 'EUR';
+		expect(productCard(product('p1', {}), names2).value).toContain('€');
+		expect(productCard(product('p1', {}), names2).value).not.toMatch(/ریال|تومان/);
+		session.currency = '';
+		expect(productCard(product('p1', {}), names2).value).not.toMatch(/€|ریال|تومان/);
+		session.currency = 'IRR';
+	});
 
 	it('shows the first photo, the category, the price in rials and both states', () => {
 		const card = productCard(product('p1', { photos: [{ image: 'm-1', alt: 'از جلو' }, { image: 'm-2', alt: 'از پشت' }] }), names);

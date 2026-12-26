@@ -8,7 +8,7 @@ use chrono::{DateTime, NaiveDate};
 use chrono_tz::Tz;
 use karb_core::sdk::jalali::{day_label, persian_digits};
 use karb_core::sdk::{
-    ActorKind, Autonomy, Command, CommandError, Ctx, Db, Value, async_trait, sqlx,
+    ActorKind, Autonomy, Command, CommandError, Ctx, Db, Value, async_trait, sqlx, zone_in,
 };
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -132,6 +132,7 @@ impl Command for Upcoming {
         .map_err(other)?
         .into_iter()
         .collect();
+        let site = zone_in(conn).await?;
         let zones: HashMap<String, Tz> = sqlx::query_as::<_, (String, String)>(
             "SELECT id, json_extract(data, '$.timezone') FROM appointments_location",
         )
@@ -146,10 +147,7 @@ impl Command for Upcoming {
         for (id, text, updated_at) in rows {
             let d: Value = serde_json::from_str(&text).map_err(other)?;
             let g = |k: &str| d[k].as_str().unwrap_or_default().to_owned();
-            let zone = zones
-                .get(&g("location"))
-                .copied()
-                .unwrap_or(chrono_tz::Asia::Tehran);
+            let zone = zones.get(&g("location")).copied().unwrap_or(site);
             let date = g("local_date");
             let mobile = g("mobile");
             bookings.push(UpcomingBooking {

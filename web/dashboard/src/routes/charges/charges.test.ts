@@ -78,7 +78,11 @@ describe('the rest of the helpers', () => {
 
 	it('is in the menu only when the module is on', () => {
 		expect((menu as (ctx: never) => unknown)({ entities: [] } as never)).toEqual([]);
-		expect((menu as (ctx: never) => unknown)({ entities: [{ type: 'charges_building' }] } as never)).toMatchObject([{ href: '/charges' }]);
+		expect((menu as (ctx: never) => unknown)({ entities: [{ type: 'charges_building' }], currency: 'IRR' } as never)).toMatchObject([{ href: '/charges' }]);
+		// Rent counts in whole rials: not on a site that counts in another currency, nor before it is known.
+		for (const currency of ['EUR', undefined]) {
+			expect((menu as (ctx: never) => unknown)({ entities: [{ type: 'charges_building' }], currency } as never)).toEqual([]);
+		}
 	});
 });
 

@@ -125,7 +125,7 @@ pub fn fa_number(n: i64) -> String {
 
 /// Rials shown as toman: `1500000` → `۱۵۰٬۰۰۰ تومان`.
 pub fn toman(rial: i64) -> String {
-    format!("{} تومان", fa_number(rial / 10))
+    karb_core::money::toman(rial)
 }
 
 /// A stored UTC time as a Jalali day in the site's zone: `۱۶ آذر ۱۴۰۵`.
