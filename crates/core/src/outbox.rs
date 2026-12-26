@@ -155,42 +155,12 @@ pub async fn run_due(
                 }
             };
             let error = result.as_ref().err().map(|e| truncate(&e.to_string()));
-            let q = match outcome {
-                Outcome::Sent(taken) => sqlx::query(
-                    "UPDATE outbox SET status = 'sent', attempts = ?, sent_at = ?,
-                     last_error = NULL, provider = ?, provider_id = ?, delivery = ?
-                     WHERE id = ? AND next_at = ?",
-                )
-                .bind(attempt)
-                .bind(to_db(done))
-                .bind(&taken.provider)
-                .bind(&taken.id)
-                .bind(taken.tracked.then_some(Delivery::Awaiting.as_str())),
-                Outcome::Failed => sqlx::query(
-                    "UPDATE outbox SET status = 'failed', attempts = ?, last_error = ?
-                     WHERE id = ? AND next_at = ?",
-                )
-                .bind(attempt)
-                .bind(error),
-                Outcome::Retry => {
-                    let wait = BACKOFF_SECS[(attempt as usize - 1).min(BACKOFF_SECS.len() - 1)];
-                    sqlx::query(
-                        "UPDATE outbox SET attempts = ?, last_error = ?, next_at = ?
-                         WHERE id = ? AND next_at = ?",
-                    )
-                    .bind(attempt)
-                    .bind(error)
-                    .bind(to_db(done + Duration::seconds(wait)))
-                }
-                Outcome::Hold => sqlx::query(
-                    "UPDATE outbox SET last_error = ?, next_at = ?
-                     WHERE id = ? AND next_at = ?",
-                )
-                .bind(error)
-                .bind(to_db(done + Duration::seconds(AUTH_WAIT_SECS))),
-            };
             let was_sent = matches!(outcome, Outcome::Sent(_));
-            q.bind(&id).bind(&lease).execute(pool).await?;
+            // The provider has the message by now: recording that must not
+            // give up on one failed write (a locked database under a burst, a
+            // backup), or the row stays pending and goes out again once the
+            // lease has passed.
+            record(pool, &outcome, attempt, done, &error, &id, &lease).await?;
             if was_sent {
                 sent += 1;
             }
@@ -200,6 +170,91 @@ pub async fn run_due(
         }
     }
     Ok(sent)
+}
+
+/// How long a result is tried again for: until shortly before the row's lease
+/// ends (`LEASE_SECS`), when another run may take the same message.
+const RECORD_FOR_SECS: u64 = (LEASE_SECS as u64) - 20;
+
+/// Writes what the attempt came to, while this run still holds the lease
+/// (`next_at = lease`), trying again with growing pauses over
+/// [`RECORD_FOR_SECS`] when the write fails; logs loudly if it never goes in.
+async fn record(
+    pool: &SqlitePool,
+    outcome: &Outcome<'_>,
+    attempt: i64,
+    done: DateTime<Utc>,
+    error: &Option<String>,
+    id: &str,
+    lease: &str,
+) -> anyhow::Result<()> {
+    let give_up = tokio::time::Instant::now() + std::time::Duration::from_secs(RECORD_FOR_SECS);
+    let mut pause = std::time::Duration::from_millis(100);
+    loop {
+        match record_once(pool, outcome, attempt, done, error, id, lease).await {
+            Ok(()) => return Ok(()),
+            Err(e) if tokio::time::Instant::now() + pause < give_up => {
+                tracing::warn!(outbox = %id, error = %e, "recording an attempt failed; trying again");
+                tokio::time::sleep(pause).await;
+                pause = (pause * 2).min(std::time::Duration::from_secs(5));
+            }
+            Err(e) => {
+                tracing::error!(
+                    outbox = %id,
+                    error = %e,
+                    "an attempt could not be recorded before its lease ended: a message the provider took may go out again"
+                );
+                return Err(e.into());
+            }
+        }
+    }
+}
+
+async fn record_once(
+    pool: &SqlitePool,
+    outcome: &Outcome<'_>,
+    attempt: i64,
+    done: DateTime<Utc>,
+    error: &Option<String>,
+    id: &str,
+    lease: &str,
+) -> Result<(), sqlx::Error> {
+    let q = match outcome {
+        Outcome::Sent(taken) => sqlx::query(
+            "UPDATE outbox SET status = 'sent', attempts = ?, sent_at = ?,
+             last_error = NULL, provider = ?, provider_id = ?, delivery = ?
+             WHERE id = ? AND next_at = ?",
+        )
+        .bind(attempt)
+        .bind(to_db(done))
+        .bind(&taken.provider)
+        .bind(&taken.id)
+        .bind(taken.tracked.then_some(Delivery::Awaiting.as_str())),
+        Outcome::Failed => sqlx::query(
+            "UPDATE outbox SET status = 'failed', attempts = ?, last_error = ?
+             WHERE id = ? AND next_at = ?",
+        )
+        .bind(attempt)
+        .bind(error),
+        Outcome::Retry => {
+            let wait = BACKOFF_SECS[(attempt as usize - 1).min(BACKOFF_SECS.len() - 1)];
+            sqlx::query(
+                "UPDATE outbox SET attempts = ?, last_error = ?, next_at = ?
+                 WHERE id = ? AND next_at = ?",
+            )
+            .bind(attempt)
+            .bind(error)
+            .bind(to_db(done + Duration::seconds(wait)))
+        }
+        Outcome::Hold => sqlx::query(
+            "UPDATE outbox SET last_error = ?, next_at = ?
+             WHERE id = ? AND next_at = ?",
+        )
+        .bind(error)
+        .bind(to_db(done + Duration::seconds(AUTH_WAIT_SECS))),
+    };
+    q.bind(id).bind(lease).execute(pool).await?;
+    Ok(())
 }
 
 enum Outcome<'a> {
