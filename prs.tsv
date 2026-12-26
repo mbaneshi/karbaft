@@ -1,0 +1,122 @@
+pr	group	label	state	base	head	evidence	title
+1392	active		draft	dev	7ede0d1ef	in the supervisor's NOW.md; do not touch	Booking tables out of the server: the module answers, one file in the server asks (#612)
+1391	active		ready	dev	4e8caf3af	in the supervisor's NOW.md; do not touch	docs(decisions): FD-64 to FD-68, the founder's words of 2026-12-26
+1390	active		ready	dev	cd98fafb5	in the supervisor's NOW.md; do not touch	docs: supervisor mandate 1.0 and a takeover command for a new session
+1389	active		ready	dev	3edd3d65a	in the supervisor's NOW.md; do not touch	docs(ci): what a single pull request leaves out, and the rules with it
+1384	active		ready	dev	c15bbdac4	in the supervisor's NOW.md; do not touch	feat(channels): conversations by SMS and Bale, slice S3 (send and reply by hand)
+1382	in dev	in-dev	draft	feat/dashboard-pt-mechanism	d46525cc8	its head is an ancestor of dev, landed with #1383	feat(dashboard): Portuguese texts, slice 2 (shell, login, account, home, languages, translations)
+1380	docs; proposal		draft	dev	53728f7dc	unique file(s), mergeable; not approved by itself	docs(spec): country profiles and one-command provisioning (foreign lane, Europe first)
+1368	unique, conflicting	recoverable	draft	feat/meta-adapters	a776f0741	1075 of 1890 added lines are not in dev; 1 conflicting files	feat(meta): Instagram long-lived token refresh
+1366	part of another open PR	recoverable	draft	feat/telegram-adapter	06648e3aa	contained in #1368	feat(providers): Instagram messaging and WhatsApp Cloud API adapters
+1358	docs; proposal		draft	dev	5defdf546	unique file(s), mergeable; not approved by itself	docs(spec): foreign provider adapter facts (ifthenpay, Stripe, Telegram, Instagram, WhatsApp, OpenRouter)
+1353	in dev	in-dev	draft	batch/l-cart-to-address	9a142e640	its head is an ancestor of dev, landed with #1374	fix(shop): the buyer's side, from cart to the order's page
+1352	in dev	in-dev	draft	claude/portuguese-s2	3d541ffb2	its head is an ancestor of dev, landed with #1370	Portuguese: phone numbers per country (S5)
+1351	in dev	in-dev	draft	batch/l-cart-to-address	60a0be434	its head is an ancestor of dev, landed with #1374	feat: colleagues, on batch L (owner adds people, each sees only their part)
+1350	in dev	in-dev	draft	feat/brand-setting	72f1a10f3	its head is an ancestor of dev, landed with #1370	A brand's colours in the dashboard
+1349	in dev	in-dev	draft	batch/l-cart-to-address	3d7ef3587	its head is an ancestor of dev, landed with #1374	fix(shop): the owner's side of selling, after a walk by hand
+1347	in dev	in-dev	draft	claude/portuguese-s1	b6e7d9712	its head is an ancestor of dev, landed with #1370	Portuguese dates and Lisbon time; booking pages in the site's language (S2)
+1342	in dev	in-dev	draft	claude/operator-on-dev	60a5115c4	its head is an ancestor of dev, landed with #1343	feat(deploy): care-install keeps the host's karb-ctl whole; the certificate is checked for the site's name
+1340	in dev	in-dev	draft	feat/agent-proposes	8215ce75e	its head is an ancestor of dev, landed with #1369	feat(assistant): an update changes only what was asked
+1336	active		draft	dev	4f0e35646	in the supervisor's NOW.md; do not touch	fix(recipe): check the languages before anything is written
+1335	active		draft	dev	83eb537ea	in the supervisor's NOW.md; do not touch	test(showcases): apply every showcase; script to archive them
+1330	docs; proposal		draft	dev	cf222969b	unique file(s), mergeable; not approved by itself	docs(spec): texts bound to the business profile (one source, hours from the opening hours)
+1321	in dev	in-dev	draft	feat/agent-proposes	9f50059bf	its head is an ancestor of dev, landed with #1369	feat(dashboard): an approval card that says what will change
+1307	in dev	in-dev	draft	batch/h-showcases	c8b118bc6	its head is an ancestor of dev, landed with #1369	feat: modules can be paid features, joined with batch H
+1305	in dev	in-dev	draft	batch/h-showcases	2984e7388	its head is an ancestor of dev, landed with #1343	feat(server): a maintenance mode that closes a site while it is upgraded
+1301	superseded	superseded	draft	dev	5b88171c4	dev has the facts "line" look in a later form, e5f31f02	feat(blocks): facts gets a one-line look, line (no kernel line, no script)
+1300	in dev	in-dev	draft	batch/h-showcases	5094fcc7c	its head is an ancestor of dev, landed with #1339	fix(deploy): rollout-backup asks that every site has its nightly backup on
+1297	in dev	in-dev	draft	batch/h-showcases	97f4f38c2	its head is an ancestor of dev, landed with #1343	feat(work): a task list for a business, with two rules (#807)
+1296	unique, conflicting	recoverable	draft	claude/tender-tesla-k25k7k-notices	f16e65e15	924 of 1788 added lines are not in dev; 2 conflicting files	api: a screen for notice addresses (#459)
+1295	in dev	in-dev	draft	feat/assistant-record-form	699a6f43b	its head is an ancestor of dev, landed with #1339	feat(dashboard): earlier conversations on the assistant screen
+1294	in dev	in-dev	draft	feat/ui-steps	8b4c418ac	its head is an ancestor of dev, landed with #1339	feat(blocks): the stage's chips swipe on a phone and it opens in one order at load (no kernel line, no script)
+1293	unique, conflicting	recoverable	draft	feat/content-writer	9a2dbb542	2527 of 75165 added lines are not in dev; 5 conflicting files	feat(content): ask for a draft, read its brief, file it as a post (#389)
+1226	in dev	in-dev	draft	feat/ui-stage-stripes	76094c7d2	its head is an ancestor of dev, landed with #1339	feat(blocks): steps, numbered steps lit by the scroll (no kernel line, no script)
+1177	unique, conflicting	recoverable	draft	claude/home-sync	bbcdb62b3	852 of 1302 added lines are not in dev; 2 conflicting files	feat(deploy): a new empty site can be built from its home repository
+1175	in dev	in-dev	draft	batch/h-showcases	610ff2b07	its head is an ancestor of dev, landed with #1343	feat(deploy): one upgrade sequence for a site (part 1)
+1104	in dev	in-dev	draft	feat/ui-stage-choose	6112f9b39	its head is an ancestor of dev, landed with #1339	feat(blocks): the stage stands on stripes in the site's tones (no kernel line, no script)
+1086	in dev	in-dev	draft	batch/h-showcases	fc2396d87	its head is an ancestor of dev, landed with #1343	feat: three reminders that bring the owner a decision (#628)
+1085	in dev	in-dev	draft	feat/ui-motion-order	793eac482	its head is an ancestor of dev, landed with #1339	feat(blocks): the stage lets the visitor choose the frame in front, by chips (no kernel line, no script)
+1084	in dev	in-dev	draft	feat/assistant-record-proposals	a3d5e1177	its head is an ancestor of dev, landed with #1339	feat(dashboard): correct a proposed record under its reply and save it
+1083	active		draft	feat/read-documents	428f55083	in the supervisor's NOW.md; do not touch	feat(docs): the document reader shuts itself in before it reads
+1082	unique, conflicting	recoverable	draft	dev	5b575435b	76 of 97 added lines are not in dev; 6 conflicting files	docs(charges): a one-page guide to the first month, in the dashboard's help
+1080	in dev	in-dev	draft	feat/assistant-proposal-in-place	4e037c9e5	its head is an ancestor of dev, landed with #1339	feat(dashboard): approve a proposed record under the reply that filed it
+1068	part of another open PR	recoverable	draft	claude/tender-tesla-k25k7k-partial	243149c88	contained in #1296	api: signed notices when a request arrives (#459)
+1034	in dev	in-dev	draft	batch/h-showcases	312dd0de3	its head is an ancestor of dev, landed with #1343	feat(deploy): each site's definition can be kept in its own private repository
+1031	in dev	in-dev	draft	feat/assistant-message-line	5430234b0	its head is an ancestor of dev, landed with #1339	feat(dashboard): a proposed change stands under the reply that made it
+1030	in dev	in-dev	draft	batch/h-showcases	77611579f	its head is an ancestor of dev, landed with #1339	feat(dashboard): the assistant's message line stays usable and loses nothing
+1024	active		draft	dev	7bc11be98	in the supervisor's NOW.md; do not touch	test(scripts): a data folder made by the released program, for rehearsing an upgrade
+1023	in dev	in-dev	draft	claude/tender-tesla-k25k7k-api	3ebcd8f6c	its head is an ancestor of dev, landed with #1339	api: an update sends only the fields it changes (#459)
+1022	in dev	in-dev	draft	feat/ui-stage	e13e4e3af	its head is an ancestor of dev, landed with #1339	feat(blocks): the slider, a variant of the rail with dots and a peek setting (no kernel line)
+1020	docs; proposal		draft	dev	533c7515e	unique file(s), mergeable; not approved by itself	docs(spec): a home on GitHub, what maps to what and how a home signs in
+1019	in dev	in-dev	draft	batch/h-showcases	3a7e633a8	its head is an ancestor of dev, landed with #1339	api: call the site by code with an access key (#459)
+1016	in dev	in-dev	draft	feat/read-documents	521a78b10	its head is an ancestor of dev, landed with #1343	feat(assistant): attach a document to a question in the dashboard chat
+1015	in dev	in-dev	draft	claude/frame-on-dev	0a9907afd	its head is an ancestor of dev, landed with #1339	feat(blocks): the stage, device frames stood as a fan (no kernel line)
+1013	unique, conflicting	recoverable	draft	dev	a7cea1584	420 of 1081 added lines are not in dev; 8 conflicting files	feat(blocks): a badge element (kernel part on hold)
+1009	unique, conflicting	recoverable	draft	dev	288b0449d	977 of 1589 added lines are not in dev; 4 conflicting files	feat(core): payment for a module's own record
+1008	unique, conflicting	recoverable	draft	dev	214c08bcf	603 of 1303 added lines are not in dev; 11 conflicting files	feat(ui): letters filled with a site's blend, and a block of colour swatches (kernel)
+1007	unique, conflicting	recoverable	draft	dev	4be3c01d0	389 of 788 added lines are not in dev; 3 conflicting files	feat(site): a box takes a shadow; hover gains grow, underline and bar (#670)
+1006	unique, conflicting	recoverable	draft	dev	3da1bb7ae	263 of 420 added lines are not in dev; 6 conflicting files	fix(crm): a stopped outreach message is not logged as a failed send
+1003	active; waits for founder	needs-founder	ready	dev	9267f1267	NOW.md: waits for the founder	batch (kernel): one sign-in queue, a new setup link, light pictures kept, reminders asked again before sending
+1002	docs; proposal		draft	dev	1d2a60de3	unique file(s), mergeable; not approved by itself	docs(spec): payment for a module's own record
+1001	unique, conflicting	recoverable	draft	dev	52caa8a7e	243 of 384 added lines are not in dev; 8 conflicting files	fix(dashboard): a page of stopped messages does not speak of failed sends
+989	part of another open PR	recoverable	draft	dev	01f3eb1a1	contained in #1293	feat(content): the content writer's instructions, answer shape and test cases, off by default (#389)
+987	unique, conflicting	recoverable	draft	dev	4aeefb50d	251 of 401 added lines are not in dev; 6 conflicting files	feat(core): refuse a module that declares two delivery checks
+986	unique, conflicting	recoverable	draft	dev	ce340b4d9	423 of 746 added lines are not in dev; 3 conflicting files	A grouped footer: address, hours, link groups and social links, off by default
+984	unique, conflicting	recoverable	draft	dev	9dd3bea16	332 of 545 added lines are not in dev; 9 conflicting files	feat(appointments): remove the rows of long past reminders
+978	part of another open PR		draft	dev	00da41582	contained in #1003, which waits for the founder	feat(appointments): a reminder is checked right before it is sent
+976	superseded	superseded	draft	dev	5cfccbb20	its own text: succeeded by #979, merged as 5347c773	The header can stay in view while scrolling, off by default
+972	part of another open PR		draft	dev	6cd72d32a	contained in #1003, which waits for the founder	feat(core): a module can check its queued message right before delivery
+961	in dev	in-dev	draft	feat/studio-carousel	51a51cad1	its head is an ancestor of dev, landed with #1011	feat(studio): the first page template, tip
+959	superseded	superseded	draft	dev	bc536a767	its own text: succeeded by #976, which #979 (merged) succeeded	The header can stay in view while scrolling, off by default
+956	part of another open PR		draft	dev	fdf70b37f	contained in #1003, which waits for the founder	fix(media): serve a lossy WebP as uploaded instead of re-encoding it without loss
+950	unique, conflicting	recoverable	draft	dev	fdbf6ae06	510 of 977 added lines are not in dev; 10 conflicting files	feat(ui): a connector joins a stack's or a grid's blocks (#670)
+947	in dev	in-dev	draft	feat/feature-gate	2c7ab2d1d	its head is an ancestor of dev, landed with #1369	feat(dashboard): a locked feature shows what it does and how to open it
+943	in dev	in-dev	draft	feat/shop-cart-order	bf5aec359	its head is an ancestor of dev, landed with #1343	feat(shop): the owner's order screens
+933	part of another open PR		draft	dev	01631fbc5	contained in #1003, which waits for the founder	fix(auth): run at most two password checks at a time
+926	part of another open PR	recoverable	draft	feat/ui-node-steps	a925689b0	contained in #1008	feat(ui): letters filled with a site's blend, a heading's text_fill
+924	unique, conflicting	recoverable	draft	dev	84dbd97c8	135 of 173 added lines are not in dev; 4 conflicting files	feat(blog): date and summary in the list, date and way back on a post (#449)
+920	part of another open PR	recoverable	draft	feat/ui-node-steps	85b306a14	contained in #1008	feat(blocks): the palettes block, swatches that repaint the page for this visit
+917	unique, conflicting	recoverable	draft	dev	bba1d1150	sample pages for five trades; a third of the text is in dev in other places	content(packs): sample home pages for five trades
+912	docs; proposal		ready	dev	67af6233e	unique file(s), mergeable; not approved by itself	docs(ui): six shape notes (connector built, pack picker, swatches, hero limits, live demos, horizontal rows)
+902	docs; proposal		draft	dev	961ead63a	unique file(s), mergeable; not approved by itself	docs: design for the channel hub on the foreign host (#803)
+900	superseded	superseded	draft	dev	75c9cb461	dev has the same screen in a later form, 47e23b6e (merged with #868)	Sales desk folds: six columns on a wide screen, a card per deal on a phone
+899	in dev	in-dev	draft	feat/moving-drawings	71b5259c3	its head is an ancestor of dev, landed with #949	feat(theme): drawings for surveyor, law office, beauty salon and mobile shop
+897	part of another open PR	recoverable	draft	dev	77b348bc2	contained in #950	feat(ui): motion 5-1, a sequence over a container's blocks (the opening sequence first)
+895	in dev	in-dev	draft	dev	c6fde913e	same change landed as commit c50fc349; merging gives no difference	feat(core): the reply-view tools are public, so the engine can offer them (#834)
+894	in dev	in-dev	draft	feat/834-run-kind-seam	be2def8a2	all 151 added lines are in dev; 0 patches left by git cherry	feat(engine): the chat assistant as a run of the engine, behind a switch that is off (#834)
+893	unique, conflicting	recoverable	draft	feat/personal-channels	17728961f	1610 of 2953 added lines are not in dev; 2 conflicting files	feat(server): announce a message on the owner's own channels in his Telegram chat (#803)
+892	part of another open PR	recoverable	draft	claude/home-export	e2c67b30f	contained in #1177	feat(server): karb pack apply reads a site export (K1 task 2, #808)
+885	in dev	in-dev	draft	dev	74493cb47	0 patches left by git cherry; the 6 lines not found are later edits	feat(engine): a seam for kinds of run, and storage for chat runs (#834)
+883	unique, conflicting	recoverable	draft	dev	f152254b3	105 of 2980 added lines are not in dev; 1 conflicting files	Sales desk: the stage filter is the kit's toggle group
+881	part of another open PR	recoverable	draft	feat/inbound-config	98fec5929	contained in #893 (850 also in #1366, #1368)	feat(providers): Instagram and WhatsApp (GOWA) for the owner's own accounts (#803)
+876	unique, conflicting	recoverable	draft	feat/ui-node-steps	7bc917695	133 of 218 added lines are not in dev; 6 conflicting files	feat(site): a site may pin its colour mode, theme.mode (#670)
+855	active		draft	feat/inbound-intake-core	01acecba0	in the supervisor's NOW.md; do not touch	feat(core): messenger v2, core part (slice F3)
+854	part of another open PR	recoverable	draft	feat/inbound-intake-work	021f4266f	contained in #893 (850 also in #1366, #1368)	feat(core): the site lane and [[inbound]] configuration, wired at boot
+851	active; waits for founder	needs-founder	ready	dev	5d309cc28	NOW.md: waits for the founder	docs(decisions): FD-61 and FD-62, as other sessions reported them (for the founder to read first)
+850	part of another open PR	recoverable	draft	feat/inbound-intake-core	d9b57a9bb	contained in #893 (850 also in #1366, #1368)	feat(providers): Telegram adapter for the foreign lane (slice T1)
+848	in dev	in-dev	draft	feat/inbound-intake-route	6cc89b00e	its head is an ancestor of dev, landed with #1376	feat(server): process inbound events and show failures (slice F2c)
+846	docs; proposal		draft	dev	7e69a63c0	unique file(s), mergeable; not approved by itself	docs(specs): the shape of the accounts lane: visitors, staff, organisation
+845	in dev	in-dev	draft	feat/inbound-intake-core	3b82ee852	its head is an ancestor of dev, landed with #1376	feat(server): the inbound event route (slice F2b)
+844	docs; measurement record	historical	draft	dev	a5530a7d1	UI sketches rebuilt as data, measured on v0.18.21	docs(research): five more landing sketches rebuilt as data; the score for all seven is 12 of 61
+842	docs; proposal		ready	dev	37107b22a	unique file(s), mergeable; not approved by itself	docs(plans): automation, a flow as data run by the engine: the shape, slice by slice
+841	docs; proposal		ready	dev	935d2fca6	unique file(s), mergeable; not approved by itself	docs(spec): the content engine design, back on dev and rewritten on the seven primitives (#802, #361)
+840	docs; proposal		ready	dev	5d80f0c8b	unique file(s), mergeable; not approved by itself	docs(specs): the shapes of layout reach and motion, packages 4 and 5 (#670)
+830	docs; measurement record	historical	draft	dev	04ef738f0	UI sketches rebuilt as data, measured on v0.18.21	docs(research): two landing sketches rebuilt as data, and the list of what could not be expressed
+829	docs; partly built since		ready	dev	165ca75f5	says nothing is built; #946 and #1369 (merged) built entitlements; text needs a correction before merge	docs(spec): the feature gate, every feature behind an entitlement
+828	active; waits for founder	needs-founder	draft	dev	e8793d484	NOW.md: waits for the founder	feat(core): the envelope spine, shipped dark (#575)
+819	docs; built another way	superseded	draft	dev	efa8cda9e	the site export was built as #823 (merged); plan kept as reasoning	docs(plans): cell slice C1, the genome export
+816	docs; waits for founder	needs-founder	draft	dev	db1c9ef6b	four overlapping Cell designs; #816 says it merges the others; see KNOWLEDGE_MAP	docs(spec): the cell, one digital home for every entity; three proposed decision records; plans for K1 and K3 (#807)
+815	docs; waits for founder	needs-founder	ready	dev	b517e2c78	four overlapping Cell designs; #816 says it merges the others; see KNOWLEDGE_MAP	docs(spec): target architecture: one cell per entity, four shells on one contract
+814	docs; waits for founder	needs-founder	ready	dev	814555194	four overlapping Cell designs; #816 says it merges the others; see KNOWLEDGE_MAP	docs(spec): the cell, one architecture for any person, business, organisation or public body
+813	docs; waits for founder	needs-founder	draft	dev	6f96744e9	four overlapping Cell designs; #816 says it merges the others; see KNOWLEDGE_MAP	docs(spec): one engine for any entity: the home, the work graph, the agent and the edges
+812	docs; plan was carried out	historical	draft	dev	1df247a9c	the contract crate was built as #820 and #821 (merged)	docs(plans): the shared contract crate, one set of API types for every client and device (#589)
+801	unique, conflicting	recoverable	draft	dev	f3e97e108	310 of 549 added lines are not in dev; 15 conflicting files	feat(fleet): send the owner's setup link again from the demo page (#355, R3 and R4)
+797	part of another open PR		draft	dev	0c04e0829	contained in #1003, which waits for the founder	feat(auth): reissue an owner's unused setup link, with karb user setup-link (#355, R1)
+794	docs; proposal		draft	dev	cadf3460d	unique file(s), mergeable; not approved by itself	docs(plans): stage 12, export, import and erase across everything derived (#323, package H12)
+793	docs; proposal		draft	dev	2b70f0fd0	unique file(s), mergeable; not approved by itself	docs(plans): stage 9, senses on the AI gate: documents and pictures, voice, search by meaning (#359, package H9)
+791	docs; proposal		draft	dev	5805e5892	unique file(s), mergeable; not approved by itself	docs(plans): stage 8, the envelope's first phases: the spine amended, then files (#575, package H8)
+789	docs; proposal		draft	dev	c3883e05c	unique file(s), mergeable; not approved by itself	docs(plans): bounded autonomy, a standing grant on one workflow (#599, package K)
+786	docs; proposal		draft	dev	b5e65cb4f	unique file(s), mergeable; not approved by itself	docs(plans): stage 11, memory and goals (#628, package H11)
+785	docs; proposal		draft	dev	35f917e26	unique file(s), mergeable; not approved by itself	docs(plans): stage 10, skills as data and prompt packs (#628, package H10)
+774	docs; proposal		draft	dev	07c5f95e5	unique file(s), mergeable; not approved by itself	docs: enquiries module for foreign-lane sites (slice S2)
+561	uncertain		ready	dev	8d29aa6f8	agent tooling from 12-19; .claude has moved since; decide with the supervisor	chore(agents): agent guard hook, check-web/check-rust split, Svelte MCP, agent system design
