@@ -24,6 +24,11 @@ export const CHANNELS = bilingual(
 		pick: 'یک گفتگو را باز کنید.',
 		unread: (n: number) => `${n.toLocaleString('fa-IR')} نخوانده`,
 		unknownContact: 'مخاطب نامشخص',
+		unnamedContact: 'مخاطب بی‌نام',
+		contactRemoved: 'مخاطب این گفتگو از فهرست مشتریان حذف شده است.',
+		received: 'پیام دریافتی',
+		baleLater: 'پس از راه‌اندازی دریافت پیام بله',
+		count: (n: number, max: number) => `${n.toLocaleString('fa-IR')} از ${max.toLocaleString('fa-IR')} نویسه`,
 		message: 'پیام',
 		send: 'ارسال',
 		sending: 'در حال ارسال…',
@@ -54,7 +59,9 @@ export const CHANNELS = bilingual(
 			no_offers_consent: 'این مخاطب برای پیام تبلیغاتی رضایت نداده است.',
 			no_contact: 'این مخاطب دیگر وجود ندارد.',
 			optout_missing: 'جمله لغو عضویت در تنظیمات پیامک نیست.',
-			crm_unavailable: 'بخش مشتریان در دسترس نیست.'
+			crm_unavailable: 'بخش مشتریان در دسترس نیست.',
+			contact_gone: 'این مخاطب دیگر وجود ندارد.',
+			limits_unavailable: 'سقف ارسال امروز خوانده نشد؛ کمی بعد دوباره بفرستید.'
 		} as Record<string, string>
 	},
 	EN_CHANNELS

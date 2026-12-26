@@ -1,7 +1,7 @@
 //! Reading: the list of threads, one thread with its messages, and marking a
 //! thread read. An outbound message shows its real stage, read from the
 //! kernel's outbox (`sdk::outbox::progress`); nothing here shows an address
-//! in full in the list, and only `channels.thread` returns bodies.
+//! in full, and only `channels.thread` returns bodies.
 
 use crate::guard;
 use crate::records::Thread;
@@ -227,7 +227,9 @@ pub struct MessageItem {
 pub struct ThreadDetail {
     pub id: String,
     pub channel: String,
-    pub address: String,
+    /// The address masked as in the list; the full number or chat id is
+    /// never sent to the screen.
+    pub address_masked: String,
     pub state: String,
     pub unread: u32,
     pub last_in_at: Option<String>,
@@ -331,7 +333,7 @@ impl Command for ThreadView {
             thread: ThreadDetail {
                 id: i.thread_id,
                 channel: t.channel,
-                address: t.address,
+                address_masked: mask(&t.address),
                 state: t.state,
                 unread: t.unread,
                 last_in_at: t.last_in_at,

@@ -20,6 +20,11 @@ export const CHANNELS = {
 	pick: 'Open a conversation.',
 	unread: (n: number) => `${n} unread`,
 	unknownContact: 'Unknown contact',
+	unnamedContact: 'Unnamed contact',
+	contactRemoved: 'The contact of this conversation was removed from your customers.',
+	received: 'Message received',
+	baleLater: 'After Bale message receiving is set up',
+	count: (n: number, max: number) => `${n} of ${max} characters`,
 	message: 'Message',
 	send: 'Send',
 	sending: 'Sending…',
@@ -50,7 +55,9 @@ export const CHANNELS = {
 		no_offers_consent: 'This contact did not agree to marketing messages.',
 		no_contact: 'This contact no longer exists.',
 		optout_missing: 'The opt-out line is missing from the SMS settings.',
-		crm_unavailable: 'The customers part is not available.'
+		crm_unavailable: 'The customers part is not available.',
+		contact_gone: 'This contact no longer exists.',
+		limits_unavailable: 'Today\'s sending limit could not be read; try again shortly.'
 	} as Record<string, string>
 };
 export const CHANNELS_REFUSALS = CHANNELS.refusals;

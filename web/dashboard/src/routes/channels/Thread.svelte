@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { base } from '$app/paths';
 	import { Button, ErrorPanel, Link, Skeleton } from '$lib/components';
-	import { channelsMarkRead, channelsReply, channelsThread, type ThreadView } from '$lib/api/channels';
+	import { MAX_BODY_CHARS, channelsMarkRead, channelsReply, channelsThread, type ThreadView } from '$lib/api/channels';
 	import { jalali } from '$lib/jalali';
 	import { CHANNELS } from '$lib/messages/channels';
 	import { message, outcome, refusalLine, tick } from './logic';
@@ -67,11 +67,12 @@
 	<header>
 		<strong>
 			{#if view.contact}
-				<Link href={`${base}/e/crm_contact/${view.contact.id}`}>{view.contact.name}</Link>
+				<Link href={`${base}/e/crm_contact/${view.contact.id}`}>{view.contact.name ?? CHANNELS.unnamedContact}</Link>
 			{:else}
 				{CHANNELS.unknownContact}
 			{/if}
 		</strong>
+		{#if !view.contact}<small>{CHANNELS.contactRemoved}</small>{/if}
 		<small>{CHANNELS.channels[view.thread.channel] ?? view.thread.channel} · <bdi dir="ltr">{view.thread.address_masked}</bdi></small>
 	</header>
 	{#if view.messages.length === 0}
@@ -96,7 +97,8 @@
 	{/if}
 	<form onsubmit={send}>
 		<label for="channels-body">{CHANNELS.message}</label>
-		<textarea id="channels-body" class="kit-input" rows="2" dir="auto" bind:value={body}></textarea>
+		<textarea id="channels-body" class="kit-input" rows="2" dir="auto" maxlength={MAX_BODY_CHARS} aria-describedby="channels-body-count" bind:value={body}></textarea>
+		<small id="channels-body-count" aria-live="polite">{CHANNELS.count(body.length, MAX_BODY_CHARS)}</small>
 		{#if note}<p role="status">{note}</p>{/if}
 		<Button type="submit" variant="primary" disabled={busy || !body.trim()}>{busy ? CHANNELS.sending : CHANNELS.send}</Button>
 	</form>

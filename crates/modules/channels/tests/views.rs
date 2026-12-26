@@ -180,6 +180,20 @@ async fn threads_list_masks_the_address() {
 }
 
 #[tokio::test]
+async fn thread_view_masks_the_address() {
+    let s = site().await;
+    let c = contact(&s, PHONE).await;
+    let out = send(&s, &c, "sms", "سلام").await;
+    let t = thread(&s, out["thread_id"].as_str().unwrap()).await;
+    let raw = t.to_string();
+    assert!(!raw.contains("9121234567"), "{raw}");
+    assert_eq!(t["thread"]["address_masked"], "+989…67", "{t}");
+    assert!(t["thread"].get("address").is_none(), "{t}");
+    assert_eq!(t["contact"]["id"], c.as_str());
+    assert_eq!(t["contact"]["name"], "مخاطب نمونه");
+}
+
+#[tokio::test]
 async fn a_role_without_channels_read_is_refused() {
     let s = site().await;
     let c = contact(&s, PHONE).await;

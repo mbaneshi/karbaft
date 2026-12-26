@@ -1,14 +1,14 @@
 <script lang="ts">
 	import { Button, Dialog, EmptyState, ErrorPanel, PageHeader, Select, Skeleton, Tabs, TextField } from '$lib/components';
 	import Badge from '$lib/components/Badge.svelte';
-	import { channelsSend, channelsThread, channelsThreads, type Channel, type Purpose, type ThreadItem, type ThreadMessage } from '$lib/api/channels';
+	import { MAX_BODY_CHARS, channelsSend, channelsThread, channelsThreads, type Channel, type Purpose, type ThreadItem, type ThreadMessage } from '$lib/api/channels';
 	import { listEntities } from '$lib/api/entities';
 	import { siteOverview, type SiteOverview } from '$lib/api/overview';
 	import { jalali } from '$lib/jalali';
 	import { CHANNELS } from '$lib/messages/channels';
 	import type { EntityRow } from '$lib/types';
 	import Thread from './Thread.svelte';
-	import { mask, message, outcome, tick } from './logic';
+	import { mask, message, outcome, previewLine, tick } from './logic';
 
 	/** Conversations: the list, one thread open, and the box to start a new one. */
 	let threads = $state<ThreadItem[] | null>(null);
@@ -28,6 +28,12 @@
 	let note = $state('');
 	let stageFilter = $state('');
 	let log = $state<(ThreadMessage & { who: string })[] | null>(null);
+
+	/** Bale waits for S5: a bot may only answer a chat the person started, and nothing is received yet. */
+	const channelOptions = [
+		{ value: 'sms', label: CHANNELS.channels.sms },
+		{ value: 'bale', label: `${CHANNELS.channels.bale} (${CHANNELS.baleLater})`, disabled: true }
+	];
 
 	const tabs = [
 		{ value: 'threads', label: CHANNELS.threadsTab },
@@ -54,7 +60,11 @@
 		try {
 			const all = await Promise.all(threads.slice(0, 20).map((t) => channelsThread(t.id)));
 			log = all
-				.flatMap((v) => v.messages.filter((m) => m.direction === 'out').map((m) => ({ ...m, who: v.contact?.name ?? v.thread.address_masked })))
+				.flatMap((v) =>
+					v.messages
+						.filter((m) => m.direction === 'out')
+						.map((m) => ({ ...m, who: v.contact ? (v.contact.name ?? CHANNELS.unnamedContact) : v.thread.address_masked }))
+				)
 				.sort((a, b) => b.at.localeCompare(a.at));
 		} catch (e) {
 			failure = message(e);
@@ -89,9 +99,11 @@
 				starting = false;
 				body = '';
 				chosen = '';
-				await load();
-				if (r.thread_id) open = r.thread_id;
 			}
+			// A refused first send can still have made the thread (its message
+			// carries the code): the list shows it either way.
+			await load();
+			if (!r.refused && r.thread_id) open = r.thread_id;
 		} catch (e) {
 			note = message(e);
 		} finally {
@@ -149,7 +161,7 @@
 								<button type="button" class:current={open === t.id} onclick={() => (open = t.id)}>
 									<strong>{t.contact_name ?? CHANNELS.unknownContact}</strong>
 									<small>{CHANNELS.channels[t.channel] ?? t.channel} · {jalali(t.last_at ?? undefined)}</small>
-									{#if t.last_preview_masked}<small dir="auto">{t.last_preview_masked}</small>{/if}
+									{#if t.last_preview_masked}<small>{previewLine(t.last_preview_masked)}</small>{/if}
 									{#if t.unread > 0}<Badge tone="info">{CHANNELS.unread(t.unread)}</Badge>{/if}
 								</button>
 							</li>
@@ -185,10 +197,11 @@
 			{/each}
 		</ul>
 	{/if}
-	<Select id="channels-channel" label={CHANNELS.channel} bind:value={channel as string} options={Object.entries(CHANNELS.channels).map(([value, label]) => ({ value, label }))} />
+	<Select id="channels-channel" label={CHANNELS.channel} hint={`${CHANNELS.channels.bale}: ${CHANNELS.baleLater}`} bind:value={channel as string} options={channelOptions} />
 	<Select id="channels-purpose" label={CHANNELS.purpose} bind:value={purpose as string} options={Object.entries(CHANNELS.purposes).map(([value, label]) => ({ value, label }))} />
 	<label for="channels-first">{CHANNELS.message}</label>
-	<textarea id="channels-first" class="kit-input" rows="3" dir="auto" bind:value={body}></textarea>
+	<textarea id="channels-first" class="kit-input" rows="3" dir="auto" maxlength={MAX_BODY_CHARS} aria-describedby="channels-first-count" bind:value={body}></textarea>
+	<small id="channels-first-count" aria-live="polite">{CHANNELS.count(body.length, MAX_BODY_CHARS)}</small>
 	{#if note}<p role="alert">{note}</p>{/if}
 	{#snippet actions()}
 		<Button onclick={() => (starting = false)}>{CHANNELS.cancel}</Button>

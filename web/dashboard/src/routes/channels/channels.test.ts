@@ -21,13 +21,19 @@ import Thread from './Thread.svelte';
 
 const ctx = (types: string[]) => ({ entities: types.map((type) => ({ type }) as EntityInfo), groups: [] as Group[], perms: ['*:*'], controlRoom: false });
 
+/** `channels.thread`'s answer, shaped exactly as the Rust `ThreadOutput`. */
 function view(): api.ThreadView {
-	const thread = { id: 't1', channel: 'sms', contact_id: 'c1', contact_name: 'سارا', address_masked: '…567', state: 'open', unread: 0, last_at: '2026-12-25T10:00:00Z', last_preview_masked: null } as api.ThreadItem;
+	const thread: api.ThreadDetail = { id: 't1', channel: 'sms', address_masked: '+989…67', state: 'open', unread: 0, last_in_at: null, last_out_at: '2026-12-25T10:00:00.000Z' };
 	return {
 		thread,
 		contact: { id: 'c1', name: 'سارا' },
 		messages: [{ id: 'm1', direction: 'out', origin: 'human', body: 'سلام', at: '2026-12-25T10:00:00Z', stage: 'delivered', why: null, refused: null }]
 	};
+}
+
+/** One row of `channels.threads`, shaped exactly as the Rust `ThreadItem`. */
+function item(id: string, name: string | null, preview: string | null = null): api.ThreadItem {
+	return { id, channel: 'sms', contact_id: `c-${id}`, contact_name: name, address_masked: '+989…67', state: 'open', unread: 0, last_at: '2026-12-25T10:00:00.000Z', last_preview_masked: preview };
 }
 
 beforeEach(() => vi.resetAllMocks());
@@ -110,7 +116,7 @@ describe('channels screen', () => {
 		const other = view();
 		other.thread.id = 't2';
 		other.contact = { id: 'c2', name: 'علی' };
-		vi.mocked(api.channelsThreads).mockResolvedValue({ items: [view().thread, other.thread].map((t, i) => ({ ...t, contact_name: i ? 'علی' : 'سارا' })) });
+		vi.mocked(api.channelsThreads).mockResolvedValue({ items: [item('t1', 'سارا'), item('t2', 'علی')] });
 		vi.mocked(siteOverview).mockResolvedValue({ services: { sms: { configured: true, providers: [] }, bale: { own_bot: false, linked: false } } } as never);
 		vi.mocked(api.channelsThread).mockImplementation(async (id) => (id === 't2' ? other : view()));
 		vi.mocked(api.channelsReply).mockResolvedValue({ thread_id: 't2', message_id: 'm', outbox_id: 'o', refused: null });
@@ -124,5 +130,65 @@ describe('channels screen', () => {
 		await fireEvent.input(box, { target: { value: 'برای علی' } });
 		await fireEvent.click(screen.getByRole('button', { name: CHANNELS.send }));
 		expect(api.channelsReply).toHaveBeenCalledWith('t2', 'برای علی');
+	});
+
+	it('the list never shows a raw code', async () => {
+		const codes = ['quiet_hours', 'needs_started_chat', 'limits_unavailable', 'received', 'delivered', 'unknown', 'weird_new_code'];
+		vi.mocked(api.channelsThreads).mockResolvedValue({ items: codes.map((c, i) => item(`t${i}`, `نام${i}`, c)) });
+		vi.mocked(siteOverview).mockResolvedValue(null as never);
+		render(Page);
+		await screen.findByText(CHANNELS.refusals.quiet_hours);
+		expect(screen.getByText(CHANNELS.received)).toBeInTheDocument();
+		expect(screen.getByText(CHANNELS.stages.delivered)).toBeInTheDocument();
+		expect(screen.getByText(CHANNELS.refusals.limits_unavailable)).toBeInTheDocument();
+		const text = document.body.textContent ?? '';
+		for (const c of codes) expect(text).not.toContain(c);
+	});
+
+	it('every refusal code the server can return has its own line', () => {
+		const codes = [
+			'crm_unavailable', 'no_contact', 'contact_gone', 'needs_mobile', 'needs_bale_id', 'no_offers_consent', 'needs_started_chat',
+			'do_not_contact', 'optout_missing', 'body_too_long', 'quiet_hours', 'cap_daily', 'limits_unavailable'
+		];
+		for (const c of codes) expect(refusalLine(c), c).not.toBe(CHANNELS.generic);
+	});
+
+	it('a gone contact shows the removed line, a nameless one a label', async () => {
+		const gone = view();
+		gone.contact = null;
+		vi.mocked(api.channelsThread).mockResolvedValue(gone);
+		const { unmount } = render(Thread, { threadId: 't1' });
+		expect(await screen.findByText(CHANNELS.contactRemoved)).toBeInTheDocument();
+		unmount();
+		const nameless = view();
+		nameless.contact = { id: 'c1', name: null };
+		vi.mocked(api.channelsThread).mockResolvedValue(nameless);
+		render(Thread, { threadId: 't1' });
+		expect(await screen.findByText(CHANNELS.unnamedContact, { selector: 'a' })).toBeInTheDocument();
+	});
+
+	it('the reply box is capped at 400 characters with a live count', async () => {
+		vi.mocked(api.channelsThread).mockResolvedValue(view());
+		render(Thread, { threadId: 't1' });
+		const box = (await screen.findByLabelText(CHANNELS.message)) as HTMLTextAreaElement;
+		expect(box.maxLength).toBe(api.MAX_BODY_CHARS);
+		await fireEvent.input(box, { target: { value: 'سلام' } });
+		expect(screen.getByText(CHANNELS.count(4, api.MAX_BODY_CHARS))).toBeInTheDocument();
+	});
+
+	it('a refused first send still reloads the list', async () => {
+		vi.mocked(api.channelsThreads).mockResolvedValue({ items: [] });
+		vi.mocked(siteOverview).mockResolvedValue(null as never);
+		const { listEntities } = await import('$lib/api/entities');
+		vi.mocked(listEntities).mockResolvedValue({ items: [{ id: 'c1', data: { name: 'سارا', phone: '09121234567' } }] } as never);
+		vi.mocked(api.channelsSend).mockResolvedValue({ thread_id: 't1', message_id: 'm1', outbox_id: null, refused: 'quiet_hours' });
+		render(Page);
+		await fireEvent.click(await screen.findByRole('button', { name: CHANNELS.newConversation }));
+		await fireEvent.click(await screen.findByRole('button', { name: /سارا/ }));
+		await fireEvent.input(screen.getByLabelText(CHANNELS.message), { target: { value: 'سلام' } });
+		const calls = vi.mocked(api.channelsThreads).mock.calls.length;
+		await fireEvent.click(screen.getByRole('button', { name: CHANNELS.start }));
+		await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent(CHANNELS.refusals.quiet_hours));
+		expect(vi.mocked(api.channelsThreads).mock.calls.length).toBeGreaterThan(calls);
 	});
 });

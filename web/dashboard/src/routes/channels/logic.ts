@@ -30,6 +30,17 @@ export function tick(stage: string | null): { mark: string; tone: Tone } {
 /** One Persian line for a refusal code; an unknown code gets the generic line, never the raw code. */
 export const refusalLine = (code: string | null | undefined): string => (code && Object.hasOwn(CHANNELS.refusals, code) ? CHANNELS.refusals[code] : CHANNELS.generic);
 
+/**
+ * A thread's last message in the list, in words: a stage, «received», or a
+ * refusal line. Never the raw code.
+ */
+export const previewLine = (code: string | null | undefined): string => {
+	if (!code) return '';
+	if (code === 'received') return CHANNELS.received;
+	if (Object.hasOwn(CHANNELS.stages, code)) return CHANNELS.stages[code];
+	return refusalLine(code);
+};
+
 /** The line to show after a send or a reply: empty when it went through. */
 export const outcome = (r: SendResult): string => (r.refused ? refusalLine(r.refused) : '');
 
