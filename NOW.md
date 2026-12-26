@@ -1,6 +1,6 @@
 # Now
 
-**Updated: 2026-12-26 23:19 Tehran** by session 5, the supervisor. State of the hour: `.claude/skills/takeover/supervisor brief`.
+**Updated: 2026-12-26 23:28 Tehran** by session 5, the supervisor. State of the hour: `.claude/skills/takeover/supervisor brief`.
 The role and its limits: `docs/operations/SUPERVISOR_MANDATE.md`. Until #1390 is merged, this file and the script are only on the
 branch `docs/supervisor-mandate`, and FD-64 to FD-69 only on `docs/founder-decisions-dec-26` (#1391).
 
@@ -51,7 +51,7 @@ between open sessions of the founder's account.
 | Tests that count how often server and modules reach into each other, and a small test module | 3 | local `9c6f6188b` | pass; 6 breaks on purpose, all noticed | merged; then the counts may only fall |
 | Server names no table of booking, shop or CRM (serves #612, module boundaries) | 3 | booking: draft #1392, `7ede0d1ef`; shop and CRM: local `7f815c4a6` on top | the founder said yes to all three (FD-69). Booking: second session's run complete, no failure. Shop and CRM: read line by line, full run going, one new test needs a line | merged after #1384, each part first run by a second session; the count of such places falls 36 → 11 → 2 |
 | Interface as data (FD-68) | 2 | local `931a543ca` is a study piece, paused | sources recovered; spec #898 (uneven grid) already in `dev` and wins over the study piece. Next: a local proof that one style kind `place` carries `span` and `stay` | the founder has seen pictures and decided the names |
-| Two old provisioning pieces: languages checked before anything is written (#1336), a test that applies every sample site (#1335) | 2 | their branches, untouched; work is local | read by session 7: worth finishing; #1335 needs a repair for the Portuguese sample | tests pass on today's `dev`, then a turn in the order |
+| Two old provisioning pieces: languages checked before anything is written (#1336), a test that applies every sample site (#1335) | 2 | local only: `local/recipe-languages` ec7fa37e2, `local/showcases-test` 267d2d384 (both in the recovery repository) | done, their own tests pass on today's `dev` | a turn after booking and shop, with a full run |
 | Product definition | 6 | draft, revision 2 | ten claims checked by session 7, seven corrected | the founder has read it; then into `docs/` |
 | Supervisor mandate 1.0, FD-64 to FD-69 | 5, merge: 1 | #1390, #1391 | six fresh sessions tried it, one on another machine: state recovered, a held role was not taken; findings repaired | merged. #1390 repeats no long test; #1391 does, so it goes in right after #1384 |
 | Backup of unsaved work | 5 | private repository `mbaneshi/karbaft-recovery`: 118 branches as `mac/NAME`; its first page says how to bring one back | restored once from GitHub into an empty folder: every branch the same commit, every object there. Branches made later are not in it until the copy runs again | drafts and notes follow, only the engineering part, encrypted with a key the founder keeps; the copy runs again after each day of work |
@@ -96,6 +96,10 @@ release rehearsals), #855 (messenger rules, first customer). #956 is inside #100
 About 45 more hold something new but conflict with `dev`; they are sorted after the refactoring, not before.
 
 ## Known gaps
+
+- Docker on the Mac is down since 23:24 on 2026-12-26: the automatic Homebrew update quit OrbStack, moved the app aside and stopped at a password. The data file
+  is in place, the old app is whole in Homebrew's folder. Session 5 asks the founder before it is put back. GitHub's checks are not affected. The full run of shop
+  and CRM was cut off by it: default build 4620 passed, 1 failed (repaired in `c17d6fcc0`, not yet run again), leads-only passed; the rest has not run.
 
 - Tests on GitHub run one job at a time on one machine (`docs/ci-runner.md`); that queue is the narrowest point of all work.
 - Nobody has measured one mini PC or server with many sites; the number of sites to aim for is not decided.
