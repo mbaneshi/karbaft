@@ -402,7 +402,14 @@ pub(crate) async fn run(
             | CommandError::ModuleDisabled
             | CommandError::ModuleUnknown,
         ) => Outcome::Answer(closed(state).await),
-        Err(CommandError::Busy) => Outcome::Busy { values },
+        // Nothing was stored, and the visitor is doing what the page says:
+        // the send does not count against the per-address bound.
+        Err(CommandError::Busy) => {
+            if buyer.is_none() {
+                state.intake_limiter.refund(client);
+            }
+            Outcome::Busy { values }
+        }
         Err(e) => Outcome::Answer(server_error(state, "form intake", &e)),
     }
 }
