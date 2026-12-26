@@ -49,8 +49,8 @@ pub struct Config {
     pub country: crate::types::phone::Country,
     /// The site's currency (ADR 00NN): the key a site that is not rial must
     /// carry. Absent: keep the stored one (rial while there is none). Only
-    /// `IRR` is open for now; `load` refuses the rest.
-    #[serde(default)]
+    /// `IRR` is open for now; reading the key refuses the rest.
+    #[serde(default, deserialize_with = "open_currency")]
     pub currency: Option<crate::money::Currency>,
     /// The Bale bot (bring-your-own token, ruling S1-R4). Absent: no
     /// messenger capability, and outbox rows for Bale wait.
@@ -893,6 +893,23 @@ fn default_bale_api_base() -> url::Url {
     url::Url::parse("https://tapi.bale.ai/").expect("static url")
 }
 
+/// The `currency` key: only `"IRR"` is open for now, and the message names the
+/// key and says so (the last money step opens the rest).
+fn open_currency<'de, D>(d: D) -> Result<Option<crate::money::Currency>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    let Some(code) = Option::<String>::deserialize(d)? else {
+        return Ok(None);
+    };
+    match code.parse::<crate::money::Currency>() {
+        Ok(c) if c == crate::money::Currency::IRR => Ok(Some(c)),
+        _ => Err(serde::de::Error::custom(format!(
+            "the currency key takes \"IRR\" only for now: {code:?} is not open yet"
+        ))),
+    }
+}
+
 fn default_tz() -> String {
     "Asia/Tehran".to_owned()
 }
@@ -975,15 +992,6 @@ impl Config {
                 path.display()
             )
         })?;
-        if let Some(c) = config
-            .currency
-            .filter(|c| *c != crate::money::Currency::IRR)
-        {
-            anyhow::bail!(
-                "currency {c} in config {} is not open yet: only IRR is",
-                path.display()
-            );
-        }
         if let Some(p) = config.wallet.as_ref().and_then(|w| w.prices.as_ref()) {
             p.validate()
                 .with_context(|| format!("[wallet.prices] in config {}", path.display()))?;

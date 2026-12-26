@@ -168,6 +168,15 @@ fn the_currency_key_is_optional_and_rial_is_the_only_one_open_for_now() {
         Config::load(&write(dir.path(), "currency = \"XYZ\"\n")).unwrap_err()
     );
     assert!(err.contains("currency"), "{err}");
+    // The message names the key and only the open currency: an operator who
+    // follows it does not meet a second refusal.
+    assert!(err.contains("IRR"), "{err}");
+    for closed in ["EUR", "AED", "USD"] {
+        assert!(
+            !err.contains(closed),
+            "{closed} is offered but not open: {err}"
+        );
+    }
 }
 
 /// The floor for a euro site is free: `Config` denies unknown keys, so a
