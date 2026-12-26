@@ -2,6 +2,8 @@
 
 **Status:** accepted by the founder on 2026-12-22 (answers in section 7). Nothing here is built. **Decision owner:** the founder. **Related:** ADR 0029 (foreign lane), `2026-12-20-foreign-host-as-second-arvanbox.md` (slice G5 "first foreign adapter(s) behind the contracts"), `2026-12-20-edge-contract-and-security-baseline.md` (inbound requests), `2026-12-17-foreign-lane-on-ger-rfc.md`, ADR 0024 (core changes need the founder's label).
 
+> **Changed since (2026-12-27):** parts are in `dev`: money in any currency and payments version 2 (#748), the inbound event intake (#1376), and the ifthenpay and Stripe adapters with their config blocks (#1387; nothing switched on).
+
 ## 1. Intent
 
 The founder's words (2026-12-21): the foreign host should be infrastructure for any business, with aiautobiz as the storefront, and the dashboard should wire chat, messaging and card payment for the founder's own sites and for clients, the way it does in Iran.

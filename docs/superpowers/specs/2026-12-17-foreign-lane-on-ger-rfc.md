@@ -2,6 +2,8 @@
 
 **Status:** approved by the founder on 2026-12-18, together with ADR 0029 (accepted). Nothing is built yet; slice S1 may start. **Decision owner:** the founder. **ADR:** `docs/adr/0029-foreign-lane.md`. **Drives:** #474.
 
+> **Changed since (2026-12-27):** some engine parts are in `dev`: the `lane` setting (`crates/core/src/config.rs`), the host agent's outbound mode (#761 and its siblings), money and payments version 2 (#748). Consent-gated page tags are not built.
+
 > This repository is public. Host-specific details (addresses, firewall rules, ports, users, sudo configuration, the client's identity) are kept in private ops notes and are left out on purpose, as in `2026-12-11-host-agent-wireguard-rfc.md`.
 
 ## 1. Verified current state (2026-12-17)

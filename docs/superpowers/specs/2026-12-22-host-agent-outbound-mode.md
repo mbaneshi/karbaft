@@ -2,6 +2,8 @@
 
 **Status:** accepted by the founder on 2026-12-22 (answers in section 7). Slices O1 to O3 are open as pull requests; nothing is installed on a host yet. **Decision owner:** the founder. **Related:** `2026-12-20-foreign-host-as-second-arvanbox.md` (slices G0 to G5, decision "the host calls out, subject to measurement"), `2026-12-17-foreign-lane-on-ger-rfc.md` (Q3, the control channel), `2026-12-11-host-agent-wireguard-rfc.md` (the agent and its signed verbs), `2026-12-20-edge-contract-and-security-baseline.md` (inbound requests), ADR 0029 (foreign lane), ADR 0020 (host agent and `karb-ctl`).
 
+> **Changed since (2026-12-27):** slices O1 to O3 are merged into `dev` (`crates/fleet-proto`, `crates/agent`, and the check-in route in #761). This note says nothing about any host.
+
 ## 1. Intent
 
 The founder (2026-12-22): wire the foreign host to the control room the way an Iranian host is wired, so the dashboard can see it, check it and, later, provision sites on it.

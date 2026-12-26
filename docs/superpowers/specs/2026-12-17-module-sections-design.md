@@ -3,6 +3,8 @@
 **Date:** 2026-12-17 · **Status:** draft; a kernel change, so it needs the `core-change` label to merge · **Workstream 2** of `2026-12-17-experience-program-design.md`
 **Builds on:** ADR 0026 (public pages from a module, which left blocks inside pages "until a block has two module consumers"), the block catalogue (`crates/core/src/site/blocks.rs`).
 
+> **Changed since (2026-12-27):** built in #411: a module offers its own page sections, first the shop's product section. The `core-change` label no longer exists (FD-63).
+
 ## 1. Intent
 A module should be able to offer its own page sections (a product grid, a booking strip, a licence search box) that an owner places on any page like a built-in block, with no edit to the core. Two consumers now exist (shop and appointments already own page code), which is ADR 0026's condition.
 
