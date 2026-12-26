@@ -317,6 +317,11 @@ impl From<CommandError> for Problem {
                 "changeset.stale",
                 "a page changed after this changeset was proposed",
             ),
+            CommandError::Busy => Problem::new(
+                StatusCode::SERVICE_UNAVAILABLE,
+                "server.busy",
+                "the server is busy; try again",
+            ),
             CommandError::PaymentUnavailable => Problem::new(
                 StatusCode::SERVICE_UNAVAILABLE,
                 "payment.unavailable",
