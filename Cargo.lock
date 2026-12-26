@@ -2345,6 +2345,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "karb-provider-stripe"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "async-trait",
+ "axum",
+ "hmac",
+ "karb-core",
+ "reqwest",
+ "serde_json",
+ "sha2 0.11.3",
+ "tokio",
+ "url",
+]
+
+[[package]]
 name = "karb-provider-zarinpal"
 version = "0.1.0"
 dependencies = [
@@ -2401,11 +2417,13 @@ dependencies = [
  "karb-module-studio",
  "karb-modules",
  "karb-provider-bale",
+ "karb-provider-ifthenpay",
  "karb-provider-kavenegar",
  "karb-provider-mellipayamak",
  "karb-provider-openai-compat",
  "karb-provider-s3",
  "karb-provider-smsgate",
+ "karb-provider-stripe",
  "karb-provider-zarinpal",
  "karb-provider-zibal",
  "lopdf",

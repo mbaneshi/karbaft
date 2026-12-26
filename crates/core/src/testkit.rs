@@ -50,6 +50,9 @@ impl TestSite {
     pub async fn try_new(modules: Vec<Box<dyn Module>>) -> anyhow::Result<TestSite> {
         let dir = tempfile::tempdir()?;
         let pool = crate::db::open(dir.path()).await?;
+        // A write begun by the task that holds the write turn is a fault the
+        // tests must see (#608), not 5 s of waiting.
+        crate::db::tune_write_queue(&pool, crate::db::TURN_WAIT, true);
         let owner = create_user(&pool, "owner", "owner-password", "admin").await?;
         let bus = Bus::new();
         let mut commands = Commands::new(Arc::new(RolePolicy));

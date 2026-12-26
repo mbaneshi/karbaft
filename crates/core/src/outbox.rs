@@ -121,6 +121,8 @@ pub async fn run_due(
             if claimed != 1 {
                 continue;
             }
+            // The lease runs from here, whatever the send then takes.
+            let claimed_at = tokio::time::Instant::now();
 
             let attempt = attempts + 1;
             let result = match channel {
@@ -155,42 +157,15 @@ pub async fn run_due(
                 }
             };
             let error = result.as_ref().err().map(|e| truncate(&e.to_string()));
-            let q = match outcome {
-                Outcome::Sent(taken) => sqlx::query(
-                    "UPDATE outbox SET status = 'sent', attempts = ?, sent_at = ?,
-                     last_error = NULL, provider = ?, provider_id = ?, delivery = ?
-                     WHERE id = ? AND next_at = ?",
-                )
-                .bind(attempt)
-                .bind(to_db(done))
-                .bind(&taken.provider)
-                .bind(&taken.id)
-                .bind(taken.tracked.then_some(Delivery::Awaiting.as_str())),
-                Outcome::Failed => sqlx::query(
-                    "UPDATE outbox SET status = 'failed', attempts = ?, last_error = ?
-                     WHERE id = ? AND next_at = ?",
-                )
-                .bind(attempt)
-                .bind(error),
-                Outcome::Retry => {
-                    let wait = BACKOFF_SECS[(attempt as usize - 1).min(BACKOFF_SECS.len() - 1)];
-                    sqlx::query(
-                        "UPDATE outbox SET attempts = ?, last_error = ?, next_at = ?
-                         WHERE id = ? AND next_at = ?",
-                    )
-                    .bind(attempt)
-                    .bind(error)
-                    .bind(to_db(done + Duration::seconds(wait)))
-                }
-                Outcome::Hold => sqlx::query(
-                    "UPDATE outbox SET last_error = ?, next_at = ?
-                     WHERE id = ? AND next_at = ?",
-                )
-                .bind(error)
-                .bind(to_db(done + Duration::seconds(AUTH_WAIT_SECS))),
-            };
             let was_sent = matches!(outcome, Outcome::Sent(_));
-            q.bind(&id).bind(&lease).execute(pool).await?;
+            // The provider has the message by now: recording that must not
+            // give up on one failed write (a locked database under a burst, a
+            // backup), or the row stays pending and goes out again once the
+            // lease has passed.
+            record(
+                pool, claimed_at, &outcome, attempt, done, &error, &id, &lease,
+            )
+            .await?;
             if was_sent {
                 sent += 1;
             }
@@ -200,6 +175,99 @@ pub async fn run_due(
         }
     }
     Ok(sent)
+}
+
+/// A result is tried again until this long before the row's lease ends: from
+/// the moment of the claim (`LEASE_SECS` after it another run may take the
+/// same message), whatever the send itself took.
+const RECORD_MARGIN_SECS: u64 = 20;
+
+fn retry_until(claimed_at: tokio::time::Instant) -> tokio::time::Instant {
+    claimed_at + std::time::Duration::from_secs(LEASE_SECS as u64 - RECORD_MARGIN_SECS)
+}
+
+/// Writes what the attempt came to, while this run still holds the lease
+/// (`next_at = lease`), trying again with growing pauses until
+/// [`retry_until`] when the write fails (once at least, even when that time
+/// has passed); logs loudly if it never goes in.
+#[allow(clippy::too_many_arguments)]
+async fn record(
+    pool: &SqlitePool,
+    claimed_at: tokio::time::Instant,
+    outcome: &Outcome<'_>,
+    attempt: i64,
+    done: DateTime<Utc>,
+    error: &Option<String>,
+    id: &str,
+    lease: &str,
+) -> anyhow::Result<()> {
+    let give_up = retry_until(claimed_at);
+    let mut pause = std::time::Duration::from_millis(100);
+    loop {
+        match record_once(pool, outcome, attempt, done, error, id, lease).await {
+            Ok(()) => return Ok(()),
+            Err(e) if tokio::time::Instant::now() + pause < give_up => {
+                tracing::warn!(outbox = %id, error = %e, "recording an attempt failed; trying again");
+                tokio::time::sleep(pause).await;
+                pause = (pause * 2).min(std::time::Duration::from_secs(5));
+            }
+            Err(e) => {
+                tracing::error!(
+                    outbox = %id,
+                    error = %e,
+                    "an attempt could not be recorded before its lease ended: a message the provider took may go out again"
+                );
+                return Err(e.into());
+            }
+        }
+    }
+}
+
+async fn record_once(
+    pool: &SqlitePool,
+    outcome: &Outcome<'_>,
+    attempt: i64,
+    done: DateTime<Utc>,
+    error: &Option<String>,
+    id: &str,
+    lease: &str,
+) -> Result<(), sqlx::Error> {
+    let q = match outcome {
+        Outcome::Sent(taken) => sqlx::query(
+            "UPDATE outbox SET status = 'sent', attempts = ?, sent_at = ?,
+             last_error = NULL, provider = ?, provider_id = ?, delivery = ?
+             WHERE id = ? AND next_at = ?",
+        )
+        .bind(attempt)
+        .bind(to_db(done))
+        .bind(&taken.provider)
+        .bind(&taken.id)
+        .bind(taken.tracked.then_some(Delivery::Awaiting.as_str())),
+        Outcome::Failed => sqlx::query(
+            "UPDATE outbox SET status = 'failed', attempts = ?, last_error = ?
+             WHERE id = ? AND next_at = ?",
+        )
+        .bind(attempt)
+        .bind(error),
+        Outcome::Retry => {
+            let wait = BACKOFF_SECS[(attempt as usize - 1).min(BACKOFF_SECS.len() - 1)];
+            sqlx::query(
+                "UPDATE outbox SET attempts = ?, last_error = ?, next_at = ?
+                 WHERE id = ? AND next_at = ?",
+            )
+            .bind(attempt)
+            .bind(error)
+            .bind(to_db(done + Duration::seconds(wait)))
+        }
+        Outcome::Hold => sqlx::query(
+            "UPDATE outbox SET last_error = ?, next_at = ?
+             WHERE id = ? AND next_at = ?",
+        )
+        .bind(error)
+        .bind(to_db(done + Duration::seconds(AUTH_WAIT_SECS))),
+    };
+    q.bind(id).bind(lease).execute(pool).await?;
+    Ok(())
 }
 
 enum Outcome<'a> {
@@ -271,7 +339,7 @@ pub async fn ask_due(
         }
         asked += ids.len();
         let reports = ask_kind(&providers, &ids).await;
-        let mut tx = pool.begin_with("BEGIN IMMEDIATE").await?;
+        let mut tx = crate::db::begin_write_in(pool).await?;
         sqlx::query(
             "UPDATE outbox SET delivery_asked_at = ?1 WHERE delivery = 'awaiting' AND provider = ?2
                AND provider_id IN (SELECT value FROM json_each(?3))",
@@ -611,7 +679,7 @@ impl Command for Retry {
 
     async fn execute(&self, ctx: &Ctx, input: RetryInput) -> Result<Value, CommandError> {
         let db = |e: sqlx::Error| CommandError::Other(e.into());
-        let mut tx = self.pool.begin_with("BEGIN IMMEDIATE").await.map_err(db)?;
+        let mut tx = crate::db::begin_write_in(&self.pool).await.map_err(db)?;
         let row: Option<(String, String, i64, bool)> =
             sqlx::query_as("SELECT status, channel, attempts, body != '' FROM outbox WHERE id = ?")
                 .bind(&input.id)
@@ -717,5 +785,23 @@ mod tests {
         let e = redact_error("chat 5551234777 blocked; call 0912 123 4567", "5551234777");
         assert!(!e.contains("5551234777") && !e.contains("4567"), "{e}");
         assert!(e.contains("[RECIPIENT]") && e.contains("[PHONE_1]"), "{e}");
+    }
+}
+
+#[cfg(test)]
+mod record_deadline {
+    use super::*;
+
+    #[test]
+    fn the_retry_window_counts_from_the_claim_not_from_the_end_of_the_send() {
+        // A provider that took 30 s to answer: 70 s are left of the 100 s, not 100.
+        let now = tokio::time::Instant::now();
+        let claimed_at = now - std::time::Duration::from_secs(30);
+        let left = retry_until(claimed_at) - now;
+        assert_eq!(left, std::time::Duration::from_secs(70));
+        // A send that outlasted the window: nothing is left, and `record`
+        // still makes its one try (the loop tries before it asks).
+        let late = now - std::time::Duration::from_secs(110);
+        assert!(retry_until(late) < now);
     }
 }

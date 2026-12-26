@@ -162,6 +162,75 @@ mod flow {
         assert_eq!(s, StatusCode::NOT_FOUND);
     }
 
+    /// While the database has no turn to give (#608), a hold answers 503 with
+    /// the form again, filled in, and one sentence; nothing is held; the same
+    /// send works once the turn is free.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn a_hold_while_the_database_is_busy_keeps_the_typed_name_and_says_so() {
+        let t = setup(Setup::default()).await;
+        let html = day_page(&t).await;
+        let token = tokens(main_of(&html))[0].clone();
+        karb_core::db::tune_write_queue(
+            &t.state.pool,
+            std::time::Duration::from_millis(200),
+            false,
+        );
+        let held = karb_core::db::begin_write(&t.state.pool).await.unwrap();
+        let (s, _, body) = hold(&t, &token, MOBILE, &[]).await;
+        assert_eq!(s, StatusCode::SERVICE_UNAVAILABLE, "{body}");
+        assert!(body.contains("سایت الان کمی شلوغ است"), "{body}");
+        assert!(body.contains(NAME), "the typed name is still there: {body}");
+        held.commit().await.unwrap();
+        assert!(booking_rows(&t).await.is_empty(), "nothing held");
+        let html = day_page(&t).await;
+        let token = tokens(main_of(&html))[0].clone();
+        let (s, _, body) = hold(&t, &token, MOBILE, &[]).await;
+        assert_eq!(s, StatusCode::SEE_OTHER, "{body}");
+        assert_eq!(booking_rows(&t).await.len(), 1);
+    }
+
+    /// The same at the code step: the code page again with the sentence and
+    /// 503, the booking untouched; the right code works once the turn is free.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn a_confirm_while_the_database_is_busy_shows_the_code_page_with_a_sentence() {
+        let t = setup(Setup {
+            settings: json!({"sms_code": true}),
+            ..Setup::default()
+        })
+        .await;
+        let html = day_page(&t).await;
+        let token = tokens(main_of(&html))[0].clone();
+        let (s, to, _) = hold(&t, &token, MOBILE, &[]).await;
+        assert_eq!(s, StatusCode::SEE_OTHER);
+        let booking = to.unwrap().rsplit('/').next().unwrap().to_owned();
+        let code = t.sms.last_code();
+        karb_core::db::tune_write_queue(
+            &t.state.pool,
+            std::time::Duration::from_millis(200),
+            false,
+        );
+        let held = karb_core::db::begin_write(&t.state.pool).await.unwrap();
+        let (s, _, html) = post(
+            &t,
+            "/b/book/bk/confirm",
+            &[("booking", &booking), ("code", &code)],
+        )
+        .await;
+        assert_eq!(s, StatusCode::SERVICE_UNAVAILABLE, "{html}");
+        assert!(main_of(&html).contains("سایت الان کمی شلوغ است"), "{html}");
+        assert!(main_of(&html).contains(r#"name="code""#), "{html}");
+        held.commit().await.unwrap();
+        let rows = booking_rows(&t).await;
+        assert_ne!(rows[0]["status"], "booked", "not confirmed yet");
+        let (s, _, html) = post(
+            &t,
+            "/b/book/bk/confirm",
+            &[("booking", &booking), ("code", &code)],
+        )
+        .await;
+        assert_eq!(s, StatusCode::SEE_OTHER, "{html}");
+    }
+
     #[tokio::test]
     async fn the_ticket_prints_the_booking_without_personal_data() {
         let t = setup(Setup::default()).await;

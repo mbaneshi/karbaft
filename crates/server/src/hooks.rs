@@ -356,7 +356,7 @@ async fn store(
     body: &str,
 ) -> anyhow::Result<Recorded> {
     let id = state.ids.new_id();
-    let mut tx = state.pool.begin_with("BEGIN IMMEDIATE").await?;
+    let mut tx = karb_core::db::begin_write_in(&state.pool).await?;
     let recorded = inbound::record(&mut tx, &id, provider, verified, now, body).await?;
     if let Recorded::New(id) = &recorded {
         sink.accepted(&mut tx, id, provider, &verified.event_id, now)

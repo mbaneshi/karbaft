@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { readLocale, resolve } from './i18n';
+import { offeredLocales, parseOffered, readLocale, resolve } from './i18n';
 
 describe('resolve', () => {
 	const fa = { a: 'الف', nested: { b: 'ب', c: 'ج' }, list: ['یک', 'دو'], f: (n: number) => `${n} مورد` };
@@ -136,5 +136,31 @@ describe('Portuguese', () => {
 		// Portuguese, or English where a twin is still missing; never Persian.
 		expect(SHELL.signOut).toMatch(/^[A-Za-zÀ-ÿ ]+$/);
 		localStorage.removeItem('karb.dashboard.lang');
+	});
+});
+
+describe('the languages the switch offers', () => {
+	it('reads the list the page carries, in the dashboard\'s own order, and ignores what it does not know', () => {
+		expect(parseOffered('pt,en')).toEqual(['en', 'pt']);
+		expect(parseOffered(' en , xx , pt ')).toEqual(['en', 'pt']);
+		expect(parseOffered('xx')).toBeNull();
+		expect(parseOffered('')).toBeNull();
+		expect(parseOffered(null)).toBeNull();
+	});
+
+	it('offers Persian and English with no list, and Portuguese only where it belongs', () => {
+		expect(offeredLocales(null, null, 'fa')).toEqual(['fa', 'en']);
+		expect(offeredLocales(null, 'en', 'en')).toEqual(['fa', 'en']);
+		expect(offeredLocales(null, 'pt', 'en')).toEqual(['fa', 'en', 'pt']);
+		expect(offeredLocales(null, null, 'pt')).toEqual(['fa', 'en', 'pt']);
+	});
+
+	it('offers exactly the listed languages, so a Portuguese site can leave Persian out', () => {
+		expect(offeredLocales(['en', 'pt'], 'pt', 'pt')).toEqual(['en', 'pt']);
+		expect(offeredLocales(['en', 'pt'], 'pt', 'en')).toEqual(['en', 'pt']);
+	});
+
+	it('keeps the language a person already chose, even when the site does not list it', () => {
+		expect(offeredLocales(['en', 'pt'], 'pt', 'fa')).toEqual(['fa', 'en', 'pt']);
 	});
 });

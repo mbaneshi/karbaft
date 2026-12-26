@@ -122,6 +122,10 @@ pub(crate) enum Outcome {
     /// A buyer's send over a bound ([`crate::forms::BuyerLimits`]): nothing
     /// ran; `values` is what was typed, to be shown again.
     Limited { values: BTreeMap<String, String> },
+    /// No turn at the database's write lock in time (`CommandError::Busy`):
+    /// nothing was stored; `values` is what was typed, to be shown again with
+    /// a sentence and a 503.
+    Busy { values: BTreeMap<String, String> },
     /// Already answered: closed, rate limited, a server error.
     Answer(Response),
 }
@@ -398,6 +402,7 @@ pub(crate) async fn run(
             | CommandError::ModuleDisabled
             | CommandError::ModuleUnknown,
         ) => Outcome::Answer(closed(state).await),
+        Err(CommandError::Busy) => Outcome::Busy { values },
         Err(e) => Outcome::Answer(server_error(state, "form intake", &e)),
     }
 }

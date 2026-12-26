@@ -557,7 +557,7 @@ impl RunKind for Chat {
 
         // The history, the event and the "turn done" row are one write.
         let now = to_db(ctx.clock.now());
-        let mut tx = self.pool.begin_with("BEGIN IMMEDIATE").await?;
+        let mut tx = karb_core::db::begin_write_in(&self.pool).await?;
         ensure_held(&mut tx, run).await?;
         let seq =
             history::append(&mut tx, owner, conversation_id, &new, view.as_ref(), &now).await?;

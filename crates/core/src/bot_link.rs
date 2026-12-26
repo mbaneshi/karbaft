@@ -106,7 +106,7 @@ pub async fn issue_code(
     );
     let now = clock.now();
     let expires_at = to_db(now + Duration::minutes(CODE_TTL_MINUTES));
-    let mut tx = pool.begin_with("BEGIN IMMEDIATE").await?;
+    let mut tx = crate::db::begin_write_in(pool).await?;
     sqlx::query("DELETE FROM chat_link_code WHERE user_id = ? AND used_at IS NULL")
         .bind(user_sub)
         .execute(&mut *tx)
@@ -168,7 +168,7 @@ pub async fn redeem(
         return Err(LinkError::InvalidRef);
     }
     let now = to_db(clock.now());
-    let mut tx = pool.begin_with("BEGIN IMMEDIATE").await?;
+    let mut tx = crate::db::begin_write_in(pool).await?;
     let user_id: Option<String> = sqlx::query_scalar(
         "UPDATE chat_link_code SET used_at = ? \
          WHERE code_hash = ? AND used_at IS NULL AND expires_at > ? RETURNING user_id",
@@ -293,7 +293,7 @@ pub async fn list(
 /// Revokes `link_id` if it is an active link of `user_sub`; true if it was.
 /// Appends `user.chat_unlinked` (actor: that user) in the same transaction.
 pub async fn revoke(pool: &SqlitePool, user_sub: &str, link_id: &str) -> anyhow::Result<bool> {
-    let mut tx = pool.begin_with("BEGIN IMMEDIATE").await?;
+    let mut tx = crate::db::begin_write_in(pool).await?;
     let n = sqlx::query(
         "UPDATE chat_link SET revoked_at = ? WHERE id = ? AND user_id = ? AND revoked_at IS NULL",
     )

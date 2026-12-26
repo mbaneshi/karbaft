@@ -287,10 +287,7 @@ impl Command for ListApprovals {
             .into_iter()
             .map(PendingApproval::from)
             .collect();
-        let mut tx = self
-            .0
-            .pool
-            .begin_with("BEGIN IMMEDIATE")
+        let mut tx = karb_core::db::begin_write_in(&self.0.pool)
             .await
             .map_err(anyhow::Error::from)?;
         eventlog::append(

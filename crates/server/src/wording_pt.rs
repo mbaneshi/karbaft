@@ -24,6 +24,10 @@ pub const PT: &[(&str, &str)] = &[
         "err_questions",
         "As perguntas deste formulário mudaram; reveja-as, por favor.",
     ),
+    (
+        "err_busy",
+        "O site está ocupado neste momento. O que escreveu continua aqui; envie novamente dentro de instantes.",
+    ),
     ("err_choice", "Escolha uma das opções da lista."),
     (
         "demo_down",
@@ -304,6 +308,14 @@ pub const PT: &[(&str, &str)] = &[
     ("alert_warning", "Aviso"),
     ("alert_caution", "Cuidado"),
     ("shop.products", "Produtos"),
+    (
+        "shop.busy",
+        "O site está ocupado neste momento. O que escreveu continua aqui; envie novamente dentro de instantes.",
+    ),
+    (
+        "shop.limit",
+        "Demasiadas tentativas. O que escreveu continua aqui; envie novamente dentro de alguns minutos.",
+    ),
     ("nav_products", "Produtos"),
     ("shop.path", "Caminho de navegação"),
     ("shop.categories", "Categorias"),
