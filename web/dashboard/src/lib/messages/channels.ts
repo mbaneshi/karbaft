@@ -1,5 +1,6 @@
 import { bilingual } from '$lib/i18n';
 import { CHANNELS as EN_CHANNELS } from './en/channels';
+import { CHANNELS as PT_CHANNELS } from './pt/channels';
 
 /** Copy for the conversations screen: SMS and Bale threads, sending and replying by hand. */
 export const CHANNELS = bilingual(
@@ -64,7 +65,8 @@ export const CHANNELS = bilingual(
 			limits_unavailable: 'سقف ارسال امروز خوانده نشد؛ کمی بعد دوباره بفرستید.'
 		} as Record<string, string>
 	},
-	EN_CHANNELS
+	EN_CHANNELS,
+	PT_CHANNELS
 );
 
 export const CHANNELS_REFUSALS = CHANNELS.refusals;
