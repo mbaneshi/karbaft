@@ -178,7 +178,7 @@ mod flow {
         let held = karb_core::db::begin_write(&t.state.pool).await.unwrap();
         let (s, _, body) = hold(&t, &token, MOBILE, &[]).await;
         assert_eq!(s, StatusCode::SERVICE_UNAVAILABLE, "{body}");
-        assert!(body.contains("سرور اکنون شلوغ است"), "{body}");
+        assert!(body.contains("سایت الان کمی شلوغ است"), "{body}");
         assert!(body.contains(NAME), "the typed name is still there: {body}");
         held.commit().await.unwrap();
         assert!(booking_rows(&t).await.is_empty(), "nothing held");
@@ -217,7 +217,7 @@ mod flow {
         )
         .await;
         assert_eq!(s, StatusCode::SERVICE_UNAVAILABLE, "{html}");
-        assert!(main_of(&html).contains("سرور اکنون شلوغ است"), "{html}");
+        assert!(main_of(&html).contains("سایت الان کمی شلوغ است"), "{html}");
         assert!(main_of(&html).contains(r#"name="code""#), "{html}");
         held.commit().await.unwrap();
         let rows = booking_rows(&t).await;

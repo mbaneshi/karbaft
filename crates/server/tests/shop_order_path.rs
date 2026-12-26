@@ -1687,7 +1687,7 @@ async fn an_order_sent_while_the_database_is_busy_comes_back_filled_with_a_sente
     let held = karb_core::db::begin_write(&t.state.pool).await.unwrap();
     let (status, _, body) = post(&t, &action, &fields).await;
     assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE, "{body}");
-    assert!(body.contains("سرور اکنون شلوغ است"), "{body}");
+    assert!(body.contains("سایت الان کمی شلوغ است"), "{body}");
     assert!(body.contains("خریدار آزمایشی"), "what was typed: {body}");
     held.commit().await.unwrap();
     assert!(order_rows(&t).await.is_empty(), "no order stored");

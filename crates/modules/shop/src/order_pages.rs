@@ -166,9 +166,9 @@ const WORDING: &[(&str, [&str; 3])] = &[
     (
         "shop.busy",
         [
-            "سرور اکنون شلوغ است. آنچه نوشته‌اید همین‌جا مانده است؛ چند لحظهٔ دیگر دوباره بفرستید.",
-            "الخادم مشغول الآن. ما كتبته باقٍ هنا؛ أرسله من جديد بعد لحظات.",
-            "The server is busy right now. What you typed is still here; send it again in a moment.",
+            "سایت الان کمی شلوغ است. نوشته‌هایتان همین‌جا مانده؛ چند لحظهٔ دیگر دوباره بفرستید.",
+            "الموقع مشغول الآن. ما كتبته باقٍ هنا؛ أرسله من جديد بعد لحظات.",
+            "The site is busy right now. What you typed is still here; please send it again in a moment.",
         ],
     ),
     (
