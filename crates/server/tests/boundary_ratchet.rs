@@ -13,7 +13,7 @@
 //! - L3  `sqlx::` in module source (`crates/modules/*/src`)
 //! - L4  a module id as a string literal in server source
 //! - L5  a write (`INSERT INTO`, `UPDATE x`, `DELETE FROM`) in server source,
-//!       outside the named bookkeeping files and outside test code
+//!   outside the named bookkeeping files and outside test code
 //!
 //! Counting is plain text on purpose: no parser, no new dependency, a few
 //! milliseconds. A count can be fooled by a rename; the ratchet stops drift, it
