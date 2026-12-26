@@ -882,6 +882,17 @@ pub async fn hold(
                 }
             };
         }
+        // No turn at the database in time: nothing was held; the form again
+        // with what was typed, one sentence, 503.
+        Err(CommandError::Busy) => {
+            let errors = BTreeMap::from([("form".to_owned(), w("err_busy").to_owned())]);
+            let mut res =
+                crate::forms::render_in_lang(&state, &page, &rerender(errors), second()).await;
+            *res.status_mut() = StatusCode::SERVICE_UNAVAILABLE;
+            res.headers_mut()
+                .insert(header::RETRY_AFTER, HeaderValue::from_static("5"));
+            return res;
+        }
         Err(
             CommandError::Forbidden { .. }
             | CommandError::NotFound(_)
@@ -1192,6 +1203,20 @@ pub async fn confirm(
             | CommandError::ModuleDisabled
             | CommandError::ModuleUnknown,
         ) => closed(&state).await,
+        Err(CommandError::Busy) => {
+            let mut res = render_code(
+                &state,
+                StatusCode::SERVICE_UNAVAILABLE,
+                &slug,
+                &block_id,
+                &booking,
+                Some(w("err_busy").to_owned()),
+            )
+            .await;
+            res.headers_mut()
+                .insert(header::RETRY_AFTER, HeaderValue::from_static("5"));
+            res
+        }
         Err(e) => server_error(&state, "booking confirm", &e),
     }
 }

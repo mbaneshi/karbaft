@@ -24,6 +24,10 @@ pub const PT: &[(&str, &str)] = &[
         "err_questions",
         "As perguntas deste formulário mudaram; reveja-as, por favor.",
     ),
+    (
+        "err_busy",
+        "O servidor está ocupado neste momento. O que escreveu continua aqui; envie novamente dentro de instantes.",
+    ),
     ("err_choice", "Escolha uma das opções da lista."),
     (
         "demo_down",

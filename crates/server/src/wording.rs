@@ -451,6 +451,11 @@ pub fn t(lang: Lang, key: &str) -> &'static str {
             "النص أطول من الحد المسموح.",
             "This is longer than allowed.",
         ),
+        "err_busy" => (
+            "سرور اکنون شلوغ است. آنچه نوشته‌اید همین‌جا مانده است؛ چند لحظهٔ دیگر دوباره بفرستید.",
+            "الخادم مشغول الآن. ما كتبته باقٍ هنا؛ أرسله من جديد بعد لحظات.",
+            "The server is busy right now. What you typed is still here; send it again in a moment.",
+        ),
         "err_questions" => (
             "پرسش‌های این فرم عوض شده است؛ لطفاً یک بار دیگر نگاهشان کنید.",
             "تغيّرت أسئلة هذا النموذج؛ يُرجى مراجعتها مرة أخرى.",
