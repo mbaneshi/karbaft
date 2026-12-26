@@ -1,0 +1,60 @@
+#!/usr/bin/env bash
+# How much does CI run? (job `changes`; `summary` in job `check`)
+#
+#   ci-scope.sh          reads the changed files, one per line, and EVENT and
+#                        HEAD_REF; prints set=full|light and why=
+#   ci-scope.sh summary  reads CODE, FULL, SCOPE, WHY, SETS; prints what was
+#                        left out, for the run's summary page
+#
+# A single pull request gets the light set: lint, test, web and deploy. The full
+# set runs on a push to dev, on a release carrier (batch/*, release/*) and on a
+# change to CI itself. Whenever this cannot decide, the answer is full.
+#
+# A release is tagged only from a commit of dev whose own run was green, and a
+# push to dev is always full, so nothing is released on the light set.
+set -euo pipefail
+
+if [ "${1:-}" = summary ]; then
+	echo "### What this run covered"
+	if [ "${CODE:-}" = false ]; then
+		echo "No code checks: only documents changed."
+		exit 0
+	fi
+	if [ "${FULL:-}" = false ]; then
+		echo "**Draft: lint and web only.** The rest runs when the pull request is marked ready."
+		exit 0
+	fi
+	if [ "${SCOPE:-}" = light ]; then
+		echo "**Light set, not a full green.** Why: ${WHY:-}."
+		echo "Left out: rust (without-leads), rust (release), rust (cad), dashboard-e2e, site-e2e. They run on dev after the merge."
+	else
+		echo "Full set. Why: ${WHY:-}."
+		echo "dashboard-e2e and site-e2e report on their own, outside this check."
+	fi
+	echo "Rust legs run now: ${SETS:-}. A leg of this set that is not listed passed on the same files before."
+	exit 0
+fi
+
+full() {
+	printf 'set=full\nwhy=%s\n' "$1"
+	exit 0
+}
+case "${EVENT:-}" in
+pull_request) ;;
+push) full "a push to dev" ;;
+*) full "an event this rule does not know" ;;
+esac
+case "${HEAD_REF:-}" in
+'') full "the branch name is unknown" ;;
+batch/* | release/*) full "a release carrier" ;;
+esac
+n=0
+while IFS= read -r f; do
+	[ -n "$f" ] || continue
+	n=$((n + 1))
+	case "$f" in
+	.github/* | scripts/ci* | scripts/test-ci*) full "it changes CI itself" ;;
+	esac
+done
+[ "$n" -gt 0 ] || full "the changed files are unknown"
+printf 'set=light\nwhy=a single pull request\n'

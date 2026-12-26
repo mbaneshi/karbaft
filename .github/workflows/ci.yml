@@ -21,6 +21,8 @@ concurrency:
 # Was one `check` job running everything in a row (~19 min, #249). Now the
 # work runs as parallel jobs, and `check` (the required status) only collects
 # their results. A pull request that changes nothing but docs skips them all.
+# A single pull request runs the light set; dev and release carriers run the
+# full one (scripts/ci-scope.sh).
 jobs:
   # Does this change need the code checks? Pushes to dev always do. A pull
   # request does not when every changed file is under docs/ or a top-level
@@ -37,6 +39,8 @@ jobs:
       full: ${{ steps.diff.outputs.full }}
       tree: ${{ steps.proven.outputs.tree }}
       sets: ${{ steps.proven.outputs.sets }}
+      scope: ${{ steps.scope.outputs.set }}
+      why: ${{ steps.scope.outputs.why }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -69,6 +73,20 @@ jobs:
           if [ "$EVENT" = pull_request ] && [ "$DRAFT" = true ]; then full=false; fi
           echo "full=$full" >>"$GITHUB_OUTPUT"
           echo "code checks needed: $code; long jobs: $full"
+      # --no-renames: a moved file counts at both its paths. A list that cannot
+      # be read is an empty one, and that means the full set.
+      - id: scope
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+          HEAD_REF: ${{ github.head_ref }}
+        run: |
+          files=
+          if [ "$EVENT" = pull_request ]; then
+            files=$(git diff --name-only --no-renames "$BASE...$HEAD") || files=
+          fi
+          printf '%s\n' "$files" | bash scripts/ci-scope.sh | tee -a "$GITHUB_OUTPUT"
       # A rust leg that passed on exactly these files does not run again: a push
       # that only changes reference pictures, or dev right after the merge of a
       # tested pull request. The key covers every tracked file except the browser
@@ -83,6 +101,7 @@ jobs:
           ATTEMPT: ${{ github.run_attempt }}
           CODE: ${{ steps.diff.outputs.code }}
           FULL: ${{ steps.diff.outputs.full }}
+          SCOPE: ${{ steps.scope.outputs.set }}
         run: bash scripts/ci-legs.sh
 
   # Heavy jobs run on the repository variable CI_RUNNER (a label of our own runner,
@@ -242,7 +261,7 @@ jobs:
         run: >-
           scripts/ci-test --workspace --locked --features mcp,karb-server/charges,karb-server/content
           --test mcp_door --test bot_api --test kernel_invariants --test h0_safety
-          --test reserved_module_prefixes --test features
+          --test reserved_module_prefixes --test features --test api_contract
           --test charges --test home_export --test staff
           --test content_delivery --test content_job_only
 
@@ -277,6 +296,8 @@ jobs:
         run: bash deploy/test-gate.sh
       - name: which rust legs run
         run: shellcheck scripts/ci-legs.sh scripts/test-ci-legs.sh && bash scripts/test-ci-legs.sh
+      - name: how much CI runs
+        run: shellcheck scripts/ci-scope.sh scripts/test-ci-scope.sh && bash scripts/test-ci-scope.sh
       - name: the runner of the test programs
         run: shellcheck scripts/test-ci-test && bash scripts/test-ci-test
       - name: shellcheck deploy scripts
@@ -313,6 +334,15 @@ jobs:
     needs: [changes, web, rust, deploy]
     runs-on: ubuntu-latest
     steps:
+      - uses: actions/checkout@v4
+      - name: what this run covered
+        env:
+          CODE: ${{ needs.changes.outputs.code }}
+          FULL: ${{ needs.changes.outputs.full }}
+          SCOPE: ${{ needs.changes.outputs.scope }}
+          WHY: ${{ needs.changes.outputs.why }}
+          SETS: ${{ needs.changes.outputs.sets }}
+        run: bash scripts/ci-scope.sh summary | tee -a "$GITHUB_STEP_SUMMARY"
       - name: all parts passed
         env:
           NEEDS: ${{ toJSON(needs) }}
@@ -339,7 +369,7 @@ jobs:
   # runner that a next job could not write.
   dashboard-e2e:
     needs: changes
-    if: needs.changes.outputs.full == 'true'
+    if: needs.changes.outputs.full == 'true' && needs.changes.outputs.scope != 'light'
     runs-on: ${{ (vars.CI_RUNNER != '' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)) && vars.CI_RUNNER || 'ubuntu-latest' }}
     steps:
       - uses: actions/checkout@v4
@@ -384,7 +414,7 @@ jobs:
   # image as the runner's own user, so no file is left that a next job cannot remove.
   site-e2e:
     needs: changes
-    if: needs.changes.outputs.full == 'true'
+    if: needs.changes.outputs.full == 'true' && needs.changes.outputs.scope != 'light'
     env:
       CARGO_PROFILE_DEV_DEBUG: "0"
       CARGO_PROFILE_DEV_STRIP: symbols
