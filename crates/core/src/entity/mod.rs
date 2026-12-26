@@ -848,7 +848,7 @@ impl EntityStore {
         verb: &str,
         command: &str,
     ) -> anyhow::Result<bool> {
-        let mut tx = self.pool.begin_with("BEGIN IMMEDIATE").await?;
+        let mut tx = crate::db::begin_write_in(&self.pool).await?;
         let affected = sqlx::query(AssertSqlSafe(format!(
             "DELETE FROM {} WHERE id = ?",
             def.table

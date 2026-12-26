@@ -22,7 +22,7 @@ use async_trait::async_trait;
 use schemars::JsonSchema;
 use serde::Deserialize;
 use serde_json::{Value, json};
-use sqlx::{Sqlite, SqlitePool, Transaction};
+use sqlx::SqlitePool;
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::sync::{Arc, RwLock};
 
@@ -696,7 +696,7 @@ pub fn module_features(modules: &[Box<dyn Module>]) -> anyhow::Result<BTreeSet<S
 /// changed: at boot, and whenever an entitlement changes. `turn_on` also
 /// undoes an owner's disable (they have just bought the module).
 async fn settle(
-    tx: &mut Transaction<'_, Sqlite>,
+    tx: &mut sqlx::SqliteConnection,
     ctx: &Ctx,
     command: Option<&str>,
     manifest: &Manifest,
@@ -708,7 +708,7 @@ async fn settle(
     let row: Option<(i64, Option<String>)> =
         sqlx::query_as("SELECT enabled, reason FROM site_modules WHERE module = ?")
             .bind(id)
-            .fetch_optional(&mut **tx)
+            .fetch_optional(&mut *tx)
             .await?;
     let automatic = |r: &str| r.starts_with("capability.missing:") || r.starts_with("entitlement.");
     let missing = manifest.requires.iter().find(|r| !caps.has(r));
@@ -742,7 +742,7 @@ async fn settle(
     .bind(i64::from(state.0))
     .bind(&state.1)
     .bind(crate::clock::to_db(ctx.clock.now()))
-    .execute(&mut **tx)
+    .execute(&mut *tx)
     .await?;
     eventlog::append(
         tx,
@@ -1023,7 +1023,7 @@ impl ModuleRegistry {
             }
 
             // IMMEDIATE: read, decide and write (with its event) under one lock.
-            let mut tx = pool.begin_with("BEGIN IMMEDIATE").await?;
+            let mut tx = crate::db::begin_write_in(&pool).await?;
             let entitled = gate.entitled(&module_feature(&manifest.id));
             let state = settle(&mut tx, &boot, None, &manifest, caps, &entitled, false).await?;
             tx.commit().await?;
@@ -1362,10 +1362,7 @@ impl ModuleRegistry {
             }
         }
         let now = crate::clock::to_db(ctx.clock.now());
-        let mut tx = self
-            .inner
-            .pool
-            .begin_with("BEGIN IMMEDIATE")
+        let mut tx = crate::db::begin_write_in(&self.inner.pool)
             .await
             .map_err(anyhow::Error::from)?;
         let before: Option<(i64, Option<String>)> =
@@ -1432,7 +1429,7 @@ impl ModuleRegistry {
     /// state to [`ModuleRegistry::remember`].
     pub(crate) async fn settle_tx(
         &self,
-        tx: &mut Transaction<'_, Sqlite>,
+        tx: &mut sqlx::SqliteConnection,
         ctx: &Ctx,
         command: &str,
         module: &str,

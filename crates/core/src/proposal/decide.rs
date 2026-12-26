@@ -150,7 +150,7 @@ impl Proposals {
 
     /// `expire`, for a caller that already holds the decision lock.
     async fn expire_due(&self, ctx: &Ctx, id: &str) -> anyhow::Result<ProposalStatus> {
-        let mut tx = self.pool.begin_with("BEGIN IMMEDIATE").await?;
+        let mut tx = crate::db::begin_write_in(&self.pool).await?;
         let settled = self.expire_in(&mut tx, ctx, id).await?;
         tx.commit().await?;
         match settled {
@@ -293,9 +293,7 @@ impl Proposals {
     /// the effect already happened; returns whether it did.
     async fn settle_applied(&self, ctx: &Ctx, row: &Deciding) -> Result<bool, CommandError> {
         let p = &row.proposal;
-        let mut tx = self
-            .pool
-            .begin_with("BEGIN IMMEDIATE")
+        let mut tx = crate::db::begin_write_in(&self.pool)
             .await
             .map_err(anyhow::Error::from)?;
         let settled = self
@@ -401,9 +399,7 @@ impl Proposals {
             response["result"] = r.clone();
         }
         let result = result.map(Value::to_string);
-        let mut tx = self
-            .pool
-            .begin_with("BEGIN IMMEDIATE")
+        let mut tx = crate::db::begin_write_in(&self.pool)
             .await
             .map_err(anyhow::Error::from)?;
         let updated = sqlx::query(

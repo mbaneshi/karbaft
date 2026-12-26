@@ -435,7 +435,7 @@ impl SettingsStore {
         // IMMEDIATE takes the write lock up front: reading `before` first in a
         // deferred transaction could fail with SQLITE_BUSY_SNAPSHOT, which
         // busy_timeout does not retry.
-        let mut tx = self.pool.begin_with("BEGIN IMMEDIATE").await?;
+        let mut tx = crate::db::begin_write_in(&self.pool).await?;
         let new_version = self
             .put_in_tx(
                 &mut tx,

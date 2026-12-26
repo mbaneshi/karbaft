@@ -293,12 +293,7 @@ impl Command for Revert {
 
     async fn execute(&self, ctx: &Ctx, i: RevertInput) -> Result<RevertOutput, CommandError> {
         allow(&self.0, ctx, &i.kind, &i.id, Need::Write)?;
-        let mut tx = self
-            .0
-            .pool
-            .begin_with("BEGIN IMMEDIATE")
-            .await
-            .map_err(db)?;
+        let mut tx = crate::db::begin_write_in(&self.0.pool).await.map_err(db)?;
         let old = sqlite::version(&mut *tx, &i.kind, &i.id, i.version)
             .await
             .map_err(CommandError::Other)?
@@ -373,12 +368,7 @@ impl Command for Pin {
     async fn execute(&self, ctx: &Ctx, i: PinInput) -> Result<PinOutput, CommandError> {
         allow(&self.0, ctx, &i.kind, &i.id, Need::Write)?;
         let label = label(i.label.as_deref())?;
-        let mut tx = self
-            .0
-            .pool
-            .begin_with("BEGIN IMMEDIATE")
-            .await
-            .map_err(db)?;
+        let mut tx = crate::db::begin_write_in(&self.0.pool).await.map_err(db)?;
         super::pin_in(&mut tx, ctx, &i.kind, &i.id, i.version, label.as_deref())
             .await
             .map_err(doc_error)?;
@@ -421,12 +411,7 @@ impl Command for Unpin {
 
     async fn execute(&self, ctx: &Ctx, i: VersionInput) -> Result<PinOutput, CommandError> {
         allow(&self.0, ctx, &i.kind, &i.id, Need::Write)?;
-        let mut tx = self
-            .0
-            .pool
-            .begin_with("BEGIN IMMEDIATE")
-            .await
-            .map_err(db)?;
+        let mut tx = crate::db::begin_write_in(&self.0.pool).await.map_err(db)?;
         let version = sqlite::version(&mut *tx, &i.kind, &i.id, i.version)
             .await
             .map_err(CommandError::Other)?

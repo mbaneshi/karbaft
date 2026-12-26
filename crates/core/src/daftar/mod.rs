@@ -106,7 +106,7 @@ pub(crate) async fn record(
     after: Value,
 ) -> anyhow::Result<i64> {
     // IMMEDIATE takes the write lock up front, so the chain cannot fork.
-    let mut tx = pool.begin_with("BEGIN IMMEDIATE").await?;
+    let mut tx = crate::db::begin_write_in(&pool).await?;
     let seq = eventlog::append(
         &mut tx,
         ctx,

@@ -339,7 +339,7 @@ pub async fn ask_due(
         }
         asked += ids.len();
         let reports = ask_kind(&providers, &ids).await;
-        let mut tx = pool.begin_with("BEGIN IMMEDIATE").await?;
+        let mut tx = crate::db::begin_write_in(&pool).await?;
         sqlx::query(
             "UPDATE outbox SET delivery_asked_at = ?1 WHERE delivery = 'awaiting' AND provider = ?2
                AND provider_id IN (SELECT value FROM json_each(?3))",
@@ -679,7 +679,7 @@ impl Command for Retry {
 
     async fn execute(&self, ctx: &Ctx, input: RetryInput) -> Result<Value, CommandError> {
         let db = |e: sqlx::Error| CommandError::Other(e.into());
-        let mut tx = self.pool.begin_with("BEGIN IMMEDIATE").await.map_err(db)?;
+        let mut tx = crate::db::begin_write_in(&self.pool).await.map_err(db)?;
         let row: Option<(String, String, i64, bool)> =
             sqlx::query_as("SELECT status, channel, attempts, body != '' FROM outbox WHERE id = ?")
                 .bind(&input.id)
