@@ -536,10 +536,39 @@ async fn a_lease_has_a_start_date_on_every_road() {
     assert_eq!(code(st.run("charges.setup.leases", input).await), "date");
 }
 
+/// The `charges.*` commands that stay open on a site that is not rial, each
+/// with the reason. A command that is neither here nor in the closed table of
+/// the test below makes that test fail: a new one needs a decision.
+const OPEN_ON_NON_RIAL: [(&str, &str); 7] = [
+    (
+        "charges.tenant.erase",
+        "erases a person's data; takes no amount",
+    ),
+    ("charges.retention", "deletes by age; takes no amount"),
+    (
+        "charges.setup.units",
+        "adds numbered units; takes no amount",
+    ),
+    (
+        "charges.month.view",
+        "reads stored whole-rial figures (`*_rial` fields); history stays readable",
+    ),
+    (
+        "charges.unit.account",
+        "reads stored whole-rial lines and balance; history stays readable",
+    ),
+    (
+        "charges.expense.list",
+        "reads stored whole-rial expenses; history stays readable",
+    ),
+    ("charges.leases.ending", "reads dates and names; no amount"),
+];
+
 /// Rent and charges are whole rials in Jalali months: on a site whose
 /// currency is not rial every command that takes or computes an amount is
-/// closed (ADR 0609, M3b). One table through all nine, so a tenth added
-/// later without the guard shows up here as a missing row.
+/// closed (ADR 0609, M3b). The table below lists the closed ones; every
+/// registered `charges.*` command must be in it or in [`OPEN_ON_NON_RIAL`]
+/// (with its reason), so a command added later without a decision fails here.
 #[tokio::test]
 async fn the_building_ledger_is_closed_on_a_site_that_is_not_rial() {
     let st = site().await;
@@ -582,7 +611,29 @@ async fn the_building_ledger_is_closed_on_a_site_that_is_not_rial() {
             json!({"expense": 1, "reason": "x"}),
         ),
     ];
-    assert_eq!(table.len(), 9);
+    let closed: Vec<&str> = table.iter().map(|(name, _)| *name).collect();
+    let open: Vec<&str> = OPEN_ON_NON_RIAL.iter().map(|(name, _)| *name).collect();
+    let registered: Vec<String> =
+        st.s.commands()
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter_map(|c| c["name"].as_str())
+            .filter(|n| n.starts_with("charges."))
+            .map(str::to_owned)
+            .collect();
+    for name in &registered {
+        assert!(
+            closed.contains(&name.as_str()) != open.contains(&name.as_str()),
+            "{name}: decide it, in the closed table (once) or in OPEN_ON_NON_RIAL (with a reason)"
+        );
+    }
+    for name in closed.iter().chain(&open) {
+        assert!(
+            registered.iter().any(|r| r == name),
+            "{name} is listed but no such command is registered"
+        );
+    }
     for (name, input) in table {
         let err = st.s.run(name, input).await.unwrap_err();
         assert!(
