@@ -12,7 +12,17 @@ pub const RETENTION_DAYS: u32 = 180;
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[schemars(extend(
-    "x-order" = ["address", "channel", "state", "contact_id", "assignee"],
+    "x-order" = [
+        "address",
+        "channel",
+        "state",
+        "contact_id",
+        "assignee",
+        "account",
+        "unread",
+        "last_in_at",
+        "last_out_at"
+    ],
     "x-icon" = "envelope",
     "x-section" = "audience",
     "x-description" = "گفتگوی یک مشتری با کسب‌وکار، با پیامک یا بله."
@@ -83,7 +93,18 @@ impl Entity for Thread {
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[schemars(extend(
-    "x-order" = ["thread_id", "direction", "body", "origin"],
+    "x-order" = [
+        "thread_id",
+        "direction",
+        "body",
+        "origin",
+        "kind",
+        "purpose",
+        "refused",
+        "outbox_id",
+        "provider_ref",
+        "proposal_id"
+    ],
     "x-icon" = "envelope",
     "x-section" = "audience",
     "x-description" = "یک پیام در یک گفتگو."
