@@ -904,16 +904,18 @@ where
     let Some(code) = Option::<String>::deserialize(d)? else {
         return Ok(None);
     };
-    code.parse::<crate::money::Currency>().map(Some).map_err(|_| {
-        let open: Vec<&str> = crate::money::Currency::ALL
-            .iter()
-            .map(|c| c.code())
-            .collect();
-        serde::de::Error::custom(format!(
-            "the currency key takes one of {}: {code:?} is not one",
-            open.join(", ")
-        ))
-    })
+    code.parse::<crate::money::Currency>()
+        .map(Some)
+        .map_err(|_| {
+            let open: Vec<&str> = crate::money::Currency::ALL
+                .iter()
+                .map(|c| c.code())
+                .collect();
+            serde::de::Error::custom(format!(
+                "the currency key takes one of {}: {code:?} is not one",
+                open.join(", ")
+            ))
+        })
 }
 
 fn default_tz() -> String {
