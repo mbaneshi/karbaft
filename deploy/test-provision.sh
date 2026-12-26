@@ -34,6 +34,10 @@ else
 set -eu
 cfg=''; for ((i = 1; i <= $#; i++)); do [[ ${!i} == --config ]] && { j=$((i + 1)); cfg=${!j}; }; done
 data=''; [[ -z $cfg ]] || data=$(sed -n 's/^data_dir = "\(.*\)"/\1/p' "$cfg")
+# Like the real program (unknown keys are refused): an old program does not start on this key.
+if [[ -n $cfg ]] && grep -q '^dashboard_languages' "$cfg" && [[ ${KNOWS_LANGS:-0} != 1 ]]; then
+	echo "unknown field dashboard_languages" >&2; exit 1
+fi
 case $1 in
 --version) echo "karb 0.0.0-test" ;;
 migrate) mkdir -p "$data"; echo db >"$data/karb.db"; echo "migrations applied in $data" ;;
@@ -174,6 +178,27 @@ check "a country with no profile is refused (2)" test "$rc" = 2
 mkdir -p "$KARB_LIB/sites"; ln -s "$T/bin/karb" "$KARB_LIB/sites/halfway"; cust halfway 18738
 set +e; run halfway >/dev/null 2>&1; rc=$?; set -e
 check "a site that exists without a finished run is not touched (4)" test "$rc" = 4
+
+# 5 the dashboard languages key is written only when the program knows it
+probe=$(mktemp -d)
+printf 'data_dir = "%s/d"\nbind = "127.0.0.1:0"\nbase_url = "http://probe.invalid/"\ndashboard_languages = ["pt", "en"]\n' "$probe" >"$probe/c.toml"
+if "$T/bin/karb" migrate --config "$probe/c.toml" >/dev/null 2>&1; then knows=1; else knows=0; fi
+rm -rf "$probe"
+cust langs-a 18740
+out=$(run langs-a 2>&1) || { echo "$out"; bad "a site on a program is made"; }
+if ((knows)); then
+	check "this program knows the key: it is written" grep -q '^dashboard_languages = \["pt", "en"\]' "$KARB_ETC/langs-a.toml"
+else
+	check "this program does not know the key: it is not written" bash -c "! grep -q dashboard_languages '$KARB_ETC/langs-a.toml'"
+	check "the output says why" grep -q "does not know dashboard_languages yet" <<<"$out"
+fi
+if ((!REAL)); then
+	cust langs-b 18741
+	out=$(KNOWS_LANGS=1 run langs-b 2>&1) || { echo "$out"; bad "a site on a newer program is made"; }
+	check "a program that knows the key gets it in the config" grep -q '^dashboard_languages = \["pt", "en"\]' "$KARB_ETC/langs-b.toml"
+	check "and it says so" grep -q "knows dashboard_languages" <<<"$out"
+	check "the config of a site on an old program starts (no unknown key in it)" bash -c "! grep -q dashboard_languages '$KARB_ETC/langs-a.toml'"
+fi
 
 # 5 no real secret ever appears in what the repository holds
 check "the profile holds no key, password or company detail (outside comments)" bash -c "! grep -v '^[[:space:]]*#' '$root/countries/PT/profile.toml' | grep -Eqi 'password|secret|token|nipc *= *\"[0-9]|@'"
