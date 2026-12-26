@@ -283,10 +283,9 @@ fn opportunity_old_rows_still_parse_without_the_new_fields() {
     let s = schema_of::<Opportunity>();
     assert_eq!(s["properties"]["referral_asked_at"]["x-hidden"], true);
     assert_eq!(s["properties"]["won_at"]["x-hidden"], true);
-    assert_eq!(
-        s["properties"]["won_value_rial"]["x-label"],
-        "ارزش قرارداد (ریال)"
-    );
+    // The unit left the label: the dashboard writes it from the site's currency.
+    assert_eq!(s["properties"]["won_value_rial"]["x-label"], "ارزش قرارداد");
+    assert_eq!(s["properties"]["won_value_rial"]["x-money"], true);
     assert!(Opportunity::AUDIT_VALUES.contains(&"won_value_rial"));
 }
 
