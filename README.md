@@ -1,7 +1,7 @@
 # Data of the Repository Steward
 
-Not code and never merged. The register of assignments and the handoff are the pinned issue named
-«Repository Steward: register and handoff»; the role is `docs/operations/REPOSITORY_STEWARD_MANDATE.md`.
+Not code and never merged. The register of assignments and the handoff are issue #1393
+(«Repository Steward: register and handoff»); the role is `docs/operations/REPOSITORY_STEWARD_MANDATE.md`.
 
 | File | What |
 |---|---|

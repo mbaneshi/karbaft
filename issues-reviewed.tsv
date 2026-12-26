@@ -196,7 +196,7 @@ issue	kind	state	canonical	evidence	note
 380	idea	deferred	381	CLAUDE.md on dev: #198 #380 #381 on hold	personal product epic
 378	requirement	open	-	FD-59 lifted the hold	server dashboard
 377	requirement	partly built	415	47e23b6e	sales desk landed; selling waits (FD-68)
-363	requirement	built	-	7c5a8723; fleet/requests suggestSite, city combobox	UI not run here
+363	requirement	partly built	-	7c5a8723; fleet/requests suggestSite, city combobox	second check disagreed: see RS-5
 361	tracking	partly built	-	crates/modules/content; FD-49	content engine
 359	requirement	open	-	no commit cites it	carries voice, image, file intake
 356	operations	open	-	needs #319 activation	SMS reliability
@@ -296,7 +296,7 @@ issue	kind	state	canonical	evidence	note
 182	requirement	open	685	no commit cites it	
 181	requirement	open	-	redact.rs redacts; no placeholders found	
 180	requirement	open	359	no commit cites it	Bale media intake
-179	requirement	built	-	11f50824 (#685 stage 2b)	opted-in record types only
+179	requirement	partly built	-	11f50824 (#685 stage 2b)	second check disagreed: see RS-5
 178	tracking	partly built	628	11f50824 and primitives stages	vision epic
 177	requirement	built	-	25c3cb83 (PR #675)	
 175	decision	needs-founder	-	comment 12-20: no box ticked	commercial launch checklist
