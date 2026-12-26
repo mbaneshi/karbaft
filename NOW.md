@@ -1,6 +1,6 @@
 # Now
 
-**Updated: 2026-12-27 00:47 Tehran** by session 5, the supervisor. State of the hour: `.claude/skills/takeover/supervisor brief`.
+**Updated: 2026-12-27 01:01 Tehran** by session 5, the supervisor. State of the hour: `.claude/skills/takeover/supervisor brief`.
 The role and its limits: `docs/operations/SUPERVISOR_MANDATE.md`. Until #1390 is merged, this file and the script are only on the
 branch `docs/supervisor-mandate`, and FD-64 to FD-69 only on `docs/founder-decisions-dec-26` (#1391).
 
@@ -30,12 +30,12 @@ founder's approval.
 
 | Session | Role | Now |
 |---|---|---|
-| 1 (was `release-agent`) | only merger, releases, karbaft.ir upgrades | merged #1388; next #1384 when `dev`'s run 52009844961 is green |
+| 1 (was `release-agent`) | only merger, releases, karbaft.ir upgrades | armed to merge #1384 at `c15bbdac4` only: after `dev` run 52009844961 and every group of run 52010273310 are green |
 | 2 (was `dubaisup`) | interface as data, provisioning, countries | the layout proof (`place` with `span` and `stay`), local, on `fab0ce819`; uses the test container |
 | 3 (was `principle`) | kernel and module boundaries | all three modules are done; joins `dev` into booking (#1392) once #1384 is in |
-| 4 (was `port`) | tests on GitHub, existing sites | waits for #1384 |
+| 4 (was `port`) | tests, moved sites | waits for #1384; then one PR with two commits: the draft repair `888ef8899` (accepted) and the opt-level trial `b65ceb767` |
 | 5 (was `sv`) | supervisor; runs the second test of kernel changes | mandate, recovery test, backup |
-| 6 (was `chnl`) | conversations, product definition | joins `dev` into #1384 and marks it ready; drafts on goals and agent authority are written |
+| 6 (was `chnl`) | conversations, product definition | #1384 pushed and ready; repairs it if a test fails; drafts r2 on goals and agent authority are written |
 | 7 (was `kbsr`) | independent reviewer on another machine, read-only | free; next: the layout proof of session 2 |
 
 Session 8, the Android app and about 28 cloud sessions are parked: do not wake them. Messages between sessions work only
@@ -50,7 +50,7 @@ between open sessions of the founder's account.
 | Checks are not repeated on files they passed | 4 | `06e2c09a5`, rides with #1384; text in #1389 | tested, broken on purpose 4 ways, all noticed | minutes measured before and after |
 | Tests that count how often server and modules reach into each other, and a small test module | 3 | local `9c6f6188b` | pass; 6 breaks on purpose, all noticed | merged; then the counts may only fall |
 | Server names no table of booking, shop or CRM (serves #612, module boundaries) | 3 | booking: draft #1392, `7ede0d1ef`; shop and CRM: local `c17d6fcc0` on top | the founder said yes to all three (FD-69). Booking: second session's run complete, no failure. Shop and CRM: read line by line, second session's run complete on `c17d6fcc0`, no failure | merged after #1384, each part first run by a second session; the count of such places falls 36 → 11 → 2 |
-| Interface as data (FD-68) | 2 | local `931a543ca` is a study piece, paused | sources recovered; spec #898 (uneven grid) already in `dev` and wins over the study piece. Next: a local proof that one style kind `place` carries `span` and `stay` | the founder has seen pictures and decided the names |
+| Interface as data (FD-68) | 2 | layout proof under way, local, on `fab0ce819`; `931a543ca` was the study piece | sources recovered; spec #898 (uneven grid) already in `dev` and wins over the study piece. Next: a local proof that one style kind `place` carries `span` and `stay` | the founder has seen pictures and decided the names |
 | Two old provisioning pieces: languages checked before anything is written (#1336), a test that applies every sample site (#1335) | 2 | local only: `local/recipe-languages` ec7fa37e2, `local/showcases-test` 267d2d384 (both in the recovery repository) | done, their own tests pass on today's `dev` | a turn after booking and shop, with a full run |
 | What a goal is, and what an agent may do alone (#326, #597 to #599) | 6 | drafts r2 of 2026-12-27, on the Mac only | read and checked against the code; nothing decided. The founder was asked whether the first goal (90% of enquiries answered within 24 hours, demo site, sample data) is built after #1384 and ahead of voice | the founder has answered |
 | Product definition | 6 | draft, revision 2 | ten claims checked by session 7, seven corrected | the founder has read it; then into `docs/` |
@@ -62,7 +62,7 @@ one run of `dev` covers them all (#1390 before #1384 would change the file trees
 
 ## Waiting for the founder
 
-1. Close 43 old pull requests whose work is in `dev` (38 merged in other form, 5 more), branches kept. List: below.
+1. Close 42 old pull requests whose work is in `dev`, branches kept. List: below. The founder has the command.
 2. #851: are FD-61 and FD-62 written down correctly, and does "merge dark now" for #828 (envelope spine) still stand?
 3. Describe the kernel as nine parts instead of 22 proposed ones: on paper only.
 
@@ -110,9 +110,10 @@ About 45 more hold something new but conflict with `dev`; they are sorted after 
 - Drafts, test copies, uncommitted files and memory notes exist only on the founder's Mac. Nothing here should depend on them.
 - `AGENTS.md` in the main folder is untracked and out of date.
 
-## The 43 pull requests
+## The 42 pull requests
 
 In `dev` through #1376: 845 848 · #949: 899 · #1011: 961 · #1339: 1015 1019 1022 1023 1030 1031 1080 1084 1085 1104 1226
 1294 1295 1300 · #1343: 943 1016 1034 1086 1175 1297 1305 1342 · #1369: 947 1307 1321 1340 · #1370: 1347 1350 1352 ·
-#1374: 1349 1351 1353 · #1383: 1382 · commit `c50fc349`: 895. In `dev` in another form: 885 894 900 883 1301.
-Keep the branches: 854 stands on 848, 1068 on 1023, 1177 on 1034. Checked by session 7 in two independent ways.
+#1374: 1349 1351 1353 · #1383: 1382 · commit `c50fc349`: 895. Change by change: 885 894. In a later form: 900 1301.
+Not on the list any more: 883 (the shared toggle group on the sales page never landed).
+Keep the branches: 854 stands on 848, 1068 on 1023, 1177 on 1034. Checked by session 7 in two independent ways, and by session 5 on 2026-12-27 against `fab0ce819`.
