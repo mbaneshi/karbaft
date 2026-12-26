@@ -1,6 +1,6 @@
 # Now
 
-**Updated: 2026-12-27 01:01 Tehran** by session 5, the supervisor. State of the hour: `.claude/skills/takeover/supervisor brief`.
+**Updated: 2026-12-27 01:20 Tehran** by session 5, the supervisor. State of the hour: `.claude/skills/takeover/supervisor brief`.
 The role and its limits: `docs/operations/SUPERVISOR_MANDATE.md`. Until #1390 is merged, this file and the script are only on the
 branch `docs/supervisor-mandate`, and FD-64 to FD-69 only on `docs/founder-decisions-dec-26` (#1391).
 
@@ -108,6 +108,8 @@ About 45 more hold something new but conflict with `dev`; they are sorted after 
 - #1388 and #1384 run no browser tests on GitHub before they are merged; both were run locally (session 5: site 132 cases on
   #1388, dashboard 1,038 and site 132 on #1384 with the queue), and `dev`'s own run repeats them.
 - Drafts, test copies, uncommitted files and memory notes exist only on the founder's Mac. Nothing here should depend on them.
+4. The Mac's shared build folder (223 GB): build without debug information, and keep two copies of each test program. Note and script by session 4, tried on a made-up folder only: `.claude-drafts/port/build-folder-size.md`. Ask when session 2 is through; until then one build at a time, `CARGO_INCREMENTAL=0`, stop at 15 GB free.
+
 - `AGENTS.md` in the main folder is untracked and out of date.
 
 ## The 42 pull requests
