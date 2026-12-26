@@ -503,17 +503,18 @@ async fn delivery_step(state: &AppState) -> anyhow::Result<Option<Step>> {
 
 /// Whether the site has booking hours at all, whether any provider or any of
 /// those hours is still as a pack wrote it, and whether it has a provider.
+/// A direct call into the appointments module, which asks its own tables (a
+/// hook the module declares would replace it). Only asked while booking is on,
+/// which a build without the module never is: its answer there is "nothing".
+#[cfg(feature = "appointments")]
 async fn booking_as_seeded(state: &AppState) -> anyhow::Result<(bool, bool, bool)> {
-    Ok(sqlx::query_as(
-        "SELECT EXISTS (SELECT 1 FROM appointments_availability_rule), \
-           EXISTS (SELECT 1 FROM appointments_availability_rule \
-             WHERE COALESCE(updated_by, created_by) = 'system') \
-           OR EXISTS (SELECT 1 FROM appointments_provider \
-             WHERE COALESCE(updated_by, created_by) = 'system'), \
-           EXISTS (SELECT 1 FROM appointments_provider)",
-    )
-    .fetch_one(&state.pool)
-    .await?)
+    let mut conn = state.pool.acquire().await?;
+    Ok(karb_module_appointments::hours_as_seeded(&mut conn).await?)
+}
+
+#[cfg(not(feature = "appointments"))]
+async fn booking_as_seeded(_: &AppState) -> anyhow::Result<(bool, bool, bool)> {
+    Ok((false, false, false))
 }
 
 /// On a site whose shop is on: done once a product of the owner's own is

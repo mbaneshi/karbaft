@@ -5,7 +5,7 @@
 
 use karb_core::sdk::testkit::TestSite as Site;
 use karb_core::sdk::{CommandError, json};
-use karb_module_appointments::{Appointments, first_missing_step};
+use karb_module_appointments::{Appointments, first_missing_step, hours_as_seeded};
 
 async fn step(s: &Site) -> Option<&'static str> {
     let mut conn = s.pool().acquire().await.unwrap();
@@ -31,4 +31,23 @@ async fn a_switched_off_module_still_names_its_first_missing_step() {
         off.is_err(),
         "a command of a switched-off module is refused"
     );
+}
+
+#[tokio::test]
+async fn tells_hours_and_providers_apart_from_what_a_pack_wrote() {
+    let s = Site::new(vec![Box::new(Appointments)]).await;
+    let ask = || async {
+        let mut conn = s.pool().acquire().await.unwrap();
+        hours_as_seeded(&mut conn).await.unwrap()
+    };
+    assert_eq!(ask().await, (false, false, false));
+    let loc = s.create("location", json!({"name": "مطب"})).await.unwrap();
+    s.create("provider", json!({"name": "دکتر الف", "location": loc}))
+        .await
+        .unwrap();
+    // a provider the owner made: there is one, and none is as a pack wrote it
+    assert_eq!(ask().await, (false, false, true));
+    // the same answer with the module switched off
+    s.set_enabled("appointments", false).await;
+    assert_eq!(ask().await, (false, false, true));
 }

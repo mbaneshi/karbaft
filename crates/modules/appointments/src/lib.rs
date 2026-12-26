@@ -30,7 +30,7 @@ pub use approve::approval_text;
 pub use block::{services_section, services_source};
 use karb_core::sdk::{JobDecl, Lane, Module, ModuleBuilder};
 use model::*;
-pub use readiness::first_missing_step;
+pub use readiness::{first_missing_step, hours_as_seeded};
 use std::time::Duration;
 
 pub struct Appointments;
