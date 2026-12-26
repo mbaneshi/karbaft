@@ -969,6 +969,35 @@ fn render_container<'a>(
         }
     };
     uses.push(StyleUse::Primitive { type_: def.type_ });
+    // Where each child stands in this container (kind `place`).
+    let me = b.style.unwrap_or_default();
+    let styles: Vec<karb_core::site::Style> = b
+        .children
+        .iter()
+        .map(|c| c.style.unwrap_or_default())
+        .collect();
+    let cells: Vec<crate::style::Placed> = styles
+        .iter()
+        .map(|st| crate::style::placed(Some((def.type_, &me)), st))
+        .collect();
+    for (c, cell) in b.children.iter().zip(&cells) {
+        for (screen, decl) in crate::style::place_steps(cell) {
+            uses.push(StyleUse::Place {
+                id: &c.id,
+                screen,
+                decl,
+            });
+        }
+    }
+    if def.type_ == "grid" {
+        for (screen, decl) in crate::style::grid_rows(&cells, &styles) {
+            uses.push(StyleUse::Place {
+                id: &b.id,
+                screen,
+                decl,
+            });
+        }
+    }
     if def.type_ == "rail"
         && b.props.get("edge").and_then(serde_json::Value::as_str) == Some("bleed")
     {
@@ -1246,6 +1275,13 @@ pub(crate) async fn render_page_in(
                         id: &b.id,
                         key,
                         step,
+                    });
+                }
+                for (screen, decl) in crate::style::place_steps(&crate::style::placed(None, &st)) {
+                    uses.push(StyleUse::Place {
+                        id: &b.id,
+                        screen,
+                        decl,
                     });
                 }
             }

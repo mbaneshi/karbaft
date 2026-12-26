@@ -34,6 +34,7 @@
 		block = $bindable(),
 		prefix,
 		ptr,
+		parentType,
 		first,
 		last,
 		selected = false,
@@ -52,6 +53,8 @@
 		prefix: string;
 		/** Its pointer in the doc: `/sections/0/blocks/1/children/2`. */
 		ptr: string;
+		/** The type of the container this block is a direct child of; absent at a section's top level. */
+		parentType?: string;
 		first: boolean;
 		last: boolean;
 		selected?: boolean;
@@ -82,6 +85,8 @@
 	const styleSchema = $derived(cx.field['x-style']?.[block.type] ?? cx.field['x-style']?.block);
 	/** Entrance and hover (UI primitives stage 6a): every page block's own fold; absent on an older server. */
 	const motionSchema = $derived(cx.field['x-style']?.motion);
+	/** Kind `place` (span, span_rows, stay): where a block stands in its container; one fold for every member, absent on an older server. */
+	const placeSchema = $derived(parentType ? cx.field['x-style']?.place : undefined);
 
 	/**
 	 * A stored style key the forms this card holds do not offer, or a value
@@ -90,7 +95,7 @@
 	 */
 	const unread = $derived.by(() => {
 		if (!styleSchema) return false;
-		const known = { ...(styleSchema.properties ?? {}), ...(motionSchema?.properties ?? {}) };
+		const known = { ...(styleSchema.properties ?? {}), ...(motionSchema?.properties ?? {}), ...(placeSchema?.properties ?? {}) };
 		return Object.entries(block.style ?? {}).some(([k, v]) => {
 			const f = known[k];
 			if (!f) return true;
@@ -273,7 +278,7 @@
 	{/if}
 	{#if container}
 		<div class="inside">
-			{#if block.children}<Outline {cx} bind:list={block.children} {prefix} ptr="{ptr}/children" outward={after} />{/if}
+			{#if block.children}<Outline {cx} bind:list={block.children} {prefix} ptr="{ptr}/children" parentType={block.type} outward={after} />{/if}
 			<BlockPicker groups={cx.grouped} where={title} label={UI.addInContainer} onpick={addInside} />
 		</div>
 	{/if}
@@ -335,6 +340,15 @@
 			idPrefix="{prefix}-motion-"
 			label={UI.blockMotion}
 			schema={motionSchema}
+			read={(k) => block.style?.[k]}
+			write={(k, v) => blockWrite(k, v)}
+		/>
+	{/if}
+	{#if placeSchema}
+		<StyleFields
+			idPrefix="{prefix}-place-"
+			label={UI.blockPlace}
+			schema={placeSchema}
 			read={(k) => block.style?.[k]}
 			write={(k, v) => blockWrite(k, v)}
 		/>

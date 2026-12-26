@@ -335,6 +335,20 @@ enum PagesCommand {
         #[arg(long)]
         dry_run: bool,
     },
+    /// Clear the named style keys (`--key span --key span_rows --key stay`)
+    /// on every block of every page, keeping every other key (the back-out of
+    /// the `place` keys; run it before going back to an older binary). Prints
+    /// `page <slug>: cleared <n>` per page.
+    Unstyle {
+        #[arg(long)]
+        config: PathBuf,
+        /// A style key to clear; repeat for more.
+        #[arg(long = "key", required = true)]
+        keys: Vec<String>,
+        /// Report what would change, write nothing.
+        #[arg(long)]
+        dry_run: bool,
+    },
     /// Clear every text size and every palette surface (a tone or a blend)
     /// on every page, then the theme's palette and its own `2xl` type step,
     /// keeping every other key (the back-out of steps on a node, #670
@@ -776,6 +790,22 @@ async fn run(cli: Cli) -> anyhow::Result<()> {
         Command::Pages {
             command: PagesCommand::Unfull { config, dry_run },
         } => pages_flatten(load_site(&config)?, dry_run, "unfull", None).await,
+        Command::Pages {
+            command:
+                PagesCommand::Unstyle {
+                    config,
+                    keys,
+                    dry_run,
+                },
+        } => {
+            pages_flatten(
+                load_site(&config)?,
+                dry_run,
+                "unstyle",
+                Some(&keys.join(",")),
+            )
+            .await
+        }
         Command::Pages {
             command: PagesCommand::Unstep { config, dry_run },
         } => pages_flatten(load_site(&config)?, dry_run, "unstep", None).await,
@@ -1261,6 +1291,18 @@ async fn pages_flatten(
             .iter()
             .map(ToString::to_string)
             .collect(),
+        "unstyle" => {
+            let keys: Vec<String> = only
+                .unwrap_or_default()
+                .split(',')
+                .map(str::to_owned)
+                .collect();
+            pages_cli::unstyle(&state, &keys, dry_run)
+                .await?
+                .iter()
+                .map(ToString::to_string)
+                .collect()
+        }
         "unstep" => pages_cli::unstep(&state, dry_run)
             .await?
             .iter()

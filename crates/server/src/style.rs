@@ -11,7 +11,7 @@ use karb_core::site::theme::ThemeSettings;
 use karb_core::site::{Band, Section, Style, Surface};
 use karb_core::theme::scale::{
     Align, Columns, Css, Direction, Enter, Flow, HeightStep, Hover, Justify, RadiusStep,
-    Responsive, Scales, Screen, Scrim, SizeStep, SpaceStep, Tracks,
+    Responsive, Scales, Screen, Scrim, SizeStep, SpaceStep, Span, SpanRows, Stay, Tracks,
 };
 use karb_core::theme::{css_name, palette};
 use std::collections::BTreeSet;
@@ -66,6 +66,156 @@ pub fn block_steps(st: &Style) -> Vec<(&'static str, &'static str)> {
     keys.into_iter()
         .filter_map(|(k, step)| step.map(|s| (k, s)))
         .collect()
+}
+
+/// One declaration of kind `place` at one screen: `(screen, declaration)`;
+/// `screen` is "" for the base, else "tablet" or "desktop".
+pub type PlaceStep = (&'static str, &'static str);
+
+/// What a block's `place` keys come to, per screen, as `[base, tablet,
+/// desktop]`; `None` is "the ordinary place" (no rule).
+#[derive(Default)]
+pub struct Placed {
+    pub span: [Option<&'static str>; 3],
+    pub span_rows: [Option<&'static str>; 3],
+    pub stay: [Option<&'static str>; 3],
+}
+
+/// The value of a by-screen key on each screen: an arm left out carries from
+/// the smaller screen.
+fn per<T: Copy>(r: Option<Responsive<T>>) -> [Option<T>; 3] {
+    let mut out = [None; 3];
+    for (screen, v) in r.map(|r| r.per_screen()).unwrap_or_default() {
+        out[["", "tablet", "desktop"]
+            .iter()
+            .position(|s| *s == screen)
+            .unwrap_or(0)] = Some(v);
+    }
+    for i in 1..3 {
+        out[i] = out[i].or(out[i - 1]);
+    }
+    out
+}
+
+/// The columns of a grid on each screen: `columns` (a screen without a value
+/// keeps the one before it), else two from the tablet screen up when `tracks`
+/// is set, else one.
+fn grid_columns(grid: &Style) -> [u8; 3] {
+    let n = |c: Columns| -> u8 { c.name().parse().unwrap_or(1) };
+    let cols = per(grid.columns).map(|c| c.map(n));
+    let tracks = if grid.columns.is_none() && grid.tracks.is_some() {
+        2
+    } else {
+        1
+    };
+    [
+        cols[0].unwrap_or(1),
+        cols[1].unwrap_or(tracks),
+        cols[2].unwrap_or(tracks),
+    ]
+    .map(|c| c.clamp(1, 6))
+}
+
+/// A block's `place` keys on each screen. `parent` is the type and style of
+/// the container the block stands directly in, `None` in a section. `span`
+/// and `span_rows` mean something only in a grid, and are LIMITED to the
+/// columns the grid has on that screen (never refused: editing the grid's
+/// columns later cannot break a stored page); a row span counts for nothing
+/// on a one-column screen. Elsewhere they are kept and draw nothing.
+pub fn placed(parent: Option<(&str, &Style)>, child: &Style) -> Placed {
+    let mut out = Placed::default();
+    if let Some(("grid", grid)) = parent {
+        let cols = grid_columns(grid);
+        let span = per(child.span);
+        let rows = per(child.span_rows);
+        for i in 0..3 {
+            out.span[i] = match (span[i], cols[i]) {
+                (Some(Span::Full), c) if c > 1 => Some("grid-column:1/-1"),
+                (Some(Span::Two | Span::Three | Span::Four), c) if c > 1 => {
+                    let want = match span[i] {
+                        Some(Span::Two) => 2,
+                        Some(Span::Three) => 3,
+                        _ => 4,
+                    };
+                    Some(
+                        [
+                            "grid-column:span 2",
+                            "grid-column:span 3",
+                            "grid-column:span 4",
+                            "grid-column:span 5",
+                            "grid-column:span 6",
+                        ][usize::from(want.min(c)) - 2],
+                    )
+                }
+                _ => None,
+            };
+            out.span_rows[i] = match (rows[i], cols[i]) {
+                (Some(SpanRows::Two), c) if c > 1 => Some("grid-row:span 2"),
+                _ => None,
+            };
+        }
+    }
+    out.stay = per(child.stay).map(|s| match s {
+        Some(Stay::On) => {
+            Some("position:sticky;inset-block-start:var(--space-gap-stack);align-self:start")
+        }
+        _ => None,
+    });
+    out
+}
+
+/// One member's declarations as rules, a screen only where the answer
+/// differs from the screen before; `reset` is what takes a wider screen back
+/// to the ordinary place.
+fn changes(screens: [Option<&'static str>; 3], reset: &'static str) -> Vec<PlaceStep> {
+    let mut out = vec![];
+    let mut last = None;
+    for (screen, now) in ["", "tablet", "desktop"].into_iter().zip(screens) {
+        if now != last {
+            let decl = now.unwrap_or(reset);
+            // The base screen needs no reset: it is the ordinary place.
+            if !(screen.is_empty() && now.is_none()) {
+                out.push((screen, decl));
+            }
+            last = now;
+        }
+    }
+    out
+}
+
+/// Every `place` rule of one block, in the order span, span_rows, stay.
+pub fn place_steps(p: &Placed) -> Vec<PlaceStep> {
+    let mut out = changes(p.span, "grid-column:auto");
+    out.extend(changes(p.span_rows, "grid-row:auto"));
+    out.extend(changes(p.stay, "position:static;align-self:auto"));
+    out
+}
+
+/// Whether a block is drawn at a screen (`0` base, `1` tablet, `2` desktop):
+/// not hidden there by `hide_below` or `hide_from`.
+pub fn shown_at(st: &Style, screen: usize) -> bool {
+    let rank = |s: Screen| match s.name() {
+        "desktop" => 2,
+        "tablet" => 1,
+        _ => 0,
+    };
+    st.hide_below.is_none_or(|s| screen >= rank(s)) && st.hide_from.is_none_or(|s| screen < rank(s))
+}
+
+/// The rules a grid itself needs for its cells: rows of equal height on each
+/// screen where a drawn cell covers two rows, so a tall cell is exactly two
+/// short ones and the gap between them.
+pub fn grid_rows(cells: &[Placed], styles: &[Style]) -> Vec<PlaceStep> {
+    let any: [bool; 3] = std::array::from_fn(|i| {
+        cells
+            .iter()
+            .zip(styles)
+            .any(|(c, st)| c.span_rows[i].is_some() && shown_at(st, i))
+    });
+    changes(
+        any.map(|b| b.then_some("grid-auto-rows:1fr")),
+        "grid-auto-rows:auto",
+    )
 }
 
 /// Whether the site moves at all: its resolved `motion.base` is not zero
@@ -142,6 +292,14 @@ pub enum StyleUse<'a> {
         id: &'a str,
         key: &'static str,
         step: &'static str,
+    },
+    /// A block's place (kind `place`) at a screen: `decl` holds the
+    /// declarations. Written for the block's id under both of its possible
+    /// parents, so the one rule serves a block in a section and one in a container.
+    Place {
+        id: &'a str,
+        screen: &'static str,
+        decl: &'static str,
     },
     /// A container's layout key at a screen ("" for the base): one rule
     /// shared by every node of the page that uses it.
@@ -543,6 +701,17 @@ pub fn node_css(scales: &Scales, uses: &[StyleUse]) -> String {
                 }
             }
             StyleUse::Nested { .. } => {}
+            StyleUse::Place { id, screen, decl } if id_ok(id) => {
+                let group = match screen {
+                    "tablet" => &mut tablet,
+                    "desktop" => &mut desktop,
+                    _ => &mut base,
+                };
+                group.insert(format!(
+                    "section>.block[id=\"{id}\"],.l>.block[id=\"{id}\"]{{{decl}}}"
+                ));
+            }
+            StyleUse::Place { .. } => {}
             StyleUse::Primitive {
                 type_: "rail_bleed",
             } => {

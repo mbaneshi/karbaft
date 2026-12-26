@@ -999,8 +999,9 @@ fn size_is_taken_by_the_kinds_that_declare_it() {
     ] {
         assert!(!node::style_allowed(t, "size"), "{t}");
     }
-    assert_eq!(node::STYLE_KEYS.len(), 20);
+    assert_eq!(node::STYLE_KEYS.len(), 23);
     assert_eq!(node::STYLE_KEYS[19], "size");
+    assert_eq!(&node::STYLE_KEYS[20..], ["span", "span_rows", "stay"]);
     assert_eq!(node::LEAF_STYLE, ["size"]);
     let s: Style = serde_json::from_value(json!({"size": "2xl"})).unwrap();
     assert_eq!(serde_json::to_value(s).unwrap(), json!({"size": "2xl"}));
