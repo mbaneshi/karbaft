@@ -10,7 +10,8 @@ const ctx: MenuContext = {
 	groups: [{ group: 'site', label: 'نام و شعار سایت' } as Group],
 	entities: [{ type: 'note', label: 'یادداشت', label_plural: 'یادداشت‌ها' } as EntityInfo],
 	perms: ['*:*'],
-	controlRoom: true
+	controlRoom: true,
+	currency: 'IRR'
 };
 
 describe('menu registry', () => {
@@ -54,6 +55,27 @@ describe('menu registry', () => {
 		const demo: MenuDecl = { label: 'نمونه', href: '/demo', order: 45 };
 		const hrefs = buildMenu({ ...routeMenus, '../routes/demo/menu.ts': demo }, ctx).map((e) => e.href);
 		expect(hrefs.indexOf('/demo')).toBe(hrefs.indexOf('/bazdid') + 1);
+	});
+
+	it('the rial-only screens wait for a site known to be rial, and never guess', () => {
+		const rialOnly = ['/wallet', '/usage', '/plans'];
+		const hrefs = (c: MenuContext) => buildMenu(routeMenus, c).map((e) => e.href);
+		const withCharges: MenuContext = { ...ctx, entities: [...ctx.entities, { type: 'charges_building', label: 'x', label_plural: 'x' } as EntityInfo] };
+		for (const h of [...rialOnly, '/charges']) expect(hrefs(withCharges), h).toContain(h);
+		for (const currency of ['EUR', 'USD', '', undefined]) {
+			const here = hrefs({ ...withCharges, currency });
+			for (const h of [...rialOnly, '/charges']) expect(here, `${h} on ${currency}`).not.toContain(h);
+			// What does not count in rial stays.
+			expect(here).toContain('/modules');
+		}
+	});
+
+	it('a locked module keeps its way to be bought only on a rial site', () => {
+		const locked = [{ id: 'shop', label: 'فروشگاه' }];
+		const hrefs = (c: MenuContext) => buildMenu(routeMenus, c).map((e) => e.href);
+		expect(hrefs({ ...ctx, locked })).toContain('/modules#module-shop');
+		expect(hrefs({ ...ctx, locked, currency: 'EUR' })).not.toContain('/modules#module-shop');
+		expect(hrefs({ ...ctx, locked, currency: undefined })).not.toContain('/modules#module-shop');
 	});
 
 	it('shows the fleet page only on the control room, and only with fleet:read', () => {

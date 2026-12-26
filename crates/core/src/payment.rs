@@ -424,6 +424,7 @@ impl Payments {
     /// Opens a top-up of `amount_rial`: writes the intent, asks the gateway
     /// for a payment and returns where to send the payer.
     pub async fn request(&self, ctx: &Ctx, amount_rial: i64) -> Result<TopupStart, CommandError> {
+        crate::settings::ensure_rial_site(&self.pool).await?;
         if amount_rial < MIN_TOPUP_RIAL {
             return Err(amount_error(
                 "minimum",

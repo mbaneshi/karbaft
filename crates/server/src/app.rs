@@ -86,6 +86,8 @@ pub struct AppState {
     /// (`karb_docs::sandbox`). Unset until the first one, then this program;
     /// a test, which is not `karb`, sets it first.
     pub readers: Arc<std::sync::OnceLock<&'static karb_docs::sandbox::Sandbox>>,
+    /// Providers that push events to this site: limits, counters and the sink (F2b).
+    pub inbound: Arc<crate::hooks::Inbound>,
     /// Per-IP limit for public form submissions.
     pub intake_limiter: Arc<RateLimiter>,
     /// Refused sends waiting for their redirect to be read ([`Flash`]).
@@ -736,6 +738,7 @@ pub async fn build_app_with(
         .merge(admin::admin_router())
         .merge(health::health_router())
         .merge(crate::pay::callback_routes())
+        .merge(crate::hooks::routes())
         .merge(api::bazdid::public_routes())
         .merge(crate::storage::public_routes())
         .merge(crate::plans::public_routes())
@@ -787,6 +790,31 @@ pub async fn build_state(
     Ok(state)
 }
 
+/// Says loudly when the config and the stored currency disagree; the site
+/// runs on the stored one (ADR 0609, decision 2).
+pub fn report_currency(note: karb_core::settings::CurrencyNote) {
+    use karb_core::settings::CurrencyNote::*;
+    match note {
+        Unchanged => {}
+        Written(c) => tracing::info!(currency = %c, "the site's currency is fixed"),
+        KeptStored {
+            stored,
+            wanted: Some(w),
+        } => tracing::error!(
+            stored = %stored,
+            config = %w,
+            "the config's currency differs from the stored one: running on the stored currency"
+        ),
+        KeptStored {
+            stored,
+            wanted: None,
+        } => tracing::warn!(
+            stored = %stored,
+            "the config has no `currency` key: keeping the stored currency; write the key"
+        ),
+    }
+}
+
 /// [`build_state`] plus the engine's stores, for the background tick.
 async fn build_parts(
     config: Config,
@@ -801,6 +829,8 @@ async fn build_parts(
     let pool = db::open(&config.data_dir).await?;
     let caps = caps.with_abroad(config.country != Country::Ir);
     karb_core::settings::store_country(&pool, config.country, caps.sms().configured()).await?;
+    karb_core::settings::store_zone(&pool, config.tz()).await?;
+    report_currency(karb_core::settings::store_currency(&pool, config.currency).await?);
     let mut registry = Registry::new();
     registry.country = config.country;
     registry.register::<SiteSettings>();
@@ -869,6 +899,16 @@ async fn build_parts(
         bus.clone(),
     ));
     commands.register(UpdateSettings::new((*settings).clone()));
+    // Provider events: the route stores them, a run-once job processes them (F2b, F2c).
+    let inbound = Arc::new(crate::hooks::Inbound::new());
+    inbound.set_sink(Arc::new(crate::inbound_work::JobSink::new(
+        clock.clone(),
+        ids.clone(),
+    )));
+    commands.register(crate::inbound_work::Process::new(
+        pool.clone(),
+        inbound.clone(),
+    ));
     commands.register(LinkCode::new(pool.clone()));
     commands.register(karb_core::outbox::Retry::new(pool.clone()));
     commands.register(karb_core::jobs::Pause::new(pool.clone()));
@@ -1107,6 +1147,7 @@ async fn build_parts(
         agent,
         assistant,
         readers: Arc::default(),
+        inbound,
         intake_limiter: Arc::new(RateLimiter::intake()),
         flash: Arc::default(),
         buyer_limits: Arc::new(BuyerLimits::new()),

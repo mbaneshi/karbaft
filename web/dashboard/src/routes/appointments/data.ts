@@ -1,6 +1,6 @@
 import { latinDigits } from '$lib/components/digits';
 /** The appointment screens' I/O: commands for the day, the generic entity API for the switches row. */
-import { LOCALE } from '$lib/i18n';
+import { DATE_TAG, LATIN } from '$lib/i18n';
 import { runCommand } from '$lib/api/commands';
 import { createEntity, listEntities, updateEntity } from '$lib/api/entities';
 import { modules } from '$lib/api/modules';
@@ -65,7 +65,7 @@ export interface UpcomingBooking {
 }
 /** The program writes its day labels in Jalali Persian; English writes them from the ISO day. */
 const englishDay = (date: string, weekday?: 'long') =>
-	new Intl.DateTimeFormat('en-GB', { weekday, day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }).format(new Date(`${date}T12:00:00Z`));
+	new Intl.DateTimeFormat(DATE_TAG, { weekday, day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }).format(new Date(`${date}T12:00:00Z`));
 
 const times = <T extends { start_label: string; end_label?: string }>(b: T): T => ({
 	...b,
@@ -76,7 +76,7 @@ const times = <T extends { start_label: string; end_label?: string }>(b: T): T =
 /** Bookings ahead (soonest first) or past (newest first); `live` leaves out cancelled, attended and missed. */
 export const loadUpcoming = (input: { past?: boolean; live?: boolean; limit?: number }) =>
 	runCommand<{ bookings: UpcomingBooking[]; waiting: number }>('appointment.upcoming', input).then((r) =>
-		LOCALE === 'en' ? { ...r, bookings: r.bookings.map((b) => ({ ...times(b), day_label: englishDay(b.date) })) } : r
+		LATIN ? { ...r, bookings: r.bookings.map((b) => ({ ...times(b), day_label: englishDay(b.date) })) } : r
 	);
 
 /** The word for a booking status, from the entity's own labels. */
@@ -92,12 +92,12 @@ export async function apptInfo(): Promise<Record<string, EntityInfo> | null> {
 }
 
 export const loadDay = (date: string) =>
-	runCommand<DayOut>('appointment.day', { date }).then((d) => (LOCALE === 'en' ? { ...d, date_label: englishDay(date, 'long'), providers: d.providers.map((p) => ({ ...p, bookings: p.bookings.map(times) })) } : d));
+	runCommand<DayOut>('appointment.day', { date }).then((d) => (LATIN ? { ...d, date_label: englishDay(date, 'long'), providers: d.providers.map((p) => ({ ...p, bookings: p.bookings.map(times) })) } : d));
 export const setStatus = (booking: string, status: string) => runCommand('appointment.set_status', { booking, status });
 /** The staff view of free times: the online switches, notice and horizon do not apply. */
 export const findSlots = (input: { service?: string; provider?: string; day?: string }) =>
 	runCommand<SlotsOut>('appointment.find_slots', { ...input, staff: true }).then((r) =>
-		LOCALE === 'en' ? { ...r, slots: r.slots.map((s) => ({ ...s, label: latinDigits(s.label) })) } : r
+		LATIN ? { ...r, slots: r.slots.map((s) => ({ ...s, label: latinDigits(s.label) })) } : r
 	);
 /** Moves a booking to `start` (with `provider`, or the same one); a fresh key per attempt. */
 export const reschedule = (m: { booking: string; start: string; provider?: string }) =>

@@ -72,6 +72,7 @@ pub const VOCABULARY: &[Keyword] = keywords![
     "x-translatable", Field, Bool, "an owner's text that a translation may replace";
     "x-fact", Field, Bool, "a value shown as a fact: a path into a read, never a literal the assistant wrote";
     "x-agent", Field, Bool, "a field an agent may read through the record's generated reads";
+    "x-money", Field, Bool, "a whole number in minor units; its currency is the record's own `currency` field if it has one, else the site's";
 ];
 
 /// The values `x-widget` may name: the dashboard's `WIDGETS`
@@ -90,7 +91,8 @@ pub struct KeywordError {
     /// JSON pointer of the schema node that carries the keyword.
     pub at: String,
     pub keyword: String,
-    /// "keyword.unknown", "keyword.value", "widget.unknown" or "type.unknown".
+    /// "keyword.unknown", "keyword.value", "widget.unknown", "type.unknown" or
+    /// "money.type" (`x-money` on a field that is not an integer).
     pub code: &'static str,
 }
 
@@ -134,6 +136,15 @@ fn keyword_error(name: &str, v: &Value) -> Option<&'static str> {
     }
 }
 
+/// A schema node typed `integer`, alone or next to `null` (an optional amount).
+fn integer_typed(node: &serde_json::Map<String, Value>) -> bool {
+    match node.get("type") {
+        Some(Value::String(t)) => t == "integer",
+        Some(Value::Array(types)) => types.iter().any(|t| t == "integer"),
+        _ => false,
+    }
+}
+
 fn walk(node: &Value, at: &str, out: &mut Vec<KeywordError>) {
     let Some(o) = node.as_object() else { return };
     for (key, v) in o {
@@ -143,6 +154,12 @@ fn walk(node: &Value, at: &str, out: &mut Vec<KeywordError>) {
                     at: at.to_owned(),
                     keyword: key.clone(),
                     code,
+                });
+            } else if key == "x-money" && *v == Value::Bool(true) && !integer_typed(o) {
+                out.push(KeywordError {
+                    at: at.to_owned(),
+                    keyword: key.clone(),
+                    code: "money.type",
                 });
             }
             continue;

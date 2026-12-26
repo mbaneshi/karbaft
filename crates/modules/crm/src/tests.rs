@@ -283,10 +283,9 @@ fn opportunity_old_rows_still_parse_without_the_new_fields() {
     let s = schema_of::<Opportunity>();
     assert_eq!(s["properties"]["referral_asked_at"]["x-hidden"], true);
     assert_eq!(s["properties"]["won_at"]["x-hidden"], true);
-    assert_eq!(
-        s["properties"]["won_value_rial"]["x-label"],
-        "ارزش قرارداد (ریال)"
-    );
+    // The unit left the label: the dashboard writes it from the site's currency.
+    assert_eq!(s["properties"]["won_value_rial"]["x-label"], "ارزش قرارداد");
+    assert_eq!(s["properties"]["won_value_rial"]["x-money"], true);
     assert!(Opportunity::AUDIT_VALUES.contains(&"won_value_rial"));
 }
 
@@ -333,7 +332,7 @@ fn settings_defaults_match_ruling_seven() {
         ),
         (20, 21, 9, 14)
     );
-    assert_eq!(d.timezone, "Asia/Tehran");
+    assert_eq!(d.timezone, "", "the site's own zone");
     assert!(!d.cold_sms_enabled && d.optout_line.is_empty() && d.link_base.is_empty());
     assert!(!d.pulse_enabled && d.followup_asset_tag.is_empty());
     assert_eq!((d.max_followups, d.stale_days), (2, 30));
@@ -351,6 +350,7 @@ fn opportunity_stale_defaults_false_and_is_hidden() {
 #[test]
 fn settings_check_timezone_and_link_base() {
     assert!(OutreachSettings::check(&json!({"timezone": "Asia/Tehran"})).is_empty());
+    assert!(OutreachSettings::check(&json!({"timezone": ""})).is_empty());
     assert_eq!(
         OutreachSettings::check(&json!({"timezone": "Mars/Base"})),
         vec![("/timezone".to_owned(), "timezone".to_owned())]

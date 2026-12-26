@@ -44,7 +44,7 @@ async function newPage(page: Page, language: string) {
 	await page.addInitScript(() => localStorage.setItem('karb.dashboard.lang', 'en'));
 	const answers: Record<string, unknown> = {
 		'/v1/modules': [{ id: 'site', name: 'site', enabled: true, entities: [PAGE] }],
-		'/v1/site/info': { site_name: 'کافه نمونه', language, operator_name: '', bale_bot: false }
+		'/v1/site/info': { site_name: 'کافه نمونه', currency: 'IRR', language, operator_name: '', bale_bot: false }
 	};
 	await page.route('**/v1/**', (route) => {
 		const answer = answers[new URL(route.request().url()).pathname];

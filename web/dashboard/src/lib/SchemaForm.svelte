@@ -62,6 +62,8 @@
 	 */
 	function widgetFor(field: FieldSchema): string {
 		if (field['x-ref']) return 'ref';
+		// An amount in the site's currency (`x-money`): its own field, never the plain number.
+		if (field['x-money'] === true) return 'money';
 		const w = field['x-widget'];
 		if (w !== undefined && (WIDGETS.includes(w) || isAddedWidget(w))) return w;
 		if (w === undefined) {
@@ -155,7 +157,7 @@
 				<Widget {id} {label} {field} {error} bind:value={value[name]} />
 			{/if}
 		{/if}
-		{#if (widget === 'boolean' || widget === 'number' || widget === 'multi') && isNullable(field) && (reset ? reset.show(name) : value[name] != null)}
+		{#if (widget === 'boolean' || widget === 'number' || widget === 'money' || widget === 'multi') && isNullable(field) && (reset ? reset.show(name) : value[name] != null)}
 			<div class="reset">
 				<Button variant="quiet" onclick={() => (reset ? reset.apply(name) : (value[name] = null))}>{UI.resetToDefault}</Button>
 			</div>

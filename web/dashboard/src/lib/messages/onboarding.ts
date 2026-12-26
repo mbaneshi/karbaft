@@ -3,6 +3,7 @@ import { HOWTO, LESSONS } from '$lib/lessons';
 
 import { bilingual } from '$lib/i18n';
 import { ONBOARDING as EN_ONBOARDING } from './en/onboarding';
+import { ONBOARDING as PT_ONBOARDING } from './pt/onboarding';
 
 /** «الف، ب و ج» from the lessons' short names, in the guide's order. */
 const shorts = LESSONS.filter((l) => !HOWTO.includes(l)).map((l) => l.short);
@@ -49,4 +50,4 @@ export const ONBOARDING = bilingual({
 	/** Read out for a closed step; the tick alone would be colour and shape only. */
 	closed: 'انجام شده',
 	open: 'انجام نشده'
-}, EN_ONBOARDING);
+}, EN_ONBOARDING, PT_ONBOARDING);

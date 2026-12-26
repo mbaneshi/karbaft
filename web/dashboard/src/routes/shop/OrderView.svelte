@@ -13,7 +13,7 @@
 	import { jalali } from '$lib/jalali';
 	import { allowed } from '$lib/menu';
 	import { problemMessage } from '$lib/messages';
-	import { toman } from '$lib/messages/plans';
+	import { ownCurrency, showAmount } from '$lib/money';
 	import type { EntityRow, Revision } from '$lib/types';
 	import { ORDERS, SHOP } from './messages';
 	import { claimsOf, refusal } from './orderData';
@@ -88,6 +88,8 @@
 	onMount(load);
 
 	const data = $derived(row?.data ?? {});
+	/** An order is shown in the currency it states, never the site's. */
+	const amount = (n: number) => showAmount(n, ownCurrency(data));
 	const standing = $derived(stateOf(data));
 	const moves = $derived(movesFrom(standing));
 	const lines = $derived(linesOf(data));
@@ -277,7 +279,7 @@
 				<h2 id="o-pay">{ORDERS.payment}</h2>
 				<dl>
 					<div><dt>{ORDERS.method}</dt><dd>{ORDERS.methods[methodOf(data)]}</dd></div>
-					<div><dt>{ORDERS.total}</dt><dd class="strong">{toman(Number(data.total_rial ?? 0))}</dd></div>
+					<div><dt>{ORDERS.total}</dt><dd class="strong">{amount(Number(data.total_rial ?? 0))}</dd></div>
 				</dl>
 				{#if claims === null}
 					<p class="muted">{ORDERS.claimsOff}</p>
@@ -302,15 +304,15 @@
 					{#each lines as l, i (i)}
 						<li>
 							<span class="name">{l.name}</span>
-							<span class="muted">{ORDERS.line(faDigits(l.qty), toman(l.price_rial))}</span>
-							<span class="amount">{toman(l.total_rial)}</span>
+							<span class="muted">{ORDERS.line(faDigits(l.qty), amount(l.price_rial))}</span>
+							<span class="amount">{amount(l.total_rial)}</span>
 						</li>
 					{/each}
 				</ul>
 				<dl class="sums">
-					<div><dt>{ORDERS.itemsTotal}</dt><dd>{toman(Number(data.items_rial ?? 0))}</dd></div>
-					<div><dt>{ORDERS.deliveryLine(text(data.delivery_name))}</dt><dd>{toman(Number(data.delivery_rial ?? 0))}</dd></div>
-					<div class="strong"><dt>{ORDERS.total}</dt><dd>{toman(Number(data.total_rial ?? 0))}</dd></div>
+					<div><dt>{ORDERS.itemsTotal}</dt><dd>{amount(Number(data.items_rial ?? 0))}</dd></div>
+					<div><dt>{ORDERS.deliveryLine(text(data.delivery_name))}</dt><dd>{amount(Number(data.delivery_rial ?? 0))}</dd></div>
+					<div class="strong"><dt>{ORDERS.total}</dt><dd>{amount(Number(data.total_rial ?? 0))}</dd></div>
 				</dl>
 			</section>
 
@@ -355,7 +357,7 @@
 <Dialog
 	bind:open={() => asking === 'pay', (v) => (asking = v ? 'pay' : null)}
 	title={ORDERS.payTitle}
-	description={ORDERS.payText(toman(Number(data.total_rial ?? 0)))}
+	description={ORDERS.payText(amount(Number(data.total_rial ?? 0)))}
 >
 	{#snippet actions()}
 		<Button variant="quiet" onclick={() => (asking = null)}>{ORDERS.keep}</Button>
@@ -405,7 +407,7 @@
 <Dialog
 	bind:open={() => asking === 'return', (v) => (asking = v ? 'return' : null)}
 	title={ORDERS.returnTitle}
-	description={ORDERS.returnText(toman(Number(data.total_rial ?? 0)))}
+	description={ORDERS.returnText(amount(Number(data.total_rial ?? 0)))}
 >
 	<DatePicker id="returned-on" label={ORDERS.returnDay} bind:value={day} max={toIso(today())} error={dayError || undefined} required />
 	{#snippet actions()}

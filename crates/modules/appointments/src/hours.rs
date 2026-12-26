@@ -15,7 +15,7 @@ use crate::model::{
 use chrono::{DateTime, Datelike, Utc};
 use chrono_tz::Tz;
 use karb_core::sdk::{
-    ActorKind, Autonomy, Command, CommandError, Ctx, Db, Entity, async_trait, json, sqlx,
+    ActorKind, Autonomy, Command, CommandError, Ctx, Db, Entity, async_trait, json, sqlx, zone_in,
 };
 use schemars::JsonSchema;
 use serde::de::DeserializeOwned;
@@ -187,7 +187,7 @@ impl Command for Get {
             });
         }
         let mut read = self.db.read().await?;
-        let today = ctx.clock.now().with_timezone(&chrono_tz::Asia::Tehran);
+        let today = ctx.clock.now().with_timezone(&zone_in(read.conn()).await?);
         read_hours(read.conn(), &today.format("%Y-%m-%d").to_string()).await
     }
 }
@@ -402,6 +402,7 @@ async fn outside(
         .into_iter()
         .filter_map(|(id, _, l)| l.timezone.parse().ok().map(|tz| (id, tz)))
         .collect();
+    let site = zone_in(conn).await?;
     let rows: Vec<(String,)> = sqlx::query_as(
         "SELECT data FROM appointments_booking
          WHERE json_extract(data, '$.status') IN
@@ -428,10 +429,7 @@ async fn outside(
         if !targets.iter().any(|(id, _)| id == provider) {
             continue;
         }
-        let tz = zones
-            .get(&b.location)
-            .copied()
-            .unwrap_or(chrono_tz::Asia::Tehran);
+        let tz = zones.get(&b.location).copied().unwrap_or(site);
         let local = |t: &str| DateTime::parse_from_rfc3339(t).map(|t| t.with_timezone(&tz));
         let (Ok(start), Ok(end)) = (local(&b.start_at), local(&b.end_at)) else {
             continue;

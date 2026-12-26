@@ -2,7 +2,8 @@
 import { mediaUrl } from '$lib/api/storage';
 import type { Row } from '$lib/api/daftar';
 import { faDigits, latinDigits } from '$lib/components/digits';
-import { formatValue } from '$lib/components/data';
+import { showAmount } from '$lib/money';
+import { session } from '$lib/session.svelte';
 import type { EntityRow, FieldSchema } from '$lib/types';
 import { ENTITIES } from '$lib/messages/entities';
 import { ORDERS, SHOP } from './messages';
@@ -46,8 +47,8 @@ export function productCard(row: EntityRow, categories: Record<string, string>):
 		image: photo ? mediaUrl(photo.image, CARD_PHOTO_WIDTH) : null,
 		alt: photo?.alt ?? '',
 		note: category ?? SHOP.noCategory,
-		// Whole rials (K11), through the kit's one rial format.
-		value: typeof d.price_rial === 'number' ? formatValue(d.price_rial, 'rial') : '',
+		// Minor units of the site's currency: rial through the kit's one rial format, as it always was.
+		value: typeof d.price_rial === 'number' ? showAmount(d.price_rial, session.currency, 'rial') : '',
 		badges: [
 			d.in_stock === true ? { text: SHOP.inStock, tone: 'success' } : { text: SHOP.outOfStock, tone: 'warning' },
 			d.published === true ? { text: ENTITIES.published, tone: 'success' } : { text: ENTITIES.draft }
@@ -118,7 +119,7 @@ export function methodRow(r: EntityRow): Row {
 		version: r.version,
 		cells: {
 			name: { state: 'value', value: text(r.data.name) || r.id },
-			price: { state: 'value', value: typeof r.data.price_rial === 'number' ? formatValue(r.data.price_rial, 'rial') : null },
+			price: { state: 'value', value: typeof r.data.price_rial === 'number' ? showAmount(r.data.price_rial, session.currency, 'rial') : null },
 			position: { state: 'value', value: typeof r.data.position === 'number' ? r.data.position : null },
 			status: { state: 'value', value: r.data.active === true ? ORDERS.active : ORDERS.inactive }
 		}

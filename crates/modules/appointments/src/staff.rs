@@ -20,7 +20,7 @@ use chrono_tz::Tz;
 use karb_core::sdk::jalali::{day_label, latin_digits, persian_digits};
 use karb_core::sdk::{
     ActorKind, Autonomy, Command, CommandError, Ctx, Db, PHONE, SqliteConnection, Tx, Value,
-    async_trait, json, mobile_in, outbox, sqlx,
+    async_trait, json, mobile_in, outbox, sqlx, zone_in,
 };
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -604,6 +604,7 @@ impl Command for Day {
         .map_err(other)?
         .into_iter()
         .collect();
+        let site = zone_in(conn).await?;
         let tzs: HashMap<String, Tz> = sqlx::query_as::<_, (String, String)>(
             "SELECT id, json_extract(data, '$.timezone') FROM appointments_location",
         )
@@ -627,10 +628,7 @@ impl Command for Day {
         let mut by: HashMap<String, Vec<DayBooking>> = HashMap::new();
         for (id, d) in rows {
             let g = |k: &str| d[k].as_str().unwrap_or_default().to_owned();
-            let tz = tzs
-                .get(&g("location"))
-                .copied()
-                .unwrap_or(chrono_tz::Asia::Tehran);
+            let tz = tzs.get(&g("location")).copied().unwrap_or(site);
             let status = g("status");
             let mobile = g("mobile");
             by.entry(g("provider")).or_default().push(DayBooking {

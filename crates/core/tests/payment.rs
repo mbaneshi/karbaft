@@ -668,3 +668,26 @@ async fn reconcile_picks_up_a_not_paid_intent_that_became_paid() {
     );
     assert_eq!(t.wallet.balance().await, 100_000);
 }
+
+/// The wallet counts whole rials: on a site whose currency is not rial a
+/// top-up is closed before any gateway is asked (ADR 0609, M3b).
+#[tokio::test]
+async fn a_topup_is_closed_on_a_site_that_is_not_rial() {
+    let t = setup().await;
+    sqlx::query(r#"INSERT INTO settings ("group", value, version) VALUES ('currency', '{"code":"EUR"}', 1)"#)
+        .execute(&t.pool)
+        .await
+        .unwrap();
+    let mut commands = Commands::new(Arc::new(RolePolicy));
+    commands.register(TopupRequest::new(t.payments.clone()));
+    let r = commands
+        .run(
+            &ctx_at(owner(), t0()),
+            "wallet.topup_request",
+            json!({"amount_rial": 100_000}),
+        )
+        .await;
+    let err = format!("{:?}", r.unwrap_err());
+    assert!(err.contains("currency_closed"), "{err}");
+    assert_eq!(t.wallet.balance().await, 0);
+}

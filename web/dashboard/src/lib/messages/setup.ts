@@ -1,5 +1,6 @@
 import { bilingual } from '$lib/i18n';
 import { SETUP as EN_SETUP, PROBLEMS as EN_PROBLEMS } from './en/setup';
+import { SETUP as PT_SETUP, PROBLEMS as PT_PROBLEMS } from './pt/setup';
 
 /** Copy for the owner's first-password screen (#201, one-time setup link). */
 export const SETUP = bilingual({
@@ -17,9 +18,9 @@ export const SETUP = bilingual({
 	remember: 'از این پس با همین نام کاربری و رمز عبورتان وارد می‌شوید.',
 	toDashboard: 'رفتن به پیشخوان',
 	toLogin: 'ورود با رمز عبور'
-}, EN_SETUP);
+}, EN_SETUP, PT_SETUP);
 
 export const PROBLEMS: Record<string, string> = bilingual({
 	'auth.link_invalid': 'این پیوند معتبر نیست یا پیش‌تر استفاده شده است. اگر رمزتان را گذاشته‌اید، وارد شوید.',
 	'auth.link_expired': 'مهلت این پیوند تمام شده است. از کسی که سایت را برایتان ساخته پیوند تازه بخواهید.'
-}, EN_PROBLEMS);
+}, EN_PROBLEMS, PT_PROBLEMS);

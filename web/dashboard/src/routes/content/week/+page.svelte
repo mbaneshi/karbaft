@@ -2,7 +2,7 @@
 	import { base } from '$app/paths';
 	import { NETWORK_ERROR, Problem } from '$lib/api';
 	import { Badge, Button, Checkbox, DatePicker, Dialog, ErrorPanel, Link, PageHeader, Select, Skeleton } from '$lib/components';
-	import { LOCALE } from '$lib/i18n';
+	import { DATE_TAG } from '$lib/i18n';
 	import { jalaliDay } from '$lib/jalali';
 	import { problemMessage } from '$lib/messages';
 	import { WEEK } from '../messages';
@@ -26,7 +26,7 @@
 	let seen = $state<Look | null>(null);
 	let checked = $state(false);
 
-	const weekday = new Intl.DateTimeFormat(LOCALE === 'en' ? 'en-GB' : 'fa-IR', { weekday: 'long', timeZone: 'UTC' });
+	const weekday = new Intl.DateTimeFormat(DATE_TAG === 'fa-IR-u-ca-persian' ? 'fa-IR' : DATE_TAG, { weekday: 'long', timeZone: 'UTC' });
 	const dayName = (d: string) => weekday.format(new Date(`${d}T12:00:00Z`));
 	const message = (e: unknown) => {
 		if (!(e instanceof Problem)) return NETWORK_ERROR;

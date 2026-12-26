@@ -216,7 +216,7 @@ describe('screen documents', () => {
 	});
 
 	it('each block links to a screen in the menu', () => {
-		const menu = buildMenu(routeMenus, { controlRoom: true, perms: ['*:*'], groups: [], entities: [] }).map((e) => e.href);
+		const menu = buildMenu(routeMenus, { controlRoom: true, perms: ['*:*'], groups: [], entities: [], currency: 'IRR' }).map((e) => e.href);
 		for (const file of HOME_FILES) {
 			const sections = below(FILES[file].root).filter((n) => n.type === 'view-section');
 			// the issue's order: what waits first, then hosts and sites

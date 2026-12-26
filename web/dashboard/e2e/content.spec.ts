@@ -685,7 +685,7 @@ test('Daftar shows _sqlx_migrations under technical details, underscore first, w
 test('page editor on a site without the assistant: opens on the form, the chat says why', async ({ page, external }) => {
 	void external;
 	await mock(page, {
-		'GET /v1/site/info': { site_name: 'کافه نمونه', operator_name: 'ارائه‌دهندهٔ سرویس', bale_bot: true, assistant: false }
+		'GET /v1/site/info': { site_name: 'کافه نمونه', currency: 'IRR', operator_name: 'ارائه‌دهندهٔ سرویس', bale_bot: true, assistant: false }
 	});
 	// Tall enough for the whole page: a full-page picture changes the window for a
 	// moment, the layout switches, and the preview is drawn again under the picture.

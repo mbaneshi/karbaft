@@ -4,8 +4,8 @@
 use crate::ledger::{now, party};
 use crate::{other, refused};
 use karb_core::sdk::{
-    ActorKind, Audit, Autonomy, Command, CommandError, Ctx, Db, Value, async_trait, jalali, json,
-    outbox, sqlx,
+    ActorKind, Audit, Autonomy, Command, CommandError, Ctx, Db, Value, async_trait, json, outbox,
+    sqlx, toman_number, zone_in,
 };
 use schemars::JsonSchema;
 use serde::Deserialize;
@@ -13,20 +13,8 @@ use serde::Deserialize;
 /// Days between two reminders to one tenant.
 const EVERY_DAYS: i64 = 7;
 
-/// Tehran hours a message may go out in.
+/// Hours of the site's day a message may go out in.
 const HOURS: std::ops::Range<u32> = 8..21;
-
-fn toman(rial: i64) -> String {
-    let digits = (rial / 10).to_string();
-    let mut out = String::new();
-    for (i, c) in digits.chars().enumerate() {
-        if i > 0 && (digits.len() - i).is_multiple_of(3) {
-            out.push('٬');
-        }
-        out.push(c);
-    }
-    jalali::persian_digits(&out)
-}
 
 #[derive(Debug, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
@@ -49,21 +37,22 @@ impl Command for Remind {
     type Output = Value;
 
     async fn execute(&self, ctx: &Ctx, input: RemindInput) -> Result<Value, CommandError> {
+        karb_core::sdk::ensure_rial(self.db.read().await?.conn()).await?;
         use chrono::Timelike;
         if ctx.actor.kind == ActorKind::Visitor {
             return Err(CommandError::Forbidden {
                 reason: "not for visitors".into(),
             });
         }
+        let mut tx = self.db.write(Self::NAME).await?;
         let hour = ctx
             .clock
             .now()
-            .with_timezone(&chrono_tz::Asia::Tehran)
+            .with_timezone(&zone_in(tx.conn()).await?)
             .hour();
         if !HOURS.contains(&hour) {
             return Err(refused("lease", "night", "not between 21:00 and 08:00"));
         }
-        let mut tx = self.db.write(Self::NAME).await?;
         let p = party(tx.conn(), &input.lease).await?;
         let owed: i64 = sqlx::query_scalar(
             "SELECT coalesce(SUM(amount_rial), 0) FROM charges_line WHERE lease_id = ?",
@@ -109,7 +98,7 @@ impl Command for Remind {
         };
         let body = format!(
             "{building}، واحد {unit}: {} تومان پرداخت‌نشده مانده است.\n{note}",
-            toman(owed)
+            toman_number(owed)
         );
         outbox::enqueue(tx.conn(), ctx, "sms", &phone, body.trim_end()).await?;
         sqlx::query(

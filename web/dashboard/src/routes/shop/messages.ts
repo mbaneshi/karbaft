@@ -1,5 +1,6 @@
 import { bilingual } from '$lib/i18n';
 import { ORDERS as EN_ORDERS, SHOP as EN_SHOP } from '$lib/messages/en/shop';
+import { ORDERS as PT_ORDERS, SHOP as PT_SHOP } from '$lib/messages/pt/shop';
 
 /** Copy for the shop screens (plain words; numbers arrive already in Persian digits). */
 export const SHOP = bilingual({
@@ -73,7 +74,7 @@ export const SHOP = bilingual({
 		savedHidden: 'ذخیره شد، اما خریدار هنوز آن را نمی‌بیند.'
 	},
 	notFound: 'این مورد پیدا نشد.'
-}, EN_SHOP);
+}, EN_SHOP, PT_SHOP);
 
 /** Copy for the order, delivery and payment-setting screens (the same file's rules). */
 export const ORDERS = bilingual({
@@ -233,4 +234,4 @@ export const ORDERS = bilingual({
 	methodsEmptyTitle: 'روش ارسالی ندارید',
 	methodsEmptyText: 'تا دست‌کم یک روش ارسال فعال نباشد، کسی نمی‌تواند در سایت سفارش ثبت کند.',
 	settingsIntro: 'خریدار چطور پول بدهد. شمارهٔ کارت فقط اگر درست باشد، و بعد از تأیید سفارش، به خریدار نشان داده می‌شود.'
-}, EN_ORDERS);
+}, EN_ORDERS, PT_ORDERS);
