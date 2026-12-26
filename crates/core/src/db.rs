@@ -2,7 +2,7 @@
 
 use crate::command::CommandError;
 use anyhow::Context;
-use sqlx::sqlite::{SqliteConnectOptions, SqliteJournalMode, SqlitePoolOptions};
+use sqlx::sqlite::{SqliteConnectOptions, SqliteConnection, SqliteJournalMode, SqlitePoolOptions};
 use sqlx::{Sqlite, SqlitePool, Transaction};
 use std::collections::HashMap;
 use std::ops::{Deref, DerefMut};
@@ -191,7 +191,8 @@ impl Queue {
 }
 
 /// A write transaction (`BEGIN IMMEDIATE`) that holds its turn in the write
-/// queue until it commits or drops. Used like the `Transaction` it wraps.
+/// queue until it commits or drops. `&mut *tx` is its connection, as with the
+/// `Transaction` it wraps.
 pub struct WriteTx {
     tx: Transaction<'static, Sqlite>,
     /// None for a memory database. Dropped with the transaction: a rolled
@@ -218,7 +219,7 @@ impl WriteTx {
 }
 
 impl Deref for WriteTx {
-    type Target = Transaction<'static, Sqlite>;
+    type Target = SqliteConnection;
     fn deref(&self) -> &Self::Target {
         &self.tx
     }
