@@ -144,6 +144,13 @@ describe('words and rows', () => {
 		expect(row.cells.number).toEqual({ state: 'value', value: '۱۰۰۱' });
 		expect(row.cells.total).toEqual({ state: 'value', value: '۲۶۰٬۰۰۰ تومان' });
 	});
+
+	it('an order placed in euro never shows rial beside its amount, whatever the site counts in', () => {
+		const row = orderRow(order('o2', { currency: 'EUR', total_rial: 2600 }));
+		const total = String((row.cells.total as { value: string }).value);
+		expect(total).toContain('€');
+		expect(total).not.toMatch(/تومان|ریال/);
+	});
 });
 
 describe('the timeline', () => {

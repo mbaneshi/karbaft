@@ -518,3 +518,27 @@ async fn the_plain_read_functions_return_what_the_commands_return() {
         s.run("shop.product", json!({"slug": "p2"})).await.unwrap()
     );
 }
+
+/// A reader that sees `{"price_rial": 1999}` must also be told the unit
+/// (ADR 00NN, M3c): every catalogue answer names its currency.
+#[tokio::test]
+async fn every_catalogue_answer_names_the_currency_its_prices_are_in() {
+    let s = site().await;
+    let mut conn = s.pool().acquire().await.unwrap();
+    let rial = load_catalogue(&mut conn, &CatalogueInput::default())
+        .await
+        .unwrap();
+    assert_eq!(rial["currency"], "IRR");
+    drop(conn);
+    sqlx::query(
+        r#"INSERT INTO settings ("group", value, version) VALUES ('currency', '{"code":"EUR"}', 1)"#,
+    )
+    .execute(s.pool())
+    .await
+    .unwrap();
+    let mut conn = s.pool().acquire().await.unwrap();
+    let euro = load_catalogue(&mut conn, &CatalogueInput::default())
+        .await
+        .unwrap();
+    assert_eq!(euro["currency"], "EUR");
+}

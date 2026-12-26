@@ -11,8 +11,8 @@
 use crate::outreach::no_visitors;
 use crate::{CUSTOMER_STAGES, Opportunity};
 use karb_core::sdk::{
-    ActorKind, Audit, Autonomy, Command, CommandError, Ctx, Db, Entity, Value, anyhow, async_trait,
-    json, sqlx,
+    ActorKind, Audit, Autonomy, Command, CommandError, Ctx, Currency, Db, Entity, Value, anyhow,
+    async_trait, currency_in, json, sqlx,
 };
 use schemars::JsonSchema;
 use serde::Deserialize;
@@ -95,6 +95,15 @@ impl Command for RecordPayment {
             return refused("date_in_future");
         }
         let mut tx = self.db.write(Self::NAME).await?;
+        // Payments are stored as whole rials (SQL column): closed on a site
+        // whose currency is not rial (ADR 00NN, M2).
+        if currency_in(tx.conn())
+            .await
+            .map_err(crate::outreach::other)?
+            != Currency::IRR
+        {
+            return refused("currency_closed");
+        }
         let found: Option<(String, i64)> =
             sqlx::query_as("SELECT data, version FROM crm_crm_opportunity WHERE id = ?")
                 .bind(&input.opportunity)

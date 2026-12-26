@@ -105,13 +105,18 @@ pub use crate::inbox::{Call, InboxItem, InboxSource};
 pub use crate::jobs::{Flow, JobDecl, Lane, Once, at, cancel_key, progress};
 pub use crate::module::{AppMount, Module, ModuleBuilder};
 pub use crate::module_db::{Audit, Db, Read, Tx};
+pub use crate::money::{
+    Currency, Money, display as display_money, parse_major, toman, toman_number,
+};
 pub use crate::portuguese;
 pub use crate::proposal::{Provenance, Submitted, Why};
 pub use crate::public_page::{
     PageError, PageFuture, PageInput, PublicPage, SitemapEntry, SitemapFuture,
 };
 pub use crate::settings::base_lang_in;
-pub use crate::settings::{country_in, messages_go_out, mobile_in, zone_in};
+pub use crate::settings::{
+    country_in, currency_in, ensure_rial, messages_go_out, mobile_in, zone_in,
+};
 pub use crate::site::action::BlockAct;
 pub use crate::site::source::{BlockRead, SourceDecl, SourceQuery, SourceRead};
 pub use crate::site::{Accepts, BlockData, BlockDef, Layout, ModuleBlock, Slot, Variant};

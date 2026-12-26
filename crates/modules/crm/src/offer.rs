@@ -19,9 +19,9 @@ use crate::prospect::current_sentence;
 use crate::{Activity, NextStep, Opportunity, Verification};
 use chrono::{DateTime, Datelike, Days, NaiveDate, Utc};
 use karb_core::sdk::{
-    ActorKind, Audit, Autonomy, Command, CommandError, Ctx, Db, Entity, FieldErrors, ModuleBuilder,
-    PageError, PageFuture, PageInput, PublicPage, Read, SqliteConnection, SubscriptionDecl, Value,
-    anyhow, async_trait, jalali, json, sqlx, zone_in,
+    ActorKind, Audit, Autonomy, Command, CommandError, Ctx, Currency, Db, Entity, FieldErrors,
+    ModuleBuilder, PageError, PageFuture, PageInput, PublicPage, Read, SqliteConnection,
+    SubscriptionDecl, Value, anyhow, async_trait, currency_in, jalali, json, sqlx, zone_in,
 };
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -453,6 +453,11 @@ impl Command for Save {
             }
         }
         let mut tx = self.db.write(Self::NAME).await?;
+        // An offer's price is a whole-rial SQL column: closed on a site whose
+        // currency is not rial (ADR 00NN, M2).
+        if currency_in(tx.conn()).await.map_err(other)? != Currency::IRR {
+            return Ok(json!({"refused": "currency_closed"}));
+        }
         let (_, _, business, refused) = deal(tx.conn(), &input.opportunity).await?;
         if let Some(code) = refused {
             return Ok(json!({"refused": code}));

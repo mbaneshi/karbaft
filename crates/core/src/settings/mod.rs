@@ -6,10 +6,11 @@ pub mod languages;
 pub mod layout;
 pub mod site;
 
-use crate::command::FieldErrors;
+use crate::command::{CommandError, FieldErrors};
 use crate::ctx::Ctx;
 use crate::eventlog::{self, NewEvent};
 use crate::events::{Bus, Event};
+use crate::money::Currency;
 use crate::text::Lang;
 use crate::types::phone::{Country, local_mobile};
 use crate::validate::{keyword_code, normalize_strings};
@@ -247,6 +248,118 @@ pub async fn zone_in(conn: &mut SqliteConnection) -> anyhow::Result<chrono_tz::T
     Ok(row
         .and_then(|z| z.parse().ok())
         .unwrap_or(chrono_tz::Asia::Tehran))
+}
+
+/// What [`store_currency`] did, for the caller to log.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CurrencyNote {
+    /// Nothing to write or to say: the key agrees with the stored currency, or
+    /// there is no key and the site is rial.
+    Unchanged,
+    /// The row was written, once, when the site was made (or, for a site from
+    /// before the row existed, as rial).
+    Written(Currency),
+    /// The stored currency won over the config: `wanted` is the config's key
+    /// (`None`: the key is missing on a site that is not rial). The site runs
+    /// on `stored`; the caller reports it loudly.
+    KeptStored {
+        stored: Currency,
+        wanted: Option<Currency>,
+    },
+}
+
+async fn stored_currency(conn: &mut SqliteConnection) -> anyhow::Result<Option<Currency>> {
+    let row: Option<String> =
+        sqlx::query_scalar(r#"SELECT value FROM settings WHERE "group" = 'currency'"#)
+            .fetch_optional(&mut *conn)
+            .await?;
+    Ok(row
+        .and_then(|v| serde_json::from_str::<Value>(&v).ok())
+        .and_then(|v| v["code"].as_str()?.parse().ok()))
+}
+
+/// The site's currency: the stored one, rial while there is no row.
+pub async fn currency_in(conn: &mut SqliteConnection) -> anyhow::Result<Currency> {
+    Ok(stored_currency(conn).await?.unwrap_or(Currency::IRR))
+}
+
+/// The operator's own billing (the wallet, plans, module purchases) and the
+/// building ledger count whole rials only (ADR 00NN): on a site whose
+/// currency is not rial they are closed, not converted. The currency rule
+/// answers before any provider is asked.
+pub async fn ensure_rial(conn: &mut SqliteConnection) -> Result<(), CommandError> {
+    if currency_in(conn).await? == Currency::IRR {
+        return Ok(());
+    }
+    Err(CommandError::Invalid(FieldErrors::root(
+        "currency_closed",
+        "this is open only on a site that counts in rial: the wallet, plans, \
+         module purchases and building charges are closed on any other currency"
+            .to_owned(),
+    )))
+}
+
+/// [`ensure_rial`] on a pool.
+pub async fn ensure_rial_site(pool: &SqlitePool) -> Result<(), CommandError> {
+    let mut conn = pool
+        .acquire()
+        .await
+        .map_err(|e| CommandError::Other(e.into()))?;
+    ensure_rial(&mut conn).await
+}
+
+/// A database nobody has used: no event, no user.
+async fn database_is_new(conn: &mut SqliteConnection) -> anyhow::Result<bool> {
+    let used: i64 =
+        sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM event_log) OR EXISTS(SELECT 1 FROM users)")
+            .fetch_one(&mut *conn)
+            .await?;
+    Ok(used == 0)
+}
+
+/// The site's currency is fixed when the site is made: the first command that
+/// runs with a config on a new database writes the row, rial included. After
+/// that the stored row always wins; a missing key or a different key changes
+/// nothing, and the row is never deleted. A database that is not new and has
+/// no row (a site from before this row) gets rial. A wrong currency on a fresh
+/// site is put right by making the site again. Not a settings group.
+pub async fn store_currency(
+    pool: &SqlitePool,
+    wanted: Option<Currency>,
+) -> anyhow::Result<CurrencyNote> {
+    let mut conn = pool.acquire().await?;
+    if let Some(stored) = stored_currency(&mut conn).await? {
+        return Ok(match wanted {
+            Some(w) if w != stored => CurrencyNote::KeptStored {
+                stored,
+                wanted: Some(w),
+            },
+            None if stored != Currency::IRR => CurrencyNote::KeptStored {
+                stored,
+                wanted: None,
+            },
+            _ => CurrencyNote::Unchanged,
+        });
+    }
+    let value = if database_is_new(&mut conn).await? {
+        wanted.unwrap_or(Currency::IRR)
+    } else {
+        Currency::IRR
+    };
+    sqlx::query(
+        r#"INSERT INTO settings ("group", value, version) VALUES ('currency', ?, 1)
+           ON CONFLICT("group") DO NOTHING"#,
+    )
+    .bind(json!({"code": value.code()}).to_string())
+    .execute(&mut *conn)
+    .await?;
+    Ok(match wanted {
+        Some(w) if w != value => CurrencyNote::KeptStored {
+            stored: value,
+            wanted: Some(w),
+        },
+        _ => CurrencyNote::Written(value),
+    })
 }
 
 /// [`local_mobile`] under the site's country.

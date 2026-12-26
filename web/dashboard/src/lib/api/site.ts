@@ -17,6 +17,8 @@ export interface SiteInfo {
 	documents?: boolean;
 	/** With `documents`: the largest file read now. */
 	document_max_bytes?: number;
+	/** The site's currency code (`IRR`, `EUR`): what every amount on its screens counts in. */
+	currency?: string;
 }
 export const siteInfo = () => request<SiteInfo>('GET', '/v1/site/info');
 
