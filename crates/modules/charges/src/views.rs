@@ -2,7 +2,9 @@
 //! leases near their end. Nothing here writes.
 
 use crate::{month, month_name, other, refused};
-use karb_core::sdk::{Autonomy, Command, CommandError, Ctx, Db, Value, async_trait, json, sqlx};
+use karb_core::sdk::{
+    Autonomy, Command, CommandError, Ctx, Db, Value, async_trait, json, sqlx, zone_in,
+};
 use schemars::JsonSchema;
 use serde::Deserialize;
 
@@ -257,13 +259,13 @@ impl Command for LeasesEnding {
         if days > 366 {
             return Err(refused("days", "days", "at most a year"));
         }
+        let mut read = self.db.read().await?;
         let today = ctx
             .clock
             .now()
-            .with_timezone(&chrono_tz::Asia::Tehran)
+            .with_timezone(&zone_in(read.conn()).await?)
             .date_naive();
         let last = today + chrono::Duration::days(days.into());
-        let mut read = self.db.read().await?;
         let rows: Vec<(String, String, String, String)> = sqlx::query_as(
             "SELECT l.id, coalesce(json_extract(u.data, '$.label'), ''),
                     coalesce(json_extract(t.data, '$.name'), ''),

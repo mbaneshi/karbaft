@@ -804,6 +804,7 @@ async fn build_parts(
     let pool = db::open(&config.data_dir).await?;
     let caps = caps.with_abroad(config.country != Country::Ir);
     karb_core::settings::store_country(&pool, config.country, caps.sms().configured()).await?;
+    karb_core::settings::store_zone(&pool, config.tz()).await?;
     let mut registry = Registry::new();
     registry.country = config.country;
     registry.register::<SiteSettings>();

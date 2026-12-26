@@ -9,7 +9,7 @@ use chrono_tz::Tz;
 use karb_core::sdk::jalali::{day_label, persian_digits};
 use karb_core::sdk::{
     CommandError, Ctx, Lang, SqliteConnection, Tx, Value, anyhow, base_lang_in, json,
-    messages_go_out, notify, outbox, portuguese, sqlx,
+    messages_go_out, notify, outbox, portuguese, sqlx, zone_in,
 };
 
 /// «نوبت شما ثبت شد: …» and, with a cancel URL, the link on its own line.
@@ -157,7 +157,7 @@ async fn name_of(
     Ok(name.flatten().unwrap_or_default())
 }
 
-/// The booking's location timezone (Asia/Tehran when unknown).
+/// The booking's location timezone, else the site's.
 pub(crate) async fn location_tz(conn: &mut SqliteConnection, location: &str) -> Tz {
     let data: Option<String> =
         sqlx::query_scalar("SELECT data FROM appointments_location WHERE id = ?")
@@ -166,9 +166,13 @@ pub(crate) async fn location_tz(conn: &mut SqliteConnection, location: &str) -> 
             .await
             .ok()
             .flatten();
-    data.and_then(|d| serde_json::from_str::<Value>(&d).ok())
-        .and_then(|v| v["timezone"].as_str().and_then(|t| t.parse::<Tz>().ok()))
-        .unwrap_or(chrono_tz::Asia::Tehran)
+    let own = data
+        .and_then(|d| serde_json::from_str::<Value>(&d).ok())
+        .and_then(|v| v["timezone"].as_str().and_then(|t| t.parse::<Tz>().ok()));
+    match own {
+        Some(tz) => tz,
+        None => zone_in(conn).await.unwrap_or(chrono_tz::Asia::Tehran),
+    }
 }
 
 pub(crate) async fn facts(conn: &mut SqliteConnection, b: &Value) -> Result<Facts, CommandError> {

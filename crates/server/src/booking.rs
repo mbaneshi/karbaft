@@ -990,7 +990,7 @@ async fn summary(state: &AppState, row: &serde_json::Value) -> Summary {
     let tz: chrono_tz::Tz = row_field(state, "appointments_location", s("location"), "timezone")
         .await
         .and_then(|t| t.parse().ok())
-        .unwrap_or(chrono_tz::Asia::Tehran);
+        .unwrap_or_else(|| state.config.tz());
     let fa = cur() == Lang::Fa;
     let pt = cur() == Lang::Pt;
     let day = NaiveDate::parse_from_str(s("local_date"), "%Y-%m-%d")

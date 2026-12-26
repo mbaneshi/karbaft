@@ -4,9 +4,10 @@
 //! handing them to the pure engine. It returns no personal data.
 
 use crate::engine::{self, OverrideIn, RuleIn, Span, Want};
+use crate::messages::location_tz;
 use crate::model::{
-    AvailabilityOverride, AvailabilityRule, Location, OverrideKind, Provider, ProviderService,
-    Question, ResourceUnit, Service, ServiceRequirement,
+    AvailabilityOverride, AvailabilityRule, OverrideKind, Provider, ProviderService, Question,
+    ResourceUnit, Service, ServiceRequirement,
 };
 use crate::occupancy::db_time;
 use crate::switches::{BookingSettings, Effective, PROVIDER_QUESTION, resolve};
@@ -269,10 +270,7 @@ pub(crate) async fn service_ctx_as(
     if !service.active || !(online || staff) {
         return Ok(None);
     }
-    let tz = load::<Location>(conn, "appointments_location", &service.location)
-        .await?
-        .and_then(|l| l.timezone.parse::<Tz>().ok())
-        .unwrap_or(chrono_tz::Asia::Tehran);
+    let tz = location_tz(conn, &service.location).await;
     let links: Vec<(String, ProviderService)> = load_all(
         conn,
         "appointments_provider_service",
