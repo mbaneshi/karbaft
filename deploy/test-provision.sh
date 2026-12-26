@@ -179,6 +179,9 @@ mkdir -p "$KARB_LIB/sites"; ln -s "$T/bin/karb" "$KARB_LIB/sites/halfway"; cust 
 set +e; run halfway >/dev/null 2>&1; rc=$?; set -e
 check "a site that exists without a finished run is not touched (4)" test "$rc" = 4
 
+# 4b the profile documents a currency, but no config ever gets the key (an older program would refuse it)
+check "no site config carries a currency key" bash -c "! grep -qs '^currency' '$KARB_ETC'/*.toml"
+
 # 5 the dashboard languages key is written only when the program knows it
 probe=$(mktemp -d)
 printf 'data_dir = "%s/d"\nbind = "127.0.0.1:0"\nbase_url = "http://probe.invalid/"\ndashboard_languages = ["pt", "en"]\n' "$probe" >"$probe/c.toml"
