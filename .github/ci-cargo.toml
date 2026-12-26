@@ -1,8 +1,11 @@
 # Cargo settings for CI's test machines only; the workflow copies this file to
 # .cargo/config.toml. Two things made the tests slow there (2026-12-24): the
 # libraries were compiled without optimisation, and every test site waited for
-# the disk each time it saved. Our own code is still built as in development,
-# with its overflow checks and debug assertions.
+# the disk each time it saved. Our own code gets light optimisation; its overflow
+# checks and debug assertions stay.
+
+[profile.dev]
+opt-level = 1
 
 [profile.dev.package."*"]
 opt-level = 2
