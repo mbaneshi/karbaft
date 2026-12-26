@@ -114,9 +114,7 @@ impl Command for LinkCode {
     ) -> Result<LinkCodeOutput, CommandError> {
         let code = new_code();
         let expires_at = to_db(ctx.clock.now() + Duration::minutes(CODE_TTL_MINUTES));
-        let mut tx = self
-            .pool
-            .begin_with("BEGIN IMMEDIATE")
+        let mut tx = crate::db::begin_write_in(&self.pool)
             .await
             .map_err(anyhow::Error::from)?;
         // A new code replaces every earlier one (live, used or expired).
@@ -201,7 +199,7 @@ async fn link(
         cause: Some(LINK_CAUSE.to_owned()),
     };
     let now = to_db(clock.now());
-    let mut tx = settings.pool().begin_with("BEGIN IMMEDIATE").await?;
+    let mut tx = crate::db::begin_write_in(settings.pool()).await?;
     let used = sqlx::query(
         "UPDATE notify_link_codes SET used_at = ?
          WHERE code = ? AND used_at IS NULL AND expires_at > ?",

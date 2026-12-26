@@ -869,7 +869,7 @@ impl EntityStore {
         verb: &str,
         command: &str,
     ) -> anyhow::Result<bool> {
-        let mut tx = self.pool.begin_with("BEGIN IMMEDIATE").await?;
+        let mut tx = crate::db::begin_write_in(&self.pool).await?;
         let affected = sqlx::query(AssertSqlSafe(format!(
             "DELETE FROM {} WHERE id = ?",
             def.table
@@ -968,14 +968,10 @@ impl EntityStore {
 
     /// IMMEDIATE: takes the write lock up front (see SettingsStore::put:
     /// avoids SQLITE_BUSY_SNAPSHOT).
-    pub(crate) async fn begin(
-        &self,
-    ) -> Result<sqlx::Transaction<'static, sqlx::Sqlite>, CommandError> {
-        Ok(self
-            .pool
-            .begin_with("BEGIN IMMEDIATE")
-            .await
-            .map_err(anyhow::Error::from)?)
+    /// Every write of the entity store (and `Db::write`) begins here, in the
+    /// write queue (`db::begin_write`, #608).
+    pub(crate) async fn begin(&self) -> Result<crate::db::WriteTx, CommandError> {
+        crate::db::begin_write(&self.pool).await
     }
 }
 

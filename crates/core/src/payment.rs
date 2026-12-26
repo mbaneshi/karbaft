@@ -30,7 +30,7 @@ use async_trait::async_trait;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
-use sqlx::{Sqlite, SqlitePool, Transaction};
+use sqlx::{SqliteConnection, SqlitePool};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, OnceLock};
 
@@ -51,7 +51,7 @@ pub trait WalletSink: Send + Sync {
     /// credits nothing and succeeds.
     async fn topup_tx(
         &self,
-        tx: &mut Transaction<'_, Sqlite>,
+        tx: &mut SqliteConnection,
         ctx: &Ctx,
         amount_rial: i64,
         reference: &str,
@@ -106,7 +106,7 @@ impl FakeWallet {
 impl WalletSink for FakeWallet {
     async fn topup_tx(
         &self,
-        tx: &mut Transaction<'_, Sqlite>,
+        tx: &mut SqliteConnection,
         _ctx: &Ctx,
         amount_rial: i64,
         reference: &str,
@@ -114,11 +114,11 @@ impl WalletSink for FakeWallet {
         if self.down.load(Ordering::SeqCst) {
             anyhow::bail!("fake wallet is down");
         }
-        sqlx::query(FAKE_WALLET_TABLE).execute(&mut **tx).await?;
+        sqlx::query(FAKE_WALLET_TABLE).execute(&mut *tx).await?;
         sqlx::query("INSERT OR IGNORE INTO fake_wallet_credit (ref, amount_rial) VALUES (?, ?)")
             .bind(reference)
             .bind(amount_rial)
-            .execute(&mut **tx)
+            .execute(&mut *tx)
             .await?;
         Ok(())
     }
@@ -321,7 +321,7 @@ impl Payments {
     /// asked only after the caller commits, through [`Payments::start`].
     pub async fn open_tx(
         &self,
-        tx: &mut Transaction<'_, Sqlite>,
+        tx: &mut SqliteConnection,
         ctx: &Ctx,
         command: Option<&str>,
         intent: NewIntent<'_>,
@@ -344,7 +344,7 @@ impl Payments {
         .bind(reference)
         .bind(provider.id())
         .bind(purpose.as_str())
-        .execute(&mut **tx)
+        .execute(&mut *tx)
         .await
         .map_err(db)?;
         eventlog::append(
@@ -441,7 +441,7 @@ impl Payments {
         self.wallet()?;
         let id = ctx.ids.new_id();
         let reference = format!("topup:{id}");
-        let mut tx = self.pool.begin_with("BEGIN IMMEDIATE").await.map_err(db)?;
+        let mut tx = crate::db::begin_write_in(&self.pool).await.map_err(db)?;
         self.open_tx(
             &mut tx,
             ctx,
@@ -560,7 +560,7 @@ impl Payments {
         // under SQLite's write lock, so a racing callback finds the intent
         // settled and credits nothing.
         let now = to_db(ctx.clock.now());
-        let mut tx = self.pool.begin_with("BEGIN IMMEDIATE").await.map_err(db)?;
+        let mut tx = crate::db::begin_write_in(&self.pool).await.map_err(db)?;
         let done = sqlx::query(sqlx::AssertSqlSafe(format!(
             "UPDATE payment_intent
              SET state = 'verified', verified_at = ?, ref_number = ?, card_mask = ?
@@ -635,7 +635,7 @@ impl Payments {
         event: &str,
         extra: Option<serde_json::Value>,
     ) -> Result<bool, CommandError> {
-        let mut tx = self.pool.begin_with("BEGIN IMMEDIATE").await.map_err(db)?;
+        let mut tx = crate::db::begin_write_in(&self.pool).await.map_err(db)?;
         let done = sqlx::query(sqlx::AssertSqlSafe(format!(
             "UPDATE payment_intent SET state = ? WHERE id = ? AND {SETTLEABLE}"
         )))

@@ -476,3 +476,78 @@ async fn sms_rows_go_out_through_the_sms_capability() {
         vec![("09123456789".to_string(), "سرنخ تازه".to_string())]
     );
 }
+
+/// A messenger that takes the message, and holds the database's write lock
+/// for a moment while it answers: the write that records "sent" meets a
+/// locked database, as it does under a burst or while a backup runs.
+struct TakesThenLocks {
+    sent: Mutex<Vec<String>>,
+    locker: SqlitePool,
+}
+
+#[async_trait::async_trait]
+impl karb_core::capability::MessengerProvider for TakesThenLocks {
+    fn id(&self) -> &str {
+        "locking-fake"
+    }
+    async fn send(
+        &self,
+        _chat_id: &str,
+        text: &str,
+    ) -> Result<String, karb_core::capability::CapabilityError> {
+        self.sent.lock().unwrap().push(text.to_owned());
+        let mut conn = self.locker.acquire().await.unwrap();
+        sqlx::query("BEGIN IMMEDIATE")
+            .execute(&mut *conn)
+            .await
+            .unwrap();
+        tokio::spawn(async move {
+            tokio::time::sleep(std::time::Duration::from_millis(400)).await;
+            sqlx::query("COMMIT").execute(&mut *conn).await.unwrap();
+        });
+        Ok("m-1".to_owned())
+    }
+    async fn updates(
+        &self,
+        _offset: i64,
+    ) -> Result<Vec<karb_core::capability::Update>, karb_core::capability::CapabilityError> {
+        Ok(vec![])
+    }
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_message_the_provider_took_is_not_sent_again_when_recording_it_meets_a_lock() {
+    let t = setup().await;
+    let id = enqueue(&t, "777", "hi").await;
+    // The run's pool gives up on a locked database at once (no busy wait), so
+    // the single write that records "sent" fails the first time it is tried.
+    let file = t._dir.path().join(db::DB_FILE);
+    let impatient = sqlx::sqlite::SqlitePoolOptions::new()
+        .max_connections(2)
+        .connect_with(
+            sqlx::sqlite::SqliteConnectOptions::new()
+                .filename(&file)
+                .busy_timeout(std::time::Duration::ZERO),
+        )
+        .await
+        .unwrap();
+    let messenger = Arc::new(TakesThenLocks {
+        sent: Mutex::new(vec![]),
+        locker: t.pool.clone(),
+    });
+    let caps = Capabilities::default().with_messenger(messenger.clone());
+
+    let sent = outbox::run_due(&impatient, &caps, &*t.clock, 10)
+        .await
+        .expect("recording is tried again, not given up on after one failure");
+    assert_eq!(sent, 1);
+    assert_eq!(row(&t.pool, &id).await.0, "sent");
+
+    // Once the lease has passed, a later run finds nothing to send again.
+    t.clock.advance(Duration::minutes(10));
+    let again = outbox::run_due(&t.pool, &caps, &*t.clock, 10)
+        .await
+        .unwrap();
+    assert_eq!(again, 0);
+    assert_eq!(messenger.sent.lock().unwrap().len(), 1, "one message out");
+}

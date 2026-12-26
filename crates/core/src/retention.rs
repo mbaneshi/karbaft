@@ -157,7 +157,7 @@ pub async fn sweep(
     report.end_users = crate::end_user::sweep(pool, now).await?;
     report.chat_links = crate::bot_link::sweep(pool, now).await?;
     report.user_codes = crate::phone_signin::sweep(pool, now).await?;
-    let mut tx = pool.begin_with("BEGIN IMMEDIATE").await?;
+    let mut tx = crate::db::begin_write_in(pool).await?;
     report.document_versions = crate::document::prune(&mut tx, now).await?;
     tx.commit().await?;
     // Last: the table's append-only trigger aborts a delete of rows younger

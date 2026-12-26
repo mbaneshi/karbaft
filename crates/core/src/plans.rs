@@ -41,7 +41,7 @@ use chrono::{DateTime, Utc};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
-use sqlx::{Sqlite, SqlitePool, Transaction};
+use sqlx::{SqliteConnection, SqlitePool};
 use std::collections::BTreeMap;
 
 /// The cheapest plan: 1,000 toman.
@@ -486,7 +486,7 @@ pub async fn checkout(
     let intent_id = ctx.ids.new_id();
     let reference = format!("purchase:{id}");
     let at = to_db(ctx.clock.now());
-    let mut tx = pool.begin_with("BEGIN IMMEDIATE").await.map_err(db)?;
+    let mut tx = crate::db::begin_write_in(pool).await.map_err(db)?;
     payments
         .open_tx(
             &mut tx,
@@ -561,7 +561,7 @@ struct Unpaid {
 /// number, paid time, the entitlement and two events. Idempotent: a
 /// purchase already paid grants nothing more.
 pub async fn grant_tx(
-    tx: &mut Transaction<'_, Sqlite>,
+    tx: &mut SqliteConnection,
     ctx: &Ctx,
     intent_id: &str,
     verified: &Verified,
@@ -571,7 +571,7 @@ pub async fn grant_tx(
          FROM plan_purchase WHERE intent_id = ?",
     )
     .bind(intent_id)
-    .fetch_optional(&mut **tx)
+    .fetch_optional(&mut *tx)
     .await?;
     let Some(Unpaid {
         id,
@@ -598,7 +598,7 @@ pub async fn grant_tx(
     .bind(&subject_id)
     .bind(&plan_id)
     .bind(&now_db)
-    .fetch_one(&mut **tx)
+    .fetch_one(&mut *tx)
     .await?;
     let starts = match latest.as_deref().map(DateTime::parse_from_rfc3339) {
         Some(Ok(t)) => t.with_timezone(&Utc).max(now),
@@ -607,7 +607,7 @@ pub async fn grant_tx(
     let expires = starts + chrono::Duration::days(duration_days);
     let receipt_no: i64 =
         sqlx::query_scalar("SELECT COALESCE(MAX(receipt_no), 0) + 1 FROM plan_purchase")
-            .fetch_one(&mut **tx)
+            .fetch_one(&mut *tx)
             .await?;
     sqlx::query(
         "UPDATE plan_purchase SET paid_at = ?, ref_number = ?, receipt_no = ?
@@ -617,7 +617,7 @@ pub async fn grant_tx(
     .bind(&verified.ref_number)
     .bind(receipt_no)
     .bind(&id)
-    .execute(&mut **tx)
+    .execute(&mut *tx)
     .await?;
     let ent_id = ctx.ids.new_id();
     sqlx::query(
@@ -632,7 +632,7 @@ pub async fn grant_tx(
     .bind(&quotas)
     .bind(to_db(starts))
     .bind(to_db(expires))
-    .execute(&mut **tx)
+    .execute(&mut *tx)
     .await?;
     // The Moodian adapter's trigger: amount and receipt number, no subject.
     eventlog::append(
@@ -805,7 +805,7 @@ impl Command for SavePlan {
     async fn execute(&self, ctx: &Ctx, input: SavePlanInput) -> Result<Plan, CommandError> {
         input.validate()?;
         let now = to_db(ctx.clock.now());
-        let mut tx = self.pool.begin_with("BEGIN IMMEDIATE").await.map_err(db)?;
+        let mut tx = crate::db::begin_write_in(&self.pool).await.map_err(db)?;
         let taken: Option<String> =
             sqlx::query_scalar("SELECT id FROM plan WHERE slug = ? AND id IS NOT ?")
                 .bind(&input.slug)
@@ -977,7 +977,7 @@ impl Command for RefundPurchase {
             return Err(CommandError::Invalid(e));
         }
         let now = to_db(ctx.clock.now());
-        let mut tx = self.pool.begin_with("BEGIN IMMEDIATE").await.map_err(db)?;
+        let mut tx = crate::db::begin_write_in(&self.pool).await.map_err(db)?;
         let row: Option<(i64, Option<String>, Option<String>)> = sqlx::query_as(
             "SELECT amount_rial, paid_at, refunded_at FROM plan_purchase WHERE id = ?",
         )

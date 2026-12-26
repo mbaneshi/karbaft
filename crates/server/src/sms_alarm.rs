@@ -83,7 +83,7 @@ pub async fn observe(state: &AppState, provider: &str, o: Observation) -> anyhow
         ids: state.ids.clone(),
         cause: Some("sms:gateway-health".to_owned()),
     };
-    let mut tx = state.pool.begin_with("BEGIN IMMEDIATE").await?;
+    let mut tx = karb_core::db::begin_write_in(&state.pool).await?;
     eventlog::append(
         &mut tx,
         &ctx,
