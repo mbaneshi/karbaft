@@ -72,7 +72,12 @@ provision)
 exec) runcfg; shift 3; args=(); for a in "$@"; do [[ $a == "$cfg" ]] && a=$STUB/run-$site.toml; args+=("$a"); done
 	"$KARB_LIB/sites/$site" "${args[@]}" ;;
 pack-apply) runcfg; "$KARB_LIB/sites/$site" pack apply --config "$STUB/run-$site.toml" --pack "$3" ;;
-smoke) [[ -f $STUB/running-$site ]] ;;
+smoke)
+	# One look, no waiting, like karb-ctl smoke: a start that has not finished fails it.
+	if [[ ${REAL:-0} == 1 ]]; then
+		port=$(sed -n 's/^bind = ".*:\([0-9]*\)"/\1/p' "$cfg")
+		[[ $(curl -s -o /dev/null -m 3 -w '%{http_code}' "http://127.0.0.1:$port/readyz") == 200 ]]
+	else [[ -f $STUB/ready-$site ]]; fi ;;
 esac
 EOF
 cat >"$T/bin/systemctl" <<'EOF'
@@ -87,15 +92,27 @@ start) cfg=$KARB_ETC/$s.toml; d=$KARB_STATE/karb/$s
 	if [[ ${REAL:-0} == 1 ]]; then
 		"$KARB_LIB/sites/$s" serve --config "$STUB/run-$s.toml" >"$STUB/serve-$s.log" 2>&1 &
 		echo $! >"$STUB/pid-$s"
-		for _ in $(seq 1 40); do curl -s -o /dev/null "http://127.0.0.1:$port/" && break; sleep 0.25; done
-	else "$KARB_LIB/sites/$s" serve --config "$STUB/run-$s.toml"; fi
+	else
+		"$KARB_LIB/sites/$s" serve --config "$STUB/run-$s.toml"
+		# Like the unit (Type=simple): start returns at once and the site listens a moment later.
+		rm -f "$STUB/ready-$s"
+		if [[ ! -f $STUB/never-ready ]]; then ( sleep "${START_DELAY:-1}"; : >"$STUB/ready-$s" ) >/dev/null 2>&1 & fi
+	fi
 	: >"$STUB/running-$s" ;;
 stop) [[ ! -f $STUB/pid-$s ]] || { kill "$(cat "$STUB/pid-$s")" 2>/dev/null || true; rm -f "$STUB/pid-$s"; sleep 0.5; }
 	rm -f "$STUB/running-$s" ;;
 esac
 EOF
-chmod +x "$T/bin/karb-ctl" "$T/bin/systemctl"
-export REAL
+# A stand-in curl for the script's readiness wait: 200 once the stand-in site is ready.
+cat >"$T/bin/curl" <<'EOF'
+#!/usr/bin/env bash
+port=$(grep -o ':[0-9]*/readyz' <<<"$*" | tr -d ':/readyz')
+site=$(awk -v p="$port" '$3 == p { print $1 }' "$KARB_ETC/instances" 2>/dev/null)
+if [[ -n $site && -f $STUB/ready-$site ]]; then printf 200; else printf 000; fi
+EOF
+chmod +x "$T/bin/karb-ctl" "$T/bin/systemctl" "$T/bin/curl"
+export REAL READY_TIMEOUT=${READY_TIMEOUT:-40} READY_INTERVAL=0.2
+if ((REAL)); then unset CURL; else export CURL=$T/bin/curl; fi
 
 # --- a customer, a brand folder and a starter pack (all invented) ---
 printf 'name = "Exemplo"\nlink = "https://example.pt"\n' >"$T/brand/brand.toml"
@@ -114,6 +131,7 @@ if ((REAL)); then
 else
 	printf '{"id":"test"}' >"$T/pack/pack.json"
 fi
+chmod 600 "$T/pack/pack.json"   # the site's own user must still be able to read the installed copy
 PORT=18733
 cust() { cat >"$T/cust/$1.toml" <<EOF
 site = "$1"
@@ -179,8 +197,68 @@ mkdir -p "$KARB_LIB/sites"; ln -s "$T/bin/karb" "$KARB_LIB/sites/halfway"; cust 
 set +e; run halfway >/dev/null 2>&1; rc=$?; set -e
 check "a site that exists without a finished run is not touched (4)" test "$rc" = 4
 
+# 4a the pack files are readable by the site's user, whatever their mode in the source
+pm=$(stat -c %a "$KARB_LIB/packs/clinica-exemplo/pack.json" 2>/dev/null || stat -f %Lp "$KARB_LIB/packs/clinica-exemplo/pack.json")
+check "a 0600 pack file is readable by others once installed (mode $pm)" bash -c "[[ '$pm' =~ [4-7]\$ ]]"
+
 # 4b the profile documents a currency, but no config ever gets the key (an older program would refuse it)
 check "no site config carries a currency key" bash -c "! grep -qs '^currency' '$KARB_ETC'/*.toml"
+
+# 4c the start returns at once and the site is ready a moment later: the script waits for it
+# (the stand-in waits one second; smoke looks once, like karb-ctl smoke)
+check "a slow first start is waited for: the first run finished and wrote its done mark" test -f "$KARB_ETC/provision/clinica-exemplo.done"
+if ((!REAL)); then
+	cust slow 18744
+	touch "$T/never-ready"
+	set +e; out=$(READY_TIMEOUT=5 READY_INTERVAL=0.1 run slow 2>&1); rc=$?; set -e
+	rm -f "$T/never-ready"
+	check "a site that never becomes ready stops the run (5)" test "$rc" = 5
+	check "and says so" grep -q "did not become ready" <<<"$out"
+	check "and writes no done mark" test ! -f "$KARB_ETC/provision/slow.done"
+fi
+
+# 4d paths with quotes, spaces and command text are only ever arguments, never code
+brand_odd="$T/o'brien; touch $T/pwned-brand"
+pack_odd="$T/pa ck \$(touch $T/pwned-pack)"
+mkdir -p "$brand_odd" "$pack_odd"
+cp -R "$T/brand/." "$brand_odd/"; cp -R "$T/pack/." "$pack_odd/"
+cat >"$T/cust/quotes.toml" <<EOF
+site = "quotes"
+host = "quotes.example.pt"
+port = 18742
+brand_dir = "$brand_odd"
+pack_dir = "$pack_odd"
+EOF
+out=$(run quotes 2>&1) || { echo "$out"; bad "a site with odd paths is made"; }
+check "the brand folder with an apostrophe in its path was placed" test -f "$KARB_STATE/karb/quotes/brand/brand.toml"
+check "no command hidden in a path ran" bash -c "[[ ! -e '$T/pwned-brand' && ! -e '$T/pwned-pack' ]]"
+printf 'site = "ctl"\nhost = "ctl.example.pt"\nport = 18747\nbrand_dir = "%s/bad\001path"\n' "$T" >"$T/cust/ctl.toml"
+set +e; run ctl >/dev/null 2>&1; rc=$?; set -e
+check "a path with a control character is refused (2)" test "$rc" = 2
+
+# 4e the port: free on the host, and in karb-ctl's range
+python3 -c 'import socket,time; s=socket.socket(); s.bind(("127.0.0.1",18745)); s.listen(); time.sleep(40)' &
+LISTENER=$!
+sleep 0.7
+cust busy 18745
+set +e; run busy >/dev/null 2>&1; rc=$?; set -e
+kill "$LISTENER" 2>/dev/null || true
+check "a port something already listens on is refused (3)" test "$rc" = 3
+check "and nothing was written for it" bash -c "[[ ! -e '$KARB_ETC/busy.toml' ]]"
+for p in 80 70000; do
+	cust badport "$p"
+	set +e; run badport >/dev/null 2>&1; rc=$?; set -e
+	check "port $p is refused (2)" test "$rc" = 2
+done
+
+# 4f the site name: 26 characters at most (the unit's user is karb-<site>)
+long27=$(printf 'a%.0s' $(seq 1 27)); long26=$(printf 'a%.0s' $(seq 1 26))
+cust "$long27" 18748
+set +e; run "$long27" >/dev/null 2>&1; rc=$?; set -e
+check "a 27-character site name is refused (2)" test "$rc" = 2
+cust "$long26" 18749
+out=$(run "$long26" 2>&1) || { echo "$out"; bad "a 26-character site name is made"; }
+check "a 26-character site name is accepted" test -f "$KARB_ETC/$long26.toml"
 
 # 5 the dashboard languages key is written only when the program knows it
 probe=$(mktemp -d)
