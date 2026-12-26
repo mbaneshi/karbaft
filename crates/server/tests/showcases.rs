@@ -1,19 +1,15 @@
-//! Every folder under `showcases/` applies to an empty site, with and without
-//! its demo data, and the home page then renders.
-//!
-//! `karb pack apply` does not read `demo.json` yet, and a pack may not seed a
-//! personal type, so the demo rows are created here through `<type>.create`,
-//! in file order, with `@key` resolved from the seed ledger.
+//! Every folder under `showcases/` applies to an empty site, and the home page
+//! then renders. A showcase that ships a `demo.json` is applied a second time
+//! with it, through the same loader as `karb pack apply --demo`; one without
+//! (the Portuguese one) is applied once, and that is not a failure.
 #![cfg(all(feature = "leads", feature = "appointments", feature = "shop"))]
 
-use karb_core::{
-    auth::Actor, config::Config, ctx::Ctx, module::Capabilities, module::Module, site::SiteModule,
-};
+use karb_core::{config::Config, module::Capabilities, module::Module, site::SiteModule};
 use karb_server::{
-    app::{AppState, build_app_with},
+    app::build_app_with,
     pack::{self, PackVars},
+    pack_demo::{self, Demo},
 };
-use serde_json::Value;
 use std::path::{Path, PathBuf};
 
 fn showcase_dirs() -> Vec<PathBuf> {
@@ -26,66 +22,6 @@ fn showcase_dirs() -> Vec<PathBuf> {
     dirs.sort();
     assert!(!dirs.is_empty(), "no showcases under {}", root.display());
     dirs
-}
-
-/// Replaces each string `@<key>` with the id the pack seeded under that key.
-async fn resolve(state: &AppState, pack_id: &str, v: &mut Value) {
-    match v {
-        Value::String(s) => {
-            if let Some(key) = s.strip_prefix('@') {
-                *s = sqlx::query_scalar(
-                    "SELECT entity_id FROM pack_seed WHERE pack_id = ? AND key = ?",
-                )
-                .bind(pack_id)
-                .bind(key)
-                .fetch_one(&state.pool)
-                .await
-                .unwrap_or_else(|e| panic!("{pack_id}: no seeded row @{key}: {e}"));
-            }
-        }
-        Value::Array(a) => {
-            for x in a {
-                Box::pin(resolve(state, pack_id, x)).await;
-            }
-        }
-        Value::Object(o) => {
-            for x in o.values_mut() {
-                Box::pin(resolve(state, pack_id, x)).await;
-            }
-        }
-        _ => {}
-    }
-}
-
-async fn add_demo_rows(state: &AppState, dir: &Path, pack_id: &str) {
-    let file = dir.join("demo.json");
-    let text = std::fs::read_to_string(&file).unwrap_or_else(|e| panic!("{}: {e}", file.display()));
-    let demo: Value = serde_json::from_str(&text).unwrap();
-    let rows = demo["seed"].as_array().expect("demo.json: `seed`");
-    assert!(!rows.is_empty(), "{}: no demo rows", file.display());
-    for row in rows {
-        let ty = row["type"].as_str().expect("demo row: `type`");
-        let mut data = row["data"].clone();
-        resolve(state, pack_id, &mut data).await;
-        let mut actor = Actor::system();
-        actor.perms = vec![format!("{ty}:write")];
-        let ctx = Ctx {
-            lang: None,
-            actor,
-            clock: state.clock.clone(),
-            ids: state.ids.clone(),
-            cause: None,
-        };
-        state
-            .commands
-            .run(
-                &ctx,
-                &format!("{ty}.create"),
-                serde_json::json!({ "data": data }),
-            )
-            .await
-            .unwrap_or_else(|e| panic!("{pack_id}: demo row {}: {e}", row["key"]));
-    }
 }
 
 async fn home(app: &axum::Router) -> (u16, String) {
@@ -101,7 +37,7 @@ async fn home(app: &axum::Router) -> (u16, String) {
 }
 
 #[tokio::test]
-async fn every_showcase_applies_with_and_without_demo_data() {
+async fn every_showcase_applies_and_renders() {
     // A showcase that does not apply is noted and the rest still run.
     let mut refused = vec![];
     for dir in showcase_dirs() {
@@ -113,7 +49,20 @@ async fn every_showcase_applies_with_and_without_demo_data() {
                 continue;
             }
         };
-        for with_demo in [false, true] {
+        let demo = match Demo::from_dir(&dir) {
+            Ok(d) => d,
+            Err(e) => {
+                refused.push(format!("{name}: demo.json: {e:#}"));
+                continue;
+            }
+        };
+        // Without demo rows, then (if the showcase has them) with.
+        let runs = if demo.is_some() {
+            vec![false, true]
+        } else {
+            vec![false]
+        };
+        for with_demo in runs {
             let what = format!("{name} (demo: {with_demo})");
             let data = tempfile::tempdir().unwrap();
             let mut modules: Vec<Box<dyn Module>> = vec![Box::new(SiteModule)];
@@ -125,12 +74,10 @@ async fn every_showcase_applies_with_and_without_demo_data() {
             )
             .await
             .unwrap();
-            if let Err(e) = pack::apply(&state, &p, &PackVars::default(), false).await {
+            let rows = demo.as_ref().filter(|_| with_demo);
+            if let Err(e) = pack_demo::apply(&state, &p, &PackVars::default(), rows, false).await {
                 refused.push(format!("{what}: {e:#}"));
                 continue;
-            }
-            if with_demo {
-                add_demo_rows(&state, &dir, &p.id).await;
             }
             let (status, html) = home(&app).await;
             assert_eq!(status, 200, "{what}: {html}");
