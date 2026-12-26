@@ -93,8 +93,11 @@ struct QueueState {
 
 static QUEUES: OnceLock<Mutex<HashMap<PathBuf, Arc<Queue>>>> = OnceLock::new();
 
-/// The queue of the database file behind `pool`. None for a memory database:
-/// each of its connections is its own database, so there is nothing to queue.
+/// The queue of the database file behind `pool`. A `sqlite::memory:` pool has
+/// a generated name of its own (`file:sqlx-in-memory-<n>`, shared by its
+/// connections), so it gets a queue of its own like any file. None only for
+/// options built by hand with the plain `:memory:` name, where every
+/// connection is a separate database and there is nothing to queue.
 fn queue_of(pool: &SqlitePool) -> Option<Arc<Queue>> {
     let options = pool.connect_options();
     let file = options.get_filename();
@@ -179,8 +182,10 @@ impl Queue {
                 })
             }
             Err(_) => {
+                // Read again: after the wait it may be another task.
+                let holder_now = self.state.lock().expect("queue state").holder;
                 tracing::warn!(
-                    holder = ?holder,
+                    holder = ?holder_now,
                     waited_ms = wait.as_millis() as u64,
                     "no turn at the database write lock in time: answering busy"
                 );
