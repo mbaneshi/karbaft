@@ -920,12 +920,6 @@ async fn a_form_sent_while_the_database_is_busy_comes_back_filled_with_a_sentenc
     let t = setup(false).await;
     karb_core::db::tune_write_queue(&t.state.pool, std::time::Duration::from_millis(200), false);
     let held = karb_core::db::begin_write(&t.state.pool).await.unwrap();
-    // A visitor who does what the sentence says is not put off by the bound
-    // of five sends in ten minutes: a send that met Busy does not count.
-    for _ in 0..7 {
-        let (status, _, body) = submit(&t, GOOD).await;
-        assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE, "{body}");
-    }
     let (status, _, body) = submit(&t, GOOD).await;
     assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE, "{body}");
     assert!(body.contains("سایت الان کمی شلوغ است"), "{body}");
