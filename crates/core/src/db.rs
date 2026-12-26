@@ -236,6 +236,20 @@ impl DerefMut for WriteTx {
     }
 }
 
+/// [`begin_write`] for code whose errors are `sqlx::Error` (most of the places
+/// that begin a write: they already map that error). A wait over the limit
+/// is `sqlx::Error::PoolTimedOut`, the same kind of "timed out waiting" the
+/// pool itself reports; the command layer's own writes get
+/// [`CommandError::Busy`] from [`begin_write`].
+pub async fn begin_write_in(pool: &SqlitePool) -> Result<WriteTx, sqlx::Error> {
+    let turn = match queue_of(pool) {
+        Some(queue) => Some(queue.take().await.map_err(|_| sqlx::Error::PoolTimedOut)?),
+        None => None,
+    };
+    let tx = pool.begin_with("BEGIN IMMEDIATE").await?;
+    Ok(WriteTx { tx, turn })
+}
+
 /// Begins a write: the turn first (no pool connection is held while waiting,
 /// so readers keep theirs), then a connection and `BEGIN IMMEDIATE`. Waits
 /// at most the queue's wait limit for the turn and then answers

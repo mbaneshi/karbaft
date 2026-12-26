@@ -131,7 +131,7 @@ impl Subscriptions {
     /// again by the next one.
     pub async fn scan(&self, ctx: &Ctx) -> anyhow::Result<u32> {
         let mut scheduled = 0;
-        let mut tx = self.pool.begin_with("BEGIN IMMEDIATE").await?;
+        let mut tx = crate::db::begin_write_in(&self.pool).await?;
         let tip = sqlite::tip_in(&mut tx).await?;
         let stored = sqlite::bookmarks_in(&mut tx).await?;
         let mut wrote = false;

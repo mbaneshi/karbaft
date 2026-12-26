@@ -122,7 +122,7 @@ pub async fn issue_code(
         raw_phone,
         crate::settings::country_in(&mut *pool.acquire().await?).await?,
     )?;
-    let mut tx = pool.begin_with("BEGIN IMMEDIATE").await?;
+    let mut tx = crate::db::begin_write_in(&pool).await?;
     let last: Option<String> =
         sqlx::query_scalar("SELECT sent_at FROM end_user_code WHERE phone = ?")
             .bind(&phone)
@@ -180,7 +180,7 @@ pub async fn verify_code(
         crate::settings::country_in(&mut *pool.acquire().await?).await?,
     )?;
     let code = crate::otp::ascii_code(code);
-    let mut tx = pool.begin_with("BEGIN IMMEDIATE").await?;
+    let mut tx = crate::db::begin_write_in(&pool).await?;
     let row: Option<(String, String, i64)> =
         sqlx::query_as("SELECT code_hash, expires_at, attempts FROM end_user_code WHERE phone = ?")
             .bind(&phone)
@@ -415,7 +415,7 @@ pub async fn export(
     subject_id: &str,
     now: DateTime<Utc>,
 ) -> anyhow::Result<Option<Value>> {
-    let mut tx = pool.begin_with("BEGIN IMMEDIATE").await?;
+    let mut tx = crate::db::begin_write_in(&pool).await?;
     let row: Option<(String, String, String)> =
         sqlx::query_as("SELECT phone, created_at, last_seen_at FROM end_user WHERE id = ?")
             .bind(subject_id)
@@ -474,7 +474,7 @@ pub async fn erase(
     cause: Option<&str>,
     event_name: &str,
 ) -> anyhow::Result<bool> {
-    let mut tx = pool.begin_with("BEGIN IMMEDIATE").await?;
+    let mut tx = crate::db::begin_write_in(&pool).await?;
     let phone: Option<String> = sqlx::query_scalar("SELECT phone FROM end_user WHERE id = ?")
         .bind(subject_id)
         .fetch_optional(&mut *tx)
