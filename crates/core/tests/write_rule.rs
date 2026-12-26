@@ -4,6 +4,10 @@
 //! SQLite's unordered wait for the lock again. A deferred `pool.begin()` that
 //! turns out to write cannot be found by reading text: it is still a read
 //! when it only reads, so this rule covers what it can see.
+//!
+//! Known exception, not found by this rule: `crates/modules/fleet/src/usage.rs`
+//! opens a plain `pool.begin()` that writes. Modules write through the sdk, so
+//! it becomes its own small step (an sdk function), later.
 
 use std::path::{Path, PathBuf};
 
