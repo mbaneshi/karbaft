@@ -1,6 +1,6 @@
 import { faDigits } from '$lib/components/digits';
 
-import { bilingual, LOCALE, resolve } from '$lib/i18n';
+import { bilingual, LOCALE, NUMBER_TAG, resolve } from '$lib/i18n';
 import { FLEET as EN_FLEET, REQUESTS as EN_REQUESTS } from './en/fleet';
 
 /** Copy for the customer-sites page (#190): what each host's agent last reported. */
@@ -130,7 +130,7 @@ export function diskText(bytes: number | null): string {
 	if (bytes === null) return FLEET.diskUnknown;
 	const units = bilingual({ gib: 'گیگابایت', mib: 'مگابایت' }, { gib: 'GB', mib: 'MB' });
 	const [n, unit] = bytes >= GIB ? [bytes / GIB, units.gib] : [bytes / MIB, units.mib];
-	return `${new Intl.NumberFormat(resolve(LOCALE, 'fa-IR', 'en-US'), { maximumFractionDigits: 1 }).format(n)} ${unit}`;
+	return `${new Intl.NumberFormat(NUMBER_TAG, { maximumFractionDigits: 1 }).format(n)} ${unit}`;
 }
 
 /** Processor time: seconds, minutes or hours, whichever reads best. */
@@ -138,7 +138,7 @@ export function cpuText(nsec: number): string {
 	const units = bilingual({ s: 'ثانیه', m: 'دقیقه', h: 'ساعت' }, { s: 's', m: 'min', h: 'h' });
 	const secs = nsec / 1e9;
 	const [n, unit] = secs >= 3600 ? [secs / 3600, units.h] : secs >= 60 ? [secs / 60, units.m] : [secs, units.s];
-	return `${new Intl.NumberFormat(resolve(LOCALE, 'fa-IR', 'en-US'), { maximumFractionDigits: 1 }).format(n)} ${unit}`;
+	return `${new Intl.NumberFormat(NUMBER_TAG, { maximumFractionDigits: 1 }).format(n)} ${unit}`;
 }
 
 /** Copy for «ساخت دمو» (#194, #201): site requests, the founder's accept, suspend and resume. */

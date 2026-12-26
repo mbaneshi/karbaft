@@ -1,5 +1,6 @@
 import { bilingual } from '$lib/i18n';
 import { WEEK as EN_WEEK } from '$lib/messages/en/content';
+import { WEEK as PT_WEEK } from '$lib/messages/pt/content';
 
 /** Copy for the week plan. */
 export const WEEK = bilingual(
@@ -50,5 +51,6 @@ export const WEEK = bilingual(
 			done: 'منتشر شد'
 		} as Record<string, string>
 	},
-	EN_WEEK
+	EN_WEEK,
+	PT_WEEK
 );

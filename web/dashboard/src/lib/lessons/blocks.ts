@@ -1,5 +1,6 @@
 import { bilingual } from '../i18n';
 import * as EN_LESSONS from '../messages/en/lessons';
+import * as PT_LESSONS from '../messages/pt/lessons';
 import type { Lesson } from './types';
 
 export const blocks: Lesson = bilingual<Lesson>({
@@ -23,4 +24,4 @@ export const blocks: Lesson = bilingual<Lesson>({
 		{ term: 'بالا و پایین صفحه', meaning: 'تنظیماتی که سربرگ و پانویس را برای کل سایت یک‌بار تعیین می‌کند.' }
 	],
 	screen: { href: '/settings/chrome', label: 'بالا و پایین صفحه' }
-}, EN_LESSONS.blocks);
+}, EN_LESSONS.blocks, PT_LESSONS.blocks);

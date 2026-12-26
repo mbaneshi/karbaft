@@ -15,17 +15,19 @@ import {
 	toCalendar,
 	today as todayIn
 } from '@internationalized/date';
-import { LOCALE } from '$lib/i18n';
+import { LATIN, LOCALE } from '$lib/i18n';
 import { faDigits } from './digits';
 
 export const persian = new PersianCalendar();
 const gregorian = new GregorianCalendar();
 
-const EN = LOCALE === 'en';
+const EN = LATIN;
 /** The calendar the pickers show and count in. */
 export const CALENDAR = EN ? gregorian : persian;
 
-export const MONTHS = EN
+export const MONTHS = LOCALE === 'pt'
+	? ['Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho', 'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro']
+	: EN
 	? ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December']
 	: [
 	'فروردین',
@@ -43,10 +45,12 @@ export const MONTHS = EN
 ];
 
 /** Saturday first, as Iranian calendars are printed; Monday first in English. */
-export const WEEKDAYS = EN
+export const WEEKDAYS = LOCALE === 'pt'
+	? ['Segunda-feira', 'Terça-feira', 'Quarta-feira', 'Quinta-feira', 'Sexta-feira', 'Sábado', 'Domingo']
+	: EN
 	? ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday']
 	: ['شنبه', 'یکشنبه', 'دوشنبه', 'سه‌شنبه', 'چهارشنبه', 'پنجشنبه', 'جمعه'];
-export const WEEKDAYS_SHORT = EN ? ['Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa', 'Su'] : ['ش', 'ی', 'د', 'س', 'چ', 'پ', 'ج'];
+export const WEEKDAYS_SHORT = LOCALE === 'pt' ? ['Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb', 'Dom'] : EN ? ['Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa', 'Su'] : ['ش', 'ی', 'د', 'س', 'چ', 'پ', 'ج'];
 
 export type JDate = CalendarDate;
 

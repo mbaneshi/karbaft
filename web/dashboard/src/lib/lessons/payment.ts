@@ -1,5 +1,6 @@
 import { bilingual } from '../i18n';
 import * as EN_LESSONS from '../messages/en/lessons';
+import * as PT_LESSONS from '../messages/pt/lessons';
 import type { Lesson } from './types';
 
 export const payment: Lesson = bilingual<Lesson>({
@@ -27,4 +28,4 @@ export const payment: Lesson = bilingual<Lesson>({
 		{ term: 'کیف پول', meaning: 'اعتباری که از پیش می‌گذارید و هزینهٔ کارهای سایت از آن کم می‌شود.' }
 	],
 	screen: { href: '/wallet', label: 'کیف پول' }
-}, EN_LESSONS.payment);
+}, EN_LESSONS.payment, PT_LESSONS.payment);

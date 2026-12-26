@@ -1,5 +1,6 @@
 import { bilingual } from '../i18n';
 import * as EN_LESSONS from '../messages/en/lessons';
+import * as PT_LESSONS from '../messages/pt/lessons';
 import type { Lesson } from './types';
 
 /** How-to lessons for the four changes an owner makes most. */
@@ -17,7 +18,7 @@ export const price = bilingual<Lesson>({
 		{ term: 'ذخیره', meaning: 'نگه داشتن تغییر؛ تا نزنید چیزی عوض نمی‌شود.' }
 	],
 	screen: { href: '/e/service', label: 'خدمات' }
-}, EN_LESSONS.price);
+}, EN_LESSONS.price, PT_LESSONS.price);
 
 export const hours = bilingual<Lesson>({
 	id: 'hours',
@@ -33,7 +34,7 @@ export const hours = bilingual<Lesson>({
 		{ term: 'پایین سایت', meaning: 'نواری که زیر همهٔ صفحه‌ها تکرار می‌شود.' }
 	],
 	screen: { href: '/appointments/settings', label: 'تنظیمات نوبت‌دهی' }
-}, EN_LESSONS.hours);
+}, EN_LESSONS.hours, PT_LESSONS.hours);
 
 export const photo = bilingual<Lesson>({
 	id: 'photo',
@@ -49,7 +50,7 @@ export const photo = bilingual<Lesson>({
 		{ term: 'بخش', meaning: 'یک تکه از صفحه، مثل یک متن یا یک عکس.' }
 	],
 	screen: { href: '/e/page', label: 'صفحه‌ها' }
-}, EN_LESSONS.photo);
+}, EN_LESSONS.photo, PT_LESSONS.photo);
 
 export const closeDay = bilingual<Lesson>({
 	id: 'closeDay',
@@ -65,4 +66,4 @@ export const closeDay = bilingual<Lesson>({
 		{ term: 'ثبت', meaning: 'نوشتن و نگه داشتن در سایت.' }
 	],
 	screen: { href: '/appointments/closed', label: 'روزهای تعطیل' }
-}, EN_LESSONS.closeDay);
+}, EN_LESSONS.closeDay, PT_LESSONS.closeDay);

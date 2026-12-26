@@ -3,6 +3,7 @@ import {
 	PAGE_CONVERSATION as EN_PAGE_CONVERSATION,
 	PAGE_EXAMPLES as EN_PAGE_EXAMPLES
 } from './en/pageConversation';
+import { PAGE_CONVERSATION as PT_PAGE_CONVERSATION, PAGE_EXAMPLES as PT_PAGE_EXAMPLES } from './pt/pageConversation';
 
 /** Copy for conversation-first page editing (spec 2026-12-20-conversation-first-editor-design.md). */
 export const PAGE_CONVERSATION = bilingual({
@@ -21,11 +22,11 @@ export const PAGE_CONVERSATION = bilingual({
 	rejected: 'پیشنهاد رد شد.',
 	otherPage: 'این پیشنهاد صفحهٔ دیگری را تغییر می‌دهد؛ آن را در صفحهٔ دستیار ببینید.',
 	loading: 'در حال کشیدن پیشنهاد…'
-} as const, EN_PAGE_CONVERSATION);
+} as const, EN_PAGE_CONVERSATION, PT_PAGE_CONVERSATION);
 
 /** Example requests while the page's conversation is empty. */
 export const PAGE_EXAMPLES = bilingual([
 	'عنوان این صفحه را کوتاه‌تر و گرم‌تر کن.',
 	'سه پرسش متداول به پایین این صفحه اضافه کن.',
 	'متن معرفی این صفحه را ساده‌تر بنویس.'
-], EN_PAGE_EXAMPLES);
+], EN_PAGE_EXAMPLES, PT_PAGE_EXAMPLES);

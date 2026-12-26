@@ -1,5 +1,6 @@
 import { bilingual } from '../i18n';
 import * as EN_LESSONS from '../messages/en/lessons';
+import * as PT_LESSONS from '../messages/pt/lessons';
 import type { Lesson } from './types';
 
 export const bands: Lesson = bilingual<Lesson>({
@@ -24,4 +25,4 @@ export const bands: Lesson = bilingual<Lesson>({
 		{ term: 'معکوس', meaning: 'زمینه‌ای برعکسِ بقیهٔ صفحه، برای بخشی که باید دیده شود؛ نوشته‌اش در هر حال خوانا می‌ماند.' }
 	],
 	screen: { href: '/e/page', label: 'صفحه‌ها' }
-}, EN_LESSONS.bands);
+}, EN_LESSONS.bands, PT_LESSONS.bands);
