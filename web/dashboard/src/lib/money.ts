@@ -4,7 +4,10 @@
  * the site's currency comes once from `/v1/site/info` into `session.currency`
  * and is empty until it is known. Never assume rial.
  */
+import { LOCALE } from '$lib/i18n';
+import { rial } from '$lib/messages/format';
 import { MONEY } from '$lib/messages/money';
+import { toman } from '$lib/messages/plans';
 
 /** Screens that count in whole rials: closed on a site whose currency is not rial. */
 export const RIAL_ONLY_PATHS = ['/wallet', '/usage', '/plans', '/charges'];
@@ -75,4 +78,23 @@ export function parseMajor(text: string, code: string): number | null {
 	whole = [...whole].filter((c) => !isMark(c)).join('');
 	if (whole === '' || whole.length > 15 || !/^\d+$/.test(whole) || !/^\d*$/.test(fraction)) return null;
 	return Number(whole) * 10 ** e + (e === 0 ? 0 : Number(fraction.padEnd(e, '0')));
+}
+
+const TAG = LOCALE === 'en' ? 'en-US' : 'fa-IR';
+
+/** The currency a record states (an order); absent means rial. Never the site's. */
+export function ownCurrency(data: Record<string, unknown>): string {
+	return typeof data.currency === 'string' && data.currency !== '' ? data.currency : 'IRR';
+}
+
+/**
+ * An amount of minor units of `code` as a person reads it. Rial is shown as it
+ * always was (`toman` or `rial`, the caller's choice); another currency in the
+ * locale's own money format; while the currency is not known, the bare number
+ * with no unit. An order passes its own currency, a product the site's.
+ */
+export function showAmount(minor: number, code: string | undefined, rialStyle: 'toman' | 'rial' = 'toman'): string {
+	if (!code) return Math.trunc(minor).toLocaleString(TAG);
+	if (code === 'IRR') return rialStyle === 'toman' ? toman(minor) : rial(Math.round(minor));
+	return new Intl.NumberFormat(TAG, { style: 'currency', currency: code }).format(minor / 10 ** exponentOf(code));
 }

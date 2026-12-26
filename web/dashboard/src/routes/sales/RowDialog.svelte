@@ -7,7 +7,9 @@
 	import { Button, DatePicker, Dialog, NumberField, Select, TextField } from '$lib/components';
 	import type { Option } from '$lib/components';
 	import { problemMessage } from '$lib/messages';
-	import { may } from '$lib/session.svelte';
+	import { may, session } from '$lib/session.svelte';
+	import { isForeign } from '$lib/money';
+	import { MONEY } from '$lib/messages/money';
 	import { SALES } from '$lib/messages/sales';
 	import FirstContact from './FirstContact.svelte';
 	import Offer from './Offer.svelte';
@@ -185,7 +187,11 @@
 				}}
 			/>
 		{/if}
-		{#if stage !== 'lost'}
+		{#if isForeign(session.currency)}
+			<!-- Offers and payments count in whole rials: closed on any other currency. -->
+			<p role="status">{MONEY.closed}</p>
+		{/if}
+		{#if stage !== 'lost' && session.currency === 'IRR'}
 			<Offer
 				opportunity={deal.id}
 				{tz}
@@ -210,7 +216,7 @@
 			<Select id="sales-row-source" label={SALES.source} options={sources} bind:value={source} />
 		{/if}
 		<DatePicker id="sales-row-day" label={SALES.followUpDay} hint={SALES.followUpHint} bind:value={day} />
-		{#if takesPayment}
+		{#if takesPayment && session.currency === 'IRR'}
 			<fieldset class="payment" data-testid="payment">
 				<legend>{SALES.paymentTitle}</legend>
 				{#if deal.payments?.length}

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { closedHere, isForeign, majorText, parseMajor, unitLabel } from './money';
+import { closedHere, isForeign, majorText, ownCurrency, parseMajor, showAmount, unitLabel } from './money';
 
 describe('the site currency on the dashboard', () => {
 	it('knows when a screen is closed', () => {
@@ -51,5 +51,23 @@ describe('the site currency on the dashboard', () => {
 		for (const [typed, cents] of eur) expect(parseMajor(typed, 'EUR'), typed).toBe(cents);
 		expect(parseMajor('1500', 'IRR')).toBe(1500);
 		expect(parseMajor('15,5', 'IRR')).toBe(155);
+	});
+
+	it('an order is shown in the currency it states, never the site\'s', () => {
+		expect(ownCurrency({})).toBe('IRR');
+		expect(ownCurrency({ currency: '' })).toBe('IRR');
+		expect(ownCurrency({ currency: 'EUR' })).toBe('EUR');
+	});
+
+	it('writes an amount as a person reads it, and bare while the currency is unknown', () => {
+		expect(showAmount(2_600_000, 'IRR')).toContain('۲۶۰٬۰۰۰');
+		expect(showAmount(2_600_000, 'IRR')).toContain('تومان');
+		expect(showAmount(2_600_000, 'IRR', 'rial')).toContain('ریال');
+		const euro = showAmount(1999, 'EUR');
+		expect(euro).toContain('€');
+		expect(euro).not.toContain('تومان');
+		expect(euro).not.toContain('ریال');
+		expect(showAmount(1999, undefined)).not.toMatch(/€|تومان|ریال/);
+		expect(showAmount(1999, '')).not.toMatch(/€|تومان|ریال/);
 	});
 });
