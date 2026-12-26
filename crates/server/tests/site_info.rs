@@ -177,3 +177,24 @@ fn version_matches_the_cli() {
         format!("karb {}", karb_server::api::site::VERSION)
     );
 }
+
+#[tokio::test]
+async fn site_info_says_the_sites_currency_once_for_the_dashboard() {
+    let dir = tempfile::tempdir().unwrap();
+    let app = setup(Config::minimal(dir.path())).await;
+    let cookie = login(&app).await;
+    let (_, info, _) = call(&app, "GET", "/v1/site/info", Some(&cookie), None).await;
+    assert_eq!(
+        info["currency"], "IRR",
+        "a site without the row counts in rial"
+    );
+    let pool = karb_core::db::open(dir.path()).await.unwrap();
+    sqlx::query(
+        r#"INSERT INTO settings ("group", value, version) VALUES ('currency', '{"code":"EUR"}', 1)"#,
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    let (_, info, _) = call(&app, "GET", "/v1/site/info", Some(&cookie), None).await;
+    assert_eq!(info["currency"], "EUR");
+}
