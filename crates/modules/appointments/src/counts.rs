@@ -1,0 +1,35 @@
+//! Counts the server's owner brief and its task rules ask of the booking
+//! tables. Direct calls from the server, like [`crate::first_missing_step`]
+//! (a hook the module declares would replace them): read only, the same
+//! answer whether the module is on or off, and only asked while it is on.
+
+use karb_core::sdk::{SqliteConnection, sqlx};
+
+/// The bookings the day screen shows for `day` (a local date, `YYYY-MM-DD`):
+/// its statuses, and only those of a provider it has a column for.
+pub async fn day_screen_bookings(conn: &mut SqliteConnection, day: &str) -> sqlx::Result<i64> {
+    sqlx::query_scalar(
+        "SELECT COUNT(*) FROM appointments_booking
+         WHERE json_extract(data, '$.local_date') = ?
+           AND json_extract(data, '$.status') IN
+               ('booked','confirmed','attended','no_show','pending_approval','pending_payment')
+           AND json_extract(data, '$.provider') IN (SELECT id FROM appointments_provider)",
+    )
+    .bind(day)
+    .fetch_one(&mut *conn)
+    .await
+}
+
+/// The bookings on `day` that still wait for the staff to confirm them
+/// (booked, or pending approval), of a provider that exists.
+pub async fn unconfirmed_bookings(conn: &mut SqliteConnection, day: &str) -> sqlx::Result<i64> {
+    sqlx::query_scalar(
+        "SELECT COUNT(*) FROM appointments_booking
+         WHERE json_extract(data, '$.local_date') = ?
+           AND json_extract(data, '$.status') IN ('booked', 'pending_approval')
+           AND json_extract(data, '$.provider') IN (SELECT id FROM appointments_provider)",
+    )
+    .bind(day)
+    .fetch_one(&mut *conn)
+    .await
+}

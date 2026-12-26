@@ -153,21 +153,28 @@ impl RunRules {
         Ok(changed)
     }
 
+    /// How many of `day`'s bookings still wait for a confirmation: a direct call
+    /// into the appointments module (a hook would replace it), only asked while
+    /// it is on, which a build without it never is.
+    #[cfg(feature = "appointments")]
+    async fn unconfirmed(&self, day: &str) -> Result<i64, CommandError> {
+        let mut conn = self.pool.acquire().await.map_err(other)?;
+        karb_module_appointments::unconfirmed_bookings(&mut conn, day)
+            .await
+            .map_err(other)
+    }
+
+    #[cfg(not(feature = "appointments"))]
+    async fn unconfirmed(&self, _: &str) -> Result<i64, CommandError> {
+        Ok(0)
+    }
+
     /// One task a day for tomorrow's unconfirmed bookings; past days' tasks
     /// and a day with none left are closed.
     async fn bookings(&self, ctx: &Ctx, today: NaiveDate) -> Result<u64, CommandError> {
         let mut changed = 0;
         let tomorrow = today.succ_opt().unwrap_or(today).to_string();
-        let waiting: i64 = sqlx::query_scalar(
-            "SELECT COUNT(*) FROM appointments_booking
-             WHERE json_extract(data, '$.local_date') = ?
-               AND json_extract(data, '$.status') IN ('booked', 'pending_approval')
-               AND json_extract(data, '$.provider') IN (SELECT id FROM appointments_provider)",
-        )
-        .bind(&tomorrow)
-        .fetch_one(&self.pool)
-        .await
-        .map_err(other)?;
+        let waiting = self.unconfirmed(&tomorrow).await?;
         let open: Vec<String> = sqlx::query_scalar(
             "SELECT json_extract(data, '$.about_id') FROM work_work_task
              WHERE json_extract(data, '$.rule') = ?

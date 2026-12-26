@@ -11,6 +11,7 @@ mod block;
 pub mod browse;
 mod cancel;
 mod confirm;
+pub mod counts;
 mod due;
 pub mod engine;
 pub mod hold;
@@ -28,6 +29,7 @@ mod upcoming;
 
 pub use approve::approval_text;
 pub use block::{services_section, services_source};
+pub use counts::{day_screen_bookings, unconfirmed_bookings};
 use karb_core::sdk::{JobDecl, Lane, Module, ModuleBuilder};
 use model::*;
 pub use readiness::{first_missing_step, hours_as_seeded};

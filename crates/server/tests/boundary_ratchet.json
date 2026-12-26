@@ -3,12 +3,11 @@
     "crates/server/src/api/brief.rs": 1,
     "crates/server/src/api/onboarding.rs": 4,
     "crates/server/src/booking.rs": 1,
-    "crates/server/src/brief.rs": 3,
+    "crates/server/src/brief.rs": 1,
     "crates/server/src/home_links.rs": 2,
     "crates/server/src/main.rs": 1,
     "crates/server/src/proactive.rs": 3,
-    "crates/server/src/readiness.rs": 3,
-    "crates/server/src/work_rules.rs": 2
+    "crates/server/src/readiness.rs": 3
   },
   "L2": {
     "crates/modules/appointments/Cargo.toml -> karb-module-crm": 1,
@@ -23,6 +22,7 @@
     "crates/modules/appointments/src/browse.rs": 5,
     "crates/modules/appointments/src/cancel.rs": 2,
     "crates/modules/appointments/src/confirm.rs": 6,
+    "crates/modules/appointments/src/counts.rs": 4,
     "crates/modules/appointments/src/due.rs": 8,
     "crates/modules/appointments/src/hold.rs": 6,
     "crates/modules/appointments/src/hours.rs": 3,
@@ -102,7 +102,7 @@
     "crates/server/src/app.rs": 12,
     "crates/server/src/app_mounts.rs": 12,
     "crates/server/src/booking.rs": 1,
-    "crates/server/src/brief.rs": 4,
+    "crates/server/src/brief.rs": 6,
     "crates/server/src/content_deliver.rs": 1,
     "crates/server/src/content_plan.rs": 1,
     "crates/server/src/fleet/demos.rs": 2,
@@ -115,7 +115,7 @@
     "crates/server/src/seo.rs": 3,
     "crates/server/src/status.rs": 1,
     "crates/server/src/views.rs": 2,
-    "crates/server/src/work_rules.rs": 3
+    "crates/server/src/work_rules.rs": 5
   },
   "L5": {
     "crates/server/src/brief.rs": 2,

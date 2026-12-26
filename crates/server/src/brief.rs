@@ -489,18 +489,18 @@ impl SendBrief {
     }
 
     /// The bookings the day screen shows for `day`: its statuses, and only
-    /// those of a provider it has a column for.
+    /// those of a provider it has a column for. A direct call into the
+    /// appointments module (a hook would replace it); only asked while it is
+    /// on, which a build without it never is.
+    #[cfg(feature = "appointments")]
     async fn bookings(&self, day: &str) -> anyhow::Result<i64> {
-        Ok(sqlx::query_scalar(
-            "SELECT COUNT(*) FROM appointments_booking
-             WHERE json_extract(data, '$.local_date') = ?
-               AND json_extract(data, '$.status') IN
-                   ('booked','confirmed','attended','no_show','pending_approval','pending_payment')
-               AND json_extract(data, '$.provider') IN (SELECT id FROM appointments_provider)",
-        )
-        .bind(day)
-        .fetch_one(&self.pool)
-        .await?)
+        let mut conn = self.pool.acquire().await?;
+        Ok(karb_module_appointments::day_screen_bookings(&mut conn, day).await?)
+    }
+
+    #[cfg(not(feature = "appointments"))]
+    async fn bookings(&self, _: &str) -> anyhow::Result<i64> {
+        Ok(0)
     }
 
     /// Open tasks due today, and due before it.
