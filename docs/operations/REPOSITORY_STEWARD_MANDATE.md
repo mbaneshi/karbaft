@@ -94,7 +94,10 @@ The shared Rust machine is used only after agreeing it with the supervisor.
    treat it as not done.
 4. Check two or three claims in the register against GitHub before building on them.
 
-A takeover by a fresh session has **not been tested** yet; whoever does it writes the result in the register.
+**Tested once,** 2026-12-26: a fresh session, told only to start at `docs/architecture/README.md` on this file's branch,
+found the role, its limits, the batches, what waits for the founder and the next step
+([its report](https://github.com/mbaneshi/karbaft/issues/1393#issuecomment-8104959274)). It noticed that the register lagged
+behind the reports: read the newest comments too. A real handover, where the role changes hands, has not happened yet.
 
 ## 8. Success
 
