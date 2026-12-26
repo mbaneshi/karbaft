@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Tests for scripts/supervisor, on throwaway repositories: nothing leaves this machine.
+# Tests for ./supervisor, on throwaway repositories: nothing leaves this machine.
 set -uo pipefail
 unset CDPATH # with it, `cd` prints
 here=$(cd "$(dirname "$0")" && pwd)
@@ -83,6 +83,6 @@ is "the state branch holds two files and no code" 0 "^2$" sh -c "git --git-dir='
 printf '# Mandate without a number\n' >"$tmp/a/docs/operations/SUPERVISOR_MANDATE.md"
 two release >/dev/null
 is "no claim without a mandate version" 1 "do not lead without it" one claim five
-is "help" 0 "scripts/supervisor claim NAME" one
-is "an unknown word" 2 "scripts/supervisor now" one nonsense
+is "help" 0 "supervisor claim NAME" one
+is "an unknown word" 2 "supervisor now" one nonsense
 exit $bad

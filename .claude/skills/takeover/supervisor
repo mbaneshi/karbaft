@@ -1,14 +1,14 @@
 #!/usr/bin/env bash
 # The supervisor's state: who leads now, and what is in hand.
 #
-#   scripts/supervisor now              print NOW.md (goal, work in hand, what waits for the founder)
-#   scripts/supervisor brief            the live state: lease, dev, open pull requests, last decisions
-#   scripts/supervisor lease            who holds the supervisor role
-#   scripts/supervisor claim NAME       take the role when nobody holds it
-#   scripts/supervisor claim NAME --from SESSION_ID
+#   .claude/skills/takeover/supervisor now              print NOW.md (goal, work in hand, what waits for the founder)
+#   .claude/skills/takeover/supervisor brief            the live state: lease, dev, open pull requests, last decisions
+#   .claude/skills/takeover/supervisor lease            who holds the supervisor role
+#   .claude/skills/takeover/supervisor claim NAME       take the role when nobody holds it
+#   .claude/skills/takeover/supervisor claim NAME --from SESSION_ID
 #                                       replace a holder; only after the founder said so in your own window
-#   scripts/supervisor publish FILE     replace NOW.md; only the holder can
-#   scripts/supervisor release          give the role back
+#   .claude/skills/takeover/supervisor publish FILE     replace NOW.md; only the holder can
+#   .claude/skills/takeover/supervisor release          give the role back
 #
 # now, brief and lease only read. The state lives on the branch `supervisor`
 # of this repository (NOW.md and LEASE), apart from the code: a push there
@@ -56,7 +56,7 @@ put() {
 	rm -f "$index"
 	new=$(git commit-tree "$tree" ${base:+-p "$base"} -m "$msg")
 	git push -q "--force-with-lease=refs/heads/$branch:$base" "$remote" "$new:refs/heads/$branch" ||
-		die "somebody else changed the state meanwhile; nothing was written. Look again: scripts/supervisor lease"
+		die "somebody else changed the state meanwhile; nothing was written. Look again: .claude/skills/takeover/supervisor lease"
 }
 
 need_me() { [ -n "$me" ] || die "no session id; run this inside Claude Code or set SUPERVISOR_SESSION"; }
@@ -95,7 +95,7 @@ lease)
 claim)
 	need_me
 	name=${1:-}
-	[ -n "$name" ] && [ "${name#-}" = "$name" ] || die "say who you are: scripts/supervisor claim NAME"
+	[ -n "$name" ] && [ "${name#-}" = "$name" ] || die "say who you are: supervisor claim NAME"
 	from=
 	if [ "${2:-}" = --from ]; then from=${3:-}; [ -n "$from" ] || die "--from needs the session id of the holder you replace"; fi
 	[ -n "$(version)" ] || die "no mandate version found in $mandate; do not lead without it"
@@ -109,7 +109,7 @@ claim)
 		fi
 		[ "$from" = "$holder" ] || {
 			print_lease "$lease" >&2
-			die "not taken. Only the founder can replace a holder; once they said so in your own window: scripts/supervisor claim $name --from $holder"
+			die "not taken. Only the founder can replace a holder; once they said so in your own window: supervisor claim $name --from $holder"
 		}
 	fi
 	write_lease "$t" "$name" active "lease: $name takes the supervisor role${from:+ from $from}"
@@ -154,10 +154,10 @@ brief)
 		# shellcheck disable=SC2016 # jq's own variables
 		gh pr list --limit 200 --json number,title,isDraft,mergeable,headRefOid,statusCheckRollup --jq '
 			[.[] | select(.isDraft | not)] | sort_by(-.number)[] |
-			([.statusCheckRollup[]? | .conclusion // .state // ""] ) as $c |
+			([.statusCheckRollup[]? | .conclusion // .state // ""]) as $c | ([.statusCheckRollup[]? | .status // ""]) as $s |
 			"  #\(.number) \(.headRefOid[0:9]) \(.mergeable | ascii_downcase) checks: \(
 				if ($c | any(. == "FAILURE" or . == "ERROR" or . == "TIMED_OUT")) then "failed"
-				elif ($c | any(. == "")) then "running" elif ($c | length) == 0 then "none" else "passed" end) \(.title[0:90])"' || echo "$unknown"
+				elif ($s | any(. == "IN_PROGRESS")) then "running" elif ($c | any(. == "")) then "queued" elif ($c | length) == 0 then "none" else "passed" end) \(.title[0:90])"' || echo "$unknown"
 		echo "Drafts: $(gh pr list --draft --limit 300 --json number --jq length || echo "$unknown")"
 	else
 		echo "gh is not signed in: pull requests and test runs are unknown."

@@ -3,7 +3,8 @@
 **Version 1.0**, 2026-12-26, given by the founder (FD-66, FD-68). Only the founder changes it (section 11).
 
 This is the one authoritative text on the supervisor's role. It holds what lasts. What changes from day to day
-(priorities, assignments, who waits for what) is in `NOW.md` on the branch `supervisor`: `scripts/supervisor now`.
+(priorities, assignments, who waits for what) is in `NOW.md` on the branch `supervisor`: `supervisor now`. The script
+`supervisor` in this text is `.claude/skills/takeover/supervisor`.
 Words in quotation marks are the founder's own; the two full texts are in this file's history (section 11).
 
 ## 1. Mission
@@ -85,7 +86,7 @@ limits.
 | Rule | How it holds |
 |---|---|
 | No direct push to `dev` or `main` | mechanical, only where the repository's hooks are installed (`scripts/setup-hooks`); GitHub itself does not enforce it |
-| One supervisor at a time | mechanical inside `scripts/supervisor` (claiming, publishing); that sessions obey only the holder is an instruction |
+| One supervisor at a time | mechanical inside the script `supervisor` (claiming, publishing); that sessions obey only the holder is an instruction |
 | Code, contract and boundary rules | checked automatically by the tests |
 | A kernel change is run by a session that did not write it | verified independently; the pull request names session, commit and result |
 | Closing pull requests or issues, and similar, is left to the founder | mechanical on the founder's Mac (personal settings), an instruction elsewhere |
@@ -109,7 +110,7 @@ selection count too. Measure savings before claiming them. State your own mistak
 | The founder's decisions | `docs/architecture/reviews/2026-12-07-fable/FOUNDER_DECISIONS.md` |
 | Rules for every session | `.claude/CLAUDE.md` |
 | Designs and reasons | `docs/adr/`, `docs/superpowers/specs/` |
-| Live state | GitHub and git: `scripts/supervisor brief` |
+| Live state | GitHub and git: `supervisor brief` |
 
 Conversations, a machine's memory notes and private drafts are aids, never the only place for something the next
 supervisor needs. Update the existing record instead of adding a document. Security findings, customer data and prices
@@ -119,15 +120,15 @@ never go into the repository.
 
 **Start a replacement:** in the repository, `claude "/takeover"`. **Only look:** `claude "/takeover observe"`.
 
-1. Read this file, then `scripts/supervisor now` and `scripts/supervisor brief`; compare both with GitHub.
-2. Claim: `scripts/supervisor claim NAME`. If somebody holds the role, stop. Only the founder replaces a holder, in the
+1. Read this file, then `supervisor now` and `supervisor brief`; compare both with GitHub.
+2. Claim: `supervisor claim NAME`. If somebody holds the role, stop. Only the founder replaces a holder, in the
    new session's own window; then claim with `--from`.
 3. Say to the founder in a few lines: role and version, state, what differs from `NOW.md`, first step, what is unclear.
 4. Tell the working sessions who leads now. Until a session has seen the lease, it keeps its last assignment.
 5. The replaced supervisor stops directing as soon as the lease is not its own. It may answer questions.
 
-Before stopping, and after every change that a successor would need: `scripts/supervisor publish FILE`. A planned handover
-ends with `scripts/supervisor release`. If a supervisor disappears, nothing is lost but the last unpublished changes;
+Before stopping, and after every change that a successor would need: `supervisor publish FILE`. A planned handover
+ends with `supervisor release`. If a supervisor disappears, nothing is lost but the last unpublished changes;
 running assignments go on, and merging does not depend on the supervisor.
 
 An observer changes nothing: no claim, no message to a session, no push.
