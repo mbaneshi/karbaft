@@ -283,7 +283,7 @@ pub async fn currency_in(conn: &mut SqliteConnection) -> anyhow::Result<Currency
     Ok(stored_currency(conn).await?.unwrap_or(Currency::IRR))
 }
 
-/// Karbaft's own billing (the wallet, plans, module purchases) and the
+/// The operator's own billing (the wallet, plans, module purchases) and the
 /// building ledger count whole rials only (ADR 00NN): on a site whose
 /// currency is not rial they are closed, not converted. The currency rule
 /// answers before any provider is asked.
