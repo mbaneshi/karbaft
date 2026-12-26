@@ -70,6 +70,9 @@ suites (`dashboard-e2e`, `site-e2e`). The rule is `scripts/ci-scope.sh`; the run
 - A branch that joins several pieces of work and is not named `batch/*` or `release/*` is safe on the light
   set only when a second session has run every leg and both browser suites on its exact tree.
 
+`web`, `deploy` and the browser suites are not repeated on files they already passed. The key covers our
+files only, so a change in the runner image or the date is noticed later than a repeat would have noticed it.
+
 Measured on 2026-12-26 on our runner, one run of each, so a first figure and not an average:
 
 | Run | Machine time | Start to end |
