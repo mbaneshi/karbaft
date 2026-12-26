@@ -427,7 +427,7 @@ pub struct Opportunity {
     #[serde(default)]
     /// Whole rials (ADR 0003); the board shows toman. Was `estimated_value_toman`
     /// until 2026-12-14, renamed while no stored opportunity had a value.
-    #[schemars(range(min = 0), extend("x-label" = "ارزش تخمینی (ریال)"))]
+    #[schemars(range(min = 0), extend("x-label" = "ارزش تخمینی", "x-money" = true))]
     pub estimated_value_rial: Option<i64>,
     #[serde(default)]
     #[schemars(extend("x-label" = "اولویت"))]
@@ -506,7 +506,7 @@ pub struct Opportunity {
     #[serde(default)]
     #[schemars(
         range(min = 0),
-        extend("x-label" = "ارزش قرارداد (ریال)")
+        extend("x-label" = "ارزش قرارداد", "x-money" = true)
     )]
     pub won_value_rial: Option<i64>,
     /// Set by the pulse in the same transaction as the referral draft; never edited by hand.

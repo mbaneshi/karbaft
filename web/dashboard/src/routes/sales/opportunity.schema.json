@@ -67,7 +67,8 @@
         "integer",
         "null"
       ],
-      "x-label": "ارزش تخمینی (ریال)"
+      "x-label": "ارزش تخمینی",
+      "x-money": true
     },
     "first_draft_at": {
       "default": null,
@@ -280,7 +281,8 @@
         "integer",
         "null"
       ],
-      "x-label": "ارزش قرارداد (ریال)"
+      "x-label": "ارزش قرارداد",
+      "x-money": true
     }
   },
   "required": [

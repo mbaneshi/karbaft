@@ -18,6 +18,8 @@
 	import { schema } from '$lib/api/settings';
 	import { conversations } from '$lib/api/agent';
 	import { siteInfo } from '$lib/api/site';
+	import { closedHere } from '$lib/money';
+	import { MONEY } from '$lib/messages/money';
 	import { BitsConfig } from 'bits-ui';
 	import { applyLocale, DIR } from '$lib/i18n';
 	import { session } from '$lib/session.svelte';
@@ -90,7 +92,8 @@
 				siteInfo().then(
 					(s) => {
 						siteName = s.site_name || KIT.home;
-						ctx = { ...ctx, controlRoom: s.control_room === true, assistant: s.assistant };
+						session.currency = s.currency ?? '';
+						ctx = { ...ctx, controlRoom: s.control_room === true, assistant: s.assistant, currency: s.currency };
 						if (s.assistant === false)
 							conversations().then(
 								(r) => (ctx = { ...ctx, pastChats: r.conversations.length > 0 }),
@@ -137,7 +140,11 @@ applyLocale();
 					<Link href="{base}/modules?unlock={lockedHere.id}">{lockedHere.locked?.ended_at ? MODULES.renew : MODULES.unlock}</Link>
 				</p>
 			{/if}
-			{@render children()}
+			{#if closedHere(session.currency, path)}
+				<p class="read-only" role="status">{MONEY.closed}</p>
+			{:else}
+				{@render children()}
+			{/if}
 		</AppShell>
 	{/if}
 </BitsConfig>
