@@ -901,6 +901,8 @@ async fn build_parts(
     commands.register(UpdateSettings::new((*settings).clone()));
     // Provider events: the route stores them, a run-once job processes them (F2b, F2c).
     let inbound = Arc::new(crate::hooks::Inbound::new());
+    // The intake starts in the Iranian lane; the site's own configuration says which it is.
+    inbound.set_lane(config.lane.into());
     inbound.set_sink(Arc::new(crate::inbound_work::JobSink::new(
         clock.clone(),
         ids.clone(),
