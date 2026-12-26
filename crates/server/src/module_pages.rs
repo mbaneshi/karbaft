@@ -367,6 +367,16 @@ async fn submit(
             };
             answer_refusal(state, module, page, uri, input, refusal, lane).await
         }
+        Outcome::Busy { values } => {
+            // The key `busy` is read by `refused` (a 503) and by the module's
+            // templates (the sentence).
+            let refusal = Refusal {
+                errors: BTreeMap::from([("busy".to_owned(), "busy".to_owned())]),
+                values,
+                limited: false,
+            };
+            answer_refusal(state, module, page, uri, input, refusal, lane).await
+        }
         Outcome::Answer(res) => res,
     }
 }
@@ -400,12 +410,18 @@ async fn refused(
     refusal: Refusal,
     lane: &Lane,
 ) -> Response {
+    let busy = refusal.errors.contains_key("busy");
     let form = FormState {
         errors: refusal.errors,
         values: refusal.values,
         ..Default::default()
     };
     let mut res = view(state, module, page, uri, input, form, lane).await;
+    if busy && res.status() == StatusCode::OK {
+        *res.status_mut() = StatusCode::SERVICE_UNAVAILABLE;
+        res.headers_mut()
+            .insert(header::RETRY_AFTER, HeaderValue::from_static("5"));
+    }
     if refusal.limited && res.status() == StatusCode::OK {
         *res.status_mut() = StatusCode::TOO_MANY_REQUESTS;
         res.headers_mut()

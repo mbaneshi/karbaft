@@ -20,7 +20,7 @@ use karb_core::site::Page;
 use karb_core::text::Lang;
 use minijinja::context;
 use sha2::{Digest, Sha256};
-use std::collections::{HashMap, VecDeque};
+use std::collections::{BTreeMap, HashMap, VecDeque};
 use std::convert::Infallible;
 use std::net::{IpAddr, SocketAddr};
 use std::sync::Mutex;
@@ -475,6 +475,25 @@ pub async fn submit(
         }
         // A block's form is never limited as a buyer's send is.
         Outcome::Limited { .. } => closed(&state).await,
+        // The database had no turn to give in time: the form again with what
+        // was typed, a sentence for the whole form, and 503.
+        Outcome::Busy { values } => {
+            let form = FormState {
+                sent: false,
+                block_id: Some(block_id.clone()),
+                errors: BTreeMap::from([(
+                    "form".to_owned(),
+                    crate::wording::t(lang.unwrap_or_default(), "err_busy").to_owned(),
+                )]),
+                values,
+                ..Default::default()
+            };
+            let mut res = render_form_page(&state, &shown, &form, pl.as_ref()).await;
+            *res.status_mut() = StatusCode::SERVICE_UNAVAILABLE;
+            res.headers_mut()
+                .insert(header::RETRY_AFTER, HeaderValue::from_static("5"));
+            res
+        }
         Outcome::Answer(res) => res,
     }
 }

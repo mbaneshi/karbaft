@@ -22,7 +22,7 @@
 {%- set left = data.lines|selectattr("problem")|list %}
 {%- set order = ["items", "name", "mobile", "province", "city", "address", "postal_code", "note", "delivery", "payment_method", "agree"] %}
 {%- set first = order|select("in", errors)|first|default("") %}
-{% if errors.limit %}<p class="notice" role="alert" tabindex="-1" autofocus>{{ icon("info") }}<span>{{ t("shop.limit") }}</span></p>{% endif %}
+{% if errors.limit %}<p class="notice" role="alert" tabindex="-1" autofocus>{{ icon("info") }}<span>{{ t("shop.limit") }}</span></p>{% endif %}{% if errors.busy %}<p class="notice" role="alert" tabindex="-1" autofocus>{{ icon("info") }}<span>{{ t("shop.busy") }}</span></p>{% endif %}
 {% if errors.key %}<p class="notice" role="alert" tabindex="-1" autofocus>{{ icon("info") }}<span>{{ t("shop.order.already") }}</span></p>
 {% elif errors.items and left %}<div class="notice" role="alert" tabindex="-1" autofocus>{{ icon("info") }}<div><p>{{ t("shop.order.left_out") }}</p>
 <ul>{% for line in left %}<li>{% if line.name %}{{ line.name }}{% else %}<bdi>{{ line.slug }}</bdi>{% endif %}</li>{% endfor %}</ul>
