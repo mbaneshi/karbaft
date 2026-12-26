@@ -1,6 +1,6 @@
 # Now
 
-**Updated: 2026-12-27 02:03 Tehran** by session 5, the supervisor. State of the hour: `.claude/skills/takeover/supervisor brief`.
+**Updated: 2026-12-27 02:30 Tehran** by session 5, the supervisor. State of the hour: `.claude/skills/takeover/supervisor brief`.
 The role and its limits: `docs/operations/SUPERVISOR_MANDATE.md`. Until #1390 is merged, this file and the script are only on the
 branch `docs/supervisor-mandate`, and FD-64 to FD-69 only on `docs/founder-decisions-dec-26` (#1391).
 
@@ -46,11 +46,12 @@ between open sessions of the founder's account.
 | Work | Owner | Where | State | Finished when |
 |---|---|---|---|---|
 | Write queue (#608): no more "database is locked" | 3, merge: 1 | #1388, merged as `fab0ce819` on 2026-12-27 00:46 | in `dev` with exactly the tested files; `dev`'s run 52009844961 going | `dev` green. A 60 s run on a quiet Linux host stays open in #608 |
-| Send and reply by hand | 6 | #1384, local `a48d16e33`, not pushed | tested on top of the queue. Now: merge `dev`, tree must be `8bbf901fc`; merge `06e2c09a5`, tree must be `978d134c0`; then push and mark ready | merged; stays off by default, switching on is the founder's |
+| Send and reply by hand | 6, merge: 1 | #1384 at `c15bbdac4`, on `dev` `fab0ce819` | second session's run complete, text says so; full run 52010273310 waits behind `dev`'s run 52009844961 on the one test machine; about 07:00 at the earliest | merged; in no build until the privacy text covers it, switching on is the founder's |
+| "Stop all agents" also stops the older chat path and the Bale bot (#598) | 6 | local branch only: no push, no pull request, no merge | the founder on 2026-12-27: "yes, let session 6 prepare the stop switch fix". Being written; builds only after session 5 gives the slot | green, run by session 5, then the founder is asked about merging |
 | Checks are not repeated on files they passed | 4 | `06e2c09a5`, rides with #1384; text in #1389 | tested, broken on purpose 4 ways, all noticed | minutes measured before and after |
 | Tests that count how often server and modules reach into each other, and a small test module | 3 | local `9c6f6188b` | pass; 6 breaks on purpose, all noticed | merged; then the counts may only fall |
 | Server names no table of booking, shop or CRM (serves #612, module boundaries) | 3 | booking: draft #1392, `7ede0d1ef`; shop and CRM: local `c17d6fcc0` on top | the founder said yes to all three (FD-69). Booking: second session's run complete, no failure. Shop and CRM: read line by line, second session's run complete on `c17d6fcc0`, no failure | merged after #1384, each part first run by a second session; the count of such places falls 36 → 11 → 2 |
-| Interface as data (FD-68) | 2 | layout proof under way, local, on `fab0ce819`; `931a543ca` was the study piece | sources recovered; spec #898 (uneven grid) already in `dev` and wins over the study piece. Next: a local proof that one style kind `place` carries `span` and `stay` | the founder has seen pictures and decided the names |
+| Interface as data (FD-68) | 2 | local `local/place-kind` `705d371d5`, on `fab0ce819`: one style kind `place` with `span`, `span_rows`, `stay` | existing pages byte for byte the same; session 5's run: site browser suite 148 of 148 (16 new), server tests going. No push before the founder has seen the pictures | the founder has decided the names and whether `fill` (a picture fills its card) is wanted |
 | Two old provisioning pieces: languages checked before anything is written (#1336), a test that applies every sample site (#1335) | 2 | local only: `local/recipe-languages` ec7fa37e2, `local/showcases-test` 267d2d384 (both in the recovery repository) | done, their own tests pass on today's `dev` | a turn after booking and shop, with a full run |
 | What a goal is, and what an agent may do alone (#326, #597 to #599) | 6 | drafts r2 of 2026-12-27, on the Mac only | read and checked against the code; nothing decided. The founder was asked whether the first goal (90% of enquiries answered within 24 hours, demo site, sample data) is built after #1384 and ahead of voice | the founder has answered |
 | Product definition | 6 | draft, revision 2 | ten claims checked by session 7, seven corrected | the founder has read it; then into `docs/` |
