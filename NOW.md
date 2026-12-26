@@ -1,8 +1,8 @@
 # Now
 
-**Updated: 2026-12-26 21:58 Tehran** by session 5, the supervisor. State of the hour: `.claude/skills/takeover/supervisor brief`.
+**Updated: 2026-12-26 22:30 Tehran** by session 5, the supervisor. State of the hour: `.claude/skills/takeover/supervisor brief`.
 The role and its limits: `docs/operations/SUPERVISOR_MANDATE.md`. Until #1390 is merged, this file and the script are only on the
-branch `docs/supervisor-mandate`, and FD-64 to FD-68 only on `docs/founder-decisions-dec-26` (#1391).
+branch `docs/supervisor-mandate`, and FD-64 to FD-69 only on `docs/founder-decisions-dec-26` (#1391).
 
 ## Goal, and why this order
 
@@ -32,7 +32,7 @@ founder's approval.
 |---|---|---|
 | 1 (was `release-agent`) | only merger, releases, karbaft.ir upgrades | merges #1388 when green |
 | 2 (was `dubaisup`) | interface as data, provisioning, countries | count done; the local proof starts after #1388 |
-| 3 (was `principle`) | kernel and module boundaries | booking tables done locally, waits for test results |
+| 3 (was `principle`) | kernel and module boundaries | opens the booking pull request as a draft; then shop and CRM |
 | 4 (was `port`) | tests on GitHub, existing sites | waits for #1384 |
 | 5 (was `sv`) | supervisor; runs the second test of kernel changes | mandate, recovery test, backup |
 | 6 (was `chnl`) | conversations, product definition | waits for the write queue |
@@ -49,11 +49,11 @@ between open sessions of the founder's account.
 | Send and reply by hand | 6 | #1384, local `a48d16e33`, not pushed | tested on top of the queue. After #1388: merge `dev`, tree must be `8bbf901fc`; merge `06e2c09a5`, tree must be `978d134c0`; then push and mark ready | merged; stays off by default, switching on is the founder's |
 | Checks are not repeated on files they passed | 4 | `06e2c09a5`, rides with #1384; text in #1389 | tested, broken on purpose 4 ways, all noticed | minutes measured before and after |
 | Tests that count how often server and modules reach into each other, and a small test module | 3 | local `9c6f6188b` | pass; 6 breaks on purpose, all noticed | merged; then the counts may only fall |
-| Server names no booking table (serves #612, module boundaries; #612 does not name it) | 3 | local `7ede0d1ef`, on top of the line above | full test run going in session 5's container | tests pass, **the founder's yes** (#612 says "Not authorised"; session 5 applies that here too), merged |
+| Server names no table of booking, shop or CRM (serves #612, module boundaries) | 3 | local `7ede0d1ef`, on top of the line above | the founder said yes to all three (FD-69). Booking: second session's run complete, 4,615 tests and 132 browser tests, no failure. Shop, then CRM: next | merged after #1384, each part first run by a second session; the count of such places falls 36 → 11 → 2 |
 | Interface as data (FD-68) | 2 | local `931a543ca` is a study piece, paused | sources recovered; spec #898 (uneven grid) already in `dev` and wins over the study piece. Next: a local proof that one style kind `place` carries `span` and `stay` | the founder has seen pictures and decided the names |
 | Product definition | 6 | draft, revision 2 | ten claims checked by session 7, seven corrected | the founder has read it; then into `docs/` |
-| Supervisor mandate 1.0, FD-64 to FD-68 | 5, merge: 1 | #1390, #1391 | six fresh sessions tried it, one on another machine: state recovered, a held role was not taken; findings repaired | merged. #1390 repeats no long test; #1391 does, so it goes in right after #1384 |
-| Backup of unsaved work | 5 | 118 local branches, 634 commits, only on the founder's Mac | scanned: no real secret, no new personal data; 41 branches are already in `dev` in another form | in a private recovery repository, and restored once as a test |
+| Supervisor mandate 1.0, FD-64 to FD-69 | 5, merge: 1 | #1390, #1391 | six fresh sessions tried it, one on another machine: state recovered, a held role was not taken; findings repaired | merged. #1390 repeats no long test; #1391 does, so it goes in right after #1384 |
+| Backup of unsaved work | 5 | 118 local branches, 634 commits; private repository `mbaneshi/karbaft-recovery` exists since 22:21 | scanned: no real secret, no new personal data; upload going | every branch arrived with the same commit, and a restore into an empty folder passed (`restore-test.sh`, private drafts). Then: drafts, encrypted |
 
 **Order into `dev`:** #1388 · #1384 (with `06e2c09a5`), directly followed by #1390, #1389 and #1391, which are documents, so that
 one run of `dev` covers them all (#1390 before #1384 would change the file trees that #1384 is checked against) · then what the founder has approved. `dev` green in between.
@@ -61,11 +61,9 @@ one run of `dev` covers them all (#1390 before #1384 would change the file trees
 ## Waiting for the founder
 
 1. One word in session 1's window for #1388.
-2. Create the empty private recovery repository (sessions are not allowed to create one).
-3. The booking change (serves #612, whose text does not name it): yes to a pull request? The same form for shop and CRM?
-4. Close 43 old pull requests whose work is in `dev` (38 merged in other form, 5 more), branches kept. List: below.
-5. #851: are FD-61 and FD-62 written down correctly, and does "merge dark now" for #828 (envelope spine) still stand?
-6. Describe the kernel as nine parts instead of 22 proposed ones: on paper only.
+2. Close 43 old pull requests whose work is in `dev` (38 merged in other form, 5 more), branches kept. List: below.
+3. #851: are FD-61 and FD-62 written down correctly, and does "merge dark now" for #828 (envelope spine) still stand?
+4. Describe the kernel as nine parts instead of 22 proposed ones: on paper only.
 
 Not started, each needs the founder: versions for module tables (#605), one description for every new site, shops in euro
 (ready locally), a new SDK hook so that the server names no module at all.
