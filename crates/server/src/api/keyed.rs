@@ -41,7 +41,7 @@ use std::time::Instant;
 pub const ORIGIN: &str = "api";
 /// The version of what `openapi.json` describes. It moves whenever a command
 /// a key may call changes its input (`tests/api_contract.rs` holds that).
-pub const API_VERSION: &str = "1.2.0";
+pub const API_VERSION: &str = "1.3.0";
 /// Commands a key may call besides the record reads and proposals. Reviewed:
 /// each answers without personal data.
 const COMMANDS: &[(&str, &str)] = &[("appointment.find_slots", "دیدن وقت‌های خالی نوبت")];

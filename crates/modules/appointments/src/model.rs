@@ -206,7 +206,7 @@ pub struct Service {
     #[schemars(length(max = 120), extend("x-label" = "قیمت (متن)", "x-widget" = "text", "x-hint" = "آنچه بیمار می‌بیند، مثلاً «از ۵۰۰ هزار تومان»."))]
     pub price_text: String,
     #[serde(default)]
-    #[schemars(range(min = 0), extend("x-label" = "قیمت (ریال)", "x-hint" = "فقط برای پرداخت آنلاین."))]
+    #[schemars(range(min = 0), extend("x-label" = "قیمت (ریال)", "x-money" = true, "x-hint" = "فقط برای پرداخت آنلاین."))]
     pub price_rial: Option<i64>,
     #[serde(default)]
     #[schemars(extend("x-label" = "پرسش‌ها", "x-hint" = "پرسش‌هایی که بیمار هنگام رزرو پاسخ می‌دهد."))]
