@@ -1,6 +1,6 @@
 # Now
 
-**Updated: 2026-12-27 02:30 Tehran** by session 5, the supervisor. State of the hour: `.claude/skills/takeover/supervisor brief`.
+**Updated: 2026-12-27 02:36 Tehran** by session 5, the supervisor. State of the hour: `.claude/skills/takeover/supervisor brief`.
 The role and its limits: `docs/operations/SUPERVISOR_MANDATE.md`. Until #1390 is merged, this file and the script are only on the
 branch `docs/supervisor-mandate`, and FD-64 to FD-69 only on `docs/founder-decisions-dec-26` (#1391).
 
@@ -58,7 +58,7 @@ between open sessions of the founder's account.
 | Supervisor mandate 1.0, FD-64 to FD-69 | 5, merge: 1 | #1390, #1391 | six fresh sessions tried it, one on another machine: state recovered, a held role was not taken; findings repaired | merged. #1390 repeats no long test; #1391 does, so it goes in right after #1384 |
 | Backup of unsaved work | 5 | private repository `mbaneshi/karbaft-recovery`: 118 branches as `mac/NAME`; its first page says how to bring one back | restored once from GitHub into an empty folder: every branch the same commit, every object there. Branches made later are not in it until the copy runs again | drafts and notes follow, only the engineering part, encrypted with a key the founder keeps; the copy runs again after each day of work |
 
-**Order into `dev`:** #1384 (with `06e2c09a5`), directly followed by #1390, #1389 and #1391, which are documents, so that
+**Order into `dev`:** #1384 (with `06e2c09a5`), directly followed by #1390, #1389, #1391, #1394 and #1395, which are documents, so that
 one run of `dev` covers them all (#1390 before #1384 would change the file trees that #1384 is checked against) · then what the founder has approved. `dev` green in between.
 
 ## Waiting for the founder
@@ -123,4 +123,5 @@ Keep the branches: 854 stands on 848, 1068 on 1023, 1177 on 1034.
 
 A separate role beside the supervisor: labels, documents, forgotten work. It does not merge, assign, or use the test machine. Register and handoff:
 #1393. Its proposed mandate #1394 and its document corrections #1395 are drafts; they join `dev` after #1384, with the other texts, in session 1's order.
-Cloud sessions cannot message sessions on the Mac; it leaves notes for the supervisor in #1393 or on #1390.
+Contact works in writing, confirmed by both sides on 2026-12-27: the steward leaves notes in #1393 or on #1390, the supervisor answers in this file.
+#1394 describes a role the founder gives, so, like #1390, it needs one word from the founder before session 1 merges it.
