@@ -28,8 +28,8 @@ async fn a_switched_off_module_still_names_its_first_missing_step() {
     // and the same command door is closed, which is why this is not a command
     let off = s.run("appointment.upcoming", json!({})).await;
     assert!(
-        off.is_err(),
-        "a command of a switched-off module is refused"
+        matches!(off, Err(CommandError::ModuleDisabled)),
+        "a command of a switched-off module is refused as disabled: {off:?}"
     );
 }
 
