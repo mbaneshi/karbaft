@@ -91,7 +91,7 @@ pub async fn set_phone(pool: &SqlitePool, username: &str, raw: &str) -> anyhow::
     let phone = normalize(pool, raw)
         .await
         .map_err(|_| anyhow!("not a mobile number this site accepts"))?;
-    let mut tx = crate::db::begin_write_in(&pool).await?;
+    let mut tx = crate::db::begin_write_in(pool).await?;
     let id: Option<String> = sqlx::query_scalar("SELECT id FROM users WHERE username = ?")
         .bind(username)
         .fetch_optional(&mut *tx)
@@ -148,7 +148,7 @@ pub async fn request_sign_in(
     now: DateTime<Utc>,
 ) -> Result<Option<Requested>, CodeError> {
     let phone = normalize(pool, raw).await?;
-    let mut tx = crate::db::begin_write_in(&pool).await?;
+    let mut tx = crate::db::begin_write_in(pool).await?;
     // A switched-off user's number is answered like an unknown one.
     let user: Option<String> =
         sqlx::query_scalar("SELECT id FROM users WHERE phone = ? AND active = 1")
@@ -186,7 +186,7 @@ pub async fn request_verify(
     now: DateTime<Utc>,
 ) -> Result<Requested, CodeError> {
     let phone = normalize(pool, raw).await?;
-    let mut tx = crate::db::begin_write_in(&pool).await?;
+    let mut tx = crate::db::begin_write_in(pool).await?;
     if holder(&mut tx, &phone).await?.is_some_and(|h| h != user_id) {
         return Err(CodeError::PhoneTaken);
     }
@@ -246,7 +246,7 @@ pub async fn delivered(
     channels: &[&str],
     now: DateTime<Utc>,
 ) -> anyhow::Result<()> {
-    let mut tx = crate::db::begin_write_in(&pool).await?;
+    let mut tx = crate::db::begin_write_in(pool).await?;
     if channels.is_empty() {
         sqlx::query("DELETE FROM user_code WHERE purpose = ? AND phone = ?")
             .bind(purpose.db())
@@ -298,7 +298,7 @@ pub async fn finish_sign_in(
     two_factor: bool,
     now: DateTime<Utc>,
 ) -> Result<String, CodeError> {
-    let mut tx = crate::db::begin_write_in(&pool).await?;
+    let mut tx = crate::db::begin_write_in(pool).await?;
     let used = sqlx::query(
         "DELETE FROM user_code WHERE purpose = 'sign_in' AND phone = ? AND user_id = ?
            AND expires_at > ?",
@@ -346,7 +346,7 @@ pub async fn confirm_verify(
         now,
     )
     .await?;
-    let mut tx = crate::db::begin_write_in(&pool).await?;
+    let mut tx = crate::db::begin_write_in(pool).await?;
     let used =
         sqlx::query("DELETE FROM user_code WHERE purpose = 'verify' AND phone = ? AND user_id = ?")
             .bind(&phone)
@@ -382,7 +382,7 @@ async fn check(
     code: Option<&str>,
     now: DateTime<Utc>,
 ) -> Result<String, CodeError> {
-    let mut tx = crate::db::begin_write_in(&pool).await?;
+    let mut tx = crate::db::begin_write_in(pool).await?;
     let row: Option<(String, String, String, i64)> = sqlx::query_as(
         "SELECT user_id, code_hash, expires_at, attempts FROM user_code
           WHERE purpose = ? AND phone = ?",
