@@ -22,7 +22,7 @@
 # never reads or prints a secret. Run it only where the operator has named the server.
 #
 # Environment (the same names karb-ctl uses, so a test can point everything at a temporary root):
-#   KARB_ETC KARB_LIB KARB_STATE KARB_CTL SYSTEMCTL COUNTRIES_DIR PORT_FROM REQUIRE_ROOT
+#   KARB_ETC KARB_LIB KARB_STATE KARB_CTL SYSTEMCTL CURL READY_TIMEOUT READY_INTERVAL COUNTRIES_DIR PORT_FROM REQUIRE_ROOT
 set -euo pipefail
 
 KARB_ETC=${KARB_ETC:-/etc/karb}
@@ -32,6 +32,9 @@ KARB_CTL=${KARB_CTL:-karb-ctl}
 SYSTEMCTL=${SYSTEMCTL:-systemctl}
 PORT_FROM=${PORT_FROM:-8100}
 REQUIRE_ROOT=${REQUIRE_ROOT:-1}
+CURL=${CURL:-curl}
+READY_TIMEOUT=${READY_TIMEOUT:-60}
+READY_INTERVAL=${READY_INTERVAL:-1}
 here=$(CDPATH='' cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 COUNTRIES_DIR=${COUNTRIES_DIR:-$here/../countries}
 
@@ -78,6 +81,56 @@ act() {
 }
 kept() { note "kept: $*"; }
 
+# The steps that change something. Each is a function called through `act`, with the values in
+# shell variables: nothing is ever pasted into a command string.
+write_config() {
+	local tmp
+	mkdir -p "$KARB_ETC"
+	tmp=$(umask 077; mktemp "$cfg.XXXXXX")
+	printf '%s\n' \
+		"lane = \"$lane\"" \
+		"country = \"$country\"" \
+		"data_dir = \"/var/lib/karb/$site\"" \
+		"bind = \"127.0.0.1:$port\"" \
+		"base_url = \"https://$host/\"" \
+		"timezone = \"$tz\"" \
+		"trust_proxy = true" >"$tmp"
+	if ((knows_languages)); then echo "dashboard_languages = $offered" >>"$tmp"; fi
+	chmod 0600 "$tmp"
+	mv "$tmp" "$cfg"
+}
+add_instance() { mkdir -p "$KARB_ETC"; printf '%s %s %s\n' "$site" "$host" "$port" >>"$instances"; }
+# The pack is read by the site's own user, so every file must be readable whatever its source mode.
+place_pack() {
+	mkdir -p "$packs"
+	cp -R "$pack_dir/." "$packs/"
+	find "$packs" -type d -exec chmod 755 {} +
+	find "$packs" -type f -exec chmod a+r {} +
+}
+set_data_aside() { if [[ -e $data ]]; then mv "$data" "$data.fresh-$ts"; fi; }
+place_brand() {
+	local d=$data/brand uid gid x
+	local -a own=()
+	uid=$(stat -c %u "$data" 2>/dev/null || stat -f %u "$data")
+	gid=$(stat -c %g "$data" 2>/dev/null || stat -f %g "$data")
+	if [[ $(id -u) -eq 0 ]]; then own=(-o "$uid" -g "$gid"); fi
+	while IFS= read -r -d '' x; do install -d ${own[@]+"${own[@]}"} -m 0755 "$d/$x"; done \
+		< <(cd "$brand_dir" && find . -type d -print0)
+	while IFS= read -r -d '' x; do install ${own[@]+"${own[@]}"} -m 0644 "$brand_dir/$x" "$d/$x"; done \
+		< <(cd "$brand_dir" && find . -type f -print0)
+}
+write_block() { mkdir -p "$stage"; printf '%s\n' "$block" >"$stage/$site.caddy"; }
+# After a start the program takes a moment to listen (the unit is Type=simple, so `start` returns
+# at once): wait for /readyz, like karb-ctl does, before anything is judged.
+wait_ready() {
+	local i
+	for ((i = 0; i < READY_TIMEOUT; i++)); do
+		[[ $("$CURL" -s -o /dev/null -m 3 -w '%{http_code}' "http://127.0.0.1:$port/readyz" 2>/dev/null || true) == 200 ]] && return 0
+		sleep "$READY_INTERVAL"
+	done
+	die "$site did not become ready on port $port within ${READY_TIMEOUT}s; look at it by hand (journalctl -u karb@$site)" 5
+}
+
 ((dry)) || [[ $REQUIRE_ROOT == 0 || $(id -u) -eq 0 ]] || die "run as root (or use --dry-run)" 2
 
 # --- 1 checks (read only) ---------------------------------------------------
@@ -111,8 +164,15 @@ port=$(toml_get "$customer" '' port)
 label=$(toml_get "$customer" '' label)
 brand_dir=$(toml_get "$customer" '' brand_dir)
 pack_dir=$(toml_get "$customer" '' pack_dir)
-[[ $site =~ ^[a-z0-9][a-z0-9-]{1,40}$ ]] || die "the site name must be 2 to 41 characters: lower case, digits, hyphens" 2
+# 26 at most: the unit's user is karb-<site>, and user names are limited to 31 characters.
+[[ $site =~ ^[a-z0-9][a-z0-9-]{1,25}$ ]] || die "the site name must be 2 to 26 characters: lower case, digits, hyphens" 2
 [[ $host =~ ^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$ && $host == *.* ]] || die "the host '$host' is not a host name" 2
+# Paths are only ever passed as arguments, never pasted into a command string; a control character
+# or a backslash in one is still refused, as is a timezone outside the usual set.
+for v in "$brand_dir" "$pack_dir" "$KARB_ETC" "$KARB_LIB" "$KARB_STATE" "$binary" "$customer"; do
+	[[ $v != *[[:cntrl:]]* && $v != *\\* ]] || die "a path holds a control character or a backslash" 2
+done
+[[ $tz =~ ^[A-Za-z0-9_+/-]+$ ]] || die "the profile's timezone '$tz' is not a time zone name" 2
 [[ -z $brand_dir || -f $brand_dir/brand.toml ]] || die "brand_dir has no brand.toml" 2
 [[ -z $pack_dir || -f $pack_dir/pack.json ]] || die "pack_dir has no pack.json" 2
 version=$("$binary" --version 2>/dev/null) || die "the binary does not answer --version" 2
@@ -143,12 +203,18 @@ elif [[ -z $port ]]; then
 	port=$PORT_FROM
 	while awk -v p="$port" '$3 == p { f = 1 } END { exit !f }' "$instances" 2>/dev/null; do port=$((port + 1)); done
 fi
-[[ $port =~ ^[0-9]{3,5}$ ]] || die "the port '$port' is not a port number" 2
+if [[ ! $port =~ ^[0-9]+$ ]] || ((port < 1024 || port > 65535)); then
+	die "the port '$port' must be a number from 1024 to 65535 (karb-ctl refuses lower ones)" 2
+fi
 note "country $country (lane $lane, timezone $tz), site $site, host $host, port $port"
 note "program: $version"
 
 provisioned=0
 [[ -L $KARB_LIB/sites/$site ]] && provisioned=1
+# Nothing else on this host may already listen on the port (the instance list only knows our sites).
+if ((!provisioned)) && (exec 3<>"/dev/tcp/127.0.0.1/$port") 2>/dev/null; then
+	die "something already listens on 127.0.0.1:$port; choose another port" 3
+fi
 stage=$KARB_ETC/provision
 done_mark=$stage/$site.done
 if ((provisioned)) && [[ ! -f $done_mark ]]; then
@@ -163,20 +229,7 @@ if [[ -f $cfg ]]; then
 		die "$cfg says lane '$have_lane' country '$have_country'; they cannot change after a site is made" 3
 	kept "$cfg (lane and country match)"
 else
-	write_config() {
-		local tmp; tmp=$(umask 077; mktemp "$cfg.XXXXXX")
-		printf '%s\n' \
-			"lane = \"$lane\"" \
-			"country = \"$country\"" \
-			"data_dir = \"/var/lib/karb/$site\"" \
-			"bind = \"127.0.0.1:$port\"" \
-			"base_url = \"https://$host/\"" \
-			"timezone = \"$tz\"" \
-			"trust_proxy = true" >"$tmp"
-		((knows_languages)) && echo "dashboard_languages = $offered" >>"$tmp"
-		chmod 0600 "$tmp"; mv "$tmp" "$cfg"
-	}
-	act "write $cfg (lane, country, timezone and address before the first start)" bash -c "$(declare -f write_config); cfg='$cfg' lane='$lane' country='$country' site='$site' port='$port' host='$host' tz='$tz' knows_languages='$knows_languages' offered='$offered'; mkdir -p '$KARB_ETC'; write_config"
+	act "write $cfg (lane, country, timezone and address before the first start)" write_config
 fi
 
 # --- 3 instance list --------------------------------------------------------
@@ -184,7 +237,7 @@ say "3 instance list"
 if [[ -n $listed ]]; then
 	kept "$site $host $port is already listed"
 else
-	act "add '$site $host $port' to $instances" bash -c "mkdir -p '$KARB_ETC'; printf '%s %s %s\n' '$site' '$host' '$port' >>'$instances'"
+	act "add '$site $host $port' to $instances" add_instance
 fi
 
 # --- 4 + 5 the instance, and its first content -----------------------------
@@ -203,27 +256,21 @@ if ((fresh)) && [[ -n $pack_dir || -n $brand_dir ]]; then
 	ts=$(date -u +%Y%m%dT%H%MZ)
 	if [[ -n $pack_dir ]]; then
 		packs=$KARB_LIB/packs/$site
-		act "place the starter pack in $packs" bash -c "mkdir -p '$packs' && cp -R '$pack_dir/.' '$packs/'"
+		act "place the starter pack in $packs" place_pack
 	fi
 	# The first start made default content; a pack does not apply on top of content. So: stop,
 	# set that first folder aside (kept, never deleted), migrate an empty one, then place and apply.
 	act "stop $site" "$SYSTEMCTL" stop "karb@$site.service"
-	act "set the first data folder aside as $data.fresh-$ts" bash -c "[[ ! -e '$data' ]] || mv '$data' '$data.fresh-$ts'"
+	act "set the first data folder aside as $data.fresh-$ts" set_data_aside
 	act "migrate an empty database" "$KARB_CTL" exec "$site" -- migrate --config "$cfg"
 	if [[ -n $brand_dir ]]; then
-		place_brand() {
-			local d=$data/brand uid gid
-			uid=$(stat -c %u "$data" 2>/dev/null || stat -f %u "$data"); gid=$(stat -c %g "$data" 2>/dev/null || stat -f %g "$data")
-			own=(); [[ $(id -u) -ne 0 ]] || own=(-o "$uid" -g "$gid")
-			(cd "$brand_dir" && find . -type d | while read -r x; do install -d ${own[@]+"${own[@]}"} -m 0755 "$d/$x"; done)
-			(cd "$brand_dir" && find . -type f | while read -r x; do install ${own[@]+"${own[@]}"} -m 0644 "$brand_dir/$x" "$d/$x"; done)
-		}
-		act "place the brand folder in $data/brand" bash -c "$(declare -f place_brand); data='$data' brand_dir='$brand_dir'; place_brand"
+		act "place the brand folder in $data/brand" place_brand
 	fi
 	if [[ -n $pack_dir ]]; then
 		act "apply the starter pack (before the site starts with content)" "$KARB_CTL" pack-apply "$site" "$packs"
 	fi
 	act "start $site" "$SYSTEMCTL" start "karb@$site.service"
+	act "wait until $site is ready (at most ${READY_TIMEOUT}s)" wait_ready
 	act "smoke test" "$KARB_CTL" smoke "$site"
 elif ((fresh)); then
 	kept "no brand and no pack in the customer file: the site starts with the program's own default content"
@@ -250,7 +297,7 @@ EOF
 if [[ -f $stage/$site.caddy && $(cat "$stage/$site.caddy") == "$block" ]]; then
 	kept "$stage/$site.caddy is up to date"
 else
-	act "write $stage/$site.caddy" bash -c "mkdir -p '$stage' && cat >'$stage/$site.caddy'" <<<"$block"
+	act "write $stage/$site.caddy" write_block
 fi
 
 # --- 7 what to do by hand ---------------------------------------------------
