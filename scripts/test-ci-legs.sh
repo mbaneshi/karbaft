@@ -112,4 +112,43 @@ save
 is "a read of a left-out file is found" "$(mentions . | wc -l | tr -d ' ')" 1
 is "no code mentions a left-out file" "$(mentions "$here/..")" ""
 
+# web, deploy and the two browser suites: a key over every file, and the run.
+: >"$MARKS"
+out() { legs true true ${2+"$2"} | sed -n "s/^$1=//p"; }
+proven() { out proven ${1+"$1"}; }
+whole=$(out whole)
+four='["web","deploy","dashboard-e2e","site-e2e"]'
+mark() { echo "passed-$1-$whole-$2 ${3:-refs/pull/5/merge}" >>"$MARKS"; }
+is "no job passed before" "$(proven)" '[]'
+mark web 11
+mark deploy 11
+is "after a light run: only what it ran" "$(proven)" '["web","deploy"]'
+mark dashboard-e2e 12
+mark site-e2e 12 refs/heads/dev
+is "the same files, every job passed: none runs again" "$(proven)" "$four"
+is "and each names its run" "$(out proof)" "web:11 deploy:11 dashboard-e2e:12 site-e2e:12"
+is "a second attempt runs the jobs too" "$(proven 2)" '[]'
+touch "$MARKS.down"
+is "no answer from GitHub: the jobs run" "$(proven)" '[]'
+rm "$MARKS.down"
+: >"$MARKS"
+mark web 13 refs/pull/7/merge
+is "a job mark from a fork does not count" "$(proven)" '[]'
+echo "passed-web-$whole refs/heads/dev" >"$MARKS"
+is "a mark without a run does not count" "$(proven)" '[]'
+echo "passed-test-$whole-14 refs/heads/dev" >"$MARKS"
+is "a rust leg's mark proves no job" "$(proven)" '[]'
+: >"$MARKS"
+for j in web deploy dashboard-e2e site-e2e; do mark "$j" 15; done
+is "marked again" "$(proven)" "$four"
+echo 3 >web/dashboard/e2e-site/__screenshots__/a/p.png && save
+is "one picture changed: the jobs run, both browser suites with them" "$(proven)" '[]'
+
+# The workflow asks about each job and leaves its mark under the same name.
+yml=$here/../.github/workflows/ci.yml
+for j in web deploy dashboard-e2e site-e2e; do
+	is "ci.yml skips $j only when proven" "$(grep -c -F "!contains(fromJSON(needs.changes.outputs.proven), '$j')" "$yml")" 1
+	is "ci.yml marks $j" "$(grep -c -F "key: passed-$j-\${{ needs.changes.outputs.whole }}-" "$yml")" 1
+done
+
 exit $failed

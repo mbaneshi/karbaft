@@ -3,8 +3,8 @@
 #
 #   ci-scope.sh          reads the changed files, one per line, and EVENT and
 #                        HEAD_REF; prints set=full|light and why=
-#   ci-scope.sh summary  reads CODE, FULL, SCOPE, WHY, SETS; prints what was
-#                        left out, for the run's summary page
+#   ci-scope.sh summary  reads CODE, FULL, SCOPE, WHY, SETS, PROOF; prints what
+#                        was left out, for the run's summary page
 #
 # A single pull request gets the light set: lint, test, web and deploy. The full
 # set runs on a push to dev, on a release carrier (batch/*, release/*), on a
@@ -21,6 +21,9 @@ if [ "${1:-}" = summary ]; then
 		echo "No code checks: only documents changed."
 		exit 0
 	fi
+	for p in ${PROOF:-}; do
+		echo "Not run again: ${p%%:*} passed on exactly these files in run ${p##*:}."
+	done
 	if [ "${FULL:-}" = false ]; then
 		echo "**Draft: lint and web only.** The rest runs when the pull request is marked ready."
 		exit 0
