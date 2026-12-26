@@ -219,29 +219,31 @@ async fn each_database_file_has_its_own_queue() {
     assert!(started.elapsed() < Duration::from_secs(1));
 }
 
-#[tokio::test]
-async fn a_memory_database_is_not_queued() {
-    // Each of its connections is its own database; one queue for ":memory:"
-    // would tie unrelated pools together.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_memory_database_has_a_queue_of_its_own() {
+    // `sqlite::memory:` gets a generated name per pool: two such pools are two
+    // databases (no wait for each other), and one pool's writers queue.
     let one = SqlitePoolOptions::new()
-        .max_connections(1)
+        .max_connections(4)
         .connect("sqlite::memory:")
         .await
         .unwrap();
-    db::begin_write(&one).await.unwrap().commit().await.unwrap();
     let two = SqlitePoolOptions::new()
-        .max_connections(1)
+        .max_connections(4)
         .connect("sqlite::memory:")
         .await
         .unwrap();
-    let _held = db::begin_write(&one)
-        .await
-        .unwrap_or_else(|_| panic!("first"));
-    // `two` is another database: no wait for `one`'s transaction.
+    db::tune_write_queue(&one, ms(200), false);
+    let held = db::begin_write(&one).await.unwrap();
+    // The other pool is not held up by it.
     tokio::time::timeout(Duration::from_secs(2), db::begin_write(&two))
         .await
         .expect("no queue shared between memory databases")
         .unwrap();
+    // The same pool queues: a second writer is ended by the limit.
+    let err = db::begin_write(&one).await.err();
+    assert!(matches!(err, Some(CommandError::Busy)), "{err:?}");
+    held.commit().await.unwrap();
 }
 
 #[derive(Serialize, Deserialize, JsonSchema)]
