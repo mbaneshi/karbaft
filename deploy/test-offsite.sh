@@ -25,7 +25,8 @@ for a in "$@"; do
 	[[ $prev == -F && $a == document=@* ]] && cp "${a#document=@}" "$STUB/sent/"
 	prev=$a
 done
-if [[ -f $STUB/reply ]]; then cat "$STUB/reply"; else echo '{"ok":true,"result":{}}'; fi
+if [[ -f $STUB/reply-tg && $url == *telegram* ]]; then cat "$STUB/reply-tg"
+elif [[ -f $STUB/reply ]]; then cat "$STUB/reply"; else echo '{"ok":true,"result":{}}'; fi
 EOF
 chmod 755 "$T/bin/curl"
 
@@ -114,5 +115,17 @@ ok "Telegram mirror requires and uses its proxy"
 [[ $(grep -c '^URL .*/sendMessage$' "$T/curl.log") == 2 ]] || fail "alert targets"
 grep -q 'testhost: test failure' "$T/curl.log" || fail "alert text"
 ok "--alert reaches every target"
+
+# 7. The exit code says whether anyone has the line.
+echo '{"ok":false,"description":"no"}' >"$T/reply-tg"
+rc=0
+"$off" --alert "half" >/dev/null 2>&1 || rc=$?
+[[ $rc == 2 ]] || fail "one group of two took it: exit $rc, not 2"
+echo '{"ok":false,"description":"no"}' >"$T/reply"
+rc=0
+"$off" --alert "none" >/dev/null 2>&1 || rc=$?
+[[ $rc == 1 ]] || fail "no group took it: exit $rc, not 1"
+rm "$T/reply" "$T/reply-tg"
+ok "--alert exits 2 when only some groups took the line, 1 when none did"
 
 echo "all karb-offsite tests passed"

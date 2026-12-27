@@ -4,7 +4,8 @@
 #
 #   karb-offsite            send every site in $KARB_ETC/instances
 #   karb-offsite <site>...  send only these sites
-#   karb-offsite --alert <text>   post one line to the group (OnFailure=)
+#   karb-offsite --alert <text>   post one line to the group (OnFailure=);
+#                                 exit 2 when only some groups took it
 #
 # It dumps nothing itself: it takes the newest karb-<UTC>.db that the
 # site's own karb-backup@ unit wrote, refuses one older than MAX_AGE_HOURS
@@ -80,11 +81,14 @@ targets() { # name api token chat proxy, one per line
 if [[ ${1:-} == --alert ]]; then
 	shift
 	text="⚠️ $HOSTNAME_SHOWN: ${*:-karb-offsite failed} ($(date -u +%FT%TZ))"
-	rc=0
+	ok=0 bad=0
 	while IFS=$'\t' read -r name api token chat proxy; do
-		post "$api" "$token" sendMessage "$proxy" -- --data-urlencode "chat_id=$chat" --data-urlencode "text=${text:0:3900}" >/dev/null || rc=1
+		if post "$api" "$token" sendMessage "$proxy" -- --data-urlencode "chat_id=$chat" --data-urlencode "text=${text:0:3900}" >/dev/null; then ok=1; else bad=1; fi
 	done < <(targets)
-	exit $rc
+	# 1: nobody has the line. 2: some of the groups have it, others do not.
+	((bad)) || exit 0
+	((ok)) && exit 2
+	exit 1
 fi
 
 [[ -f $OFFSITE_PUBKEY ]] || die "missing public key $OFFSITE_PUBKEY"
