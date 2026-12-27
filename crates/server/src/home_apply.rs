@@ -702,6 +702,20 @@ async fn to_enter(state: &AppState, home: &Home) -> anyhow::Result<Vec<String>> 
             .is_some_and(|d| state.modules.is_enabled(&d.module))
     };
     let mut out = vec![];
+    // A home written without the two files a later release writes (FD-72).
+    if home.currency.is_none() {
+        let ours = karb_core::settings::currency_in(&mut *state.pool.acquire().await?).await?;
+        out.push(format!(
+            "check the currency: this home does not say which money its amounts are in, \
+             and this site is in {}",
+            ours.code()
+        ));
+        out.push(
+            "check after applying a pack again: this home does not say which sample rows \
+             were deleted, so a deleted one may come back"
+                .to_owned(),
+        );
+    }
     if count(state, "SELECT COUNT(*) FROM users").await? == 0 {
         out.push("an owner account (`karb user create-owner`): a home holds no users".to_owned());
     }

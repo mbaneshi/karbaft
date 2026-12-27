@@ -124,7 +124,7 @@ const FROM_CONFIG: &[(&str, &str)] = &[
     ("timezone", "from the configuration"),
     (
         "currency",
-        "written as currency.json, and checked by a restore",
+        "read from currency.json by a restore; written by the next release",
     ),
 ];
 
