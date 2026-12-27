@@ -274,10 +274,11 @@ jobs:
         if: matrix.set == 'cad'
         run: >-
           scripts/ci-test --workspace --locked --features mcp,karb-server/charges,karb-server/content,karb-server/channels
-          --test mcp_door --test bot_api --test kernel_invariants --test h0_safety
+          --test mcp_door --test bot_api --test api_keyed --test kernel_invariants --test h0_safety
           --test reserved_module_prefixes --test features --test api_contract
           --test charges --test home_export --test staff
           --test content_delivery --test content_job_only
+          --test content_plan --test content_publish
           --test channels_proposal --test channels_retention
 
       - name: disk after the run
@@ -315,6 +316,8 @@ jobs:
         run: bash deploy/test-gate.sh
       - name: which rust legs run
         run: shellcheck scripts/ci-legs.sh scripts/test-ci-legs.sh && bash scripts/test-ci-legs.sh
+      - name: every feature test runs somewhere
+        run: scripts/test-ci-features
       - name: how much CI runs
         run: shellcheck scripts/ci-scope.sh scripts/test-ci-scope.sh && bash scripts/test-ci-scope.sh
       - name: a draft is read now, not from the event
