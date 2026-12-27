@@ -194,7 +194,7 @@ fn text_with(style: &'static [&'static str]) -> Catalogue {
 #[test]
 fn a_layout_style_key_must_be_known() {
     for (keys, why) in [
-        (&["shadow"][..], "shadow"),
+        (&["blur"][..], "blur"),
         (&["width"][..], "width"),
         (&["gap", "gap"][..], "gap"),
     ] {
@@ -259,7 +259,7 @@ fn the_primitives_declare_their_layout() {
         (
             "box",
             &[
-                "surface", "pad", "radius", "height", "scrim", "gap", "align", "justify",
+                "surface", "pad", "radius", "height", "scrim", "shadow", "gap", "align", "justify",
             ][..],
         ),
     ] {
@@ -610,7 +610,7 @@ fn style_keys_follow_the_type() {
         ["style.not_allowed"]
     );
     assert_eq!(
-        code(run(style("g1", json!({"shadow": "m"}))).unwrap_err()),
+        code(run(style("g1", json!({"blur": "m"}))).unwrap_err()),
         ["style.unknown"]
     );
 }
@@ -631,7 +631,7 @@ fn the_section_and_block_style_forms_are_unchanged() {
         (
             "box",
             &[
-                "surface", "pad", "radius", "height", "scrim", "gap", "align", "justify",
+                "surface", "pad", "radius", "height", "scrim", "shadow", "gap", "align", "justify",
             ][..],
         ),
     ] {

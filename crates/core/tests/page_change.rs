@@ -267,9 +267,9 @@ fn the_errors_name_the_op() {
     assert_eq!(
         err(
             &h,
-            json!([{"op": "style", "id": "section-1", "style": {"shadow": "m"}}])
+            json!([{"op": "style", "id": "section-1", "style": {"blur": "m"}}])
         ),
-        one("/ops/0/style/shadow", "style.unknown")
+        one("/ops/0/style/blur", "style.unknown")
     );
     assert_eq!(
         err(
@@ -1189,7 +1189,7 @@ fn the_page_rules_answer_as_apply_tree_did() {
         json!([{"op": "add", "parent": "section-2", "after": null, "node": text("Bad_Id")}]),
         json!([{"op": "variant", "id": "section-1", "variant": "x"}]),
         json!([{"op": "style", "id": "hero", "style": {"gap": "m"}}]),
-        json!([{"op": "style", "id": "section-1", "style": {"shadow": "m"}}]),
+        json!([{"op": "style", "id": "section-1", "style": {"blur": "m"}}]),
         json!([{"op": "style", "id": "section-1", "style": {"surface": "neon"}}]),
         json!([{"op": "set", "id": "hero", "props": "title"}]),
         json!([{"op": "add", "parent": "section-2", "after": null,

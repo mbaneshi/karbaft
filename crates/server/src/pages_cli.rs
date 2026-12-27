@@ -344,7 +344,7 @@ pub async fn unmotion(state: &AppState, dry_run: bool) -> anyhow::Result<Vec<Unm
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Unstyled {
     pub slug: String,
-    /// The blocks whose named keys were cleared, in page order.
+    /// The sections and blocks whose named keys were cleared, in page order.
     pub cleared: Vec<String>,
 }
 
@@ -354,17 +354,52 @@ impl std::fmt::Display for Unstyled {
     }
 }
 
-/// `karb pages unstyle --key <k>...`, the back-out of any style key (first
-/// the `place` keys, #898): every block at any depth whose style holds one
-/// of the named keys loses exactly those, through one `page.change` of
-/// `style` ops per page (one revision); every other key stays. A name that is
-/// not a style key is refused before anything is read. `dry_run`: report only.
+/// What `karb pages unstyle` is asked to clear.
+#[derive(Debug, Clone, Default)]
+pub struct Unstyle {
+    pub keys: Vec<String>,
+    /// Only on blocks of this type.
+    pub only: Option<String>,
+    /// Only where a key holds one of these steps, on any screen; empty is any step.
+    pub values: Vec<String>,
+}
+
+impl Unstyle {
+    /// The named keys that a node of this type and stored style loses.
+    fn hits(&self, type_: &str, style: &Value) -> Vec<String> {
+        if self.only.as_deref().is_some_and(|t| t != type_) {
+            return vec![];
+        }
+        let holds = |v: &Value| match v {
+            _ if self.values.is_empty() => true,
+            Value::Object(screens) => screens.values().any(|s| {
+                s.as_str()
+                    .is_some_and(|s| self.values.iter().any(|w| w == s))
+            }),
+            v => v
+                .as_str()
+                .is_some_and(|s| self.values.iter().any(|w| w == s)),
+        };
+        self.keys
+            .iter()
+            .filter(|k| style.get(k).is_some_and(holds))
+            .cloned()
+            .collect()
+    }
+}
+
+/// `karb pages unstyle --key <k>...`, the back-out of any style key or of some
+/// of its steps (`--value`): every section and block at any depth whose style
+/// holds one of the named keys loses exactly those, through one `page.change`
+/// of `style` ops per page (one revision); every other key stays. A name that
+/// is not a style key is refused before anything is read. `dry_run`: report only.
 pub async fn unstyle(
     state: &AppState,
-    keys: &[String],
+    ask: &Unstyle,
     dry_run: bool,
 ) -> anyhow::Result<Vec<Unstyled>> {
     use karb_core::site::node::STYLE_KEYS;
+    let keys = &ask.keys;
     anyhow::ensure!(!keys.is_empty(), "name at least one --key");
     if let Some(bad) = keys.iter().find(|k| !STYLE_KEYS.contains(&k.as_str())) {
         anyhow::bail!(
@@ -386,11 +421,6 @@ pub async fn unstyle(
         ids: state.ids.clone(),
         cause: None,
     };
-    let clear: Value = keys
-        .iter()
-        .map(|k| (k.clone(), Value::Null))
-        .collect::<serde_json::Map<_, _>>()
-        .into();
     let mut out = vec![];
     for (id, data, version) in rows {
         let Some(page) = serde_json::from_str::<Value>(&data)
@@ -400,23 +430,27 @@ pub async fn unstyle(
         else {
             continue;
         };
-        let cleared: Vec<String> = page
+        let hits: Vec<(String, Vec<String>)> = page
             .doc
-            .blocks()
-            .filter(|b| {
-                b.style
-                    .and_then(|s| serde_json::to_value(s).ok())
-                    .is_some_and(|v| keys.iter().any(|k| v.get(k).is_some()))
+            .to_node()
+            .walk()
+            .filter_map(|(_, n)| {
+                let style = serde_json::to_value(n.style?).ok()?;
+                let hit = ask.hits(&n.type_, &style);
+                (!hit.is_empty()).then(|| (n.id.clone(), hit))
             })
-            .map(|b| b.id.clone())
             .collect();
-        if cleared.is_empty() {
+        if hits.is_empty() {
             continue;
         }
         if !dry_run {
-            let ops: Vec<Value> = cleared
+            let ops: Vec<Value> = hits
                 .iter()
-                .map(|c| json!({"op": "style", "id": c, "style": clear}))
+                .map(|(id, keys)| {
+                    let clear: serde_json::Map<_, _> =
+                        keys.iter().map(|k| (k.clone(), Value::Null)).collect();
+                    json!({"op": "style", "id": id, "style": clear})
+                })
                 .collect();
             let input = json!({"page_id": id, "version": version, "ops": ops});
             state
@@ -427,7 +461,7 @@ pub async fn unstyle(
         }
         out.push(Unstyled {
             slug: page.slug,
-            cleared,
+            cleared: hits.into_iter().map(|(id, _)| id).collect(),
         });
     }
     Ok(out)
@@ -444,17 +478,18 @@ pub async fn unstyle(
 /// links it.
 pub async fn pieces_holding(
     state: &AppState,
-    keys: &[String],
+    ask: &Unstyle,
 ) -> anyhow::Result<Vec<(String, Vec<String>)>> {
-    fn walk(v: &Value, keys: &[String], found: &mut std::collections::BTreeSet<String>) {
+    fn walk(v: &Value, ask: &Unstyle, found: &mut std::collections::BTreeSet<String>) {
         match v {
             Value::Object(o) => {
-                if let Some(Value::Object(style)) = o.get("style") {
-                    found.extend(keys.iter().filter(|k| style.contains_key(*k)).cloned());
+                if let Some(style) = o.get("style") {
+                    let type_ = o.get("type").and_then(Value::as_str).unwrap_or_default();
+                    found.extend(ask.hits(type_, style));
                 }
-                o.values().for_each(|x| walk(x, keys, found));
+                o.values().for_each(|x| walk(x, ask, found));
             }
-            Value::Array(a) => a.iter().for_each(|x| walk(x, keys, found)),
+            Value::Array(a) => a.iter().for_each(|x| walk(x, ask, found)),
             _ => {}
         }
     }
@@ -467,7 +502,7 @@ pub async fn pieces_holding(
             continue;
         };
         let mut found = std::collections::BTreeSet::new();
-        walk(&piece["variants"], keys, &mut found);
+        walk(&piece["variants"], ask, &mut found);
         if !found.is_empty() {
             let name = piece["type"].as_str().unwrap_or("?").to_owned();
             out.push((

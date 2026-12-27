@@ -907,6 +907,7 @@ fn render_node<'a>(
                 step,
             });
         }
+        uses.extend(crate::style::glow_on_shadow(&b.id, &st, true));
     }
     Some(html)
 }
@@ -1270,6 +1271,7 @@ pub(crate) async fn render_page_in(
                         decl,
                     });
                 }
+                uses.extend(crate::style::glow_on_shadow(&b.id, &st, false));
             }
             let blocks: Vec<Value> = s
                 .blocks

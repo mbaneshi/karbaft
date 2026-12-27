@@ -1850,3 +1850,40 @@ async fn data_import_loads_a_locked_module() {
     std::fs::write(&file, format!("{}\n", licence_line("1", "cost"))).unwrap();
     data_import(&cfg, "licenses.import", &file).success();
 }
+
+#[tokio::test]
+async fn unstyle_removes_one_key_or_step_and_keeps_the_rest() {
+    let _one = ONE.lock().await;
+    let dir = tempfile::tempdir().unwrap();
+    let cfg = seed_steps(dir.path()).await;
+    let before = pages(&cfg).await;
+    let run = |args: &[&str]| {
+        let mut cmd = karb();
+        cmd.args(["pages", "unstyle"])
+            .args(args)
+            .arg("--config")
+            .arg(&cfg);
+        cmd.assert()
+    };
+    // A dry run, a type and a step that are not there write nothing.
+    run(&["--key", "size", "--dry-run"])
+        .success()
+        .stdout("page a: cleared 2\n");
+    run(&["--key", "size", "--type", "box"])
+        .success()
+        .stdout("");
+    run(&["--key", "surface", "--value", "tone-5"])
+        .success()
+        .stdout("");
+    run(&["--key", "colour"]).failure();
+    assert_eq!(pages(&cfg).await, before);
+    run(&["--key", "size", "--value", "2xl"])
+        .success()
+        .stdout("page a: cleared 1\n");
+    let rows = pages(&cfg).await;
+    let mut want: serde_json::Value = serde_json::from_str(&before[0].1).unwrap();
+    want["doc"]["sections"][0]["blocks"][0]["style"] = serde_json::json!({"space_after": "l"});
+    let a: serde_json::Value = serde_json::from_str(&rows[0].1).unwrap();
+    assert_eq!(a, want);
+    assert_eq!(rows[1], before[1], "b untouched");
+}

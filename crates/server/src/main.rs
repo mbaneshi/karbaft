@@ -336,15 +336,21 @@ enum PagesCommand {
         dry_run: bool,
     },
     /// Clear the named style keys (`--key span --key span_rows --key stay`)
-    /// on every block of every page, keeping every other key (the back-out of
-    /// the `place` keys; run it before going back to an older binary). Prints
-    /// `page <slug>: cleared <n>` per page.
+    /// on every section and block of every page, keeping every other key (the
+    /// back-out of a key or a step an older binary does not know; run it before
+    /// going back to one). Prints `page <slug>: cleared <n>` per page.
     Unstyle {
         #[arg(long)]
         config: PathBuf,
         /// A style key to clear; repeat for more.
         #[arg(long = "key", required = true)]
         keys: Vec<String>,
+        /// Only on blocks of this type, such as `box`.
+        #[arg(long = "type", value_name = "TYPE")]
+        only: Option<String>,
+        /// Only where a key holds this step; repeat for more.
+        #[arg(long = "value", value_name = "STEP")]
+        values: Vec<String>,
         /// Report what would change, write nothing.
         #[arg(long)]
         dry_run: bool,
@@ -795,16 +801,13 @@ async fn run(cli: Cli) -> anyhow::Result<()> {
                 PagesCommand::Unstyle {
                     config,
                     keys,
+                    only,
+                    values,
                     dry_run,
                 },
         } => {
-            pages_flatten(
-                load_site(&config)?,
-                dry_run,
-                "unstyle",
-                Some(&keys.join(",")),
-            )
-            .await
+            let ask = karb_server::pages_cli::Unstyle { keys, only, values };
+            pages_unstyle(load_site(&config)?, dry_run, &ask).await
         }
         Command::Pages {
             command: PagesCommand::Unstep { config, dry_run },
@@ -1254,6 +1257,50 @@ async fn home_export(config: Config, dir: &Path, dry_run: bool) -> anyhow::Resul
     Ok(())
 }
 
+/// The site's state, for a tool that rewrites its pages.
+async fn pages_state(config: Config) -> anyhow::Result<karb_server::app::AppState> {
+    let db_file = config.data_dir.join(db::DB_FILE);
+    anyhow::ensure!(db_file.exists(), "no database at {}", db_file.display());
+    let caps = karb_server::app::capabilities(&config)?;
+    let mut modules: Vec<Box<dyn karb_core::module::Module>> =
+        vec![Box::new(karb_core::site::SiteModule)];
+    modules.extend(karb_modules::all());
+    karb_server::app::build_state(config, modules, caps).await
+}
+
+/// `karb pages unstyle`: as the system actor, through `page.change`.
+async fn pages_unstyle(
+    config: Config,
+    dry_run: bool,
+    ask: &karb_server::pages_cli::Unstyle,
+) -> anyhow::Result<()> {
+    let state = pages_state(config).await?;
+    for page in karb_server::pages_cli::unstyle(&state, ask, dry_run).await? {
+        println!("{page}");
+    }
+    if dry_run {
+        eprintln!("dry run: nothing written");
+    }
+    // A saved piece is never edited: the ones that still hold the keys keep this from being a clean way back.
+    let held = karb_server::pages_cli::pieces_holding(&state, ask).await?;
+    if !held.is_empty() {
+        let names: Vec<String> = held
+            .iter()
+            .map(|(piece, keys)| format!("{piece} ({})", keys.join(", ")))
+            .collect();
+        anyhow::bail!(
+            "saved pieces still hold these keys: {}. A saved piece is not changed here. \
+                 Replace it (a new version without the keys, its uses moved to it) or detach \
+                 its uses, then remove the old version (composition.remove, which refuses \
+                 while a page or piece still places it), then run this again; detaching copies \
+                 the keys onto the page, so run this after it. Going back to an older program \
+                 before that hides each of these pieces on every page that links it.",
+            names.join("; ")
+        );
+    }
+    Ok(())
+}
+
 /// `karb pages flatten`: as the system actor, through `page.change`.
 /// `pages flatten`, `detach-all`, `untwin`, `unmotion` or `unfull`, by `tool`.
 async fn pages_flatten(
@@ -1262,13 +1309,7 @@ async fn pages_flatten(
     tool: &str,
     only: Option<&str>,
 ) -> anyhow::Result<()> {
-    let db_file = config.data_dir.join(db::DB_FILE);
-    anyhow::ensure!(db_file.exists(), "no database at {}", db_file.display());
-    let caps = karb_server::app::capabilities(&config)?;
-    let mut modules: Vec<Box<dyn karb_core::module::Module>> =
-        vec![Box::new(karb_core::site::SiteModule)];
-    modules.extend(karb_modules::all());
-    let state = karb_server::app::build_state(config, modules, caps).await?;
+    let state = pages_state(config).await?;
     use karb_server::pages_cli;
     let lines: Vec<String> = match tool {
         "detach-all" => pages_cli::detach_all(&state, dry_run)
@@ -1291,18 +1332,6 @@ async fn pages_flatten(
             .iter()
             .map(ToString::to_string)
             .collect(),
-        "unstyle" => {
-            let keys: Vec<String> = only
-                .unwrap_or_default()
-                .split(',')
-                .map(str::to_owned)
-                .collect();
-            pages_cli::unstyle(&state, &keys, dry_run)
-                .await?
-                .iter()
-                .map(ToString::to_string)
-                .collect()
-        }
         "unstep" => pages_cli::unstep(&state, dry_run)
             .await?
             .iter()
@@ -1319,30 +1348,6 @@ async fn pages_flatten(
     }
     if dry_run {
         eprintln!("dry run: nothing written");
-    }
-    // A saved piece is never edited: the ones that still hold the keys keep this from being a clean way back.
-    if tool == "unstyle" {
-        let keys: Vec<String> = only
-            .unwrap_or_default()
-            .split(',')
-            .map(str::to_owned)
-            .collect();
-        let held = karb_server::pages_cli::pieces_holding(&state, &keys).await?;
-        if !held.is_empty() {
-            let names: Vec<String> = held
-                .iter()
-                .map(|(piece, keys)| format!("{piece} ({})", keys.join(", ")))
-                .collect();
-            anyhow::bail!(
-                "saved pieces still hold these keys: {}. A saved piece is not changed here. \
-                 Replace it (a new version without the keys, its uses moved to it) or detach \
-                 its uses, then remove the old version (composition.remove, which refuses \
-                 while a page or piece still places it), then run this again; detaching copies \
-                 the keys onto the page, so run this after it. Going back to an older program \
-                 before that hides each of these pieces on every page that links it.",
-                names.join("; ")
-            );
-        }
     }
     Ok(())
 }
