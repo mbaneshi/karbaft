@@ -23,7 +23,7 @@ croissant = shadow(0, 60, 150) + '<path d="M-150 30c0-70 70-105 150-105s150 35 1
 pot = shadow(0, 150, 130) + '<path d="M-92 140h184l-24-190h-136z" fill="#2f5d50"/><path d="M10 140h82l-24-190h-30z" fill="#000" opacity=".18"/><path d="M-70-50h140l-14-46h-112z" fill="#3f7565"/><circle cy="-114" r="20" fill="#c9772e"/><path d="M-68-30c-90-8-90 100 6 112" fill="none" stroke="#2f5d50" stroke-width="26" stroke-linecap="round"/><path d="M76-10l74-58 16 16-72 96z" fill="#2f5d50"/>'
 plant = "".join(leaf(1548, 40, a, L, c) for a, L, c in ((100, 240, "#3d6b3a"), (135, 280, "#56874a"), (170, 250, "#2f5a30"), (75, 180, "#6b9a57")))
 svg(C, "table", 1200, 900, planks + plant.replace("1548", "1148") + f'<g transform="translate(200 290) scale(1.3)">{pot}</g>' + cup(390, 640, 1.35, "#b4532a", "#7d3417") + cup(790, 330, 1.2, "#f1e6d2", "#c7b394") + f'<g transform="translate(870 670) rotate(-8) scale(1.25)"><ellipse cy="30" rx="200" ry="86" fill="#fdf8ef"/>{croissant}</g>' + "".join(bean(x, y, a) for x, y, a in ((150, 800, 20), (200, 835, -40), (600, 520, 70), (645, 565, 10), (1100, 470, -20), (1050, 525, 55), (520, 150, 30), (1000, 140, -60), (600, 840, 15))))
-q = slots("کافه چهارسو", "شهر نمونه", "021-00000000", "خیابان نمونه، نبش چهارسو، پلاک ۴ (نشانی نمونه)", "شنبه تا چهارشنبه ۸ تا ۲۳، پنجشنبه و جمعه ۹ تا ۲۴", "قهوه و نان روز")
+q = slots("کافه چهارسو", "شهر نمونه", "0900-000-0000", "خیابان نمونه، نبش چهارسو، پلاک ۴ (نشانی نمونه)", "شنبه تا چهارشنبه ۸ تا ۲۳، پنجشنبه و جمعه ۹ تا ۲۴", "قهوه و نان روز")
 site(C, ["leads"], "fa",
   {"primary": "#3B2416", "accent": "#C9772E", "look": "editorial", "type_pair": "lalezar-vazirmatn", "roundness": "sharp", "density": "compact", "motion": "expressive", "palette": {"ground": "#F7EEDD"}},
   {"header_variant": "centered", "menu": [{"label": "فهرست", "href": "#menu"}, {"label": "از دانه تا فنجان", "href": "#bean"}, {"label": "کجاییم", "href": "#where"}], "footer_variant": "simple", "footer_credit_hidden": True, "footer_note": "سایت نمونه است: کافه، قیمت‌ها و نشانی ساختگی‌اند."},
@@ -36,7 +36,7 @@ site(C, ["leads"], "fa",
       IMG("table.jpg", "نقاشی میز چوبی کافه با قهوه‌جوش، دو فنجان، کروسان و دانهٔ قهوه")), spacing="tight"),
     S(H("از دانه تا فنجان"), b("steps", {"label": "از دانه تا فنجان", "items": [{"title": "برشته‌کاری", "text": "دوشنبه‌ها، در مقدار کم."}, {"title": "آسیاب", "text": "همان لحظهٔ سفارش."}, {"title": "دم", "text": "با دستگاه یا قطره‌ای."}, {"title": "فنجان", "text": "داغ، سر میز شما."}]}), id="bean", band="brand", spacing="loose"),
     S(GRID({"base": "1", "tablet": "2"},
-        STACK(H("کجاییم"), b("contact", {"address": q["C"] + "، " + q["A"], "mobile": q["M"]}), BTN("تماس بگیرید", "tel:{{mobile_tel|02100000000}}")),
+        STACK(H("کجاییم"), b("contact", {"address": q["C"] + "، " + q["A"], "mobile": q["M"]}), BTN("تماس بگیرید", "tel:{{mobile_tel|09000000000}}")),
         STACK(H("ساعت‌ها"), b("hours", {"rows": [{"days": "روزها", "hours": q["H"]}]}, variant="table"))), id="where", band="inverse", spacing="loose")],
   {"name": q["N"], "tagline": q["T"], "primary_color": "#3B2416"})
 
