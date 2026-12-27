@@ -1153,6 +1153,10 @@ used, updated, one step back, carried to an empty machine.
 One step back (`karb-ctl rollback`) puts the database of before the update in place: the page
 change and the booking the rehearsal made after the update are both gone.
 
+`karb-provision` (a site for a country other than Iran) is not folded into the job runner: it takes a
+customer's own host name, brand folder and pack folder, and the runner's order format carries none
+of these. So there are two ways to build a site.
+
 ## Host agent (#191)
 
 `karb-agent` is a small signed-request API on a host, for the control room.
