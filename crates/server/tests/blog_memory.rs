@@ -6,13 +6,17 @@
 //! `K_DIR=/tmp/x K_URL=/blog/p1000 /usr/bin/time -l <binary> --ignored --exact peak_memory_of_one_page`
 //!
 //! with `K_URL` one of `/blog/p1000` (one post), `/latest` (a page with a
-//! "latest 3" posts block) and `/blog` (the list). The same file run on the
+//! "latest 3" posts block) and `/blog` (the list), and in English
+//! `/en/blog/p1000`, `/en/latest` and `/en/blog` (English is switched on,
+//! with two translated posts, p1000 and p1001). The same file run on the
 //! tree before the change gives the "before" numbers.
 
 use axum::body::Body;
 use axum::http::Request;
 use http_body_util::BodyExt;
+use karb_core::auth::create_user;
 use karb_core::config::Config;
+use karb_core::ctx::Ctx;
 use karb_core::module::{Capabilities, Module};
 use karb_core::site::SiteModule;
 use karb_server::app::build_app_with;
@@ -71,7 +75,66 @@ async fn peak_memory_of_one_page() {
     .await
     .unwrap();
     tx.commit().await.unwrap();
-    println!("built {posts} posts of {body_kb} KB in {}", dir.display());
+
+    // English switched on and ready: the site's name, the menu, the page
+    // and two posts translated.
+    let owner = Ctx::system(
+        create_user(&state.pool, "owner", "k-blog-memory-pw", "admin")
+            .await
+            .unwrap(),
+    );
+    let run = |command: &'static str, input: serde_json::Value| {
+        let state = state.clone();
+        let owner = owner.clone();
+        async move {
+            state
+                .commands
+                .run(&owner, command, input)
+                .await
+                .unwrap_or_else(|e| panic!("{command}: {e:?}"))
+        }
+    };
+    for (group, value) in [
+        ("languages", json!({"base": "fa", "enabled": ["en"]})),
+        (
+            "site",
+            json!({"name": "نمونه", "tagline": "", "primary_color": "#16235A", "show_tagline": true}),
+        ),
+        (
+            "chrome",
+            json!({"menu": [{"label": "وبلاگ", "href": "/blog"}]}),
+        ),
+    ] {
+        run(
+            "settings.update",
+            json!({"group": group, "version": 0, "value": value}),
+        )
+        .await;
+    }
+    for (target, fields) in [
+        (("settings", "site"), json!({"name": "Sample"})),
+        (("settings", "chrome"), json!({"menu://label": "Blog"})),
+        (("page", "latest"), json!({"title": "Latest"})),
+        (
+            ("post", "id1000"),
+            json!({"title": "Post 1000", "body": "Text 1000"}),
+        ),
+        (
+            ("post", "id1001"),
+            json!({"title": "Post 1001", "body": "Text 1001"}),
+        ),
+    ] {
+        run(
+            "translation.set",
+            json!({"target_type": target.0, "target_id": target.1, "lang": "en",
+                   "fields": fields, "published": true}),
+        )
+        .await;
+    }
+    println!(
+        "built {posts} posts of {body_kb} KB, English with 2, in {}",
+        dir.display()
+    );
 }
 
 async fn serve(app: axum::Router, url: &str) {

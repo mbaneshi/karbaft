@@ -43,8 +43,9 @@ fn post(slug: &str, at: Value, published: bool) -> Value {
 
 /// Posts that test the order and the lookups: equal dates, a bare day, an
 /// invalid, empty and missing date, a future date, a draft, slugs that
-/// differ in case and in Arabic and Persian letters, a duplicated slug and
-/// a row that does not read.
+/// differ in case and in Arabic and Persian letters, and a row that does
+/// not read as a post. (Two posts cannot share a slug: the table's unique
+/// index refuses it.)
 async fn mixed(pool: &SqlitePool) -> Vec<String> {
     let rows = [
         ("p01", post("a", json!("2026-12-10T08:00:00.000Z"), true)),
@@ -71,8 +72,6 @@ async fn mixed(pool: &SqlitePool) -> Vec<String> {
         ),
         ("p11", post("كتاب", json!("2026-12-06T00:00:00.000Z"), true)),
         ("p12", post("کتاب", json!("2026-12-05T00:00:00.000Z"), true)),
-        ("p13", post("twin", json!("2026-12-04T00:00:00.000Z"), true)),
-        ("p14", post("twin", json!("2026-12-12T00:00:00.000Z"), true)),
         ("p15", json!({"slug": "broken", "published": true})),
     ];
     for (id, data) in rows {
@@ -80,7 +79,7 @@ async fn mixed(pool: &SqlitePool) -> Vec<String> {
     }
     [
         "a", "b", "c", "d", "e", "f", "future", "draft", "Hello", "hello", "HELLO", "كتاب", "کتاب",
-        "twin", "broken", "missing", "",
+        "broken", "missing", "",
     ]
     .map(str::to_owned)
     .to_vec()
@@ -101,12 +100,6 @@ async fn one_post_by_slug_is_the_one_the_whole_list_gave() {
         let new = published_post_on(&mut conn, slug).await.unwrap();
         assert_eq!(as_json(&new), as_json(&old), "slug {slug:?}");
     }
-    // The newer of two posts with one slug, as the list gave it.
-    let twin = published_post_on(&mut conn, "twin").await.unwrap().unwrap();
-    assert_eq!(
-        twin.published_at.as_deref(),
-        Some("2026-12-12T00:00:00.000Z")
-    );
 }
 
 #[tokio::test]
@@ -240,4 +233,43 @@ async fn the_newest_n_in_a_second_language_are_the_first_n_of_its_list() {
             "limit {limit}"
         );
     }
+}
+
+/// Few posts in the second language among many: the block still finds
+/// them, and only them, without reading the others.
+#[tokio::test]
+async fn a_few_translated_among_many_are_found() {
+    let (_d, pool) = pool().await;
+    for n in 0..150 {
+        put(
+            &pool,
+            &format!("m{n:03}"),
+            post(
+                &format!("m{n:03}"),
+                json!(format!("2026-10-{:02}", 1 + n % 28)),
+                true,
+            ),
+        )
+        .await;
+    }
+    for target in ["m010", "m140"] {
+        let fields = json!({"title": {"text": "T", "source_hash": "x"}});
+        sqlx::query(
+            "INSERT INTO translation (target_type, target_id, lang, data, published, updated_at, updated_by)
+             VALUES ('post', ?, 'en', ?, 1, '2026-12-01T00:00:00.000Z', 'k')",
+        )
+        .bind(target)
+        .bind(fields.to_string())
+        .execute(&pool)
+        .await
+        .unwrap();
+    }
+    let mut conn = pool.acquire().await.unwrap();
+    let all = translated_posts_on(&mut conn, Lang::En).await;
+    assert_eq!(all.len(), 2);
+    let new = translated_newest_on(&mut conn, Lang::En, 3).await;
+    assert_eq!(
+        serde_json::to_value(&new).unwrap(),
+        serde_json::to_value(&all).unwrap()
+    );
 }

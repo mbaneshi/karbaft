@@ -329,11 +329,17 @@ pub(crate) async fn translated_newest_on(
                         json_extract(p.data, '$.slug') AS slug
                  FROM site_post p LEFT JOIN record_language r ON r.target_id = p.id
                  WHERE json_extract(p.data, '$.published') = 1
+                   AND (r.lang = ?1
+                     OR (r.lang IS NULL AND EXISTS (
+                           SELECT 1 FROM translation t
+                           WHERE t.target_type = 'post' AND t.target_id = p.id
+                             AND t.lang = ?1 AND t.published = 1)))
              )
              ORDER BY ",
             crate::public::newest_first!(),
-            ", n LIMIT ? OFFSET ?"
+            ", n LIMIT ?2 OFFSET ?3"
         ))
+        .bind(lang.as_str())
         .bind(PAGE)
         .bind(offset)
         .fetch_all(&mut *conn)

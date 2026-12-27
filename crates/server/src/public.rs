@@ -1488,8 +1488,8 @@ const NEWEST_PAGE: i64 = 64;
 
 /// At most `limit` published posts of the base language, newest first: the
 /// first `limit` of [`published_posts_on`], read without the rest (the
-/// posts block shows at most 12). A stored post that does not read is
-/// skipped, as there, and the next one takes its place.
+/// posts block shows at most 12). A stored row that does not read as a post
+/// is skipped, as there, and the next one takes its place.
 pub(crate) async fn newest_published_on(
     conn: &mut sqlx::SqliteConnection,
     limit: usize,
