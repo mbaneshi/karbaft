@@ -493,7 +493,7 @@ fn the_page_builder_is_named_only_where_listed() {
 /// in a circle. The number may only fall; when it does, lower it here. An
 /// approximation: no macro is expanded. 32,785 on bundle 4 before the moves of
 /// this branch; the same count by `scripts/kernel-circle.py` (session 5).
-const LINES_IN_A_CIRCLE: usize = 17_639;
+const LINES_IN_A_CIRCLE: usize = 16_016;
 
 fn lines_in_a_circle() -> (usize, usize) {
     use regex::Regex;
