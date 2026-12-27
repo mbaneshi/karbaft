@@ -433,6 +433,49 @@ pub async fn unstyle(
     Ok(out)
 }
 
+/// The saved pieces (compositions) whose bodies hold one of the named style
+/// keys, as `(type, keys found)`. `unstyle` does not change a saved piece (a
+/// piece is never edited once saved): it names them, so they can be replaced
+/// by a version without the keys, or their uses detached, before going back
+/// to an older program, which skips a piece it cannot read together with every
+/// linked use of it.
+pub async fn pieces_holding(
+    state: &AppState,
+    keys: &[String],
+) -> anyhow::Result<Vec<(String, Vec<String>)>> {
+    fn walk(v: &Value, keys: &[String], found: &mut std::collections::BTreeSet<String>) {
+        match v {
+            Value::Object(o) => {
+                if let Some(Value::Object(style)) = o.get("style") {
+                    found.extend(keys.iter().filter(|k| style.contains_key(*k)).cloned());
+                }
+                o.values().for_each(|x| walk(x, keys, found));
+            }
+            Value::Array(a) => a.iter().for_each(|x| walk(x, keys, found)),
+            _ => {}
+        }
+    }
+    let rows: Vec<String> = sqlx::query_scalar("SELECT data FROM site_composition ORDER BY id")
+        .fetch_all(&state.pool)
+        .await?;
+    let mut out = vec![];
+    for data in rows {
+        let Ok(piece) = serde_json::from_str::<Value>(&data) else {
+            continue;
+        };
+        let mut found = std::collections::BTreeSet::new();
+        walk(&piece["variants"], keys, &mut found);
+        if !found.is_empty() {
+            let name = piece["type"].as_str().unwrap_or("?").to_owned();
+            out.push((
+                format!("{name} v{}", piece["version"]),
+                found.into_iter().collect(),
+            ));
+        }
+    }
+    Ok(out)
+}
+
 /// What unfull did, or would do, to one page.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Unfulled {

@@ -155,12 +155,26 @@ pub fn placed(parent: Option<(&str, &Style)>, child: &Style) -> Placed {
             };
         }
     }
-    out.stay = per(child.stay).map(|s| match s {
-        Some(Stay::On) => {
-            Some("position:sticky;inset-block-start:var(--space-gap-stack);align-self:start")
-        }
-        _ => None,
-    });
+    // A grid cell and a row's item stretch in the block direction, so one that must stay needs
+    // `align-self:start`; in a column (a stack, a box) that same declaration would shrink the item's
+    // width to its text, so there it is `auto`, which keeps the parent's own alignment.
+    const STAY: &str = "position:sticky;inset-block-start:var(--space-gap-stack);align-self:auto";
+    const STAY_START: &str =
+        "position:sticky;inset-block-start:var(--space-gap-stack);align-self:start";
+    let direction = parent.map(|(_, p)| per(p.direction)).unwrap_or_default();
+    let stretches = |screen: usize| match parent {
+        Some(("grid", _)) => true,
+        Some(("stack", _)) => direction[screen] == Some(Direction::Row),
+        _ => false,
+    };
+    let stay = per(child.stay);
+    for i in 0..3 {
+        out.stay[i] = match stay[i] {
+            Some(Stay::On) if stretches(i) => Some(STAY_START),
+            Some(Stay::On) => Some(STAY),
+            _ => None,
+        };
+    }
     out
 }
 
@@ -187,7 +201,10 @@ fn changes(screens: [Option<&'static str>; 3], reset: &'static str) -> Vec<Place
 pub fn place_steps(p: &Placed) -> Vec<PlaceStep> {
     let mut out = changes(p.span, "grid-column:auto");
     out.extend(changes(p.span_rows, "grid-row:auto"));
-    out.extend(changes(p.stay, "position:static;align-self:auto"));
+    out.extend(changes(
+        p.stay,
+        "position:relative;inset-block-start:auto;align-self:auto",
+    ));
     out
 }
 

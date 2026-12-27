@@ -1,3 +1,4 @@
 # Kind place: span, span_rows and stay say where a block stands in its parent
-# (core-change, spec #898 plus stay). Core grew by +41 lines (node.rs, scale.rs, layout.rs, agent/turn.rs).
-41
+# (core-change, spec #898 plus stay). Core grew by +46 lines (node.rs, scale.rs, layout.rs,
+# expand.rs, agent/turn.rs).
+46

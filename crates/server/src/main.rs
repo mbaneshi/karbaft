@@ -1320,6 +1320,28 @@ async fn pages_flatten(
     if dry_run {
         eprintln!("dry run: nothing written");
     }
+    // A saved piece is never edited: the ones that still hold the keys keep this from being a clean way back.
+    if tool == "unstyle" {
+        let keys: Vec<String> = only
+            .unwrap_or_default()
+            .split(',')
+            .map(str::to_owned)
+            .collect();
+        let held = karb_server::pages_cli::pieces_holding(&state, &keys).await?;
+        if !held.is_empty() {
+            let names: Vec<String> = held
+                .iter()
+                .map(|(piece, keys)| format!("{piece} ({})", keys.join(", ")))
+                .collect();
+            anyhow::bail!(
+                "saved pieces still hold these keys: {}. A saved piece is not changed here; \
+                 it must be replaced by a version without them, or its uses detached, \
+                 first. Going back to an older program before that hides each of these pieces \
+                 and every page that links it.",
+                names.join("; ")
+            );
+        }
+    }
     Ok(())
 }
 

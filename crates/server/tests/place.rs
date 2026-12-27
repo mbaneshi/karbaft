@@ -45,6 +45,11 @@ struct T {
 }
 
 async fn setup(doc: Value) -> T {
+    setup_with(doc, vec![]).await
+}
+
+/// A site holding the saved `pieces` (a piece is saved before a page may place it).
+async fn setup_with(doc: Value, pieces: Vec<Value>) -> T {
     let dir = tempfile::tempdir().unwrap();
     let mut modules: Vec<Box<dyn Module>> = vec![Box::new(SiteModule)];
     modules.extend(karb_modules::all());
@@ -57,6 +62,25 @@ async fn setup(doc: Value) -> T {
             .await
             .unwrap(),
     );
+    if !pieces.is_empty() {
+        let on = json!({"group": "layout", "value": {"enabled": true}, "version": 0});
+        state
+            .commands
+            .run(&admin, "settings.update", on)
+            .await
+            .unwrap();
+    }
+    for piece in pieces {
+        state
+            .commands
+            .run(
+                &admin,
+                "composition.save",
+                json!({"piece": piece, "base_version": 0}),
+            )
+            .await
+            .unwrap();
+    }
     let page = json!({"slug": "a", "title": "t", "published": true, "doc": doc});
     state
         .commands
@@ -212,9 +236,10 @@ async fn stay_is_a_sticky_block_from_the_screen_that_names_it() {
     ]}]});
     let css = page_style(&setup(d).await.html().await);
     for id in ["buy", "in"] {
+        // In a section or a stack (a column) the item keeps the parent's alignment.
         let sticky = rule(
             id,
-            "position:sticky;inset-block-start:var(--space-gap-stack);align-self:start",
+            "position:sticky;inset-block-start:var(--space-gap-stack);align-self:auto",
         );
         let (_, open) = at(&css, &sticky);
         assert!(open, "{id}: {css}");
@@ -280,4 +305,82 @@ async fn a_wrong_value_is_refused_when_a_page_is_saved() {
             .await;
         assert!(r.is_err(), "{bad} should be refused");
     }
+}
+
+/// A saved piece whose body is one box with a heading.
+fn piece(ty: &str) -> Value {
+    json!({
+        "type": ty, "version": 1, "label": "ردیف", "hint": "", "description": "", "region": "page",
+        "schema": {"type": "object", "additionalProperties": false, "x-order": ["title"],
+                   "required": ["title"],
+                   "properties": {"title": {"type": "string", "maxLength": 160, "x-label": "عنوان"}}},
+        "variants": [{"id": "card", "label": "کارت", "body": {
+            "id": "box", "type": "box", "props": {}, "children": [
+                {"id": "title", "type": "heading", "props": {"text": "{{props.title}}", "level": 3}}]}}],
+        "slots": [], "fixtures": [{"title": "x"}]
+    })
+}
+
+#[tokio::test]
+async fn a_place_key_on_a_linked_piece_reaches_its_body() {
+    let ty = "lib_place_row";
+    let inst = json!({"id": "pr1", "type": ty, "version": 1, "props": {"title": "x"},
+        "style": {"span": {"base": "1", "tablet": "2"}, "span_rows": "2", "stay": {"base": "off", "tablet": "on"}}});
+    let d = grid(
+        json!({"base": "1", "tablet": "3"}),
+        vec![inst, p("b", Value::Null)],
+    );
+    let css = page_style(&setup_with(d, vec![piece(ty)]).await.html().await);
+    assert!(
+        css.contains(&rule("pr1-box", "grid-column:span 2")),
+        "{css}"
+    );
+    assert!(css.contains(&rule("pr1-box", "grid-row:span 2")), "{css}");
+    assert!(
+        css.contains(&rule(
+            "pr1-box",
+            "position:sticky;inset-block-start:var(--space-gap-stack);align-self:start"
+        )),
+        "{css}"
+    );
+}
+
+#[tokio::test]
+async fn stay_narrows_nothing_in_a_column() {
+    let stay = json!({"stay": {"base": "off", "tablet": "on"}});
+    let d = json!({"sections": [{"blocks": [
+        {"id": "s", "type": "stack", "props": {}, "children": [p("in-stack", stay.clone())]},
+        {"id": "r", "type": "stack", "props": {}, "style": {"direction": "row"}, "children": [p("in-row", stay.clone())]},
+        {"id": "b", "type": "box", "props": {}, "children": [p("in-box", stay.clone())]},
+        {"id": "g", "type": "grid", "props": {}, "children": [p("in-grid", stay)]}
+    ]}]});
+    let css = page_style(&setup(d).await.html().await);
+    let sticky = "position:sticky;inset-block-start:var(--space-gap-stack);align-self:auto";
+    let with = "position:sticky;inset-block-start:var(--space-gap-stack);align-self:start";
+    // A column's items stretch across it: align-self:start would make them as narrow as their text.
+    for id in ["in-stack", "in-box"] {
+        assert!(css.contains(&rule(id, sticky)), "{id}: {css}");
+        assert!(!css.contains(&rule(id, with)), "{id}: {css}");
+    }
+    // In a grid cell and in a row the item stretches in the direction it has to stay in.
+    for id in ["in-grid", "in-row"] {
+        assert!(css.contains(&rule(id, with)), "{id}: {css}");
+    }
+}
+
+#[tokio::test]
+async fn turning_stay_off_keeps_the_scrim_layer_inside_the_box() {
+    let d = json!({"sections": [{"blocks": [{
+        "id": "sc", "type": "box", "props": {}, "style": {"surface": "inverse", "scrim": "soft",
+            "stay": {"base": "on", "desktop": "off"}}, "children": [p("t", Value::Null)]}]}]});
+    let css = page_style(&setup(d).await.html().await);
+    // The scrim draws its layer against a relative box: the reset must not make it static.
+    assert!(
+        css.contains(&rule(
+            "sc",
+            "position:relative;inset-block-start:auto;align-self:auto"
+        )),
+        "{css}"
+    );
+    assert!(!css.contains("position:static"), "{css}");
 }

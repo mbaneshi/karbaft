@@ -1707,6 +1707,85 @@ async fn unstyle_dry_run_writes_nothing() {
     assert_eq!(pages(&cfg).await, before);
 }
 
+/// `seed_place` plus a saved piece whose body holds a place key.
+async fn seed_place_with_a_piece(dir: &Path) -> PathBuf {
+    use serde_json::json;
+    let cfg = seed_place(dir).await;
+    let (_app, state) = build_app(Config::load(&cfg).unwrap()).await.unwrap();
+    let mut actor = Actor::system();
+    actor.perms = vec!["page:write".into()];
+    let ctx = Ctx {
+        lang: None,
+        actor,
+        clock: Arc::new(SystemClock),
+        ids: Arc::new(UuidV7),
+        cause: None,
+    };
+    let piece = json!({
+        "type": "lib_wide_card", "version": 1, "label": "کارت پهن", "hint": "", "description": "",
+        "region": "page",
+        "schema": {"type": "object", "additionalProperties": false, "properties": {}},
+        "variants": [{"id": "card", "label": "کارت", "body": {
+            "id": "box", "type": "box", "props": {}, "style": {"span": "2", "space_after": "l"},
+            "children": [{"id": "h", "type": "heading", "props": {"text": "x", "level": 3}}]}}],
+        "slots": [], "fixtures": [{}]
+    });
+    state
+        .commands
+        .run(
+            &ctx,
+            "composition.save",
+            json!({"piece": piece, "base_version": 0}),
+        )
+        .await
+        .unwrap();
+    state.pool.close().await;
+    cfg
+}
+
+#[tokio::test]
+async fn unstyle_names_a_saved_piece_that_holds_the_key_and_is_not_a_clean_success() {
+    let _one = ONE.lock().await;
+    let dir = tempfile::tempdir().unwrap();
+    let cfg = seed_place_with_a_piece(dir.path()).await;
+    for dry in [true, false] {
+        let mut cmd = karb();
+        cmd.args(["pages", "unstyle", "--key", "span", "--config"])
+            .arg(&cfg);
+        if dry {
+            cmd.arg("--dry-run");
+        }
+        let out = cmd.output().unwrap();
+        let err = String::from_utf8_lossy(&out.stderr);
+        assert!(
+            !out.status.success(),
+            "dry {dry}: a piece still holds the key: {err}"
+        );
+        assert!(
+            err.contains("lib_wide_card"),
+            "dry {dry}: names the piece: {err}"
+        );
+        assert!(
+            err.contains("replaced by a version without them, or its uses detached"),
+            "dry {dry}: says what to do: {err}"
+        );
+        // The pages are still reported, and cleared only without --dry-run.
+        assert_eq!(
+            String::from_utf8_lossy(&out.stdout),
+            "page a: cleared 1\n",
+            "dry {dry}"
+        );
+    }
+    // The piece is not changed: the key is still in it.
+    let (_app, state) = build_app(Config::load(&cfg).unwrap()).await.unwrap();
+    let data: String = sqlx::query_scalar("SELECT data FROM site_composition")
+        .fetch_one(&state.pool)
+        .await
+        .unwrap();
+    assert!(data.contains(r#""span":"2""#), "{data}");
+    state.pool.close().await;
+}
+
 /// The operator loads a sold module before the site has unlocked it.
 #[cfg(feature = "licenses")]
 #[tokio::test]

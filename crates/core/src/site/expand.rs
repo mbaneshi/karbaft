@@ -189,13 +189,18 @@ fn expand_at(inst: &Node, depth: usize, deep: bool) -> Option<Vec<Node>> {
         origins: None,
     };
     let mut out = body_nodes(&variant.body, "", &cx);
-    // The instance's own style (room after it, hidden on some screens) is
-    // its body root's.
+    // The instance's own style (room after it, hidden on some screens, where it
+    // stands in its parent) is its body root's.
     if let (Some(root), Some(s)) = (out.first_mut(), inst.style) {
         let mut style = root.style.unwrap_or_default();
         style.space_after = s.space_after.or(style.space_after);
         style.hide_below = s.hide_below.or(style.hide_below);
         style.hide_from = s.hide_from.or(style.hide_from);
+        (style.span, style.span_rows, style.stay) = (
+            s.span.or(style.span),
+            s.span_rows.or(style.span_rows),
+            s.stay.or(style.stay),
+        );
         root.style = Some(style);
     }
     Some(out)
