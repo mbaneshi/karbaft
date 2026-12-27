@@ -1,0 +1,20 @@
+{
+  "order": 1,
+  "site": "salon-nilufar",
+  "host": "salon-nilufar.test",
+  "trade": "salon",
+  "country": "IR",
+  "language": "fa",
+  "look": "bold",
+  "features": [
+    "appointments",
+    "leads",
+    "faq"
+  ],
+  "business": {
+    "business_name": "سالن نیلوفر آزمایشی",
+    "city": "شهر نمونه",
+    "mobile": "09120000000",
+    "address": "خیابان ساختگی، پلاک ۱"
+  }
+}

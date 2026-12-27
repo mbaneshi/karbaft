@@ -83,7 +83,7 @@
     "footer_links": [
       {
         "label": "اینستاگرام",
-        "href": "{{instagram|#}}"
+        "href": "{{instagram?}}"
       },
       {
         "label": "بله",
