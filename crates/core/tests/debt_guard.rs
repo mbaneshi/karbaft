@@ -10,6 +10,11 @@
 //! pull request that says so.
 //!
 //! Counted on the tree it runs on, not on a release.
+//!
+//! When a count's definition changes, the old trees are recounted by the new
+//! definition and the three columns are rewritten beside the constant: a number
+//! that fell because the way of counting changed is not a gain (the first
+//! version of the circle count undercounted and looked like one).
 
 #[path = "support/code_only.rs"]
 mod code_only;
@@ -22,20 +27,26 @@ use std::path::{Path, PathBuf};
 /// Raw `sqlx::query*` calls in the modules' source. A module reads and writes
 /// through its own functions; every raw query is one more place the table's
 /// shape is known outside its owner.
+/// By this definition: v0.18.35 / dev b812767b8 / bundle 08924f46 = 346 / 389 / 387.
 const MODULE_RAW_QUERIES: usize = 387;
 /// Names `core::sdk` exports (every name in a `pub use`, and each `pub mod`).
 /// Each is a promise to every module.
+/// By this definition: v0.18.35 / dev b812767b8 / bundle 08924f46 = 85 / 93 / 93.
 const SDK_NAMES: usize = 93;
 /// Module crates that depend on another module's crate for `karb-module-crm`.
+/// By this definition: v0.18.35 / dev b812767b8 / bundle 08924f46 = 2 / 3 / 3.
 const MODULES_USING_CRM: usize = 3;
 /// Lines outside the kernel that name a language (`Lang::Fa` and so on).
+/// By this definition: v0.18.35 / dev b812767b8 / bundle 08924f46 = 72 / 78 / 78.
 const LANGUAGE_LINES_OUTSIDE_THE_KERNEL: usize = 78;
 /// Ways to register something in `ModuleBuilder` (`pub fn` of its `impl`).
+/// By this definition: v0.18.35 / dev b812767b8 / bundle 08924f46 = 16 / 16 / 16.
 const WAYS_TO_REGISTER: usize = 16;
-/// Server lines that name a module crate, plus server lines whose SQL names a
-/// module's table. Held as one sum: moving a call into SQL or back must not
-/// look like a gain.
-const SERVER_TO_MODULE_LINES: usize = 74;
+/// Server lines that know a module in any of three ways: SQL that names its
+/// table, a typed call (`karb_module_*`), or its id written as a string. One
+/// sum, each line once, so a tie that only changes its kind is no progress.
+/// By this definition: v0.18.35 / dev b812767b8 / bundle 08924f46 = 166 / 160 / 151.
+const SERVER_TO_MODULE_LINES: usize = 151;
 
 // --- reading the tree ------------------------------------------------------
 
@@ -232,10 +243,17 @@ fn server_to_module_lines() -> usize {
     for file in src_files(&root().join("crates/server")) {
         let source = lex(&read(&file), true);
         n += lines_with(&source, |l| {
-            l.contains("karb_module_") || names_a_module_table(l, &ids)
+            l.contains("karb_module_")
+                || names_a_module_table(l, &ids)
+                || writes_a_module_id(l, &ids)
         });
     }
     n
+}
+
+/// A string on the line that is exactly a module's id (`"shop"`).
+fn writes_a_module_id(line: &str, ids: &[String]) -> bool {
+    ids.iter().any(|id| line.contains(&format!("\"{id}\"")))
 }
 
 /// SQL on the line names `<module id>_...` after FROM, INTO, UPDATE, JOIN or TABLE.
