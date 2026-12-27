@@ -1,6 +1,6 @@
 # Now
 
-**Updated: 2026-12-28 01:04 Tehran** by session 5, the supervisor. State of the hour: `.claude/skills/takeover/supervisor brief`.
+**Updated: 2026-12-28 01:12 Tehran** by session 5, the supervisor. State of the hour: `.claude/skills/takeover/supervisor brief`.
 The role and its limits: `docs/operations/SUPERVISOR_MANDATE.md`. The script and the mandate are in `dev` since #1390;
 FD-64 to FD-69 are in `dev` since carrier 1 (#1391).
 
@@ -57,8 +57,8 @@ founder's approval.
 | 7 | independent reviewer: reads the measurements before the founder does | |
 | `modular` | what a change costs, old and new code, by fresh agents | new; form fields and any look parked at 31 of 61 |
 | `mcp` | planted mistakes: what does a test catch, old and new | new; icons and markers parked, unfinished |
-| `provision-fixes` | first: the setup link without its new column (no migration in `dev` now), by the 29th; then the whole life of one invented business with fewer steps by hand, and one step back inside the rehearsal | `claude/rehearsal` `1fe73994f`, `claude/one-engine` |
-| `accounts` | a site's home loses no setting without a decision | on `claude/home-round-trip`; file library parked |
+| `provision-fixes` | first the setup link without its new column (by the 29th); then an ordered site tells its owner about requests and names missing booking hours (by the 30th); then fewer steps by hand | `claude/rehearsal` `1fe73994f`, `claude/one-engine` |
+| `accounts` | the home reads its two new files in the next release and writes them one release later (FD-72, rule 3), by the 30th | on top of `claude/rehearsal` `1fe73994f`; file library parked |
 | `cell-spec` | the day-one check is done; now the lock on the release: no tag without the green there-and-back of every pack for exactly that tree (FD-72), by the evening of the 31st | `claude/day-one-check` `517d1ad77`; sample sites parked |
 | `contract-file` | the next release reads the three new block styles and writes none (it reports that the founder chose this in its window); now the proof on all 11 packs, what it costs, and which config lines an older program refuses | `claude/lane-f-read-only-styles`, rule and test on `claude/lane-f-stored-shapes` `d5f8aa288`; not for `dev` yet |
 | `engine-spec` | full run of the country fixes; then pull the plug at the worst moments | `claude/lane-c-any-country`; wording stays a paper |
