@@ -24,39 +24,7 @@ use std::sync::Arc;
 /// At most this many items come back from one read.
 pub const INBOX_LIMIT: u32 = 100;
 
-/// A command and its input, as a screen would run it.
-#[derive(Debug, Clone, PartialEq, Serialize)]
-pub struct Call {
-    pub command: String,
-    pub input: Value,
-}
-
-#[derive(Debug, Clone, PartialEq, Serialize)]
-pub struct InboxItem {
-    /// "proposal" | "changeset" | a module's source name.
-    pub source: &'static str,
-    pub id: String,
-    /// What the person reads.
-    pub summary: String,
-    pub created_at: String,
-    pub expires_at: Option<String>,
-    /// The dashboard path of this source's own screen.
-    pub href: &'static str,
-    /// `None`: the person must open `href`.
-    pub approve: Option<Call>,
-    pub reject: Option<Call>,
-    /// Source-specific facts the screen shows.
-    pub detail: Value,
-}
-
-#[async_trait]
-pub trait InboxSource: Send + Sync {
-    fn name(&self) -> &'static str;
-    /// Oldest first, at most `limit`; empty when `ctx.actor` may not read this source.
-    async fn waiting(&self, ctx: &Ctx, limit: u32) -> anyhow::Result<Vec<InboxItem>>;
-    /// How many wait in all. The notice job uses it; it returns a number and nothing else.
-    async fn count(&self) -> anyhow::Result<u64>;
-}
+pub use crate::inbox_item::{Call, InboxItem, InboxSource};
 
 #[derive(Debug, Serialize)]
 pub struct InboxView {
