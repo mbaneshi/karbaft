@@ -24,7 +24,9 @@
         "direction",
         "gap",
         "align",
-        "justify"
+        "justify",
+        "sequence",
+        "connector"
       ],
       "type": "stack",
       "variants": [
@@ -76,7 +78,9 @@
         "tracks",
         "gap",
         "align",
-        "flow"
+        "flow",
+        "sequence",
+        "connector"
       ],
       "type": "grid",
       "variants": [
@@ -254,7 +258,8 @@
         "shadow",
         "gap",
         "align",
-        "justify"
+        "justify",
+        "sequence"
       ],
       "type": "box",
       "variants": [
@@ -614,7 +619,8 @@
       },
       "slots": [],
       "style": [
-        "size"
+        "size",
+        "text_fill"
       ],
       "type": "heading",
       "variants": [
@@ -1210,6 +1216,155 @@
         "deprecated": false,
         "id": "default",
         "template": "blocks/steps.html"
+      }
+    ],
+    "version": 1
+  },
+  {
+    "definition": {
+      "description": "A few swatches: a tap repaints the page in one of two to six palettes, for this page only (a reload or leaving it returns the site's own), with no script. Sections painted with one of the site's tones or blends keep those colours, so a page built from them changes little; one block to a page; not drawn in print or forced colours. Each palette names a primary and an accent colour the site already has (`own`, or `tone-1` to `tone-6` of its palette), never a colour value. A browser that cannot do it does not draw the block; the site's own palette is always the first choice.",
+      "fixtures": [
+        {
+          "choices": [
+            {
+              "accent": "tone-2",
+              "name": "گرم",
+              "primary": "tone-1"
+            },
+            {
+              "accent": "tone-4",
+              "name": "دریایی",
+              "primary": "tone-3"
+            }
+          ],
+          "title": "رنگ‌بندی صفحه"
+        }
+      ],
+      "group": "layout",
+      "hint": "چند نمونه رنگ که با یک ضربه رنگ‌های همین صفحه را عوض می‌کنند.",
+      "icon": "sun",
+      "kind": "block",
+      "label": "رنگ‌بندی",
+      "region": "page",
+      "schema": {
+        "$defs": {
+          "PaletteChoice": {
+            "additionalProperties": false,
+            "description": "One palette a visitor may try (`palettes`): a name and two colours the\nsite already has, named, never written as a value.",
+            "properties": {
+              "accent": {
+                "pattern": "^(own|tone-[1-6])$",
+                "type": "string",
+                "x-hint": "own یعنی رنگ تأکید خود سایت؛ یا یکی از رنگ‌های ۱ تا ۶ سایت: tone-1 تا tone-6.",
+                "x-label": "رنگ تأکید"
+              },
+              "name": {
+                "maxLength": 24,
+                "minLength": 1,
+                "type": "string",
+                "x-label": "نام",
+                "x-translatable": true
+              },
+              "primary": {
+                "pattern": "^(own|tone-[1-6])$",
+                "type": "string",
+                "x-hint": "own یعنی رنگ اصلی خود سایت؛ یا یکی از رنگ‌های ۱ تا ۶ سایت: tone-1 تا tone-6.",
+                "x-label": "رنگ اصلی"
+              }
+            },
+            "required": [
+              "name",
+              "primary",
+              "accent"
+            ],
+            "type": "object",
+            "x-order": [
+              "name",
+              "primary",
+              "accent"
+            ]
+          }
+        },
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "additionalProperties": false,
+        "description": "A few swatches that repaint the page, for this page only.",
+        "properties": {
+          "choices": {
+            "items": {
+              "$ref": "#/$defs/PaletteChoice"
+            },
+            "maxItems": 6,
+            "minItems": 2,
+            "type": "array",
+            "x-label": "رنگ‌بندی‌ها"
+          },
+          "title": {
+            "maxLength": 80,
+            "type": [
+              "string",
+              "null"
+            ],
+            "x-label": "عنوان",
+            "x-translatable": true
+          }
+        },
+        "required": [
+          "choices"
+        ],
+        "title": "PalettesProps",
+        "type": "object",
+        "x-order": [
+          "title",
+          "choices"
+        ]
+      },
+      "slots": [],
+      "type": "palettes",
+      "variants": [
+        {
+          "description": "Swatches that repaint the page.",
+          "hint": "چند رنگ‌بندی برای انتخاب.",
+          "id": "default",
+          "label": "معمولی"
+        }
+      ],
+      "version": 1
+    },
+    "fixture": {
+      "choices": [
+        {
+          "accent": "tone-2",
+          "name": "گرم",
+          "primary": "tone-1"
+        },
+        {
+          "accent": "tone-4",
+          "name": "دریایی",
+          "primary": "tone-3"
+        }
+      ],
+      "title": "رنگ‌بندی صفحه"
+    },
+    "slot": "page",
+    "translatable": {
+      "lists": [
+        [
+          "choices",
+          [
+            "name"
+          ]
+        ]
+      ],
+      "props": [
+        "title"
+      ]
+    },
+    "type": "palettes",
+    "variants": [
+      {
+        "deprecated": false,
+        "id": "default",
+        "template": "blocks/palettes.html"
       }
     ],
     "version": 1

@@ -15,6 +15,7 @@ export const SETTINGS = {
 		theme: 'As cores, os tipos de letra e o aspeto geral do site. A pré-visualização mostra as páginas do próprio site com as suas escolhas antes de guardar.',
 		brain: 'O nome do seu negócio, o trabalho, o horário, os serviços e as perguntas frequentes. O assistente e o bot do Bale respondem com base nesta informação.',
 		chrome: 'O menu superior, o botão ao lado e o rodapé, em todas as páginas do site.',
+		footer: 'Morada, telefone, horário, grupos de ligações e redes sociais no rodapé.',
 		notify: 'Onde recebe as mensagens sobre o seu site, como um novo contacto.'
 	},
 	preview: {

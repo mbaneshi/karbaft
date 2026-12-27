@@ -174,7 +174,6 @@ pub const SHARED_STYLE: [&str; 1] = ["surface"];
 /// `move`, `unwrap` and `flatten` never fail on it.
 pub const PLACE_STYLE: [&str; 3] = ["span", "span_rows", "stay"];
 /// Every style key: a section's, then `space_after`, then a container's own,
-/// then the motion keys.
 /// then the motion keys, then a leaf's look keys.
 pub const STYLE_KEYS: [&str; 27] = [
     "surface",
