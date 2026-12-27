@@ -1,14 +1,18 @@
 #!/usr/bin/env bash
 # One life of one invented business, on fresh containers: no server, no real name.
 #   deploy/rehearsal OLD_PROGRAM NEW_PROGRAM [OLD_TAG]
-# Needs docker, gpg, and an image (REHEARSAL_IMAGE) with systemd, curl, python3, git and gpg.
+# Needs docker and gpg. The image is built from deploy/rehearsal.Dockerfile the first time.
 # REHEARSAL_SCREEN=/path/out.png also signs the owner in on a screen (node with playwright, port 443).
 # Prints each step and ends with two lists: what came back by itself, and what a person did by hand.
 set -uo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
 root=$(dirname "$here")
 old=$1 new=$2 tag=${3:-v0.18.35}
-image=${REHEARSAL_IMAGE:-karb-host-gpg}
+image=${REHEARSAL_IMAGE:-karb-host-rehearsal}
+if ! docker image inspect "$image" >/dev/null 2>&1; then
+	# host network and the caller's proxy settings, for the package downloads only
+	docker build -q --network host --build-arg http_proxy --build-arg https_proxy -t "$image" - <"$here/rehearsal.Dockerfile" || exit 2
+fi
 T=$(mktemp -d)
 trap '[[ -n ${REHEARSAL_KEEP:-} ]] || docker rm -f life-a life-b >/dev/null 2>&1; rm -rf "$T"' EXIT
 git -C "$root" archive "$tag" packs | tar -x -C "$T" || exit 2
