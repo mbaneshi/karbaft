@@ -33,7 +33,7 @@
     "crates/modules/channels/src/guard.rs": 3,
     "crates/modules/channels/src/reply.rs": 1,
     "crates/modules/channels/src/send.rs": 5,
-    "crates/modules/channels/src/views.rs": 7,
+    "crates/modules/channels/src/views.rs": 5,
     "crates/modules/charges/src/ledger.rs": 13,
     "crates/modules/charges/src/lib.rs": 1,
     "crates/modules/charges/src/records.rs": 8,
