@@ -633,7 +633,7 @@ async fn a_pack_applied_after_a_restore_brings_back_nothing_the_owner_deleted() 
     }
     delete(&a, "service", "appointments_service", &cut).await;
     let out = tempfile::tempdir().unwrap();
-    home::export(&a, out.path(), false).await.unwrap();
+    later_export(&a, out.path()).await;
     let (b, _bd) = site().await;
     apply(&b, out.path(), false).await;
 
@@ -682,7 +682,12 @@ async fn a_rebuilt_salon_takes_no_booking_until_staff_and_hours_are_entered() {
     assert!(said.contains("working hours"), "{said}");
     assert!(said.contains("an owner account"), "{said}");
 
-    let cut = seeded(&b, "cut").await;
+    let cut = sqlx::query_scalar::<_, String>(
+        "SELECT id FROM appointments_service WHERE json_extract(data, '$.name') = 'کوتاهی مو'",
+    )
+    .fetch_one(&b.pool)
+    .await
+    .unwrap();
     let mut ctx = Ctx::system(karb_core::auth::Actor::system());
     ctx.actor.perms = vec!["*:*".into()];
     let slots = async |input: Value| {
@@ -705,7 +710,10 @@ async fn a_rebuilt_salon_takes_no_booking_until_staff_and_hours_are_entered() {
             .unwrap()
             .to_owned()
     };
-    let location = seeded(&b, "main").await;
+    let location = sqlx::query_scalar::<_, String>("SELECT id FROM appointments_location")
+        .fetch_one(&b.pool)
+        .await
+        .unwrap();
     let who = create(
         "provider",
         json!({"name": "همکار آزمایشی", "title": "مو", "location": location}),
@@ -728,7 +736,7 @@ async fn a_rebuilt_salon_takes_no_booking_until_staff_and_hours_are_entered() {
 async fn a_home_in_another_currency_is_refused_and_nothing_is_written() {
     let (a, _ad) = packed("professional").await;
     let out = tempfile::tempdir().unwrap();
-    home::export(&a, out.path(), false).await.unwrap();
+    later_export(&a, out.path()).await;
     put(out.path(), "currency.json", &json!({"code": "EUR"}));
     let (b, _bd) = site().await;
     let events = count(&b, "SELECT COUNT(*) FROM event_log").await;
@@ -776,5 +784,60 @@ async fn a_picture_the_site_does_not_have_is_named() {
             "{:?}",
             report.to_enter
         );
+    }
+}
+
+/// An export as the release that writes the two new files makes it.
+async fn later_export(state: &AppState, dir: &Path) {
+    home::export_writing(state, dir, false, true).await.unwrap();
+    assert!(dir.join("currency.json").is_file());
+}
+
+/// The trap a step back sets: the older program writes the same folder again,
+/// lists only what it wrote and leaves alone what it does not know. The home
+/// must still rebuild a site. Red once the two files are written: turn
+/// `home::WRITES_CURRENCY_AND_LEDGER` on only when no release a site may go
+/// back to is older than the one that reads them.
+#[tokio::test]
+async fn a_home_written_again_after_a_step_back_still_rebuilds() {
+    let (a, _ad) = packed("professional").await;
+    let out = tempfile::tempdir().unwrap();
+    home::export(&a, out.path(), false).await.unwrap();
+    // What the older program leaves: its own list, which has neither file,
+    // and whatever else was in the folder.
+    let older = tempfile::tempdir().unwrap();
+    home::export_writing(&a, older.path(), false, false)
+        .await
+        .unwrap();
+    std::fs::copy(
+        older.path().join("MANIFEST.json"),
+        out.path().join("MANIFEST.json"),
+    )
+    .unwrap();
+    let (b, _bd) = site().await;
+    let report = home_apply::apply(&b, out.path(), false, false)
+        .await
+        .unwrap();
+    let said = report.to_enter.join("\n");
+    assert!(said.contains("check the currency"), "{said}");
+    assert!(said.contains("may come back"), "{said}");
+}
+
+/// What a later release writes is read, and its own export takes it away
+/// again while this release writes neither.
+#[tokio::test]
+async fn the_later_files_are_read_and_not_written() {
+    let (a, _ad) = packed("professional").await;
+    let out = tempfile::tempdir().unwrap();
+    later_export(&a, out.path()).await;
+    let (b, _bd) = site().await;
+    let report = home_apply::apply(&b, out.path(), false, false)
+        .await
+        .unwrap();
+    let said = report.to_enter.join("\n");
+    assert!(!said.contains("check the currency"), "{said}");
+    home::export(&a, out.path(), false).await.unwrap();
+    for file in ["currency.json", "pack_ledger.json"] {
+        assert!(!out.path().join(file).exists(), "{file}");
     }
 }

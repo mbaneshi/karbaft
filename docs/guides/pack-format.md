@@ -320,8 +320,12 @@ the site does not have.
 - **What is left to enter is printed** (`to enter:` lines): an owner account,
   staff with their services and working hours (nothing can be booked without
   them), payment details, where alerts go, and missing pictures.
-- **Currency.** The home says which money its amounts are in; a site with
-  another one refuses it.
+- **First read, later written.** `currency.json` (the money the amounts are
+  in; a site with another one refuses the home) and `pack_ledger.json` (which
+  rows a pack has made) are read by this release and written by none yet, so
+  that a home still rebuilds a site after a step back. Until then the list to
+  enter says to check the currency, and a pack applied after a restore may
+  bring back a deleted sample.
 - **All or nothing.** The apply is first rehearsed on a temporary copy of the
   database in the site's data folder. If anything is refused there, nothing is
   written. A dry run prints what the rehearsal did.

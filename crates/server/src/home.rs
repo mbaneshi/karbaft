@@ -23,6 +23,12 @@
 //! **The currency** is fixed when a site is made, so a restore into a site
 //! with another one is refused.
 //!
+//! **First read, later written** (FD-72): `currency.json` and
+//! `pack_ledger.json` are read by this release and written only once
+//! [`WRITES_CURRENCY_AND_LEDGER`] is true. A site that goes back to the
+//! release before has its home written again by that program, which would
+//! leave the two files behind, unlisted, and the home would be refused.
+//!
 //! **The pack ledger** goes with the home so that a pack applied again after
 //! a restore does not bring back what the owner deleted. It holds pack ids,
 //! seed keys, types and row ids, and no row's content.
@@ -132,6 +138,9 @@ pub(crate) const PACK_LEDGER: &str = "pack_ledger.json";
 /// The name a restore's own rows carry in the pack ledger: they are the
 /// export's rows again, so they are not written back into it.
 pub(crate) const HOME_LEDGER: &str = "home";
+/// Whether an export writes `currency.json` and `pack_ledger.json`. Turn on
+/// only when every release a site may go back to reads them.
+pub const WRITES_CURRENCY_AND_LEDGER: bool = false;
 const HEAD: &str = "HEAD.json";
 pub(crate) const MANIFEST: &str = "MANIFEST.json";
 /// Present while a first export is being written.
@@ -223,12 +232,15 @@ fn sha256_hex(bytes: &[u8]) -> String {
 
 /// The whole tree, path to bytes, without [`HEAD`] and [`MANIFEST`]. Paths use `/`.
 pub async fn tree(state: &AppState) -> anyhow::Result<BTreeMap<String, Vec<u8>>> {
-    Ok(snapshot(state).await?.1)
+    Ok(snapshot(state, WRITES_CURRENCY_AND_LEDGER).await?.1)
 }
 
 /// `HEAD.json` and the tree, read in one transaction: one state of the
 /// site, even while it serves.
-async fn snapshot(state: &AppState) -> anyhow::Result<(Vec<u8>, BTreeMap<String, Vec<u8>>)> {
+async fn snapshot(
+    state: &AppState,
+    later: bool,
+) -> anyhow::Result<(Vec<u8>, BTreeMap<String, Vec<u8>>)> {
     let mut tx = state.read_pool.begin().await?;
     let head: Option<(i64, String)> =
         sqlx::query_as("SELECT seq, hash FROM event_log ORDER BY seq DESC LIMIT 1")
@@ -254,27 +266,29 @@ async fn snapshot(state: &AppState) -> anyhow::Result<(Vec<u8>, BTreeMap<String,
 
     let exported_rows = records(state, &mut tx, &mut files).await?;
 
-    let currency = karb_core::settings::currency_in(&mut tx).await?;
-    files.insert(
-        CURRENCY.to_owned(),
-        file_bytes(json!({"code": currency.code()}))?,
-    );
+    if later {
+        let currency = karb_core::settings::currency_in(&mut tx).await?;
+        files.insert(
+            CURRENCY.to_owned(),
+            file_bytes(json!({"code": currency.code()}))?,
+        );
 
-    let ledger: Vec<(String, String, String, String)> = sqlx::query_as(
-        "SELECT pack_id, key, entity_type, entity_id FROM pack_seed
+        let ledger: Vec<(String, String, String, String)> = sqlx::query_as(
+            "SELECT pack_id, key, entity_type, entity_id FROM pack_seed
          WHERE pack_id <> ? ORDER BY pack_id, key",
-    )
-    .bind(HOME_LEDGER)
-    .fetch_all(&mut *tx)
-    .await?;
-    if !ledger.is_empty() {
-        let entries: Vec<Value> = ledger
+        )
+        .bind(HOME_LEDGER)
+        .fetch_all(&mut *tx)
+        .await?;
+        if !ledger.is_empty() {
+            let entries: Vec<Value> = ledger
             .into_iter()
             .map(
                 |(pack, key, type_, id)| json!({"pack": pack, "key": key, "type": type_, "id": id}),
             )
             .collect();
-        files.insert(PACK_LEDGER.to_owned(), file_bytes(Value::Array(entries))?);
+            files.insert(PACK_LEDGER.to_owned(), file_bytes(Value::Array(entries))?);
+        }
     }
 
     let groups: Vec<(String, String)> =
@@ -591,7 +605,19 @@ fn prune_empty(dir: &Path) -> anyhow::Result<()> {
 /// path order. `dry_run`: say it, write nothing. An empty answer means the
 /// directory already matched, and then nothing at all is written.
 pub async fn export(state: &AppState, dir: &Path, dry_run: bool) -> anyhow::Result<Vec<Change>> {
-    let (head, files) = snapshot(state).await?;
+    export_writing(state, dir, dry_run, WRITES_CURRENCY_AND_LEDGER).await
+}
+
+/// [`export`], saying whether the two files a later release writes are
+/// written, so that reading them is tested before anything writes them.
+#[doc(hidden)]
+pub async fn export_writing(
+    state: &AppState,
+    dir: &Path,
+    dry_run: bool,
+    later: bool,
+) -> anyhow::Result<Vec<Change>> {
+    let (head, files) = snapshot(state, later).await?;
     match std::fs::symlink_metadata(dir) {
         Ok(m) if m.file_type().is_symlink() => {
             anyhow::bail!("the export directory is a symbolic link")
