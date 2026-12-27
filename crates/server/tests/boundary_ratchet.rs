@@ -13,7 +13,7 @@
 //!   (`"appointments_…"`, `"shop_shop_…"`, `"crm_crm_…"`) handed to SQL the server runs itself
 //! - L2  a module crate depending on another module crate (`Cargo.toml`)
 //! - L3  `sqlx::` in module source (`crates/modules/*/src`)
-//! - L4  a module id as a string literal in server source
+//! - L4  a module id as a string literal in server source, outside test code
 //! - L5  a write (`INSERT INTO`, `UPDATE x`, `DELETE FROM`) in server source,
 //!   outside the named bookkeeping files and outside test code
 //! - L6  `pool.begin()` in any crate's source outside test code: a deferred
@@ -203,12 +203,16 @@ fn l3() -> Found {
     found
 }
 
-/// L4: a module id between double quotes, in server source.
+/// L4: a module id between double quotes, in server source, outside test
+/// code (as L5 and L6: a test names a module to set up its site).
 fn l4() -> Found {
     let quoted: Vec<String> = module_ids().iter().map(|id| format!("\"{id}\"")).collect();
     let mut found = Found::new();
     for file in server_files() {
         for (i, line) in lines_of(&file).iter().enumerate() {
+            if line.trim().starts_with("#[cfg(test)]") {
+                break;
+            }
             if quoted.iter().any(|q| line.contains(q.as_str())) {
                 add(&mut found, rel(&file), i + 1);
             }
