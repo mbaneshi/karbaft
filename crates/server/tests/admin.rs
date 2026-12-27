@@ -178,17 +178,42 @@ async fn get_with(app: &Router, uri: &str, accept: Option<&str>) -> Response<Bod
         .unwrap()
 }
 
+/// The biggest script the page links: a file of a real size, whatever the build.
+async fn biggest_script(app: &Router) -> String {
+    let html = text(get(app, "/admin/").await).await;
+    let mut best = (0, String::new());
+    for part in html.split('"') {
+        if part.starts_with("/admin/_app/immutable/") && part.ends_with(".js") {
+            let n = get_with(app, part, None)
+                .await
+                .into_body()
+                .collect()
+                .await
+                .unwrap()
+                .to_bytes()
+                .len();
+            if n > best.0 {
+                best = (n, part.to_owned());
+            }
+        }
+    }
+    assert!(
+        best.0 > 5_000,
+        "the page links no script of a real size: {best:?}"
+    );
+    best.1
+}
+
 #[tokio::test]
 async fn a_script_is_sent_in_the_best_encoding_the_client_takes() {
     let (app, _d) = setup().await;
-    let uri = first_script(&app).await;
+    let uri = biggest_script(&app).await;
     let plain = get_with(&app, &uri, None).await;
     assert_eq!(plain.status(), StatusCode::OK);
     assert!(plain.headers().get(header::CONTENT_ENCODING).is_none());
     assert_eq!(plain.headers()[header::VARY], "Accept-Encoding");
     let plain_tag = plain.headers()[header::ETAG].clone();
     let plain_body = plain.into_body().collect().await.unwrap().to_bytes();
-    let mut seen = vec![];
     for (accept, coding) in [
         ("br, gzip", "br"),
         ("gzip", "gzip"),
@@ -222,9 +247,7 @@ async fn a_script_is_sent_in_the_best_encoding_the_client_takes() {
         if coding == "gzip" {
             assert_eq!(&body[..2], &[0x1f, 0x8b], "a gzip stream");
         }
-        seen.push(coding);
     }
-    assert_eq!(seen.len(), 5);
     // A client that takes nothing it can use gets the plain file.
     for accept in ["identity", "br;q=0, gzip;q=0", "deflate"] {
         let res = get_with(&app, &uri, Some(accept)).await;
@@ -237,6 +260,30 @@ async fn a_script_is_sent_in_the_best_encoding_the_client_takes() {
             plain_body,
             "{accept}"
         );
+    }
+}
+
+/// A file whose compressed copy would be larger than the file is sent as it is (the start
+/// script of the build is a stub of a few dozen bytes: its Brotli copy is bigger).
+#[tokio::test]
+async fn a_file_that_does_not_shrink_is_sent_plain() {
+    let (app, _d) = setup().await;
+    let uri = first_script(&app).await;
+    let plain = get_with(&app, &uri, None)
+        .await
+        .into_body()
+        .collect()
+        .await
+        .unwrap()
+        .to_bytes();
+    let res = get_with(&app, &uri, Some("br, gzip")).await;
+    let encoded = res.headers().get(header::CONTENT_ENCODING).is_some();
+    let body = res.into_body().collect().await.unwrap().to_bytes();
+    if plain.len() < 200 {
+        assert!(!encoded, "a {} byte file was sent encoded", plain.len());
+        assert_eq!(body, plain);
+    } else {
+        assert!(body.len() < plain.len());
     }
 }
 
@@ -254,7 +301,7 @@ async fn the_page_and_the_stored_copies_are_never_sent_compressed_or_by_name() {
         assert!(body.contains("<html"), "{uri}");
     }
     // The compressed copies are stored beside the files; they are not files of the site.
-    let uri = first_script(&app).await;
+    let uri = biggest_script(&app).await;
     for stored in [format!("{uri}.br"), format!("{uri}.gz")] {
         assert_eq!(
             get_with(&app, &stored, Some("br")).await.status(),
@@ -270,7 +317,7 @@ async fn the_page_and_the_stored_copies_are_never_sent_compressed_or_by_name() {
 #[tokio::test]
 async fn an_unchanged_copy_is_not_sent_again() {
     let (app, _d) = setup().await;
-    let uri = first_script(&app).await;
+    let uri = biggest_script(&app).await;
     let first = get_with(&app, &uri, Some("br")).await;
     let tag = first.headers()[header::ETAG].clone();
     let again = app

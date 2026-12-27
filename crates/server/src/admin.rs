@@ -53,21 +53,25 @@ fn wants(asked: &HeaderMap, coding: &str) -> Option<f32> {
 /// NOT anything that is not a text file of the build; the API is not here at all. Compressing an
 /// answer that holds a secret next to something a visitor can influence is a known attack
 /// (BREACH), so those need their own decision first.
-fn encoding_for(name: &str, asked: &HeaderMap) -> Option<(&'static str, EmbeddedFile)> {
+fn encoding_for(
+    name: &str,
+    asked: &HeaderMap,
+    plain_len: usize,
+) -> Option<(&'static str, EmbeddedFile)> {
     if name.ends_with(".html") || name.is_empty() {
         return None;
     }
-    // The one the client wants most; Brotli, listed first, wins a tie.
-    let mut best: Option<(f32, &str, &str)> = None;
-    for (coding, ext) in ENCODINGS {
-        if let Some(q) = wants(asked, coding)
-            && best.is_none_or(|(b, _, _)| q > b)
-        {
-            best = Some((q, coding, ext));
-        }
-    }
-    let (_, coding, ext) = best?;
-    Dashboard::get(&format!("{name}.{ext}")).map(|f| (coding, f))
+    // What the client takes, the one it wants most first; Brotli, listed first, wins a tie.
+    let mut wanted: Vec<(f32, &str, &str)> = ENCODINGS
+        .iter()
+        .filter_map(|(coding, ext)| wants(asked, coding).map(|q| (q, *coding, *ext)))
+        .collect();
+    wanted.sort_by(|a, b| b.0.total_cmp(&a.0));
+    // A copy that is not smaller than the file (a tiny script) is not worth sending.
+    wanted.into_iter().find_map(|(_, coding, ext)| {
+        let copy = Dashboard::get(&format!("{name}.{ext}"))?;
+        (copy.data.len() < plain_len).then_some((coding, copy))
+    })
 }
 
 pub fn admin_router() -> Router<AppState> {
@@ -217,7 +221,7 @@ fn respond(name: &str, file: EmbeddedFile, asked: &HeaderMap) -> Response {
     // none gets the plain file. Where something in front already compresses (Caddy) it sees
     // `Content-Encoding` and leaves the body as it is.
     let has_copies = !name.ends_with(".html") && Dashboard::get(&format!("{name}.br")).is_some();
-    match encoding_for(name, asked) {
+    match encoding_for(name, asked, file.data.len()) {
         Some((coding, copy)) => {
             let mut res = respond_as(name, copy, asked, "");
             res.headers_mut()
