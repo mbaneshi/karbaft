@@ -15,7 +15,8 @@ const ASKED_MORE_THAN_ONCE: Record<string, string> = {
 };
 
 for (const path of ['/', '/modules', '/settings/site']) {
-	test(`the first screen of ${path} asks the API for no address twice`, async ({ page }) => {
+	test(`the first screen of ${path} asks the API for no address twice`, async ({ page, external }) => {
+		void external;
 		const asked = new Map<string, number>();
 		page.on('request', (r) => {
 			const url = new URL(r.url());
