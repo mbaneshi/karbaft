@@ -187,12 +187,11 @@ def main():
         bad = [x for x in lines if x.startswith("FAIL ")]
         if code == 0 and bad:
             return "failed", " / ".join(bad)[:300]
-        if code == 0 and any(x.startswith("SKIP ") for x in lines):
-            return "not run", " / ".join(x for x in lines if x.startswith("SKIP "))[:300]
         passed_line = any(re.match(r"== \d+ passed", x) for x in lines)
         if code != 0 and not passed_line:
             return "not run", f"it stopped early (exit {code}); see {log}"
-        return judge(code, passed_line, [], set())
+        # its deeper step runs on the salon: a step the salon has nothing for is not a gap
+        return judge(code, passed_line, [x for x in lines if x.startswith("SKIP ")], kinds.get("salon", set()))
 
     began = time.time()
     try:
