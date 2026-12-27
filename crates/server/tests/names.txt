@@ -4,6 +4,10 @@
 # A new name: add its line by hand. A line that is gone or changed fails the
 # test: a stored name (event log, roles, pack seeds, waiting proposals, page
 # content) must keep resolving. Do not rename here; ADR 0022 says how.
+#
+# These are today's SHORT names, kept as a tripwire only. Listing a name here is
+# not approval of it: module-qualified names (ADR 0022) are not settled, and when
+# they land each old name stays here as the alias it becomes.
 command alias.create alias:write ask
 command alias.delete alias:write ask
 command alias.update alias:write ask
