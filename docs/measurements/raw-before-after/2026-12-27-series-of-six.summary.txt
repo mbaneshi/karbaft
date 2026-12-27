@@ -1,0 +1,26 @@
+metric                                            before (min..max)             after (min..max)   change    sees  verdict
+home, median ms                                   3.98 (3.64..4.13)            4.06 (3.93..4.35)    +2.0%   12.5%  unchanged
+home, p95 ms                                      4.42 (3.83..4.72)            4.50 (4.22..4.88)    +2.0%   20.1%  unchanged
+blog post at 200 posts, median ms                 4.26 (3.81..4.49)            1.95 (1.89..2.09)   -54.3%   15.9%  better
+blog post at 200 posts, p95 ms                    4.74 (4.23..5.02)            2.16 (2.10..2.37)   -54.5%   16.7%  better
+blog post at 10 posts, median ms                  1.97 (1.88..2.13)            2.03 (1.91..2.15)    +2.7%   12.4%  unchanged
+blog post at 10 posts, p95 ms                     2.18 (2.07..2.58)            2.27 (2.17..2.50)    +4.0%   23.3%  unchanged
+owner first screen, median ms               329.89 (315.70..344.67)      331.75 (318.86..375.86)    +0.6%   17.3%  unchanged
+owner first screen, p95 ms                  359.84 (337.55..400.74)      374.15 (337.52..429.19)    +4.0%   25.5%  unchanged
+owner first content, median ms              242.00 (232.00..252.00)      234.00 (228.00..270.00)    -3.3%   17.4%  unchanged
+owner first content, p95 ms                 270.20 (244.20..284.40)      268.00 (240.20..316.20)    -0.8%   28.1%  unchanged
+applying the pack, s                              1.66 (1.60..1.75)            1.69 (1.67..1.78)    +1.5%    9.1%  unchanged
+first screen KB on the wire              3212.03 (3212.03..3212.03)   3278.10 (3278.10..3278.10)    +2.1%    5.0%  unchanged
+first screen KB unpacked                 3179.89 (3179.89..3179.89)   3245.65 (3245.65..3245.65)    +2.1%    5.0%  unchanged
+first screen requests                       119.00 (119.00..119.00)      120.00 (120.00..120.00)    +0.8%    5.0%  unchanged
+home page KB as sent                           54.06 (54.06..54.06)         55.32 (55.32..55.32)    +2.3%    5.0%  unchanged
+blog post KB as sent                           39.22 (39.22..39.22)         40.48 (40.48..40.48)    +3.2%    5.0%  unchanged
+start-up, median ms                         182.93 (171.21..186.13)      179.21 (173.90..190.92)    -2.0%    9.3%  unchanged
+memory at rest, RSS MB                         61.27 (60.55..61.51)         61.42 (61.24..62.40)    +0.2%    5.0%  unchanged
+memory at rest, private dirty MB               23.07 (22.71..23.31)         23.30 (23.12..24.28)    +1.0%    5.0%  unchanged
+memory peak, public load, MB                   87.52 (87.12..87.95)         87.79 (86.86..89.06)    +0.3%    5.0%  unchanged
+memory peak, with owner sign-in, MB            95.78 (95.18..96.05)         96.14 (95.86..96.61)    +0.4%    5.0%  unchanged
+memory at the end, RSS MB                      73.14 (72.48..76.40)         73.68 (73.21..76.12)    +0.7%    5.4%  unchanged
+disk, after seeding (with WAL), MB                7.07 (4.92..9.11)            9.12 (9.11..9.13)   +28.9%   59.3%  unchanged  (middle over 5 % worse)
+disk, after the run, MB                           5.04 (5.03..5.04)            5.04 (5.03..5.04)    -0.0%    5.0%  unchanged
+program size MB                             100.23 (100.23..100.23)      102.04 (102.04..102.04)    +1.8%    5.0%  unchanged

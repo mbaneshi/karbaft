@@ -1,59 +1,71 @@
-# Before and after: visitor, owner, server per site (first pass)
+# Before and after: visitor, owner, server per site
 
-Sections 2 (visitor and owner) and 4 (server per site) of the plan. **Not yet
-checked by session 7: do not quote a number before that.**
+Sections 2 (visitor and owner) and 4 (server per site) of the plan.
 
 - Before: `v0.18.35` (`c5f0e856`). Today: `dev` `b812767b8`. **This is not the plan's "after"** (dev of 2 January 18:00).
-- Script: `scripts/measure-before-after.py`. Raw samples and both summaries: `raw-before-after/`.
+- Script: `scripts/measure-before-after.py`. Raw samples and the summary: `raw-before-after/2026-12-27-series-of-six.*`.
+- Counted as the plan says since 28 December (`d8c4509b`): one series, six runs a side, order ABBAABBAABBA, the middle of all six. All 12 count.
 - Machine: one container, 4 cores (server pinned to 2, clients to 2), 16 GB. Release, static musl, default features, both.
-- Site: 20 pages, 200 posts, 100 products, invented. Two series, each three runs a side, order ABBAAB.
-- "better" or "WORSE" only when the change is over 5 % and over the run-to-run spread.
+- Site: 20 pages, 200 posts, 100 products, invented. The blog post is also measured on a site with 10 posts.
+- Quiet machine: each run started with a one-minute load under 0.3 (all 12 did).
+- "better" or "WORSE" only when the change is over 5 % and over the run-to-run spread. **Smallest change seen** is the larger of those two: a smaller change could not have been called.
 
-Middle run of three, series 1 / series 2:
-
-| | before | today | verdict (both series) |
-|---|---|---|---|
-| home page, median ms | 4.35 / 4.48 | 4.58 / 4.44 | unchanged |
-| home page, p95 ms | 4.91 / 5.18 | 5.08 / 5.03 | unchanged |
-| blog post, median ms | 4.42 / 4.99 | 2.06 / 2.08 | better |
-| blog post, p95 ms | 5.09 / 6.15 | 2.33 / 2.48 | better |
-| owner first screen, median ms | 337 / 380 | 355 / 357 | unchanged |
-| owner first screen, p95 ms | 374 / 420 | 396 / 401 | unchanged |
-| first screen, KB transferred | 3212 | 3278 | unchanged (+2.1 %) |
-| first screen, requests | 119 | 120 | unchanged |
-| home / blog post, KB gzip | 54.1 / 39.2 | 55.3 / 40.5 | unchanged (+2.3 %, +3.2 %) |
-| start-up, median ms | 190 / 195 | 191 / 188 | unchanged |
-| memory at rest, RSS MB | 65.1 / 64.5 | 63.8 / 64.1 | unchanged |
-| memory at rest, private dirty MB | 23.3 / 22.7 | 23.3 / 23.5 | unchanged |
-| memory peak, 3000 public requests, 32 at once | 90.4 / 91.2 | 90.7 / 90.1 | unchanged |
-| memory peak including an owner sign-in | 99.5 / 99.4 | 98.8 / 98.7 | unchanged |
-| disk, site after a run, MB | 5.03 | 5.03 | unchanged |
-| program size, MB | 100.23 | 102.04 | unchanged (+1.8 %) |
+| | before | today | change | smallest change seen | verdict |
+|---|---|---|---|---|---|
+| home page, median ms | 3.98 | 4.06 | +2.0 % | 12.5 % | unchanged |
+| home page, p95 ms | 4.42 | 4.50 | +2.0 % | 20.1 % | unchanged |
+| blog post **at 200 posts**, median ms | 4.26 | 1.95 | -54.3 % | 15.9 % | better |
+| blog post **at 200 posts**, p95 ms | 4.74 | 2.16 | -54.5 % | 16.7 % | better |
+| blog post at 10 posts, median ms | 1.97 | 2.03 | +2.7 % | 12.4 % | unchanged |
+| blog post at 10 posts, p95 ms | 2.18 | 2.27 | +4.0 % | 23.3 % | unchanged |
+| owner first screen, median ms | 330 | 332 | +0.6 % | 17.3 % | unchanged |
+| owner first screen, p95 ms | 360 | 374 | +4.0 % | 25.5 % | unchanged |
+| owner first screen, time to first content, median ms | 242 | 234 | -3.3 % | 17.4 % | unchanged |
+| owner first screen, time to first content, p95 ms | 270 | 268 | -0.8 % | 28.1 % | unchanged |
+| first screen, KB transferred | 3212 | 3278 | +2.1 % | 5 % | unchanged |
+| first screen, requests | 119 | 120 | +0.8 % | 5 % | unchanged |
+| home page, KB as sent (not compressed) | 54.06 | 55.32 | +2.3 % | 5 % | unchanged |
+| blog post, KB as sent (not compressed) | 39.22 | 40.48 | +3.2 % | 5 % | unchanged |
+| applying the pack, s | 1.66 | 1.69 | +1.5 % | 9.1 % | unchanged |
+| start-up, median ms | 183 | 179 | -2.0 % | 9.3 % | unchanged |
+| memory at rest, RSS MB | 61.3 | 61.4 | +0.2 % | 5 % | unchanged |
+| memory at rest, private dirty MB | 23.1 | 23.3 | +1.0 % | 5 % | unchanged |
+| memory peak, 3000 public requests, 32 at once, MB | 87.5 | 87.8 | +0.3 % | 5 % | unchanged |
+| memory peak including an owner sign-in, MB | 95.8 | 96.1 | +0.4 % | 5 % | unchanged |
+| disk, site after a run, MB | 5.04 | 5.04 | 0.0 % | 5 % | unchanged |
+| program size, MB | 100.23 | 102.04 | +1.8 % | 5 % | unchanged |
 
 ## What got worse
 
 No line passes the rule for "WORSE". These moved the wrong way below it: program
-size +1.8 MB, first dashboard screen +66 KB and one more request, home page
-+1.3 KB and blog post +1.3 KB compressed. Series 1 alone had the home median
-+5.2 % and the owner's first screen +5.4 %; series 2 had -0.8 % and -6.1 %, so
-both are noise here. Under the plan's "no middle value more than 5 % worse",
-series 2 passes and series 1 does not for those two lines.
+size +1.8 MB, first dashboard screen +66 KB and one more request, home page and
+blog post +1.3 KB each, sent uncompressed.
+
+One middle value is more than 5 % up: the data folder right after applying the
+pack (7.07 to 9.12 MB). It depends on when the write-ahead file is folded in
+(4.9 to 9.1 MB on the old version from run to run); after a run both are 5.04 MB.
 
 ## What got better
 
-Only the blog post, a little over twice as fast. `c49d44c3` (read one post
-without reading every post) is the likely reason; this was not isolated.
+The blog post **at 200 posts**: a little over twice as fast. At 10 posts it is
+unchanged, so the gain is that the time no longer grows with the number of
+posts. `c49d44c3` (read one post without reading every post) is the likely
+reason; this was not isolated.
 
 ## Read with care
 
 - Times are loopback, one request at a time, no TLS, proxy or network. A few ms
   say nothing about what a visitor on a phone feels.
 - The owner's screen is desktop Chromium, empty cache, signed in already. The
-  time is to the last finished request. The dashboard's files travel
-  uncompressed from the program itself on both versions; a proxy may compress.
-- "Disk, after seeding" varies with the write-ahead file (5 to 9 MB); the
-  after-run figure is the comparable one.
+  time is to the last finished request. Pages and the dashboard's files leave
+  the program uncompressed on both versions; a proxy may compress.
 - One container, so the numbers compare the two versions, not production.
+
+## An earlier pass, not counted
+
+Two series of three runs a side were made before the counting rule was fixed
+(`raw-before-after/2026-12-27-series1.*`, `-series2.*`). Their public-page sizes
+were labelled "compressed"; they are not.
 
 ## Not measured
 
@@ -63,4 +75,8 @@ build a site, sections 1, 3, 5 and 6, latency under load, long running, the
 
 ## Handover
 
-For session 13: nothing got worse beyond the plan rule; raw runs are not yet read by session 7, so no number is quoted before that.
+For session 13: at `b812767b8` nothing got worse beyond the plan rule; only the
+blog post at 200 posts got faster. Session 7 has recalculated the earlier pass;
+it has not read this series yet.
+
+    NODE_PATH=$(npm root -g) python3 scripts/measure-before-after.py --before v0.18.35 --after <dev of 2 January 18:00> --work <empty directory>
