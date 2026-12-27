@@ -1,6 +1,6 @@
 # Now
 
-**Updated: 2026-12-28 03:22 Tehran** by session 5, the supervisor. State of the hour: `.claude/skills/takeover/supervisor brief`.
+**Updated: 2026-12-28 03:23 Tehran** by session 5, the supervisor. State of the hour: `.claude/skills/takeover/supervisor brief`.
 The role and its limits: `docs/operations/SUPERVISOR_MANDATE.md`. The script and the mandate are in `dev` since #1390;
 FD-64 to FD-69 are in `dev` since carrier 1 (#1391).
 
@@ -66,7 +66,7 @@ founder's approval.
 | 3 | six guards that let debt only fall are written, each shown red; now the same counts for three trees; then the two-crate trial as an experiment | `refactor/page-builder-ties` `7d2d6c4c0` (the next bundle takes `547a76225`) |
 | 4 | a merge may rest on results made on other machines: built, 26 planted lies refused, switch off; now the time from the last change to a releasable artifact (28th, 20:00) | `ci/verdict-gate` `bd78c6063`; `docs/ci-merge-machine-time` `7f1005abc`; `ci/dependabot-on-demand` `61dda9409` ready |
 | 5 | supervisor; second test of kernel changes | `supervisor` |
-| 6 | booking brings its own words (30th, evening). Counted: 4 of its last 20 changes stayed inside the module, 6 would with every tie gone | `refactor/booking-own-words`; `demo/appointments-independence` `5a84b23d6`; hook C `c2f25ba30` is held for F |
+| 6 | booking brings its own words: pushed, green by its own run, second run with 13, the founder is asked before `dev`; next, reading only: what keeps the last 27 lines in the server. Counted: 4 of its last 20 changes stayed inside the module, 6 would with every tie gone | `refactor/booking-own-words` `b5060c77f`; `demo/appointments-independence` `59be114da`; hook C `c2f25ba30` is held for F |
 | 7 | independent reviewer: counted the debt alone; now tries to break the merge gate (28th, 20:00) | |
 | `modular` | what a change costs: a new module and a rule, two agents per side; one trial run done, no difference visible yet (30th, 18:00) | `claude/change-cost` `ff8579f74` |
 | `mcp` | planted mistakes: what does a test catch; ten of them lose a customer's data in an update; and a feature sold for a year that runs 364 days (30th, 18:00) | raw runs to 7 first; icons and markers parked |
