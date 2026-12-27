@@ -43,17 +43,132 @@ def has(pack_json):
     return kinds
 
 
-def judge(exit_code, ran, skipped, kinds):
-    """One part's result. `ran` is false when it gave no report; `skipped` its skipped steps."""
-    if exit_code is None or not ran:
-        return "not run", "it did not start, timed out or left no report"
-    if exit_code != 0:
-        return "failed", f"exit {exit_code}"
-    words = {"booking": "book", "form": "form", "order": "order"}
-    missed = [s for s in skipped for kind in kinds if words[kind] in s.lower()]
-    if missed:
-        return "not run", "skipped what this pack has: " + " / ".join(missed)[:300]
+# ---- reading a part's lines ----------------------------------------------------
+# A part passes only when every step that must be there says PASS. A line that is not known closes it, so a
+# part that changes its words closes the lock until its words are learnt here or in release-steps.txt.
+
+# deploy/rehearsal: how many times each step must say PASS, and its lines that are not steps.
+REHEARSAL_STEPS = {1: 1, 2: 1, 3: 1, 4: 1, 5: 2, 6: 1, 7: 4, 8: 3}
+REHEARSAL_ANSWERS = (r"yes +appointment: .*", r"yes +enquiry: .*",
+                     r"(yes +order: .*|can't be tested here +order: the site has no shop)")
+REHEARSAL_KNOWN = (r"", r"== .*", r"  - .*", r"  \d+\. .*", r"[=+] (module|settings|record) .*", r"to enter: .*",
+                   r"ok: \d+ events, .*", r"PASS: .*", r"created owner .*", r"Created symlink .*", r"sha256:[0-9a-f]+",
+                   r"karb-job-runner: job [0-9a-f]+: \S+ ready", r"\x1b\[2m\S+\x1b\[0m \x1b\[32m INFO\x1b\[0m .*", r"SKIP .*")
+
+
+def steps_file(path):
+    """release-steps.txt as {part: {kind: [name, ...]}}; kind "*" is every pack."""
+    out = {}
+    for line in Path(path).read_text(encoding="utf-8").splitlines():
+        if line and not line.startswith("#"):
+            part, kind, name = line.split(" ", 2)
+            out.setdefault(part, {}).setdefault(kind, []).append(name)
+    return out
+
+
+def step_name(line):
+    """A PASS line's name without what differs from run to run: numbers, paths, the pack."""
+    name = line[5:].split("  [")[0].strip()
+    name = re.sub(r"the pack \S+ with", "the pack PACK with", name)
+    name = re.sub(r"^old: the \S+ pack", "old: the PACK pack", name)
+    name = re.sub(r"the form on /\S+", "the form on /PAGE", name)
+    return re.sub(r"\d+", "N", name)
+
+
+def skip_is_nothing_to_try(line, kinds):
+    """The only skips that are not a gap: what this pack does not have."""
+    what = line[5:].split("  [")[0].strip()
+    if what.startswith("a module switched off"):
+        return True
+    if what.startswith("bookings"):
+        return "booking" not in kinds
+    if what.startswith(("orders", "a shop with orders")):
+        return "order" not in kinds
+    return False
+
+
+def closing(bad, unsure):
+    """The result from what failed and what is missing or unknown: either one closes."""
+    if bad:
+        return "failed", " / ".join(bad)[:400]
+    if unsure:
+        return "not run", " / ".join(unsure)[:400]
     return "passed", ""
+
+
+def read_pack(code, lines, required, kinds):
+    """One pack's log of upgrade-check or there-and-back. `required` is that part's {kind: names}."""
+    if code is None or not lines:
+        return "not run", "it did not start, timed out or left no log"
+    bad, unsure, seen, total, after_info = [], [], set(), None, False
+    for line in lines:
+        if line.startswith("FAIL ") or "Traceback" in line:
+            bad.append(line.split("  [")[0])
+        elif line.startswith("INFO LOST: "):  # FD-72 rule 4: "and lost nothing"
+            bad.append("lost going back: " + line.removeprefix("INFO LOST: "))
+        elif line.startswith("PASS "):
+            seen.add(step_name(line))
+        elif line.startswith("SKIP ") and not skip_is_nothing_to_try(line, kinds):
+            unsure.append("skipped: " + line[5:].split("  [")[0])
+        elif m := re.match(r"== (\d+) passed, (\d+) failed", line):
+            total = int(m.group(2))
+        elif not line.startswith(("SKIP ", "INFO ", "== ", "   skipped - ", "-- ")) and not after_info:
+            unsure.append("a line the lock does not know: " + line[:120])
+        # an INFO may go over several lines (a difference in a stylesheet); nothing else may
+        if line.startswith(("PASS ", "FAIL ", "SKIP ", "INFO ", "== ")):
+            after_info = line.startswith("INFO ")
+    if code != 0:
+        bad.append(f"exit {code}")
+    if total is None:
+        unsure.append("no closing count of passed and failed")
+    missing = [n for kind in ("*", *sorted(kinds)) for n in required.get(kind, []) if n not in seen]
+    if not required.get("*"):
+        unsure.append("the lock has no list of this part's steps")
+    if missing:
+        unsure.append(f"{len(missing)} step(s) did not say PASS: " + "; ".join(missing))
+    return closing(bad, unsure)
+
+
+def read_rehearsal(code, lines, kinds):
+    if code is None or not lines:
+        return "not run", "it did not start, timed out or left no log"
+    bad, unsure, passed, answers, lost_said, total = [], [], {}, [], False, False
+    for line in lines:
+        if "Traceback" in line or "NOT BACK" in line or line.startswith("FAIL"):
+            bad.append(line)
+        elif line.startswith("STEP "):
+            if m := re.match(r"STEP (\d+) PASS  ", line):
+                passed[int(m.group(1))] = passed.get(int(m.group(1)), 0) + 1
+            elif line == "STEP 7 LOST  nothing":
+                lost_said = True
+            elif re.match(r"STEP \d+ (FAIL|LOST)  ", line) or re.match(r"STEP 3 no ", line):
+                bad.append(line)
+                lost_said = lost_said or " LOST " in line
+            elif line.startswith("STEP 3 ") and any(re.fullmatch(p, line[7:]) for p in REHEARSAL_ANSWERS):
+                answers.append(line[7:])
+            else:
+                unsure.append("a step line the lock does not know: " + line[:120])
+        elif re.match(r"== \d+ passed, ", line):
+            total = True
+            if not re.match(r"== \d+ passed, 0 failed", line):
+                bad.append(line.split(";")[0])
+        elif not any(re.fullmatch(p, line) for p in REHEARSAL_KNOWN):
+            unsure.append("a line the lock does not know: " + line[:120])
+        if line.startswith("SKIP ") and not skip_is_nothing_to_try(line, kinds):
+            unsure.append("skipped: " + line[5:].split("  [")[0])
+    for n, times in REHEARSAL_STEPS.items():
+        if passed.get(n, 0) != times:
+            unsure.append(f"step {n} said PASS {passed.get(n, 0)} time(s), expected {times}")
+    for pattern in REHEARSAL_ANSWERS:
+        if not any(re.fullmatch(pattern, a) for a in answers):
+            unsure.append(f"step 3 gave no answer like: {pattern}")
+    if not lost_said:
+        unsure.append("step 7 did not say what was lost")
+    if not total:
+        unsure.append("the deeper tests of the way back did not report")
+    if code != 0:
+        (bad if bad else unsure).append(f"exit {code}")
+    return closing(bad, unsure)
 
 
 def run(cmd, log, cwd, timeout, env=None):
@@ -127,6 +242,9 @@ def main():
     packs = {p: {} for p in packs_of(commit, repo)}
     kinds = {p: has(git("show", f"{tag if p in old_packs else commit}:packs/{p}/pack.json", cwd=repo)) for p in packs}
 
+    listed = new / "scripts/release-steps.txt"
+    required = steps_file(listed) if listed.exists() else {}
+
     def upgrade(pack):
         script, part = new / "scripts/upgrade-all", work / "upgrade" / pack
         if not script.exists():
@@ -137,9 +255,9 @@ def main():
         code = run([sys.executable, str(script), f"--from={tag}", f"--pack={pack}", f"--work={part}",
                     f"--old={programs['old', 'default']}", f"--new={programs['new', 'default']}"],
                    logs / f"upgrade-{pack}.log", new, 1800)
-        report = part / "logs" / f"{pack}.json"
-        data = json.loads(report.read_text()) if report.exists() else None
-        return judge(code, data is not None, (data or {}).get("skipped", []), kinds[pack])
+        log = part / "logs" / f"{pack}.log"
+        lines = log.read_text(errors="replace").splitlines() if log.exists() else []
+        return read_pack(code, lines, required.get("upgrade", {}), kinds[pack])
 
     def there_and_back(pack):
         script, part = new / "scripts/there-and-back", work / "there" / pack
@@ -153,12 +271,8 @@ def main():
                     f"--old={programs['old', 'mcp']}", f"--new={programs['new', 'mcp']}"],
                    logs / f"there-{pack}.log", new, 1800)
         log = part / "there-and-back" / f"{pack}.log"
-        lines = log.read_text().splitlines() if log.exists() else []
-        result, why = judge(code, bool(lines), [x for x in lines if x.startswith("SKIP ")], kinds[pack])
-        lost = [x.removeprefix("INFO LOST: ") for x in lines if x.startswith("INFO LOST: ")]
-        if result == "passed" and lost:  # FD-72 rule 4: "and lost nothing"
-            return "failed", f"going back loses {len(lost)} thing(s): " + "; ".join(lost)[:300]
-        return result, why
+        lines = log.read_text(errors="replace").splitlines() if log.exists() else []
+        return read_pack(code, lines, required.get("there_and_back", {}), kinds[pack])
 
     def part(job):
         name, fn, pack = job
@@ -182,16 +296,7 @@ def main():
             return "not run", "this tree has no deploy/rehearsal"
         log = logs / "rehearsal.log"
         code = run(["bash", str(script), str(programs["old", "default"]), str(programs["new", "default"]), tag], log, new, 3600)
-        lines = log.read_text(errors="replace").splitlines()
-        # its exit status says less than its lines, so both are read
-        bad = [x for x in lines if x.startswith("FAIL ")]
-        if code == 0 and bad:
-            return "failed", " / ".join(bad)[:300]
-        passed_line = any(re.match(r"== \d+ passed", x) for x in lines)
-        if code != 0 and not passed_line:
-            return "not run", f"it stopped early (exit {code}); see {log}"
-        # its deeper step runs on the salon: a step the salon has nothing for is not a gap
-        return judge(code, passed_line, [x for x in lines if x.startswith("SKIP ")], kinds.get("salon", set()))
+        return read_rehearsal(code, log.read_text(errors="replace").splitlines(), kinds.get("salon", set()))
 
     began = time.time()
     try:

@@ -18,7 +18,7 @@ suite() {
 	(
 		cd "$w/repo"
 		mkdir -p scripts packs/a packs/b
-		cp "$from/promote" "$from/release-gate" "$from/release-check" scripts/
+		cp "$from/promote" "$from/release-gate" "$from/release-check" "$from/release-steps.txt" scripts/
 		echo '{}' >packs/a/pack.json
 		echo '{}' >packs/b/pack.json
 		git add . && git commit -qm one
@@ -70,16 +70,47 @@ PY
 			echo "  red: a green verdict was refused"
 			exit 1
 		}
-		# what release-check calls a part that gave no report, or skipped what the pack has
-		python3 - <<'PY' || exit 1
+		# how release-check reads what the parts print
+		python3 -B - <<'PY' || exit 1
 import runpy, sys
 m = runpy.run_path("scripts/release-check")
-j = m["judge"]
-wrong = [j(None, False, [], set()), j(0, False, [], set()), j(0, True, ["SKIP bookings (no page)"], {"booking"}),
-         j(1, True, [], set())]
-if any(r == "passed" for r, _ in wrong) or j(0, True, ["SKIP orders (no shop)"], {"form"})[0] != "passed":
-    print("  red: a part that did not run, or failed, counts as passed")
+rehearse, pack, kinds = m["read_rehearsal"], m["read_pack"], {"booking", "form"}
+
+def red(what):
+    print(f"  red: {what}")
     sys.exit(1)
+
+good = [f"STEP {n} PASS  x" for n, times in m["REHEARSAL_STEPS"].items() for _ in range(times)] + [
+    "STEP 3 yes                  appointment: taken", "STEP 3 can't be tested here order: the site has no shop",
+    "STEP 3 yes                  enquiry: sent", "STEP 7 LOST  nothing", "== 41 passed, 0 failed, 1 skipped; folder kept at /x"]
+if rehearse(0, good, kinds)[0] != "passed":
+    red(f"a whole rehearsal is refused: {rehearse(0, good, kinds)}")
+silent = [x for i, x in enumerate(good) if i != good.index("STEP 8 PASS  x")]
+for what, lines in {"STEP 8 FAIL": good + ["STEP 8 FAIL  the owner's page change is there"],
+                    "STEP 7 LOST": [x.replace("LOST  nothing", "LOST  booking: 1 made after the update") for x in good],
+                    "a silent step": silent,
+                    "a line it does not know": good + ["STEP 9 BROKEN  x"],
+                    "new words for a failure": good + ["the restore did not work"],
+                    "no word on what was lost": [x for x in good if "LOST" not in x],
+                    "the visitor's enquiry refused": good + ["STEP 3 no                   enquiry: not seen"],
+                    "a failed step of the deeper tests": good + ["FAIL the pages answer 200 again"]}.items():
+    if rehearse(0, lines, kinds)[0] == "passed":
+        red(f"the rehearsal passed with {what}")
+
+req = m["steps_file"]("scripts/release-steps.txt")
+for part in ("upgrade", "there_and_back"):
+    names = req[part]["*"] + req[part].get("booking", [])
+    whole = [f"PASS {n}" for n in names] + ["== 99 passed, 0 failed, 0 skipped"]
+    if pack(0, whole, req[part], {"booking"})[0] != "passed":
+        red(f"a whole {part} log is refused: {pack(0, whole, req[part], {'booking'})}")
+    for what, lines in {"a silent step": whole[1:], "a skip nobody knows": whole + ["SKIP the rollback  [no backup was made]"],
+                        "a skip of what the pack has": whole + ["SKIP bookings  [no page]"],
+                        "a FAIL line and exit 0": whole + ["FAIL something new"], "a loss": whole + ["INFO LOST: a booking"],
+                        "a line it does not know": whole + ["BROKEN x"], "no closing count": whole[:-1]}.items():
+        if pack(0, lines, req[part], {"booking"})[0] == "passed":
+            red(f"{part} passed with {what}")
+    if pack(None, whole, req[part], {"booking"})[0] == "passed" or pack(1, whole, req[part], {"booking"})[0] == "passed":
+        red(f"{part} passed although it did not end well")
 PY
 	) || bad=1
 	return $bad
@@ -95,7 +126,7 @@ suite "$here" || {
 plant() {
 	local d=$top/plant-${1// /-}
 	mkdir "$d"
-	cp "$here/promote" "$here/release-gate" "$here/release-check" "$d/"
+	cp "$here/promote" "$here/release-gate" "$here/release-check" "$here/release-steps.txt" "$d/"
 	sed -i "$3" "$d/$2"
 	if cmp -s "$here/$2" "$d/$2"; then
 		echo "FAIL: the planted fault \"$1\" changed nothing; update this test"
@@ -111,6 +142,9 @@ plant() {
 plant "promote no longer asks" promote '/release-gate" "\$dev_sha"/,+1d'
 plant "a pack is left out" release-gate 's/for p in packs for n in PACK_PARTS/for p in packs[:1] for n in PACK_PARTS/'
 plant "not run counts as passed" release-gate 's/part\["result"\] != "passed"/part["result"] == "failed"/'
+plant "a silent rehearsal step is accepted" release-check 's/if passed.get(n, 0) != times:/if False:/'
+plant "a STEP FAIL is not read" release-check 's/(FAIL|LOST)  ", line)/(LOST)  ", line)/; s/unsure.append("a step line the lock does not know: " + line\[:120\])/pass/'
+plant "a silent pack step is accepted" release-check 's/^    if missing:$/    if False:/'
 
 grep -qE '^[[:space:]]+run: .*scripts/test-release-lock\.sh' "$here/../.github/workflows/ci.yml" || {
 	echo "FAIL: CI no longer runs this test"

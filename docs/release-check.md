@@ -10,6 +10,10 @@ It needs docker, gpg, pnpm and cargo, and about 20 GB of free disk.
 
 - A part is "passed", "failed" or "not run". Only "passed" releases. A skipped step of something a pack has
   is "not run".
+- A part passes only when every step that must be there says PASS: the rehearsal's steps and counts are in
+  `release-check`, the steps of the two pack parts in `release-steps.txt`. A missing step, a skip of something
+  the pack has, or a line the lock does not know closes it. The exit status alone proves nothing.
+  When a part's words change, the lock stays closed until they are written there.
 - "Lost nothing" is rule 4: a pack whose way back reports something lost is "failed", even when the script
   that reports it exits 0.
 - Every pack of the tree must be in the verdict. A pack the last release did not ship has no old site, so it
