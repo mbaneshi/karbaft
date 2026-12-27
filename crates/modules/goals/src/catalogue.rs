@@ -13,6 +13,9 @@ pub struct Entry {
     pub name: &'static str,
     /// What the owner reads.
     pub label: &'static str,
+    /// What the goal's one number (`param`) means for this entry, in the
+    /// owner's words; `None` when the measure does not use it.
+    pub param_word: Option<&'static str>,
     /// A pure read taking `{from, to, param}` and answering
     /// `{hit, miss, open, detail}`.
     pub measure: &'static str,
@@ -38,6 +41,7 @@ pub const CATALOGUE: &[Entry] = &[
     Entry {
         name: "first_answer_within",
         label: "پاسخ اول به درخواست‌ها در مهلت",
+        param_word: Some("مهلت پاسخ (ساعت)"),
         measure: "lead.answered_within",
         module: "leads",
         at_risk: Some("lead.at_risk"),
@@ -48,6 +52,7 @@ pub const CATALOGUE: &[Entry] = &[
     Entry {
         name: "bookings_kept",
         label: "نوبت‌هایی که بیمار آمد",
+        param_word: None,
         measure: "appointment.kept",
         module: "appointments",
         at_risk: Some("appointment.kept_at_risk"),

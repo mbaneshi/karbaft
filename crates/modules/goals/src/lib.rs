@@ -55,7 +55,8 @@ pub struct Goal {
     /// The catalogue entry, by name.
     #[schemars(length(min = 1, max = 64), extend("x-label" = "سنجه", "x-widget" = "text"))]
     pub measure: String,
-    /// The one number the measure needs (for an answer within N hours, N).
+    /// The one number the measure needs; what it means is the catalogue
+    /// entry's own word (`Entry::param_word`).
     #[serde(default = "one")]
     #[schemars(range(min = 1, max = 720), extend("x-label" = "پارامتر"))]
     pub param: u32,
