@@ -134,6 +134,66 @@ pub fn chrome_fields(chrome: &Value) -> Fields {
     out
 }
 
+/// The lists of the grouped footer: rows and titles have no id, so each is
+/// keyed by its base text (a link by its address), like a block's list items.
+const FOOTER_LISTS: [(&str, &str); 2] = [("hours", "days"), ("hours", "hours")];
+
+/// Address, hours, group titles and group link labels of the `footer` group.
+pub fn footer_fields(footer: &Value) -> Fields {
+    let mut out = Fields::new();
+    if let Some(t) = text(&footer["address"]) {
+        out.push(("address".into(), t.into()));
+    }
+    for (list, prop) in FOOTER_LISTS {
+        for row in footer[list].as_array().into_iter().flatten() {
+            if let Some(t) = text(&row[prop]) {
+                out.push((format!("{list}/{prop}#{}", source_hash(t)), t.into()));
+            }
+        }
+    }
+    for group in footer["link_groups"].as_array().into_iter().flatten() {
+        if let Some(t) = text(&group["title"]) {
+            out.push((format!("group/title#{}", source_hash(t)), t.into()));
+        }
+        for item in group["links"].as_array().into_iter().flatten() {
+            if let (Some(l), Some(h)) = (text(&item["label"]), item["href"].as_str()) {
+                out.push((format!("link:{h}/label"), l.into()));
+            }
+        }
+    }
+    // The same text or address twice is one thing to translate.
+    let mut seen = std::collections::BTreeSet::new();
+    out.retain(|(path, _)| seen.insert(path.clone()));
+    out
+}
+
+/// Replaces `v[key]` with the translation keyed by its own base text.
+fn set_keyed(v: &mut Value, key: &str, m: &Merged, path: &str) {
+    if let Some(base) = v.get(key).and_then(Value::as_str) {
+        let path = format!("{path}#{}", source_hash(base));
+        set(v, key, m, &path);
+    }
+}
+
+pub fn apply_footer(footer: &mut Value, m: &Merged) {
+    set(footer, "address", m, "address");
+    for (list, prop) in FOOTER_LISTS {
+        let rows = footer.get_mut(list).and_then(Value::as_array_mut);
+        for row in rows.into_iter().flatten() {
+            set_keyed(row, prop, m, &format!("{list}/{prop}"));
+        }
+    }
+    let groups = footer.get_mut("link_groups").and_then(Value::as_array_mut);
+    for group in groups.into_iter().flatten() {
+        set_keyed(group, "title", m, "group/title");
+        let links = group.get_mut("links").and_then(Value::as_array_mut);
+        for item in links.into_iter().flatten() {
+            let href = item["href"].as_str().unwrap_or_default().to_owned();
+            set(item, "label", m, &format!("link:{href}/label"));
+        }
+    }
+}
+
 pub fn site_fields(site: &Value) -> Fields {
     ["name", "tagline"]
         .iter()

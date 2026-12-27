@@ -92,6 +92,11 @@ pub async fn missing(
             "chrome".to_owned(),
             "settings:chrome".to_owned(),
         ),
+        (
+            "settings".to_owned(),
+            "footer".to_owned(),
+            "settings:footer".to_owned(),
+        ),
     ];
     for (id, slug) in pages {
         targets.push(("page".to_owned(), id, format!("page:{slug}")));

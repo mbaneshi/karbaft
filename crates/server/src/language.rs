@@ -7,10 +7,10 @@ use karb_core::settings::languages::Languages;
 use karb_core::settings::site::SiteSettings;
 use karb_core::site::node::for_each_block_mut;
 use karb_core::site::translatable::{
-    apply_chrome, apply_page, apply_post, apply_site, chrome_fields, merge, page_fields,
-    post_fields, site_fields,
+    apply_chrome, apply_footer, apply_page, apply_post, apply_site, chrome_fields, footer_fields,
+    merge, page_fields, post_fields, site_fields,
 };
-use karb_core::site::{ChromeSettings, Page, Post};
+use karb_core::site::{ChromeSettings, FooterSettings, Page, Post};
 use karb_core::text::Lang;
 use karb_core::translation::{self, Translation};
 use serde_json::Value;
@@ -32,6 +32,7 @@ pub struct PageLang {
     pub prefix: String,
     pub site: Option<SiteSettings>,
     pub chrome: Option<ChromeSettings>,
+    pub footer: Option<FooterSettings>,
     /// `(language, absolute URL)` of this page in every ready language, the
     /// page's own canonical URL and the base language's (`x-default`). All
     /// empty on a site with one language.
@@ -455,6 +456,7 @@ async fn links(
         },
         site: None,
         chrome: None,
+        footer: None,
         hreflangs: vec![],
         canonical: String::new(),
         x_default: String::new(),
@@ -580,6 +582,13 @@ pub async fn for_lang_of(state: &AppState, lang: Lang, subject: Subject<'_>) -> 
     let mut chrome =
         serde_json::to_value(state.settings.get_typed::<ChromeSettings>().await.ok()?).ok()?;
     let mut site = serde_json::to_value(&*state.live.site()).ok()?;
+    // Optional, unlike the chrome: a row that cannot be read leaves today's footer.
+    let mut footer = state
+        .settings
+        .get_typed::<FooterSettings>()
+        .await
+        .ok()
+        .and_then(|f| serde_json::to_value(f).ok());
     let mut conn = state.pool.acquire().await.ok()?;
     let site_tr = published(&mut conn, "settings", "site", lang).await?;
     let m = merge(&site_fields(&site), &site_tr);
@@ -587,6 +596,20 @@ pub async fn for_lang_of(state: &AppState, lang: Lang, subject: Subject<'_>) -> 
     if let Some(tr) = published(&mut conn, "settings", "chrome", lang).await {
         let m = merge(&chrome_fields(&chrome), &tr);
         apply_chrome(&mut chrome, &m);
+    }
+    if let Some(footer) = &mut footer {
+        if let Some(tr) = published(&mut conn, "settings", "footer", lang).await {
+            let m = merge(&footer_fields(footer), &tr);
+            apply_footer(footer, &m);
+        }
+        let groups = footer.get_mut("link_groups").and_then(|g| g.as_array_mut());
+        for group in groups.into_iter().flatten() {
+            for item in group["links"].as_array_mut().into_iter().flatten() {
+                if let Some(h) = item["href"].as_str() {
+                    item["href"] = localize(&pl.prefix, h).into();
+                }
+            }
+        }
     }
     for list in ["menu", "footer_links"] {
         for item in chrome[list].as_array_mut().into_iter().flatten() {
@@ -600,6 +623,7 @@ pub async fn for_lang_of(state: &AppState, lang: Lang, subject: Subject<'_>) -> 
     }
     pl.site = serde_json::from_value(site).ok();
     pl.chrome = serde_json::from_value(chrome).ok();
+    pl.footer = footer.and_then(|f| serde_json::from_value(f).ok());
     Some(pl)
 }
 

@@ -16,6 +16,8 @@ const ids = Object.keys(brands).filter((k) => !k.startsWith('$'));
 export const PROOF_PORTS = { storefront: 4309, houshkar: 4310, dental: 4313 } as const;
 /** The dental pack once more, for a page of bands (band-joins.spec.ts). */
 export const BANDS_PORT = 4315;
+/** The dental pack once more, for the grouped footer's own settings (footer-groups.spec.ts). */
+export const FOOTER_PORT = 4314;
 /** The shop pages (shop step 1): the mobile-shop pack with its pictures. */
 export const SHOP_PORT = 4312;
 /** Two brands once more with visitor sign-in on (member.spec.ts): the brand's port + 20. */
@@ -72,6 +74,12 @@ export default defineConfig({
 		{
 			command: `node e2e-site/serve-proof.mjs dental ${BANDS_PORT}`,
 			url: `http://127.0.0.1:${BANDS_PORT}/`,
+			reuseExistingServer: false,
+			timeout: 60_000
+		},
+		{
+			command: `node e2e-site/serve-proof.mjs dental ${FOOTER_PORT}`,
+			url: `http://127.0.0.1:${FOOTER_PORT}/`,
 			reuseExistingServer: false,
 			timeout: 60_000
 		},

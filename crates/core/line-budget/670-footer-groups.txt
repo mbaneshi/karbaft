@@ -1,0 +1,3 @@
+# The grouped footer as its own settings group and its translation (core-change, #670).
+# 40664 lines before, 40923 after (measured on dev 0b2f47d6).
+259

@@ -10,6 +10,7 @@ export const TRANSLATIONS = {
 	targets: 'Parts of the site',
 	siteName: 'Site name and tagline',
 	chrome: 'Menu and footer',
+	footer: 'Grouped footer',
 	page: (title: string) => `Page: ${title}`,
 	post: (title: string) => `Post: ${title}`,
 	progress: (done: number, total: number) => `${done} of ${total} translated`,

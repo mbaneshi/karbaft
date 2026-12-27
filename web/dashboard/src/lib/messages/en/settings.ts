@@ -15,6 +15,7 @@ export const SETTINGS = {
 		theme: "The site's colours, fonts and overall feel. The preview shows the site's own pages with your choices before you save.",
 		brain: "Your business's name, work, hours, services and frequently asked questions. The assistant and the Bale bot answer from this information.",
 		chrome: 'The top menu, the button beside it and the footer, on every page of the site.',
+		footer: 'Address, phone, opening hours, link groups and social links in the footer.',
 		notify: 'Where messages about your site, such as a new lead, reach you.'
 	},
 	preview: {

@@ -99,7 +99,7 @@ pub const RECORD_TYPES: &[&str] = &[
 
 /// The settings groups that describe the site a visitor sees: none holds a
 /// secret, a person's contact details or an internal profile.
-pub const SETTINGS_GROUPS: &[&str] = &["chrome", "languages", "layout", "site", "theme"];
+pub const SETTINGS_GROUPS: &[&str] = &["chrome", "footer", "languages", "layout", "site", "theme"];
 
 /// The directories and root files the export owns. Anything else in the
 /// target directory (`.git`, a README, `home.toml`) is never touched.

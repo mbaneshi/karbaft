@@ -20,8 +20,8 @@ use axum::{
 use karb_core::settings::site::SiteSettings;
 use karb_core::site::source;
 use karb_core::site::{
-    Block, ChromeSettings, Page, Post, Spacing, Surface, block_def, node::Node, props_valid,
-    theme::ThemeSettings,
+    Block, ChromeSettings, FooterSettings, Page, Post, Spacing, Surface, block_def, node::Node,
+    props_valid, theme::ThemeSettings,
 };
 use karb_core::theme::scale::{Connector, Screen, Sequence, SpaceStep, WidthStep};
 use minijinja::{Value, context, value::Serde};
@@ -395,9 +395,22 @@ pub(crate) async fn base_ctx_in(
             HeaderSettings::default()
         })
         .stay;
+    let grouped = match &pl.footer {
+        Some(f) => f.clone(),
+        None => state
+            .settings
+            .get_typed::<FooterSettings>()
+            .await
+            .unwrap_or_else(|e| {
+                tracing::warn!(error = %e, "footer settings unreadable; the footer stays ungrouped");
+                FooterSettings::default()
+            }),
+    };
+    let grouped = footer_groups(&grouped, pl.lang);
+    let grouped_footer = !grouped.is_undefined();
     let (header, footer) = render_chrome(
         state,
-        (phone.fold_menu, stay),
+        (phone.fold_menu, stay, grouped),
         &chrome,
         &site_info,
         &nav_pages,
@@ -410,6 +423,7 @@ pub(crate) async fn base_ctx_in(
         bar => bar,
         fold => phone.fold_menu,
         stay => stay,
+        grouped_footer => grouped_footer,
         nav_pages => nav_pages,
         has_posts => has_posts,
         header => header,
@@ -535,11 +549,55 @@ fn render_slot(state: &AppState, slot: &Node, extra: Value) -> Option<Value> {
     }
 }
 
+/// What the grouped footer draws (`fg` in the footer template); undefined,
+/// and so today's footer, unless it is switched on and has something in it.
+fn footer_groups(f: &FooterSettings, lang: karb_core::text::Lang) -> Value {
+    if !f.draws_groups() {
+        return Value::UNDEFINED;
+    }
+    let groups: Vec<Value> = f
+        .link_groups
+        .iter()
+        .filter(|g| !g.links.is_empty())
+        .map(|g| {
+            let links: Vec<Value> = g
+                .links
+                .iter()
+                .map(|l| context! { label => &l.label, href => &l.href })
+                .collect();
+            context! { title => &g.title, links => links }
+        })
+        .collect();
+    let hours: Vec<Value> = f
+        .hours
+        .iter()
+        .map(|r| context! { days => &r.days, hours => &r.hours })
+        .collect();
+    let social: Vec<Value> = f
+        .social
+        .iter()
+        .map(|s| {
+            let key = format!("net_{}", format!("{:?}", s.network).to_lowercase());
+            context! { name => crate::wording::t(lang, &key), href => &s.href }
+        })
+        .collect();
+    context! {
+        address => &f.address,
+        phone => &f.phone,
+        tel => f.phone.as_deref().map(|p| {
+            format!("tel:{}", karb_core::jalali::latin_digits(p).replace([' ', '-'], ""))
+        }),
+        hours => hours,
+        groups => groups,
+        social => social,
+    }
+}
+
 /// The header and footer slots as HTML (`site.header`, `site.footer`).
 #[allow(clippy::too_many_arguments)]
 fn render_chrome(
     state: &AppState,
-    (fold, stay): (bool, bool),
+    (fold, stay, grouped): (bool, bool, Value),
     chrome: &ChromeSettings,
     site: &Value,
     nav_pages: &[Value],
@@ -568,7 +626,7 @@ fn render_chrome(
     let footer = render_slot(
         state,
         &chrome.footer_block(),
-        context! { site => site.clone(), menu => menu, links => links },
+        context! { site => site.clone(), menu => menu, links => links, fg => grouped },
     );
     // Done here, on the finished slot, so that no theme has to remember it:
     // a theme prints the owner's links and some of its own.
