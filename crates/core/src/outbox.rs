@@ -527,9 +527,10 @@ pub const RETRY_DAYS: i64 = 7;
 /// Rows [`forget_recipients`] empties in one write.
 const FORGET_PAGE: i64 = 200;
 
-/// Empties the recipient (and the text) of finished messages older than
-/// [`RETRY_DAYS`]: sent ones counted from when they were sent, failed ones
-/// from when they were queued. The stored error is redacted in the same
+/// Empties the recipient of finished messages older than [`RETRY_DAYS`]:
+/// sent ones counted from when they were sent, failed ones from when they
+/// were queued. Their text is already gone by then (the sweep empties a
+/// sent one's at once, a failed one's at the same age). The stored error is redacted in the same
 /// write, since redacting it when read needs the recipient. A page of rows
 /// per write, so the lock is short however many rows wait.
 pub(crate) async fn forget_recipients(
@@ -553,7 +554,7 @@ pub(crate) async fn forget_recipients(
         .await?;
         let n = rows.len();
         for (id, recipient, error) in rows {
-            sqlx::query("UPDATE outbox SET recipient = '', body = '', last_error = ? WHERE id = ?")
+            sqlx::query("UPDATE outbox SET recipient = '', last_error = ? WHERE id = ?")
                 .bind(error.map(|e| redact_error(&e, &recipient)))
                 .bind(&id)
                 .execute(&mut *tx)
@@ -825,7 +826,8 @@ mod tests {
         assert_eq!(mask("5551234777"), "…777");
         assert_eq!(mask("۱۲۳۴۵"), "…۳۴۵");
         assert_eq!(mask("777"), "…");
-        assert_eq!(mask(""), "…");
+        // Emptied by retention.
+        assert_eq!(mask(""), "—");
     }
 
     #[test]
