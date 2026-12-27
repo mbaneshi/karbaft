@@ -391,7 +391,7 @@ const PAGE_BUILDER_TIES: &[(&str, usize, &str)] = &[
     (
         "module.rs",
         11,
-        "the builder's block and source types (sdk names) and seven boot calls into the page builder's tables",
+        "the builder's block and source types are sdk names; the seven boot calls would only move behind a hook the page builder installs, and the kernel would still run the page builder's checks",
     ),
     (
         "sdk.rs",
@@ -401,12 +401,12 @@ const PAGE_BUILDER_TIES: &[(&str, usize, &str)] = &[
     (
         "changeset.rs",
         4,
-        "simulates page, settings and piece changes: half page builder",
+        "its simulation of page, settings and piece changes is the page builder's own logic; a door would hand it the same types back",
     ),
     (
         "agent/answer.rs",
         4,
-        "the assistant edits dashboard views through view::apply and check_view",
+        "the assistant edits dashboard views through view::apply and check_view; a door would hand it the same functions",
     ),
     (
         "agent/turn.rs",
@@ -416,7 +416,7 @@ const PAGE_BUILDER_TIES: &[(&str, usize, &str)] = &[
     (
         "translation.rs",
         2,
-        "asks site::translatable what a page, a post and the chrome offer to translate",
+        "stopped on purpose: a registry of four handlers (about 100 lines reshaped) would remove two ties and leave the kernel knowing the same about pages, posts and chrome",
     ),
 ];
 
