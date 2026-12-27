@@ -352,6 +352,17 @@ async fn a_new_module_reaches_the_brief_and_the_setup_list_with_no_server_change
         pool.close().await;
     }
     let state = brief_site(&data, vec![Box::new(Waits)]).await;
+    // Sold modules start locked: the operator grants it, as a purchase would.
+    state
+        .commands
+        .run(
+            &Ctx::system(Actor::job(&["entitlement:grant"])),
+            "entitlement.grant",
+            json!({"feature": "module:waits"}),
+        )
+        .await
+        .unwrap();
+    assert!(state.modules.is_enabled("waits"));
     let text = the_brief(&state).await;
     assert!(text.contains("۱ چیز تازهٔ آزمایشی"), "{text}");
     assert!(text.contains("admin/toy"), "{text}");

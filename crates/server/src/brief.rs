@@ -672,24 +672,21 @@ mod tests {
     fn longest() -> Vec<Line> {
         let now = Utc::now();
         let old = to_db(now - Duration::days(999));
+        let count = |noun, short, oldest: Option<&str>| Waiting {
+            count: 999,
+            late: 0,
+            oldest: oldest.map(str::to_owned),
+            noun,
+            short,
+            late_word: "",
+            optional: false,
+            href: "admin/",
+            read: "x:read",
+        };
         vec![
-            request_line(
-                999,
-                "درخواست بی‌پاسخ",
-                "درخواست بی‌پاسخ",
-                Some(&old),
-                now,
-                "admin/",
-            ),
-            request_line(
-                999,
-                "درخواست خرید تازه",
-                "درخواست خرید",
-                Some(&old),
-                now,
-                "admin/",
-            ),
-            bookings_line(999),
+            Line::of(&count("درخواست بی‌پاسخ", "درخواست بی‌پاسخ", Some(&old)), now),
+            Line::of(&count("درخواست خرید تازه", "درخواست خرید", Some(&old)), now),
+            Line::of(&count("نوبت امروز", "نوبت امروز", None), now),
             inbox_line(999),
         ]
     }

@@ -4,12 +4,12 @@
 use karb_core::sdk::{Db, OwnerWork, SqliteConnection, anyhow, async_trait, sqlx};
 
 /// A demo's made-up licences have ids starting `nemooneh-`; they do not count.
-pub async fn loaded(conn: &mut SqliteConnection) -> sqlx::Result<bool> {
-    sqlx::query_scalar(
+pub async fn loaded(conn: &mut SqliteConnection) -> anyhow::Result<bool> {
+    Ok(sqlx::query_scalar(
         "SELECT EXISTS(SELECT 1 FROM licenses_license WHERE id NOT LIKE 'nemooneh-%')",
     )
     .fetch_one(conn)
-    .await
+    .await?)
 }
 
 pub(crate) struct Licences {
