@@ -133,9 +133,45 @@ pub struct AppState {
     pub phone_codes: Arc<crate::phone_codes::PhoneCodes>,
 }
 
+/// EXPERIMENT: `{module, label, types: [..]}`.
+struct DataApp {
+    manifest: &'static str,
+    types: Vec<serde_json::Value>,
+}
+
+impl DataApp {
+    fn read(path: &str) -> anyhow::Result<DataApp> {
+        let spec: serde_json::Value = serde_json::from_slice(&std::fs::read(path)?)?;
+        let id = spec["module"].as_str().unwrap_or_default();
+        let label = spec["label"].as_str().unwrap_or(id);
+        let manifest = format!(
+            "id = {id:?}\nversion = \"0.1.0\"\nlabel = {label:?}\nkernel = \">=0.0.1\"\nrequires = []\nprovides = [{id:?}]\n"
+        );
+        Ok(DataApp {
+            manifest: Box::leak(manifest.into_boxed_str()),
+            types: spec["types"].as_array().cloned().unwrap_or_default(),
+        })
+    }
+}
+
+impl Module for DataApp {
+    fn manifest(&self) -> &'static str {
+        self.manifest
+    }
+    fn register(&self, m: &mut karb_core::module::ModuleBuilder) {
+        for t in &self.types {
+            m.entity_def(t).expect("data type");
+        }
+    }
+}
+
 pub async fn build_app(config: Config) -> anyhow::Result<(Router, AppState)> {
     let mut modules: Vec<Box<dyn Module>> = vec![Box::new(SiteModule)];
     modules.extend(karb_modules::all());
+    // EXPERIMENT: one application described in a JSON file.
+    if let Ok(path) = std::env::var("KARB_DATA_APP") {
+        modules.push(Box::new(DataApp::read(&path)?));
+    }
     let (caps, gates) = capabilities_and_gates(&config)?;
     let (app, state) = build_app_with(config, modules, caps).await?;
     fleet_only_on_control_room(&state).await?;

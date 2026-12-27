@@ -2,6 +2,7 @@
 //! generated create/update/delete Commands.
 
 mod agent_read;
+mod data_def;
 pub mod commands;
 pub mod partial;
 

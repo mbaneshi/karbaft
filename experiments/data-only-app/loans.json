@@ -1,0 +1,27 @@
+{
+  "module": "loans",
+  "label": "امانت وسایل",
+  "types": [
+    {
+      "type": "loan",
+      "label": "امانت",
+      "label_plural": "امانت‌ها",
+      "title_field": "item",
+      "schema": {
+        "x-order": ["item", "borrower", "out_on", "due_back", "returned", "returned_on"],
+        "x-description": "وسایلی که امانت داده‌ایم.",
+        "required": ["item", "borrower", "out_on", "due_back", "returned"],
+        "properties": {
+          "item": {"type": "string", "minLength": 1, "maxLength": 200, "x-label": "وسیله", "x-widget": "text", "x-agent": true},
+          "borrower": {"type": "string", "minLength": 1, "maxLength": 200, "x-label": "امانت‌گیرنده", "x-widget": "text"},
+          "out_on": {"type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$", "x-label": "تاریخ تحویل", "x-widget": "date", "x-agent": true},
+          "due_back": {"type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$", "x-label": "موعد برگشت", "x-widget": "date", "x-agent": true},
+          "returned": {"type": "boolean", "x-label": "برگشته", "x-agent": true},
+          "returned_on": {"type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$", "x-label": "تاریخ برگشت", "x-widget": "date"}
+        },
+        "if": {"properties": {"returned": {"const": true}}, "required": ["returned"]},
+        "then": {"required": ["returned_on"]}
+      }
+    }
+  ]
+}

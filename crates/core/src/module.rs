@@ -155,6 +155,13 @@ impl ModuleBuilder {
         self.entities.push(EntityDef::of::<E>(&self.module));
     }
 
+    /// EXPERIMENT: a record type that was read from data.
+    pub fn entity_def(&mut self, spec: &Value) -> anyhow::Result<()> {
+        let def = EntityDef::from_data(&self.module, spec)?;
+        self.entities.push(def);
+        Ok(())
+    }
+
     pub fn settings<G: SettingsGroup>(&mut self) {
         self.settings.push(SettingsDecl {
             info: json!({
