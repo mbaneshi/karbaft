@@ -1,0 +1,17 @@
+mac-check commit 5c00a5254 tree 08924f46761075074c267faeef46bf2fba7a303e on dev b812767b8 (Linux)
+logs in /root/karb-share/tmp/mac-check.SWYM8C
+set-up: dashboard build
+== web: 18 s
+== fmt: 0 s
+== first build: 0 s
+tests-p-z: pass, 569 s, 1414 passed
+tests-unit: pass, 40 s, 605 passed
+tests-doc: pass, 12 s
+== main tests: 622 s
+without-leads: pass, 319 s, 1278 passed
+== without leads, with the module list: 319 s
+== release, leads only: 0 s
+== cad: 0 s
+== mcp and all features: 0 s
+== clippy, with the public browser suite beside it: 0 s
+MAC CHECK PARTIAL tree 08924f46761075074c267faeef46bf2fba7a303e: only tests-p-z,tests-unit,tests-doc,without-leads; not a verdict, see scripts/check-verdict

@@ -1,0 +1,12 @@
+share=2
+parts=tests-p-z,tests-unit,tests-doc,without-leads
+state=warm
+run=2
+tree=08924f46761075074c267faeef46bf2fba7a303e
+scripts=1dd473db4a26a41e56c1c5f2afff81b55d9c29f9
+preparation=1
+check=627
+wall=628
+began=2026-12-27T23:41:08Z
+ended=2026-12-27T23:51:36Z
+exit=0
