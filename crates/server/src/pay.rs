@@ -132,7 +132,7 @@ pub struct CoreWallet;
 impl karb_core::payment::WalletSink for CoreWallet {
     async fn topup_tx(
         &self,
-        tx: &mut sqlx::Transaction<'_, sqlx::Sqlite>,
+        tx: &mut sqlx::SqliteConnection,
         ctx: &karb_core::ctx::Ctx,
         amount_rial: i64,
         reference: &str,

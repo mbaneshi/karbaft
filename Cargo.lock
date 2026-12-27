@@ -2010,6 +2010,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "karb-module-channels"
+version = "0.1.0"
+dependencies = [
+ "chrono",
+ "karb-core",
+ "karb-module-crm",
+ "schemars",
+ "serde",
+ "serde_json",
+ "tokio",
+]
+
+[[package]]
 name = "karb-module-charges"
 version = "0.1.0"
 dependencies = [
@@ -2206,6 +2219,7 @@ dependencies = [
  "karb-module-appointments",
  "karb-module-blocks",
  "karb-module-cad",
+ "karb-module-channels",
  "karb-module-charges",
  "karb-module-content",
  "karb-module-crm",
@@ -2397,8 +2411,10 @@ dependencies = [
  "karb-engine",
  "karb-fleet-proto",
  "karb-module-appointments",
+ "karb-module-channels",
  "karb-module-crm",
  "karb-module-fleet",
+ "karb-module-shop",
  "karb-module-studio",
  "karb-modules",
  "karb-provider-bale",

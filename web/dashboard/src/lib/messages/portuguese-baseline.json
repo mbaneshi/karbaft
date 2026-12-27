@@ -14,6 +14,7 @@
 	"lib/messages/agent.ts": 0,
 	"lib/messages/bazdid.ts": 0,
 	"lib/messages/brief.ts": 0,
+	"lib/messages/channels.ts": 0,
 	"lib/messages/charges.ts": 136,
 	"lib/messages/colleagues.ts": 0,
 	"lib/messages/commands.ts": 0,

@@ -161,9 +161,7 @@ impl Command for Notice {
             return Ok(json!({"waiting": 0, "noticed": 0}));
         }
         let since = to_db(ctx.clock.now() - Duration::hours(NOTICE_EVERY_HOURS));
-        let mut tx = self
-            .pool
-            .begin_with("BEGIN IMMEDIATE")
+        let mut tx = crate::db::begin_write_in(&self.pool)
             .await
             .map_err(anyhow::Error::from)?;
         let recent: Option<i64> = sqlx::query_scalar(

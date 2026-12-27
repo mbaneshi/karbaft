@@ -92,15 +92,8 @@ impl Staff {
 
     /// The write transaction of an owner's act. The caller is checked again
     /// inside it: someone switched off or demoted a moment ago is refused.
-    async fn begin(
-        &self,
-        ctx: &Ctx,
-    ) -> Result<sqlx::Transaction<'static, sqlx::Sqlite>, CommandError> {
-        let mut tx = self
-            .pool
-            .begin_with("BEGIN IMMEDIATE")
-            .await
-            .map_err(other)?;
+    async fn begin(&self, ctx: &Ctx) -> Result<crate::db::WriteTx, CommandError> {
+        let mut tx = crate::db::begin_write_in(&self.pool).await.map_err(other)?;
         let may = match ctx.actor.kind {
             ActorKind::System => true,
             ActorKind::Human => roles_of(&mut tx, &ctx.actor.sub, true)

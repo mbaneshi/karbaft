@@ -376,9 +376,7 @@ impl Changesets {
                 "a changeset needs at least one op",
             )));
         }
-        let mut tx = self
-            .pool
-            .begin_with("BEGIN IMMEDIATE")
+        let mut tx = crate::db::begin_write_in(&self.pool)
             .await
             .map_err(anyhow::Error::from)?;
         let sim = self
@@ -928,12 +926,8 @@ impl Changesets {
         Ok(())
     }
 
-    async fn begin(&self) -> Result<sqlx::Transaction<'static, sqlx::Sqlite>, CommandError> {
-        Ok(self
-            .pool
-            .begin_with("BEGIN IMMEDIATE")
-            .await
-            .map_err(anyhow::Error::from)?)
+    async fn begin(&self) -> Result<crate::db::WriteTx, CommandError> {
+        crate::db::begin_write(&self.pool).await
     }
 
     /// All ops, the `applied` status and its event in one transaction, or

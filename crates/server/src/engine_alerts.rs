@@ -64,7 +64,7 @@ impl OwnerAlertSink {
             lang: None,
         };
         let since = to_db(self.clock.now() - Duration::hours(REPEAT_HOURS));
-        let mut tx = self.pool.begin_with("BEGIN IMMEDIATE").await?;
+        let mut tx = karb_core::db::begin_write_in(&self.pool).await?;
         let recent: Option<i64> = sqlx::query_scalar(
             "SELECT 1 FROM event_log WHERE entity_type = ?1 AND entity_id = ?2 AND at >= ?3 LIMIT 1",
         )

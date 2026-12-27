@@ -190,9 +190,7 @@ async fn confirm(
         ids: state.ids.clone(),
         cause: None,
     };
-    let mut tx = state
-        .pool
-        .begin_with("BEGIN IMMEDIATE")
+    let mut tx = karb_core::db::begin_write_in(&state.pool)
         .await
         .map_err(|e| internal(e.into()))?;
     eventlog::append(
@@ -476,17 +474,7 @@ async fn delivery_step(state: &AppState) -> anyhow::Result<Option<Step>> {
     if !state.modules.is_enabled("shop") {
         return Ok(None);
     }
-    let (delivers, paid): (bool, bool) = sqlx::query_as(
-        "SELECT \
-           EXISTS (SELECT 1 FROM shop_shop_delivery_method \
-             WHERE json_extract(data, '$.active') = 1), \
-           EXISTS (SELECT 1 FROM shop_shop_settings \
-             WHERE json_extract(data, '$.key') = 'site' \
-               AND (json_extract(data, '$.on_delivery') = 1 \
-                 OR json_extract(data, '$.card') = 1))",
-    )
-    .fetch_one(&state.pool)
-    .await?;
+    let (delivers, paid) = crate::shop_facts::delivery_and_payment(&state.pool).await?;
     // Done, or with nothing to deliver by: the delivery methods.
     let href = if delivers && !paid {
         "/shop/settings"
@@ -505,17 +493,9 @@ async fn delivery_step(state: &AppState) -> anyhow::Result<Option<Step>> {
 
 /// Whether the site has booking hours at all, whether any provider or any of
 /// those hours is still as a pack wrote it, and whether it has a provider.
+/// Only asked while booking is on.
 async fn booking_as_seeded(state: &AppState) -> anyhow::Result<(bool, bool, bool)> {
-    Ok(sqlx::query_as(
-        "SELECT EXISTS (SELECT 1 FROM appointments_availability_rule), \
-           EXISTS (SELECT 1 FROM appointments_availability_rule \
-             WHERE COALESCE(updated_by, created_by) = 'system') \
-           OR EXISTS (SELECT 1 FROM appointments_provider \
-             WHERE COALESCE(updated_by, created_by) = 'system'), \
-           EXISTS (SELECT 1 FROM appointments_provider)",
-    )
-    .fetch_one(&state.pool)
-    .await?)
+    Ok(crate::booking_facts::hours_as_seeded(&state.pool).await?)
 }
 
 /// On a site whose shop is on: done once a product of the owner's own is
@@ -529,15 +509,7 @@ async fn first_product(state: &AppState) -> anyhow::Result<Option<Step>> {
     if !on {
         return Ok(None);
     }
-    let done: bool = sqlx::query_scalar(
-        "SELECT EXISTS (SELECT 1 FROM shop_shop_product p
-           LEFT JOIN shop_shop_category c ON c.id = json_extract(p.data, '$.category')
-           WHERE json_extract(p.data, '$.published') = 1
-             AND COALESCE(json_extract(c.data, '$.published'), 1) = 1
-             AND COALESCE(p.updated_by, p.created_by) <> 'system')",
-    )
-    .fetch_one(&state.pool)
-    .await?;
+    let done = crate::shop_facts::has_own_product(&state.pool).await?;
     Ok(Some(Step {
         key: "first_product",
         done,

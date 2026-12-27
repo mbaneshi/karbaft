@@ -557,7 +557,7 @@ impl RunKind for Chat {
 
         // The history, the event and the "turn done" row are one write.
         let now = to_db(ctx.clock.now());
-        let mut tx = self.pool.begin_with("BEGIN IMMEDIATE").await?;
+        let mut tx = karb_core::db::begin_write_in(&self.pool).await?;
         ensure_held(&mut tx, run).await?;
         let seq =
             history::append(&mut tx, owner, conversation_id, &new, view.as_ref(), &now).await?;
@@ -796,8 +796,10 @@ impl Assistant {
         Ok(self.inner.control.documents_on().await? && self.on().await?)
     }
 
-    /// Whether a kill switch stops the assistant now.
-    async fn paused(&self) -> anyhow::Result<bool> {
+    /// Whether a kill switch stops the assistant now: "stop all agents" or
+    /// the assistant's own role paused. The server asks it for the kernel's
+    /// chat too, so both paths stop on the same switches.
+    pub async fn paused(&self) -> anyhow::Result<bool> {
         let decision = self
             .inner
             .control
@@ -1036,6 +1038,21 @@ impl Assistant {
                 .ok_or_else(|| ChatError::Other(anyhow!("a done chat run without its turn"))),
             Claim::InProgress => Err(ChatError::TurnInProgress),
         }
+    }
+
+    /// The kernel's own record of this message, as [`Assistant::bot_chat`]
+    /// reads it before a new turn: its answer when done,
+    /// [`ChatError::TurnInProgress`] while it runs, `None` when the kernel
+    /// holds none. Lets a paused site answer a message it already answered,
+    /// as the engine's path does.
+    pub async fn kernel_bot_turn(
+        &self,
+        owner: &Actor,
+        turn_ref: &str,
+    ) -> Result<Option<TurnOutcome>, ChatError> {
+        let chat = &self.inner.chat;
+        let key = bot_key(owner, turn_ref);
+        replay::bot_turn(&chat.pool, chat.deps.records.as_ref(), &key, &owner.sub).await
     }
 
     /// Whether a run holds this message: one that is done, running or cut

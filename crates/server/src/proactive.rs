@@ -318,14 +318,10 @@ impl Scan {
         let Some(tomorrow) = local.date_naive().succ_opt() else {
             return Ok(());
         };
-        let rows: Vec<(String, String)> = sqlx::query_as(
-            "SELECT id, data FROM appointments_booking
-             WHERE json_extract(data, '$.status') = 'pending_approval'
-               AND json_extract(data, '$.local_date') = ?
-             ORDER BY json_extract(data, '$.start_at'), id",
+        let rows = crate::booking_facts::pending_approvals(
+            &self.pool,
+            &tomorrow.format("%Y-%m-%d").to_string(),
         )
-        .bind(tomorrow.format("%Y-%m-%d").to_string())
-        .fetch_all(&self.pool)
         .await?;
         for (id, data) in rows {
             let Ok(data) = serde_json::from_str::<Value>(&data) else {
@@ -372,12 +368,10 @@ impl Scan {
         settings: &ProactiveSettings,
     ) -> anyhow::Result<()> {
         let now = ctx.clock.now();
-        let rows: Vec<(i64, String)> = sqlx::query_as(
-            "SELECT offer, opened_at FROM crm_offer_seen
-             WHERE nudged_at IS NULL ORDER BY opened_at, offer",
-        )
-        .fetch_all(&self.pool)
-        .await?;
+        let rows = {
+            let mut conn = self.pool.acquire().await?;
+            karb_module_crm::unreminded_offers(&mut conn).await?
+        };
         for (id, opened) in rows {
             let Ok(opened) = DateTime::parse_from_rfc3339(&opened) else {
                 continue;
@@ -436,15 +430,7 @@ impl Scan {
         if !cfg!(feature = "appointments") || !self.modules.is_enabled("appointments") {
             return Ok(week);
         }
-        let rows: Vec<(String, String, String)> = sqlx::query_as(
-            "SELECT json_extract(data, '$.weekday'), json_extract(data, '$.start'),
-                    json_extract(data, '$.end')
-             FROM appointments_availability_rule
-             WHERE json_extract(data, '$.provider') IS NOT NULL
-               AND json_extract(data, '$.valid_until') IS NULL",
-        )
-        .fetch_all(&self.pool)
-        .await?;
+        let rows = crate::booking_facts::provider_hours(&self.pool).await?;
         let minutes = |t: &str| {
             let (h, m) = t.split_once(':')?;
             Some(h.parse::<u32>().ok()? * 60 + m.parse::<u32>().ok()?)

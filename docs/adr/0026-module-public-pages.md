@@ -2,6 +2,8 @@
 
 **Status.** Accepted 2026-12-13 by the founder (design `docs/superpowers/specs/2026-12-13-module-public-pages-design.md`, approach B, merged as #226). Built for the shop (slice 1); booking's `/b/` pages are the planned second consumer.
 
+> **Changed since (2026-12-27):** the shop, `licenses`, `journeys` and `crm` (the offer page) declare public pages this way. Booking's `/b/` pages are still served by the server (`crates/server/src/booking.rs`).
+
 **Context.** A store's catalogue must be visible on its site, and a module could not do that: page addresses were fixed in the server, templates came only from the embedded theme, the page form passed a fixed set of fields, and a visitor could run no command but `<type>.intake`. Every command is audited (K1), so a "read command" takes the write lock and appends an event on each call: right for an owner's or an agent's read, wrong for a page view. Booking worked around it by putting its page code in the server and its block in the kernel; repeating that for every module with a public face grows the server and the kernel with each one.
 
 **Decision.**

@@ -43,7 +43,7 @@ pub async fn sweep_records(pool: &SqlitePool, now: DateTime<Utc>) -> anyhow::Res
     let cutoff = to_db(now - Duration::days(AGENT_MESSAGE_DAYS));
     let mut swept = Swept::default();
     loop {
-        let mut tx = pool.begin_with("BEGIN IMMEDIATE").await?;
+        let mut tx = karb_core::db::begin_write_in(pool).await?;
         let ids: Vec<String> = sqlx::query_scalar(
             "SELECT r.id FROM engine_run r
              WHERE r.status IN ('done', 'failed', 'cancelled', 'over_budget')

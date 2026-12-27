@@ -388,7 +388,7 @@ impl Storage {
             return Err(StorageError::Invalid("bad subject or size".into()));
         }
         let now = to_db(ctx.clock.now());
-        let mut tx = self.pool.begin_with("BEGIN IMMEDIATE").await?;
+        let mut tx = crate::db::begin_write_in(&self.pool).await?;
         sqlx::query(
             "INSERT INTO storage_quota (subject_id, max_bytes, updated_at) VALUES (?, ?, ?)
              ON CONFLICT (subject_id) DO UPDATE SET max_bytes = excluded.max_bytes,
@@ -457,7 +457,7 @@ impl Storage {
             .map(|h| to_db(now + Duration::hours(i64::from(h.clamp(1, 24 * 3650)))));
 
         // Reserve first, so two uploads can't both pass the same check.
-        let mut tx = self.pool.begin_with("BEGIN IMMEDIATE").await?;
+        let mut tx = crate::db::begin_write_in(&self.pool).await?;
         let q = self.quota_on(&mut tx, &req.subject_id, now).await?;
         if req.size_bytes > q.available() {
             return Err(StorageError::QuotaExceeded {
@@ -622,7 +622,7 @@ impl Storage {
     }
 
     async fn mark_ready(&self, ctx: &Ctx, id: &str, size: u64) -> Result<(), StorageError> {
-        let mut tx = self.pool.begin_with("BEGIN IMMEDIATE").await?;
+        let mut tx = crate::db::begin_write_in(&self.pool).await?;
         let (kind, ct): (String, String) =
             sqlx::query_as("SELECT kind, content_type FROM storage_object WHERE id = ?")
                 .bind(id)
@@ -651,7 +651,7 @@ impl Storage {
     }
 
     async fn mark_deleted(&self, ctx: &Ctx, id: &str, event: &str) -> Result<(), StorageError> {
-        let mut tx = self.pool.begin_with("BEGIN IMMEDIATE").await?;
+        let mut tx = crate::db::begin_write_in(&self.pool).await?;
         sqlx::query(
             "UPDATE storage_object SET state = 'deleted', deleted_at = ?, upload_id = NULL
              WHERE id = ?",
@@ -789,7 +789,7 @@ impl Storage {
         let now = ctx.clock.now();
         let id = ctx.ids.new_id();
         let key = BlobKey::object(&id)?;
-        let mut tx = self.pool.begin_with("BEGIN IMMEDIATE").await?;
+        let mut tx = crate::db::begin_write_in(&self.pool).await?;
         let q = self.quota_on(&mut tx, subject, now).await?;
         if size > q.available() {
             return Err(StorageError::QuotaExceeded {
@@ -1023,7 +1023,7 @@ impl Storage {
         let now = ctx.clock.now();
         let share_id = ctx.ids.new_id();
         let expires_at = to_db(now + Duration::hours(i64::from(expires_in_hours)));
-        let mut tx = self.pool.begin_with("BEGIN IMMEDIATE").await?;
+        let mut tx = crate::db::begin_write_in(&self.pool).await?;
         sqlx::query(
             "INSERT INTO storage_share (id, object_id, token_hash, created_at, expires_at,
                                         max_downloads)
@@ -1090,7 +1090,7 @@ impl Storage {
                 .await?;
         let object = object.ok_or(StorageError::NotFound)?;
         self.row(&object, scope).await?;
-        let mut tx = self.pool.begin_with("BEGIN IMMEDIATE").await?;
+        let mut tx = crate::db::begin_write_in(&self.pool).await?;
         sqlx::query("UPDATE storage_share SET revoked_at = COALESCE(revoked_at, ?) WHERE id = ?")
             .bind(to_db(ctx.clock.now()))
             .bind(share_id)
@@ -1123,7 +1123,7 @@ impl Storage {
         }
         let now = clock.now();
         let hash = token_hash(token);
-        let mut tx = self.pool.begin_with("BEGIN IMMEDIATE").await?;
+        let mut tx = crate::db::begin_write_in(&self.pool).await?;
         let spent: Option<(String, String, i64)> = sqlx::query_as(
             "UPDATE storage_share SET downloads = downloads + 1
              WHERE token_hash = ? AND revoked_at IS NULL AND expires_at > ?
@@ -1360,7 +1360,7 @@ impl Storage {
             }
         }
         let cutoff = to_db(now - Duration::days(TOMBSTONE_DAYS));
-        let mut tx = self.pool.begin().await?;
+        let mut tx = crate::db::begin_write_in(&self.pool).await?;
         let shares = sqlx::query(
             "DELETE FROM storage_share WHERE expires_at <= ?1 OR revoked_at <= ?1
                OR object_id IN (SELECT id FROM storage_object WHERE state = 'deleted' AND deleted_at <= ?1)",

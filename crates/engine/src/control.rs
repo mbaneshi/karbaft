@@ -86,9 +86,7 @@ impl Control {
             });
         }
         let value = i64::from(on);
-        let mut tx = self
-            .pool
-            .begin_with("BEGIN IMMEDIATE")
+        let mut tx = karb_core::db::begin_write_in(&self.pool)
             .await
             .map_err(anyhow::Error::from)?;
         sqlx::query(

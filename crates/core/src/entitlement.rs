@@ -27,7 +27,7 @@ use chrono::{DateTime, Duration, Utc};
 use schemars::JsonSchema;
 use serde::Deserialize;
 use serde_json::{Value, json};
-use sqlx::{Sqlite, SqliteConnection, SqlitePool, Transaction};
+use sqlx::{SqliteConnection, SqlitePool};
 use std::collections::{BTreeMap, BTreeSet};
 use std::future::Future;
 use std::pin::Pin;
@@ -355,7 +355,7 @@ impl Gate {
         };
         self.observe().await?;
         let now = to_db(self.now());
-        let mut tx = self.pool.begin_with("BEGIN IMMEDIATE").await?;
+        let mut tx = crate::db::begin_write_in(&self.pool).await?;
         close(&mut tx, &ctx, None, &now)
             .await
             .map_err(anyhow::Error::from)?;
@@ -484,7 +484,7 @@ fn db(e: sqlx::Error) -> CommandError {
 
 /// Marks every row past its end, once, with an event.
 async fn close(
-    tx: &mut Transaction<'_, Sqlite>,
+    tx: &mut SqliteConnection,
     ctx: &Ctx,
     command: Option<&str>,
     now: &str,
@@ -495,7 +495,7 @@ async fn close(
          RETURNING id, feature, expires_at",
     )
     .bind(now)
-    .fetch_all(&mut **tx)
+    .fetch_all(&mut *tx)
     .await
     .map_err(db)?;
     for (id, feature, expires) in ended {
@@ -524,7 +524,7 @@ fn module_of<'a>(gate: &Gate, feature: &'a str) -> Result<Option<&'a str>, Comma
 /// Sets the switch of the feature's module, when it has one.
 async fn switch(
     registry: &ModuleRegistry,
-    tx: &mut Transaction<'_, Sqlite>,
+    tx: &mut SqliteConnection,
     ctx: &Ctx,
     command: &str,
     module: Option<&str>,
@@ -551,7 +551,7 @@ struct NewRow<'a> {
 
 /// Writes one row and its event (the note never enters the log).
 async fn insert(
-    tx: &mut Transaction<'_, Sqlite>,
+    tx: &mut SqliteConnection,
     ctx: &Ctx,
     command: &str,
     r: NewRow<'_>,
@@ -567,7 +567,7 @@ async fn insert(
     .bind(to_db(r.starts))
     .bind(&expires)
     .bind(r.note)
-    .fetch_one(&mut **tx)
+    .fetch_one(&mut *tx)
     .await
     .map_err(db)?;
     let after = json!({"feature": r.feature, "source": r.source, "expires_at": expires});
@@ -575,7 +575,7 @@ async fn insert(
 }
 
 async fn event(
-    tx: &mut Transaction<'_, Sqlite>,
+    tx: &mut SqliteConnection,
     ctx: &Ctx,
     command: Option<&str>,
     id: i64,
@@ -653,10 +653,7 @@ impl Command for Purchase {
             return Err(invalid("/feature", "nothing_to_sell", &why));
         }
         let now = self.gate.now();
-        let mut tx = self
-            .gate
-            .pool
-            .begin_with("BEGIN IMMEDIATE")
+        let mut tx = crate::db::begin_write_in(&self.gate.pool)
             .await
             .map_err(db)?;
         // Never paid twice: a feature held past the renewal window is
@@ -754,10 +751,7 @@ impl Command for Grant {
         if input.note.chars().count() > 300 {
             return Err(invalid("/note", "maxLength", "at most 300 characters"));
         }
-        let mut tx = self
-            .gate
-            .pool
-            .begin_with("BEGIN IMMEDIATE")
+        let mut tx = crate::db::begin_write_in(&self.gate.pool)
             .await
             .map_err(db)?;
         let row = NewRow {
@@ -805,10 +799,7 @@ impl Command for Expire {
     async fn execute(&self, ctx: &Ctx, _input: ExpireInput) -> Result<Value, CommandError> {
         self.gate.observe().await?;
         let offers = self.gate.offers().await?;
-        let mut tx = self
-            .gate
-            .pool
-            .begin_with("BEGIN IMMEDIATE")
+        let mut tx = crate::db::begin_write_in(&self.gate.pool)
             .await
             .map_err(db)?;
         // Read under the lock: a payment this pass waited for has begun by

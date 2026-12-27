@@ -229,7 +229,7 @@ pub fn settings_kind(group: &str) -> Option<&'static str> {
 /// as `ctx`'s actor. A row whose stored JSON does not parse is logged by
 /// kind and id and skipped. Returns the number of versions written.
 pub async fn backfill(pool: &SqlitePool, ctx: &Ctx) -> anyhow::Result<u64> {
-    let mut tx = pool.begin_with("BEGIN IMMEDIATE").await?;
+    let mut tx = crate::db::begin_write_in(pool).await?;
     let mut rows = sqlite::unversioned_pages(&mut tx).await?;
     rows.extend(sqlite::unversioned_theme(&mut tx).await?);
     let mut n = 0;

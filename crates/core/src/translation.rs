@@ -224,7 +224,7 @@ impl Command for SetTranslation {
     type Output = Value;
 
     async fn execute(&self, ctx: &Ctx, i: SetInput) -> Result<Value, CommandError> {
-        let mut tx = self.0.begin_with("BEGIN IMMEDIATE").await.map_err(db)?;
+        let mut tx = crate::db::begin_write_in(&self.0).await.map_err(db)?;
         if !languages_in(&mut tx).await?.enabled.contains(&i.lang) {
             return Err(bad(
                 "/lang",
@@ -337,7 +337,7 @@ impl Command for DeleteTranslation {
     type Output = Value;
 
     async fn execute(&self, ctx: &Ctx, i: DeleteInput) -> Result<Value, CommandError> {
-        let mut tx = self.0.begin_with("BEGIN IMMEDIATE").await.map_err(db)?;
+        let mut tx = crate::db::begin_write_in(&self.0).await.map_err(db)?;
         let n = sqlx::query(
             "DELETE FROM translation WHERE target_type = ? AND target_id = ? AND lang = ?",
         )

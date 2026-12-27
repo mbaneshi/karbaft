@@ -489,18 +489,10 @@ impl SendBrief {
     }
 
     /// The bookings the day screen shows for `day`: its statuses, and only
-    /// those of a provider it has a column for.
+    /// those of a provider it has a column for. Not the same query as the task
+    /// rule's `work_rules::unconfirmed` (other status list): do not join them.
     async fn bookings(&self, day: &str) -> anyhow::Result<i64> {
-        Ok(sqlx::query_scalar(
-            "SELECT COUNT(*) FROM appointments_booking
-             WHERE json_extract(data, '$.local_date') = ?
-               AND json_extract(data, '$.status') IN
-                   ('booked','confirmed','attended','no_show','pending_approval','pending_payment')
-               AND json_extract(data, '$.provider') IN (SELECT id FROM appointments_provider)",
-        )
-        .bind(day)
-        .fetch_one(&self.pool)
-        .await?)
+        Ok(crate::booking_facts::day_screen_bookings(&self.pool, day).await?)
     }
 
     /// Open tasks due today, and due before it.
@@ -541,13 +533,7 @@ impl SendBrief {
             }
         }
         if self.modules.is_enabled("shop") {
-            match self
-                .new_requests(
-                    "SELECT COUNT(*), MIN(created_at) FROM shop_shop_request
-                     WHERE COALESCE(json_extract(data, '$.status'), 'new') = 'new'",
-                )
-                .await
-            {
+            match crate::shop_facts::new_requests(&self.pool).await {
                 Ok((0, _)) => {}
                 Ok((n, oldest)) => lines.push(request_line(
                     n,
@@ -703,9 +689,7 @@ impl Command for SendBrief {
         };
         let notify = self.settings.get_typed().await?;
         let (chat, phone) = recipients(&self.pool, notify, self.bale, self.sms, now).await?;
-        let mut tx = self
-            .pool
-            .begin_with("BEGIN IMMEDIATE")
+        let mut tx = karb_core::db::begin_write_in(&self.pool)
             .await
             .map_err(anyhow::Error::from)?;
         if Self::decided(&mut tx, &day, &today).await? {

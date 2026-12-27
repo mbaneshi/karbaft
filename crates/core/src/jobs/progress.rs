@@ -148,7 +148,7 @@ impl Command for Stop {
 
     async fn execute(&self, ctx: &Ctx, input: StopInput) -> Result<Value, CommandError> {
         let db = |e: sqlx::Error| CommandError::Other(e.into());
-        let mut tx = self.pool.begin_with("BEGIN IMMEDIATE").await.map_err(db)?;
+        let mut tx = crate::db::begin_write_in(&self.pool).await.map_err(db)?;
         let found: Option<(String, String, String, String)> =
             sqlx::query_as("SELECT module, key, command, status FROM job_once WHERE id = ?")
                 .bind(&input.id)

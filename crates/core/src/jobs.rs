@@ -150,7 +150,7 @@ impl Jobs {
     /// the others, and removes rows of jobs no longer declared.
     pub async fn sync(&self) -> anyhow::Result<()> {
         let now = to_db(self.clock.now());
-        let mut tx = self.pool.begin().await?;
+        let mut tx = crate::db::begin_write_in(&self.pool).await?;
         for (name, (module, d, every)) in self.decls.iter() {
             sqlx::query(
                 "INSERT INTO job_state (name, module, command, every_secs, next_due_at, lane)
@@ -383,7 +383,7 @@ impl Command for Pause {
 
     async fn execute(&self, ctx: &Ctx, input: PauseInput) -> Result<Value, CommandError> {
         let db = |e: sqlx::Error| CommandError::Other(e.into());
-        let mut tx = self.pool.begin_with("BEGIN IMMEDIATE").await.map_err(db)?;
+        let mut tx = crate::db::begin_write_in(&self.pool).await.map_err(db)?;
         let found = sqlx::query("UPDATE job_state SET paused = ? WHERE name = ?")
             .bind(input.on)
             .bind(&input.name)

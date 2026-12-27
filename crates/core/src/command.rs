@@ -109,6 +109,11 @@ pub enum CommandError {
         command: String,
         source: Box<CommandError>,
     },
+    /// No turn at the database's write lock within the wait limit
+    /// (`db::begin_write`): nothing was done, the same request can be sent
+    /// again.
+    #[error("the server is busy; try again")]
+    Busy,
     #[error(transparent)]
     Other(#[from] anyhow::Error),
 }
@@ -136,6 +141,7 @@ impl CommandError {
             CommandError::ChangesetStale => "changeset.stale",
             CommandError::PaymentUnavailable => "payment.unavailable",
             CommandError::ChangesetOp { source, .. } => source.code(),
+            CommandError::Busy => "server.busy",
             CommandError::Other(_) => "internal",
         }
     }

@@ -1603,6 +1603,227 @@ async fn unstep_dry_run_writes_nothing() {
     assert_eq!((pages(&cfg).await, stored_theme(&cfg).await), before);
 }
 
+/// Page a: a grid whose first card takes two columns and two rows and stays in
+/// view, with a colour on it; page b: no place key at all.
+async fn seed_place(dir: &Path) -> PathBuf {
+    use serde_json::json;
+    let cfg = write_config(dir);
+    let (_app, state) = build_app(Config::load(&cfg).unwrap()).await.unwrap();
+    let mut actor = Actor::system();
+    actor.perms = vec!["page:write".into(), "settings:write".into()];
+    let ctx = Ctx {
+        lang: None,
+        actor,
+        clock: Arc::new(SystemClock),
+        ids: Arc::new(UuidV7),
+        cause: None,
+    };
+    let on = json!({"group": "layout", "value": {"enabled": true}, "version": 0});
+    state
+        .commands
+        .run(&ctx, "settings.update", on)
+        .await
+        .unwrap();
+    let a = json!({"sections": [{"blocks": [{"id": "g", "type": "grid", "props": {},
+        "style": {"columns": {"base": "1", "tablet": "2"}}, "children": [
+        {"id": "x", "type": "paragraph", "props": {"text": "یک"},
+            "style": {"span": "2", "span_rows": "2", "stay": "on", "space_after": "l"}},
+        {"id": "y", "type": "paragraph", "props": {"text": "دو"}}]}]}]});
+    let b = json!({"sections": [{"blocks": [{"id": "t", "type": "text", "props": {"markdown": "یک"}}]}]});
+    for (slug, doc) in [("a", a), ("b", b)] {
+        let page = json!({"slug": slug, "title": "t", "published": true, "doc": doc});
+        state
+            .commands
+            .run(&ctx, "page.create", json!({"data": page}))
+            .await
+            .unwrap();
+    }
+    state.pool.close().await;
+    cfg
+}
+
+#[tokio::test]
+async fn unstyle_clears_only_the_named_keys() {
+    use serde_json::json;
+    let _one = ONE.lock().await;
+    let dir = tempfile::tempdir().unwrap();
+    let cfg = seed_place(dir.path()).await;
+    let before = pages(&cfg).await;
+    karb()
+        .args([
+            "pages",
+            "unstyle",
+            "--key",
+            "span",
+            "--key",
+            "span_rows",
+            "--key",
+            "stay",
+            "--config",
+        ])
+        .arg(&cfg)
+        .assert()
+        .success()
+        .stdout("page a: cleared 1\n");
+    let rows = pages(&cfg).await;
+    assert_eq!((rows[0].2, rows[1].2), (2, 1), "one new version for a");
+    assert_eq!(rows[1], before[1], "b untouched");
+    let a: serde_json::Value = serde_json::from_str(&rows[0].1).unwrap();
+    assert_eq!(
+        a["doc"]["sections"][0]["blocks"][0]["children"][0]["style"],
+        json!({"space_after": "l"})
+    );
+    karb()
+        .args(["pages", "unstyle", "--key", "span", "--config"])
+        .arg(&cfg)
+        .assert()
+        .success()
+        .stdout("");
+    karb()
+        .args(["pages", "unstyle", "--key", "colour", "--config"])
+        .arg(&cfg)
+        .assert()
+        .failure();
+}
+
+#[tokio::test]
+async fn unstyle_dry_run_writes_nothing() {
+    let _one = ONE.lock().await;
+    let dir = tempfile::tempdir().unwrap();
+    let cfg = seed_place(dir.path()).await;
+    let before = pages(&cfg).await;
+    let out = karb()
+        .args(["pages", "unstyle", "--dry-run", "--key", "span", "--config"])
+        .arg(&cfg)
+        .output()
+        .unwrap();
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    assert_eq!(String::from_utf8_lossy(&out.stdout), "page a: cleared 1\n");
+    assert!(String::from_utf8_lossy(&out.stderr).contains("dry run: nothing written"));
+    assert_eq!(pages(&cfg).await, before);
+}
+
+/// `seed_place` plus a saved piece whose body holds a place key.
+async fn seed_place_with_a_piece(dir: &Path) -> PathBuf {
+    use serde_json::json;
+    let cfg = seed_place(dir).await;
+    let (_app, state) = build_app(Config::load(&cfg).unwrap()).await.unwrap();
+    let mut actor = Actor::system();
+    actor.perms = vec!["page:write".into()];
+    let ctx = Ctx {
+        lang: None,
+        actor,
+        clock: Arc::new(SystemClock),
+        ids: Arc::new(UuidV7),
+        cause: None,
+    };
+    let piece = json!({
+        "type": "lib_wide_card", "version": 1, "label": "کارت پهن", "hint": "", "description": "",
+        "region": "page",
+        "schema": {"type": "object", "additionalProperties": false, "properties": {}},
+        "variants": [{"id": "card", "label": "کارت", "body": {
+            "id": "box", "type": "box", "props": {}, "style": {"span": "2", "space_after": "l"},
+            "children": [{"id": "h", "type": "heading", "props": {"text": "x", "level": 3}}]}}],
+        "slots": [], "fixtures": [{}]
+    });
+    state
+        .commands
+        .run(
+            &ctx,
+            "composition.save",
+            json!({"piece": piece, "base_version": 0}),
+        )
+        .await
+        .unwrap();
+    state.pool.close().await;
+    cfg
+}
+
+#[tokio::test]
+async fn unstyle_names_a_saved_piece_that_holds_the_key_and_is_not_a_clean_success() {
+    let _one = ONE.lock().await;
+    let dir = tempfile::tempdir().unwrap();
+    let cfg = seed_place_with_a_piece(dir.path()).await;
+    for dry in [true, false] {
+        let mut cmd = karb();
+        cmd.args(["pages", "unstyle", "--key", "span", "--config"])
+            .arg(&cfg);
+        if dry {
+            cmd.arg("--dry-run");
+        }
+        let out = cmd.output().unwrap();
+        let err = String::from_utf8_lossy(&out.stderr);
+        assert!(
+            !out.status.success(),
+            "dry {dry}: a piece still holds the key: {err}"
+        );
+        assert!(
+            err.contains("lib_wide_card"),
+            "dry {dry}: names the piece: {err}"
+        );
+        assert!(
+            err.contains("Replace it") && err.contains("detach its uses"),
+            "dry {dry}: says what to do: {err}"
+        );
+        // The pages are still reported, and cleared only without --dry-run.
+        assert_eq!(
+            String::from_utf8_lossy(&out.stdout),
+            "page a: cleared 1\n",
+            "dry {dry}"
+        );
+    }
+    // The message gives the whole way, not half of it.
+    let out = karb()
+        .args(["pages", "unstyle", "--key", "span", "--dry-run", "--config"])
+        .arg(&cfg)
+        .output()
+        .unwrap();
+    let err = String::from_utf8_lossy(&out.stderr);
+    assert!(err.contains("composition.remove"), "{err}");
+    assert!(err.contains("run this again"), "{err}");
+    // The piece is not changed: the key is still in it.
+    let (_app, state) = build_app(Config::load(&cfg).unwrap()).await.unwrap();
+    let data: String = sqlx::query_scalar("SELECT data FROM site_composition")
+        .fetch_one(&state.pool)
+        .await
+        .unwrap();
+    assert!(data.contains(r#""span":"2""#), "{data}");
+    // After the way the message names: the old version removed, the command ends clean.
+    let mut actor = Actor::system();
+    actor.perms = vec!["page:write".into()];
+    let ctx = Ctx {
+        lang: None,
+        actor,
+        clock: Arc::new(SystemClock),
+        ids: Arc::new(UuidV7),
+        cause: None,
+    };
+    state
+        .commands
+        .run(
+            &ctx,
+            "composition.remove",
+            serde_json::json!({"type": "lib_wide_card", "version": 1}),
+        )
+        .await
+        .unwrap();
+    state.pool.close().await;
+    let out = karb()
+        .args(["pages", "unstyle", "--key", "span", "--config"])
+        .arg(&cfg)
+        .output()
+        .unwrap();
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+}
+
 /// The operator loads a sold module before the site has unlocked it.
 #[cfg(feature = "licenses")]
 #[tokio::test]

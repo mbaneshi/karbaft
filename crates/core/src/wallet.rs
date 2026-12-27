@@ -33,7 +33,7 @@ use async_trait::async_trait;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
-use sqlx::{Sqlite, SqliteConnection, SqlitePool, Transaction};
+use sqlx::{SqliteConnection, SqlitePool};
 use std::sync::Arc;
 
 /// An open hold lives this long; then its run-once job releases it.
@@ -230,7 +230,7 @@ async fn append_ledger(
 }
 
 async fn log(
-    tx: &mut Transaction<'_, Sqlite>,
+    tx: &mut SqliteConnection,
     ctx: &Ctx,
     command: &str,
     entity_id: &str,
@@ -280,7 +280,7 @@ pub async fn hold(
     let now = to_db(now_t);
     let expires_t = now_t + chrono::Duration::minutes(HOLD_MINUTES);
     let expires = to_db(expires_t);
-    let mut tx = w.pool.begin_with("BEGIN IMMEDIATE").await?;
+    let mut tx = crate::db::begin_write_in(w.pool).await?;
     let existing: Option<i64> = sqlx::query_scalar("SELECT id FROM wallet_hold WHERE ref = ?")
         .bind(reference)
         .fetch_optional(&mut *tx)
@@ -392,7 +392,7 @@ pub async fn capture(
     amount_ok("actual_rial", actual_rial)?;
     let quantity = if quantity.is_finite() { quantity } else { 0.0 };
     let now = to_db(w.ctx.clock.now());
-    let mut tx = w.pool.begin_with("BEGIN IMMEDIATE").await?;
+    let mut tx = crate::db::begin_write_in(w.pool).await?;
     let h = load_hold(&mut tx, hold).await?;
     match h.state.as_str() {
         "captured" => return Ok(()),
@@ -506,7 +506,7 @@ pub async fn charged_for_hold(pool: &SqlitePool, hold: HoldId) -> Result<i64, Wa
 pub async fn release(w: &WalletCtx<'_>, hold: HoldId) -> Result<(), WalletError> {
     authorize(w.ctx, Op::Release)?;
     let now = to_db(w.ctx.clock.now());
-    let mut tx = w.pool.begin_with("BEGIN IMMEDIATE").await?;
+    let mut tx = crate::db::begin_write_in(w.pool).await?;
     let h = load_hold(&mut tx, hold).await?;
     if h.state != "open" {
         return Ok(());
@@ -563,7 +563,7 @@ pub async fn topup(
     amount_rial: i64,
     reference: &str,
 ) -> Result<(), WalletError> {
-    let mut tx = w.pool.begin_with("BEGIN IMMEDIATE").await?;
+    let mut tx = crate::db::begin_write_in(w.pool).await?;
     topup_tx(&mut tx, w.ctx, amount_rial, reference).await?;
     tx.commit().await?;
     Ok(())
@@ -574,7 +574,7 @@ pub async fn topup(
 /// and event-log row. Begin the transaction with `BEGIN IMMEDIATE`: a
 /// deferred one that has only read could fail to upgrade to a write.
 pub async fn topup_tx(
-    tx: &mut Transaction<'_, Sqlite>,
+    tx: &mut SqliteConnection,
     ctx: &Ctx,
     amount_rial: i64,
     reference: &str,
@@ -591,7 +591,7 @@ pub async fn topup_tx(
     let seen: Option<i64> =
         sqlx::query_scalar("SELECT amount_rial FROM ledger_entry WHERE kind = 'topup' AND ref = ?")
             .bind(reference)
-            .fetch_optional(&mut **tx)
+            .fetch_optional(&mut *tx)
             .await?;
     match seen {
         Some(a) if a == amount_rial => return Ok(()),
@@ -608,13 +608,13 @@ pub async fn topup_tx(
          VALUES (1, 0, 0, 0, ?) ON CONFLICT (id) DO NOTHING",
     )
     .bind(&now)
-    .execute(&mut **tx)
+    .execute(&mut *tx)
     .await?;
     sqlx::query(
         "UPDATE wallet SET balance_rial = balance_rial + ?, version = version + 1 WHERE id = 1",
     )
     .bind(amount_rial)
-    .execute(&mut **tx)
+    .execute(&mut *tx)
     .await?;
     append_ledger(
         tx,
@@ -648,7 +648,7 @@ pub async fn topup_tx(
 /// `capture` entry; returns its id. Unlike a metered capture it never runs
 /// free: without a wallet holding the amount it fails.
 pub(crate) async fn spend_tx(
-    tx: &mut Transaction<'_, Sqlite>,
+    tx: &mut SqliteConnection,
     ctx: &Ctx,
     amount_rial: i64,
     capability: &str,
@@ -663,7 +663,7 @@ pub(crate) async fn spend_tx(
          WHERE id = 1 AND balance_rial - held_rial >= ?1",
     )
     .bind(amount_rial)
-    .execute(&mut **tx)
+    .execute(&mut *tx)
     .await?;
     if paid.rows_affected() == 0 {
         return Err(WalletError::InsufficientFunds {
@@ -689,7 +689,7 @@ pub(crate) async fn spend_tx(
     )
     .await?;
     let entry: i64 = sqlx::query_scalar("SELECT last_insert_rowid()")
-        .fetch_one(&mut **tx)
+        .fetch_one(&mut *tx)
         .await?;
     log(
         tx,
@@ -739,7 +739,7 @@ async fn release_expired_as(pool: &SqlitePool, ctx: &Ctx) -> anyhow::Result<usiz
 /// were written. Run at the server's start after [`release_expired`]; a
 /// second run writes nothing.
 pub async fn schedule_open_holds(pool: &SqlitePool, ctx: &Ctx) -> anyhow::Result<usize> {
-    let mut tx = pool.begin_with("BEGIN IMMEDIATE").await?;
+    let mut tx = crate::db::begin_write_in(pool).await?;
     let open: Vec<(i64, String)> = sqlx::query_as(
         "SELECT h.id, h.expires_at FROM wallet_hold h
          WHERE h.state = 'open' AND NOT EXISTS (
@@ -1152,7 +1152,7 @@ pub async fn set_prices(w: &WalletCtx<'_>, prices: &PriceList) -> Result<(), Wal
     prices.validate()?;
     let text = serde_json::to_string(prices).map_err(|e| anyhow!(e))?;
     let now = to_db(w.ctx.clock.now());
-    let mut tx = w.pool.begin_with("BEGIN IMMEDIATE").await?;
+    let mut tx = crate::db::begin_write_in(w.pool).await?;
     let before: Option<String> =
         sqlx::query_scalar("SELECT value FROM wallet_price_list WHERE id = 1")
             .fetch_optional(&mut *tx)

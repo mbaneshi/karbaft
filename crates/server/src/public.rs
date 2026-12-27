@@ -190,6 +190,12 @@ fn without_trailing_slash(uri: &Uri) -> Option<String> {
     })
 }
 
+/// The key of an error that belongs to the whole form, not to one field: the
+/// form block and the booking block print `errors.<this key>` above their
+/// fields (`themes/default/blocks/form.html` and `booking.html` read the same
+/// word). Written by the busy answer of a visitor's send.
+pub const FORM_WIDE_ERROR: &str = "form";
+
 /// What a form re-render needs (Task 6 passes the errors and values of the
 /// submitted block; `sent` comes from `?sent=1` and applies to every form).
 #[derive(Debug, Default, Clone)]
@@ -963,6 +969,18 @@ fn render_container<'a>(
         }
     };
     uses.push(StyleUse::Primitive { type_: def.type_ });
+    // Where each child stands in this container (kind `place`).
+    let me = b.style.unwrap_or_default();
+    for c in &b.children {
+        let cell = crate::style::placed(Some((def.type_, &me)), &c.style.unwrap_or_default());
+        for (screen, decl) in crate::style::place_steps(&cell) {
+            uses.push(StyleUse::Place {
+                id: &c.id,
+                screen,
+                decl,
+            });
+        }
+    }
     if def.type_ == "rail"
         && b.props.get("edge").and_then(serde_json::Value::as_str) == Some("bleed")
     {
@@ -1240,6 +1258,13 @@ pub(crate) async fn render_page_in(
                         id: &b.id,
                         key,
                         step,
+                    });
+                }
+                for (screen, decl) in crate::style::place_steps(&crate::style::placed(None, &st)) {
+                    uses.push(StyleUse::Place {
+                        id: &b.id,
+                        screen,
+                        decl,
                     });
                 }
             }

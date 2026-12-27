@@ -6,6 +6,8 @@ It is not designed upfront. It is extracted from real use.
 
 **Two levels, kept apart.** The owner's content sites (wave 0) decide what belongs in the generic **CMS core**. They are all the same kind of consumer, so they can't justify **business-kernel** primitives such as money, invoices or bookings. Those wait for real businesses in later waves (A1–A7).
 
+> **Read the tables with care (2026-12-27).** The kernel holds more than they list: wallet, payments, plans, end users, storage and backup have no row, and some consumer lists are old (#601). For what exists, read the code and [`SYSTEM_MAP.md`](docs/architecture/SYSTEM_MAP.md). Known corrections: module public pages are used by `shop`, `licenses`, `journeys` and `crm`, while booking's are still in the server; the SMS port has three adapters (Kavenegar, smsgate, Melli Payamak), not one. Whether a row enters or leaves the ledger is not decided here.
+
 ## Rules
 
 - **Two to enter, three to freeze.** A capability enters the kernel as `proposed` at its second real consumer; its interface may still change. It is `admitted` (frozen) when a third consumer uses it without changing the interface. With one consumer it stays inside that module. Full catalog and build order: [`docs/PRIMITIVES.md`](docs/PRIMITIVES.md).

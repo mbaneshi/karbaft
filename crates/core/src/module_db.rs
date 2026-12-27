@@ -160,7 +160,7 @@ pub struct Audit<'a> {
 /// A module's write transaction (see [`Db::write`]). Dropping it rolls
 /// everything back.
 pub struct Tx {
-    tx: Transaction<'static, Sqlite>,
+    tx: crate::db::WriteTx,
     db: Db,
     command: String,
     baseline: i64,

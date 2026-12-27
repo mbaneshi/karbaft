@@ -684,7 +684,7 @@ async fn write(
     open: &[Session],
     closing: &[Session],
 ) -> anyhow::Result<()> {
-    let mut tx = pool.begin_with("BEGIN IMMEDIATE").await?;
+    let mut tx = karb_core::db::begin_write_in(pool).await?;
     for (s, done) in open
         .iter()
         .map(|s| (s, false))

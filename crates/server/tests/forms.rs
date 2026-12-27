@@ -911,3 +911,25 @@ async fn a_form_may_not_ask_for_an_identity_number_or_a_document() {
             .is_success()
     );
 }
+
+/// A visitor's send while the database has no turn to give (#608): the form
+/// comes back with what was typed, one sentence for the whole form, and 503;
+/// nothing is stored; the same send works once the turn is free.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_form_sent_while_the_database_is_busy_comes_back_filled_with_a_sentence_and_503() {
+    let t = setup(false).await;
+    karb_core::db::tune_write_queue(&t.state.pool, std::time::Duration::from_millis(200), false);
+    let held = karb_core::db::begin_write(&t.state.pool).await.unwrap();
+    let (status, _, body) = submit(&t, GOOD).await;
+    assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE, "{body}");
+    assert!(body.contains("سایت الان کمی شلوغ است"), "{body}");
+    assert!(
+        body.contains("مریم"),
+        "what was typed is still in the form: {body}"
+    );
+    held.commit().await.unwrap();
+    assert!(leads(&t).await.is_empty(), "nothing stored");
+    let (status, _, body) = submit(&t, GOOD).await;
+    assert_eq!(status, StatusCode::SEE_OTHER, "{body}");
+    assert_eq!(leads(&t).await.len(), 1);
+}

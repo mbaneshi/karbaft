@@ -1,0 +1,176 @@
+#!/usr/bin/env bash
+# The supervisor's state: who leads now, and what is in hand.
+#
+#   .claude/skills/takeover/supervisor now              print NOW.md (goal, work in hand, what waits for the founder)
+#   .claude/skills/takeover/supervisor brief            the live state: lease, dev, open pull requests, last decisions
+#   .claude/skills/takeover/supervisor lease            who holds the supervisor role
+#   .claude/skills/takeover/supervisor claim NAME       take the role when nobody holds it
+#   .claude/skills/takeover/supervisor claim NAME --from SESSION_ID
+#                                       replace a holder; only after the founder said so in your own window
+#   .claude/skills/takeover/supervisor publish FILE     replace NOW.md; only the holder can; it writes the time itself
+#   .claude/skills/takeover/supervisor release          give the role back
+#
+# now, brief and lease only read. The state lives on the branch `supervisor`
+# of this repository (NOW.md and LEASE), apart from the code: a push there
+# starts no tests and needs no pull request, and its history shows who changed
+# what. Two sessions cannot both win a claim: the push is refused when the
+# branch moved since it was read. Rules: docs/operations/SUPERVISOR_MANDATE.md
+set -euo pipefail
+
+branch=supervisor
+remote=${SUPERVISOR_REMOTE:-origin}
+me=${SUPERVISOR_SESSION:-${CLAUDE_CODE_SESSION_ID:-}}
+root=$(git rev-parse --show-toplevel)
+mandate=$root/docs/operations/SUPERVISOR_MANDATE.md
+register=$root/docs/architecture/reviews/2026-12-07-fable/FOUNDER_DECISIONS.md
+
+die() {
+	echo "supervisor: $*" >&2
+	exit 1
+}
+
+# The tip of the state branch, or nothing when it does not exist yet. A remote
+# that cannot be reached is an error, never "nobody holds it".
+tip() {
+	local out
+	out=$(git ls-remote "$remote" "refs/heads/$branch") || die "cannot reach $remote; the state is unknown"
+	[ -n "$out" ] || return 0
+	git fetch -q "$remote" "refs/heads/$branch" || die "cannot read branch $branch"
+	echo "${out%%[[:space:]]*}"
+}
+
+show() { [ -z "$1" ] || git show "$1:$2" 2>/dev/null || true; }
+field() { sed -n "s/^$2: //p" <<<"$1" | head -1; }
+version() { sed -n 's/^\*\*Version \([0-9.]*\)\*\*.*/\1/p' "$mandate" 2>/dev/null | head -1; }
+
+# put TIP MESSAGE NAME=FILE...: one commit on the state branch with these files replaced.
+put() {
+	local base=$1 msg=$2 index tree new
+	shift 2
+	index=$(mktemp -u)
+	[ -z "$base" ] || GIT_INDEX_FILE=$index git read-tree "$base"
+	for pair in "$@"; do
+		GIT_INDEX_FILE=$index git update-index --add --cacheinfo "100644,$(git hash-object -w "${pair#*=}"),${pair%%=*}"
+	done
+	tree=$(GIT_INDEX_FILE=$index git write-tree)
+	rm -f "$index"
+	new=$(git commit-tree "$tree" ${base:+-p "$base"} -m "$msg")
+	git push -q "--force-with-lease=refs/heads/$branch:$base" "$remote" "$new:refs/heads/$branch" ||
+		die "somebody else changed the state meanwhile; nothing was written. Look again: .claude/skills/takeover/supervisor lease"
+}
+
+need_me() { [ -n "$me" ] || die "no session id; run this inside Claude Code or set SUPERVISOR_SESSION"; }
+
+print_lease() {
+	if [ -z "$1" ] || [ "$(field "$1" state)" != active ]; then
+		echo "Nobody holds the supervisor role."
+	elif [ -n "$me" ] && [ "$(field "$1" session)" = "$me" ]; then
+		echo "You hold the supervisor role ($(field "$1" name), since $(field "$1" since))."
+	else
+		echo "Held by $(field "$1" name), session $(field "$1" session), since $(field "$1" since), mandate $(field "$1" mandate)."
+	fi
+}
+
+write_lease() { # TIP NAME STATE MESSAGE
+	local f
+	f=$(mktemp)
+	printf 'name: %s\nsession: %s\nsince: %s\nmandate: %s\nstate: %s\n' \
+		"$2" "$me" "$(date -u +%Y-%m-%dT%H:%MZ)" "$(version)" "$3" >"$f"
+	put "$1" "$4" "LEASE=$f"
+	rm -f "$f"
+}
+
+cmd=${1:-}
+[ $# -eq 0 ] || shift
+case "$cmd" in
+now)
+	t=$(tip)
+	[ -n "$t" ] || die "there is no state yet (no branch $branch on $remote)"
+	show "$t" NOW.md
+	;;
+lease)
+	t=$(tip)
+	print_lease "$(show "$t" LEASE)"
+	;;
+claim)
+	need_me
+	name=${1:-}
+	[ -n "$name" ] && [ "${name#-}" = "$name" ] || die "say who you are: supervisor claim NAME"
+	from=
+	if [ "${2:-}" = --from ]; then from=${3:-}; [ -n "$from" ] || die "--from needs the session id of the holder you replace"; fi
+	[ -n "$(version)" ] || die "no mandate version found in $mandate; do not lead without it"
+	t=$(tip)
+	lease=$(show "$t" LEASE)
+	holder=$(field "$lease" session)
+	if [ "$(field "$lease" state)" = active ]; then
+		if [ "$holder" = "$me" ]; then
+			print_lease "$lease"
+			exit 0
+		fi
+		[ "$from" = "$holder" ] || {
+			print_lease "$lease" >&2
+			die "not taken. Only the founder can replace a holder; once they said so in your own window: supervisor claim $name --from $holder"
+		}
+	fi
+	write_lease "$t" "$name" active "lease: $name takes the supervisor role${from:+ from $from}"
+	echo "You hold the supervisor role now."
+	;;
+publish)
+	need_me
+	[ -f "${1:-}" ] || die "publish needs a file"
+	grep -q '^\*\*Updated: ' "$1" || die "$1 has no line that starts with **Updated: "
+	t=$(tip)
+	lease=$(show "$t" LEASE)
+	[ "$(field "$lease" state)" = active ] && [ "$(field "$lease" session)" = "$me" ] ||
+		die "you do not hold the supervisor role, so you cannot change NOW.md. $(print_lease "$lease")"
+	# The clock writes the time, not a person: one page was published three times with the same hand-written time.
+	stamp=$(TZ=Asia/Tehran date '+%Y-%m-%d %H:%M Tehran')
+	stamped=$(mktemp)
+	sed "s/^\*\*Updated: [^*]*\*\*/**Updated: $stamp**/" "$1" >"$stamped"
+	put "$t" "now: $stamp" "NOW.md=$stamped"
+	rm -f "$stamped"
+	echo "NOW.md is published ($stamp)."
+	;;
+release)
+	need_me
+	t=$(tip)
+	lease=$(show "$t" LEASE)
+	[ "$(field "$lease" session)" = "$me" ] || die "you do not hold the role. $(print_lease "$lease")"
+	write_lease "$t" "$(field "$lease" name)" released "lease: released"
+	echo "Released. Nobody holds the supervisor role."
+	;;
+brief)
+	t=$(tip)
+	echo "Mandate: version $(version), docs/operations/SUPERVISOR_MANDATE.md"
+	print_lease "$(show "$t" LEASE)"
+	now=$(show "$t" NOW.md)
+	echo "NOW.md: $(grep -m1 '^\*\*Updated: ' <<<"$now" || echo 'none yet')"
+	[ -z "$t" ] || echo "State read at: $(git log -1 --format='%h, %cd, %s' --date=iso "$t")"
+	git fetch -q "$remote" dev
+	echo "dev: $(git log -1 --format='%h %s (%cr)' FETCH_HEAD)"
+	echo "Last release: $(git ls-remote --tags --refs --sort=-v:refname "$remote" 'v*' | sed -n '1s#.*/##p')"
+	echo "Last decisions:"
+	grep '^| FD-' "$register" | tail -4 | cut -c1-150
+	if command -v gh >/dev/null && gh auth status >/dev/null 2>&1; then
+		unknown="  unknown: GitHub did not answer"
+		echo "Tests on dev (newest first):"
+		gh run list --branch dev --workflow ci --limit 3 --json headSha,status,conclusion \
+			--jq '.[] | "  \(.headSha[0:9]) \(.status) \(.conclusion)"' || echo "$unknown"
+		echo "Open pull requests that are not drafts:"
+		# shellcheck disable=SC2016 # jq's own variables
+		gh pr list --limit 200 --json number,title,isDraft,mergeable,headRefOid,statusCheckRollup --jq '
+			[.[] | select(.isDraft | not)] | sort_by(-.number)[] |
+			([.statusCheckRollup[]? | .conclusion // .state // ""]) as $c | ([.statusCheckRollup[]? | .status // ""]) as $s |
+			"  #\(.number) \(.headRefOid[0:9]) \(.mergeable | ascii_downcase) checks: \(
+				if ($c | any(. == "FAILURE" or . == "ERROR" or . == "TIMED_OUT")) then "failed"
+				elif ($s | any(. == "IN_PROGRESS")) then "running" elif ($c | any(. == "")) then "queued" elif ($c | length) == 0 then "none" else "passed" end) \(.title[0:90])"' || echo "$unknown"
+		echo "Drafts: $(gh pr list --draft --limit 300 --json number --jq length || echo "$unknown")"
+	else
+		echo "gh is not signed in: pull requests and test runs are unknown."
+	fi
+	;;
+*)
+	sed -n '2,/^set /p' "$0" | sed '$d; s/^# \{0,1\}//'
+	[ -z "$cmd" ] || exit 2
+	;;
+esac

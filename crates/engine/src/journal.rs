@@ -122,7 +122,7 @@ impl Journal {
         prov: Provenance,
     ) -> anyhow::Result<i64> {
         let hash = input_hash(input);
-        let mut tx = self.pool.begin_with("BEGIN IMMEDIATE").await?;
+        let mut tx = karb_core::db::begin_write_in(&self.pool).await?;
         let fenced = sqlx::query(
             "SELECT 1 FROM engine_run WHERE id = ? AND lease_token = ? AND status = 'running'",
         )
@@ -177,7 +177,7 @@ impl Journal {
         cost_usd_micros: i64,
         attrs: Value,
     ) -> anyhow::Result<bool> {
-        let mut tx = self.pool.begin_with("BEGIN IMMEDIATE").await?;
+        let mut tx = karb_core::db::begin_write_in(&self.pool).await?;
         let res = sqlx::query(
             "UPDATE engine_step
              SET status = 'done', output = ?1, cost_usd_micros = ?2, attrs = ?3, finished_at = ?4
@@ -202,7 +202,7 @@ impl Journal {
     /// `error.type` attribute. Fenced like `finish`: false when the lease is
     /// stale or the step is not `started`.
     pub async fn fail(&self, l: &Lease, step_no: i64, error_kind: &str) -> anyhow::Result<bool> {
-        let mut tx = self.pool.begin_with("BEGIN IMMEDIATE").await?;
+        let mut tx = karb_core::db::begin_write_in(&self.pool).await?;
         let res = sqlx::query(
             "UPDATE engine_step
              SET status = 'failed', attrs = ?1, finished_at = ?2

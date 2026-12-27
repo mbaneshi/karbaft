@@ -29,6 +29,7 @@ use karb_core::{
     ctx::Ctx,
     policy::Decision,
 };
+use karb_engine::ChatError;
 use serde::Deserialize;
 use serde_json::{Value, json};
 
@@ -314,6 +315,8 @@ async fn chat(
             changeset_id: o.changeset_id,
             proposal_ids: o.proposal_ids,
         })?
+    } else if let Some(done) = paused_replay(&state, &user, &input.turn_ref).await? {
+        done
     } else {
         let ctx = Ctx {
             lang: None,
@@ -349,6 +352,30 @@ async fn chat(
         "proposal_ids": out.proposal_ids,
         "review_url": review_url,
     })))
+}
+
+/// While the agents are stopped, the kernel's path answers as the engine's
+/// does: a message it already answered gets that answer again (no model
+/// call), one it is still working on is `TurnInProgress`, and a new one is
+/// refused with `agent.paused` before anything is stored. `None`: not
+/// stopped, the kernel's turn runs.
+async fn paused_replay(
+    state: &AppState,
+    user: &Actor,
+    turn_ref: &str,
+) -> Result<Option<Reply>, Problem> {
+    if !super::agent::assistant_paused(state).await? {
+        return Ok(None);
+    }
+    match state.assistant.kernel_bot_turn(user, turn_ref).await? {
+        Some(o) => Ok(Some(Reply {
+            conversation_id: o.conversation_id,
+            reply: o.reply,
+            changeset_id: o.changeset_id,
+            proposal_ids: o.proposal_ids,
+        })),
+        None => Err(ChatError::Paused.into()),
+    }
 }
 
 /// The dashboard page that lists proposed changesets, under `base_url`

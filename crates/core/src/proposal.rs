@@ -264,7 +264,7 @@ impl Proposals {
         let ttl = new
             .ttl
             .unwrap_or_else(|| Duration::hours(DEFAULT_TTL_HOURS));
-        let mut tx = self.pool.begin_with("BEGIN IMMEDIATE").await?;
+        let mut tx = crate::db::begin_write_in(&self.pool).await?;
         let existing: Option<String> = sqlx::query_scalar(
             "SELECT id FROM proposal
              WHERE origin = ? AND key = ? AND content_hash = ? AND status = 'pending'

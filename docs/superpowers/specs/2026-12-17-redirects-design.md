@@ -3,6 +3,8 @@
 **Date:** 2026-12-17 · **Status:** draft for the founder · **Workstream:** native coverage (`2026-12-17-native-coverage-design.md`, row NC-14; blocks every cut-over, #429)
 **Builds on:** ADR 0022 (a module owns its `<id>_` tables), ADR 0026 (module public pages; reserved prefixes), ADR 0024 (F20 line budget, F23 `core-change` label), ADR 0028 / language-layer design (`/en/<slug>`, canonical, hreflang).
 
+> **Changed since (2026-12-27):** built as the `redirects` module (`crates/modules/redirects`, #587).
+
 **Double-work check (done 2026-12-17):** no open PR, branch or issue other than #438 covers this. `gh issue list --search redirect` shows only NC items (#423, #429, #449 mention it as a need). The specs that mention it (native-coverage NC-14 and NC-19, rah-andaz) only list it as missing. Nothing to reuse; this draft is the first design.
 
 ## 1. Intent

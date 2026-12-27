@@ -293,6 +293,18 @@ fn agent_auto_allowed(name: &str) -> bool {
 /// are not among them; a product holds no personal data. Each read is audited with the field
 /// names only, and refuses a visitor.
 const AGENT_READABLE: &[(&str, &[&str])] = &[
+    ("channels_message", &["direction", "kind", "origin"]),
+    (
+        "channels_thread",
+        &[
+            "channel",
+            "contact_id",
+            "last_in_at",
+            "last_out_at",
+            "state",
+            "unread",
+        ],
+    ),
     ("lead", &["page", "status"]),
     (
         "shop_product",
@@ -385,6 +397,8 @@ const PUBLIC_ROWS: &[(&str, Visitors)] = &[
     ("booking", Visitors::None),
     ("booking_settings", Visitors::None),
     ("channel_profile", Visitors::None),
+    ("channels_message", Visitors::None),
+    ("channels_thread", Visitors::None),
     ("charges_building", Visitors::None),
     ("charges_lease", Visitors::None),
     ("charges_tenant", Visitors::None),

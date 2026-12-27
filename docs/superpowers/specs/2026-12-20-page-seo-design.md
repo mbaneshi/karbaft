@@ -4,6 +4,8 @@
 **Founder ruling (2026-12-20):** every gap is a general capability for any industry, never site-specific code. Acceptance bar for the Taban trio: identical titles, descriptions, canonicals and JSON-LD to the old site, plus reviewed screenshots at 390 and 1280 px.
 **Builds on:** ADR 0022 (a module owns its `<id>_` tables), ADR 0026 (module public pages; reads stay write-free), the redirects module (#587, same keying by address), the language layer (ADR 0028: `canonical`, `hreflang` already emitted when a second language is on).
 
+> **Changed since (2026-12-27):** built as the `seo` module (`crates/modules/seo`, #643, #657).
+
 **Double-work check (2026-12-20):** no open PR or branch mentions SEO, canonical, Open Graph or JSON-LD (`git branch -r`, `gh pr list --search`). Only the language layer emits `canonical` and `hreflang`, and only when `site.hreflangs` is non-empty.
 
 ## 1. Intent
