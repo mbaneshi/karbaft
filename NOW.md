@@ -1,6 +1,6 @@
 # Now
 
-**Updated: 2026-12-27 23:32 Tehran** by session 5, the supervisor. State of the hour: `.claude/skills/takeover/supervisor brief`.
+**Updated: 2026-12-27 23:41 Tehran** by session 5, the supervisor. State of the hour: `.claude/skills/takeover/supervisor brief`.
 The role and its limits: `docs/operations/SUPERVISOR_MANDATE.md`. The script and the mandate are in `dev` since #1390;
 FD-64 to FD-69 are in `dev` since carrier 1 (#1391).
 
@@ -17,6 +17,10 @@ become easier, faster, safer and cheaper compared with before the refactoring." 
 - **Wide in parallel, narrow at the join:** as many sessions as have a real problem that disturbs nobody; one merger, small bundles. An experiment ends in an answer, not in a pull request.
 - **Asked first, one at a time, through session 5:** what enters `dev` with a new sdk name, a moved kernel part or a new feature; servers, releases, customer sites, spending,
   deleting, permissions, fundamental kernel decisions. Urgent trouble is told at once.
+- **FD-70, until the end of 3 January 2027, Tehran time** (branch `docs/fd-70-delegation`, #1405; it reaches `dev` with the next bundle). The founder in session 5's window, about 23:39: "Yes. I approve this temporary
+  delegation of authority until the end of 3 January 2027, Tehran time." "You may assign, start, coordinate, pause and reallocate reversible engineering and experimental work without requiring my
+  separate approval in each session. This includes export and contract-file and similar isolated experiments using synthetic data." "This delegation does not authorize merges outside existing rules,
+  releases, production changes, customer access, spending, deletion, privilege expansion, external commitments or irreversible decisions." Every assignment has a measurable outcome and a stopping condition.
 - The five laws (Fact, Act, Mandate, Goal, Boundary) order and judge the work. Which primitives the kernel has is still open: the founder is reading a text.
 
 ## If you are a new session
@@ -40,13 +44,13 @@ founder's approval.
 | 7 | independent reviewer: reads the measurements before the founder does | |
 | `modular` | what a change costs, old and new code, by fresh agents | new; form fields and any look parked at 31 of 61 |
 | `mcp` | planted mistakes: what does a test catch, old and new | new; icons and markers parked, unfinished |
-| `provision-fixes` | one engine that builds a site: the job runner learns the order format | `claude/one-engine` |
+| `provision-fixes` | one engine that builds a site, green on its own runs (3 ways to 2, 1,900 lines to 1,481); now the whole life of one invented business as one rehearsal, by 1 January | `claude/one-engine` `683d66ced` |
 | `accounts` | a site's home loses no setting without a decision | on `claude/home-round-trip`; file library parked |
 | `cell-spec` | can a freshly built business do its work: form, booking, order, notice | new; sample sites parked |
-| `contract-file` | a site goes from v0.18.35 to `dev` and back with approvals waiting; then an experiment: one module's data outside SQLite | `claude/lane-f-old-rows` |
+| `contract-file` | a site goes from v0.18.35 to `dev` and back with approvals waiting; then the experiment: one module's data outside SQLite (FD-70) | `claude/lane-f-old-rows`, `claude/lane-f-store-port-experiment` |
 | `engine-spec` | full run of the country fixes; then pull the plug at the worst moments | `claude/lane-c-any-country`; wording stays a paper |
 | `CI throughput investigation` | the whole check once in a cloud container, timed | on top of `ci/mac-gate` |
-| `export` | waits for the founder's word in its own window: speed and memory before and after; an application made of data only | |
+| `export` | speed and memory, before and after; then the experiment: an application made of data only | started under FD-70 |
 | steward (cloud) | repository order: labels, documents, forgotten work | #1393 |
 
 Session 8, the Android app and the other cloud sessions are parked: ask session 5 before waking one. Messages between sessions work only
@@ -74,7 +78,6 @@ Before any run whose result counts: `git ls-files -z crates themes | xargs -0 to
 ## Waiting for the founder
 
 - The text that says what the kernel is made of. Words only; no code follows from a yes.
-- `export` asks for a yes in its own window.
 - Later, one at a time, each when it is tested: the setup link (second session's run is green) · the dashboard loading one language · hook C · the kernel without the page builder ·
   a new module starts off · one engine that builds a site · the switch `CI_MAC_GATE`. Parked features come after 3 January.
 - Held by session 5: #1297, #1307, #1353 · #851 · #1003 and everything on it · the kernel as nine parts, on paper only · versions for module tables (#605) · shops in euro.
@@ -86,7 +89,7 @@ and the reviewed files (`FOUNDER_DECISIONS.md`, the mandate, `.claude/CLAUDE.md`
 
 | Action | Who, when |
 |---|---|
-| Research, assignments, reversible work on a branch | supervisor and sessions, without asking (FD-66) |
+| Research, assignments, reversible work on a branch or in an own container, invented data | supervisor and sessions, without asking (FD-66; FD-70 until 3 January) |
 | Merge | session 1, CI green; a kernel change only after a session that did not write it has run it (FD-63). The founder agreed in session 5's window on 27 December that clean-up and module work may go in after a green check on the Mac, with the full check after it; not in use until session 1 has it in its own window |
 | New feature into `dev` | after session 5 has named it to the founder and they agreed |
 | Merge work whose issue says "Not authorised for implementation" | after the founder's exact words, logged |
