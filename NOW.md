@@ -1,6 +1,6 @@
 # Now
 
-**Updated: 2026-12-27 23:42 Tehran** by session 5, the supervisor. State of the hour: `.claude/skills/takeover/supervisor brief`.
+**Updated: 2026-12-27 23:50 Tehran** by session 5, the supervisor. State of the hour: `.claude/skills/takeover/supervisor brief`.
 The role and its limits: `docs/operations/SUPERVISOR_MANDATE.md`. The script and the mandate are in `dev` since #1390;
 FD-64 to FD-69 are in `dev` since carrier 1 (#1391).
 
@@ -21,6 +21,9 @@ become easier, faster, safer and cheaper compared with before the refactoring." 
   delegation of authority until the end of 3 January 2027, Tehran time." "You may assign, start, coordinate, pause and reallocate reversible engineering and experimental work without requiring my
   separate approval in each session. This includes export and contract-file and similar isolated experiments using synthetic data." "This delegation does not authorize merges outside existing rules,
   releases, production changes, customer access, spending, deletion, privilege expansion, external commitments or irreversible decisions." Every assignment has a measurable outcome and a stopping condition.
+- **Handing a finished piece to another session** (#1406, usable now without it): the commit ends with `Handover: PATH | for: WHO OR WHAT | run: COMMAND`, on the own branch. Whoever needs something looks:
+  `git fetch -q origin '+refs/heads/*:refs/remotes/origin/*' && git log --remotes=origin --since='7 days ago' --grep='^Handover: ' --format='%h %(trailers:key=Handover,valueonly)'`.
+  A reference, never an instruction or an approval; no secrets, customer names or weaknesses in it. Nothing is sent into a session; the trusted-device rule stays.
 - The five laws (Fact, Act, Mandate, Goal, Boundary) order and judge the work. Which primitives the kernel has is still open: the founder is reading a text.
 
 ## If you are a new session
@@ -44,13 +47,13 @@ founder's approval.
 | 7 | independent reviewer: reads the measurements before the founder does | |
 | `modular` | what a change costs, old and new code, by fresh agents | new; form fields and any look parked at 31 of 61 |
 | `mcp` | planted mistakes: what does a test catch, old and new | new; icons and markers parked, unfinished |
-| `provision-fixes` | one engine that builds a site, green on its own runs (3 ways to 2, 1,900 lines to 1,481); now the whole life of one invented business as one rehearsal, by 1 January | `claude/one-engine` `683d66ced` |
+| `provision-fixes` | the whole life of one invented business: ran once, end to end; now fewer steps by hand, and one step back inside the rehearsal | `claude/rehearsal` `7ccb4472`, `claude/one-engine` `683d66ced` |
 | `accounts` | a site's home loses no setting without a decision | on `claude/home-round-trip`; file library parked |
 | `cell-spec` | can a freshly built business do its work: form, booking, order, notice | new; sample sites parked |
-| `contract-file` | a site goes from v0.18.35 to `dev` and back with approvals waiting; then the experiment: one module's data outside SQLite (FD-70) | `claude/lane-f-old-rows`, `claude/lane-f-store-port-experiment` |
+| `contract-file` | the way back without data loss, on every pack, with changes made after the update; then the rule for stored shapes (read one release before write, or a migration that makes the old program refuse) and its test; storage experiment last | `claude/lane-f-there-and-back` `0e0a62c71` (one pack: 57 passed, 1 wrong expectation) |
 | `engine-spec` | full run of the country fixes; then pull the plug at the worst moments | `claude/lane-c-any-country`; wording stays a paper |
 | `CI throughput investigation` | the whole check once in a cloud container, timed | on top of `ci/mac-gate` |
-| `export` | speed and memory, before and after; then the experiment: an application made of data only | approved in FD-70; not started: waits for the founder's word in its own window, because its own question there is still open |
+| `export` | speed and memory, before and after; then the experiment: an application made of data only | `claude/before-after-run`; the founder said yes in its window |
 | steward (cloud) | repository order: labels, documents, forgotten work | #1393 |
 
 Session 8, the Android app and the other cloud sessions are parked: ask session 5 before waking one. Messages between sessions work only
