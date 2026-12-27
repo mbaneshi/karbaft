@@ -219,7 +219,7 @@ async fn a_timed_out_send_is_not_repeated() {
     tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
     let g = gate(&format!("http://{addr}").parse().unwrap(), fast_timeout());
     let e = g.send("09121234567", "hi").await.unwrap_err();
-    assert!(matches!(e, CapabilityError::Unavailable(_)), "{e:?}");
+    assert!(matches!(e, CapabilityError::Unknown(_)), "{e:?}");
     tokio::time::sleep(Duration::from_millis(700)).await;
     assert_eq!(calls.load(Ordering::SeqCst), 1);
 }
@@ -244,11 +244,11 @@ fn fast_timeout() -> Limits {
 }
 
 #[tokio::test]
-async fn timeout_is_unavailable() {
+async fn timeout_may_have_arrived() {
     let g = gate(&slow_gateway().await, fast_timeout());
     let started = std::time::Instant::now();
     let e = g.send("09121234567", "hi").await.unwrap_err();
-    assert!(matches!(e, CapabilityError::Unavailable(_)), "{e:?}");
+    assert!(matches!(e, CapabilityError::Unknown(_)), "{e:?}");
     assert!(started.elapsed() < Duration::from_secs(2));
     assert_no_secret(&e);
 }
@@ -361,8 +361,11 @@ async fn smsgate_times_out_and_kavenegar_sends() {
     let g = Arc::new(gate(&slow_gateway().await, fast_timeout()));
     let kv = Arc::new(Kavenegar::new(KV_KEY, kv_base, None, None).unwrap());
     let sender = SmsSender::new(vec![g.clone(), kv]);
-    assert_eq!(sender.send("09121234567", "hi").await.unwrap(), "77");
-    assert_eq!(kv_calls.load(Ordering::SeqCst), 1);
+    // The phone got the message and did not answer: it may have arrived, so
+    // an ordinary message is not sent again through Kavenegar.
+    let e = sender.send("09121234567", "hi").await.unwrap_err();
+    assert!(matches!(e, CapabilityError::Unknown(_)), "{e:?}");
+    assert_eq!(kv_calls.load(Ordering::SeqCst), 0);
     assert!(g.failing_since().is_some());
     // During the cooldown the phone is skipped at once. The best of five: a
     // busy machine may be slow in one, but a call to the phone never takes
@@ -469,4 +472,20 @@ async fn a_phone_that_is_being_skipped_is_not_asked() {
     g.send("09121234567", "hi").await.unwrap_err();
     let e = g.reports(&["msg-1".to_owned()]).await.unwrap_err();
     assert!(format!("{e}").contains("cooling down"), "{e}");
+}
+
+/// A one-time code is different: a missing code is worse than two, so when
+/// the phone does not answer the code goes on to Kavenegar.
+#[tokio::test]
+async fn a_code_goes_on_to_kavenegar_when_smsgate_does_not_answer() {
+    let (kv_base, kv_calls) = fake_kavenegar().await;
+    let g = Arc::new(gate(&slow_gateway().await, fast_timeout()));
+    let kv = Arc::new(Kavenegar::new(KV_KEY, kv_base, None, None).unwrap());
+    let sender = SmsSender::new(vec![g, kv]);
+    let id = sender
+        .send_code("09121234567", "123456", "code 123456")
+        .await
+        .unwrap();
+    assert_eq!(id, "77");
+    assert_eq!(kv_calls.load(Ordering::SeqCst), 1);
 }

@@ -921,6 +921,7 @@ pub async fn hold(
             let kind = match e {
                 CapabilityError::InvalidRecipient => "invalid_recipient",
                 CapabilityError::Unavailable(_) => "unavailable",
+                CapabilityError::Unknown(_) => "no_answer",
                 CapabilityError::Quota => "quota",
                 CapabilityError::Auth => "auth",
                 CapabilityError::Other(_) => "other",

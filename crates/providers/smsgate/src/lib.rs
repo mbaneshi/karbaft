@@ -189,10 +189,13 @@ impl SmsGate {
 
     fn transport(e: reqwest::Error) -> CapabilityError {
         let e = e.without_url();
-        if e.is_timeout() {
-            CapabilityError::Unavailable("smsgate: timed out".into())
-        } else {
+        if e.is_connect() || e.is_builder() {
+            // Nothing reached the phone: certainly not sent.
             CapabilityError::Unavailable(format!("smsgate: {e}"))
+        } else if e.is_timeout() {
+            CapabilityError::Unknown("smsgate: timed out".into())
+        } else {
+            CapabilityError::Unknown(format!("smsgate: {e}"))
         }
     }
 
@@ -307,7 +310,11 @@ impl SmsProvider for SmsGate {
                 h.failing_since = None;
                 h.last_ok = Some(SystemTime::now());
             }
-            Err(CapabilityError::Unavailable(_) | CapabilityError::Auth) => self.failed(),
+            Err(
+                CapabilityError::Unavailable(_)
+                | CapabilityError::Unknown(_)
+                | CapabilityError::Auth,
+            ) => self.failed(),
             Err(_) => {}
         }
         r
