@@ -1144,9 +1144,9 @@ visitors' names and bookings, pictures), so it is encrypted before it leaves. Wh
 decided. `unpack` takes the same program version that made the backup, installs the host, builds
 from the home, restores the backup and checks the pages. It sends no setup link.
 
-**Stored files stay with the backup, not the home** (proposed, not yet agreed with the owner of
-`home*.rs`): the home holds how a site is defined, in git; files are data, can be large and can show
-people.
+**Stored files stay with the backup, not the home:** the home names the pictures and the backup
+carries them. A rebuild from a home alone prints `to enter:` lines (owner account, working hours,
+missing pictures and so on); `karb-order --home` shows them.
 
 `deploy/rehearsal OLD NEW` runs one invented business through this on fresh containers: built,
 used, updated, one step back, carried to an empty machine.

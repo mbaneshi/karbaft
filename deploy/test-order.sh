@@ -173,6 +173,7 @@ for f in "$work"/first/*.html; do
 done
 diff "$work/first/_.html" "$work/second/_.html" | cut -c1-300
 check "the home page shows the business again" grep -q 'سالن آزمایشی site1' <<<"$(page site1 /)"
+check "and says what a person must still enter" said '^to enter: staff'
 
 echo "failures: $failures"
 ((failures == 0))

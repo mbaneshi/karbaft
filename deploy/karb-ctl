@@ -103,7 +103,7 @@ GIT=${GIT:-git}
 SSH_KEYGEN=${SSH_KEYGEN:-ssh-keygen}
 # What may be in a home repository: the export's layout and the two files
 # written beside it.
-HOME_PATHS='^(cell\.json|README\.md|HEAD\.json|MANIFEST\.json|modules\.json|(definitions|settings)/[^/]+\.json|records/[^/]+/[^/]+\.json|translations/[^/]+/[^/]+/[^/]+\.json)$'
+HOME_PATHS='^(cell\.json|README\.md|HEAD\.json|MANIFEST\.json|modules\.json|currency\.json|pack_ledger\.json|(definitions|settings)/[^/]+\.json|records/[^/]+/[^/]+\.json|translations/[^/]+/[^/]+/[^/]+\.json)$'
 HOME_SENTENCE='this backs up the definition, not your data'
 
 die() { echo "karb-ctl: $*" >&2; exit 1; }

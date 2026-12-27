@@ -155,6 +155,9 @@ def main():
             token.unlink()
             print(f"PASS: {order['site']}: built and checked, no link sent")
             return 0
+        to_enter = ETC / "built" / f"{order['site']}.to-enter"
+        if args.home and to_enter.exists():
+            print(to_enter.read_text(), end="")
         zone = re.search(r"^PROVISION_ZONE=\"?([^\"\n]+)", (ETC / "ctl.env").read_text(), re.M).group(1)
         message = {"site": order["site"], "to": order["business"]["mobile"],
                    "link": f"https://{order['site']}.{zone}/admin/setup?token={token.read_text().strip()}"}
