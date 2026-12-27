@@ -190,14 +190,14 @@ async fn memory_of_a_long_log() {
     assert_eq!(v.first_bad_seq, None);
 }
 
-/// A row copied from row 1 with another row number (the log's guards are
-/// dropped in `log_of`).
+/// A row copied from row 1 with another row number and its own id and hash
+/// (both are unique; the log's guards are dropped in `log_of`).
 async fn copy_row_as(pool: &SqlitePool, seq: i64) {
     sqlx::query(
         "INSERT INTO event_log (seq, id, at, actor, actor_kind, command, entity_type, entity_id,
                                 event, before, after, prev_hash, hash, cause, changed)
          SELECT ?, id || '-copy', at, actor, actor_kind, command, entity_type, entity_id,
-                event, before, after, prev_hash, hash, cause, changed
+                event, before, after, prev_hash, hash || '-copy', cause, changed
          FROM event_log WHERE seq = 1",
     )
     .bind(seq)
