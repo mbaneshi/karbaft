@@ -6,8 +6,8 @@ use super::catalogue::{Source, TableSpec};
 use super::types::Mask;
 use super::value::{Bind, bind_all, ident};
 use super::{DaftarError, EVENT_ENTITY};
-use crate::ctx::Ctx;
-use crate::eventlog::{self, NewEvent};
+use karb_core::ctx::Ctx;
+use karb_core::eventlog::{self, NewEvent};
 use serde_json::json;
 use sqlx::{AssertSqlSafe, SqlitePool};
 
@@ -59,7 +59,7 @@ pub async fn put(
     }
     let given = |c: &str| sets.iter().any(|(s, _)| s == c);
     if spec.entity.is_some() {
-        let now = crate::clock::to_db(ctx.clock.now());
+        let now = karb_core::clock::to_db(ctx.clock.now());
         if !given("version") {
             assignments.push("\"version\" = \"version\" + 1".to_owned());
         }
@@ -95,7 +95,7 @@ pub async fn put(
         keys.join(", "),
         vec!["?"; keys.len()].join(", ")
     );
-    let mut tx = crate::db::begin_write_in(pool).await?;
+    let mut tx = karb_core::db::begin_write_in(pool).await?;
     let affected = bind_all(sqlx::query(AssertSqlSafe(sql)), &binds)
         .execute(&mut *tx)
         .await

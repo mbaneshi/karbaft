@@ -8,7 +8,6 @@ pub mod clock;
 pub mod command;
 pub mod config;
 pub mod ctx;
-pub mod daftar;
 pub mod db;
 pub mod definition;
 pub mod document;
