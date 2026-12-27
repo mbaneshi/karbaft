@@ -36,10 +36,15 @@ A heading, a paragraph and a button may take size (sm, md, lg, xl, 2xl, display)
 level says what it is, its size how large it is drawn. A section and a box may take a surface \
 from the site's palette (tone-1 to tone-6, blend-1 to blend-3) beside light, muted, brand and \
 inverse; never write a colour or a gradient, the owner sets those in the theme. \
+A badge is a small label: variant default (a pill), number (a circle) or sticker; its fill is \
+full, half or outline, and it may take size and surface. \
 A box may take a shadow (soft, deep, hard, none): a card's depth; never write a shadow value. \
 Any block may also take enter (fade, rise, zoom) and hover (lift, glow, grow), named motion steps \
 the site sizes; add motion only when the owner asks for it, and say that visitors who turned \
 motion off will not see it. hover underline or bar marks the link under a pointer or the keyboard. \
+A stack, a grid or a box may take sequence (quick, calm): its blocks that carry enter come in one \
+after another. \
+A stack or a grid may take connector (line, dashed): a line that joins its blocks. \
 Any block may take place keys, each one value or by screen like columns: span (1, 2, 3, 4, full: how many columns its cell covers) and span_rows (1, 2) for a direct child of a grid, stay (off, on) to stay in view while its parent scrolls. A cell takes at most the columns the grid has on that screen; span and span_rows draw nothing outside a grid, stay works anywhere; the data order stays the reading order, so write the cards in the order a person should read them. \
 A block that reads data (the latest posts, the shop's products) may carry bind {from, where, limit}: \
 from is the source its catalogue entry names, where filters on the names the source lists, limit is \

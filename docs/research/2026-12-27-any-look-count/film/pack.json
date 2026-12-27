@@ -1,0 +1,618 @@
+{
+ "id": "sketch-film",
+ "version": 1,
+ "layout": true,
+ "modules": [
+  "leads"
+ ],
+ "theme": {
+  "preset": "custom",
+  "primary": "#0A181D",
+  "accent": "#F2B84B",
+  "look": "editorial",
+  "type_pair": "lalezar-vazirmatn",
+  "roundness": "round",
+  "density": "comfortable",
+  "motion": "expressive",
+  "scales": {
+   "type": {
+    "display": 6,
+    "xl": 3,
+    "lg": 1.75,
+    "heading_weight": 400
+   },
+   "width": {
+    "page": 76,
+    "narrow": 56
+   },
+   "space": {
+    "2xl": 2.5,
+    "3xl": 6
+   },
+   "radius": {
+    "control": 2,
+    "card": 1.75
+   },
+   "screen": {
+    "tablet": 56,
+    "desktop": 64
+   }
+  },
+  "derivation_version": 1,
+  "palette": {
+   "tones": {
+    "tone-1": "#F2B84B",
+    "tone-2": "#E4572E",
+    "tone-3": "#1F9E9A",
+    "tone-4": "#2A4B9B",
+    "tone-5": "#D7E8BA",
+    "tone-6": "#F6D5E5"
+   }
+  }
+ },
+ "site": {
+  "name": "کاربافت",
+  "tagline": "کاربافت برای کسب‌وکارهای کوچک و متخصصان مستقل سایت فارسی می‌سازد؛ روی زیرساخت ایرانی و با دادهٔ جدا برای هر کسب‌وکار.",
+  "primary_color": "#0A181D",
+  "show_tagline": false
+ },
+ "chrome": {},
+ "pages": [
+  {
+   "slug": "home",
+   "title": "کاربافت",
+   "published": true,
+   "doc": {
+    "sections": [
+     {
+      "id": "x-specs",
+      "spacing": "loose",
+      "gap": "2xl",
+      "blocks": [
+       {
+        "id": "m122",
+        "type": "heading",
+        "props": {
+         "text": "آنچه همین امروز می‌گیرید",
+         "level": 2
+        }
+       },
+       {
+        "id": "m132",
+        "type": "stack",
+        "props": {},
+        "style": {
+         "gap": "l"
+        },
+        "children": [
+         {
+          "id": "m125",
+          "type": "grid",
+          "props": {},
+          "style": {
+           "columns": {
+            "base": "1",
+            "tablet": "4"
+           },
+           "gap": "m"
+          },
+          "children": [
+           {
+            "id": "m123",
+            "type": "paragraph",
+            "props": {
+             "text": "امکانات"
+            },
+            "style": {
+             "span": "1"
+            },
+            "variant": "strong"
+           },
+           {
+            "id": "m124",
+            "type": "paragraph",
+            "props": {
+             "text": "وب‌سایت و وبلاگ، فرم تماس و سرنخ"
+            },
+            "style": {
+             "span": {
+              "base": "1",
+              "tablet": "3"
+             }
+            }
+           }
+          ]
+         },
+         {
+          "id": "m128",
+          "type": "grid",
+          "props": {},
+          "style": {
+           "columns": {
+            "base": "1",
+            "tablet": "4"
+           },
+           "gap": "m"
+          },
+          "children": [
+           {
+            "id": "m126",
+            "type": "paragraph",
+            "props": {
+             "text": "میزبانی"
+            },
+            "style": {
+             "span": "1"
+            },
+            "variant": "strong"
+           },
+           {
+            "id": "m127",
+            "type": "paragraph",
+            "props": {
+             "text": "ایرانی؛ روی سرورهای داخل ایران"
+            },
+            "style": {
+             "span": {
+              "base": "1",
+              "tablet": "3"
+             }
+            }
+           }
+          ]
+         },
+         {
+          "id": "m131",
+          "type": "grid",
+          "props": {},
+          "style": {
+           "columns": {
+            "base": "1",
+            "tablet": "4"
+           },
+           "gap": "m"
+          },
+          "children": [
+           {
+            "id": "m129",
+            "type": "paragraph",
+            "props": {
+             "text": "پشتیبان‌گیری"
+            },
+            "style": {
+             "span": "1"
+            },
+            "variant": "strong"
+           },
+           {
+            "id": "m130",
+            "type": "paragraph",
+            "props": {
+             "text": "هر شب"
+            },
+            "style": {
+             "span": {
+              "base": "1",
+              "tablet": "3"
+             }
+            }
+           }
+          ]
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "id": "x-steps",
+      "spacing": "loose",
+      "gap": "2xl",
+      "blocks": [
+       {
+        "id": "m133",
+        "type": "heading",
+        "props": {
+         "text": "سه گام",
+         "level": 2
+        },
+        "style": {
+         "size": "display"
+        }
+       },
+       {
+        "id": "m146",
+        "type": "grid",
+        "props": {},
+        "style": {
+         "columns": {
+          "base": "1",
+          "tablet": "4"
+         },
+         "gap": "2xl"
+        },
+        "children": [
+         {
+          "id": "m137",
+          "type": "box",
+          "props": {},
+          "style": {
+           "span": {
+            "base": "1",
+            "tablet": "2"
+           },
+           "gap": "s"
+          },
+          "children": [
+           {
+            "id": "m134",
+            "type": "paragraph",
+            "props": {
+             "text": "۱"
+            },
+            "style": {
+             "size": "display"
+            },
+            "variant": "marker"
+           },
+           {
+            "id": "m135",
+            "type": "heading",
+            "props": {
+             "text": "درخواست می‌دهید",
+             "level": 3
+            }
+           },
+           {
+            "id": "m136",
+            "type": "paragraph",
+            "props": {
+             "text": "نام و شماره‌تان را می‌گذارید. تماس می‌گیریم و از کسب‌وکارتان می‌پرسیم."
+            }
+           }
+          ]
+         },
+         {
+          "id": "m141",
+          "type": "stack",
+          "props": {},
+          "style": {
+           "gap": "s"
+          },
+          "children": [
+           {
+            "id": "m138",
+            "type": "paragraph",
+            "props": {
+             "text": "۲"
+            },
+            "style": {
+             "size": "display"
+            },
+            "variant": "marker"
+           },
+           {
+            "id": "m139",
+            "type": "heading",
+            "props": {
+             "text": "نمونهٔ سایت‌تان را می‌بینید",
+             "level": 3
+            }
+           },
+           {
+            "id": "m140",
+            "type": "paragraph",
+            "props": {
+             "text": "سایتی با نام و خدمات خودتان آماده می‌کنیم و با هم مرورش می‌کنیم."
+            }
+           }
+          ]
+         },
+         {
+          "id": "m145",
+          "type": "stack",
+          "props": {},
+          "style": {
+           "gap": "s"
+          },
+          "children": [
+           {
+            "id": "m142",
+            "type": "paragraph",
+            "props": {
+             "text": "۳"
+            },
+            "style": {
+             "size": "display"
+            },
+            "variant": "marker"
+           },
+           {
+            "id": "m143",
+            "type": "heading",
+            "props": {
+             "text": "تصمیم با شماست",
+             "level": 3
+            }
+           },
+           {
+            "id": "m144",
+            "type": "paragraph",
+            "props": {
+             "text": "اگر پسندیدید، یک طرح انتخاب می‌کنید و سایت مال شما می‌شود. اگر نه، هزینه‌ای ندارد."
+            }
+           }
+          ]
+         }
+        ]
+       }
+      ],
+      "band": "brand"
+     },
+     {
+      "id": "x-industries",
+      "spacing": "loose",
+      "gap": "2xl",
+      "blocks": [
+       {
+        "id": "m147",
+        "type": "heading",
+        "props": {
+         "text": "برای چه کسب‌وکارهایی",
+         "level": 2
+        }
+       },
+       {
+        "id": "m156",
+        "type": "stack",
+        "props": {},
+        "style": {
+         "direction": "row",
+         "gap": "l"
+        },
+        "children": [
+         {
+          "id": "m148",
+          "type": "badge",
+          "props": {
+           "text": "دندان‌پزشکی",
+           "fill": "outline"
+          },
+          "style": {
+           "size": "xl"
+          }
+         },
+         {
+          "id": "m149",
+          "type": "badge",
+          "props": {
+           "text": "دفتر مهندسی",
+           "fill": "outline"
+          },
+          "style": {
+           "size": "xl"
+          }
+         },
+         {
+          "id": "m150",
+          "type": "badge",
+          "props": {
+           "text": "صنایع‌دستی",
+           "fill": "outline"
+          },
+          "style": {
+           "size": "xl"
+          }
+         },
+         {
+          "id": "m151",
+          "type": "badge",
+          "props": {
+           "text": "دفتر وکالت",
+           "fill": "outline"
+          },
+          "style": {
+           "size": "xl"
+          }
+         },
+         {
+          "id": "m152",
+          "type": "badge",
+          "props": {
+           "text": "موبایل‌فروشی",
+           "fill": "outline"
+          },
+          "style": {
+           "size": "xl"
+          }
+         },
+         {
+          "id": "m153",
+          "type": "badge",
+          "props": {
+           "text": "خدمات تخصصی",
+           "fill": "outline"
+          },
+          "style": {
+           "size": "xl"
+          }
+         },
+         {
+          "id": "m154",
+          "type": "badge",
+          "props": {
+           "text": "رستوران",
+           "fill": "outline"
+          },
+          "style": {
+           "size": "xl"
+          }
+         },
+         {
+          "id": "m155",
+          "type": "badge",
+          "props": {
+           "text": "سالن زیبایی",
+           "fill": "outline"
+          },
+          "style": {
+           "size": "xl"
+          }
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "id": "x-why",
+      "spacing": "loose",
+      "gap": "2xl",
+      "blocks": [
+       {
+        "id": "m159",
+        "type": "stack",
+        "props": {},
+        "style": {
+         "align": "center",
+         "gap": "l",
+         "sequence": "calm"
+        },
+        "children": [
+         {
+          "id": "m157",
+          "type": "heading",
+          "props": {
+           "text": "چرا کاربافت",
+           "level": 2
+          }
+         },
+         {
+          "id": "m158",
+          "type": "text",
+          "props": {
+           "markdown": "کسب‌وکار کوچک نباید برای داشتن یک سایت درست برنامه‌نویس استخدام کند."
+          },
+          "style": {
+           "enter": "rise"
+          },
+          "variant": "lead"
+         }
+        ]
+       }
+      ],
+      "band": "brand"
+     },
+     {
+      "id": "x-roadmap",
+      "spacing": "loose",
+      "gap": "2xl",
+      "blocks": [
+       {
+        "id": "m160",
+        "type": "heading",
+        "props": {
+         "text": "نقشهٔ راه، بی‌تعارف",
+         "level": 2
+        }
+       },
+       {
+        "id": "m170",
+        "type": "grid",
+        "props": {},
+        "style": {
+         "columns": {
+          "base": "1",
+          "tablet": "3"
+         },
+         "gap": "2xl",
+         "align": "start"
+        },
+        "children": [
+         {
+          "id": "m163",
+          "type": "stack",
+          "props": {},
+          "style": {
+           "gap": "m",
+           "align": "start"
+          },
+          "children": [
+           {
+            "id": "m161",
+            "type": "badge",
+            "props": {
+             "text": "اکنون",
+             "fill": "full"
+            }
+           },
+           {
+            "id": "m162",
+            "type": "text",
+            "props": {
+             "markdown": "- سایت و وبلاگ\n- فرم تماس و فهرست سرنخ‌ها\n- خبر هر درخواست در بله و با پیامک\n- ویرایش با گفت‌وگو\n- پشتیبان‌گیری شبانه"
+            }
+           }
+          ]
+         },
+         {
+          "id": "m166",
+          "type": "stack",
+          "props": {},
+          "style": {
+           "gap": "m",
+           "align": "start"
+          },
+          "children": [
+           {
+            "id": "m164",
+            "type": "badge",
+            "props": {
+             "text": "بعد",
+             "fill": "half"
+            }
+           },
+           {
+            "id": "m165",
+            "type": "text",
+            "props": {
+             "markdown": "- نوبت‌دهی آنلاین\n- سایت آزمایشی که خودتان می‌سازید"
+            }
+           }
+          ]
+         },
+         {
+          "id": "m169",
+          "type": "stack",
+          "props": {},
+          "style": {
+           "gap": "m",
+           "align": "start"
+          },
+          "children": [
+           {
+            "id": "m167",
+            "type": "badge",
+            "props": {
+             "text": "دیرتر",
+             "fill": "outline"
+            }
+           },
+           {
+            "id": "m168",
+            "type": "text",
+            "props": {
+             "markdown": "- پرداخت آنلاین\n- فروشگاه\n- دستیار پاسخ‌گو"
+            }
+           }
+          ]
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   }
+  }
+ ],
+ "posts": [],
+ "compositions": []
+}
