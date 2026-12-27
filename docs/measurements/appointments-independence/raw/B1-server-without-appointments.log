@@ -1,0 +1,2687 @@
+   Compiling karb-core v0.1.0 (~/svelte-rust-stack/.worktrees/sms-unknown/crates/core)
+   Compiling karb-fleet-proto v0.1.0 (~/svelte-rust-stack/.worktrees/sms-unknown/crates/fleet-proto)
+   Compiling karb-server v0.1.0 (~/svelte-rust-stack/.worktrees/sms-unknown/crates/server)
+   Compiling karb-docs v0.1.0 (~/svelte-rust-stack/.worktrees/sms-unknown/crates/docs)
+   Compiling karb-agent v0.1.0 (~/svelte-rust-stack/.worktrees/sms-unknown/crates/agent)
+   Compiling karb-contract v0.1.0 (~/svelte-rust-stack/.worktrees/sms-unknown/crates/contract)
+   Compiling karb-module-crm v0.1.0 (~/svelte-rust-stack/.worktrees/sms-unknown/crates/modules/crm)
+   Compiling karb-module-licenses v0.1.0 (~/svelte-rust-stack/.worktrees/sms-unknown/crates/modules/licenses)
+   Compiling karb-module-redirects v0.1.0 (~/svelte-rust-stack/.worktrees/sms-unknown/crates/modules/redirects)
+   Compiling karb-module-studio v0.1.0 (~/svelte-rust-stack/.worktrees/sms-unknown/crates/modules/studio)
+   Compiling karb-module-faq v0.1.0 (~/svelte-rust-stack/.worktrees/sms-unknown/crates/modules/faq)
+   Compiling karb-module-knowledge v0.1.0 (~/svelte-rust-stack/.worktrees/sms-unknown/crates/modules/knowledge)
+   Compiling karb-module-seo v0.1.0 (~/svelte-rust-stack/.worktrees/sms-unknown/crates/modules/seo)
+   Compiling karb-module-aliases v0.1.0 (~/svelte-rust-stack/.worktrees/sms-unknown/crates/modules/aliases)
+   Compiling karb-module-fleet v0.1.0 (~/svelte-rust-stack/.worktrees/sms-unknown/crates/modules/fleet)
+   Compiling karb-module-work v0.1.0 (~/svelte-rust-stack/.worktrees/sms-unknown/crates/modules/work)
+   Compiling karb-module-blocks v0.1.0 (~/svelte-rust-stack/.worktrees/sms-unknown/crates/modules/blocks)
+   Compiling karb-module-shop v0.1.0 (~/svelte-rust-stack/.worktrees/sms-unknown/crates/modules/shop)
+   Compiling karb-module-journeys v0.1.0 (~/svelte-rust-stack/.worktrees/sms-unknown/crates/modules/journeys)
+   Compiling karb-provider-openai-compat v0.1.0 (~/svelte-rust-stack/.worktrees/sms-unknown/crates/providers/openai_compat)
+   Compiling karb-provider-stripe v0.1.0 (~/svelte-rust-stack/.worktrees/sms-unknown/crates/providers/stripe)
+   Compiling karb-provider-kavenegar v0.1.0 (~/svelte-rust-stack/.worktrees/sms-unknown/crates/providers/kavenegar)
+   Compiling karb-provider-s3 v0.1.0 (~/svelte-rust-stack/.worktrees/sms-unknown/crates/providers/s3)
+   Compiling karb-provider-zarinpal v0.1.0 (~/svelte-rust-stack/.worktrees/sms-unknown/crates/providers/zarinpal)
+   Compiling karb-provider-bale v0.1.0 (~/svelte-rust-stack/.worktrees/sms-unknown/crates/providers/bale)
+   Compiling karb-provider-mellipayamak v0.1.0 (~/svelte-rust-stack/.worktrees/sms-unknown/crates/providers/mellipayamak)
+   Compiling karb-daftar v0.1.0 (~/svelte-rust-stack/.worktrees/sms-unknown/crates/daftar)
+   Compiling karb-engine v0.1.0 (~/svelte-rust-stack/.worktrees/sms-unknown/crates/engine)
+   Compiling karb-provider-smsgate v0.1.0 (~/svelte-rust-stack/.worktrees/sms-unknown/crates/providers/smsgate)
+   Compiling karb-provider-zibal v0.1.0 (~/svelte-rust-stack/.worktrees/sms-unknown/crates/providers/zibal)
+   Compiling karb-provider-ifthenpay v0.1.0 (~/svelte-rust-stack/.worktrees/sms-unknown/crates/providers/ifthenpay)
+   Compiling karb-module-leads v0.1.0 (~/svelte-rust-stack/.worktrees/sms-unknown/crates/modules/leads)
+   Compiling karb-modules v0.1.0 (~/svelte-rust-stack/.worktrees/sms-unknown/crates/modules/all)
+warning: linker stderr: ld: __eh_frame section too large (max 16MB) to encode dwarf unwind offsets in compact unwind table, performance of exception handling might be affected
+  |
+  = note: `#[warn(linker_messages)]` on by default
+
+warning: `karb-server` (bin "karb") generated 1 warning
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 1m 33s
+     Running unittests src/lib.rs (~/.cargo-target/svelte-rust-stack/debug/deps/karb_server-c357c3ef0ceb0f7e)
+
+running 191 tests
+test analytics::tests::an_offers_address_is_not_counted ... ok
+test analytics::tests::cancel_link_tokens_are_not_kept ... ok
+test analytics::tests::paths_are_normalised_and_capped ... ok
+test api::bot::tests::turn_ref_pattern ... ok
+test api::modules::tests::datetime_fields_get_the_site_timezone ... ok
+test analytics::tests::bots_empty_agents_and_non_get_are_skipped ... ok
+test api::overview::tests::the_first_day_of_a_month_is_its_own_start ... ok
+test analytics::tests::nothing_after_the_order_pages_is_kept ... ok
+test analytics::tests::same_site_referrer_is_direct ... ok
+test analytics::tests::query_is_stripped_and_referrer_reduced_to_host ... ok
+test analytics::tests::the_buffer_is_bounded_and_counts_drops ... ok
+test api::overview::tests::month_starts_on_the_first_of_the_jalali_month_in_tehran ... ok
+test app::tests::a_failed_network_pass_is_retried_after_five_seconds ... ok
+test api::overview::tests::sqlite_times_become_rfc3339 ... ok
+test api::bazdid::tests::shapes_match_the_typescript_mirror ... ok
+test api::bazdid::tests::ranges_are_checked_and_the_previous_period_abuts ... ok
+test action::tests::codes_map_to_persian ... ok
+test api::daftar::tests::shapes_match_the_typescript_mirror ... ok
+test app_mounts::tests::only_plain_names_are_paths ... ok
+test action::tests::an_error_is_shown_on_the_field_that_fed_it ... ok
+test app::tests::warns_on_loopback_without_trust_proxy ... ok
+test api::bot::tests::review_url_ignores_a_missing_trailing_slash ... ok
+test app_mounts::tests::warns_about_apps_without_sign_in ... ok
+test app_mounts::tests::warns_about_unknown_keys_and_missing_directories ... ok
+test app_mounts::tests::a_plain_web_build_draws_no_exposure_warning ... ok
+test action::tests::the_token_follows_what_was_sent_and_never_what_was_posted_as_a_token ... ok
+test bazdid::beacon::tests::refuses_malformed ... ok
+test bazdid::beacon::tests::privacy_headers ... ok
+test bazdid::geo::tests::private_and_v6_are_unknown ... ok
+test bazdid::beacon::tests::parses_and_cleans ... ok
+test bazdid::tests::labels_are_cleaned_and_capped ... ok
+test api::studio::tests::waiting_callers_take_turns_in_order_and_one_that_leaves_is_skipped ... ok
+test bazdid::tests::sources_are_classified ... ok
+test bazdid::tests::sites_never_share_keys ... ok
+test app_mounts::tests::warns_when_the_mount_overlaps_a_private_path_either_way ... ok
+test bazdid::ua::tests::buckets ... ok
+test bazdid::tests::the_key_changes_at_local_midnight_and_on_restart ... ok
+test bazdid::ua::tests::common_agents ... ok
+test booking::tests::hold_pointers_map_to_form_fields ... ok
+test booking::tests::query_string_encodes_and_skips_missing ... ok
+test app_mounts::tests::the_scan_is_top_level_only_and_capped ... ok
+test bazdid::geo::tests::iranian_addresses_have_province_and_city ... ok
+test bazdid::geo::tests::others_have_a_country_only ... ok
+test brand::tests::a_second_brand_in_one_process_is_an_error ... ok
+test brand::tests::the_contrast_check_reads_the_dashboards_own_colours ... ok
+test bazdid::geo::tests::the_table_covers_every_address ... ok
+test app::tests::zibal_config_gives_the_payments_capability ... ok
+test app::tests::bale_config_gives_the_messenger_capability ... ok
+test app_mounts::tests::warns_about_private_looking_files_at_the_top_level ... ok
+test app::tests::zarinpal_config_gives_the_payments_capability_and_excludes_zibal ... ok
+test brand::tests::no_folder_is_no_brand_of_its_own ... ok
+test brief::tests::the_longest_sms_shortens_only_the_inbox_line ... ok
+test brief::tests::a_long_sms_keeps_its_nouns_and_drops_only_the_ages ... ok
+test contract::tests::a_removed_record_field_view_and_source_break ... ok
+test brand::tests::the_two_folders_in_the_repository_read ... ok
+test end_users::tests::fa_digits_map ... ok
+test end_users::tests::next_stays_on_the_site ... ok
+test dates::tests::days_and_zones_in_words ... ok
+test engine::tests::engine_backoff_doubles_with_up_to_full_jitter ... ok
+test contract::tests::a_command_closed_to_agents_or_visitors_breaks ... ok
+test contract::tests::a_new_schema_without_properties_has_lost_every_field ... ok
+test contract::tests::a_removed_command_and_field_and_a_new_required_field_break ... ok
+test contract::tests::additions_do_not_break ... ok
+test app::tests::mellipayamak_joins_failover_in_config_order ... ok
+test app::tests::sms_config_gives_the_sms_capability ... ok
+test fleet::checkin::tests::a_nonce_is_remembered_for_two_minutes_and_per_key ... ok
+test fleet::checkin::tests::a_reply_takes_at_most_the_protocol_maximum ... ok
+test fleet::checkin::tests::only_reads_are_queued_and_in_order ... ok
+test fleet::checkin::tests::the_budget_is_per_key_and_per_minute ... ok
+test booking_facts::tests::a_build_without_booking_answers_nothing_to_every_question ... ok
+test flash::tests::kept_for_its_page_for_a_while_and_bounded ... ok
+test fleet::domain::tests::only_records_that_all_point_to_the_host_are_ready ... ok
+test fleet::jobs::tests::blockers_name_only_what_is_missing ... ok
+test fleet::domain::tests::the_names_asked_for_are_the_ones_karb_ctl_routes ... ok
+test fleet::settings::tests::zones ... ok
+test fleet::transport::tests::body_cap ... ok
+test fleet::transport::tests::kinds ... ok
+test fleet::transport::tests::target_is_the_origin_plus_the_route_path ... ok
+test fleet::domain::tests::a_cdn_is_named_from_the_list_and_a_file_replaces_it ... ok
+test fleet::transport::tests::timeout_outlasts_the_agent_ops_timeout ... ok
+test forms::tests::five_per_window_then_refused_until_it_slides ... ok
+test forms::tests::ipv6_keyed_by_slash_64 ... ok
+test forms::tests::memory_is_bounded ... ok
+test brand::tests::a_link_is_refused_wherever_it_stands ... ok
+test forms::tests::record_counts_only_what_it_is_told_and_stays_bounded ... ok
+test forms::tests::refund_takes_back_the_latest_hit ... ok
+test forms::tests::zero_limit_refuses_always ... ok
+test brand::tests::only_plain_files_of_their_type_and_size_are_read ... ok
+test home::tests::a_reference_to_a_type_with_no_public_rows_holds_the_row_back ... ok
+test home::tests::a_required_reference_must_be_there ... ok
+test forms::tests::periodic_prune_drops_expired_keys ... ok
+test home::tests::keys_are_sorted_at_every_depth ... ok
+test home::tests::a_type_with_active_needs_it_true ... ok
+test home::tests::names_cannot_leave_their_directory ... ok
+test home_links::tests::one_address_has_one_key ... ok
+test markdown::rich_tests::alerts_become_callouts ... ok
+test markdown::rich_tests::footnotes_render ... ok
+test markdown::rich_tests::ids_never_carry_markup ... ok
+test markdown::rich_tests::a_toc_paragraph_lists_h2_and_h3_only ... ok
+test markdown::rich_tests::headings_get_unique_ids_in_any_script ... ok
+test markdown::rich_tests::latin_runs_in_persian_text_are_isolated ... ok
+test markdown::rich_tests::mathml_fences_and_inline_spans_become_safe_formulas ... ok
+test markdown::rich_tests::mathml_with_script_or_no_root_stays_inert ... ok
+test markdown::rich_tests::raw_html_and_unsafe_links_still_never_pass ... ok
+test markdown::tests::js_links_are_neutralised_and_tables_work ... ok
+test markdown::rich_tests::toc_titles_are_escaped ... ok
+test markdown::tests::raw_html_is_escaped ... ok
+test brand::tests::a_folder_that_cannot_be_read_is_refused_in_one_sentence ... ok
+test markdown::tests::zwnj_survives ... ok
+test mathml::tests::a_plain_formula_survives ... ok
+test mathml::tests::attribute_values_must_be_plain ... ok
+test mathml::tests::limits_are_enforced ... ok
+test mathml::tests::non_ascii_text_in_a_formula_is_kept_not_a_panic ... ok
+test markdown::tests::safe_href_allowlists ... ok
+test mathml::tests::nothing_follows_the_closing_root ... ok
+test mathml::tests::numeric_references_decode_and_unknown_names_stay_text ... ok
+test mathml::tests::script_style_links_and_events_never_become_markup ... ok
+test mathml::tests::semantics_and_the_tex_annotation_are_unwrapped ... ok
+test mathml::tests::text_is_escaped_so_a_lt_never_opens_a_tag ... ok
+test mathml::tests::the_tree_is_rebuilt_balanced ... ok
+test opening::tests::a_line_reads_as_spans_and_a_sentence ... ok
+test opening::tests::a_line_that_could_offer_a_wrong_time_is_refused ... ok
+test origin::tests::rules ... ok
+test pack::tests::a_file_id_field_gets_the_bare_id_and_other_fields_keep_the_address ... ok
+test pack::tests::an_optional_member_is_taken_out_when_its_value_is_missing ... ok
+test pack::tests::fill_falls_back_when_missing_or_blank ... ok
+test pack::tests::fill_is_one_pass ... ok
+test pack::tests::refs_whole_and_markdown_only ... ok
+test pack::tests::rewrite_matches_whole_names_only ... ok
+test pack_demo::tests::a_demo_phone_is_the_prefix_and_three_digits ... ok
+test pack_demo::tests::a_demo_row_is_of_a_demo_type ... ok
+test pack_demo::tests::a_demo_row_must_read_as_made_up ... ok
+test pack_demo::tests::only_an_import_command_is_an_import ... ok
+test pack_demo_remove::tests::a_portfolio_and_sampling_are_not_samples ... ok
+test phone_codes::tests::operators_are_fleet_holders_or_owners_of_the_control_room ... ok
+test phone_ui::tests::a_second_language_gets_its_own_booking_address_and_words ... ok
+test plans::tests::jalali_day_uses_the_site_zone ... ok
+test plans::tests::numbers_and_money ... ok
+test plans::tests::quota_lines_name_known_keys ... ok
+test posts_source::tests::the_excerpt_is_the_first_line_marker_only ... ok
+test problem::refused_by_a_record::a_wrapped_refusal_answers_422_with_its_field ... ok
+test public::first_picture_tests::only_the_first_picture_loads_at_once ... ok
+test fleet::transport::tests::post_signs_the_body ... ok
+test pack::tests::a_direction_changes_the_theme_and_the_named_variants_only ... ok
+test pack_demo::tests::a_built_in_pack_carries_its_demo_rows ... ok
+test markdown::rich_tests::a_very_long_document_is_cut_with_a_notice ... ok
+test api::studio::tests::a_caller_that_goes_away_keeps_the_turn_until_its_work_ends ... ok
+test public::privacy_link_tests::only_links_to_this_sites_notice_are_taken_out ... ok
+test recipe::tests::an_unknown_direction_is_refused_with_the_choices ... ok
+test recipe::tests::an_unknown_key_or_format_is_refused ... ok
+test recipe::tests::the_business_part_goes_through_the_vars_checks ... ok
+test recipe::tests::the_schema_file_is_the_schema_of_the_type ... ok
+test recipe::tests::the_smallest_recipe_is_the_pack_as_written ... ok
+test recipe::tests::the_theme_part_sets_theme_keys_and_refuses_what_the_theme_refuses ... ok
+test render::icon_tests::icon_renders_a_sprite_reference ... ok
+test render::icon_tests::the_sprite_has_every_icon_and_marks_mirrored_ones ... ok
+test render::jalali_tests::converts_known_dates ... ok
+test render::picture_tests::only_an_uploaded_picture_offers_widths ... ok
+test sample_text::tests::a_mark_is_found_at_any_depth_and_the_bare_word_is_not ... ok
+test seo::tests::the_day_turns_at_midnight_in_the_site_timezone ... ok
+test mathml::tests::noise_never_escapes_the_allow_list ... ok
+test supervise::tests::a_task_that_returns_is_not_restarted ... ok
+test supervise::tests::panics_are_recorded_and_three_make_a_crash_loop ... ok
+test supervise::tests::the_wait_doubles_and_is_capped ... ok
+test tokens::tests::brand_v1_dark_hover_selected_pairs_pass ... ok
+test tokens::tests::brand_v1_primary_roles_have_the_approved_values ... ok
+test tokens::tests::brand_v1_saffron_is_never_text_on_light_surfaces ... ok
+test tokens::tests::dashboard_data_palette_is_3_to_1_on_every_surface ... ok
+test tokens::tests::dashboard_manifest_passes_every_pair_in_both_modes ... ok
+test tokens::tests::derivation_and_semantic_tier_name_the_same_colour_roles ... ok
+test tokens::tests::site_css_has_static_and_derived_roles ... ok
+test tokens::tests::site_static_css_has_no_derived_role ... ok
+test whats_new::tests::newest_first_and_numeric_not_textual ... ok
+test whats_new::tests::versions_parse_strictly ... ok
+test wording::tests::every_member_key_has_all_three_languages ... ok
+test wording_pt::tests::a_portuguese_line_is_never_persian_and_no_key_is_twice ... ok
+test wording_pt::tests::every_key_has_its_portuguese_line ... ok
+test supervise::tests::a_panicking_task_is_restarted_until_it_finishes ... ok
+test wording_pt::tests::no_portuguese_line_uses_a_brazilian_word ... ok
+test engine_alerts::tests::the_same_alert_is_sent_once_a_day ... ok
+test engine_alerts::tests::an_alert_is_queued_to_the_owner ... ok
+test engine_alerts::tests::send_says_whether_anyone_was_told ... ok
+test engine_alerts::tests::budget_alerts_of_different_roles_are_both_sent ... ok
+test public::posts_bounded_tests::one_post_in_a_second_language_is_the_one_the_whole_list_gave ... ok
+test engine_alerts::tests::no_channel_means_nothing_is_recorded ... ok
+test engine_alerts::tests::provider_alerts_never_reach_the_owner ... ok
+test public::posts_bounded_tests::one_post_by_slug_is_the_one_the_whole_list_gave ... ok
+test engine_alerts::tests::different_thresholds_are_different_alerts ... ok
+test public::posts_bounded_tests::the_newest_n_are_the_first_n_of_the_whole_list ... ok
+test public::posts_bounded_tests::the_newest_n_in_a_second_language_are_the_first_n_of_its_list ... ok
+test public::posts_bounded_tests::a_few_translated_among_many_are_found ... ok
+
+test result: ok. 191 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.02s
+
+     Running unittests src/main.rs (~/.cargo-target/svelte-rust-stack/debug/deps/karb-e54c2de46f946d78)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/admin.rs (~/.cargo-target/svelte-rust-stack/debug/deps/admin-bbd5dac9fbf08e8e)
+
+running 7 tests
+test admin_without_slash_redirects ... ok
+test a_browser_keeps_what_cannot_change_and_asks_for_the_rest ... ok
+test admin_serves_font_with_mime ... ok
+test admin_missing_asset_is_404_not_index ... ok
+test admin_spa_route_falls_back_to_index ... ok
+test admin_root_serves_rtl_shell ... ok
+test admin_serves_manifest_and_icons_with_types ... ok
+
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.54s
+
+     Running tests/agent_answers.rs (~/.cargo-target/svelte-rust-stack/debug/deps/agent_answers-ccffe2ae5d43e2c9)
+
+running 9 tests
+test the_chat_reply_and_the_conversation_carry_the_view ... ok
+test a_turn_with_a_view_writes_nothing_but_the_conversation ... ok
+test a_view_shows_a_person_only_what_the_read_s_route_allows ... ok
+test a_bale_reply_is_text_only ... ok
+test a_view_s_values_reach_neither_the_model_nor_the_reply ... ok
+test the_table_choices_are_the_person_s_readable_entity_tables ... ok
+test a_follow_up_changes_the_view_after_the_engine_switch_is_flipped ... ok
+test one_message_can_change_a_page_and_show_a_view ... ok
+test views_are_offered_only_when_the_caller_asks_and_never_with_a_page_context ... ok
+
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 7.03s
+
+     Running tests/agent_api.rs (~/.cargo-target/svelte-rust-stack/debug/deps/agent_api-bb3366ca49884bdb)
+
+running 19 tests
+test a_conversation_title_is_the_typed_words_cut_to_sixty_characters ... ok
+test chat_text_length_is_validated ... ok
+test chat_on_a_site_with_ai_off_is_refused_and_asks_no_model ... ok
+test chat_on_a_local_only_site_without_a_local_model_says_so ... ok
+test chat_ai_down_is_agent_unavailable ... ok
+test chat_requires_session ... ok
+test chat_roundtrip_returns_reply_and_changeset ... ok
+test a_picture_is_refused_by_default_and_no_model_is_asked ... ok
+test a_page_context_reaches_the_model_and_stays_out_of_history ... ok
+test a_picture_goes_as_a_smaller_copy_and_history_keeps_its_id ... ok
+test a_picture_of_one_s_own_chat_is_attached ... ok
+test a_picture_goes_with_a_turn_that_can_draw_a_view ... ok
+test a_page_context_is_checked ... ok
+test the_conversation_list_is_the_persons_own_newest_twenty ... ok
+test chat_without_ai_is_capability_missing ... ok
+test a_chat_shows_in_its_persons_list_only_with_the_right_to_chat ... ok
+test only_a_file_of_the_site_can_be_attached ... ok
+test chat_without_agent_chat_permission_is_forbidden ... ok
+test conversations_are_private_to_their_owner ... ok
+
+test result: ok. 19 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 3.37s
+
+     Running tests/agent_tools.rs (~/.cargo-target/svelte-rust-stack/debug/deps/agent_tools-ed7de3fe2110c18a)
+
+running 4 tests
+test disabled_module_commands_are_not_listed ... ok
+test tool_parameters_have_no_schema_key ... ok
+test tools_list_maps_command_names ... ok
+test tools_respect_policy ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.00s
+
+     Running tests/aliases.rs (~/.cargo-target/svelte-rust-stack/debug/deps/aliases-de897729215863ac)
+
+running 4 tests
+test bad_and_duplicate_aliases_are_refused ... ok
+test a_missing_or_unpublished_target_stays_a_404 ... ok
+test an_alias_serves_a_page_at_a_nested_persian_dotted_address ... ok
+test an_alias_serves_a_post_and_never_hides_live_content ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.52s
+
+     Running tests/analytics.rs (~/.cargo-target/svelte-rust-stack/debug/deps/analytics-c8f9cd7e85ceecb5)
+
+running 4 tests
+test report_has_a_zero_filled_day_per_day_and_dropped_count ... ok
+test only_successful_public_html_views_are_counted ... ok
+test the_api_needs_a_session_and_a_valid_window ... ok
+test flush_adds_to_existing_rows ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.57s
+
+     Running tests/answers.rs (~/.cargo-target/svelte-rust-stack/debug/deps/answers-0d0375e9f46ed39c)
+
+running 6 tests
+test a_chart_with_no_read_that_fits_is_not_offered ... ok
+test a_literal_is_refused_on_every_fact_of_every_offered_view ... ok
+test the_assistant_is_offered_five_views ... ok
+test a_view_that_runs_a_record_s_commands_is_not_offered ... ok
+test the_proof_answer_is_refused_once_a_figure_is_written ... ok
+test the_proof_answer_passes_the_assistant_s_check ... ok
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s
+
+     Running tests/api.rs (~/.cargo-target/svelte-rust-stack/debug/deps/api-b482aada3c6de5ad)
+
+running 13 tests
+test logout_with_expired_or_missing_session_clears_cookie ... ok
+test theme_revisions_endpoint_returns_only_pre_document_events ... ok
+test login_sets_cookie_and_me_works ... ok
+test settings_conflict_is_409_with_current_version ... ok
+test problem_has_stable_code ... ok
+test schema_endpoint_lists_site_group ... ok
+test bad_cookie_is_401 ... ok
+test invalid_put_has_error_codes ... ok
+test settings_invalid_is_422_with_field_errors ... ok
+test commands_endpoint_lists_settings_update ... ok
+test settings_put_get_roundtrip ... ok
+test put_without_write_permission_is_403 ... ok
+test password_change_and_sign_out_elsewhere ... ok
+
+test result: ok. 13 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 6.05s
+
+     Running tests/api_contract.rs (~/.cargo-target/svelte-rust-stack/debug/deps/api_contract-73bdcc5a5b1a348f)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/api_keyed.rs (~/.cargo-target/svelte-rust-stack/debug/deps/api_keyed-d235f4734075575d)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/app_mounts.rs (~/.cargo-target/svelte-rust-stack/debug/deps/app_mounts-11c28a4c0343f04f)
+
+running 19 tests
+test bare_prefix_redirects ... ok
+test a_large_file_streams_whole ... ok
+test a_changed_file_is_sent_again ... ok
+test another_spelling_of_the_data_dir_is_refused ... ok
+test a_matching_if_none_match_is_a_304_without_a_body ... ok
+test a_matching_etag_does_not_open_the_gate ... ok
+test files_carry_a_strong_etag_and_length ... ok
+test a_symlink_swapped_to_the_data_dir_is_refused ... ok
+test a_directory_that_holds_the_local_storage_is_refused ... ok
+test an_index_linked_out_of_the_directory_is_not_served ... ok
+test a_directory_inside_the_data_dir_is_served ... ok
+test disabled_module_is_not_found ... ok
+test member_gets_files_and_spa_fallback ... ok
+test signed_out_is_sent_to_sign_in ... ok
+test the_configured_directory_may_be_a_symlink ... ok
+test hashed_assets_are_immutable_for_the_member_only ... ok
+test traversal_is_refused ... ok
+test absent_without_config_or_sign_in_or_dir ... ok
+test a_directory_that_holds_the_data_is_refused ... ok
+
+test result: ok. 19 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.77s
+
+     Running tests/appointments_retention.rs (~/.cargo-target/svelte-rust-stack/debug/deps/appointments_retention-1d0e946cef0241f9)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/assistant_parity.rs (~/.cargo-target/svelte-rust-stack/debug/deps/assistant_parity-167907bb11dfd61e)
+
+running 60 tests
+test a_turn_stopped_half_way_is_reported_as_unfinished_with_its_charge ... ok
+test a_turn_that_failed_or_lost_its_worker_reads_as_failed ... ok
+test a_turn_a_switch_stopped_reads_as_stopped ... ok
+test a_site_starts_when_the_assistant_cannot_write ... ok
+test a_bale_message_the_engine_holds_is_not_run_again_with_the_switch_off ... ok
+test a_turn_s_steps_are_read_while_it_runs_and_hold_no_text ... ok
+test a_turn_s_steps_are_its_sender_s_alone ... ok
+test agent_answers::a_view_shows_a_person_only_what_the_read_s_route_allows ... ok
+test agent_api::a_conversation_title_is_the_typed_words_cut_to_sixty_characters ... ok
+test agent_api::a_page_context_reaches_the_model_and_stays_out_of_history ... ok
+test agent_api::a_picture_goes_as_a_smaller_copy_and_history_keeps_its_id ... ok
+test agent_api::a_page_context_is_checked ... ok
+test agent_api::a_picture_is_refused_by_default_and_no_model_is_asked ... ok
+test agent_answers::a_bale_reply_is_text_only ... ok
+test agent_api::a_picture_goes_with_a_turn_that_can_draw_a_view ... ok
+test agent_api::a_picture_of_one_s_own_chat_is_attached ... ok
+test agent_api::a_chat_shows_in_its_persons_list_only_with_the_right_to_chat ... ok
+test agent_api::chat_on_a_local_only_site_without_a_local_model_says_so ... ok
+test agent_api::chat_ai_down_is_agent_unavailable ... ok
+test agent_api::chat_requires_session ... ok
+test agent_api::chat_on_a_site_with_ai_off_is_refused_and_asks_no_model ... ok
+test agent_api::chat_roundtrip_returns_reply_and_changeset ... ok
+test agent_api::chat_text_length_is_validated ... ok
+test agent_answers::one_message_can_change_a_page_and_show_a_view ... ok
+test agent_api::chat_without_ai_is_capability_missing ... ok
+test agent_api::chat_without_agent_chat_permission_is_forbidden ... ok
+test agent_api::only_a_file_of_the_site_can_be_attached ... ok
+test agent_api::the_conversation_list_is_the_persons_own_newest_twenty ... ok
+test agent_api::conversations_are_private_to_their_owner ... ok
+test bot_api::bot_token_works_only_on_chat ... ok
+test bot_api::chat_needs_agent_chat_on_the_linked_user ... ok
+test bot_api::bot_flow_link_chat_and_review ... ok
+test bot_api::chat_allowed_when_require_wallet_false ... ok
+test bot_api::only_the_bot_routes_read_authorization ... ok
+test agent_answers::a_view_s_values_reach_neither_the_model_nor_the_reply ... ok
+test bot_api::concurrent_misses_cannot_pass_the_limit ... ok
+test bot_api::configured_site_prefix_is_used ... ok
+test bot_api::no_origin_header_passes_same_origin_guard ... ok
+test bot_api::client_ref_shape_and_unknown_conversation ... ok
+test bot_api::revoked_link_gets_401_and_no_model_call ... ok
+test bot_api::invocations_endpoint_requires_wallet_read_and_returns_no_content ... ok
+test bot_api::wallet_required_when_no_wallet_row ... ok
+test bot_api::link_codes_need_agent_chat_and_links_are_per_user ... ok
+test chat_while_agents_are_paused_is_agent_paused ... ok
+test agent_answers::a_follow_up_changes_the_view_after_the_engine_switch_is_flipped ... ok
+test retention_log_has_counts_only ... ok
+test the_switch_moves_chat_to_the_engine_and_back ... ok
+test bot_api::redeem_misses_are_rate_limited ... ok
+test wallet_api::chat_without_funds_is_402_insufficient_funds ... ok
+test wallet_api::owner_cannot_change_prices_and_sees_them_read_only ... ok
+test bot_api::two_sites_isolation ... ok
+test wallet_api::topup_is_not_a_public_command ... ok
+test wallet_api::wallet_and_ledger_show_topups_and_holds ... ok
+test wallet_api::wallet_needs_a_session_and_starts_in_free_mode ... ok
+test agent_answers::a_turn_with_a_view_writes_nothing_but_the_conversation ... ok
+test s2_exit::north_star_agent ... ok
+test wallet_api::wallet_is_forbidden_without_permission ... ok
+test agent_answers::the_chat_reply_and_the_conversation_carry_the_view ... ok
+test agent_answers::the_table_choices_are_the_person_s_readable_entity_tables ... ok
+test agent_answers::views_are_offered_only_when_the_caller_asks_and_never_with_a_page_context ... ok
+
+test result: ok. 60 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 11.22s
+
+     Running tests/auto_menu.rs (~/.cargo-target/svelte-rust-stack/debug/deps/auto_menu-fd8300edc352f64f)
+
+running 3 tests
+test the_owners_own_menu_is_left_alone ... ok
+test no_blog_link_until_a_post_is_published ... ok
+test the_menu_lists_published_pages_by_title_and_nothing_else ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.31s
+
+     Running tests/bazdid.rs (~/.cargo-target/svelte-rust-stack/debug/deps/bazdid-6e92f3d60d360309)
+
+running 8 tests
+test the_beacon_is_rate_limited_capped_and_same_origin ... ok
+test retention_removes_old_sessions_and_keeps_aggregates ... ok
+test bots_are_ignored ... ok
+test gpc_and_dnt_give_counts_only ... ok
+test public_pages_carry_the_beacon ... ok
+test a_restart_closes_sessions_left_open ... ok
+test the_read_apis_return_the_contract_shapes ... ok
+test no_address_or_user_agent_reaches_disk ... ok
+
+test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 4.26s
+
+     Running tests/binding_action.rs (~/.cargo-target/svelte-rust-stack/debug/deps/binding_action-3e6d01441711c148)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/binding_snapshots.rs (~/.cargo-target/svelte-rust-stack/debug/deps/binding_snapshots-2e53ed935c75e3d9)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/blocks_catalogue.rs (~/.cargo-target/svelte-rust-stack/debug/deps/blocks_catalogue-243e2531b95f2c47)
+
+running 10 tests
+test sections_take_bands_and_spacing ... ok
+test unknown_variant_and_missing_alt_are_refused ... ok
+test footer_shows_the_developer_credit_unless_hidden ... ok
+test posts_block_lists_newest_posts_with_jalali_dates ... ok
+test header_and_footer_slots_are_configurable ... ok
+test every_block_and_variant_renders_its_fixture ... ok
+test a_v1_page_renders_unchanged ... ok
+test cards_strip_is_a_plain_list_of_short_points ... ok
+test footer_shows_the_enamad_seal_once_set ... ok
+test the_footer_links_privacy_once ... ok
+
+test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 4.17s
+
+     Running tests/blog_memory.rs (~/.cargo-target/svelte-rust-stack/debug/deps/blog_memory-ccb57289fd9fe071)
+
+running 1 test
+test peak_memory_of_one_page ... ignored, measured by hand; builds a site with many long posts
+
+test result: ok. 0 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/booking_flow.rs (~/.cargo-target/svelte-rust-stack/debug/deps/booking_flow-1cf931598d68a8c6)
+
+running 1 test
+test pack_with_booking_block_refused_without_appointments_module ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.20s
+
+     Running tests/booking_language.rs (~/.cargo-target/svelte-rust-stack/debug/deps/booking_language-dad7f0bf1281f7ed)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/booking_logs.rs (~/.cargo-target/svelte-rust-stack/debug/deps/booking_logs-aa7028558f99e09e)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/booking_off_and_on.rs (~/.cargo-target/svelte-rust-stack/debug/deps/booking_off_and_on-cffa2e7371a7b0db)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/bot_api.rs (~/.cargo-target/svelte-rust-stack/debug/deps/bot_api-3905f2020235d4e4)
+
+running 15 tests
+test only_the_bot_routes_read_authorization ... ok
+test configured_site_prefix_is_used ... ok
+test concurrent_misses_cannot_pass_the_limit ... ok
+test chat_needs_agent_chat_on_the_linked_user ... ok
+test revoked_link_gets_401_and_no_model_call ... ok
+test wallet_required_when_no_wallet_row ... ok
+test no_origin_header_passes_same_origin_guard ... ok
+test bot_token_works_only_on_chat ... ok
+test chat_allowed_when_require_wallet_false ... ok
+test bot_flow_link_chat_and_review ... ok
+test link_codes_need_agent_chat_and_links_are_per_user ... ok
+test invocations_endpoint_requires_wallet_read_and_returns_no_content ... ok
+test client_ref_shape_and_unknown_conversation ... ok
+test redeem_misses_are_rate_limited ... ok
+test two_sites_isolation ... ok
+
+test result: ok. 15 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.73s
+
+     Running tests/bot_logs.rs (~/.cargo-target/svelte-rust-stack/debug/deps/bot_logs-37918e1f1c3c1bea)
+
+running 1 test
+test bot_token_never_in_logs ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.70s
+
+     Running tests/boundary_ratchet.rs (~/.cargo-target/svelte-rust-stack/debug/deps/boundary_ratchet-3f9cc97367b979ea)
+
+running 7 tests
+test the_walk_finds_what_it_counts ... ok
+test l2_module_depends_on_module ... ok
+test l5_writes_beside_the_door ... ok
+test l3_module_source_names_sqlx ... ok
+test l1_server_sql_naming_module_tables ... ok
+test l6_deferred_transactions_beside_the_write_queue ... ok
+test l4_module_id_literals_in_server ... ok
+
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.11s
+
+     Running tests/brand_cli.rs (~/.cargo-target/svelte-rust-stack/debug/deps/brand_cli-7c1a420ebae893f6)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/brand_foreign.rs (~/.cargo-target/svelte-rust-stack/debug/deps/brand_foreign-6d459fed8db2bdae)
+
+running 1 test
+test a_foreign_site_without_a_folder_is_neutral ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.22s
+
+     Running tests/brand_golden.rs (~/.cargo-target/svelte-rust-stack/debug/deps/brand_golden-67b6409394b2dac0)
+
+running 4 tests
+test the_dashboard_icons_and_manifest ... ok
+test the_storefront_footer_credit ... ok
+test the_public_pages ... ok
+test the_starter_messages ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.14s
+
+     Running tests/brand_only.rs (~/.cargo-target/svelte-rust-stack/debug/deps/brand_only-d94ebd87b7ec37e3)
+
+running 1 test
+test only_the_brand_folder_names_us ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.35s
+
+     Running tests/brand_partner.rs (~/.cargo-target/svelte-rust-stack/debug/deps/brand_partner-fdadbffc078bf21f)
+
+running 1 test
+test the_partners_site_shows_the_partner ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.87s
+
+     Running tests/brand_zarinpal.rs (~/.cargo-target/svelte-rust-stack/debug/deps/brand_zarinpal-83958e2d7058d15a)
+
+running 1 test
+test a_payment_section_keeps_the_sites_own_brand ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.41s
+
+     Running tests/brief_api.rs (~/.cargo-target/svelte-rust-stack/debug/deps/brief_api-18c2ff83f816f233)
+
+running 7 tests
+test the_lines_are_there_with_no_channel_and_nothing_is_queued ... ok
+test no_second_card_on_the_day_one_was_decided ... ok
+test a_quiet_day_has_no_lines ... ok
+test one_card_with_its_rule_text_and_receiver ... ok
+test needs_the_owner ... ok
+test empty_while_the_brief_is_off ... ok
+test no_right_to_the_source_shows_neither_count_nor_card ... ok
+
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 3.86s
+
+     Running tests/catalogue_install.rs (~/.cargo-target/svelte-rust-stack/debug/deps/catalogue_install-a57aa3e0878c2b0f)
+
+running 1 test
+test the_server_installs_the_catalogue_before_any_page_is_read ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.84s
+
+     Running tests/catalogue_snapshots.rs (~/.cargo-target/svelte-rust-stack/debug/deps/catalogue_snapshots-c1233e947b13b3a6)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/changesets_api.rs (~/.cargo-target/svelte-rust-stack/debug/deps/changesets_api-1bec75a4f51e333b)
+
+running 6 tests
+test list_read_approve_over_http ... ok
+test stale_approve_is_409 ... ok
+test a_page_change_previews_the_moved_block ... ok
+test preview_requires_session ... ok
+test preview_renders_after_with_banner_and_noindex ... ok
+test reader_cannot_approve ... ok
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 3.08s
+
+     Running tests/channels_proposal.rs (~/.cargo-target/svelte-rust-stack/debug/deps/channels_proposal-5c8752e0ab3eca82)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/channels_retention.rs (~/.cargo-target/svelte-rust-stack/debug/deps/channels_retention-cd3987266cc30baf)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/charges.rs (~/.cargo-target/svelte-rust-stack/debug/deps/charges-0a070edb97163ad9)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/chat_documents.rs (~/.cargo-target/svelte-rust-stack/debug/deps/chat_documents-90225c607681c651)
+
+running 16 tests
+test only_the_site_s_own_files_are_attached ... ok
+test a_reading_place_is_taken_before_the_file ... ok
+test the_approver_is_told_a_change_was_made_from_a_file ... ok
+test a_person_who_may_not_read_files_attaches_none ... ok
+test documents_have_a_setting_of_their_own_off_by_default ... ok
+test with_the_switch_off_there_is_no_button_and_no_document ... ok
+test the_largest_file_follows_the_free_memory_and_is_told ... ok
+test a_file_that_cannot_be_read_asks_no_model ... ok
+test a_document_cannot_get_a_table_or_chart_of_records_the_person_may_not_read ... ok
+test a_file_uploaded_in_a_chat_is_seen_by_its_person_and_by_who_reads_every_chat ... ok
+test what_was_not_read_is_told_to_the_person_and_the_model ... ok
+test a_stored_file_is_read_into_one_turn ... ok
+test neither_the_log_nor_an_error_carries_the_text ... ok
+test a_pdf_is_read_and_a_cut_file_says_which_part ... ok
+test a_conversation_that_had_a_document_stays_on_the_engine ... ok
+test a_site_file_attached_to_a_chat_stays_a_site_file ... ok
+
+test result: ok. 16 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 4.42s
+
+     Running tests/cli.rs (~/.cargo-target/svelte-rust-stack/debug/deps/cli-e7e20dafc84e4f01)
+
+running 38 tests
+test backup_refuses_a_missing_database ... ok
+test audit_verify_prints_the_head_hash ... ok
+test audit_verify_reports_ok ... ok
+test pack_apply_accepts_a_directory_and_dry_runs ... ok
+test pack_apply_rejects_unknown_pack ... ok
+test detach_all_leaves_plain_nodes_that_render_the_same ... ok
+test pack_apply_seeds_then_keeps ... ok
+test probe_addr_maps_unspecified_bind_to_loopback ... ok
+test serve_refuses_missing_config ... ok
+test the_dry_run_names_the_same_keys ... ok
+test detach_all_dry_run_writes_nothing ... ok
+test pack_dry_run_lists_new_pieces ... ok
+test backup_restores_into_a_fresh_directory ... ok
+test detach_all_leaves_template_blocks_alone ... ok
+test flatten_dry_run_writes_nothing ... ok
+test data_import_runs_each_line ... ok
+test flatten_by_type_unwraps_only_that_type ... ok
+test data_import_stops_at_a_bad_line ... ok
+test flatten_unwraps_every_container_and_keeps_leaf_order ... ok
+test data_import_refuses_other_commands ... ok
+test data_import_loads_a_locked_module ... ok
+test user_add_rejects_empty_password ... ok
+test health_reports_ok_for_a_running_server_and_fails_without_one ... ok
+test wallet_prices_are_set_and_shown_by_the_operator ... ok
+test wallet_topup_is_idempotent_and_show_prints_the_balance ... ok
+test migrate_then_user_add_then_login ... ok
+test user_set_password_resets_and_signs_everyone_out ... ok
+test unfull_clears_every_full_width ... ok
+test unfull_dry_run_writes_nothing ... ok
+test unmotion_clears_every_motion_key ... ok
+test unmotion_dry_run_writes_nothing ... ok
+test unstep_clears_sizes_palette_surfaces_and_the_palette ... ok
+test unstep_dry_run_writes_nothing ... ok
+test unstyle_clears_only_the_named_keys ... ok
+test unstyle_dry_run_writes_nothing ... ok
+test unstyle_names_a_saved_piece_that_holds_the_key_and_is_not_a_clean_success ... ok
+test untwin_dry_run_writes_nothing ... ok
+test untwin_puts_every_twin_back_to_its_template ... ok
+
+test result: ok. 38 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 15.91s
+
+     Running tests/client_loop.rs (~/.cargo-target/svelte-rust-stack/debug/deps/client_loop-d59b84c92ac497ff)
+
+running 1 test
+test the_finders_file_becomes_deals_and_waiting_drafts_and_sends_nothing ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.08s
+
+     Running tests/client_notice.rs (~/.cargo-target/svelte-rust-stack/debug/deps/client_notice-72d9c07242c957ad)
+
+running 7 tests
+test only_a_person_confirms ... ok
+test a_no_said_after_the_confirmation_still_counts ... ok
+test who_said_no_gets_nothing_and_the_preview_says_who_is_left_out ... ok
+test an_offer_goes_only_to_a_contact_who_agreed ... ok
+test a_site_we_run_makes_a_business_a_client ... ok
+test a_run_waits_at_the_days_cap_goes_on_and_can_be_stopped ... ok
+test never_more_than_confirmed_and_never_twice ... ok
+
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 3.03s
+
+     Running tests/client_templates.rs (~/.cargo-target/svelte-rust-stack/debug/deps/client_templates-9b157d7893b4f824)
+
+running 4 tests
+test an_amount_is_seen_and_plain_words_are_not ... ok
+test no_client_template_promises_a_guarantee_a_return_or_anything_free ... ok
+test no_client_template_carries_a_price ... ok
+test every_sample_phrase_of_a_client_template_is_one_the_checklist_knows ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.04s
+
+     Running tests/colleague_limits.rs (~/.cargo-target/svelte-rust-stack/debug/deps/colleague_limits-af3291526a6db226)
+
+running 6 tests
+test an_order_total_is_not_edited_by_hand ... ok
+test an_order_handler_moves_and_cancels_orders_and_the_owner_deletes_them ... ok
+test a_deal_with_a_recorded_payment_is_kept ... ok
+test a_put_changes_no_order_s_state_lines_or_amounts ... ok
+test a_payment_is_recorded_and_voided_with_its_own_permission ... ok
+test a_chat_picture_is_not_a_colleague_s_to_read ... ok
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 4.03s
+
+     Running tests/commands_api.rs (~/.cargo-target/svelte-rust-stack/debug/deps/commands_api-417a6e81e25254b7)
+
+running 3 tests
+test post_command_runs_settings_update ... ok
+test post_command_unknown_is_404 ... ok
+test agent_ask_command_needs_approval ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.64s
+
+     Running tests/compositions.rs (~/.cargo-target/svelte-rust-stack/debug/deps/compositions-99a3f85db12e17c2)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/content_delivery.rs (~/.cargo-target/svelte-rust-stack/debug/deps/content_delivery-0f645d93a5cb43f3)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/content_job_only.rs (~/.cargo-target/svelte-rust-stack/debug/deps/content_job_only-4e3ab85cb62237d0)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/content_plan.rs (~/.cargo-target/svelte-rust-stack/debug/deps/content_plan-9cf2526aa50b86ee)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/content_publish.rs (~/.cargo-target/svelte-rust-stack/debug/deps/content_publish-36d403b1724cbbd8)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/contract.rs (~/.cargo-target/svelte-rust-stack/debug/deps/contract-127c1f335b8d0273)
+
+running 2 tests
+test the_export_is_stable_and_names_commands_records_and_views ... ok
+test the_check_passes_against_itself_and_fails_when_something_is_lost ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.33s
+
+     Running tests/contract_matches.rs (~/.cargo-target/svelte-rust-stack/debug/deps/contract_matches-cab10415f0282d87)
+
+running 7 tests
+test a_key_the_types_do_not_carry_is_found_at_any_depth ... ok
+test every_view_document_reads ... ok
+test a_record_of_the_contract_file_reads ... ok
+test a_refused_command_reads_as_a_problem_with_its_code ... ok
+test every_record_schema_reads ... ok
+test the_inbox_reads ... ok
+test every_command_description_reads ... ok
+
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 3.01s
+
+     Running tests/crm_direct_channels.rs (~/.cargo-target/svelte-rust-stack/debug/deps/crm_direct_channels-597f03a6013ee573)
+
+running 6 tests
+test phone_lookup_matches_any_format ... ok
+test phone_lookup_with_two_matches_is_none ... ok
+test bale_lookup_finds_one ... ok
+test contact_flags_of_a_deleted_contact_is_none ... ok
+test send_bale_queues_and_counts ... ok
+test send_bale_refuses_a_closed_contact ... ok
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.87s
+
+     Running tests/crm_module.rs (~/.cargo-target/svelte-rust-stack/debug/deps/crm_module-5ea7d68f02bdf89c)
+
+running 6 tests
+test crm_mark_won_needs_approval_for_an_agent_and_refuses_a_visitor ... ok
+test crm_pulse_runs_as_system_and_an_agent_is_refused ... ok
+test opportunity_moves_to_proposal_with_an_audit_trail ... ok
+test retention_sweep_erases_contacts_of_idle_businesses ... ok
+test contact_data_is_masked_and_the_export_is_audited ... ok
+test crm_module_is_registered_with_nine_entities ... ok
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.64s
+
+     Running tests/daftar.rs (~/.cargo-target/svelte-rust-stack/debug/deps/daftar-8fd41cf2e380142f)
+
+running 15 tests
+test cli_put_backs_up_first_and_records_the_event ... ok
+test settings_history_comes_from_revisions_and_stays_masked ... ok
+test query_box_reads_chat_link_secrets_as_null ... ok
+test query_events_hold_no_literals ... ok
+test the_query_box_cannot_write ... ok
+test edits_go_through_the_commands ... ok
+test reveal_and_export_are_audited ... ok
+test masking_is_safe_by_default ... ok
+test keyset_paging_sort_filter_and_search ... ok
+test hidden_columns_never_leave_the_server ... ok
+test unknown_tables_are_read_only_and_masked ... ok
+test a_person_without_the_permission_is_refused ... ok
+test agents_are_refused_even_with_every_permission ... ok
+test the_price_list_needs_the_wallet_read_permission ... ok
+test the_query_box_caps_rows_and_times_out ... ok
+
+test result: ok. 15 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 3.83s
+
+     Running tests/demo_link.rs (~/.cargo-target/svelte-rust-stack/debug/deps/demo_link-5e2d3e926754881b)
+
+running 10 tests
+test head_and_preview_agents_redirect_without_logging ... ok
+test headers_are_set ... ok
+test a_public_sample_redirects_and_notes_no_open ... ok
+test telegram_android_is_an_open_but_telegrambot_is_not ... ok
+test redirects_to_the_demo_and_logs_one_open ... ok
+test next_param_and_host_header_do_not_change_the_target ... ok
+test a_disabled_crm_module_answers_not_found ... ok
+test d_route_does_not_swallow_language_pages ... ok
+test unknown_tag_is_the_not_found_page ... ok
+test a_stored_bad_url_is_not_found_and_writes_nothing ... ok
+
+test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 4.24s
+
+     Running tests/demo_packs.rs (~/.cargo-target/svelte-rust-stack/debug/deps/demo_packs-486877d7aca84f3c)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/demo_remove.rs (~/.cargo-target/svelte-rust-stack/debug/deps/demo_remove-d0b41b13559dc416)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/dial_links.rs (~/.cargo-target/svelte-rust-stack/debug/deps/dial_links-12ceace8bc9ba16f)
+
+running 5 tests
+test a_footer_link_dials_and_sends ... ok
+test the_storefront_footer_dials ... ok
+test the_header_button_dials ... ok
+test the_action_bar_dials ... ok
+test the_contact_block_dials_both_numbers ... ok
+
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+
+     Running tests/docker_embeds.rs (~/.cargo-target/svelte-rust-stack/debug/deps/docker_embeds-d547b3ae0f8a7013)
+
+running 1 test
+test every_embedded_folder_reaches_the_docker_build ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+
+     Running tests/document_boot.rs (~/.cargo-target/svelte-rust-stack/debug/deps/document_boot-57c9e5530377a7ac)
+
+running 1 test
+test boot_gives_old_pages_and_the_theme_one_version_once ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.54s
+
+     Running tests/drawing_sources.rs (~/.cargo-target/svelte-rust-stack/debug/deps/drawing_sources-85f8797d6a808610)
+
+running 4 tests
+test the_generated_drawings_are_what_the_sources_make ... ok
+test every_role_stands_out_on_every_surface ... ok
+test every_shipped_drawing_is_short_and_every_draw_has_its_length ... ok
+test the_dialect_refuses_everything_outside_it ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+     Running tests/drawings.rs (~/.cargo-target/svelte-rust-stack/debug/deps/drawings-1ded3fa259564dc1)
+
+running 3 tests
+test every_still_is_the_end_frame_of_its_moving_drawing ... ok
+test every_shipped_drawing_follows_the_rules ... ok
+test every_line_colour_stands_out_on_every_ground ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+     Running tests/empty_section.rs (~/.cargo-target/svelte-rust-stack/debug/deps/empty_section-66839f3506effe8b)
+
+running 7 tests
+test a_section_holding_one_visible_block_is_unchanged_to_the_byte ... ok
+test the_preview_keeps_the_section_and_what_the_block_says_there ... ok
+test a_section_with_one_visible_block_stays ... ok
+test a_block_whose_module_is_off_leaves_no_section ... ok
+test a_block_with_invalid_props_leaves_no_section ... ok
+test a_block_of_an_unknown_type_leaves_no_section ... ok
+test templates_that_write_nothing_leave_no_section ... ok
+
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 7.74s
+
+     Running tests/empty_shop.rs (~/.cargo-target/svelte-rust-stack/debug/deps/empty_shop-ece11700adb82af9)
+
+running 3 tests
+test an_empty_products_block_is_for_the_owners_eyes_only ... ok
+test the_checklist_asks_for_the_first_product_where_the_shop_is_on ... ok
+test an_empty_catalogue_says_so_and_offers_the_contact_way ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.30s
+
+     Running tests/end_users.rs (~/.cargo-target/svelte-rust-stack/debug/deps/end_users-cae4cc007fff6a02)
+
+running 24 tests
+test a_code_by_sms_signs_in_and_names_the_subject ... ok
+test a_failed_sms_leaves_no_live_code_and_the_honeypot_sends_nothing ... ok
+test every_member_wording_exists_in_three_languages ... ok
+test cross_origin_posts_are_refused_and_next_stays_on_site ... ok
+test codes_are_throttled_per_phone ... ok
+test a_file_that_lands_during_erasure_is_removed_too ... ok
+test a_file_already_gone_does_not_stop_erasure ... ok
+test an_end_user_session_never_opens_the_dashboard_or_the_admin_api ... ok
+test a_storefront_site_renders_the_sign_in_step ... ok
+test erase_removes_files ... ok
+test an_english_site_speaks_english_on_every_step ... ok
+test a_file_that_will_not_delete_keeps_the_account ... ok
+test an_arabic_site_speaks_arabic_on_every_step ... ok
+test inactive_member_with_files_is_kept ... ok
+test codes_are_throttled_per_address_and_site_wide ... ok
+test sign_out_export_and_erase ... ok
+test the_pages_are_never_cached_or_indexed_and_carry_no_script_of_their_own ... ok
+test erasing_a_subject_with_no_account_touches_no_files ... ok
+test a_persian_site_keeps_its_words_on_every_step ... ok
+test wrong_codes_burn_the_code_and_are_throttled_per_address ... ok
+test the_operator_list_masks_phones_and_refuses_agents ... ok
+test without_a_provider_the_sign_in_page_says_it_is_not_available ... ok
+test the_sign_in_page_links_privacy_only_once_published ... ok
+test sign_in_page_is_rtl_on_the_theme_and_absent_unless_configured ... ok
+
+test result: ok. 24 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 3.30s
+
+     Running tests/engine_approval.rs (~/.cargo-target/svelte-rust-stack/debug/deps/engine_approval-31aded51bf8a4561)
+
+running 8 tests
+test the_engine_alias_decides_only_engine_proposals ... ok
+test an_agent_actor_cannot_decide_through_the_registry ... ok
+test the_agent_actor_is_refused_the_same_command ... ok
+test a_role_with_only_engine_approve_still_decides_an_engine_approval ... ok
+test approval_is_refused_while_agents_are_paused ... ok
+test erase_cannot_be_approved ... ok
+test approving_a_real_ask_command_creates_the_record_as_the_owner ... ok
+test an_approver_without_the_permission_cannot_approve_it ... ok
+
+test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.86s
+
+     Running tests/engine_boot.rs (~/.cargo-target/svelte-rust-stack/debug/deps/engine_boot-9d7ba1af8bbe5677)
+
+running 8 tests
+test boots_without_an_engine_config ... ok
+test no_balance_watch_without_an_avalai_provider ... ok
+test boots_with_a_broken_engine_config_and_leaves_the_engine_off ... ok
+test engine_tiering_a_never_command_below_r4_does_not_start ... ok
+test boots_with_a_valid_engine_config_and_starts_the_tick ... ok
+test engine_naming_an_unregistered_tool_does_not_start ... ok
+test balance_watch_runs_when_the_registry_refuses_the_engine_config ... ok
+test balance_watch_runs_beside_a_started_engine ... ok
+
+test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 3.04s
+
+     Running tests/english_names.rs (~/.cargo-target/svelte-rust-stack/debug/deps/english_names-57fbaddb0ae82078)
+
+running 3 tests
+test the_dashboard_and_this_test_read_the_same_list ... ok
+test an_english_entry_is_english ... ok
+test every_served_name_has_english ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.95s
+
+     Running tests/entities_api.rs (~/.cargo-target/svelte-rust-stack/debug/deps/entities_api-f70c423b11064aeb)
+
+running 11 tests
+test unauthenticated_is_401 ... ok
+test modules_list_shows_notes_with_schema ... ok
+test delete_without_version_is_422 ... ok
+test writes_to_non_entity_type_are_404_entity_not_found ... ok
+test revisions_route ... ok
+test crud_over_http ... ok
+test unknown_type_is_404 ... ok
+test stale_put_returns_409_with_current_version ... ok
+test references_over_http ... ok
+test disabled_module_put_and_delete_are_404_module_disabled ... ok
+test disabled_module_http_404_module_disabled ... ok
+
+test result: ok. 11 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.83s
+
+     Running tests/entitlement.rs (~/.cargo-target/svelte-rust-stack/debug/deps/entitlement-5a67f577a28e310c)
+
+running 25 tests
+test a_price_list_with_another_period_stops_the_start ... ok
+test a_price_takes_nothing_from_a_site_that_held_the_module ... FAILED
+test a_site_from_the_last_release_keeps_everything_that_was_on ... ok
+test fleet_is_not_sold_without_a_control_room ... ok
+test a_demo_loads_nothing_into_a_locked_module ... FAILED
+test pages_holding_only_samples_say_so ... ok
+test a_module_reading_a_locked_one_says_what_it_waits_for ... ok
+test a_module_that_could_not_be_filled_is_not_sold ... ok
+test a_price_for_a_name_this_build_lacks_is_ignored_and_shown ... ok
+test a_page_that_reads_a_locked_module_shows_none_of_it ... ok
+test after_a_subscription_ends_reading_is_open_and_writing_is_refused ... ok
+test rows_of_a_module_never_granted_are_counted_not_shown ... ok
+test a_config_price_on_a_module_off_at_the_upgrade_waits_for_a_choice ... ok
+test sample_licences_do_not_count_as_loaded ... ok
+test the_site_export_leaves_out_a_module_never_granted ... ok
+test the_site_owner_has_no_way_to_raise_their_own_access ... ok
+test the_owner_sees_the_lock_pays_with_a_test_payment_and_the_shop_answers ... ok
+test what_reads_a_locked_module_is_not_sold_before_it ... ok
+test two_purchases_at_once_pay_once ... ok
+test a_bought_module_with_nothing_in_it_is_not_open_yet ... ok
+test with_no_price_nothing_changes_for_any_site ... ok
+test the_daily_pass_keeps_on_what_was_given_while_it_waited ... ok
+test a_feature_price_reaches_only_someone_who_may_spend ... ok
+test the_first_price_of_a_module_that_is_off_needs_grant_or_sell ... ok
+test what_was_here_at_the_upgrade_stays_readable_when_sold ... ok
+
+failures:
+
+---- a_price_takes_nothing_from_a_site_that_held_the_module stdout ----
+
+thread 'a_price_takes_nothing_from_a_site_that_held_the_module' (173068523) panicked at crates/server/tests/entitlement.rs:1605:10:
+called `Result::unwrap()` on an `Err` value: pack needs module appointments, which this build does not have
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+---- a_demo_loads_nothing_into_a_locked_module stdout ----
+
+thread 'a_demo_loads_nothing_into_a_locked_module' (173068516) panicked at crates/server/tests/entitlement.rs:1209:42:
+called `Result::unwrap()` on an `Err` value: pack needs module appointments, which this build does not have
+
+
+failures:
+    a_demo_loads_nothing_into_a_locked_module
+    a_price_takes_nothing_from_a_site_that_held_the_module
+
+test result: FAILED. 23 passed; 2 failed; 0 ignored; 0 measured; 0 filtered out; finished in 11.62s
+
+error: test failed, to rerun pass `-p karb-server --test entitlement`
+     Running tests/facts_line.rs (~/.cargo-target/svelte-rust-stack/debug/deps/facts_line-1915c9bf0de17408)
+
+running 2 tests
+test the_line_look_is_a_plain_definition_list_with_its_own_class ... ok
+test the_other_looks_are_unchanged ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.39s
+
+     Running tests/faq_module.rs (~/.cargo-target/svelte-rust-stack/debug/deps/faq_module-37f49519c1c50486)
+
+running 2 tests
+test faq_appears_in_modules ... ok
+test faq_crud_and_tools ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.11s
+
+     Running tests/field_messages.rs (~/.cargo-target/svelte-rust-stack/debug/deps/field_messages-baecc5ddccd65ed5)
+
+running 3 tests
+test every_code_reads_in_every_language ... ok
+test the_dashboard_copy_of_the_visitor_messages_is_current ... ok
+test booking_and_forms_use_the_one_table ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/fleet.rs (~/.cargo-target/svelte-rust-stack/debug/deps/fleet-b5f496c216df05cc)
+
+running 27 tests
+test config_signing_key_resolves_against_credentials_directory ... ok
+test config_refuses_non_http_base_url ... ok
+test config_refuses_unknown_transport ... ok
+test config_control_room_defaults_and_limits ... ok
+test config_refuses_base_url_with_userinfo ... ok
+test config_refuses_stale_after_below_poll_secs ... ok
+test config_refuses_base_url_with_a_path ... ok
+test http_transport_caps_the_body ... ok
+test transport_timeout_outlasts_the_agent_ops_timeout ... ok
+test other_errors_store_their_kind_only ... ok
+test poll_records_ok ... ok
+test unreadable_signing_key_refuses_to_start ... ok
+test unreachable_host_records_error_keeps_last_ok ... ok
+test http_transport_against_real_agent ... ok
+test skewed_agent_is_host_error ... ok
+test wrong_host_id_is_mismatch_and_keeps_last_ok ... ok
+test wrong_protocol_is_mismatch_and_keeps_last_ok ... ok
+test control_room_spawns_the_poller ... ok
+test config_without_control_room_spawns_no_poller ... ok
+test fleet_status_requires_login ... ok
+test site_info_says_whether_this_is_the_control_room ... ok
+test fleet_status_follows_the_configured_hosts ... ok
+test status_reports_the_provision_zone ... ok
+test fleet_status_lists_hosts_for_admin ... ok
+test fleet_status_is_404_off_the_control_room ... ok
+test reports_arriving_together_all_count_their_usage ... ok
+test usage_is_shown_for_today_and_looked_back_by_the_same_readers ... ok
+
+test result: ok. 27 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 4.56s
+
+     Running tests/fleet_checkin.rs (~/.cargo-target/svelte-rust-stack/debug/deps/fleet_checkin-ce34a6bf450f21f4)
+
+running 13 tests
+test the_queue_is_bounded ... ok
+test the_registration_is_validated ... ok
+test a_site_that_is_not_the_control_room_has_no_such_route ... ok
+test extreme_timestamps_are_refused_without_a_panic ... ok
+test a_replayed_nonce_is_refused_the_same_way ... ok
+test each_key_has_a_per_minute_budget ... ok
+test queued_read_commands_come_back_signed_and_only_once ... ok
+test every_refusal_is_the_same_bare_401 ... ok
+test a_valid_checkin_stores_the_status_and_answers ... ok
+test a_revoked_key_is_refused_and_a_new_one_is_accepted ... ok
+test an_outbound_id_that_is_also_a_polled_host_is_refused ... ok
+test a_registered_host_never_seen_is_listed_and_not_silent ... ok
+test the_dashboard_shows_last_seen_and_goes_silent_after_fifteen_minutes ... ok
+
+test result: ok. 13 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 4.15s
+
+     Running tests/fleet_demos.rs (~/.cargo-target/svelte-rust-stack/debug/deps/fleet_demos-ad0b74c135af810a)
+
+running 23 tests
+test a_passed_check_grows_old ... ok
+test an_answer_that_does_not_say_it_is_a_sample_is_not_up ... ok
+test a_ready_demo_without_the_intake_header_at_its_next_check_is_not_linked ... ok
+test a_demo_without_the_header_says_to_switch_on_the_public_sample ... ok
+test a_new_address_starts_unchecked ... ok
+test a_prospects_site_is_never_listed ... ok
+test a_new_address_clears_the_result_for_good ... ok
+test an_update_keeps_the_checks_own_result ... ok
+test the_probe_follows_no_redirect_reads_a_bounded_body_and_does_not_wait ... ok
+test a_request_made_after_the_row_closes_the_door ... ok
+test a_ready_demo_has_every_mark ... ok
+test a_create_cannot_write_the_checks_fields ... ok
+test visitors_and_agents_write_nothing ... ok
+test only_our_own_https_hosts_are_written ... ok
+test without_the_sample_line_it_is_not_ready ... ok
+test the_door_opens_only_on_a_listed_demo_that_is_up ... ok
+test a_slow_or_oversized_answer_is_not_ready ... ok
+test three_failures_put_it_down_and_one_success_up ... ok
+test a_sample_site_of_this_build_passes_and_another_site_does_not ... ok
+test without_a_do_not_index_signal_it_is_not_ready ... ok
+test only_an_answer_that_says_it_keeps_no_visitor_data_is_ready ... ok
+test a_telephone_link_makes_it_not_ready ... ok
+test every_link_on_its_own_host_has_to_work ... ok
+
+test result: ok. 23 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 13.08s
+
+     Running tests/fleet_jobs.rs (~/.cargo-target/svelte-rust-stack/debug/deps/fleet_jobs-d966236da5bf2e3e)
+
+running 39 tests
+test a_job_the_host_has_not_begun_is_waited_for_and_keeps_its_name ... ok
+test a_retried_request_keeps_its_job_number ... ok
+test a_dns_that_does_not_answer_is_waited_for ... ok
+test a_host_that_is_not_reached_is_waited_for_and_then_sent_the_job ... ok
+test a_runner_that_refuses_its_settings_is_said_and_tried_again_as_a_new_job ... ok
+test a_change_no_host_answers_about_can_be_stopped ... ok
+test a_host_no_longer_listed_mid_build_keeps_the_name ... ok
+test a_build_that_made_nothing_does_not_hold_the_name ... ok
+test a_refused_post_fails_the_request ... ok
+test a_name_at_or_under_our_own_zone_is_not_a_business_domain ... ok
+test a_long_build_is_waited_for_until_the_host_ends_it ... ok
+test a_redirect_that_fails_keeps_the_domain_and_can_be_asked_again ... ok
+test a_refusal_after_the_host_took_the_job_is_not_retryable ... ok
+test a_domain_is_connected_when_the_records_point_to_the_host_and_taken_back ... ok
+test a_stop_right_after_the_send_repeats_the_same_job ... ok
+test accept_posts_provision_once ... ok
+test an_unknown_host_fails_the_request ... ok
+test after_an_hour_of_silence_a_person_may_stop_waiting ... ok
+test an_older_host_and_a_failed_job_leave_the_site_as_it_was ... ok
+test after_a_failed_connect_the_site_can_be_sent_back_to_its_own_address ... ok
+test follower_writes_are_audited_with_their_cause ... ok
+test the_details_a_host_takes_are_the_packs_vars ... ok
+test certificate_checks_wait_between_tries ... ok
+test failed_job_records_the_step ... ok
+test details_are_never_posted_to_a_host_too_old_for_them ... ok
+test only_a_sample_asks_the_host_for_sample_data ... ok
+test nothing_is_posted_without_a_zone ... ok
+test no_job_goes_while_a_name_does_not_point_to_the_host ... ok
+test provision_carries_the_details_and_the_look_but_never_the_owners_mobile ... ok
+test ready_sends_link_and_stores_no_token ... ok
+test sample_data_and_colours_wait_for_a_host_that_takes_them ... ok
+test ready_without_a_token_is_link_failed ... ok
+test sms_failure_sets_link_failed ... ok
+test suspend_then_resume ... ok
+test the_redirect_is_asked_even_when_the_name_is_back_behind_a_cdn ... ok
+test two_rounds_at_once_make_one_job ... ok
+test zone_must_be_a_domain ... ok
+test token_before_ready_is_sent_at_once ... ok
+test an_accepted_request_is_sent_at_once_and_its_steps_arrive ... ok
+
+test result: ok. 39 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 13.40s
+
+     Running tests/footer_member_link.rs (~/.cargo-target/svelte-rust-stack/debug/deps/footer_member_link-3d1442f617bbda1e)
+
+running 5 tests
+test a_site_without_visitor_sign_in_shows_no_link ... ok
+test a_storefront_site_shows_the_link_only_where_sign_in_is_on ... ok
+test the_link_follows_the_sites_language ... ok
+test a_site_with_visitor_sign_in_links_to_the_account_in_both_footers ... ok
+test without_a_provider_the_footer_is_as_if_sign_in_were_off ... ok
+
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.46s
+
+     Running tests/forms.rs (~/.cargo-target/svelte-rust-stack/debug/deps/forms-4a16d15c5b7b7b06)
+
+running 26 tests
+test compact_without_consent_rerenders_and_stores_nothing ... ok
+test a_choice_needs_two_to_eight_answers_and_a_question_needs_words ... ok
+test default_form_ignores_a_posted_consent ... ok
+test empty_name_rerenders_with_persian_error ... ok
+test empty_message_is_fine ... ok
+test compact_form_thanks_for_a_request_not_a_message ... ok
+test a_form_may_not_ask_for_an_identity_number_or_a_document ... ok
+test an_admin_erases_a_lead_and_agents_cannot ... ok
+test compact_with_consent_stores_the_lead ... ok
+test a_forms_own_questions_are_stored_with_their_wording ... ok
+test bad_phone_rerenders_with_error ... ok
+test form_block_has_each_field_once ... ok
+test compact_form_markup ... ok
+test a_form_sent_while_the_database_is_busy_comes_back_filled_with_a_sentence_and_503 ... ok
+test forwarded_for_is_ignored_without_trust_proxy ... ok
+test honeypot_pretends_success ... ok
+test lead_events_carry_no_personal_values ... ok
+test no_chat_linked_still_succeeds ... ok
+test oversized_body_is_rejected ... ok
+test sixth_submission_is_429 ... ok
+test swapped_written_questions_store_nothing ... ok
+test trust_proxy_keys_by_the_last_forwarded_hop ... ok
+test visitor_cannot_set_status ... ok
+test submit_creates_lead_and_redirects ... ok
+test unknown_block_is_404 ... ok
+test lead_list_admin_only ... ok
+
+test result: ok. 26 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 9.87s
+
+     Running tests/forms_closed_line.rs (~/.cargo-target/svelte-rust-stack/debug/deps/forms_closed_line-c41394b64739781c)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/frame_pack.rs (~/.cargo-target/svelte-rust-stack/debug/deps/frame_pack-0e3316658bf33e82)
+
+running 1 test
+test a_pack_with_frames_applies_and_its_dry_run_lists_it ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.48s
+
+     Running tests/grid_reverse.rs (~/.cargo-target/svelte-rust-stack/debug/deps/grid_reverse-45f9869447418509)
+
+running 3 tests
+test reverse_on_a_phone_and_normal_from_the_tablet_is_written_as_order_rules ... ok
+test flow_is_a_style_of_a_grid_only ... ok
+test a_grid_without_flow_carries_none_of_it ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.22s
+
+     Running tests/h0_safety.rs (~/.cargo-target/svelte-rust-stack/debug/deps/h0_safety-1b68d6752198c083)
+
+running 17 tests
+test f1_visitor_runs_only_the_reviewed_list ... ok
+test f1_agent_default_deny_over_every_command ... ok
+test module_public_pages_are_reviewed ... ok
+test agent_without_kb_read_cannot_search ... ok
+test every_record_type_has_its_answer_for_visitors ... ok
+test public_sources_are_reviewed ... ok
+test agent_with_kb_read_can_search ... ok
+test cross_origin_login_is_refused ... ok
+test f1_agents_read_only_the_reviewed_fields ... ok
+test f1_only_reviewed_record_types_opt_in_to_agent_proposals ... ok
+test cross_site_and_mismatched_origin_are_refused ... ok
+test cross_origin_code_sign_in_is_refused ... ok
+test reads_are_not_checked ... ok
+test same_origin_and_headerless_clients_still_work ... ok
+test visitor_cannot_check_a_lead ... ok
+test visitor_cannot_search_knowledge ... ok
+test sibling_subdomain_cannot_log_out_or_approve ... ok
+
+test result: ok. 17 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 5.91s
+
+     Running tests/header_chrome.rs (~/.cargo-target/svelte-rust-stack/debug/deps/header_chrome-21195cf785f4dacb)
+
+running 5 tests
+test the_cascade_reader_picks_the_winning_declaration ... ok
+test the_header_edge_makes_one_pass_within_five_seconds ... ok
+test the_storefront_look_keeps_its_white_header_button_label ... ok
+test the_header_button_draws_with_the_accent_pair_under_every_look ... ok
+test the_header_button_label_meets_aa_on_every_shipped_brand_in_both_modes ... ok
+
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.64s
+
+     Running tests/header_ui.rs (~/.cargo-target/svelte-rust-stack/debug/deps/header_ui-69a4b12387bcdb92)
+
+running 2 tests
+test a_header_that_stays_writes_its_rule_and_a_site_without_it_gets_todays_bytes ... ok
+test every_shape_of_the_header_carries_the_mark ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.50s
+
+     Running tests/home_export.rs (~/.cargo-target/svelte-rust-stack/debug/deps/home_export-fa6af54c7f133948)
+
+running 28 tests
+test a_temporary_name_is_never_followed ... ok
+test an_exported_type_refers_only_to_exported_types ... ok
+test a_link_at_the_progress_marker_is_refused ... ok
+test a_change_rewrites_its_file ... ok
+test a_directory_that_is_not_an_earlier_export_is_left_alone ... ok
+test a_removed_row_removes_its_file_and_foreign_files_stay ... ok
+test a_published_product_in_an_unpublished_category_stays_home ... ok
+test a_second_export_changes_nothing_and_writes_nothing ... ok
+test an_earlier_export_without_a_manifest_gets_one ... ok
+test a_link_at_the_manifest_is_refused ... ok
+test a_row_whose_state_or_parent_is_unknown_stays_home ... ok
+test a_manifest_alone_does_not_make_an_earlier_export ... ok
+test a_symbolic_link_in_the_directory_is_refused ... ok
+test an_export_writes_no_event ... ok
+test the_command_prints_each_change_and_then_nothing ... ok
+test inactive_rows_and_what_points_at_them_stay_home ... ok
+test every_type_and_group_of_the_build_is_exported_or_withheld_by_name ... ok
+test drafts_and_internal_notes_stay_home ... ok
+test an_unpublished_translation_keeps_its_address_home ... ok
+test only_published_translations_of_exported_rows_are_exported ... ok
+test an_interrupted_first_export_can_be_run_again ... ok
+test record_files_of_a_type_this_build_does_not_have_are_kept ... ok
+test personal_data_and_withheld_settings_never_reach_the_tree ... ok
+test an_id_cannot_write_outside_its_directory ... ok
+test the_rows_of_a_switched_off_module_are_kept ... ok
+test the_manifest_lists_every_file_with_its_hash ... ok
+test rows_that_point_at_something_unpublished_stay_home ... ok
+test the_manifest_is_written_after_everything_else ... ok
+
+test result: ok. 28 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 9.91s
+
+     Running tests/hooks.rs (~/.cargo-target/svelte-rust-stack/debug/deps/hooks-37611141faac626b)
+
+running 14 tests
+test a_body_that_is_not_utf8_is_refused_and_stores_nothing ... ok
+test a_failing_sink_rolls_the_event_back_so_the_provider_retry_is_not_a_duplicate ... ok
+test the_handshake_answers_a_challenge_only_for_the_right_token_and_path ... ok
+test an_iranian_site_answers_404_for_every_foreign_provider ... ok
+test too_large_a_body_is_refused_by_header_and_by_stream ... ok
+test the_replay_window_refuses_old_and_far_future_events ... ok
+test the_wrong_content_type_is_refused ... ok
+test an_event_id_over_the_limit_is_refused_and_stores_nothing ... ok
+test a_bad_missing_or_malformed_credential_is_refused ... ok
+test one_address_is_limited_to_120_a_minute_even_when_every_request_is_refused ... ok
+test a_good_event_is_accepted_and_stored_once ... ok
+test a_repeat_is_acknowledged_and_does_no_work ... ok
+test an_unknown_provider_or_wrong_path_secret_is_a_plain_404_and_stores_nothing ... ok
+test registration_refuses_the_wrong_lane_a_short_path_secret_and_bad_caps ... ok
+
+test result: ok. 14 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 4.56s
+
+     Running tests/hooks_logs.rs (~/.cargo-target/svelte-rust-stack/debug/deps/hooks_logs-5e50aad368164cc8)
+
+running 1 test
+test nothing_a_sender_typed_reaches_the_logs ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.39s
+
+     Running tests/inbound_work.rs (~/.cargo-target/svelte-rust-stack/debug/deps/inbound_work-067933920f7bfce4)
+
+running 10 tests
+test a_repeated_event_does_not_make_a_second_job ... ok
+test a_handler_is_told_the_account_of_the_stored_event ... ok
+test a_failed_event_run_again_and_succeeding_is_recorded_as_done ... ok
+test a_failing_handler_is_retried_until_the_last_attempt_and_then_marked_failed ... ok
+test a_retried_batch_calls_the_handler_again_with_the_same_row_and_index_so_a_keyed_effect_is_made_once ... ok
+test an_unreadable_or_emptied_body_fails_at_once_without_retries ... ok
+test an_accepted_event_gets_one_job_that_runs_its_handler_once ... ok
+test processing_twice_runs_the_handler_once ... ok
+test an_event_of_a_kind_nobody_handles_is_done_and_counted ... ok
+test the_failure_view_lists_failed_events_to_an_admin_and_never_shows_a_body ... ok
+
+test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 3.92s
+
+     Running tests/inbox_api.rs (~/.cargo-target/svelte-rust-stack/debug/deps/inbox_api-6e671711e3064875)
+
+running 6 tests
+test a_signed_out_caller_gets_401 ... ok
+test a_crm_draft_is_listed_over_http ... ok
+test the_owner_sees_a_proposal_and_a_changeset ... ok
+test the_inbox_response_is_not_cacheable ... ok
+test deciding_through_the_commands_route_empties_the_inbox ... ok
+test a_signed_in_user_without_the_permissions_sees_an_empty_inbox ... ok
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 3.03s
+
+     Running tests/intake_lane.rs (~/.cargo-target/svelte-rust-stack/debug/deps/intake_lane-9bcb77adc25c7d4e)
+
+running 1 test
+test the_intake_takes_its_lane_from_the_site_config ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.20s
+
+     Running tests/jobs.rs (~/.cargo-target/svelte-rust-stack/debug/deps/jobs-339e2181efbc77e1)
+
+running 15 tests
+test one_task_per_lane_is_started ... ok
+test the_server_names_neither_module_in_its_loops ... ok
+test moved::a_captured_hold_has_no_pending_job ... ok
+test moved::a_site_with_no_channel_and_no_gateway_declares_neither_job ... ok
+test the_server_boots_with_the_declared_jobs ... ok
+test moved::the_outbox_sends_through_its_job_in_the_network_lane ... ok
+test the_kernel_jobs_are_listed ... ok
+test moved::the_server_no_longer_runs_these_three_loops ... ok
+test moved::the_outbox_has_the_network_lane_to_itself ... ok
+test moved::a_hold_is_released_by_its_own_job_at_its_expiry ... ok
+test moved::a_hold_whose_job_failed_is_released_by_the_hourly_sweep ... ok
+test the_dispatcher_runs_every_job_at_boot ... ok
+test a_due_follow_up_is_drafted_through_the_job ... ok
+test moved::holds_open_before_the_upgrade_are_released_at_boot ... ok
+test moved::a_slow_gateway_does_not_hold_up_the_outbox ... ok
+
+test result: ok. 15 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 10.02s
+
+     Running tests/journeys_pages.rs (~/.cargo-target/svelte-rust-stack/debug/deps/journeys_pages-91a690ba5d5d2dd9)
+
+running 5 tests
+test a_site_without_data_has_no_journey_pages ... ok
+test the_roadmap_shows_source_text_as_text_with_no_script ... ok
+test odd_queries_give_a_page_or_not_found_never_an_error ... ok
+test without_a_licence_the_flow_starts_with_a_search ... ok
+test the_roadmap_page_is_noindex_and_the_assessment_is_not ... ok
+
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.81s
+
+     Running tests/kernel_invariants.rs (~/.cargo-target/svelte-rust-stack/debug/deps/kernel_invariants-6559e8bf046c35d9)
+
+running 36 tests
+test every_entity_schema_orders_its_visible_fields ... ok
+test k1_document_versions_are_written_under_the_owners_event ... ok
+test k1_every_change_carries_the_callers_cause::part_7 ... ok
+test k1_every_change_carries_the_callers_cause::part_5 ... ok
+test k1_every_change_carries_the_callers_cause::part_1 ... ok
+test k1_every_change_carries_the_callers_cause::part_6 ... ok
+test k1_every_change_carries_the_callers_cause::part_2 ... ok
+test k1_fault_injection_bites ... ok
+test k1_every_change_carries_the_callers_cause::part_3 ... ok
+test k2_link_code_misses_never_change_business_state ... ok
+test k1_every_change_carries_the_callers_cause::part_4 ... ok
+test k1_every_change_carries_the_callers_cause::part_0 ... ok
+test k2_heartbeat_and_analytics_never_change_business_state ... ok
+test k2_outbox_delivery_never_changes_business_state ... ok
+test k2_what_became_of_a_text_never_changes_business_state ... ok
+test k2_sessions_never_change_business_state ... ok
+test k1_f3_every_command_is_completely_and_atomically_audited::part_0 has been running for over 60 seconds
+test k1_f3_every_command_is_completely_and_atomically_audited::part_1 has been running for over 60 seconds
+test k1_f3_every_command_is_completely_and_atomically_audited::part_2 has been running for over 60 seconds
+test k1_f3_every_command_is_completely_and_atomically_audited::part_3 has been running for over 60 seconds
+test k3_f4_commands_never_call_providers::part_2 ... ok
+test k1_f3_every_command_is_completely_and_atomically_audited::part_4 has been running for over 60 seconds
+test k3_f4_commands_never_call_providers::part_0 ... ok
+test k3_f4_commands_never_call_providers::part_1 ... ok
+test k3_f4_commands_never_call_providers::part_5 ... ok
+test known_cause_gaps_are_still_gaps ... ok
+test k3_f4_commands_never_call_providers::part_3 ... ok
+test k1_f3_every_command_is_completely_and_atomically_audited::part_3 ... ok
+test the_commands_without_a_cause_to_check_exist ... ok
+test k3_lead_effects_go_through_the_outbox ... ok
+test k3_f4_commands_never_call_providers::part_4 ... ok
+test k1_f3_every_command_is_completely_and_atomically_audited::part_5 ... ok
+test k1_f3_every_command_is_completely_and_atomically_audited::part_1 ... ok
+test the_parts_are_all_the_commands ... ok
+test k1_f3_every_command_is_completely_and_atomically_audited::part_4 ... ok
+test k1_f3_every_command_is_completely_and_atomically_audited::part_0 ... ok
+test k1_f3_every_command_is_completely_and_atomically_audited::part_2 ... ok
+test k1_f3_every_command_is_completely_and_atomically_audited::part_7 ... ok
+test k3_f4_commands_never_call_providers::part_7 ... ok
+test k1_f3_every_command_is_completely_and_atomically_audited::part_6 ... ok
+test k3_f4_commands_never_call_providers::part_6 ... ok
+
+test result: ok. 36 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 70.87s
+
+     Running tests/language_public.rs (~/.cargo-target/svelte-rust-stack/debug/deps/language_public-933dfabb20d4d7bb)
+
+running 52 tests
+test a_language_that_is_off_is_ignored_by_the_form ... ok
+test a_language_switched_off_redirects_to_the_base_page ... ok
+test a_posts_block_on_an_english_page_lists_translated_posts ... ok
+test a_foreign_number_is_accepted_on_the_english_form ... ok
+test a_language_needs_a_published_chrome_row_even_without_labels ... ok
+test a_page_without_a_translation_goes_to_the_base_page_not_a_404 ... ok
+test a_persian_only_site_still_refuses_foreign_numbers ... ok
+test a_persian_site_has_no_fa_address ... ok
+test a_made_up_address_never_reaches_a_switcher_link ... ok
+test a_post_written_in_a_second_language_lives_only_there ... ok
+test a_bad_number_on_the_english_form_is_refused_in_english ... ok
+test a_persian_post_of_an_english_first_site_lives_only_under_fa ... ok
+test a_pack_seeds_posts_in_a_second_language ... ok
+test a_language_that_is_not_complete_is_404_and_unlisted ... ok
+test a_retired_language_never_redirects_off_the_site ... ok
+test a_site_whose_only_english_posts_are_written_in_english_still_has_an_english_blog ... ok
+test a_slug_named_like_a_language_is_refused ... ok
+test a_translation_of_a_post_written_in_a_third_language_is_no_blog ... ok
+test a_wrong_method_on_a_two_segment_path_is_still_a_404 ... ok
+test an_english_first_site_serves_persian_under_fa ... ok
+test an_english_post_is_served_translated_or_not_at_all ... ok
+test english_pages_link_to_english_pages ... ok
+test dry_run_writes_nothing ... ok
+test an_existing_page_named_en_still_serves_when_no_language_claims_it ... ok
+test bilingual_site_survives_concurrent_page_requests ... ok
+test english_home_is_served_ltr_with_a_switcher ... ok
+test editing_the_persian_chrome_does_not_take_english_down ... ok
+test an_english_request_to_buy_is_saved_with_its_language ... ok
+test head_has_hreflang_for_available_languages ... ok
+test import_reports_every_bad_row_before_writing ... ok
+test import_applies_and_is_idempotent ... ok
+test import_without_published_keeps_what_is_live ... ok
+test internal_links_keep_the_language ... ok
+test list_items_are_translated_and_reorder_safe ... ok
+test missing_and_import_cover_posts ... ok
+test sitemap_lists_each_available_language_once ... ok
+test markdown_in_a_translation_is_sanitised ... ok
+test the_dashboard_view_lists_missing_done_and_orphan_fields ... ok
+test persian_only_site_has_no_hreflang ... ok
+test persian_site_renders_unchanged ... ok
+test non_page_routes_do_not_claim_the_home_page_as_canonical ... ok
+test the_automatic_menu_of_a_second_language_lists_translated_pages ... ok
+test the_english_blog_lists_only_translated_posts ... ok
+test the_missing_template_is_a_valid_import_file ... ok
+test the_english_catalogue_speaks_english ... ok
+test the_english_form_speaks_english_and_carries_its_language ... ok
+test the_persian_blog_of_an_english_first_site ... ok
+test the_sitemap_and_the_posts_block_follow_a_posts_own_language ... ok
+test the_sitemap_of_an_english_first_site_lists_persian ... ok
+test the_sitemap_lists_translated_posts_and_the_english_blog ... ok
+test the_switcher_on_a_post_goes_to_the_same_post ... ok
+test the_persian_form_of_an_english_first_site_speaks_persian ... ok
+
+test result: ok. 52 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 20.14s
+
+     Running tests/layout_render.rs (~/.cargo-target/svelte-rust-stack/debug/deps/layout_render-aa99b79cc4f17a39)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/lead_follow_up.rs (~/.cargo-target/svelte-rust-stack/debug/deps/lead_follow_up-a6e3e9475ac60b82)
+
+running 11 tests
+test the_shipped_workflow_loads_and_agrees_with_the_command_registry ... ok
+test the_due_event_names_the_scheduled_job_as_its_cause ... ok
+test an_empty_wallet_ends_the_run_without_calling_the_model ... ok
+test a_run_whose_owner_is_gone_fails_and_calls_no_model ... ok
+test a_lead_without_the_consent_tick_starts_nothing ... ok
+test a_workflow_nobody_turned_on_starts_nothing ... ok
+test with_the_sites_ai_setting_off_the_run_waits_and_no_model_is_called ... ok
+test an_answered_lead_makes_no_model_call ... ok
+test an_approval_given_before_a_restart_is_resumed_after_it ... ok
+test an_unanswered_lead_gets_a_draft_the_owner_approves_across_a_restart ... ok
+test the_servers_own_tick_takes_up_a_queued_run ... ok
+
+test result: ok. 11 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 4.13s
+
+     Running tests/licenses_pages.rs (~/.cargo-target/svelte-rust-stack/debug/deps/licenses_pages-1e08852b9cdd5f70)
+
+running 6 tests
+test the_finder_page_searches_and_keeps_its_view_in_the_address ... ok
+test pages_show_source_text_as_text ... ok
+test the_search_section_is_a_plain_form_on_any_page ... ok
+test the_compare_page_is_served_without_script_and_kept_out_of_the_index ... ok
+test a_site_without_data_has_no_licence_pages ... ok
+test the_sector_pages_are_served_and_show_source_text_as_text ... ok
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 3.05s
+
+     Running tests/linked_cards.rs (~/.cargo-target/svelte-rust-stack/debug/deps/linked_cards-28c4110d0a585c98)
+
+running 3 tests
+test bad_anchor_link_and_image_without_alt_are_refused ... ok
+test a_card_without_the_new_fields_renders_as_before ... ok
+test a_card_links_shows_its_marker_and_the_section_has_an_anchor ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.26s
+
+     Running tests/live_reload.rs (~/.cargo-target/svelte-rust-stack/debug/deps/live_reload-666fea2180db02e2)
+
+running 2 tests
+test the_app_looks_again_at_least_once_a_minute ... ok
+test a_change_from_another_process_shows_up_without_a_restart ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.51s
+
+     Running tests/login_throttle.rs (~/.cargo-target/svelte-rust-stack/debug/deps/login_throttle-bcbdab8659d3937e)
+
+running 4 tests
+test the_session_cookie_is_secure_over_https ... ok
+test ten_failures_from_one_address_block_it_but_not_others ... ok
+test successful_logins_do_not_use_the_budget ... ok
+test failures_for_one_username_across_addresses_block_only_that_username ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 6.67s
+
+     Running tests/looks.rs (~/.cargo-target/svelte-rust-stack/debug/deps/looks-7d5c399fcdd6d8c0)
+
+running 4 tests
+test each_look_emits_only_its_own_small_style_and_never_a_script ... ok
+test classic_and_a_site_that_never_chose_render_without_a_look ... ok
+test a_chosen_look_is_on_the_html_element ... ok
+test a_sites_own_display_wins_under_every_look ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.39s
+
+     Running tests/maintenance.rs (~/.cargo-target/svelte-rust-stack/debug/deps/maintenance-73f127a2e396899a)
+
+running 6 tests
+test the_page_of_a_get_reloads_itself ... ok
+test only_the_one_time_value_lets_a_request_through ... ok
+test without_the_switch_nothing_changes ... ok
+test every_door_answers_503_until_the_switch_is_gone ... ok
+test a_long_closure_leaves_the_site_ready ... ok
+test a_callback_while_closed_is_found_by_the_payment_check_after ... ok
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 3.62s
+
+     Running tests/mcp_door.rs (~/.cargo-target/svelte-rust-stack/debug/deps/mcp_door-2ed993933629e2a0)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/module_blocks.rs (~/.cargo-target/svelte-rust-stack/debug/deps/module_blocks-f8081af95cc08c75)
+
+running 3 tests
+test a_block_whose_module_is_off_or_whose_loader_fails_is_skipped_not_a_500 ... ok
+test props_are_escaped ... ok
+test a_module_block_renders_with_its_loader_data ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.57s
+
+     Running tests/module_form_errors.rs (~/.cargo-target/svelte-rust-stack/debug/deps/module_form_errors-c93703b6437d2735)
+
+running 1 test
+test only_field_errors_from_a_create_hook_are_shown ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.22s
+
+     Running tests/module_pages.rs (~/.cargo-target/svelte-rust-stack/debug/deps/module_pages-675bd6d89dc5f9e4)
+
+running 11 tests
+test the_product_strip_takes_focus_and_has_a_name ... ok
+test a_product_page_shows_price_attributes_breadcrumb_form_and_json_ld ... ok
+test a_request_from_the_product_page_creates_a_shop_request ... ok
+test the_page_form_passes_the_targets_intake_fields ... ok
+test a_page_view_writes_no_event_and_takes_no_write_lock ... ok
+test the_sitemap_lists_published_products_only ... ok
+test with_the_module_off_both_addresses_are_not_found_and_the_prefix_stays_reserved ... ok
+test the_request_form_keeps_the_honeypot_the_limit_and_the_origin_check ... ok
+test the_catalogue_renders_inside_the_site_chrome ... ok
+test a_sites_own_template_replaces_the_modules ... ok
+test the_catalogue_finds_sorts_and_filters_from_its_address ... ok
+
+test result: ok. 11 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 4.26s
+
+     Running tests/morning_brief.rs (~/.cargo-target/svelte-rust-stack/debug/deps/morning_brief-c8b668882009628c)
+
+running 27 tests
+test a_quiet_morning_sends_no_sms_and_stays_decided ... ok
+test a_late_hour_has_its_three_hours_across_midnight_and_sends_once ... ok
+test an_unreadable_inbox_on_an_empty_day_is_not_called_quiet ... ok
+test a_changed_hour_never_brings_a_second_brief_that_day ... ok
+test an_unreadable_part_says_so_and_costs_only_its_line ... ok
+test a_brief_without_the_inboxs_number_holds_no_notice ... ok
+test an_empty_day_sends_nothing_and_stays_decided ... ok
+test a_failed_brief_of_an_earlier_day_cannot_be_retried ... ok
+test a_brief_that_did_not_leave_on_its_day_never_leaves ... ok
+test an_empty_day_sends_one_line_when_asked_to ... ok
+test a_brief_that_left_stands_for_the_days_inbox_notice ... ok
+test every_brief_says_how_to_stop_it_within_the_limits ... ok
+test it_is_off_by_default ... ok
+test it_holds_counts_and_links_and_no_name_or_number ... ok
+test the_notice_is_held_only_until_the_sent_briefs_window_ends ... ok
+test with_no_bale_the_sms_has_no_link_and_fits_two_parts ... ok
+test the_servers_own_notice_job_is_held_after_a_brief ... ok
+test with_bale_and_sms_both_set_only_bale_is_used ... ok
+test a_missed_late_or_unsent_brief_holds_nothing ... ok
+test nothing_is_queued_for_a_channel_the_site_cannot_send_on ... ok
+test the_hour_is_read_in_the_sites_zone ... ok
+test an_owners_linked_chat_is_used_when_the_setting_is_empty ... ok
+test two_restarts_on_one_morning_send_it_once ... ok
+test the_window_is_three_hours_from_the_set_hour ... ok
+test with_no_channel_nothing_is_recorded_and_a_later_link_still_gets_it ... ok
+test with_the_brief_off_the_notice_runs_as_before ... ok
+test sms_comes_before_a_chat_linked_on_the_account_page ... ok
+
+test result: ok. 27 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 10.13s
+
+     Running tests/motion.rs (~/.cargo-target/svelte-rust-stack/debug/deps/motion-bbf4c4f1a21c1a35)
+
+running 4 tests
+test the_checker_catches_an_ungated_animation ... ok
+test the_default_theme_passes_the_reduced_motion_check ... ok
+test every_motion_step_passes_the_reduced_motion_check ... ok
+test motion_adds_no_script ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.69s
+
+     Running tests/node_style.rs (~/.cargo-target/svelte-rust-stack/debug/deps/node_style-4428e821c8d8ebae)
+
+running 28 tests
+test a_width_step_no_rule_knows_writes_nothing ... ok
+test a_page_without_size_emits_nothing_new ... ok
+test an_entrance_hides_nothing_outside_its_supports_block ... ok
+test a_size_step_emits_one_rule_for_its_block ... ok
+test every_block_template_has_its_id_and_the_block_class ... ok
+test a_section_gap_uses_the_sites_space_step ... ok
+test a_step_this_binary_does_not_know_keeps_the_rest_and_refuses_no_public_page ... ok
+test a_stored_style_with_one_unread_key_keeps_the_rest_on_the_public_page ... ok
+test a_page_without_style_has_no_style_rule ... ok
+test a_face_choice_loads_only_its_faces ... ok
+test node_css_uses_logical_properties_only ... ok
+test a_fluid_size_follows_the_sites_own_value ... ok
+test size_css_uses_logical_properties_only ... ok
+test a_width_step_this_binary_does_not_know_shows_on_the_measure_and_refuses_edits ... ok
+test bands_join_only_on_the_screens_that_show_both ... ok
+test full_width_follows_the_sites_own_widths ... ok
+test a_motion_step_emits_its_rules_once ... ok
+test a_site_without_motion_emits_no_motion_rules ... ok
+test only_the_steps_a_page_uses_are_emitted ... ok
+test hiding_follows_the_sites_screens ... ok
+test no_write_path_stores_a_style_this_binary_cannot_read ... ok
+test neighbouring_sections_of_one_band_touch ... ok
+test motion_rules_select_the_block_at_any_depth ... ok
+test a_full_width_section_emits_its_rules_once ... ok
+test the_page_opens_with_the_first_section_a_screen_shows ... ok
+test a_page_without_full_width_emits_nothing_new ... ok
+test two_sites_with_different_scales_render_differently_and_pass_contrast ... ok
+test bands_of_two_colours_touch_and_a_light_band_keeps_its_room ... ok
+
+test result: ok. 28 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 11.15s
+
+     Running tests/offer.rs (~/.cargo-target/svelte-rust-stack/debug/deps/offer-b2b338f5262baf14)
+
+running 11 tests
+test a_person_records_that_they_sent_the_link_and_a_second_time_is_asked ... ok
+test the_picture_is_one_of_this_sites_own_or_none ... ok
+test a_date_or_a_withdrawal_closes_the_address_and_a_dead_press_records_nothing ... ok
+test a_ready_offer_keeps_its_text_and_one_press_puts_the_call_on_the_day ... ok
+test an_offer_takes_at_most_sixty_days_and_goes_with_its_deal ... ok
+test a_draft_has_no_address_and_its_preview_is_for_the_signed_in_person ... ok
+test the_step_the_call_replaces_stays_in_the_deals_history ... ok
+test one_row_per_offer_counts_presses_and_never_holds_the_address ... ok
+test an_offer_closes_when_another_business_with_its_number_says_no ... ok
+test a_second_ready_offer_closes_the_first ... ok
+test an_offer_closes_when_its_deal_is_no_longer_one_to_offer_to ... ok
+
+test result: ok. 11 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 4.35s
+
+     Running tests/onboarding.rs (~/.cargo-target/svelte-rust-stack/debug/deps/onboarding-0d39aecf3ad713bc)
+
+running 21 tests
+test a_site_that_takes_requests_without_a_bot_gets_an_alerts_step ... ok
+test a_default_name_with_spaces_around_it_is_still_not_done ... ok
+test each_step_ticks_from_the_sites_own_state ... ok
+test a_blank_site_shows_six_open_steps ... ok
+test a_page_that_cannot_be_read_is_skipped ... ok
+test a_contact_block_with_nothing_in_it_does_not_count ... ok
+test an_unpublished_page_does_not_tick_the_contact_step ... ok
+test deleting_the_only_post_reopens_the_first_post_step ... ok
+test a_site_without_its_own_bot_has_no_bale_step ... ok
+test only_the_owner_may_read_it ... ok
+test confirming_needs_something_to_confirm_and_a_write_grant ... ok
+test a_shop_is_asked_for_a_delivery_method_and_a_way_to_pay ... ok
+test a_site_built_from_the_starter_pack_shows_its_steps_all_open ... ok
+test a_sample_site_asks_for_its_sample_text_only_once_it_is_no_longer_one ... ok
+test the_phone_step_asks_for_a_sign_in_phone_where_sms_works ... ok
+test the_answer_carries_no_personal_data ... ok
+test the_contact_button_falls_back_to_the_contact_page_then_home ... ok
+test what_the_system_seeded_does_not_tick_the_first_post ... ok
+test unpublishing_the_privacy_page_reopens_the_step ... ok
+test sample_text_is_listed_page_by_page_until_the_owner_replaces_or_keeps_it ... ok
+test the_privacy_draft_is_not_public_until_the_owner_publishes_it ... ok
+
+test result: ok. 21 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 4.79s
+
+     Running tests/operator_home.rs (~/.cargo-target/svelte-rust-stack/debug/deps/operator_home-731d7dcfe1e9438d)
+
+running 3 tests
+test a_person_without_the_permissions_reads_none_of_the_home ... ok
+test the_operator_reads_all_four_with_the_fields_the_screen_uses ... ok
+test a_customer_site_does_not_serve_the_fleet_status ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 3.80s
+
+     Running tests/outbox_failures.rs (~/.cargo-target/svelte-rust-stack/debug/deps/outbox_failures-6815c87697c78e1a)
+
+running 7 tests
+test only_the_owner_may_list_or_retry ... ok
+test agents_never_get_the_retry ... ok
+test a_text_that_did_not_arrive_is_listed_and_is_no_failure ... ok
+test a_failure_whose_text_retention_removed_is_not_retryable ... ok
+test retry_requeues_audits_and_delivers ... ok
+test the_owner_sees_failures_without_personal_data ... ok
+test a_message_being_retried_is_reported_as_waiting_not_sent ... ok
+
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.45s
+
+     Running tests/outbox_worker.rs (~/.cargo-target/svelte-rust-stack/debug/deps/outbox_worker-1fed1d69fd95af34)
+
+running 3 tests
+test an_sms_only_site_starts_the_outbox_worker ... ok
+test a_site_with_no_channel_starts_no_worker ... ok
+test an_sms_only_site_delivers_a_queued_sms ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.92s
+
+     Running tests/overview.rs (~/.cargo-target/svelte-rust-stack/debug/deps/overview-1876bcfa5a61ac7f)
+
+running 4 tests
+test counts_spend_failures_and_backups_and_names_no_secret ... ok
+test requests_with_no_alert_target_are_degraded_until_one_is_set ... ok
+test a_fresh_site_reports_its_state_without_writing ... ok
+test needs_a_session_and_the_owner ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.32s
+
+     Running tests/pack_demo.rs (~/.cargo-target/svelte-rust-stack/debug/deps/pack_demo-478be8f0e7e8a7f3)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/pack_targets.rs (~/.cargo-target/svelte-rust-stack/debug/deps/pack_targets-210bb6ad4a89fbf5)
+
+running 18 tests
+test missing_pack_media_fails_before_any_write ... ok
+test pack_with_another_base_language_is_refused_once_the_site_has_content ... ok
+test pack_with_a_form_for_a_missing_entity_is_refused_before_writing ... ok
+test pack_media_is_uploaded_once_and_rewritten ... ok
+test pack_media_dry_run_reports_and_writes_nothing ... ok
+test pack_applies_languages_before_other_text ... ok
+test karbaft_pack_is_refused_without_the_leads_module ... ok
+test pack_with_the_same_base_language_applies_again ... ok
+test a_packs_phone_menu_is_for_a_new_site_only ... ok
+test karbaft_pack_applies_by_path ... ok
+test a_seeded_product_photo_is_listed_by_the_dry_run ... ok
+test karbaft_home_is_the_landing_page ... ok
+test pack_with_forms_applies_when_the_target_exists ... ok
+test the_landing_page_promises_no_prices_while_no_plan_is_on_sale ... ok
+test the_first_contact_texts_apply_and_name_no_price ... ok
+test fleet_is_on_only_on_the_control_room ... ok
+test a_seeded_product_photo_is_stored_as_a_file_id_and_shown ... ok
+test a_pack_never_switches_ordering_on_for_a_shop_at_work ... ok
+
+test result: ok. 18 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 33.75s
+
+     Running tests/pack_vars.rs (~/.cargo-target/svelte-rust-stack/debug/deps/pack_vars-6f0d5729bd428567)
+
+running 17 tests
+test over_100_chars_is_refused ... ok
+test a_vars_file_reads_the_contact_keys ... ok
+test unknown_key_is_refused ... ok
+test a_contact_key_of_the_wrong_form_is_refused_by_name ... ok
+test a_dentist_pack_keeps_the_advertising_directive ... ok
+test a_link_or_a_note_without_its_value_is_not_there ... ok
+test professional_pack_names_the_business ... ok
+test the_dental_and_engineering_packs_take_the_contact_keys ... ok
+test a_bad_vars_file_fails_before_writing ... ok
+test a_name_for_a_provider_the_pack_does_not_have_is_refused ... ok
+test the_cli_lists_and_takes_a_direction ... ok
+test vars_text_is_data ... ok
+test vars_fill_placeholders ... ok
+test missing_vars_fill_with_nothing ... ok
+test dry_run_shows_filled_text ... ok
+test dry_run_shows_the_contact_keys ... ok
+test a_demo_is_named_after_the_business ... ok
+
+test result: ok. 17 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.96s
+
+     Running tests/page_catalogue.rs (~/.cargo-target/svelte-rust-stack/debug/deps/page_catalogue-81eb80ba71c37d5c)
+
+running 1 test
+test the_page_schema_lists_module_blocks_on_a_fresh_boot ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.43s
+
+     Running tests/page_snapshots.rs (~/.cargo-target/svelte-rust-stack/debug/deps/page_snapshots-2804d018e77f16b7)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/palette_render.rs (~/.cargo-target/svelte-rust-stack/debug/deps/palette_render-5f2efde5dc98f4d1)
+
+running 9 tests
+test scheme_css_uses_logical_properties_only ... ok
+test a_ground_reaches_the_root_in_light_mode_only ... ok
+test a_page_without_a_palette_step_renders_todays_bytes ... ok
+test the_sites_own_tone_reaches_the_page ... ok
+test a_blend_band_writes_its_two_stops_for_the_box_and_the_band ... ok
+test a_blend_the_site_did_not_set_draws_as_a_plain_section ... ok
+test a_tone_emits_its_scheme_once_and_only_when_used ... ok
+test bands_headings_and_buttons_render_unchanged ... ok
+test two_sites_with_one_page_and_different_palettes_differ_and_pass_contrast ... ok
+
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 3.69s
+
+     Running tests/payment_blocks.rs (~/.cargo-target/svelte-rust-stack/debug/deps/payment_blocks-6ac8c474b7ff111c)
+
+running 9 tests
+test a_missing_or_empty_key_file_stops_the_start_and_names_the_setting ... ok
+test a_site_has_one_payment_provider ... ok
+test the_foreign_blocks_are_refused_on_a_site_of_the_other_lane ... ok
+test a_block_with_a_wrong_key_or_a_wrong_shape_is_refused_without_quoting_a_value ... ok
+test a_live_stripe_key_needs_the_switch ... ok
+test a_bare_key_name_is_read_from_the_sites_key_folder ... ok
+test a_config_with_only_zibal_or_only_zarinpal_still_starts ... ok
+test the_ifthenpay_block_gives_a_provider_that_uses_the_key_file ... ok
+test the_stripe_block_gives_a_provider_that_uses_the_key_file ... ok
+
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+     Running tests/phone_signin_api.rs (~/.cargo-target/svelte-rust-stack/debug/deps/phone_signin_api-edf87c15da22c863)
+
+running 12 tests
+test wrong_codes_count_down_then_burn ... ok
+test the_sign_in_methods_say_whether_a_code_can_be_sent ... ok
+test bale_gets_the_code_too_when_linked ... ok
+test a_code_by_sms_signs_in ... ok
+test per_phone_three_per_fifteen_minutes ... ok
+test nothing_sent_means_the_code_is_dropped ... ok
+test an_unknown_number_looks_the_same_and_gets_no_sms ... ok
+test per_phone_limits_resend_gap_and_window ... ok
+test the_site_daily_cap_holds_for_everyone ... ok
+test a_user_adds_a_phone_with_a_code ... ok
+test operators_need_the_code_and_the_password ... ok
+test per_address_ten_an_hour ... ok
+
+test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 3.07s
+
+     Running tests/phone_ui.rs (~/.cargo-target/svelte-rust-stack/debug/deps/phone_ui-33d2b2b744482ea6)
+
+running 7 tests
+test a_long_header_button_goes_into_the_menu_and_a_lone_short_one_needs_no_menu ... ok
+test the_folded_menu_holds_each_link_once_inside_the_disclosure ... ok
+test a_missing_target_drops_its_button_and_none_is_refused ... ok
+test a_site_with_the_bar_off_renders_todays_bytes ... ok
+test the_bar_follows_the_footer_with_both_targets_and_adds_no_script ... ok
+test nothing_to_fold_leaves_the_plain_header ... ok
+test an_unreadable_phone_row_leaves_the_bar_off ... ok
+
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.82s
+
+     Running tests/place.rs (~/.cargo-target/svelte-rust-stack/debug/deps/place-d9da4a82c0ab8652)
+
+running 12 tests
+test stay_narrows_nothing_in_a_column ... ok
+test a_wider_screen_goes_back_to_one_column_with_span_one ... ok
+test a_row_span_counts_for_nothing_on_a_one_column_grid ... ok
+test editing_the_grids_columns_later_never_breaks_the_page ... ok
+test turning_stay_off_keeps_the_scrim_layer_inside_the_box ... ok
+test the_keys_draw_nothing_outside_a_grid_and_are_saved ... ok
+test a_lead_card_takes_two_by_two_from_the_tablet_and_one_cell_on_a_phone ... ok
+test stay_is_a_sticky_block_from_the_screen_that_names_it ... ok
+test a_place_key_on_a_linked_piece_reaches_its_body ... ok
+test a_wrong_value_is_refused_when_a_page_is_saved ... ok
+test a_span_wider_than_the_grid_is_limited_to_its_columns_there ... ok
+test the_ordinary_values_write_exactly_what_no_keys_write ... ok
+
+test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 4.65s
+
+     Running tests/plans.rs (~/.cargo-target/svelte-rust-stack/debug/deps/plans-39c5ba7a8835171a)
+
+running 6 tests
+test a_page_cannot_take_the_plans_path ... ok
+test plan_api_needs_an_owner_and_checkout_needs_the_same_origin ... ok
+test an_end_user_buys_a_plan_and_replays_grant_once ... ok
+test mismatched_payments_grant_nothing ... ok
+test a_signed_in_member_buys_end_to_end ... ok
+test the_owner_lists_refunds_and_looks_up_a_subject ... ok
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.11s
+
+     Running tests/portuguese.rs (~/.cargo-target/svelte-rust-stack/debug/deps/portuguese-b9e55e6c995e5bc9)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/privacy_links.rs (~/.cargo-target/svelte-rust-stack/debug/deps/privacy_links-f0ebb57ebd8ee00b)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/proactive.rs (~/.cargo-target/svelte-rust-stack/debug/deps/proactive-c0a23422a847867b)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/proof_site.rs (~/.cargo-target/svelte-rust-stack/debug/deps/proof_site-c7337e7817394560)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/proof_sources.rs (~/.cargo-target/svelte-rust-stack/debug/deps/proof_sources-610b7fbd65867f3f)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/public.rs (~/.cargo-target/svelte-rust-stack/debug/deps/public-279970d278aec888)
+
+running 9 tests
+test runaway_template_hits_fuel_limit ... ok
+test hostile_error_template_cannot_stall_the_500_path ... ok
+test no_foreign_hosts_in_page ... ok
+test public_chrome_icon_switch_and_script_budget ... ok
+test healthz_is_ok_when_db_answers ... ok
+test home_shows_default_name ... ok
+test rename_updates_page_without_restart ... ok
+test tagline_becomes_meta_description_escaped ... ok
+test persian_name_roundtrips_to_page ... ok
+
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 3.78s
+
+     Running tests/public_fallback.rs (~/.cargo-target/svelte-rust-stack/debug/deps/public_fallback-7beea0a313b1499f)
+
+running 8 tests
+test api_admin_and_static_are_untouched ... ok
+test only_reads_are_redirected ... ok
+test trailing_slash_redirects_to_the_address_without_it ... ok
+test the_home_page_is_not_a_redirect ... ok
+test unknown_single_segment_keeps_the_styled_page ... ok
+test unknown_nested_path_renders_the_styled_page ... ok
+test head_follows_get ... ok
+test never_redirects_off_site ... ok
+
+test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.85s
+
+     Running tests/public_site.rs (~/.cargo-target/svelte-rust-stack/debug/deps/public_site-94c2441ae40722f7)
+
+running 19 tests
+test every_block_template_anchors_its_outer_element ... ok
+test robots_txt_points_to_the_sitemap_and_hides_private_paths ... ok
+test static_files_are_cached_and_revalidated ... ok
+test slug_page_renders_and_unpublished_is_404 ... ok
+test a_block_is_an_anchor_by_its_id ... ok
+test menu_lists_published_pages_and_footer_links_privacy_and_sign_in ... ok
+test bad_block_is_skipped_not_500 ... ok
+test malformed_block_shape_is_skipped_not_500 ... ok
+test markdown_escapes_html ... ok
+test form_block_has_default_label_honeypot_and_sent_state ... ok
+test stored_javascript_cta_href_is_not_rendered ... ok
+test home_page_renders_blocks ... ok
+test blog_lists_newest_first_and_tolerates_bad_dates ... ok
+test sitemap_lists_published_pages_and_posts_only ... ok
+test javascript_cta_href_is_rejected_by_api ... ok
+test the_brand_shows_the_sites_own_logo ... ok
+test the_privacy_notice_is_linked_only_once_it_is_published ... ok
+test zwnj_survives_render ... ok
+test unknown_slug_is_404_persian ... ok
+
+test result: ok. 19 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 6.94s
+
+     Running tests/read_document.rs (~/.cargo-target/svelte-rust-stack/debug/deps/read_document-d7b362aca5582ccd)
+
+running 2 tests
+test the_child_writes_no_log_line_and_is_not_in_the_help ... ok
+test a_pdf_is_read_by_the_karb_program_and_a_broken_one_is_one_sentence ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.07s
+
+     Running tests/readyz.rs (~/.cargo-target/svelte-rust-stack/debug/deps/readyz-f11eed3d508428cb)
+
+running 13 tests
+test a_stale_or_failed_audit_is_not_ready ... ok
+test readyz_from_a_remote_peer_is_not_found_and_loopback_is_served ... ok
+test readyz_through_a_proxy_is_not_found ... ok
+test a_fresh_site_is_ready_and_the_body_holds_states_only ... ok
+test healthz_writes_nothing_and_says_only_ok ... ok
+test a_probe_that_never_ran_is_not_ready ... ok
+test an_initializing_audit_is_not_ready ... ok
+test a_crash_looping_critical_task_is_not_ready ... ok
+test outbox_trouble_keeps_the_site_ready ... ok
+test a_stale_write_probe_is_not_ready ... ok
+test the_running_app_probes_in_the_background ... ok
+test a_tampered_audit_chain_is_not_ready ... ok
+test the_cli_probe_passes_over_loopback ... ok
+
+test result: ok. 13 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.52s
+
+     Running tests/recipe.rs (~/.cargo-target/svelte-rust-stack/debug/deps/recipe-366c77702bcc8aaa)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/redirects.rs (~/.cargo-target/svelte-rust-stack/debug/deps/redirects-e3eff45674bf2202)
+
+running 8 tests
+test prefix_rule_moves_get_and_head_but_not_post ... ok
+test loops_and_off_site_targets_are_refused_at_save ... ok
+test a_chain_answers_with_the_final_address ... ok
+test nested_html_address_and_its_trailing_slash_land_in_one_hop ... ok
+test persian_address_matches_raw_and_escaped_and_a_bad_escape_is_refused_plainly ... ok
+test a_site_with_no_rules_answers_as_before ... ok
+test gone_answers_410_with_the_not_found_page ... ok
+test a_live_page_always_wins_over_a_rule ... ok
+
+test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 3.56s
+
+     Running tests/reserved_module_prefixes.rs (~/.cargo-target/svelte-rust-stack/debug/deps/reserved_module_prefixes-e0328536a260e6c4)
+
+running 1 test
+test no_migration_uses_a_module_namespace ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.06s
+
+     Running tests/restore_proof.rs (~/.cargo-target/svelte-rust-stack/debug/deps/restore_proof-42da283e94f85c2d)
+
+running 6 tests
+test the_engine_config_and_the_theme_override_are_not_in_the_backup ... ok
+test starting_on_the_restored_database_runs_no_migration_and_purges_nothing_here ... ok
+test the_backup_file_holds_every_table_and_every_row_of_the_site ... ok
+test the_restored_site_verifies_reads_signs_in_and_renders_like_the_original ... ok
+test what_happened_after_the_backup_is_not_on_the_restored_site ... ok
+test uploaded_files_return_only_when_the_storage_directory_is_copied_too ... ok
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 7.49s
+
+     Running tests/role_reads.rs (~/.cargo-target/svelte-rust-stack/debug/deps/role_reads-f4f28dbbc85cc7f0)
+
+running 8 tests
+test no_limited_role_holds_the_permission_for_record_less_tables ... ok
+test every_read_asks_for_a_permission_or_says_why_not ... ok
+test every_read_route_has_a_row ... ok
+test a_public_source_holds_only_what_the_site_publishes ... ok
+test the_named_permission_alone_opens_a_closed_read ... ok
+test an_open_read_needs_a_sign_in_and_lists_only_what_is_permitted ... ok
+test the_inbox_shows_a_source_to_its_read_permission_and_no_other ... ok
+test each_role_reads_what_the_table_says_and_nothing_more ... ok
+
+test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 5.85s
+
+     Running tests/roles.rs (~/.cargo-target/svelte-rust-stack/debug/deps/roles-494f883e10e716b9)
+
+running 7 tests
+test the_dashboard_knows_the_same_roles ... ok
+test the_owner_still_reaches_what_the_roles_cannot ... ok
+test a_draft_post_is_the_writers_to_see_and_not_the_secretarys ... ok
+test a_role_with_one_permission_reads_that_and_nothing_else ... ok
+test a_writer_reaches_pages_posts_and_media_and_no_customer_data ... ok
+test a_secretary_reaches_requests_customers_appointments_orders_and_nothing_else ... ok
+test a_shop_colleague_reaches_orders_and_nothing_else ... ok
+
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 10.26s
+
+     Running tests/rss_feed.rs (~/.cargo-target/svelte-rust-stack/debug/deps/rss_feed-bba16ebe5dea8ac4)
+
+running 10 tests
+test a_time_without_a_zone_is_read_as_utc ... ok
+test a_long_excerpt_is_cut_between_characters ... ok
+test a_changed_title_keeps_the_guid_and_changes_the_etag ... ok
+test a_character_xml_forbids_in_the_site_name_is_dropped ... ok
+test the_feed_lists_published_posts_only_newest_first ... ok
+test the_feed_holds_the_50_newest_posts ... ok
+test a_noindex_post_stays_out_and_the_feed_still_fills_up ... ok
+test there_is_one_feed_and_none_under_a_language_prefix ... ok
+test a_post_waits_for_its_day_in_the_site_timezone ... ok
+test links_follow_the_host_and_path_of_base_url ... ok
+
+test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 4.31s
+
+     Running tests/s1_exit.rs (~/.cargo-target/svelte-rust-stack/debug/deps/s1_exit-ee0e88d2e0a333f2)
+
+running 7 tests
+test unknown_pack_is_none ... ok
+test blog_post_from_pack_renders ... ok
+test pack_apply_is_idempotent ... ok
+test pack_dry_run_writes_nothing ... ok
+test north_star_slice ... ok
+test pack_seeds_brain_once ... ok
+test pack_keeps_an_owner_edited_page_and_theme ... ok
+
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.58s
+
+     Running tests/s2_exit.rs (~/.cargo-target/svelte-rust-stack/debug/deps/s2_exit-97fecf1a5330ac0f)
+
+running 1 test
+test north_star_agent ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.03s
+
+     Running tests/sample_gate.rs (~/.cargo-target/svelte-rust-stack/debug/deps/sample_gate-59a80959b92ad560)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/sample_site.rs (~/.cargo-target/svelte-rust-stack/debug/deps/sample_site-cfb238c6a27c440a)
+
+running 8 tests
+test the_line_has_three_languages ... ok
+test only_a_missing_file_means_no_sample ... ok
+test the_first_line_is_kept_and_a_failed_write_is_an_error ... ok
+test the_error_page_says_it_too ... ok
+test a_half_done_demo_apply_is_already_marked ... ok
+test demo_marks_the_site_unless_dry_run_or_refused ... ok
+test only_the_data_folder_s_own_file_counts ... ok
+test no_shipped_pack_marks_a_site_without_demo ... ok
+
+test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 14.65s
+
+     Running tests/scale_snapshots.rs (~/.cargo-target/svelte-rust-stack/debug/deps/scale_snapshots-9f769f9c76322de8)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/screens.rs (~/.cargo-target/svelte-rust-stack/debug/deps/screens-c684304f4b65914c)
+
+running 5 tests
+test the_english_twin_differs_only_in_words ... ok
+test an_argument_names_a_filter_or_a_prop_that_is_not_a_fact ... ok
+test a_screen_document_is_written_as_the_kernel_reads_it ... ok
+test every_screen_document_passes_check_view ... ok
+test a_screen_filled_with_its_examples_still_passes ... ok
+
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+
+     Running tests/seo_head.rs (~/.cargo-target/svelte-rust-stack/debug/deps/seo_head-5cff3cd1e570fa83)
+
+running 12 tests
+test a_pack_seeds_the_share_image_of_an_address ... ok
+test a_post_gets_article_json_ld ... ok
+test an_address_row_replaces_title_and_description_for_that_address_only ... ok
+test long_real_titles_and_descriptions_are_accepted_up_to_the_limit ... ok
+test noindex_adds_the_tag_and_leaves_the_sitemap ... ok
+test a_moved_sites_own_json_ld_and_home_canonical_are_served_as_given ... ok
+test a_site_with_no_rows_serves_the_page_as_before ... ok
+test bad_rows_are_refused_at_save ... ok
+test the_api_and_not_found_pages_are_left_alone ... ok
+test defaults_on_add_canonical_og_and_organization_json_ld ... ok
+test defaults_are_opt_in_and_the_home_gets_organization ... ok
+test verification_tags_render_and_bad_ones_are_refused ... ok
+
+test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 4.63s
+
+     Running tests/services_block.rs (~/.cargo-target/svelte-rust-stack/debug/deps/services_block-c84d21527c9fc15c)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/setup_link_api.rs (~/.cargo-target/svelte-rust-stack/debug/deps/setup_link_api-bd4c7ea5159d8721)
+
+running 10 tests
+test cli_create_owner_needs_setup_link ... ok
+test cli_create_owner_refuses_a_bad_phone_and_creates_nothing ... ok
+test cli_create_owner_with_a_phone_and_a_link_prints_the_token ... ok
+test create_owner_with_a_taken_phone_leaves_no_user ... ok
+test host_commands_follow_the_configs_country_before_the_first_start ... ok
+test cli_create_owner_with_a_phone_needs_no_link ... ok
+test cli_set_phone ... ok
+test api_setup_refuses_expired_weak_and_unknown ... ok
+test api_setup_sets_password_then_login_works ... ok
+test cli_create_owner_prints_only_the_token ... ok
+
+test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.18s
+
+     Running tests/shop_order_path.rs (~/.cargo-target/svelte-rust-stack/debug/deps/shop_order_path-5920f6b8a8a0cb11)
+
+running 29 tests
+test a_shop_pack_s_privacy_text_says_how_long_a_purchase_request_is_kept ... ok
+test a_delivery_choice_shows_its_price_and_the_total_stands_once ... ok
+test a_cancelled_order_offers_the_shops_phone_and_keeps_the_note_private ... ok
+test a_purchase_request_is_kept_by_the_shop_s_period ... ok
+test an_old_order_outlives_the_kernels_sweep_and_loses_only_the_buyer ... ok
+test a_changed_price_is_confirmed_by_the_buyer_first ... ok
+test a_refused_send_redirects ... ok
+test a_product_sold_out_at_checkout_is_named_and_the_rest_is_kept ... ok
+test a_store_with_no_way_to_pay_or_deliver_offers_no_ordering ... ok
+test a_send_without_a_choice_returns_to_it_with_what_was_typed ... ok
+test an_open_order_stays_readable_with_the_shop_switched_off ... ok
+test a_published_product_without_a_category_is_on_sale ... ok
+test a_refused_send_keeps_what_was_typed_and_counts_as_no_order ... ok
+test an_order_is_placed_without_script_and_reaches_the_owner ... ok
+test a_new_site_leads_to_its_store_and_its_cart ... ok
+test the_only_way_to_deliver_is_chosen_already ... ok
+test an_order_not_yet_confirmed_says_stock_is_confirmed_first ... ok
+test the_card_is_shown_only_once_the_order_is_confirmed ... ok
+test only_a_real_card_number_is_shown ... ok
+test an_order_sent_while_the_database_is_busy_comes_back_filled_with_a_sentence_and_503 ... ok
+test the_buyer_is_told_about_their_money_after_a_cancel ... ok
+test the_order_page_shows_its_full_address ... ok
+test one_address_has_a_bound_whatever_the_cart ... ok
+test the_privacy_link_beside_the_tick_always_opens ... ok
+test the_order_page_shows_the_tracking_code_when_there_is_one ... ok
+test sends_from_one_address_are_bounded_even_when_all_are_refused ... ok
+test the_placed_notice_follows_how_and_whether_the_order_is_to_be_paid ... ok
+test the_sum_is_the_same_in_the_cart_at_checkout_and_on_the_order ... ok
+test with_several_ways_the_buyer_chooses_and_the_total_says_so ... ok
+
+test result: ok. 29 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 10.46s
+
+     Running tests/showcases.rs (~/.cargo-target/svelte-rust-stack/debug/deps/showcases-e4e222d292d1887b)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/site_info.rs (~/.cargo-target/svelte-rust-stack/debug/deps/site_info-ad6af8a909295719)
+
+running 7 tests
+test version_matches_the_cli ... ok
+test version_reports_the_binary_version_and_build ... ok
+test site_info_reads_a_site_without_the_row_as_rial ... ok
+test site_info_says_the_sites_currency_once_for_the_dashboard ... ok
+test site_info_names_the_configured_operator ... ok
+test site_info_defaults_to_a_neutral_operator ... ok
+test site_info_says_whether_the_assistant_can_answer_here ... ok
+
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 6.01s
+
+     Running tests/slider_pack.rs (~/.cargo-target/svelte-rust-stack/debug/deps/slider_pack-6b85a6edce910987)
+
+running 1 test
+test a_pack_with_a_slider_applies_and_its_dry_run_lists_it ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.45s
+
+     Running tests/slider_render.rs (~/.cargo-target/svelte-rust-stack/debug/deps/slider_render-fc519fa75a428bc4)
+
+running 4 tests
+test a_page_without_a_rail_carries_no_slider_rule ... ok
+test the_slider_rules_peek_without_arrows_dots_where_drawn_and_nothing_moves_by_itself ... ok
+test a_slider_in_a_full_width_section_is_as_wide_as_the_stage ... ok
+test a_plain_rail_is_the_bytes_it_was_and_a_slider_says_what_it_is ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 3.13s
+
+     Running tests/sms_alarm.rs (~/.cargo-target/svelte-rust-stack/debug/deps/sms_alarm-5fc219da12cc0db2)
+
+running 2 tests
+test no_sms_provider_says_none ... ok
+test failing_is_recorded_alerted_once_and_recovery_once ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.24s
+
+     Running tests/staff.rs (~/.cargo-target/svelte-rust-stack/debug/deps/staff-7f4a99287c36d3e4)
+
+running 8 tests
+test a_ready_role_cannot_hold_the_owners_grants ... ok
+test an_assistant_never_manages_colleagues ... ok
+test switching_off_kills_an_unused_link ... ok
+test nobody_changes_their_own_access_and_an_owner_always_remains ... ok
+test a_new_link_ends_what_was_signed_in_and_works_once ... ok
+test an_added_colleague_signs_in_with_the_link_and_has_only_their_role ... ok
+test switching_off_shows_who_gets_the_alerts_and_changes_them_only_on_request ... ok
+test switching_off_ends_everything_signed_in_as_them ... ok
+
+test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 4.75s
+
+     Running tests/stage_choose_pack.rs (~/.cargo-target/svelte-rust-stack/debug/deps/stage_choose_pack-3079b0263b1ee472)
+
+running 1 test
+test a_pack_with_a_choosing_stage_applies_and_its_dry_run_lists_it ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.46s
+
+     Running tests/stage_pack.rs (~/.cargo-target/svelte-rust-stack/debug/deps/stage_pack-a8f3907ae3a6fb1b)
+
+running 1 test
+test a_pack_with_a_stage_applies_and_its_dry_run_lists_it ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.49s
+
+     Running tests/stage_render.rs (~/.cargo-target/svelte-rust-stack/debug/deps/stage_render-5e7e7c648ba3d5db)
+
+running 10 tests
+test five_frames_stand_as_one_labelled_group_each_frame_keeping_its_own_label ... ok
+test a_page_without_a_stage_carries_nothing_of_it ... ok
+test a_frame_on_a_stage_holds_nothing_one_can_tab_to ... ok
+test a_lone_frame_keeps_its_picture_s_own_shape ... ok
+test the_chips_swipe_on_a_phone_the_sentence_clears_the_phones_and_the_opening_has_an_order ... ok
+test the_chips_are_a_native_radio_group_the_middle_one_checked_and_the_tone_and_sentence_follow ... ok
+test the_rules_are_logical_below_the_tablet_screen_one_frame_and_the_entrance_is_gated ... ok
+test a_stage_without_the_option_is_the_stage_it_was ... ok
+test the_stripes_are_one_band_for_each_frame_in_its_tone_and_the_choice_makes_one_strong ... ok
+test two_and_four_frames_still_stand_and_only_frames_up_to_five_are_drawn ... ok
+
+test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 5.02s
+
+     Running tests/status.rs (~/.cargo-target/svelte-rust-stack/debug/deps/status-2cb8fce307d45d20)
+
+running 8 tests
+test a_missing_database_is_critical_and_not_created ... ok
+test a_fresh_site_is_healthy ... ok
+test a_terminal_outbox_failure_is_degraded_not_critical ... ok
+test a_stale_heartbeat_is_critical ... ok
+test an_old_terminal_failure_stays_counted ... ok
+test backup_age_is_reported_when_the_dir_is_given ... ok
+test requests_with_no_alert_target_are_degraded ... ok
+test an_unreadable_key_file_is_degraded_and_never_printed ... ok
+
+test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.78s
+
+     Running tests/steps_pack.rs (~/.cargo-target/svelte-rust-stack/debug/deps/steps_pack-109bd1038794a234)
+
+running 1 test
+test a_pack_with_steps_applies_and_its_dry_run_lists_it ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.44s
+
+     Running tests/steps_render.rs (~/.cargo-target/svelte-rust-stack/debug/deps/steps_render-2c2bb048f4247c2b)
+
+running 4 tests
+test every_step_is_lit_at_rest_and_the_scroll_only_follows_where_it_can_and_may ... ok
+test the_steps_are_a_real_numbered_list_with_a_name ... ok
+test four_or_fewer_stand_in_a_row_and_light_one_after_another ... ok
+test items_outside_two_to_six_are_refused ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.83s
+
+     Running tests/stop_kernel_chat.rs (~/.cargo-target/svelte-rust-stack/debug/deps/stop_kernel_chat-a3896707dfd965dd)
+
+running 7 tests
+test a_bale_message_still_being_answered_stays_in_progress_while_stopped ... ok
+test pausing_only_the_assistants_role_stops_both ... ok
+test pausing_another_role_does_not_stop_the_chat ... ok
+test a_bale_message_already_answered_gets_its_answer_while_stopped ... ok
+test the_bale_bot_is_stopped_on_the_kernels_path ... ok
+test the_dashboard_chat_is_stopped_on_the_kernels_path ... ok
+test the_chat_answers_again_once_the_agents_are_resumed ... ok
+
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.26s
+
+     Running tests/storage_api.rs (~/.cargo-target/svelte-rust-stack/debug/deps/storage_api-e1ae5fe8f1d349f5)
+
+running 30 tests
+test an_apps_key_without_a_compiled_mount_opens_nothing ... ok
+test a_hung_up_upload_for_an_erased_account_is_removed ... ok
+test an_abandoned_body_frees_the_members_turn ... ok
+test an_upload_that_outlives_its_account_is_removed ... ok
+test a_member_keeps_at_most_1000_files_however_they_arrive ... ok
+test deleting_frees_room_under_the_site_cap ... ok
+test a_stalled_upload_body_times_out_and_frees_the_turn ... ok
+test a_member_holds_one_upload_body_at_a_time ... ok
+test a_dripping_upload_body_hits_the_total_deadline ... ok
+test a_member_may_not_store_nothing ... ok
+test as_member_header_beats_dashboard_session ... ok
+test end_users_only_reach_their_own_files ... ok
+test member_is_limited ... ok
+test member_is_shut_out_of_the_rest_of_v1 ... ok
+test erasing_after_a_hung_up_upload_leaves_no_bytes ... ok
+test member_uploads_lists_downloads_deletes_own_file ... ok
+test member_quota_is_100_mib ... ok
+test member_storage_follows_the_module_switch ... ok
+test members_cannot_see_each_others_files ... ok
+test a_member_uploads_at_most_120_times_an_hour ... ok
+test a_refused_mount_opens_no_member_storage ... ok
+test the_site_cap_refuses_uploads_over_it_and_accepts_just_under ... ok
+test no_apps_no_member_storage ... ok
+test quota_and_signin_are_enforced ... ok
+test photos_as_site_media_are_served_as_jpeg ... ok
+test the_site_cap_counts_every_kind_and_the_multipart_path ... ok
+test private_images_get_a_preview_and_stay_private ... ok
+test small_files_and_site_media ... ok
+test upload_download_and_share_over_http ... ok
+test list_next_cursor_is_present_iff_more_rows_exist ... ok
+
+test result: ok. 30 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 4.59s
+
+     Running tests/studio_api.rs (~/.cargo-target/svelte-rust-stack/debug/deps/studio_api-8a1d5319d9089a2e)
+
+running 11 tests
+test an_agent_can_dry_run_an_edit_and_nothing_is_written ... ok
+test preview_needs_read_and_export_needs_write ... ok
+test a_template_page_takes_the_sites_name_logo_and_theme ... ok
+test a_page_that_cannot_be_drawn_is_refused_and_nothing_is_stored ... ok
+test a_page_whose_text_does_not_fit_is_refused ... ok
+test a_carousel_is_previewed_and_exported_into_the_sites_own_storage ... ok
+test an_export_that_fails_part_way_leaves_nothing ... ok
+test an_edit_of_one_page_leaves_the_other_pages_tags ... ok
+test an_unchanged_preview_is_not_redrawn ... ok
+test the_tip_starter_follows_the_sites_industry_pack ... ok
+test a_person_and_the_agent_get_the_same_refusal_for_words_that_do_not_fit ... ok
+
+test result: ok. 11 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 24.65s
+
+     Running tests/studio_queue.rs (~/.cargo-target/svelte-rust-stack/debug/deps/studio_queue-2861d1d0d6946c5d)
+
+running 1 test
+test while_the_turn_is_taken_a_request_waits_and_then_is_told_busy ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 7.64s
+
+     Running tests/supervision.rs (~/.cargo-target/svelte-rust-stack/debug/deps/supervision-6b621c56a191bdf0)
+
+running 1 test
+test the_outbox_worker_survives_a_panic ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 5.32s
+
+     Running tests/theme_preview.rs (~/.cargo-target/svelte-rust-stack/debug/deps/theme_preview-3f010fe0691a36c5)
+
+running 7 tests
+test a_draft_page_is_drawn_unsaved_and_a_bad_one_is_refused_with_field_codes ... ok
+test a_page_and_theme_draft_preview_together ... ok
+test a_draft_for_a_slug_with_no_stored_page_still_draws ... ok
+test derive_endpoint_returns_tokens_and_verdict ... ok
+test dashboard_preview_fixture_is_current ... ok
+test the_settings_preview_draws_a_real_page_with_drafts_and_writes_nothing ... ok
+test a_draft_brand_colour_shows_in_preview_only_until_published ... ok
+
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 3.04s
+
+     Running tests/toy_module.rs (~/.cargo-target/svelte-rust-stack/debug/deps/toy_module-4773293f172db3b3)
+
+running 2 tests
+test a_new_module_version_can_change_its_own_table ... ignored, #605: module schemas have no versions, so a new version cannot change its own tables
+test a_module_lives_through_add_write_restart_off_and_remove ... ok
+
+test result: ok. 1 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 0.72s
+
+     Running tests/twins.rs (~/.cargo-target/svelte-rust-stack/debug/deps/twins-97fb6a57f2a0e51f)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/views.rs (~/.cargo-target/svelte-rust-stack/debug/deps/views-fbb8b90932c8c9db)
+
+running 6 tests
+test the_dashboard_copy_of_the_views_is_current ... ok
+test boots_at_the_same_moment_register_each_view_once ... ok
+test the_views_route_carries_no_row_value ... ok
+test a_public_source_reads_for_a_signed_in_person ... ok
+test the_views_route_lists_every_view_as_a_definition ... ok
+test a_dashboard_read_names_a_route_that_exists ... ok
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.53s
+
+     Running tests/vocabulary.rs (~/.cargo-target/svelte-rust-stack/debug/deps/vocabulary-830a16eb7629e404)
+
+running 1 test
+test every_schema_the_server_serves_passes_the_vocabulary ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.43s
+
+     Running tests/wallet_api.rs (~/.cargo-target/svelte-rust-stack/debug/deps/wallet_api-c28df2ca2cac529e)
+
+running 6 tests
+test topup_is_not_a_public_command ... ok
+test wallet_and_ledger_show_topups_and_holds ... ok
+test wallet_needs_a_session_and_starts_in_free_mode ... ok
+test owner_cannot_change_prices_and_sees_them_read_only ... ok
+test chat_without_funds_is_402_insufficient_funds ... ok
+test wallet_is_forbidden_without_permission ... ok
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.53s
+
+     Running tests/wallet_topup.rs (~/.cargo-target/svelte-rust-stack/debug/deps/wallet_topup-3dceb57f0e867322)
+
+running 5 tests
+test agents_never_see_the_topup_command ... ok
+test topup_needs_a_signed_in_owner_and_valid_amount ... ok
+test topup_callback_credits_once_and_redirects_to_the_dashboard ... ok
+test unpaid_unknown_and_missing_track_ids_credit_nothing ... ok
+test topup_without_a_gateway_is_refused ... ok
+
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.94s
+
+     Running tests/whats_new.rs (~/.cargo-target/svelte-rust-stack/debug/deps/whats_new-7c37e4d8cae2ebb9)
+
+running 2 tests
+test the_page_does_not_need_a_cms_page_and_is_not_the_not_found_page ... ok
+test lists_the_notes_newest_first_without_foreign_urls ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.78s
+
+     Running tests/work_rules.rs (~/.cargo-target/svelte-rust-stack/debug/deps/work_rules-86b6c9063679be13)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/working_hours.rs (~/.cargo-target/svelte-rust-stack/debug/deps/working_hours-eabde7f9458eeb66)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests karb_server
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+error: 1 target failed:
+    `-p karb-server --test entitlement`
+real 1045.79
+user 1807.11
+sys 2749.48

@@ -1,0 +1,386 @@
+   Compiling karb-core v0.1.0 (~/svelte-rust-stack/.worktrees/sms-unknown/crates/core)
+   Compiling karb-module-crm v0.1.0 (~/svelte-rust-stack/.worktrees/sms-unknown/crates/modules/crm)
+   Compiling karb-module-appointments v0.1.0 (~/svelte-rust-stack/.worktrees/sms-unknown/crates/modules/appointments)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 29.93s
+     Running unittests src/lib.rs (~/.cargo-target/svelte-rust-stack/debug/deps/karb_module_appointments-cf95ea76d3b89f84)
+
+running 1 test
+test messages::portuguese_tests::the_owners_alerts_are_portuguese ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/block.rs (~/.cargo-target/svelte-rust-stack/debug/deps/block-23fb3f81f9948020)
+
+running 5 tests
+test the_duration_is_arabic_on_an_arabic_page ... ok
+test the_section_is_declared_and_checked_at_boot ... ok
+test the_duration_is_english_on_an_english_page ... ok
+test lists_the_active_services_with_the_owners_price_text ... ok
+test the_duration_is_persian_on_a_persian_page ... ok
+
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.03s
+
+     Running tests/cancel.rs (~/.cargo-target/svelte-rust-stack/debug/deps/cancel-9f0a9f41cbe753f7)
+
+running 8 tests
+test unknown_token_is_not_found ... ok
+test after_window_shows_phone_not_button ... ok
+test get_never_cancels ... ok
+test agents_cannot_use_the_link ... ok
+test cancel_before_window_frees_slot ... ok
+test rescheduled_booking_keeps_the_patients_link ... ok
+test token_works_once ... ok
+test self_cancel_off_shows_phone ... ok
+
+test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.50s
+
+     Running tests/confirm.rs (~/.cargo-target/svelte-rust-stack/debug/deps/confirm-510e27eda0cebd35)
+
+running 15 tests
+test release_hold_is_not_for_visitors_or_agents ... ok
+test hold_refuses_paid_service_before_issuing_a_code ... ok
+test agent_cannot_confirm ... ok
+test payment_before_confirmation_is_refused_for_now ... ok
+test unknown_booking_is_hold_unknown ... ok
+test release_hold_leaves_a_booked_booking_alone ... ok
+test fifth_wrong_code_burns_and_frees_the_slot ... ok
+test right_code_books_and_returns_tracking_code ... ok
+test staff_approval_gives_pending_approval ... ok
+test cancel_token_hash_stored_and_token_not_in_row ... ok
+test release_hold_expires_a_held_booking_and_frees_its_cells ... ok
+test expired_hold_cannot_confirm_and_frees_the_slot ... FAILED
+test confirm_accepts_persian_digit_code ... ok
+test replay_of_a_lapsed_hold_reports_expired ... FAILED
+test wrong_code_counts_down ... ok
+
+failures:
+
+---- expired_hold_cannot_confirm_and_frees_the_slot stdout ----
+
+thread 'expired_hold_cannot_confirm_and_frees_the_slot' (172735359) panicked at crates/modules/appointments/tests/confirm.rs:237:53:
+called `Result::unwrap_err()` on an `Ok` value: Object {"status": String("booked"), "tracking_code": String("N-1405-23280")}
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+---- replay_of_a_lapsed_hold_reports_expired stdout ----
+
+thread 'replay_of_a_lapsed_hold_reports_expired' (172735366) panicked at crates/modules/appointments/tests/confirm.rs:330:5:
+assertion `left == right` failed
+  left: String("held")
+ right: "expired"
+
+
+failures:
+    expired_hold_cannot_confirm_and_frees_the_slot
+    replay_of_a_lapsed_hold_reports_expired
+
+test result: FAILED. 13 passed; 2 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.17s
+
+error: test failed, to rerun pass `-p karb-module-appointments --test confirm`
+     Running tests/counts.rs (~/.cargo-target/svelte-rust-stack/debug/deps/counts-37c434ae87c1aac3)
+
+running 3 tests
+test count_nothing_on_an_empty_site_on_or_off ... ok
+test one_row_lookups_find_nothing_for_an_unknown_booking_on_or_off ... ok
+test hours_and_pending_lists_are_empty_on_an_empty_site_on_or_off ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.48s
+
+     Running tests/engine.rs (~/.cargo-target/svelte-rust-stack/debug/deps/engine-522e44c11ced3584)
+
+running 17 tests
+test buffer_must_stay_inside_open_span ... ok
+test today_is_local_after_utc_midnight_gap ... ok
+test start_step_15_with_duration_30 ... ok
+test horizon_drops_far_days ... ok
+test notice_drops_near_starts ... ok
+test closed_override_with_times_cuts_a_hole ... ok
+test rule_outside_validity_is_ignored ... ok
+test any_provider_merge_orders_by_time_then_input ... ok
+test open_override_opens_a_closed_friday ... ok
+test buffers_block_neighbours ... ok
+test closed_override_removes_the_day ... ok
+test last_day_of_esfand_and_first_of_farvardin ... ok
+test mixed_lengths_on_one_calendar ... ok
+test buffer_before_refuses_start_next_to_busy ... ok
+test two_rules_same_weekday_give_two_spans ... ok
+test units_free_picks_enough_units_or_none ... ok
+test weekly_rule_gives_one_span ... ok
+
+test result: ok. 17 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/find_slots.rs (~/.cargo-target/svelte-rust-stack/debug/deps/find_slots-34d90255d49ff15f)
+
+running 15 tests
+test token_round_trips ... ok
+test days_marked_free_or_not ... ok
+test any_provider_hidden_when_switched_off ... ok
+test providers_are_those_offering_the_service ... ok
+test visitor_can_run_it_agent_can_run_it ... ok
+test empty_note_when_nothing_bookable ... ok
+test provider_duration_override_changes_the_slots ... ok
+test lists_only_active_online_services ... ok
+test held_and_booked_times_are_gone ... ok
+test days_stop_at_the_horizon ... ok
+test staff_mode_ignores_notice_and_online_for_staff_only ... ok
+test any_provider_lists_union_of_times ... ok
+test empty_note_spans_the_horizon_and_days_page ... ok
+test service_requirement_limits_slots_to_free_units ... ok
+test a_location_without_a_zone_uses_the_sites ... ok
+
+test result: ok. 15 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.15s
+
+     Running tests/hold.rs (~/.cargo-target/svelte-rust-stack/debug/deps/hold-49b6204d04cbf6e3)
+
+running 15 tests
+test hold_snapshot_carries_effective_switches ... ok
+test payment_before_confirmation_is_refused_for_now ... ok
+test hold_accepts_persian_digit_mobile ... ok
+test hold_creates_held_booking_and_returns_code ... FAILED
+test sms_code_off_books_directly_with_tracking_code ... ok
+test mobile_cap_counts_future_live_bookings ... ok
+test any_assigns_least_booked_when_switched ... ok
+test event_log_has_no_name_mobile_or_code ... ok
+test agent_cannot_hold ... ok
+test idempotent_retry_returns_the_same_booking ... ok
+test second_hold_by_same_mobile_replaces_the_first ... ok
+test staff_approval_switch_gives_pending_approval ... ok
+test any_assigns_earliest_by_default ... ok
+test hold_rejects_tampered_tokens ... ok
+test taken_slot_is_reported_as_slot_taken ... ok
+
+failures:
+
+---- hold_creates_held_booking_and_returns_code stdout ----
+
+thread 'hold_creates_held_booking_and_returns_code' (172736126) panicked at crates/modules/appointments/tests/hold.rs:127:5:
+assertion `left == right` failed
+  left: String("2026-12-12T08:15:00.000Z")
+ right: "2026-12-12T08:10:00.000Z"
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    hold_creates_held_booking_and_returns_code
+
+test result: FAILED. 14 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.37s
+
+error: test failed, to rerun pass `-p karb-module-appointments --test hold`
+     Running tests/job.rs (~/.cargo-target/svelte-rust-stack/debug/deps/job-16a8020bae7474a6)
+
+running 2 tests
+test the_low_slots_alert_keeps_its_five_minute_job ... ok
+test the_module_declares_its_due_job ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.40s
+
+     Running tests/messages.rs (~/.cargo-target/svelte-rust-stack/debug/deps/messages-c0e2e2ec10cb53d4)
+
+running 26 tests
+test approving_the_clinics_own_booking_sends_nothing ... ok
+test low_slots_alert_respects_owner_alert_none ... ok
+test late_booking_for_tomorrow_reminded_same_evening ... ok
+test owner_alert_switch_bale_only ... ok
+test booking_queues_patient_sms_and_owner_alert ... ok
+test an_approval_that_stood_for_the_reminder_says_so ... ok
+test an_approval_after_the_time_has_passed_sends_nothing ... ok
+test a_booking_without_a_number_does_not_stop_the_pass ... ok
+test an_approval_the_day_before_stands_for_the_reminder ... ok
+test an_approved_online_booking_is_told_once ... ok
+test a_booking_cancelled_after_its_reminder_keeps_the_note ... ok
+test low_slots_alert_goes_out_once_a_day_when_switched_on ... ok
+test low_slots_alert_is_off_by_default_and_quiet_when_there_is_room ... ok
+test a_site_without_texts_says_why_there_was_no_reminder ... ok
+test reminder_respects_switch_off ... ok
+test owner_alert_switch_none ... ok
+test pending_approval_sends_the_pending_text ... ok
+test run_due_expires_stale_holds ... FAILED
+test run_due_is_not_for_agents_or_visitors ... ok
+test reminder_hour_switch_moves_the_reminder ... ok
+test reschedule_and_cancel_send_notices ... ok
+test sms_bodies_never_reach_event_log ... ok
+test v1_caller_cannot_set_cancel_base ... ok
+test reminder_once_the_evening_before ... ok
+test staff_booking_without_notify_sends_nothing ... ok
+test the_day_view_says_what_became_of_the_reminder ... ok
+
+failures:
+
+---- run_due_expires_stale_holds stdout ----
+
+thread 'run_due_expires_stale_holds' (172736622) panicked at crates/modules/appointments/tests/messages.rs:379:5:
+assertion `left == right` failed
+  left: Number(0)
+ right: 1
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    run_due_expires_stale_holds
+
+test result: FAILED. 25 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 3.39s
+
+error: test failed, to rerun pass `-p karb-module-appointments --test messages`
+     Running tests/model.rs (~/.cargo-target/svelte-rust-stack/debug/deps/model-25f1968269a441c1)
+
+running 11 tests
+test menu_icons_exist_and_booking_list_has_its_own_name ... ok
+test rule_needs_exactly_one_calendar ... ok
+test optional_enum_switches_keep_their_labels_in_the_schema ... ok
+test provider_with_bookings_cannot_be_deleted ... ok
+test all_eleven_types_register ... ok
+test booking_settings_take_only_the_site_key ... ok
+test open_override_needs_start_and_end ... ok
+test service_switches_flatten_into_the_row ... ok
+test service_duration_must_be_a_multiple_of_five ... ok
+test location_timezone_must_parse ... ok
+test rule_times_must_sit_on_the_five_minute_grid ... ok
+
+test result: ok. 11 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.34s
+
+     Running tests/once_jobs.rs (~/.cargo-target/svelte-rust-stack/debug/deps/once_jobs-eb3c2287cba4959b)
+
+running 13 tests
+test a_hold_expires_through_its_own_job ... FAILED
+test the_hourly_pass_forgets_the_reminder_of_a_booking_already_past ... ok
+test bookings_from_before_the_upgrade_are_still_reminded ... ok
+test a_cancelled_booking_gets_no_reminder ... ok
+test a_booking_without_its_job_gets_one_from_the_hourly_pass ... ok
+test a_job_for_a_deleted_booking_ends_done_and_sends_nothing ... ok
+test a_booking_moved_while_its_reminder_runs_still_gets_one ... ok
+test a_reminder_hour_in_a_dst_gap_moves_to_the_next_valid_time ... ok
+test deleting_a_booking_cancels_both_its_jobs ... ok
+test the_hourly_pass_forgets_jobs_whose_booking_is_gone ... ok
+test a_moved_booking_is_reminded_at_its_new_time ... ok
+test a_confirmed_booking_is_reminded_once_through_its_job ... ok
+test a_reminder_run_twice_sends_once ... ok
+
+failures:
+
+---- a_hold_expires_through_its_own_job stdout ----
+
+thread 'a_hold_expires_through_its_own_job' (172737526) panicked at crates/modules/appointments/tests/once_jobs.rs:190:5:
+assertion `left == right` failed
+  left: Some(("appointment.hold.expire", "2026-12-12T08:15:00.000Z"))
+ right: Some(("appointment.hold.expire", "2026-12-12T08:10:00.000Z"))
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    a_hold_expires_through_its_own_job
+
+test result: FAILED. 12 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.76s
+
+error: test failed, to rerun pass `-p karb-module-appointments --test once_jobs`
+     Running tests/overlap.rs (~/.cargo-target/svelte-rust-stack/debug/deps/overlap-70eb4096c5c41256)
+
+running 21 tests
+test cells_refuse_oversize_input ... ok
+test cells_floor_the_start_and_ceil_the_end ... ok
+test cancel_frees_cells ... ok
+test delete_frees_cells ... ok
+test concurrent_holds_exactly_one_wins ... ok
+test held_without_expiry_is_refused ... ok
+test different_providers_do_not_collide ... ok
+test idempotency_key_is_unique ... ok
+test booking_writes_work_and_buffer_cells ... ok
+test malformed_hold_expiry_is_refused ... ok
+test live_hold_blocks ... ok
+test booking_longer_than_a_day_is_refused ... ok
+test buffer_over_240_minutes_is_refused ... ok
+test expired_hold_cells_are_reclaimed ... ok
+test is_free_sees_live_cells_and_ignores_lapsed_holds ... ok
+test buffer_cell_blocks_a_neighbour ... ok
+test moving_a_booking_moves_its_cells ... ok
+test only_one_booking_settings_row ... ok
+test overlapping_booking_on_same_provider_is_refused ... ok
+test tracking_code_is_unique_when_set ... ok
+test shared_unit_collides_across_providers ... ok
+
+test result: ok. 21 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.48s
+
+     Running tests/readiness.rs (~/.cargo-target/svelte-rust-stack/debug/deps/readiness-e160f61ac0e0092e)
+
+running 3 tests
+test a_switched_off_module_still_names_its_first_missing_step ... ok
+test names_the_first_step_the_owner_has_not_done ... ok
+test tells_hours_and_providers_apart_from_what_a_pack_wrote ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.48s
+
+     Running tests/rows.rs (~/.cargo-target/svelte-rust-stack/debug/deps/rows-6da4d7cd66b767dc)
+
+running 2 tests
+test a_field_comes_back_for_each_kind_and_nothing_for_a_missing_row_on_or_off ... ok
+test the_rows_are_listed_locations_then_providers_then_services_on_or_off ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.41s
+
+     Running tests/staff.rs (~/.cargo-target/svelte-rust-stack/debug/deps/staff-3b3b6ef0e7708c4d)
+
+running 13 tests
+test agent_book_needs_approval ... ok
+test cancelling_by_status_frees_the_cells ... ok
+test day_view_redacts_for_agent ... ok
+test reschedule_moves_and_frees_old_cells ... ok
+test staff_book_refuses_invalid_answers ... ok
+test any_provider_staff_booking_picks_one ... ok
+test staff_book_inside_notice_is_allowed ... ok
+test staff_replay_never_returns_a_visitor_hold ... ok
+test upcoming_is_soonest_first_and_an_agent_sees_no_name ... ok
+test staff_booking_has_no_cancel_link_even_with_cancel_base ... ok
+test staff_book_still_refuses_overlap ... ok
+test day_view_groups_by_provider_in_local_time ... ok
+test every_allowed_transition_passes_every_other_fails ... ok
+
+test result: ok. 13 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.73s
+
+     Running tests/switches.rs (~/.cargo-target/svelte-rust-stack/debug/deps/switches-7606cc945207119b)
+
+running 8 tests
+test closed_weekdays_from_provider_replace_site ... ok
+test service_beats_site ... ok
+test start_step_defaults_to_duration ... ok
+test site_beats_engine ... ok
+test provider_beats_service_for_buffers_and_online ... ok
+test effective_round_trips_through_json ... ok
+test engine_defaults_when_nothing_is_set ... FAILED
+test dashboard_engine_defaults_fixture_is_current ... FAILED
+
+failures:
+
+---- engine_defaults_when_nothing_is_set stdout ----
+
+thread 'engine_defaults_when_nothing_is_set' (172740576) panicked at crates/modules/appointments/tests/switches.rs:28:5:
+assertion `left == right` failed
+  left: 15
+ right: 10
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+---- dashboard_engine_defaults_fixture_is_current stdout ----
+
+thread 'dashboard_engine_defaults_fixture_is_current' (172740574) panicked at crates/modules/appointments/tests/switches.rs:155:5:
+~/svelte-rust-stack/.worktrees/sms-unknown/crates/modules/appointments/../../../web/dashboard/src/lib/fixtures/engine-defaults.json is stale; run UPDATE_FIXTURES=1 cargo test -p karb-module-appointments --test switches
+
+
+failures:
+    dashboard_engine_defaults_fixture_is_current
+    engine_defaults_when_nothing_is_set
+
+test result: FAILED. 6 passed; 2 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+error: test failed, to rerun pass `-p karb-module-appointments --test switches`
+   Doc-tests karb_module_appointments
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+error: 5 targets failed:
+    `-p karb-module-appointments --test confirm`
+    `-p karb-module-appointments --test hold`
+    `-p karb-module-appointments --test messages`
+    `-p karb-module-appointments --test once_jobs`
+    `-p karb-module-appointments --test switches`
+real 65.25
+user 115.07
+sys 151.94

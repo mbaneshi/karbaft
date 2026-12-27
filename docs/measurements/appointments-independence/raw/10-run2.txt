@@ -1,0 +1,13 @@
+run 2: head b812767b8c13019e4423f6c7672b3f8d45222948 + hold 10->15 and the 7 tests that assumed 10
+jobs 8
+Mon Dec 28 01:15:46 +0330 2026
+ crates/modules/appointments/src/switches.rs         | 2 +-
+ crates/modules/appointments/tests/confirm.rs        | 4 ++--
+ crates/modules/appointments/tests/hold.rs           | 4 ++--
+ crates/modules/appointments/tests/messages.rs       | 6 +++---
+ crates/modules/appointments/tests/once_jobs.rs      | 2 +-
+ crates/modules/appointments/tests/switches.rs       | 2 +-
+ crates/server/tests/booking_flow.rs                 | 4 ++--
+ web/dashboard/src/lib/fixtures/engine-defaults.json | 2 +-
+ 8 files changed, 13 insertions(+), 13 deletions(-)
+Mon Dec 28 01:56:06 +0330 2026

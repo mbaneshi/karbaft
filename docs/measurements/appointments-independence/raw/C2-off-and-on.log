@@ -1,0 +1,89 @@
+   Compiling karb-core v0.1.0 (~/svelte-rust-stack/.worktrees/sms-unknown/crates/core)
+   Compiling karb-fleet-proto v0.1.0 (~/svelte-rust-stack/.worktrees/sms-unknown/crates/fleet-proto)
+   Compiling karb-server v0.1.0 (~/svelte-rust-stack/.worktrees/sms-unknown/crates/server)
+   Compiling karb-docs v0.1.0 (~/svelte-rust-stack/.worktrees/sms-unknown/crates/docs)
+   Compiling karb-agent v0.1.0 (~/svelte-rust-stack/.worktrees/sms-unknown/crates/agent)
+   Compiling karb-contract v0.1.0 (~/svelte-rust-stack/.worktrees/sms-unknown/crates/contract)
+   Compiling karb-module-crm v0.1.0 (~/svelte-rust-stack/.worktrees/sms-unknown/crates/modules/crm)
+   Compiling karb-module-licenses v0.1.0 (~/svelte-rust-stack/.worktrees/sms-unknown/crates/modules/licenses)
+   Compiling karb-module-fleet v0.1.0 (~/svelte-rust-stack/.worktrees/sms-unknown/crates/modules/fleet)
+   Compiling karb-module-work v0.1.0 (~/svelte-rust-stack/.worktrees/sms-unknown/crates/modules/work)
+   Compiling karb-module-blocks v0.1.0 (~/svelte-rust-stack/.worktrees/sms-unknown/crates/modules/blocks)
+   Compiling karb-module-shop v0.1.0 (~/svelte-rust-stack/.worktrees/sms-unknown/crates/modules/shop)
+   Compiling karb-module-redirects v0.1.0 (~/svelte-rust-stack/.worktrees/sms-unknown/crates/modules/redirects)
+   Compiling karb-module-studio v0.1.0 (~/svelte-rust-stack/.worktrees/sms-unknown/crates/modules/studio)
+   Compiling karb-module-faq v0.1.0 (~/svelte-rust-stack/.worktrees/sms-unknown/crates/modules/faq)
+   Compiling karb-module-knowledge v0.1.0 (~/svelte-rust-stack/.worktrees/sms-unknown/crates/modules/knowledge)
+   Compiling karb-module-journeys v0.1.0 (~/svelte-rust-stack/.worktrees/sms-unknown/crates/modules/journeys)
+   Compiling karb-module-seo v0.1.0 (~/svelte-rust-stack/.worktrees/sms-unknown/crates/modules/seo)
+   Compiling karb-module-aliases v0.1.0 (~/svelte-rust-stack/.worktrees/sms-unknown/crates/modules/aliases)
+   Compiling karb-provider-bale v0.1.0 (~/svelte-rust-stack/.worktrees/sms-unknown/crates/providers/bale)
+   Compiling karb-provider-mellipayamak v0.1.0 (~/svelte-rust-stack/.worktrees/sms-unknown/crates/providers/mellipayamak)
+   Compiling karb-provider-smsgate v0.1.0 (~/svelte-rust-stack/.worktrees/sms-unknown/crates/providers/smsgate)
+   Compiling karb-provider-zibal v0.1.0 (~/svelte-rust-stack/.worktrees/sms-unknown/crates/providers/zibal)
+   Compiling karb-provider-ifthenpay v0.1.0 (~/svelte-rust-stack/.worktrees/sms-unknown/crates/providers/ifthenpay)
+   Compiling karb-provider-openai-compat v0.1.0 (~/svelte-rust-stack/.worktrees/sms-unknown/crates/providers/openai_compat)
+   Compiling karb-provider-stripe v0.1.0 (~/svelte-rust-stack/.worktrees/sms-unknown/crates/providers/stripe)
+   Compiling karb-provider-kavenegar v0.1.0 (~/svelte-rust-stack/.worktrees/sms-unknown/crates/providers/kavenegar)
+   Compiling karb-provider-s3 v0.1.0 (~/svelte-rust-stack/.worktrees/sms-unknown/crates/providers/s3)
+   Compiling karb-daftar v0.1.0 (~/svelte-rust-stack/.worktrees/sms-unknown/crates/daftar)
+   Compiling karb-engine v0.1.0 (~/svelte-rust-stack/.worktrees/sms-unknown/crates/engine)
+   Compiling karb-provider-zarinpal v0.1.0 (~/svelte-rust-stack/.worktrees/sms-unknown/crates/providers/zarinpal)
+   Compiling karb-module-leads v0.1.0 (~/svelte-rust-stack/.worktrees/sms-unknown/crates/modules/leads)
+   Compiling karb-module-appointments v0.1.0 (~/svelte-rust-stack/.worktrees/sms-unknown/crates/modules/appointments)
+   Compiling karb-modules v0.1.0 (~/svelte-rust-stack/.worktrees/sms-unknown/crates/modules/all)
+warning: linker stderr: ld: __eh_frame section too large (max 16MB) to encode dwarf unwind offsets in compact unwind table, performance of exception handling might be affected
+  |
+  = note: `#[warn(linker_messages)]` on by default
+
+warning: `karb-server` (bin "karb") generated 1 warning
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 47.59s
+     Running tests/booking_off_and_on.rs (~/.cargo-target/svelte-rust-stack/debug/deps/booking_off_and_on-8095c0a8a55084d8)
+
+running 1 test
+{
+  "done page": 200,
+  "enabled": true,
+  "owner day screen": "Ok(\"answers\")",
+  "page /book": 200,
+  "page shows the closed note": false,
+  "page shows the service choice": true,
+  "repeating jobs of the module": 0,
+  "rows: bookings": 1,
+  "rows: services": 1,
+  "run-once jobs of the module": 2,
+  "ticket page": 200,
+  "when": "on, with one booking"
+}
+{
+  "done page": 200,
+  "enabled": false,
+  "owner day screen": "Err(\"module.disabled\")",
+  "page /book": 200,
+  "page shows the closed note": true,
+  "page shows the service choice": false,
+  "repeating jobs of the module": 0,
+  "rows: bookings": 1,
+  "rows: services": 1,
+  "run-once jobs of the module": 2,
+  "ticket page": 200,
+  "when": "switched off"
+}
+{
+  "done page": 200,
+  "enabled": true,
+  "owner day screen": "Ok(\"answers\")",
+  "page /book": 200,
+  "page shows the closed note": false,
+  "page shows the service choice": true,
+  "repeating jobs of the module": 0,
+  "rows: bookings": 1,
+  "rows: services": 1,
+  "run-once jobs of the module": 2,
+  "ticket page": 200,
+  "when": "switched on again"
+}
+test booking_switched_off_and_on_again ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.47s
+
