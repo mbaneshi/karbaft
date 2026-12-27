@@ -241,6 +241,7 @@ book = Path(git("rev-parse", "--show-toplevel").strip()) / "docs/measurements/op
 days = [l.split("\t") for l in book.read_text().splitlines()[1:]] if book.exists() else []
 today = f"{NOW:%Y-%m-%d}"
 merged = len([b for b in git("for-each-ref", "--merged=origin/dev", "--format=%(refname:lstrip=3)", "refs/remotes/origin").split() if b in tips])
+cut = git("rev-parse", "--is-shallow-repository").strip() == "true"  # a cut history hides older merges
 pr = None if A.now else pulls()
 values = [len(tips), merged, *(pr or ("?", "?"))]
 before = [d for d in days if d[0] < today]
@@ -252,13 +253,13 @@ def step(i):
     return f" ({values[i] - int(old):+d})" if old != "?" and values[i] != "?" else ""
 
 
-print(f"OPEN {today}: {values[0]} branches{step(0)}, {values[1]} of them wholly in dev; " +
+print(f"OPEN {today}: {values[0]} branches{step(0)}, {'at least ' if cut else ''}{values[1]} of them wholly in dev; " +
       (f"{values[2]} draft{step(2)} and {values[3]} ready{step(3)} pull requests" if pr else "pull requests not counted") +
       (f"; change since {before[-1][0]}" if before else "; no earlier day recorded"))
-if A.record and pr:
+if A.record and pr and not cut:
     days = [d for d in days if d[0] != today] + [[today, *map(str, values)]]
     book.parent.mkdir(parents=True, exist_ok=True)
     book.write_text("day\tbranches\tin_dev\tdrafts\tready\n" + "".join("\t".join(d) + "\n" for d in sorted(days)))
 elif A.record:
-    print("lanes-late: not recorded, the pull requests could not be counted", file=sys.stderr)
+    print("lanes-late: not recorded: pull requests not counted, or this clone has a cut history (git fetch --unshallow origin)", file=sys.stderr)
 sys.exit(1 if any(printed.values()) else 0)
