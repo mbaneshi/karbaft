@@ -1150,6 +1150,8 @@ people.
 
 `deploy/rehearsal OLD NEW` runs one invented business through this on fresh containers: built,
 used, updated, one step back, carried to an empty machine.
+One step back (`karb-ctl rollback`) puts the database of before the update in place: the page
+change and the booking the rehearsal made after the update are both gone.
 
 ## Host agent (#191)
 
