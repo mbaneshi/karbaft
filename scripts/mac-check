@@ -1,45 +1,89 @@
 #!/usr/bin/env bash
-# The check before a merge, run on the Mac in parts (CI_MAC_GATE, docs in
-# .github/workflows/ci.yml). One line per part, then one verdict line that
-# names the tree it tested.
+# The check before a merge, run on the Mac in parts (CI_MAC_GATE, see
+# .github/workflows/ci.yml). One line per part, the time of each group, then one
+# verdict line that names the tree it tested.
 #
-#   scripts/mac-check           all parts, on the committed files of this worktree
+#   scripts/mac-check           all groups, on the committed files of this worktree
 #   scripts/mac-check --list    print the parts that would run, run nothing
+#   scripts/mac-check --stop    stop what an earlier run left running in the container
 #
 # The merger compares the tree in the verdict with what the merge makes: after
 # the merge, `git rev-parse 'origin/dev^{tree}'` must print the same id. That
 # holds only when the branch contains the dev tip, so anything else fails.
 #
-# Compiles and tests: fmt, clippy (default, mcp, without leads, cad), the main
-# rust tests, the release and module-list builds compiled but not run, the
-# dashboard checks, and both browser suites when web/, themes/, packs/ or
-# showcases/ changed (BROWSER=1 or BROWSER=0 forces it). A change in rust code
-# alone that alters a public page is therefore first seen by the run on dev.
-#
-# Settings: CARGO_TARGET_DIR, CARGO_BUILD_JOBS (4), CI_TEST_PROGRAMS,
-# MIN_FREE_GB (15). MAC_CHECK_SWEEP=1 removes, before each part, the test
-# programs THIS run built earlier; never in the shared target.
+# Groups: fmt, first build, the main rust tests, without leads (and the module
+# list), release (leads only), cad, mcp and all features (their list is read from
+# the tree's own ci.yml), four clippy builds with the public browser suite beside
+# them, and the dashboard browser suite when web/, themes/, packs/ or showcases/
+# changed. BROWSER=0 skips both suites, BROWSER=1 runs both. The
+# dashboard's own job (web) is run; the deploy tests are not (they need Linux
+# with systemd and stay on GitHub).
 #
 # In a running container of your own (the cargo parts run there, on a fresh copy
-# of exactly the commit; the dashboard and browser parts stay on the Mac):
+# of exactly the commit; the dashboard parts stay on the Mac):
 #   MAC_CHECK_CONTAINER=name
 #   MAC_CHECK_MOUNT=/folder/on/the/mac:/the/same/folder/inside
 #   MAC_CHECK_TARGET=/target/inside   (kept between runs; default /var/mac-check)
 # The copy of the source is left in that folder.
+#
+# Other settings: CARGO_BUILD_JOBS and CI_TEST_PROGRAMS (container: 8, here: 4
+# jobs), CARGO_TARGET_DIR, MIN_FREE_GB (15). MAC_CHECK_SWEEP=1 removes, before
+# each part, the test programs THIS run built earlier; never in the shared target.
+#
+# Stopping the caller does not stop what runs in a container. Every process of a
+# run carries MAC_CHECK_RUN: a run that ends or is stopped ends them, a new run
+# refuses to start while any is alive, and --stop ends those of a killed run.
 set -uo pipefail
 
 cd "$(git rev-parse --show-toplevel)" || exit 2
 shared=$HOME/.cargo-target/svelte-rust-stack
 export CARGO_TARGET_DIR=${CARGO_TARGET_DIR:-$shared}
-export CARGO_BUILD_JOBS=${CARGO_BUILD_JOBS:-4} CARGO_INCREMENTAL=0 CARGO_TERM_COLOR=never
+export CARGO_INCREMENTAL=0 CARGO_TERM_COLOR=never
 min=${MIN_FREE_GB:-15}
-list=0
-[ "${1:-}" = --list ] && list=1
+cont=${MAC_CHECK_CONTAINER:-}
+if [ -n "$cont" ]; then
+	target=${MAC_CHECK_TARGET:-/var/mac-check}
+	export CARGO_BUILD_JOBS=${CARGO_BUILD_JOBS:-8} CI_TEST_PROGRAMS=${CI_TEST_PROGRAMS:-8}
+else
+	target=$CARGO_TARGET_DIR
+	export CARGO_BUILD_JOBS=${CARGO_BUILD_JOBS:-4}
+fi
 
 die() {
 	echo "MAC CHECK FAIL: $*"
 	exit 1
 }
+# A command where cargo's files are: in the container, or here.
+box() { if [ -n "$cont" ]; then docker exec "$cont" "$@"; else "$@"; fi; }
+
+# Is a cargo running? A small container may have no `pgrep`.
+cargo_alive() {
+	if [ -n "$cont" ]; then box sh -c 'cat /proc/[0-9]*/comm 2>/dev/null | grep -qx cargo'; else pgrep -x cargo >/dev/null; fi
+}
+# In the container: the processes that carry a run's mark. $1: nothing, or a signal.
+marked() {
+	docker exec "$cont" sh -c 'for e in /proc/[0-9]*/environ; do
+		p=${e#/proc/}; p=${p%/environ}
+		m=$(tr "\0" "\n" <"$e" 2>/dev/null | grep "^MAC_CHECK_RUN=") || continue
+		echo "$p $m"
+		[ -z "$1" ] || kill "-$1" "$p" 2>/dev/null
+	done; true' sh "${1:-}"
+}
+
+mode=${1:-}
+case "$mode" in
+'' | --list) ;;
+--stop)
+	[ -n "$cont" ] || die "--stop needs MAC_CHECK_CONTAINER"
+	echo "stopping: $(marked TERM | wc -l | tr -d ' ') process(es)"
+	sleep 3
+	marked KILL >/dev/null
+	exit 0
+	;;
+*) die "unknown argument $mode" ;;
+esac
+list=0
+[ "$mode" = --list ] && list=1
 
 git fetch -q origin dev || die "cannot read origin/dev"
 commit=$(git rev-parse HEAD)
@@ -47,22 +91,45 @@ tree=$(git rev-parse 'HEAD^{tree}')
 dev=$(git rev-parse origin/dev)
 echo "mac-check commit ${commit:0:9} tree $tree on dev ${dev:0:9} ($(uname -s))"
 
-cont=${MAC_CHECK_CONTAINER:-}
-if [ -n "$cont" ]; then
-	mount=${MAC_CHECK_MOUNT:-}
-	case "$mount" in ?*:?*) ;; *) die "MAC_CHECK_CONTAINER needs MAC_CHECK_MOUNT=mac-folder:inside-folder" ;; esac
-	target=${MAC_CHECK_TARGET:-/var/mac-check}
-else
-	target=$CARGO_TARGET_DIR
-fi
-# A command where cargo's files are: in the container, or here.
-box() { if [ -n "$cont" ]; then docker exec "$cont" "$@"; else "$@"; fi; }
+site=1
+dashboard=0
+grep -qE '^(web|themes|packs|showcases)/' <<<"$(git diff --name-only "$dev...HEAD")" && dashboard=1
+case "${BROWSER:-}" in
+0) site=0 dashboard=0 ;;
+1) dashboard=1 ;;
+esac
 
-browser=${BROWSER:-}
-if [ -z "$browser" ]; then
-	browser=0
-	grep -qE '^(web|themes|packs|showcases)/' <<<"$(git diff --name-only "$dev...HEAD")" && browser=1
-fi
+# The mcp step's command as ci.yml of this tree has it, on one line.
+mcp=$(awk '/name: test \(mcp/ {s = 1; next} s && /run: >-/ {r = 1; next} r && NF == 0 {exit} r {$1 = $1; printf "%s ", $0}' .github/workflows/ci.yml)
+case "$mcp" in "scripts/ci-test "*) ;; *) die "cannot read the mcp test step from .github/workflows/ci.yml" ;; esac
+
+run_id=$$-$(date +%s)
+child=
+sitepid=
+locks=()
+# Everything below this process, the deepest first.
+below() {
+	local p
+	for p in $(pgrep -P "$1" 2>/dev/null); do
+		below "$p"
+		kill "$p" 2>/dev/null
+	done
+}
+finish() {
+	local l
+	trap - EXIT INT TERM HUP
+	if [ -n "$child$sitepid" ]; then
+		below $$
+		if [ -n "$cont" ]; then
+			# Only this run's mark: another run's processes are left alone.
+			docker exec "$cont" sh -c 'for e in /proc/[0-9]*/environ; do
+				p=${e#/proc/}; p=${p%/environ}
+				tr "\0" "\n" <"$e" 2>/dev/null | grep -qx "MAC_CHECK_RUN=$1" && kill "$p" 2>/dev/null
+			done; true' sh "$run_id"
+		fi
+	fi
+	for l in ${locks[@]+"${locks[@]}"}; do rmdir "$l" 2>/dev/null; done
+}
 
 if [ "$list" = 0 ]; then
 	git merge-base --is-ancestor "$dev" HEAD || die "the branch does not contain the dev tip"
@@ -72,17 +139,36 @@ if [ "$list" = 0 ]; then
 	if [ "${MAC_CHECK_SWEEP:-0}" = 1 ] && [ "$target" = "$shared" ]; then
 		die "MAC_CHECK_SWEEP needs a target folder of your own, never the shared one"
 	fi
+	trap finish EXIT
+	trap 'exit 130' INT TERM HUP
+	mkdir -p "$HOME/.local/share/karbaft-ops" || die "no folder for the lock"
+	lock=$HOME/.local/share/karbaft-ops/mac-check.lock
+	mkdir "$lock" 2>/dev/null || die "another mac-check holds $lock (if none runs: rmdir it)"
+	locks+=("$lock")
+	if [ -n "$cont" ]; then
+		alive=$(marked) || die "cannot look into the container $cont"
+		[ -z "$alive" ] || die "an earlier run is still alive in $cont (scripts/mac-check --stop ends it)"
+	fi
 	{ box mkdir -p "$target" && box touch "$target/mac-check.stamp"; } || die "no target folder"
 	logs=$(mktemp -d "${TMPDIR:-/tmp}/mac-check.XXXXXX") || die "no log folder"
 	echo "logs in $logs"
 fi
 
 failed=0
-free_gb() { box df -Pk "$target" | awk 'NR==2 {print int($4 / 1048576)}'; }
+group=
+group_from=0
+free_gb() { df -Pk "$1" | awk 'NR==2 {print int($4 / 1048576)}'; }
+# group <name>: ends the group before it, with its time.
+group() {
+	if [ -n "$group" ] && [ "$list" = 0 ]; then echo "== $group: $((SECONDS - group_from)) s"; fi
+	group=$1
+	group_from=$SECONDS
+	if [ -n "$group" ] && [ "$list" = 1 ]; then echo "== $group"; fi
+}
 
-# part <name> <command...>
+# part <name> <command...>: a command on the Mac.
 part() {
-	local name=$1 from rc passed
+	local name=$1 from rc passed room
 	shift
 	if [ "$list" = 1 ]; then
 		echo "$name: $*"
@@ -91,14 +177,23 @@ part() {
 	if [ "${MAC_CHECK_SWEEP:-0}" = 1 ] && box test -d "$target/debug/deps"; then
 		box find "$target/debug/deps" -maxdepth 1 -type f ! -name '*.*' -newer "$target/mac-check.stamp" -delete
 	fi
-	[ "$(free_gb)" -ge "$min" ] || die "stopped before $name: under $min GB free (parts before it: $failed failed)"
-	! box pgrep -x cargo >/dev/null || die "stopped before $name: another cargo is running"
+	room=$(free_gb .)
+	[ "$room" -ge "$min" ] || die "stopped before $name: under $min GB free on the Mac (parts before it: $failed failed)"
+	if [ -n "$cont" ]; then
+		room=$(box df -Pk "$target" | awk 'NR==2 {print int($4 / 1048576)}')
+		[ "$room" -ge "$min" ] || die "stopped before $name: under $min GB free in $cont"
+	fi
+	! cargo_alive || die "stopped before $name: another cargo is running"
 	# A shared target folder can hold our crates as ANOTHER worktree built them,
 	# and cargo takes them for current. Newer files make it compile ours.
-	git ls-files -z | xargs -0 touch -c
+	[ -n "$cont" ] || git ls-files -z | xargs -0 touch -c
 	from=$SECONDS
-	nice -n 10 "$@" >"$logs/$name.log" 2>&1
+	# In the background, so that a signal is answered at once.
+	nice -n 10 "$@" >"$logs/$name.log" 2>&1 &
+	child=$!
+	wait "$child"
 	rc=$?
+	child=
 	passed=$(awk '/^[0-9]+ passed/ {n += $1} /^test result/ {n += $4} END {if (n) print ", " n " passed"}' "$logs/$name.log")
 	if [ "$rc" = 0 ]; then
 		echo "$name: pass, $((SECONDS - from)) s$passed"
@@ -107,61 +202,116 @@ part() {
 		echo "$name: FAIL (exit $rc), $((SECONDS - from)) s, see $logs/$name.log"
 	fi
 }
-
-pnpm_() { pnpm -C web/dashboard "$@"; }
-export -f pnpm_
-
-# The server embeds the dashboard build, so it comes before any cargo part.
-part web bash -c 'set -e; for s in "install --frozen-lockfile" tokens:check lint:styles check test build; do pnpm_ $s; done'
-
-# From here the cargo parts run through "${run[@]}".
-run=(env)
-if [ -n "$cont" ] && [ "$list" = 0 ]; then
-	copy=$(mktemp -d "${mount%%:*}/mac-check.XXXXXX") || die "cannot write to ${mount%%:*}"
-	git archive "$commit" | tar -x -C "$copy" || die "cannot copy the commit"
-	{ mkdir -p "$copy/web/dashboard" && cp -R web/dashboard/build "$copy/web/dashboard/"; } || die "no dashboard build to copy"
-	find "$copy" -type f -exec touch {} +
-	run=(docker exec -w "${mount#*:}/$(basename "$copy")" -e "CARGO_TARGET_DIR=$target"
-		-e "CARGO_BUILD_JOBS=$CARGO_BUILD_JOBS" -e CARGO_INCREMENTAL=0 -e CARGO_TERM_COLOR=never)
-	[ -z "${CI_TEST_PROGRAMS:-}" ] || run+=(-e "CI_TEST_PROGRAMS=$CI_TEST_PROGRAMS")
-	run+=("$cont")
-	echo "source copy in $copy, cargo in container $cont"
-fi
+# A cargo part: in the container when there is one.
 cargo_part() {
 	local name=$1
 	shift
 	if [ "$list" = 1 ]; then part "$name" "$@"; else part "$name" "${run[@]}" "$@"; fi
 }
+
+pnpm_() { pnpm -C web/dashboard "$@"; }
+export -f pnpm_
+
+# The server embeds the dashboard build, so it comes before any cargo part.
+group web
+part web bash -c 'set -e; for s in "install --frozen-lockfile" tokens:check lint:styles check test build; do pnpm_ $s; done'
+
+run=(env "MAC_CHECK_RUN=$run_id")
+copy=
+if [ -n "$cont" ] && [ "$list" = 0 ]; then
+	mount=${MAC_CHECK_MOUNT:-}
+	case "$mount" in ?*:?*) ;; *) die "MAC_CHECK_CONTAINER needs MAC_CHECK_MOUNT=mac-folder:inside-folder" ;; esac
+	copy=$(mktemp -d "${mount%%:*}/mac-check.XXXXXX") || die "cannot write to ${mount%%:*}"
+	git archive "$commit" | tar -x -C "$copy" || die "cannot copy the commit"
+	{ mkdir -p "$copy/web/dashboard" && cp -R web/dashboard/build "$copy/web/dashboard/"; } || die "no dashboard build to copy"
+	find "$copy" -type f -exec touch {} +
+	inside=${mount#*:}/$(basename "$copy")
+	run=(docker exec -w "$inside" -e "MAC_CHECK_RUN=$run_id" -e "CARGO_TARGET_DIR=$target"
+		-e "CARGO_BUILD_JOBS=$CARGO_BUILD_JOBS" -e "CI_TEST_PROGRAMS=$CI_TEST_PROGRAMS"
+		-e CARGO_INCREMENTAL=0 -e CARGO_TERM_COLOR=never "$cont")
+	echo "source copy in $copy, cargo in container $cont"
+fi
+
+group fmt
 cargo_part fmt cargo fmt --all --check
-cargo_part clippy cargo clippy --all-targets --locked -- -D warnings
-cargo_part clippy-mcp cargo clippy --workspace --all-targets --locked --features mcp -- -D warnings
-cargo_part clippy-without-leads cargo clippy -p karb-server --all-targets --locked --no-default-features -- -D warnings
-cargo_part clippy-cad cargo clippy --workspace --all-targets --locked --features cad -- -D warnings
-cargo_part compile-release cargo check -p karb-server --all-targets --locked --no-default-features --features leads
-cargo_part compile-module-list cargo check -p karb-modules --all-targets --locked --no-default-features
-# The main tests in pieces, so that the programs of one piece can make room.
+group "first build"
+cargo_part binary cargo build -p karb-server --locked
+# The browser suite in container mode serves this program.
+if [ -n "$copy" ]; then box cp "$target/debug/karb" "$inside/karb-linux" || echo "no karb binary for the public browser suite"; fi
+group "main tests"
 cargo_part tests-a-d scripts/ci-test --workspace --locked --test '[a-d]*'
 cargo_part tests-e-o scripts/ci-test --workspace --locked --test '[e-o]*'
 cargo_part tests-p-z scripts/ci-test --workspace --locked --test '[p-z]*'
 cargo_part tests-unit scripts/ci-test --workspace --locked --lib --bins
 cargo_part tests-doc cargo test --workspace --locked --doc
+group "without leads, with the module list"
+cargo_part without-leads scripts/ci-test -p karb-server --locked --no-default-features
+cargo_part module-list cargo test -p karb-modules --locked --no-default-features
+group "release, leads only"
+cargo_part release scripts/ci-test -p karb-server --locked --no-default-features --features leads
+group cad
+cargo_part cad cargo test -p karb-server --locked --features cad --test app_mounts --test storage_api
+cargo_part cad-module cargo test -p karb-module-cad --locked
+group "mcp and all features"
+# shellcheck disable=SC2086 # the words of the command in ci.yml
+cargo_part mcp $mcp
+cargo_part all-features cargo test -p karb-server --locked --all-features --test h0_safety
 
-if [ "$browser" = 1 ]; then
-	lock=$HOME/.local/share/karbaft-ops/e2e.lock
-	if [ "$list" = 0 ]; then
-		until mkdir "$lock" 2>/dev/null; do sleep 20; done
-		trap 'rmdir "$lock"' EXIT
+# The public browser suite runs beside clippy: it needs no cargo of ours in the
+# container, and builds its own program when there is none.
+site_suite() {
+	local lock=$HOME/.local/share/karbaft-ops/e2e.lock from=$SECONDS rc version
+	until mkdir "$lock" 2>/dev/null; do sleep 5; done
+	if [ -n "$copy" ]; then
+		version=$(node -p "require('./web/dashboard/node_modules/@playwright/test/package.json').version")
+		docker run --rm --ipc=host -e CI=1 -e KARB_BIN=/src/karb-linux -v "$copy":/src:ro -v "$PWD/web/dashboard/node_modules":/nm:ro \
+			"mcr.microsoft.com/playwright:v${version}-noble" bash -c '
+			mkdir -p /work && cd /src && tar --exclude=./web/dashboard/build -cf - packs crates/server/tests/fixtures themes web/dashboard | tar -xf - -C /work
+			ln -s /nm /work/web/dashboard/node_modules && cd /work/web/dashboard &&
+			node node_modules/@playwright/test/cli.js test -c playwright.site.config.ts' >"$logs/browser-site.log" 2>&1
+		rc=$?
+	else
+		pnpm -C web/dashboard e2e:site:docker >"$logs/browser-site.log" 2>&1
+		rc=$?
 	fi
-	part browser-dashboard pnpm -C web/dashboard e2e:docker
-	part browser-site pnpm -C web/dashboard e2e:site:docker
-	ran="with browser suites"
-else
-	ran="browser suites NOT run (no UI change)"
+	rmdir "$lock"
+	echo "browser-site: $([ "$rc" = 0 ] && echo pass || echo "FAIL (exit $rc), see $logs/browser-site.log"), $((SECONDS - from)) s"
+	return "$rc"
+}
+
+group "clippy, with the public browser suite beside it"
+if [ "$site" = 1 ]; then
+	if [ "$list" = 1 ]; then
+		echo "browser-site: the public browser suite (beside clippy)"
+	else
+		site_suite &
+		sitepid=$!
+	fi
+fi
+cargo_part clippy cargo clippy --all-targets --locked -- -D warnings
+cargo_part clippy-mcp cargo clippy --workspace --all-targets --locked --features mcp -- -D warnings
+cargo_part clippy-without-leads cargo clippy -p karb-server --all-targets --locked --no-default-features -- -D warnings
+cargo_part clippy-cad cargo clippy --workspace --all-targets --locked --features cad -- -D warnings
+if [ -n "$sitepid" ]; then
+	wait "$sitepid" || failed=$((failed + 1))
+	sitepid=
 fi
 
+if [ "$dashboard" = 1 ]; then
+	group "dashboard browser suite"
+	if [ "$list" = 0 ]; then
+		e2e=$HOME/.local/share/karbaft-ops/e2e.lock
+		until mkdir "$e2e" 2>/dev/null; do sleep 5; done
+		locks+=("$e2e")
+	fi
+	part browser-dashboard pnpm -C web/dashboard e2e:docker
+fi
+group ""
+
+ran="public browser suite $([ "$site" = 1 ] && echo run || echo "NOT run"), dashboard browser suite $([ "$dashboard" = 1 ] && echo run || echo "NOT run")"
 [ "$list" = 0 ] || exit 0
 [ "$(git rev-parse 'HEAD^{tree}')" = "$tree" ] || die "the commit changed while the check ran"
 git fetch -q origin dev || die "cannot read origin/dev"
 [ "$(git rev-parse origin/dev)" = "$dev" ] || die "dev moved while the check ran; tested tree $tree"
 [ "$failed" = 0 ] || die "$failed part(s) failed; tree $tree"
-echo "MAC CHECK PASS tree $tree commit $commit on dev $dev, $ran"
+echo "MAC CHECK PASS tree $tree commit $commit on dev $dev, $SECONDS s, $ran"
