@@ -1,6 +1,6 @@
 # Now
 
-**Updated: 2026-12-27 07:11 Tehran** by session 5, the supervisor. State of the hour: `.claude/skills/takeover/supervisor brief`.
+**Updated: 2026-12-27 07:12 Tehran** by session 5, the supervisor. State of the hour: `.claude/skills/takeover/supervisor brief`.
 The role and its limits: `docs/operations/SUPERVISOR_MANDATE.md`. The script and the mandate are in `dev` since #1390;
 FD-64 to FD-69 arrive with carrier 1 (#1391).
 
@@ -73,7 +73,7 @@ between open sessions of the founder's account.
 | Supervisor mandate 1.0, FD-64 to FD-69 | 5, merge: 1 | #1390, #1391 | six fresh sessions tried it, one on another machine: state recovered, a held role was not taken; findings repaired | merged. #1390 repeats no long test; #1391 does, so it goes in right after #1384 |
 | Backup of unsaved work | 5 | private repository `mbaneshi/karbaft-recovery`: 127 branches as `mac/NAME`; its first page says how to bring one back | restored once from GitHub into an empty folder: every branch the same commit, every object there. Branches made later are not in it until the copy runs again | drafts and notes follow, only the engineering part, encrypted with a key the founder keeps; the copy runs again after each day of work |
 
-**Order into `dev`:** #1390 is in (`f74dee5c8`) · carrier 1, joined and opened by session 1 as `0fb284162`: the documents #1389, #1391, #1394, #1395 (one by one each
+**Order into `dev`:** #1390 is in (`f74dee5c8`) · carrier 1 = #1399, opened by session 1 at `0fb284162`, run 52052082325: the documents #1389, #1391, #1394, #1395 (one by one each
 would cost a full run), #1392 (booking) `efac0de7b`, shop/CRM `0387056a7`, stop switch `1feae9656`, layout `425bf76ff`. Its tree is `b78a154eb`, the tested one; session 5's own join
 gives the same · then #1396 (documents) · session 4's CI change · carrier 2. `dev` green in between. Session 5's run on that tree: 1,819 server tests passed, 0 failed,
 1 ignored; browser tests 151 and 1,038, 0 failed, on the tree before the last lint repair.
