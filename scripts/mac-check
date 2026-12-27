@@ -24,7 +24,11 @@
 #   MAC_CHECK_CONTAINER=name
 #   MAC_CHECK_MOUNT=/folder/on/the/mac:/the/same/folder/inside
 #   MAC_CHECK_TARGET=/target/inside   (kept between runs; default /var/mac-check)
-# The copy of the source is left in that folder.
+# The copy of the source is left in that folder. fmt and the four clippy parts
+# run on the Mac even then (such a container has neither tool), in a target of
+# their own, MAC_CHECK_LINT_TARGET (default ~/.cargo-target/mac-check-lint),
+# and the verdict says "lint on macOS": code only compiled on Linux is linted
+# by the run on dev alone.
 #
 # Other settings: CARGO_BUILD_JOBS and CI_TEST_PROGRAMS (container: 8, here: 4
 # jobs), CARGO_TARGET_DIR, MIN_FREE_GB (15). MAC_CHECK_SWEEP=1 removes, before
@@ -48,6 +52,8 @@ else
 	target=$CARGO_TARGET_DIR
 	export CARGO_BUILD_JOBS=${CARGO_BUILD_JOBS:-4}
 fi
+
+lint=${MAC_CHECK_LINT_TARGET:-$HOME/.cargo-target/mac-check-lint}
 
 die() {
 	echo "MAC CHECK FAIL: $*"
@@ -139,6 +145,7 @@ if [ "$list" = 0 ]; then
 	if [ "${MAC_CHECK_SWEEP:-0}" = 1 ] && [ "$target" = "$shared" ]; then
 		die "MAC_CHECK_SWEEP needs a target folder of your own, never the shared one"
 	fi
+	if [ -n "$cont" ] && [ "$lint" = "$shared" ]; then die "MAC_CHECK_LINT_TARGET may not be the shared target"; fi
 	trap finish EXIT
 	trap 'exit 130' INT TERM HUP
 	mkdir -p "$HOME/.local/share/karbaft-ops" || die "no folder for the lock"
@@ -209,6 +216,21 @@ cargo_part() {
 	if [ "$list" = 1 ]; then part "$name" "$@"; else part "$name" "${run[@]}" "$@"; fi
 }
 
+# fmt and clippy: where the cargo parts are, or on the Mac when those are in a
+# container, which has neither tool.
+lint_part() {
+	local name=$1
+	shift
+	if [ -z "$cont" ] || [ "$list" = 1 ]; then
+		cargo_part "$name" "$@"
+		return
+	fi
+	! pgrep -x cargo >/dev/null || die "stopped before $name: another cargo is running on the Mac"
+	# Another worktree may have used this target: newer files make it compile ours.
+	git ls-files -z | xargs -0 touch -c
+	part "$name" env "MAC_CHECK_RUN=$run_id" "CARGO_TARGET_DIR=$lint" CARGO_BUILD_JOBS=4 "$@"
+}
+
 pnpm_() { pnpm -C web/dashboard "$@"; }
 export -f pnpm_
 
@@ -233,7 +255,7 @@ if [ -n "$cont" ] && [ "$list" = 0 ]; then
 fi
 
 group fmt
-cargo_part fmt cargo fmt --all --check
+lint_part fmt cargo fmt --all --check
 group "first build"
 cargo_part binary cargo build -p karb-server --locked
 # The browser suite in container mode serves this program.
@@ -288,10 +310,10 @@ if [ "$site" = 1 ]; then
 		sitepid=$!
 	fi
 fi
-cargo_part clippy cargo clippy --all-targets --locked -- -D warnings
-cargo_part clippy-mcp cargo clippy --workspace --all-targets --locked --features mcp -- -D warnings
-cargo_part clippy-without-leads cargo clippy -p karb-server --all-targets --locked --no-default-features -- -D warnings
-cargo_part clippy-cad cargo clippy --workspace --all-targets --locked --features cad -- -D warnings
+lint_part clippy cargo clippy --all-targets --locked -- -D warnings
+lint_part clippy-mcp cargo clippy --workspace --all-targets --locked --features mcp -- -D warnings
+lint_part clippy-without-leads cargo clippy -p karb-server --all-targets --locked --no-default-features -- -D warnings
+lint_part clippy-cad cargo clippy --workspace --all-targets --locked --features cad -- -D warnings
 if [ -n "$sitepid" ]; then
 	wait "$sitepid" || failed=$((failed + 1))
 	sitepid=
@@ -309,6 +331,7 @@ fi
 group ""
 
 ran="public browser suite $([ "$site" = 1 ] && echo run || echo "NOT run"), dashboard browser suite $([ "$dashboard" = 1 ] && echo run || echo "NOT run")"
+[ -z "$cont" ] || ran="$ran, lint on macOS"
 [ "$list" = 0 ] || exit 0
 [ "$(git rev-parse 'HEAD^{tree}')" = "$tree" ] || die "the commit changed while the check ran"
 git fetch -q origin dev || die "cannot read origin/dev"
