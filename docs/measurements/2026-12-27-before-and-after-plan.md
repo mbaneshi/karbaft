@@ -36,6 +36,8 @@ Tasks by rule, not by hand: all 527 commits with feat, fix, refactor or perf tha
 | For the maker | rebuild after one changed line (module, page builder, kernel); full test time; full check before a merge; pushed to merged | each is reported alone; a gain from the test machine or from test scripts is called that |
 | For the visitor and owner | home page, a blog post and the owner's first screen: middle and slowest 5 %; start-up; KB to the first dashboard screen | no middle value more than 5 % worse |
 
+**How the visitor and owner lines are counted on 2 January:** one series, planned before it starts, six runs a side in mixed order, and the middle value of ALL of them decides. A second series is never run because the first looked bad; a series broken by a fault is reported with the fault and repeated whole. Before each run the machine must be quiet; its load is recorded, and the report says the smallest change the setup could have seen. Speed on a list or a blog post is given with the number of records it was measured at.
+
 **When the word "faster" may be used:** only for a line that improves by more than 5 % and by more than its own spread. Otherwise the word is "unchanged". The test site has 20 pages, 200 posts and 100 products, invented.
 
 ## 3. Safer
@@ -70,3 +72,4 @@ Known at the time of writing, not a result of this plan: compile-time switches b
 
 - 27 December, 23:33, before any result: seven holes named by session 7 closed (when a word may be used, three runs, acceptance tests, agents that cannot read the answer, the list for group R, what the way back loses, counting by script).
 - 27 December, 23:40, before any result: section 6 added, because the founder asked to see whether the delegation helped.
+- 28 December, 00:24, AFTER a first pass on `b812767b8` and before the version of 2 January: section 2 says which runs count. The limits (5 %, and more than the spread) are unchanged. Reason: session 7 found that two series of three runs gave two different answers under the same rule.
