@@ -1,0 +1,146 @@
+#!/usr/bin/env python3
+"""One heavy build on the Mac at a time, first come first served.
+
+    scripts/mac-turn <command...>          wait for the turn, then run the command here
+    scripts/mac-turn --first <command...>  ahead of the other waiters (a merge waits for it)
+    scripts/mac-turn --list                who runs and who waits
+
+A turn is a file lock, so it frees itself when the command's processes are gone,
+however they ended; nothing here kills another caller's process. The command
+gets CARGO_BUILD_JOBS and CI_TEST_PROGRAMS of 8 at most. No turn starts under
+MIN_FREE_GB (15) of free disk. MAC_TURN_WHO names the caller in the list
+(default: the worktree's folder name). Inside a turn, mac-turn just runs.
+"""
+import fcntl, json, os, re, shutil, signal, subprocess, sys, time
+
+DIR = os.environ.get('MAC_TURN_DIR') or os.path.expanduser('~/.local/share/karbaft-ops/mac-turn')
+JOBS = 8
+
+
+def lock(f):
+    try:
+        fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        return True
+    except BlockingIOError:
+        return False
+
+
+def read(path):
+    try:
+        with open(path) as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return {}
+
+
+def waiting():
+    """Live tickets in turn order; a ticket nobody holds is removed. Call under the gate."""
+    live = []
+    for name in sorted(n for n in os.listdir(DIR) if n.startswith('t-')):
+        path = os.path.join(DIR, name)
+        with open(path) as f:
+            if lock(f):
+                os.remove(path)
+            else:
+                live.append(path)
+    return live
+
+
+def line(info):
+    since = time.strftime('%H:%M:%S', time.localtime(info.get('since', 0)))
+    return f"{info.get('who', '?'):14} pid {info.get('pid', '?'):<7} since {since}  {info.get('cmd', '?')}"
+
+
+def show():
+    with open(os.path.join(DIR, 'gate'), 'a') as gate:
+        fcntl.flock(gate, fcntl.LOCK_EX)
+        with open(os.path.join(DIR, 'running'), 'a') as running:
+            busy = not lock(running)
+        print('running: ' + (line(read(os.path.join(DIR, 'running'))) if busy else 'nothing'))
+        for i, path in enumerate(waiting(), 1):
+            info = read(path)
+            print(f"waiting {i}: {line(info)}{'  --first' if info.get('first') else ''}")
+
+
+def turn(command, first):
+    for flag, value in zip(command, command[1:] + ['']):
+        m = re.fullmatch(r'(?:-j|--jobs=?)(\d*)', flag)
+        if m and (m[1] or value).isdigit() and int(m[1] or value) > JOBS:
+            sys.exit(f'mac-turn: at most {JOBS} jobs')
+    info = {'who': os.environ.get('MAC_TURN_WHO') or os.path.basename(worktree()),
+            'pid': os.getpid(), 'since': time.time(), 'cmd': ' '.join(command)[:100], 'first': first}
+    ticket = os.path.join(DIR, f"t-{0 if first else 1}-{time.time_ns():020}-{os.getpid()}")
+    with open(os.path.join(DIR, 'gate'), 'a') as gate:
+        # The ticket is locked before anyone who holds the gate can see it.
+        fcntl.flock(gate, fcntl.LOCK_EX)
+        mine = open(ticket, 'w')
+        lock(mine)
+        json.dump(info, mine)
+        mine.flush()
+        fcntl.flock(gate, fcntl.LOCK_UN)
+        running = open(os.path.join(DIR, 'running'), 'a+')
+        said = None
+        try:
+            while True:
+                fcntl.flock(gate, fcntl.LOCK_EX)
+                queue = waiting()
+                if queue[0] == ticket and lock(running):
+                    os.remove(ticket)
+                    break
+                fcntl.flock(gate, fcntl.LOCK_UN)
+                ahead = queue.index(ticket)
+                if ahead != said:
+                    said = ahead
+                    print(f'mac-turn: waiting, {ahead} ahead in the queue (mac-turn --list)', file=sys.stderr, flush=True)
+                time.sleep(2)
+        except KeyboardInterrupt:
+            os.remove(ticket)
+            sys.exit(130)
+        info['since'] = time.time()
+        running.seek(0)
+        running.truncate()
+        json.dump(info, running)
+        running.flush()
+        fcntl.flock(gate, fcntl.LOCK_UN)
+
+    free = shutil.disk_usage(os.path.expanduser('~')).free // 2**30
+    floor = int(os.environ.get('MIN_FREE_GB') or 15)
+    if free < floor:
+        sys.exit(f'mac-turn: {free} GB free, under {floor}; nothing was run')
+    env = dict(os.environ, MAC_TURN=str(os.getpid()))
+    for key in ('CARGO_BUILD_JOBS', 'CI_TEST_PROGRAMS'):
+        asked = env.get(key, '')
+        env[key] = str(min(int(asked), JOBS) if asked.isdigit() and int(asked) else JOBS)
+    # The command inherits the lock: the turn stays taken while any of it lives,
+    # also when this process is killed.
+    try:
+        child = subprocess.Popen(command, env=env, pass_fds=[running.fileno()])
+    except OSError as e:
+        sys.exit(f'mac-turn: cannot run {command[0]}: {e.strerror}')
+    for sig in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP):
+        signal.signal(sig, lambda s, _: child.send_signal(s))
+    code = child.wait()
+    sys.exit(128 - code if code < 0 else code)
+
+
+def worktree():
+    r = subprocess.run(['git', 'rev-parse', '--show-toplevel'], capture_output=True, text=True)
+    return r.stdout.strip() or os.getcwd()
+
+
+def main():
+    args = sys.argv[1:]
+    first = args[:1] == ['--first']
+    args = args[1:] if first else args
+    if args == ['--list'] and not first:
+        os.makedirs(DIR, exist_ok=True)
+        return show()
+    if not args or args[0].startswith('--'):
+        sys.exit(__doc__)
+    if os.environ.get('MAC_TURN'):
+        os.execvp(args[0], args)
+    os.makedirs(DIR, exist_ok=True)
+    turn(args, first)
+
+
+main()
