@@ -1,6 +1,6 @@
 # Now
 
-**Updated: 2026-12-27 07:12 Tehran** by session 5, the supervisor. State of the hour: `.claude/skills/takeover/supervisor brief`.
+**Updated: 2026-12-27 07:59 Tehran** by session 5, the supervisor. State of the hour: `.claude/skills/takeover/supervisor brief`.
 The role and its limits: `docs/operations/SUPERVISOR_MANDATE.md`. The script and the mandate are in `dev` since #1390;
 FD-64 to FD-69 arrive with carrier 1 (#1391).
 
@@ -43,11 +43,11 @@ founder's approval.
 | Session | Role | Program piece, until 2027-01-03 |
 |---|---|---|
 | 1 | only merger, releases, karbaft.ir upgrades | the five texts, carrier 1, then session 4's CI change, then carrier 2 |
-| 2 | interface as data | screen repairs on `local/place-screens`; last commit (previews, page fingerprints) follows session 5's proof |
-| 3 | kernel and module boundaries | #1392 is in carrier 1; the server's last module table names are out (15 to 2) and the users column of `KERNEL.md` is written, both in carrier 2 |
+| 2 | interface as data | screen repairs `3000a75f7`, #1335 and #1336 finished, all in carrier 2; one commit with new dashboard pictures follows, made by session 5 |
+| 3 | kernel and module boundaries | #1392 is in carrier 1; the server's last module table names are out (15 to 2) the content plan moved into its module, and the users column of `KERNEL.md` is written, all in carrier 2 |
 | 4 | tests, moved sites | shorter checks: `ci/trim-and-cad` `e6b98d5ab` is pushed, its pull request opens after carrier 1; minutes before and after |
 | 5 | supervisor; second test of kernel changes | assignments, second runs, the private defect list, server repairs to be asked |
-| 6 | conversations | #740 and the blog pages are written and in carrier 2; then small known defects from session 5's list |
+| 6 | conversations | #740 and the blog pages are in carrier 2; three small repairs are written, local, and wait for the founder |
 | 7 | independent reviewer, reading only | has read all pieces of carrier 2 and the CI change; then each new piece |
 | steward (cloud) | repository | closing done; contradicting documents, one list of branches |
 
@@ -65,7 +65,7 @@ between open sessions of the founder's account.
 | Tests that count how often server and modules reach into each other, and a small test module | 3 | local `9c6f6188b` | pass; 6 breaks on purpose, all noticed | merged; then the counts may only fall |
 | Server names no table of booking, shop or CRM (serves #612, module boundaries) | 3 | booking: #1392, `efac0de7b`; shop and CRM: `refactor/shop-out-of-server` `0387056a7` on top | the founder said yes to all three (FD-69). Booking: second session's run complete, no failure. Shop and CRM: read line by line, second session's run complete on `c17d6fcc0`, no failure | merged after #1384, each part first run by a second session; the count of such places falls 36 → 11 → 2 |
 | Interface as data (FD-68) | 2 | `local/place-kind` `425bf76ff`, on `fab0ce819`: one style kind `place` with `span`, `span_rows`, `stay` | existing pages byte for byte the same; session 5's run: 4,619 server tests and 148 browser tests, 0 failed | merged with the carrier (founder approved 2026-12-27) |
-| Two old provisioning pieces: languages checked before anything is written (#1336), a test that applies every sample site (#1335) | 2 | local only: `local/recipe-languages` ec7fa37e2, `local/showcases-test` 267d2d384 (both in the recovery repository) | done, their own tests pass on today's `dev` | a turn after booking and shop, with a full run |
+| Two old provisioning pieces: languages checked before anything is written (#1336), a test that applies every sample site (#1335) | 2 | `local/recipe-languages` `ec7fa37e2`, `local/showcases-test` `bf1c61c82`, both pushed | in carrier 2, joined without a conflict | merged with carrier 2 |
 | First goal, as a local demonstration (#326): at least 90% of enquiries answered within 24 hours | 6 | own branch from `dev` `fab0ce819`, started 2026-12-27 03:24; builds on #825 (merged) and the plan in #786 | approved by the founder on 2026-12-27, before voice, with limits: an example of a general capability, synthetic data, local, no new kernel primitive, no architecture change, no production, no real messages. The stop switch is verified; the design was read by session 5 and changed in five points (a fixed catalogue in code instead of command names in the record; only a person switches a goal on) | one test shows goal off (missed) and on (met), with proposals, approvals, actions and verified outcomes counted apart, a second goal on another measure, and the stop switch obeyed; then the founder gets the result |
 | What an agent may do alone (#597 to #599) | 6 | draft r2 of 2026-12-27, on the Mac only | read and checked against the code; nothing decided | the founder has decided |
 | The page editor's preview is drawn, then says "drawing" again | 2, then 3 | `local/preview-blink-fab` `efdb9f1a1` on `dev` `fab0ce819`; rides with #1392 as its own commit | cause found: the editor mounts the preview again whenever the window's width crosses a limit, and the picture tool sets the width to 1 for a moment. Repaired: 5 of 32 failed before, 0 of 32 after; read and accepted by session 5 | the whole dashboard browser suite passes on the joined tree of #1392 |
@@ -159,14 +159,22 @@ In three rounds on 2026-12-27, by the cloud session `steward`, with the founder'
 
 ## Carrier 2 so far (closes Wednesday 30 December 18:00)
 
-Joined without a conflict in session 5's test tree. First full run on 2026-12-27, 07:06: 4,686 tests passed, 18 failed; causes found, repairs written, rerun going. Nothing merged yet.
-- server's last module table names moved into the modules: `000ad4418` (session 3); read by session 7, no findings;
+Content complete; nothing merged yet. Joined in session 5's test tree without a conflict:
+- server's last module table names moved into the modules, the content plan too, and the counts that may only fall: `b63bbf741` (session 3), which
+  contains `000ad4418`, the fleet usage repair `53c6b0426` (#608: usage lines were lost when several hosts reported at once), #740 and carrier 1;
+- event history checked in pages (#740): `fa24a19cd` (session 6), kernel change; read by session 7, run by session 5;
+- blog post pages and posts blocks read only what they show: `0e6f3dc11` (session 6);
 - users column of `KERNEL.md`: `1158e72f3` (session 3);
-- event history checked in pages (#740): `fa24a19cd` (session 6), kernel change; read by session 7;
-- blog post pages and posts blocks read only what they show: `36b61297d` (session 6); read by session 7;
-- screen repairs: `local/place-screens` (session 2); its last commit is not pushed yet. The header and footer commit in it, `4a1be89d9`, has the founder's yes of
-  2026-12-27; no release and no customer site with it. Nine of the 18 failures are page fingerprints it moves; session 5 is proving that nothing else moves them.
-Two more branches of session 6 are built only and wait for the founder: `fix/sms-no-answer-not-resent`, `fix/lead-follow-up-row-goes-with-lead`.
+- screen repairs with the header and footer commit `4a1be89d9` (the founder's yes of 2026-12-27; no release, no customer site): `3000a75f7` (session 2);
+- languages checked before anything is written (#1336) `ec7fa37e2`, a test that applies every sample site (#1335) `bf1c61c82`.
+
+Measured by session 5: the slow kernel test 512 s -> 75 s, same faults found; one blog post among 2,000 of 40 KB 138 MB -> 64 MB, in a second language
+138 MB -> 66 MB; list pages unchanged (138 to 214 MB, on the list for 3 January).
+Checked so far on the joined tree: first full run 4,686 passed, 18 failed, all 18 repaired and rerun green; format, four clippy builds clean; dashboard
+unit tests 1,829 passed; dashboard browser suite 854 passed, 184 pictures moved by the wider page (looked at, no fault; new pictures are being made).
+Still to do: new pictures compared twice, one last full run on the decided tree, the text, then session 1 opens it after session 4's CI change.
+Three small repairs of session 6 are local only and wait for the founder: `fix/sms-no-answer-not-resent`, `fix/outbox-rows-emptied-in-full`,
+`fix/lead-follow-up-row-goes-with-lead`.
 
 ## The adviser's handoff on #1390 (comment of 2026-12-27 02:31 UTC): received, used as follows
 
