@@ -6,6 +6,7 @@ pub mod capability;
 pub mod changeset;
 pub mod clock;
 pub mod command;
+pub(crate) mod command_error;
 pub mod config;
 pub mod ctx;
 pub mod db;
