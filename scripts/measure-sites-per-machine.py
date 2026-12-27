@@ -33,7 +33,40 @@ TICK = os.sysconf("SC_CLK_TCK")
 BASE_PORT = 20000
 
 
+def cgroup_room():
+    """MB left under this process's memory limit (cgroup v2 or v1), if it has one."""
+    with open("/proc/self/cgroup") as f:
+        lines = [line.strip().split(":", 2) for line in f]
+    for _, controllers, path in lines:
+        if "memory" in controllers.split(","):
+            base, names = "/sys/fs/cgroup/memory" + path, ("memory.limit_in_bytes",
+                                                           "memory.usage_in_bytes")
+        elif not controllers:
+            base, names = "/sys/fs/cgroup" + path, ("memory.max", "memory.current")
+        else:
+            continue
+        try:
+            with open(f"{base}/{names[0]}") as f:
+                limit = int(f.read())
+            with open(f"{base}/{names[1]}") as f:
+                used = int(f.read())
+            with open(f"{base}/memory.stat") as f:
+                stat = dict(line.split() for line in f)
+        except (OSError, ValueError):
+            continue
+        reclaimable = int(stat.get("total_inactive_file", stat.get("inactive_file", 0)))
+        if limit < 1 << 50:
+            return (limit - used + reclaimable) / 1048576
+    return float("inf")
+
+
 def meminfo(key="MemAvailable"):
+    if key == "MemAvailable":
+        return min(cgroup_room(), meminfo_line(key))
+    return meminfo_line(key)
+
+
+def meminfo_line(key):
     with open("/proc/meminfo") as f:
         for line in f:
             if line.startswith(key + ":"):
@@ -351,10 +384,11 @@ async def main():
 
     sites = Sites(args)
     result = {"cores": os.cpu_count(), "memory_mb": round(meminfo("MemTotal")),
-              "swap_mb": round(meminfo("SwapTotal")), "binary_mb": round(os.path.getsize(args.karb) / 1e6, 1),
+              "swap_mb": round(meminfo("SwapTotal")), "room_mb": round(meminfo()), "binary_mb": round(os.path.getsize(args.karb) / 1e6, 1),
               "site_env": args.site_env, "templates": sites.make_templates(), "steps": []}
     print(json.dumps(result), flush=True)
     per_site = None
+    n = 0
     try:
         for n in [int(x) for x in args.n.split(",")]:
             capped = False
@@ -366,15 +400,16 @@ async def main():
             row = await sites.step(n)
             result["steps"].append(row)
             print(json.dumps(row, ensure_ascii=False), flush=True)
-            # the marginal cost of a site: private memory, plus a margin
-            per_site = row["load_pss_mb_each"] * 1.05
+            # the marginal cost of a site: private memory, plus what the kernel
+            # holds for it (page tables, stacks, sockets)
+            per_site = row["load_pss_mb_each"] + 1.5
             with open(os.path.join(args.work, "result.json"), "w") as f:
                 json.dump(result, f, ensure_ascii=False, indent=1)
             if capped:
                 print("stopping: the next step would not leave the memory reserve")
                 break
     except (RuntimeError, OSError) as e:
-        print(f"gave: {e}")
+        print(f"gave at n={n}: {e}")
     finally:
         sites.stop(list(sites.procs))
 
