@@ -88,6 +88,11 @@ case "$mode" in
 	;;
 *) die "unknown argument $mode" ;;
 esac
+# A real run waits for the Mac's turn (scripts/mac-turn, which also holds it for
+# `mac-turn --first scripts/mac-check`).
+if [ -z "${1:-}" ] && [ -z "${MAC_TURN:-}" ] && [ "$(uname)" = Darwin ]; then
+	exec "$(dirname "$0")/mac-turn" "$0"
+fi
 list=0
 [ "$mode" = --list ] && list=1
 
