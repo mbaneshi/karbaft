@@ -1766,7 +1766,7 @@ async fn unstyle_names_a_saved_piece_that_holds_the_key_and_is_not_a_clean_succe
             "dry {dry}: names the piece: {err}"
         );
         assert!(
-            err.contains("replaced by a version without them, or its uses detached"),
+            err.contains("Replace it") && err.contains("detach its uses"),
             "dry {dry}: says what to do: {err}"
         );
         // The pages are still reported, and cleared only without --dry-run.
