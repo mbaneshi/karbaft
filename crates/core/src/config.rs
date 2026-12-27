@@ -99,7 +99,7 @@ pub struct Config {
     pub operator: OperatorConfig,
     /// `[storage]`: file storage (#90). Absent: files on the local disk.
     #[serde(default)]
-    pub storage: crate::storage::StorageConfig,
+    pub storage: crate::storage_config::StorageConfig,
     /// `[end_users]`: SMS-code sign-in for the site's own members (#91).
     /// Absent: the `/u/` pages answer 404.
     #[serde(default)]

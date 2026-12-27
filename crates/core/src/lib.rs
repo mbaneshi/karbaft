@@ -43,6 +43,7 @@ pub mod settings;
 pub mod site;
 pub mod staff;
 pub mod storage;
+pub(crate) mod storage_config;
 pub mod subscription;
 #[cfg(feature = "testkit")]
 pub mod testkit;

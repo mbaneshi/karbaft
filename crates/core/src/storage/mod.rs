@@ -24,7 +24,7 @@
 //! `storage_object`) with sizes and types only, never a file name.
 
 pub mod blob;
-pub mod config;
+pub use crate::storage_config as config;
 pub mod content;
 pub mod local;
 pub mod media;
