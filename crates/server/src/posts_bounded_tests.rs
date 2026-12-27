@@ -2,7 +2,7 @@
 //! the same data: one post by slug (base language and a second language),
 //! and the newest N for the posts block.
 
-use crate::language::{translated_posts_on, translated_posts_where};
+use crate::language::{translated_newest_on, translated_posts_on, translated_posts_where};
 use crate::public::{newest_published_on, published_post_on, published_posts_on};
 use karb_core::config::Config;
 use karb_core::module::{Capabilities, Module};
@@ -188,5 +188,56 @@ async fn one_post_in_a_second_language_is_the_one_the_whole_list_gave() {
             .into_iter()
             .find(|p| &p.slug == slug);
         assert_eq!(as_json(&new), as_json(&old), "slug {slug:?}");
+    }
+}
+
+#[tokio::test]
+async fn the_newest_n_in_a_second_language_are_the_first_n_of_its_list() {
+    let (_d, pool) = pool().await;
+    mixed(&pool).await;
+    for n in 0..150 {
+        let id = format!("q{n:03}");
+        put(
+            &pool,
+            &id,
+            post(
+                &format!("s{n:03}"),
+                json!(format!("2026-11-{:02}", 1 + n % 28)),
+                n % 10 != 3,
+            ),
+        )
+        .await;
+        // Every third written in English, every fifth translated, the rest
+        // only in the base language (not shown in English).
+        if n % 3 == 0 {
+            sqlx::query("INSERT INTO record_language (target_id, lang) VALUES (?, 'en')")
+                .bind(&id)
+                .execute(&pool)
+                .await
+                .unwrap();
+        } else if n % 5 == 0 {
+            let fields = json!({"title": {"text": format!("T{n}"), "source_hash": "x"}});
+            sqlx::query(
+                "INSERT INTO translation (target_type, target_id, lang, data, published, updated_at, updated_by)
+                 VALUES ('post', ?, 'en', ?, 1, '2026-12-01T00:00:00.000Z', 'k')",
+            )
+            .bind(&id)
+            .bind(fields.to_string())
+            .execute(&pool)
+            .await
+            .unwrap();
+        }
+    }
+    let mut conn = pool.acquire().await.unwrap();
+    let all = translated_posts_on(&mut conn, Lang::En).await;
+    assert!(all.len() > 64, "more than one page: {}", all.len());
+    for limit in [0, 1, 3, 12, 64, 65, 500] {
+        let old: Vec<Post> = all.iter().take(limit).cloned().collect();
+        let new = translated_newest_on(&mut conn, Lang::En, limit).await;
+        assert_eq!(
+            serde_json::to_value(&new).unwrap(),
+            serde_json::to_value(&old).unwrap(),
+            "limit {limit}"
+        );
     }
 }

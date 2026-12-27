@@ -270,33 +270,89 @@ pub(crate) async fn translated_posts_where(
     let prefix = format!("/{}", lang.as_str());
     let mut out = vec![];
     for (id, data, own) in rows {
-        let Ok(mut v) = serde_json::from_str::<Value>(&data) else {
-            continue;
-        };
-        if v["published"] != true {
-            continue;
-        }
-        match own.as_deref() {
-            // Written in this language: shown as written.
-            Some(code) if code == lang.as_str() => {}
-            // Written in another second language: not this language's.
-            Some(_) => continue,
-            None => {
-                let Some(tr) = published(conn, "post", &id, lang).await else {
-                    continue;
-                };
-                let m = merge(&post_fields(&v), &tr);
-                apply_post(&mut v, &m);
-            }
-        }
-        if let Some(b) = v["body"].as_str() {
-            v["body"] = localize_markdown(&prefix, b).into();
-        }
-        if let Ok(p) = serde_json::from_value::<Post>(v) {
+        if let Some(p) = translated_row(conn, lang, &prefix, &id, &data, own.as_deref()).await {
             out.push(p);
         }
     }
     crate::public::sort_newest(&mut out);
+    out
+}
+
+/// One stored post as `lang` shows it: written in it, as written; a base
+/// post with a published translation, translated; `None` otherwise.
+async fn translated_row(
+    conn: &mut SqliteConnection,
+    lang: Lang,
+    prefix: &str,
+    id: &str,
+    data: &str,
+    own: Option<&str>,
+) -> Option<Post> {
+    let mut v = serde_json::from_str::<Value>(data).ok()?;
+    if v["published"] != true {
+        return None;
+    }
+    match own {
+        // Written in this language: shown as written.
+        Some(code) if code == lang.as_str() => {}
+        // Written in another second language: not this language's.
+        Some(_) => return None,
+        None => {
+            let tr = published(conn, "post", id, lang).await?;
+            let m = merge(&post_fields(&v), &tr);
+            apply_post(&mut v, &m);
+        }
+    }
+    if let Some(b) = v["body"].as_str() {
+        v["body"] = localize_markdown(prefix, b).into();
+    }
+    serde_json::from_value::<Post>(v).ok()
+}
+
+/// At most `limit` posts of [`translated_posts_on`], newest first, read in
+/// the list's order until there are enough (a translation keeps the date
+/// and the slug, so the order is known before translating).
+pub(crate) async fn translated_newest_on(
+    conn: &mut SqliteConnection,
+    lang: Lang,
+    limit: usize,
+) -> Vec<Post> {
+    const PAGE: i64 = 64;
+    let prefix = format!("/{}", lang.as_str());
+    let mut out = Vec::with_capacity(limit.min(16));
+    let mut offset: i64 = 0;
+    while out.len() < limit {
+        let rows: Vec<(String, String, Option<String>)> = sqlx::query_as(concat!(
+            "SELECT id, data, lang FROM (
+                 SELECT p.rowid AS n, p.id, p.data, r.lang,
+                        json_extract(p.data, '$.published_at') AS at,
+                        json_extract(p.data, '$.slug') AS slug
+                 FROM site_post p LEFT JOIN record_language r ON r.target_id = p.id
+                 WHERE json_extract(p.data, '$.published') = 1
+             )
+             ORDER BY ",
+            crate::public::newest_first!(),
+            ", n LIMIT ? OFFSET ?"
+        ))
+        .bind(PAGE)
+        .bind(offset)
+        .fetch_all(&mut *conn)
+        .await
+        .unwrap_or_default();
+        let read = rows.len() as i64;
+        offset += read;
+        for (id, data, own) in rows {
+            if out.len() == limit {
+                break;
+            }
+            if let Some(p) = translated_row(conn, lang, &prefix, &id, &data, own.as_deref()).await {
+                out.push(p);
+            }
+        }
+        if read < PAGE {
+            break;
+        }
+    }
     out
 }
 
