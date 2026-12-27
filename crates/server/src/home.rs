@@ -106,9 +106,9 @@ pub const SETTINGS_GROUPS: &[&str] = &["chrome", "languages", "layout", "site", 
 const OWNED_DIRS: &[&str] = &["definitions", "records", "settings", "translations"];
 const OWNED_FILES: &[&str] = &["modules.json", HEAD, MANIFEST];
 const HEAD: &str = "HEAD.json";
-const MANIFEST: &str = "MANIFEST.json";
+pub(crate) const MANIFEST: &str = "MANIFEST.json";
 /// Present while a first export is being written.
-const MARKER: &str = ".export-in-progress";
+pub(crate) const MARKER: &str = ".export-in-progress";
 
 /// Fields left out of an exported row: notes for the people who run the
 /// site, never shown on it.
@@ -156,7 +156,7 @@ fn file_bytes(v: Value) -> anyhow::Result<Vec<u8>> {
 /// letters, digits, `-` and `_` stay, a `.` stays unless it leads, every
 /// other byte becomes `%XX`. So no id can name `..`, a hidden file or a
 /// path, and two ids that differ only by case get two names on any disk.
-fn safe_name(raw: &str) -> String {
+pub(crate) fn safe_name(raw: &str) -> String {
     let mut out = String::with_capacity(raw.len());
     for (i, b) in raw.bytes().enumerate() {
         let keep = b.is_ascii_lowercase()
@@ -178,7 +178,7 @@ fn safe_name(raw: &str) -> String {
 
 /// The second lock on [`RECORD_TYPES`]: a type with a retention rule or
 /// intake fields holds personal data and is never exported, listed or not.
-fn exportable(def: &karb_core::entity::EntityDef) -> bool {
+pub(crate) fn exportable(def: &karb_core::entity::EntityDef) -> bool {
     def.retention_days.is_none() && def.intake_fields.is_empty()
 }
 
@@ -427,7 +427,7 @@ async fn records(
 
 /// Every file under the directories the export owns, and its owned root
 /// files, as `/`-separated paths relative to `dir`.
-fn owned_on_disk(dir: &Path) -> anyhow::Result<BTreeSet<String>> {
+pub(crate) fn owned_on_disk(dir: &Path) -> anyhow::Result<BTreeSet<String>> {
     fn walk(base: &Path, at: &Path, out: &mut BTreeSet<String>) -> anyhow::Result<()> {
         for entry in std::fs::read_dir(at)? {
             let entry = entry?;

@@ -1723,3 +1723,18 @@ remote that is not GitHub, add its host key to
   init` turned on.
 
 The repository is in `/var/lib/private/karb-home/<site>/repo`.
+
+### Building a site again from its repository
+
+Provision an empty site under the same name, clone the repository, then:
+
+```bash
+sudo karb-ctl home restore <site> <clone>
+```
+
+It refuses a site that has any record, setting or stored file, and a
+repository whose `cell.json` names another site. `karb pack apply` writes all
+of the definition or nothing. Accounts, drafts, people and business records
+and stored files are not in a repository: pictures the pages name come from a
+backup. `bash deploy/test-home-restore.sh` goes there and back with a built
+`karb` (`KARB_BIN`) and compares the two exports.
