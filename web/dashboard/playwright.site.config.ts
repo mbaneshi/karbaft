@@ -24,6 +24,16 @@ export const MEMBER_PORTS = { karbaft: 4321, law: 4322 } as const;
 /** A brand once more with the sample marker (sample.spec.ts): the brand's port + 40. */
 export const SAMPLE_PORT = 4341;
 
+/** Every site the suite needs: the helper script with its arguments, and the port it answers on. */
+const SITES = [
+	...ids.map((id) => ({ args: ['e2e-site/serve.mjs', id], port: (brands as Record<string, { port: number }>)[id].port })),
+	...Object.entries(MEMBER_PORTS).map(([id, port]) => ({ args: ['e2e-site/serve.mjs', id, 'member'], port })),
+	{ args: ['e2e-site/serve.mjs', 'karbaft', 'sample'], port: SAMPLE_PORT },
+	...Object.entries(PROOF_PORTS).map(([name, port]) => ({ args: ['e2e-site/serve-proof.mjs', name, String(port)], port })),
+	{ args: ['e2e-site/serve-proof.mjs', 'dental', String(BANDS_PORT)], port: BANDS_PORT },
+	{ args: ['e2e-site/serve-shop.mjs', String(SHOP_PORT)], port: SHOP_PORT }
+];
+
 /**
  * Two halves of about equal time, so that two machines can each take one:
  * `E2E_HALF=1` or `E2E_HALF=2`; unset runs everything. Balanced by measured
@@ -72,42 +82,7 @@ export default defineConfig({
 			? []
 			: [{ name: 'menu', testMatch: '**/header-stay.spec.ts', dependencies: ['chromium'], use: { ...devices['Desktop Chrome'] } }])
 	],
-	webServer: [
-		...ids.map((id) => ({
-			command: `node e2e-site/serve.mjs ${id}`,
-			url: `http://127.0.0.1:${(brands as Record<string, { port: number }>)[id].port}/`,
-			reuseExistingServer: false,
-			timeout: 60_000
-		})),
-		...Object.entries(MEMBER_PORTS).map(([id, port]) => ({
-			command: `node e2e-site/serve.mjs ${id} member`,
-			url: `http://127.0.0.1:${port}/`,
-			reuseExistingServer: false,
-			timeout: 60_000
-		})),
-		{
-			command: 'node e2e-site/serve.mjs karbaft sample',
-			url: `http://127.0.0.1:${SAMPLE_PORT}/`,
-			reuseExistingServer: false,
-			timeout: 60_000
-		},
-		...Object.entries(PROOF_PORTS).map(([name, port]) => ({
-			command: `node e2e-site/serve-proof.mjs ${name} ${port}`,
-			url: `http://127.0.0.1:${port}/`,
-			reuseExistingServer: false,
-			timeout: 60_000
-		})),
-		{
-			command: `node e2e-site/serve-proof.mjs dental ${BANDS_PORT}`,
-			url: `http://127.0.0.1:${BANDS_PORT}/`,
-			reuseExistingServer: false,
-			timeout: 60_000
-		},
-		{
-			command: `node e2e-site/serve-shop.mjs ${SHOP_PORT}`,
-			url: `http://127.0.0.1:${SHOP_PORT}/`,
-			reuseExistingServer: false,
-			timeout: 60_000
-		}
-	]
+	// The sites start side by side, at most one per worker (start-sites.mjs).
+	globalSetup: './e2e-site/start-sites.mjs',
+	metadata: { sites: SITES }
 });
