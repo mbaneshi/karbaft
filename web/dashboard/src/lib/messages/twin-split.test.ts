@@ -81,7 +81,7 @@ describe('English goes to another language only where that language is incomplet
 
 describe('English files that are incomplete carry their Persian words', () => {
 	it('names the source files English lacks texts in (from the recorded baseline)', () => {
-		const gaps = englishGaps(decodeURIComponent(new URL('../../../', import.meta.url).pathname)) as Set<string> | null;
+		const gaps = englishGaps(`${(import.meta as unknown as { dirname: string }).dirname}/../../..`) as Set<string> | null;
 		expect(gaps).not.toBeNull();
 		expect([...gaps!].every((f) => f.endsWith('.ts'))).toBe(true);
 		expect(gaps!.has('lib/messages/sales.ts')).toBe(true);
