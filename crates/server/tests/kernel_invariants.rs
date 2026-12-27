@@ -441,12 +441,49 @@ fn engine_folder(data_dir: &std::path::Path) {
     }
 }
 
+/// The database a fresh boot leaves, made once per process. Booting on a copy
+/// of it skips creating every module's tables again, which was most of the
+/// time of the checks below.
+async fn template_db() -> &'static std::path::Path {
+    static TEMPLATE: tokio::sync::OnceCell<tempfile::TempDir> = tokio::sync::OnceCell::const_new();
+    let dir = TEMPLATE
+        .get_or_init(|| async {
+            let dir = tempfile::tempdir().unwrap();
+            let site = tempfile::tempdir().unwrap();
+            engine_folder(site.path());
+            let mut modules: Vec<Box<dyn Module>> = vec![Box::new(SiteModule)];
+            modules.extend(karb_modules::all());
+            modules.push(Box::new(probe::Probe));
+            let state = build_state(
+                Config::minimal(site.path()),
+                modules,
+                Capabilities::default(),
+            )
+            .await
+            .unwrap();
+            sqlx::query("VACUUM INTO ?")
+                .bind(dir.path().join("karb.db").to_str().unwrap())
+                .execute(&state.pool)
+                .await
+                .unwrap();
+            state.pool.close().await;
+            dir
+        })
+        .await;
+    dir.path()
+}
+
 /// A fresh site with every module, recording providers, the owner's Bale
 /// chat linked (so lead writes enqueue a message) and the fault switches
 /// installed but off.
 async fn world() -> World {
     let dir = tempfile::tempdir().unwrap();
     engine_folder(dir.path());
+    std::fs::copy(
+        template_db().await.join("karb.db"),
+        dir.path().join("karb.db"),
+    )
+    .unwrap();
     let calls = Arc::new(Calls::default());
     let messenger = Arc::new(RecMessenger {
         calls: calls.clone(),
