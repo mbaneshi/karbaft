@@ -539,6 +539,50 @@ impl Command for AskDue {
 /// owner can retry it (H0-9); the retention sweep empties it afterwards.
 pub const RETRY_DAYS: i64 = 7;
 
+/// Rows [`forget_recipients`] empties in one write.
+const FORGET_PAGE: i64 = 200;
+
+/// Empties the recipient of finished messages older than [`RETRY_DAYS`]:
+/// sent ones counted from when they were sent, failed ones from when they
+/// were queued. Their text is already gone by then (the sweep empties a
+/// sent one's at once, a failed one's at the same age). The stored error is redacted in the same
+/// write, since redacting it when read needs the recipient. A page of rows
+/// per write, so the lock is short however many rows wait.
+pub(crate) async fn forget_recipients(
+    pool: &SqlitePool,
+    now: DateTime<Utc>,
+) -> anyhow::Result<u64> {
+    let cutoff = to_db(now - Duration::days(RETRY_DAYS));
+    let mut done = 0;
+    loop {
+        let mut tx = crate::db::begin_write_in(pool).await?;
+        let rows: Vec<(String, String, Option<String>)> = sqlx::query_as(
+            "SELECT id, recipient, last_error FROM outbox
+             WHERE recipient != ''
+               AND ((status = 'sent' AND COALESCE(sent_at, created_at) < ?1)
+                 OR (status = 'failed' AND created_at < ?1))
+             LIMIT ?2",
+        )
+        .bind(&cutoff)
+        .bind(FORGET_PAGE)
+        .fetch_all(&mut *tx)
+        .await?;
+        let n = rows.len();
+        for (id, recipient, error) in rows {
+            sqlx::query("UPDATE outbox SET recipient = '', last_error = ? WHERE id = ?")
+                .bind(error.map(|e| redact_error(&e, &recipient)))
+                .bind(&id)
+                .execute(&mut *tx)
+                .await?;
+        }
+        tx.commit().await?;
+        done += n as u64;
+        if (n as i64) < FORGET_PAGE {
+            return Ok(done);
+        }
+    }
+}
+
 /// How long a message that was sent and did not arrive stays listed.
 const UNDELIVERED_DAYS: i64 = 7;
 
@@ -551,7 +595,8 @@ const UNDELIVERED_DAYS: i64 = 7;
 pub struct Failure {
     pub id: String,
     pub channel: String,
-    /// The last three characters only, e.g. `…777`.
+    /// The last three characters only, e.g. `…777`; `—` once retention
+    /// emptied it.
     pub recipient: String,
     pub created_at: String,
     /// When the last attempt ended (the row's lease time), or when the
@@ -569,6 +614,10 @@ pub struct Failure {
 }
 
 fn mask(recipient: &str) -> String {
+    // Emptied by retention: nothing is left to show.
+    if recipient.is_empty() {
+        return "—".to_owned();
+    }
     let tail: String = {
         let chars: Vec<char> = recipient.chars().collect();
         chars[chars.len().saturating_sub(3)..].iter().collect()
@@ -793,7 +842,8 @@ mod tests {
         assert_eq!(mask("5551234777"), "…777");
         assert_eq!(mask("۱۲۳۴۵"), "…۳۴۵");
         assert_eq!(mask("777"), "…");
-        assert_eq!(mask(""), "…");
+        // Emptied by retention.
+        assert_eq!(mask(""), "—");
     }
 
     #[test]
