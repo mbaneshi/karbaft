@@ -494,6 +494,19 @@ fn the_page_builder_is_named_only_where_listed() {
 /// approximation: no macro is expanded. A string that continues over a line end
 /// with a backslash is one string: the first version read it as two and missed
 /// 16 edges. 37,534 on bundle 4 before the moves of this branch, 30,765 after.
+/// What is left is four knots that each mean something, not a tangle:
+/// 1. `entitlement`, `module`, `site`, `view`: a feature is sold by the price
+///    list, switched by the module registry, and shown by the page builder and
+///    the dashboard views; `module.rs` registers page-builder things (the ties
+///    above) and `SiteModule` is itself a module.
+/// 2. `document`, `entity`, `settings`: a document version is kept beside its
+///    owner's row and a revert writes through the owner's save path, so each
+///    owner calls document and document calls each owner.
+/// 3. `payment`, `plans`: a verified purchase is granted inside the transaction
+///    that marks the payment paid; one transaction does not cross a package.
+/// 4. `auth`, `bot_link`, `ctx`, `eventlog`: signing in, ending chat links and
+///    appending the event happen in one user transaction; `ctx` holds the actor.
+/// (for: F)
 const LINES_IN_A_CIRCLE: usize = 17_848;
 
 fn lines_in_a_circle() -> (usize, usize) {
