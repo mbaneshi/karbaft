@@ -92,10 +92,9 @@
     "crates/modules/work/src/rules.rs": 1
   },
   "L4": {
-    "crates/server/src/api/agent.rs": 1,
     "crates/server/src/api/commands.rs": 1,
-    "crates/server/src/api/keyed.rs": 7,
-    "crates/server/src/api/mcp.rs": 5,
+    "crates/server/src/api/keyed.rs": 1,
+    "crates/server/src/api/mcp.rs": 2,
     "crates/server/src/api/mod.rs": 7,
     "crates/server/src/api/offer_preview.rs": 1,
     "crates/server/src/api/onboarding.rs": 1,
@@ -109,7 +108,6 @@
     "crates/server/src/fleet/demos.rs": 2,
     "crates/server/src/lib.rs": 4,
     "crates/server/src/pack.rs": 1,
-    "crates/server/src/pack_demo.rs": 1,
     "crates/server/src/proactive.rs": 6,
     "crates/server/src/readiness.rs": 5,
     "crates/server/src/shop_facts.rs": 5,

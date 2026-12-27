@@ -13,7 +13,8 @@
 //!   (`"appointments_…"`, `"shop_shop_…"`, `"crm_crm_…"`) handed to SQL the server runs itself
 //! - L2  a module crate depending on another module crate (`Cargo.toml`)
 //! - L3  `sqlx::` in module source (`crates/modules/*/src`)
-//! - L4  a module id as a string literal in server source, outside test code
+//! - L4  a module id as a string literal in server source, outside test code;
+//!   a JSON key or an index that spells an id is not counted
 //! - L5  a write (`INSERT INTO`, `UPDATE x`, `DELETE FROM`) in server source,
 //!   outside the named bookkeeping files and outside test code
 //! - L6  `pool.begin()` in any crate's source outside test code: a deferred
@@ -213,12 +214,25 @@ fn l4() -> Found {
             if line.trim().starts_with("#[cfg(test)]") {
                 break;
             }
-            if quoted.iter().any(|q| line.contains(q.as_str())) {
+            if quoted.iter().any(|q| names_a_module(line, q)) {
                 add(&mut found, rel(&file), i + 1);
             }
         }
     }
     found
+}
+
+/// Whether `quoted` (an id in double quotes) stands in `line` as a module's
+/// name. A JSON key (`"content": …`) or an index (`x["licenses"]`) is a word
+/// that happens to spell an id, not the module: it is not counted.
+fn names_a_module(line: &str, quoted: &str) -> bool {
+    line.match_indices(quoted).any(|(at, _)| {
+        let after = line[at + quoted.len()..].trim_start();
+        let before = line[..at].trim_end();
+        let key = after.starts_with(':') && !after.starts_with("::");
+        let index = before.ends_with('[') && after.starts_with(']');
+        !key && !index
+    })
 }
 
 /// `UPDATE` followed by a lower-case table name, not part of a longer word.
