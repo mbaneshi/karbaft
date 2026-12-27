@@ -534,3 +534,179 @@ async fn retention_prunes_document_versions() {
     want.extend(21..=40);
     assert_eq!(left, want);
 }
+
+/// One outbox row as a test wants it.
+#[allow(clippy::too_many_arguments)]
+async fn outbox_row(
+    pool: &SqlitePool,
+    id: &str,
+    recipient: &str,
+    status: &str,
+    created: &str,
+    sent: Option<&str>,
+    delivery: Option<&str>,
+    error: Option<&str>,
+) {
+    sqlx::query(
+        "INSERT INTO outbox (id, channel, recipient, body, status, next_at, created_at, sent_at,
+                             delivery, last_error)
+         VALUES (?, 'sms', ?, 'متن', ?, ?, ?, ?, ?, ?)",
+    )
+    .bind(id)
+    .bind(recipient)
+    .bind(status)
+    .bind(created)
+    .bind(created)
+    .bind(sent)
+    .bind(delivery)
+    .bind(error)
+    .execute(pool)
+    .await
+    .unwrap();
+}
+
+async fn recipient_of(pool: &SqlitePool, id: &str) -> String {
+    sqlx::query_scalar("SELECT recipient FROM outbox WHERE id = ?")
+        .bind(id)
+        .fetch_one(pool)
+        .await
+        .unwrap()
+}
+
+/// A finished message keeps its recipient as long as the owner's list can
+/// show it, and then loses it with the text: a sent one counted from when it
+/// was sent, a failed one (also one whose delivery is unknown) from when it
+/// was queued. A pending one keeps both.
+#[tokio::test]
+async fn the_recipient_goes_with_the_text_after_the_retry_window() {
+    let t = setup().await;
+    let now = t0() + Duration::days(100);
+    let old = to_db(now - Duration::days(karb_core::outbox::RETRY_DAYS + 1));
+    let recent = to_db(now - Duration::days(karb_core::outbox::RETRY_DAYS - 1));
+    let rows: [(&str, &str, Option<&str>, Option<&str>); 7] = [
+        ("sent-old", "sent", Some(&old), Some("delivered")),
+        ("sent-recent", "sent", Some(&recent), None),
+        (
+            "undelivered-recent",
+            "sent",
+            Some(&recent),
+            Some("undelivered"),
+        ),
+        ("failed-old", "failed", None, None),
+        ("unknown-old", "failed", None, Some("unknown")),
+        ("pending-old", "pending", None, None),
+        ("failed-recent", "failed", None, None),
+    ];
+    for (id, status, sent, delivery) in rows {
+        let created = if id.ends_with("recent") {
+            &recent
+        } else {
+            &old
+        };
+        // A sent row queued long ago but sent recently counts from its send.
+        let created = if id == "sent-recent" { &old } else { created };
+        outbox_row(
+            &t.pool,
+            id,
+            "09121234567",
+            status,
+            created,
+            sent,
+            delivery,
+            None,
+        )
+        .await;
+    }
+    let report = retention::sweep(&t.pool, &t.defs, clock(now))
+        .await
+        .unwrap();
+    assert_eq!(report.outbox_recipients, 3);
+    for (id, kept) in [
+        ("sent-old", false),
+        ("sent-recent", true),
+        ("undelivered-recent", true),
+        ("failed-old", false),
+        ("unknown-old", false),
+        ("pending-old", true),
+        ("failed-recent", true),
+    ] {
+        let r = recipient_of(&t.pool, id).await;
+        assert_eq!(!r.is_empty(), kept, "{id}: {r:?}");
+    }
+    // The emptied rows lost their text too.
+    let bodies: i64 =
+        sqlx::query_scalar("SELECT COUNT(*) FROM outbox WHERE recipient = '' AND body != ''")
+            .fetch_one(&t.pool)
+            .await
+            .unwrap();
+    assert_eq!(bodies, 0);
+}
+
+/// The stored error is cleaned in the same write: the list redacts the
+/// recipient out of the error when it reads it, which it can no longer do
+/// once the recipient is gone. An id that is no phone number shows it.
+#[tokio::test]
+async fn the_stored_error_loses_the_recipient_before_the_recipient_goes() {
+    let t = setup().await;
+    let now = t0() + Duration::days(100);
+    let old = to_db(now - Duration::days(karb_core::outbox::RETRY_DAYS + 1));
+    outbox_row(
+        &t.pool,
+        "f1",
+        "chat-778899",
+        "failed",
+        &old,
+        None,
+        None,
+        Some("bale: chat chat-778899 not found; also 09121234567"),
+    )
+    .await;
+    retention::sweep(&t.pool, &t.defs, clock(now))
+        .await
+        .unwrap();
+    let stored: String = sqlx::query_scalar("SELECT last_error FROM outbox WHERE id = 'f1'")
+        .fetch_one(&t.pool)
+        .await
+        .unwrap();
+    assert!(!stored.contains("778899"), "{stored}");
+    assert!(!stored.contains("09121234567"), "{stored}");
+    let list = karb_core::outbox::failures(&t.pool, now, 10).await.unwrap();
+    assert_eq!(list[0].recipient, "—");
+    let shown = list[0].error.clone().unwrap_or_default();
+    assert!(!shown.contains("778899"), "{shown}");
+}
+
+/// Many old rows are emptied by one sweep, a page of rows per write.
+#[tokio::test]
+async fn one_sweep_empties_many_rows_in_pages() {
+    let t = setup().await;
+    let now = t0() + Duration::days(100);
+    let old = to_db(now - Duration::days(30));
+    for n in 0..450 {
+        outbox_row(
+            &t.pool,
+            &format!("s{n}"),
+            "09121234567",
+            "sent",
+            &old,
+            Some(&old),
+            Some("delivered"),
+            None,
+        )
+        .await;
+    }
+    let report = retention::sweep(&t.pool, &t.defs, clock(now))
+        .await
+        .unwrap();
+    assert_eq!(report.outbox_recipients, 450);
+    let left: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM outbox WHERE recipient != ''")
+        .fetch_one(&t.pool)
+        .await
+        .unwrap();
+    assert_eq!(left, 0);
+    // A second sweep finds nothing more.
+    let again = retention::sweep(&t.pool, &t.defs, clock(now))
+        .await
+        .unwrap();
+    assert_eq!(again.outbox_recipients, 0);
+}
