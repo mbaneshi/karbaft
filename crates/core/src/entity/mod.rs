@@ -4,7 +4,6 @@
 mod agent_read;
 pub mod commands;
 pub mod partial;
-pub mod port;
 
 pub use agent_read::MAX_FIND;
 pub use commands::crud_commands;
@@ -539,8 +538,6 @@ async fn check_unreferenced(
 pub struct EntityStore {
     pool: SqlitePool,
     bus: Bus,
-    /// Where records and their events are kept instead of SQLite, if set.
-    records: Option<Arc<dyn port::Records>>,
 }
 
 /// One past state of an entity, read from the event log.
@@ -591,20 +588,7 @@ fn like_escape(s: &str) -> String {
 impl EntityStore {
     /// `bus` receives `EntityChanged` after each committed write.
     pub fn new(pool: SqlitePool, bus: Bus) -> EntityStore {
-        EntityStore {
-            pool,
-            bus,
-            records: None,
-        }
-    }
-
-    /// A store whose records and events live in `records`; see [`port`].
-    pub fn with_records(pool: SqlitePool, bus: Bus, records: Arc<dyn port::Records>) -> EntityStore {
-        EntityStore {
-            pool,
-            bus,
-            records: Some(records),
-        }
+        EntityStore { pool, bus }
     }
 
     pub(crate) fn pool(&self) -> &SqlitePool {
@@ -770,9 +754,6 @@ impl EntityStore {
         limit: u32,
         order: ListOrder,
     ) -> anyhow::Result<Value> {
-        if let Some(r) = &self.records {
-            return port::list(r.as_ref(), def, q, after, limit, order).await;
-        }
         let limit = limit.clamp(1, 200);
         let pattern = q
             .map(search_key)
@@ -830,9 +811,6 @@ impl EntityStore {
     }
 
     pub async fn get(&self, def: &EntityDef, id: &str) -> anyhow::Result<Option<Value>> {
-        if let Some(r) = &self.records {
-            return port::get(r.as_ref(), def, id).await;
-        }
         let row: Option<(String, i64, String, String)> = sqlx::query_as(AssertSqlSafe(format!(
             "SELECT id, version, data, updated_at FROM {} WHERE id = ?",
             def.table
@@ -851,9 +829,6 @@ impl EntityStore {
         data: Value,
         op: &str,
     ) -> Result<(String, i64), CommandError> {
-        if let Some(r) = &self.records {
-            return port::create(self, r.as_ref(), ctx, def, data, op).await;
-        }
         let mut tx = self.begin().await?;
         let command = format!("{}.{op}", def.type_);
         // Dropping `tx` on error rolls back the row, the event and the hook's writes.
@@ -872,10 +847,6 @@ impl EntityStore {
         expected_version: i64,
         ops: Option<&Value>,
     ) -> Result<i64, CommandError> {
-        if let Some(r) = &self.records {
-            let r = r.as_ref();
-            return port::update(self, r, ctx, def, id, data, expected_version, ops).await;
-        }
         let mut tx = self.begin().await?;
         let command = format!("{}.update", def.type_);
         let version =
@@ -942,9 +913,6 @@ impl EntityStore {
         id: &str,
         expected_version: i64,
     ) -> Result<(), CommandError> {
-        if let Some(r) = &self.records {
-            return port::delete(self, r.as_ref(), ctx, def, id, expected_version).await;
-        }
         let mut tx = self.begin().await?;
         let command = format!("{}.delete", def.type_);
         delete_in(&mut tx, ctx, def, id, expected_version, &command).await?;

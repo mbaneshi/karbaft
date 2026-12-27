@@ -2,22 +2,21 @@
 //! host. A successful poll replaces the report (a site removed from a host
 //! disappears); a failed poll keeps the last good report and `last_ok_at`
 //! so the dashboard can show "last seen".
+//!
+//! EXPERIMENT (issue #719), not for `dev`: behind [`FleetStore`] the rows are
+//! JSON files, one per host, in `fleet_host_report/` beside the database
+//! file, and the module creates no table for them. `SqliteFleetStore` keeps
+//! its name and constructor so that callers and tests compile unchanged.
 
 use karb_core::sdk::{anyhow, async_trait, sqlx};
 use karb_fleet_proto::StatusReport;
-use sqlx::{Row, SqlitePool};
+use serde::{Deserialize, Serialize};
+use sqlx::SqlitePool;
+use std::path::PathBuf;
+use std::sync::Mutex;
 
-/// Module-owned DDL, idempotent, run by the engine at every boot.
-pub const SETUP: &str = "
-CREATE TABLE IF NOT EXISTS fleet_host_report (
-    host_id TEXT PRIMARY KEY,
-    received_at TEXT NOT NULL,
-    ok INTEGER NOT NULL,
-    error TEXT,
-    report_json TEXT,
-    last_ok_at TEXT
-);
-";
+/// The host report needs no DDL here.
+pub const SETUP: &str = "";
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct HostRow {
@@ -39,12 +38,88 @@ pub trait FleetStore: Send + Sync {
 }
 
 pub struct SqliteFleetStore {
+    /// For usage metering, which is not part of [`FleetStore`].
     pool: SqlitePool,
+    dir: PathBuf,
 }
+
+/// One host's file. `report_json` stays text, as the column was, so a report
+/// that no longer parses is read the same way.
+#[derive(Serialize, Deserialize)]
+struct Stored {
+    host_id: String,
+    received_at: String,
+    ok: bool,
+    error: Option<String>,
+    report_json: Option<String>,
+    last_ok_at: Option<String>,
+}
+
+/// A change is read then replaced, one writer at a time within the process.
+static WRITE: Mutex<()> = Mutex::new(());
 
 impl SqliteFleetStore {
     pub fn new(pool: SqlitePool) -> Self {
-        Self { pool }
+        let dir = pool
+            .connect_options()
+            .get_filename()
+            .with_file_name("fleet_host_report");
+        Self { pool, dir }
+    }
+
+    /// The host id in hex, so any id is a plain file name.
+    fn path(&self, host_id: &str) -> PathBuf {
+        let name: String = host_id.bytes().map(|b| format!("{b:02x}")).collect();
+        self.dir.join(format!("{name}.json"))
+    }
+
+    fn change(&self, host_id: &str, f: impl FnOnce(&mut Stored)) -> anyhow::Result<()> {
+        let _held = WRITE.lock().unwrap_or_else(|e| e.into_inner());
+        std::fs::create_dir_all(&self.dir)?;
+        let path = self.path(host_id);
+        let mut row = match std::fs::read(&path) {
+            Ok(bytes) => serde_json::from_slice(&bytes)?,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Stored {
+                host_id: host_id.to_owned(),
+                received_at: String::new(),
+                ok: false,
+                error: None,
+                report_json: None,
+                last_ok_at: None,
+            },
+            Err(e) => return Err(e.into()),
+        };
+        f(&mut row);
+        let next = path.with_extension("tmp");
+        std::fs::write(&next, serde_json::to_vec(&row)?)?;
+        std::fs::rename(&next, &path)?;
+        Ok(())
+    }
+}
+
+fn host_row(r: Stored) -> HostRow {
+    let mut error = r.error;
+    let report = match r.report_json {
+        None => None,
+        Some(s) => match serde_json::from_str::<StatusReport>(&s) {
+            Ok(v) => Some(v),
+            Err(e) => {
+                let note = format!("stored report unreadable: {e}");
+                error = Some(match error {
+                    Some(prev) => format!("{prev}; {note}"),
+                    None => note,
+                });
+                None
+            }
+        },
+    };
+    HostRow {
+        host_id: r.host_id,
+        received_at: r.received_at,
+        ok: r.ok,
+        error,
+        report,
+        last_ok_at: r.last_ok_at,
     }
 }
 
@@ -57,18 +132,13 @@ impl FleetStore for SqliteFleetStore {
         report: &StatusReport,
     ) -> anyhow::Result<()> {
         let json = serde_json::to_string(report)?;
-        sqlx::query(
-            "INSERT INTO fleet_host_report (host_id, received_at, ok, error, report_json, last_ok_at)
-             VALUES (?1, ?2, 1, NULL, ?3, ?2)
-             ON CONFLICT(host_id) DO UPDATE SET
-               received_at = excluded.received_at, ok = 1, error = NULL,
-               report_json = excluded.report_json, last_ok_at = excluded.last_ok_at",
-        )
-        .bind(host_id)
-        .bind(at)
-        .bind(json)
-        .execute(&self.pool)
-        .await?;
+        self.change(host_id, |row| {
+            row.received_at = at.to_owned();
+            row.ok = true;
+            row.error = None;
+            row.report_json = Some(json);
+            row.last_ok_at = Some(at.to_owned());
+        })?;
         // The report is stored either way: metering never silences a host.
         if let Err(e) = crate::usage::record(&self.pool, host_id, at, report).await {
             tracing::warn!(host = %host_id, error = %e, "fleet usage not counted");
@@ -77,54 +147,27 @@ impl FleetStore for SqliteFleetStore {
     }
 
     async fn record_err(&self, host_id: &str, at: &str, error: &str) -> anyhow::Result<()> {
-        sqlx::query(
-            "INSERT INTO fleet_host_report (host_id, received_at, ok, error)
-             VALUES (?1, ?2, 0, ?3)
-             ON CONFLICT(host_id) DO UPDATE SET
-               received_at = excluded.received_at, ok = 0, error = excluded.error",
-        )
-        .bind(host_id)
-        .bind(at)
-        .bind(error)
-        .execute(&self.pool)
-        .await?;
-        Ok(())
+        self.change(host_id, |row| {
+            row.received_at = at.to_owned();
+            row.ok = false;
+            row.error = Some(error.to_owned());
+        })
     }
 
     async fn latest(&self) -> anyhow::Result<Vec<HostRow>> {
-        let rows = sqlx::query(
-            "SELECT host_id, received_at, ok, error, report_json, last_ok_at
-             FROM fleet_host_report ORDER BY host_id",
-        )
-        .fetch_all(&self.pool)
-        .await?;
-        let mut out = Vec::with_capacity(rows.len());
-        for r in rows {
-            let mut error: Option<String> = r.try_get("error")?;
-            let raw: Option<String> = r.try_get("report_json")?;
-            let report = match raw {
-                None => None,
-                Some(s) => match serde_json::from_str::<StatusReport>(&s) {
-                    Ok(v) => Some(v),
-                    Err(e) => {
-                        let note = format!("stored report unreadable: {e}");
-                        error = Some(match error {
-                            Some(prev) => format!("{prev}; {note}"),
-                            None => note,
-                        });
-                        None
-                    }
-                },
-            };
-            out.push(HostRow {
-                host_id: r.try_get("host_id")?,
-                received_at: r.try_get("received_at")?,
-                ok: r.try_get::<i64, _>("ok")? != 0,
-                error,
-                report,
-                last_ok_at: r.try_get("last_ok_at")?,
-            });
+        let files = match std::fs::read_dir(&self.dir) {
+            Ok(files) => files,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
+            Err(e) => return Err(e.into()),
+        };
+        let mut out = Vec::new();
+        for file in files {
+            let path = file?.path();
+            if path.extension().is_some_and(|x| x == "json") {
+                out.push(host_row(serde_json::from_slice(&std::fs::read(path)?)?));
+            }
         }
+        out.sort_by(|a, b| a.host_id.cmp(&b.host_id));
         Ok(out)
     }
 }
