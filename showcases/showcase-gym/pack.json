@@ -549,7 +549,8 @@
             "type": "contact",
             "props": {
              "address": "{{address|خیابان نمونه، زیرزمین شمارهٔ ۲ (نشانی نمونه)}}",
-             "mobile": "{{mobile|0900-000-0000}}"
+             "mobile": "{{mobile|0900-000-0000}}",
+             "phone": "{{phone?}}"
             }
            },
            {

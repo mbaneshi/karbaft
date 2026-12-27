@@ -298,7 +298,8 @@
             "type": "contact",
             "props": {
              "address": "{{city|شهر نمونه}}، {{address|خیابان نمونه، نبش چهارسو، پلاک ۴ (نشانی نمونه)}}",
-             "mobile": "{{mobile|0900-000-0000}}"
+             "mobile": "{{mobile|0900-000-0000}}",
+             "phone": "{{phone?}}"
             }
            },
            {
