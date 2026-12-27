@@ -2191,7 +2191,6 @@ def count(table, sql):
     return db.execute(sql).fetchone()[0] if table in have else 0
 used = (count("users", "select count(*) from users where username <> \"owner\" or phone is not null")
         or count("sessions", "select count(*) from sessions")
-        or count("setup_link", "select count(*) from setup_link where redeemed_at is not null")
         or count("event_log", "select count(*) from event_log where entity_type=\"user\" and event=\"user.password_changed\""))
 sys.exit(3 if used else 0)
 ' "/var/lib/karb/$site/karb.db" || rc=$?
