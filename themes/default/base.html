@@ -48,6 +48,8 @@
 {%- endfor %}
 * { box-sizing: border-box; }
 body {
+  /* Header and footer text start where the page's own column starts (as the storefront theme already does), so on a wide window they line up with the content instead of running to the window's edges. */
+  --page-gutter: max(var(--space-inset-card), calc((100% - {{ theme.width.page }}) / 2 + var(--space-inset-card)));
   margin: 0;
   min-block-size: 100vh;
   min-block-size: 100dvh;
@@ -65,7 +67,7 @@ a { color: var(--color-text-brand); }
   outline-offset: 2px;
 }
 [data-band] { background: var(--color-surface-page); color: var(--color-text-default); }
-.site-nav { position: relative; display: flex; flex-wrap: wrap; gap: 0 var(--space-gap-stack); align-items: center; padding: 0 var(--space-inset-card) 3px; background: var(--color-surface-raised); box-shadow: 0 0.5rem 1.5rem -1rem var(--color-overlay-scrim); }
+.site-nav { position: relative; display: flex; flex-wrap: wrap; gap: 0 var(--space-gap-stack); align-items: center; padding: 0 var(--page-gutter) 3px; background: var(--color-surface-raised); box-shadow: 0 0.5rem 1.5rem -1rem var(--color-overlay-scrim); }
 /* The brand edge: a decorative accent line that drifts slowly; it stands still when motion is off (site setting or the OS). */
 .site-nav::after { content: ""; position: absolute; inset: auto 0 0; block-size: 3px; background: linear-gradient(90deg, var(--color-accent-default), var(--color-text-brand), var(--color-accent-edge), var(--color-accent-default)); background-size: 300% 100%; animation: site-edge calc(var(--motion-base) * 8) linear 1 forwards; pointer-events: none; }
 @keyframes site-edge { to { background-position: 300% 0; } }
@@ -174,7 +176,7 @@ form.lead .consent .field-error { grid-column: 1 / -1; }
 .receipt dl div { display: contents; }
 .receipt dt { color: var(--color-text-muted); }
 .receipt dd { margin: 0; }
-.site-footer { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--space-gap-stack); padding: var(--space-gap-stack) var(--space-inset-card); border-top: 1px solid var(--color-border-default); color: var(--color-text-muted); background: var(--color-surface-raised); }
+.site-footer { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--space-gap-stack); padding: var(--space-gap-stack) var(--page-gutter); border-top: 1px solid var(--color-border-default); color: var(--color-text-muted); background: var(--color-surface-raised); }
 .site-footer a { display: inline-flex; align-items: center; gap: var(--space-gap-inline); min-block-size: var(--size-touch); color: inherit; }
 .footer-links a, .site-footer .brand { text-decoration: none; }
 .site-footer a:hover { color: var(--color-text-brand); text-decoration: underline; }
