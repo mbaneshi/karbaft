@@ -41,4 +41,20 @@ The question: of the last 20 commits on `dev` that touch booking, could each hav
 - Tie 6 (words) appears once; `refactor/booking-own-words` removes it. Tie 7 (the block in the shared module and the theme) appears once.
 - 7 of the 20 cross the module by nature. No tie removal makes those faster to prove; they need the workspace run.
 
+## The 7 that cross the module by nature, by kind
+
+What each one would have to pass through a contract between modules, if modules were separate:
+
+| Kind | Commits | What crossed |
+|---|---|---|
+| A new field through every layer | 18 (05e17a78d) | whether a text reached the phone: a kernel migration and outbox state, the providers' reports, the module's booking row, the dashboard |
+| A kernel rule that every user obeys | 3 (22c9be81b), 13 (a75970952) | how a send fails ("no answer" is not "not sent"); how a write waits its turn (the write queue). Booking only uses them, and its tests prove them |
+| A rule shared by every public form | 14 (7ef66ca0e) | a send while the database is busy comes back filled, with a sentence and 503: the forms code, booking's page, its words and its theme block, and shop's form |
+| Money | 15 (789d60d19), 16 (2146ee9e2) | the site's currency beside every amount: in the kernel's generated reads and in the dashboard, for booking, crm and shop at once |
+| A site-wide setting | 17 (3cd6cafa0) | the site's own time zone instead of Tehran: a kernel setting read by booking, crm and charges, and by the dashboard |
+
+Language is not among the 7: the one language change (19, Portuguese) was booking's own text, held only by tie 1.
+
+So a contract between modules would have to carry at least: **site-wide settings** (currency, time zone, language), **the kernel's services and their states** (sending and its outcome, the write queue), and **shared page behaviour** (how a public form refuses, waits or fails). Together with tie 1 (a module's own public form flow), the last one is a question for F.
+
 **The one number:** with all eleven ties gone, **6 of the 20** booking changes (30 %) would have been made and proven inside the module, against 4 (20 %) today. The 7 tie-moving commits would not have existed. So of the 13 that change behaviour, 6 (46 %) would stay inside, against 4 (31 %) today.
