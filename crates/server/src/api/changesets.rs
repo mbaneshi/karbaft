@@ -10,6 +10,7 @@ use crate::{
 use axum::{
     Json, Router,
     extract::{Path, Query, State},
+    http::{HeaderValue, header},
     response::Response,
     routing::{get, post},
 };
@@ -163,5 +164,11 @@ async fn preview(
             .ok_or_else(Problem::changeset_not_found)?,
         None => return Err(Problem::changeset_not_found()),
     };
-    Ok(render_page(&state, &page, &FormState::default(), true, theme.as_ref()).await)
+    let mut res = render_page(&state, &page, &FormState::default(), true, theme.as_ref()).await;
+    // The live page takes what its form sends: a preview's form sends nothing.
+    res.headers_mut().insert(
+        header::CONTENT_SECURITY_POLICY,
+        HeaderValue::from_static("form-action 'none'"),
+    );
+    Ok(res)
 }
