@@ -1089,6 +1089,30 @@ Restore from a copy: download the document, then on the operator's machine
 `gpg --decrypt <file> | zstd -d > karb-<time>.db`, compare its sha256 with
 the caption, copy it to the host and run `karb-ctl restore` as below.
 
+### Alarms (`karb-watch`)
+
+`deploy/karb-watch`, run every minute, sends a line to the group above
+(`karb-offsite --alert`, the same `offsite.env`) when a site needs a person,
+and one more when it is over.
+
+| Line | Starts | Over |
+|---|---|---|
+| down or closed | program not active, `/healthz` not 200, or closed for over an hour: 3 checks in a row | 3 good checks |
+| keeps restarting | 3 restarts within 15 minutes | 15 minutes without one |
+| disk | 90% full | under 85% |
+| certificate | ends within 14 days (from `karb-care`) | renewed |
+| backup copy | the weekly check (`karb-care`) says damaged | a later check says sound |
+| home | `karb-home-commit@` or `-push@` failed | it runs, or the home is switched off |
+| messages to the owner | pending over an hour, or given up on in the last day | none waiting and, after one was given up on, a later one sent |
+
+Nothing is said about a suspended site, an upgrade holding the site closed or
+a site stopped while its backup runs. At most 10 lines a day
+(`DAILY_LIMIT` in `ctl.env`); the last one says how many more there are. A line
+holds a site's name and what to do first, never anything from a log or a
+message. `sudo karb-watch status` lists what is on now and whether the door can
+send; `karb-ctl status` says so too when it cannot. Installing:
+`docs/runbooks/site-alarms-install.md`.
+
 ### Restore
 
 ```sh

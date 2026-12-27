@@ -1396,7 +1396,11 @@ cmd_status() {
 			fi
 		fi
 	done
-	if ((json)); then printf '%s' "$objs" | jq -s .; fi
+	if ((json)); then
+		printf '%s' "$objs" | jq -s .
+	elif [[ -f $KARB_STATE/karb-watch/door ]]; then
+		echo "ALARMS: the alert door cannot send since $(cat "$KARB_STATE/karb-watch/door") (karb-watch status)"
+	fi
 }
 
 cmd_provision() {

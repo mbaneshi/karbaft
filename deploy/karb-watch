@@ -1,0 +1,339 @@
+#!/usr/bin/env bash
+# karb-watch: tells the operator when a site needs a person, through the alert
+# door of the off-site copy (`karb-offsite --alert`), and tells once more when
+# it is over. Run every minute by karb-watch.timer.
+#
+#   karb-watch          look at every listed site and say what changed
+#   karb-watch status   what is wrong now, and whether the door can send
+#
+# What it says: the program is stopped or does not answer /healthz (3 checks in
+# a row), keeps restarting, the disk is filling, a certificate ends within 14
+# days, the weekly check of a backup copy failed, the home cannot be saved, or
+# messages to the owner have waited over an hour.
+#
+# One line when a thing starts and one when it is over. At most DAILY_LIMIT
+# lines a day; the last one says how many more there are. A line holds a site's
+# name and what to do first: never a log line, a name, a phone or a message.
+#
+# A suspended site, an upgrade holding the site closed and a running backup are
+# planned: nothing is said about them.
+set -uo pipefail
+umask 077
+export LC_ALL=C
+
+KARB_ETC=${KARB_ETC:-/etc/karb}
+KARB_STATE=${KARB_STATE:-/var/lib/private}
+KARB_LIB=${KARB_LIB:-/usr/local/lib/karb}
+SYSTEMCTL=${SYSTEMCTL:-systemctl}
+CURL=${CURL:-curl}
+DF=${DF:-df}
+LOCKS=${LOCKS:-/proc/locks}
+KARB_PYTHON=${KARB_PYTHON:-python3}
+ALERT=${ALERT:-/usr/local/sbin/karb-offsite}
+REQUIRE_ROOT=${REQUIRE_ROOT:-1}
+if [[ -r $KARB_ETC/ctl.env ]]; then
+	# shellcheck source=/dev/null
+	. "$KARB_ETC/ctl.env"
+fi
+DAILY_LIMIT=${DAILY_LIMIT:-10}
+DOWN_AFTER=${DOWN_AFTER:-3}
+RESTARTS=${RESTARTS:-3}
+RESTART_WINDOW=${RESTART_WINDOW:-900}
+CLOSED_MAX=${CLOSED_MAX:-3600}
+DISK_FULL=${DISK_FULL:-90}
+DISK_OK=${DISK_OK:-85}
+CERT_DAYS=${CERT_DAYS:-14}
+WAIT_MAX=${WAIT_MAX:-3600}
+W=$KARB_STATE/karb-watch
+
+die() {
+	echo "karb-watch: $*" >&2
+	exit 1
+}
+log() { echo "karb-watch: $*" >&2; }
+now() { echo "${WATCH_NOW:-$(date +%s)}"; }
+sites() { awk '!/^[[:space:]]*(#|$)/ { print $1 }' "$KARB_ETC/instances"; }
+port_of() { awk -v s="$1" '!/^[[:space:]]*(#|$)/ && $1 == s { print $3 }' "$KARB_ETC/instances"; }
+read_or() { if [[ -f $1 ]]; then cat "$1"; else echo "$2"; fi; }
+
+status() {
+	local f
+	if [[ -f $W/door ]]; then echo "door: CANNOT SEND since $(cat "$W/door")"; else echo "door: ok"; fi
+	if [[ -f $W/checked ]]; then echo "last check: $(cat "$W/checked")"; else echo "last check: never"; fi
+	for f in "$W"/on/*; do
+		[[ -f $f ]] && echo "on: ${f##*/} since $(cat "$f")"
+	done
+	echo "not sent today (over the limit): $(read_or "$W/held" 0)"
+}
+
+# The changes of this run, one a line: key, on|off, text (tab between).
+events=()
+event() { events+=("$1"$'\t'"$2"$'\t'"$3"); }
+
+# condition <key> <1|0> <text when it starts> <text when it is over>
+# $W/on/<key> is what the operator has been told and not yet told is over.
+condition() {
+	local key=$1 is=$2
+	if [[ $is == 1 && ! -f $W/on/$key ]]; then event "$key" on "$3"; fi
+	if [[ $is == 0 && -f $W/on/$key ]]; then event "$key" off "$4"; fi
+}
+
+suspended() { ! "$SYSTEMCTL" is-enabled --quiet "karb@$1.service" >/dev/null 2>&1; }
+
+# Seconds the site has been closed (maintenance mode), or nothing.
+closed_for() {
+	local f=$KARB_STATE/karb/$1/maintenance
+	[[ -e $f || -L $f ]] || return 0
+	echo $(($(now) - $(stat -c %Y "$f")))
+}
+
+# Read from the kernel's list, never by taking the lock: an upgrade or a
+# recovery that does not wait must not find it busy because of this look.
+upgrading() {
+	local lock=$KARB_LIB/sites/$1.upgrade.lock
+	[[ -f $lock ]] && grep -Eq "FLOCK .*:$(stat -c %i "$lock") " "$LOCKS"
+}
+
+backing_up() {
+	local s
+	s=$("$SYSTEMCTL" is-active "karb-backup@$1.service" 2>/dev/null)
+	[[ $s == active || $s == activating ]]
+}
+
+check_down() {
+	local site=$1 unit code closed bad=0 fails oks
+	closed=$(closed_for "$site")
+	if upgrading "$site" || backing_up "$site" || { [[ -n $closed ]] && ((closed < CLOSED_MAX)); }; then
+		rm -f "$W/fail/$site" "$W/ok/$site"
+		return 0
+	fi
+	unit=$("$SYSTEMCTL" is-active "karb@$site.service" 2>/dev/null)
+	code=$("$CURL" -s -o /dev/null -m 5 -w '%{http_code}' "http://127.0.0.1:$(port_of "$site")/healthz" 2>/dev/null) || true
+	[[ $unit == active && $code == 200 && -z $closed ]] || bad=1
+	if ((bad)); then
+		rm -f "$W/ok/$site"
+		fails=$(($(read_or "$W/fail/$site" 0) + 1))
+		echo "$fails" >"$W/fail/$site"
+		((fails >= DOWN_AFTER)) || return 0
+		condition "$site.down" 1 "$site is DOWN or closed. First: sudo karb-ctl status $site, then journalctl -u karb@$site" ""
+	else
+		rm -f "$W/fail/$site"
+		oks=$(($(read_or "$W/ok/$site" 0) + 1))
+		echo "$oks" >"$W/ok/$site"
+		((oks >= DOWN_AFTER)) || return 0
+		condition "$site.down" 0 "" "$site answers again"
+	fi
+}
+
+check_restarts() {
+	local site=$1 n at f=$W/restarts/$1 first last
+	upgrading "$site" && return 0
+	n=$("$SYSTEMCTL" show -p NRestarts --value "karb@$site.service" 2>/dev/null)
+	[[ $n =~ ^[0-9]+$ ]] || return 0
+	at=$(now)
+	# A count that went down was reset by a person or a reboot.
+	last=$(tail -n 1 "$f" 2>/dev/null | cut -d' ' -f2)
+	if [[ -n $last ]] && ((n < last)); then rm -f "$f"; fi
+	echo "$at $n" >>"$f"
+	awk -v from=$((at - RESTART_WINDOW)) '$1 >= from' "$f" >"$f.new" && mv -f "$f.new" "$f"
+	first=$(head -n 1 "$f" | cut -d' ' -f2)
+	if ((n - first >= RESTARTS)); then
+		condition "$site.restarts" 1 "$site keeps restarting. First: journalctl -u karb@$site -n 50" ""
+	elif ((n == first)); then
+		condition "$site.restarts" 0 "" "$site has stopped restarting"
+	fi
+}
+
+check_disk() {
+	local used
+	used=$("$DF" -P "$KARB_STATE" 2>/dev/null | awk 'NR == 2 { sub(/%/, "", $5); print $5 }')
+	[[ $used =~ ^[0-9]+$ ]] || return 0
+	if ((used >= DISK_FULL)); then
+		condition host.disk 1 "the disk is ${used}% full. First: df -h, then du -sh /var/lib/private/karb*" ""
+	elif ((used < DISK_OK)); then
+		condition host.disk 0 "" "the disk has room again (${used}% full)"
+	fi
+}
+
+# cert and check are written by karb-care; with no file nothing is known.
+check_cert() {
+	local site=$1 end epoch
+	[[ -f $KARB_STATE/karb-care/$site/cert ]] || return 0
+	read -r end _ <"$KARB_STATE/karb-care/$site/cert"
+	epoch=$(date -u -d "$end" +%s 2>/dev/null) || return 0
+	if ((epoch - $(now) < CERT_DAYS * 86400)); then
+		condition "$site.cert" 1 "$site: its certificate ends ${end%%T*}. First: check the proxy's certificate log" ""
+	else
+		condition "$site.cert" 0 "" "$site: its certificate is renewed"
+	fi
+}
+
+check_integrity() {
+	local site=$1 at result
+	[[ -f $KARB_STATE/karb-care/$site/check ]] || return 0
+	read -r at result <"$KARB_STATE/karb-care/$site/check"
+	case $result in
+	failed) condition "$site.integrity" 1 "$site: the newest backup copy is DAMAGED (checked ${at%%T*}). First: keep the older copies, then sudo karb-ctl backup $site" "" ;;
+	ok) condition "$site.integrity" 0 "" "$site: the newest backup copy is sound" ;;
+	esac
+}
+
+check_home() {
+	local site=$1 kind state failed='' running=0
+	for kind in commit push; do
+		"$SYSTEMCTL" is-enabled --quiet "karb-home-$kind@$site.timer" >/dev/null 2>&1 || continue
+		state=$("$SYSTEMCTL" is-active "karb-home-$kind@$site.service" 2>/dev/null)
+		case $state in
+		failed) failed=$kind ;;
+		activating) running=1 ;;
+		esac
+	done
+	if [[ -n $failed ]]; then
+		condition "$site.home" 1 "$site: its home cannot be saved ($failed). First: journalctl -u karb-home-$failed@$site" ""
+	elif ((!running)); then
+		condition "$site.home" 0 "" "$site: its home is saved again, or switched off"
+	fi
+}
+
+# Prints "waiting lost recent" as 0 or 1 for the messages queued for the
+# owner's own Bale chat and number. It reads, and prints nothing else.
+owner_queue() {
+	"$KARB_PYTHON" -I -c 'import json, sqlite3, sys, unicodedata
+db = sqlite3.connect("file:" + sys.argv[1] + "?mode=ro", uri=True, timeout=5)
+now, wait = int(sys.argv[2]), int(sys.argv[3])
+row = db.execute("SELECT value FROM settings WHERE \"group\" = ?", ("notify",)).fetchone()
+notify = json.loads(row[0]) if row else {}
+def tail(s):
+    return "".join(str(unicodedata.digit(c)) for c in s or "" if c.isdigit())[-9:]
+chat, phone = notify.get("bale_chat_id") or "", tail(notify.get("sms_phone"))
+def mine(channel, to):
+    if channel == "bale":
+        return bool(chat) and to == chat
+    return channel == "sms" and bool(phone) and tail(to) == phone
+rows = db.execute("SELECT channel, recipient, status, CAST(strftime(\"%s\", created_at) AS INTEGER) FROM outbox "
+    "WHERE status IN (\"pending\", \"failed\") OR CAST(strftime(\"%s\", created_at) AS INTEGER) >= ?", (now - 172800,)).fetchall()
+rows = [r for r in rows if mine(r[0], r[1])]
+sent = {}
+for channel, to, at in db.execute("SELECT channel, recipient, MAX(CAST(strftime(\"%s\", created_at) AS INTEGER)) FROM outbox WHERE status = \"sent\" GROUP BY channel, recipient"):
+    if mine(channel, to):
+        sent[channel] = max(sent.get(channel, 0), at)
+waiting = any(s == "pending" and now - at > wait for _, _, s, at in rows)
+lost = [at for c, _, s, at in rows if s == "failed" and at > sent.get(c, 0)]
+print(int(waiting), int(bool(lost)), int(any(now - at < 86400 for at in lost)))' "$1" "$(now)" "$WAIT_MAX"
+}
+
+check_owner() {
+	local site=$1 db=$KARB_STATE/karb/$1/karb.db answer waiting lost recent
+	[[ -f $db ]] || return 0
+	[[ $("$SYSTEMCTL" is-active "karb@$site.service" 2>/dev/null) == active ]] || return 0
+	if ! answer=$(owner_queue "$db" 2>/dev/null); then
+		log "$site: the message queue could not be read"
+		return 0
+	fi
+	read -r waiting lost recent <<<"$answer"
+	# A message given up on keeps the alarm until a later one gets through.
+	if ((waiting || lost && recent)) || { ((lost)) && [[ -f $W/on/$site.owner ]]; }; then
+		condition "$site.owner" 1 "$site: messages to its owner are not getting through (over an hour). First: sudo karb-ctl exec $site -- status --config $KARB_ETC/$site.toml, then the provider's account" ""
+	else
+		condition "$site.owner" 0 "" "$site: nothing to its owner is waiting now"
+	fi
+}
+
+# 0 the line went out; 1 it did not and is tried again next run.
+send() {
+	local rc=0
+	"$ALERT" --alert "$1" >/dev/null || rc=$?
+	# 2: one of the groups has it. Saying it again would repeat it there.
+	if ((rc == 2)); then log "the alert reached only some of its groups"; fi
+	if ((rc == 0 || rc == 2)); then
+		rm -f "$W/door"
+		return 0
+	fi
+	[[ -f $W/door ]] || date -u +%Y-%m-%dT%H:%M:%SZ >"$W/door"
+	log "THE ALERT DOOR CANNOT SEND (exit $rc): $1"
+	return 1
+}
+
+# The operator now knows of the event $1.
+told() {
+	local key=${1%%$'\t'*} rest=${1#*$'\t'}
+	if [[ ${rest%%$'\t'*} == on ]]; then
+		date -u +%Y-%m-%dT%H:%M:%SZ >"$W/on/$key"
+	else
+		rm -f "$W/on/$key"
+	fi
+}
+
+say_events() {
+	local day today sent held n=${#events[@]} room i
+	today=$(date -u -d "@$(now)" +%Y-%m-%d)
+	day=$(read_or "$W/day" "$today")
+	sent=$(read_or "$W/sent" 0)
+	held=$(read_or "$W/held" 0)
+	if [[ $day != "$today" ]]; then
+		sent=0
+		if ((held)); then
+			# Until it goes out the day stays the old one, and it is tried again.
+			send "$held more changes were not sent on $day. First: sudo karb-watch status" || return 0
+			held=0 sent=1
+		fi
+	fi
+	echo "$today" >"$W/day"
+	room=$((DAILY_LIMIT - sent))
+	for ((i = 0; i < n; i++)); do
+		# The last line of the day speaks for all that are left.
+		if ((room <= 0)); then
+			told "${events[i]}"
+			held=$((held + 1))
+		elif ((room == 1 && n - i > 1)); then
+			local text=${events[i]##*$'\t'} rest=$((n - i - 1))
+			send "$text (and $rest more: sudo karb-watch status)" || break
+			sent=$((sent + 1)) room=0
+			told "${events[i]}"
+			while ((++i < n)); do told "${events[i]}"; done
+		else
+			send "${events[i]##*$'\t'}" || break
+			sent=$((sent + 1)) room=$((room - 1))
+			told "${events[i]}"
+		fi
+	done
+	echo "$sent" >"$W/sent"
+	echo "$held" >"$W/held"
+}
+
+case ${1:-} in
+'') ;;
+status)
+	status
+	exit 0
+	;;
+*) die "usage: karb-watch [status]" ;;
+esac
+if [[ $REQUIRE_ROOT == 1 && $(id -u) != 0 ]]; then die "run as root"; fi
+[[ -f $KARB_ETC/instances ]] || die "no inventory at $KARB_ETC/instances"
+mkdir -p "$W/on" "$W/fail" "$W/ok" "$W/restarts" || die "cannot write $W"
+check_disk
+listed=' host '
+for site in $(sites); do
+	[[ $site =~ ^[a-z0-9][a-z0-9-]*$ ]] || continue
+	listed+="$site "
+	if suspended "$site"; then
+		rm -f "$W/fail/$site" "$W/ok/$site" "$W/restarts/$site"
+		continue
+	fi
+	check_down "$site"
+	check_restarts "$site"
+	check_cert "$site"
+	check_integrity "$site"
+	check_home "$site"
+	check_owner "$site"
+done
+# A site no longer listed is forgotten.
+for f in "$W"/on/*; do
+	[[ -f $f ]] || continue
+	name=${f##*/}
+	[[ $listed == *" ${name%.*} "* ]] || rm -f "$f"
+done
+say_events
+date -u +%Y-%m-%dT%H:%M:%SZ >"$W/checked"
+exit 0

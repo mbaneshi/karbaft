@@ -1,0 +1,17 @@
+# One look at every site (karb-watch), run by karb-watch.timer. What it finds
+# goes to the group of the off-site copy (karb-offsite and
+# /etc/karb/offsite.env, deploy/README.md).
+[Unit]
+Description=karb watch: tell the operator what needs a person
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/karb-watch
+Nice=10
+MemoryMax=96M
+TimeoutStartSec=10m
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+ReadWritePaths=/var/lib/private
