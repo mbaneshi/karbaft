@@ -76,3 +76,58 @@ describe('the shared dashboard names no module', () => {
 		expect(Object.keys(NOT_THE_MODULE).filter((t) => !found.has(t))).toEqual([]);
 	});
 });
+
+/**
+ * The same for SCREEN PATHS (`'/wallet'`, `'/shop/orders'`): shared code links to a screen only
+ * where it must. The home of a narrower role takes its links from each module's own folder
+ * (`routes/<module>/home.ts`, found by a glob in lib/homePlaces.ts); what is left is listed here
+ * with its reason, so a new link written into shared code fails the test and a removed one must
+ * leave the list.
+ */
+const folders = [...new Set(Object.keys(import.meta.glob('../routes/*/*.{ts,svelte}')).map((k) => k.split('/')[2]))].filter(
+	(f) => !['e', 'dev-kit', 'guide', 'login', 'modules'].includes(f)
+);
+
+const PATH_TIES: Record<string, string> = {
+	'./unlockReturn.ts#wallet': 'a locked feature sends the owner to top up the wallet',
+	'./money.ts#wallet': 'the screens that show rial only (wallet, usage, plans, charges): should be a flag on each screen\'s menu entry',
+	'./money.ts#usage': 'the same list',
+	'./money.ts#plans': 'the same list',
+	'./money.ts#charges': 'the same list',
+	'./lessons/payment.ts#wallet': 'a lesson points at the screen it teaches',
+	'./lessons/howto.ts#appointments': 'a lesson points at the screens it teaches',
+	'./lessons/sms.ts#settings': 'a lesson points at the screen it teaches',
+	'./lessons/blocks.ts#settings': 'a lesson points at the screen it teaches',
+	'./lessons/website.ts#settings': 'a lesson points at the screen it teaches',
+	'./lessons/ai.ts#settings': 'a lesson points at the screen it teaches',
+	'../routes/SiteOverview.svelte#settings': 'the site status cards link to the screen that fixes each',
+	'../routes/SiteOverview.svelte#end-users': 'the site status cards link to the screen that fixes each',
+	'../routes/SiteOverview.svelte#account': 'the site status cards link to the screen that fixes each',
+	'../routes/SiteOverview.svelte#wallet': 'the site status cards link to the screen that fixes each',
+	'../routes/BriefCard.svelte#inbox': 'the brief card treats the inbox line apart'
+};
+
+function pathTies(): string[] {
+	const pattern = new RegExp(`['"\`]/(${folders.map((f) => f.replace(/[-]/g, '\\-')).join('|')})(?=[/'"\`?#]|\\$\\{)`, 'g');
+	const out: string[] = [];
+	for (const [file, text] of Object.entries(shared)) {
+		for (const line of text.split('\n')) {
+			if (/^\s*(\/\/|\*|\/\*)/.test(line)) continue;
+			for (const m of line.matchAll(pattern)) out.push(`${file}#${m[1]}`);
+		}
+	}
+	return [...new Set(out)].sort();
+}
+
+describe('the shared dashboard links to a screen only where it must', () => {
+	it('writes no screen path outside the list', () => {
+		const own = (t: string) => t.startsWith('../routes/') && t.split('#')[0].split('/')[2] === t.split('#')[1];
+		expect(pathTies().filter((t) => !(t in PATH_TIES) && !own(t))).toEqual([]);
+	});
+
+	it('lists only paths that are still there', () => {
+		const found = new Set(pathTies());
+		expect(Object.keys(PATH_TIES).filter((t) => !found.has(t))).toEqual([]);
+	});
+});
+
