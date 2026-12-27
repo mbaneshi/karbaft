@@ -464,7 +464,7 @@ class Order:
             if code != 200 or "{{" in body:
                 closed.append(f"{path} ({code})")
         verdict(not closed, f"all {len(slugs)} published pages open with nothing left unfilled" + (f"; wrong: {', '.join(closed)}" if closed else ""))
-        pictures = sorted(set(re.findall(r'(?:src|srcset)="(/media/[^" ,]+)', pages)))
+        pictures = sorted(set(re.findall(r'(?:src|srcset)="(/media/[^" ,?&]+)', pages)))
         missing = [m for m in pictures if self.get(m)[0] != 200]
         if missing:
             self.not_for_visitors.append(f"{len(missing)} of {len(pictures)} pictures on the pages are missing")
