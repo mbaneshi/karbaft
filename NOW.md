@@ -1,6 +1,6 @@
 # Now
 
-**Updated: 2026-12-27 06:06 Tehran** by session 5, the supervisor. State of the hour: `.claude/skills/takeover/supervisor brief`.
+**Updated: 2026-12-27 06:38 Tehran** by session 5, the supervisor. State of the hour: `.claude/skills/takeover/supervisor brief`.
 The role and its limits: `docs/operations/SUPERVISOR_MANDATE.md`. Until #1390 is merged, this file and the script are only on the
 branch `docs/supervisor-mandate`, and FD-64 to FD-69 only on `docs/founder-decisions-dec-26` (#1391).
 
@@ -157,6 +157,18 @@ About 45 more hold something new but conflict with `dev`; they are sorted after 
 34 were closed on 2026-12-27 at 01:58 by the cloud session `steward`; its register (#1393) quotes the founder's approval. Session 5 checked
 afterwards: every closed head is in `dev` and every branch is still there. Seven replaced ones (885, 894, 895, 900, 959, 976, 1301) followed at 02:46, and 16 issues. 82 pull requests were open at 03:20. #883 (toggle group on the sales page) stays open.
 Keep the branches: 854 stands on 848, 1068 on 1023, 1177 on 1034.
+
+## Carrier 2 so far (closes Wednesday 30 December 18:00)
+
+Finished and joined without a conflict in session 5's test tree; the full run is queued, nothing merged yet:
+- server's last 13 module table names moved into the modules: `727976d21` (session 3);
+- users column of `KERNEL.md`: `1158e72f3` (session 3);
+- event history checked in pages (#740): `472599a5b` (session 6), kernel change;
+- blog post pages and posts blocks read only what they show: `059491b0f` (session 6);
+- screen repairs: `local/place-screens` `66faff4f7` (session 2). The header and footer commit in it, `4a1be89d9`, has the founder's yes of 2026-12-27; no release and
+  no customer site with it.
+Two more branches of session 6 are built only and wait for the founder: `fix/sms-no-answer-not-resent`, `fix/lead-follow-up-row-goes-with-lead`.
+Layout head for carrier 1 is `425bf76ff` (one lint repair on `ee8819e8d`); server tests with it are running.
 
 ## The adviser's handoff on #1390 (comment of 2026-12-27 02:31 UTC): received, used as follows
 
