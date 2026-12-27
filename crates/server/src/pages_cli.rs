@@ -435,10 +435,13 @@ pub async fn unstyle(
 
 /// The saved pieces (compositions) whose bodies hold one of the named style
 /// keys, as `(type, keys found)`. `unstyle` does not change a saved piece (a
-/// piece is never edited once saved): it names them, so they can be replaced
-/// by a version without the keys, or their uses detached, before going back
-/// to an older program, which skips a piece it cannot read together with every
-/// linked use of it.
+/// piece is never edited once saved): it names them. Each version is a row and
+/// saving a new one keeps the old row, so the way back is: replace the piece
+/// (or detach its uses), remove the old version with `composition.remove`
+/// (it refuses while a page or piece still places it), and run `unstyle`
+/// again, after any detach, which copies the keys onto the page. An older
+/// program cannot read a piece that holds a key and hides it on every page that
+/// links it.
 pub async fn pieces_holding(
     state: &AppState,
     keys: &[String],

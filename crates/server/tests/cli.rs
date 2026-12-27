@@ -1776,6 +1776,15 @@ async fn unstyle_names_a_saved_piece_that_holds_the_key_and_is_not_a_clean_succe
             "dry {dry}"
         );
     }
+    // The message gives the whole way, not half of it.
+    let out = karb()
+        .args(["pages", "unstyle", "--key", "span", "--dry-run", "--config"])
+        .arg(&cfg)
+        .output()
+        .unwrap();
+    let err = String::from_utf8_lossy(&out.stderr);
+    assert!(err.contains("composition.remove"), "{err}");
+    assert!(err.contains("run this again"), "{err}");
     // The piece is not changed: the key is still in it.
     let (_app, state) = build_app(Config::load(&cfg).unwrap()).await.unwrap();
     let data: String = sqlx::query_scalar("SELECT data FROM site_composition")
@@ -1783,7 +1792,36 @@ async fn unstyle_names_a_saved_piece_that_holds_the_key_and_is_not_a_clean_succe
         .await
         .unwrap();
     assert!(data.contains(r#""span":"2""#), "{data}");
+    // After the way the message names: the old version removed, the command ends clean.
+    let mut actor = Actor::system();
+    actor.perms = vec!["page:write".into()];
+    let ctx = Ctx {
+        lang: None,
+        actor,
+        clock: Arc::new(SystemClock),
+        ids: Arc::new(UuidV7),
+        cause: None,
+    };
+    state
+        .commands
+        .run(
+            &ctx,
+            "composition.remove",
+            serde_json::json!({"type": "lib_wide_card", "version": 1}),
+        )
+        .await
+        .unwrap();
     state.pool.close().await;
+    let out = karb()
+        .args(["pages", "unstyle", "--key", "span", "--config"])
+        .arg(&cfg)
+        .output()
+        .unwrap();
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
 }
 
 /// The operator loads a sold module before the site has unlocked it.

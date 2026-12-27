@@ -1334,10 +1334,12 @@ async fn pages_flatten(
                 .map(|(piece, keys)| format!("{piece} ({})", keys.join(", ")))
                 .collect();
             anyhow::bail!(
-                "saved pieces still hold these keys: {}. A saved piece is not changed here; \
-                 it must be replaced by a version without them, or its uses detached, \
-                 first. Going back to an older program before that hides each of these pieces \
-                 and every page that links it.",
+                "saved pieces still hold these keys: {}. A saved piece is not changed here. \
+                 Replace it (a new version without the keys, its uses moved to it) or detach \
+                 its uses, then remove the old version (composition.remove, which refuses \
+                 while a page or piece still places it), then run this again; detaching copies \
+                 the keys onto the page, so run this after it. Going back to an older program \
+                 before that hides each of these pieces on every page that links it.",
                 names.join("; ")
             );
         }
