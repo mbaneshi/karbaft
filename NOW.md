@@ -1,6 +1,6 @@
 # Now
 
-**Updated: 2026-12-27 09:04 Tehran** by session 5, the supervisor. State of the hour: `.claude/skills/takeover/supervisor brief`.
+**Updated: 2026-12-27 10:17 Tehran** by session 5, the supervisor. State of the hour: `.claude/skills/takeover/supervisor brief`.
 The role and its limits: `docs/operations/SUPERVISOR_MANDATE.md`. The script and the mandate are in `dev` since #1390;
 FD-64 to FD-69 arrive with carrier 1 (#1391).
 
@@ -43,7 +43,7 @@ founder's approval.
 | Session | Role | Program piece, until 2027-01-03 |
 |---|---|---|
 | 1 | only merger, releases, karbaft.ir upgrades | the five texts, carrier 1, then session 4's CI change, then carrier 2 |
-| 2 | interface as data | screen repairs `a0bb6c7b5` with 151 new dashboard pictures, #1335 and #1336 finished, all in carrier 2; one repair open: the aligned header must give way to a long menu |
+| 2 | interface as data | done for carrier 2: screen repairs and the aligned header `55aa917ad`, #1335 and #1336 finished; free |
 | 3 | kernel and module boundaries | #1392 is in carrier 1; the server's last module table names are out (15 to 2) the content plan moved into its module, and the users column of `KERNEL.md` is written, all in carrier 2 |
 | 4 | tests, moved sites | shorter checks: `ci/trim-and-cad` `e6b98d5ab` is pushed, its pull request opens after carrier 1; minutes before and after |
 | 5 | supervisor; second test of kernel changes | assignments, second runs, the private defect list, server repairs to be asked |
@@ -159,21 +159,20 @@ In three rounds on 2026-12-27, by the cloud session `steward`, with the founder'
 
 ## Carrier 2 so far (closes Wednesday 30 December 18:00)
 
-Content complete; nothing merged yet. Joined in session 5's test tree without a conflict:
+Nothing merged yet. Joined in session 5's test tree without a conflict:
 - server's last module table names moved into the modules, the content plan too, and the counts that may only fall: `b63bbf741` (session 3), which
   contains `000ad4418`, the fleet usage repair `53c6b0426` (#608: usage lines were lost when several hosts reported at once), #740 and carrier 1;
 - event history checked in pages (#740): `fa24a19cd` (session 6), kernel change; read by session 7, run by session 5;
 - blog post pages and posts blocks read only what they show: `0e6f3dc11` (session 6);
 - users column of `KERNEL.md`: `1158e72f3` (session 3);
-- screen repairs with the header and footer commit `4a1be89d9` (the founder's yes of 2026-12-27; no release, no customer site): `a0bb6c7b5` (session 2), one repair of the header to come;
+- screen repairs with the header and footer commit `4a1be89d9` (the founder's yes of 2026-12-27; no release, no customer site): `55aa917ad` (session 2);
 - languages checked before anything is written (#1336) `ec7fa37e2`, a test that applies every sample site (#1335) `bf1c61c82`.
 
 Measured by session 5: one blog post among 2,000 of 40 KB 138 MB -> 64 MB, in a second language 138 MB -> 66 MB; list pages unchanged (138 to 214 MB,
 on the list for 3 January). (The slow kernel test, 512 s -> 75 s with the same faults found, belongs to session 4's CI change, not to carrier 2.)
-Full run on the joined tree `72247ea6a`, 08:10 to 08:50: 4,706 tests of the default build and every other CI group passed, 0 failed; format and four clippy
-builds clean; dashboard browser suite 1,038 of 1,038, twice. Site browser suite: one real fault, the aligned header breaks a menu of nine or more items into
-two rows; session 2 repairs it.
-Still to do: that repair, 28 new site pictures, the site suite twice; the text is written (session 5); then session 1 opens it after session 4's CI change.
+**Finished and tested, 10:17:** tree `ee71c618c`, every CI group (4,706 tests in the default build) and both browser suites (153 and 1,038) passed, 0 failed. On the way
+the site suite found one real fault, a long menu broken into two rows by the aligned header; repaired, with a test. The text is written
+(`2026-12-27-carrier-2-pr-text.md`). Session 1 opens it after carrier 1 and session 4's CI change; with that change joined the tree is `72bbd6e04`.
 Three small repairs of session 6 are local only and wait for the founder: `fix/sms-no-answer-not-resent`, `fix/outbox-rows-emptied-in-full`,
 `fix/lead-follow-up-row-goes-with-lead`.
 
