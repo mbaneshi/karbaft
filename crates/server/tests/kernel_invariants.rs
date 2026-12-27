@@ -133,6 +133,11 @@ const READS: &[&str] = &[
     "charges.expense.list",
     #[cfg(feature = "charges")]
     "charges.leases.ending",
+    // Conversations: the list and one thread, read-only.
+    #[cfg(feature = "channels")]
+    "channels.threads",
+    #[cfg(feature = "channels")]
+    "channels.thread",
     // Colleagues: the list writes nothing, and the server's place for ending
     // a switched-off user's turns does nothing until the engine offers it.
     "users.list",
@@ -617,6 +622,11 @@ fn sample(type_: &str, n: u32) -> Value {
         // On the second unit: the first already has the parents' lease.
         "charges_lease" => json!({"unit": "k1-free", "tenant": "k1-tenant",
             "from": "2026-02-01", "rent_rial": 1000 + n}),
+        // `k1-thread` is made by `channels_parents` (x-ref target).
+        "channels_thread" => json!({"channel": "sms", "address": format!("+98912000000{n}"),
+            "state": "open"}),
+        "channels_message" => json!({"thread_id": "k1-thread", "direction": "out",
+            "body": format!("پیام {n}"), "kind": "text", "origin": "human"}),
         "fleet_demo" => {
             let letter = char::from(b'a' + (n % 26) as u8);
             json!({"trade": format!("k-sample-{letter}"), "title": "نمونه",
@@ -845,6 +855,59 @@ async fn charges_owed(w: &World) {
     .await;
 }
 
+/// The rows the conversation samples point at, written directly (setup only):
+/// a CRM contact with a mobile and an SMS thread with it, one message unread.
+/// Nothing in a build without the module.
+async fn channels_parents(w: &World) {
+    if !cfg!(feature = "channels") {
+        return;
+    }
+    crm_parents(w).await;
+    insert_row(
+        w,
+        "crm_crm_contact",
+        "k1-phone",
+        r#"{"business":"k1-biz","name":"k1","phone":"09121234567"}"#,
+        "2026-12-10T00:00:00Z",
+    )
+    .await;
+    insert_row(
+        w,
+        "channels_channels_thread",
+        "k1-thread",
+        r#"{"channel":"sms","account":"","address":"+989121234567","contact_id":"k1-phone","state":"open","unread":1}"#,
+        "2026-12-10T00:00:00Z",
+    )
+    .await;
+}
+
+/// `channels_parents` on a site that may send an SMS now: outside quiet
+/// hours, with the opt-out line every SMS carries (setup).
+async fn channels_sendable(w: &World) {
+    outreach_parents(w).await;
+    run_owner(
+        w,
+        "crm.outreach.settings_set",
+        json!({"optout_line": "لغو۱۱"}),
+    )
+    .await;
+    channels_parents(w).await;
+}
+
+/// Threads and messages are written only by the module's own commands, which
+/// seal each write (channels `guard.rs`); an unsealed generic write is
+/// refused by the entity hook. The generic commands are still registered, so,
+/// as with `outreach_seal`, their K1 fixtures stand in for the module's
+/// commands: a seal written here (setup only) lets exactly one generic write
+/// of `type_` through.
+async fn channels_seal(w: &World, type_: &str) {
+    sqlx::query("INSERT INTO channels_seal (kind) VALUES (?)")
+        .bind(type_)
+        .execute(&w.state.pool)
+        .await
+        .unwrap();
+}
+
 /// `k1-biz` as a client with a Bale contact, outside quiet hours.
 async fn client(w: &World) {
     outreach_parents(w).await;
@@ -1062,6 +1125,10 @@ async fn create(w: &World, type_: &str) -> String {
     order_parents(w, type_).await;
     if type_ == "crm_outreach_settings" {
         outreach_seal(w).await;
+    }
+    if type_.starts_with("channels_") {
+        channels_parents(w).await;
+        channels_seal(w, type_).await;
     }
     let out = w
         .state
@@ -1351,6 +1418,26 @@ async fn prepare(w: &World, name: &str) -> Value {
             json!({"building": "k1-bld"})
         }
         "charges.leases.ending" => json!({}),
+        // Conversations: an SMS to a contact with a mobile, and a reply on
+        // their thread, each queued through the CRM; the views; reading the
+        // thread's one unread message.
+        "channels.send" => {
+            channels_sendable(w).await;
+            json!({"contact_id": "k1-phone", "channel": "sms", "body": "سلام",
+                   "purpose": "service"})
+        }
+        "channels.reply" => {
+            channels_sendable(w).await;
+            json!({"thread_id": "k1-thread", "body": "سلام"})
+        }
+        "channels.threads" => {
+            channels_parents(w).await;
+            json!({})
+        }
+        "channels.thread" | "channels.mark_read" => {
+            channels_parents(w).await;
+            json!({"thread_id": "k1-thread"})
+        }
         "charges.charge.add" => {
             charges_parents(w).await;
             json!({"lease": "k1-lease", "month": "1405-09", "amount_rial": 1000, "title": "k1",
@@ -2514,6 +2601,12 @@ async fn prepare(w: &World, name: &str) -> Value {
             if type_ == "crm_outreach_settings" {
                 outreach_seal(w).await;
             }
+            if type_.starts_with("channels_") {
+                channels_parents(w).await;
+                if matches!(verb, "create" | "update" | "delete" | "erase") {
+                    channels_seal(w, type_).await;
+                }
+            }
             input
         }
     }
@@ -2943,6 +3036,11 @@ const CAUSE_NOT_APPLICABLE: &[&str] = &[
     "charges.month.view",
     #[cfg(feature = "charges")]
     "charges.unit.account",
+    // The conversations module's two views: they write nothing (in READS).
+    #[cfg(feature = "channels")]
+    "channels.threads",
+    #[cfg(feature = "channels")]
+    "channels.thread",
     "crm.notice.clients",
     "crm.notice.preview",
     "crm.notice.result",
@@ -2958,6 +3056,14 @@ const CAUSE_NOT_APPLICABLE: &[&str] = &[
     "lead.read",
     #[cfg(feature = "leads")]
     "lead.find",
+    #[cfg(feature = "channels")]
+    "channels_thread.read",
+    #[cfg(feature = "channels")]
+    "channels_thread.find",
+    #[cfg(feature = "channels")]
+    "channels_message.read",
+    #[cfg(feature = "channels")]
+    "channels_message.find",
     #[cfg(feature = "shop")]
     "shop_product.read",
     #[cfg(feature = "shop")]

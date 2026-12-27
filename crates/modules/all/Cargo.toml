@@ -22,6 +22,7 @@ karb-module-licenses = { path = "../licenses", optional = true }
 karb-module-journeys = { path = "../journeys", optional = true }
 karb-module-cad = { path = "../cad", optional = true }
 karb-module-content = { path = "../content", optional = true }
+karb-module-channels = { path = "../channels", optional = true }
 karb-module-charges = { path = "../charges", optional = true }
 karb-module-redirects = { path = "../redirects", optional = true }
 karb-module-aliases = { path = "../aliases", optional = true }
@@ -55,6 +56,8 @@ seo = ["dep:karb-module-seo"]
 studio = ["dep:karb-module-studio"]
 # `charges` keeps rent and the shared charge of a building (#993). Not default.
 charges = ["dep:karb-module-charges"]
+# Conversations with customers over SMS and Bale. Not default.
+channels = ["dep:karb-module-channels"]
 # `mcp` holds the access keys of the MCP door for outside agents (#459). Not default.
 mcp = ["dep:karb-module-mcp"]
 # `cad` mounts a browser app for signed-in end users (ADR 0027). Not default.

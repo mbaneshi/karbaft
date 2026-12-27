@@ -3,11 +3,18 @@
 //!
 //! After a deliberate change, move the version and run with
 //! `UPDATE_API_CONTRACT=1` to write `api_contract.json` again.
+//!
+//! The file describes the build of CI's cad leg, the only one that runs this
+//! test: the default features with `mcp`, `charges`, `content` and `channels`
+//! on. A feature that offers keys more commands changes the file, so the test
+//! runs only with every feature that adds to it; a build without them is not
+//! compared against it.
 #![cfg(all(
     feature = "mcp",
     feature = "shop",
     feature = "appointments",
-    feature = "leads"
+    feature = "leads",
+    feature = "channels"
 ))]
 
 use karb_core::{

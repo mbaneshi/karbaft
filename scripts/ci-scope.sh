@@ -3,12 +3,13 @@
 #
 #   ci-scope.sh          reads the changed files, one per line, and EVENT and
 #                        HEAD_REF; prints set=full|light and why=
-#   ci-scope.sh summary  reads CODE, FULL, SCOPE, WHY, SETS; prints what was
-#                        left out, for the run's summary page
+#   ci-scope.sh summary  reads CODE, FULL, SCOPE, WHY, SETS, PROOF; prints what
+#                        was left out, for the run's summary page
 #
 # A single pull request gets the light set: lint, test, web and deploy. The full
-# set runs on a push to dev, on a release carrier (batch/*, release/*) and on a
-# change to CI itself. Whenever this cannot decide, the answer is full.
+# set runs on a push to dev, on a release carrier (batch/*, release/*), on a
+# change to CI itself and on a change to the browser suites, which the light set
+# leaves out and would otherwise first try on dev. Whenever this cannot decide, the answer is full.
 #
 # A release is tagged only from a commit of dev whose own run was green, and a
 # push to dev is always full, so nothing is released on the light set.
@@ -20,6 +21,9 @@ if [ "${1:-}" = summary ]; then
 		echo "No code checks: only documents changed."
 		exit 0
 	fi
+	for p in ${PROOF:-}; do
+		echo "Not run again: ${p%%:*} passed on exactly these files in run ${p##*:}."
+	done
 	if [ "${FULL:-}" = false ]; then
 		echo "**Draft: lint and web only.** The rest runs when the pull request is marked ready."
 		exit 0
@@ -54,6 +58,8 @@ while IFS= read -r f; do
 	n=$((n + 1))
 	case "$f" in
 	.github/* | scripts/ci* | scripts/test-ci*) full "it changes CI itself" ;;
+	web/dashboard/e2e/* | web/dashboard/e2e-site/* | web/dashboard/playwright*.config.ts | web/dashboard/scripts/e2e*-docker.sh)
+		full "it changes the browser tests" ;;
 	esac
 done
 [ "$n" -gt 0 ] || full "the changed files are unknown"

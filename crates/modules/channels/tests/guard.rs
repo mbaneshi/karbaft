@@ -1,0 +1,108 @@
+use karb_core::sdk::testkit::TestSite;
+use karb_module_channels::testing::{
+    ChannelsForTests, SEALED_WRITE, sealed_create, sealed_delete, sealed_update,
+};
+use karb_module_crm::Crm;
+use serde_json::{Value, json};
+
+async fn site() -> TestSite {
+    TestSite::new(vec![Box::new(Crm), Box::new(ChannelsForTests)]).await
+}
+
+fn thread() -> Value {
+    json!({"channel": "sms", "address": "+989121234567", "state": "open"})
+}
+
+fn message(thread_id: &str) -> Value {
+    json!({"thread_id": thread_id, "direction": "out", "body": "سلام",
+           "kind": "text", "origin": "human"})
+}
+
+async fn seeded(s: &TestSite) -> (String, String) {
+    let t = s
+        .run(SEALED_WRITE, sealed_create("channels_thread", thread()))
+        .await
+        .unwrap()["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let m = s
+        .run(SEALED_WRITE, sealed_create("channels_message", message(&t)))
+        .await
+        .unwrap()["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    (t, m)
+}
+
+#[tokio::test]
+async fn a_sealed_write_goes_through() {
+    let s = site().await;
+    let (t, m) = seeded(&s).await;
+    assert!(s.get("channels_thread", &t).await.is_some());
+    let mut data = thread();
+    data["state"] = json!("closed");
+    s.run(SEALED_WRITE, sealed_update("channels_thread", &t, 1, data))
+        .await
+        .unwrap();
+    assert_eq!(
+        s.get("channels_thread", &t).await.unwrap()["data"]["state"],
+        "closed"
+    );
+    s.run(SEALED_WRITE, sealed_delete("channels_message", &m, 1))
+        .await
+        .unwrap();
+    assert!(s.get("channels_message", &m).await.is_none());
+}
+
+#[tokio::test]
+async fn generic_create_of_a_message_is_refused() {
+    let s = site().await;
+    let (t, _) = seeded(&s).await;
+    let before = s.list("channels_message").await.len();
+    let err = s.create("channels_message", message(&t)).await.unwrap_err();
+    assert!(
+        format!("{err:?}").contains("written only by its own commands"),
+        "{err:?}"
+    );
+    assert_eq!(s.list("channels_message").await.len(), before);
+}
+
+#[tokio::test]
+async fn generic_update_of_a_thread_is_refused() {
+    let s = site().await;
+    let (t, _) = seeded(&s).await;
+    let mut data = thread();
+    data["state"] = json!("closed");
+    let err = s
+        .run(
+            "channels_thread.update",
+            json!({"id": t, "version": 1, "data": data}),
+        )
+        .await
+        .unwrap_err();
+    assert!(
+        format!("{err:?}").contains("written only by its own commands"),
+        "{err:?}"
+    );
+    assert_eq!(
+        s.get("channels_thread", &t).await.unwrap()["data"]["state"],
+        "open"
+    );
+}
+
+#[tokio::test]
+async fn generic_delete_of_a_message_is_refused() {
+    let s = site().await;
+    let (_, m) = seeded(&s).await;
+    let err = s
+        .run("channels_message.delete", json!({"id": m, "version": 1}))
+        .await
+        .unwrap_err();
+    assert!(
+        format!("{err:?}").contains("written only by its own commands"),
+        "{err:?}"
+    );
+    assert!(s.get("channels_message", &m).await.is_some());
+}
