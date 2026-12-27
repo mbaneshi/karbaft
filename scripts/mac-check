@@ -64,7 +64,7 @@ cargo_alive() {
 marked() {
 	docker exec "$cont" sh -c 'for e in /proc/[0-9]*/environ; do
 		p=${e#/proc/}; p=${p%/environ}
-		m=$(tr "\0" "\n" <"$e" 2>/dev/null | grep "^MAC_CHECK_RUN=") || continue
+		m=$(cat "$e" 2>/dev/null | tr "\0" "\n" | grep "^MAC_CHECK_RUN=") || continue
 		echo "$p $m"
 		[ -z "$1" ] || kill "-$1" "$p" 2>/dev/null
 	done; true' sh "${1:-}"
@@ -124,7 +124,7 @@ finish() {
 			# Only this run's mark: another run's processes are left alone.
 			docker exec "$cont" sh -c 'for e in /proc/[0-9]*/environ; do
 				p=${e#/proc/}; p=${p%/environ}
-				tr "\0" "\n" <"$e" 2>/dev/null | grep -qx "MAC_CHECK_RUN=$1" && kill "$p" 2>/dev/null
+				cat "$e" 2>/dev/null | tr "\0" "\n" | grep -qx "MAC_CHECK_RUN=$1" && kill "$p" 2>/dev/null
 			done; true' sh "$run_id"
 		fi
 	fi
