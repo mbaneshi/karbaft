@@ -233,7 +233,7 @@ async fn expired_hold_cannot_confirm_and_frees_the_slot() {
     let s = site().await;
     let c = clinic(&s, json!({})).await;
     let (id, code) = held(&s, &c).await;
-    let later = now() + chrono::Duration::minutes(11);
+    let later = now() + chrono::Duration::minutes(16);
     let e = confirm_at(&s, &id, &code, later).await.unwrap_err();
     assert_eq!(root_code(e), "hold.expired");
     assert_eq!(booking(&s, &id).await["status"], "expired");
@@ -321,7 +321,7 @@ async fn replay_of_a_lapsed_hold_reports_expired() {
     i["idempotency_key"] = json!("k-9");
     let a = hold(&s, i.clone()).await.unwrap();
     assert_eq!(a["status"], "held");
-    let later = now() + chrono::Duration::minutes(11);
+    let later = now() + chrono::Duration::minutes(16);
     let b = s
         .run_at(&visitor(), "appointment.hold", i, later)
         .await

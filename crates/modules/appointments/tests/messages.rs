@@ -371,13 +371,13 @@ async fn run_due_expires_stale_holds() {
         .await
         .unwrap();
     let id = held["booking"].as_str().unwrap();
-    // Not yet: the hold lasts 10 minutes.
+    // Not yet: the hold lasts 15 minutes.
     assert_eq!(
-        run_due(&s, now() + chrono::Duration::minutes(9)).await["expired"],
+        run_due(&s, now() + chrono::Duration::minutes(14)).await["expired"],
         0
     );
     assert_eq!(
-        run_due(&s, now() + chrono::Duration::minutes(10)).await["expired"],
+        run_due(&s, now() + chrono::Duration::minutes(15)).await["expired"],
         1
     );
     let b = s.get("booking", id).await.unwrap();

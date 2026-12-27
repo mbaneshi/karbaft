@@ -124,7 +124,7 @@ async fn hold_creates_held_booking_and_returns_code() {
     let code = out["code"].as_str().unwrap();
     assert_eq!(code.len(), 6);
     assert!(code.chars().all(|c| c.is_ascii_digit()));
-    assert_eq!(out["expires_at"], "2026-12-12T08:10:00.000Z");
+    assert_eq!(out["expires_at"], "2026-12-12T08:15:00.000Z");
     assert!(out["tracking_code"].is_null());
     let id = out["booking"].as_str().unwrap();
     let b = booking(&s, id).await;
@@ -136,7 +136,7 @@ async fn hold_creates_held_booking_and_returns_code() {
     assert_eq!(b["local_date"], "2026-12-16");
     assert_eq!(b["start_at"], "2026-12-16T06:30:00.000Z");
     assert_eq!(b["end_at"], "2026-12-16T07:00:00.000Z");
-    assert_eq!(b["hold_expires_at"], "2026-12-12T08:10:00.000Z");
+    assert_eq!(b["hold_expires_at"], "2026-12-12T08:15:00.000Z");
     let (hash, attempts): (String, i64) = sqlx::query_as(
         "SELECT code_hash, attempts FROM appointments_hold_code WHERE booking_id = ?",
     )

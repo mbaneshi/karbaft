@@ -25,7 +25,7 @@ fn engine_defaults_when_nothing_is_set() {
     assert_eq!(e.start_step_min, 30);
     assert_eq!(e.min_notice_min, 120);
     assert_eq!(e.horizon_days, 30);
-    assert_eq!(e.hold_min, 10);
+    assert_eq!(e.hold_min, 15);
     assert_eq!(e.closed_weekdays, vec![Weekday::Fri]);
     assert_eq!(e.cancel_window_hours, 24);
     assert_eq!(e.reminder_hour, 18);

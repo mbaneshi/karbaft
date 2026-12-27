@@ -289,7 +289,7 @@ pub fn resolve(
             .or(site.min_notice_min)
             .unwrap_or(120),
         horizon_days: service.horizon_days.or(site.horizon_days).unwrap_or(30),
-        hold_min: site.hold_min.unwrap_or(10),
+        hold_min: site.hold_min.unwrap_or(15),
         closed_weekdays: p
             .closed_weekdays
             .or_else(|| site.closed_weekdays.clone())

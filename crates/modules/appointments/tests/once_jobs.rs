@@ -186,7 +186,7 @@ async fn a_hold_expires_through_its_own_job() {
     let c = clinic(&s).await;
     let (id, _) = hold(&s, &c, now()).await;
     let key = format!("hold:{id}");
-    let expires = now() + chrono::Duration::minutes(10);
+    let expires = now() + chrono::Duration::minutes(15);
     assert_eq!(
         pending(&s, &key).await,
         Some(("appointment.hold.expire".to_owned(), db(expires)))

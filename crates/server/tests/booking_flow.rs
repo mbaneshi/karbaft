@@ -500,8 +500,8 @@ mod flow {
         let to = to.unwrap();
         let booking = to.rsplit('/').next().unwrap().to_owned();
         let back = format!("/book?s={}&amp;p={}&amp;d={WED}#bk", t.svc, t.p1);
-        // The hold lapses after 10 minutes.
-        advance(&mut t, 11);
+        // The hold lapses after 15 minutes.
+        advance(&mut t, 16);
         let (s, _, html) = get(&t, &to).await;
         assert_eq!(s, StatusCode::GONE);
         assert!(html.contains(&back), "{html}");

@@ -8,7 +8,7 @@
     "fri"
   ],
   "confirmation": "auto",
-  "hold_min": 10,
+  "hold_min": 15,
   "horizon_days": 30,
   "location_modes": [
     "in_person"
