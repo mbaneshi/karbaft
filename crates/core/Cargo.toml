@@ -43,5 +43,7 @@ testkit = ["dep:tempfile"]
 [dev-dependencies]
 karb-core = { path = ".", features = ["contract"] }
 karb-module-blocks = { path = "../modules/blocks" }
+karb-module-aliases = { path = "../modules/aliases" }
+karb-module-faq = { path = "../modules/faq" }
 tempfile = "3.27.0"
 icu_calendar = "2"
