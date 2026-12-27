@@ -84,6 +84,17 @@ for (const brand of ['karbaft', 'law'])
 			expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), 'no sideways scroll').toBeLessThanOrEqual(0);
 			expect((await new AxeBuilder({ page }).analyze()).violations.map((v) => v.id)).toEqual([]);
 
+			// A sample site puts its line above each button (`sample_site::closed_forms`).
+			await page.evaluate(() => {
+				for (const b of document.querySelectorAll('form.lead button'))
+					b.insertAdjacentHTML('beforebegin', '<p class="note muted sample-closed" style="grid-column:1/-1;margin:0">این سایت نمونه است؛ فرم‌ها بسته‌اند و چیزی ثبت نمی‌شود.</p>');
+			});
+			expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), 'the line fits').toBeLessThanOrEqual(0);
+			const said = page.locator('[id="bar"] .sample-closed');
+			const line = (await said.boundingBox())!;
+			expect(bottom(line), 'the line is above the button').toBeLessThan((await at('bar')).button.y);
+			await page.reload();
+
 			// Refused by the server, not stopped by the browser: nothing is filed.
 			if (brand !== 'karbaft' || width !== 1280) return;
 			const f = page.locator('[id="bar"] form');
