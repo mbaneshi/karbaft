@@ -44,8 +44,77 @@ export class Problem extends Error {
 	}
 }
 
-/** One API call: JSON in, JSON out, a `Problem` on any non-2xx. */
-export async function request<T>(method: string, path: string, body?: unknown, signal?: AbortSignal): Promise<T> {
+/**
+ * How many writes have been made (started or finished) since the page opened. A POST, PUT, PATCH or
+ * DELETE counts, unless its caller says it only reads (`read`: a command that is a question).
+ * An answer kept from before a write may be out of date; one kept from after the last write is not.
+ */
+let writes = 0;
+export const writeCount = () => writes;
+
+/** Answers kept until the next write, by name (`keepUntilWrite`). */
+const kept = new Map<string, { at: number; answer: Promise<unknown> }>();
+
+/**
+ * An answer that does not change unless something is written (the site's modules, its name, the
+ * schema of its settings): asked for ONCE and handed to every part that needs it, each with a copy
+ * of its own, until the next write. A write is any POST, PUT, PATCH or DELETE that is not marked as
+ * only a read, so a module switched on or off, a sign-in and a saved setting all make the next
+ * ask go to the server. A failed ask is not kept. Reads that CHANGE on their own (counts, lists
+ * that others edit) must not use this: they are asked each time.
+ */
+export async function keepUntilWrite<T>(name: string, load: () => Promise<T>): Promise<T> {
+	const held = kept.get(name);
+	if (held && held.at === writes) return structuredClone(await held.answer) as T;
+	const mine = { at: writes, answer: load() as Promise<unknown> };
+	kept.set(name, mine);
+	mine.answer.catch(() => {
+		if (kept.get(name) === mine) kept.delete(name);
+	});
+	return mine.answer as Promise<T>;
+}
+
+/** Drop a kept answer (a part that needs a fresh one on purpose, or a test). */
+export const forgetKept = (name: string) => void kept.delete(name);
+
+/** GETs under way, by address: a second ask for the same address rides on the first. */
+const underway = new Map<string, Promise<unknown>>();
+
+/** What a call may say about itself. */
+export interface CallOptions {
+	/** A POST that only reads (a command that answers a question): it is not a write. */
+	read?: boolean;
+}
+
+/**
+ * One API call: JSON in, JSON out, a `Problem` on any non-2xx. EVERY call of the dashboard goes
+ * through here, so this is where a question asked twice at once is asked once: while a GET for an
+ * address is under way (no abort signal on it), another GET for the same address gets that answer,
+ * as a copy of its own, and no second request leaves. A part that needs a fresh answer on purpose
+ * asks after the first has come back.
+ */
+export function request<T>(method: string, path: string, body?: unknown, signal?: AbortSignal, options?: CallOptions): Promise<T> {
+	const write = method !== 'GET' && !options?.read;
+	if (write) writes++;
+	if (method === 'GET' && body === undefined && !signal) {
+		const running = underway.get(path) as Promise<T> | undefined;
+		if (running) return running.then((v) => structuredClone(v));
+		const mine = send<T>(method, path, body, signal);
+		underway.set(path, mine);
+		const done = () => {
+			if (underway.get(path) === mine) underway.delete(path);
+		};
+		mine.then(done, done);
+		return mine;
+	}
+	const call = send<T>(method, path, body, signal);
+	if (!write) return call;
+	const after = () => void writes++;
+	call.then(after, after);
+	return call;
+}
+
+async function send<T>(method: string, path: string, body?: unknown, signal?: AbortSignal): Promise<T> {
 	const res = await fetch(path, {
 		method,
 		signal,

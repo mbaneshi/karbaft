@@ -1,11 +1,11 @@
 import { LOCALE, type Locale } from '$lib/i18n';
-import { request } from './core';
+import { keepUntilWrite, request } from './core';
 import type { Group, Revision } from '$lib/types';
 
 /** The program's name for the home page, in the languages that are not Persian. */
 const HOME_TITLE: Partial<Record<Locale, string>> = { en: 'Home page', pt: 'Página inicial' };
 
-export const schema = () => request<{ groups: Group[] }>('GET', '/v1/schema');
+export const schema = () => keepUntilWrite('schema', () => request<{ groups: Group[] }>('GET', '/v1/schema'));
 export const getSettings = (group: string) =>
 	request<{ value: Record<string, unknown>; version: number }>(
 		'GET',
