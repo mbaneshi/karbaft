@@ -148,11 +148,27 @@ def check_order(order, args):
         raise Refused(f"{binary} is not a program")
     if not (args.send and os.access(args.send, os.X_OK)):
         raise Refused("--send needs a program that delivers the setup link")
-    if order["country"] != "IR" and not (args.countries / order["country"] / "profile.toml").is_file():
-        raise Refused(f"no profile for the country '{order['country']}'")
+    currency = "IRR"
+    if order["country"] != "IR":
+        profile = args.countries / order["country"] / "profile.toml"
+        if not profile.is_file():
+            raise Refused(f"no profile for the country '{order['country']}'")
+        found = re.search(r'^currency\s*=\s*"([A-Z]{3})"', profile.read_text(encoding="utf-8"), re.M)
+        currency = found.group(1) if found else "IRR"
     with tempfile.TemporaryDirectory() as tmp:
         tmp = Path(tmp)
         pack = build_recipe(order, args.packs, tmp)
+        written = (pack.get("languages") or {}).get("base", "fa")
+        if written != order["language"]:
+            raise Refused(f"the trade '{order['trade']}' has its text in {written} only, not in {order['language']}")
+        if currency != "IRR":
+            probe = tmp / "money.toml"
+            probe.write_text(f'data_dir = "{tmp}/money"\nbind = "127.0.0.1:0"\nbase_url = "http://check.invalid/"\ncurrency = "{currency}"\n')
+            try:
+                run(binary, "migrate", "--config", probe)
+            except Failed:
+                raise Refused(f"the country {order['country']} counts in {currency} and this program cannot make such a site yet "
+                              "(a site's currency can never be changed, so it is not made in rial instead)")
         cfg = tmp / "c.toml"
         cfg.write_text(f'data_dir = "{tmp}/data"\nbind = "127.0.0.1:0"\nbase_url = "http://check.invalid/"\n')
         try:
