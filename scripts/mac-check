@@ -36,6 +36,11 @@
 # jobs), CARGO_TARGET_DIR, MIN_FREE_GB (15). MAC_CHECK_SWEEP=1 removes, before
 # each part, the test programs THIS run built earlier; never in the shared target.
 #
+# On Linux without a container (a cloud session, a clean checkout) the browser
+# suites run as ci.yml runs them: the Playwright image on this workspace, with the
+# program of the first build. Set CI's CARGO_PROFILE_* there too: with debug
+# symbols the test programs are about eleven times larger.
+#
 # Stopping the caller does not stop what runs in a container. Every process of a
 # run carries MAC_CHECK_RUN: a run that ends or is stopped ends them, a new run
 # refuses to start while any is alive, and --stop ends those of a killed run.
@@ -252,6 +257,19 @@ export -f pnpm_
 group web
 part web bash -c 'set -e; for s in "install --frozen-lockfile" tokens:check lint:styles check test build; do pnpm_ $s; done'
 
+linux=
+if [ -z "$cont" ] && [ "$(uname -s)" = Linux ]; then linux=1; fi
+# The browser suites as ci.yml runs them (linux only).
+ci_playwright() {
+	local version
+	version=$(node -p "require('./web/dashboard/node_modules/@playwright/test/package.json').version")
+	docker run --rm --ipc=host --user "$(id -u):$(id -g)" -e HOME=/tmp -e CI=1 -e KARB_BIN=/target/karb-linux \
+		-v "$target":/target:ro -v "$PWD:$PWD" -w "$PWD/web/dashboard" \
+		"mcr.microsoft.com/playwright:v${version}-noble" node_modules/.bin/playwright test "$@"
+}
+export target
+export -f ci_playwright
+
 run=(env "MAC_CHECK_RUN=$run_id")
 copy=
 if [ -n "$cont" ] && [ "$list" = 0 ]; then
@@ -274,6 +292,8 @@ group "first build"
 cargo_part binary cargo build -p karb-server --locked
 # The browser suite in container mode serves this program.
 if [ -n "$copy" ]; then box cp "$target/debug/karb" "$inside/karb-linux" || echo "no karb binary for the public browser suite"; fi
+# Linux, no container: kept aside, because later groups build other feature sets.
+if [ -n "$linux" ] && [ "$list" = 0 ]; then cp "$target/debug/karb" "$target/karb-linux" || echo "no karb binary for the public browser suite"; fi
 group "main tests"
 cargo_part tests-a-d scripts/ci-test --workspace --locked --test '[a-d]*'
 cargo_part tests-e-o scripts/ci-test --workspace --locked --test '[e-o]*'
@@ -305,6 +325,9 @@ site_suite() {
 			mkdir -p /work && cd /src && tar --exclude=./web/dashboard/build -cf - packs crates/server/tests/fixtures themes web/dashboard | tar -xf - -C /work
 			ln -s /nm /work/web/dashboard/node_modules && cd /work/web/dashboard &&
 			node node_modules/@playwright/test/cli.js test -c playwright.site.config.ts' >"$logs/browser-site.log" 2>&1
+		rc=$?
+	elif [ -n "$linux" ]; then
+		ci_playwright -c playwright.site.config.ts >"$logs/browser-site.log" 2>&1
 		rc=$?
 	else
 		pnpm -C web/dashboard e2e:site:docker >"$logs/browser-site.log" 2>&1
@@ -340,7 +363,11 @@ if [ "$dashboard" = 1 ]; then
 		until mkdir "$e2e" 2>/dev/null; do sleep 5; done
 		locks+=("$e2e")
 	fi
-	part browser-dashboard pnpm -C web/dashboard e2e:docker
+	if [ -n "$linux" ]; then
+		part browser-dashboard bash -c ci_playwright
+	else
+		part browser-dashboard pnpm -C web/dashboard e2e:docker
+	fi
 fi
 group ""
 
