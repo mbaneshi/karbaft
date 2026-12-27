@@ -70,3 +70,38 @@ async fn each_send_is_called_once_and_ends_as_the_answer_says() {
     assert_eq!(ends, ["sent", "refused", "unclear"]);
     assert_eq!(bale.sent.lock().unwrap().len(), 1);
 }
+
+#[tokio::test]
+async fn while_content_is_off_nothing_is_claimed_or_sent_and_the_send_waits() {
+    let dir = tempfile::tempdir().unwrap();
+    let bale = Arc::new(FakeMessenger::default());
+    let mut modules: Vec<Box<dyn Module>> = vec![Box::new(SiteModule)];
+    modules.extend(karb_modules::all());
+    let caps = Capabilities::default().with_messenger(bale.clone());
+    let (_, state) = build_app_with(
+        Config::minimal(dir.path()),
+        modules,
+        Capabilities::default(),
+    )
+    .await
+    .unwrap();
+    let post = json!({"slug": "a", "title": "a", "body": "متن", "published": true});
+    let post = run(&state, "post.create", json!({ "data": post })).await["id"].clone();
+    let channel = json!({"channel": "bale", "handle": "777", "voice": "", "enabled": true});
+    run(&state, "channel_profile.create", json!({ "data": channel })).await;
+    run(
+        &state,
+        "content.post.send",
+        json!({"post_id": post, "post_version": 1}),
+    )
+    .await;
+    let switch = |on: bool| json!({"module": "content", "enabled": on});
+    run(&state, "modules.set_enabled", switch(false)).await;
+    // The same answer as a site without content: nothing was there to send.
+    assert!(!deliver_once(&state, &caps).await.unwrap());
+    assert!(bale.sent.lock().unwrap().is_empty());
+    // Not claimed: once content is on again, the send is still waiting.
+    run(&state, "modules.set_enabled", switch(true)).await;
+    assert!(deliver_once(&state, &caps).await.unwrap());
+    assert_eq!(bale.sent.lock().unwrap().len(), 1);
+}
