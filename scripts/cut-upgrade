@@ -3,7 +3,7 @@
 
     scripts/cut-upgrade upgrade|rollback|full|work --old=KARB --new=KARB
         [--mode=power|script|program|all] [--out=FILE] [--at=N|TEXT:before|after] [--no-cut]
-        [--expect-nothing-lost]
+        [--expect-nothing-lost] [--watch=KARB_WATCH]
 
 The site, the stand-in host and the helpers are scripts/there-and-back's (loaded from it, not copied).
 A step is one command karb-ctl runs (mv, cp, ln, rm, sync, tar, chmod, mktemp, install, sha256sum,
@@ -291,6 +291,26 @@ def outcome(had, at_cut):
     return r
 
 
+def watched():
+    """--watch=karb-watch: what that alarm says about the site as the cut left it, now and an hour on."""
+    door, sent = top.parent / f"{top.name}-door", top.parent / f"{top.name}-said"
+    script(door, f'#!/bin/sh\necho "$2" >>{sent}\n')
+    env = dict(ENV, ALERT=str(door), PATH=os.environ["PATH"], CURL="curl")
+    out = {}
+    for name, later in (("after 3 minutes", 0), ("after an hour", 3601)):
+        sent.unlink(missing_ok=True)
+        shutil.rmtree(state / "karb-watch", True)
+        for k in range(3):
+            r = subprocess.run(["bash", ARGS["watch"]], env=dict(env, WATCH_NOW=str(int(time.time()) + later + 60 * k)),
+                               capture_output=True, text=True)
+            if r.returncode:
+                raise SystemExit(f"Error: karb-watch exit {r.returncode}: {r.stderr[-300:]}")
+        out[name] = sent.read_text().strip() if sent.exists() else None
+    sent.unlink(missing_ok=True)
+    door.unlink()
+    return out
+
+
 def told(log, rc):
     lines = [x for x in log.splitlines() if x.startswith(("karb-ctl:", "== "))]
     return f"exit {rc}: " + (lines[-1].replace(str(top), "<folder>")[:200] if lines else "nothing said")
@@ -362,9 +382,10 @@ def cuts(snap, args, had):
                 print(f"INFO {mode} {when} {n}: the run ended before this step (exit {rc})", flush=True)
                 continue
             at_cut = visit()
+            alarm = {"alarm": watched()} if ARGS.get("watch") else {}
             hit = int((top / "cut").read_text().split()[0])
             step = short((top / "steps.log").read_text().splitlines()[hit - 1])
-            report({"mode": mode, "n": n, "step": step, "when": when, **outcome(had, at_cut), "told": told(log, rc)})
+            report({"mode": mode, "n": n, "step": step, "when": when, **outcome(had, at_cut), "told": told(log, rc), **alarm})
 
 
 def upgraded_snapshot():
