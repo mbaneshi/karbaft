@@ -1,6 +1,6 @@
 # Now
 
-**Updated: 2026-12-27 05:51 Tehran** by session 5, the supervisor. State of the hour: `.claude/skills/takeover/supervisor brief`.
+**Updated: 2026-12-27 05:53 Tehran** by session 5, the supervisor. State of the hour: `.claude/skills/takeover/supervisor brief`.
 The role and its limits: `docs/operations/SUPERVISOR_MANDATE.md`. Until #1390 is merged, this file and the script are only on the
 branch `docs/supervisor-mandate`, and FD-64 to FD-69 only on `docs/founder-decisions-dec-26` (#1391).
 
@@ -81,6 +81,10 @@ three · session 4's CI change. `dev` green in between. All of it joins without 
 
 **Not to be merged along with other documents:** #814, #815 and #816 (three architecture documents that disagree). They are clean, but the
 decisions file records no approval for any of them. The founder decides, after 3 January.
+
+**Not to be taken over onto a fresh branch without the founder's word** (session 1's list, 2026-12-27): #828 (shared envelope, direction changed) ·
+#851 (FD-61 and FD-62) · #1003 (kernel batch), and with it #797, #933 and #956, which are inside it. #801 builds on the same setup link as #797:
+compare them first. #1013 marks its own kernel part as on hold.
 
 **For the Repository Steward's register:** #1177 (restore a site from its export) contains #892 (read a site export) and continues it; neither replaces
 the other, neither is in `dev`. `claude/home-pack-on-dev` is out of date, but holds tests worth keeping: not a candidate for deletion.
