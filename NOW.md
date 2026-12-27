@@ -1,6 +1,6 @@
 # Now
 
-**Updated: 2026-12-27 04:36 Tehran** by session 5, the supervisor. State of the hour: `.claude/skills/takeover/supervisor brief`.
+**Updated: 2026-12-27 04:44 Tehran** by session 5, the supervisor. State of the hour: `.claude/skills/takeover/supervisor brief`.
 The role and its limits: `docs/operations/SUPERVISOR_MANDATE.md`. Until #1390 is merged, this file and the script are only on the
 branch `docs/supervisor-mandate`, and FD-64 to FD-69 only on `docs/founder-decisions-dec-26` (#1391).
 
@@ -74,6 +74,9 @@ one run of `dev` covers them all (#1390 before #1384 would change the file trees
 `08fa93c31` and the preview repair `efdb9f1a1`), shop/CRM `0387056a7`, stop switch `1feae9656`, layout `6a0397cb4`. One full run instead of
 three · session 4's CI change. `dev` green in between. All of it joins without a conflict on `c15bbdac4` (tree
 `37f68c41c`); session 5 is running every test on that tree. Session 7 has reviewed all parts; its findings are repaired or on the list for later.
+
+**Not to be merged along with other documents:** #814, #815 and #816 (three architecture documents that disagree). They are clean, but the
+decisions file records no approval for any of them. The founder decides, after 3 January.
 
 **Trap in the shared build folder:** cargo gives our crates the same hash in every worktree, so a build can take stale parts from another one. If
 something is missing that exists in your source, touch the crates' `lib.rs` and `main.rs` and build again.
