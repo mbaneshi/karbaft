@@ -483,3 +483,173 @@ fn the_page_builder_is_named_only_where_listed() {
     }
     assert!(problems.is_empty(), "\n{}", problems.join("\n"));
 }
+
+/// The kernel's areas (a top-level file or folder of `crates/core/src`) need
+/// each other in circles: area A uses B, B uses C, C uses A. Lines in such a
+/// circle cannot be understood, tested or moved one area at a time. This reads
+/// the references in code (`crate::x`, `super::` from a top-level file, and
+/// the names `lib.rs` re-exports), leaves out comments and a `#[cfg(test)]`
+/// module at the end of a file, and adds up the lines of every area that lies
+/// in a circle. The number may only fall; when it does, lower it here. An
+/// approximation: no macro is expanded.
+const LINES_IN_A_CIRCLE: usize = 32_785;
+
+fn lines_in_a_circle() -> (usize, usize) {
+    use regex::Regex;
+    use std::collections::{BTreeMap, BTreeSet};
+    let root = repo_root().join("crates/core/src");
+    let test_tail = Regex::new(r"\n#\[cfg\(test\)\]\s*\n(?:pub )?mod \w+ \{").unwrap();
+    let comment = Regex::new(r"//[^\n]*").unwrap();
+    let string = Regex::new(r#""(?:\\.|[^"\\])*""#).unwrap();
+    let mut lines: BTreeMap<String, usize> = BTreeMap::new();
+    let mut files: Vec<(Vec<String>, String)> = Vec::new();
+    for file in core_sources() {
+        let rel = file
+            .strip_prefix(&root)
+            .unwrap()
+            .to_string_lossy()
+            .replace('\\', "/");
+        let parts: Vec<String> = rel.split('/').map(str::to_owned).collect();
+        let area = parts[0].trim_end_matches(".rs").to_owned();
+        let text = std::fs::read_to_string(&file).unwrap();
+        *lines.entry(area).or_default() += text.matches('\n').count();
+        files.push((parts, text));
+    }
+    let mut lib = String::new();
+    let mut refs: Vec<(String, String, String)> = Vec::new();
+    let names = |body: &str| -> Vec<String> {
+        let (mut depth, mut word, mut out) = (0i32, String::new(), Vec::new());
+        for ch in body.chars().chain([',']) {
+            depth += i32::from(ch == '{') - i32::from(ch == '}');
+            if ch == ',' && depth == 0 {
+                out.push(std::mem::take(&mut word));
+            } else {
+                word.push(ch);
+            }
+        }
+        let first = Regex::new(r"^\s*(\w+)").unwrap();
+        out.iter()
+            .filter_map(|x| first.captures(x).map(|c| c[1].to_owned()))
+            .collect()
+    };
+    for (parts, text) in &files {
+        let area = parts[0].trim_end_matches(".rs").to_owned();
+        let t = test_tail.split(text).next().unwrap().to_owned();
+        let t = comment.replace_all(&t, "").into_owned();
+        let t = string
+            .replace_all(&t, |m: &regex::Captures| {
+                format!("\"{}\"", "\n".repeat(m[0].matches('\n').count()))
+            })
+            .into_owned();
+        if area == "lib" {
+            lib = t;
+            continue;
+        }
+        let file = parts.join("/");
+        let up = if parts.len() == 1 || (parts.len() == 2 && parts[1] == "mod.rs") {
+            "super::"
+        } else if parts.len() == 2 {
+            "super::super::"
+        } else {
+            "\u{0}"
+        };
+        let re = Regex::new(&format!(r"(\bcrate::|{up})(?:(\w+)|\{{)")).unwrap();
+        for m in re.captures_iter(&t) {
+            let whole = m.get(0).unwrap();
+            if whole.as_str().starts_with("super") {
+                let before = t[..whole.start()].chars().next_back();
+                if before.is_some_and(|c| c.is_alphanumeric() || c == '_' || c == ':') {
+                    continue;
+                }
+            }
+            let at = format!("{file}:{}", t[..whole.start()].matches('\n').count() + 1);
+            if let Some(n) = m.get(2) {
+                refs.push((area.clone(), n.as_str().to_owned(), at));
+                continue;
+            }
+            let (mut i, mut d) = (whole.end(), 1i32);
+            let bytes = t.as_bytes();
+            while d != 0 && i < t.len() {
+                d += i32::from(bytes[i] == b'{') - i32::from(bytes[i] == b'}');
+                i += 1;
+            }
+            for n in names(&t[whole.end()..i - 1]) {
+                refs.push((area.clone(), n, at.clone()));
+            }
+        }
+    }
+    let export =
+        Regex::new(r"(?s)pub(?:\(crate\))? use (?:crate::|self::)?(\w+)::(\{.*?\}|[\w:]+)\s*;")
+            .unwrap();
+    let word = Regex::new(r"\w+").unwrap();
+    let mut reexported: BTreeMap<String, String> = BTreeMap::new();
+    for c in export.captures_iter(&lib) {
+        for n in word.find_iter(&c[2]) {
+            reexported
+                .entry(n.as_str().to_owned())
+                .or_insert_with(|| c[1].to_owned());
+        }
+    }
+    lines.remove("lib");
+    let mut edges: BTreeSet<(String, String)> = BTreeSet::new();
+    for (a, n, _) in refs {
+        let n = if lines.contains_key(&n) {
+            Some(n)
+        } else {
+            reexported.get(&n).cloned()
+        };
+        if let Some(n) = n
+            && lines.contains_key(&n)
+            && n != a
+            && n != "lib"
+            && lines.contains_key(&a)
+        {
+            edges.insert((a, n));
+        }
+    }
+    // An area is in a circle when it can reach another area that can reach it.
+    let reach = |from: &str, forward: bool| -> BTreeSet<String> {
+        let mut seen: BTreeSet<String> = BTreeSet::from([from.to_owned()]);
+        let mut stack = vec![from.to_owned()];
+        while let Some(x) = stack.pop() {
+            for (a, b) in &edges {
+                let (from_, to) = if forward { (a, b) } else { (b, a) };
+                if *from_ == x && seen.insert(to.clone()) {
+                    stack.push(to.clone());
+                }
+            }
+        }
+        seen
+    };
+    let mut left: BTreeSet<String> = lines.keys().cloned().collect();
+    let mut in_circle = 0;
+    while let Some(m) = left.iter().next().cloned() {
+        let circle: BTreeSet<String> = reach(&m, true)
+            .intersection(&reach(&m, false))
+            .cloned()
+            .collect();
+        for c in &circle {
+            left.remove(c);
+        }
+        if circle.len() > 1 {
+            in_circle += circle.iter().map(|c| lines[c]).sum::<usize>();
+        }
+    }
+    (in_circle, lines.values().sum())
+}
+
+#[test]
+fn the_kernel_circle_may_only_shrink() {
+    let (now, total) = lines_in_a_circle();
+    assert!(
+        now <= LINES_IN_A_CIRCLE,
+        "{now} of {total} kernel lines lie in a circle of areas that need each other, \
+         {LINES_IN_A_CIRCLE} listed: a new reference closed a circle. Move the type or \
+         function to the area that owns it instead of reaching back"
+    );
+    assert!(
+        now >= LINES_IN_A_CIRCLE,
+        "{now} of {total} kernel lines lie in a circle, {LINES_IN_A_CIRCLE} listed: lower \
+         LINES_IN_A_CIRCLE"
+    );
+}
