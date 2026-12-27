@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import Boolean from './Boolean.svelte';
 import Image from './Image.svelte';
 import Link from './Link.svelte';
+import { ASSETS } from '$lib/messages/assets';
 import { KIT } from '$lib/messages/kit';
 import { UI } from '$lib/messages/ui';
 
@@ -31,6 +32,41 @@ describe('Image', () => {
 		expect(screen.queryByRole('button', { name: 'doc.jpg' })).toBeNull();
 		await fireEvent.click(pick);
 		expect(screen.getByLabelText(UI.imageAddress)).toHaveValue('/media/logo');
+	});
+});
+
+describe('Image picker and the file library', () => {
+	const pictures = { items: [file('logo', 'site'), file('old', 'site')], next: null };
+	const open = async () => {
+		render(Image, { id: 'f-lib', label: 'تصویر', field: {}, value: '' });
+		await fireEvent.click(screen.getByRole('button', { name: UI.pickImage }));
+	};
+
+	it('shows someone with no right to the library what they see today', async () => {
+		vi.stubGlobal('fetch', vi.fn(async (url: string) =>
+			String(url).includes('/v1/commands/')
+				? new Response('{"code":"auth.forbidden"}', { status: 403, headers: { 'content-type': 'application/problem+json' } })
+				: json(pictures)
+		));
+		await open();
+		expect(await screen.findByRole('button', { name: 'logo.jpg' })).toBeInTheDocument();
+		expect(screen.getByRole('button', { name: 'old.jpg' })).toBeInTheDocument();
+		expect(document.querySelector('.pick img')).toHaveAttribute('src', '/media/logo?w=320');
+		expect(screen.queryByRole('alert')).toBeNull();
+		expect(screen.queryByText(UI.noImages)).toBeNull();
+	});
+
+	it('names a picture by its title and leaves an archived one out until asked', async () => {
+		vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
+			if (!String(url).includes('/v1/commands/assets.search')) return json(pictures);
+			const archived = JSON.parse(init!.body as string).filters.archived === true;
+			return json({ items: [archived ? { object_id: 'old', title: 'قدیمی', tags: '', archived: true } : { object_id: 'logo', title: 'نشان', tags: 'برند', archived: false }] });
+		}));
+		await open();
+		expect(await screen.findByRole('button', { name: 'نشان' })).toBeInTheDocument();
+		expect(screen.queryByRole('button', { name: 'قدیمی' })).toBeNull();
+		await fireEvent.click(screen.getByLabelText(ASSETS.showArchived));
+		expect(screen.getByRole('button', { name: 'قدیمی' })).toBeInTheDocument();
 	});
 });
 

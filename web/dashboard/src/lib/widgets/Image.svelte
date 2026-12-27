@@ -1,8 +1,12 @@
 <script lang="ts">
+	import { searchAssets, type Summary } from '$lib/api/assets';
 	import Button from '$lib/components/Button.svelte';
+	import Checkbox from '$lib/components/Checkbox.svelte';
+	import Select from '$lib/components/Select.svelte';
 	import Dialog from '$lib/components/Dialog.svelte';
 	import TextField from '$lib/components/TextField.svelte';
 	import { listFiles, uploadFile, type StoredFile } from '$lib/api/storage';
+	import { ASSETS } from '$lib/messages/assets';
 	import { UI } from '$lib/messages/ui';
 	import type { FieldSchema } from '$lib/types';
 
@@ -25,6 +29,29 @@
 	let failure = $state('');
 	let busy = $state(false);
 	let input: HTMLInputElement | undefined = $state();
+
+	// What the library says of each picture. Someone without the right to it,
+	// or a site without the module, picks by picture and file name as before.
+	let said = $state<Record<string, Summary>>({});
+	let tag = $state('');
+	let archived = $state(false);
+
+	const tagsOf = (s?: Summary) => (s?.tags ?? '').split(/[,،]/).map((t) => t.trim()).filter(Boolean);
+	const tags = $derived([...new Set((items ?? []).flatMap((f) => tagsOf(said[f.id])))].sort());
+	const hasArchived = $derived((items ?? []).some((f) => said[f.id]?.archived));
+	const shown = $derived(
+		(items ?? []).filter((f) => (archived || !said[f.id]?.archived) && (!tag || tagsOf(said[f.id]).includes(tag)))
+	);
+	const name = (f: StoredFile) => said[f.id]?.title || said[f.id]?.alt || f.filename;
+
+	async function describe() {
+		try {
+			const [live, old] = await Promise.all([searchAssets('', {}, 200), searchAssets('', { archived: true }, 200)]);
+			said = Object.fromEntries([...live, ...old].map((s) => [s.object_id, s]));
+		} catch {
+			said = {};
+		}
+	}
 
 	const src = (f: StoredFile) => `/media/${encodeURIComponent(f.id)}`;
 	/** Previewed only when it is on this site: the dashboard loads nothing from elsewhere. */
@@ -63,6 +90,7 @@
 	function show() {
 		open = true;
 		void load();
+		void describe();
 	}
 	function pick(f: StoredFile) {
 		value = src(f);
@@ -107,12 +135,20 @@
 	{:else if items.length === 0}
 		<p class="muted">{UI.noImages}</p>
 	{:else}
+		{#if tags.length || hasArchived}
+			<div class="filters">
+				{#if tags.length}
+					<Select id="{id}-tag" label={ASSETS.tagFilter} options={[{ value: '', label: ASSETS.any }, ...tags.map((t) => ({ value: t, label: t }))]} bind:value={tag} />
+				{/if}
+				{#if hasArchived}<Checkbox id="{id}-archived" label={ASSETS.showArchived} bind:checked={archived} />{/if}
+			</div>
+		{/if}
 		<ul class="grid">
-			{#each items as f (f.id)}
+			{#each shown as f (f.id)}
 				<li>
-					<button type="button" class="pick" aria-label={f.filename} aria-pressed={value === src(f)} onclick={() => pick(f)}>
+					<button type="button" class="pick" aria-label={name(f)} aria-pressed={value === src(f)} onclick={() => pick(f)}>
 						<img src="{src(f)}?w=320" alt="" loading="lazy" />
-						<span class="name"><bdi>{f.filename}</bdi></span>
+						<span class="name"><bdi>{name(f)}</bdi></span>
 					</button>
 				</li>
 			{/each}
@@ -143,6 +179,13 @@
 		object-fit: cover;
 		border-radius: var(--radius-control);
 		border: 1px solid var(--color-border-default);
+	}
+	.filters {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: end;
+		gap: var(--space-gap-inline);
+		margin-block-end: var(--space-gap-inline);
 	}
 	.upload {
 		margin-block-end: var(--space-gap-inline);

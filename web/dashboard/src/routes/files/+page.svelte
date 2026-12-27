@@ -78,7 +78,7 @@
 	// The library: what is said about each file, by its storage id. It stays
 	// off, and the screen is as it was, for someone without the right or on a
 	// site where the module is off.
-	let library = $state(may(PERM_ASSETS_WRITE));
+	let library = $state(false);
 	let assets = $state<Record<string, AssetRow>>({});
 	let query = $state('');
 	let filters = $state<Filters>({});
@@ -145,10 +145,11 @@
 	const cards = $derived(shown.map(card));
 
 	async function describeRows(files: StoredFile[]) {
-		if (!library) return;
+		if (!may(PERM_ASSETS_WRITE)) return;
 		try {
 			const rows = await ensureAssets(files.map((f) => ({ object_id: f.id, filename: f.filename, content_type: f.content_type })));
 			for (const r of rows) assets[r.object_id] = r;
+			if (rows.length) library = true;
 		} catch {
 			library = false;
 		}
