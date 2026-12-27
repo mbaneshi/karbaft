@@ -947,6 +947,7 @@ fn render_node<'a>(
             }),
             "drawing" => uses.push(StyleUse::Primitive { type_: "drawing" }),
             "steps" => uses.push(StyleUse::Primitive { type_: "steps" }),
+            "badge" => uses.push(StyleUse::Primitive { type_: "badge" }),
             _ => {}
         }
         html
@@ -996,6 +997,17 @@ fn rails(steps: &[crate::style::LayoutStep]) -> Vec<(&'static str, bool)> {
     out
 }
 
+/// The data attributes of a block's layout keys: a container's own, and a
+/// leaf's `surface`.
+fn layout_attrs(b: &Block) -> (Vec<crate::style::LayoutStep>, Vec<[String; 2]>) {
+    let steps = crate::style::layout_steps(&b.style.unwrap_or_default());
+    let attrs = steps
+        .iter()
+        .map(|(key, screen, step)| [crate::style::layout_attr(key, screen), (*step).to_owned()])
+        .collect();
+    (steps, attrs)
+}
+
 /// A container whose children render: its template, and its style uses.
 fn render_container<'a>(
     state: &AppState,
@@ -1024,11 +1036,7 @@ fn render_container<'a>(
         return None;
     }
     let variant = def.variant(b.variant.as_deref()).or(def.variant(None))?;
-    let steps = crate::style::layout_steps(&b.style.unwrap_or_default());
-    let mut attrs: Vec<[String; 2]> = steps
-        .iter()
-        .map(|(key, screen, step)| [crate::style::layout_attr(key, screen), (*step).to_owned()])
-        .collect();
+    let (steps, mut attrs) = layout_attrs(b);
     // What a stage's template needs from its frames: their chip, sentence and tone.
     let frames: Vec<Value> = if stage {
         b.children
@@ -1184,8 +1192,9 @@ fn render_block(
     let data_value = data
         .map(|v| Value::from(Serde(v)))
         .unwrap_or(Value::UNDEFINED);
+    let (_, attrs) = layout_attrs(block);
     let own = context! {
-        block => context! { id => &block.id, type => &block.type_, variant => variant.id, props => Value::from(Serde(&block.props)), data => data_value },
+        block => context! { id => &block.id, type => &block.type_, variant => variant.id, props => Value::from(Serde(&block.props)), data => data_value, attrs => Value::from(Serde(&attrs)) },
         page => context! { slug => &page.slug, title => &page.title },
         // The wording function `t()` reads the language from `site`.
         site => site.clone(),

@@ -1,0 +1,3 @@
+# A badge (core-change, #670 package 2): a leaf may take `surface`, and the
+# assistant is told of the badge. 40,664 lines before, 40,677 after.
+13

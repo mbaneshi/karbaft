@@ -81,6 +81,8 @@ A heading, a paragraph and a button may take size (sm, md, lg, xl, 2xl, display)
 level says what it is, its size how large it is drawn. A section and a box may take a surface \
 from the site's palette (tone-1 to tone-6, blend-1 to blend-3) beside light, muted, brand and \
 inverse; never write a colour or a gradient, the owner sets those in the theme. \
+A badge is a small label: variant default (a pill), number (a circle) or sticker; its fill is \
+full, half or outline, and it may take size and surface. \
 A box may take a shadow (soft, deep, hard, none): a card's depth; never write a shadow value. \
 Any block may also take enter (fade, rise, zoom) and hover (lift, glow, grow), named motion steps \
 the site sizes; add motion only when the owner asks for it, and say that visitors who turned \
