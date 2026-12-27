@@ -1199,5 +1199,12 @@
 	"یک برچسب کوچک.": "Uma etiqueta pequena.",
 	"یک برچسب یا شمارهٔ کوچک.": "Uma etiqueta ou um número pequeno.",
 	"یک شماره در دایره.": "Um número num círculo.",
-	"یک نشان بزرگ‌تر.": "Uma marca maior."
+	"یک نشان بزرگ‌تر.": "Uma marca maior.",
+	"خانه": "Campo",
+	"خانه‌های فرم": "Campos do formulário",
+	"پهنا": "Largura",
+	"دکمهٔ ارسال": "Botão de envio",
+	"یک ردیف کامل": "Uma linha própria",
+	"هم‌ردیف با کناری": "Na mesma linha do vizinho",
+	"فقط در چیدمان فشرده. نام و تلفن همیشه باید باشند؛ تیک رضایت خودش می‌آید.": "Só na disposição compacta. O nome e o telefone têm de estar sempre; a caixa de consentimento aparece sozinha."
 }
