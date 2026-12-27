@@ -24,6 +24,8 @@
 #   MAC_CHECK_CONTAINER=name
 #   MAC_CHECK_MOUNT=/folder/on/the/mac:/the/same/folder/inside
 #   MAC_CHECK_TARGET=/target/inside   (kept between runs; default /var/mac-check)
+# BROWSER=0 skips both browser suites and ends MAC CHECK INCOMPLETE, never PASS.
+# scripts/test-mac-check plants what must not read as passed.
 # The copy of the source is left in that folder. fmt and the four clippy parts
 # run on the Mac even then (such a container has neither tool), in a target of
 # their own, MAC_CHECK_LINT_TARGET (default ~/.cargo-target/mac-check-lint),
@@ -104,7 +106,8 @@ echo "mac-check commit ${commit:0:9} tree $tree on dev ${dev:0:9} ($(uname -s))"
 
 site=1
 dashboard=0
-grep -qE '^(web|themes|packs|showcases)/' <<<"$(git diff --name-only "$dev...HEAD")" && dashboard=1
+changed=$(git diff --name-only "$dev...HEAD") || die "cannot list what changed against dev"
+grep -qE '^(web|themes|packs|showcases)/' <<<"$changed" && dashboard=1
 case "${BROWSER:-}" in
 0) site=0 dashboard=0 ;;
 1) dashboard=1 ;;
@@ -142,10 +145,16 @@ finish() {
 	for l in ${locks[@]+"${locks[@]}"}; do rmdir "$l" 2>/dev/null; done
 }
 
+# What differs from the commit whose tree the verdict names: any tracked file,
+# and new files where the build would read them.
+differs() {
+	git status --porcelain --untracked-files=no
+	git status --porcelain -- Cargo.toml Cargo.lock .cargo crates web themes packs showcases scripts | grep '^??'
+}
+
 if [ "$list" = 0 ]; then
 	git merge-base --is-ancestor "$dev" HEAD || die "the branch does not contain the dev tip"
-	# Untracked files count too: cargo would compile them.
-	dirty=$(git status --porcelain -- Cargo.toml Cargo.lock .cargo crates web themes packs showcases scripts)
+	dirty=$(differs)
 	[ -z "$dirty" ] || die "files differ from the commit: $(echo "$dirty" | head -3 | tr '\n' ' ')"
 	if [ "${MAC_CHECK_SWEEP:-0}" = 1 ] && [ "$target" = "$shared" ]; then
 		die "MAC_CHECK_SWEEP needs a target folder of your own, never the shared one"
@@ -339,7 +348,14 @@ ran="public browser suite $([ "$site" = 1 ] && echo run || echo "NOT run"), dash
 [ -z "$cont" ] || ran="$ran, lint on macOS"
 [ "$list" = 0 ] || exit 0
 [ "$(git rev-parse 'HEAD^{tree}')" = "$tree" ] || die "the commit changed while the check ran"
+dirty=$(differs)
+[ -z "$dirty" ] || die "files differ from the commit after the run: $(echo "$dirty" | head -3 | tr '\n' ' ')"
 git fetch -q origin dev || die "cannot read origin/dev"
 [ "$(git rev-parse origin/dev)" = "$dev" ] || die "dev moved while the check ran; tested tree $tree"
 [ "$failed" = 0 ] || die "$failed part(s) failed; tree $tree"
+# A suite skipped by hand is not a pass, whatever the other parts said.
+if [ "${BROWSER:-}" = 0 ]; then
+	echo "MAC CHECK INCOMPLETE tree $tree: BROWSER=0 skipped the browser suites; the other parts passed"
+	exit 1
+fi
 echo "MAC CHECK PASS tree $tree commit $commit on dev $dev, $SECONDS s, $ran"
