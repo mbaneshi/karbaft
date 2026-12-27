@@ -528,15 +528,24 @@ pub fn commands(store: &EntityStore, defs: &[Arc<EntityDef>]) -> Vec<Box<dyn Era
 /// a pack, a proposal) is not read here: `PieceDef` itself stays strict.
 pub fn read_stored(raw: &str) -> Result<PieceDef, serde_json::Error> {
     fn walk(n: &mut Value) {
-        if let Some(Value::Object(style)) = n.get_mut("style") {
-            let bad: Vec<String> = crate::site::node::unread_keys(&Value::Object(style.clone()))
-                .into_iter()
-                .map(|(k, _)| k.clone())
-                .collect();
-            for k in bad {
-                tracing::warn!(key = %k, "a style key this version cannot read; dropped alone");
-                style.remove(&k);
+        let emptied = match n.get_mut("style") {
+            Some(Value::Object(style)) => {
+                let bad: Vec<String> =
+                    crate::site::node::unread_keys(&Value::Object(style.clone()))
+                        .into_iter()
+                        .map(|(k, _)| k.clone())
+                        .collect();
+                for k in bad {
+                    tracing::warn!(key = %k, "a style key this version cannot read; dropped alone");
+                    style.remove(&k);
+                }
+                style.is_empty()
             }
+            _ => false,
+        };
+        // Nothing left reads as no style, as on a stored page, not as an empty one.
+        if emptied && let Some(o) = n.as_object_mut() {
+            o.remove("style");
         }
         n.get_mut("children")
             .and_then(Value::as_array_mut)
