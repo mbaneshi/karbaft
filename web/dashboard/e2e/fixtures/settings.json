@@ -706,6 +706,23 @@
                 "ارسی"
               ]
             },
+            "mode": {
+              "default": "auto",
+              "description": "Light or dark: the visitor's to choose, or pinned by the site. It\nchanges no derived value, only what the page's root carries.",
+              "enum": [
+                "auto",
+                "light",
+                "dark"
+              ],
+              "type": "string",
+              "x-hint": "بازدیدکننده خودش انتخاب کند، یا سایت همیشه روشن یا همیشه تیره باشد.",
+              "x-label": "روشن یا تیره",
+              "x-labels": [
+                "به انتخاب بازدیدکننده",
+                "همیشه روشن",
+                "همیشه تیره"
+              ]
+            },
             "motion": {
               "enum": [
                 "none",
@@ -1458,6 +1475,7 @@
             "roundness",
             "density",
             "motion",
+            "mode",
             "heading_face",
             "body_face",
             "scales",

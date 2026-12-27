@@ -356,11 +356,18 @@ pub(crate) async fn base_ctx_in(
             .unwrap_or(karb_core::money::Currency::IRR),
         Err(_) => karb_core::money::Currency::IRR,
     };
+    let theme = match draft {
+        Some(t) => t.clone(),
+        None => theme(state).await,
+    };
+    // A pinned mode: the root carries it and no switch is drawn (`theme.mode`).
+    let color_mode = theme.mode.pinned().map_or(Value::UNDEFINED, Value::from);
     let site_info = context! {
         currency => currency.code(),
         cart => takes_orders,
         // The site's own address, for one that is to be copied elsewhere.
         origin => state.config.base_url.as_str().trim_end_matches('/'),
+        color_mode => color_mode,
         lang => pl.lang.as_str(), dir => pl.dir, alternates => alternates,
         home => if pl.prefix.is_empty() { "/" } else { pl.prefix.as_str() },
         privacy_page => privacy_page,
@@ -408,10 +415,6 @@ pub(crate) async fn base_ctx_in(
         header => header,
         footer => footer,
         ..site_info
-    };
-    let theme = match draft {
-        Some(t) => t.clone(),
-        None => theme(state).await,
     };
     let css = crate::tokens::site_css(&theme);
     // Every scale value is a checked `Css` (no `;`, braces, quotes or `<`),

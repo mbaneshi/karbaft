@@ -1,0 +1,4 @@
+# A site may pin its colour mode (core-change, #670): theme.mode, and a
+# stored theme with a key this program does not know still reads.
+# 40664 lines before, 40722 after.
+44

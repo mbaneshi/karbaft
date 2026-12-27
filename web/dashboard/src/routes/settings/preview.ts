@@ -28,7 +28,10 @@ export const labelsOf = (props: Record<string, { 'x-label'?: string }> | undefin
  * so in the console), and the mode is already forced here.
  */
 export function frameDoc(html: string, mode: 'light' | 'dark'): string {
-	const withMode = html.replace(/<script\b[\s\S]*?<\/script>/gi, '').replace(/<html\b/i, `<html data-color-mode="${mode}"`);
+	const bare = html.replace(/<script\b[\s\S]*?<\/script>/gi, '');
+	// A site that pins its mode (`theme.mode`) already carries it: the preview shows what visitors see.
+	const pinned = /<html\b[^>]*\sdata-color-mode=/i.test(bare);
+	const withMode = pinned ? bare : bare.replace(/<html\b/i, `<html data-color-mode="${mode}"`);
 	const at = withMode.search(/<head[^>]*>/i);
 	if (at < 0) return `<base target="_blank">${withMode}`;
 	const end = withMode.indexOf('>', at) + 1;

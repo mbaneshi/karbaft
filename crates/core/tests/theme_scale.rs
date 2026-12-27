@@ -836,3 +836,59 @@ fn the_type_ladder_stays_ordered_at_the_ends_of_what_a_site_may_set() {
         assert!(t.check().is_err(), "{out}");
     }
 }
+
+#[test]
+fn a_pinned_mode_changes_no_derived_byte_and_auto_is_stored_absent() {
+    use karb_core::settings::SettingsGroup;
+    let auto = ThemeSettings::default();
+    let css = auto.derive().unwrap().css();
+    assert!(serde_json::to_value(&auto).unwrap().get("mode").is_none());
+    assert_eq!(auto.mode.pinned(), None);
+    for mode in ["light", "dark"] {
+        let t = with(json!({"mode": mode}));
+        assert!(t.check().is_ok());
+        assert_eq!(t.mode.pinned(), Some(mode));
+        assert_eq!(serde_json::to_value(&t).unwrap()["mode"], mode);
+        assert_eq!(t.derive().unwrap().css(), css, "{mode}");
+    }
+    assert!(
+        serde_json::to_value(with(json!({"mode": "auto"})))
+            .unwrap()
+            .get("mode")
+            .is_none()
+    );
+    let mut bad = serde_json::to_value(&auto).unwrap();
+    bad["mode"] = json!("sepia");
+    assert!(serde_json::from_value::<ThemeSettings>(bad).is_err());
+}
+
+#[tokio::test]
+async fn a_stored_key_this_program_does_not_know_is_left_out_on_read_only() {
+    use karb_core::settings::{Registry, SettingsStore};
+    let dir = tempfile::tempdir().unwrap();
+    let pool = karb_core::db::open(dir.path()).await.unwrap();
+    let mut registry = Registry::new();
+    registry.register::<ThemeSettings>();
+    let store = SettingsStore::new(
+        pool.clone(),
+        std::sync::Arc::new(registry),
+        karb_core::events::Bus::new(),
+    );
+    let mut stored = serde_json::to_value(ThemeSettings::default()).unwrap();
+    stored["primary"] = json!("#123456");
+    stored["from_a_later_version"] = json!("x");
+    sqlx::query(
+        r#"INSERT INTO settings ("group", value, version, updated_by, updated_at)
+           VALUES ('theme', ?, 1, 'system', '2026-01-01T00:00:00Z')"#,
+    )
+    .bind(stored.to_string())
+    .execute(&pool)
+    .await
+    .unwrap();
+    // The rest reads: the brand's colour is not lost with the unknown key.
+    let read: ThemeSettings = store.get_typed().await.unwrap();
+    assert_eq!(read.primary, "#123456");
+    // Writing is as strict as before.
+    let refused = store.check("theme", stored, karb_core::text::Lang::Fa);
+    assert!(refused.is_err());
+}

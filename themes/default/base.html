@@ -1,10 +1,10 @@
 <!doctype html>
-<html lang="{{ site.lang|default("fa") }}" dir="{{ site.dir|default("rtl") }}"{% if theme.look %} data-look="{{ theme.look }}"{% endif %}>
+<html lang="{{ site.lang|default("fa") }}" dir="{{ site.dir|default("rtl") }}"{% if theme.look %} data-look="{{ theme.look }}"{% endif %}{% if site.color_mode %} data-color-mode="{{ site.color_mode }}"{% endif %}>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">{% if sample_site %}
 <meta name="robots" content="noindex">{% endif %}
-<meta name="color-scheme" content="light dark">
+<meta name="color-scheme" content="{{ site.color_mode|default("light dark") }}">
 {#- The site's own uploaded icon (site.favicon_file); until there is one, the dashboard's icon (served under /admin/). -#}
 {%- if site.favicon_file %}
 <link rel="icon" href="/media/{{ site.favicon_file }}?w=64">
@@ -13,7 +13,7 @@
 {%- endif %}
 {% if brand.touch_icon %}<link rel="apple-touch-icon" href="/admin/icons/apple-touch-icon.png">{% endif %}
 {#- The visitor's light/dark choice, if they made one, before first paint; without it (or without JS) the OS decides. -#}
-<script data-site-mode>try{var m=localStorage.getItem("site.mode");if(m=="light"||m=="dark")document.documentElement.dataset.colorMode=m}catch(e){}</script>
+{% if not site.color_mode %}<script data-site-mode>try{var m=localStorage.getItem("site.mode");if(m=="light"||m=="dark")document.documentElement.dataset.colorMode=m}catch(e){}</script>{% endif %}
 <title>{% block title %}{{ site.name }}{% endblock %}</title>
 {%- if site.hreflangs %}
 <link rel="canonical" href="{{ site.canonical|safe_url }}">
@@ -304,7 +304,7 @@ body:has(> .sample-strip):has(.hero-full) .site-nav { position: absolute; inset-
 <body>{% if sample_site %}
 <aside class="sample-strip">{{ t("sample_site") }}</aside>{% endif %}
 {#- Header and footer are site slots (chrome settings); the markup after `else` is the fallback when a slot cannot render. -#}
-{% if site.header %}{{ site.header }}{% else %}<nav class="site-nav" aria-label="{{ t("main_nav") }}"><span class="nav-edge" aria-hidden="true"></span><a class="brand" href="{{ site.home|default("/")|safe_url }}">{% if site.logo_file %}<img class="brand-mark brand-logo" src="/media/{{ site.logo_file }}?w=240" alt="" height="28">{% endif %}{{ site.name }}</a>{% for p in site.nav_pages %}<a href="/{{ p.slug }}">{{ p.title }}</a>{% endfor %}{% if site.has_posts %}<a href="/blog">{{ t("blog") }}</a>{% endif %}{% for a in site.alternates %}<a class="lang-switch" href="{{ a.href|safe_url }}" hreflang="{{ a.lang }}" lang="{{ a.lang }}">{{ a.label }}</a>{% endfor %}<button type="button" class="mode-switch" data-mode-switch aria-label="{{ t("dark_mode") }}" hidden><span class="to-dark">{{ icon("moon") }}</span><span class="to-light">{{ icon("sun") }}</span></button><span class="nav-edge" aria-hidden="true"></span></nav>{% endif %}
+{% if site.header %}{{ site.header }}{% else %}<nav class="site-nav" aria-label="{{ t("main_nav") }}"><span class="nav-edge" aria-hidden="true"></span><a class="brand" href="{{ site.home|default("/")|safe_url }}">{% if site.logo_file %}<img class="brand-mark brand-logo" src="/media/{{ site.logo_file }}?w=240" alt="" height="28">{% endif %}{{ site.name }}</a>{% for p in site.nav_pages %}<a href="/{{ p.slug }}">{{ p.title }}</a>{% endfor %}{% if site.has_posts %}<a href="/blog">{{ t("blog") }}</a>{% endif %}{% for a in site.alternates %}<a class="lang-switch" href="{{ a.href|safe_url }}" hreflang="{{ a.lang }}" lang="{{ a.lang }}">{{ a.label }}</a>{% endfor %}{% if not site.color_mode %}<button type="button" class="mode-switch" data-mode-switch aria-label="{{ t("dark_mode") }}" hidden><span class="to-dark">{{ icon("moon") }}</span><span class="to-light">{{ icon("sun") }}</span></button>{% endif %}<span class="nav-edge" aria-hidden="true"></span></nav>{% endif %}
 {% block main %}<main>{% block content %}{% endblock %}</main>{% endblock %}
 {#- The cart link and its count, on every page of a store that takes orders. The store's own pages bring it themselves (they have `data.ordering`). #}
 {%- if site.cart and (data is undefined or data.ordering is undefined) %}{% set bp = "" if site.home|default("/") == "/" else site.home %}{% include "shop/tray.html" ignore missing %}{% endif %}

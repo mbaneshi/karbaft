@@ -45,7 +45,11 @@ struct T {
 }
 
 async fn setup(doc: Value) -> T {
-    let dir = tempfile::tempdir().unwrap();
+    setup_in(tempfile::tempdir().unwrap(), doc).await
+}
+
+/// `setup` on a data directory that may already hold a site's theme files.
+async fn setup_in(dir: tempfile::TempDir, doc: Value) -> T {
     let mut modules: Vec<Box<dyn Module>> = vec![Box::new(SiteModule)];
     modules.extend(karb_modules::all());
     let caps = Capabilities::default().with_messenger(Arc::new(FakeMessenger::default()));
@@ -394,6 +398,107 @@ async fn two_sites_with_one_page_and_different_palettes_differ_and_pass_contrast
                 assert!(contrast(text, from) >= 4.5 && contrast(text, to) >= 4.5);
             }
             assert!(page_style(html).contains(&token_rule(&t, s)));
+        }
+    }
+}
+
+#[tokio::test]
+async fn a_pinned_site_carries_its_mode_and_draws_no_switch() {
+    let t = setup(base_doc()).await;
+    t.set_theme(json!({})).await;
+    let auto = t.html().await;
+    assert!(
+        auto.contains("data-mode-switch aria-label"),
+        "the switch is drawn"
+    );
+    assert!(auto.contains("<script data-site-mode>"));
+    assert!(
+        !auto.contains("data-color-mode=\"light\"") && !auto.contains("data-color-mode=\"dark\"")
+    );
+    assert!(auto.contains("<meta name=\"color-scheme\" content=\"light dark\">"));
+    for mode in ["light", "dark"] {
+        t.set_theme(json!({"mode": mode})).await;
+        let page = t.html().await;
+        let root = page.split("<head>").next().unwrap();
+        assert!(
+            root.contains(&format!("data-color-mode=\"{mode}\"")),
+            "{root}"
+        );
+        assert!(!page.contains("<script data-site-mode>"), "{mode}");
+        // The first frame too: a pinned page asks the browser for its own mode only.
+        let meta = format!("<meta name=\"color-scheme\" content=\"{mode}\">");
+        assert!(page.contains(&meta), "{mode}");
+        assert!(!page.contains("data-mode-switch aria-label"), "{mode}");
+        // The rest of the page's own script stays: it marks the current link.
+        assert!(page.contains("<script data-site-chrome>"), "{mode}");
+    }
+    // Back to auto, the page is the one it was.
+    t.set_theme(json!({})).await;
+    assert_eq!(t.html().await, auto);
+}
+
+/// The storefront theme's header slot, to stand as a site's own theme file.
+fn storefront_header() -> String {
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../themes/storefront");
+    std::fs::read_to_string(root.join("blocks/header.html")).unwrap()
+}
+
+/// The switch is drawn in six places; `a_pinned_site_…` above reaches one.
+#[tokio::test]
+async fn no_header_draws_the_switch_on_a_pinned_site() {
+    let storefront = storefront_header();
+    // (the site's own header file, variant, folded menu, what proves this header was drawn)
+    let cases: [(Option<&str>, &str, bool, &str); 6] = [
+        (None, "bar", false, "nav-cta"),
+        (None, "centered", false, "site-nav-centered"),
+        (None, "bar", true, "data-fold"),
+        (Some(&storefront), "bar", false, "nav-burger"),
+        (Some(&storefront), "centered", false, "site-nav-centered"),
+        // A header file that cannot render: the page falls back to its own bar.
+        (Some("{{ no_such_function() }}"), "bar", false, "site-nav"),
+    ];
+    for (file, variant, fold, marker) in cases {
+        let dir = tempfile::tempdir().unwrap();
+        if let Some(text) = file {
+            let blocks = dir.path().join("themes/active/blocks");
+            std::fs::create_dir_all(&blocks).unwrap();
+            std::fs::write(blocks.join("header.html"), text).unwrap();
+        }
+        let t = setup_in(dir, base_doc()).await;
+        let chrome = json!({"header_variant": variant,
+            "menu": [{"label": "خدمات", "href": "/a"}],
+            "header_cta_label": "نوبت", "header_cta_href": "/a"});
+        for (group, value) in [("chrome", chrome), ("phone", json!({"fold_menu": fold}))] {
+            let input = json!({"group": group, "value": value, "version": 0});
+            t.state
+                .commands
+                .run(&t.admin, "settings.update", input)
+                .await
+                .unwrap();
+        }
+        let case = format!("{variant}, fold {fold}, {marker}");
+        t.set_theme(json!({})).await;
+        let auto = t.html().await;
+        let body = auto.split("<body").nth(1).unwrap();
+        assert!(body.contains(marker), "{case}");
+        let fallback = file.is_some_and(|f| f.starts_with("{{"));
+        assert_eq!(body.contains("نوبت"), !fallback, "{case}");
+        assert_eq!(
+            body.matches("data-mode-switch aria-label").count(),
+            1,
+            "{case}"
+        );
+        for mode in ["light", "dark"] {
+            t.set_theme(json!({"mode": mode})).await;
+            let page = t.html().await;
+            assert!(
+                page.split("<body").nth(1).unwrap().contains(marker),
+                "{case}"
+            );
+            assert!(
+                !page.contains("data-mode-switch aria-label"),
+                "{case}, {mode}"
+            );
         }
     }
 }

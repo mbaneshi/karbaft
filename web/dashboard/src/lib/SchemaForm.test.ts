@@ -101,7 +101,7 @@ describe('SchemaForm annotations (#107)', () => {
 		const ids = [...container.querySelectorAll('[id^="f-"]')]
 			.map((e) => e.id)
 			.filter((id) => !id.includes('-pick') && !id.endsWith('-hint') && !id.startsWith('f-scales-') && !id.startsWith('f-palette-'));
-		expect(ids).toEqual(['f-preset', 'f-look', 'f-type_pair', 'f-roundness', 'f-density', 'f-motion', 'f-heading_face', 'f-body_face']);
+		expect(ids).toEqual(['f-preset', 'f-look', 'f-type_pair', 'f-roundness', 'f-density', 'f-motion', 'f-mode', 'f-heading_face', 'f-body_face']);
 		expect(container.querySelector('details[data-group="scales"]')).not.toBeNull();
 		// The palette is the last group, closed while the site has none (#670 package 1).
 		const palette = container.querySelector<HTMLDetailsElement>('details[data-group="palette"]');

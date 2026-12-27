@@ -43,6 +43,13 @@ describe('preview frame document (note 31)', () => {
 		expect(doc.indexOf('<base')).toBeLessThan(doc.indexOf('<meta'));
 	});
 
+	it('keeps the mode a pinned site carries', () => {
+		const pinned = page.replace('<html lang="fa"', '<html data-color-mode="dark" lang="fa"');
+		const doc = frameDoc(pinned, 'light');
+		expect(doc).toContain('<html data-color-mode="dark" lang="fa" dir="rtl">');
+		expect(doc).not.toContain('data-color-mode="light"');
+	});
+
 	it('takes the page\'s scripts out (the sandbox runs none)', () => {
 		const doc = frameDoc('<html><head><script data-site-mode>try{}catch(e){}</script></head><body><p>x</p><SCRIPT src="/s.js"></SCRIPT></body></html>', 'light');
 		expect(doc).not.toMatch(/<script/i);
