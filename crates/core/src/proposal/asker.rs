@@ -3,8 +3,7 @@
 //! **Guarantee.** A card gets the person's name as the dashboard shows names
 //! and nothing else about them.
 
-use crate::settings::base_lang_in;
-use crate::text::Lang;
+use crate::text::{Lang, base_lang_in};
 use sqlx::SqlitePool;
 
 /// What stands for a person who is no longer on file, in the site's language.

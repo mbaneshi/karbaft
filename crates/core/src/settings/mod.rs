@@ -145,18 +145,7 @@ impl Registry {
     }
 }
 
-/// The site's base language on the caller's connection: the `languages`
-/// group's `base`, or Persian when there is no row or it cannot be read.
-pub async fn base_lang_in(conn: &mut SqliteConnection) -> anyhow::Result<Lang> {
-    let row: Option<String> =
-        sqlx::query_scalar(r#"SELECT value FROM settings WHERE "group" = 'languages'"#)
-            .fetch_optional(&mut *conn)
-            .await?;
-    Ok(row
-        .and_then(|v| serde_json::from_str::<Value>(&v).ok())
-        .and_then(|v| serde_json::from_value(v.get("base")?.clone()).ok())
-        .unwrap_or_default())
-}
+pub use crate::text::base_lang_in;
 
 /// Whether the page builder is on (the `layout` group, UI primitives stage
 /// 5b-2): false without a row or when it cannot be read.
