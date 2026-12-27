@@ -7,8 +7,10 @@
 
 It only ties together what already exists: karb-ctl (the site's lifecycle), karb-provision (a
 country's profile), a trade pack, a recipe (look, language, business) and the setup link. It never
-touches DNS or a web server, and it sends nothing itself: PROGRAM gets {"site","to","link"} as JSON on
-its standard input and delivers it. The link is never printed or written down here.
+touches DNS; a web server route is written by karb-ctl, where the host is set up for that (ctl.env).
+The site is checked first, and only a site that passes has its link made. The tool sends nothing
+itself: PROGRAM gets {"site","to","link"} as JSON on its standard input and delivers it. The link is
+never printed or written down here.
 
 The order (every key shown; "look", "features" and business details other than the name are optional):
 
@@ -17,7 +19,7 @@ The order (every key shown; "look", "features" and business details other than t
      "features": ["appointments", "leads", "faq"],
      "business": {"business_name": "...", "city": "...", "mobile": "..."}}
 
-One order runs at a time on a host: a second run waits for the first.
+One order runs at a time on a host, and not while karb-job-runner works a job: both take its lock.
 
 "features" is the whole list the site should have; left out, the trade's own. Whether one costs money
 is not the order's to say: --prices is the host's price list, and a priced feature ends one of three
@@ -38,6 +40,7 @@ ETC = Path(os.environ.get("KARB_ETC", "/etc/karb"))
 LIB = Path(os.environ.get("KARB_LIB", "/usr/local/lib/karb"))
 STATE = Path(os.environ.get("KARB_STATE", "/var/lib/private"))
 CTL = os.environ.get("KARB_CTL", "karb-ctl")
+AGENT = Path(os.environ.get("KARB_AGENT_BASE", "/var/lib/karb-agent"))
 HERE = Path(__file__).resolve().parent
 BUSINESS = ["business_name", "city", "phone", "mobile", "address", "map_link", "instagram", "hours", "tagline"]
 RTL = {"fa", "ar"}
@@ -237,10 +240,30 @@ class Order:
         say(f"DONE  {name} ({time.monotonic() - t:.1f}s)")
 
     # inventory -------------------------------------------------------------
-    def inventory(self):
+    @staticmethod
+    def lines():
         f = ETC / "instances"
-        lines = f.read_text().splitlines() if f.exists() else []
-        return [l.split() for l in lines if l.strip() and not l.lstrip().startswith("#")]
+        return f.read_text().splitlines() if f.exists() else []
+
+    def inventory(self):
+        """[site, host, port] of every listed line; a `#` starts a comment."""
+        rows = (l.split("#", 1)[0].split() for l in self.lines())
+        return [r[:3] for r in rows if len(r) >= 3]
+
+    @staticmethod
+    def write_inventory(lines):
+        """The whole file at once, each line ended, with the owner and mode it had."""
+        f = ETC / "instances"
+        f.parent.mkdir(parents=True, exist_ok=True)
+        tmp = f.with_name("instances.tmp")
+        tmp.write_text("".join(l + "\n" for l in lines))
+        if f.exists():
+            st = f.stat()
+            os.chown(tmp, st.st_uid, st.st_gid)
+            os.chmod(tmp, st.st_mode & 0o7777)
+        else:
+            os.chmod(tmp, 0o644)
+        os.replace(tmp, f)
 
     def free_port(self):
         """The first port no listed site holds and nothing else listens on."""
@@ -276,9 +299,41 @@ class Order:
         finally:
             con.close()
 
+    def foreign_access(self):
+        """What gives someone a way into this site that this order did not make, or None."""
+        db = STATE / "karb" / self.site / "karb.db"
+        if not db.exists():
+            return None
+        mine = {"owner"} if self.state.get("owner_begun") else set()
+        con = sqlite3.connect(f"file:{db}?mode=ro", uri=True)
+        try:
+            tables = {r[0] for r in con.execute("select name from sqlite_master where type='table'")}
+            if "users" in tables and {r[0] for r in con.execute("select username from users")} - mine:
+                return "an account this order did not make"
+            if "sessions" in tables and con.execute("select count(*) from sessions").fetchone()[0]:
+                return "a signed-in session"
+        finally:
+            con.close()
+        return "an owner who has used the link" if self.owner_has_entered() else None
+
+    def stop_for_change(self):
+        """Stops the site, then refuses (and starts it again) if it is someone's. Nothing is moved before this."""
+        unit = f"karb@{self.site}.service"
+        if not (ETC / f"{self.site}.toml").exists():
+            why, was_on = self.foreign_access(), False
+        else:
+            was_on = subprocess.run(["systemctl", "is-active", "--quiet", unit]).returncode == 0
+            run("systemctl", "stop", unit)
+            why = self.foreign_access()
+        if why:
+            if was_on:
+                run("systemctl", "start", unit)
+            raise Refused(f"'{self.site}' has {why}: it is left as it is")
+
     def clear_half_made(self):
         """A site this order began and never finished: stopped, and everything set aside, not deleted."""
         aside = ETC / "orders" / "cleared" / f"{self.site}-{datetime.now(timezone.utc):%Y%m%dT%H%M%S%f}"
+        self.stop_for_change()
         listed = any(s == self.site for s, _, _ in self.inventory())
         if listed:
             run(CTL, "remove", self.site)
@@ -289,9 +344,8 @@ class Order:
                 aside.mkdir(parents=True, exist_ok=True, mode=0o700)
                 shutil.move(str(p), str(aside / p.name))
         if listed:
-            f = ETC / "instances"
-            keep = [l for l in f.read_text().splitlines() if l.split()[:1] != [self.site]]
-            f.write_text("".join(l + "\n" for l in keep))
+            self.write_inventory([l for l in self.lines() if l.split("#", 1)[0].split()[:1] != [self.site]])
+        self.state.pop("owner_begun", None)
         if aside.exists():
             say(f"      cleared a half-made site; its files are in {aside}")
 
@@ -300,10 +354,10 @@ class Order:
         self.clear_half_made()
         o = self.o
         port = self.free_port()
+        # Also for karb-provision, which appends to the file: every line must be ended first.
+        self.write_inventory(self.lines())
         if o["country"] == "IR":
-            ETC.mkdir(parents=True, exist_ok=True)
-            with open(ETC / "instances", "a") as f:
-                f.write(f"{self.site} {o['host']} {port}\n")
+            self.write_inventory(self.lines() + [f"{self.site} {o['host']} {port}"])
             run(CTL, "provision", self.site, self.args.binary, self.args.label)
         else:
             self.work.mkdir(parents=True, exist_ok=True)
@@ -315,16 +369,10 @@ class Order:
     def content(self):
         data = STATE / "karb" / self.site
         cfg = ETC / f"{self.site}.toml"
-        db = data / "karb.db"
-        if db.exists():
-            con = sqlite3.connect(f"file:{db}?mode=ro", uri=True)
-            people = con.execute("select count(*) from users").fetchone()[0]
-            con.close()
-            if people:
-                raise Failed("the site already has an account: it is someone's now and is not rebuilt")
         self.work.mkdir(parents=True, exist_ok=True)
         build_recipe(self.o, self.args.packs, self.work)
-        run("systemctl", "stop", f"karb@{self.site}.service")
+        self.stop_for_change()
+        self.state.pop("owner_begun", None)
         if data.exists():
             aside = ETC / "orders" / "cleared" / f"{self.site}-data-{datetime.now(timezone.utc):%Y%m%dT%H%M%S%f}"
             aside.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
@@ -361,6 +409,8 @@ class Order:
         if exists and self.owner_has_entered():
             say("      the owner is already in: no new link is made")
             return
+        self.state["owner_begun"] = True
+        self.save()
         token = run(CTL, "exec", self.site, "--", "user", *verb, secret=True).strip()
         message = {"site": self.site, "to": self.o["business"]["mobile"],
                    "link": f"https://{self.o['host']}/admin/setup?token={token}"}
@@ -477,6 +527,18 @@ class Order:
             verdict(on.get(m) == 0, f"the feature {m} is off")
         extra = sorted(m for m, e in on.items() if e and m not in pack["modules"] and m != "site")
         verdict(not extra, "no feature is on that was not ordered" + (f" (on: {', '.join(extra)})" if extra else ""))
+        db.close()
+        try:
+            run(CTL, "smoke", self.site)
+            verdict(True, "karb-ctl smoke: ready, home page, event log unbroken")
+        except Failed as e:
+            verdict(False, f"karb-ctl smoke: {e}")
+        if "link" not in self.state["done"]:
+            if not all(results):
+                say("      the setup link is not sent until the site passes")
+                return False, results.count(False), len(results)
+            self.step("link", self.link)
+        db = sqlite3.connect(f"file:{STATE / 'karb' / self.site / 'karb.db'}?mode=ro", uri=True)
         owners = db.execute("select count(*) from user_roles ur join roles r on r.id = ur.role_id where r.name = 'admin'").fetchone()[0]
         verdict(owners == 1, f"there is one owner account ({owners})")
         now = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S")
@@ -487,11 +549,6 @@ class Order:
             verdict(live == 1, f"there is one unused setup link that has not run out ({live})")
         db.close()
         verdict("link" in self.state["done"], "the sender took the setup link")
-        try:
-            run(CTL, "smoke", self.site)
-            verdict(True, "karb-ctl smoke: ready, home page, event log unbroken")
-        except Failed as e:
-            verdict(False, f"karb-ctl smoke: {e}")
         return all(results), results.count(False), len(results)
 
 
@@ -501,8 +558,9 @@ def build_recipe_preview(order, packs):
 
 
 def take_turn():
+    """The job runner's lock, so an order and a job never work at once; our own where no runner is installed."""
     (ETC / "orders").mkdir(parents=True, exist_ok=True)
-    lock = open(ETC / "orders" / ".lock", "w")
+    lock = open(AGENT / "runner.lock" if AGENT.is_dir() else ETC / "orders" / ".lock", "a")
     try:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
     except BlockingIOError:
@@ -538,8 +596,6 @@ def main():
                 raise Refused(f"this order never began '{order['site']}': nothing to remove")
             if "ready" in job.state["done"]:
                 raise Refused("the site passed and was handed over: remove it by hand with karb-ctl")
-            if job.owner_has_entered():
-                raise Refused("the owner has already used the site's link: it is theirs now; remove it by hand with karb-ctl")
             job.clear_half_made()
             job.state_file.unlink()
             shutil.rmtree(job.work, ignore_errors=True)
@@ -553,13 +609,16 @@ def main():
             if taken:
                 raise Refused(f"the name '{job.site}' or the host '{order['host']}' is already in use")
         if "ready" not in job.state["done"]:
+            try:
+                run(CTL, "host-free", job.site, order["host"])
+            except Failed as e:
+                raise Refused(str(e))
             maybe_break("before:check")
             check_order(order, args)
             say("DONE  check: the order can be built")
             maybe_break("after:check")
             job.step("site", job.make_site)
             job.step("content", job.content)
-            job.step("link", job.link)
         maybe_break("before:verify")
         passed, failed, total = job.check()
         maybe_break("after:verify")
