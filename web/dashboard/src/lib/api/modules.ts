@@ -1,16 +1,17 @@
-import { withProviderWord } from '$lib/providerWord';
-import { runCommand } from './commands';
 import { request } from './core';
 import type { ModuleInfo } from '$lib/types';
 
+/**
+ * A module's own folder may say how the served module list is adjusted for this site:
+ * `routes/<module>/adjust.ts` exports `adjust(mods)`. The shared dashboard names no module.
+ */
+const adjusters = import.meta.glob<{ adjust: (mods: ModuleInfo[]) => Promise<ModuleInfo[]> }>('../../routes/*/adjust.ts', {
+	eager: true
+});
+
 export const modules = async (): Promise<ModuleInfo[]> => {
-	const mods = await request<ModuleInfo[]>('GET', '/v1/modules');
-	if (!Array.isArray(mods) || !mods.some((m) => m.id === 'appointments' && m.enabled)) return mods;
-	// `find_slots` with no service is the read a visitor may run too, so every
-	// signed-in role gets the word; without it the panel keeps the served titles.
-	const word = await runCommand<{ provider_label?: string }>('appointment.find_slots', {}).then(
-		(r) => r?.provider_label,
-		() => undefined
-	);
-	return withProviderWord(mods, word);
+	let mods = await request<ModuleInfo[]>('GET', '/v1/modules');
+	if (!Array.isArray(mods)) return mods;
+	for (const { adjust } of Object.values(adjusters)) mods = await adjust(mods);
+	return mods;
 };

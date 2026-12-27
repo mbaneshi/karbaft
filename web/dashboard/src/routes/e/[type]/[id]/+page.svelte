@@ -7,7 +7,7 @@
 	import { siteInfo } from '$lib/api/site';
 	import { allowed } from '$lib/menu';
 	import { may, mayDelete } from '$lib/session.svelte';
-	import { mayRequestSite } from '$lib/mayRequestSite';
+	import { mayRequestSite } from '../../../fleet/mayRequestSite';
 	import { REQUESTS as FLEET_REQUESTS } from '$lib/messages/fleet';
 	import Dialog from '$lib/components/Dialog.svelte';
 	import { PUBLISH } from '$lib/messages/publish';
@@ -26,8 +26,7 @@
 	import { rowTitle } from '$lib/entityTitle';
 	import Revisions from '$lib/Revisions.svelte';
 	import DocHistory from '$lib/DocHistory.svelte';
-	import type { EntityInfo, Revision } from '$lib/types';
-	import { withSiteHints } from '$lib/switchHints';
+	import type { EntityInfo, ModuleInfo, Revision } from '$lib/types';
 	import Button from '$lib/components/Button.svelte';
 	import Sheet from '$lib/components/Sheet.svelte';
 	import { PAGE_PREVIEW } from '$lib/messages/pagePreview';
@@ -39,6 +38,8 @@
 	import { describeRecord } from '../../../daftar/describe';
 	import PagePreview from './PagePreview.svelte';
 	import ProposalPreview from './ProposalPreview.svelte';
+
+	const entityHooks = import.meta.glob<{ decorateEntity: (e: EntityInfo, mods: ModuleInfo[]) => Promise<EntityInfo> }>('../../../*/entity.ts', { eager: true });
 
 	/**
 	 * One entity's editor on the kit: the EntityForm pattern over the
@@ -123,11 +124,8 @@
 			const mods = (await modules()).filter(usable);
 			locked = mods.some((m) => readOnly(m) && m.entities.some((e) => e.type === type));
 			let found = mods.flatMap((m) => m.entities).find((e) => e.type === type) ?? null;
-			if (found && (type === 'service' || type === 'provider') && mods.some((m) => m.id === 'appointments' && m.entities.includes(found!))) {
-				// Under each empty override, what it inherits from the site's switches.
-				const site = await listEntities('booking_settings', { limit: 1 }).then((r) => r.items[0]?.data ?? {}, () => ({}));
-				found = { ...found, schema: withSiteHints(found.schema, site) };
-			}
+			// A module's own folder may adjust its entity's form (`routes/<module>/entity.ts`).
+			for (const { decorateEntity } of Object.values(entityHooks)) if (found) found = await decorateEntity(found, mods);
 			if (!found) {
 				failure = ENTITIES.notFound;
 				return;
