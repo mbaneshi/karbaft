@@ -1132,3 +1132,188 @@ async fn a_failed_send_leaves_no_mark_that_hides_a_later_answer() {
     assert_eq!((only(&r).hit, only(&r).open), (1, 0));
     assert_eq!(only(&r).detail["by_person"], 1);
 }
+
+// ------------------------------------------------- the second goal acts
+
+const PATIENT: &str = "09121112233";
+
+impl Site {
+    /// A booked visit with a mobile and reminders on (hour 0), starting at
+    /// `start`, not yet reminded: invented data, written as a row.
+    async fn visit(&self, id: &str, start: chrono::DateTime<chrono::Utc>) {
+        use karb_module_appointments::switches::{BookingSettings, ServiceSwitches, resolve};
+        let mut switches = resolve(
+            &BookingSettings::default(),
+            &ServiceSwitches::default(),
+            None,
+            30,
+        );
+        switches.reminder = true;
+        switches.reminder_hour = 0;
+        let local = start.with_timezone(&chrono_tz::Asia::Tehran).date_naive();
+        let data = json!({"status": "booked", "mobile": PATIENT, "name": "بیمار آزمایشی",
+            "start_at": start.format("%Y-%m-%dT%H:%M:%S%.3fZ").to_string(),
+            "local_date": local.format("%Y-%m-%d").to_string(),
+            "tracking_code": "K1234", "switches": switches});
+        sqlx::query(
+            "INSERT INTO appointments_booking
+               (id, data, version, search_key, created_at, updated_at)
+             VALUES (?, ?, 1, '', strftime('%Y-%m-%dT%H:%M:%fZ', 'now'),
+                     strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))",
+        )
+        .bind(id)
+        .bind(data.to_string())
+        .execute(&self.state.pool)
+        .await
+        .unwrap();
+    }
+
+    async fn kept_goal(&self) {
+        let data = json!({"title": "نوبت‌هایی که بیمار آمد", "measure": "bookings_kept",
+                          "target": 80, "period": "week", "act_before": 6, "on": true});
+        self.run(&self.owner, "goal.create", json!({ "data": data }))
+            .await;
+    }
+
+    async fn texts_to_patient(&self) -> i64 {
+        sqlx::query_scalar("SELECT COUNT(*) FROM outbox WHERE channel = 'sms' AND recipient LIKE ?")
+            .bind(format!("%{}", &PATIENT[1..]))
+            .fetch_one(&self.state.pool)
+            .await
+            .unwrap()
+    }
+
+    async fn reminded(&self, id: &str) -> bool {
+        sqlx::query_scalar(
+            "SELECT json_extract(data, '$.reminded_at') IS NOT NULL
+             FROM appointments_booking WHERE id = ?",
+        )
+        .bind(id)
+        .fetch_one(&self.state.pool)
+        .await
+        .unwrap()
+    }
+
+    async fn remind_early(&self, id: &str) -> Value {
+        let job = Goals::job_ctx(&self.state);
+        self.run(&job, "appointment.remind_early", json!({ "booking": id }))
+            .await
+    }
+}
+
+#[tokio::test]
+async fn the_second_goal_reminds_early_once() {
+    let s = site().await;
+    s.kept_goal().await;
+    let now = s.state.clock.now();
+    s.visit("soon", now + chrono::Duration::hours(3)).await;
+    // Too far ahead for the goal's six hours: not at risk yet.
+    s.visit("later", now + chrono::Duration::hours(30)).await;
+    let r = only(&s.pass(48).await).clone();
+    assert_eq!((r.at_risk, r.started, r.skipped), (1, 1, 0));
+    assert!(s.reminded("soon").await && !s.reminded("later").await);
+    assert_eq!(s.texts_to_patient().await, 1);
+    // A second pass finds it reminded: nothing at risk, nothing sent.
+    let r = only(&s.pass(48).await).clone();
+    assert_eq!((r.at_risk, r.started), (0, 0));
+    // And the step itself, asked again, does nothing.
+    assert_eq!(s.remind_early("soon").await["asked"], json!(false));
+    assert_eq!(s.texts_to_patient().await, 1);
+}
+
+#[tokio::test]
+async fn the_second_goal_counts_but_does_not_act_while_agents_are_stopped() {
+    let s = site().await;
+    s.kept_goal().await;
+    s.visit("soon", s.state.clock.now() + chrono::Duration::hours(3))
+        .await;
+    s.run(&s.owner, "engine.pause_agents", json!({"on": true}))
+        .await;
+    let r = only(&s.pass(48).await).clone();
+    assert!(r.stopped);
+    assert_eq!((r.at_risk, r.started, r.open), (1, 0, 1));
+    assert_eq!(s.texts_to_patient().await, 0);
+    assert!(!s.reminded("soon").await);
+}
+
+#[tokio::test]
+async fn the_evening_reminder_and_the_goals_step_at_once_send_one_text() {
+    let s = site().await;
+    // Tomorrow at noon in Tehran: the evening's own reminder is due now
+    // (hour 0), and the goal's step may send it early too.
+    let tz = chrono_tz::Asia::Tehran;
+    let tomorrow = s.state.clock.now().with_timezone(&tz).date_naive() + chrono::Duration::days(1);
+    let start = tomorrow
+        .and_hms_opt(12, 0, 0)
+        .unwrap()
+        .and_local_timezone(tz)
+        .unwrap()
+        .with_timezone(&chrono::Utc);
+    s.visit("eve", start).await;
+    let evening = Ctx::system(Actor::job(&["appointment:system"]));
+    let input = json!({ "booking": "eve" });
+    let (a, b) = tokio::join!(
+        s.state
+            .commands
+            .run(&evening, "appointment.remind", input.clone()),
+        s.state
+            .commands
+            .run(&Goals::job_ctx(&s.state), "appointment.remind_early", input),
+    );
+    let (a, b) = (a.unwrap(), b.unwrap());
+    let sent = [a["reminded"] == json!(true), b["asked"] == json!(true)];
+    assert_eq!(sent.iter().filter(|x| **x).count(), 1, "{a} {b}");
+    assert_eq!(s.texts_to_patient().await, 1);
+    assert!(s.reminded("eve").await);
+}
+
+#[tokio::test]
+async fn the_goals_step_leaves_alone_a_patient_who_said_no() {
+    let s = site().await;
+    s.visit("soon", s.state.clock.now() + chrono::Duration::hours(3))
+        .await;
+    let business = s
+        .run(
+            &s.owner,
+            "crm_business.create",
+            json!({"data": {"name": "کسب‌وکار آزمایشی", "city": "شیراز", "phone": PATIENT}}),
+        )
+        .await["id"]
+        .clone();
+    s.run(
+        &s.owner,
+        "crm_contact.create",
+        json!({"data": {"business": business, "name": "بیمار آزمایشی",
+                        "how_obtained": "نمونه", "do_not_contact": true}}),
+    )
+    .await;
+    let out = s.remind_early("soon").await;
+    assert_eq!(out, json!({"asked": false, "held": "do_not_contact"}));
+    assert_eq!(s.texts_to_patient().await, 0);
+    // Not marked: the booking's own reminder is left as it was.
+    assert!(!s.reminded("soon").await);
+}
+
+#[tokio::test]
+async fn the_goals_step_waits_out_quiet_hours() {
+    use chrono::Timelike as _;
+    let s = site().await;
+    s.visit("soon", s.state.clock.now() + chrono::Duration::hours(3))
+        .await;
+    let hour = s
+        .state
+        .clock
+        .now()
+        .with_timezone(&chrono_tz::Asia::Tehran)
+        .hour();
+    s.run(
+        &s.owner,
+        "crm.outreach.settings_set",
+        json!({"optout_line": OPTOUT, "quiet_from_hour": hour, "quiet_to_hour": (hour + 1) % 24}),
+    )
+    .await;
+    let out = s.remind_early("soon").await;
+    assert_eq!(out, json!({"asked": false, "held": "quiet_hours"}));
+    assert_eq!(s.texts_to_patient().await, 0);
+    assert!(!s.reminded("soon").await);
+}

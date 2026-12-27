@@ -50,17 +50,23 @@ pub const CATALOGUE: &[Entry] = &[
         label: "نوبت‌هایی که بیمار آمد",
         measure: "appointment.kept",
         module: "appointments",
-        at_risk: None,
-        act: None,
+        at_risk: Some("appointment.kept_at_risk"),
+        act: Some("appointment.remind_early"),
         settles_after_param_hours: false,
-        perms: &["booking:count"],
+        perms: &["booking:count", "booking:remind"],
     },
 ];
 
 /// The goals job's rights: every entry's, and the module's own right to keep
 /// its readings ([`crate::reading::PERM`]), and nothing else. A test holds
 /// that this is exactly their union.
-pub const PERMS: &[&str] = &["lead:count", "lead:system", "booking:count", "goal:system"];
+pub const PERMS: &[&str] = &[
+    "lead:count",
+    "lead:system",
+    "booking:count",
+    "booking:remind",
+    "goal:system",
+];
 
 pub fn find(name: &str) -> Option<&'static Entry> {
     CATALOGUE.iter().find(|e| e.name == name)

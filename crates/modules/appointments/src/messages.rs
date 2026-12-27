@@ -352,12 +352,33 @@ pub(crate) async fn queue_reminder(
     booking: &Value,
 ) -> Result<Option<String>, CommandError> {
     let f = facts(tx.conn(), booking).await?;
-    let body = if f.pt {
-        pt::reminder(&f)
+    let body = reminder_body(&f);
+    to_patient(tx, ctx, &f, &body).await
+}
+
+/// The day-before reminder's text, in the booking's language.
+fn reminder_body(f: &Facts) -> String {
+    if f.pt {
+        pt::reminder(f)
     } else {
         reminder_sms(&f.service, &f.day, &f.time, &f.code)
-    };
-    to_patient(tx, ctx, &f, &body).await
+    }
+}
+
+/// The reminder's recipient and text for `booking`, exactly as
+/// [`queue_reminder`] would queue it; for a step that sends it through the
+/// outreach rules instead (a goal's early reminder).
+/// `None` where [`queue_reminder`] would send nothing: no mobile, or the
+/// site's patient texts are off.
+pub(crate) async fn reminder_text(
+    conn: &mut SqliteConnection,
+    booking: &Value,
+) -> Result<Option<(String, String)>, CommandError> {
+    let f = facts(conn, booking).await?;
+    if f.mobile.is_empty() || !messages_go_out(conn).await? {
+        return Ok(None);
+    }
+    Ok(Some((f.mobile.clone(), reminder_body(&f))))
 }
 
 #[cfg(test)]

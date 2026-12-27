@@ -17,6 +17,7 @@ pub mod engine;
 pub mod hold;
 pub mod hours;
 mod kept;
+mod kept_step;
 pub mod messages;
 pub mod model;
 pub mod occupancy;
@@ -96,6 +97,8 @@ impl Module for Appointments {
             lane: Lane::Default,
         });
         m.command_with(|db| kept::Kept { db });
+        m.command_with(|db| kept_step::KeptAtRisk { db });
+        m.command_with(|db| kept_step::RemindEarly { db });
         m.setup(occupancy::SETUP);
         m.setup(cancel::SETUP);
         m.setup(due::SETUP);

@@ -250,7 +250,7 @@ async fn remind_one(
 }
 
 /// The booking `id`'s data and version, if it still exists.
-async fn load(tx: &mut Tx, id: &str) -> Result<Option<(Value, i64)>, CommandError> {
+pub(crate) async fn load(tx: &mut Tx, id: &str) -> Result<Option<(Value, i64)>, CommandError> {
     let row: Option<(String, i64)> =
         sqlx::query_as("SELECT data, version FROM appointments_booking WHERE id = ?")
             .bind(id)

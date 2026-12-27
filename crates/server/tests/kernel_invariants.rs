@@ -129,6 +129,9 @@ const READS: &[&str] = &[
     // Whether a goal's period is settled (system only).
     #[cfg(feature = "goals")]
     "goal.settled",
+    // The bookings the goal "bookings kept" may remind early: ids only.
+    #[cfg(feature = "appointments")]
+    "appointment.kept_at_risk",
     "crm.offer.preview",
     "crm.offer.list",
     "crm.offer.states",
@@ -2584,6 +2587,14 @@ async fn prepare(w: &World, name: &str) -> Value {
         "goal.record" => json!({"goal": "k1-goal", "period": "2026-01-01T00:00:00Z",
             "day": "2026-01-02", "hit": 1, "miss": 0, "open": 0}),
         "goal.settled" => json!({"goal": "k1-goal", "period": "2026-01-01T00:00:00Z"}),
+        "appointment.kept_at_risk" => {
+            json!({"from": "2026-01-01T00:00:00Z", "to": "2027-01-01T00:00:00Z",
+                   "param": 1, "before": 6})
+        }
+        // No such booking: the step answers `asked: false` and changes
+        // nothing. Its send is covered by goal_first.rs (once, at the same
+        // moment as the evening reminder, do not contact, quiet hours).
+        "appointment.remind_early" => json!({"booking": "k1-no-such-booking"}),
         "shop_order.note_claim" => json!({"entity_type": "shop_payment_claim",
             "entity_id": create(w, "shop_payment_claim").await,
             "event": "shop_payment_claim.created",
@@ -3106,6 +3117,12 @@ const CAUSE_NOT_APPLICABLE: &[&str] = &[
     // Whether a goal's period is settled: read only (listed in READS).
     #[cfg(feature = "goals")]
     "goal.settled",
+    // The goal "bookings kept": its at-risk read (listed in READS), and its
+    // step, whose fixture names no booking and so changes nothing.
+    #[cfg(feature = "appointments")]
+    "appointment.kept_at_risk",
+    #[cfg(feature = "appointments")]
+    "appointment.remind_early",
     // The rent module's views and its preview of a month: they write nothing.
     #[cfg(feature = "charges")]
     "charges.expense.list",
