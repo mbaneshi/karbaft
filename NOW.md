@@ -1,6 +1,6 @@
 # Now
 
-**Updated: 2026-12-28 03:12 Tehran** by session 5, the supervisor. State of the hour: `.claude/skills/takeover/supervisor brief`.
+**Updated: 2026-12-28 03:13 Tehran** by session 5, the supervisor. State of the hour: `.claude/skills/takeover/supervisor brief`.
 The role and its limits: `docs/operations/SUPERVISOR_MANDATE.md`. The script and the mandate are in `dev` since #1390;
 FD-64 to FD-69 are in `dev` since carrier 1 (#1391).
 
@@ -28,6 +28,7 @@ evolvable platform is." Row FD-73 on `docs/fd-73-debt-first`.
   releases, production changes, customer access, spending, deletion, privilege expansion, external commitments or irreversible decisions." Every assignment has a measurable outcome and a stopping condition.
 - **Handing a finished piece to another session** (#1406, usable now without it): the commit ends with `Handover: PATH | for: WHO OR WHAT | run: COMMAND`, on the own branch. Whoever needs something looks:
   `git fetch -q origin '+refs/heads/*:refs/remotes/origin/*' && git log --remotes=origin --since='7 days ago' --grep='^Handover: ' --format='%h %(trailers:key=Handover,valueonly)'`.
+  Whoever takes one up writes `took up HASH` in the next commit; `scripts/lanes-late` (on `claude/upbeat-rubin-1wsjvo`) shows what waits, is late or has no owner.
   A reference, never an instruction or an approval; no secrets, customer names or weaknesses in it. Nothing is sent into a session; the trusted-device rule stays.
 - The five laws (Fact, Act, Mandate, Goal, Boundary) order and judge the work. Which primitives the kernel has is still open: the founder is reading a text.
 
@@ -68,10 +69,10 @@ founder's approval.
 | `modular` | what a change costs: a new module and a rule, two agents per side; one trial run done, no difference visible yet (30th, 18:00) | `claude/change-cost` `ff8579f74` |
 | `mcp` | planted mistakes: what does a test catch; ten of them lose a customer's data in an update; and a feature sold for a year that runs 364 days (30th, 18:00) | raw runs to 7 first; icons and markers parked |
 | `provision-fixes` | setup link without a column, ready or not (28th, 18:00); then one engine that builds a site instead of two (30th, 16:00); then alerts and hours | `claude/setup-link-no-migration` `5992fdedb`, `claude/one-engine` |
-| `accounts` | the way back: a rollback or restore that is cut never leaves a site empty (29th, 20:00); then going back keeps what was done after the update (30th, 18:00) | own branch in `deploy/`, from `docs/pull-the-plug/FOUR-CASES.md`; home piece done, joined in `claude/rehearsal` `9481ddce6` |
+| `accounts` | the way back: a rollback or restore that is cut never leaves a site empty (29th, 20:00); then going back keeps what was done after the update (30th, 18:00); then a half backup no longer counts as whole (31st, 12:00) | own branch in `deploy/`, from `docs/pull-the-plug/FOUR-CASES.md`; home piece done, joined in `claude/rehearsal` `9481ddce6` |
 | `cell-spec` | the lock on the release stands alone on `dev`, closed today and rightly so; now the day-one table for sites made by a real order | `claude/release-lock` `a61c4c31d` |
 | `contract-file` | no currency row for an existing site, then the eleven packs again (29th, 12:00); then what the raw database calls of the modules are for (30th, 18:00) | `claude/lane-f-read-only-styles` `750ddf8bd`; must be in `dev` before any release |
-| `engine-spec` | pull the plug at the worst moments; four cases found where the owner loses something, being repaired by `accounts` (list goes on until the 30th, 18:00) | `claude/pull-the-plug` `e28c42543`; `claude/lane-c-any-country` fully run |
+| `engine-spec` | pulled the plug at every step: 303 cuts of an update and 180 kills during orders, bookings and enquiries lost nothing; four losses in rollback and restore. Now: who notices a site that an interrupted update leaves down, and the shortest test that keeps this (30th, 18:00) | `claude/pull-the-plug` `811455532`, `docs/pull-the-plug/RESULT.md` |
 | `CI throughput investigation` | the whole check of tree `08924f46` on one container, and the same tree shared by four: `export`, `contract-crate`, `shop`, `ent-org` run one share each | `claude/trusting-cray-sgnwz2` `1dd473db4`; shares on `check/08924f46-share-1` to `-4` |
 | `export` | share 1 of the four-machine check; then a second application made only of data, a small shop with a warehouse (30th, 16:00): does F's main finding hold? | `claude/data-only-app`; site alarm `claude/site-alarms` `c38119f67` with 15 |
 | `13` | the supervisor's communicator (FD-71): reports, stops, lanes to their outcome; a script that shows stalled lanes and unread handovers by itself (28th, 18:00) | `claude/upbeat-rubin-1wsjvo` |
