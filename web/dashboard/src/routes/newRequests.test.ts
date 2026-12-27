@@ -10,8 +10,11 @@ import * as mods from '$lib/api/modules';
 import * as may from '$lib/mayRequestSite';
 import type { ModuleInfo } from '$lib/types';
 import NewRequests from './NewRequests.svelte';
+import SAMPLE from '../../e2e/fixtures/screens/requests.json';
 
-const row = (id: string, status: string) => ({ id, version: 1, data: { name: `نام ${id}`, phone: '09120000000', status } });
+/** The server's row (`dashboard_shapes` holds it to that), with a name and state of its own. */
+const base = SAMPLE['GET /v1/entities/lead'].items[0];
+const row = (id: string, status: string) => ({ ...base, id, updated_at: undefined, data: { ...base.data, name: `نام ${id}`, status } });
 const leads = (enabled: boolean) => [{ id: 'leads', enabled, entities: [] }] as unknown as ModuleInfo[];
 
 beforeEach(() => {

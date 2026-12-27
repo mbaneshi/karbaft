@@ -1,6 +1,7 @@
 import AxeBuilder from '@axe-core/playwright';
 import type { Page } from '@playwright/test';
 import { expect, MODES, open, SIZES, test } from './fixtures';
+import SAMPLE from './fixtures/screens/orders.json' with { type: 'json' };
 import SCHEMAS from './fixtures/shop.json' with { type: 'json' };
 
 /**
@@ -34,6 +35,8 @@ const order = (number: number, day: number, state: string, payment_state: string
 	version: 1,
 	updated_at: at(day, 9),
 	data: {
+		// Every key the server sends (`dashboard_shapes`), then this row's own.
+		...SAMPLE['GET /v1/entities/shop_order'].items[0].data,
 		title: `سفارش ${number}`,
 		number,
 		state,

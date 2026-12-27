@@ -1,0 +1,21 @@
+{
+	"POST /v1/commands/appointment.day": {
+		"date_label": "شنبه ۲۱ آذر",
+		"provider_label": "پزشک",
+		"providers": [
+			{
+				"id": "p1",
+				"name": "دکتر الف",
+				"bookings": [
+					{ "id": "b1", "start_label": "۰۹:۰۰", "end_label": "۰۹:۳۰", "service": "ویزیت", "service_id": "s1", "status": "booked", "name": "سارا", "mobile": "09120000000", "tracking_code": "AB12", "allowed": ["confirmed", "attended", "cancelled"], "movable": true }
+				]
+			}
+		]
+	},
+	"POST /v1/commands/appointment.upcoming": {
+		"bookings": [
+			{ "id": "b1", "date": "2026-12-12", "day_label": "شنبه ۲۱ آذر", "start_label": "۰۹:۰۰", "service": "ویزیت", "provider": "دکتر الف", "name": "سارا", "mobile": "09120000000", "status": "booked", "tracking_code": "AB12", "updated_at": "2026-12-07T09:15:00.000Z" }
+		],
+		"waiting": 0
+	}
+}

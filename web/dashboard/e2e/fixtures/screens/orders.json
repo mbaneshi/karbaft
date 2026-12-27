@@ -1,0 +1,38 @@
+{
+	"GET /v1/entities/shop_order": {
+		"items": [
+			{
+				"id": "o1",
+				"version": 1,
+				"updated_at": "2026-12-07T09:15:00.000Z",
+				"data": {
+					"title": "سفارش ۱۰۰۱",
+					"number": 1001,
+					"state": "new",
+					"payment_state": "claimed",
+					"payment_method": "card",
+					"lines": [{ "slug": "case", "name": "قاب مشکی ساده", "price_rial": 1250000, "qty": 2, "total_rial": 2500000 }],
+					"items_rial": 2500000,
+					"delivery_name": "پیک درون شهر",
+					"delivery_rial": 600000,
+					"total_rial": 3100000,
+					"name": "خریدار نمونه",
+					"mobile": "09120000000",
+					"province": "تهران",
+					"city": "تهران",
+					"address": "خیابان نمونه",
+					"postal_code": "1234567890",
+					"note": "لطفاً عصر بیاورید.",
+					"cancel_reason": "",
+					"placed_at": "2026-12-07T09:15:00.000Z"
+				}
+			}
+		],
+		"next": null
+	},
+	"GET /v1/entities/shop_payment_claim": {
+		"items": [{ "id": "c1", "version": 1, "data": { "order": "o1", "digits": "1234", "said_at": "2026-12-07T10:15:00.000Z" } }],
+		"next": null
+	},
+	"POST /v1/commands/shop_order.waiting": { "new": 1, "payment_claimed": 1, "oldest_hours": 0 }
+}
