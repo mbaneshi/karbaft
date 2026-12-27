@@ -1259,11 +1259,20 @@ async fn scroll_drift_is_written_only_where_a_block_asks_for_it() {
     let b3 = r#"section>.block[id="b3"]"#;
     let drift = format!(
         "{}{}",
-        "@keyframes karb-scroll-drift{from{translate:0 calc(4 * var(--motion-distance))}to{translate:0 calc(-4 * var(--motion-distance))}}",
+        "@keyframes karb-scroll-drift{from{translate:0 calc(-4 * var(--motion-distance))}to{translate:0 calc(4 * var(--motion-distance))}}",
         format!(
             "@media (prefers-reduced-motion:no-preference){{@supports (animation-timeline:view()){{{b3}{{animation:karb-scroll-drift linear both;animation-timeline:view();animation-range:cover 0% cover 100%}}}}}}"
         )
     );
     assert_eq!(css, format!("{plain}{drift}"), "{css}");
     assert!(!plain.contains("karb-scroll-drift"));
+    // Slower than the page, in words: the page carries a block upwards, so at the start of
+    // its crossing the block stands ABOVE its place (a negative translate) and at the end
+    // BELOW it (a positive one); the other way round it would run faster than the page.
+    let (from, to) = css.split_once("to{translate:0 calc(").unwrap();
+    assert!(
+        from.ends_with("from{translate:0 calc(-4 * var(--motion-distance))}"),
+        "{css}"
+    );
+    assert!(to.starts_with("4 * var(--motion-distance))}"), "{css}");
 }

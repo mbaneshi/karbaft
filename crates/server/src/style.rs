@@ -310,12 +310,13 @@ fn motion_rule(sel: &str, key: &str, step: &str) -> Option<MotionRule> {
             "@keyframes karb-enter-rise{from{opacity:0;translate:0 calc(4 * var(--motion-distance))}}"
         }
         ("enter", "zoom") => "@keyframes karb-enter-zoom{from{opacity:0;scale:.94}}",
-        // A little slower than the page: four distances below its place to four above,
-        // over the whole crossing, on the block axis only (the distance is zero under
-        // reduced motion, and the finished state is the block in its place).
+        // A little slower than the page: the page carries the block upwards, so to lag it
+        // stands four distances ABOVE its place when the crossing starts and four BELOW it
+        // when it ends, on the block axis only (the distance is zero under reduced motion,
+        // and the finished state is the block in its place).
         ("scroll", "drift") => {
             return Some(MotionRule::Enter(
-                "@keyframes karb-scroll-drift{from{translate:0 calc(4 * var(--motion-distance))}to{translate:0 calc(-4 * var(--motion-distance))}}",
+                "@keyframes karb-scroll-drift{from{translate:0 calc(-4 * var(--motion-distance))}to{translate:0 calc(4 * var(--motion-distance))}}",
                 format!(
                     "@media (prefers-reduced-motion:no-preference){{@supports (animation-timeline:view()){{{sel}{{animation:karb-scroll-drift linear both;animation-timeline:view();animation-range:cover 0% cover 100%}}}}}}"
                 ),
