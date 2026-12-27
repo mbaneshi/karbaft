@@ -20,8 +20,8 @@
 //!
 //! Money is integer rials (K11).
 
+use crate::ai_usage::AiUsage;
 use crate::auth::ActorKind;
-use crate::capability::AiUsage;
 use crate::clock::{Clock, to_db};
 use crate::command::{Autonomy, Command, CommandError};
 use crate::ctx::Ctx;
