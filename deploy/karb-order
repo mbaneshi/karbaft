@@ -2,6 +2,7 @@
 """karb-order: an order file, handed to karb-job-runner.
 
     karb-order ORDER.json --send PROGRAM [--home DIR] [--release NAME]
+    karb-order ORDER.json --no-link [--home DIR] [--release NAME]
 
 The runner builds the site: its limits, its names, its checks, its lock. This only turns an order
 into a job in the runner's root-only spool, runs the runner, and gives the owner's link to PROGRAM,
@@ -14,6 +15,8 @@ which gets {"site","to","link"} as JSON on its standard input.
 "look", "features" and "sample" (the pack's invented people, for a demo only) are optional. The site answers on <site>.<the host's zone>. --home takes a
 checkout of what `karb-ctl home` commits in place of the pack's content. A priced feature is off
 until it is paid for, or granted with `karb-ctl exec <site> -- entitlement grant`.
+
+--no-link sends nothing, for a rebuild whose accounts come back from a backup.
 
 Run the same order again to send a link that did not go. Exit codes: 0 sent, 1 the build or the
 sender failed, 2 the order is wrong (nothing was changed).
@@ -104,13 +107,14 @@ def work(job):
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("order")
-    ap.add_argument("--send", required=True)
+    ap.add_argument("--send")
+    ap.add_argument("--no-link", action="store_true")
     ap.add_argument("--home")
     ap.add_argument("--release")
     args = ap.parse_args()
     try:
         order = read_order(args.order)
-        if not os.access(args.send, os.X_OK):
+        if not args.no_link and not (args.send and os.access(args.send, os.X_OK)):
             raise Refused("--send needs a program that delivers the setup link")
         if args.home and not (Path(args.home) / "cell.json").is_file():
             raise Refused(f"{args.home} is not a home repository: no cell.json")
@@ -147,6 +151,10 @@ def main():
             why = f"{state.get('failed', state.get('steps', 'no state'))} {state.get('reason', '')}".strip()
             print(f"FAIL: {order['site']}: no link: {why}")
             return 1
+        if args.no_link:
+            token.unlink()
+            print(f"PASS: {order['site']}: built and checked, no link sent")
+            return 0
         zone = re.search(r"^PROVISION_ZONE=\"?([^\"\n]+)", (ETC / "ctl.env").read_text(), re.M).group(1)
         message = {"site": order["site"], "to": order["business"]["mobile"],
                    "link": f"https://{order['site']}.{zone}/admin/setup?token={token.read_text().strip()}"}

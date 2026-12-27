@@ -1129,6 +1129,28 @@ Then check: `sudo karb-ctl exec <site> -- audit verify --config
 steps after a restore (passwords, erasures, waiting messages) and the drill
 are in `docs/runbooks/restore-proof.md`.
 
+## Carrying a site to another machine
+
+On the machine that has the site, then on an empty one, from a checkout:
+
+```sh
+karb-carry pack <site> site.tar --recipient operator.pub.asc   # writes site.tar.gpg
+karb-carry unpack site.tar --program ./karb                    # after decrypting where the private key is
+```
+
+The bundle holds the order, the home, a fresh backup (database and files) and the host's settings
+for new sites; no private key, no provider key. It holds personal data (accounts, phone numbers,
+visitors' names and bookings, pictures), so it is encrypted before it leaves. Where it goes is not
+decided. `unpack` takes the same program version that made the backup, installs the host, builds
+from the home, restores the backup and checks the pages. It sends no setup link.
+
+**Stored files stay with the backup, not the home** (proposed, not yet agreed with the owner of
+`home*.rs`): the home holds how a site is defined, in git; files are data, can be large and can show
+people.
+
+`deploy/rehearsal OLD NEW` runs one invented business through this on fresh containers: built,
+used, updated, one step back, carried to an empty machine.
+
 ## Host agent (#191)
 
 `karb-agent` is a small signed-request API on a host, for the control room.

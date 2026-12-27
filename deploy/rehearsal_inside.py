@@ -9,6 +9,7 @@ ORDER = {"order": 1, "site": SITE, "trade": "salon", "sample": True,
          "business": {"business_name": "سالن شکوفهٔ آزمایشی", "city": "شهر نمونه", "mobile": "09120000009",
                       "address": "خیابان ساختگی، پلاک ۹", "hours": "هر روز ۱۰ تا ۱۸ (ساختگی)"}}
 CHANGE, TAGLINE = "ساعت کاری تازه (تغییر آزمایشی)", "شعار تازه (تغییر آزمایشی)"
+LATER = "ساعت کاری پس از به‌روزرسانی (تغییر آزمایشی)"
 LISTS = CARRY / "lists.json"
 lists = json.loads(LISTS.read_text()) if LISTS.exists() else {"itself": [], "hand": []}
 
@@ -52,6 +53,8 @@ def req(method, path, js=None, form=None, cookie=None, ip="198.51.100.7"):
 
 
 def page(path):
+    if not Path(f"/etc/karb/{SITE}.toml").exists():
+        return ""
     status, _, _, body = req("GET", path)
     return html.unescape(body) if status == 200 else ""
 
@@ -97,24 +100,6 @@ def visitor_books(cookie):
                             "s": service, "p": provider, "d": day, "website": ""})
                         return status == 303 and "/done/" in location, f"answered {status}"
     return False, "no page offers a time"
-
-
-def visitor_writes(cookie):
-    """An enquiry through the first public form; says why not when there is none."""
-    for item in records("page", cookie) or []:
-        slug = item["data"].get("slug")
-        for block in blocks(item["data"].get("doc"), "form"):
-            shown = req("GET", "/" if slug == "home" else f"/{slug}")[3]
-            form = re.search(rf'(?is)<form[^>]*action="/f/{slug}/{block}"[^>]*>(.*?)</form>', shown)
-            if not form:
-                continue
-            fields = {}
-            for name, value in re.findall(r'<input[^>]*name="([^"]+)"(?:[^>]*value="([^"]*)")?', form.group(1)):
-                fields[name] = html.unescape(value) or "آزمایش"
-            fields.update({"website": "", "name": "پرسنده آزمایشی", "phone": "09120000078"})
-            status, _, _, _ = req("POST", f"/f/{slug}/{block}", form=fields, ip="203.0.113.42")
-            return status == 303, f"answered {status}"
-    return None, "the trade's pack puts no enquiry form on a page"
 
 
 def seen(cookie):
@@ -167,13 +152,12 @@ def first():
     status, _, _, body = req("POST", "/v1/auth/setup", js={"token": token(), "password": password})
     cookie = sign_in(password)
     step(3, status < 300 and cookie is not None, "the owner opens the link, chooses a password and signs in (own check)")
-    booked, why = visitor_books(cookie)
-    step(3, booked, f"a visitor books a time on the public page (own check; cell-spec's script is not available) ({why})")
-    wrote, why = visitor_writes(cookie)
-    if wrote is None:
-        print(f"STEP 3 NOT DONE  an enquiry from a visitor: {why}")
-    else:
-        step(3, wrote, f"a visitor sends an enquiry ({why})")
+    # cell-spec's check: appointment, order and enquiry, by a visitor and the owner, over HTTP
+    Path("/root/pw").write_text(password)
+    rc, out = sh("python3", "/opt/karb/scripts/day-one-check", f"--url=http://127.0.0.1:{port()}", "--owner=owner",
+                 "--password-file=/root/pw", f"--host={HOST}")
+    for line in out.strip().splitlines():
+        print(f"STEP 3 {line}")
     have = seen(cookie)
     total, missing = pictures()
     step(4, have.get("service", 0) > 0 and have.get("appointment", have.get("booking", 0)) > 0 and total > 0 and not missing,
@@ -199,47 +183,56 @@ def first():
          f"updated to the new program; the change, the sign-in and the records are there {seen(cookie) if cookie else ''}")
     if rc:
         print(out[-1500:])
-    # what a person keeps outside the machine: the home and a backup
-    rc, out = sh("karb-ctl", "home", "init", SITE)
-    sh("systemctl", "start", f"karb-home-commit@{SITE}.service")
-    rc, out = sh("git", "-c", "safe.directory=*", "clone", "-q", f"/var/lib/karb-home-out/{SITE}/head.bundle", "-b", "main", str(CARRY / "home"))
-    if rc:
-        print("STEP 5 NOT DONE  no home repository: " + out[-600:])
-    rc, out = sh("karb-ctl", "backup", SITE)
-    shutil.copytree(f"/var/lib/private/karb-backups/{SITE}", CARRY / "backup")
-    hand("copied the home repository off the machine (no remote is set up by the order)")
-    hand("copied the backup off the machine (database and files)")
-    hand("kept the order file, to give it again on the new machine")
+    # step 7, the way back: more happens after the update, then one step back
+    kept = seen(cookie)
+    for item in records("page", cookie):
+        if item["data"].get("slug") == "contact":
+            req("POST", "/v1/commands/page.change", cookie=cookie, js={"page_id": item["id"], "version": item["version"],
+                "ops": [{"op": "set", "id": "hours", "props": {"title": LATER}}]})
+    booked, why = visitor_books(cookie)
+    after = seen(cookie)
+    step(7, booked and LATER in page("/contact"), f"after the update the owner changes a page and a visitor books ({why})")
+    rc, out = sh("karb-ctl", "rollback", SITE)
+    cookie = sign_in(password)
+    back = seen(cookie) if cookie else {}
+    step(7, rc == 0 and cookie is not None and CHANGE in page("/contact"), "one step back: the site runs the old program, the owner signs in")
+    lost = [f"{kind}: {after[kind] - back.get(kind, 0)} made after the update" for kind in after if after[kind] != back.get(kind)]
+    if LATER not in page("/contact"):
+        lost.append("the page change made after the update")
+    if back != kept:
+        lost.append(f"not as before the change: {back} against {kept}")
+    for line in lost or ["nothing"]:
+        print(f"STEP 7 LOST  {line}")
+    rc, out = sh("karb-ctl", "upgrade", SITE, "/opt/karb-new", "new")
+    cookie = sign_in(password)
+    step(7, rc == 0 and cookie is not None and CHANGE in page("/contact"), "updated again")
+    before = seen(cookie)
     shown = {p: page(p) for p in ("/", "/services", "/contact", "/nobat")}
+    total, _ = pictures()
     (CARRY / "was.json").write_text(json.dumps(
         {"password": password, "records": before, "pictures": total, "tagline": TAGLINE in shown["/"],
          "fold": "data-fold" in shown["/"]}))
+    # steps 5 and 8: everything that must leave the machine, in one encrypted file, by one command
+    rc, out = sh("/opt/karb/deploy/karb-carry", "pack", SITE, str(CARRY / "bundle.tar"), "--recipient", "/opt/operator.pub.asc")
+    made = (CARRY / "bundle.tar.gpg").exists()
+    step(5, rc == 0 and made and not (CARRY / "bundle.tar").exists(), "one command makes one encrypted bundle")
+    if rc:
+        print(out[-1500:])
+        return 1
+    hand("ran karb-carry pack with the operator's public key")
+    hand("moved the one bundle file off the machine (where it goes is not decided)")
     LISTS.write_text(json.dumps(lists, ensure_ascii=False))
     return 0
 
 
 def second():
     was = json.loads((CARRY / "was.json").read_text())
-    hand("installed karb-ctl, the job runner, its settings, the program and the packs on the new machine")
-    # the new machine builds with the new program
-    sh("bash", "-c", "install -m755 /opt/karb-new /usr/local/share/karb/versions/karb-new && ln -sfn ../versions/karb-new /usr/local/share/karb/releases/new-sites")
-    hand("pointed new sites at the newer program")
-    rc, out, took = order("--home", str(CARRY / "home"))
-    hand("ran the order again with --home")
-    if not step(5, rc == 0 and ORDER["business"]["business_name"] in page("/"),
-                f"the same business built from its home on a clean machine in {took:.1f}s"):
-        print(out[-1500:])
-        return 1
-    step(5, CHANGE in page("/contact"), "the owner's page change is back from the home alone")
-    total, missing = pictures()
-    step(5, total > 0 and not missing, f"pictures from the home alone: {total - missing} of {total} open")
-    db = sorted((CARRY / "backup").glob("karb-*.db"))[-1]
-    Path(f"/var/lib/private/karb-backups/{SITE}").mkdir(parents=True, exist_ok=True)
-    shutil.copytree(CARRY / "backup", f"/var/lib/private/karb-backups/{SITE}", dirs_exist_ok=True)
-    rc, out = sh("karb-ctl", "restore", SITE, f"/var/lib/private/karb-backups/{SITE}/{db.name}")
-    hand("put the backup on the new machine and ran karb-ctl restore")
-    if not step(8, rc == 0, "the backup is restored over the rebuilt site"):
-        print(out[-2000:])
+    hand("decrypted the bundle where the private key is")
+    hand("brought a checkout of the deploy files and the program to an empty machine")
+    hand("ran karb-carry unpack")
+    step(5, ORDER["business"]["business_name"] in page("/"), "the same business on an empty machine")
+    step(8, CHANGE in page("/contact"), "the owner's page change is there")
+    step(8, not Path("/root/message").exists(), "no setup link was sent: the accounts are the backup's")
     cookie = sign_in(was["password"])
     have = seen(cookie) if cookie else {}
     total, missing = pictures()
@@ -254,7 +247,7 @@ def second():
     itself(f"pictures ({total - missing} of {total} open)", total > 0 and not missing and total >= was["pictures"])
     itself("the phone menu as it was", ("data-fold" in shown) == was["fold"])
     step(8, not any(x.startswith("NOT BACK") for x in lists["hand"]), "what the business needs is back")
-    out = ["", "== came back by itself (from the home and the backup)"] + [f"  - {x}" for x in lists["itself"]] \
+    out = ["", "== came back on the empty machine"] + [f"  - {x}" for x in lists["itself"]] \
         + ["== a person did by hand"] + [f"  {i}. {x}" for i, x in enumerate(lists["hand"], 1)]
     (CARRY / "lists.txt").write_text("\n".join(out) + "\n")
     return 0
