@@ -1,6 +1,6 @@
 # Now
 
-**Updated: 2026-12-28 00:46 Tehran** by session 5, the supervisor. State of the hour: `.claude/skills/takeover/supervisor brief`.
+**Updated: 2026-12-28 00:58 Tehran** by session 5, the supervisor. State of the hour: `.claude/skills/takeover/supervisor brief`.
 The role and its limits: `docs/operations/SUPERVISOR_MANDATE.md`. The script and the mandate are in `dev` since #1390;
 FD-64 to FD-69 are in `dev` since carrier 1 (#1391).
 
@@ -47,7 +47,7 @@ founder's approval.
 
 | Session | Owns | Branch |
 |---|---|---|
-| 1 | the merge line: #1404 (bundle 4) on full green; then a bundle of foundation work only | `dev` = `b812767b8` since 23:27 (#1403) |
+| 1 | the merge line: #1404 (bundle 4) on full green; then #1405, #1406, `local/module-ties` `d08ff8c65`, `refactor/event-golden-and-names` `9a7cff317`, in this order (joined tree `61dd27fd`) | `dev` = `b812767b8` since 23:27 (#1403) |
 | 2 | the program sends the dashboard's own files compressed; then paths to module screens in shared dashboard code | `local/locale-loader` (measured, first load -23 % Persian, -9 % English, -6 % Portuguese), `local/module-ties` `ed49312ce` (shared files naming a module 6 to 1); motion parked |
 | 3 | the kernel's areas stop needing each other in a circle: a test that only lets it shrink, then small moves (behaviour unchanged) | `refactor/page-builder-ties`, `refactor/event-golden-and-names` `9a7cff317` |
 | 4 | the check before a merge in one script, on the Mac or in a container; a check of the server's answers against the dashboard | `ci/mac-gate`, `ci/mac-turn` |
@@ -56,7 +56,7 @@ founder's approval.
 | 7 | independent reviewer: reads the measurements before the founder does | |
 | `modular` | what a change costs, old and new code, by fresh agents | new; form fields and any look parked at 31 of 61 |
 | `mcp` | planted mistakes: what does a test catch, old and new | new; icons and markers parked, unfinished |
-| `provision-fixes` | the whole life of one invented business: ran once, end to end; now fewer steps by hand, and one step back inside the rehearsal | `claude/rehearsal` `7ccb4472`, `claude/one-engine` `683d66ced` |
+| `provision-fixes` | first: the setup link without its new column (no migration in `dev` now), by the 29th; then the whole life of one invented business with fewer steps by hand, and one step back inside the rehearsal | `claude/rehearsal` `1fe73994f`, `claude/one-engine` |
 | `accounts` | a site's home loses no setting without a decision | on `claude/home-round-trip`; file library parked |
 | `cell-spec` | can a freshly built business do its work: form, booking, order, notice | new; sample sites parked |
 | `contract-file` | the next release reads the three new block styles and writes none (it reports that the founder chose this in its window); now the proof on all 11 packs, what it costs, and which config lines an older program refuses | `claude/lane-f-read-only-styles`, rule and test on `claude/lane-f-stored-shapes` `d5f8aa288`; not for `dev` yet |
