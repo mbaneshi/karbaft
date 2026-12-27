@@ -21,6 +21,7 @@ export const UI = {
 	unreadStyle: 'This block has a setting this version does not know; it is removed at the next save.',
 	blockStyle: 'Block look',
 	blockMotion: 'Motion',
+	blockPlace: 'Place in its container',
 	bindData: 'Data',
 	bindLimit: 'How many',
 	bindWhere: 'Only these',

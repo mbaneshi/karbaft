@@ -105,6 +105,21 @@ steps!(
     #[schemars(extend("x-labels" = ["به ترتیب نوشته‌شده", "برعکس"]))]
     Flow { Normal = "normal", Reverse = "reverse" }
 );
+// Where a piece stands in its parent (kind `place`). `span`: how many of the grid's columns its
+// cell covers; wider than the grid has on that screen is limited to the columns at render, never
+// refused. `span_rows`: how many rows. `stay`: whether it stays in view while its parent scrolls.
+steps!(
+    #[schemars(extend("x-labels" = ["یک ستون", "دو ستون", "سه ستون", "چهار ستون", "تمام ردیف"]))]
+    Span { One = "1", Two = "2", Three = "3", Four = "4", Full = "full" }
+);
+steps!(
+    #[schemars(extend("x-labels" = ["یک ردیف", "دو ردیف"]))]
+    SpanRows { One = "1", Two = "2" }
+);
+steps!(
+    #[schemars(extend("x-labels" = ["جابه‌جا شود", "در دید بماند"]))]
+    Stay { Off = "off", On = "on" }
+);
 steps!(
     #[schemars(extend("x-labels" = ["از آغاز", "وسط", "در پایان", "با فاصلهٔ برابر"]))]
     Justify { Start = "start", Center = "center", End = "end", Between = "between" }
