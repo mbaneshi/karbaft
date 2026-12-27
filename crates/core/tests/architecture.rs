@@ -491,9 +491,10 @@ fn the_page_builder_is_named_only_where_listed() {
 /// the names `lib.rs` re-exports), leaves out comments and a `#[cfg(test)]`
 /// module at the end of a file, and adds up the lines of every area that lies
 /// in a circle. The number may only fall; when it does, lower it here. An
-/// approximation: no macro is expanded. 32,785 on bundle 4 before the moves of
-/// this branch; the same count by `scripts/kernel-circle.py` (session 5).
-const LINES_IN_A_CIRCLE: usize = 16_016;
+/// approximation: no macro is expanded. A string that continues over a line end
+/// with a backslash is one string: the first version read it as two and missed
+/// 16 edges. 37,534 on bundle 4 before the moves of this branch, 30,765 after.
+const LINES_IN_A_CIRCLE: usize = 30_765;
 
 fn lines_in_a_circle() -> (usize, usize) {
     use regex::Regex;
@@ -501,7 +502,7 @@ fn lines_in_a_circle() -> (usize, usize) {
     let root = repo_root().join("crates/core/src");
     let test_tail = Regex::new(r"\n#\[cfg\(test\)\]\s*\n(?:pub )?mod \w+ \{").unwrap();
     let comment = Regex::new(r"//[^\n]*").unwrap();
-    let string = Regex::new(r#""(?:\\.|[^"\\])*""#).unwrap();
+    let string = Regex::new(r#""(?:\\[\s\S]|[^"\\])*""#).unwrap();
     let mut lines: BTreeMap<String, usize> = BTreeMap::new();
     let mut files: Vec<(Vec<String>, String)> = Vec::new();
     for file in core_sources() {
