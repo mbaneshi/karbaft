@@ -12,6 +12,7 @@ mod block;
 mod cart;
 mod catalogue;
 mod category;
+mod facts;
 mod order;
 mod order_commands;
 mod order_pages;
@@ -26,6 +27,7 @@ pub use catalogue::{
     ProductInput, ProductPage, Sort, load_catalogue, load_product,
 };
 pub use category::{AttrKind, AttributeDef, Category, Choice};
+pub use facts::{delivery_and_payment, first_missing_step, has_own_product, new_requests};
 pub use order::{
     DeliveryMethod, Order, OrderLine, OrderState, PaymentClaim, PaymentMethod, PaymentState,
     ShopSettings,

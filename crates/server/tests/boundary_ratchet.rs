@@ -8,7 +8,9 @@
 //! next module harder to build.
 //!
 //! The five counts (all line counts, reproducible with a text search):
-//! - L1  server SQL naming booking, shop or CRM tables (`crates/server/src`)
+//! - L1  server SQL naming booking, shop or CRM tables (`crates/server/src`):
+//!   after `FROM|INTO|UPDATE|JOIN|TABLE`, or as a quoted name
+//!   (`"appointments_…"`, `"shop_shop_…"`, `"crm_crm_…"`) handed to SQL the server runs itself
 //! - L2  a module crate depending on another module crate (`Cargo.toml`)
 //! - L3  `sqlx::` in module source (`crates/modules/*/src`)
 //! - L4  a module id as a string literal in server source
@@ -121,14 +123,16 @@ fn server_files() -> Vec<PathBuf> {
     files
 }
 
-/// L1: `FROM|INTO|UPDATE|JOIN|TABLE`, spaces, then a booking, shop or CRM table.
+/// L1: `FROM|INTO|UPDATE|JOIN|TABLE`, spaces, then a booking, shop or CRM table;
+/// or such a table's name as a quoted string (passed into SQL built elsewhere).
 fn l1() -> Found {
     const KEYWORDS: [&str; 5] = ["FROM", "INTO", "UPDATE", "JOIN", "TABLE"];
     const TABLES: [&str; 4] = ["appointments_", "appointment_", "shop_", "crm_"];
+    const QUOTED: [&str; 3] = ["\"appointments_", "\"shop_shop_", "\"crm_crm_"];
     let mut found = Found::new();
     for file in server_files() {
         for (i, line) in lines_of(&file).iter().enumerate() {
-            let mut hit = false;
+            let mut hit = QUOTED.iter().any(|q| line.contains(q));
             for kw in KEYWORDS {
                 let needle = format!("{kw} ");
                 let mut from = 0;

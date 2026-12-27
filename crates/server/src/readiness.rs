@@ -20,14 +20,6 @@ pub struct Missing {
 /// The modules with a public page that shows the owner's own rows.
 pub(crate) const MODULES: [&str; 4] = ["appointments", "shop", "licenses", "journeys"];
 
-const PRODUCT: &str = "SELECT EXISTS(SELECT 1 FROM shop_shop_product p
-     JOIN shop_shop_category c ON c.id = json_extract(p.data, '$.category')
-     WHERE json_extract(p.data, '$.published') = 1
-       AND json_extract(c.data, '$.published') = 1)";
-
-const CATEGORY: &str = "SELECT EXISTS(SELECT 1 FROM shop_shop_category
-     WHERE json_extract(data, '$.published') = 1)";
-
 /// The modules the site was given for what it already had on.
 async fn from_upgrade(state: &AppState) -> Vec<String> {
     let held = sqlx::query_scalar(
@@ -71,9 +63,9 @@ async fn step(state: &AppState, module: &str) -> sqlx::Result<Option<Missing>> {
         "appointments" => crate::booking_facts::first_missing_step(&state.read_pool)
             .await?
             .map(|path| Missing { path: Some(path) }),
-        "shop" if holds(state, PRODUCT).await? => None,
-        "shop" if holds(state, CATEGORY).await? => at(Some("/e/shop_product")),
-        "shop" => at(Some("/e/shop_category")),
+        "shop" => crate::shop_facts::first_missing_step(&state.read_pool)
+            .await?
+            .map(|path| Missing { path: Some(path) }),
         "licenses" | "journeys" if !holds(state, LICENCES).await? => at(None),
         _ => None,
     })
