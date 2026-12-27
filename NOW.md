@@ -1,41 +1,23 @@
 # Now
 
-**Updated: 2026-12-27 22:40 Tehran** by session 5, the supervisor. State of the hour: `.claude/skills/takeover/supervisor brief`.
+**Updated: 2026-12-27 23:32 Tehran** by session 5, the supervisor. State of the hour: `.claude/skills/takeover/supervisor brief`.
 The role and its limits: `docs/operations/SUPERVISOR_MANDATE.md`. The script and the mandate are in `dev` since #1390;
 FD-64 to FD-69 are in `dev` since carrier 1 (#1391).
 
-## Goal, and why this order
+## Goal until Sunday 2027-01-03
 
-The founder, 2026-12-26 (FD-65): "my concern is not give app to hand of customer … my concern mostly is refactoring,
-ai agentic native, deep architecture refactoring, make things modular as possible … treat primitive in kernel as what
-linux kernel did for user space, auto provisioning, scale we demand, goal oriented flow". SMS, payment and other accounts
-are weeks away, so architecture comes before handing the app to customers.
+The founder, 2026-12-27 at about 23:24, after hearing the argument for customers first: this window is deliberately for the foundations. "My priority is fundamental
+modularization of the kernel, modules, UI, business logic, data, provisioning and delivery." "Do not confuse foundation work with expanding features." "Challenge
+unnecessary abstractions." "A smaller kernel alone is not success. A faster, safer and more independently evolvable platform is." "By 3 January, show me what has
+become easier, faster, safer and cheaper compared with before the refactoring." "No new research cycle. Execution and measurable outcomes."
 
-This replaces FD-42, FD-43, own sites first (12-16), ten customers in 30 days (12-22) and clinics first (12-25). Market
-research, pricing and sales wait (FD-68). An urgent repair for a customer still goes first, with the founder's yes.
-
-1. Finish what is tested: write queue, conversations, both carriers and the faster checks are in `dev`; now make the kernel smaller and the tests faster.
-2. Module boundaries: the server stops naming a module's tables. Everything later (own upgrades, provisioning, scale)
-   needs modules that stand alone.
-3. Interface as data: one general way to say where a piece stands in its parent, instead of a feature per layout.
-4. Beside it: the supervisor role that survives a session, a backup of unsaved work, fewer stale pull requests.
-
-**Refactoring and consolidation program until Sunday 2027-01-03** (the founder, 2026-12-27 05:49; replaces "nothing new starts" of that night).
-"No new feature development. No more research cycles. Actual execution." 3 January is the day results are shown.
-- In: open pull requests, issues, documents, repository · kernel, module independence, contracts, transactions, interface structure, hardcoded assumptions ·
-  memory and speed, known defects, reliability · checks and builds, coordination.
-- Out: new features, industries, countries, AI capabilities, integrations, customer projects, experiments, audits, documents that repeat what exists.
-- Every assignment ends in one of: merged, closed, consolidated, simplified, fixed, optimised (measured), prioritised, preserved.
-- One owner per piece (table below). A new idea is written down by session 5 and does not change the order.
-- Changed by the founder in the evening of 27 December: waiting for 3 January and testing one thing at a time blocked the work. Kernel, interface and
-  module lanes run beside each other again. They also restated the goal: any website, in look, language and features, built automatically for anyone, more features behind
-  payment, easy updates, and idle cloud sessions put to use. Session 5 reads this as: product work may start on branches; every new feature is named to the founder before it
-  enters `dev`. At about 21:00: "what i assign you , distribute to machines, and finish them all ,".
-- At about 22:21 the founder confirmed the five laws (Fact, Act, Mandate, Goal, Boundary) as the way to order and judge work. Which primitives the kernel has is still open:
-  they are reading a corrected text (below). Nothing about it is written into the repository or built before their answer.
-- A bundle goes in when it is finished, read and run by a second session; there is no fixed day any more.
-- Still asked, through session 5, at most one question a day: closing a list of pull requests or issues, deleting, servers, releases, customer sites,
-  spending, permissions, fundamental kernel decisions. Urgent trouble is told at once.
+- **How it is judged:** `docs/measurements/2026-12-27-before-and-after-plan.md` on branch `measure/before-after` (`25fe30000`), fixed before any result. Before = `v0.18.35`,
+  after = `dev` on 2 January, 18:00.
+- **Foundation work goes on, feature work is parked:** pushed, its state in the last commit, nothing deleted, no more building.
+- **Wide in parallel, narrow at the join:** as many sessions as have a real problem that disturbs nobody; one merger, small bundles. An experiment ends in an answer, not in a pull request.
+- **Asked first, one at a time, through session 5:** what enters `dev` with a new sdk name, a moved kernel part or a new feature; servers, releases, customer sites, spending,
+  deleting, permissions, fundamental kernel decisions. Urgent trouble is told at once.
+- The five laws (Fact, Act, Mandate, Goal, Boundary) order and judge the work. Which primitives the kernel has is still open: the founder is reading a text.
 
 ## If you are a new session
 
@@ -45,49 +27,35 @@ founder's approval.
 
 ## Sessions
 
-| Session | Role | Now |
+**Heavy builds on the Mac take turns by themselves:** `~/.local/share/karbaft-ops/bin/mac-turn <command...>`, `--list` shows the queue, `MAC_TURN_WHO` names you. Nobody waits for session 5's word.
+
+| Session | Owns | Branch |
 |---|---|---|
-| 1 | only merger, releases, karbaft.ir upgrades | #1403 (bundle 3) runs its full check: nothing red, three groups left; merges it when all is green, then opens bundle 4 |
-| 2 | interface as data | has the Mac: `local/locale-loader` `354e90358` (the dashboard loads only the owner's language), then `local/any-motion` `a8251a869` |
-| 3 | kernel and module boundaries | `refactor/event-golden-and-names`: a golden file for the event log, a list of names that may not change, a test that waiting work from v0.18.35 is still read; not run yet, fourth on the Mac |
-| 4 | tests, moved sites | `ci/mac-gate` `60bc41efb` (Rust checks on the Mac, browsers on the test machine), switch off, not tried on GitHub; second on the Mac |
-| 5 | supervisor; second test of kernel changes | the corrected kernel text; following the cloud lanes |
-| 6 | conversations and modules | goals finished on its branch (below); the owner-work hook on paper; third on the Mac, as second session for the setup link |
-| 7 | independent reviewer, reading only | reviewed the kernel plan; free |
-| steward (cloud) | repository | closing done; documents, one list of branches |
-
-**Build order on the Mac (one cargo build at a time, stop at 15 GB free):** 2 now, then 4, 6, 3; each tells the next. No cargo by anyone else.
-
-**Cloud lanes** (own container, own branch from `dev` `81fddd6db`, no pull request, no merge, invented data, no server, no real money):
-
-| Lane | Session | Branch | State 22:41 |
-|---|---|---|---|
-| A any look | `modular` | `claude/lane-a-any-look`, `claude/form-fields-as-blocks` | 26 of the 61 sections of our own sketches can be built as data, 12 before (its own count); form fields: the form stays one block and lists its fields |
-| B ten different sites | `cell-spec` | `claude/lane-b-ten-sites` | five new sites with slots for an order, `a359e6ca8`, not read yet |
-| C any country | `engine-spec` | `claude/lane-c-any-country` | a Portuguese buyer orders on Portuguese pages, `396032c6c`; waits for the founder in its own window |
-| D one order builds a site | `provision-fixes` | `claude/lane-d-one-order` | works on its own runs, paid features included, `b44c9c7c1`; next a clean branch for `dev`, then a site rebuilt from its home repository |
-| E, now G file library | `accounts` | `claude/lane-g-file-library` | paid features finished (`4db3f1769`, design page `0f287212c`); now slice 1 of the asset library: no kernel change, no new sdk name, three languages |
-| F updates | `contract-file` | `claude/lane-f-updates`, `claude/lane-f-new-module-starts-off` | one command that updates every pack's site and goes back; a module new to a site starts off (kernel, the founder's yes first); test results awaited |
-| icons and list markers | `mcp` | `claude/tender-tesla-k25k7k-icons-and-markers` | started; its faster browser suites `f299f2a68` are in bundle 4 |
-| sites on one machine | `export` | `claude/sites-per-machine` | script pushed `97f2a95cd`, no numbers yet |
-| split Rust tests | `CI throughput investigation for karbaft` | `claude/ci-split` | measuring |
+| 1 | the merge line: #1404 (bundle 4) on full green; then a bundle of foundation work only | `dev` = `b812767b8` since 23:27 (#1403) |
+| 2 | the dashboard loads one language; then shared dashboard code stops naming modules, with a test | `local/locale-loader`; motion parked after its last run |
+| 3 | stored data and names survive an upgrade; then the kernel stops naming the page builder, with a rule that may only fall (29 today) | `refactor/event-golden-and-names`, `refactor/page-builder-ties` |
+| 4 | the check before a merge in one script, on the Mac or in a container; a check of the server's answers against the dashboard | `ci/mac-gate`, `ci/mac-turn` |
+| 5 | supervisor; second test of kernel changes | `supervisor` |
+| 6 | a module tells the server what waits for the owner (hook C); built on a branch, `dev` needs the founder | `refactor/owner-work-hook` |
+| 7 | independent reviewer: reads the measurements before the founder does | |
+| `modular` | what a change costs, old and new code, by fresh agents | new; form fields and any look parked at 31 of 61 |
+| `mcp` | planted mistakes: what does a test catch, old and new | new; icons and markers parked, unfinished |
+| `provision-fixes` | one engine that builds a site: the job runner learns the order format | `claude/one-engine` |
+| `accounts` | a site's home loses no setting without a decision | on `claude/home-round-trip`; file library parked |
+| `cell-spec` | can a freshly built business do its work: form, booking, order, notice | new; sample sites parked |
+| `contract-file` | a site goes from v0.18.35 to `dev` and back with approvals waiting; then an experiment: one module's data outside SQLite | `claude/lane-f-old-rows` |
+| `engine-spec` | full run of the country fixes; then pull the plug at the worst moments | `claude/lane-c-any-country`; wording stays a paper |
+| `CI throughput investigation` | the whole check once in a cloud container, timed | on top of `ci/mac-gate` |
+| `export` | waits for the founder's word in its own window: speed and memory before and after; an application made of data only | |
+| steward (cloud) | repository order: labels, documents, forgotten work | #1393 |
 
 Session 8, the Android app and the other cloud sessions are parked: ask session 5 before waking one. Messages between sessions work only
 between open sessions of the founder's account.
 
-## Work in hand
+## In `dev`
 
-| Work | Owner | Where | State | Finished when |
-|---|---|---|---|---|
-| Bundle 3: the data screen's engine leaves the kernel, one hash helper, small pictures in slow tests | 1 | #1403, head `9d6a716b4`, tree `577a71383` | approved by the founder in the evening of 27 December; second session's run done; full check 52145281093 running | `dev`'s own run is green |
-| Bundle 4: booking names, contact names through CRM, wiring asks the modules, stored piece style, token copies, table-writers test, faster removal and browser tests, three tests that never ran in CI | 1 | local join `d018ff1c4`, tree `0ea6aeeda` | the first seven run in full on the Mac; the eighth's own tests run by its author; named to the founder piece by piece | full check green after #1403, merged by session 1 |
-| Trial of light optimisation, #1402 | 4 | never to be merged | dropped: builds about 83 machine minutes longer, tests about 22 shorter | session 4 clears it up |
-| Faster checks | 5 | goal 45 minutes for a full check, then 30 (today 164 machine minutes) | main Rust group on the Mac: 20 minutes, builds included, against about 45 on the test machine; the other groups are being measured | a full check that takes that long, measured |
-| Goal-driven work (#326): the first goal and a second one | 6 | `feat/goal-first-on-bundle4` `33615acdc`, local | tests green with invented data, no kernel change; needs two rights and one module more | the founder decides whether it enters `dev` |
-| Product definition; what an agent may do alone (#597 to #599) | 6 | drafts, on the Mac only | read and checked | the founder has read or decided |
-| Backup of unsaved work | 5 | private repository `mbaneshi/karbaft-recovery` | restored once into an empty folder; branches made since are not in it | the copy runs again after each day of work |
-
-**In `dev` (`81fddd6db`, green):** #1384, #1388, #1390, #1391 and carrier 1 (#1399), the shorter checks (#1400), carrier 2 (#1401). Finished and ready to close by whoever may: #740.
+`b812767b8`, green: #1384, #1388, #1390, #1391, bundle 1 (#1399), the shorter checks (#1400), bundle 2 (#1401), bundle 3 (#1403).
+One clean merge took 213 machine minutes for v0.18.35 and 152 for bundle 3. Finished and ready to close by whoever may: #740.
 
 **Not to be merged along with other documents:** #814, #815 and #816 (three architecture documents that disagree). They are clean, but the
 decisions file records no approval for any of them. The founder decides, after 3 January.
@@ -105,9 +73,10 @@ Before any run whose result counts: `git ls-files -z crates themes | xargs -0 to
 
 ## Waiting for the founder
 
-- The text that says what the kernel is made of, corrected after two separate reviews. Words only; no code follows from a yes.
-- `engine-spec` waits for an answer in its own window.
-- Later, one at a time: one small kernel hook so that the server stops naming booking, shop and CRM; the order tool; the setup link; the file library; a new module starts off; selling one feature inside a module; goals and the two rights of their job; the switch `CI_MAC_GATE` once `ci/mac-gate` is tried.
+- The text that says what the kernel is made of. Words only; no code follows from a yes.
+- `export` asks for a yes in its own window.
+- Later, one at a time, each when it is tested: the setup link (second session's run is green) · the dashboard loading one language · hook C · the kernel without the page builder ·
+  a new module starts off · one engine that builds a site · the switch `CI_MAC_GATE`. Parked features come after 3 January.
 - Held by session 5: #1297, #1307, #1353 · #851 · #1003 and everything on it · the kernel as nine parts, on paper only · versions for module tables (#605) · shops in euro.
 
 ## What is allowed
