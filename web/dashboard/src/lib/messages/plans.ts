@@ -1,5 +1,5 @@
 import { bilingual, LOCALE, NUMBER_TAG, resolve } from '$lib/i18n';
-import { PLANS as EN_PLANS, PLAN_FIELD_ERRORS as EN_PLAN_FIELD_ERRORS } from './en/plans';
+import { BYTE_UNITS as EN_BYTE_UNITS, PLANS as EN_PLANS, PLAN_FIELD_ERRORS as EN_PLAN_FIELD_ERRORS } from './en/plans';
 import { PLANS as PT_PLANS, PLAN_FIELD_ERRORS as PT_PLAN_FIELD_ERRORS } from './pt/plans';
 
 /** Copy for the plans screen (#92): plans end users buy, and their purchases. */
@@ -82,7 +82,7 @@ export const PLANS = bilingual({
 }, EN_PLANS, PT_PLANS);
 
 function bytes(n: number): string {
-	const u = bilingual({ gb: 'گیگابایت', mb: 'مگابایت', b: 'بایت' }, { gb: 'GB', mb: 'MB', b: 'bytes' });
+	const u = bilingual({ gb: 'گیگابایت', mb: 'مگابایت', b: 'بایت' }, EN_BYTE_UNITS);
 	if (n >= GB && n % GB === 0) return `${(n / GB).toLocaleString(NUM)} ${u.gb}`;
 	if (n >= MB && n % MB === 0) return `${(n / MB).toLocaleString(NUM)} ${u.mb}`;
 	return `${n.toLocaleString(NUM)} ${u.b}`;

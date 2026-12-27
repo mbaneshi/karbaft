@@ -299,3 +299,14 @@ export const REQUESTS = {
 		state: 'The current status of this request does not allow this action.'
 	} as Record<string, string>
 };
+
+export const AGE = {
+	now: 'just now',
+	minutes: (n: number) => `${n} minutes ago`,
+	hours: (n: number) => `${n} hours ago`,
+	days: (n: number) => `${n} days ago`
+};
+
+export const BYTE_UNITS = { gib: 'GB', mib: 'MB' };
+
+export const DURATION_UNITS = { s: 's', m: 'min', h: 'h' };

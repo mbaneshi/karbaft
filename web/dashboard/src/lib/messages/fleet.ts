@@ -1,7 +1,13 @@
 import { faDigits } from '$lib/components/digits';
 
 import { bilingual, LOCALE, NUMBER_TAG, resolve } from '$lib/i18n';
-import { FLEET as EN_FLEET, REQUESTS as EN_REQUESTS } from './en/fleet';
+import {
+	AGE as EN_AGE,
+	BYTE_UNITS as EN_BYTE_UNITS,
+	DURATION_UNITS as EN_DURATION_UNITS,
+	FLEET as EN_FLEET,
+	REQUESTS as EN_REQUESTS
+} from './en/fleet';
 
 /** Copy for the customer-sites page (#190): what each host's agent last reported. */
 export const FLEET = bilingual({
@@ -103,7 +109,7 @@ export const FLEET = bilingual({
 /** "۵ دقیقه پیش" style age for a number of seconds. */
 const AGE = bilingual(
 	{ now: 'هم‌اکنون', minutes: (n: number) => `${faDigits(n)} دقیقه پیش`, hours: (n: number) => `${faDigits(n)} ساعت پیش`, days: (n: number) => `${faDigits(n)} روز پیش` },
-	{ now: 'just now', minutes: (n: number) => `${n} minutes ago`, hours: (n: number) => `${n} hours ago`, days: (n: number) => `${n} days ago` }
+	EN_AGE
 );
 
 export function ageText(secs: number): string {
@@ -128,14 +134,14 @@ const MIB = 1024 ** 2;
 /** Free disk in Persian digits; `null` (the agent could not read it) is unknown. A real 0 is a full disk. */
 export function diskText(bytes: number | null): string {
 	if (bytes === null) return FLEET.diskUnknown;
-	const units = bilingual({ gib: 'گیگابایت', mib: 'مگابایت' }, { gib: 'GB', mib: 'MB' });
+	const units = bilingual({ gib: 'گیگابایت', mib: 'مگابایت' }, EN_BYTE_UNITS);
 	const [n, unit] = bytes >= GIB ? [bytes / GIB, units.gib] : [bytes / MIB, units.mib];
 	return `${new Intl.NumberFormat(NUMBER_TAG, { maximumFractionDigits: 1 }).format(n)} ${unit}`;
 }
 
 /** Processor time: seconds, minutes or hours, whichever reads best. */
 export function cpuText(nsec: number): string {
-	const units = bilingual({ s: 'ثانیه', m: 'دقیقه', h: 'ساعت' }, { s: 's', m: 'min', h: 'h' });
+	const units = bilingual({ s: 'ثانیه', m: 'دقیقه', h: 'ساعت' }, EN_DURATION_UNITS);
 	const secs = nsec / 1e9;
 	const [n, unit] = secs >= 3600 ? [secs / 3600, units.h] : secs >= 60 ? [secs / 60, units.m] : [secs, units.s];
 	return `${new Intl.NumberFormat(NUMBER_TAG, { maximumFractionDigits: 1 }).format(n)} ${unit}`;

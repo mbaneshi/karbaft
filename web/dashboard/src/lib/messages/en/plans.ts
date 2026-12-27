@@ -86,3 +86,5 @@ export const PLAN_FIELD_ERRORS = {
 	refunded: 'This purchase was already refunded.',
 	not_paid: 'Only a paid purchase can be refunded.'
 };
+
+export const BYTE_UNITS = { gb: 'GB', mb: 'MB', b: 'bytes' };
