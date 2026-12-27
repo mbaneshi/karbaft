@@ -1,0 +1,3 @@
+# Differences from tests/shapes.txt that this release is allowed to have.
+# "+ <line>": read here, written by nothing here. "- <line>": no longer declared,
+# and what was stored with it is still read. A trailing * matches a beginning.

@@ -17,6 +17,37 @@
 //! `cad`. A module behind another feature would add lines, so run it with
 //! exactly that set. To see the whole list as the build has it,
 //! run with `KARB_PRINT_NAMES=1`.
+//!
+//! # Stored shapes
+//!
+//! The rule (`docs/architecture/STORED_SHAPES.md`): a release may only write
+//! what the release a site can go back to reads, or it must make that release
+//! refuse the database. `tests/shapes.txt` holds the shapes of that release,
+//! named in its first line. This build's shapes are compared with them:
+//! commands' inputs (kept while a proposal, changeset or job waits), records,
+//! settings groups, pages and saved pieces, page blocks' props and variants,
+//! config keys and migration files.
+//!
+//! - A line this build adds fails, unless a migration the release does not
+//!   carry is here (that release then refuses the whole database), or the line
+//!   is listed `+` in `tests/shapes_allowed.txt`: read by this release,
+//!   written by none of it.
+//! - A line this build no longer has fails unless listed `-` there: data
+//!   stored before must still be read. No new migration covers this.
+//!
+//! What it cannot see, so a green run is not proof:
+//! - rows written by hand in SQL, outside any listed type (the `currency`
+//!   settings row, event payloads, job and outbox state, module side tables);
+//! - free JSON (a `Value`: a block's `bind` and `on`, a node's `props`);
+//! - a change of meaning, a new unit, a new form inside a string;
+//! - rules written in code: stricter validation, a custom deserializer;
+//! - config sections more than one level deep, environment variables, files
+//!   on disk and their names;
+//! - that a `+` line really is written by nothing;
+//! - modules behind a feature this list is not made with.
+//!
+//! When the release a site can go back to moves, make the list at its tag with
+//! this file and `KARB_WRITE_SHAPES=<tag>`, and empty `shapes_allowed.txt`.
 #![cfg(all(
     feature = "mcp",
     feature = "shop",
@@ -28,12 +59,247 @@
 ))]
 
 use karb_core::config::Config;
+use karb_core::site::{
+    builtin_blocks, composition::PieceDef, module_block_catalogue, node::Style, page::PageDoc,
+};
 use karb_server::app::build_app;
-use serde_json::Value;
+use schemars::schema_for;
+use serde_json::{Value, json};
 use std::collections::BTreeSet;
 
 fn text(v: &Value) -> &str {
     v.as_str().unwrap_or_default()
+}
+
+const MIGRATIONS: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../core/migrations");
+
+/// The lines of one JSON Schema: each key, its type, whether it is required,
+/// each value of a closed set, each bound. `$ref`s are followed, a type
+/// inside itself once.
+fn walk(out: &mut BTreeSet<String>, root: &Value, at: &str, v: &Value, inside: &mut Vec<String>) {
+    if let Some(name) = v["$ref"].as_str().and_then(|r| r.strip_prefix("#/$defs/")) {
+        // The block style sits under every page and piece: listed once, as
+        // `page style`.
+        if name == "Style" {
+            out.insert(format!("{at} -> Style"));
+            return;
+        }
+        if inside.iter().any(|n| n == name) {
+            out.insert(format!("{at} : again {name}"));
+            return;
+        }
+        inside.push(name.to_owned());
+        walk(out, root, at, &root["$defs"][name], inside);
+        inside.pop();
+    }
+    match &v["type"] {
+        Value::String(t) => {
+            out.insert(format!("{at} : {t}"));
+        }
+        Value::Array(all) => {
+            for t in all {
+                out.insert(format!("{at} : {}", text(t)));
+            }
+        }
+        _ => {}
+    }
+    for x in v["enum"].as_array().into_iter().flatten() {
+        out.insert(format!("{at} = {x}"));
+    }
+    if let Some(x) = v.get("const") {
+        out.insert(format!("{at} = {x}"));
+    }
+    for bound in [
+        "maxLength",
+        "minLength",
+        "maximum",
+        "minimum",
+        "maxItems",
+        "minItems",
+        "pattern",
+    ] {
+        if let Some(x) = v.get(bound) {
+            out.insert(format!("{at} {bound} {x}"));
+        }
+    }
+    if v["additionalProperties"] == false {
+        out.insert(format!("{at} closed"));
+    }
+    for (k, x) in v["properties"].as_object().into_iter().flatten() {
+        out.insert(format!("{at}.{k}"));
+        walk(out, root, &format!("{at}.{k}"), x, inside);
+    }
+    for k in v["required"].as_array().into_iter().flatten() {
+        out.insert(format!("{at}.{} required", text(k)));
+    }
+    if v["items"].is_object() {
+        walk(out, root, &format!("{at}[]"), &v["items"], inside);
+    }
+    if v["additionalProperties"].is_object() {
+        walk(
+            out,
+            root,
+            &format!("{at}.*"),
+            &v["additionalProperties"],
+            inside,
+        );
+    }
+    for of in ["oneOf", "anyOf", "allOf"] {
+        for x in v[of].as_array().into_iter().flatten() {
+            walk(out, root, at, x, inside);
+        }
+    }
+}
+
+fn schema(out: &mut BTreeSet<String>, at: &str, v: &Value) {
+    out.insert(at.to_owned());
+    walk(out, v, at, v, &mut vec![]);
+}
+
+/// The keys a config section takes, as the reader itself names them when it
+/// is given one it does not know.
+fn config_keys(toml_text: &str) -> Vec<String> {
+    let Err(e) = toml::from_str::<Config>(toml_text) else {
+        return vec![];
+    };
+    let Some((_, expected)) = e.message().split_once("unknown field `zz__`, expected ") else {
+        return vec![];
+    };
+    let names = expected.split('`').skip(1).step_by(2);
+    names.map(str::to_owned).collect()
+}
+
+async fn shapes() -> BTreeSet<String> {
+    let dir = tempfile::tempdir().unwrap();
+    let (_, state) = build_app(Config::minimal(dir.path())).await.unwrap();
+    let mut out = BTreeSet::new();
+    for c in state.commands.list().as_array().unwrap() {
+        schema(
+            &mut out,
+            &format!("input {}", text(&c["name"])),
+            &c["input_schema"],
+        );
+    }
+    for m in state.modules.list().as_array().unwrap() {
+        for e in m["entities"].as_array().into_iter().flatten() {
+            schema(
+                &mut out,
+                &format!("record {}", text(&e["type"])),
+                &e["schema"],
+            );
+        }
+    }
+    for g in state.registry.schemas()["groups"].as_array().unwrap() {
+        schema(
+            &mut out,
+            &format!("setting {}", text(&g["group"])),
+            &g["schema"],
+        );
+    }
+    let typed = |s: schemars::Schema| s.to_value();
+    schema(&mut out, "page doc", &typed(schema_for!(PageDoc)));
+    schema(&mut out, "page style", &typed(schema_for!(Style)));
+    schema(&mut out, "piece", &typed(schema_for!(PieceDef)));
+    let base = builtin_blocks().into_iter().map(|b| {
+        let ids: Vec<Value> = b.variants.iter().map(|v| json!(v.id)).collect();
+        (b.type_.to_owned(), b.schema.clone(), ids)
+    });
+    let module = module_block_catalogue().into_iter().map(|d| {
+        let all = d["variants"].as_array().into_iter().flatten();
+        let ids = all.map(|v| v["id"].clone()).collect();
+        (text(&d["type"]).to_owned(), d["schema"].clone(), ids)
+    });
+    for (type_, props, variants) in base.chain(module) {
+        schema(&mut out, &format!("block {type_}"), &props);
+        for v in variants {
+            out.insert(format!("block {type_} variant = {v}"));
+        }
+    }
+    for key in config_keys("zz__ = 1") {
+        out.insert(format!("config {key}"));
+        for inner in config_keys(&format!("[{key}]\nzz__ = 1"))
+            .into_iter()
+            .chain(config_keys(&format!("[[{key}]]\nzz__ = 1")))
+        {
+            out.insert(format!("config {key}.{inner}"));
+        }
+    }
+    for file in std::fs::read_dir(MIGRATIONS).unwrap() {
+        let name = file.unwrap().file_name().into_string().unwrap();
+        if name.ends_with(".sql") {
+            out.insert(format!("migration {name}"));
+        }
+    }
+    out
+}
+
+fn lines(file: &str) -> Vec<String> {
+    let path = format!("{}/tests/{file}", env!("CARGO_MANIFEST_DIR"));
+    std::fs::read_to_string(&path)
+        .unwrap_or_else(|e| panic!("{path}: {e}"))
+        .lines()
+        .filter(|l| !l.trim().is_empty() && !l.starts_with('#'))
+        .map(str::to_owned)
+        .collect()
+}
+
+/// A listed pattern is a whole line, or a beginning followed by `*`.
+fn listed(pattern: &str, line: &str) -> bool {
+    match pattern.strip_suffix('*') {
+        Some(start) => line.starts_with(start),
+        None => line == pattern,
+    }
+}
+
+#[tokio::test]
+async fn the_stored_shapes_are_read_by_the_release_a_site_goes_back_to() {
+    let now = shapes().await;
+    if let Some(tag) = std::env::var_os("KARB_WRITE_SHAPES") {
+        let head = format!(
+            "# release: {}\n# The stored shapes of that release, made by tests/names_list.rs.\n",
+            tag.to_string_lossy()
+        );
+        let body: String = now.iter().map(|l| format!("{l}\n")).collect();
+        let path = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/shapes.txt");
+        std::fs::write(path, head + &body).unwrap();
+        return;
+    }
+    let kept: BTreeSet<String> = lines("shapes.txt").into_iter().collect();
+    let allowed = lines("shapes_allowed.txt");
+    let new: Vec<&String> = now.difference(&kept).collect();
+    let gone: Vec<&String> = kept.difference(&now).collect();
+    // A migration the release does not carry makes it refuse the database, so
+    // nothing this build writes can be half read by it.
+    let refused = new.iter().find(|l| l.starts_with("migration "));
+    let mut used = BTreeSet::new();
+    let mut open = vec![];
+    let signed = |sign: &'static str, all: &[&String]| -> Vec<(&str, String)> {
+        all.iter().map(|l| (sign, (*l).clone())).collect()
+    };
+    for (sign, line) in signed("+", &new).into_iter().chain(signed("-", &gone)) {
+        let by = allowed.iter().find(|a| {
+            let pattern = a.strip_prefix(sign).map(str::trim_start);
+            pattern.is_some_and(|p| listed(p, &line))
+        });
+        match by {
+            Some(a) => {
+                used.insert(a.clone());
+            }
+            None if sign == "+" && refused.is_some() => {}
+            None => open.push(format!("  {sign} {line}")),
+        }
+    }
+    let stale: Vec<&String> = allowed.iter().filter(|a| !used.contains(*a)).collect();
+    if let Some(m) = refused {
+        println!("the release refuses this database ({m}): added shapes are not held back");
+    }
+    assert!(
+        open.is_empty() && stale.is_empty(),
+        "\nstored shapes that differ from the release in tests/shapes.txt \
+         (docs/architecture/STORED_SHAPES.md):\n{}\nlisted in shapes_allowed.txt \
+         but not a difference:\n{stale:#?}\n",
+        open.join("\n"),
+    );
 }
 
 #[tokio::test]
