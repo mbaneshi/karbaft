@@ -1,0 +1,130 @@
+#!/usr/bin/env bash
+# The check before a merge, run on the Mac in parts (CI_MAC_GATE, docs in
+# .github/workflows/ci.yml). One line per part, then one verdict line that
+# names the tree it tested.
+#
+#   scripts/mac-check           all parts, on the committed files of this worktree
+#   scripts/mac-check --list    print the parts that would run, run nothing
+#
+# The merger compares the tree in the verdict with what the merge makes: after
+# the merge, `git rev-parse 'origin/dev^{tree}'` must print the same id. That
+# holds only when the branch contains the dev tip, so anything else fails.
+#
+# Compiles and tests: fmt, clippy (default, mcp, without leads, cad), the main
+# rust tests, the release and module-list builds compiled but not run, the
+# dashboard checks, and both browser suites when web/, themes/, packs/ or
+# showcases/ changed (BROWSER=1 or BROWSER=0 forces it). A change in rust code
+# alone that alters a public page is therefore first seen by the run on dev.
+#
+# Settings: CARGO_TARGET_DIR, CARGO_BUILD_JOBS (4), CI_TEST_PROGRAMS,
+# MIN_FREE_GB (15). MAC_CHECK_SWEEP=1 removes, before each part, the test
+# programs THIS run built earlier; only with a CARGO_TARGET_DIR of your own.
+set -uo pipefail
+
+cd "$(git rev-parse --show-toplevel)" || exit 2
+shared=$HOME/.cargo-target/svelte-rust-stack
+export CARGO_TARGET_DIR=${CARGO_TARGET_DIR:-$shared}
+export CARGO_BUILD_JOBS=${CARGO_BUILD_JOBS:-4} CARGO_INCREMENTAL=0 CARGO_TERM_COLOR=never
+min=${MIN_FREE_GB:-15}
+list=0
+[ "${1:-}" = --list ] && list=1
+
+die() {
+	echo "MAC CHECK FAIL: $*"
+	exit 1
+}
+
+git fetch -q origin dev || die "cannot read origin/dev"
+commit=$(git rev-parse HEAD)
+tree=$(git rev-parse 'HEAD^{tree}')
+dev=$(git rev-parse origin/dev)
+echo "mac-check commit ${commit:0:9} tree $tree on dev ${dev:0:9} ($(uname -s))"
+
+browser=${BROWSER:-}
+if [ -z "$browser" ]; then
+	browser=0
+	grep -qE '^(web|themes|packs|showcases)/' <<<"$(git diff --name-only "$dev...HEAD")" && browser=1
+fi
+
+if [ "$list" = 0 ]; then
+	git merge-base --is-ancestor "$dev" HEAD || die "the branch does not contain the dev tip"
+	# Untracked files count too: cargo would compile them.
+	dirty=$(git status --porcelain -- Cargo.toml Cargo.lock .cargo crates web themes packs showcases scripts)
+	[ -z "$dirty" ] || die "files differ from the commit: $(echo "$dirty" | head -3 | tr '\n' ' ')"
+	if [ "${MAC_CHECK_SWEEP:-0}" = 1 ] && [ "$CARGO_TARGET_DIR" = "$shared" ]; then
+		die "MAC_CHECK_SWEEP needs a CARGO_TARGET_DIR of your own, never the shared one"
+	fi
+	mkdir -p "$CARGO_TARGET_DIR" || die "no target folder"
+	logs=$(mktemp -d "${TMPDIR:-/tmp}/mac-check.XXXXXX") || die "no log folder"
+	echo "logs in $logs"
+fi
+
+failed=0
+free_gb() { df -Pk "$CARGO_TARGET_DIR" | awk 'NR==2 {print int($4 / 1048576)}'; }
+
+# part <name> <command...>
+part() {
+	local name=$1 from rc passed
+	shift
+	if [ "$list" = 1 ]; then
+		echo "$name: $*"
+		return
+	fi
+	if [ "${MAC_CHECK_SWEEP:-0}" = 1 ] && [ -d "$CARGO_TARGET_DIR/debug/deps" ]; then
+		find "$CARGO_TARGET_DIR/debug/deps" -maxdepth 1 -type f ! -name '*.*' -newer "$logs" -delete
+	fi
+	[ "$(free_gb)" -ge "$min" ] || die "stopped before $name: under $min GB free (parts before it: $failed failed)"
+	! pgrep -x cargo >/dev/null || die "stopped before $name: another cargo is running"
+	# A shared target folder can hold our crates as ANOTHER worktree built them,
+	# and cargo takes them for current. Newer files make it compile ours.
+	git ls-files -z | xargs -0 touch -c
+	from=$SECONDS
+	nice -n 10 "$@" >"$logs/$name.log" 2>&1
+	rc=$?
+	passed=$(awk '/^[0-9]+ passed/ {n += $1} /^test result/ {n += $4} END {if (n) print ", " n " passed"}' "$logs/$name.log")
+	if [ "$rc" = 0 ]; then
+		echo "$name: pass, $((SECONDS - from)) s$passed"
+	else
+		failed=$((failed + 1))
+		echo "$name: FAIL (exit $rc), $((SECONDS - from)) s, see $logs/$name.log"
+	fi
+}
+
+pnpm_() { pnpm -C web/dashboard "$@"; }
+export -f pnpm_
+
+# The server embeds the dashboard build, so it comes before any cargo part.
+part web bash -c 'set -e; for s in "install --frozen-lockfile" tokens:check lint:styles check test build; do pnpm_ $s; done'
+part fmt cargo fmt --all --check
+part clippy cargo clippy --all-targets --locked -- -D warnings
+part clippy-mcp cargo clippy --workspace --all-targets --locked --features mcp -- -D warnings
+part clippy-without-leads cargo clippy -p karb-server --all-targets --locked --no-default-features -- -D warnings
+part clippy-cad cargo clippy --workspace --all-targets --locked --features cad -- -D warnings
+part compile-release cargo check -p karb-server --all-targets --locked --no-default-features --features leads
+part compile-module-list cargo check -p karb-modules --all-targets --locked --no-default-features
+# The main tests in pieces, so that the programs of one piece can make room.
+part tests-a-d scripts/ci-test --workspace --locked --test '[a-d]*'
+part tests-e-o scripts/ci-test --workspace --locked --test '[e-o]*'
+part tests-p-z scripts/ci-test --workspace --locked --test '[p-z]*'
+part tests-unit scripts/ci-test --workspace --locked --lib --bins
+part tests-doc cargo test --workspace --locked --doc
+
+if [ "$browser" = 1 ]; then
+	lock=$HOME/.local/share/karbaft-ops/e2e.lock
+	if [ "$list" = 0 ]; then
+		until mkdir "$lock" 2>/dev/null; do sleep 20; done
+		trap 'rmdir "$lock"' EXIT
+	fi
+	part browser-dashboard pnpm -C web/dashboard e2e:docker
+	part browser-site pnpm -C web/dashboard e2e:site:docker
+	ran="with browser suites"
+else
+	ran="browser suites NOT run (no UI change)"
+fi
+
+[ "$list" = 0 ] || exit 0
+[ "$(git rev-parse 'HEAD^{tree}')" = "$tree" ] || die "the commit changed while the check ran"
+git fetch -q origin dev || die "cannot read origin/dev"
+[ "$(git rev-parse origin/dev)" = "$dev" ] || die "dev moved while the check ran; tested tree $tree"
+[ "$failed" = 0 ] || die "$failed part(s) failed; tree $tree"
+echo "MAC CHECK PASS tree $tree commit $commit on dev $dev, $ran"

@@ -3,7 +3,7 @@
 #
 #   ci-scope.sh          reads the changed files, one per line, and EVENT and
 #                        HEAD_REF; prints set=full|light and why=
-#   ci-scope.sh summary  reads CODE, FULL, SCOPE, WHY, SETS, PROOF; prints what
+#   ci-scope.sh summary  reads GATE, CODE, FULL, SCOPE, WHY, SETS, PROOF; prints what
 #                        was left out, for the run's summary page
 #
 # A single pull request gets the light set: lint, test, web and deploy. The full
@@ -17,6 +17,10 @@ set -euo pipefail
 
 if [ "${1:-}" = summary ]; then
 	echo "### What this run covered"
+	if [ "${GATE:-}" = true ]; then
+		echo "**Nothing was compiled or tested here.** The check before the merge is scripts/mac-check on this exact tree; the full run follows on dev."
+		exit 0
+	fi
 	if [ "${CODE:-}" = false ]; then
 		echo "No code checks: only documents changed."
 		exit 0
