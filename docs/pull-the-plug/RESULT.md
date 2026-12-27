@@ -9,7 +9,7 @@ Invented data, throwaway folders, one container; no real server, no real systemd
 | cut | tries | comes back | lost | what the owner finds | told |
 |---|---|---|---|---|---|
 | `upgrade-release`, power (script and program), every step | 101 | all | nothing | old version (92) or new (9); down until the boot | – |
-| `upgrade-release`, script only | 101 | after a boot | nothing | **before the boot: down 56, closed (503) 19, open 26** | nothing restarts it or says so (no real systemd here) |
+| `upgrade-release`, script only | 101 | after a boot | nothing | **before the boot: down 56, closed (503) 23, open 22** | nothing restarts it or says so (no real systemd here) |
 | `upgrade-release`, program only | 101 | all | nothing | old or new version | karb-ctl's own lines |
 | `upgrade-release`, full disk for the backup | 8 sizes | all | nothing | old version while it does not fit, new when it does | karb-ctl |
 | `rollback`, not cut | 1 | yes | **orders, bookings, pages, enquiries made since the update** | old version | not that records are gone |
