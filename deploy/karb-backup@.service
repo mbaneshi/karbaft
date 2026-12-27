@@ -8,6 +8,8 @@
 Description=karb backup %i
 # Installed with the off-site copy (deploy/README.md); ignored without it.
 OnFailure=karb-backup-alert@%i.service
+# Not over a restore or rollback that is half done (see karb.service).
+AssertPathExists=!/usr/local/lib/karb/sites/%i.swap
 
 [Service]
 Type=oneshot

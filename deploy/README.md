@@ -355,9 +355,9 @@ Layout:
 | `provision <site> <binary> [label]` | installs the version, writes `/etc/karb/<site>.toml` (never overwritten), points the symlink, installs the units, enables the site and its daily backup timer, waits for `/readyz`, then writes the Traefik route. A site that already has a database (set up before karb-ctl) is backed up first and adopted |
 | `upgrade <site> <binary> [label]` | stops the site, backs it up, switches its symlink, starts it and waits for `/readyz`. If it isn't ready, puts back the previous binary **and the pre-upgrade database** (the failed one is moved aside, never deleted), restarts and exits non-zero |
 | `upgrade-release <site> <vX.Y.Z>` | the unattended upgrade, to a release already in `versions/` with the site's feature set: waits for a running backup, stops the site, takes a fresh backup (database **and** files, or no upgrade), closes the site ("Maintenance mode"), starts the new version closed, smokes it, opens; on failure puts version and database back. No visitor writes between the backup and the opening. Refuses a release without maintenance mode, staged unit files that differ from the installed ones, installed units without the recovery before a start, a suspended or stopped site. Exits 0 upgraded, 20 as before, 21 rollback failed, 22 refused. A migration longer than `READY_TIMEOUT` (60 s) goes back cleanly; such a site is upgraded by a person with a higher value (`sudo READY_TIMEOUT=600 karb-ctl upgrade-release ...`) |
-| `upgrade-recover <site>` | takes back a run that was killed before it opened the site (one that had passed keeps the new version); `upgrade-release` does this first. Until then other changes to the site are refused (`suspend` and `backup` are not). `--pre-start` is the form `karb-recover@` runs before each start of `karb@` |
+| `upgrade-recover <site>` | finishes a `restore` or `rollback` that was cut short ("A cut in the middle"), and takes back an upgrade run that was killed before it opened the site (one that had passed keeps the new version); `upgrade-release` does the second first. Until then other changes to the site are refused (`suspend` and `backup` are not). `--pre-start` is the form `karb-recover@` runs before each start of `karb@` |
 | `backup <site>` | runs `karb-backup@<site>` once (database copy, then files archive, as the site's user) and prints the new database file |
-| `restore <site> <file> [--damaged]` | takes a safety backup, stops the site, puts the database copy and its files archive in place, keeping what it replaces as `*.before-<time>`, starts and waits for `/readyz`. `--damaged` skips the safety backup of an unreadable database |
+| `restore <site> <file> [--damaged]` | takes a safety backup, stops the site, puts the database copy and its files archive in place, keeping what it replaces (`karb.db.before-<time>` with its `-wal` and `-shm`, `storage.before-<time>`, ...), starts and waits for `/readyz`. `--damaged` skips the safety backup of an unreadable database |
 | `remove <site>` | stops and disables the site and its timer, removes its route and symlink. Data, backups and config stay |
 | `exec <site> -- <args>` | runs `karb <args>` once as the site's own user in its sandbox |
 | `smoke <site> [version]` | post-deploy smoke: the binary reports `version`, `karb health --ready`, the home page answers, `audit verify` passes |
@@ -1089,6 +1089,22 @@ Restore from a copy: download the document, then on the operator's machine
 `gpg --decrypt <file> | zstd -d > karb-<time>.db`, compare its sha256 with
 the caption, copy it to the host and run `karb-ctl restore` as below.
 
+### A cut in the middle of a restore or rollback
+
+Both copy everything they will put in place first, then write
+`/usr/local/lib/karb/sites/<site>.swap` and sync it, and only then move
+anything. While that file exists nothing opens the database: `karb@`,
+`karb-backup@` and `karb-home-commit@` do not start, and `exec` refuses.
+`karb-recover@` (before each start) or `karb-ctl upgrade-recover <site>` (by
+hand, after a killed script) finishes the swap; running it again is safe. A cut
+before the file is written leaves the site as it was. The upgrade's own way
+back goes through the same file.
+
+So the unit files must be the current ones. `restore` and `rollback` install
+the staged ones from `/usr/local/lib/karb/units` when the installed ones would
+not hold a start back, and refuse, changing nothing, if that does not help.
+`bash deploy/test-cut.sh` cuts both at every step.
+
 ### Restore
 
 ```sh
@@ -1096,9 +1112,10 @@ sudo karb-ctl restore <site> /var/lib/private/karb-backups/<site>/karb-<time>.db
 ```
 
 It takes a safety backup of the current database, stops the site, moves the
-live `karb.db` (and any `-wal`/`-shm`) aside as `*.before-<time>` (never
-deleted), copies the backup in owned by the site's user, starts the site and
-waits for `/readyz`. When `karb-<time>.files.tar` is beside the file, the
+live database aside as `karb.db.before-<time>`, with its `-wal` and `-shm` as
+`karb.db.before-<time>-wal` and `-shm` so that it opens as it lies (never
+deleted), puts the backup's copy in, owned by the site's user, starts the site
+and waits for `/readyz`. When `karb-<time>.files.tar` is beside the file, the
 current `storage/`, `engine/`, `themes/` and `apps/` are moved aside the same
 way and the archive's are put in their place; without it the command says the
 files were not restored and leaves them.

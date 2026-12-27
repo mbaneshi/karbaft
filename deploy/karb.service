@@ -12,6 +12,9 @@ Wants=network-online.target
 # fails still starts, and a site it could not recover stays closed.
 Wants=karb-recover@%i.service
 After=karb-recover@%i.service
+# A restore or rollback cut short is finished by that unit. One it could not
+# finish leaves this file, and the site does not start over half of one.
+AssertPathExists=!/usr/local/lib/karb/sites/%i.swap
 
 [Service]
 # The config holds secrets, so it is root-only (0600). systemd copies it into a

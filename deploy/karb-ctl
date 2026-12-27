@@ -148,8 +148,12 @@ previous_file() { echo "$KARB_LIB/sites/$1.previous"; }
 # Present while an upgrade-release runs, or after one was killed or failed to
 # roll back: phase, previous version, new version, backup, one per line.
 job_file() { echo "$KARB_LIB/sites/$1.job"; }
+# Present from the moment a restore or a rollback has everything it will put
+# in place until all of it is there. karb.service does not start over it.
+swap_file() { echo "$KARB_LIB/sites/$1.swap"; }
 no_pending_job() {
 	[[ ! -e $(job_file "$1") ]] || die "$1 has an unfinished upgrade: run karb-ctl upgrade-recover $1 first"
+	[[ ! -e $(swap_file "$1") ]] || die "$1 has an unfinished restore or rollback: run karb-ctl upgrade-recover $1 first"
 }
 
 # While this file exists the site answers 503 (maintenance mode).
@@ -456,32 +460,65 @@ aside_stamp() {
 	local s t n=1
 	s=$(date -u +%Y%m%dT%H%M%SZ)
 	t=$s
-	while compgen -G "$1/*.before-$t" >/dev/null; do
+	while compgen -G "$1/*.before-$t" >/dev/null || compgen -G "$1/*.before-$t-[sw][ha][ml]" >/dev/null; do
 		n=$((n + 1))
 		t=$s-$n
 	done
 	echo "$t"
 }
 
-# Moves the live database aside (never deletes it) and puts $2 in its place,
-# owned like the data directory. The new copy is written first, so a full
-# disk leaves the live database where it was. The site must be stopped.
-put_database() {
-	local site=$1 file=$2 stamp=${3:-} dir f
-	dir=$(data_dir "$site")
+# Writes the copy of $2 that will take the live database's name, owned like
+# the data directory and on disk. Nothing else changes.
+stage_database() {
+	local file=$2 dir
+	dir=$(data_dir "$1")
 	[[ -d $dir ]] || die "no data directory at $dir"
-	[[ -n $stamp ]] || stamp=$(aside_stamp "$dir")
 	cp "$file" "$dir/karb.db.tmp" || { rm -f "$dir/karb.db.tmp"; return 1; }
 	chmod 0600 "$dir/karb.db.tmp" || return 1
 	chown_like "$dir" "$dir/karb.db.tmp" || return 1
-	# On disk before it takes the live database's name, and the names after.
+	# On disk before it takes the live database's name.
 	sync || return 1
-	for f in karb.db karb.db-wal karb.db-shm; do
-		if [[ -e $dir/$f ]]; then mv "$dir/$f" "$dir/$f.before-$stamp" || return 1; fi
+}
+
+# Puts the staged copy in place of the live database, which is kept (never
+# deleted) as karb.db.before-STAMP with its -wal and -shm beside it, so it
+# opens as it lies. karb.db exists at every moment: an empty one is never
+# made by a start after a cut. A second run finishes what a first one began:
+# without the staged copy the new database is already in place.
+swap_database() {
+	local site=$1 stamp=$2 dir old f
+	dir=$(data_dir "$site")
+	old=$dir/karb.db.before-$stamp
+	[[ -e $dir/karb.db.tmp ]] || return 0
+	if [[ -e $dir/karb.db && ! -e $old ]]; then
+		# A second name for the same file. Where links are refused, a copy
+		# that takes the name only when it is whole.
+		if ! ln "$dir/karb.db" "$old" 2>/dev/null; then
+			cp -p "$dir/karb.db" "$old.part" && chown_like "$dir" "$old.part" && mv "$old.part" "$old" || return 1
+		fi
+	fi
+	for f in wal shm; do
+		[[ -e $dir/karb.db-$f ]] || continue
+		# Already kept: what is there now was made by a start between two halves.
+		if [[ -e $old-$f ]]; then
+			mv "$dir/karb.db-$f" "$dir/karb.db.stray-$stamp-$f" || return 1
+		else
+			mv "$dir/karb.db-$f" "$old-$f" || return 1
+		fi
 	done
+	sync || return 1
 	mv "$dir/karb.db.tmp" "$dir/karb.db" || return 1
 	sync || return 1
-	say "previous database kept as $dir/karb.db.before-$stamp"
+	say "previous database kept as $old"
+}
+
+# The database $2 and the program $3, for an upgrade's way back: under the swap
+# file, like a rollback, so that no start meets half of it.
+put_database() {
+	local site=$1 file=$2 prog=$3
+	stage_database "$site" "$file" || return 1
+	begin_swap "$site" "$(aside_stamp "$(data_dir "$site")")" "$prog" '' '' || return 1
+	finish_swap "$site"
 }
 
 # Refuses a files archive that holds anything but plain files and directories
@@ -521,21 +558,89 @@ unpack_files() {
 	return 1
 }
 
-# Moves the current directories aside (never deletes them) and puts the
-# unpacked ones in their place.
+# Moves aside (never deletes) the directory $2 of the data directory $1.
+set_aside() {
+	local dir=$1 d=$2 stamp=$3 to
+	to=$dir/$d.before-$stamp
+	# Already kept: what is there now was made by a start between two halves.
+	[[ ! -e $to && ! -L $to ]] || to=$dir/$d.stray-$stamp
+	mv "$dir/$d" "$to" || return 1
+	say "previous $d/ kept as $to"
+}
+
+# Puts the unpacked directories in place of the current ones. `put` are those
+# the stage holds, `drop` those it does not and that are moved aside; both are
+# written down before the first move, so a second run finishes the first.
 swap_files() {
-	local stage=$1 dir=$2 stamp=$3 d
-	for d in $FILE_DIRS; do
-		# The brand says whose site this is. A backup from before brand folders
-		# holds none: the one in place stays.
-		if [[ $d == brand && ! -d $stage/$d ]]; then continue; fi
-		if [[ -e $dir/$d || -L $dir/$d ]]; then
-			mv "$dir/$d" "$dir/$d.before-$stamp" || return 1
-			say "previous $d/ kept as $dir/$d.before-$stamp"
+	local stage=$1 dir=$2 stamp=$3 put=$4 drop=$5 d
+	for d in $drop; do
+		if [[ (-e $dir/$d || -L $dir/$d) && ! -e $dir/$d.before-$stamp && ! -L $dir/$d.before-$stamp ]]; then
+			set_aside "$dir" "$d" "$stamp" || return 1
 		fi
-		if [[ -d $stage/$d ]]; then mv "$stage/$d" "$dir/$d" || return 1; fi
 	done
-	rmdir "$stage" || say "WARNING: $stage is left behind; it can be removed"
+	for d in $put; do
+		[[ -d $stage/$d ]] || continue
+		if [[ -e $dir/$d || -L $dir/$d ]]; then set_aside "$dir" "$d" "$stamp" || return 1; fi
+		mv "$stage/$d" "$dir/$d" || return 1
+	done
+	sync || return 1
+	[[ ! -d $stage ]] || rmdir "$stage" || say "WARNING: $stage is left behind; it can be removed"
+}
+
+# --- a restore or rollback that a cut cannot leave half done ----------------
+
+# Whether the installed units finish a swap before a start, and refuse one
+# that could not be finished.
+guards_swap() {
+	recovers_before_start &&
+		grep -qsx 'AssertPathExists=!/usr/local/lib/karb/sites/%i.swap' "$SYSTEMD_DIR/karb@.service"
+}
+
+# Installs the units when the installed ones would not hold back a start over
+# a half-done swap. Refuses before anything of the site is touched.
+need_guard() {
+	guards_swap && return 0
+	install_units "$1"
+	guards_swap ||
+		die "the unit files do not hold back a start over a half-done swap; nothing was changed (put the current karb@.service and karb-recover@.service in $KARB_LIB/units)"
+}
+
+# Commits to a swap: everything it needs is staged and on disk. Lines: stamp,
+# program to run (or empty), unpacked files (or empty), put, drop, the
+# rollback record to mark used (or empty).
+begin_swap() {
+	local site=$1 stamp=$2 prog=$3 stage=$4 used=$5 put='' drop='' d f
+	if [[ -n $stage ]]; then
+		for d in $FILE_DIRS; do
+			if [[ -d $stage/$d ]]; then
+				put+="$d "
+			# The brand says whose site this is. A backup from before brand
+			# folders holds none: the one in place stays.
+			elif [[ $d != brand ]]; then
+				drop+="$d "
+			fi
+		done
+	fi
+	f=$(swap_file "$site")
+	mkdir -p "$KARB_LIB/sites" || return 1
+	printf '%s\n' "$stamp" "$prog" "$stage" "$put" "$drop" "$used" >"$f.tmp" && sync && mv -f "$f.tmp" "$f" && sync
+}
+
+# Does what the swap file says, or what is left of it. Safe to run again after
+# any cut. The site must be stopped.
+finish_swap() {
+	local site=$1 dir stamp prog stage put drop used
+	dir=$(data_dir "$site")
+	{ read -r stamp && read -r prog && read -r stage && read -r put && read -r drop && read -r used; } \
+		<"$(swap_file "$site")" || return 1
+	swap_database "$site" "$stamp" || return 1
+	if [[ -n $stage ]]; then swap_files "$stage" "$dir" "$stamp" "$put" "$drop" || return 1; fi
+	if [[ -n $prog ]]; then
+		[[ -x $prog ]] || return 1
+		point "$site" "$prog" || return 1
+	fi
+	if [[ -n $used && -f $used ]]; then mv "$used" "$used.used-$stamp" || return 1; fi
+	rm -f "$(swap_file "$site")" && sync
 }
 
 # Reads every page and index of the database copy $1 (shown as $2) without
@@ -734,6 +839,8 @@ RUN_VARS=''
 run_as_site() {
 	local site=$1 keys=()
 	shift
+	# No program opens a database that is half swapped.
+	[[ ! -e $(swap_file "$site") ]] || die "$site has an unfinished restore or rollback: run karb-ctl upgrade-recover $site first"
 	# The provider keys too, so `karb status` sees what the site sees.
 	if [[ -d $(key_dir "$site") ]]; then keys=(-p "LoadCredential=keys:$(key_dir "$site")"); fi
 	if [[ -n $RUN_VARS ]]; then keys+=(-p "LoadCredential=vars:$RUN_VARS"); fi
@@ -1465,8 +1572,8 @@ cmd_upgrade() {
 	fi
 	say "$site NOT READY on $(basename "$next"): rolling back to $(basename "$prev") and $pre"
 	"$SYSTEMCTL" stop "karb@$site.service" || true
-	put_database "$site" "$pre"
-	point "$site" "$prev"
+	put_database "$site" "$pre" "$prev" ||
+		die "the way back is half done and $site stays stopped: run karb-ctl upgrade-recover $site"
 	"$SYSTEMCTL" start "karb@$site.service" || true
 	if wait_ready "$port"; then
 		die "upgrade failed and was rolled back; $site runs $(basename "$prev") again (journalctl -u karb@$site)"
@@ -1579,8 +1686,7 @@ turns_visitors_away() { # turns_visitors_away <host> <port>
 # running the new program; it has been closed since the backup.
 restore_previous() { # restore_previous <site> <prev> <next> <backup>
 	[[ -x $2 && -f $4 ]] || return 1
-	(put_database "$1" "$4") || return 1
-	point "$1" "$2" || return 1
+	(put_database "$1" "$4" "$2") || return 1
 	write_job "$1" restored "$2" "$3" "$4"
 }
 
@@ -1661,9 +1767,14 @@ lock_upgrade() {
 recover_before_start() {
 	local site=$1 phase='' prev='' next='' pre=''
 	valid_site "$site"
-	[[ -e $(job_file "$site") ]] || is_closed "$site" || return 0
+	[[ -e $(job_file "$site") || -e $(swap_file "$site") ]] || is_closed "$site" || return 0
 	lookup "$site" >/dev/null
 	lock_upgrade "$site" -n || return 0
+	if [[ -e $(swap_file "$site") ]]; then
+		say "$site: finishing an interrupted restore or rollback"
+		finish_swap "$site" ||
+			die "$(swap_file "$site") could not be finished; $site does not start over a half-done swap: run karb-ctl upgrade-recover $site"
+	fi
 	if [[ -e $(job_file "$site") ]]; then
 		read_job "$site" || die "unreadable $(job_file "$site"); $site stays closed"
 		if was_opened "$site" "$phase" "$next"; then
@@ -1690,6 +1801,17 @@ cmd_upgrade_recover() {
 	[[ $# -eq 1 ]] || usage
 	lookup "$site" >/dev/null || exit "$E_REFUSED"
 	lock_upgrade "$site" -w 60 || refuse "another run holds $(upgrade_lock "$site")"
+	if [[ -e $(swap_file "$site") ]]; then
+		say "$site: finishing an interrupted restore or rollback"
+		"$SYSTEMCTL" stop "karb@$site.service" || true
+		finish_swap "$site" || die "$(swap_file "$site") could not be finished; $site stays stopped"
+		if ! is_suspended "$site"; then
+			"$SYSTEMCTL" start "karb@$site.service" || true
+			wait_ready "$(lookup "$site" | cut -d' ' -f2)" || die "$site is not ready (journalctl -u karb@$site)"
+		fi
+		say "$site: the restore or rollback is finished"
+		[[ -e $(job_file "$site") ]] || return 0
+	fi
 	if [[ ! -e $(job_file "$site") ]]; then
 		say "$site has no unfinished upgrade"
 		return
@@ -1775,16 +1897,16 @@ cmd_backup() {
 RESTORE_HOLD=''
 
 # A restore that fails half way leaves the site stopped: says what state it is
-# in and the command that goes on. $1 is what happened, $2 --damaged or empty.
-# Uses cmd_restore's variables. The chosen set is put back beside itself if the
-# safety backup rotated it away, so that the command finds it.
+# in and the command that goes on. $1 is what happened. Uses cmd_restore's
+# variables. The chosen set is put back beside itself if the safety backup
+# rotated it away, so that it is not lost.
 stop_mid_restore() {
 	local held name
 	for held in "karb.db:$file" "files.tar:$files"; do
 		name=${held#*:}
 		[[ -z $name || -f $name ]] || ln "$RESTORE_HOLD/${held%%:*}" "$name" || say "WARNING: $name could not be kept"
 	done
-	die "$site is STOPPED: $1. Nothing was deleted: what was there is in $dir as *.before-$stamp. Fix the cause shown above, then run: karb-ctl restore $site $file${2:+ $2}"
+	die "$site is STOPPED: $1. Nothing was deleted: what was there is in $dir as *.before-$stamp. Fix the cause shown above, then run: karb-ctl upgrade-recover $site"
 }
 
 cmd_restore() {
@@ -1804,6 +1926,8 @@ cmd_restore() {
 	hold "$file" "$RESTORE_HOLD/karb.db"
 	[[ -z $sums ]] || check_sum "$sums" "$file" "$RESTORE_HOLD/karb.db"
 	check_database "$RESTORE_HOLD/karb.db" "$file" "$damaged"
+	need_guard "$site"
+	lock_upgrade "$site" -w 60 || die "another run holds $(upgrade_lock "$site")"
 	if [[ -n $files ]]; then
 		hold "$files" "$RESTORE_HOLD/files.tar"
 		[[ -z $sums ]] || check_sum "$sums" "$files" "$RESTORE_HOLD/files.tar"
@@ -1829,24 +1953,20 @@ cmd_restore() {
 		die "could not unpack $files (is the disk full?); nothing was changed"
 	fi
 	stamp=$(aside_stamp "$dir")
-	if ! put_database "$site" "$RESTORE_HOLD/karb.db" "$stamp"; then
-		[[ -z $stage ]] || rm -rf "$stage"
-		# With the live database moved away a start would make an empty one,
-		# and a safety backup has nothing to copy.
-		if [[ -e $dir/karb.db.before-$stamp ]]; then
-			stop_mid_restore "the live database was moved aside and $file could not be put in its place" --damaged
-		fi
+	if ! stage_database "$site" "$RESTORE_HOLD/karb.db" || ! begin_swap "$site" "$stamp" '' "$stage" ''; then
+		rm -rf "$dir/karb.db.tmp" "$(swap_file "$site")" ${stage:+"$stage"}
 		"$SYSTEMCTL" start "karb@$site.service" || true
 		die "could not put $file in place; nothing was replaced and $site was started again"
 	fi
-	if [[ -n $stage ]] && ! swap_files "$stage" "$dir" "$stamp"; then
-		rm -rf "$stage"
-		stop_mid_restore "the database is restored from $file, but the files are only partly replaced" "$damaged"
+	if ! finish_swap "$site"; then
+		[[ ! -e $dir/karb.db.tmp ]] ||
+			stop_mid_restore "$file is not yet in place of the database, which is as it was"
+		stop_mid_restore "the database is restored from $file, but the files are only partly replaced"
 	fi
 	"$SYSTEMCTL" start "karb@$site.service" || true
 	wait_ready "$port" || die "$site is not ready after the restore (journalctl -u karb@$site)"
 	if [[ -n $damaged ]]; then
-		say "NOT saved: there is no safety backup of the database that was replaced. Its files, as they were, are $dir/karb.db*.before-$stamp: keep them"
+		say "NOT saved: there is no safety backup of the database that was replaced. Its files, as they were, are $dir/karb.db.before-$stamp*: keep them"
 	fi
 	if [[ -z $files ]]; then
 		say "this backup has no files archive: storage, engine, themes and apps were NOT restored and are as they were"
@@ -1912,7 +2032,7 @@ cmd_smoke() {
 # Puts back the version and database from before the last successful
 # upgrade. Writes made since that upgrade are in the database moved aside.
 cmd_rollback() {
-	local site=$1 hp port f prev pre next cur
+	local site=$1 hp port f prev pre next cur stamp
 	hp=$(lookup "$site")
 	no_pending_job "$site"
 	port=${hp#* }
@@ -1923,11 +2043,18 @@ cmd_rollback() {
 	cur=$(current_version "$site")
 	[[ $cur == "$next" ]] || die "$site runs $(base "$cur"), not $(basename "$next") from its last upgrade: nothing to roll back"
 	say "$site: rolling back $(basename "$cur") -> $(basename "$prev") with $pre"
+	need_guard "$site"
+	lock_upgrade "$site" -w 60 || die "another run holds $(upgrade_lock "$site")"
 	"$SYSTEMCTL" stop "karb@$site.service" || true
-	put_database "$site" "$pre"
-	point "$site" "$prev"
+	stamp=$(aside_stamp "$(data_dir "$site")")
+	if ! stage_database "$site" "$pre" || ! begin_swap "$site" "$stamp" "$prev" '' "$f"; then
+		rm -f "$(data_dir "$site")/karb.db.tmp" "$(swap_file "$site")"
+		"$SYSTEMCTL" start "karb@$site.service" || true
+		die "could not put $pre in place; nothing was replaced and $site was started again"
+	fi
+	finish_swap "$site" ||
+		die "the rollback is half done and $site stays stopped: run karb-ctl upgrade-recover $site"
 	say "the database goes back; files in $FILE_DIRS stay as they are"
-	mv "$f" "$f.used-$(date -u +%Y%m%dT%H%M%SZ)"
 	"$SYSTEMCTL" start "karb@$site.service" || true
 	wait_ready "$port" || die "$site is not ready after the rollback: look at journalctl -u karb@$site now"
 	say "$site runs $(basename "$prev") again"

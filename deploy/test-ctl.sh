@@ -1186,7 +1186,7 @@ cp "$T/ctl.env.keep" "$KARB_ETC/ctl.env"
 # A move that fails half way leaves the site stopped, says so, and the command
 # it prints goes on. $MV_FAILS: the move from a path matching it fails.
 mkdir -p "$T/mvbin"
-printf '#!/usr/bin/env bash\n[[ -n ${MV_FAILS:-} && $1 == $MV_FAILS ]] && { echo "mv: cannot move $1" >&2; exit 1; }\nexec %s "$@"\n' "$(command -v mv)" >"$T/mvbin/mv"
+printf '#!/usr/bin/env bash\nfrom=$1; [[ $from != -f ]] || from=$2\n[[ -n ${MV_FAILS:-} && $from == $MV_FAILS ]] && { echo "mv: cannot move $from" >&2; exit 1; }\nexec %s "$@"\n' "$(command -v mv)" >"$T/mvbin/mv"
 chmod +x "$T/mvbin/mv"
 mv_fails() { # pattern, restore arguments
 	local pat=$1
@@ -1204,10 +1204,11 @@ for part in "*/themes" "*/.restore-files.*/engine"; do
 	mv_fails "$part" "$set8"
 	check "failed move $part: exits non-zero" [ "$rc" = 1 ]
 	check "failed move $part: says the site is stopped, and what was replaced" grep -q 'phi is STOPPED: the database is restored from .*files are only partly replaced' "$T/out"
-	check "failed move $part: names the command" grep -qF "then run: karb-ctl restore phi $set8" "$T/out"
+	check "failed move $part: names the command" grep -qF "then run: karb-ctl upgrade-recover phi" "$T/out"
 	check "failed move $part: the site was left stopped" stopped
-	check "failed move $part: no staging left" [ -z "$(find "$D" -maxdepth 1 -name '.restore-*')" ]
+	check "failed move $part: another restore waits for this one" not bash "$ctl" restore phi "$set8" >/dev/null 2>&1
 	check "failed move $part: the command goes on" go_on
+	check "failed move $part: no staging left" [ -z "$(find "$D" -maxdepth 1 -name '.restore-*')" ]
 	check "failed move $part: and the files are whole" [ -f "$D/themes/active/home.html" -a -f "$D/engine/agents/drafter.toml" -a -f "$D/storage/objects/o/picture one" -a ! -e "$D/storage/objects/o/since" ]
 	rm -f "$T/ready/phi"; touch "$T/ready/phi"
 done
@@ -1217,17 +1218,18 @@ echo "$set8" >"$T/rotate"
 mv_fails "*/themes" "$set8"
 check "failed move after rotation: the chosen backup is there again" [ -f "$set8" -a -f "$(arch "$set8")" ]
 check "failed move after rotation: the command goes on" go_on
-# The database itself: nothing is started on a data directory without one.
+# The database itself: the old one stays under its name until the new one takes it.
 mv_fails "*/karb.db.tmp" "$set8"
-check "failed database move: says stopped and names --damaged" grep -qF "then run: karb-ctl restore phi $set8 --damaged" "$T/out"
+check "failed database move: says stopped" grep -q 'phi is STOPPED: .*not yet in place of the database' "$T/out"
 check "failed database move: the site was left stopped" stopped
-check "failed database move: there is no database" [ ! -e "$D/karb.db" ]
+check "failed database move: there is still a database" [ -f "$D/karb.db" ]
 check "failed database move: the command goes on" go_on
-check "failed database move: and there is one again" [ -f "$D/karb.db" ]
-# Nothing moved yet: the site is started again, as before.
-mv_fails "*/karb.db" "$set8"
-check "failed first move: nothing replaced, site started" grep -q 'nothing was replaced and phi was started again' "$T/out"
-check "failed first move: started" grep -q 'start karb@phi' "$T/log"
+check "failed database move: and nothing is pending" [ ! -e "$KARB_LIB/sites/phi.swap" -a ! -e "$D/karb.db.tmp" ]
+# Nothing committed yet: the site is started again, as before.
+mv_fails "*/phi.swap.tmp" "$set8"
+check "failed commit: nothing replaced, site started" grep -q 'nothing was replaced and phi was started again' "$T/out"
+check "failed commit: started" grep -q 'start karb@phi' "$T/log"
+check "failed commit: nothing is pending" [ ! -e "$KARB_LIB/sites/phi.swap" -a ! -e "$D/karb.db.tmp" ]
 
 # --- restore over a damaged database -----------------------------------------
 set5=$(backup_of)
@@ -1243,8 +1245,8 @@ check "damaged: an unknown flag is refused" not run restore phi "$set5" --force
 check "damaged: restore with the flag" run restore phi "$set5" --damaged
 check "damaged: the database is the backup's" grep -q 'SQLite format 3' "$D/karb.db"
 check "damaged: the damaged database is kept" grep -qx CORRUPT <(for f in "$D"/karb.db.before-*; do cat "$f"; echo; done)
-check "damaged: its wal and shm are kept" [ "$(cat "$D"/karb.db-wal.before-*)" = wal -a "$(cat "$D"/karb.db-shm.before-*)" = shm ]
-check "damaged: says what was not saved and where it is" grep -q "NOT saved: .*$D/karb.db\*.before-" "$T/out"
+check "damaged: its wal and shm are kept beside it" [ "$(cat "$D"/karb.db.before-*-wal)" = wal -a "$(cat "$D"/karb.db.before-*-shm)" = shm ]
+check "damaged: says what was not saved and where it is" grep -q "NOT saved: .*$D/karb.db.before-" "$T/out"
 check "damaged: the site is ready" [ -f "$T/ready/phi" ]
 
 # --- maintenance mode: status, and recovery of an interrupted upgrade -------------
