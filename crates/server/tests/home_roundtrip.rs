@@ -551,3 +551,230 @@ async fn a_flag_an_export_would_ignore_is_refused() {
     assert!(said.contains("do not apply to a site export"), "{said}");
     assert!(!dir.path().join("data").exists(), "no site was opened");
 }
+
+#[cfg(all(feature = "leads", feature = "appointments", feature = "shop"))]
+async fn apply_salon(state: &AppState) -> Vec<String> {
+    let mut pack = pack::from_path(&packs().join("salon")).unwrap();
+    pack.demo_only = false;
+    lines(
+        &pack::apply(state, &pack, &PackVars::default(), false)
+            .await
+            .unwrap(),
+    )
+}
+
+/// The id the salon pack's seed `key` was made under.
+#[cfg(all(feature = "leads", feature = "appointments", feature = "shop"))]
+async fn seeded(state: &AppState, key: &str) -> String {
+    sqlx::query_scalar("SELECT entity_id FROM pack_seed WHERE pack_id <> 'home' AND key = ?")
+        .bind(key)
+        .fetch_one(&state.pool)
+        .await
+        .unwrap()
+}
+
+/// Deletes a row as the owner would.
+#[cfg(all(feature = "leads", feature = "appointments", feature = "shop"))]
+async fn delete(state: &AppState, type_: &str, table: &'static str, id: &str) {
+    let version: i64 = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
+        "SELECT version FROM {table} WHERE id = ?"
+    )))
+    .bind(id)
+    .fetch_one(&state.pool)
+    .await
+    .unwrap();
+    let mut ctx = Ctx::system(karb_core::auth::Actor::system());
+    ctx.actor.perms = vec!["*:*".into()];
+    state
+        .commands
+        .run(
+            &ctx,
+            &format!("{type_}.delete"),
+            json!({"id": id, "version": version}),
+        )
+        .await
+        .unwrap();
+}
+
+#[cfg(all(feature = "leads", feature = "appointments", feature = "shop"))]
+async fn has(state: &AppState, table: &str, id: &str) -> bool {
+    let sql = format!("SELECT COUNT(*) FROM {table} WHERE id = ?");
+    let n: i64 = sqlx::query_scalar(sqlx::AssertSqlSafe(sql))
+        .bind(id)
+        .fetch_one(&state.pool)
+        .await
+        .unwrap();
+    n > 0
+}
+
+/// A service the owner deleted stays deleted after a restore, also when the
+/// pack the site was built from is applied again; and the pack does not put
+/// its sample staff into the rebuilt business.
+#[cfg(all(feature = "leads", feature = "appointments", feature = "shop"))]
+#[tokio::test]
+async fn a_pack_applied_after_a_restore_brings_back_nothing_the_owner_deleted() {
+    let (a, _ad) = packed("salon").await;
+    let cut = seeded(&a, "cut").await;
+    let links: Vec<String> = sqlx::query_scalar(
+        "SELECT id FROM appointments_provider_service WHERE json_extract(data, '$.service') = ?",
+    )
+    .bind(&cut)
+    .fetch_all(&a.pool)
+    .await
+    .unwrap();
+    for link in links {
+        delete(
+            &a,
+            "provider_service",
+            "appointments_provider_service",
+            &link,
+        )
+        .await;
+    }
+    delete(&a, "service", "appointments_service", &cut).await;
+    let out = tempfile::tempdir().unwrap();
+    home::export(&a, out.path(), false).await.unwrap();
+    let (b, _bd) = site().await;
+    apply(&b, out.path(), false).await;
+
+    let done = apply_salon(&b).await;
+    assert!(!has(&b, "appointments_service", &cut).await, "{done:?}");
+    let services = count(&b, "SELECT COUNT(*) FROM appointments_service").await;
+    assert_eq!(services, 5, "{done:?}");
+    // Nor the sample staff, whom the home does not carry.
+    let staff = count(&b, "SELECT COUNT(*) FROM appointments_provider").await;
+    assert_eq!(staff, 0, "{done:?}");
+}
+
+/// How the pack treats a deleted page, with no restore involved: pages are
+/// added by address and have no ledger, so it comes back. Written down here
+/// because the restore cannot change it.
+#[cfg(all(feature = "leads", feature = "appointments", feature = "shop"))]
+#[tokio::test]
+async fn a_deleted_pack_page_comes_back_on_any_later_apply() {
+    let (a, _ad) = packed("salon").await;
+    let sql = "SELECT COUNT(*) FROM site_page WHERE json_extract(data, '$.slug') = 'gallery'";
+    let id: String = sqlx::query_scalar(
+        "SELECT id FROM site_page WHERE json_extract(data, '$.slug') = 'gallery'",
+    )
+    .fetch_one(&a.pool)
+    .await
+    .unwrap();
+    delete(&a, "page", "site_page", &id).await;
+    apply_salon(&a).await;
+    assert_eq!(count(&a, sql).await, 1);
+}
+
+/// What happens to booking on a site rebuilt from its home alone: the
+/// services are there, nobody to book, and the report says what to enter.
+/// With one person, one service of theirs and one rule, times appear.
+#[cfg(all(feature = "leads", feature = "appointments", feature = "shop"))]
+#[tokio::test]
+async fn a_rebuilt_salon_takes_no_booking_until_staff_and_hours_are_entered() {
+    let (a, _ad) = packed("salon").await;
+    let out = tempfile::tempdir().unwrap();
+    home::export(&a, out.path(), false).await.unwrap();
+    let (b, _bd) = site().await;
+    let report = home_apply::apply(&b, out.path(), false, false)
+        .await
+        .unwrap();
+    let said = report.to_enter.join("\n");
+    assert!(said.contains("working hours"), "{said}");
+    assert!(said.contains("an owner account"), "{said}");
+
+    let cut = seeded(&b, "cut").await;
+    let mut ctx = Ctx::system(karb_core::auth::Actor::system());
+    ctx.actor.perms = vec!["*:*".into()];
+    let slots = async |input: Value| {
+        b.commands
+            .run(&ctx, "appointment.find_slots", input)
+            .await
+            .unwrap()
+    };
+    let none = slots(json!({"service": cut})).await;
+    assert_eq!(none["services"].as_array().unwrap().len(), 6);
+    assert_eq!(none["providers"], json!([]));
+    assert_eq!(none["empty_note"], true, "{none}");
+
+    let create = async |type_: &str, data: Value| {
+        b.commands
+            .run(&ctx, &format!("{type_}.create"), json!({ "data": data }))
+            .await
+            .unwrap()["id"]
+            .as_str()
+            .unwrap()
+            .to_owned()
+    };
+    let location = seeded(&b, "main").await;
+    let who = create(
+        "provider",
+        json!({"name": "همکار آزمایشی", "title": "مو", "location": location}),
+    )
+    .await;
+    create("provider_service", json!({"provider": who, "service": cut})).await;
+    for weekday in ["sat", "sun", "mon", "tue", "wed", "thu", "fri"] {
+        create(
+            "availability_rule",
+            json!({"provider": who, "weekday": weekday, "start": "10:00", "end": "18:00"}),
+        )
+        .await;
+    }
+    let some = slots(json!({"service": cut, "provider": who})).await;
+    assert_eq!(some["empty_note"], false, "{some}");
+    assert!(!some["days"].as_array().unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn a_home_in_another_currency_is_refused_and_nothing_is_written() {
+    let (a, _ad) = packed("professional").await;
+    let out = tempfile::tempdir().unwrap();
+    home::export(&a, out.path(), false).await.unwrap();
+    put(out.path(), "currency.json", &json!({"code": "EUR"}));
+    let (b, _bd) = site().await;
+    let events = count(&b, "SELECT COUNT(*) FROM event_log").await;
+    for dry_run in [true, false] {
+        let err = home_apply::apply(&b, out.path(), dry_run, true)
+            .await
+            .unwrap_err();
+        assert!(format!("{err:#}").contains("EUR"), "{err:#}");
+    }
+    assert_eq!(count(&b, "SELECT COUNT(*) FROM event_log").await, events);
+}
+
+/// A picture is named by the home and not carried: the rebuild lists it.
+#[tokio::test]
+async fn a_picture_the_site_does_not_have_is_named() {
+    let (a, _ad) = packed("professional").await;
+    let mut ctx = Ctx::system(karb_core::auth::Actor::system());
+    ctx.actor.perms = vec!["*:*".into()];
+    let on = json!({"module": "faq", "enabled": true});
+    a.commands
+        .run(&ctx, "modules.set_enabled", on)
+        .await
+        .unwrap();
+    a.commands
+        .run(
+            &ctx,
+            "faq_item.create",
+            json!({"data": {"question": "q", "answer": "![x](/media/invented-picture)", "position": 1,
+                "published": true}}),
+        )
+        .await
+        .unwrap();
+    let out = tempfile::tempdir().unwrap();
+    home::export(&a, out.path(), false).await.unwrap();
+    let (b, _bd) = site().await;
+    for dry_run in [true, false] {
+        let report = home_apply::apply(&b, out.path(), dry_run, false)
+            .await
+            .unwrap();
+        assert!(
+            report
+                .to_enter
+                .iter()
+                .any(|l| l.contains("invented-picture")),
+            "{:?}",
+            report.to_enter
+        );
+    }
+}

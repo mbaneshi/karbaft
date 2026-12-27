@@ -16,6 +16,17 @@
 //! **What is never written:** rows of a type that holds personal data,
 //! secrets, the event log, payments, sessions, media bytes.
 //!
+//! **Pictures are named, not carried.** A record that shows a picture holds
+//! its id; the bytes are in the backup, and a rebuild lists every named
+//! picture the site does not have (`home_apply.rs`).
+//!
+//! **The currency** is fixed when a site is made, so a restore into a site
+//! with another one is refused.
+//!
+//! **The pack ledger** goes with the home so that a pack applied again after
+//! a restore does not bring back what the owner deleted. It holds pack ids,
+//! seed keys, types and row ids, and no row's content.
+//!
 //! **Which rows of an exported type stay home.**
 //! - Every row of a module that is locked and was never given to the site.
 //! - Unpublished rows of a type that has a `published` field.
@@ -51,6 +62,8 @@
 //! definitions/<type>.json            the shape of each exported type
 //! records/<type>/<id>.json           one row: {"id", "type", "data"}
 //! settings/<group>.json              a saved settings group
+//! currency.json                      the money the amounts are in
+//! pack_ledger.json                   which rows a pack has already made
 //! translations/<lang>/<type>/<id>.json
 //! HEAD.json                          the event log's head (seq, hash)
 //! MANIFEST.json                      every file above, with its SHA-256
@@ -98,13 +111,27 @@ pub const RECORD_TYPES: &[&str] = &[
 ];
 
 /// The settings groups that describe the site a visitor sees: none holds a
-/// secret, a person's contact details or an internal profile.
-pub const SETTINGS_GROUPS: &[&str] = &["chrome", "languages", "layout", "site", "theme"];
+/// secret or an internal profile. `phone` holds the number the site shows
+/// visitors to call.
+pub const SETTINGS_GROUPS: &[&str] = &[
+    "chrome",
+    "header",
+    "languages",
+    "layout",
+    "phone",
+    "site",
+    "theme",
+];
 
 /// The directories and root files the export owns. Anything else in the
 /// target directory (`.git`, a README, `home.toml`) is never touched.
 const OWNED_DIRS: &[&str] = &["definitions", "records", "settings", "translations"];
-const OWNED_FILES: &[&str] = &["modules.json", HEAD, MANIFEST];
+const OWNED_FILES: &[&str] = &["modules.json", CURRENCY, PACK_LEDGER, HEAD, MANIFEST];
+pub(crate) const CURRENCY: &str = "currency.json";
+pub(crate) const PACK_LEDGER: &str = "pack_ledger.json";
+/// The name a restore's own rows carry in the pack ledger: they are the
+/// export's rows again, so they are not written back into it.
+pub(crate) const HOME_LEDGER: &str = "home";
 const HEAD: &str = "HEAD.json";
 pub(crate) const MANIFEST: &str = "MANIFEST.json";
 /// Present while a first export is being written.
@@ -226,6 +253,29 @@ async fn snapshot(state: &AppState) -> anyhow::Result<(Vec<u8>, BTreeMap<String,
     );
 
     let exported_rows = records(state, &mut tx, &mut files).await?;
+
+    let currency = karb_core::settings::currency_in(&mut tx).await?;
+    files.insert(
+        CURRENCY.to_owned(),
+        file_bytes(json!({"code": currency.code()}))?,
+    );
+
+    let ledger: Vec<(String, String, String, String)> = sqlx::query_as(
+        "SELECT pack_id, key, entity_type, entity_id FROM pack_seed
+         WHERE pack_id <> ? ORDER BY pack_id, key",
+    )
+    .bind(HOME_LEDGER)
+    .fetch_all(&mut *tx)
+    .await?;
+    if !ledger.is_empty() {
+        let entries: Vec<Value> = ledger
+            .into_iter()
+            .map(
+                |(pack, key, type_, id)| json!({"pack": pack, "key": key, "type": type_, "id": id}),
+            )
+            .collect();
+        files.insert(PACK_LEDGER.to_owned(), file_bytes(Value::Array(entries))?);
+    }
 
     let groups: Vec<(String, String)> =
         sqlx::query_as(r#"SELECT "group", value FROM settings ORDER BY "group""#)
