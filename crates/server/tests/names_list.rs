@@ -86,8 +86,8 @@ async fn the_names_of_this_build_are_the_listed_ones() {
             s.name, s.event, s.command
         ));
     }
-    // Block types with their variants (built in, then the modules'), and the
-    // style keys: every key one can name, and each block type's own.
+    // Block types (built in, then the modules'), their variants, and the style
+    // keys: every key one can name, and each block type's own.
     let mut blocks: Vec<(String, Vec<String>)> = all_blocks()
         .iter()
         .map(|b| {
@@ -104,11 +104,15 @@ async fn the_names_of_this_build_are_the_listed_ones() {
             .collect();
         blocks.push((text(&b["type"]).to_owned(), v));
     }
+    // One line per block type, per variant and per own style key, so an added
+    // variant or key is one "+" and any "-" is a name that really went.
     for (type_, variants) in blocks {
-        now.insert(format!("block {type_} {}", variants.join(",")));
-        let own = style_of(&type_).unwrap_or_default();
-        if !own.is_empty() {
-            now.insert(format!("blockstyle {type_} {}", own.join(",")));
+        now.insert(format!("block {type_}"));
+        for v in variants {
+            now.insert(format!("variant {type_} {v}"));
+        }
+        for k in style_of(&type_).unwrap_or_default() {
+            now.insert(format!("blockstyle {type_} {k}"));
         }
     }
     for k in STYLE_KEYS {
