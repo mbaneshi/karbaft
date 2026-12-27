@@ -221,14 +221,14 @@ export const REQUESTS = {
 		sms: 'No SMS provider is switched on for this site, so the setup link cannot reach the business owner.'
 	} as Record<string, string>,
 	fixZone: 'Set the domain',
-	linkFailedHint: 'The site was built but the link SMS did not arrive; send a new link by hand.',
+	linkFailedHint: 'The site was built; the link SMS was not sent, or it is not known if it arrived. Send a new link by hand.',
 	states: {
 		requested: 'Waiting for approval',
 		accepted: 'Accepted',
 		provisioning: 'Being built',
 		ready: 'Ready',
 		failed: 'Failed',
-		link_failed: 'Link not delivered',
+		link_failed: 'Not sent, or not known if it arrived',
 		suspending: 'Suspending',
 		suspended: 'Suspended',
 		resuming: 'Resuming',
