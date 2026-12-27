@@ -75,6 +75,7 @@
     "crates/modules/licenses/src/derive_cmd.rs": 7,
     "crates/modules/licenses/src/import.rs": 8,
     "crates/modules/licenses/src/items.rs": 8,
+    "crates/modules/licenses/src/owner.rs": 1,
     "crates/modules/licenses/src/pages.rs": 7,
     "crates/modules/licenses/src/sector_pages.rs": 10,
     "crates/modules/mcp/src/lib.rs": 14,

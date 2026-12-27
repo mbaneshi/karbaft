@@ -7,9 +7,10 @@
 
 use crate::app::AppState;
 use karb_core::entitlement::Gate;
+use karb_core::owner_work::OwnerWork;
 use karb_core::wallet;
 use serde_json::{Value, json};
-use sqlx::SqlitePool;
+use std::sync::Arc;
 
 /// The first missing step of a module. `path` is the dashboard screen it is
 /// filled on; `None` when the panel has none (the operator loads the data).
@@ -84,30 +85,32 @@ const NOT_LOADED: &str = "فهرست مجوزها هنوز روی این سای�
 const NOT_A_CONTROL_ROOM: &str = "این بخش فقط روی سایت اتاق کنترل کار می‌کند و اینجا فروخته نمی‌شود.";
 
 /// A purchase is refused where paying could not be followed by filling the
-/// module in (no rows, and no panel screen for them), and for the control
-/// room's module on a site that is not one. A failed read refuses too, since
-/// money is at stake.
-pub(crate) fn refuse_unfillable(gate: &Gate, pool: SqlitePool, control_room: bool) {
+/// module in: it lacks something no panel screen fills (its `first_missing`
+/// is `Some(None)`; today the licences and the journeys made of them). Asked
+/// of the module whether it is switched on or not: a sale comes first. Also
+/// refused: the control room's module on a site that is not one. A failed
+/// read refuses too, since money is at stake.
+pub(crate) fn refuse_unfillable(
+    gate: &Gate,
+    work: Vec<(String, Arc<dyn OwnerWork>)>,
+    control_room: bool,
+) {
+    let work = Arc::new(work);
     gate.refuse_sale_when(Box::new(move |feature| {
-        let pool = pool.clone();
+        let work = work.clone();
         Box::pin(async move {
             if !control_room && feature == format!("module:{}", crate::pack::FLEET_MODULE) {
                 return Ok(Some(NOT_A_CONTROL_ROOM.to_owned()));
             }
-            let needs_licences = matches!(feature.as_str(), "module:licenses" | "module:journeys");
-            let empty = needs_licences
-                && !sqlx::query_scalar::<_, bool>(LICENCES)
-                    .fetch_one(&pool)
-                    .await?;
-            Ok(empty.then(|| NOT_LOADED.to_owned()))
+            let module = feature.strip_prefix("module:").unwrap_or_default();
+            let Some((_, answers)) = work.iter().find(|(id, _)| id == module) else {
+                return Ok(None);
+            };
+            let unfillable = matches!(answers.first_missing().await?, Some(None));
+            Ok(unfillable.then(|| NOT_LOADED.to_owned()))
         })
     }));
 }
-
-/// A demo's made-up licences ([`crate::pack_demo::DEMO_LICENCE_PREFIX`]) are
-/// not loaded licences.
-const LICENCES: &str =
-    "SELECT EXISTS(SELECT 1 FROM licenses_license WHERE id NOT LIKE 'nemooneh-%')";
 
 /// Whether `module` waits for licences and holds only a demo's samples.
 pub(crate) async fn only_samples(state: &AppState, module: &str) -> bool {

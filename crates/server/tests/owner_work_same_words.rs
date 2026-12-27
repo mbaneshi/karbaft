@@ -204,3 +204,43 @@ async fn the_brief_says_the_same_words_for_the_same_data() {
     let want = std::fs::read_to_string(fixture()).expect("record the fixture first");
     assert_eq!(got, want);
 }
+
+/// Leads and work now answer the setup check too (they register the hook for
+/// the brief). Sold on a site's price list, they still need nothing set up:
+/// no setup step, and their pages are not closed for it.
+#[tokio::test]
+async fn selling_leads_or_work_adds_no_setup_step() {
+    let dir = tempfile::tempdir().unwrap();
+    {
+        let pool = karb_core::db::open(dir.path()).await.unwrap();
+        let units = ["leads", "work"]
+            .into_iter()
+            .map(|m| karb_core::wallet::UnitPrice {
+                capability: format!("feature:module:{m}"),
+                unit: "30d".into(),
+                rial_per_unit: 1_000,
+            })
+            .collect();
+        let list = karb_core::wallet::PriceList {
+            units,
+            ..karb_core::wallet::PriceList::default()
+        };
+        let ctx = Ctx::system(Actor::system());
+        karb_core::wallet::set_prices(&karb_core::wallet::WalletCtx::new(&pool, &ctx), &list)
+            .await
+            .unwrap();
+        pool.close().await;
+    }
+    let state = boot(dir.path()).await;
+    let mut list = state.modules.list();
+    karb_server::readiness::describe(&state, &mut list).await;
+    for id in ["leads", "work"] {
+        let m = list
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|m| m["id"] == id)
+            .unwrap();
+        assert!(m.get("setup").is_none(), "{id}: {m}");
+    }
+}
