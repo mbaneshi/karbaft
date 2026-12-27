@@ -17,6 +17,7 @@ pub mod entitlement;
 pub mod entity;
 pub mod eventlog;
 pub mod events;
+pub(crate) mod hash;
 pub mod ids;
 pub mod inbound;
 pub mod inbox;

@@ -9,7 +9,6 @@ use argon2::{
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
 use rand::Rng;
 use serde_json::json;
-use sha2::{Digest, Sha256};
 use sqlx::SqlitePool;
 use std::sync::{Arc, OnceLock};
 use std::time::Duration;
@@ -186,10 +185,7 @@ fn dummy_hash() -> &'static str {
 }
 
 pub(crate) fn token_hash(token: &str) -> String {
-    Sha256::digest(token.as_bytes())
-        .iter()
-        .map(|b| format!("{b:02x}"))
-        .collect()
+    crate::hash::sha256_hex(token.as_bytes())
 }
 
 pub(crate) fn new_token() -> String {

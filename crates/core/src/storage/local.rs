@@ -19,7 +19,7 @@ use super::blob::{
 use async_trait::async_trait;
 use chrono::{DateTime, Duration, TimeZone, Utc};
 use hmac::{Hmac, KeyInit, Mac};
-use sha2::{Digest, Sha256};
+use sha2::Sha256;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use tokio::io::AsyncWriteExt;
@@ -37,10 +37,6 @@ pub struct GetGrant {
     pub filename: String,
     pub content_type: String,
     pub disposition: Disposition,
-}
-
-fn hex(b: &[u8]) -> String {
-    b.iter().map(|x| format!("{x:02x}")).collect()
 }
 
 impl LocalDisk {
@@ -69,7 +65,7 @@ impl LocalDisk {
     }
 
     fn sign(&self, parts: &[&str]) -> String {
-        hex(&self.mac(parts).finalize().into_bytes())
+        crate::hash::hex(&self.mac(parts).finalize().into_bytes())
     }
 
     fn verify_sig(&self, parts: &[&str], sig: &str) -> bool {
@@ -155,7 +151,7 @@ impl LocalDisk {
         if target != key.as_str() {
             return Err(BlobError::Invalid("upload is for another key".into()));
         }
-        let etag = format!("\"{}\"", &hex(&Sha256::digest(bytes))[..32]);
+        let etag = format!("\"{}\"", &crate::hash::sha256_hex(bytes)[..32]);
         write_atomic(&dir, &n.to_string(), bytes).await?;
         tokio::fs::write(dir.join(format!("{n}.etag")), &etag).await?;
         Ok(etag)
