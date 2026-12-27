@@ -14,12 +14,15 @@
   "type_pair": "lalezar-vazirmatn",
   "roundness": "sharp",
   "density": "compact",
-  "motion": "subtle"
+  "motion": "expressive",
+  "palette": {
+   "ground": "#F7EEDD"
+  }
  },
  "site": {
   "show_tagline": true,
-  "name": "کافه چهارسو",
-  "tagline": "قهوه و نان روز",
+  "name": "{{business_name|کافه چهارسو}}",
+  "tagline": "{{tagline|قهوه و نان روز}}",
   "primary_color": "#3B2416"
  },
  "phone": {
@@ -33,11 +36,16 @@
     "href": "#menu"
    },
    {
+    "label": "از دانه تا فنجان",
+    "href": "#bean"
+   },
+   {
     "label": "کجاییم",
     "href": "#where"
    }
   ],
   "footer_variant": "simple",
+  "footer_credit_hidden": true,
   "footer_note": "سایت نمونه است: کافه، قیمت‌ها و نشانی ساختگی‌اند."
  },
  "posts": [],
@@ -54,7 +62,7 @@
         "id": "b0",
         "type": "heading",
         "props": {
-         "text": "کافه چهارسو",
+         "text": "{{business_name|کافه چهارسو}}",
          "level": 1
         },
         "style": {
@@ -65,12 +73,11 @@
         "id": "b1",
         "type": "paragraph",
         "props": {
-         "text": "از ۸ صبح تا ۱۱ شب · قهوهٔ تازه‌برشته، نان همان روز"
+         "text": "از ۸ صبح تا ۱۱ شب · قهوهٔ تازه‌برشته، نان همان روز · {{city|شهر نمونه}}"
         },
         "variant": "lead"
        }
       ],
-      "width": "narrow",
       "spacing": "tight"
      },
      {
@@ -154,34 +161,6 @@
           "variant": "list"
          }
         ]
-       },
-       {
-        "id": "b5",
-        "type": "services",
-        "props": {
-         "title": "از تنور",
-         "items": [
-          {
-           "name": "کروسان کره‌ای",
-           "price": "۱۱۰"
-          },
-          {
-           "name": "کیک هویج و گردو",
-           "price": "۱۴۰"
-          },
-          {
-           "name": "نان دارچینی",
-           "price": "۹۵"
-          },
-          {
-           "name": "املت سبزی با نان",
-           "price": "۱۸۵",
-           "description": "تا ساعت ۱۲"
-          }
-         ],
-         "note": "قیمت‌ها به هزار تومان و نمونه‌اند."
-        },
-        "variant": "list"
        }
       ],
       "spacing": "tight",
@@ -191,22 +170,7 @@
      {
       "blocks": [
        {
-        "id": "b6",
-        "type": "image",
-        "props": {
-         "image_src": "media/cups.jpg",
-         "image_alt": "نقاشی سه فنجان قهوه روی میز"
-        },
-        "variant": "contained"
-       }
-      ],
-      "width": "full",
-      "spacing": "tight"
-     },
-     {
-      "blocks": [
-       {
-        "id": "b14",
+        "id": "b7",
         "type": "grid",
         "props": {},
         "style": {
@@ -218,40 +182,101 @@
         },
         "children": [
          {
-          "id": "b10",
-          "type": "stack",
-          "props": {},
-          "style": {
-           "gap": "s"
+          "id": "b5",
+          "type": "services",
+          "props": {
+           "title": "از تنور",
+           "items": [
+            {
+             "name": "کروسان کره‌ای",
+             "price": "۱۱۰"
+            },
+            {
+             "name": "کیک هویج و گردو",
+             "price": "۱۴۰"
+            },
+            {
+             "name": "نان دارچینی",
+             "price": "۹۵"
+            },
+            {
+             "name": "املت سبزی با نان",
+             "price": "۱۸۵",
+             "description": "تا ساعت ۱۲"
+            }
+           ],
+           "note": "قیمت‌ها به هزار تومان و نمونه‌اند."
           },
-          "children": [
-           {
-            "id": "b7",
-            "type": "heading",
-            "props": {
-             "text": "کجاییم",
-             "level": 2
-            }
-           },
-           {
-            "id": "b8",
-            "type": "contact",
-            "props": {
-             "address": "خیابان نمونه، نبش چهارسو، پلاک ۴ (نشانی نمونه)",
-             "phone": "021-00000000"
-            }
-           },
-           {
-            "id": "b9",
-            "type": "button",
-            "props": {
-             "label": "تماس بگیرید",
-             "href": "tel:02100000000",
-             "kind": "primary"
-            }
-           }
-          ]
+          "variant": "list"
          },
+         {
+          "id": "b6",
+          "type": "image",
+          "props": {
+           "image_src": "media/table.jpg",
+           "image_alt": "نقاشی میز چوبی کافه با قهوه‌جوش، دو فنجان، کروسان و دانهٔ قهوه"
+          }
+         }
+        ]
+       }
+      ],
+      "spacing": "tight"
+     },
+     {
+      "blocks": [
+       {
+        "id": "b8",
+        "type": "heading",
+        "props": {
+         "text": "از دانه تا فنجان",
+         "level": 2
+        }
+       },
+       {
+        "id": "b9",
+        "type": "steps",
+        "props": {
+         "label": "از دانه تا فنجان",
+         "items": [
+          {
+           "title": "برشته‌کاری",
+           "text": "دوشنبه‌ها، در مقدار کم."
+          },
+          {
+           "title": "آسیاب",
+           "text": "همان لحظهٔ سفارش."
+          },
+          {
+           "title": "دم",
+           "text": "با دستگاه یا قطره‌ای."
+          },
+          {
+           "title": "فنجان",
+           "text": "داغ، سر میز شما."
+          }
+         ]
+        }
+       }
+      ],
+      "band": "brand",
+      "spacing": "loose",
+      "id": "bean",
+      "anchor": "bean"
+     },
+     {
+      "blocks": [
+       {
+        "id": "b17",
+        "type": "grid",
+        "props": {},
+        "style": {
+         "columns": {
+          "base": "1",
+          "tablet": "2"
+         },
+         "gap": "l"
+        },
+        "children": [
          {
           "id": "b13",
           "type": "stack",
@@ -261,7 +286,42 @@
           },
           "children": [
            {
+            "id": "b10",
+            "type": "heading",
+            "props": {
+             "text": "کجاییم",
+             "level": 2
+            }
+           },
+           {
             "id": "b11",
+            "type": "contact",
+            "props": {
+             "address": "{{city|شهر نمونه}}، {{address|خیابان نمونه، نبش چهارسو، پلاک ۴ (نشانی نمونه)}}",
+             "mobile": "{{mobile|021-00000000}}"
+            }
+           },
+           {
+            "id": "b12",
+            "type": "button",
+            "props": {
+             "label": "تماس بگیرید",
+             "href": "tel:{{mobile_tel|02100000000}}",
+             "kind": "primary"
+            }
+           }
+          ]
+         },
+         {
+          "id": "b16",
+          "type": "stack",
+          "props": {},
+          "style": {
+           "gap": "s"
+          },
+          "children": [
+           {
+            "id": "b14",
             "type": "heading",
             "props": {
              "text": "ساعت‌ها",
@@ -269,17 +329,13 @@
             }
            },
            {
-            "id": "b12",
+            "id": "b15",
             "type": "hours",
             "props": {
              "rows": [
               {
-               "days": "شنبه تا چهارشنبه",
-               "hours": "۸ تا ۲۳"
-              },
-              {
-               "days": "پنجشنبه و جمعه",
-               "hours": "۹ تا ۲۴"
+               "days": "روزها",
+               "hours": "{{hours|شنبه تا چهارشنبه ۸ تا ۲۳، پنجشنبه و جمعه ۹ تا ۲۴}}"
               }
              ]
             },

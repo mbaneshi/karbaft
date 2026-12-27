@@ -24,8 +24,8 @@
  },
  "site": {
   "show_tagline": true,
-  "name": "آهن‌سرا",
-  "tagline": "باشگاه قدرتی",
+  "name": "{{business_name|آهن‌سرا}}",
+  "tagline": "{{tagline|باشگاه قدرتی}}",
   "primary_color": "#111111"
  },
  "phone": {
@@ -50,7 +50,7 @@
      {
       "blocks": [
        {
-        "id": "b44",
+        "id": "b47",
         "type": "grid",
         "props": {},
         "style": {
@@ -59,7 +59,7 @@
         },
         "children": [
          {
-          "id": "b42",
+          "id": "b45",
           "type": "box",
           "props": {},
           "style": {
@@ -68,7 +68,7 @@
           },
           "children": [
            {
-            "id": "b41",
+            "id": "b44",
             "type": "stack",
             "props": {},
             "style": {
@@ -76,10 +76,10 @@
             },
             "children": [
              {
-              "id": "b36",
+              "id": "b39",
               "type": "heading",
               "props": {
-               "text": "وزنه را بلند کن، بهانه را نه.",
+               "text": "وزنه بلند کن، نه بهانه.",
                "level": 1
               },
               "style": {
@@ -87,17 +87,17 @@
               }
              },
              {
-              "id": "b37",
+              "id": "b40",
               "type": "paragraph",
               "props": {
-               "text": "باشگاه قدرتی آهن‌سرا · گروه‌های کوچک، مربی بالای سر"
+               "text": "باشگاه قدرتی {{business_name|آهن‌سرا}} در {{city|شهر نمونه}} · گروه‌های کوچک، مربی بالای سر"
               },
               "style": {
                "size": "lg"
               }
              },
              {
-              "id": "b40",
+              "id": "b43",
               "type": "stack",
               "props": {},
               "style": {
@@ -107,7 +107,7 @@
               },
               "children": [
                {
-                "id": "b38",
+                "id": "b41",
                 "type": "button",
                 "props": {
                  "label": "جلسهٔ اول رایگان",
@@ -116,7 +116,7 @@
                 }
                },
                {
-                "id": "b39",
+                "id": "b42",
                 "type": "button",
                 "props": {
                  "label": "برنامهٔ هفته",
@@ -131,11 +131,11 @@
           ]
          },
          {
-          "id": "b43",
+          "id": "b46",
           "type": "image",
           "props": {
            "image_src": "media/lift.jpg",
-           "image_alt": "نقاشی ورزشکاری با هالتر بالای سر"
+           "image_alt": "نقاشی ورزشکاری که هالتر را بالای سر برده"
           },
           "variant": "contained"
          }
@@ -149,7 +149,7 @@
      {
       "blocks": [
        {
-        "id": "b45",
+        "id": "b48",
         "type": "heading",
         "props": {
          "text": "برنامهٔ هفته",
@@ -160,7 +160,7 @@
         }
        },
        {
-        "id": "b55",
+        "id": "b58",
         "type": "grid",
         "props": {},
         "style": {
@@ -172,7 +172,7 @@
         },
         "children": [
          {
-          "id": "b48",
+          "id": "b51",
           "type": "stack",
           "props": {},
           "style": {
@@ -180,7 +180,7 @@
           },
           "children": [
            {
-            "id": "b46",
+            "id": "b49",
             "type": "heading",
             "props": {
              "text": "شنبه و دوشنبه",
@@ -188,7 +188,7 @@
             }
            },
            {
-            "id": "b47",
+            "id": "b50",
             "type": "facts",
             "props": {
              "items": [
@@ -211,7 +211,7 @@
           ]
          },
          {
-          "id": "b51",
+          "id": "b54",
           "type": "stack",
           "props": {},
           "style": {
@@ -219,7 +219,7 @@
           },
           "children": [
            {
-            "id": "b49",
+            "id": "b52",
             "type": "heading",
             "props": {
              "text": "یکشنبه و سه‌شنبه",
@@ -227,7 +227,7 @@
             }
            },
            {
-            "id": "b50",
+            "id": "b53",
             "type": "facts",
             "props": {
              "items": [
@@ -250,7 +250,7 @@
           ]
          },
          {
-          "id": "b54",
+          "id": "b57",
           "type": "stack",
           "props": {},
           "style": {
@@ -258,7 +258,7 @@
           },
           "children": [
            {
-            "id": "b52",
+            "id": "b55",
             "type": "heading",
             "props": {
              "text": "چهارشنبه و پنجشنبه",
@@ -266,7 +266,7 @@
             }
            },
            {
-            "id": "b53",
+            "id": "b56",
             "type": "facts",
             "props": {
              "items": [
@@ -298,7 +298,7 @@
      {
       "blocks": [
        {
-        "id": "b74",
+        "id": "b77",
         "type": "grid",
         "props": {},
         "style": {
@@ -310,18 +310,19 @@
         },
         "children": [
          {
-          "id": "b61",
+          "id": "b64",
           "type": "box",
           "props": {},
           "style": {
            "surface": "inverse",
            "pad": "l",
            "radius": "card",
-           "hover": "lift"
+           "hover": "lift",
+           "enter": "zoom"
           },
           "children": [
            {
-            "id": "b60",
+            "id": "b63",
             "type": "stack",
             "props": {},
             "style": {
@@ -329,7 +330,7 @@
             },
             "children": [
              {
-              "id": "b56",
+              "id": "b59",
               "type": "heading",
               "props": {
                "text": "یک ماه",
@@ -337,18 +338,18 @@
               }
              },
              {
-              "id": "b57",
+              "id": "b60",
               "type": "paragraph",
               "props": {
-               "text": "۱٫۴ م"
+               "text": "۱٫۴ میلیون تومان"
               },
               "style": {
-               "size": "2xl"
+               "size": "xl"
               },
               "variant": "strong"
              },
              {
-              "id": "b58",
+              "id": "b61",
               "type": "paragraph",
               "props": {
                "text": "۱۲ جلسه، گروه حداکثر ۸ نفر"
@@ -356,7 +357,7 @@
               "variant": "muted"
              },
              {
-              "id": "b59",
+              "id": "b62",
               "type": "button",
               "props": {
                "label": "شروع می‌کنم",
@@ -369,18 +370,19 @@
           ]
          },
          {
-          "id": "b67",
+          "id": "b70",
           "type": "box",
           "props": {},
           "style": {
            "surface": "inverse",
            "pad": "l",
            "radius": "card",
-           "hover": "lift"
+           "hover": "lift",
+           "enter": "zoom"
           },
           "children": [
            {
-            "id": "b66",
+            "id": "b69",
             "type": "stack",
             "props": {},
             "style": {
@@ -388,7 +390,7 @@
             },
             "children": [
              {
-              "id": "b62",
+              "id": "b65",
               "type": "heading",
               "props": {
                "text": "سه ماه",
@@ -396,18 +398,18 @@
               }
              },
              {
-              "id": "b63",
+              "id": "b66",
               "type": "paragraph",
               "props": {
-               "text": "۳٫۶ م"
+               "text": "۳٫۶ میلیون تومان"
               },
               "style": {
-               "size": "2xl"
+               "size": "xl"
               },
               "variant": "strong"
              },
              {
-              "id": "b64",
+              "id": "b67",
               "type": "paragraph",
               "props": {
                "text": "۳۶ جلسه و برنامهٔ شخصی"
@@ -415,7 +417,7 @@
               "variant": "muted"
              },
              {
-              "id": "b65",
+              "id": "b68",
               "type": "button",
               "props": {
                "label": "شروع می‌کنم",
@@ -428,18 +430,19 @@
           ]
          },
          {
-          "id": "b73",
+          "id": "b76",
           "type": "box",
           "props": {},
           "style": {
            "surface": "inverse",
            "pad": "l",
            "radius": "card",
-           "hover": "lift"
+           "hover": "lift",
+           "enter": "zoom"
           },
           "children": [
            {
-            "id": "b72",
+            "id": "b75",
             "type": "stack",
             "props": {},
             "style": {
@@ -447,7 +450,7 @@
             },
             "children": [
              {
-              "id": "b68",
+              "id": "b71",
               "type": "heading",
               "props": {
                "text": "خصوصی",
@@ -455,18 +458,18 @@
               }
              },
              {
-              "id": "b69",
+              "id": "b72",
               "type": "paragraph",
               "props": {
-               "text": "۴۵۰ هر جلسه"
+               "text": "۴۵۰ هزار تومان، هر جلسه"
               },
               "style": {
-               "size": "2xl"
+               "size": "xl"
               },
               "variant": "strong"
              },
              {
-              "id": "b70",
+              "id": "b73",
               "type": "paragraph",
               "props": {
                "text": "تو و مربی، ساعت دلخواه"
@@ -474,7 +477,7 @@
               "variant": "muted"
              },
              {
-              "id": "b71",
+              "id": "b74",
               "type": "button",
               "props": {
                "label": "شروع می‌کنم",
@@ -489,10 +492,10 @@
         ]
        },
        {
-        "id": "b75",
+        "id": "b78",
         "type": "paragraph",
         "props": {
-         "text": "قیمت‌ها به تومان و نمونه‌اند."
+         "text": "قیمت‌ها نمونه‌اند."
         },
         "variant": "muted"
        }
@@ -503,34 +506,73 @@
      {
       "blocks": [
        {
-        "id": "b76",
-        "type": "heading",
-        "props": {
-         "text": "بیا ببین",
-         "level": 2
-        },
+        "id": "b85",
+        "type": "grid",
+        "props": {},
         "style": {
-         "size": "2xl"
-        }
-       },
-       {
-        "id": "b77",
-        "type": "paragraph",
-        "props": {
-         "text": "نام و شماره بده؛ برای جلسهٔ آزمایشی زنگ می‌زنیم."
+         "columns": {
+          "base": "1",
+          "tablet": "2"
+         },
+         "gap": "l"
         },
-        "variant": "lead"
-       },
-       {
-        "id": "b78",
-        "type": "form",
-        "props": {
-         "target": "lead",
-         "submit_label": "رزرو جلسهٔ اول"
-        }
+        "children": [
+         {
+          "id": "b83",
+          "type": "stack",
+          "props": {},
+          "style": {
+           "gap": "s"
+          },
+          "children": [
+           {
+            "id": "b79",
+            "type": "heading",
+            "props": {
+             "text": "بیا ببین",
+             "level": 2
+            },
+            "style": {
+             "size": "2xl"
+            }
+           },
+           {
+            "id": "b80",
+            "type": "paragraph",
+            "props": {
+             "text": "نام و شماره بده؛ برای جلسهٔ آزمایشی زنگ می‌زنیم."
+            },
+            "variant": "lead"
+           },
+           {
+            "id": "b81",
+            "type": "contact",
+            "props": {
+             "address": "{{address|خیابان نمونه، زیرزمین شمارهٔ ۲ (نشانی نمونه)}}",
+             "mobile": "{{mobile|0900-000-0000}}"
+            }
+           },
+           {
+            "id": "b82",
+            "type": "paragraph",
+            "props": {
+             "text": "{{hours|هر روز جز جمعه، ۷ تا ۲۱}}"
+            },
+            "variant": "muted"
+           }
+          ]
+         },
+         {
+          "id": "b84",
+          "type": "form",
+          "props": {
+           "target": "lead",
+           "submit_label": "رزرو جلسهٔ اول"
+          }
+         }
+        ]
        }
       ],
-      "width": "narrow",
       "spacing": "loose",
       "id": "join",
       "anchor": "join"

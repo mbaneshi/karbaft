@@ -1,0 +1,418 @@
+{
+ "id": "showcase-translator",
+ "version": 1,
+ "layout": true,
+ "modules": [
+  "leads"
+ ],
+ "languages": {
+  "base": "ar",
+  "enabled": []
+ },
+ "theme": {
+  "preset": "custom",
+  "derivation_version": 1,
+  "primary": "#111111",
+  "accent": "#FF4A1C",
+  "look": "neo",
+  "type_pair": "lalezar-vazirmatn",
+  "roundness": "sharp",
+  "density": "comfortable",
+  "motion": "expressive",
+  "palette": {
+   "ground": "#FFF6E5"
+  },
+  "scales": {
+   "type": {
+    "display": 6
+   }
+  }
+ },
+ "site": {
+  "show_tagline": true,
+  "name": "{{business_name|دار البيان}}",
+  "tagline": "{{tagline|ترجمة محلّفة}}",
+  "primary_color": "#111111"
+ },
+ "phone": {
+  "fold_menu": true
+ },
+ "chrome": {
+  "header_variant": "bar",
+  "menu": [
+   {
+    "label": "الخدمات",
+    "href": "#work"
+   },
+   {
+    "label": "راسلونا",
+    "href": "#send"
+   }
+  ],
+  "footer_variant": "columns",
+  "footer_credit_hidden": true,
+  "footer_note": "موقع تجريبي: المكتب والأسعار والعنوان من نسج الخيال."
+ },
+ "posts": [],
+ "pages": [
+  {
+   "slug": "home",
+   "title": "الرئيسية",
+   "published": true,
+   "doc": {
+    "sections": [
+     {
+      "blocks": [
+       {
+        "id": "b86",
+        "type": "heading",
+        "props": {
+         "text": "نصّك.",
+         "level": 1
+        },
+        "style": {
+         "size": "display"
+        }
+       },
+       {
+        "id": "b87",
+        "type": "heading",
+        "props": {
+         "text": "بلغةٍ أخرى.",
+         "level": 2
+        },
+        "style": {
+         "size": "display"
+        }
+       },
+       {
+        "id": "b88",
+        "type": "heading",
+        "props": {
+         "text": "بلا أخطاء.",
+         "level": 2
+        },
+        "style": {
+         "size": "display"
+        }
+       },
+       {
+        "id": "b89",
+        "type": "paragraph",
+        "props": {
+         "text": "{{business_name|دار البيان}} للترجمة في {{city|المدينة النموذجية}} · العربية والفارسية والإنجليزية"
+        },
+        "variant": "lead"
+       },
+       {
+        "id": "b91",
+        "type": "stack",
+        "props": {},
+        "style": {
+         "direction": "row",
+         "gap": "s",
+         "align": "center"
+        },
+        "children": [
+         {
+          "id": "b90",
+          "type": "button",
+          "props": {
+           "label": "أرسل ملفّك",
+           "href": "#send",
+           "kind": "primary"
+          }
+         }
+        ]
+       }
+      ],
+      "spacing": "loose"
+     },
+     {
+      "blocks": [
+       {
+        "id": "b96",
+        "type": "grid",
+        "props": {},
+        "style": {
+         "tracks": "end_wide",
+         "gap": "l",
+         "enter": "rise"
+        },
+        "children": [
+         {
+          "id": "b92",
+          "type": "heading",
+          "props": {
+           "text": "١",
+           "level": 2
+          },
+          "style": {
+           "size": "display"
+          }
+         },
+         {
+          "id": "b95",
+          "type": "stack",
+          "props": {},
+          "style": {
+           "gap": "s"
+          },
+          "children": [
+           {
+            "id": "b93",
+            "type": "heading",
+            "props": {
+             "text": "ترجمة محلّفة",
+             "level": 3
+            },
+            "style": {
+             "size": "2xl"
+            }
+           },
+           {
+            "id": "b94",
+            "type": "paragraph",
+            "props": {
+             "text": "الشهادات والعقود وأوراق السفر، مع ختم المترجم."
+            },
+            "variant": "lead"
+           }
+          ]
+         }
+        ]
+       },
+       {
+        "id": "b101",
+        "type": "grid",
+        "props": {},
+        "style": {
+         "tracks": "end_wide",
+         "gap": "l",
+         "enter": "rise"
+        },
+        "children": [
+         {
+          "id": "b97",
+          "type": "heading",
+          "props": {
+           "text": "٢",
+           "level": 2
+          },
+          "style": {
+           "size": "display"
+          }
+         },
+         {
+          "id": "b100",
+          "type": "stack",
+          "props": {},
+          "style": {
+           "gap": "s"
+          },
+          "children": [
+           {
+            "id": "b98",
+            "type": "heading",
+            "props": {
+             "text": "ترجمة علمية",
+             "level": 3
+            },
+            "style": {
+             "size": "2xl"
+            }
+           },
+           {
+            "id": "b99",
+            "type": "paragraph",
+            "props": {
+             "text": "الأبحاث والرسائل، ويراجعها مختصّ في المجال."
+            },
+            "variant": "lead"
+           }
+          ]
+         }
+        ]
+       },
+       {
+        "id": "b106",
+        "type": "grid",
+        "props": {},
+        "style": {
+         "tracks": "end_wide",
+         "gap": "l",
+         "enter": "rise"
+        },
+        "children": [
+         {
+          "id": "b102",
+          "type": "heading",
+          "props": {
+           "text": "٣",
+           "level": 2
+          },
+          "style": {
+           "size": "display"
+          }
+         },
+         {
+          "id": "b105",
+          "type": "stack",
+          "props": {},
+          "style": {
+           "gap": "s"
+          },
+          "children": [
+           {
+            "id": "b103",
+            "type": "heading",
+            "props": {
+             "text": "ترجمة فورية",
+             "level": 3
+            },
+            "style": {
+             "size": "2xl"
+            }
+           },
+           {
+            "id": "b104",
+            "type": "paragraph",
+            "props": {
+             "text": "للاجتماعات والمعارض، باليوم أو بنصف اليوم."
+            },
+            "variant": "lead"
+           }
+          ]
+         }
+        ]
+       }
+      ],
+      "spacing": "loose",
+      "id": "work",
+      "anchor": "work"
+     },
+     {
+      "blocks": [
+       {
+        "id": "b107",
+        "type": "heading",
+        "props": {
+         "text": "«نعيد إليك النص كما لو أنه كُتب بلغتك أولاً.»",
+         "level": 2
+        },
+        "style": {
+         "size": "display"
+        }
+       }
+      ],
+      "band": "inverse",
+      "spacing": "loose"
+     },
+     {
+      "blocks": [
+       {
+        "id": "b108",
+        "type": "services",
+        "props": {
+         "title": "الأسعار",
+         "items": [
+          {
+           "name": "صفحة محلّفة",
+           "price": "من ٣٥٠ ألف تومان"
+          },
+          {
+           "name": "صفحة علمية",
+           "price": "من ٢٨٠ ألف تومان"
+          },
+          {
+           "name": "يوم ترجمة فورية",
+           "price": "من ٨ ملايين تومان"
+          }
+         ],
+         "note": "الأسعار تجريبية."
+        },
+        "variant": "list"
+       }
+      ],
+      "spacing": "loose"
+     },
+     {
+      "blocks": [
+       {
+        "id": "b115",
+        "type": "grid",
+        "props": {},
+        "style": {
+         "columns": {
+          "base": "1",
+          "tablet": "2"
+         },
+         "gap": "l"
+        },
+        "children": [
+         {
+          "id": "b113",
+          "type": "stack",
+          "props": {},
+          "style": {
+           "gap": "s"
+          },
+          "children": [
+           {
+            "id": "b109",
+            "type": "heading",
+            "props": {
+             "text": "راسلونا",
+             "level": 2
+            },
+            "style": {
+             "size": "2xl"
+            }
+           },
+           {
+            "id": "b110",
+            "type": "paragraph",
+            "props": {
+             "text": "{{hours|من السبت إلى الأربعاء، ٩ – ١٧}}"
+            },
+            "variant": "lead"
+           },
+           {
+            "id": "b111",
+            "type": "paragraph",
+            "props": {
+             "text": "{{address|شارع النموذج، الطابق الأول (عنوان تجريبي)}}"
+            }
+           },
+           {
+            "id": "b112",
+            "type": "button",
+            "props": {
+             "label": "{{mobile|0900-000-0000}}",
+             "href": "tel:{{mobile_tel|09000000000}}",
+             "kind": "quiet"
+            }
+           }
+          ]
+         },
+         {
+          "id": "b114",
+          "type": "form",
+          "props": {
+           "target": "lead",
+           "submit_label": "أرسل الطلب"
+          }
+         }
+        ]
+       }
+      ],
+      "band": "brand",
+      "spacing": "loose",
+      "id": "send",
+      "anchor": "send"
+     }
+    ]
+   }
+  }
+ ]
+}

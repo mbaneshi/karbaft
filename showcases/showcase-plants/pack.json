@@ -1,0 +1,451 @@
+{
+ "id": "showcase-plants",
+ "version": 1,
+ "layout": true,
+ "modules": [
+  "shop",
+  "leads"
+ ],
+ "theme": {
+  "preset": "custom",
+  "derivation_version": 1,
+  "primary": "#1F4D36",
+  "accent": "#E8A33D",
+  "look": "nature",
+  "type_pair": "estedad",
+  "roundness": "round",
+  "density": "compact",
+  "motion": "expressive",
+  "palette": {
+   "ground": "#F1F4EA"
+  }
+ },
+ "site": {
+  "show_tagline": true,
+  "name": "{{business_name|گلخانهٔ برگ}}",
+  "tagline": "{{tagline|گیاه با گلدان، تا در خانه}}",
+  "primary_color": "#1F4D36"
+ },
+ "phone": {
+  "fold_menu": true
+ },
+ "chrome": {
+  "header_variant": "bar",
+  "menu": [
+   {
+    "label": "همهٔ گیاه‌ها",
+    "href": "/products"
+   },
+   {
+    "label": "نگهداری",
+    "href": "#care"
+   },
+   {
+    "label": "ارسال",
+    "href": "#send"
+   }
+  ],
+  "header_cta_label": "فروشگاه",
+  "header_cta_href": "/products",
+  "footer_variant": "columns",
+  "footer_note": "سایت نمونه است: گلخانه، قیمت‌ها و نشانی ساختگی‌اند.",
+  "footer_links": [
+   {
+    "label": "همهٔ گیاه‌ها",
+    "href": "/products"
+   }
+  ]
+ },
+ "posts": [],
+ "pages": [
+  {
+   "slug": "home",
+   "title": "خانه",
+   "published": true,
+   "doc": {
+    "sections": [
+     {
+      "blocks": [
+       {
+        "id": "b116",
+        "type": "heading",
+        "props": {
+         "text": "امروز در {{business_name|گلخانهٔ برگ}}",
+         "level": 1
+        }
+       },
+       {
+        "id": "b117",
+        "type": "paragraph",
+        "props": {
+         "text": "قیمت‌ها با گلدان · {{city|شهر نمونه}}"
+        },
+        "variant": "muted"
+       },
+       {
+        "id": "b118",
+        "type": "shop_products",
+        "props": {
+         "category": "plants",
+         "limit": 8
+        },
+        "variant": "grid"
+       }
+      ],
+      "spacing": "tight"
+     },
+     {
+      "blocks": [
+       {
+        "id": "b119",
+        "type": "heading",
+        "props": {
+         "text": "کدام گوشهٔ خانه؟",
+         "level": 2
+        }
+       },
+       {
+        "id": "b124",
+        "type": "rail",
+        "props": {
+         "label": "گیاه برای هر گوشه"
+        },
+        "children": [
+         {
+          "id": "b120",
+          "type": "image",
+          "props": {
+           "image_src": "media/snake.jpg",
+           "image_alt": "نقاشی اتاق کم‌نور: سانسوریا",
+           "caption": "اتاق کم‌نور: سانسوریا"
+          }
+         },
+         {
+          "id": "b121",
+          "type": "image",
+          "props": {
+           "image_src": "media/cactus.jpg",
+           "image_alt": "نقاشی پنجرهٔ آفتابی: کاکتوس",
+           "caption": "پنجرهٔ آفتابی: کاکتوس"
+          }
+         },
+         {
+          "id": "b122",
+          "type": "image",
+          "props": {
+           "image_src": "media/pothos.jpg",
+           "image_alt": "نقاشی طبقهٔ بلند: پوتوس",
+           "caption": "طبقهٔ بلند: پوتوس"
+          }
+         },
+         {
+          "id": "b123",
+          "type": "image",
+          "props": {
+           "image_src": "media/lily.jpg",
+           "image_alt": "نقاشی کنار تخت: اسپاتیفیلوم",
+           "caption": "کنار تخت: اسپاتیفیلوم"
+          }
+         }
+        ]
+       }
+      ],
+      "band": "brand",
+      "spacing": "loose",
+      "id": "care",
+      "anchor": "care"
+     },
+     {
+      "blocks": [
+       {
+        "id": "b125",
+        "type": "facts",
+        "props": {
+         "items": [
+          {
+           "term": "ارسال",
+           "value": "همان روز، داخل شهر"
+          },
+          {
+           "term": "گلدان",
+           "value": "در قیمت است"
+          },
+          {
+           "term": "اگر پژمرد",
+           "value": "تا یک هفته عوض می‌کنیم"
+          }
+         ]
+        },
+        "variant": "cells"
+       }
+      ],
+      "spacing": "loose",
+      "id": "send",
+      "anchor": "send"
+     },
+     {
+      "blocks": [
+       {
+        "id": "b133",
+        "type": "grid",
+        "props": {},
+        "style": {
+         "columns": {
+          "base": "1",
+          "tablet": "2"
+         },
+         "gap": "l"
+        },
+        "children": [
+         {
+          "id": "b129",
+          "type": "stack",
+          "props": {},
+          "style": {
+           "gap": "s"
+          },
+          "children": [
+           {
+            "id": "b126",
+            "type": "heading",
+            "props": {
+             "text": "سر بزنید",
+             "level": 2
+            }
+           },
+           {
+            "id": "b127",
+            "type": "contact",
+            "props": {
+             "address": "{{address|بلوار نمونه، گلخانهٔ شمارهٔ ۷ (نشانی نمونه)}}",
+             "mobile": "{{mobile|0900-000-0000}}"
+            }
+           },
+           {
+            "id": "b128",
+            "type": "paragraph",
+            "props": {
+             "text": "{{hours|هر روز ۱۰ تا ۲۰}}"
+            },
+            "variant": "muted"
+           }
+          ]
+         },
+         {
+          "id": "b132",
+          "type": "stack",
+          "props": {},
+          "style": {
+           "gap": "s"
+          },
+          "children": [
+           {
+            "id": "b130",
+            "type": "heading",
+            "props": {
+             "text": "گیاهتان حالش خوب نیست؟",
+             "level": 2
+            }
+           },
+           {
+            "id": "b131",
+            "type": "form",
+            "props": {
+             "target": "lead",
+             "submit_label": "بپرسید"
+            }
+           }
+          ]
+         }
+        ]
+       }
+      ],
+      "band": "muted",
+      "spacing": "loose"
+     }
+    ]
+   }
+  }
+ ],
+ "seed": [
+  {
+   "type": "shop_category",
+   "key": "plants",
+   "data": {
+    "name": "گیاهان آپارتمانی",
+    "slug": "plants",
+    "position": 1,
+    "published": true,
+    "attributes": []
+   }
+  },
+  {
+   "type": "shop_product",
+   "key": "monstera",
+   "data": {
+    "name": "برگ‌انجیری (مونسترا)",
+    "slug": "monstera",
+    "code": "PL-MONSTERA",
+    "attributes": [],
+    "category": "@plants",
+    "price_rial": 8500000,
+    "in_stock": true,
+    "photos": [
+     {
+      "image": "media/monstera.jpg",
+      "alt": "نقاشی برگ‌انجیری (مونسترا)"
+     }
+    ],
+    "description": "گیاه سالم در گلدان سفالی؛ قیمت نمونه.",
+    "published": true
+   }
+  },
+  {
+   "type": "shop_product",
+   "key": "snake",
+   "data": {
+    "name": "سانسوریا",
+    "slug": "snake",
+    "code": "PL-SNAKE",
+    "attributes": [],
+    "category": "@plants",
+    "price_rial": 4200000,
+    "in_stock": true,
+    "photos": [
+     {
+      "image": "media/snake.jpg",
+      "alt": "نقاشی سانسوریا"
+     }
+    ],
+    "description": "گیاه سالم در گلدان سفالی؛ قیمت نمونه.",
+    "published": true
+   }
+  },
+  {
+   "type": "shop_product",
+   "key": "cactus",
+   "data": {
+    "name": "کاکتوس ستونی",
+    "slug": "cactus",
+    "code": "PL-CACTUS",
+    "attributes": [],
+    "category": "@plants",
+    "price_rial": 2900000,
+    "in_stock": true,
+    "photos": [
+     {
+      "image": "media/cactus.jpg",
+      "alt": "نقاشی کاکتوس ستونی"
+     }
+    ],
+    "description": "گیاه سالم در گلدان سفالی؛ قیمت نمونه.",
+    "published": true
+   }
+  },
+  {
+   "type": "shop_product",
+   "key": "ficus",
+   "data": {
+    "name": "فیکوس الاستیکا",
+    "slug": "ficus",
+    "code": "PL-FICUS",
+    "attributes": [],
+    "category": "@plants",
+    "price_rial": 6800000,
+    "in_stock": true,
+    "photos": [
+     {
+      "image": "media/ficus.jpg",
+      "alt": "نقاشی فیکوس الاستیکا"
+     }
+    ],
+    "description": "گیاه سالم در گلدان سفالی؛ قیمت نمونه.",
+    "published": true
+   }
+  },
+  {
+   "type": "shop_product",
+   "key": "pothos",
+   "data": {
+    "name": "پوتوس آویز",
+    "slug": "pothos",
+    "code": "PL-POTHOS",
+    "attributes": [],
+    "category": "@plants",
+    "price_rial": 1900000,
+    "in_stock": true,
+    "photos": [
+     {
+      "image": "media/pothos.jpg",
+      "alt": "نقاشی پوتوس آویز"
+     }
+    ],
+    "description": "گیاه سالم در گلدان سفالی؛ قیمت نمونه.",
+    "published": true
+   }
+  },
+  {
+   "type": "shop_product",
+   "key": "succulent",
+   "data": {
+    "name": "ساکولنت اچوریا",
+    "slug": "succulent",
+    "code": "PL-SUCCULENT",
+    "attributes": [],
+    "category": "@plants",
+    "price_rial": 950000,
+    "in_stock": true,
+    "photos": [
+     {
+      "image": "media/succulent.jpg",
+      "alt": "نقاشی ساکولنت اچوریا"
+     }
+    ],
+    "description": "گیاه سالم در گلدان سفالی؛ قیمت نمونه.",
+    "published": true
+   }
+  },
+  {
+   "type": "shop_product",
+   "key": "palm",
+   "data": {
+    "name": "نخل مرداب",
+    "slug": "palm",
+    "code": "PL-PALM",
+    "attributes": [],
+    "category": "@plants",
+    "price_rial": 5400000,
+    "in_stock": true,
+    "photos": [
+     {
+      "image": "media/palm.jpg",
+      "alt": "نقاشی نخل مرداب"
+     }
+    ],
+    "description": "گیاه سالم در گلدان سفالی؛ قیمت نمونه.",
+    "published": true
+   }
+  },
+  {
+   "type": "shop_product",
+   "key": "lily",
+   "data": {
+    "name": "اسپاتیفیلوم",
+    "slug": "lily",
+    "code": "PL-LILY",
+    "attributes": [],
+    "category": "@plants",
+    "price_rial": 3600000,
+    "in_stock": true,
+    "photos": [
+     {
+      "image": "media/lily.jpg",
+      "alt": "نقاشی اسپاتیفیلوم"
+     }
+    ],
+    "description": "گیاه سالم در گلدان سفالی؛ قیمت نمونه.",
+    "published": true
+   }
+  }
+ ]
+}
