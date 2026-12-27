@@ -10,8 +10,9 @@ use super::page::{Block, PageDoc, Section, Spacing};
 use crate::command::FieldErrors;
 use crate::theme::palette::Surface;
 use crate::theme::scale::{
-    Align, Columns, Direction, Enter, Flow, HeightStep, Hover, Justify, RadiusStep, Responsive,
-    Screen, Scrim, Shadow, SizeStep, SpaceStep, Span, SpanRows, Stay, Tracks, WidthStep,
+    Align, Columns, Connector, Direction, Enter, Flow, HeightStep, Hover, Justify, RadiusStep,
+    Responsive, Screen, Scrim, Sequence, Shadow, SizeStep, SpaceStep, Span, SpanRows, Stay, Tracks,
+    WidthStep,
 };
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -123,6 +124,12 @@ pub struct Style {
     /// A page block: what it does under a pointer.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub hover: Option<Hover>,
+    /// A container: its entering blocks come in one after another.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sequence: Option<Sequence>,
+    /// A stack or a grid: a line joining its blocks.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub connector: Option<Connector>,
     /// A heading, a paragraph or a button: how large its text is drawn.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub size: Option<SizeStep>,
@@ -159,8 +166,9 @@ pub const LEAF_STYLE: [&str; 1] = ["size"];
 /// `move`, `unwrap` and `flatten` never fail on it.
 pub const PLACE_STYLE: [&str; 3] = ["span", "span_rows", "stay"];
 /// Every style key: a section's, then `space_after`, then a container's own,
+/// then the motion keys.
 /// then the motion keys, then a leaf's look keys.
-pub const STYLE_KEYS: [&str; 24] = [
+pub const STYLE_KEYS: [&str; 26] = [
     "surface",
     "space_block",
     "gap",
@@ -181,6 +189,8 @@ pub const STYLE_KEYS: [&str; 24] = [
     "shadow",
     "enter",
     "hover",
+    "sequence",
+    "connector",
     "size",
     "span",
     "span_rows",
@@ -438,7 +448,11 @@ pub fn style_schema() -> Value {
         .filter(|b| !b.layout.style.is_empty())
     {
         let keys: Vec<&str> = BLOCK_STYLE.iter().chain(b.layout.style).copied().collect();
-        out[b.type_] = kind(&keys);
+        let mut form = kind(&keys);
+        if keys.contains(&"sequence") {
+            form["properties"]["sequence"]["x-hint"] = json!(MOTION_HINT);
+        }
+        out[b.type_] = form;
     }
     out
 }
@@ -446,7 +460,7 @@ pub fn style_schema() -> Value {
 const MOTION_HINT: &str =
     "فقط وقتی دیده می‌شود که پویانمایی سایت روشن باشد و بازدیدکننده حرکت کمتر نخواسته باشد.";
 
-const STYLE_LABELS: [(&str, &str); 24] = [
+const STYLE_LABELS: [(&str, &str); 26] = [
     ("surface", "رنگ زمینه"),
     ("space_block", "فاصلهٔ بالا و پایین"),
     ("gap", "فاصلهٔ میان بلوک‌ها"),
@@ -467,6 +481,8 @@ const STYLE_LABELS: [(&str, &str); 24] = [
     ("shadow", "سایه"),
     ("enter", "ورود به دید"),
     ("hover", "زیر نشانگر"),
+    ("sequence", "یکی پس از دیگری"),
+    ("connector", "خط پیوند"),
     ("size", "اندازهٔ نوشته"),
     ("span", "چند ستون"),
     ("span_rows", "چند ردیف"),

@@ -1,0 +1,159 @@
+{
+  "id": "motion-sequence",
+  "version": 1,
+  "pages": [
+    {
+      "slug": "home",
+      "title": "خانه",
+      "published": true,
+      "doc": {
+        "sections": [
+          {
+            "blocks": [
+              {
+                "id": "open",
+                "type": "box",
+                "variant": "banner",
+                "props": {},
+                "style": {
+                  "sequence": "calm",
+                  "gap": "m"
+                },
+                "children": [
+                  {
+                    "id": "open-h",
+                    "type": "heading",
+                    "props": {
+                      "text": "لبخندی که با خیال راحت می‌سازید",
+                      "level": 1
+                    },
+                    "style": {
+                      "enter": "rise"
+                    }
+                  },
+                  {
+                    "id": "open-p",
+                    "type": "paragraph",
+                    "props": {
+                      "text": "معاینه، عکس و برنامهٔ درمان در یک نوبت."
+                    },
+                    "style": {
+                      "enter": "rise"
+                    }
+                  },
+                  {
+                    "id": "open-pic",
+                    "type": "image",
+                    "props": {
+                      "image_src": "/static/samples/room.svg",
+                      "image_alt": "اتاق درمان"
+                    },
+                    "style": {
+                      "enter": "zoom"
+                    }
+                  },
+                  {
+                    "id": "open-b",
+                    "type": "button",
+                    "props": {
+                      "label": "گرفتن نوبت",
+                      "href": "#more"
+                    },
+                    "style": {
+                      "enter": "rise"
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "blocks": [
+              {
+                "id": "steps",
+                "type": "grid",
+                "props": {},
+                "style": {
+                  "columns": {
+                    "base": "1",
+                    "tablet": "3"
+                  },
+                  "sequence": "quick"
+                },
+                "children": [
+                  {
+                    "id": "st1",
+                    "type": "box",
+                    "variant": "card",
+                    "props": {},
+                    "style": {
+                      "enter": "rise"
+                    },
+                    "children": [
+                      {
+                        "id": "st1p",
+                        "type": "paragraph",
+                        "props": {
+                          "text": "گام یک: تماس"
+                        }
+                      }
+                    ]
+                  },
+                  {
+                    "id": "st2",
+                    "type": "box",
+                    "variant": "card",
+                    "props": {},
+                    "style": {
+                      "enter": "rise"
+                    },
+                    "children": [
+                      {
+                        "id": "st2p",
+                        "type": "paragraph",
+                        "props": {
+                          "text": "گام دو: معاینه"
+                        }
+                      }
+                    ]
+                  },
+                  {
+                    "id": "st3",
+                    "type": "box",
+                    "variant": "card",
+                    "props": {},
+                    "style": {
+                      "enter": "rise"
+                    },
+                    "children": [
+                      {
+                        "id": "st3p",
+                        "type": "paragraph",
+                        "props": {
+                          "text": "گام سه: درمان"
+                        }
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ],
+  "modules": [],
+  "posts": [],
+  "theme": {
+    "preset": "custom",
+    "primary": "#0E6E6E",
+    "accent": "#E4A11B",
+    "look": "soft",
+    "type_pair": "vazirmatn",
+    "roundness": "round",
+    "density": "comfortable",
+    "motion": "subtle",
+    "derivation_version": 1
+  }
+}

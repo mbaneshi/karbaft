@@ -150,6 +150,11 @@ steps!(
     #[schemars(extend("x-labels" = ["بدون سایه", "ملایم", "عمیق", "سخت"]))]
     Shadow { None = "none", Soft = "soft", Deep = "deep", Hard = "hard" }
 );
+// A container: its blocks that carry `enter` come in one after another.
+steps!(
+    #[schemars(extend("x-labels" = ["تند", "آرام"]))]
+    Sequence { Quick = "quick", Calm = "calm" }
+);
 // A text node's size (#670 package 1): the type steps, and `2xl` between
 // `xl` and `display`.
 steps!(
@@ -176,6 +181,11 @@ impl Tone {
 impl Blend {
     pub const ALL: [Blend; 3] = [Blend::B1, Blend::B2, Blend::B3];
 }
+// A line joining a container's blocks.
+steps!(
+    #[schemars(extend("x-labels" = ["خط", "خط‌چین"]))]
+    Connector { Line = "line", Dashed = "dashed" }
+);
 
 /// A style value that may change by screen: one step, or the step on phones
 /// (`base`) and from the site's `tablet` and `desktop` screens up.
