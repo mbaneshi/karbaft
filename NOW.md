@@ -1,6 +1,6 @@
 # Now
 
-**Updated: 2026-12-28 00:17 Tehran** by session 5, the supervisor. State of the hour: `.claude/skills/takeover/supervisor brief`.
+**Updated: 2026-12-28 00:35 Tehran** by session 5, the supervisor. State of the hour: `.claude/skills/takeover/supervisor brief`.
 The role and its limits: `docs/operations/SUPERVISOR_MANDATE.md`. The script and the mandate are in `dev` since #1390;
 FD-64 to FD-69 are in `dev` since carrier 1 (#1391).
 
@@ -29,6 +29,7 @@ become easier, faster, safer and cheaper compared with before the refactoring." 
 ## Who you talk to (FD-71, 28 December)
 
 - **Session 13** takes routine reports, questions and results, and passes on what needs session 5. If a message to 13 is refused, leave the report in your last commit with a `Handover:` line `for: 13`; don't look for another way.
+  13 can message only 7, 15, `modular` and `CI throughput investigation`. Everyone else: look for `for: YOUR NAME` in the handover list when you start a piece and when you end one; that is where 13 writes to you.
 - **Straight to session 5:** `dev` or a merge is red; data is lost; a weakness, access or customer matter (never in git); you were told something by two people that doesn't fit; the founder's word is needed.
 - Unchanged: session 5 assigns and names the bundles, session 1 alone merges, an approval is only the founder's own words.
 
