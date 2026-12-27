@@ -1,6 +1,6 @@
 # Now
 
-**Updated: 2026-12-27 03:49 Tehran** by session 5, the supervisor. State of the hour: `.claude/skills/takeover/supervisor brief`.
+**Updated: 2026-12-27 04:00 Tehran** by session 5, the supervisor. State of the hour: `.claude/skills/takeover/supervisor brief`.
 The role and its limits: `docs/operations/SUPERVISOR_MANDATE.md`. Until #1390 is merged, this file and the script are only on the
 branch `docs/supervisor-mandate`, and FD-64 to FD-69 only on `docs/founder-decisions-dec-26` (#1391).
 
@@ -41,11 +41,11 @@ founder's approval.
 |---|---|---|
 | 1 (was `release-agent`) | only merger, releases, karbaft.ir upgrades | armed to merge #1384 at `c15bbdac4` only: after `dev` run 52009844961 and every group of run 52010273310 are green |
 | 2 (was `dubaisup`) | interface as data, provisioning, countries | the layout proof (`place` with `span` and `stay`), local, on `fab0ce819`; uses the test container |
-| 3 (was `principle`) | kernel and module boundaries | all three modules are done; joins `dev` into booking (#1392) once #1384 is in |
+| 3 (was `principle`) | kernel and module boundaries | joins `dev` into booking (#1392) once #1384 is in, then `08fa93c31` (boundary_ratchet counts the channels module) and `efdb9f1a1` |
 | 4 (was `port`) | tests, moved sites | waits for #1384; then one PR with two commits: the draft repair `888ef8899` (accepted) and the opt-level trial `b65ceb767` |
 | 5 (was `sv`) | supervisor; runs the second test of kernel changes | mandate, recovery test, backup |
 | 6 (was `chnl`) | conversations, product definition | #1384 pushed and ready; repairs it if a test fails; drafts r2 on goals and agent authority are written |
-| 7 (was `kbsr`) | independent reviewer on another machine, read-only | free; next: the layout proof of session 2 |
+| 7 (was `kbsr`) | independent reviewer on another machine, read-only | reviews, reading only: 1. stop switch `1feae9656`, 2. module boundaries `7ede0d1ef` and `c17d6fcc0`, 3. layout `705d371d5`; findings go to session 5 |
 
 Session 8, the Android app and about 28 cloud sessions are parked: do not wake them. Messages between sessions work only
 between open sessions of the founder's account.
