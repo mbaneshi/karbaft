@@ -26,7 +26,17 @@ esac
 exit 0
 EOF
 printf '#!/bin/sh\nexit 0\n' >"$t/bin/pnpm"
-printf '#!/bin/sh\nexit 1\n' >"$t/bin/pgrep"
+# `pgrep -x cargo` finds this script itself when $BUSY says so: once, or always.
+cat >"$t/bin/pgrep" <<'STUB'
+#!/bin/sh
+[ "$*" = "-x cargo" ] || exit 1
+case "${BUSY:-}" in
+always) echo "$BUSY_PID" ;;
+once) [ -e "$SEEN" ] && exit 1; : >"$SEEN"; echo "$BUSY_PID" ;;
+*) exit 1 ;;
+esac
+STUB
+export BUSY_PID=$$ SEEN=$t/seen MAC_CHECK_CARGO_WAIT=2
 chmod +x "$t/bin/"*
 export PATH=$t/bin:$PATH
 
@@ -83,5 +93,7 @@ echo changed >>"$REPO/docs/note.md"
 check "a tracked file edited before the run" fail "files differ"
 clean
 check "clean again" 0 "MAC CHECK PASS tree $tree"
+check "a cargo that is still ending is waited for" 0 "MAC CHECK PASS tree $tree" BUSY=once
+check "a cargo that stays stops the run and is named" fail "another cargo is still running after 2 s: pid $$ in " BUSY=always
 [ "$bad" = 0 ] || { echo "see $t"; exit 1; }
 echo "test-mac-check: all ok"
