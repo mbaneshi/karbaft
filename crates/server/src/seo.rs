@@ -291,7 +291,7 @@ fn day_bounds(now: DateTime<Utc>, tz: chrono_tz::Tz) -> (String, String) {
 async fn feed_posts(state: &AppState, limit: usize) -> anyhow::Result<Vec<Post>> {
     let (today, cutoff) = day_bounds(state.clock.now(), state.config.tz());
     // A bare day is compared as a day; a time without a zone is UTC.
-    let rows: Vec<(String,)> = sqlx::query_as(
+    let rows: Vec<(String,)> = sqlx::query_as(concat!(
         "SELECT data FROM (
              SELECT data,
                     json_extract(data, '$.published_at') AS at,
@@ -300,12 +300,10 @@ async fn feed_posts(state: &AppState, limit: usize) -> anyhow::Result<Vec<Post>>
          )
          WHERE CASE WHEN date(at) = at THEN at <= ?1
                     ELSE coalesce(julianday(at) < julianday(?2), 1) END
-         ORDER BY
-             CASE WHEN at GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]*'
-                  THEN at END DESC NULLS LAST,
-             slug
-         LIMIT ?3",
-    )
+         ORDER BY ",
+        crate::public::newest_first!(),
+        " LIMIT ?3"
+    ))
     .bind(today)
     .bind(cutoff)
     .bind(i64::try_from(limit)?)

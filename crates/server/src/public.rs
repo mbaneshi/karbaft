@@ -1471,6 +1471,99 @@ async fn has_published_post(state: &AppState) -> bool {
     })
 }
 
+/// The order of `/blog` in SQL, over a row that has `at` (the publish time)
+/// and `slug`: valid ISO dates newest first, then slug; posts without one
+/// last, by slug. The same order as [`sort_newest`]; the feed and the posts
+/// block take it from here.
+macro_rules! newest_first {
+    () => {
+        "CASE WHEN at GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]*' \
+              THEN at END DESC NULLS LAST, slug"
+    };
+}
+pub(crate) use newest_first;
+
+/// Rows one query of [`newest_published_on`] reads.
+const NEWEST_PAGE: i64 = 64;
+
+/// At most `limit` published posts of the base language, newest first: the
+/// first `limit` of [`published_posts_on`], read without the rest (the
+/// posts block shows at most 12). A stored post that does not read is
+/// skipped, as there, and the next one takes its place.
+pub(crate) async fn newest_published_on(
+    conn: &mut sqlx::SqliteConnection,
+    limit: usize,
+) -> anyhow::Result<Vec<Post>> {
+    let mut out = Vec::with_capacity(limit.min(16));
+    let mut offset: i64 = 0;
+    while out.len() < limit {
+        let rows: Vec<(String,)> = sqlx::query_as(concat!(
+            "SELECT data FROM (
+                 SELECT p.rowid AS n, p.data,
+                        json_extract(p.data, '$.published_at') AS at,
+                        json_extract(p.data, '$.slug') AS slug
+                 FROM site_post p
+                 WHERE json_extract(p.data, '$.published') = 1
+                   AND NOT EXISTS (SELECT 1 FROM record_language r WHERE r.target_id = p.id)
+             )
+             ORDER BY ",
+            newest_first!(),
+            ", n LIMIT ? OFFSET ?"
+        ))
+        .bind(NEWEST_PAGE)
+        .bind(offset)
+        .fetch_all(&mut *conn)
+        .await?;
+        let read = rows.len() as i64;
+        offset += read;
+        for (d,) in rows {
+            match serde_json::from_str::<Post>(&d) {
+                Ok(p) if p.published && out.len() < limit => out.push(p),
+                Ok(_) => {}
+                Err(e) => tracing::warn!(error = %e, "stored post unreadable; skipped"),
+            }
+        }
+        if read < NEWEST_PAGE {
+            break;
+        }
+    }
+    Ok(out)
+}
+
+/// The published base-language post with this slug, as `/blog` lists it:
+/// the first of [`published_posts_on`] whose slug is exactly `slug`, read
+/// without the others.
+pub(crate) async fn published_post_on(
+    conn: &mut sqlx::SqliteConnection,
+    slug: &str,
+) -> anyhow::Result<Option<Post>> {
+    let rows: Vec<(String,)> = sqlx::query_as(
+        "SELECT p.data FROM site_post p
+         WHERE json_extract(p.data, '$.slug') = ?
+           AND NOT EXISTS (SELECT 1 FROM record_language r WHERE r.target_id = p.id)",
+    )
+    .bind(slug)
+    .fetch_all(&mut *conn)
+    .await?;
+    let mut posts = parse_published(rows);
+    posts.retain(|p| p.slug == slug);
+    sort_newest(&mut posts);
+    Ok(posts.into_iter().next())
+}
+
+fn parse_published(rows: Vec<(String,)>) -> Vec<Post> {
+    rows.into_iter()
+        .filter_map(|(d,)| match serde_json::from_str::<Post>(&d) {
+            Ok(p) => Some(p),
+            Err(e) => {
+                tracing::warn!(error = %e, "stored post unreadable; skipped");
+                None
+            }
+        })
+        .filter(|p| p.published)
+        .collect()
+}
+
 async fn published_posts(state: &AppState) -> anyhow::Result<Vec<Post>> {
     let mut conn = state.pool.acquire().await?;
     published_posts_on(&mut conn).await
@@ -1489,17 +1582,7 @@ pub(crate) async fn published_posts_on(
     )
     .fetch_all(&mut *conn)
     .await?;
-    let mut posts: Vec<Post> = rows
-        .into_iter()
-        .filter_map(|(d,)| match serde_json::from_str::<Post>(&d) {
-            Ok(p) => Some(p),
-            Err(e) => {
-                tracing::warn!(error = %e, "stored post unreadable; skipped");
-                None
-            }
-        })
-        .filter(|p| p.published)
-        .collect();
+    let mut posts = parse_published(rows);
     sort_newest(&mut posts);
     Ok(posts)
 }
@@ -1548,12 +1631,14 @@ async fn blog_post(
 
 async fn blog_post_inner(state: &AppState, slug: String) -> Response {
     let state = state.clone();
-    let posts = match published_posts(&state).await {
-        Ok(p) => p,
-        Err(e) => return server_error(&state, "post lookup", &e),
+    let found = match state.pool.acquire().await {
+        Ok(mut conn) => published_post_on(&mut conn, &slug).await,
+        Err(e) => Err(e.into()),
     };
-    let Some(post) = posts.into_iter().find(|p| p.slug == slug) else {
-        return not_found(&state).await;
+    let post = match found {
+        Ok(Some(p)) => p,
+        Ok(None) => return not_found(&state).await,
+        Err(e) => return server_error(&state, "post lookup", &e),
     };
     let pl = language::for_base_of(&state, language::Subject::Post(&slug)).await;
     let (site, theme) = base_ctx_in(&state, None, None, &pl).await;
@@ -1613,7 +1698,8 @@ async fn lang_blog_inner(
         }
         return not_found(state).await;
     };
-    let posts = language::translated_posts(state, lang).await;
+    // One post: only that slug is read and translated.
+    let posts = language::translated_posts_of(state, lang, slug).await;
     let (site, theme) = base_ctx_in(state, None, None, &pl).await;
     let (template, ctx) = match slug {
         None => (
@@ -1697,3 +1783,7 @@ mod first_picture_tests {
         assert_eq!(first_picture_eager(r#"<img src="a">"#), None);
     }
 }
+
+#[cfg(test)]
+#[path = "posts_bounded_tests.rs"]
+mod posts_bounded_tests;
