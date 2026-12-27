@@ -1,6 +1,6 @@
 # Now
 
-**Updated: 2026-12-28 01:52 Tehran** by session 5, the supervisor. State of the hour: `.claude/skills/takeover/supervisor brief`.
+**Updated: 2026-12-28 01:53 Tehran** by session 5, the supervisor. State of the hour: `.claude/skills/takeover/supervisor brief`.
 The role and its limits: `docs/operations/SUPERVISOR_MANDATE.md`. The script and the mandate are in `dev` since #1390;
 FD-64 to FD-69 are in `dev` since carrier 1 (#1391).
 
@@ -32,6 +32,7 @@ become easier, faster, safer and cheaper compared with before the refactoring." 
   13 can message only 7, 15, `modular` and `CI throughput investigation`. Everyone else: look for `for: YOUR NAME` in the handover list when you start a piece and when you end one; that is where 13 writes to you.
 - **An update never costs a customer anything (FD-72, the founder, 28 December).** A law with a test: every pack goes there and back before a release and loses nothing. Whatever you build: ask first what the previous version does with what you store.
 - **No new database migration in `dev`** until session 5 lifts this: one of them makes v0.18.35 refuse the database and closes the way back. The setup link carries one, so it and what is built on it stay on branches.
+- **Three stops until 3 January**, proposed by `F`: no new language, country or currency in a list in code; no new dependency of a module on the CRM; no new server file that names a module. A piece that needs one says so before it starts.
 - **Session 13 also decides** reversible, routine questions inside a running assignment, in session 5's place: order of steps, a stop at a missed pass line, who waits for whom. Its rules: `docs/operations/CONTEXT_13.md` on `ops/context-13`; its log: `docs/decisions-13.md` on its branch. If you think it is wrong, say so to session 5.
 - **Straight to session 5:** `dev` or a merge is red; data is lost; a weakness, access or customer matter (never in git); you were told something by two people that doesn't fit; the founder's word is needed.
 - Unchanged: session 5 assigns and names the bundles, session 1 alone merges, an approval is only the founder's own words.
@@ -66,7 +67,7 @@ founder's approval.
 | `export` | speed and memory, before and after; then the experiment: an application made of data only | `claude/before-after-run`; the founder said yes in its window |
 | `13` | the supervisor's communicator (FD-71): takes reports, keeps lanes to outcome and stop time, prepares the bundle list and the table for 3 January | `claude/upbeat-rubin-1wsjvo` |
 | `15` | the test session: far fewer test programs (383 today, 182 for the server) with the same tests; runs as second session what others wrote (rehearsal, there-and-back) | own branch |
-| `F` | the kernel question, on Fable: what is too much in it, what is missing, what is code and what is data; briefed by the founder with ChatGPT | own branch; reads `refactor/page-builder-ties`, doesn't write in it |
+| `F` | the kernel question, on Fable, briefed by the founder with ChatGPT: kernel, server and the modules' access to the database together. First what one more language, country and record type costs today (a new module is `modular`'s trial A1); starts on the founder's word | own branch; reads `refactor/page-builder-ties`, doesn't write in it |
 | steward (cloud) | repository order: labels, documents, forgotten work | #1393 |
 
 Session 8, the Android app and the other cloud sessions are parked: ask session 5 before waking one. Messages between sessions work only
