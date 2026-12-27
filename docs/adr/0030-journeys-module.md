@@ -2,6 +2,8 @@
 
 **Status.** Accepted 2026-12-18 (design `docs/superpowers/specs/2026-12-17-journeys-design.md` and plan `docs/superpowers/plans/2026-12-18-journeys-implementation.md`, both approved by the founder). Built: the pure builder, the licences source and the two public pages. In dev default features only; not in production builds or the ship script until the founder says so. The number is provisional: the next free one at the time of the PR.
 
+> **Changed since (2026-12-27):** FD-60 (2026-12-22) puts `journeys` in the production build of karbaft.ir, with the other default features.
+
 **Context.** rah-andaz turns a licence's catalogue items into a staged roadmap (checks, documents, conditions, costs) for one kind of applicant. KarBaft needs the same path on its own site (issue #453: a general journeys capability, rah-andaz first), without copying rah-andaz's code and without a second catalogue.
 
 **Decision.**

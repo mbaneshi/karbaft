@@ -2,6 +2,8 @@
 
 **Status:** accepted by the founder on 2026-12-22 (answers in section 9); nothing is built. **Decision owner:** the founder. **Issue:** #355. **Related:** #354 (the reason on a waiting row), #356 (SMS reliability), `2026-12-11-host-agent-wireguard-rfc.md` (the agent's trust model), `2026-12-22-host-agent-outbound-mode.md` (jobs carried in a check-in answer).
 
+> **Changed since (2026-12-27):** slice R2, the agent's `relink` verb, is merged (#799). Slice R1 (`reissue_setup_link`) is not in `dev`.
+
 **Box:** control room (the button, the state, the SMS), engine (one CLI subcommand on the site), and the host agent with its job runner.
 
 ## 1. Intent

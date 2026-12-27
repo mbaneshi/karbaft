@@ -4,6 +4,8 @@
 **Box:** engine (`karb`), one shared capability (module `appointments`). Consumers: dental clinics first (Taban, Dr Yousefi, Implant Rescue), then law firms (Azizi, Ali), then phone-repair shops.
 **Prior art:** Taban's live booking (`~/taban/clinic-next`), built by the founder; lessons in §9.
 
+> **Changed since (2026-12-27):** v2 is approved (FD-42) and built (#211, module `appointments`).
+
 ## 1. Intent
 
 A clinic site that only takes "call me back" requests is a step down from what Taban runs today. The founder wants **real slot booking like Taban, with SMS confirmation**: a patient picks a service, a doctor (or "any doctor"), a day and a free time, enters name and mobile, confirms with an SMS code, and the slot is theirs.

@@ -283,4 +283,4 @@ A pack's pictures are placeholders the owner replaces: a plain gradient with a s
 
 ## A variant without booking
 
-`packs/dental-leads` is the dental pack for a build without the `appointments` module (production is built with `--features leads`, #613): the same look, pages and pictures, with no booking page, no booking rows and every "book online" link turned into the request form. A test (`dental_leads_is_the_dental_pack_without_booking` in `crates/server/tests/demo_packs.rs`) keeps the two in step on modules, pages, links and pictures; the wording is kept in step by hand.
+`packs/dental-leads` is the dental pack for a build without the `appointments` module (#613; karbaft.ir's own production build carries every default module since FD-60, `appointments` included): the same look, pages and pictures, with no booking page, no booking rows and every "book online" link turned into the request form. A test (`dental_leads_is_the_dental_pack_without_booking` in `crates/server/tests/demo_packs.rs`) keeps the two in step on modules, pages, links and pictures; the wording is kept in step by hand.
