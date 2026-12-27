@@ -54,6 +54,9 @@ jobs:
           BASE: ${{ github.event.pull_request.base.sha }}
           HEAD: ${{ github.event.pull_request.head.sha }}
           DRAFT: ${{ github.event.pull_request.draft }}
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
         run: |
           code=true
           if [ "$EVENT" = pull_request ]; then
@@ -71,11 +74,11 @@ jobs:
           echo "code=$code" >>"$GITHUB_OUTPUT"
           # A draft pull request runs only the short jobs (web, rust lint):
           # the long ones wait until it is marked ready. Pushes to dev are
-          # never drafts and always run everything.
-          full=$code
-          if [ "$EVENT" = pull_request ] && [ "$DRAFT" = true ]; then full=false; fi
-          echo "full=$full" >>"$GITHUB_OUTPUT"
-          echo "code checks needed: $code; long jobs: $full"
+          # never drafts and always run everything. Whether it is a draft is
+          # read now, not from the event (scripts/ci-full.sh).
+          full=$(CODE=$code bash scripts/ci-full.sh)
+          echo "$full" >>"$GITHUB_OUTPUT"
+          echo "code checks needed: $code; long jobs: ${full#full=}"
       # --no-renames: a moved file counts at both its paths. A list that cannot
       # be read is an empty one, and that means the full set.
       - id: scope
@@ -204,13 +207,17 @@ jobs:
         run: mkdir -p .cargo && cp .github/ci-cargo.toml .cargo/config.toml
       # Our own runner keeps the compiled libraries on its disk; GitHub's machines
       # fetch them from the cache below. Everything of ours counts as changed, so
-      # it is compiled anew in both places. Past 30 GB the folder starts empty.
+      # it is compiled anew in both places, and its old outputs are removed first
+      # (scripts/ci-trim). Past 30 GB the folder still starts empty.
       - name: keep the libraries on this machine
         if: runner.environment == 'self-hosted'
         run: |
           dir="${RUNNER_TEMP%/_temp}/karb-target"
           mkdir -p "$dir"
-          if [ "$(du -sm "$dir" | cut -f1)" -gt 30000 ]; then rm -rf "$dir" && mkdir -p "$dir"; fi
+          bash scripts/ci-trim "$dir"
+          size=$(du -sm "$dir" | cut -f1)
+          echo "kept libraries: $size MB"
+          if [ "$size" -gt 30000 ]; then echo "over the limit, starting empty"; rm -rf "$dir" && mkdir -p "$dir"; fi
           git ls-files -z | xargs -0 touch -c
           echo "CARGO_TARGET_DIR=$dir" >>"$GITHUB_ENV"
           df -h "$dir" | tail -n 1
@@ -258,12 +265,6 @@ jobs:
       - name: clippy (cad feature)
         if: matrix.set == 'cad'
         run: cargo clippy --workspace --all-targets --locked --features cad -- -D warnings
-      - name: test (cad feature)
-        if: matrix.set == 'cad'
-        run: |
-          cargo test -p karb-server --locked --features cad --test app_mounts --test storage_api
-          cargo test -p karb-module-cad --locked
-
       # Default features plus mcp, the rent module, content and channels (all off by
       # default): the door's tests, the module list, the API contract, the rent
       # module's HTTP test, the export lists, the channels module's proposal and
@@ -283,11 +284,15 @@ jobs:
         if: always()
         run: df -h / | tail -n 1
 
-      # Every record type of every feature needs its reviewed answer for
-      # visitors and agents; a build without its feature does not list it.
-      - name: test (record types of every feature)
+      # One build with every feature, for two things. Every record type of every
+      # feature needs its reviewed answer for visitors and agents (a build without
+      # its feature does not list it), and cad's mount and file storage are tested.
+      # The build above stays without cad: that is what karbaft.ir runs.
+      - name: test (every feature)
         if: matrix.set == 'cad'
-        run: cargo test -p karb-server --locked --all-features --test h0_safety
+        run: |
+          cargo test -p karb-server --locked --all-features --test h0_safety --test app_mounts --test storage_api
+          cargo test -p karb-module-cad --locked
 
       - name: mark these files as passed
         run: echo "${{ matrix.set }} passed in run ${{ github.run_id }}" >passed.txt
@@ -312,6 +317,12 @@ jobs:
         run: shellcheck scripts/ci-legs.sh scripts/test-ci-legs.sh && bash scripts/test-ci-legs.sh
       - name: how much CI runs
         run: shellcheck scripts/ci-scope.sh scripts/test-ci-scope.sh && bash scripts/test-ci-scope.sh
+      - name: a draft is read now, not from the event
+        run: shellcheck scripts/ci-full.sh scripts/test-ci-full.sh && bash scripts/test-ci-full.sh
+      - name: what the runner keeps between jobs
+        run: shellcheck scripts/ci-trim scripts/test-ci-trim.sh && bash scripts/test-ci-trim.sh
+      - name: the takeover script
+        run: bash .claude/skills/takeover/test-supervisor
       - name: the runner of the test programs
         run: shellcheck scripts/test-ci-test && bash scripts/test-ci-test
       - name: shellcheck deploy scripts
@@ -480,13 +491,17 @@ jobs:
         run: mkdir -p .cargo && cp .github/ci-cargo.toml .cargo/config.toml
       # Our own runner keeps the compiled libraries on its disk; GitHub's machines
       # fetch them from the cache below. Everything of ours counts as changed, so
-      # it is compiled anew in both places. Past 30 GB the folder starts empty.
+      # it is compiled anew in both places, and its old outputs are removed first
+      # (scripts/ci-trim). Past 30 GB the folder still starts empty.
       - name: keep the libraries on this machine
         if: runner.environment == 'self-hosted'
         run: |
           dir="${RUNNER_TEMP%/_temp}/karb-target"
           mkdir -p "$dir"
-          if [ "$(du -sm "$dir" | cut -f1)" -gt 30000 ]; then rm -rf "$dir" && mkdir -p "$dir"; fi
+          bash scripts/ci-trim "$dir"
+          size=$(du -sm "$dir" | cut -f1)
+          echo "kept libraries: $size MB"
+          if [ "$size" -gt 30000 ]; then echo "over the limit, starting empty"; rm -rf "$dir" && mkdir -p "$dir"; fi
           git ls-files -z | xargs -0 touch -c
           echo "CARGO_TARGET_DIR=$dir" >>"$GITHUB_ENV"
           df -h "$dir" | tail -n 1

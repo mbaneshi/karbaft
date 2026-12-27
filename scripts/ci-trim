@@ -1,0 +1,22 @@
+#!/usr/bin/env bash
+# Trims the libraries our runner keeps between jobs (job `rust` and the browser
+# jobs, before cargo).
+#
+#   ci-trim <cargo target folder>
+#
+# Every tracked file counts as changed in each job, so our own crates are
+# compiled anew anyway: their old outputs only fill the folder until it is over
+# its limit and is emptied, foreign libraries and all. This removes the test
+# programs and binaries, everything built from a karb crate and the incremental
+# data. The foreign libraries and cargo's records stay; cargo builds again what
+# it finds missing.
+set -euo pipefail
+
+debug=${1:?usage: ci-trim <cargo target folder>}/debug
+rm -rf "$debug/incremental"
+[ -d "$debug/deps" ] || exit 0
+# A program in deps/ has no dot in its name (a proc macro or a library has one).
+find "$debug/deps" -maxdepth 1 -type f -perm -u+x ! -name '*.*' | while IFS= read -r f; do
+	rm -f "$f" "$f.d"
+done
+find "$debug" "$debug/deps" -maxdepth 1 -type f \( -name 'karb*' -o -name 'libkarb*' \) -delete
