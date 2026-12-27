@@ -7,6 +7,7 @@
 //! Uses the engine only through `karb_core::sdk` (the boundary test
 //! enforces it). Guide: docs/guides/new-karb.md.
 
+mod address;
 mod attributes;
 mod block;
 mod cart;
