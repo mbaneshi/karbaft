@@ -658,6 +658,15 @@ fn primitive(type_: &str) -> &'static [&'static str] {
             ".l-steps>li:not(:last-child)::before{content:\"\";position:absolute;inset-inline-start:calc(1.125rem - 1px);inset-block:2.25rem 0;inline-size:2px;background:var(--color-border-default)}",
             ".l-steps>li:not(:last-child)::after{content:\"\";position:absolute;inset-inline-start:calc(1.125rem - 1px);inset-block:2.25rem 0;inline-size:2px;background:var(--color-text-brand);transform-origin:top;transform:scaleY(var(--lit))}",
         ],
+        // Lines with a marker each. The marker takes the text's colour, so it
+        // holds its contrast on every surface; its meaning is read, not shown.
+        "marks" => &[
+            ".l-marks{list-style:none;margin-inline:0;padding:0;display:grid;gap:var(--space-gap-inline)}",
+            ".l-marks>li{display:flex;gap:var(--space-gap-inline);align-items:flex-start;min-inline-size:0}",
+            ".l-marks>li>.icon{margin-block-start:.15em}",
+            ".l-marks>li>span{min-inline-size:0;overflow-wrap:anywhere;position:relative}",
+            ".mark-says{position:absolute;inline-size:1px;block-size:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}",
+        ],
         // `background-color` only, never `background`: a blend surface is
         // drawn as a background image, which these rules must not reset.
         // A page's primitive rules are written sorted, not in this order: each

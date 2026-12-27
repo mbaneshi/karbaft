@@ -23,6 +23,7 @@ describe('token generator', () => {
 		expect(Object.keys(out).sort()).toEqual([
 			'crates/server/assets/tokens/dashboard.json',
 			'crates/server/assets/tokens/site.css',
+			'themes/default/static/icons-more.svg',
 			'themes/default/static/icons.svg',
 			'web/dashboard/src/lib/components/icons.ts',
 			'web/dashboard/src/lib/tokens/tokens.css',

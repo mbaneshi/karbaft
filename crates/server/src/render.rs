@@ -123,23 +123,24 @@ impl Renderer {
     }
 }
 
-/// The sprite's symbols: id → mirrored in RTL. Read once from the embedded
-/// `static/icons.svg` (generated from `design/icons/icons.json`).
-fn sprite_symbols() -> &'static BTreeMap<String, bool> {
-    static SYMBOLS: OnceLock<BTreeMap<String, bool>> = OnceLock::new();
+/// Every symbol of the shared sprites: id → (whether it mirrors in RTL, the
+/// file that holds it). The files are generated from `design/icons/icons.json`.
+fn sprite_symbols() -> &'static BTreeMap<String, (bool, &'static str)> {
+    static SYMBOLS: OnceLock<BTreeMap<String, (bool, &'static str)>> = OnceLock::new();
     SYMBOLS.get_or_init(|| {
-        let Some(f) = DefaultTheme::get("static/icons.svg") else {
-            return BTreeMap::new();
-        };
-        let text = String::from_utf8_lossy(&f.data).into_owned();
-        text.split("<symbol ")
-            .skip(1)
-            .filter_map(|tag| {
+        let mut all = BTreeMap::new();
+        for file in ["icons.svg", "icons-more.svg"] {
+            let Some(f) = DefaultTheme::get(&format!("static/{file}")) else {
+                continue;
+            };
+            let text = String::from_utf8_lossy(&f.data).into_owned();
+            all.extend(text.split("<symbol ").skip(1).filter_map(|tag| {
                 let tag = &tag[..tag.find('>')?];
                 let id = tag.split("id=\"").nth(1)?.split('"').next()?;
-                Some((id.to_owned(), tag.contains("data-flip")))
-            })
-            .collect()
+                Some((id.to_owned(), (tag.contains("data-flip"), file)))
+            }));
+        }
+        all
     })
 }
 
@@ -211,17 +212,17 @@ fn icon_function(name: &str, kwargs: minijinja::value::Kwargs) -> Result<Value, 
             return Ok(Value::from_safe_string(String::new()));
         }
     };
-    let Some(flip) = sprite_symbols().get(&id) else {
+    let Some(&(flip, file)) = sprite_symbols().get(&id) else {
         tracing::warn!(icon = %id, "unknown icon");
         return Ok(Value::from_safe_string(String::new()));
     };
-    let class = if *flip { "icon icon-flip" } else { "icon" };
+    let class = if flip { "icon icon-flip" } else { "icon" };
     let a11y = match label {
         Some(l) => format!("role=\"img\" aria-label=\"{}\"", minijinja::HtmlEscape(&l)),
         None => "aria-hidden=\"true\"".to_owned(),
     };
     Ok(Value::from_safe_string(format!(
-        "<svg class=\"{class}\" width=\"1.25em\" height=\"1.25em\" {a11y} focusable=\"false\"><use href=\"/static/icons.svg#{id}\"></use></svg>"
+        "<svg class=\"{class}\" width=\"1.25em\" height=\"1.25em\" {a11y} focusable=\"false\"><use href=\"/static/{file}#{id}\"></use></svg>"
     )))
 }
 
@@ -493,8 +494,9 @@ mod icon_tests {
         ] {
             assert!(s.contains_key(id), "{id}");
         }
-        assert_eq!(s.get("arrow-forward"), Some(&true));
-        assert_eq!(s.get("menu"), Some(&false));
+        assert_eq!(s.get("arrow-forward"), Some(&(true, "icons.svg")));
+        assert_eq!(s.get("menu"), Some(&(false, "icons.svg")));
+        assert_eq!(s.get("tooth"), Some(&(false, "icons-more.svg")));
     }
 
     #[test]

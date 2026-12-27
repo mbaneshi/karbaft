@@ -44,7 +44,9 @@ export function symbolId(name, weight) {
 export function iconOutputs(root, header) {
 	const manifest = JSON.parse(readFileSync(join(root, 'design/icons/icons.json'), 'utf8'));
 	const assets = phosphorDir();
+	// Two files: a page asks for the second only when it draws one of its icons.
 	const symbols = [];
+	const more = [];
 	const entries = [];
 	for (const [name, icon] of Object.entries(manifest.icons)) {
 		if (!/^[a-z0-9-]+$/.test(name)) throw new Error(`icon name ${name}: use a-z, 0-9 and -`);
@@ -53,32 +55,36 @@ export function iconOutputs(root, header) {
 			const file = join(assets, w, w === 'regular' ? `${icon.ph}.svg` : `${icon.ph}-${w}.svg`);
 			const body = inner(readFileSync(file, 'utf8'), file);
 			const flip = icon.flip ? ' data-flip="1"' : '';
-			symbols.push(
+			if (icon.sprite && icon.sprite !== 'more') throw new Error(`${name}: unknown sprite ${icon.sprite}`);
+			(icon.sprite ? more : symbols).push(
 				`<symbol id="${symbolId(name, w)}" viewBox="0 0 256 256"${flip}><g fill="currentColor">${body}</g></symbol>`
 			);
 		}
-		entries.push(`\t'${name}': { weights: ${JSON.stringify(icon.weights)}, flip: ${!!icon.flip} }`);
+		entries.push(`\t'${name}': { weights: ${JSON.stringify(icon.weights)}, flip: ${!!icon.flip}${icon.sprite ? ', more: true' : ''} }`);
 	}
-	const sprite = `<svg xmlns="http://www.w3.org/2000/svg"><!-- ${header} Icons: Phosphor (MIT), see NOTICE. -->\n${symbols.join('\n')}\n</svg>\n`;
+	const sheet = (list) =>
+		`<svg xmlns="http://www.w3.org/2000/svg"><!-- ${header} Icons: Phosphor (MIT), see NOTICE. -->\n${list.join('\n')}\n</svg>\n`;
 	const ts = `// ${header}
-// Source: design/icons/icons.json; the sprite is themes/default/static/icons.svg.
+// Source: design/icons/icons.json; the sprites are themes/default/static/icons*.svg.
 
 export type IconWeight = 'regular' | 'fill' | 'duotone';
 
-/** Every icon by our name: the weights the sprite holds, and whether it mirrors in RTL. */
-export const ICONS: Record<string, { weights: readonly IconWeight[]; flip: boolean }> = {
+/** Every icon by our name: the weights the sprite holds, whether it mirrors in RTL, and which file holds it. */
+export const ICONS: Record<string, { weights: readonly IconWeight[]; flip: boolean; more?: boolean }> = {
 ${entries.join(',\n')}
 };
 
 /** The sprite's URL (served by the binary for both the site and the dashboard). */
 export const SPRITE = '/static/icons.svg';
+export const MORE_SPRITE = '/static/icons-more.svg';
 
 /** The sprite symbol id of an icon and weight. */
 export const symbolId = (name: string, weight: IconWeight): string =>
 	weight === 'regular' ? name : \`\${name}-\${weight}\`;
 `;
 	return {
-		'themes/default/static/icons.svg': sprite,
+		'themes/default/static/icons.svg': sheet(symbols),
+		'themes/default/static/icons-more.svg': sheet(more),
 		'web/dashboard/src/lib/components/icons.ts': ts
 	};
 }

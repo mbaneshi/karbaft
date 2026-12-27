@@ -3894,9 +3894,12 @@
                     "arrow-up",
                     "article",
                     "assistant",
+                    "barbell",
                     "bell",
                     "brain",
+                    "bread",
                     "calendar",
+                    "car",
                     "chart",
                     "chat",
                     "chat-text",
@@ -3904,17 +3907,23 @@
                     "chevron-down",
                     "chevron-end",
                     "chevron-start",
+                    "circle",
                     "clock",
                     "close",
+                    "coffee",
                     "columns",
                     "copy",
+                    "cutlery",
                     "database",
                     "device-mobile",
                     "empty",
                     "envelope",
                     "file",
+                    "flower",
                     "folder",
                     "globe",
+                    "graduation-cap",
+                    "house",
                     "identification-badge",
                     "image",
                     "images",
@@ -3925,6 +3934,7 @@
                     "megaphone",
                     "menu",
                     "meter",
+                    "minus-circle",
                     "moon",
                     "outbox",
                     "palette",
@@ -3934,15 +3944,22 @@
                     "power",
                     "question",
                     "quotes",
+                    "ruler",
+                    "scales",
+                    "scissors",
                     "search",
                     "settings",
                     "squares",
+                    "stethoscope",
                     "sun",
+                    "t-shirt",
                     "table",
+                    "tooth",
                     "trash",
                     "user",
                     "users",
-                    "wallet"
+                    "wallet",
+                    "wrench"
                   ],
                   "type": "string",
                   "x-label": "نشانه"
@@ -3967,6 +3984,213 @@
               {
                 "description": "An icon from the shared set.",
                 "hint": "یک نشانه.",
+                "id": "default",
+                "label": "معمولی"
+              }
+            ],
+            "version": 1
+          },
+          {
+            "description": "A list with a marker on each line (`items`, one to twelve): each has `text` and `mark`: done, later or not_included, which draws the marker (a full check, an empty circle, a crossed-out circle) and is read aloud to a screen reader in the site's language. `icon` draws a drawing of the shared set instead (a tooth, scissors); `says` then replaces the spoken word.",
+            "fixtures": [
+              {
+                "items": [
+                  {
+                    "mark": "done",
+                    "text": "طرح اولیه"
+                  },
+                  {
+                    "mark": "later",
+                    "text": "نوشتن متن‌ها"
+                  },
+                  {
+                    "mark": "not_included",
+                    "text": "عکاسی"
+                  }
+                ],
+                "label": "مرحله‌ها"
+              }
+            ],
+            "group": "layout",
+            "hint": "چند سطر، هر کدام با نشانهٔ «انجام شده»، «بعداً» یا «شامل نیست».",
+            "icon": "list-checks",
+            "kind": "block",
+            "label": "فهرست نشانه‌دار",
+            "region": "page",
+            "schema": {
+              "$defs": {
+                "MarkItem": {
+                  "additionalProperties": false,
+                  "description": "One line of a `marks` block.",
+                  "properties": {
+                    "icon": {
+                      "description": "Drawn instead of the mark's own marker.",
+                      "enum": [
+                        "address-book",
+                        "alert",
+                        "arrow-down",
+                        "arrow-forward",
+                        "arrow-up",
+                        "article",
+                        "assistant",
+                        "barbell",
+                        "bell",
+                        "brain",
+                        "bread",
+                        "calendar",
+                        "car",
+                        "chart",
+                        "chat",
+                        "chat-text",
+                        "check",
+                        "chevron-down",
+                        "chevron-end",
+                        "chevron-start",
+                        "circle",
+                        "clock",
+                        "close",
+                        "coffee",
+                        "columns",
+                        "copy",
+                        "cutlery",
+                        "database",
+                        "device-mobile",
+                        "empty",
+                        "envelope",
+                        "file",
+                        "flower",
+                        "folder",
+                        "globe",
+                        "graduation-cap",
+                        "house",
+                        "identification-badge",
+                        "image",
+                        "images",
+                        "info",
+                        "list-checks",
+                        "logout",
+                        "map-pin",
+                        "megaphone",
+                        "menu",
+                        "meter",
+                        "minus-circle",
+                        "moon",
+                        "outbox",
+                        "palette",
+                        "pencil",
+                        "phone",
+                        "plus",
+                        "power",
+                        "question",
+                        "quotes",
+                        "ruler",
+                        "scales",
+                        "scissors",
+                        "search",
+                        "settings",
+                        "squares",
+                        "stethoscope",
+                        "sun",
+                        "t-shirt",
+                        "table",
+                        "tooth",
+                        "trash",
+                        "user",
+                        "users",
+                        "wallet",
+                        "wrench"
+                      ],
+                      "type": "string",
+                      "x-label": "نشانهٔ دیگر"
+                    },
+                    "mark": {
+                      "description": "What a line of a marked list means; it draws the marker and is read aloud.",
+                      "enum": [
+                        "done",
+                        "later",
+                        "not_included"
+                      ],
+                      "type": "string",
+                      "x-label": "وضعیت",
+                      "x-labels": [
+                        "انجام شده",
+                        "بعداً",
+                        "شامل نیست"
+                      ]
+                    },
+                    "says": {
+                      "description": "What a screen reader says before the line, instead of the mark's word.",
+                      "maxLength": 60,
+                      "minLength": 1,
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "x-label": "معنای نشانه برای صفحه‌خوان",
+                      "x-translatable": true
+                    },
+                    "text": {
+                      "maxLength": 160,
+                      "minLength": 1,
+                      "type": "string",
+                      "x-label": "نوشتهٔ سطر",
+                      "x-translatable": true
+                    }
+                  },
+                  "required": [
+                    "text",
+                    "mark"
+                  ],
+                  "type": "object",
+                  "x-order": [
+                    "text",
+                    "mark",
+                    "icon",
+                    "says"
+                  ]
+                }
+              },
+              "$schema": "https://json-schema.org/draft/2020-12/schema",
+              "additionalProperties": false,
+              "description": "Lines that each carry a marker.",
+              "properties": {
+                "items": {
+                  "items": {
+                    "$ref": "#/$defs/MarkItem"
+                  },
+                  "maxItems": 12,
+                  "minItems": 1,
+                  "type": "array",
+                  "x-label": "سطرها"
+                },
+                "label": {
+                  "description": "The list's accessible name; leave it out when a heading above says it.",
+                  "maxLength": 160,
+                  "minLength": 1,
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "x-label": "نام فهرست برای نابینایان",
+                  "x-translatable": true
+                }
+              },
+              "required": [
+                "items"
+              ],
+              "title": "MarksProps",
+              "type": "object",
+              "x-order": [
+                "label",
+                "items"
+              ]
+            },
+            "slots": [],
+            "type": "marks",
+            "variants": [
+              {
+                "description": "Lines with a marker each.",
+                "hint": "سطرهای نشانه‌دار.",
                 "id": "default",
                 "label": "معمولی"
               }

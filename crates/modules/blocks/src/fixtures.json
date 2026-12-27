@@ -126,6 +126,7 @@
   "button": { "label": "دیدن نمونه‌کارها", "href": "/work" },
   "divider": {},
   "steps": { "label": "از اول تا تحویل", "items": [ { "title": "گفت‌وگو", "text": "نیازتان را می‌شنویم." }, { "title": "طراحی", "text": "نمونهٔ سایت را می‌سازیم." }, { "title": "راه‌اندازی" } ] },
+  "marks": { "label": "مرحله‌ها", "items": [ { "text": "طرح اولیه", "mark": "done" }, { "text": "نوشتن متن‌ها", "mark": "later" }, { "text": "عکاسی", "mark": "not_included" } ] },
   "drawing": { "name": "tooth", "label": "یک دندان" },
   "palettes": { "title": "رنگ‌بندی صفحه", "choices": [ { "name": "گرم", "primary": "tone-1", "accent": "tone-2" }, { "name": "دریایی", "primary": "tone-3", "accent": "tone-4" } ] },
   "paragraph": {"text": "از ساعت ۹ صبح تا ۸ شب پذیرای شما هستیم."},

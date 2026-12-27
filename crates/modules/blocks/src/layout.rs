@@ -263,6 +263,20 @@ pub(crate) fn defs() -> Vec<BlockDef> {
             SIZED,
         ),
         def(
+            "marks",
+            "فهرست نشانه‌دار",
+            "چند سطر، هر کدام با نشانهٔ «انجام شده»، «بعداً» یا «شامل نیست».",
+            "list-checks",
+            "A list with a marker on each line (`items`, one to twelve): each has `text` and `mark`: done, later or not_included, which draws the marker (a full check, an empty circle, a crossed-out circle) and is read aloud to a screen reader in the site's language. `icon` draws a drawing of the shared set instead (a tooth, scissors); `says` then replaces the spoken word.",
+            schema_of::<MarksProps>(),
+            one(
+                "blocks/marks.html",
+                "سطرهای نشانه‌دار.",
+                "Lines with a marker each.",
+            ),
+            Layout::LEAF,
+        ),
+        def(
             "drawing",
             "نقاشی متحرک",
             "یک نقاشی خطی که یک بار خودش کشیده می‌شود.",

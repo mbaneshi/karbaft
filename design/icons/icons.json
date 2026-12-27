@@ -1,5 +1,5 @@
 {
-  "$description": "The icon set both renderers use (FD-27): a vendored subset of Phosphor (MIT), one SVG sprite served by the binary at /static/icons.svg. Keys are our names (menus, blocks and templates use them); `ph` is the Phosphor icon; `weights` lists the weights in use (regular, fill, duotone); `flip` mirrors the icon in RTL. Add an icon here and run `pnpm -C web/dashboard tokens`.",
+  "$description": "The icon set both renderers use (FD-27): a vendored subset of Phosphor (MIT), one SVG sprite served by the binary at /static/icons.svg. Keys are our names (menus, blocks and templates use them); `ph` is the Phosphor icon; `weights` lists the weights in use (regular, fill, duotone); `flip` mirrors the icon in RTL. An icon with `sprite: more` goes into a second file, /static/icons-more.svg, which only a page that draws one asks for; add new icons there. Add an icon here and run `pnpm -C web/dashboard tokens`.",
   "icons": {
     "menu": {
       "ph": "list",
@@ -347,6 +347,125 @@
       "weights": [
         "regular"
       ]
+    },
+    "tooth": {
+      "ph": "tooth",
+      "weights": [
+        "regular"
+      ],
+      "sprite": "more"
+    },
+    "ruler": {
+      "ph": "ruler",
+      "weights": [
+        "regular"
+      ],
+      "sprite": "more"
+    },
+    "scissors": {
+      "ph": "scissors",
+      "weights": [
+        "regular"
+      ],
+      "sprite": "more"
+    },
+    "scales": {
+      "ph": "scales",
+      "weights": [
+        "regular"
+      ],
+      "sprite": "more"
+    },
+    "cutlery": {
+      "ph": "fork-knife",
+      "weights": [
+        "regular"
+      ],
+      "sprite": "more"
+    },
+    "wrench": {
+      "ph": "wrench",
+      "weights": [
+        "regular"
+      ],
+      "sprite": "more"
+    },
+    "car": {
+      "ph": "car",
+      "weights": [
+        "regular"
+      ],
+      "sprite": "more"
+    },
+    "house": {
+      "ph": "house",
+      "weights": [
+        "regular"
+      ],
+      "sprite": "more"
+    },
+    "coffee": {
+      "ph": "coffee",
+      "weights": [
+        "regular"
+      ],
+      "sprite": "more"
+    },
+    "bread": {
+      "ph": "bread",
+      "weights": [
+        "regular"
+      ],
+      "sprite": "more"
+    },
+    "flower": {
+      "ph": "flower",
+      "weights": [
+        "regular"
+      ],
+      "sprite": "more"
+    },
+    "barbell": {
+      "ph": "barbell",
+      "weights": [
+        "regular"
+      ],
+      "sprite": "more"
+    },
+    "graduation-cap": {
+      "ph": "graduation-cap",
+      "weights": [
+        "regular"
+      ],
+      "sprite": "more"
+    },
+    "stethoscope": {
+      "ph": "stethoscope",
+      "weights": [
+        "regular"
+      ],
+      "sprite": "more"
+    },
+    "t-shirt": {
+      "ph": "t-shirt",
+      "weights": [
+        "regular"
+      ],
+      "sprite": "more"
+    },
+    "circle": {
+      "ph": "circle",
+      "weights": [
+        "regular"
+      ],
+      "sprite": "more"
+    },
+    "minus-circle": {
+      "ph": "minus-circle",
+      "weights": [
+        "regular"
+      ],
+      "sprite": "more"
     }
   }
 }

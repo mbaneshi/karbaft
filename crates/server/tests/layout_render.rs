@@ -1393,12 +1393,12 @@ async fn a_mirrored_icon_turns_in_right_to_left_pages_only() {
     }
 }
 
-/// Every name the icon block offers must be a symbol of the sprite the site
+/// Every name the icon block offers must be a symbol of a sprite the site
 /// serves, or a saved page would draw nothing.
 #[tokio::test]
 async fn every_name_the_icon_block_offers_is_in_the_sprite() {
     let t = setup(section(vec![])).await;
-    let sprite = t.html("/static/icons.svg").await;
+    let sprite = t.html("/static/icons.svg").await + &t.html("/static/icons-more.svg").await;
     let icon = karb_core::site::block_def("icon").expect("the icon block");
     let schema = serde_json::to_value(&icon.schema).unwrap();
     let names = schema["properties"]["name"]["enum"].as_array().unwrap();
@@ -1467,4 +1467,44 @@ async fn an_icon_takes_a_size_step() {
     );
     assert!(!css.contains("[id=\"i1\"]{font-size:"), "{css}");
     assert!(main_of(&html).contains("width=\"1.25em\""));
+}
+
+/// A marked list: the drawing is decoration, its meaning is words a screen
+/// reader gets, and only a marker from the second sprite asks for that file.
+#[tokio::test]
+async fn a_marked_list_says_each_marker_in_words() {
+    let items = json!([
+        {"text": "طرح", "mark": "done"},
+        {"text": "متن", "mark": "later"},
+        {"text": "عکس", "mark": "not_included"},
+        {"text": "روکش", "mark": "done", "icon": "tooth", "says": "خدمت ما"},
+    ]);
+    let t = setup(section(vec![leaf("m", "marks", json!({"items": items}))])).await;
+    let html = t.html("/a").await;
+    let main = main_of(&html);
+    in_order(
+        main,
+        &[
+            "/static/icons.svg#check-circle-fill",
+            "انجام شده: </span>طرح",
+            "/static/icons-more.svg#circle",
+            "بعداً: </span>متن",
+            "/static/icons-more.svg#minus-circle",
+            "شامل نیست: </span>عکس",
+            "/static/icons-more.svg#tooth",
+            "خدمت ما: </span>روکش",
+        ],
+    );
+    assert_eq!(main.matches("aria-hidden=\"true\"").count(), 4, "{main}");
+    assert!(html.contains(".mark-says{"), "{html}");
+
+    let plain = setup(section(vec![text("p")])).await.html("/a").await;
+    assert!(!plain.contains("l-marks"), "{plain}");
+    assert!(!plain.contains("mark-says"), "{plain}");
+    assert!(!plain.contains("icons-more"), "{plain}");
+
+    // A list that is only done lines asks for the first sprite alone.
+    let done = json!({"items": [{"text": "طرح", "mark": "done"}]});
+    let done = setup(section(vec![leaf("m", "marks", done)])).await;
+    assert!(!done.html("/a").await.contains("icons-more"));
 }

@@ -445,6 +445,9 @@ pub fn t(lang: Lang, key: &str) -> &'static str {
             "وصلنا طلبك، وسنتواصل معك قريبًا.",
             "Thank you, we received your request and will be in touch soon.",
         ),
+        "mark_done" => ("انجام شده", "تم", "Done"),
+        "mark_later" => ("بعداً", "لاحقًا", "Later"),
+        "mark_not_included" => ("شامل نیست", "غير مشمول", "Not included"),
         "form_consent" => (
             "موافقم که برای پیگیری همین درخواست با من تماس گرفته شود.",
             "أوافق على التواصل معي بخصوص هذا الطلب.",

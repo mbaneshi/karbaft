@@ -947,6 +947,7 @@ fn render_node<'a>(
             }),
             "drawing" => uses.push(StyleUse::Primitive { type_: "drawing" }),
             "steps" => uses.push(StyleUse::Primitive { type_: "steps" }),
+            "marks" => uses.push(StyleUse::Primitive { type_: "marks" }),
             "badge" => uses.push(StyleUse::Primitive { type_: "badge" }),
             "palettes" => uses.push(StyleUse::Primitive { type_: "palettes" }),
             _ => {}

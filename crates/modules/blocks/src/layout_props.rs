@@ -238,6 +238,57 @@ pub(crate) struct IconProps {
     label: Option<String>,
 }
 
+/// What a line of a marked list means; it draws the marker and is read aloud.
+#[derive(Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+#[schemars(inline, extend("x-labels" = ["انجام شده", "بعداً", "شامل نیست"]))]
+pub(crate) enum Mark {
+    Done,
+    Later,
+    NotIncluded,
+}
+
+/// One line of a `marks` block.
+#[derive(Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+#[schemars(extend("x-order" = ["text", "mark", "icon", "says"]))]
+pub(crate) struct MarkItem {
+    #[schemars(
+        length(min = 1, max = 160),
+        extend("x-translatable" = true, "x-label" = "نوشتهٔ سطر")
+    )]
+    text: String,
+    #[schemars(extend("x-label" = "وضعیت"))]
+    mark: Mark,
+    /// Drawn instead of the mark's own marker.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(schema_with = "icon_names", extend("x-label" = "نشانهٔ دیگر"))]
+    icon: Option<String>,
+    /// What a screen reader says before the line, instead of the mark's word.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(
+        length(min = 1, max = 60),
+        extend("x-translatable" = true, "x-label" = "معنای نشانه برای صفحه‌خوان")
+    )]
+    says: Option<String>,
+}
+
+/// Lines that each carry a marker.
+#[derive(Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+#[schemars(extend("x-order" = ["label", "items"]))]
+pub(crate) struct MarksProps {
+    /// The list's accessible name; leave it out when a heading above says it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(
+        length(min = 1, max = 160),
+        extend("x-translatable" = true, "x-label" = "نام فهرست برای نابینایان")
+    )]
+    label: Option<String>,
+    #[schemars(length(min = 1, max = 12), extend("x-label" = "سطرها"))]
+    items: Vec<MarkItem>,
+}
+
 /// When a drawing plays.
 #[derive(Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]

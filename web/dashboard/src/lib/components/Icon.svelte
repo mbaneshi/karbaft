@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { ICONS, SPRITE, symbolId, type IconWeight } from './icons';
+	import { ICONS, MORE_SPRITE, SPRITE, symbolId, type IconWeight } from './icons';
 
 	/**
 	 * One icon from the shared sprite (a vendored Phosphor subset, the same
@@ -27,7 +27,7 @@
 		aria-label={label}
 		aria-hidden={label ? undefined : 'true'}
 		focusable="false"
-		data-icon={id}><use href="{SPRITE}#{id}" /></svg
+		data-icon={id}><use href="{icon.more ? MORE_SPRITE : SPRITE}#{id}" /></svg
 	>
 {/if}
 

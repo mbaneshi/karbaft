@@ -1,0 +1,3 @@
+{#- Lines with a marker each. The drawing is decoration; what it means is said in words before the line, for a screen reader. -#}
+{%- set items = block.props["items"] -%}
+{%- if items %}<ul id="{{ block.id }}" class="block l l-marks" role="list"{% if block.props.label %} aria-label="{{ block.props.label }}"{% endif %}{% for a in block.attrs %} {{ a[0] }}="{{ a[1] }}"{% endfor %}>{% for it in items %}<li data-mark="{{ it.mark }}">{% if it.icon %}{{ icon(it.icon) }}{% elif it.mark == "done" %}{{ icon("check-circle", weight="fill") }}{% elif it.mark == "later" %}{{ icon("circle") }}{% else %}{{ icon("minus-circle") }}{% endif %}<span><span class="mark-says">{{ it.says if it.says else t("mark_" ~ it.mark) }}: </span>{{ it.text }}</span></li>{% endfor %}</ul>{% endif -%}
