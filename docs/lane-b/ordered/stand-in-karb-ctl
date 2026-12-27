@@ -1,0 +1,17 @@
+#!/usr/bin/env bash
+# stand-in for deploy/karb-ctl on a host without systemd: only what karb-order calls
+set -eu
+cmd=$1 site=${2:-}
+port() { awk -v s="$site" '$1==s{print $3}' "$KARB_ETC/instances"; }
+host() { awk -v s="$site" '$1==s{print $2}' "$KARB_ETC/instances"; }
+case $cmd in
+provision)
+	mkdir -p "$KARB_LIB/sites" "$KARB_STATE/karb/$site"; ln -sfn "$3" "$KARB_LIB/sites/$site"
+	printf 'data_dir = "%s"\nbind = "127.0.0.1:%s"\nbase_url = "https://%s/"\n' "$KARB_STATE/karb/$site" "$(port)" "$(host)" >"$KARB_ETC/$site.toml"
+	"$KARB_LIB/sites/$site" migrate --config "$KARB_ETC/$site.toml" >/dev/null 2>&1
+	systemctl start "karb@$site.service" ;;
+exec) shift 2; [[ $1 == -- ]] && shift; exec "$KARB_LIB/sites/$site" "$@" 2> >(grep -v ' INFO ' >&2) ;;
+smoke) "$KARB_LIB/sites/$site" health --config "$KARB_ETC/$site.toml" --ready >/dev/null && curl -fsS -o /dev/null --noproxy '*' -H "Host: $(host)" "http://127.0.0.1:$(port)/" ;;
+remove) systemctl stop "karb@$site.service" ;;
+*) echo "stand-in: unknown $cmd" >&2; exit 2 ;;
+esac

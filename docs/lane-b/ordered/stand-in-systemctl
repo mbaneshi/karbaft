@@ -1,0 +1,7 @@
+#!/usr/bin/env bash
+verb=$1 site=${2#karb@}; site=${site%.service}; pid=$KARB_LIB/$site.pid
+case $verb in
+start) [[ -f $pid ]] && kill "$(cat "$pid")" 2>/dev/null; setsid "$KARB_LIB/sites/$site" serve --config "$KARB_ETC/$site.toml" >"$KARB_LIB/$site.log" 2>&1 </dev/null & echo $! >"$pid" ;;
+stop) [[ -f $pid ]] && kill "$(cat "$pid")" 2>/dev/null; rm -f "$pid"; sleep 0.3 ;;
+esac
+exit 0
