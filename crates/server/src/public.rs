@@ -145,7 +145,8 @@ pub(crate) async fn old_address_or(state: &AppState, uri: &Uri, res: Response) -
 /// the page or post it names, never a redirect. Runs only on a 404, so a
 /// live address always wins; a missing or unpublished target stays a 404.
 async fn alias_served(state: &AppState, uri: &Uri) -> Option<Response> {
-    let res = match karb_modules::alias_target(&state.modules, &state.read_pool, uri.path()).await? {
+    let res = match karb_modules::alias_target(&state.modules, &state.read_pool, uri.path()).await?
+    {
         karb_modules::AliasTarget::Page(slug) => match load_page(state, &slug).await {
             Ok(Some(page)) => {
                 let form = FormState::default();
