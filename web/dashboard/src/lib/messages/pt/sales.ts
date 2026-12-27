@@ -115,7 +115,16 @@ export const SALES = {
 	addTexts: 'Criar textos iniciais',
 	addTextsHint: 'Um rascunho de texto por setor. Leia e corrija antes de enviar.',
 	senderBlank: 'Escreva o seu nome onde o texto o pedir.',
-	trades: {} as Record<string, string>,
+	trades: {
+		'dental clinic': 'Clínica dentária',
+		'surveying office': 'Gabinete de topografia',
+		'engineering office': 'Gabinete de engenharia',
+		'salon': 'Salão de cabeleireiro e beleza',
+		'restaurant': 'Restaurante e café',
+		'law office': 'Escritório de advogados',
+		'mobile shop': 'Loja de telemóveis',
+		'handicrafts shop': 'Loja de artesanato'
+	} as Record<string, string>,
 	stepReason: 'Porque não é adequada?',
 	stepReasonHint: 'Poucas palavras. A empresa fica marcada como rejeitada e não volta a ser encontrada; escolher outro passo anula isto.',
 	owner: 'Responsável',

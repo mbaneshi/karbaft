@@ -116,7 +116,16 @@ export const SALES = {
 	addTexts: 'Make starter texts',
 	addTextsHint: 'One draft text per trade. Read and correct it before you send it.',
 	senderBlank: 'Write your own name where the text asks for it.',
-	trades: {} as Record<string, string>,
+	trades: {
+		'dental clinic': 'Dental clinic',
+		'surveying office': 'Surveying office',
+		'engineering office': 'Engineering office',
+		'salon': 'Hair and beauty salon',
+		'restaurant': 'Restaurant and café',
+		'law office': 'Law office',
+		'mobile shop': 'Mobile phone shop',
+		'handicrafts shop': 'Handicrafts shop'
+	} as Record<string, string>,
 	stepReason: 'Why is it not suitable?',
 	stepReasonHint: 'A few words. The business is marked rejected and is not found again; choosing another step takes that back.',
 	owner: 'Owner',

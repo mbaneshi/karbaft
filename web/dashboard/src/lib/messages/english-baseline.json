@@ -45,7 +45,7 @@
 	"lib/messages/plans.ts": 0,
 	"lib/messages/publish.ts": 0,
 	"lib/messages/requests.ts": 0,
-	"lib/messages/sales.ts": 8,
+	"lib/messages/sales.ts": 0,
 	"lib/messages/settings.ts": 0,
 	"lib/messages/setup.ts": 0,
 	"lib/messages/shell.ts": 0,
