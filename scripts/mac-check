@@ -180,6 +180,7 @@ if [ "$list" = 0 ]; then
 fi
 
 failed=0
+touched=0
 group=
 group_from=0
 free_gb() { df -Pk "$1" | awk 'NR==2 {print int($4 / 1048576)}'; }
@@ -233,7 +234,11 @@ part() {
 	! cargo_alive || die "stopped before $name: another cargo is running"
 	# A shared target folder can hold our crates as ANOTHER worktree built them,
 	# and cargo takes them for current. Newer files make it compile ours.
-	[ -n "$cont" ] || git ls-files -z | xargs -0 touch -c
+	# A folder that only this worktree uses (not the shared one) needs that once, at the start.
+	if [ -z "$cont" ] && { [ "$target" = "$shared" ] || [ "$touched" = 0 ]; }; then
+		git ls-files -z | xargs -0 touch -c
+		touched=1
+	fi
 	from=$SECONDS
 	# In the background, so that a signal is answered at once.
 	nice -n 10 "$@" >"$logs/$name.log" 2>&1 &
@@ -326,7 +331,7 @@ if [ -n "$copy" ]; then box cp "$target/debug/karb" "$inside/karb-linux" || echo
 # Linux, no container: kept aside, because later groups build other feature sets.
 if [ -n "$linux" ] && [ "$list" = 0 ] && { wanted binary || wanted browser-site; }; then cp "$target/debug/karb" "$target/karb-linux" || echo "no karb binary for the public browser suite"; fi
 group "main tests"
-cargo_part tests-a-d scripts/ci-test --workspace --locked --test '[a-d]*'
+cargo_part tests-a-d scripts/ci-test --workspace --locked --test '[!e-z]*'
 cargo_part tests-e-o scripts/ci-test --workspace --locked --test '[e-o]*'
 cargo_part tests-p-z scripts/ci-test --workspace --locked --test '[p-z]*'
 cargo_part tests-unit scripts/ci-test --workspace --locked --lib --bins
