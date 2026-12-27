@@ -32,7 +32,8 @@ see whether anyone is told by SMS, nor finish a booking that asks the visitor fo
 
 "after entry": it works once a person has entered what was missing. No fresh site tells anyone until the owner's
 mobile is entered. A shop needs a product, a delivery method and its payment settings first. Booking works as
-delivered, but with the pack's placeholder staff and hours, not the business's own. showcase is a demonstration
+delivered, but with the pack's placeholder staff and hours: a visitor can book those staff names on day one, and
+"yes" for a booking says nothing about the business's own opening hours. showcase is a demonstration
 pack and is not checked. Shops take cash on delivery and card to card only; there is no online payment to try.
 
 Portuguese pack, made for Portugal with the shop switched on (`--country=PT --pack=showcases/showcase-portuguese`):
