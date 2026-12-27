@@ -1,6 +1,6 @@
 # Now
 
-**Updated: 2026-12-27 05:21 Tehran** by session 5, the supervisor. State of the hour: `.claude/skills/takeover/supervisor brief`.
+**Updated: 2026-12-27 05:51 Tehran** by session 5, the supervisor. State of the hour: `.claude/skills/takeover/supervisor brief`.
 The role and its limits: `docs/operations/SUPERVISOR_MANDATE.md`. Until #1390 is merged, this file and the script are only on the
 branch `docs/supervisor-mandate`, and FD-64 to FD-69 only on `docs/founder-decisions-dec-26` (#1391).
 
@@ -20,14 +20,17 @@ research, pricing and sales wait (FD-68). An urgent repair for a customer still 
 3. Interface as data: one general way to say where a piece stands in its parent, instead of a feature per layout.
 4. Beside it: the supervisor role that survives a session, a backup of unsaved work, fewer stale pull requests.
 
-**This order is fixed until Sunday 2027-01-03.** The founder on 2026-12-27: "our tasks, is more than what i can bear, we have not optimized,
-clear roadmap for productivity, our priority still change hourly". So, until then:
-- We finish what is already approved: the queue below and the goal demonstration. Nothing new starts, and an idle session is fine.
-- A new idea, from anyone, is written down (session 5 keeps the list) and does not change the order. Only the founder can change it, in plain words.
-- Questions for the founder go to session 5, not to the founder. Session 5 brings at most one a day, and only if work stops without it. What is
-  already agreed stays: session 1 asks once in its own window about #1390 and #1394. Something urgent (a customer site down, data at risk, a
-  security problem) is told at once.
-- No new report, page, role or plan unless the founder asks for it.
+**Refactoring and consolidation program until Sunday 2027-01-03** (the founder, 2026-12-27 05:49; replaces "nothing new starts" of that night).
+"No new feature development. No more research cycles. Actual execution." 3 January is the day results are shown.
+- In: open pull requests, issues, documents, repository · kernel, module independence, contracts, transactions, interface structure, hardcoded assumptions ·
+  memory and speed, known defects, reliability · checks and builds, coordination.
+- Out: new features, industries, countries, AI capabilities, integrations, customer projects, experiments, audits, documents that repeat what exists.
+- Every assignment ends in one of: merged, closed, consolidated, simplified, fixed, optimised (measured), prioritised, preserved.
+- One owner per piece (table below). A new idea is written down by session 5 and does not change the order.
+- Two carriers, because every merge costs about 207 minutes on one test machine: the first is ready; the second takes what is finished, read and run by a
+  second session on Wednesday 30 December, 18:00.
+- Still asked, through session 5, at most one question a day: closing a list of pull requests or issues, deleting, servers, releases, customer sites,
+  spending, permissions, fundamental kernel decisions. Urgent trouble is told at once.
 
 ## If you are a new session
 
@@ -37,15 +40,16 @@ founder's approval.
 
 ## Sessions
 
-| Session | Role | Now |
+| Session | Role | Program piece, until 2027-01-03 |
 |---|---|---|
-| 1 (was `release-agent`) | only merger, releases, karbaft.ir upgrades | armed to merge #1384 at `c15bbdac4` only: after `dev` run 52009844961 and every group of run 52010273310 are green |
-| 2 (was `dubaisup`) | interface as data, provisioning, countries | the layout proof (`place` with `span` and `stay`), local, on `fab0ce819`; uses the test container |
-| 3 (was `principle`) | kernel and module boundaries | joins `dev` into booking (#1392) once #1384 is in, then `08fa93c31` (boundary_ratchet counts the channels module) and `efdb9f1a1` |
-| 4 (was `port`) | tests, moved sites | waits for #1384; then one PR with two commits: the draft repair `888ef8899` (accepted) and the opt-level trial `b65ceb767` |
-| 5 (was `sv`) | supervisor; runs the second test of kernel changes | mandate, recovery test, backup |
-| 6 (was `chnl`) | conversations, product definition | #1384 pushed and ready; repairs it if a test fails; drafts r2 on goals and agent authority are written |
-| 7 (was `kbsr`) | independent reviewer on another machine, read-only | reviews, reading only: 1. stop switch `1feae9656`, 2. module boundaries `7ede0d1ef` and `c17d6fcc0`, 3. layout `705d371d5` and its repairs up to `e2b7ab31a`; findings go to session 5 |
+| 1 | only merger, releases, karbaft.ir upgrades | #1384, the five texts, carrier 1, then session 4's CI change, then carrier 2 |
+| 2 | interface as data | repairs of the dashboard and the sample shop seen by the founder on a wide screen; on `ee8819e8d` |
+| 3 | kernel and module boundaries | #1392 once #1384 is in; the server's last 13 uses of module tables (15 to 2), on `0387056a7`; then `KERNEL.md` brought in line with the code |
+| 4 | tests, moved sites | shorter checks: the prepared change, then the next longest groups, minutes before and after |
+| 5 | supervisor; second test of kernel changes | assignments, second runs, the private defect list, server repairs to be asked |
+| 6 | conversations | repairs #1384 if a test fails; #740 (the whole event history is read into memory) and blog pages that grow with the number of posts; then #1001 with #1006, and #987 |
+| 7 | independent reviewer, reading only | who really uses each part listed in `KERNEL.md`; then each finished piece |
+| steward (cloud) | repository | remaining issues, contradicting documents, one evidence list of what can be closed, one of branches |
 
 Session 8, the Android app and about 28 cloud sessions are parked: do not wake them. Messages between sessions work only
 between open sessions of the founder's account.
