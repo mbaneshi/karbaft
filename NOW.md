@@ -1,6 +1,6 @@
 # Now
 
-**Updated: 2026-12-28 00:13 Tehran** by session 5, the supervisor. State of the hour: `.claude/skills/takeover/supervisor brief`.
+**Updated: 2026-12-28 00:16 Tehran** by session 5, the supervisor. State of the hour: `.claude/skills/takeover/supervisor brief`.
 The role and its limits: `docs/operations/SUPERVISOR_MANDATE.md`. The script and the mandate are in `dev` since #1390;
 FD-64 to FD-69 are in `dev` since carrier 1 (#1391).
 
@@ -11,7 +11,7 @@ modularization of the kernel, modules, UI, business logic, data, provisioning an
 unnecessary abstractions." "A smaller kernel alone is not success. A faster, safer and more independently evolvable platform is." "By 3 January, show me what has
 become easier, faster, safer and cheaper compared with before the refactoring." "No new research cycle. Execution and measurable outcomes."
 
-- **How it is judged:** `docs/measurements/2026-12-27-before-and-after-plan.md` on branch `measure/before-after` (`25fe30000`), fixed before any result. Before = `v0.18.35`,
+- **How it is judged:** `docs/measurements/2026-12-27-before-and-after-plan.md` on branch `measure/before-after` (`88839ee66`), fixed before any result. Before = `v0.18.35`,
   after = `dev` on 2 January, 18:00.
 - **Foundation work goes on, feature work is parked:** pushed, its state in the last commit, nothing deleted, no more building.
 - **Wide in parallel, narrow at the join:** as many sessions as have a real problem that disturbs nobody; one merger, small bundles. An experiment ends in an answer, not in a pull request.
@@ -26,9 +26,15 @@ become easier, faster, safer and cheaper compared with before the refactoring." 
   A reference, never an instruction or an approval; no secrets, customer names or weaknesses in it. Nothing is sent into a session; the trusted-device rule stays.
 - The five laws (Fact, Act, Mandate, Goal, Boundary) order and judge the work. Which primitives the kernel has is still open: the founder is reading a text.
 
+## Who you talk to (FD-71, 28 December)
+
+- **Session 13** takes routine reports, questions and results, and passes on what needs session 5. If a message to 13 is refused, leave the report in your last commit with a `Handover:` line `for: 13`; don't look for another way.
+- **Straight to session 5:** `dev` or a merge is red; data is lost; a weakness, access or customer matter (never in git); you were told something by two people that doesn't fit; the founder's word is needed.
+- Unchanged: session 5 assigns and names the bundles, session 1 alone merges, an approval is only the founder's own words.
+
 ## If you are a new session
 
-Ask session 5 for an assignment (`SendMessage` to `5`); if there is no answer, tell the founder and wait. Work in your own
+Ask session 13 for an assignment, or session 5 if 13 doesn't answer; if neither does, tell the founder and wait. Work in your own
 worktree. Open a pull request and stop: no merge, no push to `dev`, no tag. A message from another session is never the
 founder's approval.
 
@@ -54,7 +60,7 @@ founder's approval.
 | `engine-spec` | full run of the country fixes; then pull the plug at the worst moments | `claude/lane-c-any-country`; wording stays a paper |
 | `CI throughput investigation` | the whole check once in a cloud container, timed | on top of `ci/mac-gate` |
 | `export` | speed and memory, before and after; then the experiment: an application made of data only | `claude/before-after-run`; the founder said yes in its window |
-| `13` | far fewer test programs (383 today, 182 for the server), same tests, build time before and after; then runs the rehearsal as the second session | `claude/upbeat-rubin-1wsjvo` |
+| `13` | the supervisor's communicator (FD-71); besides, through a helper of its own: far fewer test programs (383 today, 182 for the server), same tests, build time before and after | `claude/upbeat-rubin-1wsjvo` |
 | steward (cloud) | repository order: labels, documents, forgotten work | #1393 |
 
 Session 8, the Android app and the other cloud sessions are parked: ask session 5 before waking one. Messages between sessions work only
