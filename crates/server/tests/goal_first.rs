@@ -1163,10 +1163,28 @@ impl Site {
         switches.reminder = true;
         switches.reminder_hour = 0;
         let local = start.with_timezone(&chrono_tz::Asia::Tehran).date_naive();
+        let location = self
+            .run(
+                &self.owner,
+                "location.create",
+                json!({"data": {"name": "مطب آزمایشی", "timezone": "Asia/Tehran"}}),
+            )
+            .await["id"]
+            .clone();
+        let service = self
+            .run(
+                &self.owner,
+                "service.create",
+                json!({"data": {"name": "ویزیت", "duration_min": 30, "location": location}}),
+            )
+            .await["id"]
+            .clone();
+        let at = |t: chrono::DateTime<chrono::Utc>| t.format("%Y-%m-%dT%H:%M:%S%.3fZ").to_string();
         let data = json!({"status": "booked", "mobile": PATIENT, "name": "بیمار آزمایشی",
-            "start_at": start.format("%Y-%m-%dT%H:%M:%S%.3fZ").to_string(),
-            "local_date": local.format("%Y-%m-%d").to_string(),
-            "tracking_code": "K1234", "switches": switches});
+            "service": service, "location": location, "location_mode": "in_person",
+            "start_at": at(start), "end_at": at(start + chrono::Duration::minutes(30)),
+            "local_date": local.format("%Y-%m-%d").to_string(), "source": "web",
+            "tracking_code": format!("K-{id}"), "switches": switches});
         sqlx::query(
             "INSERT INTO appointments_booking
                (id, data, version, search_key, created_at, updated_at)
@@ -1316,10 +1334,11 @@ async fn the_evening_reminder_and_the_goals_step_at_once_send_one_text() {
     s.visit("eve", start).await;
     let evening = Ctx::system(Actor::job(&["appointment:system"]));
     let input = json!({ "booking": "eve" });
+    let goal = Goals::job_ctx(&s.state);
     let (a, b) = tokio::join!(
         s.state.commands.run(&evening, "appointment.remind", input),
         s.state.commands.run(
-            &Goals::job_ctx(&s.state),
+            &goal,
             "appointment.remind_early",
             json!({ "booking": "eve", "before": 48 })
         ),

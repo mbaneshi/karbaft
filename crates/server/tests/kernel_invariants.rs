@@ -1121,6 +1121,16 @@ fn caller(w: &World, cmd: &str) -> Ctx {
             ..w.owner.clone()
         };
     }
+    // The goals job's own commands: only a job may run them.
+    if matches!(
+        cmd,
+        "goal.record" | "goal.settled" | "appointment.kept_at_risk" | "appointment.remind_early"
+    ) {
+        return Ctx {
+            actor: Actor::job(&["goal:system", "booking:count", "booking:remind"]),
+            ..w.owner.clone()
+        };
+    }
     if cmd == "charges.reminder.send" {
         let today = w.state.clock.now().date_naive();
         let noon = today.and_hms_opt(8, 30, 0).expect("a time").and_utc();
@@ -2591,10 +2601,57 @@ async fn prepare(w: &World, name: &str) -> Value {
             json!({"from": "2026-01-01T00:00:00Z", "to": "2027-01-01T00:00:00Z",
                    "param": 1, "before": 6})
         }
-        // No such booking: the step answers `asked: false` and changes
-        // nothing. Its send is covered by goal_first.rs (once, at the same
-        // moment as the evening reminder, do not contact, quiet hours).
-        "appointment.remind_early" => json!({"booking": "k1-no-such-booking", "before": 6}),
+        // A booking three hours ahead, made long before, with reminders on,
+        // on a site that may send an SMS now: the goal's step reminds it.
+        "appointment.remind_early" => {
+            outreach_parents(w).await;
+            run_owner(
+                w,
+                "crm.outreach.settings_set",
+                json!({"optout_line": "لغو۱۱"}),
+            )
+            .await;
+            let held = w
+                .state
+                .commands
+                .run(
+                    &w.owner,
+                    "appointment.hold",
+                    json!({"token": appointment_token(w).await,
+                           "name": "بیمار", "mobile": "09361234567"}),
+                )
+                .await
+                .unwrap_or_else(|e| panic!("appointment.hold: {e:?}"));
+            let switches: String = sqlx::query_scalar(
+                "SELECT json_extract(data, '$.switches') FROM appointments_booking WHERE id = ?",
+            )
+            .bind(held["booking"].as_str().unwrap())
+            .fetch_one(&w.state.pool)
+            .await
+            .unwrap();
+            let mut switches: Value = serde_json::from_str(&switches).unwrap();
+            switches["reminder"] = json!(true);
+            let start = w.state.clock.now() + chrono::Duration::hours(3);
+            let tz = chrono_tz::Asia::Tehran;
+            let mut d = sample("booking", 12);
+            d["local_date"] = json!(start.with_timezone(&tz).format("%Y-%m-%d").to_string());
+            d["start_at"] = json!(start.to_rfc3339());
+            d["end_at"] = json!((start + chrono::Duration::minutes(30)).to_rfc3339());
+            d["mobile"] = json!("09361234568");
+            d["switches"] = switches;
+            let made = w
+                .state
+                .commands
+                .run(&w.owner, "booking.create", json!({ "data": d }))
+                .await
+                .unwrap_or_else(|e| panic!("booking.create: {e:?}"));
+            sqlx::query("UPDATE appointments_booking SET created_at = '2020-01-01T00:00:00.000Z' WHERE id = ?")
+                .bind(made["id"].as_str().unwrap())
+                .execute(&w.state.pool)
+                .await
+                .unwrap();
+            json!({"booking": made["id"], "before": 6})
+        }
         "shop_order.note_claim" => json!({"entity_type": "shop_payment_claim",
             "entity_id": create(w, "shop_payment_claim").await,
             "event": "shop_payment_claim.created",
@@ -3117,15 +3174,9 @@ const CAUSE_NOT_APPLICABLE: &[&str] = &[
     // Whether a goal's period is settled: read only (listed in READS).
     #[cfg(feature = "goals")]
     "goal.settled",
-    // The goal "bookings kept": its at-risk read (listed in READS), and its
-    // step, whose fixture names no booking and so changes nothing. Allowed
-    // only because goal_first.rs covers the step's cause:
-    // `the_second_goal_reminds_early_once` checks the event it writes carries
-    // the caller's cause.
+    // The goal "bookings kept": its at-risk read (listed in READS).
     #[cfg(feature = "appointments")]
     "appointment.kept_at_risk",
-    #[cfg(feature = "appointments")]
-    "appointment.remind_early",
     // The rent module's views and its preview of a month: they write nothing.
     #[cfg(feature = "charges")]
     "charges.expense.list",
