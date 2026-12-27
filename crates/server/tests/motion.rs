@@ -153,12 +153,19 @@ fn fixture_page(motion: bool) -> Value {
         text("m-text-2", m(json!({"enter": "rise"}))),
         text("m-text-3", m(json!({"enter": "rise"}))),
     ]});
+    let mut held = json!({"blocks": [leaf("m-held", "heading",
+        json!({"text": "صحنهٔ نگه‌داشته", "level": 2}), m(json!({"enter": "fade"})))]});
+    if motion {
+        held["hold"] = json!("short");
+    }
     json!({"sections": [
         {"blocks": [hero]},
         {"blocks": [cards]},
         {"blocks": [text("m-still", Value::Null)]},
         {"blocks": [boxed]},
         {"blocks": [stack]},
+        // A held scene: one block holding an entrance; with no motion the section is plain.
+        held,
     ]})
 }
 
@@ -232,7 +239,10 @@ async fn every_motion_step_passes_the_reduced_motion_check() {
             let has = |s: &str| css.contains(s);
             if motion == "none" {
                 assert!(
-                    !has("karb-enter") && !has("karb-scroll") && !has("[id=\"m-box\"]:hover"),
+                    !has("karb-enter")
+                        && !has("karb-scroll")
+                        && !has("karb-hold")
+                        && !has("[id=\"m-box\"]:hover"),
                     "{look}"
                 );
             } else {
@@ -241,6 +251,8 @@ async fn every_motion_step_passes_the_reduced_motion_check() {
                     "@keyframes karb-enter-rise",
                     "@keyframes karb-enter-zoom",
                     "@keyframes karb-scroll-drift",
+                    "section[data-hold=\"short\"]{min-block-size:200svh}",
+                    "section[data-hold] .block[id=\"m-held\"]{animation-timeline:--karb-hold;animation-range:contain 0% contain 100%}",
                     "section>.block[id=\"m-cards\"]{animation:karb-scroll-drift linear both;animation-timeline:view();animation-range:cover 0% cover 100%}",
                     "section>.block[id=\"m-cards\"]:hover{transform:",
                     "section>.block[id=\"m-box\"]:hover{box-shadow:",

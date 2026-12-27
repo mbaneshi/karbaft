@@ -369,6 +369,7 @@ fn before(v: &Value) -> Option<Page> {
             width: None,
             hide_below: None,
             hide_from: None,
+            hold: None,
             blocks: s["blocks"]
                 .as_array()
                 .into_iter()

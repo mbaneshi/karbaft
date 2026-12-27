@@ -10,7 +10,7 @@ use super::page::{Block, PageDoc, Section, Spacing};
 use crate::command::FieldErrors;
 use crate::theme::palette::Surface;
 use crate::theme::scale::{
-    Align, Blend, Columns, Connector, Direction, Enter, Flow, HeightStep, Hover, Justify,
+    Align, Blend, Columns, Connector, Direction, Enter, Flow, HeightStep, Hold, Hover, Justify,
     RadiusStep, Responsive, Screen, Scrim, Scroll, Sequence, Shadow, SizeStep, SpaceStep, Span,
     SpanRows, Stay, Tracks, WidthStep,
 };
@@ -124,6 +124,9 @@ pub struct Style {
     /// A page block: what it does under a pointer.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub hover: Option<Hover>,
+    /// A section: its one block stays in view while the visitor scrolls on.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hold: Option<Hold>,
     /// A page block: it moves a little slower than the page (not with `enter`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub scroll: Option<Scroll>,
@@ -152,13 +155,14 @@ pub struct Style {
 }
 
 /// The style keys a section takes, in form order.
-pub const SECTION_STYLE: [&str; 6] = [
+pub const SECTION_STYLE: [&str; 7] = [
     "surface",
     "space_block",
     "gap",
     "width",
     "hide_below",
     "hide_from",
+    "hold",
 ];
 /// The style keys a page block takes, in form order.
 pub const BLOCK_STYLE: [&str; 3] = ["space_after", "hide_below", "hide_from"];
@@ -178,7 +182,7 @@ pub const SHARED_STYLE: [&str; 1] = ["surface"];
 pub const PLACE_STYLE: [&str; 3] = ["span", "span_rows", "stay"];
 /// Every style key: a section's, then `space_after`, then a container's own,
 /// then the motion keys, then a leaf's look keys.
-pub const STYLE_KEYS: [&str; 28] = [
+pub const STYLE_KEYS: [&str; 29] = [
     "surface",
     "space_block",
     "gap",
@@ -207,6 +211,7 @@ pub const STYLE_KEYS: [&str; 28] = [
     "span_rows",
     "stay",
     "scroll",
+    "hold",
 ];
 
 impl Style {
@@ -472,7 +477,7 @@ pub fn style_schema() -> Value {
 const MOTION_HINT: &str =
     "فقط وقتی دیده می‌شود که پویانمایی سایت روشن باشد و بازدیدکننده حرکت کمتر نخواسته باشد.";
 
-const STYLE_LABELS: [(&str, &str); 28] = [
+const STYLE_LABELS: [(&str, &str); 29] = [
     ("surface", "رنگ زمینه"),
     ("space_block", "فاصلهٔ بالا و پایین"),
     ("gap", "فاصلهٔ میان بلوک‌ها"),
@@ -494,6 +499,7 @@ const STYLE_LABELS: [(&str, &str); 28] = [
     ("enter", "ورود به دید"),
     ("hover", "زیر نشانگر"),
     ("scroll", "حرکت با پیمایش"),
+    ("hold", "ماندن صحنه در دید"),
     ("sequence", "یکی پس از دیگری"),
     ("connector", "خط پیوند"),
     ("size", "اندازهٔ نوشته"),
@@ -716,6 +722,7 @@ impl PageDoc {
                 width: s.width,
                 hide_below: s.hide_below,
                 hide_from: s.hide_from,
+                hold: s.hold,
                 ..Style::default()
             };
             n.style = (style != Style::default()).then_some(style);
@@ -768,6 +775,7 @@ impl PageDoc {
                 width: style.width,
                 hide_below: style.hide_below,
                 hide_from: style.hide_from,
+                hold: style.hold,
                 blocks,
             });
         }

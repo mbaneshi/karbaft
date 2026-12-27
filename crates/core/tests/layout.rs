@@ -669,7 +669,15 @@ fn the_section_and_block_style_forms_are_unchanged() {
     karb_module_blocks::install();
     let s = style_schema();
     let lit = |t: &str| serde_json::from_str::<Value>(t).unwrap();
-    assert_eq!(s["section"], lit(SECTION_FORM));
+    // The section form of stage 5b, plus `hold` (a held scene), last.
+    let mut section = lit(SECTION_FORM);
+    section["properties"]["hold"] = json!({"enum": ["short", "long", null], "type": ["string", "null"],
+        "x-label": "ماندن صحنه در دید", "x-labels": ["یک صفحه", "دو صفحه", "پیش‌فرض"]});
+    section["x-order"]
+        .as_array_mut()
+        .unwrap()
+        .push(json!("hold"));
+    assert_eq!(s["section"], section);
     assert_eq!(s["block"], lit(BLOCK_FORM));
     for (t, own) in [
         (
@@ -797,6 +805,24 @@ fn enter_and_scroll_do_not_mix() {
         t["style"] = one;
         assert_eq!(checks(&page_of(json!([t.clone()]))), []);
     }
+}
+
+#[test]
+fn a_held_section_holds_exactly_one_block() {
+    let held = |blocks: Value| {
+        json!({"slug": "x", "title": "x", "published": true,
+               "doc": {"sections": [{"hold": "short", "blocks": blocks}]}})
+    };
+    // Two blocks that both stay would lie on each other; none would be an empty stretch.
+    for blocks in [json!([text("t1"), text("t2")]), json!([])] {
+        assert!(has(&held(blocks), "/doc/sections/0/hold", "style.value"));
+    }
+    assert_eq!(
+        checks(&held(json!([node("scene", "box", vec![text("t1")])]))),
+        []
+    );
+    // A section that is not held may hold any number.
+    assert_eq!(checks(&page_of(json!([text("t1"), text("t2")]))), []);
 }
 
 #[test]

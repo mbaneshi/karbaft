@@ -151,6 +151,12 @@ steps!(
     #[schemars(extend("x-labels" = ["آهسته‌تر از صفحه"]))]
     Scroll { Drift = "drift" }
 );
+// A section holding one block: that block stays in view while the visitor scrolls on, for one
+// more screen (`short`) or two (`long`).
+steps!(
+    #[schemars(extend("x-labels" = ["یک صفحه", "دو صفحه"]))]
+    Hold { Short = "short", Long = "long" }
+);
 // A box's shadow: `none` also removes the one a look gives it.
 steps!(
     #[schemars(extend("x-labels" = ["بدون سایه", "ملایم", "عمیق", "سخت"]))]

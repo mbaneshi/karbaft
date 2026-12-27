@@ -1,6 +1,6 @@
 //! Layout rules a schema cannot state (UI primitives stage 5b, #670).
 
-use super::node::{Node, doc_pointer};
+use super::node::{Node, SECTION, doc_pointer};
 use crate::theme::Band;
 use crate::theme::palette::Surface;
 use crate::theme::scale::Responsive;
@@ -42,6 +42,14 @@ pub fn check_layout(root: &Node) -> Vec<(String, String)> {
         // Both write the block's one animation on the same axis: a block takes one.
         if s.enter.is_some() && s.scroll.is_some() {
             bad("scroll");
+        }
+        // A held scene is one block: two that both stay would lie on each other, and none
+        // would be an empty stretch of scrolling.
+        if n.type_ == SECTION && s.hold.is_some() && n.children.len() != 1 {
+            out.push((
+                format!("/doc/sections/{}/hold", path[0]),
+                "style.value".into(),
+            ));
         }
         let alone = [
             ("direction", base_alone(&s.direction)),

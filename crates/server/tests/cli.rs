@@ -1211,12 +1211,13 @@ async fn seed_motion(dir: &Path) -> PathBuf {
         }
         b
     };
+    let held = json!({"hold": "short", "blocks": [text("t4", json!({"enter": "fade"}))]});
     let a = json!({"sections": [{"blocks": [
         text("t1", json!({"enter": "rise", "space_after": "m"})),
         {"id": "s1", "type": "stack", "props": {}, "style": {"sequence": "calm", "connector": "line", "gap": "m"}, "children": [
             text("t2", json!({"hover": "lift"}))]},
         text("t3", json!({"space_after": "l", "scroll": "drift"}))
-    ]}]});
+    ]}, held]});
     let b = json!({"sections": [{"blocks": [text("t1", json!({"space_after": "m"}))]}]});
     for (slug, doc) in [("a", a), ("b", b)] {
         let page = json!({"slug": slug, "title": "t", "published": true, "doc": doc});
@@ -1237,13 +1238,17 @@ async fn unmotion_clears_every_motion_key() {
         .arg(&cfg)
         .assert()
         .success()
-        .stdout("page a: unmotion 4\n");
+        .stdout("page a: unmotion 6\n");
     let rows = pages(&cfg).await;
     assert_eq!((rows[0].2, rows[1].2), (2, 1), "one new version for a");
     assert_eq!(rows[1], before[1], "b untouched");
     let a: serde_json::Value = serde_json::from_str(&rows[0].1).unwrap();
     assert!(!rows[0].1.contains("\"enter\"") && !rows[0].1.contains("\"hover\""));
-    assert!(!rows[0].1.contains("\"scroll\""), "{}", rows[0].1);
+    assert!(
+        !rows[0].1.contains("\"scroll\"") && !rows[0].1.contains("\"hold\""),
+        "{}",
+        rows[0].1
+    );
     let blocks = &a["doc"]["sections"][0]["blocks"];
     assert_eq!(blocks[0]["style"], serde_json::json!({"space_after": "m"}));
     assert_eq!(blocks[1]["style"], serde_json::json!({"gap": "m"}));
@@ -1274,7 +1279,7 @@ async fn unmotion_dry_run_writes_nothing() {
         "{}",
         String::from_utf8_lossy(&out.stderr)
     );
-    assert_eq!(String::from_utf8_lossy(&out.stdout), "page a: unmotion 4\n");
+    assert_eq!(String::from_utf8_lossy(&out.stdout), "page a: unmotion 6\n");
     let err = String::from_utf8_lossy(&out.stderr);
     assert!(err.contains("dry run: nothing written"), "{err}");
     assert_eq!(pages(&cfg).await, before);

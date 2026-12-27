@@ -45,6 +45,7 @@ motion off will not see it. hover underline or bar marks the link under a pointe
 A stack, a grid or a box may take sequence (quick, calm): its blocks that carry enter come in one \
 after another. \
 Any block may take scroll drift in place of enter (never both): it moves a little slower than the page. \
+A section that holds exactly one block may take hold (short, long): from the tablet screen up that block stays in view while the visitor scrolls on, and the entrances inside it play in turn; write it as a style op on the section's id. \
 A stack or a grid may take connector (line, dashed): a line that joins its blocks. \
 Any block may take place keys, each one value or by screen like columns: span (1, 2, 3, 4, full: how many columns its cell covers) and span_rows (1, 2) for a direct child of a grid, stay (off, on) to stay in view while its parent scrolls. A cell takes at most the columns the grid has on that screen; span and span_rows draw nothing outside a grid, stay works anywhere; the data order stays the reading order, so write the cards in the order a person should read them. \
 A block that reads data (the latest posts, the shop's products) may carry bind {from, where, limit}: \

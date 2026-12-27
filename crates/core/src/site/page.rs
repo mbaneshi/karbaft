@@ -1,7 +1,7 @@
 use super::blocks::{block_errors, builtin_blocks, question_list_errors};
 use super::{node, slug_ok};
 use crate::entity::Entity;
-use crate::theme::scale::{Screen, SpaceStep, WidthStep};
+use crate::theme::scale::{Hold, Screen, SpaceStep, WidthStep};
 use schemars::{JsonSchema, Schema, SchemaGenerator};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -110,6 +110,9 @@ pub struct Section {
     /// Hidden on screens this wide and wider.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub hide_from: Option<Screen>,
+    /// Its one block stays in view while the visitor scrolls on (a held scene).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hold: Option<Hold>,
     pub blocks: Vec<Block>,
 }
 
@@ -125,6 +128,7 @@ impl Section {
             width: None,
             hide_below: None,
             hide_from: None,
+            hold: None,
             blocks,
         }
     }
@@ -251,6 +255,7 @@ impl Page {
             width: serde_json::from_value(s["width"].clone()).ok(),
             hide_below: serde_json::from_value(s["hide_below"].clone()).ok(),
             hide_from: serde_json::from_value(s["hide_from"].clone()).ok(),
+            hold: serde_json::from_value(s["hold"].clone()).ok(),
             blocks: s["blocks"]
                 .as_array()
                 .into_iter()

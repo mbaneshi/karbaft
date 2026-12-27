@@ -1,0 +1,5 @@
+# A section may take `hold`: one step enum, one section field (flat, beside `width`), one style
+# key with its label, one refusal (a held section holds exactly one block) and a line for the
+# assistant. core-change, #670.
+# Measured against the commit before it: crates/core/src +31 -6.
+25

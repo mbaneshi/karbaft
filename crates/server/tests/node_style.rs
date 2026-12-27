@@ -1275,3 +1275,60 @@ async fn scroll_drift_is_written_only_where_a_block_asks_for_it() {
     // site may set, a block reached 3 to 7 px into the next one where the gap is small).
     assert!(css.contains("var(--space-gap-section)"));
 }
+
+/// A held scene: one box with two entering blocks, in a section that holds it.
+fn held_doc(hold: Option<&str>) -> Value {
+    let mut scene = json!({"id": "scene", "type": "box", "props": {}, "children": [
+        {"id": "h1", "type": "heading", "props": {"text": "تیتر", "level": 2}, "style": {"enter": "fade"}},
+        {"id": "p1", "type": "text", "props": {"markdown": "متن"}, "style": {"enter": "rise"}}]});
+    scene["style"] = json!({});
+    let mut section = json!({"blocks": [scene]});
+    if let Some(h) = hold {
+        section["hold"] = json!(h);
+    }
+    json!({"sections": [section, {"blocks": [text("after")]}]})
+}
+
+#[tokio::test]
+async fn a_held_scene_is_written_once_and_each_entering_block_plays_its_share() {
+    let plain = setup(held_doc(None)).await;
+    let plain_html = plain.html().await;
+    assert!(!plain_html.contains("data-hold") && !plain_html.contains("karb-hold"));
+    let t = setup(held_doc(Some("short"))).await;
+    let html = t.html().await;
+    assert!(html.contains(r#"<section data-hold="short">"#), "{html}");
+    let css = page_style(&html).unwrap();
+    // Only where its motion plays: motion wanted, scroll timelines supported, a screen at least
+    // the tablet screen wide and as tall.
+    assert!(
+        css.contains("@media (prefers-reduced-motion:no-preference) and (min-width:")
+            && css.contains(") and (min-height:")
+            && css.contains("{@supports (animation-timeline:view()){section[data-hold]{view-timeline:--karb-hold block}"),
+        "{css}"
+    );
+    for want in [
+        r#"section[data-hold="short"]{min-block-size:200svh}"#,
+        "section[data-hold]>.block{position:sticky;inset-block-start:var(--stay-offset,0px)}",
+        // Anything inside that takes focus lets the scene go.
+        "section[data-hold]:focus-within{min-block-size:0}section[data-hold]:focus-within>.block{position:static}",
+        r#"section[data-hold] .block[id="h1"]{animation-timeline:--karb-hold;animation-range:contain 0% contain 50%}"#,
+        r#"section[data-hold] .block[id="p1"]{animation-timeline:--karb-hold;animation-range:contain 50% contain 100%}"#,
+    ] {
+        assert!(css.contains(want), "{want} in {css}");
+    }
+    // Only the step the page uses, once.
+    assert!(!css.contains("300svh"));
+    assert_eq!(css.matches("view-timeline:--karb-hold").count(), 1);
+}
+
+#[tokio::test]
+async fn a_held_scene_on_a_site_without_motion_is_an_ordinary_section() {
+    let t = setup(held_doc(Some("long"))).await;
+    t.set_theme(json!({"motion": "none"})).await;
+    let html = t.html().await;
+    let css = page_style(&html).unwrap_or("");
+    assert!(
+        !css.contains("karb-hold") && !css.contains("sticky"),
+        "{css}"
+    );
+}

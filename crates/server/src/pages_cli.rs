@@ -280,7 +280,8 @@ impl std::fmt::Display for Unmotioned {
 
 /// `karb pages unmotion`, the back-out tool of motion steps (UI primitives
 /// stage 6a, #670, ADR 0046): every block at any depth whose style holds
-/// `enter`, `hover`, `scroll`, `sequence` or `connector` loses them through one `page.change` of `style` ops
+/// `enter`, `hover`, `scroll`, `sequence` or `connector` (and a section its
+/// `hold`) loses them through one `page.change` of `style` ops
 /// per page (one revision); every other style key stays. Run it before
 /// going back to an older binary, which reads a style holding a motion key
 /// as no style at all. `dry_run`: report only.
@@ -329,6 +330,14 @@ pub async fn unmotion(state: &AppState, dry_run: bool) -> anyhow::Result<Vec<Unm
                 (!keys.is_empty()).then(|| (b.id.clone(), Value::Object(keys)))
             })
             .collect();
+        // A held section loses `hold` too (the key is flat on the section, its id is derived).
+        let mut cleared = cleared;
+        let ids = karb_core::site::node::section_ids(&page.doc);
+        for (s, id) in page.doc.sections.iter().zip(ids) {
+            if s.hold.is_some() {
+                cleared.push((id, json!({"hold": null})));
+            }
+        }
         if cleared.is_empty() {
             continue;
         }

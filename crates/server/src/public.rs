@@ -23,7 +23,7 @@ use karb_core::site::{
     Block, ChromeSettings, FooterSettings, Page, Post, Spacing, Surface, block_def, node::Node,
     props_valid, theme::ThemeSettings,
 };
-use karb_core::theme::scale::{Connector, Screen, Sequence, SpaceStep, WidthStep};
+use karb_core::theme::scale::{Connector, Hold, Screen, Sequence, SpaceStep, WidthStep};
 use minijinja::{Value, context, value::Serde};
 use serde::Deserialize;
 use std::collections::{BTreeMap, BTreeSet};
@@ -1383,6 +1383,25 @@ pub(crate) async fn render_page_in(
             ] {
                 uses.extend(step.map(|step| StyleUse::Section { key, step }));
             }
+            // A held scene: its rules, and each entering block inside takes its share of the stretch.
+            if let Some(h) = s.hold {
+                uses.push(StyleUse::Hold { step: h.name() });
+                let mut entering: Vec<&str> = vec![];
+                let mut stack: Vec<&Block> = s.blocks.iter().rev().collect();
+                while let Some(b) = stack.pop() {
+                    if b.style.and_then(|st| st.enter).is_some() {
+                        entering.push(&b.id);
+                    }
+                    stack.extend(b.children.iter().rev());
+                }
+                let of = entering.len();
+                uses.extend(
+                    entering
+                        .into_iter()
+                        .enumerate()
+                        .map(|(nth, id)| StyleUse::Held { id, nth, of }),
+                );
+            }
             for b in &s.blocks {
                 let st = b.style.unwrap_or_default();
                 for (key, step) in crate::style::block_steps(&st) {
@@ -1424,6 +1443,7 @@ pub(crate) async fn render_page_in(
                 spacing => s.spacing.map(Spacing::name),
                 anchor => &s.anchor,
                 gap, width, hide_below => below, hide_from => from,
+                hold => s.hold.map(Hold::name),
                 blocks => blocks,
             })
         })

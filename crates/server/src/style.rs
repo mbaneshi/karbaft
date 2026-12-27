@@ -496,6 +496,39 @@ pub fn layout_attr(key: &str, screen: &str) -> String {
     }
 }
 
+/// The share of the held stretch one entering block plays in: `nth` of `of`, in whole percents.
+fn held_rule(id: &str, nth: usize, of: usize) -> String {
+    let (from, to) = (nth * 100 / of, (nth + 1) * 100 / of);
+    format!(
+        "section[data-hold] .block[id=\"{id}\"]{{animation-timeline:--karb-hold;animation-range:contain {from}% contain {to}%}}"
+    )
+}
+
+/// A held scene (`hold`): its one block stays in view while the visitor scrolls on, for one
+/// more screen (`short`) or two (`long`), and the entrances inside it play in turn. It exists
+/// only where its motion plays: motion wanted, scroll-driven animation supported, the screen
+/// at least the tablet screen wide AND as tall (a keyboard that shortens the screen, or a
+/// phone, lets it go: the section is then an ordinary section). The moment anything inside
+/// takes focus the scene lets go, so nothing a visitor tabs to or types into is held under a
+/// bar or behind a keyboard. The block sits below a header that stays (`--stay-offset`).
+fn hold_css(scales: &Scales, steps: &BTreeSet<&str>, helds: &BTreeSet<String>) -> String {
+    if steps.is_empty() {
+        return String::new();
+    }
+    let t = scales.screen.tablet.as_str();
+    let mut inner = String::from("section[data-hold]{view-timeline:--karb-hold block}");
+    for (step, screens) in [("short", 200), ("long", 300)] {
+        if steps.contains(step) {
+            inner += &format!("section[data-hold=\"{step}\"]{{min-block-size:{screens}svh}}");
+        }
+    }
+    inner += "section[data-hold]>.block{position:sticky;inset-block-start:var(--stay-offset,0px)}section[data-hold]:focus-within{min-block-size:0}section[data-hold]:focus-within>.block{position:static}";
+    inner.extend(helds.iter().map(String::as_str));
+    format!(
+        "@media (prefers-reduced-motion:no-preference) and (min-width:{t}) and (min-height:{t}){{@supports (animation-timeline:view()){{{inner}}}}}"
+    )
+}
+
 /// One use of a style key on a page: where it sits and the step it names.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum StyleUse<'a> {
@@ -554,6 +587,11 @@ pub enum StyleUse<'a> {
     },
     /// A compact form standing inside a container, once per page.
     CompactFormInColumn,
+    /// A section that holds its one block (`hold`): one set of rules per step.
+    Hold { step: &'static str },
+    /// The `nth` of `of` entering blocks inside a held section: it plays in its equal
+    /// share of the held stretch instead of following its own arrival.
+    Held { id: &'a str, nth: usize, of: usize },
 }
 
 /// The base rules of a primitive the page uses.
@@ -941,6 +979,7 @@ pub fn node_css(scales: &Scales, uses: &[StyleUse]) -> String {
     let (mut base, mut tablet, mut desktop) = (BTreeSet::new(), BTreeSet::new(), BTreeSet::new());
     let (mut frames, mut enters, mut hovers) = (BTreeSet::new(), BTreeSet::new(), BTreeSet::new());
     let mut glows = BTreeSet::new();
+    let (mut holds, mut helds) = (BTreeSet::new(), BTreeSet::new());
     let (mut openings, mut sequences) = (BTreeSet::new(), BTreeSet::new());
     let mut rails: BTreeSet<(&str, bool)> = BTreeSet::new();
     let mut drawn: BTreeSet<bool> = BTreeSet::new();
@@ -994,6 +1033,13 @@ pub fn node_css(scales: &Scales, uses: &[StyleUse]) -> String {
                 ));
             }
             StyleUse::Place { .. } => {}
+            StyleUse::Hold { step } => {
+                holds.insert(step);
+            }
+            StyleUse::Held { id, nth, of } if id_ok(id) && of > 0 => {
+                helds.insert(held_rule(id, nth, of));
+            }
+            StyleUse::Held { .. } => {}
             StyleUse::Glow { id, shadow, nested } => {
                 let parent = if nested { ".l" } else { "section" };
                 if let Some(value) = shadow_value(shadow).filter(|_| id_ok(id) && shadow != "none")
@@ -1195,6 +1241,7 @@ pub fn node_css(scales: &Scales, uses: &[StyleUse]) -> String {
         out.extend(openings);
         out.extend(sequences);
         out.extend(hovers);
+        out += &hold_css(scales, &holds, &helds);
         if uses.contains(&StyleUse::Primitive {
             type_: "stage_stripes",
         }) {
