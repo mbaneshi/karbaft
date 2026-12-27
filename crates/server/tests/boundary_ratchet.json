@@ -127,18 +127,12 @@
   "_notes": {
     "crates/server/src/home_links.rs": "L1, kept on purpose: this read stays in the server, from the tables themselves, so a build without the shop still knows which product addresses another build left unpublished. A module function cannot answer it, the module is not linked in that build.",
     "crates/core/src/module_db.rs": "L6, a read: `Read::begin` is the read snapshot of a module's `db.read()`; it never commits, so it is not a write beside the queue.",
-    "crates/modules/fleet/src/usage.rs": "L7, takes the write lock at the start (`begin_with(\"BEGIN IMMEDIATE\")`); the sdk has no queued write on a pool, so it has no turn in the queue (#608). Fine for a few hosts reporting about once a minute.",
     "crates/server/src/proactive.rs": "L5, kept on purpose: `proactive_case` is the proactive agent's own mark of one card per case (rule, subject, hash of the number, day); its table is created in this file and no module and no command owns it. Bookkeeping by design. This file is not freed from the count: the next write of an agent would appear here.",
     "crates/server/src/brief.rs": "L5, kept on purpose: the owner's daily brief takes back its own old messages from the outbox (a waiting one is deleted, a failed one loses its text). The outbox is the kernel's table; one user is not enough for a core function. Nothing in crates/core.",
-    "crates/core/src/eventlog.rs": "L6, a read: `verify_in_pages` reads the whole chain in one snapshot and ends with a rollback; it never commits a write.",
-    "crates/engine/src/schema.rs": "L7, a raw `BEGIN IMMEDIATE` on one connection for the engine's schema steps; it was there before the queue, takes the lock at the start, and the engine has no queued write on its pool."
+    "crates/core/src/eventlog.rs": "L6, a read: `verify_in_pages` reads the whole chain in one snapshot and ends with a rollback; it never commits a write."
   },
   "L6": {
     "crates/core/src/eventlog.rs": 1,
     "crates/core/src/module_db.rs": 1
-  },
-  "L7": {
-    "crates/engine/src/schema.rs": 1,
-    "crates/modules/fleet/src/usage.rs": 1
   }
 }
