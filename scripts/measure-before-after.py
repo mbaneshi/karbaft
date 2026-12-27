@@ -372,16 +372,27 @@ METRICS = [
 ]
 
 
+def likely_range(before, after):
+    """All before/after pairs as percent change, sorted; with six runs a side the
+    five lowest and five highest of the 36 are left out (about 95 %). None for
+    any other number of runs: the cut is the plan's and holds for six."""
+    if len(before) != 6 or len(after) != 6 or 0 in before:
+        return None
+    pairs = sorted((a / b - 1) * 100 for a in after for b in before)
+    return pairs[5], pairs[-6]
+
+
 def summarise(result):
-    lines = [f"{'metric':38} {'before (min..max)':>28} {'after (min..max)':>28} {'change':>8} {'sees':>7}  verdict"]
+    lines = [f"{'metric':38} {'before (min..max)':>28} {'after (min..max)':>28} {'change':>8} {'likely range':>18} {'sees':>7}  verdict"]
     rows = METRICS + [("program size MB", None)]
     for name, take in rows:
-        cells, mid, spread = [], {}, {}
+        cells, mid, spread, seen = [], {}, {}, {}
         for side in SIDES:
             if take is None:
                 values = [result["binary_bytes"][side] / 1e6]
             else:
                 values = [take(r) for r in result["runs"] if r["side"] == side]
+            seen[side] = values
             mid[side] = pct(values, .5)
             spread[side] = max(values) - min(values)
             cells.append(f"{mid[side]:.2f} ({min(values):.2f}..{max(values):.2f})")
@@ -391,7 +402,9 @@ def summarise(result):
         # the smallest change this series could have called: over 5 % and over the spread
         sees = max(5.0, max(spread.values()) / mid["before"] * 100) if mid["before"] else 0
         note = "  (middle over 5 % worse)" if change > 5 and not real else ""
-        lines.append(f"{name:38} {cells[0]:>28} {cells[1]:>28} {change:+7.1f}% {sees:6.1f}%  {verdict}{note}")
+        found = likely_range(seen["before"], seen["after"]) if take else None
+        span = f"{found[0]:+.1f}..{found[1]:+.1f}%" if found else "-"
+        lines.append(f"{name:38} {cells[0]:>28} {cells[1]:>28} {change:+7.1f}% {span:>18} {sees:6.1f}%  {verdict}{note}")
     return "\n".join(lines)
 
 
