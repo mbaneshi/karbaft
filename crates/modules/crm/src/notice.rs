@@ -26,8 +26,9 @@ use crate::payments::person;
 use crate::said_no::closed;
 use crate::{Channel, load_settings};
 use karb_core::sdk::{
-    Audit, Autonomy, Command, CommandError, Ctx, Db, FieldErrors, JobDecl, Lane, ModuleBuilder,
-    Read, SqliteConnection, Tx, Value, anyhow, async_trait, json, normalize_ir_mobile, sqlx,
+    Audit, Autonomy, Command, CommandError, Country, Ctx, Db, FieldErrors, JobDecl, Lane,
+    ModuleBuilder, Read, SqliteConnection, Tx, Value, anyhow, async_trait, country_in, json,
+    local_mobile, sqlx,
 };
 use schemars::JsonSchema;
 use serde::Deserialize;
@@ -138,6 +139,7 @@ async fn clients(conn: &mut SqliteConnection, kind: Kind) -> Result<Vec<Client>,
     ids.sort();
     ids.dedup();
     let closed = closed(conn).await?;
+    let country = country_in(conn).await?;
     let mut out = Vec::new();
     for id in ids {
         let row: Option<String> =
@@ -164,7 +166,7 @@ async fn clients(conn: &mut SqliteConnection, kind: Kind) -> Result<Vec<Client>,
             way: if closed.businesses.contains(&id) {
                 Err("do_not_contact")
             } else {
-                way(kind, &business, &contacts, &closed)
+                way(kind, &business, &contacts, &closed, country)
             },
             name: text(&business, "name"),
             category: text(&business, "category"),
@@ -183,6 +185,7 @@ fn way(
     business: &Value,
     contacts: &[Value],
     closed: &crate::said_no::Closed,
+    country: Country,
 ) -> Result<(&'static str, String), &'static str> {
     let offer = kind == Kind::Offer;
     let contacts: Vec<&Value> = contacts
@@ -202,7 +205,7 @@ fn way(
     contacts
         .into_iter()
         .chain((!offer).then_some(business))
-        .filter_map(|v| normalize_ir_mobile(&text(v, "phone")))
+        .filter_map(|v| local_mobile(&text(v, "phone"), country))
         .find(|m| !closed.number(m))
         .map(|m| ("sms", m))
         .ok_or("no_way")

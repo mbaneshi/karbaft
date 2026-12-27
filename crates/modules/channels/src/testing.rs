@@ -147,8 +147,9 @@ impl Command for SeedThread {
 
     async fn execute(&self, ctx: &Ctx, i: SeedThreadInput) -> Result<Value, CommandError> {
         let mut tx = self.db.write(Self::NAME).await?;
+        let country = karb_core::sdk::country_in(tx.conn()).await?;
         let thread = Thread {
-            address: crate::send::address_key(&i.channel, &i.address),
+            address: crate::send::address_key(&i.channel, &i.address, country),
             channel: i.channel,
             account: String::new(),
             contact_id: i.contact_id,

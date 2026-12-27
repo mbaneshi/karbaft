@@ -34,8 +34,9 @@ use karb_core::jalali::persian_digits;
 use karb_core::jobs::{JobDecl, Lane};
 use karb_core::module::ModuleRegistry;
 use karb_core::proposal::{NewProposal, Proposals, Provenance};
+use karb_core::settings::country_in;
 use karb_core::settings::{SettingsGroup, SettingsStore, site::SiteSettings};
-use karb_core::types::phone::normalize_ir_mobile;
+use karb_core::types::phone::{Country, local_mobile};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -182,8 +183,8 @@ struct Card {
 
 const NEVER: &[&str] = &["do_not_contact", "needs_mobile"];
 
-fn hash(phone: &str) -> String {
-    let normal = normalize_ir_mobile(phone).unwrap_or_else(|| phone.to_owned());
+fn hash(phone: &str, country: Country) -> String {
+    let normal = local_mobile(phone, country).unwrap_or_else(|| phone.to_owned());
     Sha256::digest(normal.as_bytes())
         .iter()
         .map(|b| format!("{b:02x}"))
@@ -220,6 +221,10 @@ impl Scan {
             .ok_or_else(|| anyhow::anyhow!("the proactive scan has no command registry"))
     }
 
+    async fn country(&self) -> anyhow::Result<Country> {
+        country_in(&mut *self.pool.acquire().await?).await
+    }
+
     /// Whether the day's ceiling is reached, or this case or person already
     /// had a card.
     async fn taken(&self, run: &Run, card: &Card) -> anyhow::Result<bool> {
@@ -240,7 +245,7 @@ impl Scan {
         )
         .bind(card.rule)
         .bind(&card.subject)
-        .bind(hash(&card.phone))
+        .bind(hash(&card.phone, self.country().await?))
         .bind(&run.day)
         .fetch_optional(&self.pool)
         .await?;
@@ -270,7 +275,7 @@ impl Scan {
         sqlx::query("INSERT INTO proactive_case (rule, subject, who, day) VALUES (?, ?, ?, ?)")
             .bind(card.rule)
             .bind(&card.subject)
-            .bind(hash(&card.phone))
+            .bind(hash(&card.phone, self.country().await?))
             .bind(&run.day)
             .execute(&self.pool)
             .await?;

@@ -9,8 +9,8 @@
 use crate::guard;
 use crate::records::{Message, Thread};
 use karb_core::sdk::{
-    ActorKind, Autonomy, Command, CommandError, Ctx, Db, Entity, FieldErrors, SqliteConnection, Tx,
-    anyhow, async_trait, json, normalize_ir_mobile, sqlx,
+    ActorKind, Autonomy, Command, CommandError, Country, Ctx, Db, Entity, FieldErrors,
+    SqliteConnection, Tx, anyhow, async_trait, country_in, json, local_mobile, sqlx,
 };
 use karb_module_crm::direct;
 use serde::{Deserialize, Serialize};
@@ -77,7 +77,10 @@ impl Command for Send {
         };
         let marketing_refused = i.purpose == "marketing" && !flags.offers_ok;
         let address = match i.channel.as_str() {
-            "sms" => flags.phone.as_deref().and_then(e164),
+            "sms" => {
+                let country = country_in(tx.conn()).await?;
+                flags.phone.as_deref().and_then(|p| e164(p, country))
+            }
             _ => flags.bale_id.clone(),
         };
         let Some(address) = address else {
@@ -214,17 +217,23 @@ pub(crate) async fn author(conn: &mut SqliteConnection, ctx: &Ctx) -> Result<Aut
     })
 }
 
-/// An Iranian mobile as E.164 (`09121234567` → `+989121234567`), from any
-/// spelling the site accepts; `None` for anything else.
-pub(crate) fn e164(phone: &str) -> Option<String> {
-    normalize_ir_mobile(phone).map(|n| format!("+98{}", &n[1..]))
+/// A mobile of the site's country as E.164 (`09121234567` →
+/// `+989121234567` in Iran), from any spelling the site accepts; `None` for
+/// anything else.
+pub(crate) fn e164(phone: &str, country: Country) -> Option<String> {
+    // Iran's numbers are kept in their national form; the others already
+    // carry their country code.
+    local_mobile(phone, country).map(|n| match n.strip_prefix('0') {
+        Some(rest) => format!("+98{rest}"),
+        None => n,
+    })
 }
 
 /// The thread's address as stored: an SMS number in E.164 when it is one.
-pub(crate) fn address_key(channel: &str, address: &str) -> String {
+pub(crate) fn address_key(channel: &str, address: &str, country: Country) -> String {
     let address = address.trim();
     match channel {
-        "sms" => e164(address).unwrap_or_else(|| address.to_owned()),
+        "sms" => e164(address, country).unwrap_or_else(|| address.to_owned()),
         _ => address.to_owned(),
     }
 }
@@ -268,7 +277,7 @@ pub(crate) async fn open_thread(
     address: &str,
     contact_id: Option<&str>,
 ) -> Result<String, CommandError> {
-    let address = address_key(channel, address);
+    let address = address_key(channel, address, country_in(tx.conn()).await?);
     let found: Option<(String, String, i64)> = sqlx::query_as(
         "SELECT id, data, version FROM channels_channels_thread
          WHERE json_extract(data, '$.channel') = ?

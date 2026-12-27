@@ -9,7 +9,7 @@ use crate::{direct, said_no::closed};
 use chrono::{DateTime, Utc};
 use karb_core::sdk::{
     ActorKind, Audit, Autonomy, Command, CommandError, Ctx, Db, FieldErrors, SqliteConnection,
-    Value, anyhow, async_trait, json, normalize_ir_mobile, sqlx, zone_in,
+    Value, anyhow, async_trait, country_in, json, local_mobile, sqlx, zone_in,
 };
 use schemars::JsonSchema;
 use serde::Deserialize;
@@ -137,7 +137,9 @@ async fn mobile_of(
     id: &str,
     business: &Value,
 ) -> Result<Option<String>, CommandError> {
-    if let Some(m) = business["phone"].as_str().and_then(normalize_ir_mobile) {
+    let country = country_in(conn).await?;
+    let read = |p: &str| local_mobile(p, country);
+    if let Some(m) = business["phone"].as_str().and_then(read) {
         return Ok(Some(m));
     }
     let phones: Vec<(Option<String>,)> = sqlx::query_as(
@@ -148,9 +150,7 @@ async fn mobile_of(
     .fetch_all(conn)
     .await
     .map_err(other)?;
-    let mut mobiles = phones
-        .iter()
-        .filter_map(|(p,)| p.as_deref().and_then(normalize_ir_mobile));
+    let mut mobiles = phones.iter().filter_map(|(p,)| p.as_deref().and_then(read));
     Ok(match (mobiles.next(), mobiles.next()) {
         (Some(only), None) => Some(only),
         _ => None,

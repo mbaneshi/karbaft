@@ -251,3 +251,21 @@ async fn a_gone_contact_is_refused() {
     assert_eq!(out["message_id"], Value::Null);
     assert!(s.list("channels_message").await.is_empty());
 }
+
+#[tokio::test]
+async fn sms_to_a_portuguese_mobile_is_queued() {
+    let s = site().await;
+    sqlx::query(
+        r#"INSERT INTO settings ("group", value, version, updated_by, updated_at)
+           VALUES ('country', '{"code":"PT","sms":true}', 1, 'system', '2026-01-01T00:00:00.000Z')"#,
+    )
+    .execute(s.pool())
+    .await
+    .unwrap();
+    let c = contact(&s, json!({"phone": "912 345 678"})).await;
+    let out = send(&s, &c, "sms", "Invented line.", "service").await;
+    assert_eq!(out["refused"], Value::Null, "{out}");
+    assert_eq!(s.outbox().await.len(), 1);
+    let thread = s.list("channels_thread").await;
+    assert_eq!(thread[0]["data"]["address"], "+351912345678");
+}
