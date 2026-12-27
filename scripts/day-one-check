@@ -44,7 +44,7 @@ def option(name):
 
 URL = option("url")
 known = ("--pack=", "--json=", "--country=", "--url=", "--owner=", "--password-file=", "--host=")
-if any(f != "--keep" and not f.startswith(known) for f in flags) \
+if any(f not in ("--keep", "--ordered") and not f.startswith(known) for f in flags) \
         or (URL and (args or not option("owner"))) or (not URL and (len(args) != 1 or not Path(args[0]).is_file())):
     print(__doc__); sys.exit(2)
 KARB = None if URL else str(Path(args[0]).resolve())
@@ -571,6 +571,98 @@ def change_checks(site, on, results):
             put("renames a staff member", not why and seen, why or "saved, but no service on the booking page offers the new name")
 
 
+# ---- a site made by a real order ----------------------------------------------
+
+class Ordered(Site):
+    """The site karb-order and karb-job-runner make from an order file. Only karb-ctl's host work (systemd,
+    the proxy) is stood in for, as deploy/test-order-alerts.sh does it."""
+
+    def start(self):
+        top, trade = self.root / "host", self.pack_dir.name
+        agent = top / "var/lib/karb-agent"
+        for d in ("usr/local/sbin", "etc/karb", "var/lib/private/karb", "srv/versions", "srv/releases", "traefik"):
+            (top / d).mkdir(parents=True, exist_ok=True)
+        for d in ("jobs", "results", "state"):
+            (agent / d).mkdir(parents=True, exist_ok=True)
+        os.chmod(agent, 0o755); os.chmod(agent / "jobs", 0o770); os.chmod(agent / "results", 0o770)
+        shutil.copytree(ROOT / "packs", top / "srv/packs")
+        shutil.copy2(KARB, top / "srv/versions/karb-v0.0.0")
+        (top / "srv/releases/new-sites").symlink_to("../versions/karb-v0.0.0")
+        (top / "etc/karb/instances").write_text("")
+        (top / "etc/karb/reserved-sites").write_text("www\n")
+        (top / "etc/passwd").write_text(f"root:x:0:0::/root:/bin/sh\nkarb-agent:x:{os.getuid()}:{os.getgid()}::/:/usr/sbin/nologin\n")
+        (top / "etc/karb/ctl.env").write_text(
+            "PAUSED_URL=http://127.0.0.1:18999\nPROVISION_ZONE=demo.test\nPROVISION_PORT_MIN=18700\nPROVISION_PORT_MAX=18799\n"
+            "PROVISION_MAX_SITES=20\nPROVISION_MIN_FREE_MB=1\nPROVISION_MAX_JOBS_PER_HOUR=50\nPROVISION_MAX_JOBS_PER_DAY=100\n"
+            "SPOOL_MAX_FILES=8\nPACKS_DIR=/srv/packs\nRELEASES_DIR=/srv/releases\n")
+        bash = shutil.which("bash")
+        runner = (ROOT / "deploy/karb-job-runner").read_text().split("\n")
+        runner[0] = f"#!{bash} -p"
+        runner = "\n".join(f"readonly R='{top}'" if x == "readonly R=''" else
+                           f"readonly OPS_UID={os.getuid()}" if x == "readonly OPS_UID=0" else x for x in runner)
+        site_cfg = self.cfg.read_text().replace(str(self.root / "data"), "@DATA@")
+        (self.root / "site.template").write_text(site_cfg)
+        ctl = f"""#!{bash}
+set -u
+cfg="{top}/etc/karb/${{2:-}}.toml"
+case $1 in
+provision) sed "s|@DATA@|{top}/var/lib/private/karb/$2|" "{self.root}/site.template" >"$cfg"; exec "{KARB}" migrate --config "$cfg" ;;
+pack-apply) exec "{KARB}" pack apply --config "$cfg" --pack "$3" --vars "$4" ;;
+exec) site=$2; shift 3; exec "{KARB}" "${{@//\\/etc\\/karb\\/$site.toml/$cfg}}" ;;
+esac
+"""
+        for name, text in (("karb-job-runner", runner), ("karb-ctl", ctl)):
+            (top / "usr/local/sbin" / name).write_text(text)
+            os.chmod(top / "usr/local/sbin" / name, 0o755)
+        sender = self.root / "sender"
+        sender.write_text(f"#!/bin/sh\ncat >'{self.root}/sent'\n"); os.chmod(sender, 0o700)
+        name = f"day-{trade}"[:30]
+        order = {"order": 1, "site": name, "trade": trade,
+                 "business": {"business_name": BUSINESS.get("business_name") or "کسب‌وکار آزمایشی", "city": "شهر نمونه", "mobile": OWNER_PHONE}}
+        (self.root / "order.json").write_text(json.dumps(order, ensure_ascii=False), encoding="utf-8")
+        env = {**os.environ, "KARB_ETC": str(top / "etc/karb"), "KARB_AGENT_BASE": str(agent),
+               "KARB_RUNNER": str(top / "usr/local/sbin/karb-job-runner")}
+        def place():
+            return subprocess.run([sys.executable, str(ROOT / "deploy/karb-order"), str(self.root / "order.json"), "--send", str(sender)],
+                                  capture_output=True, text=True, env=env, timeout=600)
+        r = place()
+        # a Persian name is often written with a half-space: ask that first, then without, so the rest is still asked
+        self.half_space = True
+        if r.returncode and "\u200c" in order["business"]["business_name"]:
+            self.half_space = (r.stderr or r.stdout).strip().splitlines()[-1][-160:]
+            order["business"] = {k: v.replace("\u200c", " ") for k, v in order["business"].items()}
+            (self.root / "order.json").write_text(json.dumps(order, ensure_ascii=False), encoding="utf-8")
+            r = place()
+        if r.returncode:
+            raise RuntimeError("the order fails: " + (r.stderr or r.stdout)[-300:])
+        sent = json.loads((self.root / "sent").read_text())
+        token = re.split(r"token=|#|/", sent["link"])[-1]
+        self.cfg = top / "etc/karb" / f"{name}.toml"
+        notes = top / "etc/karb/built" / f"{name}.notes"
+        said = [x for x in notes.read_text().splitlines() if x] if notes.exists() else []
+        pw = "p" + secrets.token_hex(12)
+        self.password = pw
+        self.serve()
+        for _ in range(240):
+            if self.p.poll() is not None:
+                break
+            try:
+                if self.http("GET", "/healthz")[0] == 200:
+                    s = self.http("POST", "/v1/auth/setup", js={"token": token, "password": pw})[0]
+                    if s not in (200, 204):
+                        raise RuntimeError(f"the setup link of the order was refused: {s}")
+                    s, h, _ = self.http("POST", "/v1/auth/login", js={"username": "owner", "password": pw})
+                    if s not in (200, 204):  # the runner may name the owner otherwise
+                        raise RuntimeError(f"the owner could not sign in: {s}")
+                    self.cookie = (h.get_all("set-cookie") or [""])[0].split(";")[0]
+                    pack = json.loads((self.pack_dir / "pack.json").read_text(encoding="utf-8"))
+                    return pack, "; ".join("the order said: " + x for x in said) or None
+            except OSError:
+                pass
+            time.sleep(0.25)
+        raise RuntimeError("the ordered site did not start: " + (self.root / "serve.log").read_text()[-300:])
+
+
 # ---- one pack ----------------------------------------------------------------
 
 def on_modules(site):
@@ -580,7 +672,7 @@ def on_modules(site):
 
 
 def check_pack(pack_dir, root):
-    site, out = Site(pack_dir, root), {"notes": [], "enter": [], "results": {}}
+    site, out = (Ordered if "--ordered" in flags else Site)(pack_dir, root), {"notes": [], "enter": [], "results": {}}
     if json.loads((pack_dir / "pack.json").read_text(encoding="utf-8")).get("demo_only"):
         out["notes"].append("a demonstration pack, not one a customer is given: not checked")
         return out
@@ -594,6 +686,9 @@ def check_pack(pack_dir, root):
                 out["enter"].append("the shop, switched on")
             else:
                 out["notes"].append(f"switching the shop on answered {s}: {b[:160]}")
+        if isinstance(site, Ordered):
+            ok = site.half_space is True
+            out["results"]["a name with a half-space can be ordered"] = {"state": "works" if ok else "does not work", "why": "" if ok else site.half_space}
         on = on_modules(site)
         seeded = {k: len(site.items(k)) for k in ("provider", "service", "availability_rule", "shop_category", "shop_product", "shop_delivery_method") if k.split("_")[0] != "shop" or "shop" in on}
         out["seeded"] = {k: v for k, v in seeded.items() if v}
@@ -637,10 +732,28 @@ def check_pack(pack_dir, root):
             out["enter"].append(words)
             for label, act in failing:
                 n += 1
+                mark = len(SENT)
                 ok, why = act(n)
                 out["results"][label].update(state="works" if ok else "does not work", why=why)
                 if ok:
                     out["results"][label]["needs"] = list(out["enter"])
+                    told[label] = owner_sms(mark) is not None
+
+        if out["results"].get("booking", {}).get("state") == "does not work" and booking_blocks \
+                and site.items("provider") and not site.items("availability_rule"):
+            whys = [site.create("availability_rule", {"provider": p["id"], "weekday": day, "start": "10:00", "end": "18:00"})[1]
+                    for p in site.items("provider") for day in ("sat", "sun", "mon", "tue", "wed")]
+            if any(whys):
+                out["notes"].append(next(w for w in whys if w))
+            else:
+                out["enter"].append("the working hours")
+                n += 1
+                mark = len(SENT)
+                ok, why = book(site, booking_blocks, n)
+                out["results"]["booking"].update(state="works" if ok else "does not work", why=why)
+                if ok:
+                    out["results"]["booking"]["needs"] = ["the working hours"]
+                    told["booking"] = owner_sms(mark) is not None
 
         if out["results"].get("booking", {}).get("state") == "works":
             n += 1

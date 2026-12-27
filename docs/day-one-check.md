@@ -53,3 +53,31 @@ claude/lane-c-any-country (328b7dcb) it is. On both, a euro site cannot be made 
 - A site rebuilt from its home carries on: `home_export` 29 of 29 and `home_roundtrip` 16 of 16 on
   claude/home-keeps-everything (bb00654e). As those tests state, a rebuilt salon takes no booking until staff
   and hours are entered again.
+
+## Sites made by a real order (claude/rehearsal merged in)
+
+    scripts/day-one-check PATH/TO/karb --ordered
+
+A real `karb-order` and job runner; only `karb-ctl`'s host work is stood in for. No order carries `open`, as the
+example order has none. Invented data, this machine only.
+
+| pack | appointment taken, seen, answered | order from the country | enquiry reaches owner | owner is told |
+|---|---|---|---|---|
+| dental | after entry | n/a | yes | yes |
+| dental-leads | n/a | n/a | yes | yes |
+| engineering | n/a | n/a | yes | yes |
+| handicrafts | n/a | after entry | yes | yes |
+| law-office | after entry | n/a | yes | yes |
+| mobile-shop | n/a | after entry | yes | yes |
+| one-page | n/a | n/a | yes | yes |
+| professional | n/a | n/a | yes | yes |
+| restaurant | after entry | after entry | yes | yes |
+| salon | after entry | n/a | yes | yes |
+
+- The owner is told with nothing entered: the order's mobile reaches the alerts.
+- Appointment "after entry": the working hours. The order says itself that they are missing.
+- Order "after entry": a product, a delivery method, the payment settings.
+- Sign-in and the owner's own changes: as in the tables above, for all ten.
+- **Fails in all ten:** an order whose business name has a half-space (U+200C), as Persian names often do, is
+  refused: "'business' holds one line of text each". `deploy/karb-order` tests each value with `isprintable()`,
+  which is false for that character. The other questions were asked after ordering with a space instead.
