@@ -10,12 +10,16 @@ For every row of "Sessions" in NOW.md (branch `supervisor`): its branches, its l
             commit of another branch names the hash (7 signs or more) in its message or in a .md file
   NO OWNER  a Handover line for nobody on NOW.md; a row whose branch is not on origin; a branch worked on in
             the last two days that no row names and no known session wrote
+The last line counts what is open: branches (how many hold nothing that dev lacks) and pull requests. Git keeps no
+history of that, so --record writes the day's numbers to docs/measurements/open-work.tsv; the line compares with the
+last day recorded before today. It never changes the exit code.
 Exit 0 when nothing is printed under these heads, 1 otherwise, 2 when NOW.md cannot be read.
 Limits: git knows commit times, not pushes. Work that is not pushed looks silent. A stop is read from the
 row's words, so a finished piece reads as LATE until its row says done. A session that commits without a
 Claude-Session line is known only by the branches its row names. --all prints every lane as well.
 """
-import argparse, collections, datetime as dt, re, subprocess, sys
+import argparse, collections, datetime as dt, json, re, subprocess, sys
+from pathlib import Path
 
 TEHRAN = dt.timezone(dt.timedelta(hours=3, minutes=30))
 # Rows whose sessions sign their commits; the others are found by the branches in their row.
@@ -29,6 +33,7 @@ IDS = {"modular": "4xxmSvpMBZz7DzVKj", "mcp": "6k1U34cBBMA5RFv2K", "provision-fi
 ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
 ap.add_argument("--all", action="store_true")
 ap.add_argument("--no-fetch", action="store_true")
+ap.add_argument("--record", action="store_true")
 ap.add_argument("--now")
 ap.add_argument("--hours", type=float, default=6)
 A = ap.parse_args()
@@ -211,4 +216,49 @@ for head, items in printed.items():
         print(f"{head} ({len(items)})")
         for i in dict.fromkeys(items):
             print("  " + i)
+
+
+def pulls():
+    """(drafts, ready) open now, or None when GitHub cannot be asked."""
+    m = re.search(r"[:/]([\w.-]+/[\w.-]+?)(?:\.git)?$", git("remote", "get-url", "origin").strip())
+    seen, n = [], 1
+    while m:
+        try:
+            r = subprocess.run(["gh", "api", f"repos/{m[1]}/pulls?state=open&per_page=100&page={n}", "--jq", "[.[].draft]"],
+                               capture_output=True, text=True, timeout=30)
+            part = json.loads(r.stdout) if r.returncode == 0 else None
+        except (OSError, ValueError, subprocess.TimeoutExpired):
+            part = None
+        if part is None:
+            return None
+        seen += part
+        if len(part) < 100:
+            return sum(seen), len(seen) - sum(seen)
+        n += 1
+
+
+book = Path(git("rev-parse", "--show-toplevel").strip()) / "docs/measurements/open-work.tsv"
+days = [l.split("\t") for l in book.read_text().splitlines()[1:]] if book.exists() else []
+today = f"{NOW:%Y-%m-%d}"
+merged = len([b for b in git("for-each-ref", "--merged=origin/dev", "--format=%(refname:lstrip=3)", "refs/remotes/origin").split() if b in tips])
+pr = None if A.now else pulls()
+values = [len(tips), merged, *(pr or ("?", "?"))]
+before = [d for d in days if d[0] < today]
+
+
+def step(i):
+    """The change since the last day recorded before today."""
+    old = before[-1][i + 1] if before else "?"
+    return f" ({values[i] - int(old):+d})" if old != "?" and values[i] != "?" else ""
+
+
+print(f"OPEN {today}: {values[0]} branches{step(0)}, {values[1]} of them wholly in dev; " +
+      (f"{values[2]} draft{step(2)} and {values[3]} ready{step(3)} pull requests" if pr else "pull requests not counted") +
+      (f"; change since {before[-1][0]}" if before else "; no earlier day recorded"))
+if A.record and pr:
+    days = [d for d in days if d[0] != today] + [[today, *map(str, values)]]
+    book.parent.mkdir(parents=True, exist_ok=True)
+    book.write_text("day\tbranches\tin_dev\tdrafts\tready\n" + "".join("\t".join(d) + "\n" for d in sorted(days)))
+elif A.record:
+    print("lanes-late: not recorded, the pull requests could not be counted", file=sys.stderr)
 sys.exit(1 if any(printed.values()) else 0)

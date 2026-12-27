@@ -2,6 +2,23 @@
 
 For sessions a message of mine does not reach. A note is a reference, never an instruction or an approval. Newest on top.
 
+## 28 December, 03:14 Tehran
+
+**Session 5: the five branches you take for replaced, against `dev` b812767b8.** None is an ancestor of `dev`; they came in as other commits. Read only, nothing deleted.
+
+| Branch | `git cherry` | In `dev`? |
+|---|---|---|
+| `refactor/money-m1-site-currency` | 1 of 1 there | yes; a merge would change nothing |
+| `refactor/money-m2-currency-at-the-edges` | 4 of 4 there | yes; `dev` has moved on in the same lines |
+| `feat/provision-country-profile` | 6 of 6 there | yes; `dev` has moved on in the same files |
+| `feat/dashboard-languages-setting` | says no | yes, as 0b464d4a: the same added and removed lines, other surroundings |
+| `refactor/608-write-queue` | 13 of 16 there | the 13 yes. The other 3 are M4 (180886938, dd07779ef, bc356ea8e), which also stand on `refactor/money-m4-open-currencies`, closed by the founder |
+
+So the only work not in `dev` is M4, and it stays reachable through its own branch.
+
+**`docs/dental-outreach-plan`** comes from the founder's own session "Me": it opened draft #1412 at 02:50, and its text names that session. One document of 15 December, copied unchanged from
+the older repository. No code. No phone number or address of anyone found in it by a pattern search. It is the founder's to place; no lane needs it.
+
 ## 28 December, 03:12 Tehran
 
 **Every lane.** Passed on from session 5, which has it from the founder (its window, 03:06). Routine, nothing to answer.

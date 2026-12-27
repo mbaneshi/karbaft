@@ -93,7 +93,30 @@ for b in ("w/late", "w/quiet", "w/ready", "w/newyear", "w/nine"):
 commit("w/good", "2026-12-28T11:40:00", "ran " + " ".join(h[:9] for h in asks.values()))
 subprocess.run(["git", "remote", "prune", "origin"], cwd=me, check=True, capture_output=True)
 rc, out = run("2026-12-28T12:00")
-check(f"nothing late: no output, exit 0 {out!r}", rc == 0 and out == "")
+check(f"nothing late: only the count, exit 0 {out!r}", rc == 0 and out.startswith("OPEN 2026-12-28: 4 branches, 1 of them wholly in dev") and out.count("\n") == 1)
+# the count over days, with a stand-in for GitHub: 101 pull requests, so the second page matters
+(top / "gh").write_text("""#!/bin/sh
+case "$2" in *page=1) python3 -c 'print(str([True]*100).lower())' ;; *page=2) echo '[false]' ;; *) exit 1 ;; esac
+""")
+(top / "gh").chmod(0o755)
+git("remote", "set-url", "origin", "https://github.com/none/made-up.git", cwd=me)
+book = me / "docs/measurements/open-work.tsv"
+book.parent.mkdir(parents=True)
+book.write_text("day\tbranches\tin_dev\tdrafts\tready\n2026-12-26\t9\t1\t105\t1\n")
+
+
+def count(path):
+    r = subprocess.run([sys.executable, str(TOOL), "--no-fetch", "--record"], cwd=me, capture_output=True, text=True, env=dict(os.environ, PATH=path))
+    return r.stdout.splitlines()[-1], book.read_text()
+
+
+line, first = count(f"{top}:{os.environ['PATH']}")
+check(f"the count falls against the day before: {line}", "4 branches (-5)" in line and "100 draft (-5) and 1 ready (+0)" in line and "since 2026-12-26" in line)
+check("the day is recorded once, also after a second run", count(f"{top}:{os.environ['PATH']}")[1] == first and len(first.splitlines()) == 3)
+(top / "gh").write_text("#!/bin/sh\nexit 1\n")
+line, after = count(f"{top}:{os.environ['PATH']}")
+check("GitHub silent: said so, and the record is left alone", "not counted" in line and after == first)
+git("remote", "set-url", "origin", str(up), cwd=me)
 commit("supervisor", "2026-12-28T11:50:00", "now", "NOW.md", "# nothing here\n")
 check("an unreadable NOW.md is an error, not silence", run("2026-12-28T12:00")[0] == 2)
 print(f"{fails} failed")
