@@ -4,7 +4,7 @@
     pull-the-plug TRIAL --new KARB [--old KARB] [-n N] [--work DIR] [--small DIR]
 
 TRIAL is one of: update, message, backup, restore, changeset,
-full-update, full-message, full-backup, payment, leftovers.
+full-update, full-message, full-backup, payment, leftovers, home.
 
 Everything is made up and local: a throwaway folder, a stand-in SMS gateway on
 127.0.0.1 in place of the phone, and for `restore` the real deploy/karb-ctl
@@ -695,6 +695,115 @@ def trial_restore():
         sys.exit(1 if bad else 0)
 
 
+# ---------------------------------------------------------------- 4. home restore into an empty site
+# Needs a karb and a karb-ctl that have `home restore` (draft branch claude/home-restore): --new, --ctl.
+
+def trial_home():
+    sh = WORK / "bin"
+    sh.mkdir()
+    (sh / "systemctl").write_text("#!/bin/sh\nexit 0\n")
+    (sh / "systemd-run").write_text("""#!/usr/bin/env bash
+creds=$(mktemp -d "$STUB/creds.XXXXXX")
+while (($#)); do
+	case $1 in
+	-p) [[ $2 != LoadCredential=config:* ]] || cp "${2#LoadCredential=config:}" "$creds/config"; shift 2 ;;
+	--*) shift ;;
+	*) break ;;
+	esac
+done
+CREDENTIALS_DIRECTORY=$creds exec "$@"
+""")
+    for f in sh.iterdir():
+        f.chmod(0o755)
+
+    def host(name):
+        root = WORK / name
+        shutil.rmtree(root, ignore_errors=True)
+        data = root / "state/karb/alpha"
+        for d in (data, root / "etc", root / "lib/sites"):
+            d.mkdir(parents=True, exist_ok=True)
+        (root / "etc/instances").write_text("alpha alpha.example 18081\n")
+        (root / "lib/sites/alpha").symlink_to(A.new)
+        cfg = root / "etc/alpha.toml"
+        cfg.write_text(f'data_dir = "{data}"\nbind = "127.0.0.1:0"\nbase_url = "https://alpha.example/"\n')
+        env = dict(os.environ, KARB_ETC=str(root / "etc"), KARB_LIB=str(root / "lib"),
+                   KARB_STATE=str(root / "state"), SYSTEMCTL=str(sh / "systemctl"),
+                   SYSTEMD_RUN=str(sh / "systemd-run"), REQUIRE_ROOT="0", STUB=str(WORK))
+        r = subprocess.run([A.new, "migrate", "--config", str(cfg)], capture_output=True, text=True)
+        if r.returncode:
+            sys.exit(r.stderr[-500:])
+        return root, data, cfg, env
+
+    def must(r):
+        if r.returncode:
+            sys.exit(f"{r.args}: {r.stderr[-600:]}")
+
+    root, data, cfg, env = host("source")
+    must(subprocess.run([A.new, "pack", "apply", "--config", str(cfg), "--pack", str(Path(A.ctl).resolve().parent.parent / "packs/dental-leads")],
+                        capture_output=True, text=True))
+    out = root / "state/karb-home-out/alpha"
+    must(subprocess.run(["bash", A.ctl, "home-commit", "alpha", str(root / "lib/sites/alpha"), str(cfg),
+                         str(data), str(root / "state/karb-home/alpha"), str(out)],
+                        env=env, capture_output=True, text=True))
+    clone = WORK / "clone"
+    must(subprocess.run(["git", "clone", "-q", str(out / "head.bundle"), "-b", "main", str(clone)],
+                        capture_output=True, text=True))
+
+    def restore(env, delay=None, aim=None):
+        p = subprocess.Popen(["bash", A.ctl, "home", "restore", "alpha", str(clone)], env=env,
+                             stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
+                             start_new_session=True)
+        if delay is not None:
+            time.sleep(delay)
+            if p.poll() is None:
+                os.killpg(p.pid, signal.SIGKILL)
+        if aim is not None:
+            # Kill when the site holds its `aim`th record (events count every write).
+            c = sqlite3.connect(aim[0] / "karb.db", timeout=5)
+            while p.poll() is None:
+                if c.execute("SELECT COUNT(*) FROM event_log").fetchone()[0] >= aim[1]:
+                    os.killpg(p.pid, signal.SIGKILL)
+                    break
+            c.close()
+        so, se = p.communicate(timeout=300)
+        return p.returncode, se.strip()
+
+    def holds(data):
+        return {t: one(data / "karb.db", f"SELECT COUNT(*) FROM {t}")
+                for t in ("site_page", "site_post")}
+
+    _, data, _, env = host("full")
+    t = time.time()
+    rc, err = restore(env)
+    took = time.time() - t
+    if rc:
+        sys.exit(err[-800:])
+    full = holds(data)
+    events = one(data / "karb.db", "SELECT COUNT(*) FROM event_log")
+    print(f"INFO it writes {events} events")
+    print(f"INFO an uncut home restore takes {took:.2f}s and makes {full}")
+    for i in range(A.n):
+        _, data, cfg, env = host(f"try{i}")
+        aimed = None
+        if i % 2:
+            aimed = 1 + (i // 2) % max(1, events - 1)
+            rc, _ = restore(env, aim=(data, aimed))
+        else:
+            rc, _ = restore(env, took * random.random())
+        left = holds(data)
+        r = {"i": i, "rc": rc, "aimed_at_event": aimed,
+             "events_left": one(data / "karb.db", "SELECT COUNT(*) FROM event_log"),
+             "left": "nothing" if not any(left.values()) else "all" if left == full else "part",
+             "has": left, "audit": subprocess.run([A.new, "audit", "verify", "--config", str(cfg)],
+                                                  capture_output=True).returncode == 0}
+        rc2, err2 = restore(env)
+        r["second_run_rc"] = rc2
+        r["second_run_says"] = "" if rc2 == 0 else re.sub(r"\(.*\)", "(…)", err2.splitlines()[-1])[-160:]
+        r["after_second"] = "all" if holds(data) == full else "part" if any(holds(data).values()) else "nothing"
+        report(r)
+    summary(["events_left", "left", "second_run_rc", "after_second", "audit", "second_run_says"])
+
+
 # ---------------------------------------------------------------- 5. changeset
 
 OPS = 40
@@ -1001,6 +1110,6 @@ def trial_payment():
              "credited_at_end", "reconcile", "starts", "audit"])
 
 
-{"payment": trial_payment, "leftovers": trial_leftovers, "update": trial_update, "message": trial_message, "backup": trial_backup,
+{"payment": trial_payment, "home": trial_home, "leftovers": trial_leftovers, "update": trial_update, "message": trial_message, "backup": trial_backup,
  "restore": trial_restore, "changeset": trial_changeset, "full-update": trial_full_update,
  "full-message": trial_full_message, "full-backup": trial_full_backup}[A.trial]()
