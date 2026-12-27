@@ -36,6 +36,11 @@ mod with {
         let mut conn = pool.acquire().await?;
         karb_module_shop::new_requests(&mut conn).await
     }
+
+    pub async fn sample_rows(pool: &SqlitePool) -> sqlx::Result<Vec<(&'static str, String)>> {
+        let mut conn = pool.acquire().await?;
+        karb_module_shop::sample_rows(&mut conn).await
+    }
 }
 
 #[cfg(feature = "shop")]
@@ -62,6 +67,10 @@ mod without {
     pub async fn new_requests(_: &SqlitePool) -> sqlx::Result<(i64, Option<String>)> {
         Ok((0, None))
     }
+
+    pub async fn sample_rows(_: &SqlitePool) -> sqlx::Result<Vec<(&'static str, String)>> {
+        Ok(Vec::new())
+    }
 }
 
 #[cfg(not(feature = "shop"))]
@@ -80,5 +89,6 @@ mod tests {
         assert_eq!(delivery_and_payment(&pool).await.unwrap(), (false, false));
         assert!(!has_own_product(&pool).await.unwrap());
         assert_eq!(new_requests(&pool).await.unwrap(), (0, None));
+        assert!(sample_rows(&pool).await.unwrap().is_empty());
     }
 }

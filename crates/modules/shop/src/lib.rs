@@ -27,7 +27,9 @@ pub use catalogue::{
     ProductInput, ProductPage, Sort, load_catalogue, load_product,
 };
 pub use category::{AttrKind, AttributeDef, Category, Choice};
-pub use facts::{delivery_and_payment, first_missing_step, has_own_product, new_requests};
+pub use facts::{
+    delivery_and_payment, first_missing_step, has_own_product, new_requests, sample_rows,
+};
 pub use order::{
     DeliveryMethod, Order, OrderLine, OrderState, PaymentClaim, PaymentMethod, PaymentState,
     ShopSettings,

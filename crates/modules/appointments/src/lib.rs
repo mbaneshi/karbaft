@@ -20,6 +20,7 @@ pub mod messages;
 pub mod model;
 pub mod occupancy;
 pub mod readiness;
+pub mod rows;
 mod release;
 mod schedule;
 mod staff;
@@ -36,6 +37,7 @@ pub use counts::{
 use karb_core::sdk::{JobDecl, Lane, Module, ModuleBuilder};
 use model::*;
 pub use readiness::{first_missing_step, hours_as_seeded};
+pub use rows::{Row, row_field, sample_rows};
 use std::time::Duration;
 
 pub struct Appointments;
