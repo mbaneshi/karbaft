@@ -18,7 +18,14 @@
 #
 # Settings: CARGO_TARGET_DIR, CARGO_BUILD_JOBS (4), CI_TEST_PROGRAMS,
 # MIN_FREE_GB (15). MAC_CHECK_SWEEP=1 removes, before each part, the test
-# programs THIS run built earlier; only with a CARGO_TARGET_DIR of your own.
+# programs THIS run built earlier; never in the shared target.
+#
+# In a running container of your own (the cargo parts run there, on a fresh copy
+# of exactly the commit; the dashboard and browser parts stay on the Mac):
+#   MAC_CHECK_CONTAINER=name
+#   MAC_CHECK_MOUNT=/folder/on/the/mac:/the/same/folder/inside
+#   MAC_CHECK_TARGET=/target/inside   (kept between runs; default /var/mac-check)
+# The copy of the source is left in that folder.
 set -uo pipefail
 
 cd "$(git rev-parse --show-toplevel)" || exit 2
@@ -40,6 +47,17 @@ tree=$(git rev-parse 'HEAD^{tree}')
 dev=$(git rev-parse origin/dev)
 echo "mac-check commit ${commit:0:9} tree $tree on dev ${dev:0:9} ($(uname -s))"
 
+cont=${MAC_CHECK_CONTAINER:-}
+if [ -n "$cont" ]; then
+	mount=${MAC_CHECK_MOUNT:-}
+	case "$mount" in ?*:?*) ;; *) die "MAC_CHECK_CONTAINER needs MAC_CHECK_MOUNT=mac-folder:inside-folder" ;; esac
+	target=${MAC_CHECK_TARGET:-/var/mac-check}
+else
+	target=$CARGO_TARGET_DIR
+fi
+# A command where cargo's files are: in the container, or here.
+box() { if [ -n "$cont" ]; then docker exec "$cont" "$@"; else "$@"; fi; }
+
 browser=${BROWSER:-}
 if [ -z "$browser" ]; then
 	browser=0
@@ -51,16 +69,16 @@ if [ "$list" = 0 ]; then
 	# Untracked files count too: cargo would compile them.
 	dirty=$(git status --porcelain -- Cargo.toml Cargo.lock .cargo crates web themes packs showcases scripts)
 	[ -z "$dirty" ] || die "files differ from the commit: $(echo "$dirty" | head -3 | tr '\n' ' ')"
-	if [ "${MAC_CHECK_SWEEP:-0}" = 1 ] && [ "$CARGO_TARGET_DIR" = "$shared" ]; then
-		die "MAC_CHECK_SWEEP needs a CARGO_TARGET_DIR of your own, never the shared one"
+	if [ "${MAC_CHECK_SWEEP:-0}" = 1 ] && [ "$target" = "$shared" ]; then
+		die "MAC_CHECK_SWEEP needs a target folder of your own, never the shared one"
 	fi
-	mkdir -p "$CARGO_TARGET_DIR" || die "no target folder"
+	{ box mkdir -p "$target" && box touch "$target/mac-check.stamp"; } || die "no target folder"
 	logs=$(mktemp -d "${TMPDIR:-/tmp}/mac-check.XXXXXX") || die "no log folder"
 	echo "logs in $logs"
 fi
 
 failed=0
-free_gb() { df -Pk "$CARGO_TARGET_DIR" | awk 'NR==2 {print int($4 / 1048576)}'; }
+free_gb() { box df -Pk "$target" | awk 'NR==2 {print int($4 / 1048576)}'; }
 
 # part <name> <command...>
 part() {
@@ -70,11 +88,11 @@ part() {
 		echo "$name: $*"
 		return
 	fi
-	if [ "${MAC_CHECK_SWEEP:-0}" = 1 ] && [ -d "$CARGO_TARGET_DIR/debug/deps" ]; then
-		find "$CARGO_TARGET_DIR/debug/deps" -maxdepth 1 -type f ! -name '*.*' -newer "$logs" -delete
+	if [ "${MAC_CHECK_SWEEP:-0}" = 1 ] && box test -d "$target/debug/deps"; then
+		box find "$target/debug/deps" -maxdepth 1 -type f ! -name '*.*' -newer "$target/mac-check.stamp" -delete
 	fi
 	[ "$(free_gb)" -ge "$min" ] || die "stopped before $name: under $min GB free (parts before it: $failed failed)"
-	! pgrep -x cargo >/dev/null || die "stopped before $name: another cargo is running"
+	! box pgrep -x cargo >/dev/null || die "stopped before $name: another cargo is running"
 	# A shared target folder can hold our crates as ANOTHER worktree built them,
 	# and cargo takes them for current. Newer files make it compile ours.
 	git ls-files -z | xargs -0 touch -c
@@ -95,19 +113,38 @@ export -f pnpm_
 
 # The server embeds the dashboard build, so it comes before any cargo part.
 part web bash -c 'set -e; for s in "install --frozen-lockfile" tokens:check lint:styles check test build; do pnpm_ $s; done'
-part fmt cargo fmt --all --check
-part clippy cargo clippy --all-targets --locked -- -D warnings
-part clippy-mcp cargo clippy --workspace --all-targets --locked --features mcp -- -D warnings
-part clippy-without-leads cargo clippy -p karb-server --all-targets --locked --no-default-features -- -D warnings
-part clippy-cad cargo clippy --workspace --all-targets --locked --features cad -- -D warnings
-part compile-release cargo check -p karb-server --all-targets --locked --no-default-features --features leads
-part compile-module-list cargo check -p karb-modules --all-targets --locked --no-default-features
+
+# From here the cargo parts run through "${run[@]}".
+run=(env)
+if [ -n "$cont" ] && [ "$list" = 0 ]; then
+	copy=$(mktemp -d "${mount%%:*}/mac-check.XXXXXX") || die "cannot write to ${mount%%:*}"
+	git archive "$commit" | tar -x -C "$copy" || die "cannot copy the commit"
+	{ mkdir -p "$copy/web/dashboard" && cp -R web/dashboard/build "$copy/web/dashboard/"; } || die "no dashboard build to copy"
+	find "$copy" -type f -exec touch {} +
+	run=(docker exec -w "${mount#*:}/$(basename "$copy")" -e "CARGO_TARGET_DIR=$target"
+		-e "CARGO_BUILD_JOBS=$CARGO_BUILD_JOBS" -e CARGO_INCREMENTAL=0 -e CARGO_TERM_COLOR=never)
+	[ -z "${CI_TEST_PROGRAMS:-}" ] || run+=(-e "CI_TEST_PROGRAMS=$CI_TEST_PROGRAMS")
+	run+=("$cont")
+	echo "source copy in $copy, cargo in container $cont"
+fi
+cargo_part() {
+	local name=$1
+	shift
+	if [ "$list" = 1 ]; then part "$name" "$@"; else part "$name" "${run[@]}" "$@"; fi
+}
+cargo_part fmt cargo fmt --all --check
+cargo_part clippy cargo clippy --all-targets --locked -- -D warnings
+cargo_part clippy-mcp cargo clippy --workspace --all-targets --locked --features mcp -- -D warnings
+cargo_part clippy-without-leads cargo clippy -p karb-server --all-targets --locked --no-default-features -- -D warnings
+cargo_part clippy-cad cargo clippy --workspace --all-targets --locked --features cad -- -D warnings
+cargo_part compile-release cargo check -p karb-server --all-targets --locked --no-default-features --features leads
+cargo_part compile-module-list cargo check -p karb-modules --all-targets --locked --no-default-features
 # The main tests in pieces, so that the programs of one piece can make room.
-part tests-a-d scripts/ci-test --workspace --locked --test '[a-d]*'
-part tests-e-o scripts/ci-test --workspace --locked --test '[e-o]*'
-part tests-p-z scripts/ci-test --workspace --locked --test '[p-z]*'
-part tests-unit scripts/ci-test --workspace --locked --lib --bins
-part tests-doc cargo test --workspace --locked --doc
+cargo_part tests-a-d scripts/ci-test --workspace --locked --test '[a-d]*'
+cargo_part tests-e-o scripts/ci-test --workspace --locked --test '[e-o]*'
+cargo_part tests-p-z scripts/ci-test --workspace --locked --test '[p-z]*'
+cargo_part tests-unit scripts/ci-test --workspace --locked --lib --bins
+cargo_part tests-doc cargo test --workspace --locked --doc
 
 if [ "$browser" = 1 ]; then
 	lock=$HOME/.local/share/karbaft-ops/e2e.lock

@@ -377,8 +377,9 @@ jobs:
 
   # The required status. Passes only when `changes` succeeded and every other
   # job succeeded or was skipped because the change is docs only.
+  # Skipped under CI_MAC_GATE: a green `check` with nothing compiled would mislead.
   check:
-    if: ${{ !cancelled() }}
+    if: ${{ !cancelled() && needs.changes.outputs.gate != 'true' }}
     needs: [changes, web, rust, deploy]
     runs-on: ubuntu-latest
     steps:
@@ -388,7 +389,6 @@ jobs:
           CODE: ${{ needs.changes.outputs.code }}
           FULL: ${{ needs.changes.outputs.full }}
           SCOPE: ${{ needs.changes.outputs.scope }}
-          GATE: ${{ needs.changes.outputs.gate }}
           WHY: ${{ needs.changes.outputs.why }}
           SETS: ${{ needs.changes.outputs.sets }}
           PROOF: ${{ needs.changes.outputs.proof }}
@@ -412,6 +412,15 @@ jobs:
                        or ($sets == "[]" and .key == "rust" and .value.result == "skipped")
                        or ($full == "false" and .key == "deploy" and .value.result == "skipped")
                        or (.value.result == "skipped" and (.key | IN($proven[])))))'
+
+  # What a pull request shows instead of `check` when the Mac run is the check.
+  mac-check-needed:
+    name: "not tested here: Mac check needed"
+    needs: changes
+    if: needs.changes.outputs.gate == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "**Nothing was compiled or tested here.** The check before the merge is scripts/mac-check on this exact tree; the full run follows on dev." | tee -a "$GITHUB_STEP_SUMMARY"
 
   # Dashboard kit gate (W1-B): screenshots at 360/1280 px in light and dark,
   # axe and keyboard checks, in Chromium. Offline: the suite serves the built

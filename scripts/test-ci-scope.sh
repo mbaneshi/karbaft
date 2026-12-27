@@ -46,6 +46,5 @@ says "a light run names what it left out" true true light "rust (cad), dashboard
 says "a full run says so" true true full "Full set."
 says "a draft says so" true false light "Draft"
 says "documents only says so" false false full "only documents"
-GATE=true says "under the Mac gate it says nothing was run" false false full "Nothing was compiled or tested here"
 PROOF="web:11 site-e2e:12" says "a proven job names its run" true true full "site-e2e passed on exactly these files in run 12"
 exit "$failed"
