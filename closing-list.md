@@ -23,6 +23,7 @@
 | Product for individuals | 624, 631 to 642 | #380 | on hold; two of them are decisions (632 name, 633 voice and photos) and go into the list there |
 | W3: move filetransfer.ir onto ground (first customer) | 94 | #428 | old plan, before the site list |
 | W3: Rangnameh R2 blocks and R3 composer | 95 | #670 | page blocks built (#116); the composer was replaced by the page program |
+| Rework pricing: done-for-you setup + maintenance subscription | 170 | #524 | direction of 2026-12-10, replaced by the pricing issue; its open amounts (server cost, hourly value, final prices) belong there |
 | Wave 2 re-plan: build and run the business by conversation (dr | 171 | #178 | rejected draft; its need is the business-by-conversation program |
 | Before deploying #227: an engine config naming an unregistered | 237 | nothing left | past: that check was for one old release; the balance watch was made independent in #248 |
 | #191: put the founder's §10 answers (FD-48) on the issue, so t | 268 | nothing left | done: #267 merged, FD-48 in the decisions file, #191 closed |
