@@ -1,0 +1,4 @@
+# A page block may take `scroll: drift`, a motion step: one step enum, one style key with its
+# label, one refusal (not together with `enter`) and a line for the assistant. core-change, #670.
+# Measured on local/any-motion against origin/claude/lane-a-any-look: crates/core/src +20 -4.
+16

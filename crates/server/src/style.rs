@@ -11,8 +11,8 @@ use karb_core::site::theme::ThemeSettings;
 use karb_core::site::{Band, Section, Style, Surface};
 use karb_core::theme::scale::{
     Align, Columns, Css, Direction, Enter, Flow, HeightStep, Hover, Justify, RadiusStep,
-    Responsive, Scales, Screen, Scrim, Shadow, SizeStep, SpaceStep, Span, SpanRows, Stay, Tone,
-    Tracks,
+    Responsive, Scales, Screen, Scrim, Scroll, Shadow, SizeStep, SpaceStep, Span, SpanRows, Stay,
+    Tone, Tracks,
 };
 use karb_core::theme::{Derived, Mode, ModeTokens, css_name, palette};
 use std::collections::BTreeSet;
@@ -63,6 +63,7 @@ pub fn block_steps(st: &Style) -> Vec<(&'static str, &'static str)> {
         ("hide_from", st.hide_from.map(Screen::name)),
         ("enter", st.enter.map(Enter::name)),
         ("hover", st.hover.map(Hover::name)),
+        ("scroll", st.scroll.map(Scroll::name)),
         ("size", st.size.map(SizeStep::name)),
     ];
     keys.into_iter()
@@ -309,6 +310,17 @@ fn motion_rule(sel: &str, key: &str, step: &str) -> Option<MotionRule> {
             "@keyframes karb-enter-rise{from{opacity:0;translate:0 calc(4 * var(--motion-distance))}}"
         }
         ("enter", "zoom") => "@keyframes karb-enter-zoom{from{opacity:0;scale:.94}}",
+        // A little slower than the page: four distances below its place to four above,
+        // over the whole crossing, on the block axis only (the distance is zero under
+        // reduced motion, and the finished state is the block in its place).
+        ("scroll", "drift") => {
+            return Some(MotionRule::Enter(
+                "@keyframes karb-scroll-drift{from{translate:0 calc(4 * var(--motion-distance))}to{translate:0 calc(-4 * var(--motion-distance))}}",
+                format!(
+                    "@media (prefers-reduced-motion:no-preference){{@supports (animation-timeline:view()){{{sel}{{animation:karb-scroll-drift linear both;animation-timeline:view();animation-range:cover 0% cover 100%}}}}}}"
+                ),
+            ));
+        }
         ("hover", "lift") => {
             return Some(MotionRule::Hover(format!(
                 "@media (hover:hover) and (prefers-reduced-motion:no-preference){{{sel}{{transition:transform var(--motion-fast) ease-out}}{sel}:hover{{transform:translateY(calc(-1 * var(--motion-distance)))}}}}"
@@ -1277,7 +1289,7 @@ fn drawing_beats() -> String {
     BEATS.clone()
 }
 
-const MOTION_KEYS: [&str; 2] = karb_core::site::node::MOTION_STYLE;
+const MOTION_KEYS: [&str; 3] = karb_core::site::node::MOTION_STYLE;
 
 /// Where a band would show a stripe of the page's own surface, it does not.
 /// The band the page opens with starts directly under the header, of two

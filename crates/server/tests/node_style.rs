@@ -270,6 +270,7 @@ fn node_css_uses_logical_properties_only() {
     for (key, steps) in [
         ("enter", &["fade", "rise", "zoom"][..]),
         ("hover", &["lift", "glow"][..]),
+        ("scroll", &["drift"][..]),
     ] {
         for &step in steps {
             uses.push(StyleUse::Block {
@@ -286,7 +287,9 @@ fn node_css_uses_logical_properties_only() {
     }
     let css = node_css(&scales, &uses);
     assert!(
-        css.contains("karb-enter-zoom") && css.contains(":hover"),
+        css.contains("karb-enter-zoom")
+            && css.contains(":hover")
+            && css.contains("karb-scroll-drift"),
         "{css}"
     );
     for bad in [
@@ -1241,4 +1244,26 @@ async fn the_page_opens_with_the_first_section_a_screen_shows() {
     .unwrap();
     let want = format!("@media (min-width:40rem){{{UNDER_HEADER}}}");
     assert!(css.ends_with(&want), "{css}");
+}
+
+#[tokio::test]
+async fn scroll_drift_is_written_only_where_a_block_asks_for_it() {
+    // Still wherever it cannot move: inside the reduced-motion and the support gates, both.
+    let mut d = moving_doc(false);
+    d["sections"][1]["blocks"][0]["style"] = json!({"scroll": "drift"});
+    let plain = setup(moving_doc(false)).await.html().await;
+    let plain = page_style(&plain).unwrap().to_owned();
+    let t = setup(d).await;
+    let html = t.html().await;
+    let css = page_style(&html).unwrap();
+    let b3 = r#"section>.block[id="b3"]"#;
+    let drift = format!(
+        "{}{}",
+        "@keyframes karb-scroll-drift{from{translate:0 calc(4 * var(--motion-distance))}to{translate:0 calc(-4 * var(--motion-distance))}}",
+        format!(
+            "@media (prefers-reduced-motion:no-preference){{@supports (animation-timeline:view()){{{b3}{{animation:karb-scroll-drift linear both;animation-timeline:view();animation-range:cover 0% cover 100%}}}}}}"
+        )
+    );
+    assert_eq!(css, format!("{plain}{drift}"), "{css}");
+    assert!(!plain.contains("karb-scroll-drift"));
 }

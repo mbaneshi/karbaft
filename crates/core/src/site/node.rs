@@ -11,8 +11,8 @@ use crate::command::FieldErrors;
 use crate::theme::palette::Surface;
 use crate::theme::scale::{
     Align, Blend, Columns, Connector, Direction, Enter, Flow, HeightStep, Hover, Justify,
-    RadiusStep, Responsive, Screen, Scrim, Sequence, Shadow, SizeStep, SpaceStep, Span, SpanRows,
-    Stay, Tracks, WidthStep,
+    RadiusStep, Responsive, Screen, Scrim, Scroll, Sequence, Shadow, SizeStep, SpaceStep, Span,
+    SpanRows, Stay, Tracks, WidthStep,
 };
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -124,6 +124,9 @@ pub struct Style {
     /// A page block: what it does under a pointer.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub hover: Option<Hover>,
+    /// A page block: it moves a little slower than the page (not with `enter`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub scroll: Option<Scroll>,
     /// A container: its entering blocks come in one after another.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sequence: Option<Sequence>,
@@ -161,7 +164,7 @@ pub const SECTION_STYLE: [&str; 6] = [
 pub const BLOCK_STYLE: [&str; 3] = ["space_after", "hide_below", "hide_from"];
 /// The motion keys every page block takes, in form order (stage 6a); served
 /// as their own kind so the section and block forms stay as they were.
-pub const MOTION_STYLE: [&str; 2] = ["enter", "hover"];
+pub const MOTION_STYLE: [&str; 3] = ["enter", "hover", "scroll"];
 /// The look keys a leaf block may declare on its entry (#670 package 1), in
 /// form order.
 pub const LEAF_STYLE: [&str; 3] = ["size", "text_fill", "surface"];
@@ -175,7 +178,7 @@ pub const SHARED_STYLE: [&str; 1] = ["surface"];
 pub const PLACE_STYLE: [&str; 3] = ["span", "span_rows", "stay"];
 /// Every style key: a section's, then `space_after`, then a container's own,
 /// then the motion keys, then a leaf's look keys.
-pub const STYLE_KEYS: [&str; 27] = [
+pub const STYLE_KEYS: [&str; 28] = [
     "surface",
     "space_block",
     "gap",
@@ -203,6 +206,7 @@ pub const STYLE_KEYS: [&str; 27] = [
     "span",
     "span_rows",
     "stay",
+    "scroll",
 ];
 
 impl Style {
@@ -468,7 +472,7 @@ pub fn style_schema() -> Value {
 const MOTION_HINT: &str =
     "فقط وقتی دیده می‌شود که پویانمایی سایت روشن باشد و بازدیدکننده حرکت کمتر نخواسته باشد.";
 
-const STYLE_LABELS: [(&str, &str); 27] = [
+const STYLE_LABELS: [(&str, &str); 28] = [
     ("surface", "رنگ زمینه"),
     ("space_block", "فاصلهٔ بالا و پایین"),
     ("gap", "فاصلهٔ میان بلوک‌ها"),
@@ -489,6 +493,7 @@ const STYLE_LABELS: [(&str, &str); 27] = [
     ("shadow", "سایه"),
     ("enter", "ورود به دید"),
     ("hover", "زیر نشانگر"),
+    ("scroll", "حرکت با پیمایش"),
     ("sequence", "یکی پس از دیگری"),
     ("connector", "خط پیوند"),
     ("size", "اندازهٔ نوشته"),
