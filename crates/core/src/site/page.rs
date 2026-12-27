@@ -1,16 +1,12 @@
 use super::blocks::{block_errors, builtin_blocks, question_list_errors};
-use super::{node, slug_ok};
+use super::node;
 use crate::entity::Entity;
+use crate::public_page::{RESERVED, slug_ok};
 use crate::theme::scale::{Screen, SpaceStep, WidthStep};
 use schemars::{JsonSchema, Schema, SchemaGenerator};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::collections::HashSet;
-
-/// Slugs the public router owns.
-pub(crate) const RESERVED: [&str; 10] = [
-    "admin", "v1", "static", "blog", "f", "healthz", "plans", "ar", "en", "fa",
-];
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct Block {

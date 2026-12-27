@@ -390,7 +390,7 @@ fn the_release_image_copies_every_embedded_file() {
 const PAGE_BUILDER_TIES: &[(&str, usize, &str)] = &[
     (
         "module.rs",
-        12,
+        11,
         "the builder's block and source types (sdk names) and seven boot calls into the page builder's tables",
     ),
     (
