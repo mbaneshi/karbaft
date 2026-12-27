@@ -27,6 +27,9 @@ exit 0
 EOF
 printf '#!/bin/sh\nexit 0\n' >"$t/bin/pnpm"
 printf '#!/bin/sh\nexit 1\n' >"$t/bin/pgrep"
+# On Linux mac-check itself starts the browser suites, with these two.
+printf '#!/bin/sh\n[ "${PLANT:-}" != browser ]\n' >"$t/bin/docker"
+printf '#!/bin/sh\necho 1.0.0\n' >"$t/bin/node"
 chmod +x "$t/bin/"*
 export PATH=$t/bin:$PATH
 
@@ -73,6 +76,7 @@ clean
 check "a failing first test group" fail "part(s) failed" PLANT=fail AT='[a-d]*'
 clean
 check "the browser suites skipped by hand" fail "MAC CHECK INCOMPLETE" BROWSER=0
+if [ "$(uname -s)" = Linux ]; then check "a failing browser suite" fail "1 part(s) failed; tree $tree" PLANT=browser; fi
 check "stopped half-way: later parts never start" fail "tests-unit: pass" PLANT=stop AT=--doc
 clean
 check "a tracked file edited during the run" fail "files differ" PLANT=edit AT=--doc
