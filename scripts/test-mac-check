@@ -105,6 +105,9 @@ planted() { # <name> <file> <from> <to> <text>
 planted "one test file taken out of this script" scripts/mac-check '\(--all-features --test h0_safety.*\) --test storage_api$' '\1' "not run by mac-check: cargo test -p karb-server --locked --all-features"
 planted "a test file only ci.yml has" .github/workflows/ci.yml '--test app_mounts --test storage_api$' '--test app_mounts --test storage_api --test one_more' "one_more"
 planted "a feature only ci.yml has" .github/workflows/ci.yml '--features cad -- -D' '--features cad,more -- -D' "cad,more"
+planted "a new script in the web job" .github/workflows/ci.yml 'tokens:check$' 'tokens:verify' "tokens:verify (job web)"
+planted "a job nobody has a part for" .github/workflows/ci.yml '^  site-e2e:$' '  another-e2e:' "the job another-e2e"
+planted "another browser suite" .github/workflows/ci.yml 'playwright.site.config.ts$' 'playwright.other.config.ts' "playwright.other.config.ts (job site-e2e)"
 check "clean again" 0 "MAC CHECK PASS tree $tree"
 check "a cargo that is still ending is waited for" 0 "MAC CHECK PASS tree $tree" BUSY=once
 check "a cargo that stays stops the run and is named" fail "another cargo is still running after 2 s: pid $$ in " BUSY=always

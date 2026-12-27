@@ -237,12 +237,12 @@ fi
 if [ "$list" = 0 ]; then
 	plan=$(BROWSER=1 bash "$me" --list) || die "cannot list the parts"
 	python3 -I - "$plan" <<'PY' || die "ci.yml runs tests or lints that this script does not; tree $tree"
-import re, sys
+import re, shlex, sys
 
 lines = open('.github/workflows/ci.yml').read().split('\n')
 
 
-def commands():
+def commands(named=False):
     job, i = None, 0
     while i < len(lines):
         m = re.match(r'  ([\w-]+):\s*$', lines[i])
@@ -260,7 +260,8 @@ def commands():
                 i += 1
             value = ('\n' if value[0] == '|' else ' ').join(body)
         if job != 'deploy':
-            yield from re.split(r'\n|&&|\|\||;', value.replace('\\\n', ' '))
+            for c in re.split(r'\n|&&|\|\||;', value.replace('\\\n', ' ')):
+                yield (job, c) if named else c
 
 
 def key(command):
@@ -288,6 +289,24 @@ pieces = ["scripts/ci-test --workspace --locked --test [!e-z]*", "scripts/ci-tes
 if all(key(p) in here for p in pieces):
     here.add(whole)
 missing = [c for k, c in wanted if k not in here]
+# Every job is either covered by parts or named here as needing none, so that a
+# new job cannot appear unnoticed; in the jobs that are not cargo, every command.
+parts = dict(line.partition(': ')[::2] for line in sys.argv[1].split('\n'))
+jobs = [m[1] for line in lines[lines.index('jobs:'):] if (m := re.match(r'  ([\w-]+):\s*$', line))]
+known = {'changes', 'check', 'deploy', 'web', 'rust', 'dashboard-e2e', 'site-e2e'}
+missing += [f'the job {j} (no part is known for it)' for j in jobs if j not in known]
+web = re.search(r'for s in (.*?); do ', parts.get('web', ''))
+scripts = shlex.split(web[1]) if web else []
+suites = {'': 'browser-dashboard', '-c playwright.site.config.ts': 'browser-site'}
+for job, command in commands(named=True):
+    command = ' '.join(command.split())
+    if job == 'web' and command and not command.startswith('echo '):
+        step = re.fullmatch(r'pnpm -C web/dashboard (.+)', command)
+        if not step or step[1] not in scripts:
+            missing.append(f'{command} (job web)')
+    if job in ('dashboard-e2e', 'site-e2e') and (test := re.search(r'playwright test(.*)', command)):
+        if suites.get(test[1].strip()) not in parts:
+            missing.append(f'playwright test{test[1]} (job {job})')
 for c in missing:
     print('not run by mac-check: ' + c)
 if len(wanted) < 8:
