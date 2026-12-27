@@ -31,7 +31,7 @@ function showFailure(): void {
 async function loadWords(): Promise<boolean> {
 	for (let attempt = 0; attempt < 2; attempt++) {
 		try {
-			await loadTwins(twinChain(LOCALE));
+			await loadTwins(twinChain());
 			return true;
 		} catch {
 			/* try once more, then say so */

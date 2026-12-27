@@ -1,3 +1,4 @@
+// @ts-nocheck -- a Node build helper; the dashboard tsconfig has no Node types.
 // A language's words are loaded only when it is read (ADR 0028 follow-up).
 //
 // Source stays as it is: a message file imports its twins (`./en/guides`) and
@@ -123,21 +124,12 @@ export function localeTwins(root) {
 				if (!build) return 'export const __twin = () => ({}); export const twinChain = () => []; export async function loadTwins() {}';
 				const l = langs();
 				return `
-const loaded = {};
-const LOADERS = { ${l.map((x) => `${x}: () => import('${VIRT}/${x}')`).join(', ')} };
-const EMPTY = {};
-/** A twin file of a loaded language; nothing of one that is not loaded. */
-export function __twin(lang, key) {
-	const l = loaded[lang];
-	if (!l) return EMPTY;
-	if (!(key in l)) throw new Error('missing twin ' + lang + ' ' + key);
-	return l[key];
-}
-/** The languages whose words a reader of \`locale\` needs: Persian is in the code; the others fall back to English. */
-export const twinChain = (locale) => (locale === 'fa' || !(locale in LOADERS) ? [] : locale === 'en' ? ['en'] : ['en', locale]);
-export async function loadTwins(chain) {
-	await Promise.all(chain.filter((x) => !loaded[x]).map(async (x) => { loaded[x] = (await LOADERS[x]()).default; }));
-}`;
+import { LOCALE } from '$lib/i18n';
+import { createRegistry } from '$lib/twinRegistry';
+const reg = createRegistry(LOCALE, { ${l.map((x) => `${x}: () => import('${VIRT}/${x}')`).join(', ')} });
+export const __twin = reg.twin;
+export const twinChain = () => reg.chainOf(LOCALE);
+export const loadTwins = reg.load;`;
 			}
 			if (id.startsWith(`\0${VIRT}/`)) {
 				const lang = id.slice(`\0${VIRT}/`.length);

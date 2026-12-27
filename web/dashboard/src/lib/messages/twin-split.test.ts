@@ -1,5 +1,4 @@
 import { describe, expect, it } from 'vitest';
-// @ts-expect-error a build script, plain JavaScript
 import { readFromRegistry, rewriteTwinImports, twinLeaks, twinOf } from '../../../scripts/vite-locale-twins.mjs';
 
 const SRC = '/w/src';
@@ -56,8 +55,8 @@ describe('a twin import becomes a read from the registry', () => {
 			]
 		};
 		const out = rewriteTwinImports(code, ast, (s: string) => (s === './en/x' ? { lang: 'en', key: 'k' } : null));
-		expect(out).toContain(`const { a: a } = __twin("en", "k");`);
-		expect(out).toContain(`import { b } from './y';`);
-		expect(out.startsWith(`import { __twin } from 'virtual:karb-twins';`)).toBe(true);
+		expect(out ?? '').toContain(`const { a: a } = __twin("en", "k");`);
+		expect(out ?? '').toContain(`import { b } from './y';`);
+		expect((out ?? '').startsWith(`import { __twin } from 'virtual:karb-twins';`)).toBe(true);
 	});
 });
