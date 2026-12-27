@@ -38,6 +38,8 @@ Tasks by rule, not by hand: all 527 commits with feat, fix, refactor or perf tha
 
 **How the visitor and owner lines are counted on 2 January:** one series, planned before it starts, six runs a side in mixed order, and the middle value of ALL of them decides. A second series is never run because the first looked bad; a series broken by a fault is reported with the fault and repeated whole. Before each run the machine must be quiet; its load is recorded, and the report says the smallest change the setup could have seen. Speed on a list or a blog post is given with the number of records it was measured at.
 
+**The likely range stands beside every verdict.** All 36 before/after pairs of the six runs a side, sorted, without the five lowest and the five highest: that is the range (about 95 %) in which the real change lies. It changes no verdict. It shows what "unchanged" can hide, so nobody writes "nothing got worse" where the test could only not see it.
+
 **When the word "faster" may be used:** only for a line that improves by more than 5 % and by more than its own spread. Otherwise the word is "unchanged". The test site has 20 pages, 200 posts and 100 products, invented.
 
 ## 3. Safer
@@ -73,3 +75,4 @@ Known at the time of writing, not a result of this plan: compile-time switches b
 - 27 December, 23:33, before any result: seven holes named by session 7 closed (when a word may be used, three runs, acceptance tests, agents that cannot read the answer, the list for group R, what the way back loses, counting by script).
 - 27 December, 23:40, before any result: section 6 added, because the founder asked to see whether the delegation helped.
 - 28 December, 00:24, AFTER a first pass on `b812767b8` and before the version of 2 January: section 2 says which runs count. The limits (5 %, and more than the spread) are unchanged. Reason: session 7 found that two series of three runs gave two different answers under the same rule.
+- 28 December, 01:25, AFTER the series of six on `b812767b8` and before the version of 2 January: the likely range is printed beside each verdict. The limits are unchanged, and so is every verdict. Reason: session 7 found that with more runs the spread can only grow, so the rule sees less, not more.
