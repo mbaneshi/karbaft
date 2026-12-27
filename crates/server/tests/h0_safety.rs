@@ -277,11 +277,15 @@ async fn reads_are_not_checked() {
 /// a follow-up, with nothing about the person, and refuses a visitor.
 /// `shop_order.waiting`: a read of three whole numbers; names no order and
 /// no buyer.
+/// `assets.search` and `assets.get`: reads of file descriptions, audited
+/// without the query or the text; neither carries the consent note.
 fn agent_auto_allowed(name: &str) -> bool {
     name.ends_with(".intake")
         || name == "appointment.find_slots"
         || name == "appointment.day"
         || name == "appointment.upcoming"
+        || name == "assets.get"
+        || name == "assets.search"
         || name == "knowledge.search"
         || name == "lead.followup.check"
         || name == "shop_order.waiting"

@@ -30,6 +30,7 @@ karb-module-work = { path = "../work", optional = true }
 karb-module-seo = { path = "../seo", optional = true }
 karb-module-studio = { path = "../studio", optional = true }
 karb-module-mcp = { path = "../mcp", optional = true }
+karb-module-assets = { path = "../assets" }
 
 [features]
 # `leads` accepts personal data from visitors. A build without it carries no

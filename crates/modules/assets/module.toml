@@ -1,0 +1,6 @@
+id = "assets"
+version = "0.1.0"
+label = "شرح پرونده‌ها"
+kernel = ">=0.0.1"
+requires = []
+provides = ["assets"]

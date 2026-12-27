@@ -1993,6 +1993,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "karb-module-assets"
+version = "0.1.0"
+dependencies = [
+ "karb-core",
+ "schemars",
+ "serde",
+ "serde_json",
+ "tokio",
+]
+
+[[package]]
 name = "karb-module-blocks"
 version = "0.1.0"
 dependencies = [
@@ -2217,6 +2228,7 @@ dependencies = [
  "karb-core",
  "karb-module-aliases",
  "karb-module-appointments",
+ "karb-module-assets",
  "karb-module-blocks",
  "karb-module-cad",
  "karb-module-channels",

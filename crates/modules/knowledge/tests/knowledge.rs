@@ -398,3 +398,16 @@ async fn an_agent_may_search_without_approval() {
         .unwrap();
     assert_eq!(out["untrusted"], true);
 }
+
+/// The assets module keeps a copy of the normaliser; both meet this list.
+#[test]
+fn the_normaliser_matches_the_shared_fixture() {
+    for line in include_str!("../../assets/tests/fixtures/normalise.txt").lines() {
+        let (typed, wanted) = line.split_once('\t').unwrap();
+        assert_eq!(
+            karb_module_knowledge::normalise::normalise(typed),
+            wanted,
+            "{typed}"
+        );
+    }
+}
