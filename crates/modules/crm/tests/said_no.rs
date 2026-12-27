@@ -218,6 +218,9 @@ async fn another_module_reads_a_contact_name_through_the_crm() {
         direct::contact_name(&mut c, &named).await.unwrap(),
         Some(Some("12".to_owned()))
     );
-    let flags = direct::contact_flags(&mut c, &named).await.unwrap().unwrap();
+    let flags = direct::contact_flags(&mut c, &named)
+        .await
+        .unwrap()
+        .unwrap();
     assert!(flags.do_not_contact);
 }
