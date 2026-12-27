@@ -494,7 +494,7 @@ fn the_page_builder_is_named_only_where_listed() {
 /// approximation: no macro is expanded. A string that continues over a line end
 /// with a backslash is one string: the first version read it as two and missed
 /// 16 edges. 37,534 on bundle 4 before the moves of this branch, 30,765 after.
-const LINES_IN_A_CIRCLE: usize = 30_765;
+const LINES_IN_A_CIRCLE: usize = 17_848;
 
 fn lines_in_a_circle() -> (usize, usize) {
     use regex::Regex;
