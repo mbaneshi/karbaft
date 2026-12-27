@@ -2,6 +2,8 @@
 
 Status: **draft for the founder**, 2026-12-20. Docs only; nothing here is built. Author: the `port` session.
 
+> **Changed since (2026-12-27):** a first part is in `dev`: colleagues (`crates/core/src/staff.rs`, the dashboard's `/colleagues` screen, carried by #1374). The code is the fact for what exists; the rest of this draft is not built.
+
 ## 1. Why
 
 The native rebuild of a dental clinic site (the Taban clinic, one of the ported sites) needs people other than the owner to sign in: a receptionist who handles the day's bookings, a doctor who sees only their own patients, an admin who manages the staff, and patients who see their own bookings. The founder ruled on 2026-12-20 that Karbaft serves any industry, so this is built as **general abstractions** (roles, staff, accounts, per-record scoping), never as Taban code. The earlier "patient accounts and the staff dashboard are not ported" ruling is superseded.

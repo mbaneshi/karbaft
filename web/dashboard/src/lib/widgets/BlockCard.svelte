@@ -82,6 +82,8 @@
 	const styleSchema = $derived(cx.field['x-style']?.[block.type] ?? cx.field['x-style']?.block);
 	/** Entrance and hover (UI primitives stage 6a): every page block's own fold; absent on an older server. */
 	const motionSchema = $derived(cx.field['x-style']?.motion);
+	/** Kind `place` (span, span_rows, stay): where a block stands in its parent; one fold for every member and every block (stay works in a section too), absent on an older server. */
+	const placeSchema = $derived(cx.field['x-style']?.place);
 
 	/**
 	 * A stored style key the forms this card holds do not offer, or a value
@@ -90,7 +92,7 @@
 	 */
 	const unread = $derived.by(() => {
 		if (!styleSchema) return false;
-		const known = { ...(styleSchema.properties ?? {}), ...(motionSchema?.properties ?? {}) };
+		const known = { ...(styleSchema.properties ?? {}), ...(motionSchema?.properties ?? {}), ...(placeSchema?.properties ?? {}) };
 		return Object.entries(block.style ?? {}).some(([k, v]) => {
 			const f = known[k];
 			if (!f) return true;
@@ -335,6 +337,15 @@
 			idPrefix="{prefix}-motion-"
 			label={UI.blockMotion}
 			schema={motionSchema}
+			read={(k) => block.style?.[k]}
+			write={(k, v) => blockWrite(k, v)}
+		/>
+	{/if}
+	{#if placeSchema}
+		<StyleFields
+			idPrefix="{prefix}-place-"
+			label={UI.blockPlace}
+			schema={placeSchema}
 			read={(k) => block.style?.[k]}
 			write={(k, v) => blockWrite(k, v)}
 		/>

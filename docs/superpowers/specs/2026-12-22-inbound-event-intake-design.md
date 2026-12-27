@@ -3,6 +3,8 @@
 Status: **accepted by the founder, 2026-12-22**, with the four defaults in section 9. Docs only. Author: the `dubaisup` session. A kernel change once built: the core part needs the founder's own `core-change` label.
 Builds on: `2026-12-21-foreign-adapter-contracts.md` (section "Inbound intake"), `2026-12-22-foreign-channels-credentials-and-relay-rfc.md` (accepted: webhooks in both directions, per-site secrets in root-only files), `2026-12-20-edge-contract-and-security-baseline.md` (the client-address resolver and limits), ADR 0029, ADR 0023. Issue #803.
 
+> **Changed since (2026-12-27):** built and merged into `dev` in #1376 (`crates/core/src/inbound.rs`, `crates/server/src/inbound_work.rs`). The `core-change` label no longer exists (FD-63).
+
 ## 1. Intent
 
 A provider pushes an event to a site: a customer's chat message, later a payment confirmation. The site must accept it only if it is genuine, only once, and quickly, and must do the work afterwards. One implementation serves every provider, so a bug is fixed once and each provider adapter stays small. The first consumers are Telegram (a secret token) and, after its own RFC, the Meta family (a signature and a handshake).

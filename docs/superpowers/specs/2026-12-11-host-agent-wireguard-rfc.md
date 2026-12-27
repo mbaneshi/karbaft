@@ -2,6 +2,8 @@
 
 **Status:** Q1–Q7 decided (§7, FD-38); step 0, the read-only host agent and site status, built in #206; §10 (the first write verb) is still a draft. **Audience:** founder, future operators, security reviewers. **Decision owner:** founder. **Drives:** [#191](https://github.com/mbaneshi/karbaft/issues/191) (host agent, create site) and [#190](https://github.com/mbaneshi/karbaft/issues/190) (site registry + live status). Epic [#189](https://github.com/mbaneshi/karbaft/issues/189).
 
+> **Changed since (2026-12-27):** §10 is approved with changes (FD-48; answers in §10.8), and its verbs `provision`, `job`, `suspend` and `resume` are built (#274).
+
 > Host-specific details (exact firewall rules, sudo configuration, listening ports) are verified but kept in private ops notes, not here: this repository is public.
 
 ## §1 — Verified current state (2026-12-11)

@@ -2,6 +2,8 @@
 
 **Status:** draft for founder approval (2026-12-17). **Box:** Karbaft's own instance first (customer space, box 3, plus the control room's demo job); later a module any business switches on. **Builds on:** CRM v1 (`2026-12-10-crm-v1.md`), the landing/self-serve design (`2026-12-11-landing-self-serve-design.md`), the content engine design (FD-49), the engine approval model (`2026-12-13-engine-approval-model-rfc.md`), the Fars dentists GTM kit. **Build starts:** after the own-sites porting is done and the founder says go (AI-native OS order, 2026-12-17). Writing this spec does not start it.
 
+> **Changed since (2026-12-27):** slices are in `dev`: the funnel (S1, #432), outreach drafts and their approval (S4, #494), the pulse (S5, #516). The plans beside this file say what each slice covers.
+
 ## 1. Intent
 
 Revenue is the blood of the business: a stranger has to become a paying customer, repeatedly, without the founder carrying every step by hand. Today each step exists in pieces (a private clinic finder, the CRM pipeline, automatic demo sites, SMS and Bale providers, a wallet, a content design) but nothing moves a lead from one step to the next, and nothing tells us which action earned a reply.

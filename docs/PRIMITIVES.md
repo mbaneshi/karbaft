@@ -1,5 +1,7 @@
 # Primitives catalog
 
+> **Corrected on 2026-12-27:** rows 11, 13, 16 and 17.
+>
 > Statuses checked against the code on 2026-12-25 (rows 3, 5, 7, 9, 10, 12, 14, 18 and the adapters); the others were last refreshed on 2026-12-07 against the Architecture Baseline v1.0 (`docs/architecture/ARCHITECTURE_BASELINE.md`), which governs build order. The row-based order below is historical (superseded by the platform spec).
 
 A **primitive** is a capability almost every app needs, built once and reused: commands, identity, content, media, messages and so on. This file lists the primitives we expect to need, what state each is in, and which real consumers prove it. The kernel's admission ledger is [`KERNEL.md`](../KERNEL.md). This catalog is the map, and the ledger is the record.
@@ -29,13 +31,13 @@ Statuses: `done` (built and in use), `partial` (some of it built), `planned (row
 | 8 | **Intake**: public form → record + source + spam protection | partial: thin intake with rate limit and per-entity retention (S1); no ALTCHA; retention sweep in H0-4 | surveying office request form; project site contact form | every business that wants customers |
 | 9 | **Outbox**: messages (SMS, Bale, email) with templates, retry and consent | partial: Bale and SMS with retry, backoff and a page of failed messages; a sent text is asked about until it arrives (#607); no e-mail | OTP codes; lead auto-reply | follow-up, OTP, appointment reminders |
 | 10 | **Scheduler / jobs**: delayed work, cron, retry | partial: recurring jobs in three lanes; run-once jobs with retry, progress and stop ([ADR 0042](adr/0042-jobs-once-lanes-progress.md)); subscriptions to events ([ADR 0049](adr/0049-subscription.md)) | the appointments due run, holds and reminders; the CRM pulse; the outbox, payment reconcile and wallet holds | follow-up, scheduled publishing |
-| 11 | Workflow: trigger → condition → action (or agent) → approval | planned (row 2) | lead follow-up; content approval | automation |
+| 11 | Workflow: trigger → condition → action (or agent) → approval | partial: the engine runs workflows kept as data, each off until a person turns it on ([ADR 0051](adr/0051-runs-with-an-owner.md), proposed) | lead follow-up; content approval | automation |
 | 12 | Agent runtime: tools = Commands, business brain, MCP | partial: business brain, chat panel, tools from Commands (S2); an MCP door behind the optional `mcp` feature, not in production builds; engine approvals run on the kernel's proposal store ([ADR 0037](adr/0037-proposals-and-the-inbox.md)); the chat assistant's `Ask` call for a record type that opts in becomes a proposal with a dry-run preview in the inbox; engine-level `Ask` default in H0-1 | lead replies; content drafts | the product's core |
-| 13 | Metrics / reports: metric definitions and read models | planned (row 2) | analytics plugin (replaces Umami); lead funnel | every dashboard |
+| 13 | Metrics / reports: metric definitions and read models | partial: visitor statistics and the CRM funnel exist as features; there are no shared metric definitions | analytics plugin (replaces Umami); lead funnel | every dashboard |
 | 14 | Search: Persian full-text (SQLite FTS5 + normalization) | partial: `search_key` normalization; full-text search (FTS5) only in the `knowledge` module | content search; party search | everything |
 | 15 | Payment intent | done: wallet top-up and plan purchase through a gateway, verified server-side, with a reconcile pass (C4, #92) | paid appointments; store checkout | stores, paid bookings, invoices |
-| 16 | Module registry + feature flags | partial: module registry with per-site enablement (Phase E); module-qualified names in H1 (ADR 0022) | turning modules on per site | enabling modules on demand |
-| 17 | Export / backup | partial: consistent backups with 30-day rotation (H0-6); export in H1 ([ADR 0017](adr/0017-export.md), amended) | site backup; data export on request | everything |
+| 16 | Module registry + feature flags | partial: module registry with per-site enablement (Phase E); module-qualified names not built (ADR 0022; FD-58 moved them from H1 to before the first clinic on `appointments`) | turning modules on per site | enabling modules on demand |
+| 17 | Export / backup | partial: consistent backups with 30-day rotation (H0-6); `karb home export` writes a site's definition as text files, without personal data; a full export with data is not built ([ADR 0017](adr/0017-export.md), amended) | site backup; data export on request | everything |
 | 18 | **Connections + metering**: per-site provider accounts (ours by default, bring-your-own optional), secrets, usage caps | partial: a prepaid wallet and a usage page meter what a site spends; no Connections page yet (#199) ([ADR 0019](adr/0019-platform-services-and-provider-accounts.md)) | OTP over our SMS account; demo sites with capped use | every site that sends, pays or calls AI |
 
 ## Layer 2: Iranian adapters (each behind a trait)

@@ -1,4 +1,23 @@
+<script module lang="ts">
+	import type { SitePreview as Answer } from '$lib/api/settings';
+
+	/**
+	 * The last answer, with the exact draft it answered. The editor draws this component in one of
+	 * two places by the window's width, so a window that crosses that width (or is resized to
+	 * nothing for a moment while a full-page picture is taken) unmounts it and mounts it again:
+	 * with this, the new one opens on the picture the old one had, for the same draft, and asks
+	 * again behind it, instead of dropping to «loading» for as long as the request takes.
+	 */
+	let kept: { key: string; answer: Answer } | null = null;
+
+	/** For tests: nothing is kept from an earlier one. */
+	export function forgetKeptPreview() {
+		kept = null;
+	}
+</script>
+
 <script lang="ts">
+	import { untrack } from 'svelte';
 	import { previewSite, type SitePreview } from '$lib/api/settings';
 	import { Problem } from '$lib/api';
 	import { faDigits } from '$lib/components/digits';
@@ -17,7 +36,12 @@
 	 */
 	let { draft, blocks = [] }: { draft: { slug: string; title: string; doc: unknown }; blocks?: BlockDef[] } = $props();
 
-	let shown = $state<SitePreview | null>(null);
+	/** The draft as a save would send it: an optional field left empty is absent. */
+	const bodyOf = (d: { slug: string; title: string; doc: unknown }) => {
+		const typed = $state.snapshot(d);
+		return { ...typed, doc: pruneEmpty(typed.doc) };
+	};
+	let shown = $state<SitePreview | null>(untrack(() => (kept && kept.key === JSON.stringify(bodyOf(draft)) ? kept.answer : null)));
 	let busy = $state(true);
 	let failed = $state(false);
 	/** What the server refuses in the draft, or null while it accepts it. */
@@ -33,8 +57,8 @@
 	}
 
 	$effect(() => {
-		const typed = $state.snapshot(draft);
-		const body = { ...typed, doc: pruneEmpty(typed.doc) };
+		const body = bodyOf(draft);
+		const key = JSON.stringify(body);
 		const ctl = new AbortController();
 		busy = true;
 		const t = setTimeout(async () => {
@@ -42,6 +66,7 @@
 				const p = await previewSite({ draft_page: body }, ctl.signal);
 				if (ctl.signal.aborted) return;
 				shown = p;
+				kept = { key, answer: p };
 				failed = false;
 				refused = null;
 			} catch (e) {
