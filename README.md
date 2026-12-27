@@ -37,4 +37,4 @@ Each item closed on 2026-12-27 from the closing list has one label and a last co
 | `closed: deferred` | not built and not dropped; reopen when it is wanted |
 | `closed: rejected` | decided against, or its reason is gone |
 
-Items closed before that day's list have no such label: read their last comment and the register (#1393). Never read "closed" alone as built, dropped or unnecessary.
+The 57 items the steward closed before that list (41 pull requests, 16 issues) got the same labels and comments on 2026-12-28 (Tehran); what was left over of eight of them is kept in #297 #610 #670 #803 #834. Items closed by others have no such label. Never read "closed" alone as built, dropped or unnecessary.
