@@ -1,0 +1,39 @@
+{"module": "shopdata", "label": "مغازه و انبار", "types": [
+  {"type": "article", "label": "کالا", "label_plural": "کالاها", "title_field": "name",
+   "schema": {"x-order": ["name", "price", "min_qty"], "required": ["name", "price", "min_qty"], "properties": {
+     "name": {"type": "string", "x-label": "نام", "x-widget": "text", "x-agent": true, "minLength": 1},
+     "price": {"type": "integer", "minimum": 0, "x-label": "قیمت", "x-money": true},
+     "min_qty": {"type": "integer", "minimum": 0, "x-label": "کمینهٔ موجودی", "x-widget": "number", "x-agent": true}
+   }}},
+  {"type": "place", "label": "جا", "label_plural": "جاها", "title_field": "name",
+   "schema": {"x-order": ["name"], "required": ["name"], "properties": {
+     "name": {"type": "string", "x-label": "نام", "x-widget": "text", "x-agent": true, "minLength": 1}
+   }}},
+  {"type": "stock", "label": "موجودی", "label_plural": "موجودی‌ها", "title_field": "qty",
+   "schema": {"x-order": ["article", "place", "qty", "reason"], "required": ["article", "place", "qty"], "properties": {
+     "article": {"type": "string", "x-label": "کالا", "x-ref": "article", "x-agent": true},
+     "place": {"type": "string", "x-label": "جا", "x-ref": "place", "x-agent": true},
+     "qty": {"type": "integer", "minimum": 0, "x-label": "تعداد", "x-widget": "number", "x-agent": true},
+     "reason": {"type": "string", "x-label": "دلیل اصلاح", "x-widget": "text", "x-agent": true}
+   }}},
+  {"type": "sale", "label": "فروش", "label_plural": "فروش‌ها", "title_field": "on",
+   "schema": {"x-order": ["article", "place", "qty", "on"], "required": ["article", "place", "qty", "on"], "properties": {
+     "article": {"type": "string", "x-label": "کالا", "x-ref": "article", "x-agent": true},
+     "place": {"type": "string", "x-label": "جا", "x-ref": "place", "x-agent": true},
+     "qty": {"type": "integer", "minimum": 1, "x-label": "تعداد", "x-widget": "number", "x-agent": true},
+     "on": {"type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$", "x-label": "تاریخ", "x-widget": "date", "x-agent": true}
+   }}},
+  {"type": "purchase", "label": "خرید", "label_plural": "خریدها", "title_field": "on",
+   "schema": {"x-order": ["article", "place", "qty", "on"], "required": ["article", "place", "qty", "on"], "properties": {
+     "article": {"type": "string", "x-label": "کالا", "x-ref": "article", "x-agent": true},
+     "place": {"type": "string", "x-label": "جا", "x-ref": "place", "x-agent": true},
+     "qty": {"type": "integer", "minimum": 1, "x-label": "تعداد", "x-widget": "number", "x-agent": true},
+     "on": {"type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$", "x-label": "تاریخ", "x-widget": "date", "x-agent": true}
+   }}},
+  {"type": "goods_return", "label": "مرجوعی", "label_plural": "مرجوعی‌ها", "title_field": "on",
+   "schema": {"x-order": ["sale", "qty", "on"], "required": ["sale", "qty", "on"], "properties": {
+     "sale": {"type": "string", "x-label": "فروش", "x-ref": "sale", "x-agent": true},
+     "qty": {"type": "integer", "minimum": 1, "x-label": "تعداد", "x-widget": "number", "x-agent": true},
+     "on": {"type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$", "x-label": "تاریخ", "x-widget": "date", "x-agent": true}
+   }}}
+]}
