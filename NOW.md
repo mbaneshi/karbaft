@@ -1,8 +1,8 @@
 # Now
 
-**Updated: 2026-12-27 10:17 Tehran** by session 5, the supervisor. State of the hour: `.claude/skills/takeover/supervisor brief`.
+**Updated: 2026-12-27 11:19 Tehran** by session 5, the supervisor. State of the hour: `.claude/skills/takeover/supervisor brief`.
 The role and its limits: `docs/operations/SUPERVISOR_MANDATE.md`. The script and the mandate are in `dev` since #1390;
-FD-64 to FD-69 arrive with carrier 1 (#1391).
+FD-64 to FD-69 are in `dev` since carrier 1 (#1391).
 
 ## Goal, and why this order
 
@@ -14,7 +14,7 @@ are weeks away, so architecture comes before handing the app to customers.
 This replaces FD-42, FD-43, own sites first (12-16), ten customers in 30 days (12-22) and clinics first (12-25). Market
 research, pricing and sales wait (FD-68). An urgent repair for a customer still goes first, with the founder's yes.
 
-1. Finish what is tested: write queue and conversations are in `dev`; now carrier 1, then the faster checks.
+1. Finish what is tested: write queue, conversations and carrier 1 are in `dev`; now the faster checks, then carrier 2.
 2. Module boundaries: the server stops naming a module's tables. Everything later (own upgrades, provisioning, scale)
    needs modules that stand alone.
 3. Interface as data: one general way to say where a piece stands in its parent, instead of a feature per layout.
@@ -42,10 +42,10 @@ founder's approval.
 
 | Session | Role | Program piece, until 2027-01-03 |
 |---|---|---|
-| 1 | only merger, releases, karbaft.ir upgrades | the five texts, carrier 1, then session 4's CI change, then carrier 2 |
+| 1 | only merger, releases, karbaft.ir upgrades | carrier 1 is in; next session 4's CI change, then carrier 2 |
 | 2 | interface as data | done for carrier 2: screen repairs and the aligned header `55aa917ad`, #1335 and #1336 finished; free |
 | 3 | kernel and module boundaries | #1392 is in carrier 1; the server's last module table names are out (15 to 2) the content plan moved into its module, and the users column of `KERNEL.md` is written, all in carrier 2 |
-| 4 | tests, moved sites | shorter checks: `ci/trim-and-cad` `e6b98d5ab` is pushed, its pull request opens after carrier 1; minutes before and after |
+| 4 | tests, moved sites | shorter checks: `ci/trim-and-cad` `e6b98d5ab` is pushed, it joins `dev` and opens its pull request now; minutes before and after |
 | 5 | supervisor; second test of kernel changes | assignments, second runs, the private defect list, server repairs to be asked |
 | 6 | conversations | #740 and the blog pages are in carrier 2; three small repairs are written, local, and wait for the founder |
 | 7 | independent reviewer, reading only | has read all pieces of carrier 2 and the CI change; then each new piece |
@@ -73,10 +73,10 @@ between open sessions of the founder's account.
 | Supervisor mandate 1.0, FD-64 to FD-69 | 5, merge: 1 | #1390, #1391 | six fresh sessions tried it, one on another machine: state recovered, a held role was not taken; findings repaired | merged. #1390 repeats no long test; #1391 does, so it goes in right after #1384 |
 | Backup of unsaved work | 5 | private repository `mbaneshi/karbaft-recovery`: 127 branches as `mac/NAME`; its first page says how to bring one back | restored once from GitHub into an empty folder: every branch the same commit, every object there. Branches made later are not in it until the copy runs again | drafts and notes follow, only the engineering part, encrypted with a key the founder keeps; the copy runs again after each day of work |
 
-**Order into `dev`:** #1390 is in (`f74dee5c8`) · carrier 1 = #1399, opened by session 1 at `0fb284162`, run 52052082325: the documents #1389, #1391, #1394, #1395 (one by one each
-would cost a full run), #1392 (booking) `efac0de7b`, shop/CRM `0387056a7`, stop switch `1feae9656`, layout `425bf76ff`. Its tree is `b78a154eb`, the tested one; session 5's own join
-gives the same · then #1396 (documents) · session 4's CI change · carrier 2. `dev` green in between. Session 5's run on that tree: 1,819 server tests passed, 0 failed,
-1 ignored; browser tests 151 and 1,038, 0 failed, on the tree before the last lint repair.
+**Order into `dev`:** #1390 is in · **carrier 1 = #1399 is in since 11:18** as `5315f80f1` (tree `b78a154eb`, the tested one), with #1389, #1391, #1392, #1394 and #1395;
+it holds the booking, shop and CRM boundaries, the stop switch and the layout keys, each approved by the founder. `dev`'s own run 52077235312 is green: it repeated
+nothing, because the same files had already passed · next session 4's CI change `ci/trim-and-cad` · then carrier 2 (tree on this `dev`: `ee71c618c`, the tested one).
+#1396 (documents) follows when it costs no full run of its own. In the table above "merged after" and "rides in the carrier" for these pieces now mean: merged.
 
 **Not to be merged along with other documents:** #814, #815 and #816 (three architecture documents that disagree). They are clean, but the
 decisions file records no approval for any of them. The founder decides, after 3 January.
@@ -98,8 +98,6 @@ feature (`705d371d5`, names `span`, `span_rows`, `stay`, without `fill`) and the
 merged after the waiting work once GitHub's checks are green; #1390 (supervisor) and #1394 (steward) may be merged right after #1384. Not part
 of it: a release or any customer site. Session 1 asks once more in its own window before it merges #1390 and #1394, because they change what
 sessions are told.
-
-Nothing is needed from the founder for carrier 1.
 
 Held by session 5, not brought to the founder before 2027-01-03: #1297, #1307 and #1353 each hold a decision in their own text · #851: are FD-61 and FD-62 written down
 correctly, and does "merge dark now" for #828 (envelope spine) still stand · #1003 (kernel batch) waits for the founder's own word · the kernel
