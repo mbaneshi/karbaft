@@ -428,8 +428,7 @@ fn primitive(type_: &str) -> &'static [&'static str] {
             "form.lead.lead-fields{display:flex;flex-wrap:wrap;align-items:flex-start}",
             "form.lead.lead-fields>*{flex:1 1 100%}",
             "form.lead.lead-fields>.share{flex:1 1 11rem}",
-            "form.lead.lead-fields>.share:has(>button){flex:0 0 auto;align-self:flex-end}",
-            "form.lead.lead-fields>button{flex:0 0 auto}",
+            "form.lead.lead-fields>button{flex:0 0 auto;align-self:flex-end}",
         ],
         "drawing" => &[
             ".drawing{display:block;inline-size:100%;max-block-size:80svh;stroke-linecap:round;stroke-linejoin:round}\
