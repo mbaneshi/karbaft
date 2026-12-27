@@ -8,7 +8,7 @@
 # suites included, never from the files: a part that was skipped, stopped or never
 # started has no file and fails the verdict. So does a file of another tree or of
 # another version of mac-check, a part nobody knows, a result that failed even once,
-# and a test part that counted no test. After the merge
+# and a test part that counted no test (cad-module has none today). After the merge
 # `git rev-parse 'origin/dev^{tree}'` must print the same tree.
 set -uo pipefail
 [ $# -gt 0 ] || { echo "usage: scripts/check-verdict <folder>..."; exit 2; }
@@ -35,7 +35,7 @@ for f in ${files[@]+"${files[@]}"}; do
 	if [ "$(get "$f" checker)" != "$checker" ]; then say "$p: run by another version of mac-check"; continue; fi
 	n=$(get "$f" passed)
 	if [ "$(get "$f" exit)" != 0 ] || [ "$(get "$f" failed)" != 0 ]; then say "$p: FAILED on $(get "$f" machine)"; continue; fi
-	case "$p" in tests-doc | web | fmt | binary | clippy*) ;; *) [ "${n:-0}" -gt 0 ] || { say "$p: counted no test"; continue; } ;; esac
+	case "$p" in cad-module | tests-doc | web | fmt | binary | clippy*) ;; *) [ "${n:-0}" -gt 0 ] || { say "$p: counted no test"; continue; } ;; esac
 	[ -n "${ok[$p]:-}" ] || tests=$((tests + n)) seconds=$((seconds + $(get "$f" seconds)))
 	ok[$p]=1
 done
