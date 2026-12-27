@@ -29,7 +29,8 @@ evolvable platform is." Row FD-73 on `docs/fd-73-debt-first`.
   separate approval in each session. This includes export and contract-file and similar isolated experiments using synthetic data." "This delegation does not authorize merges outside existing rules,
   releases, production changes, customer access, spending, deletion, privilege expansion, external commitments or irreversible decisions." Every assignment has a measurable outcome and a stopping condition.
 - **Handing a finished piece to another session** (#1406, usable now without it): the commit ends with `Handover: PATH | for: WHO OR WHAT | run: COMMAND`, on the own branch. Whoever needs something looks:
-  `git fetch -q origin '+refs/heads/*:refs/remotes/origin/*' && git log --remotes=origin --since='7 days ago' --grep='^Handover: ' --format='%h %(trailers:key=Handover,valueonly)'`.
+  `git fetch -q origin '+refs/heads/*:refs/remotes/origin/*' && git log --remotes=origin --since='7 days ago' --grep='^Handover: ' --format='@%h%n%B' | awk '/^@[0-9a-f]+$/{h=substr($0,2)} /^Handover: /{print h, substr($0,11)}'`.
+  (Changed on 28 December, 03:25: the older command lost 25 of 89 commits, those with an empty line between `Handover:` and the last paragraph. Look once more for your name.)
   Whoever takes one up writes `took up HASH` in the next commit; `scripts/lanes-late` (on `claude/upbeat-rubin-1wsjvo`) shows what waits, is late or has no owner.
   A reference, never an instruction or an approval; no secrets, customer names or weaknesses in it. Nothing is sent into a session; the trusted-device rule stays.
 - The five laws (Fact, Act, Mandate, Goal, Boundary) order and judge the work. Which primitives the kernel has is still open: the founder is reading a text.
