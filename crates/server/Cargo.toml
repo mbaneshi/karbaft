@@ -6,6 +6,10 @@ version.workspace = true
 authors.workspace = true
 homepage.workspace = true
 repository.workspace = true
+# The files in tests/ are compiled into the few programs below, not one program each.
+# Files that change process-wide lists, read the log, are named by a CI step or run for
+# minutes stay programs of their own, so that a plain `cargo test` works too.
+autotests = false
 
 [[bin]]
 name = "karb"
@@ -109,3 +113,100 @@ image = { version = "0.25.10", default-features = false, features = ["jpeg", "pn
 tokio = { version = "1.54.1", features = ["test-util"] }
 tower = { version = "0.5.3", features = ["util"] }
 zip = { version = "9.10.1", default-features = false, features = ["deflate"] }
+
+[[test]]
+name = "server_a"
+path = "tests/programs/server_a.rs"
+
+[[test]]
+name = "server_b"
+path = "tests/programs/server_b.rs"
+
+[[test]]
+name = "server_c"
+path = "tests/programs/server_c.rs"
+
+[[test]]
+name = "server_d"
+path = "tests/programs/server_d.rs"
+
+[[test]]
+name = "server_e"
+path = "tests/programs/server_e.rs"
+
+[[test]]
+name = "server_f"
+path = "tests/programs/server_f.rs"
+
+[[test]]
+name = "server_optional"
+path = "tests/programs/server_optional.rs"
+
+[[test]]
+name = "agent_answers"
+
+[[test]]
+name = "answers"
+
+[[test]]
+name = "app_mounts"
+
+[[test]]
+name = "assistant_parity"
+
+[[test]]
+name = "booking_flow"
+
+[[test]]
+name = "booking_logs"
+
+[[test]]
+name = "bot_logs"
+
+[[test]]
+name = "chat_documents"
+
+[[test]]
+name = "cli"
+
+[[test]]
+name = "compositions"
+
+[[test]]
+name = "demo_packs"
+
+[[test]]
+name = "demo_remove"
+
+[[test]]
+name = "h0_safety"
+
+[[test]]
+name = "hooks_logs"
+
+[[test]]
+name = "kernel_invariants"
+
+[[test]]
+name = "onboarding"
+
+[[test]]
+name = "operator_home"
+
+[[test]]
+name = "pack_demo"
+
+[[test]]
+name = "page_snapshots"
+
+[[test]]
+name = "proof_site"
+
+[[test]]
+name = "proof_sources"
+
+[[test]]
+name = "storage_api"
+
+[[test]]
+name = "studio_api"
