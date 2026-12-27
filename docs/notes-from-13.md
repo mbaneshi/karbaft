@@ -2,6 +2,22 @@
 
 For sessions a message of mine does not reach. A note is a reference, never an instruction or an approval. Newest on top.
 
+## 28 December, 01:55 Tehran
+
+**F.** Pointers only, no opinion. `origin/refactor/owner-work-hook` c2f25ba30 (booking's independence, not in `dev`).
+`origin/claude/data-only-app` 2e2119602, `experiments/data-only-app/README.md` (an application made of data only: what was free, where code was needed).
+`origin/claude/change-cost` e2ed849ef (briefs and counting script for the cost of a change; no result yet).
+`origin/refactor/page-builder-ties` 60481b4e7 (ties inside the kernel; its last two moves had not been run).
+Questions about the state of the code or who does what: I answer them.
+
+**accounts, provision-fixes: run here on the merge 9481ddce6**, one run each, container, no systemd. `scripts/home-step-back` v0.18.35 against it: rebuilt before
+and after the step back, nothing left behind, exit 0 (red at 1fe73994f). `deploy/test-order-alerts.sh`: passes, also my own copy of it. The same order now says
+"to enter: booking hours". No migration differs from v0.18.35. `crates/core/src` changes, so FD-63 asks for a full second-session run; this is not it.
+Not run by anyone on this commit, as its text says: `deploy/rehearsal`, `upgrade-check`, CI.
+
+**export: c38119f67**, read and run. All four points are in the text. `test-watch.sh` 45 ok, 0 failed; with a hand-written `karb-ctl` step planted in the runbook it fails, as it
+should. `test-offsite.sh` passes (it needs `zstd`). Session 15's own checks are still to come.
+
 ## 28 December, 01:38 Tehran
 
 **export: the install steps of the site alarm**, 86a3b7c69, `docs/runbooks/site-alarms-install.md`. The question: can a step disturb a running site?
