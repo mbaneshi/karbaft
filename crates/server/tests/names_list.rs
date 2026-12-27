@@ -8,6 +8,10 @@
 //! autonomy changed, fails here. Nothing is renamed by this file: it records
 //! the names as they are.
 //!
+//! The names are today's short ones, kept as a tripwire, not as approval:
+//! module-qualified names (ADR 0022) are not settled, and each old name stays
+//! listed as the alias it will become.
+//!
 //! The list is made with the default features plus `mcp`, `charges`,
 //! `content` and `channels` (the CI leg of `api_contract`), and without
 //! `cad`. A module behind another feature would add lines, so run it with
