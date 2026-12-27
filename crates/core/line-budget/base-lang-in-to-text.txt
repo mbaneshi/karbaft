@@ -1,5 +1,0 @@
-# base_lang_in (the site's base language, read on the caller's connection) moves
-# from settings to text.rs, next to the Lang type it returns, so a proposal card
-# can name a person in the site's language without needing the settings code.
-# `crate::settings::base_lang_in` and the sdk path stay (re-export). +1 line.
-1

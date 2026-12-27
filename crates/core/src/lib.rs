@@ -2,6 +2,7 @@ pub mod agent;
 pub(crate) mod ai_usage;
 pub mod auth;
 pub mod backup;
+pub(crate) mod base_lang;
 pub mod bot_link;
 pub mod capability;
 pub mod changeset;

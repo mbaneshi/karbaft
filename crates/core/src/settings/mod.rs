@@ -145,7 +145,7 @@ impl Registry {
     }
 }
 
-pub use crate::text::base_lang_in;
+pub use crate::base_lang::base_lang_in;
 
 /// Whether the page builder is on (the `layout` group, UI primitives stage
 /// 5b-2): false without a row or when it cannot be read.

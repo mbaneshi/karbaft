@@ -506,6 +506,7 @@ fn the_page_builder_is_named_only_where_listed() {
 ///    that marks the payment paid; one transaction does not cross a package.
 /// 4. `auth`, `bot_link`, `ctx`, `eventlog`: signing in, ending chat links and
 ///    appending the event happen in one user transaction; `ctx` holds the actor.
+///
 /// (for: F)
 const LINES_IN_A_CIRCLE: usize = 17_848;
 
