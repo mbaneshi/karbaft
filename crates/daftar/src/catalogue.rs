@@ -17,7 +17,7 @@
 
 use super::types::{Column, ColumnKind, ForeignKey, Mask, Table, TableClass};
 use super::value::ident;
-use crate::entity::EntityDef;
+use karb_core::entity::EntityDef;
 use serde_json::Value;
 use sqlx::{AssertSqlSafe, SqlitePool};
 use std::sync::Arc;

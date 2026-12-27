@@ -4,9 +4,7 @@
 //! made from, so a changed source can be flagged stale.
 
 use serde::{Deserialize, Serialize};
-use sha2::{Digest, Sha256};
 use std::collections::BTreeMap;
-use std::fmt::Write;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct FieldValue {
@@ -23,11 +21,7 @@ pub struct Translation {
 
 /// The first 16 hex digits of the SHA-256 of `text`.
 pub fn source_hash(text: &str) -> String {
-    let digest = Sha256::digest(text.as_bytes());
-    digest.iter().take(8).fold(String::new(), |mut s, b| {
-        let _ = write!(s, "{b:02x}");
-        s
-    })
+    crate::hash::sha256_hex(text.as_bytes())[..16].to_owned()
 }
 
 use crate::command::{Autonomy, Command, CommandError, FieldErrors};

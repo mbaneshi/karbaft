@@ -54,6 +54,7 @@ chrono = { version = "0.4.45", default-features = false, features = ["clock"] }
 chrono-tz = "0.10.4"
 clap = { version = "4.6.10", features = ["derive"] }
 karb-core = { path = "../core" }
+karb-daftar = { path = "../daftar" }
 karb-docs = { path = "../docs" }
 karb-engine = { path = "../engine" }
 karb-fleet-proto = { path = "../fleet-proto" }
@@ -104,7 +105,7 @@ lopdf = "0.42.0"
 ring = "0.17.14"
 assert_cmd = "2.2.2"
 http-body-util = "0.1.3"
-image = { version = "0.25.10", default-features = false, features = ["png"] }
+image = { version = "0.25.10", default-features = false, features = ["jpeg", "png", "webp", "gif"] }
 tokio = { version = "1.54.1", features = ["test-util"] }
 tower = { version = "0.5.3", features = ["util"] }
 zip = { version = "9.10.1", default-features = false, features = ["deflate"] }

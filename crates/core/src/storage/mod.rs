@@ -45,7 +45,6 @@ use chrono::{DateTime, Duration, Utc};
 use rand::Rng;
 use serde::Serialize;
 use serde_json::json;
-use sha2::{Digest, Sha256};
 use sqlx::{SqliteConnection, SqlitePool};
 use std::sync::Arc;
 
@@ -246,10 +245,7 @@ pub fn valid_subject(s: &str) -> bool {
 }
 
 fn token_hash(token: &str) -> String {
-    Sha256::digest(token.as_bytes())
-        .iter()
-        .map(|b| format!("{b:02x}"))
-        .collect()
+    crate::hash::sha256_hex(token.as_bytes())
 }
 
 fn gb(bytes: u64) -> f64 {

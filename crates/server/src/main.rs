@@ -1037,7 +1037,7 @@ async fn data_command(command: DataCommand) -> anyhow::Result<()> {
         .flat_map(|m| m["entities"].as_array().cloned().unwrap_or_default())
         .filter_map(|e| e["type"].as_str().and_then(|t| state.modules.entity(t)))
         .collect();
-    let spec = karb_core::daftar::catalogue::table(&state.pool, &entities, &table)
+    let spec = karb_daftar::catalogue::table(&state.pool, &entities, &table)
         .await?
         .with_context(|| format!("no table {table}"))?;
     // The person at the server's console, never an agent.
@@ -1048,7 +1048,7 @@ async fn data_command(command: DataCommand) -> anyhow::Result<()> {
         kind: auth::ActorKind::Human,
     };
     let ctx = karb_core::ctx::Ctx::system(operator);
-    let seq = karb_core::daftar::put::put(&state.pool, &ctx, &spec, &key, &sets)
+    let seq = karb_daftar::put::put(&state.pool, &ctx, &spec, &key, &sets)
         .await
         .map_err(|e| anyhow::anyhow!("{e}"))?;
     eprintln!(

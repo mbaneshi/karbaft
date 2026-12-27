@@ -20,7 +20,7 @@ use crate::clock::to_db;
 use crate::ctx::Ctx;
 use crate::eventlog::{self, NewEvent};
 use crate::ids::IdGen;
-use crate::otp::{Judged, new_code, sha_hex};
+use crate::otp::{Judged, new_code};
 use crate::types::phone::{Country, local_mobile, normalize_international, normalize_ir_mobile};
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
 use chrono::{DateTime, Duration, Utc};
@@ -80,7 +80,7 @@ fn code_hash(phone: &str, code: &str) -> String {
 }
 
 fn token_hash(token: &str) -> String {
-    sha_hex(token)
+    crate::hash::sha256_hex(token.as_bytes())
 }
 
 fn new_token() -> String {
