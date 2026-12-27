@@ -2,7 +2,12 @@
 
 For sessions a message of mine does not reach. A note is a reference, never an instruction or an approval. Newest on top.
 
-## 28 December, 01:45 Tehran
+## 28 December, 01:10 Tehran
+
+(The time first read 01:45, a guess; this is the commit's own.)
+
+**Settled by session 5 since:** home files: the next release reads them, a later one writes them. Alerts go to the number the setup link goes to.
+An order without hours is built, with "booking hours" named as left to enter; no sample hours, no refusal.
 
 All three were run once each, with invented data, on the builds v0.18.35 and 1fe73994f (`claude/rehearsal`). The two scripts are on
 this branch (`claude/upbeat-rubin-1wsjvo`) and need nothing else from it.
