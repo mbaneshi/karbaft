@@ -177,17 +177,15 @@ impl Command for Add {
             ));
         }
         let id = ctx.ids.new_id();
-        sqlx::query(
-            "INSERT INTO content_plan (id, post_id, channel, day, created_by, created_at) \
-             VALUES (?, ?, ?, ?, ?, ?)",
+        karb_module_content::plan_add(
+            &mut tx,
+            &id,
+            &input.post_id,
+            channel,
+            &day,
+            &ctx.actor.sub,
+            &karb_core::clock::to_db(ctx.clock.now()),
         )
-        .bind(&id)
-        .bind(&input.post_id)
-        .bind(channel)
-        .bind(&day)
-        .bind(&ctx.actor.sub)
-        .bind(karb_core::clock::to_db(ctx.clock.now()))
-        .execute(&mut *tx)
         .await
         .map_err(failed)?;
         audit(
@@ -237,10 +235,7 @@ impl Command for Move {
             .await
             .map_err(failed)?;
         let was = was.ok_or(CommandError::EntityNotFound)?;
-        sqlx::query("UPDATE content_plan SET day = ? WHERE id = ?")
-            .bind(&day)
-            .bind(&input.id)
-            .execute(&mut *tx)
+        karb_module_content::plan_set_day(&mut tx, &input.id, &day)
             .await
             .map_err(failed)?;
         audit(
@@ -289,9 +284,7 @@ impl Command for Cancel {
                 .await
                 .map_err(failed)?;
         let (post_id, channel, day) = was.ok_or(CommandError::EntityNotFound)?;
-        sqlx::query("DELETE FROM content_plan WHERE id = ?")
-            .bind(&input.id)
-            .execute(&mut *tx)
+        karb_module_content::plan_remove(&mut tx, &input.id)
             .await
             .map_err(failed)?;
         audit(

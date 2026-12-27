@@ -115,8 +115,13 @@ impl Kavenegar {
         let msg = self.scrub(&format!("kavenegar: {e}"));
         if e.is_decode() {
             CapabilityError::Other(anyhow::anyhow!(msg))
-        } else {
+        } else if e.is_connect() || e.is_builder() {
+            // Nothing reached the provider: certainly not sent.
             CapabilityError::Unavailable(msg)
+        } else {
+            // Sent, and no whole answer came back (a timeout, a cut-off
+            // reply): it may have arrived.
+            CapabilityError::Unknown(msg)
         }
     }
 

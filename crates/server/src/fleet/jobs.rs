@@ -498,6 +498,7 @@ impl Follower<'_> {
                 karb_core::capability::CapabilityError::InvalidRecipient => "invalid recipient",
                 karb_core::capability::CapabilityError::Quota => "quota",
                 karb_core::capability::CapabilityError::Auth => "auth",
+                karb_core::capability::CapabilityError::Unknown(_) => "no answer",
                 _ => "unavailable",
             })
     }

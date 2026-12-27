@@ -139,7 +139,7 @@
 		display: grid;
 		grid-template-columns: minmax(0, 1fr);
 		gap: 0 var(--space-gap-stack);
-		max-inline-size: 40rem;
+		max-inline-size: var(--size-measure-form);
 	}
 	@media (min-width: 40rem) {
 		.filters {

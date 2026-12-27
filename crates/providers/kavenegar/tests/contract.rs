@@ -299,7 +299,7 @@ async fn connect_error_is_unavailable_and_hides_key() {
 }
 
 #[tokio::test]
-async fn timeout_is_unavailable() {
+async fn timeout_may_have_arrived() {
     async fn slow() -> Response {
         tokio::time::sleep(Duration::from_secs(5)).await;
         StatusCode::OK.into_response()
@@ -316,7 +316,7 @@ async fn timeout_is_unavailable() {
     )
     .unwrap();
     let e = k.send("09121234567", "hi").await.unwrap_err();
-    assert!(matches!(e, CapabilityError::Unavailable(_)), "{e:?}");
+    assert!(matches!(e, CapabilityError::Unknown(_)), "{e:?}");
     assert_no_key(&e);
 }
 

@@ -10,6 +10,11 @@ pub enum CapabilityError {
     InvalidRecipient,
     #[error("provider unavailable: {0}")]
     Unavailable(String),
+    /// The request reached the provider and no answer came back in time (or
+    /// it was cut off): the message may have arrived. Not given to the next
+    /// provider for an ordinary message, so it is not sent twice.
+    #[error("no answer from the provider, it may have arrived: {0}")]
+    Unknown(String),
     #[error("provider quota exhausted")]
     Quota,
     /// The provider rejected our credentials (bad or revoked token): a
@@ -122,6 +127,9 @@ impl SmsSender {
 
     /// Normalizes first. `Unavailable`, `Quota` and `Auth` fall through to the
     /// next provider; `InvalidRecipient` stops; the first Ok id wins.
+    /// `Unknown` (no answer, it may have arrived) stops an ordinary message;
+    /// a one-time code goes on to the next provider, since a missing code is
+    /// worse than two.
     pub async fn send(&self, to: &str, text: &str) -> Result<String, CapabilityError> {
         Ok(self.submit(to, text).await?.id)
     }
@@ -173,6 +181,8 @@ impl SmsSender {
                 Err(CapabilityError::InvalidRecipient) => {
                     return Err(CapabilityError::InvalidRecipient);
                 }
+                Err(e @ CapabilityError::Unknown(_)) if code.is_some() => last = e,
+                Err(e @ CapabilityError::Unknown(_)) => return Err(e),
                 Err(
                     e @ (CapabilityError::Unavailable(_)
                     | CapabilityError::Quota
@@ -239,6 +249,37 @@ mod tests {
         async fn send(&self, _: &str, _: &str) -> Result<String, CapabilityError> {
             Err(CapabilityError::Unavailable("down".into()))
         }
+    }
+
+    struct NoAnswer;
+    #[async_trait]
+    impl SmsProvider for NoAnswer {
+        fn id(&self) -> &'static str {
+            "no-answer"
+        }
+        async fn send(&self, _: &str, _: &str) -> Result<String, CapabilityError> {
+            Err(CapabilityError::Unknown("timed out".into()))
+        }
+    }
+
+    /// No answer: an ordinary message stops there, a code goes on.
+    #[tokio::test]
+    async fn no_answer_stops_a_message_and_a_code_goes_on() {
+        let next = Arc::new(FakeSms::default());
+        let s = SmsSender::new(vec![Arc::new(NoAnswer), next.clone()]);
+        let e = s.send("09121234567", "hi").await.unwrap_err();
+        assert!(matches!(e, CapabilityError::Unknown(_)), "{e:?}");
+        assert!(next.sent.lock().unwrap().is_empty());
+        let id = s
+            .send_code("09121234567", "123456", "code 123456")
+            .await
+            .unwrap();
+        assert_eq!(id, "fake-1");
+        assert_eq!(next.codes.lock().unwrap().len(), 1);
+        // The last provider not answering a code: the caller hears it.
+        let only = SmsSender::new(vec![Arc::new(NoAnswer)]);
+        let e = only.send_code("09121234567", "1", "t").await.unwrap_err();
+        assert!(matches!(e, CapabilityError::Unknown(_)), "{e:?}");
     }
 
     struct Rejects;

@@ -146,6 +146,10 @@ pub async fn run_due(
                 // message's: stop the run, charge no attempt, and keep every
                 // row pending until the token is fixed.
                 Err(CapabilityError::Auth) => (Outcome::Hold, true),
+                // No answer: it may have arrived. Final, not sent again on its
+                // own (a person may), and the run stops so that a provider
+                // that hangs does not take the whole queue with it.
+                Err(CapabilityError::Unknown(_)) => (Outcome::MayHaveArrived, true),
                 // The provider is down or out of quota: one wait per run,
                 // not one per row. The rest stay due for the next run.
                 Err(CapabilityError::Unavailable(_) | CapabilityError::Quota) => {
@@ -249,6 +253,14 @@ async fn record_once(
         )
         .bind(attempt)
         .bind(error),
+        // Failed for the counts and the manual retry, with its delivery
+        // unknown, so nothing reads it as "did not arrive".
+        Outcome::MayHaveArrived => sqlx::query(
+            "UPDATE outbox SET status = 'failed', attempts = ?, last_error = ?, delivery = 'unknown'
+             WHERE id = ? AND next_at = ?",
+        )
+        .bind(attempt)
+        .bind(error),
         Outcome::Retry => {
             let wait = BACKOFF_SECS[(attempt as usize - 1).min(BACKOFF_SECS.len() - 1)];
             sqlx::query(
@@ -273,6 +285,8 @@ async fn record_once(
 enum Outcome<'a> {
     Sent(&'a Accepted),
     Failed,
+    /// No answer from the provider: final, delivery unknown.
+    MayHaveArrived,
     Retry,
     /// Not tried on its merits (credentials rejected): no attempt counted.
     Hold,
@@ -475,6 +489,7 @@ pub async fn progress(
         .map(|(id, status, delivery, provider, code)| {
             let stage = match (status.as_str(), delivery.as_deref()) {
                 ("pending", _) => Stage::Queued,
+                ("failed", Some("unknown")) => Stage::Unknown,
                 ("failed", _) => Stage::Failed,
                 (_, Some("delivered")) => Stage::Delivered,
                 (_, Some("undelivered")) => Stage::Undelivered,
@@ -524,6 +539,50 @@ impl Command for AskDue {
 /// owner can retry it (H0-9); the retention sweep empties it afterwards.
 pub const RETRY_DAYS: i64 = 7;
 
+/// Rows [`forget_recipients`] empties in one write.
+const FORGET_PAGE: i64 = 200;
+
+/// Empties the recipient of finished messages older than [`RETRY_DAYS`]:
+/// sent ones counted from when they were sent, failed ones from when they
+/// were queued. Their text is already gone by then (the sweep empties a
+/// sent one's at once, a failed one's at the same age). The stored error is redacted in the same
+/// write, since redacting it when read needs the recipient. A page of rows
+/// per write, so the lock is short however many rows wait.
+pub(crate) async fn forget_recipients(
+    pool: &SqlitePool,
+    now: DateTime<Utc>,
+) -> anyhow::Result<u64> {
+    let cutoff = to_db(now - Duration::days(RETRY_DAYS));
+    let mut done = 0;
+    loop {
+        let mut tx = crate::db::begin_write_in(pool).await?;
+        let rows: Vec<(String, String, Option<String>)> = sqlx::query_as(
+            "SELECT id, recipient, last_error FROM outbox
+             WHERE recipient != ''
+               AND ((status = 'sent' AND COALESCE(sent_at, created_at) < ?1)
+                 OR (status = 'failed' AND created_at < ?1))
+             LIMIT ?2",
+        )
+        .bind(&cutoff)
+        .bind(FORGET_PAGE)
+        .fetch_all(&mut *tx)
+        .await?;
+        let n = rows.len();
+        for (id, recipient, error) in rows {
+            sqlx::query("UPDATE outbox SET recipient = '', last_error = ? WHERE id = ?")
+                .bind(error.map(|e| redact_error(&e, &recipient)))
+                .bind(&id)
+                .execute(&mut *tx)
+                .await?;
+        }
+        tx.commit().await?;
+        done += n as u64;
+        if (n as i64) < FORGET_PAGE {
+            return Ok(done);
+        }
+    }
+}
+
 /// How long a message that was sent and did not arrive stays listed.
 const UNDELIVERED_DAYS: i64 = 7;
 
@@ -536,7 +595,8 @@ const UNDELIVERED_DAYS: i64 = 7;
 pub struct Failure {
     pub id: String,
     pub channel: String,
-    /// The last three characters only, e.g. `…777`.
+    /// The last three characters only, e.g. `…777`; `—` once retention
+    /// emptied it.
     pub recipient: String,
     pub created_at: String,
     /// When the last attempt ended (the row's lease time), or when the
@@ -554,6 +614,10 @@ pub struct Failure {
 }
 
 fn mask(recipient: &str) -> String {
+    // Emptied by retention: nothing is left to show.
+    if recipient.is_empty() {
+        return "—".to_owned();
+    }
     let tail: String = {
         let chars: Vec<char> = recipient.chars().collect();
         chars[chars.len().saturating_sub(3)..].iter().collect()
@@ -706,7 +770,8 @@ impl Command for Retry {
         }
         let now = to_db(ctx.clock.now());
         sqlx::query(
-            "UPDATE outbox SET status = 'pending', attempts = 0, last_error = NULL, next_at = ?
+            "UPDATE outbox SET status = 'pending', attempts = 0, last_error = NULL, next_at = ?,
+                               delivery = NULL
              WHERE id = ? AND status = 'failed'",
         )
         .bind(&now)
@@ -777,7 +842,8 @@ mod tests {
         assert_eq!(mask("5551234777"), "…777");
         assert_eq!(mask("۱۲۳۴۵"), "…۳۴۵");
         assert_eq!(mask("777"), "…");
-        assert_eq!(mask(""), "…");
+        // Emptied by retention.
+        assert_eq!(mask(""), "—");
     }
 
     #[test]

@@ -51,6 +51,8 @@
 }
 * { box-sizing: border-box; }
 body {
+  /* The footer text starts where the page's own column starts (as the storefront theme already does), so on a wide window it lines up with the content. The header does the same with two spacers (.nav-edge) that give the room back to a long menu. */
+  --page-gutter: max(var(--space-inset-card), calc((100% - 56rem) / 2 + var(--space-inset-card)));
   margin: 0;
   min-block-size: 100vh;
   min-block-size: 100dvh;
@@ -71,6 +73,14 @@ a { color: var(--color-text-brand); }
 .site-nav { position: relative; display: flex; flex-wrap: wrap; gap: 0 var(--space-gap-stack); align-items: center; padding: 0 var(--space-inset-card) 3px; background: var(--color-surface-raised); box-shadow: 0 0.5rem 1.5rem -1rem var(--color-overlay-scrim); }
 /* The brand edge: a decorative accent line that drifts slowly; it stands still when motion is off (site setting or the OS). */
 .site-nav::after { content: ""; position: absolute; inset: auto 0 0; block-size: 3px; background: linear-gradient(90deg, var(--color-accent-default), var(--color-text-brand), var(--color-accent-edge), var(--color-accent-default)); background-size: 300% 100%; animation: site-edge calc(var(--motion-base) * 8) linear 1 forwards; pointer-events: none; }
+.nav-edge { display: none; }
+@media (min-width: 40rem) {
+  /* On a window wider than the page column the header text lines up with it: two empty spacers, one at each end (ordered first and last), grow up to the width of the margin and shrink to nothing when the menu needs the room, so a long menu never wraps because of them. The negative margin takes back the gap beside each. */
+  .site-nav > .nav-edge { display: block; flex: 1 1 0; min-inline-size: 0; block-size: 0; max-inline-size: max(0px, calc((100% + 2 * var(--space-inset-card) - 56rem) / 2)); }
+  .site-nav > .nav-edge:first-child { order: -1; margin-inline-end: calc(-1 * var(--space-gap-stack)); }
+  .site-nav > .nav-edge:last-child { order: 99; margin-inline-start: calc(-1 * var(--space-gap-stack)); }
+  .site-nav-centered > .nav-edge { display: none; }
+}
 @keyframes site-edge { to { background-position: 300% 0; } }
 .site-nav a { position: relative; display: inline-flex; align-items: center; gap: var(--space-gap-inline); min-block-size: var(--size-touch); text-decoration: none; }
 /* not the header button: it keeps the colour that reads on the accent */
@@ -176,7 +186,7 @@ form.lead .consent .field-error { grid-column: 1 / -1; }
 .receipt dl div { display: contents; }
 .receipt dt { color: var(--color-text-muted); }
 .receipt dd { margin: 0; }
-.site-footer { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--space-gap-stack); padding: var(--space-gap-stack) var(--space-inset-card); border-top: 1px solid var(--color-border-default); color: var(--color-text-muted); background: var(--color-surface-raised); }
+.site-footer { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--space-gap-stack); padding: var(--space-gap-stack) var(--page-gutter); border-top: 1px solid var(--color-border-default); color: var(--color-text-muted); background: var(--color-surface-raised); }
 .site-footer a { display: inline-flex; align-items: center; gap: var(--space-gap-inline); min-block-size: var(--size-touch); color: inherit; }
 .footer-links a, .site-footer .brand { text-decoration: none; }
 .site-footer a:hover { color: var(--color-text-brand); text-decoration: underline; }
@@ -288,7 +298,7 @@ section.band > .block:last-child { margin-block-end: 0; }
 </style>
 <style data-page-style>.facts-line dd{font-weight:700}.facts-line>div::before{content:"";position:absolute;inset-inline-start:-.75rem;inset-block-start:50%;inline-size:.25rem;block-size:.25rem;border-radius:50%;background:var(--color-border-strong);translate:0 -50%}.facts-line>div{display:flex;align-items:baseline;gap:.4rem;position:relative;padding-inline-end:1.25rem}.facts-list a{display:inline-flex;align-items:center;min-block-size:var(--size-touch)}.facts-list dd{margin-inline:0}.facts-list dt{color:var(--color-text-muted)}.facts-list.facts-cells{gap:var(--space-gap-stack);grid-template-columns:repeat(auto-fit,minmax(min(100%,max(12rem,22%)),1fr))}.facts-list.facts-line{display:flex;flex-wrap:wrap;justify-content:flex-start;gap:.25rem 0;overflow:hidden;padding-block:.125rem}.facts-list>div{min-inline-size:0;overflow-wrap:anywhere}.facts-list{display:grid;gap:var(--space-gap-inline);margin-block:0}@media (min-width:40rem){.facts-rows>div{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;column-gap:var(--space-gap-stack)}}main{padding-block-end:0}main>section:nth-of-type(3){margin-block-end:0}main>section:nth-of-type(4){margin-block-end:0}main>section:nth-of-type(8){margin-block-end:0}main>section:nth-of-type(9){margin-block-end:0}main>section:nth-of-type(13){margin-block-end:0}main>section:nth-of-type(14){margin-block-end:0}main>section:nth-of-type(18){margin-block-end:0}main>section:nth-of-type(19){margin-block-end:0}main>section:nth-of-type(23){margin-block-end:0}main>section:nth-of-type(24){margin-block-end:0}main>section:nth-of-type(28){margin-block-end:0}main>section:nth-of-type(29){margin-block-end:0}main>section:nth-of-type(33){margin-block-end:0}main>section:nth-of-type(34){margin-block-end:0}main>section:nth-of-type(38){margin-block-end:0}</style>
 </head>
-<body><nav class="site-nav" aria-label="اصلی"><a class="brand" href="/">سایت من</a><a href="/every-block">همهٔ بلوک‌ها</a><button type="button" class="mode-switch" data-mode-switch aria-label="حالت تیره" hidden><span class="to-dark"><svg class="icon" width="1.25em" height="1.25em" aria-hidden="true" focusable="false"><use href="/static/icons.svg#moon"></use></svg></span><span class="to-light"><svg class="icon" width="1.25em" height="1.25em" aria-hidden="true" focusable="false"><use href="/static/icons.svg#sun"></use></svg></span></button></nav>
+<body><nav class="site-nav" aria-label="اصلی"><span class="nav-edge" aria-hidden="true"></span><a class="brand" href="/">سایت من</a><a href="/every-block">همهٔ بلوک‌ها</a><button type="button" class="mode-switch" data-mode-switch aria-label="حالت تیره" hidden><span class="to-dark"><svg class="icon" width="1.25em" height="1.25em" aria-hidden="true" focusable="false"><use href="/static/icons.svg#moon"></use></svg></span><span class="to-light"><svg class="icon" width="1.25em" height="1.25em" aria-hidden="true" focusable="false"><use href="/static/icons.svg#sun"></use></svg></span></button><span class="nav-edge" aria-hidden="true"></span></nav>
 <main>
 <section><div id="hero-centered" class="block hero"><h1>کلینیک دندان‌پزشکی نمونه</h1>
 <p>معاینه، درمان ریشه، ایمپلنت و زیبایی دندان در محیطی آرام</p>

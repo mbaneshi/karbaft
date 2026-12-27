@@ -43,6 +43,9 @@ pub struct Report {
     pub changesets: u64,
     /// Delivered or failed outbox rows whose message text was emptied.
     pub outbox_bodies: u64,
+    /// Finished outbox rows past `outbox::RETRY_DAYS` whose recipient was
+    /// emptied.
+    pub outbox_recipients: u64,
     /// Bazdid `visit_session` rows past [`VISIT_SESSION_DAYS`].
     pub visit_sessions: u64,
     /// End-user codes, sessions and inactive accounts (#91).
@@ -138,6 +141,7 @@ pub async fn sweep(
     .execute(pool)
     .await?
     .rows_affected();
+    report.outbox_recipients = crate::outbox::forget_recipients(pool, now).await?;
 
     report.visit_sessions = sqlx::query("DELETE FROM visit_session WHERE last_at < ?")
         .bind(to_db(now - Duration::days(VISIT_SESSION_DAYS)))

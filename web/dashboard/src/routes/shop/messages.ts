@@ -26,6 +26,8 @@ export const SHOP = bilingual({
 	inStock: 'موجود',
 	outOfStock: 'ناموجود',
 	noCategory: 'بدون دسته',
+	/** The public page's words for a product with no fixed price. */
+	priceCall: 'تماس بگیرید',
 
 	emptyTitle: 'هنوز کالایی ندارید',
 	emptyText: 'کالا را با نام، عکس و قیمت اضافه کنید. تا «منتشر شود» را روشن نکنید، در سایت دیده نمی‌شود.',

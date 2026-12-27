@@ -88,6 +88,13 @@
 
 <style>
 	.app {
+		/* The one place the width of a page is decided. A screen that needs less says so with a
+		   measure (a form, a column of text); only a screen that needs more (the page editor)
+		   overrides the page width itself. */
+		--size-page: 80rem;
+		--size-measure-form: 40rem;
+		--size-measure-wide: 48rem;
+		--size-measure-text: 60rem;
 		display: grid;
 		grid-template-columns: var(--size-sidebar) minmax(0, 1fr);
 		grid-template-rows: var(--size-topbar) 1fr;
@@ -176,8 +183,14 @@
 	}
 	main {
 		flex: 1;
-		max-inline-size: 60rem;
+		inline-size: 100%;
+		max-inline-size: var(--size-page);
+		margin-inline: auto;
 		padding-block-end: var(--space-inset-page);
+	}
+	/* Long text keeps a readable line however wide the page is. */
+	main :global(:where(p)) {
+		max-inline-size: var(--size-measure-text);
 	}
 	main:focus {
 		outline: none;

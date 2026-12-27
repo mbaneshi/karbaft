@@ -1,0 +1,26 @@
+#!/usr/bin/env bash
+# Tests for scripts/package-showcases. Run: scripts/test-package-showcases
+set -u
+here="$(CDPATH= cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
+mkdir -p "$tmp/repo/showcases/one" "$tmp/out" "$tmp/unpacked"
+export SHOWCASES_ROOT="$tmp/repo"
+fail=0
+ok() { echo "ok   $1"; }
+bad() { echo "FAIL $1"; fail=1; }
+g() { git -C "$tmp/repo" -c user.name=t -c user.email=t@t -c commit.gpgsign=false -c tag.gpgsign=false "$@"; }
+g init -q
+echo tagged > "$tmp/repo/showcases/one/pack.json"
+echo other > "$tmp/repo/other"
+g add -A; g commit -qm one; g tag v1.0.0
+echo later > "$tmp/repo/showcases/one/pack.json"
+"$here/package-showcases" v1.0.0 "$tmp/out" >/dev/null 2>&1 && ok "a known tag packs" || bad "a known tag packs"
+tar -xzf "$tmp/out/karb-showcases-v1.0.0.tar.gz" -C "$tmp/unpacked"
+[[ "$(cat "$tmp/unpacked/showcases/one/pack.json")" == tagged ]] && ok "it holds the tag's files" || bad "it holds the tag's files"
+[[ ! -e "$tmp/unpacked/other" ]] && ok "only showcases are packed" || bad "only showcases are packed"
+(cd "$tmp/out" && rm ./*.tar.gz && "$here/package-showcases" v1.0.0 >/dev/null 2>&1) && [[ -f "$tmp/out/karb-showcases-v1.0.0.tar.gz" ]] && ok "the default is the current directory" || bad "the default is the current directory"
+rm -f "$tmp/out"/*
+"$here/package-showcases" v9.9.9 "$tmp/out" >/dev/null 2>&1; [[ $? -eq 1 && -z "$(ls -A "$tmp/out")" ]] && ok "an unknown tag is refused" || bad "an unknown tag is refused"
+"$here/package-showcases" HEAD "$tmp/out" >/dev/null 2>&1; [[ $? -eq 1 ]] && ok "a ref that is not a tag is refused" || bad "a ref that is not a tag is refused"
+"$here/package-showcases" >/dev/null 2>&1; [[ $? -eq 2 ]] && ok "no argument is a usage error" || bad "no argument is a usage error"
+exit $fail

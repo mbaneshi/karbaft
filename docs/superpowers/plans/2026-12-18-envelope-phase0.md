@@ -1,5 +1,7 @@
 # Envelope phase 0 (the kernel spine, shipped dark) Implementation Plan
 
+> **Number (2026-12-27):** where this plan names `docs/adr/0030-envelope.md`, the envelope has no decision record in `dev`; 0030 is the journeys module.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** the kernel can admit, classify, link and send envelopes under policy, with no existing door moved and no production route calling it.

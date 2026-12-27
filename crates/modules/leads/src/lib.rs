@@ -192,6 +192,11 @@ impl Entity for Lead {
         notify::owner_via(tx, ctx, &alert(data, false, lang), false, true).await?;
         Ok(())
     }
+
+    /// The lead's follow-up row goes with it (erase, delete, retention).
+    async fn on_deleted(tx: &mut SqliteConnection, _ctx: &Ctx, id: &str) -> anyhow::Result<()> {
+        follow_up::forget(tx, id).await
+    }
 }
 
 pub mod follow_up;

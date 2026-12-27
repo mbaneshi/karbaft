@@ -61,6 +61,7 @@ pub fn safe_payload(
     (keep(before), keep(after), changed)
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Verify {
     pub rows: i64,
     pub first_bad_seq: Option<i64>,
@@ -228,46 +229,85 @@ type Row = (
     Option<String>,
 );
 
+/// Rows [`verify`] reads at a time: its memory stays the same whatever the
+/// length of the log (#740).
+pub const VERIFY_PAGE: i64 = 500;
+
 /// Recomputes the whole chain in `seq` order and reports the first bad row.
 pub async fn verify(pool: &SqlitePool) -> anyhow::Result<Verify> {
-    let rows: Vec<Row> = sqlx::query_as(
-        "SELECT seq, id, at, actor, actor_kind, command, entity_type, entity_id, event,
-                before, after, prev_hash, hash, cause, changed
-         FROM event_log ORDER BY seq",
-    )
-    .fetch_all(pool)
-    .await?;
+    verify_in_pages(pool, VERIFY_PAGE).await
+}
+
+/// [`verify`], reading `page` rows at a time and carrying the previous hash
+/// from page to page. One read transaction, so the verdict is about one
+/// state of the log, as a single read gave it.
+pub async fn verify_in_pages(pool: &SqlitePool, page: i64) -> anyhow::Result<Verify> {
+    anyhow::ensure!(page > 0, "a page holds at least one row");
+    let mut tx = pool.begin().await?;
     let mut prev = GENESIS.to_owned();
-    let mut first_bad_seq = None;
-    for (i, r) in rows.iter().enumerate() {
-        let expected = hash_of(
-            &prev,
-            &Fields {
-                seq: r.0,
-                id: &r.1,
-                at: &r.2,
-                actor: r.3.as_deref(),
-                actor_kind: r.4.as_deref(),
-                command: r.5.as_deref(),
-                entity_type: &r.6,
-                entity_id: &r.7,
-                event: &r.8,
-                before: r.9.as_deref(),
-                after: r.10.as_deref(),
-                cause: r.13.as_deref(),
-                changed: r.14.as_deref(),
-            },
-        );
-        if r.0 != i as i64 + 1 || r.11 != prev || r.12 != expected {
-            first_bad_seq = Some(r.0);
+    // The next row number to read from; `None` once past the largest.
+    let (mut seen, mut from) = (0_i64, Some(i64::MIN));
+    let (mut head, mut first_bad_seq) = (None, None);
+    'pages: while let Some(start) = from {
+        let rows: Vec<Row> = sqlx::query_as(
+            "SELECT seq, id, at, actor, actor_kind, command, entity_type, entity_id, event,
+                    before, after, prev_hash, hash, cause, changed
+             FROM event_log WHERE seq >= ? ORDER BY seq LIMIT ?",
+        )
+        .bind(start)
+        .bind(page)
+        .fetch_all(&mut *tx)
+        .await?;
+        let full = rows.len() as i64 == page;
+        for r in rows {
+            seen += 1;
+            from = r.0.checked_add(1);
+            let expected = hash_of(
+                &prev,
+                &Fields {
+                    seq: r.0,
+                    id: &r.1,
+                    at: &r.2,
+                    actor: r.3.as_deref(),
+                    actor_kind: r.4.as_deref(),
+                    command: r.5.as_deref(),
+                    entity_type: &r.6,
+                    entity_id: &r.7,
+                    event: &r.8,
+                    before: r.9.as_deref(),
+                    after: r.10.as_deref(),
+                    cause: r.13.as_deref(),
+                    changed: r.14.as_deref(),
+                },
+            );
+            if r.0 != seen || r.11 != prev || r.12 != expected {
+                first_bad_seq = Some(r.0);
+                break 'pages;
+            }
+            head = Some((r.0, r.12.clone()));
+            prev = r.12;
+        }
+        if !full {
             break;
         }
-        prev = r.12.clone();
     }
+    // Past a bad row nothing is hashed: the count and the head are read on
+    // their own, in the same transaction.
+    let rows = if first_bad_seq.is_some() {
+        head = sqlx::query_as("SELECT seq, hash FROM event_log ORDER BY seq DESC LIMIT 1")
+            .fetch_optional(&mut *tx)
+            .await?;
+        sqlx::query_scalar("SELECT COUNT(*) FROM event_log")
+            .fetch_one(&mut *tx)
+            .await?
+    } else {
+        seen
+    };
+    tx.rollback().await?;
     Ok(Verify {
-        rows: rows.len() as i64,
+        rows,
         first_bad_seq,
-        head: rows.last().map(|r| (r.0, r.12.clone())),
+        head,
     })
 }
 

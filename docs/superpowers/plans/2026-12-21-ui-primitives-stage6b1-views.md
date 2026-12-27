@@ -1,5 +1,7 @@
 # UI Primitives Stage 6b-1: One Catalogue for the Public Site and the Dashboard, Implementation Plan
 
+> **Number (2026-12-27):** where this plan names `docs/adr/0044-views.md`, the record was filed as `docs/adr/0047-views.md`.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** The dashboard's composable entries (stat card, report panel, list and detail, entity form, data table, the line, bar and donut charts, and two plain layout views) are described by the same Definition format as a page block and a record: `kind: "view"`, region `dashboard`, checked by the same `x-` vocabulary and serialized by the same `Definition::to_json`. A tree of them (a `Node` tree under a root of type `view`) is checked by one kernel function, `view::check_view`, and edited by the same twelve operations as a page through one `TreeRules` value. The dashboard renders such a tree with one component, `ViewTree`, and the gallery shows each composable entry's fixtures through it, pixel for pixel equal to today's gallery. `EntityDescription` is built from a record Definition (`describeRecord`), and `CatalogEntry` points at its Definition. Nothing anyone sees changes: no page, no screen, no existing screenshot.

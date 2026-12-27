@@ -136,7 +136,7 @@
 	.box {
 		display: flex;
 		flex-direction: column;
-		max-inline-size: 60rem;
+		max-inline-size: var(--size-measure-text);
 	}
 	.sql {
 		font-family: ui-monospace, monospace;

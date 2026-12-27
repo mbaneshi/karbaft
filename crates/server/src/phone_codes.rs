@@ -161,6 +161,7 @@ fn kind(e: &karb_core::capability::CapabilityError) -> &'static str {
     match e {
         E::InvalidRecipient => "invalid recipient",
         E::Unavailable(_) => "unavailable",
+        E::Unknown(_) => "no answer",
         E::Quota => "quota",
         E::Auth => "auth",
         E::Other(_) => "other",

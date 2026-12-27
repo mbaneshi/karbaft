@@ -52,6 +52,10 @@ fn ending(result: Result<String, CapabilityError>) -> Value {
         Ok(_) => "sent",
         Err(CapabilityError::Auth | CapabilityError::Quota | CapabilityError::InvalidRecipient) =>
             "refused",
-        Err(CapabilityError::Unavailable(_) | CapabilityError::Other(_)) => "unclear",
+        Err(
+            CapabilityError::Unavailable(_)
+            | CapabilityError::Unknown(_)
+            | CapabilityError::Other(_),
+        ) => "unclear",
     })
 }

@@ -71,7 +71,9 @@ impl From<&CapabilityError> for ErrorCategory {
         match e {
             CapabilityError::Auth => ErrorCategory::Auth,
             CapabilityError::Quota => ErrorCategory::Quota,
-            CapabilityError::Unavailable(_) => ErrorCategory::Unavailable,
+            CapabilityError::Unavailable(_) | CapabilityError::Unknown(_) => {
+                ErrorCategory::Unavailable
+            }
             CapabilityError::InvalidRecipient | CapabilityError::Other(_) => ErrorCategory::Other,
         }
     }

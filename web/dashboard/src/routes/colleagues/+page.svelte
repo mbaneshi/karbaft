@@ -288,7 +288,7 @@
 		padding: 0;
 		display: grid;
 		gap: var(--space-gap-stack);
-		max-inline-size: 48rem;
+		max-inline-size: var(--size-measure-wide);
 	}
 	.person,
 	.card {
@@ -319,7 +319,7 @@
 		display: grid;
 		grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
 		gap: var(--space-gap-stack);
-		max-inline-size: 48rem;
+		max-inline-size: var(--size-measure-wide);
 	}
 	dt {
 		font-weight: 700;

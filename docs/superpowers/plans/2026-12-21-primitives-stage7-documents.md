@@ -1,5 +1,7 @@
 # Stage 7: the versioned Document Implementation Plan
 
+> **Number (2026-12-27):** where this plan names `docs/adr/0042-documents.md`, the record was filed as `docs/adr/0043-documents.md`; 0042 is run-once jobs.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** One kernel store for versioned documents, used by pages and the site's theme. Every applied change makes one stored version, and a person can see the history, open an old version, put it back, and mark a version to keep.

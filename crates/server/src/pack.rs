@@ -1307,16 +1307,10 @@ pub async fn sample_strings(state: &AppState) -> anyhow::Result<Vec<String>> {
             _ => {}
         }
     }
-    let mut out = Vec::new();
-    for (table, what) in [
-        ("site_page", "page"),
-        ("site_post", "post"),
-        ("appointments_location", "location"),
-        ("appointments_provider", "provider"),
-        ("appointments_service", "service"),
-        ("shop_shop_category", "category"),
-        ("shop_shop_product", "product"),
-    ] {
+    // The site's own tables, then the rows the booking and shop modules give
+    // for theirs (a build without a module gives none), in this order.
+    let mut rows: Vec<(&str, String)> = Vec::new();
+    for (table, what) in [("site_page", "page"), ("site_post", "post")] {
         let there: bool = sqlx::query_scalar(
             "SELECT EXISTS (SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?)",
         )
@@ -1326,18 +1320,22 @@ pub async fn sample_strings(state: &AppState) -> anyhow::Result<Vec<String>> {
         if !there {
             continue;
         }
-        let rows: Vec<String> =
+        let own: Vec<String> =
             sqlx::query_scalar(sqlx::AssertSqlSafe(format!("SELECT data FROM {table}")))
                 .fetch_all(&state.pool)
                 .await?;
-        for row in rows {
-            let data: Value = serde_json::from_str(&row)?;
-            let name = ["slug", "name", "title"]
-                .iter()
-                .find_map(|k| data[*k].as_str())
-                .unwrap_or("");
-            walk(&data, &format!("{what} {name}"), &mut out);
-        }
+        rows.extend(own.into_iter().map(|data| (what, data)));
+    }
+    rows.extend(crate::booking_facts::sample_rows(&state.pool).await?);
+    rows.extend(crate::shop_facts::sample_rows(&state.pool).await?);
+    let mut out = Vec::new();
+    for (what, row) in rows {
+        let data: Value = serde_json::from_str(&row)?;
+        let name = ["slug", "name", "title"]
+            .iter()
+            .find_map(|k| data[*k].as_str())
+            .unwrap_or("");
+        walk(&data, &format!("{what} {name}"), &mut out);
     }
     let groups: Vec<(String, String)> =
         sqlx::query_as(r#"SELECT "group", value FROM settings ORDER BY "group""#)

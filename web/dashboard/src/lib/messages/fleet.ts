@@ -273,14 +273,14 @@ export const REQUESTS = bilingual({
 		sms: 'هیچ ارائه‌دهندهٔ پیامکی روی این سایت روشن نیست، پس پیوند راه‌اندازی به صاحب کسب‌وکار نمی‌رسد.'
 	} as Record<string, string>,
 	fixZone: 'تنظیم دامنه',
-	linkFailedHint: 'سایت ساخته شد ولی پیامک پیوند نرسید؛ پیوند تازه را دستی بفرستید.',
+	linkFailedHint: 'سایت ساخته شد؛ پیامک پیوند فرستاده نشد یا معلوم نیست رسید. پیوند تازه را دستی بفرستید.',
 	states: {
 		requested: 'در انتظار تأیید',
 		accepted: 'تأیید شد',
 		provisioning: 'در حال ساخت',
 		ready: 'آماده',
 		failed: 'ناموفق',
-		link_failed: 'پیوند نرسید',
+		link_failed: 'ارسال نامطمئن',
 		suspending: 'در حال توقف',
 		suspended: 'متوقف',
 		resuming: 'در حال ادامه',

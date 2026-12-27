@@ -606,6 +606,7 @@ fn spawn_retention_sweep(
                         agent_messages = r.agent_messages,
                         changesets = r.changesets,
                         outbox_bodies = r.outbox_bodies,
+                        outbox_recipients = r.outbox_recipients,
                         visit_sessions = r.visit_sessions,
                         end_user_accounts = r.end_users.accounts,
                         end_user_sessions = r.end_users.sessions,

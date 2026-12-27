@@ -259,7 +259,7 @@
 		display: flex;
 		flex-direction: column;
 		gap: var(--space-gap-section);
-		max-inline-size: 48rem;
+		max-inline-size: var(--size-measure-wide);
 		min-inline-size: 0;
 	}
 	.off,

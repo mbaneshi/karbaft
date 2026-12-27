@@ -172,7 +172,9 @@ pub enum AgentError {
 impl From<CapabilityError> for AgentError {
     fn from(e: CapabilityError) -> AgentError {
         match e {
-            CapabilityError::Unavailable(d) => AgentError::Unavailable(d),
+            CapabilityError::Unavailable(d) | CapabilityError::Unknown(d) => {
+                AgentError::Unavailable(d)
+            }
             CapabilityError::Quota => AgentError::Unavailable("quota exhausted".into()),
             CapabilityError::Auth => AgentError::Unavailable("credentials rejected".into()),
             CapabilityError::InvalidRecipient => {

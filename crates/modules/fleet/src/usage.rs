@@ -154,7 +154,14 @@ pub(crate) async fn record(
         return Ok(());
     };
     let mut new_day = false;
-    let mut tx = pool.begin().await?;
+    // The first thing this does is read, then it writes. A deferred
+    // transaction that reads first and asks for the write lock afterwards is
+    // refused at once ("database is locked", no waiting) when another writer
+    // committed in between. So the write lock is taken at the start, and a
+    // second report waits its `busy_timeout` instead. Limit: this has no turn
+    // in the write queue (#608); the sdk has no queued write on a pool, and a
+    // few hosts reporting about once a minute need no more.
+    let mut tx = pool.begin_with("BEGIN IMMEDIATE").await?;
     for site in &report.sites {
         let Some(u) = &site.usage else { continue };
         let prev: Option<(String,)> = sqlx::query_as(
