@@ -9,7 +9,11 @@
 # suites included, never from the files: a part that was skipped, stopped or never
 # started has no file and fails the verdict. So does a file of another tree or of
 # another version of mac-check, a part nobody knows, a result that failed even once,
-# and a test part that counted no test (cad-module has none today). After the merge
+# and a test part that counted no test (cad-module has none today). So does a
+# result without its log, with another log, with numbers its log does not give,
+# of a run that never ended, or with fewer tests than scripts/check-counts says.
+# This finds mistakes and careless edits. It does not prove that a run happened:
+# whoever writes a result can write its log. After the merge
 # `git rev-parse 'origin/dev^{tree}'` must print the same tree.
 set -uo pipefail
 [ $# -gt 0 ] || { echo "usage: scripts/check-verdict <folder>..."; exit 2; }
@@ -24,6 +28,9 @@ plan=$(cd "$root" && BROWSER=1 bash "$here/mac-check" --list) || { echo "CHECK F
 parts=$(sed -n 's/^\([a-z-]*\): .*/\1/p' <<<"$plan")
 [ "$(wc -w <<<"$parts")" -ge 5 ] || { echo "CHECK FAIL tree $tree: the list of parts is too short"; exit 1; }
 
+counts=$root/scripts/check-counts
+[ -s "$counts" ] || { echo "CHECK FAIL tree $tree: no scripts/check-counts"; exit 1; }
+
 shopt -s nullglob
 files=()
 for d in "$@"; do files+=("$d"/*.result); done
@@ -36,8 +43,23 @@ for f in ${files[@]+"${files[@]}"}; do
 	if [ "$(get "$f" tree)" != "$tree" ]; then say "$p: tested another tree ($(get "$f" tree))"; continue; fi
 	if [ "$(get "$f" checker)" != "$checker" ]; then say "$p: run by another version of mac-check"; continue; fi
 	n=$(get "$f" passed)
+	run=${f%.result} && run=${run##*.}
+	log=${f%.result}.log
+	if [ "$(get "$(dirname "$f")/run.$run.end" tree 2>/dev/null)" != "$tree" ]; then say "$p: its run never ended"; continue; fi
+	if [ ! -f "$log" ] || [ "$(git hash-object "$log")" != "$(get "$f" log)" ]; then say "$p: the log is missing or was changed"; continue; fi
+	if [ "$(bash "$here/mac-check" --count "$(CDPATH='' cd -- "$(dirname "$log")" >/dev/null && pwd)/$(basename "$log")")" != "$(grep -E '^(passed|failed|ignored)=' "$f")" ]; then
+		say "$p: the numbers are not what its log says"; continue
+	fi
+	floor=$(awk -v p="$p" '$1 == p {print $2}' "$counts")
 	if [ "$(get "$f" exit)" != 0 ] || [ "$(get "$f" failed)" != 0 ]; then say "$p: FAILED on $(get "$f" machine)"; continue; fi
 	case "$p" in cad-module | tests-doc | web | fmt | binary | clippy*) ;; *) [ "${n:-0}" -gt 0 ] || { say "$p: counted no test"; continue; } ;; esac
+	case "$p" in
+	cad-module | tests-doc | web | fmt | binary | clippy*) ;;
+	*)
+		[ -n "$floor" ] || { say "$p: no count in scripts/check-counts"; continue; }
+		[ "${n:-0}" -ge "$floor" ] || { say "$p: $n tests, scripts/check-counts says $floor; if fewer is right, lower it and say why"; continue; }
+		;;
+	esac
 	[ -n "${ok[$p]:-}" ] || tests=$((tests + n)) seconds=$((seconds + $(get "$f" seconds)))
 	ok[$p]=1
 done

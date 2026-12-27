@@ -18,7 +18,7 @@ if [ "${MAC_GATE:-}" = true ] && [ "${EVENT:-}" = pull_request ]; then
 		[ -n "$f" ] || continue
 		n=$((n + 1))
 		case "$f" in
-		.github/* | scripts/ci* | scripts/test-ci*) ci=true ;;
+		.github/* | scripts/ci* | scripts/test-ci* | scripts/mac-* | scripts/check-* | scripts/test-mac-* | scripts/test-check-*) ci=true ;;
 		esac
 	done
 	if [ "$n" -gt 0 ] && [ "$ci" = false ]; then gate=true; fi

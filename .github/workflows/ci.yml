@@ -331,6 +331,8 @@ jobs:
         run: shellcheck scripts/ci-legs.sh scripts/test-ci-legs.sh && bash scripts/test-ci-legs.sh
       - name: when the Mac run is the check
         run: shellcheck scripts/ci-gate.sh scripts/test-ci-gate.sh && bash scripts/test-ci-gate.sh
+      - name: a verdict made elsewhere
+        run: bash scripts/test-check-verdict && bash scripts/test-ci-verdict
       - name: how much CI runs
         run: shellcheck scripts/ci-scope.sh scripts/test-ci-scope.sh && bash scripts/test-ci-scope.sh
       - name: a draft is read now, not from the event
@@ -379,12 +381,25 @@ jobs:
   # job succeeded or was skipped because the change is docs only.
   # Skipped under CI_MAC_GATE: a green `check` with nothing compiled would mislead.
   check:
-    if: ${{ !cancelled() && needs.changes.outputs.gate != 'true' }}
+    if: ${{ !cancelled() }}
     needs: [changes, web, rust, deploy]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: ${{ needs.changes.outputs.gate == 'true' && 0 || 1 }}
+          ref: ${{ needs.changes.outputs.gate == 'true' && github.event.pull_request.head.sha || github.sha }}
+      # Under the Mac gate nothing is compiled here: the check passes only on
+      # result files of exactly this tree (scripts/ci-verdict).
+      - name: the verdict made elsewhere
+        if: needs.changes.outputs.gate == 'true'
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          set -o pipefail
+          bash scripts/ci-verdict | tee -a "$GITHUB_STEP_SUMMARY"
       - name: what this run covered
+        if: needs.changes.outputs.gate != 'true'
         env:
           CODE: ${{ needs.changes.outputs.code }}
           FULL: ${{ needs.changes.outputs.full }}
@@ -412,15 +427,6 @@ jobs:
                        or ($sets == "[]" and .key == "rust" and .value.result == "skipped")
                        or ($full == "false" and .key == "deploy" and .value.result == "skipped")
                        or (.value.result == "skipped" and (.key | IN($proven[])))))'
-
-  # What a pull request shows instead of `check` when the Mac run is the check.
-  mac-check-needed:
-    name: "not tested here: Mac check needed"
-    needs: changes
-    if: needs.changes.outputs.gate == 'true'
-    runs-on: ubuntu-latest
-    steps:
-      - run: echo "**Nothing was compiled or tested here.** The check before the merge is scripts/mac-check on this exact tree; the full run follows on dev." | tee -a "$GITHUB_STEP_SUMMARY"
 
   # Dashboard kit gate (W1-B): screenshots at 360/1280 px in light and dark,
   # axe and keyboard checks, in Chromium. Offline: the suite serves the built

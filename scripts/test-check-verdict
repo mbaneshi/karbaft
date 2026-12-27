@@ -7,17 +7,22 @@ cd "$t"; git init -q; git config user.email t@example.com; git config user.name 
 mkdir scripts r
 cp "$here/check-verdict" scripts/
 cat >scripts/mac-check <<'X'
+[ "$1" != --count ] || { awk '{p += $1; f += $2} END {printf "passed=%d\nfailed=%d\nignored=0\n", p, f}' "$2"; exit; }
 [ "$1" = --list ] || exit 9
 echo "mac-check commit x"
 for p in web fmt tests-a-d tests-doc release; do echo "$p: a command"; done
 [ "${BROWSER:-}" = 1 ] && echo "browser-site: the suite"
 true
 X
+printf 'tests-a-d 7\nrelease 4\nbrowser-site 3\n' >scripts/check-counts
 git add .; git commit -qm x
 tree=$(git rev-parse 'HEAD^{tree}'); sum=$(git hash-object scripts/mac-check)
 put() { # part exit passed failed [tree] [checker] [file]
-	printf 'part=%s\ntree=%s\nchecker=%s\nexit=%s\nseconds=5\npassed=%s\nfailed=%s\nmachine=m\n' \
-		"$1" "${5:-$tree}" "${6:-$sum}" "$2" "$3" "$4" >"r/${7:-$1}.result"
+	local f=r/${7:-$1}.g
+	echo "$3 $4" >"$f.log"
+	printf 'part=%s\ntree=%s\nchecker=%s\nexit=%s\nseconds=5\nlog=%s\npassed=%s\nfailed=%s\nignored=0\nmachine=m\n' \
+		"$1" "${5:-$tree}" "${6:-$sum}" "$2" "$(git hash-object "$f.log")" "$3" "$4" >"$f.result"
+	echo "tree=$tree" >r/run.g.end
 }
 good() { rm -f r/*; put web 0 9 0; put fmt 0 0 0; put tests-a-d 0 7 0; put tests-doc 0 0 0; put release 0 4 0; put browser-site 0 3 0; }
 n=0
@@ -29,10 +34,10 @@ want() { # pass|fail, what the output says, the case
 		grep -qF -- "$2" <<<"$out" || { echo "WRONG ($3): $out"; exit 1; }
 }
 good; want pass "6 parts, 23 tests" "all there"
-good; rm r/release.result; want fail "release: no passing result" "a part never started"
-good; rm r/browser-site.result; want fail "browser-site: no passing result" "a browser suite left out"
-good; : >r/release.result; want fail "release: no passing result" "an empty file"
-good; mv r/release.result r/.release.1; want fail "release: no passing result" "a file half written"
+good; rm r/release.g.result; want fail "release: no passing result" "a part never started"
+good; rm r/browser-site.g.result; want fail "browser-site: no passing result" "a browser suite left out"
+good; : >r/release.g.result; want fail "release: no passing result" "an empty file"
+good; mv r/release.g.result r/.release.1; want fail "release: no passing result" "a file half written"
 good; put release 1 4 0; want fail "release: FAILED" "a failed part"
 good; put release 0 4 1; want fail "release: FAILED" "exit 0 with a failed test"
 good; put release 1 4 0 "" "" again; want fail "release: FAILED" "failed once, passed once"
@@ -41,5 +46,11 @@ good; put release 0 4 0 "$(printf '0%.0s' {1..40})"; want fail "another tree" "a
 good; put release 0 4 0 "" abc; want fail "another version" "another mac-check"
 good; put surprise 0 4 0; want fail "unknown part" "a part nobody knows"
 rm -f r/*; want fail "no passing result" "no files at all"
+good; put release 0 3 0; want fail "release: 3 tests, scripts/check-counts says 4" "a test fewer"
+good; sed -i.bak 's/^passed=4/passed=400/' r/release.g.result; want fail "numbers are not what its log says" "a number edited by hand"
+good; echo "400 0" >r/release.g.log; want fail "log is missing or was changed" "a log edited by hand"
+good; rm r/release.g.log; want fail "log is missing or was changed" "a result without its log"
+good; rm r/run.g.end; want fail "its run never ended" "a cancelled run"
+good; echo "tree=abc" >r/run.g.end; want fail "its run never ended" "a run that ended on another tree"
 good; echo '# x' >>scripts/mac-check; git commit -qam y; want fail "another tree" "the branch moved on"
 echo "check-verdict: $n cases passed"

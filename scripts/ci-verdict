@@ -1,0 +1,48 @@
+#!/usr/bin/env bash
+# The result files of a tree, kept in git, and the verdict on them.
+#
+#   ci-verdict publish <session> <folder>   send one machine's result folder
+#                                           (MAC_CHECK_RESULTS) for the tree of HEAD
+#   ci-verdict                              judge HEAD (job `check`, under the gate);
+#                                           BASE is the commit it merges into
+#
+# Each session has its own branch check-results/<tree>/<session>, so a verdict
+# says who made each file. It is a new commit without history, never forced.
+# No workflow runs on such a branch.
+set -euo pipefail
+here=$(CDPATH='' cd -- "$(dirname "$0")" >/dev/null && pwd)
+tree=$(git rev-parse 'HEAD^{tree}')
+
+if [ "${1:-}" = publish ]; then
+	session=${2:?session name} from=${3:?result folder}
+	[[ $session =~ ^[A-Za-z0-9._-]+$ ]] || { echo "session name: letters, digits, . _ - only"; exit 2; }
+	scratch=$(mktemp -d)
+	trap 'rm -rf "$scratch"' EXIT
+	found=0
+	for f in "$from"/*.result "$from"/*.log "$from"/*.end; do
+		[ -f "$f" ] || continue
+		GIT_INDEX_FILE=$scratch/index git update-index --add --cacheinfo "100644,$(git hash-object -w "$f"),results/${f##*/}"
+		found=$((found + 1))
+	done
+	[ "$found" -gt 0 ] || { echo "no result files in $from"; exit 1; }
+	commit=$(git commit-tree "$(GIT_INDEX_FILE=$scratch/index git write-tree)" -m "results of $session for tree $tree")
+	git push -q origin "$commit:refs/heads/check-results/$tree/$session"
+	echo "published $found files: check-results/$tree/$session"
+	exit
+fi
+
+no() { echo "NOT TESTED: $*"; exit 1; }
+git merge-base --is-ancestor "${BASE:?}" HEAD || no "the branch does not contain the tip of dev, so the merge makes a tree nobody tested"
+git fetch -q --prune origin "+refs/heads/check-results/$tree/*:refs/remotes/verdict/*" || no "cannot read the result branches"
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+folders=()
+while read -r ref; do
+	session=${ref#refs/remotes/verdict/}
+	mkdir -p "$work/$session"
+	git archive "$ref" results | tar -x -C "$work/$session"
+	folders+=("$work/$session/results")
+	echo "results of $session: $(git log -1 --format='%h %an' "$ref")"
+done < <(git for-each-ref --format='%(refname)' refs/remotes/verdict/)
+[ "${#folders[@]}" -gt 0 ] || no "no results for tree $tree (scripts/check-share or scripts/mac-check, then scripts/ci-verdict publish), then re-run this job"
+bash "$here/check-verdict" "${folders[@]}"

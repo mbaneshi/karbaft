@@ -68,6 +68,18 @@ fi
 
 lint=${MAC_CHECK_LINT_TARGET:-$HOME/.cargo-target/mac-check-lint}
 
+# count <log>: what a part's log says ran.
+count() {
+	awk '/^[0-9]+ passed, [0-9]+ failed/ {p += $1; f += $3; i += $5}
+		/^test result/ {p += $4; f += $6; i += $8}
+		/^ +[0-9]+ passed \(/ {p += $1}
+		END {printf "passed=%d\nfailed=%d\nignored=%d\n", p, f, i}' "$1"
+}
+if [ "${1:-}" = --count ]; then
+	case "${2:-}" in /*) count "$2" ;; *) count "$OLDPWD/$2" ;; esac
+	exit
+fi
+
 die() {
 	echo "MAC CHECK FAIL: $*"
 	exit 1
@@ -309,13 +321,10 @@ wanted() { [ -z "$only" ] || case ",$only," in *",$1,"*) ;; *) return 1 ;; esac;
 # the part ended, so one that was stopped or never started leaves nothing.
 result() {
 	[ -n "$results" ] || return 0
-	local sums
-	sums=$(awk '/^[0-9]+ passed, [0-9]+ failed/ {p += $1; f += $3; i += $5}
-		/^test result/ {p += $4; f += $6; i += $8}
-		/^ +[0-9]+ passed \(/ {p += $1}
-		END {printf "passed=%d\nfailed=%d\nignored=%d\n", p, f, i}' "$4")
-	printf 'part=%s\ntree=%s\ncommit=%s\ndev=%s\nchecker=%s\nexit=%s\nseconds=%s\n%s\nmachine=%s\n' \
-		"$1" "$tree" "$commit" "$dev" "$self" "$2" "$3" "$sums" "$(uname -sm) $(hostname)" >"$results/.$1.$run_id" &&
+	cp "$4" "$results/$1.$run_id.log" || die "cannot keep the log of $1"
+	printf 'part=%s\ntree=%s\ncommit=%s\ndev=%s\nchecker=%s\nexit=%s\nseconds=%s\nlog=%s\n%s\nmachine=%s\n' \
+		"$1" "$tree" "$commit" "$dev" "$self" "$2" "$3" "$(git hash-object "$4")" "$(count "$4")" "$(uname -sm) $(hostname)" \
+		>"$results/.$1.$run_id" &&
 		mv "$results/.$1.$run_id" "$results/$1.$run_id.result" || die "cannot write the result of $1"
 }
 
@@ -520,6 +529,9 @@ ran="public browser suite $([ "$site" = 1 ] && echo run || echo "NOT run"), dash
 [ "$(git rev-parse 'HEAD^{tree}')" = "$tree" ] || die "the commit changed while the check ran"
 dirty=$(differs)
 [ -z "$dirty" ] || die "files differ from the commit after the run: $(echo "$dirty" | head -3 | tr '\n' ' ')"
+# Without this file the results above do not count: the run was stopped, or the
+# files under it changed while it ran.
+[ -z "$results" ] || echo "tree=$tree" >"$results/run.$run_id.end" || die "cannot write the end of the run"
 git fetch -q origin dev || die "cannot read origin/dev"
 [ "$(git rev-parse origin/dev)" = "$dev" ] || die "dev moved while the check ran; tested tree $tree"
 [ "$failed" = 0 ] || die "$failed part(s) failed; tree $tree"
