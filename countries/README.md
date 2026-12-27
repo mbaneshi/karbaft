@@ -1,6 +1,6 @@
 # Country profiles
 
-A country is data plus adapters, not branches in the program (the design is not in `dev`; it is the draft of pull request 1380).
+A country is data plus adapters, not branches in the program (spec: `docs/superpowers/specs/2026-12-26-country-profiles-and-provisioning.md`).
 
 `countries/<CC>/profile.toml` holds what is the same for every site of a country: its lane, timezone,
 phone code, languages, legal footer fields and mail recipe. A customer's own details (name, host, brand,
