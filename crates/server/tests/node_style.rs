@@ -1303,7 +1303,7 @@ async fn a_held_scene_is_written_once_and_each_entering_block_plays_its_share() 
     assert!(
         css.contains("@media (prefers-reduced-motion:no-preference) and (min-width:")
             && css.contains(") and (min-height:")
-            && css.contains("{@supports (animation-timeline:view()){section[data-hold]{view-timeline:--karb-hold block}"),
+            && css.contains("{@supports (animation-timeline:view()){section[data-hold]{view-timeline:--karb-hold block;display:flex;flex-direction:column}"),
         "{css}"
     );
     for want in [

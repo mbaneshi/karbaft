@@ -32,7 +32,7 @@ fn container(id: &str, type_: &str, children: Vec<Value>) -> Value {
 fn the_kind_has_three_members_and_no_other_form_changes() {
     karb_module_blocks::install();
     assert_eq!(PLACE_STYLE, ["span", "span_rows", "stay"]);
-    assert_eq!(&STYLE_KEYS[24..], PLACE_STYLE);
+    assert_eq!(&STYLE_KEYS[26..], PLACE_STYLE);
     let s = style_schema();
     assert_eq!(s["place"]["x-order"], json!(PLACE_STYLE));
     for form in ["block", "motion"] {

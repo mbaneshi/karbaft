@@ -205,13 +205,13 @@ pub const STYLE_KEYS: [&str; 29] = [
     "hover",
     "sequence",
     "connector",
+    "scroll",
+    "hold",
     "size",
     "text_fill",
     "span",
     "span_rows",
     "stay",
-    "scroll",
-    "hold",
 ];
 
 impl Style {

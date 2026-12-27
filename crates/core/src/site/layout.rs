@@ -23,6 +23,7 @@ fn base_alone<T>(r: &Option<Responsive<T>>) -> bool {
 /// `columns` (B6); a per-screen value with only its base (B21).
 pub fn check_layout(root: &Node) -> Vec<(String, String)> {
     let mut out = vec![];
+    let mut held = vec![];
     for (path, n) in root.walk() {
         let at = format!("/doc{}", doc_pointer(&path));
         let mut bad = |key: &str| out.push((format!("{at}/style/{key}"), "style.value".into()));
@@ -52,7 +53,7 @@ pub fn check_layout(root: &Node) -> Vec<(String, String)> {
             entering.count() >= 2
         };
         if n.type_ == SECTION && s.hold.is_some() && (n.children.len() != 1 || !entering()) {
-            out.push((
+            held.push((
                 format!("/doc/sections/{}/hold", path[0]),
                 "style.value".into(),
             ));
@@ -71,5 +72,6 @@ pub fn check_layout(root: &Node) -> Vec<(String, String)> {
             bad(key);
         }
     }
+    out.extend(held);
     out
 }

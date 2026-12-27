@@ -164,6 +164,17 @@
           "تمام صفحه"
         ]
       },
+      "Hold": {
+        "enum": [
+          "short",
+          "long"
+        ],
+        "type": "string",
+        "x-labels": [
+          "یک صفحه",
+          "دو صفحه"
+        ]
+      },
       "Hover": {
         "enum": [
           "lift",
@@ -609,6 +620,15 @@
           "پررنگ"
         ]
       },
+      "Scroll": {
+        "enum": [
+          "drift"
+        ],
+        "type": "string",
+        "x-labels": [
+          "آهسته‌تر از صفحه"
+        ]
+      },
       "Section": {
         "description": "A layout band of blocks. `band` and `spacing` are optional: a section\nwithout them renders exactly as a v1 section.",
         "properties": {
@@ -667,6 +687,17 @@
               }
             ],
             "description": "Hidden on screens this wide and wider."
+          },
+          "hold": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/Hold"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Its one block stays in view while the visitor scrolls on (a held scene)."
           },
           "id": {
             "description": "Stable within the page (`[a-z0-9-]`, 1..=40, unique with block ids).\nAbsent on pages saved before UI stage 2: the id is then derived\n(`node::section_ids`).",
@@ -941,6 +972,17 @@
             ],
             "description": "A section or a page block: hidden on screens this wide and wider."
           },
+          "hold": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/Hold"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "A section: its one block stays in view while the visitor scrolls on."
+          },
           "hover": {
             "anyOf": [
               {
@@ -995,6 +1037,17 @@
               }
             ],
             "description": "A box with a backdrop: the veil that keeps its text readable."
+          },
+          "scroll": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/Scroll"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "A page block: it moves a little slower than the page (not with `enter`)."
           },
           "sequence": {
             "anyOf": [
@@ -6252,12 +6305,29 @@
                   "نوار زیر پیوند",
                   "پیش‌فرض"
                 ]
+              },
+              "scroll": {
+                "enum": [
+                  "drift",
+                  null
+                ],
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "x-hint": "فقط وقتی دیده می‌شود که پویانمایی سایت روشن باشد و بازدیدکننده حرکت کمتر نخواسته باشد.",
+                "x-label": "حرکت با پیمایش",
+                "x-labels": [
+                  "آهسته‌تر از صفحه",
+                  "پیش‌فرض"
+                ]
               }
             },
             "type": "object",
             "x-order": [
               "enter",
-              "hover"
+              "hover",
+              "scroll"
             ]
           },
           "paragraph": {
@@ -6990,6 +7060,23 @@
                   "پیش‌فرض"
                 ]
               },
+              "hold": {
+                "enum": [
+                  "short",
+                  "long",
+                  null
+                ],
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "x-label": "ماندن صحنه در دید",
+                "x-labels": [
+                  "یک صفحه",
+                  "دو صفحه",
+                  "پیش‌فرض"
+                ]
+              },
               "space_block": {
                 "enum": [
                   "tight",
@@ -7073,7 +7160,8 @@
               "gap",
               "width",
               "hide_below",
-              "hide_from"
+              "hide_from",
+              "hold"
             ]
           },
           "stack": {

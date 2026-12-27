@@ -603,6 +603,7 @@ fn style_keys_by_node_kind() {
         "width",
         "hide_below",
         "hide_from",
+        "hold",
     ] {
         assert!(node::style_allowed(SECTION, k), "{k}");
     }
@@ -630,6 +631,7 @@ fn style_keys_by_node_kind() {
             "gap",
             "hide_below",
             "hide_from",
+            "hold",
             "space_block",
             "surface",
             "width"
@@ -1020,13 +1022,11 @@ fn size_is_taken_by_the_kinds_that_declare_it() {
         assert!(node::style_allowed("badge", k), "{k}");
     }
     assert!(!node::style_allowed("badge", "pad"));
-    assert_eq!(node::STYLE_KEYS.len(), 28);
-    assert_eq!(node::STYLE_KEYS[22], "size");
-    assert_eq!(node::STYLE_KEYS[23], "text_fill");
-    assert_eq!(
-        &node::STYLE_KEYS[24..],
-        ["span", "span_rows", "stay", "scroll"]
-    );
+    assert_eq!(node::STYLE_KEYS.len(), 29);
+    assert_eq!(node::STYLE_KEYS[22..24], ["scroll", "hold"]);
+    assert_eq!(node::STYLE_KEYS[24], "size");
+    assert_eq!(node::STYLE_KEYS[25], "text_fill");
+    assert_eq!(&node::STYLE_KEYS[26..], ["span", "span_rows", "stay"]);
     assert_eq!(node::LEAF_STYLE, ["size", "text_fill", "surface"]);
     let s: Style = serde_json::from_value(json!({"size": "2xl"})).unwrap();
     assert_eq!(serde_json::to_value(s).unwrap(), json!({"size": "2xl"}));
