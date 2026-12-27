@@ -16,6 +16,10 @@
 //! - L4  a module id as a string literal in server source
 //! - L5  a write (`INSERT INTO`, `UPDATE x`, `DELETE FROM`) in server source,
 //!   outside the named bookkeeping files and outside test code
+//! - L6  a transaction begun straight on a pool (`pool.begin()`, `.begin_with(`)
+//!   in any crate's source outside test code, past the write queue (#608);
+//!   a line that names `read_pool` is a read and is skipped. The queue's own
+//!   file (`crates/core/src/db.rs`) is the one place that begins a write.
 //!
 //! Counting is plain text on purpose: no parser, no new dependency, a few
 //! milliseconds. A count can be fooled by a rename; the ratchet stops drift, it
@@ -259,6 +263,49 @@ fn l5() -> Found {
     found
 }
 
+/// Every crate's source directory: `crates/*/src` and `crates/modules/*/src`.
+fn all_source_files() -> Vec<PathBuf> {
+    let mut dirs = Vec::new();
+    for top in std::fs::read_dir(root().join("crates")).unwrap() {
+        let top = top.unwrap().path();
+        if top.file_name().is_some_and(|n| n == "modules") {
+            for m in std::fs::read_dir(&top).unwrap() {
+                dirs.push(m.unwrap().path().join("src"));
+            }
+        } else {
+            dirs.push(top.join("src"));
+        }
+    }
+    let mut files = Vec::new();
+    for dir in dirs {
+        rust_files(&dir, &mut files);
+    }
+    files
+}
+
+/// L6: a transaction begun straight on a pool outside test code, past the
+/// write queue (`crates/core/src/db.rs` is where the queue begins its own).
+fn l6() -> Found {
+    let queue = root().join("crates/core/src/db.rs");
+    let mut found = Found::new();
+    for file in all_source_files() {
+        if file == queue {
+            continue;
+        }
+        for (i, line) in lines_of(&file).iter().enumerate() {
+            if line.trim().starts_with("#[cfg(test)]") {
+                break;
+            }
+            if (line.contains("pool.begin()") || line.contains(".begin_with("))
+                && !line.contains("read_pool")
+            {
+                add(&mut found, rel(&file), i + 1);
+            }
+        }
+    }
+    found
+}
+
 fn baseline(leak: &str) -> BTreeMap<String, usize> {
     let all: Value = serde_json::from_str(BASELINE).expect("boundary_ratchet.json is valid JSON");
     all[leak]
@@ -349,6 +396,15 @@ fn l5_writes_beside_the_door() {
 }
 
 #[test]
+fn l6_transactions_that_go_around_the_write_queue() {
+    check(
+        "L6",
+        "a transaction begun on a pool, past the write queue",
+        &l6(),
+    );
+}
+
+#[test]
 fn the_walk_finds_what_it_counts() {
     // A silent zero would pass every test above; make sure the walk is real.
     assert!(server_files().len() > 40, "server walk found too few files");
@@ -357,4 +413,8 @@ fn the_walk_finds_what_it_counts() {
         "module walk found too few crates"
     );
     assert!(module_ids().len() >= 15, "module ids found too few");
+    assert!(
+        all_source_files().len() > 300,
+        "source walk found too few files"
+    );
 }
