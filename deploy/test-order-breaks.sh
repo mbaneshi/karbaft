@@ -42,7 +42,7 @@ echo "|---|---|---|---|"
 
 # A full disk, faked by a small file system under the sites' data. Only on a host with no site yet.
 if [[ ${BREAK_DISK:-} == 1 ]]; then
-	mkdir -p /var/lib/private && mount -t tmpfs -o size=${BREAK_DISK_SIZE:-600k},mode=0700 tmpfs /var/lib/private
+	mkdir -p /var/lib/private && mount -t tmpfs -o size="${BREAK_DISK_SIZE:-600k}",mode=0700 tmpfs /var/lib/private
 	s=brdisk; order $s; go $s; rc=$?; l=$(left $s); why=$(last $s)
 	mount -o remount,size=500m /var/lib/private
 	((rc == 1)) || { row "disk full" "-" "break not reached" "rc=$rc"; failures=$((failures + 1)); }
