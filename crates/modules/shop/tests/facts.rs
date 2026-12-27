@@ -164,6 +164,7 @@ async fn the_rows_are_listed_categories_then_products_on_or_off() {
         let mut conn = s.pool().acquire().await.unwrap();
         assert!(sample_rows(&mut conn).await.unwrap().is_empty());
     }
+    s.set_enabled("shop", true).await;
     let cat = s
         .create("shop_category", category("shown", true))
         .await

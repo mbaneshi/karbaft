@@ -91,6 +91,7 @@ async fn the_rows_are_listed_locations_then_providers_then_services_on_or_off() 
         let mut c = s.pool().acquire().await.unwrap();
         assert!(sample_rows(&mut c).await.unwrap().is_empty());
     }
+    s.set_enabled("appointments", true).await;
     let loc = s
         .create(
             "location",
