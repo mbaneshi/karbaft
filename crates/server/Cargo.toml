@@ -7,7 +7,7 @@ authors.workspace = true
 homepage.workspace = true
 repository.workspace = true
 # The files in tests/ are compiled into the few programs below, not one program each.
-# Files that change process-wide lists, read the log, are named by a CI step or run for
+# Files that use another brand or lane, change process-wide lists, read the log, are named by a CI step or run for
 # minutes stay programs of their own, so that a plain `cargo test` works too.
 autotests = false
 
@@ -210,3 +210,30 @@ name = "storage_api"
 
 [[test]]
 name = "studio_api"
+
+[[test]]
+name = "brand_cli"
+
+[[test]]
+name = "brand_foreign"
+
+[[test]]
+name = "brand_golden"
+
+[[test]]
+name = "brand_partner"
+
+[[test]]
+name = "brand_zarinpal"
+
+[[test]]
+name = "hooks"
+
+[[test]]
+name = "inbound_work"
+
+[[test]]
+name = "intake_lane"
+
+[[test]]
+name = "payment_blocks"

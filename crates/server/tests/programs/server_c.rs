@@ -9,8 +9,6 @@ mod agent_tools;
 mod appointments_retention;
 #[path = "../blocks_catalogue.rs"]
 mod blocks_catalogue;
-#[path = "../brand_partner.rs"]
-mod brand_partner;
 #[path = "../catalogue_snapshots.rs"]
 mod catalogue_snapshots;
 #[path = "../end_users.rs"]

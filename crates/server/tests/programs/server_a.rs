@@ -23,10 +23,6 @@ mod fleet;
 mod header_chrome;
 #[path = "../header_ui.rs"]
 mod header_ui;
-#[path = "../hooks.rs"]
-mod hooks;
-#[path = "../intake_lane.rs"]
-mod intake_lane;
 #[path = "../jobs.rs"]
 mod jobs;
 #[path = "../journeys_pages.rs"]
@@ -35,8 +31,6 @@ mod journeys_pages;
 mod module_form_errors;
 #[path = "../overview.rs"]
 mod overview;
-#[path = "../payment_blocks.rs"]
-mod payment_blocks;
 #[path = "../privacy_links.rs"]
 mod privacy_links;
 #[path = "../sample_gate.rs"]

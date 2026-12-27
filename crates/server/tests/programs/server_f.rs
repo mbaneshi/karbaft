@@ -9,8 +9,6 @@ mod admin;
 mod agent_api;
 #[path = "../binding_action.rs"]
 mod binding_action;
-#[path = "../brand_cli.rs"]
-mod brand_cli;
 #[path = "../brief_api.rs"]
 mod brief_api;
 #[path = "../crm_direct_channels.rs"]

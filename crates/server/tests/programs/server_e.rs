@@ -9,8 +9,6 @@ mod aliases;
 mod auto_menu;
 #[path = "../bazdid.rs"]
 mod bazdid;
-#[path = "../brand_zarinpal.rs"]
-mod brand_zarinpal;
 #[path = "../catalogue_install.rs"]
 mod catalogue_install;
 #[path = "../client_notice.rs"]
