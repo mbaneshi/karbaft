@@ -12,3 +12,10 @@ The plan is `../2026-12-27-before-and-after-plan.md`. This folder holds what it 
 Checked before the first run: on both untouched programs every test fails, on the same lines and for the reason its brief names (T1 8 lines, T2 10, T3 4, T4 11, T5 9, H1 11, H2 49, A1 8 and then a missing file, A2 12).
 
 Known weakness: the briefs and tests were written by a session that wrote part of the new code. They were written from the old tag, but the choice of what a brief says is still that session's. No test has yet been seen to pass, because nobody has done the tasks; the test of a task may be stricter than its brief. The first runs, T3 and A1, are the trial of that.
+
+## Changes after the first commit of this folder
+
+- After the first run (T3, before) and before any run on the other side: `count.py` counted every file a search with a wildcard matched as opened, and started the clock at an entry older than the run. Both repaired; that run is counted again by the repaired script. Minutes spent in the full check are now shown apart, because they are the same work for every task.
+- The starting point of T3 also holds the pack's lines in `packs_v2.txt`, written by the test itself on each side. Without them the tree would start red for a reason that is not the task.
+- On this machine both sides build without debug data (`[profile.dev] debug = 0`).
+- Both untouched trees were checked in full first: 4,571 tests pass before and 4,757 after; red were only the looks table, the form's list of packs and that reference file, all because of the new pack.
