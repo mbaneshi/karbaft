@@ -1,0 +1,12 @@
+share=1
+parts=tests-a-d,browser-dashboard
+state=cold
+run=1
+tree=08924f46761075074c267faeef46bf2fba7a303e
+scripts=1dd473db4a26a41e56c1c5f2afff81b55d9c29f9
+preparation=24
+check=809
+wall=833
+began=2026-12-27T23:24:38Z
+ended=2026-12-27T23:38:31Z
+exit=0
