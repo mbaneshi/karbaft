@@ -72,7 +72,7 @@ pub(crate) struct CardsProps {
 
 #[derive(Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
-#[schemars(extend("x-order" = ["title", "target", "submit_label", "questions"]))]
+#[schemars(extend("x-order" = ["title", "target", "submit_label", "fields", "questions"]))]
 pub(crate) struct FormProps {
     #[schemars(extend("x-translatable" = true, "x-label" = "عنوان"))]
     title: Option<String>,
@@ -86,6 +86,41 @@ pub(crate) struct FormProps {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     #[schemars(length(max = 4), extend("x-label" = "پرسش‌های شما"))]
     questions: Vec<Question>,
+    /// `compact` only: what the form asks, in this order. `name` and `phone` are always listed; `message` is asked only when listed. `submit` listed puts the button there, else it ends the form. The consent tick is always asked and is not listed. Empty: name and phone in a row, then consent and the button.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[schemars(length(max = 4), extend("x-label" = "خانه‌های فرم", "x-hint" = "فقط در چیدمان فشرده. نام و تلفن همیشه باید باشند؛ تیک رضایت خودش می‌آید."))]
+    fields: Vec<Field>,
+}
+
+#[derive(Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+#[schemars(inline, extend("x-order" = ["field", "width"]))]
+pub(crate) struct Field {
+    #[schemars(extend("x-label" = "خانه"))]
+    field: FieldName,
+    /// `full`: a row of its own. `share`: one row with the `share` fields next to it, while they fit.
+    #[serde(default)]
+    #[schemars(extend("x-label" = "پهنا"))]
+    width: FieldWidth,
+}
+
+#[derive(Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "lowercase")]
+#[schemars(inline, extend("x-labels" = ["نام", "تلفن", "پیام", "دکمهٔ ارسال"]))]
+pub(crate) enum FieldName {
+    Name,
+    Phone,
+    Message,
+    Submit,
+}
+
+#[derive(Default, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "lowercase")]
+#[schemars(inline, extend("x-labels" = ["یک ردیف کامل", "هم‌ردیف با کناری"]))]
+pub(crate) enum FieldWidth {
+    #[default]
+    Full,
+    Share,
 }
 
 #[derive(Serialize, Deserialize, JsonSchema)]
