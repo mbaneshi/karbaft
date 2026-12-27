@@ -1,0 +1,277 @@
+#!/usr/bin/env python3
+"""Are the hand-written "stored by v0.18.35" rows in two core tests what v0.18.35 itself stores?
+
+    scripts/old-rows [--old=KARB] [--work=DIR]
+
+Builds tag v0.18.35 (default features plus mcp) as scripts/upgrade-all does, or takes --old. In a throwaway
+folder, on localhost, with invented data, the old program makes a waiting proposal, a waiting changeset and
+its event log. Their columns are printed beside the literals of crates/core/tests/pending_from_v0_18_35.rs
+and eventlog_golden.rs, with ids, times and hashes masked. The golden rows are also given to the old
+program's own `audit verify`. It reports, and changes nothing in the tests or in the old program.
+Exit code 0 when every step ran; a difference is not a failure.
+"""
+import atexit, hashlib, json, os, re, secrets, shutil, socket, sqlite3, subprocess, sys, tempfile, time
+import urllib.error, urllib.request
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+TAG, WORK, OLD = "v0.18.35", ROOT / "target" / "upgrade-all", None
+# The server crate's default features at TAG, and mcp: the key command needs it.
+FEATURES = "leads,appointments,shop,licenses,journeys,redirects,seo,aliases,studio,work,mcp"
+for a in sys.argv[1:]:
+    key, _, value = a.partition("=")
+    if key == "--old" and value: OLD = Path(value).resolve()
+    elif key == "--work" and value: WORK = Path(value).resolve()
+    else: print(__doc__); sys.exit(2)
+
+def do(*cmd, cwd=ROOT, env=None):
+    print(f"-- {' '.join(map(str, cmd))}  (in {cwd})", flush=True)
+    if subprocess.run(cmd, cwd=cwd, env=env).returncode != 0: sys.exit(f"old-rows: `{cmd[0]}` failed")
+
+if OLD is None:
+    source, target = WORK / f"src-{TAG}", WORK / f"target-{TAG}-mcp"
+    WORK.mkdir(parents=True, exist_ok=True)
+    if not source.exists():
+        do("git", "worktree", "prune")
+        do("git", "worktree", "add", "--detach", source, TAG)
+    do("pnpm", "install", "--frozen-lockfile", cwd=source / "web/dashboard")
+    do("pnpm", "build", cwd=source / "web/dashboard")
+    env = dict(os.environ, CARGO_TARGET_DIR=str(target), CARGO_PROFILE_DEV_DEBUG="0", CARGO_INCREMENTAL="0")
+    do("cargo", "build", "-p", "karb-server", "--no-default-features", "--features", FEATURES, cwd=source, env=env)
+    OLD = target / "debug" / "karb"
+
+root = Path(tempfile.mkdtemp(prefix="old-rows-"))
+atexit.register(shutil.rmtree, root, True)
+
+def site(name):
+    """A new folder with its config; returns (database, config, port)."""
+    with socket.socket() as s: s.bind(("127.0.0.1", 0)); port = s.getsockname()[1]
+    cfg = root / f"{name}.toml"
+    cfg.write_text(f'data_dir = "{root / name}"\nbind = "127.0.0.1:{port}"\nbase_url = "http://127.0.0.1:{port}/"\n')
+    return root / name / "karb.db", cfg, port
+
+def karb(cfg, *a, inp=None):
+    r = subprocess.run([OLD, *a, "--config", str(cfg)], capture_output=True, text=True, input=inp, timeout=180)
+    if r.returncode != 0: sys.exit(f"old-rows: karb {' '.join(a[:2])} failed: {(r.stderr or r.stdout)[-500:]}")
+    return (r.stdout + r.stderr).strip()
+
+def rows(db, query, args=()):
+    c = sqlite3.connect(f"file:{db}?mode=ro", uri=True)
+    c.row_factory = sqlite3.Row
+    try: return [dict(r) for r in c.execute(query, args)]
+    finally: c.close()
+
+def http(method, path, js=None, cookie=None, bearer=None):
+    h = {"sec-fetch-site": "same-origin"}
+    body = None
+    if js is not None: body, h["content-type"] = json.dumps(js).encode(), "application/json"
+    if cookie: h["cookie"] = cookie
+    if bearer: h["authorization"] = f"Bearer {bearer}"
+    try:
+        with urllib.request.build_opener(urllib.request.ProxyHandler({})).open(
+                urllib.request.Request(BASE + path, data=body, method=method, headers=h), timeout=30) as r:
+            status, headers, text = r.status, r.headers, r.read().decode()
+    except urllib.error.HTTPError as e:
+        status, headers, text = e.code, e.headers, e.read().decode()
+    try: out = json.loads(text) if text else None
+    except ValueError: out = text[:200]
+    return status, headers, out
+
+def ok(method, path, js=None, **kw):
+    s, _, out = http(method, path, js, cookie=COOKIE, **kw)
+    if s not in (200, 201, 204): sys.exit(f"old-rows: {method} {path} answered {s}: {out}")
+    return out
+
+def command(name, js): return ok("POST", f"/v1/commands/{name}", js)
+
+# --- the old program makes the rows -----------------------------------------------------------------
+db, cfg, port = site("site")
+BASE = f"http://127.0.0.1:{port}"
+password = "p" + secrets.token_hex(16)
+karb(cfg, "migrate")
+karb(cfg, "user", "add", "--username", "owner", "--role", "admin", inp=password + "\n")
+log = open(root / "serve.log", "w")
+server = subprocess.Popen([OLD, "serve", "--config", str(cfg)], stdout=log, stderr=log)
+try:
+    for _ in range(240):
+        if server.poll() is not None: sys.exit("old-rows: the old program stopped: " + (root / "serve.log").read_text()[-500:])
+        try:
+            if http("GET", "/healthz")[0] == 200: break
+        except OSError: time.sleep(0.25)
+    s, headers, _ = http("POST", "/v1/auth/login", {"username": "owner", "password": password})
+    if s != 204 and s != 200: sys.exit(f"old-rows: sign-in answered {s}")
+    COOKIE = headers.get_all("set-cookie")[0].split(";")[0]
+
+    home = {"slug": "home", "title": "خانه", "published": True,
+            "doc": {"sections": [{"blocks": [{"id": "hero", "type": "hero", "props": {"title": "تیتر قدیمی"}}]}]}}
+    page_id = command("page.create", {"data": home})["id"]
+
+    # A key for page.set_block, and for faq_item.create: a change this door does file.
+    made = {"label": "old-rows", "api": ["page.set_block", "faq_item.create"]}
+    s, _, out = http("POST", "/v1/commands/mcp.key.create", made, cookie=COOKIE)
+    if s != 200:
+        print(f"mcp.key.create answered {s} {out.get('code')}: switching the mcp module on")
+        command("modules.set_enabled", {"module": "mcp", "enabled": True})
+        out = command("mcp.key.create", made)
+    api_key = out["key"]
+    set_block = {"page_id": page_id, "version": 1, "block_id": "hero", "props": {"title": "تیتر تازه"}}
+    s, _, out = http("POST", "/v1/api/commands/page.set_block", set_block, bearer=api_key)
+    print(f"door: POST /v1/api/commands/page.set_block answered {s} {(out or {}).get('code', '')}")
+    if s == 202:
+        proposal_id = out["proposal_id"]
+    else:
+        item = {"question": "پرسش نمونه", "answer": "پاسخ نمونه", "position": 1, "published": True}
+        s, _, out = http("POST", "/v1/api/commands/faq_item.create", {"data": item}, bearer=api_key)
+        print(f"door: POST /v1/api/commands/faq_item.create answered {s} {(out or {}).get('status', out)}")
+        if s != 202: sys.exit("old-rows: no door filed a proposal")
+        proposal_id = out["proposal_id"]
+    proposal = rows(db, "SELECT * FROM proposal WHERE id = ?", (proposal_id,))[0]
+
+    # A piece, version 1; on the page pinned at 1; version 2; adopt 2.
+    layout = ok("GET", "/v1/settings/layout")
+    ok("PUT", "/v1/settings/layout", {"value": {"enabled": True}, "version": layout["version"]})
+    text = {"id": "words", "type": "text", "props": {"markdown": "{{props.title}}"}}
+    piece = {"type": "lib_old_row", "version": 1, "label": "ردیف", "hint": "یک متن.", "description": "One line of text.",
+             "region": "page", "slots": [], "fixtures": [{"title": "متن"}],
+             "schema": {"type": "object", "additionalProperties": False, "x-order": ["title"], "required": ["title"],
+                        "properties": {"title": {"type": "string", "maxLength": 160, "x-label": "عنوان"}}},
+             "variants": [{"id": "card", "label": "کارت",
+                           "body": {"id": "box", "type": "box", "props": {}, "children": [text]}}]}
+    command("composition.save", {"piece": piece, "base_version": 0})
+    page = next(i for i in ok("GET", "/v1/entities/page")["items"] if i["id"] == page_id)
+    data = page["data"]
+    data["doc"]["sections"][0]["blocks"].append({"id": "row1", "type": "lib_old_row", "version": 1, "props": {"title": "متن"}})
+    ok("PUT", f"/v1/entities/page/{page_id}", {"data": data, "version": page["version"]})
+    text2 = {"id": "more", "type": "text", "props": {"markdown": "دو"}}
+    piece["variants"][0]["body"]["children"].append(text2)
+    command("composition.save", {"piece": piece, "base_version": 1})
+    view = ok("POST", "/v1/compositions/lib_old_row/adopt", {"to": 2})
+    changeset = rows(db, "SELECT * FROM changeset WHERE id = ?", (view["id"],))[0]
+
+    # The log while both wait, then the proposal is decided.
+    before_decide = len(rows(db, "SELECT seq FROM event_log"))
+    decided = command("proposal.decide", {"id": proposal_id, "approve": True})
+    events = rows(db, "SELECT * FROM event_log ORDER BY seq")
+    decided_row = rows(db, "SELECT * FROM proposal WHERE id = ?", (proposal_id,))[0]
+    print(f"proposal.decide: {decided['status']}; event_log rows {before_decide} -> {len(events)}")
+    print("audit verify:", karb(cfg, "audit", "verify"))
+finally:
+    server.terminate()
+    try: server.wait(30)
+    except subprocess.TimeoutExpired: server.kill()
+    log.close()
+
+# --- the golden event rows, read by the old program's own verify ------------------------------------
+source = (ROOT / "crates/core/tests/eventlog_golden.rs").read_text()
+block = source.split("const ROWS: [Golden; 3] = [", 1)[1].split("\n];", 1)[0]
+tokens = []
+for m in re.finditer(r'r#"(.*?)"#|"((?:[^"\\]|\\.)*)"|\b(None)\b|^\s*(\d+),', block, re.M | re.S):
+    raw, plain, none, number = m.groups()
+    tokens.append(int(number) if number else None if none else raw if raw is not None else plain)
+NAMES = "seq id at actor actor_kind command entity_type entity_id event before after cause changed hash".split()
+golden = [dict(zip(NAMES, tokens[i:i + 14])) for i in range(0, len(tokens), 14)]
+if len(tokens) != 42: sys.exit("old-rows: could not read the golden rows")
+gdb, gcfg, _ = site("golden")
+karb(gcfg, "migrate")
+if rows(gdb, "SELECT seq FROM event_log"): sys.exit("old-rows: a new database already holds events")
+c = sqlite3.connect(gdb)
+prev = "0" * 64
+for r in golden:
+    cols = NAMES + ["prev_hash"]
+    c.execute(f"INSERT INTO event_log ({', '.join(cols)}) VALUES ({', '.join('?' * len(cols))})",
+              [r[n] for n in NAMES] + [prev])
+    prev = r["hash"]
+c.commit(); c.close()
+print("golden rows, old program's audit verify:", karb(gcfg, "audit", "verify"))
+print("golden head:", golden[-1]["hash"])
+
+# --- the comparison ---------------------------------------------------------------------------------
+UUID = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
+TIME = re.compile(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z")
+HASH = re.compile(r"\b[0-9a-f]{64}\b")
+
+def mask(v):
+    v = str(v).replace(page_id, "<page>")
+    return TIME.sub("<time.mmmZ>", HASH.sub("<hash>", UUID.sub("<id>", v)))
+
+def keys(v):
+    """The key sets of a JSON value, with the kind of each leaf."""
+    if isinstance(v, dict):
+        return "{" + ",".join(f"{mask(k)}:{keys(x)}" for k, x in sorted(v.items())) + "}"
+    if isinstance(v, list): return "[" + ",".join(sorted({keys(x) for x in v})) + "]"
+    if v is None: return "null"
+    if isinstance(v, bool): return "bool"
+    if isinstance(v, (int, float)): return "num"
+    return mask(v) if UUID.search(v) or TIME.search(v) else "str"
+
+table = []
+def line(column, old, hand):
+    table.append((column, old, hand, "same" if old == hand else "DIFFERENT"))
+
+def canonical(v): return json.dumps(v, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+def content_hash(cmd, value): return hashlib.sha256(canonical({"tool": cmd, "input": value}).encode()).hexdigest()
+
+# The hand-written rows of pending_from_v0_18_35.rs, with its made-up ids.
+hid, cid = "01900000-0000-7000-8000-0000000000d1", "01900000-0000-7000-8000-0000000000c1"
+hinput = {"page_id": page_id, "version": 1, "block_id": "hero", "props": {"title": "تیتر تازه"}}
+hand_proposal = {"id": hid, "origin": "assistant", "key": "golden-key-1", "command": "page.set_block",
+                 "input": json.dumps(hinput), "content_hash": content_hash("page.set_block", hinput),
+                 "summary": "تیتر صفحهٔ اصلی را عوض کن", "provenance": "trusted", "effect_key": f"proposal:{hid}",
+                 "proposed_by": "agent:golden-owner", "status": "pending", "created_at": "2026-12-25T10:00:00.000Z",
+                 "expires_at": "2099-01-01T00:00:00.000Z"}
+hand_changeset = {"id": cid, "status": "proposed", "summary": "تیتر تازه",
+                  "ops": json.dumps([{"command": "page.set_block", "input": hinput}]),
+                  "base": json.dumps({page_id: 1}), "proposed_by": "agent:golden-owner",
+                  "conversation_id": None, "created_at": "2026-12-25T10:00:00.000Z"}
+
+def cell(name, v):
+    if v is None: return "NULL"
+    if name in ("status", "provenance", "origin", "command"): return v
+    if name in ("input", "ops", "base", "result"): return keys(json.loads(v))
+    if name == "proposed_by": return "agent:<who>" if v.startswith("agent:") else "a person's <id>" if UUID.fullmatch(v) else mask(v)
+    if name in ("key", "summary"): return "TEXT"
+    return mask(v) if mask(v) != v else "TEXT"
+
+for label, real, hand in (("proposal", proposal, hand_proposal), ("changeset", changeset, hand_changeset)):
+    for name in list(real) + [n for n in hand if n not in real]:
+        line(f"{label}.{name}", cell(name, real.get(name)) if name in real else "no column", cell(name, hand.get(name)))
+# The hashes are over the row's own command and input.
+line("proposal.content_hash recipe", str(content_hash(proposal["command"], json.loads(proposal["input"])) == proposal["content_hash"]), "True")
+line("proposal.effect_key = proposal:<own id>", str(proposal["effect_key"] == f"proposal:{proposal['id']}"), "True")
+
+def form(name, v):
+    """The form of an event_log value, without what it says."""
+    if v is None: return "NULL"
+    if name == "seq": return "integer" if isinstance(v, int) else type(v).__name__
+    if name == "actor": return "a person's <id>" if UUID.fullmatch(v) else "agent:<id>" if re.fullmatch("agent:" + UUID.pattern, v) else "name"
+    if name == "actor_kind": return v
+    if name == "id" or name == "entity_id": return "<id>" if UUID.fullmatch(v) else "short TEXT"
+    if name == "at": return mask(v)
+    if name in ("hash", "prev_hash"): return "64 hex" if re.fullmatch("[0-9a-f]{64}", v) else f"{len(v)} chars"
+    if name in ("command", "event"): return "dotted name" if re.fullmatch(r"[a-z_]+(\.[a-z_]+)+", v) else "other TEXT"
+    if name == "entity_type": return "snake_case name" if re.fullmatch(r"[a-z_]+", v) else "other TEXT"
+    if name == "cause": return mask(v).split(":")[0] + ":<id>" if ":" in v and UUID.search(v) else "bare TEXT"
+    parsed = json.loads(v)
+    compact = ("compact, keys sorted" if isinstance(parsed, dict) else "compact") if v == canonical(parsed) else "NOT compact and sorted"
+    if name == "changed": return ("sorted array of names" if parsed == sorted(set(parsed)) else "unsorted array") + ", " + compact
+    return f"JSON object, {compact}" if isinstance(parsed, dict) else f"JSON {type(parsed).__name__}, {compact}"
+
+for name in NAMES:
+    old_forms = {form(name, r[name]) for r in events}
+    hand_forms = {form(name, r[name]) for r in golden}
+    missing = hand_forms - old_forms
+    table.append((f"event_log.{name}", "; ".join(sorted(old_forms)), "; ".join(sorted(hand_forms)),
+                  "same" if not missing else "DIFFERENT: not seen from old: " + "; ".join(sorted(missing))))
+extra = sorted(set(events[0]) - set(NAMES) - {"prev_hash"})
+line("event_log columns the golden insert leaves out", ", ".join(extra) or "none", "none")
+
+print("\ncolumn | old program | hand-written row | same or different")
+for row in table: print(" | ".join(row))
+print("\nmasked event rows from the old program:")
+for r in events:
+    print(f"  {r['seq']:2} {r['actor_kind']} {r['command']} {r['event']} cause={form('cause', r['cause'])} changed={r['changed']}"
+          f" before={keys(json.loads(r['before'])) if r['before'] else 'NULL'} after={keys(json.loads(r['after'])) if r['after'] else 'NULL'}")
+print("proposal after the decision:", {n: cell(n, decided_row[n]) for n in ("status", "result", "decided_at", "decided_by")})
+print("\nchangeset.ops, masked, from the old program:", mask(changeset["ops"]))
+print("changeset.base, masked:", mask(changeset["base"]))
+print("proposal.input keys:", keys(json.loads(proposal["input"])))
