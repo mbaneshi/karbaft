@@ -1,6 +1,6 @@
 # Now
 
-**Updated: 2026-12-27 04:57 Tehran** by session 5, the supervisor. State of the hour: `.claude/skills/takeover/supervisor brief`.
+**Updated: 2026-12-27 05:21 Tehran** by session 5, the supervisor. State of the hour: `.claude/skills/takeover/supervisor brief`.
 The role and its limits: `docs/operations/SUPERVISOR_MANDATE.md`. Until #1390 is merged, this file and the script are only on the
 branch `docs/supervisor-mandate`, and FD-64 to FD-69 only on `docs/founder-decisions-dec-26` (#1391).
 
@@ -77,6 +77,9 @@ three · session 4's CI change. `dev` green in between. All of it joins without 
 
 **Not to be merged along with other documents:** #814, #815 and #816 (three architecture documents that disagree). They are clean, but the
 decisions file records no approval for any of them. The founder decides, after 3 January.
+
+**For the Repository Steward's register:** #1177 (restore a site from its export) contains #892 (read a site export) and continues it; neither replaces
+the other, neither is in `dev`. `claude/home-pack-on-dev` is out of date, but holds tests worth keeping: not a candidate for deletion.
 
 **Trap in the shared build folder:** cargo gives our crates the same hash in every worktree, so a build can take stale parts from another one. If
 something is missing that exists in your source, touch the crates' `lib.rs` and `main.rs` and build again.
