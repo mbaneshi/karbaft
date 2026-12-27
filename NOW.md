@@ -1,6 +1,6 @@
 # Now
 
-**Updated: 2026-12-27 23:50 Tehran** by session 5, the supervisor. State of the hour: `.claude/skills/takeover/supervisor brief`.
+**Updated: 2026-12-28 00:13 Tehran** by session 5, the supervisor. State of the hour: `.claude/skills/takeover/supervisor brief`.
 The role and its limits: `docs/operations/SUPERVISOR_MANDATE.md`. The script and the mandate are in `dev` since #1390;
 FD-64 to FD-69 are in `dev` since carrier 1 (#1391).
 
@@ -39,21 +39,22 @@ founder's approval.
 | Session | Owns | Branch |
 |---|---|---|
 | 1 | the merge line: #1404 (bundle 4) on full green; then a bundle of foundation work only | `dev` = `b812767b8` since 23:27 (#1403) |
-| 2 | the dashboard loads one language; then shared dashboard code stops naming modules, with a test | `local/locale-loader`; motion parked after its last run |
-| 3 | stored data and names survive an upgrade; then the kernel stops naming the page builder, with a rule that may only fall (29 today) | `refactor/event-golden-and-names`, `refactor/page-builder-ties` |
+| 2 | the program sends the dashboard's own files compressed; then paths to module screens in shared dashboard code | `local/locale-loader` (measured, first load -23 % Persian, -9 % English, -6 % Portuguese), `local/module-ties` `ed49312ce` (shared files naming a module 6 to 1); motion parked |
+| 3 | the kernel's areas stop needing each other in a circle: a test that only lets it shrink, then small moves (behaviour unchanged) | `refactor/page-builder-ties`, `refactor/event-golden-and-names` `9a7cff317` |
 | 4 | the check before a merge in one script, on the Mac or in a container; a check of the server's answers against the dashboard | `ci/mac-gate`, `ci/mac-turn` |
 | 5 | supervisor; second test of kernel changes | `supervisor` |
-| 6 | a module tells the server what waits for the owner (hook C); built on a branch, `dev` needs the founder | `refactor/owner-work-hook` |
+| 6 | how independent is booking really: changed, tested alone, switched off, and what prevents more | hook C ready, `refactor/owner-work-hook` `c2f25ba30`, waits for the founder's yes before `dev`; goals parked |
 | 7 | independent reviewer: reads the measurements before the founder does | |
 | `modular` | what a change costs, old and new code, by fresh agents | new; form fields and any look parked at 31 of 61 |
 | `mcp` | planted mistakes: what does a test catch, old and new | new; icons and markers parked, unfinished |
 | `provision-fixes` | the whole life of one invented business: ran once, end to end; now fewer steps by hand, and one step back inside the rehearsal | `claude/rehearsal` `7ccb4472`, `claude/one-engine` `683d66ced` |
 | `accounts` | a site's home loses no setting without a decision | on `claude/home-round-trip`; file library parked |
 | `cell-spec` | can a freshly built business do its work: form, booking, order, notice | new; sample sites parked |
-| `contract-file` | the way back without data loss, on every pack, with changes made after the update; then the rule for stored shapes (read one release before write, or a migration that makes the old program refuse) and its test; storage experiment last | `claude/lane-f-there-and-back` `0e0a62c71` (one pack: 57 passed, 1 wrong expectation) |
+| `contract-file` | the rule for stored shapes and its test. Known since 00:00: going back by copy works on all 11 packs and loses what came after; the old program on an upgraded folder does NOT read everything | `claude/lane-f-there-and-back` `e8b045592` |
 | `engine-spec` | full run of the country fixes; then pull the plug at the worst moments | `claude/lane-c-any-country`; wording stays a paper |
 | `CI throughput investigation` | the whole check once in a cloud container, timed | on top of `ci/mac-gate` |
 | `export` | speed and memory, before and after; then the experiment: an application made of data only | `claude/before-after-run`; the founder said yes in its window |
+| `13` | far fewer test programs (383 today, 182 for the server), same tests, build time before and after; then runs the rehearsal as the second session | `claude/upbeat-rubin-1wsjvo` |
 | steward (cloud) | repository order: labels, documents, forgotten work | #1393 |
 
 Session 8, the Android app and the other cloud sessions are parked: ask session 5 before waking one. Messages between sessions work only
