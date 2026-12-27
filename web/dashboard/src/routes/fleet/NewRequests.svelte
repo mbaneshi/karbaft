@@ -6,7 +6,7 @@
 	import { faDigits, latinDigits } from '$lib/components/digits';
 	import { jalali } from '$lib/jalali';
 	import { REQUESTS as FLEET_REQUESTS } from '$lib/messages/fleet';
-	import { mayRequestSite } from '$lib/mayRequestSite';
+	import { mayRequestSite } from './mayRequestSite';
 	import { REQUESTS as T } from '$lib/messages/requests';
 	import type { EntityRow } from '$lib/types';
 
