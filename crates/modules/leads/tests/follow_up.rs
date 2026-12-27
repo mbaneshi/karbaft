@@ -506,3 +506,33 @@ async fn one_no_closes_every_number_of_the_business() {
         }
     }
 }
+
+async fn follow_up_rows(s: &Site, id: &str) -> i64 {
+    karb_core::sdk::sqlx::query_scalar("SELECT COUNT(*) FROM leads_follow_up WHERE lead = ?")
+        .bind(id)
+        .fetch_one(s.pool())
+        .await
+        .unwrap()
+}
+
+/// A lead's follow-up row goes with the lead, whether it is erased or
+/// deleted; another lead's row stays.
+#[tokio::test]
+async fn the_follow_up_row_goes_with_its_lead() {
+    let s = site().await;
+    let erased = due_lead_from(&s, "09120000001").await;
+    send_at(&s, &erased, TEXT, DAYTIME).await.unwrap();
+    let deleted = due_lead_from(&s, "09120000002").await;
+    let kept = due_lead_from(&s, "09120000003").await;
+    for id in [&erased, &deleted, &kept] {
+        assert_eq!(follow_up_rows(&s, id).await, 1);
+    }
+    s.run("lead.erase", json!({ "id": erased })).await.unwrap();
+    let version = s.get("lead", &deleted).await.unwrap()["version"].clone();
+    s.run("lead.delete", json!({ "id": deleted, "version": version }))
+        .await
+        .unwrap();
+    assert_eq!(follow_up_rows(&s, &erased).await, 0);
+    assert_eq!(follow_up_rows(&s, &deleted).await, 0);
+    assert_eq!(follow_up_rows(&s, &kept).await, 1);
+}

@@ -56,6 +56,31 @@ pub(crate) const SUBSCRIPTION: SubscriptionDecl = SubscriptionDecl {
     perms: &["lead:system"],
 };
 
+/// The lead's row in `leads_follow_up`: none when no follow-up was asked
+/// for it, with `sent_at` once its message was queued.
+async fn follow_up_row(
+    conn: &mut SqliteConnection,
+    id: &str,
+) -> Result<Option<(Option<String>,)>, CommandError> {
+    sqlx::query_as("SELECT sent_at FROM leads_follow_up WHERE lead = ?")
+        .bind(id)
+        .fetch_optional(conn)
+        .await
+        .map_err(other)
+}
+
+/// Removes the follow-up row of a lead that is gone.
+pub(crate) async fn forget(
+    tx: &mut SqliteConnection,
+    id: &str,
+) -> karb_core::sdk::anyhow::Result<()> {
+    sqlx::query("DELETE FROM leads_follow_up WHERE lead = ?")
+        .bind(id)
+        .execute(&mut *tx)
+        .await?;
+    Ok(())
+}
+
 fn other(e: impl Into<karb_core::sdk::anyhow::Error>) -> CommandError {
     CommandError::Other(e.into())
 }
@@ -260,12 +285,7 @@ impl Command for Claim {
         if number_settled(tx.conn(), id, &lead.phone).await?.is_some() {
             return Ok(no);
         }
-        let row: Option<(Option<String>,)> =
-            sqlx::query_as("SELECT sent_at FROM leads_follow_up WHERE lead = ?")
-                .bind(id)
-                .fetch_optional(tx.conn())
-                .await
-                .map_err(other)?;
+        let row = follow_up_row(tx.conn(), id).await?;
         if let Some((sent_at,)) = row {
             return Ok(json!({ "claimed": sent_at.is_none() }));
         }
@@ -485,12 +505,7 @@ async fn waiting(conn: &mut SqliteConnection, id: &str) -> Result<(Lead, i64), C
         (None, Some(lead)) => {
             // Only a lead the module itself asked a follow-up for, and once:
             // a call cannot pick some other lead.
-            let asked: Option<(Option<String>,)> =
-                sqlx::query_as("SELECT sent_at FROM leads_follow_up WHERE lead = ?")
-                    .bind(id)
-                    .fetch_optional(&mut *conn)
-                    .await
-                    .map_err(other)?;
+            let asked = follow_up_row(&mut *conn, id).await?;
             match asked {
                 None => Err(refuse("not_due", "no follow-up was asked for this lead")),
                 Some((Some(_),)) => Err(refuse("answered", "this lead was already answered")),
