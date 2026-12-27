@@ -260,13 +260,7 @@ async fn receiver(state: &AppState, detail: &Value) -> anyhow::Result<Receiver> 
             }
         }
         Some("appointment.approve_and_tell") => {
-            let row: Option<(Option<String>, Option<String>)> = sqlx::query_as(
-                "SELECT json_extract(data, '$.mobile'), json_extract(data, '$.local_date')
-                 FROM appointments_booking WHERE id = ?",
-            )
-            .bind(detail["input"]["booking"].as_str())
-            .fetch_optional(&state.pool)
-            .await?;
+            let row = booking_contact(state, detail["input"]["booking"].as_str()).await?;
             if let Some((number, date)) = row {
                 phone = number;
                 days = date
@@ -291,4 +285,12 @@ async fn receiver(state: &AppState, detail: &Value) -> anyhow::Result<Receiver> 
         phone: phone.unwrap_or_default(),
         days,
     })
+}
+
+/// One booking's mobile and local date.
+async fn booking_contact(
+    state: &AppState,
+    id: Option<&str>,
+) -> anyhow::Result<Option<crate::booking_facts::BookingContact>> {
+    Ok(crate::booking_facts::booking_contact(&state.pool, id).await?)
 }

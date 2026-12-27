@@ -503,17 +503,9 @@ async fn delivery_step(state: &AppState) -> anyhow::Result<Option<Step>> {
 
 /// Whether the site has booking hours at all, whether any provider or any of
 /// those hours is still as a pack wrote it, and whether it has a provider.
+/// Only asked while booking is on.
 async fn booking_as_seeded(state: &AppState) -> anyhow::Result<(bool, bool, bool)> {
-    Ok(sqlx::query_as(
-        "SELECT EXISTS (SELECT 1 FROM appointments_availability_rule), \
-           EXISTS (SELECT 1 FROM appointments_availability_rule \
-             WHERE COALESCE(updated_by, created_by) = 'system') \
-           OR EXISTS (SELECT 1 FROM appointments_provider \
-             WHERE COALESCE(updated_by, created_by) = 'system'), \
-           EXISTS (SELECT 1 FROM appointments_provider)",
-    )
-    .fetch_one(&state.pool)
-    .await?)
+    Ok(crate::booking_facts::hours_as_seeded(&state.pool).await?)
 }
 
 /// On a site whose shop is on: done once a product of the owner's own is

@@ -6,6 +6,7 @@ pub mod app;
 pub mod app_mounts;
 pub mod bazdid;
 pub mod booking;
+pub mod booking_facts;
 pub mod brand;
 pub mod brief;
 mod chat_files;
