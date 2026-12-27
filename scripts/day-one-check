@@ -3,6 +3,13 @@
 
     scripts/day-one-check KARB [--pack=NAME|DIR ...] [--country=PT] [--json=FILE] [--keep]
 
+    scripts/day-one-check --url=ADDRESS --owner=NAME [--password-file=FILE] [--host=NAME]
+
+The second form asks the three questions of a site that is ALREADY RUNNING, signed in as an owner made for
+the test (password in FILE, or in DAY_ONE_PASSWORD; never on the command line). One line per question:
+yes, no, or can't be tested here. Exit 1 on a no. It enters nothing for the owner, but it does leave a test
+enquiry, appointment and order behind, so it takes only an address on this machine or under .test.
+
 For each pack: a fresh site with invented business details, then, over HTTP only, a visitor and the owner.
   form     a visitor sends the form; does the owner see it with that name and number?
   booking  a visitor books a free time; is the same time then refused, and does the owner see it?
@@ -17,7 +24,7 @@ Portuguese visitor, and switches the shop on where the pack leaves it off: can a
 the country it is meant for?
 Exit code: 0 when everything that applies works after those entries, 1 when something does not, 2 for a wrong call.
 """
-import datetime, html, json, re, secrets, shutil, socket, subprocess, sys, tempfile, threading, time
+import datetime, html, json, os, re, secrets, shutil, socket, subprocess, sys, tempfile, threading, time
 import urllib.error, urllib.parse, urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -28,9 +35,16 @@ from upgrade_owner import fill_form  # the public form filled from the page, as 
 ROOT = Path(__file__).resolve().parent.parent
 args = [a for a in sys.argv[1:] if not a.startswith("--")]
 flags = [a for a in sys.argv[1:] if a.startswith("--")]
-if len(args) != 1 or not Path(args[0]).is_file() or any(f != "--keep" and not f.startswith(("--pack=", "--json=", "--country=")) for f in flags):
+def option(name):
+    return next((f.split("=", 1)[1] for f in flags if f.startswith(f"--{name}=")), None)
+
+
+URL = option("url")
+known = ("--pack=", "--json=", "--country=", "--url=", "--owner=", "--password-file=", "--host=")
+if any(f != "--keep" and not f.startswith(known) for f in flags) \
+        or (URL and (args or not option("owner"))) or (not URL and (len(args) != 1 or not Path(args[0]).is_file())):
     print(__doc__); sys.exit(2)
-KARB = str(Path(args[0]).resolve())
+KARB = None if URL else str(Path(args[0]).resolve())
 ONLY = [f.split("=", 1)[1] for f in flags if f.startswith("--pack=")]
 REPORT = next((f.split("=", 1)[1] for f in flags if f.startswith("--json=")), None)
 
@@ -146,6 +160,8 @@ class Site:
             body, h["content-type"] = urllib.parse.urlencode(form).encode(), "application/x-www-form-urlencoded"
         if owner:
             h["cookie"] = self.cookie
+        if getattr(self, "host", None):
+            h["host"], h["x-forwarded-proto"] = self.host, "https"
         if ip:
             h["x-forwarded-for"] = ip
         try:
@@ -489,6 +505,86 @@ def check_pack(pack_dir, root):
         site.stop()
     return out
 
+
+# ---- a running site ----------------------------------------------------------
+
+class Running(Site):
+    """A site someone else started: only its address and an owner's sign-in."""
+    def __init__(self, url, host):
+        self.base, self.host, self.cookie, self.visitor = url.rstrip("/"), host, None, 0
+
+    def http(self, method, path, js=None, form=None, owner=False, ip=None):
+        if path.startswith(("http://", "https://")):  # a redirect to the site's public name
+            u = urllib.parse.urlsplit(path)
+            path = u.path + ("?" + u.query if u.query else "")
+        return super().http(method, path, js=js, form=form, owner=owner, ip=ip)
+
+    def sign_in(self, user, password):
+        s, h, _ = self.http("POST", "/v1/auth/login", js={"username": user, "password": password})
+        self.cookie = (h.get_all("set-cookie") or [""])[0].split(";")[0]
+        return s in (200, 204) and bool(self.cookie)
+
+
+# what cannot be told from outside such a site
+UNSEEN = ("SMS code", "the visitor got", "no message reached the visitor")
+
+
+def check_running():
+    name = urllib.parse.urlsplit(URL).hostname or ""
+    host = option("host")
+    if not (name in ("127.0.0.1", "localhost", "::1") or name.endswith(".test")):
+        print("refused: this leaves test records behind, so the address must be on this machine or under .test"); return 2
+    password = Path(option("password-file")).read_text().strip() if option("password-file") else os.environ.get("DAY_ONE_PASSWORD", "")
+    if not password:
+        print("refused: give --password-file=FILE or DAY_ONE_PASSWORD"); return 2
+    site = Running(URL, host)
+    try:
+        if not site.sign_in(option("owner"), password):
+            print("no  the owner cannot sign in"); return 1
+        on = on_modules(site)
+        forms, blocks = site.blocks("form"), site.blocks("booking")
+    except (OSError, ValueError) as e:
+        print(f"can't be tested here  the site does not answer: {e}"); return 2
+    lines = []
+
+    def say(question, verdict, why):
+        lines.append(verdict)
+        print(f"{verdict:20} {question}: {why}", flush=True)
+
+    n = secrets.randbelow(800) + 100
+    if "appointments" not in on:
+        say("appointment", "can't be tested here", "the site takes no appointments")
+    elif not blocks:
+        say("appointment", "no", "booking is switched on, but no published page offers it")
+    else:
+        ok, why = book(site, blocks, n)
+        if not ok:
+            say("appointment", "can't be tested here" if "SMS code" in why else "no", why)
+        else:
+            answered, again = answer(site, n)
+            if not answered and "set to" not in again:
+                say("appointment", "no", f"taken and seen by the owner, but {again}")
+            else:
+                say("appointment", "yes", f"taken for {why}, seen and answered (whether the visitor is told cannot be seen from here)")
+    if "shop" not in on:
+        say("order", "can't be tested here", "the site has no shop")
+    else:
+        ok, why = order(site, n + 1, "on_delivery")
+        if not ok:
+            ok, why = order(site, n + 2, "card")
+        say("order", "yes" if ok else "no", f"placed and seen by the owner, {why}" if ok else why)
+    if not forms:
+        say("enquiry", "no" if "leads" in on else "can't be tested here", "no published page has a form")
+    else:
+        ok, why = send_form(site, forms, n + 3)
+        say("enquiry", "yes" if ok else "no", f"sent {why} and seen by the owner" if ok else why)
+    return 1 if "no" in lines else 0
+
+
+if URL:
+    code = check_running()
+    recorder.shutdown()
+    sys.exit(code)
 
 # ---- every pack --------------------------------------------------------------
 
