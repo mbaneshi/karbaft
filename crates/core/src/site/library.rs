@@ -522,3 +522,15 @@ pub fn commands(store: &EntityStore, defs: &[Arc<EntityDef>]) -> Vec<Box<dyn Era
     };
     vec![Box::new(Save(s())), Box::new(Remove(s()))]
 }
+
+/// The style keys of a written piece's variant bodies that this binary cannot read,
+/// each as `(pointer, code)` under the piece (`/variants/0/body/children/1/style/gapp`).
+pub fn written_style_problems(piece: &Value) -> Vec<(String, String)> {
+    let variants = piece["variants"].as_array().into_iter().flatten();
+    variants
+        .enumerate()
+        .flat_map(|(i, v)| {
+            crate::site::node::node_style_problems(&v["body"], &format!("/variants/{i}/body"))
+        })
+        .collect()
+}

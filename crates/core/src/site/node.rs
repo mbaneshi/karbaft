@@ -266,6 +266,30 @@ pub fn style_problems(doc: &Value) -> Vec<(String, String)> {
     out
 }
 
+/// Each style key of a WRITTEN piece body (a node tree at `at`) that this
+/// binary cannot read, anywhere in the tree, with its pointer and code
+/// (`style.unknown`, `style.value`). A stored piece is read leniently; a piece
+/// somebody writes (composition.save, a pack) is refused instead, so the author
+/// learns of a wrong key.
+pub fn node_style_problems(body: &Value, at: &str) -> Vec<(String, String)> {
+    let mut out = vec![];
+    if !is_style_shaped(&body["style"]) {
+        out.push((format!("{at}/style"), "style.value".to_owned()));
+    }
+    for (k, code) in unread_keys(&body["style"]) {
+        out.push((format!("{at}/style/{k}"), code.to_owned()));
+    }
+    for (i, c) in body["children"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .enumerate()
+    {
+        out.extend(node_style_problems(c, &format!("{at}/children/{i}")));
+    }
+    out
+}
+
 /// A written style is a set of keys, or absent; a word or a list is neither.
 pub fn is_style_shaped(style: &Value) -> bool {
     style.is_null() || style.is_object()
