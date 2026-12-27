@@ -177,12 +177,12 @@ describe('Outline (UI primitives stage 5b-2)', () => {
 		expect('style' in value.sections[0].blocks[0]).toBe(false);
 	});
 
-	it('a block in a container is offered its place, one fold for every member, and a top-level block is not', async () => {
+	it('every block is offered its place, one fold for every member', async () => {
 		builder(false);
 		const { value } = mount({ sections: [{ blocks: [box('g1', 'grid', [text('t1')]), box('s1', 'stack', [text('t2')]), text('t3')] }] });
-		// Two folds: the grid's child and the stack's child. The containers and the top-level card have none.
+		// One fold per block: the two containers, their two children and the top-level card.
 		const folds = screen.getAllByText(UI.blockPlace);
-		expect(folds).toHaveLength(2);
+		expect(folds).toHaveLength(5);
 		await fireEvent.click(folds[0]);
 		const set = screen.getAllByRole('group', { name: 'چند ستون' })[0];
 		await choose(set, UI.everywhere, 'دو ستون');

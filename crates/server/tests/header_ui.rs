@@ -65,7 +65,7 @@ async fn a_header_that_stays_writes_its_rule_and_a_site_without_it_gets_todays_b
         "{on}"
     );
     assert!(
-        on.contains("@media (min-width:40rem) and (min-height:40rem){.site-nav[data-stay]{position:sticky;inset-block-start:0;z-index:10}html:has(.site-nav[data-stay]){scroll-padding-block-start:6rem}"),
+        on.contains("@media (min-width:40rem) and (min-height:40rem){.site-nav[data-stay]{position:sticky;inset-block-start:0;z-index:10}html:has(.site-nav[data-stay]){scroll-padding-block-start:6rem;--stay-offset:6rem}"),
         "{on}"
     );
     // Set back, the page is byte for byte what it was.

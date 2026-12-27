@@ -158,9 +158,8 @@ pub fn placed(parent: Option<(&str, &Style)>, child: &Style) -> Placed {
     // A grid cell and a row's item stretch in the block direction, so one that must stay needs
     // `align-self:start`; in a column (a stack, a box) that same declaration would shrink the item's
     // width to its text, so there it is `auto`, which keeps the parent's own alignment.
-    const STAY: &str = "position:sticky;inset-block-start:var(--space-gap-stack);align-self:auto";
-    const STAY_START: &str =
-        "position:sticky;inset-block-start:var(--space-gap-stack);align-self:start";
+    const STAY: &str = "position:sticky;inset-block-start:var(--stay-offset,var(--space-gap-stack));align-self:auto";
+    const STAY_START: &str = "position:sticky;inset-block-start:var(--stay-offset,var(--space-gap-stack));align-self:start";
     let direction = parent.map(|(_, p)| per(p.direction)).unwrap_or_default();
     let stretches = |screen: usize| match parent {
         Some(("grid", _)) => true,

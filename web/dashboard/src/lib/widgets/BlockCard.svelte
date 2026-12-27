@@ -34,7 +34,6 @@
 		block = $bindable(),
 		prefix,
 		ptr,
-		parentType,
 		first,
 		last,
 		selected = false,
@@ -53,8 +52,6 @@
 		prefix: string;
 		/** Its pointer in the doc: `/sections/0/blocks/1/children/2`. */
 		ptr: string;
-		/** The type of the container this block is a direct child of; absent at a section's top level. */
-		parentType?: string;
 		first: boolean;
 		last: boolean;
 		selected?: boolean;
@@ -85,8 +82,8 @@
 	const styleSchema = $derived(cx.field['x-style']?.[block.type] ?? cx.field['x-style']?.block);
 	/** Entrance and hover (UI primitives stage 6a): every page block's own fold; absent on an older server. */
 	const motionSchema = $derived(cx.field['x-style']?.motion);
-	/** Kind `place` (span, span_rows, stay): where a block stands in its container; one fold for every member, absent on an older server. */
-	const placeSchema = $derived(parentType ? cx.field['x-style']?.place : undefined);
+	/** Kind `place` (span, span_rows, stay): where a block stands in its parent; one fold for every member and every block (stay works in a section too), absent on an older server. */
+	const placeSchema = $derived(cx.field['x-style']?.place);
 
 	/**
 	 * A stored style key the forms this card holds do not offer, or a value
@@ -278,7 +275,7 @@
 	{/if}
 	{#if container}
 		<div class="inside">
-			{#if block.children}<Outline {cx} bind:list={block.children} {prefix} ptr="{ptr}/children" parentType={block.type} outward={after} />{/if}
+			{#if block.children}<Outline {cx} bind:list={block.children} {prefix} ptr="{ptr}/children" outward={after} />{/if}
 			<BlockPicker groups={cx.grouped} where={title} label={UI.addInContainer} onpick={addInside} />
 		</div>
 	{/if}

@@ -22,7 +22,6 @@
 		list = $bindable(),
 		prefix,
 		ptr,
-		parentType,
 		outward
 	}: {
 		cx: OutlineCx;
@@ -32,8 +31,6 @@
 		prefix: string;
 		/** A card's pointer is `<ptr>/<index>`. */
 		ptr: string;
-		/** The type of the container whose blocks these are; absent for a section's. */
-		parentType?: string;
 		/** Puts a block after the container this list is in; absent at a section's top level. */
 		outward?: (b: Block) => void;
 	} = $props();
@@ -124,7 +121,6 @@
 		bind:block={list[j]}
 		prefix="{prefix}-{j}"
 		ptr="{ptr}/{j}"
-		{parentType}
 		first={j === 0}
 		last={j === list.length - 1}
 		selected={picked.includes(block.id)}

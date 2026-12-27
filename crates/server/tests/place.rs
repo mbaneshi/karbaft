@@ -239,7 +239,7 @@ async fn stay_is_a_sticky_block_from_the_screen_that_names_it() {
         // In a section or a stack (a column) the item keeps the parent's alignment.
         let sticky = rule(
             id,
-            "position:sticky;inset-block-start:var(--space-gap-stack);align-self:auto",
+            "position:sticky;inset-block-start:var(--stay-offset,var(--space-gap-stack));align-self:auto",
         );
         let (_, open) = at(&css, &sticky);
         assert!(open, "{id}: {css}");
@@ -339,7 +339,7 @@ async fn a_place_key_on_a_linked_piece_reaches_its_body() {
     assert!(
         css.contains(&rule(
             "pr1-box",
-            "position:sticky;inset-block-start:var(--space-gap-stack);align-self:start"
+            "position:sticky;inset-block-start:var(--stay-offset,var(--space-gap-stack));align-self:start"
         )),
         "{css}"
     );
@@ -355,8 +355,8 @@ async fn stay_narrows_nothing_in_a_column() {
         {"id": "g", "type": "grid", "props": {}, "children": [p("in-grid", stay)]}
     ]}]});
     let css = page_style(&setup(d).await.html().await);
-    let sticky = "position:sticky;inset-block-start:var(--space-gap-stack);align-self:auto";
-    let with = "position:sticky;inset-block-start:var(--space-gap-stack);align-self:start";
+    let sticky = "position:sticky;inset-block-start:var(--stay-offset,var(--space-gap-stack));align-self:auto";
+    let with = "position:sticky;inset-block-start:var(--stay-offset,var(--space-gap-stack));align-self:start";
     // A column's items stretch across it: align-self:start would make them as narrow as their text.
     for id in ["in-stack", "in-box"] {
         assert!(css.contains(&rule(id, sticky)), "{id}: {css}");

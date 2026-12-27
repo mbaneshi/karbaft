@@ -77,13 +77,38 @@ const product = {
 	]
 };
 
+const stackPage = {
+	sections: [
+		{
+			blocks: [
+				{
+					id: 'col',
+					type: 'stack',
+					props: {},
+					children: [
+						card('stay-box', 'می‌ماند', { surface: 'muted', stay: { base: 'off', tablet: 'on' } }),
+						card('plain-box', 'عادی', { surface: 'muted' })
+					]
+				},
+				{
+					id: 'veil',
+					type: 'box',
+					props: {},
+					style: { surface: 'inverse', scrim: 'soft', pad: 'm', stay: { base: 'on', desktop: 'off' } },
+					children: [{ id: 'veil-p', type: 'paragraph', props: { text: 'نوشتهٔ روی پرده' } }]
+				}
+			]
+		}
+	]
+};
+
 test.beforeAll(async ({ playwright }) => {
 	const request: APIRequestContext = await playwright.request.newContext();
 	const login = await request.post(`${origin}/v1/auth/login`, { data: { username: 'admin', password: 'e2e-password-123' } });
 	expect(login.status()).toBe(204);
 	// Safe to repeat: every worker runs this, so a page that is already there is left alone, and a
 	// create that lost the race to another worker is fine as long as the page is there afterwards.
-	for (const [slug, doc] of [['place-magazine', magazine], ['place-product', product]] as const) {
+	for (const [slug, doc] of [['place-magazine', magazine], ['place-product', product], ['place-stack', stackPage]] as const) {
 		if ((await request.get(`${origin}/${slug}`)).status() === 200) continue;
 		const res = await request.post(`${origin}/v1/entities/page`, { data: { data: { slug, title: slug, published: true, doc } } });
 		if (!res.ok()) expect((await request.get(`${origin}/${slug}`)).status(), await res.text()).toBe(200);
@@ -162,10 +187,38 @@ for (const width of [360, 700, 1280])
 		await context.close();
 	});
 
+for (const width of [700, 1280])
+	test(`a staying box in a stack is as wide as its neighbour, ${width} px`, async ({ browser }) => {
+		const context = await browser.newContext({ viewport: { width, height: 900 }, reducedMotion: 'reduce' });
+		const page = await context.newPage();
+		await page.goto(`${origin}/place-stack`);
+		await page.evaluate(() => document.fonts.ready);
+		const [stay, plain] = [await rect(page, 'stay-box'), await rect(page, 'plain-box')];
+		expect(await page.evaluate(() => getComputedStyle(document.getElementById('stay-box')!).position)).toBe('sticky');
+		expect(near(stay.width, plain.width, 1), 'a column item keeps its width').toBe(true);
+		await context.close();
+	});
+
+test('turning stay off on the desktop screen keeps a scrim box as a positioning context', async ({ browser }) => {
+	for (const [width, want] of [[360, 'sticky'], [1280, 'relative']] as const) {
+		const context = await browser.newContext({ viewport: { width, height: 900 }, reducedMotion: 'reduce' });
+		const page = await context.newPage();
+		await page.goto(`${origin}/place-stack`);
+		await page.evaluate(() => document.fonts.ready);
+		const [position, layer] = await page.evaluate(() => {
+			const el = document.getElementById('veil')!;
+			return [getComputedStyle(el).position, getComputedStyle(el, '::before').position];
+		});
+		expect(position, `${width} px`).toBe(want);
+		expect(layer, 'the veil is a layer of the box').toBe('absolute');
+		await context.close();
+	}
+});
+
 test('a page that does not use the place keys writes none of their rules', async ({ page }) => {
 	await page.goto(`${origin}/`);
 	const css = await page.evaluate(() => [...document.querySelectorAll('style')].map((s) => s.textContent).join(''));
 	expect(css).not.toContain('grid-column:span');
 	expect(css).not.toContain('grid-row:span');
-	expect(css).not.toContain('position:sticky;inset-block-start:var(--space-gap-stack)');
+	expect(css).not.toContain('position:sticky;inset-block-start:var(--stay-offset,var(--space-gap-stack))');
 });
