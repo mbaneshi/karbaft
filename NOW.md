@@ -1,6 +1,6 @@
 # Now
 
-**Updated: 2026-12-27 03:35 Tehran** by session 5, the supervisor. State of the hour: `.claude/skills/takeover/supervisor brief`.
+**Updated: 2026-12-27 03:49 Tehran** by session 5, the supervisor. State of the hour: `.claude/skills/takeover/supervisor brief`.
 The role and its limits: `docs/operations/SUPERVISOR_MANDATE.md`. Until #1390 is merged, this file and the script are only on the
 branch `docs/supervisor-mandate`, and FD-64 to FD-69 only on `docs/founder-decisions-dec-26` (#1391).
 
@@ -19,6 +19,15 @@ research, pricing and sales wait (FD-68). An urgent repair for a customer still 
    needs modules that stand alone.
 3. Interface as data: one general way to say where a piece stands in its parent, instead of a feature per layout.
 4. Beside it: the supervisor role that survives a session, a backup of unsaved work, fewer stale pull requests.
+
+**This order is fixed until Sunday 2027-01-03.** The founder on 2026-12-27: "our tasks, is more than what i can bear, we have not optimized,
+clear roadmap for productivity, our priority still change hourly". So, until then:
+- We finish what is already approved: the queue below and the goal demonstration. Nothing new starts, and an idle session is fine.
+- A new idea, from anyone, is written down (session 5 keeps the list) and does not change the order. Only the founder can change it, in plain words.
+- Questions for the founder go to session 5, not to the founder. Session 5 brings at most one a day, and only if work stops without it. What is
+  already agreed stays: session 1 asks once in its own window about #1390 and #1394. Something urgent (a customer site down, data at risk, a
+  security problem) is told at once.
+- No new report, page, role or plan unless the founder asks for it.
 
 ## If you are a new session
 
@@ -76,7 +85,7 @@ sessions are told.
 
 Still needed: when run 52010273310 has ended, about 07:00, repeat its one red job. Only the founder may do that.
 
-Not urgent, asked one at a time: #1297, #1307 and #1353 each hold a decision in their own text · #851: are FD-61 and FD-62 written down
+Held by session 5, not brought to the founder before 2027-01-03: #1297, #1307 and #1353 each hold a decision in their own text · #851: are FD-61 and FD-62 written down
 correctly, and does "merge dark now" for #828 (envelope spine) still stand · #1003 (kernel batch) waits for the founder's own word · the kernel
 as nine parts instead of 22, on paper only · the Mac's shared build folder (223 GB; note and script by session 4 in
 `.claude-drafts/port/build-folder-size.md`; until then one build at a time, `CARGO_INCREMENTAL=0`, stop at 15 GB free).
