@@ -1,5 +1,7 @@
 # One closing list
 
+> **Outcome, 2026-12-27.** The founder approved it with conditions: every unfinished requirement keeps a home, a status and a link to its first discussion; #813 stays open; no branch is deleted. So 13 pull requests and 250 issues close. **`closed-items.tsv` is the list to use**: per item its status, what is left and its home. The text below is the proposal as it was asked; two things in it were wrong or too short: #812 was not carried out in full (only stage 1 was), and the single item of 345 is now #1397, the three questions are #1398.
+
 2026-12-27, `dev` `fab0ce819`. **Nothing here is closed.** 14 pull requests and 250 issues. Closing deletes nothing: text, comments and branches stay, and each can be reopened.
 
 ## Pull requests (14)

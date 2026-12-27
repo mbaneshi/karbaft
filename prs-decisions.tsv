@@ -9,8 +9,8 @@ pr	decision	reason	group	head	title
 794	park	plan for the AI line; #786 is in use for the first goal	docs; proposal	cadf3460d	docs(plans): stage 12, export, import and erase across everything derived (#323, package H12)
 797	park	inside #1003, follows its decision	part of another open PR	0c04e0829	feat(auth): reissue an owner's unused setup link, with karb user setup-link (#355, R1)
 801	park	second half of the setup-link repair (#355); after #797, compare them first	unique, conflicting	f3e97e108	feat(fleet): send the owner's setup link again from the demo page (#355, R3 and R4)
-812	close	plan that was carried out: #820 and #821 are merged	docs; plan was carried out	1df247a9c	docs(plans): the shared contract crate, one set of API types for every client and device (#589)
-813	close	the Cell: 816 section 14.3 says where each of its parts now lives; branch stays	docs; waits for founder	6f96744e9	docs(spec): one engine for any entity: the home, the work graph, the agent and the edges
+812	close	stage 1 built (#820, #821); stages 2 to 5 kept in #589	docs; plan was carried out	1df247a9c	docs(plans): the shared contract crate, one set of API types for every client and device (#589)
+813	founder	the Cell: stays open (founder, 2026-12-27) while 816 is itself unapproved	docs; waits for founder	6f96744e9	docs(spec): one engine for any entity: the home, the work graph, the agent and the edges
 814	founder	the Cell: keep open until the choice, then close with 816 as their home	docs; waits for founder	814555194	docs(spec): the cell, one architecture for any person, business, organisation or public body
 815	founder	the Cell: keep open until the choice, then close with 816 as their home	docs; waits for founder	b517e2c78	docs(spec): target architecture: one cell per entity, four shells on one contract
 816	founder	the Cell: recommended as the one document	docs; waits for founder	db1c9ef6b	docs(spec): the cell, one digital home for every entity; three proposed decision records; plans for K1 and K3 (#807)
@@ -64,12 +64,12 @@ pr	decision	reason	group	head	title
 1177	park	restore a site from its export; follows the Cell choice	unique, conflicting	bbcdb62b3	feat(deploy): a new empty site can be built from its home repository
 1293	park	new feature or integration; top of its stack, holds all lower parts	unique, conflicting	9a2dbb542	feat(content): ask for a draft, read its brief, file it as a post (#389)
 1296	park	new feature or integration; top of its stack, holds all lower parts	unique, conflicting	f16e65e15	api: a screen for notice addresses (#459)
-1297	close	every commit is in dev; the open question of each is kept in the closing list	in dev	97f4f38c2	feat(work): a task list for a business, with two rules (#807)
-1307	close	every commit is in dev; the open question of each is kept in the closing list	in dev	c8b118bc6	feat: modules can be paid features, joined with batch H
+1297	close	every commit is in dev and v0.18.35; its founder question is in #1398	in dev	97f4f38c2	feat(work): a task list for a business, with two rules (#807)
+1307	close	every commit is in dev and v0.18.35; its founder question is in #1398	in dev	c8b118bc6	feat: modules can be paid features, joined with batch H
 1330	park	design, nothing built from it yet	docs; proposal	cf222969b	docs(spec): texts bound to the business profile (one source, hours from the opening hours)
 1335	take over	session 2 has both on fresh branches, tested; close these when those land	active	83eb537ea	test(showcases): apply every showcase; script to archive them
 1336	take over	session 2 has both on fresh branches, tested; close these when those land	active	4f0e35646	fix(recipe): check the languages before anything is written
-1353	close	every commit is in dev; the open question of each is kept in the closing list	in dev	9a142e640	fix(shop): the buyer's side, from cart to the order's page
+1353	close	every commit is in dev and v0.18.35; its founder question is in #1398	in dev	9a142e640	fix(shop): the buyer's side, from cart to the order's page
 1358	park	foreign countries and providers, out of this program; dev refers to 1380 (countries/README.md)	docs; proposal	5defdf546	docs(spec): foreign provider adapter facts (ifthenpay, Stripe, Telegram, Instagram, WhatsApp, OpenRouter)
 1366	close	every commit is in #1368, which stays open	part of another open PR	06648e3aa	feat(providers): Instagram messaging and WhatsApp Cloud API adapters
 1368	park	new feature or integration; top of its stack, holds all lower parts	unique, conflicting	a776f0741	feat(meta): Instagram long-lived token refresh

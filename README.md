@@ -8,7 +8,8 @@ Not code and never merged. The register of assignments and the handoff are issue
 | `prs.tsv` | every open pull request at the baseline: group, label given, head commit, evidence |
 | `issues.tsv` | every open issue at the baseline, with the labels it had **before** the steward changed any |
 | `issues-reviewed.tsv` | written by the issue batch: one line per issue read |
-| `closing-list.md` | **2026-12-27:** what the steward proposes to close, one list, with evidence |
+| `closed-items.tsv` | **what each closed item means:** status, what is left, home |
+| `closing-list.md` | the proposal of 2026-12-27 and its outcome |
 | `prs-decisions.tsv` | every open pull request with one decision: merge, take over, park, close, founder |
 | `issues-all.tsv` | all 496 open issues: kind, state, the issue it belongs to, order of work. Replaces `issues-reviewed.tsv` for reading |
 | `branches.tsv` | all 586 branches: which hold nothing that is not in `dev`, which hold something of their own |
@@ -24,3 +25,16 @@ Method for pull requests: `git merge-base --is-ancestor`, `git merge-tree` (does
 **How a branch was judged (2026-12-27):** its head is in `dev`; or `git cherry` finds no patch left; or merging it changes nothing; or its pull
 request was merged as one commit at exactly this head. The last is GitHub's record, not git ancestry. Nothing is deleted. A closed or open pull request may stand on a branch of the first kind, so look at `NOW.md` ("Keep the branches") first.
 **Order in `issues-all.tsv`** is the steward's proposal under FD-65, not a decision; the supervisor assigns.
+
+## A closed item is not a finished item
+
+Each item closed on 2026-12-27 from the closing list has one label and a last comment with the same status:
+
+| Label | Meaning |
+|---|---|
+| `closed: completed` | what was asked is in `dev` or in the decisions file. Says nothing about release or use |
+| `closed: consolidated` | the requirement goes on in the issue or pull request that the comment names |
+| `closed: deferred` | not built and not dropped; reopen when it is wanted |
+| `closed: rejected` | decided against, or its reason is gone |
+
+Items closed before that day's list have no such label: read their last comment and the register (#1393). Never read "closed" alone as built, dropped or unnecessary.
