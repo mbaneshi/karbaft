@@ -1912,3 +1912,129 @@ async fn a_module_never_given_answers_no_read() {
         assert!(body.contains("module.disabled"), "{command}: {body}");
     }
 }
+
+impl T {
+    /// Money into the wallet through the fake gateway; the callback's address.
+    async fn pay_in(&self) -> String {
+        let topup = json!({"amount_rial": FAKE_TOPUP});
+        let (status, start) = self.call("POST", "/v1/wallet/topup", Some(topup)).await;
+        assert_eq!(status, StatusCode::OK, "{start}");
+        let track = start["track_id"].as_str().unwrap();
+        self.gateway.pay(track);
+        format!("/pay/callback?trackId={track}")
+    }
+
+    async fn balance(&self) -> i64 {
+        let (_, wallet) = self.call("GET", "/v1/wallet", None).await;
+        wallet["balance_rial"].as_i64().unwrap()
+    }
+
+    /// The period has passed; `entitlement.expire` is the daily job.
+    async fn end_the_period(&self) {
+        sqlx::query(
+            "UPDATE site_entitlement SET starts_at = '2020-01-01T00:00:00.000Z',
+             expires_at = '2020-02-01T00:00:00.000Z' WHERE ended_at IS NULL",
+        )
+        .execute(&self.state.pool)
+        .await
+        .unwrap();
+        self.run_as_system("entitlement:system", "entitlement.expire")
+            .await;
+    }
+
+    async fn add_category(&self) -> String {
+        let data = json!({"data": {"name": "دسته", "slug": "daste", "published": true,
+            "attributes": [], "position": 0}});
+        let uri = "/v1/entities/shop_category";
+        let (status, made) = self.call("POST", uri, Some(data)).await;
+        assert_eq!(status, StatusCode::OK, "{made}");
+        made["id"].as_str().unwrap().to_owned()
+    }
+
+    async fn add_product(&self, category: &str, slug: &str) -> (StatusCode, Value) {
+        let data = json!({"data": {"name": slug, "slug": slug, "code": slug, "category": category,
+            "price_rial": 1000, "in_stock": true, "published": true,
+            "attributes": [], "photos": []}});
+        self.call("POST", "/v1/entities/shop_product", Some(data))
+            .await
+    }
+
+    async fn products(&self) -> String {
+        let (_, list) = self.call("GET", "/v1/entities/shop_product", None).await;
+        list.to_string()
+    }
+}
+
+/// The whole story of one paid feature: seen locked with its price, paid,
+/// used, ended, closed with the data kept, paid again.
+#[tokio::test]
+async fn a_paid_feature_from_locked_to_ended_and_back() {
+    let t = shop_on_sale().await;
+
+    // Locked, visible, and its price can be read.
+    let shop = t.shop().await;
+    assert_eq!(shop["enabled"], false);
+    assert_eq!(shop["locked"]["unit"], "feature:module:shop");
+    let (_, wallet) = t.call("GET", "/v1/wallet", None).await;
+    let prices = wallet["prices"]["units"].as_array().unwrap();
+    let price = prices
+        .iter()
+        .find(|u| u["capability"] == "feature:module:shop");
+    assert_eq!(price.unwrap()["rial_per_unit"], FAKE_PRICE, "{wallet}");
+    assert_eq!(t.add_product("", "early").await.0, StatusCode::NOT_FOUND);
+    assert_eq!(
+        t.buy().await.0,
+        StatusCode::UNPROCESSABLE_ENTITY,
+        "no money"
+    );
+
+    // Paid; the gateway's answer arrives twice, at the same moment and later.
+    let back = t.pay_in().await;
+    let (a, b) = tokio::join!(t.call("GET", &back, None), t.call("GET", &back, None));
+    assert_eq!((a.0, b.0), (StatusCode::SEE_OTHER, StatusCode::SEE_OTHER));
+    t.call("GET", &back, None).await;
+    assert_eq!(t.balance().await, FAKE_TOPUP, "credited once");
+
+    // Opened and used.
+    let (status, out) = t.buy().await;
+    assert_eq!(status, StatusCode::OK, "{out}");
+    assert_eq!(t.buy().await.0, StatusCode::UNPROCESSABLE_ENTITY, "held");
+    let category = t.add_category().await;
+    let (status, made) = t.add_product(&category, "first").await;
+    assert_eq!(status, StatusCode::OK, "{made}");
+    assert_eq!(t.public_status().await, StatusCode::OK);
+
+    // Ended and closed; what was made is still there and can be read.
+    t.end_the_period().await;
+    let shop = t.shop().await;
+    assert_eq!(shop["enabled"], false);
+    assert!(shop["locked"]["ended_at"].is_string(), "{shop}");
+    assert_eq!(shop["locked"]["readable"], true);
+    assert_eq!(t.public_status().await, StatusCode::NOT_FOUND);
+    let (status, refused) = t.add_product(&category, "late").await;
+    assert_eq!(status, StatusCode::CONFLICT);
+    assert_eq!(refused["code"], "subscription.ended", "{refused}");
+    assert!(t.products().await.contains("first"));
+
+    // Money that arrives after the end is credit; nothing opens by itself.
+    let back = t.pay_in().await;
+    t.call("GET", &back, None).await;
+    assert_eq!(t.balance().await, 2 * FAKE_TOPUP - FAKE_PRICE);
+    t.run_as_system("entitlement:system", "entitlement.expire")
+        .await;
+    assert_eq!(t.shop().await["enabled"], false);
+
+    // Paid again: the new period starts now, and the data is back.
+    assert_eq!(t.buy().await.0, StatusCode::OK);
+    assert_eq!(t.shop().await["enabled"], true);
+    assert_eq!(t.public_status().await, StatusCode::OK);
+    assert!(t.products().await.contains("first"));
+    assert_eq!(t.add_product(&category, "second").await.0, StatusCode::OK);
+    assert_eq!(t.balance().await, 2 * (FAKE_TOPUP - FAKE_PRICE));
+    let until: String = sqlx::query_scalar("SELECT MAX(expires_at) FROM site_entitlement")
+        .fetch_one(&t.state.pool)
+        .await
+        .unwrap();
+    let month = chrono::Utc::now() + chrono::Duration::days(29);
+    assert!(until > karb_core::clock::to_db(month), "{until}");
+}
