@@ -1,6 +1,6 @@
 # Now
 
-**Updated: 2026-12-28 02:03 Tehran** by session 5, the supervisor. State of the hour: `.claude/skills/takeover/supervisor brief`.
+**Updated: 2026-12-28 02:41 Tehran** by session 5, the supervisor. State of the hour: `.claude/skills/takeover/supervisor brief`.
 The role and its limits: `docs/operations/SUPERVISOR_MANDATE.md`. The script and the mandate are in `dev` since #1390;
 FD-64 to FD-69 are in `dev` since carrier 1 (#1391).
 
@@ -46,28 +46,30 @@ founder's approval.
 
 ## Sessions
 
+**A result from the Mac counts only from a turn** (`mac-turn` as of 28 December, 02:12): the build folder is shared, and before that a test could run against another session's code.
+
 **Heavy builds on the Mac take turns by themselves:** `~/.local/share/karbaft-ops/bin/mac-turn <command...>`, `--list` shows the queue, `MAC_TURN_WHO` names you. Nobody waits for session 5's word.
 
 | Session | Owns | Branch |
 |---|---|---|
-| 1 | the merge line: #1404 (bundle 4) on full green; then #1405, #1406, `local/module-ties` `d08ff8c65`, `refactor/event-golden-and-names` `9a7cff317`, in this order (joined tree `61dd27fd`) | `dev` = `b812767b8` since 23:27 (#1403) |
-| 2 | the program sends the dashboard's own files compressed; then paths to module screens in shared dashboard code | `local/locale-loader` (measured, first load -23 % Persian, -9 % English, -6 % Portuguese), `local/module-ties` `ed49312ce` (shared files naming a module 6 to 1); motion parked |
-| 3 | the kernel's areas stop needing each other in a circle: a test that only lets it shrink, then small moves (behaviour unchanged) | `refactor/page-builder-ties`, `refactor/event-golden-and-names` `9a7cff317` |
-| 4 | the check before a merge in one script, on the Mac or in a container; a check of the server's answers against the dashboard | `ci/mac-gate`, `ci/mac-turn` |
+| 1 | the merge line: #1404 (bundle 4) on full green; then five pieces in this order: #1405, #1406, `local/module-ties` `74441bdc5`, `refactor/event-golden-and-names` `9a7cff317`, `refactor/page-builder-ties` `547a76225` (joined tree `08924f46`, `refs/sv/next-bundle-trial-2`), pushed when the container's whole check of that tree is green | `dev` = `b812767b8` since 23:27 (#1403) |
+| 2 | the program sends the dashboard's own files compressed (JavaScript on the wire -71 %, author-measured; tests waiting); then paths to module screens in shared dashboard code | `local/precompress`, `local/module-ties` `74441bdc5`, `local/locale-loader` (measured); motion parked |
+| 3 | the kernel in two crates as a trial on the 53 areas that need neither page builder nor module list: what the compiler finds, then what it saves (evening of the 31st) | `refactor/page-builder-ties` `547a76225`: circle 17,848 lines, 37,534 before |
+| 4 | whole run of the old trial tree `5cf153af` on the Mac, to lay beside the container's; then Dependabot off the merge machine unless asked | `ci/mac-turn` `2ce7ce920` (a turn takes only its own worktree's crates) |
 | 5 | supervisor; second test of kernel changes | `supervisor` |
-| 6 | how independent is booking really: changed, tested alone, switched off, and what prevents more | hook C ready, `refactor/owner-work-hook` `c2f25ba30`, waits for the founder's yes before `dev`; goals parked |
+| 6 | booking brings its own words, each entry naming its language, so that one more language needs no kernel change (evening of the 30th) | `refactor/booking-own-words`; demonstration done: `demo/appointments-independence`, `docs/measurements/`; hook C `refactor/owner-work-hook` `c2f25ba30` waits for the founder |
 | 7 | independent reviewer: reads the measurements before the founder does | |
 | `modular` | what a change costs, old and new code, by fresh agents | new; form fields and any look parked at 31 of 61 |
-| `mcp` | planted mistakes: what does a test catch, old and new | new; icons and markers parked, unfinished |
+| `mcp` | planted mistakes: what does a test catch; ten of them lose a customer's data in an update; and a feature sold for a year that runs 364 days (30th, 18:00) | raw runs to 7 first; icons and markers parked |
 | `provision-fixes` | first the setup link without its new column (by the 29th); then an ordered site tells its owner about requests and names missing booking hours (by the 30th); then fewer steps by hand | `claude/rehearsal` `1fe73994f`, `claude/one-engine` |
-| `accounts` | the home reads its two new files in the next release and writes them one release later (FD-72, rule 3), by the 30th | on top of `claude/rehearsal` `1fe73994f`; file library parked |
+| `accounts` | done: the home reads its two new files and writes neither yet (FD-72, rule 3) | `claude/home-keeps-everything` `ef8e4c6fa`, joined in `claude/rehearsal` `9481ddce6`; file library parked |
 | `cell-spec` | the day-one check is done; now the lock on the release: no tag without the green there-and-back of every pack for exactly that tree (FD-72), by the evening of the 31st | `claude/day-one-check` `517d1ad77`; sample sites parked |
-| `contract-file` | the next release reads the three new block styles and writes none (it reports that the founder chose this in its window); now the proof on all 11 packs, what it costs, and which config lines an older program refuses | `claude/lane-f-read-only-styles`, rule and test on `claude/lane-f-stored-shapes` `d5f8aa288`; not for `dev` yet |
-| `engine-spec` | full run of the country fixes; then pull the plug at the worst moments | `claude/lane-c-any-country`; wording stays a paper |
-| `CI throughput investigation` | the whole check once in a cloud container, timed | on top of `ci/mac-gate` |
-| `export` | speed and memory, before and after; then the experiment: an application made of data only | `claude/before-after-run`; the founder said yes in its window |
+| `contract-file` | the next release reads the three new block styles and writes none: four of five checks pass on all 11 packs; now an existing site gets no currency row (it is rial either way), then the fifth check again (evening of the 31st) | `claude/lane-f-read-only-styles` `750ddf8bd`; must be in `dev` before any release |
+| `engine-spec` | pull the plug at the worst moments: update, rollback, backup, restore, sending, payment (30th, 18:00) | `claude/pull-the-plug`; `claude/lane-c-any-country` fully run |
+| `CI throughput investigation` | the whole check of tree `08924f46` in a container; the first one (42 min) found a real failure before the merge | `claude/trusting-cray-sgnwz2` |
+| `export` | one alarm door for a site that is in trouble: written, being tested by 15, nothing installed; final speed measurement on 2 January | `claude/site-alarms` `c38119f67`, `claude/before-after-run` |
 | `13` | the supervisor's communicator (FD-71): takes reports, keeps lanes to outcome and stop time, prepares the bundle list and the table for 3 January | `claude/upbeat-rubin-1wsjvo` |
-| `15` | the test session: far fewer test programs (383 today, 182 for the server) with the same tests; runs as second session what others wrote (rehearsal, there-and-back) | own branch |
+| `15` | second session for the site alarm (by 14:00); then its own piece: 41 server test programs instead of 184 with the same tests, 171.6 to 102.3 s after one changed line | `claude/dazzling-faraday-siblc4` |
 | `F` | the kernel question, on Fable, briefed by the founder with ChatGPT: kernel, server and the modules' access to the database together. First what one more language, country and record type costs today (a new module is `modular`'s trial A1); starts on the founder's word | own branch; reads `refactor/page-builder-ties`, doesn't write in it |
 | steward (cloud) | repository order: labels, documents, forgotten work | #1393 |
 
