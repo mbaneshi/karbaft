@@ -1,0 +1,33 @@
+#!/usr/bin/env bash
+# Pack the showcases of a tagged release into one archive.
+# Usage: scripts/package-showcases <tag> [out-dir]
+# Writes <out-dir>/karb-showcases-<tag>.tar.gz (default: the current
+# directory) from the files the tag holds, not the working tree. It uploads
+# and copies nothing.
+set -euo pipefail
+
+tag="${1:-}"
+out="${2:-.}"
+if [[ -z "$tag" || $# -gt 2 ]]; then
+  echo "usage: package-showcases <tag> [out-dir]" >&2
+  exit 2
+fi
+
+root="${SHOWCASES_ROOT:-$(CDPATH= cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)}"
+
+if ! git -C "$root" show-ref --verify --quiet "refs/tags/$tag"; then
+  echo "unknown tag: $tag" >&2
+  exit 1
+fi
+if [[ ! -d "$out" ]]; then
+  echo "no such directory: $out" >&2
+  exit 1
+fi
+
+file="$out/karb-showcases-$tag.tar.gz"
+tmp="$(mktemp "$out/.karb-showcases.XXXXXX")"
+trap 'rm -f "$tmp"' EXIT
+git -C "$root" archive --format=tar.gz "refs/tags/$tag" -- showcases >"$tmp"
+chmod 644 "$tmp"
+mv "$tmp" "$file"
+echo "$file"
