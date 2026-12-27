@@ -4,7 +4,8 @@
 #
 #   scripts/check-verdict <folder with *.result files>...
 #
-# What must have run is asked from scripts/mac-check of this checkout, both browser
+# What must have run is asked from the mac-check beside this script (which
+# may lie outside the tested checkout), both browser
 # suites included, never from the files: a part that was skipped, stopped or never
 # started has no file and fails the verdict. So does a file of another tree or of
 # another version of mac-check, a part nobody knows, a result that failed even once,
@@ -14,11 +15,12 @@ set -uo pipefail
 [ $# -gt 0 ] || { echo "usage: scripts/check-verdict <folder>..."; exit 2; }
 root=$(git rev-parse --show-toplevel) || exit 2
 tree=$(git rev-parse 'HEAD^{tree}')
-checker=$(git -C "$root" rev-parse HEAD:scripts/mac-check) || exit 2
+here=$(CDPATH='' cd -- "$(dirname "$0")" >/dev/null && pwd)
+checker=$(git hash-object "$here/mac-check") || exit 2
 bad=0
 say() { echo "  $*"; bad=$((bad + 1)); }
 
-plan=$(cd "$root" && BROWSER=1 bash scripts/mac-check --list) || { echo "CHECK FAIL tree $tree: no list of parts"; exit 1; }
+plan=$(cd "$root" && BROWSER=1 bash "$here/mac-check" --list) || { echo "CHECK FAIL tree $tree: no list of parts"; exit 1; }
 parts=$(sed -n 's/^\([a-z-]*\): .*/\1/p' <<<"$plan")
 [ "$(wc -w <<<"$parts")" -ge 5 ] || { echo "CHECK FAIL tree $tree: the list of parts is too short"; exit 1; }
 
