@@ -1364,9 +1364,9 @@ cmd_home_restore() {
 		die "$site runs a version that cannot read a home repository: upgrade it first"
 	found=$(home_has_content "$site") || die "$site's database could not be read"
 	[[ -z $found ]] || die "$site already has content (${found//$'\n'/, }): restore builds a new, empty site only"
-	# A copy of the export's files alone, where the site's user can read it.
-	mkdir -p "$KARB_STATE"
-	HOME_STAGE=$(mktemp -d "$KARB_STATE/karb-restore.XXXXXX")
+	# A copy of the export's files alone, where the site's user can read it:
+	# not under /var/lib/private, which only root can enter.
+	HOME_STAGE=$(mktemp -d "${KARB_RUN:-/run}/karb-restore.XXXXXX")
 	trap 'rm -rf "$HOME_STAGE"' EXIT
 	chmod 0755 "$HOME_STAGE"
 	while IFS= read -r rel; do

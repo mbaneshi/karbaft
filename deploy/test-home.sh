@@ -9,7 +9,8 @@ ctl=$root/deploy/karb-ctl
 T=$(mktemp -d)
 trap 'rm -rf "$T"' EXIT
 
-export KARB_ETC=$T/etc/karb KARB_LIB=$T/lib/karb KARB_STATE=$T/state
+mkdir -p "$T/run"
+export KARB_RUN=$T/run KARB_ETC=$T/etc/karb KARB_LIB=$T/lib/karb KARB_STATE=$T/state
 export SYSTEMD_DIR=$T/systemd SYSTEMCTL=$T/bin/systemctl CURL=$T/bin/curl
 export SSH_KEYGEN=$T/bin/ssh-keygen SYSTEMD_RUN=$T/bin/systemd-run REQUIRE_ROOT=0 STUB=$T
 mkdir -p "$T/bin" "$KARB_ETC" "$KARB_LIB/units" "$KARB_LIB/sites"
@@ -387,9 +388,9 @@ import sqlite3, sys
 db = sqlite3.connect(sys.argv[1])
 for t in ("document", "settings", "storage_object"):
     db.execute("DROP TABLE IF EXISTS %s" % t)
-    db.execute("CREATE TABLE %s (x)" % t)
+    db.execute('CREATE TABLE %s (x, "group" TEXT, updated_by TEXT)' % t)
 for _ in range(int(sys.argv[2])):
-    db.execute("INSERT INTO document VALUES (1)")
+    db.execute("INSERT INTO document (x) VALUES (1)")
 db.commit()
 E
 }
@@ -399,12 +400,13 @@ if out=$(bash "$ctl" home restore alpha "$T/clone" 2>&1); then fail "restored ov
 has "$out" "already has content"
 hasnt "$(cat "$T/log")" "--pack"
 tables 0
+python3 -c 'import sqlite3, sys; db = sqlite3.connect(sys.argv[1]); db.execute("INSERT INTO settings (\"group\") VALUES (?)", ("currency",)); db.commit()' "$db"
 if out=$(bash "$ctl" home restore beta "$T/clone" 2>&1); then fail "another site's repository"; fi
 has "$out" "is not beta's"
 bash "$ctl" home restore alpha "$T/clone" >/dev/null 2>&1 || fail "restore"
 has "$(cat "$T/applied")" "./records/page/p1.json"
 for f in cell.json README.md notes.txt link.json .git; do hasnt "$(cat "$T/applied")" "$f"; done
-[[ -z $(find "$KARB_STATE" -maxdepth 1 -name 'karb-restore.*') ]] || fail "the copy stays"
+[[ -z $(find "$KARB_RUN" -maxdepth 1 -name 'karb-restore.*') ]] || fail "the copy stays"
 
 echo "== remove stops the timers"
 bash "$ctl" remove alpha >/dev/null 2>&1

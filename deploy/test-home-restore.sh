@@ -11,7 +11,7 @@ karb=${KARB_BIN:?set KARB_BIN to a built karb}
 T=$(mktemp -d)
 trap 'rm -rf "$T"' EXIT
 
-export SYSTEMCTL=$T/bin/systemctl SYSTEMD_RUN=$T/bin/systemd-run REQUIRE_ROOT=0 STUB=$T
+export KARB_RUN=$T SYSTEMCTL=$T/bin/systemctl SYSTEMD_RUN=$T/bin/systemd-run REQUIRE_ROOT=0 STUB=$T
 mkdir -p "$T/bin"
 printf '#!/bin/sh\nexit 0\n' >"$T/bin/systemctl"
 cat >"$T/bin/systemd-run" <<'E'

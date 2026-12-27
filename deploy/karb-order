@@ -2,7 +2,7 @@
 """karb-order: one order file in, one checked site out, with nobody in between.
 
     karb-order ORDER.json --binary PATH --send PROGRAM [--packs DIR] [--countries DIR]
-               [--prices FILE] [--grant FEATURE --grant-note TEXT]
+               [--prices FILE] [--grant FEATURE --grant-note TEXT] [--home DIR]
     karb-order ORDER.json --remove
 
 It only ties together what already exists: karb-ctl (the site's lifecycle), karb-provision (a
@@ -23,6 +23,11 @@ One order runs at a time on a host: a second run waits for the first.
 is not the order's to say: --prices is the host's price list, and a priced feature ends one of three
 ways, said by the check: on because it was paid for, on because the operator granted it (--grant), or
 off and waiting for payment. Nothing is switched on by force and this tool never spends a wallet.
+
+--home DIR rebuilds the site from its home repository (a checkout of what `karb-ctl home` commits)
+in place of the trade's sample content; the order still says which site, host, features and owner.
+What a home repository does not hold does not come back: accounts, drafts, stored files (pictures),
+visitors' data, orders, the wallet and what was paid for.
 
 Run it again after any failure: finished steps are kept, the unfinished one is done again from a clean
 start, and a site that already passed is only checked. Exit codes: 0 the site passed, 1 a step or a
@@ -60,13 +65,13 @@ def maybe_break(point):
         raise Failed(f"broken on purpose at {point}")
 
 
-def run(*cmd, secret=False):
+def run(*cmd, secret=False, both=False):
     r = subprocess.run([str(c) for c in cmd], capture_output=True, text=True)
     if r.returncode != 0:
         lines = [l for l in (r.stderr if secret else r.stderr + r.stdout).strip().splitlines()
                  if not l.startswith(("Created symlink", "Removed "))]
         raise Failed(f"{Path(str(cmd[0])).name} {cmd[1]} stopped ({r.returncode}): " + " | ".join(lines[-3:]))
-    return r.stdout
+    return r.stdout + r.stderr if both else r.stdout
 
 
 # --- the order -------------------------------------------------------------
@@ -336,7 +341,13 @@ class Order:
             shutil.copyfile(self.args.prices, prices)
             os.chmod(prices, 0o644)
             run(CTL, "exec", self.site, "--", "wallet", "prices", "set", "--config", cfg, "--file", prices, "--off-modules", "sell")
-        run(CTL, "exec", self.site, "--", "pack", "apply", "--config", cfg, "--recipe", self.work / "recipe.json")
+        if self.args.home:
+            out = run(CTL, "home", "restore", self.site, self.args.home, both=True)
+            for line in out.splitlines():
+                if line.startswith("== ") and ("restored" in line or "picture(s)" in line):
+                    say(f"      {line}")
+        else:
+            run(CTL, "exec", self.site, "--", "pack", "apply", "--config", cfg, "--recipe", self.work / "recipe.json")
         for g in self.args.grant:
             run(CTL, "exec", self.site, "--", "entitlement", "grant", "--config", cfg,
                 "--feature", f"module:{g}", "--note", self.args.grant_note)
@@ -372,7 +383,20 @@ class Order:
     def get(self, path):
         req = urllib.request.Request(f"http://127.0.0.1:{self.port()}{path}",
                                      headers={"Host": self.o["host"], "X-Forwarded-Proto": "https"})
-        opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+        local, public = f"http://127.0.0.1:{self.port()}", f"https://{self.o['host']}"
+        host = {"Host": self.o["host"], "X-Forwarded-Proto": "https"}
+
+        class Here(urllib.request.HTTPRedirectHandler):
+            """A redirect to the site's public name is followed on this host: a picture answers with one."""
+
+            def redirect_request(self, req, fp, code, msg, headers, newurl):
+                if newurl.startswith(public + "/"):
+                    newurl = local + newurl[len(public):]
+                if not newurl.startswith(local + "/"):
+                    return None
+                return urllib.request.Request(newurl, headers=host)
+
+        opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), Here)
         try:
             with opener.open(req, timeout=15) as r:
                 return r.status, r.read().decode("utf-8", "replace")
@@ -440,6 +464,11 @@ class Order:
             if code != 200 or "{{" in body:
                 closed.append(f"{path} ({code})")
         verdict(not closed, f"all {len(slugs)} published pages open with nothing left unfilled" + (f"; wrong: {', '.join(closed)}" if closed else ""))
+        pictures = sorted(set(re.findall(r'(?:src|srcset)="(/media/[^" ,]+)', pages)))
+        missing = [m for m in pictures if self.get(m)[0] != 200]
+        if missing:
+            self.not_for_visitors.append(f"{len(missing)} of {len(pictures)} pictures on the pages are missing")
+            say(f"NOTE  {len(missing)} of {len(pictures)} pictures the pages name do not open: copy the files from a backup")
         dead = sorted(set(re.findall(r'<a\b[^>]*\bhref="#"[^>]*>(.*?)</a>', pages, re.S)))
         empty = [a for a, inner in re.findall(r'<a\b([^>]*)>(.*?)</a>', pages, re.S)
                  if not re.sub(r"<[^>]+>", "", inner).strip() and "aria-label" not in a and "<img" not in inner and "<svg" not in inner]
@@ -520,6 +549,7 @@ def main():
     ap.add_argument("--prices", help="the host's price list (the shape of [wallet.prices])")
     ap.add_argument("--grant", action="append", default=[], help="a priced feature the operator gives this site")
     ap.add_argument("--grant-note", default="", help="who granted it and why")
+    ap.add_argument("--home", help="rebuild from a checkout of the site's home repository")
     ap.add_argument("--packs", type=Path, default=HERE.parent / "packs")
     ap.add_argument("--countries", type=Path, default=HERE.parent / "countries")
     ap.add_argument("--provision", default=str(HERE / "karb-provision"))
@@ -547,7 +577,13 @@ def main():
             return 0
         if not args.binary:
             raise Refused("--binary is needed")
+        if args.home:
+            if not (Path(args.home) / "cell.json").is_file():
+                raise Refused(f"{args.home} is not a home repository: no cell.json")
+        if ours and bool(job.state.get("home")) != bool(args.home) and "content" not in job.state["done"]:
+            raise Refused("this site was begun with a different source of content (--home)")
         if not ours:
+            job.state["home"] = bool(args.home)
             taken = (ETC / f"{job.site}.toml").exists() or (LIB / "sites" / job.site).is_symlink() \
                 or (STATE / "karb" / job.site).exists() or any(s == job.site or h == order["host"] for s, h, _ in job.inventory())
             if taken:
