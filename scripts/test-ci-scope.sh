@@ -19,6 +19,14 @@ is "a release branch" full pull_request release/v9-notes docs/releases/v9.md
 is "a pull request that changes the workflow" full pull_request fix/x crates/a.rs .github/workflows/ci.yml
 is "a pull request that changes a CI script" full pull_request fix/x scripts/ci-test
 is "a pull request that changes a CI test" full pull_request fix/x scripts/test-ci-legs.sh
+is "a dashboard browser test" full pull_request fix/x web/dashboard/e2e/login.spec.ts
+is "a dashboard browser picture" full pull_request fix/x web/dashboard/e2e/__screenshots__/a/b.png
+is "a site browser test" full pull_request fix/x web/dashboard/e2e-site/pages.spec.ts
+is "a site browser picture" full pull_request fix/x web/dashboard/e2e-site/__screenshots__/a.png
+is "the dashboard browser config" full pull_request fix/x web/dashboard/playwright.config.ts
+is "the site browser config" full pull_request fix/x web/dashboard/playwright.site.config.ts
+is "the dashboard browser docker script" full pull_request fix/x web/dashboard/scripts/e2e-docker.sh
+is "the site browser docker script" full pull_request fix/x web/dashboard/scripts/e2e-site-docker.sh
 is "a push to dev" full push "" crates/a.rs
 is "an unknown event" full merge_group fix/x crates/a.rs
 is "no event" full "" fix/x crates/a.rs
@@ -38,4 +46,5 @@ says "a light run names what it left out" true true light "rust (cad), dashboard
 says "a full run says so" true true full "Full set."
 says "a draft says so" true false light "Draft"
 says "documents only says so" false false full "only documents"
+PROOF="web:11 site-e2e:12" says "a proven job names its run" true true full "site-e2e passed on exactly these files in run 12"
 exit "$failed"
