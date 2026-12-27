@@ -1,6 +1,6 @@
 # Now
 
-**Updated: 2026-12-28 02:41 Tehran** by session 5, the supervisor. State of the hour: `.claude/skills/takeover/supervisor brief`.
+**Updated: 2026-12-28 02:47 Tehran** by session 5, the supervisor. State of the hour: `.claude/skills/takeover/supervisor brief`.
 The role and its limits: `docs/operations/SUPERVISOR_MANDATE.md`. The script and the mandate are in `dev` since #1390;
 FD-64 to FD-69 are in `dev` since carrier 1 (#1391).
 
@@ -70,7 +70,7 @@ founder's approval.
 | `export` | one alarm door for a site that is in trouble: written, being tested by 15, nothing installed; final speed measurement on 2 January | `claude/site-alarms` `c38119f67`, `claude/before-after-run` |
 | `13` | the supervisor's communicator (FD-71): takes reports, keeps lanes to outcome and stop time, prepares the bundle list and the table for 3 January | `claude/upbeat-rubin-1wsjvo` |
 | `15` | second session for the site alarm (by 14:00); then its own piece: 41 server test programs instead of 184 with the same tests, 171.6 to 102.3 s after one changed line | `claude/dazzling-faraday-siblc4` |
-| `F` | the kernel question, on Fable, briefed by the founder with ChatGPT: kernel, server and the modules' access to the database together. First what one more language, country and record type costs today (a new module is `modular`'s trial A1); starts on the founder's word | own branch; reads `refactor/page-builder-ties`, doesn't write in it |
+| `F` | the kernel question, on Fable: measures first what one more language, country and record type costs on today's `dev` (a new module is `modular`'s trial A1), then one page with the order of steps (30th, 18:00). No kernel code yet | own clone, nothing pushed; answers questions in its window |
 | steward (cloud) | repository order: labels, documents, forgotten work | #1393 |
 
 Session 8, the Android app and the other cloud sessions are parked: ask session 5 before waking one. Messages between sessions work only
