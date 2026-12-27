@@ -265,12 +265,6 @@ jobs:
       - name: clippy (cad feature)
         if: matrix.set == 'cad'
         run: cargo clippy --workspace --all-targets --locked --features cad -- -D warnings
-      - name: test (cad feature)
-        if: matrix.set == 'cad'
-        run: |
-          cargo test -p karb-server --locked --features cad --test app_mounts --test storage_api
-          cargo test -p karb-module-cad --locked
-
       # Default features plus mcp, the rent module, content and channels (all off by
       # default): the door's tests, the module list, the API contract, the rent
       # module's HTTP test, the export lists, the channels module's proposal and
@@ -290,11 +284,15 @@ jobs:
         if: always()
         run: df -h / | tail -n 1
 
-      # Every record type of every feature needs its reviewed answer for
-      # visitors and agents; a build without its feature does not list it.
-      - name: test (record types of every feature)
+      # One build with every feature, for two things. Every record type of every
+      # feature needs its reviewed answer for visitors and agents (a build without
+      # its feature does not list it), and cad's mount and file storage are tested.
+      # The build above stays without cad: that is what karbaft.ir runs.
+      - name: test (every feature)
         if: matrix.set == 'cad'
-        run: cargo test -p karb-server --locked --all-features --test h0_safety
+        run: |
+          cargo test -p karb-server --locked --all-features --test h0_safety --test app_mounts --test storage_api
+          cargo test -p karb-module-cad --locked
 
       - name: mark these files as passed
         run: echo "${{ matrix.set }} passed in run ${{ github.run_id }}" >passed.txt
