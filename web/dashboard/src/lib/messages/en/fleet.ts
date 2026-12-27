@@ -228,7 +228,7 @@ export const REQUESTS = {
 		provisioning: 'Being built',
 		ready: 'Ready',
 		failed: 'Failed',
-		link_failed: 'Not sent, or not known if it arrived',
+		link_failed: 'Link not confirmed',
 		suspending: 'Suspending',
 		suspended: 'Suspended',
 		resuming: 'Resuming',

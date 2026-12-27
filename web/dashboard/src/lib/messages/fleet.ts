@@ -280,7 +280,7 @@ export const REQUESTS = bilingual({
 		provisioning: 'در حال ساخت',
 		ready: 'آماده',
 		failed: 'ناموفق',
-		link_failed: 'فرستاده نشد یا معلوم نیست رسید',
+		link_failed: 'ارسال نامطمئن',
 		suspending: 'در حال توقف',
 		suspended: 'متوقف',
 		resuming: 'در حال ادامه',

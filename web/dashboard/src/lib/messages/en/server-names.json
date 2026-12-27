@@ -1305,7 +1305,7 @@
 	"پیوند شبکه‌های اجتماعی (هر خط یکی)": "Social network links (one per line)",
 	"پیوند فرستاده شد": "Link sent",
 	"پیوند نرسید": "Link did not arrive",
-	"فرستاده نشد یا معلوم نیست رسید": "Not sent, or not known if it arrived",
+	"ارسال نامطمئن": "Link not confirmed",
 	"پیوند نقشه": "Map link",
 	"پیوند نقشه (نشان، بلد و …)": "Map link (Neshan, Balad and so on)",
 	"پیوند نماد اعتماد": "Trust seal link",
