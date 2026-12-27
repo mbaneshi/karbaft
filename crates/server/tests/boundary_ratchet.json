@@ -8,6 +8,7 @@
   },
   "L2": {
     "crates/modules/appointments/Cargo.toml -> karb-module-crm": 1,
+    "crates/modules/channels/Cargo.toml -> karb-module-crm": 1,
     "crates/modules/fleet/Cargo.toml -> karb-module-crm": 1,
     "crates/modules/journeys/Cargo.toml -> karb-module-licenses": 1,
     "crates/modules/leads/Cargo.toml -> karb-module-crm": 1
@@ -32,6 +33,10 @@
     "crates/modules/appointments/src/staff.rs": 7,
     "crates/modules/appointments/src/tracking.rs": 1,
     "crates/modules/appointments/src/upcoming.rs": 5,
+    "crates/modules/channels/src/guard.rs": 3,
+    "crates/modules/channels/src/reply.rs": 1,
+    "crates/modules/channels/src/send.rs": 5,
+    "crates/modules/channels/src/views.rs": 7,
     "crates/modules/charges/src/ledger.rs": 13,
     "crates/modules/charges/src/lib.rs": 1,
     "crates/modules/charges/src/records.rs": 8,
@@ -42,7 +47,7 @@
     "crates/modules/content/src/lib.rs": 14,
     "crates/modules/content/src/tests.rs": 3,
     "crates/modules/crm/src/assess.rs": 7,
-    "crates/modules/crm/src/direct.rs": 1,
+    "crates/modules/crm/src/direct.rs": 5,
     "crates/modules/crm/src/first_contact.rs": 2,
     "crates/modules/crm/src/guard.rs": 10,
     "crates/modules/crm/src/history.rs": 7,
