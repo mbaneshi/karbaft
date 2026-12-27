@@ -4,7 +4,7 @@
     pull-the-plug TRIAL --new KARB [--old KARB] [-n N] [--work DIR] [--small DIR]
 
 TRIAL is one of: update, message, backup, restore, changeset,
-full-update, full-message, full-backup, payment.
+full-update, full-message, full-backup, payment, leftovers.
 
 Everything is made up and local: a throwaway folder, a stand-in SMS gateway on
 127.0.0.1 in place of the phone, and for `restore` the real deploy/karb-ctl
@@ -403,7 +403,13 @@ def message_try(i):
     s.stop()
     words = [l for l in s.logfile.read_text().splitlines()
              if any(w in l for w in ("WARN", "ERROR"))]
-    return {"i": i, "point": point, "delay": delay, "starts": True,
+    row = db(s.db, "SELECT attempts, last_error, provider_id FROM outbox WHERE channel = 'sms'")
+    events = db(s.db, "SELECT event FROM event_log WHERE event LIKE '%outbox%' OR entity_type LIKE '%outbox%'")
+    status = s.cli("status").stdout
+    return {"last_error": row[0][1] if row else None, "provider_id": row[0][2] if row else None,
+            "outbox_events": [e[0] for e in events],
+            "status_outbox": [l for l in status.splitlines() if l.startswith("outbox")],
+            "i": i, "point": point, "delay": delay, "starts": True,
             "row_after_kill": left[0][0] if left else None,
             "row_at_end": right[0][0] if right else None,
             "attempts": right[0][1] if right else None,
@@ -486,6 +492,78 @@ def trial_backup():
         "partials_after_next_backup_keep_0": sum(n.startswith(".") for n, _ in listing(out)),
         "status_says": status.stdout[-600:]}, ensure_ascii=False))
     summary(["running_when_killed", "partial_left", "finished_file", "finished_is_sound", "live_db"])
+
+
+# ---------------------------------------------------------------- 3c. what a killed backup leaves
+
+def trial_leftovers():
+    """Can what a killed backup leaves be taken for a good one? By name (status, pruning), by hand
+    (restore), and as a half set: the database copy named, its files archive never written."""
+    root = WORK / "host"
+    data = root / "state/karb/alpha"
+    data.mkdir(parents=True)
+    s = big_site(root / "site", A.new, 100, data=data)
+    (data / "storage").mkdir(exist_ok=True)
+    (data / "storage/marker.txt").write_text("a file")
+    env = restore_env(root, s)
+    out = root / "state/karb-backups/alpha"
+
+    def ctl(*a, **more):
+        return subprocess.run(["bash", A.ctl, *a], env=dict(env, **more), capture_output=True,
+                              text=True, errors="replace", timeout=600)
+
+    def backup():
+        time.sleep(1.05)
+        return s.cli("backup", "--dir", str(out))
+
+    t = time.time()
+    backup()
+    took = time.time() - t
+    for f in out.iterdir():
+        f.unlink()
+    for i in range(A.n):
+        time.sleep(1.05)
+        p = subprocess.Popen([A.new, "backup", "--dir", str(out), "--config", str(s.cfg)],
+                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        time.sleep(took * (i + 0.5) / A.n * 1.05)
+        p.kill()
+        p.wait()
+        for f in out.glob("karb-*.db"):
+            f.unlink()
+    kinds = {}
+    for f in sorted(out.glob(".*.partial")):
+        head = f.read_bytes()[:16]
+        kind = "empty" if not head else "header" if head.startswith(b"SQLite format 3") else "no-header"
+        kinds.setdefault(kind, []).append(f)
+    print("INFO partials left: " + json.dumps({k: len(v) for k, v in kinds.items()}))
+    status = s.cli("status", "--backup-dir", str(out)).stdout
+    report({"case": "status, with only partials", "says": [l for l in status.splitlines() if l.startswith("backup")]})
+    for kind, found in kinds.items():
+        # A name of its own: the safety of the trial is that nothing else is in play.
+        named = out / ".karb-20990101T000000Z.db.partial"
+        shutil.copy(found[0], named)
+        r = ctl("restore", "alpha", str(named), "--damaged")
+        report({"case": f"restore of a partial named by hand ({kind})", "exit": r.returncode,
+                "said": r.stderr.strip().splitlines()[-1][-200:]})
+        named.unlink()
+    for f in out.iterdir():
+        f.unlink()
+    backup()
+    (root / "step").unlink(missing_ok=True)
+    # backup-files killed as it starts the archive.
+    r = subprocess.run(["bash", "-c", 'echo $$ >"$PLUG/pid"; exec bash "$PLUG_CTL" backup-files '
+                        '"$KARB_STATE/karb/alpha" "$0"', str(out)],
+                       env=dict(env, PATH=f"{root}/shim:{env['PATH']}", PLUG_PAT="tar .*-cf",
+                                PLUG_AT="1000000", PLUG_WHEN="before"), capture_output=True)
+    newest = sorted(out.glob("karb-*.db"))[-1]
+    state = ctl("status", "--json", "alpha").stdout
+    found = {k: re.search(rf'"{k}":\s*([^,\n}}]+)', state) for k in ("newest_backup", "checked_since", "backup_has_files")}
+    r2 = ctl("restore", "alpha", str(newest), "--damaged")
+    report({"case": "half set: backup-files killed before the archive", "killed_exit": r.returncode,
+            "left": sorted(p.name for p in out.iterdir()),
+            "status": {k: v and v.group(1).strip() for k, v in found.items()},
+            "restore_exit": r2.returncode,
+            "restore_said": [l for l in r2.stderr.splitlines() if "files" in l][-1:]})
 
 
 # ---------------------------------------------------------------- 3b. restore
@@ -923,6 +1001,6 @@ def trial_payment():
              "credited_at_end", "reconcile", "starts", "audit"])
 
 
-{"payment": trial_payment, "update": trial_update, "message": trial_message, "backup": trial_backup,
+{"payment": trial_payment, "leftovers": trial_leftovers, "update": trial_update, "message": trial_message, "backup": trial_backup,
  "restore": trial_restore, "changeset": trial_changeset, "full-update": trial_full_update,
  "full-message": trial_full_message, "full-backup": trial_full_backup}[A.trial]()
