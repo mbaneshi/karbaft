@@ -1,6 +1,6 @@
 # Now
 
-**Updated: 2026-12-27 23:41 Tehran** by session 5, the supervisor. State of the hour: `.claude/skills/takeover/supervisor brief`.
+**Updated: 2026-12-27 23:42 Tehran** by session 5, the supervisor. State of the hour: `.claude/skills/takeover/supervisor brief`.
 The role and its limits: `docs/operations/SUPERVISOR_MANDATE.md`. The script and the mandate are in `dev` since #1390;
 FD-64 to FD-69 are in `dev` since carrier 1 (#1391).
 
@@ -50,7 +50,7 @@ founder's approval.
 | `contract-file` | a site goes from v0.18.35 to `dev` and back with approvals waiting; then the experiment: one module's data outside SQLite (FD-70) | `claude/lane-f-old-rows`, `claude/lane-f-store-port-experiment` |
 | `engine-spec` | full run of the country fixes; then pull the plug at the worst moments | `claude/lane-c-any-country`; wording stays a paper |
 | `CI throughput investigation` | the whole check once in a cloud container, timed | on top of `ci/mac-gate` |
-| `export` | speed and memory, before and after; then the experiment: an application made of data only | started under FD-70 |
+| `export` | speed and memory, before and after; then the experiment: an application made of data only | approved in FD-70; not started: waits for the founder's word in its own window, because its own question there is still open |
 | steward (cloud) | repository order: labels, documents, forgotten work | #1393 |
 
 Session 8, the Android app and the other cloud sessions are parked: ask session 5 before waking one. Messages between sessions work only
