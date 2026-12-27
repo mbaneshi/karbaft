@@ -1,5 +1,5 @@
 //! The boundary between the kernel, the server and the modules can only get
-//! better. Five leaks are counted here; none may grow, and when one shrinks the
+//! better. Seven leaks are counted here; none may grow, and when one shrinks the
 //! same pull request must write the smaller number into `boundary_ratchet.json`.
 //!
 //! Why the rule exists (the sentence a failure prints): a module that is
@@ -7,7 +7,7 @@
 //! be added, switched off or replaced on its own, so every such line makes the
 //! next module harder to build.
 //!
-//! The five counts (all line counts, reproducible with a text search):
+//! The seven counts (all line counts, reproducible with a text search):
 //! - L1  server SQL naming booking, shop or CRM tables (`crates/server/src`):
 //!   after `FROM|INTO|UPDATE|JOIN|TABLE`, or as a quoted name
 //!   (`"appointments_…"`, `"shop_shop_…"`, `"crm_crm_…"`) handed to SQL the server runs itself

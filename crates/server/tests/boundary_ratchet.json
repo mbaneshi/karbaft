@@ -37,6 +37,7 @@
     "crates/modules/charges/src/setup.rs": 2,
     "crates/modules/charges/src/views.rs": 8,
     "crates/modules/content/src/lib.rs": 14,
+    "crates/modules/content/src/plan.rs": 7,
     "crates/modules/content/src/tests.rs": 3,
     "crates/modules/crm/src/assess.rs": 7,
     "crates/modules/crm/src/direct.rs": 1,
@@ -116,13 +117,14 @@
   },
   "L5": {
     "crates/server/src/brief.rs": 2,
-    "crates/server/src/content_plan.rs": 3,
     "crates/server/src/proactive.rs": 2
   },
   "_notes": {
     "crates/server/src/home_links.rs": "L1, kept on purpose: this read stays in the server, from the tables themselves, so a build without the shop still knows which product addresses another build left unpublished. A module function cannot answer it, the module is not linked in that build.",
     "crates/core/src/module_db.rs": "L6, a read: `Read::begin` is the read snapshot of a module's `db.read()`; it never commits, so it is not a write beside the queue.",
-    "crates/modules/fleet/src/usage.rs": "L7, takes the write lock at the start (`begin_with(\"BEGIN IMMEDIATE\")`); the sdk has no queued write on a pool, so it has no turn in the queue (#608). Fine for a few hosts reporting about once a minute."
+    "crates/modules/fleet/src/usage.rs": "L7, takes the write lock at the start (`begin_with(\"BEGIN IMMEDIATE\")`); the sdk has no queued write on a pool, so it has no turn in the queue (#608). Fine for a few hosts reporting about once a minute.",
+    "crates/server/src/proactive.rs": "L5, kept on purpose: `proactive_case` is the proactive agent's own mark of one card per case (rule, subject, hash of the number, day); its table is created in this file and no module and no command owns it. Bookkeeping by design. This file is not freed from the count: the next write of an agent would appear here.",
+    "crates/server/src/brief.rs": "L5, kept on purpose: the owner's daily brief takes back its own old messages from the outbox (a waiting one is deleted, a failed one loses its text). The outbox is the kernel's table; one user is not enough for a core function. Nothing in crates/core."
   },
   "L6": {
     "crates/core/src/module_db.rs": 1

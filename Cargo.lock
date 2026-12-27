@@ -2397,6 +2397,7 @@ dependencies = [
  "karb-engine",
  "karb-fleet-proto",
  "karb-module-appointments",
+ "karb-module-content",
  "karb-module-crm",
  "karb-module-fleet",
  "karb-module-shop",
