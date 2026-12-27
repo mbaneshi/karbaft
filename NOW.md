@@ -1,6 +1,6 @@
 # Now
 
-**Updated: 2026-12-28 00:45 Tehran** by session 5, the supervisor. State of the hour: `.claude/skills/takeover/supervisor brief`.
+**Updated: 2026-12-28 00:46 Tehran** by session 5, the supervisor. State of the hour: `.claude/skills/takeover/supervisor brief`.
 The role and its limits: `docs/operations/SUPERVISOR_MANDATE.md`. The script and the mandate are in `dev` since #1390;
 FD-64 to FD-69 are in `dev` since carrier 1 (#1391).
 
@@ -30,6 +30,7 @@ become easier, faster, safer and cheaper compared with before the refactoring." 
 
 - **Session 13** takes routine reports, questions and results, and passes on what needs session 5. If a message to 13 is refused, leave the report in your last commit with a `Handover:` line `for: 13`; don't look for another way.
   13 can message only 7, 15, `modular` and `CI throughput investigation`. Everyone else: look for `for: YOUR NAME` in the handover list when you start a piece and when you end one; that is where 13 writes to you.
+- **No new database migration in `dev`** until session 5 lifts this: one of them makes v0.18.35 refuse the database and closes the way back. The setup link carries one, so it and what is built on it stay on branches.
 - **Session 13 also decides** reversible, routine questions inside a running assignment, in session 5's place: order of steps, a stop at a missed pass line, who waits for whom. Its rules: `docs/operations/CONTEXT_13.md` on `ops/context-13`; its log: `docs/decisions-13.md` on its branch. If you think it is wrong, say so to session 5.
 - **Straight to session 5:** `dev` or a merge is red; data is lost; a weakness, access or customer matter (never in git); you were told something by two people that doesn't fit; the founder's word is needed.
 - Unchanged: session 5 assigns and names the bundles, session 1 alone merges, an approval is only the founder's own words.
@@ -58,7 +59,7 @@ founder's approval.
 | `provision-fixes` | the whole life of one invented business: ran once, end to end; now fewer steps by hand, and one step back inside the rehearsal | `claude/rehearsal` `7ccb4472`, `claude/one-engine` `683d66ced` |
 | `accounts` | a site's home loses no setting without a decision | on `claude/home-round-trip`; file library parked |
 | `cell-spec` | can a freshly built business do its work: form, booking, order, notice | new; sample sites parked |
-| `contract-file` | the rule for stored shapes is written, with a test (proposed). Next: prove that the older program can read everything if the next release only reads the three new keys and writes none; all 11 packs | `claude/lane-f-stored-shapes` `d5f8aa288`, stays out of `dev` until the founder chooses |
+| `contract-file` | the next release reads the three new block styles and writes none (it reports that the founder chose this in its window); now the proof on all 11 packs, what it costs, and which config lines an older program refuses | `claude/lane-f-read-only-styles`, rule and test on `claude/lane-f-stored-shapes` `d5f8aa288`; not for `dev` yet |
 | `engine-spec` | full run of the country fixes; then pull the plug at the worst moments | `claude/lane-c-any-country`; wording stays a paper |
 | `CI throughput investigation` | the whole check once in a cloud container, timed | on top of `ci/mac-gate` |
 | `export` | speed and memory, before and after; then the experiment: an application made of data only | `claude/before-after-run`; the founder said yes in its window |
