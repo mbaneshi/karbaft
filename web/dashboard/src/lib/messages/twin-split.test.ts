@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { englishNeeded, readFromRegistry, rewriteTwinImports, twinLeaks, twinOf } from '../../../scripts/vite-locale-twins.mjs';
+import { englishGaps, englishNeeded, readFromRegistry, rewriteTwinImports, twinLeaks, twinOf } from '../../../scripts/vite-locale-twins.mjs';
 
 const SRC = '/w/src';
 
@@ -76,5 +76,15 @@ describe('English goes to another language only where that language is incomplet
 
 	it('is shipped everywhere for a language whose coverage is not known', () => {
 		expect(englishNeeded('lib/messages/en/guides.ts', 'es', new Set(['lib/messages/es/guides.ts']), null)).toBe(true);
+	});
+});
+
+describe('English files that are incomplete carry their Persian words', () => {
+	it('names the source files English lacks texts in (from the recorded baseline)', () => {
+		const gaps = englishGaps(decodeURIComponent(new URL('../../../', import.meta.url).pathname)) as Set<string> | null;
+		expect(gaps).not.toBeNull();
+		expect([...gaps!].every((f) => f.endsWith('.ts'))).toBe(true);
+		expect(gaps!.has('lib/messages/sales.ts')).toBe(true);
+		expect(gaps!.has('lib/messages/home.ts')).toBe(false);
 	});
 });

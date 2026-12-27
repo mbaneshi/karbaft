@@ -1,8 +1,9 @@
 /**
- * Where the words of the languages other than Persian live while the app runs (the build
+ * Where the words of the languages live while the app runs (the build
  * rewrites `import … from './en/x'` into `__twin('en', 'lib/messages/en/x.ts')`, see
  * scripts/vite-locale-twins.mjs). A language's chunk is loaded once, before the first
- * screen. Persian is in the code.
+ * screen. Persian is a chunk like the others, except for the few calls that read their module's
+ * helpers: those keep their Persian in the code.
  */
 type Words = Record<string, unknown>;
 type Chunk = () => Promise<{ default: Record<string, Words> }>;
@@ -40,7 +41,8 @@ export function createRegistry(locale: string, chunks: Record<string, Chunk>) {
 		fa(key: string): unknown {
 			if (!have.has('fa')) {
 				if (needed.includes('fa')) throw new Error(`Persian used before it was loaded: ${key}`);
-				return undefined;
+				// A reader of another language gets Persian only where its chunk carries it: the files whose English is incomplete.
+				return table[key];
 			}
 			if (!(key in table)) throw new Error(`missing Persian ${key}`);
 			return table[key];

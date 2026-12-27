@@ -48,7 +48,7 @@ export function twinFiles(srcDir) {
 }
 
 /** The coverage files that say which of a language's message files lack some words (kept true by a test). */
-const BASELINES = { pt: 'src/lib/messages/portuguese-baseline.json' };
+const BASELINES = { pt: 'src/lib/messages/portuguese-baseline.json', en: 'src/lib/messages/english-baseline.json' };
 
 /** The names (`lib/messages/charges`) of the files whose twin in `lang` is not complete. */
 export function incompleteNames(root, lang) {
@@ -56,6 +56,12 @@ export function incompleteNames(root, lang) {
 	if (!f) return null; // no coverage known: every file counts as incomplete
 	const counts = JSON.parse(fs.readFileSync(path.join(root, f), 'utf8'));
 	return new Set(Object.entries(counts).filter(([, n]) => n > 0).map(([k]) => k.replace(/\.ts$/, '')));
+}
+
+/** The source files (`lib/messages/sales.ts`) whose English is incomplete: their Persian words go with the English chunk. null: unknown, so all of them. */
+export function englishGaps(root) {
+	const names = incompleteNames(root, 'en');
+	return names && new Set([...names].map((n) => `${n}.ts`));
 }
 
 /**
@@ -250,7 +256,18 @@ export const loadTwins = reg.load;`;
 				}
 				const lines = files.map((f, i) => `import * as m${i} from ${JSON.stringify(f)};`);
 				const entries = files.map((f, i) => `${JSON.stringify(twinOf(f, srcDir).key)}: m${i}`);
-				return `${lines.join('\n')}\nexport default { ${entries.join(', ')} };`;
+				// A text English lacks falls back to Persian, which only a reader of Persian gets: so the
+				// Persian words of the files whose English is incomplete travel with this chunk too.
+				const gaps = englishGaps(root);
+				let fa = [];
+				if (!gaps || gaps.size) {
+					for (const f of candidates()) await this.load({ id: f });
+					fa = [...persian.entries()]
+						.filter(([f]) => !gaps || gaps.has(path.relative(srcDir, f).split(path.sep).join('/')))
+						.flatMap(([, rows]) => rows)
+						.map(([k, code]) => `${JSON.stringify(k)}: (${code})`);
+				}
+				return `${lines.join('\n')}\nexport default { ${[...entries, ...fa].join(',\n')} };`;
 			}
 			return null;
 		},
