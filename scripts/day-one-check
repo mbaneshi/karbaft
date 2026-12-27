@@ -16,6 +16,9 @@ For each pack: a fresh site with invented business details, then, over HTTP only
   answer   the owner answers that booking (approves or cancels it); does the visitor get a message?
   order    a visitor places an order up to the point of paying; does the owner see it?
   told     does a message about it reach the owner's phone? (a stand-in SMS provider on this machine records it)
+  sign-in  the owner opens the setup link and chooses a password; after forgetting it, can they get back
+           alone, with their phone, or only when whoever runs the server resets it?
+  change   the owner changes a page, the site's name, a post and a staff name; does the visitor see each?
 It is tried twice: as delivered, with nothing entered by the owner, and again after entering only what turned
 out to be missing, one thing at a time, so that the list of what a person must enter is what was really needed.
 Nothing leaves this machine. KARB is a built `karb`; nothing is built here.
@@ -118,9 +121,11 @@ class Site:
             refused = (first.stderr or first.stdout).strip().splitlines()[-1].split(": ")[-1]
             self.cfg.write_text(re.sub(r'(?m)^currency = .*\n', "", self.cfg.read_text()))
             first = self.karb("migrate")
-        for r in (first, self.karb("user", "add", "--username", "owner", "--role", "admin", inp=pw + "\n")):
+        made = self.karb("user", "create-owner", "owner", "--setup-link")
+        for r in (first, made):
             if r.returncode:
                 raise RuntimeError((r.stderr or r.stdout)[-300:])
+        self.password, token = pw, made.stdout.strip()
         pack = json.loads((self.pack_dir / "pack.json").read_text(encoding="utf-8"))
         recipe = {"recipe": 1, "pack": str(self.pack_dir), "business": BUSINESS,
                   "languages": {"base": (pack.get("languages") or {}).get("base", "fa"), "enabled": []}}
@@ -133,14 +138,15 @@ class Site:
             if r.returncode:
                 raise RuntimeError("the pack does not apply: " + (r.stderr or r.stdout)[-300:])
             note = f"not applied with business details ({why}); applied bare"
-        log = open(self.root / "serve.log", "w")
-        self.p = subprocess.Popen([KARB, "serve", "--config", str(self.cfg)], stdout=log, stderr=log)
+        self.serve()
         for _ in range(240):
             if self.p.poll() is not None:
                 break
             try:
                 if self.http("GET", "/healthz")[0] == 200:
-                    s, h, _ = self.http("POST", "/v1/auth/login", js={"username": "owner", "password": pw})
+                    s, h, _ = self.http("POST", "/v1/auth/setup", js={"token": token, "password": pw})
+                    if s in (200, 204):
+                        s, h, _ = self.http("POST", "/v1/auth/login", js={"username": "owner", "password": pw})
                     self.cookie = (h.get_all("set-cookie") or [""])[0].split(";")[0]
                     if s in (200, 204) and self.cookie:
                         money = f"this program cannot make a site in the country's currency ({refused}); tried in rial" if refused else None
@@ -150,6 +156,22 @@ class Site:
                 pass
             time.sleep(0.25)
         raise RuntimeError("the site did not start or the owner could not sign in: " + (self.root / "serve.log").read_text()[-300:])
+
+    def serve(self):
+        log = open(self.root / "serve.log", "a")
+        self.p = subprocess.Popen([KARB, "serve", "--config", str(self.cfg)], stdout=log, stderr=log)
+
+    def restart(self):
+        """Also forgets the code throttles, which are kept in memory: one check must not hold up the next."""
+        self.stop(); self.serve()
+        for _ in range(240):
+            try:
+                if self.http("GET", "/healthz")[0] == 200:
+                    return
+            except OSError:
+                pass
+            time.sleep(0.25)
+        raise RuntimeError("the site did not come back after a restart")
 
     def stop(self):
         if self.p and self.p.poll() is None:
@@ -418,6 +440,137 @@ def add_card(site):
     return None if s == 200 else f"saving the shop settings answered {s}: {b[:200]}"
 
 
+# ---- getting back in, and changing the site ----------------------------------
+
+def code_to(phone, since, wait=10):
+    end = time.time() + wait
+    while time.time() < end:
+        for to, text in SENT[since:]:
+            found = re.search(r"(?<!\d)\d{4,8}(?!\d)", text.translate(FA_DIGITS))
+            if to.endswith(phone[-8:]) and found:
+                return found.group(0)
+        time.sleep(0.5)
+    return None
+
+
+def by_phone(site):
+    """A visitor who has forgotten the password asks for a code on the owner's phone."""
+    mark, ip = len(SENT), site.ip()
+    s, _, b = site.http("POST", "/v1/auth/code", js={"phone": OWNER_PHONE}, ip=ip)
+    if s != 200:
+        return False, f"asking for a code answered {s}"
+    code = code_to(OWNER_PHONE, mark)
+    if not code:
+        return False, "no code was sent to the owner's phone"
+    s, h, b = site.http("POST", "/v1/auth/code/verify", js={"phone": OWNER_PHONE, "code": code}, ip=ip)
+    if s in (200, 204) and h.get_all("set-cookie"):
+        return True, "signed in with a code alone"
+    title = re.search(r'"(?:code|title|detail)"\s*:\s*"([^"]+)"', b)
+    return False, f"the code arrives but is not enough ({s} {title.group(1) if title else b[:80]})"
+
+
+def add_phone(site):
+    """The owner, signed in, puts their phone on the account."""
+    mark = len(SENT)
+    s, _, b = site.http("POST", "/v1/auth/phone", js={"phone": OWNER_PHONE}, owner=True)
+    if s != 200:
+        return f"adding a phone answered {s}: {b[:160]}"
+    code = code_to(OWNER_PHONE, mark)
+    if not code:
+        return "no code arrived to confirm the phone"
+    s, _, b = site.http("POST", "/v1/auth/phone/verify", js={"phone": OWNER_PHONE, "code": code}, owner=True)
+    return None if s in (200, 204) else f"confirming the phone answered {s}: {b[:160]}"
+
+
+def sign_in_checks(site, results):
+    def put(label, ok, why, **more):
+        results[label] = {"state": "works" if ok else "does not work", "why": why, **more}
+    put("owner signs in from the setup link", True, "")
+    ok, why = by_phone(site)
+    if ok:
+        put("owner gets back in alone", True, why)
+    else:
+        site.restart()
+        problem = add_phone(site)
+        site.restart()
+        if problem:
+            put("owner gets back in alone", False, f"{why}; {problem}")
+        else:
+            again, second = by_phone(site)
+            put("owner gets back in alone", again, second if again else f"with a phone on the account: {second}",
+                **({"needs": ["the owner's phone on the account"]} if again else {}))
+    new = "n" + secrets.token_hex(12)
+    r = site.karb("user", "set-password", "--username", "owner", inp=new + "\n")
+    s = site.http("POST", "/v1/auth/login", js={"username": "owner", "password": new}, ip=site.ip())[0] if not r.returncode else None
+    put("owner gets back in when the server's keeper resets it", s in (200, 204), "" if s in (200, 204) else (r.stderr or str(s))[-160:])
+    # the reset ended every session: sign in again for what follows
+    s, h, _ = site.http("POST", "/v1/auth/login", js={"username": "owner", "password": new}, ip=site.ip())
+    site.cookie = (h.get_all("set-cookie") or [""])[0].split(";")[0]
+
+
+def shows(site, path, marker):
+    s, _, b = site.http("GET", path, ip=site.ip())
+    return s == 200 and marker in html.unescape(b)
+
+
+def change_checks(site, on, results):
+    def put(label, ok, why=""):
+        results[label] = {"state": "works" if ok else "does not work", "why": "" if ok else why}
+
+    def save(kind, item, data):
+        s, _, b = site.http("PUT", f"/v1/entities/{kind}/{item['id']}", js={"data": data, "version": item["version"]}, owner=True)
+        return None if s == 200 else f"saving answered {s}: {b[:160]}"
+
+    home = next((i for i in site.items("page") if i["data"].get("slug") == "home" and i["data"].get("published")), None)
+    heading = None
+    if home:
+        def walk(node):
+            nonlocal heading
+            if heading:
+                return
+            if isinstance(node, dict):
+                props = node.get("props")
+                key = next((k for k in ("title", "text") if isinstance(props, dict) and isinstance(props.get(k), str) and props[k].strip()), None)
+                if node.get("type") and key:
+                    heading = (node, key)
+                    return
+                for v in node.values():
+                    walk(v)
+            elif isinstance(node, list):
+                for v in node:
+                    walk(v)
+        walk(home["data"].get("doc"))
+    if not heading:
+        put("changes the home page", False, "the home page has no block with a title or a text to change")
+    else:
+        heading[0]["props"][heading[1]] = "عنوان تازهٔ صاحب کار"
+        why = save("page", home, home["data"])
+        put("changes the home page", not why and shows(site, "/", "عنوان تازهٔ صاحب کار"), why or "saved, but the visitor does not see it")
+
+    s, _, b = site.http("GET", "/v1/settings/site", owner=True)
+    value = (json.loads(b).get("value") or {}) if s == 200 else {}
+    key = next((k for k in ("name", "site_name", "title") if k in value), None)
+    if not key:
+        put("changes the site's name", False, f"the site settings have no name field to change ({s}; {', '.join(value)[:80]})")
+    else:
+        why = site.setting("site", {key: "نام تازهٔ کسب‌وکار"})
+        put("changes the site's name", not why and shows(site, "/", "نام تازهٔ کسب‌وکار"), why or "saved, but the visitor does not see it")
+
+    when = (datetime.datetime.now(datetime.timezone.utc) - datetime.timedelta(days=1)).strftime("%Y-%m-%dT%H:%M:%S.000Z")
+    _, why = site.create("post", {"title": "خبر تازهٔ آزمایشی", "slug": "day-one-news", "published": True, "published_at": when, "body": "متن ساختگی."})
+    put("publishes a post", not why and shows(site, "/blog/day-one-news", "خبر تازهٔ آزمایشی"), why or "saved, but the visitor does not see it")
+
+    if "appointments" in on:
+        staff, blocks = site.items("provider"), site.blocks("booking")
+        if staff and blocks:
+            item = staff[0]
+            why = save("provider", item, {**item["data"], "name": "همکار تازه‌نام"})
+            # names show once a visitor has picked a service
+            path = page_path(blocks[0][0])
+            seen = any(shows(site, f"{path}?s={sv['id']}", "همکار تازه‌نام") for sv in site.items("service")[:6])
+            put("renames a staff member", not why and seen, why or "saved, but no service on the booking page offers the new name")
+
+
 # ---- one pack ----------------------------------------------------------------
 
 def on_modules(site):
@@ -515,6 +668,8 @@ def check_pack(pack_dir, root):
                                                             "needs": ["the owner's mobile for alerts"]}
                 else:
                     out["results"][f"owner told: {label}"] = {"state": "works", "why": "", "as_delivered": "works"}
+        change_checks(site, on, out["results"])
+        sign_in_checks(site, out["results"])
     except (RuntimeError, OSError, ValueError, KeyError) as e:
         out["results"]["the site"] = {"state": "does not work", "why": str(e)[:400]}
     finally:
@@ -658,6 +813,11 @@ print("|---|---|---|---|---|")
 for p, r in report.items():
     print(f"| {p} | {cell(r, ['booking', 'booking answered'])} | {cell(r, ['order, cash on delivery', 'order, card to card'])} | "
           f"{cell(r, ['form'])} | {cell(r, [l for l in r['results'] if l.startswith('owner told')])} |")
+print("\n| pack | signs in from the link | gets back alone | changes page, name, post, staff: seen by visitors |")
+print("|---|---|---|---|")
+for p, r in report.items():
+    print(f"| {p} | {cell(r, ['owner signs in from the setup link'])} | {cell(r, ['owner gets back in alone'])} | "
+          f"{cell(r, ['changes the home page', 'changes the site\'s name', 'publishes a post', 'renames a staff member'])} |")
 bad = [f"{p}: {label}" for p, r in report.items() for label, x in r["results"].items() if x["state"] != "works"]
 print(f"\n== {len(report)} pack(s); {len(bad)} thing(s) do not work" + ("".join(f"\n   {b}" for b in bad)))
 sys.exit(1 if bad else 0)
