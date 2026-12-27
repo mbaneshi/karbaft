@@ -264,6 +264,27 @@ mod flow {
     }
 
     #[tokio::test]
+    async fn a_failed_names_read_is_the_error_page_not_a_blank_field() {
+        let t = setup(Setup::default()).await;
+        let html = day_page(&t).await;
+        let token = tokens(main_of(&html))[0].clone();
+        let (_, to, body) = hold(&t, &token, MOBILE, &[]).await;
+        let done = to.expect(&body);
+        let ticket = done.replace("/done/", "/ticket/");
+        let (s, _, _) = get(&t, &ticket).await;
+        assert_eq!(s, StatusCode::OK);
+        sqlx::query("ALTER TABLE appointments_location RENAME TO gone")
+            .execute(&t.state.pool)
+            .await
+            .unwrap();
+        for url in [&ticket, &done] {
+            let (s, _, html) = get(&t, url).await;
+            assert_eq!(s, StatusCode::INTERNAL_SERVER_ERROR, "{url}: {html}");
+            assert!(!html.contains("ویزیت دندان"), "{url}: {html}");
+        }
+    }
+
+    #[tokio::test]
     async fn taken_slot_shows_taken_page_with_choices_kept() {
         let t = setup(Setup::default()).await;
         let html = day_page(&t).await;
