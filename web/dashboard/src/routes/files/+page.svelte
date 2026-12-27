@@ -32,6 +32,13 @@
 	import { jalali } from '$lib/jalali';
 	import { FILES, PREVIEWABLE, bytes, typeName } from '$lib/messages/files';
 	import { problemMessage } from '$lib/messages';
+	import { PERM_ASSETS_WRITE, ensureAssets, getAsset, searchAssets, type AssetRow, type Filters, type Summary } from '$lib/api/assets';
+	import { ASSETS } from '$lib/messages/assets';
+	import { may } from '$lib/session.svelte';
+	import BulkBar from '$lib/library/BulkBar.svelte';
+	import FileGrid, { type Card } from '$lib/library/FileGrid.svelte';
+	import FilterRail from '$lib/library/FilterRail.svelte';
+	import Inspector from '$lib/library/Inspector.svelte';
 
 	/**
 	 * Files of the site and its users (#90): a grid of thumbnails (images)
@@ -68,6 +75,130 @@
 	let menuFor = $state<string | null>(null);
 	let noThumb = $state<Record<string, boolean>>({});
 
+	// The library: what is said about each file, by its storage id. It stays
+	// off, and the screen is as it was, for someone without the right or on a
+	// site where the module is off.
+	let library = $state(may(PERM_ASSETS_WRITE));
+	let assets = $state<Record<string, AssetRow>>({});
+	let query = $state('');
+	let filters = $state<Filters>({});
+	let found = $state<Summary[] | null>(null);
+	let selected = $state<string[]>([]);
+	let describing = $state<AssetRow | null>(null);
+	let describeOpen = $state(false);
+
+	const searching = $derived(query.trim() !== '' || Object.values(filters).some(Boolean));
+
+	/** A match whose file is not on a loaded page is shown from its description. */
+	const fromMatch = (a: Summary): StoredFile => ({
+		id: a.object_id,
+		subject_id: 'site',
+		kind: 'file',
+		filename: a.filename || a.title,
+		content_type: a.content_type || 'application/octet-stream',
+		size_bytes: null,
+		state: 'ready',
+		created_at: '',
+		expires_at: null
+	});
+	const matches = $derived(Object.fromEntries((found ?? []).map((a) => [a.object_id, a])));
+	const shown = $derived.by(() => {
+		if (searching && found) {
+			const loadedFiles = new Map(items.map((f) => [f.id, f]));
+			return found.map((a) => loadedFiles.get(a.object_id) ?? fromMatch(a));
+		}
+		return items.filter((f) => !assets[f.id]?.data.archived);
+	});
+	const file = (id: string) => shown.find((f) => f.id === id) ?? items.find((f) => f.id === id)!;
+
+	/** What the library says of a file, from its row or from a match. */
+	function said(id: string) {
+		const row = assets[id];
+		if (row) return { ...row.data, consent_status: row.consent_status };
+		return matches[id];
+	}
+
+	function card(f: StoredFile): Card {
+		const a = said(f.id);
+		const marks: Card['marks'] = [];
+		if (f.kind === 'media') marks.push({ text: FILES.media, tone: 'info', hint: FILES.mediaHint });
+		if (f.subject_id !== 'site') marks.push({ text: ofChat(f) ? FILES.chatFile : FILES.userFile });
+		if (a) {
+			if (!a.title && !a.alt) marks.push({ text: ASSETS.needsDescription, tone: 'warning' });
+			else if (!a.alt) marks.push({ text: ASSETS.noAlt, tone: 'warning' });
+			if ((a.licence_kind ?? 'unknown') === 'unknown') marks.push({ text: ASSETS.licenceUnknown });
+			if (a.consent_status === 'pending') marks.push({ text: ASSETS.consentPending, tone: 'warning' });
+			if (a.archived) marks.push({ text: ASSETS.isArchived });
+		}
+		return {
+			id: f.id,
+			name: a?.title || f.filename,
+			type: f.size_bytes === null ? typeName(f.content_type) : `${typeName(f.content_type)} · ${bytes(f.size_bytes)}`,
+			icon: iconOf(f),
+			preview: hasPreview(f) ? previewSrc(f, 320) : undefined,
+			meta: f.created_at ? [day.format(new Date(f.created_at))] : [],
+			marks,
+			note: f.expires_at ? `${FILES.expires}: ${jalali(f.expires_at)}` : undefined,
+			pickable: !!a
+		};
+	}
+	const cards = $derived(shown.map(card));
+
+	async function describeRows(files: StoredFile[]) {
+		if (!library) return;
+		try {
+			const rows = await ensureAssets(files.map((f) => ({ object_id: f.id, filename: f.filename, content_type: f.content_type })));
+			for (const r of rows) assets[r.object_id] = r;
+		} catch {
+			library = false;
+		}
+	}
+
+	let latest = 0;
+	async function search() {
+		const mine = ++latest;
+		if (!searching) {
+			found = null;
+			return;
+		}
+		try {
+			const rows = await searchAssets(query, filters);
+			if (mine !== latest) return;
+			found = rows;
+		} catch {
+			if (mine === latest) error = ASSETS.failed;
+		}
+	}
+	$effect(() => {
+		void query;
+		void filters;
+		// A pause in typing before asking.
+		const t = setTimeout(search, 250);
+		return () => clearTimeout(t);
+	});
+
+	async function changed() {
+		await describeRows(items);
+		await search();
+	}
+
+	const others = $derived(
+		[...new Set([...Object.keys(assets), ...Object.keys(matches)])]
+			.filter((id) => id !== describing?.object_id)
+			.map((id) => ({ id, label: said(id)?.title || said(id)?.filename || id }))
+	);
+
+	async function describe(id: string) {
+		menuFor = null;
+		viewOpen = false;
+		try {
+			describing = await getAsset(id);
+			describeOpen = true;
+		} catch {
+			error = ASSETS.failed;
+		}
+	}
+
 	const hourOptions = Object.entries(FILES.hours).map(([value, label]) => ({ value, label }));
 	const day = new Intl.DateTimeFormat('fa-IR-u-ca-persian', { dateStyle: 'medium' });
 
@@ -89,8 +220,8 @@
 		deleting = f;
 		deleteOpen = true;
 	}
-	function toggleMenu(f: StoredFile) {
-		menuFor = menuFor === f.id ? null : f.id;
+	function toggleMenu(id: string) {
+		menuFor = menuFor === id ? null : id;
 	}
 	function onwindowclick(e: MouseEvent) {
 		if (menuFor && !(e.target as HTMLElement).closest('.menu-wrap')) menuFor = null;
@@ -117,6 +248,7 @@
 			next = list.next;
 			q = quota;
 			loaded = true;
+			await describeRows(list.items);
 		} catch (e) {
 			loadError = message(e);
 		}
@@ -211,6 +343,9 @@
 		try {
 			await deleteFile(deleting.id);
 			deleteOpen = false;
+			const gone = deleting.id;
+			found = found?.filter((a) => a.object_id !== gone) ?? null;
+			selected = selected.filter((id) => id !== gone);
 			toasts.show(FILES.deleted, 'success');
 			await load();
 		} catch (e) {
@@ -247,54 +382,42 @@
 			<span data-testid="quota">{FILES.quota(bytes(q.used_bytes + q.reserved_bytes), bytes(q.max_bytes))}</span>
 		</div>
 	{/if}
+	{#if library && items.length > 0}
+		<FilterRail bind:query bind:filters />
+		{#if selected.length}
+			<BulkBar ids={selected} ondone={changed} onclear={() => (selected = [])} />
+		{/if}
+	{/if}
 	{#if items.length === 0}
 		<div data-testid="empty"><EmptyState title={FILES.empty} text={FILES.emptyText} icon="folder" /></div>
+	{:else if searching && found && found.length === 0}
+		<p data-testid="no-match">{ASSETS.noMatch}</p>
 	{:else}
-		<ul class="files">
-			{#each items as f (f.id)}
-				<li class="tile" aria-labelledby="file-{f.id}" data-file={f.id}>
-					<button type="button" class="thumb" aria-label={FILES.previewOf(f.filename)} onclick={() => openView(f)}>
-						{#if hasPreview(f)}
-							<img src={previewSrc(f, 320)} alt="" loading="lazy" decoding="async" onerror={() => (noThumb[f.id] = true)} />
-						{:else}
-							<span class="type-icon"><Icon name={iconOf(f)} size={36} /></span>
-						{/if}
-					</button>
-					<div class="info">
-						<span class="name" id="file-{f.id}" title={f.filename} dir="auto">{f.filename}</span>
-						<span class="meta">{typeName(f.content_type)} · {bytes(f.size_bytes ?? 0)}</span>
-						<span class="meta">{day.format(new Date(f.created_at))}</span>
-						{#if f.kind === 'media' || f.subject_id !== 'site' || f.expires_at}
-							<span class="tags">
-								{#if f.kind === 'media'}<span title={FILES.mediaHint}><Badge tone="info">{FILES.media}</Badge></span>{/if}
-								{#if f.subject_id !== 'site'}<Badge>{ofChat(f) ? FILES.chatFile : FILES.userFile}</Badge>{/if}
-								{#if f.expires_at}<span class="expiry">{FILES.expires}: {jalali(f.expires_at)}</span>{/if}
-							</span>
-						{/if}
-					</div>
-					<div class="menu-wrap">
-						<button
-							type="button"
-							class="kit-icon-btn more"
-							id="more-{f.id}"
-							aria-label={FILES.actions(f.filename)}
-							aria-expanded={menuFor === f.id}
-							aria-controls="menu-{f.id}"
-							onclick={() => toggleMenu(f)}><span aria-hidden="true">⋯</span></button
-						>
-						{#if menuFor === f.id}
-							<ul class="menu" id="menu-{f.id}">
-								<li><button type="button" onclick={() => openView(f)}>{FILES.preview}</button></li>
-								<li><button type="button" disabled={busy === f.id} onclick={() => download(f)}>{FILES.download}</button></li>
-								<li><button type="button" onclick={() => openShare(f)}>{FILES.share}</button></li>
-								<li><button type="button" class="danger" onclick={() => askDelete(f)}>{FILES.delete}</button></li>
-							</ul>
-						{/if}
-					</div>
-				</li>
-			{/each}
-		</ul>
-		{#if next}<Button onclick={() => load(true)}>{FILES.more}</Button>{/if}
+		<FileGrid {cards} bind:selected onopen={(id) => openView(file(id))} onbroken={(id) => (noThumb[id] = true)}>
+			{#snippet actions(c)}
+				<div class="menu-wrap">
+					<button
+						type="button"
+						class="kit-icon-btn more"
+						id="more-{c.id}"
+						aria-label={FILES.actions(c.name)}
+						aria-expanded={menuFor === c.id}
+						aria-controls="menu-{c.id}"
+						onclick={() => toggleMenu(c.id)}><span aria-hidden="true">⋯</span></button
+					>
+					{#if menuFor === c.id}
+						<ul class="menu" id="menu-{c.id}">
+							<li><button type="button" onclick={() => openView(file(c.id))}>{FILES.preview}</button></li>
+							{#if assets[c.id] || matches[c.id]}<li><button type="button" onclick={() => describe(c.id)}>{ASSETS.describe}</button></li>{/if}
+							<li><button type="button" disabled={busy === c.id} onclick={() => download(file(c.id))}>{FILES.download}</button></li>
+							<li><button type="button" onclick={() => openShare(file(c.id))}>{FILES.share}</button></li>
+							<li><button type="button" class="danger" onclick={() => askDelete(file(c.id))}>{FILES.delete}</button></li>
+						</ul>
+					{/if}
+				</div>
+			{/snippet}
+		</FileGrid>
+		{#if next && !searching}<Button onclick={() => load(true)}>{FILES.more}</Button>{/if}
 	{/if}
 {/if}
 
@@ -320,6 +443,7 @@
 		{#if viewing}
 			{@const v = viewing}
 			<Button variant="danger" onclick={() => askDelete(v)}>{FILES.delete}</Button>
+			{#if said(v.id)}<Button onclick={() => describe(v.id)}>{ASSETS.describe}</Button>{/if}
 			<Button onclick={() => openShare(v)}>{FILES.share}</Button>
 			<Button variant="primary" loading={busy === v.id} onclick={() => download(v)}>{FILES.download}</Button>
 		{/if}
@@ -368,6 +492,8 @@
 	{/snippet}
 </Dialog>
 
+<Inspector bind:open={describeOpen} row={describing} name={describing?.data.title || describing?.data.filename || ''} {others} onsaved={changed} />
+
 <style>
 	.quota {
 		display: flex;
@@ -380,84 +506,6 @@
 	}
 	meter {
 		inline-size: min(100%, 16rem);
-	}
-	.files {
-		list-style: none;
-		margin: 0 0 var(--space-gap-stack);
-		padding: 0;
-		display: grid;
-		grid-template-columns: repeat(auto-fill, minmax(min(100%, 12rem), 1fr));
-		gap: var(--space-gap-stack);
-	}
-	.tile {
-		position: relative;
-		display: flex;
-		flex-direction: column;
-		min-inline-size: 0;
-		background: var(--color-surface-raised);
-		border: 1px solid var(--color-border-default);
-		border-radius: var(--radius-card);
-		transition: border-color var(--motion-fast);
-	}
-	.tile:hover {
-		border-color: var(--color-border-strong);
-	}
-	.thumb {
-		display: grid;
-		place-items: center;
-		aspect-ratio: 4 / 3;
-		inline-size: 100%;
-		padding: 0;
-		border: 0;
-		border-start-start-radius: var(--radius-card);
-		border-start-end-radius: var(--radius-card);
-		border-block-end: 1px solid var(--color-border-default);
-		background: var(--color-surface-sunken);
-		overflow: hidden;
-		cursor: zoom-in;
-	}
-	.thumb:focus-visible {
-		outline: var(--size-focus-ring) solid var(--color-focus-ring);
-		outline-offset: -3px;
-	}
-	.thumb img {
-		inline-size: 100%;
-		block-size: 100%;
-		object-fit: cover;
-	}
-	.type-icon {
-		color: var(--color-text-muted);
-	}
-	.info {
-		display: flex;
-		flex-direction: column;
-		gap: 0.125rem;
-		padding: 0.5rem 0.75rem 0.625rem;
-		min-inline-size: 0;
-		font-size: var(--font-size-sm);
-	}
-	.name {
-		font-weight: 600;
-		/* The dashboard is RTL; a Latin name keeps its own direction (truncated at its end) but sits on the right. */
-		text-align: right;
-		overflow: hidden;
-		text-overflow: ellipsis;
-		white-space: nowrap;
-	}
-	.meta,
-	.expiry {
-		white-space: nowrap;
-		overflow: hidden;
-		text-overflow: ellipsis;
-		color: var(--color-text-muted);
-		font-size: var(--font-size-sm);
-	}
-	.tags {
-		display: flex;
-		flex-wrap: wrap;
-		align-items: center;
-		gap: 0.25rem;
-		margin-block-start: 0.25rem;
 	}
 	/* The menu button sits on the thumbnail's top corner, so the text below gets the full width. */
 	.menu-wrap {
@@ -577,15 +625,5 @@
 	h3 {
 		margin: 0;
 		font-size: var(--font-size-sm);
-	}
-	/* Two thumbnails per row on a phone; the details then wrap instead of being cut. */
-	@media (max-width: 40rem) {
-		.files {
-			grid-template-columns: repeat(2, minmax(0, 1fr));
-			gap: var(--space-gap-inline);
-		}
-		.meta {
-			white-space: normal;
-		}
 	}
 </style>
