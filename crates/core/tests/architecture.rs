@@ -500,9 +500,6 @@ fn lines_in_a_circle() -> (usize, usize) {
     use regex::Regex;
     use std::collections::{BTreeMap, BTreeSet};
     let root = repo_root().join("crates/core/src");
-    let test_tail = Regex::new(r"\n#\[cfg\(test\)\]\s*\n(?:pub )?mod \w+ \{").unwrap();
-    let comment = Regex::new(r"//[^\n]*").unwrap();
-    let string = Regex::new(r#""(?:\\[\s\S]|[^"\\])*""#).unwrap();
     let mut lines: BTreeMap<String, usize> = BTreeMap::new();
     let mut files: Vec<(Vec<String>, String)> = Vec::new();
     for file in core_sources() {
@@ -536,13 +533,7 @@ fn lines_in_a_circle() -> (usize, usize) {
     };
     for (parts, text) in &files {
         let area = parts[0].trim_end_matches(".rs").to_owned();
-        let t = test_tail.split(text).next().unwrap().to_owned();
-        let t = comment.replace_all(&t, "").into_owned();
-        let t = string
-            .replace_all(&t, |m: &regex::Captures| {
-                format!("\"{}\"", "\n".repeat(m[0].matches('\n').count()))
-            })
-            .into_owned();
+        let t = code_only(text);
         if area == "lib" {
             lib = t;
             continue;
@@ -653,5 +644,221 @@ fn the_kernel_circle_may_only_shrink() {
         now >= LINES_IN_A_CIRCLE,
         "{now} of {total} kernel lines lie in a circle, {LINES_IN_A_CIRCLE} listed: lower \
          LINES_IN_A_CIRCLE"
+    );
+}
+
+/// `src` as code only: comments are gone, the inside of a string, a raw string
+/// and a character is blanked (newlines kept, so line numbers stay), and every
+/// item under `#[cfg(test)]` is removed, wherever it stands. A real lexer, not
+/// regexes: a string that continues over a line end, a `//` inside a string, the
+/// character `'"'` and `r#"..."#` each misled the first version.
+fn code_only(src: &str) -> String {
+    let b: Vec<char> = src.chars().collect();
+    fn at(b: &[char], i: usize, k: usize) -> Option<char> {
+        b.get(i + k).copied()
+    }
+    let ident = |c: char| c.is_alphanumeric() || c == '_';
+    let (mut out, mut i) = (String::with_capacity(src.len()), 0);
+    while i < b.len() {
+        let c = b[i];
+        if c == '/' && at(&b, i, 1) == Some('/') {
+            while i < b.len() && b[i] != '\n' {
+                i += 1;
+            }
+        } else if c == '/' && at(&b, i, 1) == Some('*') {
+            let mut depth = 1;
+            i += 2;
+            while i < b.len() && depth > 0 {
+                if b[i] == '/' && b.get(i + 1) == Some(&'*') {
+                    depth += 1;
+                    i += 2;
+                } else if b[i] == '*' && b.get(i + 1) == Some(&'/') {
+                    depth -= 1;
+                    i += 2;
+                } else {
+                    if b[i] == '\n' {
+                        out.push('\n');
+                    }
+                    i += 1;
+                }
+            }
+        } else if c == 'r'
+            && (i == 0 || !ident(b[i - 1]) || b[i - 1] == 'b')
+            && matches!(at(&b, i, 1), Some('"' | '#'))
+        {
+            let mut h = 0;
+            while at(&b, i, 1 + h) == Some('#') {
+                h += 1;
+            }
+            if at(&b, i, 1 + h) != Some('"') {
+                out.push(c);
+                i += 1;
+                continue;
+            }
+            i += 2 + h;
+            while i < b.len() && !(b[i] == '"' && (1..=h).all(|k| b.get(i + k) == Some(&'#'))) {
+                if b[i] == '\n' {
+                    out.push('\n');
+                }
+                i += 1;
+            }
+            i += 1 + h;
+            out.push_str("\"\"");
+        } else if c == '"' {
+            i += 1;
+            while i < b.len() && b[i] != '"' {
+                if b[i] == '\\' {
+                    i += 1;
+                }
+                if b.get(i) == Some(&'\n') {
+                    out.push('\n');
+                }
+                i += 1;
+            }
+            i += 1;
+            out.push_str("\"\"");
+        } else if c == '\'' {
+            // A character (`'x'`, `'\n'`, `'"'`) or a lifetime (`'a`).
+            let end = if at(&b, i, 1) == Some('\\') {
+                (i + 3..b.len().min(i + 12)).find(|&k| b[k] == '\'')
+            } else if at(&b, i, 2) == Some('\'') {
+                Some(i + 2)
+            } else {
+                None
+            };
+            match end {
+                Some(e) => {
+                    out.push_str("''");
+                    i = e + 1;
+                }
+                None => {
+                    out.push(c);
+                    i += 1;
+                }
+            }
+        } else {
+            out.push(c);
+            i += 1;
+        }
+    }
+    drop_test_items(&out)
+}
+
+/// Removes each `#[cfg(test)]` item (and the attributes after it) from `code`,
+/// keeping newlines.
+fn drop_test_items(code: &str) -> String {
+    let b: Vec<char> = code.chars().collect();
+    let mark: Vec<char> = "#[cfg(test)]".chars().collect();
+    let (mut out, mut i) = (String::new(), 0);
+    while i < b.len() {
+        if b[i..].starts_with(&mark) {
+            let start = i;
+            i += mark.len();
+            loop {
+                while i < b.len() && b[i].is_whitespace() {
+                    i += 1;
+                }
+                if b[i..].starts_with(&['#', '[']) {
+                    let mut d = 0;
+                    while i < b.len() {
+                        d += i32::from(b[i] == '[') - i32::from(b[i] == ']');
+                        i += 1;
+                        if d == 0 {
+                            break;
+                        }
+                    }
+                } else {
+                    break;
+                }
+            }
+            let mut depth = 0;
+            while i < b.len() {
+                match b[i] {
+                    '(' | '[' => depth += 1,
+                    ')' | ']' => depth -= 1,
+                    ';' if depth == 0 => {
+                        i += 1;
+                        break;
+                    }
+                    '{' if depth == 0 => {
+                        let mut d = 0;
+                        while i < b.len() {
+                            d += i32::from(b[i] == '{') - i32::from(b[i] == '}');
+                            i += 1;
+                            if d == 0 {
+                                break;
+                            }
+                        }
+                        break;
+                    }
+                    _ => {}
+                }
+                i += 1;
+            }
+            out.extend(b[start..i].iter().filter(|c| **c == '\n'));
+        } else {
+            out.push(b[i]);
+            i += 1;
+        }
+    }
+    out
+}
+
+#[test]
+fn the_reader_keeps_a_reference_after_every_kind_of_string() {
+    let src = r##"
+fn f() {
+    let a = "one \
+             continued";
+    crate::after_continued::x();
+    let b = "http://example.org/a";
+    crate::after_slashes::x();
+    let c = '"';
+    crate::after_quote_char::x();
+    let d = r#"raw "quoted" // not a comment"#;
+    crate::after_raw::x();
+    /* a /* nested */ comment crate::in_comment::x(); */
+    crate::after_block::x();
+    let e: &'static str = "lifetime";
+    crate::after_lifetime::x();
+}
+#[cfg(test)]
+fn only_in_tests() { crate::in_test_fn::x(); }
+crate::after_test_fn::x();
+// crate::in_line_comment::x();
+let s = "crate::in_string::x()";
+#[cfg(test)]
+mod tests { fn t() { crate::in_test_mod::x(); } }
+crate::last::x();
+"##;
+    let code = code_only(src);
+    for kept in [
+        "after_continued",
+        "after_slashes",
+        "after_quote_char",
+        "after_raw",
+        "after_block",
+        "after_lifetime",
+        "after_test_fn",
+        "last",
+    ] {
+        assert!(
+            code.contains(&format!("crate::{kept}::x")),
+            "{kept} lost:\n{code}"
+        );
+    }
+    for gone in [
+        "in_comment",
+        "in_test_fn",
+        "in_line_comment",
+        "in_string",
+        "in_test_mod",
+    ] {
+        assert!(!code.contains(gone), "{gone} still there:\n{code}");
+    }
+    assert_eq!(
+        code.matches('\n').count(),
+        src.matches('\n').count(),
+        "lines kept"
     );
 }
