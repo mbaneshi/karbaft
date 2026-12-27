@@ -14,10 +14,13 @@ use karb_core::site::Post;
 fn posts<'a>(r: &'a mut Read, q: &'a SourceQuery) -> PageFuture<'a> {
     Box::pin(async move {
         let posts: Vec<Post> = match q.lang {
-            None => crate::public::published_posts_on(r.conn())
+            // Only the posts the block shows are read.
+            None => crate::public::newest_published_on(r.conn(), q.limit as usize)
                 .await
                 .map_err(PageError::Failed)?,
-            Some(lang) => crate::language::translated_posts_on(r.conn(), lang).await,
+            Some(lang) => {
+                crate::language::translated_newest_on(r.conn(), lang, q.limit as usize).await
+            }
         };
         // The base address has no language of its own: a Portuguese site's
         // days are Portuguese there.

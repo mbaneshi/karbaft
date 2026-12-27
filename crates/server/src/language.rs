@@ -221,54 +221,140 @@ async fn post_row(conn: &mut SqliteConnection, slug: &str) -> Option<(String, Va
 
 /// The published posts of `lang`, newest first: those written in it, as
 /// written, and the base-language posts that have a published translation,
-/// with the translated title and body.
-pub async fn translated_posts(state: &AppState, lang: Lang) -> Vec<Post> {
+/// with the translated title and body. With `slug`, only the posts with that
+/// slug (a translation keeps the slug), so one post's page reads one post.
+pub async fn translated_posts_of(state: &AppState, lang: Lang, slug: Option<&str>) -> Vec<Post> {
     let Ok(mut conn) = state.pool.acquire().await else {
         return vec![];
     };
-    translated_posts_on(&mut conn, lang).await
+    translated_posts_where(&mut conn, lang, slug).await
 }
 
-/// [`translated_posts`] on a given connection (the public source
-/// `site.posts` reads it on the read-only snapshot).
+/// Every post of `lang` on a given connection: the reading the posts block
+/// used before it read only what it shows, kept as the yardstick of its tests.
+#[cfg(test)]
 pub(crate) async fn translated_posts_on(conn: &mut SqliteConnection, lang: Lang) -> Vec<Post> {
-    let rows: Vec<(String, String, Option<String>)> = sqlx::query_as(
-        "SELECT p.id, p.data, r.lang FROM site_post p
-         LEFT JOIN record_language r ON r.target_id = p.id",
-    )
-    .fetch_all(&mut *conn)
-    .await
+    translated_posts_where(conn, lang, None).await
+}
+
+pub(crate) async fn translated_posts_where(
+    conn: &mut SqliteConnection,
+    lang: Lang,
+    slug: Option<&str>,
+) -> Vec<Post> {
+    let rows: Vec<(String, String, Option<String>)> = match slug {
+        None => {
+            sqlx::query_as(
+                "SELECT p.id, p.data, r.lang FROM site_post p
+                 LEFT JOIN record_language r ON r.target_id = p.id",
+            )
+            .fetch_all(&mut *conn)
+            .await
+        }
+        Some(slug) => {
+            sqlx::query_as(
+                "SELECT p.id, p.data, r.lang FROM site_post p
+                 LEFT JOIN record_language r ON r.target_id = p.id
+                 WHERE json_extract(p.data, '$.slug') = ?",
+            )
+            .bind(slug)
+            .fetch_all(&mut *conn)
+            .await
+        }
+    }
     .unwrap_or_default();
     let prefix = format!("/{}", lang.as_str());
     let mut out = vec![];
     for (id, data, own) in rows {
-        let Ok(mut v) = serde_json::from_str::<Value>(&data) else {
-            continue;
-        };
-        if v["published"] != true {
-            continue;
-        }
-        match own.as_deref() {
-            // Written in this language: shown as written.
-            Some(code) if code == lang.as_str() => {}
-            // Written in another second language: not this language's.
-            Some(_) => continue,
-            None => {
-                let Some(tr) = published(conn, "post", &id, lang).await else {
-                    continue;
-                };
-                let m = merge(&post_fields(&v), &tr);
-                apply_post(&mut v, &m);
-            }
-        }
-        if let Some(b) = v["body"].as_str() {
-            v["body"] = localize_markdown(&prefix, b).into();
-        }
-        if let Ok(p) = serde_json::from_value::<Post>(v) {
+        if let Some(p) = translated_row(conn, lang, &prefix, &id, &data, own.as_deref()).await {
             out.push(p);
         }
     }
     crate::public::sort_newest(&mut out);
+    out
+}
+
+/// One stored post as `lang` shows it: written in it, as written; a base
+/// post with a published translation, translated; `None` otherwise.
+async fn translated_row(
+    conn: &mut SqliteConnection,
+    lang: Lang,
+    prefix: &str,
+    id: &str,
+    data: &str,
+    own: Option<&str>,
+) -> Option<Post> {
+    let mut v = serde_json::from_str::<Value>(data).ok()?;
+    if v["published"] != true {
+        return None;
+    }
+    match own {
+        // Written in this language: shown as written.
+        Some(code) if code == lang.as_str() => {}
+        // Written in another second language: not this language's.
+        Some(_) => return None,
+        None => {
+            let tr = published(conn, "post", id, lang).await?;
+            let m = merge(&post_fields(&v), &tr);
+            apply_post(&mut v, &m);
+        }
+    }
+    if let Some(b) = v["body"].as_str() {
+        v["body"] = localize_markdown(prefix, b).into();
+    }
+    serde_json::from_value::<Post>(v).ok()
+}
+
+/// At most `limit` posts of [`translated_posts_on`], newest first, read in
+/// the list's order until there are enough (a translation keeps the date
+/// and the slug, so the order is known before translating).
+pub(crate) async fn translated_newest_on(
+    conn: &mut SqliteConnection,
+    lang: Lang,
+    limit: usize,
+) -> Vec<Post> {
+    const PAGE: i64 = 64;
+    let prefix = format!("/{}", lang.as_str());
+    let mut out = Vec::with_capacity(limit.min(16));
+    let mut offset: i64 = 0;
+    while out.len() < limit {
+        let rows: Vec<(String, String, Option<String>)> = sqlx::query_as(concat!(
+            "SELECT id, data, lang FROM (
+                 SELECT p.rowid AS n, p.id, p.data, r.lang,
+                        json_extract(p.data, '$.published_at') AS at,
+                        json_extract(p.data, '$.slug') AS slug
+                 FROM site_post p LEFT JOIN record_language r ON r.target_id = p.id
+                 WHERE json_extract(p.data, '$.published') = 1
+                   AND (r.lang = ?1
+                     OR (r.lang IS NULL AND EXISTS (
+                           SELECT 1 FROM translation t
+                           WHERE t.target_type = 'post' AND t.target_id = p.id
+                             AND t.lang = ?1 AND t.published = 1)))
+             )
+             ORDER BY ",
+            crate::public::newest_first!(),
+            ", n LIMIT ?2 OFFSET ?3"
+        ))
+        .bind(lang.as_str())
+        .bind(PAGE)
+        .bind(offset)
+        .fetch_all(&mut *conn)
+        .await
+        .unwrap_or_default();
+        let read = rows.len() as i64;
+        offset += read;
+        for (id, data, own) in rows {
+            if out.len() == limit {
+                break;
+            }
+            if let Some(p) = translated_row(conn, lang, &prefix, &id, &data, own.as_deref()).await {
+                out.push(p);
+            }
+        }
+        if read < PAGE {
+            break;
+        }
+    }
     out
 }
 
