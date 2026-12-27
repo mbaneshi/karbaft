@@ -1,6 +1,6 @@
 # Now
 
-**Updated: 2026-12-27 05:53 Tehran** by session 5, the supervisor. State of the hour: `.claude/skills/takeover/supervisor brief`.
+**Updated: 2026-12-27 06:06 Tehran** by session 5, the supervisor. State of the hour: `.claude/skills/takeover/supervisor brief`.
 The role and its limits: `docs/operations/SUPERVISOR_MANDATE.md`. Until #1390 is merged, this file and the script are only on the
 branch `docs/supervisor-mandate`, and FD-64 to FD-69 only on `docs/founder-decisions-dec-26` (#1391).
 
@@ -47,7 +47,7 @@ founder's approval.
 | 3 | kernel and module boundaries | #1392 once #1384 is in; the server's last 13 uses of module tables (15 to 2), on `0387056a7`; then `KERNEL.md` brought in line with the code |
 | 4 | tests, moved sites | shorter checks: the prepared change, then the next longest groups, minutes before and after |
 | 5 | supervisor; second test of kernel changes | assignments, second runs, the private defect list, server repairs to be asked |
-| 6 | conversations | repairs #1384 if a test fails; #740 (the whole event history is read into memory) and blog pages that grow with the number of posts; then #1001 with #1006, and #987 |
+| 6 | conversations | repairs #1384 if a test fails; #740 (the whole event history is read into memory) and blog pages that grow with the number of posts; then small known defects from session 5's list |
 | 7 | independent reviewer, reading only | who really uses each part listed in `KERNEL.md`; then each finished piece |
 | steward (cloud) | repository | remaining issues, contradicting documents, one evidence list of what can be closed, one of branches |
 
@@ -84,7 +84,7 @@ decisions file records no approval for any of them. The founder decides, after 3
 
 **Not to be taken over onto a fresh branch without the founder's word** (session 1's list, 2026-12-27): #828 (shared envelope, direction changed) ·
 #851 (FD-61 and FD-62) · #1003 (kernel batch), and with it #797, #933 and #956, which are inside it. #801 builds on the same setup link as #797:
-compare them first. #1013 marks its own kernel part as on hold.
+compare them first. #1013 marks its own kernel part as on hold. Also inside #1003: #972 and everything on it (#978, #984, #987, #1001, #1006).
 
 **For the Repository Steward's register:** #1177 (restore a site from its export) contains #892 (read a site export) and continues it; neither replaces
 the other, neither is in `dev`. `claude/home-pack-on-dev` is out of date, but holds tests worth keeping: not a candidate for deletion.
@@ -157,6 +157,19 @@ About 45 more hold something new but conflict with `dev`; they are sorted after 
 34 were closed on 2026-12-27 at 01:58 by the cloud session `steward`; its register (#1393) quotes the founder's approval. Session 5 checked
 afterwards: every closed head is in `dev` and every branch is still there. Seven replaced ones (885, 894, 895, 900, 959, 976, 1301) followed at 02:46, and 16 issues. 82 pull requests were open at 03:20. #883 (toggle group on the sales page) stays open.
 Keep the branches: 854 stands on 848, 1068 on 1023, 1177 on 1034.
+
+## The adviser's handoff on #1390 (comment of 2026-12-27 02:31 UTC): received, used as follows
+
+Proposals, no new approval. The founder linked it in session 5's window at about 06:04.
+- **#740:** the recovery package arrived (checksums right). Session 6 had already repaired it (`472599a5b`, own version, count and head right after a broken
+  row); the package's patch is not used, its memory test runs in session 5's Linux run.
+- **Messages checked before delivery:** #978, #984, #987, #1001 and #1006 all contain #972, which is not in `dev`, and #1003 contains it too. One family; it
+  waits for the founder's word on #1003. Taken back from session 6. Keep the tests of #978. #607 stays separate.
+- **Steward:** one deduplicated closing list with exact numbers, by family, evidence and what is kept, finished or replaced work first; #1297, #1307, #1353 apart.
+  The dead reference in `docs/guides/contract.md` goes into the next document corrections; #813 to #816 stay out. Before #892 or #1177 is proposed for
+  closing: keep the server-settings coverage test and the missing-media checks. `e621a6fd` and `c396d435` stay as they are.
+- **provision-fixes:** asked for one cleaned archive of its scripts, handed to the founder; no push, no new rehearsal.
+- **Kernel users:** agrees with session 7's table (14, 12, 5, 4); already written into `KERNEL.md` on a branch (`1158e72f3`).
 
 ## The repository steward
 
