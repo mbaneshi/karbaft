@@ -9,6 +9,15 @@
 //! fields are hashed turns this red, and so would break every stored chain:
 //! the values here must never be edited to make the test pass.
 //!
+//! The old program (v0.18.35, `scripts/old-rows` on branch
+//! `claude/lane-f-old-rows`) accepted an earlier version of these three rows
+//! with its own `audit verify` and the same head recipe, and its own rows
+//! agree with these in form: the actor is a user id or `agent:<id>` and is
+//! never empty (so is `actor_kind`), `cause` is empty, `proposal:<id>` or
+//! `api:<key id>`, times end `.mmmZ`. The values now here were made with the
+//! same recipe after the actor and cause forms changed; they were not run
+//! through the old program again.
+//!
 //! `crates/core/src/eventlog.rs` pins one more row, with `cause` and `changed`
 //! left out (`golden_hash_is_stable`).
 
@@ -40,7 +49,7 @@ const ROWS: [Golden; 3] = [
         1,
         "01900000-0000-7000-8000-0000000000a1",
         "2026-02-03T04:05:06.007Z",
-        Some("user-golden"),
+        Some("01900000-0000-7000-8000-0000000000e1"),
         Some("human"),
         Some("shop.product.update"),
         "shop_product",
@@ -48,15 +57,15 @@ const ROWS: [Golden; 3] = [
         "shop_product.updated",
         Some(r#"{"price":100,"title":"چای"}"#),
         Some(r#"{"price":120,"title":"چای سبز"}"#),
-        Some("run-golden-1"),
+        Some("proposal:01900000-0000-7000-8000-0000000000d1"),
         Some(r#"["price","title"]"#),
-        "5f84aa54c3676e7ac17394a1ad2bb87657d1e57bc37c2eeec430f0cd199ea41f",
+        "14945257307a4f4f486d46e3a6325fc93238240aa4542ed26dd57c6d87f2f0c8",
     ),
     (
         2,
         "01900000-0000-7000-8000-0000000000a2",
         "2026-02-03T04:05:07.000Z",
-        Some("agent-golden"),
+        Some("agent:01900000-0000-7000-8000-0000000000e1"),
         Some("agent"),
         Some("crm.deal.create"),
         "crm_deal",
@@ -64,16 +73,16 @@ const ROWS: [Golden; 3] = [
         "crm_deal.created",
         None,
         Some(r#"{"note":"say \"hi\"\n"}"#),
-        Some("run-golden-1"),
+        Some("api:01900000-0000-7000-8000-0000000000f1"),
         Some(r#"["note"]"#),
-        "e12d7eabb2bf75eac2bc011342828b3cd38b2fef21faf7e086ea3c1fdfd44b49",
+        "ebc7b9515ca1696513e158b6c3c0aaad052f982bfda5deded40cc7f18c16a393",
     ),
     (
         3,
         "01900000-0000-7000-8000-0000000000a3",
         "2026-02-03T04:05:08.123Z",
-        None,
-        None,
+        Some("01900000-0000-7000-8000-0000000000e2"),
+        Some("human"),
         None,
         "settings",
         "site",
@@ -82,7 +91,7 @@ const ROWS: [Golden; 3] = [
         None,
         None,
         None,
-        "319e3a8f4ab9cf7ca59045a8750e689fe654eb6c9f7b56b4f505aa1ef084b235",
+        "3496f7facead18941b34359003e3227c0526433955074022f0ef45fae047813e",
     ),
 ];
 
