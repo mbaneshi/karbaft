@@ -63,6 +63,18 @@ async fn peak_memory_of_one_page() {
         .await
         .unwrap();
     }
+    // A home page: a second language is ready only with it translated.
+    let home = json!({"slug": "home", "title": "خانه", "published": true,
+        "doc": {"sections": [{"blocks": [
+            {"id": "h1", "type": "text", "props": {"markdown": "سلام"}}]}]}});
+    sqlx::query(
+        "INSERT INTO site_page (id, data, version, search_key, created_at, updated_at)
+         VALUES ('home', ?, 1, '', '2026-12-01T00:00:00.000Z', '2026-12-01T00:00:00.000Z')",
+    )
+    .bind(home.to_string())
+    .execute(&mut *tx)
+    .await
+    .unwrap();
     let page = json!({"slug": "latest", "title": "تازه‌ها", "published": true,
         "doc": {"sections": [{"blocks": [
             {"id": "news", "type": "posts", "props": {"count": 3}}]}]}});
@@ -113,7 +125,11 @@ async fn peak_memory_of_one_page() {
     }
     for (target, fields) in [
         (("settings", "site"), json!({"name": "Sample"})),
-        (("settings", "chrome"), json!({"menu://label": "Blog"})),
+        (("settings", "chrome"), json!({"menu:/blog/label": "Blog"})),
+        (
+            ("page", "home"),
+            json!({"title": "Home", "block:h1/markdown": "Hello"}),
+        ),
         (("page", "latest"), json!({"title": "Latest"})),
         (
             ("post", "id1000"),
