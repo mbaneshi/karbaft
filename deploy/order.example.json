@@ -6,7 +6,11 @@
   "country": "IR",
   "language": "fa",
   "look": "bold",
-  "features": { "add": ["faq"], "remove": [] },
+  "features": [
+    "appointments",
+    "leads",
+    "faq"
+  ],
   "business": {
     "business_name": "سالن نیلوفر آزمایشی",
     "city": "شهر نمونه",

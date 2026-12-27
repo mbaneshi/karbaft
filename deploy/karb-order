@@ -2,6 +2,7 @@
 """karb-order: one order file in, one checked site out, with nobody in between.
 
     karb-order ORDER.json --binary PATH --send PROGRAM [--packs DIR] [--countries DIR]
+               [--prices FILE] [--grant FEATURE --grant-note TEXT]
     karb-order ORDER.json --remove
 
 It only ties together what already exists: karb-ctl (the site's lifecycle), karb-provision (a
@@ -13,10 +14,15 @@ The order (every key shown; "look", "features" and business details other than t
 
     {"order": 1, "site": "salon-nilu", "host": "salon-nilu.test", "trade": "salon",
      "country": "IR", "language": "fa", "look": "bold",
-     "features": {"add": ["faq"], "remove": []},
+     "features": ["appointments", "leads", "faq"],
      "business": {"business_name": "...", "city": "...", "mobile": "..."}}
 
 One order runs at a time on a host: a second run waits for the first.
+
+"features" is the whole list the site should have; left out, the trade's own. Whether one costs money
+is not the order's to say: --prices is the host's price list, and a priced feature ends one of three
+ways, said by the check: on because it was paid for, on because the operator granted it (--grant), or
+off and waiting for payment. Nothing is switched on by force and this tool never spends a wallet.
 
 Run it again after any failure: finished steps are kept, the unfinished one is done again from a clean
 start, and a site that already passed is only checked. Exit codes: 0 the site passed, 1 a step or a
@@ -93,15 +99,11 @@ def read_order(path):
     text("language", r"fa|ar|en|pt")
     if "look" in order:
         text("look", r"[a-z0-9-]+")
-    features = order.setdefault("features", {})
-    if not isinstance(features, dict) or set(features) - {"add", "remove"}:
-        raise Refused("'features' holds only 'add' and 'remove'")
-    for k in ("add", "remove"):
-        v = features.setdefault(k, [])
-        if not isinstance(v, list) or any(not isinstance(m, str) or not re.fullmatch(r"[a-z][a-z0-9_]*", m) for m in v):
-            raise Refused(f"'features.{k}' must be a list of feature names")
-    if set(features["add"]) & set(features["remove"]):
-        raise Refused("a feature is both added and removed")
+    if "features" in order:
+        v = order["features"]
+        if not isinstance(v, list) or any(not isinstance(m, str) or not re.fullmatch(r"[a-z][a-z0-9_]*", m) for m in v) \
+                or len(set(v)) != len(v):
+            raise Refused("'features' must be a list of feature names, each once")
     b = order["business"]
     if not isinstance(b, dict) or set(b) - set(BUSINESS):
         raise Refused(f"'business' holds only: {', '.join(BUSINESS)}")
@@ -125,13 +127,10 @@ def build_recipe(order, packs, into):
     look = order.get("look", "default")
     if look != "default" and look not in looks:
         raise Refused(f"the trade '{order['trade']}' has no look '{look}'; it has: default, {', '.join(looks)}")
-    have = list(pack.get("modules") or [])
-    gone = [m for m in order["features"]["remove"] if m not in have]
-    if gone:
-        raise Refused(f"cannot remove what the trade does not have: {', '.join(gone)}")
-    pack["modules"] = [m for m in have if m not in order["features"]["remove"]]
-    pack["modules"] += [m for m in order["features"]["add"] if m not in pack["modules"]]
-    (pack_dir / "pack.json").write_text(json.dumps(pack, ensure_ascii=False), encoding="utf-8")
+    pack["dropped"] = [m for m in pack.get("modules") or [] if m not in order.get("features", pack.get("modules") or [])]
+    pack["modules"] = list(order.get("features", pack.get("modules") or []))
+    written = {k: v for k, v in pack.items() if k != "dropped"}
+    (pack_dir / "pack.json").write_text(json.dumps(written, ensure_ascii=False), encoding="utf-8")
     recipe = {"recipe": 1, "pack": str(pack_dir), "business": order["business"],
               "languages": {"base": order["language"], "enabled": []}}
     if look != "default":
@@ -142,6 +141,17 @@ def build_recipe(order, packs, into):
         for f in files:
             os.chmod(os.path.join(root, f), 0o644)
     return pack
+
+
+def read_prices(path):
+    """The features the host's price list sells: {"faq", ...}."""
+    if not path:
+        return set()
+    try:
+        text = Path(path).read_text(encoding="utf-8")
+    except OSError as e:
+        raise Refused(f"cannot read the price list: {e}")
+    return set(re.findall(r'^capability\s*=\s*"feature:module:([a-z0-9_]+)"', text, re.M))
 
 
 def check_order(order, args):
@@ -174,16 +184,24 @@ def check_order(order, args):
             except Failed:
                 raise Refused(f"the country {order['country']} counts in {currency} and this program cannot make such a site yet "
                               "(a site's currency can never be changed, so it is not made in rial instead)")
+        priced = read_prices(args.prices)
+        for g in args.grant:
+            if g not in priced or g not in pack["modules"]:
+                raise Refused(f"--grant {g}: a grant is for a priced feature the order asks for")
+        if args.grant and not args.grant_note.strip():
+            raise Refused("--grant needs --grant-note: who granted it and why")
         cfg = tmp / "c.toml"
         cfg.write_text(f'data_dir = "{tmp}/data"\nbind = "127.0.0.1:0"\nbase_url = "http://check.invalid/"\n')
         try:
             run(binary, "migrate", "--config", cfg)
+            if args.prices:
+                run(binary, "wallet", "prices", "set", "--config", cfg, "--file", args.prices, "--off-modules", "sell")
             plan = run(binary, "pack", "apply", "--config", cfg, "--recipe", tmp / "recipe.json", "--dry-run")
         except Failed as e:
             raise Refused(f"the program refuses this order: {e}")
     switched = dict(re.findall(r"^[+=] module (\S+) (on|off)\b", plan, re.M))
     for m in pack["modules"]:
-        if switched.get(m) != "on":
+        if switched.get(m) != "on" and not (m in priced and switched.get(m) == "off"):
             raise Refused(f"the feature '{m}' would not be switched on (unknown to this program, or locked)")
 
 
@@ -313,7 +331,15 @@ class Order:
             shutil.move(str(data), str(aside))
         run(CTL, "exec", self.site, "--", "migrate", "--config", cfg)
         maybe_break("content:migrated")
+        if self.args.prices:
+            prices = self.work / "prices.toml"
+            shutil.copyfile(self.args.prices, prices)
+            os.chmod(prices, 0o644)
+            run(CTL, "exec", self.site, "--", "wallet", "prices", "set", "--config", cfg, "--file", prices, "--off-modules", "sell")
         run(CTL, "exec", self.site, "--", "pack", "apply", "--config", cfg, "--recipe", self.work / "recipe.json")
+        for g in self.args.grant:
+            run(CTL, "exec", self.site, "--", "entitlement", "grant", "--config", cfg,
+                "--feature", f"module:{g}", "--note", self.args.grant_note)
         run("systemctl", "start", f"karb@{self.site}.service")
         self.wait_ready()
 
@@ -355,6 +381,12 @@ class Order:
         except OSError:
             return 0, ""
 
+    @staticmethod
+    def sold(db):
+        """The priced features as the site itself stored them, when the host's list is not at hand."""
+        row = db.execute("select * from wallet_price_list").fetchone()
+        return set(re.findall(r"feature:module:([a-z0-9_]+)", json.dumps(row, default=str))) if row else set()
+
     def check(self):
         """Opens the pages and reads the database; says PASS or FAIL for each thing ordered."""
         results = []
@@ -390,11 +422,21 @@ class Order:
         verdict(not differ, f"the look is «{o.get('look', 'default')}»" + (f" (differs in {', '.join(differ)})" if differ else ""))
         drafts = [p["slug"] for p in pack.get("pages", []) if not p.get("published")]
         slugs = [p["slug"] for p in pack.get("pages", []) if p.get("published")]
+        priced = read_prices(self.args.prices) or self.sold(db)
+        on = dict(db.execute("select module, enabled from site_modules"))
+        why = dict(db.execute("select module, reason from site_modules"))
+        waiting = [m for m in pack["modules"] if m in priced and on.get(m) != 1
+                   and str(why.get(m)).startswith("entitlement.missing")]
         closed, pages = [], ""
         for slug in slugs:
             path = "/" if slug == "home" else f"/{slug}"
             code, body = self.get(path)
             pages += html.unescape(body)
+            blocks = json.dumps(next(p for p in pack["pages"] if p["slug"] == slug))
+            behind = [m for m in waiting if re.search(rf'"type": "({m}_|{dict(appointments="booking").get(m, m)}")', blocks)]
+            if code == 404 and behind:
+                say(f"NOTE  {path} is closed until {', '.join(behind)} is paid for")
+                continue
             if code != 200 or "{{" in body:
                 closed.append(f"{path} ({code})")
         verdict(not closed, f"all {len(slugs)} published pages open with nothing left unfilled" + (f"; wrong: {', '.join(closed)}" if closed else ""))
@@ -415,10 +457,23 @@ class Order:
             self.not_for_visitors.append("the privacy page is a draft, so forms collect details with no notice linked")
         if drafts:
             say(f"NOTE  left as drafts by the trade's pack, for the owner to publish: {', '.join(drafts)}")
-        on = dict(db.execute("select module, enabled from site_modules"))
-        for m in sorted(set(pack["modules"])):
-            verdict(on.get(m) == 1, f"the feature {m} is on")
-        for m in o["features"]["remove"]:
+        for m in sorted(pack["modules"]):
+            if m not in priced:
+                verdict(on.get(m) == 1, f"the feature {m} is on")
+                continue
+            now = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S")
+            row = db.execute("select source, note from site_entitlement where feature=? and revoked_at is null and ended_at is null"
+                             " and (expires_at is null or expires_at > ?) order by id desc", (f"module:{m}", now)).fetchone()
+            if m in waiting and not row:
+                verdict(True, f"the feature {m} is off and waiting for payment")
+                self.not_for_visitors.append(f"{m} waits for payment")
+            elif on.get(m) == 1 and row and row[0] == "grant":
+                verdict(True, f"the feature {m} is on because it was granted ({row[1]})")
+            elif on.get(m) == 1 and row:
+                verdict(True, f"the feature {m} is on because it was paid for ({row[0]})")
+            else:
+                verdict(False, f"the feature {m} is priced, and it is {'on with nothing that pays for it' if on.get(m) == 1 else 'off for another reason'}")
+        for m in pack["dropped"]:
             verdict(on.get(m) == 0, f"the feature {m} is off")
         extra = sorted(m for m, e in on.items() if e and m not in pack["modules"] and m != "site")
         verdict(not extra, "no feature is on that was not ordered" + (f" (on: {', '.join(extra)})" if extra else ""))
@@ -462,6 +517,9 @@ def main():
     ap.add_argument("--binary")
     ap.add_argument("--send")
     ap.add_argument("--label", default="order", help="names the program in karb-ctl")
+    ap.add_argument("--prices", help="the host's price list (the shape of [wallet.prices])")
+    ap.add_argument("--grant", action="append", default=[], help="a priced feature the operator gives this site")
+    ap.add_argument("--grant-note", default="", help="who granted it and why")
     ap.add_argument("--packs", type=Path, default=HERE.parent / "packs")
     ap.add_argument("--countries", type=Path, default=HERE.parent / "countries")
     ap.add_argument("--provision", default=str(HERE / "karb-provision"))
