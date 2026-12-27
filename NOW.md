@@ -1,6 +1,6 @@
 # Now
 
-**Updated: 2026-12-28 02:48 Tehran** by session 5, the supervisor. State of the hour: `.claude/skills/takeover/supervisor brief`.
+**Updated: 2026-12-28 02:54 Tehran** by session 5, the supervisor. State of the hour: `.claude/skills/takeover/supervisor brief`.
 The role and its limits: `docs/operations/SUPERVISOR_MANDATE.md`. The script and the mandate are in `dev` since #1390;
 FD-64 to FD-69 are in `dev` since carrier 1 (#1391).
 
@@ -63,15 +63,15 @@ founder's approval.
 | `modular` | what a change costs, old and new code, by fresh agents | new; form fields and any look parked at 31 of 61 |
 | `mcp` | planted mistakes: what does a test catch; ten of them lose a customer's data in an update; and a feature sold for a year that runs 364 days (30th, 18:00) | raw runs to 7 first; icons and markers parked |
 | `provision-fixes` | first the setup link without its new column (by the 29th); then an ordered site tells its owner about requests and names missing booking hours (by the 30th); then fewer steps by hand | `claude/rehearsal` `1fe73994f`, `claude/one-engine` |
-| `accounts` | done: the home reads its two new files and writes neither yet (FD-72, rule 3) | `claude/home-keeps-everything` `ef8e4c6fa`, joined in `claude/rehearsal` `9481ddce6`; file library parked |
-| `cell-spec` | the day-one check is done; now the lock on the release: no tag without the green there-and-back of every pack for exactly that tree (FD-72), by the evening of the 31st | `claude/day-one-check` `517d1ad77`; sample sites parked |
+| `accounts` | the way back: a rollback or restore that is cut never leaves a site empty (29th, 20:00); then going back keeps what was done after the update (30th, 18:00) | own branch in `deploy/`, from `docs/pull-the-plug/FOUR-CASES.md`; home piece done, joined in `claude/rehearsal` `9481ddce6` |
+| `cell-spec` | the lock on the release is built, red today and rightly so: a listed loss counts as failed (FD-72). Now cut out as a branch of its own (29th, 18:00); then the day-one table for sites made by a real order | `claude/release-check` `c7012203c` |
 | `contract-file` | the next release reads the three new block styles and writes none: four of five checks pass on all 11 packs; now an existing site gets no currency row (it is rial either way), then the fifth check again (evening of the 31st) | `claude/lane-f-read-only-styles` `750ddf8bd`; must be in `dev` before any release |
-| `engine-spec` | pull the plug at the worst moments: update, rollback, backup, restore, sending, payment (30th, 18:00) | `claude/pull-the-plug`; `claude/lane-c-any-country` fully run |
-| `CI throughput investigation` | the whole check of tree `08924f46` in a container; the first one (42 min) found a real failure before the merge | `claude/trusting-cray-sgnwz2` |
+| `engine-spec` | pull the plug at the worst moments; four cases found where the owner loses something, being repaired by `accounts` (list goes on until the 30th, 18:00) | `claude/pull-the-plug` `e28c42543`; `claude/lane-c-any-country` fully run |
+| `CI throughput investigation` | the whole check of tree `08924f46` on one container, and the same tree shared by four: `export`, `contract-crate`, `shop`, `ent-org` run one share each | `claude/trusting-cray-sgnwz2` `1dd473db4`; shares on `check/08924f46-share-1` to `-4` |
 | `export` | one alarm door for a site that is in trouble: written, being tested by 15, nothing installed; final speed measurement on 2 January | `claude/site-alarms` `c38119f67`, `claude/before-after-run` |
 | `13` | the supervisor's communicator (FD-71): takes reports, keeps lanes to outcome and stop time, prepares the bundle list and the table for 3 January | `claude/upbeat-rubin-1wsjvo` |
 | `15` | second session for the site alarm (by 14:00); then its own piece: 41 server test programs instead of 184 with the same tests, 171.6 to 102.3 s after one changed line | `claude/dazzling-faraday-siblc4` |
-| `F` | the kernel question, on Fable: measures first what one more language, country and record type costs on today's `dev` (a new module is `modular`'s trial A1), then one page with the order of steps (30th, 18:00). No kernel code yet | own clone, nothing pushed; answers questions in its window |
+| `F` | the kernel question, on Fable: is to measure first what one more language, country and record type costs on today's `dev`, then one page with the order of steps (30th, 18:00). Waits for the founder's word in its own window. No kernel code | own clone, nothing pushed |
 | steward (cloud) | repository order: labels, documents, forgotten work | #1393 |
 
 Session 8, the Android app and the other cloud sessions are parked: ask session 5 before waking one. Messages between sessions work only
