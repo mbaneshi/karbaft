@@ -64,7 +64,7 @@ A new CLI subcommand next to `create-owner`. In one transaction it:
 
 Steps 2 to 4 belong in one function in `core::auth` (`reissue_setup_link`), next to `issue_setup_link`. That is a kernel change and needs the `core-change` label.
 
-One edge: today, redeeming an expired link deletes its row, after which step 2 would refuse. The function therefore treats "this user was created with a setup link and never redeemed one" as the condition. The record is a `redeemed_at` column on `setup_link` instead of deleting on use (answer 2).
+One edge: redeeming an expired link deletes its row in v0.18.35, after which step 2 would refuse. From this change an expired row stays. A used link is removed, as before; "already used" is the owner's `user.password_changed` event, so there is no new column and no migration, and v0.18.35 still opens the database. The event log must stay untrimmed for that event.
 
 ### 5.2 The runner: verb `relink`
 
@@ -131,6 +131,6 @@ R1 and R2 can go in parallel. R3 needs R2's verb name only. Nothing reaches a ho
 ## 9. The founder's answers (2026-12-22)
 
 1. **Resend only.** The action works from `link_failed`, for an owner who never signed in. It never resets an owner who already has a password; that owner uses phone-code sign-in.
-2. **A used link stays as a row.** `setup_link` gains `redeemed_at` instead of the row being deleted on use, so the site can tell "never signed in" from "signed in". One kernel migration, under the `core-change` label.
+2. **A used link stays as a row.** Reversed on 28 December 2026: no migration may enter `dev` for now, so a used link is removed on use and the event log answers instead.
 3. **The operator may correct the phone number** before a resend, only while the request is `link_failed`, through the request's normal edit, which is audited.
 4. **Limits:** 3 resends per request per 24 hours in the control room, and 3 per site per day on the host.

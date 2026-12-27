@@ -148,11 +148,38 @@ pub enum AuthError {
     /// A new password that fails [`check_new_password`].
     #[error("{0}")]
     WeakPassword(String),
-    /// A one-time setup link past its expiry; it is removed.
+    /// A one-time setup link past its expiry. The row stays, so the site
+    /// can still send this owner a new one (#355).
     #[error("the link has expired")]
     Expired,
     #[error(transparent)]
     Other(#[from] anyhow::Error),
+}
+
+/// Why [`reissue_setup_link`] issued nothing.
+#[derive(Debug, thiserror::Error)]
+pub enum ReissueError {
+    #[error("no such user")]
+    NoUser,
+    /// The user was not created with a setup link: there is nothing to
+    /// send again.
+    #[error("the user has no setup link")]
+    NoLink,
+    /// The user can already sign in, by a password or by a phone code.
+    /// Another link would be a password reset, which this is not.
+    #[error("the user can already sign in")]
+    Active,
+    /// A switched-off account cannot redeem a link, so none is printed.
+    #[error("the account is switched off; switch it on, then ask for the link again")]
+    SwitchedOff,
+    #[error(transparent)]
+    Other(#[from] anyhow::Error),
+}
+
+impl From<sqlx::Error> for ReissueError {
+    fn from(e: sqlx::Error) -> Self {
+        ReissueError::Other(e.into())
+    }
 }
 
 impl From<sqlx::Error> for AuthError {
@@ -556,10 +583,87 @@ pub async fn issue_setup_link(
     Ok(token)
 }
 
+/// Replaces the unused setup link of `username` with a new one (#355): the
+/// old token stops working, the new one is returned and only its hash is
+/// stored. A setup link is for an owner who has no way in yet (one whose
+/// link SMS never arrived): once the user can sign in, by a password however
+/// it was set or by a phone code, no new link is made
+/// ([`ReissueError::Active`]). Refused too for a switched-off user
+/// ([`ReissueError::SwitchedOff`]) and for a user who never had a link. The event log gets `user.setup_link_reissued`
+/// without the token.
+pub async fn reissue_setup_link(
+    pool: &SqlitePool,
+    username: &str,
+    ttl: Duration,
+) -> Result<String, ReissueError> {
+    let expires = clock::now_utc() + chrono::Duration::from_std(ttl).map_err(|e| anyhow!(e))?;
+    let mut tx = crate::db::begin_write_in(pool).await?;
+    let (user_id, active): (String, bool) =
+        sqlx::query_as("SELECT id, active FROM users WHERE username = ?")
+            .bind(username)
+            .fetch_optional(&mut *tx)
+            .await?
+            .ok_or(ReissueError::NoUser)?;
+    if !active {
+        return Err(ReissueError::SwitchedOff);
+    }
+    let links: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM setup_link WHERE user_id = ?")
+        .bind(&user_id)
+        .fetch_one(&mut *tx)
+        .await?;
+    // A way in: a password someone set (every path records the event, and a
+    // used link is one such path, in this program and in older ones), or
+    // a phone that takes a sign-in code. Nothing trims the event log today;
+    // whoever adds trimming must keep `user.password_changed`, or this
+    // would offer a new link to an owner who already has a password.
+    let has_way_in: bool = sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM users WHERE id = ?1 AND phone IS NOT NULL)
+             OR EXISTS (SELECT 1 FROM event_log WHERE entity_type = 'user'
+                        AND entity_id = ?1 AND event = 'user.password_changed')",
+    )
+    .bind(&user_id)
+    .fetch_one(&mut *tx)
+    .await?;
+    if has_way_in {
+        return Err(ReissueError::Active);
+    }
+    if links == 0 {
+        return Err(ReissueError::NoLink);
+    }
+    sqlx::query("DELETE FROM setup_link WHERE user_id = ?")
+        .bind(&user_id)
+        .execute(&mut *tx)
+        .await?;
+    let token = new_token();
+    sqlx::query("INSERT INTO setup_link (token_hash, user_id, expires_at) VALUES (?, ?, ?)")
+        .bind(token_hash(&token))
+        .bind(&user_id)
+        .bind(clock::to_db(expires))
+        .execute(&mut *tx)
+        .await?;
+    eventlog::append(
+        &mut tx,
+        &Ctx::system(Actor::system()),
+        None,
+        NewEvent {
+            entity_type: "user",
+            entity_id: &user_id,
+            event: "user.setup_link_reissued",
+            before: None,
+            after: None,
+            changed: None,
+        },
+    )
+    .await?;
+    tx.commit().await?;
+    Ok(token)
+}
+
 /// Sets the password of the link's user, then removes the link and ends the
 /// user's sessions and chat links, in one transaction; returns the username.
 /// Unknown or used: `InvalidCredentials`; expired: `Expired`; a weak password
-/// leaves the link usable.
+/// leaves the link usable. An expired link stays as a row, so that
+/// [`reissue_setup_link`] can replace it.
 pub async fn redeem_setup_link(
     pool: &SqlitePool,
     token: &str,
@@ -569,15 +673,14 @@ pub async fn redeem_setup_link(
     let hash = token_hash(token);
     let row: Option<(String, String, String)> = sqlx::query_as(
         "SELECT s.user_id, s.expires_at, u.username FROM setup_link s \
-         JOIN users u ON u.id = s.user_id WHERE s.token_hash = ? AND u.active = 1",
+         JOIN users u ON u.id = s.user_id \
+         WHERE s.token_hash = ? AND u.active = 1",
     )
     .bind(&hash)
     .fetch_optional(pool)
     .await?;
     let (user_id, expires_at, username) = row.ok_or(AuthError::InvalidCredentials)?;
-    let delete = sqlx::query("DELETE FROM setup_link WHERE token_hash = ?").bind(&hash);
     if expires_at <= clock::to_db(clock::now_utc()) {
-        delete.execute(pool).await?;
         return Err(AuthError::Expired);
     }
     // Argon2 runs only for a live token, so a guess costs one hash lookup.
@@ -587,7 +690,8 @@ pub async fn redeem_setup_link(
         .await??;
     let mut tx = crate::db::begin_write_in(pool).await?;
     // One use: only the request that removes the row sets the password.
-    if delete.execute(&mut *tx).await?.rows_affected() == 0 {
+    let used = sqlx::query("DELETE FROM setup_link WHERE token_hash = ?").bind(&hash);
+    if used.execute(&mut *tx).await?.rows_affected() == 0 {
         return Err(AuthError::InvalidCredentials);
     }
     sqlx::query("UPDATE users SET password_hash = ? WHERE id = ?")
