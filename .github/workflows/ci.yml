@@ -207,13 +207,17 @@ jobs:
         run: mkdir -p .cargo && cp .github/ci-cargo.toml .cargo/config.toml
       # Our own runner keeps the compiled libraries on its disk; GitHub's machines
       # fetch them from the cache below. Everything of ours counts as changed, so
-      # it is compiled anew in both places. Past 30 GB the folder starts empty.
+      # it is compiled anew in both places, and its old outputs are removed first
+      # (scripts/ci-trim). Past 30 GB the folder still starts empty.
       - name: keep the libraries on this machine
         if: runner.environment == 'self-hosted'
         run: |
           dir="${RUNNER_TEMP%/_temp}/karb-target"
           mkdir -p "$dir"
-          if [ "$(du -sm "$dir" | cut -f1)" -gt 30000 ]; then rm -rf "$dir" && mkdir -p "$dir"; fi
+          bash scripts/ci-trim "$dir"
+          size=$(du -sm "$dir" | cut -f1)
+          echo "kept libraries: $size MB"
+          if [ "$size" -gt 30000 ]; then echo "over the limit, starting empty"; rm -rf "$dir" && mkdir -p "$dir"; fi
           git ls-files -z | xargs -0 touch -c
           echo "CARGO_TARGET_DIR=$dir" >>"$GITHUB_ENV"
           df -h "$dir" | tail -n 1
@@ -317,6 +321,8 @@ jobs:
         run: shellcheck scripts/ci-scope.sh scripts/test-ci-scope.sh && bash scripts/test-ci-scope.sh
       - name: a draft is read now, not from the event
         run: shellcheck scripts/ci-full.sh scripts/test-ci-full.sh && bash scripts/test-ci-full.sh
+      - name: what the runner keeps between jobs
+        run: shellcheck scripts/ci-trim scripts/test-ci-trim.sh && bash scripts/test-ci-trim.sh
       - name: the runner of the test programs
         run: shellcheck scripts/test-ci-test && bash scripts/test-ci-test
       - name: shellcheck deploy scripts
@@ -485,13 +491,17 @@ jobs:
         run: mkdir -p .cargo && cp .github/ci-cargo.toml .cargo/config.toml
       # Our own runner keeps the compiled libraries on its disk; GitHub's machines
       # fetch them from the cache below. Everything of ours counts as changed, so
-      # it is compiled anew in both places. Past 30 GB the folder starts empty.
+      # it is compiled anew in both places, and its old outputs are removed first
+      # (scripts/ci-trim). Past 30 GB the folder still starts empty.
       - name: keep the libraries on this machine
         if: runner.environment == 'self-hosted'
         run: |
           dir="${RUNNER_TEMP%/_temp}/karb-target"
           mkdir -p "$dir"
-          if [ "$(du -sm "$dir" | cut -f1)" -gt 30000 ]; then rm -rf "$dir" && mkdir -p "$dir"; fi
+          bash scripts/ci-trim "$dir"
+          size=$(du -sm "$dir" | cut -f1)
+          echo "kept libraries: $size MB"
+          if [ "$size" -gt 30000 ]; then echo "over the limit, starting empty"; rm -rf "$dir" && mkdir -p "$dir"; fi
           git ls-files -z | xargs -0 touch -c
           echo "CARGO_TARGET_DIR=$dir" >>"$GITHUB_ENV"
           df -h "$dir" | tail -n 1

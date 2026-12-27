@@ -71,7 +71,7 @@ Registering a runner needs a GitHub token, so it is a founder step.
 - **`site-e2e` builds its own program**, so the public pages are checked minutes after a push.
 - **Our runner keeps the compiled libraries on its disk** (`_work/karb-target`), GitHub's machines fetch
   them from the Actions cache. Our own code is compiled anew in both places, so a leftover of another
-  branch never counts. Past 30 GB the folder starts empty.
+  branch never counts. Before each job our own old outputs are removed (`scripts/ci-trim`); past 30 GB the folder still starts empty.
 - **`setup-node` keeps no package cache on our runner.** `_work` is a link to another disk there, and
   the action then finds no lock file and stops (2026-12-24). The runner has its own pnpm store.
 - **Nothing depends on artifact storage.** A private repository has little of it, it is counted over
