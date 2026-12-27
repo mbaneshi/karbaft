@@ -1,6 +1,6 @@
 # The contract file
 
-The contract is one JSON document that says what a client of a cell may send and draw: the dashboard, the desktop app, the Android app or any other tool. It is part 1 of the target architecture (`docs/superpowers/specs/2026-12-22-target-architecture-cells-and-shells.md`, §5.1). Box: engine.
+The contract is one JSON document that says what a client of a cell may send and draw: the dashboard, the desktop app, the Android app or any other tool. It was built as part 1 of a target architecture that is itself not in `dev`: its text waits for the founder in pull request 815 (§5.1). Box: engine.
 
 ## Export
 

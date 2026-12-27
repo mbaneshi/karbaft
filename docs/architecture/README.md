@@ -4,7 +4,7 @@
 
 **Work that is easy to miss** (other branches, closed or waiting pull requests, things in `dev` that are switched off): [`../KNOWLEDGE_MAP.md`](../KNOWLEDGE_MAP.md). Who keeps the repository in order, and how a new session takes that over: [`../operations/REPOSITORY_STEWARD_MANDATE.md`](../operations/REPOSITORY_STEWARD_MANDATE.md).
 
-**Order of work:** the FD-42 order with the FD-43 lanes (see `.claude/CLAUDE.md`). The phases E/S/W, horizons H0–H4, waves and primitive rows in older documents are history.
+**Order of work:** FD-65 (2026-12-26): deep refactoring comes before handing the app to customers. It replaces the FD-42 order and the FD-43 lanes. What is being worked on now: `NOW.md` on the branch `supervisor`. The phases E/S/W, horizons H0–H4, waves and primitive rows in older documents are history.
 
 **Historical (research records, kept as written; names from before FD-33 say `ground`):**
 

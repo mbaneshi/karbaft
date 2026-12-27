@@ -2,6 +2,8 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
+> **Correction (2026-12-27):** where this plan lets the owner approve in Bale ("reply 1 to keep it, 2 to discard"), FD-32 and FD-56 (3) say otherwise: approvals are decided only in the dashboard, and Bale may notify and link. Slice 1c needs that change before anyone builds it. The envelope itself is parked (#575).
+
 **Goal:** a photo or voice note sent from the owner's linked Bale chat becomes an envelope, is understood by a local processor under the AI gate, is approved by the owner in Bale, and is answered by a linked reply envelope.
 
 **Architecture:** three shippable slices on top of phase 0 (the kernel spine, `2026-12-18-envelope-phase0.md`): **1a intake** (hub and site receive and admit, no AI), **1b understanding** (a local `Understand` capability and an engine reader role), **1c approval and reply**. Each slice is its own PR; 1a and 1b each carry a small `core-change`.
