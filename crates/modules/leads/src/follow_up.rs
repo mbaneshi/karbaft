@@ -56,6 +56,18 @@ pub(crate) const SUBSCRIPTION: SubscriptionDecl = SubscriptionDecl {
     perms: &["lead:system"],
 };
 
+/// Removes the follow-up row of a lead that is gone.
+pub(crate) async fn forget(
+    tx: &mut SqliteConnection,
+    id: &str,
+) -> karb_core::sdk::anyhow::Result<()> {
+    sqlx::query("DELETE FROM leads_follow_up WHERE lead = ?")
+        .bind(id)
+        .execute(&mut *tx)
+        .await?;
+    Ok(())
+}
+
 fn other(e: impl Into<karb_core::sdk::anyhow::Error>) -> CommandError {
     CommandError::Other(e.into())
 }
