@@ -1,5 +1,7 @@
 # UI Primitives Stage 5e: the Proof Site, Implementation Plan
 
+> **Number (2026-12-27):** where this plan names `docs/adr/0041-the-proof-site.md`, the record was filed as `docs/adr/0045-the-proof-site.md`; 0041 is the catalogue.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task by task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** The founder's acceptance test for the UI primitives program (decision U11): the storefront theme package's home, blog list and product list, and houshkar.ir's home, About and Contact pages, rebuilt **from data alone** (pieces, layout containers, twins, bindings, the site's scales) on a server with **no theme package**, judged side by side against what they look like today, with a content test per page, a reported pixel-difference number per page (not a gate, L15), and an honest list of what data cannot do yet.

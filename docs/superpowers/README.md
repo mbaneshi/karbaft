@@ -4,4 +4,4 @@
 
 - **Plans are records, not task lists:** the checkboxes were not ticked during execution. A plan's status line names the PR that carried it out.
 - **Names:** files dated before 2026-12-10 say `ground`; FD-33 renamed the engine to `karb`. They keep the old name as written.
-- **Order of work:** the FD-42 order with the FD-43 lanes (`.claude/CLAUDE.md`). Phase and wave orders inside older files are history.
+- **Order of work:** FD-65 (2026-12-26): deep refactoring comes before handing the app to customers. It replaces the FD-42 order and the FD-43 lanes. What is being worked on now: `NOW.md` on the branch `supervisor`. Phase and wave orders inside older files are history.
