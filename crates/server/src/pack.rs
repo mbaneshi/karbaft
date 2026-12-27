@@ -42,6 +42,7 @@ use karb_core::{
     auth::Actor,
     clock::to_db,
     ctx::Ctx,
+    notify::NotifySettings,
     settings::{SettingsGroup, languages::Languages, site::SiteSettings},
     site::{ChromeSettings, Page, Post, theme::ThemeSettings},
 };
@@ -886,6 +887,9 @@ pub struct PackVars {
     pub phone: Option<String>,
     /// Mobile, in the same form.
     pub mobile: Option<String>,
+    /// The owner's own mobile when the pages print another number (the shop's,
+    /// given as `mobile` and `phone`): told of requests, never printed.
+    pub owner_mobile: Option<String>,
     pub address: Option<String>,
     /// A link to a map service; `https://` only.
     pub map_link: Option<String>,
@@ -916,6 +920,7 @@ pub const VAR_KEYS: &[(&str, usize)] = &[
     ("city", MAX_VAR_CHARS),
     ("phone", 20),
     ("mobile", 20),
+    ("owner_mobile", 20),
     ("address", 200),
     ("map_link", 300),
     ("instagram", MAX_VAR_CHARS),
@@ -1012,6 +1017,7 @@ impl PackVars {
             "city" => &mut self.city,
             "phone" => &mut self.phone,
             "mobile" => &mut self.mobile,
+            "owner_mobile" => &mut self.owner_mobile,
             "address" => &mut self.address,
             "map_link" => &mut self.map_link,
             "instagram" => &mut self.instagram,
@@ -1065,7 +1071,7 @@ impl PackVars {
                 value.to_owned()
             } else {
                 match key {
-                    "phone" | "mobile" => phone_value(value).ok_or_else(|| {
+                    "phone" | "mobile" | "owner_mobile" => phone_value(value).ok_or_else(|| {
                         anyhow!("vars line {n}: {key} takes 4 to 20 digits, +, - and spaces")
                     })?,
                     "map_link" => map_value(value)
@@ -1376,9 +1382,65 @@ pub async fn sample_strings(state: &AppState) -> anyhow::Result<Vec<String>> {
 pub fn fill(pack: &Pack, vars: &PackVars) -> anyhow::Result<Pack> {
     let mut v = serde_json::to_value(pack)?;
     vars.fill_value(&mut v);
+    if vars.owner_mobile.is_some() {
+        print_the_number_once(&mut v);
+    }
     let mut filled: Pack = serde_json::from_value(v).context("filling pack vars")?;
     filled.dir.clone_from(&pack.dir);
     Ok(filled)
+}
+
+/// A contact block with the shop's number in both places shows it once.
+fn print_the_number_once(v: &mut Value) {
+    match v {
+        Value::Array(a) => a.iter_mut().for_each(print_the_number_once),
+        Value::Object(o) => {
+            if o.get("phone").is_some_and(|p| Some(p) == o.get("mobile")) {
+                o.remove("mobile");
+            }
+            o.values_mut().for_each(print_the_number_once);
+        }
+        _ => {}
+    }
+}
+
+/// Tells a new customer site to send its requests to the owner's mobile, the
+/// number the setup link goes to: whoever holds it can already open the whole
+/// site. Only while the alerts were never saved, so a number the owner set is
+/// kept. Returns the line for the person delivering, with the middle digits
+/// hidden; nothing when nothing was set.
+pub async fn owner_alerts(state: &AppState, vars: &PackVars) -> anyhow::Result<Option<String>> {
+    let owner = vars.owner_mobile.as_deref().or(vars.mobile.as_deref());
+    let Some(mobile) = owner.map(str::trim) else {
+        return Ok(None);
+    };
+    let settings = NotifySettings {
+        bale_chat_id: None,
+        sms_phone: Some(mobile.to_owned()),
+    };
+    let (_, version) = state
+        .settings
+        .get(NotifySettings::GROUP)
+        .await
+        .map_err(|e| anyhow!("reading alert settings: {e}"))?;
+    // A number that takes no SMS (a landline given as the mobile) is left.
+    if version != 0 || settings.check_in(state.config.country).is_err() {
+        return Ok(None);
+    }
+    let ctx = system_ctx(state);
+    let input = json!({"group": NotifySettings::GROUP, "value": settings, "version": 0});
+    run(state, &ctx, "settings.update", input).await?;
+    let n: Vec<char> = mobile.chars().collect();
+    let shown = format!(
+        "{}...{}",
+        n[..4].iter().collect::<String>(),
+        n[n.len() - 3..].iter().collect::<String>()
+    );
+    Ok(Some(if state.config.sms.is_empty() {
+        format!("requests will be told to {shown} once SMS is connected")
+    } else {
+        format!("requests are told to {shown}")
+    }))
 }
 
 /// What a dry run shows of the filled text: `  <kind> <slug>: <text>` for

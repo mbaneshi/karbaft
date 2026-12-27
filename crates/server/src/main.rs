@@ -1466,6 +1466,9 @@ async fn pack_apply(
             "booking hours: none were given, so the pack's sample hours are not added \
              and booking offers no times until they are set"
         );
+        println!(
+            "to enter: booking hours (send `open` in the order, or set them in the dashboard)"
+        );
     }
     let want_demo = demo;
     let demo = match demo {
@@ -1501,6 +1504,14 @@ async fn pack_apply(
             println!("sample text still on the site:");
             left.iter().for_each(|line| println!("{line}"));
         }
+    }
+    if client_file
+        && !want_demo
+        && !public_sample
+        && !dry_run
+        && let Some(line) = pack::owner_alerts(&state, &vars).await?
+    {
+        println!("{line}");
     }
     // After the pack: a refused apply switches nothing.
     if public_sample {

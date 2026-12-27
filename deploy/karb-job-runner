@@ -577,11 +577,9 @@ json.dump(p, open(sys.argv[1], "w", encoding="utf-8"), ensure_ascii=False)' "$pa
 		ctl_said pack-apply "$site" "$pack" "$WORK/$id/vars" "$@" || return 1
 	fi
 	record_built "$id" "$pack"
-	# What a restore from a home says a person still has to enter, for the operator.
-	rm -f -- "$BUILT/$SITE.to-enter"
-	if [[ -n $HOME_FILES ]]; then
-		grep -a '^to enter: ' "$WORK/$id/out" | tr -d '\000-\010\013-\037\177' >"$BUILT/$SITE.to-enter" || true
-	fi
+	# For the operator: what a person still has to enter, and who is told of requests.
+	grep -aE '^(to enter: |requests (are|will be) told to )' "$WORK/$id/out" |
+		tr -d '\000-\010\013-\037\177' >"$BUILT/$SITE.notes" || true
 	rm -rf --one-file-system -- "${ORDER_PACKS:?}/$id"
 }
 

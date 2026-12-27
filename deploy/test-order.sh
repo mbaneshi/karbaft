@@ -154,6 +154,21 @@ check "an order waits for the runner's lock" test "$?" = 124 -a ! -e /etc/karb/s
 exec 8>&-
 rm -f $A/orders/*.job $A/orders/*.vars /etc/karb/orders/site8.json
 
+echo "== who is told of requests, and booking hours"
+check "the order's mobile is told of requests" grep -q '09120000007' <<<"$(db site1 "select value from settings where \"group\" = 'notify'")"
+check "no hours in the order, no hours on the site" test "$(db site1 'select count(*) from appointments_availability_rule')" = 0
+check "and they are named as left to enter" grep -q '^to enter: booking hours' /etc/karb/built/site1.notes
+order site9
+sed -i 's/"city"/"open": "sat-wed 10:00-20:00", "phone": "07100000000", "city"/' "$work/site9.json"
+run site9
+check "an order with hours passes" test "$?" = 0
+check "and gives bookable hours" test "$(db site9 'select count(*) from appointments_availability_rule')" -gt 0
+check "with nothing left to enter for them" test -z "$(grep 'booking hours' /etc/karb/built/site9.notes)"
+check "the answer says who is told, digits hidden" said '0912\.\.\.007'
+check "the pages print the shop's number" grep -q '07100000000' <<<"$(page site9 /contact)"
+check "and not the owner's" test -z "$(for p in / /services /contact /nobat; do page site9 $p; done | grep -E '09120000007|989120000007')"
+drop site9
+
 echo "== the same site again, from its home"
 pages site1 "$work/first"
 karb-ctl home init site1 >/dev/null 2>&1

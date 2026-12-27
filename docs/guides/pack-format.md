@@ -209,6 +209,7 @@ Use `posts` for the base language and translations (`karb translations import`) 
 | `city` | Its city | up to 100 characters |
 | `phone` | Landline | 4 to 20 digits, `+`, `-`, spaces; Persian digits are turned into Latin ones |
 | `mobile` | Mobile | the same |
+| `owner_mobile` | The owner's mobile when `mobile` holds the shop's number: told of requests, never printed | the same |
 | `address` | Street address | up to 200 characters |
 | `map_link` | A link to a map service (Neshan, Balad) | `https://…`, up to 300 characters |
 | `instagram` | The Instagram page | a name, `@name` or its `instagram.com` link; filled as `https://instagram.com/<name>` |
