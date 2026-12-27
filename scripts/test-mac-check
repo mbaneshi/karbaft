@@ -26,6 +26,9 @@ esac
 exit 0
 EOF
 printf '#!/bin/sh\nexit 0\n' >"$t/bin/pnpm"
+# On Linux mac-check itself starts the browser suites, with these two.
+printf '#!/bin/sh\n[ "${PLANT:-}" != browser ]\n' >"$t/bin/docker"
+printf '#!/bin/sh\necho 1.0.0\n' >"$t/bin/node"
 # `pgrep -x cargo` finds this script itself when $BUSY says so: once, or always.
 cat >"$t/bin/pgrep" <<'STUB'
 #!/bin/sh
@@ -80,9 +83,10 @@ clean() { git -C "$REPO" reset -q --soft origin/dev && git -C "$REPO" checkout -
 check "all parts pass" 0 "MAC CHECK PASS tree $tree"
 check "a failing part" fail "1 part(s) failed; tree $tree" PLANT=fail AT='--features cad -- -D'
 clean
-check "a failing first test group" fail "part(s) failed" PLANT=fail AT='[a-d]*'
+check "a failing first test group" fail "part(s) failed" PLANT=fail AT='[!e-z]*'
 clean
 check "the browser suites skipped by hand" fail "MAC CHECK INCOMPLETE" BROWSER=0
+if [ "$(uname -s)" = Linux ]; then check "a failing browser suite" fail "1 part(s) failed; tree $tree" PLANT=browser; fi
 check "stopped half-way: later parts never start" fail "tests-unit: pass" PLANT=stop AT=--doc
 clean
 check "a tracked file edited during the run" fail "files differ" PLANT=edit AT=--doc
