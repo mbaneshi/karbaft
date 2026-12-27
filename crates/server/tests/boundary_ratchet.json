@@ -134,5 +134,6 @@
   "L6": {
     "crates/core/src/eventlog.rs": 1,
     "crates/core/src/module_db.rs": 1
-  }
+  },
+  "L7": {}
 }

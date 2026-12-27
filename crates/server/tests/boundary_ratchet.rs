@@ -1,5 +1,5 @@
 //! The boundary between the kernel, the server and the modules can only get
-//! better. Six leaks are counted here; none may grow, and when one shrinks the
+//! better. Seven leaks are counted here; none may grow, and when one shrinks the
 //! same pull request must write the smaller number into `boundary_ratchet.json`.
 //!
 //! Why the rule exists (the sentence a failure prints): a module that is
@@ -7,7 +7,7 @@
 //! be added, switched off or replaced on its own, so every such line makes the
 //! next module harder to build.
 //!
-//! The six counts (all line counts, reproducible with a text search):
+//! The seven counts (all line counts, reproducible with a text search):
 //! - L1  server SQL naming booking, shop or CRM tables (`crates/server/src`):
 //!   after `FROM|INTO|UPDATE|JOIN|TABLE`, or as a quoted name
 //!   (`"appointments_…"`, `"shop_shop_…"`, `"crm_crm_…"`) handed to SQL the server runs itself
@@ -23,6 +23,10 @@
 //!   `begin_with(` and a raw `"BEGIN IMMEDIATE"` are not counted here:
 //!   `crates/core/tests/write_rule.rs` refuses them, with a number of lines per
 //!   allowed file. That rule cannot see a plain `pool.begin()`; this one does.
+//! - L7  SQL in a module's source naming another module's table, outside test
+//!   code: after `FROM|INTO|UPDATE|JOIN|TABLE` (so `DELETE FROM` too), with or
+//!   without a quote, or as a quoted entity table (`"crm_crm_…"`). Zero since
+//!   channels reads a contact through the CRM: its limit is 0.
 //!
 //! Counting is plain text on purpose: no parser, no new dependency, a few
 //! milliseconds. A count can be fooled by a rename; the ratchet stops drift, it
@@ -217,6 +221,64 @@ fn l4() -> Found {
     found
 }
 
+/// L7: a line of a module's source, outside test code, that names another
+/// module's table in SQL. A module's tables are `<its id>_…` (ADR 0022).
+fn l7() -> Found {
+    const KEYWORDS: [&str; 5] = ["FROM", "INTO", "UPDATE", "JOIN", "TABLE"];
+    let ids = module_ids();
+    let mut found = Found::new();
+    for dir in module_dirs() {
+        let own_file = root().join("crates/modules").join(&dir).join("module.toml");
+        let own = module_ids_in(&own_file);
+        let others: Vec<&String> = ids.iter().filter(|id| Some(*id) != own.as_ref()).collect();
+        let mut files = Vec::new();
+        rust_files(
+            &root().join("crates/modules").join(&dir).join("src"),
+            &mut files,
+        );
+        for file in files {
+            if file.file_name().is_some_and(|n| n == "tests.rs") {
+                continue;
+            }
+            for (i, line) in lines_of(&file).iter().enumerate() {
+                if line.trim().starts_with("#[cfg(test)]") {
+                    break;
+                }
+                let mut hit = others
+                    .iter()
+                    .any(|id| line.contains(&format!("\"{id}_{id}_")));
+                for kw in KEYWORDS {
+                    let needle = format!("{kw} ");
+                    let mut from = 0;
+                    while let Some(at) = line[from..].find(&needle) {
+                        let rest = line[from + at + needle.len()..]
+                            .trim_start_matches(' ')
+                            .trim_start_matches(['"', '`', '\'']);
+                        if others.iter().any(|id| rest.starts_with(&format!("{id}_"))) {
+                            hit = true;
+                        }
+                        from += at + 1;
+                    }
+                }
+                if hit {
+                    add(&mut found, rel(&file), i + 1);
+                }
+            }
+        }
+    }
+    found
+}
+
+/// The id one `module.toml` declares, if it has one.
+fn module_ids_in(file: &Path) -> Option<String> {
+    let text = std::fs::read_to_string(file).ok()?;
+    text.split('\n').find_map(|line| {
+        let rest = line.strip_prefix("id")?.trim_start().strip_prefix('=')?;
+        let rest = rest.trim_start().strip_prefix('"')?;
+        rest.find('"').map(|end| rest[..end].to_owned())
+    })
+}
+
 /// `UPDATE` followed by a lower-case table name, not part of a longer word.
 fn has_update(line: &str) -> bool {
     let mut from = 0;
@@ -403,6 +465,19 @@ fn l6_deferred_transactions_beside_the_write_queue() {
         "L6",
         "`pool.begin()`, a deferred transaction past the write queue",
         &l6(),
+    );
+}
+
+/// Zero, and it stays zero: a module that reads or writes another module's
+/// table breaks when that module changes its rows, is switched off or is
+/// replaced, and nothing in the owner shows the reader exists. Ask the owner
+/// through its own command or function instead.
+#[test]
+fn l7_module_sql_naming_another_modules_table() {
+    check(
+        "L7",
+        "SQL in module source naming another module's table",
+        &l7(),
     );
 }
 
