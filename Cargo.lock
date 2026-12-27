@@ -1888,6 +1888,23 @@ dependencies = [
 ]
 
 [[package]]
+name = "karb-daftar"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "base64 0.23.1",
+ "futures-util",
+ "karb-core",
+ "libsqlite3-sys",
+ "serde",
+ "serde_json",
+ "sha2 0.11.3",
+ "sqlx",
+ "thiserror",
+ "tokio",
+]
+
+[[package]]
 name = "karb-docs"
 version = "0.1.0"
 dependencies = [
@@ -2407,6 +2424,7 @@ dependencies = [
  "karb-agent",
  "karb-contract",
  "karb-core",
+ "karb-daftar",
  "karb-docs",
  "karb-engine",
  "karb-fleet-proto",

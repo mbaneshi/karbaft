@@ -17,8 +17,8 @@
 use super::types::{QUERY_ROW_CAP, QUERY_TIMEOUT_MS, QueryResponse};
 use super::value::read;
 use super::{DaftarError, record};
-use crate::ctx::Ctx;
 use futures_util::TryStreamExt;
+use karb_core::ctx::Ctx;
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use sqlx::{AssertSqlSafe, Column, Executor, Row, SqlSafeStr, SqlitePool};
@@ -334,7 +334,7 @@ pub async fn run_with_timeout(
     .await?;
     // Outlives the connection that points at it.
     let withheld = Box::new(withheld.to_vec());
-    let ro = crate::db::open_read_only(data_dir).await?;
+    let ro = karb_core::db::open_read_only(data_dir).await?;
     let out = execute(&ro, sql, &withheld, limit).await;
     ro.close().await;
     let (columns, rows, truncated, elapsed_ms) = out?;
