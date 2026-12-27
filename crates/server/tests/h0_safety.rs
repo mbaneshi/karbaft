@@ -396,6 +396,7 @@ enum Visitors {
 /// below until someone decides, and a declaration changes its line here.
 const PUBLIC_ROWS: &[(&str, Visitors)] = &[
     ("alias", Visitors::None),
+    ("assets_asset", Visitors::None),
     ("availability_override", Visitors::None),
     ("availability_rule", Visitors::None),
     ("booking", Visitors::None),
@@ -630,9 +631,11 @@ async fn f1_visitor_runs_only_the_reviewed_list() {
         // `crm.outreach.draft` and `.check`; the crm test
         // `visitors_cannot_run_the_auto_outreach_commands` covers all three.
         // `lead.followup.check` likewise; `visitor_cannot_check_a_lead` covers it.
+        // `assets.get` too; `visitor_cannot_read_the_file_library` covers it.
         if name.ends_with(".intake")
             || VISITOR_COMMANDS.contains(&name.as_str())
             || name == "knowledge.search"
+            || name == "assets.get"
             || name == "crm.outreach.draft"
             || name == "crm.outreach.check"
             || name == "lead.followup.check"
@@ -673,6 +676,30 @@ async fn visitor_cannot_search_knowledge() {
         matches!(out, Err(CommandError::Forbidden { .. })),
         "expected Forbidden, got {out:?}"
     );
+}
+
+/// `assets.search` and `assets.get` are `Auto`; both refuse a visitor
+/// themselves, with a well-formed input and whatever the visitor holds.
+#[tokio::test]
+async fn visitor_cannot_read_the_file_library() {
+    let (_app, state, _d) = setup().await;
+    let visitor = Actor {
+        sub: "visitor".into(),
+        username: "visitor".into(),
+        perms: vec!["*:*".into()],
+        kind: ActorKind::Visitor,
+    };
+    let ctx = Ctx::system(visitor);
+    for (name, input) in [
+        ("assets.search", json!({"query": "x"})),
+        ("assets.get", json!({"object_id": "any"})),
+    ] {
+        let out = state.commands.run(&ctx, name, input).await;
+        assert!(
+            matches!(out, Err(CommandError::Forbidden { .. })),
+            "{name}: expected Forbidden, got {out:?}"
+        );
+    }
 }
 
 /// `lead.followup.check` is `Auto` too; it refuses any visitor itself, with

@@ -21,6 +21,13 @@ use std::sync::Arc;
 /// reason. A new type must be added here or to `home::RECORD_TYPES`: the
 /// test below fails until someone decides.
 const WITHHELD_TYPES: &[(&str, &str)] = &[
+    // Left out, not exported: a row sits next to consent notes. The title
+    // and alt text of public pictures belong to a site's definition later,
+    // once media files are in a home repository.
+    (
+        "assets_asset",
+        "describes stored files, next to consent notes",
+    ),
     (
         "availability_override",
         "a staff member's absences and a free note",
