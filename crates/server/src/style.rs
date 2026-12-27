@@ -422,6 +422,15 @@ fn primitive(type_: &str) -> &'static [&'static str] {
             ".l-steps>li:not(:last-child)::before{content:\"\";position:absolute;inset-inline-start:calc(1.125rem - 1px);inset-block:2.25rem 0;inline-size:2px;background:var(--color-border-default)}",
             ".l-steps>li:not(:last-child)::after{content:\"\";position:absolute;inset-inline-start:calc(1.125rem - 1px);inset-block:2.25rem 0;inline-size:2px;background:var(--color-text-brand);transform-origin:top;transform:scaleY(var(--lit))}",
         ],
+        // By the form's own width, not the screen's: a bar in a narrow column
+        // folds to rows. A button in a row ends where the inputs end.
+        "form_fields" => &[
+            "form.lead.lead-fields{display:flex;flex-wrap:wrap;align-items:flex-start}",
+            "form.lead.lead-fields>*{flex:1 1 100%}",
+            "form.lead.lead-fields>.share{flex:1 1 11rem}",
+            "form.lead.lead-fields>.share:has(>button){flex:0 0 auto;align-self:flex-end}",
+            "form.lead.lead-fields>button{flex:0 0 auto}",
+        ],
         "drawing" => &[
             ".drawing{display:block;inline-size:100%;max-block-size:80svh;stroke-linecap:round;stroke-linejoin:round}\
 .drawing .dr-line{stroke:var(--color-border-strong)}\

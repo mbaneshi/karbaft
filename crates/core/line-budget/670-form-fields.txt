@@ -1,0 +1,2 @@
+# The list of fields a form draws (#670): the name and the phone are in it, nothing twice, only where consent is asked.
++29

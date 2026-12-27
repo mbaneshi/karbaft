@@ -1181,5 +1181,12 @@
 	"شناسهٔ ارائه‌دهنده": "ID do fornecedor",
 	"صف ارسال": "Fila de envio",
 	"فرستنده": "Remetente",
-	"هدف": "Finalidade"
+	"هدف": "Finalidade",
+	"خانه": "Campo",
+	"خانه‌های فرم": "Campos do formulário",
+	"پهنا": "Largura",
+	"دکمهٔ ارسال": "Botão de envio",
+	"یک ردیف کامل": "Uma linha própria",
+	"هم‌ردیف با کناری": "Na mesma linha do vizinho",
+	"فقط در چیدمان فشرده. نام و تلفن همیشه باید باشند؛ تیک رضایت خودش می‌آید.": "Só na disposição compacta. O nome e o telefone têm de estar sempre; a caixa de consentimento aparece sozinha."
 }

@@ -1181,5 +1181,12 @@
 	"شناسهٔ ارائه‌دهنده": "Provider's ID",
 	"صف ارسال": "Send queue",
 	"فرستنده": "Sender",
-	"هدف": "Purpose"
+	"هدف": "Purpose",
+	"خانه": "Field",
+	"خانه‌های فرم": "Form fields",
+	"پهنا": "Width",
+	"دکمهٔ ارسال": "Send button",
+	"یک ردیف کامل": "A row of its own",
+	"هم‌ردیف با کناری": "Same row as its neighbour",
+	"فقط در چیدمان فشرده. نام و تلفن همیشه باید باشند؛ تیک رضایت خودش می‌آید.": "Compact layout only. The name and the phone must always be there; the consent tick comes by itself."
 }
