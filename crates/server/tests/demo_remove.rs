@@ -21,6 +21,9 @@ use serde_json::{Value, json};
 use std::collections::BTreeMap;
 use std::path::Path;
 
+#[path = "common/thin_packs.rs"]
+mod thin_packs;
+
 /// The site as the command opens it: with no background work, whose own
 /// events (a follow-up booked for a demo lead) would count as the removal's.
 async fn site() -> (AppState, tempfile::TempDir) {
@@ -34,16 +37,33 @@ async fn site() -> (AppState, tempfile::TempDir) {
     (state, dir)
 }
 
-fn load(name: &str) -> Pack {
+/// A pack read from a copy with tiny pictures (no test here is about them).
+struct Loaded {
+    pack: Pack,
+    thin: thin_packs::Thin,
+}
+
+impl std::ops::Deref for Loaded {
+    type Target = Pack;
+
+    fn deref(&self) -> &Pack {
+        &self.pack
+    }
+}
+
+fn load(name: &str) -> Loaded {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../packs");
-    pack::from_path(&root.join(name)).unwrap()
+    let thin = thin_packs::thin(&root.join(name));
+    let pack = pack::from_path(thin.path()).unwrap();
+    Loaded { pack, thin }
 }
 
 /// The pack `name` with other content, its pictures and demo data as they are.
-fn load_as(name: &str, content: Value) -> Pack {
+fn load_as(name: &str, content: Value) -> Loaded {
+    let Loaded { pack, thin } = load(name);
     let mut p: Pack = serde_json::from_value(content).unwrap();
-    p.dir = load(name).dir;
-    p
+    p.dir = pack.dir;
+    Loaded { pack: p, thin }
 }
 
 async fn apply(state: &AppState, p: &Pack, demo: bool) {
@@ -405,7 +425,8 @@ async fn an_unmarked_site_is_only_listed() {
 /// printed.
 #[tokio::test]
 async fn the_templates_placeholders_are_listed_and_its_other_rows_counted() {
-    let file = load("dental").dir.unwrap().join("pack.json");
+    let dental = load("dental");
+    let file = dental.dir.as_ref().unwrap().join("pack.json");
     let mut pack: Value = serde_json::from_str(&std::fs::read_to_string(file).unwrap()).unwrap();
     for row in pack["seed"].as_array_mut().unwrap() {
         if row["type"] == "provider" {
@@ -447,7 +468,11 @@ async fn the_templates_placeholders_are_listed_and_its_other_rows_counted() {
 
 #[tokio::test]
 async fn another_packs_demo_rows_hold_the_mark() {
-    let (first, second) = (load("mobile-shop"), load("professional"));
+    let (first, mut second) = (load("mobile-shop"), load("professional"));
+    // Removal looks for the other pack in the folder beside the first.
+    let beside = first.thin.path().with_file_name("professional");
+    std::fs::rename(second.thin.path(), &beside).unwrap();
+    second.pack.dir = Some(beside);
     let (state, dir) = site().await;
     apply(&state, &first, true).await;
     apply(&state, &second, true).await;
