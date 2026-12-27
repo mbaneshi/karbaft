@@ -1,6 +1,6 @@
 # Now
 
-**Updated: 2026-12-28 00:42 Tehran** by session 5, the supervisor. State of the hour: `.claude/skills/takeover/supervisor brief`.
+**Updated: 2026-12-28 00:45 Tehran** by session 5, the supervisor. State of the hour: `.claude/skills/takeover/supervisor brief`.
 The role and its limits: `docs/operations/SUPERVISOR_MANDATE.md`. The script and the mandate are in `dev` since #1390;
 FD-64 to FD-69 are in `dev` since carrier 1 (#1391).
 
@@ -58,7 +58,7 @@ founder's approval.
 | `provision-fixes` | the whole life of one invented business: ran once, end to end; now fewer steps by hand, and one step back inside the rehearsal | `claude/rehearsal` `7ccb4472`, `claude/one-engine` `683d66ced` |
 | `accounts` | a site's home loses no setting without a decision | on `claude/home-round-trip`; file library parked |
 | `cell-spec` | can a freshly built business do its work: form, booking, order, notice | new; sample sites parked |
-| `contract-file` | the rule for stored shapes and its test. Known since 00:00: going back by copy works on all 11 packs and loses what came after; the old program on an upgraded folder does NOT read everything | `claude/lane-f-there-and-back` `e8b045592` |
+| `contract-file` | the rule for stored shapes is written, with a test (proposed). Next: prove that the older program can read everything if the next release only reads the three new keys and writes none; all 11 packs | `claude/lane-f-stored-shapes` `d5f8aa288`, stays out of `dev` until the founder chooses |
 | `engine-spec` | full run of the country fixes; then pull the plug at the worst moments | `claude/lane-c-any-country`; wording stays a paper |
 | `CI throughput investigation` | the whole check once in a cloud container, timed | on top of `ci/mac-gate` |
 | `export` | speed and memory, before and after; then the experiment: an application made of data only | `claude/before-after-run`; the founder said yes in its window |
