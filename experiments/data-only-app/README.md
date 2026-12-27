@@ -76,3 +76,7 @@ half of the same step and could come first; #809 decides run-time types.
 fields, a large number of rows, the assistant itself, `karb contract export`
 (it is built without the file). Dependencies between data and module code
 (packs, pages, blocks) were not tried.
+
+## Handover
+
+For session 13: the answer is above; nothing here is meant for dev.
