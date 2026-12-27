@@ -91,17 +91,17 @@ async fn a_reissued_link_replaces_the_unused_one() {
     let old = issue_setup_link(&pool, &sub, TTL).await.unwrap();
     let new = reissue_setup_link(&pool, "owner", TTL).await.unwrap();
     assert_ne!(old, new);
+    let rows: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM setup_link")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(rows, 1, "one link per owner");
 
     let r = redeem_setup_link(&pool, &old, &PASS).await;
     assert!(matches!(r, Err(AuthError::InvalidCredentials)), "{r:?}");
     redeem_setup_link(&pool, &new, &PASS).await.unwrap();
     login(&pool, "owner", &PASS).await.unwrap();
 
-    let rows: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM setup_link")
-        .fetch_one(&pool)
-        .await
-        .unwrap();
-    assert_eq!(rows, 1, "one link per owner");
     let events: Vec<String> =
         sqlx::query_scalar("SELECT event FROM event_log WHERE event = 'user.setup_link_reissued'")
             .fetch_all(&pool)
@@ -134,11 +134,49 @@ async fn an_owner_who_signed_in_gets_no_new_link() {
     let r = reissue_setup_link(&pool, "owner", TTL).await;
     assert!(matches!(r, Err(ReissueError::Active)), "{r:?}");
     login(&pool, "owner", &PASS).await.unwrap();
-    let live: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM setup_link WHERE redeemed_at IS NULL")
+    let live: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM setup_link")
         .fetch_one(&pool)
         .await
         .unwrap();
     assert_eq!(live, 0);
+}
+
+/// v0.18.35 removes the row when an expired link is tried. A database it left
+/// so has nothing to send again, as before this change.
+#[tokio::test]
+async fn an_expired_link_that_v0_18_35_removed_is_not_reissued() {
+    let (_d, pool, sub) = site().await;
+    issue_setup_link(&pool, &sub, Duration::ZERO).await.unwrap();
+    sqlx::query("DELETE FROM setup_link")
+        .execute(&pool)
+        .await
+        .unwrap();
+    let r = reissue_setup_link(&pool, "owner", TTL).await;
+    assert!(matches!(r, Err(ReissueError::NoLink)), "{r:?}");
+}
+
+/// What v0.18.35 leaves after a used link: no row, and the password event.
+/// This program leaves the same, so one test stands for both.
+#[tokio::test]
+async fn a_used_link_leaves_no_row_and_the_event() {
+    let (_d, pool, sub) = site().await;
+    let token = issue_setup_link(&pool, &sub, TTL).await.unwrap();
+    redeem_setup_link(&pool, &token, &PASS).await.unwrap();
+    let rows: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM setup_link")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(rows, 0);
+    let events: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*) FROM event_log WHERE entity_id = ? AND event = 'user.password_changed'",
+    )
+    .bind(&sub)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(events, 1);
+    let r = reissue_setup_link(&pool, "owner", TTL).await;
+    assert!(matches!(r, Err(ReissueError::Active)), "{r:?}");
 }
 
 /// The link's own row is left as it was: nothing was issued.
