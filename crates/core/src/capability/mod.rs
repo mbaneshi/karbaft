@@ -13,6 +13,7 @@ pub mod messenger;
 pub mod payments;
 pub mod redact;
 pub mod sms;
+pub mod telemetry;
 
 pub use ai::{
     AiProvider, AiRequest, AiResponse, AiSender, AiUsage, FakeAi, Message, Picture, RequestRefused,

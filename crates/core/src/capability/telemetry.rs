@@ -4,7 +4,7 @@
 //! `'ai:' || turn_ref || ':' || call_index = wallet_hold.ref` joins the two.
 //! [`captures_without_invocation`] is the operator query for the gap.
 
-use crate::capability::CapabilityError;
+use super::CapabilityError;
 use crate::clock::{Clock, to_db};
 use anyhow::{Context, anyhow};
 use serde::Serialize;

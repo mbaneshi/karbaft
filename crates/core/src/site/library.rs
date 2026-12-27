@@ -222,7 +222,7 @@ pub async fn adopt_ops(
     conn: &mut SqliteConnection,
     type_: &str,
     to: u32,
-) -> anyhow::Result<Vec<crate::changeset::Op>> {
+) -> anyhow::Result<Vec<crate::changeset_op::Op>> {
     let mut by_page: Vec<(String, Vec<Value>)> = vec![];
     for u in uses(conn, type_)
         .await?
@@ -244,7 +244,7 @@ pub async fn adopt_ops(
             .await?;
         let input = json!({"page_id": page_id, "version": version, "ops": ops});
         let command = "page.change".to_owned();
-        out.push(crate::changeset::Op { command, input });
+        out.push(crate::changeset_op::Op { command, input });
     }
     Ok(out)
 }
