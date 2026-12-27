@@ -22,6 +22,8 @@
 #   karb-ctl pack-looks <binary> <pack>
 #   karb-ctl pack-flags <binary>
 #   karb-ctl host-free  <site> <host>
+#   karb-ctl unused     <site>
+#   karb-ctl pages      <site>
 #   karb-ctl hub-status
 #   karb-ctl hub-upgrade <binary> <version>
 #   karb-ctl home      init <site> [--remote <address> [--unchecked]] | off <site> | status [site] | restore <site> <dir>
@@ -2166,6 +2168,54 @@ cmd_host_free() {
 	fi
 }
 
+# Stops the site and says whether it may be cleared: nobody but the owner the
+# runner made has an account, and nobody has signed in or used a link. Exit 3,
+# with the site as it was, when someone has. The database is read by the site's
+# own user.
+cmd_unused() {
+	local site=$1 was rc=0
+	lookup "$site" >/dev/null
+	was=$("$SYSTEMCTL" is-active "karb@$site.service" 2>/dev/null || true)
+	"$SYSTEMCTL" stop "karb@$site.service"
+	"$SYSTEMD_RUN" --wait --pipe --quiet --collect \
+		-p DynamicUser=yes -p "User=karb-$site" -p "StateDirectory=karb/$site" \
+		-p NoNewPrivileges=yes -p ProtectSystem=strict -p ProtectHome=yes \
+		/usr/bin/python3 -I -c '
+import os, sqlite3, sys
+path = sys.argv[1]
+if not os.path.exists(path):
+    sys.exit(0)
+db = sqlite3.connect(path)
+have = {r[0] for r in db.execute("select name from sqlite_master where type=\"table\"")}
+def count(table, sql):
+    return db.execute(sql).fetchone()[0] if table in have else 0
+used = (count("users", "select count(*) from users where username <> \"owner\" or phone is not null")
+        or count("sessions", "select count(*) from sessions")
+        or count("setup_link", "select count(*) from setup_link where redeemed_at is not null")
+        or count("event_log", "select count(*) from event_log where entity_type=\"user\" and event=\"user.password_changed\""))
+sys.exit(3 if used else 0)
+' "/var/lib/karb/$site/karb.db" || rc=$?
+	if ((rc)) && [[ $was == active ]]; then "$SYSTEMCTL" start "karb@$site.service"; fi
+	return "$rc"
+}
+
+# Every page the sitemap lists, and the home page, opens with no {{placeholder}}
+# left in it.
+cmd_pages() {
+	local site=$1 hp host port path body
+	local -a paths
+	hp=$(lookup "$site")
+	host=${hp% *} port=${hp#* }
+	fetch() { "$CURL" -fsS -m 10 -H "Host: $host" -H "X-Forwarded-Proto: https" "http://127.0.0.1:$port$1"; }
+	body=$(fetch /sitemap.xml) || die "pages: $site: no sitemap"
+	mapfile -t paths < <(grep -o '<loc>[^<]*</loc>' <<<"$body" | sed -E 's|<loc>https?://[^/<]*||; s|</loc>||')
+	for path in / "${paths[@]}"; do
+		body=$(fetch "${path:-/}") || die "pages: $site: ${path:-/} does not open"
+		[[ $body != *'{{'* ]] || die "pages: $site: ${path:-/} has a placeholder left"
+	done
+	say "pages: $site ok (${#paths[@]} listed)"
+}
+
 # A move in progress is a record of ONE site: the address it had and its own
 # files. Putting it back touches that site's inventory line and files only.
 set_host_files() {
@@ -2504,7 +2554,7 @@ cmd_hub_upgrade() {
 cmd=$1
 shift
 case $cmd in
-status | provision | upgrade | upgrade-release | upgrade-recover | backup | backup-files | restore | remove | exec | smoke | rollback | deploy | suspend | resume | backup-off | set-host | host-free | pack-apply | pack-looks | pack-flags | hub-status | hub-upgrade | home | home-commit | home-push) ;;
+status | provision | upgrade | upgrade-release | upgrade-recover | backup | backup-files | restore | remove | exec | smoke | rollback | deploy | suspend | resume | backup-off | set-host | host-free | unused | pages | pack-apply | pack-looks | pack-flags | hub-status | hub-upgrade | home | home-commit | home-push) ;;
 -h | --help | help) usage ;;
 *) usage ;;
 esac
@@ -2530,7 +2580,7 @@ fi
 if [[ $REQUIRE_ROOT == 1 && $(id -u) != 0 ]]; then die "run as root (sudo karb-ctl $cmd ...)"; fi
 
 # One change at a time per host (flock is util-linux; absent on macOS tests).
-if [[ $cmd != status && $cmd != host-free && $cmd != exec && $cmd != smoke && $cmd != pack-looks && $cmd != pack-flags && $cmd != hub-status && "$cmd ${1:-}" != "home status" && ! ($cmd == upgrade-recover && ${2:-} == --pre-start) ]] && command -v flock >/dev/null; then
+if [[ $cmd != status && $cmd != host-free && $cmd != pages && $cmd != exec && $cmd != smoke && $cmd != pack-looks && $cmd != pack-flags && $cmd != hub-status && "$cmd ${1:-}" != "home status" && ! ($cmd == upgrade-recover && ${2:-} == --pre-start) ]] && command -v flock >/dev/null; then
 	shared_dirs "$KARB_LIB"
 	exec 9>"$KARB_LIB/.lock"
 	if [[ $cmd == pack-apply ]]; then
@@ -2568,6 +2618,8 @@ resume) (($# == 1)) || usage; cmd_resume "$@" ;;
 backup-off) (($# == 1)) || usage; cmd_backup_off "$@" ;;
 set-host) (($# >= 2 && $# <= 4)) || usage; cmd_set_host "$@" ;;
 host-free) (($# == 2)) || usage; cmd_host_free "$@" ;;
+unused) (($# == 1)) || usage; cmd_unused "$@" ;;
+pages) (($# == 1)) || usage; cmd_pages "$@" ;;
 pack-apply) (($# >= 2 && $# <= 7)) || usage; cmd_pack_apply "$@" ;;
 pack-looks) (($# == 2)) || usage; cmd_pack_looks "$@" ;;
 pack-flags) (($# == 1)) || usage; cmd_pack_flags "$@" ;;

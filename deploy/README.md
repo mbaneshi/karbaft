@@ -1286,7 +1286,7 @@ client's other details the request gave: `phone`, `mobile`, `address`,
   port) → `karb-ctl provision` → `karb-ctl pack-apply` (with the look,
   when there is one) → `karb user
   create-owner --config /etc/karb/<site>.toml owner --setup-link` as the
-  site's user → `karb-ctl smoke` → the site is added to
+  site's user → `karb-ctl smoke` and `karb-ctl pages` → the site is added to
   `/var/lib/karb-agent/provisioned` → only then the token goes to
   `/var/lib/karb-agent/results/<id>.token` (the agent's, 0600, by rename), so
   the owner gets no link to a site that did not pass its check;
@@ -1359,6 +1359,24 @@ file; `"..."` around a value is allowed, a repeated key is an error):
 | `RELEASES_DIR` | root-owned directory of release pointers: `new-sites` (the default) and any name a job may give as `release`, each a symlink to an installed binary such as `/usr/local/lib/karb/versions/karb-v0.13.0` (its `karb-` suffix becomes the label) |
 | `PAUSED_URL` | as for `karb-ctl suspend`; required here because a failed job is suspended |
 | `TRAEFIK_DYNAMIC` | optional, as for karb-ctl; a route file for the name refuses a provision. The runner must be able to write here from inside its own sandbox (see below) |
+| `PRICES_FILE` | optional: the host's price list, root's and readable by all; set on every new site before its content, so a priced feature is off until paid for or granted |
+
+#### Orders: the operator's way in
+
+`karb-order ORDER.json --send PROGRAM [--home DIR] [--release NAME]` turns an
+order (`order.example.json`) into a job in `/var/lib/karb-agent/orders`, a
+spool only root can write, runs the runner and gives the owner's link to
+PROGRAM. There is one engine: the same parser, limits, names, lock and checks.
+Only an order may carry `features=` (which of the pack's features) and
+`home=1` (content from the site's home repository, copied beside the job);
+neither can grant a paid feature. Its link is written beside the job, for
+root, never to the agent's results.
+
+A site is handed over after `karb-ctl smoke` and `karb-ctl pages` (the home
+page and every page in the sitemap opens with no placeholder left). What it
+was built from (program, pack version, features, price list) is recorded in
+`/etc/karb/built/<site>`. A half-built site is cleared on the next try only
+if nobody has an account on it or has signed in (`karb-ctl unused`).
 
 A bad or missing key makes the runner exit 4 and leave every job queued; the
 path unit's trigger limit then stops it until the operator fixes `ctl.env`
