@@ -13,12 +13,18 @@ T={
 # 1i: trust ticks, the shared icon set has them. counter 4: the `steps` block fills by scroll. 6: hollow marker is missing.
 S={(p,i+1):set(x.replace('1i','').split()) for p,r in T.items() for i,x in enumerate(r)}
 assert len(S)==61
-for n,have in (('as recorded',set()),('dev',DEV),('lane',LANE)): 
-    w=[k for k,v in S.items() if not v-have]
+# Motion (11) read against the seven original sketches by session 2, 2026-12-27.
+OK=[('karbaft',1),('karbaft',3),('stage',2),('stage',3),('ribbon',3),('ribbon',4),('film',1),('showcase',2),('showcase',3),('showcase',6)]  # enter, sequence and the connector give it
+HOLD=[('karbaft',2),('film',2),('film',3),('film',5)]  # a held scene: item 12, already on each
+NEW={('ribbon',1):'drift',('stage',1):'loop',('showcase',1):'loop',('notebook',1):'loop',('ribbon',6):'flow',('ribbon',9):'flow',('film',9):'words'}
+LOOK=[k for k,v in S.items() if '11' in v]; assert len(LOOK)==21 and set(LOOK)==set(OK)|set(HOLD)|set(NEW)
+NOW={k:(v-{'11'})|({NEW[k]} if k in NEW else set()) for k,v in S.items()}
+for n,have,at in (('as recorded',set(),S),('dev',DEV,NOW),('lane',LANE,NOW)):
+    w=[k for k,v in at.items() if not v-have]
     if n=='dev': w.append(('counter',4))
     print(n,len(w),{p:sum(k[0]==p for k in w) for p in T})
-R={k:v-LANE for k,v in S.items() if v-LANE}
-items=sorted(set().union(*R.values()))
+R={k:v-LANE for k,v in NOW.items() if v-LANE}
+items=sorted(set().union(*R.values())-{'loop'})  # loops are refused by the rules
 print('only this one missing:',{i:[f'{k[0]}{k[1]}' for k,v in R.items() if v=={i}] for i in items if any(v=={i} for v in R.values())})
 print('blocks:',sorted(((sum(i in v for v in R.values()),i) for i in items),reverse=True))
 best=max(itertools.combinations(items,5),key=lambda c:sum(v<=set(c) for v in R.values())); print('best five',best,sum(v<=set(best) for v in R.values()))
