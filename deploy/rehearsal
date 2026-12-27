@@ -1,0 +1,41 @@
+#!/usr/bin/env bash
+# One life of one invented business, on fresh containers: no server, no real name.
+#   deploy/rehearsal OLD_PROGRAM NEW_PROGRAM [OLD_TAG]
+# Needs docker and an image (REHEARSAL_IMAGE) with systemd, curl, python3 and git.
+# Prints each step and ends with two lists: what came back by itself, and what a person did by hand.
+set -uo pipefail
+here=$(cd "$(dirname "$0")" && pwd)
+root=$(dirname "$here")
+old=$1 new=$2 tag=${3:-v0.18.35}
+image=${REHEARSAL_IMAGE:-karb-host-git}
+T=$(mktemp -d)
+trap 'docker rm -f life-a life-b >/dev/null 2>&1; rm -rf "$T"' EXIT
+git -C "$root" archive "$tag" packs | tar -x -C "$T" || exit 2
+chmod -R a+rX "$T"
+
+host() { # host NAME: a clean machine, then what a person installs on it
+	docker rm -f "$1" >/dev/null 2>&1
+	docker run -d --name "$1" --privileged --network none --cgroupns=private --tmpfs /run --tmpfs /run/lock \
+		-v /sys/fs/cgroup:/sys/fs/cgroup:rw "$image" >/dev/null || exit 2
+	sleep 8
+	docker exec "$1" mkdir -p /opt/karb /opt/carry
+	for d in deploy countries; do docker cp "$root/$d" "$1:/opt/karb/"; done
+	docker cp "$T/packs" "$1:/opt/karb/"
+	docker cp "$old" "$1:/opt/karb-old"
+	docker cp "$new" "$1:/opt/karb-new"
+	docker exec "$1" bash /opt/karb/deploy/rehearsal-host.sh >/dev/null || exit 2
+}
+inside() { docker exec "$1" python3 /opt/karb/deploy/rehearsal_inside.py "$2"; }
+
+host life-a
+inside life-a first
+docker cp life-a:/opt/carry/. "$T/carry"
+echo "== the machine is lost; a clean one"
+host life-b
+docker cp "$T/carry/." life-b:/opt/carry
+docker exec life-b chmod -R a+rX /opt/carry
+inside life-b second
+echo "== step 7, the way back (scripts/upgrade-check, its own invented site, on the salon pack)"
+python3 "$root/scripts/upgrade-check" "$old" "$new" --pack="$T/packs/salon" --owner --need=page,forms,booking |
+	grep -E '^(FAIL|SKIP)|^== '
+docker cp life-b:/opt/carry/lists.txt "$T/lists.txt" && cat "$T/lists.txt"
