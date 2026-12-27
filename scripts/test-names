@@ -1,0 +1,39 @@
+#!/usr/bin/env python3
+"""The full list of tests of `cargo test <arguments>`, one per line: crate, test
+file, test. A file has the same name here whether it is a program by itself or
+part of one (tests/programs/), so two trees can be compared with `diff`.
+
+    scripts/test-names --workspace --locked >after.txt
+"""
+
+import json
+import os
+import re
+import subprocess
+import sys
+
+# A list from another tree: run this script from here, in that tree's folder.
+out = subprocess.run([os.environ.get("CARGO", "cargo"), "test", "--no-run", "--message-format=json-render-diagnostics", *sys.argv[1:]],
+                     stdout=subprocess.PIPE, text=True)
+if out.returncode:
+    sys.exit(out.returncode)
+lines, programs = [], 0
+for line in out.stdout.splitlines():
+    if not line.startswith("{"):
+        continue
+    m = json.loads(line)
+    if m.get("reason") != "compiler-artifact" or not m.get("executable") or not m["profile"]["test"]:
+        continue
+    programs += 1
+    folder, target = os.path.dirname(m["manifest_path"]), m["target"]
+    crate = os.path.relpath(folder, os.getcwd())
+    listed = subprocess.run([m["executable"], "--list", "--format=terse"], cwd=folder, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, text=True)
+    tests = re.findall(r"^(.+): (?:test|benchmark)$", listed.stdout, re.M)
+    if listed.returncode or not tests and "harness" not in target:
+        print(f"note: {crate} {target['name']} lists no test", file=sys.stderr)
+    many = os.path.basename(os.path.dirname(target["src_path"])) == "programs"
+    for t in tests:
+        file, name = t.split("::", 1) if many else (f"{target['kind'][0]}:{target['name']}" if target["kind"] != ["test"] else target["name"], t)
+        lines.append(f"{crate} {file} {name}")
+print("\n".join(sorted(lines)))
+print(f"{len(lines)} tests in {programs} programs", file=sys.stderr)

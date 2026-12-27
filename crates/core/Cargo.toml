@@ -6,6 +6,10 @@ version.workspace = true
 authors.workspace = true
 homepage.workspace = true
 repository.workspace = true
+# The files in tests/ are compiled into the few programs below, not one program each.
+# Files that change process-wide lists (views, pieces, block types, a log reader) stay
+# programs of their own, so that a plain `cargo test` works too.
+autotests = false
 
 [dependencies]
 async-trait = "0.1.92"
@@ -45,3 +49,46 @@ karb-core = { path = ".", features = ["contract"] }
 karb-module-blocks = { path = "../modules/blocks" }
 tempfile = "3.27.0"
 icu_calendar = "2"
+
+[[test]]
+name = "core_a"
+path = "tests/programs/core_a.rs"
+
+[[test]]
+name = "core_b"
+path = "tests/programs/core_b.rs"
+
+[[test]]
+name = "core_c"
+path = "tests/programs/core_c.rs"
+
+[[test]]
+name = "core_d"
+path = "tests/programs/core_d.rs"
+
+[[test]]
+name = "agent_answer"
+
+[[test]]
+name = "agent_turn"
+
+[[test]]
+name = "catalogue"
+
+[[test]]
+name = "changeset"
+
+[[test]]
+name = "composition"
+
+[[test]]
+name = "jobs_once"
+
+[[test]]
+name = "module"
+
+[[test]]
+name = "theme_scale"
+
+[[test]]
+name = "view"

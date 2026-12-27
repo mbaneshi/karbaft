@@ -7,9 +7,15 @@ the documentation examples: the same tests, in the same folder and with the
 same settings. The output of a program that failed is printed whole; the exit
 status is 0 only when every one of them passed.
 
+Some programs hold many test files (`tests/programs/*.rs`, each file a module).
+Such a program is started once per file, so every file still has a process of its
+own: they set process-wide things (views, pieces, block types, a log reader).
+`--test NAME` also takes the name of such a file.
+
 CI_TEST_PROGRAMS: how many at once (three quarters of the processors when unset).
 """
 
+import glob
 import json
 import os
 import re
@@ -28,8 +34,47 @@ LIMIT = 45 * 60  # seconds for one program; a stuck one must not hold the machin
 CARGO = os.environ.get("CARGO", "cargo")
 
 
+def programs_of():
+    """{test file name: {program name}} for the files that are part of a program."""
+    found = {}
+    for path in glob.glob("crates/**/tests/programs/*.rs", recursive=True):
+        with open(path, encoding="utf-8") as f:
+            for name in re.findall(r"^mod (\w+);", f.read(), re.M):
+                found.setdefault(name, set()).add(os.path.basename(path)[:-3])
+    return found
+
+
+def translate(args):
+    """(arguments for cargo, the names given with --test or None for all)."""
+    of, out, named, i = programs_of(), [], [], 0
+    while i < len(args):
+        if args[i] == "--test" and i + 1 < len(args):
+            named.append(args[i + 1])
+            i += 1
+        elif args[i].startswith("--test="):
+            named.append(args[i][len("--test="):])
+        else:
+            out.append(args[i])
+        i += 1
+    # A name can be a file in one crate and a program in another (`features`):
+    # both are asked for, and cargo refuses a name that is neither.
+    targets = {p for n in named for p in of.get(n, ())}
+    targets |= {n for n in named if n not in of or own_program(n)}
+    return out + [a for t in sorted(targets) for a in ("--test", t)], set(named) or None
+
+
+def own_program(name):
+    """Whether a file of this name is still a program by itself somewhere."""
+    for path in glob.glob(f"crates/**/tests/{name}.rs", recursive=True):
+        with open(os.path.join(os.path.dirname(path), "..", "Cargo.toml"), encoding="utf-8") as f:
+            text = f.read()
+        if not re.search(r"^autotests\s*=\s*false", text, re.M) or re.search(rf'^name\s*=\s*"{name}"', text, re.M):
+            return True
+    return False
+
+
 def build(args):
-    """The test programs of `cargo test <args>`: [(package folder, program)]."""
+    """The test programs of `cargo test <args>`: [(package folder, program, made of files)]."""
     cmd = [CARGO, "test", "--no-run", "--message-format=json-render-diagnostics", *args]
     out = subprocess.run(cmd, stdout=subprocess.PIPE, text=True)
     if out.returncode:
@@ -41,29 +86,48 @@ def build(args):
         except ValueError:
             continue
         if m.get("reason") == "compiler-artifact" and m.get("executable") and m["profile"]["test"]:
-            found.append((os.path.dirname(m["manifest_path"]), m["executable"]))
+            many = os.path.basename(os.path.dirname(m.get("target", {}).get("src_path", ""))) == "programs"
+            found.append((os.path.dirname(m["manifest_path"]), m["executable"], many))
     return found
 
 
-def units(program):
-    """What is started for a program: itself, or each test of a long one."""
-    folder, path = program
-    if os.path.basename(path).startswith(LONG):
+def units(program, named=None):
+    """What is started for a program: (folder, path, label, its tests or None for all).
+
+    One for itself, one per test of a long one, one per file of a program made of files."""
+    folder, path, many = program
+    long = os.path.basename(path).startswith(LONG)
+    if many or long:
         out = subprocess.run([path, "--list", "--format=terse"], cwd=folder, stdin=subprocess.DEVNULL,
                              stdout=subprocess.PIPE, text=True)
         tests = re.findall(r"^(.+): test$", out.stdout, re.M)
+        if many:
+            if out.returncode:
+                sys.exit(f"{path} does not list its tests")
+            files = {}
+            for t in tests:
+                files.setdefault(t.split("::")[0], []).append(t)
+            found = []
+            for name, own in files.items():
+                if named and name not in named:
+                    continue
+                if name.startswith(LONG):
+                    found += [(folder, path, t, [t]) for t in own]
+                else:
+                    found.append((folder, path, name, own))
+            return found
         if out.returncode == 0 and tests:
-            return [(folder, path, t) for t in tests]
-    return [(folder, path, None)]
+            return [(folder, path, t, [t]) for t in tests]
+    return [(folder, path, None, None)]
 
 
 def run(unit, tmp):
-    folder, path, test = unit
+    folder, path, label, tests = unit
     env = {**os.environ, "CARGO_MANIFEST_DIR": folder, "TMPDIR": tmp}
     start = time.time()
     try:
         r = subprocess.run(
-            [path, "--exact", test] if test else [path, "--test-threads=2"],
+            [path, *(["--exact", *tests] if tests else []), *(["--test-threads=2"] if not tests or len(tests) > 1 else [])],
             cwd=folder, env=env, stdin=subprocess.DEVNULL,
             stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=LIMIT,
         )
@@ -78,9 +142,9 @@ def run(unit, tmp):
         counts = [(named, 0, 0)] if named else []
     total = [sum(int(c[i]) for c in counts) for i in range(3)]
     # A program that ends well without saying what it ran has not been tested,
-    # and a test started by its name must have been found.
-    ok = code == 0 and bool(counts) and (test is None or sum(total) == 1)
-    return f"{name} {test}" if test else name, ok, code, time.time() - start, total, text
+    # and every test started by its name must have been found.
+    ok = code == 0 and bool(counts) and (tests is None or sum(total) == len(tests))
+    return f"{name} {label}" if label else name, ok, code, time.time() - start, total, text
 
 
 def scratch():
@@ -95,11 +159,15 @@ def main():
     args = sys.argv[1:]
     if not args or "--" in args:
         sys.exit("usage: scripts/ci-test <arguments of cargo test, without -->")
+    args, named = translate(args)
     programs = build(args)
     if not programs:
         sys.exit("no test program was built")
-    todo = [u for p in programs for u in units(p)]
-    todo.sort(key=lambda u: u[2] is None)
+    todo = [u for p in programs for u in units(p, named)]
+    if not todo:
+        sys.exit("no test was found")
+    # The long ones first, then the files with the most tests.
+    todo.sort(key=lambda u: (not (u[2] or "").startswith(LONG) and not os.path.basename(u[1]).startswith(LONG), -len(u[3] or ())))
     cpus = os.cpu_count() or 2
     at_once = int(os.environ.get("CI_TEST_PROGRAMS") or max(2, cpus * 3 // 4))
     os.nice(10)  # other work on the same machine goes first

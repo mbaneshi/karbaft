@@ -1,0 +1,61 @@
+#!/usr/bin/env python3
+"""Every test file runs somewhere. A crate with `autotests = false` compiles only
+the test programs its Cargo.toml names, so a new file in its tests/ would never
+run and nobody would notice. This fails when such a file is in no program or in
+two, when a program names a file that is gone, and when a program in
+tests/programs/ is not in Cargo.toml. Text only: nothing is built.
+
+    scripts/test-programs [folder of the repository]
+"""
+
+import glob
+import os
+import re
+import sys
+import tomllib
+
+root = sys.argv[1] if len(sys.argv) > 1 else os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
+bad, crates, files = [], 0, 0
+for manifest in sorted(glob.glob(os.path.join(root, "crates/**/Cargo.toml"), recursive=True)):
+    with open(manifest, "rb") as f:
+        cargo = tomllib.load(f)
+    if cargo.get("package", {}).get("autotests", True):
+        continue
+    crates += 1
+    crate = os.path.dirname(manifest)
+    short = os.path.relpath(crate, root)
+    programs = [os.path.normpath(os.path.join(crate, t.get("path", f"tests/{t['name']}.rs"))) for t in cargo.get("test", [])]
+    where = {}
+    for program in programs:
+        if not os.path.exists(program):
+            bad.append(f"{short}: Cargo.toml names {os.path.relpath(program, crate)}, which does not exist")
+            continue
+        with open(program, encoding="utf-8") as f:
+            text = f.read()
+        if os.path.basename(os.path.dirname(program)) != "programs":
+            where.setdefault(program, []).append(program)  # a file that is still a program by itself
+            continue
+        for path, name in re.findall(r'^#\[path = "([^"]+)"\]\nmod (\w+);', text, re.M):
+            target = os.path.normpath(os.path.join(os.path.dirname(program), path))
+            where.setdefault(target, []).append(program)
+            if os.path.basename(target) != name + ".rs":
+                bad.append(f"{short}: {os.path.basename(program)} calls {path} `{name}`; use the file's own name")
+            if not os.path.exists(target):
+                bad.append(f"{short}: {os.path.basename(program)} names {path}, which does not exist")
+        if len(re.findall(r"^\s*mod \w+;", text, re.M)) != len(re.findall(r'^#\[path = "[^"]+"\]\nmod \w+;', text, re.M)):
+            bad.append(f"{short}: {os.path.basename(program)} has a module this script cannot read")
+    for program in glob.glob(os.path.join(crate, "tests/programs/*.rs")):
+        if os.path.normpath(program) not in programs:
+            bad.append(f"{short}: {os.path.relpath(program, crate)} is not a [[test]] in Cargo.toml, so it never runs")
+    for path in sorted(glob.glob(os.path.join(crate, "tests/*.rs"))):
+        files += 1
+        n = len(where.get(os.path.normpath(path), []))
+        if n != 1:
+            bad.append(f"{short}: tests/{os.path.basename(path)} is in {n} programs, it must be in one (tests/programs/*.rs)")
+if not crates or not files:
+    bad.append("no crate with `autotests = false` was found: the reading is wrong")
+for line in bad:
+    print(f"FAIL {line}")
+if not bad:
+    print(f"ok   {files} test files in {crates} crates, each in one program")
+sys.exit(1 if bad else 0)
