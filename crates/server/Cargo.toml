@@ -101,7 +101,7 @@ tracing-subscriber = { version = "0.3.23", features = ["env-filter"] }
 karb-core = { path = "../core", features = ["testkit"] }
 karb-agent = { path = "../agent" }
 karb-contract = { path = "../contract" }
-lopdf = "0.42.0"
+lopdf = "0.48.0"
 ring = "0.17.14"
 assert_cmd = "2.2.2"
 http-body-util = "0.1.3"
