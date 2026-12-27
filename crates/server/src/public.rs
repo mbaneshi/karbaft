@@ -948,6 +948,7 @@ fn render_node<'a>(
             "drawing" => uses.push(StyleUse::Primitive { type_: "drawing" }),
             "steps" => uses.push(StyleUse::Primitive { type_: "steps" }),
             "badge" => uses.push(StyleUse::Primitive { type_: "badge" }),
+            "palettes" => uses.push(StyleUse::Primitive { type_: "palettes" }),
             _ => {}
         }
         html
@@ -1194,7 +1195,8 @@ fn render_block(
         .unwrap_or(Value::UNDEFINED);
     let (_, attrs) = layout_attrs(block);
     let own = context! {
-        block => context! { id => &block.id, type => &block.type_, variant => variant.id, props => Value::from(Serde(&block.props)), data => data_value, attrs => Value::from(Serde(&attrs)) },
+        block => context! { id => &block.id, type => &block.type_, variant => variant.id, props => Value::from(Serde(&block.props)), data => data_value, attrs => Value::from(Serde(&attrs)),
+            fill => block.style.and_then(|st| st.text_fill).map_or(Value::UNDEFINED, |b| Value::from(b.name())) },
         page => context! { slug => &page.slug, title => &page.title },
         // The wording function `t()` reads the language from `site`.
         site => site.clone(),
@@ -1471,6 +1473,8 @@ pub(crate) async fn render_page_in(
     let mut page_css = crate::style::node_css(&resolved.scales(), &uses);
     page_css += &crate::style::schemes_css(&resolved, &surfaces);
     page_css += &crate::style::joins_css(&resolved.scales(), &drawn);
+    page_css += &crate::style::palettes_css(&resolved, page.doc.blocks());
+    page_css += &crate::style::text_fill_css(&resolved, &page.doc);
     let (site, theme) = base_ctx_in(state, Some(&resolved), site_draft, pl).await;
     let page_css = Value::from_safe_string(page_css);
     match state.renderer.render(

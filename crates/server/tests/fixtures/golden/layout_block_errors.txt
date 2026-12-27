@@ -34,6 +34,9 @@ drawing unknown :additionalProperties
 steps fixture -
 steps empty /items:required
 steps unknown :additionalProperties
+palettes fixture -
+palettes empty /choices:required
+palettes unknown :additionalProperties
 paragraph fixture -
 paragraph empty /text:required
 paragraph unknown :additionalProperties

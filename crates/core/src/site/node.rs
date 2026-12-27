@@ -10,9 +10,9 @@ use super::page::{Block, PageDoc, Section, Spacing};
 use crate::command::FieldErrors;
 use crate::theme::palette::Surface;
 use crate::theme::scale::{
-    Align, Columns, Connector, Direction, Enter, Flow, HeightStep, Hover, Justify, RadiusStep,
-    Responsive, Screen, Scrim, Sequence, Shadow, SizeStep, SpaceStep, Span, SpanRows, Stay, Tracks,
-    WidthStep,
+    Align, Blend, Columns, Connector, Direction, Enter, Flow, HeightStep, Hover, Justify,
+    RadiusStep, Responsive, Screen, Scrim, Sequence, Shadow, SizeStep, SpaceStep, Span, SpanRows,
+    Stay, Tracks, WidthStep,
 };
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -133,6 +133,10 @@ pub struct Style {
     /// A heading, a paragraph or a button: how large its text is drawn.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub size: Option<SizeStep>,
+    /// A heading: its letters are filled with one of the site's blends (the
+    /// solid text colour stays under it); only at size `xl` or larger.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub text_fill: Option<Blend>,
     /// Kind `place`. A direct child of a grid: how many columns its cell covers, per screen.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub span: Option<Responsive<Span>>,
@@ -160,7 +164,7 @@ pub const BLOCK_STYLE: [&str; 3] = ["space_after", "hide_below", "hide_from"];
 pub const MOTION_STYLE: [&str; 2] = ["enter", "hover"];
 /// The look keys a leaf block may declare on its entry (#670 package 1), in
 /// form order.
-pub const LEAF_STYLE: [&str; 2] = ["size", "surface"];
+pub const LEAF_STYLE: [&str; 3] = ["size", "text_fill", "surface"];
 /// The keys of [`LEAF_STYLE`] a container may declare too. Every other key
 /// of that list is a leaf's alone, and every key outside it a container's.
 pub const SHARED_STYLE: [&str; 1] = ["surface"];
@@ -172,7 +176,7 @@ pub const PLACE_STYLE: [&str; 3] = ["span", "span_rows", "stay"];
 /// Every style key: a section's, then `space_after`, then a container's own,
 /// then the motion keys.
 /// then the motion keys, then a leaf's look keys.
-pub const STYLE_KEYS: [&str; 26] = [
+pub const STYLE_KEYS: [&str; 27] = [
     "surface",
     "space_block",
     "gap",
@@ -196,6 +200,7 @@ pub const STYLE_KEYS: [&str; 26] = [
     "sequence",
     "connector",
     "size",
+    "text_fill",
     "span",
     "span_rows",
     "stay",
@@ -464,7 +469,7 @@ pub fn style_schema() -> Value {
 const MOTION_HINT: &str =
     "فقط وقتی دیده می‌شود که پویانمایی سایت روشن باشد و بازدیدکننده حرکت کمتر نخواسته باشد.";
 
-const STYLE_LABELS: [(&str, &str); 26] = [
+const STYLE_LABELS: [(&str, &str); 27] = [
     ("surface", "رنگ زمینه"),
     ("space_block", "فاصلهٔ بالا و پایین"),
     ("gap", "فاصلهٔ میان بلوک‌ها"),
@@ -488,6 +493,7 @@ const STYLE_LABELS: [(&str, &str); 26] = [
     ("sequence", "یکی پس از دیگری"),
     ("connector", "خط پیوند"),
     ("size", "اندازهٔ نوشته"),
+    ("text_fill", "پر کردن نوشته با آمیزه"),
     ("span", "چند ستون"),
     ("span_rows", "چند ردیف"),
     ("stay", "ماندن در دید"),
@@ -495,7 +501,8 @@ const STYLE_LABELS: [(&str, &str); 26] = [
 
 /// Style a stored page holds that no screen would show (`hide_from` at or
 /// below `hide_below`: `style.value`) or a key its block does not take
-/// (`style.not_allowed`), with whole-page pointers.
+/// (`style.not_allowed`), or a `text_fill` on a heading smaller than `xl`
+/// (`style.value`), with whole-page pointers.
 pub fn check_style(doc: &Value) -> Vec<(String, String)> {
     let screen = |v: &Value, k: &str| serde_json::from_value::<Screen>(v[k].clone()).ok();
     let nowhere = |v: &Value| matches!((screen(v, "hide_below"), screen(v, "hide_from")), (Some(b), Some(f)) if f <= b);
@@ -513,6 +520,13 @@ pub fn check_style(doc: &Value) -> Vec<(String, String)> {
         }
         if nowhere(style) {
             out.push((format!("/doc{ptr}/style/hide_from"), "style.value".into()));
+        }
+        // Letters filled with a blend are for large text only: a heading at
+        // `xl` or larger (the contrast rule for large text is 3 to 1).
+        if style["text_fill"].is_string()
+            && !matches!(style["size"].as_str(), Some("xl" | "2xl" | "display"))
+        {
+            out.push((format!("/doc{ptr}/style/text_fill"), "style.value".into()));
         }
     }
     out

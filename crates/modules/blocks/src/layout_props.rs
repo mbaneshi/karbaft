@@ -378,3 +378,51 @@ pub(crate) struct ButtonProps {
     #[schemars(default = "primary", extend("x-label" = "نمای دکمه"))]
     kind: ButtonKind,
 }
+
+/// A colour of the site for a palette choice: its own for that role, or one
+/// of the six tones of its palette.
+const PALETTE_TONE: &str = "^(own|tone-[1-6])$";
+
+/// One palette a visitor may try (`palettes`): a name and two colours the
+/// site already has, named, never written as a value.
+#[derive(Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+#[schemars(extend("x-order" = ["name", "primary", "accent"]))]
+pub(crate) struct PaletteChoice {
+    #[schemars(
+        length(min = 1, max = 24),
+        extend("x-translatable" = true, "x-label" = "نام")
+    )]
+    name: String,
+    #[schemars(
+        regex(pattern = PALETTE_TONE),
+        extend(
+            "x-label" = "رنگ اصلی",
+            "x-hint" = "own یعنی رنگ اصلی خود سایت؛ یا یکی از رنگ‌های ۱ تا ۶ سایت: tone-1 تا tone-6."
+        )
+    )]
+    primary: String,
+    #[schemars(
+        regex(pattern = PALETTE_TONE),
+        extend(
+            "x-label" = "رنگ تأکید",
+            "x-hint" = "own یعنی رنگ تأکید خود سایت؛ یا یکی از رنگ‌های ۱ تا ۶ سایت: tone-1 تا tone-6."
+        )
+    )]
+    accent: String,
+}
+
+/// A few swatches that repaint the page, for this page only.
+#[derive(Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+#[schemars(extend("x-order" = ["title", "choices"]))]
+pub(crate) struct PalettesProps {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(
+        length(max = 80),
+        extend("x-translatable" = true, "x-label" = "عنوان")
+    )]
+    title: Option<String>,
+    #[schemars(length(min = 2, max = 6), extend("x-label" = "رنگ‌بندی‌ها"))]
+    choices: Vec<PaletteChoice>,
+}

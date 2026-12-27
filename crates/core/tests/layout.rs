@@ -233,7 +233,7 @@ fn a_leaf_may_declare_only_look_keys() {
         let e = install(c).unwrap_err().to_string();
         assert!(!e.contains(why) && !e.contains("style key"), "{e}");
     }
-    assert_eq!(LEAF_STYLE, ["size", "surface"]);
+    assert_eq!(LEAF_STYLE, ["size", "text_fill", "surface"]);
     assert_eq!(SHARED_STYLE, ["surface"]);
 }
 
@@ -304,7 +304,7 @@ fn the_primitives_declare_their_layout() {
         assert_eq!(b.layout.style, own, "{t}");
     }
     for (t, own) in [
-        ("heading", &["size"][..]),
+        ("heading", &["size", "text_fill"][..]),
         ("button", &["size"][..]),
         ("paragraph", &["size"][..]),
         ("icon", &["size"][..]),
@@ -720,8 +720,12 @@ fn the_section_and_block_style_forms_are_unchanged() {
     assert_eq!(cols["x-label"], json!("شمار ستون‌ها"));
     // A text leaf's form is a block's keys and its size (#670 package 1).
     for t in ["heading", "paragraph", "button"] {
-        let order = json!(["space_after", "hide_below", "hide_from", "size"]);
-        assert_eq!(s[t]["x-order"], order, "{t}");
+        let mut order = vec!["space_after", "hide_below", "hide_from", "size"];
+        // Only a heading's letters can be filled with a blend.
+        if t == "heading" {
+            order.push("text_fill");
+        }
+        assert_eq!(s[t]["x-order"], json!(order), "{t}");
         let size = &s[t]["properties"]["size"];
         assert_eq!(
             size["enum"],
