@@ -381,9 +381,12 @@ impl Command for Send {
         }
         // The one outreach path: quiet hours, the daily cap, the opt-out
         // line and do-not-contact are the CRM's, and this send counts there.
-        if let Err(code) = direct::send_sms(tx.conn(), ctx, MODULE, &lead.phone, body).await? {
-            return Err(held(code));
-        }
+        let outbox_id = match direct::send_sms(tx.conn(), ctx, MODULE, &lead.phone, body).await? {
+            Ok(id) => id,
+            Err(code) => return Err(held(code)),
+        };
+        // The lead's first answer, unless a person answered first.
+        crate::measure::record_message(tx.conn(), ctx, &input.id, &outbox_id).await?;
         sqlx::query("UPDATE leads_follow_up SET sent_at = ? WHERE lead = ?")
             .bind(ctx.clock.now().to_rfc3339())
             .bind(&input.id)

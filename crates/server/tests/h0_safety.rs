@@ -432,6 +432,7 @@ const PUBLIC_ROWS: &[(&str, Visitors)] = &[
     ("seo_tag", Visitors::None),
     ("service", Visitors::Flag("active")),
     ("service_requirement", Visitors::None),
+    ("goal", Visitors::None),
     ("shop_category", Visitors::Flag("published")),
     ("shop_delivery_method", Visitors::None),
     ("shop_order", Visitors::None),

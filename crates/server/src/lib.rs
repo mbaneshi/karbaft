@@ -24,6 +24,8 @@ mod engine_alerts;
 mod flash;
 pub mod fleet;
 pub mod forms;
+#[cfg(feature = "goals")]
+pub mod goals;
 pub mod header_ui;
 pub mod health;
 pub mod home;

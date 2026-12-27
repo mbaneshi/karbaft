@@ -16,6 +16,7 @@ mod due;
 pub mod engine;
 pub mod hold;
 pub mod hours;
+mod kept;
 pub mod messages;
 pub mod model;
 pub mod occupancy;
@@ -94,6 +95,7 @@ impl Module for Appointments {
             perms: &["appointment:system"],
             lane: Lane::Default,
         });
+        m.command_with(|db| kept::Kept { db });
         m.setup(occupancy::SETUP);
         m.setup(cancel::SETUP);
         m.setup(due::SETUP);

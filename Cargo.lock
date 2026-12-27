@@ -2100,6 +2100,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "karb-module-goals"
+version = "0.1.0"
+dependencies = [
+ "karb-core",
+ "schemars",
+ "serde",
+ "serde_json",
+ "tokio",
+]
+
+[[package]]
 name = "karb-module-journeys"
 version = "0.1.0"
 dependencies = [
@@ -2124,6 +2135,7 @@ dependencies = [
 name = "karb-module-leads"
 version = "0.1.0"
 dependencies = [
+ "chrono",
  "karb-core",
  "karb-module-crm",
  "schemars",
@@ -2240,6 +2252,7 @@ dependencies = [
  "karb-module-crm",
  "karb-module-faq",
  "karb-module-fleet",
+ "karb-module-goals",
  "karb-module-journeys",
  "karb-module-knowledge",
  "karb-module-leads",
@@ -2431,6 +2444,7 @@ dependencies = [
  "karb-module-content",
  "karb-module-crm",
  "karb-module-fleet",
+ "karb-module-goals",
  "karb-module-shop",
  "karb-module-studio",
  "karb-modules",

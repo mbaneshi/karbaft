@@ -483,6 +483,9 @@ fn kernel_jobs(caps: &Capabilities) -> Vec<(String, JobDecl)> {
     // without the tasks has neither the rules nor their settings.
     #[cfg(feature = "work")]
     jobs.push((KERNEL.to_owned(), crate::work_rules::JOB));
+    // The goals job (`crate::goals`): reads each goal that is on.
+    #[cfg(feature = "goals")]
+    jobs.push((KERNEL.to_owned(), crate::goals::JOB));
     if caps.has("messenger") || caps.has("sms") {
         jobs.push((KERNEL.to_owned(), OUTBOX_JOB));
     }
@@ -1093,6 +1096,17 @@ async fn build_parts(
         commands: scan_commands.clone(),
         tz: config.tz(),
     });
+    #[cfg(feature = "goals")]
+    let goals_commands = Arc::new(std::sync::OnceLock::new());
+    #[cfg(feature = "goals")]
+    commands.register(crate::goals::Tick {
+        goals: crate::goals::Goals {
+            pool: pool.clone(),
+            modules: modules.clone(),
+            tz: config.tz(),
+        },
+        commands: goals_commands.clone(),
+    });
     crate::colleagues::ensure_roles(&pool).await?;
     commands.register(crate::colleagues::EndTurns);
     let mut declared = modules.subscriptions();
@@ -1120,6 +1134,8 @@ async fn build_parts(
     // An approved proposal runs its command through the registry too.
     proposals.bind(&commands);
     let _ = scan_commands.set(Arc::downgrade(&commands));
+    #[cfg(feature = "goals")]
+    let _ = goals_commands.set(Arc::downgrade(&commands));
     let live = Live::load(&settings).await?;
     let mut renderer = Renderer::with_modules(
         Some(config.data_dir.join("themes/active")),
