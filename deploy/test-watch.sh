@@ -280,6 +280,18 @@ echo 2 >"$T/door-rc"
 run 10
 check 'a line that reached one group is not said again' 1
 
+# The install steps leave karb-ctl to care-install, which first checks that
+# the host loses no verb; a copy by hand would pass that check by itself.
+book=${RUNBOOK:-$root/docs/runbooks/site-alarms-install.md}
+hand='(install|cp|mv|ln|rsync|tee|dd) [^`]*(sbin/karb-ctl|karb-ctl[^`]* /usr/local/sbin/?) *(`|$|&&|;)|> */usr/local/sbin/karb-ctl([ `]|$)'
+if ! grep -En -- "$hand" "$book" && grep -q 'bash deploy/care-install`' "$book" &&
+	grep -q 'bash deploy/care-install --undo`' "$book"; then
+	echo 'ok   the runbook installs and takes back karb-ctl through care-install only'
+else
+	echo 'FAIL the runbook writes karb-ctl by hand, or misses care-install or its --undo'
+	fails=$((fails + 1))
+fi
+
 rm -f "$T".{systemctl,curl,df,door}
 ((fails == 0)) || { echo "$fails failed"; exit 1; }
 echo 'all watch tests passed'
