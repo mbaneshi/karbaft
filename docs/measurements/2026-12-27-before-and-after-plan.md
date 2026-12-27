@@ -23,7 +23,11 @@ Tasks by rule, not by hand: all 527 commits with feat, fix, refactor or perf tha
 - Each task is "another one of this kind", with a brief written from the old commit only. The brief is the same on both sides.
 - A fresh agent does each task on each side: nobody does the same task twice, and nobody who built the new boundaries does any.
 - Counted: files and lines outside the place where the change belongs; every place a person must KNOW of (tests, baselines, notes, lists included); minutes until green.
-- **Pass:** the middle value over T1 to T5, H1 and H2 falls for both places-to-know and minutes. A1 and A2 are reported apart, because they were chosen by the builders. Any task that became more than a quarter dearer is named in the summary.
+- **Acceptance test first:** each brief gets a test of the finished work, written before any run, the same on both sides and not shown to the agent. Not passed means not finished, and is shown. Briefs and tests, H1, H2, A1 and A2 included, are committed before the first run.
+- **The agent cannot read the answer:** it gets an export of its version without later history, without this file and without access to the repository over the network. Same model and settings on both sides, the order of runs mixed.
+- **Three runs** for each of T1 to T5, H1 and H2 on each side, the middle one counts; A1 and A2 once. If that proves too dear, fixed now and not later: one run each, places-to-know decides and minutes are information only.
+- **Counted by a script from the record of the run:** files changed plus files opened, the same on both sides. Nobody estimates "what one must know".
+- **Pass:** places-to-know falls in at least five of the seven tasks T1 to T5, H1, H2, and so do minutes when there were three runs. A1 and A2 are reported apart, because they were chosen by the builders. Any task that became more than a quarter dearer is named in the summary.
 
 ## 2. Faster
 
@@ -32,21 +36,29 @@ Tasks by rule, not by hand: all 527 commits with feat, fix, refactor or perf tha
 | For the maker | rebuild after one changed line (module, page builder, kernel); full test time; full check before a merge; pushed to merged | each is reported alone; a gain from the test machine or from test scripts is called that |
 | For the visitor and owner | home page, a blog post and the owner's first screen: middle and slowest 5 %; start-up; KB to the first dashboard screen | no middle value more than 5 % worse |
 
+**When the word "faster" may be used:** only for a line that improves by more than 5 % and by more than its own spread. Otherwise the word is "unchanged". The test site has 20 pages, 200 posts and 100 products, invented.
+
 ## 3. Safer
 
-- **Planted mistakes, two groups, reported apart.** Group R: every nth `fix` commit before the tag (rule as above, eight of them), the same kind of mistake made again in another place. Group B: twelve chosen by session 5, who knows the new checks; it counts only as an illustration. The planter wrote none of the checks.
-- For each: caught or not, by what, how late, how clear the message. **False alarms:** how often a check goes red on the correct work of section 1.
-- **There and back:** a site made by v0.18.35 with saved pages and waiting approvals goes to the new version and back. Same pages, same history check, approvals can still be decided, nothing lost.
-- **Pass:** group R catches more than before, no more than one false alarm in section 1, there and back loses nothing.
+- **Planted mistakes, two groups, reported apart.** Group R decides: every 25th `fix` commit that changed `crates/`, 15 to 25 December, oldest first: `78c30f99c`, `936ba8849`, `43f428c6e`, `6522fc1d7`, `f02fa2ca2`, `4b1e53d2f`, `0b048ebfb`, `8bc358844`. The same kind of mistake is made again in another place. A fresh agent that has read none of the checks chooses the place and plants it; the list of places is committed before anything runs. Group B: twelve chosen by session 5, who knows the new checks; an illustration only.
+- For each: caught or not, by what, how late, how clear the message. **False alarms,** on both versions: how often a check goes red on correct work. A check that goes red only because a number in a baseline must be edited is a false alarm.
+- **There and back:** a site made by v0.18.35 with saved pages and waiting approvals goes to the new version and back. Same pages, same history check, approvals can still be decided. Then, on the new version, a page is saved, an approval decided and a booking taken before going back, and it is said exactly what is lost: our way back restores the copy made before the update. Apart from that: does the old program open the new database as it is, or refuse?
+- **Pass:** group R catches more than before, no more false alarms than before, there and back loses only what was done after the update and says so.
 
 ## 4. Cheaper, two different things
 
 - **Work per change:** machine minutes per merge, and ways to build a site with their lines.
 - **Server per site:** memory at rest and at peak, disk, size of the program.
-- **Pass:** each is reported alone. One getting better never covers the other getting worse.
+- **When the word "cheaper" may be used:** the same rule as for "faster", for each line alone. One getting better never covers the other getting worse.
+
+A word (easier, faster, safer, cheaper) that does not pass is reported as "not shown", never averaged with the others. `dev` also holds ordinary work of this week, so a gain or a loss belongs to the version, not provably to the refactoring.
 
 ## 5. What got worse
 
 Same table, same size of type as the gains: total lines with checks and baselines, new concepts to learn, added test time, extra steps for a small change, anything removed. An empty "worse" column is read as "not measured".
 
 Known at the time of writing, not a result of this plan: compile-time switches by module name in `crates/server/src` went from 27 to 37 lines on the way to bundle 4; kernel lines went from 44,629 to 42,990 (context only, not a success by itself).
+
+## Changes to this plan
+
+- 27 December, 23:33, before any result: seven holes named by session 7 closed (when a word may be used, three runs, acceptance tests, agents that cannot read the answer, the list for group R, what the way back loses, counting by script).
