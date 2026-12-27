@@ -19,10 +19,11 @@ HOLD=[('karbaft',2),('film',2),('film',3),('film',5)]  # a held scene: item 12, 
 NEW={('ribbon',1):'drift',('stage',1):'loop',('showcase',1):'loop',('notebook',1):'loop',('ribbon',6):'flow',('ribbon',9):'flow',('film',9):'words'}
 LOOK=[k for k,v in S.items() if '11' in v]; assert len(LOOK)==21 and set(LOOK)==set(OK)|set(HOLD)|set(NEW)
 NOW={k:(v-{'11'})|({NEW[k]} if k in NEW else set()) for k,v in S.items()}
-for n,have,at in (('as recorded',set(),S),('dev',DEV,NOW),('lane',LANE,NOW)):
+for n,have,at in (('as recorded',set(),S),('dev',DEV,NOW),('lane',LANE,NOW),('with form fields',LANE|{'8'},NOW)):
     w=[k for k,v in at.items() if not v-have]
     if n=='dev': w.append(('counter',4))
     print(n,len(w),{p:sum(k[0]==p for k in w) for p in T})
+LANE=LANE|{'8'}  # claude/form-fields-as-blocks
 R={k:v-LANE for k,v in NOW.items() if v-LANE}
 items=sorted(set().union(*R.values())-{'loop'})  # loops are refused by the rules
 print('only this one missing:',{i:[f'{k[0]}{k[1]}' for k,v in R.items() if v=={i}] for i in items if any(v=={i} for v in R.values())})
