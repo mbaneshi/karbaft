@@ -58,3 +58,20 @@ Language is not among the 7: the one language change (19, Portuguese) was bookin
 So a contract between modules would have to carry at least: **site-wide settings** (currency, time zone, language), **the kernel's services and their states** (sending and its outcome, the write queue), and **shared page behaviour** (how a public form refuses, waits or fails). Together with tie 1 (a module's own public form flow), the last one is a question for F.
 
 **The one number:** with all eleven ties gone, **6 of the 20** booking changes (30 %) would have been made and proven inside the module, against 4 (20 %) today. The 7 tie-moving commits would not have existed. So of the 13 that change behaviour, 6 (46 %) would stay inside, against 4 (31 %) today.
+
+## The bk_ lines still in the server, and what keeps each there
+
+After `refactor/booking-own-words` (b5060c77f), 26 lines in `crates/server/src/booking.rs` still name a `bk_` key. The texts are in the module now: these lines only ask for them, through `w(key)`, in the language of the page being served. The 27th is the Portuguese test's prefix, `"bk_"`, in `wording_pt.rs`. What keeps each one in the server:
+
+| Lines | Keys | Where | What keeps it there |
+|---|---|---|---|
+| 527–528, 538–539, 1331–1332 (6) | `bk_closed_*`, `bk_unknown_*`, `bk_link_*` | `closed`, `not_found`, `invalid_link` | The server serves booking's pages, so it also serves their "closed", "no such booking" and "bad link" pages: **tie 1** |
+| 614–615, 827–828, 1130–1131 (6) | `bk_many_*`, `bk_smsmany_*`, `bk_wrongmany_m` | `rate_limited`, `hold`, `confirm` | The visitor limits (`AppState.booking_limiter`, `booking_limits`) are the server's, and so are their refusals: **tie 1** (a form flow with its limits); the codes-per-hour number is in the kernel's config: **tie 8** |
+| 864–865 (2) | `bk_cap_*` | `hold` | The module refuses (`limit.mobile`), and the server turns the error code into a page with a title and a sentence. Without tie 1 the module would say it itself; with it, a contract "error code → visitor's text" would be needed |
+| 558 (1) | `bk_sms` | `code_text` | The server sends the code SMS through its own sign-in code service (`end_users.sms`, codes per phone): **tie 1**, and the sending of codes is the server's |
+| 936–937 (2) | `bk_smsfail_*` | `hold` | The server sent the SMS, so the server reports its failure: same as the line above |
+| 1184 (1) | `bk_wrongcode` | `confirm` | The confirm form is the server's page, and so is its "wrong code, n tries left": **tie 1** |
+| 395, 442 (2) | `bk_any`, `bk_who` | the block's render | The server builds the booking block's page context: **tie 1**; the block itself is defined outside the module: **tie 7** |
+| 1226–1231 (6) | `bk_st_*` | `status_label` | The ticket page is the server's and labels the booking's status. The status belongs to the module; it could hand its label over with the row, but the page that shows it would still be the server's: **tie 1** |
+
+**All 26 are held by tie 1.** Six of them are also held by tie 8, and two by tie 7. None is held by the words themselves: once a module can serve its own public pages with their limits, every line moves with the page that uses it, and the server names no `bk_` key.
