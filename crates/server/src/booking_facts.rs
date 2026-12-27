@@ -21,6 +21,15 @@ pub type HoursRow = (String, String, String);
 /// as a pack wrote it, and whether it has a provider.
 pub type HoursState = (bool, bool, bool);
 
+/// Which booking row a field is read from. The server's own name for the
+/// kind; only this file maps it to the module's tables.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum BookingRow {
+    Service,
+    Location,
+    Provider,
+}
+
 #[cfg(feature = "appointments")]
 mod with {
     use super::*;
@@ -79,6 +88,26 @@ mod with {
         let mut conn = pool.acquire().await?;
         karb_module_appointments::has_any_hours(&mut conn).await
     }
+
+    pub async fn row_field(
+        pool: &SqlitePool,
+        row: BookingRow,
+        id: &str,
+        field: &str,
+    ) -> sqlx::Result<Option<String>> {
+        let row = match row {
+            BookingRow::Service => karb_module_appointments::Row::Service,
+            BookingRow::Location => karb_module_appointments::Row::Location,
+            BookingRow::Provider => karb_module_appointments::Row::Provider,
+        };
+        let mut conn = pool.acquire().await?;
+        karb_module_appointments::row_field(&mut conn, row, id, field).await
+    }
+
+    pub async fn sample_rows(pool: &SqlitePool) -> sqlx::Result<Vec<(&'static str, String)>> {
+        let mut conn = pool.acquire().await?;
+        karb_module_appointments::sample_rows(&mut conn).await
+    }
 }
 
 #[cfg(feature = "appointments")]
@@ -127,6 +156,19 @@ mod without {
     pub async fn has_any_hours(_: &SqlitePool) -> sqlx::Result<bool> {
         Ok(false)
     }
+
+    pub async fn row_field(
+        _: &SqlitePool,
+        _: BookingRow,
+        _: &str,
+        _: &str,
+    ) -> sqlx::Result<Option<String>> {
+        Ok(None)
+    }
+
+    pub async fn sample_rows(_: &SqlitePool) -> sqlx::Result<Vec<(&'static str, String)>> {
+        Ok(Vec::new())
+    }
 }
 
 #[cfg(not(feature = "appointments"))]
@@ -155,5 +197,12 @@ mod tests {
         );
         assert!(provider_hours(&pool).await.unwrap().is_empty());
         assert!(!has_any_hours(&pool).await.unwrap());
+        assert_eq!(
+            row_field(&pool, BookingRow::Service, "x", "name")
+                .await
+                .unwrap(),
+            None
+        );
+        assert!(sample_rows(&pool).await.unwrap().is_empty());
     }
 }

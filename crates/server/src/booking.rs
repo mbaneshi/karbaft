@@ -19,6 +19,7 @@
 
 use crate::action::{self, field_message};
 use crate::app::AppState;
+use crate::booking_facts::BookingRow;
 use crate::dates;
 use crate::forms::{BODY_LIMIT, ClientKey, RateLimiter};
 use crate::language;
@@ -995,8 +996,8 @@ fn plain_time(hm: String) -> String {
 
 async fn summary(state: &AppState, row: &serde_json::Value) -> Summary {
     let s = |k: &str| row[k].as_str().unwrap_or_default();
-    let service = row_field(state, "appointments_service", s("service"), "name").await;
-    let tz: chrono_tz::Tz = row_field(state, "appointments_location", s("location"), "timezone")
+    let service = row_field(state, BookingRow::Service, s("service"), "name").await;
+    let tz: chrono_tz::Tz = row_field(state, BookingRow::Location, s("location"), "timezone")
         .await
         .and_then(|t| t.parse().ok())
         .unwrap_or_else(|| state.config.tz());
@@ -1230,23 +1231,19 @@ fn status_label(status: &str) -> &'static str {
     }
 }
 
-/// The name of one entity row (`service`), if any.
-async fn row_field(state: &AppState, table: &str, id: &str, field: &str) -> Option<String> {
-    // `table` and `field` are literals below, never input.
-    let sql = format!("SELECT json_extract(data, '$.{field}') FROM {table} WHERE id = ?");
-    sqlx::query_scalar::<_, Option<String>>(sqlx::AssertSqlSafe(sql))
-        .bind(id)
-        .fetch_optional(&state.pool)
+/// One field of one entity row (`service`), if any. `field` is a literal at
+/// every call, never input; an unreadable row answers `None` as before.
+async fn row_field(state: &AppState, row: BookingRow, id: &str, field: &str) -> Option<String> {
+    crate::booking_facts::row_field(&state.pool, row, id, field)
         .await
         .ok()
-        .flatten()
         .flatten()
 }
 
 /// [`dates::zone`] of the place a service is given at.
 async fn service_zone(state: &AppState, service: &str) -> Option<&'static str> {
-    let location = row_field(state, "appointments_service", service, "location").await?;
-    let tz = row_field(state, "appointments_location", &location, "timezone").await?;
+    let location = row_field(state, BookingRow::Service, service, "location").await?;
+    let tz = row_field(state, BookingRow::Location, &location, "timezone").await?;
     dates::zone(&tz)
 }
 
@@ -1424,10 +1421,10 @@ pub async fn ticket_page(
     };
     let Summary { service, day, time } = summary(&state, &row).await;
     let s = |k: &str| row[k].as_str().unwrap_or_default().to_owned();
-    let provider = row_field(&state, "appointments_provider", &s("provider"), "name").await;
-    let provider_title = row_field(&state, "appointments_provider", &s("provider"), "title").await;
-    let place = row_field(&state, "appointments_location", &s("location"), "name").await;
-    let address = row_field(&state, "appointments_location", &s("location"), "address").await;
+    let provider = row_field(&state, BookingRow::Provider, &s("provider"), "name").await;
+    let provider_title = row_field(&state, BookingRow::Provider, &s("provider"), "title").await;
+    let place = row_field(&state, BookingRow::Location, &s("location"), "name").await;
+    let address = row_field(&state, BookingRow::Location, &s("location"), "address").await;
     page_ctx(
         &state,
         StatusCode::OK,

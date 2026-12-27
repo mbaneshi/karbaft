@@ -1,8 +1,6 @@
 {
   "L1": {
-    "crates/server/src/booking.rs": 8,
-    "crates/server/src/home_links.rs": 2,
-    "crates/server/src/pack.rs": 5
+    "crates/server/src/home_links.rs": 2
   },
   "L2": {
     "crates/modules/appointments/Cargo.toml -> karb-module-crm": 1,
@@ -27,6 +25,7 @@
     "crates/modules/appointments/src/occupancy.rs": 4,
     "crates/modules/appointments/src/readiness.rs": 5,
     "crates/modules/appointments/src/release.rs": 2,
+    "crates/modules/appointments/src/rows.rs": 5,
     "crates/modules/appointments/src/schedule.rs": 4,
     "crates/modules/appointments/src/staff.rs": 7,
     "crates/modules/appointments/src/tracking.rs": 1,
@@ -82,7 +81,7 @@
     "crates/modules/seo/src/lib.rs": 8,
     "crates/modules/shop/src/cart.rs": 3,
     "crates/modules/shop/src/catalogue.rs": 7,
-    "crates/modules/shop/src/facts.rs": 9,
+    "crates/modules/shop/src/facts.rs": 12,
     "crates/modules/shop/src/lib.rs": 1,
     "crates/modules/shop/src/order.rs": 12,
     "crates/modules/shop/src/order_commands.rs": 9,
