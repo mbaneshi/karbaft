@@ -28,12 +28,17 @@
 //! settings groups, pages and saved pieces, page blocks' props and variants,
 //! config keys and migration files.
 //!
-//! - A line this build adds fails, unless a migration the release does not
-//!   carry is here (that release then refuses the whole database), or the line
-//!   is listed `+` in `tests/shapes_allowed.txt`: read by this release,
-//!   written by none of it.
+//! - A line this build adds fails unless listed `+` in
+//!   `tests/shapes_allowed.txt`: read by this release, written by none of it.
 //! - A line this build no longer has fails unless listed `-` there: data
-//!   stored before must still be read. No new migration covers this.
+//!   stored before must still be read.
+//! - `~` is an added shape this release can write and the release does not
+//!   read, listed with its reason. It is a known gap, not an approval.
+//! - A migration file the release does not carry fails on its own, and no
+//!   line in that file lifts it.
+//!
+//! The only-read block style keys are tried against the commands, the
+//! assistant's schema and the shipped packs in `only_read.rs`.
 //!
 //! What it cannot see, so a green run is not proof:
 //! - rows written by hand in SQL, outside any listed type (the `currency`
@@ -43,7 +48,8 @@
 //! - rules written in code: stricter validation, a custom deserializer;
 //! - config sections more than one level deep, environment variables, files
 //!   on disk and their names;
-//! - that a `+` line really is written by nothing;
+//! - that a `+` line really is written by nothing (the block style keys are
+//!   tried in `only_read.rs`);
 //! - modules behind a feature this list is not made with.
 //!
 //! When the release a site can go back to moves, make the list at its tag with
@@ -268,37 +274,53 @@ async fn the_stored_shapes_are_read_by_the_release_a_site_goes_back_to() {
     let allowed = lines("shapes_allowed.txt");
     let new: Vec<&String> = now.difference(&kept).collect();
     let gone: Vec<&String> = kept.difference(&now).collect();
-    // A migration the release does not carry makes it refuse the database, so
-    // nothing this build writes can be half read by it.
-    let refused = new.iter().find(|l| l.starts_with("migration "));
     let mut used = BTreeSet::new();
     let mut open = vec![];
     let signed = |sign: &'static str, all: &[&String]| -> Vec<(&str, String)> {
         all.iter().map(|l| (sign, (*l).clone())).collect()
     };
-    for (sign, line) in signed("+", &new).into_iter().chain(signed("-", &gone)) {
+    for (sign, line) in signed("+", &new)
+        .into_iter()
+        .chain(signed("-", &gone))
+        // Held by its own test below.
+        .filter(|(_, l)| !l.starts_with("migration "))
+    {
         let by = allowed.iter().find(|a| {
-            let pattern = a.strip_prefix(sign).map(str::trim_start);
+            // `~` also answers an added line: see the file's head.
+            let other = a.strip_prefix('~').filter(|_| sign == "+");
+            let pattern = a.strip_prefix(sign).or(other).map(str::trim_start);
             pattern.is_some_and(|p| listed(p, &line))
         });
         match by {
             Some(a) => {
                 used.insert(a.clone());
             }
-            None if sign == "+" && refused.is_some() => {}
             None => open.push(format!("  {sign} {line}")),
         }
     }
     let stale: Vec<&String> = allowed.iter().filter(|a| !used.contains(*a)).collect();
-    if let Some(m) = refused {
-        println!("the release refuses this database ({m}): added shapes are not held back");
-    }
     assert!(
         open.is_empty() && stale.is_empty(),
         "\nstored shapes that differ from the release in tests/shapes.txt \
          (docs/architecture/STORED_SHAPES.md):\n{}\nlisted in shapes_allowed.txt \
          but not a difference:\n{stale:#?}\n",
         open.join("\n"),
+    );
+}
+
+#[test]
+fn no_migration_that_the_release_does_not_carry() {
+    let kept: BTreeSet<String> = lines("shapes.txt").into_iter().collect();
+    let new: Vec<String> = std::fs::read_dir(MIGRATIONS)
+        .unwrap()
+        .map(|f| f.unwrap().file_name().into_string().unwrap())
+        .filter(|n| n.ends_with(".sql") && !kept.contains(&format!("migration {n}")))
+        .collect();
+    assert!(
+        new.is_empty(),
+        "\nnew migration files: {new:?}\nThe release in tests/shapes.txt then refuses the \
+         database: the only way back from this build is the copy made before the upgrade, and \
+         everything done since that copy is lost (docs/architecture/STORED_SHAPES.md).\n"
     );
 }
 

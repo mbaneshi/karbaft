@@ -1,27 +1,64 @@
 # Stored shapes: what a way back can read
 
-Proposed, not decided.
+The founder chose (a) for the block styles `span`, `span_rows` and `stay`: the next release reads them and writes none. The rest of this file is proposed, not decided.
 
 ## The rule
 
 1. A stored shape (a key, a value of a closed set, a bound, a record type, a config key) is a contract with one owner: the kernel, or the module that declares it.
 2. The measure is the oldest release a site may go back to, not the newest tag. Today that is v0.18.35. It moves when sites move.
 3. A release writes only what that release reads. "Reads" means reads it, and keeps it when the row is saved again. So a new shape is read one release before anything writes it: nothing writes it by hand, from a pack, through the API or through the assistant.
-4. Where that cannot be done, the change records an otherwise empty migration. The older program then refuses the database. This does not give a step back: it takes it away openly, for every site, and going back means the copy made before the upgrade. It needs the founder's word and a line in the release note.
+4. With (a) in force a migration is not a way out. An older program refuses a database with a migration it does not know, so the only way back is the copy made before the upgrade, and everything done since that copy is lost. A release that must carry one needs the founder's word and a line in the release note, and moves the measure.
 5. The other direction has no migration escape: data already stored is always read, or a migration rewrites it.
 
-`crates/server/tests/names_list.rs` compares the shapes; its head says what it cannot see. A migration cannot help with a config file: an older program refuses a key it does not know before it opens the database.
+`crates/server/tests/names_list.rs` compares the shapes; its head says what it cannot see. It fails on any migration file the release does not carry, and no line lifts that. A config file is outside the database: an older program refuses a key it does not know before it opens it.
 
-## The five open cases (v0.18.35 to dev), for the founder to choose
+## `span`, `span_rows`, `stay`: read, not written
 
-| Shape | Choices: (a) next release reads, writes none; (b) empty migration | Cost | Does (a) take anything from dev today? |
-|---|---|---|---|
-| `span` | (a) or (b) | (a): refuse writing it for one release (checks, editor form, assistant's instructions). (b): no way back but the copy; later work is lost | Yes: the editor's control and the assistant's use of it. No pack, sample site or showcase in the repository uses it |
-| `span_rows` | (a) or (b) | as `span` | as `span` |
-| `stay` | (a) or (b) | as `span` | as `span` |
-| `currency` | neither is needed while only IRR is open: v0.18.35 ignores the stored row and works in rial. Decide before a second currency opens | none now. Its config key makes v0.18.35 refuse to start; a rial site does not need the key | No |
-| `backup_mark` | nothing to choose: v0.18.35 has the same table and the same code | none | No |
+The one switch is `WRITES_PLACE_KEYS` in `crates/core/src/site/node.rs`. It is off.
 
-One migration answers (b) for all of them and for every other new shape at once. So if the next release carries a migration for any reason, (a) buys nothing in that release. Under (a), once a later release writes `span`, the step back is to the release that only read it, not to v0.18.35: a site has to pass through that release.
+Saving again: a page or a saved piece keeps each key it already holds, on the same block id with the same value, and may remove it. Adding one, changing its value, or putting it on a block with another id is refused with `style.not_yet`. A new version of a saved piece may carry what earlier versions of that piece hold.
 
-The comparison also lists, beside these: the channels module's records and commands (written only where the module is used; v0.18.35 does not see them), a `currency` field of a shop order (not written for a rial order), and the config keys `dashboard_languages` (`karb-provision` writes it when the program knows it), `stripe` and `ifthenpay`.
+Refused at: every write of a page or a saved piece (commands, the editor's save, dry runs, changesets, restoring a version, a module's write), and a pack when it is loaded, before anything is written. Connected tools and API keys have no door that writes a page. `crates/server/tests/only_read.rs` tries these.
+
+Still possible: a row written by hand in SQL, and everything a build made before this one already stored. Such a row is drawn, and v0.18.35 does not fully read it: `karb pages unstyle --key span --key span_rows --key stay` removes the keys from pages and names the saved pieces that hold them.
+
+### What a person and the assistant lose for one release
+
+| Lost | Instead |
+|---|---|
+| Editor: the «جای بلوک» fold with «چند ستون», «چند ردیف», «ماندن در دید», on every block | A block that holds one shows a note and a button that removes it |
+| Editor: putting a stored setting on another block or page (a copy of the block), taking a saved piece that holds one apart (detach), saving such blocks as a new piece | Remove the setting first |
+| Editor: restoring a version that holds one the page no longer has | Restore is refused |
+| Assistant: making a block span columns or rows, or stay in view (the `style` step, and blocks added with one) | A two-column grid with unequal widths (`tracks`) is unchanged |
+| Assistant: the instructions and the grid block's description no longer teach the three keys; the `page.change` tool no longer lists them | It is told to leave stored ones as they are |
+| Packs and demo sites: a pack that holds one is refused | No shipped pack holds one |
+
+### Turning writing on, in the release after
+
+1. `WRITES_PLACE_KEYS = true`: the editor's fold, the tool schema, the instructions, the grid description and the save gate follow it. One line.
+2. Make `tests/shapes.txt` at the reading release and empty `shapes_allowed.txt`. The `style` step of `page.change` then shows as added lines: the reading release does not list the keys there and does read them.
+3. Remove `only_read.rs` (its refusals fail by design) and remake `crates/core/tests/fixtures/schemas.json` (`UPDATE_GOLDEN=1`).
+
+The step back is then to the reading release, not to v0.18.35: a site passes through it.
+
+## v0.18.35 to this branch, run
+
+`scripts/there-and-back` (v0.18.35 against this branch, 11 of its 11 packs, localhost, invented data).
+
+| The old program started directly on the upgraded folder | Result |
+|---|---|
+| Same pages, status and words | pass, 11 of 11 |
+| New block styles drawn as the new program drew them, no row holds one | pass, 11 of 11 |
+| The new program's waiting changeset can be approved | pass, 11 of 11 |
+| The page where the styles were tried can be saved again | pass, 11 of 11 |
+| It refuses and writes nothing, or reads everything the new program wrote | **FAIL, 11 of 11** |
+
+The fifth fails for one reason: the new program's first start stores a settings row, `currency`, that no code in v0.18.35 names (read from its source; the old program works in rial either way). Nothing else is unread. So (a) on the three keys does not by itself make this check pass.
+
+What was changed after the upgrade was still there: every record and settings group reads on the old program as the new one served it, and bookings and orders made after the upgrade too. The assistant was not run there (no model).
+
+Config lines v0.18.35 refuses to start on (each tried): `dashboard_languages`, `currency`, `[stripe]`, `[ifthenpay]`. An upgraded site's own file names none of them. `deploy/karb-provision` writes `dashboard_languages` for a new site when the program knows it, and `currency` for a site that does not count in rial (read, not run).
+
+## Other differences the test lists
+
+`crates/server/tests/shapes_allowed.txt` marks them: `+` only read (a shop order's `currency` field), `~` can be written and is not read by v0.18.35, not decided: the channels module's records and commands (only where the module is used) and the four config keys. `backup_mark` is the same table and code in both.

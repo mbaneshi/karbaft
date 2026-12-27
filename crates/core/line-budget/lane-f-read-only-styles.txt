@@ -1,0 +1,4 @@
+# The block style keys span, span_rows and stay are only read for one release
+# (STORED_SHAPES.md): the save gate, the schema filter and the one switch.
+# 42,985 lines before, 43,182 after.
+197
