@@ -440,6 +440,126 @@
         ],
         "description": "A style value that may change by screen: one step, or the step on phones\n(`base`) and from the site's `tablet` and `desktop` screens up."
       },
+      "Responsive_Span": {
+        "anyOf": [
+          {
+            "$ref": "#/$defs/Span"
+          },
+          {
+            "additionalProperties": false,
+            "properties": {
+              "base": {
+                "$ref": "#/$defs/Span"
+              },
+              "desktop": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/Span"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "tablet": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/Span"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "required": [
+              "base"
+            ],
+            "type": "object"
+          }
+        ],
+        "description": "A style value that may change by screen: one step, or the step on phones\n(`base`) and from the site's `tablet` and `desktop` screens up."
+      },
+      "Responsive_SpanRows": {
+        "anyOf": [
+          {
+            "$ref": "#/$defs/SpanRows"
+          },
+          {
+            "additionalProperties": false,
+            "properties": {
+              "base": {
+                "$ref": "#/$defs/SpanRows"
+              },
+              "desktop": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/SpanRows"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "tablet": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/SpanRows"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "required": [
+              "base"
+            ],
+            "type": "object"
+          }
+        ],
+        "description": "A style value that may change by screen: one step, or the step on phones\n(`base`) and from the site's `tablet` and `desktop` screens up."
+      },
+      "Responsive_Stay": {
+        "anyOf": [
+          {
+            "$ref": "#/$defs/Stay"
+          },
+          {
+            "additionalProperties": false,
+            "properties": {
+              "base": {
+                "$ref": "#/$defs/Stay"
+              },
+              "desktop": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/Stay"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "tablet": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/Stay"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "required": [
+              "base"
+            ],
+            "type": "object"
+          }
+        ],
+        "description": "A style value that may change by screen: one step, or the step on phones\n(`base`) and from the site's `tablet` and `desktop` screens up."
+      },
       "Screen": {
         "enum": [
           "small",
@@ -615,6 +735,45 @@
           "کم",
           "معمولی",
           "زیاد"
+        ]
+      },
+      "Span": {
+        "enum": [
+          "1",
+          "2",
+          "3",
+          "4",
+          "full"
+        ],
+        "type": "string",
+        "x-labels": [
+          "یک ستون",
+          "دو ستون",
+          "سه ستون",
+          "چهار ستون",
+          "تمام ردیف"
+        ]
+      },
+      "SpanRows": {
+        "enum": [
+          "1",
+          "2"
+        ],
+        "type": "string",
+        "x-labels": [
+          "یک ردیف",
+          "دو ردیف"
+        ]
+      },
+      "Stay": {
+        "enum": [
+          "off",
+          "on"
+        ],
+        "type": "string",
+        "x-labels": [
+          "جابه‌جا شود",
+          "در دید بماند"
         ]
       },
       "Style": {
@@ -807,6 +966,39 @@
               }
             ],
             "description": "A section's `spacing`."
+          },
+          "span": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/Responsive_Span"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Kind `place`. A direct child of a grid: how many columns its cell covers, per screen."
+          },
+          "span_rows": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/Responsive_SpanRows"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Kind `place`. A direct child of a grid: how many rows its cell covers, per screen."
+          },
+          "stay": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/Responsive_Stay"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Kind `place`. Whether the block stays in view while its parent scrolls, per screen."
           },
           "surface": {
             "anyOf": [
@@ -2998,7 +3190,7 @@
           },
           {
             "accepts": "page",
-            "description": "A container: its blocks in equal columns (columns 1 to 6, may change by screen), or in two unequal columns from the tablet screen up (tracks start_wide or end_wide; not with columns). One column on phones unless columns says otherwise. flow (normal or reverse, may change by screen) puts its blocks in the reverse order on the screens named: one picture can stand above the words on a phone and beside them on a tablet.",
+            "description": "A container: its blocks in equal columns (columns 1 to 6, may change by screen), or in two unequal columns from the tablet screen up (tracks start_wide or end_wide; not with columns). One column on phones unless columns says otherwise. flow (normal or reverse, may change by screen) puts its blocks in the reverse order on the screens named: one picture can stand above the words on a phone and beside them on a tablet. A direct child of a grid may take span (1, 2, 3, 4, full) and span_rows (1, 2), each may change by screen, to be wider or taller than its neighbours; wider than the grid has on that screen is limited to the grid's columns.",
             "fixtures": [
               {}
             ],
@@ -5627,6 +5819,254 @@
               "hide_below",
               "hide_from",
               "size"
+            ]
+          },
+          "place": {
+            "additionalProperties": false,
+            "properties": {
+              "span": {
+                "anyOf": [
+                  {
+                    "enum": [
+                      "1",
+                      "2",
+                      "3",
+                      "4",
+                      "full",
+                      null
+                    ],
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "x-labels": [
+                      "یک ستون",
+                      "دو ستون",
+                      "سه ستون",
+                      "چهار ستون",
+                      "تمام ردیف",
+                      "پیش‌فرض"
+                    ]
+                  },
+                  {
+                    "additionalProperties": false,
+                    "properties": {
+                      "base": {
+                        "enum": [
+                          "1",
+                          "2",
+                          "3",
+                          "4",
+                          "full"
+                        ],
+                        "type": "string",
+                        "x-labels": [
+                          "یک ستون",
+                          "دو ستون",
+                          "سه ستون",
+                          "چهار ستون",
+                          "تمام ردیف"
+                        ]
+                      },
+                      "desktop": {
+                        "enum": [
+                          "1",
+                          "2",
+                          "3",
+                          "4",
+                          "full",
+                          null
+                        ],
+                        "type": [
+                          "string",
+                          "null"
+                        ],
+                        "x-labels": [
+                          "یک ستون",
+                          "دو ستون",
+                          "سه ستون",
+                          "چهار ستون",
+                          "تمام ردیف"
+                        ]
+                      },
+                      "tablet": {
+                        "enum": [
+                          "1",
+                          "2",
+                          "3",
+                          "4",
+                          "full",
+                          null
+                        ],
+                        "type": [
+                          "string",
+                          "null"
+                        ],
+                        "x-labels": [
+                          "یک ستون",
+                          "دو ستون",
+                          "سه ستون",
+                          "چهار ستون",
+                          "تمام ردیف"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "base"
+                    ],
+                    "type": "object"
+                  }
+                ],
+                "x-label": "چند ستون"
+              },
+              "span_rows": {
+                "anyOf": [
+                  {
+                    "enum": [
+                      "1",
+                      "2",
+                      null
+                    ],
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "x-labels": [
+                      "یک ردیف",
+                      "دو ردیف",
+                      "پیش‌فرض"
+                    ]
+                  },
+                  {
+                    "additionalProperties": false,
+                    "properties": {
+                      "base": {
+                        "enum": [
+                          "1",
+                          "2"
+                        ],
+                        "type": "string",
+                        "x-labels": [
+                          "یک ردیف",
+                          "دو ردیف"
+                        ]
+                      },
+                      "desktop": {
+                        "enum": [
+                          "1",
+                          "2",
+                          null
+                        ],
+                        "type": [
+                          "string",
+                          "null"
+                        ],
+                        "x-labels": [
+                          "یک ردیف",
+                          "دو ردیف"
+                        ]
+                      },
+                      "tablet": {
+                        "enum": [
+                          "1",
+                          "2",
+                          null
+                        ],
+                        "type": [
+                          "string",
+                          "null"
+                        ],
+                        "x-labels": [
+                          "یک ردیف",
+                          "دو ردیف"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "base"
+                    ],
+                    "type": "object"
+                  }
+                ],
+                "x-label": "چند ردیف"
+              },
+              "stay": {
+                "anyOf": [
+                  {
+                    "enum": [
+                      "off",
+                      "on",
+                      null
+                    ],
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "x-labels": [
+                      "جابه‌جا شود",
+                      "در دید بماند",
+                      "پیش‌فرض"
+                    ]
+                  },
+                  {
+                    "additionalProperties": false,
+                    "properties": {
+                      "base": {
+                        "enum": [
+                          "off",
+                          "on"
+                        ],
+                        "type": "string",
+                        "x-labels": [
+                          "جابه‌جا شود",
+                          "در دید بماند"
+                        ]
+                      },
+                      "desktop": {
+                        "enum": [
+                          "off",
+                          "on",
+                          null
+                        ],
+                        "type": [
+                          "string",
+                          "null"
+                        ],
+                        "x-labels": [
+                          "جابه‌جا شود",
+                          "در دید بماند"
+                        ]
+                      },
+                      "tablet": {
+                        "enum": [
+                          "off",
+                          "on",
+                          null
+                        ],
+                        "type": [
+                          "string",
+                          "null"
+                        ],
+                        "x-labels": [
+                          "جابه‌جا شود",
+                          "در دید بماند"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "base"
+                    ],
+                    "type": "object"
+                  }
+                ],
+                "x-label": "ماندن در دید"
+              }
+            },
+            "type": "object",
+            "x-order": [
+              "span",
+              "span_rows",
+              "stay"
             ]
           },
           "rail": {

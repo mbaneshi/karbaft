@@ -26,6 +26,7 @@ export const UI = bilingual({
 	unreadStyle: 'این بلوک تنظیمی دارد که این نسخه نمی‌شناسد و با ذخیرهٔ بعدی برداشته می‌شود.',
 	blockStyle: 'ظاهر بلوک',
 	blockMotion: 'حرکت',
+	blockPlace: 'جای بلوک',
 	bindData: 'داده‌ها',
 	bindLimit: 'تعداد',
 	bindWhere: 'فقط این‌ها',

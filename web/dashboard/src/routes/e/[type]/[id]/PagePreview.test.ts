@@ -6,7 +6,7 @@ vi.mock('$lib/api/settings', async (orig) => ({ ...(await orig<typeof import('$l
 
 import { Problem } from '$lib/api';
 import * as settings from '$lib/api/settings';
-import PagePreview from './PagePreview.svelte';
+import PagePreview, { forgetKeptPreview } from './PagePreview.svelte';
 
 const draft = (title: string) => ({ slug: 'home', title: 'خانه', doc: { sections: [{ blocks: [{ id: 'h', type: 'hero', props: { title } }] }] } });
 const shown = (html: string) => ({ html, pages: [], colors: null });
@@ -15,6 +15,7 @@ const frame = () => screen.getByTitle(/پیش‌نمایش/) as HTMLIFrameElemen
 beforeEach(() => {
 	vi.useFakeTimers();
 	vi.mocked(settings.previewSite).mockReset();
+	forgetKeptPreview();
 });
 afterEach(() => vi.useRealTimers());
 
@@ -28,6 +29,28 @@ describe('page preview', () => {
 		expect(settings.previewSite).toHaveBeenCalledTimes(1);
 		expect(vi.mocked(settings.previewSite).mock.calls[0][0]).toEqual({ draft_page: draft('abc') });
 		expect(frame().srcdoc).toContain('سلام');
+	});
+
+	it('a preview mounted again for the same draft opens on the picture the first one had, not on «loading»', async () => {
+		vi.mocked(settings.previewSite).mockResolvedValue(shown('<p>سلام دوباره</p>'));
+		const first = render(PagePreview, { draft: draft('same') });
+		await vi.advanceTimersByTimeAsync(400);
+		expect(frame().srcdoc).toContain('سلام دوباره');
+		// The editor draws it in one place when the window is wide and in another when it is not.
+		first.unmount();
+		render(PagePreview, { draft: draft('same') });
+		expect(frame().srcdoc).toContain('سلام دوباره');
+		expect(screen.queryByText(PAGE_PREVIEW.loading)).toBeNull();
+	});
+
+	it('does not show the picture of another draft while the new one is asked for', async () => {
+		vi.mocked(settings.previewSite).mockResolvedValue(shown('<p>اول</p>'));
+		const first = render(PagePreview, { draft: draft('one') });
+		await vi.advanceTimersByTimeAsync(400);
+		first.unmount();
+		render(PagePreview, { draft: draft('two') });
+		expect(screen.queryByTitle(/پیش‌نمایش/)).toBeNull();
+		expect(screen.getByText(PAGE_PREVIEW.loading)).toBeTruthy();
 	});
 
 	it('keeps the last good frame while the draft is half-typed (422)', async () => {

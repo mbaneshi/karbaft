@@ -45,6 +45,9 @@ pub fn check_layout(root: &Node) -> Vec<(String, String)> {
             ("align", base_alone(&s.align)),
             ("justify", base_alone(&s.justify)),
             ("pad", base_alone(&s.pad)),
+            ("span", base_alone(&s.span)),
+            ("span_rows", base_alone(&s.span_rows)),
+            ("stay", base_alone(&s.stay)),
         ];
         for (key, _) in alone.into_iter().filter(|(_, a)| *a) {
             bad(key);

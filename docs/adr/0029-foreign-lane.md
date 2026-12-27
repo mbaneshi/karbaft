@@ -2,6 +2,8 @@
 
 **Status.** Accepted 2026-12-18 by the founder, together with the RFC. Nothing is built yet; slice S1 of the RFC is next. The "Iranian providers only" and "no foreign runtime dependencies" constraints in `.claude/CLAUDE.md` are **unchanged**: they apply to every `iran` site, and a pointer to this ADR was added next to them by the PR that accepted it. Design: `docs/superpowers/specs/2026-12-17-foreign-lane-on-ger-rfc.md`. Issue: #474.
 
+> **Changed since (2026-12-27):** no longer "nothing is built": the `lane` setting (`crates/core/src/config.rs`), the host agent's outbound mode (#761) and payments version 2 (#748) are in `dev`. Consent-gated page tags are not.
+
 **Context.**
 - The hard constraints say the runtime uses Iranian providers only, and that users load no foreign scripts (FD-21). Both are right for the Iran lane: those providers and scripts are the ones that keep working through international cutoffs.
 - The founder split the brands on 2026-12-11. The **outside-Iran lane is aiautobiz**. Its first client is a business in Dubai whose app now runs on a server the founder owns abroad (`ger`), outside this repository. That client needs things the Iran lane forbids: foreign analytics and ad tags behind a consent banner, foreign payment and messaging channels (Telegram, WhatsApp, Instagram), and English and Arabic pages.

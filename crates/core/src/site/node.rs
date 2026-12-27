@@ -11,7 +11,7 @@ use crate::command::FieldErrors;
 use crate::theme::palette::Surface;
 use crate::theme::scale::{
     Align, Columns, Direction, Enter, Flow, HeightStep, Hover, Justify, RadiusStep, Responsive,
-    Screen, Scrim, SizeStep, SpaceStep, Tracks, WidthStep,
+    Screen, Scrim, SizeStep, SpaceStep, Span, SpanRows, Stay, Tracks, WidthStep,
 };
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -123,6 +123,15 @@ pub struct Style {
     /// A heading, a paragraph or a button: how large its text is drawn.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub size: Option<SizeStep>,
+    /// Kind `place`. A direct child of a grid: how many columns its cell covers, per screen.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub span: Option<Responsive<Span>>,
+    /// Kind `place`. A direct child of a grid: how many rows its cell covers, per screen.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub span_rows: Option<Responsive<SpanRows>>,
+    /// Kind `place`. Whether the block stays in view while its parent scrolls, per screen.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub stay: Option<Responsive<Stay>>,
 }
 
 /// The style keys a section takes, in form order.
@@ -141,9 +150,14 @@ pub const BLOCK_STYLE: [&str; 3] = ["space_after", "hide_below", "hide_from"];
 pub const MOTION_STYLE: [&str; 2] = ["enter", "hover"];
 /// The look keys a leaf block may declare on its entry (#670 package 1).
 pub const LEAF_STYLE: [&str; 1] = ["size"];
+/// Where a block stands in its parent (kind `place`); served as its own kind
+/// so the section, block and motion forms stay as they were. Every page block
+/// takes them; a key its parent does not use is kept and draws nothing, so
+/// `move`, `unwrap` and `flatten` never fail on it.
+pub const PLACE_STYLE: [&str; 3] = ["span", "span_rows", "stay"];
 /// Every style key: a section's, then `space_after`, then a container's own,
 /// then the motion keys, then a leaf's look keys.
-pub const STYLE_KEYS: [&str; 20] = [
+pub const STYLE_KEYS: [&str; 23] = [
     "surface",
     "space_block",
     "gap",
@@ -164,6 +178,9 @@ pub const STYLE_KEYS: [&str; 20] = [
     "enter",
     "hover",
     "size",
+    "span",
+    "span_rows",
+    "stay",
 ];
 
 impl Style {
@@ -342,7 +359,9 @@ pub fn style_allowed(type_: &str, key: &str) -> bool {
         SECTION => SECTION_STYLE.contains(&key),
         t => {
             let own = || style_of(t).is_some_and(|s| s.contains(&key));
-            let block = BLOCK_STYLE.contains(&key) || MOTION_STYLE.contains(&key);
+            let block = BLOCK_STYLE.contains(&key)
+                || MOTION_STYLE.contains(&key)
+                || PLACE_STYLE.contains(&key);
             page_accepts(SECTION, t) && (block || own())
         }
     }
@@ -409,7 +428,7 @@ pub fn style_schema() -> Value {
         motion["properties"][k]["x-hint"] = json!(MOTION_HINT);
     }
     let mut out = json!({"section": kind(&SECTION_STYLE), "block": kind(&BLOCK_STYLE),
-        "motion": motion});
+        "motion": motion, "place": kind(&PLACE_STYLE)});
     for b in builtin_blocks()
         .iter()
         .filter(|b| !b.layout.style.is_empty())
@@ -423,7 +442,7 @@ pub fn style_schema() -> Value {
 const MOTION_HINT: &str =
     "فقط وقتی دیده می‌شود که پویانمایی سایت روشن باشد و بازدیدکننده حرکت کمتر نخواسته باشد.";
 
-const STYLE_LABELS: [(&str, &str); 20] = [
+const STYLE_LABELS: [(&str, &str); 23] = [
     ("surface", "رنگ زمینه"),
     ("space_block", "فاصلهٔ بالا و پایین"),
     ("gap", "فاصلهٔ میان بلوک‌ها"),
@@ -444,6 +463,9 @@ const STYLE_LABELS: [(&str, &str); 20] = [
     ("enter", "ورود به دید"),
     ("hover", "زیر نشانگر"),
     ("size", "اندازهٔ نوشته"),
+    ("span", "چند ستون"),
+    ("span_rows", "چند ردیف"),
+    ("stay", "ماندن در دید"),
 ];
 
 /// Style a stored page holds that no screen would show (`hide_from` at or
