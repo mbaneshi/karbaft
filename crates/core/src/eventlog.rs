@@ -245,22 +245,23 @@ pub async fn verify_in_pages(pool: &SqlitePool, page: i64) -> anyhow::Result<Ver
     anyhow::ensure!(page > 0, "a page holds at least one row");
     let mut tx = pool.begin().await?;
     let mut prev = GENESIS.to_owned();
-    let (mut seen, mut after) = (0_i64, i64::MIN);
+    // The next row number to read from; `None` once past the largest.
+    let (mut seen, mut from) = (0_i64, Some(i64::MIN));
     let (mut head, mut first_bad_seq) = (None, None);
-    'pages: loop {
+    'pages: while let Some(start) = from {
         let rows: Vec<Row> = sqlx::query_as(
             "SELECT seq, id, at, actor, actor_kind, command, entity_type, entity_id, event,
                     before, after, prev_hash, hash, cause, changed
-             FROM event_log WHERE seq > ? ORDER BY seq LIMIT ?",
+             FROM event_log WHERE seq >= ? ORDER BY seq LIMIT ?",
         )
-        .bind(after)
+        .bind(start)
         .bind(page)
         .fetch_all(&mut *tx)
         .await?;
         let full = rows.len() as i64 == page;
         for r in rows {
             seen += 1;
-            after = r.0;
+            from = r.0.checked_add(1);
             let expected = hash_of(
                 &prev,
                 &Fields {

@@ -189,3 +189,64 @@ async fn memory_of_a_long_log() {
     assert_eq!(v.rows, rows as i64);
     assert_eq!(v.first_bad_seq, None);
 }
+
+/// A row copied from row 1 with another row number (the log's guards are
+/// dropped in `log_of`).
+async fn copy_row_as(pool: &SqlitePool, seq: i64) {
+    sqlx::query(
+        "INSERT INTO event_log (seq, id, at, actor, actor_kind, command, entity_type, entity_id,
+                                event, before, after, prev_hash, hash, cause, changed)
+         SELECT ?, id || '-copy', at, actor, actor_kind, command, entity_type, entity_id,
+                event, before, after, prev_hash, hash, cause, changed
+         FROM event_log WHERE seq = 1",
+    )
+    .bind(seq)
+    .execute(pool)
+    .await
+    .unwrap();
+}
+
+/// The smallest row number is read too: such a row comes first and does
+/// not fit, whatever the page.
+#[tokio::test]
+async fn a_row_with_the_smallest_number_is_found() {
+    let (_d, pool) = log_of(3, 3).await;
+    let last = head_of(&pool).await;
+    copy_row_as(&pool, i64::MIN).await;
+    for page in PAGES {
+        let v = eventlog::verify_in_pages(&pool, page).await.unwrap();
+        assert_eq!(
+            v,
+            Verify {
+                rows: 4,
+                first_bad_seq: Some(i64::MIN),
+                head: last.clone()
+            },
+            "page of {page}"
+        );
+    }
+}
+
+/// The largest row number ends the reading without overflowing.
+#[tokio::test]
+async fn a_row_with_the_largest_number_is_found_and_ends_the_read() {
+    let (_d, pool) = log_of(3, 3).await;
+    copy_row_as(&pool, i64::MAX).await;
+    let hash: String = sqlx::query_scalar("SELECT hash FROM event_log WHERE seq = ?")
+        .bind(i64::MAX)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    for page in PAGES {
+        let v = eventlog::verify_in_pages(&pool, page).await.unwrap();
+        assert_eq!(
+            v,
+            Verify {
+                rows: 4,
+                first_bad_seq: Some(i64::MAX),
+                head: Some((i64::MAX, hash.clone()))
+            },
+            "page of {page}"
+        );
+    }
+}
