@@ -11,6 +11,11 @@
 //! not edited: the old form is read by the new code, or the change waits for
 //! a migration of stored rows.
 //!
+//! What this does not cover: the commands here are the kernel's own
+//! (`page.set_block`). A waiting proposal for a module's command (a CRM
+//! draft, a booking) needs that module compiled in and would be a row in the
+//! server crate's tests; nothing here says such rows still read.
+//!
 //! Invented data only.
 
 use karb_core::auth::{Actor, ActorKind, create_user};
@@ -117,9 +122,15 @@ async fn hero_title(t: &T) -> String {
         .to_owned()
 }
 
-/// The recipe of `content_hash`, on a fixed command and input. The same text
-/// hashed by v0.18.35 gave this value; a proposal waiting across an upgrade
-/// is compared against it, so it must not move.
+/// The recipe of `content_hash`, on a fixed command and input: SHA-256 of the
+/// canonical JSON (keys sorted at every depth, no spaces) of
+/// `{"tool": command, "input": input}` (`proposal.rs` at v0.18.35: `canonical`,
+/// `canonical_hash`, `content_hash`). The value below was computed outside
+/// Rust with that recipe; the same recipe reproduces the value that
+/// `canonical_hash_ignores_key_order_and_matches_the_engine_value`
+/// (`tests/proposal.rs`, present at v0.18.35, made by the Rust code) holds for
+/// a nested object with a null, a float and Persian text. A proposal waiting
+/// across an upgrade is compared against this hash, so it must not move.
 #[test]
 fn content_hash_keeps_its_recipe() {
     let input = json!({"page_id": "01900000-0000-7000-8000-0000000000b1", "version": 1,
