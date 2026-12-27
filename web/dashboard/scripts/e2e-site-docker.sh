@@ -13,7 +13,7 @@ channel=$(sed -n 's/^channel = "\(.*\)"/\1/p' rust-toolchain.toml)
 docker run --rm -v "$root":/src -v karb-e2e-target:/target -e CARGO_TARGET_DIR=/target \
 	"rust:${channel}-bookworm" bash -c 'cd /src && cargo build -p karb-server --locked && cp /target/debug/karb /target/karb-linux'
 version=$(node -p "require('./web/dashboard/node_modules/@playwright/test/package.json').version")
-exec docker run --rm --ipc=host -e CI=1 -e KARB_BIN=/target/karb-linux -v "$root":/src -v karb-e2e-target:/target:ro \
+exec docker run --rm --ipc=host -e CI=1 -e E2E_HALF -e KARB_BIN=/target/karb-linux -v "$root":/src -v karb-e2e-target:/target:ro \
 	"mcr.microsoft.com/playwright:v${version}-noble" bash -c '
 	set -u
 	mkdir -p /work
