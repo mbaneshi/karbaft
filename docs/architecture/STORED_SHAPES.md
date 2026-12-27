@@ -37,7 +37,7 @@ Still possible: a row written by hand in SQL, and everything a build made before
 
 1. `WRITES_PLACE_KEYS = true`: the editor's fold, the tool schema, the instructions, the grid description and the save gate follow it. One line.
 2. Make `tests/shapes.txt` at the reading release and empty `shapes_allowed.txt`. The `style` step of `page.change` then shows as added lines: the reading release does not list the keys there and does read them.
-3. Remove `only_read.rs` (its refusals fail by design) and remake `crates/core/tests/fixtures/schemas.json` (`UPDATE_GOLDEN=1`).
+3. Remove `only_read.rs` (its refusals fail by design) and remake `crates/core/tests/fixtures/schemas.json` and `crates/server/tests/fixtures/golden/layout_catalogue.json` (`UPDATE_GOLDEN=1`).
 
 The step back is then to the reading release, not to v0.18.35: a site passes through it.
 
