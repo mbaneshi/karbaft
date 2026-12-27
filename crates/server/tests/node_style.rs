@@ -1258,11 +1258,7 @@ async fn scroll_drift_is_written_only_where_a_block_asks_for_it() {
     let css = page_style(&html).unwrap();
     let b3 = r#"section>.block[id="b3"]"#;
     let drift = format!(
-        "{}{}",
-        "@keyframes karb-scroll-drift{from{translate:0 calc(-4 * var(--motion-distance))}to{translate:0 calc(4 * var(--motion-distance))}}",
-        format!(
-            "@media (prefers-reduced-motion:no-preference){{@supports (animation-timeline:view()){{{b3}{{animation:karb-scroll-drift linear both;animation-timeline:view();animation-range:cover 0% cover 100%}}}}}}"
-        )
+        "@keyframes karb-scroll-drift{{from{{translate:0 calc(-4 * var(--motion-distance))}}to{{translate:0 calc(4 * var(--motion-distance))}}}}@media (prefers-reduced-motion:no-preference){{@supports (animation-timeline:view()){{{b3}{{animation:karb-scroll-drift linear both;animation-timeline:view();animation-range:cover 0% cover 100%}}}}}}"
     );
     assert_eq!(css, format!("{plain}{drift}"), "{css}");
     assert!(!plain.contains("karb-scroll-drift"));
