@@ -207,4 +207,17 @@ async fn another_module_reads_a_contact_name_through_the_crm() {
         Some(None)
     );
     assert_eq!(direct::contact_name(&mut c, "gone").await.unwrap(), None);
+    // A name stored as a number is read as text: the flags of the send guard,
+    // read in the same row, still come back.
+    sqlx::query("UPDATE crm_crm_contact SET data = json_set(data, '$.name', 12) WHERE id = ?")
+        .bind(&named)
+        .execute(&mut *c)
+        .await
+        .unwrap();
+    assert_eq!(
+        direct::contact_name(&mut c, &named).await.unwrap(),
+        Some(Some("12".to_owned()))
+    );
+    let flags = direct::contact_flags(&mut c, &named).await.unwrap().unwrap();
+    assert!(flags.do_not_contact);
 }

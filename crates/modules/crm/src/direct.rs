@@ -198,7 +198,7 @@ async fn contact_row(
     contact_id: &str,
 ) -> Result<Option<ContactRow>, CommandError> {
     sqlx::query_as(
-        "SELECT json_extract(data, '$.name'),
+        "SELECT CAST(json_extract(data, '$.name') AS TEXT),
                 CAST(json_extract(data, '$.phone') AS TEXT),
                 CAST(json_extract(data, '$.bale_id') AS TEXT),
                 json_extract(data, '$.do_not_contact') = 1,
