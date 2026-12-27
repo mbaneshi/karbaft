@@ -1055,3 +1055,19 @@ fn an_unknown_surface_reads_as_no_band_and_only_that() {
     assert_eq!(s.gap, Some(SpaceStep::M));
     assert_eq!(page.doc.sections[1].band, None);
 }
+
+#[test]
+fn a_stored_piece_loses_only_the_style_key_it_cannot_read() {
+    // A piece body is a Node: reading a STORED piece drops an unreadable style key alone, in the
+    // body and in a child; the same text written (PieceDef itself) is still refused.
+    let mut v: Value =
+        serde_json::from_str(include_str!("fixtures/pieces/price_row.json")).unwrap();
+    v["variants"][0]["body"]["style"] = json!({"gap": "m", "from_a_newer_binary": "x"});
+    v["variants"][0]["body"]["children"][0]["style"] = json!({"nonsense": 1});
+    let raw = v.to_string();
+    assert!(serde_json::from_str::<karb_core::site::composition::PieceDef>(&raw).is_err());
+    let p = karb_core::site::library::read_stored(&raw).unwrap();
+    let body = &p.variants[0].body;
+    assert_eq!(body.style.unwrap().gap, Some(SpaceStep::M));
+    assert!(body.children[0].style.is_none());
+}
