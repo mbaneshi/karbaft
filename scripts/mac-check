@@ -75,9 +75,35 @@ die() {
 # A command where cargo's files are: in the container, or here.
 box() { if [ -n "$cont" ]; then docker exec "$cont" "$@"; else "$@"; fi; }
 
-# Is a cargo running? A small container may have no `pgrep`.
-cargo_alive() {
-	if [ -n "$cont" ]; then box sh -c 'cat /proc/[0-9]*/comm 2>/dev/null | grep -qx cargo'; else pgrep -x cargo >/dev/null; fi
+# cargo_who <mac|box>: every running cargo, as "pid N in FOLDER"; nothing when
+# none runs. A zombie is finished work (a container whose first process reaps
+# nothing keeps them as long as it lives), and a small container has no `pgrep`.
+cargo_who() {
+	local p d
+	if [ "$1" = box ]; then
+		box sh -c 'for p in /proc/[0-9]*; do
+			[ "$(cat $p/comm 2>/dev/null)" = cargo ] || continue
+			grep -q "^State:.Z" $p/status 2>/dev/null && continue
+			echo "pid ${p#/proc/} in $(readlink $p/cwd 2>/dev/null)"
+		done; true'
+		return
+	fi
+	for p in $(pgrep -x cargo 2>/dev/null); do
+		d=$(readlink "/proc/$p/cwd" 2>/dev/null) || d=$(lsof -a -p "$p" -d cwd -Fn 2>/dev/null | sed -n 's/^n//p')
+		echo "pid $p in ${d:-an unknown folder}"
+	done
+}
+# no_cargo <part> <mac|box>: another cargo gets a while to end (the tail of the
+# run before), then stops this run and is named.
+no_cargo() {
+	local who waited=0 limit=${MAC_CHECK_CARGO_WAIT:-60}
+	while true; do
+		who=$(cargo_who "$2") || die "stopped before $1: cannot look for a running cargo"
+		[ -n "$who" ] || return 0
+		[ "$waited" -lt "$limit" ] || die "stopped before $1: another cargo is still running after $limit s: $(echo "$who" | tr '\n' ';')"
+		sleep 2
+		waited=$((waited + 2))
+	done
 }
 # In the container: the processes that carry a run's mark. $1: nothing, or a signal.
 marked() {
@@ -245,7 +271,7 @@ part() {
 		room=$(box df -Pk "$target" | awk 'NR==2 {print int($4 / 1048576)}')
 		[ "$room" -ge "$min" ] || die "stopped before $name: under $min GB free in $cont"
 	fi
-	! cargo_alive || die "stopped before $name: another cargo is running"
+	no_cargo "$name" "$([ -n "$cont" ] && echo box || echo mac)"
 	# A shared target folder can hold our crates as ANOTHER worktree built them,
 	# and cargo takes them for current. Newer files make it compile ours.
 	# A folder that only this worktree uses (not the shared one) needs that once, at the start.
@@ -285,7 +311,7 @@ lint_part() {
 		cargo_part "$name" "$@"
 		return
 	fi
-	! pgrep -x cargo >/dev/null || die "stopped before $name: another cargo is running on the Mac"
+	no_cargo "$name" mac
 	# Another worktree may have used this target: newer files make it compile ours.
 	git ls-files -z | xargs -0 touch -c
 	part "$name" env "MAC_CHECK_RUN=$run_id" "CARGO_TARGET_DIR=$lint" CARGO_BUILD_JOBS=4 "$@"

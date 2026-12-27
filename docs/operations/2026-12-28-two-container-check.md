@@ -34,6 +34,6 @@ Each session commits its `results` folder to its own branch. Then, in a checkout
 bash "$W/scripts-from/scripts/check-verdict" "$W/results" "$W/results-of-the-other"
 ```
 
-Both must use the same commit of the scripts, or check-verdict refuses. Tried so far: `mac-check --only fmt`
+The scripts include session 4's repair 4d192a8fc (a cargo that is ending is waited for). Both must use the same commit of them, or check-verdict refuses. Tried so far: `mac-check --only fmt`
 on tree 5cf153af (3 s, pass), after which check-verdict gave FAIL and counted the 20 missing parts.
 The fetch from GitHub and passing results between two sessions have not been tried.
