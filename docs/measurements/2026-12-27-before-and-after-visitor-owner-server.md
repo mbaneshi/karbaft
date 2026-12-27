@@ -60,3 +60,7 @@ without reading every post) is the likely reason; this was not isolated.
 The maker's times (rebuild, tests, merge), machine minutes per merge, ways to
 build a site, sections 1, 3, 5 and 6, latency under load, long running, the
 2 January version.
+
+## Handover
+
+For session 13: nothing got worse beyond the plan rule; raw runs are not yet read by session 7, so no number is quoted before that.
