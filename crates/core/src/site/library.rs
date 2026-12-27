@@ -148,7 +148,7 @@ impl Entity for Composition {
         .fetch_optional(&mut *tx)
         .await?
         .flatten();
-        let p = before.and_then(|b| serde_json::from_str::<PieceDef>(&b).ok());
+        let p = before.and_then(|b| read_stored(&b).ok());
         let Some(p) = p else { return Ok(()) };
         anyhow::ensure!(
             !pinned(tx, &p.type_, p.version).await?,
@@ -268,7 +268,7 @@ async fn read_all(conn: &mut SqliteConnection) -> anyhow::Result<Vec<PieceDef>> 
     let rows: Vec<String> = sqlx::query_scalar("SELECT data FROM site_composition ORDER BY id")
         .fetch_all(&mut *conn)
         .await?;
-    let read = |d: &String| match serde_json::from_str::<PieceDef>(d) {
+    let read = |d: &String| match read_stored(d) {
         Ok(p) => Some(p),
         Err(e) => {
             tracing::warn!(error = %e, "stored piece does not read; skipped");
@@ -523,14 +523,33 @@ pub fn commands(store: &EntityStore, defs: &[Arc<EntityDef>]) -> Vec<Box<dyn Era
     vec![Box::new(Save(s())), Box::new(Remove(s()))]
 }
 
-/// The style keys of a written piece's variant bodies that this binary cannot read,
-/// each as `(pointer, code)` under the piece (`/variants/0/body/children/1/style/gapp`).
-pub fn written_style_problems(piece: &Value) -> Vec<(String, String)> {
-    let variants = piece["variants"].as_array().into_iter().flatten();
-    variants
-        .enumerate()
-        .flat_map(|(i, v)| {
-            crate::site::node::node_style_problems(&v["body"], &format!("/variants/{i}/body"))
-        })
-        .collect()
+/// A STORED piece, read leniently like a stored page: a style key this binary cannot read is
+/// dropped alone (with a warning), never the piece. A piece somebody writes (composition.save,
+/// a pack, a proposal) is not read here: `PieceDef` itself stays strict.
+pub fn read_stored(raw: &str) -> Result<PieceDef, serde_json::Error> {
+    fn walk(n: &mut Value) {
+        if let Some(Value::Object(style)) = n.get_mut("style") {
+            let bad: Vec<String> = crate::site::node::unread_keys(&Value::Object(style.clone()))
+                .into_iter()
+                .map(|(k, _)| k.clone())
+                .collect();
+            for k in bad {
+                tracing::warn!(key = %k, "a style key this version cannot read; dropped alone");
+                style.remove(&k);
+            }
+        }
+        n.get_mut("children")
+            .and_then(Value::as_array_mut)
+            .into_iter()
+            .flatten()
+            .for_each(walk);
+    }
+    let mut v: Value = serde_json::from_str(raw)?;
+    let bodies = v.get_mut("variants").and_then(Value::as_array_mut);
+    bodies
+        .into_iter()
+        .flatten()
+        .filter_map(|x| x.get_mut("body"))
+        .for_each(walk);
+    serde_json::from_value(v)
 }

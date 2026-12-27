@@ -946,9 +946,7 @@ async fn a_pack_piece_with_a_style_key_this_build_cannot_read_is_refused_by_name
         .unwrap_err();
     let e = format!("{e:#}");
     assert!(
-        e.contains("lib_pack_key")
-            && e.contains("/variants/0/body/children/0/style/gapp")
-            && e.contains("style.unknown"),
+        e.contains("lib_pack_key") && e.contains("unknown field `gapp`"),
         "{e}"
     );
     assert_eq!(count(&t, "site_composition").await, 0);

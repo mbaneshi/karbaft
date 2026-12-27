@@ -1915,20 +1915,6 @@ async fn check_compositions(
 ) -> anyhow::Result<Vec<karb_core::site::composition::PieceDef>> {
     let mut pieces = vec![];
     for (i, v) in pack.compositions.iter().enumerate() {
-        // A stored piece reads leniently; a pack's piece is written, so a style key this
-        // build cannot read is refused here, by piece, path and key.
-        let unread = karb_core::site::library::written_style_problems(v);
-        if !unread.is_empty() {
-            let lines: Vec<String> = unread
-                .iter()
-                .map(|(at, code)| format!("{at} {code}"))
-                .collect();
-            return Err(anyhow!(
-                "pack piece {i} ({}): a style key cannot be read: {}",
-                v["type"],
-                lines.join("; ")
-            ));
-        }
         let p = serde_json::from_value(v.clone())
             .map_err(|e| anyhow!("pack piece {i} ({}): {e}", v["type"]))?;
         pieces.push(p);

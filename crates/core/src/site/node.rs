@@ -43,13 +43,7 @@ pub struct Node {
     /// The piece version an instance is linked to (stage 5c).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub version: Option<u32>,
-    /// Read leniently, as on a page block: a key this binary cannot read is
-    /// dropped alone, never the piece that holds it.
-    #[serde(
-        default,
-        skip_serializing_if = "Option::is_none",
-        deserialize_with = "lenient_style"
-    )]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub style: Option<Style>,
     /// What a block that reads shows (map stage 4); refused on any other
     /// node (`node.bind`). Its content is checked by `Page::check`.
@@ -262,30 +256,6 @@ pub fn style_problems(doc: &Value) -> Vec<(String, String)> {
         for (k, code) in unread_keys(&b["style"]) {
             out.push((format!("/doc{ptr}/style/{k}"), code.to_owned()));
         }
-    }
-    out
-}
-
-/// Each style key of a WRITTEN piece body (a node tree at `at`) that this
-/// binary cannot read, anywhere in the tree, with its pointer and code
-/// (`style.unknown`, `style.value`). A stored piece is read leniently; a piece
-/// somebody writes (composition.save, a pack) is refused instead, so the author
-/// learns of a wrong key.
-pub fn node_style_problems(body: &Value, at: &str) -> Vec<(String, String)> {
-    let mut out = vec![];
-    if !is_style_shaped(&body["style"]) {
-        out.push((format!("{at}/style"), "style.value".to_owned()));
-    }
-    for (k, code) in unread_keys(&body["style"]) {
-        out.push((format!("{at}/style/{k}"), code.to_owned()));
-    }
-    for (i, c) in body["children"]
-        .as_array()
-        .into_iter()
-        .flatten()
-        .enumerate()
-    {
-        out.extend(node_style_problems(c, &format!("{at}/children/{i}")));
     }
     out
 }
