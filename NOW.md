@@ -1,6 +1,6 @@
 # Now
 
-**Updated: 2026-12-27 11:19 Tehran** by session 5, the supervisor. State of the hour: `.claude/skills/takeover/supervisor brief`.
+**Updated: 2026-12-27 14:01 Tehran** by session 5, the supervisor. State of the hour: `.claude/skills/takeover/supervisor brief`.
 The role and its limits: `docs/operations/SUPERVISOR_MANDATE.md`. The script and the mandate are in `dev` since #1390;
 FD-64 to FD-69 are in `dev` since carrier 1 (#1391).
 
@@ -14,7 +14,7 @@ are weeks away, so architecture comes before handing the app to customers.
 This replaces FD-42, FD-43, own sites first (12-16), ten customers in 30 days (12-22) and clinics first (12-25). Market
 research, pricing and sales wait (FD-68). An urgent repair for a customer still goes first, with the founder's yes.
 
-1. Finish what is tested: write queue, conversations and carrier 1 are in `dev`; now the faster checks, then carrier 2.
+1. Finish what is tested: write queue, conversations, carrier 1 and the faster checks are in `dev`; now carrier 2.
 2. Module boundaries: the server stops naming a module's tables. Everything later (own upgrades, provisioning, scale)
    needs modules that stand alone.
 3. Interface as data: one general way to say where a piece stands in its parent, instead of a feature per layout.
@@ -27,7 +27,7 @@ research, pricing and sales wait (FD-68). An urgent repair for a customer still 
 - Out: new features, industries, countries, AI capabilities, integrations, customer projects, experiments, audits, documents that repeat what exists.
 - Every assignment ends in one of: merged, closed, consolidated, simplified, fixed, optimised (measured), prioritised, preserved.
 - One owner per piece (table below). A new idea is written down by session 5 and does not change the order.
-- Two carriers, because every merge costs about 207 minutes on one test machine: the first is ready; the second takes what is finished, read and run by a
+- Two carriers, because every merge costs hours on one test machine (164 minutes of work since #1400): the first is merged; the second takes what is finished, read and run by a
   second session on Wednesday 30 December, 18:00.
 - Still asked, through session 5, at most one question a day: closing a list of pull requests or issues, deleting, servers, releases, customer sites,
   spending, permissions, fundamental kernel decisions. Urgent trouble is told at once.
@@ -42,10 +42,10 @@ founder's approval.
 
 | Session | Role | Program piece, until 2027-01-03 |
 |---|---|---|
-| 1 | only merger, releases, karbaft.ir upgrades | carrier 1 is in; next session 4's CI change, then carrier 2 |
+| 1 | only merger, releases, karbaft.ir upgrades | carrier 1 and #1400 are in; opens carrier 2 now |
 | 2 | interface as data | done for carrier 2: screen repairs and the aligned header `55aa917ad`, #1335 and #1336 finished; free |
 | 3 | kernel and module boundaries | #1392 is in carrier 1; the server's last module table names are out (15 to 2) the content plan moved into its module, and the users column of `KERNEL.md` is written, all in carrier 2 |
-| 4 | tests, moved sites | shorter checks: `ci/trim-and-cad` `e6b98d5ab` is pushed, it joins `dev` and opens its pull request now; minutes before and after |
+| 4 | tests, moved sites | shorter checks are merged (#1400): the full run took 164 machine minutes, the run before it (#1399) 187; one run each; free |
 | 5 | supervisor; second test of kernel changes | assignments, second runs, the private defect list, server repairs to be asked |
 | 6 | conversations | #740 and the blog pages are in carrier 2; three small repairs are written, local, and wait for the founder |
 | 7 | independent reviewer, reading only | has read all pieces of carrier 2 and the CI change; then each new piece |
@@ -75,8 +75,8 @@ between open sessions of the founder's account.
 
 **Order into `dev`:** #1390 is in · **carrier 1 = #1399 is in since 11:18** as `5315f80f1` (tree `b78a154eb`, the tested one), with #1389, #1391, #1392, #1394 and #1395;
 it holds the booking, shop and CRM boundaries, the stop switch and the layout keys, each approved by the founder. `dev`'s own run 52077235312 is green: it repeated
-nothing, because the same files had already passed · next session 4's CI change `ci/trim-and-cad` · then carrier 2 (tree on this `dev`: `ee71c618c`, the tested one).
-#1396 (documents) follows when it costs no full run of its own. In the table above "merged after" and "rides in the carrier" for these pieces now mean: merged.
+nothing, because the same files had already passed · **session 4's CI change = #1400 is in since 13:59** as `509a11265`, `dev` green · **now carrier 2**, with #1396 (documents) as
+its last merge commit; expected tree `37e0adb5b`. In the table above "merged after" and "rides in the carrier" for these pieces now mean: merged.
 
 **Not to be merged along with other documents:** #814, #815 and #816 (three architecture documents that disagree). They are clean, but the
 decisions file records no approval for any of them. The founder decides, after 3 January.
