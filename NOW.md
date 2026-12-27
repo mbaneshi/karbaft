@@ -1,6 +1,6 @@
 # Now
 
-**Updated: 2026-12-27 14:01 Tehran** by session 5, the supervisor. State of the hour: `.claude/skills/takeover/supervisor brief`.
+**Updated: 2026-12-27 14:04 Tehran** by session 5, the supervisor. State of the hour: `.claude/skills/takeover/supervisor brief`.
 The role and its limits: `docs/operations/SUPERVISOR_MANDATE.md`. The script and the mandate are in `dev` since #1390;
 FD-64 to FD-69 are in `dev` since carrier 1 (#1391).
 
@@ -42,7 +42,7 @@ founder's approval.
 
 | Session | Role | Program piece, until 2027-01-03 |
 |---|---|---|
-| 1 | only merger, releases, karbaft.ir upgrades | carrier 1 and #1400 are in; opens carrier 2 now |
+| 1 | only merger, releases, karbaft.ir upgrades | carrier 1 and #1400 are in; #1401 (carrier 2) is open, its merge waits for the founder's answer |
 | 2 | interface as data | done for carrier 2: screen repairs and the aligned header `55aa917ad`, #1335 and #1336 finished; free |
 | 3 | kernel and module boundaries | #1392 is in carrier 1; the server's last module table names are out (15 to 2) the content plan moved into its module, and the users column of `KERNEL.md` is written, all in carrier 2 |
 | 4 | tests, moved sites | shorter checks are merged (#1400): the full run took 164 machine minutes, the run before it (#1399) 187; one run each; free |
@@ -75,8 +75,9 @@ between open sessions of the founder's account.
 
 **Order into `dev`:** #1390 is in · **carrier 1 = #1399 is in since 11:18** as `5315f80f1` (tree `b78a154eb`, the tested one), with #1389, #1391, #1392, #1394 and #1395;
 it holds the booking, shop and CRM boundaries, the stop switch and the layout keys, each approved by the founder. `dev`'s own run 52077235312 is green: it repeated
-nothing, because the same files had already passed · **session 4's CI change = #1400 is in since 13:59** as `509a11265`, `dev` green · **now carrier 2**, with #1396 (documents) as
-its last merge commit; expected tree `37e0adb5b`. In the table above "merged after" and "rides in the carrier" for these pieces now mean: merged.
+nothing, because the same files had already passed · **session 4's CI change = #1400 is in since 13:59** as `509a11265`, `dev` green · **now carrier 2 = #1401**, head `cd6d958f8`,
+run 52095481796, with #1396 (documents) as its last merge commit; tree `37e0adb5b`, the expected one. **Its merge waits for the founder**: session 1 asks them, once,
+about the event history (#740), the usage lines (#608) and the content plan (#612). Nobody else asks the same. In the table above "merged after" and "rides in the carrier" for these pieces now mean: merged.
 
 **Not to be merged along with other documents:** #814, #815 and #816 (three architecture documents that disagree). They are clean, but the
 decisions file records no approval for any of them. The founder decides, after 3 January.
