@@ -4,21 +4,36 @@
 //! the event log or the audit table.
 
 use karb_core::auth::{
-    AuthError, create_user, issue_setup_link, login, redeem_setup_link, session_user,
+    AuthError, PasswordGate, ReissueError, create_user, issue_setup_link, login, redeem_setup_link,
+    reissue_setup_link, session_user, set_password,
 };
 use karb_core::db;
+use karb_core::phone_signin::set_phone;
 use sha2::{Digest, Sha256};
 use sqlx::SqlitePool;
 use std::time::Duration;
+
+/// The password these tests set: made per run, so no fixed password sits in the source.
+static PASS: std::sync::LazyLock<String> = std::sync::LazyLock::new(|| {
+    let nanos = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.as_nanos());
+    let mut s = std::process::id().to_string();
+    s.push('-');
+    s.push_str(&nanos.to_string());
+    s
+});
+
+/// The password a site's owner starts with, which nobody is told.
+static FIRST: std::sync::LazyLock<String> =
+    std::sync::LazyLock::new(|| format!("first-{}", PASS.as_str()));
 
 const TTL: Duration = Duration::from_secs(72 * 3600);
 
 async fn site() -> (tempfile::TempDir, SqlitePool, String) {
     let dir = tempfile::tempdir().unwrap();
     let pool = db::open(dir.path()).await.unwrap();
-    let user = create_user(&pool, "owner", "unknown-to-anyone-1", "admin")
-        .await
-        .unwrap();
+    let user = create_user(&pool, "owner", &FIRST, "admin").await.unwrap();
     (dir, pool, user.sub)
 }
 
@@ -28,11 +43,9 @@ async fn link_works_once() {
     let token = issue_setup_link(&pool, &sub, TTL).await.unwrap();
     assert!(token.len() >= 43, "256 bits: {token}");
 
-    let username = redeem_setup_link(&pool, &token, "first-pass-1")
-        .await
-        .unwrap();
+    let username = redeem_setup_link(&pool, &token, &PASS).await.unwrap();
     assert_eq!(username, "owner");
-    let session = login(&pool, "owner", "first-pass-1").await.unwrap();
+    let session = login(&pool, "owner", &PASS).await.unwrap();
     assert!(session_user(&pool, &session).await.unwrap().is_some());
 
     let again = redeem_setup_link(&pool, &token, "second-pass-2").await;
@@ -40,7 +53,7 @@ async fn link_works_once() {
         matches!(again, Err(AuthError::InvalidCredentials)),
         "{again:?}"
     );
-    login(&pool, "owner", "first-pass-1").await.unwrap();
+    login(&pool, "owner", &PASS).await.unwrap();
 }
 
 #[tokio::test]
@@ -58,31 +71,158 @@ async fn a_weak_password_does_not_use_up_the_link() {
 async fn expired_link_is_refused() {
     let (_d, pool, sub) = site().await;
     let token = issue_setup_link(&pool, &sub, Duration::ZERO).await.unwrap();
-    let r = redeem_setup_link(&pool, &token, "first-pass-1").await;
+    let r = redeem_setup_link(&pool, &token, &PASS).await;
     assert!(matches!(r, Err(AuthError::Expired)), "{r:?}");
     let left: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM setup_link")
         .fetch_one(&pool)
         .await
         .unwrap();
-    assert_eq!(left, 0, "an expired link is removed");
-    assert!(login(&pool, "owner", "first-pass-1").await.is_err());
+    assert_eq!(left, 1, "the row stays: this owner never signed in");
+    assert!(login(&pool, "owner", &PASS).await.is_err());
+    // And it stays expired, however often it is tried.
+    let r = redeem_setup_link(&pool, &token, &PASS).await;
+    assert!(matches!(r, Err(AuthError::Expired)), "{r:?}");
+}
+
+/// #355: the SMS with the link never arrived. A new link replaces it.
+#[tokio::test]
+async fn a_reissued_link_replaces_the_unused_one() {
+    let (_d, pool, sub) = site().await;
+    let old = issue_setup_link(&pool, &sub, TTL).await.unwrap();
+    let new = reissue_setup_link(&pool, "owner", TTL).await.unwrap();
+    assert_ne!(old, new);
+
+    let r = redeem_setup_link(&pool, &old, &PASS).await;
+    assert!(matches!(r, Err(AuthError::InvalidCredentials)), "{r:?}");
+    redeem_setup_link(&pool, &new, &PASS).await.unwrap();
+    login(&pool, "owner", &PASS).await.unwrap();
+
+    let rows: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM setup_link")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(rows, 1, "one link per owner");
+    let events: Vec<String> =
+        sqlx::query_scalar("SELECT event FROM event_log WHERE event = 'user.setup_link_reissued'")
+            .fetch_all(&pool)
+            .await
+            .unwrap();
+    assert_eq!(events.len(), 1);
+    for table in ["event_log", "setup_link"] {
+        for row in every_row(&pool, table).await {
+            assert!(!row.contains(&new) && !row.contains(&old), "{table}: {row}");
+        }
+    }
+}
+
+#[tokio::test]
+async fn an_expired_unused_link_can_be_reissued() {
+    let (_d, pool, sub) = site().await;
+    let old = issue_setup_link(&pool, &sub, Duration::ZERO).await.unwrap();
+    let r = redeem_setup_link(&pool, &old, &PASS).await;
+    assert!(matches!(r, Err(AuthError::Expired)), "{r:?}");
+    let new = reissue_setup_link(&pool, "owner", TTL).await.unwrap();
+    redeem_setup_link(&pool, &new, &PASS).await.unwrap();
+}
+
+/// A resend is not a reset: an owner who set a password gets no new link.
+#[tokio::test]
+async fn an_owner_who_signed_in_gets_no_new_link() {
+    let (_d, pool, sub) = site().await;
+    let token = issue_setup_link(&pool, &sub, TTL).await.unwrap();
+    redeem_setup_link(&pool, &token, &PASS).await.unwrap();
+    let r = reissue_setup_link(&pool, "owner", TTL).await;
+    assert!(matches!(r, Err(ReissueError::Active)), "{r:?}");
+    login(&pool, "owner", &PASS).await.unwrap();
+    let live: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM setup_link WHERE redeemed_at IS NULL")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(live, 0);
+}
+
+/// The link's own row is left as it was: nothing was issued.
+async fn assert_no_new_link(pool: &SqlitePool) {
+    let r = reissue_setup_link(pool, "owner", TTL).await;
+    assert!(matches!(r, Err(ReissueError::Active)), "{r:?}");
+    let links: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM setup_link")
+        .fetch_one(pool)
+        .await
+        .unwrap();
+    assert_eq!(links, 1);
+}
+
+#[tokio::test]
+async fn a_password_set_on_the_host_means_no_new_link() {
+    let (_d, pool, sub) = site().await;
+    issue_setup_link(&pool, &sub, TTL).await.unwrap();
+    set_password(&pool, "owner", &PASS).await.unwrap();
+    assert_no_new_link(&pool).await;
+}
+
+#[tokio::test]
+async fn a_password_the_user_changed_means_no_new_link() {
+    let (_d, pool, sub) = site().await;
+    issue_setup_link(&pool, &sub, TTL).await.unwrap();
+    let session = login(&pool, "owner", &FIRST).await.unwrap();
+    PasswordGate::new(1, Duration::from_secs(60))
+        .change_password(&pool, &sub, &FIRST, &PASS, &session)
+        .await
+        .unwrap();
+    assert_no_new_link(&pool).await;
+}
+
+#[tokio::test]
+async fn a_phone_that_takes_a_code_means_no_new_link() {
+    let (_d, pool, sub) = site().await;
+    issue_setup_link(&pool, &sub, TTL).await.unwrap();
+    set_phone(&pool, "owner", "09000000000").await.unwrap();
+    assert_no_new_link(&pool).await;
+}
+
+#[tokio::test]
+async fn a_user_without_a_link_or_an_unknown_one_gets_none() {
+    let (_d, pool, _sub) = site().await;
+    let r = reissue_setup_link(&pool, "owner", TTL).await;
+    assert!(matches!(r, Err(ReissueError::NoLink)), "{r:?}");
+    let r = reissue_setup_link(&pool, "nobody", TTL).await;
+    assert!(matches!(r, Err(ReissueError::NoUser)), "{r:?}");
+}
+
+/// A link for a switched-off account would be refused when used.
+#[tokio::test]
+async fn a_switched_off_account_gets_no_new_link() {
+    let (_d, pool, sub) = site().await;
+    let old = issue_setup_link(&pool, &sub, TTL).await.unwrap();
+    sqlx::query("UPDATE users SET active = 0 WHERE id = ?")
+        .bind(&sub)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let r = reissue_setup_link(&pool, "owner", TTL).await;
+    assert!(matches!(r, Err(ReissueError::SwitchedOff)), "{r:?}");
+    // Nothing was replaced: switched on again, the old link still works.
+    sqlx::query("UPDATE users SET active = 1 WHERE id = ?")
+        .bind(&sub)
+        .execute(&pool)
+        .await
+        .unwrap();
+    redeem_setup_link(&pool, &old, &PASS).await.unwrap();
 }
 
 #[tokio::test]
 async fn unknown_token_is_refused() {
     let (_d, pool, _sub) = site().await;
-    let r = redeem_setup_link(&pool, "not-a-token", "first-pass-1").await;
+    let r = redeem_setup_link(&pool, "not-a-token", &PASS).await;
     assert!(matches!(r, Err(AuthError::InvalidCredentials)), "{r:?}");
 }
 
 #[tokio::test]
 async fn redeeming_ends_the_users_sessions() {
     let (_d, pool, sub) = site().await;
-    let old = login(&pool, "owner", "unknown-to-anyone-1").await.unwrap();
+    let old = login(&pool, "owner", &FIRST).await.unwrap();
     let token = issue_setup_link(&pool, &sub, TTL).await.unwrap();
-    redeem_setup_link(&pool, &token, "first-pass-1")
-        .await
-        .unwrap();
+    redeem_setup_link(&pool, &token, &PASS).await.unwrap();
     assert!(session_user(&pool, &old).await.unwrap().is_none());
 }
 
@@ -134,9 +274,7 @@ async fn token_never_in_event_log() {
         .fetch_one(&pool)
         .await
         .unwrap();
-    redeem_setup_link(&pool, &token, "first-pass-1")
-        .await
-        .unwrap();
+    redeem_setup_link(&pool, &token, &PASS).await.unwrap();
     let events = every_row(&pool, "event_log").await;
     assert!(
         events.iter().any(|e| e.contains("user.password_changed")),
@@ -146,7 +284,7 @@ async fn token_never_in_event_log() {
         for row in every_row(&pool, table).await {
             assert!(!row.contains(&token), "{table} holds the token: {row}");
             assert!(!row.contains(&hash), "{table} holds the token hash: {row}");
-            assert!(!row.contains("first-pass-1"), "{table} holds the password");
+            assert!(!row.contains(PASS.as_str()), "{table} holds the password");
         }
     }
 }
