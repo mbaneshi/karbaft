@@ -36,7 +36,7 @@ site(C, ["leads"], "fa",
       IMG("table.jpg", "نقاشی میز چوبی کافه با قهوه‌جوش، دو فنجان، کروسان و دانهٔ قهوه")), spacing="tight"),
     S(H("از دانه تا فنجان"), b("steps", {"label": "از دانه تا فنجان", "items": [{"title": "برشته‌کاری", "text": "دوشنبه‌ها، در مقدار کم."}, {"title": "آسیاب", "text": "همان لحظهٔ سفارش."}, {"title": "دم", "text": "با دستگاه یا قطره‌ای."}, {"title": "فنجان", "text": "داغ، سر میز شما."}]}), id="bean", band="brand", spacing="loose"),
     S(GRID({"base": "1", "tablet": "2"},
-        STACK(H("کجاییم"), b("contact", {"address": q["C"] + "، " + q["A"], "mobile": q["M"]}), BTN("تماس بگیرید", "tel:{{mobile_tel|09000000000}}")),
+        STACK(H("کجاییم"), b("contact", {"address": q["C"] + "، " + q["A"], "mobile": q["M"], "phone": "{{phone?}}"}), BTN("تماس بگیرید", "tel:{{mobile_tel|09000000000}}")),
         STACK(H("ساعت‌ها"), b("hours", {"rows": [{"days": "روزها", "hours": q["H"]}]}, variant="table"))), id="where", band="inverse", spacing="loose")],
   {"name": q["N"], "tagline": q["T"], "primary_color": "#3B2416"})
 
@@ -108,7 +108,7 @@ site(Y, ["leads"], "fa",
         day("چهارشنبه و پنجشنبه", ("۹:۰۰", "تکنیک"), ("۱۶:۰۰", "نوجوانان"), ("۱۸:۰۰", "تمرین آزاد"))), id="week", spacing="loose"),
     S(GRID({"base": "1", "tablet": "3"}, plan("یک ماه", "۱٫۴ میلیون تومان", "۱۲ جلسه، گروه حداکثر ۸ نفر"), plan("سه ماه", "۳٫۶ میلیون تومان", "۳۶ جلسه و برنامهٔ شخصی"), plan("خصوصی", "۴۵۰ هزار تومان، هر جلسه", "تو و مربی، ساعت دلخواه"), gap="s"), P("قیمت‌ها نمونه‌اند.", "muted"), band="muted", spacing="loose"),
     S(GRID({"base": "1", "tablet": "2"},
-        STACK(H("بیا ببین", size="2xl"), P("نام و شماره بده؛ برای جلسهٔ آزمایشی زنگ می‌زنیم.", "lead"), b("contact", {"address": q["A"], "mobile": q["M"]}), P(q["H"], "muted")),
+        STACK(H("بیا ببین", size="2xl"), P("نام و شماره بده؛ برای جلسهٔ آزمایشی زنگ می‌زنیم.", "lead"), b("contact", {"address": q["A"], "mobile": q["M"], "phone": "{{phone?}}"}), P(q["H"], "muted")),
         b("form", {"target": "lead", "submit_label": "رزرو جلسهٔ اول"})), id="join", spacing="loose")],
   {"name": q["N"], "tagline": q["T"], "primary_color": "#111111"})
 
@@ -174,5 +174,5 @@ site(P_, ["shop", "leads"], "fa",
   [ S(H("امروز در " + q["N"], 1), P("قیمت‌ها با گلدان · " + q["C"], "muted"), b("shop_products", {"category": "plants", "limit": 8}, variant="grid"), spacing="tight"),
     S(H("کدام گوشهٔ خانه؟"), b("rail", {"label": "گیاه برای هر گوشه"}, children=[b("image", {"image_src": f"media/{k}.jpg", "image_alt": "نقاشی " + cap, "caption": cap}) for k, cap in (("snake", "اتاق کم‌نور: سانسوریا"), ("cactus", "پنجرهٔ آفتابی: کاکتوس"), ("pothos", "طبقهٔ بلند: پوتوس"), ("lily", "کنار تخت: اسپاتیفیلوم"))]), id="care", band="brand", spacing="loose"),
     S(b("facts", {"items": [{"term": "ارسال", "value": "همان روز، داخل شهر"}, {"term": "گلدان", "value": "در قیمت است"}, {"term": "اگر پژمرد", "value": "تا یک هفته عوض می‌کنیم"}]}, variant="cells"), id="send", spacing="loose"),
-    S(GRID({"base": "1", "tablet": "2"}, STACK(H("سر بزنید"), b("contact", {"address": q["A"], "mobile": q["M"]}), P(q["H"], "muted")), STACK(H("گیاهتان حالش خوب نیست؟"), b("form", {"target": "lead", "submit_label": "بپرسید"}))), band="muted", spacing="loose")],
+    S(GRID({"base": "1", "tablet": "2"}, STACK(H("سر بزنید"), b("contact", {"address": q["A"], "mobile": q["M"], "phone": "{{phone?}}"}), P(q["H"], "muted")), STACK(H("گیاهتان حالش خوب نیست؟"), b("form", {"target": "lead", "submit_label": "بپرسید"}))), band="muted", spacing="loose")],
   {"name": q["N"], "tagline": q["T"], "primary_color": "#1F4D36"}, seed=seed)
