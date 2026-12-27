@@ -1,5 +1,5 @@
 //! The boundary between the kernel, the server and the modules can only get
-//! better. Five leaks are counted here; none may grow, and when one shrinks the
+//! better. Six leaks are counted here; none may grow, and when one shrinks the
 //! same pull request must write the smaller number into `boundary_ratchet.json`.
 //!
 //! Why the rule exists (the sentence a failure prints): a module that is
@@ -7,7 +7,7 @@
 //! be added, switched off or replaced on its own, so every such line makes the
 //! next module harder to build.
 //!
-//! The five counts (all line counts, reproducible with a text search):
+//! The six counts (all line counts, reproducible with a text search):
 //! - L1  server SQL naming booking, shop or CRM tables (`crates/server/src`):
 //!   after `FROM|INTO|UPDATE|JOIN|TABLE`, or as a quoted name
 //!   (`"appointments_…"`, `"shop_shop_…"`, `"crm_crm_…"`) handed to SQL the server runs itself
@@ -16,6 +16,13 @@
 //! - L4  a module id as a string literal in server source
 //! - L5  a write (`INSERT INTO`, `UPDATE x`, `DELETE FROM`) in server source,
 //!   outside the named bookkeeping files and outside test code
+//! - L6  `pool.begin()` in any crate's source outside test code: a deferred
+//!   transaction past the write queue (#608); a line that names `read_pool` is
+//!   a read and is skipped. The queue's own file (`crates/core/src/db.rs`) is
+//!   the one place that begins a queued write.
+//!   `begin_with(` and a raw `"BEGIN IMMEDIATE"` are not counted here:
+//!   `crates/core/tests/write_rule.rs` refuses them, with a number of lines per
+//!   allowed file. That rule cannot see a plain `pool.begin()`; this one does.
 //!
 //! Counting is plain text on purpose: no parser, no new dependency, a few
 //! milliseconds. A count can be fooled by a rename; the ratchet stops drift, it
@@ -259,6 +266,48 @@ fn l5() -> Found {
     found
 }
 
+/// Every crate's source directory: `crates/*/src` and `crates/modules/*/src`.
+fn all_source_files() -> Vec<PathBuf> {
+    let mut dirs = Vec::new();
+    for top in std::fs::read_dir(root().join("crates")).unwrap() {
+        let top = top.unwrap().path();
+        if top.file_name().is_some_and(|n| n == "modules") {
+            for m in std::fs::read_dir(&top).unwrap() {
+                dirs.push(m.unwrap().path().join("src"));
+            }
+        } else {
+            dirs.push(top.join("src"));
+        }
+    }
+    let mut files = Vec::new();
+    for dir in dirs {
+        rust_files(&dir, &mut files);
+    }
+    files
+}
+
+/// L6: `pool.begin()` outside test code, a deferred transaction past the write
+/// queue (`crates/core/src/db.rs` is where the queue begins its own). The other
+/// forms (`begin_with(`, a raw `BEGIN IMMEDIATE`) are `write_rule.rs`'s.
+fn l6() -> Found {
+    let queue = root().join("crates/core/src/db.rs");
+    let mut found = Found::new();
+    for file in all_source_files() {
+        if file == queue {
+            continue;
+        }
+        for (i, line) in lines_of(&file).iter().enumerate() {
+            if line.trim().starts_with("#[cfg(test)]") {
+                break;
+            }
+            if line.contains("pool.begin()") && !line.contains("read_pool") {
+                add(&mut found, rel(&file), i + 1);
+            }
+        }
+    }
+    found
+}
+
 fn baseline(leak: &str) -> BTreeMap<String, usize> {
     let all: Value = serde_json::from_str(BASELINE).expect("boundary_ratchet.json is valid JSON");
     all[leak]
@@ -349,6 +398,15 @@ fn l5_writes_beside_the_door() {
 }
 
 #[test]
+fn l6_deferred_transactions_beside_the_write_queue() {
+    check(
+        "L6",
+        "`pool.begin()`, a deferred transaction past the write queue",
+        &l6(),
+    );
+}
+
+#[test]
 fn the_walk_finds_what_it_counts() {
     // A silent zero would pass every test above; make sure the walk is real.
     assert!(server_files().len() > 40, "server walk found too few files");
@@ -357,4 +415,8 @@ fn the_walk_finds_what_it_counts() {
         "module walk found too few crates"
     );
     assert!(module_ids().len() >= 15, "module ids found too few");
+    assert!(
+        all_source_files().len() > 300,
+        "source walk found too few files"
+    );
 }

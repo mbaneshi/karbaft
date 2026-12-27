@@ -177,3 +177,67 @@ async fn a_day_that_passed_without_publishing_is_missed_and_can_be_moved() {
     .unwrap();
     assert_eq!(week(&s, None).await["missed"], json!([]));
 }
+
+/// What the plan's three commands write to the event log: the event, and the
+/// before and after (names and values the panel shows), in order.
+#[tokio::test]
+async fn adding_moving_and_cancelling_leave_their_events() {
+    let (s, _d) = site().await;
+    let id = post(&s, "draft", false).await;
+    let planned = run(
+        &s,
+        "content.plan.add",
+        json!({"post_id": id, "channel": "site", "day": SATURDAY}),
+    )
+    .await
+    .unwrap();
+    let plan = planned["id"].as_str().unwrap().to_owned();
+    run(&s, "content.plan.move", json!({"id": plan, "day": FRIDAY}))
+        .await
+        .unwrap();
+    run(&s, "content.plan.cancel", json!({"id": plan}))
+        .await
+        .unwrap();
+    let rows: Vec<(String, Option<String>, Option<String>)> = sqlx::query_as(
+        "SELECT event, before, after FROM event_log
+         WHERE entity_type = 'content_plan' AND entity_id = ? ORDER BY seq",
+    )
+    .bind(&plan)
+    .fetch_all(&s.pool)
+    .await
+    .unwrap();
+    let parse = |t: &Option<String>| -> Option<Value> {
+        t.as_deref().map(|t| serde_json::from_str(t).unwrap())
+    };
+    let seen: Vec<(String, Option<Value>, Option<Value>)> = rows
+        .iter()
+        .map(|(e, b, a)| (e.clone(), parse(b), parse(a)))
+        .collect();
+    assert_eq!(
+        seen,
+        vec![
+            (
+                "content_plan.created".to_owned(),
+                None,
+                Some(json!({"post_id": id, "channel": "site", "day": SATURDAY}))
+            ),
+            (
+                "content_plan.moved".to_owned(),
+                Some(json!({"day": SATURDAY})),
+                Some(json!({"day": FRIDAY}))
+            ),
+            (
+                "content_plan.cancelled".to_owned(),
+                Some(json!({"post_id": id, "channel": "site", "day": FRIDAY})),
+                None
+            ),
+        ]
+    );
+    // And the row itself is gone.
+    let left: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM content_plan WHERE id = ?")
+        .bind(&plan)
+        .fetch_one(&s.pool)
+        .await
+        .unwrap();
+    assert_eq!(left, 0);
+}

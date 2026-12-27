@@ -826,3 +826,45 @@ async fn usage_is_shown_for_today_and_looked_back_by_the_same_readers() {
     assert_eq!(status, StatusCode::OK, "{body}");
     assert_eq!(body["days"][0]["memory_bytes"], 1024, "{body}");
 }
+
+/// Reports that arrive together all count their usage. `record` reads the
+/// day's last line and then writes the new one; in a deferred transaction a
+/// second report that committed in between made the write fail at once, and
+/// `record_ok` only logs that, so the line was silently lost.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn reports_arriving_together_all_count_their_usage() {
+    const HOSTS: usize = 16;
+    const ROUNDS: usize = 4;
+    // The site's own database: a file in WAL mode with several connections,
+    // and the module's tables, as in production.
+    let (_app, state, _dir) = app_with_admin().await;
+    let pool = state.pool.clone();
+    let store = Arc::new(SqliteFleetStore::new(pool.clone()));
+    for round in 0..ROUNDS {
+        let mut tasks = Vec::new();
+        for h in 0..HOSTS {
+            let store = store.clone();
+            tasks.push(tokio::spawn(async move {
+                let host = format!("h{h}");
+                let (a, b) = (format!("a{round}"), format!("b{round}"));
+                let mut r = report(&host, &[a.as_str(), b.as_str()]);
+                for site in &mut r.sites {
+                    site.usage = Some(karb_fleet_proto::SiteUsage {
+                        memory_bytes: Some(1024),
+                        restarts: Some(0),
+                        ..Default::default()
+                    });
+                }
+                store.record_ok(&host, T1, &r).await.unwrap();
+            }));
+        }
+        for t in tasks {
+            t.await.unwrap();
+        }
+    }
+    let lines: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM fleet_site_day")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(lines as usize, HOSTS * ROUNDS * 2, "usage lines were lost");
+}

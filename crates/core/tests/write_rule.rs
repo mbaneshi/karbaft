@@ -5,21 +5,30 @@
 //! turns out to write cannot be found by reading text: it is still a read
 //! when it only reads, so this rule covers what it can see.
 //!
-//! Known exception, not found by this rule: `crates/modules/fleet/src/usage.rs`
-//! opens a plain `pool.begin()` that writes. Modules write through the sdk, so
-//! it becomes its own small step (an sdk function), later.
+//! The plain `pool.begin()` is counted by L6 of
+//! `crates/server/tests/boundary_ratchet.rs`; this rule covers the other forms.
 
 use std::path::{Path, PathBuf};
 
-/// Where a direct begin is allowed, and why.
-const ALLOWED: &[(&str, &str)] = &[
+/// Where a direct begin is allowed, how many lines of it, and why. `None` is
+/// the queue's own file; every other file is held to its number of lines, so a
+/// second one in the same file is refused too.
+const ALLOWED: &[(&str, Option<usize>, &str)] = &[
     (
         "crates/core/src/db.rs",
+        None,
         "the queue itself: begin_write and begin_write_in",
     ),
     (
         "crates/engine/src/schema.rs",
+        Some(1),
         "migrations at boot, one statement list on one connection, before any writer exists",
+    ),
+    (
+        "crates/modules/fleet/src/usage.rs",
+        Some(1),
+        "takes the write lock at the start (BEGIN IMMEDIATE); the sdk has no queued write on a pool; \
+         a few hosts report about once a minute",
     ),
 ];
 
@@ -63,24 +72,30 @@ fn no_write_begins_outside_the_queue() {
             .unwrap()
             .to_string_lossy()
             .replace('\\', "/");
-        if ALLOWED.iter().any(|(p, _)| *p == rel) {
+        let allowed = ALLOWED.iter().find(|(p, _, _)| *p == rel);
+        if allowed.is_some_and(|(_, max, _)| max.is_none()) {
             continue;
         }
         let text = std::fs::read_to_string(&file).unwrap();
+        let mut here = Vec::new();
         for (n, line) in text.lines().enumerate() {
             let code = line.trim_start();
             if code.starts_with("//") {
                 continue;
             }
             if code.contains("begin_with(") || code.contains("\"BEGIN IMMEDIATE\"") {
-                found.push(format!("{rel}:{}: {}", n + 1, code));
+                here.push(format!("{rel}:{}: {}", n + 1, code));
             }
+        }
+        let room = allowed.and_then(|(_, max, _)| *max).unwrap_or(0);
+        if here.len() > room {
+            found.extend(here);
         }
     }
     assert!(
         found.is_empty(),
         "a write begins outside the write queue (use karb_core::db::begin_write_in, or \
-         begin_write for CommandError); allowed only: {ALLOWED:?}\n{}",
+         begin_write for CommandError); allowed only (and no more lines than listed): {ALLOWED:?}\n{}",
         found.join("\n")
     );
 }
