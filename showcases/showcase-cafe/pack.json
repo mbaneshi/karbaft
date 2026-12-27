@@ -1,0 +1,302 @@
+{
+ "id": "showcase-cafe",
+ "version": 1,
+ "layout": true,
+ "modules": [
+  "leads"
+ ],
+ "theme": {
+  "preset": "custom",
+  "derivation_version": 1,
+  "primary": "#3B2416",
+  "accent": "#C9772E",
+  "look": "editorial",
+  "type_pair": "lalezar-vazirmatn",
+  "roundness": "sharp",
+  "density": "compact",
+  "motion": "subtle"
+ },
+ "site": {
+  "show_tagline": true,
+  "name": "کافه چهارسو",
+  "tagline": "قهوه و نان روز",
+  "primary_color": "#3B2416"
+ },
+ "phone": {
+  "fold_menu": true
+ },
+ "chrome": {
+  "header_variant": "centered",
+  "menu": [
+   {
+    "label": "فهرست",
+    "href": "#menu"
+   },
+   {
+    "label": "کجاییم",
+    "href": "#where"
+   }
+  ],
+  "footer_variant": "simple",
+  "footer_note": "سایت نمونه است: کافه، قیمت‌ها و نشانی ساختگی‌اند."
+ },
+ "posts": [],
+ "pages": [
+  {
+   "slug": "home",
+   "title": "خانه",
+   "published": true,
+   "doc": {
+    "sections": [
+     {
+      "blocks": [
+       {
+        "id": "b0",
+        "type": "heading",
+        "props": {
+         "text": "کافه چهارسو",
+         "level": 1
+        },
+        "style": {
+         "size": "display"
+        }
+       },
+       {
+        "id": "b1",
+        "type": "paragraph",
+        "props": {
+         "text": "از ۸ صبح تا ۱۱ شب · قهوهٔ تازه‌برشته، نان همان روز"
+        },
+        "variant": "lead"
+       }
+      ],
+      "width": "narrow",
+      "spacing": "tight"
+     },
+     {
+      "blocks": [
+       {
+        "id": "b4",
+        "type": "grid",
+        "props": {},
+        "style": {
+         "columns": {
+          "base": "1",
+          "tablet": "2"
+         },
+         "gap": "l"
+        },
+        "children": [
+         {
+          "id": "b2",
+          "type": "services",
+          "props": {
+           "title": "گرم",
+           "items": [
+            {
+             "name": "اسپرسو",
+             "price": "۷۵"
+            },
+            {
+             "name": "آمریکانو",
+             "price": "۸۵"
+            },
+            {
+             "name": "کاپوچینو",
+             "price": "۱۱۵",
+             "description": "شیر کامل یا گیاهی"
+            },
+            {
+             "name": "لاته",
+             "price": "۱۲۰"
+            },
+            {
+             "name": "چای زعفرانی",
+             "price": "۷۰"
+            },
+            {
+             "name": "شکلات داغ",
+             "price": "۱۳۰"
+            }
+           ]
+          },
+          "variant": "list"
+         },
+         {
+          "id": "b3",
+          "type": "services",
+          "props": {
+           "title": "سرد",
+           "items": [
+            {
+             "name": "آیس لاته",
+             "price": "۱۳۵"
+            },
+            {
+             "name": "کلدبرو",
+             "price": "۱۴۵",
+             "description": "هجده ساعت دم‌کشیده"
+            },
+            {
+             "name": "لیموناد نعنا",
+             "price": "۹۵"
+            },
+            {
+             "name": "شربت خاکشیر",
+             "price": "۸۰"
+            },
+            {
+             "name": "آفوگاتو",
+             "price": "۱۵۰"
+            }
+           ]
+          },
+          "variant": "list"
+         }
+        ]
+       },
+       {
+        "id": "b5",
+        "type": "services",
+        "props": {
+         "title": "از تنور",
+         "items": [
+          {
+           "name": "کروسان کره‌ای",
+           "price": "۱۱۰"
+          },
+          {
+           "name": "کیک هویج و گردو",
+           "price": "۱۴۰"
+          },
+          {
+           "name": "نان دارچینی",
+           "price": "۹۵"
+          },
+          {
+           "name": "املت سبزی با نان",
+           "price": "۱۸۵",
+           "description": "تا ساعت ۱۲"
+          }
+         ],
+         "note": "قیمت‌ها به هزار تومان و نمونه‌اند."
+        },
+        "variant": "list"
+       }
+      ],
+      "spacing": "tight",
+      "id": "menu",
+      "anchor": "menu"
+     },
+     {
+      "blocks": [
+       {
+        "id": "b6",
+        "type": "image",
+        "props": {
+         "image_src": "media/cups.jpg",
+         "image_alt": "نقاشی سه فنجان قهوه روی میز"
+        },
+        "variant": "contained"
+       }
+      ],
+      "width": "full",
+      "spacing": "tight"
+     },
+     {
+      "blocks": [
+       {
+        "id": "b14",
+        "type": "grid",
+        "props": {},
+        "style": {
+         "columns": {
+          "base": "1",
+          "tablet": "2"
+         },
+         "gap": "l"
+        },
+        "children": [
+         {
+          "id": "b10",
+          "type": "stack",
+          "props": {},
+          "style": {
+           "gap": "s"
+          },
+          "children": [
+           {
+            "id": "b7",
+            "type": "heading",
+            "props": {
+             "text": "کجاییم",
+             "level": 2
+            }
+           },
+           {
+            "id": "b8",
+            "type": "contact",
+            "props": {
+             "address": "خیابان نمونه، نبش چهارسو، پلاک ۴ (نشانی نمونه)",
+             "phone": "021-00000000"
+            }
+           },
+           {
+            "id": "b9",
+            "type": "button",
+            "props": {
+             "label": "تماس بگیرید",
+             "href": "tel:02100000000",
+             "kind": "primary"
+            }
+           }
+          ]
+         },
+         {
+          "id": "b13",
+          "type": "stack",
+          "props": {},
+          "style": {
+           "gap": "s"
+          },
+          "children": [
+           {
+            "id": "b11",
+            "type": "heading",
+            "props": {
+             "text": "ساعت‌ها",
+             "level": 2
+            }
+           },
+           {
+            "id": "b12",
+            "type": "hours",
+            "props": {
+             "rows": [
+              {
+               "days": "شنبه تا چهارشنبه",
+               "hours": "۸ تا ۲۳"
+              },
+              {
+               "days": "پنجشنبه و جمعه",
+               "hours": "۹ تا ۲۴"
+              }
+             ]
+            },
+            "variant": "table"
+           }
+          ]
+         }
+        ]
+       }
+      ],
+      "band": "inverse",
+      "spacing": "loose",
+      "id": "where",
+      "anchor": "where"
+     }
+    ]
+   }
+  }
+ ]
+}

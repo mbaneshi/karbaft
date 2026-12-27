@@ -1,0 +1,364 @@
+{
+ "id": "showcase-guesthouse",
+ "version": 1,
+ "layout": true,
+ "modules": [
+  "leads"
+ ],
+ "languages": {
+  "base": "en",
+  "enabled": []
+ },
+ "theme": {
+  "preset": "custom",
+  "derivation_version": 1,
+  "primary": "#24344D",
+  "accent": "#E0A43A",
+  "look": "soft",
+  "type_pair": "markazi",
+  "roundness": "round",
+  "density": "comfortable",
+  "motion": "expressive"
+ },
+ "site": {
+  "show_tagline": true,
+  "name": "Blue Door House",
+  "tagline": "A courtyard guesthouse",
+  "primary_color": "#24344D"
+ },
+ "phone": {
+  "fold_menu": true
+ },
+ "chrome": {
+  "header_variant": "bar",
+  "menu": [
+   {
+    "label": "Rooms",
+    "href": "#rooms"
+   },
+   {
+    "label": "The house",
+    "href": "#house"
+   },
+   {
+    "label": "Getting here",
+    "href": "#way"
+   }
+  ],
+  "header_cta_label": "Ask for dates",
+  "header_cta_href": "#ask",
+  "footer_variant": "columns",
+  "footer_note": "A sample site: the house, the prices and the address are invented.",
+  "footer_links": [
+   {
+    "label": "Rooms",
+    "href": "#rooms"
+   },
+   {
+    "label": "Ask for dates",
+    "href": "#ask"
+   }
+  ]
+ },
+ "posts": [],
+ "pages": [
+  {
+   "slug": "home",
+   "title": "Home",
+   "published": true,
+   "doc": {
+    "sections": [
+     {
+      "blocks": [
+       {
+        "id": "b21",
+        "type": "box",
+        "props": {
+         "backdrop": "media/house.jpg"
+        },
+        "style": {
+         "surface": "inverse",
+         "scrim": "soft",
+         "height": "screen",
+         "justify": "end",
+         "pad": "xl"
+        },
+        "children": [
+         {
+          "id": "b20",
+          "type": "stack",
+          "props": {},
+          "style": {
+           "gap": "s"
+          },
+          "children": [
+           {
+            "id": "b15",
+            "type": "heading",
+            "props": {
+             "text": "Sleep around a desert courtyard",
+             "level": 1
+            },
+            "style": {
+             "size": "display"
+            }
+           },
+           {
+            "id": "b16",
+            "type": "paragraph",
+            "props": {
+             "text": "Five rooms in an old mud-brick house. Breakfast under the pomegranate tree."
+            },
+            "style": {
+             "size": "lg"
+            }
+           },
+           {
+            "id": "b19",
+            "type": "stack",
+            "props": {},
+            "style": {
+             "direction": "row",
+             "gap": "s",
+             "align": "center"
+            },
+            "children": [
+             {
+              "id": "b17",
+              "type": "button",
+              "props": {
+               "label": "Ask for dates",
+               "href": "#ask",
+               "kind": "primary"
+              }
+             },
+             {
+              "id": "b18",
+              "type": "button",
+              "props": {
+               "label": "See the rooms",
+               "href": "#rooms",
+               "kind": "quiet"
+              }
+             }
+            ]
+           }
+          ]
+         }
+        ]
+       }
+      ],
+      "width": "full",
+      "spacing": "tight"
+     },
+     {
+      "blocks": [
+       {
+        "id": "b22",
+        "type": "facts",
+        "props": {
+         "items": [
+          {
+           "term": "Rooms",
+           "value": "5"
+          },
+          {
+           "term": "Check-in",
+           "value": "from 2 pm"
+          },
+          {
+           "term": "Old town",
+           "value": "6 minutes on foot"
+          },
+          {
+           "term": "Languages",
+           "value": "English, Persian"
+          }
+         ]
+        },
+        "variant": "cells"
+       }
+      ],
+      "spacing": "tight"
+     },
+     {
+      "blocks": [
+       {
+        "id": "b23",
+        "type": "heading",
+        "props": {
+         "text": "Three kinds of room",
+         "level": 2
+        },
+        "style": {
+         "size": "2xl"
+        }
+       },
+       {
+        "id": "b24",
+        "type": "image_text",
+        "props": {
+         "title": "The courtyard room",
+         "markdown": "Opens straight onto the pool. Thick walls keep it cool all afternoon.\n\n**€38** a night, breakfast included (sample price).",
+         "image_src": "media/room-yard.jpg",
+         "image_alt": "Drawing of the courtyard room",
+         "cta_label": "Ask for this room",
+         "cta_href": "#ask"
+        },
+        "variant": "image-start"
+       },
+       {
+        "id": "b25",
+        "type": "image_text",
+        "props": {
+         "title": "The twin under the wind tower",
+         "markdown": "Two beds and the breeze the tower was built to catch.\n\n**€44** a night, breakfast included (sample price).",
+         "image_src": "media/room-sky.jpg",
+         "image_alt": "Drawing of the twin under the wind tower",
+         "cta_label": "Ask for this room",
+         "cta_href": "#ask"
+        },
+        "variant": "image-end"
+       },
+       {
+        "id": "b26",
+        "type": "image_text",
+        "props": {
+         "title": "The roof family room",
+         "markdown": "Three beds and a door to the roof, for the stars.\n\n**€62** a night, breakfast included (sample price).",
+         "image_src": "media/room-roof.jpg",
+         "image_alt": "Drawing of the roof family room",
+         "cta_label": "Ask for this room",
+         "cta_href": "#ask"
+        },
+        "variant": "image-start"
+       }
+      ],
+      "spacing": "loose",
+      "id": "rooms",
+      "anchor": "rooms"
+     },
+     {
+      "blocks": [
+       {
+        "id": "b27",
+        "type": "testimonials",
+        "props": {
+         "title": "From the guest book",
+         "items": [
+          {
+           "quote": "We planned one night and stayed four.",
+           "name": "A sample guest"
+          },
+          {
+           "quote": "The roof at midnight is the whole trip.",
+           "name": "Another sample guest"
+          }
+         ]
+        }
+       }
+      ],
+      "band": "brand",
+      "spacing": "loose",
+      "id": "house",
+      "anchor": "house"
+     },
+     {
+      "blocks": [
+       {
+        "id": "b35",
+        "type": "grid",
+        "props": {},
+        "style": {
+         "columns": {
+          "base": "1",
+          "tablet": "2"
+         },
+         "gap": "l"
+        },
+        "children": [
+         {
+          "id": "b30",
+          "type": "stack",
+          "props": {},
+          "style": {
+           "gap": "s"
+          },
+          "children": [
+           {
+            "id": "b28",
+            "type": "heading",
+            "props": {
+             "text": "Getting here",
+             "level": 2
+            }
+           },
+           {
+            "id": "b29",
+            "type": "steps",
+            "props": {
+             "label": "Getting here",
+             "items": [
+              {
+               "title": "Night bus or train",
+               "text": "Arrive at the station before nine."
+              },
+              {
+               "title": "A short taxi",
+               "text": "Ask for the old quarter gate."
+              },
+              {
+               "title": "Follow the lanterns",
+               "text": "The blue door on the left."
+              }
+             ]
+            }
+           }
+          ]
+         },
+         {
+          "id": "b34",
+          "type": "stack",
+          "props": {},
+          "style": {
+           "gap": "s"
+          },
+          "children": [
+           {
+            "id": "b31",
+            "type": "heading",
+            "props": {
+             "text": "Ask for dates",
+             "level": 2
+            }
+           },
+           {
+            "id": "b32",
+            "type": "paragraph",
+            "props": {
+             "text": "Tell us the nights and how many you are."
+            },
+            "variant": "muted"
+           },
+           {
+            "id": "b33",
+            "type": "form",
+            "props": {
+             "target": "lead",
+             "submit_label": "Send"
+            }
+           }
+          ]
+         }
+        ]
+       }
+      ],
+      "spacing": "loose",
+      "id": "ask",
+      "anchor": "ask"
+     }
+    ]
+   }
+  }
+ ]
+}

@@ -1,0 +1,542 @@
+{
+ "id": "showcase-gym",
+ "version": 1,
+ "layout": true,
+ "modules": [
+  "leads"
+ ],
+ "theme": {
+  "preset": "custom",
+  "derivation_version": 1,
+  "primary": "#111111",
+  "accent": "#D7FF3A",
+  "look": "bento",
+  "type_pair": "vazirmatn-display",
+  "roundness": "sharp",
+  "density": "compact",
+  "motion": "expressive",
+  "scales": {
+   "type": {
+    "heading_weight": 900,
+    "display": 6
+   }
+  }
+ },
+ "site": {
+  "show_tagline": true,
+  "name": "آهن‌سرا",
+  "tagline": "باشگاه قدرتی",
+  "primary_color": "#111111"
+ },
+ "phone": {
+  "fold_menu": true
+ },
+ "chrome": {
+  "header_variant": "bar",
+  "menu": [],
+  "header_cta_label": "جلسهٔ آزمایشی",
+  "header_cta_href": "#join",
+  "footer_variant": "simple",
+  "footer_note": "سایت نمونه است: باشگاه، مربی‌ها و قیمت‌ها ساختگی‌اند."
+ },
+ "posts": [],
+ "pages": [
+  {
+   "slug": "home",
+   "title": "خانه",
+   "published": true,
+   "doc": {
+    "sections": [
+     {
+      "blocks": [
+       {
+        "id": "b44",
+        "type": "grid",
+        "props": {},
+        "style": {
+         "tracks": "start_wide",
+         "gap": "0"
+        },
+        "children": [
+         {
+          "id": "b42",
+          "type": "box",
+          "props": {},
+          "style": {
+           "justify": "center",
+           "pad": "l"
+          },
+          "children": [
+           {
+            "id": "b41",
+            "type": "stack",
+            "props": {},
+            "style": {
+             "gap": "s"
+            },
+            "children": [
+             {
+              "id": "b36",
+              "type": "heading",
+              "props": {
+               "text": "وزنه را بلند کن، بهانه را نه.",
+               "level": 1
+              },
+              "style": {
+               "size": "display"
+              }
+             },
+             {
+              "id": "b37",
+              "type": "paragraph",
+              "props": {
+               "text": "باشگاه قدرتی آهن‌سرا · گروه‌های کوچک، مربی بالای سر"
+              },
+              "style": {
+               "size": "lg"
+              }
+             },
+             {
+              "id": "b40",
+              "type": "stack",
+              "props": {},
+              "style": {
+               "direction": "row",
+               "gap": "s",
+               "align": "center"
+              },
+              "children": [
+               {
+                "id": "b38",
+                "type": "button",
+                "props": {
+                 "label": "جلسهٔ اول رایگان",
+                 "href": "#join",
+                 "kind": "primary"
+                }
+               },
+               {
+                "id": "b39",
+                "type": "button",
+                "props": {
+                 "label": "برنامهٔ هفته",
+                 "href": "#week",
+                 "kind": "quiet"
+                }
+               }
+              ]
+             }
+            ]
+           }
+          ]
+         },
+         {
+          "id": "b43",
+          "type": "image",
+          "props": {
+           "image_src": "media/lift.jpg",
+           "image_alt": "نقاشی ورزشکاری با هالتر بالای سر"
+          },
+          "variant": "contained"
+         }
+        ]
+       }
+      ],
+      "band": "inverse",
+      "width": "full",
+      "spacing": "tight"
+     },
+     {
+      "blocks": [
+       {
+        "id": "b45",
+        "type": "heading",
+        "props": {
+         "text": "برنامهٔ هفته",
+         "level": 2
+        },
+        "style": {
+         "size": "2xl"
+        }
+       },
+       {
+        "id": "b55",
+        "type": "grid",
+        "props": {},
+        "style": {
+         "columns": {
+          "base": "1",
+          "tablet": "3"
+         },
+         "gap": "l"
+        },
+        "children": [
+         {
+          "id": "b48",
+          "type": "stack",
+          "props": {},
+          "style": {
+           "gap": "s"
+          },
+          "children": [
+           {
+            "id": "b46",
+            "type": "heading",
+            "props": {
+             "text": "شنبه و دوشنبه",
+             "level": 3
+            }
+           },
+           {
+            "id": "b47",
+            "type": "facts",
+            "props": {
+             "items": [
+              {
+               "term": "۷:۰۰",
+               "value": "قدرت پایه"
+              },
+              {
+               "term": "۱۷:۳۰",
+               "value": "وزنه‌برداری"
+              },
+              {
+               "term": "۱۹:۰۰",
+               "value": "آمادگی"
+              }
+             ]
+            },
+            "variant": "rows"
+           }
+          ]
+         },
+         {
+          "id": "b51",
+          "type": "stack",
+          "props": {},
+          "style": {
+           "gap": "s"
+          },
+          "children": [
+           {
+            "id": "b49",
+            "type": "heading",
+            "props": {
+             "text": "یکشنبه و سه‌شنبه",
+             "level": 3
+            }
+           },
+           {
+            "id": "b50",
+            "type": "facts",
+            "props": {
+             "items": [
+              {
+               "term": "۷:۰۰",
+               "value": "تحرک و کمر"
+              },
+              {
+               "term": "۱۸:۰۰",
+               "value": "بانوان: قدرت"
+              },
+              {
+               "term": "۱۹:۳۰",
+               "value": "مبتدی"
+              }
+             ]
+            },
+            "variant": "rows"
+           }
+          ]
+         },
+         {
+          "id": "b54",
+          "type": "stack",
+          "props": {},
+          "style": {
+           "gap": "s"
+          },
+          "children": [
+           {
+            "id": "b52",
+            "type": "heading",
+            "props": {
+             "text": "چهارشنبه و پنجشنبه",
+             "level": 3
+            }
+           },
+           {
+            "id": "b53",
+            "type": "facts",
+            "props": {
+             "items": [
+              {
+               "term": "۹:۰۰",
+               "value": "تکنیک"
+              },
+              {
+               "term": "۱۶:۰۰",
+               "value": "نوجوانان"
+              },
+              {
+               "term": "۱۸:۰۰",
+               "value": "تمرین آزاد"
+              }
+             ]
+            },
+            "variant": "rows"
+           }
+          ]
+         }
+        ]
+       }
+      ],
+      "spacing": "loose",
+      "id": "week",
+      "anchor": "week"
+     },
+     {
+      "blocks": [
+       {
+        "id": "b74",
+        "type": "grid",
+        "props": {},
+        "style": {
+         "columns": {
+          "base": "1",
+          "tablet": "3"
+         },
+         "gap": "s"
+        },
+        "children": [
+         {
+          "id": "b61",
+          "type": "box",
+          "props": {},
+          "style": {
+           "surface": "inverse",
+           "pad": "l",
+           "radius": "card",
+           "hover": "lift"
+          },
+          "children": [
+           {
+            "id": "b60",
+            "type": "stack",
+            "props": {},
+            "style": {
+             "gap": "s"
+            },
+            "children": [
+             {
+              "id": "b56",
+              "type": "heading",
+              "props": {
+               "text": "یک ماه",
+               "level": 3
+              }
+             },
+             {
+              "id": "b57",
+              "type": "paragraph",
+              "props": {
+               "text": "۱٫۴ م"
+              },
+              "style": {
+               "size": "2xl"
+              },
+              "variant": "strong"
+             },
+             {
+              "id": "b58",
+              "type": "paragraph",
+              "props": {
+               "text": "۱۲ جلسه، گروه حداکثر ۸ نفر"
+              },
+              "variant": "muted"
+             },
+             {
+              "id": "b59",
+              "type": "button",
+              "props": {
+               "label": "شروع می‌کنم",
+               "href": "#join",
+               "kind": "primary"
+              }
+             }
+            ]
+           }
+          ]
+         },
+         {
+          "id": "b67",
+          "type": "box",
+          "props": {},
+          "style": {
+           "surface": "inverse",
+           "pad": "l",
+           "radius": "card",
+           "hover": "lift"
+          },
+          "children": [
+           {
+            "id": "b66",
+            "type": "stack",
+            "props": {},
+            "style": {
+             "gap": "s"
+            },
+            "children": [
+             {
+              "id": "b62",
+              "type": "heading",
+              "props": {
+               "text": "سه ماه",
+               "level": 3
+              }
+             },
+             {
+              "id": "b63",
+              "type": "paragraph",
+              "props": {
+               "text": "۳٫۶ م"
+              },
+              "style": {
+               "size": "2xl"
+              },
+              "variant": "strong"
+             },
+             {
+              "id": "b64",
+              "type": "paragraph",
+              "props": {
+               "text": "۳۶ جلسه و برنامهٔ شخصی"
+              },
+              "variant": "muted"
+             },
+             {
+              "id": "b65",
+              "type": "button",
+              "props": {
+               "label": "شروع می‌کنم",
+               "href": "#join",
+               "kind": "primary"
+              }
+             }
+            ]
+           }
+          ]
+         },
+         {
+          "id": "b73",
+          "type": "box",
+          "props": {},
+          "style": {
+           "surface": "inverse",
+           "pad": "l",
+           "radius": "card",
+           "hover": "lift"
+          },
+          "children": [
+           {
+            "id": "b72",
+            "type": "stack",
+            "props": {},
+            "style": {
+             "gap": "s"
+            },
+            "children": [
+             {
+              "id": "b68",
+              "type": "heading",
+              "props": {
+               "text": "خصوصی",
+               "level": 3
+              }
+             },
+             {
+              "id": "b69",
+              "type": "paragraph",
+              "props": {
+               "text": "۴۵۰ هر جلسه"
+              },
+              "style": {
+               "size": "2xl"
+              },
+              "variant": "strong"
+             },
+             {
+              "id": "b70",
+              "type": "paragraph",
+              "props": {
+               "text": "تو و مربی، ساعت دلخواه"
+              },
+              "variant": "muted"
+             },
+             {
+              "id": "b71",
+              "type": "button",
+              "props": {
+               "label": "شروع می‌کنم",
+               "href": "#join",
+               "kind": "primary"
+              }
+             }
+            ]
+           }
+          ]
+         }
+        ]
+       },
+       {
+        "id": "b75",
+        "type": "paragraph",
+        "props": {
+         "text": "قیمت‌ها به تومان و نمونه‌اند."
+        },
+        "variant": "muted"
+       }
+      ],
+      "band": "muted",
+      "spacing": "loose"
+     },
+     {
+      "blocks": [
+       {
+        "id": "b76",
+        "type": "heading",
+        "props": {
+         "text": "بیا ببین",
+         "level": 2
+        },
+        "style": {
+         "size": "2xl"
+        }
+       },
+       {
+        "id": "b77",
+        "type": "paragraph",
+        "props": {
+         "text": "نام و شماره بده؛ برای جلسهٔ آزمایشی زنگ می‌زنیم."
+        },
+        "variant": "lead"
+       },
+       {
+        "id": "b78",
+        "type": "form",
+        "props": {
+         "target": "lead",
+         "submit_label": "رزرو جلسهٔ اول"
+        }
+       }
+      ],
+      "width": "narrow",
+      "spacing": "loose",
+      "id": "join",
+      "anchor": "join"
+     }
+    ]
+   }
+  }
+ ]
+}
