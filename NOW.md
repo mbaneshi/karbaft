@@ -1,6 +1,6 @@
 # Now
 
-**Updated: 2026-12-28 03:25 Tehran** by session 5, the supervisor. State of the hour: `.claude/skills/takeover/supervisor brief`.
+**Updated: 2026-12-28 03:29 Tehran** by session 5, the supervisor. State of the hour: `.claude/skills/takeover/supervisor brief`.
 The role and its limits: `docs/operations/SUPERVISOR_MANDATE.md`. The script and the mandate are in `dev` since #1390;
 FD-64 to FD-69 are in `dev` since carrier 1 (#1391).
 
@@ -41,6 +41,7 @@ evolvable platform is." Row FD-73 on `docs/fd-73-debt-first`.
   13 can message only 7, 15, `modular` and `CI throughput investigation`. Everyone else: look for `for: YOUR NAME` in the handover list when you start a piece and when you end one; that is where 13 writes to you.
 - **An update never costs a customer anything (FD-72, the founder, 28 December).** A law with a test: every pack goes there and back before a release and loses nothing. Whatever you build: ask first what the previous version does with what you store.
 - **No new database migration in `dev`** until session 5 lifts this: one of them makes v0.18.35 refuse the database and closes the way back. The setup link carries one, so it and what is built on it stay on branches.
+- **Two limits, counted 28 December:** the merge machine works 23.5 of 24 hours, and about 1,490 of the roughly 2,000 free minutes a month on GitHub's own machines are used (own count, not GitHub's bill). If they run out, nothing merges until the new month.
 - **No pull request before a bundle needs it.** A pushed branch with a `Handover:` line is enough. Every pull request, a draft too, takes a place on the one merge machine and holds up the bundle. Session 1 opens what the bundle needs.
 - **Three stops**, proposed by `F`: no new language, country or currency in a list in code; no new dependency of a module on the CRM; no new server file that names a module. A piece that needs one says so before it starts.
 - **Kernel numbers, counted twice:** lines in a circle v0.18.35 32,201 · dev 37,514 · next bundle 17,848. Older figures (27,848, 32,785, 16,016, 29,080) came from a faulty script.
@@ -65,14 +66,14 @@ founder's approval.
 | 1 | the merge line: #1404 (bundle 4) on full green; then five pieces in this order: #1405, #1406, `local/module-ties` `74441bdc5`, `refactor/event-golden-and-names` `9a7cff317`, `refactor/page-builder-ties` `547a76225` (joined tree `08924f46`, `refs/sv/next-bundle-trial-2`), pushed when the container's whole check of that tree is green | `dev` = `b812767b8` since 23:27 (#1403) |
 | 2 | the dashboard asks for one answer seven times on its first screen (72 % of what it loads): ask once and share, with a test that keeps it so; then the rial-only list | new branch; `local/precompress` `c6e15d922` ready for the bundle after next |
 | 3 | six guards that let debt only fall are written, each shown red; now the same counts for three trees; then the two-crate trial as an experiment | `refactor/page-builder-ties` `7d2d6c4c0` (the next bundle takes `547a76225`) |
-| 4 | a merge may rest on results made on other machines: built, 26 planted lies refused, switch off; now the time from the last change to a releasable artifact (28th, 20:00) | `ci/verdict-gate` `bd78c6063`; `docs/ci-merge-machine-time` `7f1005abc`; `ci/dependabot-on-demand` `61dda9409` ready |
+| 4 | the merge gate: session 7 got a bad tree through it in honest ways; repairs, first a merge command that checks against the live `dev` (29th, 20:00). Written: 3 h 39 and 4 h 39 from the last change to karbaft.ir, 70 to 80 % of it the check | `ci/verdict-gate` `e492182b3`, switch off; `docs/release-timing` `775b6a983`; `ci/dependabot-on-demand` `61dda9409` ready |
 | 5 | supervisor; second test of kernel changes | `supervisor` |
 | 6 | booking brings its own words: pushed, green by its own run, second run with 13, the founder is asked before `dev`. Counted: 4 of its last 20 changes stayed inside the module, 6 would with every tie gone | `refactor/booking-own-words` `4797bc425`; `demo/appointments-independence` `a6b0caf22`; hook C `c2f25ba30` is held for F |
-| 7 | independent reviewer: counted the debt alone; now tries to break the merge gate (28th, 20:00) | |
+| 7 | independent reviewer: counted the debt alone, broke the merge gate; reads the gate again after the repairs (from the 29th, 20:00) | |
 | `modular` | what a change costs: a new module and a rule, two agents per side; one trial run done, no difference visible yet (30th, 18:00) | `claude/change-cost` `ff8579f74` |
 | `mcp` | planted mistakes: what does a test catch; ten of them lose a customer's data in an update; and a feature sold for a year that runs 364 days (30th, 18:00) | raw runs to 7 first; icons and markers parked |
 | `provision-fixes` | setup link without a column, ready or not (28th, 18:00); then the rehearsal ends red when a step fails (29th, 12:00); then one engine that builds a site instead of two (30th, 16:00) | `claude/setup-link-no-migration` `5992fdedb`, `claude/rehearsal`, `claude/one-engine` |
-| `accounts` | the way back: a rollback or restore that is cut never leaves a site empty (29th, 20:00); then going back keeps what was done after the update (30th, 18:00); then a half backup no longer counts as whole (31st, 12:00) | own branch in `deploy/`, from `docs/pull-the-plug/FOUR-CASES.md`; home piece done, joined in `claude/rehearsal` `9481ddce6` |
+| `accounts` | the way back: a cut restore or rollback is finished or refused, pushed, trials running (29th, 20:00); then going back keeps what was done after the update, only for a pair of versions that was proven (30th, 18:00); then a half backup no longer counts as whole (31st, 12:00) | `claude/cut-proof-rollback` `3381d4060` |
 | `cell-spec` | the lock on the release: it must close on a rehearsal step that fails or loses something, which it would not see today (28th, 20:00); then the day-one table for sites made by a real order | `claude/release-lock` `a61c4c31d`: not into a bundle before that |
 | `contract-file` | no currency row for an existing site, then the eleven packs again (29th, 12:00); then what the raw database calls of the modules are for (30th, 18:00) | `claude/lane-f-read-only-styles` `750ddf8bd`; must be in `dev` before any release |
 | `engine-spec` | pulled the plug at every step: 303 cuts of an update and 180 kills during orders, bookings and enquiries lost nothing; four losses in rollback and restore. Now: who notices a site that an interrupted update leaves down, and the shortest test that keeps this (30th, 18:00) | `claude/pull-the-plug` `811455532`, `docs/pull-the-plug/RESULT.md` |
