@@ -379,3 +379,107 @@ fn the_release_image_copies_every_embedded_file() {
         "deploy/Dockerfile has no COPY line for: {missing:#?}"
     );
 }
+
+/// The page builder (`site/`, `theme/` and `view.rs`) is about a quarter of the
+/// kernel, and every new look lands in it. Kernel code outside those three
+/// should not know it: the page builder registers what it offers, and the rest
+/// asks the registrations. This counts the lines outside that name it (a path
+/// that starts `crate::site`, `crate::theme` or `crate::view`, not a comment).
+/// Each file's number may only fall; a file not listed may have none. When a
+/// tie is turned round, lower its number here (the test says so).
+const PAGE_BUILDER_TIES: &[(&str, usize, &str)] = &[
+    (
+        "module.rs",
+        12,
+        "the builder's block and source types (sdk names) and seven boot calls into the page builder's tables",
+    ),
+    (
+        "sdk.rs",
+        5,
+        "re-exports of the block and source types: sdk paths stay as they are",
+    ),
+    (
+        "changeset.rs",
+        4,
+        "simulates page, settings and piece changes: half page builder",
+    ),
+    (
+        "agent/answer.rs",
+        4,
+        "the assistant edits dashboard views through view::apply and check_view",
+    ),
+    (
+        "agent/turn.rs",
+        2,
+        "a page change is checked with two node functions before it is saved",
+    ),
+    (
+        "translation.rs",
+        2,
+        "asks site::translatable what a page, a post and the chrome offer to translate",
+    ),
+];
+
+#[test]
+fn the_page_builder_is_named_only_where_listed() {
+    let root = repo_root().join("crates/core/src");
+    let mut problems = Vec::new();
+    let mut seen: Vec<(String, usize)> = Vec::new();
+    for file in core_sources() {
+        let rel = file
+            .strip_prefix(&root)
+            .unwrap()
+            .to_string_lossy()
+            .replace('\\', "/");
+        if rel.starts_with("site/") || rel.starts_with("theme/") || rel == "view.rs" {
+            continue;
+        }
+        let text = std::fs::read_to_string(&file).unwrap();
+        let n = text
+            .lines()
+            .filter(|l| !l.trim_start().starts_with("//"))
+            .map(|l| {
+                ["crate::site", "crate::theme", "crate::view"]
+                    .iter()
+                    .map(|p| {
+                        l.match_indices(p)
+                            .filter(|(at, _)| {
+                                !l[at + p.len()..]
+                                    .chars()
+                                    .next()
+                                    .is_some_and(|c| c.is_alphanumeric() || c == '_')
+                            })
+                            .count()
+                    })
+                    .sum::<usize>()
+            })
+            .sum::<usize>();
+        if n > 0 {
+            seen.push((rel, n));
+        }
+    }
+    for (rel, n) in &seen {
+        match PAGE_BUILDER_TIES.iter().find(|(f, _, _)| f == rel) {
+            None => problems.push(format!(
+                "{rel} names the page builder {n} times and is not listed: register what it \
+                 needs through a door the page builder fills, instead of naming it"
+            )),
+            Some((_, max, _)) if n > max => problems.push(format!(
+                "{rel} names the page builder {n} times, {max} listed: it may only fall"
+            )),
+            Some((_, max, _)) if n < max => problems.push(format!(
+                "{rel} names the page builder {n} times, {max} listed: lower its number in \
+                 PAGE_BUILDER_TIES"
+            )),
+            Some(_) => {}
+        }
+    }
+    for (f, _, _) in PAGE_BUILDER_TIES {
+        if !seen.iter().any(|(rel, _)| rel == f) {
+            problems.push(format!(
+                "{f} no longer names the page builder: delete its line"
+            ));
+        }
+    }
+    assert!(problems.is_empty(), "\n{}", problems.join("\n"));
+}
