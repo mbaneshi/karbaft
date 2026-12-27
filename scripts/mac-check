@@ -311,7 +311,7 @@ cargo_part cad-module cargo test -p karb-module-cad --locked
 group "mcp and all features"
 # shellcheck disable=SC2086 # the words of the command in ci.yml
 cargo_part mcp $mcp
-cargo_part all-features cargo test -p karb-server --locked --all-features --test h0_safety
+cargo_part all-features cargo test -p karb-server --locked --all-features --test h0_safety --test app_mounts --test storage_api
 
 # The public browser suite runs beside clippy: it needs no cargo of ours in the
 # container, and builds its own program when there is none.
