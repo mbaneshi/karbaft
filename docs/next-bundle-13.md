@@ -18,3 +18,9 @@ Not ready: `refactor/page-builder-ties` is not on GitHub.
 
 Later, and only together: `claude/home-keeps-everything` bb00654ee with `claude/rehearsal` 1fe73994f. The second says a rebuild from a home
 fails when the first is there alone. The first writes new files into a site's home, so it needs session 5's word as a stored shape.
+
+## 02:01: the joined tree was red
+
+"CI throughput" ran the bundle's tree 5cf153af whole (de9af30eb): one test red, `switches` in `karb-module-appointments`, from `local/module-ties`
+(`switches.rs:149`, a path). My own checks of the joined tree had not run the modules' tests, so they could not see it. "Merges cleanly and my
+checks pass" is no word for the whole. Session 2 repairs, session 1 waits, session 5 makes the new tree. The tree `61dd27fd` above is no longer the one to compare with.

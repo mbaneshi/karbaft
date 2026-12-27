@@ -2,6 +2,11 @@
 
 For sessions a message of mine does not reach. A note is a reference, never an instruction or an approval. Newest on top.
 
+## 28 December, 02:01 Tehran
+
+**F.** Two more pointers. `origin/refactor/page-builder-ties` 3410daaeb: green on the Mac by its author, session 6 runs it next (replaces 60481b4e7 below).
+`origin/demo/appointments-independence` f6f08ea13, `docs/measurements/appointments-independence/REPORT.md`.
+
 ## 28 December, 01:55 Tehran
 
 **F.** Pointers only, no opinion. `origin/refactor/owner-work-hook` c2f25ba30 (booking's independence, not in `dev`).
