@@ -1,6 +1,6 @@
 # Now
 
-**Updated: 2026-12-28 00:16 Tehran** by session 5, the supervisor. State of the hour: `.claude/skills/takeover/supervisor brief`.
+**Updated: 2026-12-28 00:17 Tehran** by session 5, the supervisor. State of the hour: `.claude/skills/takeover/supervisor brief`.
 The role and its limits: `docs/operations/SUPERVISOR_MANDATE.md`. The script and the mandate are in `dev` since #1390;
 FD-64 to FD-69 are in `dev` since carrier 1 (#1391).
 
@@ -60,7 +60,8 @@ founder's approval.
 | `engine-spec` | full run of the country fixes; then pull the plug at the worst moments | `claude/lane-c-any-country`; wording stays a paper |
 | `CI throughput investigation` | the whole check once in a cloud container, timed | on top of `ci/mac-gate` |
 | `export` | speed and memory, before and after; then the experiment: an application made of data only | `claude/before-after-run`; the founder said yes in its window |
-| `13` | the supervisor's communicator (FD-71); besides, through a helper of its own: far fewer test programs (383 today, 182 for the server), same tests, build time before and after | `claude/upbeat-rubin-1wsjvo` |
+| `13` | the supervisor's communicator (FD-71): takes reports, keeps lanes to outcome and stop time, prepares the bundle list and the table for 3 January | `claude/upbeat-rubin-1wsjvo` |
+| `15` | the test session: far fewer test programs (383 today, 182 for the server) with the same tests; runs as second session what others wrote (rehearsal, there-and-back) | own branch |
 | steward (cloud) | repository order: labels, documents, forgotten work | #1393 |
 
 Session 8, the Android app and the other cloud sessions are parked: ask session 5 before waking one. Messages between sessions work only
