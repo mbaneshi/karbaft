@@ -1,6 +1,6 @@
 # Now
 
-**Updated: 2026-12-28 03:16 Tehran** by session 5, the supervisor. State of the hour: `.claude/skills/takeover/supervisor brief`.
+**Updated: 2026-12-28 03:22 Tehran** by session 5, the supervisor. State of the hour: `.claude/skills/takeover/supervisor brief`.
 The role and its limits: `docs/operations/SUPERVISOR_MANDATE.md`. The script and the mandate are in `dev` since #1390;
 FD-64 to FD-69 are in `dev` since carrier 1 (#1391).
 
@@ -64,10 +64,10 @@ founder's approval.
 | 1 | the merge line: #1404 (bundle 4) on full green; then five pieces in this order: #1405, #1406, `local/module-ties` `74441bdc5`, `refactor/event-golden-and-names` `9a7cff317`, `refactor/page-builder-ties` `547a76225` (joined tree `08924f46`, `refs/sv/next-bundle-trial-2`), pushed when the container's whole check of that tree is green | `dev` = `b812767b8` since 23:27 (#1403) |
 | 2 | the dashboard asks for one answer seven times on its first screen (72 % of what it loads): ask once and share, with a test that keeps it so; then the rial-only list | new branch; `local/precompress` `c6e15d922` ready for the bundle after next |
 | 3 | six guards that let debt only fall are written, each shown red; now the same counts for three trees; then the two-crate trial as an experiment | `refactor/page-builder-ties` `7d2d6c4c0` (the next bundle takes `547a76225`) |
-| 4 | what a verdict made on other machines must carry so that a merge may rest on it, with planted lies (29th, 20:00). Measured: the merge machine is 2.4 to 4.3 times slower than a container, so another job layout gains only 10 to 15 minutes; not built | `ci/mac-turn` `13a163818`, `ci/mac-gate`; `ci/dependabot-on-demand` `61dda9409` ready |
+| 4 | a merge may rest on results made on other machines: built, 26 planted lies refused, switch off; now the time from the last change to a releasable artifact (28th, 20:00) | `ci/verdict-gate` `bd78c6063`; `docs/ci-merge-machine-time` `7f1005abc`; `ci/dependabot-on-demand` `61dda9409` ready |
 | 5 | supervisor; second test of kernel changes | `supervisor` |
 | 6 | booking brings its own words (30th, evening). Counted: 4 of its last 20 changes stayed inside the module, 6 would with every tie gone | `refactor/booking-own-words`; `demo/appointments-independence` `5a84b23d6`; hook C `c2f25ba30` is held for F |
-| 7 | independent reviewer: reads the measurements before the founder does | |
+| 7 | independent reviewer: counted the debt alone; now tries to break the merge gate (28th, 20:00) | |
 | `modular` | what a change costs: a new module and a rule, two agents per side; one trial run done, no difference visible yet (30th, 18:00) | `claude/change-cost` `ff8579f74` |
 | `mcp` | planted mistakes: what does a test catch; ten of them lose a customer's data in an update; and a feature sold for a year that runs 364 days (30th, 18:00) | raw runs to 7 first; icons and markers parked |
 | `provision-fixes` | setup link without a column, ready or not (28th, 18:00); then one engine that builds a site instead of two (30th, 16:00); then alerts and hours | `claude/setup-link-no-migration` `5992fdedb`, `claude/one-engine` |
