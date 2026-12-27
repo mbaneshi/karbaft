@@ -1,16 +1,19 @@
-//! What a goal reads about leads: the first answer each lead got, and two
+//! What a goal reads about leads: the first answers each lead got, and two
 //! reads that give numbers and lead ids only (never a name, a phone or a
 //! text).
 //!
-//! A first answer is one row of `leads_answer`, written once:
-//! - `person`: a person moved the lead out of `new` ([`record_person`]);
-//! - `message`: the follow-up's message was queued ([`record_message`]),
-//!   with its outbox id, so delivery can be read later.
+//! One row of `leads_answer` per answered lead, with two answers kept apart:
+//! - `person_at`: the first time a person changed the lead after it was
+//!   new ([`record_person`]). What it records is that a person moved the
+//!   lead; nothing checks that a call or a message really happened.
+//! - `message_at` and `outbox_id`: the follow-up's message was queued
+//!   ([`record_message`]), so its delivery can be read later.
 //!
 //! A message counts as an answer in time only when it was queued before the
 //! lead's deadline and the outbox later says it was delivered. The outbox
 //! keeps that a message arrived, not when, so "in time" for a message means
-//! approved and queued in time, and confirmed delivered since.
+//! approved and queued in time, and confirmed delivered since. A person's
+//! answer in time counts whatever became of a message.
 
 use crate::Lead;
 use karb_core::sdk::{
@@ -20,14 +23,17 @@ use karb_core::sdk::{
 use schemars::JsonSchema;
 use serde::Deserialize;
 
-/// The first answer of each lead. No personal data: the lead's id, when,
-/// how, and the outbox id of the message when it was one.
+/// The first answers of each lead. No personal data: the lead's id, when,
+/// and the outbox id of the follow-up's message. `skip_next` marks the one
+/// update the follow-up itself makes, so the approving person's save of it
+/// is not taken for that person's own answer.
 pub(crate) const SETUP: &str = "
     CREATE TABLE IF NOT EXISTS leads_answer (
         lead TEXT PRIMARY KEY,
-        at TEXT NOT NULL,
-        how TEXT NOT NULL CHECK (how IN ('person', 'message')),
-        outbox_id TEXT
+        person_at TEXT,
+        message_at TEXT,
+        outbox_id TEXT,
+        skip_next INTEGER NOT NULL DEFAULT 0
     );";
 
 const PERMISSION: &str = "lead:count";
@@ -36,29 +42,38 @@ fn other(e: impl Into<karb_core::sdk::anyhow::Error>) -> CommandError {
     CommandError::Other(e.into())
 }
 
-/// A person answered: the first time a person moves a lead out of `new`.
-/// Kept only when the lead had no answer yet.
+/// A person answered: a person's change of the lead once it is out of
+/// `new`, the first such change only. Not the follow-up's own update.
 pub(crate) async fn record_person(
     tx: &mut SqliteConnection,
     ctx: &Ctx,
     id: &str,
     data: &Value,
 ) -> karb_core::sdk::anyhow::Result<()> {
+    // The follow-up's own update: clear its mark, record nothing.
+    let skipped =
+        sqlx::query("UPDATE leads_answer SET skip_next = 0 WHERE lead = ? AND skip_next = 1")
+            .bind(id)
+            .execute(&mut *tx)
+            .await?
+            .rows_affected();
     let answered = data.get("status").and_then(Value::as_str) != Some("new");
-    if !answered || ctx.actor.kind != ActorKind::Human {
+    if skipped > 0 || !answered || ctx.actor.kind != ActorKind::Human {
         return Ok(());
     }
-    sqlx::query("INSERT OR IGNORE INTO leads_answer (lead, at, how) VALUES (?, ?, 'person')")
-        .bind(id)
-        .bind(ctx.clock.now().to_rfc3339())
-        .execute(&mut *tx)
-        .await?;
+    sqlx::query(
+        "INSERT INTO leads_answer (lead, person_at) VALUES (?, ?)
+         ON CONFLICT (lead) DO UPDATE SET person_at = COALESCE(person_at, excluded.person_at)",
+    )
+    .bind(id)
+    .bind(ctx.clock.now().to_rfc3339())
+    .execute(&mut *tx)
+    .await?;
     Ok(())
 }
 
-/// The follow-up's message was queued, as `outbox_id`. Written before the
-/// lead is marked, so the approving person's update is not taken for a
-/// person's own answer.
+/// The follow-up's message was queued, as `outbox_id`. Written just before
+/// the follow-up marks the lead, with the mark that its update is its own.
 pub(crate) async fn record_message(
     tx: &mut SqliteConnection,
     ctx: &Ctx,
@@ -66,8 +81,11 @@ pub(crate) async fn record_message(
     outbox_id: &str,
 ) -> Result<(), CommandError> {
     sqlx::query(
-        "INSERT OR IGNORE INTO leads_answer (lead, at, how, outbox_id)
-         VALUES (?, ?, 'message', ?)",
+        "INSERT INTO leads_answer (lead, message_at, outbox_id, skip_next) VALUES (?, ?, ?, 1)
+         ON CONFLICT (lead) DO UPDATE SET
+           message_at = COALESCE(message_at, excluded.message_at),
+           outbox_id = COALESCE(outbox_id, excluded.outbox_id),
+           skip_next = 1",
     )
     .bind(id)
     .bind(ctx.clock.now().to_rfc3339())
@@ -78,7 +96,7 @@ pub(crate) async fn record_message(
     Ok(())
 }
 
-/// The lead is gone: so is its answer.
+/// The lead is gone: so are its answers.
 pub(crate) async fn forget(
     tx: &mut SqliteConnection,
     id: &str,
@@ -122,12 +140,19 @@ type LeadRow = (
     Option<String>,
 );
 
-/// One lead as the reads see it: when it came, its status, its answer.
+/// One lead as the reads see it: when it came, its status, its answers.
 struct Row {
     id: String,
     created: chrono::DateTime<chrono::Utc>,
     new: bool,
-    answer: Option<(chrono::DateTime<chrono::Utc>, String, Option<String>)>,
+    person_at: Option<chrono::DateTime<chrono::Utc>>,
+    message: Option<(chrono::DateTime<chrono::Utc>, String)>,
+}
+
+impl Row {
+    fn answered(&self) -> bool {
+        self.person_at.is_some() || self.message.is_some()
+    }
 }
 
 fn time(s: &str) -> Result<chrono::DateTime<chrono::Utc>, CommandError> {
@@ -146,11 +171,11 @@ async fn rows(conn: &mut SqliteConnection, from: &str, to: &str) -> Result<Vec<R
     let to = time(to)?;
     let found: Vec<LeadRow> = sqlx::query_as(
         "SELECT l.id, l.created_at, json_extract(l.data, '$.status'),
-                    a.at, a.how, a.outbox_id
-             FROM leads_lead l LEFT JOIN leads_answer a ON a.lead = l.id
-             WHERE julianday(l.created_at) >= julianday(?)
-               AND julianday(l.created_at) < julianday(?)
-             ORDER BY l.created_at, l.id",
+                a.person_at, a.message_at, a.outbox_id
+         FROM leads_lead l LEFT JOIN leads_answer a ON a.lead = l.id
+         WHERE julianday(l.created_at) >= julianday(?)
+           AND julianday(l.created_at) < julianday(?)
+         ORDER BY l.created_at, l.id",
     )
     .bind(from.to_rfc3339())
     .bind(to.to_rfc3339())
@@ -158,17 +183,17 @@ async fn rows(conn: &mut SqliteConnection, from: &str, to: &str) -> Result<Vec<R
     .await
     .map_err(other)?;
     let mut out = Vec::with_capacity(found.len());
-    for (id, created, status, at, how, outbox_id) in found {
-        let created = time(&created)?;
-        let answer = match (at, how) {
-            (Some(at), Some(how)) => Some((time(&at)?, how, outbox_id)),
+    for (id, created, status, person_at, message_at, outbox_id) in found {
+        let message = match (message_at, outbox_id) {
+            (Some(at), Some(outbox_id)) => Some((time(&at)?, outbox_id)),
             _ => None,
         };
         out.push(Row {
             id,
-            created,
+            created: time(&created)?,
             new: status.as_deref() == Some("new"),
-            answer,
+            person_at: person_at.as_deref().map(time).transpose()?,
+            message,
         });
     }
     Ok(out)
@@ -201,7 +226,7 @@ impl Command for AnsweredWithin {
         let rows = rows(read.conn(), &input.from, &input.to).await?;
         let ids: Vec<String> = rows
             .iter()
-            .filter_map(|r| r.answer.as_ref().and_then(|a| a.2.clone()))
+            .filter_map(|r| r.message.as_ref().map(|m| m.1.clone()))
             .collect();
         let progress = outbox::progress(read.conn(), &ids).await.map_err(other)?;
         let (mut hit, mut miss, mut open) = (0, 0, 0);
@@ -209,41 +234,34 @@ impl Command for AnsweredWithin {
             (0, 0, 0, 0, 0);
         for r in &rows {
             let deadline = r.created + wait;
-            let in_time = match &r.answer {
-                Some((at, how, _)) if how == "person" => {
-                    if *at <= deadline {
-                        person += 1;
-                        Some(true)
-                    } else {
-                        late += 1;
-                        Some(false)
-                    }
-                }
-                Some((at, _, outbox_id)) => {
-                    let stage = outbox_id
-                        .as_ref()
-                        .and_then(|id| progress.get(id))
-                        .map(|p| p.stage);
-                    match stage {
-                        Some(outbox::Stage::Delivered) if *at <= deadline => {
-                            delivered += 1;
-                            Some(true)
-                        }
-                        Some(outbox::Stage::Delivered) => {
-                            late += 1;
-                            Some(false)
-                        }
-                        Some(outbox::Stage::Undelivered | outbox::Stage::Failed) => {
-                            undelivered += 1;
-                            None
-                        }
-                        _ => {
-                            unconfirmed += 1;
-                            None
-                        }
-                    }
-                }
-                None => None,
+            let stage = r
+                .message
+                .as_ref()
+                .and_then(|(_, id)| progress.get(id))
+                .map(|p| p.stage);
+            let message_in_time = matches!(
+                (&r.message, stage),
+                (Some((at, _)), Some(outbox::Stage::Delivered)) if *at <= deadline
+            );
+            match stage {
+                Some(outbox::Stage::Undelivered | outbox::Stage::Failed) => undelivered += 1,
+                Some(outbox::Stage::Delivered) => {}
+                Some(_) => unconfirmed += 1,
+                None => {}
+            }
+            // A person's answer in time counts first, whatever became of a
+            // message; then a message delivered.
+            let in_time = if r.person_at.is_some_and(|at| at <= deadline) {
+                person += 1;
+                Some(true)
+            } else if message_in_time {
+                delivered += 1;
+                Some(true)
+            } else if r.person_at.is_some() || matches!(stage, Some(outbox::Stage::Delivered)) {
+                late += 1;
+                Some(false)
+            } else {
+                None
             };
             match in_time {
                 Some(true) => hit += 1,
@@ -305,7 +323,7 @@ impl Command for AtRisk {
         let at = now.to_rfc3339();
         let acts: Vec<Value> = rows
             .iter()
-            .filter(|r| r.new && r.answer.is_none())
+            .filter(|r| r.new && !r.answered())
             .filter(|r| {
                 let deadline = r.created + wait;
                 deadline > now && deadline - now <= before

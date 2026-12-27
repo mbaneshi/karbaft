@@ -77,16 +77,17 @@ fn one() -> u32 {
     1
 }
 
-/// One reading a day per goal: the period's numbers as they stood. No
-/// personal data.
+/// One reading a day per goal and period: the period's numbers as they
+/// stood, and `day = 'final'` once the period is settled. No personal data.
 pub const SETUP: &str = "
     CREATE TABLE IF NOT EXISTS goals_reading (
         goal TEXT NOT NULL,
+        period TEXT NOT NULL,
         day TEXT NOT NULL,
         hit INTEGER NOT NULL,
         miss INTEGER NOT NULL,
         open INTEGER NOT NULL,
-        PRIMARY KEY (goal, day)
+        PRIMARY KEY (goal, period, day)
     );";
 
 /// A goal must name an entry of the catalogue.

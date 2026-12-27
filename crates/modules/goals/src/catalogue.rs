@@ -26,6 +26,10 @@ pub struct Entry {
     /// safe to call twice for the same case, and answer `{asked: bool}`:
     /// whether it took the case up or skipped it.
     pub act: Option<&'static str>,
+    /// A case of the period may still be decided `param` hours after the
+    /// period ends (a deadline that falls in the next period): the period
+    /// is kept open that long.
+    pub settles_after_param_hours: bool,
     /// What the goals job needs to run the three.
     pub perms: &'static [&'static str],
 }
@@ -38,6 +42,7 @@ pub const CATALOGUE: &[Entry] = &[
         module: "leads",
         at_risk: Some("lead.at_risk"),
         act: Some("lead.followup.due"),
+        settles_after_param_hours: true,
         perms: &["lead:count", "lead:system"],
     },
     Entry {
@@ -47,6 +52,7 @@ pub const CATALOGUE: &[Entry] = &[
         module: "appointments",
         at_risk: None,
         act: None,
+        settles_after_param_hours: false,
         perms: &["booking:count"],
     },
 ];

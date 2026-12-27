@@ -86,7 +86,7 @@ pub fn window(period: Period, tz: Tz, now: DateTime<Utc>) -> Window {
     }
 }
 
-/// Where a goal stands. `met` and `missed` only once its period has ended.
+/// Where a goal stands. `met` and `missed` only once its period is settled.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Standing {
@@ -100,11 +100,16 @@ pub enum Standing {
 }
 
 /// One goal after one pass.
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone)]
 pub struct GoalReport {
     pub id: String,
     pub measure: &'static str,
     pub target: u32,
+    /// The start of the period this report is about.
+    pub period_from: DateTime<Utc>,
+    /// The period has ended and its last case is decided (or its grace is
+    /// over): this is its final reading, and only now met or missed.
+    pub settled: bool,
     pub hit: i64,
     pub miss: i64,
     pub open: i64,
@@ -112,7 +117,8 @@ pub struct GoalReport {
     pub value: Option<f64>,
     pub standing: Standing,
     pub detail: Value,
-    /// Cases the entry found at risk in this pass.
+    /// Cases the entry found at risk in this pass (counted also while the
+    /// agents are stopped).
     pub at_risk: usize,
     /// Steps that took a case up in this pass (asked again for a case they
     /// already hold, they start nothing new).
@@ -191,8 +197,10 @@ impl Goals {
         ))
     }
 
-    /// One pass over every goal that is on, for the period each names, or
-    /// for `over` when given (a demonstration's own span).
+    /// One pass over every goal that is on: its period, and the period before
+    /// it until that one is settled (its last case decided, or its end plus
+    /// the entry's grace). With `over`, that span only (a demonstration's own).
+    /// A goal whose reads fail is logged and the next goal goes on.
     pub async fn pass(
         &self,
         commands: &Commands,
@@ -205,66 +213,131 @@ impl Goals {
             control.check(ROLE, RiskTier::R0).await?,
             ControlDecision::Stop { .. }
         );
-        let day = now.with_timezone(&self.tz).format("%Y-%m-%d").to_string();
         let mut out = Vec::new();
         for (id, goal) in self.goals().await? {
             let Some(entry) = self.entry(&goal).filter(|_| goal.on) else {
                 continue;
             };
-            let win = over.unwrap_or_else(|| window(goal.period, self.tz, now));
-            // Act first, so the number read after it is the pass's own.
-            let (mut at_risk, mut started, mut skipped) = (0, 0, 0);
-            if let (Some(read), Some(act), false) = (entry.at_risk, entry.act, stopped) {
-                let input = json!({"from": win.from.to_rfc3339(), "to": win.to.to_rfc3339(),
-                                   "param": goal.param, "before": goal.act_before});
-                let found = commands.run(ctx, read, input).await?;
-                let acts = found
-                    .get("acts")
-                    .and_then(Value::as_array)
-                    .cloned()
-                    .unwrap_or_default();
-                at_risk = acts.len();
-                for input in acts {
-                    match commands.run(ctx, act, input).await {
-                        Ok(out) if out.get("asked") == Some(&Value::Bool(true)) => started += 1,
-                        Ok(_) => skipped += 1,
-                        Err(e) => {
-                            tracing::warn!(code = e.code(), goal = %id, "a goal's step failed")
-                        }
+            let windows = match over {
+                Some(win) => vec![win],
+                None => {
+                    let current = window(goal.period, self.tz, now);
+                    let before = window(goal.period, self.tz, current.from - Duration::seconds(1));
+                    let mut w = Vec::with_capacity(2);
+                    if !self.settled(&id, before).await? {
+                        w.push(before);
+                    }
+                    w.push(current);
+                    w
+                }
+            };
+            for win in windows {
+                match self
+                    .one(commands, ctx, &id, &goal, entry, win, stopped)
+                    .await
+                {
+                    Ok(report) => out.push(report),
+                    Err(e) => tracing::warn!(goal = %id, error = %e, "a goal's pass failed"),
+                }
+            }
+        }
+        Ok(out)
+    }
+
+    /// Whether a period of a goal has its final reading.
+    async fn settled(&self, goal: &str, win: Window) -> anyhow::Result<bool> {
+        Ok(sqlx::query_scalar(
+            "SELECT EXISTS (SELECT 1 FROM goals_reading
+                            WHERE goal = ? AND period = ? AND day = 'final')",
+        )
+        .bind(goal)
+        .bind(win.from.to_rfc3339())
+        .fetch_one(&self.pool)
+        .await?)
+    }
+
+    /// One goal over one period: count the cases at risk, act on them unless
+    /// stopped, read the number, keep the reading (the final one once the
+    /// period is settled).
+    #[allow(clippy::too_many_arguments)]
+    async fn one(
+        &self,
+        commands: &Commands,
+        ctx: &Ctx,
+        id: &str,
+        goal: &Goal,
+        entry: &'static Entry,
+        win: Window,
+        stopped: bool,
+    ) -> anyhow::Result<GoalReport> {
+        let now = ctx.clock.now();
+        // Act first, so the number read after it is the pass's own.
+        let (mut at_risk, mut started, mut skipped) = (0, 0, 0);
+        if let (Some(read), Some(act)) = (entry.at_risk, entry.act) {
+            let input = json!({"from": win.from.to_rfc3339(), "to": win.to.to_rfc3339(),
+                               "param": goal.param, "before": goal.act_before});
+            let found = commands.run(ctx, read, input).await?;
+            let acts = found
+                .get("acts")
+                .and_then(Value::as_array)
+                .cloned()
+                .unwrap_or_default();
+            // Reading is allowed while stopped; acting is not.
+            at_risk = acts.len();
+            for input in acts.into_iter().filter(|_| !stopped) {
+                match commands.run(ctx, act, input).await {
+                    Ok(out) if out.get("asked") == Some(&Value::Bool(true)) => started += 1,
+                    Ok(_) => skipped += 1,
+                    Err(e) => {
+                        tracing::warn!(code = e.code(), goal = %id, "a goal's step failed")
                     }
                 }
             }
-            let (hit, miss, open, detail) = Self::measure(commands, ctx, entry, &goal, win).await?;
-            sqlx::query(
-                "INSERT INTO goals_reading (goal, day, hit, miss, open) VALUES (?, ?, ?, ?, ?)
-                 ON CONFLICT (goal, day) DO UPDATE SET
-                   hit = excluded.hit, miss = excluded.miss, open = excluded.open",
-            )
-            .bind(&id)
-            .bind(&day)
-            .bind(hit)
-            .bind(miss)
-            .bind(open)
-            .execute(&self.pool)
-            .await?;
-            let value = (hit + miss > 0).then(|| 100.0 * hit as f64 / (hit + miss) as f64);
-            out.push(GoalReport {
-                id,
-                measure: entry.name,
-                target: goal.target,
-                hit,
-                miss,
-                open,
-                value,
-                standing: standing(&goal, value, now >= win.to),
-                detail,
-                at_risk,
-                started,
-                skipped,
-                stopped: stopped && entry.act.is_some(),
-            });
         }
-        Ok(out)
+        let (hit, miss, open, detail) = Self::measure(commands, ctx, entry, goal, win).await?;
+        let grace = if entry.settles_after_param_hours {
+            Duration::hours(i64::from(goal.param))
+        } else {
+            Duration::zero()
+        };
+        let settled = now >= win.to && (open == 0 || now >= win.to + grace);
+        let day = if settled {
+            "final".to_owned()
+        } else {
+            now.with_timezone(&self.tz).format("%Y-%m-%d").to_string()
+        };
+        sqlx::query(
+            "INSERT INTO goals_reading (goal, period, day, hit, miss, open)
+             VALUES (?, ?, ?, ?, ?, ?)
+             ON CONFLICT (goal, period, day) DO UPDATE SET
+               hit = excluded.hit, miss = excluded.miss, open = excluded.open",
+        )
+        .bind(id)
+        .bind(win.from.to_rfc3339())
+        .bind(&day)
+        .bind(hit)
+        .bind(miss)
+        .bind(open)
+        .execute(&self.pool)
+        .await?;
+        let value = (hit + miss > 0).then(|| 100.0 * hit as f64 / (hit + miss) as f64);
+        Ok(GoalReport {
+            id: id.to_owned(),
+            measure: entry.name,
+            target: goal.target,
+            period_from: win.from,
+            settled,
+            hit,
+            miss,
+            open,
+            value,
+            standing: standing(goal, value, settled),
+            detail,
+            at_risk,
+            started,
+            skipped,
+            stopped: stopped && entry.act.is_some(),
+        })
     }
 
     /// The job's actor: exactly the catalogue's rights.

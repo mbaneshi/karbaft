@@ -20,6 +20,7 @@ use karb_core::auth::{self, Actor};
 use karb_core::capability::{
     AiProvider, AiRequest, AiResponse, AiUsage, Capabilities, CapabilityError, ToolCall,
 };
+use karb_core::clock::FixedClock;
 use karb_core::config::Config;
 use karb_core::ctx::Ctx;
 use karb_core::module::Module;
@@ -29,8 +30,9 @@ use karb_engine::{
     ApprovalStore, BudgetGuard, ConfigStore, Control, CostModel, EngineConfig, EngineDeps,
     FakeAlertSink, Gateway, GuardLimits, Guarded, Journal, RunStore, Runner, Scheduler, load_dir,
 };
+use karb_module_goals::Period;
 use karb_server::app::{AppState, build_state};
-use karb_server::goals::{GoalReport, Goals, Standing, Window};
+use karb_server::goals::{GoalReport, Goals, Standing, Window, window};
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -441,7 +443,8 @@ impl Site {
     async fn hours_pass(&self, hours: i64) {
         for sql in [
             "UPDATE leads_lead SET created_at = strftime('%Y-%m-%dT%H:%M:%fZ', created_at, ?)",
-            "UPDATE leads_answer SET at = strftime('%Y-%m-%dT%H:%M:%fZ', at, ?)",
+            "UPDATE leads_answer SET person_at = strftime('%Y-%m-%dT%H:%M:%fZ', person_at, ?)",
+            "UPDATE leads_answer SET message_at = strftime('%Y-%m-%dT%H:%M:%fZ', message_at, ?)",
         ] {
             sqlx::query(sql)
                 .bind(format!("-{hours} hours"))
@@ -692,7 +695,9 @@ async fn stop_all_agents_counts_but_starts_nothing() {
     .await;
     let r = only(&reports);
     assert!(r.stopped);
-    assert_eq!((r.at_risk, r.started), (0, 0));
+    // Reading goes on while stopped: the four at risk are counted, none
+    // is acted on.
+    assert_eq!((r.at_risk, r.started, r.skipped), (4, 0, 0));
     assert_eq!((r.hit, r.miss, r.open), (14, 2, 4));
     s.work().await;
     assert!(s.drafts().await.is_empty());
@@ -922,4 +927,208 @@ fn the_goals_code_names_no_module_of_its_own() {
             );
         }
     }
+}
+
+/// A person's answer in time counts after a follow-up that failed; the
+/// approving person's own save of the follow-up does not.
+#[tokio::test]
+async fn a_persons_answer_after_an_undelivered_message_counts() {
+    let mut s = site().await;
+    let lead = s.enquiry(1, Kind::AtRisk, 20).await;
+    s.goal(true).await;
+    assert_eq!(only(&s.pass(1).await).started, 1);
+    s.work().await;
+    let drafts = s.drafts().await;
+    s.decide(&drafts[0].0, true).await;
+    s.report_delivery(&lead, false).await;
+    // Approving is not answering: still open, nobody counted.
+    let r = s.pass(1).await;
+    assert_eq!((only(&r).hit, only(&r).open), (0, 1));
+    assert_eq!(only(&r).detail["by_person"], 0);
+    // A colleague phones, in time, and marks it.
+    let (data, version): (String, i64) =
+        sqlx::query_as("SELECT data, version FROM leads_lead WHERE id = ?")
+            .bind(&lead)
+            .fetch_one(&s.state.pool)
+            .await
+            .unwrap();
+    let mut data: Value = serde_json::from_str(&data).unwrap();
+    data["status"] = json!("won");
+    s.run(
+        &s.owner,
+        "lead.update",
+        json!({"id": lead, "version": version, "data": data}),
+    )
+    .await;
+    s.hours_pass(6).await;
+    let end = s.pass(0).await;
+    s.table("a person answers after an undelivered message", &end)
+        .await;
+    let r = only(&end);
+    assert_eq!((r.hit, r.miss, r.open), (1, 0, 0));
+    assert_eq!(r.detail["by_person"], 1);
+    assert_eq!(r.detail["message_undelivered"], 1);
+}
+
+/// The end of a period: an enquiry of the last evening has its deadline in
+/// the next period. The job keeps the period before open until its last
+/// case is decided, acts on it, and only then gives it a final reading,
+/// with met or missed. Run on a clock handed in, around a month's start
+/// that is at least four weeks in the past.
+#[tokio::test]
+async fn the_job_helps_across_a_months_end_and_settles_it() {
+    let mut s = site().await;
+    let goals = Goals::of(&s.state);
+    let real_now = s.state.clock.now();
+    let current = window(Period::Month, goals.tz, real_now);
+    // The start of last month: a month boundary safely in the past.
+    let boundary = window(
+        Period::Month,
+        goals.tz,
+        current.from - chrono::Duration::seconds(1),
+    )
+    .from;
+    let at = |hours: i64| boundary + chrono::Duration::hours(hours);
+    // An enquiry two hours before the month ended.
+    let lead = s.enquiry(1, Kind::AtRisk, 0).await;
+    let base = Goals::job_ctx(&s.state);
+    let job_at = |t: chrono::DateTime<chrono::Utc>| Ctx {
+        clock: Arc::new(FixedClock(t)),
+        ..base.clone()
+    };
+    sqlx::query("UPDATE leads_lead SET created_at = ? WHERE id = ?")
+        .bind(at(-2).format("%Y-%m-%dT%H:%M:%S%.3fZ").to_string())
+        .bind(&lead)
+        .execute(&s.state.pool)
+        .await
+        .unwrap();
+    s.goal(true).await;
+
+    // 18 hours into the new month: its deadline is 4 hours away.
+    let first = goals
+        .pass(&s.state.commands, &job_at(at(18)), None)
+        .await
+        .unwrap();
+    s.table("month end: 18 hours into the new month", &first)
+        .await;
+    assert_eq!(first.len(), 2, "the month before and this one");
+    let before = &first[0];
+    assert_eq!(
+        before.period_from,
+        window(Period::Month, goals.tz, at(-2)).from
+    );
+    assert!(!before.settled);
+    assert_eq!((before.at_risk, before.started, before.open), (1, 1, 1));
+    s.work().await;
+    // The owner approves an hour later, in that day's sending hours.
+    let approve_at = at(19);
+    let hour = chrono::Timelike::hour(&approve_at.with_timezone(&chrono_tz::Asia::Tehran));
+    s.run(
+        &s.owner,
+        "crm.outreach.settings_set",
+        json!({"quiet_from_hour": (hour + 2) % 24, "quiet_to_hour": (hour + 3) % 24}),
+    )
+    .await;
+    let drafts = s.drafts().await;
+    assert_eq!(drafts.len(), 1);
+    let owner_then = Ctx {
+        clock: Arc::new(FixedClock(approve_at)),
+        ..s.owner.clone()
+    };
+    s.run(
+        &owner_then,
+        "proposal.decide",
+        json!({"id": drafts[0].0, "approve": true}),
+    )
+    .await;
+    s.report_delivery(&lead, true).await;
+
+    // A day after the month ended, past the deadline: the final reading.
+    let end = goals
+        .pass(&s.state.commands, &job_at(at(25)), None)
+        .await
+        .unwrap();
+    s.table("month end: the day after", &end).await;
+    let before = &end[0];
+    assert!(before.settled);
+    assert_eq!((before.hit, before.miss, before.open), (1, 0, 0));
+    assert_eq!(before.standing, Standing::Met);
+    assert_eq!(end[1].standing, Standing::NoData);
+    // Settled once: the next pass reads only the month it is in.
+    let later = goals
+        .pass(&s.state.commands, &job_at(at(26)), None)
+        .await
+        .unwrap();
+    assert_eq!(later.len(), 1);
+    assert_eq!(later[0].period_from, boundary);
+}
+
+/// One goal whose read fails does not stop the goals after it.
+#[tokio::test]
+async fn a_failing_goal_does_not_stop_the_others() {
+    let mut s = site().await;
+    let data = json!({"title": "نوبت‌ها", "measure": "bookings_kept", "target": 80, "on": true});
+    s.run(&s.owner, "goal.create", json!({ "data": data }))
+        .await;
+    s.goal(true).await;
+    s.enquiry(1, Kind::AtRisk, 20).await;
+    sqlx::query("DROP TABLE appointments_booking")
+        .execute(&s.state.pool)
+        .await
+        .unwrap();
+    let reports = s.pass(1).await;
+    assert_eq!(reports.len(), 1, "{reports:?}");
+    assert_eq!(reports[0].measure, "first_answer_within");
+    assert_eq!(reports[0].started, 1);
+}
+
+/// The follow-up's mark on its own update cannot swallow a later answer:
+/// when the send fails after the message was recorded, the transaction takes
+/// the record and the mark back, and a colleague's next change counts.
+#[tokio::test]
+async fn a_failed_send_leaves_no_mark_that_hides_a_later_answer() {
+    let mut s = site().await;
+    let lead = s.enquiry(1, Kind::AtRisk, 20).await;
+    s.goal(true).await;
+    assert_eq!(only(&s.pass(1).await).started, 1);
+    s.work().await;
+    let drafts = s.drafts().await;
+    // The lead's update fails inside the send, after the message was recorded.
+    sqlx::query(
+        "CREATE TRIGGER fail_mark BEFORE UPDATE ON leads_lead
+         BEGIN SELECT RAISE(ABORT, 'simulated fault'); END",
+    )
+    .execute(&s.state.pool)
+    .await
+    .unwrap();
+    let failed = s
+        .state
+        .commands
+        .run(
+            &s.owner,
+            "proposal.decide",
+            json!({"id": drafts[0].0, "approve": true}),
+        )
+        .await;
+    assert!(failed.is_err(), "{failed:?}");
+    sqlx::query("DROP TRIGGER fail_mark")
+        .execute(&s.state.pool)
+        .await
+        .unwrap();
+    let left: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM leads_answer WHERE lead = ?")
+        .bind(&lead)
+        .fetch_one(&s.state.pool)
+        .await
+        .unwrap();
+    assert_eq!(left, 0, "nothing of the failed send stays");
+    assert_eq!(
+        s.count("SELECT COUNT(*) FROM outbox WHERE channel = 'sms' AND body LIKE '%به‌زودی%'")
+            .await,
+        0
+    );
+    // A colleague answers by hand: it counts.
+    s.answer(&lead).await;
+    let r = s.pass(1).await;
+    assert_eq!((only(&r).hit, only(&r).open), (1, 0));
+    assert_eq!(only(&r).detail["by_person"], 1);
 }

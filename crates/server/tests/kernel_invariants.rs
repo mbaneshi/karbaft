@@ -66,6 +66,8 @@ const INFRASTRUCTURE: &[&str] = &[
     "visit_daily_place",
     "visit_daily_click",
     "visit_daily_flow",
+    // The goals job's daily numbers: derived counts, like the visit tables.
+    "goals_reading",
 ];
 
 /// The audit trail itself (append-only).
@@ -173,7 +175,14 @@ const LEFT_FOR_NEXT_PASS: &[&str] = &["payment.reconcile"];
 /// runs it; K2 for delivery itself is `k2_outbox_delivery_never_changes_business_state`.
 /// `outbox.delivery`: asks what became of the sent ones, and writes only that.
 /// `inbound.process`: marks an accepted provider event done or failed (F2c).
-const INFRA_RUNS: &[&str] = &["outbox.send", "outbox.delivery", "inbound.process"];
+/// `goals.tick`: reads each goal's number into `goals_reading` (derived
+/// counts); the steps it starts are commands audited on their own.
+const INFRA_RUNS: &[&str] = &[
+    "outbox.send",
+    "outbox.delivery",
+    "inbound.process",
+    "goals.tick",
+];
 
 // ---------------------------------------------------------------- fakes
 
