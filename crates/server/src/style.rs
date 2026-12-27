@@ -667,8 +667,7 @@ fn primitive(type_: &str) -> &'static [&'static str] {
             "form.lead.lead-fields{display:flex;flex-wrap:wrap;align-items:flex-start}",
             "form.lead.lead-fields>*{flex:1 1 100%}",
             "form.lead.lead-fields>.share{flex:1 1 11rem}",
-            "form.lead.lead-fields>.share:has(>button){flex:0 0 auto;align-self:flex-end}",
-            "form.lead.lead-fields>button{flex:0 0 auto}",
+            "form.lead.lead-fields>button{flex:0 0 auto;align-self:flex-end}",
         ],
         "badge" => &[
             ".l-badge{display:flex;align-items:center;justify-content:center;box-sizing:border-box;inline-size:fit-content;block-size:fit-content;min-block-size:2em;padding-block:0;padding-inline:var(--space-gap-stack);border:2px solid transparent;border-radius:var(--radius-pill);background-color:var(--color-surface-inverse);background-origin:border-box;color:var(--color-text-on-inverse);font-weight:700;text-decoration:none}",
