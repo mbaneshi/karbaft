@@ -20,9 +20,10 @@
 //!   transaction past the write queue (#608); a line that names `read_pool` is
 //!   a read and is skipped. The queue's own file (`crates/core/src/db.rs`) is
 //!   the one place that begins a queued write.
-//! - L7  `.begin_with(` outside the same file: a write that takes the lock
-//!   itself (`BEGIN IMMEDIATE`) but has no turn in the queue. Counted apart
-//!   from L6, so a plain `begin()` can never hide behind an entry here.
+//! - L7  `.begin_with(` or a quoted `"BEGIN` outside the same file: a write
+//!   that takes the lock itself (`BEGIN IMMEDIATE`) but has no turn in the
+//!   queue. Counted apart from L6, so a plain `begin()` can never hide behind
+//!   an entry here. A line with both forms counts once.
 //!
 //! Counting is plain text on purpose: no parser, no new dependency, a few
 //! milliseconds. A count can be fooled by a rename; the ratchet stops drift, it
@@ -288,8 +289,9 @@ fn all_source_files() -> Vec<PathBuf> {
 
 /// L6 and L7: a transaction begun straight on a pool outside test code, past
 /// the write queue (`crates/core/src/db.rs` is where the queue begins its
-/// own). `needle` is `pool.begin()` for L6 and `.begin_with(` for L7.
-fn begins(needle: &str) -> Found {
+/// own). `needles` are the forms to look for: `pool.begin()` for L6,
+/// `.begin_with(` and a quoted `"BEGIN` for L7. A line counts once.
+fn begins(needles: &[&str]) -> Found {
     let queue = root().join("crates/core/src/db.rs");
     let mut found = Found::new();
     for file in all_source_files() {
@@ -300,7 +302,7 @@ fn begins(needle: &str) -> Found {
             if line.trim().starts_with("#[cfg(test)]") {
                 break;
             }
-            if line.contains(needle) && !line.contains("read_pool") {
+            if needles.iter().any(|n| line.contains(n)) && !line.contains("read_pool") {
                 add(&mut found, rel(&file), i + 1);
             }
         }
@@ -402,7 +404,7 @@ fn l6_deferred_transactions_beside_the_write_queue() {
     check(
         "L6",
         "`pool.begin()`, a deferred transaction past the write queue",
-        &begins("pool.begin()"),
+        &begins(&["pool.begin()"]),
     );
 }
 
@@ -410,8 +412,8 @@ fn l6_deferred_transactions_beside_the_write_queue() {
 fn l7_self_locking_transactions_beside_the_write_queue() {
     check(
         "L7",
-        "`.begin_with(`, a write with no turn in the write queue",
-        &begins(".begin_with("),
+        "`.begin_with(` or a raw `BEGIN`, a write with no turn in the write queue",
+        &begins(&[".begin_with(", "\"BEGIN"]),
     );
 }
 
