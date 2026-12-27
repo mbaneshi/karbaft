@@ -1748,3 +1748,55 @@ async fn a_buyer_in_portugal_orders_through_the_form() {
     assert_eq!(row["mobile"], "+351912345678");
     assert_eq!(row["postal_code"], "1000-001");
 }
+
+/// On a Portuguese site with `pt` as its language the order pages speak
+/// Portuguese, and the order keeps the very line the buyer ticked.
+#[tokio::test]
+async fn the_order_pages_of_a_portuguese_site_are_in_portuguese() {
+    let t = setup_in(true, Country::Pt).await;
+    let languages = json!({"group": "languages", "version": 0,
+        "value": {"base": "pt", "enabled": []}});
+    t.state
+        .commands
+        .run(&t.admin, "settings.update", languages)
+        .await
+        .unwrap();
+    let at = form_address(&t, "/checkout?items=case:1").await;
+    let (_, page) = private(&t, &at).await;
+    const AGREE: &str = "Aceito que estes dados sejam guardados para entregar a minha encomenda.";
+    for line in ["Quem recebe", "Morada", "Fazer encomenda", AGREE] {
+        assert!(page.contains(line), "{line}: {page}");
+    }
+    for english in ["Who receives it", "Place order", "Delivery pay"] {
+        assert!(!page.contains(english), "{english}: {page}");
+    }
+    let action = after(
+        &page,
+        "class=\"lead shop-checkout\" method=\"post\" action=\"",
+    )
+    .to_owned();
+    let fields = [
+        ("website", String::new()),
+        ("items", "case:1".to_owned()),
+        ("key", after(&page, "name=\"key\" value=\"").to_owned()),
+        (
+            "quoted",
+            after(&page, "name=\"quoted\" value=\"").to_owned(),
+        ),
+        ("name", "Ana Exemplo".to_owned()),
+        ("mobile", "912345678".to_owned()),
+        ("city", "Lisboa".to_owned()),
+        ("address", "Rua do Exemplo 7".to_owned()),
+        (
+            "delivery",
+            after(&page, "name=\"delivery\" value=\"").to_owned(),
+        ),
+        ("payment_method", "card".to_owned()),
+        ("agree", "1".to_owned()),
+    ];
+    let (status, location, body) = post(&t, &action, &fields).await;
+    assert_eq!(status, StatusCode::SEE_OTHER, "{body}");
+    let (_, page) = private(&t, &location.unwrap()).await;
+    assert!(page.contains("A sua encomenda foi feita."), "{page}");
+    assert_eq!(order_rows(&t).await[0]["agreed_to"], AGREE);
+}

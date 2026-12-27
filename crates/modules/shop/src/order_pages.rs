@@ -472,6 +472,9 @@ const WORDING: &[(&str, [&str; 3])] = &[
     ),
 ];
 
+pub(crate) const CONSENT_PT: &str =
+    "Aceito que estes dados sejam guardados para entregar a minha encomenda.";
+
 /// What the buyer's tick agreed to, in the page's language; stored on the
 /// order.
 pub(crate) fn consent_text(lang: Option<Lang>) -> &'static str {
@@ -482,7 +485,10 @@ pub(crate) fn consent_text(lang: Option<Lang>) -> &'static str {
     let at = match lang.unwrap_or_default() {
         Lang::Fa => 0,
         Lang::Ar => 1,
-        _ => 2,
+        // A module cannot read the server's language tables, so the line
+        // the buyer was shown is written here too; a test keeps them equal.
+        Lang::Pt => return CONSENT_PT,
+        Lang::En => 2,
     };
     texts.map_or("", |t| t[at])
 }

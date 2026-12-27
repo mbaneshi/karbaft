@@ -380,6 +380,181 @@ pub const PT: &[(&str, &str)] = &[
         "Os visitantes não veem esta secção: ainda não há nenhum serviço ativo.",
     ),
     ("appointments.minutes", "minutos"),
+    ("shop.cart", "Carrinho"),
+    ("shop.cart.empty", "O seu carrinho está vazio."),
+    ("shop.cart.add", "Adicionar ao carrinho"),
+    ("shop.cart.added", "Adicionado ao seu carrinho."),
+    ("shop.cart.qty", "Quantidade"),
+    ("shop.cart.more", "Mais um"),
+    ("shop.cart.less", "Menos um"),
+    ("shop.cart.remove", "Remover"),
+    ("shop.cart.unit", "Cada"),
+    (
+        "shop.cart.gone",
+        "Este produto já não está à venda e não conta para o total.",
+    ),
+    ("shop.cart.stock", "Esgotado; não conta para o total."),
+    (
+        "shop.cart.price",
+        "O preço é sob consulta e não conta para o total. Envie um pedido a partir da página do produto.",
+    ),
+    ("shop.cart.items", "Total dos produtos"),
+    ("shop.order.this", "Encomendar este produto"),
+    ("shop.order.go", "Continuar para a encomenda"),
+    ("shop.order.title", "Finalizar encomenda"),
+    ("shop.order.summary", "A sua encomenda"),
+    ("shop.order.edit", "Alterar o carrinho"),
+    (
+        "shop.order.changed",
+        "A lista mudou. Verifique-a e faça a encomenda novamente.",
+    ),
+    (
+        "shop.order.left_out",
+        "A encomenda não foi feita: este produto não pode ser comprado agora:",
+    ),
+    (
+        "shop.order.rest",
+        "O resto do carrinho e o que escreveu continuam aqui. Para encomendar sem este produto, faça a encomenda novamente.",
+    ),
+    (
+        "shop.order.price_changed",
+        "Um preço ou o custo da entrega mudou e a encomenda não foi feita. Se aceitar o novo total, faça a encomenda novamente. Novo total:",
+    ),
+    (
+        "shop.order.closed",
+        "Esta loja não está a aceitar encomendas online neste momento.",
+    ),
+    ("shop.order.buyer", "Quem recebe"),
+    ("shop.order.name", "Nome completo"),
+    ("shop.order.mobile", "Telemóvel"),
+    ("shop.order.province", "Distrito"),
+    ("shop.order.city", "Localidade"),
+    ("shop.order.address", "Morada"),
+    ("shop.order.postal", "Código postal (opcional)"),
+    (
+        "shop.order.postal_bad",
+        "Um código postal tem dez algarismos.",
+    ),
+    (
+        "shop.order.postal_bad_pt",
+        "O código postal tem este formato: 1000-001.",
+    ),
+    ("shop.order.note", "Observações (opcional)"),
+    ("shop.order.delivery", "Entrega"),
+    ("shop.order.free", "Grátis"),
+    (
+        "shop.order.before_delivery",
+        "A entrega não está incluída neste valor; aparece quando escolher o modo de entrega.",
+    ),
+    ("shop.order.pick_delivery", "Escolha um modo de entrega."),
+    ("shop.order.pick_payment", "Escolha um modo de pagamento."),
+    ("shop.order.total", "Total"),
+    ("shop.order.payment", "Pagamento"),
+    ("shop.order.on_delivery", "Pagamento na entrega"),
+    ("shop.order.card", "Transferência para cartão"),
+    (
+        "shop.order.agree",
+        "Aceito que estes dados sejam guardados para entregar a minha encomenda.",
+    ),
+    ("shop.order.privacy", "Privacidade"),
+    ("shop.order.place", "Fazer encomenda"),
+    ("shop.order.placed", "A sua encomenda foi feita."),
+    (
+        "shop.order.already",
+        "Este formulário já foi enviado. Para uma nova encomenda, comece outra vez pelo carrinho.",
+    ),
+    (
+        "shop.order.card_later",
+        "Nada é pago agora; o número do cartão aparece na página da encomenda depois de esta ser confirmada.",
+    ),
+    (
+        "shop.order.delivery_pay",
+        "Recebe os produtos e paga na altura.",
+    ),
+    (
+        "shop.order.not_payment",
+        "Fazer a encomenda não é um pagamento.",
+    ),
+    ("shop.order.sum_with", "Total com"),
+    (
+        "shop.order.optional",
+        "Código postal e observações (opcional)",
+    ),
+    ("shop.order.province_pick", "Escolha um distrito"),
+    (
+        "shop.order.next_card",
+        "Transfira o valor para o cartão abaixo e escreva mais abaixo os últimos quatro algarismos do seu cartão.",
+    ),
+    (
+        "shop.order.next_delivery",
+        "Não tem de fazer mais nada; a loja prepara a encomenda e paga na entrega.",
+    ),
+    (
+        "shop.order.stock_first",
+        "Primeiro confirmamos que os produtos estão disponíveis.",
+    ),
+    (
+        "shop.order.card_wait",
+        "Primeiro confirmamos que os produtos estão disponíveis. Não transfira dinheiro até lá; o número do cartão aparece nesta página depois da confirmação.",
+    ),
+    (
+        "shop.order.money_back",
+        "A encomenda foi cancelada; o seu dinheiro será devolvido.",
+    ),
+    (
+        "shop.order.money_returned",
+        "O seu dinheiro foi devolvido. Data:",
+    ),
+    (
+        "shop.order.lost",
+        "Se perder esta ligação, ligue para a loja e indique o número da encomenda.",
+    ),
+    (
+        "shop.order.here_card",
+        "O número do cartão e o estado da encomenda aparecem nesta ligação; guarde-a.",
+    ),
+    (
+        "shop.order.here",
+        "O estado da encomenda aparece nesta ligação; guarde-a.",
+    ),
+    (
+        "shop.order.cancelled_ask",
+        "Esta encomenda foi cancelada. Se tiver alguma dúvida, fale com a loja.",
+    ),
+    ("shop.order.contact", "Falar com a loja"),
+    ("shop.order.copy", "Copiar a ligação"),
+    ("shop.order.copied", "Copiado"),
+    ("shop.order.tracking", "Código de seguimento da encomenda"),
+    ("shop.order.number", "Encomenda"),
+    ("shop.order.state", "Estado"),
+    ("shop.order.state.new", "Recebida"),
+    ("shop.order.state.confirmed", "Confirmada"),
+    ("shop.order.state.packed", "Embalada"),
+    ("shop.order.state.sent", "Enviada"),
+    ("shop.order.state.delivered", "Entregue"),
+    ("shop.order.state.cancelled", "Cancelada"),
+    ("shop.order.pay_state", "Pagamento"),
+    ("shop.order.pay.unpaid", "Por pagar"),
+    ("shop.order.pay.claimed", "Em verificação"),
+    ("shop.order.pay.paid", "Pago"),
+    ("shop.order.pay.refunded", "Reembolsado"),
+    ("shop.order.to", "Telemóvel de quem recebe"),
+    ("shop.pay.how", "Pagamento por transferência"),
+    ("shop.pay.send", "Transfira este valor para este cartão:"),
+    ("shop.pay.holder", "Em nome de"),
+    (
+        "shop.pay.digits",
+        "Os últimos quatro algarismos do seu cartão ou o número da transferência",
+    ),
+    ("shop.pay.said", "Já paguei"),
+    (
+        "shop.pay.thanks",
+        "Recebemos a sua nota; o estado muda aqui depois de verificada.",
+    ),
+    (
+        "shop.pay.bad",
+        "Escreva apenas os últimos quatro algarismos do seu cartão, ou o número da transferência (no máximo 12 algarismos), e não o número completo do cartão.",
+    ),
 ];
 
 pub fn get(key: &str) -> Option<&'static str> {
@@ -405,6 +580,10 @@ mod tests {
         }
         for (source, prefix) in [
             (include_str!("../../modules/shop/src/pages.rs"), "shop."),
+            (
+                include_str!("../../modules/shop/src/order_pages.rs"),
+                "shop.",
+            ),
             (
                 include_str!("../../modules/appointments/src/block.rs"),
                 "appointments.",
