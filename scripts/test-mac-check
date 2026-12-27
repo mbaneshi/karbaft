@@ -1,0 +1,87 @@
+#!/usr/bin/env bash
+# scripts/mac-check's verdict, with planted cases and stand-in tools: PASS only
+# names the tree that was tested, and nothing skipped, failed, stopped or never
+# started reads as passed. No cargo, pnpm or Docker runs.
+set -uo pipefail
+here=$(CDPATH='' cd -- "$(dirname "$0")" >/dev/null && pwd)
+t=$(mktemp -d "${TMPDIR:-/tmp}/test-mac-check.XXXXXX") || exit 1
+export HOME=$t/home TMPDIR=$t/tmp GIT_CONFIG_GLOBAL=$t/gitconfig MIN_FREE_GB=1
+export CARGO_TARGET_DIR=$t/target MAC_TURN_DIR=$t/turn
+unset MAC_CHECK_CONTAINER MAC_CHECK_SWEEP BROWSER MAC_TURN
+mkdir -p "$HOME" "$TMPDIR" "$t/bin" "$t/target"
+printf '[user]\n\tname = t\n\temail = t@example.invalid\n[init]\n\tdefaultBranch = dev\n' >"$GIT_CONFIG_GLOBAL"
+
+# The stand-ins: cargo does what $PLANT says for the step that names $AT.
+cat >"$t/bin/cargo" <<'EOF'
+#!/bin/sh
+case "$*" in
+*"${AT:-nothing-matches}"*)
+	case "${PLANT:-}" in
+	fail) exit 1 ;;
+	edit) echo changed >>"$REPO/docs/note.md" ;;
+	commit) echo later >>"$REPO/docs/note.md" && git -C "$REPO" commit -qam later ;;
+	stop) kill -TERM "$CHECK_PID"; sleep 30 ;;
+	esac ;;
+esac
+exit 0
+EOF
+printf '#!/bin/sh\nexit 0\n' >"$t/bin/pnpm"
+printf '#!/bin/sh\nexit 1\n' >"$t/bin/pgrep"
+chmod +x "$t/bin/"*
+export PATH=$t/bin:$PATH
+
+export REPO=$t/repo
+git init -q --bare "$t/origin.git"
+git init -q "$REPO"
+mkdir -p "$REPO/scripts" "$REPO/.github/workflows" "$REPO/web/dashboard" "$REPO/docs"
+cp "$here/mac-check" "$here/mac-turn" "$REPO/scripts/" || exit 1
+printf '      - name: test (mcp)\n        run: >-\n          scripts/ci-test -p karb-server\n\n' >"$REPO/.github/workflows/ci.yml"
+printf '#!/bin/sh\nexec cargo test "$@"\n' >"$REPO/scripts/ci-test"
+chmod +x "$REPO/scripts/ci-test"
+echo note >"$REPO/docs/note.md"
+git -C "$REPO" add -A && git -C "$REPO" commit -qm base
+git -C "$REPO" remote add origin "$t/origin.git" && git -C "$REPO" push -q origin dev
+tree=$(git -C "$REPO" rev-parse 'HEAD^{tree}')
+
+bad=0
+# check <name> <0|fail> <text the output must hold> [VAR=value...]
+# Every case must show its text, so one that never ran cannot count.
+check() {
+	local name=$1 want=$2 text=$3 rc ok=1
+	shift 3
+	(cd "$REPO" && env "$@" bash -c 'CHECK_PID=$$ exec scripts/mac-check') >"$t/out" 2>&1
+	rc=$?
+	grep -qF -- "$text" "$t/out" || ok=0
+	if [ "$want" = 0 ]; then
+		[ "$rc" = 0 ] || ok=0
+	else
+		[ "$rc" != 0 ] || ok=0
+		! grep -q 'MAC CHECK PASS' "$t/out" || ok=0
+	fi
+	if [ "$ok" = 1 ]; then
+		echo "ok: $name"
+	else
+		echo "FAILED: $name (exit $rc): $(tail -1 "$t/out")"
+		bad=1
+	fi
+}
+clean() { git -C "$REPO" reset -q --soft origin/dev && git -C "$REPO" checkout -q origin/dev -- docs; }
+
+check "all parts pass" 0 "MAC CHECK PASS tree $tree"
+check "a failing part" fail "1 part(s) failed; tree $tree" PLANT=fail AT='--features cad -- -D'
+clean
+check "a failing first test group" fail "part(s) failed" PLANT=fail AT='[a-d]*'
+clean
+check "the browser suites skipped by hand" fail "MAC CHECK INCOMPLETE" BROWSER=0
+check "stopped half-way: later parts never start" fail "tests-unit: pass" PLANT=stop AT=--doc
+clean
+check "a tracked file edited during the run" fail "files differ" PLANT=edit AT=--doc
+clean
+check "a commit made during the run" fail "commit changed" PLANT=commit AT=--doc
+clean
+echo changed >>"$REPO/docs/note.md"
+check "a tracked file edited before the run" fail "files differ"
+clean
+check "clean again" 0 "MAC CHECK PASS tree $tree"
+[ "$bad" = 0 ] || { echo "see $t"; exit 1; }
+echo "test-mac-check: all ok"
