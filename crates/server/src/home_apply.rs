@@ -27,6 +27,10 @@
 //! cannot reach personal data or a withheld group. A module or a field this
 //! version does not know is refused too, never dropped. `definitions/`
 //! describes the shapes and is not applied.
+//!
+//! **What is left to do is said.** A home does not carry users, staff, their
+//! working hours, payment details or pictures. After the rows are written
+//! the report lists what a person must still enter before the site works.
 
 use crate::app::AppState;
 use crate::home;
@@ -42,11 +46,19 @@ use std::sync::{Arc, Mutex};
 
 /// The name these rows carry in the pack ledger: a row the owner deleted
 /// after an apply is not brought back by the next one.
-const LEDGER: &str = "home";
+const LEDGER: &str = home::HOME_LEDGER;
 
 /// Settings groups in the order they are applied: the language decides how
 /// every later text is saved.
-const GROUP_ORDER: &[&str] = &["languages", "theme", "site", "chrome", "layout"];
+const GROUP_ORDER: &[&str] = &[
+    "languages",
+    "theme",
+    "site",
+    "chrome",
+    "layout",
+    "header",
+    "phone",
+];
 
 /// True for a directory an export wrote, or started to: it is then read
 /// here, and an incomplete one is refused with the reason. A directory with
@@ -93,6 +105,22 @@ struct Manifest {
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
+struct Money {
+    code: String,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Seeded {
+    pack: String,
+    key: String,
+    #[serde(rename = "type")]
+    type_: String,
+    id: String,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
 struct ModuleSwitch {
     id: String,
     enabled: bool,
@@ -104,6 +132,9 @@ struct Home {
     settings: BTreeMap<String, Value>,
     records: Vec<Record>,
     translations: Vec<Translation>,
+    /// Absent in an export made before the currency was written.
+    currency: Option<String>,
+    ledger: Vec<Seeded>,
 }
 
 /// Gives the wanted id once, then ordinary ids (the event and the version of
@@ -199,6 +230,8 @@ fn read(state: &AppState, dir: &Path, edited: bool) -> anyhow::Result<(Home, Vec
         settings: BTreeMap::new(),
         records: vec![],
         translations: vec![],
+        currency: None,
+        ledger: vec![],
     };
     let known: BTreeSet<String> = module_ids(state).into_iter().collect();
     for m in &home.modules {
@@ -245,6 +278,16 @@ fn read(state: &AppState, dir: &Path, edited: bool) -> anyhow::Result<(Home, Vec
                 home.records.push(record);
             }
             ["translations", _, _, _] => home.translations.push(parse(&files, rel)?),
+            ["currency.json"] => home.currency = Some(parse::<Money>(&files, rel)?.code),
+            ["pack_ledger.json"] => {
+                home.ledger = parse(&files, rel)?;
+                for s in &home.ledger {
+                    ensure!(
+                        s.pack != LEDGER && !s.pack.is_empty() && !s.key.is_empty(),
+                        "{rel}: not an entry an export writes"
+                    );
+                }
+            }
             ["definitions", _] | ["modules.json"] | ["HEAD.json"] | ["MANIFEST.json"] => {}
             _ => bail!("{rel}: not a file an export writes"),
         }
@@ -313,6 +356,8 @@ pub struct Report {
     /// Files of an edited tree that differ from its manifest.
     pub differs: Vec<String>,
     pub changes: Vec<PackChange>,
+    /// What a person must still enter before the site can work.
+    pub to_enter: Vec<String>,
 }
 
 /// Applies the export in `dir` to the site, or with `dry_run` says what it
@@ -325,18 +370,34 @@ pub async fn apply(
     edited: bool,
 ) -> anyhow::Result<Report> {
     let (home, differs) = read(state, dir, edited)?;
+    if let Some(theirs) = &home.currency {
+        let ours = karb_core::settings::currency_in(&mut *state.pool.acquire().await?).await?;
+        ensure!(
+            theirs == ours.code(),
+            "nothing was written: this home's amounts are in {theirs} and this site is in {}; \
+             a site's currency never changes, so make the new site with `currency = \"{theirs}\"`",
+            ours.code()
+        );
+    }
     let rehearsed = rehearse(state, &home)
         .await
         .map_err(|e| anyhow!("nothing was written: {e:#}"))?;
-    let changes = match dry_run {
+    let (changes, to_enter) = match dry_run {
         true => rehearsed,
-        false => write(state, &home).await?,
+        false => {
+            let changes = write(state, &home).await?;
+            (changes, to_enter(state, &home).await?)
+        }
     };
-    Ok(Report { differs, changes })
+    Ok(Report {
+        differs,
+        changes,
+        to_enter,
+    })
 }
 
 /// The whole apply on a throwaway copy of the database.
-async fn rehearse(state: &AppState, home: &Home) -> anyhow::Result<Vec<PackChange>> {
+async fn rehearse(state: &AppState, home: &Home) -> anyhow::Result<(Vec<PackChange>, Vec<String>)> {
     // The copy holds everything the site holds, so it stays in the site's
     // own data folder, for its own user, and is removed when dropped.
     let mut place = tempfile::Builder::new();
@@ -360,7 +421,11 @@ async fn rehearse(state: &AppState, home: &Home) -> anyhow::Result<Vec<PackChang
         vec![Box::new(karb_core::site::SiteModule)];
     modules.extend(karb_modules::all());
     let trial = crate::app::build_state(config, modules, caps).await?;
-    let out = write(&trial, home).await;
+    let out = async {
+        let changes = write(&trial, home).await?;
+        anyhow::Ok((changes, to_enter(&trial, home).await?))
+    }
+    .await;
     trial.pool.close().await;
     trial.read_pool.close().await;
     out
@@ -553,11 +618,144 @@ async fn write_all(
         translate(state, ctx, t, &made, &mut out).await?;
     }
 
+    let mut seeds: BTreeMap<&str, bool> = BTreeMap::new();
+    for s in &home.ledger {
+        let known = pack::ledger_get(state, &s.pack, &s.key).await?.is_some();
+        if !known {
+            pack::ledger_put(state, &s.pack, &s.key, &s.type_, &s.id).await?;
+        }
+        *seeds.entry(&s.pack).or_default() |= !known;
+    }
+    for (name, added) in seeds {
+        out.push(line(added, "seeds of", name.to_owned()));
+    }
+
     for id in &off_again {
         set_module(state, ctx, id, false).await?;
         let was_on = before.iter().any(|(m, on)| m == id && *on);
         let slug = format!("{id} off (on only while its rows were made)");
         out.push(line(was_on, "module", slug));
+    }
+    Ok(out)
+}
+
+/// How many rows of `type_` the site has; 0 for a type this build lacks.
+async fn rows(state: &AppState, type_: &str) -> anyhow::Result<i64> {
+    let Some(def) = state.modules.entity(type_) else {
+        return Ok(0);
+    };
+    let sql = format!("SELECT COUNT(*) FROM {}", def.table);
+    Ok(sqlx::query_scalar(sqlx::AssertSqlSafe(sql))
+        .fetch_one(&state.pool)
+        .await?)
+}
+
+async fn count(state: &AppState, sql: &'static str) -> anyhow::Result<i64> {
+    Ok(sqlx::query_scalar(sql).fetch_one(&state.pool).await?)
+}
+
+/// The ids of the pictures named in `value`: every `/media/<id>` in any text,
+/// and the bare id of a field its schema marks as a stored picture.
+fn pictures(root: &Value, schema: &Value, value: &Value, out: &mut BTreeSet<String>) {
+    let schema = schema["$ref"]
+        .as_str()
+        .and_then(|r| r.strip_prefix('#'))
+        .and_then(|pointer| root.pointer(pointer))
+        .unwrap_or(schema);
+    match value {
+        Value::String(text) => {
+            if schema["x-widget"] == "image_file" && id_ok(text) {
+                out.insert(text.clone());
+            }
+            for after in text.split("/media/").skip(1) {
+                let id: String = after
+                    .chars()
+                    .take_while(|c| c.is_ascii_alphanumeric() || *c == '-' || *c == '_')
+                    .collect();
+                if id_ok(&id) {
+                    out.insert(id);
+                }
+            }
+        }
+        Value::Array(items) => {
+            for item in items {
+                pictures(root, &schema["items"], item, out);
+            }
+        }
+        Value::Object(fields) => {
+            for (name, field) in fields {
+                pictures(root, &schema["properties"][name], field, out);
+            }
+        }
+        _ => {}
+    }
+}
+
+/// What the home could not bring, of what this site needs to work.
+async fn to_enter(state: &AppState, home: &Home) -> anyhow::Result<Vec<String>> {
+    // Whether the module that has this record type is on. A module is never
+    // named here, only the types the answer is about.
+    let on = |type_: &str| {
+        state
+            .modules
+            .entity(type_)
+            .is_some_and(|d| state.modules.is_enabled(&d.module))
+    };
+    let mut out = vec![];
+    if count(state, "SELECT COUNT(*) FROM users").await? == 0 {
+        out.push("an owner account (`karb user create-owner`): a home holds no users".to_owned());
+    }
+    if on("service")
+        && rows(state, "service").await? > 0
+        && (rows(state, "provider").await? == 0
+            || rows(state, "provider_service").await? == 0
+            || rows(state, "availability_rule").await? == 0)
+    {
+        out.push(
+            "staff, the services each one does and their working hours: \
+             nothing can be booked until all three are entered"
+                .to_owned(),
+        );
+    }
+    if on("shop_product")
+        && rows(state, "shop_product").await? > 0
+        && rows(state, "shop_settings").await? == 0
+    {
+        out.push("the shop's payment details (card number and the name on it)".to_owned());
+    }
+    let alerts = "SELECT COUNT(*) FROM settings WHERE \"group\" = 'notify'";
+    if (on("lead") || on("service")) && count(state, alerts).await? == 0 {
+        out.push("where the owner is told of a new request (the alerts settings)".to_owned());
+    }
+
+    let mut named = BTreeSet::new();
+    for record in &home.records {
+        if let Some(def) = state.modules.entity(&record.type_) {
+            pictures(&def.schema, &def.schema, &record.data, &mut named);
+        }
+    }
+    let groups = state.registry.schemas();
+    for (group, value) in &home.settings {
+        let schema = groups["groups"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .find(|g| g["group"] == group.as_str())
+            .map_or(&Value::Null, |g| &g["schema"]);
+        pictures(schema, schema, value, &mut named);
+    }
+    for id in named {
+        let there: i64 = sqlx::query_scalar(
+            "SELECT COUNT(*) FROM storage_object WHERE id = ? AND state = 'ready'",
+        )
+        .bind(&id)
+        .fetch_one(&state.pool)
+        .await?;
+        if there == 0 {
+            out.push(format!(
+                "the picture {id}: the site names it and does not have it (restore it from a backup)"
+            ));
+        }
     }
     Ok(out)
 }

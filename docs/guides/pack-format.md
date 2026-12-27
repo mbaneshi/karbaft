@@ -310,8 +310,18 @@ karb pack apply --config other.toml --pack ./site --dry-run
 The rule is the same: it adds what is missing and never overwrites, and what
 the owner deleted after an apply is not brought back. Rows keep their ids, so
 an export of an empty site after the apply writes the same files (`HEAD.json`
-aside).
+aside). A pack page or post is the exception: it is added by its address, so a
+deleted one comes back when that pack is applied again.
 
+The home names pictures (by the ids its records hold) and does not carry
+their bytes: the backup carries them, and a rebuild lists every named picture
+the site does not have.
+
+- **What is left to enter is printed** (`to enter:` lines): an owner account,
+  staff with their services and working hours (nothing can be booked without
+  them), payment details, where alerts go, and missing pictures.
+- **Currency.** The home says which money its amounts are in; a site with
+  another one refuses it.
 - **All or nothing.** The apply is first rehearsed on a temporary copy of the
   database in the site's data folder. If anything is refused there, nothing is
   written. A dry run prints what the rehearsal did.

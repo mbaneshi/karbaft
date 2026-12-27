@@ -1425,6 +1425,9 @@ async fn pack_apply(
         for change in &report.changes {
             println!("{change}");
         }
+        for line in &report.to_enter {
+            println!("to enter: {line}");
+        }
         if dry_run {
             eprintln!("dry run: nothing written");
         }
