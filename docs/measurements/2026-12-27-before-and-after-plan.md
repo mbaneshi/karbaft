@@ -59,6 +59,14 @@ Same table, same size of type as the gains: total lines with checks and baseline
 
 Known at the time of writing, not a result of this plan: compile-time switches by module name in `crates/server/src` went from 27 to 37 lines on the way to bundle 4; kernel lines went from 44,629 to 42,990 (context only, not a success by itself).
 
+## 6. The delegation of 27 December (FD-70)
+
+- **Interventions of the founder,** counted per day, 00:00 to 24:00 Tehran, from the sessions' own messages and the founder's: a session that stopped to wait for the founder; something typed or run by the founder in a window other than session 5's. Known for 27 December before the delegation: at least 7 stops (five sessions in the evening, `export` and `contract-file` at night), not a full count.
+- **Throughput:** hours from the last change of a piece to a green full check of the exact tree in `dev` that holds it (a version that could be released), middle value; and pieces per day that got there. Before: bundles 1 to 3 of 27 December and #1383.
+- **Quality:** red runs on `dev`, repairs of something merged in the same week, assignments stopped or thrown away.
+- **Pass:** fewer interventions per day, more pieces or fewer hours, and no line under quality worse. Otherwise "not shown".
+
 ## Changes to this plan
 
 - 27 December, 23:33, before any result: seven holes named by session 7 closed (when a word may be used, three runs, acceptance tests, agents that cannot read the answer, the list for group R, what the way back loses, counting by script).
+- 27 December, 23:40, before any result: section 6 added, because the founder asked to see whether the delegation helped.
