@@ -33,8 +33,9 @@ async function loadWords(): Promise<boolean> {
 		try {
 			await loadTwins(twinChain());
 			return true;
-		} catch {
-			/* try once more, then say so */
+		} catch (e) {
+			// Try once more, then say so; the reason goes to the console for whoever looks.
+			console.error('language files did not load', e);
 		}
 	}
 	return false;

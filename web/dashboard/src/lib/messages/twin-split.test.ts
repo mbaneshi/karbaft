@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { readFromRegistry, rewriteTwinImports, twinLeaks, twinOf } from '../../../scripts/vite-locale-twins.mjs';
+import { englishNeeded, readFromRegistry, rewriteTwinImports, twinLeaks, twinOf } from '../../../scripts/vite-locale-twins.mjs';
 
 const SRC = '/w/src';
 
@@ -58,5 +58,23 @@ describe('a twin import becomes a read from the registry', () => {
 		expect(out ?? '').toContain(`const { a: a } = __twin("en", "k");`);
 		expect(out ?? '').toContain(`import { b } from './y';`);
 		expect((out ?? '').startsWith(`import { __twin } from 'virtual:karb-twins';`)).toBe(true);
+	});
+});
+
+describe('English goes to another language only where that language is incomplete', () => {
+	const own = new Set(['lib/messages/pt/guides.ts', 'lib/messages/pt/charges.ts']);
+	const incomplete = new Set(['lib/messages/charges']);
+
+	it('is not shipped where the language is complete', () => {
+		expect(englishNeeded('lib/messages/en/guides.ts', 'pt', own, incomplete)).toBe(false);
+	});
+
+	it('is shipped where the language has no file, or an incomplete one', () => {
+		expect(englishNeeded('lib/messages/en/fleet.ts', 'pt', own, incomplete)).toBe(true);
+		expect(englishNeeded('lib/messages/en/charges.ts', 'pt', own, incomplete)).toBe(true);
+	});
+
+	it('is shipped everywhere for a language whose coverage is not known', () => {
+		expect(englishNeeded('lib/messages/en/guides.ts', 'es', new Set(['lib/messages/es/guides.ts']), null)).toBe(true);
 	});
 });

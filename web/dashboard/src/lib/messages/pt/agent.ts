@@ -1,5 +1,5 @@
 import type { DocumentNote } from '$lib/types';
-import { rial } from '../format';
+import { rial } from './format';
 
 export const AGENT = {
 	nav: 'Assistente',

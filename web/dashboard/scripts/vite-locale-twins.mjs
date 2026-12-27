@@ -47,6 +47,28 @@ export function twinFiles(srcDir) {
 	return out;
 }
 
+/** The coverage files that say which of a language's message files lack some words (kept true by a test). */
+const BASELINES = { pt: 'src/lib/messages/portuguese-baseline.json' };
+
+/** The names (`lib/messages/charges`) of the files whose twin in `lang` is not complete. */
+export function incompleteNames(root, lang) {
+	const f = BASELINES[lang];
+	if (!f) return null; // no coverage known: every file counts as incomplete
+	const counts = JSON.parse(fs.readFileSync(path.join(root, f), 'utf8'));
+	return new Set(Object.entries(counts).filter(([, n]) => n > 0).map(([k]) => k.replace(/\.ts$/, '')));
+}
+
+/**
+ * Which English files go into the chunk of `lang`: those the language has no twin of, or has an
+ * incomplete one. Where it is complete, English is never read, so it is not shipped.
+ */
+export function englishNeeded(enKey, lang, files, incomplete) {
+	const own = enKey.replace(`/en/`, `/${lang}/`);
+	if (!files.has(own)) return true;
+	if (!incomplete) return true;
+	return incomplete.has(enKey.replace('/en/', '/').replace(/\.[a-z]+$/, ''));
+}
+
 /** The statement that replaces one import declaration, or null for a side-effect import. */
 export function readFromRegistry(spec, lang, key) {
 	const call = `__twin(${JSON.stringify(lang)}, ${JSON.stringify(key)})`;
@@ -66,20 +88,85 @@ export function readFromRegistry(spec, lang, key) {
 	return out.join(' ');
 }
 
-/** Rewrites the twin imports of one compiled module; `keyOf(source)` says which sources are twins. */
-export function rewriteTwinImports(code, ast, keyOf) {
+/** The edits that turn the twin imports of one compiled module into registry reads. */
+export function importEdits(ast, keyOf) {
 	const edits = [];
 	for (const n of ast.body) {
 		if (n.type !== 'ImportDeclaration') continue;
 		const t = keyOf(n.source.value);
 		if (!t) continue;
-		const text = readFromRegistry(n.specifiers, t.lang, t.key);
-		edits.push([n.start, n.end, text ?? '']);
+		edits.push([n.start, n.end, readFromRegistry(n.specifiers, t.lang, t.key) ?? '']);
 	}
-	if (!edits.length) return null;
+	return edits;
+}
+
+export function applyEdits(code, edits) {
 	let out = code;
-	for (const [s, e, t] of edits.sort((a, b) => b[0] - a[0])) out = out.slice(0, s) + t + out.slice(e);
-	return `import { __twin } from '${VIRT}';\n${out}`;
+	for (const [s, e, t] of [...edits].sort((a, b) => b[0] - a[0])) out = out.slice(0, s) + t + out.slice(e);
+	return out;
+}
+
+/** Rewrites the twin imports of one compiled module; `keyOf(source)` says which sources are twins. */
+export function rewriteTwinImports(code, ast, keyOf) {
+	const edits = importEdits(ast, keyOf);
+	return edits.length ? `import { __twin } from '${VIRT}';\n${applyEdits(code, edits)}` : null;
+}
+
+const GLOBALS = new Set(['undefined', 'Math', 'Intl', 'Number', 'String', 'Array', 'Object', 'JSON', 'Date', 'NaN', 'Infinity']);
+
+/**
+ * True when an expression reads nothing of its module: every name it uses is declared inside
+ * it (a parameter, a local) or is a plain global. Such a Persian argument of bilingual() can
+ * move to the Persian chunk; one that uses a helper or a constant of its module stays in the code.
+ */
+export function isSelfContained(node) {
+	const declared = new Set();
+	const refs = new Set();
+	let impure = false;
+	const walk = (n, parent, key) => {
+		if (!n || typeof n.type !== 'string') return;
+		if (n.type === 'ThisExpression' || n.type === 'Super') impure = true;
+		if (n.type === 'Identifier') {
+			const prop = parent?.type === 'MemberExpression' && key === 'property' && !parent.computed;
+			const okey = parent?.type === 'Property' && key === 'key' && !parent.computed;
+			if (!prop && !okey) refs.add(n.name);
+		}
+		if (n.type === 'VariableDeclarator' && n.id.type === 'Identifier') declared.add(n.id.name);
+		if (/Function/.test(n.type)) {
+			for (const p of n.params) {
+				if (p.type === 'Identifier') declared.add(p.name);
+				else impure = true; // a destructured parameter: leave it where it is
+			}
+			if (n.id?.name) declared.add(n.id.name);
+		}
+		for (const k in n) {
+			const v = n[k];
+			if (Array.isArray(v)) v.forEach((x) => walk(x, n, k));
+			else if (v && typeof v === 'object') walk(v, n, k);
+		}
+	};
+	walk(node, null, null);
+	return !impure && [...refs].every((r) => declared.has(r) || GLOBALS.has(r));
+}
+
+/** The bilingual() calls of a compiled module whose Persian argument can leave the code. */
+export function persianCalls(ast) {
+	const out = [];
+	const walk = (n) => {
+		if (!n || typeof n.type !== 'string') return;
+		if (n.type === 'CallExpression' && n.callee.type === 'Identifier' && n.callee.name === 'bilingual' && n.arguments.length >= 2) {
+			const a = n.arguments[0];
+			if (isSelfContained(a)) out.push(a);
+			return; // a call inside a Persian argument stays with it
+		}
+		for (const k in n) {
+			const v = n[k];
+			if (Array.isArray(v)) v.forEach(walk);
+			else if (v && typeof v === 'object') walk(v);
+		}
+	};
+	walk(ast);
+	return out;
 }
 
 /**
@@ -108,6 +195,20 @@ export function localeTwins(root) {
 	const srcDir = path.resolve(root, 'src');
 	const langs = () => Object.keys(twinFiles(srcDir)).sort();
 	let build = false;
+	/** Persian words taken out of each source file: file -> [[key, code]]. */
+	const persian = new Map();
+	const candidates = () => {
+		const out = [];
+		const walk = (d) => {
+			for (const e of fs.readdirSync(d, { withFileTypes: true })) {
+				const p = path.join(d, e.name);
+				if (e.isDirectory()) walk(p);
+				else if (/\.(ts|js)$/.test(e.name) && !/\.test\./.test(e.name) && !twinOf(p, srcDir) && fs.readFileSync(p, 'utf8').includes('bilingual(')) out.push(p);
+			}
+		};
+		walk(srcDir);
+		return out;
+	};
 	return {
 		name: 'karb-locale-twins',
 		enforce: 'post',
@@ -118,22 +219,35 @@ export function localeTwins(root) {
 			if (id === VIRT || id.startsWith(`${VIRT}/`)) return `\0${id}`;
 			return null;
 		},
-		load(id) {
+		async load(id) {
 			if (id === `\0${VIRT}`) {
 				// In dev and in tests the twins stay ordinary imports: nothing to load.
-				if (!build) return 'export const __twin = () => ({}); export const twinChain = () => []; export async function loadTwins() {}';
+				if (!build) return 'export const __twin = () => ({}); export const __fa = (k, v) => v; export const twinChain = () => []; export async function loadTwins() {}';
 				const l = langs();
 				return `
 import { LOCALE } from '$lib/i18n';
 import { createRegistry } from '$lib/twinRegistry';
-const reg = createRegistry(LOCALE, { ${l.map((x) => `${x}: () => import('${VIRT}/${x}')`).join(', ')} });
+const reg = createRegistry(LOCALE, { ${['fa', ...l].map((x) => `${x}: () => import('${VIRT}/${x}')`).join(', ')} });
 export const __twin = reg.twin;
+export const __fa = reg.fa;
 export const twinChain = () => reg.chainOf(LOCALE);
 export const loadTwins = reg.load;`;
 			}
+			if (id === `\0${VIRT}/fa`) {
+				// Every source file is compiled first, so the table is complete.
+				for (const f of candidates()) await this.load({ id: f });
+				const rows = [...persian.values()].flat().map(([k, code]) => `${JSON.stringify(k)}: (${code})`);
+				return `export default { ${rows.join(',\n')} };`;
+			}
 			if (id.startsWith(`\0${VIRT}/`)) {
 				const lang = id.slice(`\0${VIRT}/`.length);
-				const files = twinFiles(srcDir)[lang] ?? [];
+				const all = twinFiles(srcDir);
+				let files = all[lang] ?? [];
+				if (lang !== 'en') {
+					const own = new Set(files.map((f) => twinOf(f, srcDir).key));
+					const incomplete = incompleteNames(root, lang);
+					files = [...files, ...(all.en ?? []).filter((f) => englishNeeded(twinOf(f, srcDir).key, lang, own, incomplete))];
+				}
 				const lines = files.map((f, i) => `import * as m${i} from ${JSON.stringify(f)};`);
 				const entries = files.map((f, i) => `${JSON.stringify(twinOf(f, srcDir).key)}: m${i}`);
 				return `${lines.join('\n')}\nexport default { ${entries.join(', ')} };`;
@@ -144,7 +258,8 @@ export const loadTwins = reg.load;`;
 			if (!build || this.environment?.config?.consumer !== 'client') return null;
 			if (!id.startsWith(srcDir) || /\.test\./.test(id) || id.includes('?')) return null;
 			if (twinOf(id, srcDir) || !/\.(ts|js|svelte)$/.test(id.split('?')[0])) return null;
-			if (!/['"][^'"]*\/(?:en|pt|[a-z]{2})\/[^'"]*['"]/.test(code)) return null;
+			const mayImport = /['"][^'"]*\/(?:en|pt|[a-z]{2})\/[^'"]*['"]/.test(code);
+			if (!mayImport && !code.includes('bilingual(')) return null;
 			let ast;
 			try {
 				ast = this.parse(code);
@@ -158,9 +273,18 @@ export const loadTwins = reg.load;`;
 				const t = r && !r.external ? twinOf(r.id, srcDir) : null;
 				if (t) found.set(n.source.value, t);
 			}
-			if (!found.size) return null;
-			const out = rewriteTwinImports(code, ast, (s) => found.get(s) ?? null);
-			return out ? { code: out, map: null } : null;
+			const edits = importEdits(ast, (s) => found.get(s) ?? null);
+			// The Persian argument of bilingual() goes to the Persian chunk when it reads nothing of its module.
+			const rel = path.relative(srcDir, id).split(path.sep).join('/');
+			const rows = [];
+			persianCalls(ast).forEach((a, i) => {
+				const key = `${rel}#${i}`;
+				rows.push([key, code.slice(a.start, a.end)]);
+				edits.push([a.start, a.end, `__fa(${JSON.stringify(key)})`]);
+			});
+			persian.set(id, rows);
+			if (!edits.length) return null;
+			return { code: `import { __twin, __fa } from '${VIRT}';\n${applyEdits(code, edits)}`, map: null };
 		},
 		generateBundle(_, bundle) {
 			if (this.environment?.config?.consumer !== 'client') return;
