@@ -1,0 +1,80 @@
+//! Every command name (with its permission and autonomy) and every record
+//! type this build carries, kept in `tests/names.txt` and compared here.
+//!
+//! These names reach stored data (event-log rows, roles, pack seeds, pending
+//! proposals and changesets, page content) and the API, so one that vanishes
+//! or changes meaning breaks a site that is already running. A new name is a
+//! new line, added by hand; a line that is gone, or whose permission or
+//! autonomy changed, fails here. Nothing is renamed by this file: it records
+//! the names as they are.
+//!
+//! The list is made with the default features plus `mcp`, `charges`,
+//! `content` and `channels` (the CI leg of `api_contract`), and without
+//! `cad`. A module behind another feature would add lines, so run it with
+//! exactly that set. To see the whole list as the build has it,
+//! run with `KARB_PRINT_NAMES=1`.
+#![cfg(all(
+    feature = "mcp",
+    feature = "shop",
+    feature = "appointments",
+    feature = "leads",
+    feature = "channels",
+    feature = "charges",
+    feature = "content"
+))]
+
+use karb_core::config::Config;
+use karb_server::app::build_app;
+use serde_json::Value;
+use std::collections::BTreeSet;
+
+fn text(v: &Value) -> &str {
+    v.as_str().unwrap_or_default()
+}
+
+#[tokio::test]
+async fn the_names_of_this_build_are_the_listed_ones() {
+    let dir = tempfile::tempdir().unwrap();
+    let (_, state) = build_app(Config::minimal(dir.path())).await.unwrap();
+    let mut now = BTreeSet::new();
+    for c in state.commands.list().as_array().unwrap() {
+        now.insert(format!(
+            "command {} {} {}",
+            text(&c["name"]),
+            text(&c["permission"]),
+            text(&c["autonomy"])
+        ));
+    }
+    for m in state.modules.list().as_array().unwrap() {
+        for e in m["entities"].as_array().into_iter().flatten() {
+            now.insert(format!("entity {} {}", text(&m["id"]), text(&e["type"])));
+        }
+    }
+    if std::env::var_os("KARB_PRINT_NAMES").is_some() {
+        for line in &now {
+            println!("{line}");
+        }
+    }
+    let path = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/names.txt");
+    let kept: BTreeSet<String> = std::fs::read_to_string(path)
+        .unwrap()
+        .lines()
+        .filter(|l| !l.trim().is_empty() && !l.starts_with('#'))
+        .map(str::to_owned)
+        .collect();
+    let gone: Vec<_> = kept.difference(&now).collect();
+    let new: Vec<_> = now.difference(&kept).collect();
+    assert!(
+        gone.is_empty() && new.is_empty(),
+        "\nlisted but gone or changed (a stored name must keep resolving):\n{}\n\
+         new, not listed (add the line to crates/server/tests/names.txt):\n{}\n",
+        gone.iter()
+            .map(|l| format!("  - {l}"))
+            .collect::<Vec<_>>()
+            .join("\n"),
+        new.iter()
+            .map(|l| format!("  + {l}"))
+            .collect::<Vec<_>>()
+            .join("\n"),
+    );
+}
