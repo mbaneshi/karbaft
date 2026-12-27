@@ -77,7 +77,7 @@ site(G, ["leads"], "en",
     S(b("facts", {"items": [{"term": "Rooms", "value": "5"}, {"term": "Arrival", "value": q["H"]}, {"term": "Where", "value": q["C"]}, {"term": "We speak", "value": "English, Persian"}]}, variant="cells"), spacing="tight"),
     S(H("Three kinds of room", size="2xl"), rm("room-yard", "The courtyard room", "Opens straight onto the yard. Thick walls keep it cool all afternoon.", "€38", "image-start"), rm("room-sky", "The twin under the wind tower", "Two beds and the breeze the tower was built to catch.", "€44", "image-end"), rm("room-roof", "The roof family room", "Three beds and a door to the roof, for the stars.", "€62", "image-start"), id="rooms", spacing="loose"),
     S(b("testimonials", {"title": "From the guest book", "items": [{"quote": "We planned one night and stayed four.", "name": "A sample guest"}, {"quote": "The roof at midnight is the whole trip.", "name": "Another sample guest"}]}), id="house", band="brand", spacing="loose"),
-    S(H("Getting here", size="2xl"), P("Station, short taxi, then follow the lanterns to the blue door. The line draws your way as you scroll.", "lead"), b("drawing", {"name": "route", "label": "The way from the station to the house", "start": "view", "pace": "calm"}), P(q["A"]), P("{{phone?}}", "muted"), BTN("Call " + q["M"], "tel:{{mobile_tel|+989000000000}}", "quiet"), id="way", width="narrow", spacing="loose"),
+    S(H("Getting here", size="2xl"), P("Station, short taxi, then follow the lanterns to the blue door. The line draws your way as you scroll.", "lead"), b("drawing", {"name": "route", "label": "The way from the station to the house", "start": "view", "pace": "calm"}), P(q["A"]), BTN("Call " + q["M"], "tel:{{mobile_tel|+989000000000}}", "quiet"), id="way", width="narrow", spacing="loose"),
     S(H("Ask for dates"), P("Tell us the nights and how many you are.", "muted"), b("form", {"target": "lead", "submit_label": "Send"}), id="ask", band="muted", width="narrow", spacing="loose")],
   {"name": q["N"], "tagline": q["T"], "primary_color": "#24344D"})
 
@@ -123,7 +123,7 @@ site(A, ["leads"], "ar",
     S(big("١", "ترجمة محلّفة", "الشهادات والعقود وأوراق السفر، مع ختم المترجم."), big("٢", "ترجمة علمية", "الأبحاث والرسائل، ويراجعها مختصّ في المجال."), big("٣", "ترجمة فورية", "للاجتماعات والمعارض، باليوم أو بنصف اليوم."), id="work", spacing="loose"),
     S(H("«نعيد إليك النص كما لو أنه كُتب بلغتك أولاً.»", 2, size="display"), band="inverse", spacing="loose"),
     S(b("services", {"title": "الأسعار", "items": [{"name": "صفحة محلّفة", "price": "من ٣٥٠ ألف تومان"}, {"name": "صفحة علمية", "price": "من ٢٨٠ ألف تومان"}, {"name": "يوم ترجمة فورية", "price": "من ٨ ملايين تومان"}], "note": "الأسعار تجريبية."}, variant="list"), spacing="loose"),
-    S(GRID({"base": "1", "tablet": "2"}, STACK(H("راسلونا", size="2xl"), P(q["H"], "lead"), P(q["A"]), P("{{phone?}}", "muted"), BTN(q["M"], "tel:{{mobile_tel|09000000000}}", "quiet")), b("form", {"target": "lead", "submit_label": "أرسل الطلب"})), id="send", band="brand", spacing="loose")],
+    S(GRID({"base": "1", "tablet": "2"}, STACK(H("راسلونا", size="2xl"), P(q["H"], "lead"), P(q["A"]), BTN(q["M"], "tel:{{mobile_tel|09000000000}}", "quiet")), b("form", {"target": "lead", "submit_label": "أرسل الطلب"})), id="send", band="brand", spacing="loose")],
   {"name": q["N"], "tagline": q["T"], "primary_color": "#111111"})
 
 # ---------------- plant shop: the products are the first screen --------------
