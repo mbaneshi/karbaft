@@ -1,6 +1,6 @@
 # Now
 
-**Updated: 2026-12-27 04:00 Tehran** by session 5, the supervisor. State of the hour: `.claude/skills/takeover/supervisor brief`.
+**Updated: 2026-12-27 04:31 Tehran** by session 5, the supervisor. State of the hour: `.claude/skills/takeover/supervisor brief`.
 The role and its limits: `docs/operations/SUPERVISOR_MANDATE.md`. Until #1390 is merged, this file and the script are only on the
 branch `docs/supervisor-mandate`, and FD-64 to FD-69 only on `docs/founder-decisions-dec-26` (#1391).
 
@@ -70,10 +70,13 @@ between open sessions of the founder's account.
 | Backup of unsaved work | 5 | private repository `mbaneshi/karbaft-recovery`: 127 branches as `mac/NAME`; its first page says how to bring one back | restored once from GitHub into an empty folder: every branch the same commit, every object there. Branches made later are not in it until the copy runs again | drafts and notes follow, only the engineering part, encrypted with a key the founder keeps; the copy runs again after each day of work |
 
 **Order into `dev`:** #1384 (with `06e2c09a5`), directly followed by #1390, #1389, #1391, #1394 and #1395, which are documents, so that
-one run of `dev` covers them all (#1390 before #1384 would change the file trees that #1384 is checked against) · #1392 (booking) with the preview repair
-`efdb9f1a1` · one carrier with shop/CRM `c17d6fcc0`, stop switch `1feae9656` and layout `705d371d5`, joined, pushed and opened by session 1,
-one full run instead of about two · session 4's CI change. `dev` green in between. All of it joins without a conflict on `c15bbdac4` (tree
-`05b58fda1`); session 5 is running every test on that tree.
+one run of `dev` covers them all (#1390 before #1384 would change the file trees that #1384 is checked against) · one carrier, joined, pushed and opened by session 1: #1392 (booking, with
+`08fa93c31` and the preview repair `efdb9f1a1`), shop/CRM `0387056a7`, stop switch `1feae9656`, layout `e2b7ab31a`. One full run instead of
+three · session 4's CI change. `dev` green in between. All of it joins without a conflict on `c15bbdac4` (tree
+`5b31de3cb`); session 5 is running every test on that tree. Session 7 has reviewed all parts; its findings are repaired or on the list for later.
+
+**Trap in the shared build folder:** cargo gives our crates the same hash in every worktree, so a build can take stale parts from another one. If
+something is missing that exists in your source, touch the crates' `lib.rs` and `main.rs` and build again.
 
 ## Waiting for the founder
 
