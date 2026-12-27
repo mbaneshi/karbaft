@@ -166,9 +166,8 @@ pub fn placed(parent: Option<(&str, &Style)>, child: &Style) -> Placed {
         Some(("stack", _)) => direction[screen] == Some(Direction::Row),
         _ => false,
     };
-    let stay = per(child.stay);
-    for i in 0..3 {
-        out.stay[i] = match stay[i] {
+    for (i, stay) in per(child.stay).into_iter().enumerate() {
+        out.stay[i] = match stay {
             Some(Stay::On) if stretches(i) => Some(STAY_START),
             Some(Stay::On) => Some(STAY),
             _ => None,
