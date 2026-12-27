@@ -19,3 +19,4 @@ Known weakness: the briefs and tests were written by a session that wrote part o
 - The starting point of T3 also holds the pack's lines in `packs_v2.txt`, written by the test itself on each side. Without them the tree would start red for a reason that is not the task.
 - On this machine both sides build without debug data (`[profile.dev] debug = 0`).
 - Both untouched trees were checked in full first: 4,571 tests pass before and 4,757 after; red were only the looks table, the form's list of packs and that reference file, all because of the new pack.
+- After A1 on the after side and before A1 on the before side: `count.py` counted files named in `wc` as opened, although `wc` shows no content. Repaired; A1 went from 397 places to 227, T3 stayed as it was.

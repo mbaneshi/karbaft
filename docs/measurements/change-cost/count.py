@@ -19,7 +19,7 @@ git('add', '-A', '-N')
 changed = set(git('-c', 'core.quotepath=off', 'diff', '--no-renames', '--name-only', start).split('\n')) - {''}
 lines = [l.split('\t') for l in git('diff', '--no-renames', '--numstat', start).splitlines()]
 known = set(git('-c', 'core.quotepath=off', 'ls-tree', '-r', '--name-only', start).split('\n')) | changed
-SHOW = re.compile(r'\b(cat|sed|head|tail|less|more|grep|egrep|rg|awk|diff|jq|wc|nl|perl|python3?|cp|mv)\b')
+SHOW = re.compile(r'\b(cat|sed|head|tail|less|more|grep|egrep|rg|awk|diff|jq|nl|perl|python3?|cp|mv)\b')
 FIND = re.compile(r'^\s*(\w+=\S*\s+)*(e?grep|rg)\b')
 SKIP = re.compile(r'^\s*(cargo|pnpm|npx|node|git\s+(status|add|stash|checkout)|ls|find|\S*green\.sh|\S*ci-test)\b')
 opened, dirs, when, tools, green, outside = set(), {tree}, [], {}, None, set()
