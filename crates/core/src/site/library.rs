@@ -265,13 +265,17 @@ async fn pinned(conn: &mut SqliteConnection, t: &str, version: u32) -> anyhow::R
 }
 
 async fn read_all(conn: &mut SqliteConnection) -> anyhow::Result<Vec<PieceDef>> {
-    let rows: Vec<String> = sqlx::query_scalar("SELECT data FROM site_composition ORDER BY id")
-        .fetch_all(&mut *conn)
-        .await?;
-    let read = |d: &String| match serde_json::from_str::<PieceDef>(d) {
+    let rows: Vec<(String, String)> =
+        sqlx::query_as("SELECT id, data FROM site_composition ORDER BY id")
+            .fetch_all(&mut *conn)
+            .await?;
+    let read = |(id, d): &(String, String)| match serde_json::from_str::<PieceDef>(d) {
         Ok(p) => Some(p),
         Err(e) => {
-            tracing::warn!(error = %e, "stored piece does not read; skipped");
+            // The row and where it failed: serde's own message can quote the
+            // piece's text, which does not belong in a log.
+            let (kind, line, column) = (e.classify(), e.line(), e.column());
+            tracing::warn!(row = %id, ?kind, line, column, "stored piece does not read; skipped");
             None
         }
     };
