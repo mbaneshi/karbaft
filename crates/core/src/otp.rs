@@ -4,7 +4,6 @@
 
 use chrono::{DateTime, Utc};
 use rand::RngExt;
-use sha2::{Digest, Sha256};
 
 /// Digits in a code.
 pub const CODE_DIGITS: u32 = 6;
@@ -39,16 +38,9 @@ impl From<sqlx::Error> for CodeError {
     }
 }
 
-pub(crate) fn sha_hex(s: &str) -> String {
-    Sha256::digest(s.as_bytes())
-        .iter()
-        .map(|b| format!("{b:02x}"))
-        .collect()
-}
-
 /// The stored hash of `code` sent to `phone`, in its table's `domain`.
 pub(crate) fn code_hash(domain: &str, phone: &str, code: &str) -> String {
-    sha_hex(&format!("{domain}\n{phone}\n{code}"))
+    crate::hash::sha256_hex(format!("{domain}\n{phone}\n{code}").as_bytes())
 }
 
 /// Equal-length comparison without an early exit.

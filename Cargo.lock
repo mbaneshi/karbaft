@@ -1864,14 +1864,12 @@ dependencies = [
  "base64 0.23.1",
  "chrono",
  "chrono-tz",
- "futures-util",
  "hmac",
  "icu_calendar",
  "image",
  "jsonschema",
  "karb-core",
  "karb-module-blocks",
- "libsqlite3-sys",
  "rand",
  "schemars",
  "serde",
@@ -1885,6 +1883,23 @@ dependencies = [
  "tracing",
  "url",
  "uuid",
+]
+
+[[package]]
+name = "karb-daftar"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "base64 0.23.1",
+ "futures-util",
+ "karb-core",
+ "libsqlite3-sys",
+ "serde",
+ "serde_json",
+ "sha2 0.11.3",
+ "sqlx",
+ "thiserror",
+ "tokio",
 ]
 
 [[package]]
@@ -2407,6 +2422,7 @@ dependencies = [
  "karb-agent",
  "karb-contract",
  "karb-core",
+ "karb-daftar",
  "karb-docs",
  "karb-engine",
  "karb-fleet-proto",

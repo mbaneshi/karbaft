@@ -11,6 +11,9 @@ use karb_server::{
 };
 use std::path::{Path, PathBuf};
 
+#[path = "common/thin_packs.rs"]
+mod thin_packs;
+
 /// A pack as the content tests apply it: a demonstration pack is taken
 /// without its demo data here (`pack_demo.rs` holds the rule).
 fn from_path(dir: &Path) -> anyhow::Result<pack::Pack> {
@@ -401,7 +404,8 @@ async fn every_direction_of_every_pack_applies() {
     let mut shipped = std::collections::BTreeMap::new();
     for dir in pack_dirs() {
         let name = dir.file_name().unwrap().to_string_lossy().into_owned();
-        let p = from_path(&dir).unwrap_or_else(|e| panic!("{name}: {e:#}"));
+        let thin = thin_packs::thin(&dir);
+        let p = from_path(thin.path()).unwrap_or_else(|e| panic!("{name}: {e:#}"));
         let choices = pack::directions(&p);
         assert_eq!(choices[0].id, pack::DEFAULT_DIRECTION, "{name}");
         shipped.insert(name.clone(), choices.len() - 1);

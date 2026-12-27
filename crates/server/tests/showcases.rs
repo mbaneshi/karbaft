@@ -12,6 +12,9 @@ use karb_server::{
 };
 use std::path::{Path, PathBuf};
 
+#[path = "common/thin_packs.rs"]
+mod thin_packs;
+
 fn showcase_dirs() -> Vec<PathBuf> {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../showcases");
     let mut dirs: Vec<PathBuf> = std::fs::read_dir(&root)
@@ -75,7 +78,12 @@ async fn every_showcase_applies_and_renders() {
             .await
             .unwrap();
             let rows = demo.as_ref().filter(|_| with_demo);
-            if let Err(e) = pack_demo::apply(&state, &p, &PackVars::default(), rows, false).await {
+            // The run before the demo one takes tiny pictures; the demo run,
+            // or the only run, takes the real ones.
+            let thin = (demo.is_some() && !with_demo).then(|| thin_packs::thin(&dir));
+            let small = thin.as_ref().map(|t| pack::from_path(t.path()).unwrap());
+            let p = small.as_ref().unwrap_or(&p);
+            if let Err(e) = pack_demo::apply(&state, p, &PackVars::default(), rows, false).await {
                 refused.push(format!("{what}: {e:#}"));
                 continue;
             }
