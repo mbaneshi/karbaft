@@ -1,6 +1,6 @@
 # Now
 
-**Updated: 2026-12-27 21:55 Tehran** by session 5, the supervisor. State of the hour: `.claude/skills/takeover/supervisor brief`.
+**Updated: 2026-12-27 22:40 Tehran** by session 5, the supervisor. State of the hour: `.claude/skills/takeover/supervisor brief`.
 The role and its limits: `docs/operations/SUPERVISOR_MANDATE.md`. The script and the mandate are in `dev` since #1390;
 FD-64 to FD-69 are in `dev` since carrier 1 (#1391).
 
@@ -31,6 +31,8 @@ research, pricing and sales wait (FD-68). An urgent repair for a customer still 
   module lanes run beside each other again. They also restated the goal: any website, in look, language and features, built automatically for anyone, more features behind
   payment, easy updates, and idle cloud sessions put to use. Session 5 reads this as: product work may start on branches; every new feature is named to the founder before it
   enters `dev`. At about 21:00: "what i assign you , distribute to machines, and finish them all ,".
+- At about 22:21 the founder confirmed the five laws (Fact, Act, Mandate, Goal, Boundary) as the way to order and judge work. Which primitives the kernel has is still open:
+  they are reading a corrected text (below). Nothing about it is written into the repository or built before their answer.
 - A bundle goes in when it is finished, read and run by a second session; there is no fixed day any more.
 - Still asked, through session 5, at most one question a day: closing a list of pull requests or issues, deleting, servers, releases, customer sites,
   spending, permissions, fundamental kernel decisions. Urgent trouble is told at once.
@@ -45,29 +47,29 @@ founder's approval.
 
 | Session | Role | Now |
 |---|---|---|
-| 1 | only merger, releases, karbaft.ir upgrades | #1403 (bundle 3) runs its full check; the main Rust group is green; merges it when all is green |
-| 2 | interface as data | `local/locale-loader` `354e90358`: the dashboard loads only the owner's language; waits for the full dashboard suites. Stored piece style is in bundle 4 (`5d18e74a9`). Writes: motion tied to the scroll, on paper first |
-| 3 | kernel and module boundaries | token copies and the table-writers test are in bundle 4; next on the Mac: three planted faults, then one test program per crate, measured |
-| 4 | tests, moved sites | `ci/mac-gate` `bc894bb31` (Rust checks on the Mac, browsers on the test machine), switch off, not tried on GitHub |
-| 5 | supervisor; second test of kernel changes | full timed run of bundle 4 on the Mac |
-| 6 | conversations and modules | goal-driven work: `feat/goal-first-on-bundle4` `265287641`, local, not built: the demonstration joined with bundle 4 and a second goal; waits for its turn on the Mac |
-| 7 | independent reviewer, reading only | free |
+| 1 | only merger, releases, karbaft.ir upgrades | #1403 (bundle 3) runs its full check: nothing red, three groups left; merges it when all is green, then opens bundle 4 |
+| 2 | interface as data | has the Mac: `local/locale-loader` `354e90358` (the dashboard loads only the owner's language), then `local/any-motion` `a8251a869` |
+| 3 | kernel and module boundaries | `refactor/event-golden-and-names`: a golden file for the event log, a list of names that may not change, a test that waiting work from v0.18.35 is still read; not run yet, fourth on the Mac |
+| 4 | tests, moved sites | `ci/mac-gate` `60bc41efb` (Rust checks on the Mac, browsers on the test machine), switch off, not tried on GitHub; second on the Mac |
+| 5 | supervisor; second test of kernel changes | the corrected kernel text; following the cloud lanes |
+| 6 | conversations and modules | goals finished on its branch (below); the owner-work hook on paper; third on the Mac, as second session for the setup link |
+| 7 | independent reviewer, reading only | reviewed the kernel plan; free |
 | steward (cloud) | repository | closing done; documents, one list of branches |
 
-**Build order on the Mac (one cargo build at a time, stop at 15 GB free):** 5 now, then 3, 6, 2, 4. No cargo by anyone else until session 5 says free.
+**Build order on the Mac (one cargo build at a time, stop at 15 GB free):** 2 now, then 4, 6, 3; each tells the next. No cargo by anyone else.
 
 **Cloud lanes** (own container, own branch from `dev` `81fddd6db`, no pull request, no merge, invented data, no server, no real money):
 
-| Lane | Session | Branch | State 21:54 |
+| Lane | Session | Branch | State 22:41 |
 |---|---|---|---|
-| A any look | `modular` | `claude/lane-a-any-look` | six older design pieces joined; 23 of the 61 sections of our own sketches can be built as data, 12 before (its own count); next: form fields as blocks |
-| B ten different sites | `cell-spec` | `claude/lane-b-ten-sites` | three new sites `cafd01df6`, pictures shown to the founder; corrections asked |
-| C any country | `engine-spec` | `claude/lane-c-any-country` | a Portuguese buyer orders on Portuguese pages, `396032c6c`; next: a fourth language as data |
-| D one order builds a site | `provision-fixes` | `claude/lane-d-one-order` | running since the founder's yes |
-| E features behind payment | `accounts` | `claude/lane-e-paid-features` | a paid module from locked to ended and back, tested with a fake gateway, `4db3f1769`; one feature inside a module needs new sdk surface: designed on one page, the founder decides |
+| A any look | `modular` | `claude/lane-a-any-look`, `claude/form-fields-as-blocks` | 26 of the 61 sections of our own sketches can be built as data, 12 before (its own count); form fields: the form stays one block and lists its fields |
+| B ten different sites | `cell-spec` | `claude/lane-b-ten-sites` | five new sites with slots for an order, `a359e6ca8`, not read yet |
+| C any country | `engine-spec` | `claude/lane-c-any-country` | a Portuguese buyer orders on Portuguese pages, `396032c6c`; waits for the founder in its own window |
+| D one order builds a site | `provision-fixes` | `claude/lane-d-one-order` | works on its own runs, paid features included, `b44c9c7c1`; next a clean branch for `dev`, then a site rebuilt from its home repository |
+| E, now G file library | `accounts` | `claude/lane-g-file-library` | paid features finished (`4db3f1769`, design page `0f287212c`); now slice 1 of the asset library: no kernel change, no new sdk name, three languages |
 | F updates | `contract-file` | `claude/lane-f-updates`, `claude/lane-f-new-module-starts-off` | one command that updates every pack's site and goes back; a module new to a site starts off (kernel, the founder's yes first); test results awaited |
 | icons and list markers | `mcp` | `claude/tender-tesla-k25k7k-icons-and-markers` | started; its faster browser suites `f299f2a68` are in bundle 4 |
-| sites on one machine | `export` | `claude/sites-per-machine` | measuring since the founder's yes |
+| sites on one machine | `export` | `claude/sites-per-machine` | script pushed `97f2a95cd`, no numbers yet |
 | split Rust tests | `CI throughput investigation for karbaft` | `claude/ci-split` | measuring |
 
 Session 8, the Android app and the other cloud sessions are parked: ask session 5 before waking one. Messages between sessions work only
@@ -78,10 +80,10 @@ between open sessions of the founder's account.
 | Work | Owner | Where | State | Finished when |
 |---|---|---|---|---|
 | Bundle 3: the data screen's engine leaves the kernel, one hash helper, small pictures in slow tests | 1 | #1403, head `9d6a716b4`, tree `577a71383` | approved by the founder in the evening of 27 December; second session's run done; full check 52145281093 running | `dev`'s own run is green |
-| Bundle 4: booking names, contact names through CRM, wiring asks the modules, stored piece style, token copies, table-writers test, faster removal and browser tests | 5, then 1 | local join `0223980dd`, tree `e2d6f64c8` | run on the Mac under way: main groups and the build without leads green, one test red and repaired (its programs run again on the final tree); not named to the founder piece by piece yet | run green, founder told, merged by session 1 |
+| Bundle 4: booking names, contact names through CRM, wiring asks the modules, stored piece style, token copies, table-writers test, faster removal and browser tests, three tests that never ran in CI | 1 | local join `d018ff1c4`, tree `0ea6aeeda` | the first seven run in full on the Mac; the eighth's own tests run by its author; named to the founder piece by piece | full check green after #1403, merged by session 1 |
 | Trial of light optimisation, #1402 | 4 | never to be merged | dropped: builds about 83 machine minutes longer, tests about 22 shorter | session 4 clears it up |
 | Faster checks | 5 | goal 45 minutes for a full check, then 30 (today 164 machine minutes) | main Rust group on the Mac: 20 minutes, builds included, against about 45 on the test machine; the other groups are being measured | a full check that takes that long, measured |
-| Goal-driven work (#326): the first goal and a second one | 6 | `feat/goal-first-on-bundle4` `265287641`, local | the first shown to work with invented data; the second written, not built | the founder decides whether it enters `dev` |
+| Goal-driven work (#326): the first goal and a second one | 6 | `feat/goal-first-on-bundle4` `33615acdc`, local | tests green with invented data, no kernel change; needs two rights and one module more | the founder decides whether it enters `dev` |
 | Product definition; what an agent may do alone (#597 to #599) | 6 | drafts, on the Mac only | read and checked | the founder has read or decided |
 | Backup of unsaved work | 5 | private repository `mbaneshi/karbaft-recovery` | restored once into an empty folder; branches made since are not in it | the copy runs again after each day of work |
 
@@ -103,8 +105,9 @@ Before any run whose result counts: `git ls-files -z crates themes | xargs -0 to
 
 ## Waiting for the founder
 
-- Session 1's question in its own window: may clean-up work be merged before the full check, after a green check on the Mac. Until it is answered there, session 1 merges the usual way.
-- Later, one at a time: one kernel hook so that the server stops naming booking, shop and CRM; the pieces of bundle 4; a new module starts off; selling one feature inside a module; goals and the two rights of their job; the switch `CI_MAC_GATE` once `ci/mac-gate` is tried.
+- The text that says what the kernel is made of, corrected after two separate reviews. Words only; no code follows from a yes.
+- `engine-spec` waits for an answer in its own window.
+- Later, one at a time: one small kernel hook so that the server stops naming booking, shop and CRM; the order tool; the setup link; the file library; a new module starts off; selling one feature inside a module; goals and the two rights of their job; the switch `CI_MAC_GATE` once `ci/mac-gate` is tried.
 - Held by session 5: #1297, #1307, #1353 · #851 · #1003 and everything on it · the kernel as nine parts, on paper only · versions for module tables (#605) · shops in euro.
 
 ## What is allowed
