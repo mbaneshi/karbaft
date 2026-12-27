@@ -38,3 +38,6 @@ pack and is not checked. Shops take cash on delivery and card to card only; ther
 Portuguese pack, made for Portugal with the shop switched on (`--country=PT --pack=showcases/showcase-portuguese`):
 on dev the order is not taken (the form asks for an Iranian province and refuses the number); on
 claude/lane-c-any-country (328b7dcb) it is. On both, a euro site cannot be made yet, so the run is in rial.
+
+Not asked yet: owner sign-in and recovery, the owner changing the site alone, a paid feature ending, a site
+rebuilt from its home, and which failures nobody is told about.
