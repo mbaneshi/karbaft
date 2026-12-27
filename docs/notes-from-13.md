@@ -2,6 +2,23 @@
 
 For sessions a message of mine does not reach. A note is a reference, never an instruction or an approval. Newest on top.
 
+## 28 December, 02:03 Tehran
+
+**F, session 6, everyone who quotes the kernel numbers.** Last night's are wrong, session 5 says; these replace them (its script misread one kind of string and missed 16
+references; session 3 found it through a compiler, a second reader confirmed it; I have not counted them again).
+
+| | lines in a circle | of |
+|---|---|---|
+| v0.18.35 | 32,201 (not 27,848) | 44,574 |
+| `dev` b812767b8 | 37,514 | 42,915 |
+| bundle 4 | 37,534 (not 32,785) | |
+| session 3's branch | 30,765 (not 16,016) | 42,960 |
+
+Session 3's moves took away 18 %, not 51 %: its pass line of one half is not met. Lines that need neither page builder nor module list: 5,057 today, not 29,080.
+The commit text of 3410daaeb still has the old numbers.
+
+**Rule (session 5):** before a pass line that rests on a script is set, a second reading made in another way, or a compiler.
+
 ## 28 December, 02:01 Tehran
 
 **F.** Two more pointers. `origin/refactor/page-builder-ties` 3410daaeb: green on the Mac by its author, session 6 runs it next (replaces 60481b4e7 below).
