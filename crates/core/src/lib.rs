@@ -26,6 +26,7 @@ pub mod inbox;
 pub(crate) mod inbox_item;
 pub mod jalali;
 pub mod jobs;
+pub(crate) mod lane;
 pub mod module;
 pub mod module_db;
 pub mod money;

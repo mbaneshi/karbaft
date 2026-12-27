@@ -15,11 +15,11 @@ pub enum SiteLane {
 }
 
 /// A site's lane as its configuration says it (`lane = ...`), in the words the intake uses.
-impl From<crate::config::Lane> for SiteLane {
-    fn from(lane: crate::config::Lane) -> SiteLane {
+impl From<crate::lane::Lane> for SiteLane {
+    fn from(lane: crate::lane::Lane) -> SiteLane {
         match lane {
-            crate::config::Lane::Iran => SiteLane::Iran,
-            crate::config::Lane::Foreign => SiteLane::Foreign,
+            crate::lane::Lane::Iran => SiteLane::Iran,
+            crate::lane::Lane::Foreign => SiteLane::Foreign,
         }
     }
 }
