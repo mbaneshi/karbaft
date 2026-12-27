@@ -686,6 +686,77 @@ async fn compact_form_markup() {
     assert!(!form.contains("href=\"/privacy\""), "{form}");
 }
 
+/// A page whose form lists its own fields, in `variant`.
+fn listed_page(variant: Option<&str>, fields: Value, id: &str) -> Value {
+    json!({"slug": id, "title": "درخواست", "published": true,
+    "doc": {"sections": [{"blocks": [
+        {"id": "ask", "type": "form", "variant": variant,
+         "props": {"target": "lead", "fields": fields}}
+    ]}]}})
+}
+
+#[tokio::test]
+async fn a_form_lists_its_fields_and_always_asks_for_consent() {
+    let t = setup(false).await;
+    let bar = json!([{"field": "phone", "width": "share"}, {"field": "name", "width": "share"},
+                     {"field": "submit", "width": "share"}]);
+    let (status, body) = save_page(&t, listed_page(Some("compact"), bar, "bar")).await;
+    assert!(status.is_success(), "{body}");
+    let page = get_page(&t, "/bar").await;
+    let form = &page[page.find("<form").unwrap()..page.find("</form>").unwrap()];
+    let at = |needle: &str| {
+        assert_eq!(form.matches(needle).count(), 1, "{needle} in {form}");
+        form.find(needle).unwrap()
+    };
+    let order = [
+        at("name=\"website\""),
+        at("name=\"phone\""),
+        at("name=\"name\""),
+        at("type=\"submit\""),
+        at("name=\"consent\""),
+    ];
+    assert!(order.is_sorted(), "{order:?} in {form}");
+    assert!(!form.contains("name=\"message\""), "{form}");
+    assert!(page.contains("form.lead.lead-fields{"), "its own rules");
+    assert!(!get_page(&t, "/start").await.contains("lead-fields"));
+
+    // The server asks what it always asked, whatever the page lists.
+    let send = |fields: Vec<(&'static str, &'static str)>| {
+        let t = &t;
+        async move { submit_from(t, "/f/bar/ask", &fields, "203.0.113.9").await }
+    };
+    let (status, _, body) = send(vec![("name", "مریم"), ("phone", "09123456789")]).await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(body.contains(CONSENT_ERROR), "{body}");
+    let (status, _, body) = send(vec![("name", ""), ("phone", "12"), ("consent", "1")]).await;
+    assert_eq!(status, StatusCode::OK);
+    // The first wrong field in the page's own order takes the focus.
+    assert_eq!(body.matches(" autofocus").count(), 1, "{body}");
+    let phone = &body[body.find("name=\"phone\"").unwrap()..];
+    assert!(phone[..phone.find('>').unwrap()].contains("autofocus"));
+    assert!(leads(&t).await.is_empty());
+    let good = [("name", "مریم"), ("phone", "09123456789"), ("consent", "1")];
+    let mut trap = good.to_vec();
+    trap.push(("website", "x"));
+    assert_eq!(send(trap).await.0, StatusCode::SEE_OTHER);
+    assert!(leads(&t).await.is_empty(), "the trap files nothing");
+    let mut more = good.to_vec();
+    more.push(("status", "won"));
+    assert_eq!(send(more).await.0, StatusCode::SEE_OTHER);
+    let stored = leads(&t).await;
+    assert_eq!(stored.len(), 1);
+    assert_eq!(stored[0]["consent"], true);
+    assert_ne!(stored[0]["status"], "won");
+}
+
+async fn get_page(t: &T, path: &str) -> String {
+    let get = Request::get(path).body(Body::empty()).unwrap();
+    let res = t.app.clone().oneshot(get).await.unwrap();
+    assert_eq!(res.status(), StatusCode::OK, "{path}");
+    let body = res.into_body().collect().await.unwrap().to_bytes();
+    String::from_utf8(body.to_vec()).unwrap()
+}
+
 /// A page whose form asks its own questions, as the surveyor's does.
 fn survey_page(questions: Value, id: &str) -> Value {
     json!({"slug": id, "title": "بازدید", "published": true,
@@ -695,7 +766,10 @@ fn survey_page(questions: Value, id: &str) -> Value {
 }
 
 async fn survey(t: &T, questions: Value, id: &str) -> (StatusCode, Value) {
-    let page = survey_page(questions, id);
+    save_page(t, survey_page(questions, id)).await
+}
+
+async fn save_page(t: &T, page: Value) -> (StatusCode, Value) {
     let res = t
         .app
         .clone()

@@ -1,0 +1,97 @@
+import AxeBuilder from '@axe-core/playwright';
+import { expect, test, type APIRequestContext, type Locator } from '@playwright/test';
+import brands from './brands.json' with { type: 'json' };
+
+/**
+ * A form that lists its own fields (#670). Page `form-fields` holds the bar
+ * (name, phone and button in one row) and the stack, each at full width and
+ * in half a grid. Under two brands × 360/1280 px: the bar is one row where it
+ * fits and a column at 360, the consent line stands under it, no sideways
+ * scroll, axe clean, and a refused submit moves the focus to its field.
+ */
+const SITES = brands as unknown as Record<string, { port: number }>;
+const origin = (id: string) => `http://127.0.0.1:${SITES[id].port}`;
+const share = (field: string) => ({ field, width: 'share' });
+const form = (id: string, fields: unknown[]) => ({ id, type: 'form', variant: 'compact', props: { target: 'lead', submit_label: 'درخواست', fields } });
+const BAR = [share('name'), share('phone'), share('submit')];
+const STACK = [{ field: 'name' }, { field: 'phone' }];
+const half = (id: string, child: unknown) => ({
+	id,
+	type: 'grid',
+	props: {},
+	style: { columns: { base: '1', desktop: '2' } },
+	children: [{ id: `${id}-h`, type: 'heading', props: { text: 'درخواست', level: 2 } }, child]
+});
+const sections = [
+	{ blocks: [{ id: 'title', type: 'heading', props: { text: 'خانه‌های فرم', level: 1 } }] },
+	{ blocks: [form('bar', BAR)] },
+	{ blocks: [form('stack', STACK)] },
+	{ blocks: [half('g-bar', form('bar-half', BAR))] },
+	{ blocks: [half('g-stack', form('stack-half', STACK))] }
+];
+
+async function ensurePage(request: APIRequestContext, site: string) {
+	const login = await request.post(`${site}/v1/auth/login`, { data: { username: 'admin', password: 'e2e-password-123' } });
+	expect(login.status()).toBe(204);
+	if ((await request.get(`${site}/form-fields`)).status() === 200) return;
+	const res = await request.post(`${site}/v1/entities/page`, {
+		data: { data: { slug: 'form-fields', title: 'خانه‌های فرم', published: true, doc: { sections } } }
+	});
+	expect(res.ok(), await res.text()).toBe(true);
+}
+
+const boxes = async (f: Locator) => {
+	const of = async (s: string) => (await f.locator(s).boundingBox())!;
+	return { name: await of('[name=name]'), phone: await of('[name=phone]'), button: await of('button'), tick: await of('[name=consent]') };
+};
+const bottom = (b: { y: number; height: number }) => b.y + b.height;
+
+test.describe.configure({ mode: 'serial' });
+
+test.beforeAll(async ({ playwright }) => {
+	for (const id of ['karbaft', 'law']) {
+		const request = await playwright.request.newContext();
+		await ensurePage(request, origin(id));
+		await request.dispose();
+	}
+});
+
+for (const brand of ['karbaft', 'law'])
+	for (const width of [360, 1280])
+		test(`form fields on ${brand}, ${width} px`, async ({ page }) => {
+			await page.setViewportSize({ width, height: 900 });
+			await page.goto(`${origin(brand)}/form-fields`);
+			const at = (id: string) => boxes(page.locator(`[id="${id}"] form`));
+
+			const bar = await at('bar');
+			if (width === 1280) {
+				expect(Math.abs(bar.name.y - bar.phone.y), 'one row').toBeLessThan(1);
+				expect(bar.phone.x + bar.phone.width, 'the phone follows the name').toBeLessThan(bar.name.x);
+				expect(bar.button.x + bar.button.width, 'the button follows the phone').toBeLessThan(bar.phone.x);
+				expect(Math.abs(bottom(bar.button) - bottom(bar.name)), 'the button ends with the inputs').toBeLessThan(2);
+			} else {
+				expect(bar.phone.y, 'a column on a phone').toBeGreaterThan(bottom(bar.name));
+				expect(bar.button.y).toBeGreaterThan(bottom(bar.phone));
+				expect(bar.button.y - bottom(bar.phone), 'no hole above the button').toBeLessThan(40);
+			}
+			for (const b of [bar, await at('bar-half')]) expect(b.tick.y, 'consent under the bar').toBeGreaterThan(bottom(b.button));
+			for (const b of [await at('stack'), await at('stack-half')]) {
+				expect(b.phone.y).toBeGreaterThan(bottom(b.name));
+				expect(b.tick.y).toBeGreaterThan(bottom(b.phone));
+				expect(b.button.y).toBeGreaterThan(bottom(b.tick));
+				expect(Math.abs(b.name.width - b.phone.width)).toBeLessThan(1);
+			}
+			expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), 'no sideways scroll').toBeLessThanOrEqual(0);
+			expect((await new AxeBuilder({ page }).analyze()).violations.map((v) => v.id)).toEqual([]);
+
+			// Refused by the server, not stopped by the browser: nothing is filed.
+			if (brand !== 'karbaft' || width !== 1280) return;
+			const f = page.locator('[id="bar"] form');
+			await f.evaluate((el: HTMLFormElement) => (el.noValidate = true));
+			await f.locator('[name=name]').fill('مریم');
+			await f.locator('[name=phone]').fill('12');
+			await f.locator('[name=consent]').check();
+			await f.locator('button').click();
+			await expect(page.locator('[id="bar"] [name=phone]')).toBeFocused();
+			await expect(page.locator('[id="bar"] [name=name]')).toHaveValue('مریم');
+		});

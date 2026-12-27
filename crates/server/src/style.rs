@@ -661,6 +661,15 @@ fn primitive(type_: &str) -> &'static [&'static str] {
         // drawn as a background image, which these rules must not reset.
         // A page's primitive rules are written sorted, not in this order: each
         // rule that overrides another is the more specific one.
+        // By the form's own width, not the screen's: a bar in a narrow column
+        // folds to rows. A button in a row ends where the inputs end.
+        "form_fields" => &[
+            "form.lead.lead-fields{display:flex;flex-wrap:wrap;align-items:flex-start}",
+            "form.lead.lead-fields>*{flex:1 1 100%}",
+            "form.lead.lead-fields>.share{flex:1 1 11rem}",
+            "form.lead.lead-fields>.share:has(>button){flex:0 0 auto;align-self:flex-end}",
+            "form.lead.lead-fields>button{flex:0 0 auto}",
+        ],
         "badge" => &[
             ".l-badge{display:flex;align-items:center;justify-content:center;box-sizing:border-box;inline-size:fit-content;block-size:fit-content;min-block-size:2em;padding-block:0;padding-inline:var(--space-gap-stack);border:2px solid transparent;border-radius:var(--radius-pill);background-color:var(--color-surface-inverse);background-origin:border-box;color:var(--color-text-on-inverse);font-weight:700;text-decoration:none}",
             ".l-badge[data-band]{background-color:var(--color-surface-page);color:var(--color-text-default)}",

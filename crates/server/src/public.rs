@@ -878,6 +878,9 @@ fn render_node<'a>(
             "drawing" => uses.push(StyleUse::Primitive { type_: "drawing" }),
             "steps" => uses.push(StyleUse::Primitive { type_: "steps" }),
             "badge" => uses.push(StyleUse::Primitive { type_: "badge" }),
+            "form" if lists_fields(b) => uses.push(StyleUse::Primitive {
+                type_: "form_fields",
+            }),
             _ => {}
         }
         html
@@ -888,7 +891,7 @@ fn render_node<'a>(
         return None;
     }
     if nested {
-        if b.type_ == "form" && b.variant.as_deref() == Some("compact") {
+        if b.type_ == "form" && b.variant.as_deref() == Some("compact") && !lists_fields(b) {
             uses.push(StyleUse::CompactFormInColumn);
         }
         let st = b.style.unwrap_or_default();
@@ -902,6 +905,12 @@ fn render_node<'a>(
         uses.extend(crate::style::glow_on_shadow(&b.id, &st, true));
     }
     Some(html)
+}
+
+/// Whether a form draws its own list of fields, as its template decides.
+fn lists_fields(b: &Block) -> bool {
+    b.variant.as_deref() == Some("compact")
+        && b.props["fields"].as_array().is_some_and(|l| !l.is_empty())
 }
 
 /// The data attributes of a block's layout keys: a container's own, and a
