@@ -1,6 +1,6 @@
 # Now
 
-**Updated: 2026-12-28 03:14 Tehran** by session 5, the supervisor. State of the hour: `.claude/skills/takeover/supervisor brief`.
+**Updated: 2026-12-28 03:16 Tehran** by session 5, the supervisor. State of the hour: `.claude/skills/takeover/supervisor brief`.
 The role and its limits: `docs/operations/SUPERVISOR_MANDATE.md`. The script and the mandate are in `dev` since #1390;
 FD-64 to FD-69 are in `dev` since carrier 1 (#1391).
 
@@ -15,8 +15,9 @@ evolvable platform is." Row FD-73 on `docs/fd-73-debt-first`.
 - **Who may go ahead:** A, safe improvements and B, reversible experiments: go. C, a new way to register, a new SDK name, a stored shape, a contract between modules: `F` reads it before it can
   enter `dev`. D, two implementations of one thing: one stays, nothing of value is lost. Held as C today: hook C (`owner_work`), `claude/lane-c-any-country`, a lasting split of the kernel, a file field, conditional approval.
 - **Counted by session 3's reader, production code only, v0.18.35 / `dev`:** raw `sqlx::query` in modules 346 / 389 · names in the SDK 85 / 93 · modules built on `crm` 2 / 3 · lines outside the kernel naming a
-  language 72 / 78 · ways to register 16 / 16 · server lines naming a module or its tables 90 / 76. Guards that let each only fall: `crates/core/tests/debt_guard.rs` on `refactor/page-builder-ties`. Session 7 counts
-  independently. Only 5 % of the commits since 10 December stay inside one module.
+  language 72 / 78 · ways to register 16 / 16 · server lines naming a module or its tables 90 / 76. Guards that let each only fall: `crates/core/tests/debt_guard.rs` on `refactor/page-builder-ties`. Session 7
+  counted alone and agrees; with module ids as text the server's ties are 178 / 168, 159 in the next bundle. Its sentence: "The ties are now easier to see and slightly fewer, but we have not shown that the next
+  change is cheaper." Only 5 % of the commits since 10 December stay inside one module.
 - **The full check:** 147 to 153 minutes of work on the merge machine, 42 on one cloud container. Aim: towards 15, same coverage. Stops named in assignments are for the week's quota (reset Wednesday 30 December, 18:30), not for 3 January.
 - **How before and after are judged:** `docs/measurements/2026-12-27-before-and-after-plan.md` on `measure/before-after` (`88839ee66`), fixed before any result; measured when the work it measures is in `dev`.
 - **Foundation work goes on, feature work is parked:** pushed, its state in the last commit, nothing deleted, no more building.
