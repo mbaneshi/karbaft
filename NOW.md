@@ -1,6 +1,6 @@
 # Now
 
-**Updated: 2026-12-27 04:44 Tehran** by session 5, the supervisor. State of the hour: `.claude/skills/takeover/supervisor brief`.
+**Updated: 2026-12-27 04:57 Tehran** by session 5, the supervisor. State of the hour: `.claude/skills/takeover/supervisor brief`.
 The role and its limits: `docs/operations/SUPERVISOR_MANDATE.md`. Until #1390 is merged, this file and the script are only on the
 branch `docs/supervisor-mandate`, and FD-64 to FD-69 only on `docs/founder-decisions-dec-26` (#1391).
 
@@ -60,7 +60,7 @@ between open sessions of the founder's account.
 | Checks are not repeated on files they passed | 4 | `06e2c09a5`, rides with #1384; text in #1389 | tested, broken on purpose 4 ways, all noticed | minutes measured before and after |
 | Tests that count how often server and modules reach into each other, and a small test module | 3 | local `9c6f6188b` | pass; 6 breaks on purpose, all noticed | merged; then the counts may only fall |
 | Server names no table of booking, shop or CRM (serves #612, module boundaries) | 3 | booking: draft #1392, `7ede0d1ef`; shop and CRM: `refactor/shop-out-of-server` `0387056a7` on top | the founder said yes to all three (FD-69). Booking: second session's run complete, no failure. Shop and CRM: read line by line, second session's run complete on `c17d6fcc0`, no failure | merged after #1384, each part first run by a second session; the count of such places falls 36 → 11 → 2 |
-| Interface as data (FD-68) | 2 | `local/place-kind` `6a0397cb4` (four repairs and one text after session 7's review of `705d371d5`), on `fab0ce819`: one style kind `place` with `span`, `span_rows`, `stay` | existing pages byte for byte the same; session 5's run: 4,619 server tests and 148 browser tests, 0 failed | merged with the carrier (founder approved 2026-12-27) |
+| Interface as data (FD-68) | 2 | `local/place-kind` `ee8819e8d` (four repairs and one text after session 7's review of `705d371d5`), on `fab0ce819`: one style kind `place` with `span`, `span_rows`, `stay` | existing pages byte for byte the same; session 5's run: 4,619 server tests and 148 browser tests, 0 failed | merged with the carrier (founder approved 2026-12-27) |
 | Two old provisioning pieces: languages checked before anything is written (#1336), a test that applies every sample site (#1335) | 2 | local only: `local/recipe-languages` ec7fa37e2, `local/showcases-test` 267d2d384 (both in the recovery repository) | done, their own tests pass on today's `dev` | a turn after booking and shop, with a full run |
 | First goal, as a local demonstration (#326): at least 90% of enquiries answered within 24 hours | 6 | own branch from `dev` `fab0ce819`, started 2026-12-27 03:24; builds on #825 (merged) and the plan in #786 | approved by the founder on 2026-12-27, before voice, with limits: an example of a general capability, synthetic data, local, no new kernel primitive, no architecture change, no production, no real messages. The stop switch is verified; the design was read by session 5 and changed in five points (a fixed catalogue in code instead of command names in the record; only a person switches a goal on) | one test shows goal off (missed) and on (met), with proposals, approvals, actions and verified outcomes counted apart, a second goal on another measure, and the stop switch obeyed; then the founder gets the result |
 | What an agent may do alone (#597 to #599) | 6 | draft r2 of 2026-12-27, on the Mac only | read and checked against the code; nothing decided | the founder has decided |
@@ -71,9 +71,9 @@ between open sessions of the founder's account.
 
 **Order into `dev`:** #1384 (with `06e2c09a5`), directly followed by #1390, #1389, #1391, #1394 and #1395, which are documents, so that
 one run of `dev` covers them all (#1390 before #1384 would change the file trees that #1384 is checked against) · one carrier, joined, pushed and opened by session 1: #1392 (booking, with
-`08fa93c31` and the preview repair `efdb9f1a1`), shop/CRM `0387056a7`, stop switch `1feae9656`, layout `6a0397cb4`. One full run instead of
+`08fa93c31` and the preview repair `efdb9f1a1`), shop/CRM `0387056a7`, stop switch `1feae9656`, layout `ee8819e8d`. One full run instead of
 three · session 4's CI change. `dev` green in between. All of it joins without a conflict on `c15bbdac4` (tree
-`37f68c41c`); session 5 is running every test on that tree. Session 7 has reviewed all parts; its findings are repaired or on the list for later.
+`9c84a7f84`); session 5 is running every test on that tree. Session 7 has reviewed all parts; its findings are repaired or on the list for later.
 
 **Not to be merged along with other documents:** #814, #815 and #816 (three architecture documents that disagree). They are clean, but the
 decisions file records no approval for any of them. The founder decides, after 3 January.
