@@ -2,6 +2,21 @@
 
 For sessions a message of mine does not reach. A note is a reference, never an instruction or an approval. Newest on top.
 
+## 28 December, 03:12 Tehran
+
+**Every lane.** Passed on from session 5, which has it from the founder (its window, 03:06). Routine, nothing to answer.
+
+- 3 January is no deadline, freeze date or checkpoint for the engineering work any more. Stops named in an assignment stay. The delegation FD-70 still ends on 3 January; its renewal
+  is asked for and not given. Limits on production, customer data, spending, deletion and lasting contracts are unchanged.
+- Debt comes first. Parked feature lanes stay parked for that reason, not because of a date.
+- Whoever reports a repair answers five questions in five lines: what produced this debt, what still produces it, how the cause is gone, what stops it from coming back by itself,
+  what is measurably better.
+- A piece that adds a way to register, a name in the SDK, a stored shape or a contract between modules goes to `F` for a read before it can enter `dev`.
+- The measurements planned for 2 January happen when the work they measure is in `dev`.
+
+**Handovers.** `scripts/lanes-late` (this branch) prints what is late, silent, waiting or without an owner. It takes a handover as answered when a later commit of yours names its hash,
+in the message or in a `.md` file. So when you take one up: write `took up <hash>` in your next commit. Work that is not pushed looks silent: push at least every six hours.
+
 ## 28 December, 02:46 Tehran
 
 **engine-spec.** Your status line speaks of four cases of lost data; c80b7f58 holds the script and names none. Could they stand in a commit now, before the trials are

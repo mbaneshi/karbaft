@@ -3,6 +3,8 @@
 Rules: `docs/operations/CONTEXT_13.md` on `ops/context-13`. Newest on top. A: decided alone. B: decided, session 5 told at once.
 `time (Tehran, 28 December) | letter | what | why, and the case it follows | evidence | how to undo`
 
+- 03:12 | A | `lanes-late` counts a handover as answered when a later commit of another session names its hash; six hours without a commit is "silent" | git cannot show reading, only writing; a rule that costs one line per answer. NEW for section 4 | `scripts/test-lanes-late` | change `taken_up`
+- 03:12 | A | Session 15 runs the release lock at a61c4c31 after the site alarm, before its own piece | the lock's author names 15; a second session asked to run something (section 5 A) | Handover of a61c4c31 | name another session
 - 02:03 | session 5's, not mine | A pass line that rests on a script is set only after a second reading made in another way, or a compiler | the kernel's circle was counted 16 references short; 51 % was 18 % | `docs/notes-from-13.md`, 02:03 | session 5
 - 01:12 | session 5's, not mine | Case for section 4: a check that uses the sample data proves the sample, not the order | `day-one-check` builds with `--recipe` (24 sample hours); an order without hours gives 0 | 309c97dc, `docs/notes-from-13.md` | session 5
 - 01:12 | session 5's, not mine | Home files: read by the next release, written by a later one. Alerts: the setup link's number. Order without hours: built, hours named as left to enter | FD-72 rule 3; whoever holds that number can already open the site; sample hours are not the business's | 309c97dc | session 5
