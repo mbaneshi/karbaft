@@ -1,18 +1,23 @@
 # Now
 
-**Updated: 2026-12-28 02:54 Tehran** by session 5, the supervisor. State of the hour: `.claude/skills/takeover/supervisor brief`.
+**Updated: 2026-12-28 03:11 Tehran** by session 5, the supervisor. State of the hour: `.claude/skills/takeover/supervisor brief`.
 The role and its limits: `docs/operations/SUPERVISOR_MANDATE.md`. The script and the mandate are in `dev` since #1390;
 FD-64 to FD-69 are in `dev` since carrier 1 (#1391).
 
-## Goal until Sunday 2027-01-03
+## Direction: technical debt first (FD-73, the founder, 28 December, 03:06)
 
-The founder, 2026-12-27 at about 23:24, after hearing the argument for customers first: this window is deliberately for the foundations. "My priority is fundamental
-modularization of the kernel, modules, UI, business logic, data, provisioning and delivery." "Do not confuse foundation work with expanding features." "Challenge
-unnecessary abstractions." "A smaller kernel alone is not success. A faster, safer and more independently evolvable platform is." "By 3 January, show me what has
-become easier, faster, safer and cheaper compared with before the refactoring." "No new research cycle. Execution and measurable outcomes."
+"January 3 has no inherent engineering significance. Remove it as a deadline, freeze date, planning boundary or mandatory engineering checkpoint." "TECHNICAL DEBT IS OUR
+HIGHEST ENGINEERING PRIORITY." "Moving code between crates or reducing line counts alone does not demonstrate success." "Do not generate unnecessary code, documents or new projects
+simply to consume tokens." Before, still in force: "Do not confuse foundation work with expanding features." "A smaller kernel alone is not success. A faster, safer and more independently
+evolvable platform is." Row FD-73 on `docs/fd-73-debt-first`.
 
-- **How it is judged:** `docs/measurements/2026-12-27-before-and-after-plan.md` on branch `measure/before-after` (`88839ee66`), fixed before any result. Before = `v0.18.35`,
-  after = `dev` on 2 January, 18:00.
+- **Every repair is reported in five lines:** what produced this debt, what still produces it, how the cause is gone, what stops its return by itself, what is measurably better.
+- **Who may go ahead:** A, safe improvements and B, reversible experiments: go. C, a new way to register, a new SDK name, a stored shape, a contract between modules: `F` reads it before it can
+  enter `dev`. D, two implementations of one thing: one stays, nothing of value is lost. Held as C today: hook C (`owner_work`), `claude/lane-c-any-country`, a lasting split of the kernel, a file field, conditional approval.
+- **Counted by session 5, v0.18.35 to `dev`:** raw `sqlx::query` in modules 355 to 398 · names in the SDK 81 to 89 · modules on `crm` 3 to 4 · lines outside the kernel naming a language 80 to 93. Session 7 counts
+  independently, session 3 builds the guards that let each number only fall. Only 5 % of the commits since 10 December stay inside one module.
+- **The full check:** 147 to 153 minutes of work on the merge machine, 42 on one cloud container. Aim: towards 15, same coverage. Stops named in assignments are for the week's quota (reset Wednesday 30 December, 18:30), not for 3 January.
+- **How before and after are judged:** `docs/measurements/2026-12-27-before-and-after-plan.md` on `measure/before-after` (`88839ee66`), fixed before any result; measured when the work it measures is in `dev`.
 - **Foundation work goes on, feature work is parked:** pushed, its state in the last commit, nothing deleted, no more building.
 - **Wide in parallel, narrow at the join:** as many sessions as have a real problem that disturbs nobody; one merger, small bundles. An experiment ends in an answer, not in a pull request.
 - **Asked first, one at a time, through session 5:** what enters `dev` with a new sdk name, a moved kernel part or a new feature; servers, releases, customer sites, spending,
@@ -33,8 +38,8 @@ become easier, faster, safer and cheaper compared with before the refactoring." 
 - **An update never costs a customer anything (FD-72, the founder, 28 December).** A law with a test: every pack goes there and back before a release and loses nothing. Whatever you build: ask first what the previous version does with what you store.
 - **No new database migration in `dev`** until session 5 lifts this: one of them makes v0.18.35 refuse the database and closes the way back. The setup link carries one, so it and what is built on it stay on branches.
 - **No pull request before a bundle needs it.** A pushed branch with a `Handover:` line is enough. Every pull request, a draft too, takes a place on the one merge machine and holds up the bundle. Session 1 opens what the bundle needs.
-- **Three stops until 3 January**, proposed by `F`: no new language, country or currency in a list in code; no new dependency of a module on the CRM; no new server file that names a module. A piece that needs one says so before it starts.
-- **Kernel numbers corrected on 28 December, 02:03.** Lines in a circle: v0.18.35 32,201 · dev 37,514 · `refactor/page-builder-ties` 30,765. Lines free of page builder and module list: 5,057. Older figures (27,848, 32,785, 16,016, 29,080) came from a faulty script.
+- **Three stops**, proposed by `F`: no new language, country or currency in a list in code; no new dependency of a module on the CRM; no new server file that names a module. A piece that needs one says so before it starts.
+- **Kernel numbers, counted twice:** lines in a circle v0.18.35 32,201 · dev 37,514 · next bundle 17,848. Older figures (27,848, 32,785, 16,016, 29,080) came from a faulty script.
 - **Session 13 also decides** reversible, routine questions inside a running assignment, in session 5's place: order of steps, a stop at a missed pass line, who waits for whom. Its rules: `docs/operations/CONTEXT_13.md` on `ops/context-13`; its log: `docs/decisions-13.md` on its branch. If you think it is wrong, say so to session 5.
 - **Straight to session 5:** `dev` or a merge is red; data is lost; a weakness, access or customer matter (never in git); you were told something by two people that doesn't fit; the founder's word is needed.
 - Unchanged: session 5 assigns and names the bundles, session 1 alone merges, an approval is only the founder's own words.
@@ -54,24 +59,27 @@ founder's approval.
 | Session | Owns | Branch |
 |---|---|---|
 | 1 | the merge line: #1404 (bundle 4) on full green; then five pieces in this order: #1405, #1406, `local/module-ties` `74441bdc5`, `refactor/event-golden-and-names` `9a7cff317`, `refactor/page-builder-ties` `547a76225` (joined tree `08924f46`, `refs/sv/next-bundle-trial-2`), pushed when the container's whole check of that tree is green | `dev` = `b812767b8` since 23:27 (#1403) |
-| 2 | the program sends the dashboard's own files compressed (JavaScript on the wire -71 %, author-measured; tests waiting); then paths to module screens in shared dashboard code | `local/precompress`, `local/module-ties` `74441bdc5`, `local/locale-loader` (measured); motion parked |
-| 3 | the kernel in two crates as a trial on the 53 areas that need neither page builder nor module list: what the compiler finds, then what it saves (evening of the 31st) | `refactor/page-builder-ties` `547a76225`: circle 17,848 lines, 37,534 before |
-| 4 | whole run of the old trial tree `5cf153af` on the Mac, to lay beside the container's; then Dependabot off the merge machine unless asked | `ci/mac-turn` `2ce7ce920` (a turn takes only its own worktree's crates) |
+| 2 | the dashboard asks for one answer seven times on its first screen (72 % of what it loads): ask once and share, with a test that keeps it so; then the rial-only list | new branch; `local/precompress` `c6e15d922` ready for the bundle after next |
+| 3 | guards that let debt only fall, five counts in one test (28th, 18:00); then the two-crate trial as an experiment | `refactor/page-builder-ties` `547a76225`: circle 17,848 lines, 37,534 before |
+| 4 | the merge machine runs a bundle as one job instead of nine: first where its 147 minutes go, then the change (28th, 20:00) | `ci/mac-turn` `13a163818` (red when it covers less than `ci.yml`); `ci/dependabot-on-demand` `61dda9409` ready |
 | 5 | supervisor; second test of kernel changes | `supervisor` |
-| 6 | booking brings its own words, each entry naming its language, so that one more language needs no kernel change (evening of the 30th) | `refactor/booking-own-words`; demonstration done: `demo/appointments-independence`, `docs/measurements/`; hook C `refactor/owner-work-hook` `c2f25ba30` waits for the founder |
+| 6 | booking brings its own words (30th, evening); which of its last 20 changes could have stayed inside the module (28th, 20:00) | `refactor/booking-own-words`; hook C `c2f25ba30` is held for F |
 | 7 | independent reviewer: reads the measurements before the founder does | |
-| `modular` | what a change costs, old and new code, by fresh agents | new; form fields and any look parked at 31 of 61 |
+| `modular` | what a change costs: a new module and a rule, two agents per side; one trial run done, no difference visible yet (30th, 18:00) | `claude/change-cost` `ff8579f74` |
 | `mcp` | planted mistakes: what does a test catch; ten of them lose a customer's data in an update; and a feature sold for a year that runs 364 days (30th, 18:00) | raw runs to 7 first; icons and markers parked |
-| `provision-fixes` | first the setup link without its new column (by the 29th); then an ordered site tells its owner about requests and names missing booking hours (by the 30th); then fewer steps by hand | `claude/rehearsal` `1fe73994f`, `claude/one-engine` |
+| `provision-fixes` | setup link without a column, ready or not (28th, 18:00); then one engine that builds a site instead of two (30th, 16:00); then alerts and hours | `claude/setup-link-no-migration` `5992fdedb`, `claude/one-engine` |
 | `accounts` | the way back: a rollback or restore that is cut never leaves a site empty (29th, 20:00); then going back keeps what was done after the update (30th, 18:00) | own branch in `deploy/`, from `docs/pull-the-plug/FOUR-CASES.md`; home piece done, joined in `claude/rehearsal` `9481ddce6` |
-| `cell-spec` | the lock on the release is built, red today and rightly so: a listed loss counts as failed (FD-72). Now cut out as a branch of its own (29th, 18:00); then the day-one table for sites made by a real order | `claude/release-check` `c7012203c` |
-| `contract-file` | the next release reads the three new block styles and writes none: four of five checks pass on all 11 packs; now an existing site gets no currency row (it is rial either way), then the fifth check again (evening of the 31st) | `claude/lane-f-read-only-styles` `750ddf8bd`; must be in `dev` before any release |
+| `cell-spec` | the lock on the release stands alone on `dev`, closed today and rightly so; now the day-one table for sites made by a real order | `claude/release-lock` `a61c4c31d` |
+| `contract-file` | no currency row for an existing site, then the eleven packs again (29th, 12:00); then what the raw database calls of the modules are for (30th, 18:00) | `claude/lane-f-read-only-styles` `750ddf8bd`; must be in `dev` before any release |
 | `engine-spec` | pull the plug at the worst moments; four cases found where the owner loses something, being repaired by `accounts` (list goes on until the 30th, 18:00) | `claude/pull-the-plug` `e28c42543`; `claude/lane-c-any-country` fully run |
 | `CI throughput investigation` | the whole check of tree `08924f46` on one container, and the same tree shared by four: `export`, `contract-crate`, `shop`, `ent-org` run one share each | `claude/trusting-cray-sgnwz2` `1dd473db4`; shares on `check/08924f46-share-1` to `-4` |
-| `export` | one alarm door for a site that is in trouble: written, being tested by 15, nothing installed; final speed measurement on 2 January | `claude/site-alarms` `c38119f67`, `claude/before-after-run` |
-| `13` | the supervisor's communicator (FD-71): takes reports, keeps lanes to outcome and stop time, prepares the bundle list and the table for 3 January | `claude/upbeat-rubin-1wsjvo` |
+| `export` | share 1 of the four-machine check; then a second application made only of data, a small shop with a warehouse (30th, 16:00): does F's main finding hold? | `claude/data-only-app`; site alarm `claude/site-alarms` `c38119f67` with 15 |
+| `13` | the supervisor's communicator (FD-71): reports, stops, lanes to their outcome; a script that shows stalled lanes and unread handovers by itself (28th, 18:00) | `claude/upbeat-rubin-1wsjvo` |
 | `15` | second session for the site alarm (by 14:00); then its own piece: 41 server test programs instead of 184 with the same tests, 171.6 to 102.3 s after one changed line | `claude/dazzling-faraday-siblc4` |
 | `F` | the kernel question, on Fable: is to measure first what one more language, country and record type costs on today's `dev`, then one page with the order of steps (30th, 18:00). Waits for the founder's word in its own window. No kernel code | own clone, nothing pushed |
+| `contract-crate` | share 2; then which tests a change really needs, proven on our own red runs (29th, 20:00) | own branch |
+| `shop` | share 3; then build once, test many: does it work, how big, how does it travel (29th, 20:00) | own branch |
+| `ent-org` | share 4; then the two assistant loops side by side, reading only (29th, 20:00) | own branch |
 | steward (cloud) | repository order: labels, documents, forgotten work | #1393 |
 
 Session 8, the Android app and the other cloud sessions are parked: ask session 5 before waking one. Messages between sessions work only
@@ -83,7 +91,7 @@ between open sessions of the founder's account.
 One clean merge took 213 machine minutes for v0.18.35 and 152 for bundle 3. Finished and ready to close by whoever may: #740.
 
 **Not to be merged along with other documents:** #814, #815 and #816 (three architecture documents that disagree). They are clean, but the
-decisions file records no approval for any of them. The founder decides, after 3 January.
+decisions file records no approval for any of them. The founder decides.
 
 **Not to be taken over onto a fresh branch without the founder's word** (session 1's list, 2026-12-27): #828 (shared envelope, direction changed) ·
 #851 (FD-61 and FD-62) · #1003 (kernel batch), and with it #797, #933 and #956, which are inside it. #801 builds on the same setup link as #797:
@@ -100,7 +108,7 @@ Before any run whose result counts: `git ls-files -z crates themes | xargs -0 to
 
 - The text that says what the kernel is made of. Words only; no code follows from a yes.
 - Later, one at a time, each when it is tested: the setup link (second session's run is green) · the dashboard loading one language · hook C · the kernel without the page builder ·
-  a new module starts off · one engine that builds a site · the switch `CI_MAC_GATE`. Parked features come after 3 January.
+  a new module starts off · one engine that builds a site · the switch `CI_MAC_GATE`. Parked features come after the debt.
 - Held by session 5: #1297, #1307, #1353 · #851 · #1003 and everything on it · the kernel as nine parts, on paper only · versions for module tables (#605) · shops in euro.
 
 ## What is allowed
