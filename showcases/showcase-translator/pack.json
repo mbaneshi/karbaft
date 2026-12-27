@@ -385,6 +385,13 @@
             }
            },
            {
+            "id": "landline",
+            "type": "paragraph",
+            "props": {
+             "text": "{{phone?}}"
+            }
+           },
+           {
             "id": "b112",
             "type": "button",
             "props": {

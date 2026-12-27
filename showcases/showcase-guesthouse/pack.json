@@ -45,8 +45,6 @@
     "href": "#way"
    }
   ],
-  "header_cta_label": "Ask for dates",
-  "header_cta_href": "#ask",
   "footer_variant": "columns",
   "footer_note": "A sample site: the house, the prices and the address are invented.",
   "footer_links": [
@@ -296,6 +294,13 @@
         "type": "paragraph",
         "props": {
          "text": "{{address|Sample Lane, the blue door (sample address)}}"
+        }
+       },
+       {
+        "id": "landline",
+        "type": "paragraph",
+        "props": {
+         "text": "{{phone?}}"
         }
        },
        {
