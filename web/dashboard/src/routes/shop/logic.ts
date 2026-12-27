@@ -48,7 +48,8 @@ export function productCard(row: EntityRow, categories: Record<string, string>):
 		alt: photo?.alt ?? '',
 		note: category ?? SHOP.noCategory,
 		// Minor units of the site's currency: rial through the kit's one rial format, as it always was.
-		value: typeof d.price_rial === 'number' ? showAmount(d.price_rial, session.currency, 'rial') : '',
+		// Zero means no fixed price: the public page says the same words (shop.call), not "0 rial".
+		value: typeof d.price_rial === 'number' ? (d.price_rial > 0 ? showAmount(d.price_rial, session.currency, 'rial') : SHOP.priceCall) : '',
 		badges: [
 			d.in_stock === true ? { text: SHOP.inStock, tone: 'success' } : { text: SHOP.outOfStock, tone: 'warning' },
 			d.published === true ? { text: ENTITIES.published, tone: 'success' } : { text: ENTITIES.draft }
