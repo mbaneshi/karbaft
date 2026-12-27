@@ -192,9 +192,25 @@ impl Entity for Lead {
         notify::owner_via(tx, ctx, &alert(data, false, lang), false, true).await?;
         Ok(())
     }
+
+    /// A person's first move out of `new` is the lead's first answer.
+    async fn on_updated(
+        tx: &mut SqliteConnection,
+        ctx: &Ctx,
+        id: &str,
+        data: &Value,
+    ) -> anyhow::Result<()> {
+        measure::record_person(tx, ctx, id, data).await
+    }
+
+    /// The lead's first answer goes with it.
+    async fn on_deleted(tx: &mut SqliteConnection, _ctx: &Ctx, id: &str) -> anyhow::Result<()> {
+        measure::forget(tx, id).await
+    }
 }
 
 pub mod follow_up;
+pub mod measure;
 
 pub struct Leads;
 
@@ -205,6 +221,9 @@ impl Module for Leads {
     fn register(&self, m: &mut ModuleBuilder) {
         m.entity::<Lead>();
         m.setup(follow_up::SETUP);
+        m.setup(measure::SETUP);
+        m.command_with(|db| measure::AnsweredWithin { db });
+        m.command_with(|db| measure::AtRisk { db });
         m.command_with(|db| follow_up::Due { db });
         m.command_with(|db| follow_up::Check { db });
         m.command_with(|db| follow_up::Claim { db });

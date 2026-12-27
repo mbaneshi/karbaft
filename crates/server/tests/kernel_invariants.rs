@@ -119,6 +119,13 @@ const READS: &[&str] = &[
     "crm.payments",
     "crm.first_contact.prepare",
     "shop_order.waiting",
+    // The goals job's counts (system only): they write nothing.
+    #[cfg(feature = "leads")]
+    "lead.answered_within",
+    #[cfg(feature = "leads")]
+    "lead.at_risk",
+    #[cfg(feature = "appointments")]
+    "appointment.kept",
     "crm.offer.preview",
     "crm.offer.list",
     "crm.offer.states",
@@ -658,6 +665,8 @@ fn sample(type_: &str, n: u32) -> Value {
         "shop_request" => json!({"name": format!("مریم {n}"), "phone": "09121234567",
             "message": "سلام", "page": "home", "product": "k1-shop-product"}),
         "work_task" => json!({"title": format!("کار {n}"), "due": "2026-12-23"}),
+        "goal" => json!({"title": format!("هدف {n}"), "measure": "bookings_kept",
+            "target": 80}),
         // `k1-shop-delivery`, the settings and the claimed order are made by
         // `order_parents`.
         "shop_order" => json!({"items": "k1-shop-product:1", "delivery": "k1-shop-delivery",
@@ -2429,6 +2438,14 @@ async fn prepare(w: &World, name: &str) -> Value {
                 "seen_state": "cancelled", "seen_payment": "claimed"})
         }
         "shop_order.waiting" => json!({}),
+        "lead.answered_within" | "appointment.kept" => {
+            json!({"from": "2026-01-01T00:00:00Z", "to": "2027-01-01T00:00:00Z", "param": 24})
+        }
+        "lead.at_risk" => {
+            json!({"from": "2026-01-01T00:00:00Z", "to": "2027-01-01T00:00:00Z",
+                   "param": 24, "before": 6})
+        }
+        "goals.tick" => json!({}),
         "shop_order.note_claim" => json!({"entity_type": "shop_payment_claim",
             "entity_id": create(w, "shop_payment_claim").await,
             "event": "shop_payment_claim.created",
@@ -2932,6 +2949,16 @@ const KNOWN_CAUSE_GAPS: [&str; 0] = [];
 /// Adding a command here is a reviewed act: it exempts that command from
 /// `k1_every_change_carries_the_callers_cause`.
 const CAUSE_NOT_APPLICABLE: &[&str] = &[
+    // The goals job's counts: read only, they write nothing (listed in READS).
+    #[cfg(feature = "leads")]
+    "lead.answered_within",
+    #[cfg(feature = "leads")]
+    "lead.at_risk",
+    #[cfg(feature = "appointments")]
+    "appointment.kept",
+    // With no goal on, the goals job reads and writes nothing.
+    #[cfg(feature = "goals")]
+    "goals.tick",
     // The rent module's views and its preview of a month: they write nothing.
     #[cfg(feature = "charges")]
     "charges.expense.list",

@@ -51,6 +51,8 @@ pub fn all() -> Vec<Box<dyn Module>> {
     modules.push(Box::new(karb_module_work::Work));
     #[cfg(feature = "mcp")]
     modules.push(Box::new(karb_module_mcp::Mcp));
+    #[cfg(feature = "goals")]
+    modules.push(Box::new(karb_module_goals::Goals));
     modules
 }
 
