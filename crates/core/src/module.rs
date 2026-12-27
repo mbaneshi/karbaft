@@ -694,6 +694,9 @@ pub fn module_features(modules: &[Box<dyn Module>]) -> anyhow::Result<BTreeSet<S
 
 /// The reason on a module that a site which already had modules meets for the
 /// first time: it stays off until it is switched on by hand or bought.
+/// A part of the kernel that moves into a module later is met for the first
+/// time too, so it would arrive OFF on every existing site and take away what
+/// that site already had: such a module needs a rule of its own.
 const NEW_REASON: &str = "new";
 
 /// Decides one module's switch and writes it, with its event, when it

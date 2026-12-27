@@ -1,4 +1,4 @@
 # A module a site with modules has never seen starts off (`new`), decided with
 # every module's switch in one transaction at boot (core-change).
-# 45,717 lines before, 45,739 after.
-22
+# 45,717 lines before, 45,742 after.
+25
