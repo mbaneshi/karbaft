@@ -63,6 +63,13 @@ describe('site features page (#366)', () => {
 		expect(screen.getByText(MODULES.about.crm)).toBeInTheDocument();
 	});
 
+	it('says a module that arrived with an update is new and off, not that a service is missing', async () => {
+		vi.mocked(mods.modules).mockResolvedValue([{ ...mod('seo', 'سئو', false), reason: 'new' }]);
+		render(Page);
+		expect(await screen.findByText(MODULES.fresh)).toBeInTheDocument();
+		expect(screen.queryByText(MODULES.auto)).toBeNull();
+	});
+
 	it('says what a part waits for instead of saying it is on', async () => {
 		vi.mocked(mods.modules).mockResolvedValue([{ ...mod('journeys', 'مسیرها', true), waits_for: 'مجوزها' }]);
 		render(Page);

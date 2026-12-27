@@ -855,3 +855,121 @@ async fn a_disabled_modules_source_is_left_out() {
     assert!(sources[0].waiting(&t.admin, 10).await.unwrap().is_empty());
     assert_eq!(sources[0].count().await.unwrap(), 0);
 }
+
+/// Two modules; `extra` is the one a later build brings.
+async fn boot_with(pool: &SqlitePool, extra: Option<&'static str>, caps: &Capabilities) -> T2 {
+    let mut modules = vec![notes(NOTES)];
+    if let Some(manifest) = extra {
+        modules.push(Box::new(Notes {
+            manifest,
+            entity: |_| {},
+        }));
+    }
+    let mut commands = Commands::new(Arc::new(RolePolicy));
+    let registry = ModuleRegistry::build(
+        modules,
+        pool.clone(),
+        &mut Registry::new(),
+        &mut commands,
+        caps,
+        clock(),
+        ids(),
+        karb_core::events::Bus::new(),
+    )
+    .await
+    .unwrap();
+    T2 { registry, commands }
+}
+
+struct T2 {
+    registry: ModuleRegistry,
+    commands: Commands,
+}
+
+async fn row(pool: &SqlitePool, module: &str) -> (i64, Option<String>) {
+    sqlx::query_as("SELECT enabled, reason FROM site_modules WHERE module = ?")
+        .bind(module)
+        .fetch_one(pool)
+        .await
+        .unwrap()
+}
+
+/// `(event, after)` of one module's rows in the log.
+async fn events_of(pool: &SqlitePool, module: &str) -> Vec<(String, String)> {
+    let all = module_events(pool).await.into_iter();
+    all.filter(|e| e.0 == module)
+        .map(|e| (e.1, e.5.expect("a module event says its new state")))
+        .collect()
+}
+
+const OFF_NEW: (i64, Option<&str>) = (0, Some("new"));
+
+fn shown(row: &(i64, Option<String>)) -> (i64, Option<&str>) {
+    (row.0, row.1.as_deref())
+}
+
+#[tokio::test]
+async fn a_new_site_starts_with_every_module_on() {
+    let (_dir, pool, _admin) = pool().await;
+    let s = boot_with(&pool, Some(manifest_for("extra")), &Capabilities::default()).await;
+    assert!(s.registry.is_enabled("notes") && s.registry.is_enabled("extra"));
+    assert_eq!(shown(&row(&pool, "extra").await), (1, None));
+}
+
+#[tokio::test]
+async fn a_module_an_older_site_never_had_starts_off_and_stays_off() {
+    let (_dir, pool, _admin) = pool().await;
+    boot_with(&pool, None, &Capabilities::default()).await;
+    let s = boot_with(&pool, Some(manifest_for("extra")), &Capabilities::default()).await;
+    assert!(s.registry.is_enabled("notes"), "what was on stays on");
+    assert!(!s.registry.is_enabled("extra"));
+    assert_eq!(s.registry.list()[1]["reason"], "new");
+    assert_eq!(shown(&row(&pool, "extra").await), OFF_NEW);
+    let events = events_of(&pool, "extra").await;
+    assert_eq!(events.len(), 1);
+    assert_eq!(events[0].0, "disabled");
+    let after: serde_json::Value = serde_json::from_str(&events[0].1).unwrap();
+    assert_eq!(after, json!({"enabled": false, "reason": "new"}));
+
+    let s = boot_with(&pool, Some(manifest_for("extra")), &Capabilities::default()).await;
+    assert!(
+        !s.registry.is_enabled("extra"),
+        "a second start changes nothing"
+    );
+    assert_eq!(shown(&row(&pool, "extra").await), OFF_NEW);
+    assert_eq!(events_of(&pool, "extra").await.len(), 1);
+}
+
+#[tokio::test]
+async fn a_new_module_switched_on_by_hand_stays_on() {
+    let (_dir, pool, admin) = pool().await;
+    boot_with(&pool, None, &Capabilities::default()).await;
+    let s = boot_with(&pool, Some(manifest_for("extra")), &Capabilities::default()).await;
+    s.commands
+        .run(
+            &admin,
+            "modules.set_enabled",
+            json!({"module": "extra", "enabled": true}),
+        )
+        .await
+        .unwrap();
+    assert!(s.registry.is_enabled("extra"));
+    let s = boot_with(&pool, Some(manifest_for("extra")), &Capabilities::default()).await;
+    assert!(s.registry.is_enabled("extra"));
+    assert_eq!(shown(&row(&pool, "extra").await), (1, None));
+}
+
+#[tokio::test]
+async fn a_new_module_that_lacks_a_capability_is_not_switched_on_when_it_arrives() {
+    let (_dir, pool, _admin) = pool().await;
+    let needs: &'static str = "id = \"extra\"\nversion = \"0.1.0\"\nlabel = \"x\"\nkernel = \">=0.1\"\nrequires = [\"sms\"]\n";
+    boot_with(&pool, None, &Capabilities::default()).await;
+    boot_with(&pool, Some(needs), &Capabilities::default()).await;
+    assert_eq!(shown(&row(&pool, "extra").await), OFF_NEW);
+    boot_with(&pool, Some(needs), &Capabilities::default()).await;
+    assert_eq!(shown(&row(&pool, "extra").await), OFF_NEW);
+    let caps = Capabilities::default().with_sms(Arc::new(FakeSms::default()));
+    let s = boot_with(&pool, Some(needs), &caps).await;
+    assert!(!s.registry.is_enabled("extra"));
+    assert_eq!(shown(&row(&pool, "extra").await), OFF_NEW);
+}

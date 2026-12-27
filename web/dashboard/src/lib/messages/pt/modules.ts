@@ -5,6 +5,7 @@ export const MODULES = {
 	switched: (label: string, on: boolean) => `«${label}» foi ${on ? 'ativado' : 'desativado'}. O menu vai recarregar.`,
 	failed: 'A alteração não foi feita:',
 	auto: 'Esta parte está desativada automaticamente porque um serviço de que precisa não está configurado neste site.',
+	fresh: 'Nova e desativada: esta parte chegou com uma atualização. Ative-a quando quiser.',
 	locked: (label: string, about: string | undefined) =>
 		`«${label}»${about ? ` abrange ${about.replace(/\.$/, '').toLowerCase()} e` : ''} abre quando escolher «Ativar» e pagar com a carteira do site; os seus dados mantêm-se.`,
 	lockedNav: (label: string) => `${label} (bloqueado)`,

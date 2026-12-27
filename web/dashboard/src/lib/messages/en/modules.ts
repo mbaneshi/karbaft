@@ -5,6 +5,7 @@ export const MODULES = {
 	switched: (label: string, on: boolean) => `"${label}" was switched ${on ? 'on' : 'off'}. The menu reloads.`,
 	failed: 'The change was not made:',
 	auto: 'This part is off automatically because a service it needs is not set up for this site.',
+	fresh: 'New, and off: this part arrived with an update. Switch it on when you want it.',
 	locked: (label: string, about: string | undefined) =>
 		`"${label}"${about ? ` covers ${about.replace(/\.$/, '').toLowerCase()} and` : ''} opens when you choose "Activate" and pay from the site wallet; your data stays.`,
 	lockedNav: (label: string) => `${label} (locked)`,

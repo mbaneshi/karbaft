@@ -692,9 +692,15 @@ pub fn module_features(modules: &[Box<dyn Module>]) -> anyhow::Result<BTreeSet<S
     Ok(keys)
 }
 
+/// The reason on a module that a site which already had modules meets for the
+/// first time: it stays off until it is switched on by hand or bought.
+const NEW_REASON: &str = "new";
+
 /// Decides one module's switch and writes it, with its event, when it
 /// changed: at boot, and whenever an entitlement changes. `turn_on` also
-/// undoes an owner's disable (they have just bought the module).
+/// undoes an owner's disable or [`NEW_REASON`] (they have just bought the
+/// module). `existing`: the site had module rows before this start.
+#[allow(clippy::too_many_arguments)]
 async fn settle(
     tx: &mut sqlx::SqliteConnection,
     ctx: &Ctx,
@@ -703,6 +709,7 @@ async fn settle(
     caps: &Capabilities,
     entitled: &Entitled,
     turn_on: bool,
+    existing: bool,
 ) -> anyhow::Result<(bool, Option<String>)> {
     let id = &manifest.id;
     let row: Option<(i64, Option<String>)> =
@@ -715,6 +722,11 @@ async fn settle(
     let state = match (row.clone(), missing) {
         // an owner's disable is kept as is, so it outlives a capability blip
         (Some((0, None)), Some(_)) => (false, None),
+        // so is a new module nobody has switched on: a capability that comes
+        // and goes must not turn it into an automatic disable
+        (Some((0, Some(r))), Some(_)) if r == NEW_REASON && !turn_on => (false, Some(r)),
+        // an older site gains nothing by itself; the kernel's own module is always there
+        (None, _) if existing && id != BUILTIN_MODULE => (false, Some(NEW_REASON.to_owned())),
         // otherwise a missing capability wins, whatever the row says
         (_, Some(cap)) => (false, Some(format!("capability.missing:{cap}"))),
         (None, None) => (true, None),
@@ -1021,16 +1033,6 @@ impl ModuleRegistry {
                 (s.register)(settings_registry);
                 settings.push(s.info);
             }
-
-            // IMMEDIATE: read, decide and write (with its event) under one lock.
-            let mut tx = crate::db::begin_write_in(&pool).await?;
-            let entitled = gate.entitled(&module_feature(&manifest.id));
-            let state = settle(&mut tx, &boot, None, &manifest, caps, &entitled, false).await?;
-            tx.commit().await?;
-            cache
-                .write()
-                .expect("module cache lock")
-                .insert(manifest.id.clone(), state);
             infos.push(ModuleInfo {
                 manifest,
                 entities,
@@ -1044,6 +1046,25 @@ impl ModuleRegistry {
                 inbox,
             });
         }
+
+        // Every switch in one transaction (IMMEDIATE: read, decide and write, with
+        // its event, under one lock). Whether the site is new is asked once, before
+        // any row is written, and a first start that stops half way leaves none.
+        let mut tx = crate::db::begin_write_in(&pool).await?;
+        let existing: bool = sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM site_modules)")
+            .fetch_one(&mut *tx)
+            .await?;
+        let mut states = Vec::with_capacity(infos.len());
+        for ModuleInfo { manifest, .. } in &infos {
+            let entitled = gate.entitled(&module_feature(&manifest.id));
+            let state = settle(
+                &mut tx, &boot, None, manifest, caps, &entitled, false, existing,
+            )
+            .await?;
+            states.push((manifest.id.clone(), state));
+        }
+        tx.commit().await?;
+        cache.write().expect("module cache lock").extend(states);
 
         // Every table exists now: a retention condition must compile against them.
         for def in infos.iter().flat_map(|m| m.entities.iter()) {
@@ -1439,7 +1460,8 @@ impl ModuleRegistry {
         let info = self.inner.modules.iter().find(|m| m.manifest.id == module);
         let m = &info.ok_or(CommandError::ModuleUnknown)?.manifest;
         let caps = &self.inner.caps;
-        Ok(settle(tx, ctx, Some(command), m, caps, entitled, turn_on).await?)
+        // After the start every module has its row, so `existing` decides nothing here.
+        Ok(settle(tx, ctx, Some(command), m, caps, entitled, turn_on, true).await?)
     }
 
     pub(crate) fn remember(&self, module: &str, state: (bool, Option<String>)) {

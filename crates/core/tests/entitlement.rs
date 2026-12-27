@@ -231,6 +231,29 @@ async fn a_new_site_is_locked_until_it_pays_and_the_switch_cannot_go_around() {
     assert_eq!(site.balance().await, FAKE_TOPUP - FAKE_PRICE);
 }
 
+#[tokio::test]
+async fn buying_switches_on_a_module_an_older_site_never_had() {
+    let dir = tempfile::tempdir().unwrap();
+    // A site that already had another module when this one arrived.
+    let pool = db::open(dir.path()).await.unwrap();
+    sqlx::query(
+        "INSERT INTO site_modules (module, enabled, updated_at)
+         VALUES ('other', 1, '2026-01-01T00:00:00.000Z')",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    pool.close().await;
+    let site = Site::boot(dir.path(), start(), true).await;
+    assert_eq!(site.entry()["enabled"], false);
+    assert_eq!(site.entry()["reason"], "new");
+
+    site.topup().await;
+    assert_eq!(site.buy().await.unwrap()["enabled"], true);
+    assert!(site.registry.is_enabled("notes"));
+    assert!(site.entry()["reason"].is_null());
+}
+
 /// The way back: take the feature off the price list and start the site.
 #[tokio::test]
 async fn a_feature_taken_off_sale_is_on_again_at_the_next_start() {

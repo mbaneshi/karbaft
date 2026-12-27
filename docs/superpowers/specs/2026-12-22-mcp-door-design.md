@@ -65,9 +65,10 @@ An access key, sent as `Authorization: Bearer <key>`.
 
 ### Closed until a key exists
 
-In a build with the `mcp` feature, the module is on at a site from its
-first start, like every module, and the owner can switch it off. That is a
-decision, with this guarantee: on is not open. Until a person makes a key,
+In a build with the `mcp` feature, the module is on at a new site from its
+first start, like every module, and the owner can switch it off; a site
+that already had modules gets it switched off. That is a decision, with
+this guarantee: on is not open. Until a person makes a key,
 every request to the door gets a bare 401, whatever the method, and
 nothing is listed or read. A test holds this (`mcp_door.rs`,
 `a_site_with_no_key_gives_nothing_away`).
