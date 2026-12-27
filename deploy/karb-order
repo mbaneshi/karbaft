@@ -242,6 +242,22 @@ class Order:
     def port(self):
         return next(int(p) for s, _, p in self.inventory() if s == self.site)
 
+    def owner_has_entered(self):
+        """Whether someone has a way in: a used setup link, a password set, or a sign-in phone."""
+        db = STATE / "karb" / self.site / "karb.db"
+        if not db.exists():
+            return False
+        con = sqlite3.connect(f"file:{db}?mode=ro", uri=True)
+        try:
+            if not con.execute("select 1 from sqlite_master where name='setup_link'").fetchone():
+                return False
+            return any(con.execute(q).fetchone()[0] for q in (
+                "select count(*) from setup_link where redeemed_at is not null",
+                "select count(*) from users where phone is not null",
+                "select count(*) from event_log where entity_type='user' and event='user.password_changed'"))
+        finally:
+            con.close()
+
     def clear_half_made(self):
         """A site this order began and never finished: stopped, and everything set aside, not deleted."""
         aside = ETC / "orders" / "cleared" / f"{self.site}-{datetime.now(timezone.utc):%Y%m%dT%H%M%S%f}"
@@ -316,6 +332,9 @@ class Order:
         exists = con.execute("select count(*) from users where username='owner'").fetchone()[0]
         con.close()
         verb = ("setup-link", *args) if exists else ("create-owner", *args, "--setup-link")
+        if exists and self.owner_has_entered():
+            say("      the owner is already in: no new link is made")
+            return
         token = run(CTL, "exec", self.site, "--", "user", *verb, secret=True).strip()
         message = {"site": self.site, "to": self.o["business"]["mobile"],
                    "link": f"https://{self.o['host']}/admin/setup?token={token}"}
@@ -339,6 +358,7 @@ class Order:
     def check(self):
         """Opens the pages and reads the database; says PASS or FAIL for each thing ordered."""
         results = []
+        self.not_for_visitors = []
 
         def verdict(good, words):
             results.append(good)
@@ -378,12 +398,21 @@ class Order:
             if code != 200 or "{{" in body:
                 closed.append(f"{path} ({code})")
         verdict(not closed, f"all {len(slugs)} published pages open with nothing left unfilled" + (f"; wrong: {', '.join(closed)}" if closed else ""))
+        dead = sorted(set(re.findall(r'<a\b[^>]*\bhref="#"[^>]*>(.*?)</a>', pages, re.S)))
+        empty = [a for a, inner in re.findall(r'<a\b([^>]*)>(.*?)</a>', pages, re.S)
+                 if not re.sub(r"<[^>]+>", "", inner).strip() and "aria-label" not in a and "<img" not in inner and "<svg" not in inner]
+        verdict(not dead and not empty, "no published page has a link that leads nowhere or has no name"
+                + (f" (to «#»: {len(dead)}, nameless: {len(empty)})" if dead or empty else ""))
         raw = (self.args.packs / o["trade"] / "pack.json").read_text(encoding="utf-8")
         facts = ["city", "phone", "mobile", "address", "hours"]
         sample = [k for k in facts if k not in o["business"]
                   and any(d in pages for d in re.findall(r"\{\{" + k + r"\|([^}]+)\}\}", raw))]
         if sample:
             say(f"NOTE  still the pack's sample text, because the order did not give it: {', '.join(sample)}")
+        if sample:
+            self.not_for_visitors.append(f"sample text shows for: {', '.join(sample)}")
+        if "privacy" in drafts and "<form" in pages:
+            self.not_for_visitors.append("the privacy page is a draft, so forms collect details with no notice linked")
         if drafts:
             say(f"NOTE  left as drafts by the trade's pack, for the owner to publish: {', '.join(drafts)}")
         on = dict(db.execute("select module, enabled from site_modules"))
@@ -397,7 +426,10 @@ class Order:
         verdict(owners == 1, f"there is one owner account ({owners})")
         now = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S")
         live = db.execute("select count(*) from setup_link where redeemed_at is null and expires_at > ?", (now,)).fetchone()[0]
-        verdict(live == 1, f"there is one unused setup link that has not run out ({live})")
+        if self.owner_has_entered():
+            verdict(True, "the owner has signed in")
+        else:
+            verdict(live == 1, f"there is one unused setup link that has not run out ({live})")
         db.close()
         verdict("link" in self.state["done"], "the sender took the setup link")
         try:
@@ -448,6 +480,8 @@ def main():
                 raise Refused(f"this order never began '{order['site']}': nothing to remove")
             if "ready" in job.state["done"]:
                 raise Refused("the site passed and was handed over: remove it by hand with karb-ctl")
+            if job.owner_has_entered():
+                raise Refused("the owner has already used the site's link: it is theirs now; remove it by hand with karb-ctl")
             job.clear_half_made()
             job.state_file.unlink()
             shutil.rmtree(job.work, ignore_errors=True)
@@ -475,6 +509,10 @@ def main():
             job.state["done"].append("ready")
             job.save()
         say(f"{'PASS' if passed else 'FAIL'}: {order['site']}: {total - failed} of {total} checks passed, {time.monotonic() - started:.1f}s")
+        if passed and job.not_for_visitors:
+            say("      ready to hand over, NOT ready for visitors: " + "; ".join(job.not_for_visitors))
+        elif passed:
+            say("      ready to hand over")
         return 0 if passed else 1
     except Refused as e:
         say(f"REFUSED: {e}. Nothing was changed.")
