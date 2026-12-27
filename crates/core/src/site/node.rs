@@ -43,7 +43,13 @@ pub struct Node {
     /// The piece version an instance is linked to (stage 5c).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub version: Option<u32>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    /// Read leniently, as on a page block: a key this binary cannot read is
+    /// dropped alone, never the piece that holds it.
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "lenient_style"
+    )]
     pub style: Option<Style>,
     /// What a block that reads shows (map stage 4); refused on any other
     /// node (`node.bind`). Its content is checked by `Page::check`.
