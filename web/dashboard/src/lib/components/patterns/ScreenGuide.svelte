@@ -72,6 +72,10 @@
 		margin: 0 0 var(--space-gap-inline);
 		padding-inline-start: 1.5rem;
 	}
+	/* Persian digits beside Persian words; Latin digits on the English and Portuguese screens. */
+	ol:lang(fa) {
+		list-style-type: persian;
+	}
 	.reopen {
 		margin: 0;
 	}

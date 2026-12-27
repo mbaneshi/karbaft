@@ -223,7 +223,7 @@
 	.screen {
 		display: grid;
 		gap: var(--space-gap-section);
-		max-inline-size: 40rem;
+		max-inline-size: var(--size-measure-form);
 	}
 	.screen.with-preview {
 		max-inline-size: none;
@@ -271,6 +271,6 @@
 	.loading {
 		display: grid;
 		gap: var(--space-gap-stack);
-		max-inline-size: 40rem;
+		max-inline-size: var(--size-measure-form);
 	}
 </style>

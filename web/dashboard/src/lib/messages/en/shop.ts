@@ -22,6 +22,7 @@ export const SHOP = {
 	inStock: 'In stock',
 	outOfStock: 'Out of stock',
 	noCategory: 'No category',
+	priceCall: 'Contact us',
 
 	emptyTitle: 'You have no products yet',
 	emptyText: 'Add a product with its name, photo and price. It is not shown on the site until you switch "Publish" on.',

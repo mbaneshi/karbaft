@@ -113,7 +113,7 @@
 	.answer {
 		font-size: var(--font-size-lg);
 	}
-	.steps {
+	.steps:lang(fa) {
 		list-style-type: persian;
 	}
 	.comparison {

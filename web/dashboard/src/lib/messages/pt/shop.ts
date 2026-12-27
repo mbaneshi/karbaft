@@ -21,6 +21,7 @@ export const SHOP = {
 	inStock: 'Em stock',
 	outOfStock: 'Sem stock',
 	noCategory: 'Sem categoria',
+	priceCall: 'Contacte-nos',
 
 	emptyTitle: 'Ainda não tem produtos',
 	emptyText: 'Adicione um produto com nome, fotografia e preço. Não aparece no site enquanto não ativar «Publicar».',

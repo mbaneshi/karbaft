@@ -217,7 +217,7 @@ async fn a_v1_page_renders_unchanged() {
     // The menu bar and footer (icon and name link home; the footer repeats the menu).
     let brand = "<a class=\"brand\" href=\"/\">";
     assert!(html.contains(&format!(
-        "<nav class=\"site-nav\" aria-label=\"اصلی\">{brand}"
+        "<nav class=\"site-nav\" aria-label=\"اصلی\"><span class=\"nav-edge\" aria-hidden=\"true\"></span>{brand}"
     )));
     assert!(
         html.contains("<a href=\"/blog\">وبلاگ</a><button type=\"button\" class=\"mode-switch\"")

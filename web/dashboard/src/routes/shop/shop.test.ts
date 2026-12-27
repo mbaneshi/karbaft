@@ -93,6 +93,10 @@ describe('a product card', () => {
 		});
 	});
 
+	it('a zero price reads as the public page does, not as "0 rial"', () => {
+		expect(productCard(product('p0', { price_rial: 0 }), names).value).toBe(SHOP.priceCall);
+	});
+
 	it('says out of stock and draft in words, and has no photo address without a photo', () => {
 		const card = productCard(product('p2', { in_stock: false, published: false }), names);
 		expect(card.image).toBeNull();
