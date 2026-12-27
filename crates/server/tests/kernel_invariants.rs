@@ -2594,7 +2594,7 @@ async fn prepare(w: &World, name: &str) -> Value {
         // No such booking: the step answers `asked: false` and changes
         // nothing. Its send is covered by goal_first.rs (once, at the same
         // moment as the evening reminder, do not contact, quiet hours).
-        "appointment.remind_early" => json!({"booking": "k1-no-such-booking"}),
+        "appointment.remind_early" => json!({"booking": "k1-no-such-booking", "before": 6}),
         "shop_order.note_claim" => json!({"entity_type": "shop_payment_claim",
             "entity_id": create(w, "shop_payment_claim").await,
             "event": "shop_payment_claim.created",
@@ -3118,7 +3118,10 @@ const CAUSE_NOT_APPLICABLE: &[&str] = &[
     #[cfg(feature = "goals")]
     "goal.settled",
     // The goal "bookings kept": its at-risk read (listed in READS), and its
-    // step, whose fixture names no booking and so changes nothing.
+    // step, whose fixture names no booking and so changes nothing. Allowed
+    // only because goal_first.rs covers the step's cause:
+    // `the_second_goal_reminds_early_once` checks the event it writes carries
+    // the caller's cause.
     #[cfg(feature = "appointments")]
     "appointment.kept_at_risk",
     #[cfg(feature = "appointments")]

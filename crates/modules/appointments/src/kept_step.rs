@@ -60,7 +60,9 @@ pub struct AtRiskInput {
 }
 
 /// Bookings of the period that start within `before` hours, are booked or
-/// confirmed, have a mobile and have not been reminded: `{acts: [{booking}]}`.
+/// confirmed, have a mobile and have not been reminded: `{acts: [{booking,
+/// before}]}`. A booking made inside those hours is left out: it has just had
+/// its confirmation, and a reminder is for somebody who may have forgotten.
 /// Names no person; the id is the step's input.
 pub struct KeptAtRisk {
     pub(crate) db: Db,
@@ -94,16 +96,22 @@ impl Command for KeptAtRisk {
                AND julianday(json_extract(data, '$.start_at')) < julianday(?2)
                AND julianday(json_extract(data, '$.start_at')) > julianday(?3)
                AND julianday(json_extract(data, '$.start_at')) <= julianday(?4)
+               AND julianday(created_at)
+                   <= julianday(json_extract(data, '$.start_at')) - ?5 / 24.0
              ORDER BY json_extract(data, '$.start_at'), id",
         )
         .bind(from.to_rfc3339())
         .bind(to.to_rfc3339())
         .bind(now.to_rfc3339())
         .bind(until.to_rfc3339())
+        .bind(f64::from(i.before))
         .fetch_all(read.conn())
         .await
         .map_err(other)?;
-        let acts: Vec<Value> = ids.into_iter().map(|id| json!({ "booking": id })).collect();
+        let acts: Vec<Value> = ids
+            .into_iter()
+            .map(|id| json!({ "booking": id, "before": i.before }))
+            .collect();
         Ok(json!({ "acts": acts }))
     }
 }
@@ -112,12 +120,16 @@ impl Command for KeptAtRisk {
 #[serde(deny_unknown_fields)]
 pub struct RemindEarlyInput {
     pub booking: String,
+    /// The goal's hours: a booking made within them before its start is
+    /// left alone (checked again here, as in `appointment.kept_at_risk`).
+    pub before: u32,
 }
 
 /// Sends one booking's reminder now, through the outreach rules, and marks it
 /// reminded: `{asked: true}`. `{asked: false}` (with `held`, the rule's code,
 /// when one held it back) when there is nothing to do: gone, not booked or
-/// confirmed, already reminded, past, reminders off, or no text to send.
+/// confirmed, already reminded, past, made within `before` hours of its
+/// start, reminders off, or no text to send.
 /// Safe to call twice: the second call finds the mark.
 pub struct RemindEarly {
     pub(crate) db: Db,
@@ -152,6 +164,19 @@ impl Command for RemindEarly {
         let reminders_on =
             serde_json::from_value::<Effective>(data["switches"].clone()).is_ok_and(|e| e.reminder);
         if !due || !reminders_on {
+            return Ok(skip);
+        }
+        let made_late: bool = sqlx::query_scalar(
+            "SELECT julianday(created_at)
+                    > julianday(json_extract(data, '$.start_at')) - ? / 24.0
+             FROM appointments_booking WHERE id = ?",
+        )
+        .bind(f64::from(i.before))
+        .bind(id)
+        .fetch_one(tx.conn())
+        .await
+        .map_err(other)?;
+        if made_late {
             return Ok(skip);
         }
         let Some((mobile, body)) = reminder_text(tx.conn(), &data).await? else {

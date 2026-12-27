@@ -1139,8 +1139,20 @@ const PATIENT: &str = "09121112233";
 
 impl Site {
     /// A booked visit with a mobile and reminders on (hour 0), starting at
-    /// `start`, not yet reminded: invented data, written as a row.
+    /// `start` and booked three days before it, not yet reminded: invented
+    /// data, written as a row.
     async fn visit(&self, id: &str, start: chrono::DateTime<chrono::Utc>) {
+        self.visit_made(id, start, start - chrono::Duration::days(3))
+            .await;
+    }
+
+    /// [`Site::visit`], booked at `made`.
+    async fn visit_made(
+        &self,
+        id: &str,
+        start: chrono::DateTime<chrono::Utc>,
+        made: chrono::DateTime<chrono::Utc>,
+    ) {
         use karb_module_appointments::switches::{BookingSettings, ServiceSwitches, resolve};
         let mut switches = resolve(
             &BookingSettings::default(),
@@ -1158,11 +1170,12 @@ impl Site {
         sqlx::query(
             "INSERT INTO appointments_booking
                (id, data, version, search_key, created_at, updated_at)
-             VALUES (?, ?, 1, '', strftime('%Y-%m-%dT%H:%M:%fZ', 'now'),
-                     strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))",
+             VALUES (?, ?, 1, '', ?, ?)",
         )
         .bind(id)
         .bind(data.to_string())
+        .bind(made.format("%Y-%m-%dT%H:%M:%S%.3fZ").to_string())
+        .bind(made.format("%Y-%m-%dT%H:%M:%S%.3fZ").to_string())
         .execute(&self.state.pool)
         .await
         .unwrap();
@@ -1196,8 +1209,12 @@ impl Site {
 
     async fn remind_early(&self, id: &str) -> Value {
         let job = Goals::job_ctx(&self.state);
-        self.run(&job, "appointment.remind_early", json!({ "booking": id }))
-            .await
+        self.run(
+            &job,
+            "appointment.remind_early",
+            json!({ "booking": id, "before": 6 }),
+        )
+        .await
     }
 }
 
@@ -1219,6 +1236,53 @@ async fn the_second_goal_reminds_early_once() {
     // And the step itself, asked again, does nothing.
     assert_eq!(s.remind_early("soon").await["asked"], json!(false));
     assert_eq!(s.texts_to_patient().await, 1);
+}
+
+#[tokio::test]
+async fn the_steps_change_carries_the_callers_cause() {
+    let s = site().await;
+    s.visit("soon", s.state.clock.now() + chrono::Duration::hours(3))
+        .await;
+    let job = Ctx {
+        cause: Some("goal:k1-cause".to_owned()),
+        ..Goals::job_ctx(&s.state)
+    };
+    let out = s
+        .run(
+            &job,
+            "appointment.remind_early",
+            json!({"booking": "soon", "before": 6}),
+        )
+        .await;
+    assert_eq!(out["asked"], json!(true));
+    let causes: Vec<Option<String>> = sqlx::query_scalar(
+        "SELECT cause FROM event_log WHERE entity_type = 'booking' AND entity_id = 'soon'",
+    )
+    .fetch_all(&s.state.pool)
+    .await
+    .unwrap();
+    assert!(!causes.is_empty());
+    assert!(
+        causes.iter().all(|c| c.as_deref() == Some("goal:k1-cause")),
+        "{causes:?}"
+    );
+}
+
+#[tokio::test]
+async fn a_visit_booked_the_same_morning_gets_no_early_reminder() {
+    let s = site().await;
+    s.kept_goal().await;
+    let now = s.state.clock.now();
+    // Booked an hour ago for three hours from now: inside the goal's six.
+    let start = now + chrono::Duration::hours(3);
+    s.visit_made("fresh", start, now - chrono::Duration::hours(1))
+        .await;
+    let r = only(&s.pass(48).await).clone();
+    assert_eq!((r.at_risk, r.started), (0, 0));
+    // Asked directly, the step leaves it alone too.
+    assert_eq!(s.remind_early("fresh").await["asked"], json!(false));
+    assert_eq!(s.texts_to_patient().await, 0);
+    assert!(!s.reminded("fresh").await);
 }
 
 #[tokio::test]
@@ -1253,12 +1317,12 @@ async fn the_evening_reminder_and_the_goals_step_at_once_send_one_text() {
     let evening = Ctx::system(Actor::job(&["appointment:system"]));
     let input = json!({ "booking": "eve" });
     let (a, b) = tokio::join!(
-        s.state
-            .commands
-            .run(&evening, "appointment.remind", input.clone()),
-        s.state
-            .commands
-            .run(&Goals::job_ctx(&s.state), "appointment.remind_early", input),
+        s.state.commands.run(&evening, "appointment.remind", input),
+        s.state.commands.run(
+            &Goals::job_ctx(&s.state),
+            "appointment.remind_early",
+            json!({ "booking": "eve", "before": 48 })
+        ),
     );
     let (a, b) = (a.unwrap(), b.unwrap());
     let sent = [a["reminded"] == json!(true), b["asked"] == json!(true)];
