@@ -20,3 +20,7 @@ It needs docker, gpg, pnpm and cargo, and about 20 GB of free disk.
   person who writes the file by hand.
 - CI runs `scripts/test-release-lock.sh`: the lock holds, and it turns red when `promote` stops asking, when a
   pack is left out, and when "not run" counts as passed.
+
+On `dev` b812767b8 with the parts merged in (27 December): closed. `there_and_back` fails in all 11 packs;
+`upgrade` passes in all 11; the rehearsal passes. A full run took 11 minutes with a cold build and 7 to 8 with a
+warm one, on 4 cores.

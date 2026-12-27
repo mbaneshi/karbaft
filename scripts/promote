@@ -29,6 +29,7 @@ git rev-parse --verify --quiet "refs/tags/$tag" >/dev/null \
   && { echo "✗ tag $tag already exists" >&2; exit 1; }
 
 # Refuse to release a dirty tree.
+# shellcheck disable=SC2015
 git diff --quiet && git diff --cached --quiet \
   || { echo "✗ working tree is dirty — commit or stash first" >&2; exit 1; }
 

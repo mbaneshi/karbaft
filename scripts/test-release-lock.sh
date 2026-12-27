@@ -107,6 +107,7 @@ plant() {
 		exit 1
 	fi
 }
+# shellcheck disable=SC2016 # the dollar is matched as written
 plant "promote no longer asks" promote '/release-gate" "\$dev_sha"/,+1d'
 plant "a pack is left out" release-gate 's/for p in packs for n in PACK_PARTS/for p in packs[:1] for n in PACK_PARTS/'
 plant "not run counts as passed" release-gate 's/part\["result"\] != "passed"/part["result"] == "failed"/'
