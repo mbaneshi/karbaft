@@ -16,13 +16,15 @@ The order (every key shown; "look", "features" and business details other than t
      "features": {"add": ["faq"], "remove": []},
      "business": {"business_name": "...", "city": "...", "mobile": "..."}}
 
+One order runs at a time on a host: a second run waits for the first.
+
 Run it again after any failure: finished steps are kept, the unfinished one is done again from a clean
 start, and a site that already passed is only checked. Exit codes: 0 the site passed, 1 a step or a
 check failed, 2 the order or the call is wrong (nothing was changed).
 
 KARB_ORDER_BREAK=before:STEP|after:STEP|content:migrated breaks the run on purpose, for tests.
 """
-import argparse, html, json, os, re, shutil, sqlite3, subprocess, sys, tempfile, time, urllib.error, urllib.request
+import argparse, fcntl, html, json, os, re, shutil, socket, sqlite3, subprocess, sys, tempfile, time, urllib.error, urllib.request
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -55,7 +57,8 @@ def maybe_break(point):
 def run(*cmd, secret=False):
     r = subprocess.run([str(c) for c in cmd], capture_output=True, text=True)
     if r.returncode != 0:
-        lines = (r.stderr if secret else r.stderr + r.stdout).strip().splitlines()
+        lines = [l for l in (r.stderr if secret else r.stderr + r.stdout).strip().splitlines()
+                 if not l.startswith(("Created symlink", "Removed "))]
         raise Failed(f"{Path(str(cmd[0])).name} {cmd[1]} stopped ({r.returncode}): " + " | ".join(lines[-3:]))
     return r.stdout
 
@@ -158,6 +161,8 @@ def check_order(order, args):
     with tempfile.TemporaryDirectory() as tmp:
         tmp = Path(tmp)
         pack = build_recipe(order, args.packs, tmp)
+        if "{{business_name" not in (tmp / "pack" / "pack.json").read_text(encoding="utf-8"):
+            raise Refused(f"the trade '{order['trade']}' has no place for the business name: the site would carry the sample's name")
         written = (pack.get("languages") or {}).get("base", "fa")
         if written != order["language"]:
             raise Refused(f"the trade '{order['trade']}' has its text in {written} only, not in {order['language']}")
@@ -219,6 +224,21 @@ class Order:
         lines = f.read_text().splitlines() if f.exists() else []
         return [l.split() for l in lines if l.strip() and not l.lstrip().startswith("#")]
 
+    def free_port(self):
+        """The first port no listed site holds and nothing else listens on."""
+        taken = {int(p) for _, _, p in self.inventory()}
+        for port in range(8100, 9000):
+            if port in taken:
+                continue
+            with socket.socket() as s:
+                s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+                try:
+                    s.bind(("127.0.0.1", port))
+                except OSError:
+                    continue
+            return port
+        raise Failed("no free port from 8100 to 8999")
+
     def port(self):
         return next(int(p) for s, _, p in self.inventory() if s == self.site)
 
@@ -245,10 +265,8 @@ class Order:
     def make_site(self):
         self.clear_half_made()
         o = self.o
+        port = self.free_port()
         if o["country"] == "IR":
-            port = 8100
-            while any(int(p) == port for _, _, p in self.inventory()):
-                port += 1
             ETC.mkdir(parents=True, exist_ok=True)
             with open(ETC / "instances", "a") as f:
                 f.write(f"{self.site} {o['host']} {port}\n")
@@ -256,7 +274,7 @@ class Order:
         else:
             self.work.mkdir(parents=True, exist_ok=True)
             customer = self.work / "customer.toml"
-            customer.write_text(f'site = "{self.site}"\nhost = "{o["host"]}"\nlabel = "{self.args.label}"\n')
+            customer.write_text(f'site = "{self.site}"\nhost = "{o["host"]}"\nport = {port}\nlabel = "{self.args.label}"\n')
             run(self.args.provision, "--country", o["country"], "--customer", customer,
                 "--binary", self.args.binary, "--countries-dir", self.args.countries)
 
@@ -352,13 +370,20 @@ class Order:
         verdict(not differ, f"the look is «{o.get('look', 'default')}»" + (f" (differs in {', '.join(differ)})" if differ else ""))
         drafts = [p["slug"] for p in pack.get("pages", []) if not p.get("published")]
         slugs = [p["slug"] for p in pack.get("pages", []) if p.get("published")]
-        closed = []
+        closed, pages = [], ""
         for slug in slugs:
             path = "/" if slug == "home" else f"/{slug}"
             code, body = self.get(path)
+            pages += html.unescape(body)
             if code != 200 or "{{" in body:
                 closed.append(f"{path} ({code})")
         verdict(not closed, f"all {len(slugs)} published pages open with nothing left unfilled" + (f"; wrong: {', '.join(closed)}" if closed else ""))
+        raw = (self.args.packs / o["trade"] / "pack.json").read_text(encoding="utf-8")
+        facts = ["city", "phone", "mobile", "address", "hours"]
+        sample = [k for k in facts if k not in o["business"]
+                  and any(d in pages for d in re.findall(r"\{\{" + k + r"\|([^}]+)\}\}", raw))]
+        if sample:
+            say(f"NOTE  still the pack's sample text, because the order did not give it: {', '.join(sample)}")
         if drafts:
             say(f"NOTE  left as drafts by the trade's pack, for the owner to publish: {', '.join(drafts)}")
         on = dict(db.execute("select module, enabled from site_modules"))
@@ -388,6 +413,17 @@ def build_recipe_preview(order, packs):
         return build_recipe(order, packs, Path(tmp))
 
 
+def take_turn():
+    (ETC / "orders").mkdir(parents=True, exist_ok=True)
+    lock = open(ETC / "orders" / ".lock", "w")
+    try:
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except BlockingIOError:
+        say("      another order is running; waiting for it")
+        fcntl.flock(lock, fcntl.LOCK_EX)
+    return lock
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("order")
@@ -402,6 +438,7 @@ def main():
     started = time.monotonic()
     try:
         order = read_order(args.order)
+        lock = take_turn()  # held until the process ends
         job = Order(order, args)
         ours = job.state_file.exists()
         if ours and job.state["order"] != order:
@@ -424,12 +461,16 @@ def main():
             if taken:
                 raise Refused(f"the name '{job.site}' or the host '{order['host']}' is already in use")
         if "ready" not in job.state["done"]:
+            maybe_break("before:check")
             check_order(order, args)
             say("DONE  check: the order can be built")
+            maybe_break("after:check")
             job.step("site", job.make_site)
             job.step("content", job.content)
             job.step("link", job.link)
+        maybe_break("before:verify")
         passed, failed, total = job.check()
+        maybe_break("after:verify")
         if passed and "ready" not in job.state["done"]:
             job.state["done"].append("ready")
             job.save()
@@ -440,6 +481,9 @@ def main():
         return 2
     except Failed as e:
         say(f"FAIL: {e}. Run the same order again to go on, or --remove to set the site aside.")
+        return 1
+    except (OSError, sqlite3.Error, ValueError) as e:
+        say(f"FAIL: the host could not do a step: {e}. Put that right and run the same order again.")
         return 1
 
 
