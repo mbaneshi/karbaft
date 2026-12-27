@@ -16,6 +16,7 @@ mod facts;
 mod order;
 mod order_commands;
 mod order_pages;
+mod owner;
 mod pages;
 mod product;
 mod request;
@@ -68,6 +69,7 @@ impl Module for Shop {
         include_str!("../module.toml")
     }
     fn register(&self, m: &mut ModuleBuilder) {
+        m.owner_work(|db| owner::Shop { db });
         m.entity::<Category>();
         m.entity::<Product>();
         m.entity::<Request>();

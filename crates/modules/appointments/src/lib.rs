@@ -19,6 +19,7 @@ pub mod hours;
 pub mod messages;
 pub mod model;
 pub mod occupancy;
+mod owner;
 pub mod readiness;
 mod release;
 pub mod rows;
@@ -47,6 +48,7 @@ impl Module for Appointments {
         include_str!("../module.toml")
     }
     fn register(&self, m: &mut ModuleBuilder) {
+        m.owner_work(|db| owner::Bookings { db });
         m.entity::<Location>();
         m.entity::<Service>();
         m.entity::<Provider>();
