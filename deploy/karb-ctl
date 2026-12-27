@@ -1340,8 +1340,10 @@ home_has_content() {
 		"$KARB_PYTHON" -I -c '
 import sqlite3, sys
 db = sqlite3.connect("file:%s?mode=ro" % sys.argv[1], uri=True, timeout=30)
-for table in ("document", "settings", "storage_object"):
-    if db.execute("SELECT 1 FROM %s LIMIT 1" % table).fetchone():
+# The currency row is what a migration writes into every new database.
+for table, where, args in (("document", "1", ()), ("settings", "NOT (\"group\" = ? AND updated_by IS NULL)", ("currency",)),
+                           ("storage_object", "1", ())):
+    if db.execute("SELECT 1 FROM %s WHERE %s LIMIT 1" % (table, where), args).fetchone():
         print(table)
 ' "$(data_dir "$1")/karb.db"
 }
