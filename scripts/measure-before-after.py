@@ -8,7 +8,9 @@ docs/measurements/2026-12-27-before-and-after-plan.md.
 
 Each ref is built from its own worktree with its own dashboard (release,
 static musl, default features). Both get the same invented site: 20 pages,
-200 posts, 100 products. Runs alternate (ABBAAB). The server is pinned to
+200 posts, 100 products; the blog post is measured again on a site with 10
+posts. One series, six runs a side, order ABBAABBAABBA, the middle of all six
+decides. Each run waits for a quiet machine and records its load. The server is pinned to
 half of the cores and the clients to the other half. Nothing leaves
 127.0.0.1. Linux, standard library, plus node with Playwright.
 
@@ -100,8 +102,8 @@ def build(repo, ref, work, side):
     return os.path.join(target, TARGET, "release", "karb")
 
 
-def invented_pack(repo, ref, path):
-    """The mobile-shop pack of the `before` ref, grown to 20/200/100."""
+def invented_pack(repo, ref, path, post_count):
+    """The mobile-shop pack of the `before` ref, grown to 20 pages, 100 products."""
     base = os.path.join(path, "mobile-shop")
     os.makedirs(base)
     archive = subprocess.run(["git", "-C", repo, "archive", ref, "packs/mobile-shop"],
@@ -119,7 +121,7 @@ def invented_pack(repo, ref, path):
     pack["pages"] += pages
     pack["posts"] += [{"slug": f"post-{n}", "title": f"نوشتهٔ آزمایشی {n}", "published": True,
                        "published_at": None, "body": body}
-                      for n in range(1, 201 - len(pack["posts"]))]
+                      for n in range(1, post_count + 1 - len(pack["posts"]))]
     pack["seed"].append({"type": "shop_category", "key": "measure", "data": {
         "name": "کالاهای آزمایشی", "slug": "measure", "position": 9, "published": True,
         "attributes": []}})
@@ -231,15 +233,44 @@ def burst(paths, total=3000, width=32):
     return statuses
 
 
-def one_run(args, side, karb, pack, password, number, js):
+def quiet(limit, wait):
+    """Waits until the one-minute load is under `limit`; says how long it took."""
+    started = time.monotonic()
+    while os.getloadavg()[0] > limit and time.monotonic() - started < wait:
+        time.sleep(10)
+    return {"load": os.getloadavg(), "waited_s": round(time.monotonic() - started),
+            "quiet": os.getloadavg()[0] <= limit}
+
+
+def few_posts(args, karb, pack, root, password, server_cores):
+    """The blog post again, on a site with 10 posts."""
+    cfg, data, _ = seed(karb, pack, root, password)
+    with open(os.path.join(root, "server.log"), "w") as log:
+        server = Server(karb, cfg, server_cores, log)
+        try:
+            path = "/blog/post-5"
+            status = fetch(path)[0]
+            if status != 200:
+                sys.exit(f"{path} answered {status}")
+            for _ in range(50):
+                fetch(path)
+            samples = [fetch(path)[1] for _ in range(args.requests)]
+        finally:
+            server.stop()
+    shutil.rmtree(data)
+    return samples
+
+
+def one_run(args, side, karb, packs, password, number, js):
     server_cores, client_cores = args.cores
     os.sched_setaffinity(0, client_cores)
     root = os.path.join(args.work, "runs", f"{number}-{side}")
     os.makedirs(root)
-    cfg, data, apply_s = seed(karb, pack, root, password)
+    cfg, data, apply_s = seed(karb, packs[200], root, password)
     os.sync()
     row = {"run": number, "side": side, "apply_s": apply_s,
-           "disk_seeded_bytes": tree_bytes(data), "load_before": os.getloadavg()[0]}
+           "disk_seeded_bytes": tree_bytes(data),
+           "machine": quiet(args.quiet_load, args.quiet_wait)}
     log = open(os.path.join(root, "server.log"), "w")
 
     starts = []
@@ -294,6 +325,9 @@ def one_run(args, side, karb, pack, password, number, js):
         finally:
             server.stop()
     shutil.rmtree(data)
+    row["post10_ms"] = few_posts(args, karb, packs[10], os.path.join(root, "ten"),
+                                 password, server_cores)
+    row["load_after"] = os.getloadavg()
     return row
 
 
@@ -308,18 +342,25 @@ def pct(values, q):
 METRICS = [
     ("home, median ms", lambda r: pct(r["home_ms"], .5)),
     ("home, p95 ms", lambda r: pct(r["home_ms"], .95)),
-    ("blog post, median ms", lambda r: pct(r["post_ms"], .5)),
-    ("blog post, p95 ms", lambda r: pct(r["post_ms"], .95)),
+    ("blog post at 200 posts, median ms", lambda r: pct(r["post_ms"], .5)),
+    ("blog post at 200 posts, p95 ms", lambda r: pct(r["post_ms"], .95)),
+    ("blog post at 10 posts, median ms", lambda r: pct(r["post10_ms"], .5)),
+    ("blog post at 10 posts, p95 ms", lambda r: pct(r["post10_ms"], .95)),
     ("owner first screen, median ms", lambda r: pct([s["ms"] for s in r["owner"]["samples"]], .5)),
     ("owner first screen, p95 ms", lambda r: pct([s["ms"] for s in r["owner"]["samples"]], .95)),
+    ("owner first content, median ms",
+     lambda r: pct([s["fcp_ms"] for s in r["owner"]["samples"] if s["fcp_ms"] is not None], .5)),
+    ("owner first content, p95 ms",
+     lambda r: pct([s["fcp_ms"] for s in r["owner"]["samples"] if s["fcp_ms"] is not None], .95)),
+    ("applying the pack, s", lambda r: r["apply_s"]),
     ("first screen KB on the wire",
      lambda r: pct([s["wire_bytes"] for s in r["owner"]["samples"]], .5) / 1000),
     ("first screen KB unpacked",
      lambda r: pct([s["decoded_bytes"] for s in r["owner"]["samples"]], .5) / 1000),
     ("first screen requests",
      lambda r: pct([s["requests"] for s in r["owner"]["samples"]], .5)),
-    ("home KB on the wire", lambda r: r["home_bytes_wire"] / 1000),
-    ("blog post KB on the wire", lambda r: r["post_bytes_wire"] / 1000),
+    ("home page KB as sent", lambda r: r["home_bytes_wire"] / 1000),
+    ("blog post KB as sent", lambda r: r["post_bytes_wire"] / 1000),
     ("start-up, median ms", lambda r: pct(r["start_ms"], .5)),
     ("memory at rest, RSS MB", lambda r: r["mem_rest"]["VmRSS"] / 1024),
     ("memory at rest, private dirty MB", lambda r: r["mem_rest"]["Private_Dirty"] / 1024),
@@ -332,7 +373,7 @@ METRICS = [
 
 
 def summarise(result):
-    lines = [f"{'metric':38} {'before (min..max)':>28} {'after (min..max)':>28} {'change':>8}  verdict"]
+    lines = [f"{'metric':38} {'before (min..max)':>28} {'after (min..max)':>28} {'change':>8} {'sees':>7}  verdict"]
     rows = METRICS + [("program size MB", None)]
     for name, take in rows:
         cells, mid, spread = [], {}, {}
@@ -347,7 +388,10 @@ def summarise(result):
         change = (mid["after"] - mid["before"]) / mid["before"] * 100 if mid["before"] else 0
         real = abs(change) > 5 and abs(mid["after"] - mid["before"]) > max(spread.values())
         verdict = ("better" if change < 0 else "WORSE") if real else "unchanged"
-        lines.append(f"{name:38} {cells[0]:>28} {cells[1]:>28} {change:+7.1f}%  {verdict}")
+        # the smallest change this series could have called: over 5 % and over the spread
+        sees = max(5.0, max(spread.values()) / mid["before"] * 100) if mid["before"] else 0
+        note = "  (middle over 5 % worse)" if change > 5 and not real else ""
+        lines.append(f"{name:38} {cells[0]:>28} {cells[1]:>28} {change:+7.1f}% {sees:6.1f}%  {verdict}{note}")
     return "\n".join(lines)
 
 
@@ -359,7 +403,9 @@ def main():
     ap.add_argument("--out", help="raw result file (default <work>/raw.json)")
     ap.add_argument("--repo", default=os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
     ap.add_argument("--prebuilt", action="append", default=[], help="side=/path/to/karb")
-    ap.add_argument("--runs", type=int, default=3, help="per side, at least 3")
+    ap.add_argument("--runs", type=int, default=6, help="per side; the plan says 6")
+    ap.add_argument("--quiet-load", type=float, default=0.3, help="one-minute load to start a run")
+    ap.add_argument("--quiet-wait", type=float, default=600, help="longest wait for it, s")
     ap.add_argument("--requests", type=int, default=500)
     ap.add_argument("--screens", type=int, default=40)
     ap.add_argument("--starts", type=int, default=15)
@@ -388,10 +434,14 @@ def main():
                     "client_cores": sorted(args.cores[1]), "memory_mb": total,
                     "kernel": os.uname().release},
         "binary_bytes": {s: os.path.getsize(binaries[s]) for s in SIDES},
-        "settings": {k: getattr(args, k) for k in ("runs", "requests", "screens", "starts", "settle")},
+        "settings": {k: getattr(args, k) for k in ("runs", "requests", "screens", "starts", "settle", "quiet_load")},
         "runs": [],
     }
-    pack, result["site"] = invented_pack(args.repo, args.before, os.path.join(args.work, "pack"))
+    packs = {}
+    for count in (200, 10):
+        packs[count], site = invented_pack(args.repo, args.before,
+                                           os.path.join(args.work, f"pack{count}"), count)
+        result.setdefault("site", site)
     js = os.path.join(args.work, "browser.js")
     with open(js, "w") as f:
         f.write(BROWSER_JS)
@@ -401,11 +451,11 @@ def main():
     out = args.out or os.path.join(args.work, "raw.json")
     for number, side in enumerate(order, 1):
         password = secrets.token_urlsafe(18)
-        row = one_run(args, side, binaries[side], pack, password, number, js)
+        row = one_run(args, side, binaries[side], packs, password, number, js)
         result["runs"].append(row)
         with open(out, "w") as f:
             json.dump(result, f, separators=(",", ":"))
-        print(f"run {number} {side} done", flush=True)
+        print(f"run {number} {side} done, load {row['machine']}", flush=True)
     print(summarise(result))
     with open(os.path.splitext(out)[0] + ".summary.txt", "w") as f:
         f.write(summarise(result) + "\n")
