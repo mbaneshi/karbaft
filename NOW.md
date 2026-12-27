@@ -1,8 +1,8 @@
 # Now
 
-**Updated: 2026-12-27 06:38 Tehran** by session 5, the supervisor. State of the hour: `.claude/skills/takeover/supervisor brief`.
-The role and its limits: `docs/operations/SUPERVISOR_MANDATE.md`. Until #1390 is merged, this file and the script are only on the
-branch `docs/supervisor-mandate`, and FD-64 to FD-69 only on `docs/founder-decisions-dec-26` (#1391).
+**Updated: 2026-12-27 07:11 Tehran** by session 5, the supervisor. State of the hour: `.claude/skills/takeover/supervisor brief`.
+The role and its limits: `docs/operations/SUPERVISOR_MANDATE.md`. The script and the mandate are in `dev` since #1390;
+FD-64 to FD-69 arrive with carrier 1 (#1391).
 
 ## Goal, and why this order
 
@@ -14,7 +14,7 @@ are weeks away, so architecture comes before handing the app to customers.
 This replaces FD-42, FD-43, own sites first (12-16), ten customers in 30 days (12-22) and clinics first (12-25). Market
 research, pricing and sales wait (FD-68). An urgent repair for a customer still goes first, with the founder's yes.
 
-1. Finish what is tested: write queue, then conversations, then the faster checks.
+1. Finish what is tested: write queue and conversations are in `dev`; now carrier 1, then the faster checks.
 2. Module boundaries: the server stops naming a module's tables. Everything later (own upgrades, provisioning, scale)
    needs modules that stand alone.
 3. Interface as data: one general way to say where a piece stands in its parent, instead of a feature per layout.
@@ -42,14 +42,14 @@ founder's approval.
 
 | Session | Role | Program piece, until 2027-01-03 |
 |---|---|---|
-| 1 | only merger, releases, karbaft.ir upgrades | #1384, the five texts, carrier 1, then session 4's CI change, then carrier 2 |
-| 2 | interface as data | repairs of the dashboard and the sample shop seen by the founder on a wide screen; on `ee8819e8d` |
-| 3 | kernel and module boundaries | #1392 once #1384 is in; the server's last 13 uses of module tables (15 to 2), on `0387056a7`; then `KERNEL.md` brought in line with the code |
-| 4 | tests, moved sites | shorter checks: the prepared change, then the next longest groups, minutes before and after |
+| 1 | only merger, releases, karbaft.ir upgrades | the five texts, carrier 1, then session 4's CI change, then carrier 2 |
+| 2 | interface as data | screen repairs on `local/place-screens`; last commit (previews, page fingerprints) follows session 5's proof |
+| 3 | kernel and module boundaries | #1392 is in carrier 1; the server's last module table names are out (15 to 2) and the users column of `KERNEL.md` is written, both in carrier 2 |
+| 4 | tests, moved sites | shorter checks: `ci/trim-and-cad` `e6b98d5ab` is pushed, its pull request opens after carrier 1; minutes before and after |
 | 5 | supervisor; second test of kernel changes | assignments, second runs, the private defect list, server repairs to be asked |
-| 6 | conversations | repairs #1384 if a test fails; #740 (the whole event history is read into memory) and blog pages that grow with the number of posts; then small known defects from session 5's list |
-| 7 | independent reviewer, reading only | who really uses each part listed in `KERNEL.md`; then each finished piece |
-| steward (cloud) | repository | remaining issues, contradicting documents, one evidence list of what can be closed, one of branches |
+| 6 | conversations | #740 and the blog pages are written and in carrier 2; then small known defects from session 5's list |
+| 7 | independent reviewer, reading only | has read all pieces of carrier 2 and the CI change; then each new piece |
+| steward (cloud) | repository | closing done; contradicting documents, one list of branches |
 
 Session 8, the Android app and about 28 cloud sessions are parked: do not wake them. Messages between sessions work only
 between open sessions of the founder's account.
@@ -58,13 +58,13 @@ between open sessions of the founder's account.
 
 | Work | Owner | Where | State | Finished when |
 |---|---|---|---|---|
-| Write queue (#608): no more "database is locked" | 3, merge: 1 | #1388, merged as `fab0ce819` on 2026-12-27 00:46 | in `dev` with exactly the tested files; `dev`'s run 52009844961 going | `dev` green. A 60 s run on a quiet Linux host stays open in #608 |
-| Send and reply by hand | 6, merge: 1 | #1384 at `c15bbdac4`, on `dev` `fab0ce819` | second session's run complete, text says so; in run 52010273310 one job is red: dashboard-e2e, 2 of 1,038 tests, both pictures of the page editor, which this change does not touch; reproduced on a slowed machine (1 of 16), timing in the editor's preview. When the run has ended, the founder is asked to repeat that one job (about 24 minutes); no push to the branch before that | merged; in no build until the privacy text covers it, switching on is the founder's |
+| Write queue (#608): no more "database is locked" | 3 | #1388, in `dev` since 2026-12-27 00:46 | `dev` green | done; a 60 s run on a quiet Linux host stays open in #608 |
+| Send and reply by hand | 6 | #1384, in `dev` as `5cf18d42c` since 2026-12-27 07:07 | `dev`'s run 52051678050 green | done; in no build until the privacy text covers it, switching on is the founder's |
 | "Stop all agents" also stops the older chat path and the Bale bot (#598) | 6 | `fix/stop-covers-old-chat` `1feae9656`, rides in the carrier | the founder on 2026-12-27: "yes, let session 6 prepare the stop switch fix". Written, read, its own tests pass, 5 of 7 fail without it; session 5's run: 4,609 server tests passed, 0 failed, the seven new ones also run by name; the build without leads: 1,238 passed, 0 failed | merged after the waiting work (founder approved 2026-12-27), once GitHub is green |
-| Checks are not repeated on files they passed | 4 | `06e2c09a5`, rides with #1384; text in #1389 | tested, broken on purpose 4 ways, all noticed | minutes measured before and after |
+| Checks are not repeated on files they passed | 4 | `06e2c09a5`, rides with #1384; text in #1389 | in `dev` with #1384 | minutes measured before and after |
 | Tests that count how often server and modules reach into each other, and a small test module | 3 | local `9c6f6188b` | pass; 6 breaks on purpose, all noticed | merged; then the counts may only fall |
-| Server names no table of booking, shop or CRM (serves #612, module boundaries) | 3 | booking: draft #1392, `7ede0d1ef`; shop and CRM: `refactor/shop-out-of-server` `0387056a7` on top | the founder said yes to all three (FD-69). Booking: second session's run complete, no failure. Shop and CRM: read line by line, second session's run complete on `c17d6fcc0`, no failure | merged after #1384, each part first run by a second session; the count of such places falls 36 → 11 → 2 |
-| Interface as data (FD-68) | 2 | `local/place-kind` `ee8819e8d` (four repairs and one text after session 7's review of `705d371d5`), on `fab0ce819`: one style kind `place` with `span`, `span_rows`, `stay` | existing pages byte for byte the same; session 5's run: 4,619 server tests and 148 browser tests, 0 failed | merged with the carrier (founder approved 2026-12-27) |
+| Server names no table of booking, shop or CRM (serves #612, module boundaries) | 3 | booking: #1392, `efac0de7b`; shop and CRM: `refactor/shop-out-of-server` `0387056a7` on top | the founder said yes to all three (FD-69). Booking: second session's run complete, no failure. Shop and CRM: read line by line, second session's run complete on `c17d6fcc0`, no failure | merged after #1384, each part first run by a second session; the count of such places falls 36 → 11 → 2 |
+| Interface as data (FD-68) | 2 | `local/place-kind` `425bf76ff`, on `fab0ce819`: one style kind `place` with `span`, `span_rows`, `stay` | existing pages byte for byte the same; session 5's run: 4,619 server tests and 148 browser tests, 0 failed | merged with the carrier (founder approved 2026-12-27) |
 | Two old provisioning pieces: languages checked before anything is written (#1336), a test that applies every sample site (#1335) | 2 | local only: `local/recipe-languages` ec7fa37e2, `local/showcases-test` 267d2d384 (both in the recovery repository) | done, their own tests pass on today's `dev` | a turn after booking and shop, with a full run |
 | First goal, as a local demonstration (#326): at least 90% of enquiries answered within 24 hours | 6 | own branch from `dev` `fab0ce819`, started 2026-12-27 03:24; builds on #825 (merged) and the plan in #786 | approved by the founder on 2026-12-27, before voice, with limits: an example of a general capability, synthetic data, local, no new kernel primitive, no architecture change, no production, no real messages. The stop switch is verified; the design was read by session 5 and changed in five points (a fixed catalogue in code instead of command names in the record; only a person switches a goal on) | one test shows goal off (missed) and on (met), with proposals, approvals, actions and verified outcomes counted apart, a second goal on another measure, and the stop switch obeyed; then the founder gets the result |
 | What an agent may do alone (#597 to #599) | 6 | draft r2 of 2026-12-27, on the Mac only | read and checked against the code; nothing decided | the founder has decided |
@@ -73,11 +73,10 @@ between open sessions of the founder's account.
 | Supervisor mandate 1.0, FD-64 to FD-69 | 5, merge: 1 | #1390, #1391 | six fresh sessions tried it, one on another machine: state recovered, a held role was not taken; findings repaired | merged. #1390 repeats no long test; #1391 does, so it goes in right after #1384 |
 | Backup of unsaved work | 5 | private repository `mbaneshi/karbaft-recovery`: 127 branches as `mac/NAME`; its first page says how to bring one back | restored once from GitHub into an empty folder: every branch the same commit, every object there. Branches made later are not in it until the copy runs again | drafts and notes follow, only the engineering part, encrypted with a key the founder keeps; the copy runs again after each day of work |
 
-**Order into `dev`:** #1384 (with `06e2c09a5`), directly followed by #1390, #1389, #1391, #1394 and #1395, which are documents, so that
-one run of `dev` covers them all (#1390 before #1384 would change the file trees that #1384 is checked against) · one carrier, joined, pushed and opened by session 1: #1392 (booking, with
-`08fa93c31` and the preview repair `efdb9f1a1`), shop/CRM `0387056a7`, stop switch `1feae9656`, layout `ee8819e8d`. One full run instead of
-three · session 4's CI change. `dev` green in between. All of it joins without a conflict on `c15bbdac4` (tree
-`9c84a7f84`); session 5 is running every test on that tree. Session 7 has reviewed all parts; its findings are repaired or on the list for later.
+**Order into `dev`:** #1390 is in (`f74dee5c8`) · carrier 1, joined and opened by session 1 as `0fb284162`: the documents #1389, #1391, #1394, #1395 (one by one each
+would cost a full run), #1392 (booking) `efac0de7b`, shop/CRM `0387056a7`, stop switch `1feae9656`, layout `425bf76ff`. Its tree is `b78a154eb`, the tested one; session 5's own join
+gives the same · then #1396 (documents) · session 4's CI change · carrier 2. `dev` green in between. Session 5's run on that tree: 1,819 server tests passed, 0 failed,
+1 ignored; browser tests 151 and 1,038, 0 failed, on the tree before the last lint repair.
 
 **Not to be merged along with other documents:** #814, #815 and #816 (three architecture documents that disagree). They are clean, but the
 decisions file records no approval for any of them. The founder decides, after 3 January.
@@ -100,7 +99,7 @@ merged after the waiting work once GitHub's checks are green; #1390 (supervisor)
 of it: a release or any customer site. Session 1 asks once more in its own window before it merges #1390 and #1394, because they change what
 sessions are told.
 
-Still needed: when run 52010273310 has ended, about 07:00, repeat its one red job. Only the founder may do that.
+Nothing is needed from the founder for carrier 1.
 
 Held by session 5, not brought to the founder before 2027-01-03: #1297, #1307 and #1353 each hold a decision in their own text · #851: are FD-61 and FD-62 written down
 correctly, and does "merge dark now" for #828 (envelope spine) still stand · #1003 (kernel batch) waits for the founder's own word · the kernel
@@ -154,26 +153,25 @@ About 45 more hold something new but conflict with `dev`; they are sorted after 
 
 ## Old pull requests closed
 
-34 were closed on 2026-12-27 at 01:58 by the cloud session `steward`; its register (#1393) quotes the founder's approval. Session 5 checked
-afterwards: every closed head is in `dev` and every branch is still there. Seven replaced ones (885, 894, 895, 900, 959, 976, 1301) followed at 02:46, and 16 issues. 82 pull requests were open at 03:20. #883 (toggle group on the sales page) stays open.
-Keep the branches: 854 stands on 848, 1068 on 1023, 1177 on 1034.
+In three rounds on 2026-12-27, by the cloud session `steward`, with the founder's approval quoted in its register (#1393); the last round closed 13 pull requests and
+250 issues at about 06:35. Session 5 checked afterwards: every one closed with a note and a label, no branch gone, #813 to #816 open as the founder wanted. #883
+(toggle group on the sales page) stays open. Keep the branches: 854 stands on 848, 1068 on 1023, 1177 on 1034.
 
 ## Carrier 2 so far (closes Wednesday 30 December 18:00)
 
-Finished and joined without a conflict in session 5's test tree; the full run is queued, nothing merged yet:
-- server's last 13 module table names moved into the modules: `727976d21` (session 3);
+Joined without a conflict in session 5's test tree. First full run on 2026-12-27, 07:06: 4,686 tests passed, 18 failed; causes found, repairs written, rerun going. Nothing merged yet.
+- server's last module table names moved into the modules: `000ad4418` (session 3); read by session 7, no findings;
 - users column of `KERNEL.md`: `1158e72f3` (session 3);
-- event history checked in pages (#740): `472599a5b` (session 6), kernel change;
-- blog post pages and posts blocks read only what they show: `059491b0f` (session 6);
-- screen repairs: `local/place-screens` `66faff4f7` (session 2). The header and footer commit in it, `4a1be89d9`, has the founder's yes of 2026-12-27; no release and
-  no customer site with it.
+- event history checked in pages (#740): `fa24a19cd` (session 6), kernel change; read by session 7;
+- blog post pages and posts blocks read only what they show: `36b61297d` (session 6); read by session 7;
+- screen repairs: `local/place-screens` (session 2); its last commit is not pushed yet. The header and footer commit in it, `4a1be89d9`, has the founder's yes of
+  2026-12-27; no release and no customer site with it. Nine of the 18 failures are page fingerprints it moves; session 5 is proving that nothing else moves them.
 Two more branches of session 6 are built only and wait for the founder: `fix/sms-no-answer-not-resent`, `fix/lead-follow-up-row-goes-with-lead`.
-Layout head for carrier 1 is `425bf76ff` (one lint repair on `ee8819e8d`); server tests with it are running.
 
 ## The adviser's handoff on #1390 (comment of 2026-12-27 02:31 UTC): received, used as follows
 
 Proposals, no new approval. The founder linked it in session 5's window at about 06:04.
-- **#740:** the recovery package arrived (checksums right). Session 6 had already repaired it (`472599a5b`, own version, count and head right after a broken
+- **#740:** the recovery package arrived (checksums right). Session 6 had already repaired it (now `fa24a19cd`, own version, count and head right after a broken
   row); the package's patch is not used, its memory test runs in session 5's Linux run.
 - **Messages checked before delivery:** #978, #984, #987, #1001 and #1006 all contain #972, which is not in `dev`, and #1003 contains it too. One family; it
   waits for the founder's word on #1003. Taken back from session 6. Keep the tests of #978. #607 stays separate.
