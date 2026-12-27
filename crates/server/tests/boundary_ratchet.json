@@ -122,10 +122,12 @@
   "_notes": {
     "crates/server/src/home_links.rs": "L1, kept on purpose: this read stays in the server, from the tables themselves, so a build without the shop still knows which product addresses another build left unpublished. A module function cannot answer it, the module is not linked in that build.",
     "crates/core/src/module_db.rs": "L6, a read: `Read::begin` is the read snapshot of a module's `db.read()`; it never commits, so it is not a write beside the queue.",
-    "crates/modules/fleet/src/usage.rs": "L6, the one write transaction that still goes around the queue (#608): fleet usage `record` reads then writes on `pool.begin()`. The module has no queued way without new sdk surface; remove this entry when it has."
+    "crates/modules/fleet/src/usage.rs": "L7, takes the write lock at the start (`begin_with(\"BEGIN IMMEDIATE\")`); the sdk has no queued write on a pool, so it has no turn in the queue (#608). Fine for a few hosts reporting about once a minute."
   },
   "L6": {
-    "crates/core/src/module_db.rs": 1,
+    "crates/core/src/module_db.rs": 1
+  },
+  "L7": {
     "crates/modules/fleet/src/usage.rs": 1
   }
 }
