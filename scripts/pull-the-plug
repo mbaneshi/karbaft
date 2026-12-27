@@ -12,7 +12,7 @@ with a stand-in systemctl. It repairs nothing. The full-* trials mount a small
 tmpfs on --small, so they need root. Prints one JSON line per try and a
 summary line at the end.
 """
-import argparse, collections, json, os, random, secrets, shutil, signal, socket
+import argparse, collections, json, os, random, re, secrets, shutil, signal, socket
 import sqlite3, subprocess, sys, threading, time, urllib.error, urllib.parse
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor
@@ -27,6 +27,8 @@ ap.add_argument("--old")
 ap.add_argument("-n", type=int, default=20)
 ap.add_argument("--work", default="/tmp/pull-the-plug")
 ap.add_argument("--small")
+ap.add_argument("--at", help="restore only: PATTERN:before|after, one cut at the first matching command")
+ap.add_argument("--expect-nothing-lost", action="store_true")
 ap.add_argument("--ctl", default=str(HERE.parent / "deploy" / "karb-ctl"))
 A = ap.parse_args()
 WORK = Path(A.work) / A.trial
@@ -503,6 +505,7 @@ exit 0
 SHIM = """#!/usr/bin/env bash
 n=$(($(cat "$PLUG/step" 2>/dev/null || echo 0) + 1)); echo $n >"$PLUG/step"
 echo "$n {name} ${{*//$PLUG/.}}" >>"$PLUG/steps.log"
+if [[ -n ${{PLUG_PAT:-}} && "{name} ${{*//$PLUG/.}}" =~ $PLUG_PAT ]]; then PLUG_AT=$n; fi
 if [[ ${{PLUG_AT:-0}} == "$n" && $PLUG_WHEN == before ]]; then kill -9 $(cat "$PLUG/pid"); exit 137; fi
 {real} "$@"; rc=$?
 if [[ ${{PLUG_AT:-0}} == "$n" && $PLUG_WHEN == after ]]; then kill -9 $(cat "$PLUG/pid"); exit 137; fi
@@ -555,7 +558,8 @@ def trial_restore():
     def restore(env, backup, at, when):
         root = Path(env["PLUG"])
         (root / "step").write_text("0")
-        e = dict(env, PATH=f"{root}/shim:{env['PATH']}", PLUG_AT=str(at), PLUG_WHEN=when)
+        e = dict(env, PATH=f"{root}/shim:{env['PATH']}", PLUG_AT=str(at), PLUG_WHEN=when,
+                 PLUG_PAT=pattern if at else "")
         p = subprocess.Popen(["bash", "-c", 'echo $$ >"$PLUG/pid"; exec bash "$PLUG_CTL" restore alpha "$0"',
                               str(backup)], env=e, stdout=subprocess.DEVNULL,
                              stderr=open(root / "ctl.log", "w"))
@@ -568,10 +572,19 @@ def trial_restore():
     for line in steps:
         print("INFO step " + line[:200])
     points = [(n, w) for n in range(1, len(steps) + 1) for w in ("before", "after")]
+    pattern = ""
+    if A.at:
+        pattern, _, when = A.at.rpartition(":")
+        points = [(10**6, when)]
     for i, (n, when) in enumerate(points):
         s, env, data, backup = build(i)
         rc = restore(env, backup, n, when)
         log = (WORK / f"try{i}/steps.log").read_text().splitlines()
+        if pattern:
+            hit = [k + 1 for k, line in enumerate(log) if re.search(pattern, line)]
+            if not hit:
+                sys.exit(f"no step matches {pattern!r}")
+            n = hit[0]
         have = sorted(p.name for p in data.iterdir())
         live = data / "karb.db"
         which = None
@@ -597,6 +610,11 @@ def trial_restore():
             "current" if one(live, "SELECT 1 FROM sqlite_master WHERE name='since_backup'") else "backup")
         report(r)
     summary(["live_db", "files", "starts", "users_after_start", "second_run_rc", "live_after_second"])
+    if A.expect_nothing_lost:
+        bad = [r for r in RESULTS if not r["users_after_start"] or r["files"] is None]
+        for r in bad:
+            print(f"LOSS: {r['killed']}: users {r['users_after_start']}, files {r['files']}")
+        sys.exit(1 if bad else 0)
 
 
 # ---------------------------------------------------------------- 5. changeset
