@@ -57,7 +57,7 @@ if COUNTRY == "IR":
              "business": {"business_name": "کسب‌وکار آزمایشی سپیدار", "city": "ملایرآباد", "mobile": "09120000055",
                           "address": "کوچهٔ فرضی، پلاک ۱۲", "hours": "همه‌روزه ۱۰ تا ۲۲"}}
 else:
-    PLACE = {"owner": "912000055", "visitor": "91200{n:04d}", "other": "91299{n:04d}", "province": "", "city": "Vila Inventada",
+    PLACE = {"owner": "+351912000055", "visitor": "+35191200{n:04d}", "other": "+35191299{n:04d}", "province": "", "city": "Vila Inventada",
              "address": "Rua Inventada 12", "postal": "1000-001", "price": 2500,
              "config": 'lane = "foreign"\ncountry = "PT"\ncurrency = "EUR"\ntimezone = "Europe/Lisbon"\n',
              "business": {"business_name": "Negócio Inventado", "city": "Vila Inventada", "mobile": "912000055",
@@ -112,7 +112,13 @@ class Site:
 
     def start(self):
         pw = "p" + secrets.token_hex(12)
-        for r in (self.karb("migrate"), self.karb("user", "add", "--username", "owner", "--role", "admin", inp=pw + "\n")):
+        refused = None
+        first = self.karb("migrate")
+        if first.returncode and "currency" in (first.stderr + first.stdout) and 'currency = "' in self.cfg.read_text():
+            refused = (first.stderr or first.stdout).strip().splitlines()[-1].split(": ")[-1]
+            self.cfg.write_text(re.sub(r'(?m)^currency = .*\n', "", self.cfg.read_text()))
+            first = self.karb("migrate")
+        for r in (first, self.karb("user", "add", "--username", "owner", "--role", "admin", inp=pw + "\n")):
             if r.returncode:
                 raise RuntimeError((r.stderr or r.stdout)[-300:])
         pack = json.loads((self.pack_dir / "pack.json").read_text(encoding="utf-8"))
@@ -137,7 +143,8 @@ class Site:
                     s, h, _ = self.http("POST", "/v1/auth/login", js={"username": "owner", "password": pw})
                     self.cookie = (h.get_all("set-cookie") or [""])[0].split(";")[0]
                     if s in (200, 204) and self.cookie:
-                        return pack, note
+                        money = f"this program cannot make a site in the country's currency ({refused}); tried in rial" if refused else None
+                        return pack, "; ".join(x for x in (money, note) if x) or None
                     raise RuntimeError(f"the owner could not sign in: {s}")
             except OSError:
                 pass
@@ -362,9 +369,15 @@ def order(site, n, method):
             "name": name, "mobile": mobile, "province": PLACE["province"], "city": PLACE["city"], "address": PLACE["address"],
             "postal_code": PLACE["postal"], "note": "", "delivery": value("delivery"), "payment_method": method, "agree": "1"}
     s, h, body = site.http("POST", at, form=form, ip=ip)
-    if s != 303 or "/orders/" not in ((h or {}).get("location") or ""):
+    where = (h or {}).get("location") or ""
+    if s == 303 and "/orders/" not in where:
+        _, _, body = site.http("GET", where, ip=ip)
+    if s != 303 or "/orders/" not in where:
         said = [re.sub(r"<[^>]+>", " ", x).strip() for x in re.findall(r'(?s)class="field-error"[^>]*>(.*?)<', body)]
-        return False, f"the order form answered {s}" + (f" ({'; '.join(said[:3])})" if said else "")
+        asked = re.findall(r'<select name="province"[^>]*required', body) and not PLACE["province"]
+        if asked:
+            said.insert(0, "the form requires one of Iran's provinces")
+        return False, f"the order was not taken ({s} {where})" + (f": {'; '.join(x for x in said[:3] if x)}" if said else "")
     if not record_has(site.items("shop_order"), name, mobile):
         return False, "ordered, but the owner has no order with that name and number"
     return True, {"on_delivery": "cash on delivery", "card": "card to card"}[method]
@@ -396,6 +409,8 @@ def add_delivery(site):
 
 def add_card(site):
     value = {"key": "site", "on_delivery": True, "card": True, "card_number": "6037 9975 9999 9993", "card_holder": "نام فرضی", "after_note": ""}
+    if COUNTRY != "IR":  # an Iranian bank card means nothing there
+        value.update(card=False, card_number="", card_holder="")
     rows = site.items("shop_settings")
     if not rows:
         return site.create("shop_settings", value)[1]
@@ -457,7 +472,8 @@ def check_pack(pack_dir, root):
 
         # What is missing, entered one thing at a time, and the failed things tried again after each.
         shop = [w for w in wants if w[0].startswith("order")]
-        for words, step in (("a product", add_product), ("a delivery method", add_delivery), ("the card number and holder for card payment", add_card)):
+        for words, step in (("a product", add_product), ("a delivery method", add_delivery),
+                            ("the card number and holder for card payment", add_card) if COUNTRY == "IR" else ("the way to pay: cash on delivery", add_card)):
             failing = [w for w in shop if out["results"][w[0]]["state"] != "works"]
             if not failing:
                 break

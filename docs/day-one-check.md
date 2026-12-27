@@ -13,3 +13,28 @@ for the test. One line each for appointment, order and enquiry: yes, no, or can'
 
 It enters nothing for the owner, but leaves a test enquiry, appointment and order behind. From outside it cannot
 see whether anyone is told by SMS, nor finish a booking that asks the visitor for a code.
+
+## Result, 2026-12-27 (dev b812767b)
+
+| pack | appointment taken, seen, answered | order from the country | enquiry reaches owner | owner is told (after entering a mobile) |
+|---|---|---|---|---|
+| dental | yes | n/a | yes | after entry |
+| dental-leads | n/a | n/a | yes | after entry |
+| engineering | n/a | n/a | yes | after entry |
+| handicrafts | n/a | after entry | yes | after entry |
+| law-office | yes | n/a | yes | after entry |
+| mobile-shop | n/a | after entry | yes | after entry |
+| one-page | n/a | n/a | yes | after entry |
+| professional | n/a | n/a | yes | after entry |
+| restaurant | yes | after entry | yes | after entry |
+| salon | yes | n/a | yes | after entry |
+| showcase | n/a | n/a | n/a | n/a |
+
+"after entry": it works once a person has entered what was missing. No fresh site tells anyone until the owner's
+mobile is entered. A shop needs a product, a delivery method and its payment settings first. Booking works as
+delivered, but with the pack's placeholder staff and hours, not the business's own. showcase is a demonstration
+pack and is not checked. Shops take cash on delivery and card to card only; there is no online payment to try.
+
+Portuguese pack, made for Portugal with the shop switched on (`--country=PT --pack=showcases/showcase-portuguese`):
+on dev the order is not taken (the form asks for an Iranian province and refuses the number); on
+claude/lane-c-any-country (328b7dcb) it is. On both, a euro site cannot be made yet, so the run is in rial.
