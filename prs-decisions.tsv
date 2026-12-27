@@ -1,0 +1,84 @@
+pr	decision	reason	group	head	title
+561	park	agent tooling of 2026-12-19; .claude has moved on; the supervisor decides	uncertain	8d29aa6f8	chore(agents): agent guard hook, check-web/check-rust split, Svelte MCP, agent system design
+774	park	design, nothing built from it yet	docs; proposal	07c5f95e5	docs: enquiries module for foreign-lane sites (slice S2)
+785	park	plan for the AI line; #786 is in use for the first goal	docs; proposal	35f917e26	docs(plans): stage 10, skills as data and prompt packs (#628, package H10)
+786	park	plan for the AI line; #786 is in use for the first goal	docs; proposal	b5e65cb4f	docs(plans): stage 11, memory and goals (#628, package H11)
+789	park	plan for the AI line; #786 is in use for the first goal	docs; proposal	c3883e05c	docs(plans): bounded autonomy, a standing grant on one workflow (#599, package K)
+791	park	plan for the AI line; #786 is in use for the first goal	docs; proposal	5805e5892	docs(plans): stage 8, the envelope's first phases: the spine amended, then files (#575, package H8)
+793	park	plan for the AI line; #786 is in use for the first goal	docs; proposal	2b70f0fd0	docs(plans): stage 9, senses on the AI gate: documents and pictures, voice, search by meaning (#359, package H9)
+794	park	plan for the AI line; #786 is in use for the first goal	docs; proposal	cadf3460d	docs(plans): stage 12, export, import and erase across everything derived (#323, package H12)
+797	park	inside #1003, follows its decision	part of another open PR	0c04e0829	feat(auth): reissue an owner's unused setup link, with karb user setup-link (#355, R1)
+801	park	second half of the setup-link repair (#355); after #797, compare them first	unique, conflicting	f3e97e108	feat(fleet): send the owner's setup link again from the demo page (#355, R3 and R4)
+812	close	plan that was carried out: #820 and #821 are merged	docs; plan was carried out	1df247a9c	docs(plans): the shared contract crate, one set of API types for every client and device (#589)
+813	close	the Cell: 816 section 14.3 says where each of its parts now lives; branch stays	docs; waits for founder	6f96744e9	docs(spec): one engine for any entity: the home, the work graph, the agent and the edges
+814	founder	the Cell: keep open until the choice, then close with 816 as their home	docs; waits for founder	814555194	docs(spec): the cell, one architecture for any person, business, organisation or public body
+815	founder	the Cell: keep open until the choice, then close with 816 as their home	docs; waits for founder	b517e2c78	docs(spec): target architecture: one cell per entity, four shells on one contract
+816	founder	the Cell: recommended as the one document	docs; waits for founder	db1c9ef6b	docs(spec): the cell, one digital home for every entity; three proposed decision records; plans for K1 and K3 (#807)
+819	founder	the Cell: keep open until the choice, then close with 816 as their home	docs; built another way	efa8cda9e	docs(plans): cell slice C1, the genome export
+828	park	shared envelope, direction changed; claude/envelope-spine-next holds a later form	active; waits for founder	e8793d484	feat(core): the envelope spine, shipped dark (#575)
+829	take over	its text says nothing is built; #946 and #1369 built it: correct, then merge	docs; partly built since	165ca75f5	docs(spec): the feature gate, every feature behind an entitlement
+830	merge	measurement of what the page program can say (12 of 61 sections); evidence for interface as data; with the next documents	docs; measurement record	04ef738f0	docs(research): two landing sketches rebuilt as data, and the list of what could not be expressed
+840	park	design, nothing built from it yet	docs; proposal	5d80f0c8b	docs(specs): the shapes of layout reach and motion, packages 4 and 5 (#670)
+841	park	design, nothing built from it yet	docs; proposal	935d2fca6	docs(spec): the content engine design, back on dev and rewritten on the seven primitives (#802, #361)
+842	park	plan for the AI line; #786 is in use for the first goal	docs; proposal	37107b22a	docs(plans): automation, a flow as data run by the engine: the shape, slice by slice
+844	merge	measurement of what the page program can say (12 of 61 sections); evidence for interface as data; with the next documents	docs; measurement record	a5530a7d1	docs(research): five more landing sketches rebuilt as data; the score for all seven is 12 of 61
+846	park	design, nothing built from it yet	docs; proposal	7e69a63c0	docs(specs): the shape of the accounts lane: visitors, staff, organisation
+850	close	every commit is in #893, which stays open	part of another open PR	d9b57a9bb	feat(providers): Telegram adapter for the foreign lane (slice T1)
+851	founder	are FD-61 and FD-62 written down correctly	active; waits for founder	5d309cc28	docs(decisions): FD-61 and FD-62, as other sessions reported them (for the founder to read first)
+854	close	every commit is in #893, which stays open	part of another open PR	021f4266f	feat(core): the site lane and [[inbound]] configuration, wired at boot
+855	park	messenger rules; first foreign customer	active	01acecba0	feat(core): messenger v2, core part (slice F3)
+876	park	new feature: fixed colour mode; claude/theme-mode-on-dev is the later join	unique, conflicting	7bc917695	feat(site): a site may pin its colour mode, theme.mode (#670)
+881	close	every commit is in #893, which stays open	part of another open PR	98fec5929	feat(providers): Instagram and WhatsApp (GOWA) for the owner's own accounts (#803)
+883	take over	replaces own code by the shared toggle group; 105 of 2,980 lines are its own; the founder wants it open	unique, conflicting	f152254b3	Sales desk: the stage filter is the kit's toggle group
+892	park	inside #1177, which continues it; the supervisor asks to keep both	part of another open PR	e2c67b30f	feat(server): karb pack apply reads a site export (K1 task 2, #808)
+893	park	new feature or integration; top of its stack, holds all lower parts	unique, conflicting	17728961f	feat(server): announce a message on the owner's own channels in his Telegram chat (#803)
+897	close	every commit is in #950, which stays open	part of another open PR	77b348bc2	feat(ui): motion 5-1, a sequence over a container's blocks (the opening sequence first)
+902	park	design, nothing built from it yet	docs; proposal	961ead63a	docs: design for the channel hub on the foreign host (#803)
+912	park	design, nothing built from it yet	docs; proposal	67af6233e	docs(ui): six shape notes (connector built, pack picker, swatches, hero limits, live demos, horizontal rows)
+917	park	new feature or content	unique, conflicting	bba1d1150	content(packs): sample home pages for five trades
+920	close	every commit is in #1008, which stays open	part of another open PR	85b306a14	feat(blocks): the palettes block, swatches that repaint the page for this visit
+924	park	new feature or content	unique, conflicting	84dbd97c8	feat(blog): date and summary in the list, date and way back on a post (#449)
+926	close	every commit is in #1008, which stays open	part of another open PR	a925689b0	feat(ui): letters filled with a site's blend, a heading's text_fill
+933	park	inside #1003, follows its decision	part of another open PR	01631fbc5	fix(auth): run at most two password checks at a time
+950	park	new feature: connector line; claude/connector-on-dev is the later join	unique, conflicting	fdbf6ae06	feat(ui): a connector joins a stack's or a grid's blocks (#670)
+956	park	inside #1003, follows its decision	part of another open PR	fdf70b37f	fix(media): serve a lossy WebP as uploaded instead of re-encoding it without loss
+972	founder	inside #1003; 1001, 1006, 984 and 987 stand on it, so the take-over by session 6 needs this one first	part of another open PR	6cd72d32a	feat(core): a module can check its queued message right before delivery
+978	park	inside #1003, follows its decision	part of another open PR	00da41582	feat(appointments): a reminder is checked right before it is sent
+984	take over	removes personal data of old reminders; after #978, same condition	unique, conflicting	9dd3bea16	feat(appointments): remove the rows of long past reminders
+986	park	new feature: grouped footer; feat/ui-footer-groups-fixes is ahead of it	unique, conflicting	ce340b4d9	A grouped footer: address, hours, link groups and social links, off by default
+987	take over	session 6 is on it; stands on #972, which is not in dev	unique, conflicting	4aeefb50d	feat(core): refuse a module that declares two delivery checks
+989	close	every commit is in #1293, which stays open	part of another open PR	01f3eb1a1	feat(content): the content writer's instructions, answer shape and test cases, off by default (#389)
+1001	take over	session 6 is on it; stands on #972, which is not in dev	unique, conflicting	52caa8a7e	fix(dashboard): a page of stopped messages does not speak of failed sends
+1002	park	new feature: payment for a record; design and kernel part belong together	docs; proposal	1d2a60de3	docs(spec): payment for a module's own record
+1003	founder	kernel batch, waits for a decision; 797, 933, 956, 972 and 978 are inside it and go with it	active; waits for founder	9267f1267	batch (kernel): one sign-in queue, a new setup link, light pictures kept, reminders asked again before sending
+1006	take over	session 6 is on it; stands on #972, which is not in dev	unique, conflicting	3da1bb7ae	fix(crm): a stopped outreach message is not logged as a failed send
+1007	park	new feature or content	unique, conflicting	4be3c01d0	feat(site): a box takes a shadow; hover gains grow, underline and bar (#670)
+1008	park	new feature or content	unique, conflicting	214c08bcf	feat(ui): letters filled with a site's blend, and a block of colour swatches (kernel)
+1009	park	new feature: payment for a record; design and kernel part belong together	unique, conflicting	288b0449d	feat(core): payment for a module's own record
+1013	park	new feature or content	unique, conflicting	a7cea1584	feat(blocks): a badge element (kernel part on hold)
+1020	park	design, nothing built from it yet	docs; proposal	533c7515e	docs(spec): a home on GitHub, what maps to what and how a home signs in
+1024	park	tool to rehearse an upgrade; no release is planned	active	7bc11be98	test(scripts): a data folder made by the released program, for rehearsing an upgrade
+1068	close	every commit is in #1296, which stays open	part of another open PR	243149c88	api: signed notices when a request arrives (#459)
+1082	take over	help page for the rent module that is in dev (#1029); one commit of its own	unique, conflicting	5b575435b	docs(charges): a one-page guide to the first month, in the dashboard's help
+1083	park	document reader shuts itself in; needs two libraries and a full run; worth finishing (session 7)	active	428f55083	feat(docs): the document reader shuts itself in before it reads
+1177	park	restore a site from its export; follows the Cell choice	unique, conflicting	bbcdb62b3	feat(deploy): a new empty site can be built from its home repository
+1293	park	new feature or integration; top of its stack, holds all lower parts	unique, conflicting	9a2dbb542	feat(content): ask for a draft, read its brief, file it as a post (#389)
+1296	park	new feature or integration; top of its stack, holds all lower parts	unique, conflicting	f16e65e15	api: a screen for notice addresses (#459)
+1297	close	every commit is in dev; the open question of each is kept in the closing list	in dev	97f4f38c2	feat(work): a task list for a business, with two rules (#807)
+1307	close	every commit is in dev; the open question of each is kept in the closing list	in dev	c8b118bc6	feat: modules can be paid features, joined with batch H
+1330	park	design, nothing built from it yet	docs; proposal	cf222969b	docs(spec): texts bound to the business profile (one source, hours from the opening hours)
+1335	take over	session 2 has both on fresh branches, tested; close these when those land	active	83eb537ea	test(showcases): apply every showcase; script to archive them
+1336	take over	session 2 has both on fresh branches, tested; close these when those land	active	4f0e35646	fix(recipe): check the languages before anything is written
+1353	close	every commit is in dev; the open question of each is kept in the closing list	in dev	9a142e640	fix(shop): the buyer's side, from cart to the order's page
+1358	park	foreign countries and providers, out of this program; dev refers to 1380 (countries/README.md)	docs; proposal	5defdf546	docs(spec): foreign provider adapter facts (ifthenpay, Stripe, Telegram, Instagram, WhatsApp, OpenRouter)
+1366	close	every commit is in #1368, which stays open	part of another open PR	06648e3aa	feat(providers): Instagram messaging and WhatsApp Cloud API adapters
+1368	park	new feature or integration; top of its stack, holds all lower parts	unique, conflicting	a776f0741	feat(meta): Instagram long-lived token refresh
+1380	park	foreign countries and providers, out of this program; dev refers to 1380 (countries/README.md)	docs; proposal	53728f7dc	docs(spec): country profiles and one-command provisioning (foreign lane, Europe first)
+1384	merge	first group in NOW.md, one run of dev covers them	active	c15bbdac4	feat(channels): conversations by SMS and Bale, slice S3 (send and reply by hand)
+1389	merge	first group in NOW.md, one run of dev covers them	active	3edd3d65a	docs(ci): what a single pull request leaves out, and the rules with it
+1390	merge	first group in NOW.md, one run of dev covers them	active	cd98fafb5	docs: supervisor mandate 1.0 and a takeover command for a new session
+1391	merge	first group in NOW.md, one run of dev covers them	active	4e8caf3af	docs(decisions): FD-64 to FD-68, the founder's words of 2026-12-26
+1392	merge	booking boundary (#612), carrier 1	active	7ede0d1ef	Booking tables out of the server: the module answers, one file in the server asks (#612)
+1394	merge	first group in NOW.md, one run of dev covers them	steward	631225eb7	docs: the repository steward's mandate and a map of work that is easy to miss
+1395	merge	first group in NOW.md, one run of dev covers them	steward	3534b1032	docs: correct statuses and facts that dev contradicts (steward batch RS-3)
+1396	merge	documents, after #1391 and #1394	steward	-	docs: order of work, dead references and one approval rule the decisions contradict

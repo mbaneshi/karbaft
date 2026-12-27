@@ -1,0 +1,587 @@
+branch	head	last_commit	class	proof_or_content	pull_requests
+archive/fix/415-revenue-leftovers	763aaa780	2026-12-17	unique, no open pull request	38 of 1111 added lines not in dev; conflicts	
+batch/a-preview-fresh-site	da9336855	2026-12-23	nothing unique	ancestor of dev	896:merged
+batch/c-demo-signin-screen	ecc295cd8	2026-12-23	nothing unique	ancestor of dev	928:merged
+batch/e-panel-platform	2d32ec1a2	2026-12-23	nothing unique	ancestor of dev	949:merged
+batch/g-from-visitor-to-site	5329c1422	2026-12-23	nothing unique	ancestor of dev	971:merged
+batch/h-showcases	1a0c46845	2026-12-23	nothing unique	ancestor of dev	1011:merged
+batch/j-owner-day	387436ee1	2026-12-23	nothing unique	ancestor of dev	1339:merged
+batch/k-kernel	9267f1267	2026-12-23	unique, open pull request	21 patches not in dev; conflicts	1003:open
+batch/l-cart-to-address	5e5cf40cc	2026-12-24	nothing unique	ancestor of dev	1343:merged
+batch/m-paid-modules	750a2534c	2026-12-24	nothing unique	ancestor of dev	1369:merged
+batch/operator-home-and-release-image	66d96f869	2026-12-22	nothing unique	ancestor of dev	857:merged
+batch/p-portugal	0eb33c5fc	2026-12-24	nothing unique	ancestor of dev	1370:merged
+batch/v0.18.32	96ccb6986	2026-12-25	nothing unique	ancestor of dev	1372:merged
+batch/v0.18.33	b61aa1621	2026-12-25	nothing unique	ancestor of dev	1374:merged
+batch/v0.18.35	dc78b1227	2026-12-26	nothing unique	ancestor of dev	1383:merged
+batch/working-hours-and-mcp	a17c03ba1	2026-12-22	nothing unique	ancestor of dev	870:merged
+carrier/lang-prov-pay	4f63ef2c3	2026-12-26	nothing unique	ancestor of dev	1387:merged
+chore/agent-guard	8d29aa6f8	2026-12-19	unique, open pull request	1 patches not in dev; conflicts	561:open
+chore/core-budget-provider-config	664bd9ae6	2026-12-18	nothing unique	every patch in dev (git cherry)	552:merged
+chore/hot-files	9934b90a4	2026-12-22	nothing unique	ancestor of dev	758:merged
+chore/line-budget-claims	18be6bc55	2026-12-21	nothing unique	every patch in dev (git cherry)	737:merged
+chore/production-all-modules	24e7a0bf1	2026-12-22	nothing unique	ancestor of dev	838:merged
+chore/update-tool-dependencies	f88ad5a7e	2026-12-22	nothing unique	every patch in dev (git cherry)	736:merged
+ci/build-cad-feature	cd4c67698	2026-12-17	nothing unique	its pull request was merged as one commit, at this head	455:merged
+ci/core-change-second-session	e9bc43c7e	2026-12-23	nothing unique	every patch in dev (git cherry)	1322:merged
+ci/mcp-step-to-cad	0341b467b	2026-12-22	nothing unique	ancestor of dev	889:merged
+ci/runner-root-files	7419f32db	2026-12-18	nothing unique	every patch in dev (git cherry)	512:merged
+ci/select-jobs	853518057	2026-12-26	nothing unique	ancestor of dev	1385:merged
+ci/speedup-and-runner	a6ace408c	2026-12-17	nothing unique	every patch in dev (git cherry)	481:merged
+ci/split-rust-tests	0cbf7a144	2026-12-22	unique, no open pull request	12 of 12 added lines not in dev; conflicts	754:closed
+claude/ai-b-subscription	dcfdbc6c0	2026-12-22	nothing unique	its pull request was merged as one commit, at this head	766:merged
+claude/ai-d-run-owner	a034a8d71	2026-12-22	nothing unique	ancestor of dev	767:merged
+claude/ai-f-lead-follow-up	ab56d1ed2	2026-12-22	nothing unique	ancestor of dev	825:merged
+claude/ai-i-persian-cases	46438a86d	2026-12-22	nothing unique	ancestor of dev	782:merged
+claude/assess	225133f18	2026-12-23	nothing unique	ancestor of dev	925:merged
+claude/automation-shape	37107b22a	2026-12-22	unique, open pull request	3 patches not in dev; joins	842:open
+claude/bale-plain-replies	4dac18927	2026-12-22	nothing unique	ancestor of dev	777:merged
+claude/beautiful-planck-dil4th	db1c9ef6b	2026-12-22	unique, open pull request	5 patches not in dev; joins	816:open
+claude/bold-albattani-vut6up	1df247a9c	2026-12-22	unique, open pull request	2 patches not in dev; joins	812:open
+claude/booking-hours-from-details	d85b36220	2026-12-23	nothing unique	ancestor of dev	1081:merged
+claude/booking-settings-loading	0852aa746	2026-12-22	nothing unique	ancestor of dev	856:merged
+claude/booking-working-hours	47eb839d3	2026-12-22	nothing unique	ancestor of dev	866:merged
+claude/care-install-guard	60a5115c4	2026-12-23	nothing unique	ancestor of dev	1342:closed
+claude/cell-c1-genome-parked	2b32d16cf	2026-12-22	unique, no open pull request	962 of 1281 added lines not in dev; conflicts	
+claude/cell-c1-plan	efa8cda9e	2026-12-22	unique, open pull request	2 patches not in dev; joins	819:open
+claude/ci-draft-light	43ef7e7be	2026-12-22	nothing unique	its pull request was merged as one commit, at this head	843:merged
+claude/clever-mccarthy-x4ajum	525e4c6d6	2026-12-22	unique, no open pull request	90 of 97 added lines not in dev; joins	811:closed
+claude/client-loop	605a7bc16	2026-12-22	nothing unique	ancestor of dev	860:merged
+claude/colleagues-on-dev	e1c1c60be	2026-12-23	unique, no open pull request	799 of 37977 added lines not in dev; conflicts	
+claude/connector-on-dev	654c9769c	2026-12-23	unique, no open pull request	508 of 774 added lines not in dev; conflicts	
+claude/contract-export	7e6948c5a	2026-12-22	nothing unique	ancestor of dev	821:merged
+claude/contract-stage1	e2dba45ab	2026-12-22	nothing unique	ancestor of dev	820:merged
+claude/crm-pulse-non-json-582	fcaed198a	2026-12-22	nothing unique	ancestor of dev	762:merged
+claude/daily-finder	9bfb07959	2026-12-22	nothing unique	ancestor of dev	916:merged
+claude/deal-offer	b981e935a	2026-12-23	nothing unique	ancestor of dev	962:merged
+claude/delivery-check	6cd72d32a	2026-12-23	unique, open pull request	4 patches not in dev; conflicts	972:open
+claude/demo-city-typed	5ef92a099	2026-12-22	nothing unique	ancestor of dev	909:merged
+claude/demo-details-and-look	e03f46d68	2026-12-22	nothing unique	ancestor of dev	831:merged
+claude/demo-details-and-look-next	20da4f37b	2026-12-22	nothing unique	ancestor of dev	
+claude/demo-form-cards	9a31155a0	2026-12-23	nothing unique	ancestor of dev	937:merged
+claude/demo-form-recipe	2f20927e2	2026-12-22	nothing unique	ancestor of dev	874:merged
+claude/demo-form-send	327be0d84	2026-12-23	nothing unique	ancestor of dev	935:merged
+claude/demo-form-stop-waiting	a9b778678	2026-12-23	nothing unique	ancestor of dev	954:merged
+claude/demo-ledger	cb78c69fa	2026-12-23	nothing unique	ancestor of dev	974:merged
+claude/demo-remove	d20ad47ed	2026-12-23	nothing unique	ancestor of dev	977:merged
+claude/demonstration-walkthrough	ab7805fb7	2026-12-22	unique, no open pull request	275 of 597 added lines not in dev; conflicts	
+claude/dental-pack-full	334de49e4	2026-12-22	nothing unique	ancestor of dev	768:merged
+claude/desk-folds	5411dd9db	2026-12-23	nothing unique	ancestor of dev	953:merged
+claude/editor-preview-empty-fields	7e89fcb9b	2026-12-22	nothing unique	ancestor of dev	859:merged
+claude/empty-section	f87dee6ee	2026-12-23	nothing unique	ancestor of dev	996:merged
+claude/empty-shop	4e3da455e	2026-12-23	nothing unique	ancestor of dev	999:merged
+claude/empty-shop-on-h	13684de73	2026-12-23	nothing unique	ancestor of dev	
+claude/en-names-pictures	8aa056cc4	2026-12-24	keep	no common history with dev	
+claude/engineering-pack-full	679d0cd74	2026-12-22	nothing unique	ancestor of dev	769:merged
+claude/envelope-spine	e8793d484	2026-12-22	unique, open pull request	6 patches not in dev; conflicts	828:open
+claude/envelope-spine-next	bac2e849d	2026-12-22	unique, no open pull request	886 of 1163 added lines not in dev; conflicts	
+claude/exciting-newton-f1f1xz	631225eb7	2026-12-26	unique, open pull request	5 patches not in dev; joins	1394:open
+claude/facts-block	73f4cae77	2026-12-23	nothing unique	ancestor of dev	940:merged
+claude/facts-block-on-dev	7774d8fbf	2026-12-23	nothing unique	ancestor of dev	
+claude/facts-on-frame-join	b42bcb4b8	2026-12-23	nothing unique	ancestor of dev	
+claude/feature-gate-on-dev	c8b118bc6	2026-12-23	nothing unique	ancestor of dev	1307:open
+claude/feature-gate-spec	165ca75f5	2026-12-22	unique, open pull request	2 patches not in dev; joins	829:open
+claude/first-contact	2d6e439af	2026-12-23	nothing unique	ancestor of dev	931:merged
+claude/first-host-steps	994ab4776	2026-12-23	nothing unique	ancestor of dev	1312:merged
+claude/fleet-waiting-reason	9be08da48	2026-12-22	nothing unique	ancestor of dev	790:merged
+claude/forms-closed-line	c2c361211	2026-12-23	nothing unique	ancestor of dev	985:merged
+claude/frame-block	156470c8e	2026-12-23	nothing unique	ancestor of dev	905:merged
+claude/frame-on-dev	02e924714	2026-12-23	nothing unique	ancestor of dev	
+claude/fresh-site-fixes	15e311ff4	2026-12-22	nothing unique	ancestor of dev	773:merged
+claude/home-accept	cb97511c0	2026-12-22	nothing unique	ancestor of dev	944:merged
+claude/home-export	f8c2b8e61	2026-12-22	nothing unique	ancestor of dev	823:merged
+claude/home-export-alt-813	84ff43dba	2026-12-22	unique, no open pull request	731 of 981 added lines not in dev; conflicts	
+claude/home-export-manifest	586319667	2026-12-23	nothing unique	ancestor of dev	968:merged
+claude/home-pack-on-dev	c396d435e	2026-12-23	unique, no open pull request	834 of 1180 added lines not in dev; conflicts; in use or asked to be kept (NOW.md)	
+claude/home-restore	bbcdb62b3	2026-12-23	unique, open pull request	3 patches not in dev; conflicts	1177:open
+claude/home-sync	312dd0de3	2026-12-23	nothing unique	ancestor of dev	1034:closed
+claude/host-renew-script	b179be754	2026-12-23	nothing unique	ancestor of dev	1004:merged
+claude/icon-block	9d2eb0d94	2026-12-23	nothing unique	ancestor of dev	904:merged
+claude/icon-on-dev	43c3fb627	2026-12-23	nothing unique	ancestor of dev	
+claude/job-failures	0585b255e	2026-12-23	nothing unique	ancestor of dev	1314:merged
+claude/job-failures-on-j	a57f0629d	2026-12-23	nothing unique	ancestor of dev	
+claude/job-followups-720	78c30f99c	2026-12-22	nothing unique	ancestor of dev	783:merged
+claude/job-reason-screen	5d7860abf	2026-12-23	nothing unique	ancestor of dev	1331:merged
+claude/job-runner-route-dir-preflight	85001ba1a	2026-12-22	nothing unique	ancestor of dev	787:merged
+claude/k1-repo-export	e621a6fd8	2026-12-22	unique, no open pull request	603 of 888 added lines not in dev; conflicts	
+claude/karb-ctl-modes	fb01afb3f	2026-12-23	nothing unique	ancestor of dev	1311:merged
+claude/kit-toggle-group	6e79f1b9e	2026-12-22	nothing unique	ancestor of dev	873:merged
+claude/languages-screen	beb87c035	2026-12-22	nothing unique	ancestor of dev	771:merged
+claude/lead-follow-up-hardening	64503829a	2026-12-23	nothing unique	ancestor of dev	951:merged
+claude/lead-follow-up-notes	b4542bb7e	2026-12-22	unique, no open pull request	173 of 330 added lines not in dev; conflicts	
+claude/lead-follow-up-on-dev	15b5c00ac	2026-12-23	nothing unique	ancestor of dev	
+claude/lead-follow-up-once	1e39cf9a2	2026-12-23	nothing unique	ancestor of dev	970:merged
+claude/lead-handled	411014a72	2026-12-23	nothing unique	ancestor of dev	964:merged
+claude/lead-to-request	42455792e	2026-12-23	nothing unique	ancestor of dev	963:merged
+claude/look-from-site-name	1494e29ba	2026-12-22	unique, no open pull request	93 of 125 added lines not in dev; conflicts	
+claude/morning-brief-on-dev	289e9f915	2026-12-23	nothing unique	ancestor of dev	
+claude/motion-on-dev	13e4075f0	2026-12-23	unique, no open pull request	230 of 383 added lines not in dev; conflicts	
+claude/new-request-first-screen	fc00187a0	2026-12-22	nothing unique	ancestor of dev	886:merged
+claude/offer-step	1a7e93512	2026-12-23	nothing unique	ancestor of dev	967:merged
+claude/one-check-per-module	4aeefb50d	2026-12-23	unique, open pull request	5 patches not in dev; conflicts	987:open
+claude/operator-on-dev	af8919857	2026-12-23	nothing unique	ancestor of dev	
+claude/outreach-stopped	3da1bb7ae	2026-12-23	unique, open pull request	5 patches not in dev; conflicts	1006:open
+claude/own-domain	031af65d1	2026-12-23	nothing unique	ancestor of dev	1187:merged
+claude/pack-demo-data	d209cb772	2026-12-22	nothing unique	ancestor of dev	863:merged
+claude/pack-looks	0f2c69a8c	2026-12-22	nothing unique	ancestor of dev	775:merged
+claude/pack-modules-additive	cb7902c6b	2026-12-22	nothing unique	ancestor of dev	862:merged
+claude/pack-quality	454a47ffd	2026-12-22	nothing unique	ancestor of dev	891:merged
+claude/pack-vars-contact	41ab2c5c0	2026-12-22	nothing unique	ancestor of dev	770:merged
+claude/page-change-op-path-751	9814388f2	2026-12-22	nothing unique	ancestor of dev	784:merged
+claude/portuguese-fixes	493ab7216	2026-12-24	nothing unique	ancestor of dev	1357:merged
+claude/portuguese-s1	79d3c7788	2026-12-23	nothing unique	ancestor of dev	1344:merged
+claude/portuguese-s2	b6e7d9712	2026-12-23	nothing unique	ancestor of dev	1347:closed
+claude/portuguese-s5	3d541ffb2	2026-12-23	nothing unique	ancestor of dev	1352:closed
+claude/privacy-link-when-published	60507628e	2026-12-22	nothing unique	ancestor of dev	918:merged
+claude/provider-word	352852e6a	2026-12-23	nothing unique	ancestor of dev	957:merged
+claude/public-files	366ad275b	2026-12-23	unique, no open pull request	729 of 1174 added lines not in dev; conflicts	
+claude/reader-closed-child	428f55083	2026-12-23	unique, open pull request	1 patches not in dev; joins	1083:open
+claude/recipe-demo	4896cee16	2026-12-23	nothing unique	ancestor of dev	973:merged
+claude/recipe-languages	4f0e35646	2026-12-23	unique, open pull request	1 patches not in dev; joins	1336:open
+claude/record-payment-design	1d2a60de3	2026-12-23	unique, open pull request	5 patches not in dev; joins	1002:open
+claude/record-payment-kernel	288b0449d	2026-12-23	unique, open pull request	2 patches not in dev; conflicts	1009:open
+claude/release-image-ci	d9efc7276	2026-12-22	nothing unique	ancestor of dev	776:merged
+claude/relink-control-room	f3e97e108	2026-12-22	unique, open pull request	4 patches not in dev; conflicts	801:open
+claude/relink-control-room-next	74ea6cafe	2026-12-22	unique, no open pull request	309 of 497 added lines not in dev; conflicts	
+claude/relink-runner-verb	38e70d53c	2026-12-22	nothing unique	ancestor of dev	799:merged
+claude/relink-runner-verb-next	38e70d53c	2026-12-22	nothing unique	ancestor of dev	
+claude/relink-site-command	0c04e0829	2026-12-22	unique, open pull request	6 patches not in dev; conflicts	797:open
+claude/relink-site-command-next	85fb9eefe	2026-12-22	unique, no open pull request	160 of 265 added lines not in dev; conflicts	
+claude/reminder-check	00da41582	2026-12-23	unique, open pull request	7 patches not in dev; conflicts	978:open
+claude/reminder-rows-cleared	9dd3bea16	2026-12-23	unique, open pull request	8 patches not in dev; conflicts	984:open
+claude/resend-setup-link-design	a4fc0c155	2026-12-22	nothing unique	ancestor of dev	796:merged
+claude/rollout-backup-timer	5094fcc7c	2026-12-23	nothing unique	ancestor of dev	1300:closed
+claude/sales-pipeline-screen	fbbfb36a7	2026-12-22	nothing unique	ancestor of dev	868:merged
+claude/sales-stage-toggle	f152254b3	2026-12-22	unique, open pull request	1 patches not in dev; conflicts	883:open
+claude/sample-gate	fe2baa57c	2026-12-23	nothing unique	ancestor of dev	975:merged
+claude/sample-line	552a16e9b	2026-12-23	nothing unique	ancestor of dev	969:merged
+claude/services-block	1bcf11a8a	2026-12-23	nothing unique	ancestor of dev	982:merged
+claude/shop-buyer-side	9a142e640	2026-12-24	nothing unique	ancestor of dev	1353:open
+claude/shop-orders-on-dev	5863467ac	2026-12-23	nothing unique	ancestor of dev	
+claude/shop-owner-side	3d7ef3587	2026-12-23	nothing unique	ancestor of dev	1349:closed
+claude/showcases-test-on-dev	83eb537ea	2026-12-23	unique, open pull request	2 patches not in dev; joins	1335:open
+claude/site-recipe	2930f6ccd	2026-12-22	nothing unique	ancestor of dev	833:merged
+claude/site-usage	289218667	2026-12-23	nothing unique	ancestor of dev	1306:merged
+claude/smsgate-phone-defaults	abce57ad8	2026-12-22	nothing unique	ancestor of dev	795:merged
+claude/status-alert-warnings	ef7e5fbe1	2026-12-22	nothing unique	ancestor of dev	792:merged
+claude/steward-docs-1	3534b1032	2026-12-26	unique, open pull request	1 patches not in dev; joins	1395:open
+claude/stopped-page-title	52caa8a7e	2026-12-23	unique, open pull request	5 patches not in dev; conflicts	1001:open
+claude/target-architecture-spec	b517e2c78	2026-12-22	unique, open pull request	2 patches not in dev; joins	815:open
+claude/tender-goodall-6qjx0v	814555194	2026-12-22	unique, open pull request	2 patches not in dev; joins	814:open
+claude/tender-tesla-k25k7k	9d74671fa	2026-12-23	nothing unique	ancestor of dev	914:merged 958:merged 822:merged
+claude/tender-tesla-k25k7k-api	3a7e633a8	2026-12-23	nothing unique	ancestor of dev	1019:closed
+claude/tender-tesla-k25k7k-contentjobs	6f0aef80e	2026-12-23	nothing unique	ancestor of dev	1124:closed
+claude/tender-tesla-k25k7k-enum	507ea432f	2026-12-23	nothing unique	ancestor of dev	1021:merged
+claude/tender-tesla-k25k7k-notices	243149c88	2026-12-23	unique, open pull request	3 patches not in dev; conflicts	1068:open
+claude/tender-tesla-k25k7k-noticescreen	f16e65e15	2026-12-23	unique, open pull request	6 patches not in dev; conflicts	1296:open
+claude/tender-tesla-k25k7k-partial	3ebcd8f6c	2026-12-23	nothing unique	ancestor of dev	1023:closed
+claude/tender-tesla-k25k7k-publish	f28a9514d	2026-12-23	nothing unique	ancestor of dev	1033:closed
+claude/tender-tesla-k25k7k-root-test	4791743c7	2026-12-22	nothing unique	ancestor of dev	998:merged
+claude/tender-tesla-k25k7k-rows	0e7e4aff3	2026-12-23	nothing unique	ancestor of dev	997:merged
+claude/tender-tesla-k25k7k-rows-join	2fe08f6f7	2026-12-23	nothing unique	ancestor of dev	
+claude/tender-tesla-k25k7k-slice-a-backup	8b44511e9	2026-12-22	unique, no open pull request	136 of 267 added lines not in dev; conflicts	
+claude/tender-tesla-k25k7k-stack	4c1d29dc0	2026-12-23	nothing unique	ancestor of dev	
+claude/tender-tesla-k25k7k-views-pictures	682539b89	2026-12-23	nothing unique	ancestor of dev	
+claude/tender-tesla-k25k7k-week	129a31f0b	2026-12-23	nothing unique	ancestor of dev	1014:closed
+claude/tender-tesla-k25k7k-writer	9a2dbb542	2026-12-23	unique, open pull request	6 patches not in dev; conflicts	1293:open
+claude/theme-mode-on-dev	d541590ec	2026-12-23	unique, no open pull request	179 of 255 added lines not in dev; conflicts	
+claude/today-list	6815a4697	2026-12-23	nothing unique	ancestor of dev	945:merged
+claude/trusting-babbage-spuxuc	6f96744e9	2026-12-22	unique, open pull request	1 patches not in dev; joins	813:open
+claude/two-sketches-as-data	04ef738f0	2026-12-22	unique, open pull request	2 patches not in dev; joins	830:open
+claude/upgrade-seed	7bc11be98	2026-12-23	unique, open pull request	1 patches not in dev; joins	1024:open
+claude/vector-drawings	f07809eb1	2026-12-22	unique, no open pull request	228 of 263 added lines not in dev; joins	
+content/houshkar-pack	3e116b93a	2026-12-19	nothing unique	merging changes nothing	562:merged
+content/packs-variety	8ab11259a	2026-12-21	nothing unique	its pull request was merged as one commit, at this head	662:merged
+content/qualify-custom-domain	1ee0cdafa	2026-12-19	nothing unique	every patch in dev (git cherry)	544:merged
+dependabot/cargo/jsonschema-0.66.1	ee86d1e77	2026-12-22	nothing unique	every patch in dev (git cherry)	697:merged
+dependabot/cargo/rust-minor-and-patch-62583b2dac	8074af6aa	2026-12-16	nothing unique	every patch in dev (git cherry)	400:merged
+dependabot/npm_and_yarn/web/dashboard/dashboard-minor-and-patch-90326ef542	a0636f0c9	2026-12-22	nothing unique	every patch in dev (git cherry)	698:merged
+dev	fab0ce819	2026-12-27	keep	working branch	17:merged
+docs/377-378-off-hold	f2fa0764c	2026-12-22	nothing unique	ancestor of dev	818:merged
+docs/626-ai-infra-unknowns	357850ac3	2026-12-20	unique, no open pull request	23 of 25 added lines not in dev; joins	646:closed
+docs/628-c0-plan	b6a3e2f9a	2026-12-20	unique, no open pull request	421 of 588 added lines not in dev; joins	650:closed
+docs/628-coverage-audit	5c1b7f5a2	2026-12-20	unique, no open pull request	279 of 327 added lines not in dev; conflicts	673:closed
+docs/628-primitives-plan	287dc320d	2026-12-20	nothing unique	its pull request was merged as one commit, at this head	655:merged
+docs/628-stage2-proposal-plan	272a9646c	2026-12-21	nothing unique	its pull request was merged as one commit, at this head	686:merged
+docs/745-business-index-architecture	67d14c814	2026-12-22	nothing unique	merging changes nothing	747:merged
+docs/834-one-agent-loop-plan	f078ef92f	2026-12-22	nothing unique	ancestor of dev	835:merged
+docs/accounts-shape	7e69a63c0	2026-12-22	unique, open pull request	2 patches not in dev; joins	846:open
+docs/agent-outbound-mode	5e5b5af0f	2026-12-22	nothing unique	ancestor of dev	755:merged
+docs/ai-h10-skills-plan	35f917e26	2026-12-22	unique, open pull request	3 patches not in dev; joins	785:open
+docs/ai-h11-memory-goals-plan	b5e65cb4f	2026-12-22	unique, open pull request	3 patches not in dev; joins	786:open
+docs/ai-h12-export-erase-plan	cadf3460d	2026-12-22	unique, open pull request	2 patches not in dev; joins	794:open
+docs/ai-h8-envelope-plan	5805e5892	2026-12-22	unique, open pull request	5 patches not in dev; joins	791:open
+docs/ai-h9-senses-plan	2b70f0fd0	2026-12-22	unique, open pull request	3 patches not in dev; joins	793:open
+docs/ai-k-bounded-autonomy-plan	c3883e05c	2026-12-22	unique, open pull request	3 patches not in dev; joins	789:open
+docs/ai-lane-content	f52fc3dcd	2026-12-22	nothing unique	every patch in dev (git cherry)	806:merged
+docs/ai-lane-packages	cda5c5e97	2026-12-22	nothing unique	its pull request was merged as one commit, at this head	756:merged
+docs/ai-lane-wave2	a701d085f	2026-12-22	nothing unique	every patch in dev (git cherry)	781:merged
+docs/ai-native-os-spec	8f0b56ff2	2026-12-16	nothing unique	merging changes nothing	410:merged
+docs/booking-availability-design	a231777c9	2026-12-20	nothing unique	merging changes nothing	668:merged
+docs/cell-github	533c7515e	2026-12-23	unique, open pull request	2 patches not in dev; joins	1020:open
+docs/channel-hub	961ead63a	2026-12-23	unique, open pull request	3 patches not in dev; joins	902:open
+docs/ci-light-set	3edd3d65a	2026-12-26	unique, open pull request	2 patches not in dev; joins	1389:open
+docs/content-engine	ede0cae5f	2026-12-17	unique, no open pull request	63 of 69 added lines not in dev; joins	362:closed
+docs/content-engine-spec	935d2fca6	2026-12-22	unique, open pull request	4 patches not in dev; joins	841:open
+docs/country-profiles	53728f7dc	2026-12-26	unique, open pull request	4 patches not in dev; joins	1380:open
+docs/edge-contract-spec	d376bbd99	2026-12-20	nothing unique	merging changes nothing	663:merged
+docs/fd-52-58-ledger	faa1cdc00	2026-12-21	nothing unique	every patch in dev (git cherry)	723:merged
+docs/fd-61-62-relayed-decisions	5d309cc28	2026-12-22	unique, open pull request	1 patches not in dev; conflicts	851:open
+docs/five-sketches-as-data	a5530a7d1	2026-12-22	unique, open pull request	1 patches not in dev; joins	844:open
+docs/foreign-adapter-contracts	cff54f33a	2026-12-22	nothing unique	merging changes nothing	724:merged
+docs/foreign-adapter-facts	5defdf546	2026-12-24	unique, open pull request	2 patches not in dev; joins	1358:open
+docs/foreign-channels-rfc	84fabd43d	2026-12-22	nothing unique	ancestor of dev	817:merged
+docs/founder-decisions-dec-26	4e8caf3af	2026-12-26	unique, open pull request	3 patches not in dev; joins	1391:open
+docs/ger-foreign-lane	9634ef77c	2026-12-17	nothing unique	every patch in dev (git cherry)	477:merged
+docs/ger-lane-accepted	8a9b42f8a	2026-12-17	nothing unique	its pull request was merged as one commit, at this head	492:merged
+docs/ger-second-arvanbox	9c378efc1	2026-12-20	nothing unique	every patch in dev (git cherry)	625:merged
+docs/inbound-intake-f2	028837a2d	2026-12-22	nothing unique	ancestor of dev	837:merged
+docs/inbound-intake-review	5ad7169c6	2026-12-23	nothing unique	ancestor of dev	994:merged
+docs/individuals-needs-matrix	f6d3e3a73	2026-12-20	unique, no open pull request	13576 of 13811 added lines not in dev; joins	586:closed
+docs/leads-enquiries-s2	07c5f95e5	2026-12-22	unique, open pull request	2 patches not in dev; joins	774:open
+docs/long-form-content-design	f91213c77	2026-12-21	nothing unique	every patch in dev (git cherry)	682:merged
+docs/multi-brand-multi-market-model	fd0b7859b	2026-12-19	nothing unique	merging changes nothing	558:merged
+docs/native-coverage	db7e4c981	2026-12-17	nothing unique	merging changes nothing	433:merged
+docs/opportunity-atlas-baseline	84ec07a1e	2026-12-19	unique, no open pull request	10605 of 10910 added lines not in dev; conflicts	519:closed
+docs/ops-work-plan	cd282a457	2026-12-18	nothing unique	every patch in dev (git cherry)	511:merged
+docs/page-model-rfc	177a9a70b	2026-12-20	nothing unique	merging changes nothing	652:merged
+docs/parking-page-meta-description	56bc20b0c	2026-12-19	nothing unique	every patch in dev (git cherry)	513:merged
+docs/readme-and-docs-current	56f05c9cb	2026-12-25	nothing unique	ancestor of dev	1375:merged
+docs/readme-current-state	5e2a3314a	2026-12-17	unique, no open pull request	29 of 30 added lines not in dev; conflicts	405:closed
+docs/release-agent-rule	eafd07686	2026-12-17	nothing unique	its pull request was merged as one commit, at this head	468:merged
+docs/release-note-v0.18.11	cb12c922d	2026-12-19	nothing unique	every patch in dev (git cherry)	553:merged
+docs/release-note-v0.18.12	eddb29295	2026-12-19	nothing unique	every patch in dev (git cherry)	560:merged
+docs/release-note-v0.18.13	0ccff412c	2026-12-20	nothing unique	every patch in dev (git cherry)	564:merged
+docs/release-note-v0.18.14	54327dad2	2026-12-20	nothing unique	every patch in dev (git cherry)	581:merged
+docs/release-notes-v0.18.15	3ca105aac	2026-12-20	nothing unique	every patch in dev (git cherry)	649:merged
+docs/release-notes-v0.18.16	2de6ac0f4	2026-12-20	nothing unique	every patch in dev (git cherry)	665:merged
+docs/release-notes-v0.18.17	df4c4f042	2026-12-21	nothing unique	every patch in dev (git cherry)	705:merged
+docs/release-notes-v0.18.18	57178dd0c	2026-12-21	nothing unique	every patch in dev (git cherry)	718:merged
+docs/release-notes-v0.18.19	3bd847ade	2026-12-21	nothing unique	every patch in dev (git cherry)	735:merged
+docs/release-notes-v0.18.20	38d8cedd9	2026-12-22	nothing unique	every patch in dev (git cherry)	772:merged
+docs/release-notes-v0.18.21	b8e0f12c4	2026-12-22	nothing unique	every patch in dev (git cherry)	800:merged
+docs/release-notes-v0.18.22	d9b899dc4	2026-12-22	nothing unique	every patch in dev (git cherry)	832:merged
+docs/release-notes-v0.18.23	256152ff9	2026-12-22	nothing unique	every patch in dev (git cherry)	849:merged
+docs/release-v0.18.25	6f4c62ccf	2026-12-23	nothing unique	every patch in dev (git cherry)	980:merged
+docs/render-service-arrow-fix	3619c83d7	2026-12-17	nothing unique	every patch in dev (git cherry)	490:merged
+docs/render-service-note	ee5365b03	2026-12-17	nothing unique	its pull request was merged as one commit, at this head	479:merged
+docs/revenue-circulation-plan-s3	b59ad2eac	2026-12-17	nothing unique	every patch in dev (git cherry)	462:merged
+docs/revenue-circulation-plan-s4	6f67bed7a	2026-12-17	unique, no open pull request	75 of 91 added lines not in dev; joins	
+docs/revenue-circulation-plan-s5	bb2670f68	2026-12-19	nothing unique	every patch in dev (git cherry)	501:merged
+docs/roles-staff-design	fafe7f863	2026-12-20	nothing unique	every patch in dev (git cherry)	666:merged
+docs/sharpen-principles-kernel	a678d1337	2026-12-25	nothing unique	ancestor of dev	1373:merged
+docs/shop-design	93c263ace	2026-12-13	unique, no open pull request	2 of 458 added lines not in dev; conflicts	
+docs/site-theme-package	51130d2be	2026-12-19	nothing unique	its pull request was merged as one commit, at this head	507:merged
+docs/source-watch-spec	bfe6ba98f	2026-12-07	unique, no open pull request	122 of 127 added lines not in dev; conflicts	55:closed
+docs/stage3a-jobs-plan	a9d43c8ad	2026-12-21	nothing unique	every patch in dev (git cherry)	703:merged
+docs/supervisor-mandate	cd98fafb5	2026-12-26	unique, open pull request	5 patches not in dev; joins	1390:open
+docs/texts-bound-to-profile	cf222969b	2026-12-23	unique, open pull request	1 patches not in dev; joins	1330:open
+docs/theme-storefront-accessories	4fb29d94b	2026-12-20	nothing unique	every patch in dev (git cherry)	585:merged
+docs/theme-storefront-boards	4b89938d3	2026-12-20	nothing unique	every patch in dev (git cherry)	584:merged
+docs/theme-storefront-font-parity	2f779da24	2026-12-20	nothing unique	its pull request was merged as one commit, at this head	648:merged
+docs/theme-storefront-footer-nav	ea6699a9a	2026-12-20	nothing unique	every patch in dev (git cherry)	667:merged
+docs/theme-storefront-package	f234ca55d	2026-12-20	unique, no open pull request	28 of 634 added lines not in dev; conflicts	572:merged
+docs/u1-stable-names	c56e546aa	2026-12-19	nothing unique	every patch in dev (git cherry)	554:merged
+docs/ui-primitives-inventory	187d2071d	2026-12-21	nothing unique	every patch in dev (git cherry)	659:merged
+docs/ui-primitives-plan	b17961fed	2026-12-21	nothing unique	merging changes nothing	671:merged
+docs/ui-shape-drawings	9b7688d80	2026-12-22	nothing unique	ancestor of dev	888:merged
+docs/ui-shape-facts	5869b0ce5	2026-12-23	nothing unique	ancestor of dev	903:merged
+docs/ui-shape-overlap-tilt-shape	167679188	2026-12-23	nothing unique	ancestor of dev	995:merged
+docs/ui-shape-phone-header	fc2c84927	2026-12-22	nothing unique	ancestor of dev	887:merged
+docs/ui-shape-uneven-grid	ea5a5b872	2026-12-23	nothing unique	ancestor of dev	898:merged
+docs/ui-shapes-batch-two	67af6233e	2026-12-23	unique, open pull request	4 patches not in dev; joins	912:open
+docs/ui-shapes-packages-1-to-3	8f0d647cd	2026-12-22	nothing unique	ancestor of dev	836:merged
+docs/ui-shapes-packages-4-5	5d80f0c8b	2026-12-22	unique, open pull request	1 patches not in dev; joins	840:open
+docs/ui-shapes-surface-footer-video	b0fd2a048	2026-12-23	unique, no open pull request	7 of 7 added lines not in dev; joins	906:merged
+docs/universal-home-design	7f72ddeab	2026-12-22	unique, no open pull request	566 of 603 added lines not in dev; joins	
+docs/webcad-lab-runbooks	2a337ee6b	2026-12-20	nothing unique	every patch in dev (git cherry)	568:merged
+docs/working-agreement	e1832bc18	2026-12-14	unique, no open pull request	5 of 27 added lines not in dev; conflicts	296:closed
+exp/dental-first-screen	7361dd6d4	2026-12-22	unique, no open pull request	168 of 561 added lines not in dev; conflicts	
+exp/e1-boundary	d98f2faa5	2026-12-11	unique, no open pull request	817 of 1020 added lines not in dev; conflicts	
+feat/177-menu-help	933842f4b	2026-12-21	nothing unique	its pull request was merged as one commit, at this head	675:merged
+feat/259-license-families	d56afec38	2026-12-17	unique, no open pull request	6727 of 6958 added lines not in dev; joins	278:closed
+feat/382-engine-safety	ed1a6234e	2026-12-16	nothing unique	its pull request was merged as one commit, at this head	408:merged
+feat/415-lead-scout-industry-profiles	1286e6d5d	2026-12-22	nothing unique	ancestor of dev	743:merged
+feat/415-revenue-s3	879b32c9e	2026-12-17	nothing unique	its pull request was merged as one commit, at this head	472:merged
+feat/415-revenue-s4	fad87f9bf	2026-12-18	nothing unique	its pull request was merged as one commit, at this head	494:merged
+feat/415-revenue-s5	69150734b	2026-12-19	nothing unique	its pull request was merged as one commit, at this head	516:merged
+feat/415-revenue-s6	21a4a933c	2026-12-20	nothing unique	its pull request was merged as one commit, at this head	578:merged
+feat/422-native-kit	22fe7732c	2026-12-17	nothing unique	its pull request was merged as one commit, at this head	431:merged
+feat/423-farzanica-english	a7f547ba7	2026-12-24	nothing unique	ancestor of dev	1346:merged
+feat/426-journeys-start	fca3984cc	2026-12-23	nothing unique	ancestor of dev	879:merged
+feat/426-licences-compare	313ca8f9f	2026-12-23	nothing unique	ancestor of dev	878:merged
+feat/426-licences-finder	ecfe4cef8	2026-12-22	nothing unique	ancestor of dev	827:merged
+feat/426-licences-search-block	2a28dab91	2026-12-23	nothing unique	ancestor of dev	930:merged
+feat/426-licences-sectors	041dc9dd8	2026-12-23	nothing unique	ancestor of dev	877:merged
+feat/426-sector-summary	fb0d445c6	2026-12-23	nothing unique	ancestor of dev	934:merged
+feat/436-linked-cards	5bc601e4b	2026-12-20	nothing unique	its pull request was merged as one commit, at this head	664:merged
+feat/438-redirects	808508e1d	2026-12-20	nothing unique	its pull request was merged as one commit, at this head	587:merged
+feat/439-page-seo	1b6b6f3cd	2026-12-20	nothing unique	every patch in dev (git cherry)	588:merged
+feat/439-seo-module	fb5a80f54	2026-12-20	unique, no open pull request	13 of 1815 added lines not in dev; conflicts	
+feat/439-seo-module-new	f58432037	2026-12-20	nothing unique	every patch in dev (git cherry)	643:merged
+feat/440-math	1f8cb7927	2026-12-21	nothing unique	its pull request was merged as one commit, at this head	714:merged
+feat/440-rich-content	63c4c28ba	2026-12-21	nothing unique	every patch in dev (git cherry)	681:merged
+feat/444-course-importer	50d15fe11	2026-12-21	nothing unique	every patch in dev (git cherry)	715:merged
+feat/444-importer-plain-pages	0dfcfc8f4	2026-12-22	nothing unique	ancestor of dev	779:merged
+feat/449-blog-dates-and-summaries	84dbd97c8	2026-12-23	unique, open pull request	2 patches not in dev; conflicts	924:open
+feat/456-release-notes	3ef668d71	2026-12-17	nothing unique	its pull request was merged as one commit, at this head	464:merged
+feat/457-guide-lessons	d6ff67876	2026-12-17	nothing unique	its pull request was merged as one commit, at this head	465:merged
+feat/551-persian-second-language	ac74d5815	2026-12-22	nothing unique	ancestor of dev	824:merged
+feat/551-posts-in-their-own-language	5ddeccde3	2026-12-23	nothing unique	ancestor of dev	882:merged
+feat/617-studio-foundation	c01ce25a9	2026-12-20	nothing unique	ancestor of dev	644:merged
+feat/628-ai-gate	b6eb91f43	2026-12-22	nothing unique	ancestor of dev	778:merged
+feat/628-read-projection	2e4832d10	2026-12-22	nothing unique	ancestor of dev	764:merged
+feat/656-jobs	bf3f1dea6	2026-12-21	nothing unique	its pull request was merged as one commit, at this head	677:merged
+feat/685-proposals	94dfb50aa	2026-12-21	nothing unique	its pull request was merged as one commit, at this head	701:merged
+feat/685-stage2b	39ebd21d8	2026-12-22	nothing unique	ancestor of dev	763:merged
+feat/700-inbox-one-tap	3a760dadb	2026-12-22	nothing unique	its pull request was merged as one commit, at this head	760:merged
+feat/702-jobs-once	abbc0529d	2026-12-21	nothing unique	its pull request was merged as one commit, at this head	721:merged
+feat/725-documents	d00a43aad	2026-12-22	nothing unique	its pull request was merged as one commit, at this head	753:merged
+feat/804-operator-home	2ceb03705	2026-12-22	nothing unique	ancestor of dev	847:merged
+feat/834-assistant-run	be2def8a2	2026-12-23	nothing unique	every patch in dev (git cherry)	894:closed
+feat/834-export-reply-views	c6fde913e	2026-12-23	nothing unique	every patch in dev (git cherry)	895:closed
+feat/834-privacy-sweep	95a4b7b7e	2026-12-23	nothing unique	ancestor of dev	910:merged
+feat/834-run-kind-seam	74493cb47	2026-12-22	nothing unique	every patch in dev (git cherry)	885:closed
+feat/agent-outbound	9bf00e756	2026-12-22	nothing unique	ancestor of dev	759:merged
+feat/agent-proposes	22a202553	2026-12-23	nothing unique	ancestor of dev	1304:merged
+feat/aliases-module	38b7b40d2	2026-12-21	nothing unique	every patch in dev (git cherry)	684:merged
+feat/app-mount-hardening	d1bbdee5f	2026-12-17	nothing unique	its pull request was merged as one commit, at this head	480:merged
+feat/assistant-conversation-screen	699a6f43b	2026-12-23	nothing unique	ancestor of dev	1295:closed
+feat/assistant-message-line	77611579f	2026-12-23	nothing unique	ancestor of dev	1030:closed
+feat/assistant-partial-update	8215ce75e	2026-12-23	nothing unique	ancestor of dev	1340:closed
+feat/assistant-proposal-in-place	5430234b0	2026-12-23	nothing unique	ancestor of dev	1031:closed
+feat/assistant-reads-picture	92fc422b0	2026-12-23	nothing unique	ancestor of dev	1005:merged
+feat/assistant-record-form	a3d5e1177	2026-12-23	nothing unique	ancestor of dev	1084:closed
+feat/assistant-record-proposals	4e037c9e5	2026-12-23	nothing unique	ancestor of dev	1080:closed
+feat/assistant-stack	3a266594b	2026-12-24	nothing unique	ancestor of dev	1337:merged
+feat/backup-files-and-drill	4da8b0c65	2026-12-23	nothing unique	ancestor of dev	915:merged
+feat/booking-low-slots	1e688a08a	2026-12-20	nothing unique	every patch in dev (git cherry)	680:merged
+feat/booking-ticket	90586b0f9	2026-12-20	nothing unique	every patch in dev (git cherry)	672:merged
+feat/bookings-seen	2a68328e6	2026-12-23	nothing unique	ancestor of dev	1298:merged
+feat/brand-colours	72f1a10f3	2026-12-23	nothing unique	ancestor of dev	1350:closed
+feat/brand-setting	11feb9fc1	2026-12-23	nothing unique	ancestor of dev	1345:merged
+feat/brief-card	db3d2dc89	2026-12-23	nothing unique	ancestor of dev	1333:merged
+feat/cad-app-mount	117bf1675	2026-12-17	nothing unique	its pull request was merged as one commit, at this head	406:merged
+feat/channels-s3	c15bbdac4	2026-12-27	unique, open pull request	23 patches not in dev; joins	1384:open
+feat/charges	49e8f8b00	2026-12-23	nothing unique	ancestor of dev	1029:merged
+feat/charges-guide	5b575435b	2026-12-23	unique, open pull request	1 patches not in dev; conflicts	1082:open
+feat/chat-documents	521a78b10	2026-12-23	nothing unique	ancestor of dev	1016:closed
+feat/close-a-day	054918c50	2026-12-23	nothing unique	ancestor of dev	1313:merged
+feat/colleagues-kernel	e890db76d	2026-12-23	nothing unique	ancestor of dev	966:merged
+feat/colleagues-on-l	60a0be434	2026-12-24	nothing unique	ancestor of dev	1351:closed
+feat/colleagues-screen	a9b354ed7	2026-12-23	nothing unique	ancestor of dev	988:merged
+feat/composer	ffa9a2ed1	2026-12-17	nothing unique	its pull request was merged as one commit, at this head	416:merged
+feat/content-l1-reads	e79aee89d	2026-12-22	unique, no open pull request	36 of 138 added lines not in dev; conflicts	
+feat/content-writer	01f3eb1a1	2026-12-23	unique, open pull request	2 patches not in dev; conflicts	989:open
+feat/conversation-first-editor	c6868335f	2026-12-21	nothing unique	its pull request was merged as one commit, at this head	654:merged
+feat/conversation-list	f76506014	2026-12-23	nothing unique	ancestor of dev	1267:merged
+feat/crm-client-notice	bc1d82792	2026-12-23	nothing unique	ancestor of dev	1319:merged
+feat/dashboard-english	369f6bd3c	2026-12-19	nothing unique	its pull request was merged as one commit, at this head	497:merged
+feat/dashboard-english-2	6a34c3e7e	2026-12-19	nothing unique	its pull request was merged as one commit, at this head	506:merged
+feat/dashboard-english-3	61e0290f9	2026-12-19	nothing unique	its pull request was merged as one commit, at this head	559:merged
+feat/dashboard-english-4	70c589131	2026-12-20	nothing unique	every patch in dev (git cherry)	569:merged
+feat/dashboard-english-5	8f3af3613	2026-12-20	nothing unique	its pull request was merged as one commit, at this head	571:merged
+feat/dashboard-english-6	ce55c632d	2026-12-20	nothing unique	its pull request was merged as one commit, at this head	573:merged
+feat/dashboard-pt-areas-1	d46525cc8	2026-12-26	nothing unique	ancestor of dev	1382:closed
+feat/dashboard-pt-mechanism	85c64c70d	2026-12-26	nothing unique	ancestor of dev	1381:merged
+feat/dashboard-quality	bf167d010	2026-12-16	nothing unique	its pull request was merged as one commit, at this head	407:merged
+feat/dental-look	5d06f8ec3	2026-12-23	nothing unique	ancestor of dev	1317:merged
+feat/dental-template	142294f83	2026-12-23	nothing unique	ancestor of dev	939:merged
+feat/drawing-block	f592dce59	2026-12-23	nothing unique	ancestor of dev	929:merged
+feat/editor-backdrop	68884dfd7	2026-12-23	nothing unique	ancestor of dev	1329:merged
+feat/editor-opens-on-form-and-publish	661a0b087	2026-12-22	nothing unique	ancestor of dev	871:merged
+feat/en-server-names	da9b040c0	2026-12-24	nothing unique	ancestor of dev	1356:merged
+feat/engine-reply-views	b9324bd7c	2026-12-23	nothing unique	ancestor of dev	1000:merged
+feat/facts-line	750eedde7	2026-12-23	nothing unique	ancestor of dev	1299:merged
+feat/facts-line-on-j	5b88171c4	2026-12-23	unique, no open pull request	19 of 163 added lines not in dev; conflicts	1301:closed
+feat/feature-gate	a564fb002	2026-12-23	nothing unique	ancestor of dev	946:merged
+feat/feature-gate-sheet	2c7ab2d1d	2026-12-23	nothing unique	ancestor of dev	947:closed
+feat/finder-one-file	d47823a3b	2026-12-23	nothing unique	ancestor of dev	981:merged
+feat/fleet-agent	1e8059139	2026-12-11	unique, no open pull request	68 of 1683 added lines not in dev; conflicts	205:closed
+feat/fleet-outbound-proto	0e7ddf5a6	2026-12-22	nothing unique	ancestor of dev	757:merged
+feat/fleet-outbound-server	c41f885df	2026-12-22	nothing unique	ancestor of dev	761:merged
+feat/fleet-site-list	6465048e0	2026-12-16	nothing unique	every patch in dev (git cherry)	418:merged
+feat/footer-member-link	a1172a9e7	2026-12-22	nothing unique	ancestor of dev	880:merged
+feat/form-questions	e086ac81f	2026-12-23	nothing unique	ancestor of dev	1325:merged
+feat/grid-reverse	3d88cf4c7	2026-12-23	nothing unique	ancestor of dev	1327:merged
+feat/grid-reverse-packs	f38178df0	2026-12-23	nothing unique	ancestor of dev	1328:merged
+feat/home-pack	e2c67b30f	2026-12-22	unique, open pull request	2 patches not in dev; conflicts	892:open
+feat/ifthenpay-adapter	e527f2058	2026-12-25	nothing unique	ancestor of dev	1365:merged
+feat/inbound-alert	17728961f	2026-12-23	unique, open pull request	9 patches not in dev; conflicts	893:open
+feat/inbound-config	021f4266f	2026-12-23	unique, open pull request	3 patches not in dev; conflicts	854:open
+feat/inbound-intake-core	fbe612fea	2026-12-23	nothing unique	ancestor of dev	839:merged
+feat/inbound-intake-land	d7711709a	2026-12-26	nothing unique	ancestor of dev	1376:merged
+feat/inbound-intake-route	3b82ee852	2026-12-23	nothing unique	ancestor of dev	845:closed
+feat/inbound-intake-work	6cc89b00e	2026-12-23	nothing unique	ancestor of dev	848:closed
+feat/instagram-token-refresh	a776f0741	2026-12-24	unique, open pull request	4 patches not in dev; conflicts	1368:open
+feat/karb-ctl-set-host	b18bca621	2026-12-20	nothing unique	every patch in dev (git cherry)	580:merged
+feat/kavenegar-otp-template	aa52ca5d0	2026-12-19	nothing unique	every patch in dev (git cherry)	563:merged
+feat/language-layer-2b	1af8cf08a	2026-12-17	nothing unique	ancestor of dev	467:merged
+feat/language-layer-2c	1e75d8bb8	2026-12-18	nothing unique	its pull request was merged as one commit, at this head	483:merged
+feat/language-layer-3	21ed9279d	2026-12-18	nothing unique	its pull request was merged as one commit, at this head	484:merged
+feat/language-layer-4	323d044e6	2026-12-18	nothing unique	its pull request was merged as one commit, at this head	485:merged
+feat/language-layer-save-rule	deaab77e4	2026-12-17	nothing unique	ancestor of dev	412:merged
+feat/language-layer-translations	ff55c8165	2026-12-17	nothing unique	ancestor of dev	461:merged
+feat/lead-scout-trade-profiles	1c158dc6d	2026-12-22	nothing unique	ancestor of dev	875:merged
+feat/licenses-import-v2-read	710494a8c	2026-12-20	nothing unique	merging changes nothing	536:merged 510:closed
+feat/licenses-module	74a76b815	2026-12-17	nothing unique	its pull request was merged as one commit, at this head	419:merged
+feat/live-steps	831eb1e1a	2026-12-23	nothing unique	ancestor of dev	1303:merged
+feat/maintenance-mode	2984e7388	2026-12-23	nothing unique	ancestor of dev	1305:closed
+feat/mellipayamak-provider	e27f85df0	2026-12-19	nothing unique	its pull request was merged as one commit, at this head	505:merged
+feat/member-pages-language-448	4d53ac583	2026-12-22	nothing unique	ancestor of dev	864:merged
+feat/messenger-v2	01acecba0	2026-12-23	unique, open pull request	1 patches not in dev; joins	855:open
+feat/meta-adapters	06648e3aa	2026-12-24	unique, open pull request	3 patches not in dev; conflicts	1366:open
+feat/mobile-shop-look	fc8f34828	2026-12-23	nothing unique	ancestor of dev	1318:merged
+feat/model-step-tools	145929bdd	2026-12-23	nothing unique	ancestor of dev	921:merged
+feat/money-payments-v2	93bd0b9c1	2026-12-22	nothing unique	ancestor of dev	748:merged
+feat/morning-brief	68b10677f	2026-12-23	nothing unique	ancestor of dev	927:merged
+feat/moving-drawings	c4cf6ceb8	2026-12-23	nothing unique	ancestor of dev	890:merged
+feat/open-reads	3724d07b4	2026-12-23	nothing unique	ancestor of dev	1324:merged
+feat/outbox-delivery	ee790078b	2026-12-25	nothing unique	ancestor of dev	
+feat/owner-howto	ec717f9f3	2026-12-23	nothing unique	ancestor of dev	1315:merged
+feat/packs-live-services	d34fa5fc0	2026-12-23	nothing unique	ancestor of dev	1334:merged
+feat/packs-live-services-on-j	cb0f54fbe	2026-12-23	nothing unique	every patch in dev (git cherry)	
+feat/page-editor-sections	3925b411f	2026-12-23	nothing unique	ancestor of dev	1130:merged
+feat/parking-knowledge-site-archetype	b79a07ad5	2026-12-14	nothing unique	every patch in dev (git cherry)	322:merged
+feat/personal-channels	98fec5929	2026-12-23	unique, open pull request	6 patches not in dev; conflicts	881:open
+feat/port-dr-yousefi	cee95ed37	2026-12-20	nothing unique	every patch in dev (git cherry)	657:merged
+feat/proactive-rules	fc2396d87	2026-12-23	nothing unique	ancestor of dev	1086:closed
+feat/proposal-preview	9f50059bf	2026-12-23	nothing unique	ancestor of dev	1321:closed
+feat/public-picture-srcset	3372a3aab	2026-12-23	nothing unique	ancestor of dev	960:merged
+feat/read-documents	e695cb62d	2026-12-23	nothing unique	ancestor of dev	1010:merged
+feat/record-form-bar-everywhere	6385467b9	2026-12-22	nothing unique	ancestor of dev	872:merged
+feat/role-reads	664549fc7	2026-12-23	nothing unique	ancestor of dev	1323:merged
+feat/rss-feed	ed302ea43	2026-12-23	nothing unique	ancestor of dev	908:merged
+feat/salon-pack-look	d04913678	2026-12-23	nothing unique	ancestor of dev	1309:merged
+feat/sample-trade-pages	bba1d1150	2026-12-23	unique, open pull request	4 patches not in dev; conflicts	917:open
+feat/section-contract	63cedf2ad	2026-12-16	nothing unique	its pull request was merged as one commit, at this head	411:merged
+feat/shop-cart-order	ae69e1f46	2026-12-23	nothing unique	ancestor of dev	901:merged
+feat/shop-dashboard	f13be523b	2026-12-22	nothing unique	ancestor of dev	861:merged
+feat/shop-order-screens	bf5aec359	2026-12-23	nothing unique	ancestor of dev	943:closed
+feat/shop-store-public	ec42641b2	2026-12-22	nothing unique	ancestor of dev	867:merged
+feat/showcase-homes	6a5adbbba	2026-12-23	nothing unique	ancestor of dev	983:merged
+feat/showcase-packs	3e9eba9c2	2026-12-23	nothing unique	ancestor of dev	936:merged
+feat/showcase-salon-look	23ed4b148	2026-12-23	nothing unique	ancestor of dev	1316:merged
+feat/showcases-dental-shop-look	a769be663	2026-12-23	nothing unique	ancestor of dev	
+feat/site-care-host	f73fccb3c	2026-12-23	nothing unique	ancestor of dev	1302:merged
+feat/site-care-row	900aad3e1	2026-12-23	nothing unique	ancestor of dev	1310:merged
+feat/site-care-rules	a9708bdcc	2026-12-23	nothing unique	ancestor of dev	1308:merged
+feat/site-typefaces	5dbb8fc52	2026-12-21	nothing unique	its pull request was merged as one commit, at this head	669:merged
+feat/stage7-doc-versions	a5b2b0e74	2026-12-22	nothing unique	its pull request was merged as one commit, at this head	726:merged
+feat/storage-core-changes	a437f31d7	2026-12-19	nothing unique	merging changes nothing	486:merged
+feat/stripe-adapter	10682ff0e	2026-12-25	nothing unique	ancestor of dev	1378:merged
+feat/studio-carousel	7e946d64e	2026-12-23	nothing unique	ancestor of dev	922:merged
+feat/studio-template-tip	51a51cad1	2026-12-23	nothing unique	ancestor of dev	961:closed
+feat/surveyor-law-look	a554dd55f	2026-12-23	nothing unique	ancestor of dev	1320:merged
+feat/telegram-adapter	d9b57a9bb	2026-12-23	unique, open pull request	2 patches not in dev; conflicts	850:open
+feat/theme-looks	ac0ca6c53	2026-12-17	nothing unique	its pull request was merged as one commit, at this head	414:merged
+feat/theme-mode	7bc917695	2026-12-22	unique, open pull request	6 patches not in dev; conflicts	876:open
+feat/theme-storefront-footer-legal	dbf23889c	2026-12-22	nothing unique	ancestor of dev	746:merged
+feat/theme-storefront-hero-actions	6b89e4642	2026-12-22	nothing unique	ancestor of dev	752:merged
+feat/tooth-arch-drawing	7dd682b77	2026-12-23	nothing unique	ancestor of dev	911:merged
+feat/trade-drawings	71b5259c3	2026-12-23	nothing unique	ancestor of dev	899:closed
+feat/ui-answers	6c943f613	2026-12-22	nothing unique	ancestor of dev	805:merged
+feat/ui-badge	a7cea1584	2026-12-23	unique, open pull request	3 patches not in dev; conflicts	1013:open
+feat/ui-binding	e039700bc	2026-12-21	nothing unique	its pull request was merged as one commit, at this head	699:merged
+feat/ui-binding-action	242ce744f	2026-12-21	nothing unique	its pull request was merged as one commit, at this head	704:merged
+feat/ui-catalog-foundation	5b04cfc0b	2026-12-21	nothing unique	its pull request was merged as one commit, at this head	645:merged
+feat/ui-catalog-overlays	1fc70a6b4	2026-12-21	nothing unique	its pull request was merged as one commit, at this head	676:merged
+feat/ui-catalogue-out	7414b81ae	2026-12-21	nothing unique	its pull request was merged as one commit, at this head	706:merged
+feat/ui-change	b0ede396c	2026-12-21	nothing unique	its pull request was merged as one commit, at this head	687:merged
+feat/ui-compositions	8f851961f	2026-12-22	nothing unique	its pull request was merged as one commit, at this head	711:merged
+feat/ui-compositions-edit	b39e4a98f	2026-12-21	unique, no open pull request	383 of 30811 added lines not in dev; conflicts	712:closed
+feat/ui-connector	fdbf6ae06	2026-12-22	unique, open pull request	7 patches not in dev; conflicts	950:open
+feat/ui-definition	80903ef92	2026-12-20	nothing unique	its pull request was merged as one commit, at this head	679:merged
+feat/ui-footer-groups	ce340b4d9	2026-12-23	unique, open pull request	1 patches not in dev; conflicts	986:open
+feat/ui-footer-groups-fixes	15c778e8c	2026-12-23	unique, no open pull request	449 of 680 added lines not in dev; conflicts	
+feat/ui-four-small	8b4c418ac	2026-12-23	nothing unique	ancestor of dev	1294:closed
+feat/ui-header-stay	bc536a767	2026-12-23	unique, no open pull request	56 of 142 added lines not in dev; conflicts	959:closed
+feat/ui-header-stay-2	5cfccbb20	2026-12-23	unique, no open pull request	59 of 179 added lines not in dev; conflicts	976:closed
+feat/ui-header-stay-3	e55087d48	2026-12-23	nothing unique	ancestor of dev	979:merged
+feat/ui-layout	f93e88842	2026-12-21	nothing unique	its pull request was merged as one commit, at this head	709:merged
+feat/ui-layout-edit	1f56be05b	2026-12-22	nothing unique	its pull request was merged as one commit, at this head	710:merged
+feat/ui-motion	fcde9bdc2	2026-12-21	unique, no open pull request	402 of 43022 added lines not in dev; conflicts	727:closed
+feat/ui-motion-order	037bec13d	2026-12-23	nothing unique	ancestor of dev	
+feat/ui-motion-sequence	77b348bc2	2026-12-22	unique, open pull request	4 patches not in dev; conflicts	897:open
+feat/ui-node-change	28b3d5afa	2026-12-21	nothing unique	its pull request was merged as one commit, at this head	683:merged
+feat/ui-node-steps	aa84498f9	2026-12-23	nothing unique	ancestor of dev	869:merged
+feat/ui-palettes	85b306a14	2026-12-23	unique, open pull request	2 patches not in dev; conflicts	920:open
+feat/ui-phone-action-bar	60237c756	2026-12-22	nothing unique	ancestor of dev	923:merged
+feat/ui-phone-menu-fold	91ab8d028	2026-12-23	nothing unique	ancestor of dev	932:merged
+feat/ui-pieces	f542be2de	2026-12-21	unique, no open pull request	355 of 33931 added lines not in dev; conflicts	713:closed
+feat/ui-pieces-packs	724f8dcef	2026-12-21	unique, no open pull request	388 of 38164 added lines not in dev; conflicts	717:closed
+feat/ui-proof	c78fcb34f	2026-12-22	nothing unique	its pull request was merged as one commit, at this head	722:merged
+feat/ui-rail	fc00c7ee5	2026-12-23	nothing unique	ancestor of dev	941:merged
+feat/ui-scale	ea15136ff	2026-12-21	nothing unique	its pull request was merged as one commit, at this head	689:merged
+feat/ui-scale-style	8faad9453	2026-12-21	nothing unique	its pull request was merged as one commit, at this head	695:merged
+feat/ui-screens	1134fccbc	2026-12-22	nothing unique	ancestor of dev	780:merged
+feat/ui-section-full-width	ffc5a67c9	2026-12-22	nothing unique	ancestor of dev	798:merged
+feat/ui-shadow-hover	4be3c01d0	2026-12-23	unique, open pull request	6 patches not in dev; conflicts	1007:open
+feat/ui-slider	e13e4e3af	2026-12-23	nothing unique	ancestor of dev	1022:closed
+feat/ui-stage	0a9907afd	2026-12-23	nothing unique	ancestor of dev	1015:closed
+feat/ui-stage-choose	793eac482	2026-12-23	nothing unique	ancestor of dev	1085:closed
+feat/ui-stage-stripes	6112f9b39	2026-12-23	nothing unique	ancestor of dev	1104:closed
+feat/ui-steps	76094c7d2	2026-12-23	nothing unique	ancestor of dev	1226:closed
+feat/ui-text-fill	a925689b0	2026-12-23	unique, open pull request	4 patches not in dev; conflicts	926:open
+feat/ui-views	fd2de8d66	2026-12-22	nothing unique	its pull request was merged as one commit, at this head	750:merged
+feat/upgrade-sequence	610ff2b07	2026-12-23	nothing unique	ancestor of dev	1175:closed
+feat/w1-sdk-kit	186b3cc97	2026-12-10	unique, no open pull request	43 of 1496 added lines not in dev; conflicts	162:closed
+feat/work-tasks	97f4f38c2	2026-12-23	nothing unique	ancestor of dev	1297:open
+fix/176-dashboard-polish	8e379a863	2026-12-21	nothing unique	its pull request was merged as one commit, at this head	674:merged
+fix/415-revenue-leftovers-pr	12a6aad60	2026-12-17	nothing unique	its pull request was merged as one commit, at this head	482:merged
+fix/426-licence-page-sector-name	43f428c6e	2026-12-23	nothing unique	ancestor of dev	919:merged
+fix/460-media-picker	09a05dd2f	2026-12-17	nothing unique	every patch in dev (git cherry)	463:merged
+fix/566-pulse-bad-row	91f994a66	2026-12-20	nothing unique	its pull request was merged as one commit, at this head	583:merged
+fix/booking-hours-form	a02d19471	2026-12-23	nothing unique	ancestor of dev	1066:merged
+fix/booking-owner-words	6477d98f8	2026-12-23	nothing unique	ancestor of dev	1027:merged
+fix/daftar-price-list	b6c39d5e0	2026-12-23	nothing unique	ancestor of dev	965:merged
+fix/dental-sample-message	0bd85718b	2026-12-23	nothing unique	ancestor of dev	1326:merged
+fix/docker-copy-release-notes	175fc8fba	2026-12-17	nothing unique	its pull request was merged as one commit, at this head	475:merged
+fix/dockerfile-copy-design	1364b39f9	2026-12-21	nothing unique	every patch in dev (git cherry)	708:merged
+fix/engine-read-page	69b4efc08	2026-12-23	nothing unique	ancestor of dev	1012:merged
+fix/fold-header-height	90b72373e	2026-12-23	nothing unique	ancestor of dev	1341:merged
+fix/h0-deploy-gate	1118dcbc8	2026-12-07	unique, no open pull request	10 of 13 added lines not in dev; conflicts	14:closed
+fix/header-button-and-anchor	f293de4d2	2026-12-22	nothing unique	ancestor of dev	865:merged
+fix/header-button-beside-language	63bb5ad77	2026-12-25	nothing unique	ancestor of dev	1348:merged
+fix/header-button-text-colour	8b098a0ec	2026-12-23	nothing unique	ancestor of dev	913:merged
+fix/image-copies-cdn-ranges	58a87cdde	2026-12-24	nothing unique	ancestor of dev	1355:merged
+fix/k1-shop-reads	0306155cc	2026-12-13	unique, no open pull request	7 of 8 added lines not in dev; joins	246:closed
+fix/lead-form-select-look	377fe9b03	2026-12-23	nothing unique	ancestor of dev	948:merged
+fix/lead-scout-restricted-sources	244c8bfcb	2026-12-22	unique, no open pull request	30 of 38 added lines not in dev; conflicts	749:closed
+fix/look-shadows	29eb34d76	2026-12-23	nothing unique	ancestor of dev	955:merged
+fix/look-size-and-narrow-form	5cfc00d76	2026-12-22	nothing unique	ancestor of dev	884:merged
+fix/mellipayamak-login-failed	df32c1450	2026-12-19	nothing unique	every patch in dev (git cherry)	555:merged
+fix/menu-old-addresses	d0a6dcdfa	2026-12-23	nothing unique	ancestor of dev	938:merged
+fix/menu-reads-every-page	9e46c61d0	2026-12-22	nothing unique	ancestor of dev	788:merged
+fix/pack-seed-image-file	7287b1117	2026-12-22	nothing unique	ancestor of dev	858:merged
+fix/password-check-queue	01631fbc5	2026-12-23	unique, open pull request	4 patches not in dev; conflicts	933:open
+fix/public-dial-latin-digits	3aca86d82	2026-12-23	nothing unique	ancestor of dev	1332:merged
+fix/redactor-record-ids	cb74b42e8	2026-12-22	nothing unique	ancestor of dev	765:merged
+fix/sales-desk-folds	75c9cb461	2026-12-22	unique, no open pull request	31 of 185 added lines not in dev; conflicts	900:closed
+fix/same-band-no-stripe	edfc760c9	2026-12-23	nothing unique	ancestor of dev	952:merged
+fix/seo-longer-titles	716011b26	2026-12-21	nothing unique	every patch in dev (git cherry)	688:merged
+fix/serve-lossy-webp-as-is	fdf70b37f	2026-12-23	unique, open pull request	3 patches not in dev; joins	956:open
+fix/showcase-contact-button	060f433cd	2026-12-23	nothing unique	ancestor of dev	1017:merged
+fix/site-time-zone	3cd6cafa0	2026-12-25	nothing unique	ancestor of dev	1379:merged
+fix/stopped-turn-message	37b11ecba	2026-12-23	nothing unique	ancestor of dev	1025:merged
+fix/storefront-header-button-colour	819517791	2026-12-23	nothing unique	ancestor of dev	942:merged
+fix/theme-storefront-footer-bar-container	3909a980e	2026-12-21	nothing unique	every patch in dev (git cherry)	707:merged
+fix/ui-band-strip	2c969f3c3	2026-12-23	nothing unique	ancestor of dev	1028:merged
+fix/ui-form-nested-list	1dff9d1aa	2026-12-23	nothing unique	ancestor of dev	1018:merged
+fix/upgrade-label-length	842a63038	2026-12-25	nothing unique	ancestor of dev	1377:merged
+gh-pages	0fb9514a4	2026-12-16	keep	working branch	
+local/place-kind	ee8819e8d	2026-12-27	unique, no open pull request	795 of 1368 added lines not in dev; joins; in use or asked to be kept (NOW.md)	
+main	c5f0e8562	2026-12-26	keep	working branch	
+refactor/608-queue-only	28b8e2435	2026-12-26	nothing unique	ancestor of dev	1388:merged
+refactor/money-landing	f604a0160	2026-12-26	nothing unique	ancestor of dev	1386:merged
+refactor/ratchet-toy-module	7ede0d1ef	2026-12-26	unique, open pull request	10 patches not in dev; joins	1392:open
+refactor/shop-out-of-server	0387056a7	2026-12-27	unique, no open pull request	752 of 1135 added lines not in dev; joins; in use or asked to be kept (NOW.md)	
+release/v0.18.26-notes	6b480ec88	2026-12-23	nothing unique	every patch in dev (git cherry)	1026:merged
+release/v0.18.27-notes	ea9cefdf0	2026-12-23	nothing unique	ancestor of dev	1338:merged
+release/v0.18.29	564ae1f61	2026-12-24	nothing unique	ancestor of dev	1354:merged
+steward	d534eecfc	2026-12-26	keep	working branch	
+supervisor	27d99c642	2026-12-27	keep	working branch	
+test/openrouter-config-check	86a60c064	2026-12-24	nothing unique	ancestor of dev	1367:merged
+test/restore-proof	55e56aa40	2026-12-22	nothing unique	every patch in dev (git cherry)	
+ui/text-fill-palettes-on-dev	214c08bcf	2026-12-23	unique, open pull request	8 patches not in dev; conflicts	1008:open
+worktree-agent-aef665aa411725929	0a7c92d43	2026-12-19	nothing unique	its pull request was merged as one commit, at this head	543:merged
