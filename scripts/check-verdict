@@ -1,0 +1,44 @@
+#!/usr/bin/env bash
+# One verdict for the tree of HEAD from the result files of several machines
+# (scripts/mac-check --only ..., MAC_CHECK_RESULTS).
+#
+#   scripts/check-verdict <folder with *.result files>...
+#
+# What must have run is asked from scripts/mac-check of this checkout, both browser
+# suites included, never from the files: a part that was skipped, stopped or never
+# started has no file and fails the verdict. So does a file of another tree or of
+# another version of mac-check, a part nobody knows, a result that failed even once,
+# and a test part that counted no test. After the merge
+# `git rev-parse 'origin/dev^{tree}'` must print the same tree.
+set -uo pipefail
+[ $# -gt 0 ] || { echo "usage: scripts/check-verdict <folder>..."; exit 2; }
+root=$(git rev-parse --show-toplevel) || exit 2
+tree=$(git rev-parse 'HEAD^{tree}')
+checker=$(git -C "$root" rev-parse HEAD:scripts/mac-check) || exit 2
+bad=0
+say() { echo "  $*"; bad=$((bad + 1)); }
+
+plan=$(cd "$root" && BROWSER=1 bash scripts/mac-check --list) || { echo "CHECK FAIL tree $tree: no list of parts"; exit 1; }
+parts=$(sed -n 's/^\([a-z-]*\): .*/\1/p' <<<"$plan")
+[ "$(wc -w <<<"$parts")" -ge 5 ] || { echo "CHECK FAIL tree $tree: the list of parts is too short"; exit 1; }
+
+shopt -s nullglob
+files=()
+for d in "$@"; do files+=("$d"/*.result); done
+get() { sed -n "s/^$2=//p" "$1"; }
+declare -A ok
+tests=0 seconds=0
+for f in ${files[@]+"${files[@]}"}; do
+	p=$(get "$f" part)
+	if ! grep -qxF -- "$p" <<<"$parts"; then say "$f: unknown part '$p'"; continue; fi
+	if [ "$(get "$f" tree)" != "$tree" ]; then say "$p: tested another tree ($(get "$f" tree))"; continue; fi
+	if [ "$(get "$f" checker)" != "$checker" ]; then say "$p: run by another version of mac-check"; continue; fi
+	n=$(get "$f" passed)
+	if [ "$(get "$f" exit)" != 0 ] || [ "$(get "$f" failed)" != 0 ]; then say "$p: FAILED on $(get "$f" machine)"; continue; fi
+	case "$p" in tests-doc | web | fmt | binary | clippy*) ;; *) [ "${n:-0}" -gt 0 ] || { say "$p: counted no test"; continue; } ;; esac
+	[ -n "${ok[$p]:-}" ] || tests=$((tests + n)) seconds=$((seconds + $(get "$f" seconds)))
+	ok[$p]=1
+done
+for p in $parts; do [ -n "${ok[$p]:-}" ] || say "$p: no passing result"; done
+[ "$bad" = 0 ] || { echo "CHECK FAIL tree $tree: $bad problem(s)"; exit 1; }
+echo "CHECK PASS tree $tree, $(wc -w <<<"$parts") parts, $tests tests, $seconds s of work"

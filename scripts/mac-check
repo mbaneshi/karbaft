@@ -5,6 +5,8 @@
 #
 #   scripts/mac-check           all groups, on the committed files of this worktree
 #   scripts/mac-check --list    print the parts that would run, run nothing
+#   scripts/mac-check --only a,b   only these parts, for a check shared by several
+#                               machines; never prints PASS (see check-verdict)
 #   scripts/mac-check --stop    stop what an earlier run left running in the container
 #
 # The merger compares the tree in the verdict with what the merge makes: after
@@ -39,11 +41,15 @@
 # program of the first build. Set CI's CARGO_PROFILE_* there too: with debug
 # symbols the test programs are about eleven times larger.
 #
+# MAC_CHECK_RESULTS=folder: each part that ENDED leaves one file there with the
+# tree, its result and its counts. scripts/check-verdict makes one verdict of them.
+#
 # Stopping the caller does not stop what runs in a container. Every process of a
 # run carries MAC_CHECK_RUN: a run that ends or is stopped ends them, a new run
 # refuses to start while any is alive, and --stop ends those of a killed run.
 set -uo pipefail
 
+me=$(cd "$(dirname "$0")" && pwd)/$(basename "$0")
 cd "$(git rev-parse --show-toplevel)" || exit 2
 shared=$HOME/.cargo-target/svelte-rust-stack
 export CARGO_TARGET_DIR=${CARGO_TARGET_DIR:-$shared}
@@ -82,8 +88,15 @@ marked() {
 }
 
 mode=${1:-}
+only=
 case "$mode" in
 '' | --list) ;;
+--only)
+	only=${2:-}
+	[ -n "$only" ] || die "--only needs the names of parts"
+	known=$(BROWSER=1 bash "$me" --list | sed -n 's/^\([a-z-]*\): .*/\1/p')
+	for name in ${only//,/ }; do grep -qxF -- "$name" <<<"$known" || die "no part is named $name"; done
+	;;
 --stop)
 	[ -n "$cont" ] || die "--stop needs MAC_CHECK_CONTAINER"
 	echo "stopping: $(marked TERM | wc -l | tr -d ' ') process(es)"
@@ -178,10 +191,32 @@ group() {
 	if [ -n "$group" ] && [ "$list" = 1 ]; then echo "== $group"; fi
 }
 
+results=${MAC_CHECK_RESULTS:-}
+self=$(git hash-object "$me")
+if [ -n "$results" ] && [ "$list" = 0 ]; then
+	mkdir -p "$results" && results=$(cd "$results" && pwd) || die "no folder for the results"
+fi
+# Was this part asked for?
+wanted() { [ -z "$only" ] || case ",$only," in *",$1,"*) ;; *) return 1 ;; esac; }
+# result <part> <exit> <seconds> <log>: written whole or not at all, and only after
+# the part ended, so one that was stopped or never started leaves nothing.
+result() {
+	[ -n "$results" ] || return 0
+	local sums
+	sums=$(awk '/^[0-9]+ passed, [0-9]+ failed/ {p += $1; f += $3; i += $5}
+		/^test result/ {p += $4; f += $6; i += $8}
+		/^ +[0-9]+ passed \(/ {p += $1}
+		END {printf "passed=%d\nfailed=%d\nignored=%d\n", p, f, i}' "$4")
+	printf 'part=%s\ntree=%s\ncommit=%s\ndev=%s\nchecker=%s\nexit=%s\nseconds=%s\n%s\nmachine=%s\n' \
+		"$1" "$tree" "$commit" "$dev" "$self" "$2" "$3" "$sums" "$(uname -sm) $(hostname)" >"$results/.$1.$run_id" &&
+		mv "$results/.$1.$run_id" "$results/$1.$run_id.result" || die "cannot write the result of $1"
+}
+
 # part <name> <command...>: a command on the Mac.
 part() {
 	local name=$1 from rc passed room
 	shift
+	wanted "$name" || return 0
 	if [ "$list" = 1 ]; then
 		echo "$name: $*"
 		return
@@ -213,6 +248,7 @@ part() {
 		failed=$((failed + 1))
 		echo "$name: FAIL (exit $rc), $((SECONDS - from)) s, see $logs/$name.log"
 	fi
+	result "$name" "$rc" "$((SECONDS - from))" "$logs/$name.log"
 }
 # A cargo part: in the container when there is one.
 cargo_part() {
@@ -241,6 +277,11 @@ export -f pnpm_
 
 # The server embeds the dashboard build, so it comes before any cargo part.
 group web
+# Every cargo part embeds this build, also when the part itself was not asked for.
+if ! wanted web; then
+	echo "set-up: dashboard build"
+	bash -c 'set -e; for s in "install --frozen-lockfile" build; do pnpm_ $s; done' >"$logs/set-up.log" 2>&1 || die "no dashboard build, see $logs/set-up.log"
+fi
 part web bash -c 'set -e; for s in "install --frozen-lockfile" tokens:check lint:styles check test build; do pnpm_ $s; done'
 
 linux=
@@ -275,11 +316,15 @@ fi
 group fmt
 lint_part fmt cargo fmt --all --check
 group "first build"
+if wanted browser-site && ! wanted binary; then
+	echo "set-up: the program for the public browser suite"
+	cargo build -p karb-server --locked >"$logs/set-up-binary.log" 2>&1 || die "no program, see $logs/set-up-binary.log"
+fi
 cargo_part binary cargo build -p karb-server --locked
 # The browser suite in container mode serves this program.
 if [ -n "$copy" ]; then box cp "$target/debug/karb" "$inside/karb-linux" || echo "no karb binary for the public browser suite"; fi
 # Linux, no container: kept aside, because later groups build other feature sets.
-if [ -n "$linux" ] && [ "$list" = 0 ]; then cp "$target/debug/karb" "$target/karb-linux" || echo "no karb binary for the public browser suite"; fi
+if [ -n "$linux" ] && [ "$list" = 0 ] && { wanted binary || wanted browser-site; }; then cp "$target/debug/karb" "$target/karb-linux" || echo "no karb binary for the public browser suite"; fi
 group "main tests"
 cargo_part tests-a-d scripts/ci-test --workspace --locked --test '[a-d]*'
 cargo_part tests-e-o scripts/ci-test --workspace --locked --test '[e-o]*'
@@ -321,11 +366,12 @@ site_suite() {
 	fi
 	rmdir "$lock"
 	echo "browser-site: $([ "$rc" = 0 ] && echo pass || echo "FAIL (exit $rc), see $logs/browser-site.log"), $((SECONDS - from)) s"
+	result browser-site "$rc" "$((SECONDS - from))" "$logs/browser-site.log"
 	return "$rc"
 }
 
 group "clippy, with the public browser suite beside it"
-if [ "$site" = 1 ]; then
+if [ "$site" = 1 ] && wanted browser-site; then
 	if [ "$list" = 1 ]; then
 		echo "browser-site: the public browser suite (beside clippy)"
 	else
@@ -342,7 +388,7 @@ if [ -n "$sitepid" ]; then
 	sitepid=
 fi
 
-if [ "$dashboard" = 1 ]; then
+if [ "$dashboard" = 1 ] && wanted browser-dashboard; then
 	group "dashboard browser suite"
 	if [ "$list" = 0 ]; then
 		e2e=$HOME/.local/share/karbaft-ops/e2e.lock
@@ -364,4 +410,8 @@ ran="public browser suite $([ "$site" = 1 ] && echo run || echo "NOT run"), dash
 git fetch -q origin dev || die "cannot read origin/dev"
 [ "$(git rev-parse origin/dev)" = "$dev" ] || die "dev moved while the check ran; tested tree $tree"
 [ "$failed" = 0 ] || die "$failed part(s) failed; tree $tree"
+if [ -n "$only" ]; then
+	echo "MAC CHECK PARTIAL tree $tree: only $only; not a verdict, see scripts/check-verdict"
+	exit 0
+fi
 echo "MAC CHECK PASS tree $tree commit $commit on dev $dev, $SECONDS s, $ran"
