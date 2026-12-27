@@ -1,6 +1,6 @@
 # Now
 
-**Updated: 2026-12-28 01:12 Tehran** by session 5, the supervisor. State of the hour: `.claude/skills/takeover/supervisor brief`.
+**Updated: 2026-12-28 01:52 Tehran** by session 5, the supervisor. State of the hour: `.claude/skills/takeover/supervisor brief`.
 The role and its limits: `docs/operations/SUPERVISOR_MANDATE.md`. The script and the mandate are in `dev` since #1390;
 FD-64 to FD-69 are in `dev` since carrier 1 (#1391).
 
@@ -66,6 +66,7 @@ founder's approval.
 | `export` | speed and memory, before and after; then the experiment: an application made of data only | `claude/before-after-run`; the founder said yes in its window |
 | `13` | the supervisor's communicator (FD-71): takes reports, keeps lanes to outcome and stop time, prepares the bundle list and the table for 3 January | `claude/upbeat-rubin-1wsjvo` |
 | `15` | the test session: far fewer test programs (383 today, 182 for the server) with the same tests; runs as second session what others wrote (rehearsal, there-and-back) | own branch |
+| `F` | the kernel question, on Fable: what is too much in it, what is missing, what is code and what is data; briefed by the founder with ChatGPT | own branch; reads `refactor/page-builder-ties`, doesn't write in it |
 | steward (cloud) | repository order: labels, documents, forgotten work | #1393 |
 
 Session 8, the Android app and the other cloud sessions are parked: ask session 5 before waking one. Messages between sessions work only
