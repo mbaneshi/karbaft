@@ -551,3 +551,86 @@ async fn a_message_the_provider_took_is_not_sent_again_when_recording_it_meets_a
     assert_eq!(again, 0);
     assert_eq!(messenger.sent.lock().unwrap().len(), 1, "one message out");
 }
+
+/// An SMS provider that takes the request and never answers in time.
+struct NoAnswer(std::sync::atomic::AtomicUsize);
+
+#[async_trait::async_trait]
+impl karb_core::capability::SmsProvider for NoAnswer {
+    fn id(&self) -> &'static str {
+        "no-answer"
+    }
+    async fn send(
+        &self,
+        _: &str,
+        _: &str,
+    ) -> Result<String, karb_core::capability::CapabilityError> {
+        self.0.fetch_add(1, Ordering::SeqCst);
+        Err(karb_core::capability::CapabilityError::Unknown(
+            "timed out".into(),
+        ))
+    }
+}
+
+/// No answer from the provider: the message may have arrived. The row is
+/// final (failed, so it is not counted as sent and a person can retry it),
+/// its delivery is unknown (not "did not arrive"), it is not sent again on
+/// its own, and the run stops: the other due rows wait for the next run.
+#[tokio::test]
+async fn no_answer_from_the_provider_is_final_and_stops_the_run() {
+    let t = setup().await;
+    let hang = Arc::new(NoAnswer(Default::default()));
+    let after = Arc::new(karb_core::capability::FakeSms::default());
+    let caps = Capabilities::default()
+        .with_sms(hang.clone())
+        .with_sms(after.clone());
+    let mut ids = vec![];
+    for n in 0..3 {
+        let mut tx = t.pool.begin_with("BEGIN IMMEDIATE").await.unwrap();
+        ids.push(
+            outbox::enqueue(&mut tx, &t.ctx, "sms", "09123456789", &format!("پیام {n}"))
+                .await
+                .unwrap(),
+        );
+        tx.commit().await.unwrap();
+    }
+    assert_eq!(
+        outbox::run_due(&t.pool, &caps, t.clock.as_ref(), 20)
+            .await
+            .unwrap(),
+        0
+    );
+    // One row tried, once; no other provider was asked.
+    assert_eq!(hang.0.load(Ordering::SeqCst), 1);
+    assert!(after.sent.lock().unwrap().is_empty());
+    let statuses: Vec<String> = {
+        let mut v = vec![];
+        for id in &ids {
+            v.push(row(&t.pool, id).await.0);
+        }
+        v
+    };
+    assert_eq!(statuses, ["failed", "pending", "pending"]);
+    let (error, delivery): (Option<String>, Option<String>) =
+        sqlx::query_as("SELECT last_error, delivery FROM outbox WHERE id = ?")
+            .bind(&ids[0])
+            .fetch_one(&t.pool)
+            .await
+            .unwrap();
+    assert!(
+        error.as_deref().unwrap_or("").contains("may have arrived"),
+        "{error:?}"
+    );
+    assert_eq!(delivery.as_deref(), Some("unknown"));
+    // Read as "not known", never as "not sent".
+    let mut conn = t.pool.acquire().await.unwrap();
+    let stage = outbox::progress(&mut conn, &ids[..1]).await.unwrap()[&ids[0]].stage;
+    assert_eq!(stage, outbox::Stage::Unknown);
+    drop(conn);
+    // Not sent again on its own, even much later.
+    t.clock.advance(Duration::hours(2));
+    outbox::run_due(&t.pool, &caps, t.clock.as_ref(), 20)
+        .await
+        .unwrap();
+    assert_eq!(row(&t.pool, &ids[0]).await.0, "failed");
+}

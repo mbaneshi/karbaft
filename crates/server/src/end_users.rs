@@ -620,6 +620,7 @@ async fn send_code(
         let kind = match e {
             CapabilityError::InvalidRecipient => "invalid recipient",
             CapabilityError::Unavailable(_) => "unavailable",
+            CapabilityError::Unknown(_) => "no answer",
             CapabilityError::Quota => "quota",
             CapabilityError::Auth => "auth",
             CapabilityError::Other(_) => "other",

@@ -146,6 +146,10 @@ pub async fn run_due(
                 // message's: stop the run, charge no attempt, and keep every
                 // row pending until the token is fixed.
                 Err(CapabilityError::Auth) => (Outcome::Hold, true),
+                // No answer: it may have arrived. Final, not sent again on its
+                // own (a person may), and the run stops so that a provider
+                // that hangs does not take the whole queue with it.
+                Err(CapabilityError::Unknown(_)) => (Outcome::MayHaveArrived, true),
                 // The provider is down or out of quota: one wait per run,
                 // not one per row. The rest stay due for the next run.
                 Err(CapabilityError::Unavailable(_) | CapabilityError::Quota) => {
@@ -249,6 +253,14 @@ async fn record_once(
         )
         .bind(attempt)
         .bind(error),
+        // Failed for the counts and the manual retry, with its delivery
+        // unknown, so nothing reads it as "did not arrive".
+        Outcome::MayHaveArrived => sqlx::query(
+            "UPDATE outbox SET status = 'failed', attempts = ?, last_error = ?, delivery = 'unknown'
+             WHERE id = ? AND next_at = ?",
+        )
+        .bind(attempt)
+        .bind(error),
         Outcome::Retry => {
             let wait = BACKOFF_SECS[(attempt as usize - 1).min(BACKOFF_SECS.len() - 1)];
             sqlx::query(
@@ -273,6 +285,8 @@ async fn record_once(
 enum Outcome<'a> {
     Sent(&'a Accepted),
     Failed,
+    /// No answer from the provider: final, delivery unknown.
+    MayHaveArrived,
     Retry,
     /// Not tried on its merits (credentials rejected): no attempt counted.
     Hold,
@@ -475,6 +489,7 @@ pub async fn progress(
         .map(|(id, status, delivery, provider, code)| {
             let stage = match (status.as_str(), delivery.as_deref()) {
                 ("pending", _) => Stage::Queued,
+                ("failed", Some("unknown")) => Stage::Unknown,
                 ("failed", _) => Stage::Failed,
                 (_, Some("delivered")) => Stage::Delivered,
                 (_, Some("undelivered")) => Stage::Undelivered,
@@ -706,7 +721,8 @@ impl Command for Retry {
         }
         let now = to_db(ctx.clock.now());
         sqlx::query(
-            "UPDATE outbox SET status = 'pending', attempts = 0, last_error = NULL, next_at = ?
+            "UPDATE outbox SET status = 'pending', attempts = 0, last_error = NULL, next_at = ?,
+                               delivery = NULL
              WHERE id = ? AND status = 'failed'",
         )
         .bind(&now)

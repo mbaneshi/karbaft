@@ -461,6 +461,7 @@ pub(crate) fn send_kind(e: &CapabilityError) -> &'static str {
     match e {
         CapabilityError::InvalidRecipient => "invalid_recipient",
         CapabilityError::Unavailable(_) => "unavailable",
+        CapabilityError::Unknown(_) => "no_answer",
         CapabilityError::Quota => "quota",
         CapabilityError::Auth => "auth",
         CapabilityError::Other(_) => "other",
