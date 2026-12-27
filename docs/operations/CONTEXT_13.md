@@ -27,12 +27,14 @@ name, price or server detail; if you meet one, it goes to session 5 and into no 
 | Names in stored data | stay valid for good (FD-58) |
 | Approvals | given in the dashboard only (FD-56) |
 | A site's currency | fixed for good; no new currencies or payments switched on now |
+| Three new block styles (`span`, `span_rows`, `stay`) | the next release reads them and writes none. `contract-file` reports the founder's choice from its window, 28 December, 00:45 |
+| Database migrations | none enters `dev` until session 5 lifts it: one closes the way back to v0.18.35 |
 | New screens, looks, icons, file library, goals | parked, not deleted |
 | Outside research (formal methods and the like) | for information; no new research cycle |
 
 ## 3. Open. Nobody but the founder answers, and only session 5 asks
 
-The kernel's official list of primitives · hook C's two new kernel names · how the next release treats the new stored shapes ·
+The kernel's official list of primitives · hook C's two new kernel names ·
 compression in the proxy of the customer server · a kernel split into two layers · anything that enters `dev` as a new feature.
 
 ## 4. How we decide: tonight's cases
@@ -53,6 +55,9 @@ Decide the next one like the nearest of these.
 | The storage experiment against the rule for stored data | the rule first | protecting data stands above keeping options open |
 | Two series of a measurement disagree | fix which runs count, before the final one, and say so in the change log | no choosing after the result |
 | A message was refused | git, or tell us; no other route | a refusal is an answer |
+| Two branches change the same files | the one the other was built from goes first; the second is put on top of it afterwards (session 13's first NEW case) | one conflict solved once, by the author who knows both |
+| A choice for one release and a waiting piece cancel each other out | look at every waiting piece the moment a choice is made, not when the bundle is built | the setup link's migration would have closed the way back that was just chosen |
+| A finished piece carries another, unfinished one inside its branch | it is not ready, however green it is | what arrives in `dev` is the whole branch |
 
 ## 5. What you decide
 
@@ -84,6 +89,8 @@ A case that fits none of section 4 is worth more than ten that do: mark it NEW, 
 - Heavy builds on the Mac take turns by themselves (mac-turn). A session "waiting for the Mac" is fine.
 - "Green" needs: which commit, which tree, which features, how many tests, none skipped without a word. `cargo test` stops at the first failing file unless `--no-fail-fast` is given; one session was fooled by that.
 - A test of a stored shape needs the old program as well as the new one.
+- **Second session (FD-63)** is asked for when kernel source changes (`crates/core/src`). It counts when the runner wrote none of it, names the commit, runs ALL of core's tests and the server suites the change touches, plants one mistake and says what was found. Anything less is worth writing down, as "second run, partial: ran X, not Y".
+- **Pass line, when none is written:** the lane's question answered with evidence another session can repeat in one command. If a number is needed and missing, set it BEFORE the result is known (an A decision, logged); after the result only session 5 may, and it says so in the change log.
 - Pushing an empty commit is fine on a branch without a pull request, not on one with.
 - Session 7 is independent. It gets raw runs and nobody's opinion.
 
