@@ -39,5 +39,16 @@ Portuguese pack, made for Portugal with the shop switched on (`--country=PT --pa
 on dev the order is not taken (the form asks for an Iranian province and refuses the number); on
 claude/lane-c-any-country (328b7dcb) it is. On both, a euro site cannot be made yet, so the run is in rial.
 
-Not asked yet: owner sign-in and recovery, the owner changing the site alone, a paid feature ending, a site
-rebuilt from its home, and which failures nobody is told about.
+## Sign-in and the owner's own changes (every pack but the demonstration one)
+
+- Signs in from the setup link: yes. Changes a home page text, the site's name, a post and a staff name, and a
+  visitor sees each: yes (through the API the dashboard uses; the dashboard screens were not driven).
+- Gets back in alone after forgetting the password: yes, by a code on their phone, once the phone is on the
+  account. A new site does not have it there.
+
+## Answered by tests that already exist, run as they are
+
+- A paid feature ends without losing data: `entitlement` on claude/lane-e-paid-features (0f287212), 30 of 30.
+- A site rebuilt from its home carries on: `home_export` 29 of 29 and `home_roundtrip` 16 of 16 on
+  claude/home-keeps-everything (bb00654e). As those tests state, a rebuilt salon takes no booking until staff
+  and hours are entered again.
