@@ -9,6 +9,11 @@
 //! assistant proposals.
 
 pub mod catalogue;
+pub mod reading;
+
+/// The engine role the stop switches name for goals: "stop all agents", or
+/// this role paused, stops every step a goal would start. Counting goes on.
+pub const ROLE: &str = "goals";
 
 use karb_core::sdk::{
     CommandError, Ctx, Entity, FieldErrors, Module, ModuleBuilder, SqliteConnection, Value, anyhow,
@@ -148,5 +153,7 @@ impl Module for Goals {
     fn register(&self, m: &mut ModuleBuilder) {
         m.entity::<Goal>();
         m.setup(SETUP);
+        m.command_with(|db| reading::Record { db });
+        m.command_with(|db| reading::Settled { db });
     }
 }

@@ -42,9 +42,8 @@ pub const JOB: JobDecl = JobDecl {
     lane: Lane::Default,
 };
 
-/// The engine role the stop switches name for goals: "stop all agents", or
-/// this role paused, stops every step a goal would start. Counting goes on.
-pub const ROLE: &str = "goals";
+/// The engine role the stop switches name for goals (the module's own).
+pub use karb_module_goals::ROLE;
 
 /// A goal's period: `[from, to)` in UTC.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -224,7 +223,7 @@ impl Goals {
                     let current = window(goal.period, self.tz, now);
                     let before = window(goal.period, self.tz, current.from - Duration::seconds(1));
                     let mut w = Vec::with_capacity(2);
-                    if !self.settled(&id, before).await? {
+                    if !Self::settled(commands, ctx, &id, before).await? {
                         w.push(before);
                     }
                     w.push(current);
@@ -244,16 +243,16 @@ impl Goals {
         Ok(out)
     }
 
-    /// Whether a period of a goal has its final reading.
-    async fn settled(&self, goal: &str, win: Window) -> anyhow::Result<bool> {
-        Ok(sqlx::query_scalar(
-            "SELECT EXISTS (SELECT 1 FROM goals_reading
-                            WHERE goal = ? AND period = ? AND day = 'final')",
-        )
-        .bind(goal)
-        .bind(win.from.to_rfc3339())
-        .fetch_one(&self.pool)
-        .await?)
+    /// Whether a period of a goal has its final reading (the module keeps it).
+    async fn settled(
+        commands: &Commands,
+        ctx: &Ctx,
+        goal: &str,
+        win: Window,
+    ) -> anyhow::Result<bool> {
+        let input = json!({"goal": goal, "period": win.from.to_rfc3339()});
+        let out = commands.run(ctx, "goal.settled", input).await?;
+        Ok(out.get("settled") == Some(&Value::Bool(true)))
     }
 
     /// One goal over one period: count the cases at risk, act on them unless
@@ -306,20 +305,9 @@ impl Goals {
         } else {
             now.with_timezone(&self.tz).format("%Y-%m-%d").to_string()
         };
-        sqlx::query(
-            "INSERT INTO goals_reading (goal, period, day, hit, miss, open)
-             VALUES (?, ?, ?, ?, ?, ?)
-             ON CONFLICT (goal, period, day) DO UPDATE SET
-               hit = excluded.hit, miss = excluded.miss, open = excluded.open",
-        )
-        .bind(id)
-        .bind(win.from.to_rfc3339())
-        .bind(&day)
-        .bind(hit)
-        .bind(miss)
-        .bind(open)
-        .execute(&self.pool)
-        .await?;
+        let reading = json!({"goal": id, "period": win.from.to_rfc3339(), "day": day,
+                             "hit": hit, "miss": miss, "open": open});
+        commands.run(ctx, "goal.record", reading).await?;
         let value = (hit + miss > 0).then(|| 100.0 * hit as f64 / (hit + miss) as f64);
         Ok(GoalReport {
             id: id.to_owned(),

@@ -66,8 +66,6 @@ const INFRASTRUCTURE: &[&str] = &[
     "visit_daily_place",
     "visit_daily_click",
     "visit_daily_flow",
-    // The goals job's daily numbers: derived counts, like the visit tables.
-    "goals_reading",
 ];
 
 /// The audit trail itself (append-only).
@@ -128,6 +126,9 @@ const READS: &[&str] = &[
     "lead.at_risk",
     #[cfg(feature = "appointments")]
     "appointment.kept",
+    // Whether a goal's period is settled (system only).
+    #[cfg(feature = "goals")]
+    "goal.settled",
     "crm.offer.preview",
     "crm.offer.list",
     "crm.offer.states",
@@ -180,8 +181,9 @@ const LEFT_FOR_NEXT_PASS: &[&str] = &["payment.reconcile"];
 /// runs it; K2 for delivery itself is `k2_outbox_delivery_never_changes_business_state`.
 /// `outbox.delivery`: asks what became of the sent ones, and writes only that.
 /// `inbound.process`: marks an accepted provider event done or failed (F2c).
-/// `goals.tick`: reads each goal's number into `goals_reading` (derived
-/// counts); the steps it starts are commands audited on their own.
+/// `goals.tick`: reads each goal's number and keeps it through `goal.record`
+/// (audited by the goals module); the steps it starts are commands audited
+/// on their own. With no goal on it changes nothing.
 const INFRA_RUNS: &[&str] = &[
     "outbox.send",
     "outbox.delivery",
@@ -2579,6 +2581,9 @@ async fn prepare(w: &World, name: &str) -> Value {
                    "param": 24, "before": 6})
         }
         "goals.tick" => json!({}),
+        "goal.record" => json!({"goal": "k1-goal", "period": "2026-01-01T00:00:00Z",
+            "day": "2026-01-02", "hit": 1, "miss": 0, "open": 0}),
+        "goal.settled" => json!({"goal": "k1-goal", "period": "2026-01-01T00:00:00Z"}),
         "shop_order.note_claim" => json!({"entity_type": "shop_payment_claim",
             "entity_id": create(w, "shop_payment_claim").await,
             "event": "shop_payment_claim.created",
@@ -3098,6 +3103,9 @@ const CAUSE_NOT_APPLICABLE: &[&str] = &[
     // With no goal on, the goals job reads and writes nothing.
     #[cfg(feature = "goals")]
     "goals.tick",
+    // Whether a goal's period is settled: read only (listed in READS).
+    #[cfg(feature = "goals")]
+    "goal.settled",
     // The rent module's views and its preview of a month: they write nothing.
     #[cfg(feature = "charges")]
     "charges.expense.list",

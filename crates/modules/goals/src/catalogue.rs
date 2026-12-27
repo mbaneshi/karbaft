@@ -57,9 +57,10 @@ pub const CATALOGUE: &[Entry] = &[
     },
 ];
 
-/// The goals job's rights: every entry's, and nothing else. A test holds
+/// The goals job's rights: every entry's, and the module's own right to keep
+/// its readings ([`crate::reading::PERM`]), and nothing else. A test holds
 /// that this is exactly their union.
-pub const PERMS: &[&str] = &["lead:count", "lead:system", "booking:count"];
+pub const PERMS: &[&str] = &["lead:count", "lead:system", "booking:count", "goal:system"];
 
 pub fn find(name: &str) -> Option<&'static Entry> {
     CATALOGUE.iter().find(|e| e.name == name)
@@ -72,7 +73,12 @@ mod tests {
 
     #[test]
     fn the_jobs_rights_are_exactly_the_entries() {
-        let union: BTreeSet<&str> = CATALOGUE.iter().flat_map(|e| e.perms).copied().collect();
+        let union: BTreeSet<&str> = CATALOGUE
+            .iter()
+            .flat_map(|e| e.perms)
+            .copied()
+            .chain([crate::reading::PERM])
+            .collect();
         let declared: BTreeSet<&str> = PERMS.iter().copied().collect();
         assert_eq!(union, declared);
         assert_eq!(declared.len(), PERMS.len(), "no right twice");
