@@ -297,13 +297,6 @@
         }
        },
        {
-        "id": "landline",
-        "type": "paragraph",
-        "props": {
-         "text": "{{phone?}}"
-        }
-       },
-       {
         "id": "b35",
         "type": "button",
         "props": {
