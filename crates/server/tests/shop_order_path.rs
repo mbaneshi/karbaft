@@ -13,7 +13,7 @@ use axum::{
 use http_body_util::BodyExt;
 use karb_core::{
     auth::create_user, capability::Capabilities, config::Config, ctx::Ctx, module::Module,
-    site::SiteModule,
+    site::SiteModule, types::phone::Country,
 };
 use karb_server::app::{AppState, build_app_with};
 use serde_json::{Value, json};
@@ -41,16 +41,18 @@ async fn run(t: &T, command: &str, data: Value) -> String {
 
 /// A store with one priced product; `selling` adds delivery and payment.
 async fn setup(selling: bool) -> T {
+    setup_in(selling, Country::Ir).await
+}
+
+async fn setup_in(selling: bool, country: Country) -> T {
     let dir = tempfile::tempdir().unwrap();
+    let mut config = Config::minimal(dir.path());
+    config.country = country;
     let mut modules: Vec<Box<dyn Module>> = vec![Box::new(SiteModule)];
     modules.extend(karb_modules::all());
-    let (app, state) = build_app_with(
-        Config::minimal(dir.path()),
-        modules,
-        Capabilities::default(),
-    )
-    .await
-    .unwrap();
+    let (app, state) = build_app_with(config, modules, Capabilities::default())
+        .await
+        .unwrap();
     let password = format!(
         "p{}-{:x}",
         std::process::id(),
@@ -1694,4 +1696,55 @@ async fn an_order_sent_while_the_database_is_busy_comes_back_filled_with_a_sente
     let (status, _, body) = post(&t, &action, &fields).await;
     assert_eq!(status, StatusCode::SEE_OTHER, "{body}");
     assert_eq!(order_rows(&t).await.len(), 1);
+}
+
+/// The same walk on a site with `country = "PT"`, through the form the site
+/// serves. The euro is not open, so the amounts are still rials.
+#[tokio::test]
+async fn a_buyer_in_portugal_orders_through_the_form() {
+    let t = setup_in(true, Country::Pt).await;
+    let at = form_address(&t, "/checkout?items=case:1").await;
+    let (status, page) = private(&t, &at).await;
+    assert_eq!(status, StatusCode::OK, "{page}");
+    assert!(!page.contains("name=\"province\""), "{page}");
+    let action = after(
+        &page,
+        "class=\"lead shop-checkout\" method=\"post\" action=\"",
+    )
+    .to_owned();
+    let mut fields = vec![
+        ("website", String::new()),
+        ("items", "case:1".to_owned()),
+        ("key", after(&page, "name=\"key\" value=\"").to_owned()),
+        (
+            "quoted",
+            after(&page, "name=\"quoted\" value=\"").to_owned(),
+        ),
+        ("name", "Ana Exemplo".to_owned()),
+        ("mobile", "912345678".to_owned()),
+        ("city", "Lisboa".to_owned()),
+        ("address", "Rua do Exemplo 7".to_owned()),
+        ("postal_code", "123".to_owned()),
+        ("note", String::new()),
+        (
+            "delivery",
+            after(&page, "name=\"delivery\" value=\"").to_owned(),
+        ),
+        ("payment_method", "card".to_owned()),
+        ("agree", "1".to_owned()),
+    ];
+    let (_, _, refused) = post(&t, &action, &fields).await;
+    assert!(refused.contains("1000-001"), "{refused}");
+    assert!(order_rows(&t).await.is_empty());
+
+    fields[8].1 = "1000-001".to_owned();
+    let (status, location, body) = post(&t, &action, &fields).await;
+    assert_eq!(status, StatusCode::SEE_OTHER, "{body}");
+    let location = location.unwrap();
+    assert!(location.starts_with("/orders/"), "{location}");
+    let (status, page) = private(&t, &location).await;
+    assert_eq!(status, StatusCode::OK, "{page}");
+    let row = &order_rows(&t).await[0];
+    assert_eq!(row["mobile"], "+351912345678");
+    assert_eq!(row["postal_code"], "1000-001");
 }
