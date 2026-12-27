@@ -1,3 +1,4 @@
+use super::action::BlockAct;
 use super::blocks::{block_errors, builtin_blocks, question_list_errors};
 use super::node;
 use crate::entity::Entity;
@@ -370,6 +371,15 @@ pub(crate) fn check_doc(data: &Value, pieces: bool) -> Vec<(String, String)> {
                     let repeated = repeats.iter().any(|r| ptr.starts_with(&format!("{r}/")));
                     let mut found = block_errors(type_, &block["props"]).unwrap_or_default();
                     found.extend(question_list_errors(&block["props"]));
+                    // A form lists its fields only where it asks for consent.
+                    let asks =
+                        |a: BlockAct| variant.is_some_and(|v| a.consent_variants.contains(&v));
+                    let listed = block["props"]["fields"]
+                        .as_array()
+                        .is_some_and(|l| !l.is_empty());
+                    if listed && def.data.acts.is_some_and(|a| !asks(a)) {
+                        found.push(("/fields".to_owned(), "form.fields_variant".to_owned()));
+                    }
                     for (ptr, code) in found {
                         let v = block["props"].pointer(&ptr).and_then(Value::as_str);
                         if repeated && v.is_some_and(|s| s.starts_with("{{item.")) {

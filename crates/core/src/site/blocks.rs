@@ -748,6 +748,7 @@ pub fn block_errors(type_: &str, props: &Value) -> Option<Vec<(String, String)>>
         .collect();
     missing_alt(props, "", &mut out);
     check_questions(props, &mut out);
+    check_fields(props, &mut out);
     Some(out)
 }
 
@@ -822,6 +823,24 @@ fn plain(s: &str) -> String {
             _ => None,
         })
         .collect()
+}
+
+/// A form's own `fields`: the name and the phone are in the list, and nothing
+/// is listed twice.
+fn check_fields(props: &Value, out: &mut Vec<(String, String)>) {
+    let Some(list) = props["fields"].as_array().filter(|l| !l.is_empty()) else {
+        return;
+    };
+    let listed: Vec<_> = list.iter().filter_map(|f| f["field"].as_str()).collect();
+    if !["name", "phone"].iter().all(|f| listed.contains(f)) {
+        out.push(("/fields".to_owned(), "form.fields_missing".to_owned()));
+    }
+    for (i, f) in listed.iter().enumerate() {
+        if listed[..i].contains(f) {
+            let at = format!("/fields/{i}/field");
+            out.push((at, "form.fields_twice".to_owned()));
+        }
+    }
 }
 
 /// A form's own `questions`: none asks for an identity number, a bank number,
