@@ -313,10 +313,13 @@ fn motion_rule(sel: &str, key: &str, step: &str) -> Option<MotionRule> {
         // A little slower than the page: the page carries the block upwards, so to lag it
         // stands four distances ABOVE its place when the crossing starts and four BELOW it
         // when it ends, on the block axis only (the distance is zero under reduced motion,
-        // and the finished state is the block in its place).
+        // and the finished state is the block in its place). Never further than the gap
+        // that sits under a block (--space-gap-section): seen in a browser, a block at the
+        // largest distance a site may set reached 3 to 7 px into the next block where the
+        // gap is the compact one or smaller.
         ("scroll", "drift") => {
             return Some(MotionRule::Enter(
-                "@keyframes karb-scroll-drift{from{translate:0 calc(-4 * var(--motion-distance))}to{translate:0 calc(4 * var(--motion-distance))}}",
+                "@keyframes karb-scroll-drift{from{translate:0 max(calc(-4 * var(--motion-distance)),calc(-1 * var(--space-gap-section)))}to{translate:0 min(calc(4 * var(--motion-distance)),var(--space-gap-section))}}",
                 format!(
                     "@media (prefers-reduced-motion:no-preference){{@supports (animation-timeline:view()){{{sel}{{animation:karb-scroll-drift linear both;animation-timeline:view();animation-range:cover 0% cover 100%}}}}}}"
                 ),
