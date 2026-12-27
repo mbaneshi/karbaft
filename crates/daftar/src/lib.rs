@@ -26,9 +26,9 @@ mod value;
 
 pub use catalogue::{TableSpec, catalogue};
 
-use crate::auth::{Actor, ActorKind};
-use crate::ctx::Ctx;
-use crate::eventlog::{self, NewEvent};
+use karb_core::auth::{Actor, ActorKind};
+use karb_core::ctx::Ctx;
+use karb_core::eventlog::{self, NewEvent};
 use serde_json::Value;
 use sqlx::SqlitePool;
 
@@ -106,7 +106,7 @@ pub(crate) async fn record(
     after: Value,
 ) -> anyhow::Result<i64> {
     // IMMEDIATE takes the write lock up front, so the chain cannot fork.
-    let mut tx = crate::db::begin_write_in(pool).await?;
+    let mut tx = karb_core::db::begin_write_in(pool).await?;
     let seq = eventlog::append(
         &mut tx,
         ctx,
