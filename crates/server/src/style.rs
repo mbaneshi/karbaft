@@ -496,34 +496,57 @@ pub fn layout_attr(key: &str, screen: &str) -> String {
     }
 }
 
-/// The share of the held stretch one entering block plays in: `nth` of `of`, in whole percents.
+/// The play of one entering block in a held scene. The first plays on ARRIVAL (as the scene
+/// comes in, `entry 50%` to `entry 100%`): in a scene taller than the screen the top of it has
+/// already gone past by the time the scene is held, so its first step must be finished before
+/// it can leave. The others share the held stretch equally, in whole percents.
 fn held_rule(id: &str, nth: usize, of: usize) -> String {
-    let (from, to) = (nth * 100 / of, (nth + 1) * 100 / of);
+    let range = if nth == 0 || of < 2 {
+        "entry 50% entry 100%".to_owned()
+    } else {
+        let parts = of - 1;
+        format!(
+            "contain {}% contain {}%",
+            (nth - 1) * 100 / parts,
+            nth * 100 / parts
+        )
+    };
     format!(
-        "section[data-hold] .block[id=\"{id}\"]{{animation-timeline:--karb-hold;animation-range:contain {from}% contain {to}%}}"
+        "section[data-hold] .block[id=\"{id}\"]{{animation-timeline:--karb-hold;animation-range:{range}}}"
     )
 }
 
 /// A held scene (`hold`): its one block stays in view while the visitor scrolls on, for one
 /// more screen (`short`) or two (`long`), and the entrances inside it play in turn. It exists
 /// only where its motion plays: motion wanted, scroll-driven animation supported, the screen
-/// at least the tablet screen wide AND as tall (a keyboard that shortens the screen, or a
-/// phone, lets it go: the section is then an ordinary section). The moment anything inside
-/// takes focus the scene lets go, so nothing a visitor tabs to or types into is held under a
-/// bar or behind a keyboard. The block sits below a header that stays (`--stay-offset`).
+/// at least the tablet screen wide AND as tall (a phone, or a keyboard that shortens the
+/// screen, lets it go: the section is then an ordinary section).
+///
+/// The block sticks by its BOTTOM edge, at the end of its section, and is at least a screen
+/// (below a header that stays, `--stay-offset`) high. A sticky block cannot rise above its
+/// section, so a scene that fits is held in place, and a taller one scrolls on until its own
+/// bottom meets the screen's, so no part of it is hidden whatever its height.
+///
+/// Keyboard focus on anything but a text field lets the scene go (`:focus-visible`, which a
+/// mouse press does not set, so a click is never lost to a section that shrinks), and ends the
+/// entrances (finished state) so a focused step is never invisible. A text field keeps the
+/// hold: a click into it must not move it.
 fn hold_css(scales: &Scales, steps: &BTreeSet<&str>, helds: &BTreeSet<String>) -> String {
     if steps.is_empty() {
         return String::new();
     }
     let t = scales.screen.tablet.as_str();
-    let mut inner = String::from("section[data-hold]{view-timeline:--karb-hold block}");
+    let mut inner = String::from(
+        "section[data-hold]{view-timeline:--karb-hold block;display:flex;flex-direction:column}",
+    );
     for (step, screens) in [("short", 200), ("long", 300)] {
         if steps.contains(step) {
             inner += &format!("section[data-hold=\"{step}\"]{{min-block-size:{screens}svh}}");
         }
     }
-    inner += "section[data-hold]>.block{position:sticky;inset-block-start:var(--stay-offset,0px)}section[data-hold]:focus-within{min-block-size:0}section[data-hold]:focus-within>.block{position:static}";
+    inner += "section[data-hold]>.block{position:sticky;inset-block-end:0;margin-block-start:auto;min-block-size:calc(100svh - var(--stay-offset,0px))}";
     inner.extend(helds.iter().map(String::as_str));
+    inner += "section[data-hold]:has(:focus-visible:not(input,textarea,select)){min-block-size:0}section[data-hold]:has(:focus-visible:not(input,textarea,select))>.block{position:static}section[data-hold]:has(:focus-visible) .block{animation:none}";
     format!(
         "@media (prefers-reduced-motion:no-preference) and (min-width:{t}) and (min-height:{t}){{@supports (animation-timeline:view()){{{inner}}}}}"
     )

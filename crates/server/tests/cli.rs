@@ -1211,7 +1211,8 @@ async fn seed_motion(dir: &Path) -> PathBuf {
         }
         b
     };
-    let held = json!({"hold": "short", "blocks": [text("t4", json!({"enter": "fade"}))]});
+    let held = json!({"hold": "short", "blocks": [{"id": "scene", "type": "stack", "props": {},
+        "children": [text("t4", json!({"enter": "fade"})), text("t5", json!({"enter": "rise"}))]}]});
     let a = json!({"sections": [{"blocks": [
         text("t1", json!({"enter": "rise", "space_after": "m"})),
         {"id": "s1", "type": "stack", "props": {}, "style": {"sequence": "calm", "connector": "line", "gap": "m"}, "children": [
@@ -1238,7 +1239,7 @@ async fn unmotion_clears_every_motion_key() {
         .arg(&cfg)
         .assert()
         .success()
-        .stdout("page a: unmotion 6\n");
+        .stdout("page a: unmotion 7\n");
     let rows = pages(&cfg).await;
     assert_eq!((rows[0].2, rows[1].2), (2, 1), "one new version for a");
     assert_eq!(rows[1], before[1], "b untouched");
@@ -1279,7 +1280,7 @@ async fn unmotion_dry_run_writes_nothing() {
         "{}",
         String::from_utf8_lossy(&out.stderr)
     );
-    assert_eq!(String::from_utf8_lossy(&out.stdout), "page a: unmotion 6\n");
+    assert_eq!(String::from_utf8_lossy(&out.stdout), "page a: unmotion 7\n");
     let err = String::from_utf8_lossy(&out.stderr);
     assert!(err.contains("dry run: nothing written"), "{err}");
     assert_eq!(pages(&cfg).await, before);

@@ -1307,12 +1307,19 @@ async fn a_held_scene_is_written_once_and_each_entering_block_plays_its_share() 
         "{css}"
     );
     for want in [
+        "section[data-hold]{view-timeline:--karb-hold block;display:flex;flex-direction:column}",
         r#"section[data-hold="short"]{min-block-size:200svh}"#,
-        "section[data-hold]>.block{position:sticky;inset-block-start:var(--stay-offset,0px)}",
-        // Anything inside that takes focus lets the scene go.
-        "section[data-hold]:focus-within{min-block-size:0}section[data-hold]:focus-within>.block{position:static}",
-        r#"section[data-hold] .block[id="h1"]{animation-timeline:--karb-hold;animation-range:contain 0% contain 50%}"#,
-        r#"section[data-hold] .block[id="p1"]{animation-timeline:--karb-hold;animation-range:contain 50% contain 100%}"#,
+        // Stuck by its bottom edge, at the end of its section, a screen high under the header:
+        // a scene that fits is held, a taller one scrolls on until its bottom meets the screen's.
+        "section[data-hold]>.block{position:sticky;inset-block-end:0;margin-block-start:auto;min-block-size:calc(100svh - var(--stay-offset,0px))}",
+        // The first entering block plays as the scene arrives, so a tall scene's top is never
+        // gone before it is finished; the rest share the held stretch.
+        r#"section[data-hold] .block[id="h1"]{animation-timeline:--karb-hold;animation-range:entry 50% entry 100%}"#,
+        r#"section[data-hold] .block[id="p1"]{animation-timeline:--karb-hold;animation-range:contain 0% contain 100%}"#,
+        // Keyboard focus (not a mouse press, not a text field) lets the scene go and ends the entrances.
+        "section[data-hold]:has(:focus-visible:not(input,textarea,select)){min-block-size:0}",
+        "section[data-hold]:has(:focus-visible:not(input,textarea,select))>.block{position:static}",
+        "section[data-hold]:has(:focus-visible) .block{animation:none}",
     ] {
         assert!(css.contains(want), "{want} in {css}");
     }

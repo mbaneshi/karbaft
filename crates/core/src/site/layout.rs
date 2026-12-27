@@ -43,9 +43,15 @@ pub fn check_layout(root: &Node) -> Vec<(String, String)> {
         if s.enter.is_some() && s.scroll.is_some() {
             bad("scroll");
         }
-        // A held scene is one block: two that both stay would lie on each other, and none
-        // would be an empty stretch of scrolling.
-        if n.type_ == SECTION && s.hold.is_some() && n.children.len() != 1 {
+        // A held scene is one block (two that both stay would lie on each other) with at least
+        // two entering blocks in it: with fewer nothing would play, an empty stretch of scrolling.
+        let entering = || {
+            let entering = n
+                .walk()
+                .filter(|(_, x)| x.style.is_some_and(|st| st.enter.is_some()));
+            entering.count() >= 2
+        };
+        if n.type_ == SECTION && s.hold.is_some() && (n.children.len() != 1 || !entering()) {
             out.push((
                 format!("/doc/sections/{}/hold", path[0]),
                 "style.value".into(),

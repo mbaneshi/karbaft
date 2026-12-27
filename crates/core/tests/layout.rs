@@ -808,17 +808,36 @@ fn enter_and_scroll_do_not_mix() {
 }
 
 #[test]
-fn a_held_section_holds_exactly_one_block() {
+fn a_held_section_holds_one_block_with_at_least_two_entering_blocks() {
     let held = |blocks: Value| {
         json!({"slug": "x", "title": "x", "published": true,
                "doc": {"sections": [{"hold": "short", "blocks": blocks}]}})
     };
+    let entering = |id: &str| {
+        let mut t = text(id);
+        t["style"] = json!({"enter": "rise"});
+        t
+    };
+    let scene = |kids: Vec<Value>| node("scene", "box", kids);
     // Two blocks that both stay would lie on each other; none would be an empty stretch.
-    for blocks in [json!([text("t1"), text("t2")]), json!([])] {
+    for blocks in [
+        json!([scene(vec![entering("a"), entering("b")]), text("t2")]),
+        json!([]),
+    ] {
         assert!(has(&held(blocks), "/doc/sections/0/hold", "style.value"));
     }
+    // With fewer than two entering blocks nothing would play: an empty stretch of scrolling.
+    for kids in [vec![text("t1")], vec![entering("a"), text("t2")]] {
+        assert!(has(
+            &held(json!([scene(kids)])),
+            "/doc/sections/0/hold",
+            "style.value"
+        ));
+    }
+    // Two, at any depth, are enough.
+    let nested = node("inner", "stack", vec![entering("b")]);
     assert_eq!(
-        checks(&held(json!([node("scene", "box", vec![text("t1")])]))),
+        checks(&held(json!([scene(vec![entering("a"), nested])]))),
         []
     );
     // A section that is not held may hold any number.
