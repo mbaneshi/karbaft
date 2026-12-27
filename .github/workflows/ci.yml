@@ -321,6 +321,8 @@ jobs:
         run: shellcheck scripts/ci-full.sh scripts/test-ci-full.sh && bash scripts/test-ci-full.sh
       - name: what the runner keeps between jobs
         run: shellcheck scripts/ci-trim scripts/test-ci-trim.sh && bash scripts/test-ci-trim.sh
+      - name: the takeover script
+        run: bash .claude/skills/takeover/test-supervisor
       - name: the runner of the test programs
         run: shellcheck scripts/test-ci-test && bash scripts/test-ci-test
       - name: shellcheck deploy scripts
