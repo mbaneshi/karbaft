@@ -1,0 +1,21 @@
+metric                                            before (min..max)             after (min..max)   change  verdict
+home, median ms                                   4.35 (4.24..4.35)            4.58 (4.18..4.73)    +5.2%  unchanged
+home, p95 ms                                      4.91 (4.87..4.94)            5.08 (4.55..5.42)    +3.5%  unchanged
+blog post, median ms                              4.42 (4.16..4.78)            2.06 (2.02..2.19)   -53.4%  better
+blog post, p95 ms                                 5.09 (4.86..5.47)            2.33 (2.25..2.54)   -54.1%  better
+owner first screen, median ms               336.68 (335.16..374.19)      354.98 (351.30..370.87)    +5.4%  unchanged
+owner first screen, p95 ms                  374.34 (364.84..436.85)      396.29 (382.06..397.53)    +5.9%  unchanged
+first screen KB on the wire              3212.03 (3212.03..3212.03)   3278.09 (3278.09..3278.09)    +2.1%  unchanged
+first screen KB unpacked                 3179.89 (3179.89..3179.89)   3245.65 (3245.65..3245.65)    +2.1%  unchanged
+first screen requests                       119.00 (119.00..119.00)      120.00 (120.00..120.00)    +0.8%  unchanged
+home KB on the wire                            54.06 (54.06..54.06)         55.32 (55.32..55.32)    +2.3%  unchanged
+blog post KB on the wire                       39.22 (39.22..39.22)         40.48 (40.48..40.48)    +3.2%  unchanged
+start-up, median ms                         189.90 (184.13..192.87)      191.09 (185.55..196.39)    +0.6%  unchanged
+memory at rest, RSS MB                         65.14 (64.72..65.20)         63.84 (63.25..63.94)    -2.0%  unchanged
+memory at rest, private dirty MB               23.32 (22.90..23.38)         23.27 (22.69..23.38)    -0.2%  unchanged
+memory peak, public load, MB                   90.39 (90.32..91.68)         90.65 (89.35..91.77)    +0.3%  unchanged
+memory peak, with owner sign-in, MB            99.48 (99.29..99.62)         98.82 (98.68..99.25)    -0.7%  unchanged
+memory at the end, RSS MB                      78.81 (78.06..78.83)         77.36 (76.56..78.22)    -1.8%  unchanged
+disk, after seeding (with WAL), MB                9.11 (5.02..9.11)            9.10 (4.92..9.10)    -0.1%  unchanged
+disk, after the run, MB                           5.03 (5.03..5.03)            5.03 (5.03..5.03)    +0.0%  unchanged
+program size MB                             100.23 (100.23..100.23)      102.04 (102.04..102.04)    +1.8%  unchanged
