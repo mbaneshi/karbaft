@@ -21,6 +21,7 @@
 #   karb-ctl pack-apply <site> <pack> [vars-file|-] [look|-] [sample] [primary=#rrggbb] [accent=#rrggbb]
 #   karb-ctl pack-looks <binary> <pack>
 #   karb-ctl pack-flags <binary>
+#   karb-ctl host-free  <site> <host>
 #   karb-ctl hub-status
 #   karb-ctl hub-upgrade <binary> <version>
 #   karb-ctl home      init <site> [--remote <address> [--unchecked]] | off <site> | status [site] | restore <site> <dir>
@@ -2151,6 +2152,20 @@ routed_elsewhere() {
 	return 1
 }
 
+# Read only: whether <site> may answer for <host>. Refused when the inventory
+# or a route that is not this site's already covers the name or its www form.
+cmd_host_free() {
+	local site=$1 host=$2
+	valid_host "$host" || die "$host is not a usable address"
+	if [[ -f $KARB_ETC/instances ]] && ! awk -v s="$site" -v h="$host" \
+		'{ sub(/#.*/, "") } NF >= 2 && $1 != s && ($2 == h || $2 == "www." h) { f = 1 } END { exit f }' "$KARB_ETC/instances"; then
+		die "$host is already in the inventory"
+	fi
+	if [[ -n $TRAEFIK_DYNAMIC ]] && routed_elsewhere "$site" "$host"; then
+		die "a route already answers for $host"
+	fi
+}
+
 # A move in progress is a record of ONE site: the address it had and its own
 # files. Putting it back touches that site's inventory line and files only.
 set_host_files() {
@@ -2489,7 +2504,7 @@ cmd_hub_upgrade() {
 cmd=$1
 shift
 case $cmd in
-status | provision | upgrade | upgrade-release | upgrade-recover | backup | backup-files | restore | remove | exec | smoke | rollback | deploy | suspend | resume | backup-off | set-host | pack-apply | pack-looks | pack-flags | hub-status | hub-upgrade | home | home-commit | home-push) ;;
+status | provision | upgrade | upgrade-release | upgrade-recover | backup | backup-files | restore | remove | exec | smoke | rollback | deploy | suspend | resume | backup-off | set-host | host-free | pack-apply | pack-looks | pack-flags | hub-status | hub-upgrade | home | home-commit | home-push) ;;
 -h | --help | help) usage ;;
 *) usage ;;
 esac
@@ -2515,7 +2530,7 @@ fi
 if [[ $REQUIRE_ROOT == 1 && $(id -u) != 0 ]]; then die "run as root (sudo karb-ctl $cmd ...)"; fi
 
 # One change at a time per host (flock is util-linux; absent on macOS tests).
-if [[ $cmd != status && $cmd != exec && $cmd != smoke && $cmd != pack-looks && $cmd != pack-flags && $cmd != hub-status && "$cmd ${1:-}" != "home status" && ! ($cmd == upgrade-recover && ${2:-} == --pre-start) ]] && command -v flock >/dev/null; then
+if [[ $cmd != status && $cmd != host-free && $cmd != exec && $cmd != smoke && $cmd != pack-looks && $cmd != pack-flags && $cmd != hub-status && "$cmd ${1:-}" != "home status" && ! ($cmd == upgrade-recover && ${2:-} == --pre-start) ]] && command -v flock >/dev/null; then
 	shared_dirs "$KARB_LIB"
 	exec 9>"$KARB_LIB/.lock"
 	if [[ $cmd == pack-apply ]]; then
@@ -2552,6 +2567,7 @@ suspend) (($# == 1)) || usage; cmd_suspend "$@" ;;
 resume) (($# == 1)) || usage; cmd_resume "$@" ;;
 backup-off) (($# == 1)) || usage; cmd_backup_off "$@" ;;
 set-host) (($# >= 2 && $# <= 4)) || usage; cmd_set_host "$@" ;;
+host-free) (($# == 2)) || usage; cmd_host_free "$@" ;;
 pack-apply) (($# >= 2 && $# <= 7)) || usage; cmd_pack_apply "$@" ;;
 pack-looks) (($# == 2)) || usage; cmd_pack_looks "$@" ;;
 pack-flags) (($# == 1)) || usage; cmd_pack_flags "$@" ;;
