@@ -413,3 +413,29 @@ async fn long_real_titles_and_descriptions_are_accepted_up_to_the_limit() {
         assert!(!bad.0.is_success(), "{title} {desc} was accepted");
     }
 }
+
+#[tokio::test]
+async fn a_switched_off_seo_module_leaves_pages_and_sitemap_alone() {
+    let (app, cookie, _dir) = site().await;
+    page(&app, &cookie, "secret", "پنهان").await;
+    let (s, b) = entity(
+        &app,
+        &cookie,
+        "seo_meta",
+        json!({"address": "/secret", "noindex": true}),
+    )
+    .await;
+    assert!(s.is_success(), "{s} {b}");
+    let (s, b) = post(
+        &app,
+        &cookie,
+        "/v1/commands/modules.set_enabled",
+        json!({"module": "seo", "enabled": false}),
+    )
+    .await;
+    assert!(s.is_success(), "{s} {b}");
+    let (_, _, html) = get(&app, "GET", "/secret").await;
+    assert!(!html.contains("content=\"noindex\""), "{html}");
+    let (_, _, map) = get(&app, "GET", "/sitemap.xml").await;
+    assert!(map.contains("/secret"), "{map}");
+}
