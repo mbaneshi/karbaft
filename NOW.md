@@ -1,6 +1,6 @@
 # Now
 
-**Updated: 2026-12-28 01:53 Tehran** by session 5, the supervisor. State of the hour: `.claude/skills/takeover/supervisor brief`.
+**Updated: 2026-12-28 02:03 Tehran** by session 5, the supervisor. State of the hour: `.claude/skills/takeover/supervisor brief`.
 The role and its limits: `docs/operations/SUPERVISOR_MANDATE.md`. The script and the mandate are in `dev` since #1390;
 FD-64 to FD-69 are in `dev` since carrier 1 (#1391).
 
@@ -33,6 +33,7 @@ become easier, faster, safer and cheaper compared with before the refactoring." 
 - **An update never costs a customer anything (FD-72, the founder, 28 December).** A law with a test: every pack goes there and back before a release and loses nothing. Whatever you build: ask first what the previous version does with what you store.
 - **No new database migration in `dev`** until session 5 lifts this: one of them makes v0.18.35 refuse the database and closes the way back. The setup link carries one, so it and what is built on it stay on branches.
 - **Three stops until 3 January**, proposed by `F`: no new language, country or currency in a list in code; no new dependency of a module on the CRM; no new server file that names a module. A piece that needs one says so before it starts.
+- **Kernel numbers corrected on 28 December, 02:03.** Lines in a circle: v0.18.35 32,201 · dev 37,514 · `refactor/page-builder-ties` 30,765. Lines free of page builder and module list: 5,057. Older figures (27,848, 32,785, 16,016, 29,080) came from a faulty script.
 - **Session 13 also decides** reversible, routine questions inside a running assignment, in session 5's place: order of steps, a stop at a missed pass line, who waits for whom. Its rules: `docs/operations/CONTEXT_13.md` on `ops/context-13`; its log: `docs/decisions-13.md` on its branch. If you think it is wrong, say so to session 5.
 - **Straight to session 5:** `dev` or a merge is red; data is lost; a weakness, access or customer matter (never in git); you were told something by two people that doesn't fit; the founder's word is needed.
 - Unchanged: session 5 assigns and names the bundles, session 1 alone merges, an approval is only the founder's own words.
