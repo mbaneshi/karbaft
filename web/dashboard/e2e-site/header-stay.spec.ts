@@ -157,3 +157,34 @@ for (const header_variant of ['bar', 'centered'] as const)
 				await request.dispose();
 			}
 		});
+
+/**
+ * The header's text lines up with the page column when there is room and gives
+ * the room back when the menu needs it: a menu of nine items is as high as one
+ * of five at 1280 px, staying and not. (Staying needs a window at least as high
+ * as the tablet limit.)
+ */
+const words = ['خانه', 'خدمات ما', 'نمونه کارها', 'دربارهٔ ما', 'تماس با ما', 'وبلاگ', 'پرسش‌های متداول', 'قیمت‌ها', 'همکاران'];
+
+for (const stay of [false, true])
+	test(`a menu of nine items is as high as one of five at 1280${stay ? ', staying' : ''}`, async ({ browser, playwright }) => {
+		const request = await playwright.request.newContext();
+		await login(request);
+		const chrome = await save(request, 'chrome', { header_variant: 'bar', header_cta_label: 'نوبت', header_cta_href: '/nobat' });
+		await setStay(request, stay);
+		try {
+			const heights: number[] = [];
+			for (const n of [5, 9]) {
+				await save(request, 'chrome', { menu: words.slice(0, n).map((label, i) => ({ label, href: `/s${i}` })) });
+				const { page, context } = await open(browser, 1280, 800);
+				heights.push(Math.round((await page.locator('.site-nav').boundingBox())!.height));
+				await context.close();
+			}
+			expect(heights[1], `${heights}`).toBe(heights[0]);
+		} finally {
+			const { header_variant: v, menu, header_cta_label, header_cta_href } = chrome;
+			await save(request, 'chrome', { header_variant: v, menu, header_cta_label: header_cta_label ?? null, header_cta_href: header_cta_href ?? null });
+			await setStay(request, true);
+			await request.dispose();
+		}
+	});
