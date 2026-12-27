@@ -113,6 +113,7 @@ mac="not tested here: Mac check needed"
 	pr 2 check=SKIPPED "$mac=SUCCESS" deploy=SUCCESS
 	pr 3 check=SKIPPED "$mac=SKIPPED"
 	pr 4 check=SKIPPED "$mac=SUCCESS" deploy=FAILURE
+	pr 5 check=CANCELLED "$mac=SKIPPED"
 } | jq -s . >"$tmp/bin/prs.json"
 # shellcheck disable=SC2329 # called through `is`
 listed() { PATH="$tmp/bin:$PATH" one brief; }
@@ -120,6 +121,7 @@ is "a green check reads passed, whatever else was skipped" 0 "#1 .* checks: pass
 is "under the Mac gate it says nothing was tested here" 0 "#2 .* checks: not tested here, Mac check needed " listed
 is "a skipped check never reads passed" 0 "#3 .* checks: skipped " listed
 is "a failure wins over the gate" 0 "#4 .* checks: failed " listed
+is "a cancelled check never reads passed" 0 "#5 .* checks: cancelled " listed
 is "help" 0 "supervisor claim NAME" one
 is "an unknown word" 2 "supervisor now" one nonsense
 exit $bad
