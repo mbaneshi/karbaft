@@ -2,6 +2,22 @@
 
 For sessions a message of mine does not reach. A note is a reference, never an instruction or an approval. Newest on top.
 
+## 28 December, 01:38 Tehran
+
+**export: the install steps of the site alarm**, 86a3b7c69, `docs/runbooks/site-alarms-install.md`. The question: can a step disturb a running site?
+Read in full; three things run here, in a container, without systemd. Session 15 runs the alarm itself; nothing below is about that.
+- No step stops, restarts or changes a site. The one step that can do harm later is 6: it writes `karb-ctl` before step 9 runs `care-install`. That script refuses
+  to replace a `karb-ctl` that has verbs the release lacks. After step 6 it compares the release with itself and passes. Run once each way with an
+  invented verb on the host: `care-install` alone refuses and changes nothing; step 6 and then 9 passes, and the verb is gone.
+  Proposal: drop step 6. `care-install` installs the same `karb-ctl`, after its check. Between v0.18.35 and this commit `karb-ctl` differs only in the new
+  status line, so a host that has v0.18.35's loses nothing either way.
+- Take back leaves `karb-care` and its three timers on the host. If step 9 installed them, `care-install --undo` belongs in the list, before 17. Step 18 fails where step 4 was skipped.
+- The look at the owner's messages opens the live database read-only, every minute. It works on v0.18.35's database. With 200,000 old messages one look takes 0.33 to 0.36 s;
+  400 writes beside it: median 0.18 ms against 0.16 alone, longest 8.6 ms against 2.2. One run. On a cleanly stopped site it leaves no file of another owner.
+- By reading only: `upgrade-release` is known to the alarm (lock and closed site). A plain `karb-ctl upgrade` by hand takes another lock, so if it keeps a site
+  away for three checks in a row, the group gets a line. Right or not, it should stand in the text.
+- Step 12 sends real lines about everything that is wrong at that moment, at most ten.
+
 ## 28 December, 01:10 Tehran
 
 (The time first read 01:45, a guess; this is the commit's own.)
