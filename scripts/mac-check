@@ -51,7 +51,7 @@
 # refuses to start while any is alive, and --stop ends those of a killed run.
 set -uo pipefail
 
-me=$(cd "$(dirname "$0")" && pwd)/$(basename "$0")
+me=$(CDPATH='' cd -- "$(dirname "$0")" >/dev/null && pwd)/$(basename "$0")
 cd "$(git rev-parse --show-toplevel)" || exit 2
 shared=$HOME/.cargo-target/svelte-rust-stack
 export CARGO_TARGET_DIR=${CARGO_TARGET_DIR:-$shared}
@@ -217,6 +217,72 @@ if [ "$list" = 0 ]; then
 	{ box mkdir -p "$target" && box touch "$target/mac-check.stamp"; } || die "no target folder"
 	logs=$(mktemp -d "${TMPDIR:-/tmp}/mac-check.XXXXXX") || die "no log folder"
 	echo "logs in $logs"
+fi
+
+# Every cargo test, clippy and fmt command of ci.yml (outside the deploy job) must
+# be a part here, with the same packages, features and test files. Without it a
+# hand-copied command fell behind and 49 tests went missing without a word.
+if [ "$list" = 0 ]; then
+	plan=$(BROWSER=1 bash "$me" --list) || die "cannot list the parts"
+	python3 -I - "$plan" <<'PY' || die "ci.yml runs tests or lints that this script does not; tree $tree"
+import re, sys
+
+lines = open('.github/workflows/ci.yml').read().split('\n')
+
+
+def commands():
+    job, i = None, 0
+    while i < len(lines):
+        m = re.match(r'  ([\w-]+):\s*$', lines[i])
+        if m:
+            job = m[1]
+        m = re.match(r'(\s*)(- )?run:\s*(.*)', lines[i])
+        i += 1
+        if not m:
+            continue
+        indent, value = len(m[1]) + len(m[2] or ''), m[3].strip()
+        if value[:1] in ('|', '>'):
+            body = []
+            while i < len(lines) and (not lines[i].strip() or len(lines[i]) - len(lines[i].lstrip()) > indent):
+                body.append(lines[i].strip())
+                i += 1
+            value = ('\n' if value[0] == '|' else ' ').join(body)
+        if job != 'deploy':
+            yield from re.split(r'\n|&&|\|\||;', value.replace('\\\n', ' '))
+
+
+def key(command):
+    """What a command checks: its tool and its options with their values, in any order."""
+    found = re.search(r'(?:^|\s)(scripts/ci-test|cargo\s+(?:test|clippy|fmt|nextest))(?=\s|$)(.*)', command)
+    if not found:
+        return None
+    groups = []
+    for word in found[2].split():
+        word = word.strip('\'"')
+        if groups and groups[-1][0] in ('-p', '--package', '--features', '--test', '--exclude') and len(groups[-1]) == 1:
+            groups[-1].append(','.join(sorted(word.split(','))) if groups[-1][0] == '--features' else word)
+        else:
+            groups.append([word])
+    return ' '.join(found[1].split()), tuple(sorted(' '.join(g) for g in groups))
+
+
+wanted = [(k, c.strip()) for c in commands() if (k := key(c))]
+here = {key(line.partition(': ')[2]) for line in sys.argv[1].split('\n')}
+# The one command this script runs in pieces; together the globs take every name.
+whole = key('scripts/ci-test --workspace --locked')
+pieces = ["scripts/ci-test --workspace --locked --test [!e-z]*", "scripts/ci-test --workspace --locked --test [e-o]*",
+          "scripts/ci-test --workspace --locked --test [p-z]*", "scripts/ci-test --workspace --locked --lib --bins",
+          "cargo test --workspace --locked --doc"]
+if all(key(p) in here for p in pieces):
+    here.add(whole)
+missing = [c for k, c in wanted if k not in here]
+for c in missing:
+    print('not run by mac-check: ' + c)
+if len(wanted) < 8:
+    print(f'only {len(wanted)} commands read from ci.yml; the reading is broken')
+    sys.exit(1)
+sys.exit(1 if missing else 0)
+PY
 fi
 
 failed=0

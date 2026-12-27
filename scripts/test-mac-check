@@ -48,7 +48,7 @@ git init -q --bare "$t/origin.git"
 git init -q "$REPO"
 mkdir -p "$REPO/scripts" "$REPO/.github/workflows" "$REPO/web/dashboard" "$REPO/docs"
 cp "$here/mac-check" "$here/mac-turn" "$REPO/scripts/" || exit 1
-printf '      - name: test (mcp)\n        run: >-\n          scripts/ci-test -p karb-server\n\n' >"$REPO/.github/workflows/ci.yml"
+cp "$here/../.github/workflows/ci.yml" "$REPO/.github/workflows/ci.yml" || exit 1
 printf '#!/bin/sh\nexec cargo test "$@"\n' >"$REPO/scripts/ci-test"
 chmod +x "$REPO/scripts/ci-test"
 echo note >"$REPO/docs/note.md"
@@ -96,6 +96,15 @@ clean
 echo changed >>"$REPO/docs/note.md"
 check "a tracked file edited before the run" fail "files differ"
 clean
+# A command of ci.yml this script does not run, or runs narrower, is red.
+planted() { # <name> <file> <from> <to> <text>
+	sed -i.bak "s/$3/$4/" "$REPO/$2" && rm "$REPO/$2.bak" && git -C "$REPO" commit -qam planted && git -C "$REPO" push -qf origin dev
+	check "$1" fail "$5"
+	git -C "$REPO" reset -q --soft HEAD~1 && git -C "$REPO" checkout -q HEAD -- . && git -C "$REPO" reset -q && git -C "$REPO" push -qf origin dev
+}
+planted "one test file taken out of this script" scripts/mac-check '\(--all-features --test h0_safety.*\) --test storage_api$' '\1' "not run by mac-check: cargo test -p karb-server --locked --all-features"
+planted "a test file only ci.yml has" .github/workflows/ci.yml '--test app_mounts --test storage_api$' '--test app_mounts --test storage_api --test one_more' "one_more"
+planted "a feature only ci.yml has" .github/workflows/ci.yml '--features cad -- -D' '--features cad,more -- -D' "cad,more"
 check "clean again" 0 "MAC CHECK PASS tree $tree"
 check "a cargo that is still ending is waited for" 0 "MAC CHECK PASS tree $tree" BUSY=once
 check "a cargo that stays stops the run and is named" fail "another cargo is still running after 2 s: pid $$ in " BUSY=always
