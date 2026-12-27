@@ -9,7 +9,8 @@ Checked 2026-12-27 against `FOUNDER_DECISIONS.md` (FD-64 to FD-69 as written in 
 | index pages of architecture, specs, roadmap | order of work is FD-42 and FD-43 | FD-65 | #1396 |
 | `.claude/CLAUDE.md` | the same | FD-65 | #1390 |
 | envelope plan, phase 1 | the owner approves in Bale | FD-32, FD-56 (3): only in the dashboard | #1396 |
-| `docs/guides/contract.md`, `countries/README.md` | point at designs not in `dev` | the texts are in #815 and #1380 | #1396 |
+| `docs/guides/contract.md` | points at a design not in `dev` | the text is in #815 | #1396 |
+| `countries/README.md`, line 3 | the same | the text is in #1380 | not yet: a file outside `docs/` starts every code check, so it should ride with a code change |
 | four plans | decision records under old numbers | 0043, 0045, 0047; none for the envelope | #1396 |
 | 14 specs, 11 record rows, baseline, kernel ledger | "not built" for built work | the code | #1395 |
 
