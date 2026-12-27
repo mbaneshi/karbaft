@@ -221,13 +221,8 @@ async fn post_row(conn: &mut SqliteConnection, slug: &str) -> Option<(String, Va
 
 /// The published posts of `lang`, newest first: those written in it, as
 /// written, and the base-language posts that have a published translation,
-/// with the translated title and body.
-pub async fn translated_posts(state: &AppState, lang: Lang) -> Vec<Post> {
-    translated_posts_of(state, lang, None).await
-}
-
-/// [`translated_posts`], or with `slug` only the posts with that slug (a
-/// translation keeps the slug), so one post's page reads one post.
+/// with the translated title and body. With `slug`, only the posts with that
+/// slug (a translation keeps the slug), so one post's page reads one post.
 pub async fn translated_posts_of(state: &AppState, lang: Lang, slug: Option<&str>) -> Vec<Post> {
     let Ok(mut conn) = state.pool.acquire().await else {
         return vec![];
@@ -235,8 +230,9 @@ pub async fn translated_posts_of(state: &AppState, lang: Lang, slug: Option<&str
     translated_posts_where(&mut conn, lang, slug).await
 }
 
-/// [`translated_posts`] on a given connection (the public source
-/// `site.posts` reads it on the read-only snapshot).
+/// Every post of `lang` on a given connection: the reading the posts block
+/// used before it read only what it shows, kept as the yardstick of its tests.
+#[cfg(test)]
 pub(crate) async fn translated_posts_on(conn: &mut SqliteConnection, lang: Lang) -> Vec<Post> {
     translated_posts_where(conn, lang, None).await
 }
