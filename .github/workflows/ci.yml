@@ -316,6 +316,8 @@ jobs:
         run: bash deploy/test-gate.sh
       - name: which rust legs run
         run: shellcheck scripts/ci-legs.sh scripts/test-ci-legs.sh && bash scripts/test-ci-legs.sh
+      - name: every feature test runs somewhere
+        run: scripts/test-ci-features
       - name: how much CI runs
         run: shellcheck scripts/ci-scope.sh scripts/test-ci-scope.sh && bash scripts/test-ci-scope.sh
       - name: a draft is read now, not from the event
