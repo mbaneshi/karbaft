@@ -957,19 +957,14 @@ fn choices_of(row: &serde_json::Value) -> BookingQuery {
 
 /// One booking row's data, if it exists.
 async fn booking_row(state: &AppState, id: &str) -> Option<serde_json::Value> {
-    let row: Option<(String,)> =
-        match sqlx::query_as("SELECT data FROM appointments_booking WHERE id = ?")
-            .bind(id)
-            .fetch_optional(&state.pool)
-            .await
-        {
-            Ok(r) => r,
-            Err(e) => {
-                tracing::warn!(error = %e, "booking lookup failed");
-                None
-            }
-        };
-    row.and_then(|(d,)| serde_json::from_str(&d).ok())
+    let row = match crate::booking_facts::booking_data(&state.pool, id).await {
+        Ok(r) => r,
+        Err(e) => {
+            tracing::warn!(error = %e, "booking lookup failed");
+            None
+        }
+    };
+    row.and_then(|d| serde_json::from_str(&d).ok())
 }
 
 /// What a booking is for, in words: service name, Jalali day and local

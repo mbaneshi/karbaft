@@ -4,6 +4,8 @@
 **Builds on:** `2026-12-17-render-service-design.md` (stills through takumi, templates and slots), `2026-12-17-revenue-circulation-design.md` (`RenderPort` for video), `2026-12-18-envelope-design.md` (files as envelopes), the content engine draft (FD-49, PR #362), ADR 0001, 0006, 0016, 0022, 0025.
 **Inspired by:** OpenChatCut (AGPL-3.0), an agent-native video editor on Node, Electron and Remotion. We take the idea and the tool vocabulary. We take no code.
 
+> **Changed since (2026-12-27):** a first version is in `dev` as the `studio` module (`crates/modules/studio`, #617): carousels and one page template, drawn in-process. The rest of this draft is not built.
+
 ## 1. Intent
 
 One document describes a poster, a carousel, a short video or an audio clip. A person and the agent edit it through the same changes, under the same Policy, and a renderer turns it into files. Video is one output among several.

@@ -20,71 +20,6 @@ pub struct Missing {
 /// The modules with a public page that shows the owner's own rows.
 pub(crate) const MODULES: [&str; 4] = ["appointments", "shop", "licenses", "journeys"];
 
-macro_rules! active {
-    ($row:literal) => {
-        concat!("coalesce(json_extract(", $row, ".data, '$.active'), 1) = 1")
-    };
-}
-
-/// A service a visitor can find a time for: with a provider who has hours,
-/// or, needing none, a resource that has hours.
-const BOOKABLE: &str = concat!(
-    "SELECT EXISTS(SELECT 1 FROM appointments_service s WHERE ",
-    active!("s"),
-    " AND CASE WHEN coalesce(json_extract(s.data, '$.needs_provider'), 1) = 1
-       THEN EXISTS(SELECT 1 FROM appointments_provider_service l
-         JOIN appointments_provider p ON p.id = json_extract(l.data, '$.provider')
-         WHERE json_extract(l.data, '$.service') = s.id AND ",
-    active!("p"),
-    " AND (EXISTS(SELECT 1 FROM appointments_availability_rule r
-             WHERE json_extract(r.data, '$.provider') = p.id)
-           OR EXISTS(SELECT 1 FROM appointments_availability_override o
-             WHERE json_extract(o.data, '$.kind') = 'open'
-               AND coalesce(json_extract(o.data, '$.provider'), p.id) = p.id)))
-       ELSE EXISTS(SELECT 1 FROM appointments_availability_rule r
-         WHERE json_extract(r.data, '$.unit') IS NOT NULL) END)"
-);
-
-/// Each step's test, in the order the owner fills them.
-const BOOKING_STEPS: [(&str, &str); 4] = [
-    (
-        "SELECT EXISTS(SELECT 1 FROM appointments_location)",
-        "/e/location",
-    ),
-    (
-        concat!(
-            "SELECT EXISTS(SELECT 1 FROM appointments_service s WHERE ",
-            active!("s"),
-            ")"
-        ),
-        "/e/service",
-    ),
-    (
-        concat!(
-            "SELECT EXISTS(SELECT 1 FROM appointments_service s
-             WHERE coalesce(json_extract(s.data, '$.needs_provider'), 1) = 0)
-             OR EXISTS(SELECT 1 FROM appointments_provider p WHERE ",
-            active!("p"),
-            ")"
-        ),
-        "/e/provider",
-    ),
-    (
-        "SELECT EXISTS(SELECT 1 FROM appointments_service s
-         WHERE coalesce(json_extract(s.data, '$.needs_provider'), 1) = 0)
-         OR EXISTS(SELECT 1 FROM appointments_provider_service)",
-        "/e/provider_service",
-    ),
-];
-
-const PRODUCT: &str = "SELECT EXISTS(SELECT 1 FROM shop_shop_product p
-     JOIN shop_shop_category c ON c.id = json_extract(p.data, '$.category')
-     WHERE json_extract(p.data, '$.published') = 1
-       AND json_extract(c.data, '$.published') = 1)";
-
-const CATEGORY: &str = "SELECT EXISTS(SELECT 1 FROM shop_shop_category
-     WHERE json_extract(data, '$.published') = 1)";
-
 /// The modules the site was given for what it already had on.
 async fn from_upgrade(state: &AppState) -> Vec<String> {
     let held = sqlx::query_scalar(
@@ -125,20 +60,12 @@ async fn holds(state: &AppState, sql: &'static str) -> sqlx::Result<bool> {
 async fn step(state: &AppState, module: &str) -> sqlx::Result<Option<Missing>> {
     let at = |path| Some(Missing { path });
     Ok(match module {
-        "appointments" => {
-            if holds(state, BOOKABLE).await? {
-                return Ok(None);
-            }
-            for (done, path) in BOOKING_STEPS {
-                if !holds(state, done).await? {
-                    return Ok(at(Some(path)));
-                }
-            }
-            at(Some("/appointments/settings"))
-        }
-        "shop" if holds(state, PRODUCT).await? => None,
-        "shop" if holds(state, CATEGORY).await? => at(Some("/e/shop_product")),
-        "shop" => at(Some("/e/shop_category")),
+        "appointments" => crate::booking_facts::first_missing_step(&state.read_pool)
+            .await?
+            .map(|path| Missing { path: Some(path) }),
+        "shop" => crate::shop_facts::first_missing_step(&state.read_pool)
+            .await?
+            .map(|path| Missing { path: Some(path) }),
         "licenses" | "journeys" if !holds(state, LICENCES).await? => at(None),
         _ => None,
     })

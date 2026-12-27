@@ -24,7 +24,7 @@ use karb_core::{
     storage::{CHAT_SUBJECT, SITE_SUBJECT, Scope, StorageError},
 };
 use karb_docs::{Limits, Note, Refusal, sandbox::Sandbox};
-use karb_engine::{MAX_DOCUMENT_CHARS, TurnDocument, TurnOutcome, TurnProgress};
+use karb_engine::{ChatError, MAX_DOCUMENT_CHARS, TurnDocument, TurnOutcome, TurnProgress};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
@@ -425,6 +425,7 @@ async fn chat(
         }
         return Ok(Json(body));
     }
+    refuse_if_paused(&state).await?;
     let ctx = Ctx {
         lang: None,
         actor: Actor::agent_for(&user),
@@ -440,6 +441,27 @@ async fn chat(
         "proposal_ids": out.proposal_ids,
         "view": out.view,
     })))
+}
+
+/// The kernel's chat stops on the engine's switches too: "stop all agents"
+/// and the assistant's own role paused. The same check and the same answer
+/// as the engine's path (`agent.paused`, nothing begun), made before the
+/// kernel's turn stores anything or calls a model. A turn already running
+/// is not stopped half way; only the engine's path can do that (#834).
+pub(crate) async fn refuse_if_paused(state: &AppState) -> Result<(), Problem> {
+    if assistant_paused(state).await? {
+        return Err(ChatError::Paused.into());
+    }
+    Ok(())
+}
+
+/// Whether the engine's switches stop the assistant now.
+pub(crate) async fn assistant_paused(state: &AppState) -> Result<bool, Problem> {
+    state
+        .assistant
+        .paused()
+        .await
+        .map_err(|e| Problem::internal(&e))
 }
 
 /// A turn on the engine, spawned so a client that goes away cannot cancel it

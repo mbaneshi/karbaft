@@ -5,6 +5,14 @@
 > This file is the **single current architecture source**. Detail lives in the files it references (`docs/architecture/*.md`, `docs/architecture/reviews/2026-12-07-fable/`, `docs/adr/*`, `KERNEL.md`, `PRINCIPLES.md`); where they disagree, this file wins.
 > Founder decisions: `docs/architecture/reviews/2026-12-07-fable/FOUNDER_DECISIONS.md` (FD-1 to FD-16, and the later decisions listed there). Accepted corrections: `…/ERRATA.md`.
 >
+> **Changed since (2026-12-27).** The tags below are as of the verified commit unless a line says otherwise. Read these with care:
+> - **K3** is narrower in the code than "every mutation": wallet, storage, payments, plans, sign-in and `karb data put` change state outside the command registry (#600).
+> - **Fitness checks** F6, F7, F11 to F13 and F15 to F18 were not found as tests by the audit in #600 (its commit: `b82e30b`). An API contract snapshot exists today: `crates/server/tests/api_contract.rs`.
+> - **K11 and §5 Money:** partly built; [ADR 0609](../adr/0609-money-per-site-currency.md) (2026-12-26) is the current record.
+> - **§10 "one `admin` role":** colleagues with limited roles exist (`crates/core/src/staff.rs`).
+> - **§9 Export:** `karb home export` writes the definition; data and assets are not built.
+> - **§14** is not today's order of work: the founder decisions are.
+>
 > **Every statement carries one tag:**
 > - **[I] implemented:** in the code at the verified commit and covered by tests;
 > - **[T] accepted target:** decided, not built;

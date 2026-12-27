@@ -34,6 +34,19 @@ pub struct Nudge {
     pub valid_until: String,
 }
 
+/// The offers whose page was opened and that no reminder has gone out for
+/// yet: id and the time of the first opening (as stored), oldest first. The
+/// server asks this to decide which ones to look at; `nudge_target` decides
+/// whether one is still right. Only reads.
+pub async fn unreminded_offers(conn: &mut SqliteConnection) -> sqlx::Result<Vec<(i64, String)>> {
+    sqlx::query_as(
+        "SELECT offer, opened_at FROM crm_offer_seen
+             WHERE nudged_at IS NULL ORDER BY opened_at, offer",
+    )
+    .fetch_all(conn)
+    .await
+}
+
 /// Whether offer `id` still waits for an answer and may be reminded at `now`:
 /// ready and in date, recorded as sent, its page opened after that, no press,
 /// no reply, the deal not moved on, no follow-up draft waiting on it, never
