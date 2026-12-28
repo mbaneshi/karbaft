@@ -257,10 +257,6 @@ FAULTS = {
         both(add("crates/core/src/steps.rs", "pub mod loud {\n    pub trait Loud {\n        fn push(&self) {}\n    }\n}\n"),
              edit(G, "use crate::text::Lang;\n", "use crate::steps::loud::*;\nuse crate::text::Lang;\n")),
         "is in scope and was not"),
-    "6 a constant before a colon now names another": (
-        both(edit(W, "use karb_core::limits::LIMIT;", "use crate::other::LIMIT;"),
-             edit(W, 'format!("{LIMIT}")', 'format!("{:?}", json!({ LIMIT: 1 }))')),
-        "means another thing"),
     "f a Svelte file": (put("web/dashboard/src/App.svelte", "<h1>dorud</h1>\n"), "not Rust"),
     "f the CI": (add(".github/workflows/ci.yml", "on: push\n"), "not Rust"),
     "f a script it relies on": (add("scripts/boundary-check", "exit 0\n"), "not Rust"),
@@ -285,6 +281,9 @@ MOVED = {
     "6 moved code that calls a macro of the repository": (
         both(edit("crates/server/src/lib.rs", "pub mod limits;", "macro_rules! hush {\n    () => {};\n}\npub mod limits;"),
              edit(W, "    out\n}", "    hush!();\n    out\n}")), "is or calls a macro"),
+    "6 a constant before a colon now names another": (
+        edit(W, 'format!("{LIMIT}")', 'format!("{:?}", json!({ LIMIT: 1 }))'), "means another thing",
+        edit(W, "use karb_core::limits::LIMIT;", "use crate::other::LIMIT;")),
 }
 
 PAGE = """| Row | Where it goes | Lines | Doors | Calls |
@@ -393,7 +392,7 @@ def main():
             code, out = run(tree, base, head, script)
             report(name, code == 1 and "\nNOT (" in out and reason in out, out)
 
-        for name, (change, reason) in MOVED.items():
+        for name, (change, reason, *after) in MOVED.items():
             if only not in name:
                 continue
             git(tree, "checkout", "-q", "-f", "-B", "fault", base)
@@ -402,6 +401,8 @@ def main():
             was = commit(tree, "base: " + name)
             git(tree, "push", "-q", "-f", "origin", f"{was}:dev")
             the_move(tree)
+            for extra in after:
+                extra(tree)
             code, out = run(tree, was, commit(tree, name), script)
             report(name, code == 1 and reason in out, out)
 
