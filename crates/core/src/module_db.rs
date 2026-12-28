@@ -213,10 +213,10 @@ impl Tx {
     }
 
     /// [`Tx::audit`] with values: `a.changed` names the only keys `before`
-    /// and `after` may hold. A text is refused unless it is an id, a day
-    /// (`2026-12-28`), a moment as `to_db` writes it or one of `words`, which
-    /// stand in the module's code: an allowed key could carry a name or a
-    /// note, and the log is never erased. Numbers, yes/no and null are free.
+    /// and `after` may hold. A text must be an id, a day (`2026-12-28`), a
+    /// moment as `to_db` writes it or one of the fixed `words`: the log is
+    /// never erased. Numbers, yes/no and null are free, so a person's
+    /// identifier that is a number (a phone stored as one) does not go here.
     pub async fn audit_values(
         &mut self,
         ctx: &Ctx,
