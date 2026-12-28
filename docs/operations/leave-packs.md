@@ -1,6 +1,6 @@
 # Packs and samples leaves the server: the doors, and the first step
 
-Status 2026-12-28: table written; first step next. Stuck: nothing.
+Status 2026-12-28: stopped (no new work). Done: the table and the first step (`2000f50c2`). Not verified: the full workspace tests were not run.
 
 Row "Packs and samples" of [`LEAVES.md`](../architecture/LEAVES.md), counted on `train/v0.18.47` `8cd97d6ab`:
 5,712 lines, 39 doors, 39 calls. A door is by definition a name `core::sdk` does not hand out, so none of the
@@ -28,3 +28,22 @@ The 26, by what they are for:
 
 Two rows that leave first would take names with them: "Page builder and look" holds what a pack file says
 about pages and look, "Languages" holds `wording` and `language`.
+
+## The first step (`2000f50c2`)
+
+The recipe command is handed a running site; the program puts it together in one place (`open_site` in
+`main.rs`). No kernel change, no new name.
+
+| | before | after |
+|---|---|---|
+| Lines of the row | 5,712 | 5,708 |
+| Doors | 39 | 35 (`Config`, `SiteModule`, `build_state`, `capabilities`) |
+| Calls | 39 | 39 |
+| `main.rs` lines | 1,565 | 1,533 |
+
+Checked: 11 packs and 1 recipe applied and previewed (`--dry-run`, real, `--demo`) by the program before and
+after give the same output and the same rows (ids, times and hashes left out); `scripts/boundary-check`,
+`cargo fmt --check`, clippy with `mcp,charges,content,channels` and leads-only; a new test
+(`crates/server/tests/recipe_order.rs`), red when the site is opened before the recipe is read.
+
+The numbers in `LEAVES.md` are left as they are.
