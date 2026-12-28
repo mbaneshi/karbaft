@@ -1,0 +1,33 @@
+   Compiling karb-hub v0.1.0 (/tmp/claude-0/s/832185828451/scratchpad/dev-run/crates/hub)
+   Compiling karb-module-channels v0.1.0 (/tmp/claude-0/s/832185828451/scratchpad/dev-run/crates/modules/channels)
+   Compiling karb-module-charges v0.1.0 (/tmp/claude-0/s/832185828451/scratchpad/dev-run/crates/modules/charges)
+   Compiling karb-core v0.1.0 (/tmp/claude-0/s/832185828451/scratchpad/dev-run/crates/core)
+   Compiling karb-server v0.1.0 (/tmp/claude-0/s/832185828451/scratchpad/dev-run/crates/server)
+   Compiling karb-agent v0.1.0 (/tmp/claude-0/s/832185828451/scratchpad/dev-run/crates/agent)
+   Compiling karb-provider-zibal v0.1.0 (/tmp/claude-0/s/832185828451/scratchpad/dev-run/crates/providers/zibal)
+   Compiling karb-provider-openai-compat v0.1.0 (/tmp/claude-0/s/832185828451/scratchpad/dev-run/crates/providers/openai_compat)
+   Compiling karb-provider-zarinpal v0.1.0 (/tmp/claude-0/s/832185828451/scratchpad/dev-run/crates/providers/zarinpal)
+   Compiling karb-docs v0.1.0 (/tmp/claude-0/s/832185828451/scratchpad/dev-run/crates/docs)
+   Compiling karb-modules v0.1.0 (/tmp/claude-0/s/832185828451/scratchpad/dev-run/crates/modules/all)
+   Compiling karb-engine v0.1.0 (/tmp/claude-0/s/832185828451/scratchpad/dev-run/crates/engine)
+   Compiling karb-module-knowledge v0.1.0 (/tmp/claude-0/s/832185828451/scratchpad/dev-run/crates/modules/knowledge)
+   Compiling karb-module-studio v0.1.0 (/tmp/claude-0/s/832185828451/scratchpad/dev-run/crates/modules/studio)
+   Compiling karb-module-leads v0.1.0 (/tmp/claude-0/s/832185828451/scratchpad/dev-run/crates/modules/leads)
+   Compiling karb-module-journeys v0.1.0 (/tmp/claude-0/s/832185828451/scratchpad/dev-run/crates/modules/journeys)
+   Compiling karb-module-shop v0.1.0 (/tmp/claude-0/s/832185828451/scratchpad/dev-run/crates/modules/shop)
+   Compiling karb-module-licenses v0.1.0 (/tmp/claude-0/s/832185828451/scratchpad/dev-run/crates/modules/licenses)
+   Compiling karb-fleet-proto v0.1.0 (/tmp/claude-0/s/832185828451/scratchpad/dev-run/crates/fleet-proto)
+   Compiling karb-module-appointments v0.1.0 (/tmp/claude-0/s/832185828451/scratchpad/dev-run/crates/modules/appointments)
+   Compiling karb-module-crm v0.1.0 (/tmp/claude-0/s/832185828451/scratchpad/dev-run/crates/modules/crm)
+    Finished `test` profile [unoptimized] target(s) in 1m 14s
+125 programs in 183 processes, 3 at once
+
+1501 passed, 0 failed, 1 ignored in 356 s; the longest:
+      39 s  language_public
+      39 s  entitlement
+      35 s  kernel_invariants k1_f3_every_command_is_completely_and_atomically_audited::part_0
+      32 s  kernel_invariants k1_f3_every_command_is_completely_and_atomically_audited::part_1
+      32 s  kernel_invariants k1_f3_every_command_is_completely_and_atomically_audited::part_2
+      31 s  kernel_invariants k1_f3_every_command_is_completely_and_atomically_audited::part_4
+      31 s  onboarding a_site_from_any_pack_starts_at_zero_and_each_sample_ticks_on_confirm
+      30 s  kernel_invariants k1_f3_every_command_is_completely_and_atomically_audited::part_6
