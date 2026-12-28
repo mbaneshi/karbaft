@@ -66,13 +66,15 @@
           "مدت",
           "ریال",
           "کوتاه"
-        ]
+        ],
+        "default": "number"
       },
       "size": {
         "type": "integer",
         "x-label": "قطر",
         "minimum": 80,
-        "maximum": 400
+        "maximum": 400,
+        "default": 180
       }
     }
   },
