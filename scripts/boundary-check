@@ -39,6 +39,8 @@ for c in "${checks[@]}"; do
   file=${c%% *}; crate=${c##* }
   name=$(basename "$file" .rs)
   bin="$out/$name"
+  # A check whose file is gone is red, not skipped (a cached program must not stand in for it).
+  [ -f "$root/$file" ] || { echo "FAIL $name: $file is missing"; status=1; continue; }
   if [ ! -x "$bin" ] || [ "$root/$file" -nt "$bin" ] || [ "$0" -nt "$bin" ] \
      || [ -n "$(find "$root/crates/core/tests/support" -newer "$bin" -type f 2>/dev/null | head -1)" ]; then
     CARGO_MANIFEST_DIR="$root/$crate" rustc --edition 2024 --test "$root/$file" -o "$bin" 2>"$out/$name.err" || { cat "$out/$name.err"; status=1; continue; }
