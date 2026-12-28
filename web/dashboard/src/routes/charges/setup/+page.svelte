@@ -148,6 +148,7 @@
 	li {
 		display: flex;
 		flex-direction: column;
+		overflow-wrap: anywhere;
 		padding-block: var(--space-gap-inline);
 		border-block-end: 1px solid var(--color-border-default);
 	}
