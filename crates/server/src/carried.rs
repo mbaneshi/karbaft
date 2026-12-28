@@ -4,7 +4,7 @@
 //! counts as unknown. What the word may be is the kernel's to judge
 //! ([`karb_core::came_from`]); only a word it knows is ever put in a page.
 
-use axum::body::{Body, to_bytes};
+use axum::body::{Body, HttpBody, to_bytes};
 use axum::extract::Request;
 use axum::http::header;
 use axum::middleware::Next;
@@ -17,7 +17,8 @@ pub const FIELD: &str = "from";
 /// Addresses of the site that are not pages: a word on them says nothing.
 const NOT_PAGES: [&str; 4] = ["/assets/", "/media/", "/admin", "/v1/"];
 
-/// The largest page that is rewritten; a public page is far smaller.
+/// The largest page that is rewritten; a public page is far smaller. A larger
+/// one, or one of unknown size, is sent as it is, without the word.
 const PAGE_MAX: usize = 4 * 1024 * 1024;
 
 pub async fn keep(req: Request, next: Next) -> Response {
@@ -39,7 +40,9 @@ pub async fn keep(req: Request, next: Next) -> Response {
         .get(header::CONTENT_TYPE)
         .and_then(|v| v.to_str().ok())
         .is_some_and(|v| v.starts_with("text/html"));
-    if !is_page {
+    // Asked before the body is taken: once read in part it cannot be sent.
+    let size = res.body().size_hint().upper();
+    if !is_page || size.is_none_or(|n| n > PAGE_MAX as u64) {
         return res;
     }
     let (mut parts, body) = res.into_parts();
@@ -108,7 +111,40 @@ fn with_word(tag: &str, attr: &str, word: &str) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::carry;
+    use super::{PAGE_MAX, carry, keep};
+    use axum::body::{Body, to_bytes};
+    use axum::extract::Request;
+    use axum::response::{Html, IntoResponse};
+    use axum::{Router, middleware, routing::get};
+    use tower::ServiceExt;
+
+    /// Larger than is rewritten, or of a size nobody can say: sent whole and
+    /// as it is, never empty.
+    #[tokio::test]
+    async fn a_page_too_large_or_of_unknown_size_is_sent_as_it_is() {
+        let large = || format!("<a href=\"/a\">{}</a>", "x".repeat(PAGE_MAX));
+        let small = "<a href=\"/a\">b</a>";
+        let app = Router::new()
+            .route("/large", get(move || async move { Html(large()) }))
+            .route(
+                "/stream",
+                get(move || async move {
+                    let parts = [Ok::<_, std::io::Error>(small)];
+                    let body = Body::from_stream(futures_util::stream::iter(parts));
+                    ([("content-type", "text/html")], body).into_response()
+                }),
+            )
+            .layer(middleware::from_fn(keep));
+        for (at, page) in [("/large", large()), ("/stream", small.to_owned())] {
+            let req = Request::get(format!("{at}?from=search"))
+                .body(Body::empty())
+                .unwrap();
+            let res = app.clone().oneshot(req).await.unwrap();
+            let sent = to_bytes(res.into_body(), usize::MAX).await.unwrap();
+            assert_eq!(sent.len(), page.len(), "{at}");
+            assert!(sent == page.as_bytes(), "{at}");
+        }
+    }
 
     #[test]
     fn the_word_rides_the_sites_own_links_and_forms_only() {

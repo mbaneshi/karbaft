@@ -132,30 +132,35 @@ mod flow {
         assert!(main_of(&html).contains("دکتر الف"));
     }
 
-    /// The word a link carried rides the page to the booking's first log line.
+    /// The word a link carried rides the page to the booking's first log
+    /// line; an id, which could mark one person, is not such a word.
     #[tokio::test]
     async fn a_booking_says_where_it_came_from() {
-        let mut t = setup(Setup::default()).await;
-        t.app = t
-            .app
-            .clone()
-            .layer(axum::middleware::from_fn(karb_server::carried::keep));
-        let post = "post.0192f3a1-7c4e-7b21-9d3a-5f6e7a8b9c0d";
-        let (_, _, html) = get(&t, &format!("/book?from={post}")).await;
-        let hidden = format!(r#"<input type="hidden" name="from" value="{post}">"#);
-        assert!(main_of(&html).contains(&hidden), "{html}");
-        let (_, _, html) = get(&t, "/book?from=nonsense").await;
-        assert!(!html.contains(r#"name="from""#), "{html}");
-        let html = day_page(&t).await;
-        let token = tokens(main_of(&html))[0].clone();
-        let (s, _, body) = hold(&t, &token, MOBILE, &[("from", post)]).await;
-        assert_eq!(s, StatusCode::SEE_OTHER, "{body}");
-        let causes: Vec<String> =
-            sqlx::query_scalar("SELECT cause FROM event_log WHERE event = 'booking.created'")
-                .fetch_all(&t.state.pool)
-                .await
-                .unwrap();
-        assert_eq!(causes, ["from:post/0192f3a1-7c4e-7b21-9d3a-5f6e7a8b9c0d"]);
+        let id = "0192f3a1-7c4e-7b21-9d3a-5f6e7a8b9c0d";
+        for (link, stored) in [
+            ("search".to_owned(), "from:search"),
+            (format!("post.{id}"), "from:unknown"),
+            (format!("notice.{id}"), "from:unknown"),
+        ] {
+            let mut t = setup(Setup::default()).await;
+            t.app = t
+                .app
+                .clone()
+                .layer(axum::middleware::from_fn(karb_server::carried::keep));
+            let (_, _, html) = get(&t, &format!("/book?from={link}")).await;
+            let hidden = format!(r#"<input type="hidden" name="from" value="{link}">"#);
+            assert_eq!(main_of(&html).contains(&hidden), link == "search", "{html}");
+            let html = day_page(&t).await;
+            let token = tokens(main_of(&html))[0].clone();
+            let (s, _, body) = hold(&t, &token, MOBILE, &[("from", &link)]).await;
+            assert_eq!(s, StatusCode::SEE_OTHER, "{body}");
+            let causes: Vec<String> =
+                sqlx::query_scalar("SELECT cause FROM event_log WHERE event = 'booking.created'")
+                    .fetch_all(&t.state.pool)
+                    .await
+                    .unwrap();
+            assert_eq!(causes, [stored]);
+        }
     }
 
     #[tokio::test]
