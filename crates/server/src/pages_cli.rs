@@ -280,7 +280,7 @@ impl std::fmt::Display for Unmotioned {
 
 /// `karb pages unmotion`, the back-out tool of motion steps (UI primitives
 /// stage 6a, #670, ADR 0046): every block at any depth whose style holds
-/// `enter` or `hover` loses both through one `page.change` of `style` ops
+/// `enter`, `hover`, `scroll`, `sequence` or `connector` loses them through one `page.change` of `style` ops
 /// per page (one revision); every other style key stays. Run it before
 /// going back to an older binary, which reads a style holding a motion key
 /// as no style at all. `dry_run`: report only.
@@ -318,6 +318,7 @@ pub async fn unmotion(state: &AppState, dry_run: bool) -> anyhow::Result<Vec<Unm
                 let keys: serde_json::Map<String, Value> = [
                     ("enter", st.enter.is_some()),
                     ("hover", st.hover.is_some()),
+                    ("scroll", st.scroll.is_some()),
                     ("sequence", st.sequence.is_some()),
                     ("connector", st.connector.is_some()),
                 ]

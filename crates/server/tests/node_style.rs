@@ -1247,3 +1247,33 @@ async fn a_line_with_a_sequence_is_drawn_and_nothing_else_is() {
         }
     }
 }
+
+#[tokio::test]
+async fn scroll_drift_is_written_only_where_a_block_asks_for_it() {
+    // Still wherever it cannot move: inside the reduced-motion and the support gates, both.
+    let mut d = moving_doc(false);
+    d["sections"][1]["blocks"][0]["style"] = json!({"scroll": "drift"});
+    let plain = setup(moving_doc(false)).await.html().await;
+    let plain = page_style(&plain).unwrap().to_owned();
+    let t = setup(d).await;
+    let html = t.html().await;
+    let css = page_style(&html).unwrap();
+    let b3 = r#"section>.block[id="b3"]"#;
+    let drift = format!(
+        "@keyframes karb-scroll-drift{{from{{translate:0 max(calc(-4 * var(--motion-distance)),calc(-1 * var(--space-gap-section)))}}to{{translate:0 min(calc(4 * var(--motion-distance)),var(--space-gap-section))}}}}@media (prefers-reduced-motion:no-preference){{@supports (animation-timeline:view()){{{b3}{{animation:karb-scroll-drift linear both;animation-timeline:view();animation-range:cover 0% cover 100%}}}}}}"
+    );
+    assert_eq!(css, format!("{plain}{drift}"), "{css}");
+    assert!(!plain.contains("karb-scroll-drift"));
+    // Slower than the page, in words: the page carries a block upwards, so at the start of
+    // its crossing the block stands ABOVE its place (a negative translate) and at the end
+    // BELOW it (a positive one); the other way round it would run faster than the page.
+    let (from, to) = css.split_once("to{translate:0 ").unwrap();
+    assert!(from.ends_with("from{translate:0 max(calc(-4 * var(--motion-distance)),calc(-1 * var(--space-gap-section)))}"), "{css}");
+    assert!(
+        to.starts_with("min(calc(4 * var(--motion-distance)),var(--space-gap-section))}"),
+        "{css}"
+    );
+    // And never further than the gap under a block (seen in a browser: at the largest distance a
+    // site may set, a block reached 3 to 7 px into the next one where the gap is small).
+    assert!(css.contains("var(--space-gap-section)"));
+}

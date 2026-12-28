@@ -64,6 +64,34 @@ pub fn writes_look() -> bool {
     WRITES_LOOK
 }
 
+/// The motion key that follows the look: a block that lags the page.
+pub const SCROLL_STYLE: [&str; 1] = ["scroll"];
+
+/// Whether this release writes [`SCROLL_STYLE`]. `false`, as for
+/// [`WRITES_LOOK`]: read and drawn now, written once a release that reads it
+/// is the one a site can go back to.
+pub const WRITES_SCROLL: bool = false;
+
+#[cfg(feature = "testkit")]
+thread_local! {
+    static SCROLL_IN_TESTS: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// Lets a test of what `scroll` does write it, on its own thread.
+#[cfg(feature = "testkit")]
+pub fn write_scroll_in_tests() {
+    SCROLL_IN_TESTS.set(true);
+}
+
+/// [`WRITES_SCROLL`], or a test that asked to write it.
+pub fn writes_scroll() -> bool {
+    #[cfg(feature = "testkit")]
+    if SCROLL_IN_TESTS.get() {
+        return true;
+    }
+    WRITES_SCROLL
+}
+
 /// The style keys this release does not write.
 pub(crate) fn unwritten_keys() -> Vec<&'static str> {
     let mut out = vec![];
@@ -72,6 +100,9 @@ pub(crate) fn unwritten_keys() -> Vec<&'static str> {
     }
     if !WRITES_PLACE_KEYS {
         out.extend(PLACE_STYLE);
+    }
+    if !writes_scroll() {
+        out.extend(SCROLL_STYLE);
     }
     out
 }
@@ -88,7 +119,12 @@ fn look_help() -> &'static str {
 /// What the assistant is told after its instructions about the style this
 /// release reads and writes.
 pub fn style_help() -> String {
-    format!("{PLACE_HELP} {}", look_help())
+    let scroll = if writes_scroll() {
+        "A block may take scroll drift in place of enter, never both: it moves a little slower than the page. Add it only when the owner asks for motion."
+    } else {
+        "A block may already hold scroll: leave it as it is; adding it is refused in this release."
+    };
+    format!("{PLACE_HELP} {} {scroll}", look_help())
 }
 
 /// A block type names the place keys in the last sentences of its description.
@@ -185,8 +221,8 @@ pub(crate) fn hide_unwritten(schema: &mut Value) {
                 drop_hover_steps(o);
             }
             if let Some(props) = o.get_mut("properties").and_then(Value::as_object_mut)
-                && props.contains_key("surface")
-                && props.contains_key("space_after")
+                && (props.contains_key("surface") && props.contains_key("space_after")
+                    || props.contains_key("enter") && props.contains_key("hover"))
             {
                 for key in &keys {
                     props.remove(*key);

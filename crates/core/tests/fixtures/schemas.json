@@ -609,6 +609,15 @@
           "پررنگ"
         ]
       },
+      "Scroll": {
+        "enum": [
+          "drift"
+        ],
+        "type": "string",
+        "x-labels": [
+          "آهسته‌تر از صفحه"
+        ]
+      },
       "Section": {
         "description": "A layout band of blocks. `band` and `spacing` are optional: a section\nwithout them renders exactly as a v1 section.",
         "properties": {
@@ -995,6 +1004,17 @@
               }
             ],
             "description": "A box with a backdrop: the veil that keeps its text readable."
+          },
+          "scroll": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/Scroll"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "A page block: it moves a little slower than the page (not with `enter`)."
           },
           "sequence": {
             "anyOf": [
@@ -6046,6 +6066,9 @@
                   "درخشش",
                   "پیش‌فرض"
                 ]
+              },
+              "scroll": {
+                "x-hint": "فقط وقتی دیده می‌شود که پویانمایی سایت روشن باشد و بازدیدکننده حرکت کمتر نخواسته باشد."
               }
             },
             "type": "object",
@@ -6990,7 +7013,8 @@
           "text_fill",
           "span",
           "span_rows",
-          "stay"
+          "stay",
+          "scroll"
         ],
         "x-widget": "blocks"
       },

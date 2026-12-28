@@ -555,3 +555,35 @@ async fn no_command_adds_the_look_and_a_stored_one_stays() {
         "a new hover step is offered"
     );
 }
+
+#[tokio::test]
+async fn no_command_adds_scroll_and_a_stored_one_stays() {
+    let t = setup().await;
+    let data = json!({"slug": "s", "title": "t", "published": true,
+                      "doc": {"sections": [{"blocks": [paragraph("n", json!({"scroll": "drift"}))]}]}});
+    refused(
+        "scroll",
+        run(&t, "page.create", json!({"data": data})).await,
+    );
+    let made = run(&t, "page.create", json!({"data": page("a", Value::Null)}))
+        .await
+        .unwrap();
+    let id = made["id"].as_str().unwrap().to_owned();
+
+    // As a build that wrote it left the row.
+    sqlx::query("UPDATE site_page SET data = json_set(data, '$.doc.sections[0].blocks[0].style', json('{\"scroll\":\"drift\"}')) WHERE id = ?")
+        .bind(&id)
+        .execute(&t.state.pool)
+        .await
+        .unwrap();
+    assert!(visit(&t, "/a").await.contains("karb-scroll-drift"));
+    let (data, version) = stored(&t, &id).await;
+    let body = json!({"data": data, "version": version});
+    let (status, b) = call(&t, "PUT", &format!("/v1/entities/page/{id}"), Some(body)).await;
+    assert_eq!(status, StatusCode::OK, "{b}");
+
+    assert!(
+        !t.state.commands.list().to_string().contains("\"scroll\":{"),
+        "a command's input schema offers scroll"
+    );
+}

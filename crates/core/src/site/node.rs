@@ -8,12 +8,12 @@ use super::blocks::{Accepts, Slot, accepts_of, acts_of, builtin_blocks, module_b
 use super::composition::{self, Region};
 use super::page::{Block, PageDoc, Section, Spacing};
 use crate::command::FieldErrors;
-use crate::style_labels::STYLE_LABELS;
+use crate::style_labels::{STYLE_LABELS, offer_default as steps};
 use crate::theme::palette::Surface;
 use crate::theme::scale::{
     Align, Blend, Columns, Connector, Direction, Enter, Flow, HeightStep, Hover, Justify,
-    RadiusStep, Responsive, Screen, Scrim, Sequence, Shadow, SizeStep, SpaceStep, Span, SpanRows,
-    Stay, Tracks, WidthStep,
+    RadiusStep, Responsive, Screen, Scrim, Scroll, Sequence, Shadow, SizeStep, SpaceStep, Span,
+    SpanRows, Stay, Tracks, WidthStep,
 };
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -125,6 +125,9 @@ pub struct Style {
     /// A page block: what it does under a pointer.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub hover: Option<Hover>,
+    /// A page block: it moves a little slower than the page (not with `enter`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub scroll: Option<Scroll>,
     /// A container: its entering blocks come in one after another.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sequence: Option<Sequence>,
@@ -149,12 +152,12 @@ pub struct Style {
     pub text_fill: Option<Blend>,
 }
 
-#[cfg(feature = "testkit")]
-pub use crate::stored_shapes::write_look_in_tests;
 pub use crate::stored_shapes::{
     LOOK_BLOCKS, LOOK_HOVERS, LOOK_STYLE, PLACE_HELP, PLACE_REFUSED, PLACE_STYLE, WRITES_LOOK,
     WRITES_PLACE_KEYS, refuse_unwritten, style_help, writes_look,
 };
+#[cfg(feature = "testkit")]
+pub use crate::stored_shapes::{write_look_in_tests, write_scroll_in_tests};
 pub use crate::style_labels::{
     BLOCK_STYLE, LEAF_STYLE, MOTION_STYLE, SECTION_STYLE, SHARED_STYLE, STYLE_KEYS,
 };
@@ -373,19 +376,6 @@ pub fn style_schema() -> Value {
         .into_generator()
         .into_root_schema_for::<Style>();
     let all = serde_json::to_value(all).expect("schema");
-    let steps = |p: &mut Value| {
-        for (key, last) in [("enum", Value::Null), ("x-labels", json!("پیش‌فرض"))] {
-            if let Some(a) = p.get_mut(key).and_then(Value::as_array_mut)
-                && a.last() != Some(&last)
-            {
-                a.push(last);
-            }
-        }
-        if p["type"] == "string" && p["enum"].is_array() {
-            p["type"] = json!(["string", "null"]);
-        }
-        p.as_object_mut().map(|o| o.remove("description"));
-    };
     let unwritten = crate::stored_shapes::unwritten_keys();
     let kind = |keys: &[&str]| {
         // A key that is not written has no control in the editor.

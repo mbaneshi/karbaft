@@ -39,6 +39,10 @@ pub fn check_layout(root: &Node) -> Vec<(String, String)> {
         if s.tracks.is_some() && s.columns.is_some() {
             bad("tracks");
         }
+        // Both write the block's one animation on the same axis: a block takes one.
+        if s.enter.is_some() && s.scroll.is_some() {
+            bad("scroll");
+        }
         let alone = [
             ("direction", base_alone(&s.direction)),
             ("columns", base_alone(&s.columns)),

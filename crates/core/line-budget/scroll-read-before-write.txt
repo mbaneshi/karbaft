@@ -1,0 +1,5 @@
+# `scroll` is read and drawn first, written in the release after: the refusal, the
+# schema filter and the assistant's words for it, as for the look (core-change, FD-72).
+# The style forms' "default" step also leaves `site`, so the circle goes down.
+# 43,540 allowed before, 43,579 after.
+39
