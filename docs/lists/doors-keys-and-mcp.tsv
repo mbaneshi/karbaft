@@ -2,6 +2,16 @@
 # F's question (3), is the table of keys a registered record: no. `mcp_key` and its three side tables are the module's own tables (SETUP in modules/mcp/src/lib.rs).
 # Making it one changes what is stored (waits, FD-72): the columns would move into the `data` text of an entity table with version and search_key, every live key would have to be moved, and token_hash would need to be kept out of the general reading of records.
 # The five doors do not need it: they change records of ANY module that agents may propose (server/api/partial.rs, target), not the keys. So condition (2), only a type the module registered itself, would not fit this use.
+# F asks: are the 5 simply proposal and changeset, only not open in core::sdk? Half. All of it is in the kernel already and nothing new is to be built; but not in those two.
+# Proposal is there and files a WHOLE input (Proposals::submit). sdk opens Provenance, Submitted and Why, not the call. Changeset is the queue of page edits: not needed.
+# The completion of a change is core/entity/partial.rs (fill, may_send, schema, guard), used today by the doors (keys, MCP) and by the assistant (agent/record.rs, engine).
+# One door, "propose a change on somebody's behalf" (type, id, fields, version seen, why): what server/api/partial.rs::file does, moved beside proposal. It is opening, not new machinery.
+# It closes the 5. It also has to say what may be sent (schema) and which fields were kept: so likely one name to file and one to describe. Not counted until written.
+# F's conditions against today: right of the key's owner when proposing, approver's when applying, version changed in between refused, proposer stored: all so.
+# One differs: a type agents may propose with NO field marked for agents lets every field be sent. "Only declared fields" would be a change of behaviour, not of this door.
+# Who else needs "change some fields": nobody. Its callers are the three doors above, all proposals. Modules that set one field read the whole record in their own transaction and save it.
+# So it does not go into Records. It is part 4 (authority) with the command, and it is never a door for writing.
+# Reading back where a proposal stands (ProposalStatus, content_hash) is a second, separate name; it is not in the 5.
 door	files:times	times	verdict	what does it today	close first	other rows that miss it
 core/entity/partial.rs:fill	server/api/partial.rs:1	1	needs a new name	nothing open: the whole input of a change is filled from the stored record only in the kernel	1: one name for "a change of some fields" closes 5 with may_send, schema, guard and EntityDef (top line)	
 core/entity/partial.rs:may_send	server/api/partial.rs:1	1	needs a new name	nothing open	1: with fill	
