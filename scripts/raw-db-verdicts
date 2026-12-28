@@ -1,0 +1,143 @@
+#!/usr/bin/env python3
+"""What each raw call would need to go away: one verdict per call, read by hand at 5e24f4c14.
+
+    scripts/raw-db-verdicts            counts per verdict and module
+    scripts/raw-db-verdicts --list     one line per call: verdict, file:line, SQL
+
+Keyed by file and line: it fails, naming them, when a call has no verdict or a verdict has no call.
+"""
+import collections, pathlib, subprocess, sys
+
+# verdict: (sort, what would make the call go away)
+CODES = {
+    "today": ("plain read or write", "nothing: the SDK has it"),
+    "get": ("plain read or write", "read a record by its key on a Tx, page Read or hook"),
+    "put": ("plain read or write", "insert, update, upsert or delete one record by its key"),
+    "find": ("a read the store lacks", "find: rows of one record type by filter, order, limit (or all)"),
+    "count": ("a read the store lacks", "count / exists with a filter"),
+    "agg": ("a read the store lacks", "sum, max, min or grouped count"),
+    "join": ("a read the store lacks", "a join or subquery over two record types or more"),
+    "kernel": ("a read the store lacks", "a named kernel read (settings, event log, outbox, site)"),
+    "many": ("a write the store lacks", "delete or update every record matching a filter"),
+    "unique": ("a constraint", "unique over one or more fields (also: do once per request)"),
+    "open": ("a constraint", "unique while open (a filtered unique)"),
+    "overlap": ("a constraint", "no overlap"),
+    "guard": ("not by a read or constraint", "write only if the row is still as read, in one statement"),
+    "writer": ("not by a read or constraint", "a record type only its module's commands may write"),
+    "fts": ("not by a read or constraint", "full-text index and ranked search"),
+    "seq": ("not by a read or constraint", "a gapless number"),
+    "savepoint": ("not by a read or constraint", "part of a transaction undone and the rest kept"),
+    "sql": ("reaches no table", "plain Rust (random bytes, a date test)"),
+}
+
+V = {
+    "aliases/src/lib.rs": "unique:112 find:136",
+    "appointments/src/approve.rs": "today:52",
+    "appointments/src/block.rs": "today:108",
+    "appointments/src/browse.rs": "get:153 find:172,188,215",
+    "appointments/src/cancel.rs": "find:73 get:101",
+    "appointments/src/confirm.rs": "get:102,240,251 put:155,217,279",
+    "appointments/src/counts.rs": "join:11,26 get:39,53 find:70,86 count:99",
+    "appointments/src/due.rs": "find:75,98,123,390 put:180,450 get:255,417",
+    "appointments/src/hold.rs": "count:195,218 find:237,267 put:250,450",
+    "appointments/src/hours.rs": "find:84,406",
+    "appointments/src/messages.rs": "get:152,163",
+    "appointments/src/model.rs": "put:669",
+    "appointments/src/occupancy.rs": "many:170,221 overlap:192,239",
+    "appointments/src/readiness.rs": "count:89,98",
+    "appointments/src/release.rs": "get:42 put:57",
+    "appointments/src/rows.rs": "join:62 kernel:101 find:111",
+    "appointments/src/schedule.rs": "many:128 get:160 put:169,201",
+    "appointments/src/staff.rs": "find:88,581,595,599,608 get:347,433",
+    "appointments/src/tracking.rs": "unique:24",
+    "appointments/src/upcoming.rs": "find:104,119,127,136 count:110",
+    "channels/src/guard.rs": "writer:18,28,60",
+    "channels/src/reply.rs": "get:160",
+    "channels/src/send.rs": "kernel:200,237 count:250 find:272 get:345",
+    "channels/src/views.rs": "find:117,150,270 today:253 get:363",
+    "charges/src/ledger.rs": "join:109,384,558 unique:208,314,487 put:221,327,402,500,583 get:479",
+    "charges/src/records.rs": "overlap:134 count:162,207 join:180,301 get:337 many:351 agg:432",
+    "charges/src/remind.rs": "agg:57 count:70 join:81 put:104",
+    "charges/src/run.rs": "get:95 join:104 unique:170,236 put:263,289",
+    "charges/src/setup.rs": "get:32 find:40",
+    "charges/src/views.rs": "agg:57,64,150,212 count:91 join:140,201,269",
+    "content/src/lib.rs": "kernel:167,388 find:190,233,503,515,641 unique:283,404 put:462,537 get:586",
+    "content/src/plan.rs": "put:19,36,46",
+    "crm/src/assess.rs": "get:37,153 many:58 put:67,93,135 find:162",
+    "crm/src/direct.rs": "put:95 find:136,161 get:200,323",
+    "crm/src/first_contact.rs": "count:38 find:70",
+    "crm/src/guard.rs": "writer:108,122,137 get:156,185,226 put:164,199,208,295",
+    "crm/src/history.rs": "get:59,122 put:67,79 many:96 find:126",
+    "crm/src/inbox.rs": "find:28 count:75",
+    "crm/src/lib.rs": "get:679,689,1183,1250 find:1108,1357 count:1304",
+    "crm/src/notice.rs": "find:126,151,654 get:144,220,418 count:429 put:436,448,465 join:521,661 guard:568,615",
+    "crm/src/nudge.rs": "find:42,143,187 join:65 count:90,104 put:199,265 many:312,323",
+    "crm/src/offer.rs": "guard:138,158,484,581 put:153,170,636,873,964 find:194,669,744 many:230,239 get:317,680,824 open:466,595 join:917",
+    "crm/src/outreach.rs": "get:72 find:104,1029,1284 count:263 join:315,460,1137",
+    "crm/src/payments.rs": "get:108,201 open:122 put:133,212 find:258",
+    "crm/src/prospect.rs": "find:497,603,927 count:533,984",
+    "crm/src/pulse.rs": "count:138,361,405 find:157,387,496,552 get:253 savepoint:311 open:473",
+    "crm/src/referral.rs": "get:101",
+    "crm/src/said_no.rs": "join:80 put:144",
+    "fleet/src/demo.rs": "kernel:197 unique:209 put:260,348 many:284 join:289,447,461",
+    "fleet/src/lib.rs": "find:59 kernel:411",
+    "fleet/src/request.rs": "get:24 count:165 open:269 unique:614",
+    "fleet/src/store.rs": "put:60,80 find:95,145",
+    "fleet/src/usage.rs": "find:167,220,232 put:182 many:198",
+    "knowledge/src/store.rs": "put:69 fts:81,202 many:92",
+    "leads/src/follow_up.rs": "get:65 put:77,239,292,387 today:104 join:137",
+    "licenses/src/compare_page.rs": "join:80,93",
+    "licenses/src/derive_cmd.rs": "find:61 join:65 many:100 put:103,117,126",
+    "licenses/src/import.rs": "many:215 put:221,247,269,291,312,328",
+    "licenses/src/items.rs": "get:64,74,84 find:93 join:98 count:146",
+    "licenses/src/pages.rs": "join:254 agg:347 get:410,443 find:434,480",
+    "licenses/src/sector_pages.rs": "agg:18 join:40,73,101,179,202 get:123",
+    "mcp/src/lib.rs": "find:134 join:158,430,441 guard:175,505 count:323 put:341,356,363 many:570,623",
+    "redirects/src/lib.rs": "find:150,179",
+    "seo/src/lib.rs": "find:165,338,358,363,386 count:304",
+    "shop/src/cart.rs": "join:105 find:148,168",
+    "shop/src/catalogue.rs": "find:271,505 join:290,318,341,461 get:605",
+    "shop/src/facts.rs": "join:26,54 count:29,38 agg:68 kernel:85 find:95",
+    "shop/src/order.rs": "writer:442,450 put:470,991 find:601,941 seq:679 many:718 unique:966 count:978",
+    "shop/src/order_commands.rs": "get:30,584 count:293 sql:400 find:478,490,508 unique:596 agg:668",
+    "shop/src/order_pages.rs": "sql:673 find:695,769 join:755",
+    "shop/src/pages.rs": "join:263,436 find:366",
+    "shop/src/request.rs": "get:96",
+    "work/src/rules.rs": "find:22",
+}
+
+
+def main():
+    here = pathlib.Path(__file__).resolve().parent
+    out = subprocess.run([sys.executable, str(here / "raw-db-calls"), "--list"], capture_output=True, text=True, check=True).stdout
+    calls = {}
+    for line in out.splitlines():
+        parts = line.split(" | ", 5)
+        calls[parts[3]] = parts[5] if len(parts) > 5 else ""
+    verdict = {}
+    for file, spec in V.items():
+        for group in spec.split():
+            code, lines = group.split(":")
+            assert code in CODES, code
+            for n in lines.split(","):
+                assert f"{file}:{n}" not in verdict, f"twice: {file}:{n}"
+                verdict[f"{file}:{n}"] = code
+    missing, extra = sorted(set(calls) - set(verdict)), sorted(set(verdict) - set(calls))
+    if missing or extra:
+        raise SystemExit(f"Error: no verdict for {missing}\nno call for {extra}")
+    if "--list" in sys.argv:
+        for loc, sql in calls.items():
+            print(f"{verdict[loc]} | {loc} | {sql[:200]}")
+        return
+    total = collections.Counter(verdict.values())
+    modules = collections.defaultdict(collections.Counter)
+    for loc, code in verdict.items():
+        modules[code][loc.split("/")[0]] += 1
+    print("| sort | code | what would make the call go away | calls | where most |\n|---|---|---|---:|---|")
+    for code, (sort, what) in CODES.items():
+        top = ", ".join(f"{m} {n}" for m, n in modules[code].most_common(3))
+        print(f"| {sort} | `{code}` | {what} | {total[code]} | {top} |")
+    print(f"| **all** | | | **{sum(total.values())}** | |")
+
+
+main()
