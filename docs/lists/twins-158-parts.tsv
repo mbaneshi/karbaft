@@ -15,3 +15,7 @@ inbox	crates/modules/crm/src/offer.rs:953	previous next step: summary	پیش ا�
 records	crates/modules/crm/src/prospect.rs:963	new opportunity: title	سایت برای {}	Website for {}	Site para {}	PARTS; stored title
 records	crates/modules/crm/src/said_no.rs:143	said no: business note	تماس نگیرید ({day}): یکی از مخاطبان این کسب‌وکار خواست.	Do not contact ({day}): one of this business's contacts asked for it.	Não contactar ({day}): um dos contactos deste negócio pediu-o.	PARTS; {day} is Jalali; stored note
 records	crates/modules/charges/src/remind.rs:100	rent reminder SMS body	{building}، واحد {unit}: {} تومان پرداخت‌نشده مانده است.\n{note}	{building}, unit {unit}: {} toman is still unpaid.\n{note}	{building}, unidade {unit}: continuam por pagar {} toman.\n{note}	PARTS; sent to the tenant; a money demand; toman is the currency, not converted
+shop	themes/default/plans.html:2	plans.html <title>	طرح‌ها ·	Plans ·	Planos ·	PARTS; followed by the site name; طرح read as "plan"
+shop	themes/default/plans.html:7	plans.html: sign in first	برای خرید طرح ابتدا وارد حساب خود شوید.	Sign in to your account before buying a plan.	Inicie sessão na sua conta antes de comprar um plano.	PARTS; followed by the sign-in link
+shop	themes/default/plans.html:12	plans.html: price period	برای	for	por	PARTS; "{price} for {duration}"; the duration text must come in the same language
+shop	themes/default/receipt.html:2	receipt.html <title>	رسید خرید ·	Purchase receipt ·	Recibo de compra ·	PARTS; followed by the site name

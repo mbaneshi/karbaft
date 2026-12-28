@@ -67,3 +67,27 @@ records	crates/modules/charges/src/records.rs:15	ERASED	مستأجر حذف‌ش
 records	crates/modules/charges/src/remind.rs:100	rent reminder SMS body	{building}، واحد {unit}: {} تومان پرداخت‌نشده مانده است.\n{note}	{building}, unit {unit}: {} toman is still unpaid.\n{note}	{building}, unidade {unit}: continuam por pagar {} toman.\n{note}	PARTS; sent to the tenant; a money demand; toman is the currency, not converted
 records	crates/modules/charges/src/run.rs:283	ledger title: rent	اجاره	Rent	Renda	stored title
 records	crates/modules/charges/src/run.rs:284	ledger title: charge	شارژ مشترک	Shared service charge	Encargos comuns	stored title
+shop	themes/default/plans.html:2	plans.html <title>	طرح‌ها ·	Plans ·	Planos ·	PARTS; followed by the site name; طرح read as "plan"
+shop	themes/default/plans.html:4	plans.html <h1>	طرح‌ها	Plans	Planos	
+shop	themes/default/plans.html:5	plans.html: no plans	هنوز طرحی برای فروش نیست.	There are no plans on sale yet.	Ainda não há planos à venda.	
+shop	themes/default/plans.html:7	plans.html: sign in first	برای خرید طرح ابتدا وارد حساب خود شوید.	Sign in to your account before buying a plan.	Inicie sessão na sua conta antes de comprar um plano.	PARTS; followed by the sign-in link
+shop	themes/default/plans.html:7	plans.html: sign-in link	ورود برای خرید	Sign in to buy	Iniciar sessão para comprar	
+shop	themes/default/plans.html:8	plans.html: payment off	پرداخت آنلاین هنوز برای این سایت فعال نیست.	Online payment is not yet available on this site.	O pagamento online ainda não está disponível neste site.	
+shop	themes/default/plans.html:12	plans.html: price period	برای	for	por	PARTS; "{price} for {duration}"; the duration text must come in the same language
+shop	themes/default/plans.html:15	plans.html: buy button	خرید و پرداخت	Buy and pay	Comprar e pagar	
+shop	themes/default/plans.html:18	plans.html: footnote	قیمت‌ها به تومان است. پرداخت از راه درگاه امن زیبال انجام می‌شود. پس از تأیید پرداخت، رسید صادر می‌شود و خرید شما ثبت می‌شود؛ زمان و شیوهٔ تحویل هر طرح در توضیح همان طرح آمده است.	Prices are in toman. Payment is made through the secure Zibal gateway. Once the payment is confirmed, a receipt is issued and your purchase is recorded; when and how each plan is delivered is given in that plan's description.	Os preços são em toman. O pagamento é feito através do portal seguro Zibal. Depois de confirmado o pagamento, é emitido um recibo e a compra fica registada; o prazo e a forma de entrega de cada plano constam da respetiva descrição.	legal and price
+shop	themes/default/plans.html:19	plans.html: terms link	شرایط خرید	Terms of purchase	Condições de compra	legal
+shop	themes/default/plans.html:19	plans.html: refund link	بازگشت وجه و لغو	Refunds and cancellation	Reembolso e cancelamento	legal
+shop	themes/default/receipt.html:2	receipt.html <title>	رسید خرید ·	Purchase receipt ·	Recibo de compra ·	PARTS; followed by the site name
+shop	themes/default/receipt.html:4	receipt.html: h1	رسید خرید	Purchase receipt	Recibo de compra	
+shop	themes/default/receipt.html:9	receipt.html: receipt_no	شمارهٔ رسید	Receipt number	Número do recibo	
+shop	themes/default/receipt.html:11	receipt.html: amount	مبلغ	Amount	Montante	
+shop	themes/default/receipt.html:12	receipt.html: at	تاریخ سفارش	Order date	Data da encomenda	
+shop	themes/default/receipt.html:13	receipt.html: paid_at	تاریخ پرداخت	Payment date	Data do pagamento	
+shop	themes/default/receipt.html:14	receipt.html: ref_number	شمارهٔ پیگیری بانک	Bank tracking number	Número de referência do banco	
+shop	themes/default/receipt.html:15	receipt.html: starts_at	آغاز اعتبار	Valid from	Válido desde	
+shop	themes/default/receipt.html:16	receipt.html: expires_at	پایان اعتبار	Valid until	Válido até	
+shop	themes/default/receipt.html:17	receipt.html: refund	بازپرداخت	Refund	Reembolso	legal and price
+shop	themes/default/receipt.html:21	receipt.html: back link	بازگشت به طرح‌ها	Back to plans	Voltar aos planos	
+shop	themes/default/receipt.html:21	receipt.html: refund link	بازگشت وجه و لغو	Refunds and cancellation	Reembolso e cancelamento	legal
+shop	themes/default/receipt.html:21	receipt.html: terms link	شرایط خرید	Terms of purchase	Condições de compra	legal
