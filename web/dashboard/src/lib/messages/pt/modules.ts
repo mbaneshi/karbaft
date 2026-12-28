@@ -39,7 +39,6 @@ export const MODULES = {
 		'A lista de licenças ainda não está carregada neste site e não pode ser introduzida a partir do painel; a ativação abre assim que o operador técnico a carregar.',
 	noOffer: 'Não foi possível ler as condições. Tente novamente dentro de instantes.',
 	about: {
-		leads: 'Mensagens e pedidos que os visitantes enviam pelos formulários do seu site.',
 		faq: 'Uma lista separada de perguntas frequentes.',
 		journeys: 'Percursos passo a passo que guiam o visitante do ponto de partida até ao objetivo.',
 		studio: 'Cria um cartaz, diapositivos, um vídeo curto ou áudio a partir de um documento simples.',
