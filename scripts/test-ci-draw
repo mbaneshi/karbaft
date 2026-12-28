@@ -1,0 +1,97 @@
+#!/usr/bin/env bash
+# scripts/ci-draw against a throwaway repository: when a share may be drawn, that
+# the draw stays the same, who may run it again, and what does not count.
+set -euo pipefail
+here=$(CDPATH='' cd -- "$(dirname "$0")" >/dev/null && pwd)
+t=$(mktemp -d)
+trap 'rm -rf "$t"' EXIT
+unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE
+export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_SYSTEM=/dev/null
+export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@example.invalid GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@example.invalid
+git init -q --bare "$t/origin.git" && git init -q "$t/w" && cd "$t/w" && git remote add origin "$t/origin.git"
+echo a >a && git add a && git commit -qm a
+tree=$(git rev-parse 'HEAD^{tree}')
+mkdir "$t/s" && cp "$here/ci-draw" "$t/s/"
+# The parts of the real list; `list` replaces them.
+real=$(sed -n '/^SHARES/,/^]/p' "$here/ci-draw" | grep -o '"[^"]*"' | tr -d '"' | tr ' ' '\n')
+list() { printf 'echo "%s: a command"\n' "$@" >"$t/s/mac-check"; }
+# shellcheck disable=SC2086 # one word a part
+list $real
+failed=0 clock=1800000000 n=0
+# ran <session> <passed> <part>...: published at the next tick, begun $EARLY s before.
+ran() {
+	local who=$1 passed=$2 p index=$t/index
+	shift 2
+	clock=$((clock + 100)) n=$((n + 1))
+	rm -f "$index"
+	add() { GIT_INDEX_FILE=$index git update-index --add --cacheinfo "100644,$(git hash-object -w --stdin),results/$1"; }
+	date -u -d "@$((clock - ${EARLY:-50}))" +time=%Y-%m-%dT%H:%M:%SZ | add "run.$n.start"
+	for p in "$@"; do printf 'part=%s\ntree=%s\nexit=%s\npassed=%s\nfailed=0\nignored=0\n' "$p" "$tree" "${RC:-0}" "$passed" | add "$p.$n.result"; done
+	git push -q origin "$(GIT_COMMITTER_DATE="@$clock +0000" git commit-tree "$(GIT_INDEX_FILE=$index git write-tree)" -m r):refs/heads/check-results/$tree/$who/$n"
+}
+fresh() { git -C "$t/origin.git" for-each-ref --format='delete %(refname)' | git -C "$t/origin.git" update-ref --stdin; }
+# want <exit> <words> <case> [check]
+want() {
+	local out rc=0
+	out=$(python3 -I "$t/s/ci-draw" ${4:+"$4"} 2>&1) || rc=$?
+	if [ "$rc" = "$1" ] && grep -qF -- "$2" <<<"$out"; then echo "ok   $3"; else
+		echo "FAIL $3 (exit $rc): $out"
+		failed=1
+	fi
+}
+share() { python3 -I "$t/s/ci-draw" | sed -n 's/^drawn .*: //p' | tr ',' ' '; }
+six() {
+	fresh
+	ran ci-throughput 7 browser-dashboard clippy-mcp cad boundary
+	ran shop 7 tests-e-o web all-features tests-unit
+	ran mbaneshi-karbaft 7 without-leads tests-a-d module-list
+	ran steward-worker-3 7 binary clippy tests-doc clippy-cad browser-site mcp clippy-without-leads
+	[ "${1:-}" = open ] || ran export 7 tests-p-z release cad-module fmt
+}
+
+six open; want 1 "not every part has a green published result yet: tests-p-z release cad-module fmt" "no draw before the last result"
+RC=1 ran export 7 tests-p-z release cad-module fmt; want 1 "not every part" "a red result does not open the draw"
+six; want 0 "drawn for tree $tree" "drawn when all are there"
+one=$(share)
+[ "$one" = "$(share)" ] && [ -n "$one" ] && echo "ok   a second draw is the same share" || { echo "FAIL the draw changed"; failed=1; }
+want 1 "no second result" "nobody ran it again" check
+out=$(python3 -I "$t/s/ci-draw")
+may=$(sed -n 's/^  one of: //p' <<<"$out") not=$(sed -n 's/^  not by: //p' <<<"$out")
+[ -n "$not" ] && ! grep -qwF -- "$not" <<<"$may" && echo "ok   who ran it may not run it again" || { echo "FAIL who may: $out"; failed=1; }
+# shellcheck disable=SC2086
+ran "$not" 7 $one; want 1 "no second result" "the same machine again does not count" check
+other=${may%% *}
+# shellcheck disable=SC2086
+EARLY=100000 ran "$other" 7 $one; want 1 "no second result" "begun before the draw does not count" check
+# shellcheck disable=SC2086
+ran "$other" 7 ${one% *}; want 1 "no second result" "one part of the share missing" check
+# shellcheck disable=SC2086
+ran "$other" 7 $one; want 0 "CHECKED AGAIN" "another machine, the same counts" check
+[ "$one" = "$(share)" ] && echo "ok   the second run does not move the draw" || { echo "FAIL the draw moved"; failed=1; }
+# shellcheck disable=SC2086
+ran "$other" 6 $one; want 1 "the version stops" "other counts" check
+
+fresh
+# shellcheck disable=SC2086
+ran shop 7 $real
+want 0 "nor by anybody of that group" "one group ran it all"
+one=$(share)
+# shellcheck disable=SC2086
+ran ci-throughput 7 $one; want 1 "no second result" "the same group does not count" check
+# shellcheck disable=SC2086
+ran export 7 $one; want 0 "CHECKED AGAIN" "the other group does" check
+
+# Every share comes up: the lot is not stuck on one.
+seen=$(for i in $(seq 40); do
+	fresh
+	# shellcheck disable=SC2086
+	ran shop "$i" $real
+	share
+done | sort -u | wc -l)
+[ "$seen" -ge 5 ] && echo "ok   $seen different shares in 40 draws" || { echo "FAIL only $seen different shares"; failed=1; }
+
+# shellcheck disable=SC2086
+list $real new-part; want 1 "in no share, or in two: new-part" "a part nobody put in a share"
+cd "$here/.." && [ "$(BROWSER=1 bash "$here/mac-check" --list | sed -n 's/^\([a-z0-9-]*\): .*/\1/p' | sort)" = "$(sort <<<"$real")" ] &&
+	echo "ok   the shares are the real list of parts" || { echo "FAIL the shares and mac-check --list differ"; failed=1; }
+exit "$failed"

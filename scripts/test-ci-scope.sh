@@ -29,6 +29,7 @@ is "the dashboard browser docker script" full pull_request fix/x web/dashboard/s
 is "the site browser docker script" full pull_request fix/x web/dashboard/scripts/e2e-site-docker.sh
 is "a push to dev" full push "" crates/a.rs
 is "a run started by hand" full workflow_dispatch "" crates/a.rs
+HEAVY=true is "a single pull request with CI_HEAVY on" full pull_request fix/x crates/a.rs
 is "an unknown event" full merge_group fix/x crates/a.rs
 is "no event" full "" fix/x crates/a.rs
 is "no branch name" full pull_request "" crates/a.rs

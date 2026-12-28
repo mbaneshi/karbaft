@@ -20,7 +20,7 @@ if [ "${MAC_GATE:-}" = true ] && [ "${EVENT:-}" = pull_request ]; then
 		[ -n "$f" ] || continue
 		n=$((n + 1))
 		case "$f" in
-		.github/* | scripts/ci* | scripts/test-ci* | scripts/mac-* | scripts/check-* | scripts/test-mac-* | scripts/test-check-*) ci=true ;;
+		.github/* | scripts/ci* | scripts/test-ci* | scripts/mac-* | scripts/check-* | scripts/boundary-rises | scripts/test-mac-* | scripts/test-check-*) ci=true ;;
 		esac
 		case "$f" in
 		docs/architecture/SYSTEM_MAP.md) code=true ;;

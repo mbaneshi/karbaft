@@ -5,7 +5,8 @@
 #
 # prints success and exits 0 only when BOTH hold:
 # - a complete verdict for the commit's tree, by the release rule (Linux, the
-#   Node of ci.yml), judged by the scripts beside this file;
+#   Node of ci.yml), judged by the scripts beside this file; or, in its place, a
+#   green full run on GitHub of this commit or its pull request (ci-full-run);
 # - GitHub's `deploy` job, and `boundary` where ci.yml has one, green for this
 #   commit (the push run of dev, or, when that skipped a job as passed before,
 #   the pull request's run of the same tree).
@@ -29,7 +30,13 @@ tmp=$(mktemp -d)
 trap 'git worktree remove --force "$tmp/tree" >/dev/null 2>&1 || true; rm -rf "$tmp"' EXIT
 git worktree add -q --detach "$tmp/tree" "$commit" || no "cannot check the commit out"
 accept=$(tr ' ' '\n' <<<"${WAIT_ACCEPT:-}")
-(cd "$tmp/tree" && CHECK_RELEASE=1 CHECK_ACCEPT=$accept bash "$here/ci-verdict") >&2 || no "no complete verdict for tree $tree"
+if ! (cd "$tmp/tree" && CHECK_RELEASE=1 CHECK_ACCEPT=$accept bash "$here/ci-verdict") >&2; then
+	# In its place: GitHub's own full run, where ci.yml tells one from a light run.
+	by="ci.yml does not tell a full run from a light one"
+	grep -q 'vars.CI_HEAVY' "$tmp/tree/.github/workflows/ci.yml" 2>/dev/null &&
+		by=$(bash "$here/ci-full-run" "$commit" ${head:+"$head"}) || no "no complete verdict for tree $tree; $by"
+	echo "no verdict, but: $by" >&2
+fi
 
 need=deploy
 ! grep -q '^  boundary:$' "$tmp/tree/.github/workflows/ci.yml" 2>/dev/null || need='deploy boundary'

@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# ci.yml: a heavy job runs only in a run started by hand, the light ones always,
+# ci.yml: a heavy job runs only in a run started by hand or while the repository
+# variable CI_HEAVY is `true`, by no other condition; the light ones run always,
 # and a light green says that it is light. The rule of `check` is run as written.
 #
 #   scripts/test-ci-light.sh [ci.yml]
@@ -9,8 +10,9 @@ ruby -ryaml -rjson -ropen3 - "${1:-$here/../.github/workflows/ci.yml}" <<'RUBY'
 y = YAML.load_file(ARGV[0])
 bad = 0
 is = ->(what, ok) { puts "#{ok ? 'ok  ' : 'FAIL'} #{what}"; bad += 1 unless ok }
-light = %w[boundary changes deploy check]
-hand = "github.event_name == 'workflow_dispatch' && "
+light = %w[boundary changes deploy check record]
+heavy_on = "github.event_name == 'workflow_dispatch' || vars.CI_HEAVY == 'true'"
+hand = "(#{heavy_on}) && "
 on = y['on'] || y[true]
 is.call('the whole set can be started by hand', on.key?('workflow_dispatch'))
 heavy = y['jobs'].keys - light
@@ -18,14 +20,14 @@ is.call('there are heavy jobs, and light ones', heavy.sort == %w[dashboard-e2e r
 heavy.each do |j|
   c = y['jobs'][j]['if'].to_s
   # No `||`: nothing after the condition may lift it.
-  is.call("#{j} runs only by hand", c.start_with?(hand) && !c.include?('||'))
+  is.call("#{j} runs only by hand or by the switch", c.start_with?(hand) && !c.delete_prefix(hand).match?(/\|\||workflow_dispatch|CI_HEAVY/))
 end
-light.each { |j| is.call("#{j} does not wait for a hand", !y['jobs'][j]['if'].to_s.include?('workflow_dispatch')) }
+light.each { |j| is.call("#{j} does not wait for a hand", !y['jobs'][j]['if'].to_s.match?(/workflow_dispatch|CI_HEAVY/)) }
 light.each { |j| is.call("#{j} is on GitHub's machine", y['jobs'][j]['runs-on'] == 'ubuntu-latest') }
-is.call('a light check is called light', y['jobs']['check']['name'] == "${{ github.event_name == 'workflow_dispatch' && 'check' || 'check (light checks only)' }}")
+is.call('a light check is called light', y['jobs']['check']['name'] == "${{ (#{heavy_on}) && needs.changes.outputs.full == 'true' && 'check' || 'check (light checks only)' }}")
 
 rule = y['jobs']['check']['steps'].find { |s| s['name'] == 'all parts passed' }
-is.call('the rule knows whether a hand started it', rule['env']['HEAVY'] == "${{ github.event_name == 'workflow_dispatch' }}")
+is.call('the rule knows whether the heavy jobs were on', rule['env']['HEAVY'] == "${{ #{heavy_on} }}")
 # try <what> <green?> <heavy> <results that differ from success>
 try = lambda do |what, green, heavy, other|
   needs = y['jobs']['check']['needs'].to_h { |j| [j, { 'result' => other[j] || 'success' }] }

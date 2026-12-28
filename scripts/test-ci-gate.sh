@@ -16,6 +16,7 @@ is "switched on, a pull request: the Mac run is the check" true pull_request tru
 is "not switched on: as before" false pull_request '' crates/core/src/lib.rs
 is "any other word: as before" false pull_request yes crates/core/src/lib.rs
 is "a push to dev: never" false push true crates/core/src/lib.rs
+is "a change to how risen numbers are explained: as before" false pull_request true scripts/boundary-rises
 is "a change to a workflow: as before" false pull_request true .github/workflows/ci.yml
 is "a change to a CI script, among others: as before" false pull_request true $'README.md\nscripts/ci-test'
 is "no list of files: as before" false pull_request true ''

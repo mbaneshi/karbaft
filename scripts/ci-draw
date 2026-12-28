@@ -1,0 +1,119 @@
+#!/usr/bin/env python3
+"""One share of a tested tree is run again by another machine, drawn by lot.
+
+    ci-draw          HEAD's tree: which share was drawn, and who may run it
+    ci-draw check    exit 0 only when that share was run again and agrees
+
+The verdict rests on files that our own sessions wrote; this is the second look.
+- Drawn only when every part has a green published result, so nobody knows it
+  before. The lot is the hash of those published commits: nobody chooses, a second
+  draw gives the same share, and anybody can repeat it.
+- The second run is by a session that ran no part of the share; when one group ran
+  the whole tree, by the other group. From a fresh checkout, begun after the draw.
+- It is published beside the first. Passed, failed and ignored must be the same.
+It finds mistakes and a careless result. That the checkout was fresh, and that a
+session is who its name says, it cannot prove.
+"""
+
+import hashlib
+import os
+import re
+import subprocess
+import sys
+
+SHARES = [
+    "browser-dashboard clippy-mcp cad boundary",
+    "tests-e-o web all-features tests-unit",
+    "binary clippy tests-doc clippy-cad",
+    "without-leads tests-a-d module-list",
+    "browser-site mcp clippy-without-leads",
+    "tests-p-z release cad-module fmt",
+]
+GROUPS = {
+    "ci-throughput": "A", "shop": "A", "mbaneshi-karbaft": "A",
+    "steward-worker-3": "B", "steward-worker-2": "B", "export": "B",
+}
+HERE = os.path.dirname(os.path.abspath(__file__))
+
+
+def out(*cmd, **kw):
+    return subprocess.run(cmd, check=True, stdout=subprocess.PIPE, text=True, **kw).stdout
+
+
+def stop(why):
+    print(f"NOT DRAWN: {why}" if len(sys.argv) < 2 else f"NOT CHECKED AGAIN: {why}")
+    sys.exit(1)
+
+
+def fields(text):
+    return dict(line.split("=", 1) for line in text.splitlines() if "=" in line)
+
+
+def runs(tree):
+    """The published runs of this tree, oldest first."""
+    subprocess.run(["git", "fetch", "-q", "--prune", "origin",
+                    f"+refs/heads/check-results/{tree}/*:refs/remotes/draw/*"], check=True)
+    found = []
+    for line in out("git", "for-each-ref", "--format=%(refname) %(objectname) %(committerdate:unix)",
+                    "refs/remotes/draw/").splitlines():
+        ref, commit, date = line.split()
+        run = {"session": ref.split("/")[3], "commit": commit, "date": int(date), "ref": ref, "parts": {}, "began": 0}
+        for name in out("git", "ls-tree", "-r", "--name-only", commit).splitlines():
+            if name.endswith(".result"):
+                r = fields(out("git", "cat-file", "blob", f"{commit}:{name}"))
+                if r.get("tree") == tree and r.get("exit") == "0" and r.get("failed") == "0":
+                    run["parts"][r.get("part")] = tuple(r.get(k) for k in ("passed", "failed", "ignored"))
+            elif name.endswith(".start"):
+                t = fields(out("git", "cat-file", "blob", f"{commit}:{name}")).get("time", "")
+                if re.fullmatch(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ", t):
+                    run["began"] = int(out("date", "-u", "-d", t, "+%s"))
+        if run["parts"]:
+            found.append(run)
+    return sorted(found, key=lambda r: (r["date"], r["ref"]))
+
+
+def main():
+    if sys.argv[1:] not in ([], ["check"]):
+        print(__doc__)
+        sys.exit(2)
+    tree = out("git", "rev-parse", "HEAD^{tree}").strip()
+    listed = out("bash", os.path.join(HERE, "mac-check"), "--list", env={**os.environ, "BROWSER": "1"})
+    plan = re.findall(r"^([a-z0-9-]+): ", listed, re.M)
+    known = [p for s in SHARES for p in s.split()]
+    odd = [p for p in plan if known.count(p) != 1]
+    if odd or not plan:
+        stop(f"in no share, or in two: {' '.join(odd) or 'the list of parts is empty'}")
+
+    first, second, missing = [], [], set(plan)
+    for run in runs(tree):
+        (first if missing else second).append(run)
+        missing -= set(run["parts"])
+    if missing:
+        stop(f"not every part has a green published result yet: {' '.join(p for p in plan if p in missing)}")
+    shares = [s for s in ([p for p in s.split() if p in plan] for s in SHARES) if s]
+    lot = hashlib.sha256("\n".join(sorted(r["commit"] for r in first)).encode()).hexdigest()
+    share = shares[int(lot, 16) % len(shares)]
+    group = lambda s: GROUPS.get(s, s)
+    ran = {r["session"] for r in first if set(share) & set(r["parts"])}
+    groups = {group(r["session"]) for r in first}
+    may = lambda s: s not in ran and (len(groups) > 1 or group(s) not in groups)
+    drawn = first[-1]["date"]
+    print(f"drawn for tree {tree}: {','.join(share)}")
+    print(f"  not by: {' '.join(sorted(ran))}" + ("" if len(groups) > 1 else ", nor by anybody of that group"))
+    print(f"  one of: {' '.join(s for s in GROUPS if may(s))}")
+    if not sys.argv[1:]:
+        print(f"  fresh checkout, then: scripts/mac-check --only {','.join(share)}")
+        return
+
+    for part in share:
+        want = next(r["parts"][part] for r in first if part in r["parts"])
+        again = [r for r in second if part in r["parts"] and may(r["session"]) and r["began"] >= drawn]
+        if not again:
+            stop(f"{part}: no second result by a machine that may, begun after the draw")
+        for r in again:
+            if r["parts"][part] != want:
+                stop(f"{part}: passed, failed, ignored were {want}, {r['session']} has {r['parts'][part]}: the version stops")
+    print("CHECKED AGAIN: the drawn share agrees")
+
+
+main()

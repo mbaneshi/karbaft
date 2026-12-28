@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
 # How much does CI run? (job `changes`; `summary` in job `check`)
 #
-#   ci-scope.sh          reads the changed files, one per line, and EVENT and
-#                        HEAD_REF; prints set=full|light and why=
+#   ci-scope.sh          reads the changed files, one per line, and EVENT,
+#                        HEAD_REF and HEAVY (CI_HEAVY is on); prints set=full|light and why=
 #   ci-scope.sh summary  reads HEAVY, CODE, FULL, SCOPE, WHY, SETS, PROOF; prints
 #                        what was left out, for the run's summary page
 #
-# The heavy jobs run only in a run started by hand (HEAVY=true), and that is always
-# the full set. Every other run is light, whatever this prints for its files.
+# The heavy jobs run only in a run started by hand or while the repository variable
+# CI_HEAVY is `true` (HEAVY=true), and that is the full set. Every other run is light, whatever this prints for its files.
 #
 # A single pull request gets the light set: lint, test, web and deploy. The full
 # set runs on a push to dev, on a release carrier (batch/*, release/*), on a
@@ -52,6 +52,7 @@ full() {
 	printf 'set=full\nwhy=%s\n' "$1"
 	exit 0
 }
+[ "${HEAVY:-}" != true ] || full "the repository variable CI_HEAVY is on"
 case "${EVENT:-}" in
 pull_request) ;;
 push) full "a push to dev" ;;
