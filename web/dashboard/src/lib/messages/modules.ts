@@ -51,7 +51,6 @@ const OWN_MODULES = bilingual({
 	/** One plain line per module id; a module without one shows only its name. */
 	about: {
 		fleet: 'اتاق کنترل: سایت‌های مشتری و درخواست‌های سایت.',
-		journeys: 'مسیرهای گام‌به‌گام که بازدیدکننده را از نقطهٔ شروعش تا هدفش راهنمایی می‌کنند.',
 	} as Record<string, string>
 } as const, EN_MODULES, PT_MODULES);
 

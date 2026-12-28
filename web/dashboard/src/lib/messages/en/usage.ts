@@ -58,7 +58,6 @@ export const USAGE = {
 	features: {
 		cad: 'Drawings',
 		fleet: 'Fleet',
-		journeys: 'Journeys',
 		mcp: 'Door for outside agents (MCP)',
 	},
 	otherFeature: 'Another feature',

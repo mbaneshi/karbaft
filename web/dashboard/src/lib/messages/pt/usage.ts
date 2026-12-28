@@ -58,7 +58,6 @@ export const USAGE = {
 	features: {
 		cad: 'Desenhos',
 		fleet: 'Frota',
-		journeys: 'Percursos',
 		mcp: 'Porta para agentes externos (MCP)',
 	},
 	otherFeature: 'Outra funcionalidade',

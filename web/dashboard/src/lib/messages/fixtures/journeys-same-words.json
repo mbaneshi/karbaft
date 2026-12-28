@@ -1,0 +1,25 @@
+{
+	"guides": {
+		"fa": {},
+		"en": {},
+		"pt": {}
+	},
+	"about": {
+		"fa": "مسیرهای گام‌به‌گام که بازدیدکننده را از نقطهٔ شروعش تا هدفش راهنمایی می‌کنند.",
+		"en": "Step-by-step paths that guide a visitor from where they start to what they want.",
+		"pt": "Percursos passo a passo que guiam o visitante do ponto de partida até ao objetivo."
+	},
+	"feature": {
+		"fa": "سفرها",
+		"en": "Journeys",
+		"pt": "Percursos"
+	},
+	"names": {
+		"en": {
+			"سفرها": "Journeys"
+		},
+		"pt": {
+			"سفرها": "Percursos"
+		}
+	}
+}
