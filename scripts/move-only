@@ -1210,7 +1210,61 @@ def library(rev, folder, lib, cache):
     return (package, locked, tuple(features), repr(sorted(said.items())))
 
 
-def check_pairs(base, head, pairs, reasons):
+RANK = {"": 0, "pub(self)": 0, "pub(super)": 1, "pub(crate)": 3, "pub": 4}
+
+
+def rank(vis):
+    return RANK.get(vis, 2)
+
+
+def widened(base, head, pairs, moved, reasons, notes):
+    """Every visibility that grew is printed; NOT where no moved code accounts for it."""
+    carried = [b for a, b in pairs if moved[id(a)]]
+    aimed = {id(t[1]) for i in carried for _, _, found, _ in i.refs + i.head_refs for _, t in found if t[0] == "item"}
+    written = {t.s for i in carried for t in i.toks if t.k == "id"}
+    holding = {(i.module.crate, i.module.path[:k]) for i in carried for k in range(len(i.module.path) + 1)}
+    for i in (t[1] for c in carried for _, _, found, _ in c.refs for _, t in found if t[0] == "item"):
+        holding |= {(i.module.crate, i.module.path[:k]) for k in range(len(i.module.path) + 1)}
+
+    def show(what, was, now, accounted):
+        notes.append(f"wider visibility: {what}: {was or 'private'} -> {now}")
+        if not accounted:
+            reasons.append(f"wider visibility that no moved code accounts for: {what}: {was or 'private'} -> {now}")
+
+    for a, b in pairs:
+        used = moved[id(a)] or id(b) in aimed or (b.impl_header is not None and b.name in written)
+        before, after = dict(a.vis_at), dict(b.vis_at)
+        own = next((p for p, v in b.vis_at if v == b.vis), None) if b.vis else None
+        if rank(b.vis) > rank(a.vis):
+            show(b.label(), a.vis, b.vis, used)
+        for p, v in sorted(after.items()):
+            if p != own and rank(v) > rank(before.get(p, "")):
+                name = b.shape[p] if 0 <= p < len(b.shape) else "?"
+                show(f"`{name}` in {b.label()}", before.get(p, ""), v, moved[id(a)] or name in written)
+
+    def mods(rev):
+        return {(m.crate, child.path): vis for m in rev.modules.values()
+                for kids in m.children.values() for _, vis, child in kids}
+
+    old = mods(base)
+    for key, vis in sorted(mods(head).items()):
+        if key in old and rank(vis) > rank(old[key]):
+            show(f"mod {'::'.join(key[1])} of {key[0][2]}", old[key], vis, key in holding)
+
+    def uses(rev):
+        return {(m.crate, m.path, alias): (vis, segs, m) for m in rev.modules.values()
+                for alias, segs, vis, _ in m.uses}
+
+    old = uses(base)
+    for key, (vis, segs, module) in sorted(uses(head).items()):
+        was = old[key][0] if key in old else ""
+        if rank(vis) > rank(was):
+            moves = any(t[0] == "item" and t[1].match is not None and moved.get(id(t[1]))
+                        for _, t in head.path_from(module, segs))
+            show(f"use {'::'.join(segs)} in {module.file}", was, vis, moves or key[2] in written)
+
+
+def check_pairs(base, head, pairs, reasons, notes=None):
     moved = {}
     for a, b in pairs:
         moved[id(a)] = moved[id(b)] = (a.module.crate, a.module.path) != (b.module.crate, b.module.path)
@@ -1343,6 +1397,7 @@ def check_pairs(base, head, pairs, reasons):
             say(f"production code moved below a `#[cfg(test)]` line, where the ratchet stops counting: {b.label()}")
         if not in_test(a) and counted_place(a) and not counted_place(b):
             say(f"production code moved to a place the guards do not count: {a.label()} -> {b.where()}")
+    widened(base, head, pairs, moved, reasons, [] if notes is None else notes)
     return sum(1 for a, _ in pairs if moved[id(a)])
 
 
@@ -1843,7 +1898,7 @@ def judge(base_name, head_name, reasons, notes):
             reasons.append(f"tests are missing: {was} -> {now}")
         if all(i.shape is not None for r in (rbase, rhead) for i in r.items):
             pairs = part("items", match, rbase, rhead, reasons) or []
-            count = part("meaning", check_pairs, rbase, rhead, pairs, reasons)
+            count = part("meaning", check_pairs, rbase, rhead, pairs, reasons, notes)
             if count == 0:
                 reasons.append("nothing moved: no unchanged item stands in another module than before")
             elif count:

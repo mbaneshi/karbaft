@@ -331,6 +331,12 @@ MOVED.update({
              add("crates/server/Cargo.toml", 'base64 = "0.22"\n'),
              edit(W, "    out\n}", '    let _ = base64::encode("");\n    out\n}')),
         "the library `base64` is not the same"),
+    "x4 a private function no moved code uses is made public": (
+        add(W, "\nfn quiet() {}\n"), "no moved code accounts for",
+        edit(W, "fn quiet()", "pub fn quiet()")),
+    "x4 a private field no moved code uses is made public": (
+        add(W, "\npub struct Held {\n    secret: usize,\n}\n"), "no moved code accounts for",
+        edit(W, "    secret: usize,", "    pub secret: usize,")),
 })
 
 PAGE = """| Row | Where it goes | Lines | Doors | Calls |
