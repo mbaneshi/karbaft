@@ -28,3 +28,13 @@
 - The steward read the changes to tests and limits: `LINES_IN_A_CIRCLE` goes **down**, 17,942 to 17,915; in `layout.rs` and `translatable.rs` only the way of calling changed, no expectation. Nothing was run here.
 - Text: `docs/leaves/languages.md` at `4c63f1cf` on `claude/steward-docs-1`.
 - **Worker 2 is free.** Its next piece is session 5's to name.
+
+## Fifth report, 2026-12-28, 14:16 UTC
+
+- **"One answer when a limit is full" is ready for its second run by `15`:** `df25a94a04242d776222112cbd115aa700e4586e` on `f608debed`, reachable from `claude/steward-docs-1`; text `docs/leaves/one-answer-when-full.md` at `aa6e99c2`.
+- By the worker's report: 429, a code and the real wait everywhere on 5's list; the whole workspace green in 482 groups, `mac-check` and the browser suites not run; no kernel file and no `Raises:` line.
+- **For 5, two numbers went up that no guard holds:** the page builder's calls 244 to 247, "Stays: server" 8,158 to 8,182 lines.
+- **One visible change:** a webhook over its limit gets a problem with the code `rate_limited` in place of the words "slow down".
+- **For `F`:** should `AuthError::Busy` and a member's upload already running say `server.busy` in place of `rate_limited`? A test expects today's code for the upload, so nothing was changed.
+- Worker 2 starts nothing new until 5 names it.
+- The steward read the list of files and the test changes: tests were only added to, no expectation taken away. It joins cleanly with the "Control room" step (`169d53c4`, not handed over yet, its full run is going). Nothing was run here.
