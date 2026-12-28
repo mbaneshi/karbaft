@@ -1129,6 +1129,12 @@ the old program may run on it:
    `unread <sentence>` for each thing the old program does not show. The check
    writes it when it passes; nothing else does.
 
+Before either way back stops anything, the old program is asked to read the
+site's config (`status`, run as the site's user). A line it does not know, such
+as `currency`, `dashboard_languages`, `[stripe]` or `[ifthenpay]` for v0.18.35,
+is named and nothing changes. `restore` needs no such check: it never changes
+the program.
+
 Otherwise it changes nothing and says why. `--with-backup` is the way over the
 pre-upgrade backup: it first says the time of that backup and how many
 bookings, orders, enquiries, pages and posts are newer. `deploy`, which goes

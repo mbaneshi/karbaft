@@ -51,6 +51,14 @@ serve)
 --version) echo "karb ${version#v}" ;;
 health) [[ -f $STUB/ready/$(site_of "$3") ]] ;;
 audit) [[ $mode != badaudit ]] && echo "ok: 1 events" ;;
+status)
+	# v0.2.0 does not know the `currency` key, as v0.18.35 does not.
+	n=$(grep -n -m1 '^currency' "$3" | cut -d: -f1 || true)
+	if [[ -n $n && $version == v0.2.0 ]]; then
+		echo "Error: parsing config $3: line $n: unknown field \`currency\`, expected one of \`data_dir\`" >&2
+		exit 1
+	fi
+	echo "overall    healthy" ;;
 keycheck) [[ $(cat "$CREDENTIALS_DIRECTORY/keys_kavenegar.key") == KEY ]] ;;
 pack)
 	if [[ $2 == directions ]]; then
@@ -433,9 +441,33 @@ check "there again" run upgrade beta "$T/t050.bin" v0.5.0
 check "there again: both orders are there" [ "$(grep -c '^order ' "$KARB_STATE/karb/beta/karb.db")" = 2 ]
 check "there again: and it can go back again" run rollback beta
 check "... still with both" [ "$(grep -c '^order ' "$KARB_STATE/karb/beta/karb.db")" = 2 ]
+# A config line the old program does not know: said before anything is stopped.
+check "upgrade to t050 again" run upgrade beta "$T/t050.bin" v0.5.0
+cp "$KARB_ETC/beta.toml" "$T/beta.toml.keep"
+echo 'currency = "IRR"' >>"$KARB_ETC/beta.toml"
+line=$(grep -c '' "$KARB_ETC/beta.toml")
+for how in '' --with-backup; do
+	: >"$T/log"
+	before=$(db beta)
+	check "config ${how:-rollback}: refused" not run rollback beta $how
+	check "config ${how:-rollback}: names the line" grep -q "nothing was changed: karb-v0.2.0 cannot read .*beta.toml: line $line: unknown field .currency." "$T/out"
+	check "config ${how:-rollback}: not stopped" not grep -qE '(stop|disable).* karb@beta' "$T/log"
+	check "config ${how:-rollback}: program and database as they were" [ "$(link beta)" = "$KARB_LIB/versions/karb-v0.5.0" -a "$(db beta)" = "$before" ]
+done
+cp "$T/beta.toml.keep" "$KARB_ETC/beta.toml"
+check "config: with the line out it goes back" run rollback beta
+# The same when a deploy would go back by itself: closed, for a person.
+echo 'currency = "IRR"' >>"$KARB_ETC/beta.toml"
+prove "$KARB_LIB/versions/karb-v0.2.0" "$T/t040.bin"
+check "config: a failed deploy does not go back" not run deploy beta "$T/t040.bin" v0.4.0 v0.4.0
+check "config: closed, and says why" grep -q 'beta is CLOSED: .*cannot read .*currency' "$T/out"
+check "config: still the new program" [ "$(link beta)" = "$KARB_LIB/versions/karb-v0.4.0" ]
+cp "$T/beta.toml.keep" "$KARB_ETC/beta.toml"
+check "config: resume" run resume beta
+check "config: and back by hand" run rollback beta --with-backup
 # A proof for another pair is none.
 check "upgrade to t050 once more" run upgrade beta "$T/t050.bin" v0.5.0
-p=$(ls "$KARB_LIB"/proofs/*)
+p=$KARB_LIB/proofs/$(sha256sum "$KARB_LIB/versions/karb-v0.2.0" | cut -c1-64)-$(sha256sum "$KARB_LIB/versions/karb-v0.5.0" | cut -c1-64)
 sed -i 's/^new .*/new 0000/' "$p"
 check "a proof naming other programs is refused" not run rollback beta
 check "... and nothing changed" [ "$(link beta)" = "$KARB_LIB/versions/karb-v0.5.0" ]

@@ -862,6 +862,7 @@ cmd_backup_files() {
 # and swapped for its path inside the service: the site's user reads it
 # without the file ever being readable by that user on disk.
 RUN_VARS=''
+# RUN_BIN, when set, is another program run the same way (old_reads_config).
 run_as_site() {
 	local site=$1 keys=()
 	shift
@@ -878,7 +879,7 @@ run_as_site() {
 		/bin/sh -c 'cfg=$1; vars=$2; bin=$3; shift 3; n=$#
 while [ "$n" -gt 0 ]; do a=$1; shift; [ "$a" = "$cfg" ] && a=$CREDENTIALS_DIRECTORY/config
 [ -n "$vars" ] && [ "$a" = "$vars" ] && a=$CREDENTIALS_DIRECTORY/vars; set -- "$@" "$a"; n=$((n - 1)); done
-exec "$bin" "$@"' sh "$KARB_ETC/$site.toml" "$RUN_VARS" "$(site_link "$site")" "$@"
+exec "$bin" "$@"' sh "$KARB_ETC/$site.toml" "$RUN_VARS" "${RUN_BIN:-$(site_link "$site")}" "$@"
 }
 
 is_sqlite() { [[ $(head -c 15 "$1" 2>/dev/null) == "SQLite format 3" ]]; }
@@ -2133,6 +2134,18 @@ may_go_back() { # may_go_back <site> <prev> <next> <pre>
 	fi
 }
 
+# Whether the program $2 can read this site's config, asked of that program:
+# `status` reads the config before anything else, changes nothing, and ends
+# with an `overall` line when it got that far. Sets WHY when it did not.
+old_reads_config() { # old_reads_config <site> <program>
+	local out said
+	out=$(RUN_BIN=$2 run_as_site "$1" status --config "$KARB_ETC/$1.toml" 2>&1) || true
+	grep -q '^overall ' <<<"$out" && return 0
+	said=$(grep -m1 . <<<"$out" || echo 'it said nothing')
+	WHY="$(basename "$2") cannot read $KARB_ETC/$1.toml: ${said#Error: parsing config *: }"
+	return 1
+}
+
 # What the site loses when the copy $2 takes the database's place. Counts.
 newer_than() { # newer_than <data dir> <copy>
 	local tmp rc=0
@@ -2181,6 +2194,11 @@ cmd_rollback() {
 	# cut before it saw the site ready. It goes on.
 	[[ $cur == "$next" || $cur == "$prev" ]] ||
 		die "$site runs $(base "$cur"), not $(basename "$next") from its last upgrade: nothing to roll back"
+	# Before anything is stopped, on either way back.
+	if ! old_reads_config "$site" "$prev"; then
+		[[ $how != --auto ]] || close_for_a_person "$site" "it cannot go back by itself: $WHY"
+		die "nothing was changed: $WHY. Take that out of the file, then run karb-ctl rollback again"
+	fi
 
 	if [[ $how != --with-backup ]]; then
 		if ! may_go_back "$site" "$prev" "$next" "$pre"; then

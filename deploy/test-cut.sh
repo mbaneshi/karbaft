@@ -33,7 +33,10 @@ printf '#!/bin/sh\nprintf 200\n' >"$top/bin/curl"
 chmod +x "$top/bin/"*
 
 export KARB_ETC=$top/w/etc KARB_LIB=$top/w/lib KARB_STATE=$top/w/state/private
-export SYSTEMD_DIR=$top/w/systemd SYSTEMCTL=$top/bin/systemctl CURL=$top/bin/curl SYSTEMD_RUN=true
+# The old program, asked whether it reads the config, says yes.
+printf '#!/bin/sh\necho "overall healthy"\n' >"$top/bin/systemd-run"
+chmod +x "$top/bin/systemd-run"
+export SYSTEMD_DIR=$top/w/systemd SYSTEMCTL=$top/bin/systemctl CURL=$top/bin/curl SYSTEMD_RUN=$top/bin/systemd-run
 export REQUIRE_ROOT=0 READY_TIMEOUT=2 READY_INTERVAL=0 KARB_PYTHON=true FILES_RESERVE_KB=0
 data=$KARB_STATE/karb/alpha
 backups=$KARB_STATE/karb-backups/alpha
