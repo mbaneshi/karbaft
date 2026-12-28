@@ -1,6 +1,6 @@
 # Now
 
-**Updated: 2026-12-28 05:31 Tehran** by session 5, the supervisor. State of the hour: `.claude/skills/takeover/supervisor brief`.
+**Updated: 2026-12-28 05:39 Tehran** by session 5, the supervisor. State of the hour: `.claude/skills/takeover/supervisor brief`.
 The role and its limits: `docs/operations/SUPERVISOR_MANDATE.md`. The script and the mandate are in `dev` since #1390;
 FD-64 to FD-69 are in `dev` since carrier 1 (#1391).
 
@@ -129,7 +129,7 @@ and the reviewed files (`FOUNDER_DECISIONS.md`, the mandate, `.claude/CLAUDE.md`
 | Merge work whose issue says "Not authorised for implementation" | after the founder's exact words, logged |
 | Upgrade karbaft.ir | session 1, backup first, report after (FD-50) |
 | Customer sites | stay on v0.18.35; each upgrade is asked, one site at a time (FD-64) |
-| Release | session 1 only merges, tags and installs. **First train: `train/v0.18.36`** (5e24f4c14), made by 5, tested by the pool of 13. karbaft.ir may go on the cloud machines' whole green result (founder, 28 Dec 05:05, FD-74): backup first, every pack there and back first, our own runner afterwards. **No draft pull request before a train needs it.** Customer sites stay on v0.18.35 |
+| Release | session 1 only merges, tags and installs. **v0.18.36 is frozen at `5e24f4c14`** (`train/v0.18.36`); nothing more goes in, only the repair of a red test. The founder, 28 December, about 05:37 (FD-75, `docs/fd-75-fast-release` `1f9c246e9`): it goes to karbaft.ir as soon as a cloud machine passed exactly this version, without waiting for our own runner; backup first; going-back tests afterwards; customer sites unchanged. The going-back test is green already, 11 of 11 packs. Later versions follow FD-74. **No draft pull request before a version needs it.** |
 | Close or edit pull requests and issues | the founder; sessions prepare lists and texts |
 | Spending, messages to people outside, prices, publishing, deleting, customer data, permissions | the founder |
 
