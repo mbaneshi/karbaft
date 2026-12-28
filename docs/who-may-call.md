@@ -15,7 +15,7 @@ One list of names, used twice: a command declares the set of callers it accepts 
 
 The permission is still checked first, and an agent's autonomy still applies. The set is said per command, never inferred from the permission's name or the autonomy, and the kernel's gate reads it in one place.
 
-**Default**: `Person, Agent, Job`. A visitor is refused unless the command names `Visitor`. Today a visitor also passes any `Auto` command it holds the permission for; that rule goes. The generated intake commands name `Visitor`, and so do the six reviewed ones (`appointment.find_slots`, `.hold`, `.confirm`, `.cancel_by_link`, `crm.demo_link.open`); `VISITOR = true` goes.
+**Default**: `Person, Agent, Job`. A visitor is refused unless the command names `Visitor`. Today a visitor also passes any `Auto` command it holds the permission for; that rule goes. The generated intake commands name `Visitor`, and so do the five reviewed ones (`appointment.find_slots`, `.hold`, `.confirm`, `.cancel_by_link`, `crm.demo_link.open`); `VISITOR = true` goes.
 
 ## A signed-in member, later
 
@@ -30,6 +30,6 @@ Another home (a second site calling this one) is left out until a command needs 
 
 ## Job only
 
-A command that only the site's jobs may run names `Job` alone. mcp's five calls of `job_only(ctx)` in the command bodies (`content.publication.record`, `.claim`, `.finish`, `mcp.key.revoke_for_user`, `mcp.api.sweep`) become that declaration, and a test walks every command declared for jobs alone and expects a person to be refused.
+A command that only the site's jobs may run names `Job` alone. mcp's five calls of `job_only(ctx)` in the command bodies (`content.publication.record`, `.claim`, `.finish`, `mcp.key.revoke_for_user`, `mcp.api.sweep`) become that declaration, and a test walks every command declared for jobs alone and expects a person to be refused. The walk cannot see a declaration that was taken away, so `job_only.rs` also names the five money jobs and expects each to be declared for jobs alone.
 
 The operator on the command line (`Actor::operator`) is a `Job`, so it can run the commands declared for jobs.
