@@ -50,7 +50,7 @@ One file, `shop.spec.ts`, 8 lines: `open()` holds the font until the page has be
 ## 4. The others
 
 - **packs-v2-mobile-shop-1280, cause found.** One photo is scaled in two ways, at most 11 of 255 apart. It depends on whether the test's `decode()` runs before or after the
-  photo is first drawn: drawn first, 20 of 20 one form (the reference's); decoded first, 18 of 20 the other. As the test is: 34 of 52 the other form. That Chromium scales
+  photo is first drawn: drawn first, 20 of 20 one form (the reference's); decoded first, 18 of 20 the other. As the test is: 33 of 52 the other form, 2 a third one (the photo's edge, 82 pixels). That Chromium scales
   from the full picture kept in memory in the one case and decodes straight to a smaller size in the other is my reading, not measured. Counts as 0, so no repair made.
 - **shop-status, cause proved.** Not a flicker: each order has its own random address, and its last letter reaches one pixel out of the mask. Same order: always the same
   picture, 6 of 6 for five orders. With a fixed address the strip is gone. Counts as 0.
@@ -76,5 +76,7 @@ thirteen above the difference also starts in the header. Two consequences:
 - **A harmless change of 21 pixels on the law home page turns the suite red**, and it will look like the fault of whoever made it.
 - **A real fault in those pages has a big mask to hide behind**, as long as header and footer aren't in the reference as they are.
 
-New pictures are the founder's yes. Waits for the founder: whether these references may be drawn again as dev is today. Is the missing logo in the header meant? I don't know;
-that should be answered before anyone draws them again.
+Both changes in the header were meant. The mark was Karbaft's own icon (`/admin/favicon.svg`), shown on a site without a logo: in the theme of v0.18.22, no longer in
+v0.18.30. The column is 4a1be89d9 and b0aedf1fa; 55aa917ad drew 28 pictures again on 27 December, but not these thirteen, probably because they still passed.
+
+New pictures need the founder's yes. **Waits for the founder: may the outdated references be drawn again as dev is today?**
