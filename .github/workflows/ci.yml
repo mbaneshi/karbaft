@@ -347,6 +347,8 @@ jobs:
         run: bash deploy/test-agent-ops.sh
       - name: karb-job-runner
         run: bash deploy/test-job-runner.sh
+      - name: one engine builds a site
+        run: bash deploy/test-one-engine.sh
       - name: karb-host-ops
         run: bash deploy/test-host-ops.sh
       - name: karb-host-renew tests

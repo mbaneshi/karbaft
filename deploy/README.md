@@ -1129,6 +1129,18 @@ Then check: `sudo karb-ctl exec <site> -- audit verify --config
 steps after a restore (passwords, erasures, waiting messages) and the drill
 are in `docs/runbooks/restore-proof.md`.
 
+## One engine builds a site
+
+`karb-job-runner` builds a site. Anything that wants one hands it a job; it does not call
+`karb-ctl provision` or apply a pack itself. `deploy/test-one-engine.sh` turns red on a new file
+that does. Two other files are named there: `karb-provision` (a site outside Iran, which needs the
+customer's own host name and folders, until the runner takes them) and `restore-drill` (a spare to
+restore into, not a business's site).
+
+Not here yet: an operator's order file. A first version of it, `karb-order`, built sites with its
+own steps and must not arrive in that form. The thin one hands the runner a job; it waits until the
+order's form is agreed.
+
 ## Host agent (#191)
 
 `karb-agent` is a small signed-request API on a host, for the control room.
