@@ -1,0 +1,14 @@
+part=without-leads
+tree=ca0f05b59be226566e48d32c4c130edcf2ad71e4
+commit=799906f996ca42103ae3e9e660c7efc852b02c91
+dev=22c1e7443ff04a5b4b566339770d3d49c3a0e9f3
+checker=97ceaaedc5a93cb38ccf47933942976d4913d448
+exit=0
+seconds=265
+log=b6d419df28551c0398c19d35acd96ff99c920abb
+passed=1293
+failed=0
+ignored=2
+os=Linux
+machine=Linux x86_64 vm
+node=26.15.1
