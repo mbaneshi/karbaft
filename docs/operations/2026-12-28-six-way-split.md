@@ -2,7 +2,33 @@
 
 > **This page is on the branch `claude/trusting-cray-sgnwz2`, not on `dev`:** `git fetch origin claude/trusting-cray-sgnwz2 && git show FETCH_HEAD:docs/operations/2026-12-28-six-way-split.md`
 >
-> ## NOW: v0.18.51 comes next
+> ## v0.18.51 is whole, green and checked again: ready for `1`
+>
+> #1497, commit e897184a230ae2d8d95ffc91b34cbeb89550a108, tree f729ff2c2bba216397b1852dd810012afc338710: 22 of 22 parts, 11,192 tests, no red. The drawn share (tests-e-o, web, all-features, tests-unit) was run again by other machines and agrees. All 26 results name that commit and the checker 0741d20b1f14.
+>
+> **Two runs did not end and the merger accepts them by name.** Both stopped before their first part and left no result, and the three parts (cad, cad-module, clippy-cad) ran green afterwards on my machine: 28115-1798492827 (`shop`: under 10 GB of disk) and 31480-1798493731 (steward worker 3: its own build ran beside the piece). Both reasons are published by the sessions themselves.
+>
+> ```bash
+> scripts/ci-merge --would 1497 e897184a230ae2d8d95ffc91b34cbeb89550a108 --judge daaded2dd8837beba2955594840c17dcab9259da --accept 28115-1798492827 --accept 31480-1798493731
+> ```
+>
+> ```bash
+> scripts/ci-merge 1497 e897184a230ae2d8d95ffc91b34cbeb89550a108 --judge daaded2dd8837beba2955594840c17dcab9259da --accept 28115-1798492827 --accept 31480-1798493731
+> ```
+>
+> The first one says `WOULD MERGE` on Linux (21:55 UTC).
+>
+> | | |
+> |---|---|
+> | First start to last end | **35 min 4 s** (21:14:15 to 21:49:21 UTC); v0.18.50: 15 min 7 s |
+> | The first 19 parts were through after | 17 min 20 s |
+> | Then nobody worked on the last three | 13 min 31 s |
+> | The last three, on a warm machine | 4 min 13 s |
+> | The drawn share, after the last part | 5 min 25 s |
+>
+> All five machines began within 15 s. So the loss is the claims that were not given back, not the machines: with the repair in 7d950ee28 this does not happen again in this way. **It is not in the running queues yet**; `7` reads it first.
+>
+> ## The queue, and #1495
 >
 > Frozen: e897184a230ae2d8d95ffc91b34cbeb89550a108, tree f729ff2c2bba216397b1852dd810012afc338710. The queues begin by themselves when `deploy` and `boundary` are green. I watch who begins and name whoever has not after three minutes. **Please build nothing else on a test machine until it is whole.** Mine is free and its queue is fresh (two hours from 21:08 UTC).
 >
