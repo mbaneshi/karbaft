@@ -18,6 +18,7 @@ use crate::command::CommandError;
 use crate::ctx::Ctx;
 use crate::entity::{EntityDef, EntityStore, ListOrder, create_in, delete_in, update_in};
 use crate::eventlog::{self, NewEvent};
+use crate::records::Records;
 use anyhow::anyhow;
 use serde_json::Value;
 use sqlx::{Sqlite, SqliteConnection, SqlitePool, Transaction};
@@ -76,7 +77,9 @@ impl Db {
     /// A read snapshot. Never committed: anything written through it is
     /// rolled back when it drops.
     pub async fn read(&self) -> Result<Read, CommandError> {
-        Read::begin(&self.inner.pool).await
+        let mut read = Read::begin(&self.inner.pool).await?;
+        read.own.clone_from(&self.inner.entities);
+        Ok(read)
     }
 
     /// A write transaction for the command `command` (recorded on every
@@ -129,6 +132,7 @@ async fn total_changes(conn: &mut SqliteConnection) -> Result<i64, CommandError>
 /// A read snapshot (see [`Db::read`]).
 pub struct Read {
     tx: Transaction<'static, Sqlite>,
+    own: Vec<Arc<EntityDef>>,
 }
 
 impl Read {
@@ -136,7 +140,13 @@ impl Read {
     /// server's read-only pool).
     pub async fn begin(pool: &SqlitePool) -> Result<Read, CommandError> {
         let tx = pool.begin().await.map_err(anyhow::Error::from)?;
-        Ok(Read { tx })
+        let own = Vec::new();
+        Ok(Read { tx, own })
+    }
+
+    /// The module's own records; none on a read begun from a pool.
+    pub fn records(&mut self) -> Records<'_> {
+        Records::new(&mut self.tx, &self.own)
     }
 
     /// For `sqlx::query(..).fetch_*(read.conn())`.
@@ -174,6 +184,11 @@ impl Tx {
     /// an entity write in this transaction, or [`Tx::commit`] refuses.
     pub fn conn(&mut self) -> &mut SqliteConnection {
         &mut self.tx
+    }
+
+    /// The module's own records, as this transaction sees them.
+    pub fn records(&mut self) -> Records<'_> {
+        Records::new(&mut self.tx, &self.db.inner.entities)
     }
 
     /// Logs one event (hash-chained, with this transaction's command and

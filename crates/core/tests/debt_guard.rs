@@ -30,11 +30,11 @@ use std::path::{Path, PathBuf};
 /// through its own functions; every raw query is one more place the table's
 /// shape is known outside its owner.
 /// By this definition: v0.18.35 / dev b812767b8 / bundle 08924f46 = 346 / 389 / 387.
-const MODULE_RAW_QUERIES: usize = 375;
+const MODULE_RAW_QUERIES: usize = 369;
 /// Names `core::sdk` exports (every name in a `pub use`, and each `pub mod`).
 /// Each is a promise to every module.
 /// By this definition: v0.18.35 / dev b812767b8 / bundle 08924f46 = 85 / 93 / 93.
-const SDK_NAMES: usize = 93;
+const SDK_NAMES: usize = 95;
 /// Module crates that depend on another module's crate for `karb-module-crm`.
 /// By this definition: v0.18.35 / dev b812767b8 / bundle 08924f46 = 2 / 3 / 3.
 const MODULES_USING_CRM: usize = 3;

@@ -113,6 +113,7 @@ pub use crate::proposal::{Provenance, Submitted, Why};
 pub use crate::public_page::{
     PageError, PageFuture, PageInput, PublicPage, SitemapEntry, SitemapFuture,
 };
+pub use crate::records::{Find, Records};
 pub use crate::settings::base_lang_in;
 pub use crate::settings::{
     country_in, currency_in, ensure_rial, messages_go_out, mobile_in, zone_in,
