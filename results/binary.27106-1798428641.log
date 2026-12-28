@@ -1,0 +1,79 @@
+   Compiling getrandom v0.4.3
+   Compiling errno v0.3.15
+   Compiling thiserror v2.0.24
+   Compiling parking_lot_core v0.9.12
+   Compiling signal-hook-registry v1.4.8
+   Compiling ahash v0.8.16
+   Compiling tokio v1.55.0
+   Compiling parking_lot v0.12.5
+   Compiling rand v0.10.5
+   Compiling futures-intrusive v0.5.0
+   Compiling uuid v1.30.0
+   Compiling referencing v0.66.1
+   Compiling jsonschema-value v0.66.1
+   Compiling phc v0.6.1
+   Compiling libsqlite3-sys v0.40.0
+   Compiling jsonschema-graph v0.66.1
+   Compiling password-hash v0.6.1
+   Compiling argon2 v0.6.0
+   Compiling jsonschema v0.66.1
+   Compiling tokio-stream v0.1.19
+   Compiling sqlx-core v0.9.1
+   Compiling sqlx-sqlite v0.9.1
+   Compiling getrandom v0.2.17
+   Compiling ring v0.17.14
+   Compiling sqlx v0.9.1
+   Compiling hyper v1.13.0
+   Compiling karb-core v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/seven/tree/crates/core)
+   Compiling rustls-webpki v0.103.17
+   Compiling hyper-util v0.1.21
+   Compiling rustls v0.23.48
+   Compiling tower v0.5.3
+   Compiling tower-http v0.6.11
+   Compiling takumi-core v0.40.1
+   Compiling tokio-rustls v0.26.6
+   Compiling hyper-rustls v0.27.10
+   Compiling reqwest v0.12.28
+   Compiling libwebp-sys v0.14.5
+   Compiling takumi-raster v0.10.1
+   Compiling karb-module-crm v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/seven/tree/crates/modules/crm)
+   Compiling rustix v1.1.7
+   Compiling lopdf v0.42.0
+   Compiling cfb v0.17.0
+   Compiling zip v9.10.1
+   Compiling takumi v2.23.2
+   Compiling karb-module-licenses v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/seven/tree/crates/modules/licenses)
+   Compiling karb-fleet-proto v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/seven/tree/crates/fleet-proto)
+   Compiling calamine v0.40.0
+   Compiling pdf-extract v0.12.1
+   Compiling karb-module-fleet v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/seven/tree/crates/modules/fleet)
+   Compiling karb-module-journeys v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/seven/tree/crates/modules/journeys)
+   Compiling karb-module-studio v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/seven/tree/crates/modules/studio)
+   Compiling karb-module-appointments v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/seven/tree/crates/modules/appointments)
+   Compiling karb-module-leads v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/seven/tree/crates/modules/leads)
+   Compiling karb-module-redirects v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/seven/tree/crates/modules/redirects)
+   Compiling karb-module-blocks v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/seven/tree/crates/modules/blocks)
+   Compiling karb-module-faq v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/seven/tree/crates/modules/faq)
+   Compiling karb-module-knowledge v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/seven/tree/crates/modules/knowledge)
+   Compiling karb-module-aliases v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/seven/tree/crates/modules/aliases)
+   Compiling karb-module-work v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/seven/tree/crates/modules/work)
+   Compiling karb-module-seo v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/seven/tree/crates/modules/seo)
+   Compiling karb-module-shop v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/seven/tree/crates/modules/shop)
+   Compiling karb-server v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/seven/tree/crates/server)
+   Compiling axum v0.8.9
+   Compiling karb-modules v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/seven/tree/crates/modules/all)
+   Compiling tempfile v3.27.0
+   Compiling karb-docs v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/seven/tree/crates/docs)
+   Compiling karb-provider-zarinpal v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/seven/tree/crates/providers/zarinpal)
+   Compiling karb-provider-ifthenpay v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/seven/tree/crates/providers/ifthenpay)
+   Compiling karb-provider-mellipayamak v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/seven/tree/crates/providers/mellipayamak)
+   Compiling karb-daftar v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/seven/tree/crates/daftar)
+   Compiling karb-provider-stripe v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/seven/tree/crates/providers/stripe)
+   Compiling karb-provider-zibal v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/seven/tree/crates/providers/zibal)
+   Compiling karb-provider-smsgate v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/seven/tree/crates/providers/smsgate)
+   Compiling karb-provider-bale v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/seven/tree/crates/providers/bale)
+   Compiling karb-provider-kavenegar v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/seven/tree/crates/providers/kavenegar)
+   Compiling karb-engine v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/seven/tree/crates/engine)
+   Compiling karb-provider-s3 v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/seven/tree/crates/providers/s3)
+   Compiling karb-provider-openai-compat v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/seven/tree/crates/providers/openai_compat)
+    Finished `dev` profile [unoptimized] target(s) in 2m 00s

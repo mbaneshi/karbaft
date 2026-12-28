@@ -1,0 +1,15 @@
+   Compiling karb-modules v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/seven/tree/crates/modules/all)
+   Compiling karb-server v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/seven/tree/crates/server)
+   Compiling karb-module-appointments v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/seven/tree/crates/modules/appointments)
+    Finished `test` profile [unoptimized] target(s) in 37.81s
+19 programs in 54 processes, 4 at once
+
+177 passed, 0 failed, 0 ignored in 107 s; the longest:
+      24 s  kernel_invariants k1_f3_every_command_is_completely_and_atomically_audited::part_0
+      24 s  kernel_invariants k1_f3_every_command_is_completely_and_atomically_audited::part_4
+      23 s  kernel_invariants k1_f3_every_command_is_completely_and_atomically_audited::part_1
+      22 s  kernel_invariants k1_f3_every_command_is_completely_and_atomically_audited::part_5
+      22 s  kernel_invariants k1_f3_every_command_is_completely_and_atomically_audited::part_7
+      21 s  kernel_invariants k1_f3_every_command_is_completely_and_atomically_audited::part_3
+      21 s  kernel_invariants k1_f3_every_command_is_completely_and_atomically_audited::part_2
+      20 s  kernel_invariants k1_f3_every_command_is_completely_and_atomically_audited::part_6
