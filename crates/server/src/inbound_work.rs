@@ -104,8 +104,8 @@ impl EventSink for JobSink {
 /// `inbound.process`: reads event `id` and runs its handlers.
 #[derive(Clone)]
 pub struct Process {
-    pub pool: SqlitePool,
-    pub hooks: Arc<Hooks>,
+    pub(crate) pool: SqlitePool,
+    pub(crate) hooks: Arc<Hooks>,
 }
 
 #[derive(Debug, Deserialize, JsonSchema)]

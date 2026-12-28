@@ -18,7 +18,7 @@
 //! of any build, with descriptions and inputs, to compare before with after.
 
 use karb_core::config::Config;
-use karb_server::app::build_app;
+use karb_server::app::{build_app, build_state, capabilities};
 use serde_json::Value;
 use sha2::{Digest, Sha256};
 use std::collections::BTreeSet;
@@ -144,4 +144,106 @@ async fn only_the_compiled_modules_are_modules() {
         assert!(state.modules.is_built_in(part), "{part}");
     }
     assert!(!compiled.iter().any(|m| state.modules.is_built_in(m)));
+}
+
+/// Every section a site's file may hold that a command could depend on. The
+/// addresses are of nobody: a build only starts the server's parts.
+const HOME: &str = r#"
+[bale]
+token = "x"
+api_base = "http://192.0.2.1/"
+[[ai]]
+id = "a"
+api_base = "http://192.0.2.1/v1"
+model = "m"
+token = "x"
+[[sms]]
+provider = "kavenegar"
+key_file = "KEY"
+[zibal]
+merchant = "x"
+[wallet]
+[operator]
+name = "x"
+[end_users]
+[control_room]
+signing_key_file = "KEY"
+"#;
+
+/// The other tests here start a site with an empty file. A site's file adds
+/// providers, a wallet, a control room; it adds no command and takes none
+/// away, so what they hold is held for every site. The foreign lane, a brand
+/// of its own and so a process of its own: `command_list_foreign.rs`.
+#[tokio::test]
+async fn a_sites_file_changes_no_command() {
+    let bare = tempfile::tempdir().unwrap();
+    let (_, bare) = build_app(Config::minimal(bare.path())).await.unwrap();
+    let dir = tempfile::tempdir().unwrap();
+    let key = dir.path().join("key");
+    std::fs::write(&key, "x").unwrap();
+    let file = dir.path().join("site.toml");
+    let head = format!(
+        "data_dir = {:?}\nbind = \"127.0.0.1:0\"\nbase_url = \"http://127.0.0.1/\"\n",
+        dir.path()
+    );
+    let sections = HOME.replace("KEY", key.to_str().unwrap());
+    std::fs::write(&file, head + &sections).unwrap();
+    let config = Config::load(&file).unwrap();
+    let caps = capabilities(&config).unwrap();
+    assert!(caps.payments().is_some() && caps.has("messenger") && caps.has("sms"));
+    let state = build_state(config, karb_modules::all(), caps)
+        .await
+        .unwrap();
+    assert_eq!(state.commands.list(), bare.commands.list());
+}
+
+/// A built-in part has no switch, no price, and may map a record onto a
+/// table of the kernel's migrations. The server's list alone gives that, so a
+/// new part there is written here too, by somebody who means it.
+#[test]
+fn the_built_in_parts_are_the_ones_named_here() {
+    let app = include_str!("../src/app.rs");
+    let (_, list) = app
+        .split_once("let built_in: Vec<Box<dyn Module>> =")
+        .unwrap();
+    let list: String = list.split_once(';').unwrap().0.split_whitespace().collect();
+    assert_eq!(list, "vec![Box::new(SiteModule),Box::new(events)]");
+    assert_eq!(
+        app.matches("built_in").count(),
+        3,
+        "it is filled in one place"
+    );
+}
+
+/// Files that still hand `site` in among their modules, as they all did once.
+/// The server takes it once; when none is left, the lines that do go, and a
+/// module named twice stops the start again. Only downwards.
+const HAND_IN_SITE: usize = 110;
+
+#[test]
+fn fewer_files_hand_site_in() {
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
+    let mut open = vec![root.join("src"), root.join("tests")];
+    let mut files = Vec::new();
+    while let Some(dir) = open.pop() {
+        for entry in std::fs::read_dir(dir).unwrap() {
+            let path = entry.unwrap().path();
+            if path.is_dir() {
+                open.push(path);
+            } else if path.extension().is_some_and(|e| e == "rs")
+                && !path.ends_with("src/app.rs")
+                && !path.ends_with("tests/command_list.rs")
+                && std::fs::read_to_string(&path)
+                    .unwrap()
+                    .contains("SiteModule")
+            {
+                files.push(path);
+            }
+        }
+    }
+    let n = files.len();
+    assert_eq!(
+        n, HAND_IN_SITE,
+        "more: leave `site` out of the modules, the server gives it; fewer: write {n} here"
+    );
 }
