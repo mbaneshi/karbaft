@@ -10,6 +10,11 @@
 	import { problemMessage } from '$lib/messages';
 	import { guideFor } from '$lib/messages/guides';
 	import type { EntityRow } from '$lib/types';
+	import { catalogue } from '$lib/api/daftar';
+	import { fill, SCREENS, useTree } from '$lib/screens';
+	import { givenReads, type RecordsSource } from '$lib/view/reads';
+	import ViewTree from '$lib/view/ViewTree.svelte';
+	import { commandRunner, describeRecord, historyLoader, linkTo, rowLoader, tableLoader, valueLoader } from '../daftar/describe';
 	import { listUpTo, shopInfo } from './data';
 	import { countLine, inCategory, productCard } from './logic';
 	import { SHOP } from './messages';
@@ -87,6 +92,34 @@
 	const intro = guideFor('/shop')?.why;
 
 	const readOnly = useReadOnly();
+
+	/**
+	 * The list from its screen document (#670, trial), behind the browser's
+	 * switch. The route keeps the header and the whole-screen states.
+	 */
+	const tree = useTree('shop-list');
+	const TABLE = 'shop_shop_product';
+	let source = $state<RecordsSource | null>(null);
+	$effect(() => {
+		if (!tree) return;
+		void attempt;
+		Promise.all([catalogue(), shopInfo()])
+			.then(([c, shop]) => {
+				const t = c.tables.find((x) => x.name === TABLE);
+				if (!t || !shop) return;
+				const write = !readOnly() && may('shop_product:write');
+				source = {
+					entity: describeRecord(shop.shop_product, t),
+					load: tableLoader(TABLE),
+					loadRow: rowLoader(TABLE),
+					loadHistory: historyLoader(TABLE),
+					link: linkTo,
+					loadValue: write ? valueLoader('shop_product') : undefined,
+					run: write ? commandRunner : undefined
+				};
+			})
+			.catch((e) => (failure = message(e)));
+	});
 </script>
 
 {#if off}
@@ -101,7 +134,7 @@
 {:else}
 	<PageHeader title={SHOP.products} description={intro}>
 		{#snippet actions()}
-			<Write>{#if may('shop_product:write')}<Button variant="primary" icon="plus" onclick={() => goto(newHref)}>{SHOP.newProduct}</Button>{/if}</Write>
+			<Write>{#if !tree && may('shop_product:write')}<Button variant="primary" icon="plus" onclick={() => goto(newHref)}>{SHOP.newProduct}</Button>{/if}</Write>
 		{/snippet}
 	</PageHeader>
 
@@ -111,6 +144,8 @@
 				<Write>{#if may('shop_product:write')}<Button variant="primary" icon="plus" onclick={() => goto(newHref)}>{SHOP.firstProduct}</Button>{/if}</Write>
 			{/snippet}
 		</EmptyState>
+	{:else if tree}
+		{#if source}<ViewTree root={fill(SCREENS['shop-list'])} reads={givenReads({ records: source })} />{:else}<Skeleton lines={6} />{/if}
 	{:else}
 		<form class="filters" role="search" aria-label={SHOP.search} onsubmit={applyNow}>
 			<TextField id="shop-search" type="search" label={SHOP.search} hint={SHOP.searchHint} bind:value={typed} oninput={onsearch} />

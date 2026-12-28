@@ -170,6 +170,7 @@ fn every_screen_document_passes_check_view() {
             "bazdid-overview",
             "daftar-table",
             "operator-home",
+            "shop-list",
             "en/bazdid-overview",
             "en/operator-home"
         ],

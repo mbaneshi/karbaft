@@ -26,8 +26,9 @@ import daftarTable from './daftar-table.json';
 import bazdidOverviewEn from './en/bazdid-overview.json';
 import operatorHomeEn from './en/operator-home.json';
 import operatorHome from './operator-home.json';
+import shopList from './shop-list.json';
 
-export type ScreenName = 'bazdid-overview' | 'daftar-table' | 'operator-home';
+export type ScreenName = 'bazdid-overview' | 'daftar-table' | 'operator-home' | 'shop-list';
 
 /** The screens that also have a route's own drawing, and so a switch. */
 export type SwitchedScreen = Exclude<ScreenName, 'operator-home'>;
@@ -57,6 +58,7 @@ const document = (file: unknown) => file as ScreenDocument;
 export const SCREENS: Record<ScreenName, ScreenDocument> = {
 	'bazdid-overview': document(LATIN ? bazdidOverviewEn : bazdidOverview),
 	'daftar-table': document(daftarTable),
+	'shop-list': document(shopList),
 	'operator-home': document(LATIN ? operatorHomeEn : operatorHome)
 };
 
@@ -66,7 +68,8 @@ export const SCREENS: Record<ScreenName, ScreenDocument> = {
  */
 export const TREE_SCREENS: Record<SwitchedScreen, boolean> = {
 	'bazdid-overview': false,
-	'daftar-table': false
+	'daftar-table': false,
+	'shop-list': false
 };
 
 export const TREE_KEY = 'karb.screens.tree';

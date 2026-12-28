@@ -1,0 +1,17 @@
+{
+  "screen": "shop-list",
+  "arguments": {},
+  "root": {
+    "id": "",
+    "type": "view",
+    "props": {},
+    "children": [
+      {
+        "id": "products",
+        "type": "list-detail",
+        "props": { "pageSize": 25, "searchable": true, "idPrefix": "shop-" },
+        "bind": { "from": "daftar.browse", "where": { "table": "shop_shop_product" } }
+      }
+    ]
+  }
+}
