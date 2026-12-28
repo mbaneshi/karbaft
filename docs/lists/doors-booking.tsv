@@ -1,0 +1,37 @@
+# One new name that would close the most doors here: a visitor form that comes back with its errors, 6 of 23.
+door	files:times	times	verdict	what does it today	close first	other rows that miss it
+server/forms.rs:render_in_lang	server/booking.rs:3	3	needs a new name	nothing open: PublicPage takes a POST only for <intake>.intake, the server renders the errors	1: no door here closes today; this starts the form name (top line)	
+server/forms.rs:ClientKey	server/booking.rs:8	8	needs a new name	nothing open (one door: who is asking, and how often)	2: with RateLimiter: one name that other rows miss too	Visitor numbers; Members and plans; Sign-in and staff
+core/site/mod.rs:Page	server/booking.rs:7	7	needs a new name	nothing open (row Page builder and look)	3: with Block and expanded: one name for reading a stored page	Agent and brief; Languages; Packs and samples; Dashboard shell
+core/capability/mod.rs:CapabilityError	server/booking.rs:6	6	partly	sdk::outbox::enqueue sends, but later and after storing the text; code that sends at once and reads the result needs a new name		Content plan; Control room; Agent and brief; Members and plans; Sign-in and staff
+server/public.rs:base_ctx	server/booking.rs:2	2	partly	PublicPage (load + template) with PageError::NotFound / Failed; read-only GET, no signed-in member, no own POST handler		Offers and demo links; Control room; Members and plans; Dashboard shell
+server/public.rs:base_ctx_in	server/booking.rs:1	1	partly	PublicPage (load + template) with PageError::NotFound / Failed; read-only GET, no signed-in member, no own POST handler		Packs and samples
+server/public.rs:load_page	server/booking.rs:1	1	partly	PublicPage (load + template) with PageError::NotFound / Failed; read-only GET, no signed-in member, no own POST handler		Members and plans
+server/public.rs:server_error	server/booking.rs:7	7	partly	PublicPage (load + template) with PageError::NotFound / Failed; read-only GET, no signed-in member, no own POST handler		Offers and demo links; Search engines; Control room; Members and plans; Packs and samples; Dashboard shell
+server/wording.rs:t	server/booking.rs:9	9	partly	ModuleBuilder::wording registers a module's own words for templates; no open lookup from code		Page builder and look; Members and plans; Sign-in and staff; Packs and samples
+core/site/expand.rs:expanded	server/booking.rs:1	1	needs a new name	nothing open reads a stored page (row Page builder and look)		
+core/site/mod.rs:Block	server/booking.rs:6	6	needs a new name	nothing open reads a stored page (row Page builder and look)		
+server/action.rs:field_errors	server/booking.rs:3	3	needs a new name	nothing open: PublicPage takes a POST only for <intake>.intake, the server renders the errors		
+server/action.rs:field_message	server/booking.rs:1	1	needs a new name	nothing open: PublicPage takes a POST only for <intake>.intake, the server renders the errors		
+server/app.rs:AppState	server/booking.rs:32	32	needs a new name	no open name. A module gets Db, Ctx and PublicPage input instead; see the state.* fields below for what is really taken		Content plan; Offers and demo links; Studio; Keys and MCP; Search engines; Control room; Agent and brief; Page builder and look; Visitor numbers; Members and plans; Sign-in and staff; Files; Languages; Notices and inbox; Wallet's shop front; Packs and samples; Dashboard shell
+server/dates.rs:zone	server/booking.rs:5	5	needs a new name	nothing open: sdk::zone_in gives the site zone, not its Portuguese name		
+server/forms.rs:BODY_LIMIT	server/booking.rs:6	6	needs a new name	nothing open for a route; a number the module could hold itself, at the cost of two copies		
+server/forms.rs:RateLimiter	server/booking.rs:6	6	needs a new name	nothing open (one door: who is asking, and how often)		Keys and MCP; Agent and brief; Visitor numbers; Members and plans; Sign-in and staff; Files
+server/language.rs:Subject	server/booking.rs:3	3	needs a new name	nothing open (row Languages)		Page builder and look
+server/language.rs:for_lang_of	server/booking.rs:3	3	needs a new name	nothing open (row Languages)		Page builder and look
+server/language.rs:parse	server/booking.rs:1	1	needs a new name	nothing open (row Languages)		Page builder and look; Visitor numbers; Packs and samples
+server/public.rs:FORM_WIDE_ERROR	server/booking.rs:1	1	needs a new name	nothing open: PublicPage takes a POST only for <intake>.intake, the server renders the errors		
+server/public.rs:FormState	server/booking.rs:1	1	needs a new name	nothing open: PublicPage takes a POST only for <intake>.intake, the server renders the errors		Agent and brief
+server/readiness.rs:missing	server/booking.rs:1	1	needs a new name	nothing open: what a module still lacks		
+NOT COUNTED state.booking_limiter	server/booking.rs:2	2	found	reached through AppState, so the map does not see it		
+NOT COUNTED state.booking_limits	server/booking.rs:7	7	found	reached through AppState, so the map does not see it		
+NOT COUNTED state.clock	server/booking.rs:7	7	found	reached through AppState, so the map does not see it		
+NOT COUNTED state.commands	server/booking.rs:5	5	found	reached through AppState, so the map does not see it		
+NOT COUNTED state.config	server/booking.rs:4	4	found	reached through AppState, so the map does not see it		
+NOT COUNTED state.end_users	server/booking.rs:4	4	found	reached through AppState, so the map does not see it		
+NOT COUNTED state.ids	server/booking.rs:3	3	found	reached through AppState, so the map does not see it		
+NOT COUNTED state.intake_limiter	server/booking.rs:1	1	found	reached through AppState, so the map does not see it		
+NOT COUNTED state.live	server/booking.rs:2	2	found	reached through AppState, so the map does not see it		
+NOT COUNTED state.modules	server/booking.rs:4	4	found	reached through AppState, so the map does not see it		
+NOT COUNTED state.pool	server/booking.rs:3	3	found	reached through AppState, so the map does not see it		
+NOT COUNTED state.renderer	server/booking.rs:1	1	found	reached through AppState, so the map does not see it		
