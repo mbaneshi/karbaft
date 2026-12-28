@@ -1,5 +1,7 @@
 # UI primitives: the program
 
+> **Reference for the interface engine (FD-81, 28 December 2026):** `docs/architecture/UI_ENGINE.md`, written by F and approved by the founder. Designs about pages, style, layers and motion refer to it; where this text differs, that document counts.
+
 **Date:** 2026-12-20 · **Status:** approved by the founder on 2026-12-20 (item 5 below). The stages are built in order by the session `ui` while he is away; every kernel pull request waits for his `core-change` label. **Issue:** #670 (UI primitives program). **Supersedes:** the stage list (§6) of the page-model RFC (`docs/superpowers/specs/2026-12-20-page-model-layout-as-data-rfc.md`, #651); its measurements, its ladder of value freedom (§5.3) and its fenced hatch (§5.8) stay.
 **Builds on:** the AI program (`2026-12-20-ai-native-primitives.md`, #628), the UI primitives inventory (`docs/research/2026-12-20-ui-primitives-inventory.md`, draft PR #659), the descriptor spec (`docs/superpowers/specs/2026-12-20-ui-descriptor-design.md`, PR #645), FD-18, FD-27, `KERNEL.md`, `PRINCIPLES.md`.
 **Code state read:** `origin/dev` at `65ffecc0`.
