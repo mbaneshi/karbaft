@@ -12,14 +12,15 @@ impl Actor {
         }
     }
 
-    /// The operator running a command on the server itself: a system actor
-    /// (`Caller::Job`) recorded as `sub`, with no permissions until the
-    /// command line gives it some.
-    pub fn operator(sub: &str) -> Actor {
+    /// The person typing a command at the server's command line, holding
+    /// exactly `rights`, each one spelled out: never a wildcard of all.
+    pub fn operator(rights: &[&str]) -> Actor {
+        assert!(!rights.contains(&"*:*"), "the operator's rights are listed");
         Actor {
-            sub: sub.to_owned(),
+            sub: "operator:cli".to_owned(),
             username: "operator".to_owned(),
-            ..Actor::system()
+            perms: rights.iter().map(|p| (*p).to_owned()).collect(),
+            kind: ActorKind::Human,
         }
     }
 

@@ -32,4 +32,6 @@ Another home (a second site calling this one) is left out until a command needs 
 
 A command that only the site's jobs may run names `Job` alone. mcp's five calls of `job_only(ctx)` in the command bodies (`content.publication.record`, `.claim`, `.finish`, `mcp.key.revoke_for_user`, `mcp.api.sweep`) become that declaration, and a test walks every command declared for jobs alone and expects a person to be refused. The walk cannot see a declaration that was taken away, so `job_only.rs` also names the five money jobs and expects each to be declared for jobs alone.
 
-The operator on the command line (`Actor::operator`) is a `Job`, so it can run the commands declared for jobs.
+The operator on the command line (`Actor::operator`) is a `Person`, recorded as `operator:cli`, holding the rights the command lists. What nobody types is a `Job` (`Actor::job`): `karb data import` is one, since scheduled scripts call it.
+
+Open for F: there is no right that names writing a table by hand; today only "is a person" is checked (`karb data put`, which lists `data:read`).

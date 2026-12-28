@@ -605,15 +605,34 @@ fn system_actors_made_outside_the_kernel() -> usize {
     let mut n = 0;
     for dir in crates_outside_the_kernel() {
         for file in src_files(&dir) {
-            n += lines_with(&lex(&read(&file), false), |l| {
-                l.contains("Actor::system()")
-                    || (l.contains("kind") && l.contains("ActorKind::System,"))
-                    || l.contains(".kind = ActorKind::System")
-                    || l.contains(".kind = auth::ActorKind::System")
-            });
+            n += lines_with(&lex(&read(&file), false), makes_a_system_actor);
         }
     }
     n
+}
+
+/// Whether a line makes a system actor by hand: the kind given before a comma
+/// or at the end of the line, or written into an actor.
+fn makes_a_system_actor(l: &str) -> bool {
+    let given = l.contains("ActorKind::System,") || l.trim_end().ends_with("ActorKind::System");
+    l.contains("Actor::system()")
+        || (l.contains("kind") && given)
+        || l.contains(".kind = ActorKind::System")
+        || l.contains(".kind = auth::ActorKind::System")
+}
+
+#[test]
+fn a_system_actor_made_by_hand_is_seen() {
+    for line in [
+        "let a = Actor::system();",
+        "kind: ActorKind::System,",
+        "kind: auth::ActorKind::System",
+    ] {
+        assert!(makes_a_system_actor(line), "{line}");
+    }
+    assert!(!makes_a_system_actor(
+        "(ActorKind::System, Op::Topup) => Ok(()),"
+    ));
 }
 
 #[test]

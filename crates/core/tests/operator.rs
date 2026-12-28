@@ -1,6 +1,6 @@
-//! `Actor::operator` is the person at the server's command line. It is a
-//! system actor, so it runs the commands declared for jobs: only the command
-//! line may make one, never anything that answers a request.
+//! `Actor::operator` is the person at the server's command line, recorded as
+//! `operator:cli`: only the command line may make one, never anything that
+//! answers a request.
 
 use std::path::{Path, PathBuf};
 
