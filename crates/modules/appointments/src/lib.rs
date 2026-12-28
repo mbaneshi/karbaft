@@ -8,6 +8,7 @@
 
 mod approve;
 mod block;
+mod booking_words;
 pub mod browse;
 mod cancel;
 mod confirm;
@@ -47,6 +48,7 @@ impl Module for Appointments {
         include_str!("../module.toml")
     }
     fn register(&self, m: &mut ModuleBuilder) {
+        m.wording(booking_words::BOOKING_WORDS);
         m.entity::<Location>();
         m.entity::<Service>();
         m.entity::<Provider>();
