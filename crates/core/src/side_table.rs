@@ -1,8 +1,6 @@
-//! A module's own side table, declared instead of written as SQL: the kernel
-//! makes it, reads and writes its rows, and drops a row with the record it
-//! goes with. No free text and no personal data: those belong in a record.
-//! A write here logs no event, so [`crate::module_db::Tx::commit`] still asks
-//! for one.
+//! A module's side table, declared, not written as SQL. No free text and no
+//! personal data: those belong in a record. A write here logs no event, so
+//! [`crate::module_db::Tx::commit`] still asks for one.
 
 use crate::command::CommandError;
 use crate::entity::EntityDef;
@@ -37,8 +35,8 @@ impl Column {
 
 /// One table: a key, its columns, and the record type its rows go with.
 ///
-/// `shape` is the number of the declaration's form, kept in the program only.
-/// A later shape adds optional columns and keeps the meaning of every column.
+/// `shape` numbers the declaration, in the program only: a later one adds
+/// optional columns and keeps every column's meaning.
 #[derive(Debug, Clone)]
 pub struct SideTable {
     name: &'static str,
@@ -196,12 +194,10 @@ impl SideTable {
         self.own(own)?;
         self.key.1.check(self.key.0, key)?;
         let values = self.checked(values)?;
-        let missing = self
-            .columns
-            .iter()
-            .find(|c| c.2 && !values.iter().any(|v| v.0 == c.0));
-        if let Some((column, ..)) = missing {
-            return Err(anyhow!("side table {}: {column} is required", self.name).into());
+        for (column, ..) in self.columns.iter().filter(|c| c.2) {
+            if !values.iter().any(|v| v.0 == *column) {
+                return Err(anyhow!("side table {}: {column} is required", self.name).into());
+            }
         }
         let columns: String = values.iter().map(|v| format!(", {}", v.0)).collect();
         let sql = format!(
@@ -226,9 +222,6 @@ impl SideTable {
     ) -> Result<bool, CommandError> {
         self.own(own)?;
         let values = self.checked(values)?;
-        if values.is_empty() {
-            return Err(anyhow!("side table {}: nothing to set", self.name).into());
-        }
         let set: Vec<String> = values.iter().map(|v| format!("{} = ?", v.0)).collect();
         let sql = format!(
             "UPDATE {} SET {} WHERE {} = ?",

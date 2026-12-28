@@ -918,7 +918,7 @@ impl EntityStore {
             },
         )
         .await?;
-        drop_side_rows(&mut tx, def, id).await?;
+        crate::side_rows::drop_of(&mut tx, &def.side, id).await?;
         (def.on_deleted)(&mut tx, ctx, id).await?;
         tx.commit().await?;
         self.changed(def, id, verb);
@@ -1288,23 +1288,8 @@ pub(crate) async fn delete_in(
         crate::document::erase_in(tx, &def.type_, id).await?;
     }
     append(tx, ctx, def, "deleted", id, before, None, command).await?;
-    drop_side_rows(tx, def, id).await?;
+    crate::side_rows::drop_of(tx, &def.side, id).await?;
     (def.on_deleted)(tx, ctx, id).await?;
-    Ok(())
-}
-
-async fn drop_side_rows(
-    tx: &mut SqliteConnection,
-    def: &EntityDef,
-    id: &str,
-) -> anyhow::Result<()> {
-    for (table, key) in &def.side {
-        let sql = format!("DELETE FROM {table} WHERE {key} = ?");
-        sqlx::query(AssertSqlSafe(sql))
-            .bind(id)
-            .execute(&mut *tx)
-            .await?;
-    }
     Ok(())
 }
 

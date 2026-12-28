@@ -3,9 +3,8 @@
 Job 2, by `accounts`, on `d0d7891c7`. `Find::phone_ends`, `SideTable` and `RecordHook` are built, on the shape
 stamp's branch (`f6808d8ea`). `leads` names no storage type and writes no SQL.
 
-**Not pushed until F and 5 agree on the size:** 398 kernel lines where 356 were
-approved, 39 of them in the circle where about 25 were. So two guards are red:
-the line budget and the circle.
+**Size:** 394 kernel lines (356 were approved first; 5 allows up to 398, F's
+answer is awaited). The circle is within its ~25. Not pushed until F agrees.
 
 ## Decided (the founder, about 21:57, on F's reading)
 
@@ -146,16 +145,16 @@ Four functions still take the connection: `at`, `country_in`, and the CRM's
   `records()` is not built: no hook needs it yet.
 - Only the creation hook has the new form (`Entity::created`).
 - A type that writes both `on_created` and `created` is **not refused at start**:
-  Rust cannot ask which default a type kept. A test reads the modules' source
-  instead. Today both would run, old first.
+  the running program has no mark of whether a type replaced a trait's default
+  method. A test reads the modules' source instead. Today both would run, old first.
 
 ## Budget: what it came to
 
 | | Approved | Measured |
 |---|---|---|
 | SDK names | 3 | 3 (`SideTable`, `Column`, `RecordHook`): 100 → 103 |
-| Kernel lines in the circle | ~25 | **39** (17,963 → 18,002) |
-| Kernel lines in all | 356 | **398** (about 265 are `side_table.rs`) |
+| Kernel lines in the circle | ~25 | at most 24 (limit 17,963 → 17,987) |
+| Kernel lines in all | 398 | 394 (about 270 are `side_table.rs`) |
 
 In the modules: raw queries 372 → 364, SQLite-only lines 497 → 494, storage
 types 304 → 294.

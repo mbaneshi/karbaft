@@ -157,6 +157,7 @@ async fn what_a_row_may_not_hold_and_which_table_may_not_be_reached() {
             "{key:?} {values:?}"
         );
     }
+    assert!(tx.set_row(&t, "x", &[]).await.is_err(), "nothing to set");
     // A table named at run time, a record table among them, is not reached.
     for name in ["rec_thing", "rec_other", "users"] {
         let other = SideTable::new(name)

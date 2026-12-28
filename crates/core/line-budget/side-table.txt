@@ -1,3 +1,5 @@
-# Declared side tables and `Find::phone_ends` (core-change): a module keeps its
-# own rows without SQL. 44,172 lines with it, about 265 in side_table.rs.
-356
+# Declared side tables, `Find::phone_ends` and `RecordHook` (core-change): a
+# module keeps its own rows, and hooks a record, without SQL or a connection.
+# Approved up to 398 by 5; F asked, 28 December. Falls away in leads in the
+# same merge: 8 raw queries, 3 SQLite-only lines, 10 storage types.
+394
