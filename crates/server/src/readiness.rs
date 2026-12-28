@@ -7,7 +7,8 @@
 
 use crate::app::AppState;
 use karb_core::entitlement::Gate;
-use karb_core::owner_work::OwnerWork;
+use karb_core::owner_work::{OwnerWork, Setup};
+use karb_core::text::Lang;
 use karb_core::wallet;
 use serde_json::{Value, json};
 use std::sync::Arc;
@@ -75,18 +76,20 @@ async fn step(state: &AppState, module: &str) -> anyhow::Result<Option<Missing>>
     let Some((_, work)) = work else {
         return Ok(None);
     };
-    Ok(work.first_missing().await?.map(|path| Missing { path }))
+    Ok(match work.first_missing().await? {
+        Setup::Ready => None,
+        Setup::Step(path) => Some(Missing { path: Some(path) }),
+        Setup::NotOnPanel(_) => Some(Missing { path: None }),
+    })
 }
-
-/// What the sheet says too, where the panel has no screen for the data.
-const NOT_LOADED: &str = "فهرست مجوزها هنوز روی این سایت بارگذاری نشده و از پنل وارد نمی‌شود؛ تا مدیر فنی آن را بارگذاری نکند، فعال‌سازی ممکن نیست.";
 
 /// The control room's module has no use on another site.
 const NOT_A_CONTROL_ROOM: &str = "این بخش فقط روی سایت اتاق کنترل کار می‌کند و اینجا فروخته نمی‌شود.";
 
 /// A purchase is refused where paying could not be followed by filling the
-/// module in: it lacks something no panel screen fills (its `first_missing`
-/// is `Some(None)`; today the licences and the journeys made of them). Asked
+/// module in: it lacks something no panel screen fills (`Setup::NotOnPanel`;
+/// today the licences and the journeys made of them), said in the module's
+/// own words, in Persian as the purchase's other refusals are. Asked
 /// of the module whether it is switched on or not: a sale comes first. Also
 /// refused: the control room's module on a site that is not one. A failed
 /// read refuses too, since money is at stake.
@@ -106,8 +109,10 @@ pub(crate) fn refuse_unfillable(
             let Some((_, answers)) = work.iter().find(|(id, _)| id == module) else {
                 return Ok(None);
             };
-            let unfillable = matches!(answers.first_missing().await?, Some(None));
-            Ok(unfillable.then(|| NOT_LOADED.to_owned()))
+            Ok(match answers.first_missing().await? {
+                Setup::NotOnPanel(key) => Some(crate::wording::t(Lang::Fa, key).to_owned()),
+                Setup::Ready | Setup::Step(_) => None,
+            })
         })
     }));
 }

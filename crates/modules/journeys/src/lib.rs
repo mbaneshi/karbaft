@@ -32,6 +32,7 @@ impl Module for Journeys {
     }
     fn register(&self, m: &mut ModuleBuilder) {
         m.owner_work(|db| owner::Journeys { db });
+        m.wording(owner::WORDS);
         pages::register(m);
     }
 }

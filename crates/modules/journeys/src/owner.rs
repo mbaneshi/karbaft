@@ -1,7 +1,7 @@
 //! What journeys lack before their pages open: the licences they are made
 //! of, asked of the licences module (journeys read its rows).
 
-use karb_core::sdk::{Db, OwnerWork, anyhow, async_trait};
+use karb_core::sdk::{Db, OwnerWork, Setup, anyhow, async_trait};
 
 pub(crate) struct Journeys {
     pub(crate) db: Db,
@@ -9,9 +9,29 @@ pub(crate) struct Journeys {
 
 #[async_trait]
 impl OwnerWork for Journeys {
-    async fn first_missing(&self) -> anyhow::Result<Option<Option<&'static str>>> {
+    async fn first_missing(&self) -> anyhow::Result<Setup> {
         let mut read = self.db.read().await?;
         let loaded = karb_module_licenses::owner::loaded(read.conn()).await?;
-        Ok((!loaded).then_some(None))
+        Ok(if loaded {
+            Setup::Ready
+        } else {
+            Setup::NotOnPanel("journeys.not_loaded")
+        })
     }
 }
+
+/// What a sale is refused with while the licences journeys are made of are
+/// not loaded.
+pub(crate) const WORDS: &[(&str, &[(&str, &str)])] = &[(
+    "journeys.not_loaded",
+    &[
+        (
+            "fa",
+            "فهرست مجوزها هنوز روی این سایت بارگذاری نشده و از پنل وارد نمی‌شود؛ تا مدیر فنی آن را بارگذاری نکند، فعال‌سازی ممکن نیست.",
+        ),
+        (
+            "en",
+            "The licence list has not been loaded on this site yet and cannot be entered from the panel; until the technical administrator loads it, it cannot be switched on.",
+        ),
+    ],
+)];

@@ -42,10 +42,20 @@ pub trait OwnerWork: Send + Sync {
         Ok(Vec::new())
     }
 
-    /// What the module still lacks before its public pages open: `None` when
-    /// nothing; `Some(path)` with the dashboard screen it is filled on, or
-    /// `Some(None)` when no screen fills it (the operator loads the data).
-    async fn first_missing(&self) -> anyhow::Result<Option<Option<&'static str>>> {
-        Ok(None)
+    /// What the module still lacks before its public pages open.
+    async fn first_missing(&self) -> anyhow::Result<Setup> {
+        Ok(Setup::Ready)
     }
+}
+
+/// What a module lacks before its public pages open.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Setup {
+    /// Nothing.
+    Ready,
+    /// A step the owner fills on the dashboard screen at this path.
+    Step(&'static str),
+    /// Something no dashboard screen fills (the operator loads it), with the
+    /// key of the module's own sentence saying so; a sale is refused with it.
+    NotOnPanel(&'static str),
 }

@@ -120,6 +120,7 @@ impl Module for Licenses {
     }
     fn register(&self, m: &mut ModuleBuilder) {
         m.owner_work(|db| owner::Licences { db });
+        m.wording(owner::WORDS);
         m.setup(SETUP);
         m.command_with(|db| Import { db });
         m.command_with(|db| Derive { db });

@@ -188,7 +188,7 @@ async fn a_new_module_version_can_change_its_own_table() {
 
 // ------------------------------------------- what waits, told by the module
 
-use karb_core::sdk::{OwnerWork, Waiting};
+use karb_core::sdk::{OwnerWork, Setup, Waiting};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
@@ -217,8 +217,8 @@ impl OwnerWork for WaitsWork {
         }])
     }
 
-    async fn first_missing(&self) -> anyhow::Result<Option<Option<&'static str>>> {
-        Ok(Some(Some("/toy/start")))
+    async fn first_missing(&self) -> anyhow::Result<Setup> {
+        Ok(Setup::Step("/toy/start"))
     }
 }
 
