@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { Button, DatePicker, Dialog, Select, TextField, ToggleGroup, toasts } from '$lib/components';
-	import { CHARGES } from '$lib/messages/charges';
+	import { CHARGES } from './messages';
 	import { message, money, requestId, rials, run } from './logic';
 	import MoneyField from './MoneyField.svelte';
 

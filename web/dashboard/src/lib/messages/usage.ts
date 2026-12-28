@@ -67,7 +67,6 @@ const OWN_USAGE = bilingual({
 	features: {
 		aliases: 'نشانی‌های قدیمی با محتوا',
 		cad: 'نقشه‌کشی',
-		charges: 'اجاره و شارژ',
 		content: 'محتوا',
 		faq: 'پرسش‌های متداول',
 		fleet: 'ناوگان',

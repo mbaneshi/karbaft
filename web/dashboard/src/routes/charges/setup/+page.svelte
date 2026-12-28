@@ -3,7 +3,7 @@
 	import { Button, EmptyState, ErrorPanel, Link, NumberField, PageHeader, Select, Skeleton, toasts } from '$lib/components';
 	import { faDigits } from '$lib/components/digits';
 	import { Problem } from '$lib/api';
-	import { CHARGES } from '$lib/messages/charges';
+	import { CHARGES } from '../messages';
 	import type { EntityRow } from '$lib/types';
 	import { listUpTo } from '../../shop/data';
 	import { message, money, run } from '../logic';
