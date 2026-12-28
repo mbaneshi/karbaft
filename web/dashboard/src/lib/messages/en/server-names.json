@@ -676,6 +676,7 @@
 	"متن اصلی، همان‌طور که هست. برای فایل متنی، markdown یا متن PDF، متن آن را این‌جا بگذارید.": "The original text, as it is. For a text, markdown or PDF file, paste its text here.",
 	"متن تیتر": "Headline text",
 	"متن حالت خالی": "Empty state text",
+	"نشانهٔ حالت خالی": "Empty state icon",
 	"متن درشت‌تر، برای مقدمه یا جملهٔ مهم.": "Larger text, for an introduction or an important sentence.",
 	"متن دکمه": "Button text",
 	"متن دکمه ارسال": "Send button text",
@@ -1166,5 +1167,19 @@
 	"۴ آذر": "25 November",
 	"۸۰۰ هزار تومان": "800,000 toman",
 	"۹ تا ۱۳": "9:00–13:00",
-	"۹ تا ۱۳ و ۱۶ تا ۲۰": "9:00–13:00 and 16:00–20:00"
+	"۹ تا ۱۳ و ۱۶ تا ۲۰": "9:00–13:00 and 16:00–20:00",
+	"پیام‌ها": "Messages",
+	"گفتگو": "Conversation",
+	"گفتگوها": "Conversations",
+	"گفتگوی یک مشتری با کسب‌وکار، با پیامک یا بله.": "A customer's conversation with the business, by text message or Bale.",
+	"یک پیام در یک گفتگو.": "One message in a conversation.",
+	"آخرین پیام ارسالی": "Last message sent",
+	"آخرین پیام دریافتی": "Last message received",
+	"حساب": "Account",
+	"خوانده‌نشده": "Unread",
+	"دلیل رد": "Why it was refused",
+	"شناسهٔ ارائه‌دهنده": "Provider's ID",
+	"صف ارسال": "Send queue",
+	"فرستنده": "Sender",
+	"هدف": "Purpose"
 }

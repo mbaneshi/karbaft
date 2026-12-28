@@ -258,6 +258,7 @@
             "x-label": "توضیح"
           },
           "format": {
+            "default": "number",
             "enum": [
               "number",
               "percent",
@@ -276,12 +277,14 @@
             ]
           },
           "height": {
+            "default": 220,
             "maximum": 600,
             "minimum": 80,
             "type": "integer",
             "x-label": "بلندی"
           },
           "orientation": {
+            "default": "horizontal",
             "enum": [
               "horizontal",
               "vertical"
@@ -421,16 +424,19 @@
             "x-label": "نام جدول"
           },
           "pageSize": {
+            "default": 50,
             "maximum": 200,
             "minimum": 1,
             "type": "integer",
             "x-label": "ردیف در هر صفحه"
           },
           "selectable": {
+            "default": false,
             "type": "boolean",
             "x-label": "انتخاب ردیف"
           },
           "tools": {
+            "default": true,
             "type": "boolean",
             "x-label": "ابزار پالایش و ستون"
           }
@@ -595,6 +601,7 @@
             "x-label": "توضیح"
           },
           "format": {
+            "default": "number",
             "enum": [
               "number",
               "percent",
@@ -613,6 +620,7 @@
             ]
           },
           "size": {
+            "default": 180,
             "maximum": 400,
             "minimum": 80,
             "type": "integer",
@@ -700,6 +708,7 @@
         "additionalProperties": false,
         "properties": {
           "idPrefix": {
+            "default": "ef-",
             "type": "string",
             "x-label": "پیشوند شناسه"
           }
@@ -890,6 +899,7 @@
             "x-label": "بیشترین ردیف"
           },
           "note": {
+            "default": null,
             "type": [
               "string",
               "null"
@@ -1108,6 +1118,7 @@
             "x-label": "بیشترین ردیف"
           },
           "note": {
+            "default": null,
             "type": [
               "string",
               "null"
@@ -1374,6 +1385,7 @@
         "additionalProperties": false,
         "properties": {
           "area": {
+            "default": false,
             "type": "boolean",
             "x-label": "سطح زیر خط"
           },
@@ -1382,6 +1394,7 @@
             "x-label": "توضیح"
           },
           "format": {
+            "default": "number",
             "enum": [
               "number",
               "percent",
@@ -1400,6 +1413,7 @@
             ]
           },
           "height": {
+            "default": 220,
             "maximum": 600,
             "minimum": 80,
             "type": "integer",
@@ -1535,6 +1549,7 @@
         "additionalProperties": false,
         "properties": {
           "idPrefix": {
+            "default": "ld-",
             "type": "string",
             "x-label": "پیشوند شناسه"
           },
@@ -1543,12 +1558,14 @@
             "x-label": "ردیفی که باز می‌شود"
           },
           "pageSize": {
+            "default": 25,
             "maximum": 200,
             "minimum": 1,
             "type": "integer",
             "x-label": "ردیف در هر صفحه"
           },
           "searchable": {
+            "default": true,
             "type": "boolean",
             "x-label": "جست‌وجو"
           }
@@ -2069,6 +2086,10 @@
             "x-fact": true,
             "x-label": "داده"
           },
+          "emptyIcon": {
+            "type": "string",
+            "x-label": "نشانهٔ حالت خالی"
+          },
           "emptyText": {
             "type": "string",
             "x-label": "متن حالت خالی"
@@ -2078,10 +2099,12 @@
             "x-label": "عنوان حالت خالی"
           },
           "error": {
+            "default": "",
             "type": "string",
             "x-label": "پیام خطا"
           },
           "level": {
+            "default": 2,
             "enum": [
               2,
               3
@@ -2094,6 +2117,7 @@
             "x-label": "یادداشت"
           },
           "status": {
+            "default": "ready",
             "enum": [
               "loading",
               "ready",
@@ -2125,6 +2149,7 @@
           "error",
           "emptyTitle",
           "emptyText",
+          "emptyIcon",
           "note",
           "level"
         ]
@@ -2302,6 +2327,7 @@
             "x-label": "بیشترین ردیف"
           },
           "note": {
+            "default": null,
             "type": [
               "string",
               "null"
@@ -2415,6 +2441,7 @@
         "additionalProperties": false,
         "properties": {
           "better": {
+            "default": "up",
             "enum": [
               "up",
               "down"
@@ -2427,6 +2454,7 @@
             ]
           },
           "compare": {
+            "default": true,
             "type": "boolean",
             "x-label": "مقایسه با دورهٔ قبل"
           },
@@ -2441,6 +2469,7 @@
             "x-label": "برچسب دو سر"
           },
           "format": {
+            "default": "number",
             "enum": [
               "number",
               "percent",
@@ -2467,6 +2496,7 @@
             "x-label": "عنوان"
           },
           "previous": {
+            "default": null,
             "type": [
               "number",
               "null"
@@ -2938,6 +2968,7 @@
             "x-label": "رقم‌ها"
           },
           "note": {
+            "default": null,
             "type": [
               "string",
               "null"

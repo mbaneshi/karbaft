@@ -71,6 +71,7 @@ pub fn t(lang: Lang, key: &str) -> &'static str {
             "Back to the home page",
         ),
         "blog_title" => ("وبلاگ", "المدونة", "Blog"),
+        "all_posts" => ("همهٔ نوشته‌ها", "كل المقالات", "All posts"),
         "no_posts" => (
             "هنوز نوشته‌ای منتشر نشده است.",
             "لم تُنشر أي مقالات بعد.",

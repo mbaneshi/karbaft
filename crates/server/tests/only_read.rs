@@ -20,7 +20,7 @@ use karb_core::{
     ctx::Ctx,
     ids::UuidV7,
     module::Capabilities,
-    site::{SiteModule, node::refuse_place_writes},
+    site::{SiteModule, all_blocks, node::refuse_place_writes},
 };
 use karb_server::app::{AppState, build_app_with};
 use serde_json::{Value, json};
@@ -333,6 +333,18 @@ async fn a_new_version_of_a_saved_piece_carries_what_the_piece_has() {
     // Another piece does not get it from this one.
     let save = json!({"piece": piece("lib_b", json!({"stay": "on"})), "base_version": 0});
     refused("another piece", run(&t, "composition.save", save).await);
+}
+
+/// The kernel cuts the grid's description before its sentences on the place
+/// keys. This is all it says today.
+#[tokio::test]
+async fn the_grid_says_exactly_this() {
+    let _t = setup().await;
+    let grid = all_blocks().into_iter().find(|b| b.type_ == "grid");
+    assert_eq!(
+        grid.expect("the grid").description,
+        "A container: its blocks in equal columns (columns 1 to 6, may change by screen), or in two unequal columns from the tablet screen up (tracks start_wide or end_wide; not with columns). One column on phones unless columns says otherwise. flow (normal or reverse, may change by screen) puts its blocks in the reverse order on the screens named: one picture can stand above the words on a phone and beside them on a tablet."
+    );
 }
 
 #[tokio::test]

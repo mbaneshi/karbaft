@@ -14,6 +14,7 @@
       "error",
       "emptyTitle",
       "emptyText",
+      "emptyIcon",
       "note",
       "level"
     ],
@@ -150,11 +151,13 @@
           "در حال بارگذاری",
           "آماده",
           "خطا"
-        ]
+        ],
+        "default": "ready"
       },
       "error": {
         "type": "string",
-        "x-label": "پیام خطا"
+        "x-label": "پیام خطا",
+        "default": ""
       },
       "emptyTitle": {
         "type": "string",
@@ -174,7 +177,12 @@
         "enum": [
           2,
           3
-        ]
+        ],
+        "default": 2
+      },
+      "emptyIcon": {
+        "type": "string",
+        "x-label": "نشانهٔ حالت خالی"
       }
     }
   },

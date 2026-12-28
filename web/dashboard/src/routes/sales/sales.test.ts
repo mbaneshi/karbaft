@@ -276,7 +276,16 @@ describe('sales desk screen', () => {
 		setup();
 		render(Sales);
 		const chips = await screen.findByTestId('stage-chips');
-		await fireEvent.click(chips.querySelector<HTMLButtonElement>('[data-stage="demo"]')!);
+		const demo = within(chips).getByRole('button', { name: /^نمایش محصول/ });
+		const every = within(chips).getByRole('button', { name: new RegExp(`^${SALES.all}`) });
+		await fireEvent.click(demo);
+		expect(demo).toHaveAttribute('aria-pressed', 'true');
+		// Releasing it goes back to all, which stays pressed however often it is pressed.
+		await fireEvent.click(demo);
+		expect(every).toHaveAttribute('aria-pressed', 'true');
+		await fireEvent.click(every);
+		expect(every).toHaveAttribute('aria-pressed', 'true');
+		await fireEvent.click(demo);
 		expect(within(screen.getByTestId('deals')).getAllByTestId('deal')).toHaveLength(1);
 		expect(screen.getByTestId('shown')).toHaveTextContent(SALES.shown(1, 4));
 		await fireEvent.click(screen.getByRole('button', { name: SALES.clear }));

@@ -676,6 +676,7 @@
 	"متن اصلی، همان‌طور که هست. برای فایل متنی، markdown یا متن PDF، متن آن را این‌جا بگذارید.": "O texto original, tal como está. Para um ficheiro de texto, markdown ou PDF, cole aqui o respetivo texto.",
 	"متن تیتر": "Texto do título",
 	"متن حالت خالی": "Texto do estado vazio",
+	"نشانهٔ حالت خالی": "Ícone do estado vazio",
 	"متن درشت‌تر، برای مقدمه یا جملهٔ مهم.": "Texto maior, para uma introdução ou uma frase importante.",
 	"متن دکمه": "Texto do botão",
 	"متن دکمه ارسال": "Texto do botão de envio",
@@ -1166,5 +1167,19 @@
 	"۴ آذر": "25 de novembro",
 	"۸۰۰ هزار تومان": "800 000 tomans",
 	"۹ تا ۱۳": "9:00–13:00",
-	"۹ تا ۱۳ و ۱۶ تا ۲۰": "9:00–13:00 e 16:00–20:00"
+	"۹ تا ۱۳ و ۱۶ تا ۲۰": "9:00–13:00 e 16:00–20:00",
+	"پیام‌ها": "Mensagens",
+	"گفتگو": "Conversa",
+	"گفتگوها": "Conversas",
+	"گفتگوی یک مشتری با کسب‌وکار، با پیامک یا بله.": "A conversa de um cliente com a empresa, por SMS ou pelo Bale.",
+	"یک پیام در یک گفتگو.": "Uma mensagem numa conversa.",
+	"آخرین پیام ارسالی": "Última mensagem enviada",
+	"آخرین پیام دریافتی": "Última mensagem recebida",
+	"حساب": "Conta",
+	"خوانده‌نشده": "Por ler",
+	"دلیل رد": "Motivo da recusa",
+	"شناسهٔ ارائه‌دهنده": "ID do fornecedor",
+	"صف ارسال": "Fila de envio",
+	"فرستنده": "Remetente",
+	"هدف": "Finalidade"
 }

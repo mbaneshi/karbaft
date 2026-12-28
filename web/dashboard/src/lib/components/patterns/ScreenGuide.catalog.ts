@@ -13,6 +13,7 @@ export const entry: CatalogEntry = {
 	props: [
 		{ name: 'path', type: 'string', required: true, doc: 'The dashboard address the choice to close is remembered for.' },
 		{ name: 'text', type: 'ScreenGuideText', required: true, doc: '{ why, example, steps: [3] } in Persian.' },
+		{ name: 'shown', type: 'string', doc: 'The line the page header already shows; when `text.why` is the same sentence it is not printed a second time.' },
 		{ name: 'folded', type: 'boolean', doc: 'Default false. True: one line with the button that opens it, without remembering anything.' }
 	],
 	variants: ['open', 'closed'],
