@@ -375,8 +375,8 @@ jobs:
           -v "$GITHUB_WORKSPACE/crates/server/tests/fixtures:/src/crates/server/tests/fixtures:ro"
           oven/bun@sha256:01967713f1169462f5d7a800801b3371a1061262bb44b9425a9049cee5d8eed8
           bash -ec 'cp -r /src /tmp/w;
-          for tool in lead-scout license-catalogue; do
-          cd "/tmp/w/tools/$tool"; bun install --frozen-lockfile; bun test; done'
+          for tool in tools/lead-scout tools/license-catalogue; do
+          cd "/tmp/w/$tool"; bun install --frozen-lockfile; bun test; done'
       - name: deploy gate
         run: bash deploy/test-gate.sh
       - name: which rust legs run
