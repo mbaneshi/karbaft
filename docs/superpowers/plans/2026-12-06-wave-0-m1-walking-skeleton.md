@@ -19,7 +19,7 @@
 3. **M3 Analytics plugin.** The first real plugin: server-side page views, no cookies, no foreign scripts, with a dashboard view. Replaces Umami.
 4. **M4 Secrets, SMS and OTP.** Encrypted write-only secrets, `rotate-key`, the `Sms` port with Kavenegar, the integrations page with a test SMS, optional SMS OTP login, and the log/audit viewer. Covers test 2 and the rest of test 4.
 5. **M5 Request form.** The `requests` collection, a Svelte island form, honeypot, rate limiting and ALTCHA.
-6. **M6 Migration and rollout.** First the **cost inventory script** (per server: app, RAM, CPU, deps from `docker stats` and compose files). Then the importers (`import mdx`, `import directus`), the `redirects` table, the old-sitemap URL test, `export md` and `backup`. Sites move in order of savings: the project site, farzanica and dideeno, then the new surveying office site. Each stays on its current host, with the old stack running in parallel until sign-off. Covers tests 6 and 7.
+6. **M6 Migration and rollout.** First the **cost inventory script** (per server: app, RAM, CPU, deps from `docker stats` and compose files). Then the importers (`import mdx`, `import directus`), the `redirects` table, the old-sitemap URL test, `export md` and `backup`. Sites move in order of savings: the project site, sample customer 1 and sample customer 2, then the new surveying office site. Each stays on its current host, with the old stack running in parallel until sign-off. Covers tests 6 and 7.
 
 ## Global Constraints
 

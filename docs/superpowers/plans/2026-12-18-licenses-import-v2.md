@@ -2,19 +2,19 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** the licences module carries what the journeys roadmap and rah-andaz's filters still lack: who answers each check, online or offline, the gateway, who may apply, which licences share the same requirements, and which checks make up the base kit.
+**Goal:** the licences module carries what the journeys roadmap and sample customer 7's filters still lack: who answers each check, online or offline, the gateway, who may apply, which licences share the same requirements, and which checks make up the base kit.
 
-**Architecture:** raw fields come from the exporter and the import (new optional fields, new side tables, no change to the stage 1 tables). The derived facts (base kit, families) are **computed inside KarBaft** by a pure function behind a new command `licenses.derive`, and proven equal to rah-andaz's own values on the real data. A small read function exposes all of it. No kernel change.
+**Architecture:** raw fields come from the exporter and the import (new optional fields, new side tables, no change to the stage 1 tables). The derived facts (base kit, families) are **computed inside KarBaft** by a pure function behind a new command `licenses.derive`, and proven equal to sample customer 7's own values on the real data. A small read function exposes all of it. No kernel change.
 
 **Tech Stack:** Rust (`karb_core::sdk` only), SQLite side tables, Python 3 standard library (exporter).
 
-**Spec:** the founder approved a licences import v2 on 2026-12-18 (open point 2 of `2026-12-18-journeys-implementation.md`, Task 0 step 3 and the "Founder-gated steps"). Source of the fields: `2026-12-17-rah-andaz-on-karbaft-design.md` and the real catalogue (findings below). Parent: `2026-12-17-licenses-module-stage1.md`.
+**Spec:** the founder approved a licences import v2 on 2026-12-18 (open point 2 of `2026-12-18-journeys-implementation.md`, Task 0 step 3 and the "Founder-gated steps"). Source of the fields: the design for this site, 2026-12-17 and the real catalogue (findings below). Parent: `2026-12-17-licenses-module-stage1.md`.
 
-## What the data says (checked 2026-12-18 on `rah-andaz.sqlite`, read-only)
-- Every inquiry item (40,363) carries `answer_reference` (the authority), `gateway` and `mode` (`برخط` or `غیر برخط`); the other kinds carry none. 81 distinct authorities = rah-andaz's 81. Each inquiry label has exactly one authority.
-- `receiver_types` is set on all 4,902 licences. rah-andaz's applicant flags equal a plain substring rule on it (`اشخاص حقیقی`, `اشخاص حقوقی`, `اتباع خارجی`): 0 differences.
-- **Base kit** = the inquiry labels asked by at least 50 % of the 4,896 licences that have a guide: 9 labels. **Family** = licences with the same set of `kind:label` over inquiry, condition and document: 1,931 families, the largest 824. Re-computed outside rah-andaz's code, both match its stored values exactly.
-- Hence **compute, do not copy**: after the cut-over KarBaft owns the catalogue and must derive these itself; rah-andaz's stored values become the test oracle.
+## What the data says (checked 2026-12-18 on `sample-customer-7.sqlite`, read-only)
+- Every inquiry item (40,363) carries `answer_reference` (the authority), `gateway` and `mode` (`برخط` or `غیر برخط`); the other kinds carry none. 81 distinct authorities = sample customer 7's 81. Each inquiry label has exactly one authority.
+- `receiver_types` is set on all 4,902 licences. sample customer 7's applicant flags equal a plain substring rule on it (`اشخاص حقیقی`, `اشخاص حقوقی`, `اتباع خارجی`): 0 differences.
+- **Base kit** = the inquiry labels asked by at least 50 % of the 4,896 licences that have a guide: 9 labels. **Family** = licences with the same set of `kind:label` over inquiry, condition and document: 1,931 families, the largest 824. Re-computed outside sample customer 7's code, both match its stored values exactly.
+- Hence **compute, do not copy**: after the cut-over KarBaft owns the catalogue and must derive these itself; sample customer 7's stored values become the test oracle.
 
 ## Global Constraints
 - Modules use only `karb_core::sdk`. **No file under `crates/core` changes; no `core-change` label.** Shared files touched outside `crates/modules/licenses/`: `scripts/export-licenses.py`, `scripts/test_export_licenses.py`, one guide page.
@@ -34,7 +34,7 @@
 
 ## Task 1: Exporter v2
 **Files:** Modify `scripts/export-licenses.py`, `scripts/test_export_licenses.py`.
-**Interfaces:** Each item gains `gateway`, `mode`, `answered_by` (from `gateway`, `mode`, `answer_reference`; blank becomes `null`); each licence gains `receiver_types`. New flag `--oracle <file>`: writes JSON `{"families": [[license ids...], ...], "base_kit": [labels], "authorities": [names], "applicant": {id: [person, company, foreign]}}` from rah-andaz's own derived tables (`license_facts`, `license_checks`, `license_authorities`).
+**Interfaces:** Each item gains `gateway`, `mode`, `answered_by` (from `gateway`, `mode`, `answer_reference`; blank becomes `null`); each licence gains `receiver_types`. New flag `--oracle <file>`: writes JSON `{"families": [[license ids...], ...], "base_kit": [labels], "authorities": [names], "applicant": {id: [person, company, foreign]}}` from sample customer 7's own derived tables (`license_facts`, `license_checks`, `license_authorities`).
 - [ ] Failing tests: `new_item_fields_are_exported`, `blank_new_fields_are_null`, `receiver_types_are_exported`, `old_fields_are_unchanged`, `oracle_lists_families_base_kit_authorities_and_flags`, `source_still_opened_read_only`.
 - [ ] Implement; tests pass. Commit.
 
@@ -56,15 +56,15 @@
 - [ ] Failing tests: `items_carry_gateway_mode_and_authority`, `base_kit_items_are_flagged_after_derive`, `family_size_counts_the_licence_itself`, `a_site_that_never_derived_returns_raw_fields_and_no_family` (Review Focus 5), `a_missing_licence_is_still_none`.
 - [ ] Implement with two extra reads (meta, then check and family by label and id); tests pass. Run `cargo test -p karb-module-journeys` unchanged. Commit.
 
-## Task 5: Parity with rah-andaz on the real data
-**Files:** Create `crates/modules/licenses/tests/rahandaz_parity.rs`.
-- [ ] A test marked `#[ignore]`, run by hand with `KARB_RAHANDAZ_JSONL=<export> KARB_RAHANDAZ_ORACLE=<oracle> cargo test -p karb-module-licenses --test rahandaz_parity -- --ignored`: imports every batch, runs `licenses.derive`, and asserts: the base kit equals the oracle's 9 labels; the families equal the oracle's 1,931 as a partition (compared by member sets, not ids); the 81 authorities equal; every licence's applicant flags equal; derive runs in a measured time (record it). CI cannot hold the 4,902-licence catalogue, so the small-catalogue tests of task 3 are the CI proof and this run is the real-data proof.
+## Task 5: Parity with sample customer 7 on the real data
+**Files:** Create the parity test in the licences module.
+- [ ] The parity test in the licences module, marked `#[ignore]` and run by hand: imports every batch, runs `licenses.derive`, and asserts: the base kit equals the oracle's 9 labels; the families equal the oracle's 1,931 as a partition (compared by member sets, not ids); the 81 authorities equal; every licence's applicant flags equal; derive runs in a measured time (record it). CI cannot hold the 4,902-licence catalogue, so the small-catalogue tests of task 3 are the CI proof and this run is the real-data proof.
 - [ ] Run it; paste the figures into the PR. Expected: base kit 9, families 1,931 with the same partition, authorities 81, applicant flag differences 0. Commit.
 
 ## Task 6: Runbook and the next steps (not worker tasks)
 **Files:** Create `docs/guides/licenses-import.md` (export, import, derive, the two-step order, what "derived" means, how to re-run after a re-import).
 - [ ] Write the page; open the PR(s): one for tasks 1 to 3, one for 4 to 6.
-- **Founder-gated:** re-export and import into the rah-andaz preview on arvan-box, then `licenses.derive`; nothing is applied to a site without the founder's go.
+- **Founder-gated:** re-export and import into the sample customer 7 preview on the host, then `licenses.derive`; nothing is applied to a site without the founder's go.
 - **Next plans (not here):** the journeys base-kit stage, by-authority checks and "N other licences share these requirements" (a journeys change that reads the new fields); showing answered-by and online/offline badges on the licence pages; the authorities page and the applicant filter (licences stage 2).
 
 ## Self-review
