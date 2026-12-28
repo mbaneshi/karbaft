@@ -1,6 +1,6 @@
 # Now
 
-**Updated: 2026-12-28 22:49 Tehran** by session 5, the supervisor. State of the hour: `.claude/skills/takeover/supervisor brief`.
+**Updated: 2026-12-28 23:05 Tehran** by session 5, the supervisor. State of the hour: `.claude/skills/takeover/supervisor brief`.
 
 **The repository stays PUBLIC (the founder, 28 December, evening).** In no commit, pull request, issue or document: a customer's name, a price, personal data, a key, the inside address of a server, a weakness. Those go to session 5 alone, never into git.
 The role and its limits: `docs/operations/SUPERVISOR_MANDATE.md`. What stood here before 20:49 is in the history of this branch.
@@ -36,6 +36,8 @@ It takes the place of every earlier ORDER of work. It does not take the place of
 **Rules for it:** a row that is started is finished completely, no two ways side by side in the code · first ONE row completely, then the method is corrected, then the others · first what others depend on, not what is easier · no new ability until this is done, unless the founder asks · work that is running is not stopped · no row that depends on `AppState` starts before `F` says yes to piece 1, whose design fits three rows on paper (simple, middle, hardest; `F` chooses them, `mcp` designs) · no new builder session until the test queue is empty · dates are not guessed.
 
 **The kernel's line budget** (the founder, about 22:48): session 5 and `F` decide it together, before code is written: how many lines, for what, what falls away elsewhere; one line in `crates/core/line-budget`. It is only reported in the evening. To the founder only when the two disagree, or when something cannot be undone. leads: up to 356 lines, the founder's own yes, with their condition.
+
+**Where the first rows stand:** Shop may be built whole (`contract-crate`): `owner_steps()` on `Readiness` with `OwnerStep {key, state, href, skippable}`, the schema mark `x-sample-text`, at most 40 lines in core, `shop_facts.rs` and both `sample_rows` fall in the same merge. leads (`accounts`): `SideTable`, `phone_ends`, `RecordHook`, at most 398 lines (yes of `F` and 5 under the founder's rule; 395 now), full run going. Piece 1 (`mcp`, 4a2a5d14): the shape stands, `F` has **not** said yes yet; the corrections are made on paper, no code. Interface: a shared block goes into the base, a module's own block is registered by its owner, five pages stay hand-written, each page is changed together with its row; #1489 and #1490 go in only as a pair and only when the dashboard is not heavier (today +701 bytes).
 
 **Changes to the order below** (the founder's yes to Shop, `F`'s reading): **Shop is done first** (`contract-crate`), then Search engines, because that one needs `app.rs`, where the stamp and the registering are at work. After the yes to piece 1 `Offers` comes first, small, to try the method; the rest is counted again then, and each row gets the list of kernel pieces it needs and doesn't start before they exist. `engine` and `daftar` count for "no SQL outside the kernel", `daftar` last; `hub` is a program of its own and counted apart. The tree of nodes and `core/view.rs` are the base of the interface and stay in the kernel; those lines are reported apart, not as progress. Registering (5a): `content_plan.rs` goes whole into the content module after v0.18.50; the sample is one small row without a module (`modular`). Piece 1 is also measured against Page builder and Sign-in.
 
@@ -113,8 +115,8 @@ A design may be written while the piece before it is being built; code of two pi
 | Version | Contents | State |
 |---|---|---|
 | v0.18.48 | #1486 | live since 20:24 |
-| v0.18.49 | #1487, 456e93afd: the owner's door, `Find` and `Records`, the Bale repair, Languages | repaired; being tested whole since 22:13; there and back from v0.18.48 passed |
-| v0.18.50 | the four small names, who may call (c0fc7b51), the measures' crate (ffdba4d33), the tests for the planted faults nobody saw, the row for 0609 in `docs/adr/README.md`, the two repaired tests | **merged only when the four faults in `Caller` that no test saw have their tests, green (the founder, 21:35)**: `mcp` writes them, `15` plants them again. `Caller`'s second run holds, the crate's too (15, 22:08: every answer the same) |
+| v0.18.49 | #1487, 456e93afd: the owner's door, `Find` and `Records`, the Bale repair, Languages | **live since 23:01** (merged 22:55, dev d9ebe09f4; 22 parts, 11,163 tests, two parts repeated by other machines with the same counts) |
+| v0.18.50 | the four small names, who may call (c0fc7b51), the measures' crate (ffdba4d33), the tests for the planted faults nobody saw, the row for 0609 in `docs/adr/README.md`, the two repaired tests | `docs/person-names` too. **Merged only when the four faults in `Caller` that no test saw have their tests, green (the founder, 21:35)**: `mcp` has written them (ca8467003), `15` is planting them again. `13` makes one last head from 691af9db6, session 1 pushes it to `train/v0.18.50`, then it is frozen and tested whole. `Caller`'s second run holds, the crate's too (15, 22:08: every answer the same) |
 | v0.18.51 | the 4 queries and 2 types back (`13`), and what is independent and ready | after v0.18.50. Line A (2ef94ad93) and the contact form with the owner's own fields are finished and wait, parked |
 | v0.18.52 | the stamp and the cause, alone (`claude/shape-stamp-n` f6808d8ea) | full run on its branch; second run by `15` |
 
