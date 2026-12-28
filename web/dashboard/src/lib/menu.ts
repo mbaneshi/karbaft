@@ -99,10 +99,36 @@ export const routeMenus: Record<string, MenuDecl> = import.meta.glob<MenuDecl>('
 	import: 'menu'
 });
 
+/**
+ * Which currencies each route folder's screens can handle: the folder's `menu.ts` says it with
+ * `export const currencies = ['IRR']` (the codes of the site's `currency`; the payment providers use
+ * the same word). A folder that says nothing handles all. This is the ONE place the dashboard learns
+ * it: the menu hides such a screen on another currency, and its address, and everything under it,
+ * is closed (`closedHere`).
+ */
+export const routeCurrencies: Record<string, string[]> = Object.fromEntries(
+	Object.entries(import.meta.glob<{ currencies?: string[] }>('../routes/*/menu.ts', { eager: true }))
+		.filter((e): e is [string, { currencies: string[] }] => Array.isArray(e[1].currencies))
+		.map(([file, m]) => [file.split('/')[2], m.currencies])
+);
+
+/** Whether a screen of this route folder can handle the site's currency; an unknown currency is no (never guess). */
+const handles = (folder: string | undefined, currency: string | undefined) => {
+	const limit = folder ? routeCurrencies[folder] : undefined;
+	return !limit || (!!currency && limit.includes(currency));
+};
+
+/** A screen opened by address on a site whose currency it cannot handle (known, and not in its list). */
+export function closedHere(currency: string | undefined, path: string): boolean {
+	return !!currency && !handles(path.split('/')[1], currency);
+}
+
 /** The visible entries, in menu order; one entry per address (the first declared wins). */
 export function buildMenu(decls: Record<string, MenuDecl>, ctx: MenuContext): MenuEntry[] {
 	const seen = new Set<string>();
-	const visible = Object.values(decls)
+	const visible = Object.entries(decls)
+		.filter(([file]) => handles(file.split('/')[2], ctx.currency))
+		.map(([, d]) => d)
 		.flatMap((d) => (typeof d === 'function' ? d(ctx) : [d]))
 		.filter((e) => allowed(ctx.perms, e.permission));
 	const replaced = new Set(visible.flatMap((e) => e.replaces ?? []));
