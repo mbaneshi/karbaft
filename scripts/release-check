@@ -73,6 +73,7 @@ def step_name(line):
     name = re.sub(r"the pack \S+ with", "the pack PACK with", name)
     name = re.sub(r"^old: the \S+ pack", "old: the PACK pack", name)
     name = re.sub(r"the form on /\S+", "the form on /PAGE", name)
+    name = re.sub(r"switches a module off \(\w+\)", "switches a module off (MODULE)", name)
     return re.sub(r"\d+", "N", name)
 
 
@@ -281,11 +282,8 @@ def main():
         script, part = new / "scripts/there-and-back", work / "there" / pack
         if not script.exists():
             return "not run", "this tree has no scripts/there-and-back"
-        fixed = re.search(r'^TAG\b[^\n]*?"(v[0-9][^"]*)"', script.read_text(), re.M)
-        if not fixed or fixed.group(1) != tag:
-            return "not run", f"scripts/there-and-back lists the packs of {fixed.group(1) if fixed else '?'}, not of {tag}"
         shutil.rmtree(part / "there-and-back", ignore_errors=True)
-        code = run([sys.executable, str(script), f"--pack={pack}", f"--work={part}",
+        code = run([sys.executable, str(script), f"--from={tag}", f"--pack={pack}", f"--work={part}",
                     f"--old={programs['old', 'mcp']}", f"--new={programs['new', 'mcp']}"],
                    logs / f"there-{pack}.log", new, 1800)
         log = part / "there-and-back" / f"{pack}.log"

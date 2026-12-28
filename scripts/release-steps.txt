@@ -15,6 +15,10 @@
 # - "direct: the waiting changeset without a new style can be approved": the one waiting changeset is now that
 #   one, "direct: the new program's waiting changeset can be approved".
 # - "new: a proposal and two changesets ... are left waiting": "new: a proposal and a changeset are left waiting".
+# "N: with the line taken out and the unit started again, the old program serves" is gone: `karb-ctl rollback`
+# now refuses while the file has such a line, so the program there is still the new one ("N: with a
+# `currency` line, ..." and "..., the site serves"). That the old program serves after the plain way back
+# is "N: the old program runs and serves", on the site's own file.
 # "the assistant adding a key" is no longer a skip: the assistant part of release-check runs it.
 upgrade * NEW starts on OLD's folder
 upgrade * NEW's dashboard reads every record list and settings group (N)
@@ -58,7 +62,15 @@ upgrade booking N bookings are made on OLD through the public booking page
 upgrade booking a booking works on NEW
 upgrade order three shop orders are placed on OLD
 there_and_back * N: karb-ctl upgrade succeeds again
-there_and_back * N: with the line taken out and the unit started again, the old program serves
+there_and_back * N: with a config line the old program does not read, karb-ctl rollback refuses because of the line, before anything is stopped
+there_and_back * N: with the line taken out and the unit started again, the site serves
+there_and_back * N: karb-ctl rollback succeeds
+there_and_back * N: the old program runs and serves
+there_and_back * N: the page made after the update answers
+there_and_back * N: the owner signs in
+there_and_back * N: every record list and settings group reads (N)
+there_and_back * N: no row is gone or changed
+there_and_back * N: audit verify
 there_and_back * back: all four approvals are waiting again
 there_and_back * back: audit verify
 there_and_back * back: audit verify after deciding
@@ -147,3 +159,6 @@ there_and_back order direct: the order placed after the update can be confirmed
 there_and_back order direct: the orders of before and after the update are there
 there_and_back order new: an order is placed after the update
 there_and_back order old: an order is placed through the checkout
+there_and_back * N: the module switched off before the update is still off
+there_and_back * back: the module switched off before the update is still off
+there_and_back * old: the owner switches a module off (MODULE)
