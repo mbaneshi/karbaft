@@ -1,6 +1,6 @@
 # Now
 
-**Updated: 2026-12-28 18:04 Tehran** by session 5, the supervisor. State of the hour: `.claude/skills/takeover/supervisor brief`.
+**Updated: 2026-12-28 18:11 Tehran** by session 5, the supervisor. State of the hour: `.claude/skills/takeover/supervisor brief`.
 
 **17:41: the repository is PUBLIC for a while, the founder's decision, so that GitHub's jobs run; they do. Everything on every branch can be read by anybody: no customer, no server detail, no weakness in a page, commit or request. The queue goes on in order, v0.18.42 to v0.18.47, one at a time (session 1).**
 The role and its limits: `docs/operations/SUPERVISOR_MANDATE.md`. The script and the mandate are in `dev` since #1390;
@@ -8,9 +8,9 @@ FD-64 to FD-69 are in `dev` since carrier 1 (#1391).
 
 ## The founder's eight decisions (28 December, 18:03; go before everything below)
 
-**Right now only the queue counts.** Six versions wait (v0.18.42 to v0.18.47), v0.18.48 is in its run. **While more than two versions are unmerged, nobody starts new work** (7). The week's quota stands at 86 %: experiments and new design pages only when they open a merge. Finish what runs, push it, one line in the Handover, then stop.
+**Right now only the queue counts.** **v0.18.42 is merged (18:04, `dev` 685ae345c) and live (18:09); v0.18.43 goes next.** Five wait (v0.18.43 to v0.18.47), v0.18.48 is in its run. **While more than two versions are unmerged, nobody starts new work** (7). The week's quota stands at 86 %: experiments and new design pages only when they open a merge. Finish what runs, push it, one line in the Handover, then stop.
 
-**Go on, because each opens a merge:** `1` the queue · `steward worker 3` the checks (`dev` first after every two or three merges) · `contract-file` the jump v0.18.42 to v0.18.47 · `13` v0.18.48 · `15` the named read · `steward worker 1` Languages · `mcp` the four small names, then who may call (P1) · `contract-crate` two tests for the owner's door · `engine-spec` its running full run · `cell-design` its running full run (drift) · `provision-fixes` the tests of a module's own address · `3` writes these decisions and the new definition. **Everybody else: push, then stop, until `5` says the queue is at two.**
+**Go on, because each opens a merge:** `1` the queue · `steward worker 3` the checks (`dev` first after every two or three merges) · `contract-file` the jump v0.18.42 to v0.18.47 · `13` v0.18.48 · `15` the named read · `steward worker 1` Languages · `mcp` the four small names, then who may call (P1) · `engine-spec` its running full run · `cell-design` its running full run (drift) · `provision-fixes` the tests of a module's own address · `3` writes these decisions and the new definition. **Everybody else: push, then stop, until `5` says the queue is at two.**
 
 1. **New kernel names no longer wait for the founder:** `F` has read it and written "fits the entry rule", a second session ran it, tests green; then it merges. The founder sees a daily report and takes back what they don't want. Free by this rule: the owner's door; `Caller` (the operator is a person); the four small names after `F`'s two corrections; `Find`, `Records` and the named read; a budget of names per row.
 2. **A change of behaviour that an owner or customer sees: the same rule,** `F` confirms. Free: the repair of the second Bale message; a wallet hold ends at its own time, with `F`'s two conditions.
@@ -41,9 +41,9 @@ How session 5 reads it, so that nobody has to guess: a counter may not stand hig
 
 | Who | Now | Then |
 |---|---|---|
-| `contract-crate` | `claude/consent-written-once` (a migration: for no version, waits for the founder's word); then `claude/leave-files-1` | done: the owner's door 0b0d47dac (4,861 passed; second run by `13`: 1,428 answers the same, full run going); sitemap, robots and feed a790fb114 (4,846 passed) |
+| `contract-crate` | stopped, everything pushed | the owner's door 9b5637aef: `13`'s two gaps have tests now, no code changed; waits for `F`'s sentence |
 | `mcp` | the four small names: four sentences and two tests corrected, joined onto v0.18.47's head, one full run (item 27); then P1 onto the same head (item 18d) | done: the guard that no module makes an actor (c17f9f47, 0, goes into v0.18.48); the trial of the propose door (eede01c6: one name, 130 kernel lines, "Keys and MCP" 17 -> 12 doors; 4,843 passed), with `F` |
-| `shop` | tries the owner's door as its first outside user: `claude/leave-shop-1` onto 0b0d47dac (a trial) | done: three consent tests (ab654dd59, into v0.18.48); the product list from data repaired after `2`'s four points (`claude/ui-module-read` d1a404618, a TRIAL: seven guards red on purpose, the seventh asks for a new API version); second look by `2`, four properties with `F` |
+| `shop` | stopped, everything pushed | the product list from data (d1a404618, a trial); the shop's file on the owner's door (dd99f22e1, parked) |
 | `provision-fixes` | the tests of a module's own address hold what the code already does right, then onto v0.18.47's head with a full run (item 33) | done: the wide address form with three names (50eb94784); `15`: the offers answer as before, 32 requests compared |
 | `modular` | a trial: "send this person a message" by the person's id, one name instead of crm's sender (`F`'s answer to the nine ties: only two are really new) | done: #1475 (e905ea697) goes into v0.18.48, no build of CI has fewer tests. Then its trial of a new module, the Bale rule for two kinds of message |
 | `steward worker 2` | one answer when a limit is full (429, a stable code, the real wait), `claude/one-answer-when-full` from v0.18.47's join; no limit's number changes, the host agent's check-in stays out | done: Languages 38 -> 36 doors, circle 17,942 -> 17,915 (42d9eebc2), in its second run |
