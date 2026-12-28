@@ -2,7 +2,7 @@
 	import Write from '$lib/Write.svelte';
 	import { NETWORK_ERROR, Problem } from '$lib/api';
 	import { siteOverview } from '$lib/api/overview';
-	import { ErrorPanel, Link, PageHeader, Skeleton, toasts } from '$lib/components';
+	import { Link, LoadState, PageHeader, toasts } from '$lib/components';
 	import { problemMessage } from '$lib/messages';
 	import SchemaForm from '$lib/SchemaForm.svelte';
 	import type { ObjectSchema } from '$lib/types';
@@ -99,14 +99,14 @@
 
 {#if off}
 	<p class="note">{SWITCHES.off}</p>
-{:else if failure}
-	<ErrorPanel message={failure} onretry={load} />
-{:else if !schema}
-	<Skeleton lines={8} />
 {:else}
-	{#if noSms && smsCodeOn}<p class="warning" role="alert">{APPT.noSms}</p>{/if}
-	<Write frozen><WorkingHours />
-	<SchemaForm {schema} bind:value {errorCodes} {busy} {note} {reset} onsubmit={save} /></Write>
+	<LoadState value={schema} error={failure} onretry={load} lines={8}>
+		{#snippet children(schema)}
+			{#if noSms && smsCodeOn}<p class="warning" role="alert">{APPT.noSms}</p>{/if}
+			<Write frozen><WorkingHours />
+			<SchemaForm {schema} bind:value {errorCodes} {busy} {note} {reset} onsubmit={save} /></Write>
+		{/snippet}
+	</LoadState>
 {/if}
 
 <style>

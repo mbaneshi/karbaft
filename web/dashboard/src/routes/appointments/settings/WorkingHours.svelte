@@ -2,7 +2,7 @@
 	import { NETWORK_ERROR, Problem } from '$lib/api';
 	import { COMMA } from '$lib/i18n';
 	import { runCommand } from '$lib/api/commands';
-	import { Button, Checkbox, ErrorPanel, Link, Select, Skeleton, TextField, toasts } from '$lib/components';
+	import { Button, Checkbox, ErrorLine, Link, LoadState, Select, TextField, toasts } from '$lib/components';
 	import { faDigits } from '$lib/components/digits';
 	import { problemMessage } from '$lib/messages';
 	import { base } from '$app/paths';
@@ -125,88 +125,84 @@
 
 <section class="card" aria-labelledby="wh-title">
 	<h2 id="wh-title">{HOURS.title}</h2>
-	{#if failure}
-		<ErrorPanel message={failure} onretry={load} />
-	{:else if !hours}
-		<Skeleton lines={5} />
-	{:else if hours.providers.length === 0}
-		<p class="note">{HOURS.noDoctors}</p>
-	{:else}
-		<p class="note">{HOURS.intro}</p>
-		{#if hours.extra_openings > 0}
-			<p class="problem" role="note">
-				{HOURS.openings(faDigits(hours.extra_openings))}
-				<Link href="{base}/appointments/closed">{HOURS.toOverrides}</Link>
-				<Link href="{base}/e/availability_rule">{HOURS.toRules}</Link>
-			</p>
-		{/if}
-		{#if hours.inactive_with_hours > 0}
-			<p class="note">{HOURS.inactive(faDigits(hours.inactive_with_hours))}</p>
-		{/if}
-		<form
-			onsubmit={(e) => {
-				e.preventDefault();
-				void save(false);
-			}}
-			oninput={edited}
-		>
-			{#if hours.providers.length > 1}
-				<Select
-					id="wh-doctor"
-					label={HOURS.who}
-					bind:value={doctor}
-					placeholder={HOURS.everyone}
-					options={[{ value: '', label: HOURS.everyone }, ...hours.providers.map((p) => ({ value: p.id, label: p.name }))]}
-					onchange={show}
-				/>
-			{/if}
-			{#if doctor && !hours.same}
-				<p class="note">{HOURS.others(hours.providers.find((p) => p.id === doctor)?.name ?? '')}</p>
-			{/if}
-			{#if uneven}<p class="note">{HOURS.uneven}</p>{/if}
-			<fieldset>
-				<legend>{HOURS.days}</legend>
-				<div class="days">
-					{#each WEEK as d, i (d)}
-						<Checkbox id="wh-{d}" label={HOURS.weekdays[i]} bind:checked={days[d]} onchange={edited} />
-					{/each}
-				</div>
-			</fieldset>
-			{#each ranges as range, i (i)}
-				<fieldset class="range">
-					<legend>{i === 0 ? HOURS.first : HOURS.second}</legend>
-					<TextField id="wh-start-{i}" label={HOURS.from} bind:value={range.start} dir="ltr" inputmode="numeric" placeholder="16:00" />
-					<TextField id="wh-end-{i}" label={HOURS.to} bind:value={range.end} dir="ltr" inputmode="numeric" placeholder="20:00" />
-				</fieldset>
-			{/each}
-			{#if error}<p class="problem" role="alert">{error}</p>{/if}
-			{#if closed}
-				<p class="problem" role="alert">
-					{closed}
-					<Link href="#f-closed_weekdays-{closedDay}">{HOURS.toClosedDays}</Link>
-					<Link href="{base}/e/provider">{HOURS.toDoctors}</Link>
+	<LoadState value={hours} error={failure} onretry={load} isEmpty={(h) => h.providers.length === 0} emptyTitle={HOURS.noDoctors} small>
+		{#snippet children(hours)}
+			<p class="note">{HOURS.intro}</p>
+			{#if hours.extra_openings > 0}
+				<p class="problem" role="note">
+					{HOURS.openings(faDigits(hours.extra_openings))}
+					<Link href="{base}/appointments/closed">{HOURS.toOverrides}</Link>
+					<Link href="{base}/e/availability_rule">{HOURS.toRules}</Link>
 				</p>
 			{/if}
-			{#if warning}
-				<div class="problem" role="alert">
-					{#each lost as l (l.name)}
-						{#if l.closes.length}<p>{HOURS.closes(dayNames(l.closes), l.name)}</p>{/if}
-						{#if l.opens.length}<p>{HOURS.opens(dayNames(l.opens), l.name)}</p>{/if}
-						{#each l.times as t (t.from)}
-							<p>{HOURS.moves(l.name, dayNames(t.days), times(t.from), times(input().ranges))}</p>
-						{/each}
-					{/each}
-					{#if warning.bookings_outside > 0}
-						<p>{HOURS.outside(faDigits(warning.bookings_outside))}</p>
-					{/if}
-				</div>
-				<Button variant="primary" disabled={busy} onclick={() => save(true)}>{HOURS.confirm}</Button>
-			{:else}
-				<Button variant="primary" type="submit" disabled={busy}>{HOURS.save}</Button>
+			{#if hours.inactive_with_hours > 0}
+				<p class="note">{HOURS.inactive(faDigits(hours.inactive_with_hours))}</p>
 			{/if}
-		</form>
-		<p class="note">{HOURS.pageText} <Link href="{base}/e/page">{HOURS.toPages}</Link></p>
-	{/if}
+			<form
+				onsubmit={(e) => {
+					e.preventDefault();
+					void save(false);
+				}}
+				oninput={edited}
+			>
+				{#if hours.providers.length > 1}
+					<Select
+						id="wh-doctor"
+						label={HOURS.who}
+						bind:value={doctor}
+						placeholder={HOURS.everyone}
+						options={[{ value: '', label: HOURS.everyone }, ...hours.providers.map((p) => ({ value: p.id, label: p.name }))]}
+						onchange={show}
+					/>
+				{/if}
+				{#if doctor && !hours.same}
+					<p class="note">{HOURS.others(hours.providers.find((p) => p.id === doctor)?.name ?? '')}</p>
+				{/if}
+				{#if uneven}<p class="note">{HOURS.uneven}</p>{/if}
+				<fieldset>
+					<legend>{HOURS.days}</legend>
+					<div class="days">
+						{#each WEEK as d, i (d)}
+							<Checkbox id="wh-{d}" label={HOURS.weekdays[i]} bind:checked={days[d]} onchange={edited} />
+						{/each}
+					</div>
+				</fieldset>
+				{#each ranges as range, i (i)}
+					<fieldset class="range">
+						<legend>{i === 0 ? HOURS.first : HOURS.second}</legend>
+						<TextField id="wh-start-{i}" label={HOURS.from} bind:value={range.start} dir="ltr" inputmode="numeric" placeholder="16:00" />
+						<TextField id="wh-end-{i}" label={HOURS.to} bind:value={range.end} dir="ltr" inputmode="numeric" placeholder="20:00" />
+					</fieldset>
+				{/each}
+				<ErrorLine message={error} />
+				{#if closed}
+					<p class="problem" role="alert">
+						{closed}
+						<Link href="#f-closed_weekdays-{closedDay}">{HOURS.toClosedDays}</Link>
+						<Link href="{base}/e/provider">{HOURS.toDoctors}</Link>
+					</p>
+				{/if}
+				{#if warning}
+					<div class="problem" role="alert">
+						{#each lost as l (l.name)}
+							{#if l.closes.length}<p>{HOURS.closes(dayNames(l.closes), l.name)}</p>{/if}
+							{#if l.opens.length}<p>{HOURS.opens(dayNames(l.opens), l.name)}</p>{/if}
+							{#each l.times as t (t.from)}
+								<p>{HOURS.moves(l.name, dayNames(t.days), times(t.from), times(input().ranges))}</p>
+							{/each}
+						{/each}
+						{#if warning.bookings_outside > 0}
+							<p>{HOURS.outside(faDigits(warning.bookings_outside))}</p>
+						{/if}
+					</div>
+					<Button variant="primary" disabled={busy} onclick={() => save(true)}>{HOURS.confirm}</Button>
+				{:else}
+					<Button variant="primary" type="submit" disabled={busy}>{HOURS.save}</Button>
+				{/if}
+			</form>
+			<p class="note">{HOURS.pageText} <Link href="{base}/e/page">{HOURS.toPages}</Link></p>
+		{/snippet}
+	</LoadState>
 </section>
 
 <style>
