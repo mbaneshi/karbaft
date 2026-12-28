@@ -95,15 +95,16 @@ fresh() {
 	ln -s "$KARB_LIB/versions/karb-v2" "$KARB_LIB/sites/alpha"
 	python3 -I "$top/db.py" crash "$data/karb.db"
 	[[ -s $data/karb.db-wal ]] || { echo "no -wal after the crash" >&2; exit 1; }
-	python3 -I "$top/db.py" make "$backups/karb-20261201T000000Z.db" then
+	python3 -I "$top/db.py" make "$backups/karb-20261201T000000Z.db" 'then'
 	printf '%s\n' "$KARB_LIB/versions/karb-v1" "$backups/karb-20261201T000000Z.db" \
 		"$KARB_LIB/versions/karb-v2" >"$KARB_LIB/sites/alpha.previous"
 	mkdir -p "$top/w/files"
 	for d in $dirs; do
 		mkdir -p "$data/$d" "$top/w/files/$d"
 		echo now >"$data/$d/mark"
-		echo then >"$top/w/files/$d/mark"
+		echo 'then' >"$top/w/files/$d/mark"
 	done
+	# shellcheck disable=SC2086 # a list of words
 	(cd "$top/w/files" && tar -cf "$backups/karb-20261201T000000Z.files.tar" $dirs)
 }
 
@@ -124,7 +125,7 @@ boot() {
 	[[ -f $data/karb.db ]] || { echo 'an empty database'; return; }
 	case $(sql rows "$data/karb.db") in
 	"now1 now2") echo now ;;
-	then) echo then ;;
+	'then') echo 'then' ;;
 	*) echo "a database holding: $(sql rows "$data/karb.db")" ;;
 	esac
 }
@@ -152,7 +153,8 @@ cuts() { # cuts <name> <files after> <command...>
 			[[ ! -e $KARB_LIB/sites/alpha.swap ]] || { ! bash "$ctl" exec alpha -- status >/dev/null 2>&1 ||
 				bad "$name cut $when step $n: exec runs over a half-done swap"; }
 			db=$(boot) f=$(files) prog=$(basename "$(readlink "$KARB_LIB/sites/alpha")")
-			local at="$name cut $when step $n ($(sed -n "s/^$n //p" "$top/steps" | sed "s|$top/w/||g"))"
+			local at
+			at="$name cut $when step $n ($(sed -n "s/^$n //p" "$top/steps" | sed "s|$top/w/||g"))"
 			case $db in
 			refused) continue ;;
 			now) [[ $f == now && ($name != rollback || $prog == karb-v2) ]] || bad "$at: old database, files '$f', $prog" ;;
@@ -174,7 +176,7 @@ cuts() { # cuts <name> <files after> <command...>
 named=()
 ! grep -q -- '--with-backup' "$ctl" || named=(--with-backup)
 cuts rollback now rollback alpha ${named[@]+"${named[@]}"}
-cuts restore then restore alpha "$backups/karb-20261201T000000Z.db" --damaged
+cuts restore 'then' restore alpha "$backups/karb-20261201T000000Z.db" --damaged
 
 for u in karb.service karb-backup@.service karb-home-commit@.service; do
 	grep -qx 'AssertPathExists=!/usr/local/lib/karb/sites/%i.swap' "$root/deploy/$u" || bad "$u starts over a half-done swap"
