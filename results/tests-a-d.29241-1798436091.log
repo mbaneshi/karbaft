@@ -1,0 +1,46 @@
+   Compiling karb-core v0.1.0 (/home/user/mbaneshi/kb-t39/crates/core)
+   Compiling karb-fleet-proto v0.1.0 (/home/user/mbaneshi/kb-t39/crates/fleet-proto)
+   Compiling karb-server v0.1.0 (/home/user/mbaneshi/kb-t39/crates/server)
+   Compiling karb-docs v0.1.0 (/home/user/mbaneshi/kb-t39/crates/docs)
+   Compiling karb-agent v0.1.0 (/home/user/mbaneshi/kb-t39/crates/agent)
+   Compiling karb-contract v0.1.0 (/home/user/mbaneshi/kb-t39/crates/contract)
+   Compiling karb-module-blocks v0.1.0 (/home/user/mbaneshi/kb-t39/crates/modules/blocks)
+   Compiling karb-engine v0.1.0 (/home/user/mbaneshi/kb-t39/crates/engine)
+   Compiling karb-module-crm v0.1.0 (/home/user/mbaneshi/kb-t39/crates/modules/crm)
+   Compiling karb-module-shop v0.1.0 (/home/user/mbaneshi/kb-t39/crates/modules/shop)
+   Compiling karb-module-licenses v0.1.0 (/home/user/mbaneshi/kb-t39/crates/modules/licenses)
+   Compiling karb-module-knowledge v0.1.0 (/home/user/mbaneshi/kb-t39/crates/modules/knowledge)
+   Compiling karb-provider-openai-compat v0.1.0 (/home/user/mbaneshi/kb-t39/crates/providers/openai_compat)
+   Compiling karb-module-studio v0.1.0 (/home/user/mbaneshi/kb-t39/crates/modules/studio)
+   Compiling karb-provider-kavenegar v0.1.0 (/home/user/mbaneshi/kb-t39/crates/providers/kavenegar)
+   Compiling karb-module-journeys v0.1.0 (/home/user/mbaneshi/kb-t39/crates/modules/journeys)
+   Compiling karb-module-fleet v0.1.0 (/home/user/mbaneshi/kb-t39/crates/modules/fleet)
+   Compiling karb-provider-mellipayamak v0.1.0 (/home/user/mbaneshi/kb-t39/crates/providers/mellipayamak)
+   Compiling karb-module-work v0.1.0 (/home/user/mbaneshi/kb-t39/crates/modules/work)
+   Compiling karb-module-seo v0.1.0 (/home/user/mbaneshi/kb-t39/crates/modules/seo)
+   Compiling karb-provider-s3 v0.1.0 (/home/user/mbaneshi/kb-t39/crates/providers/s3)
+   Compiling karb-provider-bale v0.1.0 (/home/user/mbaneshi/kb-t39/crates/providers/bale)
+   Compiling karb-module-aliases v0.1.0 (/home/user/mbaneshi/kb-t39/crates/modules/aliases)
+   Compiling karb-module-redirects v0.1.0 (/home/user/mbaneshi/kb-t39/crates/modules/redirects)
+   Compiling karb-provider-smsgate v0.1.0 (/home/user/mbaneshi/kb-t39/crates/providers/smsgate)
+   Compiling karb-module-faq v0.1.0 (/home/user/mbaneshi/kb-t39/crates/modules/faq)
+   Compiling karb-provider-stripe v0.1.0 (/home/user/mbaneshi/kb-t39/crates/providers/stripe)
+   Compiling karb-provider-zibal v0.1.0 (/home/user/mbaneshi/kb-t39/crates/providers/zibal)
+   Compiling karb-provider-ifthenpay v0.1.0 (/home/user/mbaneshi/kb-t39/crates/providers/ifthenpay)
+   Compiling karb-provider-zarinpal v0.1.0 (/home/user/mbaneshi/kb-t39/crates/providers/zarinpal)
+   Compiling karb-daftar v0.1.0 (/home/user/mbaneshi/kb-t39/crates/daftar)
+   Compiling karb-module-appointments v0.1.0 (/home/user/mbaneshi/kb-t39/crates/modules/appointments)
+   Compiling karb-module-leads v0.1.0 (/home/user/mbaneshi/kb-t39/crates/modules/leads)
+   Compiling karb-modules v0.1.0 (/home/user/mbaneshi/kb-t39/crates/modules/all)
+    Finished `test` profile [unoptimized] target(s) in 2m 16s
+114 programs in 132 processes, 3 at once
+
+1253 passed, 0 failed, 6 ignored in 346 s; the longest:
+      92 s  assistant_parity
+      57 s  assistant
+      47 s  demo_packs every_pack_applies_on_the_demo_build_and_twice_adds_nothing
+      47 s  demo_packs every_direction_of_every_pack_applies
+      41 s  assistant_answers
+      41 s  compositions
+      39 s  cli
+      33 s  agent_turn
