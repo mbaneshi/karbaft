@@ -1,7 +1,7 @@
-//! A page whose text does not read is not saved (the founder, 28 December
-//! 2026, point 11 of `UI_ENGINE.md`): the refusal names the nearest value that
-//! passes, and only what is added or changed is measured. Today the one stored
-//! thing that can fail is the veil of a box with a picture.
+//! The measure of whether text reads on the veil of a box with a picture: it
+//! names the nearest value that passes and measures only what is added or
+//! changed. Nothing asks it yet, so nothing is refused (`UI_ENGINE.md` point 11
+//! says a page whose text does not read is not saved).
 
 use super::finding::{Finding, Level, Measure, Nearest};
 use super::free::Role;

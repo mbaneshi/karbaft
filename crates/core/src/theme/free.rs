@@ -48,9 +48,9 @@ impl<'de, const S: i32> Deserialize<'de> for Fixed<S> {
 pub type Hundredths = Fixed<100>;
 /// A colour's opacity: thousandths (hundredths lose 155 of its 256 values).
 pub type Thousandths = Fixed<1000>;
-/// A colour's lightness and chroma: ten-thousandths. With thousandths one hex
-/// colour in five comes back changed.
-pub type TenThousandths = Fixed<10000>;
+/// A colour's lightness and chroma: hundred-thousandths, so a hex colour comes
+/// back as it was. With ten-thousandths one in 1,200 did not.
+pub type HundredThousandths = Fixed<100000>;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Unit {
@@ -115,8 +115,8 @@ pub enum Role {
 /// A colour in OKLCH. It stands only inside `light` and `dark`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 pub struct Lch {
-    pub l: TenThousandths,
-    pub c: TenThousandths,
+    pub l: HundredThousandths,
+    pub c: HundredThousandths,
     pub h: Hundredths,
     pub a: Thousandths,
 }
@@ -232,16 +232,18 @@ fn lch(v: Value) -> Result<Lch, String> {
     #[derive(Deserialize)]
     #[serde(deny_unknown_fields)]
     struct Raw {
-        l: TenThousandths,
-        c: TenThousandths,
+        l: HundredThousandths,
+        c: HundredThousandths,
         h: Hundredths,
         a: Thousandths,
     }
     let Raw { l, c, h, a } = exact(v)?;
     // OKLCH chroma does not pass 0.4 inside any screen's colours.
-    let chroma = (0..=4000).contains(&c.0);
-    if !(l.within(0, 1) && chroma && h.within(0, 360) && a.within(0, 1)) {
-        return Err("l and a are 0 to 1, c 0 to 0.4, h 0 to 360".into());
+    let chroma = (0..=40000).contains(&c.0);
+    // 360 is 0 written a second way.
+    let hue = (0..36000).contains(&h.0);
+    if !(l.within(0, 1) && chroma && hue && a.within(0, 1)) {
+        return Err("l and a are 0 to 1, c 0 to 0.4, h 0 to under 360".into());
     }
     Ok(Lch { l, c, h, a })
 }

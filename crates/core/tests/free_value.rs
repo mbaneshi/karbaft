@@ -4,7 +4,7 @@
 use karb_core::theme::free::{Free, StepOr};
 use karb_core::theme::scale::{Responsive, SpaceStep};
 use karb_core::theme::see_through::seen;
-use karb_core::theme::{Input, Mode, PRESETS, derive};
+use karb_core::theme::{Input, Mode, ModeTokens, PRESETS, Rgb, derive};
 use serde_json::{Value, json};
 
 fn reads(v: &Value) -> Free {
@@ -68,21 +68,39 @@ fn the_screen_is_outside_and_the_mode_inside() {
     refused(json!({"light": {"base": red()}, "dark": red()}));
 }
 
-/// A colour Rust reads from a preset comes back the same hex.
+/// The hex a colour is painted as after it was written at the type's decimals.
+fn painted(colour: Rgb, tokens: &ModeTokens) -> Option<(Rgb, u8)> {
+    let o = colour.to_oklch();
+    let q = |x: f64, s: f64| (x * s).round() / s;
+    let lch = json!({"l": q(o.l, 1e5), "c": q(o.c, 1e5), "h": q(o.h, 100.0) % 360.0, "a": 1});
+    let Free::Colour(held) = reads(&json!({"light": lch, "dark": lch})) else {
+        panic!("not a colour")
+    };
+    seen(held, Mode::Light, tokens)
+}
+
+/// Every preset's brand colour and a sample of all hex colours come back the
+/// same.
 #[test]
-fn the_brand_colours_of_every_preset_survive() {
+fn a_hex_colour_survives_being_stored() {
     let p = &PRESETS[0];
-    let tokens = derive(&Input::with_colors(p.primary, p.accent)).unwrap();
-    for colour in PRESETS.iter().flat_map(|p| [p.primary, p.accent]) {
-        let o = colour.to_oklch();
-        let q = |x: f64, s: f64| (x * s).round() / s;
-        let lch = json!({"l": q(o.l, 1e4), "c": q(o.c, 1e4), "h": q(o.h, 100.0), "a": 1});
-        let Free::Colour(held) = reads(&json!({"light": lch, "dark": lch})) else {
-            panic!("not a colour")
-        };
-        let back = seen(held, Mode::Light, &tokens.modes[&Mode::Light]);
-        assert_eq!(back, Some((colour, 255)), "{colour}");
-    }
+    let derived = derive(&Input::with_colors(p.primary, p.accent)).unwrap();
+    let tokens = &derived.modes[&Mode::Light];
+    let step = || (0..=255u8).step_by(5);
+    let sample = step().flat_map(|r| step().flat_map(move |g| step().map(move |b| Rgb(r, g, b))));
+    let changed: Vec<String> = PRESETS
+        .iter()
+        .flat_map(|p| [p.primary, p.accent])
+        .chain(sample)
+        .filter(|&c| painted(c, tokens) != Some((c, 255)))
+        .map(|c| c.to_string())
+        .collect();
+    assert!(
+        changed.is_empty(),
+        "{} changed: {:?}",
+        changed.len(),
+        &changed[..changed.len().min(5)]
+    );
 }
 
 #[test]
@@ -99,7 +117,12 @@ fn more_decimals_than_the_type_holds_are_refused() {
     refused(json!({"len": 1.234, "unit": "rem"}));
     refused(json!({"len": 1.500000001, "unit": "rem"}));
     refused(json!({"deg": 0.001}));
-    for (key, value) in [("l", 0.62801), ("c", 0.20001), ("h", 29.001), ("a", 0.0001)] {
+    for (key, value) in [
+        ("l", 0.628001),
+        ("c", 0.200001),
+        ("h", 29.001),
+        ("a", 0.0001),
+    ] {
         let mut lch = red();
         lch[key] = json!(value);
         refused(json!({"light": lch, "dark": red()}));
@@ -142,7 +165,10 @@ fn outside_its_bounds_a_number_is_refused() {
     refused(json!({"len": 5000, "unit": "px"}));
     refused(json!({"len": 101, "unit": "%"}));
     refused(json!({"deg": 361}));
-    for (key, value) in [("l", 1.001), ("c", 0.5), ("h", 361.0), ("a", -0.1)] {
+    let mut last = red();
+    last["h"] = json!(359.99);
+    reads(&json!({"light": last, "dark": last}));
+    for (key, value) in [("l", 1.001), ("c", 0.5), ("h", 360.0), ("a", -0.1)] {
         let mut lch = red();
         lch[key] = json!(value);
         refused(json!({"light": red(), "dark": lch}));

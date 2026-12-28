@@ -1,8 +1,13 @@
-//! No key of the stored look is written before a release reads it: the type
-//! holds exactly the keys named in `stored_shapes::LOOK_KEYS`.
+//! A new field of the look's or the palette's type stops this file from
+//! compiling, and a new key in their schema turns it red: first a release that
+//! reads the key, live, then the one that stores it. The full guard is
+//! `shapes.txt` (`karb-server`, `names_list.rs`), not this list.
+//!
+//! v0.18.40 is the first release that keeps the owner's look beside a top-level
+//! key it does not know. A top-level key waits in `site::theme::LATER_KEYS`;
+//! inside `palette` or `scales` nothing tolerates one yet.
 
 use karb_core::site::theme::{LATER_KEYS, ThemeSettings};
-use karb_core::stored_shapes::LOOK_KEYS;
 use karb_core::theme::palette::{Palette, Stops};
 use serde_json::Value;
 use std::collections::BTreeSet;
@@ -26,6 +31,19 @@ fn keys(v: &Value, at: &str, out: &mut BTreeSet<String>) {
         _ => {}
     }
 }
+
+const LOOK_KEYS: &str = "accent body_face density derivation_version heading_face look motion \
+    preset primary roundness type_pair palette palette.ground palette.blends palette.blends.blend-1 \
+    palette.blends.blend-1.from palette.blends.blend-1.to palette.blends.blend-2 \
+    palette.blends.blend-2.from palette.blends.blend-2.to palette.blends.blend-3 \
+    palette.blends.blend-3.from palette.blends.blend-3.to palette.tones palette.tones.tone-1 \
+    palette.tones.tone-2 palette.tones.tone-3 palette.tones.tone-4 palette.tones.tone-5 \
+    palette.tones.tone-6 scales scales.motion scales.motion.base scales.motion.distance \
+    scales.motion.fast scales.radius scales.radius.card scales.radius.control scales.screen \
+    scales.screen.desktop scales.screen.small scales.screen.tablet scales.space scales.space.2xl \
+    scales.space.2xs scales.space.3xl scales.space.l scales.space.m scales.space.s scales.space.xl \
+    scales.space.xs scales.type scales.type.2xl scales.type.display scales.type.heading_weight \
+    scales.type.lg scales.type.sm scales.type.xl scales.width scales.width.narrow scales.width.page";
 
 /// The palette's schema is written by hand, so its struct could gain a field
 /// the schema does not show. A new field stops this file from compiling.
@@ -66,7 +84,7 @@ fn the_look_holds_no_key_that_no_release_reads() {
     assert!(
         added.is_empty(),
         "{added:?} can be stored and no release is named as reading it: first a release that \
-         reads the key, live, then the one that stores it (stored_shapes::LOOK_KEYS)"
+         reads the key, live, then the one that stores it (LOOK_KEYS, tests/look_keys.rs)"
     );
     let gone: Vec<_> = named.difference(&held).collect();
     assert!(

@@ -17,14 +17,12 @@ measure. A JSON schema for the editor and the assistant is not written either.
   be a role while the other is free.
 - **Gradient:** `{"kind":…}` at the top; each stop's `color` is a role or `light` with `dark`. So a gradient has no
   second form for dark: same angle and places, other colours. Stops go out as hex (no CSS is written yet).
-- **Precision:** `l`, `c` 1/10000; `h` 1/100; `a` 1/1000. `angle` is `{"deg":n}`, required when linear, refused when
+- **Precision:** `l`, `c` 1/100000 (F, after reading this page); `h` 1/100 and under 360 (360 is 0 written twice); `a` 1/1000. `angle` is `{"deg":n}`, required when linear, refused when
   radial; `at` 0..100 in order; roles are `surface.page|raised|sunken|inverse`, `text.default|muted|brand`,
   `accent.default`.
 
-**Open, for F:** "the exact brand colour must survive" is not quite met at these decimals. Every preset colour does.
-Of 5.6 million sampled hex colours 4679 (0.08%) come back changed, 24 by more than one level. With `l`, `c` in
-1/100000 none changed. Allowing more decimals later is a wider reading, so it needs its own reading release once
-anything stores a free value.
+**The exact colour survives:** at these decimals none of 5.6 million sampled hex colours comes back changed (measured
+once); `free_value.rs` keeps every preset colour and a sample of 140,000.
 
 **Still to build, with the first key:** the reading release (keeps the value, accepts it on save and restore, refuses
 only adding or changing it).

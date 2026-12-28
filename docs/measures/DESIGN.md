@@ -9,7 +9,7 @@ A site has no browser. So a measure is either **proved from the data** (Rust, at
 | **Phone width** (360 px) | each free value inside bounds that cannot overflow: no fixed width above 360, no unbroken box | wrapping of real words, and everything the bounds do not cover | free values, canvas, fonts |
 | **Weight of the page** | bytes of the HTML, CSS and script as rendered in Rust, plus stored sizes of fonts, pictures and video; script already has its 2,048 ceiling | nothing | fonts, video, later code |
 | **Glass on a cheap phone** | a budget: how many blurred surfaces, their radius, none animated | frame time, and only on a real phone: a desktop browser slowed down is a guess | glass, endless motion |
-| **A new key of the site look** (not a sense of the eye: a way back) | the type and its schema hold only the keys in `stored_shapes::LOOK_KEYS` (**built**, `tests/look_keys.rs`) | nothing | every new key of the look |
+| **A new key of the site look** (not a sense of the eye: a way back) | the type and its schema hold only the keys in `LOOK_KEYS` (**built**, `tests/look_keys.rs`; the full guard is `shapes.txt`) | nothing | every new key of the look |
 
 **Where each runs.** Data measures: in the kernel, in the one save path, so the editor, API, packs and assistant all
 meet it. Drawn measures, three places, none complete: (a) CI, over the shipped blocks and presets with long Persian
