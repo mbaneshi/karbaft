@@ -7,7 +7,7 @@
 //! recording began, so that a reader can tell "none recorded" from "not
 //! recorded yet".
 
-use crate::outreach::TS;
+use karb_core::sdk::to_db;
 use karb_core::sdk::{
     ActorKind, Autonomy, Command, CommandError, Ctx, Db, SqliteConnection, Value, anyhow,
     async_trait, json, sqlx,
@@ -71,7 +71,7 @@ pub(crate) async fn record(
     .bind(id)
     .bind(from)
     .bind(to)
-    .bind(ctx.clock.now().format(TS).to_string())
+    .bind(to_db(ctx.clock.now()))
     .bind(&ctx.actor.sub)
     .bind(kind(&ctx.actor.kind))
     .execute(&mut *conn)

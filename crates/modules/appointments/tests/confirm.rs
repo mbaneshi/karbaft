@@ -374,6 +374,51 @@ async fn release_hold_expires_a_held_booking_and_frees_its_cells() {
     assert_eq!(out["released"], false);
 }
 
+/// A booking whose data is unreadable is there: every command that opens one
+/// says so, and none answers as if the id were unknown or nothing were to do.
+#[tokio::test]
+async fn a_booking_with_unreadable_data_is_an_error_and_not_a_missing_one() {
+    let s = site().await;
+    let c = clinic(&s, json!({})).await;
+    let (id, code) = held(&s, &c).await;
+    let moved = json!({"booking": id, "start": wed("11:00").to_rfc3339(), "idempotency_key": "m"});
+    let one = json!({ "booking": id });
+    let commands = [
+        (
+            visitor(),
+            "appointment.confirm",
+            json!({"booking": id, "code": code}),
+        ),
+        (system(), "appointment.release_hold", one.clone()),
+        (s.owner().clone(), "appointment.reschedule", moved),
+        (
+            s.owner().clone(),
+            "appointment.set_status",
+            json!({"booking": id, "status": "cancelled"}),
+        ),
+        (system(), "appointment.hold.expire", one.clone()),
+        (system(), "appointment.remind", one),
+    ];
+    let store = async |data: &str| {
+        sqlx::query("UPDATE appointments_booking SET data = ? WHERE id = ?")
+            .bind(data)
+            .bind(&id)
+            .execute(s.pool())
+            .await
+    };
+    // The table's indexes refuse text that is no JSON; JSON `null` gets in.
+    assert!(store("broken").await.is_err());
+    store("null").await.unwrap();
+    let mut wrong = vec![];
+    for (actor, command, input) in commands {
+        match s.run_at(&actor, command, input, now()).await {
+            Err(CommandError::Other(_)) => {}
+            answer => wrong.push(format!("{command}: {answer:?}")),
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
+}
+
 #[tokio::test]
 async fn release_hold_leaves_a_booked_booking_alone() {
     let s = site().await;

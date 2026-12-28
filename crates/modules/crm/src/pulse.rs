@@ -25,13 +25,14 @@
 //! database error still fails, and rolls back, the whole tick.
 
 use crate::outreach::{
-    SQL_BUSINESS, SQL_CONTACT, SQL_OPPORTUNITY, TS, create_draft, no_visitors, other, usable_asset,
+    SQL_BUSINESS, SQL_CONTACT, SQL_OPPORTUNITY, create_draft, no_visitors, other, usable_asset,
 };
 use crate::said_no::business_said_no;
 use crate::{
     Business, Channel, Contact, Opportunity, OutreachDraft, OutreachSettings, load_settings,
 };
 use chrono::{DateTime, Duration, Utc};
+use karb_core::sdk::to_db;
 use karb_core::sdk::{
     Autonomy, Command, CommandError, Ctx, Db, Entity, SqliteConnection, Tx, async_trait,
     country_in, json, sqlx,
@@ -205,7 +206,7 @@ async fn follow_up_row(
     draft_one(tx, ctx, settings, id, Kind::FollowUp).await?;
     let (mut opp, version) = row(tx.conn(), SQL_OPPORTUNITY, id).await?;
     let days = i64::from(settings.recontact_days.max(1));
-    opp["next_follow_up"] = json!((now + Duration::days(days)).format(TS).to_string());
+    opp["next_follow_up"] = json!(to_db(now + Duration::days(days)));
     tx.update(ctx, Opportunity::TYPE, id, opp, version)
         .await
         .map_err(refused_write)?;

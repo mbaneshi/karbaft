@@ -13,17 +13,15 @@
 //! off and when they get a new sign-in link (subscriptions on those events,
 //! ADR 0049).
 
-use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
 use chrono::{DateTime, Duration, Utc};
 use karb_core::sdk::sqlx::SqlitePool;
+use karb_core::sdk::to_db;
 use karb_core::sdk::{
     ActorKind, Audit, Autonomy, Command, CommandError, Ctx, Db, FieldErrors, JobDecl, Lane, Module,
-    ModuleBuilder, SubscriptionDecl, anyhow, async_trait, sqlx,
+    ModuleBuilder, Secret, SubscriptionDecl, anyhow, async_trait, sqlx,
 };
-use rand::Rng;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
-use sha2::{Digest, Sha256};
 
 #[cfg(test)]
 mod tests;
@@ -80,21 +78,12 @@ CREATE TABLE IF NOT EXISTS mcp_api_idempotency (
 );
 ";
 
-fn to_db(t: DateTime<Utc>) -> String {
-    t.format("%Y-%m-%dT%H:%M:%S%.3fZ").to_string()
-}
-
 fn token_hash(token: &str) -> String {
-    Sha256::digest(token.as_bytes())
-        .iter()
-        .map(|b| format!("{b:02x}"))
-        .collect()
+    Secret::hash_of(token)
 }
 
 fn new_token() -> String {
-    let mut bytes = [0u8; 32];
-    rand::rng().fill_bytes(&mut bytes);
-    format!("{KEY_PREFIX}{}", URL_SAFE_NO_PAD.encode(bytes))
+    format!("{KEY_PREFIX}{}", Secret::generate().text)
 }
 
 fn other(e: impl Into<anyhow::Error>) -> CommandError {
