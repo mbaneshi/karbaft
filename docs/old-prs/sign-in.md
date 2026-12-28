@@ -24,13 +24,14 @@ Session `provision-fixes`, 28 December. Base `train/v0.18.36` `9ca369a13`. Closi
 
 ## Where the taken piece stands
 
-Base `train/v0.18.37` `c9c625b8a`. This branch holds #933 and the setup link without a column, each as its own merge. Joining
+Base `train/v0.18.37` `a76d408cc`. This branch holds #933 and the setup link without a column, each as its own merge. Joining
 #933 moved the password queue, its error and the password rules into `crates/core/src/password.rs`, which uses nothing else of
 the kernel; the paths in `karb_core::auth` are unchanged. `app.rs`, `public.rs`, `module.rs` and `sdk.rs` are not touched.
 
-`karb-core` and `karb-server`: 3141 passed, 2 failed; clippy and fmt clean; the dashboard's message tests (293) and type check
-pass. The 2 also fail on the train alone: `binding_snapshots::bound_blocks_render_unchanged` and
-`proof_site::the_storefront_proof_pages_show_todays_content`. CI not run. Both pieces change `crates/core` (`core-change`).
+`karb-core` and `karb-server`, joined with `c9c625b8a`: 3141 passed, 2 failed; clippy and fmt clean; the dashboard's message
+tests (293) and type check pass. The train then fixed those 2 (`a76d408cc`): joined in, `binding_snapshots`, `proof_site` and
+`blocks_catalogue` pass (23). The full run was not repeated after that join. CI not run. Both pieces change `crates/core`
+(`core-change`).
 
 ## To ask about the setup link
 
