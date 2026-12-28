@@ -34,7 +34,7 @@ content = ["karb-modules/content", "dep:karb-module-content"]
 # Rent and the shared charge of a building (#993). Not default.
 charges = ["karb-modules/charges"]
 # Conversations with customers over SMS and Bale. Not default.
-channels = ["karb-modules/channels", "dep:karb-module-channels"]
+channels = ["karb-modules/channels"]
 # Old addresses answer 301 or 410 (NC-14): a site moved from another stack keeps its links.
 redirects = ["karb-modules/redirects"]
 aliases = ["karb-modules/aliases"]
@@ -59,7 +59,6 @@ karb-docs = { path = "../docs" }
 karb-engine = { path = "../engine" }
 karb-fleet-proto = { path = "../fleet-proto" }
 karb-module-appointments = { path = "../modules/appointments", optional = true }
-karb-module-channels = { path = "../modules/channels", optional = true }
 karb-module-crm = { path = "../modules/crm" }
 karb-module-fleet = { path = "../modules/fleet" }
 karb-modules = { path = "../modules/all", default-features = false }
