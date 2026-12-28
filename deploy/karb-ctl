@@ -2289,7 +2289,7 @@ refuse_plain() { # refuse_plain <site> <prev> <next> <pre>
 	say "nothing was changed and $1 $state: $WHY."
 	if [[ -n $NO_PROOF ]]; then
 		say "To keep everything, this pair needs its proof. A release that passed carries it as $(basename "$3").proof-<sha256 of the old program>: copy that file to $(proof_of "$2" "$3")"
-		say "Without one, on a checkout of the new release: scripts/there-and-back --old=$2 --new=$3 writes it when every pack passes. Then run karb-ctl rollback $1 again."
+		say "Without one, on a checkout of the new release: scripts/there-and-back --old=$2 --new=$3 writes it beside the new program, when every pack passes, as $(basename "$3").proof-<sha256 of the old program>: copy that to the same place. Then run karb-ctl rollback $1 again."
 	fi
 	die "Last resort: karb-ctl rollback $1 --with-backup (goes back over the backup, loses everything entered since $at)"
 }

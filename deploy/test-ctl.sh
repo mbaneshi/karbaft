@@ -440,6 +440,7 @@ check "no proof: the database is as the new program left it" [ "$(db beta)" = "$
 check "no proof: the site is off" grep -q 'disable --now karb@beta.service' "$T/log"
 check "no proof: a person's rollback changes nothing" not run rollback beta
 check "no proof: and says so" grep -q 'nothing was changed and beta is not running (this command did not stop it): there is no there-and-back proof' "$T/out"
+check "no proof: says where a written proof goes" grep -q "beside the new program.*copy that to the same place" "$T/out"
 check "no proof: nor did it" [ "$(link beta)" = "$KARB_LIB/versions/karb-v0.4.0" ]
 # The named way: over the backup, after saying what that loses.
 check "rollback over the backup, named" run rollback beta --with-backup
