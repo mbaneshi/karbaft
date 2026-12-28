@@ -1,0 +1,64 @@
+door	files:times	times	verdict	what does it today	close first
+core/auth.rs:User	server/api/auth.rs:1 server/phone_codes.rs:1	2	open today	sdk::Actor: auth::User is an alias of it	1: a pure rename to sdk::Actor
+core/sdk.rs:CommandError	server/colleagues.rs:1 core/staff.rs:20	21	open today	already in core::sdk. Counted only because the file is inside core; gone when the file moves, or by importing the original path	2: the 8 core::sdk rows are not real ties: they close with the move, or by one use line each
+core/clock.rs:now_utc	core/phone_signin.rs:1	1	open today	ctx.clock.now(), where a Ctx is at hand	3: one call, ctx.clock.now where a Ctx is at hand
+core/sdk.rs:Autonomy	server/colleagues.rs:2 core/staff.rs:10	12	open today	already in core::sdk. Counted only because the file is inside core; gone when the file moves, or by importing the original path	
+core/sdk.rs:Command	server/colleagues.rs:1 core/staff.rs:5	6	open today	already in core::sdk. Counted only because the file is inside core; gone when the file moves, or by importing the original path	
+core/sdk.rs:Ctx	server/api/colleagues.rs:1 server/colleagues.rs:1 core/phone_signin.rs:1 core/staff.rs:8	11	open today	already in core::sdk. Counted only because the file is inside core; gone when the file moves, or by importing the original path	
+core/sdk.rs:SubscriptionDecl	server/colleagues.rs:2	2	open today	already in core::sdk. Counted only because the file is inside core; gone when the file moves, or by importing the original path	
+core/sdk.rs:anyhow	server/colleagues.rs:1 core/phone_signin.rs:13 core/staff.rs:5	19	open today	already in core::sdk. Counted only because the file is inside core; gone when the file moves, or by importing the original path	
+core/sdk.rs:async_trait	server/colleagues.rs:1 core/staff.rs:5	6	open today	already in core::sdk. Counted only because the file is inside core; gone when the file moves, or by importing the original path	
+core/sdk.rs:sqlx	core/phone_signin.rs:14 core/staff.rs:14	28	open today	already in core::sdk. Counted only because the file is inside core; gone when the file moves, or by importing the original path	
+core/capability/mod.rs:CapabilityError	server/phone_codes.rs:1	1	partly	sdk::outbox::enqueue sends, but later and after storing the text; code that sends at once and reads the result needs a new name	
+core/capability/mod.rs:MessengerSender	server/phone_codes.rs:2	2	partly	sdk::outbox::enqueue sends, but later and after storing the text; code that sends at once and reads the result needs a new name	
+core/capability/mod.rs:SmsSender	server/phone_codes.rs:2	2	partly	sdk::outbox::enqueue sends, but later and after storing the text; code that sends at once and reads the result needs a new name	
+core/clock.rs:FixedClock	core/phone_signin.rs:1	1	partly	only builds a Ctx for an event with a given time; goes if the caller passes its own Ctx in (Ctx::system on sdk::Ctx gives the real clock)	
+core/command.rs:Commands	core/staff.rs:1	1	partly	ModuleBuilder::command / command_with registers; nothing open runs or holds the registry	
+core/db.rs:WriteTx	core/staff.rs:1	1	partly	Tx (from Db::write); same limits as begin_write_in	
+core/db.rs:begin_write_in	server/api/colleagues.rs:1 core/phone_signin.rs:7 core/staff.rs:1	9	partly	Db::write(command) -> Tx. Tx::commit refuses changed rows without an event, and a Db belongs to a module: not a drop-in	
+core/eventlog.rs:NewEvent	server/api/colleagues.rs:1 core/phone_signin.rs:1 core/staff.rs:1	3	partly	Tx::audit writes field names only (before/after None). Entity writes log by themselves. An event that stores values in after/before needs a new name	
+core/eventlog.rs:append	server/api/colleagues.rs:1 core/phone_signin.rs:1 core/staff.rs:1	3	partly	Tx::audit writes field names only (before/after None). Entity writes log by themselves. An event that stores values in after/before needs a new name	
+core/ids.rs:UuidV7	core/phone_signin.rs:1	1	partly	ctx.ids.new_id(); the trait is passed as a parameter or used to build a Ctx, so the caller must pass its Ctx instead	
+core/ids.rs:new_id	core/staff.rs:1	1	partly	ctx.ids.new_id() where a Ctx is at hand	
+core/policy.rs:Decision	server/api/auth.rs:2 server/api/colleagues.rs:1	3	partly	a command or entity is permission-checked by the kernel; a module has no route that asks itself. Closing means turning the handler into a command (address changes)	
+server/problem.rs:Problem	server/api/auth.rs:43 server/api/colleagues.rs:7	50	partly	CommandError is what a command returns and the server already turns into a problem; a hand-written route has nothing	
+server/wording.rs:t	server/phone_codes.rs:1	1	partly	ModuleBuilder::wording registers a module's own words for templates; no open lookup from code	
+core/auth.rs:AuthError	server/api/auth.rs:2	2	needs a new name	nothing open (auth.rs stays in the kernel: a session door)	
+core/auth.rs:PasswordGate	core/staff.rs:2	2	needs a new name	nothing open (auth.rs stays in the kernel: a session door)	
+core/auth.rs:logout	server/api/auth.rs:3	3	needs a new name	nothing open (auth.rs stays in the kernel: a session door)	
+core/auth.rs:new_token	core/staff.rs:2	2	needs a new name	nothing open (one door: secret token and its stored hash)	
+core/auth.rs:redeem_setup_link	server/api/auth.rs:1	1	needs a new name	nothing open (auth.rs stays in the kernel: a session door)	
+core/auth.rs:revoke_other_sessions	server/api/auth.rs:1	1	needs a new name	nothing open (auth.rs stays in the kernel: a session door)	
+core/auth.rs:session_user	server/api/auth.rs:1	1	needs a new name	nothing open (auth.rs stays in the kernel: a session door)	
+core/auth.rs:start_session	core/phone_signin.rs:1	1	needs a new name	nothing open (auth.rs stays in the kernel: a session door)	
+core/auth.rs:token_hash	core/staff.rs:1	1	needs a new name	nothing open (one door: secret token and its stored hash)	
+core/auth.rs:user_by_id	server/api/auth.rs:1	1	needs a new name	nothing open (auth.rs stays in the kernel: a session door)	
+core/bot_link.rs:revoke_all_in	core/staff.rs:1	1	needs a new name	nothing open; must run in the same transaction as the password or role change	
+core/clock.rs:to_db	core/otp.rs:1 core/phone_signin.rs:5 core/staff.rs:2	8	needs a new name	nothing in core::sdk; modules keep their own format string (crm TS). One name for the stored timestamp format	
+core/end_user.rs:phone_hint	server/api/auth.rs:1	1	needs a new name	nothing open; end_user.rs is in the row Members and plans	
+core/hash.rs:sha256_hex	core/otp.rs:1	1	needs a new name	nothing open (sha2 is already a workspace library)	
+core/notify.rs:NotifySettings	server/api/colleagues.rs:4	4	needs a new name	sdk::notify sends (owner, owner_via) but does not read or write its settings	
+core/settings/mod.rs:SettingsGroup	server/api/colleagues.rs (imported; used through its methods)	-	needs a new name	ModuleBuilder::settings<G> takes one, but the trait itself is not in core::sdk	
+server/app.rs:AppState	server/api/auth.rs:18 server/api/colleagues.rs:5 server/phone_codes.rs:1	24	needs a new name	no open name. A module gets Db, Ctx and PublicPage input instead; see the state.* fields below for what is really taken	
+server/forms.rs:ClientKey	server/api/auth.rs:10	10	needs a new name	nothing open (one door: who is asking, and how often)	
+server/forms.rs:RateLimiter	server/phone_codes.rs:12	12	needs a new name	nothing open (one door: who is asking, and how often)	
+NOT COUNTED state.clock	server/api/auth.rs:6 server/api/colleagues.rs:2 server/phone_codes.rs:1	9	found	reached through AppState, so the map does not see it	
+NOT COUNTED state.commands	server/api/colleagues.rs:2	2	found	reached through AppState, so the map does not see it	
+NOT COUNTED state.config	server/api/auth.rs:12 server/api/colleagues.rs:1	13	found	reached through AppState, so the map does not see it	
+NOT COUNTED state.ids	server/api/colleagues.rs:1	1	found	reached through AppState, so the map does not see it	
+NOT COUNTED state.live	server/phone_codes.rs:2	2	found	reached through AppState, so the map does not see it	
+NOT COUNTED state.login_by_ip	server/api/auth.rs:2	2	found	reached through AppState, so the map does not see it	
+NOT COUNTED state.login_by_user	server/api/auth.rs:2	2	found	reached through AppState, so the map does not see it	
+NOT COUNTED state.passwords	server/api/auth.rs:4	4	found	reached through AppState, so the map does not see it	
+NOT COUNTED state.phone_codes	server/api/auth.rs:7 server/phone_codes.rs:1	8	found	reached through AppState, so the map does not see it	
+NOT COUNTED state.policy	server/api/auth.rs:1 server/api/colleagues.rs:1	2	found	reached through AppState, so the map does not see it	
+NOT COUNTED state.pool	server/api/auth.rs:16 server/api/colleagues.rs:3 server/phone_codes.rs:2	21	found	reached through AppState, so the map does not see it	
+NOT COUNTED state.settings	server/api/colleagues.rs:3	3	found	reached through AppState, so the map does not see it	
+NOT COUNTED table chat_link	core/phone_signin.rs:1	1	found	SQL names the table; who owns it decides whether the file can leave without a stored change	
+NOT COUNTED table chat_link_code	core/staff.rs:1	1	found	SQL names the table; who owns it decides whether the file can leave without a stored change	
+NOT COUNTED table roles	core/staff.rs:5	5	found	SQL names the table; who owns it decides whether the file can leave without a stored change	
+NOT COUNTED table sessions	core/staff.rs:1	1	found	SQL names the table; who owns it decides whether the file can leave without a stored change	
+NOT COUNTED table setup_link	core/staff.rs:2	2	found	SQL names the table; who owns it decides whether the file can leave without a stored change	
+NOT COUNTED table user_code	core/phone_signin.rs:8 core/staff.rs:1	9	found	SQL names the table; who owns it decides whether the file can leave without a stored change	
+NOT COUNTED table user_roles	core/staff.rs:6	6	found	SQL names the table; who owns it decides whether the file can leave without a stored change	
+NOT COUNTED table users	core/phone_signin.rs:5 core/staff.rs:8	13	found	SQL names the table; who owns it decides whether the file can leave without a stored change	
