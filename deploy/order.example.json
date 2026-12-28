@@ -1,0 +1,17 @@
+{
+  "order": 1,
+  "site": "salon-nilufar",
+  "trade": "salon",
+  "look": "bold",
+  "features": [
+    "appointments",
+    "leads",
+    "faq"
+  ],
+  "business": {
+    "business_name": "سالن نیلوفر آزمایشی",
+    "city": "شهر نمونه",
+    "mobile": "09120000000",
+    "address": "خیابان ساختگی، پلاک ۱"
+  }
+}

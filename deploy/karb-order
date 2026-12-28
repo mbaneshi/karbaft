@@ -1,0 +1,188 @@
+#!/usr/bin/env python3
+"""karb-order: an order file, handed to karb-job-runner.
+
+    karb-order ORDER.json --send PROGRAM [--home DIR] [--release NAME]
+    karb-order ORDER.json --no-link [--home DIR] [--release NAME]
+
+The runner builds the site: its limits, its names, its checks, its lock. This only turns an order
+into a job in the runner's root-only spool, runs the runner, and gives the owner's link to PROGRAM,
+which gets {"site","to","link"} as JSON on its standard input.
+
+    {"order": 1, "site": "salon-nilu", "trade": "salon", "look": "bold",
+     "features": ["appointments", "leads"], "sample": true,
+     "business": {"business_name": "...", "mobile": "09120000000", "city": "..."}}
+
+"look", "features" and "sample" (the pack's invented people, for a demo only) are optional. The site answers on <site>.<the host's zone>. --home takes a
+checkout of what `karb-ctl home` commits in place of the pack's content. A priced feature is off
+until it is paid for, or granted with `karb-ctl exec <site> -- entitlement grant`.
+
+--no-link sends nothing, for a rebuild whose accounts come back from a backup.
+
+Run the same order again to send a link that did not go. Exit codes: 0 sent, 1 the build or the
+sender failed, 2 the order is wrong (nothing was changed).
+"""
+import argparse, json, os, re, secrets, shutil, subprocess, sys
+from pathlib import Path
+
+ETC = Path(os.environ.get("KARB_ETC", "/etc/karb"))
+BASE = Path(os.environ.get("KARB_AGENT_BASE", "/var/lib/karb-agent"))
+RUNNER = os.environ.get("KARB_RUNNER", "/usr/local/sbin/karb-job-runner")
+SEND_TIMEOUT = int(os.environ.get("KARB_SEND_TIMEOUT", "60"))
+
+
+class Refused(Exception):
+    pass
+
+
+def read_order(path):
+    """The shape of the order. What the values may be is the runner's and the program's to say."""
+    try:
+        order = json.loads(Path(path).read_text(encoding="utf-8"))
+    except (OSError, ValueError) as e:
+        raise Refused(f"cannot read the order: {e}")
+    known = {"order", "site", "trade", "look", "features", "sample", "business"}
+    if not isinstance(order, dict) or set(order) - known or order.get("order") != 1:
+        raise Refused(f"an order is one JSON object with \"order\": 1 and only: {', '.join(sorted(known))}")
+    word = lambda v, p: isinstance(v, str) and re.fullmatch(p, v)
+    if not word(order.get("site"), r"[a-z][a-z0-9-]{2,30}") or not word(order.get("trade"), r"[a-z][a-z0-9-]{1,30}") \
+            or "look" in order and not word(order["look"], r"[a-z][a-z0-9-]{1,30}"):
+        raise Refused("'site', 'trade' or 'look' is not well formed")
+    if order.get("sample", True) is not True:
+        raise Refused("'sample' is true or left out")
+    features = order.get("features", [])
+    if not isinstance(features, list) or "features" in order and not features \
+            or not all(word(f, r"[a-z]{2,20}") for f in features):
+        raise Refused("'features' must be a list of feature names")
+    business = order.get("business")
+    if not isinstance(business, dict) or not business.get("business_name") \
+            or not all(word(k, r"[a-z_]+") and isinstance(v, str) and v.replace("\u200c", "").isprintable() for k, v in business.items()):
+        raise Refused("'business' holds one line of text each, business_name among them")
+    if not word(business.get("mobile"), r"(\+98|0)9[0-9]{9}"):
+        raise Refused("'business' needs a mobile number: the setup link goes to it")
+    return order
+
+
+def put(path, text):
+    """Whole or not at all, and root's alone."""
+    tmp = path.with_name(f".{path.name}.tmp")
+    with open(os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w", encoding="utf-8") as f:
+        f.write(text)
+    os.replace(tmp, path)
+
+
+def submit(spool, verb, order, args):
+    job = secrets.token_hex(16)
+    lines = [f"id={job}", f"verb={verb}", f"site={order['site']}"]
+    if verb == "provision":
+        lines.append(f"pack={order['trade']}")
+        if args.release:
+            lines.append(f"release={args.release}")
+        if "look" in order:
+            lines.append(f"look={order['look']}")
+        if order.get("sample"):
+            lines.append("sample=1")
+        if "features" in order:
+            lines.append("features=" + ".".join(order["features"]))
+        if args.home:
+            lines.append("home=1")
+            shutil.copytree(args.home, spool / f"{job}.home", ignore=shutil.ignore_patterns(".git"))
+        # `mobile` is the owner's and `phone` the shop's: with a shop number, the pages print
+        # it, and the owner's goes where only the alerts read it.
+        business = dict(order["business"])
+        if business.get("phone"):
+            business["owner_mobile"], business["mobile"] = business["mobile"], business["phone"]
+        put(spool / f"{job}.vars", "".join(f"{k}={v}\n" for k, v in business.items()))
+    put(spool / f"{job}.job", "".join(l + "\n" for l in lines))
+    return job
+
+
+def state_of(job):
+    f = BASE / "state" / job
+    return dict(l.split("=", 1) for l in f.read_text().splitlines() if "=" in l) if f.exists() else {}
+
+
+def work(job):
+    """Runs the runner; it takes its lock and works whatever waits, ours among it."""
+    subprocess.run([RUNNER], stdin=subprocess.DEVNULL)
+    state = state_of(job)
+    shutil.rmtree(BASE / "orders" / f"{job}.home", ignore_errors=True)
+    return state
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("order")
+    ap.add_argument("--send")
+    ap.add_argument("--no-link", action="store_true")
+    ap.add_argument("--home")
+    ap.add_argument("--release")
+    args = ap.parse_args()
+    try:
+        order = read_order(args.order)
+        if not args.no_link and not (args.send and os.access(args.send, os.X_OK)):
+            raise Refused("--send needs a program that delivers the setup link")
+        if args.home and not (Path(args.home) / "cell.json").is_file():
+            raise Refused(f"{args.home} is not a home repository: no cell.json")
+        spool = BASE / "orders"
+        spool.mkdir(mode=0o700, exist_ok=True)
+        (ETC / "orders").mkdir(mode=0o700, parents=True, exist_ok=True)
+        record = ETC / "orders" / f"{order['site']}.json"
+        was = json.loads(record.read_text()) if record.exists() else None
+        if was and was["order"] != order:
+            raise Refused(f"another order already made or began '{order['site']}'")
+
+        def remember(job, sent=False):
+            put(record, json.dumps({"order": order, "job": job, "sent": sent}, ensure_ascii=False))
+
+        if was and was["sent"]:
+            print(f"the link for {order['site']} was sent already")
+            return 0
+        job = was["job"] if was else None
+        token = spool / f"{job}.token"
+        built = bool(job) and (BASE / "provisioned").exists() \
+            and order["site"] in (BASE / "provisioned").read_text().split()
+        if not built:
+            job = submit(spool, "provision", order, args)
+            remember(job)
+            state = work(job)
+        elif not token.exists():
+            job = submit(spool, "relink", order, args)
+            remember(job)
+            state = work(job)
+        else:
+            state = {}
+        token = spool / f"{job}.token"
+        if not token.exists():
+            why = f"{state.get('failed', state.get('steps', 'no state'))} {state.get('reason', '')}".strip()
+            print(f"FAIL: {order['site']}: no link: {why}")
+            return 1
+        if args.no_link:
+            token.unlink()
+            print(f"PASS: {order['site']}: built and checked, no link sent")
+            return 0
+        notes = ETC / "built" / f"{order['site']}.notes"
+        if notes.exists():
+            print(notes.read_text(), end="")
+        zone = re.search(r"^PROVISION_ZONE=\"?([^\"\n]+)", (ETC / "ctl.env").read_text(), re.M).group(1)
+        message = {"site": order["site"], "to": order["business"]["mobile"],
+                   "link": f"https://{order['site']}.{zone}/admin/setup?token={token.read_text().strip()}"}
+        try:
+            sent = subprocess.run([args.send], input=json.dumps(message), capture_output=True,
+                                  text=True, timeout=SEND_TIMEOUT).returncode == 0
+        except subprocess.TimeoutExpired:
+            sent = False
+        # A link that did not go is not kept: the next run has a fresh one made.
+        token.unlink()
+        if not sent:
+            print(f"FAIL: {order['site']}: built, but the sender did not take the link; run the same order again")
+            return 1
+        remember(job, sent=True)
+        print(f"PASS: {order['site']}: built, checked, link sent")
+        return 0
+    except Refused as e:
+        print(f"REFUSED: {e}. Nothing was changed.")
+        return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main())

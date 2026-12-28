@@ -233,7 +233,7 @@ check "provision runs (exit 0)" [ "$rc" = 0 ]
 check "state: every step, no failure" [ "$(state "$id")" = $'verb=provision\nsteps=queued,allocated,provisioned,pack_applied,owner_created,ready' ]
 check "state file is 0644" [ "$(stat -c %a "$A/state/$id")" = 644 ]
 check "inventory line: lowest free port, the zone" grep -qx 'alpha1 alpha1.demo.test 18700' "$R/etc/karb/instances"
-check "karb-ctl: provision, pack-apply, create-owner, smoke, in order" [ "$(cut -d' ' -f1 "$T/log" | tr '\n' ' ')" = 'provision pack-apply exec smoke ' ]
+check "karb-ctl: host-free, provision, pack-apply, create-owner, smoke, pages, in order" [ "$(cut -d' ' -f1 "$T/log" | tr '\n' ' ')" = 'host-free provision pack-apply exec smoke pages ' ]
 check "provision uses the new-sites pointer, labelled" grep -qx "provision alpha1 $R/srv/versions/karb-v1.0.0 v1.0.0" "$T/log"
 check "pack-apply gets the pack directory" grep -q "^pack-apply alpha1 $R/srv/packs/professional " "$T/log"
 check "create-owner as the site's user, setup link" grep -qx "exec alpha1 -- user create-owner --config /etc/karb/alpha1.toml owner --setup-link" "$T/log"
@@ -865,6 +865,42 @@ newid; provision "$id" why2; run
 check "failed at the check: the reason" grep -qx 'reason=karb-ctl: why2 is not ok' "$A/state/$id"
 check "failed at the check: its daily backup is switched off" grep -qx 'backup-off why2' "$T/log"
 rm -f "$T/fail-smoke" "$T/say-smoke"
+
+# --- an operator's order: its own root-only spool, the same parser ----------------
+O=$A/orders
+mkdir -m 0700 -p "$O"
+order_job() { # order_job <id> <site> <extra lines>
+	printf '%s' "$VARS" >"$O/$1.vars"
+	printf 'id=%s\nverb=provision\nsite=%s\npack=professional\n%s' "$1" "$2" "$3" >"$O/$1.job"
+	chmod 0600 "$O/$1.vars" "$O/$1.job"
+	echo "$1" >"$T/cur"
+}
+printf '{\n "version": 2,\n "modules": ["leads"]\n}\n' >"$R/srv/packs/professional/pack.json"
+newid; put "$id" vars "$VARS"
+put "$id" job "id=$id"$'\n'"verb=provision"$'\n'"site=agent9"$'\n'"pack=professional"$'\n'"features=leads"$'\n'
+run
+check "the agent's spool cannot name features" grep -qx 'failed=preflight' "$A/state/$id"
+printf '# a note\nkeep keep.test 18999 # kept' >>"$R/etc/karb/instances"
+newid; order_job "$id" ordered1 $'features=leads.faq\n'; run
+check "an order is built to ready" grep -qx 'steps=queued,allocated,provisioned,pack_applied,owner_created,ready' "$A/state/$id"
+check "its link stays root's, not in the agent's results" [ -s "$O/$id.token" -a ! -e "$A/results/$id.token" ]
+check "what it was built from is recorded" grep -qE '^pack=professional 2 [0-9a-f]{64}$' "$R/etc/karb/built/ordered1"
+check "the record holds the features asked for" grep -qx 'recipe=look:default features:leads.faq sample:0 primary:- accent:-' "$R/etc/karb/built/ordered1"
+check "the record holds nothing a person typed" not grep -q 'شیراز' "$R/etc/karb/built/ordered1"
+check "the pack cut for the order is gone" [ -z "$(ls -A "$A/order-packs")" ]
+check "a line without a newline or with a note stays whole" grep -qx 'keep keep.test 18999 # kept' "$R/etc/karb/instances"
+check "and the new line stands alone" grep -qE '^ordered1 ordered1\.demo\.test [0-9]+$' "$R/etc/karb/instances"
+# a half-built site someone has signed in to is not cleared
+touch "$T/fail-pack-apply"
+newid; order_job "$id" used1 ''; run
+mkdir -p "$R/var/lib/private/karb/used1"
+rm "$T/fail-pack-apply"
+echo 3 >"$T/rc-unused"
+newid; order_job "$id" used1 ''; run
+check "a site someone is in is not cleared" [ -d "$R/var/lib/private/karb/used1" ]
+check "and the job is told the name is taken" grep -qx 'failed=name_taken' "$A/state/$id"
+check "karb-ctl remove was not asked" not grep -q '^remove' "$T/log"
+rm "$T/rc-unused"
 
 echo "$passes passed, $fails failed"
 [ "$fails" = 0 ]

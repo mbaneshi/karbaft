@@ -36,9 +36,12 @@
 #   karb-ctl pack-apply <site> <pack> [vars-file|-] [look|-] [sample] [primary=#rrggbb] [accent=#rrggbb]
 #   karb-ctl pack-looks <binary> <pack>
 #   karb-ctl pack-flags <binary>
+#   karb-ctl host-free  <site> <host>
+#   karb-ctl unused     <site>
+#   karb-ctl pages      <site>
 #   karb-ctl hub-status
 #   karb-ctl hub-upgrade <binary> <version>
-#   karb-ctl home      init <site> [--remote <address> [--unchecked]] | off <site> | status [site]
+#   karb-ctl home      init <site> [--remote <address> [--unchecked]] | off <site> | status [site] | restore <site> <dir>
 #
 # `upgrade-release` is the unattended upgrade to a release already installed
 # under $KARB_LIB/versions, with the site's feature set: stop, back up, close
@@ -115,7 +118,7 @@ GIT=${GIT:-git}
 SSH_KEYGEN=${SSH_KEYGEN:-ssh-keygen}
 # What may be in a home repository: the export's layout and the two files
 # written beside it.
-HOME_PATHS='^(cell\.json|README\.md|HEAD\.json|MANIFEST\.json|modules\.json|(definitions|settings)/[^/]+\.json|records/[^/]+/[^/]+\.json|translations/[^/]+/[^/]+/[^/]+\.json)$'
+HOME_PATHS='^(cell\.json|README\.md|HEAD\.json|MANIFEST\.json|modules\.json|currency\.json|pack_ledger\.json|(definitions|settings)/[^/]+\.json|records/[^/]+/[^/]+\.json|translations/[^/]+/[^/]+/[^/]+\.json)$'
 HOME_SENTENCE='this backs up the definition, not your data'
 
 die() { echo "karb-ctl: $*" >&2; exit 1; }
@@ -1505,6 +1508,60 @@ cmd_home_init() {
 	fi
 }
 
+# Run as the site's user: its database is never opened as root.
+home_has_content() {
+	"$SYSTEMD_RUN" --wait --pipe --quiet --collect \
+		-p DynamicUser=yes -p "User=karb-$1" -p "StateDirectory=karb/$1" \
+		-p NoNewPrivileges=yes -p ProtectSystem=strict -p ProtectHome=yes \
+		"$KARB_PYTHON" -I -c '
+import sqlite3, sys
+db = sqlite3.connect("file:%s?mode=ro" % sys.argv[1], uri=True, timeout=30)
+# The currency row is what a migration writes into every new database.
+for table, where, args in (("document", "1", ()), ("settings", "NOT (\"group\" = ? AND updated_by IS NULL)", ("currency",)),
+                           ("storage_object", "1", ())):
+    if db.execute("SELECT 1 FROM %s WHERE %s LIMIT 1" % (table, where), args).fetchone():
+        print(table)
+' "$(data_dir "$1")/karb.db"
+}
+
+HOME_STAGE=''
+
+# The way back: a home repository's definition into a site that has nothing
+# yet, by `karb pack apply`, which writes all of it or nothing.
+cmd_home_restore() {
+	local site=$1 from=$2 cfg=$KARB_ETC/$1.toml hp found rel pictures
+	hp=$(lookup "$site")
+	[[ -n $(current_version "$site") ]] || die "$site is not provisioned"
+	[[ -d $from ]] || die "no directory at $from"
+	[[ -f $from/cell.json && ! -L $from/cell.json ]] || die "$from is not a home repository: no cell.json"
+	[[ $(head -c 200 "$from/cell.json") == "{\"format\":1,\"site\":\"$site\"}" ]] ||
+		die "$from is not $site's home repository (see its cell.json)"
+	[[ $(run_as_site "$site" pack apply --help 2>/dev/null) == *--edited* ]] ||
+		die "$site runs a version that cannot read a home repository: upgrade it first"
+	found=$(home_has_content "$site") || die "$site's database could not be read"
+	[[ -z $found ]] || die "$site already has content (${found//$'\n'/, }): restore builds a new, empty site only"
+	# A copy of the export's files alone, where the site's user can read it:
+	# not under /var/lib/private, which only root can enter.
+	HOME_STAGE=$(mktemp -d "${KARB_RUN:-/run}/karb-restore.XXXXXX")
+	trap 'rm -rf "$HOME_STAGE"' EXIT
+	chmod 0755 "$HOME_STAGE"
+	while IFS= read -r rel; do
+		rel=${rel#./}
+		[[ $rel =~ $HOME_PATHS && $rel != cell.json && $rel != README.md ]] || continue
+		(($(wc -c <"$from/$rel") <= HOME_FILE_MAX)) || die "$rel is over the size limit"
+		install -D -m 0644 "$from/$rel" "$HOME_STAGE/$rel"
+	done < <(cd "$from" && find . -name .git -prune -o -type f -print)
+	find "$HOME_STAGE" -type d -exec chmod 0755 {} +
+	run_as_site "$site" pack apply --config "$cfg" --pack "$HOME_STAGE"
+	pictures=$(grep -rhoE '/media/[0-9a-f-]+' "$HOME_STAGE" | sort -u | wc -l | tr -d ' ') || true
+	if [[ $("$SYSTEMCTL" is-active "karb@$site.service" 2>/dev/null || true) == active ]]; then
+		"$SYSTEMCTL" restart "karb@$site.service" || true
+		wait_ready "${hp#* }" || die "$site did not come back after the restore (journalctl -u karb@$site)"
+	fi
+	say "$site: the definition is restored. Not in a home repository: accounts, drafts, the database's records of people and business, and stored files (karb-backup@ has those)."
+	((pictures == 0)) || say "$pictures picture(s) the pages name are not here: copy them from a backup."
+}
+
 cmd_home() {
 	case ${1:-} in
 	init)
@@ -1519,6 +1576,7 @@ cmd_home() {
 		fi
 		;;
 	off) (($# == 2)) || usage; cmd_home_off "$2" ;;
+	restore) (($# == 3)) || usage; cmd_home_restore "$2" "$3" ;;
 	status) (($# <= 2)) || usage; shift; cmd_home_status "$@" ;;
 	*) usage ;;
 	esac
@@ -2617,6 +2675,67 @@ routed_elsewhere() {
 	return 1
 }
 
+# Read only: whether <site> may answer for <host>. Refused when the inventory
+# or a route that is not this site's already covers the name or its www form.
+cmd_host_free() {
+	local site=$1 host=$2
+	valid_host "$host" || die "$host is not a usable address"
+	if [[ -f $KARB_ETC/instances ]] && ! awk -v s="$site" -v h="$host" \
+		'{ sub(/#.*/, "") } NF >= 2 && $1 != s && ($2 == h || $2 == "www." h) { f = 1 } END { exit f }' "$KARB_ETC/instances"; then
+		die "$host is already in the inventory"
+	fi
+	if [[ -n $TRAEFIK_DYNAMIC ]] && routed_elsewhere "$site" "$host"; then
+		die "a route already answers for $host"
+	fi
+}
+
+# Stops the site and says whether it may be cleared: nobody but the owner the
+# runner made has an account, and nobody has signed in or used a link. Exit 3,
+# with the site as it was, when someone has. The database is read by the site's
+# own user.
+cmd_unused() {
+	local site=$1 was rc=0
+	lookup "$site" >/dev/null
+	was=$("$SYSTEMCTL" is-active "karb@$site.service" 2>/dev/null || true)
+	"$SYSTEMCTL" stop "karb@$site.service"
+	"$SYSTEMD_RUN" --wait --pipe --quiet --collect \
+		-p DynamicUser=yes -p "User=karb-$site" -p "StateDirectory=karb/$site" \
+		-p NoNewPrivileges=yes -p ProtectSystem=strict -p ProtectHome=yes \
+		/usr/bin/python3 -I -c '
+import os, sqlite3, sys
+path = sys.argv[1]
+if not os.path.exists(path):
+    sys.exit(0)
+db = sqlite3.connect(path)
+have = {r[0] for r in db.execute("select name from sqlite_master where type=\"table\"")}
+def count(table, sql):
+    return db.execute(sql).fetchone()[0] if table in have else 0
+used = (count("users", "select count(*) from users where username <> \"owner\" or phone is not null")
+        or count("sessions", "select count(*) from sessions")
+        or count("event_log", "select count(*) from event_log where entity_type=\"user\" and event=\"user.password_changed\""))
+sys.exit(3 if used else 0)
+' "/var/lib/karb/$site/karb.db" || rc=$?
+	if ((rc)) && [[ $was == active ]]; then "$SYSTEMCTL" start "karb@$site.service"; fi
+	return "$rc"
+}
+
+# Every page the sitemap lists, and the home page, opens with no {{placeholder}}
+# left in it.
+cmd_pages() {
+	local site=$1 hp host port path body
+	local -a paths
+	hp=$(lookup "$site")
+	host=${hp% *} port=${hp#* }
+	fetch() { "$CURL" -fsS -m 10 -H "Host: $host" -H "X-Forwarded-Proto: https" "http://127.0.0.1:$port$1"; }
+	body=$(fetch /sitemap.xml) || die "pages: $site: no sitemap"
+	mapfile -t paths < <(grep -o '<loc>[^<]*</loc>' <<<"$body" | sed -E 's|<loc>https?://[^/<]*||; s|</loc>||')
+	for path in / "${paths[@]}"; do
+		body=$(fetch "${path:-/}") || die "pages: $site: ${path:-/} does not open"
+		[[ $body != *'{{'* ]] || die "pages: $site: ${path:-/} has a placeholder left"
+	done
+	say "pages: $site ok (${#paths[@]} listed)"
+}
+
 # A move in progress is a record of ONE site: the address it had and its own
 # files. Putting it back touches that site's inventory line and files only.
 set_host_files() {
@@ -2955,7 +3074,7 @@ cmd_hub_upgrade() {
 cmd=$1
 shift
 case $cmd in
-status | provision | upgrade | upgrade-release | upgrade-recover | backup | backup-files | restore | remove | exec | smoke | rollback | deploy | suspend | resume | backup-off | set-host | pack-apply | pack-looks | pack-flags | hub-status | hub-upgrade | home | home-commit | home-push) ;;
+status | provision | upgrade | upgrade-release | upgrade-recover | backup | backup-files | restore | remove | exec | smoke | rollback | deploy | suspend | resume | backup-off | set-host | host-free | unused | pages | pack-apply | pack-looks | pack-flags | hub-status | hub-upgrade | home | home-commit | home-push) ;;
 -h | --help | help) usage ;;
 *) usage ;;
 esac
@@ -2981,7 +3100,7 @@ fi
 if [[ $REQUIRE_ROOT == 1 && $(id -u) != 0 ]]; then die "run as root (sudo karb-ctl $cmd ...)"; fi
 
 # One change at a time per host (flock is util-linux; absent on macOS tests).
-if [[ $cmd != status && $cmd != exec && $cmd != smoke && $cmd != pack-looks && $cmd != pack-flags && $cmd != hub-status && "$cmd ${1:-}" != "home status" && ! ($cmd == upgrade-recover && ${2:-} == --pre-start) ]] && command -v flock >/dev/null; then
+if [[ $cmd != status && $cmd != host-free && $cmd != pages && $cmd != exec && $cmd != smoke && $cmd != pack-looks && $cmd != pack-flags && $cmd != hub-status && "$cmd ${1:-}" != "home status" && ! ($cmd == upgrade-recover && ${2:-} == --pre-start) ]] && command -v flock >/dev/null; then
 	shared_dirs "$KARB_LIB"
 	exec 9>"$KARB_LIB/.lock"
 	if [[ $cmd == pack-apply ]]; then
@@ -3018,6 +3137,9 @@ suspend) (($# == 1)) || usage; cmd_suspend "$@" ;;
 resume) (($# == 1)) || usage; cmd_resume "$@" ;;
 backup-off) (($# == 1)) || usage; cmd_backup_off "$@" ;;
 set-host) (($# >= 2 && $# <= 4)) || usage; cmd_set_host "$@" ;;
+host-free) (($# == 2)) || usage; cmd_host_free "$@" ;;
+unused) (($# == 1)) || usage; cmd_unused "$@" ;;
+pages) (($# == 1)) || usage; cmd_pages "$@" ;;
 pack-apply) (($# >= 2 && $# <= 7)) || usage; cmd_pack_apply "$@" ;;
 pack-looks) (($# == 2)) || usage; cmd_pack_looks "$@" ;;
 pack-flags) (($# == 1)) || usage; cmd_pack_flags "$@" ;;

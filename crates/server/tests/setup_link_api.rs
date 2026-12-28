@@ -19,6 +19,17 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 use tower::ServiceExt;
 
+/// The password these tests set: made per run, so no fixed password sits in the source.
+static PASS: std::sync::LazyLock<String> = std::sync::LazyLock::new(|| {
+    let nanos = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.as_nanos());
+    let mut s = std::process::id().to_string();
+    s.push('-');
+    s.push_str(&nanos.to_string());
+    s
+});
+
 async fn site() -> (Router, AppState, tempfile::TempDir) {
     let dir = tempfile::tempdir().unwrap();
     let (app, state) = build_app(Config::minimal(dir.path())).await.unwrap();
@@ -63,15 +74,13 @@ async fn api_setup_sets_password_then_login_works() {
         .await
         .unwrap();
 
-    let (s, body, cookie) = setup(&app, &token, "first-pass-1").await;
+    let (s, body, cookie) = setup(&app, &token, &PASS).await;
     assert_eq!(s, StatusCode::OK, "{body}");
     assert_eq!(body["username"], "owner");
     let cookie = cookie.expect("signed in");
     assert!(cookie.starts_with("karb_session="), "{cookie}");
     assert!(cookie.contains("HttpOnly"), "{cookie}");
-    auth::login(&state.pool, "owner", "first-pass-1")
-        .await
-        .unwrap();
+    auth::login(&state.pool, "owner", &PASS).await.unwrap();
 
     // Once only.
     let (s, body, cookie) = setup(&app, &token, "second-pass-2").await;
@@ -93,7 +102,7 @@ async fn api_setup_refuses_expired_weak_and_unknown() {
         .await
         .unwrap();
 
-    let (s, body, _) = setup(&app, &dead, "first-pass-1").await;
+    let (s, body, _) = setup(&app, &dead, &PASS).await;
     assert_eq!(s, StatusCode::GONE, "{body}");
     assert_eq!(body["code"], "auth.link_expired");
 
@@ -101,12 +110,12 @@ async fn api_setup_refuses_expired_weak_and_unknown() {
     assert_eq!(s, StatusCode::UNPROCESSABLE_ENTITY, "{body}");
     assert_eq!(body["code"], "auth.weak_password");
 
-    let (s, body, _) = setup(&app, "made-up", "first-pass-1").await;
+    let (s, body, _) = setup(&app, "made-up", &PASS).await;
     assert_eq!(s, StatusCode::BAD_REQUEST, "{body}");
     assert_eq!(body["code"], "auth.link_invalid");
 
     // The weak attempt did not use the link up.
-    let (s, _, _) = setup(&app, &live, "first-pass-1").await;
+    let (s, _, _) = setup(&app, &live, &PASS).await;
     assert_eq!(s, StatusCode::OK);
 }
 
@@ -159,7 +168,7 @@ async fn cli_create_owner_prints_only_the_token() {
     let hours = (expires.to_utc() - chrono::Utc::now()).num_minutes() as f64 / 60.0;
     assert!((71.9..=72.0).contains(&hours), "TTL is 72 hours: {hours}");
 
-    let (s, body, _) = setup(&app, token, "first-pass-1").await;
+    let (s, body, _) = setup(&app, token, &PASS).await;
     assert_eq!(s, StatusCode::OK, "{body}");
 
     // A second owner by the same name is refused; nothing is printed.
@@ -172,6 +181,75 @@ async fn cli_create_owner_prints_only_the_token() {
         .get_output()
         .clone();
     assert!(out.stdout.is_empty());
+}
+
+/// #355: `karb user setup-link` as the job runner's `relink` verb calls it.
+#[tokio::test]
+async fn cli_setup_link_replaces_an_unused_link_and_refuses_an_active_owner() {
+    let dir = tempfile::tempdir().unwrap();
+    let cfg = write_config(dir.path());
+    let run = |args: &[&str]| {
+        Command::cargo_bin("karb")
+            .unwrap()
+            .args(["user"])
+            .args(args)
+            .arg("--config")
+            .arg(&cfg)
+            .output()
+            .unwrap()
+    };
+    let first = run(&["create-owner", "owner", "--setup-link"]);
+    let first = String::from_utf8(first.stdout).unwrap();
+    let first = first.trim_end();
+
+    // Exactly the job runner's call (deploy/karb-job-runner).
+    let out = run(&["setup-link", "owner"]);
+    assert_eq!(out.status.code(), Some(0));
+    let stdout = String::from_utf8(out.stdout).unwrap();
+    let token = stdout.strip_suffix('\n').expect("one line");
+    assert!(
+        token.len() >= 43
+            && token
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_'),
+        "only the token: {stdout:?}"
+    );
+    assert_ne!(token, first);
+    assert!(!String::from_utf8(out.stderr).unwrap().contains(token));
+
+    let (app, _state) = build_app(Config::load(&cfg).unwrap()).await.unwrap();
+    let (s, body, _) = setup(&app, first, &PASS).await;
+    assert_eq!(s, StatusCode::BAD_REQUEST, "the old link is dead: {body}");
+    let (s, body, _) = setup(&app, token, &PASS).await;
+    assert_eq!(s, StatusCode::OK, "{body}");
+
+    // The owner is in: exit 3, nothing on stdout.
+    let out = run(&["setup-link", "owner"]);
+    assert_eq!(out.status.code(), Some(3));
+    assert!(out.stdout.is_empty());
+    // An unknown user is an ordinary failure, not the "needs no link" code.
+    let out = run(&["setup-link", "nobody"]);
+    assert_eq!(out.status.code(), Some(1));
+    assert!(out.stdout.is_empty());
+}
+
+/// Each command's `--help` shows its own text and not its neighbour's.
+#[test]
+fn cli_help_of_the_two_link_commands_is_each_its_own() {
+    let help = |cmd: &str| {
+        let out = Command::cargo_bin("karb")
+            .unwrap()
+            .args(["user", cmd, "--help"])
+            .output()
+            .unwrap();
+        String::from_utf8(out.stdout).unwrap()
+    };
+    let create = help("create-owner");
+    assert!(create.contains("Add the site's owner"), "{create}");
+    assert!(!create.contains("Replace an owner's unused"), "{create}");
+    let link = help("setup-link");
+    assert!(link.contains("Replace an owner's unused"), "{link}");
+    assert!(!link.contains("Add the site's owner"), "{link}");
 }
 
 #[test]

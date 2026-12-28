@@ -16,6 +16,23 @@
 //! **What is never written:** rows of a type that holds personal data,
 //! secrets, the event log, payments, sessions, media bytes.
 //!
+//! **Pictures are named, not carried.** A record that shows a picture holds
+//! its id; the bytes are in the backup, and a rebuild lists every named
+//! picture the site does not have (`home_apply.rs`).
+//!
+//! **The currency** is fixed when a site is made, so a restore into a site
+//! with another one is refused.
+//!
+//! **First read, later written** (FD-72): `currency.json` and
+//! `pack_ledger.json` are read by this release and written only once
+//! [`WRITES_CURRENCY_AND_LEDGER`] is true. A site that goes back to the
+//! release before has its home written again by that program, which would
+//! leave the two files behind, unlisted, and the home would be refused.
+//!
+//! **The pack ledger** goes with the home so that a pack applied again after
+//! a restore does not bring back what the owner deleted. It holds pack ids,
+//! seed keys, types and row ids, and no row's content.
+//!
 //! **Which rows of an exported type stay home.**
 //! - Every row of a module that is locked and was never given to the site.
 //! - Unpublished rows of a type that has a `published` field.
@@ -51,6 +68,8 @@
 //! definitions/<type>.json            the shape of each exported type
 //! records/<type>/<id>.json           one row: {"id", "type", "data"}
 //! settings/<group>.json              a saved settings group
+//! currency.json                      the money the amounts are in
+//! pack_ledger.json                   which rows a pack has already made
 //! translations/<lang>/<type>/<id>.json
 //! HEAD.json                          the event log's head (seq, hash)
 //! MANIFEST.json                      every file above, with its SHA-256
@@ -98,17 +117,34 @@ pub const RECORD_TYPES: &[&str] = &[
 ];
 
 /// The settings groups that describe the site a visitor sees: none holds a
-/// secret, a person's contact details or an internal profile.
-pub const SETTINGS_GROUPS: &[&str] = &["chrome", "languages", "layout", "site", "theme"];
+/// secret or an internal profile. `phone` holds the number the site shows
+/// visitors to call.
+pub const SETTINGS_GROUPS: &[&str] = &[
+    "chrome",
+    "header",
+    "languages",
+    "layout",
+    "phone",
+    "site",
+    "theme",
+];
 
 /// The directories and root files the export owns. Anything else in the
 /// target directory (`.git`, a README, `home.toml`) is never touched.
 const OWNED_DIRS: &[&str] = &["definitions", "records", "settings", "translations"];
-const OWNED_FILES: &[&str] = &["modules.json", HEAD, MANIFEST];
+const OWNED_FILES: &[&str] = &["modules.json", CURRENCY, PACK_LEDGER, HEAD, MANIFEST];
+pub(crate) const CURRENCY: &str = "currency.json";
+pub(crate) const PACK_LEDGER: &str = "pack_ledger.json";
+/// The name a restore's own rows carry in the pack ledger: they are the
+/// export's rows again, so they are not written back into it.
+pub(crate) const HOME_LEDGER: &str = "home";
+/// Whether an export writes `currency.json` and `pack_ledger.json`. Turn on
+/// only when every release a site may go back to reads them.
+pub const WRITES_CURRENCY_AND_LEDGER: bool = false;
 const HEAD: &str = "HEAD.json";
-const MANIFEST: &str = "MANIFEST.json";
+pub(crate) const MANIFEST: &str = "MANIFEST.json";
 /// Present while a first export is being written.
-const MARKER: &str = ".export-in-progress";
+pub(crate) const MARKER: &str = ".export-in-progress";
 
 /// Fields left out of an exported row: notes for the people who run the
 /// site, never shown on it.
@@ -156,7 +192,7 @@ fn file_bytes(v: Value) -> anyhow::Result<Vec<u8>> {
 /// letters, digits, `-` and `_` stay, a `.` stays unless it leads, every
 /// other byte becomes `%XX`. So no id can name `..`, a hidden file or a
 /// path, and two ids that differ only by case get two names on any disk.
-fn safe_name(raw: &str) -> String {
+pub(crate) fn safe_name(raw: &str) -> String {
     let mut out = String::with_capacity(raw.len());
     for (i, b) in raw.bytes().enumerate() {
         let keep = b.is_ascii_lowercase()
@@ -178,7 +214,7 @@ fn safe_name(raw: &str) -> String {
 
 /// The second lock on [`RECORD_TYPES`]: a type with a retention rule or
 /// intake fields holds personal data and is never exported, listed or not.
-fn exportable(def: &karb_core::entity::EntityDef) -> bool {
+pub(crate) fn exportable(def: &karb_core::entity::EntityDef) -> bool {
     def.retention_days.is_none() && def.intake_fields.is_empty()
 }
 
@@ -196,12 +232,15 @@ fn sha256_hex(bytes: &[u8]) -> String {
 
 /// The whole tree, path to bytes, without [`HEAD`] and [`MANIFEST`]. Paths use `/`.
 pub async fn tree(state: &AppState) -> anyhow::Result<BTreeMap<String, Vec<u8>>> {
-    Ok(snapshot(state).await?.1)
+    Ok(snapshot(state, WRITES_CURRENCY_AND_LEDGER).await?.1)
 }
 
 /// `HEAD.json` and the tree, read in one transaction: one state of the
 /// site, even while it serves.
-async fn snapshot(state: &AppState) -> anyhow::Result<(Vec<u8>, BTreeMap<String, Vec<u8>>)> {
+async fn snapshot(
+    state: &AppState,
+    later: bool,
+) -> anyhow::Result<(Vec<u8>, BTreeMap<String, Vec<u8>>)> {
     let mut tx = state.read_pool.begin().await?;
     let head: Option<(i64, String)> =
         sqlx::query_as("SELECT seq, hash FROM event_log ORDER BY seq DESC LIMIT 1")
@@ -226,6 +265,31 @@ async fn snapshot(state: &AppState) -> anyhow::Result<(Vec<u8>, BTreeMap<String,
     );
 
     let exported_rows = records(state, &mut tx, &mut files).await?;
+
+    if later {
+        let currency = karb_core::settings::currency_in(&mut tx).await?;
+        files.insert(
+            CURRENCY.to_owned(),
+            file_bytes(json!({"code": currency.code()}))?,
+        );
+
+        let ledger: Vec<(String, String, String, String)> = sqlx::query_as(
+            "SELECT pack_id, key, entity_type, entity_id FROM pack_seed
+         WHERE pack_id <> ? ORDER BY pack_id, key",
+        )
+        .bind(HOME_LEDGER)
+        .fetch_all(&mut *tx)
+        .await?;
+        if !ledger.is_empty() {
+            let entries: Vec<Value> = ledger
+            .into_iter()
+            .map(
+                |(pack, key, type_, id)| json!({"pack": pack, "key": key, "type": type_, "id": id}),
+            )
+            .collect();
+            files.insert(PACK_LEDGER.to_owned(), file_bytes(Value::Array(entries))?);
+        }
+    }
 
     let groups: Vec<(String, String)> =
         sqlx::query_as(r#"SELECT "group", value FROM settings ORDER BY "group""#)
@@ -427,7 +491,7 @@ async fn records(
 
 /// Every file under the directories the export owns, and its owned root
 /// files, as `/`-separated paths relative to `dir`.
-fn owned_on_disk(dir: &Path) -> anyhow::Result<BTreeSet<String>> {
+pub(crate) fn owned_on_disk(dir: &Path) -> anyhow::Result<BTreeSet<String>> {
     fn walk(base: &Path, at: &Path, out: &mut BTreeSet<String>) -> anyhow::Result<()> {
         for entry in std::fs::read_dir(at)? {
             let entry = entry?;
@@ -541,7 +605,19 @@ fn prune_empty(dir: &Path) -> anyhow::Result<()> {
 /// path order. `dry_run`: say it, write nothing. An empty answer means the
 /// directory already matched, and then nothing at all is written.
 pub async fn export(state: &AppState, dir: &Path, dry_run: bool) -> anyhow::Result<Vec<Change>> {
-    let (head, files) = snapshot(state).await?;
+    export_writing(state, dir, dry_run, WRITES_CURRENCY_AND_LEDGER).await
+}
+
+/// [`export`], saying whether the two files a later release writes are
+/// written, so that reading them is tested before anything writes them.
+#[doc(hidden)]
+pub async fn export_writing(
+    state: &AppState,
+    dir: &Path,
+    dry_run: bool,
+    later: bool,
+) -> anyhow::Result<Vec<Change>> {
+    let (head, files) = snapshot(state, later).await?;
     match std::fs::symlink_metadata(dir) {
         Ok(m) if m.file_type().is_symlink() => {
             anyhow::bail!("the export directory is a symbolic link")

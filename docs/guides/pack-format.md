@@ -209,6 +209,7 @@ Use `posts` for the base language and translations (`karb translations import`) 
 | `city` | Its city | up to 100 characters |
 | `phone` | Landline | 4 to 20 digits, `+`, `-`, spaces; Persian digits are turned into Latin ones |
 | `mobile` | Mobile | the same |
+| `owner_mobile` | The owner's mobile when `mobile` holds the shop's number: told of requests, never printed | the same |
 | `address` | Street address | up to 200 characters |
 | `map_link` | A link to a map service (Neshan, Balad) | `https://…`, up to 300 characters |
 | `instagram` | The Instagram page | a name, `@name` or its `instagram.com` link; filled as `https://instagram.com/<name>` |
@@ -293,3 +294,50 @@ A pack's pictures are placeholders the owner replaces: a plain gradient with a s
 tar -xzf karb-showcases-<tag>.tar.gz
 karb pack apply --config site.toml --pack showcases/showcase-dental
 ```
+
+## A site's export is also a pack
+
+`karb pack apply --pack <dir>` also takes a directory that `karb home export`
+wrote (it has `HEAD.json` and `modules.json`, and no `pack.json`):
+
+```bash
+karb home export --config site.toml --dir ./site
+```
+
+```bash
+karb pack apply --config other.toml --pack ./site --dry-run
+```
+
+The rule is the same: it adds what is missing and never overwrites, and what
+the owner deleted after an apply is not brought back. Rows keep their ids, so
+an export of an empty site after the apply writes the same files (`HEAD.json`
+aside). A pack page or post is the exception: it is added by its address, so a
+deleted one comes back when that pack is applied again.
+
+The home names pictures (by the ids its records hold) and does not carry
+their bytes: the backup carries them, and a rebuild lists every named picture
+the site does not have.
+
+- **What is left to enter is printed** (`to enter:` lines): an owner account,
+  staff with their services and working hours (nothing can be booked without
+  them), payment details, where alerts go, and missing pictures.
+- **First read, later written.** `currency.json` (the money the amounts are
+  in; a site with another one refuses the home) and `pack_ledger.json` (which
+  rows a pack has made) are read by this release and written by none yet, so
+  that a home still rebuilds a site after a step back. Until then the list to
+  enter says to check the currency, and a pack applied after a restore may
+  bring back a deleted sample.
+- **All or nothing.** The apply is first rehearsed on a temporary copy of the
+  database in the site's data folder. If anything is refused there, nothing is
+  written. A dry run prints what the rehearsal did.
+- **A whole export only.** `MANIFEST.json` must agree with the files: a
+  missing, changed or unlisted file, an unfinished export or an unknown list
+  format is refused. After a change by hand or in git, pass `--edited`: it
+  lists the files that differ and still refuses a missing one.
+- **Nothing is dropped in silence.** A module or a field this version does not
+  know is refused. A row or a translation the site has no place for is printed
+  with the reason.
+- Only the record types and settings groups an export may write are read.
+  `definitions/` is not applied. `--vars`, `--direction`, `--demo`,
+  `--primary` and `--accent` do not apply. A translation that was out of date when exported arrives marked up to
+  date.

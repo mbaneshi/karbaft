@@ -1,0 +1,31 @@
+#!/usr/bin/env bash
+# karb-host-install PROGRAM [PACKS_DIR]: what an empty systemd machine needs before karb-job-runner
+# can build a site on it. Run as root from a checkout. It installs karb-ctl, the job runner, the unit
+# files, the runner's user and folders, PROGRAM as the release for new sites, and the packs.
+# It writes no ctl.env and refuses a machine that already lists a site.
+set -euo pipefail
+here=$(cd "$(dirname "$0")" && pwd)
+die() { echo "karb-host-install: $*" >&2; exit 1; }
+(($# >= 1 && $# <= 2)) || die "usage: karb-host-install PROGRAM [PACKS_DIR]"
+program=$1 packs=${2:-$here/../packs}
+[[ $(id -u) == 0 ]] || die "run as root"
+[[ -f $program && -x $program ]] || die "no program at $program"
+compgen -G "$packs/*/pack.json" >/dev/null || die "no packs in $packs"
+[[ ! -s /etc/karb/instances ]] || die "this machine already lists sites: it is not an empty one"
+
+mkdir -p /etc/karb /usr/local/lib/karb/units /usr/local/lib/karb/versions
+chmod 0755 /etc/karb
+install -m 0755 "$here/karb-ctl" "$here/karb-job-runner" /usr/local/sbin/
+install -m 0644 "$here/karb.service" /usr/local/lib/karb/units/karb@.service
+install -m 0644 "$here"/karb-backup@.service "$here"/karb-backup@.timer "$here"/karb-recover@.service "$here"/karb-home* /usr/local/lib/karb/units/
+id karb-agent >/dev/null 2>&1 || useradd -r -U -s /usr/sbin/nologin karb-agent
+A=/var/lib/karb-agent S=/usr/local/share/karb
+install -d -m 0755 $A $S $S/releases $S/versions $S/packs
+install -d -m 0770 -g karb-agent $A/jobs $A/results
+version=$("$program" --version | awk '{print $2}')
+install -m 0755 "$program" "$S/versions/karb-v$version"
+ln -sfn "../versions/karb-v$version" $S/releases/new-sites
+cp -R "$packs/." $S/packs/
+chmod -R u=rwX,go=rX $S
+[[ -f /etc/karb/instances ]] || : >/etc/karb/instances
+chmod 0644 /etc/karb/instances

@@ -802,3 +802,45 @@ fn a_dentist_pack_keeps_the_advertising_directive() {
         assert_eq!(pack["chrome"]["footer_credit_hidden"], true, "{name}");
     }
 }
+
+/// An order's mobile is told of requests, once: a number the owner saved
+/// is never replaced, and a landline is left out.
+#[tokio::test]
+async fn an_order_s_mobile_is_told_of_requests_until_the_owner_says_otherwise() {
+    let (state, _d) = site().await;
+    let with = |m: &str| PackVars::from_text(&format!("mobile={m}\n")).unwrap();
+    assert_eq!(
+        pack::owner_alerts(&state, &with("07100000000"))
+            .await
+            .unwrap(),
+        None
+    );
+    let line = pack::owner_alerts(&state, &with("09120000007"))
+        .await
+        .unwrap()
+        .unwrap();
+    assert!(
+        line.contains("0912...007") && !line.contains("09120000007"),
+        "{line}"
+    );
+    assert_eq!(
+        pack::owner_alerts(&state, &with("09120000008"))
+            .await
+            .unwrap(),
+        None
+    );
+    let (value, _) = state.settings.get("notify").await.unwrap();
+    assert_eq!(value["sms_phone"], "09120000007");
+}
+
+/// The shop's own number takes the owner's place on the pages.
+#[test]
+fn with_a_shop_number_the_pages_do_not_print_the_owner_s() {
+    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../packs/salon");
+    let loaded = pack::load(dir.to_str().unwrap()).unwrap();
+    let text = "owner_mobile=09120000007\nmobile=07100000000\nphone=07100000000\n";
+    let vars = PackVars::from_text(text).unwrap();
+    let pages = serde_json::to_string(&pack::fill(&loaded, &vars).unwrap().pages).unwrap();
+    assert!(pages.contains("07100000000"));
+    assert!(!pages.contains("09120000007") && !pages.contains("989120000007"));
+}

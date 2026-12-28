@@ -90,6 +90,22 @@ const WITHHELD_TYPES: &[(&str, &str)] = &[
 const WITHHELD_GROUPS: &[(&str, &str)] = &[
     ("ai", "provider choices kept with the operator"),
     (
+        "brief",
+        "when the owner gets a morning message: their own habit, sent to a \
+         phone or chat the home never holds",
+    ),
+    (
+        "proactive",
+        "which reminders the owner asks for: they act on customers' records, \
+         which the home never holds",
+    ),
+    (
+        "public_sample",
+        "the switch that closes a public demo's forms: carried into a \
+         business's site it would silently discard real requests; a rebuilt \
+         demo is switched on again with `--public-sample`",
+    ),
+    (
         "brain",
         "an internal profile: tone, audience, notes on services",
     ),
@@ -98,6 +114,17 @@ const WITHHELD_GROUPS: &[(&str, &str)] = &[
     (
         "task_rules",
         "which tasks the owner asks for; nothing a visitor sees",
+    ),
+];
+
+/// Rows of the settings table that are not groups anyone edits: written from
+/// the configuration when the site starts.
+const FROM_CONFIG: &[(&str, &str)] = &[
+    ("country", "from the configuration"),
+    ("timezone", "from the configuration"),
+    (
+        "currency",
+        "read from currency.json by a restore; written by the next release",
     ),
 ];
 
@@ -365,14 +392,83 @@ async fn every_type_and_group_of_the_build_is_exported_or_withheld_by_name() {
             }
         }
         for group in module["settings"].as_array().unwrap() {
-            let group = group["group"].as_str().unwrap();
-            let exported = SETTINGS_GROUPS.contains(&group);
-            let withheld = WITHHELD_GROUPS.iter().any(|(g, _)| *g == group);
-            assert!(
-                exported != withheld,
-                "decide for settings group `{group}`: add it to home::SETTINGS_GROUPS or to WITHHELD_GROUPS (never both)"
-            );
+            decided(group["group"].as_str().unwrap());
         }
+    }
+    // Groups the server and the kernel register belong to no module.
+    for group in state.registry.schemas()["groups"].as_array().unwrap() {
+        decided(group["group"].as_str().unwrap());
+    }
+    // What the start wrote into the settings table.
+    let stored: Vec<String> = sqlx::query_scalar(r#"SELECT "group" FROM settings"#)
+        .fetch_all(&state.pool)
+        .await
+        .unwrap();
+    for group in stored {
+        if !FROM_CONFIG.iter().any(|(g, _)| *g == group) {
+            decided(&group);
+        }
+    }
+    // The registry does not list every group (an unlisted one, or one a
+    // feature or the configuration leaves out), so the source is read too.
+    let src = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let mut groups = vec![];
+    for dir in [src.join("src"), src.join("../core/src")] {
+        declared_groups(&dir, &mut groups);
+    }
+    assert!(groups.len() > 10, "{groups:?}");
+    for group in groups {
+        decided(&group);
+    }
+}
+
+fn decided(group: &str) {
+    let exported = SETTINGS_GROUPS.contains(&group);
+    let withheld = WITHHELD_GROUPS.iter().any(|(g, _)| *g == group);
+    assert!(
+        exported != withheld,
+        "decide for settings group `{group}`: add it to home::SETTINGS_GROUPS or to WITHHELD_GROUPS (never both)"
+    );
+}
+
+/// Every `const GROUP: &'static str = "…"` under `dir`, outside test code.
+fn declared_groups(dir: &Path, out: &mut Vec<String>) {
+    for entry in std::fs::read_dir(dir).unwrap() {
+        let path = entry.unwrap().path();
+        if path.is_dir() {
+            declared_groups(&path, out);
+            continue;
+        }
+        if path.file_name().is_some_and(|n| n == "testkit.rs") {
+            continue;
+        }
+        let text = std::fs::read_to_string(&path).unwrap();
+        let code = text.split("#[cfg(test)]").next().unwrap();
+        for after in code.split("const GROUP: &'static str = \"").skip(1) {
+            out.push(after.split('"').next().unwrap().to_owned());
+        }
+    }
+}
+
+/// A translation is exported for a page, a post and the `site` and `chrome`
+/// settings. If another target could be translated, it would be left behind.
+#[tokio::test]
+async fn nothing_else_can_be_translated() {
+    let (state, _d) = site().await;
+    put_setting(
+        &state,
+        "languages",
+        json!({"base": "fa", "enabled": ["fa", "en"]}),
+    )
+    .await;
+    let mut ctx = Ctx::system(Actor::system());
+    ctx.actor.perms = vec!["*:*".into()];
+    for (type_, id) in [("settings", "phone"), ("faq_item", "f1"), ("service", "s1")] {
+        let input = json!({"target_type": type_, "target_id": id, "lang": "en",
+            "fields": {}, "published": true});
+        let out = state.commands.run(&ctx, "translation.set", input).await;
+        let err = format!("{:?}", out.unwrap_err());
+        assert!(err.contains("target_type"), "{type_}/{id}: {err}");
     }
 }
 

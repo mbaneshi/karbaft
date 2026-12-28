@@ -9,9 +9,10 @@ ctl=$root/deploy/karb-ctl
 T=$(mktemp -d)
 trap 'rm -rf "$T"' EXIT
 
-export KARB_ETC=$T/etc/karb KARB_LIB=$T/lib/karb KARB_STATE=$T/state
+mkdir -p "$T/run"
+export KARB_RUN=$T/run KARB_ETC=$T/etc/karb KARB_LIB=$T/lib/karb KARB_STATE=$T/state
 export SYSTEMD_DIR=$T/systemd SYSTEMCTL=$T/bin/systemctl CURL=$T/bin/curl
-export SSH_KEYGEN=$T/bin/ssh-keygen REQUIRE_ROOT=0 STUB=$T
+export SSH_KEYGEN=$T/bin/ssh-keygen SYSTEMD_RUN=$T/bin/systemd-run REQUIRE_ROOT=0 STUB=$T
 mkdir -p "$T/bin" "$KARB_ETC" "$KARB_LIB/units" "$KARB_LIB/sites"
 printf 'alpha alpha.example 18081\nbeta beta.example 18082\n' >"$KARB_ETC/instances"
 cp "$root"/deploy/karb-home-* "$KARB_LIB/units/"
@@ -31,6 +32,19 @@ cat >"$T/bin/ssh-keygen" <<'E'
 f=${!#}
 echo private >"$f"
 echo "ssh-ed25519 PUBLIC $f" >"$f.pub"
+E
+cat >"$T/bin/systemd-run" <<'E'
+#!/usr/bin/env bash
+while (($#)); do case $1 in -p) shift 2 ;; --*) shift ;; *) break ;; esac; done
+if [[ $1 == /bin/sh ]]; then # karb as the site's user
+	shift 7
+	echo "karb $*" >>"$STUB/log"
+	[[ $* != *--help ]] || { echo "--edited" && exit 0; }
+	dir=${!#}
+	(cd "$dir" && find . -type f | sort) >"$STUB/applied"
+	exit 0
+fi
+exec "$@"
 E
 # `home export --dir d` writes $STUB/page as the site's one page.
 cat >"$T/bin/karb" <<'E'
@@ -359,6 +373,40 @@ for f in "$root"/deploy/karb-home-*; do
 	grep -qF -- "\$root/deploy/${f##*/}" "$root/deploy/deploy.sh" || fail "deploy.sh does not ship ${f##*/}"
 done
 grep -qF 'karb-home-* /usr/local/lib/karb/units/' <(sed 's/"$stage"\///' "$root/deploy/deploy.sh") || fail "not staged"
+
+echo "== restore: a new, empty site only, from its own repository"
+rm -rf "$T/clone"
+git -C "$home/repo" reset -q --hard "$good"
+git clone -q "$home/repo" "$T/clone"
+echo secret >"$T/clone/notes.txt"
+ln -s "$T/secret" "$T/clone/records/page/link.json"
+db=$KARB_STATE/karb/alpha/karb.db
+mkdir -p "${db%/*}"
+tables() { # <rows in document>
+	python3 - "$db" "$1" <<'E'
+import sqlite3, sys
+db = sqlite3.connect(sys.argv[1])
+for t in ("document", "settings", "storage_object"):
+    db.execute("DROP TABLE IF EXISTS %s" % t)
+    db.execute('CREATE TABLE %s (x, "group" TEXT, updated_by TEXT)' % t)
+for _ in range(int(sys.argv[2])):
+    db.execute("INSERT INTO document (x) VALUES (1)")
+db.commit()
+E
+}
+tables 1
+: >"$T/log"
+if out=$(bash "$ctl" home restore alpha "$T/clone" 2>&1); then fail "restored over content"; fi
+has "$out" "already has content"
+hasnt "$(cat "$T/log")" "--pack"
+tables 0
+python3 -c 'import sqlite3, sys; db = sqlite3.connect(sys.argv[1]); db.execute("INSERT INTO settings (\"group\") VALUES (?)", ("currency",)); db.commit()' "$db"
+if out=$(bash "$ctl" home restore beta "$T/clone" 2>&1); then fail "another site's repository"; fi
+has "$out" "is not beta's"
+bash "$ctl" home restore alpha "$T/clone" >/dev/null 2>&1 || fail "restore"
+has "$(cat "$T/applied")" "./records/page/p1.json"
+for f in cell.json README.md notes.txt link.json .git; do hasnt "$(cat "$T/applied")" "$f"; done
+[[ -z $(find "$KARB_RUN" -maxdepth 1 -name 'karb-restore.*') ]] || fail "the copy stays"
 
 echo "== remove stops the timers"
 bash "$ctl" remove alpha >/dev/null 2>&1

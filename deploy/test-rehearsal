@@ -1,0 +1,32 @@
+#!/usr/bin/env bash
+# Does deploy/rehearsal turn red? deploy/test-rehearsal OLD_PROGRAM NEW_PROGRAM
+# Needs what the rehearsal needs. It runs the rehearsal twice with one thing made to fail.
+set -uo pipefail
+here=$(cd "$(dirname "$0")" && pwd)
+old=$1 new=$(realpath "$2")
+T=$(mktemp -d)
+trap 'rm -rf "$T"' EXIT
+bad=0
+check() { if "${@:2}"; then echo "ok    $1"; else echo "FAIL  $1"; bad=1; fi; }
+
+# A program that lacks one module, as a build without a feature does.
+cat >"$T/fewer" <<S
+#!/usr/bin/env bash
+if [[ \$1 == pack ]]; then "$new" "\$@" | grep -v ' module work'; else exec "$new" "\$@"; fi
+S
+chmod +x "$T/fewer"
+out=$(REHEARSAL_PROBE_ONLY=1 "$here/rehearsal" "$old" "$T/fewer" 2>&1)
+rc=$?
+check "programs with different features stop at the start" test "$rc" = 2
+check "and say which" grep -q 'Only in OLD: work' <<<"$out"
+
+out=$(REHEARSAL_BREAK=8 "$here/rehearsal" "$old" "$new" 2>&1)
+rc=$?
+check "a failed step on the second machine is printed" grep -q '^STEP 8 FAIL' <<<"$out"
+check "and the run is red" test "$rc" = 1
+
+out=$(REHEARSAL_BREAK=lost "$here/rehearsal" "$old" "$new" 2>&1)
+rc=$?
+check "a loss nobody accepted is printed as a failure" grep -q '^STEP 7 FAIL  lost and not named' <<<"$out"
+check "and the run is red, though it went on to the second machine" test "$rc" = 1 -a -n "$(grep '^STEP 8 PASS' <<<"$out")"
+((bad == 0))

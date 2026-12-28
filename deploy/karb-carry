@@ -1,0 +1,126 @@
+#!/usr/bin/env bash
+# karb-carry: what a site needs to live again on another machine, in one file.
+#
+#   karb-carry pack   SITE OUT.tar [--recipient PUBLIC_KEY]
+#   karb-carry unpack BUNDLE --program PATH [--packs DIR]
+#
+# `pack` takes the site's home (how it is defined), a fresh backup (database and files), the order
+# it was built from and the host's settings for new sites. It holds no private key and no provider
+# key, and it sends nothing: where it goes is the operator's choice.
+#
+# PERSONAL DATA: the backup (accounts, phone numbers, visitors' names and bookings, pictures) and the
+# order (the owner's mobile, the address). Encrypt it before it leaves the machine: --recipient takes
+# an OpenPGP public key, as karb-offsite does, and writes OUT.tar.gpg in place of OUT.tar.
+#
+# `unpack` is for an EMPTY machine, run from a checkout: it installs the host, builds the site from
+# the order and the home, restores the backup and checks the pages. It sends no setup link: the
+# accounts are the backup's. A *.gpg bundle is decrypted with the caller's own keyring.
+set -euo pipefail
+here=$(cd "$(dirname "$0")" && pwd)
+ETC=/etc/karb
+die() { echo "karb-carry: $*" >&2; exit 1; }
+say() { echo "== $*"; }
+# The settings of the job runner that are the host's choices, none of them secret.
+KEYS='PROVISION_ZONE|PROVISION_PORT_MIN|PROVISION_PORT_MAX|PROVISION_MAX_SITES|PROVISION_MIN_FREE_MB|PROVISION_MAX_JOBS_PER_HOUR|PROVISION_MAX_JOBS_PER_DAY|RELINK_MAX_PER_SITE_PER_DAY|SPOOL_MAX_FILES|PAUSED_URL'
+
+pack() {
+	local site=$1 out=$2 key='' db version
+	[[ ${3:-} != --recipient ]] || key=${4:?--recipient takes a public key file}
+	[[ $(id -u) == 0 ]] || die "run as root"
+	[[ -f $ETC/orders/$site.json ]] || die "no order on record for '$site' (only a site built by karb-order can be carried)"
+	[[ -z $key || -f $key ]] || die "no public key at $key"
+	umask 077
+	W=$(mktemp -d)
+	trap 'rm -rf "$W"' EXIT
+	python3 -I -c 'import json,sys; json.dump(json.load(open(sys.argv[1]))["order"], sys.stdout, ensure_ascii=False)' \
+		"$ETC/orders/$site.json" >"$W/order.json"
+	grep -E "^($KEYS)=" $ETC/ctl.env >"$W/host.env"
+	# `home init` without an address would forget a remote that is set: only for a site with no home yet.
+	[[ -d $ETC/$site.home && ! -e $ETC/$site.home/off ]] || karb-ctl home init "$site" >/dev/null
+	systemctl start "karb-home-commit@$site.service" || die "the home could not be written (journalctl -u karb-home-commit@$site)"
+	git -c safe.directory='*' clone -q "/var/lib/karb-home-out/$site/head.bundle" -b main "$W/home"
+	rm -rf "$W/home/.git"
+	db=$(karb-ctl backup "$site" | grep '\.db$' | tail -n 1) || die "no backup, no bundle"
+	mkdir "$W/backup"
+	cp -- "${db%.db}".db "${db%.db}".files.tar "${db%.db}".sha256 "$W/backup/"
+	version=$("/usr/local/lib/karb/sites/$site" --version | awk '{print $2}')
+	cat >"$W/MANIFEST.txt" <<M
+site=$site
+program=$version
+made=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+# order.json  how the site was ordered        PERSONAL DATA: the owner's mobile, the address
+# home/       how the site is defined         business details; no visitor data
+# backup/     database and files              PERSONAL DATA: accounts, visitors, bookings, pictures
+# host.env    the host's choices for new sites
+M
+	tar -C "$W" -cf "$W.tar" MANIFEST.txt order.json host.env home backup
+	if [[ -n $key ]]; then
+		out=$out.gpg
+		gpg --batch --quiet --yes --trust-model always --recipient-file "$key" --output "$out" --encrypt "$W.tar"
+	else
+		cp -- "$W.tar" "$out"
+	fi
+	rm -f "$W.tar"
+	chmod 0600 "$out"
+	say "$out  sha256 $(sha256sum <"$out" | cut -d' ' -f1)"
+	[[ -n $key ]] || say "NOT ENCRYPTED, and it holds personal data: encrypt it before it leaves this machine"
+	if [[ -n $(ls -A "$ETC/$site.d" 2>/dev/null) ]]; then
+		say "provider keys are NOT in the bundle; on the new machine add again: $(cd "$ETC/$site.d" && echo *)"
+	fi
+}
+
+unpack() {
+	local bundle=$1 program='' packs=$here/../packs site want have db
+	shift
+	while (($#)); do
+		case $1 in
+		--program) program=${2:?}; shift 2 ;;
+		--packs) packs=${2:?}; shift 2 ;;
+		*) die "unknown argument $1" ;;
+		esac
+	done
+	[[ $(id -u) == 0 ]] || die "run as root"
+	[[ -f $bundle && -x $program ]] || die "needs a bundle and --program"
+	umask 077
+	W=$(mktemp -d)
+	trap 'rm -rf "$W"' EXIT
+	say "bundle sha256 $(sha256sum <"$bundle" | cut -d' ' -f1)"
+	if [[ $bundle == *.gpg ]]; then
+		gpg --batch --quiet --decrypt "$bundle" >"$W/bundle.tar" || die "could not decrypt $bundle"
+		bundle=$W/bundle.tar
+	fi
+	# Looked at before anything is written: a link inside an archive can point the next file outside it.
+	tar -tvf "$bundle" >"$W/list" || die "not a bundle"
+	! grep -qv '^[-d]' "$W/list" || die "the bundle holds something that is not a file"
+	mkdir "$W/in"
+	tar -C "$W/in" --no-same-owner --no-same-permissions -xf "$bundle"
+	site=$(sed -n 's/^site=\([a-z][a-z0-9-]\{2,30\}\)$/\1/p' "$W/in/MANIFEST.txt")
+	[[ -n $site ]] || die "the bundle names no site"
+	want=$(sed -n 's/^program=//p' "$W/in/MANIFEST.txt")
+	have=$("$program" --version | awk '{print $2}')
+	[[ $want == "$have" ]] || die "the backup was made by karb $want and --program is $have: give the same one"
+
+	"$here/karb-host-install" "$program" "$packs"
+	[[ ! -e $ETC/ctl.env ]] || die "$ETC/ctl.env exists: this is not an empty machine"
+	{
+		grep -E "^($KEYS)=" "$W/in/host.env"
+		echo PACKS_DIR=/usr/local/share/karb/packs
+		echo RELEASES_DIR=/usr/local/share/karb/releases
+	} >$ETC/ctl.env
+	chmod 0644 $ETC/ctl.env
+	say "host installed"
+	"$here/karb-order" "$W/in/order.json" --home "$W/in/home" --no-link
+	mkdir -p "/var/lib/private/karb-backups/$site"
+	cp -- "$W"/in/backup/karb-* "/var/lib/private/karb-backups/$site/"
+	db=$(cd "$W/in/backup" && echo karb-*.db)
+	karb-ctl restore "$site" "/var/lib/private/karb-backups/$site/$db"
+	karb-ctl smoke "$site"
+	karb-ctl pages "$site"
+	say "$site lives again; point its name at this machine"
+}
+
+case ${1:-} in
+pack) (($# == 3 || $# == 5)) || die "usage: karb-carry pack SITE OUT.tar [--recipient KEY]"; shift; pack "$@" ;;
+unpack) (($# >= 4)) || die "usage: karb-carry unpack BUNDLE --program PATH [--packs DIR]"; shift; unpack "$@" ;;
+*) die "usage: karb-carry pack|unpack ..." ;;
+esac

@@ -1197,6 +1197,34 @@ Then check: `sudo karb-ctl exec <site> -- audit verify --config
 steps after a restore (passwords, erasures, waiting messages) and the drill
 are in `docs/runbooks/restore-proof.md`.
 
+## Carrying a site to another machine
+
+On the machine that has the site, then on an empty one, from a checkout:
+
+```sh
+karb-carry pack <site> site.tar --recipient operator.pub.asc   # writes site.tar.gpg
+karb-carry unpack site.tar --program ./karb                    # after decrypting where the private key is
+```
+
+The bundle holds the order, the home, a fresh backup (database and files) and the host's settings
+for new sites; no private key, no provider key. It holds personal data (accounts, phone numbers,
+visitors' names and bookings, pictures), so it is encrypted before it leaves. Where it goes is not
+decided. `unpack` takes the same program version that made the backup, installs the host, builds
+from the home, restores the backup and checks the pages. It sends no setup link.
+
+**Stored files stay with the backup, not the home:** the home names the pictures and the backup
+carries them. A rebuild from a home alone prints `to enter:` lines (owner account, working hours,
+missing pictures and so on); `karb-order --home` shows them.
+
+`deploy/rehearsal OLD NEW` runs one invented business through this on fresh containers: built,
+used, updated, one step back, carried to an empty machine.
+One step back (`karb-ctl rollback`) puts the database of before the update in place: the page
+change and the booking the rehearsal made after the update are both gone.
+
+`karb-provision` (a site for a country other than Iran) is not folded into the job runner: it takes a
+customer's own host name, brand folder and pack folder, and the runner's order format carries none
+of these. So there are two ways to build a site.
+
 ## Host agent (#191)
 
 `karb-agent` is a small signed-request API on a host, for the control room.
@@ -1354,7 +1382,7 @@ client's other details the request gave: `phone`, `mobile`, `address`,
   port) → `karb-ctl provision` → `karb-ctl pack-apply` (with the look,
   when there is one) → `karb user
   create-owner --config /etc/karb/<site>.toml owner --setup-link` as the
-  site's user → `karb-ctl smoke` → the site is added to
+  site's user → `karb-ctl smoke` and `karb-ctl pages` → the site is added to
   `/var/lib/karb-agent/provisioned` → only then the token goes to
   `/var/lib/karb-agent/results/<id>.token` (the agent's, 0600, by rename), so
   the owner gets no link to a site that did not pass its check;
@@ -1427,6 +1455,24 @@ file; `"..."` around a value is allowed, a repeated key is an error):
 | `RELEASES_DIR` | root-owned directory of release pointers: `new-sites` (the default) and any name a job may give as `release`, each a symlink to an installed binary such as `/usr/local/lib/karb/versions/karb-v0.13.0` (its `karb-` suffix becomes the label) |
 | `PAUSED_URL` | as for `karb-ctl suspend`; required here because a failed job is suspended |
 | `TRAEFIK_DYNAMIC` | optional, as for karb-ctl; a route file for the name refuses a provision. The runner must be able to write here from inside its own sandbox (see below) |
+| `PRICES_FILE` | optional: the host's price list, root's and readable by all; set on every new site before its content, so a priced feature is off until paid for or granted |
+
+#### Orders: the operator's way in
+
+`karb-order ORDER.json --send PROGRAM [--home DIR] [--release NAME]` turns an
+order (`order.example.json`) into a job in `/var/lib/karb-agent/orders`, a
+spool only root can write, runs the runner and gives the owner's link to
+PROGRAM. There is one engine: the same parser, limits, names, lock and checks.
+Only an order may carry `features=` (which of the pack's features) and
+`home=1` (content from the site's home repository, copied beside the job);
+neither can grant a paid feature. Its link is written beside the job, for
+root, never to the agent's results.
+
+A site is handed over after `karb-ctl smoke` and `karb-ctl pages` (the home
+page and every page in the sitemap opens with no placeholder left). What it
+was built from (program, pack version, features, price list) is recorded in
+`/etc/karb/built/<site>`. A half-built site is cleared on the next try only
+if nobody has an account on it or has signed in (`karb-ctl unused`).
 
 A bad or missing key makes the runner exit 4 and leave every job queued; the
 path unit's trigger limit then stops it until the operator fixes `ctl.env`
@@ -1791,3 +1837,18 @@ remote that is not GitHub, add its host key to
   init` turned on.
 
 The repository is in `/var/lib/private/karb-home/<site>/repo`.
+
+### Building a site again from its repository
+
+Provision an empty site under the same name, clone the repository, then:
+
+```bash
+sudo karb-ctl home restore <site> <clone>
+```
+
+It refuses a site that has any record, setting or stored file, and a
+repository whose `cell.json` names another site. `karb pack apply` writes all
+of the definition or nothing. Accounts, drafts, people and business records
+and stored files are not in a repository: pictures the pages name come from a
+backup. `bash deploy/test-home-restore.sh` goes there and back with a built
+`karb` (`KARB_BIN`) and compares the two exports.

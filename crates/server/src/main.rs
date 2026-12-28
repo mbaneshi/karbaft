@@ -388,7 +388,7 @@ enum PackCommand {
         /// A recipe: one JSON file that names the pack, its look and the
         /// business (docs/guides/site-recipe.md), in place of `--pack`,
         /// `--vars` and `--direction`.
-        #[arg(long, value_name = "FILE", conflicts_with_all = ["pack", "vars", "direction"])]
+        #[arg(long, value_name = "FILE", conflicts_with_all = ["pack", "vars", "direction", "demo"])]
         recipe: Option<PathBuf>,
         /// Report what would change without writing anything; with
         /// `--vars`, also the filled text of the pages and posts it would add.
@@ -420,6 +420,11 @@ enum PackCommand {
         /// that strangers see. Never for a customer's demo or site.
         #[arg(long)]
         public_sample: bool,
+        /// For a site export only: apply files that differ from its
+        /// `MANIFEST.json` (a change made by hand or in git). A missing file
+        /// is still refused.
+        #[arg(long, conflicts_with = "recipe")]
+        edited: bool,
     },
     /// A sample site stops being one: removes what `apply --demo` made and
     /// nobody has changed, then the sample marker. Safe to run again.
@@ -489,6 +494,15 @@ enum UserCommand {
         #[arg(long)]
         phone: Option<String>,
     },
+    /// Replace an owner's unused setup link with a new one (#355) and print
+    /// its token on stdout, and nothing else. For an owner whose link SMS
+    /// never arrived. Exits 3, printing nothing on stdout, when the user
+    /// already set a password or never had a setup link.
+    SetupLink {
+        username: String,
+        #[arg(long)]
+        config: PathBuf,
+    },
     /// Break-glass (#192): set a user's verified phone without a code, so
     /// they can sign in by code. Refuses a number another user has.
     SetPhone {
@@ -507,6 +521,10 @@ enum UserCommand {
         role: String,
     },
 }
+
+/// Exit code of `user setup-link` when the owner needs no link (already
+/// signed in) or cannot have one; the job runner reads it.
+const SETUP_LINK_REFUSED: i32 = 3;
 
 /// How long an owner's setup link works (RFC §10.8).
 const SETUP_LINK_TTL: std::time::Duration = std::time::Duration::from_secs(72 * 3600);
@@ -672,6 +690,27 @@ async fn run(cli: Cli) -> anyhow::Result<()> {
             Ok(())
         }
         Command::User {
+            command: UserCommand::SetupLink { username, config },
+        } => {
+            use karb_core::auth::ReissueError;
+            let config = Config::load(&config)?;
+            let pool = db::open(&config.data_dir).await?;
+            match auth::reissue_setup_link(&pool, &username, SETUP_LINK_TTL).await {
+                Ok(token) => {
+                    eprintln!("new setup link issued (72 hours); the old one no longer works");
+                    println!("{token}");
+                    Ok(())
+                }
+                Err(
+                    e @ (ReissueError::Active | ReissueError::NoLink | ReissueError::SwitchedOff),
+                ) => {
+                    eprintln!("no link issued: {e}");
+                    std::process::exit(SETUP_LINK_REFUSED);
+                }
+                Err(e) => Err(e.into()),
+            }
+        }
+        Command::User {
             command:
                 UserCommand::SetPhone {
                     username,
@@ -713,6 +752,7 @@ async fn run(cli: Cli) -> anyhow::Result<()> {
                     primary,
                     accent,
                     public_sample,
+                    edited,
                 },
         } => {
             if let Some(recipe) = recipe {
@@ -739,6 +779,7 @@ async fn run(cli: Cli) -> anyhow::Result<()> {
                     ..Default::default()
                 },
                 public_sample,
+                edited,
             )
             .await
         }
@@ -1361,8 +1402,42 @@ async fn pack_apply(
     demo: bool,
     colours: karb_server::recipe::RecipeTheme,
     public_sample: bool,
+    edited: bool,
 ) -> anyhow::Result<()> {
     use karb_server::pack::{self, PackChange, PackVars};
+    // A directory `karb home export` wrote is applied as it is: it has no
+    // placeholders, looks or sample people.
+    if karb_server::home_apply::is_export(Path::new(name)) {
+        anyhow::ensure!(
+            vars.is_none()
+                && direction.is_none()
+                && !demo
+                && !public_sample
+                && colours == Default::default(),
+            "--vars, --direction, --demo, --primary, --accent and --public-sample do not apply to a site export"
+        );
+        let caps = karb_server::app::capabilities(&config)?;
+        let mut modules: Vec<Box<dyn karb_core::module::Module>> =
+            vec![Box::new(karb_core::site::SiteModule)];
+        modules.extend(karb_modules::all());
+        let state = karb_server::app::build_state(config, modules, caps).await?;
+        let report =
+            karb_server::home_apply::apply(&state, Path::new(name), dry_run, edited).await?;
+        for line in &report.differs {
+            println!("edited: {line}");
+        }
+        for change in &report.changes {
+            println!("{change}");
+        }
+        for line in &report.to_enter {
+            println!("to enter: {line}");
+        }
+        if dry_run {
+            eprintln!("dry run: nothing written");
+        }
+        return Ok(());
+    }
+    anyhow::ensure!(!edited, "--edited is for a site export");
     // All are read before the site is opened: a bad file or an unknown
     // direction changes nothing.
     let written = pack::load(name)?;
@@ -1394,6 +1469,9 @@ async fn pack_apply(
         println!(
             "booking hours: none were given, so the pack's sample hours are not added \
              and booking offers no times until they are set"
+        );
+        println!(
+            "to enter: booking hours (send `open` in the order, or set them in the dashboard)"
         );
     }
     let want_demo = demo;
@@ -1430,6 +1508,14 @@ async fn pack_apply(
             println!("sample text still on the site:");
             left.iter().for_each(|line| println!("{line}"));
         }
+    }
+    if client_file
+        && !want_demo
+        && !public_sample
+        && !dry_run
+        && let Some(line) = pack::owner_alerts(&state, &vars).await?
+    {
+        println!("{line}");
     }
     // After the pack: a refused apply switches nothing.
     if public_sample {
