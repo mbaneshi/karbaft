@@ -34,7 +34,7 @@ FAULTS = {
     "a row changed by the rollback": (on_rows('UPDATE site_page SET data = data || " " WHERE rowid = (SELECT min(rowid) FROM site_page)'),
                                       "6: no row is gone or changed"),
     "the config check taken out": (('if ! old_reads_config "$site" "$prev"; then', 'if false; then'),
-                                   "5: with a `currency` line, karb-ctl rollback refuses"),
+                                   "5: with a config line the old program does not read, karb-ctl rollback refuses"),
     "rollback ending in an error": ((SAID, SAID + '\t\tdie "planted"\n'), "6: karb-ctl rollback succeeds"),
     "the old program never put back": ((BACK, BACK.replace('point "$site" "$prev"\n', ':\n')), "6: the old program runs and serves"),
     "the new page dropped": (on_rows("DELETE FROM site_page WHERE data LIKE '%kept%'", SAID), "6: the page made after the update answers"),

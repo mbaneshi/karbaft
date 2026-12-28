@@ -804,12 +804,14 @@ try:
     (lib / "proofs").mkdir(exist_ok=True)
     (lib / "proofs" / f"{old_sha}-{new_sha}").write_text(f"there-and-back 1\nold {old_sha}\nnew {new_sha}\n")
     own = cfg.read_text()
-    cfg.write_text(own + 'currency = "IRR"\n')
+    # A line no release reads: a real key stops being one the old program refuses once it is released.
+    LINE = "only_a_later_release_reads_this"
+    cfg.write_text(own + f"{LINE} = true\n")
     CTL_ENV["READY_TIMEOUT"] = "10"
     running = (top / "serve.pid").read_text()
     code = ctl("rollback", "site")
-    check("5: with a `currency` line, karb-ctl rollback refuses because of the line, before anything is stopped",
-          code != 0 and "nothing was changed" in said[0] and "currency" in said[0] and (top / "serve.pid").read_text() == running
+    check("5: with a config line the old program does not read, karb-ctl rollback refuses because of the line, before anything is stopped",
+          code != 0 and "nothing was changed" in said[0] and LINE in said[0] and (top / "serve.pid").read_text() == running
           and os.readlink(lib / "sites" / "site").endswith("karb-again") and wait_up(), (code, said[0][-250:]))
     cfg.write_text(own)
     systemctl("stop", "karb@site.service"); systemctl("start", "karb@site.service")
