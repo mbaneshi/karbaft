@@ -10,7 +10,7 @@ import { USAGE as EN_USAGE } from './messages/en/usage';
  * The words of one module that still sit in files every module shares. A new module brings its own
  * (routes/<module>/texts.ts, found by lib/moduleTexts.ts); this number may only fall, as each module is
  * moved. It counts what can be counted exactly:
- *   about / features: keys that are module ids in the shared modules and usage files;
+ *   about / needs / features: keys that are module ids in the shared modules and usage files;
  *   guides: guide entries whose address is a module's screen or a module's record type;
  *   wholeFiles: the English texts of the message files that are one module's (read by its screens only).
  * Not counted here, only estimated by the measurement of 28 December (a search of the crates for each
@@ -43,6 +43,7 @@ function counts() {
 	const wholeFiles = REGISTRY.filter((r) => r.file in WHOLE_FILES).reduce((n, r) => n + leafCount(r.en), 0);
 	return {
 		about: Object.keys(EN_MODULES.about).filter((k) => MODULE_IDS.has(k)).length,
+		needs: Object.keys(EN_MODULES.needs).filter((k) => MODULE_IDS.has(k)).length,
 		features: Object.keys(EN_USAGE.features).filter((k) => MODULE_IDS.has(k)).length,
 		guides: Object.keys(EN_GUIDES).filter((p) => guideOwner(p)).length,
 		wholeFiles
@@ -51,7 +52,7 @@ function counts() {
 
 describe('the words of one module in files every module shares only fall', () => {
 	const now = counts();
-	for (const kind of ['about', 'features', 'guides', 'wholeFiles'] as const) {
+	for (const kind of ['about', 'needs', 'features', 'guides', 'wholeFiles'] as const) {
 		it(`${kind}: ${now[kind]} now, at most ${BASELINE[kind]}`, () => {
 			expect(now[kind], `${kind}: a module's words belong in routes/<module>/texts.ts (see lib/moduleTexts.ts); lower ${kind} in moduleTextsInShared.json after moving some`).toBeLessThanOrEqual(BASELINE[kind]);
 		});

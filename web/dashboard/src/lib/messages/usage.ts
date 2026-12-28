@@ -66,7 +66,6 @@ const OWN_USAGE = bilingual({
 	/** A sold feature by its module id; the ledger's key is never shown. */
 	features: {
 		aliases: 'نشانی‌های قدیمی با محتوا',
-		appointments: 'نوبت‌دهی',
 		cad: 'نقشه‌کشی',
 		charges: 'اجاره و شارژ',
 		content: 'محتوا',
@@ -79,7 +78,6 @@ const OWN_USAGE = bilingual({
 		mcp: 'درِ عامل‌های بیرونی (MCP)',
 		redirects: 'نشانی‌های قدیمی',
 		seo: 'سئو',
-		shop: 'فروشگاه',
 		studio: 'استودیو',
 		work: 'کارها'
 	} as Record<string, string>,

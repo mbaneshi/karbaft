@@ -57,7 +57,6 @@ export const USAGE = {
 	},
 	features: {
 		aliases: 'Old addresses with content',
-		appointments: 'Appointments',
 		cad: 'Drawings',
 		charges: 'Rent and charges',
 		content: 'Content',
@@ -70,7 +69,6 @@ export const USAGE = {
 		mcp: 'Door for outside agents (MCP)',
 		redirects: 'Old addresses',
 		seo: 'SEO',
-		shop: 'Shop',
 		studio: 'Studio',
 		work: 'Tasks'
 	},
