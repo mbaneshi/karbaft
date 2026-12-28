@@ -2,7 +2,7 @@
 
 **Draft, 28 December, 07:34 Tehran. Final at 18:00.** 71 are open. 13 wait for ent-org, 4 are the founder's (#813 to #816). Compared with `train/v0.18.37` `a76d408cc` by a trial merge, not a build. Nothing is closed.
 
-**The one question for the founder:** close these 17, every branch stays? #1407, #1409, #1410, #1411, #1416 and #1418 when v0.18.37 is merged; #797 and #1024 only after their replacement is in `dev`; #819 after its table is copied to #826. Asked separately, one by one: #956, #801, #561, #1177.
+**The question for the founder, now:** close these eight, every branch stays? #892, #917, #1003, #855, #893, #1368, #1408, #1402. The other nine follow when their condition is met: #1407, #1409, #1410, #1411, #1416 and #1418 when v0.18.37 is merged; #797 and #1024 only after their replacement is in `dev`; #819 after its table is copied to #826. Asked separately, one by one: #956, #801, #561, #1177.
 
 **Closing means: the request is closed, the branch stays.** Source of each verdict: `docs/old-prs/{channels,files,home,shop,sign-in,documents}.md` on the areas' branches. *Checked by 13* means I looked in the code or the history, not only in that text.
 
@@ -50,6 +50,8 @@ Checked by 13: joining them changes no file.
 
 ## 2. Merge now (12)
 
+Going into v0.18.39, joined by CI throughput: the eight documents (steward's worker 2), #1083 without #956 (export), #933 (provision-fixes), #1419. #956 waits for the founder's word.
+
 | Number | In plain words | Before it goes in |
 |---|---|---|
 | #956 | a light picture is kept as uploaded | `core-change`; tested on `claude/old-prs-files`; the founder: one exception to "the original is never served" |
@@ -66,7 +68,7 @@ Checked by 13: joining them changes no file.
 ### After one repair: #1413, which checks a change needs
 
 Second run by 13, joined with `a76d408cc`: its own test passes. Of nine planted faults five turn it red. Four stay green: the lock file (another rule still answers "everything"), a build script, `include_str!`, and a dashboard change that no longer asks for the server's build and the site's browser test. The last is worth a case.
-**A real fault, which its test does not have:** when a file is deleted, the tests that read it from another crate are not named. Deleting `field-codes.json` leaves out `field_messages`, which reads exactly that file; changing the file names it. Reason: it looks for readers of files that exist at HEAD only. Repair: look in the base too, one test case. Owner: contract-crate. Nothing calls the tool yet, and it says itself that it never replaces the whole check.
+**A real fault, which its test does not have:** when a file is deleted, the tests that read it from another crate are not named. Deleting `field-codes.json` leaves out `field_messages`, which reads exactly that file; changing the file names it. Reason: it looks for readers of files that exist at HEAD only. Repair: look in the base too, one test case. Owner: contract-crate, behind the one door and the theme reader. Nothing calls the tool yet, and it says itself that it never replaces the whole check.
 
 ## 3. Rewrite on the pattern (2)
 
@@ -79,8 +81,8 @@ Second run by 13, joined with `a76d408cc`: its own test passes. Of nine planted 
 
 | Number | In plain words | Waits for |
 |---|---|---|
-| #1009 with #1002 | payment for a module's own record | a primitive's shape (session 5 names it) |
-| #828 with #791, #851 | the envelope, and the two decisions said to belong to it | a primitive's shape. #851: both rows were true as said on 22 December and are overtaken since; it becomes a candidate for closing only if the founder says so |
+| #1009 with #1002 | payment for a module's own record | "claim on a resource" and "change of shape" |
+| #828 with #791, #851 | the envelope, and the two decisions said to belong to it | "who" and "change of shape" (it adds three tables). #851: both rows were true as said on 22 December and are overtaken since; it becomes a candidate for closing only if the founder says so |
 | #846 | visitors, staff, organisation | the primitive "who" |
 | #842 | automation | the primitive "command", then the founder |
 | #1330 | address, phone and hours kept in one place | "change of shape" (it moves stored data) |
