@@ -4,7 +4,7 @@ Job 2, by `accounts`, on `d0d7891c7`. `Find::phone_ends`, `SideTable` and `Recor
 stamp's branch (`f6808d8ea`). `leads` names no storage type and writes no SQL.
 
 **Size:** 395 kernel lines. 356 were approved first; F (22:53) and 5 then
-approved at most 398. 25 lines are in the circle (17,963 → 17,988): the trait's
+approved at most 398. 25 lines are in the circle (17,948 → 17,973): the trait's
 new `created` and the two calls on the delete path must stand where the trait
 and the delete are.
 
@@ -160,9 +160,9 @@ Four functions still take the connection: `at`, `country_in`, and the CRM's
 
 | | Approved | Measured |
 |---|---|---|
-| SDK names | 3 | 3 (`SideTable`, `Column`, `RecordHook`): 100 → 103 |
-| Kernel lines in the circle | ~25 | 25 (17,963 → 17,988) |
+| SDK names | 3 | 3 (`SideTable`, `Column`, `RecordHook`): 103 → 106 |
+| Kernel lines in the circle | ~25 | 25 (17,948 → 17,973) |
 | Kernel lines in all | 398 | 395 (about 270 are `side_table.rs`) |
 
-In the modules: raw queries 372 → 364, SQLite-only lines 497 → 494, storage
-types 304 → 294.
+In the modules, against dev `697f955c2`: raw queries 370 → 363, SQLite-only
+lines 493 → 491, storage types 302 → 292.
