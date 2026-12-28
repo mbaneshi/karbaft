@@ -1,7 +1,7 @@
 # Motion as data: five tools, designed as one page, not as code
 
 Draft for F and the founder, 28 December 2026 (session 2). Reading and writing only: nothing here was built or run on the Mac for this page.
-**No name in it is final.** Every key and every word below is a working name until F and the founder have chosen. The cell-design list of gaps from the
+**Status after the founder's decision of 28 December, about 08:43: the seven earlier refusals are opened ("permitted, with a measure"); endless movement, a flowing band and a flowing background are among them.** The three open questions to F (the stop, the ceiling, the words) are in section 9; until F answers, the three positions of session 5 below stand. **No name in it is final.** Every key and every word below is a working name until F and the founder have chosen. The cell-design list of gaps from the
 restaurant sample (`docs/design/2026-12-28-restaurant-sample-gaps.md` on `claude/public-restaurant`, due 28 December 20:00) is not read yet; section 9 is where it lands.
 
 **Positions of session 5 (supervisor), which F may turn round:** (1) the script ceiling stays the stricter one, raw under 2,048 bytes as the test measures it today; a wish for more is its own question. (2) Endless movement gets ONE stop for the whole page, in CSS, with no remembered choice in the first step. (3) The tolerant read of the header group goes with the theme's, so the reading release carries both. Sections 5, 6 and 8 are written to these three.
@@ -18,21 +18,23 @@ The founder's list, in his words as relayed: continuous movement, appearing whil
 | 1 | (same tool, more words) | `scroll: drift`: a block moves a little slower than the page, never further than the gap under it | `local/any-motion` f3e071639, **parked** | written; Rust tests green; seen only in Chrome, on my own page | Firefox and Safari never seen; one consumer in the 21 sections read |
 | 1 | (same tool, more words) | `hold` short, long: a section keeps its one block in view for one or two more screens; released only by the keyboard | `local/any-motion` f3e071639, **parked** | written; Rust tests green; Chrome only | Firefox and Safari never seen; four consumers |
 | 2 | **Continuous movement** | nothing. A rule for it is on record and it refuses most of what is wanted now: `loop` limited to decorative things, within 5 seconds, or endless only with a control on the page (decisions M17, M18, `.claude-drafts/ui-program/shapes/package-5-motion.md`) | nowhere | **new** | everything; see 4.1 |
-| 3 | **A moving band** (a row that slides by itself) | nothing; **open**; my 22 Dec note refused "a row that scrolls by itself" | nowhere | **new** | everything; see 4.2 |
-| 4 | **A glowing background** | `hover: glow` exists (dev): a 2 px ring under a pointer. A glowing *surface*, still or breathing, does not; **open**; the sketch's "breathe" glow was refused with the loops (my note, 22 Dec) | nowhere | **new** | everything; see 4.3 |
+| 3 | **A moving band** (a row that slides by itself) | nothing; my 22 Dec note refused "a row that scrolls by itself"; **opened by the founder 28 Dec** | nowhere | **new** | everything; see 4.2 |
+| 4 | **A glowing background** | `hover: glow` exists (dev): a 2 px ring under a pointer. A glowing *surface*, still or breathing, does not; the sketch's "breathe" glow was refused with the loops (my note, 22 Dec); **opened by the founder 28 Dec** | nowhere | **new** | everything; see 4.3 |
 | 5 | **A glass header** | `header.stay`: the header stays in view from tablet width up (dev, `crates/server/src/header_ui.rs`). Nothing translucent | dev has the stay; glass is **new** | **new** (the stay stands) | see 4.4 |
 
 What dev has of the five, in one line: `enter` (3 words) and `hover` (`lift`, `glow`; `grow`, `underline` and `bar` are on lane A, not dev), plus the header's stay. Everything else of the five is parked or new.
 
-## 2. What this page reopens
+## 2. What the founder opened, and what did not change
 
-Three decisions of the earlier note are *refusals*; none is closed, no refusal is a reason to build or not to build, and the founder's list asks for exactly what they refused. Each is **open, was refused by session 2 on 22 Dec 2026** (my own recommendation, M17 and M18, a private shape note), with its cost and risk beside it in this page (sections 4 and 5) and in `docs/design/2026-12-28-css-html-coverage.md` section 5:
+Three decisions of my earlier note (22 Dec 2026, M17 and M18; a private shape note) were refusals: no loop, no row that scrolls by itself, no surface whose colours keep flowing. **The founder opened them on 28 December (about 08:43):** the rule is no longer "forbidden" but **"allowed, with a measure"** (full text and the other six openings: `docs/design/2026-12-28-css-html-coverage.md` section 5). Nothing below is held back by the old refusals, and none is used as a reason.
 
-- **M17, "no loop is built"**: reopened for tool 2 (continuous movement).
-- **"A row that scrolls by itself (a ticker)" and "a surface whose colours or pattern keep flowing"** (the refused list): reopened for tools 3 and 4.
-- **M18, how a loop meets the five-second rule**: the two answers were (a) it stops by itself within five seconds, (b) it goes on, with one control on the page that stops all movement, "a checkbox, no script". Tools 3 and 4 only make sense as (b). Section 5 proposes (b) for all endless movement and (a) as the default for the rest.
+What did **not** change, and every tool here must pass:
 
-What does **not** change: no script for the movement itself; reduced motion is a rule checked over the whole emitted CSS (0046's `motion_breaches`), not a promise; a site whose own motion setting is «بدون حرکت» emits no motion rule at all; no shipped pack or piece carries motion (0046 M14), so no existing page changes until its owner opts in.
+- **No external source on a page**; the decorative script ceiling is the same (2,048 bytes raw, today's test).
+- **Reduced motion means no motion**; **any movement longer than five seconds has a way to stop it**; text stays legible.
+- No motion rule at all for a site whose own motion setting is «بدون حرکت»; no shipped pack or piece carries motion (0046 M14), so no existing page changes until its owner opts in.
+- The assistant writes no number and no address; a stored name stays valid for ever (FD-58).
+- **The measure** of each tool: the five of the founder's list (readability, text not covered, breaking at phone width, page weight, glass or heavy motion on a cheap phone). The thresholds come from F's engine-spec; I have not seen it, so each tool below says *what is measured*, not a number.
 
 ## 3. What an owner chooses: a few words, no numbers
 
@@ -143,9 +145,37 @@ No pack, twin or shipped piece carries any of them (M14).
 
 ## 9. Open for F and the founder
 
-1. Words: `float`/`pulse`, `flow`, `glow`, `glass` are mine. F and the founder name them.
+**To F (three answers wanted; Handover line `for: F` in the commit that carries this page):** (1) **the stop**: finite by default plus one page control for what is endless (session 5's position), or something else; (2) **the ceiling**: raw under 2,048 bytes as today's test, or more; (3) **the words**: `float`/`pulse`, `flow`, `glow` (still, breathing), `material` (glass) and the owner's Persian labels. Also: where is the engine-spec, so the thresholds of the measures can go into this page?
+
+
+
 2. M18: finite by default and one page control for what is endless (proposed and position 2), or all endless with the control? A remembered stop is left out of the first step.
 3. Which of the parked three (`sequence`, `drift`, `hold`) joins R. They are written, not browser-checked outside Chrome; my reading of 21 sketched sections found 10 already served by words that exist (`enter`, `sequence`, `connector`), 4 wanting `hold`, 1 wanting `drift`, 3 wanting a loop that was refused, 3 that no word covers.
 4. The ceiling: position 1 keeps today's, raw under 2,048 bytes; F may turn it round.
 5. The restaurant sample's gap list (cell-design, 20:00) may add a sixth word or remove one here; this page is updated after it is read.
 6. Cost on a cheap phone is **to be measured, not claimed**: the plan is one sample page per tool, 6x CPU throttle in Chrome for frame time, the trace's layer count and paint time, and the same page on a real low-end Android phone if one can be had. No tool goes in without its number.
+
+## 10. How a builder starts (cell-design: the drifting light and the moving band; cell-spec: the glass header and the light in a card; Mbaneshi karbaft: layers)
+
+Every new style word takes the same path through the code. I took it for `scroll: drift` and `hold`; these are the places and the mistakes I made:
+
+1. **The word:** a `steps!(...)` block in `crates/core/src/theme/scale.rs`, with one Persian label per step (`x-labels`).
+2. **The key:** a field on `Style` and an entry in `STYLE_KEYS` in `crates/core/src/site/node.rs`; **keep the place keys (`span`, `span_rows`, `stay`) last**, because tests index into the list (I broke the `place.rs` and `node.rs` asserts once). Say which nodes may take it, and in `check_layout` which combinations are refused (drift refuses `enter`; hold needs exactly one block with two or more entering blocks).
+3. **The CSS:** emitted by `crates/server/src/style.rs` inside the gates (`@media (prefers-reduced-motion:no-preference)`, `@supports` for what needs it), keyed by block id, and **nothing at all for a page that does not use it** (byte for byte; a test says so).
+4. **The back-out:** extend `karb pages unmotion` (`crates/server/src/pages_cli.rs`, tested in `crates/server/tests/cli.rs`) to clear the key.
+5. **Fixtures:** `crates/core/tests/fixtures/schemas.json` and `crates/server/tests/fixtures/golden/layout_catalogue.json` (`UPDATE_GOLDEN=1`).
+6. **The kernel's numbers:** a claim file in `crates/core/line-budget/` and, if the circle test says so, `LINES_IN_A_CIRCLE` with a `Raises:` line in the commit.
+7. **Tests:** `node_style.rs`, `motion.rs` (`motion_breaches`, `motion_adds_no_script`), `page_snapshots.rs`, and one of its own.
+8. **The editor and the assistant:** the «حرکت» fold's labels (dashboard messages, fa, en, pt), `crates/engine/src/assistant/prompt.rs`, the `style` step of `page.change`.
+9. **Stored shapes (`docs/architecture/STORED_SHAPES.md`):** the first release **reads and draws and refuses to write** (the switch `WRITES_PLACE_KEYS` in `crates/core/src/stored_shapes.rs`, the lists `crates/server/tests/shapes.txt` and `shapes_allowed.txt`, the refusals in `only_read.rs`); the next release writes. Session 5's plan: all readers on `train/v0.18.39`.
+10. **The measure, with a picture:** before and after on invented data, phone and desktop, reduced motion on and off, and the number of the measure that applies. **Not to dev without it.**
+
+Per tool, what to build first, how it draws, and what to measure:
+
+| Tool | Build first | Draws with | Measure before dev |
+|---|---|---|---|
+| **Drifting light** (a glowing background, breathing) | a `glow` word (still, breathing) on a section or box; colour = the site's own brand or accent | a pseudo-element with a radial gradient; breathing animates only its `transform` and `opacity`, never the gradient or a blur | contrast of the text above it against the lightest and darkest point of the glow; frame time at 6x CPU on a full-width section; the stop control |
+| **Moving band** | a `flow` word (slow, steady) on a row container; the server renders a second hidden copy of the items | one `transform: translateX` on the row; pause on `:hover` and `:focus-within`; the page's one stop control | width of the row with 12 pictures (decode and layer memory); reduced motion shows one wrapped row; the stop control |
+| **Glass header** | one value of a material word on the header group, with an opaque stand-in; `TOLERANT_READ` on the header group first | `backdrop-filter` behind `@supports`, one generated class; the stand-in on narrow screens, for less transparency, more contrast, forced colours | **a composited contrast check** (text over the fill over the worst ground; none exists today); scroll frame time on the cheapest target phone; at most two glass surfaces per page |
+| **The light in a card** (a glow that appears in a card under the pointer) | a `hover` word beside `lift` and `glow`: a fixed centred glow needs only CSS; a light that *follows* the pointer needs a few bytes of script (counted in the 2,048) | `@media (hover:hover)` only; a pseudo-element, `opacity` | contrast of the card's text with the light on; nothing on a touch screen; script bytes if any |
+| **Layers** (overlap, a label behind or over a block) | a bounded step first (a named offset and a named layer order), free values later through the free-value format F reads once | `position` and `z-index` from named steps; never over text | **text not covered**: at the centre of every text box the top element is the text's own, at 360 and 1280; no sideways scroll; reading and focus order unchanged |
