@@ -17,6 +17,7 @@
 
 pub mod color;
 mod derive;
+pub mod free;
 pub mod palette;
 mod presets;
 pub mod scale;
