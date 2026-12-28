@@ -55,7 +55,7 @@ async fn topup(
 fn system_ctx(state: &AppState, cause: &str) -> Ctx {
     Ctx {
         lang: None,
-        actor: Actor::system(),
+        actor: Actor::job(&[]),
         clock: state.clock.clone(),
         ids: state.ids.clone(),
         cause: Some(cause.to_owned()),

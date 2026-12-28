@@ -144,7 +144,7 @@ From a CRM lead or opportunity the founder runs "make demo": an operator command
 
 ### 5.8 Landing page content
 
-Sections, top to bottom: hero (two-line headline, one sentence, phone field, reassurance line) · trust strip (Iranian hosting, daily backups, SSL, support) · suite grid (site, CRM, booking requests, AI assistant, SMS and Bale) · industries (dental live, others "soon") · showcase of real sites (Taban, Rayan Geo, Maede, with owners' permission) · three steps · plans · manifesto (3–4 lines) · roadmap (now / next / later, honest) · academy entry · FAQ. A rotating audience phrase and reveal-on-scroll use CSS only. Copy is written fresh in Persian; nothing is taken from Wix, Shopify, Bitrix24 or Wepido. Showcase entries need each owner's OK.
+Sections, top to bottom: hero (two-line headline, one sentence, phone field, reassurance line) · trust strip (Iranian hosting, daily backups, SSL, support) · suite grid (site, CRM, booking requests, AI assistant, SMS and Bale) · industries (dental live, others "soon") · showcase of real sites (Taban, Rayan Geo, sample customer 16, with owners' permission) · three steps · plans · manifesto (3–4 lines) · roadmap (now / next / later, honest) · academy entry · FAQ. A rotating audience phrase and reveal-on-scroll use CSS only. Copy is written fresh in Persian; nothing is taken from Wix, Shopify, Bitrix24 or Wepido. Showcase entries need each owner's OK.
 
 ### 5.9 Observability and metrics
 

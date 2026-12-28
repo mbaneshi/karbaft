@@ -8,6 +8,7 @@
 
 use crate::guard;
 use crate::records::{Message, Thread};
+use karb_core::sdk::to_db;
 use karb_core::sdk::{
     ActorKind, Autonomy, Command, CommandError, Ctx, Db, Entity, FieldErrors, SqliteConnection, Tx,
     anyhow, async_trait, json, normalize_ir_mobile, sqlx,
@@ -342,7 +343,7 @@ pub(crate) async fn write_out(
     let (id, _) = tx.create(ctx, Message::TYPE, data).await?;
     if queued {
         let (mut thread, version) = crate::reply::load(tx, thread_id).await?;
-        thread.last_out_at = Some(ctx.clock.now().format("%Y-%m-%dT%H:%M:%S%.3fZ").to_string());
+        thread.last_out_at = Some(to_db(ctx.clock.now()));
         update(tx, ctx, Thread::TYPE, thread_id, &thread, version).await?;
     }
     Ok(id)

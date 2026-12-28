@@ -321,7 +321,7 @@ fn on_after(state: &AppState, pack: &Pack, module: &str) -> bool {
 
 /// The system actor holding exactly `perms`.
 fn actor_ctx(state: &AppState, perms: Vec<String>) -> Ctx {
-    let mut actor = Actor::system();
+    let mut actor = Actor::job(&[]);
     actor.perms = perms;
     Ctx {
         lang: None,

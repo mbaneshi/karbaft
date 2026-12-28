@@ -8,6 +8,7 @@
 //! out of `AUDIT_VALUES`, so Daftar masks them and only an audited reveal or
 //! export shows them. No automatic outreach of any kind lives here.
 
+use karb_core::sdk::to_db;
 use karb_core::sdk::{
     Autonomy, Command, CommandError, Ctx, Db, Entity, FieldErrors, JobDecl, Lane, Module,
     ModuleBuilder, SqliteConnection, Value, anyhow, async_trait, json, sqlx, zone_in,
@@ -1199,7 +1200,7 @@ impl Command for AttachDemo {
             ctx,
             Activity::TYPE,
             json!({"opportunity": input.opportunity, "kind": "demo",
-                   "occurred_at": ctx.clock.now().format("%Y-%m-%dT%H:%M:%S%.3fZ").to_string(),
+                   "occurred_at": to_db(ctx.clock.now()),
                    "summary": "پیوند دمو ثبت شد"}),
         )
         .await?;
@@ -1245,7 +1246,7 @@ impl Command for MarkWon {
         if stage == "lost" || CUSTOMER_STAGES.contains(&stage) {
             return Ok(json!({"refused": "already_closed"}));
         }
-        let now = ctx.clock.now().format("%Y-%m-%dT%H:%M:%S%.3fZ").to_string();
+        let now = to_db(ctx.clock.now());
         data["stage"] = json!("payment_received");
         data["won_at"] = json!(now);
         data["won_value_rial"] = json!(input.value_rial);
@@ -1322,7 +1323,7 @@ impl Command for OpenDemoLink {
     const DESCRIPTION: &'static str = "Resolve a demo tracking link /d/<tag> to its demo address and, when asked, note a link_opened activity (at most one per ten minutes). Visitors only; reads one opportunity.";
     const PERMISSION: &'static str = "crm:demo_open";
     const AUTONOMY: Autonomy = Autonomy::Never;
-    const VISITOR: bool = true;
+    const CALLERS: &'static [karb_core::sdk::Caller] = karb_core::sdk::Caller::WITH_VISITORS;
     type Input = OpenDemoLinkInput;
     type Output = Value;
 
@@ -1333,10 +1334,7 @@ impl Command for OpenDemoLink {
         // Resolve and debounce on a read snapshot: an unknown tag, a
         // preview and a repeat open never take the site-wide write lock.
         let now = ctx.clock.now();
-        let fmt = "%Y-%m-%dT%H:%M:%S%.3fZ";
-        let cutoff = (now - chrono::Duration::minutes(OPEN_DEBOUNCE_MINUTES))
-            .format(fmt)
-            .to_string();
+        let cutoff = to_db(now - chrono::Duration::minutes(OPEN_DEBOUNCE_MINUTES));
         let (id, url, recent) = {
             let mut read = self.db.read().await?;
             let found: Option<(String, String)> = sqlx::query_as(
@@ -1367,7 +1365,7 @@ impl Command for OpenDemoLink {
                     ctx,
                     Activity::TYPE,
                     json!({"opportunity": id, "kind": "link_opened",
-                           "occurred_at": now.format(fmt).to_string(),
+                           "occurred_at": to_db(now),
                            "summary": "پیوند دمو باز شد"}),
                 )
                 .await?;
