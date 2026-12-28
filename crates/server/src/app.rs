@@ -160,7 +160,7 @@ async fn fleet_only_on_control_room(state: &AppState) -> anyhow::Result<()> {
         actor,
         clock: state.clock.clone(),
         ids: state.ids.clone(),
-        cause: None,
+        cause: Some("boot:fleet-off".to_owned()),
     };
     let input = serde_json::json!({"module": fleet, "enabled": false});
     state

@@ -328,7 +328,7 @@ fn actor_ctx(state: &AppState, perms: Vec<String>) -> Ctx {
         actor,
         clock: state.clock.clone(),
         ids: state.ids.clone(),
-        cause: None,
+        cause: Some("pack:demo".to_owned()),
     }
 }
 

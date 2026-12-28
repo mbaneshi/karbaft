@@ -437,7 +437,9 @@ pub async fn set_password(pool: &SqlitePool, username: &str, new: &str) -> anyho
         .await?
         .rows_affected();
     crate::bot_link::revoke_all_in(&mut tx, &id).await?;
-    password_event(&mut tx, &Ctx::system(Actor::system()), &id).await?;
+    let mut ctx = Ctx::system(Actor::system());
+    ctx.cause = Some("cli:set-password".to_owned());
+    password_event(&mut tx, &ctx, &id).await?;
     tx.commit().await?;
     Ok(ended)
 }
@@ -600,7 +602,9 @@ pub async fn redeem_setup_link(
         .execute(&mut *tx)
         .await?;
     crate::bot_link::revoke_all_in(&mut tx, &user_id).await?;
-    password_event(&mut tx, &Ctx::system(Actor::system()), &user_id).await?;
+    let mut ctx = Ctx::system(Actor::system());
+    ctx.cause = Some("setup-link".to_owned());
+    password_event(&mut tx, &ctx, &user_id).await?;
     tx.commit().await?;
     Ok(username)
 }

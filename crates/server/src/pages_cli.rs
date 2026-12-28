@@ -54,7 +54,7 @@ pub async fn flatten(
         actor,
         clock: state.clock.clone(),
         ids: state.ids.clone(),
-        cause: None,
+        cause: Some("cli:pages-flatten".to_owned()),
     };
     let mut out = vec![];
     for (id, data, version) in rows {
@@ -135,7 +135,7 @@ pub async fn detach_all(state: &AppState, dry_run: bool) -> anyhow::Result<Vec<D
         actor,
         clock: state.clock.clone(),
         ids: state.ids.clone(),
-        cause: None,
+        cause: Some("cli:pages-detach-all".to_owned()),
     };
     let mut out = vec![];
     for (id, data, version) in rows {
@@ -224,7 +224,7 @@ pub async fn untwin(state: &AppState, dry_run: bool) -> anyhow::Result<Vec<Untwi
         actor,
         clock: state.clock.clone(),
         ids: state.ids.clone(),
-        cause: None,
+        cause: Some("cli:pages-untwin".to_owned()),
     };
     let mut out = vec![];
     for (id, data, version) in rows {
@@ -297,7 +297,7 @@ pub async fn unmotion(state: &AppState, dry_run: bool) -> anyhow::Result<Vec<Unm
         actor,
         clock: state.clock.clone(),
         ids: state.ids.clone(),
-        cause: None,
+        cause: Some("cli:pages-unmotion".to_owned()),
     };
     let mut out = vec![];
     for (id, data, version) in rows {
@@ -384,7 +384,7 @@ pub async fn unstyle(
         actor,
         clock: state.clock.clone(),
         ids: state.ids.clone(),
-        cause: None,
+        cause: Some("cli:pages-unstyle".to_owned()),
     };
     let clear: Value = keys
         .iter()
@@ -513,7 +513,7 @@ pub async fn unfull(state: &AppState, dry_run: bool) -> anyhow::Result<Vec<Unful
         actor,
         clock: state.clock.clone(),
         ids: state.ids.clone(),
-        cause: None,
+        cause: Some("cli:pages-unfull".to_owned()),
     };
     let mut out = vec![];
     for (id, data, version) in rows {
@@ -598,7 +598,7 @@ pub async fn unstep(state: &AppState, dry_run: bool) -> anyhow::Result<Vec<Unste
         actor,
         clock: state.clock.clone(),
         ids: state.ids.clone(),
-        cause: None,
+        cause: Some("cli:pages-unstep".to_owned()),
     };
     let mut out = vec![];
     for (id, data, version) in rows {

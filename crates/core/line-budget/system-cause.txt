@@ -1,0 +1,3 @@
+# A password set from the command line or by a setup link says so in the row's
+# cause: the two writes are in the kernel (auth.rs), two lines each.
+4

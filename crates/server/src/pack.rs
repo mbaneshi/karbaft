@@ -363,7 +363,7 @@ fn seeder(state: &AppState, pack: &Pack) -> Ctx {
         actor,
         clock: state.clock.clone(),
         ids: state.ids.clone(),
-        cause: None,
+        cause: Some("pack:apply".to_owned()),
     }
 }
 
