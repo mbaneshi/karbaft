@@ -1,6 +1,6 @@
 # Now
 
-**Updated: 2026-12-29 00:07 Tehran** by session 5, the supervisor. State of the hour: `.claude/skills/takeover/supervisor brief`.
+**Updated: 2026-12-29 00:18 Tehran** by session 5, the supervisor. State of the hour: `.claude/skills/takeover/supervisor brief`.
 
 **The repository stays PUBLIC (the founder, 28 December, evening).** In no commit, pull request, issue or document: a customer's name, a price, personal data, a key, the inside address of a server, a weakness. Those go to session 5 alone, never into git.
 The role and its limits: `docs/operations/SUPERVISOR_MANDATE.md`. What stood here before 20:49 is in the history of this branch.
@@ -118,7 +118,7 @@ A design may be written while the piece before it is being built; code of two pi
 | v0.18.49 | #1487, 456e93afd: the owner's door, `Find` and `Records`, the Bale repair, Languages | **live since 23:01** (merged 22:55, dev d9ebe09f4; 22 parts, 11,163 tests, two parts repeated by other machines with the same counts) |
 | v0.18.50 | #1494, 460489e65: the four small names, who may call, the measures' crate, the tests for the planted faults, two repaired tests, names out of the documents | **merged 29 December 00:06** with the new `ci-merge`, its first real merge (judge daaded2dd, read by `7`); dev 74aa320a2, tree fed8fe0a as tested; 22 parts, 11,190 tests, four parts repeated by other machines with the same counts; first pass 15 min 8 s on five machines (v0.18.49: 25 min 52 s). **Not installed yet:** waits for `contract-file`'s there-and-back v0.18.49 <-> v0.18.50 |
 | v0.18.51 | the loan back (`13`, e5838a67c), leads' one query through `Find` (bb074af8f), the list of pages (#1492), **the visits page drawn from its document** (#1489, #1490, read by `7` at e571aca53) | being closed on dev 74aa320a2. Frozen when the visits page weighs zero or less and is the same in 48 pairs of pictures on the joined head (`cell-design`) and `15`'s second look at the two queries holds; then the whole test. `accounts`' own leads branch comes in a later version. Line A (2ef94ad93) and the contact form with the owner's own fields wait, parked |
-| v0.18.52 | the stamp and the cause, alone (`claude/shape-stamp-n` f6808d8ea) | full run on its branch; second run by `15` |
+| v0.18.52 | **the stamp alone** (`contract-crate`; `7` has read fa13e71cd: it holds) | the branch with the stamp alone is being cut; then `15`'s second run and there-and-back. **The causes come a version later**, corrected: only leads and bookings get one, everything else is decided by name first, because the log can't be rewritten |
 
 **Every report to the founder begins with three lines, without a version number:** where is the refactoring? where is the UI? what can I see or try right now? **Then the daily five:** (1) how many lines still have to leave core and server, and how many left today · (2) raw SQL · (3) dashboard pages written by hand · (4) what was merged, and which of it without CI · (5) what stopped, and why.
 
