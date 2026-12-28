@@ -130,6 +130,11 @@ fn no_calls() -> bool {
             libc::SYS_lsetxattr,
             libc::SYS_removexattr,
             libc::SYS_lremovexattr,
+            // The same through a descriptor, where files could still be opened.
+            libc::SYS_fchmod,
+            libc::SYS_fchown,
+            libc::SYS_fsetxattr,
+            libc::SYS_fremovexattr,
         ]
         .into_iter()
         .map(|call| (call, Vec::new()))
@@ -172,9 +177,35 @@ fn no_calls() -> bool {
         )
         .ok()?;
         let program: BpfProgram = filter.try_into().ok()?;
+        #[cfg(target_arch = "x86_64")]
+        seccompiler::apply_filter(&no_x32()).ok()?;
         seccompiler::apply_filter(&program).ok()
     };
     apply().is_some()
+}
+
+/// x86_64 answers a second set of call numbers (x32) under the same
+/// architecture name, which the list above does not spell. All are refused.
+#[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+fn no_x32() -> [seccompiler::sock_filter; 4] {
+    const X32: u32 = 0x4000_0000;
+    let step = |code: u32, jf: u8, k: u32| seccompiler::sock_filter {
+        code: code as u16,
+        jt: 0,
+        jf,
+        k,
+    };
+    [
+        // The call's number is the first word of what a filter is shown.
+        step(libc::BPF_LD | libc::BPF_W | libc::BPF_ABS, 0, 0),
+        step(libc::BPF_JMP | libc::BPF_JGE | libc::BPF_K, 1, X32),
+        step(
+            libc::BPF_RET | libc::BPF_K,
+            0,
+            libc::SECCOMP_RET_ERRNO | libc::EPERM.unsigned_abs(),
+        ),
+        step(libc::BPF_RET | libc::BPF_K, 0, libc::SECCOMP_RET_ALLOW),
+    ]
 }
 
 /// No file written, and no more than a handful of descriptors.
