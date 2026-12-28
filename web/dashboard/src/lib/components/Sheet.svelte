@@ -15,6 +15,7 @@
 		title,
 		side = 'end',
 		hideTitle = false,
+		onclosefocus,
 		children,
 		actions
 	}: {
@@ -22,6 +23,8 @@
 		title: string;
 		side?: 'start' | 'end' | 'bottom';
 		hideTitle?: boolean;
+		/** Called as focus is about to return to what opened the sheet; `preventDefault` to send it elsewhere. */
+		onclosefocus?: (e: Event) => void;
 		children?: Snippet;
 		actions?: Snippet;
 	} = $props();
@@ -30,7 +33,7 @@
 <Dialog.Root bind:open>
 	<Dialog.Portal>
 		<Dialog.Overlay class="kit-scrim" />
-		<Dialog.Content class="kit-sheet kit-sheet-{side}">
+		<Dialog.Content class="kit-sheet kit-sheet-{side}" onCloseAutoFocus={onclosefocus}>
 			<div class="kit-overlay-head">
 				<Dialog.Title class={hideTitle ? 'kit-visually-hidden' : 'kit-overlay-title'}>{title}</Dialog.Title>
 				<Dialog.Close class="kit-icon-btn" aria-label={KIT.close}><Icon name="close" /></Dialog.Close>

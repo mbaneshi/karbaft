@@ -388,6 +388,25 @@ async fn only_a_change_is_remembered_and_only_by_its_proposals_id() {
     assert_eq!(rows(&t).await, [("good".to_owned(), Some(id))]);
 }
 
+/// Claims are compared and swept as text, so each keeps the one form every
+/// table has: UTC to the millisecond, with a `Z`.
+#[tokio::test]
+async fn a_claims_time_is_stored_as_every_table_stores_one() {
+    let t = setup().await;
+    let category = category(&t).await;
+    let (_, k) = key(&t, &GRANTS).await;
+    let uri = "/v1/api/commands/shop_product.create";
+    let tea = Some(product(&category, "tea"));
+    let (status, body) = keyed(&t, &k, "POST", uri, tea, Some("order-1")).await;
+    assert_eq!(status, StatusCode::ACCEPTED, "{body}");
+    let at: String = sqlx::query_scalar("SELECT created_at FROM mcp_api_idempotency")
+        .fetch_one(&t.state.pool)
+        .await
+        .unwrap();
+    let read = chrono::DateTime::parse_from_rfc3339(&at).unwrap();
+    assert_eq!(at, karb_core::clock::to_db(read.to_utc()));
+}
+
 #[tokio::test]
 async fn a_call_that_never_answered_holds_its_key_for_a_minute_only() {
     let t = setup().await;

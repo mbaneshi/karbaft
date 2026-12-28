@@ -159,6 +159,16 @@
 		blockWrite('scrim', undefined);
 		styleRev += 1;
 	}
+	// What a save says about the box itself, its looks, what it reads or does:
+	// no field below shows these. A refused veil has its own alert.
+	const boxErrors = $derived([
+		...new Set(
+			Object.entries(cx.errorCodes)
+				.filter(([k]) => k === ptr || ['style', 'bind', 'on'].some((s) => `${k}/`.startsWith(`${ptr}/${s}/`)))
+				.filter(([, c]) => !c.startsWith('contrast.use.'))
+				.map(([, c]) => fieldMessage(c))
+		)
+	]);
 	// A container's outline edits its list in place: an empty one gets its list first.
 	$effect.pre(() => {
 		if (container && !block.children) block.children = [];
@@ -239,7 +249,7 @@
 	<div class="head">
 		<h3>{title}</h3>
 	</div>
-	{#each [blockError('type'), blockError('id'), blockError('variant')] as msg}
+	{#each [blockError('type'), blockError('id'), blockError('variant'), ...boxErrors] as msg}
 		{#if msg}<p class="error" role="alert">{msg}</p>{/if}
 	{/each}
 	{#if newer !== undefined}

@@ -156,9 +156,9 @@ describe('pageOps', () => {
 	});
 
 	it('asFormProblem leaves a pointer the save already wrote under /data', () => {
-		const at = '/data/doc/sections/0/blocks/1/style/scrim';
-		const p = new Problem({ status: 422, title: 'v', detail: 'v', code: 'validation.failed', error_codes: { [at]: 'contrast.use.strong' } });
-		expect((asFormProblem(p) as Problem).error_codes).toEqual({ [at]: 'contrast.use.strong' });
+		const codes = { '/data/slug': 'slug', '/data/doc/sections/0/blocks/1/style/scrim': 'style.value' };
+		const p = new Problem({ status: 422, title: 'v', detail: 'v', code: 'validation.failed', error_codes: codes });
+		expect((asFormProblem(p) as Problem).error_codes).toEqual(codes);
 	});
 
 	it('asFormProblem puts page pointers under /data and keeps /ops ones', () => {

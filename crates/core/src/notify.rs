@@ -4,24 +4,22 @@
 //! channel in the caller's own transaction (the outbox delivers it).
 
 use crate::capability::Capabilities;
-use crate::clock::{Clock, to_db};
+use crate::clock::to_db;
 use crate::command::{Autonomy, Command, CommandError, FieldErrors};
 use crate::ctx::Ctx;
 use crate::eventlog::{self, NewEvent};
-use crate::ids::UuidV7;
 use crate::outbox;
 use crate::settings::site::SiteSettings;
 use crate::settings::{SettingsGroup, SettingsStore};
 use crate::text::search_key;
 use crate::types::phone::{Country, local_mobile};
 use async_trait::async_trait;
-use chrono::Duration;
+use chrono::{DateTime, Duration, Utc};
 use rand::Rng;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 use sqlx::{SqliteConnection, SqlitePool};
-use std::sync::Arc;
 
 const CODE_TTL_MINUTES: i64 = 10;
 /// Wrong 6-digit guesses a live code absorbs before it is burned.
@@ -149,11 +147,11 @@ impl Command for LinkCode {
 }
 
 /// True while some code is unused and unexpired (the poller's gate).
-pub async fn has_live_code(pool: &SqlitePool, clock: &dyn Clock) -> anyhow::Result<bool> {
+pub async fn has_live_code(pool: &SqlitePool, now: DateTime<Utc>) -> anyhow::Result<bool> {
     let n: i64 = sqlx::query_scalar(
         "SELECT COUNT(*) FROM notify_link_codes WHERE used_at IS NULL AND expires_at > ?",
     )
-    .bind(to_db(clock.now()))
+    .bind(to_db(now))
     .fetch_one(pool)
     .await?;
     Ok(n > 0)
@@ -165,7 +163,7 @@ pub async fn has_live_code(pool: &SqlitePool, clock: &dyn Clock) -> anyhow::Resu
 pub async fn poll_links(
     settings: &SettingsStore,
     caps: &Capabilities,
-    clock: Arc<dyn Clock>,
+    ctx: &Ctx,
     offset: &mut i64,
 ) -> anyhow::Result<usize> {
     if !caps.has("messenger") {
@@ -176,7 +174,7 @@ pub async fn poll_links(
     for u in updates {
         let text = search_key(&u.text);
         let is_code = text.len() == 6 && text.bytes().all(|b| b.is_ascii_digit());
-        if is_code && !u.chat_id.is_empty() && link(settings, &clock, &text, &u.chat_id).await? {
+        if is_code && !u.chat_id.is_empty() && link(settings, ctx, &text, &u.chat_id).await? {
             linked += 1;
             settings.changed(NotifySettings::GROUP);
         }
@@ -187,18 +185,17 @@ pub async fn poll_links(
 
 async fn link(
     settings: &SettingsStore,
-    clock: &Arc<dyn Clock>,
+    ctx: &Ctx,
     code: &str,
     chat_id: &str,
 ) -> anyhow::Result<bool> {
     let ctx = Ctx {
         lang: None,
         actor: crate::auth::Actor::system(),
-        clock: clock.clone(),
-        ids: Arc::new(UuidV7),
         cause: Some(LINK_CAUSE.to_owned()),
+        ..ctx.clone()
     };
-    let now = to_db(clock.now());
+    let now = to_db(ctx.clock.now());
     let mut tx = crate::db::begin_write_in(settings.pool()).await?;
     let used = sqlx::query(
         "UPDATE notify_link_codes SET used_at = ?

@@ -631,11 +631,30 @@ describe('action form (UI primitives stage 4b)', () => {
 		expect(screen.queryByRole('alert')).toBeNull();
 	});
 
+	it('says a refused veil once', () => {
+		render(Blocks, { id: 'f-doc', label: 'محتوا', field, value: veiled(), errorCodes: { '/sections/0/blocks/0/style/scrim': 'contrast.use.strong' } });
+		expect(screen.getAllByRole('alert')).toHaveLength(1);
+	});
+
 	it('when no veil passes, one click removes the picture', async () => {
 		const value = veiled();
 		render(Blocks, { id: 'f-doc', label: 'محتوا', field, value, errorCodes: { '/sections/0/blocks/0/style/scrim': 'contrast.use.remove' } });
 		await fireEvent.click(screen.getByRole('button', { name: UI.removePicture }));
 		expect(value.sections[0].blocks[0].props).toEqual({});
 		expect(screen.queryByRole('alert')).toBeNull();
+	});
+
+	it('says on the box what a save refused in its looks or its action', () => {
+		const value = reactive({ sections: [{ blocks: [block('a', 'text'), block('b', 'text')] }] });
+		const { container } = render(Blocks, {
+			id: 'f-doc',
+			label: 'محتوا',
+			field,
+			value,
+			errorCodes: { '/sections/0/blocks/1/style/width': 'style.value', '/sections/0/blocks/1/on': 'node.on' }
+		});
+		const alerts = screen.getAllByRole('alert').map((a) => a.textContent);
+		expect(alerts).toEqual([fieldMessage('style.value'), fieldMessage('node.on')]);
+		expect(container.querySelectorAll('[role="alert"]')).toHaveLength(2);
 	});
 });
