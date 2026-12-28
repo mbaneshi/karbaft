@@ -1,6 +1,6 @@
 # Design: the channel hub on the foreign host
 
-Status: accepted by the founder 2026-12-23 ("go with your recommendation"); the backup destination was chosen the same day. Decisions in section 8. Issue: #803.
+Status: no entry in FOUNDER_DECISIONS.md. Decisions in section 8. Issue: #803.
 Follows: the foreign channels RFC (`2026-12-22-foreign-channels-credentials-and-relay-rfc.md`, section 10), the inbound intake design, ADR 0029.
 
 ## 1. Intent
@@ -114,7 +114,7 @@ The route stores each event and runs one handler per kind. The alert already use
 ## 8. Decisions (2026-12-23)
 1. **Approach A, a separate instance named `hub`.** Accepted.
 2. **The hostname:** a subdomain of a non-`.ir` domain the founder owns, used for nothing else and not proxied by a CDN. Accepted; the name is kept in the private notes, not in this repository.
-3. **The hub's backup destination:** a second private chat, separate from the one used for Iranian sites. Accepted by the founder 2026-12-23. The chat is created at go-live and its name stays in private notes.
+3. **The hub's backup destination:** a second private chat, separate from the one used for Iranian sites. No entry in FOUNDER_DECISIONS.md. The chat is created at go-live and its name stays in private notes.
 4. **The WhatsApp bridge is unofficial and is used for the founder's own number only.** Accepted.
 5. **A fresh Telegram bot for the alert**, created by the founder, its token entered at a hidden prompt. Accepted; the founder creates the bot when the hub is ready.
 
