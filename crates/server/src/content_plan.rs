@@ -1,26 +1,19 @@
-//! The week plan (#388): which post goes to which channel on which day. A
-//! plan sends nothing: the day arrives and the post waits for a person.
-//!
-//! These commands are here and not in the module because "today" is the
-//! site's time zone and the list of posts is the site's. The table is the
-//! module's. A day is stored as an ISO date and shown in Jalali by the panel.
+//! The four commands of the week plan (#388). What they do is the module's
+//! (`karb_module_content::plan`). They are registered here because a module
+//! has no way to log an event with its values, nor to ask whether the site
+//! has a bot; with those two this file goes.
 
 use async_trait::async_trait;
-use chrono::{Datelike, Duration, NaiveDate};
-use karb_core::command::{Autonomy, Command, CommandError, Commands, FieldErrors};
+use karb_core::command::{Autonomy, Command, CommandError, Commands};
 use karb_core::ctx::Ctx;
 use karb_core::eventlog::{self, NewEvent};
 use karb_core::module::ModuleRegistry;
-use schemars::JsonSchema;
-use serde::{Deserialize, Serialize};
-use serde_json::{Value, json};
+use karb_module_content::plan::{AddInput, CancelInput, Change, MoveInput, Plan, WeekInput};
+use serde_json::Value;
 use sqlx::{SqliteConnection, SqlitePool};
 use std::sync::Arc;
 
 const PERMISSION: &str = "content:publish";
-const TYPE: &str = "content_plan";
-/// The most missed days, and posts to plan from, one answer holds.
-const LIMIT: i64 = 50;
 
 pub struct Parts {
     pub pool: SqlitePool,
@@ -39,17 +32,9 @@ impl Parts {
         }
     }
 
-    fn today(&self, ctx: &Ctx) -> NaiveDate {
-        ctx.clock.now().with_timezone(&self.tz).date_naive()
-    }
-
-    /// A day a post may be planned for: a real date, today or later.
-    fn day(&self, ctx: &Ctx, text: &str) -> Result<String, CommandError> {
-        let day = date(text)?;
-        if day < self.today(ctx) {
-            return Err(invalid("/day", "این روز گذشته است."));
-        }
-        Ok(day.to_string())
+    fn plan<'a>(&self, ctx: &Ctx, conn: &'a mut SqliteConnection) -> Plan<'a> {
+        let today = ctx.clock.now().with_timezone(&self.tz).date_naive();
+        Plan { conn, today }
     }
 }
 
@@ -61,76 +46,34 @@ pub fn register(commands: &mut Commands, parts: Parts) {
     commands.register(Week(parts));
 }
 
-fn date(text: &str) -> Result<NaiveDate, CommandError> {
-    NaiveDate::parse_from_str(text, "%Y-%m-%d").map_err(|_| invalid("/day", "تاریخ درست نیست."))
-}
-
-fn invalid(path: &str, message: &str) -> CommandError {
-    CommandError::Invalid(FieldErrors {
-        messages: [(path.to_owned(), message.to_owned())].into(),
-        codes: [(path.to_owned(), "invalid".to_owned())].into(),
-    })
-}
-
 fn failed(e: sqlx::Error) -> CommandError {
     CommandError::Other(e.into())
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
-#[serde(rename_all = "lowercase")]
-pub enum Channel {
-    Site,
-    Bale,
-}
-
-impl Channel {
-    fn name(self) -> &'static str {
-        match self {
-            Channel::Site => "site",
-            Channel::Bale => "bale",
-        }
-    }
-}
-
-async fn audit(
-    conn: &mut SqliteConnection,
+/// Logs the change on its own transaction, commits and answers.
+async fn finish(
+    mut tx: karb_core::db::WriteTx,
     ctx: &Ctx,
     command: &str,
-    id: &str,
-    event: &str,
-    before: Option<Value>,
-    after: Option<Value>,
-) -> Result<(), CommandError> {
-    let changed = after
-        .as_ref()
-        .or(before.as_ref())
+    c: Change,
+) -> Result<Value, CommandError> {
+    let fields = c.after.as_ref().or(c.before.as_ref());
+    let changed = fields
         .and_then(Value::as_object)
         .map(|o| o.keys().cloned().collect());
-    eventlog::append(
-        conn,
-        ctx,
-        Some(command),
-        NewEvent {
-            entity_type: TYPE,
-            entity_id: id,
-            event,
-            before,
-            after,
-            changed,
-        },
-    )
-    .await
-    .map_err(CommandError::Other)?;
-    Ok(())
-}
-
-#[derive(Debug, Deserialize, JsonSchema)]
-#[serde(deny_unknown_fields)]
-pub struct AddInput {
-    pub post_id: String,
-    pub channel: Channel,
-    /// `YYYY-MM-DD`, in the site's time zone.
-    pub day: String,
+    let event = NewEvent {
+        entity_type: "content_plan",
+        entity_id: &c.id,
+        event: c.event,
+        before: c.before,
+        after: c.after,
+        changed,
+    };
+    eventlog::append(&mut tx, ctx, Some(command), event)
+        .await
+        .map_err(CommandError::Other)?;
+    tx.commit().await.map_err(failed)?;
+    Ok(c.answer)
 }
 
 pub struct Add(Arc<Parts>);
@@ -145,70 +88,12 @@ impl Command for Add {
     type Output = Value;
 
     async fn execute(&self, ctx: &Ctx, input: AddInput) -> Result<Value, CommandError> {
-        let p = &self.0;
-        p.content_on()?;
-        let day = p.day(ctx, &input.day)?;
-        let channel = input.channel.name();
-        let mut tx = karb_core::db::begin_write_in(&p.pool)
-            .await
-            .map_err(failed)?;
-        let published: Option<Option<bool>> = sqlx::query_scalar(
-            "SELECT json_extract(data, '$.published') FROM site_post WHERE id = ?",
-        )
-        .bind(&input.post_id)
-        .fetch_optional(&mut *tx)
-        .await
-        .map_err(failed)?;
-        let published = published.ok_or(CommandError::EntityNotFound)? == Some(true);
-        if input.channel == Channel::Site && published {
-            return Err(invalid("/post_id", "این نوشته همین حالا روی سایت است."));
-        }
-        let planned: Option<i64> =
-            sqlx::query_scalar("SELECT 1 FROM content_plan WHERE post_id = ? AND channel = ?")
-                .bind(&input.post_id)
-                .bind(channel)
-                .fetch_optional(&mut *tx)
-                .await
-                .map_err(failed)?;
-        if planned.is_some() {
-            return Err(invalid(
-                "/post_id",
-                "این نوشته برای این کانال در برنامه هست؛ روز آن را جابه‌جا کنید.",
-            ));
-        }
-        let id = ctx.ids.new_id();
-        karb_module_content::plan_add(
-            &mut tx,
-            &id,
-            &input.post_id,
-            channel,
-            &day,
-            &ctx.actor.sub,
-            &karb_core::clock::to_db(ctx.clock.now()),
-        )
-        .await
-        .map_err(failed)?;
-        audit(
-            &mut tx,
-            ctx,
-            Self::NAME,
-            &id,
-            "content_plan.created",
-            None,
-            Some(json!({"post_id": input.post_id, "channel": channel, "day": day})),
-        )
-        .await?;
-        tx.commit().await.map_err(failed)?;
-        Ok(json!({"id": id, "day": day}))
+        self.0.content_on()?;
+        let begun = karb_core::db::begin_write_in(&self.0.pool).await;
+        let mut tx = begun.map_err(failed)?;
+        let change = self.0.plan(ctx, &mut tx).add(ctx, &input).await?;
+        finish(tx, ctx, Self::NAME, change).await
     }
-}
-
-#[derive(Debug, Deserialize, JsonSchema)]
-#[serde(deny_unknown_fields)]
-pub struct MoveInput {
-    pub id: String,
-    /// `YYYY-MM-DD`, in the site's time zone.
-    pub day: String,
 }
 
 pub struct Move(Arc<Parts>);
@@ -223,40 +108,12 @@ impl Command for Move {
     type Output = Value;
 
     async fn execute(&self, ctx: &Ctx, input: MoveInput) -> Result<Value, CommandError> {
-        let p = &self.0;
-        p.content_on()?;
-        let day = p.day(ctx, &input.day)?;
-        let mut tx = karb_core::db::begin_write_in(&p.pool)
-            .await
-            .map_err(failed)?;
-        let was: Option<String> = sqlx::query_scalar("SELECT day FROM content_plan WHERE id = ?")
-            .bind(&input.id)
-            .fetch_optional(&mut *tx)
-            .await
-            .map_err(failed)?;
-        let was = was.ok_or(CommandError::EntityNotFound)?;
-        karb_module_content::plan_set_day(&mut tx, &input.id, &day)
-            .await
-            .map_err(failed)?;
-        audit(
-            &mut tx,
-            ctx,
-            Self::NAME,
-            &input.id,
-            "content_plan.moved",
-            Some(json!({"day": was})),
-            Some(json!({"day": day})),
-        )
-        .await?;
-        tx.commit().await.map_err(failed)?;
-        Ok(json!({"id": input.id, "day": day}))
+        self.0.content_on()?;
+        let begun = karb_core::db::begin_write_in(&self.0.pool).await;
+        let mut tx = begun.map_err(failed)?;
+        let change = self.0.plan(ctx, &mut tx).set_day(&input).await?;
+        finish(tx, ctx, Self::NAME, change).await
     }
-}
-
-#[derive(Debug, Deserialize, JsonSchema)]
-#[serde(deny_unknown_fields)]
-pub struct CancelInput {
-    pub id: String,
 }
 
 pub struct Cancel(Arc<Parts>);
@@ -272,105 +129,11 @@ impl Command for Cancel {
     type Output = Value;
 
     async fn execute(&self, ctx: &Ctx, input: CancelInput) -> Result<Value, CommandError> {
-        let p = &self.0;
-        p.content_on()?;
-        let mut tx = karb_core::db::begin_write_in(&p.pool)
-            .await
-            .map_err(failed)?;
-        let was: Option<(String, String, String)> =
-            sqlx::query_as("SELECT post_id, channel, day FROM content_plan WHERE id = ?")
-                .bind(&input.id)
-                .fetch_optional(&mut *tx)
-                .await
-                .map_err(failed)?;
-        let (post_id, channel, day) = was.ok_or(CommandError::EntityNotFound)?;
-        karb_module_content::plan_remove(&mut tx, &input.id)
-            .await
-            .map_err(failed)?;
-        audit(
-            &mut tx,
-            ctx,
-            Self::NAME,
-            &input.id,
-            "content_plan.cancelled",
-            Some(json!({"post_id": post_id, "channel": channel, "day": day})),
-            None,
-        )
-        .await?;
-        tx.commit().await.map_err(failed)?;
-        Ok(json!({"id": input.id}))
-    }
-}
-
-#[derive(Debug, Deserialize, JsonSchema)]
-#[serde(deny_unknown_fields)]
-pub struct WeekInput {
-    /// Any day of the week wanted; without it, this week.
-    #[serde(default)]
-    pub day: Option<String>,
-}
-
-/// A planned post, its text as it is now.
-#[derive(Debug, Serialize)]
-struct Item {
-    id: String,
-    post_id: String,
-    channel: String,
-    day: String,
-    title: String,
-    text: String,
-    /// `planned`, `missed`, `sending`, `refused`, `unclear` or `done`.
-    state: &'static str,
-}
-
-/// A plan row joined with its post and what became of it.
-type Row = (
-    String,
-    String,
-    String,
-    String,
-    Option<String>,
-    Option<String>,
-    Option<bool>,
-    Option<String>,
-);
-
-const ITEMS: &str = "SELECT p.id, p.post_id, p.channel, p.day, \
-    json_extract(s.data, '$.title'), json_extract(s.data, '$.body'), \
-    json_extract(s.data, '$.published'), \
-    (SELECT c.status FROM content_publication c \
-     WHERE c.post_id = p.post_id AND c.channel = 'bale') \
-    FROM content_plan p JOIN site_post s ON s.id = p.post_id";
-
-/// A post on the website is done while it is published, whoever published it.
-/// A channel send is done once the channel took it.
-fn item(r: Row, today: &str) -> Item {
-    let (id, post_id, channel, day, title, body, published, sent) = r;
-    let waiting = if day.as_str() < today {
-        "missed"
-    } else {
-        "planned"
-    };
-    let state = match (channel.as_str(), sent.as_deref()) {
-        ("site", _) if published == Some(true) => "done",
-        ("bale", Some("sent")) => "done",
-        ("bale", Some("queued" | "sending")) => "sending",
-        ("bale", Some("refused")) => "refused",
-        ("bale", Some("unclear")) => "unclear",
-        _ => waiting,
-    };
-    let title = title.unwrap_or_default();
-    let text = format!("{title}\n\n{}", body.unwrap_or_default())
-        .trim()
-        .to_owned();
-    Item {
-        id,
-        post_id,
-        channel,
-        day,
-        title,
-        text,
-        state,
+        self.0.content_on()?;
+        let begun = karb_core::db::begin_write_in(&self.0.pool).await;
+        let mut tx = begun.map_err(failed)?;
+        let change = self.0.plan(ctx, &mut tx).cancel(&input).await?;
+        finish(tx, ctx, Self::NAME, change).await
     }
 }
 
@@ -386,83 +149,9 @@ impl Command for Week {
     type Output = Value;
 
     async fn execute(&self, ctx: &Ctx, input: WeekInput) -> Result<Value, CommandError> {
-        let p = &self.0;
-        p.content_on()?;
-        let today = p.today(ctx);
-        let asked = match &input.day {
-            Some(d) => date(d)?,
-            None => today,
-        };
-        // Days since Saturday.
-        let back = (asked.weekday().num_days_from_monday() + 2) % 7;
-        let start = asked
-            .checked_sub_signed(Duration::days(i64::from(back)))
-            .ok_or_else(|| invalid("/day", "تاریخ درست نیست."))?;
-        let days: Vec<String> = (0..7)
-            .filter_map(|n| start.checked_add_signed(Duration::days(n)))
-            .map(|d| d.to_string())
-            .collect();
-        let today = today.to_string();
-
-        let sql = format!("{ITEMS} WHERE p.day BETWEEN ? AND ? ORDER BY p.day, p.id");
-        let rows: Vec<Row> = sqlx::query_as(sqlx::AssertSqlSafe(sql))
-            .bind(days.first())
-            .bind(days.last())
-            .fetch_all(&p.pool)
-            .await
-            .map_err(failed)?;
-        let items: Vec<Item> = rows.into_iter().map(|r| item(r, &today)).collect();
-
-        let sql = format!("{ITEMS} WHERE p.day < ? ORDER BY p.day DESC, p.id");
-        let rows: Vec<Row> = sqlx::query_as(sqlx::AssertSqlSafe(sql))
-            .bind(&today)
-            .fetch_all(&p.pool)
-            .await
-            .map_err(failed)?;
-        let missed: Vec<Item> = rows
-            .into_iter()
-            .map(|r| item(r, &today))
-            .filter(|i| matches!(i.state, "missed" | "refused" | "unclear"))
-            .take(LIMIT as usize)
-            .collect();
-
-        let posts: Vec<(String, Option<String>, Option<bool>)> = sqlx::query_as(
-            "SELECT id, json_extract(data, '$.title'), json_extract(data, '$.published') \
-             FROM site_post ORDER BY created_at DESC, id DESC LIMIT ?",
-        )
-        .bind(LIMIT)
-        .fetch_all(&p.pool)
-        .await
-        .map_err(failed)?;
-        // The channel `content.post.send` would send to.
-        let handle: Option<String> = sqlx::query_scalar(
-            "SELECT json_extract(data, '$.handle') FROM content_channel_profile \
-             WHERE json_extract(data, '$.channel') = 'bale' \
-             AND json_extract(data, '$.enabled') = 1 ORDER BY id LIMIT 1",
-        )
-        .fetch_optional(&p.pool)
-        .await
-        .map_err(failed)?;
-
-        let days: Vec<Value> = days
-            .iter()
-            .map(|d| {
-                let of_day: Vec<&Item> = items.iter().filter(|i| &i.day == d).collect();
-                json!({"day": d, "items": of_day})
-            })
-            .collect();
-        Ok(json!({
-            "today": today,
-            "days": days,
-            "missed": missed,
-            "posts": posts.iter().map(|(id, title, published)| json!({
-                "id": id,
-                "title": title.as_deref().unwrap_or_default(),
-                "published": *published == Some(true),
-            })).collect::<Vec<_>>(),
-            "channel": handle.is_some(),
-            "handle": handle,
-            "bot": p.bot,
-        }))
+        self.0.content_on()?;
+        let mut conn = self.0.pool.acquire().await.map_err(failed)?;
+        let mut plan = self.0.plan(ctx, &mut conn);
+        plan.week(&input, self.0.bot).await
     }
 }

@@ -56,10 +56,7 @@ export const USAGE = {
 		storage: 'Storage'
 	},
 	features: {
-		cad: 'Drawings',
 		fleet: 'Fleet',
-		journeys: 'Journeys',
-		mcp: 'Door for outside agents (MCP)',
 	},
 	otherFeature: 'Another feature',
 	units: { '30d': 'one month', '365d': 'one year', message: 'per message' }

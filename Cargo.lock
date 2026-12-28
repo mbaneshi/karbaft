@@ -2054,6 +2054,7 @@ dependencies = [
 name = "karb-module-content"
 version = "0.1.0"
 dependencies = [
+ "chrono",
  "karb-core",
  "schemars",
  "serde",

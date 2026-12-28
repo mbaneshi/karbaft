@@ -40,6 +40,5 @@ export const MODULES = {
 	noOffer: 'The terms could not be read. Try again shortly.',
 	about: {
 		fleet: 'Control room: customer sites and site requests.',
-		journeys: 'Step-by-step paths that guide a visitor from where they start to what they want.',
 	}
 };
