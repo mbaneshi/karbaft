@@ -19,7 +19,6 @@
 
 	const o = $derived(r.data);
 	const empty = $derived(!!o && o.totals.views === 0 && o.totals.visitors === 0);
-	// No hand-written page is left: a document that is refused is said so, never half drawn.
 	/** The screen document draws the page, its states included; the route keeps the read and the range. */
 	const doc = $derived(fill(SCREENS['bazdid-overview'], { range: rangeText(range) }));
 </script>
