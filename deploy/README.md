@@ -1147,11 +1147,12 @@ was entered. `--with-backup` is the way over the
 pre-upgrade backup: it first says the time of that backup and how many
 bookings, orders, enquiries, pages and posts are newer. `deploy`, which goes
 back by itself when its smoke test fails, takes it without a proof only when
-nothing was written since the backup: every table has the same row count and
-highest id, and the event log and the outbox the same content. Sign-ins, visit
-counts, the migration list and the backup's own mark may differ. Otherwise it
-suspends the site, names the tables and a person decides. (A row changed in
-place in another table, with no event, is not seen.)
+nothing was written since the backup: every row of every table is compared, by
+a digest per table. Sign-ins, visit counts, the migration list, the backup's
+own mark and the running program's bookkeeping (`heartbeat`, `job_state`,
+`subscription_bookmark`) may differ. Otherwise it suspends the site, names the
+tables and a person decides. An upgrade whose migration changes stored rows or
+adds a column therefore waits for a person.
 
 ### Restore
 

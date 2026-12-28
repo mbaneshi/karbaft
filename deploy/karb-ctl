@@ -2172,33 +2172,34 @@ old_reads_config() { # old_reads_config <site> <program>
 	return 1
 }
 
-# Whether anything was written since the copy $2 was taken. Every table's row
-# count and highest id, so that a write nobody thought of is seen; and the
-# content of the event log and the outbox. Sign-ins and visit counts may differ,
-# and so may what the upgrade and its backup write themselves. Prints `same`,
-# or `written` and the tables.
+# Whether anything was written since the copy $2 was taken: a digest of every
+# row of every table, so that a row changed in place is seen too. Sign-ins and
+# visit counts may differ, and so may what the upgrade, its backup and a running
+# program write about themselves (the server's heartbeat, its jobs' last runs,
+# how far a subscription has read). Prints `same`, or `written` and the tables.
 written_since() { # written_since <data dir> <copy>
 	local tmp rc=0
 	tmp=$(mktemp -d "$KARB_STATE/.karb-way.XXXXXX") || return 1
 	cp "$1/karb.db" "$tmp/now.db" || rc=1
 	if [[ -e $1/karb.db-wal ]]; then cp "$1/karb.db-wal" "$tmp/now.db-wal" || rc=1; fi
 	cp "$2" "$tmp/before.db" || rc=1
-	((rc != 0)) || "$KARB_PYTHON" -I -c 'import re, sqlite3, sys
-MAY = r"sessions|end_user_session|visit_.*|pageview_.*|_sqlx_migrations|backup_mark"
+	((rc != 0)) || "$KARB_PYTHON" -I -c 'import hashlib, re, sqlite3, sys
+MAY = r"sessions|end_user_session|visit_.*|pageview_.*|_sqlx_migrations|backup_mark|heartbeat|job_state|subscription_bookmark"
 def marks(path):
     db = sqlite3.connect(path)
     out = {}
     for name, sql in db.execute("SELECT name, sql FROM sqlite_master WHERE type = \"table\"").fetchall():
         if re.fullmatch(MAY, name) or (sql or "").startswith("CREATE VIRTUAL"):
             continue
-        top = "1" if "WITHOUT ROWID" in (sql or "") else "rowid"
-        mark = db.execute("SELECT count(*), max(%s) FROM \"%s\"" % (top, name)).fetchone()
-        if mark[0]:
-            out[name] = mark
-    for name, query in (("event_log", "SELECT id FROM event_log"), ("outbox", "SELECT id, status, attempts FROM outbox")):
-        rows = sorted(db.execute(query))
+        # Rows in the order they are stored; row numbers themselves are not
+        # compared, as the backup (VACUUM INTO) may give rows new ones.
+        order = "" if "WITHOUT ROWID" in (sql or "") else " ORDER BY rowid"
+        digest, rows = hashlib.sha256(), 0
+        for row in db.execute("SELECT * FROM \"%s\"%s" % (name, order)):
+            digest.update(repr(row).encode("utf-8", "surrogatepass") + b"\n")
+            rows += 1
         if rows:
-            out[name] = rows
+            out[name] = digest.hexdigest()
     return out
 now, before = marks(sys.argv[1]), marks(sys.argv[2])
 changed = sorted(t for t in set(now) | set(before) if now.get(t) != before.get(t))

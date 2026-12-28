@@ -48,7 +48,10 @@ serve)
 	[[ -f $db ]] || echo "SQLite format 3" >"$db"
 	if [[ $(head -c 16 "$db" | od -An -tx1 | tr -d ' \n') == *00 ]]; then
 		[[ ! -f $STUB/writes-$name ]] || python3 -I -c 'import sqlite3, sys, uuid
-c = sqlite3.connect(sys.argv[1]); c.execute("INSERT INTO %s VALUES (?)" % sys.argv[2], (str(uuid.uuid4()),)); c.commit()' "$db" "$(cat "$STUB/writes-$name")"
+c = sqlite3.connect(sys.argv[1]); t = sys.argv[2]
+if t.startswith("change:"): c.execute("UPDATE %s SET %s = ?" % (t[7:], "day" if t[7:] == "pageview_daily" else "id"), (str(uuid.uuid4()),))
+else: c.execute("INSERT INTO %s VALUES (?)" % t, (str(uuid.uuid4()),))
+c.commit()' "$db" "$(cat "$STUB/writes-$name")"
 	else
 		echo "migrated by $name" >>"$db"
 	fi
@@ -501,6 +504,8 @@ c.execute("CREATE TABLE _sqlx_migrations (version INTEGER)"); c.execute("CREATE 
 c.execute("CREATE TABLE outbox (id TEXT, status TEXT, attempts INTEGER)")
 for t in ("a_table_nobody_named", "sessions", "visit_session", "backup_mark"): c.execute("CREATE TABLE %s (id TEXT)" % t)
 c.execute("CREATE TABLE pageview_daily (day TEXT PRIMARY KEY) WITHOUT ROWID")
+for t in ("a_table_nobody_named", "heartbeat", "job_state", "subscription_bookmark"):
+    c.execute("CREATE TABLE IF NOT EXISTS %s (id TEXT)" % t); c.execute("INSERT INTO %s VALUES (?)" % t, ("before",))
 c.executemany("INSERT INTO _sqlx_migrations VALUES (?)", [(int(v),) for v in sys.argv[2:]]); c.commit()' "$@"
 }
 check "upgrade to t050, newer migration" run upgrade beta "$T/t050.bin" v0.5.0
@@ -527,7 +532,7 @@ check "deploy, an event written: still the new program, its event kept" [ "$(lin
 check "deploy, closed: resume" run resume beta
 check "deploy, closed: and back by hand" run rollback beta --with-backup
 # Any other table that changed stops it, known to this script or not.
-for t in a_table_nobody_named pageview_daily sessions visit_session; do
+for t in a_table_nobody_named change:a_table_nobody_named pageview_daily sessions visit_session change:heartbeat change:job_state change:subscription_bookmark; do
 	rm -f "${T:?}/writes-t040"
 	realdb "$KARB_STATE/karb/beta/karb.db" 1
 	echo "$t" >"$T/writes-t040"
@@ -537,6 +542,10 @@ for t in a_table_nobody_named pageview_daily sessions visit_session; do
 		check "deploy, an unknown table written: closed, and names it" grep -q 'beta is CLOSED: .*something was written since the backup (a_table_nobody_named)' "$T/out"
 		check "deploy, after it: resume" run resume beta
 		check "deploy, after it: back" run rollback beta --with-backup ;;
+	change:a_table_nobody_named)
+		check "deploy, a row changed in place, no event: closed" grep -q 'beta is CLOSED: .*something was written since the backup (a_table_nobody_named)' "$T/out"
+		check "deploy, after the change: resume" run resume beta
+		check "deploy, after the change: back" run rollback beta --with-backup ;;
 	*) check "deploy, only $t written: goes back" grep -q 'nothing was written since the backup' "$T/out" ;;
 	esac
 done
