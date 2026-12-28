@@ -180,6 +180,82 @@ fn config_keys(toml_text: &str) -> Vec<String> {
     names.map(str::to_owned).collect()
 }
 
+/// What a stored page may hold from `karb-look`: its types have no schema, so
+/// each written form is made from the type and read back. A renamed field or
+/// name changes its line; a new variant stops this from compiling.
+fn look_shapes(out: &mut BTreeSet<String>) {
+    use karb_core::theme::free::*;
+    let lch = Lch {
+        l: Fixed(50000),
+        c: Fixed(1000),
+        h: Fixed(9000),
+        a: Fixed(500),
+    };
+    let paint = Colour::Paint(Paint {
+        light: lch,
+        dark: lch,
+    });
+    let role = |role| Colour::Role { role };
+    let stop = |color| {
+        Some(Stop {
+            color,
+            at: Fixed(5000),
+        })
+    };
+    let gradient = |kind, angle| {
+        Free::Gradient(Gradient {
+            kind,
+            angle,
+            stops: Stops([stop(paint), stop(role(Role::TextMuted)), None, None, None]),
+        })
+    };
+    let angle = Angle { deg: Fixed(9000) };
+    let mut all = vec![
+        Free::Angle(angle),
+        Free::Colour(paint),
+        gradient(GradientKind::Linear, Some(angle)),
+        gradient(GradientKind::Radial, None),
+    ];
+    let (mut unit, mut named) = (Some(Unit::Px), Some(Role::SurfacePage));
+    while let Some(u) = unit {
+        all.push(Free::Len(Len {
+            len: Fixed(150),
+            unit: u,
+        }));
+        unit = match u {
+            Unit::Px => Some(Unit::Rem),
+            Unit::Rem => Some(Unit::Percent),
+            Unit::Percent => Some(Unit::Vw),
+            Unit::Vw => Some(Unit::Svh),
+            Unit::Svh => Some(Unit::Ch),
+            Unit::Ch => None,
+        };
+    }
+    while let Some(r) = named {
+        all.push(Free::Colour(role(r)));
+        named = match r {
+            Role::SurfacePage => Some(Role::SurfaceRaised),
+            Role::SurfaceRaised => Some(Role::SurfaceSunken),
+            Role::SurfaceSunken => Some(Role::SurfaceInverse),
+            Role::SurfaceInverse => Some(Role::TextDefault),
+            Role::TextDefault => Some(Role::TextMuted),
+            Role::TextMuted => Some(Role::TextBrand),
+            Role::TextBrand => Some(Role::AccentDefault),
+            Role::AccentDefault => None,
+        };
+    }
+    for value in all {
+        let written = serde_json::to_string(&value).unwrap();
+        let read = serde_json::from_str::<Free>(&written);
+        let mark = if read.ok() == Some(value) {
+            ""
+        } else {
+            " UNREADABLE"
+        };
+        out.insert(format!("look free {written}{mark}"));
+    }
+}
+
 async fn shapes() -> BTreeSet<String> {
     let dir = tempfile::tempdir().unwrap();
     let (_, state) = build_app(Config::minimal(dir.path())).await.unwrap();
@@ -241,6 +317,7 @@ async fn shapes() -> BTreeSet<String> {
             out.insert(format!("migration {name}"));
         }
     }
+    look_shapes(&mut out);
     out
 }
 

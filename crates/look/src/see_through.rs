@@ -4,7 +4,8 @@
 //! blurred or not) lands between the surface over black and over white.
 //! This measures; what a failed measure does is not decided here.
 
-use crate::color::{Rgb, contrast};
+use crate::color::{Oklch, Rgb, contrast};
+use crate::free::{Colour, Lch, Role};
 
 /// The lowest contrast `text` can have on `surface` at `alpha` (0 clear, 255
 /// opaque), whatever lies behind. 1 when some ground can match the text.
@@ -28,6 +29,19 @@ pub fn least_alpha(text: Rgb, surface: Rgb, min: f64) -> Option<u8> {
     // The grounds reachable at a higher alpha are among those of a lower one,
     // so the first alpha that passes is the least.
     (0..=255).find(|&a| worst_contrast(text, surface, a) >= min)
+}
+
+/// A free colour as it is painted, in dark mode or light: the hex Rust writes
+/// and its opacity. `role` gives the theme's colour of a role in that mode.
+pub fn seen(colour: Colour, dark: bool, role: &dyn Fn(Role) -> Option<Rgb>) -> Option<(Rgb, u8)> {
+    match colour {
+        Colour::Paint(paint) => {
+            let Lch { l, c, h, a } = if dark { paint.dark } else { paint.light };
+            let rgb = Oklch::new(l.get(), c.get(), h.get()).to_rgb();
+            Some((rgb, (a.get() * 255.0).round() as u8))
+        }
+        Colour::Role { role: name } => role(name).map(|rgb| (rgb, 255)),
+    }
 }
 
 /// The lowest contrast `text` can have along a gradient, `stops` in their

@@ -1,7 +1,8 @@
 //! The measure for see-through surfaces: text must read over the worst thing
 //! that can lie behind them, proved from the colours alone.
 
-use karb_core::theme::see_through::{gradient_contrast, least_alpha, worst_contrast};
+use karb_core::theme::free::{Free, Role};
+use karb_core::theme::see_through::{gradient_contrast, least_alpha, seen, worst_contrast};
 use karb_core::theme::{Rgb, contrast};
 
 fn hex(s: &str) -> Rgb {
@@ -114,4 +115,20 @@ fn no_point_of_a_gradient_is_worse_than_the_measure_says() {
             }
         }
     }
+}
+
+#[test]
+fn a_free_colour_is_seen_as_its_hex_or_its_role() {
+    let colour = |v: serde_json::Value| match serde_json::from_value::<Free>(v).unwrap() {
+        Free::Colour(c) => c,
+        other => panic!("{other:?}"),
+    };
+    let grey = |role| (role == Role::TextMuted).then_some(hex("#777777"));
+    let half = serde_json::json!({"l": 1, "c": 0, "h": 0, "a": 0.5});
+    let black = serde_json::json!({"l": 0, "c": 0, "h": 0, "a": 1});
+    let paint = colour(serde_json::json!({"light": half, "dark": black}));
+    assert_eq!(seen(paint, false, &grey), Some((hex("#ffffff"), 128)));
+    assert_eq!(seen(paint, true, &grey), Some((hex("#000000"), 255)));
+    let muted = colour(serde_json::json!({"role": "text.muted"}));
+    assert_eq!(seen(muted, false, &grey), Some((hex("#777777"), 255)));
 }

@@ -50,7 +50,7 @@ The numbers below are the starting numbers, counted on `dev` `67052936f`: the fi
 | Dashboard shell | a shared program | 5,456 | 65 | 17 |
 | Stays: server | the program that starts, listens and hands out | 7,920 | – | – |
 | Stays: kernel | the eleven parts and what they stand on | 21,373 | – | – |
-| Stays: look, pure | `karb-look`, a library under the kernel (trial) | 403 | – | – |
+| Stays: look, pure | `karb-look`, a library under the kernel (trial) | 743 | – | – |
 
 ## Order of the moves
 

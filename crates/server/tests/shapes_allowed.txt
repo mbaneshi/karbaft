@@ -24,3 +24,23 @@
 ~ config currency
 ~ config stripe
 ~ config ifthenpay
+# The free value of a style key (karb-look): no key holds one yet, so no release
+# writes it. Each form is listed whole: a rename in the crate must turn red.
++ look free {"deg":90}
++ look free {"kind":"linear","angle":{"deg":90},"stops":[{"color":{"light":{"l":0.5,"c":0.01,"h":90,"a":0.5},"dark":{"l":0.5,"c":0.01,"h":90,"a":0.5}},"at":50},{"color":{"role":"text.muted"},"at":50}]}
++ look free {"kind":"radial","stops":[{"color":{"light":{"l":0.5,"c":0.01,"h":90,"a":0.5},"dark":{"l":0.5,"c":0.01,"h":90,"a":0.5}},"at":50},{"color":{"role":"text.muted"},"at":50}]}
++ look free {"len":1.5,"unit":"%"}
++ look free {"len":1.5,"unit":"ch"}
++ look free {"len":1.5,"unit":"px"}
++ look free {"len":1.5,"unit":"rem"}
++ look free {"len":1.5,"unit":"svh"}
++ look free {"len":1.5,"unit":"vw"}
++ look free {"light":{"l":0.5,"c":0.01,"h":90,"a":0.5},"dark":{"l":0.5,"c":0.01,"h":90,"a":0.5}}
++ look free {"role":"accent.default"}
++ look free {"role":"surface.inverse"}
++ look free {"role":"surface.page"}
++ look free {"role":"surface.raised"}
++ look free {"role":"surface.sunken"}
++ look free {"role":"text.brand"}
++ look free {"role":"text.default"}
++ look free {"role":"text.muted"}
