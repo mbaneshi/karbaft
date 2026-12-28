@@ -1,6 +1,6 @@
 # Now
 
-**Updated: 2026-12-28 20:50 Tehran** by session 5, the supervisor. State of the hour: `.claude/skills/takeover/supervisor brief`.
+**Updated: 2026-12-28 20:55 Tehran** by session 5, the supervisor. State of the hour: `.claude/skills/takeover/supervisor brief`.
 
 **The repository is PUBLIC and stays so.** In no commit, pull request, issue or document: a customer's name, a price, personal data, a key, the inside address of a server, a weakness. Those go to session 5 alone, never into git.
 The role and its limits: `docs/operations/SUPERVISOR_MANDATE.md`. What stood here before 20:49 is in the history of this branch.
@@ -16,7 +16,7 @@ It takes the place of every earlier ORDER of work. It does not take the place of
 **Rules**
 
 1. At most three jobs at a time. "Done" means in `dev`. A second run and a review are not a new job. Everybody else has pushed and stands still.
-2. Every job is a row here: owner, "done", its kernel budget (how many names, how many lines, why). Only that budget may rise. Raw SQL and the SQLite counters only go down. The one exception, v0.18.49 (4 queries, 2 types: 493 -> 497, 302 -> 304), comes back by v0.18.51 and a guard holds it to that. The way to register (17) and the kernel's names (100) stay.
+2. Every job is a row here: owner, "done", its kernel budget (how many names, how many lines, why). Only that budget may rise. Raw SQL and the SQLite counters only go down. The one exception, v0.18.49 (4 queries, 2 types: 493 -> 497, 302 -> 304), comes back by v0.18.51 and a guard holds it to that. The way to register (17) and the seven names of v0.18.49 need not come back. A later version may add a name only by its own written budget and rule 5.
 3. Ceiling of a job: one full run and one round of repair. Then stop and write one line.
 4. Every decision is tried on one small sample first. It is not spread before the founder has seen the result.
 5. A new kernel name: `F`'s sentence, a second session's run, green tests.
@@ -28,7 +28,7 @@ It takes the place of every earlier ORDER of work. It does not take the place of
 
 | Job, in this order | Owner | Done when | Kernel budget |
 |---|---|---|---|
-| **0. The queue and the two trembling tests** | `1` the queue, `13` joins, `steward worker 1` the tests | v0.18.49, v0.18.50 and v0.18.51 are live on karbaft.ir (contents below); both tests green because the cause is repaired, no automatic repeat | v0.18.49: 7 names, 1 way to register, 20 lines, given once. v0.18.50: written by each piece |
+| **0. The queue and the two trembling tests** | `1` the queue, `13` joins, `steward worker 1` the tests | v0.18.49, v0.18.50 and v0.18.51 are live on karbaft.ir (contents below); both tests green because the cause is repaired, no automatic repeat | v0.18.49: 7 names, 1 way to register, 20 lines, given once. v0.18.50: 3 names net (100 -> 103), circle 17,962 -> 17,947, no way to register (`2026-12-28-v0.18.50-budget.md`, 36da449c5) |
 | **R. SMS and payments, Iran and abroad, read only** | `5` | done 20:44, given to the founder | none |
 | **1. A shape stamp on every record** | `contract-crate` | first one page for the founder, before any code. Then: every new and old row has a shape, a sample site went there and back; by the approved design a new booking and a new order store their cause, or "unknown" | in the design |
 | **5. Request, answer, current user + the named read + one small row** | `mcp` | that row is gone from LEAVES.md. Other rows only after the founder has seen it | to be written |
