@@ -14,12 +14,11 @@
 		Badge,
 		Button,
 		Dialog,
-		EmptyState,
-		ErrorPanel,
+		ErrorLine,
+		LoadState,
 		Ltr,
 		NumberField,
 		PageHeader,
-		Skeleton,
 		Tabs,
 		TextField,
 		Toggle
@@ -212,13 +211,7 @@
 >
 	{#snippet panel(v)}
 		{#if v === 'plans'}
-			{#if loadError}
-				<ErrorPanel message={loadError} onretry={load} />
-			{:else if !loaded}
-				<Skeleton lines={4} />
-			{:else if items.length === 0}
-				<div data-testid="empty"><EmptyState title={PLANS.empty} text={PLANS.emptyText} icon="file" /></div>
-			{:else}
+			<LoadState value={loaded ? items : null} error={loadError} onretry={load} emptyTitle={PLANS.empty} emptyText={PLANS.emptyText} emptyIcon="file">
 				<ul class="grid">
 					{#each items as p (p.id)}
 						<li class="card" aria-labelledby="plan-{p.id}">
@@ -239,16 +232,10 @@
 					{/each}
 				</ul>
 				<p class="muted"><a href="/plans" target="_blank" rel="noopener">{PLANS.publicLink}</a></p>
-			{/if}
+			</LoadState>
 		{:else}
 			<Toggle id="paid-only" label={PLANS.purchases.paidOnly} bind:checked={paidOnly} onchange={() => loadBought()} />
-			{#if boughtError}
-				<ErrorPanel message={boughtError} onretry={() => loadBought()} />
-			{:else if !boughtLoaded}
-				<Skeleton lines={4} />
-			{:else if bought.length === 0}
-				<div data-testid="no-purchases"><EmptyState title={PLANS.purchases.empty} icon="empty" /></div>
-			{:else}
+			<LoadState value={boughtLoaded ? bought : null} error={boughtError} onretry={() => loadBought()} emptyTitle={PLANS.purchases.empty}>
 				<ul class="grid">
 					{#each bought as b (b.id)}
 						<li class="card" aria-labelledby="pur-{b.id}" data-status={b.status}>
@@ -272,7 +259,7 @@
 					{/each}
 				</ul>
 				{#if next}<Button onclick={() => loadBought(true)}>{PLANS.purchases.more}</Button>{/if}
-			{/if}
+			</LoadState>
 		{/if}
 	{/snippet}
 </Tabs>
@@ -289,7 +276,7 @@
 		<NumberField id="plan-links" label={PLANS.form.shareLinks} bind:value={links} min={0} />
 		<NumberField id="plan-position" label={PLANS.form.position} bind:value={position} />
 		<Toggle id="plan-active" label={PLANS.form.active} bind:checked={active} />
-		{#if formError}<p class="error" role="alert">{formError}</p>{/if}
+		<ErrorLine message={formError} />
 	</form>
 	{#snippet actions()}
 		<Button onclick={() => (open = false)}>{PLANS.form.cancel}</Button>
@@ -374,9 +361,6 @@
 	form {
 		display: grid;
 		gap: var(--space-gap-stack);
-	}
-	.error {
-		color: var(--color-state-danger);
 	}
 	.notice {
 		color: var(--color-state-success);
