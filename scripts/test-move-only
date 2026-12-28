@@ -384,6 +384,10 @@ MOVED.update({
         "+wider reach: fn far",
         both(edit("crates/server/src/inner.rs", "pub fn far() {}\n", ""),
              add("crates/server/src/open.rs", "pub fn far() {}\n"), lambda t: tidy(t))),
+    "y3 an unmoved method of an unmoved type is made public": (
+        both(edit(W, "    out\n}", "    let _ = String::new();\n    out\n}"),
+             add(W, "\npub struct Proof;\n\nimpl Proof {\n    fn new() -> Self {\n        Proof\n    }\n}\n")),
+        "no moved code accounts for", edit(W, "    fn new()", "    pub fn new()")),
 })
 
 PAGE = """| Row | Where it goes | Lines | Doors | Calls |

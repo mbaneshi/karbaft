@@ -1244,7 +1244,12 @@ def widened(base, head, pairs, moved, reasons, notes):
             reasons.append(f"wider visibility that no moved code accounts for: {what}: {was or 'private'} -> {now}")
 
     for a, b in pairs:
-        used = moved[id(a)] or id(b) in aimed or (b.impl_header is not None and b.name in written)
+        if b.impl_header is None:
+            used = moved[id(a)] or id(b) in aimed
+        else:  # a member of an impl: its name alone accounts for nothing
+            used = moved[id(a)] or any(
+                t[0] == "item" and t[1].kind in ("struct", "enum", "union") and moved.get(id(t[1]))
+                for _, _, found, _ in b.head_refs for _, t in found)
         before, after = dict(a.vis_at), dict(b.vis_at)
         own = next((p for p, v in b.vis_at if v == b.vis), None) if b.vis else None
         if rank(b.vis) > rank(a.vis):
