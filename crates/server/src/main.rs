@@ -891,9 +891,7 @@ async fn translations_missing(config: PathBuf, lang: String) -> anyhow::Result<(
     let db_file = config.data_dir.join(db::DB_FILE);
     anyhow::ensure!(db_file.exists(), "no database at {}", db_file.display());
     let caps = karb_server::app::capabilities(&config)?;
-    let mut modules: Vec<Box<dyn karb_core::module::Module>> =
-        vec![Box::new(karb_core::site::SiteModule)];
-    modules.extend(karb_modules::all());
+    let modules = karb_modules::all();
     let state = karb_server::app::build_state(config, modules, caps).await?;
     let rows = karb_server::translations_view::missing(&state, lang).await?;
     println!("{}", serde_json::to_string_pretty(&rows)?);
@@ -908,9 +906,7 @@ async fn contract_now() -> anyhow::Result<serde_json::Value> {
         .prefix("karb-contract-")
         .tempdir()?;
     async {
-        let mut modules: Vec<Box<dyn karb_core::module::Module>> =
-            vec![Box::new(karb_core::site::SiteModule)];
-        modules.extend(karb_modules::all());
+        let modules = karb_modules::all();
         let caps = karb_server::app::capabilities(&Config::minimal(dir.path()))?;
         let state =
             karb_server::app::build_state(Config::minimal(dir.path()), modules, caps).await?;
@@ -935,9 +931,7 @@ async fn translations_import(
     let db_file = config.data_dir.join(db::DB_FILE);
     anyhow::ensure!(db_file.exists(), "no database at {}", db_file.display());
     let caps = karb_server::app::capabilities(&config)?;
-    let mut modules: Vec<Box<dyn karb_core::module::Module>> =
-        vec![Box::new(karb_core::site::SiteModule)];
-    modules.extend(karb_modules::all());
+    let modules = karb_modules::all();
     let state = karb_server::app::build_state(config, modules, caps).await?;
     let operator = auth::Actor {
         sub: "operator:cli".to_owned(),
@@ -980,9 +974,7 @@ async fn data_command(command: DataCommand) -> anyhow::Result<()> {
     let db_file = config.data_dir.join(db::DB_FILE);
     anyhow::ensure!(db_file.exists(), "no database at {}", db_file.display());
     let caps = karb_server::app::capabilities(&config)?;
-    let mut modules: Vec<Box<dyn karb_core::module::Module>> =
-        vec![Box::new(karb_core::site::SiteModule)];
-    modules.extend(karb_modules::all());
+    let modules = karb_modules::all();
     let state = karb_server::app::build_state(config, modules, caps).await?;
     // The backup comes first: no write happens without one.
     let file = karb_core::backup::backup_into(&state.pool, &backup_dir, chrono::Utc::now()).await?;
@@ -1036,9 +1028,7 @@ async fn data_import(
     let db_file = config.data_dir.join(db::DB_FILE);
     anyhow::ensure!(db_file.exists(), "no database at {}", db_file.display());
     let caps = karb_server::app::capabilities(&config)?;
-    let mut modules: Vec<Box<dyn karb_core::module::Module>> =
-        vec![Box::new(karb_core::site::SiteModule)];
-    modules.extend(karb_modules::all());
+    let modules = karb_modules::all();
     let state = karb_server::app::build_state(config, modules, caps).await?;
     let operator = auth::Actor {
         sub: "operator:cli".to_owned(),
@@ -1113,9 +1103,7 @@ async fn entitlement_grant(
     note: String,
 ) -> anyhow::Result<()> {
     let caps = karb_server::app::capabilities(&config)?;
-    let mut modules: Vec<Box<dyn karb_core::module::Module>> =
-        vec![Box::new(karb_core::site::SiteModule)];
-    modules.extend(karb_modules::all());
+    let modules = karb_modules::all();
     let state = karb_server::app::build_state(config, modules, caps).await?;
     let ctx = karb_core::ctx::Ctx::system(auth::Actor::job(&[
         karb_core::entitlement::GRANT_PERMISSION,
@@ -1157,9 +1145,7 @@ async fn wallet_command(command: WalletCommand) -> anyhow::Result<()> {
     let ctx = karb_core::ctx::Ctx::system(operator);
     let from_config = config.wallet.as_ref().and_then(|w| w.prices.as_ref());
     if let WalletCommand::Prices { command } = &command {
-        let mut modules: Vec<Box<dyn karb_core::module::Module>> =
-            vec![Box::new(karb_core::site::SiteModule)];
-        modules.extend(karb_modules::all());
+        let modules = karb_modules::all();
         let sold = karb_core::module::module_features(&modules)?;
         if let PricesCommand::Set {
             file, off_modules, ..
@@ -1244,9 +1230,7 @@ async fn home_export(config: Config, dir: &Path, dry_run: bool) -> anyhow::Resul
     let db_file = config.data_dir.join(db::DB_FILE);
     anyhow::ensure!(db_file.exists(), "no database at {}", db_file.display());
     let caps = karb_server::app::capabilities(&config)?;
-    let mut modules: Vec<Box<dyn karb_core::module::Module>> =
-        vec![Box::new(karb_core::site::SiteModule)];
-    modules.extend(karb_modules::all());
+    let modules = karb_modules::all();
     let state = karb_server::app::build_state(config, modules, caps).await?;
     for change in karb_server::home::export(&state, dir, dry_run).await? {
         println!("{change}");
@@ -1265,9 +1249,7 @@ async fn pages_flatten(
     let db_file = config.data_dir.join(db::DB_FILE);
     anyhow::ensure!(db_file.exists(), "no database at {}", db_file.display());
     let caps = karb_server::app::capabilities(&config)?;
-    let mut modules: Vec<Box<dyn karb_core::module::Module>> =
-        vec![Box::new(karb_core::site::SiteModule)];
-    modules.extend(karb_modules::all());
+    let modules = karb_modules::all();
     let state = karb_server::app::build_state(config, modules, caps).await?;
     use karb_server::pages_cli;
     let lines: Vec<String> = match tool {
@@ -1407,9 +1389,7 @@ async fn pack_apply(
     // `--demo` marks the site a sample even when the pack has no demo rows.
     let demo = want_demo.then(|| demo.unwrap_or_default());
     let caps = karb_server::app::capabilities(&config)?;
-    let mut modules: Vec<Box<dyn karb_core::module::Module>> =
-        vec![Box::new(karb_core::site::SiteModule)];
-    modules.extend(karb_modules::all());
+    let modules = karb_modules::all();
     let state = karb_server::app::build_state(config, modules, caps).await?;
     // Hours are only ever added, so a second set would offer the times of
     // both: a site that has some keeps them as they are.
@@ -1473,9 +1453,7 @@ async fn pack_demo_remove(
     anyhow::ensure!(db_file.exists(), "no database at {}", db_file.display());
     let pack = name.map(karb_server::pack::load).transpose()?;
     let caps = karb_server::app::capabilities(&config)?;
-    let mut modules: Vec<Box<dyn karb_core::module::Module>> =
-        vec![Box::new(karb_core::site::SiteModule)];
-    modules.extend(karb_modules::all());
+    let modules = karb_modules::all();
     let state = karb_server::app::build_state(config, modules, caps).await?;
     let pack = pack.or_else(|| karb_server::pack_demo_remove::marked_pack(&state));
     karb_server::pack_demo_remove::run(&state, pack.as_ref(), opts, &mut |line| println!("{line}"))

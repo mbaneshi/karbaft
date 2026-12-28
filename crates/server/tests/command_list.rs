@@ -111,6 +111,7 @@ async fn the_smallest_builds_commands_are_in_every_build() {
 
 /// A row of the server that registers through a module's builder is no module
 /// of its own: nothing to switch, nothing on the modules page, no stored row.
+/// `site` is listed for its records alone.
 #[tokio::test]
 async fn only_the_compiled_modules_are_modules() {
     let dir = tempfile::tempdir().unwrap();
@@ -121,6 +122,8 @@ async fn only_the_compiled_modules_are_modules() {
         .filter_map(|m| m.lines().find_map(|l| l.strip_prefix("id = ")))
         .map(|id| id.trim_matches('"').to_owned())
         .collect();
+    wanted.sort();
+    let compiled = wanted.clone();
     wanted.push("site".to_owned());
     wanted.sort();
     let list = state.modules.list();
@@ -136,5 +139,7 @@ async fn only_the_compiled_modules_are_modules() {
         .fetch_all(&state.pool)
         .await
         .unwrap();
-    assert_eq!(stored, wanted);
+    assert_eq!(stored, compiled);
+    assert!(state.modules.is_built_in("site"));
+    assert!(!compiled.iter().any(|m| state.modules.is_built_in(m)));
 }

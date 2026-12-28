@@ -142,10 +142,8 @@ pub struct AppState {
 }
 
 pub async fn build_app(config: Config) -> anyhow::Result<(Router, AppState)> {
-    let mut modules: Vec<Box<dyn Module>> = vec![Box::new(SiteModule)];
-    modules.extend(karb_modules::all());
     let (caps, gates) = capabilities_and_gates(&config)?;
-    let (app, state) = build_app_with(config, modules, caps).await?;
+    let (app, state) = build_app_with(config, karb_modules::all(), caps).await?;
     fleet_only_on_control_room(&state).await?;
     spawn_sms_alarm(&state, gates);
     Ok((app, state))
@@ -971,12 +969,19 @@ async fn build_parts(
     let ids: Arc<dyn IdGen> = Arc::new(UuidV7);
     // The kernel's own public source; checked with the modules' at boot.
     karb_core::site::source::register("site", crate::posts_source::decl())?;
+    // The server's own parts: always on, with no switch and no price. A caller
+    // may still name one among its modules, as before; it is taken once.
+    let built_in: Vec<Box<dyn Module>> = vec![Box::new(SiteModule)];
+    let part = |m: &str| built_in.iter().any(|b| b.manifest() == m);
+    let mut modules = modules;
+    modules.retain(|m| !part(m.manifest()));
     // A module the operator sells is on only while the site is entitled.
     let prices = config.wallet.as_ref().and_then(|w| w.prices.clone());
     let sold = karb_core::module::module_features(&modules)?;
     let gate = Arc::new(Gate::new(pool.clone(), clock.clone(), prices, sold));
     gate.close_ended(ids.clone()).await?;
     let modules = ModuleRegistry::build_gated(
+        built_in,
         modules,
         pool.clone(),
         &mut registry,

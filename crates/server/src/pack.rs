@@ -391,12 +391,10 @@ async fn run(
     Ok(())
 }
 
-/// The kernel's own module: always on, never a pack's to switch.
-const KERNEL_MODULE: &str = "site";
 /// The control room's module: never a pack's to choose (see the module notes).
 pub const FLEET_MODULE: &str = "fleet";
 
-/// Every module id of this build, in registry order.
+/// Every module id of this build, in registry order; no built-in part.
 fn module_ids(state: &AppState) -> Vec<String> {
     state
         .modules
@@ -405,6 +403,7 @@ fn module_ids(state: &AppState) -> Vec<String> {
         .map(|a| {
             a.iter()
                 .filter_map(|m| m["id"].as_str().map(String::from))
+                .filter(|id| !state.modules.is_built_in(id))
                 .collect()
         })
         .unwrap_or_default()
@@ -425,7 +424,7 @@ pub(crate) fn locked(state: &AppState, module: &str) -> bool {
 /// The kernel and the control room's module are never the pack's to switch.
 fn will_enable(state: &AppState, pack: &Pack, fresh: bool, module: &str) -> bool {
     match &pack.modules {
-        Some(list) if module != KERNEL_MODULE && module != FLEET_MODULE => {
+        Some(list) if !state.modules.is_built_in(module) && module != FLEET_MODULE => {
             list.iter().any(|m| m == module) || (!fresh && state.modules.is_enabled(module))
         }
         _ => state.modules.is_enabled(module) || locked(state, module),
@@ -454,7 +453,7 @@ fn check_modules(state: &AppState, pack: &Pack) -> anyhow::Result<()> {
     let mut seen = BTreeSet::new();
     for m in list {
         anyhow::ensure!(
-            m != FLEET_MODULE && m != KERNEL_MODULE,
+            m != FLEET_MODULE && !state.modules.is_built_in(m),
             "pack may not list module `{m}`: it is not a business's to switch"
         );
         anyhow::ensure!(
@@ -486,7 +485,7 @@ async fn apply_modules(
     };
     let control_room = state.config.control_room.is_some();
     for id in module_ids(state) {
-        if id == KERNEL_MODULE || (id == FLEET_MODULE && control_room) {
+        if id == FLEET_MODULE && control_room {
             continue;
         }
         let listed = id != FLEET_MODULE && list.contains(&id);

@@ -137,6 +137,7 @@ async fn build(modules: Vec<Box<dyn Module>>) -> anyhow::Result<T> {
         .unwrap();
     let mut commands = Commands::new(Arc::new(RolePolicy));
     ModuleRegistry::build(
+        vec![],
         modules,
         pool.clone(),
         &mut Registry::new(),

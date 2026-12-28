@@ -1325,6 +1325,7 @@ mod tests {
         let ids: Arc<dyn IdGen> = Arc::new(karb_core::ids::UuidV7);
         let modules = ModuleRegistry::build(
             vec![Box::new(SiteModule)],
+            vec![],
             pool.clone(),
             &mut registry,
             &mut commands,
