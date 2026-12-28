@@ -15,6 +15,8 @@ import type { EntityRow, FieldSchema, ModuleInfo } from '$lib/types';
 import { listUpTo, PAGE, shopInfo } from './data';
 import { categoryRow, countLine, enumLabel, excerpt, firstPhoto, freeName, hiddenBy, inCategory, productCard, requestRow, slugOf } from './logic';
 import { SHOP } from './messages';
+import { SHOP as EN_SHOP } from './en/messages';
+import { SHOP as PT_SHOP } from './pt/messages';
 import Products from './+page.svelte';
 
 const row = (id: string, data: Record<string, unknown>): EntityRow => ({ id, version: 1, data, updated_at: '2026-12-07T08:30:00Z' });
@@ -253,5 +255,18 @@ describe('the products screen', () => {
 		render(Products);
 		expect(await screen.findByText(SHOP.off)).toBeInTheDocument();
 		await waitFor(() => expect(vi.mocked(entities.listEntities)).not.toHaveBeenCalled());
+	});
+});
+
+// The product list's search reads the name only (the list query matches the title),
+// so no wording of this screen may offer a search by code.
+describe('the words about searching the products', () => {
+	it.each([
+		['fa', SHOP, /(^|\s)کد(ش|شان)?(\s|\.|$)/],
+		['en', EN_SHOP, /\bcode\b/],
+		['pt', PT_SHOP, /código/]
+	])('%s offers the name only', (_, m, code) => {
+		expect(m.searchHint).not.toMatch(code);
+		expect(m.capped('۲')).not.toMatch(code);
 	});
 });

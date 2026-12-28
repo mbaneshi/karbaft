@@ -14,7 +14,8 @@
     "properties": {
       "idPrefix": {
         "type": "string",
-        "x-label": "پیشوند شناسه"
+        "x-label": "پیشوند شناسه",
+        "default": "ef-"
       }
     }
   },

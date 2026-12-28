@@ -1,5 +1,5 @@
 /** A plain-language lesson for the site's owner (#202). The shape is fixed by the owner-lessons spec. */
-export type LessonId = 'website' | 'domain' | 'payment' | 'sms' | 'ai' | 'ladder' | 'bands' | 'blocks' | 'history' | 'moduleBlocks' | 'price' | 'hours' | 'photo' | 'closeDay';
+export type LessonId = 'website' | 'domain' | 'payment' | 'sms' | 'ai' | 'ladder' | 'bands' | 'blocks' | 'history' | 'moduleBlocks' | 'price' | 'hours' | 'photo' | 'closeDay' | 'rent';
 
 export interface LessonMedia {
 	/** A bare file name (e.g. `domain.webp`) of a file under `src/lib/lessons/media/`. */
@@ -13,6 +13,8 @@ export interface LessonMedia {
 
 export interface Lesson {
 	id: LessonId;
+	/** A record type of the module the lesson is about: listed only where it is on. */
+	needs?: string;
 	/** The question. */
 	title: string;
 	/** A two-or-three-word label for links, e.g. «دامنه». */

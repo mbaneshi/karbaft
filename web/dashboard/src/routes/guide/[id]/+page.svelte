@@ -4,9 +4,13 @@
 	import { EmptyState, Link, PageHeader } from '$lib/components';
 	import { Lesson } from '$lib/components/patterns';
 	import { lessonById } from '$lib/lessons';
+	import { closedHere } from '$lib/menu';
 	import { GUIDE } from '$lib/messages/guide';
+	import { session } from '$lib/session.svelte';
 
-	const lesson = $derived(lessonById(page.params.id ?? ''));
+	const found = $derived(lessonById(page.params.id ?? ''));
+	// A module's lesson is not shown where the site's currency closes the module's screen.
+	const lesson = $derived(found?.needs && closedHere(session.currency, found.screen?.href ?? '') ? undefined : found);
 </script>
 
 {#if lesson}
