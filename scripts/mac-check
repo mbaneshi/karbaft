@@ -287,22 +287,61 @@ missing = [c for k, c in wanted if k not in here]
 # new job cannot appear unnoticed; in the jobs that are not cargo, every command.
 parts = dict(line.partition(': ')[::2] for line in sys.argv[1].split('\n'))
 jobs = [m[1] for line in lines[lines.index('jobs:'):] if (m := re.match(r'  ([\w-]+):\s*$', line))]
-known = {'changes', 'check', 'deploy', 'web', 'rust', 'dashboard-e2e', 'site-e2e', 'record', 'boundary'}
+known = {'changes', 'check', 'deploy', 'web', 'rust', 'dashboard-e2e', 'site-e2e', 'record', 'boundary',
+         'tools-tests-docker-hub-npm'}  # required green by the judge, as deploy is
 missing += [f'the job {j} (no part is known for it)' for j in jobs if j not in known]
 web = re.search(r'for s in (.*?); do ', parts.get('web', ''))
 scripts = shlex.split(web[1]) if web else []
-suites = {'': 'browser-dashboard', '-c playwright.site.config.ts': 'browser-site'}
+suites = {'': 'browser-dashboard', ' -c playwright.site.config.ts': 'browser-site'}
+# In the jobs that run tests, a command is a cargo command compared above, a
+# script of the web part, one of the two browser suites, or one named here whole
+# as testing nothing. Anything else is refused. (scripts/ci* are check files to
+# the judge, so a change to what one of them does is not taken on a cloud result.)
+harmless = set(r'''df -h / | tail -n 1
+sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/local/.ghcup /usr/share/swift
+bash scripts/ci-leftovers
+pnpm -C web/dashboard install --frozen-lockfile
+pnpm -C web/dashboard build
+echo "$HOME/.cargo/bin" >>"$GITHUB_PATH"
+PATH="$HOME/.cargo/bin:$PATH"
+command -v rustup
+curl --proto '=https' --tlsv1.2 --retry 5 -fsSL https://sh.rustup.rs |
+sh -s -- -y --profile minimal --default-toolchain none --no-modify-path
+rustup show active-toolchain
+rustup toolchain install
+mkdir -p .cargo
+cp .github/ci-cargo.toml .cargo/config.toml
+dir="${RUNNER_TEMP%/_temp}/karb-target"
+mkdir -p "$dir"
+bash scripts/ci-trim "$dir"
+size=$(du -sm "$dir" | cut -f1)
+echo "kept libraries: $size MB"
+if [ "$size" -gt 30000 ]
+then echo "over the limit, starting empty"
+rm -rf "$dir"
+fi
+git ls-files -z | xargs -0 touch -c
+echo "CARGO_TARGET_DIR=$dir" >>"$GITHUB_ENV"
+df -h "$dir" | tail -n 1
+echo "${{ matrix.set }} passed in run ${{ github.run_id }}" >passed.txt
+cargo build -p karb-server --locked
+if [ -n "${CARGO_TARGET_DIR:-}" ]
+then
+mkdir -p target/debug
+cp "$CARGO_TARGET_DIR/debug/karb" target/debug/karb
+echo "dashboard-e2e passed in run ${{ github.run_id }}" >passed.txt
+echo "site-e2e passed in run ${{ github.run_id }}" >passed.txt'''.split('\n'))
+browser = re.compile(r'docker run [^|&;`]* mcr\.microsoft\.com/playwright:v[\d.]+-noble node_modules/\.bin/playwright test((?: -c playwright\.site\.config\.ts)?)')
 for job, command in commands(named=True):
     command = ' '.join(command.split())
-    if job == 'web' and command and not command.startswith('echo '):
-        step = re.fullmatch(r'pnpm -C web/dashboard (.+)', command)
-        # One command tests nothing: it removes what a cancelled job left on our
-        # own runner. Named whole; scripts/ci* is a check file to the judge.
-        if command != 'bash scripts/ci-leftovers' and (not step or step[1] not in scripts):
-            missing.append(f'{command} (job web)')
-    if job in ('dashboard-e2e', 'site-e2e') and (test := re.search(r'playwright test(.*)', command)):
-        if suites.get(test[1].strip()) not in parts:
-            missing.append(f'playwright test{test[1]} (job {job})')
+    if job not in ('web', 'rust', 'dashboard-e2e', 'site-e2e') or not command or command in harmless or key(command):
+        continue
+    step = re.fullmatch(r'pnpm -C web/dashboard (.+)', command)
+    if job == 'web' and (command.startswith('echo ') or step and step[1] in scripts):
+        continue
+    if job in ('dashboard-e2e', 'site-e2e') and (test := browser.fullmatch(command)) and suites[test[1]] in parts:
+        continue
+    missing.append(f'{command} (job {job})')
 for c in missing:
     print('not run by mac-check: ' + c)
 if len(wanted) < 8:

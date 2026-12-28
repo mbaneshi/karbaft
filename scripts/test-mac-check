@@ -157,6 +157,9 @@ planted "a test file only ci.yml has" .github/workflows/ci.yml '--test app_mount
 planted "a feature only ci.yml has" .github/workflows/ci.yml '--features cad -- -D' '--features cad,more -- -D' "cad,more"
 planted "a new script in the web job" .github/workflows/ci.yml 'tokens:check$' 'tokens:verify' "tokens:verify (job web)"
 planted "a job nobody has a part for" .github/workflows/ci.yml '^  site-e2e:$' '  another-e2e:' "the job another-e2e"
+planted "a new command in the rust job" .github/workflows/ci.yml 'run: mkdir -p \.cargo \&\& cp' 'run: bash scripts\/ci-more \&\& mkdir -p .cargo \&\& cp' "bash scripts/ci-more (job rust)"
+planted "a new test step in a browser job" .github/workflows/ci.yml '^      - name: dashboard install$' '      - run: node more.test.mjs\n&' "node more.test.mjs (job dashboard-e2e)"
+planted "something else run in the browser image" .github/workflows/ci.yml 'node_modules\/\.bin\/playwright test$' 'sh -c "x; node_modules\/.bin\/playwright test"' "(job dashboard-e2e)"
 planted "another browser suite" .github/workflows/ci.yml 'playwright.site.config.ts$' 'playwright.other.config.ts' "playwright.other.config.ts (job site-e2e)"
 # The one command of the web job that tests nothing, and only as it stands.
 planted "a second unknown command beside the cleaning one" .github/workflows/ci.yml 'tokens:check$' 'tokens:check\n      - run: bash scripts\/ci-leftovers\n      - run: bash scripts\/ci-other' "not run by mac-check: bash scripts/ci-other (job web)"

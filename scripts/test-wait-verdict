@@ -26,7 +26,7 @@ cd "$t/work"
 git remote add origin "$t/origin.git"
 echo one >a && git add a && git commit -qm base
 git push -q origin HEAD:refs/heads/dev
-git checkout -q -b b && echo two >a && mkdir -p .github/workflows && printf 'jobs:\n  boundary:\n' >.github/workflows/ci.yml && git add -A && git commit -qm change
+git checkout -q -b b && echo two >a && mkdir -p .github/workflows && printf 'jobs:\n  boundary:\n  tools-tests-docker-hub-npm:\n' >.github/workflows/ci.yml && git add -A && git commit -qm change
 head=$(git rev-parse HEAD)
 tree=$(git rev-parse 'HEAD^{tree}')
 commit=$(git commit-tree "$tree" -p HEAD~1 -p HEAD -m merge)
@@ -52,20 +52,21 @@ want() {
 fresh() {
 	rm -f "${JOBS:?}"/*
 	echo "$tree" >"$JUDGED"
-	jobs "$commit" push "success deploy" "success boundary" "pending rust (test)"
+	jobs "$commit" push "success deploy" "success boundary" "success tools-tests-docker-hub-npm" "pending rust (test)"
 }
 
 fresh; want success "" "a verdict and green deploy and boundary jobs"
 fresh; : >"$JUDGED"; want failure "no complete verdict" "no verdict, or a red one"
 fresh; git rev-parse 'HEAD~1^{tree}' >"$JUDGED"; want failure "no complete verdict" "a verdict for another tree"
 fresh; jobs "$commit" push "success changes"; want failure "deploy: there is none" "deploy missing"
-fresh; rm "${JOBS:?}"/*; want failure "deploy: there is none boundary: there is none" "no run at all"
+fresh; rm "${JOBS:?}"/*; want failure "deploy: there is none boundary: there is none tools-tests-docker-hub-npm: there is none" "no run at all"
 fresh; jobs "$commit" push "failure deploy"; want failure "GitHub is red" "deploy red"
 fresh; jobs "$commit" push "cancelled deploy"; want failure "is cancelled" "deploy cancelled"
 fresh; jobs "$commit" push "pending deploy"; want failure "deploy: pending" "deploy not ended in time"
 fresh; jobs "$commit" push "skipped deploy"; want failure "is skipped" "deploy skipped and never run for the tree"
-fresh; jobs "$commit" push "skipped deploy" "success boundary"; jobs "$head" pull_request "success deploy"; want success "" "deploy passed in the pull request's run"
+fresh; jobs "$commit" push "skipped deploy" "success boundary" "skipped tools-tests-docker-hub-npm"; jobs "$head" pull_request "success deploy" "success tools-tests-docker-hub-npm"; want success "" "deploy passed in the pull request's run"
 fresh; jobs "$commit" push "success deploy"; want failure "boundary: there is none" "boundary missing"
+fresh; jobs "$commit" push "success deploy" "success boundary"; want failure "tools-tests-docker-hub-npm: there is none" "tools job missing"
 fresh; jobs "$commit" push "success deploy" "failure boundary"; want failure "GitHub is red" "boundary red"
 fresh; jobs "$head" pull_request "failure rust (test)"; want failure "GitHub is red" "the second look is red"
 fresh; want failure "is not the tip of dev" "another commit" "$head"

@@ -85,6 +85,7 @@ gate=true)
 	jobs=$(bash "$tmp/scripts/ci-jobs" "$sha" pull_request) || stop "cannot read the runs of this commit"
 	need=deploy
 	! grep -q '^  boundary:$' "$tmp/tree/.github/workflows/ci.yml" 2>/dev/null || need='deploy boundary'
+	! grep -q '^  tools-tests-docker-hub-npm:$' "$tmp/tree/.github/workflows/ci.yml" 2>/dev/null || need+=' tools-tests-docker-hub-npm'
 	for job in $need; do
 		state=$(sed -n "s/ $job\$//p" <<<"$jobs")
 		[ "$state" = success ] || stop "the $job job of exactly this commit is not green: ${state:-none}"

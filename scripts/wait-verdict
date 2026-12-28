@@ -33,6 +33,7 @@ accept=$(tr ' ' '\n' <<<"${WAIT_ACCEPT:-}")
 
 need=deploy
 ! grep -q '^  boundary:$' "$tmp/tree/.github/workflows/ci.yml" 2>/dev/null || need='deploy boundary'
+! grep -q '^  tools-tests-docker-hub-npm:$' "$tmp/tree/.github/workflows/ci.yml" 2>/dev/null || need+=' tools-tests-docker-hub-npm'
 for try in $(seq "${WAIT_TRIES:-60}"); do
 	push=$(bash "$here/ci-jobs" "$commit" push) || no "cannot read the runs of $commit"
 	pr=
