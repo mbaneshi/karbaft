@@ -1,7 +1,5 @@
-//! Mounts the modules' addresses ([`karb_core::address`]). Generic: this file
-//! names no module. Before a handler runs, in this order: signed in (a
-//! person's address), module on, right. A refusal is drawn here, never by the
-//! module.
+//! Mounts the modules' addresses; names no module. Before a handler runs, in
+//! this order: signed in (a person's address), module on, right.
 
 use crate::api::auth::CurrentUser;
 use crate::app::AppState;
@@ -15,29 +13,37 @@ use axum::{
     response::{Html, IntoResponse, Response},
     routing::get,
 };
-use karb_core::address::{Answer, Declared, Refuse, Request, Who};
+use karb_core::address::{Address, Answer, Refuse, Who};
 use karb_core::{auth::Actor, command::CommandError, ctx::Ctx, policy::Decision};
 use minijinja::{Value, context};
+use std::panic::{AssertUnwindSafe, catch_unwind};
 
-/// One route per declared address, whatever the module's state.
-pub fn routes(state: &AppState) -> Router<AppState> {
-    let mut router = Router::new();
+/// Adds one route per declared address, whatever the module's state. One
+/// that takes a route already there is refused.
+pub fn mount(state: &AppState, mut app: Router<AppState>) -> anyhow::Result<Router<AppState>> {
     for (module, address) in state.modules.addresses() {
-        let (route, private) = (address.path, address.private);
+        let (route, private) = (address.path(), address.private());
+        let taken = format!("module {module}: the address {route} is taken by another route");
         let handler = move |State(state): State<AppState>, mut parts: Parts| {
             let (module, address) = (module.clone(), address.clone());
-            async move { serve(state, &module, address, &mut parts).await }
+            async move { serve(state, &module, &*address, &mut parts).await }
         };
         let mut one = Router::new().route(route, get(handler));
-        if route.starts_with("/v1/") {
+        if is_api(route) {
             one = one.layer(from_fn(crate::origin::same_origin));
         }
         if private {
             one = one.layer(map_response(private_headers));
         }
-        router = router.merge(one);
+        let merged = catch_unwind(AssertUnwindSafe(move || app.merge(one)));
+        app = merged.map_err(|_| anyhow::anyhow!(taken))?;
     }
-    router
+    Ok(app)
+}
+
+/// The dashboard's API: same origin asked, refusals as JSON.
+fn is_api(path: &str) -> bool {
+    path.starts_with("/v1/")
 }
 
 async fn private_headers(mut res: Response) -> Response {
@@ -85,8 +91,8 @@ async fn caller(
     }
 }
 
-async fn serve(state: AppState, module: &str, address: Declared, parts: &mut Parts) -> Response {
-    let actor = match caller(&state, module, address.who, parts).await {
+async fn serve(state: AppState, module: &str, at: &dyn Address, parts: &mut Parts) -> Response {
+    let actor = match caller(&state, module, at.who(), parts).await {
         Ok(actor) => actor,
         Err(res) => return res,
     };
@@ -97,24 +103,21 @@ async fn serve(state: AppState, module: &str, address: Declared, parts: &mut Par
             .collect(),
         Err(_) => return not_found(&state).await,
     };
-    let agent = parts.headers.get(header::USER_AGENT);
-    let request = Request {
-        params,
-        head: parts.method == Method::HEAD,
-        user_agent: agent.and_then(|v| v.to_str().ok()).unwrap_or("").to_owned(),
-        ctx: Ctx {
-            lang: None,
-            actor,
-            clock: state.clock.clone(),
-            ids: state.ids.clone(),
-            cause: None,
-        },
-        commands: state.commands.clone(),
-        writes: address.writes_on_get,
-        forms_closed: crate::sample_site::forms_closed(&state).await,
+    let ctx = Ctx {
+        lang: None,
+        actor,
+        clock: state.clock.clone(),
+        ids: state.ids.clone(),
+        cause: None,
     };
-    let what = address.path;
-    match address.handler.handle(request).await {
+    let mut request = at.request(ctx, state.commands.clone());
+    let agent = parts.headers.get(header::USER_AGENT);
+    request.user_agent = agent.and_then(|v| v.to_str().ok()).unwrap_or("").to_owned();
+    request.params = params;
+    request.head = parts.method == Method::HEAD;
+    request.forms_closed = crate::sample_site::forms_closed(&state).await;
+    let what = at.path();
+    match at.answer(request).await {
         Ok(Answer::Page {
             template,
             data,
@@ -130,13 +133,13 @@ async fn serve(state: AppState, module: &str, address: Declared, parts: &mut Par
             }
         }
         Ok(Answer::Leave(url)) => match HeaderValue::from_str(&url) {
-            Ok(url) if address.leaves_site => {
+            Ok(url) if at.leaves_site() => {
                 (StatusCode::FOUND, [(header::LOCATION, url)]).into_response()
             }
             _ => server_error(&state, what, &"may not redirect there"),
         },
         Err(Refuse::NotFound) => not_found(&state).await,
-        Err(Refuse::Command(e)) if what.starts_with("/v1/") => Problem::from(e).into_response(),
+        Err(Refuse::Command(e)) if is_api(what) => Problem::from(e).into_response(),
         Err(Refuse::Command(e)) => server_error(&state, what, &format!("{e:?}")),
         Err(Refuse::Failed(e)) => server_error(&state, what, &e),
     }

@@ -13,9 +13,17 @@ pub(crate) struct OfferPreview;
 
 #[async_trait]
 impl Address for OfferPreview {
-    const PATH: &'static str = "/v1/offers/{id}/preview";
-    const WHO: Who = Who::Person(&["crm_opportunity:read"]);
-    const PRIVATE: bool = true;
+    fn path(&self) -> &'static str {
+        "/v1/offers/{id}/preview"
+    }
+
+    fn who(&self) -> Who {
+        Who::Person(&["crm_opportunity:read"])
+    }
+
+    fn private(&self) -> bool {
+        true
+    }
 
     async fn answer(&self, req: Request) -> Result<Answer, Refuse> {
         let id: i64 = req.param("id").parse().map_err(|_| Refuse::NotFound)?;
@@ -43,11 +51,25 @@ fn tag_shape_ok(tag: &str) -> bool {
 
 #[async_trait]
 impl Address for DemoOpen {
-    const PATH: &'static str = "/d/{tag}";
-    const WHO: Who = Who::Visitor("crm:demo_open");
-    const PRIVATE: bool = true;
-    const WRITES_ON_GET: &'static [&'static str] = &["crm.demo_link.open"];
-    const LEAVES_SITE: bool = true;
+    fn path(&self) -> &'static str {
+        "/d/{tag}"
+    }
+
+    fn who(&self) -> Who {
+        Who::Visitor("crm:demo_open")
+    }
+
+    fn private(&self) -> bool {
+        true
+    }
+
+    fn writes_on_get(&self) -> &'static [&'static str] {
+        &["crm.demo_link.open"]
+    }
+
+    fn leaves_site(&self) -> bool {
+        true
+    }
 
     async fn answer(&self, req: Request) -> Result<Answer, Refuse> {
         let tag = req.param("tag");

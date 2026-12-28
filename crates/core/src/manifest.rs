@@ -1,4 +1,4 @@
-//! What a module says of itself before any code of its own runs.
+//! What a module declares as plain data: its manifest and its app mounts.
 
 use serde::Deserialize;
 

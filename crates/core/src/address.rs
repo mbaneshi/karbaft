@@ -1,11 +1,10 @@
-//! Addresses a module answers. The server has checked who calls, and may
-//! call, before the handler runs. GET only so far.
+//! Addresses a module answers, each after the server checked the caller.
 
 use crate::command::{CommandError, Commands};
 use crate::ctx::Ctx;
 use async_trait::async_trait;
 use serde_json::Value;
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 use std::sync::Arc;
 
 /// Who may call.
@@ -17,76 +16,56 @@ pub enum Who {
     Visitor(&'static str),
 }
 
+/// An address a module answers: where, who may call and what comes back.
 #[async_trait]
 pub trait Address: Send + Sync + 'static {
     /// As the router takes it; under `/v1/` a refusal is JSON.
-    const PATH: &'static str;
-    const WHO: Who;
+    fn path(&self) -> &'static str;
+    fn who(&self) -> Who;
     /// Never stored, indexed or named to another site, refusals too.
-    const PRIVATE: bool = false;
+    fn private(&self) -> bool {
+        false
+    }
     /// The commands that may write although this is a GET.
-    const WRITES_ON_GET: &'static [&'static str] = &[];
+    fn writes_on_get(&self) -> &'static [&'static str] {
+        &[]
+    }
     /// May send the caller to another site.
-    const LEAVES_SITE: bool = false;
+    fn leaves_site(&self) -> bool {
+        false
+    }
     async fn answer(&self, req: Request) -> Result<Answer, Refuse>;
 }
 
-#[async_trait]
-pub trait Handle: Send + Sync {
-    async fn handle(&self, req: Request) -> Result<Answer, Refuse>;
-}
-
-#[async_trait]
-impl<A: Address> Handle for A {
-    async fn handle(&self, req: Request) -> Result<Answer, Refuse> {
-        self.answer(req).await
-    }
-}
-
-/// An [`Address`] as the server mounts it.
-#[derive(Clone)]
-pub struct Declared {
-    pub path: &'static str,
-    pub who: Who,
-    pub private: bool,
-    pub writes_on_get: &'static [&'static str],
-    pub leaves_site: bool,
-    pub handler: Arc<dyn Handle>,
-}
-
-impl Declared {
-    pub fn of<A: Address>(address: A) -> Declared {
-        Declared {
-            path: A::PATH,
-            who: A::WHO,
-            private: A::PRIVATE,
-            writes_on_get: A::WRITES_ON_GET,
-            leaves_site: A::LEAVES_SITE,
-            handler: Arc::new(address),
+impl dyn Address {
+    /// The request for one call; what it may write is this address's own.
+    pub fn request(&self, ctx: Ctx, commands: Arc<Commands>) -> Request {
+        Request {
+            params: HashMap::new(),
+            head: false,
+            user_agent: String::new(),
+            forms_closed: false,
+            ctx,
+            commands,
+            writes: self.writes_on_get(),
         }
     }
 }
 
-/// One address has one owner, a module page included.
-pub(crate) fn one_owner(
-    taken: &mut HashSet<&'static str>,
-    pages: impl Iterator<Item = &'static str>,
-    addresses: &[Declared],
-) -> anyhow::Result<()> {
-    for path in pages.chain(addresses.iter().map(|a| a.path)) {
-        anyhow::ensure!(taken.insert(path), "{path} is declared twice");
-    }
-    Ok(())
-}
-
+/// One call. A handler reaches a command only through [`Request::run`]:
+/// ```compile_fail
+/// fn around(req: karb_core::address::Request) {
+///     let _ = (&req.commands, &req.ctx);
+/// }
+/// ```
 pub struct Request {
     pub params: HashMap<String, String>,
     /// A HEAD: answered like a GET, noted like nothing.
     pub head: bool,
     pub user_agent: String,
-    pub ctx: Ctx,
-    pub commands: Arc<Commands>,
-    pub writes: &'static [&'static str],
+    ctx: Ctx,
+    commands: Arc<Commands>,
+    writes: &'static [&'static str],
     /// This site's forms note nothing (a public sample).
     pub forms_closed: bool,
 }
@@ -108,6 +87,7 @@ impl Request {
     }
 }
 
+/// What the server sends back.
 #[derive(Debug)]
 pub enum Answer {
     /// A template of the module in the site's frame; `path` is what the
@@ -142,6 +122,7 @@ impl From<CommandError> for Refuse {
 const PREVIEW_AGENTS: &str =
     "bot whatsapp facebookexternalhit telegrambot bale preview crawler spider slack";
 
+/// Whether the agent only fetches the link to show a preview.
 pub fn link_preview(user_agent: &str) -> bool {
     let ua = user_agent.to_ascii_lowercase();
     PREVIEW_AGENTS.split(' ').any(|p| ua.contains(p))

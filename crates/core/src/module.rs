@@ -2,7 +2,7 @@
 //! commands); the registry turns that into tables, guarded commands and
 //! settings groups, and tracks per-site enablement.
 
-use crate::address::{Address, Declared};
+use crate::address::Address;
 use crate::auth::{Actor, ActorKind};
 use crate::clock::Clock;
 use crate::command::{Autonomy, Caller, Command, CommandError, Commands, ErasedCommand};
@@ -103,7 +103,7 @@ type DbReadiness = Box<dyn FnOnce(Db) -> Arc<dyn crate::owner_work::Readiness> +
 
 pub struct ModuleBuilder {
     module: String,
-    addresses: Vec<Declared>,
+    addresses: Vec<Arc<dyn Address>>,
     entities: Vec<EntityDef>,
     settings: Vec<SettingsDecl>,
     commands: Vec<Box<dyn ErasedCommand>>,
@@ -201,7 +201,7 @@ impl ModuleBuilder {
 
     /// An address the module answers ([`crate::address`]).
     pub fn address<A: Address>(&mut self, address: A) {
-        self.addresses.push(Declared::of(address));
+        self.addresses.push(Arc::new(address));
     }
 
     /// A place for a built browser app (ADR 0027); checked at boot.
@@ -482,7 +482,7 @@ struct ModuleInfo {
     manifest: Manifest,
     entities: Vec<Arc<EntityDef>>,
     settings: Vec<Value>,
-    addresses: Vec<Declared>,
+    addresses: Vec<Arc<dyn Address>>,
     pages: Vec<PublicPage>,
     templates: Vec<(&'static str, &'static str)>,
     sitemaps: Vec<Sitemap>,
@@ -852,7 +852,9 @@ impl ModuleRegistry {
             module.register(&mut builder);
             check_pages(&builder, &mut claimed)?;
             let pages = builder.pages.iter().map(|p| p.path);
-            crate::address::one_owner(&mut routes, pages, &builder.addresses)?;
+            for path in pages.chain(builder.addresses.iter().map(|a| a.path())) {
+                ensure!(routes.insert(path), "{path} is declared twice");
+            }
             for b in &builder.blocks {
                 let (templates, sources) = (&builder.templates, &builder.sources);
                 crate::site::blocks::check_module_block(&manifest.id, b, templates, sources)?;
@@ -1232,7 +1234,7 @@ impl ModuleRegistry {
     }
 
     /// Every module's addresses as `(module, address)`, enabled or not.
-    pub fn addresses(&self) -> Vec<(String, Declared)> {
+    pub fn addresses(&self) -> Vec<(String, Arc<dyn Address>)> {
         let m = self.inner.modules.iter();
         m.flat_map(|m| {
             m.addresses

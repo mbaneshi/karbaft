@@ -37,7 +37,7 @@ const ACTOR_LINES_IN_MODULES: usize = 0;
 /// Names `core::sdk` exports (every name in a `pub use`, and each `pub mod`).
 /// Each is a promise to every module.
 /// By this definition: v0.18.35 / dev b812767b8 / bundle 08924f46 = 85 / 93 / 93.
-const SDK_NAMES: usize = 109;
+const SDK_NAMES: usize = 107;
 /// Module crates that depend on another module's crate for `karb-module-crm`.
 /// By this definition: v0.18.35 / dev b812767b8 / bundle 08924f46 = 2 / 3 / 3.
 const MODULES_USING_CRM: usize = 3;
@@ -634,6 +634,25 @@ fn languages_named_outside_the_kernel_may_only_fall() {
         LANGUAGE_LINES_OUTSIDE_THE_KERNEL,
         "ask the kernel for the site's language or the words for it; do not match on Lang here",
     );
+}
+
+/// The address form was lent one way to register, to be paid back by the merge
+/// in which the public pages take the form. Until then no other module takes it.
+#[test]
+fn only_offers_uses_addresses_until_the_loan_is_paid() {
+    if ways_to_register() <= 17 {
+        return;
+    }
+    let users: Vec<String> = module_dirs()
+        .iter()
+        .filter(|dir| {
+            src_files(dir)
+                .iter()
+                .any(|f| lex(&read(f), false).contains(".address("))
+        })
+        .map(|dir| dir.file_name().unwrap().to_string_lossy().into_owned())
+        .collect();
+    assert_eq!(users, ["crm"], "addresses before the loan is paid");
 }
 
 #[test]

@@ -19,8 +19,12 @@ struct Here;
 
 #[async_trait]
 impl Address for Here {
-    const PATH: &'static str = "/here/{id}";
-    const WHO: Who = Who::Visitor("aa:see");
+    fn path(&self) -> &'static str {
+        "/here/{id}"
+    }
+    fn who(&self) -> Who {
+        Who::Visitor("aa:see")
+    }
     async fn answer(&self, _: Request) -> Result<Answer, Refuse> {
         Err(Refuse::NotFound)
     }
@@ -89,31 +93,46 @@ impl Command for Write {
     }
 }
 
+/// [`Here`], but its GET may run [`Write`].
+struct HereWrites;
+
+#[async_trait]
+impl Address for HereWrites {
+    fn path(&self) -> &'static str {
+        "/here/{id}"
+    }
+    fn who(&self) -> Who {
+        Who::Visitor("aa:see")
+    }
+    fn writes_on_get(&self) -> &'static [&'static str] {
+        &["aa.write"]
+    }
+    async fn answer(&self, _: Request) -> Result<Answer, Refuse> {
+        Err(Refuse::NotFound)
+    }
+}
+
 #[tokio::test]
 async fn a_get_writes_only_what_its_address_names() {
     let mut commands = Commands::new(Arc::new(RolePolicy));
     commands.register(Write);
     let commands = Arc::new(commands);
-    let request = |writes: &'static [&'static str]| Request {
-        params: Default::default(),
-        head: false,
-        user_agent: String::new(),
-        ctx: Ctx {
+    let request = |address: &dyn Address| {
+        let ctx = Ctx {
             lang: None,
             actor: Actor::visitor(vec!["aa:see".to_owned()]),
             clock: Arc::new(karb_core::clock::SystemClock),
             ids: Arc::new(karb_core::ids::UuidV7),
             cause: None,
-        },
-        commands: commands.clone(),
-        writes,
-        forms_closed: false,
+        };
+        address.request(ctx, commands.clone())
     };
-    let refused = request(&[]).run("aa.write", json!({})).await.unwrap_err();
+    let plain = request(&Here);
+    let refused = plain.run("aa.write", json!({})).await.unwrap_err();
     assert!(
         refused.to_string().contains("this address is a GET"),
         "{refused}"
     );
-    let done = request(&["aa.write"]).run("aa.write", json!({})).await;
+    let done = request(&HereWrites).run("aa.write", json!({})).await;
     assert_eq!(done.unwrap()["written"], true);
 }
