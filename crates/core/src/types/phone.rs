@@ -63,7 +63,7 @@ pub fn normalize_phone(s: &str, allow_foreign: bool) -> Option<String> {
 }
 
 /// The country a site's bare numbers are read as: the config key `country`.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, serde::Deserialize)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, serde::Deserialize, serde::Serialize)]
 pub enum Country {
     #[default]
     #[serde(rename = "IR")]
