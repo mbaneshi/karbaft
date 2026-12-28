@@ -4,17 +4,22 @@
 //! none of it.
 
 use crate::analytics::{self, Visit};
+use crate::api::auth::Statistics;
+use crate::api::bazdid::{self, Numbers};
 use crate::app::AppState;
 use crate::bazdid::beacon;
 use crate::forms::ClientKey;
+use crate::problem::Problem;
 use axum::{
-    Router,
+    Json, Router,
     body::Bytes,
-    extract::{DefaultBodyLimit, FromRequestParts, State},
+    extract::{DefaultBodyLimit, FromRequestParts, Query, State},
     http::{HeaderMap, StatusCode, request::Parts},
-    routing::post,
+    routing::{get, post},
 };
+use karb_core::command::CommandError;
 use std::convert::Infallible;
+use std::pin::Pin;
 
 impl FromRequestParts<AppState> for Visit {
     type Rejection = Infallible;
@@ -29,6 +34,50 @@ impl FromRequestParts<AppState> for Visit {
 pub fn count(state: &AppState, visit: &Visit, status: StatusCode) {
     if status == StatusCode::OK {
         analytics::count(&state.analytics, &state.bazdid, visit, state.clock.now());
+    }
+}
+
+impl FromRequestParts<AppState> for Numbers {
+    type Rejection = Problem;
+
+    async fn from_request_parts(parts: &mut Parts, state: &AppState) -> Result<Self, Problem> {
+        Statistics::from_request_parts(parts, state).await?;
+        Ok(Numbers {
+            pool: state.pool.clone(),
+            analytics: state.analytics.clone(),
+            bazdid: state.bazdid.clone(),
+            now: state.clock.now(),
+        })
+    }
+}
+
+/// The reports, relative to `/v1`. The list stands here in plain words: the
+/// sweeps in `tests/bot_api.rs`, `roles.rs` and `role_reads.rs` read it.
+pub fn routes() -> Router<AppState> {
+    Router::new()
+        .route("/analytics", get(report(crate::api::analytics::report)))
+        .route("/bazdid/overview", get(report(bazdid::overview)))
+        .route("/bazdid/pages", get(report(bazdid::pages)))
+        .route("/bazdid/sources", get(report(bazdid::sources)))
+        .route("/bazdid/devices", get(report(bazdid::devices)))
+        .route("/bazdid/places", get(report(bazdid::places)))
+        .route("/bazdid/clicks", get(report(bazdid::clicks)))
+        .route("/bazdid/paths", get(report(bazdid::paths)))
+        .route("/bazdid/live", get(async |n| Json(bazdid::live(n).await)))
+}
+
+type Sent<T> = Pin<Box<dyn Future<Output = Result<Json<T>, Problem>> + Send>>;
+
+/// The handler of one report.
+fn report<Q, T, Fut>(ask: fn(Numbers, Q) -> Fut) -> impl Fn(Numbers, Query<Q>) -> Sent<T> + Clone
+where
+    Q: 'static,
+    T: 'static,
+    Fut: Future<Output = Result<T, CommandError>> + Send + 'static,
+{
+    move |n, Query(q)| {
+        let answer = ask(n, q);
+        Box::pin(async move { Ok(Json(answer.await?)) })
     }
 }
 

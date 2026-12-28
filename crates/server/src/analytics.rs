@@ -12,7 +12,7 @@
 use crate::bazdid::Bazdid;
 use axum::http::{Method, header, request::Parts};
 use chrono::{DateTime, Utc};
-use karb_core::sdk::Lang;
+use karb_core::text::Lang;
 use serde::Deserialize;
 use serde::de::{IntoDeserializer, value::StrDeserializer};
 use sqlx::SqlitePool;

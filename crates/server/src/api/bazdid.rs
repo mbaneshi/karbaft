@@ -25,26 +25,30 @@
 //! agent string, a visitor key or a form value; sessions appear only as
 //! aggregates (paths are counted flows, never one visitor's trail).
 
-use crate::{api::auth::Statistics, app::AppState, problem::Problem};
-use axum::{
-    Json, Router,
-    extract::{Query, State},
-    routing::get,
-};
+use crate::{analytics::Analytics, bazdid::Bazdid};
 use chrono::{DateTime, NaiveDate, Timelike, Utc};
+use karb_core::command::{CommandError, FieldErrors};
 use serde::{Deserialize, Serialize};
 use sqlx::SqlitePool;
+use std::sync::Arc;
 
-pub fn routes() -> Router<AppState> {
-    Router::new()
-        .route("/bazdid/overview", get(overview))
-        .route("/bazdid/pages", get(pages))
-        .route("/bazdid/sources", get(sources))
-        .route("/bazdid/devices", get(devices))
-        .route("/bazdid/places", get(places))
-        .route("/bazdid/clicks", get(clicks))
-        .route("/bazdid/paths", get(paths))
-        .route("/bazdid/live", get(live))
+/// What a report reads from: the stored counts, the two buffers in memory
+/// and the time of the request. The server hands it to a request that may
+/// read the site's statistics, and refuses the others.
+pub struct Numbers {
+    pub pool: SqlitePool,
+    pub analytics: Arc<Analytics>,
+    pub bazdid: Arc<Bazdid>,
+    pub now: DateTime<Utc>,
+}
+
+pub(crate) type Answer<T> = Result<T, CommandError>;
+
+/// The refusal of one parameter.
+pub(crate) fn refused(pointer: &str, code: &str, message: &str) -> CommandError {
+    let mut errors = FieldErrors::default();
+    errors.insert(pointer.to_owned(), code.to_owned(), message.to_owned());
+    CommandError::Invalid(errors)
 }
 
 /// Days are local calendar days in the site's time zone, `YYYY-MM-DD`
@@ -307,31 +311,22 @@ fn day_str(d: NaiveDate) -> Day {
     d.format("%Y-%m-%d").to_string()
 }
 
-fn span(q: &RangeQuery) -> Result<Span, Problem> {
+fn span(q: &RangeQuery) -> Answer<Span> {
     let parse = |v: &str, field: &str| {
-        NaiveDate::parse_from_str(v, "%Y-%m-%d").map_err(|_| {
-            Problem::invalid_field(&format!("/{field}"), "date", "expected YYYY-MM-DD")
-        })
+        NaiveDate::parse_from_str(v, "%Y-%m-%d")
+            .map_err(|_| refused(&format!("/{field}"), "date", "expected YYYY-MM-DD"))
     };
     let from = parse(&q.from, "from")?;
     let to = parse(&q.to, "to")?;
     if to < from {
-        return Err(Problem::invalid_field("/to", "range", "to is before from"));
+        return Err(refused("/to", "range", "to is before from"));
     }
     if (to - from).num_days() >= i64::from(MAX_RANGE_DAYS) {
-        return Err(Problem::invalid_field(
-            "/to",
-            "range",
-            "the range is longer than 366 days",
-        ));
+        return Err(refused("/to", "range", "the range is longer than 366 days"));
     }
     let limit = q.limit.unwrap_or(DEFAULT_LIMIT);
     if !(1..=MAX_LIMIT).contains(&limit) {
-        return Err(Problem::invalid_field(
-            "/limit",
-            "range",
-            "limit must be 1..=200",
-        ));
+        return Err(refused("/limit", "range", "limit must be 1..=200"));
     }
     Ok(Span {
         from,
@@ -340,14 +335,14 @@ fn span(q: &RangeQuery) -> Result<Span, Problem> {
     })
 }
 
-fn db(e: sqlx::Error) -> Problem {
-    Problem::internal(&e.into())
+pub(crate) fn db(e: sqlx::Error) -> CommandError {
+    CommandError::Other(e.into())
 }
 
 /// Makes the last minute's counts visible before reading.
-async fn fresh(state: &AppState) {
-    let _ = state.analytics.flush(&state.pool).await;
-    if let Err(e) = state.bazdid.flush(&state.pool, state.clock.now()).await {
+async fn fresh(n: &Numbers) {
+    let _ = n.analytics.flush(&n.pool).await;
+    if let Err(e) = n.bazdid.flush(&n.pool, n.now).await {
         tracing::warn!(error = %e, "bazdid flush before a report failed");
     }
 }
@@ -356,7 +351,7 @@ fn ratio(n: i64, d: i64) -> f64 {
     if d > 0 { n as f64 / d as f64 } else { 0.0 }
 }
 
-async fn totals(pool: &SqlitePool, s: &Span) -> Result<Totals, Problem> {
+async fn totals(pool: &SqlitePool, s: &Span) -> Answer<Totals> {
     let (from, to) = s.bounds();
     let views: i64 = sqlx::query_scalar(
         "SELECT COALESCE(SUM(views), 0) FROM pageview_daily WHERE day BETWEEN ? AND ?",
@@ -392,27 +387,23 @@ async fn totals(pool: &SqlitePool, s: &Span) -> Result<Totals, Problem> {
     })
 }
 
-async fn overview(
-    State(state): State<AppState>,
-    _: Statistics,
-    Query(q): Query<RangeQuery>,
-) -> Result<Json<Overview>, Problem> {
+pub async fn overview(n: Numbers, q: RangeQuery) -> Answer<Overview> {
     let s = span(&q)?;
-    fresh(&state).await;
+    fresh(&n).await;
     let (from, to) = s.bounds();
     let views: Vec<(String, i64)> = sqlx::query_as(
         "SELECT day, SUM(views) FROM pageview_daily WHERE day BETWEEN ? AND ? GROUP BY day",
     )
     .bind(&from)
     .bind(&to)
-    .fetch_all(&state.pool)
+    .fetch_all(&n.pool)
     .await
     .map_err(db)?;
     let visitors: Vec<(String, i64)> =
         sqlx::query_as("SELECT day, visitors FROM visit_daily WHERE day BETWEEN ? AND ?")
             .bind(&from)
             .bind(&to)
-            .fetch_all(&state.pool)
+            .fetch_all(&n.pool)
             .await
             .map_err(db)?;
     let find = |rows: &[(String, i64)], d: &str| rows.iter().find(|r| r.0 == d).map_or(0, |r| r.1);
@@ -430,20 +421,20 @@ async fn overview(
         })
         .collect();
     let previous = if q.compare {
-        Some(totals(&state.pool, &s.previous()).await?)
+        Some(totals(&n.pool, &s.previous()).await?)
     } else {
         None
     };
-    Ok(Json(Overview {
+    Ok(Overview {
         range: s.range(),
-        totals: totals(&state.pool, &s).await?,
+        totals: totals(&n.pool, &s).await?,
         trend,
         previous,
-    }))
+    })
 }
 
 /// Rows beyond the limit, from a `COUNT(*)` over the grouped query.
-async fn count(pool: &SqlitePool, grouped: &str, s: &Span) -> Result<i64, Problem> {
+async fn count(pool: &SqlitePool, grouped: &str, s: &Span) -> Answer<i64> {
     let (from, to) = s.bounds();
     sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
         "SELECT COUNT(*) FROM ({grouped})"
@@ -461,13 +452,9 @@ const PAGES: &str = "SELECT path, SUM(views) AS v, SUM(visitors), SUM(seconds), 
 
 type PageTuple = (String, i64, i64, i64, i64, i64, i64);
 
-async fn pages(
-    State(state): State<AppState>,
-    _: Statistics,
-    Query(q): Query<RangeQuery>,
-) -> Result<Json<Report<PageRow>>, Problem> {
+pub async fn pages(n: Numbers, q: RangeQuery) -> Answer<Report<PageRow>> {
     let s = span(&q)?;
-    fresh(&state).await;
+    fresh(&n).await;
     let (from, to) = s.bounds();
     let rows: Vec<PageTuple> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "{PAGES} ORDER BY v DESC, path LIMIT ?"
@@ -475,11 +462,11 @@ async fn pages(
     .bind(&from)
     .bind(&to)
     .bind(s.limit)
-    .fetch_all(&state.pool)
+    .fetch_all(&n.pool)
     .await
     .map_err(db)?;
-    let total = count(&state.pool, PAGES, &s).await?;
-    Ok(Json(Report {
+    let total = count(&n.pool, PAGES, &s).await?;
+    Ok(Report {
         range: s.range(),
         more: total - rows.len() as i64,
         rows: rows
@@ -495,7 +482,7 @@ async fn pages(
                 },
             )
             .collect(),
-    }))
+    })
 }
 
 fn parse_kind<T: serde::de::DeserializeOwned>(s: &str) -> Option<T> {
@@ -505,13 +492,9 @@ fn parse_kind<T: serde::de::DeserializeOwned>(s: &str) -> Option<T> {
 const SOURCES: &str = "SELECT host, MAX(kind), SUM(views) AS v, SUM(visitors) \
      FROM visit_daily_source WHERE day BETWEEN ? AND ? GROUP BY host";
 
-async fn sources(
-    State(state): State<AppState>,
-    _: Statistics,
-    Query(q): Query<RangeQuery>,
-) -> Result<Json<Report<SourceRow>>, Problem> {
+pub async fn sources(n: Numbers, q: RangeQuery) -> Answer<Report<SourceRow>> {
     let s = span(&q)?;
-    fresh(&state).await;
+    fresh(&n).await;
     let (from, to) = s.bounds();
     let rows: Vec<(String, String, i64, i64)> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "{SOURCES} ORDER BY v DESC, host LIMIT ?"
@@ -519,11 +502,11 @@ async fn sources(
     .bind(&from)
     .bind(&to)
     .bind(s.limit)
-    .fetch_all(&state.pool)
+    .fetch_all(&n.pool)
     .await
     .map_err(db)?;
-    let total = count(&state.pool, SOURCES, &s).await?;
-    Ok(Json(Report {
+    let total = count(&n.pool, SOURCES, &s).await?;
+    Ok(Report {
         range: s.range(),
         more: total - rows.len() as i64,
         rows: rows
@@ -535,16 +518,12 @@ async fn sources(
                 visitors,
             })
             .collect(),
-    }))
+    })
 }
 
-async fn devices(
-    State(state): State<AppState>,
-    _: Statistics,
-    Query(q): Query<RangeQuery>,
-) -> Result<Json<Devices>, Problem> {
+pub async fn devices(n: Numbers, q: RangeQuery) -> Answer<Devices> {
     let s = span(&q)?;
-    fresh(&state).await;
+    fresh(&n).await;
     let (from, to) = s.bounds();
     let rows: Vec<(String, String, i64, i64)> = sqlx::query_as(
         "SELECT dim, key, SUM(views) AS v, SUM(visitors) FROM visit_daily_dim \
@@ -553,7 +532,7 @@ async fn devices(
     )
     .bind(&from)
     .bind(&to)
-    .fetch_all(&state.pool)
+    .fetch_all(&n.pool)
     .await
     .map_err(db)?;
     let of = |dim: &str| {
@@ -566,22 +545,18 @@ async fn devices(
             })
             .collect()
     };
-    Ok(Json(Devices {
+    Ok(Devices {
         range: s.range(),
         classes: of("device"),
         os: of("os"),
         browsers: of("browser"),
         screens: of("screen"),
-    }))
+    })
 }
 
-async fn places(
-    State(state): State<AppState>,
-    _: Statistics,
-    Query(q): Query<RangeQuery>,
-) -> Result<Json<Report<PlaceRow>>, Problem> {
+pub async fn places(n: Numbers, q: RangeQuery) -> Answer<Report<PlaceRow>> {
     let s = span(&q)?;
-    fresh(&state).await;
+    fresh(&n).await;
     let (from, to) = s.bounds();
     let totals: Vec<(String, String, i64, i64)> = sqlx::query_as(
         "SELECT country, province, SUM(views), SUM(visitors) FROM visit_daily_place \
@@ -589,7 +564,7 @@ async fn places(
     )
     .bind(&from)
     .bind(&to)
-    .fetch_all(&state.pool)
+    .fetch_all(&n.pool)
     .await
     .map_err(db)?;
     let cities: Vec<(String, String, String, i64, i64)> = sqlx::query_as(
@@ -598,7 +573,7 @@ async fn places(
     )
     .bind(&from)
     .bind(&to)
-    .fetch_all(&state.pool)
+    .fetch_all(&n.pool)
     .await
     .map_err(db)?;
     let mut rows: Vec<PlaceRow> = totals
@@ -633,23 +608,19 @@ async fn places(
     });
     let total = rows.len() as i64;
     rows.truncate(s.limit as usize);
-    Ok(Json(Report {
+    Ok(Report {
         range: s.range(),
         more: total - rows.len() as i64,
         rows,
-    }))
+    })
 }
 
 const CLICKS: &str = "SELECT path, kind, target, SUM(clicks) AS c FROM visit_daily_click \
      WHERE day BETWEEN ? AND ? GROUP BY path, kind, target";
 
-async fn clicks(
-    State(state): State<AppState>,
-    _: Statistics,
-    Query(q): Query<RangeQuery>,
-) -> Result<Json<Report<ClickRow>>, Problem> {
+pub async fn clicks(n: Numbers, q: RangeQuery) -> Answer<Report<ClickRow>> {
     let s = span(&q)?;
-    fresh(&state).await;
+    fresh(&n).await;
     let (from, to) = s.bounds();
     let rows: Vec<(String, String, String, i64)> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "{CLICKS} ORDER BY c DESC, path, kind, target LIMIT ?"
@@ -657,11 +628,11 @@ async fn clicks(
     .bind(&from)
     .bind(&to)
     .bind(s.limit)
-    .fetch_all(&state.pool)
+    .fetch_all(&n.pool)
     .await
     .map_err(db)?;
-    let total = count(&state.pool, CLICKS, &s).await?;
-    Ok(Json(Report {
+    let total = count(&n.pool, CLICKS, &s).await?;
+    Ok(Report {
         range: s.range(),
         more: total - rows.len() as i64,
         rows: rows
@@ -675,16 +646,12 @@ async fn clicks(
                 })
             })
             .collect(),
-    }))
+    })
 }
 
-async fn paths(
-    State(state): State<AppState>,
-    _: Statistics,
-    Query(q): Query<RangeQuery>,
-) -> Result<Json<Paths>, Problem> {
+pub async fn paths(n: Numbers, q: RangeQuery) -> Answer<Paths> {
     let s = span(&q)?;
-    fresh(&state).await;
+    fresh(&n).await;
     let (from, to) = s.bounds();
     let (sessions, seconds): (i64, i64) = sqlx::query_as(
         "SELECT COALESCE(SUM(sessions), 0), COALESCE(SUM(session_seconds), 0) \
@@ -692,7 +659,7 @@ async fn paths(
     )
     .bind(&from)
     .bind(&to)
-    .fetch_one(&state.pool)
+    .fetch_one(&n.pool)
     .await
     .map_err(db)?;
     let flows: Vec<(String, i64)> = sqlx::query_as(
@@ -702,10 +669,10 @@ async fn paths(
     .bind(&from)
     .bind(&to)
     .bind(s.limit)
-    .fetch_all(&state.pool)
+    .fetch_all(&n.pool)
     .await
     .map_err(db)?;
-    Ok(Json(Paths {
+    Ok(Paths {
         range: s.range(),
         sessions,
         avg_session_seconds: ratio(seconds, sessions),
@@ -716,25 +683,25 @@ async fn paths(
                 sessions,
             })
             .collect(),
-    }))
+    })
 }
 
-async fn live(State(state): State<AppState>, _: Statistics) -> Json<Live> {
-    let now = state.clock.now();
-    let (visitors, pages) = state.bazdid.live(now);
-    let last_seen = match state.bazdid.last_view() {
+pub async fn live(n: Numbers) -> Live {
+    let now = n.now;
+    let (visitors, pages) = n.bazdid.live(now);
+    let last_seen = match n.bazdid.last_view() {
         Some(t) => Some(t),
         // after a restart: the newest stored session (views of private
         // visitors have none, so this can be a little older than the truth)
         None => sqlx::query_scalar::<_, Option<String>>("SELECT MAX(last_at) FROM visit_session")
-            .fetch_one(&state.pool)
+            .fetch_one(&n.pool)
             .await
             .ok()
             .flatten()
             .and_then(|t| DateTime::parse_from_rfc3339(&t).ok())
             .map(|t| t.with_timezone(&Utc)),
     };
-    Json(Live {
+    Live {
         last_seen: last_seen.map(|t| {
             let t = t - chrono::Duration::seconds(i64::from(t.second()));
             t.to_rfc3339_opts(chrono::SecondsFormat::Secs, true)
@@ -745,7 +712,7 @@ async fn live(State(state): State<AppState>, _: Statistics) -> Json<Live> {
             .into_iter()
             .map(|(path, visitors)| LivePage { path, visitors })
             .collect(),
-    })
+    }
 }
 
 #[cfg(test)]
