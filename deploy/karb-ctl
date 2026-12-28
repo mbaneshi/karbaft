@@ -575,6 +575,34 @@ except Exception as e:
 	say "WARNING: this backup was NOT checked (the check could not run on this host); it is restored as it is"
 }
 
+# The wal that belongs to the database $1, when one with anything in it lies
+# beside it: <file>-wal, or for a database set aside by an earlier karb-ctl,
+# karb.db-wal.before-<time>.
+wal_of() {
+	local file=$1 old
+	if [[ -s $file-wal ]]; then
+		echo "$file-wal"
+	elif [[ ${file##*/} == karb.db.before-* ]]; then
+		old=$(dirname -- "$file")/karb.db-wal.before-${file##*karb.db.before-}
+		[[ ! -s $old ]] || echo "$old"
+	fi
+}
+
+# Brings the writes of the wal $2 into the held database copy $1, on copies of
+# both: nothing beside the chosen files is changed. Fails when any of them
+# could not be brought in.
+take_in_wal() {
+	local held=$1 wal=$2 pair=$RESTORE_HOLD/pair
+	mkdir "$pair" && cp "$held" "$pair/karb.db" && cp "$wal" "$pair/karb.db-wal" || return 1
+	"$KARB_PYTHON" -I -c 'import sqlite3, sys
+db = sqlite3.connect(sys.argv[1])
+busy, frames, done = db.execute("PRAGMA wal_checkpoint(PASSIVE)").fetchone()
+db.close()
+sys.exit(0 if not busy and frames > 0 and done == frames else 3)' "$pair/karb.db" >&2 || return 1
+	[[ ! -s $pair/karb.db-wal ]] || return 1
+	mv -f "$pair/karb.db" "$held" && rm -rf "$pair"
+}
+
 # The checksums written beside a backup set.
 sums_of() { echo "${1%.db}.sha256"; }
 
@@ -1793,7 +1821,7 @@ stop_mid_restore() {
 }
 
 cmd_restore() {
-	local site=$1 file=$2 damaged=${3:-} hp port dir files='' stage='' sums='' stamp rc=0
+	local site=$1 file=$2 damaged=${3:-} hp port dir files='' stage='' sums='' wal='' stamp rc=0
 	hp=$(lookup "$site")
 	no_pending_job "$site"
 	port=${hp#* }
@@ -1808,6 +1836,12 @@ cmd_restore() {
 	trap 'rm -rf "$RESTORE_HOLD"' EXIT
 	hold "$file" "$RESTORE_HOLD/karb.db"
 	[[ -z $sums ]] || check_sum "$sums" "$file" "$RESTORE_HOLD/karb.db"
+	wal=$(wal_of "$file")
+	if [[ -n $wal ]]; then
+		take_in_wal "$RESTORE_HOLD/karb.db" "$wal" ||
+			die "the writes in $wal could not be brought into $file, so nothing was changed: restore a backup instead, or to go on without those writes move $wal elsewhere and run this again"
+		say "with the writes in $wal"
+	fi
 	check_database "$RESTORE_HOLD/karb.db" "$file" "$damaged"
 	if [[ -n $files ]]; then
 		hold "$files" "$RESTORE_HOLD/files.tar"

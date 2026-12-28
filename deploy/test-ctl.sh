@@ -1275,6 +1275,24 @@ aside=$(find "$D" -maxdepth 1 -name 'karb.db.before-*' ! -name '*-wal' ! -name '
 check "pair: the wal is set aside under the database's name" [ -s "$aside-wal" ]
 check "pair: says what belongs together" grep -q "${aside##*/}-wal beside it belongs to it" "$T/out"
 check "pair: the set-aside database holds every row" [ "$(rows "$aside")" = 25 ]
+keep=$(mktemp -d "$T/pair.XXXXXX"); cp "$aside" "$aside-wal" "$keep/"
+check "pair: restoring the set-aside database" run restore phi "$aside" --damaged
+check "pair: every row is there" [ "$(rows "$D/karb.db")" = 25 ]
+check "pair: the chosen files are as they were" cmp -s "$aside-wal" "$keep/${aside##*/}-wal"
+# Set aside by an earlier karb-ctl: karb.db-wal.before-<time>.
+old=$D/karb.db.before-20260101T000000Z oldwal=$D/karb.db-wal.before-20260101T000000Z
+cp "$keep/${aside##*/}" "$old"; cp "$keep/${aside##*/}-wal" "$oldwal"
+check "old names: restoring the set-aside database" run restore phi "$old" --damaged
+check "old names: every row is there" [ "$(rows "$D/karb.db")" = 25 ]
+check "old names: the chosen files are as they were" cmp -s "$oldwal" "$keep/${aside##*/}-wal"
+# A wal that cannot be brought in: refused, with nothing touched.
+printf 'not a wal, but not empty either' >"$oldwal"
+: >"$T/log"
+D_before=$(ls "$D")
+check "bad wal: refused" not run restore phi "$old" --damaged
+check "bad wal: says what to do" grep -q "nothing was changed.*move $oldwal" "$T/out"
+check "bad wal: nothing changed" [ "$(ls "$D")" = "$D_before" ]
+check "bad wal: the site was not stopped" not grep -qE '(stop|start) karb' "$T/log"
 rm -f "$D"/karb.db*before-*
 check "pair: back on the backup" run restore phi "$set9" --damaged
 

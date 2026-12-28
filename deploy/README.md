@@ -1103,6 +1103,11 @@ current `storage/`, `engine/`, `themes/` and `apps/` are moved aside the same
 way and the archive's are put in their place; without it the command says the
 files were not restored and leaves them.
 
+When the chosen database has a wal beside it (`<file>-wal`, or
+`karb.db-wal.before-<time>` for one set aside by an earlier `karb-ctl`), its
+writes are brought in on a copy. If that fails nothing is changed, and the
+message says what to do.
+
 Before anything is touched the chosen set is checked: the database copy is read
 in full (SQLite's integrity check, through `python3`), the archive must be
 listable to its end, and both must match `karb-<time>.sha256`, written beside
