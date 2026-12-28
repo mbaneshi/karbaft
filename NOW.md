@@ -1,6 +1,6 @@
 # Now
 
-**Updated: 2026-12-28 10:53 Tehran** by session 5, the supervisor. State of the hour: `.claude/skills/takeover/supervisor brief`.
+**Updated: 2026-12-28 10:56 Tehran** by session 5, the supervisor. State of the hour: `.claude/skills/takeover/supervisor brief`.
 The role and its limits: `docs/operations/SUPERVISOR_MANDATE.md`. The script and the mandate are in `dev` since #1390;
 FD-64 to FD-69 are in `dev` since carrier 1 (#1391).
 
@@ -29,7 +29,7 @@ How session 5 reads it, so that nobody has to guess: a counter may not stand hig
 | `provision-fixes` | row "Offers and demo links" | row "Members and plans", doors only |
 | `modular` | the map's second reading; the trial of a new module on `dev` | row "Content plan" |
 | `steward worker 2` | row "Visitor numbers", doors only | row "Notices and inbox", doors only |
-| `module-db`, `module-texts` | as written further below. `module-texts-1` is live, `-2` to `-5` and `module-db-1` are in v0.18.42, `-6` to `-12` are joined next. **The list `WHOLE_FILES` in `moduleTextsInShared.test.ts` stays as in `dev`, also when its file is gone; no guard's list or definition is touched.** `module-db`: the next piece on top of `dev` 67052936f, please | from now on several modules in one branch, one commit each: every branch costs a pull request and a run |
+| `module-db`, `module-texts` | as written further below. `module-texts-1` is live, `-2` to `-5` and `module-db-1` are in v0.18.42, `-6` to `-12` are joined next. **The list `WHOLE_FILES` in `moduleTextsInShared.test.ts` stays as in `dev`, also when its file is gone; no guard's list or definition is touched.** `module-db`: the page READ-SHAPE.md (84e60228a) is very good and lies with `F`, then the founder; **no kernel name is built before that.** Until then: every raw call that goes without a new name, small pieces from `dev` 67052936f; if none is left, the 5 calls where the server only has to pass a `Read` (aliases, seo), as far as they need no new name; if that is empty too, say so in one line and take the row "Studio" of LEAVES.md, closed doors only | from now on several modules in one branch, one commit each: every branch costs a pull request and a run |
 | `contract-file` | packs there and back for v0.18.42; then the repairs of `scripts/move-only` (#1457) that `7` asks for. **Until `7` has read them it decides nothing: every move gets a second run, with `boundary_ratchet` run by hand** | after two of the repairs: moves inside one crate; between crates only after all four |
 | `CI throughput` | its test parts for every version; second runs of #1422 (colour pairs) and #1423 (readability tests) | the look version: the inbox table with columns 25/30/45, before and after, prepared only |
 | `Mbaneshi karbaft` | its test parts for every version | form fields, reading only |
@@ -302,6 +302,7 @@ One line each, for their return at about 18:30. Add yours by a `Handover` line f
 14. The proof of the way back on the real program: today it stops, because production has no `mcp` module. `accounts` proposes a named result "not in these programs"; it changes a check, so it waits (`docs/operations/2026-12-29-where-the-proof-is-made.md`).
 15. Setting 255 old items on the project board to "parked" (the steward).
 16. The 96 untracked files in the main folder: 60 to the recovery repository, 19 to look at, 17 stay (session 4's list).
+20. A small read for modules, the next big step against raw database calls: two names (`Records`, `Find`) take up to 72 of 375 calls away, a third (`Hook`) 7 more, a server change 5 more. `docs/module-db/READ-SHAPE.md` on `claude/module-db-2`; `F` reads it first.
 17. The new definition of Karbaft: its text did not arrive with the message of 10:48; best pasted whole in session 3's window. Everything else is prepared (`docs/new-definition` 7333b4caf: every place, the Iranian rules moved word for word). One question with it: does "Persian-first, Jalali everywhere, e-invoicing" go under the Iranian lane as a whole (session 5's view: yes, a site in Portugal is neither), or only the e-invoicing sentence?
 18. Existing tests that expect something else afterwards (found by `7`; nothing hidden in them): a) the header in a pack: the plan names the header where it said "kept"; b) focus stays on a waiting button, #1429: the button is announced as unavailable, no longer switched off, and one shows a spinner; c) line A: a single element may have a surface of its own, so the test that refused it goes; d) P1: a filter in the safety test of what a visitor may run.
 19. One guard's list follows a moved file (`charges.ts`): the list was left as it is; to be decided whether a gone file's name may leave it.
