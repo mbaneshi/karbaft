@@ -1,6 +1,6 @@
 # Now
 
-**Updated: 2026-12-28 12:34 Tehran** by session 5, the supervisor. State of the hour: `.claude/skills/takeover/supervisor brief`.
+**Updated: 2026-12-28 12:40 Tehran** by session 5, the supervisor. State of the hour: `.claude/skills/takeover/supervisor brief`.
 The role and its limits: `docs/operations/SUPERVISOR_MANDATE.md`. The script and the mandate are in `dev` since #1390;
 FD-64 to FD-69 are in `dev` since carrier 1 (#1391).
 
@@ -24,7 +24,7 @@ How session 5 reads it, so that nobody has to guess: a counter may not stand hig
 | Who | Now | Then |
 |---|---|---|
 | `contract-crate` | the owner's door is put aside for the founder, but made ready (`F`, 10:38): second run by `13`, the change to the language count taken out into its own branch, the three added reads named; one question instead of three | row "Tasks and colleagues' work", then "Files"; after that the contract between Languages and the page builder: Languages below, the page builder above, which registers itself as a source of translatable text; measure: 19 doors to 0 before a line moves (`F`, 10:59) |
-| `mcp` | tests that are missing for the wallet's and the slot's claim, only added, today's behaviour | the page on KERNEL.md part 11 is ready (`claude/tender-tesla-k25k7k-claim` 12059f893: two on purpose, one set of rules), with `F`; "Keys and MCP" 17 -> 15 is with `13`; P1 0d901d8f8 second run by `15` |
+| `mcp` | counts in all rows how many doors the ONE name "a module's address" would close; `server/api/studio.rs` as its second real case (offers is with `provision-fixes`); Studio 18 -> 17 | with `13`: four tests for the two claims (`claude/tender-tesla-k25k7k-claim-tests`, only added), "Keys and MCP" 17 -> 15. With `F`: the claim page, and who may change records of any module on a person's behalf. P1 0d901d8f8: second run by `15` |
 | `shop` | its test parts when a version needs them; column kinds (image, money, reference, named yes/no) and records as cards, general, tried on the shop's product list BESIDE today's page (`claude/ui-product-list`, first trial c4eb584dd: works, still worse than today) | its own file on the owner's door (`claude/leave-shop-1`), without a new name if it can be done; "Search engines" (9 doors to 0) goes to `13` for v0.18.45; `F`: the three files stay in the host and leave later with the page builder |
 | `provision-fixes` | `claude/leave-members-1`: the few doors of "Members", "Sign-in" and "Packs" that close today | a module's address as one door with two kinds of caller, one page and a trial on offers (`F` answered 11:57); then the founder |
 | `modular` | a slow Bale answer is recorded as "not known", not sent again (from `dev`, second run by `15`) | `audit_values` as `F` worded it, prepared on a branch; the bot's note on the screen; then the trial of a new module on `dev` |
@@ -115,7 +115,7 @@ evolvable platform is." Row FD-73 on `docs/fd-73-debt-first`.
 | C | a module brings its page, read and action; first the shop's product list | `modular` leads, `shop` on the shop's side |
 | D | open style: free length, angle, colour, gradient, and the measure for each | `engine-spec` (format and measures), `steward worker 3` (readability) |
 | D | glass, the answer to the pointer · layers and shape · continuous movement · fonts and video | `cell-spec` · `Mbaneshi karbaft` · `cell-design` · `export` |
-| E | computed reads and a choice in the page; first day and time of a booking | `accounts` (since 12:35; `provision-fixes` has offers) |
+| E | computed reads and a choice in the page; first day and time of a booking | `accounts` (since 12:34; `provision-fixes` has offers) |
 | F | patterns of the dashboard; each page into its module's folder | `Karbaft platform audit`; the module's owner |
 | G | the new look of the dashboard on this engine | `Karbaft platform audit`, `2` as the eye |
 | H | a coded piece, and the agent that programs one | `engine-spec`, last |
