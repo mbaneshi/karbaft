@@ -1,6 +1,6 @@
 # Now
 
-**Updated: 2026-12-28 12:59 Tehran** by session 5, the supervisor. State of the hour: `.claude/skills/takeover/supervisor brief`.
+**Updated: 2026-12-28 13:02 Tehran** by session 5, the supervisor. State of the hour: `.claude/skills/takeover/supervisor brief`.
 The role and its limits: `docs/operations/SUPERVISOR_MANDATE.md`. The script and the mandate are in `dev` since #1390;
 FD-64 to FD-69 are in `dev` since carrier 1 (#1391).
 
@@ -26,7 +26,7 @@ How session 5 reads it, so that nobody has to guess: a counter may not stand hig
 |---|---|---|
 | `contract-crate` | the owner's door is put aside for the founder, but made ready (`F`, 10:38): second run by `13`, the change to the language count taken out into its own branch, the three added reads named; one question instead of three | row "Tasks and colleagues' work", then "Files"; after that the contract between Languages and the page builder: Languages below, the page builder above, which registers itself as a source of translatable text; measure: 19 doors to 0 before a line moves (`F`, 10:59) |
 | `mcp` | three of the four small kernel names, each on its own commit and used at once, so that their worth is counted (text form of a time, a secret with its hash, what did not go out) | counted: "a module's address" closes 4 of 284 doors in twelve rows, 16 with JSON, 31 at most, no row emptied (`claude/tender-tesla-k25k7k-address` d3fd67cb), so it doesn't come first. With `13`: Studio 18 -> 17 (1ee2b53c), four added tests for the two claims, "Keys and MCP" 17 -> 15. P1 0d901d8f8: second run by `15` |
-| `shop` | its test parts when a version needs them; column kinds (image, money, reference, named yes/no) and records as cards, general, tried on the shop's product list BESIDE today's page (`claude/ui-product-list`, first trial c4eb584dd: works, still worse than today) | its own file on the owner's door (`claude/leave-shop-1`), without a new name if it can be done; "Search engines" (9 doors to 0) goes to `13` for v0.18.45; `F`: the three files stay in the host and leave later with the page builder |
+| `shop` | a trial, not for `dev`: a module declares its own dashboard read (`F`'s `reads`), under the caller's right on the record, with a count; first the products and the doctors | the product list from data (`claude/ui-product-list` 280dfd610): photos, category choice and guide are there; count, tone and the link to the shop's editor aren't; `claude/leave-shop-1` waits for the owner's door; `claude/leave-seo-2` fcbd44130 is with `13` |
 | `provision-fixes` | `claude/leave-members-1`: the few doors of "Members", "Sign-in" and "Packs" that close today | a module's address as one door with two kinds of caller, one page and a trial on offers (`F` answered 11:57); then the founder |
 | `modular` | a slow Bale answer is recorded as "not known", not sent again (from `dev`, second run by `15`) | `audit_values` as `F` worded it, prepared on a branch; the bot's note on the screen; then the trial of a new module on `dev` |
 | `steward worker 2` | row "Visitor numbers", doors only | row "Notices and inbox", doors only |
