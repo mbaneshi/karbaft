@@ -36,3 +36,19 @@ For F, before the founder is asked. All in `crates/core/src/owner_work.rs`; `cor
 F's ruling (28 December), for later cases too: the contract stays in the kernel, the consumer leaves. The contract is the types and traits a module implements and the list they are registered in (`core/owner_work.rs`, `core/inbox_item.rs`, part 9 of the kernel). Whatever gathers, sorts, counts and shows them is the consumer and leaves with "Notices and inbox". A query, a sort or a word in those two files would make it consumer.
 
 Asked together with the door, `KERNEL.md` untouched until the yes: part 9 is "what a module declares about itself: what it can do, what waits, what it lacks".
+
+## Two things checked (28 December)
+
+**`inbox_item` is a public module of the core** (the server takes the contract types from it); no name of `core::sdk` changes. A module may not reach it past the SDK: with `use karb_core::inbox_item::InboxSource;` planted in `modules/leads`, `scripts/boundary-check` is red (`sdk_boundary` names the line); on the clean tree all seven checks are green.
+
+**The kernel's row rises by 241 lines** against v0.18.44:
+
+| File | Lines | What |
+|---|---|---|
+| `core/owner_work.rs` | 100 | contract: types and traits |
+| `core/inbox_item.rs` | 43 | contract: types and trait, moved from "Notices and inbox" |
+| `core/module.rs` | 90 | 36 registration (builder methods, fields, collecting), 14 the two lists handed out, 40 the start check |
+| `core/command.rs` | 6 | the start check's `asks()` |
+| `core/lib.rs`, `core/sdk.rs` | 2 | one line each |
+
+F's ruling: the start check is contract too. A consumer is what gathers, sorts or words something for an owner or a visitor; a check that refuses a wrong registration at start is not one.
