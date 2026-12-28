@@ -47,6 +47,10 @@ The step back is then to the reading release, not to v0.18.35: a site passes thr
 
 To turn writing on, in the release after: `WRITES_LOOK = true`, remove the refusal test and the test switch, and refresh the fixtures and `shapes.txt` as above.
 
+### A form's list of fields
+
+`props.fields` of a compact `form` (#670) stands behind the same switch (`LOOK_PROPS`): a stored list is drawn and kept, and can be removed; adding, changing or copying one is refused with `style.not_yet`. The block catalogue leaves the prop out of the form's schema and names it in `kept_props`; the editor shows a note and a button that removes it. A pack that holds one is refused. `only_read.rs` tries these; `forms.rs` turns the switch on to test what the list does.
+
 ## v0.18.35 to this branch, run
 
 `scripts/there-and-back` (v0.18.35 against this branch, 11 of its 11 packs, localhost, invented data).

@@ -1,6 +1,7 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type APIRequestContext, type Locator } from '@playwright/test';
 import brands from './brands.json' with { type: 'json' };
+import { storePageDoc } from './db.mjs';
 
 /**
  * A form that lists its own fields (#670). Page `form-fields` holds the bar
@@ -30,14 +31,17 @@ const sections = [
 	{ blocks: [half('g-stack', form('stack-half', STACK))] }
 ];
 
-async function ensurePage(request: APIRequestContext, site: string) {
+/** The list of fields is only read in this release (docs/architecture/STORED_SHAPES.md), so the page is stored by hand. */
+async function ensurePage(request: APIRequestContext, brand: string) {
+	const site = origin(brand);
 	const login = await request.post(`${site}/v1/auth/login`, { data: { username: 'admin', password: 'e2e-password-123' } });
 	expect(login.status()).toBe(204);
 	if ((await request.get(`${site}/form-fields`)).status() === 200) return;
 	const res = await request.post(`${site}/v1/entities/page`, {
-		data: { data: { slug: 'form-fields', title: 'خانه‌های فرم', published: true, doc: { sections } } }
+		data: { data: { slug: 'form-fields', title: 'خانه‌های فرم', published: true, doc: { sections: [sections[0]] } } }
 	});
 	expect(res.ok(), await res.text()).toBe(true);
+	storePageDoc(brand, 'form-fields', { sections });
 }
 
 const boxes = async (f: Locator) => {
@@ -51,7 +55,7 @@ test.describe.configure({ mode: 'serial' });
 test.beforeAll(async ({ playwright }) => {
 	for (const id of ['karbaft', 'law']) {
 		const request = await playwright.request.newContext();
-		await ensurePage(request, origin(id));
+		await ensurePage(request, id);
 		await request.dispose();
 	}
 });

@@ -62,6 +62,8 @@ export interface BlockVariant {
 export interface BlockDef {
 	/** A stored page may hold it and it can be edited, but it is not offered. */
 	kept?: boolean;
+	/** Props a stored block of this type may hold that nothing offers: shown as kept, removable. */
+	kept_props?: string[];
 	type: string;
 	label: string;
 	schema: ObjectSchema;

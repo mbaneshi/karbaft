@@ -2631,6 +2631,9 @@
         "group": "contact",
         "hint": "فرمی که بازدیدکننده پر می‌کند و برای شما فرستاده می‌شود.",
         "icon": "file",
+        "kept_props": [
+          "fields"
+        ],
         "kind": "block",
         "label": "فرم",
         "region": "page",
@@ -2638,56 +2641,6 @@
           "$schema": "https://json-schema.org/draft/2020-12/schema",
           "additionalProperties": false,
           "properties": {
-            "fields": {
-              "description": "`compact` only: what the form asks, in this order. `name` and `phone` are always listed; `message` is asked only when listed. `submit` listed puts the button there, else it ends the form. The consent tick is always asked and is not listed. Empty: name and phone in a row, then consent and the button.",
-              "items": {
-                "additionalProperties": false,
-                "properties": {
-                  "field": {
-                    "enum": [
-                      "name",
-                      "phone",
-                      "message",
-                      "submit"
-                    ],
-                    "type": "string",
-                    "x-label": "خانه",
-                    "x-labels": [
-                      "نام",
-                      "تلفن",
-                      "پیام",
-                      "دکمهٔ ارسال"
-                    ]
-                  },
-                  "width": {
-                    "default": "full",
-                    "description": "`full`: a row of its own. `share`: one row with the `share` fields next to it, while they fit.",
-                    "enum": [
-                      "full",
-                      "share"
-                    ],
-                    "type": "string",
-                    "x-label": "پهنا",
-                    "x-labels": [
-                      "یک ردیف کامل",
-                      "هم‌ردیف با کناری"
-                    ]
-                  }
-                },
-                "required": [
-                  "field"
-                ],
-                "type": "object",
-                "x-order": [
-                  "field",
-                  "width"
-                ]
-              },
-              "maxItems": 4,
-              "type": "array",
-              "x-hint": "فقط در چیدمان فشرده. نام و تلفن همیشه باید باشند؛ تیک رضایت خودش می‌آید.",
-              "x-label": "خانه‌های فرم"
-            },
             "questions": {
               "description": "Up to four questions of the owner's own, asked above the message.",
               "items": {
@@ -2775,7 +2728,6 @@
             "title",
             "target",
             "submit_label",
-            "fields",
             "questions"
           ]
         },
@@ -2789,7 +2741,7 @@
             "label": "معمولی"
           },
           {
-            "description": "Name and mobile on one row with a required consent tick and no message field; a quick sign-up under a hero. `fields` changes its order and rows: stacked, or one bar with the button.",
+            "description": "Name and mobile on one row with a required consent tick and no message field; a quick sign-up under a hero.",
             "hint": "نام و موبایل در یک ردیف، با تیک رضایت؛ برای ثبت‌نام سریع.",
             "id": "compact",
             "label": "فشرده"
@@ -5032,6 +4984,9 @@
         "group": "contact",
         "hint": "فرمی که بازدیدکننده پر می‌کند و برای شما فرستاده می‌شود.",
         "icon": "file",
+        "kept_props": [
+          "fields"
+        ],
         "kind": "block",
         "label": "فرم",
         "region": "page",
@@ -5039,56 +4994,6 @@
           "$schema": "https://json-schema.org/draft/2020-12/schema",
           "additionalProperties": false,
           "properties": {
-            "fields": {
-              "description": "`compact` only: what the form asks, in this order. `name` and `phone` are always listed; `message` is asked only when listed. `submit` listed puts the button there, else it ends the form. The consent tick is always asked and is not listed. Empty: name and phone in a row, then consent and the button.",
-              "items": {
-                "additionalProperties": false,
-                "properties": {
-                  "field": {
-                    "enum": [
-                      "name",
-                      "phone",
-                      "message",
-                      "submit"
-                    ],
-                    "type": "string",
-                    "x-label": "خانه",
-                    "x-labels": [
-                      "نام",
-                      "تلفن",
-                      "پیام",
-                      "دکمهٔ ارسال"
-                    ]
-                  },
-                  "width": {
-                    "default": "full",
-                    "description": "`full`: a row of its own. `share`: one row with the `share` fields next to it, while they fit.",
-                    "enum": [
-                      "full",
-                      "share"
-                    ],
-                    "type": "string",
-                    "x-label": "پهنا",
-                    "x-labels": [
-                      "یک ردیف کامل",
-                      "هم‌ردیف با کناری"
-                    ]
-                  }
-                },
-                "required": [
-                  "field"
-                ],
-                "type": "object",
-                "x-order": [
-                  "field",
-                  "width"
-                ]
-              },
-              "maxItems": 4,
-              "type": "array",
-              "x-hint": "فقط در چیدمان فشرده. نام و تلفن همیشه باید باشند؛ تیک رضایت خودش می‌آید.",
-              "x-label": "خانه‌های فرم"
-            },
             "questions": {
               "description": "Up to four questions of the owner's own, asked above the message.",
               "items": {
@@ -5176,7 +5081,6 @@
             "title",
             "target",
             "submit_label",
-            "fields",
             "questions"
           ]
         },
@@ -5190,7 +5094,7 @@
             "label": "معمولی"
           },
           {
-            "description": "Name and mobile on one row with a required consent tick and no message field; a quick sign-up under a hero. `fields` changes its order and rows: stacked, or one bar with the button.",
+            "description": "Name and mobile on one row with a required consent tick and no message field; a quick sign-up under a hero.",
             "hint": "نام و موبایل در یک ردیف، با تیک رضایت؛ برای ثبت‌نام سریع.",
             "id": "compact",
             "label": "فشرده"

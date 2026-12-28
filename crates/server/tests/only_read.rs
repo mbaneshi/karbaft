@@ -555,3 +555,105 @@ async fn no_command_adds_the_look_and_a_stored_one_stays() {
         "a new hover step is offered"
     );
 }
+
+fn form(id: &str, fields: Value) -> Value {
+    let mut b = json!({"id": id, "type": "form", "variant": "compact",
+                       "props": {"target": "lead", "submit_label": "send"}});
+    if !fields.is_null() {
+        b["props"]["fields"] = fields;
+    }
+    b
+}
+
+/// The list of fields of a form is only read in this release: no door adds,
+/// changes or copies one, no schema offers it, and a stored one stays and can
+/// be taken away.
+#[tokio::test]
+async fn no_command_adds_a_forms_fields_and_a_stored_list_stays() {
+    let t = setup().await;
+    let bar = json!([{"field": "name", "width": "share"}, {"field": "phone", "width": "share"},
+                     {"field": "submit", "width": "share"}]);
+    let stack = json!([{"field": "name"}, {"field": "phone"}]);
+    let with = |slug: &str, fields: &Value| {
+        json!({"slug": slug, "title": "t", "published": true, "doc": {"sections": [
+            {"blocks": [form("ask", fields.clone()), form("other", Value::Null)]}]}})
+    };
+    let made = run(&t, "page.create", json!({"data": with("a", &Value::Null)}))
+        .await
+        .unwrap();
+    let id = made["id"].as_str().unwrap().to_owned();
+    let uri = format!("/v1/entities/page/{id}");
+    let change = |version: i64, op: Value| json!({"page_id": id, "version": version, "ops": [op]});
+
+    let new = json!({"data": with("b", &bar)});
+    refused("page.create", run(&t, "page.create", new.clone()).await);
+    refused(
+        "a proposal",
+        t.state.commands.dry_run(&ctx(), "page.create", new).await,
+    );
+    let set = |id: &str, v: &Value| json!({"op": "set", "id": id, "props": {"fields": v}});
+    refused(
+        "set",
+        run(&t, "page.change", change(1, set("ask", &bar))).await,
+    );
+    let add = json!({"page_id": id, "version": 1, "block": form("new", bar.clone())});
+    refused("page.add_block", run(&t, "page.add_block", add).await);
+    let body = json!({"version": 1, "data": with("a", &bar)});
+    let (status, b) = call(&t, "PUT", &uri, Some(body)).await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{b}");
+    assert!(b.to_string().contains("style.not_yet"), "{b}");
+    let pack = json!({"id": "p", "pages": [with("c", &bar)]});
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::write(dir.path().join("pack.json"), pack.to_string()).unwrap();
+    let e = karb_server::pack::load(dir.path().to_str().unwrap())
+        .map(|_| ())
+        .expect_err("a pack with a list of fields loads");
+    assert!(format!("{e:#}").contains("only read"), "{e:#}");
+
+    // As a build that wrote them left the row.
+    sqlx::query("UPDATE site_page SET data = json_set(data, '$.doc.sections[0].blocks[0].props.fields', json(?)) WHERE id = ?")
+        .bind(bar.to_string())
+        .bind(&id)
+        .execute(&t.state.pool)
+        .await
+        .unwrap();
+    let list = |data: &Value| data["doc"]["sections"][0]["blocks"][0]["props"]["fields"].clone();
+    assert!(visit(&t, "/a").await.contains("lead-fields"), "not drawn");
+    let (data, version) = stored(&t, &id).await;
+    let (status, b) = call(
+        &t,
+        "PUT",
+        &uri,
+        Some(json!({"data": data, "version": version})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{b}");
+    // Its other props are edited, and the list stays.
+    let version = stored(&t, &id).await.1;
+    let op = json!({"op": "set", "id": "ask", "props": {"submit_label": "go"}});
+    run(&t, "page.change", change(version, op)).await.unwrap();
+    let (data, version) = stored(&t, &id).await;
+    assert_eq!(list(&data), bar, "{data}");
+    refused(
+        "changed",
+        run(&t, "page.change", change(version, set("ask", &stack))).await,
+    );
+    refused(
+        "copied",
+        run(&t, "page.change", change(version, set("other", &bar))).await,
+    );
+    run(&t, "page.change", change(version, set("ask", &Value::Null)))
+        .await
+        .unwrap();
+    assert!(list(&stored(&t, &id).await.0).is_null());
+    assert!(!visit(&t, "/a").await.contains("lead-fields"));
+
+    // Nobody is offered it.
+    let commands = t.state.commands.list().to_string();
+    let (_, modules) = call(&t, "GET", "/v1/modules", None).await;
+    let modules = modules.to_string();
+    for (what, text) in [("a command", &commands), ("the editor", &modules)] {
+        assert!(!text.contains("هم‌ردیف با کناری"), "{what} offers it");
+    }
+    assert!(modules.contains(r#""kept_props":["fields"]"#));
+}

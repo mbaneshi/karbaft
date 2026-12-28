@@ -503,6 +503,16 @@ describe('section and block style (UI primitives stage 3b)', () => {
 			expect(value.sections[0].blocks[0].style).toEqual({ hide_from: 'desktop' });
 		});
 
+		it('a stored prop with no control is shown as kept, and can only be removed', async () => {
+			const blocks = styled['x-blocks']!.map((b) => (b.type === 'text' ? { ...b, kept_props: ['fields'] } : b));
+			const value = reactive({ sections: [{ blocks: [block('b-aaaaaaaa', 'text', { fields: [{ field: 'name' }] }), block('b-bbbbbbbb', 'text', {})] }] });
+			render(Blocks, { id: 'f-doc', label: 'محتوا', field: { ...styled, 'x-blocks': blocks }, value: value as never });
+			expect(screen.getAllByText(UI.keptProp)).toHaveLength(1);
+			expect(value.sections[0].blocks[0].props).toMatchObject({ fields: [{ field: 'name' }] });
+			await fireEvent.click(screen.getByRole('button', { name: UI.removeKeptProp }));
+			expect(value.sections[0].blocks[0].props).not.toHaveProperty('fields');
+		});
+
 		it('an older server without a motion form shows no motion fold', () => {
 			const value = reactive({ sections: [{ blocks: [block('b-aaaaaaaa', 'text', {})] }] });
 			render(Blocks, { id: 'f-doc', label: 'محتوا', field: styled, value: value as never });

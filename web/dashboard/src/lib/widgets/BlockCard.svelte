@@ -88,6 +88,8 @@
 	/** Stored keys the server keeps but offers no control for: shown as kept, removable. */
 	const keptKeys = $derived(cx.field['x-style-kept'] ?? []);
 	const kept = $derived(keptKeys.filter((k) => block.style?.[k] !== undefined));
+	/** The same for a prop of this block type. */
+	const keptProps = $derived((def?.kept_props ?? []).filter((k) => block.props[k] !== undefined));
 
 	/**
 	 * A stored style key the forms this card holds do not offer, or a value
@@ -246,6 +248,12 @@
 		<div class="newer" role="group" aria-label={UI.blockPlace}>
 			<span>{UI.keptPlace}</span>
 			<Button onclick={() => kept.forEach((k) => blockWrite(k, undefined))}>{UI.removeKeptPlace}</Button>
+		</div>
+	{/if}
+	{#if keptProps.length}
+		<div class="newer" role="group" aria-label={title}>
+			<span>{UI.keptProp}</span>
+			<Button onclick={() => keptProps.forEach((k) => delete block.props[k])}>{UI.removeKeptProp}</Button>
 		</div>
 	{/if}
 	{#if sourceOf(def)}

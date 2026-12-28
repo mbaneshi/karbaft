@@ -24,6 +24,8 @@ export const UI = {
 	blockPlace: 'Place in its container',
 	keptPlace: 'This block has a place setting (columns, rows or stay in view). This version keeps it as it is: it cannot be changed, only removed.',
 	removeKeptPlace: 'Remove the place setting',
+	keptProp: 'This block has its own arrangement of form fields. This version keeps it as it is: it cannot be changed, only removed.',
+	removeKeptProp: 'Remove the field arrangement',
 	bindData: 'Data',
 	bindLimit: 'How many',
 	bindWhere: 'Only these',

@@ -24,6 +24,8 @@ export const UI = {
 	blockPlace: 'Lugar no contentor',
 	keptPlace: 'Este bloco tem uma definição de lugar (colunas, linhas ou ficar à vista). Esta versão mantém-na como está: não pode ser alterada, apenas removida.',
 	removeKeptPlace: 'Remover a definição de lugar',
+	keptProp: 'Este bloco tem a sua própria disposição dos campos do formulário. Esta versão mantém-na como está: não pode ser alterada, apenas removida.',
+	removeKeptProp: 'Remover a disposição dos campos',
 	bindData: 'Dados',
 	bindLimit: 'Quantos',
 	bindWhere: 'Apenas estes',

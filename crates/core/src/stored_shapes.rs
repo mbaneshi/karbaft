@@ -1,7 +1,7 @@
 //! What this release reads and does not write, so that the release a site
 //! can go back to still reads everything (`docs/architecture/STORED_SHAPES.md`):
 //! the switches, the save gate and the schema filter for the block style keys
-//! of place and for the keys, steps and block of the look. An area of its own, naming no other: the record save paths, the
+//! of place and for the keys, steps, block and form list of the look. An area of its own, naming no other: the record save paths, the
 //! command list, the assistant and the page builder all ask it.
 
 use serde_json::Value;
@@ -38,6 +38,9 @@ pub const LOOK_STYLE: [&str; 4] = ["shadow", "sequence", "connector", "text_fill
 pub const LOOK_HOVERS: [&str; 3] = ["grow", "underline", "bar"];
 /// The block types that came with them.
 pub const LOOK_BLOCKS: [&str; 1] = ["badge"];
+
+/// The props that came with them, as `(block type, prop)`.
+pub const LOOK_PROPS: [(&str, &str); 1] = [("form", "fields")];
 
 /// Whether this release writes the look. `false`: read, drawn, kept and
 /// removable, never added or changed, as for [`WRITES_PLACE_KEYS`].
@@ -77,9 +80,9 @@ pub(crate) fn unwritten_keys() -> Vec<&'static str> {
 /// What the assistant is told about the look.
 fn look_help() -> &'static str {
     if writes_look() {
-        "A box may take a shadow (soft, deep, hard, none): a card's depth; never write a shadow value. A badge is a small label: variant default (a pill), number (a circle) or sticker; its fill is full, half or outline, and it may take size and surface. hover may also be grow; underline or bar marks the link under a pointer or the keyboard. A stack, a grid or a box may take sequence (quick, calm): its blocks that carry enter come in one after another. A stack or a grid may take connector (line, dashed): a line that joins its blocks. A heading of size xl or larger may take text_fill (blend-1 to blend-3): its letters filled with one of the site's blends."
+        "A box may take a shadow (soft, deep, hard, none): a card's depth; never write a shadow value. A badge is a small label: variant default (a pill), number (a circle) or sticker; its fill is full, half or outline, and it may take size and surface. hover may also be grow; underline or bar marks the link under a pointer or the keyboard. A stack, a grid or a box may take sequence (quick, calm): its blocks that carry enter come in one after another. A stack or a grid may take connector (line, dashed): a line that joins its blocks. A heading of size xl or larger may take text_fill (blend-1 to blend-3): its letters filled with one of the site's blends. A form of the compact variant may list its fields in props.fields, in the order they are drawn: name and phone always, message and submit when wanted, each with width full (a row of its own) or share (one row with its neighbours)."
     } else {
-        "A block may already hold shadow, sequence, connector or text_fill, or hover grow, underline or bar, and a page may hold a badge block. Leave them exactly as they are when you save: adding or changing one is refused in this release; only removing one, when the owner asks, is accepted."
+        "A block may already hold shadow, sequence, connector or text_fill, or hover grow, underline or bar, a page may hold a badge block, and a compact form may hold a list of fields in props.fields. Leave them exactly as they are when you save: adding or changing one is refused in this release; only removing one, when the owner asks, is accepted."
     }
 }
 
@@ -101,8 +104,8 @@ pub(crate) fn written_help(description: &'static str) -> &'static str {
     end.map_or(description, |end| &description[..=end])
 }
 
-/// Every `(block id, key, value)` of a place or look key, of a new hover step
-/// and of a new block, in a record's data, at any depth: a page's blocks and a
+/// Every `(block id, key, value)` of a place or look key, of a new hover step,
+/// of a new block and of a new prop, in a record's data, at any depth: a page's blocks and a
 /// saved piece's bodies.
 fn unwritten_uses<'a>(
     v: &'a Value,
@@ -132,6 +135,15 @@ fn unwritten_uses<'a>(
             {
                 out.push((format!("{at}/type"), id, "type", x));
             }
+            for (type_, prop) in LOOK_PROPS {
+                if let Some(x) = o.get("props").and_then(|p| p.get(prop))
+                    && !writes_look()
+                    && !x.is_null()
+                    && o.get("type").is_some_and(|t| t == type_)
+                {
+                    out.push((format!("{at}/props/{prop}"), id, prop, x));
+                }
+            }
             for (k, x) in o {
                 unwritten_uses(x, format!("{at}/{k}"), keys, out);
             }
@@ -145,7 +157,7 @@ fn unwritten_uses<'a>(
     }
 }
 
-/// Each place key, look key, new hover step and new block of `after`, while it
+/// Each place key, look key, new hover step, new block and new prop of `after`, while it
 /// is not written, that no record of `before` holds on the same block with the
 /// same value, as `(pointer in after, code)`. Keeping and removing pass;
 /// adding, changing, and copying to a block with another id do not. A new
@@ -197,6 +209,27 @@ pub(crate) fn hide_unwritten(schema: &mut Value) {
         }
         Value::Array(a) => a.iter_mut().for_each(hide_unwritten),
         _ => {}
+    }
+}
+
+/// Takes the props that are not written out of one entry of the block catalogue
+/// and names them in `kept_props`, so that the editor can say that a stored
+/// block holds one and take it away.
+pub(crate) fn hide_props(block: &mut Value) {
+    if writes_look() {
+        return;
+    }
+    for (type_, prop) in LOOK_PROPS {
+        if block["type"] != type_ {
+            continue;
+        }
+        if let Some(props) = block["schema"]["properties"].as_object_mut() {
+            props.remove(prop);
+        }
+        if let Some(order) = block["schema"]["x-order"].as_array_mut() {
+            order.retain(|k| k != prop);
+        }
+        block["kept_props"] = serde_json::json!([prop]);
     }
 }
 

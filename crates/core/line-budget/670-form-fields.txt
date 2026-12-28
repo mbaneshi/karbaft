@@ -1,2 +1,3 @@
-# The list of fields a form draws (#670): the name and the phone are in it, nothing twice, only where consent is asked.
-+29
+# The list of fields a form draws (#670): the name and the phone are in it, nothing twice, only where consent is asked
+# (crates/core/src/form_fields.rs), and read before it is written (FD-72): the refusal, the catalogue, the assistant's words.
++67

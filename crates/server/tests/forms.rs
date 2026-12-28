@@ -697,6 +697,7 @@ fn listed_page(variant: Option<&str>, fields: Value, id: &str) -> Value {
 
 #[tokio::test]
 async fn a_form_lists_its_fields_and_always_asks_for_consent() {
+    karb_core::site::node::write_look_in_tests();
     let t = setup(false).await;
     let bar = json!([{"field": "phone", "width": "share"}, {"field": "name", "width": "share"},
                      {"field": "submit", "width": "share"}]);
@@ -751,6 +752,7 @@ async fn a_form_lists_its_fields_and_always_asks_for_consent() {
 
 #[tokio::test]
 async fn a_field_list_holds_the_name_and_the_phone_once_and_only_known_fields() {
+    karb_core::site::node::write_look_in_tests();
     let t = setup(false).await;
     let name = json!({"field": "name"});
     let phone = json!({"field": "phone"});
