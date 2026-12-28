@@ -1,0 +1,45 @@
+area	file:line	key	persian	english	portuguese	note
+inbox	crates/modules/leads/src/lib.rs:102	words(Lang::Fa).new	سرنخ تازه از	New lead from	Novo contacto de	PARTS; written into the inbox entry in the language of the site
+inbox	crates/modules/leads/src/lib.rs:105	words(Lang::Fa).counted	پاسخ به {n} پرسش، در پیشخوان	Questions answered: {n}, in the dashboard	Perguntas respondidas: {n}, no painel	PARTS; {n} stays; wording avoids a plural
+inbox	crates/modules/crm/src/outreach.rs:514	refusal_label: do_not_contact	درخواست عدم تماس	Asked not to be contacted	Pediu para não ser contactado	label shown when a send is refused
+inbox	crates/modules/crm/src/outreach.rs:515	refusal_label: cold_sms_disabled	پیامک سرد خاموش است	Cold text messages are off	As mensagens de prospeção estão desligadas	label shown when a send is refused
+inbox	crates/modules/crm/src/outreach.rs:516	refusal_label: needs_mobile	موبایل معتبر ندارد	No valid mobile number	Não tem um número de telemóvel válido	label shown when a send is refused
+inbox	crates/modules/crm/src/outreach.rs:517	refusal_label: needs_bale_id	شناسهٔ بله ندارد	No Bale ID	Não tem identificador do Bale	label shown when a send is refused
+inbox	crates/modules/crm/src/outreach.rs:518	refusal_label: demo_missing	دمو وصل نشده	No demo attached	Sem demonstração associada	label shown when a send is refused
+inbox	crates/modules/crm/src/outreach.rs:519	refusal_label: link_base_missing	نشانی پایهٔ سایت خالی است	The site base address is empty	O endereço base do site está vazio	label shown when a send is refused
+inbox	crates/modules/crm/src/outreach.rs:520	refusal_label: wrong_state	منتظر تأیید نیست	Not waiting for approval	Não está a aguardar aprovação	label shown when a send is refused
+inbox	crates/modules/crm/src/outreach.rs:521	refusal_label: stale_draft	پیش‌نویس عوض شده	The draft has changed	O rascunho foi alterado	label shown when a send is refused
+inbox	crates/modules/crm/src/outreach.rs:522	refusal_label: cap_daily	سقف روزانه پر شده	The daily limit is reached	O limite diário foi atingido	label shown when a send is refused
+inbox	crates/modules/crm/src/outreach.rs:523	refusal_label: quiet_hours	ساعت سکوت	Quiet hours	Horas de silêncio	label shown when a send is refused
+inbox	crates/modules/crm/src/outreach.rs:524	refusal_label: recontact	فاصلهٔ تماس مجدد	Too soon to contact again	Ainda é cedo para voltar a contactar	label shown when a send is refused
+inbox	crates/modules/crm/src/outreach.rs:525	refusal_label: contact_mismatch	مخاطب از این کسب‌وکار نیست	The contact is not from this business	O contacto não é deste negócio	label shown when a send is refused
+inbox	crates/modules/crm/src/outreach.rs:526	refusal_label: asset_missing	پیام تأییدشده پیدا نشد	The approved message was not found	A mensagem aprovada não foi encontrada	label shown when a send is refused
+inbox	crates/modules/crm/src/outreach.rs:527	refusal_label: body_too_long	متن بلند است	The text is too long	O texto é demasiado longo	label shown when a send is refused
+inbox	crates/modules/crm/src/outreach.rs:528	refusal_label: placeholder_unfilled	جای خالی پر نشده	A blank is not filled in	Há um espaço por preencher	label shown when a send is refused
+inbox	crates/modules/crm/src/outreach.rs:529	refusal_label: look_stale	بررسی سایت قدیمی شده	The site check is out of date	A análise do site está desatualizada	label shown when a send is refused
+inbox	crates/modules/crm/src/outreach.rs:530	refusal_label: site_changed	نشانی سایت عوض شده	The site address has changed	O endereço do site mudou	label shown when a send is refused
+inbox	crates/modules/crm/src/outreach.rs:531	refusal_label: finding_changed	یافتهٔ سایت عوض شده	The site finding has changed	O resultado da análise do site mudou	label shown when a send is refused
+inbox	crates/modules/crm/src/outreach.rs:532	refusal_label: business_rejected	کسب‌وکار رد شده	The business was rejected	O negócio foi rejeitado	label shown when a send is refused
+inbox	crates/modules/crm/src/outreach.rs:533	refusal_label: limits_unavailable	سقف‌ها سنجیده نشد	The limits could not be checked	Não foi possível verificar os limites	label shown when a send is refused
+inbox	crates/modules/crm/src/outreach.rs:574	log_sent: outreach_sent summary	پیام فرستاده شد ({label})	Message sent ({label})	Mensagem enviada ({label})	PARTS; {label} is the channel name; stored activity
+inbox	crates/modules/crm/src/outreach.rs:830	refused send, first call: summary	ارسال رد شد: {}	Send refused: {}	Envio recusado: {}	PARTS; {} is a refusal_label
+inbox	crates/modules/crm/src/outreach.rs:974	refused send, second call: summary	ارسال رد شد: {}	Send refused: {}	Envio recusado: {}	PARTS; {} is a refusal_label
+inbox	crates/modules/crm/src/outreach.rs:1044	reply summary, input.stop	پاسخ آمد: دیگر تماس نگیرید	Reply received: do not contact again	Resposta recebida: não voltar a contactar	stored activity
+inbox	crates/modules/crm/src/outreach.rs:1090	erase outreach draft: DESCRIPTION (Persian sentence only)	پیامِ در صف ارسال با پاک‌کردن لغو نمی‌شود و پاک‌کردنش رد می‌شود ({refused: queued_cannot_erase}).	A message already queued for sending is not cancelled by erasing, and erasing it is refused	Uma mensagem já em fila de envio não é cancelada ao apagar, e apagá-la é recusado	tool description, read by the assistant; the rest of the literal is English already
+inbox	crates/modules/crm/src/outreach.rs:1112	erase draft: activity summary	پیش‌نویس پیام پاک شد	Message draft erased	Rascunho de mensagem apagado	stored activity
+inbox	crates/modules/crm/src/outreach.rs:1172	delivery summary: sent	پیام به سرویس ارسال تحویل شد	Message handed to the sending service	Mensagem entregue ao serviço de envio	stored activity
+inbox	crates/modules/crm/src/outreach.rs:1175	delivery summary: failed	ارسال پیام ناموفق بود	Sending the message failed	O envio da mensagem falhou	stored activity
+inbox	crates/modules/crm/src/first_contact.rs:29	SENDER_BLANK	[نام شما]	[your name]	[o seu nome]	the send check looks for this exact blank (first_contact.rs ~242): the check must accept every language it can be written in
+inbox	crates/modules/crm/src/first_contact.rs:197	Way::Bale label	با بله	Via Bale	Pelo Bale	PARTS; goes into "{way}، توسط {user}"
+inbox	crates/modules/crm/src/first_contact.rs:198	Way::Sms label	با پیامک	By text message	Por mensagem de texto	PARTS; goes into "{way}، توسط {user}"
+inbox	crates/modules/crm/src/first_contact.rs:257	first contact: summary	{}، توسط {}\n{text}	{}, by {}\n{text}	{}, por {}\n{text}	PARTS; way, user, text
+inbox	crates/modules/crm/src/nudge.rs:19	nudge message text	سلام. پیشنهادی که برایتان فرستادیم هنوز باز است. اگر پرسشی دارید، با ما تماس بگیرید.	Hello. The offer we sent you is still open. If you have a question, please contact us.	Olá. A proposta que lhe enviámos continua em aberto. Se tiver alguma dúvida, contacte-nos.	sent to the customer
+inbox	crates/modules/crm/src/nudge.rs:276	nudge: activity summary	پیامک یادآوری پیشنهاد فرستاده شد	Offer reminder sent by text message	Lembrete da proposta enviado por mensagem de texto	stored activity
+inbox	crates/modules/crm/src/offer.rs:32	FOLLOW_UP	پاسخ پیشنهاد: تماس بگیرید	Offer answered: get in touch	Resposta à proposta: entre em contacto	stored as next_action; crates/server/tests/offer.rs asserts the Persian. Meaning read as "the answer to the offer button: contact them"
+inbox	crates/modules/crm/src/offer.rs:152	offer press: page	پیشنهاد {}	Offer {}	Proposta {}	PARTS
+inbox	crates/modules/crm/src/offer.rs:834	offer link sent: summary	{}، توسط {}\nپیوند پیشنهاد فرستاده شد	{}, by {}\nOffer link sent	{}, por {}\nLigação da proposta enviada	PARTS
+inbox	crates/modules/crm/src/offer.rs:944	previous next step: date suffix	، تاریخ {}	, date {}	, data {}	PARTS; the date is Jalali (jalali_date)
+inbox	crates/modules/crm/src/offer.rs:949	previous next step: empty step	پیگیری	Follow-up	Acompanhamento	PARTS; fills {step}
+inbox	crates/modules/crm/src/offer.rs:953	previous next step: summary	پیش از دکمهٔ پیشنهاد، گام بعدی این بود: {step}{day}	Before the offer button was pressed, the next step was: {step}{day}	Antes de o botão da proposta ser premido, o passo seguinte era: {step}{day}	PARTS
+inbox	crates/modules/crm/src/pulse.rs:45	FOLLOWUP_REASON	پیگیری خودکار	Automatic follow-up	Acompanhamento automático	SHOWN LABEL ONLY: the stored value is matched by SQL (guard.rs, pulse.rs) and must stay as it is
+inbox	crates/modules/crm/src/guard.rs:52	guard SETUP (SQL; matches پیگیری خودکار and درخواست معرفی)	پیگیری خودکار | درخواست معرفی			KEEP, do not translate: SQL that matches stored reasons

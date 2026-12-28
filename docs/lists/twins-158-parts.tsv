@@ -1,0 +1,14 @@
+area	file:line	key	persian	english	portuguese	note
+inbox	crates/modules/leads/src/lib.rs:102	words(Lang::Fa).new	سرنخ تازه از	New lead from	Novo contacto de	PARTS; written into the inbox entry in the language of the site
+inbox	crates/modules/leads/src/lib.rs:105	words(Lang::Fa).counted	پاسخ به {n} پرسش، در پیشخوان	Questions answered: {n}, in the dashboard	Perguntas respondidas: {n}, no painel	PARTS; {n} stays; wording avoids a plural
+inbox	crates/modules/crm/src/outreach.rs:574	log_sent: outreach_sent summary	پیام فرستاده شد ({label})	Message sent ({label})	Mensagem enviada ({label})	PARTS; {label} is the channel name; stored activity
+inbox	crates/modules/crm/src/outreach.rs:830	refused send, first call: summary	ارسال رد شد: {}	Send refused: {}	Envio recusado: {}	PARTS; {} is a refusal_label
+inbox	crates/modules/crm/src/outreach.rs:974	refused send, second call: summary	ارسال رد شد: {}	Send refused: {}	Envio recusado: {}	PARTS; {} is a refusal_label
+inbox	crates/modules/crm/src/first_contact.rs:197	Way::Bale label	با بله	Via Bale	Pelo Bale	PARTS; goes into "{way}، توسط {user}"
+inbox	crates/modules/crm/src/first_contact.rs:198	Way::Sms label	با پیامک	By text message	Por mensagem de texto	PARTS; goes into "{way}، توسط {user}"
+inbox	crates/modules/crm/src/first_contact.rs:257	first contact: summary	{}، توسط {}\n{text}	{}, by {}\n{text}	{}, por {}\n{text}	PARTS; way, user, text
+inbox	crates/modules/crm/src/offer.rs:152	offer press: page	پیشنهاد {}	Offer {}	Proposta {}	PARTS
+inbox	crates/modules/crm/src/offer.rs:834	offer link sent: summary	{}، توسط {}\nپیوند پیشنهاد فرستاده شد	{}, by {}\nOffer link sent	{}, por {}\nLigação da proposta enviada	PARTS
+inbox	crates/modules/crm/src/offer.rs:944	previous next step: date suffix	، تاریخ {}	, date {}	, data {}	PARTS; the date is Jalali (jalali_date)
+inbox	crates/modules/crm/src/offer.rs:949	previous next step: empty step	پیگیری	Follow-up	Acompanhamento	PARTS; fills {step}
+inbox	crates/modules/crm/src/offer.rs:953	previous next step: summary	پیش از دکمهٔ پیشنهاد، گام بعدی این بود: {step}{day}	Before the offer button was pressed, the next step was: {step}{day}	Antes de o botão da proposta ser premido, o passo seguinte era: {step}{day}	PARTS
