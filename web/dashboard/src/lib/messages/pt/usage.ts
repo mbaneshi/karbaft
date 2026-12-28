@@ -64,7 +64,6 @@ export const USAGE = {
 		journeys: 'Percursos',
 		knowledge: 'Conhecimento',
 		leads: 'Contactos',
-		licenses: 'Licenças',
 		mcp: 'Porta para agentes externos (MCP)',
 		redirects: 'Endereços antigos',
 		seo: 'SEO',
