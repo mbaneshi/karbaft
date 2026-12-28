@@ -1,10 +1,10 @@
 # Motion as data: five tools, designed as one page, not as code
 
 Draft for F and the founder, 28 December 2026 (session 2). Reading and writing only: nothing here was built or run on the Mac for this page.
-**Status after the founder's decision of 28 December, about 08:43: the seven earlier refusals are opened ("permitted, with a measure"); endless movement, a flowing band and a flowing background are among them.** The three open questions to F (the stop, the ceiling, the words) are in section 9; until F answers, the three positions of session 5 below stand. **No name in it is final.** Every key and every word below is a working name until F and the founder have chosen. The cell-design list of gaps from the
+**Status after the founder's decision of 28 December, about 08:43: the seven earlier refusals are opened ("permitted, with a measure"); endless movement, a flowing band and a flowing background are among them.** **F has answered the three questions (UI_ENGINE.md, point 10, 28 December; written into this page below): one stop button for the whole site, in the frame, with the keyboard; the script ceiling unchanged, measured raw; the words still / floating / turning / flowing with calm / normal, and a free duration with a safe floor.** Where a section below still speaks of a checkbox on the page or of positions "F may turn round", the section 5 and 6 text and the box "F's answers" under it win. **No name in it is final.** Every key and every word below is a working name until F and the founder have chosen. The cell-design list of gaps from the
 restaurant sample (`docs/design/2026-12-28-restaurant-sample-gaps.md` on `claude/public-restaurant`, due 28 December 20:00) is not read yet; section 9 is where it lands.
 
-**Positions of session 5 (supervisor), which F may turn round:** (1) the script ceiling stays the stricter one, raw under 2,048 bytes as the test measures it today; a wish for more is its own question. (2) Endless movement gets ONE stop for the whole page, in CSS, with no remembered choice in the first step. (3) The tolerant read of the header group goes with the theme's, so the reading release carries both. Sections 5, 6 and 8 are written to these three.
+**Positions of session 5 (supervisor); F's answer of 28 December keeps (1) and (3) and replaces the form of (2) (see "F's answers" below):** (1) the script ceiling stays the stricter one, raw under 2,048 bytes as the test measures it today; a wish for more is its own question. (2) Endless movement gets ONE stop for the whole page, in CSS, with no remembered choice in the first step. (3) The tolerant read of the header group goes with the theme's, so the reading release carries both. Sections 5, 6 and 8 are written to these three.
 
 The founder's list, in his words as relayed: continuous movement, appearing while scrolling, a moving band, a glowing background, a glass header. All as data
 (one page, not code), all with a ceiling on the public page's script size, all with respect for reduced motion.
@@ -68,7 +68,7 @@ Common to all, so it is said once: **CSS first**; a tool that needs script says 
 - **Touching it:** the band pauses while the pointer is over it or a link in it has focus (`:hover`, `:focus-within`); this is the cheap half of a stop control and costs nothing.
 - **Reduced motion:** the band does not move: the row wraps into lines (or scrolls by hand), and every item is shown once. The hidden copy is not displayed.
 - **Older browser:** the same (it needs only `transform` and `animation`).
-- **Five seconds:** always endless by nature, so it needs the page control of section 5. An owner cannot choose "a band that stops": that is not a band.
+- **Five seconds:** always endless by nature, so it needs the site's stop button of section 5. An owner cannot choose "a band that stops": that is not a band.
 - **To measure:** the width of the row; a band of many pictures is the expensive case (decode and layer memory), so the first measurement is a band of 12 images.
 
 ### 4.3 A glowing background (`glow`, still or breathing)
@@ -99,8 +99,9 @@ The rule is WCAG 2.2 success criterion 2.2.2: movement that starts by itself, la
 Proposal, to decide (it is M18 again):
 
 - **(a) Finite by default** for `float`, `pulse` and *breathing*: they stop by themselves inside five seconds (turns counted from the site's `motion.base`). No control needed.
-- **(b) Endless for `flow`** (and optionally for the others, if the founder wants them endless): **one control on the page**, emitted only on a page that has endless movement (zero bytes otherwise), a real `<input type="checkbox">` with a visible label «توقف حرکت» in the page's language, large enough to touch, reachable by keyboard, and a rule `:has(#stop-motion:checked) *{animation-play-state:paused}`. No script. It stops *all* movement on the page.
-- **What CSS alone cannot do:** remember the choice on the next page. A visitor who stops the band on the home page sees it move again on the next. **In the first step this is accepted (position 2): no remembered choice, no script.** If it is wanted later, a remembered choice is a script of about 150 bytes (localStorage), emitted only on pages that have the control, and it is then its own question about the ceiling (section 6).
+- **(b) Endless for `flow`** (and for the others, if an owner picks no end): **F's answer, 28 December: one stop button for the whole site, in the frame, reachable with the keyboard.** It is a real `<button>` with a visible label «توقف حرکت» in the site's language, touch-sized, placed in the frame (header or footer, which every page already carries), not in the page body. Pressing it pauses *all* movement (`animation-play-state: paused` on everything, set from one attribute on the root element). **My call, to be checked: it is emitted only on a site that has any endless movement** (zero bytes on every other site).
+- **What this costs, plainly:** "for the whole site" means the choice must survive going to the next page, and CSS alone cannot do that. So this needs a small script that sets the attribute and remembers it (about 150 bytes by my estimate; **to be measured, not claimed**). F kept the ceiling as it was, raw, so the sum must stay under 2,048 bytes as the test measures it: today's dental home is 728 raw, so the estimate fits with about 1,100 bytes to spare. A no-script version (the checkbox of the earlier draft) would stop only the page it is on; F did not choose it.
+- The button never starts movement by itself and never stores anything but "stopped"; the stored choice is read before first paint so a stopped site does not flash its band once.
 - Under reduced motion nothing endless is emitted, so there is no control to show.
 - The band also pauses by itself on hover and on focus (4.2).
 
@@ -113,10 +114,10 @@ What this page asks of it:
 | Piece | Script? | Bytes |
 |---|---|---|
 | appearing, continuous movement, band, glow, glass | none | 0 |
-| the stop control | none (a checkbox and a rule) | 0 |
-| a remembered stop (not in the first step) | about 150 bytes, only on pages with the control | not asked for now |
+| the site's stop button (set the attribute, remember it) | yes, only on a site with endless movement | about 150 (estimate, to be measured) |
+| a stop that survives the next page | the same script | included above |
 
-`motion_adds_no_script` (`crates/server/tests/motion.rs`) already proves that a page with motion has the same script as one without; it is extended to the new tools, and the 2 KiB test stays as it is. **Position 1: the ceiling stays the stricter one, raw under 2,048 bytes, exactly as the test measures it.** The sentence "2 KiB gzipped" is then read as "at most 2 KiB, and the test measures it raw"; a wish for more is its own question, not this page's. Nothing on this page needs more than today's budget.
+`motion_adds_no_script` (`crates/server/tests/motion.rs`) already proves that a page with motion has the same script as one without; it is extended to the new tools, and the 2 KiB test stays as it is. **Ceiling (position 1, kept by F on 28 December): the same limit, measured raw, under 2,048 bytes exactly as the test measures it.** The sentence "2 KiB gzipped" is then read as "at most 2 KiB, and the test measures it raw"; a wish for more is its own question, not this page's. Only the stop button adds script; the rest of the page's tools need none.
 
 ## 7. What stands still under reduced motion (the one table)
 
@@ -133,7 +134,7 @@ The checker is `motion_breaches` over every emitted `<style>`: it already refuse
 
 ## 8. Stored, and which release reads before which writes
 
-Working keys (names not final): `loop` (float, pulse) on a block; `flow` (slow, steady) on a row; `glow` (soft, strong) and `glow_move` (still, breathing) on a section or box; `header.glass` (a boolean). The parked ones, when they move: `sequence`, `scroll`, `hold`.
+Working keys (names not final; the words are F's, section "F's answers"): `motion` on a block or section with the words still / floating / turning / flowing (`still` = none; `floating` covers float and the glow's breathing; `turning` is a rotation, which this page had not drawn before; `flowing` is the band and a flowing background); `pace`: calm / normal, or a free duration (see below); `glow` (soft, strong) on a section or box; `header.glass` (a boolean). `pulse` is not in F's list: dropped unless asked for. The parked ones, when they move: `sequence`, `scroll`, `hold`.
 
 `docs/architecture/STORED_SHAPES.md` governs: the measure is the oldest release a site may go back to (today v0.18.35), and **a release writes only what that release reads**. So, for all of these together, in **two releases**, the way `span`, `span_rows` and `stay` were done (one switch, `WRITES_PLACE_KEYS` in `crates/core/src/stored_shapes.rs`):
 
@@ -145,13 +146,24 @@ No pack, twin or shipped piece carries any of them (M14).
 
 ## 9. Open for F and the founder
 
-**To F (three answers wanted; Handover line `for: F` in the commit that carries this page):** (1) **the stop**: finite by default plus one page control for what is endless (session 5's position), or something else; (2) **the ceiling**: raw under 2,048 bytes as today's test, or more; (3) **the words**: `float`/`pulse`, `flow`, `glow` (still, breathing), `material` (glass) and the owner's Persian labels. (The measures' numbers are not F's: they come from the session `engine-spec`.)
+**F's answers (UI_ENGINE.md point 10, 28 December), and what they change here:**
+
+| Question | F's answer | What I changed |
+|---|---|---|
+| the stop | one button for the whole site, in the frame, with the keyboard | section 5 (b): a button in the frame, not a checkbox on the page; needs a small remembering script |
+| the ceiling | the same, measured raw | section 6: unchanged, 2,048 raw; the stop button's script (about 150, to be measured) must fit inside it |
+| the words | still / floating / turning / flowing (بی‌حرکت، شناور، چرخان، روان); calm / normal (آرام، معمولی); a free duration with a safe floor | working keys above; `pulse` dropped; `turning` is new |
+
+**Free duration and its floor:** a free value (a length of time) follows F's free-value format. **The floor's number is not mine**: it comes from the measure (the session `engine-spec`). The reason for a floor is that a very short cycle becomes flashing (WCAG 2.3.1: not more than three flashes in any second), and a very long one is not seen to move. A duration below the floor is refused with the nearest accepted value offered (FD-84). The calm and normal words are the steps beside it; "a stored name stays valid for ever" applies to them.
+
+**Still open for F:** is `turning` only a decoration that rotates in place (a badge, a sun), or also a moving background; and does `floating` include the glow's breathing (my reading) or is that a fifth word.
 
 
 
-2. M18: finite by default and one page control for what is endless (proposed and position 2), or all endless with the control? A remembered stop is left out of the first step.
+
+2. M18: **answered by F (28 December): one stop button for the whole site, in the frame.** Whether finite-by-default for `floating` stays (my draft) is not touched by F's answer; I keep it as the default and an owner can pick no end.
 3. Which of the parked three (`sequence`, `drift`, `hold`) joins R. They are written, not browser-checked outside Chrome; my reading of 21 sketched sections found 10 already served by words that exist (`enter`, `sequence`, `connector`), 4 wanting `hold`, 1 wanting `drift`, 3 wanting a loop that was refused, 3 that no word covers.
-4. The ceiling: position 1 keeps today's, raw under 2,048 bytes; F may turn it round.
+4. The ceiling: **answered by F: unchanged, raw.**
 5. The restaurant sample's gap list (cell-design, 20:00) may add a sixth word or remove one here; this page is updated after it is read.
 6. Cost on a cheap phone is **to be measured, not claimed**: the plan is one sample page per tool, 6x CPU throttle in Chrome for frame time, the trace's layer count and paint time, and the same page on a real low-end Android phone if one can be had. No tool goes in without its number.
 
@@ -174,8 +186,8 @@ Per tool, what to build first, how it draws, and what to measure:
 
 | Tool | Build first | Draws with | Measure before dev |
 |---|---|---|---|
-| **Drifting light** (a glowing background, breathing) | a `glow` word (still, breathing) on a section or box; colour = the site's own brand or accent | a pseudo-element with a radial gradient; breathing animates only its `transform` and `opacity`, never the gradient or a blur | contrast of the text above it against the lightest and darkest point of the glow; frame time at 6x CPU on a full-width section; the stop control |
-| **Moving band** | a `flow` word (slow, steady) on a row container; the server renders a second hidden copy of the items | one `transform: translateX` on the row; pause on `:hover` and `:focus-within`; the page's one stop control | width of the row with 12 pictures (decode and layer memory); reduced motion shows one wrapped row; the stop control |
+| **Drifting light** (a glowing background, breathing) | a `glow` word (still, breathing) on a section or box; colour = the site's own brand or accent | a pseudo-element with a radial gradient; breathing animates only its `transform` and `opacity`, never the gradient or a blur | contrast of the text above it against the lightest and darkest point of the glow; frame time at 6x CPU on a full-width section; the site stop button |
+| **Moving band** | a `flow` word (slow, steady) on a row container; the server renders a second hidden copy of the items | one `transform: translateX` on the row; pause on `:hover` and `:focus-within`; the site stop button | width of the row with 12 pictures (decode and layer memory); reduced motion shows one wrapped row; the site stop button |
 | **Glass header** | one value of a material word on the header group, with an opaque stand-in; `TOLERANT_READ` on the header group first | `backdrop-filter` behind `@supports`, one generated class; the stand-in on narrow screens, for less transparency, more contrast, forced colours | **a composited contrast check** (text over the fill over the worst ground; none exists today); scroll frame time on the cheapest target phone; at most two glass surfaces per page |
 | **The light in a card** (a glow that appears in a card under the pointer) | a `hover` word beside `lift` and `glow`: a fixed centred glow needs only CSS; a light that *follows* the pointer needs a few bytes of script (counted in the 2,048) | `@media (hover:hover)` only; a pseudo-element, `opacity` | contrast of the card's text with the light on; nothing on a touch screen; script bytes if any |
 | **Layers** (overlap, a label behind or over a block) | a bounded step first (a named offset and a named layer order), free values later through the free-value format F reads once | `position` and `z-index` from named steps; never over text | **text not covered**: at the centre of every text box the top element is the text's own, at 360 and 1280; no sideways scroll; reading and focus order unchanged |
