@@ -1,6 +1,6 @@
 # Now
 
-**Updated: 2026-12-28 10:42 Tehran** by session 5, the supervisor. State of the hour: `.claude/skills/takeover/supervisor brief`.
+**Updated: 2026-12-28 10:43 Tehran** by session 5, the supervisor. State of the hour: `.claude/skills/takeover/supervisor brief`.
 The role and its limits: `docs/operations/SUPERVISOR_MANDATE.md`. The script and the mandate are in `dev` since #1390;
 FD-64 to FD-69 are in `dev` since carrier 1 (#1391).
 
@@ -19,7 +19,7 @@ The founder, to session 5: work goes on without them. **Nobody waits; nobody ask
 
 How session 5 reads it, so that nobody has to guess: a counter may not stand higher in `dev` after a merge than before it; a piece that needs a raise first looks for a way without one. A claim file for new kernel lines (`crates/core/line-budget`) is the ordinary way and no raise; `CORE_LINE_BUDGET` and `LINES_IN_A_CIRCLE` are not touched upwards. A version may go to karbaft.ir only if no reference picture and no page at rest looks different. New pieces that nobody can store yet may bring new reference pictures of their own; an existing one never changes. A new outside library waits. **Every move is allowed for this time, row by row of LEAVES.md;** until `scripts/move-only` is proven, a move gets a second session's run like everything else.
 
-**The one queue** (session 1 merges; `4` joins when the founder has said so in its own window): v0.18.41 small (#1446, in test) · `claude/next-small` (`module-db-1`, `module-texts-2` to `-5`; `13`) · then what changes no look: the header in a pack `85d85c23e`, same bytes #1432, the six numbers #1419, the map `claude/server-kernel-map`, focus #1429, documents `docs/fd80-to-83` · then P1, line A, `drift`, form fields, the free value, each reading only, each when its second run is green and no counter rises. From the start of a version's test until its tag nobody else merges.
+**The one queue** (session 1 merges; `4` joins when the founder has said so in its own window): v0.18.41 is in `dev` (67052936f, 10:39) · next v0.18.42 small (`module-db-1`, `module-texts-2` to `-5`; joined by `13`), then `module-texts-6` to `-9` · then what changes no look: the header in a pack `85d85c23e`, same bytes #1432, the six numbers #1419, the map `claude/server-kernel-map`, focus #1429, documents `docs/fd80-to-83` · then P1, line A, `drift`, form fields, the free value, each reading only, each when its second run is green and no counter rises. From the start of a version's test until its tag nobody else merges.
 
 | Who | Now | Then |
 |---|---|---|
