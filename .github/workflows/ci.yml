@@ -350,6 +350,30 @@ jobs:
       - uses: actions/checkout@v4
       - name: a closed pull request runs no job
         run: shellcheck scripts/test-ci-closed.sh scripts/ci-leftovers && bash scripts/test-ci-closed.sh
+      - name: every test file is run by a job
+        run: shellcheck scripts/test-ci-named && scripts/test-ci-named
+      - name: tests of the repository's own tools
+        run: |
+          scripts/test-adr-index
+          scripts/test-check-release-note
+          scripts/test-gh-project
+          scripts/test-package-showcases
+          cd scripts && python3 -m unittest test_course_site_to_pack.py test_export_licenses.py
+      - name: site provisioning
+        run: bash deploy/test-provision.sh
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 26
+      - name: the evaluation runner
+        run: node --test evals/test/*.test.mjs
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1
+      - name: the tools' own tests
+        run: |
+          for tool in tools/lead-scout tools/license-catalogue; do
+            (cd "$tool" && bun install --frozen-lockfile && bun test)
+          done
       - name: deploy gate
         run: bash deploy/test-gate.sh
       - name: which rust legs run
