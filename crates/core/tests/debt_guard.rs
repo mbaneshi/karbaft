@@ -48,7 +48,7 @@ const WAYS_TO_REGISTER: usize = 16;
 /// table, a typed call (`karb_module_*`), or its id written as a string. One
 /// sum, each line once, so a tie that only changes its kind is no progress.
 /// By this definition: v0.18.35 / dev b812767b8 / bundle 08924f46 = 166 / 160 / 151.
-const SERVER_TO_MODULE_LINES: usize = 151;
+const SERVER_TO_MODULE_LINES: usize = 150;
 
 /// Lines in the modules' source that use SQL only SQLite has (`json_extract`,
 /// `strftime`, `INSERT OR`, `PRAGMA`, `rowid`, ...). Each is a line that stops
