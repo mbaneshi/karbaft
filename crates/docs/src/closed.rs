@@ -139,6 +139,10 @@ fn no_calls() -> bool {
             SETXATTRAT,
             REMOVEXATTRAT,
             FILE_SETATTR,
+            // No memory, queue or semaphore shared with other processes.
+            libc::SYS_shmget,
+            libc::SYS_msgget,
+            libc::SYS_semget,
         ]
         .into_iter()
         .map(|call| (call, Vec::new()))
@@ -350,7 +354,7 @@ mod tests {
             assert_eq!(unsafe { libc::pipe(ends.as_mut_ptr()) }, 0);
             let pipe = libc::c_long::from(ends[0]);
             let fcntl = libc::SYS_fcntl;
-            let calls: [(&str, libc::c_long, [libc::c_long; 3]); 11] = [
+            let calls: [(&str, libc::c_long, [libc::c_long; 3]); 14] = [
                 ("F_SETOWN", fcntl, [pipe, 8, 0]),
                 ("F_SETSIG", fcntl, [pipe, 10, 0]),
                 ("F_SETOWN_EX", fcntl, [pipe, 15, 0]),
@@ -370,6 +374,10 @@ mod tests {
                 ("setxattrat", SETXATTRAT, [-1, 0, 0]),
                 ("removexattrat", REMOVEXATTRAT, [-1, 0, 0]),
                 ("file_setattr", FILE_SETATTR, [-1, 0, 0]),
+                // A private segment of no size, and keys nobody made: none is created.
+                ("shmget", libc::SYS_shmget, [0, 0, 0]),
+                ("msgget", libc::SYS_msgget, [0x6b61_7262, 0, 0]),
+                ("semget", libc::SYS_semget, [0x6b61_7262, 0, 0]),
             ];
             let through = calls
                 .iter()
@@ -390,7 +398,7 @@ mod tests {
         }
 
         std::thread::spawn(|| {
-            assert_eq!(let_through().len(), 11, "the calls themselves must work");
+            assert_eq!(let_through().len(), 14, "the calls themselves must work");
             assert!(no_calls());
             assert_eq!(let_through(), Vec::<&str>::new());
         })
