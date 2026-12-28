@@ -129,6 +129,17 @@ pub(crate) const SETUP: &str = "
     BEGIN
         SELECT RAISE(ABORT, 'field.locked:currency');
     END;
+    -- The sentence a buyer agreed to is written once, like the amounts.
+    CREATE TRIGGER IF NOT EXISTS shop_shop_order_guard_agreed
+    BEFORE UPDATE OF data ON shop_shop_order
+    WHEN json_extract(OLD.data, '$.number') > 0 AND (
+        (coalesce(json_extract(OLD.data, '$.agreed_to'), '') <> ''
+            AND json_extract(NEW.data, '$.agreed_to') IS NOT json_extract(OLD.data, '$.agreed_to'))
+        OR (json_extract(OLD.data, '$.agreed_at') IS NOT NULL
+            AND json_extract(NEW.data, '$.agreed_at') IS NOT json_extract(OLD.data, '$.agreed_at')))
+    BEGIN
+        SELECT RAISE(ABORT, 'field.locked:agreed_to');
+    END;
     -- Its earlier names; the guard above is in place before they go.
     DROP TRIGGER IF EXISTS shop_shop_order_guard_2;
     DROP TRIGGER IF EXISTS shop_shop_order_guard;";
@@ -654,13 +665,19 @@ impl Entity for Order {
             jalali::persian_digits(&order.number.to_string())
         );
         let now = timestamp(ctx);
-        // No language on the request means the site's own, not Persian.
-        let lang = match ctx.lang {
-            Some(lang) => lang,
-            None => base_lang_in(&mut *tx).await?,
-        };
-        order.agreed_to = crate::order_pages::consent_text(Some(lang)).to_owned();
-        order.agreed_at = Some(now.clone());
+        // Only a visitor was shown a sentence: an order a person makes by
+        // hand stores none.
+        order.agreed_to.clear();
+        order.agreed_at = None;
+        if ctx.actor.kind == ActorKind::Visitor {
+            // No language on the request means the site's own, not Persian.
+            let lang = match ctx.lang {
+                Some(lang) => lang,
+                None => base_lang_in(&mut *tx).await?,
+            };
+            order.agreed_to = crate::order_pages::consent_text(Some(lang)).to_owned();
+            order.agreed_at = Some(now.clone());
+        }
         order.placed_at = Some(now);
         order.items = String::new();
         order.delivery = String::new();

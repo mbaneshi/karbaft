@@ -396,6 +396,35 @@ async fn only_the_allowed_moves_are_made() {
 }
 
 #[tokio::test]
+async fn an_order_made_by_hand_stores_no_consent() {
+    let st = store().await;
+    let token = token();
+    let mut data = order(&st, &token);
+    data.as_object_mut().unwrap().remove("key");
+    data.as_object_mut().unwrap().remove("token");
+    data["agreed_to"] = json!("جمله‌ای که کسی ندیده");
+    data["agreed_at"] = json!("2020-01-01T00:00:00.000Z");
+    let out =
+        st.s.run("shop_order.create", json!({ "data": data }))
+            .await
+            .unwrap();
+    let row = self::data(&st, out["id"].as_str().unwrap()).await;
+    assert_eq!(row["number"], 1001);
+    assert_eq!(row["agreed_to"], "");
+    assert!(row["agreed_at"].is_null(), "{}", row["agreed_at"]);
+}
+
+#[tokio::test]
+async fn an_order_with_a_consent_can_still_be_erased() {
+    let st = store().await;
+    let (id, _) = placed(&st).await;
+    st.s.run("shop_order.erase", json!({ "id": id }))
+        .await
+        .unwrap();
+    assert!(st.s.get("shop_order", &id).await.is_none());
+}
+
+#[tokio::test]
 async fn the_generated_writes_cannot_move_an_order_or_change_its_amounts() {
     let st = store().await;
     let (id, _) = placed(&st).await;
@@ -413,6 +442,10 @@ async fn the_generated_writes_cannot_move_an_order_or_change_its_amounts() {
         ("key_hash", json!("0".repeat(64))),
         ("payment_method", json!("on_delivery")),
         ("placed_at", json!("2020-01-01T00:00:00.000Z")),
+        ("agreed_to", json!("")),
+        ("agreed_to", json!("جمله‌ای دیگر")),
+        ("agreed_at", Value::Null),
+        ("agreed_at", json!("2020-01-01T00:00:00.000Z")),
         ("state", json!("delivered")),
         ("state", json!("cancelled")),
         ("payment_state", json!("refunded")),
