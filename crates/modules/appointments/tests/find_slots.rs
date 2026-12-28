@@ -306,10 +306,31 @@ async fn held_and_booked_times_are_gone() {
     let after = find(&s, q).await;
     assert_eq!(labels(&after), vec!["۱۰:۰۰"]);
     let json = after.to_string();
+    // The number in any form it is written with, anywhere; then what is left of
+    // it (a part, a masked one), outside the values that are random.
     assert!(
-        !json.contains("مریم") && !json.contains("0912"),
-        "no personal data"
+        !json.contains("مریم")
+            && !json.contains("9123456789")
+            && !without_random(&after).to_string().contains("0912"),
+        "no personal data: {json}"
     );
+}
+
+/// `answer` without its ids and slot tokens. They are random, and one can hold
+/// the digits `0912` by chance.
+fn without_random(answer: &Value) -> Value {
+    let id = |s: &str| s.len() == 36 && s.bytes().all(|b| b.is_ascii_hexdigit() || b == b'-');
+    match answer {
+        Value::String(s) if id(s) => Value::Null,
+        Value::Array(a) => a.iter().map(without_random).collect(),
+        Value::Object(o) => o
+            .iter()
+            .filter(|(k, _)| *k != "token")
+            .map(|(k, v)| (k.clone(), without_random(v)))
+            .collect::<serde_json::Map<_, _>>()
+            .into(),
+        other => other.clone(),
+    }
 }
 
 #[tokio::test]
