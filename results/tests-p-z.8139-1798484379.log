@@ -1,0 +1,152 @@
+   Compiling jobserver v0.1.36
+   Compiling stable_deref_trait v1.2.1
+   Compiling zerofrom v0.1.8
+   Compiling smallvec v1.16.6
+   Compiling writeable v0.6.4
+   Compiling yoke v0.8.4
+   Compiling cc v1.13.0
+   Compiling zerovec v0.11.9
+   Compiling litemap v0.8.3
+   Compiling zerotrie v0.2.5
+   Compiling zlib-rs v0.6.10
+   Compiling tinystr v0.8.5
+   Compiling icu_locale_core v2.4.0
+   Compiling potential_utf v0.1.6
+   Compiling icu_provider v2.4.0
+   Compiling icu_collections v2.4.0
+   Compiling icu_properties v2.4.0
+   Compiling flate2 v1.1.11
+   Compiling icu_normalizer v2.4.0
+   Compiling bytemuck_derive v1.12.1
+   Compiling idna_adapter v1.2.2
+   Compiling idna v1.1.0
+   Compiling url v2.5.9
+   Compiling parking_lot_core v0.9.12
+   Compiling parking_lot v0.12.5
+   Compiling libsqlite3-sys v0.40.0
+   Compiling png v0.18.1
+   Compiling futures-intrusive v0.5.0
+   Compiling referencing v0.66.1
+   Compiling bytemuck v1.25.2
+   Compiling sqlx-core v0.9.1
+   Compiling jsonschema-graph v0.66.1
+   Compiling jsonschema v0.66.1
+   Compiling image v0.25.10
+   Compiling icu_locale_fallback_data v2.4.0
+   Compiling icu_locale_fallback v2.4.0
+   Compiling ring v0.17.14
+   Compiling sqlx-sqlite v0.9.1
+   Compiling sqlx-macros-core v0.9.1
+   Compiling rustls v0.23.48
+   Compiling hyper v1.13.0
+   Compiling rustls-webpki v0.103.17
+   Compiling hyper-util v0.1.21
+   Compiling sqlx-macros v0.9.1
+   Compiling tokio-rustls v0.26.6
+   Compiling hyper-rustls v0.27.10
+   Compiling tower-http v0.6.11
+   Compiling reqwest v0.12.28
+   Compiling sqlx v0.9.1
+   Compiling karb-core v0.1.0 (/root/s6-tree/crates/core)
+   Compiling phf_shared v0.14.0
+   Compiling fastrand v2.5.0
+   Compiling phf_generator v0.14.0
+   Compiling phf_macros v0.14.0
+   Compiling font-types v0.12.7
+   Compiling icu_casemap_data v2.4.0
+   Compiling dtoa v1.0.11
+   Compiling icu_segmenter_data v2.4.0
+   Compiling dtoa-short v0.3.5
+   Compiling read-fonts v0.45.1
+   Compiling phf v0.14.0
+   Compiling derive_more-impl v2.1.1
+   Compiling cssparser-macros v0.7.1
+   Compiling glob v0.3.4
+   Compiling alloc-no-stdlib v3.0.0
+   Compiling axum v0.8.9
+   Compiling karb-module-blocks v0.1.0 (/root/s6-tree/crates/modules/blocks)
+   Compiling karb-module-crm v0.1.0 (/root/s6-tree/crates/modules/crm)
+   Compiling karb-engine v0.1.0 (/root/s6-tree/crates/engine)
+   Compiling alloc-stdlib v0.3.0
+   Compiling libwebp-sys v0.14.5
+   Compiling cssparser v0.38.0
+   Compiling derive_more v2.1.1
+   Compiling servo_arc v0.6.0
+   Compiling typed-builder-macro v0.23.2
+   Compiling rustc-hash v2.1.4
+   Compiling precomputed-hash v0.1.1
+   Compiling new_debug_unreachable v1.0.6
+   Compiling selectors v0.43.0
+   Compiling icu_segmenter v2.4.0
+   Compiling icu_casemap v2.4.0
+   Compiling brotli-decompressor v6.4.2
+   Compiling harfrust v0.14.0
+   Compiling typed-builder v0.23.2
+   Compiling karb-module-appointments v0.1.0 (/root/s6-tree/crates/modules/appointments)
+   Compiling skrifa v0.48.0
+   Compiling karb-fleet-proto v0.1.0 (/root/s6-tree/crates/fleet-proto)
+   Compiling libz-rs-sys v0.6.10
+   Compiling quick_cache v0.7.0
+   Compiling serde_bytes v0.11.19
+   Compiling pastey v0.2.3
+   Compiling xxhash-rust v0.8.21
+   Compiling thin-vec v0.2.21
+   Compiling imagesize v0.15.0
+   Compiling data-url v0.3.2
+   Compiling takumi-core v0.40.1
+   Compiling karb-module-licenses v0.1.0 (/root/s6-tree/crates/modules/licenses)
+   Compiling jpeg-encoder v0.7.1
+   Compiling tracing-subscriber v0.3.24
+   Compiling karb-module-shop v0.1.0 (/root/s6-tree/crates/modules/shop)
+   Compiling lopdf v0.42.0
+   Compiling zip v9.10.1
+   Compiling karb-module-journeys v0.1.0 (/root/s6-tree/crates/modules/journeys)
+   Compiling pdf-extract v0.12.1
+   Compiling calamine v0.40.0
+   Compiling karb-module-work v0.1.0 (/root/s6-tree/crates/modules/work)
+   Compiling karb-docs v0.1.0 (/root/s6-tree/crates/docs)
+   Compiling karb-module-fleet v0.1.0 (/root/s6-tree/crates/modules/fleet)
+   Compiling karb-module-leads v0.1.0 (/root/s6-tree/crates/modules/leads)
+   Compiling takumi-raster v0.10.1
+   Compiling karb-module-redirects v0.1.0 (/root/s6-tree/crates/modules/redirects)
+   Compiling karb-provider-openai-compat v0.1.0 (/root/s6-tree/crates/providers/openai_compat)
+   Compiling karb-module-aliases v0.1.0 (/root/s6-tree/crates/modules/aliases)
+   Compiling karb-module-faq v0.1.0 (/root/s6-tree/crates/modules/faq)
+   Compiling karb-provider-bale v0.1.0 (/root/s6-tree/crates/providers/bale)
+   Compiling karb-module-knowledge v0.1.0 (/root/s6-tree/crates/modules/knowledge)
+   Compiling takumi v2.23.2
+   Compiling karb-module-studio v0.1.0 (/root/s6-tree/crates/modules/studio)
+   Compiling karb-module-seo v0.1.0 (/root/s6-tree/crates/modules/seo)
+   Compiling karb-modules v0.1.0 (/root/s6-tree/crates/modules/all)
+   Compiling karb-provider-zarinpal v0.1.0 (/root/s6-tree/crates/providers/zarinpal)
+   Compiling karb-provider-ifthenpay v0.1.0 (/root/s6-tree/crates/providers/ifthenpay)
+   Compiling karb-provider-stripe v0.1.0 (/root/s6-tree/crates/providers/stripe)
+   Compiling karb-provider-zibal v0.1.0 (/root/s6-tree/crates/providers/zibal)
+   Compiling karb-server v0.1.0 (/root/s6-tree/crates/server)
+   Compiling karb-provider-smsgate v0.1.0 (/root/s6-tree/crates/providers/smsgate)
+   Compiling karb-provider-kavenegar v0.1.0 (/root/s6-tree/crates/providers/kavenegar)
+   Compiling karb-provider-s3 v0.1.0 (/root/s6-tree/crates/providers/s3)
+   Compiling karb-daftar v0.1.0 (/root/s6-tree/crates/daftar)
+   Compiling karb-provider-mellipayamak v0.1.0 (/root/s6-tree/crates/providers/mellipayamak)
+   Compiling karb-agent v0.1.0 (/root/s6-tree/crates/agent)
+   Compiling karb-contract v0.1.0 (/root/s6-tree/crates/contract)
+   Compiling libm v0.2.16
+   Compiling icu_calendar_data v2.4.0
+   Compiling core_maths v0.1.1
+   Compiling calendrical_calculations v0.2.4
+   Compiling ixdtf v0.6.7
+   Compiling karb-hub v0.1.0 (/root/s6-tree/crates/hub)
+   Compiling icu_calendar v2.4.0
+   Compiling karb-module-channels v0.1.0 (/root/s6-tree/crates/modules/channels)
+    Finished `test` profile [unoptimized] target(s) in 4m 03s
+163 programs in 187 processes, 3 at once
+
+1453 passed, 0 failed, 5 ignored in 259 s; the longest:
+      72 s  slots_yardstick
+      63 s  pack_demo demo_rows_land_once
+      33 s  showcases
+      32 s  theme_palette
+      28 s  pack_targets
+      26 s  sample_site
+      24 s  page_snapshots every_pack_v2_page_renders_stable
+      23 s  roles
