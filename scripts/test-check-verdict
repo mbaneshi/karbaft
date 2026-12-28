@@ -54,18 +54,25 @@ good; rm r/release.g.log; want fail "log is missing or was changed" "a result wi
 good; rm r/run.g.end; want fail "release: no passing result" "a cancelled run"
 good; echo "tree=abc" >r/run.g.end; want fail "release: no passing result" "a run that ended on another tree"
 good; put release 0 4 0 "$(printf '0%.0s' {1..40})" "" old; want pass "note: release: ignored, tested another tree" "an old tree beside a good run"
-good; echo session=x >r/run.7-7.start; want fail "run 7-7 of x did not end" "a run that died, no reason given"
-export CHECK_UNFINISHED='7-7=the machine was restarted'; want pass "run 7-7 of x did not end: the machine was restarted" "a run that died, with a reason"
-unset CHECK_UNFINISHED
-good; put release 1 4 0 "" "" again; export CHECK_AGAIN='release=the machine ran out of memory'; want pass "was RED on m, ran again and passed: the machine ran out of memory" "red, ran again, with a reason"
-good; rm r/release.g.result; put release 1 4 0 "" "" again; want fail "release: FAILED" "a reason without a passing run"
-unset CHECK_AGAIN
+good; echo session=x >r/run.7-7.start; want fail "run 7-7 of x did not end" "a run that died, no reason said"
+echo '7-7=the machine was restarted' >r/said.reason
+want fail "said: the machine was restarted; " "said, not accepted"
+export CHECK_ACCEPT=7-7; want pass "run 7-7 of x did not end: the machine was restarted" "a run that died, said and accepted"
+rm r/said.reason; want fail "run 7-7 of x did not end" "accepted, but nobody said why"
+unset CHECK_ACCEPT
+good; put release 1 4 0 "" "" again; echo 'release=the machine ran out of memory' >r/said.reason
+want fail "release: FAILED, red 1 of 2 runs" "red, said, not accepted"
+export CHECK_ACCEPT=release; want pass "release: red 1 of 2 runs, last on m; passed too; said: the machine ran out of memory" "red, said and accepted"
+rm r/release.g.result; want fail "release: FAILED, red 1 of 1 runs" "accepted without a passing run"
+good; put release 1 4 0 "" "" again; echo 'release=   ' >r/said.reason; want fail "release: FAILED" "a reason without words"
+unset CHECK_ACCEPT
 good; export RAN_ON=Darwin; put release 0 4 0; unset RAN_ON; want fail "release: no passing result" "tests run on a Mac"
 good; sed -i.bak 's/^seconds=5/seconds=x[$(touch pwned)]/' r/release.g.result; want fail "a number in the result is not a number" "not a number"
 [ ! -e pwned ] || { echo "WRONG (a result file ran a command)"; exit 1; }
 good; echo 'release 9' >last; export CHECK_LAST=$PWD/last; want fail "release: 4 tests, the last merge had 9" "fewer than the last merge"
-export CHECK_FEWER='release=five tests of a removed screen'; want pass "5 tests fewer than the last merge" "fewer, with a reason"
-unset CHECK_LAST CHECK_FEWER
+echo 'release=five tests of a removed screen' >r/said.reason; export CHECK_ACCEPT=release
+want pass "5 tests fewer than the last merge: five tests of a removed screen" "fewer, said and accepted"
+unset CHECK_LAST CHECK_ACCEPT
 sed -i.bak 's/^for p in web fmt/echo "H0 safety: x"\nfor p in web fmt/' scripts/mac-check; git commit -qam odd
 good; want fail "cannot be read" "a line of the list it cannot read"
 git reset -q --hard HEAD~1

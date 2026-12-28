@@ -12,8 +12,9 @@
 # and a test part that counted no test (cad-module has none today). So does a
 # result without its log, with another log, with numbers its log does not give,
 # of a run that never ended, or with fewer tests than scripts/check-counts says.
-# A red result counts until CHECK_AGAIN (part=reason lines) names it and a run of
-# it passed; CHECK_UNFINISHED (run=reason) a run with a start and no end; CHECK_FEWER likewise for fewer tests than CHECK_LAST (the last merge).
+# A red result, a run that did not end and fewer tests than CHECK_LAST (the last
+# merge) count until the session that ran has said why (*.reason files) and the
+# merger names it in CHECK_ACCEPT (one name a line).
 # This finds mistakes and careless edits. It does not prove that a run happened:
 # whoever writes a result can write its log. After the merge
 # `git rev-parse 'origin/dev^{tree}'` must print the same tree.
@@ -34,27 +35,38 @@ parts=$(sed -n 's/^\([a-z0-9-]*\): .*/\1/p' <<<"$plan")
 [ "$(wc -w <<<"$parts")" -ge 5 ] || { echo "CHECK FAIL tree $tree: the list of parts is too short"; exit 1; }
 
 counts=$root/scripts/check-counts
+# A tree from before the gate has none: the judge's own.
+[ -s "$counts" ] || counts=$here/check-counts
 [ -s "$counts" ] || { echo "CHECK FAIL tree $tree: no scripts/check-counts"; exit 1; }
 
 shopt -s nullglob
 files=()
+folders=("$@")
 for d in "$@"; do files+=("$d"/*.result); done
 get() { sed -n "s/^$2=//p" "$1"; }
-# reason <list of part=reason lines> <part>
-reason() { sed -n "s/^$2=//p" <<<"$1" | head -1; }
+# said <name>: the reasons the sessions that ran published for it, "why (who)".
+said() {
+	local d who out=
+	for d in "${folders[@]}"; do
+		who=${d%/results} && who=${who##*/verdict/} && who=${who%%/*}
+		out+=$(sed -n "s/^$1=\(.*[^[:space:]]\).*/\1/p" "$d"/*.reason </dev/null 2>/dev/null | head -3 | tr '\n' ';')
+	done
+	echo "${out%;}"
+}
+accepted() { grep -qxF -- "$1" <<<"${CHECK_ACCEPT:-}"; }
 number() { [[ $1 =~ ^[0-9]{1,9}$ ]]; }
 note() { echo "  note: $*"; }
-declare -A ok red most
+declare -A ok red most reds ran
 tests=0 seconds=0
 for d in "$@"; do
 	for f in "$d"/run.*.start; do
 		[ ! -f "${f%.start}.end" ] || continue
 		id=${f##*/run.} && id=${id%.start}
-		why=$(reason "${CHECK_UNFINISHED:-}" "$id")
-		if [ -n "$why" ]; then
+		why=$(said "$id")
+		if [ -n "$why" ] && accepted "$id"; then
 			note "run $id of $(get "$f" session) did not end: $why"
 		else
-			say "run $id of $(get "$f" session) did not end (killed, or still running); if that is understood: --unfinished $id=reason"
+			say "run $id of $(get "$f" session) did not end (killed, or still running)${why:+; said: $why}; the session says why (ci-verdict reason), the merger: --accept $id"
 		fi
 	done
 done
@@ -66,8 +78,13 @@ for f in ${files[@]+"${files[@]}"}; do
 	n=$(get "$f" passed) bad_n=$(get "$f" failed) rc=$(get "$f" exit) took=$(get "$f" seconds)
 	# A result file is text a session wrote: only digits reach the arithmetic.
 	if ! { number "$n" && number "$bad_n" && number "$rc" && number "$took"; }; then say "$p: a number in the result is not a number"; continue; fi
+	ran[$p]=$((${ran[$p]:-0} + 1))
 	# A red result counts wherever it comes from, ended or not.
-	if [ "$rc" != 0 ] || [ "$bad_n" != 0 ]; then red[$p]="$(get "$f" machine)"; continue; fi
+	if [ "$rc" != 0 ] || [ "$bad_n" != 0 ]; then
+		red[$p]="$(get "$f" machine)"
+		reds[$p]=$((${reds[$p]:-0} + 1))
+		continue
+	fi
 	run=${f%.result} && run=${run##*.}
 	log=${f%.result}.log
 	if [ "$(get "$(dirname "$f")/run.$run.end" tree 2>/dev/null)" != "$tree" ]; then note "$p: ignored, run $run did not end on this tree"; continue; fi
@@ -89,8 +106,8 @@ for f in ${files[@]+"${files[@]}"}; do
 		[ "$n" -gt 0 ] && [ "$n" -ge "$floor" ] || { say "$p: $n tests, scripts/check-counts says $floor; if fewer is right, lower it and say why"; continue; }
 		last=$([ -z "${CHECK_LAST:-}" ] || awk -v p="$p" '$1 == p {print $2}' "$CHECK_LAST")
 		if number "$last" && [ "$n" -lt "$last" ]; then
-			why=$(reason "${CHECK_FEWER:-}" "$p")
-			[ -n "$why" ] || { say "$p: $n tests, the last merge had $last; if fewer is right: --fewer $p=reason"; continue; }
+			why=$(said "$p")
+			{ [ -n "$why" ] && accepted "$p"; } || { say "$p: $n tests, the last merge had $last${why:+; said: $why}; if fewer is right: the session says why, the merger: --accept $p"; continue; }
 			note "$p: $((last - n)) tests fewer than the last merge: $why"
 		fi
 		;;
@@ -101,11 +118,12 @@ for f in ${files[@]+"${files[@]}"}; do
 done
 for p in $parts; do
 	if [ -n "${red[$p]:-}" ]; then
-		why=$(reason "${CHECK_AGAIN:-}" "$p")
-		if [ -n "$why" ] && [ -n "${ok[$p]:-}" ]; then
-			note "$p: was RED on ${red[$p]}, ran again and passed: $why"
+		why=$(said "$p")
+		how="red ${reds[$p]} of ${ran[$p]} runs"
+		if [ -n "$why" ] && accepted "$p" && [ -n "${ok[$p]:-}" ]; then
+			note "$p: $how, last on ${red[$p]}; passed too; said: $why"
 		else
-			say "$p: FAILED on ${red[$p]}"
+			say "$p: FAILED, $how, last on ${red[$p]}${why:+; said: $why}"
 		fi
 	elif [ -z "${ok[$p]:-}" ]; then
 		say "$p: no passing result"

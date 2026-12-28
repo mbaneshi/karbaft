@@ -5,6 +5,9 @@
 #                                           (MAC_CHECK_RESULTS) for the tree of HEAD;
 #                                           mac-check does this itself when
 #                                           MAC_CHECK_PUBLISH=<session> is set
+#   ci-verdict reason <session> <name>=<why>...  what the session that ran says about
+#                                           a red part, a run that did not end (its
+#                                           id) or fewer tests; the merger accepts it
 #   ci-verdict                              judge HEAD against the dev tip of now
 #
 # One branch per run, check-results/<tree>/<session>/<run>: a commit without
@@ -53,6 +56,22 @@ if [ "${1:-}" = publish ]; then
 		git push -q origin "$(git commit-tree "$files" ${parent[@]+"${parent[@]}"} -m "run $run of $session for tree $tree"):$ref"
 		echo "published: ${ref#refs/heads/}"
 	done
+	exit
+fi
+
+if [ "${1:-}" = reason ]; then
+	session=${2:?session name}
+	shift 2
+	[[ $session =~ ^[A-Za-z0-9_-]+$ ]] || { echo "session name: letters, digits, _ - only"; exit 2; }
+	[ $# -gt 0 ] || { echo "a reason is name=why"; exit 2; }
+	for r in "$@"; do
+		[[ $r =~ ^[a-z0-9-]+=.*[^[:space:]] ]] || { echo "a reason is name=why, with words: $r"; exit 2; }
+	done
+	printf '%s\n' "$@" >"$work/said"
+	GIT_INDEX_FILE=$work/index git update-index --add --cacheinfo "100644,$(git hash-object -w "$work/said"),results/said.reason"
+	ref=refs/heads/check-results/$tree/$session/reason-$(date +%s)-$$
+	git push -q origin "$(git commit-tree "$(GIT_INDEX_FILE=$work/index git write-tree)" -m "reason from $session for tree $tree"):$ref"
+	echo "published: ${ref#refs/heads/}"
 	exit
 fi
 

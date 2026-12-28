@@ -2,8 +2,12 @@
 # Merge one tested pull request into dev: the merge itself checks. A green or red
 # `check` on the pull request is only a colour, because dev cannot require it.
 #
-#   scripts/ci-merge <pull request> <commit> [--ran-again part=reason]...
-#        [--unfinished run=reason]... [--fewer part=reason]...
+#   scripts/ci-merge <pull request> <commit> [--accept name]...
+#   scripts/ci-merge --would <pull request> <commit> [--accept name]...
+#
+# --would is the rehearsal: it judges and compares against the live dev with the
+# scripts beside this file, says WOULD MERGE or WOULD REFUSE and why, and merges,
+# records and writes nothing.
 #
 # 1. reads the dev tip of NOW; the commit must contain it, so that the merge
 #    makes exactly the commit's tree;
@@ -14,33 +18,34 @@
 #    3 it is not, and this says so and names both trees. The next step is then a
 #    full run on dev, not a repair by hand.
 #
-# --ran-again: a part was red on this tree, was run again and passed; say why.
-# --unfinished: a run has a start mark and no end; say why that is understood.
-# --fewer: a part ran fewer tests than in the last merge made here; say why.
-# All are written, with the counts, to the branch check-results/merged; so is
-# every merge made here, documents and changes to the check too.
+# --accept: a part that was red or ran fewer tests than in the last merge made
+# here, or a run with a start and no end. The session that ran has to have said
+# why (scripts/ci-verdict reason); the merger only accepts it. What was accepted
+# is written, with the counts, to the branch check-results/merged; so is every
+# merge made here, documents and changes to the check too.
 #
 # A change to the check itself is not judged by a verdict: it needs a green
 # ordinary run of exactly that commit, and the same reading of dev before and after.
 #
 # Only session 1 runs this, and not before the founder switches the verdict on.
 set -euo pipefail
-stop() { echo "NOT MERGED: $*"; exit 1; }
+would=0
+if [ "${1:-}" = --would ]; then would=1 && shift; fi
+stop() {
+	if [ "$would" = 1 ]; then echo "WOULD REFUSE, because: $*"; else echo "NOT MERGED: $*"; fi
+	exit 1
+}
 [ $# -ge 2 ] || { sed -n '5,6s/^# *//p' "$0"; exit 2; }
+here=$(CDPATH='' cd -- "$(dirname "$0")" >/dev/null && pwd)
 pr=$1
 [[ $pr =~ ^[0-9]+$ ]] || stop "not a pull request number: $pr"
 sha=$(git rev-parse --verify -q "$2^{commit}") || stop "no commit $2"
 tree=$(git rev-parse "$sha^{tree}")
 shift 2
-again='' unfinished='' fewer=''
+accept=''
 while [ $# -gt 0 ]; do
-	[[ ${2:-} =~ ^[a-z0-9-]+=.+ ]] || stop "$1 needs name=reason"
-	case "$1" in
-	--ran-again) again+=$2$'\n' ;;
-	--unfinished) unfinished+=$2$'\n' ;;
-	--fewer) fewer+=$2$'\n' ;;
-	*) stop "unknown argument $1" ;;
-	esac
+	{ [ "$1" = --accept ] && [[ ${2:-} =~ ^[a-z0-9-]+$ ]]; } || stop "expected --accept name, got $1 ${2:-}"
+	accept+=$2$'\n'
 	shift 2
 done
 
@@ -55,7 +60,13 @@ read -r base draft <<<"$(gh pr view "$pr" --json baseRefName,isDraft --jq '"\(.b
 
 tmp=$(mktemp -d)
 trap 'git worktree remove --force "$tmp/tree" >/dev/null 2>&1 || true; rm -rf "$tmp"' EXIT
-git archive "$dev" scripts | tar -x -C "$tmp"
+if [ "$would" = 1 ]; then
+	# dev has no gate yet: the rehearsal is judged by the branch this file is on.
+	cp -R "$here" "$tmp/scripts"
+	echo "rehearsal: judged by the scripts in $here, against dev ${dev:0:9}"
+else
+	git archive "$dev" scripts | tar -x -C "$tmp"
+fi
 gate=$(printf '%s\n' "$files" | EVENT=pull_request MAC_GATE=true bash "$tmp/scripts/ci-gate.sh")
 case "$gate" in
 gate=docs)
@@ -64,7 +75,8 @@ gate=docs)
 	;;
 gate=true)
 	git worktree add -q --detach "$tmp/tree" "$sha"
-	(cd "$tmp/tree" && CHECK_AGAIN=$again CHECK_UNFINISHED=$unfinished CHECK_FEWER=$fewer CHECK_COUNTS_OUT=$tmp/counts bash "$tmp/scripts/ci-verdict") || stop "no verdict for this tree"
+	(cd "$tmp/tree" && CHECK_ACCEPT=$accept CHECK_COUNTS_OUT=$tmp/counts bash "$tmp/scripts/ci-verdict") | tee "$tmp/verdict" ||
+		stop "no verdict for this tree: $(sed -n 's/^  \([^n].*\)/\1/p' "$tmp/verdict" | head -5 | tr '\n' ';')$(grep '^NOT TESTED' "$tmp/verdict" || true)"
 	by=verdict
 	;;
 gate=false)
@@ -77,6 +89,13 @@ gate=false)
 	;;
 *) stop "the rule gave no answer: $gate" ;;
 esac
+
+if [ "$would" = 1 ]; then
+	[ ! -s "$tmp/counts" ] || sed 's/^/count /' "$tmp/counts"
+	echo "WOULD MERGE pull request $pr ($by): tree $tree onto dev ${dev:0:9}"
+	echo "after the ordinary merge, this must print that tree: git fetch origin dev && git rev-parse 'origin/dev^{tree}'"
+	exit 0
+fi
 
 merged=0
 gh pr merge "$pr" --merge --match-head-commit "$sha" || merged=$?
@@ -105,7 +124,7 @@ record() {
 	[ -e "$tmp/counts" ] || : >"$tmp/counts"
 	GIT_INDEX_FILE=$index git update-index --add --cacheinfo "100644,$(git hash-object -w "$tmp/counts"),counts" || return 1
 	git push -q origin "$(git commit-tree "$(GIT_INDEX_FILE=$index git write-tree)" ${parent[@]+"${parent[@]}"} \
-		-m "merged pull request $pr, $sha onto $dev" -m "by: $by" -m "ran again: ${again:-none}" \
-		-m "unfinished: ${unfinished:-none}" -m "fewer: ${fewer:-none}"):refs/heads/check-results/merged"
+		-m "merged pull request $pr, $sha onto $dev" -m "by: $by" -m "accepted: ${accept:-none}" \
+		-m "$([ ! -f "$tmp/verdict" ] || grep '^  note:' "$tmp/verdict" || echo 'no notes')"):refs/heads/check-results/merged"
 }
 record || echo "WARNING: merged, but the record was not written; the next verdict compares with the one before"
