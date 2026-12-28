@@ -647,7 +647,7 @@ pub async fn topup_tx(
 /// Takes a fixed `amount_rial` at once, on the caller's transaction, as one
 /// `capture` entry; returns its id. Unlike a metered capture it never runs
 /// free: without a wallet holding the amount it fails.
-pub(crate) async fn spend_tx(
+pub async fn spend_tx(
     tx: &mut SqliteConnection,
     ctx: &Ctx,
     amount_rial: i64,
@@ -1021,7 +1021,7 @@ fn clamp_rial(v: i128) -> i64 {
 }
 
 /// The periods a feature is sold for; a price list naming another is refused.
-pub(crate) fn period_days(unit: &str) -> Option<i64> {
+pub fn period_days(unit: &str) -> Option<i64> {
     match unit {
         "30d" => Some(30),
         "365d" => Some(365),

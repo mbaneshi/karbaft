@@ -8,6 +8,7 @@ homepage.workspace = true
 repository.workspace = true
 
 [dependencies]
+karb-base = { path = "../base" }
 async-trait = "0.1.92"
 anyhow = "1.0.105"
 argon2 = "0.6.0"
@@ -36,7 +37,7 @@ unsafe_code = "forbid"
 
 [features]
 # Exposes the provider contract suites to provider crates' tests.
-contract = []
+contract = ["karb-base/contract"]
 # `karb_core::sdk::testkit`: a throwaway site for module tests.
 testkit = ["dep:tempfile"]
 

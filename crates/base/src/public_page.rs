@@ -8,7 +8,7 @@ use std::collections::BTreeMap;
 use std::{future::Future, pin::Pin};
 
 /// Slugs are `^[a-z0-9-]{1,60}$`: page and module addresses follow it.
-pub(crate) fn slug_ok(slug: &str) -> bool {
+pub fn slug_ok(slug: &str) -> bool {
     (1..=60).contains(&slug.len())
         && slug
             .bytes()
@@ -16,7 +16,7 @@ pub(crate) fn slug_ok(slug: &str) -> bool {
 }
 
 /// Slugs the public router owns: no page and no module address may take one.
-pub(crate) const RESERVED: [&str; 10] = [
+pub const RESERVED: [&str; 10] = [
     "admin", "v1", "static", "blog", "f", "healthz", "plans", "ar", "en", "fa",
 ];
 

@@ -14,7 +14,7 @@ use tokio::sync::{Mutex as TurnLock, OwnedMutexGuard};
 pub const DB_FILE: &str = "karb.db";
 
 /// The migrations this binary carries.
-pub static MIGRATOR: sqlx::migrate::Migrator = sqlx::migrate!("./migrations");
+pub static MIGRATOR: sqlx::migrate::Migrator = sqlx::migrate!("../core/migrations");
 
 /// `(applied, carried)`: successful migrations in the database and the
 /// number this binary carries (H0-12).

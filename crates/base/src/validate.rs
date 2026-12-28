@@ -43,7 +43,7 @@ pub(crate) fn normalize_strings(v: Value, lang: Lang) -> Value {
 
 /// Schema violations of `data` as `(pointer, code, message)`; a missing
 /// required property points at the property itself, not its parent.
-pub(crate) fn schema_errors(
+pub fn schema_errors(
     validator: &jsonschema::Validator,
     data: &Value,
 ) -> Vec<(String, String, String)> {

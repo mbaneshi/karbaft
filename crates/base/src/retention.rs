@@ -64,7 +64,7 @@ pub struct Report {
 }
 
 /// The ids an entity's retention rule selects, oldest first; `?1` is the cutoff.
-pub(crate) fn candidates_sql(def: &EntityDef) -> String {
+pub fn candidates_sql(def: &EntityDef) -> String {
     let extra = def
         .retention_where
         .as_deref()

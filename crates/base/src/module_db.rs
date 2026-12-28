@@ -37,7 +37,7 @@ pub struct Db {
 }
 
 impl Db {
-    pub(crate) fn new(
+    pub fn new(
         pool: SqlitePool,
         store: EntityStore,
         module: String,
