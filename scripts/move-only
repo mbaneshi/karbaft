@@ -9,8 +9,9 @@ Prints MOVE ONLY (exit 0), or NOT and every reason (exit 1). It is a gate: what 
 cannot read, parse or compare is NOT.
 
 MOVE ONLY is one of two halves. The other is the ordinary full green run of exactly
-that commit, judged by ci-verdict with no `--accept`: this script compiles nothing of
-HEAD and runs no test of it. BASE must be origin's dev tip of now and an ancestor of
+that commit, judged by ci-verdict with no `--accept` (today on the branch
+ci/verdict-gate, not yet in dev): this script compiles nothing of HEAD and runs no
+test of it. BASE must be origin's dev tip of now and an ancestor of
 HEAD, so that the judged change is what the merge makes.
 
 What must hold:
@@ -1613,11 +1614,15 @@ def judge(base_name, head_name, reasons, notes):
             rev.items = [i for i in rev.items if i.module.file not in skip]
         part("names", prepare, rbase)
         part("names", prepare, rhead)
+        was, now = (sum(1 for i in r.items if i.is_test()) for r in (rbase, rhead))
+        notes.append(f"#[test] items: {was} in BASE, {now} in HEAD")
+        if now < was:
+            reasons.append(f"tests are missing: {was} -> {now}")
         if all(i.shape is not None for r in (rbase, rhead) for i in r.items):
             pairs = part("items", match, rbase, rhead, reasons) or []
             count = part("meaning", check_pairs, rbase, rhead, pairs, reasons)
             if count == 0:
-                reasons.append("nothing moved: no item stands in another module than before")
+                reasons.append("nothing moved: no unchanged item stands in another module than before")
             elif count:
                 notes.append(f"{count} item(s) moved, {len(pairs)} compared")
             part("mods", empty_modules, rbase, rhead, reasons)
