@@ -1151,7 +1151,10 @@ check "no brand in it: the one in place stays" grep -q Partner "$D/brand/brand.t
 # A backup from before files were carried.
 cp "$set3" "$T/old.db"
 echo keep >"$D/storage/objects/o/keep"
-check "restore of a backup with no files archive" run restore phi "$T/old.db"
+check "half set: restore is refused" not run restore phi "$T/old.db"
+check "half set: says what is missing, nothing changed" grep -q 'nothing was changed: .*old.db has no files archive' "$T/out"
+check "half set: named but unknown flag" not run restore phi "$T/old.db" --database
+check "restore of a backup with no files archive" run restore phi "$T/old.db" --database-only
 check "restore: says the files were not restored" grep -q 'NOT restored' "$T/out"
 check "restore: and leaves them" [ -f "$D/storage/objects/o/keep" ]
 
@@ -1226,7 +1229,8 @@ keep 1
 backup_of >/dev/null
 echo keep >"$D/storage/objects/o/keep"
 check "keep: the older set lost its archive" [ ! -e "$(arch "$old")" -a -f "$old" ]
-check "keep: restore of a rotated set" run restore phi "$old"
+check "keep: restore of a rotated set is refused" not run restore phi "$old"
+check "keep: restore of a rotated set" run restore phi "$old" --database-only
 check "keep: says the files were not restored" grep -q 'NOT restored' "$T/out"
 check "keep: and leaves them" [ -f "$D/storage/objects/o/keep" ]
 cp "$T/ctl.env.keep" "$KARB_ETC/ctl.env"
@@ -1278,6 +1282,27 @@ mv_fails "*/phi.swap.tmp" "$set8"
 check "failed commit: nothing replaced, site started" grep -q 'nothing was replaced and phi was started again' "$T/out"
 check "failed commit: started" grep -q 'start karb@phi' "$T/log"
 check "failed commit: nothing is pending" [ ! -e "$KARB_LIB/sites/phi.swap" -a ! -e "$D/karb.db.tmp" ]
+
+# --- a set is good only when it is whole; leftovers of a killed backup --------
+B=$KARB_STATE/karb-backups/phi
+check "whole: a backup" run backup phi
+whole=$(find "$B" -name 'karb-*.db' | sort | tail -1)
+half=$B/karb-29990101T000000Z.db
+cp "$whole" "$half"
+printf '%s  %s\n' "$(sha256sum "$half" | cut -c1-64)" "${half##*/}" >"${half%.db}.sha256"
+check "whole: status" run status --json
+check "whole: status names the last whole one" [ "$(jq -r '.[] | select(.site == "phi").newest_whole_backup' "$T/out")" = "${whole##*/}" ]
+check "whole: and the newest" [ "$(jq -r '.[] | select(.site == "phi").newest_backup' "$T/out")" = "${half##*/}" ]
+check "whole: a half set is not checked" [ "$(jq -r '.[] | select(.site == "phi").checked_since' "$T/out")" = null ]
+check "whole: status says it in words" run status
+check "whole: ... database only" grep -q 'phi: the newest backup is the database only' "$T/out"
+rm -f "$half" "${half%.db}.sha256"
+for f in .karb-20200101T000000Z.db.partial .karb-20200101T000000Z.db.partial-journal .karb-29990101T000000Z.db.partial \
+	.karb-mine.db.partial karb-20200101T000000Z.db.partial.kept; do : >"$B/$f"; done
+check "leftovers: a backup" run backup phi
+check "leftovers: the older unfinished copies are gone" [ ! -e "$B/.karb-20200101T000000Z.db.partial" -a ! -e "$B/.karb-20200101T000000Z.db.partial-journal" ]
+check "leftovers: a newer one and other names stay" [ -e "$B/.karb-29990101T000000Z.db.partial" -a -e "$B/.karb-mine.db.partial" -a -e "$B/karb-20200101T000000Z.db.partial.kept" ]
+rm -f "$B"/.karb-29990101T000000Z.db.partial "$B"/.karb-mine.db.partial "$B"/karb-20200101T000000Z.db.partial.kept
 
 # --- restore over a damaged database -----------------------------------------
 set5=$(backup_of)
@@ -1390,12 +1415,12 @@ head -c 4096 /dev/zero | tr '\0' x | dd of="$T/page.db" bs=4096 seek=$((size / 8
 before=$(cat "$D/karb.db"; ls "$D" "$B")
 for bad in cut page; do
 	: >"$T/log"
-	check "damaged set: a $bad database is refused" not run restore phi "$T/$bad.db"
+	check "damaged set: a $bad database is refused" not run restore phi "$T/$bad.db" --database-only
 	check "damaged set: $bad: says why" grep -q 'integrity check failed); nothing was changed' "$T/out"
-	check "damaged set: $bad: with --damaged too" not run restore phi "$T/$bad.db" --damaged
+	check "damaged set: $bad: with --damaged too" not run restore phi "$T/$bad.db" --damaged --database-only
 	check "damaged set: $bad: the site was not stopped or backed up" not grep -qE '(stop|start) karb' "$T/log"
 done
-check "damaged set: a whole database passes" run restore phi "$T/good.db" --damaged
+check "damaged set: a whole database passes" run restore phi "$T/good.db" --damaged --database-only
 echo "file contents" >"$D/storage/objects/o/big"
 set7=$(backup_of)
 tar7=${set7%.db}.files.tar
@@ -1445,16 +1470,19 @@ rm "$D/engine"; mv "$D/engine.real" "$D/engine"
 # Since when the sets have checksums, as status says it.
 since() { bash "$ctl" status --json phi | jq -r '.[0].checked_since'; }
 mkdir -p "$T/held"; mv "$B"/karb-* "$T/held/"
-day() { printf 'SQLite format 3\n' >"$B/karb-$1T000000Z.db"; }
+day() { printf 'SQLite format 3\n' >"$B/karb-$1T000000Z.db"; tar -cf "$B/karb-$1T000000Z.files.tar" -T /dev/null; }
 sum() { (cd "$B" && sha256sum "$@" >"${1%.db}.sha256"); }
 day 20250101
 check "since: none yet" [ "$(since)" = null ]
 check "since: and in the table" eval 'run status phi && grep -q "none yet" "$T/out"'
-day 20250102; sum karb-20250102T000000Z.db
-day 20250103; sum karb-20250103T000000Z.db
+day 20250102; sum karb-20250102T000000Z.db karb-20250102T000000Z.files.tar
+day 20250103; sum karb-20250103T000000Z.db karb-20250103T000000Z.files.tar
 check "since: the first of the unbroken run" [ "$(since)" = 2025-01-02 ]
 check "since: in the table" eval 'run status phi && grep -q "CHECKED SINCE" "$T/out" && grep -q " 2025-01-02\$" "$T/out"'
+rm "$B/karb-20250102T000000Z.files.tar"
+check "since: an older set whose archive rotated away still counts" [ "$(since)" = 2025-01-02 ]
 tar -cf "$B/karb-20250102T000000Z.files.tar" -T /dev/null
+sum karb-20250102T000000Z.db
 check "since: a set whose sums miss its archive does not count" [ "$(since)" = 2025-01-03 ]
 day 20250104
 check "since: the newest set without sums means none" [ "$(since)" = null ]

@@ -1105,6 +1105,16 @@ the staged ones from `/usr/local/lib/karb/units` when the installed ones would
 not hold a start back, and refuse, changing nothing, if that does not help.
 `bash deploy/test-cut.sh` cuts both at every step.
 
+### Whole backups
+
+A backup is good when it is whole: the database copy and its files archive.
+`restore` of a copy with no archive beside it (the backup unit died between the
+two, the archive was rotated away past `FILES_KEEP`, or the file was copied
+alone) says so and changes nothing; `--database-only` names it on purpose.
+`status` shows the newest whole backup (`newest_whole_backup`) and says when the
+newest one is not. The next backup that succeeds removes the unfinished
+database copies (`.karb-STAMP.db.partial`) older than its own.
+
 ### Going back
 
 `rollback <site>` keeps the present database, so nothing written since the
