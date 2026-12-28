@@ -39,7 +39,7 @@ fn the_child_writes_no_log_line_and_is_not_in_the_help() {
         .success();
     let output = output.get_output();
     assert!(output.stderr.is_empty());
-    assert_eq!(output.stdout, b"no unreadable -\n");
+    assert_eq!(output.stdout, b"no unreadable\n");
 
     let help = Command::cargo_bin("karb")
         .unwrap()

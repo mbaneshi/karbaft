@@ -45,6 +45,8 @@ const BASE_PROBLEMS: Record<string, string> = bilingual<Record<string, string>>(
 	'document.no_text': 'این PDF تصویر است (اسکن) و متنی برای خواندن ندارد.',
 	'document.unreadable': 'این فایل خراب است یا قابل خواندن نیست.',
 	'document.unsupported': 'این نوع فایل خوانده نمی‌شود.',
+	'document.not_here':
+		'خواندن سند روی این سرور ممکن نیست.',
 	'document.no_room': 'الان جای کافی برای خواندن فایل نیست. کمی بعد دوباره بفرستید.',
 	'document.busy': 'الان فایل‌های دیگری در حال خواندن است. کمی بعد دوباره بفرستید.',
 	'agent.conversation_not_found': 'این گفت‌وگو پیدا نشد.',

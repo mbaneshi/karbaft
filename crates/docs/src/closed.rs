@@ -1,67 +1,39 @@
 //! What the reader gives up before it looks at a byte of the file: the file
-//! system, the network, starting programs and reaching other processes. Linux
-//! on x86_64 and aarch64; elsewhere nothing is taken away. Where the kernel
-//! offers less, reading goes on and the reply names what stays open.
+//! system, the network, starting programs and reaching other processes. Two
+//! guards do it, Landlock (files) and seccomp (system calls), on Linux x86_64
+//! and aarch64. Without both, nothing is read; no setting changes that.
+//! Landlock is the newer: Linux 5.13, built in and switched on.
 
-/// What a child can still reach, one bit each.
-pub(crate) const FILES: u8 = 1;
-pub(crate) const NETWORK: u8 = 2;
-pub(crate) const PROCESSES: u8 = 4;
-
-const NAMES: [(u8, &str); 3] = [
-    (FILES, "files"),
-    (NETWORK, "network"),
-    (PROCESSES, "processes"),
-];
-
-pub(crate) fn names(open: u8) -> Vec<&'static str> {
-    NAMES
-        .iter()
-        .filter(|(bit, _)| open & bit != 0)
-        .map(|(_, name)| *name)
-        .collect()
+/// Whether a build may read with no guard at all: a development build on
+/// macOS, which has neither, and nothing else.
+const fn may_read_unguarded(macos: bool, development: bool) -> bool {
+    macos && development
 }
 
-/// As the reply carries it: a comma list, or `-` for nothing.
-pub(crate) fn told(open: u8) -> String {
-    match names(open) {
-        none if none.is_empty() => "-".into(),
-        some => some.join(","),
-    }
-}
+const UNGUARDED: bool = may_read_unguarded(cfg!(target_os = "macos"), cfg!(debug_assertions));
 
-pub(crate) fn heard(told: &str) -> u8 {
-    NAMES
-        .iter()
-        .filter(|(_, name)| told.split(',').any(|t| t == *name))
-        .fold(0, |open, (bit, _)| open | bit)
-}
+// A release build that could read unguarded does not compile.
+const _: () = assert!(cfg!(debug_assertions) || !UNGUARDED);
 
 /// Shuts the calling thread, and every thread it starts from here on, out.
-/// Returns what stays open.
+/// `false`: a guard is missing or did not start, and nothing may be read.
 #[cfg(all(
     target_os = "linux",
     any(target_arch = "x86_64", target_arch = "aarch64")
 ))]
-pub(crate) fn shut() -> u8 {
-    let mut open = 0;
+pub(crate) fn shut() -> bool {
     // Files first: making the rules needs a file descriptor of its own.
-    if !no_files() {
-        open |= FILES;
-    }
-    if !no_calls() {
-        open |= NETWORK | PROCESSES;
-    }
+    let closed = no_files() && no_calls();
     few_descriptors();
-    open
+    closed || UNGUARDED
 }
 
 #[cfg(not(all(
     target_os = "linux",
     any(target_arch = "x86_64", target_arch = "aarch64")
 )))]
-pub(crate) fn shut() -> u8 {
-    0
+pub(crate) fn shut() -> bool {
+    UNGUARDED
 }
 
 /// A Landlock domain with no rule: no file may be opened, listed, made or run.
@@ -231,11 +203,10 @@ mod tests {
     use super::*;
 
     #[test]
-    fn what_stays_open_is_told_and_heard() {
-        for open in 0..8 {
-            assert_eq!(heard(&told(open)), open);
-        }
-        assert_eq!(told(FILES | NETWORK), "files,network");
-        assert_eq!(told(0), "-");
+    fn only_a_development_build_on_macos_reads_unguarded() {
+        assert!(may_read_unguarded(true, true));
+        assert!(!may_read_unguarded(true, false));
+        assert!(!may_read_unguarded(false, true));
+        assert!(!may_read_unguarded(false, false));
     }
 }

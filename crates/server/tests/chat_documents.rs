@@ -83,6 +83,18 @@ async fn site_in(
     room: Room,
     script: Vec<Result<AiResponse, CapabilityError>>,
 ) -> T {
+    // The test program is not `karb`: the reader is started from the binary.
+    let readers =
+        Sandbox::new(assert_cmd::cargo::cargo_bin("karb"), &[CHILD_COMMAND]).with_room(room);
+    site_reading(engine, documents, readers, script).await
+}
+
+async fn site_reading(
+    engine: bool,
+    documents: bool,
+    readers: Sandbox,
+    script: Vec<Result<AiResponse, CapabilityError>>,
+) -> T {
     let dir = tempfile::tempdir().unwrap();
     let ai = Arc::new(FakeAi::default());
     ai.script.lock().unwrap().extend(script);
@@ -94,9 +106,6 @@ async fn site_in(
     )
     .await
     .unwrap();
-    // The test program is not `karb`: the reader is started from the binary.
-    let readers =
-        Sandbox::new(assert_cmd::cargo::cargo_bin("karb"), &[CHILD_COMMAND]).with_room(room);
     assert!(state.readers.set(Box::leak(Box::new(readers))).is_ok());
     let password = format!("p{}-documents", std::process::id());
     let owner = create_user(&state.pool, "owner", &password, "admin")
@@ -394,6 +403,19 @@ async fn a_reading_place_is_taken_before_the_file() {
     let (status, body) = t.chat(json!({"text": "بخوان", "document": "nope"})).await;
     assert_eq!(status, StatusCode::TOO_MANY_REQUESTS, "{body}");
     assert_eq!(body["code"], "document.busy");
+    assert_eq!(t.calls(), 0);
+}
+
+/// On a host where no file is read, the person is told so and the file is not
+/// looked for.
+#[cfg(unix)]
+#[tokio::test]
+async fn a_refused_host_fetches_no_file() {
+    let readers = Sandbox::new("/bin/sh", &["-c", "echo open"]);
+    let t = site_reading(true, true, readers, vec![]).await;
+    let (status, body) = t.chat(json!({"text": "بخوان", "document": "nope"})).await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{body}");
+    assert_eq!(body["code"], "document.not_here");
     assert_eq!(t.calls(), 0);
 }
 

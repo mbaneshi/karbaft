@@ -16,6 +16,8 @@ fn main() {
     match std::env::args().nth(1).as_deref() {
         Some("child") => return child(),
         Some("broken-child") => return child_with(broken),
+        #[cfg(target_os = "linux")]
+        Some("guard-child") => return guard_child(),
         _ => {}
     }
     // Run by `unit-limits.sh`, alone: the others would not fit its group.
@@ -27,8 +29,13 @@ fn main() {
     // The parent holds a secret the child must not see.
     assert!(std::env::var_os("PATH").is_some());
 
-    let tests: [(&str, fn()); 15] = [
-        ("what_stays_open_is_named", what_stays_open_is_named),
+    let tests: [(&str, fn()); 17] = [
+        ("with_both_guards_files_are_read", with_both_guards),
+        ("a_missing_guard_reads_nothing", a_missing_guard),
+        (
+            "a_guard_that_does_not_start_reads_nothing",
+            a_refusing_guard,
+        ),
         (
             "the_child_reaches_nothing_outside",
             the_child_reaches_nothing_outside,
@@ -201,8 +208,9 @@ fn output_closed_and_still_running() {
     if !cfg!(unix) {
         return;
     }
-    let readers =
-        Sandbox::new("/bin/sh", &["-c", "exec >&-; exec /bin/sleep 60"]).with_room(Room::PLENTY);
+    let readers = Sandbox::new("/bin/sh", &["-c", "exec >&-; exec /bin/sleep 60"])
+        .unprobed()
+        .with_room(Room::PLENTY);
     let started = Instant::now();
     let got = readers.read(b"x", "a.txt", &quick());
     assert_eq!(got, Err(Refusal::TooSlow));
@@ -223,10 +231,12 @@ const MIB: u64 = 1024 * 1024;
 
 fn in_room(free: u64) -> Sandbox {
     // A program that is not there: a reader that was started says Unreadable.
-    Sandbox::new("/nonexistent/reader", &[]).with_room(Room {
-        limit: 96 * MIB,
-        free,
-    })
+    Sandbox::new("/nonexistent/reader", &[])
+        .unprobed()
+        .with_room(Room {
+            limit: 96 * MIB,
+            free,
+        })
 }
 
 fn a_small_machine_reads_one_at_a_time_and_only_what_fits() {
@@ -264,18 +274,108 @@ fn a_file_over_the_cap_says_there_is_no_room() {
     assert_eq!(got, Err(Refusal::NoRoom));
 }
 
-/// A reader on a system that gave less says which of the walls are missing.
-fn what_stays_open_is_named() {
-    if !cfg!(unix) {
-        return;
+/// A reader on a system that has less: before it starts, the calls `denied`
+/// are made to answer `errno`. It then says how much of its input it left.
+#[cfg(target_os = "linux")]
+fn guard_child() {
+    use seccompiler::{BpfProgram, SeccompAction, SeccompFilter};
+    use std::io::{Read, Write};
+
+    let mut told = std::env::args().skip(2);
+    let call: i64 = told.next().unwrap().parse().unwrap();
+    let errno: u32 = told.next().unwrap().parse().unwrap();
+    let filter = SeccompFilter::new(
+        [(call, Vec::new())].into_iter().collect(),
+        SeccompAction::Allow,
+        SeccompAction::Errno(errno),
+        std::env::consts::ARCH.try_into().unwrap(),
+    )
+    .unwrap();
+    let program: BpfProgram = filter.try_into().unwrap();
+    seccompiler::apply_filter(&program).unwrap();
+
+    child_with(|_, _, _| panic!("a file was handed to the parser"));
+    let mut left = Vec::new();
+    std::io::stdin().read_to_end(&mut left).unwrap();
+    let mut out = std::io::stdout();
+    if !left.is_empty() {
+        writeln!(out, "left {}", left.len()).unwrap();
     }
-    let answer = r"cat >/dev/null; printf 'ok 0 0 0 - files,network\ntext'";
-    let readers = Sandbox::new("/bin/sh", &["-c", answer]).with_room(Room::PLENTY);
-    assert_eq!(readers.left_open(), Vec::<&str>::new());
-    let got = readers.read(b"x", "a.txt", &quick()).unwrap();
-    assert_eq!(got.text, "text");
-    assert_eq!(readers.left_open(), ["files", "network"]);
 }
+
+/// Each way a system can lack a guard: what answers, and how.
+#[cfg(target_os = "linux")]
+fn reads_nothing_without(ways: [(&str, i64, i32); 2]) {
+    use std::io::Write;
+    use std::process::{Command, Stdio};
+
+    let file = vec![b'x'; 100_000];
+    for (what, call, errno) in ways {
+        let (call, errno) = (call.to_string(), errno.to_string());
+        let args = ["guard-child", call.as_str(), errno.as_str()];
+        let program = std::env::current_exe().unwrap();
+
+        // The reader itself: it answers, and every byte of the file is left.
+        let mut child = Command::new(&program)
+            .args(args)
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .spawn()
+            .unwrap();
+        let mut stdin = child.stdin.take().unwrap();
+        stdin
+            .write_all(b"200000 200000 10 10 1000 5000 67108864 file.txt\n")
+            .unwrap();
+        stdin.write_all(&file).unwrap();
+        drop(stdin);
+        let out = child.wait_with_output().unwrap();
+        assert!(out.status.success(), "{what}");
+        let said = String::from_utf8(out.stdout).unwrap();
+        assert_eq!(said, format!("no here\nleft {}\n", file.len()), "{what}");
+
+        // And its parent: refused before a file is fetched.
+        let readers = Sandbox::new(&program, &args).with_room(Room::PLENTY);
+        assert!(!readers.can_read(), "{what}");
+        assert_eq!(readers.place().err(), Some(Refusal::NotHere), "{what}");
+    }
+}
+
+#[cfg(target_os = "linux")]
+fn a_missing_guard() {
+    reads_nothing_without([
+        (
+            "no Landlock",
+            libc::SYS_landlock_create_ruleset,
+            libc::ENOSYS,
+        ),
+        ("no seccomp", libc::SYS_seccomp, libc::ENOSYS),
+    ]);
+}
+
+#[cfg(target_os = "linux")]
+fn a_refusing_guard() {
+    reads_nothing_without([
+        (
+            "Landlock refuses",
+            libc::SYS_landlock_restrict_self,
+            libc::EPERM,
+        ),
+        ("seccomp refuses", libc::SYS_seccomp, libc::EPERM),
+    ]);
+}
+
+fn with_both_guards() {
+    let readers = sandbox("child");
+    assert!(readers.can_read());
+    let got = readers.read(b"both", "a.txt", &Limits::default()).unwrap();
+    assert_eq!(got.text, "both");
+}
+
+#[cfg(not(target_os = "linux"))]
+fn a_missing_guard() {}
+
+#[cfg(not(target_os = "linux"))]
+fn a_refusing_guard() {}
 
 /// Under a unit's limits, with a parent that holds 32 MiB and keeps growing
 /// while the child takes all it is given: the child ends with an error, and
@@ -329,10 +429,12 @@ fn a_fault_under_a_cap_is_no_room() {
     }
     for signal in ["SEGV", "BUS", "ABRT", "KILL"] {
         let script = format!("cat >/dev/null; kill -{signal} $$");
-        let readers = Sandbox::new("/bin/sh", &["-c", &script]).with_room(Room {
-            limit: 96 * MIB,
-            free: 40 * MIB,
-        });
+        let readers = Sandbox::new("/bin/sh", &["-c", &script])
+            .unprobed()
+            .with_room(Room {
+                limit: 96 * MIB,
+                free: 40 * MIB,
+            });
         let got = readers.read(b"x", "a.txt", &Limits::default());
         assert_eq!(got, Err(Refusal::NoRoom), "{signal}");
     }
@@ -457,7 +559,6 @@ fn the_child_reaches_nothing_outside() {
     let got = readers
         .read(told.as_bytes(), "a.reach", &Limits::default())
         .unwrap();
-    assert_eq!(readers.left_open(), Vec::<&str>::new());
     assert_eq!(got.text, all(0));
     assert!(!folder.join("made").exists());
     std::fs::remove_dir_all(&folder).unwrap();
