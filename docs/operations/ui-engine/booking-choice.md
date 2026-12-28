@@ -155,3 +155,10 @@ page reads" above is the older measure.
 **Needs no word**, only the next pass: "back" undoing one choice with the
 script (the address is replaced today), and a refused send returning to this
 page with what was typed.
+
+## Where it stands (2026-12-28)
+
+`from`/`to` on the read, "back" undoing one choice and the Jalali month on a
+Persian site's other languages are built (the month names in Latin letters need
+a word); the booking tests pass and "back" was walked in Chromium, but the
+whole workspace and clippy were not run through: stopped at the founder's word.

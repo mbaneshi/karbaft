@@ -26,6 +26,9 @@ use std::collections::HashMap;
 /// How many days the day list spans (the horizon may cut it shorter).
 const DAYS_SHOWN: u64 = 14;
 
+/// The most days `from`..`to` may span, both ends counted.
+const MAX_RANGE_DAYS: i64 = 31;
+
 /// How far ahead staff may book (the visitor horizon does not apply).
 const STAFF_HORIZON_DAYS: u32 = 3650;
 
@@ -40,6 +43,13 @@ pub struct FindSlotsInput {
     pub provider: Option<String>,
     /// A local day `YYYY-MM-DD`; omit to list days without times.
     pub day: Option<String>,
+    /// The first local day `YYYY-MM-DD` to list; omitted with `to`: today.
+    #[schemars(length(max = 10))]
+    pub from: Option<String>,
+    /// The last local day to list, at most 31 days from `from`; omitted with
+    /// `from`: 14 days. With either of the two, `page` is not used.
+    #[schemars(length(max = 10))]
+    pub to: Option<String>,
     /// Which 14-day page of days to list (0 = from today). Omitted: the
     /// page holding `day`, or the first.
     #[serde(default)]
@@ -793,6 +803,19 @@ impl Command for FindSlots {
             Some(d) => Some(date(d).ok_or_else(|| invalid("day must be YYYY-MM-DD"))?),
             None => None,
         };
+        let bound = |v: Option<&str>| match v {
+            Some(d) => date(d)
+                .map(Some)
+                .ok_or_else(|| invalid("from and to must be YYYY-MM-DD")),
+            None => Ok(None),
+        };
+        let (from, to) = (bound(input.from.as_deref())?, bound(input.to.as_deref())?);
+        if let Some(to) = to {
+            let from = from.unwrap_or_else(|| now.date_naive());
+            if (to - from).num_days() >= MAX_RANGE_DAYS || (input.from.is_some() && to < from) {
+                return Err(invalid("to must be on or after from, within 31 days"));
+            }
+        }
         let mut read = self.db.read().await?;
         let conn = read.conn();
 
@@ -870,14 +893,33 @@ impl Command for FindSlots {
             .filter(|d| *d >= today)
             .map(|d| ((d - today).num_days() / i64::from(page_len)) as u32);
         let page = input.page.or(from_day).unwrap_or(0).min(last_page);
-        let first = page * page_len;
+        // The offsets from today of the days listed; none when `first > last`.
+        let offset = |d: NaiveDate| (d - today).num_days().max(0) as u32;
+        let (page, first, last) = if from.is_none() && to.is_none() {
+            (
+                page,
+                page * page_len,
+                (page * page_len + page_len - 1).min(horizon),
+            )
+        } else {
+            let first = from.map_or(0, offset);
+            let last = match to {
+                Some(to) if to < today => None,
+                Some(to) => Some(offset(to)),
+                None => Some(first + page_len - 1),
+            };
+            match last.map(|l| l.min(horizon)).filter(|l| first <= *l) {
+                Some(last) => (first / page_len, first, last),
+                None => (0, 1, 0),
+            }
+        };
         let after = |i: u32| today.checked_add_days(Days::new(i.into()));
         // The days shown, and the chosen one: what is taken is read for both
         // at once. A day outside the horizon has no start whatever is taken.
         let end = after(horizon).unwrap_or(today);
         let chosen = day.map(|d| d.clamp(today, end));
         let shown_from = after(first).unwrap_or(end);
-        let shown_to = after((first + page_len - 1).min(horizon)).unwrap_or(end);
+        let shown_to = after(last).unwrap_or(end);
         let mut read = Calendars::load(conn, &cx, &cx.asked(which)).await?;
         read.read_taken(
             conn,
@@ -887,7 +929,7 @@ impl Command for FindSlots {
         )
         .await?;
         let mut any_free = false;
-        for i in first..(first + page_len).min(horizon + 1) {
+        for i in first..=last {
             let Some(d) = today.checked_add_days(Days::new(i.into())) else {
                 break;
             };
@@ -902,7 +944,7 @@ impl Command for FindSlots {
         }
         // Nothing free on this page: look through the rest of the horizon
         // before saying nothing can be booked.
-        let shown = first..first + page_len;
+        let shown = first..=last;
         let mut rest = (0..=horizon.min(MAX_SCAN_DAYS)).filter(|i| !shown.contains(i));
         // The rest of the horizon is read once, and only when it is needed.
         if !any_free {
@@ -919,8 +961,8 @@ impl Command for FindSlots {
         }
         out.empty_note = !any_free;
         out.page = page;
-        out.more_before = page > 0;
-        out.more_after = page < last_page && first + page_len <= horizon;
+        out.more_before = first > 0 && first <= last;
+        out.more_after = last < horizon && first <= last;
         if let Some(d) = day {
             out.slots = read
                 .starts_on(&cx, which, now, d, false)

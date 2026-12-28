@@ -325,3 +325,14 @@ async fn a_persian_site_has_no_booking_under_fa() {
     let (status, _, _) = get(&t, "/fa/b/cancel/abc").await;
     assert_eq!(status, StatusCode::NOT_FOUND);
 }
+
+/// The trial page of choices (docs/operations/ui-engine/booking-choice.md).
+#[tokio::test]
+async fn a_persian_sites_english_page_of_choices_keeps_the_jalali_month() {
+    let t = setup(Setup::default()).await;
+    english(&t).await;
+    let url = format!("/en/b/book/bk/choose?s={}&p={}", t.svc, t.p1);
+    let (status, _, page) = get(&t, &url).await;
+    assert_eq!(status, StatusCode::OK, "{page}");
+    assert!(page.contains("Wed 25 Azar"), "{page}");
+}

@@ -5,6 +5,7 @@
 
 use super::*;
 use axum::extract::Query;
+use chrono::Datelike as _;
 
 const DOC: &str = include_str!("choose.json");
 
@@ -51,6 +52,18 @@ pub async fn page(
             1,
         )))
     };
+    // The calendar is the site's, not the page's: a Persian site's page in
+    // another language names the days of the Jalali month.
+    let labels = (state.live.base() == Lang::Fa && cur() != Lang::Fa).then(|| {
+        let days = view.get_attr("days").ok();
+        let days = days.and_then(|d| d.try_iter().ok()).into_iter().flatten();
+        days.filter_map(|d| {
+            let date = d.get_attr("date").ok()?.as_str()?.to_owned();
+            let label = jalali_day(cur(), &date)?;
+            Some((date, label))
+        })
+        .collect::<std::collections::BTreeMap<_, _>>()
+    });
     let go = doc["go"][cur().as_str()].as_str().unwrap_or_default();
     page_ctx(
         &state,
@@ -60,6 +73,7 @@ pub async fn page(
             booking => view.clone(),
             doc => Value::from(Serde(&doc)),
             go,
+            labels => labels.map(|l| Value::from(Serde(&l))),
             own => href(own.clone()),
             earlier => here("earlier"),
             later => here("later"),
@@ -67,4 +81,44 @@ pub async fn page(
         },
     )
     .await
+}
+
+/// A day of the Jalali month in a language that is not Persian: `Mon 8 Dey`.
+fn jalali_day(lang: Lang, date: &str) -> Option<String> {
+    const MONTHS: [&str; 12] = [
+        "Farvardin",
+        "Ordibehesht",
+        "Khordad",
+        "Tir",
+        "Mordad",
+        "Shahrivar",
+        "Mehr",
+        "Aban",
+        "Azar",
+        "Dey",
+        "Bahman",
+        "Esfand",
+    ];
+    // Monday first.
+    const AR: [&str; 7] = [
+        "الاثنين",
+        "الثلاثاء",
+        "الأربعاء",
+        "الخميس",
+        "الجمعة",
+        "السبت",
+        "الأحد",
+    ];
+    const PT: [&str; 7] = ["seg", "ter", "qua", "qui", "sex", "sáb", "dom"];
+    const EN: [&str; 7] = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+    let d = NaiveDate::parse_from_str(date, "%Y-%m-%d").ok()?;
+    let (y, m, day) = (d.year(), d.month(), d.day());
+    let (_, jm, jd) = crate::render::to_jalali(y.into(), m.into(), day.into());
+    let week = d.weekday().num_days_from_monday() as usize;
+    let month = usize::try_from(jm - 1).ok()?;
+    Some(match lang {
+        Lang::Ar => format!("{} {jd} {}", AR[week], karb_core::jalali::MONTHS[month]),
+        Lang::Pt => format!("{} {jd} {}", PT[week], MONTHS[month]),
+        _ => format!("{} {jd} {}", EN[week], MONTHS[month]),
+    })
 }

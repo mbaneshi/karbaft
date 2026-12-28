@@ -628,3 +628,50 @@ async fn a_location_without_a_zone_uses_the_sites() {
         assert_eq!(out["slots"][0]["start"], first, "{zone}: {out}");
     }
 }
+
+#[tokio::test]
+async fn from_and_to_list_that_range_and_no_more_than_31_days() {
+    let s = site().await;
+    let c = clinic(&s).await;
+    let q = |extra: Value| {
+        let mut q = json!({"service": c.svc, "provider": c.p1});
+        q.as_object_mut()
+            .unwrap()
+            .extend(extra.as_object().unwrap().clone());
+        q
+    };
+    let days = |v: &Value| -> Vec<String> {
+        let days = v["days"].as_array().unwrap().iter();
+        days.map(|d| d["date"].as_str().unwrap().to_owned())
+            .collect()
+    };
+    let out = find(&s, q(json!({"from": "2026-12-15", "to": "2026-12-17"}))).await;
+    assert_eq!(days(&out), ["2026-12-15", "2026-12-16", "2026-12-17"]);
+    assert_eq!(
+        (out["more_before"].as_bool(), out["more_after"].as_bool()),
+        (Some(true), Some(true))
+    );
+    // `page` says nothing beside a range; `from` alone lists 14 days.
+    let out = find(&s, q(json!({"from": "2026-12-15", "page": 1}))).await;
+    assert_eq!(
+        (days(&out).len(), days(&out)[0].as_str()),
+        (14, "2026-12-15")
+    );
+    // Days already gone are left out, and a range all gone lists nothing.
+    let out = find(&s, q(json!({"from": "2026-12-01", "to": "2026-12-13"}))).await;
+    assert_eq!(days(&out), ["2026-12-12", "2026-12-13"]);
+    let out = find(&s, q(json!({"to": "2026-12-01"}))).await;
+    assert!(days(&out).is_empty());
+    let visitor = Actor::visitor(vec!["appointment:visit".to_owned()]);
+    for bad in [
+        json!({"from": "2026-12-15", "to": "2026-12-14"}),
+        json!({"from": "2026-12-15", "to": "2027-01-15"}),
+        json!({"to": "9999-01-01"}),
+        json!({"from": "soon"}),
+    ] {
+        let out = s
+            .run_at(&visitor, "appointment.find_slots", q(bad.clone()), now())
+            .await;
+        assert!(out.is_err(), "{bad}");
+    }
+}
