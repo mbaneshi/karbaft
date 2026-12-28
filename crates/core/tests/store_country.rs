@@ -32,7 +32,7 @@ async fn written(pool: &SqlitePool, value: &str) {
 }
 
 async fn read(pool: &SqlitePool) -> anyhow::Result<Country> {
-    country_in(&mut *pool.acquire().await.unwrap()).await
+    country_in(&mut pool.acquire().await.unwrap()).await
 }
 
 #[tokio::test]
@@ -59,7 +59,7 @@ async fn portugal_stores_the_same_bytes_as_before() {
 async fn a_third_country_is_refused_not_read_as_iran() {
     let (pool, _dir) = site().await;
     written(&pool, r#"{"code":"DE","sms":true}"#).await;
-    let said = read(&pool).await.unwrap_err().to_string();
+    let said = format!("{:#}", read(&pool).await.unwrap_err());
     assert!(
         said.contains("stored country") && said.contains("`DE`"),
         "{said}"
@@ -79,8 +79,11 @@ async fn an_unknown_or_unreadable_country_is_refused() {
         assert!(read(&pool).await.is_err(), "{value}");
     }
     written(&pool, "PT").await;
-    let out = messages_go_out(&mut *pool.acquire().await.unwrap()).await;
-    assert!(out.is_err(), "a row nobody can read must not send messages");
+    let out = messages_go_out(&mut pool.acquire().await.unwrap()).await;
+    assert!(
+        !out.unwrap(),
+        "a row nobody can read must not send messages"
+    );
 }
 
 #[test]
