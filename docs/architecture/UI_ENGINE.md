@@ -40,6 +40,12 @@
 - با عوض شدنِ ظاهر: پله عوض می‌شود، مقدار آزاد می‌ماند؛ سنجش دوباره؛ ویرایشگر «برگشت به پله» دارد.
 - CSS را فقط Rust می‌سازد.
 
+**اضافه‌شده توسط F، ۲۸ دسامبر (به بند ۵؛ متن تأییدشدهٔ بالا دست نخورده است):**
+- شیءِ «هر اندازهٔ صفحه» در برابر شیءِ «مقدار آزاد»: «شیئی که base دارد مقدارِ هر اندازهٔ صفحه است. هر شیء دیگر مقدار آزاد است و با کلیدِ خودش شناخته می‌شود (len، deg، l یا role، kind). مقدار آزاد می‌تواند داخل base، tablet و desktop بیاید. این نام‌ها رزرو است: هیچ مقدار آزادی کلیدِ base، tablet یا desktop نمی‌گیرد، و شیئی که هیچ‌کدام از این کلیدها را ندارد رد می‌شود.»
+- عدد اعشاری و Copy/Eq: در JSON همان عددِ خوانا بماند (۱٫۵)، چون آدم و دستیار آن را می‌نویسند. در Rust یک نوعِ اعشارِ ثابت (عدد صحیحِ صدم) با serde خودش: ۱٫۵ را ۱۵۰ می‌خواند، بیش از دو رقم اعشار را رد می‌کند، و دوباره ۱٫۵ می‌نویسد. Copy و Eq می‌ماند و دو نوشتنِ یک مقدار یک شکل دارد. برای رنگ همان: l و c و a صدم یا هزارم، h دهمِ درجه؛ دقتش را سازنده بگوید. گرادیان: آرایهٔ ثابتِ پنج‌تایی از ایستگاهِ اختیاری، تا Copy نشکند.
+- «انتشارِ قدیمی کلیدِ ناخوانا را کنار می‌گذارد و قطعه را نگه می‌دارد؛ ذخیره در آن انتشار آن ظاهر را از دست می‌دهد.»
+- «قالب آزادانه عوض می‌شود» یعنی: آزاد تا وقتی هیچ سایتِ روشنی آن را ذخیره نکرده. برای karbaft.ir و سایت‌های روشن FD-72 سر جایش است: یک انتشار بخواند، بعدی بنویسد.
+
 ۶. قالبِ لایه
 - shift: گره در جریان می‌ماند، فقط دیده‌شدنش جابه‌جا می‌شود.
     "shift": {"inline": طول, "block": طول}, "rotate": زاویه
@@ -116,6 +122,12 @@ The Iran rules (no foreign source); data only from reads and logic only in comma
 - Gradient: {"kind": "linear|radial", "angle": .., "stops": [..]}, at most five stops.
 - When the look changes: a step changes, a free value stays; measured again; the editor has "back to a step".
 - Only Rust makes CSS.
+
+**Added by F, 28 December (to point 5; the approved text above is untouched):**
+- The object for "every screen size" against the object for "free value": "An object that has `base` is the value for every screen size. Any other object is a free value and is recognised by its own key (`len`, `deg`, `l` or `role`, `kind`). A free value may appear inside `base`, `tablet` and `desktop`. These names are reserved: no free value takes the key `base`, `tablet` or `desktop`, and an object with none of these keys is refused."
+- Decimal numbers and Copy/Eq: in JSON the readable number stays (1.5), because people and the assistant write it. In Rust a fixed-point type (an integer count of hundredths) with its own serde: it reads 1.5 as 150, refuses more than two decimals, and writes 1.5 again. Copy and Eq stay, and two writings of one value have one shape. For colour the same: l, c and a in hundredths or thousandths, h in tenths of a degree; the builder names the precision. Gradient: a fixed array of five optional stops, so that Copy does not break.
+- What an older release does with a key it cannot read: "The old release drops the unreadable key and keeps the piece; a save in that release loses that look."
+- "The format may change freely" means: free as long as no site that is switched on has stored it. For karbaft.ir and any switched-on site FD-72 stands: one release reads, the next writes.
 
 **6. Format of the layer**
 - shift: the node stays in the flow, only its appearance is moved.
