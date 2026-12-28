@@ -88,9 +88,31 @@ One run, 28 December 2026, same brief, same full check. Expected before the run:
 - A new module still raises two guards that may only fall. It is not carelessness: reading "late and not back" and locking one field have no door, so the module wrote SQL.
 - The rule "a new shape is read one version before it is written" cannot be met by a new module in the default build. The agent listed it as a gap and said so. The rule needs a sentence for that case.
 
+## A1 a third time, on v0.18.44 with `claude/modules-come-out`
+
+One run, 28 December 2026, same brief and full check. The tree is 1b22c912f of that branch. Expected before the run: 19 to 22 files outside the module, most likely 20 (`A1-v0.18.44-expected.md`).
+
+| | v0.18.35 | `dev` b812767b8 | v0.18.40 | v0.18.44 |
+|---|---|---|---|---|
+| hidden acceptance test, 21 lines | passed | passed | passed | passed |
+| files changed | 45 | 47 | 37 | 38 |
+| **of them outside the module** | **33** | **34** | **18** | **20** |
+| lines added / removed | 1,088 / 33 | 1,183 / 33 | 1,176 / 15 | 1,117 / 22 |
+| minutes until the module's own Rust tests were green | 8 | 9 | 8 | 7 |
+| minutes until everything was green | 69 | 64 | 37 | 46 |
+
+- **No gain since v0.18.40, as expected.** All 18 files of that run are in this one, for the same reasons. The table of the 18 above still says what would take each away.
+- **Two came:**
+  - `crates/server/tests/names_list.rs`: **caused by `claude/modules-come-out`.** That test may run only in a full build, and the branch wrote the full build out as a list of modules, so a new module has to be added to it. `feature = "default"` in place of the list says the same and never needs a new line; tried here: 4 tests in the full build, none in a build without `licenses` and the others, as now. Not in the branch, because it was accepted without it. A small follow-up.
+  - `crates/server/tests/inbox_api.rs`: this agent's choice, a test of its own that nothing asked for.
+- So the code asks for 19, one more than before, and that one can go again.
+- The module again raised two guards that may only fall (375 to 377, 493 to 497): reading what is late and locking one field still need SQL of its own. `claude/find-and-records` is meant for the first; nobody has the second yet.
+- The minutes to the end say little: other builds ran on the machine during this run, and its prepared programs were deleted before the start. One full check, 24 minutes.
+- One run a version: a file or two either way means nothing.
+
 ## Does the method hold?
 
-- The hidden tests do: all four runs passed, and none had to be repaired after a run.
+- The hidden tests do: all five runs passed, and none had to be repaired after a run.
 - **Files changed outside the place where the change belongs** holds: almost the same list from two agents that knew nothing of each other.
 - **Places to know, counted from the record, does not hold with one run a side.** It measures the reader more than the code, and its script had to be repaired twice on the way.
 - No run looked outside its own tree.
