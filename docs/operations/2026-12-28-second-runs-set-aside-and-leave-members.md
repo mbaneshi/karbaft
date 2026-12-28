@@ -1,6 +1,6 @@
 # Second runs: claude/set-aside-pair 002477f49 and claude/leave-members-1 1c9149d0b (2026-12-28)
 
-**Both GREEN; one line to add when leave-members-1 is joined, one small gap in the tests of set-aside-pair.** CI throughput; neither is its own work. Nothing was installed anywhere.
+**Both GREEN; one line to add when leave-members-1 is joined. The gap found in the tests of set-aside-pair is closed on cac7344a8, run here too.** CI throughput; neither is its own work. Nothing was installed anywhere.
 
 ## 1. claude/set-aside-pair, on dev 67052936f
 
@@ -54,3 +54,8 @@ there-and-back, the changed lookup:
 - Same answer and same error as before: `ensure_rial_site` did the same two steps, and both ways make `CommandError::Other` of a failed connection. `User` was another name for `Actor`.
 - **To add at the join:** `UPDATE_LEAVES=1 scripts/boundary-check`. A fall passes without being written down, so while `LEAVES.md` says 55 and 43 each door could come back unseen.
 - Four test programs (entitlement, jobs, module_blocks, plans) were red at first: I had deleted their files to make room on the disk. Built and run again: 59 of 59 green.
+
+## Added: set-aside-pair cac7344a8 (only test-ctl.sh changed, 12 lines)
+
+took up cac7344a8. test-ctl green, 789 lines ok (four more), shellcheck clean. The fault that nothing caught before, a time already used by a lone `-wal` taken again, now turns 2 checks red.
+The other runs above are of 002477f49; the program and karb-ctl are the same in both, so they weren't repeated.
