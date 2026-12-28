@@ -13,17 +13,15 @@
 //! off and when they get a new sign-in link (subscriptions on those events,
 //! ADR 0049).
 
-use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
 use chrono::{DateTime, Duration, Utc};
 use karb_core::sdk::sqlx::SqlitePool;
+use karb_core::sdk::to_db;
 use karb_core::sdk::{
     ActorKind, Audit, Autonomy, Command, CommandError, Ctx, Db, FieldErrors, JobDecl, Lane, Module,
-    ModuleBuilder, SubscriptionDecl, anyhow, async_trait, sqlx,
+    ModuleBuilder, Secret, SubscriptionDecl, anyhow, async_trait, sqlx,
 };
-use rand::Rng;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
-use sha2::{Digest, Sha256};
 
 #[cfg(test)]
 mod tests;
@@ -80,21 +78,12 @@ CREATE TABLE IF NOT EXISTS mcp_api_idempotency (
 );
 ";
 
-fn to_db(t: DateTime<Utc>) -> String {
-    t.format("%Y-%m-%dT%H:%M:%S%.3fZ").to_string()
-}
-
 fn token_hash(token: &str) -> String {
-    Sha256::digest(token.as_bytes())
-        .iter()
-        .map(|b| format!("{b:02x}"))
-        .collect()
+    Secret::hash_of(token)
 }
 
 fn new_token() -> String {
-    let mut bytes = [0u8; 32];
-    rand::rng().fill_bytes(&mut bytes);
-    format!("{KEY_PREFIX}{}", URL_SAFE_NO_PAD.encode(bytes))
+    format!("{KEY_PREFIX}{}", Secret::generate().text)
 }
 
 fn other(e: impl Into<anyhow::Error>) -> CommandError {
@@ -546,17 +535,6 @@ pub struct RevokedAll {
     pub revoked: u64,
 }
 
-/// A command of the job runner: every other caller is refused, whatever
-/// rights they hold. Checked before anything is read.
-fn job_only(ctx: &Ctx) -> Result<(), CommandError> {
-    if ctx.actor.kind != ActorKind::System {
-        return Err(CommandError::Forbidden {
-            reason: "only the site's own jobs run this".to_owned(),
-        });
-    }
-    Ok(())
-}
-
 pub struct RevokeForUser {
     db: Db,
 }
@@ -564,6 +542,7 @@ pub struct RevokeForUser {
 #[async_trait]
 impl Command for RevokeForUser {
     const NAME: &'static str = "mcp.key.revoke_for_user";
+    const CALLERS: &'static [karb_core::sdk::Caller] = karb_core::sdk::Caller::JOBS;
     const DESCRIPTION: &'static str = "Revoke every access key of a person whose password changed, who was switched off or who got a new sign-in link. Run by subscriptions. System only.";
     const PERMISSION: &'static str = "mcp:system";
     const AUTONOMY: Autonomy = Autonomy::Never;
@@ -574,7 +553,6 @@ impl Command for RevokeForUser {
     /// nothing. Only keys made before the event go, so a key made after a
     /// password change survives a late run.
     async fn execute(&self, ctx: &Ctx, input: EventInput) -> Result<RevokedAll, CommandError> {
-        job_only(ctx)?;
         if input.entity_type != "user" {
             return Ok(RevokedAll { revoked: 0 });
         }
@@ -623,6 +601,7 @@ pub struct SweepRepeats {
 #[async_trait]
 impl Command for SweepRepeats {
     const NAME: &'static str = "mcp.api.sweep";
+    const CALLERS: &'static [karb_core::sdk::Caller] = karb_core::sdk::Caller::JOBS;
     const DESCRIPTION: &'static str =
         "System only: forget each Idempotency-Key older than it is remembered for.";
     const PERMISSION: &'static str = "mcp:system";
@@ -631,7 +610,6 @@ impl Command for SweepRepeats {
     type Output = Swept;
 
     async fn execute(&self, ctx: &Ctx, _input: SweepInput) -> Result<Swept, CommandError> {
-        job_only(ctx)?;
         let mut tx = self.db.write(Self::NAME).await?;
         let removed = sqlx::query("DELETE FROM mcp_api_idempotency WHERE created_at < ?")
             .bind(to_db(ctx.clock.now() - Duration::hours(REPLAY_HOURS)))

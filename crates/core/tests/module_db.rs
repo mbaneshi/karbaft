@@ -133,6 +133,46 @@ impl Command for Pin {
     }
 }
 
+#[derive(Deserialize, JsonSchema)]
+struct NoteIn {
+    before: Value,
+    after: Value,
+}
+
+/// Logs one event with the values it is given.
+struct Note {
+    db: Db,
+}
+
+#[async_trait::async_trait]
+impl Command for Note {
+    const NAME: &'static str = "kn.note";
+    const DESCRIPTION: &'static str = "Log values.";
+    const PERMISSION: &'static str = "kn:write";
+    const AUTONOMY: Autonomy = Autonomy::Ask;
+    type Input = NoteIn;
+    type Output = Value;
+
+    async fn execute(&self, ctx: &Ctx, i: NoteIn) -> Result<Value, CommandError> {
+        let mut tx = self.db.write(Self::NAME).await?;
+        sqlx::query("INSERT INTO kn_log (doc, what) VALUES ('d', 'noted')")
+            .execute(tx.conn())
+            .await
+            .map_err(anyhow::Error::from)?;
+        let about = Audit {
+            entity_type: "doc",
+            entity_id: "d",
+            event: "doc.noted",
+            changed: &["day", "channel", "post", "count", "on"],
+        };
+        let some = |v: Value| (!v.is_null()).then_some(v);
+        tx.audit_values(ctx, about, some(i.before), some(i.after), &["bale", "blog"])
+            .await?;
+        tx.commit().await?;
+        Ok(json!({}))
+    }
+}
+
 struct Kn {
     setup: &'static str,
 }
@@ -145,6 +185,7 @@ impl Module for Kn {
         m.entity::<Doc>();
         m.setup(self.setup);
         m.command_with(|db| Pin { db });
+        m.command_with(|db| Note { db });
     }
 }
 
@@ -326,4 +367,78 @@ async fn an_unaudited_module_write_is_refused_and_rolled_back() {
     assert!(err.to_string().contains("K1"), "{err}");
     assert_eq!(t.count("SELECT COUNT(*) FROM kn_pin").await, 0);
     assert_eq!(t.count("SELECT COUNT(*) FROM event_log").await, events);
+}
+
+type Noted = (Option<String>, Option<String>, Option<String>);
+
+async fn noted(t: &T) -> Vec<Noted> {
+    sqlx::query_as(
+        "SELECT before, after, changed FROM event_log WHERE event = 'doc.noted' ORDER BY seq",
+    )
+    .fetch_all(&t.pool)
+    .await
+    .unwrap()
+}
+
+/// An id, a day, a stored moment, a declared word, a number, yes/no and nothing:
+/// no free text. A number is kept as it is, whatever it stands for.
+#[tokio::test]
+async fn an_event_keeps_ids_days_declared_words_and_numbers() {
+    let t = build(SETUP).await.unwrap();
+    let after = json!({"day": "2026-12-28", "channel": "bale", "count": 3, "on": true,
+        "post": "01937b1e-7c5a-7d3e-8f00-0123456789ab"});
+    let input = json!({"before": {"day": "2026-12-27", "post": null}, "after": after});
+    t.run("kn.note", input).await.unwrap();
+    // A removal: no `after`, and it still names what it took out.
+    let input = json!({"before": {"day": "2026-12-28T10:00:00.000Z"}, "after": null});
+    t.run("kn.note", input).await.unwrap();
+
+    let rows = noted(&t).await;
+    let read =
+        |s: &Option<String>| -> Value { serde_json::from_str(s.as_deref().unwrap()).unwrap() };
+    assert_eq!(read(&rows[0].0), json!({"day": "2026-12-27", "post": null}));
+    assert_eq!(read(&rows[0].1), after);
+    assert_eq!(read(&rows[1].0), json!({"day": "2026-12-28T10:00:00.000Z"}));
+    assert_eq!(rows[1].1, None);
+    let names = json!(["day", "channel", "post", "count", "on"]);
+    assert_eq!(read(&rows[1].2), names);
+}
+
+/// The key is allowed and the text is not: nothing of the command stays, and
+/// the refusal names the field, never what stood in it.
+#[tokio::test]
+async fn free_text_under_an_allowed_key_is_refused() {
+    let t = build(SETUP).await.unwrap();
+    for bad in [
+        json!({"channel": "به مریم زنگ بزن"}),
+        json!({"channel": "Bale"}),
+        json!({"post": "09121234567"}),
+        json!({"post": "01937b1e7c5a7d3e8f000123456789ab"}),
+        json!({"day": "2026-13-40"}),
+        json!({"day": "+2026-01-2"}),
+        json!({"day": "2026- 1- 2"}),
+        // 36 letters are no id.
+        json!({"post": "abcdefghijklmnopqrstuvwxyzabcdefghij"}),
+        json!({"day": "2026-1-2"}),
+        json!({"day": "2026-12-28 مریم"}),
+        json!({"day": "2026-12-28T10:00:00.000Z مریم"}),
+        // A moment in another form than the stored one.
+        json!({"day": "2026-12-28T10:00:00Z"}),
+        json!({"day": "2026-12-28T13:30:00.000+03:30"}),
+        json!({"channel": ["مریم"]}),
+        json!({"channel": {"name": "مریم"}}),
+        json!({"channel": ""}),
+        json!({"title": 1}),
+        json!("مریم"),
+    ] {
+        for (before, after) in [(bad.clone(), Value::Null), (Value::Null, bad.clone())] {
+            let err = t
+                .run("kn.note", json!({"before": before, "after": after}))
+                .await
+                .expect_err(&bad.to_string());
+            assert!(!format!("{err:?}").contains("مریم"), "{err:?}");
+        }
+    }
+    assert!(noted(&t).await.is_empty());
+    assert_eq!(t.count("SELECT COUNT(*) FROM kn_log").await, 0);
 }

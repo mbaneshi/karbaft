@@ -14,12 +14,14 @@
 //! A command gets its `Db` once, at boot, through
 //! `ModuleBuilder::command_with(|db| MyCommand { db })`.
 
+use crate::clock::is_db_time;
 use crate::command::CommandError;
 use crate::ctx::Ctx;
 use crate::entity::{EntityDef, EntityStore, ListOrder, create_in, delete_in, update_in};
 use crate::eventlog::{self, NewEvent};
 use crate::records::Records;
 use crate::side_table::SideTable;
+use anyhow::Context;
 use anyhow::anyhow;
 use serde_json::Value;
 use sqlx::{Sqlite, SqliteConnection, SqlitePool, Transaction};
@@ -170,7 +172,35 @@ pub struct Audit<'a> {
     /// `<entity_type>.<verb>`, e.g. `deal.won`.
     pub event: &'a str,
     /// The names of the fields it changed.
-    pub changed: &'a [&'a str],
+    pub changed: &'a [&'static str],
+}
+
+/// Whether `values` may stand in the log: an object with no key outside
+/// `keys` and no text but an id, a day, a moment or one of `words`. The error names
+/// the key, never the value.
+fn only_plain(values: &Value, keys: &[&str], words: &[&'static str]) -> anyhow::Result<()> {
+    let id = |s: &str| s.len() == 36 && uuid::Uuid::try_parse(s).is_ok();
+    // One form only: what the parsed day writes back.
+    let day = |s: &str| {
+        chrono::NaiveDate::parse_from_str(s, "%Y-%m-%d")
+            .is_ok_and(|d| d.format("%Y-%m-%d").to_string() == s)
+    };
+    let values = values
+        .as_object()
+        .context("K6: logged values are an object")?;
+    for (key, value) in values {
+        anyhow::ensure!(
+            keys.contains(&key.as_str()),
+            "K6: a logged value under an undeclared key"
+        );
+        let plain = match value {
+            Value::String(s) => id(s) || day(s) || is_db_time(s) || words.contains(&s.as_str()),
+            Value::Array(_) | Value::Object(_) => false,
+            Value::Null | Value::Bool(_) | Value::Number(_) => true,
+        };
+        anyhow::ensure!(plain, "K6: the logged value of {key} is free text");
+    }
+    Ok(())
 }
 
 /// A module's write transaction (see [`Db::write`]). Dropping it rolls
@@ -227,6 +257,35 @@ impl Tx {
     /// Logs one event (hash-chained, with this transaction's command and
     /// `ctx`'s actor and cause). Field names only: no values reach the log.
     pub async fn audit(&mut self, ctx: &Ctx, a: Audit<'_>) -> Result<(), CommandError> {
+        self.log(ctx, a, None, None).await
+    }
+
+    /// [`Tx::audit`] with values: `a.changed` names the only keys `before`
+    /// and `after` may hold. A text must be an id, a day (`2026-12-28`), a
+    /// moment as `to_db` writes it or one of the fixed `words`: the log is
+    /// never erased. Numbers, yes/no and null are free, so a person's
+    /// identifier that is a number (a phone stored as one) does not go here.
+    pub async fn audit_values(
+        &mut self,
+        ctx: &Ctx,
+        a: Audit<'_>,
+        before: Option<Value>,
+        after: Option<Value>,
+        words: &[&'static str],
+    ) -> Result<(), CommandError> {
+        for side in [&before, &after].into_iter().flatten() {
+            only_plain(side, a.changed, words)?;
+        }
+        self.log(ctx, a, before, after).await
+    }
+
+    async fn log(
+        &mut self,
+        ctx: &Ctx,
+        a: Audit<'_>,
+        before: Option<Value>,
+        after: Option<Value>,
+    ) -> Result<(), CommandError> {
         eventlog::append(
             &mut self.tx,
             ctx,
@@ -235,8 +294,8 @@ impl Tx {
                 entity_type: a.entity_type,
                 entity_id: a.entity_id,
                 event: a.event,
-                before: None,
-                after: None,
+                before,
+                after,
                 changed: Some(a.changed.iter().map(|f| (*f).to_owned()).collect()),
             },
         )

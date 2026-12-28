@@ -4,7 +4,7 @@
 
 use crate::auth::{Actor, ActorKind};
 use crate::clock::Clock;
-use crate::command::{Autonomy, Command, CommandError, Commands, ErasedCommand};
+use crate::command::{Autonomy, Caller, Command, CommandError, Commands, ErasedCommand};
 use crate::ctx::Ctx;
 use crate::entity::{Entity, EntityDef, EntityStore, crud_commands};
 use crate::eventlog::{self, NewEvent};
@@ -557,7 +557,7 @@ impl Guarded {
     fn reads_after_end(&self, ctx: &Ctx) -> bool {
         let feature = module_feature(&self.module);
         self.inner.reads()
-            && !self.inner.visitor()
+            && !self.inner.callers().contains(&Caller::Visitor)
             && ctx.actor.kind == ActorKind::Human
             // An owner's own switch leaves no reason.
             && self
@@ -596,8 +596,11 @@ impl ErasedCommand for Guarded {
     fn autonomy(&self) -> Autonomy {
         self.inner.autonomy()
     }
-    fn visitor(&self) -> bool {
-        self.inner.visitor()
+    fn callers(&self) -> &'static [Caller] {
+        self.inner.callers()
+    }
+    fn generated_intake(&self) -> bool {
+        self.inner.generated_intake()
     }
     fn reads(&self) -> bool {
         self.inner.reads()

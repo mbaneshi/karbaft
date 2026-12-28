@@ -175,6 +175,22 @@ fn confirm(key: &str, ids: &[&String]) -> Value {
            "sms_part_rial": 900})
 }
 
+/// `answer` without its ids. They are random, and one can hold the digits
+/// `0912` by chance.
+fn without_ids(answer: &Value) -> Value {
+    let id = |s: &str| s.len() == 36 && s.bytes().all(|b| b.is_ascii_hexdigit() || b == b'-');
+    match answer {
+        Value::String(s) if id(s) => Value::Null,
+        Value::Array(a) => a.iter().map(without_ids).collect(),
+        Value::Object(o) => o
+            .iter()
+            .map(|(k, v)| (k.clone(), without_ids(v)))
+            .collect::<serde_json::Map<_, _>>()
+            .into(),
+        other => other.clone(),
+    }
+}
+
 #[tokio::test]
 async fn who_said_no_gets_nothing_and_the_preview_says_who_is_left_out() {
     let t = T::new().await;
@@ -202,7 +218,15 @@ async fn who_said_no_gets_nothing_and_the_preview_says_who_is_left_out() {
         !list.to_string().contains(&not_yet),
         "not a client yet: {list}"
     );
-    assert!(!list.to_string().contains("0912"), "no number: {list}");
+    // Each number in any form it is written with, anywhere; then what is left
+    // of one (a part, a masked one), outside the ids, which are random.
+    let raw = list.to_string();
+    assert!(
+        !raw.contains("912000000")
+            && !raw.contains("2100000000")
+            && !without_ids(&list).to_string().contains("0912"),
+        "no number: {list}"
+    );
 
     let all = [&alef, &be, &said_no, &landline, &not_yet];
     let seen = t

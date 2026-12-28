@@ -345,7 +345,7 @@ pub fn by_name(name: &str) -> Option<Pack> {
 
 /// The system actor with a one-off grant of exactly what seeding needs.
 fn seeder(state: &AppState, pack: &Pack) -> Ctx {
-    let mut actor = Actor::system();
+    let mut actor = Actor::job(&[]);
     actor.perms = [
         "page:write",
         "post:write",

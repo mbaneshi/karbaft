@@ -4,9 +4,10 @@
 //! kept, nothing about who opened it.
 
 use crate::offer::may_offer;
-use crate::outreach::{SQL_BUSINESS, SQL_OPPORTUNITY, TS, activity, fetch, other};
+use crate::outreach::{SQL_BUSINESS, SQL_OPPORTUNITY, activity, fetch, other};
 use crate::{direct, said_no::closed};
 use chrono::{DateTime, Utc};
+use karb_core::sdk::to_db;
 use karb_core::sdk::{
     ActorKind, Audit, Autonomy, Command, CommandError, Ctx, Db, FieldErrors, SqliteConnection,
     Value, anyhow, async_trait, json, normalize_ir_mobile, sqlx, zone_in,
@@ -198,7 +199,7 @@ impl Command for Opened {
         let added =
             sqlx::query("INSERT OR IGNORE INTO crm_offer_seen (offer, opened_at) VALUES (?, ?)")
                 .bind(id)
-                .bind(ctx.clock.now().format(TS).to_string())
+                .bind(to_db(ctx.clock.now()))
                 .execute(tx.conn())
                 .await
                 .map_err(other)?
@@ -263,7 +264,7 @@ impl Command for SendNudge {
             return Err(refuse(code));
         }
         sqlx::query("UPDATE crm_offer_seen SET nudged_at = ? WHERE offer = ?")
-            .bind(now.format(TS).to_string())
+            .bind(to_db(now))
             .bind(input.id)
             .execute(tx.conn())
             .await

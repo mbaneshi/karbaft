@@ -182,7 +182,7 @@ If the site host's provider firewall drops inbound UDP on the chosen port, try o
    - a release with the `fleet` module;
    - `[control_room]` config holding the agent endpoint, with the signing key in the credential directory.
 
-   **Verify:** the dashboard lists `rayangeo` and `maedemidwife` with correct version, readiness and backup ages; stopping a site shows "not ready" within one poll.
+   **Verify:** the dashboard lists `rayangeo` and `sample-customer-16` with correct version, readiness and backup ages; stopping a site shows "not ready" within one poll.
 4. **Alarm:**
    - a host silent for 15 min sends a message to the operators' Bale chat;
    - a site not ready for 2 polls does the same.
@@ -431,7 +431,7 @@ Answered one question at a time. Where an answer differs from §10.3's recommend
 | Q13 | **Changed: prevent first.** Before touching anything the runner runs a preflight (name free, a port free, pack and binary present, free disk above the minimum, every Q14 limit) and refuses the job up front if any check fails. A failure after preflight (the edge case) is handled as recommended: stop, keep everything, no automatic retry; a person clears it. |
 | Q14 | All of: maximum sites and minimum free disk; jobs per hour and one job at a time; a cap on the spool; and a throttle on free subdomains. **Placement:** the free-subdomain throttle counts per phone number, so it lives in the control room (the host never sees phone numbers, Q15); the host additionally caps provision jobs per day. |
 | Q15 | As recommended: a one-time setup link; the phone number never reaches the host; the control room sends the link. |
-| Q16 | **Changed: `provision`, `job`, `suspend` and `resume`.** Suspend stops the site's unit and serves a "paused" page through its route; resume starts it again. Nothing is deleted. Proposed limit, to be confirmed in review: suspend and resume act only on sites that `provision` created (demos and trials), never on a site provisioned by hand (today: taban, yousefi, implantrescue and the others in `/etc/karb/instances`). `upgrade`, `backup` and `restart` stay as §7 left them. |
+| Q16 | **Changed: `provision`, `job`, `suspend` and `resume`.** Suspend stops the site's unit and serves a "paused" page through its route; resume starts it again. Nothing is deleted. Proposed limit, to be confirmed in review: suspend and resume act only on sites that `provision` created (demos and trials), never on a site provisioned by hand (today: taban, sample-customer-3, implantrescue and the others in `/etc/karb/instances`). `upgrade`, `backup` and `restart` stay as §7 left them. |
 
 **Hosts, checked read-only on 2026-12-14 with the founder's go** (arvan-box, nothing changed): 32 GB of 47 GB free, about 10 GB of memory available, load near 0; nine sites running, all provisioned by hand, ports 18310–18620, each with a daily backup timer; **no `karb-agent` unit and no WireGuard interface**, so §7 steps 1–3 are not installed yet; `/etc/karb/ctl.env` holds one key (`TRAEFIK_DYNAMIC`), so the port range, zone and limits of Q11 and Q14 are new keys; leftovers from the H0 drills (`h0-a`, `h0-b`) and the old `ground` routes remain (#173).
 

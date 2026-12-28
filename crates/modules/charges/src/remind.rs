@@ -3,6 +3,7 @@
 
 use crate::ledger::{now, party};
 use crate::{other, refused};
+use karb_core::sdk::to_db;
 use karb_core::sdk::{
     ActorKind, Audit, Autonomy, Command, CommandError, Ctx, Db, Value, async_trait, json, outbox,
     sqlx, toman_number, zone_in,
@@ -64,9 +65,7 @@ impl Command for Remind {
         if owed <= 0 {
             return Err(refused("lease", "nothing_owed", "nothing is owed"));
         }
-        let since = (ctx.clock.now() - chrono::Duration::days(EVERY_DAYS))
-            .format("%Y-%m-%dT%H:%M:%S%.3fZ")
-            .to_string();
+        let since = to_db(ctx.clock.now() - chrono::Duration::days(EVERY_DAYS));
         let recent: i64 = sqlx::query_scalar(
             "SELECT COUNT(*) FROM charges_reminder WHERE tenant_id = ? AND at > ?",
         )

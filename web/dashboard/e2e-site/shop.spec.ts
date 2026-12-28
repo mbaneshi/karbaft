@@ -47,6 +47,14 @@ async function open(page: Page, path: string): Promise<string[]> {
 			return route.abort();
 		}
 	);
+	// The font comes before or after the first layout, as it happens, and a
+	// native select keeps its words where that layout put them, one pixel apart
+	// (measured: 3 of 40 pages, 14 of 40 on a busy machine). Held until the page
+	// has been drawn once, the font always comes after.
+	await page.route('**/*.woff2', async (route) => {
+		await page.evaluate(() => new Promise((drawn) => requestAnimationFrame(() => requestAnimationFrame(drawn)))).catch(() => {});
+		await route.continue();
+	});
 	const res = await page.goto(`${origin}${path}`);
 	expect(res?.status(), `${path}: status`).toBe(200);
 	await page.evaluate(() => document.fonts.ready);

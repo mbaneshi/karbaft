@@ -9,12 +9,13 @@
 //! when there is nothing to put in it.
 
 use crate::assess::choose;
-use crate::outreach::{SQL_BUSINESS, SQL_OPPORTUNITY, TS, activity, fetch, other};
+use crate::outreach::{SQL_BUSINESS, SQL_OPPORTUNITY, activity, fetch, other};
 use crate::payments::person;
 use crate::prospect::current_sentence;
 use crate::said_no::business_said_no;
 use crate::{GrowthAsset, NextStep, Verification};
 use chrono::{DateTime, Utc};
+use karb_core::sdk::to_db;
 use karb_core::sdk::{
     Autonomy, Command, CommandError, Ctx, Db, Entity, SqliteConnection, Value, anyhow, async_trait,
     json, sqlx,
@@ -248,7 +249,7 @@ impl Command for Sent {
         if at.with_timezone(&Utc) <= ctx.clock.now() {
             return Ok(json!({"refused": "date_in_past"}));
         }
-        let next = at.with_timezone(&Utc).format(TS).to_string();
+        let next = to_db(at.with_timezone(&Utc));
         let mut tx = self.db.write(Self::NAME).await?;
         let (deal, _, business, biz) = read(tx.conn(), &input.opportunity).await?;
         if let Some(code) = closed_to_contact(tx.conn(), &deal, &business, &biz).await? {

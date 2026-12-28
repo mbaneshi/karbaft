@@ -37,10 +37,10 @@ const ACTOR_LINES_IN_MODULES: usize = 0;
 /// Names `core::sdk` exports (every name in a `pub use`, and each `pub mod`).
 /// Each is a promise to every module.
 /// By this definition: v0.18.35 / dev b812767b8 / bundle 08924f46 = 85 / 93 / 93.
-/// Raised to 103 by `SideTable` and `Column`, a side table declared instead
+/// Raised to 106 by `SideTable` and `Column`, a side table declared instead
 /// of written, and `RecordHook`, a record hook without the connection (F's
 /// reading, the founder's yes, 28 December).
-const SDK_NAMES: usize = 103;
+const SDK_NAMES: usize = 106;
 /// Module crates that depend on another module's crate for `karb-module-crm`.
 /// By this definition: v0.18.35 / dev b812767b8 / bundle 08924f46 = 2 / 3 / 3.
 const MODULES_USING_CRM: usize = 3;
@@ -92,6 +92,11 @@ const CLOSED_LANGUAGE_LINES: usize = 42;
 /// codes in one list.
 /// By this definition: v0.18.35 / dev b812767b8 / bundle 08924f46 = 6 / 17 / 17.
 const CLOSED_CURRENCY_LINES: usize = 17;
+
+/// Lines outside the kernel that make a system actor other than through
+/// `Actor::job`. A system actor is what a command for the site's jobs
+/// accepts, so the kernel's constructors are the one way to make one.
+const SYSTEM_ACTORS_MADE_OUTSIDE_THE_KERNEL: usize = 0;
 
 // --- reading the tree ------------------------------------------------------
 
@@ -598,6 +603,22 @@ fn the_sdk_may_only_shrink() {
     );
 }
 
+/// Catches this one format string only: the same format spelled otherwise
+/// passes.
+#[test]
+fn no_module_writes_the_stored_time_format_itself() {
+    let written: Vec<String> = module_dirs()
+        .iter()
+        .flat_map(|dir| src_files(dir))
+        .filter(|file| read(file).contains("%H:%M:%S%.3fZ"))
+        .map(|file| file.display().to_string())
+        .collect();
+    assert!(
+        written.is_empty(),
+        "use karb_core::sdk::to_db for a stored time: {written:?}"
+    );
+}
+
 #[test]
 fn modules_using_crm_may_only_fall() {
     hold(
@@ -658,6 +679,43 @@ fn sqlite_types_in_modules_may_only_fall() {
     );
 }
 
+/// The highest version that has a release note in this tree.
+fn newest_release_note() -> (u32, u32, u32) {
+    let notes = root().join("docs/releases");
+    std::fs::read_dir(&notes)
+        .expect("docs/releases")
+        .filter_map(|entry| {
+            let name = entry.expect("a release note").file_name();
+            let version = name.to_str()?.strip_prefix('v')?.strip_suffix(".md")?;
+            let parts: Vec<u32> = version
+                .split('.')
+                .map(|part| part.parse().ok())
+                .collect::<Option<_>>()?;
+            <[u32; 3]>::try_from(parts).ok().map(|[a, b, c]| (a, b, c))
+        })
+        .max()
+        .expect("a release note named vX.Y.Z.md")
+}
+
+/// v0.18.49 was allowed four queries and two types more, once, by the founder
+/// (2026-12-28), to be given back by v0.18.51. No version is cut without its
+/// note, so the note of v0.18.51 or of any later version turns this red until
+/// they are back.
+#[test]
+fn what_v0_18_49_was_lent_is_back_by_v0_18_51() {
+    let newest = newest_release_note();
+    assert!(newest >= (0, 18, 49), "read {newest:?} as the newest note");
+    if newest < (0, 18, 51) {
+        return;
+    }
+    let (queries, types) = (module_sqlite_only_queries(), module_sqlite_types());
+    assert!(
+        queries <= 493 && types <= 302,
+        "{newest:?}: {queries} lines of SQLite-only SQL (at most 493) and {types} SQLite types \
+         (at most 302) in the modules; v0.18.49's loan is due"
+    );
+}
+
 #[test]
 fn closed_language_lists_may_only_fall() {
     hold(
@@ -675,6 +733,58 @@ fn closed_currency_lists_may_only_fall() {
         closed_currency_lines(),
         CLOSED_CURRENCY_LINES,
         "ask the kernel for the site's currency (the `site` setting), do not spell the set out",
+    );
+}
+
+fn system_actors_made_outside_the_kernel() -> usize {
+    let mut n = 0;
+    for dir in crates_outside_the_kernel() {
+        for file in src_files(&dir) {
+            n += lines_with(&lex(&read(&file), false), makes_a_system_actor);
+        }
+    }
+    n
+}
+
+/// Whether a line makes a system actor by hand: the kind given before a comma
+/// or at the end of the line, or written into an actor.
+fn makes_a_system_actor(l: &str) -> bool {
+    // At the end of a line, with or without `;`; a comparison makes nothing.
+    let end = l.trim_end().trim_end_matches(';');
+    let last = end.ends_with("ActorKind::System") && !l.contains("==") && !l.contains("!=");
+    let given = l.contains("ActorKind::System,") || last;
+    l.contains("Actor::system()")
+        || (l.contains("kind") && given)
+        || l.contains(".kind = ActorKind::System")
+        || l.contains(".kind = auth::ActorKind::System")
+}
+
+#[test]
+fn a_system_actor_made_by_hand_is_seen() {
+    for line in [
+        "let a = Actor::system();",
+        "kind: ActorKind::System,",
+        "kind: auth::ActorKind::System",
+        "let kind = ActorKind::System;",
+        "let kind = auth::ActorKind::System;",
+    ] {
+        assert!(makes_a_system_actor(line), "{line}");
+    }
+    for line in [
+        "(ActorKind::System, Op::Topup) => Ok(()),",
+        "let job = ctx.actor.kind == ActorKind::System;",
+    ] {
+        assert!(!makes_a_system_actor(line), "{line}");
+    }
+}
+
+#[test]
+fn system_actors_made_outside_the_kernel_may_only_fall() {
+    hold(
+        "lines outside the kernel that make a system actor by hand",
+        system_actors_made_outside_the_kernel(),
+        SYSTEM_ACTORS_MADE_OUTSIDE_THE_KERNEL,
+        "make it with Actor::job(perms); do not build or change a system actor by hand",
     );
 }
 
