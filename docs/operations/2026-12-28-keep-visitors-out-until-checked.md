@@ -33,7 +33,22 @@ empty site's data stayed equal. A sender that does not retry after 503 was not c
 
 ## Seconds closed
 
-SEC
+`deploy` of a salon site with demo data, from v0.18.35 (debug build) to this branch (release build), 4 cores,
+two runs each, the backup included. Stand-in systemd, so no unit start-up time.
+
+| database | visitors not served | of it, new program up and closed |
+|---|---|---|
+| 2 MB | 2.0 s | 0.5 s |
+| 1 GB | 5.2 and 5.6 s | 0.5 s |
+
+The stop, backup and migration were closed to visitors before this too: the window adds about the last
+column. The 1 GB is one added table of 1,000-byte rows, which no migration touches; a large event log
+(the smoke test verifies it) and large uploads were **not measured**. A failed start stays closed up to 60 s.
+
+## Seen on the real program
+
+With the run held inside the window: a visitor's page, a booking POST, a webhook, and a payment return (GET
+and POST) each got 503; no row changed (heartbeat apart); `/healthz` answered; after opening, pages serve.
 
 ## The three extra tables
 
