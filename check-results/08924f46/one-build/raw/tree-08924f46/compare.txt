@@ -1,0 +1,14 @@
+baseline: 4747 names, {'ok': 4735, 'FAILED': 0, 'ignored': 12}
+    crates/docs test sandbox: no summary line (exit None), 13 names read
+A: 4747 names, {'ok': 4355, 'FAILED': 380, 'ignored': 12}
+    crates/docs test sandbox: no summary line (exit 0), 13 names read
+  A: wall 431.0 s, 88 programs ended not 0, 380 names differ from cargo
+B: 4747 names, {'ok': 4727, 'FAILED': 8, 'ignored': 12}
+    crates/docs test sandbox: no summary line (exit 0), 13 names read
+  B: wall 505.1 s, 4 programs ended not 0, 8 names differ from cargo
+C: 4747 names, {'ok': 4735, 'FAILED': 0, 'ignored': 12}
+    crates/docs test sandbox: no summary line (exit 0), 13 names read
+  C: wall 500.8 s, 0 programs ended not 0, 0 names differ from cargo
+D: 4747 names, {'ok': 4361, 'FAILED': 374, 'ignored': 12}
+    crates/docs test sandbox: no summary line (exit 0), 13 names read
+  D: wall 399.3 s, 87 programs ended not 0, 374 names differ from cargo

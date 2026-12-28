@@ -1,0 +1,7 @@
+package all others: 154 programs, 1768335664 bytes
+package core: 90 programs, 939186568 bytes
+package server: 186 programs, 12919382504 bytes
+tests a-d: 113 programs, 4166233816 bytes
+tests e-o: 122 programs, 5113642824 bytes
+tests p-z: 152 programs, 6110950992 bytes
+unit (lib, bin): 43 programs, 236077104 bytes

@@ -1,0 +1,4 @@
+A: 430 programs, 88 ended not 0, 431 s
+B: 430 programs, 4 ended not 0, 505 s
+C: 430 programs, 0 ended not 0, 501 s
+D: 430 programs, 87 ended not 0, 399 s

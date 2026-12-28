@@ -1,0 +1,23 @@
+$ build-sum.py make
+MADE sum ad518c8c0507356e613464394177c5909389e9568a7b704d384c3f4fc606ce27 tree 08924f46761075074c267faeef46bf2fba7a303e, 433 files
+(exit 0, 19.195979310 s)
+
+$ build-sum.py check (same tree, toolchain, settings, files)
+ACCEPTED sum ad518c8c0507356e613464394177c5909389e9568a7b704d384c3f4fc606ce27 tree 08924f46761075074c267faeef46bf2fba7a303e, 433 files
+(exit 0, 6.747008201 s)
+
+$ build-sum.py check, with one byte added to one program
+REFUSED, no test is run:
+  changed file debug/deps/send-1e8d004d71a10d77
+(exit 1, 6.078273811 s)
+
+$ build-sum.py check against a checkout of dev (tree 0ea6aeedae0e5d1f198fe66e5abfccc53d513833)
+REFUSED, no test is run:
+  tree: built with '08924f46761075074c267faeef46bf2fba7a303e', expected '0ea6aeedae0e5d1f198fe66e5abfccc53d513833'
+  tree path: built with '/root/karb-share/tree', expected '/root/one-build/devtree'
+(exit 1, .111284661 s)
+
+$ build-sum.py check with other build settings (CARGO_PROFILE_TEST_DEBUG=1)
+REFUSED, no test is run:
+  settings: built with {'CARGO_INCREMENTAL': '0', 'CARGO_PROFILE_DEV_DEBUG': '0', 'CARGO_PROFILE_DEV_STRIP': 'symbols', 'CARGO_PROFILE_TEST_DEBUG': '0', 'CARGO_PROFILE_TEST_STRIP': 'symbols'}, expected {'CARGO_INCREMENTAL': '0', 'CARGO_PROFILE_DEV_DEBUG': '0', 'CARGO_PROFILE_DEV_STRIP': 'symbols', 'CARGO_PROFILE_TEST_DEBUG': '1', 'CARGO_PROFILE_TEST_STRIP': 'symbols'}
+(exit 1, .089058175 s)

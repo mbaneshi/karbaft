@@ -1,0 +1,8 @@
+crates/hub test version version_flag_prints_the_build_version_without_a_config: cargo=ok carried=FAILED
+crates/server test brand_cli a_neutral_database_never_holds_our_name: cargo=ok carried=FAILED
+crates/server test brand_cli a_partners_database_never_holds_our_name: cargo=ok carried=FAILED
+crates/server test entitlement a_config_price_on_a_module_off_at_the_upgrade_waits_for_a_choice: cargo=ok carried=FAILED
+crates/server test entitlement a_price_for_a_name_this_build_lacks_is_ignored_and_shown: cargo=ok carried=FAILED
+crates/server test entitlement the_first_price_of_a_module_that_is_off_needs_grant_or_sell: cargo=ok carried=FAILED
+crates/server test recipe a_recipe_with_the_demo_flag_adds_the_packs_sample_data: cargo=ok carried=FAILED
+crates/server test recipe a_recipe_with_the_demo_flag_marks_the_site_a_sample: cargo=ok carried=FAILED

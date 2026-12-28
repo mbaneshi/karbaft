@@ -1,0 +1,18 @@
+pack-gzip6 857.692629958 s rc=0
+gzip6 bytes 5248133529
+pack-gzip1 260.933930283 s rc=0
+gzip1 bytes 5834194517
+unpack-gzip6 118.398684915 s rc=0
+unpack-gzip1 126.105753551 s rc=0
+pack-zstd1 27.158831633 s rc=0
+zstd1 bytes 5560095063
+unpack-zstd1 26.019828360 s rc=0
+pack-zstd3 26.494966359 s rc=0
+zstd3 bytes 4997428929
+unpack-zstd3 26.475537112 s rc=0
+pack-zstd3long30 38.836837275 s rc=0
+zstd3long30 bytes 2905780503
+unpack-zstd3long30 25.790379530 s rc=0
+pack-zstd9long30 69.120894344 s rc=0
+zstd9long30 bytes 2664105688
+unpack-zstd9long30 25.850775007 s rc=0

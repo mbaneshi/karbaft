@@ -1,0 +1,5 @@
+baseline: 4740 names, {'ok': 4728, 'FAILED': 0, 'ignored': 12}
+    crates/docs test sandbox: no summary line (exit None), 13 names read
+A: 4740 names, {'ok': 4350, 'FAILED': 378, 'ignored': 12}
+    crates/docs test sandbox: no summary line (exit 0), 13 names read
+  A: wall 359.5 s, 39 programs ended not 0, 378 names differ from cargo
