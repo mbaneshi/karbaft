@@ -8,7 +8,6 @@
 use crate::app::AppState;
 use crate::pack::{self, Pack, PackChange, PackVars};
 use anyhow::Context;
-use karb_core::config::Config;
 use karb_core::settings::SettingsGroup;
 use karb_core::settings::languages::Languages;
 use karb_core::site::theme::ThemeSettings;
@@ -209,8 +208,9 @@ pub fn themed(pack: &mut Pack, t: &RecipeTheme) -> anyhow::Result<()> {
 
 /// `karb pack apply --recipe <file>`: the recipe is read and resolved
 /// before the site is opened, so a bad file changes nothing.
+/// `site` is awaited only then: whoever calls puts the site together.
 pub async fn apply_cli(
-    config: Config,
+    site: impl Future<Output = anyhow::Result<AppState>>,
     path: &Path,
     dry_run: bool,
     demo: bool,
@@ -230,11 +230,7 @@ pub async fn apply_cli(
     if let Some(d) = &recipe.direction {
         println!("direction {d}");
     }
-    let caps = crate::app::capabilities(&config)?;
-    let mut modules: Vec<Box<dyn karb_core::module::Module>> =
-        vec![Box::new(karb_core::site::SiteModule)];
-    modules.extend(karb_modules::all());
-    let state = crate::app::build_state(config, modules, caps).await?;
+    let state = site.await?;
     let changes = crate::pack_demo::apply(&state, &pack, &vars, sample.as_ref(), dry_run).await?;
     for change in changes {
         println!("{change}");
