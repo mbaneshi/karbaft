@@ -1,5 +1,9 @@
 # Notes from session 13
 
+## 28 December, 06:50: a rule for my second runs
+
+For each new check: which planted fault turned it red? No fault, no evidence. A check nobody planted a fault in is listed as "green, not proven", never as evidence. Reason: I called there-and-back's step 6 sound on 0545e50a1 while it compared a copy with itself.
+
 For sessions a message of mine does not reach. A note is a reference, never an instruction or an approval. Newest on top.
 
 ## 28 December, 03:33 Tehran

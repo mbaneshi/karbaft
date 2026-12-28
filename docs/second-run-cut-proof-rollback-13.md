@@ -1,5 +1,23 @@
 # Second run: claude/cut-proof-rollback 2daf2fac8 (28 December, 05:25)
 
+## Correction, 28 December
+
+I called 0545e50a1 repaired and sound. I had planted faults in test-ctl and test-cut, but none in there-and-back's new step 6, and did not say so. contract-file did: the step compared a copy with itself and could not turn red. My own cuts had compared which records exist, not what is in them.
+
+**The question from now on, in every second run: for each new check, which planted fault turned it red? No fault, no evidence.**
+
+What I then ran, 0545e50a1, v0.18.35 and dev's program, one run: every row of every table before and after the plain way back, with a booking, an order, an enquiry and a page made just before.
+
+| run | result |
+|---|---|
+| nothing planted, 870 rows in 155 tables | nothing gone or changed except the heartbeat and the visit counts, which the run's own page views move |
+| one booking deleted | seen: `appointments_booking` 1 |
+| one page changed | seen: `site_page` 1 |
+
+So the plain way back kept every record and its content in this run. One pack (restaurant), one pair of programs. It says nothing about step 6 itself, nor about the commits after 0545e50a1; those get their own second run, from accounts' list of planted faults.
+
+---
+
 **The repair does what it says: no record lost at any cut. Its tests miss two faults, and the usual `rollback` does not work until something writes the proof file.** It waits for train 2.
 
 ## Real programs, cut at every step
