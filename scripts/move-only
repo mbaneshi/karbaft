@@ -792,9 +792,17 @@ class Revision:
                 else:
                     return {((), ("free", segs))}
         out = set()
-        for cfg, target in start:
+        for cfg, target in self.walkable(start, rest):
             out |= {(cfg + c, t) for c, t in self.walk(module, target, rest, seen)}
         return out
+
+    @staticmethod
+    def walkable(found, rest):
+        """Before `::`, a function or a constant of the same name is not meant."""
+        if not rest:
+            return found
+        types = {(c, t) for c, t in found if t[0] != "item" or t[1].kind not in ("fn", "const", "static")}
+        return types or found
 
     def walk(self, asker, target, rest, seen):
         if not rest:
@@ -804,7 +812,7 @@ class Revision:
             if not found:
                 return {((), ("missing", target[1], rest))}
             out = set()
-            for cfg, t in found:
+            for cfg, t in self.walkable(found, rest[1:]):
                 out |= {(cfg + c, x) for c, x in self.walk(asker, t, rest[1:], seen)}
             return out
         if target[0] == "item":
@@ -1150,31 +1158,31 @@ def exports(rev, reasons):
     sdk = next((c for _, _, c in core.children.get("sdk", [])), None) if core else None
     if sdk is None:
         raise Refuse("cannot find core::sdk")
-    out, seen = {}, set()
+    out, seen = collections.defaultdict(list), set()
 
     def members(item, name):
         for other in rev.items:
             if other.impl_header is None or other.vis != "pub" or other.module.crate != item.module.crate:
                 continue
             if any(t.s == item.name for t in other.impl_header):
-                out[f"{name}::{other.name}"] = other
+                out[f"{name}::{other.name}"].append(other)
         if item.kind in ("struct", "enum", "trait", "union"):
             for p, v in item.vis_marks[1 if item.vis else 0:]:
                 if v == "pub" and p < len(item.toks):
-                    out[f"{name}.{item.toks[p].s if item.toks[p].k == 'id' else '#' + str(p)}"] = item
+                    out[f"{name}.{item.toks[p].s if item.toks[p].k == 'id' else '#' + str(p)}"].append(item)
 
     def target(name, found):
         for _, t in found:
             if t[0] == "item" and not (len(t) > 2 and t[2]):
-                out[name] = t[1]
+                out[name].append(t[1])
                 members(t[1], name)
             elif t[0] == "mod":
-                out[name] = t[1]
+                out[name].append(t[1])
                 if (id(t[1]), name) not in seen:
                     seen.add((id(t[1]), name))
                     module(t[1], name + "::")
             elif t[0] in ("ext", "free"):
-                out[name] = "::".join(t[1])
+                out[name].append("::".join(t[1]))
             else:
                 reasons.append(f"sdk: cannot resolve what `{name}` exports")
 
@@ -1182,12 +1190,12 @@ def exports(rev, reasons):
         for n, items in m.items.items():
             for item in items:
                 if item.vis == "pub":
-                    out[prefix + n] = item
+                    out[prefix + n].append(item)
                     members(item, prefix + n)
         for n, items in rev.macros.items():
             for item in items:
                 if item.module is m:
-                    out[prefix + n + "!"] = item
+                    out[prefix + n + "!"].append(item)
         for n, kids in m.children.items():
             for _, vis, child in kids:
                 if vis == "pub":
@@ -1196,12 +1204,12 @@ def exports(rev, reasons):
             if vis != "pub":
                 continue
             if segs == (alias,):
-                out[prefix + alias] = alias
+                out[prefix + alias].append(alias)
             else:
                 target(prefix + alias, rev.path_from(m, segs, skip=alias if segs[0] == alias else None))
         for segs, vis, _ in m.globs:
             if vis == "pub":
-                out[prefix + "::".join(segs) + "::*"] = "::".join(segs)
+                out[prefix + "::".join(segs) + "::*"].append("::".join(segs))
 
     module(sdk, "")
     return out
@@ -1228,15 +1236,20 @@ def compare_lists(base, head, reasons, notes):
     old, new = exports(base, reasons), exports(head, reasons)
     for name in sorted(set(new) - set(old)):
         reasons.append(f"a new SDK name: {name}")
+    def stands_for(things, mapper):
+        out = set()
+        for t in things:
+            if isinstance(t, Item):
+                old_item = mapper(t)
+                out.add(("item", id(old_item) if old_item is not None else ("unmatched", id(t))))
+            elif isinstance(t, Module):
+                out.add(("mod", t.crate, t.path))
+            else:
+                out.add(("name", t))
+        return out
+
     for name in sorted(set(new) & set(old)):
-        a, b = old[name], new[name]
-        if isinstance(a, Item):
-            same = isinstance(b, Item) and b.match is a
-        elif isinstance(a, Module):
-            same = isinstance(b, Module)
-        else:
-            same = a == b
-        if not same:
+        if stands_for(old[name], itself) != stands_for(new[name], partner):
             reasons.append(f"an SDK name stands for another thing: {name}")
     gone = sorted(set(old) - set(new))
     if gone:
@@ -1320,7 +1333,7 @@ def leaves(old, new, base_tree, head_tree, reasons):
     for name in set(a) & set(b):
         if a[name][0] != b[name][0]:
             reasons.append(f"{LEAVES}: where `{name}` goes changed")
-        for k, what in ((1, "lines"), (2, "doors")):
+        for k, what in () if name.startswith("Stays") else ((1, "lines"), (2, "doors")):
             x, y = a[name][k].replace(",", ""), b[name][k].replace(",", "")
             if x.isdigit() and y.isdigit():
                 if int(y) > int(x):

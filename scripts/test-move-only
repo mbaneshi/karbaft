@@ -32,7 +32,10 @@ def manifest(name, extra=""):
 BASE = {
     "Cargo.toml": '[workspace]\nmembers = ["crates/core", "crates/server", "crates/modules/*"]\n',
     "crates/core/Cargo.toml": manifest("karb-core"),
-    "crates/core/src/lib.rs": "pub mod module;\npub mod sdk;\npub mod text;\n",
+    "crates/core/src/lib.rs": "pub mod module;\npub mod sdk;\npub mod steps;\npub mod text;\n",
+    # a submodule and a function of one name, as core::jobs has
+    "crates/core/src/steps.rs": "mod progress;\npub use progress::{Flow, progress};\n",
+    "crates/core/src/steps/progress.rs": "pub enum Flow {\n    Go,\n}\n\npub fn progress() {}\n",
     "crates/core/src/module.rs": """pub struct ModuleBuilder {
     names: Vec<String>,
 }
@@ -47,7 +50,7 @@ impl ModuleBuilder {
     }
 }
 """,
-    "crates/core/src/sdk.rs": "pub use crate::module::ModuleBuilder;\npub use crate::text::Lang;\n",
+    "crates/core/src/sdk.rs": "pub use crate::module::ModuleBuilder;\npub use crate::text::Lang;\npub use crate::steps::{Flow, progress};\n",
     "crates/core/src/text.rs": """#[derive(Clone, Copy)]
 pub enum Lang {
     Fa,
@@ -392,6 +395,8 @@ def main():
 
         for name, change, passes, reason in (
             ("4 a row of the map falls", edit(LEAVES, "| 40 |", "| 36 |"), True, "MOVE ONLY"),
+            ("4 a row of the map falls and one that stays grows",
+             both(edit(LEAVES, "| 40 |", "| 36 |"), edit(LEAVES, "| 9 |", "| 13 |")), True, "MOVE ONLY"),
             ("4 a row of the map rises", edit(LEAVES, "| 40 | 1 |", "| 36 | 2 |"), False, "doors went up"),
             ("4 a file changes its row", edit(LEAVES, "`server/words.rs`, `server/limits.rs`\n- **Stays: kernel** ",
                                               "`server/limits.rs`\n- **Stays: kernel** `server/words.rs`, "),
