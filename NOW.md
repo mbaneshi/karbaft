@@ -1,6 +1,6 @@
 # Now
 
-**Updated: 2026-12-28 14:09 Tehran** by session 5, the supervisor. State of the hour: `.claude/skills/takeover/supervisor brief`.
+**Updated: 2026-12-28 14:11 Tehran** by session 5, the supervisor. State of the hour: `.claude/skills/takeover/supervisor brief`.
 The role and its limits: `docs/operations/SUPERVISOR_MANDATE.md`. The script and the mandate are in `dev` since #1390;
 FD-64 to FD-69 are in `dev` since carrier 1 (#1391).
 
@@ -41,10 +41,10 @@ How session 5 reads it, so that nobody has to guess: a counter may not stand hig
 | `2` | verdicts done (`local/motion-as-data` 274f2a447, `docs/operations/2026-12-28-picture-verdicts.md`) | the eye for every new picture |
 | `steward worker 3` | **THE REVIEWER. Builds nothing.** Runs everything on `dev`, all 22 parts, not only what changed: **67052936f (v0.18.41) is GREEN, 22 of 22, 11:36: the queue is free on this side.** v0.18.43 GREEN, 22 of 22, 12:29. v0.18.44 GREEN, 22 of 22, 13:24. Now v0.18.45's head d12dae40b; after every two or three merges `dev` goes first | a red holds the queue: `1` looks at its last result before each merge |
 | `7` | watches the rule above: did anything since 2d894e94a loosen, remove or redefine a test, counter, measure or picture? In `dev` and in every branch of the queue | review of `scripts/move-only` |
-| `steward worker 1` | free: the count of `AppState` is done (`docs/lists/appstate-uses.tsv` on `steward`, eea6997a1): 954 uses, 79% are database, site facts, drawing, time, commands; it lies with `F` | |
+| `steward worker 1` | second run of the booking's fewer reads, no code | the count of `AppState` (eea6997a1) lies with `F` |
 | `Karbaft architecture review` | reads only, by the founder's word in its window: which memory do Files, Sign-in, Members and Visitor numbers keep in the server | |
 | `steward` | proof, request by request, for the nine old pull requests that look finished; closes nothing | |
-| `accounts` | the free hours of a booking with fewer reads of the database, same answers (from v0.18.44's head, inside `appointments`) | point E: the trial is ready (`claude/booking-read-and-choice` 6e066cd9e), five questions with `F`; `claude/set-aside-pair` 002477f49 (second run by `CI throughput`; installing waits for the founder); #1453 6f0fb7e87 (with `13`) |
+| `accounts` | the free hours of a booking are read with 13 statements instead of 70 to 143, same answers, 20 doctors 232 -> 57 ms (`claude/booking-fewer-reads` d4ba79de4; one number falls with it, `MODULE_SQLITE_TYPES` 304 -> 302); second run by `steward worker 1` | point E by `F`'s five answers (`claude/booking-read-and-choice` 22c0dca9b); `claude/set-aside-pair` cac7344a8 waits for the founder |
 
 **The watch.** Session 5 looks every hour at every session, the queue and `dev`, wakes who is silent or gives the piece to somebody else. If the time at the top of this page is older than 90 minutes, `13` does the round and `1` merges nothing new until 5 answers. `F` measures `dev` every hour on its own and reports only to the founder. `cell-design`'s table in its own file is on `claude/style-labels-own-file` (9d430e00), for line A. Open for `F`: whether "turning" is only an element in place or also a moving ground, and whether "floating" includes a breathing glow (`2`).
 
