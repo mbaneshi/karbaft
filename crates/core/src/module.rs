@@ -10,7 +10,7 @@ use crate::entity::{Entity, EntityDef, EntityStore, crud_commands};
 use crate::eventlog::{self, NewEvent};
 use crate::events::Bus;
 use crate::ids::IdGen;
-use crate::inbox::{InboxItem, InboxSource};
+use crate::inbox_item::{InboxItem, InboxSource};
 use crate::jobs::JobDecl;
 use crate::module_db::Db;
 use crate::public_page::{PublicPage, RESERVED, Sitemap, slug_ok};

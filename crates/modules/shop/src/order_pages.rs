@@ -562,14 +562,17 @@ pub(crate) fn consent_text(lang: Option<Lang>) -> &'static str {
 }
 
 pub(crate) fn register(m: &mut ModuleBuilder) {
-    // An order stores this sentence as what the buyer agreed to: a site does
-    // not start with a block of the table that lacks it.
+    // An order stores this sentence as what the buyer agreed to. `consent_text`
+    // reads three blocks: a site does not start with one of them lacking it,
+    // nor with a fourth, whose page would show what no order records.
+    let blocks = WORDING.iter().filter(|(_, texts)| {
+        texts
+            .iter()
+            .any(|(key, text)| *key == "shop.order.agree" && !text.is_empty())
+    });
     assert!(
-        WORDING.len() == 3
-            && WORDING.iter().all(|(_, texts)| texts
-                .iter()
-                .any(|(key, text)| *key == "shop.order.agree" && !text.is_empty())),
-        "shop.order.agree has no text in a language"
+        blocks.count() == 3,
+        "shop.order.agree: a language is without it, or one is new"
     );
     m.wording(WORDING);
     m.public_page(PublicPage {

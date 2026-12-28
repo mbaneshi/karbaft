@@ -30,3 +30,9 @@ For F, before the founder is asked. All in `crates/core/src/owner_work.rs`; `cor
 **Advice.** One door, two answer types; `Setup` declared separately. Cheapest now. After more modules use either, each joins its own way.
 
 **Built** (F's reading, 28 December): `ModuleBuilder::waiting` and `Waits` replace `inbox_with` and `owner_work`, and what a module lacks left that door for `ModuleBuilder::readiness`: 17 ways to register, `Waits` and `Readiness` one sdk name each more. The sections above on one door were written before the split, with the names of then.
+
+## Where the contract stands, and the sentence for the founder
+
+F's ruling (28 December), for later cases too: the contract stays in the kernel, the consumer leaves. The contract is the types and traits a module implements and the list they are registered in (`core/owner_work.rs`, `core/inbox_item.rs`, part 9 of the kernel). Whatever gathers, sorts, counts and shows them is the consumer and leaves with "Notices and inbox". A query, a sort or a word in those two files would make it consumer.
+
+Asked together with the door, `KERNEL.md` untouched until the yes: part 9 is "what a module declares about itself: what it can do, what waits, what it lacks".

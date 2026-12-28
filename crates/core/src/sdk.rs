@@ -101,7 +101,7 @@ pub use crate::auth::{Actor, ActorKind};
 pub use crate::command::{Autonomy, Command, CommandError, FieldErrors};
 pub use crate::ctx::Ctx;
 pub use crate::entity::{Entity, PublicRule};
-pub use crate::inbox::{Call, InboxItem, InboxSource};
+pub use crate::inbox_item::{Call, InboxItem, InboxSource};
 pub use crate::jobs::{Flow, JobDecl, Lane, Once, at, cancel_key, progress};
 pub use crate::module::{AppMount, Module, ModuleBuilder};
 pub use crate::module_db::{Audit, Db, Read, Tx};

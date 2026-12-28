@@ -24,7 +24,7 @@ pub(crate) mod hash;
 pub mod ids;
 pub mod inbound;
 pub mod inbox;
-pub(crate) mod inbox_item;
+pub mod inbox_item;
 pub mod jalali;
 pub mod jobs;
 pub(crate) mod lane;
