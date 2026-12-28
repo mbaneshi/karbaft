@@ -1,6 +1,6 @@
 # Now
 
-**Updated: 2026-12-28 08:14 Tehran** by session 5, the supervisor. State of the hour: `.claude/skills/takeover/supervisor brief`.
+**Updated: 2026-12-28 08:24 Tehran** by session 5, the supervisor. State of the hour: `.claude/skills/takeover/supervisor brief`.
 The role and its limits: `docs/operations/SUPERVISOR_MANDATE.md`. The script and the mandate are in `dev` since #1390;
 FD-64 to FD-69 are in `dev` since carrier 1 (#1391).
 
@@ -115,16 +115,22 @@ The one door (`refactor/owner-work-train`) is with `contract-crate`: F's three c
 
 **v0.18.38** is joined by `shop` on `claude/train-v0.18.38` (base `a76d408cc`): library updates and the first-month guide `b5f1a784`, the kernel text `7239cf895`, `mcp`'s `52f9a04e`. Whole check on `shop`'s machine, packs from v0.18.37 there and back by `contract-file`. Nothing is added after the check starts.
 
-**The interface, the rule since 08:14 (the founder, 28 December; replaces the freeze of 07:20 and goes before the four tracks below).** The goal: one interface engine with the greatest flexibility, for the dashboard and for public pages. The founder is writing the exact brief. Until it is there:
-- only counting and design, on branches; no look, movement, pattern or name goes to `dev`;
-- NO earlier refusal is a reason to build or not to build something (raw values and CSS, free colour and gradients, free canvas and overlap, endless movement, more typefaces, video, code): all are open again until the founder decides;
-- repairs of plain faults go on as before (the shared table's accessibility fault, missing Portuguese words, wrong texts), and so do pictures and lists that are due.
+**The interface, the founder's order of 08:23 (28 December; goes before everything below about the interface).** Finish the half-done work and bring it to `dev`; only finishing: no piece, name or stored shape beyond what is written. The customer's site first, the look of the dashboard after it. `F` writes the text on the engine's architecture; until the founder has said yes to it, new designs (named choice, material, named slot, a module's page) stay on branches, and the seven earlier refusals are neither lifted nor used as a reason.
+
+| What | Owner | On `dev` (aim) |
+|---|---|---|
+| shadow, three hover effects, text fill, badge, sequence, connector (`claude/lane-a-any-look`) | `cell-spec` | 29th |
+| the two finished dashboard pages, switched on after their Portuguese words; the shared table's fault | `Karbaft platform audit` | 29th |
+| drift with the scroll, held section (`local/any-motion`) | `cell-design` | 30th |
+| the form as blocks (`claude/form-fields-as-blocks`) | `Mbaneshi karbaft` | 30th |
+
+Base: `train/v0.18.39`. The first release reads and draws the new keys and refuses to write them (`stored_shapes.rs`), the next one lifts that. One picture before and after each, for the founder. Not in the order: fixed light/dark (#876), footer in groups (#986), the palettes block.
 
 **The interface, four tracks (the founder, 28 December, 07:55 and 07:57).** Each has one owner, works on a branch, reports in five lines. No new pattern before track 3 is settled, no new library without asking. Reference: F's samples, principles and not a copy. No customer site and not karbaft.ir changes without the founder's "go".
 
 | Track | Owner | What | When |
 |---|---|---|---|
-| 1. look of the dashboard: tokens, shared components, frame | `Karbaft platform audit` | home, products, site settings first; the founder approves by eye; no reference picture changes before | pictures 29th 12:00 |
+| 1. look of the dashboard: tokens, shared components, frame | `Karbaft platform audit` | put off (08:23): after the customer's site | later |
 | 2. the owner's home, "waiting for you" first | `contract-crate` | after the one door is merged | after the door |
 | 3. a module brings its view, read and action | `modular` | one page, no code; F reads, then the founder is asked | 29th 20:00 |
 | 4. public sites | `cell-design`, 2 | the restaurant sample with today's pieces and the list of gaps; motion as data, one page; then the trade packs designed one by one, restaurant and dental first | pictures 28th 18:00, list 20:00, page 29th 14:00 |
