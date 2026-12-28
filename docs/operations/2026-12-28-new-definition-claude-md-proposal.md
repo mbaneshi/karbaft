@@ -1,6 +1,6 @@
 # Proposal for `.claude/CLAUDE.md`: the Iranian rules under their own heading (28 December 2026)
 
-**Status.** A proposed text, beside the file. `.claude/CLAUDE.md` is **not** edited: that needs the founder's own words in the editing session's window. The new definition is **not written here**; its place is marked. Showing old and new side by side is the point: the text of each Iranian rule is identical, so no rule is lost or softened.
+**Status.** A proposed text, beside the file. `.claude/CLAUDE.md` is **not** edited: that needs the founder's own words in the editing session's window. The new first line below is F's draft (28 Dec 10:46), not yet approved by the founder. Showing old and new side by side is the point: the text of each Iranian rule is identical, so no rule is lost or softened.
 
 ## First line
 
@@ -10,7 +10,9 @@
 
 **New:**
 
-> [NEW DEFINITION: the founder's text goes here, unchanged; not written by session 3]
+> کاربافت یک سیستم‌عامل متن‌باز برای کسب‌وکار است: یک برنامه که سایت، کارِ پشتِ سایت و عامل‌های هوش مصنوعیِ هر کسب‌وکار را اداره می‌کند؛ برای هر صنف، هر زبان و هر کشور. سه پایه (هسته، موتور رابط، هوش مصنوعی) جهانی است؛ هر چیزِ خاص (صنف، زبان، کشور) ماژول یا داده است. شروع از خطِ ایران؛ ایران اولین خط است، نه تعریفِ محصول. Rust + Svelte. Vision: `VISION.md` (full definition and what exists today). Kernel ledger: `KERNEL.md`. Architecture: `docs/architecture/ARCHITECTURE_BASELINE.md`. Ideas not being built: `PARKING.md`.
+>
+> *(Text by session F, 28 Dec 10:46, a draft without the founder's yes. The first sentence is F's, unchanged; the rest is a short pointer written to keep this line short. The long definition and the table of what exists today are in `VISION.md`.)*
 
 ## Hard constraints: old
 
