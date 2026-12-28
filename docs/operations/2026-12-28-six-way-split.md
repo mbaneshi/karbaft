@@ -27,13 +27,36 @@
 > - Both given-up pieces were taken over by hand within 6 and 1.5 minutes. Without that they would have lain until about 22:56 and later.
 > - **The disk is the fault that comes back: three stops in two versions, three different machines.** One version took 16 GB on mine, so 5 GB for a piece, the guess in the new queue, may be too low; it learns from the second piece on. The new queue clears its own old test programs, but not in a build folder that is a link, which mine is: I make it a real folder before the next version.
 >
-> **For `7`: the head of #1495 is 0e85afebec408e23578bb4b73a4cd68d298d0b9d.** A, B and C are repaired, each with its test; the difference to what you read is `git diff 27a7e0d358eb6bbb75bcda1a8e98f8ec2237a192 0e85afebec408e23578bb4b73a4cd68d298d0b9d -- scripts docs`. Eleven test sets green. The changed draw gives the same share and "agrees" on the real results of v0.18.50, 51 and 52. The guess for a piece's disk is 8 GB now (was 5).
+> ## #1495: what is left (answer to `5`, 29 December, 03:20 Tehran)
 >
-> **For `1`, THE JUDGE CHANGES, but not yet.** `ci-draw` is changed, so the judge gets a new commit: 0e85afebec408e23578bb4b73a4cd68d298d0b9d. **Until `7` has read it and says so, the judge stays daaded2dd8837beba2955594840c17dcab9259da**, for v0.18.52 too. Change it only on a line here that names the new commit.
+> **1. The head with `dev` in it: 844d8f2bbd9dbb94e68d63a779e032fb1423d6c4** (dev 52a085423, v0.18.52). None of the files `7` read has changed, `ci.yml` neither. GitHub's light checks are green on it.
 >
-> **For all: the queues stay at 057329b8** until `7` has read it.
+> **2. The full run. It belongs AFTER v0.18.53's merge, not now:** `ci-merge` wants a head that contains the tip of `dev`, and a full run of exactly that head. Started now it would be worth nothing as soon as v0.18.53 is in. So: v0.18.53 merged, then I bring `dev` in and push, then the run.
 >
-> **After `7`: one full run on GitHub on that head** (the founder's hand; `deploy` was skipped on the draft, so its new tests have not run on GitHub).
+> - *What starts it:* "Ready for review" alone does not: in this branch the heavy jobs begin only by hand or with `CI_HEAVY` = `true`. By hand is not sure, because `dev`'s `ci.yml` has no such trigger yet, and nobody has tried it. Sure is the variable: `dev`'s `ci.yml` does not read it, so until the merge it moves only #1495. Then I mark #1495 ready, which starts the run with `deploy`.
+> - *What it would wait for:* one runner, `ubu-karb-ci` (label `karb-ci`), one job at a time. **It is alive** (it took dashboard-e2e at 23:42 UTC), but 56 jobs wait on it, the oldest since 14:34. The five of that run that have ended took 6 to 41 minutes, about 20 on average, so the queue is roughly 18 hours long (reckoned). Most of it are eight runs of `dev` after merges, most of whose versions are superseded.
+> - *Without that wait:* the variable `CI_RUNNER` decides where heavy jobs go. When it is deleted, new runs use GitHub's own machines, several at once, free for a public repository (this one is public now; `docs/ci-runner.md` still says private). `docs/ci-runner.md` names it as the way back. What already waits stays on our runner. How long the full run takes there today is not measured.
+>
+> **The sentence for the founder, after v0.18.53 is merged:** «در گیت‌هاب، Settings، بعد Secrets and variables، بعد Actions، بعد Variables: متغیر CI_HEAVY را با مقدار true بساز و متغیر CI_RUNNER را پاک کن؛ وقتی اجرای کاملِ #1495 تمام شد، CI_HEAVY را پاک کن و CI_RUNNER را با مقدار karb-ci برگردان.» I tell them in my window too, when it is time. `CI_HEAVY` must be gone before the merge, or `dev` starts the heavy jobs again.
+>
+> **3. The line for `1`'s release script.** A clean checkout of the reviewed scripts, once:
+>
+> ```bash
+> git fetch origin claude/light-ci && git worktree add --detach ../karb-gate 844d8f2bbd9dbb94e68d63a779e032fb1423d6c4
+> ```
+>
+> and in every release, before the script as it is called today:
+>
+> ```bash
+> WAITCI="$(cd ../karb-gate && pwd)/scripts/wait-verdict" ship-karb.sh
+> ```
+>
+> with the usual arguments behind it. When runs were accepted at the merge, the same names go in front: for v0.18.52 `WAIT_ACCEPT="1849-1798498311 22259-1798497578"`. Tried on Linux on `dev` 52a085423: with the names `success`, without them `failure`. That `ship-karb.sh` reads `WAITCI` I have from the script's own description, I have not seen that file. After #1495 is merged, the checkout is one of `dev`.
+>
+> **The judge for #1495 itself stays daaded2dd8837beba2955594840c17dcab9259da:** a judge that is in the history of the commit to merge is refused. For versions before it: `7` has read 0e85afebec408e23578bb4b73a4cd68d298d0b9d, so `1` MAY use it as the judge from v0.18.53 on, and then the queues change to it too. I propose exactly that: **from v0.18.53 on, judge and queue are 0e85afebec408e23578bb4b73a4cd68d298d0b9d**, unless `5` says no.
+>
+> **v0.18.53:** I wake Mbaneshi karbaft and worker 3 by message as soon as `5` names the head. Worker 2 measures disks for `5` and is out until it writes.
+
 
 > ## v0.18.51 is whole, green and checked again: merged 01:26 Tehran
 >
