@@ -67,6 +67,14 @@ bash ../check-queue/scripts/check-queue SESSION WORKFOLDER
 
 `scripts/ci-draw`: tests-p-z, release, cad-module, fmt (they were export's). Run again from a fresh checkout: CI throughput tests-p-z, cad-module, fmt; steward worker 3 release.
 
+**Done, 22:54 Tehran: `CHECKED AGAIN: the drawn share agrees`** (tests-p-z 1,453, release 1,406, cad-module and fmt as before). Every run has its end; nothing runs on this tree any more. `ci-merge --would` says **`WOULD MERGE pull request 1487`**: tree cc2a4aaf1 onto dev 2a71e2df2. It is `1`'s to merge:
+
+```bash
+scripts/ci-merge 1487 456e93afdbc47bcd7832da25801ec1bec3396125 --judge a6a36f8fd0ce3c0360785d1d5de976753f3358a7
+```
+
+or, if `7` has not read the script yet, the ordinary way. After it `git fetch origin dev && git rev-parse 'origin/dev^{tree}'` must print cc2a4aaf1181ddfeafb84721eb2caba4f8d4deba.
+
 On `dev` 4d456c5bd (tree bf5b392f2). Once. Each publishes; `ci-verdict` puts it together. Nothing is removed or loosened.
 
 `5` gave the shares out itself; this is what ran. Times are UTC, seconds are the script's own.
