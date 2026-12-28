@@ -25,6 +25,59 @@ pub enum Autonomy {
     Never,
 }
 
+/// Who is calling a command, and who a command accepts
+/// (`docs/who-may-call.md`): the same names for both. A new name may come (a
+/// signed-in member is a visitor who signed in), so a `match` keeps a
+/// wildcard arm.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum Caller {
+    /// Someone signed in to the dashboard.
+    Person,
+    /// An assistant, as the command's autonomy allows.
+    Agent,
+    /// A member of the public on the site.
+    Visitor,
+    /// The site's own jobs and the kernel.
+    Job,
+}
+
+impl Caller {
+    /// Who a command accepts unless it says otherwise.
+    pub const DEFAULT: &'static [Caller] = &[Caller::Person, Caller::Agent, Caller::Job];
+    /// The default and visitors: a reviewed list (`h0_safety`).
+    pub const WITH_VISITORS: &'static [Caller] =
+        &[Caller::Person, Caller::Agent, Caller::Job, Caller::Visitor];
+    /// The site's jobs alone: a person is refused whatever right they hold.
+    pub const JOBS: &'static [Caller] = &[Caller::Job];
+
+    fn of(kind: &ActorKind) -> Caller {
+        // Exhaustive on purpose: a new actor kind must be named here.
+        match kind {
+            ActorKind::Human => Caller::Person,
+            ActorKind::Agent => Caller::Agent,
+            ActorKind::Visitor => Caller::Visitor,
+            ActorKind::System => Caller::Job,
+        }
+    }
+
+    fn plural(self) -> &'static str {
+        match self {
+            Caller::Person => "people",
+            Caller::Agent => "agents",
+            Caller::Visitor => "visitors",
+            Caller::Job => "jobs",
+        }
+    }
+}
+
+impl Ctx {
+    /// Who is calling, by the names commands declare.
+    pub fn caller(&self) -> Caller {
+        Caller::of(&self.actor.kind)
+    }
+}
+
 #[async_trait]
 pub trait Command: Send + Sync {
     const NAME: &'static str;
@@ -32,10 +85,11 @@ pub trait Command: Send + Sync {
     const DESCRIPTION: &'static str;
     const PERMISSION: &'static str;
     const AUTONOMY: Autonomy;
-    /// An anonymous visitor may run this command when it holds the
-    /// permission. The reviewed list lives in
-    /// `crates/server/tests/h0_safety.rs` (`VISITOR_COMMANDS`).
-    const VISITOR: bool = false;
+    /// Who may call it (`docs/who-may-call.md`). With `Visitor` in it, an
+    /// anonymous visitor may run it when it holds the permission: the
+    /// reviewed list lives in `crates/server/tests/h0_safety.rs`
+    /// (`VISITOR_COMMANDS`).
+    const CALLERS: &'static [Caller] = Caller::DEFAULT;
     /// True only when it changes nothing, tells nobody outside and starts
     /// nothing. Such a command still answers a person on the dashboard after
     /// the module's paid period ended. Declared, never guessed.
@@ -69,9 +123,13 @@ pub trait ErasedCommand: Send + Sync {
     fn permission(&self) -> &str;
     fn autonomy(&self) -> Autonomy;
     fn input_schema(&self) -> Value;
-    /// True when an anonymous visitor may run this command (with the
-    /// permission) even though it is not `Auto`. See `Command::VISITOR`.
-    fn visitor(&self) -> bool {
+    /// See [`Command::CALLERS`].
+    fn callers(&self) -> &'static [Caller] {
+        Caller::DEFAULT
+    }
+    /// An entity's generated intake command: the visitor's form path, which
+    /// the list does not mark as one of the reviewed visitor commands.
+    fn generated_intake(&self) -> bool {
         false
     }
     /// See [`Command::reads`].
@@ -117,8 +175,8 @@ impl<C: Command + 'static> ErasedCommand for C {
     fn autonomy(&self) -> Autonomy {
         C::AUTONOMY
     }
-    fn visitor(&self) -> bool {
-        C::VISITOR
+    fn callers(&self) -> &'static [Caller] {
+        C::CALLERS
     }
     fn input_schema(&self) -> Value {
         serde_json::to_value(schemars::schema_for!(C::Input)).expect("schema serializes")
@@ -206,10 +264,9 @@ impl Commands {
         if let Decision::Deny { reason } = self.policy.check(&ctx.actor, cmd.permission()) {
             return Err(CommandError::Forbidden { reason });
         }
-        // Exhaustive on purpose: a new actor kind must decide here.
-        match ctx.actor.kind {
-            ActorKind::Human | ActorKind::System => {}
-            ActorKind::Agent => match cmd.autonomy() {
+        // An agent's autonomy first, as before; then who may call it.
+        if ctx.actor.kind == ActorKind::Agent {
+            match cmd.autonomy() {
                 Autonomy::Auto => {}
                 Autonomy::Ask if dry => {}
                 Autonomy::Ask => return Err(CommandError::NeedsApproval),
@@ -218,21 +275,23 @@ impl Commands {
                         reason: format!("agents may not run {name}"),
                     });
                 }
-            },
-            // Fail closed: an anonymous visitor runs only `Auto` commands
-            // and the reviewed allowlist (`Command::VISITOR`), whatever
-            // permissions it was handed.
-            ActorKind::Visitor if cmd.visitor() => {}
-            ActorKind::Visitor => match cmd.autonomy() {
-                Autonomy::Auto => {}
-                Autonomy::Ask | Autonomy::Never => {
-                    return Err(CommandError::Forbidden {
-                        reason: format!("visitors may not run {name}"),
-                    });
-                }
-            },
+            }
+        }
+        // Fail closed: a caller the command does not name is refused,
+        // whatever permissions it holds. A visitor runs only commands that
+        // name `Visitor` (the reviewed list), not every `Auto` one.
+        let caller = ctx.caller();
+        if !cmd.callers().contains(&caller) {
+            return Err(CommandError::Forbidden {
+                reason: format!("{} may not run {name}", caller.plural()),
+            });
         }
         Ok(cmd.as_ref())
+    }
+
+    /// Who may call a registered command; `None` for an unknown name.
+    pub fn callers(&self, name: &str) -> Option<&'static [Caller]> {
+        self.by_name.get(name).map(|c| c.callers())
     }
 
     /// The input schema of a registered command (whether or not it is
@@ -278,7 +337,7 @@ impl Commands {
                         "description": c.description(),
                         "permission": c.permission(),
                         "autonomy": c.autonomy(),
-                        "visitor": c.visitor(),
+                        "visitor": c.callers().contains(&Caller::Visitor) && !c.generated_intake(),
                         "input_schema": served_schema(c),
                     })
                 })

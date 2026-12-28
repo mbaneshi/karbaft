@@ -79,7 +79,7 @@ pub async fn observe(
     };
     let ctx = Ctx {
         lang: None,
-        actor: Actor::system(),
+        actor: Actor::job(&[]),
         cause: Some("sms:gateway-health".to_owned()),
         ..ctx.clone()
     };

@@ -547,7 +547,7 @@ impl Follower<'_> {
 
     /// `fleet_site_request.update` as the system actor, cause `fleet:job`.
     async fn save(&self, row: &RequestRow, next: karb_module_fleet::SiteRequest) {
-        let mut actor = Actor::system();
+        let mut actor = Actor::job(&[]);
         actor.perms = vec!["fleet_site_request:write".to_owned()];
         let ctx = Ctx {
             lang: None,

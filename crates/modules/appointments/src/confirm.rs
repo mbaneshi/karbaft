@@ -223,7 +223,7 @@ impl Command for Confirm {
     const DESCRIPTION: &'static str = "Confirm a held booking with the 6-digit code sent by SMS: a right code books it, wrong codes count down, an expired hold releases the slot. Visitors only.";
     const PERMISSION: &'static str = "appointment:visit";
     const AUTONOMY: Autonomy = Autonomy::Never;
-    const VISITOR: bool = true;
+    const CALLERS: &'static [karb_core::sdk::Caller] = karb_core::sdk::Caller::WITH_VISITORS;
     type Input = ConfirmInput;
     type Output = Confirmed;
 

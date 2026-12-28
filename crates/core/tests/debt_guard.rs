@@ -90,6 +90,11 @@ const CLOSED_LANGUAGE_LINES: usize = 42;
 /// By this definition: v0.18.35 / dev b812767b8 / bundle 08924f46 = 6 / 17 / 17.
 const CLOSED_CURRENCY_LINES: usize = 17;
 
+/// Lines outside the kernel that make a system actor other than through
+/// `Actor::job`. A system actor is what a command for the site's jobs
+/// accepts, so the kernel's constructors are the one way to make one.
+const SYSTEM_ACTORS_MADE_OUTSIDE_THE_KERNEL: usize = 0;
+
 // --- reading the tree ------------------------------------------------------
 
 fn root() -> PathBuf {
@@ -725,6 +730,58 @@ fn closed_currency_lists_may_only_fall() {
         closed_currency_lines(),
         CLOSED_CURRENCY_LINES,
         "ask the kernel for the site's currency (the `site` setting), do not spell the set out",
+    );
+}
+
+fn system_actors_made_outside_the_kernel() -> usize {
+    let mut n = 0;
+    for dir in crates_outside_the_kernel() {
+        for file in src_files(&dir) {
+            n += lines_with(&lex(&read(&file), false), makes_a_system_actor);
+        }
+    }
+    n
+}
+
+/// Whether a line makes a system actor by hand: the kind given before a comma
+/// or at the end of the line, or written into an actor.
+fn makes_a_system_actor(l: &str) -> bool {
+    // At the end of a line, with or without `;`; a comparison makes nothing.
+    let end = l.trim_end().trim_end_matches(';');
+    let last = end.ends_with("ActorKind::System") && !l.contains("==") && !l.contains("!=");
+    let given = l.contains("ActorKind::System,") || last;
+    l.contains("Actor::system()")
+        || (l.contains("kind") && given)
+        || l.contains(".kind = ActorKind::System")
+        || l.contains(".kind = auth::ActorKind::System")
+}
+
+#[test]
+fn a_system_actor_made_by_hand_is_seen() {
+    for line in [
+        "let a = Actor::system();",
+        "kind: ActorKind::System,",
+        "kind: auth::ActorKind::System",
+        "let kind = ActorKind::System;",
+        "let kind = auth::ActorKind::System;",
+    ] {
+        assert!(makes_a_system_actor(line), "{line}");
+    }
+    for line in [
+        "(ActorKind::System, Op::Topup) => Ok(()),",
+        "let job = ctx.actor.kind == ActorKind::System;",
+    ] {
+        assert!(!makes_a_system_actor(line), "{line}");
+    }
+}
+
+#[test]
+fn system_actors_made_outside_the_kernel_may_only_fall() {
+    hold(
+        "lines outside the kernel that make a system actor by hand",
+        system_actors_made_outside_the_kernel(),
+        SYSTEM_ACTORS_MADE_OUTSIDE_THE_KERNEL,
+        "make it with Actor::job(perms); do not build or change a system actor by hand",
     );
 }
 
