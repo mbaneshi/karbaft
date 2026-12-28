@@ -24,6 +24,7 @@ import { me } from '$lib/api/auth';
 import { siteInfo } from '$lib/api/site';
 import * as api from '$lib/api/agent';
 import { Problem } from '$lib/api';
+import { KIT } from '$lib/messages/kit';
 import { AGENT, AGENT_EXAMPLES, assistantOff } from '$lib/messages/agent';
 import { PAGE_CONVERSATION } from '$lib/messages/pageConversation';
 import { GUIDE_UI } from '$lib/messages/guides';
@@ -496,7 +497,7 @@ describe('earlier conversations', () => {
 	it('says so when there is none, and offers a retry when the list fails', async () => {
 		vi.mocked(api.conversations).mockRejectedValueOnce(new Error('down')).mockResolvedValue({ conversations: [] });
 		const sheet = await openList();
-		await fireEvent.click(await sheet.findByRole('button', { name: AGENT.retry }));
+		await fireEvent.click(await sheet.findByRole('button', { name: KIT.retry }));
 		expect(await sheet.findByText(AGENT.noPast)).toBeInTheDocument();
 	});
 });
