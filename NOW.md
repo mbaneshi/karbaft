@@ -1,6 +1,6 @@
 # Now
 
-**Updated: 2026-12-28 06:43 Tehran** by session 5, the supervisor. State of the hour: `.claude/skills/takeover/supervisor brief`.
+**Updated: 2026-12-28 06:47 Tehran** by session 5, the supervisor. State of the hour: `.claude/skills/takeover/supervisor brief`.
 The role and its limits: `docs/operations/SUPERVISOR_MANDATE.md`. The script and the mandate are in `dev` since #1390;
 FD-64 to FD-69 are in `dev` since carrier 1 (#1391).
 
@@ -43,7 +43,7 @@ customer's data, the law, access and servers; they have their own rows below.
 | Row | Owner now | Branch | State, and what it waits for |
 |---|---|---|---|
 | who | 6, with `provision-fixes` | `refactor/visitor-form-step` | reaches a module's command with the form step, shop first, 29th 20:00; **as a value in the call, nothing new is stored**. Joining the four places where people are kept waits for "change of shape". A signed-in member: only its place is kept free; whether a booking makes a member is the founder's |
-| record | nobody | | works; ready constraints between records are missing. After the pattern of booking and shop |
+| record | `export` | | works; ready constraints between records are missing. Only those that replace a raw query of today, from `engine-spec`'s count: design for F 31st 12:00, nothing built before |
 | command | 6, `mcp` | `refactor/visitor-form-step`, `claude/job-only-commands` | who may call it: a set, same names as "who" |
 | authority | nobody | | yes/no and approval exist; limit, end date and passing on don't. After "who" |
 | event ledger | 3 | `refactor/event-golden-and-names` | works, in `dev` |
