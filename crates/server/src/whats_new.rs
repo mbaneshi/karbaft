@@ -85,6 +85,15 @@ pub async fn whats_new(State(state): State<AppState>, visit: Visit) -> Response 
 mod tests {
     use super::*;
 
+    /// A file time in the program would make two builds of one commit differ.
+    #[test]
+    fn an_embedded_file_carries_no_time() {
+        let name = Notes::iter().next().expect("a release note");
+        let meta = Notes::get(&name).expect("the note").metadata;
+        assert!(matches!(meta.last_modified(), None | Some(0)));
+        assert!(matches!(meta.created(), None | Some(0)));
+    }
+
     #[test]
     fn versions_parse_strictly() {
         assert_eq!(parse_version("v0.18.8.md"), Some([0, 18, 8]));
