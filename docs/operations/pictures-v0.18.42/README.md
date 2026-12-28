@@ -32,6 +32,24 @@ Made for the founder with invented data at 360 px, before = v0.18.40 (28717d29d)
   would serve both; that is for contract-file, not done here.
 - No test covers this table at 360 px; the reference pictures of the inbox hold no proposal with a before and after.
 
+## 5. The inbox table with columns 25/30/45: prepared, waits for the founder
+
+One commit on e8fe6fc59 (today's head of train/v0.18.41), one file, ten lines more: `4a0fe26662fd922e63c16b0eb0d8270d2be2917f`. Not on the version. Pictures: `5-inbox-columns.png`.
+
+| height of the card at 360, px | before (v0.18.40) | now, equal thirds | 25/30/45 |
+|---|---|---|---|
+| long new value, short old one | 643 | 929 | **775** |
+| both long | 819 | 929 | **1039** |
+| a link of 67 characters | 520 | 608 | **542** |
+| a long field name | 423 | 445 | 467 |
+
+- At 1280 all three give the same bytes in all four cases: the rule holds up to 40rem only. Nothing runs out of its column anywhere.
+- **Better for a short old value, worse than now when both are long.** Both long is the ordinary case when somebody edits an existing text.
+- A field without a label shows its raw name, and at 25% `question` breaks into `questio/n`.
+- The real cause is three columns side by side in 286 px. On a phone the old value above the new one, each at full width, would serve all four cases;
+  not built, since only the columns were asked for.
+- No reference picture was changed. The dashboard suite was not run on this commit.
+
 ## A finding of its own: why v0.18.39 was green with an old header
 
 `maxDiffPixelRatio: 0.002` in `playwright.site.config.ts` and `playwright.config.ts` counts against the whole picture. The catalogue at 1280 is 14,374 px high,
