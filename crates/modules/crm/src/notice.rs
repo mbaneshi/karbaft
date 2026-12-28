@@ -21,10 +21,11 @@
 //! stops between the provider's yes and our mark.
 
 use crate::direct;
-use crate::outreach::{APPROVE_PERMISSION, TS, other, queued_body};
+use crate::outreach::{APPROVE_PERMISSION, other, queued_body};
 use crate::payments::person;
 use crate::said_no::closed;
 use crate::{Channel, load_settings};
+use karb_core::sdk::to_db;
 use karb_core::sdk::{
     Audit, Autonomy, Command, CommandError, Ctx, Db, FieldErrors, JobDecl, Lane, ModuleBuilder,
     Read, SqliteConnection, Tx, Value, anyhow, async_trait, json, normalize_ir_mobile, sqlx,
@@ -439,7 +440,7 @@ impl Command for SendNotice {
         .bind(&input.key)
         .bind(input.kind.key())
         .bind(&body)
-        .bind(ctx.clock.now().format(TS).to_string())
+        .bind(to_db(ctx.clock.now()))
         .bind(&ctx.actor.sub)
         .execute(tx.conn())
         .await

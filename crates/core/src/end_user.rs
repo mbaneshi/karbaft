@@ -15,13 +15,13 @@
 //! the logs or an audit value: events carry the subject id only. A code is
 //! stored as a hash and lives [`CODE_TTL_SECS`] seconds.
 
-use crate::auth::{Actor, ActorKind, new_token, token_hash};
 use crate::clock::to_db;
 use crate::ctx::Ctx;
 use crate::eventlog::{self, NewEvent};
 use crate::ids::IdGen;
 use crate::otp::{Judged, new_code};
 use crate::types::phone::{Country, local_mobile, normalize_international, normalize_ir_mobile};
+use crate::{auth::Actor, auth::ActorKind, hash::Secret};
 use chrono::{DateTime, Duration, Utc};
 use serde::Serialize;
 use serde_json::{Value, json};
@@ -243,12 +243,12 @@ pub async fn verify_code(
             (id, true)
         }
     };
-    let token = new_token();
+    let secret = Secret::generate();
     sqlx::query(
         "INSERT INTO end_user_session (token_hash, end_user_id, created_at, expires_at)
          VALUES (?, ?, ?, ?)",
     )
-    .bind(token_hash(&token))
+    .bind(&secret.hash)
     .bind(&subject_id)
     .bind(&at)
     .bind(to_db(now + Duration::days(SESSION_DAYS)))
@@ -256,7 +256,7 @@ pub async fn verify_code(
     .await?;
     tx.commit().await?;
     Ok(SignedIn {
-        token,
+        token: secret.text,
         subject_id,
         created,
     })
@@ -273,7 +273,7 @@ pub async fn session_subject(
     Ok(sqlx::query_scalar(
         "SELECT end_user_id FROM end_user_session WHERE token_hash = ? AND expires_at > ?",
     )
-    .bind(token_hash(token))
+    .bind(Secret::hash_of(token))
     .bind(to_db(now))
     .fetch_optional(pool)
     .await?)
@@ -282,7 +282,7 @@ pub async fn session_subject(
 /// Ends one session (sign-out). Unknown tokens are fine.
 pub async fn sign_out(pool: &SqlitePool, token: &str) -> anyhow::Result<()> {
     sqlx::query("DELETE FROM end_user_session WHERE token_hash = ?")
-        .bind(token_hash(token))
+        .bind(Secret::hash_of(token))
         .execute(pool)
         .await?;
     Ok(())

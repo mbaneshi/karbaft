@@ -595,6 +595,22 @@ fn the_sdk_may_only_shrink() {
     );
 }
 
+/// Catches this one format string only: the same format spelled otherwise
+/// passes.
+#[test]
+fn no_module_writes_the_stored_time_format_itself() {
+    let written: Vec<String> = module_dirs()
+        .iter()
+        .flat_map(|dir| src_files(dir))
+        .filter(|file| read(file).contains("%H:%M:%S%.3fZ"))
+        .map(|file| file.display().to_string())
+        .collect();
+    assert!(
+        written.is_empty(),
+        "use karb_core::sdk::to_db for a stored time: {written:?}"
+    );
+}
+
 #[test]
 fn modules_using_crm_may_only_fall() {
     hold(

@@ -271,9 +271,7 @@ pub async fn outbox_counts(pool: &SqlitePool, now: DateTime<Utc>) -> sqlx::Resul
 /// be tried again): how many, and when the oldest was queued. While there is
 /// one, no screen may say every message was sent.
 pub async fn outbox_waiting(pool: &SqlitePool) -> sqlx::Result<(i64, Option<String>)> {
-    sqlx::query_as("SELECT COUNT(*), MIN(created_at) FROM outbox WHERE status = 'pending'")
-        .fetch_one(pool)
-        .await
+    karb_core::outbox::waiting(pool).await
 }
 
 async fn outbox(r: &mut Report, pool: &SqlitePool, now: DateTime<Utc>, has_messenger: bool) {
