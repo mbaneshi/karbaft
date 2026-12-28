@@ -98,3 +98,18 @@ Tree a547e2b836faee0f400b8f811d288f6dccfa6999, run `check-results/<tree>/steward
 ci.yml runs both builds. The two parts are being run once more alone; that result follows. Nothing was repaired.
 
 The two parts run once more alone (`28679-1798481452`): red again, same tests, same counts. The HOLD stands.
+
+## Second run: bb074af8f and e5838a67c (licences check), at 5e88732b5
+
+**Both hold.** Nothing committed to the version.
+
+- bb074af8f (leads' unanswered count without SQL): old SQL and new code give the same count and oldest moment over 6,471
+  generated rows, 60 comparisons (status missing, null, the four known, unknown, empty, number, yes/no, list, object, data
+  not an object; batches of 700; tied moments and both ends of a day). Leads have no archived state; the day plays no part.
+- Database calls per brief for this line: 1 before, 3 now (count, the oldest new one, the rows with another status), inside
+  one read transaction. The third loads whole rows whose status is none of the four.
+- e5838a67c, licences check: same query, same number of calls (one for licences, one for journeys). Work's query: 15's, left out.
+- Planted faults, all red: rows without status not counted; oldest ignores them; newest for oldest; unknown status counted
+  (`waiting_same_counts`); samples count as loaded; never loaded; journeys always ready (`entitlement` and others).
+- By reading, not tested: a stored row that SQLite reads but serde does not (JSON5, only if written past the kernel) with an
+  unknown status would now count as new.
