@@ -1,6 +1,10 @@
 //! Readability the derivation's own list (`PAIRS`) does not measure: muted
 //! and brand text on the hover and selected surfaces, and what is written on
 //! a blend, along its whole length.
+//!
+//! Seen red with a planted fault: the light selected surface made much darker
+//! (both hover and selected tests), and a blend's far colours no longer held
+//! (the blend test).
 
 use karb_core::theme::palette::{self, Stops, Surface};
 use karb_core::theme::scale::{Blend, Stop};
