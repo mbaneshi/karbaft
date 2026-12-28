@@ -62,7 +62,7 @@ upgrade booking N bookings are made on OLD through the public booking page
 upgrade booking a booking works on NEW
 upgrade order three shop orders are placed on OLD
 there_and_back * N: karb-ctl upgrade succeeds again
-there_and_back * N: with a `currency` line, karb-ctl rollback refuses, the program stays and the site serves
+there_and_back * N: with a config line the old program does not read, karb-ctl rollback refuses because of the line, before anything is stopped
 there_and_back * N: with the line taken out and the unit started again, the site serves
 there_and_back * N: karb-ctl rollback succeeds
 there_and_back * N: the old program runs and serves
@@ -159,3 +159,6 @@ there_and_back order direct: the order placed after the update can be confirmed
 there_and_back order direct: the orders of before and after the update are there
 there_and_back order new: an order is placed after the update
 there_and_back order old: an order is placed through the checkout
+there_and_back * N: the module switched off before the update is still off
+there_and_back * back: the module switched off before the update is still off
+there_and_back * old: the owner switches a module off (MODULE)
