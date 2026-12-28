@@ -63,6 +63,7 @@ pub const VOCABULARY: &[Keyword] = keywords![
     "x-menu-advanced", Object, Bool, "the menu entry sits under \"advanced\"";
     "x-show-when", Field, Object, "shown only while other fields hold given values";
     "x-blocks", Field, Array, "the block catalogue for a page editor (added by the kernel)";
+    "x-blocks-kept", Field, Array, "block types a stored page keeps and nothing offers, for the editor alone (added by the kernel)";
     "x-block-groups", Field, Array, "the picker's groups for a page editor (added by the kernel)";
     "x-style", Field, Object, "the style keys each node kind accepts, with their steps (added by the kernel)";
     "x-style-kept", Field, Array, "style keys a stored block keeps and can lose, with no control to set them (added by the kernel)";

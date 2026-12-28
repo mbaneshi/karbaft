@@ -160,6 +160,7 @@ fn doc_schema(g: &mut SchemaGenerator) -> Schema {
     s.insert("x-widget".into(), json!("blocks"));
     s.insert("x-style".into(), node::style_schema());
     s.insert("x-style-kept".into(), json!(node::kept_keys()));
+    s.insert("x-blocks-kept".into(), kept_catalogue());
     with_catalogue(&mut s);
     s
 }
@@ -167,17 +168,12 @@ fn doc_schema(g: &mut SchemaGenerator) -> Schema {
 /// `x-blocks` (every block type, built in then module, as registered now),
 /// `x-block-groups`, `x-sources` and `x-actions`.
 fn catalogue() -> [(&'static str, Value); 4] {
+    let kept = node::kept_blocks();
     let blocks: Vec<Value> = builtin_blocks()
         .iter()
+        .filter(|b| !kept.contains(&b.type_))
         .map(|b| b.describe())
         .chain(super::blocks::module_block_catalogue())
-        .map(|mut b| {
-            let kept = node::kept_blocks();
-            if b["type"].as_str().is_some_and(|t| kept.contains(&t)) {
-                b["kept"] = json!(true);
-            }
-            b
-        })
         .collect();
     let groups: Vec<Value> = super::blocks::catalogue_groups()
         .into_iter()
@@ -190,6 +186,16 @@ fn catalogue() -> [(&'static str, Value); 4] {
         ("x-sources", Value::Array(super::source::sources_json())),
         ("x-actions", Value::Array(super::action::actions_json())),
     ]
+}
+
+/// The block types a stored page may hold and nothing offers, described for
+/// the editor alone: it keeps, edits and removes them, and adds none.
+fn kept_catalogue() -> Value {
+    let kept = node::kept_blocks();
+    let held = builtin_blocks().into_iter();
+    held.filter(|b| kept.contains(&b.type_))
+        .map(|b| b.describe())
+        .collect()
 }
 
 pub(crate) fn with_catalogue(s: &mut Schema) {
@@ -210,6 +216,7 @@ pub fn refresh_catalogue(schema: &mut Value) {
         doc.extend(catalogue().map(|(k, v)| (k.to_owned(), v)));
         doc.insert("x-style".into(), node::style_schema());
         doc.insert("x-style-kept".into(), json!(node::kept_keys()));
+        doc.insert("x-blocks-kept".into(), kept_catalogue());
     }
 }
 

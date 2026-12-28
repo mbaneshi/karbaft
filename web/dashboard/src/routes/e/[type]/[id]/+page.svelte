@@ -26,7 +26,7 @@
 	import { rowTitle } from '$lib/entityTitle';
 	import Revisions from '$lib/Revisions.svelte';
 	import DocHistory from '$lib/DocHistory.svelte';
-	import type { EntityInfo, ModuleInfo, Revision } from '$lib/types';
+	import type { EntityInfo, FieldSchema, ModuleInfo, Revision } from '$lib/types';
 	import Button from '$lib/components/Button.svelte';
 	import Sheet from '$lib/components/Sheet.svelte';
 	import { PAGE_PREVIEW } from '$lib/messages/pagePreview';
@@ -329,6 +329,9 @@
 	const hasPublished = $derived(info?.schema?.properties?.published?.type === 'boolean');
 	/** The server checks again; this only decides whether the button is offered. */
 	const canPublish = $derived(hasPublished && !isNew && allowed(perms, `${type}:write`));
+
+	/** Every block type a stored page may hold: the offered ones and the ones only kept. */
+	const pageBlocks = (doc?: FieldSchema) => [...(doc?.['x-blocks'] ?? []), ...(doc?.['x-blocks-kept'] ?? [])];
 </script>
 
 {#if failure}
@@ -439,7 +442,7 @@
 				{#if proposal}
 					<ProposalPreview changeset={proposal} pageId={id} {ondecided} />
 				{:else}
-					<PagePreview draft={previewDraft} blocks={info.schema?.properties?.doc?.['x-blocks']} />
+					<PagePreview draft={previewDraft} blocks={pageBlocks(info.schema?.properties?.doc)} />
 				{/if}
 				{#if !isNew && may(`${type}:write`)}{@render historyPanel()}{/if}
 			</div>
@@ -466,7 +469,7 @@
 					}}
 				/>
 			{:else}
-				<PagePreview draft={previewDraft} blocks={info.schema?.properties?.doc?.['x-blocks']} />
+				<PagePreview draft={previewDraft} blocks={pageBlocks(info.schema?.properties?.doc)} />
 			{/if}
 		</Sheet>
 	{/if}
