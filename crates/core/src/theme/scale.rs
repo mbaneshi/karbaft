@@ -147,6 +147,7 @@ steps!(
 );
 // A page block: it moves a little slower than the page while it crosses the screen
 // (instead of `enter`, not with it).
+// Pure (words): may move to the small pure crate later.
 steps!(
     #[schemars(extend("x-labels" = ["آهسته‌تر از صفحه"]))]
     Scroll { Drift = "drift" }

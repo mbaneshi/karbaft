@@ -823,6 +823,8 @@ fn layout_rules(scales: &Scales, key: &str, step: &str, sel: &str) -> Option<Vec
     Some(vec![format!("{sel}{{{body}}}")])
 }
 
+// Pure, to the end of `drift_node`: values and clamps from a page's document,
+// no I/O; it may move to the small pure crate later.
 /// A free space: the smallest of its terms, each a CSS length of the theme
 /// or a step of the site's space scale; no term is no room. A bit each.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
