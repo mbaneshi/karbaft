@@ -153,8 +153,7 @@ pub struct Style {
 }
 
 pub use crate::stored_shapes::{
-    LOOK_BLOCKS, LOOK_HOVERS, LOOK_STYLE, PLACE_HELP, PLACE_REFUSED, PLACE_STYLE, WRITES_LOOK,
-    WRITES_PLACE_KEYS, refuse_unwritten, style_help, writes_look,
+    LOOK_BLOCKS, PLACE_STYLE, WRITES_PLACE_KEYS, refuse_unwritten, style_help, writes_look,
 };
 #[cfg(feature = "testkit")]
 pub use crate::stored_shapes::{write_look_in_tests, write_scroll_in_tests};

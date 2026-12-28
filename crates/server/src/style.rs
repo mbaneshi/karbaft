@@ -687,13 +687,18 @@ fn primitive(type_: &str) -> &'static [&'static str] {
         "badge" => &[
             ".l-badge{display:flex;align-items:center;justify-content:center;box-sizing:border-box;inline-size:fit-content;block-size:fit-content;min-block-size:2em;padding-block:0;padding-inline:var(--space-gap-stack);border:2px solid transparent;border-radius:var(--radius-pill);background-color:var(--color-surface-inverse);background-origin:border-box;color:var(--color-text-on-inverse);font-weight:700;text-decoration:none}",
             ".l-badge[data-band]{background-color:var(--color-surface-page);color:var(--color-text-default)}",
-            ".block.l-badge.l-badge-number{min-inline-size:2.5em;min-block-size:2.5em;padding-inline:0;font-variant-numeric:tabular-nums}",
+            // One and two digits stand in a circle; from the third on it is a
+            // pill (the template marks it: digits differ in width, so the
+            // width alone cannot tell). No tabular figures: they part Persian
+            // digits like letter-spacing.
+            ".block.l-badge.l-badge-number{min-inline-size:2.5em;min-block-size:2.5em;padding-inline:0}",
+            ".block.l-badge.l-badge-number.l-badge-long{padding-inline:.75em}",
             ".block.l-badge.l-badge-sticker{min-block-size:3em;padding-inline:var(--space-inset-card);font-family:var(--font-heading);font-size:var(--font-size-lg)}",
             ".l-badge[data-fill=\"outline\"]{background-color:transparent;color:inherit;border-color:var(--color-border-strong)}",
             ".l-badge[data-band][data-fill=\"outline\"]{border-color:var(--color-surface-page)}",
             // A blend is still painted under an outline, so its own text colour stays.
             ".l-badge[data-band^=\"blend\"][data-fill=\"outline\"]{color:var(--color-text-default)}",
-            ".block.l-badge[data-fill=\"half\"]{display:grid;align-items:stretch;grid-template-columns:1fr 1fr;padding-inline:0;overflow:hidden;background-color:transparent;border-color:var(--color-surface-inverse)}",
+            ".block.l-badge[data-fill=\"half\"]{display:grid;align-items:stretch;grid-template-columns:minmax(max-content,1fr) minmax(1.5em,1fr);padding-inline:0;overflow:hidden;background-color:transparent;border-color:var(--color-surface-inverse)}",
             ".l-badge[data-band][data-fill=\"half\"]{border-color:var(--color-surface-page)}",
             ".l-badge[data-fill=\"half\"]>span{display:flex;align-items:center;justify-content:center;padding-inline:var(--space-gap-stack);background-color:var(--color-surface-inverse);color:var(--color-text-on-inverse)}",
             ".l-badge[data-band][data-fill=\"half\"]>span{background-color:var(--color-surface-page);color:var(--color-text-default)}",
