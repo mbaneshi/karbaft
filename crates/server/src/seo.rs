@@ -259,6 +259,8 @@ async fn post_dates(state: &AppState, path: &str) -> Option<(String, String)> {
         .ok()
         .and_then(|v| v["published_at"].as_str().map(str::to_owned))
         .unwrap_or(created);
+    // The day the page itself shows.
+    let day = |at: &str| day(&crate::render::local_day(state.config.tz(), at));
     Some((day(&published), day(&updated)))
 }
 
