@@ -1,6 +1,6 @@
 # Now
 
-**Updated: 2026-12-28 18:21 Tehran** by session 5, the supervisor. State of the hour: `.claude/skills/takeover/supervisor brief`.
+**Updated: 2026-12-28 18:22 Tehran** by session 5, the supervisor. State of the hour: `.claude/skills/takeover/supervisor brief`.
 
 **17:41: the repository is PUBLIC for a while, the founder's decision, so that GitHub's jobs run; they do. Everything on every branch can be read by anybody: no customer, no server detail, no weakness in a page, commit or request. The queue goes on in order, v0.18.42 to v0.18.47, one at a time (session 1).**
 The role and its limits: `docs/operations/SUPERVISOR_MANDATE.md`. The script and the mandate are in `dev` since #1390;
@@ -27,7 +27,8 @@ FD-64 to FD-69 are in `dev` since carrier 1 (#1391).
 - **An outage of GitHub's CI for a reason outside the code: session 1 does not ask the founder.** After one hour it merges on the reviewer's full run (decision 7) and reports.
 - **A row of LEAVES.md may move without a further question** when a second session ran it and every answer is the same as before. New names: decision 1. A second merger is not needed for now; `scripts/move-only` ends.
 - **After the queue, in versions:** the form with the owner's own fields · the look version's eighteen pictures, **the inbox table on a phone repaired first** · a whole card as one link (#1434) · the nineteen dashboard pages and the sales desk's four pictures · a long business name ends in "…" · the shop gallery's repair · one more stored copy of 1080 px of each new photo · thirteen outdated reference pictures drawn again · the two trembling tests, **by repairing the cause; no automatic repeat is added** · #1431 (`landlock`, `seccompiler`), **and where the machine has no sandbox the document is not read** · the server tool with the repaired way back, after the queue is empty.
-- **Line A only after `F` has looked at the test that expects less;** if it is a measure of quality: no.
+- **`F`'s sentences (18:21, passed on by the founder too), so these may go into a version:** line A 2ef94ad93: no measure of quality is loosened, the founder's condition is met (to be written on its page: the contrast is measured on a sample page, enough while values are steps; once a free value may stand on `surface`, the same measure runs when a page is saved) · the owner's door 9b5637aef: fits the entry rule · `Find` and `Records` 4ce976d96: fit the entry rule · the Bale repair 618a70526: yes as it is, if "not known" is in the count of messages that did not go out. The rule by kind of message is the next step, for both channels.
+- **Order after the queue:** v0.18.49 with the owner's door first, `Find` and `Records`, the Bale repair; then the crate under the kernel, then line A (alone it stands at 19,627 lines, over the ceiling of 19,500), form fields, drift.
 
 ## Eight hours without the founder (28 December, 10:33 to about 18:30; goes before everything below)
 
@@ -49,7 +50,7 @@ How session 5 reads it, so that nobody has to guess: a counter may not stand hig
 
 | Who | Now | Then |
 |---|---|---|
-| `contract-crate` | stopped, everything pushed | the owner's door 9b5637aef: `13`'s two gaps have tests now, no code changed; waits for `F`'s sentence |
+| `contract-crate` | stopped, everything pushed | the owner's door 9b5637aef: `13`'s two gaps have tests now, no code changed; `F`: fits the entry rule; first piece of v0.18.49 |
 | `mcp` | the four small names: four sentences and two tests corrected, joined onto v0.18.47's head, one full run (item 27); then P1 onto the same head (item 18d) | done: the guard that no module makes an actor (c17f9f47, 0, goes into v0.18.48); the trial of the propose door (eede01c6: one name, 130 kernel lines, "Keys and MCP" 17 -> 12 doors; 4,843 passed), with `F` |
 | `shop` | stopped, everything pushed | the product list from data (d1a404618, a trial); the shop's file on the owner's door (dd99f22e1, parked) |
 | `provision-fixes` | the tests of a module's own address hold what the code already does right, then onto v0.18.47's head with a full run (item 33) | done: the wide address form with three names (50eb94784); `15`: the offers answer as before, 32 requests compared |
