@@ -32,3 +32,16 @@ On `dev` 4d456c5bd (tree bf5b392f2). Once. Each publishes; `ci-verdict` puts it 
 ## Next
 
 The clean trial is v0.18.49 itself, when its head is ready with `dev` taken in: six shares, all start marks seen. That serves the queue and the founder's condition at once. steward worker 3 was asked to time share 3 on `dev` 2a71e2df2 (documents apart the same code); that time is added here and is no part of the verdict.
+
+## v0.18.49, all six, from 22:15 Tehran
+
+Commit 456e93afdbc47bcd7832da25801ec1bec3396125, tree cc2a4aaf1181ddfeafb84721eb2caba4f8d4deba (take the commit from `claude/upbeat-rubin-1wsjvo`; `5`'s go). Script and settings as above. Nothing enters `dev` until it is merged. A red part goes to `13` and `5` at once; the others go on.
+
+| Machine | Parts |
+|---|---|
+| CI throughput | `browser-dashboard,clippy-mcp,cad,boundary` |
+| shop | `tests-e-o,web,all-features,tests-unit` |
+| Mbaneshi karbaft | `without-leads` first by itself, then `tests-a-d,module-list` |
+| export | `release` first by itself, then `tests-p-z,cad-module,fmt` |
+| steward worker 3 | `binary,clippy,tests-doc,clippy-cad,browser-site,mcp,clippy-without-leads` (two shares: it can publish) |
+| steward worker 2 | none until it may push to `check-results/...` |
