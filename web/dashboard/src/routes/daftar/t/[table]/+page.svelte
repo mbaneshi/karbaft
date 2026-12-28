@@ -10,8 +10,7 @@
 	import { allowed } from '$lib/menu';
 	import { problemMessage } from '$lib/messages';
 	import { DAFTAR, TABLES } from '$lib/messages/daftar';
-	import { fill, frameErrors, SCREENS, useTree } from '$lib/screens';
-	import { resolve } from '$lib/view/adapters';
+	import { fill, SCREENS, useTree } from '$lib/screens';
 	import type { EntityInfo } from '$lib/types';
 	import { givenReads, type RecordsSource } from '$lib/view/reads';
 	import ViewTree from '$lib/view/ViewTree.svelte';
@@ -97,14 +96,6 @@
 			: null
 	);
 
-	// Trial: the title and the line under it from the document, filled from the record.
-	const head = $derived.by(() => {
-		if (!table || !entity) return null;
-		const item = { title: entity.labelPlural, description: TABLES[table.name]?.text ?? DAFTAR.classHints[table.class] };
-		const doc = SCREENS['daftar-table'];
-		return tree && !frameErrors(doc).length ? (resolve({ ...doc.header }, item) as typeof item) : item;
-	});
-
 	const exportNow = () => exportShown({ q, filters, visible });
 
 	/** Exports what the list shows: its visible columns, its filters and its applied search. */
@@ -136,7 +127,7 @@
 {:else if !table || !entity}
 	<Skeleton lines={6} />
 {:else}
-	<PageHeader title={head!.title} description={head!.description}>
+	<PageHeader title={entity.labelPlural} description={TABLES[table.name]?.text ?? DAFTAR.classHints[table.class]}>
 		{#snippet actions()}
 			<Link href="{base}/daftar">{DAFTAR.back}</Link>
 			{#if table?.owner_screen}<Link href="{base}{table.owner_screen}">{DAFTAR.ownerScreen}</Link>{/if}

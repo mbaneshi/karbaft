@@ -159,6 +159,33 @@ fn without_words(root: &Value) -> (Value, bool) {
     (copy, found)
 }
 
+/// The keys of `header` and `states`, and `shape`: nothing unknown gets in.
+fn trial_keys(file: &str, doc: &Value) {
+    let only = |at: &str, v: &Value, known: &[&str]| {
+        let object = v
+            .as_object()
+            .unwrap_or_else(|| panic!("{file}: {at} is not an object"));
+        for k in object.keys() {
+            assert!(
+                known.contains(&k.as_str()),
+                "{file}: {k} is not a key of {at}"
+            );
+        }
+    };
+    if let Some(shape) = doc.get("shape") {
+        assert_eq!(shape, &json!(1), "{file}: shape");
+    }
+    if let Some(header) = doc.get("header") {
+        only("header", header, &["title", "description"]);
+    }
+    if let Some(states) = doc.get("states") {
+        only("states", states, &["nothingYet", "nothingHere"]);
+        for (answer, words) in states.as_object().into_iter().flatten() {
+            only(answer, words, &["emptyTitle", "emptyText"]);
+        }
+    }
+}
+
 #[test]
 fn every_screen_document_passes_check_view() {
     setup();
@@ -178,7 +205,9 @@ fn every_screen_document_passes_check_view() {
             .map(String::as_str)
             .collect();
         keys.sort_unstable();
-        // `shape`, `header` and `states` are a trial, read by the dashboard only.
+        // `shape`, `header` and `states` are read by the dashboard only; until
+        // the kernel checks them, at least their keys are closed here.
+        trial_keys(&file, doc);
         keys.retain(|k| !["header", "shape", "states"].contains(k));
         assert_eq!(keys, ["arguments", "root", "screen"], "{file}: its keys");
         assert_eq!(
