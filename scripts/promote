@@ -29,6 +29,7 @@ git rev-parse --verify --quiet "refs/tags/$tag" >/dev/null \
   && { echo "✗ tag $tag already exists" >&2; exit 1; }
 
 # Refuse to release a dirty tree.
+# shellcheck disable=SC2015
 git diff --quiet && git diff --cached --quiet \
   || { echo "✗ working tree is dirty — commit or stash first" >&2; exit 1; }
 
@@ -55,6 +56,10 @@ if [ -n "$rel_sha" ] && ! git merge-base --is-ancestor "$rel_sha" "$dev_sha"; th
   exit 1
 fi
 if [ -n "$base_desc" ]; then echo "→ base: $base_desc"; fi
+
+# FD-72: no release without a green scripts/release-check of exactly this tree. No way around it.
+python3 "$(dirname "${BASH_SOURCE[0]}")/release-gate" "$dev_sha" \
+  || { echo "✗ not released: the update check has not passed (FD-72)" >&2; exit 1; }
 
 echo "→ tagging $dev_sha as $tag"
 git tag -a "$tag" "$dev_sha" -m "${note:-release $tag}"

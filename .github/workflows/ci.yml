@@ -370,6 +370,8 @@ jobs:
         run: shellcheck scripts/test-ci-test && bash scripts/test-ci-test
       - name: shellcheck deploy scripts
         run: shellcheck deploy/*.sh deploy/karb-ctl deploy/migrate-ground-to-karb deploy/karbaft-ops deploy/karb-offsite deploy/karb-agent-ops deploy/karb-job-runner deploy/karb-host-ops deploy/restore-drill deploy/rollout-backup deploy/karb-care deploy/care-install
+      - name: no release without a green update check (FD-72)
+        run: shellcheck scripts/promote scripts/test-release-lock.sh && bash scripts/test-release-lock.sh
       - name: karb-ctl
         run: bash deploy/test-ctl.sh
       - name: karb-ctl cut in the middle

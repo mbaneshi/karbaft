@@ -1,0 +1,59 @@
+#!/usr/bin/env python3
+"""The lock of FD-72: does a green verdict of scripts/release-check stand for exactly this tree?
+
+    scripts/release-gate REF
+
+Exit 0 only when the verdict is for REF's tree, against the newest release tag, names every pack of the
+tree, and every part of every pack is "passed". There is no switch and no variable that opens it: letting a
+release pass without the test is the founder's decision, made by changing this file.
+"""
+import json, re, subprocess, sys
+from pathlib import Path
+
+PACK_PARTS = ("upgrade", "there_and_back")
+SITE_PARTS = ("rehearsal", "assistant")
+
+
+def git(*args):
+    return subprocess.run(["git", *args], capture_output=True, text=True, check=True).stdout.strip()
+
+
+def refusals(ref):
+    tree = git("rev-parse", f"{ref}^{{tree}}")
+    path = Path(git("rev-parse", "--path-format=absolute", "--git-common-dir")) / "release-check" / f"{tree}.json"
+    if not path.is_file():
+        return [f"no verdict for tree {tree[:12]}: run scripts/release-check <last tag> {ref[:12]}"]
+    try:
+        v = json.loads(path.read_text())
+        out = []
+        if v["tree"] != tree:
+            out.append("the verdict is for another tree")
+        released = [t for t in git("tag", "--list", "v[0-9]*", "--sort=-v:refname").splitlines() if t]
+        if not released or v["old_tag"] != released[0] or v["old_commit"] != git("rev-parse", f"{released[0]}^{{commit}}"):
+            out.append(f"the verdict was made against {v['old_tag']}, not the newest release {released[0] if released else '(none)'}")
+        listed = git("ls-tree", "-r", "--name-only", "--full-tree", ref, "packs").splitlines()
+        packs = sorted(m.group(1) for m in (re.fullmatch(r"packs/([^/]+)/pack\.json", x) for x in listed) if m)
+        if not packs:
+            out.append("the tree has no pack")
+        for pack, name in [(p, n) for p in packs for n in PACK_PARTS] + [(None, n) for n in SITE_PARTS]:
+            results = v["packs"].get(pack) if pack else v["site"]
+            what = f"{pack or 'every pack'}: {name}"
+            part = (results or {}).get(name)
+            if part is None:
+                out.append(f"{what}: missing from the verdict")
+            elif part["result"] != "passed":
+                out.append(f"{what}: {part['result']} ({part.get('why', '')[:160]})")
+        return out
+    except (KeyError, TypeError, ValueError, AttributeError) as e:
+        return [f"the verdict does not read ({type(e).__name__}: {e})"]
+
+
+if __name__ == "__main__":
+    if len(sys.argv) != 2 or sys.argv[1].startswith("-"):
+        print(__doc__)
+        sys.exit(2)
+    bad = refusals(sys.argv[1])
+    for line in bad:
+        print(f"✗ {line}", file=sys.stderr)
+    print("release-gate: CLOSED" if bad else "release-gate: open")
+    sys.exit(1 if bad else 0)
