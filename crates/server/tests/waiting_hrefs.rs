@@ -9,6 +9,28 @@ use karb_core::site::SiteModule;
 use karb_server::app::{build_app, build_app_with};
 use std::path::Path;
 
+/// Whether this build carries a module that counts what waits.
+const COUNTS_BUILT: bool = cfg!(any(
+    feature = "leads",
+    feature = "appointments",
+    feature = "shop",
+    feature = "work"
+));
+
+/// How many screens an empty site must name: five with every default module;
+/// a smaller build names one at least for each such module it has.
+fn least() -> usize {
+    let built = [
+        cfg!(feature = "leads"),
+        cfg!(feature = "appointments"),
+        cfg!(feature = "shop"),
+        cfg!(feature = "licenses"),
+        cfg!(feature = "journeys"),
+        cfg!(feature = "work"),
+    ];
+    built.iter().filter(|on| **on).count().min(5)
+}
+
 #[tokio::test]
 async fn every_screen_a_module_names_is_one_the_dashboard_has() {
     let dir = tempfile::tempdir().unwrap();
@@ -24,7 +46,10 @@ async fn every_screen_a_module_names_is_one_the_dashboard_has() {
             named.push((module, path));
         }
     }
-    assert!(named.len() >= 5, "hardly any screen was asked: {named:?}");
+    assert!(
+        named.len() >= least(),
+        "hardly any screen was asked: {named:?}"
+    );
 
     let list = state.modules.list();
     let types: Vec<&str> = list
@@ -150,6 +175,13 @@ fn line(href: &'static str, read: &'static str) -> WaitingCount {
     }
 }
 
+/// A right that exists in this build.
+const REAL: &str = if cfg!(feature = "leads") {
+    "lead:read"
+} else {
+    "page:read"
+};
+
 /// Declares one right; one of its two lines names another.
 struct Strays;
 
@@ -158,12 +190,12 @@ struct StraysCount;
 #[async_trait::async_trait]
 impl WaitingCounts for StraysCount {
     fn rights(&self) -> &[&'static str] {
-        &["lead:read"]
+        &[REAL]
     }
 
     async fn counts(&self, _day: &str) -> anyhow::Result<Vec<WaitingCount>> {
         Ok(vec![
-            line("admin/e/lead", "lead:read"),
+            line("admin/e/lead", REAL),
             line("admin/e/lead", "laed:read"),
         ])
     }
@@ -198,8 +230,9 @@ async fn one_wrong_line_takes_away_only_itself() {
     }
     let strays = said.remove("strays").expect("the wrong module is asked");
     assert_eq!(strays.len(), 1, "its other line stays");
-    assert_eq!(strays[0].read, "lead:read");
-    assert!(!said.is_empty() && said.values().all(|lines| !lines.is_empty()));
+    assert_eq!(strays[0].read, REAL);
+    assert!(!COUNTS_BUILT || !said.is_empty());
+    assert!(said.values().all(|lines| !lines.is_empty()));
     let text = logs.text();
     assert!(
         text.contains("ERROR") && text.contains("module=strays") && text.contains("laed:read"),
@@ -224,7 +257,7 @@ async fn every_built_in_count_uses_only_the_rights_it_declares() {
     let logs = Logs::default();
     let _guard = logs.listen();
     let counted = state.modules.waiting_counts();
-    assert!(!counted.is_empty());
+    assert!(!COUNTS_BUILT || !counted.is_empty());
     for (module, counts) in counted {
         let lines = counts.counts("2026-12-28").await.unwrap();
         assert!(
