@@ -6,9 +6,9 @@
 <h1>{{ d.strings.en.blog_title|default(t("blog")) }}</h1>
 {% if posts %}<ul class="post-feed">{% for p in posts %}
 {%- set first = p.body|split("\n")|first -%}
-<li>{% if p.published_at %}<p class="post-date"><time datetime="{{ p.published_at|iso_day }}">{{ p.published_at|iso_day }}</time></p>{% endif %}
+<li>{% if p.published_at %}<p class="post-date"><time datetime="{{ p.published_at[:10] }}">{{ p.published_at[:10] }}</time></p>{% endif %}
 <h2><a href="/blog/{{ p.slug }}">{{ p.title }}</a></h2>
-{% if first|trim is startingwith("<!--excerpt:") %}<p class="post-excerpt">{{ first|replace("<!--excerpt:", "")|replace("-->", "")|trim }}</p>{% endif %}
+{% if "<!--excerpt:" in first %}<p class="post-excerpt">{{ first|replace("<!--excerpt:", "")|replace("-->", "")|trim }}</p>{% endif %}
 <a class="post-more" href="/blog/{{ p.slug }}">{{ d.strings.en.read_more|default("Read more") }} →</a></li>
 {% endfor %}</ul>
 {% else %}<p>No posts yet.</p>{% endif %}

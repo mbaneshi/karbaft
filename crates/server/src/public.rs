@@ -348,8 +348,6 @@ pub(crate) async fn base_ctx_in(
         Err(_) => karb_core::money::Currency::IRR,
     };
     let site_info = context! {
-        // What `|day` reads an instant in.
-        tz => state.config.timezone.as_str(),
         currency => currency.code(),
         cart => takes_orders,
         // The site's own address, for one that is to be copied elsewhere.
@@ -1211,7 +1209,6 @@ pub(crate) async fn render_page_in(
     // A form's consent line links the privacy notice only once it is published.
     let privacy_page = privacy_published(state).await;
     let block_site = context! {
-        tz => state.config.timezone.as_str(),
         lang => pl.lang.as_str(),
         privacy_page => privacy_page,
         home => if pl.prefix.is_empty() { "/" } else { pl.prefix.as_str() },

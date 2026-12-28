@@ -3,5 +3,7 @@
 {% block content %}
 {%- set bp = "" if site.home|default("/") == "/" else site.home -%}
 {#- a first line `<!--excerpt: ... -->` is for the lists, not the article -#}
-<article class="prose"><h1>{{ post.title }}</h1>{% if post.published_at %}<p class="muted"><time datetime="{{ post.published_at|iso_day }}">{{ post.published_at|day }}</time></p>{% endif %}{{ post.body|without_excerpt|markdown }}<p><a href="{{ (bp ~ "/blog")|safe_url }}">{{ t("all_posts") }}</a></p></article>
+{%- set lines = post.body|split("\n") -%}
+{%- set body = (lines[1:]|join("\n")) if "<!--excerpt:" in lines[0] else post.body -%}
+<article class="prose"><h1>{{ post.title }}</h1>{% if post.published_at %}<p class="muted"><time datetime="{{ post.published_at[:10] }}">{{ post.published_at|day }}</time></p>{% endif %}{{ body|markdown }}<p><a href="{{ (bp ~ "/blog")|safe_url }}">{{ t("all_posts") }}</a></p></article>
 {% endblock %}
