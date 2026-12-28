@@ -4,10 +4,10 @@ By the steward, 2026-12-28, for session 5. **Nothing on the board was read or ch
 
 | # | Step on the Mac | Ready here |
 |---|---|---|
-| 0 | **Wait for the founder's answer to the question below.** Steps 1 and 3 depend on it; the others don't | the question |
+| 0 | **First, decided on 28 December at 18:17:** the 255 to Parked, with `docs/board/set-parked`, section "The 255" | [parked-255.tsv](parked-255.tsv) and the script |
 | 1 | The founder's clicks in the browser | section "Clicks" |
 | 2 | Read every item with its number, Status, Horizon, Gate, Who and Outcome, and save it as a file. This is the way back | nothing: only the Mac can |
-| 3 | Set the status of closed items that are on the board | [2026-12-28-closed-items.tsv](2026-12-28-closed-items.tsv), column `new_status`, as of v0.18.37 |
+| 3 | Set the status of the other closed items that are on the board | [2026-12-28-closed-items.tsv](2026-12-28-closed-items.tsv), column `new_status`, as of v0.18.37 |
 | 4 | Set the parked ones: Status = Parked, Gate = none | section "Parked" |
 | 5 | "In progress" and "Now": only what the table "What each piece serves" in `NOW.md` names | section "In progress" |
 | 6 | Look whether Who and Outcome are empty on every item. If one isn't, stop and tell session 13. If all are, delete both columns, and take the lines `sel Who` and `sel Outcome` out of `scripts/gh-project-setup`, or its next run makes them again | nothing: only the Mac can |
@@ -15,9 +15,21 @@ By the steward, 2026-12-28, for session 5. **Nothing on the board was read or ch
 
 Rules for all steps: change only items that are already on the board (`scripts/gh-project-triage` adds missing ones, so don't use it here), leave Inbox and Backlog unsorted, close nothing, change no issue text. An item that says Released or Live stays: that is more than Merged. Never use `--force-statuses`: it empties the status of every item.
 
-## The question for the founder
+## The 255
 
-"Closed = done" would put 245 issues and 10 pull requests under Done that were not done: 197 deferred, 57 taken into another item, 1 rejected. The founder's words of 27 December: "I would never want a future session to interpret a closed issue as evidence that we built something, abandoned the idea, or decided it was unnecessary." **Proposal: those 255 go to Parked, everything else closed is Done.** Asked in the steward's session on 28 December, not answered yet. The file in step 3 is written for the proposal.
+The founder said yes on 28 December at 18:17 (`NOW.md` on `supervisor`, question 15): the 255 items that were closed and not done (197 deferred, 57 taken into another item, 1 rejected; 245 issues, 10 pull requests) get Status = Parked. Nothing is closed or deleted. Compared with GitHub the same evening: the list is still exact, number by number.
+
+**Not done yet:** this session can't reach the board (403, tried again after the yes). On the Mac, from this folder's branch:
+
+```bash
+docs/board/set-parked
+```
+
+```bash
+docs/board/set-parked --apply docs/board/before-255.tsv
+```
+
+The first says what would change. The second writes every value from before into the file, then changes. It stops at the first item that is open again, has another label, or says Merged, Released or Live. `--undo docs/board/before-255.tsv` sets back what it changed. Tried on an invented board only: change, stop, and back to the same values; never on the real one. Please commit `before-255.tsv` afterwards and send the last line.
 
 ## Clicks
 

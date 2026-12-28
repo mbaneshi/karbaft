@@ -1,0 +1,92 @@
+#!/usr/bin/env python3
+"""Sets the 255 items of parked-255.tsv to Status = Parked on project 25.
+
+  docs/board/set-parked                      say what would change, change nothing
+  docs/board/set-parked --apply BEFORE.tsv   write every value from before, then change
+  docs/board/set-parked --undo BEFORE.tsv    set back what was changed
+
+Needs a gh login with the `project` scope. Changes the field Status and nothing else;
+adds no item. An item that is not on the board is left out. It stops at the first item
+that is not as the list says: open again, another label, or a Status of code that is
+in (Merged, Released, Live).
+"""
+import csv, json, os, subprocess, sys
+
+OWNER, REPO, PROJECT = "mbaneshi", "mbaneshi/karbaft", "25"
+LIST = os.path.join(os.path.dirname(os.path.abspath(__file__)), "parked-255.tsv")
+CODE_IS_IN = ("Merged", "Released", "Live")
+
+
+def gh(*args):
+    r = subprocess.run(["gh", *args], capture_output=True, text=True)
+    if r.returncode:
+        raise SystemExit(f"STOP: gh {' '.join(args[:3])}: {r.stderr.strip()[:300]}")
+    return r.stdout
+
+
+def read(path):
+    with open(path, newline="") as f:
+        return list(csv.DictReader(f, delimiter="\t"))
+
+
+def board():
+    """number -> (item id, status), the Status field's id, its options, the project's id."""
+    who = [PROJECT, "--owner", OWNER, "--format", "json"]
+    project = json.loads(gh("project", "view", *who))
+    field = next(f for f in json.loads(gh("project", "field-list", *who))["fields"] if f["name"] == "Status")
+    got = json.loads(gh("project", "item-list", *who, "--limit", "5000"))
+    if len(got["items"]) != got["totalCount"]:
+        raise SystemExit(f"STOP: read {len(got['items'])} of {got['totalCount']} items")
+    items = {}
+    for i in got["items"]:
+        c = i.get("content") or {}
+        if c.get("number") and c.get("repository", "").endswith(REPO):
+            items[c["number"]] = (i["id"], i.get("status") or "")
+    return items, field["id"], {o["name"]: o["id"] for o in field["options"]}, project["id"]
+
+
+def put(project, field, options, item, status):
+    value = ["--single-select-option-id", options[status]] if status else ["--clear"]
+    gh("project", "item-edit", "--id", item, "--project-id", project, "--field-id", field, *value)
+
+
+def main():
+    mode, path = (sys.argv[1:] + ["", ""])[:2]
+    if (mode, bool(path)) not in (("", False), ("--apply", True), ("--undo", True)):
+        raise SystemExit(__doc__)
+    items, field, options, project = board()
+    changed = 0
+    if mode == "--undo":
+        for r in read(path):
+            item, status = items.get(int(r["number"]), ("", ""))
+            if item == r["item"] and status == "Parked":
+                put(project, field, options, item, r["before"])
+                changed += 1
+        return print(f"set back: {changed}")
+    if "Parked" not in options:
+        raise SystemExit("STOP: Status has no option Parked")
+    rows = read(LIST)
+    absent = [r["number"] for r in rows if int(r["number"]) not in items]
+    already = [r["number"] for r in rows if items.get(int(r["number"]), ("", ""))[1] == "Parked"]
+    todo = [r for r in rows if r["number"] not in absent and r["number"] not in already]
+    if mode == "--apply":
+        with open(path, "x", newline="") as f:  # never over an older one
+            w = csv.writer(f, delimiter="\t", lineterminator="\n")
+            w.writerow(["number", "item", "before"])
+            w.writerows([r["number"], *items[int(r["number"])]] for r in todo)
+    for r in todo:
+        n, (item, status) = r["number"], items[int(r["number"])]
+        now = json.loads(gh("api", f"repos/{REPO}/issues/{n}"))
+        labels = [l["name"] for l in now["labels"]]
+        if now["state"] != "closed" or r["label"] not in labels or status in CODE_IS_IN:
+            raise SystemExit(f"STOP at {n}: {now['state']}, {labels}, Status {status or 'empty'}. Changed before it: {changed}")
+        if mode == "--apply":
+            put(project, field, options, item, "Parked")
+        else:
+            print(f"{n}: {status or 'empty'} -> Parked")
+        changed += 1
+    print(f"{'changed' if mode else 'would change'}: {changed}; already Parked: {len(already)}; "
+          f"left out, not on the board: {len(absent)} {' '.join(absent)}")
+
+
+main()
