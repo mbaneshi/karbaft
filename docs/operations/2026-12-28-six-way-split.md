@@ -27,6 +27,10 @@
 > - Both given-up pieces were taken over by hand within 6 and 1.5 minutes. Without that they would have lain until about 22:56 and later.
 > - **The disk is the fault that comes back: three stops in two versions, three different machines.** One version took 16 GB on mine, so 5 GB for a piece, the guess in the new queue, may be too low; it learns from the second piece on. The new queue clears its own old test programs, but not in a build folder that is a link, which mine is: I make it a real folder before the next version.
 >
+> ## Where it stands (29 December, night): paused, nothing runs
+>
+> No version waits. My queue is stopped, so no machine of mine takes a piece until I start it again. #1495 is a draft at 844d8f2bbd9dbb94e68d63a779e032fb1423d6c4 with `dev` 52a085423 in it; `7` has read its scripts. Left, in this order: (1) `1` puts the `wait-verdict` line into the release; (2) after v0.18.53 is merged, `dev` into #1495; (3) the founder's two variables and the full run on GitHub; (4) the variables back, then the merge with judge daaded2dd. All of it below.
+
 > ## #1495: what is left (answer to `5`, 29 December, 03:20 Tehran)
 >
 > **1. The head with `dev` in it: 844d8f2bbd9dbb94e68d63a779e032fb1423d6c4** (dev 52a085423, v0.18.52). None of the files `7` read has changed, `ci.yml` neither. GitHub's light checks are green on it.
