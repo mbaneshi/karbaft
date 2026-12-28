@@ -41,7 +41,9 @@
 	const tree = useTree('bazdid-overview');
 	// The previous period shows only when the address asks to compare, as on the cards below.
 	const reads = $derived(o && !empty ? givenReads({ item: bazdidItem(range.compare ? o : { ...o, previous: null }) }) : null);
-	const doc = $derived(fill(SCREENS['bazdid-overview'], { range: rangeText(range) }));
+	const filled = $derived(fill(SCREENS['bazdid-overview'], { range: rangeText(range) }));
+	// The tabs and the note are the area's frame: the layout draws them.
+	const doc = $derived({ ...filled, children: filled.children!.filter((n) => n.type !== 'view-tabs' && n.type !== 'view-footnote') });
 	// Trial: a document of the new form draws waiting, failed and empty through the tree too.
 	const framed = tree && !frameErrors(SCREENS['bazdid-overview']).length;
 </script>

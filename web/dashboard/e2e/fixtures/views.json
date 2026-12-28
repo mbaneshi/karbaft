@@ -2554,6 +2554,55 @@
       "version": 1
     },
     {
+      "description": "A short note under a screen's content, in small muted text.",
+      "fixtures": [
+        {
+          "id": "note",
+          "label": "یک یادداشت",
+          "node": {
+            "id": "note",
+            "props": {
+              "text": "شمارش بدون کوکی و بدون ردگیری بازدیدکننده‌هاست."
+            },
+            "type": "view-footnote"
+          }
+        }
+      ],
+      "group": "layout",
+      "hint": "",
+      "icon": null,
+      "kind": "view",
+      "label": "پانوشت صفحه",
+      "region": "dashboard",
+      "schema": {
+        "additionalProperties": false,
+        "properties": {
+          "text": {
+            "type": "string",
+            "x-label": "متن"
+          }
+        },
+        "required": [
+          "text"
+        ],
+        "type": "object",
+        "x-order": [
+          "text"
+        ]
+      },
+      "slots": [],
+      "type": "view-footnote",
+      "variants": [
+        {
+          "description": "",
+          "hint": "",
+          "id": "footnote",
+          "label": "پانوشت صفحه"
+        }
+      ],
+      "version": 1
+    },
+    {
       "accepts": "views",
       "description": "Views in equal columns, as many as fit: card columns are at least 9.5rem wide (Bazdid's totals, four across a wide screen), wide ones 20rem.",
       "fixtures": [
@@ -2848,6 +2897,124 @@
           "hint": "",
           "id": "stack",
           "label": "پشته"
+        }
+      ],
+      "version": 1
+    },
+    {
+      "description": "The pages of one area as a row of links, the current one marked; the address's query is carried to every link.",
+      "fixtures": [
+        {
+          "id": "current",
+          "label": "با صفحهٔ جاری",
+          "node": {
+            "id": "current",
+            "props": {
+              "current": "/bazdid",
+              "items": [
+                {
+                  "href": "/bazdid",
+                  "label": "نمای کلی"
+                },
+                {
+                  "href": "/bazdid/pages",
+                  "label": "صفحه‌ها"
+                }
+              ],
+              "label": "بخش‌های بازدید"
+            },
+            "type": "view-tabs"
+          }
+        },
+        {
+          "id": "plain",
+          "label": "بدون صفحهٔ جاری",
+          "node": {
+            "id": "plain",
+            "props": {
+              "items": [
+                {
+                  "href": "/bazdid",
+                  "label": "نمای کلی"
+                },
+                {
+                  "href": "/bazdid/pages",
+                  "label": "صفحه‌ها"
+                }
+              ],
+              "label": "بخش‌های بازدید"
+            },
+            "type": "view-tabs"
+          }
+        }
+      ],
+      "group": "layout",
+      "hint": "",
+      "icon": null,
+      "kind": "view",
+      "label": "زبانه‌های صفحه",
+      "region": "dashboard",
+      "schema": {
+        "additionalProperties": false,
+        "properties": {
+          "current": {
+            "pattern": "^/([a-z0-9_-]+(/[a-z0-9_-]+)*)?$",
+            "type": "string",
+            "x-label": "نشانی صفحهٔ جاری"
+          },
+          "items": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "href": {
+                  "pattern": "^/([a-z0-9_-]+(/[a-z0-9_-]+)*)?$",
+                  "type": "string",
+                  "x-label": "نشانی"
+                },
+                "label": {
+                  "type": "string",
+                  "x-label": "متن پیوند"
+                }
+              },
+              "required": [
+                "label",
+                "href"
+              ],
+              "type": "object"
+            },
+            "minItems": 1,
+            "type": "array",
+            "x-label": "صفحه‌ها"
+          },
+          "label": {
+            "type": "string",
+            "x-label": "نام ردیف"
+          },
+          "query": {
+            "type": "string",
+            "x-label": "پرسش نشانی"
+          }
+        },
+        "required": [
+          "label",
+          "items"
+        ],
+        "type": "object",
+        "x-order": [
+          "label",
+          "items",
+          "current",
+          "query"
+        ]
+      },
+      "slots": [],
+      "type": "view-tabs",
+      "variants": [
+        {
+          "description": "",
+          "hint": "",
+          "id": "tabs",
+          "label": "زبانه‌های صفحه"
         }
       ],
       "version": 1

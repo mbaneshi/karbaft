@@ -1,0 +1,114 @@
+{
+  "type": "view-tabs",
+  "label": "زبانه‌های صفحه",
+  "hint": "",
+  "description": "The pages of one area as a row of links, the current one marked; the address's query is carried to every link.",
+  "group": "layout",
+  "schema": {
+    "type": "object",
+    "x-order": [
+      "label",
+      "items",
+      "current",
+      "query"
+    ],
+    "required": [
+      "label",
+      "items"
+    ],
+    "additionalProperties": false,
+    "properties": {
+      "label": {
+        "type": "string",
+        "x-label": "نام ردیف"
+      },
+      "items": {
+        "type": "array",
+        "x-label": "صفحه‌ها",
+        "minItems": 1,
+        "items": {
+          "type": "object",
+          "required": [
+            "label",
+            "href"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "label": {
+              "type": "string",
+              "x-label": "متن پیوند"
+            },
+            "href": {
+              "type": "string",
+              "x-label": "نشانی",
+              "pattern": "^/([a-z0-9_-]+(/[a-z0-9_-]+)*)?$"
+            }
+          }
+        }
+      },
+      "current": {
+        "type": "string",
+        "x-label": "نشانی صفحهٔ جاری",
+        "pattern": "^/([a-z0-9_-]+(/[a-z0-9_-]+)*)?$"
+      },
+      "query": {
+        "type": "string",
+        "x-label": "پرسش نشانی"
+      }
+    }
+  },
+  "variants": [
+    {
+      "id": "tabs",
+      "label": "زبانه‌های صفحه",
+      "hint": "",
+      "description": ""
+    }
+  ],
+  "accepts": "nothing",
+  "fixtures": [
+    {
+      "id": "current",
+      "label": "با صفحهٔ جاری",
+      "node": {
+        "id": "current",
+        "type": "view-tabs",
+        "props": {
+          "label": "بخش‌های بازدید",
+          "items": [
+            {
+              "label": "نمای کلی",
+              "href": "/bazdid"
+            },
+            {
+              "label": "صفحه‌ها",
+              "href": "/bazdid/pages"
+            }
+          ],
+          "current": "/bazdid"
+        }
+      }
+    },
+    {
+      "id": "plain",
+      "label": "بدون صفحهٔ جاری",
+      "node": {
+        "id": "plain",
+        "type": "view-tabs",
+        "props": {
+          "label": "بخش‌های بازدید",
+          "items": [
+            {
+              "label": "نمای کلی",
+              "href": "/bazdid"
+            },
+            {
+              "label": "صفحه‌ها",
+              "href": "/bazdid/pages"
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

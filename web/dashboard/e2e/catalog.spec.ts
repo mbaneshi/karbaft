@@ -63,9 +63,11 @@ const ENTRIES = [
 	'toggle',
 	'toggle-group',
 	'tooltip',
+	'view-footnote',
 	'view-grid',
 	'view-section',
 	'view-stack',
+	'view-tabs',
 	'wallet-figures',
 	'world-map'
 ];
