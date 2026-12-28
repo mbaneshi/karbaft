@@ -158,3 +158,47 @@ Questions and gaps:
 4. A read for a module's list that does not mask what the viewer may read (above).
 5. Still others': `columns`, `sort`, links, texts, focus (platform audit); module read, view and screen document,
    total, `on` (F, then the founder).
+
+## Trial: the module declares its own read (branch `claude/ui-module-read`, not for `dev`)
+
+**For the session that leads point C (`modular`):** `m.dashboard(Dashboard { screens, reads, views })` is built and
+used by `shop` and `appointments`; take it or change it from here. It is one question for the founder together with
+the page, so no commit carries a `Raises:` line and the guard numbers are not edited.
+
+- A read is a name, a label, a record of the module, a `Find` (READ-SHAPE.md's; only `Find`, not `Records` or `Hook`)
+  and the fields a caller may narrow by. `GET /v1/dashboard` gives screens and reads; `GET /v1/reads/{name}` answers,
+  and counts only with `count=true` («۵۰۰۰ کالا», «۱۶۶۴ از ۵۰۰۰ کالا»).
+- **Right:** the route calls the same `readable` function as `/v1/entities`, before it looks at the request, and the
+  same `ref_titles` gate. There is no field-level restriction in `/v1/entities`, so none is applied here: who may read
+  the record gets all of `data`. Narrowing is limited to the declared fields, values are bound, the order is the
+  module's. `daftar.browse` is unchanged and still masks. Tests: `crates/server/tests/dashboard_reads.rs`. Seen on a
+  running server with a role that reads products only: products whole, providers, their count and search: 403.
+- Added to each item beside what `/v1/entities` gives: `created_at`, `updated_at`.
+
+### Cost (release build, one machine, 5,000 products, page of 25)
+
+| Request | SQL statements | Median |
+|---|---|---|
+| read | 6 | 10 ms |
+| read with count | 7 | 11 ms |
+| narrowed (filter or search) with count | 8 (two counts) | 4 to 17 ms |
+| `/v1/entities`, same page size | 6 | 2 ms |
+
+All 200 pages walked in 1.9 s: 5,000 rows, none twice. Order by `created_at` scans and sorts the table (no index),
+as does each count. The whole page `/shop/tree`: 17 requests, 95 statements, first card in about 250 ms; `/shop`
+today: 16, 92, about 580 ms (it loads 1,000 products).
+
+### What it takes in the kernel
+
+`WAYS_TO_REGISTER` 16 to 17. `SDK_NAMES` 93 to 96 (`Dashboard`, `DashboardRead`, `Find`). Core 337 lines more
+(`records.rs` 228, `dashboard.rs` 46, `view.rs` 41, `module.rs` 18, `lib.rs` 2, `sdk.rs` 2). Lines in a circle of
+areas 17942 to 18001. One rule changed: a view of rows may bind a module's read of records.
+Failing only because of these numbers: `architecture` (`f20_core_stays_within_its_line_budget`,
+`the_kernel_circle_may_only_shrink`), `debt_guard` (`the_sdk_may_only_shrink`, `the_ways_to_register_may_only_fall`).
+
+### Seen and left
+
+- `views` in `Dashboard` is registered but no module uses it and nothing draws it.
+- Without the right to a referenced record (categories), a card shows the id.
+- The providers page tells a user without the right that the module is off (the menu's module list leaves it out).
+- `count` is a new prop of `list-detail` (draft name).

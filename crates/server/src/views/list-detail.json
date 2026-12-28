@@ -11,7 +11,8 @@
       "searchable",
       "idPrefix",
       "openKey",
-      "layout"
+      "layout",
+      "count"
     ],
     "required": [],
     "additionalProperties": false,
@@ -42,6 +43,11 @@
         "x-label": "چیدمان فهرست",
         "enum": ["table", "cards"],
         "x-labels": ["جدول", "کارت"]
+      },
+      "count": {
+        "type": "boolean",
+        "x-label": "شمار ردیف‌ها",
+        "default": false
       }
     }
   },

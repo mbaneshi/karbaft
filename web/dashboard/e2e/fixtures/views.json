@@ -1548,6 +1548,11 @@
       "schema": {
         "additionalProperties": false,
         "properties": {
+          "count": {
+            "default": false,
+            "type": "boolean",
+            "x-label": "شمار ردیف‌ها"
+          },
           "idPrefix": {
             "default": "ld-",
             "type": "string",
@@ -1589,7 +1594,8 @@
           "searchable",
           "idPrefix",
           "openKey",
-          "layout"
+          "layout",
+          "count"
         ]
       },
       "slots": [],

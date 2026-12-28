@@ -11,13 +11,11 @@
         "type": "list-detail",
         "props": {
           "idPrefix": "providers-",
-          "layout": "cards"
+          "layout": "cards",
+          "count": true
         },
         "bind": {
-          "from": "daftar.browse",
-          "where": {
-            "table": "appointments_provider"
-          }
+          "from": "appointments.provider_list"
         }
       }
     ]

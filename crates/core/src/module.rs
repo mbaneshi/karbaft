@@ -6,6 +6,7 @@ use crate::auth::{Actor, ActorKind};
 use crate::clock::Clock;
 use crate::command::{Autonomy, Command, CommandError, Commands, ErasedCommand};
 use crate::ctx::Ctx;
+use crate::dashboard::Dashboard;
 use crate::entity::{Entity, EntityDef, EntityStore, crud_commands};
 use crate::eventlog::{self, NewEvent};
 use crate::events::Bus;
@@ -144,6 +145,7 @@ pub struct ModuleBuilder {
     subscriptions: Vec<SubscriptionDecl>,
     blocks: Vec<crate::site::ModuleBlock>,
     sources: Vec<crate::site::source::SourceDecl>,
+    dashboard: Dashboard,
 }
 
 /// Builds commands once the entity store exists (they need to write entities).
@@ -255,6 +257,12 @@ impl ModuleBuilder {
     /// `<module id>.<name>`, a record that holds no personal data).
     pub fn source(&mut self, s: crate::site::source::SourceDecl) {
         self.sources.push(s);
+    }
+
+    /// The module's screens, the reads they name and its own views; checked
+    /// at boot. Called once.
+    pub fn dashboard(&mut self, d: Dashboard) {
+        self.dashboard = d;
     }
 }
 
@@ -498,6 +506,7 @@ struct ModuleInfo {
     jobs: Vec<JobDecl>,
     subscriptions: Vec<SubscriptionDecl>,
     inbox: Vec<Arc<dyn InboxSource>>,
+    dashboard: Dashboard,
 }
 
 struct Inner {
@@ -849,6 +858,7 @@ impl ModuleRegistry {
                 subscriptions: Vec::new(),
                 blocks: Vec::new(),
                 sources: Vec::new(),
+                dashboard: Dashboard::default(),
             };
             module.register(&mut builder);
             check_pages(&builder, &mut claimed)?;
@@ -870,6 +880,7 @@ impl ModuleRegistry {
                     manifest.id
                 );
             }
+            crate::dashboard::check(&manifest.id, &builder.dashboard, &builder.entities)?;
             for b in std::mem::take(&mut builder.blocks) {
                 crate::site::blocks::register_module_block(&manifest.id, b)?;
             }
@@ -1041,6 +1052,7 @@ impl ModuleRegistry {
                 jobs: builder.jobs,
                 subscriptions: builder.subscriptions,
                 inbox,
+                dashboard: builder.dashboard,
             });
         }
 
@@ -1242,6 +1254,12 @@ impl ModuleRegistry {
         let m = self.inner.modules.iter();
         m.flat_map(|m| m.subscriptions.iter().map(|s| (m.manifest.id.clone(), *s)))
             .collect()
+    }
+
+    /// Every module's screens, reads and views, with the module's id.
+    pub fn dashboards(&self) -> impl Iterator<Item = (&str, &Dashboard)> {
+        let all = self.inner.modules.iter();
+        all.map(|m| (m.manifest.id.as_str(), &m.dashboard))
     }
 
     /// Every module's inbox sources. Each returns nothing while its module

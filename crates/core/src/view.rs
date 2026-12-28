@@ -341,6 +341,44 @@ pub fn register_read(owner: &str, r: ReadDecl) -> anyhow::Result<()> {
     Ok(())
 }
 
+/// The reads modules declare over their own records (`dashboard.rs`): a view
+/// that reads a table's rows may read one of these in its place. Kept apart
+/// from the server's reads, which are a fixed list.
+static RECORD_READS: RwLock<Vec<&'static ReadDecl>> = RwLock::new(Vec::new());
+
+/// Adds a module's read of its own records for `owner`.
+pub fn register_record_read(owner: &str, r: ReadDecl) -> anyhow::Result<()> {
+    let name = r.name;
+    let rest = name.strip_prefix(&format!("{owner}."));
+    anyhow::ensure!(
+        rest.is_some_and(|r| r.split('.').all(ident)),
+        "read {name}: the name must be {owner}.<name> in a-z, 0-9, _"
+    );
+    anyhow::ensure!(
+        read(name).is_none() && crate::site::source::source(name).is_none(),
+        "read {name}: another read has this name"
+    );
+    let mut table = RECORD_READS.write().expect("read lock");
+    match table.iter().find(|x| x.name == name) {
+        Some(old) => anyhow::ensure!(
+            **old == r,
+            "read {name} is declared differently from before"
+        ),
+        None => table.push(Box::leak(Box::new(r))),
+    }
+    Ok(())
+}
+
+/// The module's read `name`, when a view declaring `in_place_of` may read it:
+/// that one hands rows and takes no single row's key.
+fn record_read(in_place_of: &str, name: &str) -> Option<&'static ReadDecl> {
+    let rows =
+        read(in_place_of).is_some_and(|x| x.shape == Shape::Records && !x.filters.contains(&"key"));
+    let table = RECORD_READS.read().expect("read lock");
+    rows.then(|| table.iter().find(|x| x.name == name).copied())
+        .flatten()
+}
+
 /// Takes every read of `owner` out; how many.
 pub fn remove_reads(owner: &str) -> usize {
     let mut table = READS.write().expect("read lock");
@@ -563,7 +601,10 @@ fn bind_check(
         return one("/bind", "bind.shape");
     };
     let (filters, max, fields) = match (&d.reads, source(&bind.from)) {
-        (Some(r), _) => match read(r).filter(|_| *r == bind.from) {
+        (Some(r), _) => match read(r)
+            .filter(|_| *r == bind.from)
+            .or_else(|| record_read(r, &bind.from))
+        {
             Some(x) => (x.filters, crate::site::source::MAX_ITEMS, x.fields),
             None => return one("/bind/from", "bind.source"),
         },

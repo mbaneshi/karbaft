@@ -14,7 +14,9 @@
 	import DataTable from '../data/DataTable.svelte';
 	import HistoryDiff from '../data/HistoryDiff.svelte';
 	import RevealCell from '../data/RevealCell.svelte';
+	import { KIT_DATA } from '$lib/messages/kit-data';
 	import { cellText } from '../data/format';
+	import { faDigits } from '../digits';
 	import ColumnChoices from '../data/ColumnChoices.svelte';
 	import KindValue from '../data/KindValue.svelte';
 	import RecordCards from '../data/RecordCards.svelte';
@@ -63,7 +65,8 @@
 		openKey,
 		idPrefix = 'ld-',
 		actions,
-		layout
+		layout,
+		count = false
 	}: {
 		entity: EntityDescription;
 		load: ListLoader;
@@ -92,7 +95,11 @@
 		 * (data/kinds.ts). Absent: the plain table, as before.
 		 */
 		layout?: 'table' | 'cards';
+		/** Say how many records there are, and how many of them show; needs a loader that counts. */
+		count?: boolean;
 	} = $props();
+
+	let numbers = $state<{ count: number; total: number; narrowed: boolean }>();
 
 	const drawn = kindColumns(
 		() => entity,
@@ -123,8 +130,12 @@
 		const search = q;
 		return async (tq: TableQuery) => {
 			const mine = ++lseq;
-			const page = await load(tq, search);
-			if (mine === lseq) shownRows = page.rows;
+			const page = await load(count ? { ...tq, count } : tq, search);
+			if (mine === lseq) {
+				shownRows = page.rows;
+				numbers =
+					page.count === undefined ? undefined : { count: page.count, total: page.total ?? page.count, narrowed: !!search || tq.filters.length > 0 };
+			}
 			return page;
 		};
 	});
@@ -264,6 +275,14 @@
 
 	<ColumnChoices {idPrefix} columns={drawn.columns} bind:filters />
 
+	{#if numbers}
+		<p class="numbers" aria-live="polite">
+			{numbers.narrowed
+				? KIT_DATA.countOf(faDigits(String(numbers.count)), faDigits(String(numbers.total)), entity.label)
+				: KIT_DATA.countOnly(faDigits(String(numbers.count)), entity.label)}
+		</p>
+	{/if}
+
 	{#snippet cardRows({ rows, columns }: { rows: Row[]; columns: TableColumn[] })}
 		<RecordCards label={entity.labelPlural} {rows} {columns} titleColumn={entity.titleColumn} onrowopen={openRow} />
 	{/snippet}
@@ -368,6 +387,11 @@
 </Sheet>
 
 <style>
+	.numbers {
+		margin: 0;
+		color: var(--color-text-muted);
+		font-size: var(--font-size-sm);
+	}
 	.list-detail {
 		display: flex;
 		flex-direction: column;

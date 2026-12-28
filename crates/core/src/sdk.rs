@@ -100,6 +100,7 @@
 pub use crate::auth::{Actor, ActorKind};
 pub use crate::command::{Autonomy, Command, CommandError, FieldErrors};
 pub use crate::ctx::Ctx;
+pub use crate::dashboard::{Dashboard, DashboardRead};
 pub use crate::entity::{Entity, PublicRule};
 pub use crate::inbox::{Call, InboxItem, InboxSource};
 pub use crate::jobs::{Flow, JobDecl, Lane, Once, at, cancel_key, progress};
@@ -113,6 +114,7 @@ pub use crate::proposal::{Provenance, Submitted, Why};
 pub use crate::public_page::{
     PageError, PageFuture, PageInput, PublicPage, SitemapEntry, SitemapFuture,
 };
+pub use crate::records::Find;
 pub use crate::settings::base_lang_in;
 pub use crate::settings::{
     country_in, currency_in, ensure_rial, messages_go_out, mobile_in, zone_in,

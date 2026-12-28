@@ -939,6 +939,8 @@ async fn build_parts(
     .await?;
     // The dashboard's views and reads (stage 6b-1), once every source is in.
     crate::views::install()?;
+    // A module's screens name views and reads: checked once both are known.
+    crate::api::reads::register(&modules)?;
     // The site's pieces (UI primitives stage 5c), once their table exists.
     karb_core::site::library::load(&pool).await?;
     let registry = Arc::new(registry);

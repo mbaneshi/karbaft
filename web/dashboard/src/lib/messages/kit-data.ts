@@ -31,6 +31,8 @@ export const KIT_DATA = bilingual({
 	maskedLabel: 'دادهٔ شخصی، پوشیده',
 	hidden: 'نمایش داده نمی‌شود',
 	all: 'همه',
+	countOf: (shown: string, all: string, noun: string) => `${shown} از ${all} ${noun}`,
+	countOnly: (n: string, noun: string) => `${n} ${noun}`,
 	empty: 'خالی',
 	yes: 'بله',
 	no: 'خیر',

@@ -39,7 +39,10 @@ pub use pages::{addresses, catalogue_page, product_page};
 pub use product::{Photo, Product};
 pub use request::{Request, RequestStatus, owner_text};
 
-use karb_core::sdk::{JobDecl, Lane, Module, ModuleBuilder, SubscriptionDecl, anyhow, sqlx};
+use karb_core::sdk::{
+    Dashboard, DashboardRead, Entity, Find, JobDecl, Lane, Module, ModuleBuilder, SubscriptionDecl,
+    anyhow, sqlx,
+};
 use std::time::Duration;
 
 /// For the site's chrome: whether a product is on sale and whether orders
@@ -102,6 +105,18 @@ impl Module for Shop {
             command: "shop_order.note_claim",
             delay: Duration::ZERO,
             perms: &["shop_order:system"],
+        });
+        // The product list as a screen from data (UI_ENGINE.md, point 8 "C").
+        m.dashboard(Dashboard {
+            screens: &[include_str!("../screens/products.json")],
+            reads: vec![DashboardRead {
+                name: "shop.product_list",
+                label: "کالاها",
+                record: Product::TYPE,
+                find: Find::all().order_by("created_at").descending().limit(25),
+                filters: &["category", "in_stock", "published"],
+            }],
+            views: &[],
         });
         pages::register(m);
         order_pages::register(m);

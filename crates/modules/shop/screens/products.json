@@ -11,13 +11,11 @@
         "type": "list-detail",
         "props": {
           "idPrefix": "shop-",
-          "layout": "cards"
+          "layout": "cards",
+          "count": true
         },
         "bind": {
-          "from": "daftar.browse",
-          "where": {
-            "table": "shop_shop_product"
-          }
+          "from": "shop.product_list"
         }
       }
     ]

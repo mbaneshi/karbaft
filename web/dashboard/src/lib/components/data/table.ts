@@ -19,6 +19,8 @@ export interface TableColumn {
 	mask?: Mask;
 	/** A column kind (kinds.ts): a picture, money, a referenced title, a named yes or no. */
 	show?: Show;
+	/** The only operators this column's loader takes; absent: what its kind allows. */
+	ops?: FilterOp[];
 }
 
 /** What the table asks its loader for. `after` is the previous page's `next`, untouched. */
@@ -29,12 +31,17 @@ export interface TableQuery {
 	desc?: boolean;
 	filters: Filter[];
 	columns: string[];
+	/** Ask the loader how many rows there are, if it can say. */
+	count?: boolean;
 }
 
 export interface TablePage {
 	rows: Row[];
 	/** Opaque cursor for the next page; null on the last page. */
 	next: string | null;
+	/** Only when asked: the rows that match, and all there are. */
+	count?: number;
+	total?: number;
 }
 
 export type Loader = (q: TableQuery) => Promise<TablePage>;
@@ -66,6 +73,7 @@ const NULLS: FilterOp[] = ['is_null', 'not_null'];
 
 /** The filter operators that make sense for a column. Masked columns only test for empty. */
 export function opsFor(col: TableColumn): FilterOp[] {
+	if (col.ops) return col.ops;
 	if (col.mask && col.mask !== 'visible') return NULLS;
 	if (col.show?.as === 'image') return NULLS;
 	if (col.show?.as === 'reference') return ['eq', 'ne', ...NULLS];

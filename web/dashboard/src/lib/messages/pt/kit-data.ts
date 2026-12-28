@@ -25,6 +25,8 @@ export const KIT_DATA = {
 	maskedLabel: 'Dados pessoais, ocultos',
 	hidden: 'Não apresentado',
 	all: 'Todos',
+	countOf: (shown: string, all: string, noun: string) => `${shown} de ${all} ${noun}`,
+	countOnly: (n: string, noun: string) => `${n} ${noun}`,
 	empty: 'Vazio',
 	yes: 'Sim',
 	no: 'Não',

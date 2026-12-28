@@ -25,7 +25,7 @@ pub fn routes() -> Router<AppState> {
 
 /// Unknown type, then permission, then module enablement (a caller without
 /// `<type>:read` learns nothing about whether the module is on).
-fn readable(
+pub(crate) fn readable(
     state: &AppState,
     user: &karb_core::auth::Actor,
     type_: &str,
@@ -103,7 +103,7 @@ async fn list(
 
 /// Adds `ref_titles: {id: title}` for the rows the listed items' `x-ref`
 /// fields point at (only target types the caller may read).
-async fn with_ref_titles(
+pub(crate) async fn with_ref_titles(
     state: &AppState,
     user: &karb_core::auth::Actor,
     def: &EntityDef,
