@@ -160,3 +160,9 @@ The ten pictures of the stacked form, which lists the message, are drawn again i
 ### The one full run on `f170eb7ec`
 
 `scripts/ci-test --workspace --locked --features mcp,karb-server/charges,karb-server/content,karb-server/channels`: 4,877 passed, 0 failed, 12 ignored (line A's final head had 4,871; six tests are this branch's). `cargo fmt --all --check` clean, `scripts/boundary-check` and `scripts/boundary-rises` exit 0, dashboard `pnpm test` 1,954 of 1,954, `pnpm check` 0 errors. CI's `CARGO_PROFILE_*`, Node 26.15.1, files touched before the build. Not run: clippy on this head, the other browser specs, `scripts/there-and-back`.
+
+### This machine's temporary folder (asked by 5 for CI throughput)
+
+Looked at, nothing changed. `TMPDIR` is `/tmp`, on the root disk: `/dev/vda`, ext4, 252G, 23G free. `/dev/shm` is tmpfs, 16G, nearly empty. Memory: 15Gi, 14Gi available, no swap. 4 processors; `scripts/ci-test` ran "3 at once".
+
+So the temporary folder is on disk here, but that is not what makes the tests slow: `only_read` and `forms` (43 tests, each with its own site folder) took 15.4 s and 29.8 s with `/tmp` on disk and 15.0 s and 28.5 s with `TMPDIR=/dev/shm/karb-tests`, twice each, the same within a second. I would set nothing. What differs and is not measured here: four processors and three test programs at a time.
