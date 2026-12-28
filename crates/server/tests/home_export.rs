@@ -93,8 +93,17 @@ const WITHHELD_GROUPS: &[(&str, &str)] = &[
         "brain",
         "an internal profile: tone, audience, notes on services",
     ),
+    ("brief", "when the owner gets the morning message"),
     ("control_room", "the operator's fleet settings"),
     ("notify", "the owner's alert targets"),
+    (
+        "proactive",
+        "which cards the owner is offered, and how many a day; nothing a visitor sees",
+    ),
+    (
+        "public_sample",
+        "closes forms on a sample strangers see; set per server, not part of the site",
+    ),
     (
         "task_rules",
         "which tasks the owner asks for; nothing a visitor sees",
@@ -373,6 +382,16 @@ async fn every_type_and_group_of_the_build_is_exported_or_withheld_by_name() {
                 "decide for settings group `{group}`: add it to home::SETTINGS_GROUPS or to WITHHELD_GROUPS (never both)"
             );
         }
+    }
+    // Groups the server registers itself belong to no module.
+    for group in state.registry.schemas()["groups"].as_array().unwrap() {
+        let group = group["group"].as_str().unwrap();
+        let exported = SETTINGS_GROUPS.contains(&group);
+        let withheld = WITHHELD_GROUPS.iter().any(|(g, _)| *g == group);
+        assert!(
+            exported != withheld,
+            "decide for settings group `{group}`: add it to home::SETTINGS_GROUPS or to WITHHELD_GROUPS (never both)"
+        );
     }
 }
 

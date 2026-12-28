@@ -343,6 +343,27 @@ pub fn by_name(name: &str) -> Option<Pack> {
     Some(serde_json::from_str(&text).expect("built-in pack parses"))
 }
 
+/// The system actor of an export's apply (see [`crate::home_apply`]): it may
+/// write what an export carries and nothing else.
+pub(crate) fn system_ctx(state: &AppState) -> Ctx {
+    let mut actor = Actor::system();
+    actor.perms = ["settings:write", "modules:write", "translation:write"]
+        .map(String::from)
+        .to_vec();
+    actor.perms.extend(
+        crate::home::RECORD_TYPES
+            .iter()
+            .map(|t| format!("{t}:write")),
+    );
+    Ctx {
+        lang: None,
+        actor,
+        clock: state.clock.clone(),
+        ids: state.ids.clone(),
+        cause: None,
+    }
+}
+
 /// The system actor with a one-off grant of exactly what seeding needs.
 fn seeder(state: &AppState, pack: &Pack) -> Ctx {
     let mut actor = Actor::system();
@@ -367,7 +388,7 @@ fn seeder(state: &AppState, pack: &Pack) -> Ctx {
     }
 }
 
-async fn slug_exists(state: &AppState, table: &str, slug: &str) -> anyhow::Result<bool> {
+pub(crate) async fn slug_exists(state: &AppState, table: &str, slug: &str) -> anyhow::Result<bool> {
     // `table` is one of two literals below, never input.
     let sql = format!("SELECT COUNT(*) FROM {table} WHERE json_extract(data, '$.slug') = ?");
     let n: i64 = sqlx::query_scalar(sqlx::AssertSqlSafe(sql))
@@ -377,7 +398,7 @@ async fn slug_exists(state: &AppState, table: &str, slug: &str) -> anyhow::Resul
     Ok(n > 0)
 }
 
-async fn run(
+pub(crate) async fn run(
     state: &AppState,
     ctx: &Ctx,
     name: &str,
@@ -435,7 +456,7 @@ fn will_enable(state: &AppState, pack: &Pack, fresh: bool, module: &str) -> bool
 /// A site no pack and no person has given a theme yet: the first apply.
 /// The theme is the mark because every pack carries one and it is saved
 /// once (see the top of this file); it is read before this apply saves it.
-async fn is_fresh(state: &AppState) -> anyhow::Result<bool> {
+pub(crate) async fn is_fresh(state: &AppState) -> anyhow::Result<bool> {
     let (_, version) = state
         .settings
         .get(ThemeSettings::GROUP)
@@ -473,15 +494,15 @@ fn check_modules(state: &AppState, pack: &Pack) -> anyhow::Result<()> {
 /// not listed is kept, reported as `<id> on (not in the pack's list)`. On
 /// either, a module the site has not unlocked stays off, and the change
 /// says so.
-async fn apply_modules(
+pub(crate) async fn switch_modules(
     state: &AppState,
     ctx: &Ctx,
-    pack: &Pack,
+    list: Option<&[String]>,
     fresh: bool,
     dry_run: bool,
     out: &mut Vec<PackChange>,
 ) -> anyhow::Result<()> {
-    let Some(list) = &pack.modules else {
+    let Some(list) = list else {
         return Ok(());
     };
     let control_room = state.config.control_room.is_some();
@@ -730,8 +751,74 @@ fn file_ids(value: &mut Value, root: &Value, schema: &Value) {
     }
 }
 
+/// Every stored file `value` names: by address (`/media/<id>`, on its own or
+/// inside markdown or HTML) or, beside `schema`, as the bare id in a field
+/// that holds one.
+pub(crate) fn named_files(value: &Value, schema: Option<&Value>, out: &mut BTreeSet<String>) {
+    match value {
+        Value::String(s) => {
+            for (at, _) in s.match_indices(MEDIA_URL) {
+                // Not a path inside another site's address.
+                let before = s[..at].chars().next_back();
+                if before.is_some_and(|c| c.is_alphanumeric() || ".-_/:".contains(c)) {
+                    continue;
+                }
+                let tail = &s[at + MEDIA_URL.len()..];
+                let end = tail
+                    .find(|c: char| !(c.is_ascii_alphanumeric() || c == '-' || c == '_'))
+                    .unwrap_or(tail.len());
+                if end > 0 {
+                    out.insert(tail[..end].to_owned());
+                }
+            }
+        }
+        Value::Array(a) => a.iter().for_each(|x| named_files(x, None, out)),
+        Value::Object(o) => o.values().for_each(|x| named_files(x, None, out)),
+        _ => {}
+    }
+    if let Some(schema) = schema {
+        bare_ids(value, schema, schema, out);
+    }
+}
+
+fn bare_ids(value: &Value, root: &Value, schema: &Value, out: &mut BTreeSet<String>) {
+    let schema = deref(root, schema);
+    for key in ["anyOf", "oneOf", "allOf"] {
+        for alt in schema
+            .get(key)
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+        {
+            bare_ids(value, root, alt, out);
+        }
+    }
+    match value {
+        Value::String(s) => {
+            if holds_file_id(schema) && !s.is_empty() && !s.starts_with('/') {
+                out.insert(s.clone());
+            }
+        }
+        Value::Array(items) => {
+            if let Some(item) = schema.get("items") {
+                items.iter().for_each(|x| bare_ids(x, root, item, out));
+            }
+        }
+        Value::Object(fields) => {
+            if let Some(props) = schema.get("properties").and_then(Value::as_object) {
+                for (name, x) in fields {
+                    if let Some(prop) = props.get(name) {
+                        bare_ids(x, root, prop, out);
+                    }
+                }
+            }
+        }
+        _ => {}
+    }
+}
+
 /// The schema of one settings group, as the dashboard's form reads it.
-fn settings_schema(state: &AppState, group: &str) -> Option<Value> {
+pub(crate) fn settings_schema(state: &AppState, group: &str) -> Option<Value> {
     let all = state.registry.schemas();
     all["groups"]
         .as_array()?
@@ -1502,7 +1589,15 @@ pub async fn apply(
     };
 
     // First: the checks above and the seed below assume the pack's modules.
-    apply_modules(state, &ctx, pack, fresh, dry_run, &mut out).await?;
+    switch_modules(
+        state,
+        &ctx,
+        pack.modules.as_deref(),
+        fresh,
+        dry_run,
+        &mut out,
+    )
+    .await?;
 
     if let Some(languages) = &pack.languages {
         let group = Languages::GROUP;

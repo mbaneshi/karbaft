@@ -293,3 +293,42 @@ A pack's pictures are placeholders the owner replaces: a plain gradient with a s
 tar -xzf karb-showcases-<tag>.tar.gz
 karb pack apply --config site.toml --pack showcases/showcase-dental
 ```
+
+## A site's export is also a pack
+
+`karb pack apply --pack <dir>` also takes a directory that `karb home export`
+wrote (it has `HEAD.json` and `modules.json`, and no `pack.json`):
+
+```bash
+karb home export --config site.toml --dir ./site
+```
+
+```bash
+karb pack apply --config other.toml --pack ./site --dry-run
+```
+
+The rule is the same: it adds what is missing and never overwrites, and what
+the owner deleted after an apply is not brought back. Rows keep their ids, so
+an export of an empty site after the apply writes the same files (`HEAD.json`
+aside).
+
+- **All or nothing.** The apply is first rehearsed on a temporary copy of the
+  database in the site's data folder. If anything is refused there, nothing is
+  written. A dry run prints what the rehearsal did. A run that was killed
+  can leave that copy behind, a `rehearsal-*` folder with the whole database:
+  the next apply removes it, and you may delete it yourself. Run one apply at
+  a time.
+- **A whole export only.** `MANIFEST.json` must agree with the files: a
+  missing, changed or unlisted file, an unfinished export or an unknown list
+  format is refused. After a change by hand or in git, pass `--edited`: it
+  lists the files that differ and still refuses a missing one.
+- **Nothing is dropped in silence.** A module or a field this version does not
+  know is refused. A row or a translation the site has no place for is printed
+  with the reason.
+- **Pictures are not carried.** An export holds no media files. Each picture
+  it names that the site does not have is printed as `missing picture:`, in
+  both modes.
+- Only the record types and settings groups an export may write are read.
+  `definitions/` is not applied. `--vars`, `--direction`, `--demo`,
+  `--primary`, `--accent` and `--public-sample` do not apply. A translation
+  that was out of date when exported arrives marked up to date.
