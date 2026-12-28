@@ -38,9 +38,9 @@ The numbers below are the starting numbers, counted on `dev` `67052936f`: the fi
 | Search engines | the `seo` module | 396 | 0 | 10 |
 | Control room | the `fleet` module | 2,616 | 23 | 8 |
 | Agent and brief | a consumer of the kernel: the agent loop | 7,321 | 110 | 32 |
-| Page builder and look | a shared program | 18,840 | 87 | 244 |
+| Page builder and look | a shared program | 18,832 | 85 | 244 |
 | Visitor numbers | a shared program | 2,767 | 1 | 8 |
-| Members and plans | a shared program | 3,315 | 54 | 18 |
+| Members and plans | a shared program | 3,315 | 54 | 16 |
 | Sign-in and staff | a shared program | 2,210 | 42 | 48 |
 | Files | a shared program | 4,233 | 32 | 26 |
 | Languages | a shared program | 2,614 | 38 | 69 |
