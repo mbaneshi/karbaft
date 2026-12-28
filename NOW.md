@@ -1,6 +1,6 @@
 # Now
 
-**Updated: 2026-12-28 11:34 Tehran** by session 5, the supervisor. State of the hour: `.claude/skills/takeover/supervisor brief`.
+**Updated: 2026-12-28 11:37 Tehran** by session 5, the supervisor. State of the hour: `.claude/skills/takeover/supervisor brief`.
 The role and its limits: `docs/operations/SUPERVISOR_MANDATE.md`. The script and the mandate are in `dev` since #1390;
 FD-64 to FD-69 are in `dev` since carrier 1 (#1391).
 
@@ -38,7 +38,7 @@ How session 5 reads it, so that nobody has to guess: a counter may not stand hig
 | `15`, `13` | second runs, never of their own pieces | |
 | `Karbaft platform audit` | two faults in shared parts; screens from data; what changes the look is prepared only | |
 | `2` | verdicts done (`local/motion-as-data` 274f2a447, `docs/operations/2026-12-28-picture-verdicts.md`) | the eye for every new picture |
-| `steward worker 3` | **THE REVIEWER. Builds nothing.** Runs everything on `dev`, all 22 parts, not only what changed: now on 67052936f, then after every two or three merges | a red holds the queue: `1` looks at its last result before each merge |
+| `steward worker 3` | **THE REVIEWER. Builds nothing.** Runs everything on `dev`, all 22 parts, not only what changed: **67052936f (v0.18.41) is GREEN, 22 of 22, 11:36: the queue is free on this side.** Until something is merged: the whole run on v0.18.43 (a57308b07); after every two or three merges `dev` goes first | a red holds the queue: `1` looks at its last result before each merge |
 | `7` | watches the rule above: did anything since 2d894e94a loosen, remove or redefine a test, counter, measure or picture? In `dev` and in every branch of the queue | review of `scripts/move-only` |
 | `steward worker 1` | no code: door by door for the rows "Members and plans", "Sign-in and staff", "Notices and inbox", "Packs and samples": the name, the file, what in `core::sdk` does the same today, or "needs `F`" | |
 | `Karbaft architecture review` | done: 34 dashboard faults and the doors of "Files" and "Languages", in its own window; nothing pushed | |
