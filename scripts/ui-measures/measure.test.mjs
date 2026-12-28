@@ -86,11 +86,15 @@ const face = (family, file, extra = '') => `@font-face{font-family:"${family}";s
 const TEXT = 'دندان‌پزشکی نمونه: شنبه تا چهارشنبه، نه تا هفده. ';
 const inFonts = (...faces) => measured(faces.map(([f]) => `<p style="font-family:'${f}'">${TEXT}</p>`).join(''), faces.map((f) => face(...f)).join(''));
 const names = (refusals) => [...new Set(refusals.map((r) => r.measure))].sort();
-const refused = (refusals, measure, found) => {
-	const hit = refusals.find((r) => r.measure === measure && found.test(r.found));
-	assert.ok(hit, `${measure} ${found} in ${JSON.stringify(refusals)}`);
-	assert.ok(hit.limit && hit.change);
+const hitAt = (level) => (all, measure, found) => {
+	const hit = all.find((r) => r.measure === measure && found.test(r.found));
+	assert.ok(hit, `${measure} ${found} in ${JSON.stringify(all)}`);
+	assert.equal(hit.level, level, measure);
+	assert.ok(hit.limit && hit.change && hit.passes);
 };
+const refused = hitAt('refuse');
+const warned = hitAt('warn');
+const stopping = (all) => all.filter((r) => r.level === 'refuse');
 
 const VAZIR = ['Vazirmatn', '/vazirmatn.woff2'];
 const video = (attributes, src = '/good.mp4') => `<video ${attributes} src="${src}"></video>`;
@@ -106,27 +110,31 @@ test('source: a font or video from another host is refused', async () => {
 	refused(await measured(video(QUIET, `${foreign}/good.mp4`)), 'video source', /localhost/);
 });
 
-test('font weight: a page, a file and the number of faces', async () => {
+test('font weight warns: a page, a file and the number of faces', async () => {
 	const r = await inFonts(VAZIR, ['E', '/estedad.woff2'], ['L', '/lalezar.woff2'], ['M', '/markazi-text.woff2', 'size-adjust:125%']);
-	refused(r, 'font weight', /on a first view/);
-	refused(r, 'font weight', /3 faces/);
-	refused(await inFonts(['Big', '/large.woff2']), 'font weight', /a file|KiB/);
+	warned(r, 'font weight', /on a first view/);
+	warned(r, 'font weight', /3 faces/);
+	assert.deepEqual(stopping(r), []);
+	warned(await inFonts(['Big', '/large.woff2']), 'font weight', /KiB/);
 });
 
-test('font letters: a face without Persian is refused, the site faces are not', async () => {
-	refused(await inFonts(['A', '/latin.ttf']), 'font letters', /lacks/);
+test('font letters warns for a face without Persian, not for the site faces', async () => {
+	warned(await inFonts(['A', '/latin.ttf']), 'font letters', /lacks/);
 	assert.ok(!names(await inFonts(['E', '/estedad.woff2'])).includes('font letters'));
 });
 
-test('font fit: the naskh face passes only with its size-adjust', async () => {
+test('font fit warns; the size-adjust it names passes', async () => {
 	assert.deepEqual(await inFonts(VAZIR, ['M', '/markazi-text.woff2', 'size-adjust:125%']), []);
-	refused(await inFonts(VAZIR, ['M', '/markazi-text.woff2']), 'font fit', /against Vazirmatn/);
+	const r = await inFonts(VAZIR, ['M', '/markazi-text.woff2']);
+	warned(r, 'font fit', /against Vazirmatn/);
+	const nearest = r.find((f) => f.measure === 'font fit').passes.replace(' ', ':');
+	assert.ok(!names(await inFonts(VAZIR, ['M', '/markazi-text.woff2', nearest])).includes('font fit'), nearest);
 });
 
-test('font jump on swap: a late face that moves the page is refused', async () => {
+test('font jump on swap warns for a late face that moves the page', async () => {
 	const body = `<h1 style="font-family:M,sans-serif">${TEXT.repeat(8)}</h1><p>${TEXT.repeat(10)}</p>`;
 	const css = (display) => `@font-face{font-family:M;src:url(/markazi-text.woff2);font-display:${display};size-adjust:125%;line-gap-override:150%}`;
-	refused(await measured(body, css('swap')), 'font jump on swap', /0\./);
+	warned(await measured(body, css('swap')), 'font jump on swap', /0\./);
 	assert.ok(!names(await measured(body, css('optional'))).includes('font jump on swap'));
 });
 
@@ -134,36 +142,78 @@ test('narrow screen: wider than 360 px is refused', async () => {
 	refused(await measured(video(QUIET) + '<div style="width:500px">x</div>'), 'narrow screen', /px wide/);
 });
 
-test('video weight before play: fetched bytes and a heavy poster are refused', async () => {
-	refused(await measured(video('controls preload="auto"')), 'video weight before play', /fetched/);
-	refused(await measured(video('controls preload="none" poster="/big-poster.png"')), 'video weight before play', /poster/);
+test('video weight before play and a heavy poster warn', async () => {
+	const early = await measured(video('controls preload="auto"'));
+	warned(early, 'video weight before play', /fetched/);
+	assert.deepEqual(stopping(early), []);
+	warned(await measured(video('controls preload="none" poster="/big-poster.png"')), 'video weight before play', /poster/);
 });
 
-test('the video file: bit rate, size of a silent loop, codec', async () => {
-	refused(await measured(video(QUIET, '/fast.mp4')), 'video file', /Mbit/);
-	refused(await measured(video(`${QUIET} muted loop`, '/big-loop.mp4')), 'video file', /KiB/);
-	refused(await measured(video(QUIET, '/hevc.mp4')), 'video file', /hvc1/);
+test('bit rate and size warn; a codec that cannot be counted on is refused', async () => {
+	warned(await measured(video(QUIET, '/fast.mp4')), 'video bit rate', /Mbit/);
+	warned(await measured(video(`${QUIET} muted loop`, '/big-loop.mp4')), 'video size', /KiB/);
+	refused(await measured(video(QUIET, '/hevc.mp4')), 'video format', /hvc1/);
 });
 
-test('motion and sound: self-start, no stop control, sound without a press', async () => {
-	const auto = await measured(video('controls autoplay'));
-	refused(auto, 'video motion', /autoplay/);
-	refused(auto, 'video sound', /by itself/);
-	refused(await measured(video('preload="none"', '/long.mp4')), 'video motion', /no way to stop/);
-	const scripted = await measured(video(QUIET) + '<script>document.querySelector("video").play().catch(()=>{})</script>');
-	refused(scripted, 'video motion', /script started/);
-	refused(scripted, 'video sound', /without a press/);
+// A silent loop that starts only where motion is not reduced, by attribute.
+const loop = (extra = '') =>
+	`<video id="v" autoplay muted loop playsinline ${extra}><source src="/good.mp4" media="(prefers-reduced-motion: no-preference)"></video>`;
+const button = (attributes, label = 'توقف') =>
+	`<button ${attributes} onclick="const v=document.getElementById('v');v.paused?v.play():v.pause()">${label}</button>`;
+
+test('a silent self-starting loop with a stop passes, with a warning for its bytes', async () => {
+	for (const body of [loop('controls'), loop() + button('')]) {
+		const r = await measured(body);
+		assert.deepEqual(stopping(r), [], JSON.stringify(r));
+		warned(r, 'video weight before play', /fetched/);
+	}
 });
 
-test('text over video needs an opaque layer with enough contrast', async () => {
-	const over = (style) => measured(`<div style="position:relative">${video(QUIET)}<span style="position:absolute;top:20px;right:20px;${style}">نوبت آنلاین</span></div>`);
+test('a loop that starts from a script stands still under reduced motion, or is refused', async () => {
+	const still = '<video id="v" muted loop preload="none" src="/good.mp4"></video>' + button('');
+	const start = (when) => `<script>if(${when})document.getElementById('v').play()</script>`;
+	assert.deepEqual(stopping(await measured(still + start("!matchMedia('(prefers-reduced-motion: reduce)').matches"))), []);
+	refused(await measured(still + start('true')), 'video reduced motion', /moves by itself/);
+	refused(await measured(video('controls autoplay muted loop')), 'video reduced motion', /moves by itself/);
+});
+
+test('endless motion without a stop, and a button a keyboard or a name cannot prove', async () => {
+	refused(await measured(loop()), 'video endless motion', /no stop/);
+	refused(await measured(loop() + button('tabindex="-1"')), 'video endless motion', /no stop/);
+	refused(await measured(loop() + '<div onclick="document.getElementById(\'v\').pause()">توقف</div>'), 'video endless motion', /no stop/);
+	refused(await measured(loop() + button('', '')), 'video keyboard', /no accessible name/);
+});
+
+test('a video a keyboard cannot start is refused; a named button that starts it passes', async () => {
+	refused(await measured('<video id="v" preload="none" src="/good.mp4"></video>'), 'video keyboard', /cannot be started/);
+	refused(await measured(video('controls preload="none" tabindex="-1"')), 'video keyboard', /cannot be started/);
+	assert.deepEqual(await measured('<video id="v" preload="none" src="/good.mp4"></video>' + button('', 'پخش')), []);
+});
+
+test('sound that starts by itself, and long motion that ends, stay refused as open questions', async () => {
+	refused(await measured(video('controls autoplay')), 'video sound', /without a press/);
+	refused(await measured('<video muted autoplay><source src="/long.mp4" media="(prefers-reduced-motion: no-preference)"></video>'), 'video long motion', /30 s/);
+});
+
+test('text over video: contrast and covered are refused, so is unknown readability', async () => {
+	const over = (style, outer = '') => measured(`<div style="position:relative">${video(QUIET)}<span style="position:absolute;top:20px;right:20px;${style}">نوبت آنلاین</span></div>${outer}`);
 	assert.deepEqual(await over('color:#fff;background:#000'), []);
-	refused(await over('color:#fff'), 'video text', /no opaque layer/);
-	refused(await over('color:#777;background:#666'), 'video text', /:1/);
+	refused(await over('color:#fff'), 'video text over frames', /no opaque layer/);
+	refused(await over('color:#777;background:#666'), 'video text contrast', /:1/);
+	refused(await over('color:#fff;background:#000;z-index:-1'), 'video covers', /behind the video/);
 });
 
-test('script: more than 2 KiB of it beside a video is refused', async () => {
+test('more than 2 KiB of script beside a video warns', async () => {
 	const noise = Array.from({ length: 900 }, (_, i) => (i * 2654435761).toString(36)).join(';');
-	refused(await measured(video(QUIET) + `<script>/*${noise}*/</script>`), 'video script', /gzipped/);
+	warned(await measured(video(QUIET) + `<script>/*${noise}*/</script>`), 'video script', /gzipped/);
 	assert.deepEqual(await measured(video(QUIET) + '<script>window.ready=1</script>'), []);
+});
+
+test('with the page as it was, only what was added or changed is reported', async () => {
+	const wide = '<div style="width:500px">x</div>';
+	files.set('/was', Buffer.from(`<!doctype html><meta charset="utf-8"><body style="margin:0">${wide}`));
+	files.set('/now', Buffer.from(`<!doctype html><meta charset="utf-8"><body style="margin:0">${wide}${loop()}`));
+	const r = await measurePage(browser, `${base}/now`, { before: `${base}/was` });
+	assert.ok(!names(r).includes('narrow screen'), JSON.stringify(r));
+	refused(r, 'video endless motion', /no stop/);
 });
