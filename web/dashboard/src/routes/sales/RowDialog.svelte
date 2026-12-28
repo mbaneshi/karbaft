@@ -4,7 +4,7 @@
 	import { NETWORK_ERROR, Problem } from '$lib/api';
 	import { updateEntity } from '$lib/api/entities';
 	import { recordPayment, setNextStep, voidPayment } from '$lib/api/crm';
-	import { Button, DatePicker, Dialog, NumberField, Select, TextField } from '$lib/components';
+	import { Button, DatePicker, Dialog, ErrorLine, NumberField, Select, TextField } from '$lib/components';
 	import type { Option } from '$lib/components';
 	import { problemMessage } from '$lib/messages';
 	import { may, session } from '$lib/session.svelte';
@@ -244,7 +244,7 @@
 				{/if}
 			</fieldset>
 		{/if}
-		{#if failure}<p class="error" role="alert">{failure}</p>{/if}
+		<ErrorLine message={failure} />
 	</form>
 	{#snippet actions()}
 		<Button onclick={() => (open = false)}>{SALES.cancel}</Button>
@@ -290,9 +290,5 @@
 	.note {
 		margin: 0;
 		color: var(--color-text-muted);
-	}
-	.error {
-		margin: 0;
-		color: var(--color-state-danger);
 	}
 </style>

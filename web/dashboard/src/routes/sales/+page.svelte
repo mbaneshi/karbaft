@@ -4,7 +4,7 @@
 	import { base } from '$app/paths';
 	import { may } from '$lib/session.svelte';
 	import { NETWORK_ERROR, Problem } from '$lib/api';
-	import { Badge, Button, EmptyState, ErrorPanel, Ltr, PageHeader, Select, Skeleton, TextField, Toggle, ToggleGroup, toasts } from '$lib/components';
+	import { Badge, Button, LoadState, Ltr, PageHeader, Select, TextField, Toggle, ToggleGroup, toasts } from '$lib/components';
 	import { faDigits } from '$lib/components/digits';
 	import { jalali, jalaliDay } from '$lib/jalali';
 	import { problemMessage } from '$lib/messages';
@@ -175,15 +175,10 @@
 
 {#if off}
 	<p class="note">{SALES.off}</p>
-{:else if failure}
-	<ErrorPanel message={failure} onretry={() => void attempt++} />
-{:else if !all}
-	<Skeleton lines={8} />
-{:else if all.length === 0}
-	<EmptyState title={SALES.empty} text={SALES.emptyText} icon="phone">
-		{#snippet action()}{#if may('crm:manage')}<Button variant="primary" onclick={() => goto(`${base}/crm/import`)}>{SALES.importAction}</Button>{/if}{/snippet}
-	</EmptyState>
 {:else}
+	<LoadState value={all} error={failure} onretry={() => void attempt++} emptyTitle={SALES.empty} emptyText={SALES.emptyText} emptyIcon="phone" lines={8}>
+		{#snippet emptyAction()}{#if may('crm:manage')}<Button variant="primary" onclick={() => goto(`${base}/crm/import`)}>{SALES.importAction}</Button>{/if}{/snippet}
+		{#snippet children(all)}
 	{#each notes as note (note)}
 		<p class="note" role="status">{note}</p>
 	{/each}
@@ -268,6 +263,8 @@
 			</table>
 		</div>
 	{/if}
+		{/snippet}
+	</LoadState>
 {/if}
 
 {#snippet moreFilters()}

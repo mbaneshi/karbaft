@@ -2,7 +2,7 @@
 	import { may } from '$lib/session.svelte';
 	import { NETWORK_ERROR, Problem } from '$lib/api';
 	import { addStarterTexts, markContacted, prepareFirstContact, type ContactWay } from '$lib/api/crm';
-	import { Button, DatePicker, Select } from '$lib/components';
+	import { Button, DatePicker, ErrorLine, Select } from '$lib/components';
 	import Field from '$lib/components/Field.svelte';
 	import { problemMessage } from '$lib/messages';
 	import { SALES } from './messages';
@@ -112,7 +112,7 @@
 		</div>
 	</section>
 {/if}
-{#if failure}<p class="error" role="alert">{failure}</p>{/if}
+<ErrorLine message={failure} />
 
 <style>
 	.first {
@@ -137,8 +137,5 @@
 	}
 	.note {
 		color: var(--color-text-muted);
-	}
-	.error {
-		color: var(--color-state-danger);
 	}
 </style>

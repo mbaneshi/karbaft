@@ -2,7 +2,7 @@
 	import { onMount } from 'svelte';
 	import { NETWORK_ERROR, Problem } from '$lib/api';
 	import { listOffers, offerPreview, offerSent, readyOffer, saveOffer, withdrawOffer, type ContactWay, type Offer } from '$lib/api/crm';
-	import { Button, DatePicker, ErrorPanel, NumberField, Select, TextField } from '$lib/components';
+	import { Button, DatePicker, ErrorLine, LoadState, NumberField, Select, TextField } from '$lib/components';
 	import Field from '$lib/components/Field.svelte';
 	import Image from '$lib/widgets/Image.svelte';
 	import { faDigits } from '$lib/components/digits';
@@ -158,11 +158,7 @@
 	<!-- svelte-ignore a11y_no_static_element_interactions -->
 	<div class="body" onkeydown={stay}>
 		{#if !loaded}
-			{#if failure}
-				<ErrorPanel message={failure} onretry={() => run(load)} />
-			{:else}
-				<p class="note">{SALES.offer.loading}</p>
-			{/if}
+			<LoadState value={null} error={failure} onretry={() => run(load)} small />
 		{:else if ready}
 			<p>{SALES.offer.open(jalaliDay(ready.valid_until ?? ''))}</p>
 			{#if ready.interested_at}<p role="status"><strong>{SALES.offer.interested}</strong></p>{/if}
@@ -211,7 +207,7 @@
 				<span class="note">{SALES.offer.readyHint}</span>
 			</div>
 		{/if}
-		{#if loaded && failure}<p class="error" role="alert">{failure}</p>{/if}
+		{#if loaded}<ErrorLine message={failure} />{/if}
 	</div>
 </details>
 
@@ -252,8 +248,5 @@
 	}
 	.note {
 		color: var(--color-text-muted);
-	}
-	.error {
-		color: var(--color-state-danger);
 	}
 </style>
