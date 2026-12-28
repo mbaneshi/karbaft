@@ -75,3 +75,11 @@ F wants the same door to cover it. Proposed fourth case: `File { path, content_t
 
 `addresses.rs` needs a place in `LEAVES.md` ("Stays: server"). The three red guards are **left red** on the branch: no number was raised
 and no claim written. A way to keep the circle from rising was not looked for.
+
+## A second case: Studio (`studio-with-a-module-address.md`, `d3fd67cb0`)
+
+This form does **not** carry it, and I did not stretch it. Studio's starter needs an answer in JSON; its preview answers bytes with
+their own headers; its export writes files, outlives the caller and holds no write lock. So one choice is open before the form is
+fixed, and it is F's: does an address only run a command (this page: the module gets no request and can send no odd header), or may it
+also hand a request to the module's own code, as a page hands its GET to `load`? A JSON answer for `Person` fits the first shape; the
+other two need the second. Offers and `/d/{tag}` need only the first.
