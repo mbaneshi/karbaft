@@ -1,14 +1,14 @@
 # Now
 
-**Updated: 2026-12-28 18:22 Tehran** by session 5, the supervisor. State of the hour: `.claude/skills/takeover/supervisor brief`.
+**Updated: 2026-12-28 18:25 Tehran** by session 5, the supervisor. State of the hour: `.claude/skills/takeover/supervisor brief`.
 
-**17:41: the repository is PUBLIC for a while, the founder's decision, so that GitHub's jobs run; they do. Everything on every branch can be read by anybody: no customer, no server detail, no weakness in a page, commit or request. The queue goes on in order, v0.18.42 to v0.18.47, one at a time (session 1).**
+**17:41: the repository is PUBLIC for a while, the founder's decision, so that GitHub's jobs run; they do. Everything on every branch can be read by anybody: no customer, no server detail, no weakness in a page, commit or request. The rest of the queue goes in as one merge, v0.18.47 (session 1).**
 The role and its limits: `docs/operations/SUPERVISOR_MANDATE.md`. The script and the mandate are in `dev` since #1390;
 FD-64 to FD-69 are in `dev` since carrier 1 (#1391).
 
 ## The founder's eight decisions (28 December, 18:03; go before everything below)
 
-**Right now only the queue counts.** **v0.18.42 is merged (18:04, `dev` 685ae345c) and live (18:09); v0.18.43 goes next.** Five wait (v0.18.43 to v0.18.47), v0.18.48 is in its run. **While more than two versions are unmerged, nobody starts new work** (7). The week's quota stands at 86 %: experiments and new design pages only when they open a merge. Finish what runs, push it, one line in the Handover, then stop.
+**Right now only the queue counts.** **v0.18.42 is merged (18:04, `dev` 685ae345c) and live (18:09); the founder said yes at about 18:26: v0.18.43 to v0.18.47 go in together as #1479 (v0.18.47, 6d0fa1f48, the tested tree), one merge and one install.** It waits for GitHub's `deploy` on exactly that commit. v0.18.48 is in its run. **While more than two versions are unmerged, nobody starts new work** (7). The week's quota stands at 86 %: experiments and new design pages only when they open a merge. Finish what runs, push it, one line in the Handover, then stop.
 
 **Go on, because each opens a merge:** `1` the queue · `steward worker 3` the checks (`dev` first after every two or three merges) · `contract-file` the jump v0.18.42 to v0.18.47 · `13` v0.18.48 · `15` the named read · `steward worker 1` Languages · `mcp` the four small names, then who may call (P1) · `engine-spec` its running full run · `cell-design` its running full run (drift) · `provision-fixes` the tests of a module's own address · `3` writes these decisions and the new definition. **Everybody else: push, then stop, until `5` says the queue is at two.**
 
