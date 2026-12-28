@@ -679,13 +679,17 @@ fn items_in_path(wanted: &[(String, u32)]) -> String {
     }
 }
 
+/// A new order form's secret key: `TOKEN_BYTES` random bytes in lowercase hex.
+fn form_key() -> String {
+    rand::random::<[u8; TOKEN_BYTES]>()
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect()
+}
+
 fn checkout_page(read: &mut Read, input: PageInput) -> PageFuture<'_> {
     Box::pin(async move {
-        let key: String = sqlx::query_scalar("SELECT lower(hex(randomblob(?)))")
-            .bind(TOKEN_BYTES as i64)
-            .fetch_one(read.conn())
-            .await
-            .map_err(|e| failed(e.into()))?;
+        let key = form_key();
         let items = input.query.get("items").map_or("", String::as_str);
         let delivery = input.query.get("delivery").map(String::as_str);
         let wanted = cart::read_items(items);
@@ -808,4 +812,16 @@ fn order_page(read: &mut Read, input: PageInput) -> PageFuture<'_> {
             "note": settings.after_note,
         }))
     })
+}
+
+#[cfg(test)]
+mod form_key_tests {
+    use super::{form_key, is_token};
+
+    #[test]
+    fn a_form_key_is_a_token_and_no_two_are_alike() {
+        let keys: std::collections::HashSet<String> = (0..64).map(|_| form_key()).collect();
+        assert_eq!(keys.len(), 64);
+        assert!(keys.iter().all(|k| is_token(k)), "{keys:?}");
+    }
 }
