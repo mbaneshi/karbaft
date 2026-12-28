@@ -1,6 +1,6 @@
 # Now
 
-**Updated: 2026-12-28 11:19 Tehran** by session 5, the supervisor. State of the hour: `.claude/skills/takeover/supervisor brief`.
+**Updated: 2026-12-28 11:21 Tehran** by session 5, the supervisor. State of the hour: `.claude/skills/takeover/supervisor brief`.
 The role and its limits: `docs/operations/SUPERVISOR_MANDATE.md`. The script and the mandate are in `dev` since #1390;
 FD-64 to FD-69 are in `dev` since carrier 1 (#1391).
 
@@ -43,7 +43,7 @@ How session 5 reads it, so that nobody has to guess: a counter may not stand hig
 | `steward worker 1` | no code: door by door for the rows "Members and plans", "Sign-in and staff", "Notices and inbox", "Packs and samples": the name, the file, what in `core::sdk` does the same today, or "needs `F`" | |
 | `Karbaft architecture review` | done: 34 dashboard faults and the doors of "Files" and "Languages", in its own window; nothing pushed | |
 | `steward` | proof, request by request, for the nine old pull requests that look finished; closes nothing | |
-| `accounts` | #1453 (the program doesn't depend on file times) for a second run | a pack with a second language in there-and-back: adds a check, takes none away |
+| `accounts` | set-aside files of the way back keep names that belong together (`claude/set-aside-pair`), before everything else; second runs by `13` and `15` | the list of test programs that run 0 tests |
 
 **The watch.** Session 5 looks every hour at every session, the queue and `dev`, wakes who is silent or gives the piece to somebody else. If the time at the top of this page is older than 90 minutes, `13` does the round and `1` merges nothing new until 5 answers. `F` measures `dev` every hour on its own and reports only to the founder. `cell-design`'s table in its own file is on `claude/style-labels-own-file` (9d430e00), for line A. Open for `F`: whether "turning" is only an element in place or also a moving ground, and whether "floating" includes a breathing glow (`2`).
 
@@ -322,6 +322,7 @@ One line each, for their return at about 18:30. Add yours by a `Handover` line f
 18. Existing tests that expect something else afterwards (found by `7`; nothing hidden in them): a) the header in a pack: the plan names the header where it said "kept"; b) focus stays on a waiting button, #1429: the button is announced as unavailable, no longer switched off, and one shows a spinner; c) line A: a single element may have a surface of its own, so the test that refused it goes; d) P1, made ready by `mcp` without the filter: five money jobs can no longer be started by a person, and a visitor may run only commands that say so; two existing tests change with it (`7`, 11:07: stricter, nothing hidden, but a changed check, so it waits)
 19. One guard's list follows a moved file (`charges.ts`): the list was left as it is; to be decided whether a gone file's name may leave it.
 21. A new box with a picture starts with the strong veil instead of the soft one, so that its text can be read (part of FD-84, `claude/see-through-measure`): changes one existing test and what a person sees at first.
+22. Installing the new `karb-ctl` on the server, when the repair of the way back is tested: session 5 explains it in one paragraph.
 
 Later, one at a time, each when it is tested: the setup link · the dashboard loading one language · the kernel without the page builder · a new module starts off · one engine that builds a site · the switch `CI_MAC_GATE`.
 Held by session 5: #1297, #1307, #1353 · #851 · #1003 and everything on it · the kernel as nine parts, on paper only · versions for module tables (#605) · shops in euro.
