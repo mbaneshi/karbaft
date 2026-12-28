@@ -31,12 +31,28 @@ const sections = [
 	{ blocks: [half('g-stack', form('stack-half', STACK))] }
 ];
 
+// A form with a list in what gives a child its content's width: a row, and a
+// centred box. A form that measured itself as a size container had no width
+// there (42 px); `plain` is a form without a list, for comparison.
+const row = (id: string, child: unknown) => ({ id, type: 'stack', props: {}, style: { direction: 'row', gap: 'm' }, children: [child, { id: `${id}-t`, type: 'paragraph', props: { text: 'یک متن کوتاه کنار فرم' } }] });
+const centred = (id: string, child: unknown) => ({ id, type: 'box', props: {}, style: { align: 'center', pad: 'l' }, children: [child] });
+const plain = (id: string) => ({ id, type: 'form', variant: 'compact', props: { target: 'lead' } });
+const held = [
+	{ blocks: [{ id: 'held-title', type: 'heading', props: { text: 'فرم در چیدمان', level: 1 } }] },
+	...[row, centred].flatMap((hold, n) => [
+		{ blocks: [hold(`h${n}-bar`, form(`held${n}-bar`, BAR))] },
+		{ blocks: [hold(`h${n}-stack`, form(`held${n}-stack`, STACK))] },
+		{ blocks: [hold(`h${n}-plain`, plain(`held${n}-plain`))] }
+	])
+];
+
 // The list is only read in this release (docs/architecture/STORED_SHAPES.md):
 // no door writes it, so the page's sections are put into its row.
 async function ensurePage(request: APIRequestContext, brand: string, site: string) {
 	const login = await request.post(`${site}/v1/auth/login`, { data: { username: 'admin', password: 'e2e-password-123' } });
 	expect(login.status()).toBe(204);
 	await makeStoredPage(request, brand, site, 'form-fields', 'خانه‌های فرم', sections);
+	await makeStoredPage(request, brand, site, 'form-held', 'فرم در چیدمان', held);
 }
 
 const boxes = async (f: Locator) => {
@@ -111,3 +127,24 @@ for (const brand of ['karbaft', 'law'])
 			expect(Math.abs(refused.button.y - refused.phone.y), 'the button stays beside the fields').toBeLessThan(2);
 			expect(Math.abs(refused.button.height - refused.phone.height), 'as tall as a field').toBeLessThan(1);
 		});
+
+for (const width of [360, 1280])
+	test(`a form with a list keeps its width in a row and in a centred box, ${width} px`, async ({ page }) => {
+		await page.setViewportSize({ width, height: 900 });
+		await page.goto(`${origin('karbaft')}/form-held`);
+		const of = async (id: string) => {
+			const f = page.locator(`[id="${id}"] form`);
+			return { form: (await f.boundingBox())!.width, name: (await f.locator('[name=name]').boundingBox())!.width };
+		};
+		for (const n of [0, 1]) {
+			const without = await of(`held${n}-plain`);
+			for (const kind of ['bar', 'stack']) {
+				const w = await of(`held${n}-${kind}`);
+				// As wide as a form without a list in the same place, or wider; never a sliver.
+				expect(w.form, `held${n}-${kind}: the form's width`).toBeGreaterThanOrEqual(without.form - 1);
+				expect(w.name, `held${n}-${kind}: the name's width`).toBeGreaterThan(160);
+			}
+		}
+		expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), 'no sideways scroll').toBeLessThanOrEqual(0);
+	});
+
