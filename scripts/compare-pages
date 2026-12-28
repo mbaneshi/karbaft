@@ -16,9 +16,9 @@
 # Needs web/dashboard/node_modules of the current checkout (same lock file),
 # Python with Pillow, and Chromium at /opt/pw-browsers/chromium.
 #
-# The data is invented: what the picture tests of this checkout already use
-# (bazdid, shop, shop-orders), the same for both builds. "empty" on a page of one
-# record means the record is not there.
+# The data is invented: mostly what the picture tests of this checkout already use
+# (and made-up ones for channels and modules), the same for both builds. "empty" on a
+# page of one record means the record is not there.
 set -euo pipefail
 [ $# -ge 2 ] || { sed -n '2,23p' "$0"; exit 2; }
 base_ref=$1 head_ref=$2
