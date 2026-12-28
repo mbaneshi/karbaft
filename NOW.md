@@ -1,6 +1,6 @@
 # Now
 
-**Updated: 2026-12-28 09:22 Tehran** by session 5, the supervisor. State of the hour: `.claude/skills/takeover/supervisor brief`.
+**Updated: 2026-12-28 09:38 Tehran** by session 5, the supervisor. State of the hour: `.claude/skills/takeover/supervisor brief`.
 The role and its limits: `docs/operations/SUPERVISOR_MANDATE.md`. The script and the mandate are in `dev` since #1390;
 FD-64 to FD-69 are in `dev` since carrier 1 (#1391).
 
@@ -45,7 +45,7 @@ evolvable platform is." Row FD-73 on `docs/fd-73-debt-first`.
 | Version | Head | Holds | State |
 |---|---|---|---|
 | v0.18.38 | `a751aba39` | first-month guide, library updates | live on karbaft.ir since 09:18:53 (`22c1e744`) |
-| v0.18.39 | `13b42ef6d` | the shop's product search says what it searches, descriptions of the pieces, old plans kept | in test |
+| v0.18.39 | `13b42ef6d` | the shop's product search says what it searches, descriptions of the pieces, old plans kept | all 22 parts green 09:37, being merged and installed |
 | v0.18.40 | `04343a9da` (`train/v0.18.40-ground`) | blog dates, a look with an unknown part still opens, each area registers its own commands, booking's tests | test after 39; kernel part: second run by `15` |
 | v0.18.41 | `e1e360c32`, six pictures to come | tables, visits overview in Portuguese, inbox on a phone, space after products, readability tests | test after 40; the founder sees the pictures first |
 | v0.18.42 | not made | document reader (`export`), the header from a pack (`15`), a card as one link (`modular`), four customer pages on a phone and the import crash (`contract-file`), the same commit builds the same dashboard (#1432, `accounts`), the documents of `docs/lift-seven-refusals` `885590d12` (join them on v0.18.41 or later, never on `dev`: the branch stands on an older v0.18.39) | waits for the heads |
