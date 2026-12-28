@@ -24,6 +24,8 @@ A row is done only when lines and doors are both zero: code moved to a new folde
 
 ## The rows
 
+The numbers below are the starting numbers: the first version in `dev` is the definition. "Page builder and look" starts at 87 doors; an earlier draft on this branch said 85, because the counter changed since, not the code.
+
 | Row | Where it goes | Lines | Doors | Calls |
 |---|---|---|---|---|
 | Booking | the `appointments` module | 1,727 | 23 | 18 |
