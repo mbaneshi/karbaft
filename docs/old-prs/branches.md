@@ -85,7 +85,7 @@ None of this is in `dev`. The newer branch decides; before that, delete nothing.
 | `claude/k1-repo-export` | export of a site to a repository, first attempt (595 lines) | `status`: did the site change since its export. The export itself is `karb home export` | a site from its home | no |
 | `claude/cell-c1-genome-parked` | the same, second attempt (924 lines) | the engine's files, the theme package and the plans in the export | a site from its home | no |
 | `claude/home-export-alt-813` | the same, third attempt (700 lines) | nothing in the code beyond the two above, by its titles (**not proven**); its document belongs to the founder's open #813 | a site from its home | no, while #813 is open |
-| `pm/build-exp2b` | sample home pages for five trades | the five pages in `packs/`; 93% of the lines are in `dev`, which of the pages are is **not proven** | shop, packs | no |
+| `pm/build-exp2b` | sample home pages for five trades | only older wording and pictures: session 13's list says all five pages have newer ones in `dev` (#917, closed) | shop, packs | no |
 | `exp/dental-first-screen` | trial of the opening for the dentist's page | nothing: 92% is in the branch above | looks and blocks | yes, after the branch above |
 | `exp/e1-boundary` | trial: record types made while running, 16 tried cases (798 lines) | the whole trial. The master reference names it, and #809 asks this question | shared files, session 3 | no |
 | `measure/608-write-load` | measures waiting when many write at once (182 lines) | the test, for any later change to the write queue | shared files, session 3 | no |

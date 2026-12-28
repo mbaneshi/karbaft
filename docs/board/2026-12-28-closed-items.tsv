@@ -589,6 +589,7 @@ number	kind	new_status	why
 849	pr	Merged	merged
 850	pr	Parked	closed: consolidated
 854	pr	Parked	closed: consolidated
+855	pr	LOOK	closed without merge and without a label
 856	pr	Merged	merged
 857	pr	Merged	merged
 858	pr	Merged	merged
@@ -623,6 +624,8 @@ number	kind	new_status	why
 889	pr	Merged	merged
 890	pr	Merged	merged
 891	pr	Merged	merged
+892	pr	LOOK	closed without merge and without a label
+893	pr	LOOK	closed without merge and without a label
 894	pr	Done	closed: completed
 895	pr	Done	closed: completed
 896	pr	Merged	merged
@@ -643,6 +646,7 @@ number	kind	new_status	why
 914	pr	Merged	merged
 915	pr	Merged	merged
 916	pr	Merged	merged
+917	pr	LOOK	closed without merge and without a label
 918	pr	Merged	merged
 919	pr	Merged	merged
 920	pr	Parked	closed: consolidated
@@ -713,6 +717,7 @@ number	kind	new_status	why
 998	pr	Merged	merged
 999	pr	Merged	merged
 1000	pr	Merged	merged
+1003	pr	LOOK	closed without merge and without a label
 1004	pr	Merged	merged
 1005	pr	Merged	merged
 1010	pr	Merged	merged
@@ -1015,6 +1020,7 @@ number	kind	new_status	why
 1365	pr	Merged	merged
 1366	pr	Parked	closed: consolidated
 1367	pr	Merged	merged
+1368	pr	LOOK	closed without merge and without a label
 1369	pr	Merged	merged
 1370	pr	Merged	merged
 1372	pr	Merged	merged
@@ -1043,10 +1049,18 @@ number	kind	new_status	why
 1399	pr	Merged	merged
 1400	pr	Merged	merged
 1401	pr	Merged	merged
+1402	pr	LOOK	closed without merge and without a label
 1403	pr	Merged	merged
 1404	pr	Merged	merged
 1405	pr	Merged	merged
 1406	pr	Merged	merged
+1407	pr	Merged	merged
+1408	pr	LOOK	closed without merge and without a label
+1409	pr	Merged	merged
+1410	pr	Merged	merged
+1411	pr	Merged	merged
 1414	pr	Merged	merged
 1415	pr	Merged	merged
+1416	pr	Merged	merged
 1417	pr	Merged	merged
+1418	pr	Merged	merged
