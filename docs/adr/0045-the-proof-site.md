@@ -32,10 +32,10 @@ How to read it: the storefront numbers measure a different design system on the 
 | # | Cannot yet | Seen on | Goes to |
 |---|---|---|---|
 | ~~G1~~ | ~~An edge-to-edge section image (a backdrop wider than the page's measure)~~ | storefront home | **Done 2026-12-22** ([ADR 0670](0670-full-width-section.md)): `width: full` on a section, +5 kernel lines. The proof pack adopts the step in a later data change |
-| G2 | Background video | storefront home | a `video` leaf (code, later) |
-| G3 | Gradients (the hero's dark gradient; houshkar's candy gradient) | storefront home | rung 3 or the fenced hatch (RFC stage 0) |
+| G2 | Background video | storefront home | a `video` leaf (code, later) *(lifted, 28 December 2026, FD-80)* |
+| G3 | Gradients (the hero's dark gradient; houshkar's candy gradient) | storefront home | rung 3 or the fenced hatch (RFC stage 0) *(lifted, 28 December 2026, FD-80)* |
 | G4 | A header that floats over the hero and turns solid on scroll; a contact column and localized strings in the footer | every storefront page | the chrome as nodes (L16, later) |
-| G5 | Free colour tokens (the package's six) | every storefront page | not planned as free values; more roles are a theme decision |
+| G5 | Free colour tokens (the package's six) | every storefront page | not planned as free values; more roles are a theme decision *(lifted, 28 December 2026, FD-80)* |
 | G6 | Letter spacing and upper case (eyebrows, headings) | storefront home | a `tracking` step in the type scale |
 | G7 | A list inside a repeated card (option chips) | storefront home | not planned until a second consumer (`repeat.nested` keeps the node count bounded) |
 | G8 | A whole card as one link, hover lift | storefront home and lists | a box `href` (one more key) |
