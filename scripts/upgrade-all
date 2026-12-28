@@ -1,0 +1,126 @@
+#!/usr/bin/env python3
+"""Does a site made with a released karb survive the update to this checkout? Every pack, one command.
+
+    scripts/upgrade-all [--from=TAG] [--pack=NAME ...] [--work=DIR] [--old=KARB] [--new=KARB] [--old-features=LIST]
+
+Builds the released program from TAG (default v0.18.35) and the new one from this checkout, both with the
+server crate's default features (what karbaft.ir is built with, FD-60), then runs
+`scripts/upgrade-check --owner` once for each pack TAG shipped. Only invented data, only on this machine.
+--old and --new give programs already built, and nothing is built for that side. --old-features=leads builds
+the old program with those features only, for a site whose modules were fewer: what then switches itself on
+is named, and fails the pack. A pack that needs a module the old program lacks cannot be applied: name --pack.
+Ends with one line per pack. Exit code 0 only when every pack passed. See docs/upgrade-check.md.
+"""
+import io, json, os, subprocess, sys, tarfile, time
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+TAG, WORK, OLD, NEW, ONLY, FEATURES = "v0.18.35", ROOT / "target" / "upgrade-all", None, None, [], None
+for a in sys.argv[1:]:
+    key, _, value = a.partition("=")
+    if key == "--from" and value: TAG = value
+    elif key == "--work" and value: WORK = Path(value).resolve()
+    elif key == "--old" and value: OLD = Path(value).resolve()
+    elif key == "--new" and value: NEW = Path(value).resolve()
+    elif key == "--pack" and value: ONLY.append(value)
+    elif key == "--old-features" and value: FEATURES = value
+    else: print(__doc__); sys.exit(2)
+
+def do(*cmd, cwd=ROOT, env=None):
+    print(f"-- {' '.join(map(str, cmd))}  (in {cwd})", flush=True)
+    if subprocess.run(cmd, cwd=cwd, env=env).returncode != 0: sys.exit(f"upgrade-all: `{cmd[0]}` failed, nothing was checked")
+
+def build(source, target, features=None):
+    """`karb` from a source tree, with the dashboard it carries inside."""
+    do("pnpm", "install", "--frozen-lockfile", cwd=source / "web/dashboard")
+    do("pnpm", "build", cwd=source / "web/dashboard")
+    env = dict(os.environ, CARGO_TARGET_DIR=str(target), CARGO_PROFILE_DEV_DEBUG="0", CARGO_INCREMENTAL="0")
+    only = ["--no-default-features", "--features", features] if features else []
+    do("cargo", "build", "-p", "karb-server", *only, cwd=source, env=env)
+    return target / "debug" / "karb"
+
+WORK.mkdir(parents=True, exist_ok=True)
+if subprocess.run(["git", "rev-parse", "-q", "--verify", f"refs/tags/{TAG}"], cwd=ROOT, capture_output=True).returncode != 0:
+    sys.exit(f"upgrade-all: there is no tag {TAG} here (git fetch --tags)")
+if OLD is None:
+    source = WORK / f"src-{TAG}"
+    if not source.exists():
+        do("git", "worktree", "prune")  # a `cargo clean` removes the folder and leaves its registration
+        do("git", "worktree", "add", "--detach", source, TAG)
+    OLD = build(source, WORK / f"target-{TAG}{'-' + FEATURES.replace(',', '-') if FEATURES else ''}", FEATURES)
+elif FEATURES: sys.exit("upgrade-all: --old-features builds the old program, so it cannot go with --old")
+if NEW is None:
+    NEW = build(ROOT, Path(os.environ.get("CARGO_TARGET_DIR") or ROOT / "target").resolve())
+for p in (OLD, NEW):
+    if not p.is_file(): sys.exit(f"upgrade-all: not a file: {p}")
+
+def version(binary):
+    return subprocess.run([binary, "--version"], capture_output=True, text=True).stdout.strip()
+
+# The packs the released program shipped: a site made then was made with these.
+packs = WORK / f"packs-{TAG}"
+packs.mkdir(exist_ok=True)
+archive = subprocess.run(["git", "archive", TAG, "packs"], cwd=ROOT, capture_output=True, check=True).stdout
+tarfile.open(fileobj=io.BytesIO(archive)).extractall(packs, filter="data")
+names = sorted(p.parent.name for p in (packs / "packs").glob("*/pack.json"))
+not_packs = sorted(p.name for p in (packs / "packs").iterdir() if p.is_dir() and p.name not in names)
+if set(ONLY) - set(names): sys.exit(f"upgrade-all: {TAG} has no pack {sorted(set(ONLY) - set(names))}; it has {names}")
+names = [n for n in names if not ONLY or n in ONLY]
+
+logs = WORK / "logs"; logs.mkdir(exist_ok=True)
+head = f"from {version(OLD)} to {version(NEW)}, {len(names)} pack(s)"
+print(f"== {head}; not packs: {', '.join(not_packs) or '-'}", flush=True)
+results = {}
+for name in names:
+    report, log = logs / f"{name}.json", logs / f"{name}.log"
+    report.unlink(missing_ok=True)
+    began = time.time()
+    with open(log, "w") as out:
+        code = subprocess.run([sys.executable, ROOT / "scripts/upgrade-check", "--owner", f"--report={report}",
+                               f"--pack={packs / 'packs' / name}", OLD, NEW], stdout=out, stderr=subprocess.STDOUT).returncode
+    r = json.loads(report.read_text()) if report.exists() else {}
+    results[name] = (code, r)
+    print(f"ran {name} in {time.time() - began:.0f} s: exit {code}, log {log}", flush=True)
+
+def line(name, code, r):
+    head = f"{name:13} {'PASS' if code == 0 else 'FAIL'}"
+    if not r: return f"{head} | no report: read {logs / name}.log"
+    up, back, restore = r.get("upgrade"), r.get("back", {}), r.get("restore")
+    parts = []
+    if up: parts.append(f"update: {up['pages']} pages, status differs {len(up['status'])}, words differ {len(up['text'])}, markup/style only {len(up['markup'])}")
+    if "modules" in r:
+        new = [x.split("`")[1] for x in r["modules"] if "new and ON" in x]
+        other = [x for x in r["modules"] if "new and ON" not in x]
+        said = ([f"SWITCHED ON BY ITSELF: {', '.join(new)}"] if new else []) + other
+        parts.append("modules " + ("; ".join(said) or f"unchanged ({r['module_off']} stays off)" if r.get("module_off") else "; ".join(said) or "unchanged"))
+    fails = " ".join(r.get("failed", []))
+    if "events" in r:
+        parts.append(("records kept" if "row" not in fails else "RECORDS CHANGED") + (", history chain ok" if "chain" not in fails else ", HISTORY CHAIN BROKEN"))
+    if "settings" in r: parts.append("settings " + ("; ".join(x.split(":")[0].replace("settings group ", "") for x in r["settings"]) or "unchanged"))
+    if back.get("starts"):
+        bad = len(back.get("status", [])) + len(back.get("unreadable", []))
+        said = f"back: old starts, {bad} page(s)/list(s) broken"
+        if back.get("new_style_page") == "cannot be saved": said += ", 1 page using a new style cannot be saved"
+        parts.append(said)
+    elif back: parts.append("back: old does not start")
+    if restore: parts.append(f"restore: {'identical' if not restore['lines'] else str(len(restore['lines'])) + ' differences'}")
+    none = [s.split(":")[0] for s in r.get("skipped", [])]
+    if none: parts.append("not tried: " + ", ".join(none))
+    if r.get("failed"): parts.append("FAILED: " + " / ".join(f.split(":")[0] for f in r["failed"]))
+    return f"{head} | " + " | ".join(parts)
+
+# What differs, each change once with the packs that show it.
+differs = {}
+for name, (_, r) in results.items():
+    for part, mark in (("upgrade", "update"), ("back", "back"), ("restore", "restore")):
+        for text in (r.get(part) or {}).get("lines", []):
+            key = (mark, text.split(": - «", 1)[1] if text.startswith("on ") and ": - «" in text else text)
+            differs.setdefault(key, []).append(name)
+summary = [f"== {head}", ""]
+summary += [f"[{mark}] in {len(set(where))} pack(s) ({', '.join(sorted(set(where)))}): {('- «' + text) if '»  + «' in text and not text.startswith(' ') else text}"
+            for (mark, text), where in sorted(differs.items(), key=lambda kv: (kv[0][0], -len(set(kv[1]))))]
+summary += [""] + [line(n, *results[n]) for n in names]
+(WORK / "summary.txt").write_text("\n".join(summary) + "\n")
+print(f"\nwhat differs, change by change: {WORK / 'summary.txt'}; per pack: {logs}")
+for n in names: print(line(n, *results[n]))
+sys.exit(0 if all(code == 0 for code, _ in results.values()) else 1)
