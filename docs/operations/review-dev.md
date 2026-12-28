@@ -10,3 +10,13 @@ cad 49, module-list 3, browser-dashboard 1044, browser-site 153.
 
 `scripts/ci-verdict` on this tree, over all sessions' published runs: CHECK PASS, 22 parts.
 The other sessions' counts per part are the same as these.
+
+## v0.18.43, before it is merged
+
+| commit | tree | result | results |
+|---|---|---|---|
+| a57308b0 (on dev 67052936f) | d659e4c152e7eefe2fd65b2fad26ffb6535e1a99 | 22 of 22 green, one run, 3077 s | `check-results/<tree>/steward-worker-3/7840-1798445280` |
+
+No part has fewer tests than on 67052936f. More: web 1952 to 2050, tests-a-d 1253 to 1258,
+tests-e-o 1492 to 1496, tests-p-z 1423 to 1424, tests-unit 613 to 616; the others are the same.
+`crates/core/tests/leaves_map.rs` runs in part `tests-e-o`, none of its tests ignored.
