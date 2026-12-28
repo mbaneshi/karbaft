@@ -528,7 +528,7 @@ async fn links(
         ));
     }
     if (page.is_some() || post.is_some()) && all.iter().filter(|(_, exact)| *exact).count() > 1 {
-        let abs = |a: &Alt| crate::seo::url(state, a.href.trim_start_matches('/'));
+        let abs = |a: &Alt| crate::seo::url(&state.config.base_url, a.href.trim_start_matches('/'));
         pl.hreflangs = all
             .iter()
             .filter(|(_, e)| *e)
