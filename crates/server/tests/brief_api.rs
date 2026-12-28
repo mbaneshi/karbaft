@@ -296,14 +296,19 @@ async fn no_second_card_on_the_day_one_was_decided() {
     assert_eq!(b["proposal"]["phone"].as_str().unwrap().len(), PHONE.len());
 }
 
-/// An answered request is not waiting; one stored without a status is, and
-/// the age is that of the oldest that waits.
+/// An answered request is not waiting, nor one with a status nobody knows; one
+/// stored without a status is, and the age is that of the oldest that waits.
 #[tokio::test]
 async fn the_waiting_count_takes_new_requests_and_ones_without_a_status() {
     let dir = tempfile::tempdir().unwrap();
     let (app, state) = setup(dir.path()).await;
     brief_on(&state).await;
-    for (days, phone) in [(5, "09125550002"), (3, "09125550003"), (2, PHONE)] {
+    for (days, phone) in [
+        (7, "09125550004"),
+        (5, "09125550002"),
+        (3, "09125550003"),
+        (2, PHONE),
+    ] {
         let visitor = Actor::visitor(state.modules.intake_perms());
         let data = json!({"name": "نمونه", "phone": phone, "message": "سلام",
                           "page": "home", "consent": true});
@@ -317,6 +322,11 @@ async fn the_waiting_count_takes_new_requests_and_ones_without_a_status() {
         .await;
     }
     for (phone, sql) in [
+        (
+            "09125550004",
+            "UPDATE leads_lead SET data = json_set(data, '$.status', 'spam') \
+             WHERE json_extract(data, '$.phone') = ?",
+        ),
         (
             "09125550002",
             "UPDATE leads_lead SET data = json_set(data, '$.status', 'contacted') \

@@ -85,6 +85,7 @@ pub trait Entity: Serialize + DeserializeOwned + JsonSchema + Send + Sync + 'sta
 
     /// Runs inside the create transaction, after the event-log append; an
     /// `Err` rolls the whole create back (row, event and the hook's writes).
+    /// On its way out for [`Entity::created`]: no new type writes it.
     fn on_created(
         _tx: &mut SqliteConnection,
         _ctx: &Ctx,

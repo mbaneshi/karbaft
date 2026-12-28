@@ -69,8 +69,6 @@
     "crates/modules/journeys/src/pages.rs": 1,
     "crates/modules/journeys/src/source_licenses.rs": 1,
     "crates/modules/knowledge/src/store.rs": 4,
-    "crates/modules/leads/src/follow_up.rs": 7,
-    "crates/modules/leads/src/owner.rs": 1,
     "crates/modules/licenses/src/compare_page.rs": 3,
     "crates/modules/licenses/src/derive_cmd.rs": 7,
     "crates/modules/licenses/src/import.rs": 8,

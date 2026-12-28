@@ -92,7 +92,12 @@ async fn the_owner_is_told_in_these_words() {
     .execute(s.pool())
     .await
     .unwrap();
-    lead(&s, "09120000000").await;
+    let data = json!({"name": "نام آزمایشی", "phone": "09120000000", "message": "پیام آزمایشی",
+                      "page": "contact", "consent": true,
+                      "answers": [{"label": "متراژ", "value": "۳۰۰"}]});
+    s.run_as(&s.visitor(), "lead.intake", json!({ "data": data }))
+        .await
+        .unwrap();
     let got = s.outbox().await;
     let got: Vec<(&str, &str, &str)> = got
         .iter()
@@ -101,5 +106,8 @@ async fn the_owner_is_told_in_these_words() {
     assert_eq!(got, TOLD, "{got:#?}");
 }
 
-const TEXT: &str = "سرنخ تازه از contact\nنام: نام آزمایشی\nتلفن: 09120000000\nپیام آزمایشی";
-const TOLD: [(&str, &str, &str); 2] = [("bale", "777", TEXT), ("sms", "09129999999", TEXT)];
+/// The chat gets each answer; the SMS says how many there are.
+const LONG: &str =
+    "سرنخ تازه از contact\nنام: نام آزمایشی\nتلفن: 09120000000\nمتراژ: ۳۰۰\nپیام آزمایشی";
+const SHORT: &str = "سرنخ تازه از contact\nنام: نام آزمایشی\nتلفن: 09120000000\nپاسخ به 1 پرسش، در پیشخوان\nپیام آزمایشی";
+const TOLD: [(&str, &str, &str); 2] = [("bale", "777", LONG), ("sms", "09129999999", SHORT)];

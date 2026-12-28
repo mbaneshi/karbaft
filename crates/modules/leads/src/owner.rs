@@ -1,7 +1,6 @@
 //! What waits for the owner here: the unanswered requests, for the brief.
 
-use crate::Lead;
-use karb_core::sdk::{Db, Entity, Find, WaitingCount, WaitingCounts, anyhow, async_trait};
+use karb_core::sdk::{Db, Find, WaitingCount, WaitingCounts, anyhow, async_trait};
 
 pub(crate) struct Requests {
     pub(crate) db: Db,
@@ -15,17 +14,21 @@ impl WaitingCounts for Requests {
 
     async fn counts(&self, _day: &str) -> anyhow::Result<Vec<WaitingCount>> {
         let mut read = self.db.read().await?;
-        // New: no status stored, or none of the three later ones.
-        let new = ["contacted", "won", "lost"]
+        let mut leads = read.records();
+        let new = Find::all().eq("status", "new");
+        let mut count = leads.count("lead", &new).await?;
+        let mut waiting = leads.find("lead", &new.limit(1)).await?;
+        // A lead without a status is new too. `ne` finds it, beside any with
+        // a status nobody knows here; the statuses it names keep that list short.
+        let other = ["new", "contacted", "won", "lost"]
             .into_iter()
             .fold(Find::all(), |find, status| find.ne("status", status));
-        let mut records = read.records();
-        let count = records.count(Lead::TYPE, &new).await?;
-        let first = records.find(Lead::TYPE, &new.limit(1)).await?;
-        let oldest = first
-            .first()
-            .and_then(|r| r["created_at"].as_str())
-            .map(str::to_owned);
+        let mut bare = leads.find("lead", &other).await?;
+        bare.retain(|lead| lead["data"]["status"].is_null());
+        count += bare.len() as i64;
+        waiting.append(&mut bare);
+        let created = waiting.iter().filter_map(|l| l["created_at"].as_str());
+        let oldest = created.min().map(str::to_owned);
         Ok(vec![WaitingCount {
             count,
             late: 0,

@@ -2,4 +2,4 @@
 # module keeps its own rows, and hooks a record, without SQL or a connection.
 # Approved up to 398 by 5; F asked, 28 December. Falls away in leads in the
 # same merge: 8 raw queries, 3 SQLite-only lines, 10 storage types.
-394
+395

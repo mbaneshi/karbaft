@@ -814,21 +814,54 @@ crate::last::x();
     );
 }
 
-/// A type has `on_created` or `created`, never both: Rust cannot ask which
-/// default a type kept, so the source is read instead.
+/// The bodies of the `impl Entity for` blocks in a source text.
+fn entity_impls(code: &str) -> impl Iterator<Item = &str> {
+    code.split("Entity for ")
+        .skip(1)
+        .map(|body| body.split("\n}\n").next().unwrap_or(body))
+}
+
+fn writes_both_creation_hooks(code: &str) -> bool {
+    entity_impls(code).any(|body| body.contains("fn on_created(") && body.contains("fn created("))
+}
+
+/// Every Rust source a record type may be written in.
+fn all_sources() -> Vec<PathBuf> {
+    let mut dirs = crates_outside_the_kernel();
+    dirs.push(root().join("crates/core"));
+    dirs.iter().flat_map(|dir| src_files(dir)).collect()
+}
+
+/// A type has `on_created` or `created`, never both: a running program has no
+/// mark of which default a type replaced, so the source is read instead.
 #[test]
 fn no_record_type_writes_both_creation_hooks() {
-    let both: Vec<String> = module_dirs()
-        .iter()
-        .flat_map(|dir| src_files(dir))
-        .filter(|file| {
-            let code = read(file);
-            code.split("impl Entity for ").skip(1).any(|body| {
-                let body = body.split("\n}\n").next().unwrap_or(body);
-                body.contains("fn on_created(") && body.contains("fn created(")
-            })
-        })
-        .map(|file| file.display().to_string())
+    let wrong = "impl Entity for X {\n    async fn on_created() {}\n    async fn created() {}\n}\n";
+    assert!(writes_both_creation_hooks(wrong), "the test must see this");
+    let both: Vec<PathBuf> = all_sources()
+        .into_iter()
+        .filter(|file| writes_both_creation_hooks(&read(file)))
         .collect();
     assert!(both.is_empty(), "one hook per type: {both:?}");
+}
+
+/// Record types that still write `on_created`, which takes the connection.
+/// It is on its way out for `created`: this number may only fall.
+const OLD_CREATION_HOOKS: usize = 19;
+
+#[test]
+fn types_on_the_old_creation_hook_may_only_fall() {
+    let found = all_sources()
+        .iter()
+        .map(|file| {
+            entity_impls(&read(file))
+                .filter(|body| body.contains("fn on_created("))
+                .count()
+        })
+        .sum::<usize>();
+    assert_eq!(
+        found, OLD_CREATION_HOOKS,
+        "types on `on_created`: {found}, {OLD_CREATION_HOOKS} listed. A new type writes \
+         `created`; when one moves, lower the number"
+    );
 }

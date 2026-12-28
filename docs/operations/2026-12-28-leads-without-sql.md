@@ -3,8 +3,16 @@
 Job 2, by `accounts`, on `d0d7891c7`. `Find::phone_ends`, `SideTable` and `RecordHook` are built, on the shape
 stamp's branch (`f6808d8ea`). `leads` names no storage type and writes no SQL.
 
-**Size:** 394 kernel lines (356 were approved first; 5 allows up to 398, F's
-answer is awaited). The circle is within its ~25. Not pushed until F agrees.
+**Size:** 395 kernel lines. 356 were approved first; F (22:53) and 5 then
+approved at most 398. 25 lines are in the circle (17,963 → 17,988): the trait's
+new `created` and the two calls on the delete path must stand where the trait
+and the delete are.
+
+**The count of waiting requests** in `owner.rs` is `13`'s (`bb074af8f`): new,
+or without a status; an unknown status is not counted. Mine counted it.
+
+**The old hook** is on its way out: 19 types still write `on_created`, and a
+test holds that the number only falls.
 
 ## Decided (the founder, about 21:57, on F's reading)
 
@@ -35,7 +43,7 @@ connection** (below).
 | Where | Today | Becomes |
 |---|---|---|
 | `follow_up::load` | a lead by id | `records().get("lead", id)` (there today) |
-| `owner.rs` | `COUNT(*), MIN(created_at)`, status `new` or absent | `count` with `ne` for the three other words; `find(…, limit 1)` for the oldest (there today) |
+| `owner.rs` | `COUNT(*), MIN(created_at)`, status `new` or absent | `count` and `find` for `new`, and the rows without a status beside them (there today) |
 | `number_settled` | other leads whose phone ends alike, joined to the side row | `find("lead", all.phone_ends("phone", tail))`, compare in Rust as today, `row(…)` |
 | `follow_up_row`, `Due`, `Claim`, `Send` | `SELECT`, `INSERT`, `UPDATE` on the side table | `row`, `add_row`, `set_row` |
 | `forget` | `DELETE` in a hook | nothing: the table says whose rows go with it |
@@ -153,8 +161,8 @@ Four functions still take the connection: `at`, `country_in`, and the CRM's
 | | Approved | Measured |
 |---|---|---|
 | SDK names | 3 | 3 (`SideTable`, `Column`, `RecordHook`): 100 → 103 |
-| Kernel lines in the circle | ~25 | at most 24 (limit 17,963 → 17,987) |
-| Kernel lines in all | 398 | 394 (about 270 are `side_table.rs`) |
+| Kernel lines in the circle | ~25 | 25 (17,963 → 17,988) |
+| Kernel lines in all | 398 | 395 (about 270 are `side_table.rs`) |
 
 In the modules: raw queries 372 → 364, SQLite-only lines 497 → 494, storage
 types 304 → 294.
