@@ -57,7 +57,13 @@ export interface ReadInfo {
 	permission: string;
 }
 
-export const views = () => request<{ views: ViewDefinition[]; reads: ReadInfo[] }>('GET', VIEWS_PATHS.views);
+/** What the assistant may do with a view: for each fact prop, the fields of the view's read that fit it. */
+export interface ViewOffer {
+	facts: Record<string, string[]>;
+}
+
+/** `offers` holds only the views the assistant may place. */
+export const views = () => request<{ views: ViewDefinition[]; reads: ReadInfo[]; offers: Record<string, ViewOffer> }>('GET', VIEWS_PATHS.views);
 
 /** A public source's items, as a page's binding reads them. */
 export async function sourceItems(name: string, where?: Record<string, unknown>, limit?: number): Promise<Record<string, unknown>[]> {

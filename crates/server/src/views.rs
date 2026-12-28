@@ -139,6 +139,16 @@ pub fn reads() -> [(&'static str, ReadDecl); 7] {
     ]
 }
 
+/// `{views, reads, offers}`: every view Definition, every dashboard read, and
+/// what the assistant may place: `{<view>: {facts: {<prop>: [<field>]}}}`.
+pub fn listing() -> serde_json::Value {
+    let offers: BTreeMap<String, Offer> = view::offers()
+        .into_iter()
+        .map(|(v, o)| (v.type_.clone(), (*o).clone()))
+        .collect();
+    serde_json::json!({"views": view::views_json(), "reads": view::reads_json(), "offers": offers})
+}
+
 /// Registers the reads, then every Definition (owner "server"), then the
 /// assistant's offers; the error names the file. The same again is a no-op
 /// (a process may boot twice), also at the same moment: one boot registers

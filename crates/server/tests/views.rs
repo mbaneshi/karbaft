@@ -343,8 +343,7 @@ fn boots_at_the_same_moment_register_each_view_once() {
 #[test]
 fn the_dashboard_copy_of_the_views_is_current() {
     karb_server::views::install().unwrap();
-    let body =
-        json!({"views": karb_core::view::views_json(), "reads": karb_core::view::reads_json()});
+    let body = karb_server::views::listing();
     let text = serde_json::to_string_pretty(&body).unwrap() + "\n";
     let path =
         Path::new(env!("CARGO_MANIFEST_DIR")).join("../../web/dashboard/e2e/fixtures/views.json");
