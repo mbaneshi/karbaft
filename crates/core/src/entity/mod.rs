@@ -1027,7 +1027,7 @@ fn refuse_language_slug(
 }
 
 /// The place style keys of a page or a saved piece, while this release only
-/// reads them ([`crate::site::node::WRITES_PLACE_KEYS`]). `before`: the data
+/// reads them ([`crate::stored_shapes::WRITES_PLACE_KEYS`]). `before`: the data
 /// whose keys may be carried over.
 pub(crate) fn refuse_place_keys(
     def_type: &str,
@@ -1038,7 +1038,7 @@ pub(crate) fn refuse_place_keys(
         return Ok(());
     }
     let mut errors = FieldErrors::default();
-    for (pointer, code) in crate::site::node::refuse_place_writes(data, before) {
+    for (pointer, code) in crate::stored_shapes::refuse_place_writes(data, before) {
         errors.insert(
             format!("/data{pointer}"),
             code.to_owned(),

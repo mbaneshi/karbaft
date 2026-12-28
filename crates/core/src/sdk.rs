@@ -118,9 +118,9 @@ pub use crate::settings::{
     country_in, currency_in, ensure_rial, messages_go_out, mobile_in, zone_in,
 };
 pub use crate::site::action::BlockAct;
-pub use crate::site::node::WRITES_PLACE_KEYS;
 pub use crate::site::source::{BlockRead, SourceDecl, SourceQuery, SourceRead};
 pub use crate::site::{Accepts, BlockData, BlockDef, Layout, ModuleBlock, Slot, Variant};
+pub use crate::stored_shapes::WRITES_PLACE_KEYS;
 pub use crate::subscription::SubscriptionDecl;
 pub use crate::text::Lang;
 pub use crate::types::PHONE;

@@ -1,4 +1,6 @@
 # The block style keys span, span_rows and stay are only read for one release
-# (STORED_SHAPES.md): the save gate, the schema filter and the one switch.
-# 42,985 lines before, 43,182 after.
-197
+# (STORED_SHAPES.md): the save gate, the schema filter and the one switch, in
+# stored_shapes.rs so that no kernel area names the page builder to reach them.
+# Joined with bundle 5: 43,052 lines before, 43,261 after (4 of them are
+# claimed by stored-piece-log).
+205
