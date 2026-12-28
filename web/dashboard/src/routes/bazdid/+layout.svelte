@@ -26,12 +26,12 @@
 	 */
 	const document = SCREENS['bazdid-overview'];
 	const framed = draws(document);
-	const here = $derived(`/bazdid${current === 'overview' ? '' : `/${current}`}`);
+	const here = $derived(`bazdid-${current}`);
 	const blocks = $derived(framed ? fill(document, { current: here, query: page.url.search }).children! : []);
 	const block = (type: string) => blocks.find((n) => n.type === type)?.props;
 
 	const head = $derived((current === 'overview' && framed && document.header) || BAZDID);
-	const links = SECTIONS.map((s) => ({ label: BAZDID.section[s], href: `/bazdid${s === 'overview' ? '' : `/${s}`}` }));
+	const links = SECTIONS.map((s) => ({ label: BAZDID.section[s], to: `bazdid-${s}` }));
 	const tabs = $derived((block('view-tabs') ?? { label: BAZDID.sections, links, current: here, query: page.url.search }) as ComponentProps<typeof ViewTabs>);
 	const note = $derived((block('view-footnote') ?? { text: BAZDID.privacy }) as ComponentProps<typeof ViewFootnote>);
 

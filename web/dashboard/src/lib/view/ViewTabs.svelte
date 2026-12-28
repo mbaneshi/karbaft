@@ -1,10 +1,11 @@
 <script lang="ts">
 	import { base } from '$app/paths';
+	import { address } from '$lib/screens/addresses';
 
 	/**
-	 * The pages of one area as a row of links, the current one marked. Each
-	 * `href` is an address under the dashboard, never another site's; `query`
-	 * is carried to every link, so a chosen range stays.
+	 * The screens of one area as a row of links, the current one marked. A link
+	 * names a screen, never an address; `query` is carried to every link, so a
+	 * chosen range stays.
 	 */
 	let {
 		label,
@@ -14,8 +15,8 @@
 	}: {
 		/** What the row is called to a screen reader. */
 		label: string;
-		links: { label: string; href: string }[];
-		/** The `href` of the page that is open. */
+		links: { label: string; to: string }[];
+		/** The screen that is open. */
 		current?: string;
 		query?: string;
 	} = $props();
@@ -23,8 +24,8 @@
 
 <nav class="sections" aria-label={label}>
 	<ul>
-		{#each links as item (item.href)}
-			<li><a href="{base}{item.href}{query}" aria-current={current === item.href ? 'page' : undefined}>{item.label}</a></li>
+		{#each links as item (item.to)}
+			<li><a href="{base}{address(item.to)}{query}" aria-current={current === item.to ? 'page' : undefined}>{item.label}</a></li>
 		{/each}
 	</ul>
 </nav>

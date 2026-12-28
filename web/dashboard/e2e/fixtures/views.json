@@ -2902,7 +2902,7 @@
       "version": 1
     },
     {
-      "description": "The pages of one area as a row of links, the current one marked; the address's query is carried to every link.",
+      "description": "The screens of one area as a row of links by screen name, the current one marked; the address's query is carried to every link.",
       "fixtures": [
         {
           "id": "current",
@@ -2910,16 +2910,16 @@
           "node": {
             "id": "current",
             "props": {
-              "current": "/bazdid",
+              "current": "bazdid-overview",
               "label": "بخش‌های بازدید",
               "links": [
                 {
-                  "href": "/bazdid",
-                  "label": "نمای کلی"
+                  "label": "نمای کلی",
+                  "to": "bazdid-overview"
                 },
                 {
-                  "href": "/bazdid/pages",
-                  "label": "صفحه‌ها"
+                  "label": "صفحه‌ها",
+                  "to": "bazdid-pages"
                 }
               ]
             },
@@ -2935,12 +2935,12 @@
               "label": "بخش‌های دیگر",
               "links": [
                 {
-                  "href": "/bazdid",
-                  "label": "نمای کلی"
+                  "label": "نمای کلی",
+                  "to": "bazdid-overview"
                 },
                 {
-                  "href": "/bazdid/pages",
-                  "label": "صفحه‌ها"
+                  "label": "صفحه‌ها",
+                  "to": "bazdid-pages"
                 }
               ]
             },
@@ -2958,9 +2958,9 @@
         "additionalProperties": false,
         "properties": {
           "current": {
-            "pattern": "^/([a-z0-9_-]+(/[a-z0-9_-]+)*)?$",
+            "pattern": "^[a-z][a-z0-9-]*$",
             "type": "string",
-            "x-label": "نشانی صفحهٔ جاری"
+            "x-label": "صفحهٔ جاری"
           },
           "label": {
             "type": "string",
@@ -2970,19 +2970,19 @@
             "items": {
               "additionalProperties": false,
               "properties": {
-                "href": {
-                  "pattern": "^/([a-z0-9_-]+(/[a-z0-9_-]+)*)?$",
-                  "type": "string",
-                  "x-label": "نشانی"
-                },
                 "label": {
                   "type": "string",
                   "x-label": "متن پیوند"
+                },
+                "to": {
+                  "pattern": "^[a-z][a-z0-9-]*$",
+                  "type": "string",
+                  "x-label": "صفحه"
                 }
               },
               "required": [
                 "label",
-                "href"
+                "to"
               ],
               "type": "object"
             },

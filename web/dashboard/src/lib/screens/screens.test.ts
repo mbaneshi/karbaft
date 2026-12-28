@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { ReadInfo, ViewDefinition, ViewNode } from '$lib/api/views';
 import { buildMenu, routeMenus } from '$lib/menu';
+import { address } from './addresses';
 import { BAZDID } from '$lib/messages/bazdid';
 import { BAZDID as EN_BAZDID } from '$lib/messages/en/bazdid';
 import { FLEET as EN_FLEET, REQUESTS as EN_REQUESTS } from '$lib/messages/en/fleet';
@@ -348,5 +349,16 @@ describe('screen documents', () => {
 		expect(fill(d)).not.toBe(one);
 		expect(() => fill(d, { limit: 50 })).toThrow(/limit/);
 		expect(d).toEqual(before);
+	});
+});
+
+describe('screen names', () => {
+	const pages = import.meta.glob('../../routes/**/+page.svelte');
+
+	it('a document names only screens that have a page', () => {
+		const named = [...JSON.stringify(Object.values(SCREENS)).matchAll(/"to":"([^"]*)"/g)].map((m) => m[1]);
+		expect(named.length).toBeGreaterThan(0);
+		for (const name of named) expect(pages[`../../routes${address(name)}/+page.svelte`], name).toBeDefined();
+		expect(pages[`../../routes${address('bazdid-nothing')}/+page.svelte`]).toBeUndefined();
 	});
 });

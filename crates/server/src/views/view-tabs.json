@@ -2,7 +2,7 @@
   "type": "view-tabs",
   "label": "زبانه‌های صفحه",
   "hint": "",
-  "description": "The pages of one area as a row of links, the current one marked; the address's query is carried to every link.",
+  "description": "The screens of one area as a row of links by screen name, the current one marked; the address's query is carried to every link.",
   "group": "layout",
   "schema": {
     "type": "object",
@@ -30,7 +30,7 @@
           "type": "object",
           "required": [
             "label",
-            "href"
+            "to"
           ],
           "additionalProperties": false,
           "properties": {
@@ -38,18 +38,18 @@
               "type": "string",
               "x-label": "متن پیوند"
             },
-            "href": {
+            "to": {
               "type": "string",
-              "x-label": "نشانی",
-              "pattern": "^/([a-z0-9_-]+(/[a-z0-9_-]+)*)?$"
+              "x-label": "صفحه",
+              "pattern": "^[a-z][a-z0-9-]*$"
             }
           }
         }
       },
       "current": {
         "type": "string",
-        "x-label": "نشانی صفحهٔ جاری",
-        "pattern": "^/([a-z0-9_-]+(/[a-z0-9_-]+)*)?$"
+        "x-label": "صفحهٔ جاری",
+        "pattern": "^[a-z][a-z0-9-]*$"
       },
       "query": {
         "default": "",
@@ -79,14 +79,14 @@
           "links": [
             {
               "label": "نمای کلی",
-              "href": "/bazdid"
+              "to": "bazdid-overview"
             },
             {
               "label": "صفحه‌ها",
-              "href": "/bazdid/pages"
+              "to": "bazdid-pages"
             }
           ],
-          "current": "/bazdid"
+          "current": "bazdid-overview"
         }
       }
     },
@@ -101,11 +101,11 @@
           "links": [
             {
               "label": "نمای کلی",
-              "href": "/bazdid"
+              "to": "bazdid-overview"
             },
             {
               "label": "صفحه‌ها",
-              "href": "/bazdid/pages"
+              "to": "bazdid-pages"
             }
           ]
         }

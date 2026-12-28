@@ -7,7 +7,7 @@ export const entry: CatalogEntry = {
 	surface: 'dashboard',
 	version: '1.0.0',
 	title: 'زبانه‌های صفحه',
-	summary: "A row of links to the pages of one area; the open one is marked with aria-current and a line under it. Each link is an address under the dashboard and carries the address's query.",
+	summary: "A row of links to the pages of one area; the open one is marked with aria-current and a line under it. Each link names a screen and carries the address's query.",
 	component: ViewTabs,
 	definition: 'view-tabs',
 	variants: ['tabs'],
@@ -26,14 +26,14 @@ export const entry: CatalogEntry = {
       "links": [
         {
           "label": "نمای کلی",
-          "href": "/bazdid"
+          "to": "bazdid-overview"
         },
         {
           "label": "صفحه‌ها",
-          "href": "/bazdid/pages"
+          "to": "bazdid-pages"
         }
       ],
-      "current": "/bazdid"
+      "current": "bazdid-overview"
     }
   },
   {
@@ -44,11 +44,11 @@ export const entry: CatalogEntry = {
       "links": [
         {
           "label": "نمای کلی",
-          "href": "/bazdid"
+          "to": "bazdid-overview"
         },
         {
           "label": "صفحه‌ها",
-          "href": "/bazdid/pages"
+          "to": "bazdid-pages"
         }
       ]
     }

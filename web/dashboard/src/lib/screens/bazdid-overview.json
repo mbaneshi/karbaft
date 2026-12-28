@@ -10,7 +10,7 @@
     "current": {
       "node": "tabs",
       "prop": "current",
-      "example": "/bazdid"
+      "example": "bazdid-overview"
     },
     "query": {
       "node": "tabs",
@@ -41,35 +41,35 @@
           "links": [
             {
               "label": "text:section.overview",
-              "href": "/bazdid"
+              "to": "bazdid-overview"
             },
             {
               "label": "text:section.pages",
-              "href": "/bazdid/pages"
+              "to": "bazdid-pages"
             },
             {
               "label": "text:section.sources",
-              "href": "/bazdid/sources"
+              "to": "bazdid-sources"
             },
             {
               "label": "text:section.devices",
-              "href": "/bazdid/devices"
+              "to": "bazdid-devices"
             },
             {
               "label": "text:section.places",
-              "href": "/bazdid/places"
+              "to": "bazdid-places"
             },
             {
               "label": "text:section.clicks",
-              "href": "/bazdid/clicks"
+              "to": "bazdid-clicks"
             },
             {
               "label": "text:section.paths",
-              "href": "/bazdid/paths"
+              "to": "bazdid-paths"
             },
             {
               "label": "text:section.live",
-              "href": "/bazdid/live"
+              "to": "bazdid-live"
             }
           ]
         }
