@@ -61,6 +61,7 @@ jobs:
       pull-requests: read
     outputs:
       code: ${{ steps.diff.outputs.code }}
+      held: ${{ steps.diff.outputs.held }}
       full: ${{ steps.diff.outputs.full }}
       tree: ${{ steps.proven.outputs.tree }}
       sets: ${{ steps.proven.outputs.sets }}
@@ -82,6 +83,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
           PR: ${{ github.event.pull_request.number }}
+          AUTHOR: ${{ github.event.pull_request.user.login }}
+          ATTEMPT: ${{ github.run_attempt }}
         run: |
           code=true
           if [ "$EVENT" = pull_request ]; then
@@ -96,6 +99,10 @@ jobs:
               esac
             done < <(git diff --name-only "$BASE...$HEAD")
           fi
+          # Dependabot's pull requests wait until somebody asks (scripts/ci-held.sh).
+          held=$(bash scripts/ci-held.sh)
+          echo "$held" >>"$GITHUB_OUTPUT"
+          [ "$held" != held=true ] || code=false
           echo "code=$code" >>"$GITHUB_OUTPUT"
           # A draft pull request runs only the short jobs (web, rust lint):
           # the long ones wait until it is marked ready. Pushes to dev are
@@ -353,6 +360,8 @@ jobs:
         run: shellcheck scripts/ci-scope.sh scripts/test-ci-scope.sh && bash scripts/test-ci-scope.sh
       - name: a draft is read now, not from the event
         run: shellcheck scripts/ci-full.sh scripts/test-ci-full.sh && bash scripts/test-ci-full.sh
+      - name: a Dependabot pull request waits to be asked
+        run: shellcheck scripts/ci-held.sh scripts/test-ci-held.sh && bash scripts/test-ci-held.sh
       - name: what the runner keeps between jobs
         run: shellcheck scripts/ci-trim scripts/test-ci-trim.sh && bash scripts/test-ci-trim.sh
       - name: the takeover script
@@ -400,6 +409,12 @@ jobs:
     needs: [changes, web, rust, deploy, boundary]
     runs-on: ubuntu-latest
     steps:
+      # A skipped required check counts as passed, so this one fails instead.
+      - name: NOT RUN, and not a pass
+        if: needs.changes.outputs.held == 'true'
+        run: |
+          echo "::error title=not run::Nothing was tested: a Dependabot pull request waits until somebody asks. Use Re-run all jobs, or put it in a bundle."
+          exit 1
       - uses: actions/checkout@v4
       - name: what this run covered
         env:
