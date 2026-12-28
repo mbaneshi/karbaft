@@ -8,7 +8,7 @@
 
 **Tech Stack:** Rust, sqlx/SQLite, minijinja, Python 3 (exporter only).
 
-**Spec:** `docs/superpowers/specs/2026-12-17-sample-customer-7-on-karbaft-design.md`
+**Spec:** the design for this site, 2026-12-17
 
 ## Global Constraints
 
@@ -107,6 +107,6 @@ Spec stage 1 only. Search, compare, sectors, authorities, articles, the look and
 - Modify: `.claude/CLAUDE.md` (record the 2026-12-16 priority: own sites onto KarBaft first)
 
 - [ ] **Step 1:** `cargo test --workspace` passes. Open a PR to `dev`; CI green; merge.
-- [ ] **Step 2 (founder's go):** release with `FEATURES=leads,appointments,shop,licenses the notes file vX.Y.Z "licences module"`. This also deploys to karbaft.ir, so read the script's feature guard first.
+- [ ] **Step 2 (founder's go):** release with `FEATURES=leads,appointments,shop,licenses the private ship script vX.Y.Z "licences module"`. This also deploys to karbaft.ir, so read the script's feature guard first.
 - [ ] **Step 3 (founder, sudo):** copy the binary and JSONL to the host; `sudo karb-ctl upgrade sample-customer-7 <binary>`; then `sudo karb-ctl exec sample-customer-7 -- data import --config /etc/karb/sample-customer-7.toml --command licenses.import --input <file>` (the file must be readable by the site's service user).
 - [ ] **Step 4: Verify** on `https://sample-customer-7.karbaft.ir`: `/licenses` loads; the sitemap has 4,902 `/licenses/` addresses; 20 random licences match sample-customer-7.example in title, issuer and item counts; record memory use and page time in `docs/metrics.md`.

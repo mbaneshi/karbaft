@@ -20,6 +20,7 @@ host, the control room's view of every site, then the first write verbs
 **Names used here.** `host2` is the control-room server (`ssh host2`); the
 control room is the `karbaft` site on it (`karb@karbaft`, config
 `/etc/karb/karbaft.toml`). `host` is the site host (`ssh host`).
+`host` and `host2` are sample names; use your own ssh names and your real host id.
 This repository is public: addresses, ports and keys appear only as
 placeholders (`<CONTROL_IP>`, `$SITE_WG_IP`, ...). The real values live in
 the founder's private notes and are pasted into each SSH session (step 0).
@@ -43,7 +44,7 @@ below are closed.
 - A checkout of this repository on the Mac (`~/svelte-rust-stack`) with the
   release tag fetched, and the build output of that release from
   `ship-karb.sh` (it holds `karb-agent`, see G4).
-- The private facts file (the notes file)
+- The private facts file
   for the public addresses.
 - For step 4 only: a release that contains the setup link (G1), the
   paused-page server (G3), an SMS provider on karbaft.ir and DNS for demo
@@ -505,7 +506,7 @@ Sign in to `https://karbaft.ir/admin/` as an admin and open
 - On the host, `sudo journalctl -u karb-agent --since -10min --no-pager`
   shows signed `GET /v1/status` requests answered, and no `unauthorized`.
   That is the signed check of G6.
-- On karbaft, `sudo -n /usr/local/sbin/karbaft-ops logs karb 10 warning` has
+- On `host2`, `sudo -n /usr/local/sbin/karbaft-ops logs karb 10 warning` has
   no `fleet poll failed`.
 - An `auth` badge means a wrong key, a wrong `id` or skewed clocks: compare
   `CONTROL_PUB` with `trusted_keys`, `id` with `host_id`, and
@@ -814,7 +815,7 @@ without storing it.
   «ادامه» → «در حال ادامه» → «آماده».
 - No token or phone number in either journal:
   `sudo journalctl -u karb-agent -u karb-job-runner --since -1h --no-pager | grep -c '<the token>'`
-  on the host and `karbaft-ops logs karb 60` on the second host show none.
+  on the host and `karbaft-ops logs karb 60` on `host2` show none.
 
 If it sticks in «تأیید شد», the follower is waiting for `provision_zone` or
 an SMS provider (`karbaft-ops logs karb 30 warning`). «پیوند نرسید» means

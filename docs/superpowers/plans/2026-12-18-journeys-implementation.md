@@ -9,7 +9,7 @@
 
 **Tech Stack:** Rust 2024, `karb_core::sdk` only, minijinja templates, sqlx via the SDK, the SDK `testkit`. No new dependency.
 
-**Spec:** `docs/superpowers/specs/2026-12-17-journeys-design.md` (approved by the founder 2026-12-17). Input: the sample customer 7 design `docs/superpowers/specs/2026-12-17-sample-customer-7-on-karbaft-design.md` and sample customer 7's own `docs/superpowers/specs/2026-11-28-assessment-on-catalog.md` (read only).
+**Spec:** `docs/superpowers/specs/2026-12-17-journeys-design.md` (approved by the founder 2026-12-17). Input: the design for sample customer 7, 2026-12-17, and sample customer 7's own `docs/superpowers/specs/2026-11-28-assessment-on-catalog.md` (read only).
 
 ## Global Constraints
 - Modules use only `karb_core::sdk` (boundary test). Module-to-module crate dependencies must be recorded in `ALLOWED_MODULE_EDGES` (`crates/core/tests/architecture.rs`) with a reason (F22).

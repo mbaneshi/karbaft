@@ -33,7 +33,7 @@
 - [ ] Remove both scratch instances, their `/etc/karb/instances` lines and noindex files. Expected: `karb-ctl status` lists neither.
 
 ## Task 2: The swap script
-**Files:** Create the notes file (ops tooling, outside the repo, executable); the usage is copied into the epic comment.
+**Files:** Create `swap-preview.sh` (ops tooling, outside the repo, executable); the usage is copied into the epic comment.
 **Interfaces:** Produces `swap-preview.sh <site> [--apply]`; reads the native pack from `sites-native/<site>/pack` (or `pack.json` plus `media/`), the preview line from `/etc/karb/instances`; writes `sites-native/<site>/SWAP.md` (backup file, hash, times, result).
 - [ ] Dry run (no `--apply`) prints, changes nothing: the preview's host and port, the data on it (counts of leads and pages), the backup it would take, the pack's page and media counts, `pack apply --dry-run` output on a scratch copy, and which refusals would fire.
 - [ ] Refusals (Review Focus 1 and 5): site not listed as a preview in `/etc/karb/instances`; host not `*.karbaft.ir`; a release lock present; a missing noindex file; no `--apply`.

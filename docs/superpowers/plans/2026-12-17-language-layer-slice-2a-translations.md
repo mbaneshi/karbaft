@@ -132,7 +132,7 @@ sample customer 1's preview pack (`~/.local/share/karbaft-ops/sites/sample-custo
 
 ### Task 7: sample customer 1's English, checked locally
 
-**Files:** Outside the repo (operator tools): the notes file, `…/translations-en.json`. In the repo: a line in `docs/runbooks/` only if a procedure is new.
+**Files:** Outside the repo (operator tools): a script that makes the English file, `…/translations-en.json`. In the repo: a line in `docs/runbooks/` only if a procedure is new.
 
 - [ ] **Step 1:** The script reads each place's `_en` fields from `/Users/bm/sample-customer-1.example/site/assets/map.js` and the pack's page slugs, and writes the import file for the 16 pages, the site name and tagline, and the menu. It fails loudly on a page with no English source.
 - [ ] **Step 2:** On a scratch site (not the host): apply `pack.json` with `languages = {base: fa, enabled: [en]}`, run `karb translations import`, then check: `/en/` and all 15 other `/en/…` pages return 200; `/` is byte-identical to before the import; the sitemap lists 32 URLs; one screenshot each of `/sample-page` and `/en/sample-page` shows RTL and LTR correctly.

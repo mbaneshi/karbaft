@@ -8,7 +8,7 @@
 
 **Tech Stack:** Rust (`karb_core::sdk` only), SQLite side tables, Python 3 standard library (exporter).
 
-**Spec:** the founder approved a licences import v2 on 2026-12-18 (open point 2 of `2026-12-18-journeys-implementation.md`, Task 0 step 3 and the "Founder-gated steps"). Source of the fields: `2026-12-17-sample-customer-7-on-karbaft-design.md` and the real catalogue (findings below). Parent: `2026-12-17-licenses-module-stage1.md`.
+**Spec:** the founder approved a licences import v2 on 2026-12-18 (open point 2 of `2026-12-18-journeys-implementation.md`, Task 0 step 3 and the "Founder-gated steps"). Source of the fields: the design for this site, 2026-12-17 and the real catalogue (findings below). Parent: `2026-12-17-licenses-module-stage1.md`.
 
 ## What the data says (checked 2026-12-18 on `sample-customer-7.sqlite`, read-only)
 - Every inquiry item (40,363) carries `answer_reference` (the authority), `gateway` and `mode` (`برخط` or `غیر برخط`); the other kinds carry none. 81 distinct authorities = sample customer 7's 81. Each inquiry label has exactly one authority.
@@ -57,8 +57,8 @@
 - [ ] Implement with two extra reads (meta, then check and family by label and id); tests pass. Run `cargo test -p karb-module-journeys` unchanged. Commit.
 
 ## Task 5: Parity with sample customer 7 on the real data
-**Files:** Create `crates/modules/licenses/tests/sample_customer_7_parity.rs`.
-- [ ] A test marked `#[ignore]`, run by hand with `KARB_SAMPLE_CUSTOMER_7_JSONL=<export> KARB_SAMPLE_CUSTOMER_7_ORACLE=<oracle> cargo test -p karb-module-licenses --test sample_customer_7_parity -- --ignored`: imports every batch, runs `licenses.derive`, and asserts: the base kit equals the oracle's 9 labels; the families equal the oracle's 1,931 as a partition (compared by member sets, not ids); the 81 authorities equal; every licence's applicant flags equal; derive runs in a measured time (record it). CI cannot hold the 4,902-licence catalogue, so the small-catalogue tests of task 3 are the CI proof and this run is the real-data proof.
+**Files:** Create the parity test in the licences module.
+- [ ] The parity test in the licences module, marked `#[ignore]` and run by hand: imports every batch, runs `licenses.derive`, and asserts: the base kit equals the oracle's 9 labels; the families equal the oracle's 1,931 as a partition (compared by member sets, not ids); the 81 authorities equal; every licence's applicant flags equal; derive runs in a measured time (record it). CI cannot hold the 4,902-licence catalogue, so the small-catalogue tests of task 3 are the CI proof and this run is the real-data proof.
 - [ ] Run it; paste the figures into the PR. Expected: base kit 9, families 1,931 with the same partition, authorities 81, applicant flag differences 0. Commit.
 
 ## Task 6: Runbook and the next steps (not worker tasks)
