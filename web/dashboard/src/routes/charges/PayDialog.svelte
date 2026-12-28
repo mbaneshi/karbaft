@@ -1,10 +1,14 @@
 <script lang="ts">
 	import { Button, DatePicker, Dialog, Select, TextField, ToggleGroup, toasts } from '$lib/components';
 	import { CHARGES } from './messages';
-	import { message, money, requestId, rials, run } from './logic';
+	import { message, money, requestId, rials, run, siteZone } from './logic';
+	import { DEFAULT_TZ, nowLocal } from '$lib/widgets/datetime';
 	import MoneyField from './MoneyField.svelte';
 
 	/** «پرداخت شد»: what the owner saw arrive. Sent twice with one id, it is recorded once. */
+	// Today is the site's day, not the UTC one.
+	let zone = DEFAULT_TZ;
+	void siteZone().then((z) => (zone = z));
 	let {
 		target = $bindable(null),
 		done
@@ -27,7 +31,7 @@
 		if (!target) return;
 		open = true;
 		typed = String(Math.max(0, Math.trunc(target.owed_rial / 10)) || '');
-		paidOn = new Date().toISOString().slice(0, 10);
+		paidOn = nowLocal(zone).day;
 		method = 'card';
 		how = 'full';
 		tracking = error = '';
