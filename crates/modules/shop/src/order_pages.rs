@@ -816,12 +816,28 @@ fn order_page(read: &mut Read, input: PageInput) -> PageFuture<'_> {
 
 #[cfg(test)]
 mod form_key_tests {
-    use super::{form_key, is_token};
+    use super::{PageInput, Read, checkout_page, form_key, is_token};
+    use karb_core::sdk::testkit::TestSite;
 
     #[test]
     fn a_form_key_is_a_token_and_no_two_are_alike() {
         let keys: std::collections::HashSet<String> = (0..64).map(|_| form_key()).collect();
         assert_eq!(keys.len(), 64);
         assert!(keys.iter().all(|k| is_token(k)), "{keys:?}");
+    }
+
+    #[tokio::test]
+    async fn the_checkout_page_gives_its_form_a_new_key_each_time() {
+        let s = TestSite::new(vec![Box::new(crate::Shop)]).await;
+        let mut keys = Vec::new();
+        for _ in 0..2 {
+            let mut read = Read::begin(s.pool()).await.unwrap();
+            let data = checkout_page(&mut read, PageInput::default())
+                .await
+                .unwrap();
+            keys.push(data["key"].as_str().unwrap().to_owned());
+        }
+        assert!(keys.iter().all(|k| is_token(k)), "{keys:?}");
+        assert_ne!(keys[0], keys[1]);
     }
 }
