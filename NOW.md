@@ -1,6 +1,6 @@
 # Now
 
-**Updated: 2026-12-28 07:33 Tehran** by session 5, the supervisor. State of the hour: `.claude/skills/takeover/supervisor brief`.
+**Updated: 2026-12-28 07:46 Tehran** by session 5, the supervisor. State of the hour: `.claude/skills/takeover/supervisor brief`.
 The role and its limits: `docs/operations/SUPERVISOR_MANDATE.md`. The script and the mandate are in `dev` since #1390;
 FD-64 to FD-69 are in `dev` since carrier 1 (#1391).
 
@@ -53,7 +53,7 @@ customer's data, the law, access and servers; they have their own rows below.
 | (the text itself) | 3 | `docs/kernel-made-of` | `KERNEL.md`, the entry rule, rows FD-77 to FD-79: 28th 16:00 |
 | (the rules, while writing) | `modular` | | a warning after an edit, never a block: 30th 18:00. The map of what leaves server and kernel, two numbers per row, lines left and closed doors: 31st 18:00 |
 | event ledger | 3 | `refactor/event-golden-and-names` | works, in `dev` |
-| outbound queue | `ent-org` | `claude/old-prs-messages` | works; a message can be stopped before sending: the six old reminder pieces |
+| outbound queue | verdict: steward worker 2; after it, open | `claude/old-prs-messages` | works; a message can be stopped before sending: the six old reminder pieces |
 | time | `mcp` | | works with the rights its module declares; the ledger calls every such actor "system". Count first, 31st 12:00 |
 | port | nobody | | works |
 | catalogue of abilities | `cell-spec` | its own | works; each module registers in its own function, 29th 20:00 |
@@ -62,7 +62,7 @@ customer's data, the law, access and servers; they have their own rows below.
 | **move 1:** a module's work leaves the server | `mcp`, `shop` (from 6) | `refactor/owner-work-train` `02d73102b`, `refactor/visitor-form-step` | one door built, second run by `contract-crate` 28th 20:00, then F reads four names, then the founder; the form step on shop 29th 20:00. Booking and shop are the pattern; no other module moves before it stands |
 | **move 2:** its tests stand beside it | `contract-crate` | `claude/tests-beside-booking` | 30th 12:00 |
 | **move 3:** no raw database query in it | `engine-spec` | `claude/module-without-raw-db` | count 29th 12:00, sketch 30th 18:00 |
-| **move 4:** its texts and its registration are its own | `ent-org`, `cell-spec` | `local/module-texts` | 29th 20:00 |
+| **move 4:** its texts and its registration are its own | `shop` (texts, after v0.18.38), `cell-spec` | `local/module-texts` | 29th 20:00 |
 | later: language, country, currency as data; business meaning out of the kernel | nobody | | after the pattern; each move out of the kernel is asked by itself |
 | **release and way back** | `CI throughput`, `accounts`, `contract-file`, 1 | `claude/cut-proof-rollback`, `ci/verdict-gate` | runs beside everything; never waits for a primitive |
 | **faults, and what the founder can see** | the areas below | `train/*` | goes into the next version |
@@ -107,7 +107,7 @@ founder's approval.
 | **Way back and servers** | `accounts` | | list of planted faults per check · the site closed until the new version is checked, 30th 12:00 · which data survives a way back, 29th 16:00 |
 | **Kernel** | `engine-spec` | `export`, `cell-spec`, `modular`; `F` reads designs; 3 writes the kernel text today 16:00 and answers | change of shape, page for F 29th 20:00 · registration per module (`cell-spec`) 29th 20:00 · new-module trial (`modular`) 29th 20:00, six numbers 30th 12:00, warning while editing 30th 18:00, map 31st 18:00 · the document reader and its table (`export`) 28th 18:00, ready constraints 31st 12:00 |
 | **Modules out of the server** | `mcp` | `shop`, `provision-fixes`, `contract-crate`; 6 answers and reads | who calls a command (from 6, nearly built, `refactor/visitor-form-step`) 29th 20:00 · the form step on the shop (`shop`) 29th 20:00 · one door with F's names (`contract-crate`) 28th 20:00 · booking on the visitor's sign-in (`provision-fixes`) page 30th 20:00, built 2 January · one engine that builds a site 30th 16:00 |
-| **What people see** | `ent-org` | 2, the eye for looks | verdict on six reminder pieces 28th 14:00 · three ready pieces joined 29th 12:00 · texts of booking and shop beside their modules 29th 20:00 · look pictures with 2's recommendation 28th 17:00 |
+| **What people see** | `Mbaneshi karbaft` | 2, the eye for looks | descriptions = component (Mbaneshi karbaft) · shared DataTable and the overview in Portuguese (Karbaft platform audit) · who owns the templates (steward worker 3) · three ready pieces joined by `shop` 29th 12:00 · texts of booking and shop beside their modules 29th 20:00 · look pictures with 2's recommendation 28th 17:00 |
 | **Old work and order** | `13` | `steward`, the nine areas | four verdicts and one list of candidates for closing 28th 18:00 · the project board 29th 18:00 · holds every lead to the dates |
 
 **Ten counts for the interface programme #670 (the founder, 28 December, 07:20).** Only counting; until F's page and the founder's decision no new block, pattern or name is built. Each on its machine's own branch, `docs/operations/ui-count/NN-*.md`: 01, 02, 03 pages (steward workers 1, 2, 3; the last one joins them as `00-pages.md`) · 04 the programme (`Karbaft architecture review`) · 05 the two switched-off pages (`contract-file`) · 06 the shop's product list from a tree (`cell-design`) · 07 place of a module (`modular`, its own trial) · 08 templates (`Svelte-Rust stack architecture review`) · 09 texts (`Mbaneshi karbaft`) · 10 base line (`Karbaft platform audit and improvements`). `13` names missing files at 10:00 and 12:00.
@@ -115,8 +115,12 @@ The one door (`refactor/owner-work-train`) is with `contract-crate`: F's three c
 
 **v0.18.38** is joined by `shop` on `claude/train-v0.18.38` (base `a76d408cc`): library updates and the first-month guide `b5f1a784`, the kernel text `7239cf895`, `mcp`'s `52f9a04e`. Whole check on `shop`'s machine, packs from v0.18.37 there and back by `contract-file`. Nothing is added after the check starts.
 
+**v0.18.39** is joined by `CI throughput investigation` on `claude/train-v0.18.39`, on top of v0.18.38: the pieces rescued from the old requests (#1083 without #956, #933 with the founder's label, #1419, eight documents) and small repairs that are ready when the machine is free.
+
+`ent-org` is not attached to this repository (found 28th, 07:45): it owns nothing here.
+
 Outside the sections: **7** independent reviewer · **5** supervisor: decides, assigns, answers the founder · **4** saved what exists only on the Mac (done 07:24) and closes.
-Finished today: v0.18.36 live (06:40) · five library updates (`shop`, `0a7ec98c`, for v0.18.38) · the verdict on each of the 387 raw calls (`engine-spec`) · one door for what waits for a person (6, second run open).
+Finished today: v0.18.36 live (06:40) · five library updates (`shop`, `0a7ec98c`, for v0.18.38) · the verdict on each of the 387 raw calls (`engine-spec`) · one door for what waits for a person (6, second run open). · v0.18.37 passed the whole cloud check · eight old requests closed by the founder (63 open)
 
 Session 8, the Android app and the other cloud sessions are parked: ask session 5 before waking one. Messages between sessions work only
 between open sessions of the founder's account.
@@ -160,7 +164,7 @@ and the reviewed files (`FOUNDER_DECISIONS.md`, the mandate, `.claude/CLAUDE.md`
 | Merge work whose issue says "Not authorised for implementation" | after the founder's exact words, logged |
 | Upgrade karbaft.ir | session 1, backup first, report after (FD-50) |
 | Customer sites | stay on v0.18.35; each upgrade is asked, one site at a time (FD-64) |
-| Release | session 1 only merges, tags and installs. **No fixed hour (the founder, 28 December, about 05:57):** what is ready is tested in the cloud at once and goes live at once. **v0.18.36** `9ca369a13`: live on karbaft.ir since 06:40, 2 to 3 seconds without an answer; our own runner tests it afterwards on `dev`. **v0.18.37** `a76d408cc` (#1418), whole check running at `CI throughput investigation`; two visible faults on the blog page and two outdated tests were repaired after shop's red run of `c9c625b8a`; the founder accepted the blog's new day, summary and way back in the there-and-back test, for this version only. It is frozen; only the repair of a red test changes it. **v0.18.38**: joined as soon as something is ready. karbaft.ir goes live on the cloud machine's whole green result, backup first, our own runner afterwards (FD-74 to FD-76). A version that changes `ci.yml` is asked first. Customer sites stay on v0.18.35. **Finished something? Push it and tell session 5 or 13; it goes into the next version, not into an evening's.** |
+| Release | session 1 only merges, tags and installs. **No fixed hour (the founder, 28 December, about 05:57):** what is ready is tested in the cloud at once and goes live at once. **v0.18.36** `9ca369a13`: live on karbaft.ir since 06:40, 2 to 3 seconds without an answer; our own runner tests it afterwards on `dev`. **v0.18.37** `a76d408cc` (#1418), PASSED in the cloud 28th 07:43 (22 parts, 10,814 tests), session 1 merges and installs it; two visible faults on the blog page and two outdated tests were repaired after shop's red run of `c9c625b8a`; the founder accepted the blog's new day, summary and way back in the there-and-back test, for this version only. It is frozen; only the repair of a red test changes it. **v0.18.38**: joined as soon as something is ready. karbaft.ir goes live on the cloud machine's whole green result, backup first, our own runner afterwards (FD-74 to FD-76). A version that changes `ci.yml` is asked first. Customer sites stay on v0.18.35. **Finished something? Push it and tell session 5 or 13; it goes into the next version, not into an evening's.** |
 | Close or edit pull requests and issues | the founder; sessions prepare lists and texts |
 | Spending, messages to people outside, prices, publishing, deleting, customer data, permissions | the founder |
 
@@ -177,9 +181,9 @@ Base: `train/v0.18.36` `9ca369a13`. Verdicts by 28th, 14:00, in `docs/old-prs/AR
 
 | Area | Owner | Pull requests | Branch |
 |---|---|---|---|
-| looks and blocks | 2, then `ent-org` | #924 and #883 done on `local/look-join`; #986 #1007 #950 #1013 #1008 #876: pictures first, the founder picks | `local/look-join` |
+| looks and blocks | steward worker 2 (verdicts, now) | #924 and #883 done on `local/look-join`; #986 #1007 #950 #1013 #1008 #876: pictures first, the founder picks | `local/look-join` |
 | kernel and registration | 3 for the verdicts, `cell-spec` for the work | the split of `app.rs` and `public.rs` was measured and saves no conflict (19 / 19, 22 / 22), so it does not go in. Instead each module registers in its own function, 29th, 20:00. Verdicts on #828 #1009 #1003 with F | the owner's |
-| message queue and reminders | `ent-org` | #972 #987 #978 #984 #1001 #1006, one chain on #972. Corrected 28th, 06:39: #972 stores nothing new, #978 and #984 add a table (`appointments_queued`), and all six add names to the sdk; so `F` reads the names and the founder is asked before `dev` | `claude/old-prs-messages` |
+| message queue and reminders | steward worker 2 (verdicts, now) | #972 #987 #978 #984 #1001 #1006, one chain on #972. Corrected 28th, 06:39: #972 stores nothing new, #978 and #984 add a table (`appointments_queued`), and all six add names to the sdk; so `F` reads the names and the founder is asked before `dev` | `claude/old-prs-messages` |
 | sign-in and setup link | `provision-fixes` | #933 #797 #801; the setup link without a column replaces #797 | `claude/old-prs-sign-in` |
 | files, pictures, documents | `export` | #956 #1083 #1408 (red in lint and tests) | `claude/old-prs-files` |
 | a site from its home | `cell-spec` | #892 #1177 #1024 | `claude/old-prs-home` |
