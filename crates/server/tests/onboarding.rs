@@ -1023,3 +1023,187 @@ async fn a_packs_booking_hours_are_to_be_checked_by_the_owner() {
     assert_eq!(status, StatusCode::OK, "{body}");
     assert_eq!(step(&body, "booking_hours")["done"], true, "{body}");
 }
+
+/// Every module, the owner signed in.
+async fn every_module() -> (Router, AppState, String, tempfile::TempDir) {
+    let dir = tempfile::tempdir().unwrap();
+    let mut modules: Vec<Box<dyn Module>> = vec![Box::new(SiteModule)];
+    modules.extend(karb_modules::all());
+    let (app, state) = build_app_with(
+        Config::minimal(dir.path()),
+        modules,
+        Capabilities::default(),
+    )
+    .await
+    .unwrap();
+    create_user(&state.pool, "owner", pw(), "admin")
+        .await
+        .unwrap();
+    let owner = login(&app, "owner").await;
+    (app, state, owner, dir)
+}
+
+/// The whole list as `key done review href skippable`, one line each.
+async fn listed(app: &Router, owner: &str) -> Vec<String> {
+    let (status, body, text) = get(app, Some(owner)).await;
+    assert_eq!(status, StatusCode::OK, "{text}");
+    let steps = body["steps"].as_array().unwrap();
+    steps
+        .iter()
+        .map(|s| {
+            format!(
+                "{} {} {} {} {}",
+                s["key"].as_str().unwrap(),
+                s["done"],
+                s["review"],
+                s["href"].as_str().unwrap(),
+                s["skippable"]
+            )
+        })
+        .collect()
+}
+
+/// The list of a blank crafts site without the shop's two steps.
+const WITHOUT_SHOP: [&str; 6] = [
+    "name false false /settings/site false",
+    "contact false false /e/page/new false",
+    "logo false false /settings/site false",
+    "privacy false false /e/page/new false",
+    "craft_facts false true /e/page false",
+    "first_post false false /e/post/new true",
+];
+
+/// A crafts site, so that a step of the server's own stands between the two
+/// the shop answers.
+async fn crafts(app: &Router, owner: &str) {
+    let industry = json!({"industry": "صنایع دستی و کسب‌وکار خانگی"});
+    set(app, owner, "brain", industry).await;
+}
+
+/// The whole list, in order, with the shop's steps at their two places: open,
+/// done, and gone with the module switched off.
+#[cfg(feature = "shop")]
+#[tokio::test]
+async fn the_shops_steps_keep_their_places_on_and_off() {
+    let (app, state, owner, _dir) = every_module().await;
+    crafts(&app, &owner).await;
+    let with = |first: &'static str, delivery: &'static str| {
+        let mut all = WITHOUT_SHOP.to_vec();
+        all.insert(4, first);
+        all.insert(6, delivery);
+        all
+    };
+    assert_eq!(
+        listed(&app, &owner).await,
+        with(
+            "first_product false false /shop/products/new true",
+            "delivery false false /shop/delivery true",
+        )
+    );
+    create(
+        &app,
+        &owner,
+        "shop_settings",
+        json!({"key": "site", "on_delivery": true, "card": false, "card_number": "",
+            "card_holder": "", "after_note": ""}),
+    )
+    .await;
+    let category = json!({"name": "نان", "slug": "bread", "position": 1,
+        "attributes": [], "published": true});
+    let category = create(&app, &owner, "shop_category", category).await;
+    let product = json!({"name": "نان سنگک", "slug": "sangak", "code": "S1",
+        "category": category, "price_rial": 100_000, "in_stock": true,
+        "photos": [], "description": "", "attributes": [], "published": true});
+    create(&app, &owner, "shop_product", product).await;
+    // Paid but nothing delivers: still the delivery methods.
+    assert_eq!(
+        listed(&app, &owner).await,
+        with(
+            "first_product true false /shop/products/new true",
+            "delivery false false /shop/delivery true",
+        )
+    );
+    create(
+        &app,
+        &owner,
+        "shop_delivery_method",
+        json!({"name": "تحویل حضوری", "price_rial": 0, "position": 1, "active": true}),
+    )
+    .await;
+    assert_eq!(
+        listed(&app, &owner).await,
+        with(
+            "first_product true false /shop/products/new true",
+            "delivery true false /shop/delivery true",
+        )
+    );
+    // A row written by another process, the live switch not yet told: the
+    // product step follows the row, the delivery step the live switch.
+    let row = "UPDATE site_modules SET enabled = ? WHERE module = 'shop'";
+    sqlx::query(row).bind(0).execute(&state.pool).await.unwrap();
+    let mut live_only = WITHOUT_SHOP.to_vec();
+    live_only.insert(5, "delivery true false /shop/delivery true");
+    assert_eq!(listed(&app, &owner).await, live_only);
+    sqlx::query(row).bind(1).execute(&state.pool).await.unwrap();
+    switch_shop_off(&state).await;
+    assert_eq!(listed(&app, &owner).await, WITHOUT_SHOP);
+}
+
+#[cfg(not(feature = "shop"))]
+#[tokio::test]
+async fn a_build_without_the_shop_lists_no_step_of_it() {
+    let (app, _state, owner, _dir) = every_module().await;
+    crafts(&app, &owner).await;
+    assert_eq!(listed(&app, &owner).await, WITHOUT_SHOP);
+}
+
+/// The delivery check reads the site's own rows, then booking's, then the
+/// shop's categories and products, whether the shop is on or off.
+#[cfg(all(feature = "shop", feature = "appointments"))]
+#[tokio::test]
+async fn the_delivery_check_reads_the_same_rows_in_the_same_order() {
+    let (app, state, owner, _dir) = every_module().await;
+    let category = json!({"name": "فنی نمونه", "slug": "bread", "position": 1,
+        "attributes": [], "published": true});
+    let category = create(&app, &owner, "shop_category", category).await;
+    let product = json!({"name": "فنی نمونه", "slug": "sangak", "code": "S1",
+        "category": category, "price_rial": 100_000, "in_stock": true,
+        "photos": [], "description": "", "attributes": [], "published": true});
+    create(&app, &owner, "shop_product", product).await;
+    let location = json!({"name": "فنی نمونه", "timezone": "Asia/Tehran"});
+    create(&app, &owner, "location", location).await;
+    let expected = [
+        "  location فنی نمونه: فنی نمونه",
+        "  category bread: فنی نمونه",
+        "  product sangak: فنی نمونه",
+    ];
+    for enabled in [1, 0] {
+        sqlx::query("UPDATE site_modules SET enabled = ? WHERE module = 'shop'")
+            .bind(enabled)
+            .execute(&state.pool)
+            .await
+            .unwrap();
+        let lines = karb_server::pack::sample_strings(&state).await.unwrap();
+        assert_eq!(lines, expected);
+    }
+}
+
+/// The owner's switch, through the command (the row and the live state).
+#[cfg(feature = "shop")]
+async fn switch_shop_off(state: &AppState) {
+    let mut actor = karb_core::auth::Actor::system();
+    actor.perms = vec!["modules:write".into()];
+    let ctx = karb_core::ctx::Ctx {
+        lang: None,
+        actor,
+        clock: state.clock.clone(),
+        ids: state.ids.clone(),
+        cause: None,
+    };
+    let input = json!({"module": "shop", "enabled": false});
+    state
+        .commands
+        .run(&ctx, "modules.set_enabled", input)
+        .await
+        .unwrap();
+}
