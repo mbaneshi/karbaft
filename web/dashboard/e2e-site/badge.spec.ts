@@ -97,6 +97,8 @@ const badges = (page: Page) =>
 			return {
 				id: el.id,
 				number: el.classList.contains('l-badge-number'),
+				digits: span.textContent!.trim().length,
+				oneLine: t.height < parseFloat(getComputedStyle(span).fontSize) * 2,
 				half: el.dataset.fill === 'half',
 				left: r.left,
 				right: r.right,
@@ -156,11 +158,17 @@ for (const mode of ['light', 'dark'] as const)
 				const by = Object.fromEntries(all.map((b) => [b.id, b]));
 				for (const b of all) {
 					expect(b.inside, `${id}: ${b.id}: the label is not clipped`).toBe(true);
-					if (b.number && !b.half) expect(Math.abs(b.width - b.height), `${id}: ${b.id} is a circle (${b.width} × ${b.height})`).toBeLessThanOrEqual(0.5);
+					// One and two digits stand in a circle; a third makes it a pill of the same height.
+					if (b.number && !b.half && b.digits < 3) expect(Math.abs(b.width - b.height), `${id}: ${b.id} is a circle (${b.width} × ${b.height})`).toBeLessThanOrEqual(0.5);
+					if (b.number && !b.half && b.digits >= 3) expect(b.width, `${id}: ${b.id} is a pill (${b.width} × ${b.height})`).toBeGreaterThan(b.height + 1);
 					if (b.half) {
 						expect(b.inHalf, `${id}: ${b.id}: the label is in the filled half`).toBe(true);
 						expect(b.halfFills, `${id}: ${b.id}: the half is filled to the outline`).toBe(true);
-						expect(b.halfWidth, `${id}: ${b.id}: one half`).toBeLessThan(b.width / 2 + 1);
+						// The label stands on one line; its half is one half where there is room, and
+						// where there is not, the badge fills its line and the pale half keeps a width.
+						expect(b.oneLine, `${id}: ${b.id}: the label is on one line`).toBe(true);
+						if (b.width < b.parentWidth - 1) expect(b.halfWidth, `${id}: ${b.id}: one half`).toBeLessThan(b.width / 2 + 1);
+						expect(b.width - b.halfWidth, `${id}: ${b.id}: the pale half is there`).toBeGreaterThanOrEqual(16);
 					}
 				}
 				// Alone in a centred box it is centred; a grid cell and a card do not stretch it.
