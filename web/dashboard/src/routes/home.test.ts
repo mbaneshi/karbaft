@@ -25,7 +25,7 @@ import type { MenuContext } from '$lib/menu';
 import { problemMessage } from '$lib/messages';
 import { HOME } from '$lib/messages/home';
 import { OVERVIEW } from '$lib/messages/overview';
-import { SCREENS } from '$lib/screens';
+import { SCREENS } from '$lib/screens/all';
 import { settle } from '$lib/testing/drawing';
 import type { WalletStatus } from '$lib/types';
 import type { ViewNode } from '$lib/api/views';

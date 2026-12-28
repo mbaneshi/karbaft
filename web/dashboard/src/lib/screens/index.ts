@@ -10,6 +10,9 @@
  * (`crates/server/tests/screens.rs`) checks every file with the kernel's
  * `check_view`, as written and with its arguments' examples filled in.
  *
+ * Each screen has its own module here (`./<screen>.ts`), so a route loads only
+ * its own document and words. `./all` holds them together, for the tests.
+ *
  * A screen that also has a route's own drawing draws from its document
  * only when its switch is on. Every switch is off: to try the documents in
  * one browser, run
@@ -20,17 +23,6 @@
  * its blocks reads for itself through `apiReads`.
  */
 import type { ViewNode } from '$lib/api/views';
-import { LOCALE } from '$lib/i18n';
-import { INBOX as EN_INBOX } from '$lib/messages/en/inbox';
-import { USAGE as EN_USAGE } from '$lib/messages/en/usage';
-import { USAGE } from '$lib/messages/usage';
-import { INBOX } from '../../routes/inbox/messages';
-import { BAZDID } from '$lib/messages/bazdid';
-import { FLEET, REQUESTS } from '$lib/messages/fleet';
-import { HOME } from '$lib/messages/home';
-import bazdidOverview from './bazdid-overview.json';
-import daftarTable from './daftar-table.json';
-import operatorHome from './operator-home.json';
 
 export type ScreenName = 'bazdid-overview' | 'daftar-table' | 'operator-home';
 
@@ -85,20 +77,6 @@ export interface ScreenDocument {
 
 /** How a document names a word of its module's words. Declared first: `SCREENS` words a document as it loads. */
 export const TEXT = 'text:';
-
-/** A JSON file as a document; its shape is checked by the server test, not here. */
-const document = (file: unknown) => file as ScreenDocument;
-
-/** Each screen's document, worded in the language of this page load. */
-export const SCREENS: Record<ScreenName, ScreenDocument> = {
-	'bazdid-overview': document(worded(bazdidOverview, BAZDID)),
-	'daftar-table': document(daftarTable),
-	// In Portuguese the inbox's and the usage page's words stay English here, as this screen
-	// showed them before its document was one for every language: texts wait for the founder.
-	'operator-home': document(
-		worded(operatorHome, { home: HOME, fleet: FLEET, requests: REQUESTS, inbox: LOCALE === 'pt' ? EN_INBOX : INBOX, usage: LOCALE === 'pt' ? EN_USAGE : USAGE })
-	)
-};
 
 /**
  * Which screens draw from their document for everyone. All off on merge:

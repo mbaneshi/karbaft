@@ -3,11 +3,10 @@ import { expect, it, vi } from 'vitest';
 import { KIT } from '$lib/messages/kit';
 import OperatorHome from './OperatorHome.svelte';
 
-vi.mock('$lib/screens', async (original) => {
-	const real = await original<typeof import('$lib/screens')>();
-	const doc = real.SCREENS['operator-home'];
-	const wrong = { ...doc, root: { ...doc.root, props: { title: 'text:home.x' } } };
-	return { ...real, SCREENS: { ...real.SCREENS, 'operator-home': wrong } };
+vi.mock('$lib/screens/operator-home', async (original) => {
+	const real = await original<typeof import('$lib/screens/operator-home')>();
+	const doc = real.OPERATOR_HOME;
+	return { OPERATOR_HOME: { ...doc, root: { ...doc.root, props: { title: 'text:home.x' } } } };
 });
 
 it('a refused operator home says so and shows no key to a person', () => {

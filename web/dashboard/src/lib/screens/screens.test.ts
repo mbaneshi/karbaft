@@ -17,7 +17,8 @@ import served from '../../../e2e/fixtures/views.json';
 import { INBOX } from '../../routes/inbox/messages';
 import bazdidFa from './bazdid-overview.json';
 import daftar from './daftar-table.json';
-import { fill, SCREENS, worded, TREE_KEY, TREE_SCREENS, useTree, type ScreenDocument, type ScreenName, type SwitchedScreen } from './index';
+import { SCREENS } from './all';
+import { fill, worded, TREE_KEY, TREE_SCREENS, useTree, type ScreenDocument, type ScreenName, type SwitchedScreen } from './index';
 import { frameErrors } from './check';
 import homeFa from './operator-home.json';
 
@@ -185,7 +186,7 @@ describe('screen documents', () => {
 		localStorage.setItem('karb.dashboard.lang', 'en');
 		vi.resetModules();
 		try {
-			const english = await import('./index');
+			const english = { ...(await import('./index')), ...(await import('./all')) };
 			expect(english.SCREENS['bazdid-overview']).toEqual(worded(FILES['bazdid-overview.json'], EN_BAZDID));
 			// a document without words is the same in every language
 			expect(english.SCREENS['daftar-table']).toEqual(FILES['daftar-table.json']);
@@ -201,7 +202,7 @@ describe('screen documents', () => {
 		localStorage.setItem('karb.dashboard.lang', 'pt');
 		vi.resetModules();
 		try {
-			const portuguese = await import('./index');
+			const portuguese = await import('./all');
 			const root = portuguese.SCREENS['bazdid-overview'].root;
 			expect(node(root, 'visitors').props?.label).toBe(PT_BAZDID.visitorsTitle);
 			expect(portuguese.SCREENS['bazdid-overview']).toEqual(worded(FILES['bazdid-overview.json'], PT_BAZDID));
