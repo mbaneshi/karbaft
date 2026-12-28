@@ -1,6 +1,6 @@
 # Now
 
-**Updated: 2026-12-28 08:42 Tehran** by session 5, the supervisor. State of the hour: `.claude/skills/takeover/supervisor brief`.
+**Updated: 2026-12-28 08:44 Tehran** by session 5, the supervisor. State of the hour: `.claude/skills/takeover/supervisor brief`.
 The role and its limits: `docs/operations/SUPERVISOR_MANDATE.md`. The script and the mandate are in `dev` since #1390;
 FD-64 to FD-69 are in `dev` since carrier 1 (#1391).
 
@@ -39,6 +39,25 @@ evolvable platform is." Row FD-73 on `docs/fd-73-debt-first`.
   **A yes to the text is no leave to move anything: every move is asked by itself.** Session 3 writes it into `KERNEL.md`.
 
 **The founder, 28 December, about 08:40; goes before everything below.** No site has been handed to a customer yet, so the dashboard is not "after the customer's site": same weight, now. Quality counts as much as freedom. The direction for `F`'s text: **every ability open, with quality control.** And: **no dates and hours any more.** An assignment has an order, not a deadline; whoever finishes takes the next piece at once and says so in one line.
+
+**The seven refusals are lifted (the founder, 28 December, about 08:43).** The rule is no longer "forbidden" but "allowed, with a measure": free canvas, overlap and layers (FD-18, lifted by the founder) · free values on style beside the named steps · free colour and gradient · movement without end, moving band, flowing ground · more typefaces, files on the site itself · video · the assistant writing code for a new piece (after the first six, needs a safe place to run). **Unchanged:** nothing foreign in a page; the ceiling for decorative script; reduced motion means no motion, anything over five seconds can be stopped, text stays readable; the assistant writes no number and no address, data comes from reads and logic from commands; a stored name stays valid for ever, so `F` reads the format of a free value once before any site stores one. **Nothing of D reaches `dev` without its own measure.**
+
+| | What | Owner | Order |
+|---|---|---|---|
+| A | the row in the decision book, the change to FD-18, one line "lifted, 28 December" in the plans and notes that held the six defaults | `3` | now |
+| B | a whole card is one link | `modular` | now, to `dev` |
+| B | a pack can switch on the header that stays | `15` | now, to `dev` |
+| C | the motion design, with `F`'s three answers (stop, ceiling, words) | `2` | now |
+| E | **the checker measures instead of forbidding:** readable, text not covered, not broken at phone width, weight of the page, glass on a cheap phone | `engine-spec` leads; `steward worker 3` readability | now, the biggest; before D |
+| D1 | glass header | `cell-spec` | after line A |
+| D2 | layers and overlap | `Mbaneshi karbaft` | after the form as blocks, when `F` has defined the format |
+| D3 | drifting light | `cell-design` | after drift and hold |
+| D4 | the richer answer to the pointer | `cell-spec` | with line A's three, then the light in a card |
+| D5 | moving band | `cell-design` | after D3 |
+| D6 | choosing day and time without a reload | `provision-fixes` | after its present piece |
+| F | the text on the engine's architecture; format of a free value and of a layer | `F` | now |
+
+Fonts, video and code by the assistant have no owner yet: after D.
 
 **The dashboard's quality, page by page (repairs, no new look).** For every page of a group: waiting, empty and failed look and speak the same, with the parts that exist; 360 px without sideways scroll; everything by keyboard; readable in light and dark; Persian, English and Portuguese words complete. Shared parts are changed only by `Karbaft platform audit`, who leads. One picture before and after per page; reference pictures change only after the founder has seen them. The list of pages: `docs/operations/ui-count/00-pages.md` (`5e8d01ba7`).
 
@@ -127,7 +146,7 @@ The one door (`refactor/owner-work-train`) is with `contract-crate`: F's three c
 
 **v0.18.38** is joined by `shop` on `claude/train-v0.18.38` (base `a76d408cc`): library updates and the first-month guide `b5f1a784`, the kernel text `7239cf895`, `mcp`'s `52f9a04e`. Whole check on `shop`'s machine, packs from v0.18.37 there and back by `contract-file`. Nothing is added after the check starts.
 
-**The interface, the founder's order of 08:23 (28 December; goes before everything below about the interface).** Finish the half-done work and bring it to `dev`; only finishing: no piece, name or stored shape beyond what is written. `F` writes the text on the engine's architecture; until the founder has said yes to it, new designs (named choice, material, named slot, a module's page) stay on branches, and the seven earlier refusals are neither lifted nor used as a reason.
+**The interface, the founder's order of 08:23 (28 December; goes before everything below about the interface).** Finish the half-done work and bring it to `dev`; only finishing: no piece, name or stored shape beyond what is written. `F` writes the text on the engine's architecture. The seven refusals: lifted at 08:43, see above.
 
 | What | Owner | Order |
 |---|---|---|
