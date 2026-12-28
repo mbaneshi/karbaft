@@ -31,7 +31,7 @@ The numbers below are the starting numbers, counted on `dev` `67052936f`: the fi
 | Booking | the `appointments` module | 1,727 | 23 | 18 |
 | Shop | the `shop` module | 94 | 0 | 5 |
 | Content plan | the `content` module | 221 | 9 | 3 |
-| Offers and demo links | the `crm` module | 179 | 8 | 2 |
+| Offers and demo links | the `crm` module | 179 | 7 | 2 |
 | Tasks and colleagues' work | the `work` module | 246 | 7 | 3 |
 | Studio | the `studio` module | 619 | 18 | 0 |
 | Keys and MCP | the `mcp` module | 1,438 | 15 | 5 |
