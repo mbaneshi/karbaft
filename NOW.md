@@ -1,6 +1,6 @@
 # Now
 
-**Updated: 2026-12-28 08:51 Tehran** by session 5, the supervisor. State of the hour: `.claude/skills/takeover/supervisor brief`.
+**Updated: 2026-12-28 09:05 Tehran** by session 5, the supervisor. State of the hour: `.claude/skills/takeover/supervisor brief`.
 The role and its limits: `docs/operations/SUPERVISOR_MANDATE.md`. The script and the mandate are in `dev` since #1390;
 FD-64 to FD-69 are in `dev` since carrier 1 (#1391).
 
@@ -39,6 +39,18 @@ evolvable platform is." Row FD-73 on `docs/fd-73-debt-first`.
   **A yes to the text is no leave to move anything: every move is asked by itself.** Session 3 writes it into `KERNEL.md`.
 
 **The founder, 28 December, about 08:40; goes before everything below.** No site has been handed to a customer yet, so the dashboard is not "after the customer's site": same weight, now. Quality counts as much as freedom. The direction for `F`'s text: **every ability open, with quality control.** And: **no dates and hours any more.** An assignment has an order, not a deadline; whoever finishes takes the next piece at once and says so in one line.
+
+**The next versions, in this order (28 December, 09:05).** Session 1 joins, merges and installs; nothing is added to a version once its test has begun.
+
+| Version | Head | Holds | State |
+|---|---|---|---|
+| v0.18.38 | `a751aba39` | first-month guide, library updates | last three parts running |
+| v0.18.39 | `0590086618` | true words for the searches | in test |
+| v0.18.40 | `8d53ed77f` (`train/v0.18.40-ground`) | blog dates, a look with an unknown part still opens, each area registers its own commands, booking's tests | test after 39; kernel part: second run by `15` |
+| v0.18.41 | `88abcd129` | tables, visits overview in Portuguese, inbox on a phone, space after products, readability tests | test after 40; the founder sees the pictures first |
+| v0.18.42 | not made | document reader (`export`), the header from a pack (`15`), a card as one link (`modular`) | waits for the three heads |
+
+**Who tests what, the same for every version, with Node 26 (the version in `ci.yml`; results with another one don't count for a release):** `CI throughput`: web, fmt, binary, both browser parts, the four clippy · `shop`: without-leads, module-list, release, cad, cad-module, mcp, all-features · `Mbaneshi karbaft`: the five Rust test parts, boundary · `contract-file`: every pack there and back. Nobody repeats another's part; a run that is stopped gets its reason in the same minute.
 
 **The interface engine has its reference text (written by `F`, approved by the founder, 28 December, about 08:55; FD-81).** `docs/architecture/UI_ENGINE.md` on the branch `docs/lift-seven-refusals`; every other design refers to it, and where one says something else, this text counts. Order of work, its point 8; C and D run side by side; no dates:
 
@@ -109,7 +121,7 @@ customer's data, the law, access and servers; they have their own rows below.
 | catalogue of abilities | `cell-spec` | its own | works; each module registers in its own function |
 | change of shape | `engine-spec` | | missing, and **its design comes before anything about people is stored anew**: one page for F, then a trial on an invented price field. Nothing of it in `dev` |
 | claim on a resource | nobody | | two of them today, the wallet's hold and booking's slots. Trial later: a shop's stock |
-| **move 1:** a module's work leaves the server | `mcp`, `shop` (from 6) | `refactor/owner-work-train` `02d73102b`, `refactor/visitor-form-step` | one door built, second run by `contract-crate`, then F reads four names, then the founder; the form step on shop. Booking and shop are the pattern; no other module moves before it stands |
+| **move 1:** a module's work leaves the server | `mcp`, `shop` (from 6) | `refactor/owner-work-train` `02d73102b`, `refactor/visitor-form-step` | one door built, F's names put in by `contract-crate`, second run by `13`, then F reads four names, then the founder; the form step on shop. Booking and shop are the pattern; no other module moves before it stands |
 | **move 2:** its tests stand beside it | `contract-crate` | `claude/tests-beside-booking` | |
 | **move 3:** no raw database query in it | `engine-spec` | `claude/module-without-raw-db` | count, sketch |
 | **move 4:** its texts and its registration are its own | `shop` (texts, after v0.18.38), `cell-spec` | `local/module-texts` | |
