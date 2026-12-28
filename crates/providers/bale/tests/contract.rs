@@ -239,6 +239,14 @@ async fn a_late_answer_may_have_arrived() {
     assert_no_token(&e);
 }
 
+#[test]
+fn debug_hides_token() {
+    let bale = Bale::new(TOKEN, Bale::default_api_base()).unwrap();
+    let shown = format!("{bale:?}");
+    assert!(!shown.contains("SECRET"), "{shown}");
+    assert!(shown.contains("tapi.bale.ai"), "{shown}");
+}
+
 #[tokio::test]
 async fn outbox_last_error_never_contains_token() {
     use karb_core::{auth::Actor, capability::Capabilities, ctx::Ctx, db, outbox};
