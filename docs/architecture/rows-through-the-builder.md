@@ -64,6 +64,7 @@ function, `register(builder, pool)`.
 | Row | Its commands |
 |---|---|
 | `hooks` | `notify.link_code` |
+| `translations_view` | `translation.set`, `translation.delete` |
 
 ## The others
 

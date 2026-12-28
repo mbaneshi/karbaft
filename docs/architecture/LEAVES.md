@@ -43,7 +43,7 @@ The numbers below are the starting numbers, counted on `dev` `67052936f`: the fi
 | Members and plans | a shared program | 3,300 | 46 | 16 |
 | Sign-in and staff | a shared program | 2,210 | 39 | 48 |
 | Files | a shared program | 4,233 | 29 | 26 |
-| Languages | a shared program | 2,372 | 35 | 70 |
+| Languages | a shared program | 2,369 | 34 | 70 |
 | Notices and inbox | a shared program | 678 | 13 | 20 |
 | Wallet's shop front | a shared program | 259 | 22 | 4 |
 | Packs and samples | a tool beside the server | 5,708 | 37 | 39 |
