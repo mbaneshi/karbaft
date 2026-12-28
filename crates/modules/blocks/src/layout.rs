@@ -84,7 +84,14 @@ pub(crate) fn defs() -> Vec<BlockDef> {
                 "بلوک‌ها پشت سر هم.",
                 "Blocks in a row or a column.",
             ),
-            container(&["direction", "gap", "align", "justify"]),
+            container(&[
+                "direction",
+                "gap",
+                "align",
+                "justify",
+                "sequence",
+                "connector",
+            ]),
         ),
         def(
             "grid",
@@ -98,7 +105,15 @@ pub(crate) fn defs() -> Vec<BlockDef> {
                 "بلوک‌ها در ستون‌ها.",
                 "Blocks in columns.",
             ),
-            container(&["columns", "tracks", "gap", "align", "flow"]),
+            container(&[
+                "columns",
+                "tracks",
+                "gap",
+                "align",
+                "flow",
+                "sequence",
+                "connector",
+            ]),
         ),
         def(
             "rail",
@@ -157,6 +172,7 @@ pub(crate) fn defs() -> Vec<BlockDef> {
             ])),
             container(&[
                 "surface", "pad", "radius", "height", "scrim", "shadow", "gap", "align", "justify",
+                "sequence",
             ]),
         ),
         def(

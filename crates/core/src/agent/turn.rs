@@ -87,6 +87,9 @@ full, half or outline, and it may take size and surface. \
 Any block may also take enter (fade, rise, zoom) and hover (lift, glow, grow), named motion steps \
 the site sizes; add motion only when the owner asks for it, and say that visitors who turned \
 motion off will not see it. hover underline or bar marks the link under a pointer or the keyboard. \
+A stack, a grid or a box may take sequence (quick, calm): its blocks that carry enter come in one \
+after another. \
+A stack or a grid may take connector (line, dashed): a line that joins its blocks. \
 A block that reads data (the latest posts, the shop's products) may carry bind {from, where, limit}: \
 from is the source its catalogue entry names, where filters on the names the source lists, limit is \
 at most the source's maximum; you never see what a binding reads. \

@@ -308,14 +308,25 @@ pub async fn unmotion(state: &AppState, dry_run: bool) -> anyhow::Result<Vec<Unm
         else {
             continue;
         };
-        let cleared: Vec<String> = page
+        // Each block loses the keys it has and no other: a node refuses a
+        // key it does not take, even as null.
+        let cleared: Vec<(String, Value)> = page
             .doc
             .blocks()
-            .filter(|b| {
-                b.style
-                    .is_some_and(|s| s.enter.is_some() || s.hover.is_some())
+            .filter_map(|b| {
+                let st = b.style?;
+                let keys: serde_json::Map<String, Value> = [
+                    ("enter", st.enter.is_some()),
+                    ("hover", st.hover.is_some()),
+                    ("sequence", st.sequence.is_some()),
+                    ("connector", st.connector.is_some()),
+                ]
+                .into_iter()
+                .filter(|(_, set)| *set)
+                .map(|(key, _)| (key.to_owned(), Value::Null))
+                .collect();
+                (!keys.is_empty()).then(|| (b.id.clone(), Value::Object(keys)))
             })
-            .map(|b| b.id.clone())
             .collect();
         if cleared.is_empty() {
             continue;
@@ -323,7 +334,7 @@ pub async fn unmotion(state: &AppState, dry_run: bool) -> anyhow::Result<Vec<Unm
         if !dry_run {
             let ops: Vec<Value> = cleared
                 .iter()
-                .map(|c| json!({"op": "style", "id": c, "style": {"enter": null, "hover": null}}))
+                .map(|(id, style)| json!({"op": "style", "id": id, "style": style}))
                 .collect();
             let input = json!({"page_id": id, "version": version, "ops": ops});
             state
@@ -334,7 +345,7 @@ pub async fn unmotion(state: &AppState, dry_run: bool) -> anyhow::Result<Vec<Unm
         }
         out.push(Unmotioned {
             slug: page.slug,
-            cleared,
+            cleared: cleared.into_iter().map(|(id, _)| id).collect(),
         });
     }
     Ok(out)

@@ -23,7 +23,7 @@ use karb_core::site::{
     Block, ChromeSettings, Page, Post, Spacing, Surface, block_def, node::Node, props_valid,
     theme::ThemeSettings,
 };
-use karb_core::theme::scale::{Screen, SpaceStep, WidthStep};
+use karb_core::theme::scale::{Connector, Screen, Sequence, SpaceStep, WidthStep};
 use minijinja::{Value, context, value::Serde};
 use serde::Deserialize;
 use std::collections::{BTreeMap, BTreeSet};
@@ -823,6 +823,9 @@ struct RenderCx<'a> {
     bookings: &'a BTreeMap<String, Value>,
     bound: &'a BTreeMap<String, serde_json::Value>,
     site: &'a Value,
+    /// Whether the section being drawn is the page's first: a sequence there
+    /// opens on the clock.
+    first: std::cell::Cell<bool>,
 }
 
 /// One page block and what it holds (UI primitives stage 5b). A leaf is
@@ -903,13 +906,36 @@ fn render_node<'a>(
 
 /// The data attributes of a block's layout keys: a container's own, and a
 /// leaf's `surface`.
-fn layout_attrs(b: &Block) -> (Vec<crate::style::LayoutStep>, Value) {
+fn layout_attrs(b: &Block) -> (Vec<crate::style::LayoutStep>, Vec<[String; 2]>) {
     let steps = crate::style::layout_steps(&b.style.unwrap_or_default());
     let attrs: Vec<[String; 2]> = steps
         .iter()
         .map(|(key, screen, step)| [crate::style::layout_attr(key, screen), (*step).to_owned()])
         .collect();
-    (steps, Value::from(Serde(&attrs)))
+    (steps, attrs)
+}
+
+/// Which way a connector runs from each screen on where it changes: across
+/// when the blocks are side by side (a row, two or more columns, or tracks,
+/// which part them from the tablet screen up).
+fn rails(steps: &[crate::style::LayoutStep]) -> Vec<(&'static str, bool)> {
+    let mut out: Vec<(&'static str, bool)> = vec![];
+    let tracks = steps.iter().any(|(k, _, _)| *k == "tracks");
+    for screen in ["", "tablet", "desktop"] {
+        let here = steps
+            .iter()
+            .filter(|(k, s, _)| *s == screen && (*k == "direction" || *k == "columns"))
+            .map(|(_, _, v)| *v == "row" || !matches!(*v, "column" | "1"))
+            .next()
+            .or((tracks && screen == "tablet").then_some(true))
+            .or(screen.is_empty().then_some(false));
+        if let Some(across) = here
+            && out.last().is_none_or(|(_, a)| *a != across)
+        {
+            out.push((screen, across));
+        }
+    }
+    out
 }
 
 /// A container whose children render: its template, and its style uses.
@@ -940,7 +966,22 @@ fn render_container<'a>(
         return None;
     }
     let variant = def.variant(b.variant.as_deref()).or(def.variant(None))?;
-    let (steps, attrs) = layout_attrs(b);
+    let (steps, mut attrs) = layout_attrs(b);
+    let connector = b.style.and_then(|s| s.connector).map(Connector::name);
+    let rails = connector.map(|_| rails(&steps)).unwrap_or_default();
+    if let Some(step) = connector {
+        attrs.push(["data-connector".to_owned(), step.to_owned()]);
+    }
+    for &(screen, across) in &rails {
+        let way = if across { "across" } else { "down" };
+        attrs.push([crate::style::layout_attr("rail", screen), way.to_owned()]);
+    }
+    let sequence = b.style.and_then(|s| s.sequence).map(Sequence::name);
+    let open = cx.first.get();
+    if let Some(step) = sequence {
+        let attr = crate::style::sequence_attr(open).to_owned();
+        attrs.push([attr, step.to_owned()]);
+    }
     // What a stage's template needs from its frames: their chip, sentence and tone.
     let frames: Vec<Value> = if stage {
         b.children
@@ -957,7 +998,7 @@ fn render_container<'a>(
     };
     let ctx = context! {
         block => context! { id => &b.id, type => &b.type_, variant => variant.id,
-            props => Value::from(Serde(&b.props)), attrs => attrs, frames => frames },
+            props => Value::from(Serde(&b.props)), attrs => Value::from(Serde(&attrs)), frames => frames },
         children => children,
         site => cx.site.clone(),
     };
@@ -980,6 +1021,21 @@ fn render_container<'a>(
                 decl,
             });
         }
+    }
+    uses.extend(sequence.map(|step| StyleUse::Sequence { step, open }));
+    uses.extend(
+        rails
+            .iter()
+            .map(|&(screen, across)| StyleUse::Rail { screen, across }),
+    );
+    if connector == Some("line") && sequence.is_some() {
+        uses.push(StyleUse::DrawnRail { open });
+    }
+    if open && sequence.is_some() {
+        uses.extend(b.children.iter().filter_map(|c| {
+            let step = c.style.and_then(|s| s.enter)?.name();
+            Some(StyleUse::Opening { id: &c.id, step })
+        }));
     }
     if def.type_ == "rail"
         && b.props.get("edge").and_then(serde_json::Value::as_str) == Some("bleed")
@@ -1081,7 +1137,7 @@ fn render_block(
         .unwrap_or(Value::UNDEFINED);
     let (_, attrs) = layout_attrs(block);
     let own = context! {
-        block => context! { id => &block.id, type => &block.type_, variant => variant.id, props => Value::from(Serde(&block.props)), data => data_value, attrs => attrs,
+        block => context! { id => &block.id, type => &block.type_, variant => variant.id, props => Value::from(Serde(&block.props)), data => data_value, attrs => Value::from(Serde(&attrs)),
             fill => block.style.and_then(|st| st.text_fill).map_or(Value::UNDEFINED, |b| Value::from(b.name())) },
         page => context! { slug => &page.slug, title => &page.title },
         // The wording function `t()` reads the language from `site`.
@@ -1237,6 +1293,7 @@ pub(crate) async fn render_page_in(
         bookings: &bookings,
         bound: &bound,
         site: &block_site,
+        first: false.into(),
     };
     let mut count = 0;
     let mut uses = vec![];
@@ -1252,7 +1309,9 @@ pub(crate) async fn render_page_in(
         .doc
         .sections
         .iter()
-        .filter_map(|s| {
+        .enumerate()
+        .filter_map(|(at, s)| {
+            cx.first.set(at == 0);
             let mark = uses.len();
             let gap = s.gap.map(SpaceStep::name);
             let width = s.width.map(WidthStep::name);
