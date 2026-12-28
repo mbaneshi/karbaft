@@ -1,0 +1,4 @@
+    Checking karb-modules v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/seven/tree/crates/modules/all)
+   Compiling karb-server v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/seven/tree/crates/server)
+    Checking karb-hub v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/seven/tree/crates/hub)
+    Finished `dev` profile [unoptimized] target(s) in 32.60s
