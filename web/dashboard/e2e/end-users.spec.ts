@@ -63,7 +63,10 @@ for (const view of ['last4', 'off'] as const) {
 		test(`axe: end users ${view} ${mode}`, async ({ page, external }) => {
 			void external;
 			await show(page, view, mode);
-			expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+			for (const size of SIZES) {
+				await page.setViewportSize(size);
+				expect((await new AxeBuilder({ page }).analyze()).violations, `${size.width} px`).toEqual([]);
+			}
 		});
 	}
 }
