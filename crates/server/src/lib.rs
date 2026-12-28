@@ -1,4 +1,5 @@
 pub mod action;
+mod addresses;
 pub mod admin;
 pub mod analytics;
 pub mod api;
@@ -17,7 +18,6 @@ pub mod content_deliver;
 pub mod content_plan;
 pub mod contract;
 mod dates;
-pub mod demo_link;
 pub mod end_users;
 mod engine;
 mod engine_alerts;
