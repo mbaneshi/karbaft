@@ -256,12 +256,22 @@ async fn the_settings_hold_the_same_messages_back() {
     // The zone of the settings counts: midday in Tehran is 01:00 there.
     settings(&s, json!({ "timezone": "America/Los_Angeles" })).await;
     refused(&s, &id, "سلام", DAY, "quiet_hours").await;
-    settings(&s, json!({ "timezone": "Asia/Tehran", "daily_cap": 1 })).await;
+    settings(&s, json!({ "timezone": "Asia/Tehran", "daily_cap": 2 })).await;
+    // One message beside the drafts and one draft fill a day of two.
     sqlx::query("INSERT INTO crm_outreach_direct (decided_at, source) VALUES (?, 'x')")
         .bind("2026-12-17T08:00:00.000Z")
         .execute(s.pool())
         .await
         .unwrap();
+    assert_eq!(both(&s, &id, "سلام", DAY).await.0, "queued");
+    sqlx::query(
+        "INSERT INTO crm_crm_outreach_draft (id, data, version, created_at, updated_at)
+         VALUES ('d', json_object('state', 'sent', 'decided_at', ?1), 1, ?1, ?1)",
+    )
+    .bind("2026-12-17T08:00:00.000Z")
+    .execute(s.pool())
+    .await
+    .unwrap();
     assert_eq!(both(&s, &id, "سلام", DAY).await.0, "cap_daily");
     let next_day = "2026-12-18T09:00:00Z";
     assert_eq!(both(&s, &id, "سلام", next_day).await.0, "queued");
