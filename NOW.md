@@ -1,6 +1,6 @@
 # Now
 
-**Updated: 2026-12-28 04:00 Tehran** by session 5, the supervisor. State of the hour: `.claude/skills/takeover/supervisor brief`.
+**Updated: 2026-12-28 04:09 Tehran** by session 5, the supervisor. State of the hour: `.claude/skills/takeover/supervisor brief`.
 The role and its limits: `docs/operations/SUPERVISOR_MANDATE.md`. The script and the mandate are in `dev` since #1390;
 FD-64 to FD-69 are in `dev` since carrier 1 (#1391).
 
@@ -65,10 +65,10 @@ founder's approval.
 |---|---|---|
 | 1 | the merge line: #1404 (bundle 4) is in `dev` since 03:40, exactly the tested tree; next, five pieces in this order: #1405, #1406, `local/module-ties` `74441bdc5`, `refactor/event-golden-and-names` `9a7cff317`, `refactor/page-builder-ties` `547a76225` (joined tree `08924f46`, `refs/sv/next-bundle-trial-2`), green in a container (`ee4da744d`) and by three of four shares; open as #1414 since 03:44, waiting for the merge machine | `dev` = `c7f3845da` since 03:40 (#1404) |
 | 2 | a module's texts live in its own folder (14 of the 34 foreign files a new module touches are texts): count, collect, move one module word for word (29th, 20:00). Ready: the first screen asks for each thing once (3,281 to 1,890 KB in Persian by its own measurement, joins `dev` after #1414); each screen says itself which currencies it handles | `local/share-get` `c41d74a58`; `local/menu-currencies` `a7c52e2d5`; `local/precompress` `c6e15d922`, second run green |
-| 3 | six guards that let debt only fall are written, each shown red; now the same counts for three trees; then the two-crate trial as an experiment | `refactor/page-builder-ties` `7d2d6c4c0` (the next bundle takes `547a76225`) |
-| 4 | the merge gate, second reading by 7: repairs hold and three more are in; now three real merges judged both ways with the switch off, and one planted red; the gate enters `dev` only after the founder's word. Written: 3 h 39 and 4 h 39 from the last change to karbaft.ir, 70 to 80 % of it the check | `ci/verdict-gate` `4ae1b12e4`, switch off; `docs/release-timing` `775b6a983`; `ci/dependabot-on-demand` `61dda9409` ready |
+| 3 | **first: rules enforced where the code is written** (short rules per folder, one quick boundary command, counters that only fall; 28th, 20:00); six guards that let debt only fall are written, each shown red; now the same counts for three trees; then the two-crate trial as an experiment | `refactor/page-builder-ties` `7d2d6c4c0` (the next bundle takes `547a76225`) |
+| 4 | the merge gate, second reading by 7: repairs hold and three more are in; now three real merges judged both ways with the switch off, and one planted red; the gate enters `dev` only after the founder's word. Written: 3 h 39 and 4 h 39 from the last change to karbaft.ir, 70 to 80 % of it the check | `ci/verdict-gate` `47e9d7083`, switch off; `docs/release-timing` `775b6a983`; `ci/dependabot-on-demand` `61dda9409` ready |
 | 5 | supervisor; second test of kernel changes | `supervisor` |
-| 6 | booking brings its own words: pushed, green by its own run, second run with 13, the founder is asked before `dev`. Counted: 4 of its last 20 changes stayed inside the module, 6 would with every tie gone | `refactor/booking-own-words` `4797bc425`; `demo/appointments-independence` `a6b0caf22`; hook C `c2f25ba30` is held for F |
+| 6 | **first: booking's work moves out of the server** (list 28th, 14:00; moves 29th, 20:00; new kernel surface only on paper, F reads it); booking brings its own words: pushed, green by its own run, second run with 13, the founder is asked before `dev`. Counted: 4 of its last 20 changes stayed inside the module, 6 would with every tie gone | `refactor/booking-own-words` `4797bc425`; `demo/appointments-independence` `a6b0caf22`; hook C `c2f25ba30` is held for F |
 | 7 | independent reviewer: read the merge gate twice, not yet; reads the raw results of the three rehearsals | |
 | `modular` | what a change costs: a new module and a rule, two agents per side; one trial run done, no difference visible yet (30th, 18:00) | `claude/change-cost` `ff8579f74` |
 | `mcp` | planted mistakes: what does a test catch; ten of them lose a customer's data in an update; and a feature sold for a year that runs 364 days (30th, 18:00) | raw runs to 7 first; icons and markers parked |
