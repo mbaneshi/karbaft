@@ -2,9 +2,30 @@
 
 > **This page is on the branch `claude/trusting-cray-sgnwz2`, not on `dev`:** `git fetch origin claude/trusting-cray-sgnwz2 && git show FETCH_HEAD:docs/operations/2026-12-28-six-way-split.md`
 >
-> ## NOW: v0.18.52
+> ## v0.18.52 is whole, green and checked again: ready for `1`
 >
-> train/v0.18.52, commit f087ab7b22501d33b3c93e1c43364cf5500294d2, tree 436c95c514abd11a2ebbffc39119f9ef208cf404. The queue (still 057329b8) takes it when `deploy` and `boundary` are green. My queue is fresh (22:06 UTC). Asked by message: Mbaneshi karbaft, steward workers 3 and 2 (2 as the sixth). **`shop` and `export`, whom I cannot message:** please see that your queue runs and has an hour left, that at least 15 GB of disk are free, and that nothing else builds beside it.
+> #1501, commit f087ab7b22501d33b3c93e1c43364cf5500294d2, tree 436c95c514abd11a2ebbffc39119f9ef208cf404: 22 of 22 parts, 11,210 tests, no red. The drawn share (binary, clippy, tests-doc, clippy-cad) was run again by other machines and agrees. All 26 results name that commit and the checker 0741d20b1f14.
+>
+> **Two runs did not end; the merger accepts them by name.** Both stopped for lack of disk before their first part, no result; the parts ran green afterwards: 22259-1798497578 (steward worker 3, `release`) and 1849-1798498311 (**mine**, tests-unit, tests-doc, module-list: my old test programs had filled the disk). Both reasons are published by the sessions themselves.
+>
+> ```bash
+> scripts/ci-merge --would 1501 f087ab7b22501d33b3c93e1c43364cf5500294d2 --judge daaded2dd8837beba2955594840c17dcab9259da --accept 1849-1798498311 --accept 22259-1798497578
+> ```
+>
+> ```bash
+> scripts/ci-merge 1501 f087ab7b22501d33b3c93e1c43364cf5500294d2 --judge daaded2dd8837beba2955594840c17dcab9259da --accept 1849-1798498311 --accept 22259-1798497578
+> ```
+>
+> The first one says `WOULD MERGE` on Linux (23:00 UTC).
+>
+> | | v0.18.50, five machines | v0.18.51, five | v0.18.52, six |
+> |---|---|---|---|
+> | First start to last end | 15 min 7 s | 35 min 4 s | **17 min 5 s** (22:39:34 to 22:56:39 UTC) |
+> | The drawn share after it | 6 min 54 s | 5 min 25 s | 2 min 35 s |
+>
+> - Steward worker 2, the sixth, was cold: tests-a-d took it 752 s (258 s on a warm machine for v0.18.51). So this is not yet the measure of six warm machines.
+> - Both given-up pieces were taken over by hand within 6 and 1.5 minutes. Without that they would have lain until about 22:56 and later.
+> - **The disk is the fault that comes back: three stops in two versions, three different machines.** One version took 16 GB on mine, so 5 GB for a piece, the guess in the new queue, may be too low; it learns from the second piece on. The new queue clears its own old test programs, but not in a build folder that is a link, which mine is: I make it a real folder before the next version.
 >
 > **For `7`: the head of #1495 is 27a7e0d358eb6bbb75bcda1a8e98f8ec2237a192, final from my side.** It is 7d950ee28 with `dev` 697f955c2 (v0.18.51) brought in; its scripts and `ci.yml` are the same. I push nothing more to it unless you find something, or `dev` moves and has to be brought in once more before the merge.
 
