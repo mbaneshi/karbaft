@@ -290,6 +290,16 @@ fn lang_in(path: &str) -> Option<karb_core::text::Lang> {
     language::parse(path.trim_start_matches('/').split('/').next()?)
 }
 
+/// The language code the brand's own words are asked in: the brand has no
+/// Portuguese edition, so a Portuguese page gets the English one.
+fn brand_code(lang: karb_core::text::Lang) -> &'static str {
+    if lang == karb_core::text::Lang::Pt {
+        "en"
+    } else {
+        lang.as_str()
+    }
+}
+
 /// What a refused write is answered: nothing for the visit beacon, a
 /// problem for a script, else a page. Its language is the address's, or (a
 /// form under `/f/` names it only in the body) that of the page it came from.
@@ -325,11 +335,7 @@ async fn discarded(state: &AppState, parts: &Parts) -> Response {
     // Where a visitor's "a person wants a site" goes instead: the brand's
     // support page, when it has one.
     let brand = crate::brand::current();
-    let code = match pl.lang {
-        karb_core::text::Lang::Fa => "fa",
-        karb_core::text::Lang::Ar => "ar",
-        _ => "en",
-    };
+    let code = brand_code(pl.lang);
     // A Portuguese sample is another brand's: no link to ours.
     let link = if pl.lang == karb_core::text::Lang::Pt && brand.is_built_in() {
         String::new()
@@ -346,5 +352,17 @@ async fn discarded(state: &AppState, parts: &Parts) -> Response {
         )
             .into_response(),
         Err(e) => server_error(state, "sample_notice.html", &e),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::brand_code;
+    use karb_core::text::Lang;
+
+    #[test]
+    fn the_brand_is_asked_in_the_page_language_or_english() {
+        let asked = [Lang::Fa, Lang::Ar, Lang::En, Lang::Pt].map(brand_code);
+        assert_eq!(asked, ["fa", "ar", "en", "en"]);
     }
 }
