@@ -27,7 +27,8 @@
 
 	let status = $state('');
 	let failure = $state('');
-	let busy = $state(false);
+	/** The decision being sent; its button shows it and keeps the focus. */
+	let sending = $state<'approve' | 'reject' | null>(null);
 	let stale = $state(false);
 
 	const current = $derived(status || changeset.status);
@@ -131,7 +132,7 @@
 	);
 
 	async function decide(kind: 'approve' | 'reject') {
-		busy = true;
+		sending = kind;
 		failure = '';
 		try {
 			await (kind === 'approve' ? approveChangeset : rejectChangeset)(changeset.id);
@@ -143,7 +144,7 @@
 				failure = problemMessage(e);
 			} else failure = NETWORK_ERROR;
 		} finally {
-			busy = false;
+			sending = null;
 		}
 	}
 
@@ -232,8 +233,8 @@
 		<p class="muted">{AGENT.rejected}</p>
 	{:else}
 		<div class="actions" class:three={!!onpreview}>
-			<Button variant="primary" disabled={busy} onclick={() => decide('approve')}>{AGENT.approve}</Button>
-			<Button variant="quiet" disabled={busy} onclick={() => decide('reject')}>{AGENT.reject}</Button>
+			<Button variant="primary" loading={sending === 'approve'} disabled={sending !== null} onclick={() => decide('approve')}>{AGENT.approve}</Button>
+			<Button variant="quiet" loading={sending === 'reject'} disabled={sending !== null} onclick={() => decide('reject')}>{AGENT.reject}</Button>
 			{#if onpreview}<Button onclick={onpreview}>{PAGE_CONVERSATION.openProposal}</Button>{/if}
 		</div>
 	{/if}

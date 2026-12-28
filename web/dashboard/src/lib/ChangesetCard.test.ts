@@ -54,6 +54,27 @@ describe('ChangesetCard', () => {
 		expect(screen.getByRole('link', { name: 'دیدن صفحه' })).toHaveAttribute('href', '/');
 	});
 
+	it.each(['تأیید و انتشار', 'رد'])('a decision that fails keeps the focus on its button, and is sent once: %s', async (name) => {
+		const send = vi.mocked(name === 'رد' ? api.rejectChangeset : api.approveChangeset);
+		let fail = (_: Error) => {};
+		send.mockReturnValue(new Promise((_, reject) => (fail = reject)));
+		render(ChangesetCard, { changeset: view() });
+		const pressed = screen.getByRole('button', { name });
+		const other = screen.getByRole('button', { name: name === 'رد' ? 'تأیید و انتشار' : 'رد' });
+		pressed.focus();
+		await fireEvent.click(pressed);
+		expect(pressed).toHaveAttribute('aria-busy', 'true');
+		expect(pressed).toHaveFocus();
+		expect(other).toBeDisabled();
+		await fireEvent.click(pressed);
+		fail(new Error('offline'));
+		expect(await screen.findByRole('alert')).toBeInTheDocument();
+		expect(pressed).toHaveFocus();
+		expect(pressed).not.toHaveAttribute('aria-busy');
+		expect(other).toBeEnabled();
+		expect(send).toHaveBeenCalledOnce();
+	});
+
 	it('stale shows Persian message and keeps buttons', async () => {
 		vi.mocked(api.approveChangeset).mockRejectedValue(
 			new Problem({ status: 409, title: 'x', detail: 'x', code: 'changeset.stale' })
