@@ -161,4 +161,4 @@ page with what was typed.
 `from`/`to` on the read, "back" undoing one choice and the Jalali month on a
 Persian site's other languages are built (the month names in Latin letters need
 a word); the booking tests pass and "back" was walked in Chromium, but the
-whole workspace and clippy were not run through: stopped at the founder's word.
+whole workspace was not run through: stopped at the founder's word. Clippy and fmt pass.
