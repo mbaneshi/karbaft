@@ -1,0 +1,47 @@
+   Compiling karb-look v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/qwork/tree/crates/look)
+   Compiling karb-fleet-proto v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/qwork/tree/crates/fleet-proto)
+   Compiling karb-server v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/qwork/tree/crates/server)
+   Compiling karb-docs v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/qwork/tree/crates/docs)
+   Compiling karb-core v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/qwork/tree/crates/core)
+   Compiling karb-agent v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/qwork/tree/crates/agent)
+   Compiling karb-contract v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/qwork/tree/crates/contract)
+   Compiling karb-module-blocks v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/qwork/tree/crates/modules/blocks)
+   Compiling karb-module-crm v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/qwork/tree/crates/modules/crm)
+   Compiling karb-engine v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/qwork/tree/crates/engine)
+   Compiling karb-module-licenses v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/qwork/tree/crates/modules/licenses)
+   Compiling karb-module-shop v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/qwork/tree/crates/modules/shop)
+   Compiling karb-module-studio v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/qwork/tree/crates/modules/studio)
+   Compiling karb-module-knowledge v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/qwork/tree/crates/modules/knowledge)
+   Compiling karb-provider-kavenegar v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/qwork/tree/crates/providers/kavenegar)
+   Compiling karb-provider-openai-compat v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/qwork/tree/crates/providers/openai_compat)
+   Compiling karb-module-journeys v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/qwork/tree/crates/modules/journeys)
+   Compiling karb-provider-s3 v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/qwork/tree/crates/providers/s3)
+   Compiling karb-provider-bale v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/qwork/tree/crates/providers/bale)
+   Compiling karb-module-aliases v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/qwork/tree/crates/modules/aliases)
+   Compiling karb-module-redirects v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/qwork/tree/crates/modules/redirects)
+   Compiling karb-module-faq v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/qwork/tree/crates/modules/faq)
+   Compiling karb-provider-smsgate v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/qwork/tree/crates/providers/smsgate)
+   Compiling karb-module-fleet v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/qwork/tree/crates/modules/fleet)
+   Compiling karb-module-work v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/qwork/tree/crates/modules/work)
+   Compiling karb-module-seo v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/qwork/tree/crates/modules/seo)
+   Compiling karb-provider-mellipayamak v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/qwork/tree/crates/providers/mellipayamak)
+   Compiling karb-provider-stripe v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/qwork/tree/crates/providers/stripe)
+   Compiling karb-provider-zibal v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/qwork/tree/crates/providers/zibal)
+   Compiling karb-provider-ifthenpay v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/qwork/tree/crates/providers/ifthenpay)
+   Compiling karb-provider-zarinpal v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/qwork/tree/crates/providers/zarinpal)
+   Compiling karb-daftar v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/qwork/tree/crates/daftar)
+   Compiling karb-module-appointments v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/qwork/tree/crates/modules/appointments)
+   Compiling karb-module-leads v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/qwork/tree/crates/modules/leads)
+   Compiling karb-modules v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/qwork/tree/crates/modules/all)
+    Finished `test` profile [unoptimized] target(s) in 2m 04s
+115 programs in 133 processes, 4 at once
+
+1271 passed, 0 failed, 6 ignored in 122 s; the longest:
+      35 s  assistant_parity
+      35 s  cli
+      28 s  demo_packs every_pack_applies_on_the_demo_build_and_twice_adds_nothing
+      25 s  assistant
+      20 s  booking_flow
+      19 s  assistant_answers
+      18 s  demo_packs every_direction_of_every_pack_applies
+      17 s  compositions
