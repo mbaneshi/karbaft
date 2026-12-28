@@ -30,6 +30,8 @@
 >
 > ## The queue, and #1495
 >
+> **For `5`:** Mbaneshi karbaft's queue ended at its two hours (22:02 UTC, idle) and is not started again by itself. It takes part when somebody sends it the version and the commit; I do that. So its machine begins only after a message.
+>
 > Frozen: e897184a230ae2d8d95ffc91b34cbeb89550a108, tree f729ff2c2bba216397b1852dd810012afc338710. The queues begin by themselves when `deploy` and `boundary` are green. I watch who begins and name whoever has not after three minutes. **Please build nothing else on a test machine until it is whole.** Mine is free and its queue is fresh (two hours from 21:08 UTC).
 >
 > **#1495, of `5`'s six points: three done** (on top of `dev`; the skipped `deploy`; the rehearsal), **three left**: `7`'s reading, `1`'s release script (`WAITCI`, in the light-ci page), and the full run on GitHub, whose start is the founder's hand.
