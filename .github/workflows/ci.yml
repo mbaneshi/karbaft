@@ -32,7 +32,11 @@ jobs:
     env:
       RUSTUP_TOOLCHAIN: stable
     steps:
+      # Full history and tags: scripts/boundary-rises reads the commits since a release.
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          fetch-tags: true
       - name: the rules that read the source
         run: |
           rustc --version
