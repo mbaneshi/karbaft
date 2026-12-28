@@ -20,6 +20,11 @@
  * its blocks reads for itself through `apiReads`.
  */
 import type { ViewNode } from '$lib/api/views';
+import { LOCALE } from '$lib/i18n';
+import { INBOX as EN_INBOX } from '$lib/messages/en/inbox';
+import { USAGE as EN_USAGE } from '$lib/messages/en/usage';
+import { USAGE } from '$lib/messages/usage';
+import { INBOX } from '../../routes/inbox/messages';
 import { BAZDID } from '$lib/messages/bazdid';
 import { FLEET, REQUESTS } from '$lib/messages/fleet';
 import { HOME } from '$lib/messages/home';
@@ -88,7 +93,11 @@ const document = (file: unknown) => file as ScreenDocument;
 export const SCREENS: Record<ScreenName, ScreenDocument> = {
 	'bazdid-overview': document(worded(bazdidOverview, BAZDID)),
 	'daftar-table': document(daftarTable),
-	'operator-home': document(worded(operatorHome, { home: HOME, fleet: FLEET, requests: REQUESTS }))
+	// In Portuguese the inbox's and the usage page's words stay English here, as this screen
+	// showed them before its document was one for every language: texts wait for the founder.
+	'operator-home': document(
+		worded(operatorHome, { home: HOME, fleet: FLEET, requests: REQUESTS, inbox: LOCALE === 'pt' ? EN_INBOX : INBOX, usage: LOCALE === 'pt' ? EN_USAGE : USAGE })
+	)
 };
 
 /**
