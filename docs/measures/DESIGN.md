@@ -34,6 +34,20 @@ brand 56–78%**. Muted text does not belong on glass.
 **Does not cover:** see-through *text*; blending other than the normal one; the hand-written `rgba()` values in theme
 CSS. **Nothing calls it yet:** no stored value is see-through today.
 
+## Text over a picture (the veil, `scrim`)
+The picture is not known; the veil is. It is the inverse band's ground at 55% (`soft`) or 75% (`strong`) under that
+band's text, so it is a see-through surface and the same function measures it. Worst picture = all white or all black.
+Presets, both modes (10 schemes), 4.5:1:
+
+| Text | `soft` | `strong` | Least opacity needed |
+|---|---|---|---|
+| default | 5 of 10 pass (worst 3.70) | 10 of 10 | 62% |
+| muted | none (1.77) | none (3.45) | 83% |
+| brand | none (2.13) | none (3.82) | 82% |
+
+So today `soft` is not proven readable even for body text. A given picture may read well; only a **drawn page** can say
+so for that picture. Nothing is changed here: raising `soft` changes how live pages look.
+
 ## The seam with F (to settle)
 1. A surface in the free format is **a colour and an opacity, as two values**, with its text colour known with it.
 2. Text always draws above see-through and decorative layers, by the format, not by a number the owner types.
