@@ -37,4 +37,4 @@
 - **One visible change:** a webhook over its limit gets a problem with the code `rate_limited` in place of the words "slow down".
 - **For `F`:** should `AuthError::Busy` and a member's upload already running say `server.busy` in place of `rate_limited`? A test expects today's code for the upload, so nothing was changed.
 - Worker 2 starts nothing new until 5 names it.
-- The steward read the list of files and the test changes: tests were only added to, no expectation taken away. It joins cleanly with the "Control room" step (`169d53c4`, not handed over yet, its full run is going). Nothing was run here.
+- The steward read the list of files and the test changes: tests were only added to, no expectation taken away. It joins cleanly with the "Control room" step (`169d53c4`, kept on its branch and stopped). Nothing was run here.
