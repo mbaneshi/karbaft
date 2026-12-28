@@ -35,9 +35,9 @@ pub fn public_router() -> Router<AppState> {
         .route("/blog/{slug}", get(blog_post))
         .route("/{lang}/blog", get(lang_blog).fallback(fallback))
         .route("/static/{*path}", get(static_file))
-        .route("/robots.txt", get(crate::seo::robots))
-        .route("/sitemap.xml", get(crate::seo::sitemap))
-        .route("/rss.xml", get(crate::seo::rss))
+        .route("/robots.txt", get(crate::app::robots))
+        .route("/sitemap.xml", get(crate::app::sitemap))
+        .route("/rss.xml", get(crate::app::rss))
         .route("/whats-new", get(crate::whats_new::whats_new))
         .route(
             "/f/{slug}/{block_id}",
