@@ -1,6 +1,6 @@
 # Now
 
-**Updated: 2026-12-28 07:17 Tehran** by session 5, the supervisor. State of the hour: `.claude/skills/takeover/supervisor brief`.
+**Updated: 2026-12-28 07:24 Tehran** by session 5, the supervisor. State of the hour: `.claude/skills/takeover/supervisor brief`.
 The role and its limits: `docs/operations/SUPERVISOR_MANDATE.md`. The script and the mandate are in `dev` since #1390;
 FD-64 to FD-69 are in `dev` since carrier 1 (#1391).
 
@@ -106,11 +106,14 @@ founder's approval.
 | **Release and test** | `CI throughput investigation` | `contract-file` (packs there and back), `15` (look, second readings), 1 (merges, tags, installs; stays on the Mac) | v0.18.37 whole check · the merge gate from session 4: what is missing before `dev`, 29th 12:00 · a release built on a cloud machine, no install, 29th 18:00 · 15: each module taken away once, 30th 18:00 |
 | **Way back and servers** | `accounts` | | list of planted faults per check · the site closed until the new version is checked, 30th 12:00 · which data survives a way back, 29th 16:00 |
 | **Kernel** | `engine-spec` | `export`, `cell-spec`, `modular`; `F` reads designs; 3 writes the kernel text today 16:00 and answers | change of shape, page for F 29th 20:00 · registration per module (`cell-spec`) 29th 20:00 · new-module trial (`modular`) 29th 20:00, six numbers 30th 12:00, warning while editing 30th 18:00, map 31st 18:00 · the document reader and its table (`export`) 28th 18:00, ready constraints 31st 12:00 |
-| **Modules out of the server** | `mcp` | `shop`, `provision-fixes`, `contract-crate`; 6 answers and reads | who calls a command (from 6, nearly built, `refactor/visitor-form-step`) 29th 20:00 · the form step on the shop (`shop`) 29th 20:00 · one door, second run (`contract-crate`) 28th 20:00 · booking on the visitor's sign-in (`provision-fixes`) page 30th 20:00, built 2 January · one engine that builds a site 30th 16:00 |
+| **Modules out of the server** | `mcp` | `shop`, `provision-fixes`, `contract-crate`; 6 answers and reads | who calls a command (from 6, nearly built, `refactor/visitor-form-step`) 29th 20:00 · the form step on the shop (`shop`) 29th 20:00 · one door with F's names (`contract-crate`) 28th 20:00 · booking on the visitor's sign-in (`provision-fixes`) page 30th 20:00, built 2 January · one engine that builds a site 30th 16:00 |
 | **What people see** | `ent-org` | 2, the eye for looks | verdict on six reminder pieces 28th 14:00 · three ready pieces joined 29th 12:00 · texts of booking and shop beside their modules 29th 20:00 · look pictures with 2's recommendation 28th 17:00 |
 | **Old work and order** | `13` | `steward`, the nine areas | four verdicts and one list of candidates for closing 28th 18:00 · the project board 29th 18:00 · holds every lead to the dates |
 
-Outside the sections: **7** independent reviewer · **5** supervisor: decides, assigns, answers the founder · **4** saves what exists only on the Mac, 28th 14:00, then closes.
+**Ten counts for the interface programme #670 (the founder, 28 December, 07:20).** Only counting; until F's page and the founder's decision no new block, pattern or name is built. Each on its machine's own branch, `docs/operations/ui-count/NN-*.md`: 01, 02, 03 pages (steward workers 1, 2, 3; the last one joins them as `00-pages.md`) · 04 the programme (`Karbaft architecture review`) · 05 the two switched-off pages (`contract-file`) · 06 the shop's product list from a tree (`cell-design`) · 07 place of a module (`modular`, its own trial) · 08 templates (`Svelte-Rust stack architecture review`) · 09 texts (`Mbaneshi karbaft`) · 10 base line (`Karbaft platform audit and improvements`). `13` names missing files at 10:00 and 12:00.
+The one door (`refactor/owner-work-train`) is with `contract-crate`: F's three changes to its names, 28th 20:00, then a second run by `13`, then the founder.
+
+Outside the sections: **7** independent reviewer · **5** supervisor: decides, assigns, answers the founder · **4** saved what exists only on the Mac (done 07:24) and closes.
 Finished today: v0.18.36 live (06:40) · five library updates (`shop`, `0a7ec98c`, for v0.18.38) · the verdict on each of the 387 raw calls (`engine-spec`) · one door for what waits for a person (6, second run open).
 
 Session 8, the Android app and the other cloud sessions are parked: ask session 5 before waking one. Messages between sessions work only
