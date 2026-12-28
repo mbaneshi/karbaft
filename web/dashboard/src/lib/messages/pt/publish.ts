@@ -8,5 +8,7 @@ export const PUBLISH = {
 	unpublished: 'Retirado da publicação.',
 	confirmTitle: 'Retirar da publicação?',
 	confirmText: 'Os visitantes deixam de o ver. O texto e as definições são mantidos.',
-	keep: 'Manter publicado'
+	keep: 'Manter publicado',
+	headingSkip: (from: number, to: number) => `Ordem dos títulos: a um título de nível ${from} segue-se um de nível ${to}.`,
+	headingMains: (count: number) => `Esta página tem ${count} títulos principais; é melhor ter um.`
 };
