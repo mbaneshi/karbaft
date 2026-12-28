@@ -1,0 +1,33 @@
+# One new name that would close the most doors here: a wallet door (core/wallet.rs), 6 of 22. A payments door (core/payment.rs) closes as many; F may see them as one, 12 doors.
+door	files:times	times	verdict	what does it today	close first	other rows that miss it
+core/wallet.rs:ledger	server/api/wallet.rs:3	3	needs a new name	nothing open; wallet.rs stays in the kernel	1: the wallet name (top line)	
+core/payment.rs:Payments	server/pay.rs:2	2	needs a new name	nothing open (one payments door); payment.rs stays in the kernel	2: the payments name, 6 doors	Members and plans
+core/command.rs:Commands	server/pay.rs:1	1	partly	ModuleBuilder::command / command_with registers; nothing open runs or holds the registry	3: ModuleBuilder::command registers; see whether the two sweeps can register that way	Content plan; Tasks and colleagues' work; Agent and brief; Page builder and look; Members and plans; Sign-in and staff; Languages; Notices and inbox
+core/policy.rs:Decision	server/api/wallet.rs:3	3	partly	a command or entity is permission-checked by the kernel; a module has no route that asks itself. Closing means turning the handler into a command (address changes)		Studio; Keys and MCP; Control room; Agent and brief; Page builder and look; Members and plans; Sign-in and staff; Files; Languages; Notices and inbox; Dashboard shell
+server/problem.rs:Problem	server/api/wallet.rs:7 server/pay.rs:1	8	partly	CommandError is what a command returns and the server already turns into a problem; a hand-written route has nothing		Offers and demo links; Studio; Keys and MCP; Control room; Agent and brief; Page builder and look; Visitor numbers; Members and plans; Sign-in and staff; Files; Languages; Notices and inbox; Packs and samples; Dashboard shell
+core/config.rs:Config	server/pay.rs:1	1	needs a new name	nothing open reads the site config file		Tasks and colleagues' work; Agent and brief; Page builder and look; Files; Packs and samples
+core/entitlement.rs:Purchase	server/api/wallet.rs:1	1	needs a new name	nothing open; plans.rs is in the row Members and plans		Members and plans
+core/module.rs:Capabilities	server/pay.rs:1	1	needs a new name	nothing open		Agent and brief
+core/payment.rs:Purpose	server/pay.rs:1	1	needs a new name	nothing open (one payments door); payment.rs stays in the kernel		Members and plans
+core/payment.rs:Reconcile	server/pay.rs:1	1	needs a new name	nothing open (payments)		
+core/payment.rs:Settlement	server/pay.rs:2	2	needs a new name	nothing open (payments)		
+core/payment.rs:TopupRequest	server/pay.rs:2	2	needs a new name	nothing open (payments)		
+core/payment.rs:WalletSink	server/pay.rs:1	1	needs a new name	nothing open (payments)		
+core/plans.rs:purchase_for_intent	server/pay.rs:1	1	needs a new name	nothing open; plans.rs is in the row Members and plans		
+core/wallet.rs:ExpireHold	server/pay.rs:1	1	needs a new name	nothing open; wallet.rs stays in the kernel		
+core/wallet.rs:SweepHolds	server/pay.rs:1	1	needs a new name	nothing open; wallet.rs stays in the kernel		
+core/wallet.rs:prices	server/api/wallet.rs:4	4	needs a new name	nothing open; wallet.rs stays in the kernel		Files
+core/wallet.rs:status	server/api/wallet.rs:3	3	needs a new name	nothing open; wallet.rs stays in the kernel		
+core/wallet.rs:topup_tx	server/pay.rs:2	2	needs a new name	nothing open; wallet.rs stays in the kernel		
+server/api/auth.rs:CurrentUser	server/api/wallet.rs:4 server/pay.rs:2	6	needs a new name	a module has no signed-in routes (only public_page, app_mount, commands, sources)		Offers and demo links; Studio; Keys and MCP; Control room; Agent and brief; Page builder and look; Members and plans; Files; Languages; Notices and inbox; Packs and samples; Dashboard shell
+server/app.rs:AppState	server/api/wallet.rs:5 server/pay.rs:6	11	needs a new name	no open name. A module gets Db, Ctx and PublicPage input instead; see the state.* fields below for what is really taken		Booking; Content plan; Offers and demo links; Studio; Keys and MCP; Search engines; Control room; Agent and brief; Page builder and look; Visitor numbers; Members and plans; Sign-in and staff; Files; Languages; Notices and inbox; Packs and samples; Dashboard shell
+server/plans.rs:receipt_path	server/pay.rs:1	1	needs a new name	nothing open: an address of the row Members and plans		
+NOT COUNTED state.clock	server/pay.rs:2	2	found	reached through AppState, so the map does not see it		
+NOT COUNTED state.commands	server/pay.rs:1	1	found	reached through AppState, so the map does not see it		
+NOT COUNTED state.config	server/api/wallet.rs:1	1	found	reached through AppState, so the map does not see it		
+NOT COUNTED state.ids	server/pay.rs:2	2	found	reached through AppState, so the map does not see it		
+NOT COUNTED state.modules	server/api/wallet.rs:1	1	found	reached through AppState, so the map does not see it		
+NOT COUNTED state.payments	server/pay.rs:2	2	found	reached through AppState, so the map does not see it		
+NOT COUNTED state.policy	server/api/wallet.rs:2	2	found	reached through AppState, so the map does not see it		
+NOT COUNTED state.pool	server/api/wallet.rs:3 server/pay.rs:2	5	found	reached through AppState, so the map does not see it		
+NOT COUNTED table payment_intent	server/pay.rs:1	1	found	SQL names the table; who owns it decides whether the file can leave without a stored change		
