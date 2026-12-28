@@ -124,3 +124,9 @@ The two parts run once more alone (`28679-1798481452`): red again, same tests, s
 - The owner's messages, old against new: identical. No languages row, fa, ar, en, pt; three kinds of lead (plain, with
   answers and line breaks, empty answers); 30 messages, both channels.
 - Not run yet: pieces 3 to 5, on the joined head.
+
+## Second run: Offers as addresses (d7d43035a), stopped early to wrap up
+
+- Point 1, half stands: the whole workspace with mcp,charges,content,channels is green (4,946 passed, 0 failed,
+  12 ignored). "Without crm" was not run: no cargo feature removes crm, the server depends on it unconditionally.
+- Points 2 (old against new by use), 3 (visits and writes on a GET) and 4 (planted faults) were not run on this commit.
