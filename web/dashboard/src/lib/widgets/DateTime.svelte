@@ -15,8 +15,9 @@
 		label,
 		field,
 		value = $bindable(''),
-		error
-	}: { id: string; label: string; field: FieldSchema; value: string | null; error?: string } = $props();
+		error,
+		required = false
+	}: { id: string; label: string; field: FieldSchema; value: string | null; error?: string; required?: boolean } = $props();
 
 	const tz = $derived(knownTz(field['x-timezone']));
 	const local = $derived(toLocal(value, tz));
@@ -45,7 +46,7 @@
 
 <div class="datetime">
 	<div class="day">
-		<DatePicker {id} {label} {hint} {error} bind:value={() => local?.day ?? null, pickDay} />
+		<DatePicker {id} {label} {required} {hint} {error} bind:value={() => local?.day ?? null, pickDay} />
 	</div>
 	<div class="time">
 		<Select

@@ -8,8 +8,9 @@
 		label,
 		field,
 		value = $bindable(0),
-		error
-	}: { id: string; label: string; field: FieldSchema; value: number | null; error?: string } = $props();
+		error,
+		required = false
+	}: { id: string; label: string; field: FieldSchema; value: number | null; error?: string; required?: boolean } = $props();
 </script>
 
-<NumberField {id} {label} bind:value {error} min={field.minimum} max={field.maximum} hint={field['x-hint']} />
+<NumberField {id} {label} {required} bind:value {error} min={field.minimum} max={field.maximum} hint={field['x-hint']} />

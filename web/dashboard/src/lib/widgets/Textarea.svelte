@@ -8,11 +8,12 @@
 		label,
 		field,
 		value = $bindable(''),
-		error
-	}: { id: string; label: string; field: FieldSchema; value: string; error?: string } = $props();
+		error,
+		required = false
+	}: { id: string; label: string; field: FieldSchema; value: string; error?: string; required?: boolean } = $props();
 </script>
 
-<Field {id} {label} hint={field.readOnly ? field['x-hint'] : undefined} {error}>
+<Field {id} {label} {required} hint={field.readOnly ? field['x-hint'] : undefined} {error}>
 	{#snippet control(c)}
 		<textarea
 			id={c.id}

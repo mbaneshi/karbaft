@@ -21,8 +21,9 @@
 		label,
 		field,
 		value = $bindable(null),
-		error
-	}: { id: string; label: string; field: FieldSchema; value: number | null; error?: string } = $props();
+		error,
+		required = false
+	}: { id: string; label: string; field: FieldSchema; value: number | null; error?: string; required?: boolean } = $props();
 
 	const currency = $derived(session.currency);
 	const unit = $derived(unitLabel(currency));
@@ -44,10 +45,10 @@
 </script>
 
 {#if currency === ''}
-	<NumberField {id} {label} bind:value {error} steppers={false} disabled />
+	<NumberField {id} {label} {required} bind:value {error} steppers={false} disabled />
 {:else if currency === 'IRR'}
-	<NumberField {id} label={shown} bind:value {error} min={field.minimum} max={field.maximum} hint={field['x-hint']} steppers={false} />
+	<NumberField {id} label={shown} {required} bind:value {error} min={field.minimum} max={field.maximum} hint={field['x-hint']} steppers={false} />
 {:else}
 	<!-- The schema's hint speaks of rial and toman; it is left out for any other currency. -->
-	<TextField {id} label={shown} bind:value={text} error={error || own} inputmode="decimal" {oninput} />
+	<TextField {id} label={shown} {required} bind:value={text} error={error || own} inputmode="decimal" {oninput} />
 {/if}

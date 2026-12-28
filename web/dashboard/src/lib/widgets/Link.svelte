@@ -40,8 +40,9 @@
 		label,
 		field,
 		value = $bindable(''),
-		error
-	}: { id: string; label: string; field: FieldSchema; value: string; error?: string } = $props();
+		error,
+		required = false
+	}: { id: string; label: string; field: FieldSchema; value: string; error?: string; required?: boolean } = $props();
 
 	const CUSTOM = '__custom';
 	let pages = $state<Option[]>([]);
@@ -79,7 +80,7 @@
 </script>
 
 <div class="link">
-	<Select {id} {label} {options} value={choice} onchange={pick} error={choice === CUSTOM ? undefined : error} />
+	<Select {id} {label} {required} {options} value={choice} onchange={pick} error={choice === CUSTOM ? undefined : error} />
 	{#if choice === CUSTOM}
 		<TextField id="{id}-url" label={UI.linkAddress} hint={UI.linkHint} bind:value {error} maxlength={field.maxLength} dir="ltr" onblur={tidy} />
 	{/if}

@@ -17,6 +17,11 @@ export function entityPayload(
 		const known = schema.properties?.[k] !== undefined;
 		if (known) {
 			if (v === '' || v === undefined) continue;
+			// An amount starts empty, never at 0: left empty it is absent, and a 0 was typed.
+			if (schema.properties![k]['x-money'] === true) {
+				if (v !== null) out[k] = v;
+				continue;
+			}
 			// A nullable field left empty (or cleared) is absent: the server reads it as «inherit».
 			if (v === null && isNullable(schema.properties![k]) && !required.has(k)) continue;
 			if (!required.has(k) && v === 0 && !(k in original)) continue;
@@ -39,6 +44,8 @@ export function emptyFor(f: FieldSchema): unknown {
 	// A colour that may be left out starts left out: an empty string is not a colour.
 	if (isNullable(f) && f['x-widget'] === 'color') return null;
 	if (isNullable(f) && f['x-widget'] === undefined && !(f.type as string[]).includes('string')) return null;
+	// An amount starts empty: a 0 nobody typed could be saved unnoticed.
+	if (f['x-money'] === true) return null;
 	if (f.type === 'array') return [];
 	return f.type === 'boolean' ? false : f.type === 'number' || f.type === 'integer' ? 0 : '';
 }

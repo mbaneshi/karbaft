@@ -112,6 +112,7 @@
 		{@const code = errorCodes[`/${name}`]}
 		{@const error = code ? fieldMessage(code, field.minLength) : errors[`/${name}`]}
 		{@const widget = widgetFor(field)}
+		{@const required = !field.readOnly && (schema.required ?? []).includes(name)}
 		{#if widget === 'blocks'}
 			<Blocks
 				{id}
@@ -154,7 +155,7 @@
 					<Widget {id} {label} {field} {error} bind:value={value[name]} />
 				</fieldset>
 			{:else}
-				<Widget {id} {label} {field} {error} bind:value={value[name]} />
+				<Widget {id} {label} {field} {error} {required} bind:value={value[name]} />
 			{/if}
 		{/if}
 		{#if (widget === 'boolean' || widget === 'number' || widget === 'money' || widget === 'multi') && isNullable(field) && (reset ? reset.show(name) : value[name] != null)}
