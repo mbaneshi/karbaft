@@ -111,3 +111,47 @@ Nothing was added. To make this a part of the engine:
 | The value reaches the command as a named field; the command checks again | **So.** `token` to `hold`, which re-checks. |
 | Calendar and zone are the site's; language gives words and digits | **Differs.** The calendar follows the page's language. |
 | No mechanism for a part of a page | **So** on the server: the script fetches the whole page and keeps one part. |
+
+## On v0.18.47's join (`f608debed`), with the booking's fewer reads
+
+Joined on `claude/booking-choice-on-v0.18.47`, no conflict.
+`booking_choose_trial` (5) and `booking_flow` (39) pass; the other tests were
+not run here. SQL statements per page, the same test clinic with a third doctor
+who has no hours:
+
+| Page | Before | Now |
+|---|---|---|
+| services | 20 | 20 |
+| days, one doctor | 67 | 28 |
+| hours, one doctor (today / trial) | 70 / 69 | 28 / 27 |
+| hours, any doctor (today / trial) | 143 / 142 | 28 / 27 |
+| a doctor with no hours | 89 | 29 |
+
+The count no longer grows with doctors or with the days looked at. "What one
+page reads" above is the older measure.
+
+## What still needs a word
+
+**F**
+
+1. `from` and `to`, and hours for several days: on `find_slots` now, or only
+   with the general way a named read declares its inputs and their limits? The
+   reading inside already takes a range.
+2. `find_slots` declaring `reads()`, and the page document naming the read, so
+   that the server code no longer calls it itself.
+3. The names of "choice" and of its parts in the page document. Are `needs`
+   and the `when` flag (offer "any") data, or already an expression? Where does
+   "a changed service drops the person and the day" belong?
+4. Where the site's calendar and zone are read from, so that an Iranian site
+   keeps Jalali on an English page.
+
+**The founder**
+
+1. Whether this shape of page (all choices on screen, long on a phone) is one
+   they want, beside today's collapsing one. The picture is above.
+2. Without a script: one press more after every choice.
+3. The words of the "show" button and of the announcements.
+
+**Needs no word**, only the next pass: "back" undoing one choice with the
+script (the address is replaced today), and a refused send returning to this
+page with what was typed.
