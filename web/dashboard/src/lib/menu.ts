@@ -33,10 +33,9 @@ export interface MenuEntry {
 	/** Path under the dashboard base, e.g. `/agent`. */
 	href: string;
 	/**
-	 * Lower comes first; ties keep declaration order. Taken: guide 5, settings 10,
-	 * entities 20, crm 21, shop 31–33 (its own section), inbox 29, agent 30, mcp keys 32, bazdid 40, outbox 50, files 52,
-	 * daftar 55, end-users 57, fleet 59, usage 60, fleet requests 61, wallet 70, plans 72,
-	 * account 80. Leave gaps; pick a free number.
+	 * Lower comes first; ties keep declaration order, so a number another entry holds is no fault.
+	 * Each route folder's own `menu.ts` says its number: look there for the gaps (guide 5 and settings
+	 * 10 come first, account 80 last); a new module needs no change in this file.
 	 */
 	order: number;
 	/** An icon name from `design/icons/icons.json`; distinct per entry. */
