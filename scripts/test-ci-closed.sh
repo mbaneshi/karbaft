@@ -22,7 +22,8 @@ y['jobs'].each do |name, job|
   cond = job['if'].to_s
   # Skipped itself, or skipped with `changes`: no status function lifts that.
   follows = Array(job['needs']).include?('changes') && cond !~ status
-  is.call("job #{name} does not run for a closed pull request", cond.include?(closed) || follows)
+  push_only = cond == "github.event_name == 'push'"
+  is.call("job #{name} does not run for a closed pull request", cond.include?(closed) || follows || push_only)
 
   job['steps'].to_a.each do |step|
     label = "job #{name}, step #{step['name'] || step['uses']}"
