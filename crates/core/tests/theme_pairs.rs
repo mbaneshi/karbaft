@@ -1,6 +1,10 @@
 //! The derivation's gate skips a pair whose colour a scheme lacks, so a
 //! colour that went missing would turn nothing red. This names what each
 //! scheme must hold.
+//!
+//! Seen red with a planted fault: `color.state.info` removed from dark mode
+//! (`dark lacks`), and `color.focus.ring` left out of the bands
+//! (`band muted light lacks`).
 
 use karb_core::theme::palette::{self, Surface};
 use karb_core::theme::scale::Tone;
