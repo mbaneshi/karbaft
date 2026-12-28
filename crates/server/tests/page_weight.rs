@@ -32,7 +32,7 @@ fn named(w: &Weight) -> Vec<(Kind, &str, u64)> {
 }
 
 #[test]
-fn counts_what_the_page_names_once_and_what_a_phone_takes() {
+fn counts_what_the_page_names_once_and_what_a_two_pixel_phone_takes() {
     let html = concat!(
         "<link rel=\"preload\" href=\"/f.woff2\" as=\"font\">",
         "<link rel=\"stylesheet\" href=\"/s.css\">",
@@ -50,7 +50,7 @@ fn counts_what_the_page_names_once_and_what_a_phone_takes() {
             ("/bold.woff2", 60),
             ("/s.css", 30),
             ("/bg.webp", 7),
-            ("/m/a?w=640", 50),
+            ("/m/a?w=1280", 50),
             ("/p.jpg", 9),
             ("/v.mp4", 1000),
         ]),
@@ -62,7 +62,7 @@ fn counts_what_the_page_names_once_and_what_a_phone_takes() {
             (Kind::Css, "/s.css", 30),
             (Kind::Picture, "/bg.webp", 7),
             (Kind::Font, "/bold.woff2", 60),
-            (Kind::Picture, "/m/a?w=640", 50),
+            (Kind::Picture, "/m/a?w=1280", 50),
             (Kind::Picture, "/p.jpg", 9),
             (Kind::Video, "/v.mp4", 1000),
         ]
@@ -296,4 +296,17 @@ fn the_warning_says_what_is_heavy_how_heavy_and_what_to_change() {
         (Kind::Picture, "/media/a", 10),
     ]);
     assert!(text(&ours, "en").contains("/media/a"));
+}
+
+/// A phone with two device pixels to each asks for more than 640, and takes
+/// the next copy the page offers; with none that large, the largest.
+#[test]
+fn counts_the_copy_a_two_pixel_phone_takes() {
+    let taken = |set: &str| {
+        let html = format!("<img srcset=\"{set}\">");
+        weigh(&html, |_| None).unknown
+    };
+    assert_eq!(taken("/a 320w, /b 640w, /c 1280w, /d 1920w"), ["/c"]);
+    assert_eq!(taken("/a 320w, /b 750w, /c 1280w"), ["/b"]);
+    assert_eq!(taken("/a 320w, /b 640w"), ["/b"]);
 }

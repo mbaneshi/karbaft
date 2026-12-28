@@ -18,9 +18,9 @@ pub const PAGE_BYTES: u64 = 1024 * 1024;
 /// proposal.
 pub const GLASS_SURFACES: u64 = 3;
 
-/// The copy this count takes when a page offers several widths. A screen with
-/// two or more pixels to the CSS pixel asks for a larger one.
-const PHONE_PIXELS: u32 = 640;
+/// The device pixels a picture is asked for: on a phone 390 wide it is shown
+/// about 350 wide, two device pixels to each. `sizes` is not read.
+const PHONE_PIXELS: u32 = 700;
 
 /// The width `/media/{id}` sends when the address asks for none.
 const ROUTE_PIXELS: u32 = 1280;
