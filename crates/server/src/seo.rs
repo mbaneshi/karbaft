@@ -33,11 +33,7 @@ pub async fn sitemap(State(state): State<AppState>) -> Response {
             let mut xml = String::from(
                 "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<urlset xmlns=\"http://www.sitemaps.org/schemas/sitemap/0.9\">\n",
             );
-            let hidden = if state.modules.is_enabled("seo") {
-                karb_modules::seo_noindex(&state.read_pool).await
-            } else {
-                Vec::new()
-            };
+            let hidden = karb_modules::seo_noindex(&state.modules, &state.read_pool).await;
             for (loc, lastmod) in entries {
                 if hidden.iter().any(|k| {
                     let path = loc
@@ -222,7 +218,7 @@ pub async fn inject_head(
         || res
             .headers()
             .contains_key(header::HeaderName::from_static("x-robots-tag"))
-        || !state.modules.is_enabled("seo")
+        || !karb_modules::seo_on(&state.modules)
     {
         return res;
     }
@@ -353,11 +349,7 @@ pub async fn rss(State(state): State<AppState>, headers: HeaderMap) -> Response 
     if state.renderer.is_sample() {
         return StatusCode::NOT_FOUND.into_response();
     }
-    let hidden = if state.modules.is_enabled("seo") {
-        karb_modules::seo_noindex(&state.read_pool).await
-    } else {
-        Vec::new()
-    };
+    let hidden = karb_modules::seo_noindex(&state.modules, &state.read_pool).await;
     // Room for every hidden post, so the feed still fills up.
     let posts = match feed_posts(&state, RSS_ITEMS + hidden.len()).await {
         Ok(p) => p,
