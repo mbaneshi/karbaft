@@ -2,7 +2,7 @@
 	import { base as appBase } from '$app/paths';
 	import { NETWORK_ERROR, Problem } from '$lib/api';
 	import { getSettings, putSettings } from '$lib/api/settings';
-	import { ErrorPanel, Link, PageHeader, Skeleton, Toggle } from '$lib/components';
+	import { ErrorLine, Link, LoadState, PageHeader, Toggle } from '$lib/components';
 	import { problemMessage } from '$lib/messages';
 	import { LANGUAGES as T } from '$lib/messages/languages';
 
@@ -72,14 +72,10 @@
 
 <PageHeader title={T.title} description={T.intro} />
 
-{#if error}<p class="error" role="alert">{error}</p>{/if}
+<ErrorLine message={error} />
 {#if notice}<p class="notice" role="status">{notice}</p>{/if}
 
-{#if loadError}
-	<ErrorPanel message={loadError} onretry={load} />
-{:else if !loaded}
-	<Skeleton lines={3} />
-{:else}
+<LoadState value={loaded || null} error={loadError} onretry={load} lines={3}>
 	<section class="card" aria-labelledby="main-language">
 		<h2 id="main-language">{T.base}</h2>
 		<p class="value" data-testid="main-language">{T.names[main] ?? main}</p>
@@ -103,7 +99,7 @@
 			<p><Link href="{appBase}/translations">{T.toTranslations}</Link></p>
 		{/if}
 	</section>
-{/if}
+</LoadState>
 
 <style>
 	h2 {
@@ -139,8 +135,5 @@
 		margin: 0;
 		font-size: var(--font-size-sm);
 		color: var(--color-text-muted);
-	}
-	.error {
-		color: var(--color-state-danger);
 	}
 </style>

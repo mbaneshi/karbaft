@@ -16,7 +16,6 @@ export const AGENT = {
 	newConversation: 'Nova conversa',
 	past: 'Conversas anteriores',
 	untitled: 'Conversa sem título',
-	retry: 'Tentar novamente',
 	noPast: 'Ainda não tem conversas.',
 	pastKept: 'As suas 20 conversas mais recentes, incluindo as do Bale e as do editor de páginas. Cada uma é guardada durante 90 dias.',
 	emptyTitle: 'O que gostaria de pedir ao assistente?',

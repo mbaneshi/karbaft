@@ -2,7 +2,7 @@
 	import { onMount } from 'svelte';
 	import { NETWORK_ERROR, Problem } from '$lib/api';
 	import { conversations } from '$lib/api/agent';
-	import { Button, Skeleton } from '$lib/components';
+	import { LoadState } from '$lib/components';
 	import { jalali } from '$lib/jalali';
 	import { problemMessage } from '$lib/messages';
 	import { AGENT } from '$lib/messages/agent';
@@ -37,26 +37,21 @@
 	onMount(load);
 </script>
 
-{#if failure}
-	<p class="error" role="alert">{failure}</p>
-	<Button onclick={load}>{AGENT.retry}</Button>
-{:else if !list}
-	<Skeleton />
-{:else if list.length === 0}
-	<p class="note">{AGENT.noPast}</p>
-{:else}
-	<ul>
-		{#each list as c (c.id)}
-			<li>
-				<button type="button" disabled={busy} aria-current={c.id === current ? 'true' : undefined} onclick={() => onpick(c.id)}>
-					<span class="title" dir="auto">{c.title || AGENT.untitled}</span>
-					<span class="when">{jalali(c.updated_at)}</span>
-				</button>
-			</li>
-		{/each}
-	</ul>
-	<p class="note">{AGENT.pastKept}</p>
-{/if}
+<LoadState value={list} error={failure} onretry={load} small emptyTitle={AGENT.noPast}>
+	{#snippet children(list)}
+		<ul>
+			{#each list as c (c.id)}
+				<li>
+					<button type="button" disabled={busy} aria-current={c.id === current ? 'true' : undefined} onclick={() => onpick(c.id)}>
+						<span class="title" dir="auto">{c.title || AGENT.untitled}</span>
+						<span class="when">{jalali(c.updated_at)}</span>
+					</button>
+				</li>
+			{/each}
+		</ul>
+		<p class="note">{AGENT.pastKept}</p>
+	{/snippet}
+</LoadState>
 
 <style>
 	ul {
@@ -93,8 +88,5 @@
 	.when,
 	.note {
 		color: var(--color-text-muted);
-	}
-	.error {
-		color: var(--color-state-danger);
 	}
 </style>

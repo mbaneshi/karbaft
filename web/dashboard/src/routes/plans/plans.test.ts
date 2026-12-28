@@ -79,7 +79,7 @@ describe('plans screen', () => {
 	it('shows the empty state', async () => {
 		vi.mocked(api.plans).mockResolvedValue({ items: [] });
 		render(Page);
-		await waitFor(() => expect(screen.getByTestId('empty')).toHaveTextContent(PLANS.empty));
+		expect(await screen.findByText(PLANS.empty)).toBeInTheDocument();
 	});
 
 	it('creates a plan in toman and gigabytes, sending rials and bytes', async () => {
