@@ -1,6 +1,6 @@
 # Now
 
-**Updated: 2026-12-28 07:53 Tehran** by session 5, the supervisor. State of the hour: `.claude/skills/takeover/supervisor brief`.
+**Updated: 2026-12-28 07:57 Tehran** by session 5, the supervisor. State of the hour: `.claude/skills/takeover/supervisor brief`.
 The role and its limits: `docs/operations/SUPERVISOR_MANDATE.md`. The script and the mandate are in `dev` since #1390;
 FD-64 to FD-69 are in `dev` since carrier 1 (#1391).
 
@@ -114,6 +114,17 @@ founder's approval.
 The one door (`refactor/owner-work-train`) is with `contract-crate`: F's three changes to its names, 28th 20:00, then a second run by `13`, then the founder.
 
 **v0.18.38** is joined by `shop` on `claude/train-v0.18.38` (base `a76d408cc`): library updates and the first-month guide `b5f1a784`, the kernel text `7239cf895`, `mcp`'s `52f9a04e`. Whole check on `shop`'s machine, packs from v0.18.37 there and back by `contract-file`. Nothing is added after the check starts.
+
+**The interface, four tracks (the founder, 28 December, 07:55 and 07:57).** Each has one owner, works on a branch, reports in five lines. No new pattern before track 3 is settled, no new library without asking. Reference: F's samples, principles and not a copy. No customer site and not karbaft.ir changes without the founder's "go".
+
+| Track | Owner | What | When |
+|---|---|---|---|
+| 1. look of the dashboard: tokens, shared components, frame | `Karbaft platform audit` | home, products, site settings first; the founder approves by eye; no reference picture changes before | pictures 29th 12:00 |
+| 2. the owner's home, "waiting for you" first | `contract-crate` | after the one door is merged | after the door |
+| 3. a module brings its view, read and action | `modular` | one page, no code; F reads, then the founder is asked | 29th 20:00 |
+| 4. public sites | `cell-design`, 2 | the restaurant sample with today's pieces and the list of gaps; motion as data, one page; then the trade packs designed one by one, restaurant and dental first | pictures 28th 18:00, list 20:00, page 29th 14:00 |
+
+All ten interface counts are in (docs/operations/ui-count, each on its branch); `F` writes "what the interface is made of" from them.
 
 **v0.18.39** is joined by `CI throughput investigation` on `claude/train-v0.18.39`, on top of v0.18.38: the pieces rescued from the old requests (#1083 without #956, #933 with the founder's label, #1419, eight documents) and small repairs that are ready when the machine is free.
 
