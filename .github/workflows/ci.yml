@@ -125,6 +125,8 @@ jobs:
     runs-on: ${{ (vars.CI_RUNNER != '' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)) && vars.CI_RUNNER || 'ubuntu-latest' }}
     steps:
       - uses: actions/checkout@v4
+      - name: clear what a cancelled job left running
+        run: bash scripts/ci-leftovers
       - uses: pnpm/action-setup@v6
         with:
           version: 9.15.4
@@ -182,6 +184,8 @@ jobs:
           sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/local/.ghcup /usr/share/swift
           df -h / | tail -n 1
       - uses: actions/checkout@v4
+      - name: clear what a cancelled job left running
+        run: bash scripts/ci-leftovers
 
       # The server embeds the dashboard build, so it must exist before any cargo step.
       - uses: pnpm/action-setup@v6
@@ -317,7 +321,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: a closed pull request runs no job
-        run: shellcheck scripts/test-ci-closed.sh && bash scripts/test-ci-closed.sh
+        run: shellcheck scripts/test-ci-closed.sh scripts/ci-leftovers && bash scripts/test-ci-closed.sh
       - name: deploy gate
         run: bash deploy/test-gate.sh
       - name: which rust legs run
@@ -418,6 +422,8 @@ jobs:
     runs-on: ${{ (vars.CI_RUNNER != '' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)) && vars.CI_RUNNER || 'ubuntu-latest' }}
     steps:
       - uses: actions/checkout@v4
+      - name: clear what a cancelled job left running
+        run: bash scripts/ci-leftovers
       - uses: pnpm/action-setup@v6
         with:
           version: 9.15.4
@@ -430,7 +436,7 @@ jobs:
         run: pnpm -C web/dashboard install --frozen-lockfile
       - name: playwright (chromium, offline)
         run: >-
-          docker run --rm --ipc=host --user "$(id -u):$(id -g)" -e HOME=/tmp -e CI=1
+          docker run --rm --ipc=host --label "karb-ci-runner=$RUNNER_NAME" --user "$(id -u):$(id -g)" -e HOME=/tmp -e CI=1
           -v "$GITHUB_WORKSPACE:$GITHUB_WORKSPACE" -w "$GITHUB_WORKSPACE/web/dashboard"
           mcr.microsoft.com/playwright:v1.66.0-noble
           node_modules/.bin/playwright test
@@ -474,6 +480,8 @@ jobs:
     runs-on: ${{ (vars.CI_RUNNER != '' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)) && vars.CI_RUNNER || 'ubuntu-24.04' }}
     steps:
       - uses: actions/checkout@v4
+      - name: clear what a cancelled job left running
+        run: bash scripts/ci-leftovers
       - uses: pnpm/action-setup@v6
         with:
           version: 9.15.4
@@ -527,7 +535,7 @@ jobs:
           fi
       - name: playwright (chromium, offline, real server)
         run: >-
-          docker run --rm --ipc=host --user "$(id -u):$(id -g)" -e HOME=/tmp -e CI=1
+          docker run --rm --ipc=host --label "karb-ci-runner=$RUNNER_NAME" --user "$(id -u):$(id -g)" -e HOME=/tmp -e CI=1
           -e KARB_BIN="$GITHUB_WORKSPACE/target/debug/karb"
           -v "$GITHUB_WORKSPACE:$GITHUB_WORKSPACE" -w "$GITHUB_WORKSPACE/web/dashboard"
           mcr.microsoft.com/playwright:v1.66.0-noble

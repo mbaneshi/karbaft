@@ -6,7 +6,18 @@
 #   scripts/test-ci-closed.sh [ci.yml]
 set -euo pipefail
 here=$(CDPATH='' cd -- "$(dirname "$0")" >/dev/null && pwd)
-exec ruby -ryaml - "${1:-$here/../.github/workflows/ci.yml}" <<'RUBY'
+t=$(mktemp -d)
+trap 'rm -rf "$t"' EXIT
+# shellcheck disable=SC2016 # the stand-in's own variables
+printf '#!/usr/bin/env bash\necho "$*" >>"%s/calls"\n[ "$1" != ps ] || echo abc\n' "$t" >"$t/docker"
+chmod +x "$t/docker"
+PATH=$t:$PATH RUNNER_NAME=r1 bash "$here/ci-leftovers" >/dev/null
+[ "$(tr '\n' ';' <"$t/calls")" = "ps -aq --filter label=karb-ci-runner=r1;rm -f abc;" ] || { echo "FAIL ci-leftovers: $(cat "$t/calls")"; exit 1; }
+: >"$t/calls"
+PATH=$t:$PATH RUNNER_NAME='' bash "$here/ci-leftovers"
+[ ! -s "$t/calls" ] || { echo "FAIL ci-leftovers without a runner name touched docker"; exit 1; }
+echo "ok   leftovers: only this runner's labelled containers"
+ruby -ryaml - "${1:-$here/../.github/workflows/ci.yml}" <<'RUBY'
 y = YAML.load_file(ARGV[0])
 bad = []
 is = ->(what, ok) { ok ? puts("ok   #{what}") : bad << what }
@@ -34,6 +45,20 @@ y['jobs'].each do |name, job|
       bad << "#{label}: may fail and the job goes on to its mark"
     end
   end
+end
+
+# A cancelled job may leave its container: each one is labelled with the runner's
+# name, and every job on our runner removes those first.
+y['jobs'].each do |name, job|
+  steps = job['steps'].to_a
+  steps.each do |step|
+    step['run'].to_s.scan(/docker run\b[^\n]*/) do |line|
+      is.call("job #{name}: its container carries the runner's name", line.include?('--label "karb-ci-runner=$RUNNER_NAME"'))
+    end
+  end
+  next unless job['runs-on'].to_s.include?('CI_RUNNER')
+  out = steps.index { |x| x['uses'].to_s.start_with?('actions/checkout') }
+  is.call("job #{name} removes leftovers before its work", out && steps[out + 1].to_h['run'].to_s.include?('scripts/ci-leftovers'))
 end
 
 bad.each { |b| puts "FAIL #{b}" }
