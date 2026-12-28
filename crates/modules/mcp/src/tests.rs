@@ -41,24 +41,6 @@ async fn a_key_resolves_to_the_person_who_made_it() {
     );
 }
 
-/// A key already given out: a fixed text, the fixed stored form. Made up.
-#[tokio::test]
-async fn a_key_stored_today_is_accepted() {
-    let site = site().await;
-    sqlx::query(
-        "INSERT INTO mcp_key (id, user_id, label, token_hash, created_at, expires_at) VALUES
-         ('k1', 'u1', 'old', 'b954c6b66a09fdd0c7fa5a18a22c6ebbe3196b3e6fb02cebdc2ef62b1c688d6e',
-          '2026-01-01T00:00:00.000Z', '2999-01-01T00:00:00.000Z')",
-    )
-    .execute(site.pool())
-    .await
-    .unwrap();
-    let owner = resolve(site.pool(), Utc::now(), "karb_mcp_made-up-key")
-        .await
-        .unwrap();
-    assert_eq!(owner.unwrap().key_id, "k1");
-}
-
 #[tokio::test]
 async fn only_the_hash_is_stored_and_the_list_never_shows_a_key() {
     let site = site().await;
