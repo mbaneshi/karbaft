@@ -4,22 +4,27 @@
 //! `cargo test -p karb-server --test page_weight_own_sites -- --ignored --nocapture`
 #![cfg(all(feature = "leads", feature = "appointments", feature = "shop"))]
 
-use axum::{Router, body::Body, http::Request};
+use axum::{Router, body::Body, extract::ConnectInfo, http::Request};
 use http_body_util::BodyExt;
-use karb_core::{config::Config, module::Capabilities, module::Module, site::SiteModule};
+use karb_core::storage::{Kind as UploadKind, SITE_SUBJECT};
+use karb_core::{auth::Actor, config::Config, ctx::Ctx, module::Capabilities};
+use karb_core::{module::Module, site::SiteModule};
 use karb_server::{
-    app::build_app_with,
+    app::{AppState, build_app_with},
     pack::{self, PackVars},
     page_weight::{Kind, Stored, Weight, judge, weigh, weigh_with_uploads},
     render::Renderer,
 };
 use std::collections::{BTreeSet, HashMap, VecDeque};
+use std::net::SocketAddr;
 use std::path::Path;
 use tower::ServiceExt;
 
 /// Body and content type of a `200`.
 async fn get(app: &Router, url: &str) -> Option<(Vec<u8>, String)> {
-    let request = Request::get(url).body(Body::empty()).ok()?;
+    let mut request = Request::get(url).body(Body::empty()).ok()?;
+    let visitor: SocketAddr = "127.0.0.1:1".parse().ok()?;
+    request.extensions_mut().insert(ConnectInfo(visitor));
     let res = app.clone().oneshot(request).await.ok()?;
     if res.status() != 200 {
         return None;
@@ -50,7 +55,6 @@ fn row(site: &str, page: &str, w: &Weight) {
         kib(w, Kind::Video),
         w.unknown.len(),
     );
-    assert!(judge(None, w).len() <= 1);
 }
 
 async fn site(name: &str, pack_dir: Option<&Path>) {
@@ -130,6 +134,115 @@ async fn site(name: &str, pack_dir: Option<&Path>) {
         row(name, &url, &w);
     }
     assert!(pages > 0, "{name}: no page was weighed");
+}
+
+/// An invented photograph: smooth colour with grain, `grain` setting how much
+/// detail is left once it is scaled down.
+fn photo(n: u32, grain: u32) -> Vec<u8> {
+    let img = image::RgbImage::from_fn(2400, 1800, |x, y| {
+        let cell = (x / 4)
+            .wrapping_mul(2_654_435_761)
+            .wrapping_add((y / 4).wrapping_mul(2_246_822_519))
+            .wrapping_add(n.wrapping_mul(3_266_489_917));
+        let speck = ((cell ^ (cell >> 15)).wrapping_mul(668_265_263) >> 16) % grain;
+        let base = |v: u32| (40 + v % 160 + speck).min(255) as u8;
+        image::Rgb([
+            base(x / 12 + n * 7),
+            base(y / 9 + n * 13),
+            base((x + y) / 20),
+        ])
+    });
+    let mut out = std::io::Cursor::new(Vec::new());
+    img.write_to(&mut out, image::ImageFormat::Jpeg).unwrap();
+    out.into_inner()
+}
+
+/// A page whose gallery holds as many photographs as the block allows.
+async fn gallery(name: &str, grain: u32) {
+    const MOST: u32 = 24;
+    let dir = tempfile::tempdir().unwrap();
+    let mut modules: Vec<Box<dyn Module>> = vec![Box::new(SiteModule)];
+    modules.extend(karb_modules::all());
+    let (app, state): (Router, AppState) = build_app_with(
+        Config::minimal(dir.path()),
+        modules,
+        Capabilities::default(),
+    )
+    .await
+    .unwrap();
+    let upload = Ctx {
+        lang: None,
+        actor: Actor::system(),
+        clock: state.clock.clone(),
+        ids: state.ids.clone(),
+        cause: None,
+    };
+    let mut items = Vec::new();
+    for n in 0..MOST {
+        let file = state
+            .files
+            .storage
+            .put_small(
+                &upload,
+                SITE_SUBJECT,
+                UploadKind::Media,
+                &format!("p{n}.jpg"),
+                "image/jpeg",
+                photo(n, grain),
+            )
+            .await
+            .unwrap();
+        items.push(serde_json::json!({
+            "image_src": format!("/media/{}", file.id), "image_alt": "a"
+        }));
+    }
+    let password = format!("p{}-long-enough", std::process::id());
+    let user = karb_core::auth::create_user(&state.pool, "admin", &password, "admin").await;
+    let page = serde_json::json!({"slug": "g", "title": "t", "published": true, "doc": {"sections":
+        [{"blocks": [{"id": "g1", "type": "gallery", "props": {"items": items}}]}]}});
+    state
+        .commands
+        .run(
+            &Ctx::system(user.unwrap()),
+            "page.create",
+            serde_json::json!({"data": page}),
+        )
+        .await
+        .unwrap();
+    let (body, _) = get(&app, "/g").await.expect("the gallery page");
+    let html = String::from_utf8(body).unwrap();
+    let theme = Renderer::new(None);
+    let w = weigh_with_uploads(&state.pool, &html, |url| {
+        let path = url.strip_prefix("/static/")?.split('?').next()?;
+        let (bytes, _) = theme.static_file(path)?;
+        Some(Stored {
+            bytes: bytes.len() as u64,
+            text: String::from_utf8(bytes).ok(),
+        })
+    })
+    .await
+    .unwrap();
+    row("gallery of 24", name, &w);
+    // What a phone with three device pixels to the CSS pixel is sent instead.
+    for width in [640, 1280] {
+        let bytes: i64 =
+            sqlx::query_scalar("SELECT SUM(size_bytes) FROM storage_variant WHERE width = ?")
+                .bind(width)
+                .fetch_one(&state.pool)
+                .await
+                .unwrap();
+        println!("{name}: the {width} copies together {} KiB", bytes / 1024);
+    }
+    for finding in judge(None, &w) {
+        println!("{}", finding.text("en"));
+    }
+}
+
+#[tokio::test]
+#[ignore = "a report, run by hand"]
+async fn what_a_full_gallery_weighs() {
+    gallery("plain photos", 24).await;
+    gallery("detailed photos", 90).await;
 }
 
 #[tokio::test]

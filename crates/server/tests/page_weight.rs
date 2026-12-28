@@ -4,7 +4,8 @@ use karb_core::storage::{Kind as UploadKind, SITE_SUBJECT, Scope};
 use karb_core::{auth::Actor, config::Config, ctx::Ctx, module::Capabilities, site::SiteModule};
 use karb_server::app::build_app_with;
 use karb_server::page_weight::{
-    Kind, Level, PAGE_BYTES, Part, Stored, Weight, judge, weigh, weigh_with_uploads,
+    GLASS_SURFACES, Kind, Level, Measure, PAGE_BYTES, Part, Stored, Weight, judge, weigh,
+    weigh_with_uploads,
 };
 use karb_server::render::Renderer;
 
@@ -91,6 +92,7 @@ fn page(parts: &[(Kind, &str, u64)]) -> Weight {
             })
             .collect(),
         unknown: Vec::new(),
+        glass_surfaces: 0,
     }
 }
 
@@ -234,4 +236,56 @@ async fn an_uploaded_picture_weighs_what_the_media_route_would_send() {
         .await
         .unwrap();
     assert_eq!(w.unknown, [format!("/media/{private}")]);
+}
+
+#[test]
+fn many_glass_surfaces_only_warn_and_only_when_added() {
+    let glass = |n: u32| Weight {
+        glass_surfaces: n,
+        ..page(&[])
+    };
+    let limit = u32::try_from(GLASS_SURFACES).unwrap();
+    assert!(judge(None, &glass(limit)).is_empty());
+    let found = judge(None, &glass(limit + 1));
+    assert_eq!(found.len(), 1);
+    assert_eq!(found[0].measure, Measure::GlassSurfaces);
+    assert_eq!(found[0].level, Level::Warn);
+    assert!(judge(Some(&glass(limit + 1)), &glass(limit + 1)).is_empty());
+    assert_eq!(judge(Some(&glass(limit)), &glass(limit + 1)).len(), 1);
+    assert!(found[0].text("fa").contains("۴ سطح"));
+    assert!(found[0].text("en").starts_with("This page has 4 glass"));
+    assert!(found[0].text("pt").starts_with("Esta página tem 4"));
+}
+
+#[test]
+fn the_warning_says_what_is_heavy_how_heavy_and_what_to_change() {
+    let one = page(&[(Kind::Picture, "/media/a", PAGE_BYTES + 1)]);
+    let text = |w: &Weight, lang: &str| judge(None, w)[0].text(lang);
+    // One byte over reads as over, not as the limit itself.
+    assert_eq!(
+        text(&one, "en"),
+        "This page is heavy: 1025 KB, more than 1024. \
+         Make this picture smaller or remove it (picture, 1025 KB: /media/a)."
+    );
+    let fa = text(&one, "fa");
+    assert!(
+        fa.contains("۱۰۲۵ کیلوبایت") && fa.contains("این عکس را"),
+        "{fa}"
+    );
+    assert!(text(&one, "pt").contains("esta imagem"));
+    let video = page(&[(Kind::Video, "/v", 2 * PAGE_BYTES)]);
+    assert!(text(&video, "en").contains("Shorten or remove this video"));
+    let spread = page(&[
+        (Kind::Picture, "/a", PAGE_BYTES),
+        (Kind::Picture, "/b", PAGE_BYTES),
+        (Kind::Picture, "/c", PAGE_BYTES),
+    ]);
+    assert!(text(&spread, "en").ends_with("That alone is not enough."));
+    assert!(!text(&one, "en").contains("not enough"));
+    // The theme's own font is not the owner's to remove, however large.
+    let ours = page(&[
+        (Kind::Font, "/static/f.woff2", 2 * PAGE_BYTES),
+        (Kind::Picture, "/media/a", 10),
+    ]);
+    assert!(text(&ours, "en").contains("/media/a"));
 }

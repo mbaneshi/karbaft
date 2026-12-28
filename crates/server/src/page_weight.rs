@@ -5,6 +5,7 @@
 //! ([`weigh`]) is apart from judging ([`judge`]): the place where a save
 //! measures calls [`judge`], and nothing else decides.
 
+use karb_core::jalali::persian_digits;
 use karb_core::storage::media::pick;
 use sqlx::SqlitePool;
 use std::collections::{BTreeSet, HashMap};
@@ -12,6 +13,10 @@ use std::collections::{BTreeSet, HashMap};
 /// The most a page may weigh before a save warns. A proposal: it waits for a
 /// yes or another number.
 pub const PAGE_BYTES: u64 = 1024 * 1024;
+
+/// The most glass (blurred) surfaces a page may hold before a save warns. A
+/// proposal.
+pub const GLASS_SURFACES: u64 = 3;
 
 /// The width a phone asks a picture for, when the page offers several.
 const PHONE_PIXELS: u32 = 640;
@@ -42,6 +47,9 @@ pub struct Weight {
     pub parts: Vec<Part>,
     /// Addresses the page names whose size is not known, so not counted.
     pub unknown: Vec<String>,
+    /// Blurred surfaces on the page, as whoever knows the page's format counts
+    /// them: [`weigh`] sees none.
+    pub glass_surfaces: u32,
 }
 
 impl Weight {
@@ -62,10 +70,16 @@ pub enum Level {
     Warn,
 }
 
-/// One measure a page does not meet, in facts; the place that shows it words it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Measure {
+    PageWeight,
+    GlassSurfaces,
+}
+
+/// One measure a page does not meet.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Finding {
-    pub measure: &'static str,
+    pub measure: Measure,
     pub level: Level,
     pub found: u64,
     pub limit: u64,
@@ -73,33 +87,109 @@ pub struct Finding {
     pub nearest: Option<Part>,
 }
 
-/// Judge a saved page against the page as it was. A save that adds no weight
-/// is not warned about weight it did not add.
+/// Judge a saved page against the page as it was. A save that adds nothing is
+/// not warned about what it did not add.
 pub fn judge(before: Option<&Weight>, after: &Weight) -> Vec<Finding> {
+    let mut findings = Vec::new();
     let found = after.total();
-    if found <= PAGE_BYTES || before.is_some_and(|b| found <= b.total()) {
-        return Vec::new();
+    if found > PAGE_BYTES && before.is_none_or(|b| found > b.total()) {
+        findings.push(Finding {
+            measure: Measure::PageWeight,
+            level: Level::Warn,
+            found,
+            limit: PAGE_BYTES,
+            nearest: nearest(after, found - PAGE_BYTES),
+        });
     }
-    let over = found - PAGE_BYTES;
-    // Only what an owner chooses: the markup, style and script are ours.
+    let glass = u64::from(after.glass_surfaces);
+    if glass > GLASS_SURFACES && before.is_none_or(|b| after.glass_surfaces > b.glass_surfaces) {
+        findings.push(Finding {
+            measure: Measure::GlassSurfaces,
+            level: Level::Warn,
+            found: glass,
+            limit: GLASS_SURFACES,
+            nearest: None,
+        });
+    }
+    findings
+}
+
+/// The smallest file that alone brings the page under, else the largest. Only
+/// what an owner chooses: the markup, style, script and what the theme ships
+/// under `/static/` are ours.
+fn nearest(page: &Weight, over: u64) -> Option<Part> {
     let owned = || {
-        after
-            .parts
+        page.parts
             .iter()
             .filter(|p| matches!(p.kind, Kind::Font | Kind::Picture | Kind::Video))
+            .filter(|p| !p.name.starts_with("/static/"))
     };
-    let nearest = owned()
+    owned()
         .filter(|p| p.bytes >= over)
         .min_by_key(|p| p.bytes)
         .or_else(|| owned().max_by_key(|p| p.bytes))
-        .cloned();
-    vec![Finding {
-        measure: "page weight",
-        level: Level::Warn,
-        found,
-        limit: PAGE_BYTES,
-        nearest,
-    }]
+        .cloned()
+}
+
+impl Finding {
+    /// The warning in the owner's language (`fa`, `pt`, else English): what is
+    /// heavy, how heavy, and what to change.
+    pub fn text(&self, lang: &str) -> String {
+        let number = |n: u64| match lang {
+            "fa" => persian_digits(&n.to_string()),
+            _ => n.to_string(),
+        };
+        if self.measure == Measure::GlassSurfaces {
+            let (n, max) = (number(self.found), number(self.limit));
+            return match lang {
+                "fa" => format!(
+                    "این صفحه {n} سطح شیشه‌ای دارد، بیشتر از {max}، و روی گوشی ارزان کند می‌شود. چند سطح را ساده کنید."
+                ),
+                "pt" => format!(
+                    "Esta página tem {n} superfícies de vidro, mais de {max}, e fica lenta num telemóvel barato. Torne algumas opacas."
+                ),
+                _ => format!(
+                    "This page has {n} glass surfaces, more than {max}, and will be slow on a cheap phone. Make some of them solid."
+                ),
+            };
+        }
+        // Rounded up, so a page just over never reads as equal to the limit.
+        let total = number(self.found.div_ceil(1024));
+        let max = number(self.limit / 1024);
+        let mut text = match lang {
+            "fa" => format!("این صفحه سنگین است: {total} کیلوبایت، بیشتر از {max}."),
+            "pt" => format!("Esta página é pesada: {total} KB, mais de {max}."),
+            _ => format!("This page is heavy: {total} KB, more than {max}."),
+        };
+        let Some(part) = &self.nearest else {
+            return text;
+        };
+        let size = number(part.bytes.div_ceil(1024));
+        let (change, kind) = match (part.kind, lang) {
+            (Kind::Video, "fa") => ("این ویدئو را کوتاه‌تر کنید یا بردارید", "ویدئو"),
+            (Kind::Video, "pt") => ("Encurte ou retire este vídeo", "vídeo"),
+            (Kind::Video, _) => ("Shorten or remove this video", "video"),
+            (Kind::Font, "fa") => ("یک قلم کمتر به کار ببرید", "قلم"),
+            (Kind::Font, "pt") => ("Use menos um tipo de letra", "letra"),
+            (Kind::Font, _) => ("Use one typeface fewer", "font"),
+            (_, "fa") => ("این عکس را کوچک‌تر کنید یا بردارید", "عکس"),
+            (_, "pt") => ("Reduza ou retire esta imagem", "imagem"),
+            (_, _) => ("Make this picture smaller or remove it", "picture"),
+        };
+        let name = &part.name;
+        text.push_str(&match lang {
+            "fa" => format!(" {change} ({kind}، {size} کیلوبایت: {name})."),
+            _ => format!(" {change} ({kind}, {size} KB: {name})."),
+        });
+        if part.bytes < self.found - self.limit {
+            text.push_str(match lang {
+                "fa" => " این به‌تنهایی کافی نیست.",
+                "pt" => " Só isto não chega.",
+                _ => " That alone is not enough.",
+            });
+        }
+        text
+    }
 }
 
 /// Weigh a rendered page. `stored` answers for an address the page names.
