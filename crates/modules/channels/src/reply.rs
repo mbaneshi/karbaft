@@ -155,7 +155,8 @@ fn check_input(i: &ReplyInput) -> Result<(), CommandError> {
     }
 }
 
-async fn load(tx: &mut Tx, id: &str) -> Result<(Thread, i64), CommandError> {
+/// The thread and its row version, inside the write transaction.
+pub(crate) async fn load(tx: &mut Tx, id: &str) -> Result<(Thread, i64), CommandError> {
     let row: Option<(String, i64)> =
         sqlx::query_as("SELECT data, version FROM channels_channels_thread WHERE id = ?")
             .bind(id)

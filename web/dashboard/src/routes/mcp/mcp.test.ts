@@ -9,7 +9,7 @@ vi.mock('$lib/api/mcp', async (orig) => {
 import * as api from '$lib/api/mcp';
 import { Problem } from '$lib/api';
 import { buildMenu, routeMenus } from '$lib/menu';
-import { MCP } from '$lib/messages/mcp';
+import { MCP } from './messages';
 import Page from './+page.svelte';
 
 const TYPES: api.McpType[] = [

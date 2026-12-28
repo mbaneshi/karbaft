@@ -8,6 +8,7 @@ import type { BrowseQuery, Column, ColumnKind, Filter, FilterOp, Mask, Row } fro
 import { KIT_DATA } from '$lib/messages/kit-data';
 import { parseNumber } from '../digits';
 import { valueText } from './format';
+import { choicesOf, type Show } from './kinds';
 
 export interface TableColumn {
 	key: string;
@@ -16,6 +17,10 @@ export interface TableColumn {
 	sortable?: boolean;
 	/** The column's mask from the catalogue; masked and hidden columns are never sorted or filtered by value. */
 	mask?: Mask;
+	/** A column kind (kinds.ts): a picture, money, a referenced title, a named yes or no. */
+	show?: Show;
+	/** The only operators this column's loader takes; absent: what its kind allows. */
+	ops?: FilterOp[];
 }
 
 /** What the table asks its loader for. `after` is the previous page's `next`, untouched. */
@@ -26,12 +31,17 @@ export interface TableQuery {
 	desc?: boolean;
 	filters: Filter[];
 	columns: string[];
+	/** Ask the loader how many rows there are, if it can say. */
+	count?: boolean;
 }
 
 export interface TablePage {
 	rows: Row[];
 	/** Opaque cursor for the next page; null on the last page. */
 	next: string | null;
+	/** Only when asked: the rows that match, and all there are. */
+	count?: number;
+	total?: number;
 }
 
 export type Loader = (q: TableQuery) => Promise<TablePage>;
@@ -63,7 +73,10 @@ const NULLS: FilterOp[] = ['is_null', 'not_null'];
 
 /** The filter operators that make sense for a column. Masked columns only test for empty. */
 export function opsFor(col: TableColumn): FilterOp[] {
+	if (col.ops) return col.ops;
 	if (col.mask && col.mask !== 'visible') return NULLS;
+	if (col.show?.as === 'image') return NULLS;
+	if (col.show?.as === 'reference') return ['eq', 'ne', ...NULLS];
 	switch (col.kind) {
 		case 'integer':
 		case 'real':
@@ -104,5 +117,6 @@ export function filterText(f: Filter, col: TableColumn | undefined): string {
 	const op = KIT_DATA.ops[f.op];
 	const name = col?.label ?? f.column;
 	if (!needsValue(f.op)) return `${name} ${op}`;
-	return `${name} ${op} ${valueText(f.value, col?.kind ?? 'text')}`;
+	const choice = choicesOf(col)?.find((c) => c.value === String(f.value));
+	return `${name} ${op} ${choice?.label ?? valueText(f.value, col?.kind ?? 'text')}`;
 }

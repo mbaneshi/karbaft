@@ -36,6 +36,7 @@ pub mod overview;
 #[cfg(feature = "mcp")]
 pub mod partial;
 pub mod plans;
+pub mod reads;
 pub mod settings;
 pub mod site;
 pub mod storage;
@@ -60,6 +61,7 @@ const GROUPS: &[fn() -> Router<AppState>] = &[
     commands::routes,
     modules::routes,
     entities::routes,
+    reads::routes,
     crate::pay::api_routes,
     wallet::routes,
     outbox::routes,

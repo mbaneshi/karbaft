@@ -1548,10 +1548,27 @@
       "schema": {
         "additionalProperties": false,
         "properties": {
+          "count": {
+            "default": false,
+            "type": "boolean",
+            "x-label": "شمار ردیف‌ها"
+          },
           "idPrefix": {
             "default": "ld-",
             "type": "string",
             "x-label": "پیشوند شناسه"
+          },
+          "layout": {
+            "enum": [
+              "table",
+              "cards"
+            ],
+            "type": "string",
+            "x-label": "چیدمان فهرست",
+            "x-labels": [
+              "جدول",
+              "کارت"
+            ]
           },
           "openKey": {
             "type": "string",
@@ -1576,7 +1593,9 @@
           "pageSize",
           "searchable",
           "idPrefix",
-          "openKey"
+          "openKey",
+          "layout",
+          "count"
         ]
       },
       "slots": [],

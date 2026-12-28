@@ -1,0 +1,23 @@
+{
+  "screen": "appointment-providers",
+  "arguments": {},
+  "root": {
+    "id": "",
+    "type": "view",
+    "props": {},
+    "children": [
+      {
+        "id": "records",
+        "type": "list-detail",
+        "props": {
+          "idPrefix": "providers-",
+          "layout": "cards",
+          "count": true
+        },
+        "bind": {
+          "from": "appointments.provider_list"
+        }
+      }
+    ]
+  }
+}

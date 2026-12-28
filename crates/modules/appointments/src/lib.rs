@@ -34,7 +34,7 @@ pub use counts::{
     BookingContact, HoursRow, PendingBooking, booking_contact, booking_data, day_screen_bookings,
     has_any_hours, pending_approvals, provider_hours, unconfirmed_bookings,
 };
-use karb_core::sdk::{JobDecl, Lane, Module, ModuleBuilder};
+use karb_core::sdk::{Entity, Find, JobDecl, Lane, Module, ModuleBuilder, NamedRead};
 use model::*;
 pub use readiness::{first_missing_step, hours_as_seeded};
 pub use rows::{BookingNames, booking_names, sample_rows};
@@ -58,6 +58,17 @@ impl Module for Appointments {
         m.entity::<AvailabilityOverride>();
         m.entity::<Booking>();
         m.entity::<switches::BookingSettings>();
+        let first = Find::all().limit(50);
+        m.read(
+            NamedRead::new(
+                "appointments.provider_list",
+                "پزشکان",
+                Provider::TYPE,
+                first,
+            )
+            .narrow_by(&["location", "active"]),
+        );
+        m.screen(include_str!("../screens/providers.json"));
         m.command_with(|db| browse::FindSlots { db });
         m.command_with(|db| hold::Hold { db });
         m.command_with(|db| confirm::Confirm { db });

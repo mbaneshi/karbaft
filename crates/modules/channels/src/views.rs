@@ -359,16 +359,7 @@ impl Command for MarkRead {
 
     async fn execute(&self, ctx: &Ctx, i: MarkReadInput) -> Result<MarkReadOutput, CommandError> {
         let mut tx = self.db.write(Self::NAME).await?;
-        let row: Option<(String, i64)> =
-            sqlx::query_as("SELECT data, version FROM channels_channels_thread WHERE id = ?")
-                .bind(&i.thread_id)
-                .fetch_optional(tx.conn())
-                .await
-                .map_err(anyhow::Error::from)?;
-        let Some((data, version)) = row else {
-            return Err(CommandError::EntityNotFound);
-        };
-        let mut t: Thread = serde_json::from_str(&data).map_err(anyhow::Error::from)?;
+        let (mut t, version) = crate::reply::load(&mut tx, &i.thread_id).await?;
         if t.unread != 0 {
             t.unread = 0;
             update(&mut tx, ctx, Thread::TYPE, &i.thread_id, &t, version).await?;

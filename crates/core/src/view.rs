@@ -547,7 +547,7 @@ fn bind_check(
     d: &ViewDecl,
     around: Option<Fields>,
 ) -> (Vec<(String, String)>, Option<Fields>, Option<Fields>) {
-    use crate::site::source::{Bind, source};
+    use crate::site::source::{Bind, MAX_ITEMS, source};
     let one = |p: &str, c: &str| (vec![(p.to_owned(), c.to_owned())], None, None);
     let Some(raw) = &n.bind else {
         return (vec![], None, None);
@@ -563,9 +563,13 @@ fn bind_check(
         return one("/bind", "bind.shape");
     };
     let (filters, max, fields) = match (&d.reads, source(&bind.from)) {
-        (Some(r), _) => match read(r).filter(|_| *r == bind.from) {
-            Some(x) => (x.filters, crate::site::source::MAX_ITEMS, x.fields),
-            None => return one("/bind/from", "bind.source"),
+        (Some(r), _) => match (read(r), crate::named_read::named(&bind.from)) {
+            (Some(x), _) if *r == bind.from => (x.filters, MAX_ITEMS, x.fields),
+            // A view of any table's rows also takes a module's named read.
+            (Some(x), Some(n)) if x.shape == Shape::Records && !x.filters.contains(&"key") => {
+                (n.narrow, MAX_ITEMS, &[][..])
+            }
+            _ => return one("/bind/from", "bind.source"),
         },
         (None, Some((_, s))) => (s.filters, s.max_limit, s.fields),
         (None, None) => return one("/bind/from", "bind.source"),

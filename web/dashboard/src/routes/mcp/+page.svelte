@@ -3,7 +3,7 @@
 	import { apiNames, createApiKey, createMcpKey, mcpKeys, mcpTypes, revokeMcpKey, type ApiName, type McpKey, type McpType, type NewMcpKey } from '$lib/api/mcp';
 	import { Badge, Button, Checkbox, EmptyState, ErrorPanel, Ltr, PageHeader, Skeleton, TextField } from '$lib/components';
 	import { jalali } from '$lib/jalali';
-	import { MCP, MCP_ERRORS } from '$lib/messages/mcp';
+	import { MCP, MCP_ERRORS } from './messages';
 	import { problemMessage } from '$lib/messages';
 
 	/**

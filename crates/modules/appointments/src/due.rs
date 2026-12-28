@@ -250,15 +250,15 @@ async fn remind_one(
 }
 
 /// The booking `id`'s data and version, if it still exists.
-async fn load(tx: &mut Tx, id: &str) -> Result<Option<(Value, i64)>, CommandError> {
-    let row: Option<(String, i64)> =
-        sqlx::query_as("SELECT data, version FROM appointments_booking WHERE id = ?")
-            .bind(id)
-            .fetch_optional(tx.conn())
-            .await
-            .map_err(other)?;
-    row.map(|(text, v)| Ok((serde_json::from_str(&text).map_err(other)?, v)))
-        .transpose()
+pub(crate) async fn load(tx: &mut Tx, id: &str) -> Result<Option<(Value, i64)>, CommandError> {
+    let Some(mut row) = tx.records().get("booking", id).await? else {
+        return Ok(None);
+    };
+    let version = row["version"].as_i64().unwrap_or_default();
+    match row["data"].take() {
+        Value::Null => Err(other(anyhow::anyhow!("booking {id}: its data is not JSON"))),
+        data => Ok(Some((data, version))),
+    }
 }
 
 #[derive(Debug, Deserialize, JsonSchema)]

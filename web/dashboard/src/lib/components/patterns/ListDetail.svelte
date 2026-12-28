@@ -14,7 +14,13 @@
 	import DataTable from '../data/DataTable.svelte';
 	import HistoryDiff from '../data/HistoryDiff.svelte';
 	import RevealCell from '../data/RevealCell.svelte';
+	import { KIT_DATA } from '$lib/messages/kit-data';
 	import { cellText } from '../data/format';
+	import { faDigits } from '../digits';
+	import ColumnChoices from '../data/ColumnChoices.svelte';
+	import KindValue from '../data/KindValue.svelte';
+	import RecordCards from '../data/RecordCards.svelte';
+	import { kindColumns } from '../data/references.svelte';
 	import type { TableColumn, TableQuery } from '../data/table';
 	import EntityForm from './EntityForm.svelte';
 	import type {
@@ -58,7 +64,9 @@
 		visible = $bindable(untrack(() => entity.columns.filter((c) => c.mask !== 'hidden').map((c) => c.key))),
 		openKey,
 		idPrefix = 'ld-',
-		actions
+		actions,
+		layout,
+		count = false
 	}: {
 		entity: EntityDescription;
 		load: ListLoader;
@@ -82,7 +90,21 @@
 		idPrefix?: string;
 		/** Extra toolbar buttons (export, …); receives what the list shows. */
 		actions?: Snippet<[ListState]>;
+		/**
+		 * The same list as a table or as cards, its columns drawn by their kinds
+		 * (data/kinds.ts). Absent: the plain table, as before.
+		 */
+		layout?: 'table' | 'cards';
+		/** Say how many records there are, and how many of them show; needs a loader that counts. */
+		count?: boolean;
 	} = $props();
+
+	let numbers = $state<{ count: number; total: number; narrowed: boolean }>();
+
+	const drawn = kindColumns(
+		() => entity,
+		() => !!layout
+	);
 
 	const canEdit = $derived(!!loadValue && !!entity.commands.update);
 	const canCreate = $derived(!!entity.commands.create && !!run);
@@ -108,8 +130,12 @@
 		const search = q;
 		return async (tq: TableQuery) => {
 			const mine = ++lseq;
-			const page = await load(tq, search);
-			if (mine === lseq) shownRows = page.rows;
+			const page = await load(count ? { ...tq, count } : tq, search);
+			if (mine === lseq) {
+				shownRows = page.rows;
+				numbers =
+					page.count === undefined ? undefined : { count: page.count, total: page.total ?? page.count, narrowed: !!search || tq.filters.length > 0 };
+			}
 			return page;
 		};
 	});
@@ -247,19 +273,34 @@
 		</div>
 	</div>
 
+	<ColumnChoices {idPrefix} columns={drawn.columns} bind:filters />
+
+	{#if numbers}
+		<p class="numbers" aria-live="polite">
+			{numbers.narrowed
+				? KIT_DATA.countOf(faDigits(String(numbers.count)), faDigits(String(numbers.total)), entity.label)
+				: KIT_DATA.countOnly(faDigits(String(numbers.count)), entity.label)}
+		</p>
+	{/if}
+
+	{#snippet cardRows({ rows, columns }: { rows: Row[]; columns: TableColumn[] })}
+		<RecordCards label={entity.labelPlural} {rows} {columns} titleColumn={entity.titleColumn} onrowopen={openRow} />
+	{/snippet}
+
 	<!-- Enter on a cell opens the row (keyboard); a click on a cell does the same here. -->
 	<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
 	<div class="table" {onclick}>
 		{#key `${q}|${generation}`}
 			<DataTable
 				label={entity.labelPlural}
-				columns={entity.columns}
+				columns={drawn.columns}
 				load={tableLoad}
 				{pageSize}
 				bind:visible
 				bind:filters
 				reveal={reveal ? revealSlot : undefined}
 				onrowopen={openRow}
+				drawRows={layout === 'cards' ? cardRows : undefined}
 			/>
 		{/key}
 	</div>
@@ -283,7 +324,7 @@
 			<section aria-labelledby="{idPrefix}details">
 				<h3 id="{idPrefix}details">{PATTERNS.details}</h3>
 				<dl class="fields">
-					{#each entity.columns as c (c.key)}
+					{#each drawn.columns as c (c.key)}
 						{@const cell = row.cells[c.key]}
 						{#if cell}
 							<div class="field" data-field={c.key}>
@@ -301,6 +342,8 @@
 										<Link href={link(c.foreignKey, cell.value)!} aria-label={PATTERNS.related(c.foreignKey.table)}
 											><bdi>{cellText(cell, c.kind)}</bdi></Link
 										>
+									{:else if c.show}
+										<KindValue value={cell.value} show={c.show} />
 									{:else}
 										<bdi>{cellText(cell, c.kind)}</bdi>
 									{/if}
@@ -344,6 +387,11 @@
 </Sheet>
 
 <style>
+	.numbers {
+		margin: 0;
+		color: var(--color-text-muted);
+		font-size: var(--font-size-sm);
+	}
 	.list-detail {
 		display: flex;
 		flex-direction: column;

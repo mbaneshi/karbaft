@@ -144,6 +144,7 @@ pub struct ModuleBuilder {
     subscriptions: Vec<SubscriptionDecl>,
     blocks: Vec<crate::site::ModuleBlock>,
     sources: Vec<crate::site::source::SourceDecl>,
+    named: crate::named_read::Declared,
 }
 
 /// Builds commands once the entity store exists (they need to write entities).
@@ -255,6 +256,16 @@ impl ModuleBuilder {
     /// `<module id>.<name>`, a record that holds no personal data).
     pub fn source(&mut self, s: crate::site::source::SourceDecl) {
         self.sources.push(s);
+    }
+
+    /// Declares a named read of one of the module's records.
+    pub fn read(&mut self, r: crate::named_read::NamedRead) {
+        self.named.reads.push(r);
+    }
+
+    /// Declares a dashboard screen: a JSON document that names its reads.
+    pub fn screen(&mut self, document: &'static str) {
+        self.named.screens.push(document);
     }
 }
 
@@ -849,6 +860,7 @@ impl ModuleRegistry {
                 subscriptions: Vec::new(),
                 blocks: Vec::new(),
                 sources: Vec::new(),
+                named: Default::default(),
             };
             module.register(&mut builder);
             check_pages(&builder, &mut claimed)?;
@@ -870,6 +882,7 @@ impl ModuleRegistry {
                     manifest.id
                 );
             }
+            crate::named_read::declare(&manifest.id, &builder.named, &builder.entities)?;
             for b in std::mem::take(&mut builder.blocks) {
                 crate::site::blocks::register_module_block(&manifest.id, b)?;
             }

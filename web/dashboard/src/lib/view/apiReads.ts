@@ -26,6 +26,7 @@ import {
 	tableLoader,
 	valueLoader
 } from '../../routes/daftar/describe';
+import { moduleRecords } from './moduleRecords';
 import { hostsItem, inboxItem, requestsItem, walletItem } from './operatorItems';
 import { bazdidItem, type Item, type ReadProvider, type RecordsSource } from './reads';
 
@@ -137,7 +138,7 @@ export function apiReads(context?: { range?: { from: string; to: string } } & Se
 				}
 				return source;
 			}
-			throw new Error(`no read ${bind.from}`);
+			return moduleRecords(bind.from, w);
 		},
 		items(bind: ViewBind): Promise<Item[]> {
 			return sourceItems(bind.from, bind.where, bind.limit);

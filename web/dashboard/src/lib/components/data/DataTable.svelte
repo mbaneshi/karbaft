@@ -12,6 +12,8 @@
 	import TextField from '../TextField.svelte';
 	import { faDigits } from '../digits';
 	import { cellText } from './format';
+	import { choicesOf } from './kinds';
+	import KindValue from './KindValue.svelte';
 	import {
 		filterText,
 		needsValue,
@@ -54,7 +56,8 @@
 		reload = 0,
 		rowAction,
 		rowActionLabel = '',
-		onrowopen
+		onrowopen,
+		drawRows
 	}: {
 		/** Accessible name of the grid. */
 		label: string;
@@ -82,6 +85,8 @@
 		rowAction?: Snippet<[{ row: Row; name: string }]>;
 		/** The action column's header, read by screen readers only. */
 		rowActionLabel?: string;
+		/** Draws the rows in place of the table (cards); every state stays the table's. */
+		drawRows?: Snippet<[{ rows: Row[]; columns: TableColumn[] }]>;
 	} = $props();
 
 	const uid = $props.id();
@@ -210,8 +215,9 @@
 		const op = fOp as FilterOp;
 		let value: unknown;
 		if (needsValue(op)) {
-			const raw =
-				fCol.kind === 'integer' || fCol.kind === 'real'
+			const raw = choicesOf(fCol)
+				? fText
+				: fCol.kind === 'integer' || fCol.kind === 'real'
 					? fNumber
 					: fCol.kind === 'datetime'
 						? fDay
@@ -367,7 +373,9 @@
 			/>
 			<Select id="{uid}-fop" label={KIT_DATA.filterOp} options={fOps.map((o) => ({ value: o, label: KIT_DATA.ops[o] }))} bind:value={fOp} />
 			{#if fCol && needsValue(fOp as FilterOp)}
-				{#if fCol.kind === 'integer' || fCol.kind === 'real'}
+				{#if choicesOf(fCol)}
+					<Select id="{uid}-fval" label={KIT_DATA.filterValue} options={choicesOf(fCol)!} bind:value={fText} error={fError || undefined} />
+				{:else if fCol.kind === 'integer' || fCol.kind === 'real'}
 					<NumberField id="{uid}-fval" label={KIT_DATA.filterValue} bind:value={fNumber} error={fError || undefined} />
 				{:else if fCol.kind === 'datetime'}
 					<DatePicker id="{uid}-fval" label={KIT_DATA.filterValue} bind:value={fDay} error={fError || undefined} />
@@ -419,6 +427,8 @@
 		{@render empty()}
 	{:else if status === 'ready' && rows.length === 0}
 		<EmptyState title={KIT_DATA.noRows} text={filters.length ? KIT_DATA.noRowsText : undefined} icon="table" />
+	{:else if drawRows && rows.length}
+		{@render drawRows({ rows, columns: shown })}
 	{:else}
 		<div class="scroller">
 			<!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
@@ -514,6 +524,8 @@
 											{#if reveal}{@render reveal({ row, column: c })}{/if}
 										{:else if cell?.state === 'hidden'}
 											<span class="hidden-cell">{KIT_DATA.hidden}</span>
+										{:else if cell && c.show}
+											<span class="v"><KindValue value={cell.value} show={c.show} /></span>
 										{:else if cell && cell.value === null}
 											<span class="null"><span aria-hidden="true">—</span><span class="kit-visually-hidden">{KIT_DATA.empty}</span></span>
 										{:else}
