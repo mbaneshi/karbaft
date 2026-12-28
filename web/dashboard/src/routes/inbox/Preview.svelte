@@ -111,6 +111,15 @@
 	.sub {
 		color: var(--color-text-muted);
 	}
+	/* On a phone three equal columns: a long value must not squeeze the others to a letter a line. */
+	@media (max-width: 40rem) {
+		.preview {
+			table-layout: fixed;
+		}
+		tbody th {
+			white-space: normal;
+		}
+	}
 	.before {
 		color: var(--color-state-danger);
 	}
