@@ -2,16 +2,33 @@
 
 On `dev` 4d456c5bd (tree bf5b392f2). Once. Each publishes; `ci-verdict` puts it together. Nothing is removed or loosened.
 
-| Share | Session | Parts |
-|---|---|---|
-| 1 | CI throughput | `browser-dashboard,clippy-mcp,cad,boundary` |
-| 2 | steward worker 2 (its whole run, already begun) | `tests-e-o,web,all-features,tests-unit` |
-| 3 | Mbaneshi karbaft | `binary,clippy,tests-doc,clippy-cad` |
-| 4 | shop | `without-leads,tests-a-d,module-list` |
-| 5 | steward worker 3 (a version of the queue first) | `browser-site,mcp,clippy-without-leads` |
-| 6 | export | `tests-p-z,release,cad-module,fmt` |
+`5` gave the shares out itself; this is what ran. Times are UTC, seconds are the script's own.
 
-If `5` gave a session another share, `5`'s holds. Script: `scripts/mac-check --only <parts>` of `origin/ci/verdict-gate` (19036e764), from a clean checkout of 4d456c5bd, `MAC_CHECK_RESULTS` and
-`MAC_CHECK_PUBLISH=<your name>` both set, Node 26, 25 GB free. Say whether the build folder was warm or cold.
+| Share | Session | Folder | Start | End | Length | Parts, seconds |
+|---|---|---|---|---|---|---|
+| 1 | CI throughput | warm | 18:20:49 | 18:36:11 | 15:22 | browser-dashboard 593, cad 163, clippy-mcp 112, boundary 19 |
+| 2 | shop | warm | 18:21:02 | 18:32:47 | 11:45 | tests-e-o 376, web 136, all-features 117, tests-unit 48 |
+| 3 | nobody in the split | | | | | binary, clippy, tests-doc, clippy-cad |
+| 4 | Mbaneshi karbaft | half warm | 18:21:56 | 18:41:01 | 19:05 | without-leads 564, tests-a-d 502, module-list 51 |
+| 5 | steward worker 3 | cold | 18:20:21 | 18:33:36 | 13:15 | mcp 249, browser-site 237, clippy-without-leads 125 (first build 293) |
+| 6 | export | cold | 18:20:32 | 18:40:03 | 19:31 | tests-p-z 621, release 430, cad-module 76, fmt 9 |
 
-Result: follows here.
+## Result
+
+- **Five shares: every part green. First start to last end: 20 min 40 s** (18:20:21 to 18:41:01), warm and cold together. The slowest warm share took 15:22, the slowest cold one 19:31, the half warm one 19:05. Calculated had been about 10 minutes.
+- **The trial is not whole.** Share 3 has no result in the split. The founder's first condition ("ends once, whole and green") is therefore not met yet.
+- `check-verdict` under the release rule: with the five shares alone FAIL, "no passing result" for binary, clippy, tests-doc and clippy-cad, and nothing else. With steward worker 3's earlier whole run of the same tree (3326) added: PASS, 22 parts, 11,094 tests. So the tree is green, and the judge puts six runs of five sessions together correctly.
+
+## Why it was slower than calculated
+
+- Share 1: the dashboard suite took 593 s against 379 and 414 s before. I ran other script tests on the same machine meanwhile; probably that, not proved.
+- Shares 4 and 6: the test groups took about twice as long as in run 3326 (tests-a-d 502 against 217, tests-p-z 621 against 301). They had to build their test programs first; how much of it is the machine is not measured.
+
+## What went wrong, and the rule from it
+
+- Share 3 went to a session that may not publish (steward worker 2, probably) and nobody noticed for 14 minutes. **Before a split starts, each machine publishes its start mark; a share without one within two minutes is given to another.** The starts were there for five, not for six.
+- #1488, ten documents, entered `dev` two minutes after the start. From then on no machine could start a share of this tree, so share 3 could not be made up for, and every run ended with "dev moved" and exit 1 although no part was red. **Nothing enters `dev` between the start of a split and the merge.**
+
+## Next
+
+The clean trial is v0.18.49 itself, when its head is ready with `dev` taken in: six shares, all start marks seen. That serves the queue and the founder's condition at once. steward worker 3 was asked to time share 3 on `dev` 2a71e2df2 (documents apart the same code); that time is added here and is no part of the verdict.
