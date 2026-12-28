@@ -933,3 +933,42 @@ async fn a_form_sent_while_the_database_is_busy_comes_back_filled_with_a_sentenc
     assert_eq!(status, StatusCode::SEE_OTHER, "{body}");
     assert_eq!(leads(&t).await.len(), 1);
 }
+
+#[tokio::test]
+async fn a_lead_says_where_it_came_from() {
+    let t = setup(true).await;
+    for from in [Some("search"), None, Some("09121234567")] {
+        let mut fields = GOOD.to_vec();
+        fields.extend(from.map(|word| ("from", word)));
+        assert_eq!(submit(&t, &fields).await.0, StatusCode::SEE_OTHER);
+    }
+    let causes: Vec<Option<String>> =
+        sqlx::query_scalar("SELECT cause FROM event_log WHERE event = 'lead.created' ORDER BY seq")
+            .fetch_all(&t.state.pool)
+            .await
+            .unwrap();
+    let said: Vec<_> = causes.iter().map(|c| c.as_deref()).collect();
+    assert_eq!(
+        said,
+        [
+            Some("from:search"),
+            Some("from:unknown"),
+            Some("from:unknown")
+        ]
+    );
+    let counts = karb_core::came_from::counts(&t.state.pool).await.unwrap();
+    let lead = |cause: &str, n| ("lead".to_owned(), cause.to_owned(), n);
+    assert_eq!(counts, [lead("from:search", 1), lead("from:unknown", 2)]);
+}
+
+/// The real app carries a link's word into the form it serves.
+#[tokio::test]
+async fn the_served_page_carries_the_links_word_into_its_form() {
+    let t = setup(false).await;
+    let req = Request::get("/?from=search").body(Body::empty()).unwrap();
+    let res = t.app.clone().oneshot(req).await.unwrap();
+    let body = res.into_body().collect().await.unwrap().to_bytes();
+    let html = String::from_utf8_lossy(&body);
+    let hidden = r#"<input type="hidden" name="from" value="search">"#;
+    assert!(html.contains(hidden), "{html}");
+}
