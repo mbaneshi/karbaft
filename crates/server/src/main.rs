@@ -1040,13 +1040,9 @@ async fn data_import(
         vec![Box::new(karb_core::site::SiteModule)];
     modules.extend(karb_modules::all());
     let state = karb_server::app::build_state(config, modules, caps).await?;
-    let operator = auth::Actor {
-        sub: "operator:cli".to_owned(),
-        username: "operator".to_owned(),
-        perms: vec![format!("{module}:manage")],
-        // The operator on the server: may load a module not yet unlocked.
-        kind: auth::ActorKind::System,
-    };
+    // The operator on the server: may load a module not yet unlocked.
+    let mut operator = auth::Actor::operator("operator:cli");
+    operator.perms = vec![format!("{module}:manage")];
     let ctx = karb_core::ctx::Ctx::system(operator);
     let (mut batches, mut bad) = (0usize, Vec::new());
     for (i, line) in std::io::BufReader::new(file).lines().enumerate() {

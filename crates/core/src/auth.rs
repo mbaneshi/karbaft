@@ -60,25 +60,6 @@ impl Actor {
         }
     }
 
-    /// The kernel running a declared job: the system actor holding exactly `perms`.
-    pub fn job(perms: &[&str]) -> Actor {
-        Actor {
-            perms: perms.iter().map(|p| (*p).to_owned()).collect(),
-            ..Actor::system()
-        }
-    }
-
-    /// An anonymous public caller holding exactly `perms` (normally
-    /// `ModuleRegistry::intake_perms`).
-    pub fn visitor(perms: Vec<String>) -> Actor {
-        Actor {
-            sub: "visitor".to_owned(),
-            username: "visitor".to_owned(),
-            perms,
-            kind: ActorKind::Visitor,
-        }
-    }
-
     /// The AI agent acting for `user` (ruling S2-R7): the user's permissions
     /// minus any `changeset:*` grant, so an agent never decides its own
     /// changesets. `*:*` is kept; the `changeset.*` commands are `Never` for

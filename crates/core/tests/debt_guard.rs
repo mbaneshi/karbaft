@@ -87,6 +87,11 @@ const CLOSED_LANGUAGE_LINES: usize = 45;
 /// By this definition: v0.18.35 / dev b812767b8 / bundle 08924f46 = 6 / 17 / 17.
 const CLOSED_CURRENCY_LINES: usize = 17;
 
+/// Lines outside the kernel that make a system actor other than through
+/// `Actor::job`. A system actor is what a command for the site's jobs
+/// accepts, so the kernel's constructors are the one way to make one.
+const SYSTEM_ACTORS_MADE_OUTSIDE_THE_KERNEL: usize = 0;
+
 // --- reading the tree ------------------------------------------------------
 
 fn root() -> PathBuf {
@@ -593,6 +598,31 @@ fn closed_currency_lists_may_only_fall() {
         closed_currency_lines(),
         CLOSED_CURRENCY_LINES,
         "ask the kernel for the site's currency (the `site` setting), do not spell the set out",
+    );
+}
+
+fn system_actors_made_outside_the_kernel() -> usize {
+    let mut n = 0;
+    for dir in crates_outside_the_kernel() {
+        for file in src_files(&dir) {
+            n += lines_with(&lex(&read(&file), false), |l| {
+                l.contains("Actor::system()")
+                    || (l.contains("kind") && l.contains("ActorKind::System,"))
+                    || l.contains(".kind = ActorKind::System")
+                    || l.contains(".kind = auth::ActorKind::System")
+            });
+        }
+    }
+    n
+}
+
+#[test]
+fn system_actors_made_outside_the_kernel_may_only_fall() {
+    hold(
+        "lines outside the kernel that make a system actor by hand",
+        system_actors_made_outside_the_kernel(),
+        SYSTEM_ACTORS_MADE_OUTSIDE_THE_KERNEL,
+        "make it with Actor::job(perms); do not build or change a system actor by hand",
     );
 }
 

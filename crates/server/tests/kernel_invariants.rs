@@ -1100,6 +1100,20 @@ fn caller(w: &World, cmd: &str) -> Ctx {
             ..w.owner.clone()
         };
     }
+    // Declared for the site's jobs (`Caller::JOBS`); `job_only.rs` checks
+    // that a person is refused.
+    let job = match cmd {
+        "payment.reconcile" => Some("payment:system"),
+        "subscription.scan" => Some("subscription:system"),
+        "wallet.hold.expire" | "wallet.hold.sweep" => Some("wallet:system"),
+        _ => None,
+    };
+    if let Some(permission) = job {
+        return Ctx {
+            actor: Actor::job(&[permission]),
+            ..w.owner.clone()
+        };
+    }
     if cmd == "charges.reminder.send" {
         let today = w.state.clock.now().date_naive();
         let noon = today.and_hms_opt(8, 30, 0).expect("a time").and_utc();

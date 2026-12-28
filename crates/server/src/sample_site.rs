@@ -110,7 +110,7 @@ pub async fn close_forms(state: &AppState) -> anyhow::Result<bool> {
     if value["forms_closed"] == true {
         return Ok(false);
     }
-    let mut actor = Actor::system();
+    let mut actor = Actor::job(&[]);
     actor.perms = vec!["settings:write".into()];
     let ctx = Ctx {
         lang: None,

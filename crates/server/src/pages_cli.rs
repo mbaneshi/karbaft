@@ -47,7 +47,7 @@ pub async fn flatten(
     )
     .fetch_all(&state.pool)
     .await?;
-    let mut actor = Actor::system();
+    let mut actor = Actor::job(&[]);
     actor.perms = vec!["page:write".to_owned()];
     let ctx = Ctx {
         lang: None,
@@ -128,7 +128,7 @@ pub async fn detach_all(state: &AppState, dry_run: bool) -> anyhow::Result<Vec<D
     )
     .fetch_all(&state.pool)
     .await?;
-    let mut actor = Actor::system();
+    let mut actor = Actor::job(&[]);
     actor.perms = vec!["page:write".to_owned()];
     let ctx = Ctx {
         lang: None,
@@ -217,7 +217,7 @@ pub async fn untwin(state: &AppState, dry_run: bool) -> anyhow::Result<Vec<Untwi
     )
     .fetch_all(&state.pool)
     .await?;
-    let mut actor = Actor::system();
+    let mut actor = Actor::job(&[]);
     actor.perms = vec!["page:write".to_owned()];
     let ctx = Ctx {
         lang: None,
@@ -290,7 +290,7 @@ pub async fn unmotion(state: &AppState, dry_run: bool) -> anyhow::Result<Vec<Unm
     )
     .fetch_all(&state.pool)
     .await?;
-    let mut actor = Actor::system();
+    let mut actor = Actor::job(&[]);
     actor.perms = vec!["page:write".to_owned()];
     let ctx = Ctx {
         lang: None,
@@ -377,7 +377,7 @@ pub async fn unstyle(
     )
     .fetch_all(&state.pool)
     .await?;
-    let mut actor = Actor::system();
+    let mut actor = Actor::job(&[]);
     actor.perms = vec!["page:write".to_owned()];
     let ctx = Ctx {
         lang: None,
@@ -506,7 +506,7 @@ pub async fn unfull(state: &AppState, dry_run: bool) -> anyhow::Result<Vec<Unful
     )
     .fetch_all(&state.pool)
     .await?;
-    let mut actor = Actor::system();
+    let mut actor = Actor::job(&[]);
     actor.perms = vec!["page:write".to_owned()];
     let ctx = Ctx {
         lang: None,
@@ -591,7 +591,7 @@ pub async fn unstep(state: &AppState, dry_run: bool) -> anyhow::Result<Vec<Unste
     )
     .fetch_all(&state.pool)
     .await?;
-    let mut actor = Actor::system();
+    let mut actor = Actor::job(&[]);
     actor.perms = vec!["page:write".to_owned(), "settings:write".to_owned()];
     let ctx = Ctx {
         lang: None,

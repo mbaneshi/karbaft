@@ -1322,7 +1322,7 @@ impl Command for OpenDemoLink {
     const DESCRIPTION: &'static str = "Resolve a demo tracking link /d/<tag> to its demo address and, when asked, note a link_opened activity (at most one per ten minutes). Visitors only; reads one opportunity.";
     const PERMISSION: &'static str = "crm:demo_open";
     const AUTONOMY: Autonomy = Autonomy::Never;
-    const VISITOR: bool = true;
+    const CALLERS: &'static [karb_core::sdk::Caller] = karb_core::sdk::Caller::WITH_VISITORS;
     type Input = OpenDemoLinkInput;
     type Output = Value;
 
