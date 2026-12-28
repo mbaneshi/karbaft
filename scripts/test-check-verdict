@@ -1,5 +1,11 @@
 #!/usr/bin/env bash
 # scripts/check-verdict on a throwaway repository with a list of six parts.
+#
+# Rehearsed once on real results, 2026-12-28: tree 6e2138f8a (v0.18.36 as merged),
+# run 14860 of ci-throughput, mac-check of 29fb6fd6e, CHECK_RELEASE=1, on copies.
+# - all result files: CHECK PASS, 22 parts, 10795 tests.
+# - tests-e-o's result taken away: CHECK FAIL, no passing result.
+# - that result naming another tree: ignored as another tree's, then CHECK FAIL.
 set -euo pipefail
 here=$(CDPATH='' cd -- "$(dirname "$0")" >/dev/null && pwd)
 t=$(mktemp -d); trap 'rm -rf "$t"' EXIT
