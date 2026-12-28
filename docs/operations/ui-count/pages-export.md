@@ -45,4 +45,4 @@ The three appointments places that had their own day, month and year lists (the 
 - Hints and warnings that are not states stay as they are: "pick a service", "pick a conversation", no posts or channel in the week (with their links), booked days and hour conflicts, a refused row in setup.
 
 ## Run
-`npm run check`: 0 errors. Unit tests: 1,979 passed. Browser suite in the container: 1,058 passed, 6 failed (FAQ and posts at 360, fleet demos at 360), the same six as on the base.
+With `dev` (`67052936f`) merged in: `npm run check` 0 errors, 1,972 unit tests passed, browser suite in the container 1,064 passed and none failed; no reference picture changed. The six failures seen earlier came from the base lacking `05900866`. None of the pictures here shows the search hint that commit shortened.
