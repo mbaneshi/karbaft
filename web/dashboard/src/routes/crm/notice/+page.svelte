@@ -239,6 +239,9 @@
 <style>
 	.box {
 		display: grid;
+		/* A long unbroken name must not widen the column past a phone. */
+		grid-template-columns: minmax(0, 1fr);
+		overflow-wrap: anywhere;
 		gap: var(--space-gap-stack);
 		margin-block-end: var(--space-gap-section);
 		justify-items: start;
