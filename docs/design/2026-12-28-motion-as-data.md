@@ -4,6 +4,8 @@ Draft for F and the founder, 28 December 2026 (session 2). Reading and writing o
 **No name in it is final.** Every key and every word below is a working name until F and the founder have chosen. The cell-design list of gaps from the
 restaurant sample (`docs/design/2026-12-28-restaurant-sample-gaps.md` on `claude/public-restaurant`, due 28 December 20:00) is not read yet; section 9 is where it lands.
 
+**Positions of session 5 (supervisor), which F may turn round:** (1) the script ceiling stays the stricter one, raw under 2,048 bytes as the test measures it today; a wish for more is its own question. (2) Endless movement gets ONE stop for the whole page, in CSS, with no remembered choice in the first step. (3) The tolerant read of the header group goes with the theme's, so the reading release carries both. Sections 5, 6 and 8 are written to these three.
+
 The founder's list, in his words as relayed: continuous movement, appearing while scrolling, a moving band, a glowing background, a glass header. All as data
 (one page, not code), all with a ceiling on the public page's script size, all with respect for reduced motion.
 
@@ -80,7 +82,7 @@ Common to all, so it is said once: **CSS first**; a tool that needs script says 
 
 - **Draws with:** `backdrop-filter: blur(...)` plus a translucent ground colour, one value from the theme, on the header only. It is not motion (it does not move): reduced motion leaves it; `prefers-reduced-transparency` and forced colours give an opaque header.
 - **Older browser:** behind `@supports (backdrop-filter:blur(1px))`; without support the header keeps its opaque ground. Text contrast is checked on the **opaque** ground, so it never depends on what is behind.
-- **Stored in:** the header group, as one more switch next to `stay` (`header_ui.rs`). That group says `deny_unknown_fields`: a release that does not know `glass` fails to read the group and, in `public.rs`, falls back to "the header scrolls away", losing `stay` too. So the reading release needs `TOLERANT_READ` on the header group (the idea of `local/theme-tolerant-read` for the theme), before anything writes `glass`.
+- **Stored in:** the header group, as one more switch next to `stay` (`header_ui.rs`). That group says `deny_unknown_fields`: a release that does not know `glass` fails to read the group and, in `public.rs`, falls back to "the header scrolls away", losing `stay` too. So the reading release needs `TOLERANT_READ` on the header group (the idea of `local/theme-tolerant-read` for the theme), before anything writes `glass`. Position 3: the tolerant read of the header group goes in with the theme's, in the reading release (section 8).
 - **To measure:** `backdrop-filter` is the most expensive of the five per pixel on a cheap phone: blur radius and header height are the two numbers; measure scrolling a long page under a glass header at 6x CPU.
 
 ## 5. A movement that goes on longer than five seconds: how a visitor stops it
@@ -91,7 +93,7 @@ Proposal, to decide (it is M18 again):
 
 - **(a) Finite by default** for `float`, `pulse` and *breathing*: they stop by themselves inside five seconds (turns counted from the site's `motion.base`). No control needed.
 - **(b) Endless for `flow`** (and optionally for the others, if the founder wants them endless): **one control on the page**, emitted only on a page that has endless movement (zero bytes otherwise), a real `<input type="checkbox">` with a visible label «توقف حرکت» in the page's language, large enough to touch, reachable by keyboard, and a rule `:has(#stop-motion:checked) *{animation-play-state:paused}`. No script. It stops *all* movement on the page.
-- **What CSS alone cannot do:** remember the choice on the next page. A visitor who stops the band on the home page sees it move again on the next. If that is not acceptable, a remembered choice is a script of about 150 bytes (localStorage), emitted only on pages that have the control, and counted in section 6. This is a choice for F.
+- **What CSS alone cannot do:** remember the choice on the next page. A visitor who stops the band on the home page sees it move again on the next. **In the first step this is accepted (position 2): no remembered choice, no script.** If it is wanted later, a remembered choice is a script of about 150 bytes (localStorage), emitted only on pages that have the control, and it is then its own question about the ceiling (section 6).
 - Under reduced motion nothing endless is emitted, so there is no control to show.
 - The band also pauses by itself on hover and on focus (4.2).
 
@@ -105,9 +107,9 @@ What this page asks of it:
 |---|---|---|
 | appearing, continuous movement, band, glow, glass | none | 0 |
 | the stop control | none (a checkbox and a rule) | 0 |
-| a remembered stop (optional, 5) | about 150 bytes, only on pages with the control | to be measured |
+| a remembered stop (not in the first step) | about 150 bytes, only on pages with the control | not asked for now |
 
-`motion_adds_no_script` (`crates/server/tests/motion.rs`) already proves that a page with motion has the same script as one without; it is extended to the new tools, and the 2 KiB test stays as it is. Decision for F: measure the ceiling the way the test does (raw), or the way the founder says it (gzipped), and make the test and the sentence agree.
+`motion_adds_no_script` (`crates/server/tests/motion.rs`) already proves that a page with motion has the same script as one without; it is extended to the new tools, and the 2 KiB test stays as it is. **Position 1: the ceiling stays the stricter one, raw under 2,048 bytes, exactly as the test measures it.** The sentence "2 KiB gzipped" is then read as "at most 2 KiB, and the test measures it raw"; a wish for more is its own question, not this page's. Nothing on this page needs more than today's budget.
 
 ## 7. What stands still under reduced motion (the one table)
 
@@ -128,8 +130,8 @@ Working keys (names not final): `loop` (float, pulse) on a block; `flow` (slow, 
 
 `docs/architecture/STORED_SHAPES.md` governs: the measure is the oldest release a site may go back to (today v0.18.35), and **a release writes only what that release reads**. So, for all of these together, in **two releases**, the way `span`, `span_rows` and `stay` were done (one switch, `WRITES_PLACE_KEYS` in `crates/core/src/stored_shapes.rs`):
 
-1. **Reading release R:** the kernel reads and draws every key above; the editor and the assistant write none (a switch, off); a saved page keeps a key it already holds. In the same commit, `TOLERANT_READ` on the theme (done: `local/theme-tolerant-read`) and on the header group, so a site that goes back still opens. All readers in **one** commit, so the kernel is touched once.
-2. **Writing release W (the next):** the switch is turned on; the editor's fold, the tool schema and the assistant's instructions follow it.
+1. **Reading release R** (the first release after v0.18.37 that carries the reader commit; if the readers join the next train that is v0.18.38): the kernel reads and draws every key above; the editor and the assistant write none (a switch, off); a saved page keeps a key it already holds. **R reads:** `loop`, `flow`, `glow`, `glow_move`, `header.glass`, and the parked `sequence`, `scroll`, `hold` if they join. **R writes: none of them.** R also carries `TOLERANT_READ` on the theme (done in `local/theme-tolerant-read`, now being run by a second pair of eyes) and on the header group (position 3: both together), so a site that goes back to an older release still opens. All readers in **one** commit, so the kernel is touched once.
+2. **Writing release W** (the release after R; v0.18.39 in that case; the numbers show the order, they promise nothing): **W writes** all of those keys: the switch is turned on; the editor's fold, the tool schema and the assistant's instructions follow it.
 
 The step back is to R, not to v0.18.35 (the document's own rule). The back-out for a page is `karb pages unmotion`, extended to the new keys.
 No pack, twin or shipped piece carries any of them (M14).
@@ -137,8 +139,8 @@ No pack, twin or shipped piece carries any of them (M14).
 ## 9. Open for F and the founder
 
 1. Words: `float`/`pulse`, `flow`, `glow`, `glass` are mine. F and the founder name them.
-2. M18: finite by default and one page control for what is endless (proposed), or all endless with the control? And is a remembered stop worth 150 bytes of script?
+2. M18: finite by default and one page control for what is endless (proposed and position 2), or all endless with the control? A remembered stop is left out of the first step.
 3. Which of the parked three (`sequence`, `drift`, `hold`) joins R. They are written, not browser-checked outside Chrome; my reading of 21 sketched sections found 10 already served by words that exist (`enter`, `sequence`, `connector`), 4 wanting `hold`, 1 wanting `drift`, 3 wanting a loop that was refused, 3 that no word covers.
-4. The ceiling: raw 2,048 bytes (today's test) or gzipped (the sentence)?
+4. The ceiling: position 1 keeps today's, raw under 2,048 bytes; F may turn it round.
 5. The restaurant sample's gap list (cell-design, 20:00) may add a sixth word or remove one here; this page is updated after it is read.
 6. Cost on a cheap phone is **to be measured, not claimed**: the plan is one sample page per tool, 6x CPU throttle in Chrome for frame time, the trace's layer count and paint time, and the same page on a real low-end Android phone if one can be had. No tool goes in without its number.
