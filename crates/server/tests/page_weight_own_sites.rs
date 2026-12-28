@@ -12,7 +12,7 @@ use karb_core::{module::Module, site::SiteModule};
 use karb_server::{
     app::{AppState, build_app_with},
     pack::{self, PackVars},
-    page_weight::{Kind, Stored, Weight, judge, weigh, weigh_with_uploads},
+    page_weight::{Kind, Stored, Weight, judge, warning, weigh, weigh_with_uploads},
     render::Renderer,
 };
 use std::collections::{BTreeSet, HashMap, VecDeque};
@@ -157,6 +157,34 @@ fn photo(n: u32, grain: u32) -> Vec<u8> {
     out.into_inner()
 }
 
+/// The page and every file a browser may ask for, written out so that a real
+/// browser can be shown it (`PAGE_DUMP`).
+async fn dump(app: &Router, state: &AppState, html: &str, to: &Path) {
+    std::fs::create_dir_all(to).unwrap();
+    std::fs::write(to.join("page.html"), html).unwrap();
+    let theme = Renderer::new(None);
+    let (font, _) = theme.static_file("vazirmatn.woff2").unwrap();
+    std::fs::write(to.join("vazirmatn.woff2"), font).unwrap();
+    let ids: Vec<(String,)> = sqlx::query_as("SELECT id FROM storage_object WHERE kind = 'media'")
+        .fetch_all(&state.pool)
+        .await
+        .unwrap();
+    for (id,) in ids {
+        for width in [320, 640, 1280, 1920] {
+            let mut request = Request::get(format!("/media/{id}?w={width}"))
+                .body(Body::empty())
+                .unwrap();
+            let visitor: SocketAddr = "127.0.0.1:1".parse().unwrap();
+            request.extensions_mut().insert(ConnectInfo(visitor));
+            let res = app.clone().oneshot(request).await.unwrap();
+            let at = res.headers()["location"].to_str().unwrap().to_owned();
+            let at = at.find("/blob/").map_or(at.as_str(), |i| &at[i..]);
+            let (bytes, _) = get(app, at).await.expect("the stored copy");
+            std::fs::write(to.join(format!("{id}_{width}")), bytes).unwrap();
+        }
+    }
+}
+
 /// A page whose gallery holds as many photographs as the block allows.
 async fn gallery(name: &str, grain: u32) {
     const MOST: u32 = 24;
@@ -223,6 +251,15 @@ async fn gallery(name: &str, grain: u32) {
     .await
     .unwrap();
     row("gallery of 24", name, &w);
+    if let Ok(dir) = std::env::var("PAGE_DUMP") {
+        dump(
+            &app,
+            &state,
+            &html,
+            &Path::new(&dir).join(grain.to_string()),
+        )
+        .await;
+    }
     // What a phone with three device pixels to the CSS pixel is sent instead.
     for width in [640, 1280] {
         let bytes: i64 =
@@ -234,7 +271,7 @@ async fn gallery(name: &str, grain: u32) {
         println!("{name}: the {width} copies together {} KiB", bytes / 1024);
     }
     for finding in judge(None, &w) {
-        println!("{}", finding.text("en"));
+        println!("{}", warning(&finding, &w, "en"));
     }
 }
 

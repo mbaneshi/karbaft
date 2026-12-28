@@ -4,8 +4,8 @@ use karb_core::storage::{Kind as UploadKind, SITE_SUBJECT, Scope};
 use karb_core::{auth::Actor, config::Config, ctx::Ctx, module::Capabilities, site::SiteModule};
 use karb_server::app::build_app_with;
 use karb_server::page_weight::{
-    GLASS_SURFACES, Kind, Level, Measure, PAGE_BYTES, Part, Stored, Weight, judge, weigh,
-    weigh_with_uploads,
+    GLASS, GLASS_SURFACES, Kind, Level, PAGE_BYTES, PAGE_WEIGHT, Part, Stored, Weight, judge,
+    warning, weigh, weigh_with_uploads,
 };
 use karb_server::render::Renderer;
 
@@ -108,16 +108,22 @@ fn a_heavy_page_is_warned_and_never_refused() {
     let found = judge(None, &heavy);
     assert_eq!(found.len(), 1);
     assert_eq!(found[0].level, Level::Warn);
-    assert_eq!(found[0].found, 1140 * KIB);
+    assert_eq!(found[0].measured, PAGE_WEIGHT);
+    assert_eq!(found[0].value as u64, 1140 * KIB);
+    assert_eq!(found[0].limit as u64, PAGE_BYTES);
     // 116 KiB over: the smallest thing that alone brings the page under.
-    assert_eq!(found[0].nearest.as_ref().unwrap().name, "/enough");
+    assert_eq!(found[0].at.as_deref(), Some("/enough"));
+    // The most that file may weigh for the page to pass.
+    assert_eq!(found[0].nearest, Some((184 * KIB).to_string()));
     // Nothing alone is enough: the largest of what the owner chose.
     let huge = page(&[
         (Kind::Css, "/ours", 3000 * KIB),
         (Kind::Picture, "/a", 10 * KIB),
         (Kind::Picture, "/b", 20 * KIB),
     ]);
-    assert_eq!(judge(None, &huge)[0].nearest.as_ref().unwrap().name, "/b");
+    let found = judge(None, &huge);
+    assert_eq!(found[0].at.as_deref(), Some("/b"));
+    assert_eq!(found[0].nearest, None);
 }
 
 #[test]
@@ -248,19 +254,21 @@ fn many_glass_surfaces_only_warn_and_only_when_added() {
     assert!(judge(None, &glass(limit)).is_empty());
     let found = judge(None, &glass(limit + 1));
     assert_eq!(found.len(), 1);
-    assert_eq!(found[0].measure, Measure::GlassSurfaces);
+    assert_eq!(found[0].measured, GLASS);
     assert_eq!(found[0].level, Level::Warn);
     assert!(judge(Some(&glass(limit + 1)), &glass(limit + 1)).is_empty());
     assert_eq!(judge(Some(&glass(limit)), &glass(limit + 1)).len(), 1);
-    assert!(found[0].text("fa").contains("۴ سطح"));
-    assert!(found[0].text("en").starts_with("This page has 4 glass"));
-    assert!(found[0].text("pt").starts_with("Esta página tem 4"));
+    assert_eq!(found[0].nearest, Some(GLASS_SURFACES.to_string()));
+    let page = glass(limit + 1);
+    assert!(warning(&found[0], &page, "fa").contains("۴ سطح"));
+    assert!(warning(&found[0], &page, "en").starts_with("This page has 4 glass"));
+    assert!(warning(&found[0], &page, "pt").starts_with("Esta página tem 4"));
 }
 
 #[test]
 fn the_warning_says_what_is_heavy_how_heavy_and_what_to_change() {
     let one = page(&[(Kind::Picture, "/media/a", PAGE_BYTES + 1)]);
-    let text = |w: &Weight, lang: &str| judge(None, w)[0].text(lang);
+    let text = |w: &Weight, lang: &str| warning(&judge(None, w)[0], w, lang);
     // One byte over reads as over, not as the limit itself.
     assert_eq!(
         text(&one, "en"),
