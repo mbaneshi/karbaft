@@ -2,7 +2,13 @@
 
 > **This page is on the branch `claude/trusting-cray-sgnwz2`, not on `dev`:** `git fetch origin claude/trusting-cray-sgnwz2 && git show FETCH_HEAD:docs/operations/2026-12-28-six-way-split.md`
 >
-> ## v0.18.50 is whole, green and checked again: ready for `1`
+> ## NOW: v0.18.51 comes next
+>
+> v0.18.50 is merged (`dev` 74aa320a2, by `ci-merge`). **The queue stays 057329b8** for v0.18.51: whoever has it running leaves it running; it takes the next complete head on `train/*` by itself, after GitHub's `deploy`. A session whose two hours have ended starts the same command again. The judge stays daaded2dd.
+>
+> #1495 (light CI) is a draft, head ca3407503f73acd8398bcc1b2f652bdc106c4337, on top of dev 74aa320a2: for `7` to read. In it: the checker line of `ci-draw`, the skipped `deploy` in the queue, and a repair of `ci-scope.sh`, which could fail by chance on a long list. `deploy` and its tests do not run while it is a draft.
+
+> ## v0.18.50, as it was before the merge
 >
 > Commit 460489e6593339101b89b22f033326d96d833d60, tree fed8fe0a35848af588463098b2ee6913d55e826c. 22 of 22 parts, 11,190 tests, no red. The drawn share (tests-e-o, web, all-features, tests-unit) was run again by other machines and agrees. All 26 results name that one commit and the checker 0741d20b1f144f22798d9a031ad5c15064899d80 (looked at one by one).
 >
