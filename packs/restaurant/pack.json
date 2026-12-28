@@ -303,8 +303,7 @@
                           "enter": "rise",
                           "hover": "glow",
                           "surface": "muted",
-                          "height": "half",
-                          "justify": "end"
+                          "justify": "between"
                         },
                         "children": [
                           {
@@ -319,23 +318,33 @@
                             }
                           },
                           {
-                            "id": "table-small-title",
-                            "type": "heading",
-                            "props": {
-                              "text": "میز دو تا چهار نفره",
-                              "level": 3
-                            },
+                            "id": "table-small-words",
+                            "type": "stack",
+                            "props": {},
                             "style": {
-                              "size": "xl"
-                            }
-                          },
-                          {
-                            "id": "table-small-body",
-                            "type": "paragraph",
-                            "props": {
-                              "text": "برای ناهار و شام هر روز؛ ساعت خالی را ببینید و رزرو کنید."
+                              "gap": "s"
                             },
-                            "variant": "muted"
+                            "children": [
+                              {
+                                "id": "table-small-title",
+                                "type": "heading",
+                                "props": {
+                                  "text": "میز دو تا چهار نفره",
+                                  "level": 3
+                                },
+                                "style": {
+                                  "size": "2xl"
+                                }
+                              },
+                              {
+                                "id": "table-small-body",
+                                "type": "paragraph",
+                                "props": {
+                                  "text": "برای ناهار و شام هر روز؛ ساعت خالی را ببینید و رزرو کنید."
+                                },
+                                "variant": "muted"
+                              }
+                            ]
                           }
                         ]
                       },
@@ -380,7 +389,7 @@
                                   "level": 3
                                 },
                                 "style": {
-                                  "size": "lg"
+                                  "size": "xl"
                                 }
                               },
                               {
@@ -426,7 +435,7 @@
                                   "level": 3
                                 },
                                 "style": {
-                                  "size": "lg"
+                                  "size": "xl"
                                 }
                               },
                               {
