@@ -100,7 +100,7 @@ The two worlds are closer than they look. Both documents are the same `Node` wit
 
 - **The drawing.** A public page is HTML from the server, with at most 2 KiB of script; the dashboard is Svelte. A view is not shared, only its read and its action.
 - **Which action a page may choose.** On a public page the *block* says which commands it can run; the owner or the assistant chooses among those, never from all commands.
-- **A visitor's own choices in a read** (a day, a category). No visitor value reaches a source today (ADR 0036, 6). Free booking times go through a command instead (`appointment.find_slots`), and that stays the way.
+- **A visitor's own choices in a read** (a day, a category). No visitor value reaches a source today (ADR 0036, 6). Free booking times go through a command instead (`appointment.find_slots`). Options B and C below open this.
 - **"My orders", "my bookings".** That needs a signed-in member and rows that are theirs. Neither side has it. `who-may-call.md` keeps the place free; it is a later question.
 - **Workflow** (first this, then that, with a wait or an approval). Neither document says it, and it should not: a document names one command, and the steps belong to the command. If the founder means that the owner draws the steps, that is a new thing and not in this page.
 
@@ -112,11 +112,40 @@ The two worlds are closer than they look. Both documents are the same `Node` wit
 
 **One consequence now:** if public reads come in, `m.dashboard` is the wrong name for the one registration, and names last. It should be a neutral one, such as `m.surface`. I leave `dashboard` in the sketch until F has chosen.
 
+## Put back as options
+
+An earlier plan's "no" decides nothing here. This is what the page left out, sorted by why. None of it is needed for the shop's product list.
+
+**Left out only because a plan said no or not yet. Open again:**
+
+| Option | Who said no | What it gives | What it costs | My advice |
+|---|---|---|---|---|
+| A. A module brings its own view, for use from the first day | ADR 0047, "waits for the first module with a view" | freedom for the pages a shared view does not fit | Svelte code in the dashboard's build, so the module stays in two places; its own guards for width, dark and keyboard | open the field `views`, with the same conformance tests as a shared view; no use without them |
+| B. The address chooses the record (one page for one product, booking or customer) | stage 5, L13; ADR 0036 (6) | the detail page of every record as a document, on both sides. Without it only lists become documents | the first visitor value that reaches a read: one declared key, exact match, "not found" for all else. An unpublished row must look the same as a missing one | **yes, and next after the list** |
+| C. A visitor's choice filters a read (category, day, price) | ADR 0036 (6) | a real shop list on a public page | each declared filter gets a type and a limit; more versions of a page to cache; heavy reads by strangers need P1's counters | after B, same mechanism |
+| D. A block may read another module's source | ADR 0036 (4) | a page that shows products and free times together | the page must survive when one of the two is off; the block no longer knows its fields in advance | only with fields named in the block |
+| E. The tree reads for itself, frame and content in one document | stage 6b-2, Z1 | a page without any route code | the document needs words for waiting, failed and empty; two requests where one was enough, unless shared | half: the frame stays shared, the tree reads |
+| F. The assistant's view may hold a button | stage 6, X12 | "do it" beside an answer | a press must become a proposal to approve, never a run | later, on the same `on` |
+| G. More than a path in a document: a condition, a sum | ADR 0036 (10) | "show if sold out", a total | a small language to check, translate and keep for ever | one comparison of a field with a value, as the map allows for conditions; no sums: those belong to the read |
+| H. The owner changes a module's page | this page | every business its own screen | a stored shape: two releases, and what happens when the module's own document changes under it | later, own question |
+| I. The owner draws the steps (workflow) | this page | logic without a programmer | the largest of all: waiting, repeating, failing halfway, who approves; and it must be seen running | not in a page document; **its own design, from the brief** |
+| J. A view drawn by both sides | this page | one look, built once | the server would have to draw the dashboard's view, or the public page load its script | only for a few plain ones (card, price, badge), once the list card exists |
+
+**Left out for a reason that still holds, whoever wrote it first:**
+
+- A read for persons on a public page: it would show private data.
+- A read without a right that can be checked.
+- A page that may name any command it likes: the block, or the module, says which.
+- Script inside a document.
+- More than 2 KiB of decorative script on a public page (FD-27): a founder's decision, not a plan's default. If it is to change, that is asked by itself.
+
+**What this changes above:** the field `views` is open instead of refused (A), and the read carries a declared key from the first day (B), so that it need not be renamed later. The order of work stays: list, then B, then C.
+
 ## The seven rows
 
 | Row in part 4 | For this page |
 |---|---|
-| 6b1-a a module declares its own view | **not needed**; the field is there, and is refused until a second module cannot use a shared piece |
+| 6b1-a a module declares its own view | **not needed** here; the field is open to a module whose view passes the shared tests (option A) |
 | new-1 a module declares its own read | **not needed** for records; later through `reads()` commands (the bookings day) |
 | new-2 a read without hand-written dashboard code | needed: `records` |
 | new-3 a document that comes from a module | needed: `m.dashboard` |
@@ -128,7 +157,7 @@ The two worlds are closer than they look. Both documents are the same `Node` wit
 
 - **The one door** (`refactor/owner-work-train`): kept as it is, and used for the home. Not on `train/v0.18.37`; this waits for it.
 - **The daftar:** not the source for a module's page. It names storage tables (`shop_shop_product`) and masks fields for an operator.
-- **ADR 0047:** its check and renderer stay. "Reads are names for routes that exist" holds. `ModuleBuilder::view` keeps waiting.
+- **ADR 0047:** its check and renderer stay. "Reads are names for routes that exist" holds. Its "waits" for `ModuleBuilder::view` is open again (option A), and would be the field `views`, not a call of its own.
 - **ADR 0670 (screens):** two decisions change for modules. The document moves from the dashboard into the crate, and one shared route holds the frame for all of them.
 - **F's thirteen things:** this is row 10. Rule 6 wants a door to go when one comes. The one door made 16 of 17 again by replacing `inbox_with`; `dashboard` makes 17. My candidate to go is `sitemap`, folded into `public_page`; F decides.
 
@@ -164,6 +193,6 @@ The twelfth, `SiteOverview.svelte`, goes with this proposal for whatever is a co
 
 1. **F:** is `records` one general read, or one named read per record type?
 2. **F:** may `wording` serve the dashboard too?
-3. **F:** the field `views` is there but refused at first. Agreed, or should it work from the start?
+3. **F:** which of the options A to J belong in the first contract, because leaving room for them later would cost a renamed name? I say A and B.
 4. **F:** one contract for dashboard and public page, or two? If one: which name instead of `dashboard`?
 5. **The founder:** may these names and the one card list be made, with the shop's product list as the only page until it has been seen working?
