@@ -69,4 +69,18 @@ fresh; jobs "$head" pull_request "failure rust (test)"; want failure "GitHub is 
 fresh; want failure "is not the tip of dev" "another commit" "$head"
 fresh; want failure "from dev, not main" "another branch" "$commit" main
 [ "$(git worktree list | wc -l | tr -d ' ')" = 1 ] && echo "ok   no checkout left behind" || { echo "FAIL checkouts left"; failed=1; }
+# The job reader: a later run that ran nothing does not hide the one that did.
+mkdir "$t/bin"
+cat >"$t/bin/gh" <<'X'
+#!/usr/bin/env bash
+if [ "$2" = list ]; then printf '2\n1\n'; exit; fi
+if [ "$3" = 2 ]; then printf 'skipped changes\nskipped deploy\n'; else printf 'success deploy\nfailure rust (test)\n'; fi
+X
+chmod +x "$t/bin/gh"
+if [ "$(PATH=$t/bin:$PATH bash "$here/ci-jobs" abc pull_request | tr '\n' ';')" = "success deploy;failure rust (test);" ]; then
+	echo "ok   a run that skipped everything is passed over"
+else
+	echo "FAIL the closing run hides the real one"
+	failed=1
+fi
 exit "$failed"
