@@ -140,7 +140,7 @@ async fn only_the_compiled_modules_are_modules() {
         .await
         .unwrap();
     assert_eq!(stored, compiled);
-    for part in ["site", "inbound", "hooks", "plans", "translations"] {
+    for part in ["site", "inbound", "hooks", "plans", "translations", "jobs"] {
         assert!(state.modules.is_built_in(part), "{part}");
     }
     assert!(!compiled.iter().any(|m| state.modules.is_built_in(m)));
@@ -212,6 +212,7 @@ fn the_built_in_parts_are_the_ones_named_here() {
         "Box::new(events)",
         "part!(\"hooks\",crate::hooks::register)",
         "part!(\"plans\",crate::plans::register)",
+        "part!(\"jobs\",crate::supervise::register)",
         "part!(\"translations\",crate::translations_view::register)",
     ];
     assert_eq!(

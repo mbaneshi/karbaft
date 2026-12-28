@@ -1015,6 +1015,7 @@ async fn build_parts(
         Box::new(events),
         part!("hooks", crate::hooks::register),
         part!("plans", crate::plans::register),
+        part!("jobs", crate::supervise::register),
         part!("translations", crate::translations_view::register),
     ];
     let part = |m: &str| built_in.iter().any(|b| b.manifest() == m);
@@ -1127,7 +1128,6 @@ async fn build_parts(
         &proposals,
     )
     .await?;
-    crate::supervise::register_job_commands(&mut commands, &pool);
     #[cfg(feature = "work")]
     let task_commands =
         crate::work_rules::register_commands(&mut commands, &config, &pool, &settings, &modules);
