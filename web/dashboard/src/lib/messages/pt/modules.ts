@@ -43,7 +43,6 @@ export const MODULES = {
 		journeys: 'Percursos passo a passo que guiam o visitante do ponto de partida até ao objetivo.',
 		studio: 'Cria um cartaz, diapositivos, um vídeo curto ou áudio a partir de um documento simples.',
 		redirects: 'Encaminha os endereços antigos do site para o novo, para que as ligações antigas continuem a funcionar.',
-		aliases: 'Faz os endereços antigos responder com o conteúdo da página nova, sem redirecionar.',
 		work: 'Coisas a fazer: o quê, para quando, quem trata e a que pedido ou marcação se refere.',
 		fleet: 'Sala de controlo: sites de clientes e pedidos de sites.'
 	}
