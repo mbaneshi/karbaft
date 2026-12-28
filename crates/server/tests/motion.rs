@@ -216,6 +216,7 @@ async fn the_default_theme_passes_the_reduced_motion_check() {
 
 #[tokio::test]
 async fn every_motion_step_passes_the_reduced_motion_check() {
+    karb_core::site::node::write_scroll_in_tests();
     let t = setup(fixture_page(true)).await;
     let looks: Vec<&str> = karb_core::theme::scale::looks()
         .iter()
@@ -267,6 +268,7 @@ fn scripts(html: &str) -> (usize, usize) {
 
 #[tokio::test]
 async fn motion_adds_no_script() {
+    karb_core::site::node::write_scroll_in_tests();
     let moving = setup(fixture_page(true)).await;
     let still = setup(fixture_page(false)).await;
     for motion in ["subtle", "expressive"] {

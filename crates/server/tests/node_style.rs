@@ -1250,6 +1250,7 @@ async fn a_line_with_a_sequence_is_drawn_and_nothing_else_is() {
 
 #[tokio::test]
 async fn scroll_drift_is_written_only_where_a_block_asks_for_it() {
+    karb_core::site::node::write_scroll_in_tests();
     // Still wherever it cannot move: inside the reduced-motion and the support gates, both.
     let mut d = moving_doc(false);
     d["sections"][1]["blocks"][0]["style"] = json!({"scroll": "drift"});
