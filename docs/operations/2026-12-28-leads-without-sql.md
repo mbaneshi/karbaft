@@ -1,35 +1,98 @@
 # `leads` without SQL: what each query becomes
 
-Job 2, by `accounts`, on `d0d7891c7`. Design only; no code yet.
+Job 2, by `accounts`, on `d0d7891c7`. No kernel code yet: it comes after the
+shape stamp's code.
 
-## Open for F, before code that uses the name
+## Open for F (sent 28 December, about 22:00)
 
-1. **What is lost outside the kernel?** Without `SideTable`, `leads` keeps its
-   own `CREATE TABLE`, `INSERT`, `UPDATE` and a `DELETE` in a hook that takes a
-   raw connection: a module cannot say in words which rows go with a record.
-   Is that enough for a new name?
-2. **Is it a name for all modules?** I propose yes (two others below).
+The hook gets a kernel handle in place of the raw connection. A module must
+name the handle's type, so I see no way without one new SDK name (`OnRecord`,
+say). May it be added?
+
+## Decided (the founder, about 21:57, on F's reading)
+
+**`SideTable`: yes.** A module creates, reads and writes its own side rows
+without SQL and without a connection, in the record's transaction, so only the
+kernel knows the table's form. (Going with the record is not new: `on_deleted`
+does it today.) Conditions:
+
+- **a) Closed column kinds:** moment, day, id, number, yes/no, a declared word.
+  No free text, no personal data: those belong in a record. The bytes stay
+  `TEXT`; the kernel checks the value.
+- **b) A side write is not an event.** A commit that wrote and logged none is
+  still refused; a test holds it.
+- **c) The shape is one number in the declaration,** not on the row. A new
+  column is optional; a column's meaning never changes. A row goes where its
+  record goes. A table without a record says why its rows stay and until when.
+- **d) A builder, not an open struct.**
+
+**`Find::phone_ends`: yes.** **`owner_alert` on `Entity`: no.** The hook gets a
+handle that knows the site's language and "tell the owner"; the words stay in
+`leads`. The new hook stands beside `on_created`; only `leads` uses it first.
+
+"Done" means: no SQL, no storage type, **four calls still take the
+connection** (below).
 
 ## Today's queries
 
-| Where | Query today | Becomes | Kernel has it? |
-|---|---|---|---|
-| `follow_up::load` | a lead by id | `records().get("lead", id)` | yes |
-| `owner.rs` | `COUNT(*), MIN(created_at)` where status is `new` or absent | `count` with `ne` for `contacted`, `won`, `lost`; then `find(…, limit 1)` for the oldest | yes |
-| `number_settled` | every other lead whose phone ends like this one, joined to its follow-up | `find("lead", all.phone_ends("phone", tail))`, compare the normal form in Rust as today, then `row(FOLLOW_UP, id)` | **no**, neither |
-| `follow_up_row` | one side row | `row(FOLLOW_UP, id)` | **no** |
-| `Due`, `Claim` | `INSERT (OR IGNORE)` | `add_row(FOLLOW_UP, id, …)`, false if it is there | **no** |
-| `Send` | `UPDATE … SET sent_at` | `set_row(FOLLOW_UP, id, …)` | **no** |
-| `forget` (hook) | `DELETE` when the lead goes | nothing: the table says whose rows go with it | **no** |
-| `SETUP` | `CREATE TABLE` text | a declaration, below | **no** |
-| `on_created` (hook) | takes a connection to read the language and tell the owner | the record says what the owner is told; the kernel reads the language and sends, in the same transaction | **no** |
+| Where | Today | Becomes |
+|---|---|---|
+| `follow_up::load` | a lead by id | `records().get("lead", id)` (there today) |
+| `owner.rs` | `COUNT(*), MIN(created_at)`, status `new` or absent | `count` with `ne` for the three other words; `find(…, limit 1)` for the oldest (there today) |
+| `number_settled` | other leads whose phone ends alike, joined to the side row | `find("lead", all.phone_ends("phone", tail))`, compare in Rust as today, `row(…)` |
+| `follow_up_row`, `Due`, `Claim`, `Send` | `SELECT`, `INSERT`, `UPDATE` on the side table | `row`, `add_row`, `set_row` |
+| `forget` | `DELETE` in a hook | nothing: the table says whose rows go with it |
+| `SETUP` | `CREATE TABLE` text | the declaration |
+| `on_created` | a connection, for the language and telling the owner | the kernel handle |
+
+```
+fn follow_up() -> SideTable {
+    SideTable::new("leads_follow_up").shape(1)
+        .key("lead", Id)
+        .required("asked_at", Moment)
+        .optional("sent_at", Moment)
+        .goes_with("lead")
+}
+```
+
+The kernel writes the `CREATE TABLE` text as it stands today, spaces too. No
+migration. Unique key: the table's key. Index: `leads` has none.
+
+**The same builder, on paper, for `appointments_occupancy`:**
+`.key_of([("calendar_id", Id), ("cell_start", Moment)])`,
+`.required("booking_id", Id)`, `.required("kind", Word(&["work", "buffer"]))`,
+`.optional("expires_at", Moment)`, `.index(["booking_id"])`,
+`.goes_with("booking")` by `booking_id`, not by the key. It needs: several key
+columns, an index, a `CHECK` for the word, and "goes with" through a column.
+It has no number; `shop_order_counter` does (`Number`). The unique index on
+`appointments_booking` is on a record table and is not reached. Built now:
+only what `leads` needs.
+
+## Who else would use it
+
+- `crm_outreach_followup_opportunity (id, opportunity)`: two ids. Fits.
+- `shop_claim_noted (claim)`: an id, with no record to go with. Fits once it
+  says why its rows stay.
+- `crm_outreach_followup (id, reason)`: **does not fit (a).** `reason` is the
+  draft's free text, up to 300 characters. It belongs in the record.
+
+## The side rows today, and after this change
+
+| Question | Today | After |
+|---|---|---|
+| In the full backup and restore? | Yes: the backup copies the whole database file | the same |
+| In a complete export? | There is none. `karb home export` writes no lead and no side row. The data dashboard's CSV gives one table at a time, this one too | the same |
+| Gone with the lead? | Erase and delete: yes, tested. Retention: not tested by me | the same, by the declaration |
+| A shape number? | **No** | in the declaration only |
+| What tells an older program a row changed form? | **Nothing** | nothing in the database. The rule holds it: only new optional columns, old meanings kept. The kernel must add such a column itself (`CREATE TABLE IF NOT EXISTS` does not) |
+| Writes in the audit? | As events on the lead (`lead.followup_due`, `lead.followup_sent`; its deletion). **No event names the side table** | the same |
 
 ## The phone match
 
 **Today** SQLite reads every lead and keeps the ones whose phone, spaces and
-hyphens taken out, ends with the last ten digits; only those are parsed in
-Rust. Reading all of them into Rust would be **new**, and slower at every size
-(invented leads, release build, one machine, median of 15):
+hyphens taken out, ends with the last ten digits; only those are parsed.
+Reading all of them into Rust would be new, and slower (invented leads,
+release build, one cloud machine, median of 15):
 
 | Leads | Today | Read all in Rust | Index on a normalised phone |
 |---|---|---|---|
@@ -38,90 +101,38 @@ Rust. Reading all of them into Rust would be **new**, and slower at every size
 | 10,000 | 8 ms | 137 ms | 0.4 ms |
 | 100,000 | 72 ms | 1,239 ms | 0.5 ms |
 
-It runs inside a write, with the database's write lock held. **So: not read
-all.** One condition on `Find`, `phone_ends(field, digits)`, writes today's
-SQL: same rows, same cost, nothing stored. A unique key is wrong here (one
-number may send many requests). An index on the normalised phone would be
-fastest, but needs a new table or column filled for old rows: a new stored
-shape, so not in this job.
-
-## How a module tells the kernel its table
-
-```
-const FOLLOW_UP: SideTable = SideTable {
-    name: "leads_follow_up",            // starts with the module's id
-    key: "lead",                        // TEXT PRIMARY KEY, the unique key
-    columns: &[required("asked_at"), optional("sent_at")],   // all TEXT
-    goes_with: "lead",                  // erase, delete, retention
-};
-m.setup(FOLLOW_UP);                     // no new way to register
-```
-
-**Index:** `leads` has none beyond the key, so the word has none. It is added
-with the first module that needs one, not before.
-
-**Same bytes:** the kernel writes the `CREATE TABLE` text exactly as it stands
-today, spaces too, and a test compares `sqlite_master`. No migration, no new
-stored shape. Answers of the API do not change.
-
-```
-let mut tx = db.write(Self::NAME).await?;
-let lead = tx.records().get("lead", id).await?;            // has
-if tx.row(&FOLLOW_UP, id).await?.is_none() {               // new
-    tx.add_row(&FOLLOW_UP, id, &[("asked_at", now)]).await?;
-    tx.audit(ctx, …).await?;                               // has
-}
-tx.commit().await?;
-
-impl Entity for Lead {                                     // new, default: none
-    fn owner_alert(ctx: &Ctx, data: &Value, lang: Lang) -> Option<Alert>;  // long and short text
-}
-```
-
-## Who else would use `SideTable`
-
-- `shop_claim_noted (claim TEXT PRIMARY KEY)`: add if not there. Fits as is,
-  with no record it goes with (`goes_with` is then empty).
-- `crm_outreach_followup (id TEXT PRIMARY KEY, reason TEXT NOT NULL)`: fits
-  for create, read and write. The statement that fills it from old records in
-  `SETUP` stays SQL; this word does not cover it.
-
-`shop_order_move` would need a `remove_row` as well; `leads` needs none, so it
-waits for `shop`. Tables with a key of several columns or with numbers
-(`appointments_occupancy`, `shop_order_counter`) do not fit.
+It runs with the write lock held. `phone_ends` writes today's condition: same
+rows, same cost, nothing stored. An index would need a new column filled for
+old rows: a new stored shape, not in this job.
 
 ## What stays
 
-`leads` still hands `tx.conn()` to `at`, `country_in` and the CRM's
-`check_sms` and `send_sms`. No type and no SQL of its own, but the connection
-passes through it. Closing that means changing those four, two of them in
-`crm`. Not in this job unless 5 says so.
+Four calls still take `tx.conn()`: `at`, `country_in`, and the CRM's
+`check_sms` and `send_sms`.
 
 ## The hardest queries of the five big modules
 
-- **A write: the order guard of `shop`** (`order.rs`, a trigger). A placed
-  order's sums and lines never change; `state` and `payment_state` move only
-  along listed steps, and only while a named command holds the order. Words on
-  records cannot say this. **Answer:** a kernel declaration "frozen after
-  create" and "moves only by these steps, by these commands", checked in the
-  one write path. Its own job, with `shop`; not built here, and the trigger
-  stays until then.
-- **A read: `BOOKABLE` in `appointments`** (four types, nested `EXISTS`, `OR`).
-  **Answer:** several `find` calls and a loop in Rust. No new word; it runs
-  only for the owner's readiness list.
+- **A write: the order guard of `shop`** (a trigger). A placed order's sums and
+  lines never change; `state` and `payment_state` move only along listed steps,
+  only while a named command holds the order. Words on records cannot say this.
+  **Answer:** a declaration "frozen after create" and "moves only by these
+  steps, by these commands", checked in the one write path. Its own job; the
+  trigger stays until then.
+- **A read: `BOOKABLE` in `appointments`** (four types, nested `EXISTS`).
+  **Answer:** several `find` calls and a loop in Rust; no new word.
+
+## Tests written first, against today
+
+- `crates/modules/leads/tests/as_today.rs`: the schema of every `leads_` table
+  and index, to the byte; a number answered once is known however it is stored
+  (spaces, hyphens, `+98`, `0098`).
+- `crates/server/tests/brief_api.rs`: the waiting count leaves out an answered
+  request and takes one without a status.
+- Already there, in `follow_up.rs`: erase and delete take the side row along;
+  the commands' answers.
 
 ## Budget (estimate)
 
-One SDK name (`SideTable`); methods `row`, `add_row`, `set_row` on `Tx` and
-`Read`; `Find::phone_ends` (new since the first budget, about 8 lines outside
-the circle); one `Entity::owner_alert`. About 25 kernel lines inside the circle
-(`entity`: rows go with their record; the alert in the create) and 80 outside.
-Counters that fall: raw queries, SQLite-only lines (3) and storage types in
-`leads`.
-
-## Order with the shape stamp
-
-The stamp goes in before the write path here. Its design is on
-`claude/shape-stamp-design`; I found no code pushed yet. Both will touch
-`entity/mod.rs` (create and update). I write no kernel code until its head is
-named to me.
+SDK names: `SideTable`, the column kinds (one enum) and, if F agrees, the hook's
+handle: 3. About 25 kernel lines inside the circle and about 110 outside (the
+builder and the value checks add to the earlier 80).
