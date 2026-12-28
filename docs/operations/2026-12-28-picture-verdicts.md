@@ -57,4 +57,8 @@ Against today's list, point by point:
 5. **New and good:** «ناموجود» is a warm chip again, as today; the count line is there; a first product starts earlier at 360 than today.
 6. **Still worse than today, on purpose:** the button says «افزودن کالا» while the guide says «کالای تازه بسازید», so the page disagrees with itself until F has read the property; I would write it into the founder's question as a known difference.
 
+## Form fields with «(اختیاری)» (claude/form-fields-on-line-a, 11b1228cd; `stacked-360` and `stacked-dark-360` opened)
+
+**Good for a short label; a long label is not in the pictures.** «پیام (اختیاری)» reads naturally in both themes: the brackets sit on the correct side in right-to-left, the word has the label's own weight and colour (quiet, not lighter than the label in dark), and the two required fields stay bare. What is not shown: a label that fills the line at 360, where the bracket word could wrap alone onto the next line; ask for one picture with a long label (about 25 characters) at 360, light or dark, before the form goes to the founder as final.
+
 Later, as asked: cell-spec's eight and cell-design's `drift` are not here yet; I will add a line each when they come.
