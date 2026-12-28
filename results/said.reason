@@ -1,0 +1,2 @@
+release=really red, twice with the same two tests (waiting_hrefs, wording_same_words): tests new in v0.18.49 fail in the leads-only build; not the machine
+without-leads=really red, twice with the same five tests (waiting_hrefs, wording_same_words, module_words) in the build with no features; not the machine
