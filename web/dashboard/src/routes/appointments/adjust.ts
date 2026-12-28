@@ -9,7 +9,7 @@ import { withProviderWord } from './providerWord';
  */
 export async function adjust(mods: ModuleInfo[]): Promise<ModuleInfo[]> {
 	if (!mods.some((m) => m.id === 'appointments' && m.enabled)) return mods;
-	const word = await runCommand<{ provider_label?: string }>('appointment.find_slots', {}).then(
+	const word = await runCommand<{ provider_label?: string }>('appointment.find_slots', {}, { read: true }).then(
 		(r) => r?.provider_label,
 		() => undefined
 	);

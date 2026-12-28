@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { modules } from '$lib/api/modules';
+import { forgetModules, modules } from '$lib/api/modules';
 import { buildMenu, routeMenus } from '$lib/menu';
 import type { ModuleInfo } from '$lib/types';
 
@@ -40,7 +40,10 @@ async function titles(word: string | null) {
 }
 
 describe("the site's word for a provider", () => {
-	afterEach(() => vi.unstubAllGlobals());
+	afterEach(() => {
+		vi.unstubAllGlobals();
+		forgetModules();
+	});
 
 	it.each(['آرایشگر', 'وکیل', 'مشاور'])('names the menu, the titles and the field: %s', async (word) => {
 		const many = `${word}\u200cها`;
