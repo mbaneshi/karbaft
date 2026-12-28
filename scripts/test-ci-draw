@@ -26,7 +26,7 @@ ran() {
 	rm -f "$index"
 	add() { GIT_INDEX_FILE=$index git update-index --add --cacheinfo "100644,$(git hash-object -w --stdin),results/$1"; }
 	date -u -d "@$((clock - ${EARLY:-50}))" +time=%Y-%m-%dT%H:%M:%SZ | add "run.$n.start"
-	for p in "$@"; do printf 'part=%s\ntree=%s\nexit=%s\npassed=%s\nfailed=0\nignored=0\n' "$p" "$tree" "${RC:-0}" "$passed" | add "$p.$n.result"; done
+	for p in "$@"; do printf 'part=%s\nchecker=%s\ntree=%s\nexit=%s\npassed=%s\nfailed=0\nignored=0\n' "$p" "${CHECKER:-$(git hash-object "$t/s/mac-check")}" "$tree" "${RC:-0}" "$passed" | add "$p.$n.result"; done
 	git push -q origin "$(GIT_COMMITTER_DATE="@$clock +0000" git commit-tree "$(GIT_INDEX_FILE=$index git write-tree)" -m r):refs/heads/check-results/$tree/$who/$n"
 }
 fresh() { git -C "$t/origin.git" for-each-ref --format='delete %(refname)' | git -C "$t/origin.git" update-ref --stdin; }
@@ -63,6 +63,8 @@ ran "$not" 7 $one; want 1 "no second result" "the same machine again does not co
 other=${may%% *}
 # shellcheck disable=SC2086
 EARLY=100000 ran "$other" 7 $one; want 1 "no second result" "begun before the draw does not count" check
+# shellcheck disable=SC2086
+CHECKER=abc ran "$other" 7 $one; want 1 "no second result" "a second run by another mac-check does not count" check
 # shellcheck disable=SC2086
 ran "$other" 7 ${one% *}; want 1 "no second result" "one part of the share missing" check
 # shellcheck disable=SC2086
