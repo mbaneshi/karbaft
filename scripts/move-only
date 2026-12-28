@@ -559,6 +559,7 @@ class Revision:
         self.comments = {}
         self.errors = []
         self.crates = {}   # lib crate name -> root module
+        self.use_lines = []  # (file, line, name, path) of every `use` outside tests
         self.externs = {"std", "core", "alloc", "proc_macro", "test"}
         self.macros = collections.defaultdict(list)  # name -> [Item]
         self._files = {}
@@ -643,6 +644,8 @@ class Revision:
             i = next(k for k, t in enumerate(p.nodes) if is_id(t, "use"))
             leaves = []
             use_tree(p.nodes[i + 1:-1], [], leaves)
+            if not any("cfg ( test )" in c for c in module.ctx + cfg):
+                self.use_lines.extend((file, p.line, alias, "::".join(segs)) for alias, segs in leaves)
             for alias, segs in leaves:
                 if alias == "*":
                     module.globs.append((tuple(segs), p.vis, cfg))
@@ -1713,6 +1716,20 @@ def registration(rbase, rhead, reasons):
             reasons.append(f"what stands between the registration marks changed: {path}")
 
 
+def uses_below_tests(rbase, rhead, reasons):
+    """boundary_ratchet stops reading at the first `#[cfg(test)]`: no new `use` may stand below it."""
+    def below(rev):
+        out = collections.Counter()
+        for file, line, alias, path in rev.use_lines:
+            lines = rev.rev.text(file).split("\n")
+            first = next((n for n, x in enumerate(lines, 1) if x.strip().startswith("#[cfg(test)]")), None)
+            if first is not None and line > first:
+                out[(file, alias, path)] += 1
+        return out
+    for file, _, path in sorted(below(rhead) - below(rbase)):
+        reasons.append(f"a `use` line stands below the first `#[cfg(test)]` of its file: {file}: {path}")
+
+
 def plain_comments(rbase, rhead, reasons):
     a = collections.Counter(c.strip() for cs in rbase.comments.values() for c in cs)
     b = collections.Counter(c.strip() for cs in rhead.comments.values() for c in cs)
@@ -1951,6 +1968,7 @@ def judge(base_name, head_name, reasons, notes):
             reasons.append("the items could not be compared")
         part("comments", plain_comments, rbase, rhead, reasons)
         part("registration", registration, rbase, rhead, reasons)
+        part("uses", uses_below_tests, rbase, rhead, reasons)
         part("strings", plain_strings, rbase, rhead, skip, reasons)
 
     def counters():

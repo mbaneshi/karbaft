@@ -345,6 +345,8 @@ MOVED.update({
         add(W, "\npub fn wire() {\n    // registration: start\n    twice(1);\n    // registration: end\n    twice(2);\n}\n"),
         "registration marks",
         edit(W, "    // registration: end\n    twice(2);\n", "    twice(2);\n    // registration: end\n")),
+    "x7 a use line below the test line": (
+        lambda tree: None, "stands below the first", add(P, "use crate::other::fallback;\n")),
 })
 
 PAGE = """| Row | Where it goes | Lines | Doors | Calls |
