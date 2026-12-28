@@ -458,6 +458,36 @@ async fn posts_block_lists_newest_posts_with_jalali_dates() {
     assert!(html.contains("<time datetime=\"2026-12-08\">۱۷ آذر ۱۴۰۵</time>"));
 }
 
+/// The blog's list and a post, as a visitor gets them. The day stands in a frame of its own: without
+/// it a title that ends in a Latin word pulls the day's number in front of that word. The list
+/// breaks a long web address, so the page stays as wide as the phone.
+#[tokio::test]
+async fn the_blog_and_a_post_show_day_summary_and_way_back() {
+    let (app, c, _d) = setup().await;
+    let post = json!({"data": {"slug": "phone", "title": "ده نکته برای خرید iPhone",
+        "body": "<!--excerpt: خلاصهٔ کوتاه -->\nمتن اصلی نوشته",
+        "published": true, "published_at": "2026-12-08T08:00:00Z"}});
+    let (s, _) = call(&app, "POST", "/v1/entities/post", Some(&c), Some(post)).await;
+    assert!(s.is_success());
+    let day = "<time datetime=\"2026-12-08\">۱۷ آذر ۱۴۰۵</time>";
+
+    let (_, list) = call(&app, "GET", "/blog", None, None).await;
+    assert!(list.contains(&format!("<bdi>{day}</bdi>")), "{list}");
+    assert!(list.contains("<p class=\"muted\">خلاصهٔ کوتاه</p>"));
+    assert!(list.contains("<ul class=\"post-list prose\">"));
+    assert!(list.contains(".prose { overflow-wrap: break-word; }"));
+
+    let (_, post) = call(&app, "GET", "/blog/phone", None, None).await;
+    assert!(post.contains(day), "{post}");
+    assert!(post.contains("متن اصلی نوشته"));
+    let article = &post[post.find("<article").unwrap()..post.find("</article>").unwrap()];
+    assert!(!article.contains("excerpt") && !article.contains("خلاصهٔ کوتاه"));
+    assert!(
+        article.contains("href=\"/blog\""),
+        "the way back to the list"
+    );
+}
+
 /// The strip is a plain list of short points: one item each, no card surface.
 #[tokio::test]
 async fn cards_strip_is_a_plain_list_of_short_points() {
