@@ -2,7 +2,7 @@
 	import Write from '$lib/Write.svelte';
 	import { NETWORK_ERROR, Problem } from '$lib/api';
 	import { runCommand } from '$lib/api/commands';
-	import { Badge, Button, Checkbox, Dialog, EmptyState, ErrorPanel, Field, NumberField, PageHeader, Select, Skeleton } from '$lib/components';
+	import { Badge, Button, Checkbox, Dialog, ErrorLine, Field, LoadState, NumberField, PageHeader, Select } from '$lib/components';
 	import { faDigits } from '$lib/components/digits';
 	import { problemMessage } from '$lib/messages';
 	import { CRM } from '../messages';
@@ -146,13 +146,10 @@
 
 <PageHeader title={CRM.noticeTitle} description={CRM.noticeIntro} />
 
-{#if failure}<ErrorPanel message={failure} onretry={clients ? undefined : load} />{/if}
+{#if clients}<ErrorLine message={failure} />{/if}
 
-{#if !clients}
-	{#if !failure}<Skeleton />{/if}
-{:else if clients.length === 0}
-	<EmptyState title={CRM.noticeNone} />
-{:else}
+<LoadState value={clients} error={clients ? '' : failure} onretry={load} emptyTitle={CRM.noticeNone} lines={3}>
+	{#snippet children(clients)}
 	<Write>
 	<section class="box" aria-labelledby="notice-who">
 		<h2 id="notice-who">{CRM.noticeWho}</h2>
@@ -207,7 +204,8 @@
 		</section>
 	{/if}
 	</Write>
-{/if}
+	{/snippet}
+</LoadState>
 
 {#if messages.length}
 	<section class="box" aria-labelledby="notice-got" data-testid="notice-result">
