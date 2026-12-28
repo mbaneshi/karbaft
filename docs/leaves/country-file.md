@@ -2,9 +2,18 @@
 
 Session `provision-fixes`, 28 December, job 4. **Nothing reads the new keys. No name here is taken until you say so.**
 
-**Budget (estimate, not measured):** names `core::sdk` +0, migrations 0, stored values 0; kernel about +60 lines, server about -15.
-The kernel has **2 lines of room** after the repair, so the reader needs either a line claim (your or the founder's word) or an equal
-removal I do not see today.
+**Budget, the files outside the kernel (estimate, not measured):** `core::sdk` names +0 (`Country` stays the name and becomes the
+value) · 1 new small crate `countries` (the files and their parser) · migrations 0 · stored values 0 · **kernel about even, -20 to
++20 lines**: it keeps one reader of digits, one normalizer driven by the value, the value's type and the stored row; the two fixed
+rules, the refusal sentences by country and every country's name leave it.
+
+**"Smaller" is not promised.** The Iranian rule is also asked for by name in places that do not ask which country the site is in:
+10 calls in `core` (redaction, the SMS provider, sign-in, entity fields), `crm` (notice, nudge), `channels` and `server`
+(proactive). To stay byte for byte they get the program's **home** rule, handed in from the Iran file, not the site's rule.
+`normalize_ir_mobile` is also a name in `core::sdk`; renaming it is a later word of yours.
+
+**`Country` as a public name:** modules `shop` (`address.rs`, 4 lines: the postcode and regions become part of the value) and
+`crm` (`channel.rs`, 3 places). The server names it on 7 lines, the kernel on 31.
 
 ## The file
 
@@ -67,17 +76,29 @@ A third country is only a file **if** it uses a language the program has (fa, ar
 **only IRR**: even Portugal's `EUR` is refused by the program), one of the two calendars, and providers that have an adapter. A new
 language, currency or adapter stays code.
 
-## Yes or no, for you (and the founder where it lasts)
+## Answered by 5 (28 December)
 
-1. **The names above** (`[phone]`, `[calendar]`, `[forms]` and their keys): yes as written?
-2. **Lane.** A site's config wins over the file; the file answers when the config says nothing. For Portugal that would turn a `PT`
-   config **without** a `lane` line from `iran` (today) to `foreign`. `karb-provision` always writes the line; a hand-made config
-   might not. Yes, or must the config's silence stay `iran`?
-3. **Calendar.** Today it follows the page's language, not the country. Keep that, and the key only names it for the site's own
-   language: yes?
-4. **Refusal sentences** (bad number, bad postcode) are fixed wording per country today. They stay word for word for IR and PT; a
-   third country gets one general sentence with its `example`. That sentence is new visible wording: yes?
-5. **The line claim** of about 60 in the kernel: yes, or should the reader wait until something leaves the kernel?
+Names: yes as written. Lane: the file answers when the config is silent, and the start writes one line saying so. Calendar: as
+today, the key only names it for the site's own language. A third country gets one general sentence. The 60 kernel lines: no,
+the files stand outside the kernel.
+
+## The general sentences, for a third country only
+
+IR and PT keep their sentences word for word. Arabic is not written here.
+
+| | A refused number | A refused postcode |
+|---|---|---|
+| fa | این شماره پذیرفته نشد. مانند این نمونه وارد کنید: {example} | کد پستی پذیرفته نشد. مانند این نمونه وارد کنید: {example} |
+| en | This number was not accepted. Enter it like this: {example} | This postcode was not accepted. Enter it like this: {example} |
+| pt | Este número não foi aceite. Introduza-o assim: {example} | Este código postal não foi aceite. Introduza-o assim: {example} |
+
+The postcode's example is a new key, `[forms] example`, beside `postcode` (`"1234-567"`).
+
+## For the release note
+
+> A site's lane now comes from its country file when the site's config has no `lane` line, and the start says so in the log.
+> **Before installing on an existing Portuguese site, look that its config has `lane = "foreign"` or `lane = "iran"` written.**
+> Without the line it moves from the Iran lane to the foreign one.
 
 ## How "byte for byte" would be shown
 
