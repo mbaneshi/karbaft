@@ -15,7 +15,7 @@
 		type Alerts,
 		type Colleague
 	} from '$lib/api/colleagues';
-	import { Badge, Button, Checkbox, Dialog, ErrorPanel, Ltr, PageHeader, Select, Skeleton, TextField, toasts } from '$lib/components';
+	import { Badge, Button, Checkbox, Dialog, ErrorLine, LoadState, Ltr, PageHeader, Select, TextField, toasts } from '$lib/components';
 	import { problemMessage } from '$lib/messages';
 	import { COLLEAGUES as T } from '$lib/messages/colleagues';
 
@@ -204,11 +204,8 @@
 
 <p><Button variant="primary" icon="plus" onclick={startAdding}>{T.add}</Button></p>
 
-{#if failed}
-	<ErrorPanel message={T.loadFailed} onretry={load} />
-{:else if !people}
-	<Skeleton />
-{:else}
+<LoadState value={people} error={failed ? T.loadFailed : ''} onretry={load} isEmpty={() => false} lines={3}>
+	{#snippet children(people)}
 	<ul class="people">
 		{#each people as p (p.id)}
 			<li class="person" data-testid="person" data-person={p.id} tabindex="-1">
@@ -233,7 +230,8 @@
 			</li>
 		{/each}
 	</ul>
-{/if}
+	{/snippet}
+</LoadState>
 
 <dl class="roles">
 	{#each roleIds as id (id)}
@@ -273,7 +271,9 @@
 </Dialog>
 
 <Dialog bind:open={offOpen} title={T.offTitle(leaving?.username ?? '')} description={T.offText}>
-	{#if alerts && leaving}
+	{#if leaving && !alerts}
+		<LoadState value={alerts} error={offError} onretry={() => startOff(leaving!)} small />
+	{:else if alerts && leaving}
 		<section class="alerts" data-testid="alerts">
 			<h3>{T.alertsTitle}</h3>
 			{#if !alerts.sms_phone && !alerts.bale}
@@ -295,7 +295,7 @@
 			{/if}
 		</section>
 	{/if}
-	{#if offError}<p class="error" role="alert">{offError}</p>{/if}
+	{#if alerts}<ErrorLine message={offError} />{/if}
 	{#snippet actions()}
 		<Button variant="quiet" onclick={() => (offOpen = false)}>{T.cancel}</Button>
 		<Button variant="danger" loading={busy} disabled={!alerts} onclick={confirmOff}>{T.offConfirm}</Button>
@@ -358,8 +358,5 @@
 	}
 	.alerts h3 {
 		font-size: var(--font-size-md);
-	}
-	.error {
-		color: var(--color-state-danger);
 	}
 </style>
