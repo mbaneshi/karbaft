@@ -359,7 +359,9 @@ pub(crate) async fn run(
         actor: Actor::visitor(perms),
         clock: state.clock.clone(),
         ids: state.ids.clone(),
-        cause: None,
+        cause: Some(karb_core::came_from::cause(
+            first(fields, crate::carried::FIELD).as_deref(),
+        )),
     };
     let input = json!({ "data": Value::Object(data) });
     let command = format!("{}.intake", a.target);

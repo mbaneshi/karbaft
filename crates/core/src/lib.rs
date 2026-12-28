@@ -4,6 +4,7 @@ pub mod auth;
 pub mod backup;
 pub(crate) mod base_lang;
 pub mod bot_link;
+pub mod came_from;
 pub mod capability;
 pub mod changeset;
 pub(crate) mod changeset_op;
