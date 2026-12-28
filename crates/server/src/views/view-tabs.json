@@ -8,13 +8,13 @@
     "type": "object",
     "x-order": [
       "label",
-      "items",
+      "links",
       "current",
       "query"
     ],
     "required": [
       "label",
-      "items"
+      "links"
     ],
     "additionalProperties": false,
     "properties": {
@@ -22,7 +22,7 @@
         "type": "string",
         "x-label": "نام ردیف"
       },
-      "items": {
+      "links": {
         "type": "array",
         "x-label": "صفحه‌ها",
         "minItems": 1,
@@ -52,6 +52,7 @@
         "pattern": "^/([a-z0-9_-]+(/[a-z0-9_-]+)*)?$"
       },
       "query": {
+        "default": "",
         "type": "string",
         "x-label": "پرسش نشانی"
       }
@@ -75,7 +76,7 @@
         "type": "view-tabs",
         "props": {
           "label": "بخش‌های بازدید",
-          "items": [
+          "links": [
             {
               "label": "نمای کلی",
               "href": "/bazdid"
@@ -97,7 +98,7 @@
         "type": "view-tabs",
         "props": {
           "label": "بخش‌های بازدید",
-          "items": [
+          "links": [
             {
               "label": "نمای کلی",
               "href": "/bazdid"

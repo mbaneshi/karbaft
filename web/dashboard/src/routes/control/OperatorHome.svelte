@@ -9,8 +9,7 @@
 	import { problemMessage } from '$lib/messages';
 	import { REQUESTS } from '$lib/messages/fleet';
 	import { HOME } from '$lib/messages/home';
-	import { fill, frameErrors, SCREENS } from '$lib/screens';
-	import { reloadedFor } from '$lib/view/refused';
+	import { fill, draws, SCREENS } from '$lib/screens';
 	import ScreenRefused from '$lib/view/ScreenRefused.svelte';
 	import { apiReads } from '$lib/view/apiReads';
 	import { ROW_ACTIONS, type RowActions } from '$lib/view/rowActions';
@@ -29,9 +28,8 @@
 	 * question, by a person who holds `fleet:accept`.
 	 */
 	// This screen has no hand-written page: a document that is refused is said so, never half drawn.
-	const refused = frameErrors(SCREENS['operator-home']).length > 0;
-	if (!refused) reloadedFor('operator-home').clear();
-	const root = refused ? undefined : fill(SCREENS['operator-home']);
+	const doc = SCREENS['operator-home'];
+	const root = fill(doc);
 	let attempt = $state(0);
 
 	let mayAccept = $state(false);
@@ -75,14 +73,13 @@
 	{/snippet}
 </PageHeader>
 
-{#if root}
-	{#key attempt}
-		<NewRequests demo />
+<!-- Outside the boundary: «تازه‌سازی» builds it anew, and the requests stay when the tree fails. -->
+{#key attempt}
+	<NewRequests demo />
+	<ScreenRefused screen="operator-home" ok={draws(doc)}>
 		<ViewTree {root} reads={apiReads({ onRequested: (r) => (requested = r) })} />
-	{/key}
-{:else}
-	<ScreenRefused screen="operator-home" />
-{/if}
+	</ScreenRefused>
+{/key}
 
 <Dialog bind:open title={HOME.acceptTitle} description={asking ? HOME.acceptText(asking.site) : ''}>
 	{#snippet actions()}

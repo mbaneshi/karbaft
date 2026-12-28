@@ -23,7 +23,7 @@ export const entry: CatalogEntry = {
     "label": "با صفحهٔ جاری",
     "props": {
       "label": "بخش‌های بازدید",
-      "items": [
+      "links": [
         {
           "label": "نمای کلی",
           "href": "/bazdid"
@@ -41,7 +41,7 @@ export const entry: CatalogEntry = {
     "label": "بدون صفحهٔ جاری",
     "props": {
       "label": "بخش‌های بازدید",
-      "items": [
+      "links": [
         {
           "label": "نمای کلی",
           "href": "/bazdid"

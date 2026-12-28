@@ -3,16 +3,15 @@ import { expect, it } from 'vitest';
 import { SCREENS } from '$lib/screens';
 import ScreenFrame from './ScreenFrame.svelte';
 
-const root = SCREENS['bazdid-overview'].root;
+// The frame's blocks (tabs, footnote) are the layout's to draw, not the page's.
+const all = SCREENS['bazdid-overview'].root;
+const root = { ...all, children: all.children!.filter((n) => n.type !== 'view-tabs' && n.type !== 'view-footnote') };
 const failed = { root, status: 'error' as const, error: 'x', onretry: () => {} };
 
-it('a failed page says it once per block, or once for the page when asked', () => {
-	const perBlock = render(ScreenFrame, failed);
+it('a failed screen says so in each block, with a retry', () => {
+	render(ScreenFrame, failed);
 	expect(screen.getAllByRole('alert')).toHaveLength(2);
-	perBlock.unmount();
-	render(ScreenFrame, { ...failed, oneFailure: true });
-	expect(screen.getAllByRole('alert')).toHaveLength(1);
-	expect(screen.getAllByRole('button')).toHaveLength(1);
+	expect(screen.getAllByRole('button')).toHaveLength(2);
 });
 
 it('a screen with a read has waiting without any `states`', () => {

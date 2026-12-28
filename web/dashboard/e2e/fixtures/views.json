@@ -2911,7 +2911,8 @@
             "id": "current",
             "props": {
               "current": "/bazdid",
-              "items": [
+              "label": "بخش‌های بازدید",
+              "links": [
                 {
                   "href": "/bazdid",
                   "label": "نمای کلی"
@@ -2920,8 +2921,7 @@
                   "href": "/bazdid/pages",
                   "label": "صفحه‌ها"
                 }
-              ],
-              "label": "بخش‌های بازدید"
+              ]
             },
             "type": "view-tabs"
           }
@@ -2932,7 +2932,8 @@
           "node": {
             "id": "plain",
             "props": {
-              "items": [
+              "label": "بخش‌های بازدید",
+              "links": [
                 {
                   "href": "/bazdid",
                   "label": "نمای کلی"
@@ -2941,8 +2942,7 @@
                   "href": "/bazdid/pages",
                   "label": "صفحه‌ها"
                 }
-              ],
-              "label": "بخش‌های بازدید"
+              ]
             },
             "type": "view-tabs"
           }
@@ -2962,7 +2962,11 @@
             "type": "string",
             "x-label": "نشانی صفحهٔ جاری"
           },
-          "items": {
+          "label": {
+            "type": "string",
+            "x-label": "نام ردیف"
+          },
+          "links": {
             "items": {
               "additionalProperties": false,
               "properties": {
@@ -2986,23 +2990,20 @@
             "type": "array",
             "x-label": "صفحه‌ها"
           },
-          "label": {
-            "type": "string",
-            "x-label": "نام ردیف"
-          },
           "query": {
+            "default": "",
             "type": "string",
             "x-label": "پرسش نشانی"
           }
         },
         "required": [
           "label",
-          "items"
+          "links"
         ],
         "type": "object",
         "x-order": [
           "label",
-          "items",
+          "links",
           "current",
           "query"
         ]

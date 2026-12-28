@@ -57,6 +57,23 @@ fn keys_in_source() -> BTreeSet<String> {
     keys
 }
 
+/// The word tables of the modules this build leaves out: nobody registers
+/// their words here, so nobody is asked for them.
+fn left_out() -> Vec<&'static str> {
+    let mut tables = Vec::new();
+    if cfg!(not(feature = "appointments")) {
+        tables.push(include_str!("../../modules/appointments/src/block.rs"));
+        tables.push(include_str!(
+            "../../modules/appointments/src/booking_words.rs"
+        ));
+    }
+    if cfg!(not(feature = "shop")) {
+        tables.push(include_str!("../../modules/shop/src/pages.rs"));
+        tables.push(include_str!("../../modules/shop/src/order_pages.rs"));
+    }
+    tables
+}
+
 fn line(lang: Lang, key: &str) -> String {
     format!(
         "{}\t{key}\t{}\n",
@@ -117,9 +134,16 @@ async fn every_word_is_the_same_in_every_language() {
     // Only the lines that differ are named: the key and its language, with
     // the text before and now.
     let mut changed = Vec::new();
+    let left_out = left_out();
+    let mut asked = 0;
     for row in want.lines() {
         let mut cols = row.splitn(3, '\t');
         let (code, key) = (cols.next().unwrap(), cols.next().unwrap());
+        let quoted = format!("\"{key}\"");
+        if left_out.iter().any(|table| table.contains(&quoted)) {
+            continue;
+        }
+        asked += 1;
         let lang = [Lang::Fa, Lang::Ar, Lang::En, Lang::Pt]
             .into_iter()
             .find(|l| l.as_str() == code)
@@ -130,6 +154,10 @@ async fn every_word_is_the_same_in_every_language() {
         }
     }
     assert!(want.lines().count() > 600, "{}", want.lines().count());
+    if left_out.is_empty() {
+        assert_eq!(asked, want.lines().count(), "every word is asked");
+    }
+    println!("{asked} of {} asked", want.lines().count());
     assert!(
         changed.is_empty(),
         "{} words changed:\n{}",

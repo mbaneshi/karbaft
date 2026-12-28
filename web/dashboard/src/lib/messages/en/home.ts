@@ -21,9 +21,5 @@ export const HOME = {
 	uses: (n: number) => (n === 1 ? '1 use' : `${n} uses`),
 	sections: { waiting: 'Waiting for a decision', fleet: 'Servers and sites', requests: 'Requests in progress', money: 'Money and usage' },
 	noRequests: 'No request is in progress.',
-	noRequestsText: 'Ready and suspended requests are on "Build a demo".',
-	approvals: 'Approvals',
-	nothingWaiting: 'Nothing is waiting for your decision.',
-	nothingWaitingText: 'When something needs your approval, it shows up here.',
-	usageReport: 'Usage report'
+	noRequestsText: 'Ready and suspended requests are on "Build a demo".'
 };

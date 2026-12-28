@@ -17,7 +17,8 @@ import served from '../../../e2e/fixtures/views.json';
 import { INBOX } from '../../routes/inbox/messages';
 import bazdidFa from './bazdid-overview.json';
 import daftar from './daftar-table.json';
-import { fill, frameErrors, SCREENS, worded, TREE_KEY, TREE_SCREENS, useTree, type ScreenDocument, type ScreenName, type SwitchedScreen } from './index';
+import { fill, SCREENS, worded, TREE_KEY, TREE_SCREENS, useTree, type ScreenDocument, type ScreenName, type SwitchedScreen } from './index';
+import { frameErrors } from './check';
 import homeFa from './operator-home.json';
 
 const DEFS = served.views as unknown as ViewDefinition[];
@@ -32,7 +33,7 @@ const FILES: Record<string, ScreenDocument> = {
 
 const NAMES = Object.keys(SCREENS) as ScreenName[];
 /** The screens that also have a route's own drawing, and so a switch. */
-const SWITCHED = NAMES.filter((n) => n !== 'operator-home') as SwitchedScreen[];
+const SWITCHED = NAMES.filter((n) => n !== 'operator-home' && n !== 'bazdid-overview') as SwitchedScreen[];
 /** The operator home's two files, by language. */
 const HOME_FILES = ['operator-home.json'] as const;
 
@@ -59,8 +60,9 @@ function pathField(v: unknown): string | null {
 
 /** The words the operator home's document names, in one language (the control room has no Portuguese). */
 function homeWords(lang: 'fa' | 'en' | 'pt') {
-	if (lang === 'fa') return { home: HOME, fleet: FLEET, requests: REQUESTS };
-	return { home: lang === 'en' ? EN_HOME : PT_HOME, fleet: EN_FLEET, requests: EN_REQUESTS };
+	if (lang === 'fa') return { home: HOME, inbox: INBOX, fleet: FLEET, requests: REQUESTS, usage: USAGE };
+	// Portuguese takes the inbox's and the usage page's English here, as `SCREENS` does
+	return { home: lang === 'en' ? EN_HOME : PT_HOME, inbox: EN_INBOX, fleet: EN_FLEET, requests: EN_REQUESTS, usage: EN_USAGE };
 }
 
 /**
@@ -68,15 +70,7 @@ function homeWords(lang: 'fa' | 'en' | 'pt') {
  * purpose, as the screen showed them before its document was one for every
  * language. They are not forgotten: they wait for the founder's yes to texts.
  */
-const ENGLISH_IN_PORTUGUESE = [
-	'sections',
-	'approvals',
-	'nothingWaiting',
-	'nothingWaitingText',
-	'noRequests',
-	'noRequestsText',
-	'usageReport'
-] as const;
+const ENGLISH_IN_PORTUGUESE = ['sections', 'noRequests', 'noRequestsText'] as const;
 
 afterEach(() => localStorage.removeItem(TREE_KEY));
 
@@ -105,18 +99,19 @@ describe('screen documents', () => {
 	it('the switch is off for every screen on merge', () => {
 		expect(NAMES.length).toBe(3);
 		expect(Object.keys(TREE_SCREENS).sort()).toEqual([...SWITCHED].sort());
-		expect(SWITCHED.length).toBe(2);
+		expect(SWITCHED.length).toBe(1);
 		for (const name of SWITCHED) {
 			expect(TREE_SCREENS[name], name).toBe(false);
 			expect(useTree(name), name).toBe(false);
 		}
 	});
 
-	it('the operator home has no switch', () => {
-		// It has one drawing, its document: there is nothing to switch between.
-		expect(Object.hasOwn(SCREENS, 'operator-home')).toBe(true);
-		expect(Object.hasOwn(TREE_SCREENS, 'operator-home')).toBe(false);
-		expect(SCREENS['operator-home'].screen).toBe('operator-home');
+	it('a screen with one drawing has no switch', () => {
+		// The operator home and the visits overview have one drawing, their document.
+		for (const name of ['operator-home', 'bazdid-overview'] as const) {
+			expect(Object.hasOwn(TREE_SCREENS, name)).toBe(false);
+			expect(SCREENS[name].screen).toBe(name);
+		}
 	});
 
 	it('the local switch turns every screen on', () => {
@@ -195,7 +190,7 @@ describe('screen documents', () => {
 			// a document without words is the same in every language
 			expect(english.SCREENS['daftar-table']).toEqual(FILES['daftar-table.json']);
 			expect(english.SCREENS['operator-home']).toEqual(worded(FILES['operator-home.json'], homeWords('en')));
-			expect(Object.values(english.TREE_SCREENS)).toEqual([false, false]);
+			expect(Object.values(english.TREE_SCREENS)).toEqual([false]);
 		} finally {
 			localStorage.removeItem('karb.dashboard.lang');
 			vi.resetModules();
@@ -288,12 +283,6 @@ describe('screen documents', () => {
 		for (const key of ENGLISH_IN_PORTUGUESE) expect(PT_HOME[key], key).toEqual(EN_HOME[key]);
 		const d = FILES['operator-home.json'];
 		expect(worded(d, homeWords('pt'))).toEqual(worded(d, homeWords('en')));
-		// the four copies are the inbox's and the usage page's own words
-		for (const [home, inbox, usage] of [
-			[HOME, INBOX, USAGE],
-			[EN_HOME, EN_INBOX, EN_USAGE]
-		] as const)
-			expect([home.approvals, home.nothingWaiting, home.nothingWaitingText, home.usageReport]).toEqual([inbox.title, inbox.empty, inbox.emptyText, usage.nav]);
 	});
 
 	it('a header takes no value from a record while no document declares a main read', () => {

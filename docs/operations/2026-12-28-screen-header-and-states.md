@@ -26,11 +26,11 @@ For the three pages; tried on the visits page only, behind the screen switch, wh
 | Point | Now |
 |---|---|
 | One document for all languages | done: no document exists twice (`operator-home`'s `en/` copy is gone too) |
-| `shape`; unknown keys refused | done. A test refuses with a sentence; at run time the route draws today's page. The kernel does not check the new keys |
+| `shape`; unknown keys refused | done. The tests refuse with a sentence, so a wrong document does not ship; in the browser a document that does not draw says so (`ScreenRefused`). The kernel does not check the new keys |
 | Waiting and failed without `states` | done |
 | `emptyWhenZero` gone | done; `states` holds only words for `nothingYet` / `nothingHere` |
-| One failure, one retry for the page | the frame can (`oneFailure`); not on, so a person sees what they see today |
-| `{"field": …}` for `{{item.…}}` | kept as `{{item.x}}` (5): only the whole value of a key, anything else refused. The table page's header uses it |
+| One failure, one retry for the page | not built: no page uses it, so it was taken out for weight |
+| `{"field": …}` for `{{item.…}}` | withdrawn (F). Inside `root` a value is one whole `{{item.x}}`; no header takes one until a main read is declared |
 
 ## Waits for the named read (job 5); no substitute built
 

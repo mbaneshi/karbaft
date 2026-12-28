@@ -2,13 +2,13 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** `rah-andaz.karbaft.ir` lists all 4,902 licence types and shows each one's detail, from its own SQLite, at the old addresses.
+**Goal:** `sample-customer-7.karbaft.ir` lists all 4,902 licence types and shows each one's detail, from its own SQLite, at the old addresses.
 
-**Architecture:** A new module crate `licenses` keeps its data in side tables (not entities: 168k rows need no dashboard CRUD). A batch command `licenses.import` fills them; a generic operator subcommand feeds it from a JSONL file exported from `~/rah-andaz`. Two public pages (ADR 0026) render it.
+**Architecture:** A new module crate `licenses` keeps its data in side tables (not entities: 168k rows need no dashboard CRUD). A batch command `licenses.import` fills them; a generic operator subcommand feeds it from a JSONL file exported from `~/sample-customer-7`. Two public pages (ADR 0026) render it.
 
 **Tech Stack:** Rust, sqlx/SQLite, minijinja, Python 3 (exporter only).
 
-**Spec:** `docs/superpowers/specs/2026-12-17-rah-andaz-on-karbaft-design.md`
+**Spec:** the design for this site, 2026-12-17
 
 ## Global Constraints
 
@@ -77,7 +77,7 @@ Spec stage 1 only. Search, compare, sectors, authorities, articles, the look and
 
 **Interfaces:**
 - Consumes: `LicenseIn`/`ItemIn` from Task 1.
-- Produces: `export-licenses.py <rah-andaz.sqlite> <out.jsonl> [--batch 200]`.
+- Produces: `export-licenses.py <sample-customer-7.sqlite> <out.jsonl> [--batch 200]`.
 
 - [ ] **Step 1: Failing test** on a three-licence SQLite built in the test with the source columns: two lines with `--batch 2`; `title` from `title_fa`, `issuer` from `org1_name`, `sector` from `license_facts`, items ordered by `(kind, seq)`; `issue_duration` joins value and unit; a NULL stays null.
 - [ ] **Step 2:** Run `python3 -m unittest scripts/test_export_licenses.py` — expect FAIL.
@@ -107,6 +107,6 @@ Spec stage 1 only. Search, compare, sectors, authorities, articles, the look and
 - Modify: `.claude/CLAUDE.md` (record the 2026-12-16 priority: own sites onto KarBaft first)
 
 - [ ] **Step 1:** `cargo test --workspace` passes. Open a PR to `dev`; CI green; merge.
-- [ ] **Step 2 (founder's go):** release with `FEATURES=leads,appointments,shop,licenses ~/.local/share/karbaft-ops/ship-karb.sh vX.Y.Z "licences module"`. This also deploys to karbaft.ir, so read the script's feature guard first.
-- [ ] **Step 3 (founder, sudo):** copy the binary and JSONL to arvan-box; `sudo karb-ctl upgrade rah-andaz <binary>`; then `sudo karb-ctl exec rah-andaz -- data import --config /etc/karb/rah-andaz.toml --command licenses.import --input <file>` (the file must be readable by the site's service user).
-- [ ] **Step 4: Verify** on `https://rah-andaz.karbaft.ir`: `/licenses` loads; the sitemap has 4,902 `/licenses/` addresses; 20 random licences match rah-andaz.ir in title, issuer and item counts; record memory use and page time in `docs/metrics.md`.
+- [ ] **Step 2 (founder's go):** release with `FEATURES=leads,appointments,shop,licenses the private ship script vX.Y.Z "licences module"`. This also deploys to karbaft.ir, so read the script's feature guard first.
+- [ ] **Step 3 (founder, sudo):** copy the binary and JSONL to the host; `sudo karb-ctl upgrade sample-customer-7 <binary>`; then `sudo karb-ctl exec sample-customer-7 -- data import --config /etc/karb/sample-customer-7.toml --command licenses.import --input <file>` (the file must be readable by the site's service user).
+- [ ] **Step 4: Verify** on `https://sample-customer-7.karbaft.ir`: `/licenses` loads; the sitemap has 4,902 `/licenses/` addresses; 20 random licences match sample-customer-7.example in title, issuer and item counts; record memory use and page time in `docs/metrics.md`.

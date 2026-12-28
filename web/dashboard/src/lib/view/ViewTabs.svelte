@@ -8,13 +8,13 @@
 	 */
 	let {
 		label,
-		items,
+		links,
 		current,
 		query = ''
 	}: {
 		/** What the row is called to a screen reader. */
 		label: string;
-		items: { label: string; href: string }[];
+		links: { label: string; href: string }[];
 		/** The `href` of the page that is open. */
 		current?: string;
 		query?: string;
@@ -23,7 +23,7 @@
 
 <nav class="sections" aria-label={label}>
 	<ul>
-		{#each items as item (item.href)}
+		{#each links as item (item.href)}
 			<li><a href="{base}{item.href}{query}" aria-current={current === item.href ? 'page' : undefined}>{item.label}</a></li>
 		{/each}
 	</ul>

@@ -22,8 +22,7 @@
 		read = 'data',
 		item,
 		error = '',
-		onretry,
-		oneFailure = false
+		onretry
 	}: {
 		root: ViewNode;
 		states?: ScreenStates;
@@ -33,8 +32,6 @@
 		item?: Item;
 		error?: string;
 		onretry?: () => void | Promise<void>;
-		/** One failure and one retry for the whole page, not one per block. No page asks for it yet. */
-		oneFailure?: boolean;
 	} = $props();
 
 	const uid = $props.id();
@@ -43,9 +40,7 @@
 	const word = (n: ViewNode, k: string) => n.props?.[k] as string | undefined;
 </script>
 
-{#if status === 'error' && oneFailure}
-	<ErrorPanel message={error} {onretry} />
-{:else if status === 'ready' && item && !empty}
+{#if status === 'ready' && item && !empty}
 	<ViewTree {root} reads={givenReads({ item })} />
 {:else}
 	{#each root.children ?? [] as n (n.id)}

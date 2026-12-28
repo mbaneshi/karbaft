@@ -38,7 +38,7 @@
         "type": "view-tabs",
         "props": {
           "label": "text:sections",
-          "items": [
+          "links": [
             {
               "label": "text:section.overview",
               "href": "/bazdid"

@@ -8,7 +8,7 @@
 	import ViewTabs from '$lib/view/ViewTabs.svelte';
 	import { BAZDID } from '$lib/messages/bazdid';
 	import RangeControl from './RangeControl.svelte';
-	import { fill, frameErrors, SCREENS, useTree } from '$lib/screens';
+	import { draws, fill, SCREENS } from '$lib/screens';
 	import { readRange, writeRange, type BazdidRange } from './range';
 
 	let { children } = $props();
@@ -21,19 +21,18 @@
 
 	/**
 	 * The frame of the area's pages (title, tabs, note) from the overview's
-	 * screen document, behind the screen switch. The range bar between them
-	 * stays the route's until the range is the read's own input, so the frame's
-	 * blocks are drawn here one by one, by the same components as today's.
+	 * screen document, drawn here block by block. A document that does not draw
+	 * leaves the frame as it is written here.
 	 */
 	const document = SCREENS['bazdid-overview'];
-	const framed = useTree('bazdid-overview') && !frameErrors(document).length;
+	const framed = draws(document);
 	const here = $derived(`/bazdid${current === 'overview' ? '' : `/${current}`}`);
 	const blocks = $derived(framed ? fill(document, { current: here, query: page.url.search }).children! : []);
 	const block = (type: string) => blocks.find((n) => n.type === type)?.props;
 
 	const head = $derived((current === 'overview' && framed && document.header) || BAZDID);
-	const items = SECTIONS.map((s) => ({ label: BAZDID.section[s], href: `/bazdid${s === 'overview' ? '' : `/${s}`}` }));
-	const tabs = $derived((block('view-tabs') ?? { label: BAZDID.sections, items, current: here, query: page.url.search }) as ComponentProps<typeof ViewTabs>);
+	const links = SECTIONS.map((s) => ({ label: BAZDID.section[s], href: `/bazdid${s === 'overview' ? '' : `/${s}`}` }));
+	const tabs = $derived((block('view-tabs') ?? { label: BAZDID.sections, links, current: here, query: page.url.search }) as ComponentProps<typeof ViewTabs>);
 	const note = $derived((block('view-footnote') ?? { text: BAZDID.privacy }) as ComponentProps<typeof ViewFootnote>);
 
 	function change(r: BazdidRange) {
