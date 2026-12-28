@@ -56,7 +56,7 @@ The comment on `TREE_SCREENS` said a screen is switched on "after the founder ha
 
 ## Six pictures that fail before this work
 
-`faq-empty 360`, `posts 360` and `fleet demos list 360`, light and dark, are 22 px taller than their reference pictures. The untouched base fails the same six with the same pixel counts. `9f2bf54f` made the search hint longer, so it takes a second line at 360 px, and its message says the pictures must be refreshed. They are not refreshed here: they belong to that commit.
+`faq-empty 360`, `posts 360` and `fleet demos list 360`, light and dark, are 22 px taller than their reference pictures. The untouched base fails the same six with the same pixel counts. `9f2bf54f` made the search hint longer, so it takes a second line at 360 px, and its message says the pictures must be refreshed. They are not refreshed here. The train has since shortened the hint (`05900866`), so the pictures can stay as they are.
 
 ## Seen, not changed
 
