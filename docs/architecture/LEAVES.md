@@ -39,7 +39,7 @@ The numbers below are the starting numbers, counted on `dev` `67052936f`: the fi
 | Control room | the `fleet` module | 2,616 | 22 | 8 |
 | Agent and brief | a consumer of the kernel: the agent loop | 7,265 | 107 | 32 |
 | Page builder and look | a shared program | 18,565 | 85 | 240 |
-| Visitor numbers | a shared program | 2,899 | 2 | 11 |
+| Visitor numbers | a shared program | 2,935 | 2 | 11 |
 | Members and plans | a shared program | 3,300 | 46 | 16 |
 | Sign-in and staff | a shared program | 2,210 | 39 | 48 |
 | Files | a shared program | 4,233 | 29 | 26 |
@@ -49,7 +49,7 @@ The numbers below are the starting numbers, counted on `dev` `67052936f`: the fi
 | Packs and samples | a tool beside the server | 5,712 | 38 | 39 |
 | Dashboard shell | a shared program | 5,456 | 64 | 17 |
 | Stays: server | the program that starts, listens and hands out | 8,183 | – | – |
-| Stays: kernel | the eleven parts and what they stand on | 22,599 | – | – |
+| Stays: kernel | the eleven parts and what they stand on | 22,572 | – | – |
 | Stays: look, pure | `karb-look`, a library under the kernel | 258 | – | – |
 
 ## Order of the moves

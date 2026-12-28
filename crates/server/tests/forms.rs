@@ -937,7 +937,10 @@ async fn a_form_sent_while_the_database_is_busy_comes_back_filled_with_a_sentenc
 #[tokio::test]
 async fn a_lead_says_where_it_came_from() {
     let t = setup(true).await;
-    for from in [Some("search"), None, Some("09121234567")] {
+    // An id in a link could mark one person, so neither form of one is kept.
+    let id = "0192f3a1-7c4e-7b21-9d3a-5f6e7a8b9c0d";
+    let (post, notice) = (format!("post.{id}"), format!("notice.{id}"));
+    for from in [Some("search"), None, Some(&*post), Some(&*notice)] {
         let mut fields = GOOD.to_vec();
         fields.extend(from.map(|word| ("from", word)));
         assert_eq!(submit(&t, &fields).await.0, StatusCode::SEE_OTHER);
@@ -953,12 +956,13 @@ async fn a_lead_says_where_it_came_from() {
         [
             Some("from:search"),
             Some("from:unknown"),
+            Some("from:unknown"),
             Some("from:unknown")
         ]
     );
     let counts = karb_core::came_from::counts(&t.state.pool).await.unwrap();
     let lead = |cause: &str, n| ("lead".to_owned(), cause.to_owned(), n);
-    assert_eq!(counts, [lead("from:search", 1), lead("from:unknown", 2)]);
+    assert_eq!(counts, [lead("from:search", 1), lead("from:unknown", 3)]);
 }
 
 /// The real app carries a link's word into the form it serves.
