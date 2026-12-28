@@ -1,6 +1,6 @@
 # Now
 
-**Updated: 2026-12-28 18:25 Tehran** by session 5, the supervisor. State of the hour: `.claude/skills/takeover/supervisor brief`.
+**Updated: 2026-12-28 18:30 Tehran** by session 5, the supervisor. State of the hour: `.claude/skills/takeover/supervisor brief`.
 
 **17:41: the repository is PUBLIC for a while, the founder's decision, so that GitHub's jobs run; they do. Everything on every branch can be read by anybody: no customer, no server detail, no weakness in a page, commit or request. The rest of the queue goes in as one merge, v0.18.47 (session 1).**
 The role and its limits: `docs/operations/SUPERVISOR_MANDATE.md`. The script and the mandate are in `dev` since #1390;
@@ -28,7 +28,8 @@ FD-64 to FD-69 are in `dev` since carrier 1 (#1391).
 - **A row of LEAVES.md may move without a further question** when a second session ran it and every answer is the same as before. New names: decision 1. A second merger is not needed for now; `scripts/move-only` ends.
 - **After the queue, in versions:** the form with the owner's own fields · the look version's eighteen pictures, **the inbox table on a phone repaired first** · a whole card as one link (#1434) · the nineteen dashboard pages and the sales desk's four pictures · a long business name ends in "…" · the shop gallery's repair · one more stored copy of 1080 px of each new photo · thirteen outdated reference pictures drawn again · the two trembling tests, **by repairing the cause; no automatic repeat is added** · #1431 (`landlock`, `seccompiler`), **and where the machine has no sandbox the document is not read** · the server tool with the repaired way back, after the queue is empty.
 - **`F`'s sentences (18:21, passed on by the founder too), so these may go into a version:** line A 2ef94ad93: no measure of quality is loosened, the founder's condition is met (to be written on its page: the contrast is measured on a sample page, enough while values are steps; once a free value may stand on `surface`, the same measure runs when a page is saved) · the owner's door 9b5637aef: fits the entry rule · `Find` and `Records` 4ce976d96: fit the entry rule · the Bale repair 618a70526: yes as it is, if "not known" is in the count of messages that did not go out. The rule by kind of message is the next step, for both channels.
-- **Order after the queue:** v0.18.49 with the owner's door first, `Find` and `Records`, the Bale repair; then the crate under the kernel, then line A (alone it stands at 19,627 lines, over the ceiling of 19,500), form fields, drift.
+- **The four small names, 19241dd68: `F`: fit the entry rule, all four** (closed doors over all rows 609 -> 587, `SDK_NAMES` 93 -> 96, kernel row +140 lines). One line joins the comment of `audit_values`: a person's identifier in the form of a number is not allowed either.
+- **Order after the queue:** v0.18.49 with the owner's door first, `Find` and `Records`, the Bale repair; v0.18.50 with the four small names, then who may call (P1); then the crate under the kernel, then line A (alone it stands at 19,627 lines, over the ceiling of 19,500), form fields, drift.
 
 ## Eight hours without the founder (28 December, 10:33 to about 18:30; goes before everything below)
 
