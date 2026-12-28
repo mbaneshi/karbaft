@@ -87,5 +87,20 @@ printf '# Mandate without a number\n' >"$tmp/a/docs/operations/SUPERVISOR_MANDAT
 two release >/dev/null
 is "no claim without a mandate version" 1 "do not lead without it" one claim five
 is "help" 0 "supervisor claim NAME" one
+
+is "no handover yet" 0 "No handover in the last 7 days" one handovers
+hand() { # BRANCH MESSAGE: a commit on a branch of its own, pushed from b
+	git -C "$tmp/b" checkout -q -B "$1" && git -C "$tmp/b" -c user.name=t -c user.email=t@t commit -q --allow-empty -m "$2" &&
+		git -C "$tmp/b" push -q origin "$1"
+}
+hand claude/work "$(printf 'test: the way back\n\nHandover: scripts/there-and-back | for: rehearsal step 7\nClaude-Session: x')"
+is "a handover on another session's branch is seen" 0 "[0-9a-f]\{7,\} scripts/there-and-back | for: rehearsal step 7" one handovers
+is "a handover is found by a word" 0 "there-and-back" one handovers REHEARSAL
+is "a word nobody used" 0 'No handover that names "shop"' one handovers shop
+hand claude/talk "$(printf 'docs: talk\n\nHandover: is only mentioned here,\nin the middle of a text.\n\nThe end.')"
+is "a sentence in the text is not a handover" 1 "" sh -c "cd '$tmp/a' && bash '$s' handovers | grep 'only mentioned'"
+hand claude/bad "$(printf 'x\n\nHandover: a\033[2Jb | for: nobody')"
+is "control characters do not reach the terminal" 1 "" sh -c "cd '$tmp/a' && bash '$s' handovers | LC_ALL=C grep \"\$(printf '\\033')\""
+is "handovers on an unreachable remote are unknown, not none" 1 "cannot reach" gone handovers
 is "an unknown word" 2 "supervisor now" one nonsense
 exit $bad

@@ -1,5 +1,10 @@
-//! Every command name (with its permission and autonomy) and every record
-//! type this build carries, kept in `tests/names.txt` and compared here.
+//! Every command name (with its permission and autonomy), record type,
+//! permission, settings group, job, subscription, block type (with its
+//! variants) and style key this build carries, kept in `tests/names.txt` and
+//! compared here. All of them are read from the registries the build fills.
+//!
+//! It does NOT hold: event names, role names, form targets, and permission
+//! strings that code checks by hand.
 //!
 //! These names reach stored data (event-log rows, roles, pack seeds, pending
 //! proposals and changesets, page content) and the API, so one that vanishes
@@ -65,9 +70,9 @@
 ))]
 
 use karb_core::config::Config;
-use karb_core::site::{
-    builtin_blocks, composition::PieceDef, module_block_catalogue, node::Style, page::PageDoc,
-};
+use karb_core::site::blocks::{all_blocks, module_block_catalogue, style_of};
+use karb_core::site::node::{STYLE_KEYS, Style};
+use karb_core::site::{builtin_blocks, composition::PieceDef, page::PageDoc};
 use karb_server::app::build_app;
 use schemars::schema_for;
 use serde_json::{Value, json};
@@ -396,6 +401,63 @@ async fn the_names_of_this_build_are_the_listed_ones() {
         for e in m["entities"].as_array().into_iter().flatten() {
             now.insert(format!("entity {} {}", text(&m["id"]), text(&e["type"])));
         }
+    }
+    // Permissions: those the commands ask for, the visitor's intake ones, and
+    // `<type>:read` of every record type (what the module list checks).
+    for c in state.commands.list().as_array().unwrap() {
+        now.insert(format!("permission {}", text(&c["permission"])));
+    }
+    for p in state.modules.intake_perms() {
+        now.insert(format!("permission {p}"));
+    }
+    for m in state.modules.list().as_array().unwrap() {
+        for e in m["entities"].as_array().into_iter().flatten() {
+            now.insert(format!("permission {}:read", text(&e["type"])));
+        }
+    }
+    for g in state.registry.schemas()["groups"].as_array().unwrap() {
+        now.insert(format!("settings {}", text(&g["group"])));
+    }
+    for (module, j) in state.modules.jobs() {
+        now.insert(format!("job {module} {} {}", j.name, j.command));
+    }
+    for (module, s) in state.modules.subscriptions() {
+        now.insert(format!(
+            "subscription {module} {} {} {}",
+            s.name, s.event, s.command
+        ));
+    }
+    // Block types (built in, then the modules'), their variants, and the style
+    // keys: every key one can name, and each block type's own.
+    let mut blocks: Vec<(String, Vec<String>)> = all_blocks()
+        .iter()
+        .map(|b| {
+            let v = b.variants.iter().map(|v| v.id.to_owned()).collect();
+            (b.type_.to_owned(), v)
+        })
+        .collect();
+    for b in module_block_catalogue() {
+        let v = b["variants"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .map(|v| text(&v["id"]).to_owned())
+            .collect();
+        blocks.push((text(&b["type"]).to_owned(), v));
+    }
+    // One line per block type, per variant and per own style key, so an added
+    // variant or key is one "+" and any "-" is a name that really went.
+    for (type_, variants) in blocks {
+        now.insert(format!("block {type_}"));
+        for v in variants {
+            now.insert(format!("variant {type_} {v}"));
+        }
+        for k in style_of(&type_).unwrap_or_default() {
+            now.insert(format!("blockstyle {type_} {k}"));
+        }
+    }
+    for k in STYLE_KEYS {
+        now.insert(format!("style {k}"));
     }
     if std::env::var_os("KARB_PRINT_NAMES").is_some() {
         for line in &now {

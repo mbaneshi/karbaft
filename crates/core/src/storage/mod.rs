@@ -24,15 +24,14 @@
 //! `storage_object`) with sizes and types only, never a file name.
 
 pub mod blob;
-pub mod config;
 pub mod content;
 pub mod local;
 pub mod media;
 
+pub use crate::storage_config::{Backend, S3Config, StorageConfig};
 pub use blob::{BlobError, BlobKey, BlobStore, CompletedPart, Disposition, PresignedRequest};
-pub use config::{Backend, S3Config, StorageConfig};
 
-use crate::auth::{Actor, ActorKind};
+use crate::auth::{Actor, ActorKind, new_token, token_hash};
 use crate::capability::Picture;
 use crate::clock::{Clock, to_db};
 use crate::ctx::Ctx;
@@ -40,9 +39,7 @@ use crate::eventlog::{self, NewEvent};
 use crate::ids::UuidV7;
 use crate::policy::{Decision, Policy, RolePolicy};
 use crate::wallet::{self, HoldId, PriceList, WalletCtx, WalletError};
-use base64::Engine;
 use chrono::{DateTime, Duration, Utc};
-use rand::Rng;
 use serde::Serialize;
 use serde_json::json;
 use sqlx::{SqliteConnection, SqlitePool};
@@ -242,10 +239,6 @@ pub fn valid_subject(s: &str) -> bool {
         && s.len() <= 128
         && s.bytes()
             .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'_' | b':' | b'-'))
-}
-
-fn token_hash(token: &str) -> String {
-    crate::hash::sha256_hex(token.as_bytes())
 }
 
 fn gb(bytes: u64) -> f64 {
@@ -1013,9 +1006,7 @@ impl Storage {
                 "the download limit must be at least 1".into(),
             ));
         }
-        let mut raw = [0u8; 32];
-        rand::rng().fill_bytes(&mut raw);
-        let token = base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(raw);
+        let token = new_token();
         let now = ctx.clock.now();
         let share_id = ctx.ids.new_id();
         let expires_at = to_db(now + Duration::hours(i64::from(expires_in_hours)));

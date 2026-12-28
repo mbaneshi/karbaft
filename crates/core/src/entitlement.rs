@@ -62,16 +62,7 @@ struct Offer {
 
 impl Offer {
     fn days(&self) -> Option<i64> {
-        period_days(&self.unit)
-    }
-}
-
-/// The periods a feature is sold for; a price list naming another is refused.
-pub(crate) fn period_days(unit: &str) -> Option<i64> {
-    match unit {
-        "30d" => Some(30),
-        "365d" => Some(365),
-        _ => None,
+        crate::wallet::period_days(&self.unit)
     }
 }
 

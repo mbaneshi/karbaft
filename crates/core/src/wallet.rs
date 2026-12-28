@@ -20,8 +20,8 @@
 //!
 //! Money is integer rials (K11).
 
+use crate::ai_usage::AiUsage;
 use crate::auth::ActorKind;
-use crate::capability::AiUsage;
 use crate::clock::{Clock, to_db};
 use crate::command::{Autonomy, Command, CommandError};
 use crate::ctx::Ctx;
@@ -1020,6 +1020,15 @@ fn clamp_rial(v: i128) -> i64 {
     v.clamp(0, i128::from(MAX_AMOUNT_RIAL)) as i64
 }
 
+/// The periods a feature is sold for; a price list naming another is refused.
+pub(crate) fn period_days(unit: &str) -> Option<i64> {
+    match unit {
+        "30d" => Some(30),
+        "365d" => Some(365),
+        _ => None,
+    }
+}
+
 impl PriceList {
     /// Every amount within 0..=`MAX_AMOUNT_RIAL`, markup within 0..=1000,
     /// names non-empty.
@@ -1050,8 +1059,7 @@ impl PriceList {
             );
             amount("rial_per_unit", u.rial_per_unit)?;
             anyhow::ensure!(
-                !u.capability.starts_with("feature:")
-                    || crate::entitlement::period_days(&u.unit).is_some(),
+                !u.capability.starts_with("feature:") || period_days(&u.unit).is_some(),
                 "units: {}: a feature is sold for a unit of 30d or 365d, not {:?}",
                 u.capability,
                 u.unit

@@ -99,10 +99,7 @@ pub(crate) async fn fallback(State(state): State<AppState>, method: Method, uri:
 /// What the owner's list of old addresses says about this request, if
 /// anything (NC-14, #438). Reads only.
 async fn old_address(state: &AppState, uri: &Uri) -> Option<karb_modules::OldAddress> {
-    if !state.modules.is_enabled("redirects") {
-        return None;
-    }
-    karb_modules::old_address(&state.read_pool, uri.path()).await
+    karb_modules::old_address(&state.modules, &state.read_pool, uri.path()).await
 }
 
 /// Turns a 404 `res` into the owner's answer: 301 to the new address, or 410
@@ -148,10 +145,8 @@ pub(crate) async fn old_address_or(state: &AppState, uri: &Uri, res: Response) -
 /// the page or post it names, never a redirect. Runs only on a 404, so a
 /// live address always wins; a missing or unpublished target stays a 404.
 async fn alias_served(state: &AppState, uri: &Uri) -> Option<Response> {
-    if !state.modules.is_enabled("aliases") {
-        return None;
-    }
-    let res = match karb_modules::alias_target(&state.read_pool, uri.path()).await? {
+    let res = match karb_modules::alias_target(&state.modules, &state.read_pool, uri.path()).await?
+    {
         karb_modules::AliasTarget::Page(slug) => match load_page(state, &slug).await {
             Ok(Some(page)) => {
                 let form = FormState::default();
@@ -344,11 +339,7 @@ pub(crate) async fn base_ctx_in(
         .map(|(l, u)| context! { lang => *l, url => u })
         .collect();
     // What the chrome says of the store (`karb_modules::store_front`).
-    let (on_sale, takes_orders) = if state.modules.is_enabled("shop") {
-        karb_modules::store_front(&state.read_pool).await
-    } else {
-        (false, false)
-    };
+    let (on_sale, takes_orders) = karb_modules::store_front(&state.modules, &state.read_pool).await;
     // The site's currency, for prices on its pages (`|toman` reads it).
     let currency = match state.read_pool.acquire().await {
         Ok(mut conn) => karb_core::settings::currency_in(&mut conn)

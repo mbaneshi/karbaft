@@ -57,12 +57,7 @@ fn settings_key(group: &str) -> String {
     format!("settings:{group}")
 }
 
-/// One queued command call.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct Op {
-    pub command: String,
-    pub input: Value,
-}
+pub use crate::changeset_op::Op;
 
 /// A page as the changeset would leave it. `before` is `None` for a page
 /// the changeset creates; its `page_id` is then the placeholder `new-<op>`

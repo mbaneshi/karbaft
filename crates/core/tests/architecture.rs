@@ -379,3 +379,500 @@ fn the_release_image_copies_every_embedded_file() {
         "deploy/Dockerfile has no COPY line for: {missing:#?}"
     );
 }
+
+/// The page builder (`site/`, `theme/` and `view.rs`) is about a quarter of the
+/// kernel, and every new look lands in it. Kernel code outside those three
+/// should not know it: the page builder registers what it offers, and the rest
+/// asks the registrations. This counts the lines outside that name it (a path
+/// that starts `crate::site`, `crate::theme` or `crate::view`, not a comment).
+/// Each file's number may only fall; a file not listed may have none. When a
+/// tie is turned round, lower its number here (the test says so).
+const PAGE_BUILDER_TIES: &[(&str, usize, &str)] = &[
+    (
+        "module.rs",
+        11,
+        "the builder's block and source types are sdk names; the seven boot calls would only move behind a hook the page builder installs, and the kernel would still run the page builder's checks",
+    ),
+    (
+        "sdk.rs",
+        5,
+        "re-exports of the block and source types: sdk paths stay as they are",
+    ),
+    (
+        "changeset.rs",
+        4,
+        "its simulation of page, settings and piece changes is the page builder's own logic; a door would hand it the same types back",
+    ),
+    (
+        "agent/answer.rs",
+        4,
+        "the assistant edits dashboard views through view::apply and check_view; a door would hand it the same functions",
+    ),
+    (
+        "agent/turn.rs",
+        2,
+        "a page change is checked with two node functions before it is saved",
+    ),
+    (
+        "translation.rs",
+        2,
+        "stopped on purpose: a registry of four handlers (about 100 lines reshaped) would remove two ties and leave the kernel knowing the same about pages, posts and chrome",
+    ),
+];
+
+#[test]
+fn the_page_builder_is_named_only_where_listed() {
+    let root = repo_root().join("crates/core/src");
+    let mut problems = Vec::new();
+    let mut seen: Vec<(String, usize)> = Vec::new();
+    for file in core_sources() {
+        let rel = file
+            .strip_prefix(&root)
+            .unwrap()
+            .to_string_lossy()
+            .replace('\\', "/");
+        if rel.starts_with("site/") || rel.starts_with("theme/") || rel == "view.rs" {
+            continue;
+        }
+        let text = std::fs::read_to_string(&file).unwrap();
+        let n = text
+            .lines()
+            .filter(|l| !l.trim_start().starts_with("//"))
+            .map(|l| {
+                ["crate::site", "crate::theme", "crate::view"]
+                    .iter()
+                    .map(|p| {
+                        l.match_indices(p)
+                            .filter(|(at, _)| {
+                                !l[at + p.len()..]
+                                    .chars()
+                                    .next()
+                                    .is_some_and(|c| c.is_alphanumeric() || c == '_')
+                            })
+                            .count()
+                    })
+                    .sum::<usize>()
+            })
+            .sum::<usize>();
+        if n > 0 {
+            seen.push((rel, n));
+        }
+    }
+    for (rel, n) in &seen {
+        match PAGE_BUILDER_TIES.iter().find(|(f, _, _)| f == rel) {
+            None => problems.push(format!(
+                "{rel} names the page builder {n} times and is not listed: register what it \
+                 needs through a door the page builder fills, instead of naming it"
+            )),
+            Some((_, max, _)) if n > max => problems.push(format!(
+                "{rel} names the page builder {n} times, {max} listed: it may only fall"
+            )),
+            Some((_, max, _)) if n < max => problems.push(format!(
+                "{rel} names the page builder {n} times, {max} listed: lower its number in \
+                 PAGE_BUILDER_TIES"
+            )),
+            Some(_) => {}
+        }
+    }
+    for (f, _, _) in PAGE_BUILDER_TIES {
+        if !seen.iter().any(|(rel, _)| rel == f) {
+            problems.push(format!(
+                "{f} no longer names the page builder: delete its line"
+            ));
+        }
+    }
+    assert!(problems.is_empty(), "\n{}", problems.join("\n"));
+}
+
+/// The kernel's areas (a top-level file or folder of `crates/core/src`) need
+/// each other in circles: area A uses B, B uses C, C uses A. Lines in such a
+/// circle cannot be understood, tested or moved one area at a time. This reads
+/// the references in code (`crate::x`, `super::` from a top-level file, and
+/// the names `lib.rs` re-exports), leaves out comments and a `#[cfg(test)]`
+/// module at the end of a file, and adds up the lines of every area that lies
+/// in a circle. The number may only fall; when it does, lower it here. An
+/// approximation: no macro is expanded. A string that continues over a line end
+/// with a backslash is one string: the first version read it as two and missed
+/// 16 edges. 37,534 on bundle 4 before the moves of this branch, 30,765 after.
+/// What is left is four knots that each mean something, not a tangle:
+/// 1. `entitlement`, `module`, `site`, `view`: a feature is sold by the price
+///    list, switched by the module registry, and shown by the page builder and
+///    the dashboard views; `module.rs` registers page-builder things (the ties
+///    above) and `SiteModule` is itself a module.
+/// 2. `document`, `entity`, `settings`: a document version is kept beside its
+///    owner's row and a revert writes through the owner's save path, so each
+///    owner calls document and document calls each owner.
+/// 3. `payment`, `plans`: a verified purchase is granted inside the transaction
+///    that marks the payment paid; one transaction does not cross a package.
+/// 4. `auth`, `bot_link`, `ctx`, `eventlog`: signing in, ending chat links and
+///    appending the event happen in one user transaction; `ctx` holds the actor.
+///
+/// (for: F)
+const LINES_IN_A_CIRCLE: usize = 17_848;
+
+fn lines_in_a_circle() -> (usize, usize) {
+    use regex::Regex;
+    use std::collections::{BTreeMap, BTreeSet};
+    let root = repo_root().join("crates/core/src");
+    let mut lines: BTreeMap<String, usize> = BTreeMap::new();
+    let mut files: Vec<(Vec<String>, String)> = Vec::new();
+    for file in core_sources() {
+        let rel = file
+            .strip_prefix(&root)
+            .unwrap()
+            .to_string_lossy()
+            .replace('\\', "/");
+        let parts: Vec<String> = rel.split('/').map(str::to_owned).collect();
+        let area = parts[0].trim_end_matches(".rs").to_owned();
+        let text = std::fs::read_to_string(&file).unwrap();
+        *lines.entry(area).or_default() += text.matches('\n').count();
+        files.push((parts, text));
+    }
+    let mut lib = String::new();
+    let mut refs: Vec<(String, String, String)> = Vec::new();
+    let names = |body: &str| -> Vec<String> {
+        let (mut depth, mut word, mut out) = (0i32, String::new(), Vec::new());
+        for ch in body.chars().chain([',']) {
+            depth += i32::from(ch == '{') - i32::from(ch == '}');
+            if ch == ',' && depth == 0 {
+                out.push(std::mem::take(&mut word));
+            } else {
+                word.push(ch);
+            }
+        }
+        let first = Regex::new(r"^\s*(\w+)").unwrap();
+        out.iter()
+            .filter_map(|x| first.captures(x).map(|c| c[1].to_owned()))
+            .collect()
+    };
+    for (parts, text) in &files {
+        let area = parts[0].trim_end_matches(".rs").to_owned();
+        let t = code_only(text);
+        if area == "lib" {
+            lib = t;
+            continue;
+        }
+        let file = parts.join("/");
+        let up = if parts.len() == 1 || (parts.len() == 2 && parts[1] == "mod.rs") {
+            "super::"
+        } else if parts.len() == 2 {
+            "super::super::"
+        } else {
+            "\u{0}"
+        };
+        let re = Regex::new(&format!(r"(\bcrate::|{up})(?:(\w+)|\{{)")).unwrap();
+        for m in re.captures_iter(&t) {
+            let whole = m.get(0).unwrap();
+            if whole.as_str().starts_with("super") {
+                let before = t[..whole.start()].chars().next_back();
+                if before.is_some_and(|c| c.is_alphanumeric() || c == '_' || c == ':') {
+                    continue;
+                }
+            }
+            let at = format!("{file}:{}", t[..whole.start()].matches('\n').count() + 1);
+            if let Some(n) = m.get(2) {
+                refs.push((area.clone(), n.as_str().to_owned(), at));
+                continue;
+            }
+            let (mut i, mut d) = (whole.end(), 1i32);
+            let bytes = t.as_bytes();
+            while d != 0 && i < t.len() {
+                d += i32::from(bytes[i] == b'{') - i32::from(bytes[i] == b'}');
+                i += 1;
+            }
+            for n in names(&t[whole.end()..i - 1]) {
+                refs.push((area.clone(), n, at.clone()));
+            }
+        }
+    }
+    let export =
+        Regex::new(r"(?s)pub(?:\(crate\))? use (?:crate::|self::)?(\w+)::(\{.*?\}|[\w:]+)\s*;")
+            .unwrap();
+    let word = Regex::new(r"\w+").unwrap();
+    let mut reexported: BTreeMap<String, String> = BTreeMap::new();
+    for c in export.captures_iter(&lib) {
+        for n in word.find_iter(&c[2]) {
+            reexported
+                .entry(n.as_str().to_owned())
+                .or_insert_with(|| c[1].to_owned());
+        }
+    }
+    lines.remove("lib");
+    let mut edges: BTreeSet<(String, String)> = BTreeSet::new();
+    for (a, n, _) in refs {
+        let n = if lines.contains_key(&n) {
+            Some(n)
+        } else {
+            reexported.get(&n).cloned()
+        };
+        if let Some(n) = n
+            && lines.contains_key(&n)
+            && n != a
+            && n != "lib"
+            && lines.contains_key(&a)
+        {
+            edges.insert((a, n));
+        }
+    }
+    // An area is in a circle when it can reach another area that can reach it.
+    let reach = |from: &str, forward: bool| -> BTreeSet<String> {
+        let mut seen: BTreeSet<String> = BTreeSet::from([from.to_owned()]);
+        let mut stack = vec![from.to_owned()];
+        while let Some(x) = stack.pop() {
+            for (a, b) in &edges {
+                let (from_, to) = if forward { (a, b) } else { (b, a) };
+                if *from_ == x && seen.insert(to.clone()) {
+                    stack.push(to.clone());
+                }
+            }
+        }
+        seen
+    };
+    let mut left: BTreeSet<String> = lines.keys().cloned().collect();
+    let mut in_circle = 0;
+    while let Some(m) = left.iter().next().cloned() {
+        let circle: BTreeSet<String> = reach(&m, true)
+            .intersection(&reach(&m, false))
+            .cloned()
+            .collect();
+        for c in &circle {
+            left.remove(c);
+        }
+        if circle.len() > 1 {
+            in_circle += circle.iter().map(|c| lines[c]).sum::<usize>();
+        }
+    }
+    (in_circle, lines.values().sum())
+}
+
+#[test]
+fn the_kernel_circle_may_only_shrink() {
+    let (now, total) = lines_in_a_circle();
+    assert!(
+        now <= LINES_IN_A_CIRCLE,
+        "{now} of {total} kernel lines lie in a circle of areas that need each other, \
+         {LINES_IN_A_CIRCLE} listed: a new reference closed a circle. Move the type or \
+         function to the area that owns it instead of reaching back"
+    );
+    assert!(
+        now >= LINES_IN_A_CIRCLE,
+        "{now} of {total} kernel lines lie in a circle, {LINES_IN_A_CIRCLE} listed: lower \
+         LINES_IN_A_CIRCLE"
+    );
+}
+
+/// `src` as code only: comments are gone, the inside of a string, a raw string
+/// and a character is blanked (newlines kept, so line numbers stay), and every
+/// item under `#[cfg(test)]` is removed, wherever it stands. A real lexer, not
+/// regexes: a string that continues over a line end, a `//` inside a string, the
+/// character `'"'` and `r#"..."#` each misled the first version.
+fn code_only(src: &str) -> String {
+    let b: Vec<char> = src.chars().collect();
+    fn at(b: &[char], i: usize, k: usize) -> Option<char> {
+        b.get(i + k).copied()
+    }
+    let ident = |c: char| c.is_alphanumeric() || c == '_';
+    let (mut out, mut i) = (String::with_capacity(src.len()), 0);
+    while i < b.len() {
+        let c = b[i];
+        if c == '/' && at(&b, i, 1) == Some('/') {
+            while i < b.len() && b[i] != '\n' {
+                i += 1;
+            }
+        } else if c == '/' && at(&b, i, 1) == Some('*') {
+            let mut depth = 1;
+            i += 2;
+            while i < b.len() && depth > 0 {
+                if b[i] == '/' && b.get(i + 1) == Some(&'*') {
+                    depth += 1;
+                    i += 2;
+                } else if b[i] == '*' && b.get(i + 1) == Some(&'/') {
+                    depth -= 1;
+                    i += 2;
+                } else {
+                    if b[i] == '\n' {
+                        out.push('\n');
+                    }
+                    i += 1;
+                }
+            }
+        } else if c == 'r'
+            && (i == 0 || !ident(b[i - 1]) || b[i - 1] == 'b')
+            && matches!(at(&b, i, 1), Some('"' | '#'))
+        {
+            let mut h = 0;
+            while at(&b, i, 1 + h) == Some('#') {
+                h += 1;
+            }
+            if at(&b, i, 1 + h) != Some('"') {
+                out.push(c);
+                i += 1;
+                continue;
+            }
+            i += 2 + h;
+            while i < b.len() && !(b[i] == '"' && (1..=h).all(|k| b.get(i + k) == Some(&'#'))) {
+                if b[i] == '\n' {
+                    out.push('\n');
+                }
+                i += 1;
+            }
+            i += 1 + h;
+            out.push_str("\"\"");
+        } else if c == '"' {
+            i += 1;
+            while i < b.len() && b[i] != '"' {
+                if b[i] == '\\' {
+                    i += 1;
+                }
+                if b.get(i) == Some(&'\n') {
+                    out.push('\n');
+                }
+                i += 1;
+            }
+            i += 1;
+            out.push_str("\"\"");
+        } else if c == '\'' {
+            // A character (`'x'`, `'\n'`, `'"'`) or a lifetime (`'a`).
+            let end = if at(&b, i, 1) == Some('\\') {
+                (i + 3..b.len().min(i + 12)).find(|&k| b[k] == '\'')
+            } else if at(&b, i, 2) == Some('\'') {
+                Some(i + 2)
+            } else {
+                None
+            };
+            match end {
+                Some(e) => {
+                    out.push_str("''");
+                    i = e + 1;
+                }
+                None => {
+                    out.push(c);
+                    i += 1;
+                }
+            }
+        } else {
+            out.push(c);
+            i += 1;
+        }
+    }
+    drop_test_items(&out)
+}
+
+/// Removes each `#[cfg(test)]` item (and the attributes after it) from `code`,
+/// keeping newlines.
+fn drop_test_items(code: &str) -> String {
+    let b: Vec<char> = code.chars().collect();
+    let mark: Vec<char> = "#[cfg(test)]".chars().collect();
+    let (mut out, mut i) = (String::new(), 0);
+    while i < b.len() {
+        if b[i..].starts_with(&mark) {
+            let start = i;
+            i += mark.len();
+            loop {
+                while i < b.len() && b[i].is_whitespace() {
+                    i += 1;
+                }
+                if b[i..].starts_with(&['#', '[']) {
+                    let mut d = 0;
+                    while i < b.len() {
+                        d += i32::from(b[i] == '[') - i32::from(b[i] == ']');
+                        i += 1;
+                        if d == 0 {
+                            break;
+                        }
+                    }
+                } else {
+                    break;
+                }
+            }
+            let mut depth = 0;
+            while i < b.len() {
+                match b[i] {
+                    '(' | '[' => depth += 1,
+                    ')' | ']' => depth -= 1,
+                    ';' if depth == 0 => {
+                        i += 1;
+                        break;
+                    }
+                    '{' if depth == 0 => {
+                        let mut d = 0;
+                        while i < b.len() {
+                            d += i32::from(b[i] == '{') - i32::from(b[i] == '}');
+                            i += 1;
+                            if d == 0 {
+                                break;
+                            }
+                        }
+                        break;
+                    }
+                    _ => {}
+                }
+                i += 1;
+            }
+            out.extend(b[start..i].iter().filter(|c| **c == '\n'));
+        } else {
+            out.push(b[i]);
+            i += 1;
+        }
+    }
+    out
+}
+
+#[test]
+fn the_reader_keeps_a_reference_after_every_kind_of_string() {
+    let src = r##"
+fn f() {
+    let a = "one \
+             continued";
+    crate::after_continued::x();
+    let b = "http://example.org/a";
+    crate::after_slashes::x();
+    let c = '"';
+    crate::after_quote_char::x();
+    let d = r#"raw "quoted" // not a comment"#;
+    crate::after_raw::x();
+    /* a /* nested */ comment crate::in_comment::x(); */
+    crate::after_block::x();
+    let e: &'static str = "lifetime";
+    crate::after_lifetime::x();
+}
+#[cfg(test)]
+fn only_in_tests() { crate::in_test_fn::x(); }
+crate::after_test_fn::x();
+// crate::in_line_comment::x();
+let s = "crate::in_string::x()";
+#[cfg(test)]
+mod tests { fn t() { crate::in_test_mod::x(); } }
+crate::last::x();
+"##;
+    let code = code_only(src);
+    for kept in [
+        "after_continued",
+        "after_slashes",
+        "after_quote_char",
+        "after_raw",
+        "after_block",
+        "after_lifetime",
+        "after_test_fn",
+        "last",
+    ] {
+        assert!(
+            code.contains(&format!("crate::{kept}::x")),
+            "{kept} lost:\n{code}"
+        );
+    }
+    for gone in [
+        "in_comment",
+        "in_test_fn",
+        "in_line_comment",
+        "in_string",
+        "in_test_mod",
+    ] {
+        assert!(!code.contains(gone), "{gone} still there:\n{code}");
+    }
+    assert_eq!(
+        code.matches('\n').count(),
+        src.matches('\n').count(),
+        "lines kept"
+    );
+}
