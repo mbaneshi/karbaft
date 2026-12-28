@@ -26,8 +26,9 @@ tree=$(git rev-parse 'HEAD^{tree}'); sum=$(git hash-object scripts/mac-check)
 put() { # part exit passed failed [tree] [checker] [file]
 	local f=r/${7:-$1}.g
 	echo "$3 $4" >"$f.log"
-	printf 'part=%s\ntree=%s\nchecker=%s\nexit=%s\nseconds=5\nlog=%s\npassed=%s\nfailed=%s\nignored=0\nos=%s\nmachine=m\nnode=%s\n' \
-		"$1" "${5:-$tree}" "${6:-$sum}" "$2" "$(git hash-object "$f.log")" "$3" "$4" "${RAN_ON:-Linux}" "${NODE:-26.1.0}" >"$f.result"
+	printf 'part=%s\ntree=%s\nchecker=%s\nexit=%s\nseconds=5\nlog=%s\npassed=%s\nfailed=%s\nignored=0\nos=%s\nmachine=m\nnode=%s\n%s' \
+		"$1" "${5:-$tree}" "${6:-$sum}" "$2" "$(git hash-object "$f.log")" "$3" "$4" "${RAN_ON:-Linux}" "${NODE:-26.1.0}" "${COMMIT:+commit=$COMMIT
+}" >"$f.result"
 	echo "tree=$tree" >r/run.g.end
 }
 good() { rm -f r/*; put web 0 9 0; put fmt 0 0 0; put tests-a-d 0 7 0; put tests-doc 0 0 0; put release 0 4 0; put browser-site 0 3 0; }
@@ -79,6 +80,17 @@ good; echo 'release 9' >last; export CHECK_LAST=$PWD/last; want fail "release: 4
 echo 'release=five tests of a removed screen' >r/said.reason; export CHECK_ACCEPT=release
 want pass "5 tests fewer than the last merge: five tests of a removed screen" "fewer, said and accepted"
 unset CHECK_LAST CHECK_ACCEPT
+# The commit: one for all parts; HEAD's, or one below HEAD with the same tree.
+head=$(git rev-parse HEAD)
+export COMMIT=$head
+good; want pass "" "all parts on HEAD"
+twin=$(git commit-tree "$tree" -p "$head" -m "same tree")
+COMMIT=$twin put release 0 4 0; want fail "results of more than one commit" "two commits with one tree"
+good; COMMIT='' put release 0 4 0; want fail "results of more than one commit" "a part that does not name its commit"
+good; git reset -q --hard "$twin"; want pass "" "dev was taken in after the run, the tree stayed"
+COMMIT=$(git commit-tree "$tree" -m "beside it"); good; want fail "does not contain with the same tree" "a commit that HEAD does not contain"
+git reset -q --hard "$head"
+unset COMMIT
 sed -i.bak 's/^for p in web fmt/echo "H0 safety: x"\nfor p in web fmt/' scripts/mac-check; git commit -qam odd
 good; want fail "cannot be read" "a line of the list it cannot read"
 git reset -q --hard HEAD~1

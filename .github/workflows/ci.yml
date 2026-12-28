@@ -380,7 +380,7 @@ jobs:
         run: >-
           shellcheck -S warning scripts/ci-jobs scripts/ci-merge scripts/wait-verdict scripts/ci-verdict scripts/check-verdict scripts/ci-full-run
           && bash scripts/test-ci-merge && bash scripts/test-wait-verdict && bash scripts/test-ci-verdict
-          && bash scripts/test-ci-draw && bash scripts/test-check-verdict && bash scripts/test-ci-gate.sh && bash scripts/test-mac-check
+          && bash scripts/test-ci-draw && bash scripts/test-check-queue && bash scripts/test-check-verdict && bash scripts/test-ci-gate.sh && bash scripts/test-mac-check
       - name: which rust legs run
         run: shellcheck scripts/ci-legs.sh scripts/test-ci-legs.sh && bash scripts/test-ci-legs.sh
       - name: every feature test runs somewhere

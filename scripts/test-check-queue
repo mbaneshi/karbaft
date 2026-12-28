@@ -1,0 +1,141 @@
+#!/usr/bin/env bash
+# scripts/check-queue against a throwaway origin, with a stand-in for the run of a
+# piece: who takes what, that no two take the same, and what is left alone.
+set -euo pipefail
+here=$(CDPATH='' cd -- "$(dirname "$0")" >/dev/null && pwd)
+t=$(mktemp -d)
+trap 'rm -rf "$t"' EXIT
+unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE CLAIM_SECONDS
+export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_SYSTEM=/dev/null
+export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@example.invalid GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@example.invalid
+mkdir "$t/s" "$t/bin" && cp "$here/check-queue" "$here/ci-draw" "$t/s/"
+printf '#!/bin/sh\nexit ${NO_DOCKER:-0}\n' >"$t/bin/docker" && chmod +x "$t/bin/docker"
+export PATH=$t/bin:$PATH
+parts=$(bash "$here/check-queue" --pieces | tr ',' '\n')
+# shellcheck disable=SC2086 # one word a part
+printf 'echo "%s: a command"\n' $parts >"$t/s/mac-check"
+# The run of a piece: publishes green results, red for $RED, none with $DIES.
+cat >"$t/s/check-share" <<'X'
+set -euo pipefail
+echo "$MAC_CHECK_PUBLISH $1 ${2:0:9}" >>"$RAN"
+[ -z "${DIES:-}" ] || exit 1
+[ -d "$4/tree" ] || git worktree add -q --detach "$4/tree" "$2"
+export GIT_INDEX_FILE=$4.index
+rm -f "$GIT_INDEX_FILE"
+add() { git update-index --add --cacheinfo "100644,$(git hash-object -w --stdin),results/$1"; }
+date -u +time=%Y-%m-%dT%H:%M:%SZ | add run.start
+for p in ${1//,/ }; do printf 'part=%s\nchecker=%s\ntree=%s\ncommit=%s\nexit=%s\npassed=1\nfailed=0\nignored=0\n' "$p" "${CHECKER:-$(git hash-object "$(dirname "$0")/mac-check")}" "$3" "$2" "$([ "$p" != "${RED:-}" ] && echo 0 || echo 1)" | add "$p.result"; done
+git push -q origin "$(git commit-tree "$(git write-tree)" -m r):refs/heads/check-results/$3/$MAC_CHECK_PUBLISH/$(date +%s%N)"
+X
+export RAN=$t/ran
+git init -q --bare "$t/origin.git" && git init -q "$t/a" && cd "$t/a" && git remote add origin "$t/origin.git"
+echo base >f && git add f && git commit -qm base && git push -q origin HEAD:refs/heads/dev
+git clone -q "$t/origin.git" "$t/b" -b dev
+failed=0
+is() { if [ "$2" = "$3" ]; then echo "ok   $1"; else echo "FAIL $1: '$2', not '$3'"; failed=1; fi; }
+q() { (cd "$t/${2:-a}" && bash "$t/s/check-queue" --once "$1" "$t/work-$1" 2>&1); }
+last() { tail -1 "$RAN" | cut -d' ' -f1,2; }
+# version <branch> <text> [from]: a commit on dev or on another version, on origin.
+version() {
+	git fetch -q origin && git checkout -q --detach "origin/${3:-dev}" && echo "$2" >"f$2" && git add . && git commit -qm "$2"
+	git push -q origin "HEAD:refs/heads/$1"
+}
+: >"$RAN"
+total=$(bash "$here/check-queue" --pieces | wc -l)
+
+is "nothing waits" "$(q shop)" "nothing to do"
+git push -q origin HEAD:refs/heads/claude/not-a-version
+version claude/unready x
+is "a version that is not on train/* is left alone" "$(q shop)" "nothing to do"
+version train/v1 one
+one=$(git rev-parse HEAD)
+q shop >/dev/null; is "the longest piece goes first" "$(last)" "shop without-leads"
+q export b >/dev/null; is "the next machine takes the next piece" "$(last)" "export release"
+NO_DOCKER=1
+export NO_DOCKER
+version train/v0 zero && git push -q origin ":refs/heads/train/v1"
+for _ in $(seq "$total"); do q shop >/dev/null; done
+is "no browser piece without Docker" "$(grep -c browser "$RAN") of $(wc -l <"$RAN")" "0 of $((total))"
+unset NO_DOCKER
+git push -q origin ":refs/heads/train/v0" "$one:refs/heads/train/v1"
+
+# Both at once, on a fresh version, until nothing is left.
+: >"$RAN"
+version train/v2 two train/v1
+two=$(git rev-parse HEAD)
+loop() { while [ "$(q "$1" "$2" | tail -1)" != "nothing to do" ]; do :; done; }
+loop shop a & loop export b & wait
+# A share can have parts of both, then neither may run it again: a third machine.
+git clone -q "$t/origin.git" "$t/c" -b dev
+for _ in 1 2; do q mbaneshi-karbaft c >/dev/null; done
+taken=$(grep -c " ${one:0:9}$" "$RAN") twice=$(cut -d' ' -f2- "$RAN" | sort | uniq -d | wc -l)
+# Two pieces of v1 were done above; the drawn share is one more.
+is "every piece of the first version ran" "$((taken >= total - 2))" 1
+is "every piece of the second ran on its own commit" "$(($(grep -c " ${two:0:9}$" "$RAN") >= total))" 1
+is "no piece ran twice" "$twice" 0
+first=$(cut -d' ' -f3 "$RAN" | head -3 | sort -u)
+is "the first version goes before the one made on it" "$first" "${one:0:9}"
+for v in "$one" "$two"; do
+	git checkout -q --detach "$v"
+	is "the drawn share of ${v:0:9} was run again by the other" "$(python3 -I "$t/s/ci-draw" check | tail -1)" "CHECKED AGAIN: the drawn share agrees"
+done
+
+# Four machines in the same second: four different pieces.
+git push -q origin ":refs/heads/train/v1" ":refs/heads/train/v2"
+version train/v6 six
+: >"$RAN"
+for m in m1 m2 m3 m4; do (git clone -q "$t/origin.git" "$t/$m" -b dev && q $m $m >/dev/null) & done; wait
+is "four machines at once take four pieces" "$(cut -d' ' -f2 "$RAN" | sort -u | wc -l) of $(wc -l <"$RAN")" "4 of 4"
+git push -q origin ":refs/heads/train/v6"
+
+# A red part in the first version while the one made on it is running.
+version train/v7 seven
+seven=$(git rev-parse HEAD)
+for _ in $(seq $((total - 1))); do q shop >/dev/null; done
+DIES=1 q shop >/dev/null || true
+lost=$(tail -1 "$RAN" | cut -d' ' -f2)
+version train/v8 eight train/v7
+eight=$(git rev-parse HEAD)
+git checkout -q --detach origin/dev && echo x >other && git add other && git commit -qm x && echo y >other && git commit -qam y && echo z >other && git commit -qam z
+git push -q origin HEAD:refs/heads/train/v9
+q export b >/dev/null; is "the next version begins when the first is all taken" "$(tail -1 "$RAN" | cut -d' ' -f3)" "${eight:0:9}"
+(cd "$t/b" && git fetch -q origin && RED=${lost%%,*} MAC_CHECK_PUBLISH=shop bash "$t/s/check-share" "$lost" "$seven" "$(git rev-parse "$seven^{tree}")" "$t/work-x")
+is "and stops when the first turns red" "$(q export b | tail -1)" "nothing to do"
+is "a version that does not contain the first one's head never began" "$(grep -c "$(git rev-parse --short=9 HEAD)" "$RAN" || true)" 0
+git push -q origin ":refs/heads/train/v7" ":refs/heads/train/v8" ":refs/heads/train/v9"
+
+# A red part: the others of that version go on, the one made on it does not begin.
+version train/v3 three && version train/v4 four train/v3
+four=$(git rev-parse HEAD)
+: >"$RAN"
+export RED=release
+loop shop a
+unset RED
+is "a red version still gets all its pieces" "$(wc -l <"$RAN" | tr -d ' ')" "$total"
+is "what stands on it gets none" "$(grep -c "${four:0:9}" "$RAN" || true)" 0
+
+# Results of another mac-check decide nothing: the judge ignores them too.
+git push -q origin ":refs/heads/train/v3" ":refs/heads/train/v4"
+version train/v3 old
+(cd "$t/a" && CHECKER=abc MAC_CHECK_PUBLISH=shop bash "$t/s/check-share" without-leads "$(git rev-parse HEAD)" "$(git rev-parse 'HEAD^{tree}')" "$t/work-y")
+q export b >/dev/null; is "a result of another mac-check decides nothing" "$(last)" "export without-leads"
+version train/v4 none
+
+# A machine that dies leaves its piece to another, after a while.
+git push -q origin ":refs/heads/train/v3" ":refs/heads/train/v4"
+version train/v5 five
+five=$(git rev-parse HEAD)
+is "a machine that leaves no result stops" "$(DIES=1 q shop | tail -1 | grep -c "this machine stops")" 1
+q export b >/dev/null; is "a piece just taken is not taken again" "$(last)" "export release"
+CLAIM_SECONDS=0 q export b >/dev/null; is "an old claim without results is taken over" "$(last)" "export without-leads"
+is "and the first claim is still there" "$(git ls-remote origin "refs/heads/check-results/*/claim/without-leads-*" | grep -c "$(git rev-parse "$five^{tree}")")" 2
+
+# The branch gets a new commit with the same tree: the run stays on the first one.
+git push -q origin "$(git commit-tree "$five^{tree}" -p "$five" -m again):refs/heads/train/v5"
+q shop >/dev/null; is "one commit for all pieces of a tree" "$(tail -1 "$RAN" | cut -d' ' -f3)" "${five:0:9}"
+
+# dev moved: a version without dev's tip waits.
+git checkout -q --detach origin/dev && echo new >g && git add g && git commit -qm new && git push -q origin HEAD:refs/heads/dev
+is "a version without the tip of dev is left alone" "$(q shop)" "nothing to do"
+is "the pieces are the real list of parts" "$(sort <<<"$parts")" "$(cd "$here/.." && BROWSER=1 bash "$here/mac-check" --list | sed -n 's/^\([a-z0-9-]*\): .*/\1/p' | sort)"
+exit "$failed"
