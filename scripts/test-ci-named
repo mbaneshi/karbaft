@@ -1,16 +1,22 @@
 #!/usr/bin/env bash
-# Every test file in this repository is run by a job of ci.yml. A test nobody
-# runs is believed all the same.
+# Every test file in this repository is named in ci.yml, and the four suites
+# that find their files themselves are still started there.
 #
 #   scripts/test-ci-named [ci.yml]
 #
-# Outside web/: a file named test-*, test_* or *.test.*, and ci.yml must name it
-# (or its folder's glob) outside a comment. Under web/dashboard the three runners
-# pick files by folder, so a test must be where one of them looks. Rust tests are
-# cargo's to find; a test behind a feature is scripts/test-ci-features'.
+# Outside web/: a file named test-*, test_* or *.test.*, and ci.yml must hold its
+# whole path (or its folder's glob) outside a comment and outside a line with
+# `|| true`. Under web/dashboard a test must be where a runner looks. No step or
+# job may be switched off with `if: false`.
+#
+# What it cannot see, so green does not prove a test ran: a path only linted or
+# echoed, or named in a comment at a line's end; a condition that is never true,
+# continue-on-error, a failure swallowed another way; a test under another kind
+# of name (ctl-test.sh, test.sh, a tests/ folder, *.test.svelte.ts). Rust tests
+# are cargo's to find; test files behind a feature are scripts/test-ci-features'.
 set -euo pipefail
-cd "$(dirname "$0")/.."
-yml=$(grep -vE '^\s*#' "${1:-.github/workflows/ci.yml}")
+CDPATH='' cd -- "$(dirname "$0")/.." >/dev/null
+yml=$(grep -vE '^\s*#|\|\| *true' "${1:-.github/workflows/ci.yml}")
 
 # Not for CI, each with why.
 not_run() {
@@ -20,19 +26,27 @@ not_run() {
 	esac
 }
 
+# named <path>: ci.yml holds exactly this path, not one that merely ends or starts so.
+named() { python3 -I -c 'import re,sys; sys.exit(not re.search(r"(?<![\w./*-])" + re.escape(sys.argv[1]) + r"(?![\w./*-])", sys.stdin.read()))' "$1" <<<"$yml"; }
+
 bad=0 n=0
+if grep -qE '^\s*(- )?if:\s*(\$\{\{\s*)?false\b' <<<"$yml"; then echo "FAIL ci.yml switches a step or job off with if: false"; bad=1; fi
+# The suites that take their files by folder: without the command nothing runs.
+for suite in 'pnpm -C web/dashboard test$' 'node_modules/\.bin/playwright test$' \
+	'node_modules/\.bin/playwright test -c playwright\.site\.config\.ts$' 'bun test'; do
+	grep -qE -- "$suite" <<<"$yml" || { echo "FAIL ci.yml starts no suite with: ${suite//\\/}"; bad=1; }
+done
 while IFS= read -r f; do
 	n=$((n + 1))
 	not_run "$f" && continue
 	case "$f" in
 	web/dashboard/src/*.test.ts | web/dashboard/e2e/*.spec.ts | web/dashboard/e2e-site/*.spec.ts) continue ;;
 	# `bun test` takes every test file of its folder; ci.yml must run it there.
-	tools/*/test/*.test.ts) d=${f%/test/*} && grep -qF -- "$d" <<<"$yml" && continue; echo "FAIL $f: no job of ci.yml runs bun test in $d" ;;
+	tools/*/test/*.test.ts) d=${f%/test/*} && named "$d" && continue; echo "FAIL $f: no job of ci.yml runs bun test in $d" ;;
 	web/*) echo "FAIL $f: none of vitest and the two browser suites looks there" ;;
 	*)
-		name=${f##*/}
-		grep -qF -- "$name" <<<"$yml" && continue
-		[[ $name == *.test.* ]] && grep -qF -- "${f%/*}/*.test.${f##*.test.}" <<<"$yml" && continue
+		named "$f" && continue
+		[[ ${f##*/} == *.test.* ]] && named "${f%/*}/*.test.${f##*.test.}" && continue
 		echo "FAIL $f: no job of ci.yml runs it"
 		;;
 	esac

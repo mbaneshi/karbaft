@@ -358,7 +358,8 @@ jobs:
           scripts/test-check-release-note
           scripts/test-gh-project
           scripts/test-package-showcases
-          cd scripts && python3 -m unittest test_course_site_to_pack.py test_export_licenses.py
+          python3 scripts/test_course_site_to_pack.py
+          python3 scripts/test_export_licenses.py
       - name: site provisioning
         run: bash deploy/test-provision.sh
       - uses: actions/setup-node@v4
@@ -366,17 +367,6 @@ jobs:
           node-version: 26
       - name: the evaluation runner
         run: node --test evals/test/*.test.mjs
-      # In a container pinned by digest (oven/bun 1.5.0), not through an action of
-      # somebody else: it sees the two folders read-only and no token.
-      - name: the tools' own tests
-        run: >-
-          docker run --rm
-          -v "$GITHUB_WORKSPACE/tools:/src/tools:ro"
-          -v "$GITHUB_WORKSPACE/crates/server/tests/fixtures:/src/crates/server/tests/fixtures:ro"
-          oven/bun@sha256:01967713f1169462f5d7a800801b3371a1061262bb44b9425a9049cee5d8eed8
-          bash -ec 'cp -r /src /tmp/w;
-          for tool in tools/lead-scout tools/license-catalogue; do
-          cd "/tmp/w/$tool"; bun install --frozen-lockfile; bun test; done'
       - name: deploy gate
         run: bash deploy/test-gate.sh
       - name: which rust legs run
@@ -431,9 +421,29 @@ jobs:
 
   # The required status. Passes only when `changes` succeeded and every other
   # job succeeded or was skipped because the change is docs only.
+  # The tools' tests run on an image from Docker Hub with packages from the npm
+  # registry. A job of their own, so that an outage there shows as what it is.
+  tools-tests-docker-hub-npm:
+    needs: changes
+    if: needs.changes.outputs.full == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      # In a container pinned by digest (oven/bun 1.5.0), not through an action of
+      # somebody else: it sees the two folders read-only and no token.
+      - name: the tools' own tests
+        run: >-
+          docker run --rm --label "karb-ci-runner=$RUNNER_NAME"
+          -v "$GITHUB_WORKSPACE/tools:/src/tools:ro"
+          -v "$GITHUB_WORKSPACE/crates/server/tests/fixtures:/src/crates/server/tests/fixtures:ro"
+          oven/bun@sha256:01967713f1169462f5d7a800801b3371a1061262bb44b9425a9049cee5d8eed8
+          bash -ec 'cp -r /src /tmp/w;
+          for tool in tools/lead-scout tools/license-catalogue; do
+          cd "/tmp/w/$tool"; bun install --frozen-lockfile; bun test; done'
+
   check:
     if: ${{ !cancelled() && github.event.action != 'closed' }}
-    needs: [changes, web, rust, deploy, boundary]
+    needs: [changes, web, rust, deploy, boundary, tools-tests-docker-hub-npm]
     runs-on: ubuntu-latest
     steps:
       # A skipped required check counts as passed, so this one fails instead.
@@ -469,7 +479,7 @@ jobs:
                  | all(.value.result == "success"
                        or ($code == "false" and .value.result == "skipped")
                        or ($sets == "[]" and .key == "rust" and .value.result == "skipped")
-                       or ($full == "false" and .key == "deploy" and .value.result == "skipped")
+                       or ($full == "false" and (.key | IN("deploy", "tools-tests-docker-hub-npm")) and .value.result == "skipped")
                        or (.value.result == "skipped" and (.key | IN($proven[])))))'
 
   # Dashboard kit gate (W1-B): screenshots at 360/1280 px in light and dark,
