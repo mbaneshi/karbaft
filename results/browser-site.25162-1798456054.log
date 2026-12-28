@@ -1,0 +1,325 @@
+[WebServer] [2m2026-12-28T11:12:19.826452Z[0m [33m WARN[0m [2mkarb[0m[2m:[0m bind is a loopback address but trust_proxy is false: behind a reverse proxy every visitor shares one form rate limit; set trust_proxy = true
+[WebServer] [2m2026-12-28T11:12:19.830763Z[0m [33m WARN[0m [2mkarb[0m[2m:[0m bind is a loopback address but trust_proxy is false: behind a reverse proxy every visitor shares one form rate limit; set trust_proxy = true
+[WebServer] [2m2026-12-28T11:12:19.913602Z[0m [32m INFO[0m [2mkarb_server::engine[0m[2m:[0m no engine config directory; agent engine off [3mdir[0m[2m=[0m/tmp/karb-site-e2e/law/data/engine
+[WebServer] [2m2026-12-28T11:12:19.916611Z[0m [32m INFO[0m [2mkarb_server::engine[0m[2m:[0m no engine config directory; agent engine off [3mdir[0m[2m=[0m/tmp/karb-site-e2e/karbaft/data/engine
+[WebServer] [2m2026-12-28T11:12:19.990932Z[0m [32m INFO[0m [2mkarb_server::app[0m[2m:[0m engine retention sweep [3mruns[0m[2m=[0m0 [3msteps[0m[2m=[0m0 [3mapprovals[0m[2m=[0m0 [3mchats_finished[0m[2m=[0m0 [3mchats_failed[0m[2m=[0m0
+[WebServer] [2m2026-12-28T11:12:19.994201Z[0m [32m INFO[0m [2mkarb_server::app[0m[2m:[0m engine retention sweep [3mruns[0m[2m=[0m0 [3msteps[0m[2m=[0m0 [3mapprovals[0m[2m=[0m0 [3mchats_finished[0m[2m=[0m0 [3mchats_failed[0m[2m=[0m0
+[WebServer] [2m2026-12-28T11:12:19.994966Z[0m [32m INFO[0m [2mkarb_server::storage[0m[2m:[0m storage sweep [3mexpired[0m[2m=[0m0 [3mabandoned[0m[2m=[0m0 [3mtombstones[0m[2m=[0m0
+[WebServer] [2m2026-12-28T11:12:19.997898Z[0m [32m INFO[0m [2mkarb_server::storage[0m[2m:[0m storage sweep [3mexpired[0m[2m=[0m0 [3mabandoned[0m[2m=[0m0 [3mtombstones[0m[2m=[0m0
+[WebServer] [2m2026-12-28T11:12:20.015850Z[0m [32m INFO[0m [2mkarb_server::app[0m[2m:[0m fleet module switched off: this site has no [control_room]
+[WebServer] [2m2026-12-28T11:12:20.015904Z[0m [32m INFO[0m [2mkarb[0m[2m:[0m listening on 127.0.0.1:4302 [3maccepts_leads[0m[2m=[0mtrue
+[WebServer] [2m2026-12-28T11:12:20.021763Z[0m [32m INFO[0m [2mkarb_server::app[0m[2m:[0m retention sweep [3mpurged[0m[2m=[0m0 [3magent_messages[0m[2m=[0m0 [3mchangesets[0m[2m=[0m0 [3moutbox_bodies[0m[2m=[0m0 [3moutbox_recipients[0m[2m=[0m0 [3mvisit_sessions[0m[2m=[0m0 [3mend_user_accounts[0m[2m=[0m0 [3mend_user_sessions[0m[2m=[0m0 [3mend_user_codes[0m[2m=[0m0 [3mchat_link_codes[0m[2m=[0m0 [3mchat_links[0m[2m=[0m0 [3muser_codes[0m[2m=[0m0 [3mrun_once_jobs[0m[2m=[0m0
+[WebServer] [2m2026-12-28T11:12:20.024264Z[0m [32m INFO[0m [2mkarb_server::app[0m[2m:[0m retention sweep [3mpurged[0m[2m=[0m0 [3magent_messages[0m[2m=[0m0 [3mchangesets[0m[2m=[0m0 [3moutbox_bodies[0m[2m=[0m0 [3moutbox_recipients[0m[2m=[0m0 [3mvisit_sessions[0m[2m=[0m0 [3mend_user_accounts[0m[2m=[0m0 [3mend_user_sessions[0m[2m=[0m0 [3mend_user_codes[0m[2m=[0m0 [3mchat_link_codes[0m[2m=[0m0 [3mchat_links[0m[2m=[0m0 [3muser_codes[0m[2m=[0m0 [3mrun_once_jobs[0m[2m=[0m0
+[WebServer] [2m2026-12-28T11:12:20.024590Z[0m [32m INFO[0m [2mkarb_server::app[0m[2m:[0m fleet module switched off: this site has no [control_room]
+[WebServer] [2m2026-12-28T11:12:20.024643Z[0m [32m INFO[0m [2mkarb[0m[2m:[0m listening on 127.0.0.1:4301 [3maccepts_leads[0m[2m=[0mtrue
+[WebServer] [2m2026-12-28T11:12:20.590555Z[0m [33m WARN[0m [2mkarb[0m[2m:[0m bind is a loopback address but trust_proxy is false: behind a reverse proxy every visitor shares one form rate limit; set trust_proxy = true
+[WebServer] [2m2026-12-28T11:12:20.590562Z[0m [33m WARN[0m [2mkarb[0m[2m:[0m bind is a loopback address but trust_proxy is false: behind a reverse proxy every visitor shares one form rate limit; set trust_proxy = true
+[WebServer] [2m2026-12-28T11:12:20.676089Z[0m [32m INFO[0m [2mkarb_server::engine[0m[2m:[0m no engine config directory; agent engine off [3mdir[0m[2m=[0m/tmp/karb-site-e2e/publish/data/engine
+[WebServer] [2m2026-12-28T11:12:20.678381Z[0m [32m INFO[0m [2mkarb_server::engine[0m[2m:[0m no engine config directory; agent engine off [3mdir[0m[2m=[0m/tmp/karb-site-e2e/light-accent/data/engine
+[WebServer] [2m2026-12-28T11:12:20.749899Z[0m [32m INFO[0m [2mkarb_server::storage[0m[2m:[0m storage sweep [3mexpired[0m[2m=[0m0 [3mabandoned[0m[2m=[0m0 [3mtombstones[0m[2m=[0m0
+[WebServer] [2m2026-12-28T11:12:20.750493Z[0m [32m INFO[0m [2mkarb_server::app[0m[2m:[0m engine retention sweep [3mruns[0m[2m=[0m0 [3msteps[0m[2m=[0m0 [3mapprovals[0m[2m=[0m0 [3mchats_finished[0m[2m=[0m0 [3mchats_failed[0m[2m=[0m0
+[WebServer] [2m2026-12-28T11:12:20.758233Z[0m [32m INFO[0m [2mkarb_server::storage[0m[2m:[0m storage sweep [3mexpired[0m[2m=[0m0 [3mabandoned[0m[2m=[0m0 [3mtombstones[0m[2m=[0m0
+[WebServer] [2m2026-12-28T11:12:20.766449Z[0m [32m INFO[0m [2mkarb_server::app[0m[2m:[0m engine retention sweep [3mruns[0m[2m=[0m0 [3msteps[0m[2m=[0m0 [3mapprovals[0m[2m=[0m0 [3mchats_finished[0m[2m=[0m0 [3mchats_failed[0m[2m=[0m0
+[WebServer] [2m2026-12-28T11:12:20.770900Z[0m [32m INFO[0m [2mkarb_server::app[0m[2m:[0m fleet module switched off: this site has no [control_room]
+[WebServer] [2m2026-12-28T11:12:20.770956Z[0m [32m INFO[0m [2mkarb[0m[2m:[0m listening on 127.0.0.1:4303 [3maccepts_leads[0m[2m=[0mtrue
+[WebServer] [2m2026-12-28T11:12:20.771317Z[0m [32m INFO[0m [2mkarb_server::app[0m[2m:[0m fleet module switched off: this site has no [control_room]
+[WebServer] [2m2026-12-28T11:12:20.771381Z[0m [32m INFO[0m [2mkarb[0m[2m:[0m listening on 127.0.0.1:4304 [3maccepts_leads[0m[2m=[0mtrue
+[WebServer] [2m2026-12-28T11:12:20.779026Z[0m [32m INFO[0m [2mkarb_core::jobs[0m[2m:[0m job ran [3mjob[0m[2m=[0mentitlement.expire [3mcounts[0m[2m=[0m{"alerted":0,"off":1}
+[WebServer] [2m2026-12-28T11:12:20.786395Z[0m [32m INFO[0m [2mkarb_server::app[0m[2m:[0m retention sweep [3mpurged[0m[2m=[0m0 [3magent_messages[0m[2m=[0m0 [3mchangesets[0m[2m=[0m0 [3moutbox_bodies[0m[2m=[0m0 [3moutbox_recipients[0m[2m=[0m0 [3mvisit_sessions[0m[2m=[0m0 [3mend_user_accounts[0m[2m=[0m0 [3mend_user_sessions[0m[2m=[0m0 [3mend_user_codes[0m[2m=[0m0 [3mchat_link_codes[0m[2m=[0m0 [3mchat_links[0m[2m=[0m0 [3muser_codes[0m[2m=[0m0 [3mrun_once_jobs[0m[2m=[0m0
+[WebServer] [2m2026-12-28T11:12:20.787601Z[0m [32m INFO[0m [2mkarb_server::app[0m[2m:[0m retention sweep [3mpurged[0m[2m=[0m0 [3magent_messages[0m[2m=[0m0 [3mchangesets[0m[2m=[0m0 [3moutbox_bodies[0m[2m=[0m0 [3moutbox_recipients[0m[2m=[0m0 [3mvisit_sessions[0m[2m=[0m0 [3mend_user_accounts[0m[2m=[0m0 [3mend_user_sessions[0m[2m=[0m0 [3mend_user_codes[0m[2m=[0m0 [3mchat_link_codes[0m[2m=[0m0 [3mchat_links[0m[2m=[0m0 [3muser_codes[0m[2m=[0m0 [3mrun_once_jobs[0m[2m=[0m0
+[WebServer] [2m2026-12-28T11:12:21.292025Z[0m [33m WARN[0m [2mkarb[0m[2m:[0m bind is a loopback address but trust_proxy is false: behind a reverse proxy every visitor shares one form rate limit; set trust_proxy = true
+[WebServer] [2m2026-12-28T11:12:21.300384Z[0m [33m WARN[0m [2mkarb[0m[2m:[0m bind is a loopback address but trust_proxy is false: behind a reverse proxy every visitor shares one form rate limit; set trust_proxy = true
+[WebServer] [2m2026-12-28T11:12:21.381227Z[0m [32m INFO[0m [2mkarb_server::engine[0m[2m:[0m no engine config directory; agent engine off [3mdir[0m[2m=[0m/tmp/karb-site-e2e/looks/data/engine
+[WebServer] [2m2026-12-28T11:12:21.383755Z[0m [32m INFO[0m [2mkarb_server::engine[0m[2m:[0m no engine config directory; agent engine off [3mdir[0m[2m=[0m/tmp/karb-site-e2e/type-pairs/data/engine
+[WebServer] [2m2026-12-28T11:12:21.452869Z[0m [32m INFO[0m [2mkarb_server::storage[0m[2m:[0m storage sweep [3mexpired[0m[2m=[0m0 [3mabandoned[0m[2m=[0m0 [3mtombstones[0m[2m=[0m0
+[WebServer] [2m2026-12-28T11:12:21.456624Z[0m [32m INFO[0m [2mkarb_server::app[0m[2m:[0m engine retention sweep [3mruns[0m[2m=[0m0 [3msteps[0m[2m=[0m0 [3mapprovals[0m[2m=[0m0 [3mchats_finished[0m[2m=[0m0 [3mchats_failed[0m[2m=[0m0
+[WebServer] [2m2026-12-28T11:12:21.457830Z[0m [32m INFO[0m [2mkarb_server::app[0m[2m:[0m engine retention sweep [3mruns[0m[2m=[0m0 [3msteps[0m[2m=[0m0 [3mapprovals[0m[2m=[0m0 [3mchats_finished[0m[2m=[0m0 [3mchats_failed[0m[2m=[0m0
+[WebServer] [2m2026-12-28T11:12:21.471538Z[0m [32m INFO[0m [2mkarb_server::storage[0m[2m:[0m storage sweep [3mexpired[0m[2m=[0m0 [3mabandoned[0m[2m=[0m0 [3mtombstones[0m[2m=[0m0
+[WebServer] [2m2026-12-28T11:12:21.477434Z[0m [32m INFO[0m [2mkarb_server::app[0m[2m:[0m fleet module switched off: this site has no [control_room]
+[WebServer] [2m2026-12-28T11:12:21.477496Z[0m [32m INFO[0m [2mkarb[0m[2m:[0m listening on 127.0.0.1:4305 [3maccepts_leads[0m[2m=[0mtrue
+[WebServer] [2m2026-12-28T11:12:21.479582Z[0m [32m INFO[0m [2mkarb_server::app[0m[2m:[0m fleet module switched off: this site has no [control_room]
+[WebServer] [2m2026-12-28T11:12:21.479630Z[0m [32m INFO[0m [2mkarb[0m[2m:[0m listening on 127.0.0.1:4306 [3maccepts_leads[0m[2m=[0mtrue
+[WebServer] [2m2026-12-28T11:12:21.482335Z[0m [32m INFO[0m [2mkarb_server::app[0m[2m:[0m retention sweep [3mpurged[0m[2m=[0m0 [3magent_messages[0m[2m=[0m0 [3mchangesets[0m[2m=[0m0 [3moutbox_bodies[0m[2m=[0m0 [3moutbox_recipients[0m[2m=[0m0 [3mvisit_sessions[0m[2m=[0m0 [3mend_user_accounts[0m[2m=[0m0 [3mend_user_sessions[0m[2m=[0m0 [3mend_user_codes[0m[2m=[0m0 [3mchat_link_codes[0m[2m=[0m0 [3mchat_links[0m[2m=[0m0 [3muser_codes[0m[2m=[0m0 [3mrun_once_jobs[0m[2m=[0m0
+[WebServer] [2m2026-12-28T11:12:21.500155Z[0m [32m INFO[0m [2mkarb_server::app[0m[2m:[0m retention sweep [3mpurged[0m[2m=[0m0 [3magent_messages[0m[2m=[0m0 [3mchangesets[0m[2m=[0m0 [3moutbox_bodies[0m[2m=[0m0 [3moutbox_recipients[0m[2m=[0m0 [3mvisit_sessions[0m[2m=[0m0 [3mend_user_accounts[0m[2m=[0m0 [3mend_user_sessions[0m[2m=[0m0 [3mend_user_codes[0m[2m=[0m0 [3mchat_link_codes[0m[2m=[0m0 [3mchat_links[0m[2m=[0m0 [3muser_codes[0m[2m=[0m0 [3mrun_once_jobs[0m[2m=[0m0
+[WebServer] [2m2026-12-28T11:12:22.049182Z[0m [33m WARN[0m [2mkarb[0m[2m:[0m bind is a loopback address but trust_proxy is false: behind a reverse proxy every visitor shares one form rate limit; set trust_proxy = true
+[WebServer] [2m2026-12-28T11:12:22.050023Z[0m [33m WARN[0m [2mkarb[0m[2m:[0m bind is a loopback address but trust_proxy is false: behind a reverse proxy every visitor shares one form rate limit; set trust_proxy = true
+[WebServer] [2m2026-12-28T11:12:22.135517Z[0m [32m INFO[0m [2mkarb_server::engine[0m[2m:[0m no engine config directory; agent engine off [3mdir[0m[2m=[0m/tmp/karb-site-e2e/scales-compact/data/engine
+[WebServer] [2m2026-12-28T11:12:22.139385Z[0m [32m INFO[0m [2mkarb_server::engine[0m[2m:[0m no engine config directory; agent engine off [3mdir[0m[2m=[0m/tmp/karb-site-e2e/scales/data/engine
+[WebServer] [2m2026-12-28T11:12:22.211606Z[0m [32m INFO[0m [2mkarb_server::app[0m[2m:[0m engine retention sweep [3mruns[0m[2m=[0m0 [3msteps[0m[2m=[0m0 [3mapprovals[0m[2m=[0m0 [3mchats_finished[0m[2m=[0m0 [3mchats_failed[0m[2m=[0m0
+[WebServer] [2m2026-12-28T11:12:22.214158Z[0m [32m INFO[0m [2mkarb_server::app[0m[2m:[0m engine retention sweep [3mruns[0m[2m=[0m0 [3msteps[0m[2m=[0m0 [3mapprovals[0m[2m=[0m0 [3mchats_finished[0m[2m=[0m0 [3mchats_failed[0m[2m=[0m0
+[WebServer] [2m2026-12-28T11:12:22.219039Z[0m [32m INFO[0m [2mkarb_server::storage[0m[2m:[0m storage sweep [3mexpired[0m[2m=[0m0 [3mabandoned[0m[2m=[0m0 [3mtombstones[0m[2m=[0m0
+[WebServer] [2m2026-12-28T11:12:22.220398Z[0m [32m INFO[0m [2mkarb_server::storage[0m[2m:[0m storage sweep [3mexpired[0m[2m=[0m0 [3mabandoned[0m[2m=[0m0 [3mtombstones[0m[2m=[0m0
+[WebServer] [2m2026-12-28T11:12:22.237330Z[0m [32m INFO[0m [2mkarb_server::app[0m[2m:[0m fleet module switched off: this site has no [control_room]
+[WebServer] [2m2026-12-28T11:12:22.237401Z[0m [32m INFO[0m [2mkarb[0m[2m:[0m listening on 127.0.0.1:4308 [3maccepts_leads[0m[2m=[0mtrue
+[WebServer] [2m2026-12-28T11:12:22.239508Z[0m [32m INFO[0m [2mkarb_server::app[0m[2m:[0m retention sweep [3mpurged[0m[2m=[0m0 [3magent_messages[0m[2m=[0m0 [3mchangesets[0m[2m=[0m0 [3moutbox_bodies[0m[2m=[0m0 [3moutbox_recipients[0m[2m=[0m0 [3mvisit_sessions[0m[2m=[0m0 [3mend_user_accounts[0m[2m=[0m0 [3mend_user_sessions[0m[2m=[0m0 [3mend_user_codes[0m[2m=[0m0 [3mchat_link_codes[0m[2m=[0m0 [3mchat_links[0m[2m=[0m0 [3muser_codes[0m[2m=[0m0 [3mrun_once_jobs[0m[2m=[0m0
+[WebServer] [2m2026-12-28T11:12:22.241062Z[0m [32m INFO[0m [2mkarb_server::app[0m[2m:[0m fleet module switched off: this site has no [control_room]
+[WebServer] [2m2026-12-28T11:12:22.241139Z[0m [32m INFO[0m [2mkarb[0m[2m:[0m listening on 127.0.0.1:4307 [3maccepts_leads[0m[2m=[0mtrue
+[WebServer] [2m2026-12-28T11:12:22.248746Z[0m [32m INFO[0m [2mkarb_server::app[0m[2m:[0m retention sweep [3mpurged[0m[2m=[0m0 [3magent_messages[0m[2m=[0m0 [3mchangesets[0m[2m=[0m0 [3moutbox_bodies[0m[2m=[0m0 [3moutbox_recipients[0m[2m=[0m0 [3mvisit_sessions[0m[2m=[0m0 [3mend_user_accounts[0m[2m=[0m0 [3mend_user_sessions[0m[2m=[0m0 [3mend_user_codes[0m[2m=[0m0 [3mchat_link_codes[0m[2m=[0m0 [3mchat_links[0m[2m=[0m0 [3muser_codes[0m[2m=[0m0 [3mrun_once_jobs[0m[2m=[0m0
+[WebServer] [2m2026-12-28T11:12:22.870514Z[0m [33m WARN[0m [2mkarb[0m[2m:[0m bind is a loopback address but trust_proxy is false: behind a reverse proxy every visitor shares one form rate limit; set trust_proxy = true
+[WebServer] [2m2026-12-28T11:12:22.880840Z[0m [33m WARN[0m [2mkarb[0m[2m:[0m bind is a loopback address but trust_proxy is false: behind a reverse proxy every visitor shares one form rate limit; set trust_proxy = true
+[WebServer] [2m2026-12-28T11:12:22.960480Z[0m [32m INFO[0m [2mkarb_server::engine[0m[2m:[0m no engine config directory; agent engine off [3mdir[0m[2m=[0m/tmp/karb-site-e2e/karbaft-member/data/engine
+[WebServer] [2m2026-12-28T11:12:22.971529Z[0m [32m INFO[0m [2mkarb_server::engine[0m[2m:[0m no engine config directory; agent engine off [3mdir[0m[2m=[0m/tmp/karb-site-e2e/steps/data/engine
+[WebServer] [2m2026-12-28T11:12:23.042267Z[0m [32m INFO[0m [2mkarb_server::app[0m[2m:[0m engine retention sweep [3mruns[0m[2m=[0m0 [3msteps[0m[2m=[0m0 [3mapprovals[0m[2m=[0m0 [3mchats_finished[0m[2m=[0m0 [3mchats_failed[0m[2m=[0m0
+[WebServer] [2m2026-12-28T11:12:23.042546Z[0m [32m INFO[0m [2mkarb_server::app[0m[2m:[0m engine retention sweep [3mruns[0m[2m=[0m0 [3msteps[0m[2m=[0m0 [3mapprovals[0m[2m=[0m0 [3mchats_finished[0m[2m=[0m0 [3mchats_failed[0m[2m=[0m0
+[WebServer] [2m2026-12-28T11:12:23.044194Z[0m [32m INFO[0m [2mkarb_server::storage[0m[2m:[0m storage sweep [3mexpired[0m[2m=[0m0 [3mabandoned[0m[2m=[0m0 [3mtombstones[0m[2m=[0m0
+[WebServer] [2m2026-12-28T11:12:23.045687Z[0m [32m INFO[0m [2mkarb_server::storage[0m[2m:[0m storage sweep [3mexpired[0m[2m=[0m0 [3mabandoned[0m[2m=[0m0 [3mtombstones[0m[2m=[0m0
+[WebServer] [2m2026-12-28T11:12:23.058807Z[0m [32m INFO[0m [2mkarb_server::app[0m[2m:[0m fleet module switched off: this site has no [control_room]
+[WebServer] [2m2026-12-28T11:12:23.058847Z[0m [32m INFO[0m [2mkarb[0m[2m:[0m listening on 127.0.0.1:4311 [3maccepts_leads[0m[2m=[0mtrue
+[WebServer] [2m2026-12-28T11:12:23.058912Z[0m [32m INFO[0m [2mkarb_server::app[0m[2m:[0m retention sweep [3mpurged[0m[2m=[0m0 [3magent_messages[0m[2m=[0m0 [3mchangesets[0m[2m=[0m0 [3moutbox_bodies[0m[2m=[0m0 [3moutbox_recipients[0m[2m=[0m0 [3mvisit_sessions[0m[2m=[0m0 [3mend_user_accounts[0m[2m=[0m0 [3mend_user_sessions[0m[2m=[0m0 [3mend_user_codes[0m[2m=[0m0 [3mchat_link_codes[0m[2m=[0m0 [3mchat_links[0m[2m=[0m0 [3muser_codes[0m[2m=[0m0 [3mrun_once_jobs[0m[2m=[0m0
+[WebServer] [2m2026-12-28T11:12:23.060984Z[0m [32m INFO[0m [2mkarb_core::jobs[0m[2m:[0m job ran [3mjob[0m[2m=[0mentitlement.expire [3mcounts[0m[2m=[0m{"alerted":0,"off":1}
+[WebServer] [2m2026-12-28T11:12:23.064338Z[0m [32m INFO[0m [2mkarb_server::app[0m[2m:[0m fleet module switched off: this site has no [control_room]
+[WebServer] [2m2026-12-28T11:12:23.064431Z[0m [32m INFO[0m [2mkarb[0m[2m:[0m listening on 127.0.0.1:4321 [3maccepts_leads[0m[2m=[0mtrue
+[WebServer] [2m2026-12-28T11:12:23.076902Z[0m [32m INFO[0m [2mkarb_server::app[0m[2m:[0m retention sweep [3mpurged[0m[2m=[0m0 [3magent_messages[0m[2m=[0m0 [3mchangesets[0m[2m=[0m0 [3moutbox_bodies[0m[2m=[0m0 [3moutbox_recipients[0m[2m=[0m0 [3mvisit_sessions[0m[2m=[0m0 [3mend_user_accounts[0m[2m=[0m0 [3mend_user_sessions[0m[2m=[0m0 [3mend_user_codes[0m[2m=[0m0 [3mchat_link_codes[0m[2m=[0m0 [3mchat_links[0m[2m=[0m0 [3muser_codes[0m[2m=[0m0 [3mrun_once_jobs[0m[2m=[0m0
+[WebServer] [2m2026-12-28T11:12:23.079778Z[0m [32m INFO[0m [2mkarb_core::jobs[0m[2m:[0m job ran [3mjob[0m[2m=[0mentitlement.expire [3mcounts[0m[2m=[0m{"alerted":0,"off":1}
+[WebServer] [2m2026-12-28T11:12:23.705466Z[0m [33m WARN[0m [2mkarb[0m[2m:[0m bind is a loopback address but trust_proxy is false: behind a reverse proxy every visitor shares one form rate limit; set trust_proxy = true
+[WebServer] [2m2026-12-28T11:12:23.729389Z[0m [33m WARN[0m [2mkarb[0m[2m:[0m bind is a loopback address but trust_proxy is false: behind a reverse proxy every visitor shares one form rate limit; set trust_proxy = true
+[WebServer] [2m2026-12-28T11:12:23.796808Z[0m [32m INFO[0m [2mkarb_server::engine[0m[2m:[0m no engine config directory; agent engine off [3mdir[0m[2m=[0m/tmp/karb-site-e2e/law-member/data/engine
+[WebServer] [2m2026-12-28T11:12:23.815713Z[0m [32m INFO[0m [2mkarb_server::engine[0m[2m:[0m no engine config directory; agent engine off [3mdir[0m[2m=[0m/tmp/karb-site-e2e/karbaft-sample/data/engine
+[WebServer] [2m2026-12-28T11:12:23.874371Z[0m [32m INFO[0m [2mkarb_server::app[0m[2m:[0m engine retention sweep [3mruns[0m[2m=[0m0 [3msteps[0m[2m=[0m0 [3mapprovals[0m[2m=[0m0 [3mchats_finished[0m[2m=[0m0 [3mchats_failed[0m[2m=[0m0
+[WebServer] [2m2026-12-28T11:12:23.877129Z[0m [32m INFO[0m [2mkarb_server::storage[0m[2m:[0m storage sweep [3mexpired[0m[2m=[0m0 [3mabandoned[0m[2m=[0m0 [3mtombstones[0m[2m=[0m0
+[WebServer] [2m2026-12-28T11:12:23.888819Z[0m [32m INFO[0m [2mkarb_server::app[0m[2m:[0m engine retention sweep [3mruns[0m[2m=[0m0 [3msteps[0m[2m=[0m0 [3mapprovals[0m[2m=[0m0 [3mchats_finished[0m[2m=[0m0 [3mchats_failed[0m[2m=[0m0
+[WebServer] [2m2026-12-28T11:12:23.890656Z[0m [32m INFO[0m [2mkarb_server::storage[0m[2m:[0m storage sweep [3mexpired[0m[2m=[0m0 [3mabandoned[0m[2m=[0m0 [3mtombstones[0m[2m=[0m0
+[WebServer] [2m2026-12-28T11:12:23.896731Z[0m [32m INFO[0m [2mkarb_server::app[0m[2m:[0m fleet module switched off: this site has no [control_room]
+[WebServer] [2m2026-12-28T11:12:23.896798Z[0m [32m INFO[0m [2mkarb[0m[2m:[0m listening on 127.0.0.1:4322 [3maccepts_leads[0m[2m=[0mtrue
+[WebServer] [2m2026-12-28T11:12:23.900520Z[0m [32m INFO[0m [2mkarb_server::app[0m[2m:[0m sample site: public pages say so and ask not to be indexed
+[WebServer] [2m2026-12-28T11:12:23.901277Z[0m [32m INFO[0m [2mkarb_server::app[0m[2m:[0m retention sweep [3mpurged[0m[2m=[0m0 [3magent_messages[0m[2m=[0m0 [3mchangesets[0m[2m=[0m0 [3moutbox_bodies[0m[2m=[0m0 [3moutbox_recipients[0m[2m=[0m0 [3mvisit_sessions[0m[2m=[0m0 [3mend_user_accounts[0m[2m=[0m0 [3mend_user_sessions[0m[2m=[0m0 [3mend_user_codes[0m[2m=[0m0 [3mchat_link_codes[0m[2m=[0m0 [3mchat_links[0m[2m=[0m0 [3muser_codes[0m[2m=[0m0 [3mrun_once_jobs[0m[2m=[0m0
+[WebServer] [2m2026-12-28T11:12:23.905701Z[0m [32m INFO[0m [2mkarb_server::app[0m[2m:[0m fleet module switched off: this site has no [control_room]
+[WebServer] [2m2026-12-28T11:12:23.905752Z[0m [32m INFO[0m [2mkarb[0m[2m:[0m listening on 127.0.0.1:4341 [3maccepts_leads[0m[2m=[0mtrue
+[WebServer] [2m2026-12-28T11:12:23.907516Z[0m [32m INFO[0m [2mkarb_core::jobs[0m[2m:[0m job ran [3mjob[0m[2m=[0mentitlement.expire [3mcounts[0m[2m=[0m{"alerted":0,"off":1}
+[WebServer] [2m2026-12-28T11:12:23.927195Z[0m [32m INFO[0m [2mkarb_server::app[0m[2m:[0m retention sweep [3mpurged[0m[2m=[0m0 [3magent_messages[0m[2m=[0m0 [3mchangesets[0m[2m=[0m0 [3moutbox_bodies[0m[2m=[0m0 [3moutbox_recipients[0m[2m=[0m0 [3mvisit_sessions[0m[2m=[0m0 [3mend_user_accounts[0m[2m=[0m0 [3mend_user_sessions[0m[2m=[0m0 [3mend_user_codes[0m[2m=[0m0 [3mchat_link_codes[0m[2m=[0m0 [3mchat_links[0m[2m=[0m0 [3muser_codes[0m[2m=[0m0 [3mrun_once_jobs[0m[2m=[0m0
+[WebServer] [2m2026-12-28T11:12:24.546673Z[0m [33m WARN[0m [2mkarb[0m[2m:[0m bind is a loopback address but trust_proxy is false: behind a reverse proxy every visitor shares one form rate limit; set trust_proxy = true
+[WebServer] [2m2026-12-28T11:12:24.634774Z[0m [32m INFO[0m [2mkarb_server::engine[0m[2m:[0m no engine config directory; agent engine off [3mdir[0m[2m=[0m/tmp/karb-site-e2e/proof-houshkar-4310/data/engine
+[WebServer] [2m2026-12-28T11:12:24.702268Z[0m [32m INFO[0m [2mkarb_server::app[0m[2m:[0m engine retention sweep [3mruns[0m[2m=[0m0 [3msteps[0m[2m=[0m0 [3mapprovals[0m[2m=[0m0 [3mchats_finished[0m[2m=[0m0 [3mchats_failed[0m[2m=[0m0
+[WebServer] [2m2026-12-28T11:12:24.714001Z[0m [32m INFO[0m [2mkarb_server::storage[0m[2m:[0m storage sweep [3mexpired[0m[2m=[0m0 [3mabandoned[0m[2m=[0m0 [3mtombstones[0m[2m=[0m0
+[WebServer] [2m2026-12-28T11:12:24.715510Z[0m [33m WARN[0m [2mkarb[0m[2m:[0m bind is a loopback address but trust_proxy is false: behind a reverse proxy every visitor shares one form rate limit; set trust_proxy = true
+[WebServer] [2m2026-12-28T11:12:24.729738Z[0m [32m INFO[0m [2mkarb_server::app[0m[2m:[0m fleet module switched off: this site has no [control_room]
+[WebServer] [2m2026-12-28T11:12:24.729792Z[0m [32m INFO[0m [2mkarb[0m[2m:[0m listening on 127.0.0.1:4310 [3maccepts_leads[0m[2m=[0mtrue
+[WebServer] [2m2026-12-28T11:12:24.734507Z[0m [32m INFO[0m [2mkarb_server::app[0m[2m:[0m retention sweep [3mpurged[0m[2m=[0m0 [3magent_messages[0m[2m=[0m0 [3mchangesets[0m[2m=[0m0 [3moutbox_bodies[0m[2m=[0m0 [3moutbox_recipients[0m[2m=[0m0 [3mvisit_sessions[0m[2m=[0m0 [3mend_user_accounts[0m[2m=[0m0 [3mend_user_sessions[0m[2m=[0m0 [3mend_user_codes[0m[2m=[0m0 [3mchat_link_codes[0m[2m=[0m0 [3mchat_links[0m[2m=[0m0 [3muser_codes[0m[2m=[0m0 [3mrun_once_jobs[0m[2m=[0m0
+[WebServer] [2m2026-12-28T11:12:24.801777Z[0m [32m INFO[0m [2mkarb_server::engine[0m[2m:[0m no engine config directory; agent engine off [3mdir[0m[2m=[0m/tmp/karb-site-e2e/proof-storefront-4309/data/engine
+[WebServer] [2m2026-12-28T11:12:24.878982Z[0m [32m INFO[0m [2mkarb_server::app[0m[2m:[0m engine retention sweep [3mruns[0m[2m=[0m0 [3msteps[0m[2m=[0m0 [3mapprovals[0m[2m=[0m0 [3mchats_finished[0m[2m=[0m0 [3mchats_failed[0m[2m=[0m0
+[WebServer] [2m2026-12-28T11:12:24.885568Z[0m [32m INFO[0m [2mkarb_server::storage[0m[2m:[0m storage sweep [3mexpired[0m[2m=[0m0 [3mabandoned[0m[2m=[0m0 [3mtombstones[0m[2m=[0m0
+[WebServer] [2m2026-12-28T11:12:24.893182Z[0m [32m INFO[0m [2mkarb_core::jobs[0m[2m:[0m job ran [3mjob[0m[2m=[0mentitlement.expire [3mcounts[0m[2m=[0m{"alerted":0,"off":12}
+[WebServer] [2m2026-12-28T11:12:24.899846Z[0m [32m INFO[0m [2mkarb[0m[2m:[0m listening on 127.0.0.1:4309 [3maccepts_leads[0m[2m=[0mtrue
+[WebServer] [2m2026-12-28T11:12:24.911773Z[0m [32m INFO[0m [2mkarb_server::app[0m[2m:[0m retention sweep [3mpurged[0m[2m=[0m0 [3magent_messages[0m[2m=[0m0 [3mchangesets[0m[2m=[0m0 [3moutbox_bodies[0m[2m=[0m0 [3moutbox_recipients[0m[2m=[0m0 [3mvisit_sessions[0m[2m=[0m0 [3mend_user_accounts[0m[2m=[0m0 [3mend_user_sessions[0m[2m=[0m0 [3mend_user_codes[0m[2m=[0m0 [3mchat_link_codes[0m[2m=[0m0 [3mchat_links[0m[2m=[0m0 [3muser_codes[0m[2m=[0m0 [3mrun_once_jobs[0m[2m=[0m0
+[WebServer] [2m2026-12-28T11:12:26.184199Z[0m [33m WARN[0m [2mkarb[0m[2m:[0m bind is a loopback address but trust_proxy is false: behind a reverse proxy every visitor shares one form rate limit; set trust_proxy = true
+[WebServer] [2m2026-12-28T11:12:26.278124Z[0m [32m INFO[0m [2mkarb_server::engine[0m[2m:[0m no engine config directory; agent engine off [3mdir[0m[2m=[0m/tmp/karb-site-e2e/proof-dental-4313/data/engine
+[WebServer] [2m2026-12-28T11:12:26.292554Z[0m [33m WARN[0m [2mkarb[0m[2m:[0m bind is a loopback address but trust_proxy is false: behind a reverse proxy every visitor shares one form rate limit; set trust_proxy = true
+[WebServer] [2m2026-12-28T11:12:26.354116Z[0m [32m INFO[0m [2mkarb_server::app[0m[2m:[0m engine retention sweep [3mruns[0m[2m=[0m0 [3msteps[0m[2m=[0m0 [3mapprovals[0m[2m=[0m0 [3mchats_finished[0m[2m=[0m0 [3mchats_failed[0m[2m=[0m0
+[WebServer] [2m2026-12-28T11:12:26.364479Z[0m [32m INFO[0m [2mkarb_server::storage[0m[2m:[0m storage sweep [3mexpired[0m[2m=[0m0 [3mabandoned[0m[2m=[0m0 [3mtombstones[0m[2m=[0m0
+[WebServer] [2m2026-12-28T11:12:26.368549Z[0m [32m INFO[0m [2mkarb_core::jobs[0m[2m:[0m job ran [3mjob[0m[2m=[0mentitlement.expire [3mcounts[0m[2m=[0m{"alerted":0,"off":12}
+[WebServer] [2m2026-12-28T11:12:26.374745Z[0m [32m INFO[0m [2mkarb[0m[2m:[0m listening on 127.0.0.1:4313 [3maccepts_leads[0m[2m=[0mtrue
+[WebServer] [2m2026-12-28T11:12:26.375872Z[0m [32m INFO[0m [2mkarb_server::app[0m[2m:[0m retention sweep [3mpurged[0m[2m=[0m0 [3magent_messages[0m[2m=[0m0 [3mchangesets[0m[2m=[0m0 [3moutbox_bodies[0m[2m=[0m0 [3moutbox_recipients[0m[2m=[0m0 [3mvisit_sessions[0m[2m=[0m0 [3mend_user_accounts[0m[2m=[0m0 [3mend_user_sessions[0m[2m=[0m0 [3mend_user_codes[0m[2m=[0m0 [3mchat_link_codes[0m[2m=[0m0 [3mchat_links[0m[2m=[0m0 [3muser_codes[0m[2m=[0m0 [3mrun_once_jobs[0m[2m=[0m0
+[WebServer] [2m2026-12-28T11:12:26.380187Z[0m [32m INFO[0m [2mkarb_server::engine[0m[2m:[0m no engine config directory; agent engine off [3mdir[0m[2m=[0m/tmp/karb-site-e2e/proof-dental-4315/data/engine
+[WebServer] [2m2026-12-28T11:12:26.457105Z[0m [32m INFO[0m [2mkarb_server::app[0m[2m:[0m engine retention sweep [3mruns[0m[2m=[0m0 [3msteps[0m[2m=[0m0 [3mapprovals[0m[2m=[0m0 [3mchats_finished[0m[2m=[0m0 [3mchats_failed[0m[2m=[0m0
+[WebServer] [2m2026-12-28T11:12:26.457935Z[0m [32m INFO[0m [2mkarb_server::storage[0m[2m:[0m storage sweep [3mexpired[0m[2m=[0m0 [3mabandoned[0m[2m=[0m0 [3mtombstones[0m[2m=[0m0
+[WebServer] [2m2026-12-28T11:12:26.463531Z[0m [32m INFO[0m [2mkarb_server::app[0m[2m:[0m retention sweep [3mpurged[0m[2m=[0m0 [3magent_messages[0m[2m=[0m0 [3mchangesets[0m[2m=[0m0 [3moutbox_bodies[0m[2m=[0m0 [3moutbox_recipients[0m[2m=[0m0 [3mvisit_sessions[0m[2m=[0m0 [3mend_user_accounts[0m[2m=[0m0 [3mend_user_sessions[0m[2m=[0m0 [3mend_user_codes[0m[2m=[0m0 [3mchat_link_codes[0m[2m=[0m0 [3mchat_links[0m[2m=[0m0 [3muser_codes[0m[2m=[0m0 [3mrun_once_jobs[0m[2m=[0m0
+[WebServer] [2m2026-12-28T11:12:26.468715Z[0m [32m INFO[0m [2mkarb[0m[2m:[0m listening on 127.0.0.1:4315 [3maccepts_leads[0m[2m=[0mtrue
+[WebServer] [2m2026-12-28T11:12:26.471485Z[0m [32m INFO[0m [2mkarb_core::jobs[0m[2m:[0m job ran [3mjob[0m[2m=[0mentitlement.expire [3mcounts[0m[2m=[0m{"alerted":0,"off":12}
+[WebServer] [2m2026-12-28T11:12:33.206218Z[0m [33m WARN[0m [2mkarb[0m[2m:[0m bind is a loopback address but trust_proxy is false: behind a reverse proxy every visitor shares one form rate limit; set trust_proxy = true
+[WebServer] [2m2026-12-28T11:12:33.290890Z[0m [32m INFO[0m [2mkarb_server::engine[0m[2m:[0m no engine config directory; agent engine off [3mdir[0m[2m=[0m/tmp/karb-site-e2e/shop/data/engine
+[WebServer] [2m2026-12-28T11:12:33.375419Z[0m [32m INFO[0m [2mkarb_server::app[0m[2m:[0m engine retention sweep [3mruns[0m[2m=[0m0 [3msteps[0m[2m=[0m0 [3mapprovals[0m[2m=[0m0 [3mchats_finished[0m[2m=[0m0 [3mchats_failed[0m[2m=[0m0
+[WebServer] [2m2026-12-28T11:12:33.378450Z[0m [32m INFO[0m [2mkarb_server::storage[0m[2m:[0m storage sweep [3mexpired[0m[2m=[0m0 [3mabandoned[0m[2m=[0m0 [3mtombstones[0m[2m=[0m0
+[WebServer] [2m2026-12-28T11:12:33.389690Z[0m [32m INFO[0m [2mkarb_server::app[0m[2m:[0m retention sweep [3mpurged[0m[2m=[0m0 [3magent_messages[0m[2m=[0m0 [3mchangesets[0m[2m=[0m0 [3moutbox_bodies[0m[2m=[0m0 [3moutbox_recipients[0m[2m=[0m0 [3mvisit_sessions[0m[2m=[0m0 [3mend_user_accounts[0m[2m=[0m0 [3mend_user_sessions[0m[2m=[0m0 [3mend_user_codes[0m[2m=[0m0 [3mchat_link_codes[0m[2m=[0m0 [3mchat_links[0m[2m=[0m0 [3muser_codes[0m[2m=[0m0 [3mrun_once_jobs[0m[2m=[0m0
+[WebServer] [2m2026-12-28T11:12:33.390666Z[0m [32m INFO[0m [2mkarb_server::app[0m[2m:[0m sample site: public pages say so and ask not to be indexed
+[WebServer] [2m2026-12-28T11:12:33.394505Z[0m [32m INFO[0m [2mkarb[0m[2m:[0m listening on 127.0.0.1:4312 [3maccepts_leads[0m[2m=[0mtrue
+[WebServer] [2m2026-12-28T11:12:33.400274Z[0m [32m INFO[0m [2mkarb_core::jobs[0m[2m:[0m job ran [3mjob[0m[2m=[0mentitlement.expire [3mcounts[0m[2m=[0m{"alerted":0,"off":11}
+
+Running 153 tests using 2 workers
+
+  ✓    1 [chromium] › e2e-site/band-joins.spec.ts:31:1 › bands touch each other and the footer at 360 and 1280 (1.1s)
+  ✓    3 [chromium] › e2e-site/drawing.spec.ts:72:1 › a drawing rests on the picture a visitor without motion sees (2.2s)
+  ✓    4 [chromium] › e2e-site/drawing.spec.ts:95:1 › the gallery of drawings at rest (782ms)
+  ✓    2 [chromium] › e2e-site/catalogue.spec.ts:81:3 › catalogue: light, 360 px (5.1s)
+  ✓    5 [chromium] › e2e-site/frame.spec.ts:138:4 › both frames, right to left: light, 360 px, motion reduce (1.7s)
+  ✓    7 [chromium] › e2e-site/frame.spec.ts:138:4 › both frames, right to left: light, 360 px, motion no-preference (1.7s)
+  ✓    8 [chromium] › e2e-site/frame.spec.ts:138:4 › both frames, right to left: light, 1280 px, motion reduce (1.8s)
+  ✓    9 [chromium] › e2e-site/frame.spec.ts:138:4 › both frames, right to left: light, 1280 px, motion no-preference (1.6s)
+  ✓    6 [chromium] › e2e-site/catalogue.spec.ts:81:3 › catalogue: light, 1280 px (6.5s)
+  ✓   10 [chromium] › e2e-site/frame.spec.ts:138:4 › both frames, right to left: dark, 360 px, motion reduce (1.6s)
+  ✓   12 [chromium] › e2e-site/frame.spec.ts:138:4 › both frames, right to left: dark, 360 px, motion no-preference (1.7s)
+  ✓   11 [chromium] › e2e-site/catalogue.spec.ts:81:3 › catalogue: dark, 360 px (4.3s)
+  ✓   13 [chromium] › e2e-site/frame.spec.ts:138:4 › both frames, right to left: dark, 1280 px, motion reduce (1.6s)
+  ✓   15 [chromium] › e2e-site/frame.spec.ts:138:4 › both frames, right to left: dark, 1280 px, motion no-preference (1.6s)
+  ✓   16 [chromium] › e2e-site/frame.spec.ts:237:1 › an image keeps its shape in a frame at 360, and a phone without align is centred (86ms)
+  ✓   17 [chromium] › e2e-site/full-width.spec.ts:123:3 › a full-width section in RTL: light, 360 px (1.6s)
+  ✓   18 [chromium] › e2e-site/full-width.spec.ts:123:3 › a full-width section in RTL: light, 1280 px (1.8s)
+  ✓   14 [chromium] › e2e-site/catalogue.spec.ts:81:3 › catalogue: dark, 1280 px (6.7s)
+  ✓   20 [chromium] › e2e-site/catalogue.spec.ts:119:1 › FAQ opens by keyboard, the gallery strip scrolls by keyboard, actions are real links (288ms)
+  ✓   19 [chromium] › e2e-site/full-width.spec.ts:123:3 › a full-width section in RTL: dark, 360 px (1.6s)
+  ✓   21 [chromium] › e2e-site/grid-reverse.spec.ts:60:1 › one picture is above the words at 360 and beside them at 1280 (214ms)
+  ✓   23 [chromium] › e2e-site/grid-reverse.spec.ts:69:1 › a swapped picture shows at both sizes (230ms)
+  ✓   22 [chromium] › e2e-site/full-width.spec.ts:123:3 › a full-width section in RTL: dark, 1280 px (1.6s)
+  ✓   25 [chromium] › e2e-site/full-width.spec.ts:174:2 › a visible scrollbar cannot push a full-width page sideways: 360 px (94ms)
+  ✓   26 [chromium] › e2e-site/full-width.spec.ts:174:2 › a visible scrollbar cannot push a full-width page sideways: 1280 px (109ms)
+  ✓   24 [chromium] › e2e-site/layout.spec.ts:111:3 › every primitive in RTL at 360 and 1280: light, 360 px (1.7s)
+  ✓   27 [chromium] › e2e-site/long-text.spec.ts:24:2 › long words and wide tables keep to a 360 px page: karbaft (683ms)
+  ✓   29 [chromium] › e2e-site/long-text.spec.ts:24:2 › long words and wide tables keep to a 360 px page: law (241ms)
+  ✓   30 [chromium] › e2e-site/long-text.spec.ts:24:2 › long words and wide tables keep to a 360 px page: light-accent (225ms)
+  ✓   28 [chromium] › e2e-site/layout.spec.ts:111:3 › every primitive in RTL at 360 and 1280: light, 1280 px (1.6s)
+  ✓   32 [chromium] › e2e-site/layout.spec.ts:111:3 › every primitive in RTL at 360 and 1280: dark, 360 px (1.7s)
+  ✓   33 [chromium] › e2e-site/layout.spec.ts:111:3 › every primitive in RTL at 360 and 1280: dark, 1280 px (1.7s)
+  ✓   34 [chromium] › e2e-site/layout.spec.ts:167:2 › a default form in a three-column grid keeps its inputs inside the form (341ms)
+  ✓   35 [chromium] › e2e-site/layout.spec.ts:167:2 › a compact form in a three-column grid keeps its inputs inside the form (345ms)
+  ✓   36 [chromium] › e2e-site/member.spec.ts:19:3 › sign-in page: light, 360 px (982ms)
+  ✓   37 [chromium] › e2e-site/member.spec.ts:19:3 › sign-in page: light, 1280 px (1.1s)
+  ✓   38 [chromium] › e2e-site/member.spec.ts:19:3 › sign-in page: dark, 360 px (1.0s)
+  ✓   39 [chromium] › e2e-site/member.spec.ts:19:3 › sign-in page: dark, 1280 px (1.1s)
+  ✓   40 [chromium] › e2e-site/motion.spec.ts:143:1 › under reduced motion no animation runs (4.6s)
+  ✓   41 [chromium] › e2e-site/motion.spec.ts:165:1 › with motion an entrance plays on scroll and ends visible (963ms)
+  ✓   42 [chromium] › e2e-site/motion.spec.ts:182:1 › hover lifts by the site's distance (1.3s)
+  ✓   43 [chromium] › e2e-site/motion.spec.ts:199:2 › the motion page in RTL at 360 and 1280: light (3.6s)
+  ✓   44 [chromium] › e2e-site/motion.spec.ts:199:2 › the motion page in RTL at 360 and 1280: dark (3.7s)
+  ✓   45 [chromium] › e2e-site/offer.spec.ts:9:1 › the offer page at a phone and a desk width, light and dark (2.2s)
+  ✓   31 [chromium] › e2e-site/looks.spec.ts:66:2 › all looks on karbaft: contrast, width, no foreign requests (27.1s)
+[WebServer] [2m2026-12-28T11:13:40.086819Z[0m [32m INFO[0m [2mkarb_core::jobs[0m[2m:[0m job ran [3mjob[0m[2m=[0msubscription.scan [3mcounts[0m[2m=[0m{"scheduled":1}
+[WebServer] [2m2026-12-28T11:13:40.090651Z[0m [32m INFO[0m [2mkarb_core::jobs::once[0m[2m:[0m run-once job ran [3mjob_once[0m[2m=[0m01a2bc5b-26f2-7758-aff8-e0c3933f2261 [3mmodule[0m[2m=[0mcrm [3mkey[0m[2m=[0msub:crm.referral.created:46 [3mcommand[0m[2m=[0mcrm.referral.ask [3mlane[0m[2m=[0m"default" [3moutcome[0m[2m=[0m"ok"
+[WebServer] [2m2026-12-28T11:13:50.473830Z[0m [33m WARN[0m [2mkarb_server::public[0m[2m:[0m bound data failed; skipped [3mpage[0m[2m=[0mv2-restaurant [3mblock[0m[2m=[0mdishes [3merror[0m[2m=[0mNotFound
+  ✓   46 [chromium] › e2e-site/packs-v2.spec.ts:113:3 › every v2 pack home in RTL at 360 and 1280: light, 360 px (14.8s)
+  ✓   47 [chromium] › e2e-site/looks.spec.ts:66:2 › all looks on law: contrast, width, no foreign requests (26.3s)
+[WebServer] [2m2026-12-28T11:14:07.009493Z[0m [33m WARN[0m [2mkarb_server::public[0m[2m:[0m bound data failed; skipped [3mpage[0m[2m=[0mv2-restaurant [3mblock[0m[2m=[0mdishes [3merror[0m[2m=[0mNotFound
+  ✓   48 [chromium] › e2e-site/packs-v2.spec.ts:113:3 › every v2 pack home in RTL at 360 and 1280: light, 1280 px (17.2s)
+[WebServer] [2m2026-12-28T11:14:15.046572Z[0m [33m WARN[0m [2mkarb_server::public[0m[2m:[0m bound data failed; skipped [3mpage[0m[2m=[0mv2-restaurant [3mblock[0m[2m=[0mdishes [3merror[0m[2m=[0mNotFound
+  ✓   50 [chromium] › e2e-site/packs-v2.spec.ts:113:3 › every v2 pack home in RTL at 360 and 1280: dark, 360 px (4.9s)
+[WebServer] [2m2026-12-28T11:14:19.868501Z[0m [33m WARN[0m [2mkarb_server::public[0m[2m:[0m bound data failed; skipped [3mpage[0m[2m=[0mv2-restaurant [3mblock[0m[2m=[0mdishes [3merror[0m[2m=[0mNotFound
+  ✓   51 [chromium] › e2e-site/packs-v2.spec.ts:113:3 › every v2 pack home in RTL at 360 and 1280: dark, 1280 px (4.8s)
+  ✓   52 [chromium] › e2e-site/phone.spec.ts:67:1 › at 360 the bar stays at the bottom, and it is not there at 1280 (314ms)
+  ✓   53 [chromium] › e2e-site/phone.spec.ts:85:2 › the last field and the footer's links end above the bar: light (214ms)
+  ✓   54 [chromium] › e2e-site/phone.spec.ts:85:2 › the last field and the footer's links end above the bar: dark (198ms)
+  ✓   55 [chromium] › e2e-site/phone.spec.ts:110:1 › the booking page offers only the call, across the bar (126ms)
+  ✓   56 [chromium] › e2e-site/phone.spec.ts:117:1 › the longest labels fit, and one target makes one wide button (270ms)
+  ✓   57 [chromium] › e2e-site/phone.spec.ts:136:1 › the bar is there only while it has a button to show, and booking leads (920ms)
+  ✓   58 [chromium] › e2e-site/phone.spec.ts:174:1 › axe is clean on the bar under three brands, light and dark (2.4s)
+  ✓   59 [chromium] › e2e-site/phone.spec.ts:194:1 › with the menu folded, the header is one row at 360 and nothing overflows (163ms)
+  ✓   60 [chromium] › e2e-site/phone.spec.ts:217:1 › the menu button and the header button share one centre, with a tall brand and with a long name (477ms)
+  ✓   61 [chromium] › e2e-site/phone.spec.ts:238:2 › the menu opens and closes from the keyboard: light (1.7s)
+  ✓   62 [chromium] › e2e-site/phone.spec.ts:238:2 › the menu opens and closes from the keyboard: dark (1.6s)
+  ✓   63 [chromium] › e2e-site/phone.spec.ts:293:1 › the header button's words are readable in the open menu, three brands, light and dark (1.1s)
+  ✓   64 [chromium] › e2e-site/phone.spec.ts:306:1 › at 1280 a folded header lays out as the plain one (1.0s)
+  ✓   49 [chromium] › e2e-site/looks.spec.ts:66:2 › all looks on light-accent: contrast, width, no foreign requests (27.5s)
+  ✓   66 [chromium] › e2e-site/place.spec.ts:133:4 › magazine: rtl, light, 360 px (131ms)
+  ✓   67 [chromium] › e2e-site/place.spec.ts:133:4 › magazine: rtl, light, 700 px (128ms)
+  ✓   68 [chromium] › e2e-site/place.spec.ts:133:4 › magazine: rtl, light, 1280 px (146ms)
+  ✓   69 [chromium] › e2e-site/place.spec.ts:133:4 › magazine: ltr, light, 360 px (126ms)
+  ✓   70 [chromium] › e2e-site/place.spec.ts:133:4 › magazine: ltr, light, 700 px (157ms)
+  ✓   71 [chromium] › e2e-site/place.spec.ts:133:4 › magazine: ltr, light, 1280 px (148ms)
+  ✓   72 [chromium] › e2e-site/place.spec.ts:133:4 › magazine: rtl, dark, 360 px (135ms)
+  ✓   73 [chromium] › e2e-site/place.spec.ts:133:4 › magazine: rtl, dark, 700 px (148ms)
+  ✓   74 [chromium] › e2e-site/place.spec.ts:133:4 › magazine: rtl, dark, 1280 px (129ms)
+  ✓   65 [chromium] › e2e-site/pieces.spec.ts:178:3 › pieces and repeats in RTL at 360 and 1280: light, 360 px (1.5s)
+  ✓   75 [chromium] › e2e-site/place.spec.ts:133:4 › magazine: ltr, dark, 360 px (145ms)
+  ✓   77 [chromium] › e2e-site/place.spec.ts:133:4 › magazine: ltr, dark, 700 px (136ms)
+  ✓   78 [chromium] › e2e-site/place.spec.ts:133:4 › magazine: ltr, dark, 1280 px (131ms)
+  ✓   79 [chromium] › e2e-site/place.spec.ts:172:2 › product: the buy box stays from the tablet screen, 360 px (103ms)
+  ✓   80 [chromium] › e2e-site/place.spec.ts:172:2 › product: the buy box stays from the tablet screen, 700 px (129ms)
+  ✓   81 [chromium] › e2e-site/place.spec.ts:172:2 › product: the buy box stays from the tablet screen, 1280 px (108ms)
+  ✓   82 [chromium] › e2e-site/place.spec.ts:197:2 › a staying box in a stack is as wide as its neighbour, 700 px (99ms)
+  ✓   83 [chromium] › e2e-site/place.spec.ts:197:2 › a staying box in a stack is as wide as its neighbour, 1280 px (98ms)
+  ✓   84 [chromium] › e2e-site/place.spec.ts:208:1 › turning stay off on the desktop screen keeps a scrim box as a positioning context (131ms)
+  ✓   85 [chromium] › e2e-site/place.spec.ts:224:1 › a page that does not use the place keys writes none of their rules (72ms)
+  ✓   76 [chromium] › e2e-site/pieces.spec.ts:178:3 › pieces and repeats in RTL at 360 and 1280: light, 1280 px (1.5s)
+  ✓   87 [chromium] › e2e-site/pieces.spec.ts:178:3 › pieces and repeats in RTL at 360 and 1280: dark, 360 px (1.4s)
+  ✓   88 [chromium] › e2e-site/pieces.spec.ts:178:3 › pieces and repeats in RTL at 360 and 1280: dark, 1280 px (1.5s)
+  ✓   86 [chromium] › e2e-site/proof.spec.ts:37:3 › every proof page in RTL at 360 and 1280: light, 360 px (3.4s)
+  ✓   90 [chromium] › e2e-site/proof.spec.ts:37:3 › every proof page in RTL at 360 and 1280: dark, 360 px (2.9s)
+  ✓   89 [chromium] › e2e-site/proof.spec.ts:37:3 › every proof page in RTL at 360 and 1280: light, 1280 px (3.4s)
+  ✓   92 [chromium] › e2e-site/rail.spec.ts:83:2 › at 360: the rail scrolls inside itself, starts at the right and cuts the next tile (183ms)
+  ✓   93 [chromium] › e2e-site/rail.spec.ts:83:2 › at 1280: the rail scrolls inside itself, starts at the right and cuts the next tile (222ms)
+  ✓   94 [chromium] › e2e-site/rail.spec.ts:111:1 › the keyboard reaches each rail by name and scrolls it (223ms)
+  ✓   95 [chromium] › e2e-site/rail.spec.ts:123:2 › axe and the accessibility tree under three brands: light (1.7s)
+  ✓   91 [chromium] › e2e-site/proof.spec.ts:37:3 › every proof page in RTL at 360 and 1280: dark, 1280 px (3.0s)
+  ✓   97 [chromium] › e2e-site/sample.spec.ts:12:2 › sample strip: 360 px (524ms)
+  ✓   98 [chromium] › e2e-site/sample.spec.ts:12:2 › sample strip: 1280 px (675ms)
+  ✓   96 [chromium] › e2e-site/rail.spec.ts:123:2 › axe and the accessibility tree under three brands: dark (1.6s)
+  ✓  100 [chromium] › e2e-site/rail.spec.ts:141:1 › tiles that all fit have no arrows under them (240ms)
+  ✓  101 [chromium] › e2e-site/rail.spec.ts:166:1 › inside a stack or a grid a rail has no arrows, and pushes nothing (219ms)
+  ✓  102 [chromium] › e2e-site/rail.spec.ts:191:1 › the arrows are named for a screen reader (96ms)
+  ✓   99 [chromium] › e2e-site/scales.spec.ts:90:2 › extreme scales (comfortable): axe clean, no foreign requests, the own values reach the page (2.8s)
+  ✓  104 [chromium] › e2e-site/scales.spec.ts:104:2 › extreme scales (comfortable): no horizontal scroll at 360 px (345ms)
+  ✓  103 [chromium] › e2e-site/scales.spec.ts:90:2 › extreme scales (compact): axe clean, no foreign requests, the own values reach the page (2.8s)
+  ✓  106 [chromium] › e2e-site/scales.spec.ts:104:2 › extreme scales (compact): no horizontal scroll at 360 px (305ms)
+  ✓  107 [chromium] › e2e-site/slider-dots.spec.ts:56:2 › the first dot is current at 360 px, right to left (77ms)
+  ✓  108 [chromium] › e2e-site/slider-dots.spec.ts:56:2 › the first dot is current at 390 px, right to left (75ms)
+  ✓  105 [chromium] › e2e-site/shop.spec.ts:74:3 › the store in RTL at 360 and 1280: light, 360 px (2.1s)
+  ✓  109 [chromium] › e2e-site/steps.spec.ts:174:3 › sizes and the palette in RTL: light, 360 px (2.0s)
+  ✓  110 [chromium] › e2e-site/shop.spec.ts:74:3 › the store in RTL at 360 and 1280: light, 1280 px (2.2s)
+  ✓  111 [chromium] › e2e-site/steps.spec.ts:174:3 › sizes and the palette in RTL: light, 1280 px (2.7s)
+  ✓  112 [chromium] › e2e-site/shop.spec.ts:74:3 › the store in RTL at 360 and 1280: dark, 360 px (1.9s)
+  ✓  113 [chromium] › e2e-site/steps.spec.ts:174:3 › sizes and the palette in RTL: dark, 360 px (2.1s)
+  ✓  114 [chromium] › e2e-site/shop.spec.ts:74:3 › the store in RTL at 360 and 1280: dark, 1280 px (1.9s)
+  ✓  116 [chromium] › e2e-site/shop.spec.ts:133:1 › finding works as a plain form, and the gallery as plain links (507ms)
+  ✓  117 [chromium] › e2e-site/shop.spec.ts:171:1 › on a phone the price and the way to buy are on the first screen of a product (267ms)
+  ✓  118 [chromium] › e2e-site/shop.spec.ts:185:1 › the product strip scrolls by keyboard and has a name (901ms)
+  ✓  115 [chromium] › e2e-site/steps.spec.ts:174:3 › sizes and the palette in RTL: dark, 1280 px (2.9s)
+  ✓  120 [chromium] › e2e-site/steps.spec.ts:253:3 › on a site with its own palette, ground and 2xl › each size is its step's value, under every look and type pair: 360 px (1.7s)
+  ✓  121 [chromium] › e2e-site/steps.spec.ts:253:3 › on a site with its own palette, ground and 2xl › each size is its step's value, under every look and type pair: 1280 px (1.7s)
+  ✓  122 [chromium] › e2e-site/steps.spec.ts:301:2 › on a site with its own palette, ground and 2xl › the page's ground is the site's in light mode and the derivation's in dark mode (1.4s)
+  ✓  123 [chromium] › e2e-site/twins.spec.ts:92:3 › each twin with its template in RTL at 360 and 1280: light, 360 px (2.4s)
+  ✓  124 [chromium] › e2e-site/twins.spec.ts:92:3 › each twin with its template in RTL at 360 and 1280: light, 1280 px (3.7s)
+  ✓  125 [chromium] › e2e-site/twins.spec.ts:92:3 › each twin with its template in RTL at 360 and 1280: dark, 360 px (2.5s)
+  ✓  126 [chromium] › e2e-site/twins.spec.ts:92:3 › each twin with its template in RTL at 360 and 1280: dark, 1280 px (3.6s)
+  ✓  127 [chromium] › e2e-site/two-brands.spec.ts:57:4 › home: light, 360 px, motion none (1.6s)
+  ✓  128 [chromium] › e2e-site/two-brands.spec.ts:57:4 › home: light, 360 px, motion full (1.6s)
+  ✓  129 [chromium] › e2e-site/two-brands.spec.ts:57:4 › home: light, 1280 px, motion none (1.9s)
+  ✓  119 [chromium] › e2e-site/shop.spec.ts:214:1 › every look draws the cards as an even grid (24.3s)
+  ✓  130 [chromium] › e2e-site/two-brands.spec.ts:57:4 › home: light, 1280 px, motion full (1.8s)
+[WebServer] [2m2026-12-28T11:15:23.528384Z[0m [32m INFO[0m [2mkarb_core::jobs[0m[2m:[0m job ran [3mjob[0m[2m=[0msubscription.scan [3mcounts[0m[2m=[0m{"scheduled":1}
+[WebServer] [2m2026-12-28T11:15:23.534628Z[0m [32m INFO[0m [2mkarb_core::jobs::once[0m[2m:[0m run-once job ran [3mjob_once[0m[2m=[0m01a2bc5c-bb07-712e-8586-e7c041bb5543 [3mmodule[0m[2m=[0mshop [3mkey[0m[2m=[0msub:shop.claim_note:263 [3mcommand[0m[2m=[0mshop_order.note_claim [3mlane[0m[2m=[0m"default" [3moutcome[0m[2m=[0m"ok"
+  ✓  132 [chromium] › e2e-site/two-brands.spec.ts:57:4 › home: dark, 360 px, motion none (1.6s)
+  ✓  133 [chromium] › e2e-site/two-brands.spec.ts:57:4 › home: dark, 360 px, motion full (1.6s)
+  ✓  134 [chromium] › e2e-site/two-brands.spec.ts:57:4 › home: dark, 1280 px, motion none (1.9s)
+  ✓  131 [chromium] › e2e-site/shop.spec.ts:311:1 › an order is placed without script, and its status page is drawn at 360 and 1280 (7.9s)
+  ✓  135 [chromium] › e2e-site/two-brands.spec.ts:57:4 › home: dark, 1280 px, motion full (1.9s)
+  ✓  136 [chromium] › e2e-site/shop.spec.ts:395:1 › the cart is kept by the script, counted in the header and emptied by an order (854ms)
+  ✓  137 [chromium] › e2e-site/two-brands.spec.ts:128:1 › lead form by keyboard: same stops, same announced error, same result for every brand (870ms)
+  ✓  139 [chromium] › e2e-site/two-brands.spec.ts:146:1 › draft brand colour → preview shows it → live unchanged → publish → live shows it (299ms)
+  ✓  138 [chromium] › e2e-site/shop.spec.ts:426:1 › «سفارش» on another product takes the kept cart along (323ms)
+  ✓  140 [chromium] › e2e-site/type-pairs.spec.ts:40:2 › type pair vazirmatn: its faces only, from this site, really used (621ms)
+  ✓  141 [chromium] › e2e-site/type-pairs.spec.ts:40:2 › type pair markazi: its faces only, from this site, really used (634ms)
+  ✓  142 [chromium] › e2e-site/type-pairs.spec.ts:40:2 › type pair estedad: its faces only, from this site, really used (625ms)
+  ✓  143 [chromium] › e2e-site/type-pairs.spec.ts:40:2 › type pair lalezar-vazirmatn: its faces only, from this site, really used (616ms)
+  ✓  144 [menu] › e2e-site/header-stay.spec.ts:57:1 › on a wide screen the header is still there after scrolling (307ms)
+  ✓  145 [menu] › e2e-site/header-stay.spec.ts:67:1 › a link to a place in the page is not hidden under the header (92ms)
+  ✓  146 [menu] › e2e-site/header-stay.spec.ts:77:2 › on a phone the header scrolls away as before (217ms)
+  ✓  147 [menu] › e2e-site/header-stay.spec.ts:77:2 › on a short wide screen the header scrolls away as before (190ms)
+  ✓  148 [menu] › e2e-site/header-stay.spec.ts:99:3 › a bar header with a long menu, stays as one row and covers no target (346ms)
+  ✓  149 [menu] › e2e-site/header-stay.spec.ts:99:3 › a bar header with a long menu, folded on phones, stays as one row and covers no target (377ms)
+  ✓  150 [menu] › e2e-site/header-stay.spec.ts:99:3 › a centered header with a long menu, stays as one row and covers no target (318ms)
+  ✓  151 [menu] › e2e-site/header-stay.spec.ts:99:3 › a centered header with a long menu, folded on phones, stays as one row and covers no target (358ms)
+  ✓  152 [menu] › e2e-site/header-stay.spec.ts:170:2 › a menu of nine items is as high as one of five at 1280 (237ms)
+  ✓  153 [menu] › e2e-site/header-stay.spec.ts:170:2 › a menu of nine items is as high as one of five at 1280, staying (219ms)
+[WebServer] [2m2026-12-28T11:15:37.130074Z[0m [32m INFO[0m [2mkarb[0m[2m:[0m shutting down
+[WebServer] [2m2026-12-28T11:15:37.130092Z[0m [32m INFO[0m [2mkarb[0m[2m:[0m shutting down
+[WebServer] [2m2026-12-28T11:15:37.132712Z[0m [32m INFO[0m [2mkarb[0m[2m:[0m analytics flushed [3mkeys[0m[2m=[0m0
+[WebServer] [2m2026-12-28T11:15:37.130088Z[0m [32m INFO[0m [2mkarb[0m[2m:[0m shutting down
+[WebServer] [2m2026-12-28T11:15:37.133074Z[0m [32m INFO[0m [2mkarb[0m[2m:[0m shutting down
+[WebServer] [2m2026-12-28T11:15:37.133137Z[0m [32m INFO[0m [2mkarb[0m[2m:[0m shutting down
+[WebServer] [2m2026-12-28T11:15:37.133802Z[0m [32m INFO[0m [2mkarb[0m[2m:[0m shutting down
+[WebServer] [2m2026-12-28T11:15:37.134355Z[0m [32m INFO[0m [2mkarb[0m[2m:[0m shutting down
+[WebServer] [2m2026-12-28T11:15:37.135012Z[0m [32m INFO[0m [2mkarb[0m[2m:[0m shutting down
+[WebServer] [2m2026-12-28T11:15:37.135085Z[0m [32m INFO[0m [2mkarb[0m[2m:[0m shutting down
+[WebServer] [2m2026-12-28T11:15:37.137268Z[0m [32m INFO[0m [2mkarb[0m[2m:[0m analytics flushed [3mkeys[0m[2m=[0m0
+[WebServer] [2m2026-12-28T11:15:37.138086Z[0m [32m INFO[0m [2mkarb[0m[2m:[0m shutting down
+[WebServer] [2m2026-12-28T11:15:37.138125Z[0m [32m INFO[0m [2mkarb[0m[2m:[0m shutting down
+[WebServer] [2m2026-12-28T11:15:37.138148Z[0m [32m INFO[0m [2mkarb[0m[2m:[0m shutting down
+[WebServer] [2m2026-12-28T11:15:37.141240Z[0m [32m INFO[0m [2mkarb[0m[2m:[0m analytics flushed [3mkeys[0m[2m=[0m0
+[WebServer] [2m2026-12-28T11:15:37.138194Z[0m [32m INFO[0m [2mkarb[0m[2m:[0m shutting down
+[WebServer] [2m2026-12-28T11:15:37.147089Z[0m [32m INFO[0m [2mkarb[0m[2m:[0m analytics flushed [3mkeys[0m[2m=[0m0
+[WebServer] [2m2026-12-28T11:15:37.139118Z[0m [32m INFO[0m [2mkarb[0m[2m:[0m shutting down
+[WebServer] [2m2026-12-28T11:15:37.140802Z[0m [32m INFO[0m [2mkarb[0m[2m:[0m analytics flushed [3mkeys[0m[2m=[0m0
+[WebServer] [2m2026-12-28T11:15:37.141217Z[0m [32m INFO[0m [2mkarb[0m[2m:[0m shutting down
+[WebServer] [2m2026-12-28T11:15:37.141334Z[0m [32m INFO[0m [2mkarb[0m[2m:[0m shutting down
+[WebServer] [2m2026-12-28T11:15:37.141399Z[0m [32m INFO[0m [2mkarb[0m[2m:[0m shutting down
+[WebServer] [2m2026-12-28T11:15:37.141423Z[0m [32m INFO[0m [2mkarb[0m[2m:[0m analytics flushed [3mkeys[0m[2m=[0m0
+[WebServer] [2m2026-12-28T11:15:37.149904Z[0m [32m INFO[0m [2mkarb[0m[2m:[0m analytics flushed [3mkeys[0m[2m=[0m0
+[WebServer] [2m2026-12-28T11:15:37.153607Z[0m [32m INFO[0m [2mkarb[0m[2m:[0m analytics flushed [3mkeys[0m[2m=[0m1
+[WebServer] [2m2026-12-28T11:15:37.155779Z[0m [32m INFO[0m [2mkarb[0m[2m:[0m analytics flushed [3mkeys[0m[2m=[0m0
+[WebServer] [2m2026-12-28T11:15:37.156252Z[0m [32m INFO[0m [2mkarb[0m[2m:[0m analytics flushed [3mkeys[0m[2m=[0m1
+[WebServer] [2m2026-12-28T11:15:37.156270Z[0m [32m INFO[0m [2mkarb[0m[2m:[0m analytics flushed [3mkeys[0m[2m=[0m2
+[WebServer] [2m2026-12-28T11:15:37.160160Z[0m [32m INFO[0m [2mkarb[0m[2m:[0m analytics flushed [3mkeys[0m[2m=[0m0
+[WebServer] [2m2026-12-28T11:15:37.174806Z[0m [32m INFO[0m [2mkarb[0m[2m:[0m analytics flushed [3mkeys[0m[2m=[0m0
+[WebServer] [2m2026-12-28T11:15:37.178321Z[0m [32m INFO[0m [2mkarb[0m[2m:[0m analytics flushed [3mkeys[0m[2m=[0m0
+[WebServer] [2m2026-12-28T11:15:37.179122Z[0m [32m INFO[0m [2mkarb[0m[2m:[0m analytics flushed [3mkeys[0m[2m=[0m0
+[WebServer] [2m2026-12-28T11:15:37.186748Z[0m [32m INFO[0m [2mkarb[0m[2m:[0m analytics flushed [3mkeys[0m[2m=[0m1
+[WebServer] [2m2026-12-28T11:15:37.187190Z[0m [32m INFO[0m [2mkarb[0m[2m:[0m analytics flushed [3mkeys[0m[2m=[0m1
+
+  153 passed (3.3m)
