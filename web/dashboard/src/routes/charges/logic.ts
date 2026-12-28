@@ -1,9 +1,11 @@
 import { NETWORK_ERROR, Problem } from '$lib/api';
 import { runCommand } from '$lib/api/commands';
+import { modules } from '$lib/api/modules';
 import { faDigits, parseNumber } from '$lib/components/digits';
 import { jalaliDay, jalaliMonthLength, toJalali } from '$lib/jalali';
 import { LATIN } from '$lib/i18n';
 import { problemMessage } from '$lib/messages';
+import { DEFAULT_TZ, knownTz } from '$lib/widgets/datetime';
 import { CHARGES } from './messages';
 
 /** The server keeps rials; people here read and type toman. */
@@ -26,6 +28,16 @@ export function monthLabel(value: string): string {
 	const names = LATIN ? MONTHS_EN : MONTHS_FA;
 	return `${names[m - 1] ?? value} ${faDigits(y)}`;
 }
+
+/** The site's time zone, as the server stamps it on every date-time field (a post's is always one). */
+export const siteZone = (): Promise<string> =>
+	modules().then(
+		(mods) => {
+			const fields = mods.flatMap((m) => m.entities).flatMap((e) => Object.values(e.schema?.properties ?? {}));
+			return knownTz(fields.map((f) => (f as { 'x-timezone'?: string })['x-timezone']).find(Boolean));
+		},
+		() => DEFAULT_TZ
+	);
 
 /** The Jalali month of `now`. */
 export function thisMonth(now = new Date()): string {
