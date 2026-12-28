@@ -35,3 +35,17 @@
 person reads), needs only `sdk::Lang`, `sdk::jalali` and `karb_look::finding`, so it starts with **zero doors**, and it
 is not born in the server. The crate is made with it, not before. The same commit teaches `leaves_map` to read the new
 crate. Name: F's and the founder's.
+
+## F's answer and step 1 (2026-12-28)
+F: the tree stays in the kernel; the page's rules, the catalogue's check and `Page` leave. The new crate is `pages`.
+
+| Step 1: `StyleUse` to `karb-look` | before | after |
+|---|---|---|
+| Row "Page builder and look": lines, doors, calls | 18,722, 87, 247 | 18,682, 87, 247 |
+| Row "Stays: look, pure": lines | 743 | 797 |
+
+**The new row, shown and not drawn:** "interface engine: tree", stays. `LEAVES.md` counts whole files, and no file holds
+only the tree: `site/node.rs` (767 lines) and `site/change.rs` (948) also hold `Style`, the page's kinds, the page
+commands and `Page`. So the row needs a split into files first (a move, no behaviour): `Node`, its limits, `TreeRules`
+and `apply_tree*` in one, the page's rules in the other. Its numbers can only be counted after that split.
+For F: `KERNEL.md` already has ledger entries for `Node` and for `View`.
