@@ -36,6 +36,11 @@ not stop a visitor (weight of the page, number of glass surfaces) only warns. **
 the nearest value that passes, as data. **No save asks it yet.** The refusal in every create, update and dry run of a
 page, and the editor's `strong` veil on a new picture box, are on `claude/unreadable-not-saved`.
 
+**One finding** (`theme/finding.rs`), for a refusal and a warning alike: `measure` (contrast, page_weight,
+glass_surfaces), `level` (refuse, warn), `found`, `limit`, `at` (a pointer into the record, empty for the whole page),
+`nearest` (a veil step, a text role, or a font, picture or video file with its size). `page-weight`'s `judge()` returns
+this; its `Kind` maps to `nearest.file.kind`, and only the owner's files are ever named.
+
 ## A new key of the look: the order (measured by `contract-file`, `cbd9f120`)
 1. **v0.18.40 live first.** It is the first release that keeps the owner's look beside a top-level key it does not
    know; v0.18.39 and older draw the default look.
