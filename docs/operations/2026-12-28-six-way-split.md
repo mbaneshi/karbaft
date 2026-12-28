@@ -2,12 +2,40 @@
 
 > **This page is on the branch `claude/trusting-cray-sgnwz2`, not on `dev`:** `git fetch origin claude/trusting-cray-sgnwz2 && git show FETCH_HEAD:docs/operations/2026-12-28-six-way-split.md`
 >
-> ## NOW: v0.18.50, commit 460489e6593339101b89b22f033326d96d833d60, tree fed8fe0a35848af588463098b2ee6913d55e826c
+> ## v0.18.50 is whole, green and checked again: ready for `1`
 >
-> On `train/v0.18.50` since 23:33 Tehran. All 22 parts on this one commit. The queue begins by itself when GitHub's `deploy` and `boundary` are green on it. **713c80d9a (tree 675b8290) does not count.**
+> Commit 460489e6593339101b89b22f033326d96d833d60, tree fed8fe0a35848af588463098b2ee6913d55e826c. 22 of 22 parts, 11,190 tests, no red. The drawn share (tests-e-o, web, all-features, tests-unit) was run again by other machines and agrees. All 26 results name that one commit and the checker 0741d20b1f144f22798d9a031ad5c15064899d80 (looked at one by one).
+>
+> **The judge is now daaded2dd8837beba2955594840c17dcab9259da**: one commit on 815ed71e6, one line of `ci-draw` that used GNU `date` and would have ended on macOS, with its test. `7` reads it first. I looked through ci-merge, ci-verdict, ci-gate.sh, ci-full-run, check-verdict, ci-jobs and what they call of mac-check for other Linux-only calls and found none; not run on a Mac by me. On Linux `--would` says `WOULD MERGE pull request 1494 (verdict)`.
+>
+> ```bash
+> scripts/ci-merge --would 1494 460489e6593339101b89b22f033326d96d833d60 --judge daaded2dd8837beba2955594840c17dcab9259da
+> ```
+>
+> ```bash
+> scripts/ci-merge 1494 460489e6593339101b89b22f033326d96d833d60 --judge daaded2dd8837beba2955594840c17dcab9259da
+> ```
+>
+> ### After: five machines with the queue
+>
+> | | v0.18.49 (before) | v0.18.50 (queue) |
+> |---|---|---|
+> | First start to last end | 25 min 52 s | **15 min 7 s** (20:09:22 to 20:24:29 UTC) |
+> | Last machine began after the first | 6 min 55 s | 17 s |
+> | Waiting of all five machines | 3,434 s | **780 s** |
+> | Tests running | 2,521 s | 1,795 s |
+> | Building (compiling and linking) | 1,943 s | 1,912 s (of it linking about 205, reckoned) |
+> | The drawn share, after the last part | 14 min 38 s | 6 min 54 s |
+>
+> - Apart from it: the machines waited 4 min 51 s for GitHub's `deploy` (20:04:31 to 20:09:14), and it had to be started after the push.
+> - The tests themselves ran faster because the machines did nothing else, and the dashboard suite with four workers took 308 s (582). How much is which is not separated.
+> - The first start with the queue, on 713c80d9a, was for nothing: `deploy` was red. That is why the queue now waits for it.
+> - **Now building is the largest share** (1,912 against 1,795 tests and 780 waiting). By the founder's rule sccache may be tried next. My proposal: first the trial without a new tool (`mac-check` marks all files as new for every piece, so our own libraries are built again each time), then sccache, each by itself.
+>
+> ## The queue
 >
 > **The queue has a new number, 057329b8012d340d24b4479fce1fa75bc501cf3b.** It takes nothing before GitHub's `deploy` and `boundary` are green on the commit, and when the branch gets another tree it stops its piece itself and publishes why. So it can be started now and waits. (Whoever still runs 815ed71e6: end that first.)
-> - Only `check-queue` and its test differ from 815ed71e6. `scripts/mac-check` is the same byte for byte (checker 0741d20b1f144f22798d9a031ad5c15064899d80), and so is every file of the judge. **The judge stays 815ed71e67a2f49e3a90fede2eb70dd5fb8a11f0.**
+> - Only `check-queue` and its test differ from 815ed71e6. `scripts/mac-check` is the same byte for byte (checker 0741d20b1f144f22798d9a031ad5c15064899d80), and so is every file of the judge. The judge is named above.
 > - Tried on a throwaway origin with the real `mac-check` on the real 713c80d9a: a piece was running, the branch got another tree, within 15 s it was stopped, no compiler was left, the reason was published, and the piece began on the new head.
 >
 > Five machines: CI throughput, shop, Mbaneshi karbaft, export, steward worker 3. Nobody is told a piece: each machine takes the longest free one itself, all on one commit. Nothing enters `dev` until the merge.
