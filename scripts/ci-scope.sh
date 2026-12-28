@@ -49,6 +49,7 @@ if [ "${1:-}" = summary ]; then
 fi
 
 full() {
+	cat >/dev/null # whoever writes the list must not end on a closed pipe
 	printf 'set=full\nwhy=%s\n' "$1"
 	exit 0
 }
