@@ -31,6 +31,9 @@ use std::path::{Path, PathBuf};
 /// shape is known outside its owner.
 /// By this definition: v0.18.35 / dev b812767b8 / bundle 08924f46 = 346 / 389 / 387.
 const MODULE_RAW_QUERIES: usize = 375;
+/// Lines of a module's production code that build an `Actor`, call one of its
+/// makers or write one of its fields: who acts comes from the kernel.
+const ACTOR_LINES_IN_MODULES: usize = 0;
 /// Names `core::sdk` exports (every name in a `pub use`, and each `pub mod`).
 /// Each is a promise to every module.
 /// By this definition: v0.18.35 / dev b812767b8 / bundle 08924f46 = 85 / 93 / 93.
@@ -484,6 +487,82 @@ fn modules_not_removable() -> Vec<String> {
 }
 
 // --- the guards --------------------------------------------------------------
+
+/// Whether a line of production code builds an actor (a literal or a maker),
+/// replaces a context's actor or writes one of an actor's fields.
+fn makes_or_changes_an_actor(line: &str) -> bool {
+    let word = |c: char| c.is_alphanumeric() || c == '_';
+    // Whether what follows `at` assigns: `=`, not `==` or `=>`.
+    let assigned = |at: usize| {
+        let rest = line[at..].trim_start();
+        rest.starts_with('=') && !rest.starts_with("==") && !rest.starts_with("=>")
+    };
+    let literal = ["Actor", "User"].iter().any(|name| {
+        line.match_indices(name).any(|(at, _)| {
+            let before = line[..at].trim_end();
+            !line[..at].ends_with(word)
+                && !before.ends_with("->")
+                && line[at + name.len()..].trim_start().starts_with('{')
+        })
+    });
+    let maker = line.match_indices("Actor::").any(|(at, m)| {
+        !line[..at].ends_with(word) && line[at + m.len()..].starts_with(char::is_lowercase)
+    });
+    let write = [".actor", ".sub", ".username", ".perms", "actor.kind"]
+        .iter()
+        .any(|field| {
+            line.match_indices(field)
+                .any(|(at, m)| assigned(at + m.len()))
+        });
+    let grown = ["push", "extend", "retain", "clear", "remove", "insert"]
+        .iter()
+        .any(|how| line.contains(&format!(".perms.{how}")));
+    literal || maker || write || grown
+}
+
+#[test]
+fn an_actor_made_or_changed_is_seen() {
+    for line in [
+        "let a = Actor {",
+        "run(&sdk::Actor { sub, ..a })",
+        "let a = Actor::job(&[\"x:write\"]);",
+        "actor.perms = vec![p];",
+        "actor.perms.push(p);",
+        "ctx.actor.sub = id;",
+        "ctx.actor = other;",
+    ] {
+        assert!(makes_or_changes_an_actor(line), "{line}");
+    }
+    for line in [
+        "if ctx.actor.kind == ActorKind::Human {",
+        "if ctx.actor.sub == DEMO_ACTOR {",
+        "fn who(ctx: &Ctx) -> Actor {",
+        "let a = ctx.actor.clone();",
+        "let kind = ActorKind::Agent;",
+        "Command::AddUser {",
+    ] {
+        assert!(!makes_or_changes_an_actor(line), "{line}");
+    }
+}
+
+#[test]
+fn no_module_makes_or_changes_an_actor() {
+    let mut found = Vec::new();
+    for file in module_dirs().iter().flat_map(|dir| src_files(dir)) {
+        for line in lex(&read(&file), true).lines() {
+            if makes_or_changes_an_actor(line) {
+                found.push(format!("{}: {}", file.display(), line.trim()));
+            }
+        }
+    }
+    let what = format!("lines in modules that make or change an actor {found:?}");
+    hold(
+        &what,
+        found.len(),
+        ACTOR_LINES_IN_MODULES,
+        "use the actor in `ctx`; a module's tests may make their own",
+    );
+}
 
 fn hold(what: &str, now: usize, listed: usize, instead: &str) {
     assert!(
