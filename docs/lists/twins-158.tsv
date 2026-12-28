@@ -91,3 +91,7 @@ shop	themes/default/receipt.html:17	receipt.html: refund	بازپرداخت	Refu
 shop	themes/default/receipt.html:21	receipt.html: back link	بازگشت به طرح‌ها	Back to plans	Voltar aos planos	
 shop	themes/default/receipt.html:21	receipt.html: refund link	بازگشت وجه و لغو	Refunds and cancellation	Reembolso e cancelamento	legal
 shop	themes/default/receipt.html:21	receipt.html: terms link	شرایط خرید	Terms of purchase	Condições de compra	legal
+site	themes/default/whats-new.html:2	whats-new.html <title>	تازه‌ها ·	What's new ·	Novidades ·	PARTS; followed by the site name
+site	themes/default/whats-new.html:4	whats-new.html <h1>	تازه‌ها	What's new	Novidades	
+site	themes/default/whats-new.html:5	whats-new.html: lead	آنچه در هر نسخه‌ی  تغییر کرده، از تازه‌ترین نسخه.	What changed in each version of {{ brand.local }}, newest first.	O que mudou em cada versão de {{ brand.local }}, da mais recente para a mais antiga.	PARTS; the Persian column lost {{ brand.local }} to the extractor, which sits after نسخه‌ی
+site	themes/default/blocks/footer.html:6	footer.html: eNamad seal alt	نماد اعتماد الکترونیکی	Electronic Trust Symbol (eNamad)	Símbolo de Confiança Eletrónica (eNamad)	legal: name of an official seal, inside markup copied verbatim from eNamad

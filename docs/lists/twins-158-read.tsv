@@ -7,3 +7,4 @@ shop	themes/default/plans.html:19	plans.html: refund link	بازگشت وجه و
 shop	themes/default/receipt.html:17	receipt.html: refund	بازپرداخت	Refund	Reembolso	legal and price; TO BE READ BY A PERSON
 shop	themes/default/receipt.html:21	receipt.html: refund link	بازگشت وجه و لغو	Refunds and cancellation	Reembolso e cancelamento	legal; TO BE READ BY A PERSON
 shop	themes/default/receipt.html:21	receipt.html: terms link	شرایط خرید	Terms of purchase	Condições de compra	legal; TO BE READ BY A PERSON
+site	themes/default/blocks/footer.html:6	footer.html: eNamad seal alt	نماد اعتماد الکترونیکی	Electronic Trust Symbol (eNamad)	Símbolo de Confiança Eletrónica (eNamad)	legal: name of an official seal, inside markup copied verbatim from eNamad; TO BE READ BY A PERSON
