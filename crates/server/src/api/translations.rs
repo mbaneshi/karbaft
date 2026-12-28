@@ -9,7 +9,7 @@ use axum::{
     routing::get,
 };
 use karb_core::text::Lang;
-use karb_core::{command::CommandError, policy::Decision, settings::languages::Languages};
+use karb_core::{command::CommandError, settings::languages::Languages};
 use serde_json::{Value, json};
 
 pub fn routes() -> Router<AppState> {
@@ -21,7 +21,7 @@ async fn read(
     CurrentUser(user): CurrentUser,
     Path((lang, target_type, id)): Path<(Lang, String, String)>,
 ) -> Result<Json<Value>, Problem> {
-    if let Decision::Deny { .. } = state.policy.check(&user, "translation:write") {
+    if !user.can("translation:write") {
         return Err(Problem::forbidden());
     }
     let enabled = state
