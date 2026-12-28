@@ -43,3 +43,27 @@ inbox	crates/modules/crm/src/offer.rs:949	previous next step: empty step	پیگ�
 inbox	crates/modules/crm/src/offer.rs:953	previous next step: summary	پیش از دکمهٔ پیشنهاد، گام بعدی این بود: {step}{day}	Before the offer button was pressed, the next step was: {step}{day}	Antes de o botão da proposta ser premido, o passo seguinte era: {step}{day}	PARTS
 inbox	crates/modules/crm/src/pulse.rs:45	FOLLOWUP_REASON	پیگیری خودکار	Automatic follow-up	Acompanhamento automático	SHOWN LABEL ONLY: the stored value is matched by SQL (guard.rs, pulse.rs) and must stay as it is
 inbox	crates/modules/crm/src/guard.rs:52	guard SETUP (SQL; matches پیگیری خودکار and درخواست معرفی)	پیگیری خودکار | درخواست معرفی			KEEP, do not translate: SQL that matches stored reasons
+records	crates/modules/crm/src/lib.rs:1213	demo link recorded: summary	پیوند دمو ثبت شد	Demo link recorded	Ligação da demonstração registada	stored activity
+records	crates/modules/crm/src/lib.rs:1275	contract closed: summary	قرارداد بسته شد	Contract signed	Contrato fechado	stored activity
+records	crates/modules/crm/src/lib.rs:1386	demo link opened: summary	پیوند دمو باز شد	Demo link opened	Ligação da demonstração aberta	stored activity
+records	crates/modules/crm/src/notice.rs:235	checked(): body empty	متن پیام را بنویسید	Write the message text	Escreva o texto da mensagem	
+records	crates/modules/crm/src/notice.rs:238	checked(): body too long	متن بلند است	The text is too long	O texto é demasiado longo	
+records	crates/modules/crm/src/notice.rs:241	checked(): recipients	دست‌کم یک و دست‌بالا ۵۰۰ مشتری	At least one and at most 500 customers	No mínimo um e no máximo 500 clientes	the number must follow MAX_RECIPIENTS
+records	crates/modules/crm/src/notice.rs:254	template token {نام}	{نام}			KEEP, do not translate: a token the owner types in a message; the code already accepts {name} as well
+records	crates/modules/crm/src/notice.rs:408	notice: key invalid	کلید پیام درست نیست	The message key is not valid	A chave da mensagem não é válida	
+records	crates/modules/crm/src/notice.rs:414	notice: sms_part_rial invalid	قیمت درست نیست	The price is not valid	O preço não é válido	
+records	crates/modules/crm/src/notice.rs:426	notice: key reused	این کلید برای پیام دیگری است	This key belongs to another message	Esta chave pertence a outra mensagem	
+records	crates/modules/crm/src/prospect.rs:326	finding sentence: no_site	نشانی سایتی از شما پیدا نکردیم	We did not find a website address for you	Não encontrámos o endereço de um site seu	sent to the prospect
+records	crates/modules/crm/src/prospect.rs:327	finding sentence: no_mobile	صفحهٔ اول سایت شما برای نمایش روی گوشی تنظیم نشده است	Your site's home page is not set up to display on a phone	A primeira página do seu site não está preparada para telemóvel	sent to the prospect
+records	crates/modules/crm/src/prospect.rs:328	finding sentence: no_booking	در صفحهٔ اول سایت شما راهی برای گرفتن نوبت آنلاین ندیدیم	We saw no way to book an appointment online on your site's home page	Não vimos na primeira página do seu site forma de marcar uma consulta online	sent to the prospect; نوبت also covers non-medical bookings, so "marcação" may fit better than "consulta"
+records	crates/modules/crm/src/prospect.rs:329	finding sentence: no_https	صفحهٔ اول سایت شما اتصال امن (قفل مرورگر) ندارد	Your site's home page has no secure connection (browser padlock)	A primeira página do seu site não tem ligação segura (cadeado do navegador)	sent to the prospect
+records	crates/modules/crm/src/prospect.rs:330	finding sentence: no_contact	در صفحهٔ اول سایت شما راه روشنی برای تماس یا پرسش ندیدیم	We saw no clear way to call or ask a question on your site's home page	Não vimos na primeira página do seu site uma forma clara de contactar ou fazer uma pergunta	sent to the prospect
+records	crates/modules/crm/src/prospect.rs:963	new opportunity: title	سایت برای {}	Website for {}	Site para {}	PARTS; stored title
+records	crates/modules/crm/src/said_no.rs:143	said no: business note	تماس نگیرید ({day}): یکی از مخاطبان این کسب‌وکار خواست.	Do not contact ({day}): one of this business's contacts asked for it.	Não contactar ({day}): um dos contactos deste negócio pediu-o.	PARTS; {day} is Jalali; stored note
+records	crates/modules/charges/src/ledger.rs:12	BLANKED	پاک‌شده			KEEP, do not translate: stored marker; the charges_line trigger in SETUP allows only this exact word. Shown label if wanted: "Erased" / "Apagado"
+records	crates/modules/charges/src/ledger.rs:14	ledger SETUP (SQL trigger holds پاک‌شده)	پاک‌شده			KEEP, do not translate: SQL; same marker as BLANKED
+records	crates/modules/charges/src/ledger.rs:328	payment line title (inside INSERT)	پرداخت	Payment	Pagamento	stored title of a ledger line; only the word inside the SQL
+records	crates/modules/charges/src/records.rs:15	ERASED	مستأجر حذف‌شده	Deleted tenant	Inquilino eliminado	stored in place of the name and bound again in records.rs ~447: change both together or show a label only
+records	crates/modules/charges/src/remind.rs:100	rent reminder SMS body	{building}، واحد {unit}: {} تومان پرداخت‌نشده مانده است.\n{note}	{building}, unit {unit}: {} toman is still unpaid.\n{note}	{building}, unidade {unit}: continuam por pagar {} toman.\n{note}	PARTS; sent to the tenant; a money demand; toman is the currency, not converted
+records	crates/modules/charges/src/run.rs:283	ledger title: rent	اجاره	Rent	Renda	stored title
+records	crates/modules/charges/src/run.rs:284	ledger title: charge	شارژ مشترک	Shared service charge	Encargos comuns	stored title
