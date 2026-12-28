@@ -6,7 +6,7 @@
 	import { inbox, type InboxView } from '$lib/api/inbox';
 	import { modules } from '$lib/api/modules';
 	import ChangesetCard from '$lib/ChangesetCard.svelte';
-	import { Badge, Button, EmptyState, ErrorPanel, Link, Ltr, PageHeader, Skeleton, toasts } from '$lib/components';
+	import { Badge, Button, EmptyState, Link, LoadState, Ltr, PageHeader, toasts } from '$lib/components';
 	import { jalali } from '$lib/jalali';
 	import { problemMessage } from '$lib/messages';
 	import { AGENT } from '$lib/messages/agent';
@@ -223,11 +223,8 @@
 
 <PageHeader {title} description={INBOX.intro} />
 
-{#if failure && !view}
-	<ErrorPanel message={failure} onretry={() => void attempt++} />
-{:else if !view}
-	<Skeleton lines={6} />
-{:else}
+<LoadState value={view} error={view ? '' : failure} onretry={() => void attempt++} isEmpty={() => false} lines={6}>
+	{#snippet children(view)}
 	{#if refreshFailed}<p class="quiet" role="status" data-testid="refresh-failed">{INBOX.refreshFailed}</p>{/if}
 	{#if view.failed.length}<p class="quiet" data-testid="partial">{INBOX.partial}</p>{/if}
 	<div role="alert" data-testid="gone">
@@ -362,7 +359,8 @@
 			{/each}
 		</ul>
 	{/if}
-{/if}
+	{/snippet}
+</LoadState>
 
 <style>
 	.primary-link {
