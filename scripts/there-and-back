@@ -391,6 +391,10 @@ try:
     subprocess.run(["tar", "-x", "-C", str(packs)], input=archive, check=True)
     r = run(OLD, "pack", "apply", "--config", str(cfg), "--pack", str(packs / "packs" / PACK), "--demo")
     check(f"old: the {PACK} pack and its demo data are applied", r.returncode == 0, r.stderr[-300:])
+    r = run(OLD, "wallet", "topup", "--config", str(cfg), "60000", "--ref", "there-and-back-1")
+    check("old: money is in the wallet", r.returncode == 0, r.stderr[-300:])
+    def money(db=None): return q("SELECT balance_rial, held_rial FROM wallet", db=db) + q("SELECT id, kind, amount_rial, ref FROM ledger_entry WHERE amount_rial != 0 ORDER BY id", db=db)  # an upload adds a free pair
+    had_money = money()
     systemctl("start", "karb@site.service")
     if not wait_up(): raise SystemExit("there-and-back: the old program does not serve")
     cookie = login()
@@ -454,6 +458,7 @@ try:
     systemctl("stop", "karb@site.service")
     info(f"the first start of the new program changed these tables (rows gone, rows new): {changed(before_up, dump(data / 'karb.db'))}")
     check("up: audit verify", audit(NEW)[0] == 0, audit(NEW))
+    check("up: the wallet and its ledger are as before", money() == had_money, money())
     systemctl("start", "karb@site.service"); wait_up()
     cookie = login()
     same_pages("up", old_pages, crawl(), markup_may=True)
@@ -584,6 +589,7 @@ try:
     check("back: every row is as it was before the update (sessions, visit counts and job bookkeeping aside)",
           not {t for t in changed(before_up, restored) if not re.match(moving, t)}, changed(before_up, restored))
     check("back: audit verify", audit(OLD)[0] == 0, audit(OLD))
+    check("back: the wallet and its ledger are as before", money() == had_money, money())
     kept = sorted(data.glob("karb.db.before-*"))
     check("back: the database of the new program is set aside, not deleted", bool(kept))
     stamp = kept[0].name.split("karb.db")[1]
@@ -685,6 +691,7 @@ try:
         broken, asked = owner.read_api(http, type("S", (), {"cookie": cookie}))
         check(f"direct: every record list and settings group reads ({asked})", not broken, broken)
         check("direct: audit verify", audit(OLD, c)[0] == 0, audit(OLD, c))
+        check("direct: the wallet and its ledger are as before", money(top / "copy-upgraded" / "karb.db") == had_money)
         # Read first, write after.
         data_was, data = data, top / "copy-upgraded"
         try: old_records = records()

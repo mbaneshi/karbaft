@@ -42,3 +42,10 @@ to `dev`, with the header and phone export), then #1177's own commit.
   "already has content"; the settings group `proactive`, added since, is listed as not exported.
 - It touches `crates/server/src/{pack,home,home_apply,lib,main}.rs`, none of session 3's four shared files.
 - Not run: real systemd for `home restore`, a real git remote, a site with a currency other than rial.
+
+## Tested on the branch
+
+`cargo test -p karb-server` (all files pass; `admin` and `showcases` needed a real dashboard build and a clean
+`showcases/` folder), clippy with `-D warnings`, the `leads`-only build, `cargo fmt`, the four `deploy/test-*`
+scripts above, and `scripts/there-and-back --pack=restaurant` with money in the wallet (102 passed, 0 failed,
+2 not tried). Not run: the other workspace crates' tests, the other ten packs.
