@@ -1,6 +1,6 @@
 # Now
 
-**Updated: 2026-12-28 22:31 Tehran** by session 5, the supervisor. State of the hour: `.claude/skills/takeover/supervisor brief`.
+**Updated: 2026-12-28 22:49 Tehran** by session 5, the supervisor. State of the hour: `.claude/skills/takeover/supervisor brief`.
 
 **The repository stays PUBLIC (the founder, 28 December, evening).** In no commit, pull request, issue or document: a customer's name, a price, personal data, a key, the inside address of a server, a weakness. Those go to session 5 alone, never into git.
 The role and its limits: `docs/operations/SUPERVISOR_MANDATE.md`. What stood here before 20:49 is in the history of this branch.
@@ -34,6 +34,10 @@ It takes the place of every earlier ORDER of work. It does not take the place of
 - what the product does has not changed, and no test was loosened
 
 **Rules for it:** a row that is started is finished completely, no two ways side by side in the code · first ONE row completely, then the method is corrected, then the others · first what others depend on, not what is easier · no new ability until this is done, unless the founder asks · work that is running is not stopped · no row that depends on `AppState` starts before `F` says yes to piece 1, whose design fits three rows on paper (simple, middle, hardest; `F` chooses them, `mcp` designs) · no new builder session until the test queue is empty · dates are not guessed.
+
+**The kernel's line budget** (the founder, about 22:48): session 5 and `F` decide it together, before code is written: how many lines, for what, what falls away elsewhere; one line in `crates/core/line-budget`. It is only reported in the evening. To the founder only when the two disagree, or when something cannot be undone. leads: up to 356 lines, the founder's own yes, with their condition.
+
+**Changes to the order below** (the founder's yes to Shop, `F`'s reading): **Shop is done first** (`contract-crate`), then Search engines, because that one needs `app.rs`, where the stamp and the registering are at work. After the yes to piece 1 `Offers` comes first, small, to try the method; the rest is counted again then, and each row gets the list of kernel pieces it needs and doesn't start before they exist. `engine` and `daftar` count for "no SQL outside the kernel", `daftar` last; `hub` is a program of its own and counted apart. The tree of nodes and `core/view.rs` are the base of the interface and stay in the kernel; those lines are reported apart, not as progress. Registering (5a): `content_plan.rs` goes whole into the content module after v0.18.50; the sample is one small row without a module (`modular`). Piece 1 is also measured against Page builder and Sign-in.
 
 **The order of the 20 rows** (counted on v0.18.50: 266 closed names go from one leaving row into another; in this order 43 of them point to a row that hasn't left yet, the least possible is 42; `F` checks it):
 
