@@ -17,7 +17,7 @@
 # Python with Pillow, and Chromium at /opt/pw-browsers/chromium.
 #
 # The data is invented: mostly what the picture tests of this checkout already use
-# (and made-up ones for channels and modules), the same for both builds. "empty" on a
+# (made-up ones where they have none), the same for both builds. "empty" on a
 # page of one record means the record is not there.
 set -euo pipefail
 [ $# -ge 2 ] || { sed -n '2,23p' "$0"; exit 2; }
@@ -62,8 +62,10 @@ export interface Spec {
 	path: string;
 	mock: (page: Page) => Promise<unknown>;
 	/** The page's own reads: they wait or fail. */
-	reads: string[];
+	reads: (string | RegExp)[];
 	empty: (page: Page) => Promise<unknown>;
+	/** What the person does before the page reads anything. */
+	act?: (page: Page) => Promise<unknown>;
 	/** What must be on the page before a normal or empty picture. */
 	ready?: (page: Page) => Promise<unknown>;
 	/** States in which the frame itself does not come up (the page's read is the frame's too). */
@@ -81,6 +83,17 @@ async function still(page: Page, ms: number) {
 		await page.waitForTimeout(100);
 	}
 }
+
+/** Answers by "METHOD path", on top of what is mocked already. */
+export const answers = (api: Record<string, unknown>) => (page: Page) =>
+	page.route('**/v1/**', (route) => {
+		const key = `${route.request().method()} ${new URL(route.request().url()).pathname}`;
+		return key in api ? route.fulfill({ json: api[key] }) : route.fallback();
+	});
+
+/** An answer with nothing in it: no rows, every number 0. */
+export const zero = (v: unknown): unknown =>
+	Array.isArray(v) ? [] : typeof v === 'number' ? 0 : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, zero(x)])) : v;
 
 export function pages(list: Spec[]) {
 	const want = (process.env.PAGES ?? '').split(/\s+/).filter(Boolean);
@@ -113,12 +126,19 @@ export function pages(list: Spec[]) {
 								await page.addInitScript((m) => localStorage.setItem('karb.dashboard.mode', m), mode);
 								await page.goto(`/admin${p.path}`);
 							} else await open(page, p.path, mode);
+							if (p.act) await p.act(page);
 							if (state !== 'waiting') await quiet(page);
 							if (p.ready && (state === 'normal' || state === 'empty')) await p.ready(page);
 							await still(page, state === 'waiting' ? 1000 : 500);
 							await page.evaluate(() => document.querySelectorAll('img').forEach((i) => (i.loading = 'eager')));
 							await page.waitForFunction(() => [...document.images].every((i) => i.complete));
 							await page.evaluate(() => document.fonts.ready);
+							// The two builds are served on two ports, and a page may write its own address.
+							await page.evaluate(() => {
+								const walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+								for (let n = walk.nextNode(); n; n = walk.nextNode())
+									if (/localhost:\d+/.test(n.nodeValue!)) n.nodeValue = n.nodeValue!.replace(/localhost:\d+/g, 'localhost');
+							});
 							await page.screenshot({ path: `${process.env.OUT}/${p.name}--${lang}-${w}-${mode}-${state}.png`, fullPage: true, animations: 'disabled' });
 						});
 }
@@ -279,6 +299,238 @@ const ready = (group: string) => async (page: Page) => {
 pages(GROUPS.map((g) => ({ name: `settings-group-${g}`, path: `/settings/${g}`, mock: (page: Page) => mock(page), empty: none, ready: ready(g), reads: ['**/v1/settings/*'] })));
 ''')
 
+# The other pages of the 63.
+write('zz-desk.spec.ts', data('content.spec.ts', 'const UNSTUCK').replace("import { pages }", "import { answers, pages, zero }") + r'''
+const nothing = (keys: string[]) => answers(Object.fromEntries(keys.map((k) => [k, zero(API[k])])));
+const desk = (name: string, path: string, reads: string[], keys: string[]) => ({ name, path, reads, mock: (page: Page) => mock(page), empty: nothing(keys) });
+const column = { name: 'title', kind: 'text' };
+const agent = async (page: Page) => {
+	await page.addInitScript(() => sessionStorage.setItem('agent.conversation', 'c1'));
+	await mock(page, { 'GET /v1/changesets': [CHANGESET] });
+};
+pages([
+	desk('daftar', '/daftar', ['**/v1/daftar/**'], ['GET /v1/daftar/tables']),
+	{
+		name: 'daftar-query', path: '/daftar/query', reads: ['**/v1/daftar/query'],
+		mock: async (page: Page) => {
+			await mock(page);
+			await answers({ 'POST /v1/daftar/query': { columns: [column.name], rows: [['خرید کاغذ'], ['تماس با حسابدار']], truncated: false, elapsed_ms: 3, event_seq: 12 } })(page);
+		},
+		empty: answers({ 'POST /v1/daftar/query': { columns: [column.name], rows: [], truncated: false, elapsed_ms: 3, event_seq: 12 } }),
+		act: async (page: Page) => {
+			await page.locator('textarea').fill('select title from note');
+			await page.locator('#main button[type="submit"]').first().click();
+		}
+	},
+	desk('usage', '/usage', ['**/v1/wallet**', '**/v1/ai/invocations**'], ['GET /v1/wallet', 'GET /v1/wallet/ledger', 'GET /v1/ai/invocations']),
+	desk('wallet', '/wallet', ['**/v1/wallet**'], ['GET /v1/wallet']),
+	desk('account', '/account', ['**/v1/bot/links'], ['GET /v1/bot/links']),
+	desk('files', '/files', ['**/v1/storage/**'], ['GET /v1/storage/files']),
+	desk('outbox', '/outbox', ['**/v1/outbox/**'], ['GET /v1/outbox/failures']),
+	{ name: 'agent', path: '/agent', reads: ['**/v1/agent/**', '**/v1/changesets**'], mock: agent, empty: async (page: Page) => {
+		await page.addInitScript(() => sessionStorage.removeItem('agent.conversation'));
+		await answers({ 'GET /v1/changesets': [] })(page);
+	} }
+]);
+''')
+
+write('zz-daftar-table.spec.ts', data('daftar-table.spec.ts', 'const grid') + r'''
+pages([{
+	name: 'daftar-t-table', path: '/daftar/t/note', reads: ['**/v1/daftar/**'], mock: (page: Page) => mock(page),
+	empty: (page: Page) => page.route('**/v1/daftar/tables/note/rows**', (route) => route.fulfill({ json: { columns: NOTE.columns.map((c) => c.name), rows: [], next: null } }))
+}]);
+''')
+
+write('zz-colleagues.spec.ts', data('colleagues.spec.ts', 'type View') + r'''
+pages([{
+	name: 'colleagues', path: '/colleagues', reads: ['**/v1/commands/users.list'], mock: (page: Page) => mock(page),
+	empty: (page: Page) => page.route('**/v1/commands/users.list', (route) => route.fulfill({ json: [] }))
+}]);
+''')
+
+write('zz-end-users.spec.ts', data('end-users.spec.ts', 'type View') + r'''
+const answer = (rows: unknown[]) => (page: Page) =>
+	page.route('**/v1/end-users**', (route) => route.fulfill({ json: { columns: COLUMNS, rows, next: null, total: rows.length, sign_in: { enabled: true, sms: true } } }));
+pages([{ name: 'end-users', path: '/end-users', reads: ['**/v1/end-users**'], mock: answer([row('eu-c', 7), row('eu-b', 5), row('eu-a', 3)]), empty: answer([]) }]);
+''')
+
+write('zz-fleet-requests.spec.ts', data('fleet-requests.spec.ts', 'async function show') + r'''
+pages([{ name: 'fleet-requests', path: '/fleet/requests', reads: ['**/v1/entities/fleet_site_request**', '**/v1/fleet/status'], mock: (page: Page) => mock(page, 'list'), empty: (page: Page) => mock(page, 'empty') }]);
+''')
+
+write('zz-fleet.spec.ts', data('fleet-care.spec.ts', 'async function show') + r'''
+const answer = (status: unknown, list: typeof sites) => async (page: Page) => {
+	const items = (rows: { id: string; data: Record<string, unknown> }[]) => ({ items: rows.map((r) => ({ ...r, version: 1 })), next: null });
+	await page.route('**/v1/site/info', (route) => route.fulfill({ json: { site_name: 'کاربافت', operator_name: 'کاربافت', bale_bot: true, control_room: true } }));
+	await page.route('**/v1/fleet/status', (route) => route.fulfill({ json: status }));
+	await page.route('**/v1/entities/fleet_customer_site**', (route) =>
+		route.fulfill({ json: items(list.map((s, i) => ({ id: `c${i}`, data: { site_id: s.site, host_id: 'host-1', brand: 'karbaft', domain: s.domain, business_id: `b${i}` } }))) }));
+	await page.route('**/v1/entities/crm_business**', (route) => route.fulfill({ json: items(list.map((_, i) => ({ id: `b${i}`, data: { name: `کسب‌وکار نمونه ${new Intl.NumberFormat('fa').format(i + 1)}` } }))) }));
+};
+pages([{ name: 'fleet', path: '/fleet', reads: ['**/v1/fleet/status', '**/v1/entities/**'], mock: answer(STATUS, sites), empty: answer({ ...STATUS, hosts: [] }, []) }]);
+''')
+
+write('zz-plans.spec.ts', data('plans.spec.ts', 'async function show').replace("import { pages }", "import { answers, pages, zero }") + r'''
+pages([{ name: 'plans', path: '/plans', reads: ['**/v1/plans**'], mock: (page: Page) => mock(page), empty: answers(Object.fromEntries(Object.entries(PLANS).map(([k, v]) => [`GET ${k}`, zero(v)]))) }]);
+''')
+
+write('zz-inbox.spec.ts', data('inbox.spec.ts', 'async function show') + r'''
+pages([{ name: 'inbox', path: '/inbox', reads: ['**/v1/inbox'], mock: (page: Page) => mock(page, 'list'), empty: (page: Page) => mock(page, 'empty') }]);
+''')
+
+for f in ('overviewMock.ts', 'operatorHomeMock.ts'):
+	shutil.copy(f'{src}/{f}', 'e2e/' + f)
+write('zz-home.spec.ts', r'''
+import type { Page } from '@playwright/test';
+import { mock as operator } from './operatorHomeMock';
+import { mock as overview, steps } from './overviewMock';
+import { pages } from './zz-pages';
+
+// The frame's own reads stay; all others are the page's.
+const reads = [/\/v1\/(?!auth|modules|site|version|views|schema)/];
+const done = ['name', 'contact', 'logo', 'privacy', 'bale', 'first_post'];
+const fresh = async (page: Page) => {
+	await overview(page, steps([]));
+	await page.route('**/v1/entities/**', (route) => route.fulfill({ json: { items: [], next: null } }));
+};
+pages([
+	{ name: 'home', path: '/', reads, mock: (page: Page) => overview(page, steps(['name', 'logo'])), empty: fresh },
+	{ name: 'overview', path: '/overview', reads, mock: (page: Page) => overview(page, steps(done)), empty: fresh },
+	{ name: 'control', path: '/control', reads, mock: (page: Page) => operator(page, 'loaded'), empty: (page: Page) => operator(page, 'empty') }
+]);
+''')
+
+write('zz-guide.spec.ts', r'''
+import { pages } from './zz-pages';
+
+// The guide asks nothing of its own: waiting, failed and empty are the page itself.
+const nothing = async () => {};
+pages([{ name: 'guide', path: '/guide', reads: [], mock: nothing, empty: nothing }, { name: 'guide-id', path: '/guide/domain', reads: [], mock: nothing, empty: nothing }]);
+''')
+
+write('zz-studio.spec.ts', r'''
+import type { Page } from '@playwright/test';
+import { answers, pages } from './zz-pages';
+
+const MODULES = [{ id: 'studio', version: '1', label: 'کارگاه', enabled: true, reason: null, settings: [], entities: [{ type: 'studio_composition', label: 'اسلاید', label_plural: 'اسلایدها', title_field: 'title', schema: { type: 'object', properties: {} } }] }];
+const text = (id: string, page: number, value: string, props?: object) => ({ id, at: { page }, content: { type: 'text', text: value }, ...(props && { props }) });
+const document = {
+	format: 1, kind: 'paged', canvas: { width: 1080, height: 1350 },
+	tracks: [
+		{ id: 'title', kind: 'visual', items: [text('t1', 0, 'سه نکتهٔ نمونه', { background: '#0F766E' }), text('t2', 1, 'نکتهٔ یکم', { background: '#FFFFFF' })] },
+		{ id: 'body', kind: 'visual', items: [text('b1', 0, 'متن نمونهٔ صفحهٔ یکم'), text('b2', 1, 'متن نمونهٔ صفحهٔ دوم')] }
+	]
+};
+const row = (id: string, title: string) => ({ id, version: 2, updated_at: '2026-12-07T08:30:00Z', data: { title, document } });
+const ROWS = [row('s1', 'اسلاید نمونه'), row('s2', 'معرفی خدمات')];
+const PICTURE = "<svg xmlns='http://www.w3.org/2000/svg' width='1080' height='1350'><rect width='1080' height='1350' fill='#0f766e'/></svg>";
+
+const mock = (rows: unknown[]) => async (page: Page) => {
+	await answers({ 'GET /v1/modules': MODULES, 'POST /v1/theme/preview': { html: '<!doctype html>', pages: [], colors: { primary: '#0f766e', accent: '#b45309' } } })(page);
+	await page.route('**/v1/entities/studio_composition**', (route) => {
+		const path = new URL(route.request().url()).pathname;
+		return route.fulfill({ json: path.endsWith('/s1') ? ROWS[0] : { items: rows, next: null } });
+	});
+	await page.route('**/v1/studio/compositions/*/pages/*/preview**', (route) => route.fulfill({ contentType: 'image/svg+xml', body: PICTURE }));
+};
+const missing = (page: Page) => page.route('**/v1/entities/studio_composition/s1', (route) => route.fulfill({ status: 404, json: { title: 'not found', code: 'entity.not_found' } }));
+pages([
+	{ name: 'studio', path: '/studio', reads: ['**/v1/entities/studio_composition**'], mock: mock(ROWS), empty: mock([]) },
+	{ name: 'studio-id', path: '/studio/s1', reads: ['**/v1/entities/studio_composition**'], mock: mock(ROWS), empty: missing }
+]);
+''')
+
+write('zz-languages.spec.ts', r'''
+import { answers, pages } from './zz-pages';
+
+const languages = (enabled: string[]) => ({ 'GET /v1/settings/languages': { value: { base: 'fa', enabled }, version: 1 } });
+const row = (id: string, title: string) => ({ id, version: 1, updated_at: '2026-12-07T08:30:00Z', data: { title, slug: id } });
+const field = (path: string, base: string, text: string | null, state: string) => ({ path, base, text, state });
+const LISTS = { 'GET /v1/entities/page': { items: [row('about', 'دربارهٔ ما')], next: null }, 'GET /v1/entities/post': { items: [row('tax', 'راهنمای مالیات')], next: null } };
+const view = { published: true, fields: [field('title', 'کافه نمونه', 'Sample Cafe', 'done'), field('tagline', 'قهوهٔ تازه', null, 'missing'), field('footer', 'تماس با ما', 'Contact us', 'stale')] };
+pages([
+	{ name: 'languages', path: '/languages', reads: ['**/v1/settings/languages'], mock: answers(languages(['fa', 'en'])), empty: answers(languages([])) },
+	{
+		name: 'translations', path: '/translations', reads: ['**/v1/settings/languages', '**/v1/translations/**'],
+		mock: answers({ ...languages(['fa', 'en']), ...LISTS, 'GET /v1/translations/en/settings/site': view }),
+		empty: answers(languages([]))
+	}
+]);
+''')
+
+write('zz-mcp.spec.ts', r'''
+import { answers, pages } from './zz-pages';
+
+const key = (id: string, label: string, over: object = {}) => ({ id, label, created_at: '2026-12-01T07:00:00Z', expires_at: '2027-03-01T07:00:00Z', last_used_at: null, types: null, unpublished: false, api: null, ...over });
+const names = { 'GET /v1/mcp/types': { items: [{ type: 'post', label: 'نوشته', read: true, propose: true }, { type: 'page', label: 'صفحه', read: true, propose: false }] }, 'GET /v1/api/names': { items: [{ name: 'post.list', label: 'فهرست نوشته‌ها', waits: false }] } };
+const keys = (list: unknown[]) => answers({ ...names, 'POST /v1/commands/mcp.key.list': { keys: list } });
+pages([{ name: 'mcp', path: '/mcp', reads: ['**/v1/commands/mcp.key.list', '**/v1/mcp/types'], mock: keys([key('k1', 'دستیار نمونه', { last_used_at: '2026-12-07T09:00:00Z' }), key('k2', 'برنامهٔ حسابداری', { api: ['post.list'] })]), empty: keys([]) }]);
+''')
+
+write('zz-week.spec.ts', r'''
+import { answers, pages } from './zz-pages';
+
+const item = (id: string, day: string, title: string, state: string, channel = 'bale') => ({ id, post_id: 'tax', channel, day, title, text: title, state });
+const days = (items: ReturnType<typeof item>[]) => Array.from({ length: 7 }, (_, i) => {
+	const day = `2026-12-${String(8 + i).padStart(2, '0')}`;
+	return { day, items: items.filter((x) => x.day === day) };
+});
+const week = (items: ReturnType<typeof item>[], posts: unknown[]) =>
+	answers({ 'POST /v1/commands/content.plan.week': { today: '2026-12-08', days: days(items), missed: [], posts, channel: true, handle: '@sample' } });
+pages([{
+	name: 'content-week', path: '/content/week', reads: ['**/v1/commands/content.plan.week'],
+	mock: week([item('p1', '2026-12-08', 'راهنمای مالیات', 'planned'), item('p2', '2026-12-10', 'دفتر تازهٔ ما', 'done', 'site')], [{ id: 'tax', title: 'راهنمای مالیات', published: true }]),
+	empty: week([], [])
+}]);
+''')
+
+write('zz-appointments.spec.ts', r'''
+import type { Page } from '@playwright/test';
+import { answers, pages } from './zz-pages';
+
+const choice = (values: string[], labels: string[]) => ({ type: 'string', enum: values, 'x-labels': labels });
+const entity = (type: string, label: string, properties: object = {}) => ({ type, label, label_plural: label, title_field: 'name', schema: { type: 'object', properties } });
+const MODULES = [{
+	id: 'appointments', version: '1', label: 'نوبت‌دهی', enabled: true, reason: null, settings: [],
+	entities: [
+		entity('booking', 'نوبت', { status: choice(['booked', 'confirmed', 'attended', 'cancelled'], ['رزرو شده', 'تأیید شده', 'آمد', 'لغو شد']) }),
+		entity('booking_settings', 'تنظیمات نوبت', {
+			key: { type: 'string' },
+			online: { type: 'boolean', 'x-label': 'رزرو اینترنتی' },
+			horizon_days: { type: 'integer', 'x-label': 'تا چند روز جلوتر', default: 30 },
+			confirmation: choice(['auto', 'manual'], ['خودکار', 'با تأیید'])
+		}),
+		entity('availability_override', 'تعطیلی'), entity('location', 'شعبه'), entity('provider', 'همکار')
+	]
+}];
+const row = (id: string, data: Record<string, unknown>) => ({ id, version: 1, data, updated_at: '2026-12-01T00:00:00Z' });
+const list = (items: unknown[]) => ({ items, next: null, ref_titles: {} });
+const booking = (id: string, start: string, name: string, status: string) => ({ id, start_label: start, end_label: '۱۱:۰۰', service: 'ویزیت', service_id: 'sv1', status, name, mobile: '09120000000', tracking_code: 'A1B2', allowed: ['confirmed', 'cancelled'], movable: true, reminder: null });
+const ahead = (id: string, date: string, name: string) => ({ id, date, day_label: 'سه‌شنبه ۱۷ آذر', start_label: '۱۰:۳۰', service: 'ویزیت', provider: 'دکتر نمونه', name, mobile: '09120000000', status: 'booked', tracking_code: 'C3D4', updated_at: '2026-12-07T08:00:00Z' });
+
+const mock = (full: boolean) =>
+	answers({
+		'GET /v1/modules': MODULES,
+		'POST /v1/commands/appointment.day': { date_label: 'سه‌شنبه ۱۷ آذر ۱۴۰۵', providers: [{ id: 'pr1', name: 'دکتر نمونه', bookings: full ? [booking('b1', '۱۰:۳۰', 'مراجعهٔ نمونهٔ یک', 'booked'), booking('b2', '۱۲:۰۰', 'مراجعهٔ نمونهٔ دو', 'confirmed')] : [] }] },
+		'POST /v1/commands/appointment.upcoming': { bookings: full ? [ahead('b1', '2026-12-08', 'مراجعهٔ نمونهٔ یک'), ahead('b3', '2026-12-09', 'مراجعهٔ نمونهٔ سه')] : [], waiting: full ? 1 : 0 },
+		'GET /v1/entities/availability_override': list(full ? [row('o1', { from: '2026-12-20', until: '2026-12-21', kind: 'closed', note: 'تعطیلی نمونه' })] : []),
+		'GET /v1/entities/location': list(full ? [row('l1', { name: 'شعبهٔ مرکزی' })] : []),
+		'GET /v1/entities/provider': list(full ? [row('pr1', { name: 'دکتر نمونه' })] : []),
+		'GET /v1/entities/booking_settings': list(full ? [row('bs', { key: 'site', online: true, horizon_days: 21, confirmation: 'manual' })] : []),
+		'POST /v1/commands/appointment.hours.get': { same: true, providers: full ? [{ id: 'pr1', name: 'دکتر نمونه', dated_rules: 0, days: [{ weekday: 'sat', ranges: [{ start: '09:00', end: '17:00' }] }, { weekday: 'mon', ranges: [{ start: '09:00', end: '13:00' }] }] }] : [] },
+		'GET /v1/overview': { services: { ai: { configured: true, providers: [] }, sms: { configured: true, providers: ['test'] }, bale: { own_bot: false, linked: false }, payments: { configured: false, test_mode: false } } }
+	});
+const at = (name: string, path: string, reads: string[]) => ({ name, path, reads, mock: mock(true), empty: mock(false) as (page: Page) => Promise<unknown> });
+const commands = '**/v1/commands/appointment.*';
+pages([
+	// The frame's menu makes these reads too: while they wait there is no frame.
+	{ ...at('appointments', '/appointments', [commands]), bare: ['waiting'] },
+	{ ...at('appointments-all', '/appointments/all', [commands]), bare: ['waiting'] },
+	at('appointments-closed', '/appointments/closed', ['**/v1/entities/**']),
+	at('appointments-settings', '/appointments/settings', ['**/v1/entities/booking_settings**', '**/v1/commands/appointment.hours.*'])
+]);
+''')
+
 # The two drawing flags: with them off, the same build against itself differed now and
 # then by about 30 pixels at a button's rounded edge. Chromium then redraws only the
 # part of a tile that changed (partial raster) and picks its drawing code by processor
@@ -296,7 +548,7 @@ PY
 }
 
 # Every page's name, so that a whole name asked for takes only that page.
-all='["visits-overview","visits-pages","visits-sources","visits-devices","visits-places","visits-clicks","visits-paths","visits-live","shop","shop-categories","shop-categories-id","shop-products-id","shop-requests","shop-requests-id","shop-orders","shop-orders-id","shop-delivery","shop-delivery-id","shop-settings","charges-unit-id","crm","crm-queue","crm-import","sales","sales-numbers","crm-notice","charges","charges-setup","channels","modules","e-type","e-type-id","e-type-id-page","settings-group-site","settings-group-theme","settings-group-brain","settings-group-ai","settings-group-notify"]'
+all='["visits-overview","visits-pages","visits-sources","visits-devices","visits-places","visits-clicks","visits-paths","visits-live","shop","shop-categories","shop-categories-id","shop-products-id","shop-requests","shop-requests-id","shop-orders","shop-orders-id","shop-delivery","shop-delivery-id","shop-settings","charges-unit-id","crm","crm-queue","crm-import","sales","sales-numbers","crm-notice","charges","charges-setup","channels","modules","e-type","e-type-id","e-type-id-page","settings-group-site","settings-group-theme","settings-group-brain","settings-group-ai","settings-group-notify","daftar","daftar-query","usage","wallet","account","files","outbox","agent","daftar-t-table","colleagues","end-users","fleet-requests","fleet","plans","inbox","home","overview","control","guide","guide-id","studio","studio-id","languages","translations","mcp","content-week","appointments","appointments-all","appointments-closed","appointments-settings"]'
 shoot "$base_ref" base 4311 &
 b=$!
 shoot "$head_ref" head 4312 &
