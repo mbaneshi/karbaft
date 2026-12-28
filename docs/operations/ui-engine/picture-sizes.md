@@ -1,5 +1,7 @@
 # A picture takes a copy that covers the place it is drawn in
 
+**Where it stands (2026-12-28, stopped on the founder's word):** head is consistent (code b431d30dd, server suite 1919 passed, 1 failed, 2 ignored: the one failure is the expected hash); the 16:9 saving is measured; the public-site pictures and `boundary-check` after this report edit were not run again.
+
 **Status (2026-12-28):** finished on branch `claude/picture-sizes`, base
 `origin/train/v0.18.44` (8a78d4726). Not merged, no pull request. **Waits for the
 founder:** one expected page hash differs (below). Next, on a yes: refresh that one
@@ -10,10 +12,26 @@ line and merge. One test is red on this branch until then.
 A template tells the browser how wide a picture will be drawn (`sizes`), and the
 browser picks the stored copy from that. Two lists claimed more than the grids draw:
 a gallery tile and a before and after pair. `crates/server/src/render.rs` corrects
-those two; every other list is as before. A theme may crop a box to a square (the
-storefront theme does), so each length covers that crop. No `sizes="auto"`: it reads
-a box's width only, and every picture box here can crop. No script, no kernel
-change, nothing stored.
+those two where a smaller copy still covers a **16:9** picture after its crop (4:3
+box in the default theme, square in the storefront theme); elsewhere they are as
+before. No `sizes="auto"`: it reads a box's width only. No script, no kernel change,
+nothing stored. `v0.18.47` has the same lists, template and storage code as the base.
+
+## What is saved, 24 photos cut to 16:9
+
+KiB of pictures, today → with the repair; the same under both themes.
+
+| where | plain | detailed |
+|---|---|---|
+| gallery, 768 px, 1x | 713 → 135 | 1612 → 280 |
+| gallery, 768 px, 2x | 4319 → 713 | 7727 → 1612 |
+| gallery, 1280 px, 1x and 2x | nothing saved | nothing saved |
+| pair (two photos), 360 px | nothing saved | nothing saved |
+| pair, 390 px, 1x | 59 → 11 | 134 → 23 |
+| pair, 390 px, 2x | 360 → 59 | 642 → 134 |
+
+Over the four gallery readings together: 42% (plain), 40% (detailed), all of it at
+768 px.
 
 ## Copies taken
 
@@ -28,12 +46,12 @@ than the box shows after its crop: today's copy, not changed here.
 | hero, split | 280; SML | 310; MLL | 336; MLL | 400; MLL |
 | picture and text | 320; SML | 350; MLL | 356; MLL | 420; MLL |
 | single picture | 320; SML | 350; MLL | 728; LLL | 856; LLL |
-| gallery grid | 320; SML | 350; MLL | 232; MLL → **SML** | 202; MLL → **SML** |
+| gallery grid | 320; SML | 350; MLL | 232; MLL → **SML** | 202; MLL |
 | gallery, scrolling | 256; SML | 280; SML | 288; SML | 288; SML |
 | cards, 3 and 6 | 278; SML | 308; MLL | 190; MLL | 233; MLL |
 | cards, 2 | 278; SML | 308; MLL | 314; MLL | 378; MLL |
 | team portrait | 72; SSS | 72; SSS | 72; SSS | 72; SSS |
-| before and after | 156; SML → **SMM** | 171; MLL → **SML** | 360; MLL | 424; MLL |
+| before and after | 156; SML | 171; MLL → **SML** | 360; MLL | 424; MLL |
 
 ### Storefront theme
 
@@ -41,10 +59,10 @@ than the box shows after its crop: today's copy, not changed here.
 |---|---|---|---|---|
 | picture and text | 320; S*M*L | 350; MLL | 356; MLL | 484; MLL |
 | single picture | 320; S*M*L | 350; MLL | 728; LLL | 984; LLL |
-| gallery grid | 154; SML | 169; MLL | 173; MLL → **SML** | 237; MLL → **SML** |
+| gallery grid | 154; SML | 169; MLL | 173; MLL → **SML** | 237; MLL |
 | photo cards | 318; S*M*L | 348; MLL | 352; MLL | 229; SML |
 | team portrait | 72; SSS | 72; SSS | 72; SSS | 72; SSS |
-| before and after | 156; SML → **SMM** | 171; MLL → **SML** | 360; MLL | 488; MLL |
+| before and after | 156; SML | 171; MLL → **SML** | 360; MLL | 488; MLL |
 
 **Cells short on today's build and still short** (storefront, 360 px): picture and
 text, single picture and photo cards, each 320 at 1x and 640 at 2x. The storefront's
@@ -55,11 +73,12 @@ short of its square crop at 1x and 2x.
 The new copies were read in Chromium from the two new lists; the drawn widths from a
 probe of every picture block.
 
-**What the table does not cover:** it is for 4:3 pictures. A wider picture loses
-more to the same crop and needs more pixels; in a tile or a pair, where the lengths
-are narrower now, such a picture can get one copy smaller than today.
+**What the table does not cover:** the marks are for 4:3 pictures; the test holds
+the same rule for 16:9. It holds at 360, 390, 768 and 1280 px; widths between them
+were not measured, and just above 640 px a default-theme tile is drawn wider than
+its new length. A picture wider than 16:9 was not tried.
 
-## The 24-photo gallery at 360 px, 2x
+## The 24-photo gallery (4:3) at 360 px, 2x
 
 Invented 2400×1800 pictures (plain: light grain; detailed: heavy), uploaded by
 `karb pack apply`; made anew, not the files of `page-weight.md`. KiB of pictures,
@@ -95,7 +114,7 @@ will differ from these.
 ## The one expected hash that differs
 
 `crates/server/tests/fixtures/golden/proof.txt`, line `storefront/`: `641ad8d9…` →
-`86dd7c2d…`, not refreshed, so `proof_site::every_proof_page_renders_stable` is red.
+`2ca58874…`, not refreshed, so `proof_site::every_proof_page_renders_stable` is red.
 The whole difference in that page's HTML, four gallery tiles; with `sizes`
 attributes removed the two pages are equal:
 
@@ -104,16 +123,16 @@ attributes removed the two pages are equal:
 +++ page after
 @@ -317 +317 @@
 -<img class="media" src="/media/*" srcset="/media/*?w=320 320w, /media/*?w=640 640w, /media/*?w=1280 1280w" sizes="(min-width: 40rem) 24rem, calc(100vw - 2.5rem)" alt="طرح یک میز" loading="lazy" decoding="async"><figcaption>میز</figcaption></figure></li>
-+<img class="media" src="/media/*" srcset="/media/*?w=320 320w, /media/*?w=640 640w, /media/*?w=1280 1280w" sizes="(min-width: 40rem) 18rem, (min-width: 27.5rem) calc(50vw - 1.5rem), calc(100vw - 2.5rem)" alt="طرح یک میز" loading="lazy" decoding="async"><figcaption>میز</figcaption></figure></li>
++<img class="media" src="/media/*" srcset="/media/*?w=320 320w, /media/*?w=640 640w, /media/*?w=1280 1280w" sizes="(min-width: 64rem) 24rem, (min-width: 40rem) 18rem, calc(100vw - 2.5rem)" alt="طرح یک میز" loading="lazy" decoding="async"><figcaption>میز</figcaption></figure></li>
 @@ -319 +319 @@
 -<img class="media" src="/media/*" srcset="/media/*?w=320 320w, /media/*?w=640 640w, /media/*?w=1280 1280w" sizes="(min-width: 40rem) 24rem, calc(100vw - 2.5rem)" alt="طرح یک صندلی" loading="lazy" decoding="async"><figcaption>صندلی</figcaption></figure></li>
-+<img class="media" src="/media/*" srcset="/media/*?w=320 320w, /media/*?w=640 640w, /media/*?w=1280 1280w" sizes="(min-width: 40rem) 18rem, (min-width: 27.5rem) calc(50vw - 1.5rem), calc(100vw - 2.5rem)" alt="طرح یک صندلی" loading="lazy" decoding="async"><figcaption>صندلی</figcaption></figure></li>
++<img class="media" src="/media/*" srcset="/media/*?w=320 320w, /media/*?w=640 640w, /media/*?w=1280 1280w" sizes="(min-width: 64rem) 24rem, (min-width: 40rem) 18rem, calc(100vw - 2.5rem)" alt="طرح یک صندلی" loading="lazy" decoding="async"><figcaption>صندلی</figcaption></figure></li>
 @@ -321 +321 @@
 -<img class="media" src="/media/*" srcset="/media/*?w=320 320w, /media/*?w=640 640w, /media/*?w=1280 1280w" sizes="(min-width: 40rem) 24rem, calc(100vw - 2.5rem)" alt="طرح یک قفسه" loading="lazy" decoding="async"><figcaption>قفسه</figcaption></figure></li>
-+<img class="media" src="/media/*" srcset="/media/*?w=320 320w, /media/*?w=640 640w, /media/*?w=1280 1280w" sizes="(min-width: 40rem) 18rem, (min-width: 27.5rem) calc(50vw - 1.5rem), calc(100vw - 2.5rem)" alt="طرح یک قفسه" loading="lazy" decoding="async"><figcaption>قفسه</figcaption></figure></li>
++<img class="media" src="/media/*" srcset="/media/*?w=320 320w, /media/*?w=640 640w, /media/*?w=1280 1280w" sizes="(min-width: 64rem) 24rem, (min-width: 40rem) 18rem, calc(100vw - 2.5rem)" alt="طرح یک قفسه" loading="lazy" decoding="async"><figcaption>قفسه</figcaption></figure></li>
 @@ -323 +323 @@
 -<img class="media" src="/media/*" srcset="/media/*?w=320 320w, /media/*?w=640 640w, /media/*?w=1280 1280w" sizes="(min-width: 40rem) 24rem, calc(100vw - 2.5rem)" alt="طرح یک نیمکت" loading="lazy" decoding="async"><figcaption>نیمکت</figcaption></figure></li></ul></div></section>
-+<img class="media" src="/media/*" srcset="/media/*?w=320 320w, /media/*?w=640 640w, /media/*?w=1280 1280w" sizes="(min-width: 40rem) 18rem, (min-width: 27.5rem) calc(50vw - 1.5rem), calc(100vw - 2.5rem)" alt="طرح یک نیمکت" loading="lazy" decoding="async"><figcaption>نیمکت</figcaption></figure></li></ul></div></section>
++<img class="media" src="/media/*" srcset="/media/*?w=320 320w, /media/*?w=640 640w, /media/*?w=1280 1280w" sizes="(min-width: 64rem) 24rem, (min-width: 40rem) 18rem, calc(100vw - 2.5rem)" alt="طرح یک نیمکت" loading="lazy" decoding="async"><figcaption>نیمکت</figcaption></figure></li></ul></div></section>
 ```
 
 On a yes:
@@ -124,19 +143,16 @@ UPDATE_GOLDEN=1 cargo test -p karb-server --test proof_site every_proof_page_ren
 
 ## Checks
 
-On the code of this branch, built from this branch's own sources: the whole
-workspace with `--features mcp,karb-server/charges,karb-server/content,karb-server/channels`
-(`scripts/ci-test`), 4852 passed, 1 failed (the hash above), 12 ignored;
-public-site browser suite 153 of 153, reference pictures unchanged;
-`boundary-check` passes. Element positions were last compared for an earlier form of
-this change, not for this one.
+On code b431d30dd: `cargo test -p karb-server --features mcp,charges,content,channels`,
+1919 passed, 1 failed, 2 ignored (the failure is the hash above); `boundary-check` passed. The public-site browser
+suite last passed (153 of 153) before the two lists changed to their present form.
 
 ## Test
 
 `crates/server/tests/picture_sizes.rs`: for every block, width and density in the
 tables, the copy taken covers the box after its crop or is the copy taken before.
-Red with `auto` on the pair (storefront, 360, 2x), with the pair's lengths narrowed,
-and with the tile's.
+Its pictures are 16:9. Red with the pair's narrow length made narrower (storefront,
+360, 3x: takes 640, needs 832).
 
 ```
 cargo test -p karb-server --test picture_sizes
