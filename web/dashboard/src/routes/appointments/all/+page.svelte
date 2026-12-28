@@ -120,6 +120,7 @@
 			gap: var(--space-gap-inline);
 			padding: 0.2rem 0;
 			border: 0;
+			overflow-wrap: anywhere;
 		}
 		td::before {
 			content: attr(data-label);
