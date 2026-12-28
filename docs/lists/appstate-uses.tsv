@@ -1,0 +1,264 @@
+# Uses by kind, of 954: (a) 212 = 22%, (b) 265 = 28%, (c) 82 = 9%, (d) 46 = 5%, (e) 48 = 5%, (f) 88 = 9%, (g) 213 = 22%. (g) is time-and-ids 154, commands 42, approval-queue 11, settings-check 4, waiting-items 1, health 1.
+# With (a) to (e) open, 0 of 18 rows that take AppState lose it: none. If time, ids and running a command (given by Ctx and Command) count as open too, 6: Content plan, Offers and demo links, Studio, Search engines, Languages, Wallet's shop front.
+# Stays in 12 rows: Booking, Keys and MCP, Control room, Agent and brief, Page builder and look, Visitor numbers, Members and plans, Sign-in and staff, Files, Notices and inbox, Packs and samples, Dashboard shell. F's guess (four or five uses, no own state) holds by volume: database, site facts, drawing, time and ids, commands are 79% of uses. It does not hold for every row: 12 keep something with a memory (88 uses). Much of that is limiters, the closed-site switch and job supervision, which shared names could give; Visitor numbers (visit buffers, open visit paths) does need state of its own, and Files, Members and Sign-in hold service objects.
+row	field of AppState	times	used for	kind
+Booking	pool	3	reads and writes	a
+Booking	(whole state) -> language::for_lang_of	3	site language facts	b
+Booking	(whole state) -> readiness::missing	1	module setup lacking	b
+Booking	config	4	reads site config	b
+Booking	end_users	1	is sign-in on	b
+Booking	live	2	site name, language	b
+Booking	modules	4	is module on	b
+Booking	(whole state) -> forms::render_in_lang	3	redraws the form	c
+Booking	(whole state) -> public::base_ctx	2	site frame data	c
+Booking	(whole state) -> public::base_ctx_in	1	site frame data	c
+Booking	(whole state) -> public::load_page	1	loads site page	c
+Booking	(whole state) -> public::server_error	7	server error page	c
+Booking	renderer	1	draws a page	c
+Booking	end_users	1	sends SMS code	d
+Booking	booking_limiter	2	limits how often	f
+Booking	booking_limits	7	limits how often	f
+Booking	end_users	2	limits how often	f
+Booking	intake_limiter	1	limits how often	f
+Booking	commands	5	runs a command	g:commands
+Booking	clock	7	the time now	g:time-and-ids
+Booking	ids	3	makes new ids	g:time-and-ids
+Content plan	commands	2	runs a command	g:commands
+Content plan	clock	1	the time now	g:time-and-ids
+Content plan	ids	1	makes new ids	g:time-and-ids
+Offers and demo links	(whole state) -> sample_site::forms_closed	1	sample forms closed	b
+Offers and demo links	modules	1	is module on	b
+Offers and demo links	(whole state) -> public::base_ctx	1	site frame data	c
+Offers and demo links	(whole state) -> public::not_found	3	not-found page	c
+Offers and demo links	(whole state) -> public::server_error	3	server error page	c
+Offers and demo links	renderer	1	draws a page	c
+Offers and demo links	commands	2	runs a command	g:commands
+Offers and demo links	clock	2	the time now	g:time-and-ids
+Offers and demo links	ids	2	makes new ids	g:time-and-ids
+Studio	entities	1	reads stored records	a
+Studio	pool	2	reads and writes	a
+Studio	config	2	reads site config	b
+Studio	modules	1	record type definition	b
+Studio	modules	2	is module on	b
+Studio	settings	2	reads stored settings	b
+Studio	files	3	stores, serves files	d
+Studio	files	1	checks upload limits	e
+Studio	policy	2	checks a permission	e
+Studio	clock	2	the time now	g:time-and-ids
+Studio	ids	1	makes new ids	g:time-and-ids
+Keys and MCP	entities	1	reads stored records	a
+Keys and MCP	pool	8	reads and writes	a
+Keys and MCP	modules	7	module declarations list	b
+Keys and MCP	modules	3	record type definition	b
+Keys and MCP	modules	3	is module on	b
+Keys and MCP	policy	2	checks a permission	e
+Keys and MCP	mcp_limits	4	limits how often	f
+Keys and MCP	proposals	3	queues for approval	g:approval-queue
+Keys and MCP	commands	3	reads command catalogue	g:commands
+Keys and MCP	clock	7	the time now	g:time-and-ids
+Keys and MCP	ids	2	makes new ids	g:time-and-ids
+Search engines	pool	4	reads and writes	a
+Search engines	read_pool	5	read-only page reads	a
+Search engines	(whole state) -> language::available	1	site language facts	b
+Search engines	config	6	reads site config	b
+Search engines	modules	3	module declarations list	b
+Search engines	renderer	2	is sample site	b
+Search engines	settings	1	reads stored settings	b
+Search engines	(whole state) -> module_pages::sitemap_entries	1	module page addresses	c
+Search engines	(whole state) -> public::server_error	3	server error page	c
+Search engines	clock	1	the time now	g:time-and-ids
+Control room	pool	8	reads and writes	a
+Control room	read_pool	3	read-only page reads	a
+Control room	config	5	reads site config	b
+Control room	modules	2	is module on	b
+Control room	phone_codes	1	is sending set	b
+Control room	settings	3	reads stored settings	b
+Control room	(whole state) -> public::base_ctx	1	site frame data	c
+Control room	(whole state) -> public::not_found	2	not-found page	c
+Control room	(whole state) -> public::server_error	3	server error page	c
+Control room	renderer	1	draws a page	c
+Control room	policy	3	checks a permission	e
+Control room	bus	1	listens to events	f
+Control room	maintenance	2	waits while closed	f
+Control room	tasks	2	supervises a job	f
+Control room	commands	2	runs a command	g:commands
+Control room	clock	12	the time now	g:time-and-ids
+Control room	ids	3	makes new ids	g:time-and-ids
+Agent and brief	pool	16	reads and writes	a
+Agent and brief	assistant	6	assistant switch state	b
+Agent and brief	config	8	reads site config	b
+Agent and brief	modules	1	is module on	b
+Agent and brief	modules	2	module declarations list	b
+Agent and brief	settings	3	reads stored settings	b
+Agent and brief	(whole state) -> public::load_page_by_id	2	loads site page	c
+Agent and brief	(whole state) -> public::render_page	1	draws a page	c
+Agent and brief	agent	2	AI chat provider	d
+Agent and brief	assistant	7	runs AI assistant	d
+Agent and brief	files	4	stores, serves files	d
+Agent and brief	readers	1	document reader process	d
+Agent and brief	(whole state) -> CurrentUser	1	who is asking	e
+Agent and brief	(whole state) -> api/daftar::readable_tables	1	which tables readable	e
+Agent and brief	policy	9	checks a permission	e
+Agent and brief	agent	2	limits picture work	f
+Agent and brief	bot_limits	1	limits how often	f
+Agent and brief	maintenance	2	waits while closed	f
+Agent and brief	tasks	2	supervises a job	f
+Agent and brief	changesets	4	queues for approval	g:approval-queue
+Agent and brief	proposals	2	queues for approval	g:approval-queue
+Agent and brief	commands	3	reads command catalogue	g:commands
+Agent and brief	commands	2	runs a command	g:commands
+Agent and brief	clock	14	the time now	g:time-and-ids
+Agent and brief	ids	6	makes new ids	g:time-and-ids
+Page builder and look	pool	17	reads and writes	a
+Page builder and look	read_pool	6	read-only page reads	a
+Page builder and look	(whole state) -> language::claims	1	site language facts	b
+Page builder and look	(whole state) -> language::for_base	3	site language facts	b
+Page builder and look	(whole state) -> language::for_base_of	2	site language facts	b
+Page builder and look	(whole state) -> language::for_lang	2	site language facts	b
+Page builder and look	(whole state) -> language::for_lang_of	2	site language facts	b
+Page builder and look	(whole state) -> language::has_translated_post	1	site language facts	b
+Page builder and look	(whole state) -> language::nav_pages	1	site language facts	b
+Page builder and look	(whole state) -> language::retired	2	site language facts	b
+Page builder and look	(whole state) -> language::translated_page	3	site language facts	b
+Page builder and look	(whole state) -> language::translated_posts_of	1	site language facts	b
+Page builder and look	(whole state) -> readiness::closed_addresses	1	addresses now closed	b
+Page builder and look	config	2	reads site config	b
+Page builder and look	end_users	2	is sign-in on	b
+Page builder and look	live	5	site name, language	b
+Page builder and look	modules	4	module declarations list	b
+Page builder and look	modules	2	is module on	b
+Page builder and look	settings	8	reads stored settings	b
+Page builder and look	(whole state) -> booking::block_view	1	draws booking block	c
+Page builder and look	renderer	13	draws a page	c
+Page builder and look	policy	3	checks a permission	e
+Page builder and look	(whole state) -> analytics::count	1	counts a visit	f
+Page builder and look	buyer_limits	2	limits how often	f
+Page builder and look	intake_limiter	1	limits how often	f
+Page builder and look	changesets	2	queues for approval	g:approval-queue
+Page builder and look	commands	9	runs a command	g:commands
+Page builder and look	settings	3	validates a setting	g:settings-check
+Page builder and look	clock	11	the time now	g:time-and-ids
+Page builder and look	ids	9	makes new ids	g:time-and-ids
+Visitor numbers	pool	23	reads and writes	a
+Visitor numbers	config	2	reads site config	b
+Visitor numbers	(whole state) -> ClientKey	1	who is asking	e
+Visitor numbers	analytics	4	buffers visit counts	f
+Visitor numbers	bazdid	6	buffers visit counts	f
+Visitor numbers	bazdid	1	limits visitor calls	f
+Visitor numbers	maintenance	1	waits while closed	f
+Visitor numbers	tasks	1	supervises a job	f
+Visitor numbers	clock	6	the time now	g:time-and-ids
+Members and plans	pool	19	reads and writes	a
+Members and plans	(whole state) -> language::available	1	site language facts	b
+Members and plans	config	5	reads site config	b
+Members and plans	end_users	14	is sign-in on	b
+Members and plans	live	2	site name, language	b
+Members and plans	(whole state) -> public::base_ctx	3	site frame data	c
+Members and plans	(whole state) -> public::load_page	1	loads site page	c
+Members and plans	(whole state) -> public::not_found	3	not-found page	c
+Members and plans	(whole state) -> public::server_error	13	server error page	c
+Members and plans	renderer	3	draws a page	c
+Members and plans	end_users	1	sends SMS code	d
+Members and plans	files	1	stores, serves files	d
+Members and plans	payments	2	payment gateway, wallet	d
+Members and plans	plans	3	who is paying	e
+Members and plans	policy	2	checks a permission	e
+Members and plans	end_users	1	passes sign-in state	f
+Members and plans	end_users	10	limits how often	f
+Members and plans	plans	1	limits how often	f
+Members and plans	commands	2	runs a command	g:commands
+Members and plans	clock	12	the time now	g:time-and-ids
+Members and plans	ids	4	makes new ids	g:time-and-ids
+Sign-in and staff	pool	21	reads and writes	a
+Sign-in and staff	config	13	reads site config	b
+Sign-in and staff	live	2	site name, language	b
+Sign-in and staff	phone_codes	6	is sending set	b
+Sign-in and staff	settings	2	reads stored settings	b
+Sign-in and staff	phone_codes	2	sends login code	d
+Sign-in and staff	policy	2	checks a permission	e
+Sign-in and staff	login_by_ip	2	limits how often	f
+Sign-in and staff	login_by_user	2	limits how often	f
+Sign-in and staff	passwords	4	bounded password work	f
+Sign-in and staff	phone_codes	2	passes sign-in state	f
+Sign-in and staff	phone_codes	9	limits how often	f
+Sign-in and staff	commands	2	runs a command	g:commands
+Sign-in and staff	settings	1	validates a setting	g:settings-check
+Sign-in and staff	clock	9	the time now	g:time-and-ids
+Sign-in and staff	ids	1	makes new ids	g:time-and-ids
+Files	pool	2	reads and writes	a
+Files	(whole state) -> app_mounts::member_storage_open	1	member storage on	b
+Files	config	3	reads site config	b
+Files	files	19	stores, serves files	d
+Files	(whole state) -> CurrentUser	1	who is asking	e
+Files	files	4	checks upload limits	e
+Files	policy	3	checks a permission	e
+Files	files	5	holds file service	f
+Files	files	1	limits parallel uploads	f
+Files	maintenance	1	waits while closed	f
+Files	tasks	1	supervises a job	f
+Files	clock	12	the time now	g:time-and-ids
+Files	ids	1	makes new ids	g:time-and-ids
+Languages	pool	11	reads and writes	a
+Languages	(whole state) -> seo::url	1	site address link	b
+Languages	live	1	site name, language	b
+Languages	settings	4	reads stored settings	b
+Languages	policy	1	checks a permission	e
+Languages	commands	1	runs a command	g:commands
+Notices and inbox	pool	6	reads and writes	a
+Notices and inbox	policy	1	checks a permission	e
+Notices and inbox	maintenance	1	waits while closed	f
+Notices and inbox	tasks	1	supervises a job	f
+Notices and inbox	clock	3	the time now	g:time-and-ids
+Notices and inbox	ids	2	makes new ids	g:time-and-ids
+Notices and inbox	inbox	1	lists what waits	g:waiting-items
+Wallet's shop front	pool	5	reads and writes	a
+Wallet's shop front	config	1	reads site config	b
+Wallet's shop front	modules	1	module declarations list	b
+Wallet's shop front	payments	2	payment gateway, wallet	d
+Wallet's shop front	policy	2	checks a permission	e
+Wallet's shop front	commands	1	runs a command	g:commands
+Wallet's shop front	clock	2	the time now	g:time-and-ids
+Wallet's shop front	ids	2	makes new ids	g:time-and-ids
+Packs and samples	pool	27	reads and writes	a
+Packs and samples	read_pool	1	read-only page reads	a
+Packs and samples	(whole state) -> language::available	1	site language facts	b
+Packs and samples	(whole state) -> language::for_base	2	site language facts	b
+Packs and samples	(whole state) -> language::for_lang	2	site language facts	b
+Packs and samples	(whole state) -> language::retired	1	site language facts	b
+Packs and samples	config	7	reads site config	b
+Packs and samples	modules	5	module declarations list	b
+Packs and samples	modules	19	record type definition	b
+Packs and samples	modules	7	is module on	b
+Packs and samples	registry	1	reads settings schemas	b
+Packs and samples	settings	10	reads stored settings	b
+Packs and samples	(whole state) -> public::base_ctx_in	1	site frame data	c
+Packs and samples	(whole state) -> public::server_error	2	server error page	c
+Packs and samples	renderer	1	draws a page	c
+Packs and samples	files	1	stores, serves files	d
+Packs and samples	(whole state) -> CurrentUser	1	who is asking	e
+Packs and samples	sample_forms	1	cached sample switch	f
+Packs and samples	commands	7	runs a command	g:commands
+Packs and samples	commands	1	reads command catalogue	g:commands
+Packs and samples	clock	6	the time now	g:time-and-ids
+Packs and samples	ids	4	makes new ids	g:time-and-ids
+Dashboard shell	pool	22	reads and writes	a
+Dashboard shell	read_pool	1	read-only page reads	a
+Dashboard shell	config	12	reads site config	b
+Dashboard shell	live	2	site name, language	b
+Dashboard shell	modules	1	module declarations list	b
+Dashboard shell	modules	1	record type definition	b
+Dashboard shell	modules	6	is module on	b
+Dashboard shell	phone_codes	1	is sending set	b
+Dashboard shell	settings	5	reads stored settings	b
+Dashboard shell	(whole state) -> public::base_ctx	1	site frame data	c
+Dashboard shell	(whole state) -> public::not_found	1	not-found page	c
+Dashboard shell	(whole state) -> public::server_error	1	server error page	c
+Dashboard shell	renderer	1	draws a page	c
+Dashboard shell	(whole state) -> api/wallet::may_spend	1	may spend wallet	e
+Dashboard shell	policy	4	checks a permission	e
+Dashboard shell	(whole state) -> public::counted	1	counts a visit	f
+Dashboard shell	(whole state) -> health::ready_checks	1	reports program health	g:health
+Dashboard shell	clock	4	the time now	g:time-and-ids
+Dashboard shell	ids	2	makes new ids	g:time-and-ids
+Shop	(none)	0	takes no AppState	-
+Tasks and colleagues' work	(none)	0	takes no AppState	-
