@@ -134,6 +134,11 @@ The founder answered each item directly in the maintainer's session on 2026-12-0
 | FD-92 | 2026-12-28 | **The new definition of Karbaft (F's text) goes into the repository; the Iranian rules go under "the Iran line", exactly as strict as today.** Point 6: «تعریفِ تازهٔ کاربافت (متنِ F) به مخزن برود: .claude/CLAUDE.md، VISION.md، README.md، مقدمهٔ KERNEL.md. قاعده‌های ایران زیرِ «خطِ ایران»، با همان سختی.» Draft: branch `docs/new-definition` (session 3); it states what is built and what is only the aim. **`.claude/CLAUDE.md` is named by the founder here, but session 3 edits it only on the founder's own words in its own window**; the other files and one "old definition" line in the old documents go ahead. The sales texts of karbaft.ir are not part of this. |
 | FD-93 | 2026-12-28 | **When GitHub's CI is down for a reason other than the code, a full run on the reviewing machine takes its place after one hour; and with more than two unmerged versions in the queue, no session starts new work.** Point 7: «قطعی و صف: اگر CI گیت‌هاب به دلیلی غیر از کد از کار افتاد، بعد از یک ساعت اجرای کامل روی ماشینِ بازبین جای آن حساب می‌شود (با ثبتِ ماشین، کامیت، نتیجه). اگر بیش از دو نسخه ادغام‌نشده در صف است، هیچ نشستی کارِ تازه شروع نمی‌کند.» **What it changes:** FD-74 (the cloud machines' green result), for an outage only; the record of machine, commit and result is part of the rule. |
 | FD-94 | 2026-12-28 | **The repository stays public until the queue v0.18.42 to v0.18.47 is empty; the founder is told when it is, and makes it private.** Point 8: «مخزن عمومی می‌ماند تا صفِ ۴۲ تا ۴۷ خالی شود. وقتی خالی شد به من خبر بده تا خصوصی کنم.» Priority right now, in the founder's words: «اولویتِ همین حالا: صف. مصرفِ هفتگی ۸۶٪ است؛ آزمایش و صفحهٔ طرحِ تازه فقط اگر جلوی یک ادغام را باز می‌کند.» (The queue first; weekly use is 86 percent; an experiment or a new design page only if it opens the way to a merge.) While the repository is public, no row, text or message may carry anything about customers, servers or weaknesses. |
+| FD-95 | 2026-12-28 | **A move of a row is free when a second session ran it and every answer is the same; no second merger for now.** The founder to session 5, about 18:17, answering the sixteen questions «همه بله، با این شرط‌ها» (complete text under the table). Question 16: «۱۶: بله؛ ادغام‌کنندهٔ دوم فعلاً لازم نیست.» **What it changes:** it replaces "asked once for each row of the map" (FD-85) with: a row may move when a second session ran it and every answer is the same. FD-82 (a second merger) rests; FD-83 (a pure move needs no second run) has no case today, because the check script passed none of five real moves. Only session 1 merges. |
+| FD-96 | 2026-12-28 | **If CI is down again for a reason other than the code, session 1 does not ask: after one hour it merges on the reviewing machine's full run and only reports.** First correction: «نشست ۱: اگر CI دوباره به دلیلی غیر از کد قطع شد، از من نپرس. بعد از یک ساعت طبقِ تصمیمِ هفتم با اجرای کاملِ ماشینِ بازبین ادغام کن و فقط گزارش بده.» **What it changes:** FD-93 (the same rule, point 7): the founder is not asked in an outage; the record of machine, commit and result stays. |
+| FD-97 | 2026-12-28 | **No session stays behind a permission question for more than ten minutes.** Second correction: «هیچ نشستی پشتِ پرسشِ اجازه نماند: اگر پرسش تا ده دقیقه بی‌جواب ماند، آن کار را کنار بگذارد، کارِ بعدی را بردارد و در گزارش بنویسد چه پرسشی بود. متنِ پرسشِ سه نشستِ مانده را برایم بیاور.» An unanswered question for ten minutes: set that work aside, take the next work, and write in the report what the question was. It does not make any permission yes: the work stays set aside. |
+| FD-98 | 2026-12-28 | **A trembling test is repaired at its cause, with no automatic repeat; where a device has no safe box, a document is not read.** Questions 10 and 11: «۱۰: علتِ لرزش درست شود؛ تکرارِ خودکار اضافه نشود.» «۱۱: جایی که دستگاه جعبهٔ امن ندارد، سند خوانده نشود.» No retry loop is added to hide a test that sometimes fails; and reading an uploaded document is switched off where the machine cannot give the reader a sandbox. |
+| FD-99 | 2026-12-28 | **Conditions on the other yes answers.** Question 1 (line A): «اول در یک خط بگو کدام آزمون کمتر سخت می‌گیرد و چرا. F ببیند؛ اگر سنجشِ کیفیت است، نه.» (first say in one line which test becomes less strict and why; F looks; if it is a quality measure, no: this agrees with point 4 of FD-86, no measure is loosened). Question 3: «جدولِ صندوق در گوشی اول درست شود.» (the inbox table on a phone is repaired first). Question 12: «بعد از خالی‌شدنِ صف.» (after the queue is empty). The remaining questions were answered yes without conditions; they are work items, not rules. |
 
 **FD-87 to FD-94, the founder's complete text (28 December 2026, about 18:03, to session 5; Persian, verbatim; session 3 records them as the founder asked):**
 
@@ -167,6 +172,23 @@ The founder answered each item directly in the maintainer's session on 2026-12-0
 >
 > اولویتِ همین حالا: صف. مصرفِ هفتگی ۸۶٪ است؛ آزمایش و صفحهٔ طرحِ تازه فقط اگر جلوی یک ادغام
 > را باز می‌کند.
+
+**FD-95 to FD-99, the founder's complete text (28 December 2026, about 18:17, to session 5; Persian, verbatim; items about files, servers and weaknesses are left out of this book because the repository is public):**
+
+>
+> به نشست ۵، از بنیان‌گذار. جوابِ شانزده سؤال: همه بله، با این شرط‌ها.
+> ۱ (خط A): اول در یک خط بگو کدام آزمون کمتر سخت می‌گیرد و چرا. F ببیند؛ اگر سنجشِ کیفیت است، نه.
+> ۳: جدولِ صندوق در گوشی اول درست شود.
+> ۱۰: علتِ لرزش درست شود؛ تکرارِ خودکار اضافه نشود.
+> ۱۱: جایی که دستگاه جعبهٔ امن ندارد، سند خوانده نشود.
+> ۱۲: بعد از خالی‌شدنِ صف.
+> ۱۶: بله؛ ادغام‌کنندهٔ دوم فعلاً لازم نیست.
+>
+> دو اصلاح:
+> - نشست ۱: اگر CI دوباره به دلیلی غیر از کد قطع شد، از من نپرس. بعد از یک ساعت طبقِ تصمیمِ هفتم
+>   با اجرای کاملِ ماشینِ بازبین ادغام کن و فقط گزارش بده.
+> - هیچ نشستی پشتِ پرسشِ اجازه نماند: اگر پرسش تا ده دقیقه بی‌جواب ماند، آن کار را کنار بگذارد،
+>   کارِ بعدی را بردارد و در گزارش بنویسد چه پرسشی بود. متنِ پرسشِ سه نشستِ مانده را برایم بیاور.
 
 **FD-80, the founder's complete text (28 December 2026, about 08:43, to session 5; Persian, verbatim):**
 
