@@ -1014,6 +1014,7 @@ async fn build_parts(
         Box::new(SiteModule),
         Box::new(events),
         part!("hooks", crate::hooks::register),
+        part!("plans", crate::plans::register),
     ];
     let part = |m: &str| built_in.iter().any(|b| b.manifest() == m);
     let mut modules = modules;
@@ -1116,7 +1117,6 @@ async fn build_parts(
     crate::entitlements::register_commands(&mut commands, &modules, gate);
     crate::live::register_commands(&mut commands, &settings);
     let payments = crate::pay::register_commands(&mut commands, &config, &pool, &caps)?;
-    crate::plans::register_commands(&mut commands, &pool);
     let scan_commands = crate::proactive::register_commands(
         &mut commands,
         &config,

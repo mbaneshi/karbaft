@@ -64,6 +64,7 @@ function, `register(builder, pool)`.
 | Row | Its commands |
 |---|---|
 | `hooks` | `notify.link_code` |
+| `plans` | `plans.save`, `plans.refund` |
 
 ## The others
 
