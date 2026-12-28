@@ -1,0 +1,90 @@
+#!/usr/bin/env bash
+# The 48 picture pairs of the visits page between two commits, as they were
+# made on 28 December: fa, en, pt; 360x780 and 1280x860; light and dark;
+# normal, waiting, failed, empty. By hand; no gate. Not polished.
+#
+#   scripts/compare-bazdid BASE HEAD [OUT_DIR]
+#
+# Needs web/dashboard/node_modules of the current checkout (same lock file),
+# Python with Pillow, and Chromium at /opt/pw-browsers/chromium.
+#
+# How: each commit is built in a temporary worktree by the repository's own
+# playwright config (its webServer). The data is invented: the constants of
+# web/dashboard/e2e/bazdid.spec.ts (DAYS, range, visitors) plus the totals
+# below. States: waiting = the read never answers; failed = it answers 500;
+# empty = it answers zero views and visitors. Pixels: Pillow's difference of
+# the two PNGs, counting pixels that are not black.
+set -euo pipefail
+[ $# -ge 2 ] || { sed -n '2,8p' "$0"; exit 2; }
+root=$(git rev-parse --show-toplevel)
+tmp=$(mktemp -d)
+out=${3:-$tmp/pics}
+mkdir -p "$out/base" "$out/head"
+out=$(cd "$out" && pwd)
+trap 'for d in "$tmp"/*-tree; do git -C "$root" worktree remove --force "$d" 2>/dev/null || true; done' EXIT
+
+shoot() { # ref, side
+	local dir="$tmp/$2-tree"
+	git -C "$root" worktree add --quiet --detach "$dir" "$1"
+	ln -s "$root/web/dashboard/node_modules" "$dir/web/dashboard/node_modules"
+	cd "$dir/web/dashboard"
+	python3 -I - <<'PY'
+src = open('e2e/bazdid.spec.ts', encoding='utf-8').read()
+data = src[src.index('const DAYS'):src.index('const BAZDID')]
+body = "import { expect, open, test } from './fixtures';\n" + data + r'''
+const full = { range, totals: { visitors: 31200, views: 74800, avg_seconds: 94, bounce_rate: 0.42 }, trend: DAYS.map((day, i) => ({ day, visitors: visitors[i], views: Math.round(visitors[i] * 2.4) })), previous: null };
+const none = { ...full, totals: { visitors: 0, views: 0, avg_seconds: 0, bounce_rate: 0 } };
+const OUT = process.env.OUT!;
+for (const lang of ['fa', 'en', 'pt'])
+	for (const [w, h] of [[360, 780], [1280, 860]])
+		for (const mode of ['light', 'dark'] as const)
+			for (const state of ['normal', 'waiting', 'failed', 'empty'])
+				test(`${lang} ${w} ${mode} ${state}`, async ({ page, external }) => {
+					void external;
+					await page.route('**/v1/bazdid/**', (route) => {
+						if (state === 'waiting') return;
+						if (state === 'failed') return route.fulfill({ status: 500, json: { title: 'x', detail: 'x' } });
+						return route.fulfill({ json: state === 'empty' ? none : full });
+					});
+					await page.addInitScript((l) => localStorage.setItem('karb.dashboard.lang', l), lang);
+					await page.setViewportSize({ width: w, height: h });
+					await open(page, '/bazdid', mode);
+					if (state === 'waiting') await page.waitForSelector('[aria-busy="true"] .skeleton');
+					else if (state === 'failed') await expect(page.getByRole('alert').first()).toBeVisible();
+					else await page.waitForFunction(() => !document.querySelector('[aria-busy="true"]'));
+					await page.waitForTimeout(600);
+					await page.screenshot({ path: `${OUT}/${lang}-${w}-${mode}-${state}.png`, fullPage: true, animations: 'disabled' });
+				});
+'''
+open('e2e/zz-pics.spec.ts', 'w', encoding='utf-8').write(body)
+open('zz.config.ts', 'w', encoding='utf-8').write("""import base from './playwright.config';
+export default { ...base, testDir: './e2e', testMatch: 'zz-pics.spec.ts', projects: [{ name: 'c', use: { browserName: 'chromium' as const, launchOptions: { executablePath: '/opt/pw-browsers/chromium' } } }] };
+""")
+PY
+	OUT="$out/$2" npx playwright test -c zz.config.ts --trace off --workers 4 2>&1 | grep -E " passed| failed|Error" | tail -3
+	cd "$root"
+}
+
+shoot "$1" base
+shoot "$2" head
+python3 -I - "$out" <<'PY'
+import glob, os, sys
+from PIL import Image, ImageChops
+S = sys.argv[1]
+n = total = 0
+bad = []
+for a in sorted(glob.glob(S + '/base/*.png')):
+    x = Image.open(a).convert('RGB')
+    y = Image.open(S + '/head/' + os.path.basename(a)).convert('RGB')
+    n += 1
+    if x.size != y.size:
+        bad.append((os.path.basename(a), 'size'))
+        continue
+    d = sum(1 for p in ImageChops.difference(x, y).getdata() if p != (0, 0, 0))
+    total += d
+    if d:
+        bad.append((os.path.basename(a), d))
+print(n, 'pairs,', total, 'differing pixels;', len(bad), 'differ', bad[:8])
+sys.exit(1 if bad or n != 48 else 0)
+PY
+echo "pictures in $out"

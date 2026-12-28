@@ -1,0 +1,46 @@
+#!/usr/bin/env bash
+# Weigh the dashboard's JS and CSS (gzip -9 per file, summed) under fifteen
+# fixed build names, because one build's number moves by about 150 bytes with
+# the name alone. Run by hand; it is no gate.
+#
+#   scripts/weigh-dashboard REF            each name's bytes and their mean
+#   scripts/weigh-dashboard BASE HEAD      HEAD minus BASE, per name and mean
+#
+# Needs web/dashboard/node_modules of the current checkout (the refs must have
+# the same lock file). Each ref is built in a temporary git worktree.
+set -euo pipefail
+
+NAMES=(
+	aaaaaaaaaaaa 0123456789ab f3c9a1e07b52
+	# the first twelve hex digits of sha1 of name-01 .. name-12
+	$(for i in $(seq 1 12); do printf 'name-%02d' "$i" | sha1sum | cut -c1-12; done)
+)
+
+[ $# -ge 1 ] && [ $# -le 2 ] || { sed -n '2,11p' "$0"; exit 2; }
+root=$(git rev-parse --show-toplevel)
+tmp=$(mktemp -d)
+trap 'for d in "$tmp"/*/; do git -C "$root" worktree remove --force "$d" 2>/dev/null || true; done; rm -rf "$tmp"' EXIT
+
+weigh() { # ref, out-file
+	local dir="$tmp/$(basename "$2")-tree"
+	git -C "$root" worktree add --quiet --detach "$dir" "$1"
+	ln -s "$root/web/dashboard/node_modules" "$dir/web/dashboard/node_modules"
+	for name in "${NAMES[@]}"; do
+		(
+			cd "$dir/web/dashboard"
+			KARB_BUILD=$name npm run build >build.log 2>&1 || { tail -20 build.log >&2; exit 1; }
+			find build -name '*.js' -o -name '*.css' | while read -r f; do gzip -9c "$f" | wc -c; done |
+				awk -v n="$name" '{ s += $1 } END { print n, s }'
+		) >>"$2"
+	done
+}
+
+weigh "$1" "$tmp/base"
+if [ $# -eq 1 ]; then
+	awk '{ print; s += $2 } END { printf "mean %.0f over %d names\n", s / NR, NR }' "$tmp/base"
+else
+	weigh "$2" "$tmp/head"
+	paste -d' ' "$tmp/base" "$tmp/head" | awk '
+		{ d = $4 - $2; print $1, $2, $4, d; s += d; if (NR == 1 || d < lo) lo = d; if (NR == 1 || d > hi) hi = d; if (d > 0) up++ }
+		END { printf "difference: mean %.0f, from %d to %d, above zero in %d of %d names\n", s / NR, lo, hi, up, NR }'
+fi
