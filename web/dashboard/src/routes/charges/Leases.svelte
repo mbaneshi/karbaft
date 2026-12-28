@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { Button, DatePicker, Dialog, EmptyState, Link, NumberField, Select, TextField } from '$lib/components';
+	import { Button, DatePicker, Dialog, EmptyState, ErrorPanel, Link, NumberField, Select, Skeleton, TextField } from '$lib/components';
 	import { faDigits } from '$lib/components/digits';
 	import { createEntity, updateEntity } from '$lib/api/entities';
 	import { base } from '$app/paths';
@@ -12,7 +12,8 @@
 	/** The building's leases, in toman, with their own form. */
 	let { units, ending }: { units: EntityRow[]; ending: { lease: string }[] } = $props();
 
-	let leases = $state<EntityRow[]>([]);
+	/** Null until the first answer: nothing is called empty before the server says so. */
+	let leases = $state<EntityRow[] | null>(null);
 	let tenants = $state<EntityRow[]>([]);
 	let failure = $state('');
 	let open = $state(false);
@@ -30,6 +31,7 @@
 	let busy = $state(false);
 
 	async function load() {
+		failure = '';
 		try {
 			const [l, t] = await Promise.all([listUpTo('charges_lease'), listUpTo('charges_tenant')]);
 			leases = l.items;
@@ -44,7 +46,7 @@
 
 	const unitLabel = (id: unknown) => faDigits(String(units.find((u) => u.id === id)?.data.label ?? ''));
 	const tenantName = (id: unknown) => String(tenants.find((t) => t.id === id)?.data.name ?? '');
-	const shown = $derived(leases.filter((l) => units.some((u) => u.id === l.data.unit)));
+	const shown = $derived((leases ?? []).filter((l) => units.some((u) => u.id === l.data.unit)));
 	const soon = $derived(new Set(ending.map((e) => e.lease)));
 
 	function edit(row: EntityRow | null) {
@@ -108,8 +110,11 @@
 	<Link href={`${base}/charges/setup`}>{CHARGES.setup}</Link>
 	<Button variant="primary" disabled={units.length === 0} onclick={() => edit(null)}>{CHARGES.newLease}</Button>
 </div>
-{#if failure}<p class="error" role="alert">{failure}</p>{/if}
-{#if shown.length === 0}
+{#if failure}
+	<ErrorPanel message={failure} onretry={load} />
+{:else if leases === null}
+	<Skeleton />
+{:else if shown.length === 0}
 	<EmptyState title={CHARGES.noLeases} icon="calendar" />
 {:else}
 	<ul>
@@ -166,6 +171,9 @@
 	li {
 		padding-block: var(--space-gap-inline);
 		border-block-end: 1px solid var(--color-border-default);
+	}
+	li span {
+		overflow-wrap: anywhere;
 	}
 	small {
 		color: var(--color-text-muted);

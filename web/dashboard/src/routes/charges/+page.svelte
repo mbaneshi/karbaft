@@ -71,6 +71,7 @@
 	$effect(() => {
 		void building;
 		void month;
+		void attempt;
 		void load();
 	});
 
@@ -223,5 +224,8 @@
 	}
 	.units li {
 		border: 0;
+	}
+	li span:first-child {
+		overflow-wrap: anywhere;
 	}
 </style>

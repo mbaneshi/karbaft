@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { Button, DatePicker, Dialog, EmptyState, Select, TextField } from '$lib/components';
+	import { Button, DatePicker, Dialog, EmptyState, ErrorPanel, Select, Skeleton, TextField } from '$lib/components';
 	import { CHARGES } from '$lib/messages/charges';
 	import { day, message, money, requestId, rials, run } from './logic';
 	import MoneyField from './MoneyField.svelte';
@@ -16,8 +16,10 @@
 
 	let { building }: { building: string } = $props();
 
-	let list = $state<Expense[]>([]);
+	/** Null until the first answer: nothing is called empty before the server says so. */
+	let list = $state<Expense[] | null>(null);
 	let total = $state(0);
+	let failure = $state('');
 	let error = $state('');
 	let open = $state(false);
 	let category = $state('cleaning');
@@ -41,12 +43,13 @@
 	const kind = (value: string) => kinds.find((k) => k.value === value)?.label ?? value;
 
 	async function load() {
+		failure = '';
 		try {
 			const got = await run<{ total_rial: number; expenses: Expense[] }>('charges.expense.list', { building });
 			list = got.expenses;
 			total = got.total_rial;
 		} catch (e) {
-			error = message(e);
+			failure = message(e);
 		}
 	}
 	$effect(() => {
@@ -96,35 +99,40 @@
 	}
 </script>
 
-<div class="head">
-	<p>{CHARGES.total}: <strong>{money(total)}</strong></p>
-	<Button variant="primary" onclick={add}>{CHARGES.addExpense}</Button>
-</div>
-{#if list.length === 0}
-	<EmptyState title={CHARGES.noExpenses} icon="empty" />
+{#if failure}
+	<ErrorPanel message={failure} onretry={load} />
+{:else if list === null}
+	<Skeleton />
 {:else}
-	<ul>
-		{#each list as e (e.id)}
-			<li>
-				<span><strong>{e.title}</strong> · {kind(e.category)} · {day(e.spent_on)}</span>
-				<span>{money(e.amount_rial)}</span>
-				{#if e.reversed}
-					<em>{CHARGES.reversed}</em>
-				{:else if e.reverses === null}
-					<Button
-						variant="quiet"
-						onclick={() => {
-							back = e;
-							reason = error = '';
-							reversing = true;
-						}}>{CHARGES.reverse}</Button
-					>
-				{/if}
-			</li>
-		{/each}
-	</ul>
+	<div class="head">
+		<p>{CHARGES.total}: <strong>{money(total)}</strong></p>
+		<Button variant="primary" onclick={add}>{CHARGES.addExpense}</Button>
+	</div>
+	{#if list.length === 0}
+		<EmptyState title={CHARGES.noExpenses} icon="empty" />
+	{:else}
+		<ul>
+			{#each list as e (e.id)}
+				<li>
+					<span><strong>{e.title}</strong> · {kind(e.category)} · {day(e.spent_on)}</span>
+					<span>{money(e.amount_rial)}</span>
+					{#if e.reversed}
+						<em>{CHARGES.reversed}</em>
+					{:else if e.reverses === null}
+						<Button
+							variant="quiet"
+							onclick={() => {
+								back = e;
+								reason = error = '';
+								reversing = true;
+							}}>{CHARGES.reverse}</Button
+						>
+					{/if}
+				</li>
+			{/each}
+		</ul>
+	{/if}
 {/if}
-{#if error && !open && !reversing}<p class="error" role="alert">{error}</p>{/if}
 
 <Dialog bind:open title={CHARGES.addExpense}>
 	<Select id="expense-kind" label={CHARGES.category} options={kinds} bind:value={category} />
@@ -163,6 +171,9 @@
 	li {
 		padding-block: var(--space-gap-inline);
 		border-block-end: 1px solid var(--color-border-default);
+	}
+	li span {
+		overflow-wrap: anywhere;
 	}
 	.error {
 		color: var(--color-state-danger);
