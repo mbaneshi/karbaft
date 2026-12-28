@@ -1,6 +1,8 @@
 # The two trembling tests, repaired (for v0.18.50)
 
-**State: the repairs are proven by the checks below. The full run has NOT been done yet, and the count of the repaired client-list test is still running.**
+**State: proven by the checks below. No full run: session 5 relayed the founder's rule that a builder runs the parts that concern its own work, and the whole test runs once, on the version.**
+
+Parts run on the two commits: `cargo test -p karb-module-appointments` 182 passed, 0 failed; `cargo test -p karb-server --test client_notice` 7 passed; clippy on both and `cargo fmt --all --check` clean. The `browser-site` part was NOT run as CI runs it (see the limit below).
 
 The commits are here as patches, because this session may push to `steward` only. On `dev` `4d456c5bd`:
 
@@ -26,14 +28,14 @@ No automatic repeat, no looser tolerance, no reference picture changed.
 
 The other eight pictures were the same in all twenty runs.
 
-**Limit:** run with the Chromium of this machine (an older build than CI's image, no Docker here), which smooths text differently, so the committed references were not compared. The runs are compared with each other. A second run should do it in the Playwright image.
+**Limit:** run with the Chromium of this machine (an older build than CI's image, no Docker here), which smooths text differently, so the committed references were not compared. The runs are compared with each other. The version's run in the Playwright image compares them with the references.
 
 ## The booking and client-list tests
 
 | Test, run alone over and over | Before | After |
 |---|---|---|
 | `find_slots` `held_and_booked_times_are_gone` | 2 failed of 4,000 | 0 of 4,000 |
-| `client_notice` `who_said_no_gets_nothing_and_the_preview_says_who_is_left_out` | 2 failed of 3,000 | running (3,000) |
+| `client_notice` `who_said_no_gets_nothing_and_the_preview_says_who_is_left_out` | 2 failed of 3,000 | 0 of 3,000 |
 
 Planted leaks, each red: the booking's answer given the number as stored, with `+98`, and masked; the client list given the number as stored and masked.
 
