@@ -12,6 +12,8 @@ import { USAGE } from '$lib/messages/usage';
 import { HOME } from '$lib/messages/home';
 import { HOME as EN_HOME } from '$lib/messages/en/home';
 import { HOME as PT_HOME } from '$lib/messages/pt/home';
+import { USAGE as PT_USAGE } from '$lib/messages/pt/usage';
+import { INBOX as PT_INBOX } from '$lib/messages/pt/inbox';
 import { VIEWS } from '$lib/view/registry';
 import served from '../../../e2e/fixtures/views.json';
 import { INBOX } from '../../routes/inbox/messages';
@@ -59,24 +61,10 @@ function pathField(v: unknown): string | null {
 
 /** The words the operator home's document names, in one language (the control room has no Portuguese). */
 function homeWords(lang: 'fa' | 'en' | 'pt') {
-	if (lang === 'fa') return { home: HOME, fleet: FLEET, requests: REQUESTS };
-	return { home: lang === 'en' ? EN_HOME : PT_HOME, fleet: EN_FLEET, requests: EN_REQUESTS };
+	if (lang === 'fa') return { home: HOME, inbox: INBOX, fleet: FLEET, requests: REQUESTS, usage: USAGE };
+	const control = { fleet: EN_FLEET, requests: EN_REQUESTS };
+	return lang === 'en' ? { home: EN_HOME, inbox: EN_INBOX, usage: EN_USAGE, ...control } : { home: PT_HOME, inbox: PT_INBOX, usage: PT_USAGE, ...control };
 }
-
-/**
- * Words of the operator home that the Portuguese copy leaves in English on
- * purpose, as the screen showed them before its document was one for every
- * language. They are not forgotten: they wait for the founder's yes to texts.
- */
-const ENGLISH_IN_PORTUGUESE = [
-	'sections',
-	'approvals',
-	'nothingWaiting',
-	'nothingWaitingText',
-	'noRequests',
-	'noRequestsText',
-	'usageReport'
-] as const;
 
 afterEach(() => localStorage.removeItem(TREE_KEY));
 
@@ -284,17 +272,6 @@ describe('screen documents', () => {
 		expect(SCREENS['operator-home']).toEqual(worded(FILES['operator-home.json'], homeWords('fa')));
 	});
 
-	it('in Portuguese the operator home reads as it did: in English, on purpose', () => {
-		for (const key of ENGLISH_IN_PORTUGUESE) expect(PT_HOME[key], key).toEqual(EN_HOME[key]);
-		const d = FILES['operator-home.json'];
-		expect(worded(d, homeWords('pt'))).toEqual(worded(d, homeWords('en')));
-		// the four copies are the inbox's and the usage page's own words
-		for (const [home, inbox, usage] of [
-			[HOME, INBOX, USAGE],
-			[EN_HOME, EN_INBOX, EN_USAGE]
-		] as const)
-			expect([home.approvals, home.nothingWaiting, home.nothingWaitingText, home.usageReport]).toEqual([inbox.title, inbox.empty, inbox.emptyText, usage.nav]);
-	});
 
 	it('a header takes no value from a record while no document declares a main read', () => {
 		const d = FILES['bazdid-overview.json'];
@@ -338,11 +315,11 @@ describe('screen documents', () => {
 		const fa = { HOME, INBOX, FLEET, REQUESTS, USAGE } as unknown as Messages;
 		const en: Messages = { HOME: EN_HOME, INBOX: EN_INBOX, FLEET: EN_FLEET, REQUESTS: EN_REQUESTS, USAGE: EN_USAGE };
 		expect(fa.INBOX.title).not.toBe(en.INBOX.title);
-		// Portuguese shows the English here on purpose (ENGLISH_IN_PORTUGUESE)
+		const pt: Messages = { HOME: PT_HOME, INBOX: PT_INBOX, FLEET: EN_FLEET, REQUESTS: EN_REQUESTS, USAGE: PT_USAGE };
 		for (const [lang, messages] of [
 			['fa', fa],
 			['en', en],
-			['pt', en]
+			['pt', pt]
 		] as const) {
 			const root = worded(FILES['operator-home.json'], homeWords(lang)).root;
 			for (const [id, prop, word] of WORDS) expect(node(root, id).props?.[prop], `${lang} ${id}.${prop}`).toBe(word(messages));
