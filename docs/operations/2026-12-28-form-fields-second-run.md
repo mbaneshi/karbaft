@@ -79,3 +79,27 @@ Not run: clippy, the dashboard's `check` and unit tests, the other browser
 specs, `there-and-back`. Not looked at: a bar folded to rows in a narrow column
 of a wide screen with a refused field (the new rule goes by the screen's
 width).
+
+## The repair, `dc8193986..f170eb7ec`
+
+**Closed. The gap above is gone, and I found no other in the difference.**
+
+- **Every way in**, with `"fields": []`: `page.create`, `page.update`, the
+  editor's PUT, `page.change`, `page.set_block`, `page.add_block`, a dry run,
+  `composition.save` (a piece), a pack, a proposal, an altered waiting change,
+  the assistant and a restored revision all refuse it (`form.fields_empty`).
+- **A row that already holds it** draws the form, byte for byte as without the
+  key. It is kept on a save (also with another field changed), can be removed,
+  and cannot be put back. Detaching or copying a stored piece that holds it was
+  not tried.
+- **A form without a list**, two questions added (one optional), compact and
+  not: the public page is the same to the byte on `dc8193986` and `f170eb7ec`
+  (Persian only). The word «اختیاری» appears only with a list.
+- **The release before:** v0.18.40 draws the form from a database this program
+  made. A form written by this release holds no new key.
+- Run on `f170eb7ec`: `forms` (30) and `only_read` (13) pass. The full run is
+  the author's; I did not repeat it.
+
+One thing for later, no defect now: the refusal for an empty list says the key
+"is only read in this release". When writing is switched on, that sentence will
+be wrong for this code.
