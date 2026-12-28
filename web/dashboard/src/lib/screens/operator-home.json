@@ -28,7 +28,7 @@
                 "props": {
                   "title": "text:home.sections.waiting",
                   "href": "/inbox",
-                  "more": "text:inbox.title"
+                  "more": "text:home.approvals"
                 },
                 "children": [
                   {
@@ -39,8 +39,8 @@
                       "count": "{{item.count}}",
                       "note": "{{item.note}}",
                       "limit": 5,
-                      "emptyTitle": "text:inbox.empty",
-                      "emptyText": "text:inbox.emptyText"
+                      "emptyTitle": "text:home.nothingWaiting",
+                      "emptyText": "text:home.nothingWaitingText"
                     },
                     "bind": {
                       "from": "inbox.waiting"
@@ -114,7 +114,7 @@
                 "props": {
                   "title": "text:home.sections.money",
                   "href": "/usage",
-                  "more": "text:usage.nav"
+                  "more": "text:home.usageReport"
                 },
                 "children": [
                   {

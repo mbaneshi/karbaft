@@ -23,8 +23,6 @@ import type { ViewNode } from '$lib/api/views';
 import { BAZDID } from '$lib/messages/bazdid';
 import { FLEET, REQUESTS } from '$lib/messages/fleet';
 import { HOME } from '$lib/messages/home';
-import { INBOX } from '../../routes/inbox/messages';
-import { USAGE } from '$lib/messages/usage';
 import bazdidOverview from './bazdid-overview.json';
 import daftarTable from './daftar-table.json';
 import operatorHome from './operator-home.json';
@@ -91,15 +89,7 @@ const document = (file: unknown) => file as ScreenDocument;
 export const SCREENS: Record<ScreenName, ScreenDocument> = {
 	'bazdid-overview': document(worded(bazdidOverview, BAZDID)),
 	'daftar-table': document(daftarTable),
-	'operator-home': document(
-		worded(operatorHome, {
-			home: HOME,
-			inbox: INBOX,
-			fleet: FLEET,
-			requests: REQUESTS,
-			usage: USAGE
-		})
-	)
+	'operator-home': document(worded(operatorHome, { home: HOME, fleet: FLEET, requests: REQUESTS }))
 };
 
 /**
