@@ -55,10 +55,10 @@
 
 <svelte:window onkeydown={shortcut} />
 
-<button type="button" class="kit-icon-btn opener" aria-label={COMMANDS.open} title={COMMANDS.hint} aria-keyshortcuts="Control+K Meta+K" onclick={() => show(true)}>
+<button type="button" class="kit-icon-btn opener" title={COMMANDS.hint} aria-keyshortcuts="Control+K Meta+K" onclick={() => show(true)}>
 	<Icon name="search" />
-	<span class="ask" aria-hidden="true">{COMMANDS.open}</span>
-	<kbd aria-hidden="true" dir="ltr">Ctrl K</kbd>
+	<span class="ask">{COMMANDS.open}</span>
+	<kbd dir="ltr">Ctrl K</kbd>
 </button>
 
 <Dialog.Root bind:open={() => open, show}>
@@ -95,9 +95,15 @@
 </Dialog.Root>
 
 <style>
-	.ask,
-	kbd {
-		display: none;
+	/* A phone shows the icon alone; the words stay for a screen reader. */
+	@media (max-width: 47.99rem) {
+		.ask {
+			position: absolute;
+			clip-path: inset(50%);
+		}
+		kbd {
+			display: none;
+		}
 	}
 	/* A wide window has room for a search field's look, with its keys. */
 	@media (min-width: 48rem) {
@@ -113,12 +119,10 @@
 			font: inherit;
 		}
 		.ask {
-			display: block;
 			flex: 1;
 			text-align: start;
 		}
 		kbd {
-			display: block;
 			padding-inline: 0.4rem;
 			border: 1px solid var(--color-border-default);
 			border-radius: var(--radius-control);
