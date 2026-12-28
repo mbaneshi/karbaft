@@ -1012,10 +1012,11 @@ fn size_is_taken_by_the_kinds_that_declare_it() {
     ] {
         assert!(!node::style_allowed(t, "size"), "{t}");
     }
-    assert_eq!(node::STYLE_KEYS.len(), 24);
+    assert_eq!(node::STYLE_KEYS.len(), 25);
     assert_eq!(node::STYLE_KEYS[20], "size");
-    assert_eq!(&node::STYLE_KEYS[21..], ["span", "span_rows", "stay"]);
-    assert_eq!(node::LEAF_STYLE, ["size"]);
+    assert_eq!(node::STYLE_KEYS[21], "text_fill");
+    assert_eq!(&node::STYLE_KEYS[22..], ["span", "span_rows", "stay"]);
+    assert_eq!(node::LEAF_STYLE, ["size", "text_fill"]);
     let s: Style = serde_json::from_value(json!({"size": "2xl"})).unwrap();
     assert_eq!(serde_json::to_value(s).unwrap(), json!({"size": "2xl"}));
     for raw in ["2rem", "32px", "huge", "3xl", "1.5"] {
@@ -1083,4 +1084,50 @@ fn a_stored_piece_loses_only_the_style_key_it_cannot_read() {
     let body = &p.variants[0].body;
     assert_eq!(body.style.unwrap().gap, Some(SpaceStep::M));
     assert!(body.children[0].style.is_none());
+}
+
+#[test]
+fn letters_filled_with_a_blend_are_for_large_headings_only() {
+    let page = |style: Value| {
+        json!({"sections": [{"blocks": [
+            {"id": "h", "type": "heading", "props": {"text": "تیتر", "level": 1}, "style": style}]}]})
+    };
+    // At `xl` and larger: accepted. Smaller, or no size: `style.value`.
+    for size in ["xl", "2xl", "display"] {
+        let errs = node::check_style(&page(json!({"size": size, "text_fill": "blend-1"})));
+        assert!(errs.is_empty(), "{size}: {errs:?}");
+    }
+    for style in [
+        json!({"size": "lg", "text_fill": "blend-1"}),
+        json!({"text_fill": "blend-2"}),
+    ] {
+        let errs = node::check_style(&page(style));
+        assert_eq!(
+            errs,
+            vec![(
+                "/doc/sections/0/blocks/0/style/text_fill".to_owned(),
+                "style.value".to_owned()
+            )]
+        );
+    }
+    // Only a heading takes it.
+    for t in [
+        "paragraph",
+        "button",
+        "text",
+        "hero",
+        "box",
+        "stack",
+        "grid",
+    ] {
+        assert!(!node::style_allowed(t, "text_fill"), "{t}");
+    }
+    assert!(node::style_allowed("heading", "text_fill"));
+    // A raw colour or an unknown blend is not a value.
+    for raw in ["#ff0000", "blend-9", "linear-gradient(red,blue)"] {
+        assert!(
+            serde_json::from_value::<Style>(json!({"text_fill": raw})).is_err(),
+            "{raw}"
+        );
+    }
 }

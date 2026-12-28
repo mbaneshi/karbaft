@@ -42,6 +42,12 @@ const SIZED: Layout = Layout {
     style: &["size"],
 };
 
+/// A heading: `size`, and `text_fill`, its letters filled with a blend.
+const HEADED: Layout = Layout {
+    accepts: Accepts::Nothing,
+    style: &["size", "text_fill"],
+};
+
 fn container(style: &'static [&'static str]) -> Layout {
     Layout {
         accepts: Accepts::PageBlocks,
@@ -200,7 +206,7 @@ pub(crate) fn defs() -> Vec<BlockDef> {
             "One heading line, level 1 to 4 (1 is the page's main heading, use it once when the page has no hero); its text may link somewhere (href).",
             schema_of::<HeadingProps>(),
             one("blocks/heading.html", "یک تیتر.", "A heading."),
-            SIZED,
+            HEADED,
         ),
         def(
             "button",

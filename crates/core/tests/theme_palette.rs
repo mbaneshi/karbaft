@@ -402,3 +402,37 @@ fn a_tone_or_a_blend_is_one_scheme_for_both_modes() {
         }
     }
 }
+
+// ---- Letters filled with a blend (`text_fill`) ----
+
+#[test]
+fn letters_filled_with_a_blend_read_only_where_every_point_does() {
+    let white = Rgb(255, 255, 255);
+    let site = sites().remove(0);
+    // Two dark colours: every point of the blend reads on white.
+    let dark = with_blend(
+        site.clone(),
+        Rgb(0x16, 0x23, 0x5A),
+        Some(Rgb(0x8B, 0x1A, 0x2B)),
+    );
+    let got = palette::text_fill(&dark, Blend::B1, white).expect("a dark blend reads");
+    assert_eq!(got, (Rgb(0x16, 0x23, 0x5A), Rgb(0x8B, 0x1A, 0x2B)));
+    // A dark end and a pale end: the pale end does not read on white.
+    let pale = with_blend(
+        site.clone(),
+        Rgb(0x16, 0x23, 0x5A),
+        Some(Rgb(0xFF, 0xE0, 0x8A)),
+    );
+    assert!(palette::text_fill(&pale, Blend::B1, white).is_none());
+    // A blend that crosses the surface's own lightness vanishes in the
+    // middle, even though its two ends read.
+    let grey = Rgb(0x80, 0x80, 0x80);
+    let across = with_blend(
+        site.clone(),
+        Rgb(0x00, 0x00, 0x00),
+        Some(Rgb(0xFF, 0xFF, 0xFF)),
+    );
+    assert!(palette::text_fill(&across, Blend::B1, grey).is_none());
+    // A blend the site did not set draws nothing.
+    assert!(palette::text_fill(&site, Blend::B2, white).is_none());
+}

@@ -1072,7 +1072,8 @@ fn render_block(
         .map(|v| Value::from(Serde(v)))
         .unwrap_or(Value::UNDEFINED);
     let own = context! {
-        block => context! { id => &block.id, type => &block.type_, variant => variant.id, props => Value::from(Serde(&block.props)), data => data_value },
+        block => context! { id => &block.id, type => &block.type_, variant => variant.id, props => Value::from(Serde(&block.props)), data => data_value,
+            fill => block.style.and_then(|st| st.text_fill).map_or(Value::UNDEFINED, |b| Value::from(b.name())) },
         page => context! { slug => &page.slug, title => &page.title },
         // The wording function `t()` reads the language from `site`.
         site => site.clone(),
@@ -1348,6 +1349,7 @@ pub(crate) async fn render_page_in(
     let mut page_css = crate::style::node_css(&resolved.scales(), &uses);
     page_css += &crate::style::schemes_css(&resolved, &surfaces);
     page_css += &crate::style::joins_css(&resolved.scales(), &drawn);
+    page_css += &crate::style::text_fill_css(&resolved, &page.doc);
     let (site, theme) = base_ctx_in(state, Some(&resolved), site_draft, pl).await;
     let page_css = Value::from_safe_string(page_css);
     match state.renderer.render(

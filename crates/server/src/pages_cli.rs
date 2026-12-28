@@ -654,6 +654,9 @@ pub async fn unstep(state: &AppState, dry_run: bool) -> anyhow::Result<Vec<Unste
             if st.size.is_some() {
                 clear.insert("size".into(), Value::Null);
             }
+            if st.text_fill.is_some() {
+                clear.insert("text_fill".into(), Value::Null);
+            }
             if st.surface.is_some_and(|s| s.is_palette()) {
                 clear.insert("surface".into(), Value::Null);
             }
