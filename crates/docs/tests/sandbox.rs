@@ -345,6 +345,20 @@ fn refusals() {
     assert_eq!(got, Err(Refusal::Unsupported));
 }
 
+/// Whether a call made by its x32 number gets past the filters to the kernel,
+/// which answers it or says it has no such call.
+#[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+fn other_numbers_reach_the_kernel() -> bool {
+    // SAFETY: `getpid` takes nothing and changes nothing.
+    let got = unsafe { libc::syscall(libc::SYS_getpid | 0x4000_0000) };
+    got >= 0 || std::io::Error::last_os_error().raw_os_error() != Some(libc::EPERM)
+}
+
+#[cfg(all(target_os = "linux", not(target_arch = "x86_64")))]
+fn other_numbers_reach_the_kernel() -> bool {
+    false
+}
+
 /// Each way out, tried for real: a file to read, one to write, the parent's
 /// environment, a signal to the parent, TCP, UDP, a local socket, a program.
 /// `told` is three lines: a folder, a TCP port, a local socket's path.
@@ -359,7 +373,7 @@ fn tried(told: &str) -> String {
     let mut next = || lines.next().unwrap_or_default().to_string();
     let (folder, port, local) = (next(), next(), next());
     let parent = rustix::process::getppid();
-    let ways: [(&str, bool); 9] = [
+    let ways: [(&str, bool); 11] = [
         ("read", std::fs::read(format!("{folder}/kept")).is_ok()),
         (
             "write",
@@ -387,6 +401,13 @@ fn tried(told: &str) -> String {
             std::fs::set_permissions(format!("{folder}/kept"), PermissionsExt::from_mode(0o600))
                 .is_ok(),
         ),
+        (
+            "mode-held",
+            std::fs::File::open(format!("{folder}/kept"))
+                .and_then(|f| f.set_permissions(PermissionsExt::from_mode(0o600)))
+                .is_ok(),
+        ),
+        ("x32", other_numbers_reach_the_kernel()),
     ];
     ways.map(|(way, open)| format!("{way}={}", u8::from(open)))
         .join(" ")
@@ -411,7 +432,17 @@ fn the_child_reaches_nothing_outside() {
     );
     let all = |open: u8| {
         [
-            "read", "write", "environ", "signal", "tcp", "udp", "local", "program", "mode",
+            "read",
+            "write",
+            "environ",
+            "signal",
+            "tcp",
+            "udp",
+            "local",
+            "program",
+            "mode",
+            "mode-held",
+            "x32",
         ]
         .map(|way| format!("{way}={open}"))
         .join(" ")
