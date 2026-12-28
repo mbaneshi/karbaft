@@ -450,6 +450,21 @@ async fn the_assistant_tries(engine: bool) {
         .to_string();
     let told = &seen[0].messages[0].content;
     assert!(told.contains("Leave them exactly as they are"), "{told}");
+    // The look: named to be left alone, never taught, never offered.
+    assert!(
+        told.contains("A block may already hold shadow, sequence"),
+        "{told}"
+    );
+    for taught in ["A badge is a small label", "A box may take a shadow"] {
+        assert!(!told.contains(taught), "{told}");
+    }
+    for key in ["shadow", "sequence", "connector", "text_fill"] {
+        assert!(
+            !parameters.contains(&format!("\"{key}\":{{")),
+            "the assistant's tool offers {key}"
+        );
+    }
+    assert!(!parameters.contains("\"underline\""), "{parameters}");
     for (key, ..) in KEYS {
         assert!(
             !parameters.contains(&format!("\"{key}\":{{")),
@@ -470,6 +485,26 @@ async fn the_assistant_tries(engine: bool) {
     }
     assert_eq!(count(&t, "changeset").await, 0, "a change was queued");
     assert_eq!(stored(&t, &id).await.1, 1);
+}
+
+/// The editor's forms, as the release ships: no control for a look key, no new
+/// hover step, and the badge kept but not offered. The tests that draw these
+/// turn writing on for their own thread.
+#[tokio::test]
+async fn the_editor_forms_offer_no_look() {
+    let _t = setup().await;
+    let forms = karb_core::site::node::style_schema().to_string();
+    for key in ["shadow", "sequence", "connector", "text_fill"] {
+        assert!(
+            !forms.contains(&format!("\"{key}\":{{")),
+            "a form offers {key}"
+        );
+    }
+    assert!(!forms.contains("\"underline\""), "{forms}");
+    assert!(forms.contains("\"lift\""), "{forms}");
+    let (_, served) = call(&_t, "GET", "/v1/modules", None).await;
+    let served = served.to_string();
+    assert!(served.contains("\"kept\":true"), "the badge is offered");
 }
 
 #[tokio::test]
@@ -525,14 +560,37 @@ async fn no_command_adds_the_look_and_a_stored_one_stays() {
     let input = json!({"page_id": id, "version": 1, "ops": ops});
     run(&t, "page.change", input).await.unwrap();
 
-    // As a build that wrote them left the row.
-    sqlx::query("UPDATE site_page SET data = json_set(data, '$.doc.sections[0].blocks[0].children[0].style', json('{\"hover\":\"grow\"}'), '$.doc.sections[0].blocks[0].children[1]', json(?)) WHERE id = ?")
-        .bind(badge.to_string())
+    // As a build that wrote them left the row: drawn, with writing off.
+    let kept = json!([
+        {"id": "g", "type": "grid", "props": {}, "style": {"columns": "3", "connector": "line", "sequence": "calm"},
+         "children": [paragraph("x", json!({"hover": "grow", "enter": "rise"})), badge.clone()]},
+        {"id": "bx", "type": "box", "props": {}, "style": {"shadow": "soft"},
+         "children": [{"id": "h", "type": "heading", "props": {"text": "h", "level": 2},
+                       "style": {"size": "xl", "text_fill": "blend-1"}}]}
+    ]);
+    sqlx::query("UPDATE site_page SET data = json_set(data, '$.doc.sections[0].blocks', json(?)) WHERE id = ?")
+        .bind(kept.to_string())
         .bind(&id)
         .execute(&t.state.pool)
         .await
         .unwrap();
-    visit(&t, "/a").await;
+    // Motion on, or a sequence draws nothing.
+    let theme = json!({"preset": "orosi", "primary": "#16235A", "accent": "#C8553D",
+        "type_pair": "vazirmatn", "roundness": "soft", "density": "comfortable",
+        "motion": "subtle", "derivation_version": 1});
+    let row = json!({"group": "theme", "value": theme, "version": 0});
+    run(&t, "settings.update", row).await.unwrap();
+    let html = visit(&t, "/a").await;
+    for mark in [
+        "data-connector=",
+        "data-sequence",
+        "data-shadow=",
+        "scale:1.03",
+        "l-badge",
+        "class=\"tf\"",
+    ] {
+        assert!(html.contains(mark), "{mark} is not drawn:\n{html}");
+    }
     let (data, version) = stored(&t, &id).await;
     let body = json!({"data": data, "version": version});
     let (status, b) = call(&t, "PUT", &format!("/v1/entities/page/{id}"), Some(body)).await;
