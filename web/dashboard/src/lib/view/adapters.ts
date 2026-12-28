@@ -77,6 +77,17 @@ export function listDetail(node: ViewNode, a: ReadAnswer): Props | null {
 		searchable: p.searchable,
 		idPrefix: p.idPrefix,
 		openKey: p.openKey,
+		columns: p.columns,
+		sort: p.sort,
+		desc: p.desc,
+		pages: s.pages,
+		rowPage: p.rowPage,
+		newPage: p.newPage,
+		searchLabel: p.searchLabel,
+		searchHint: p.searchHint,
+		emptyTitle: p.emptyTitle,
+		emptyText: p.emptyText,
+		emptyAction: p.emptyAction,
 		filters: s.filters,
 		actions: s.actions
 	});

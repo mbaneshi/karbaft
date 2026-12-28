@@ -1548,10 +1548,38 @@
       "schema": {
         "additionalProperties": false,
         "properties": {
+          "columns": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "x-label": "ستون‌هایی که اول دیده می‌شوند، به همین ترتیب"
+          },
+          "desc": {
+            "type": "boolean",
+            "x-label": "از بزرگ به کوچک"
+          },
+          "emptyAction": {
+            "type": "string",
+            "x-label": "نوشتهٔ دکمهٔ فهرست خالی"
+          },
+          "emptyText": {
+            "type": "string",
+            "x-label": "متن فهرست خالی"
+          },
+          "emptyTitle": {
+            "type": "string",
+            "x-label": "عنوان فهرست خالی"
+          },
           "idPrefix": {
             "default": "ld-",
             "type": "string",
             "x-label": "پیشوند شناسه"
+          },
+          "newPage": {
+            "pattern": "^[a-z][a-z0-9_-]*$",
+            "type": "string",
+            "x-label": "صفحه‌ای از همین ماژول که دکمهٔ «تازه» به آن می‌رود"
           },
           "openKey": {
             "type": "string",
@@ -1564,10 +1592,27 @@
             "type": "integer",
             "x-label": "ردیف در هر صفحه"
           },
+          "rowPage": {
+            "pattern": "^[a-z][a-z0-9_-]*$",
+            "type": "string",
+            "x-label": "صفحه‌ای از همین ماژول که ردیف به آن می‌رود"
+          },
+          "searchHint": {
+            "type": "string",
+            "x-label": "راهنمای جعبهٔ جست‌وجو"
+          },
+          "searchLabel": {
+            "type": "string",
+            "x-label": "نام جعبهٔ جست‌وجو"
+          },
           "searchable": {
             "default": true,
             "type": "boolean",
             "x-label": "جست‌وجو"
+          },
+          "sort": {
+            "type": "string",
+            "x-label": "ستونی که فهرست اول با آن چیده می‌شود"
           }
         },
         "required": [],
@@ -1576,7 +1621,17 @@
           "pageSize",
           "searchable",
           "idPrefix",
-          "openKey"
+          "openKey",
+          "columns",
+          "sort",
+          "desc",
+          "rowPage",
+          "newPage",
+          "searchLabel",
+          "searchHint",
+          "emptyTitle",
+          "emptyText",
+          "emptyAction"
         ]
       },
       "slots": [],
