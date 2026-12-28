@@ -17,11 +17,13 @@ It finds mistakes and a careless result. That the checkout was fresh, and that a
 session is who its name says, it cannot prove.
 """
 
+import calendar
 import hashlib
 import os
 import re
 import subprocess
 import sys
+import time
 
 SHARES = [
     "browser-dashboard clippy-mcp cad boundary",
@@ -51,6 +53,11 @@ def fields(text):
     return dict(line.split("=", 1) for line in text.splitlines() if "=" in line)
 
 
+def epoch(t):
+    """The seconds of a UTC time; not by `date`, which differs on macOS."""
+    return calendar.timegm(time.strptime(t, "%Y-%m-%dT%H:%M:%SZ"))
+
+
 def runs(tree):
     """The published runs of this tree, oldest first."""
     subprocess.run(["git", "fetch", "-q", "--prune", "origin",
@@ -68,7 +75,7 @@ def runs(tree):
             elif name.endswith(".start"):
                 t = fields(out("git", "cat-file", "blob", f"{commit}:{name}")).get("time", "")
                 if re.fullmatch(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ", t):
-                    run["began"] = int(out("date", "-u", "-d", t, "+%s"))
+                    run["began"] = epoch(t)
         if run["parts"]:
             found.append(run)
     return sorted(found, key=lambda r: (r["date"], r["ref"]))

@@ -100,6 +100,8 @@ want 0 "$1: not by shop; one of: ci-throughput mbaneshi-karbaft steward-worker-3
 # shellcheck disable=SC2086
 ran shop 7 ${one#* }; want 0 "CHECKED AGAIN" "each ran the other's parts" check
 
+[ "$(TZ=Asia/Tehran python3 -I -c "__file__ = 'x'; exec(open('$t/s/ci-draw').read().rsplit('main()', 1)[0]); print(epoch('2026-12-28T20:24:36Z'))")" = 1798489476 ] && echo "ok   a fixed time is the same number on every machine" || { echo "FAIL the seconds of a fixed time"; failed=1; }
+
 # Every share comes up: the lot is not stuck on one.
 seen=$(for i in $(seq 40); do
 	fresh
