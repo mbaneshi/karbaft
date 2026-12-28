@@ -760,7 +760,7 @@ impl Assistant {
             commands: deps.commands.clone(),
             configs: ConfigStore::new(pool.clone(), clock.clone()),
             // Every chat run has an owner of its own.
-            owner: Actor::system(),
+            owner: Actor::job(&[]),
             clock: clock.clone(),
             ids: engine.ids.clone(),
             sink: engine.sink,

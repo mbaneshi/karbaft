@@ -1,5 +1,5 @@
 use karb_core::auth::{Actor, create_user};
-use karb_core::command::{Autonomy, CommandError, Commands};
+use karb_core::command::{Autonomy, Command, CommandError, Commands};
 use karb_core::ctx::Ctx;
 use karb_core::db;
 use karb_core::entity::Entity;
@@ -384,6 +384,38 @@ async fn visitor_runs_only_auto_commands() {
         count(&t.pool, "SELECT COUNT(*) FROM tickets_ticket").await,
         1
     );
+}
+
+/// Runs by itself and names no caller, so it takes people, agents and jobs.
+struct Note;
+
+#[async_trait::async_trait]
+impl Command for Note {
+    const NAME: &'static str = "ticket.note";
+    const DESCRIPTION: &'static str = "Answer ok.";
+    const PERMISSION: &'static str = "ticket:write";
+    const AUTONOMY: Autonomy = Autonomy::Auto;
+    type Input = Value;
+    type Output = Value;
+
+    async fn execute(&self, _ctx: &Ctx, _input: Value) -> Result<Value, CommandError> {
+        Ok(json!({"ok": true}))
+    }
+}
+
+#[tokio::test]
+async fn a_visitor_is_refused_an_auto_command_that_does_not_name_visitors() {
+    let mut t = setup().await;
+    t.commands.register(Note);
+    let run = |ctx: Ctx| {
+        let commands = &t.commands;
+        async move { commands.run(&ctx, "ticket.note", json!({})).await }
+    };
+    // The command itself runs: what refuses below is who is calling.
+    assert_eq!(run(t.admin.clone()).await.unwrap(), json!({"ok": true}));
+    let visitor = Ctx::system(Actor::visitor(vec!["ticket:write".into()]));
+    let r = run(visitor).await;
+    assert!(matches!(r, Err(CommandError::Forbidden { .. })), "{r:?}");
 }
 
 fn in_language(base: &Ctx, lang: Option<Lang>) -> Ctx {

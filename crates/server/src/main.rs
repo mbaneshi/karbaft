@@ -933,12 +933,7 @@ async fn translations_import(
     let caps = karb_server::app::capabilities(&config)?;
     let modules = karb_modules::all();
     let state = karb_server::app::build_state(config, modules, caps).await?;
-    let operator = auth::Actor {
-        sub: "operator:cli".to_owned(),
-        username: "operator".to_owned(),
-        perms: vec!["translation:write".to_owned()],
-        kind: auth::ActorKind::Human,
-    };
+    let operator = auth::Actor::operator(&["translation:write"]);
     let ctx = karb_core::ctx::Ctx::system(operator);
     let r = karb_server::translations_import::run(&state, &ctx, &text, dry_run).await?;
     let verb = if dry_run { "would change" } else { "changed" };
@@ -992,12 +987,7 @@ async fn data_command(command: DataCommand) -> anyhow::Result<()> {
         .await?
         .with_context(|| format!("no table {table}"))?;
     // The person at the server's console, never an agent.
-    let operator = auth::Actor {
-        sub: "operator:cli".to_owned(),
-        username: "operator".to_owned(),
-        perms: Vec::new(),
-        kind: auth::ActorKind::Human,
-    };
+    let operator = auth::Actor::operator(&["data:read"]);
     let ctx = karb_core::ctx::Ctx::system(operator);
     let seq = karb_daftar::put::put(&state.pool, &ctx, &spec, &key, &sets)
         .await
@@ -1009,8 +999,8 @@ async fn data_command(command: DataCommand) -> anyhow::Result<()> {
     Ok(())
 }
 
-/// `karb data import`: runs `command` once per JSONL line as the operator,
-/// holding only `<module>:manage`. Through the command registry, so the
+/// `karb data import`: runs `command` once per JSONL line as a job under the
+/// operator's name, holding only `<module>:manage`. Through the command registry, so the
 /// command's own checks and audit apply.
 async fn data_import(
     config: PathBuf,
@@ -1030,12 +1020,13 @@ async fn data_import(
     let caps = karb_server::app::capabilities(&config)?;
     let modules = karb_modules::all();
     let state = karb_server::app::build_state(config, modules, caps).await?;
+    // The operator on the server: may load a module not yet unlocked.
+    // A job: client-loop.sh and daily-finder.sh call this with nobody typing.
+    let job = auth::Actor::job(&[&format!("{module}:manage")]);
     let operator = auth::Actor {
         sub: "operator:cli".to_owned(),
         username: "operator".to_owned(),
-        perms: vec![format!("{module}:manage")],
-        // The operator on the server: may load a module not yet unlocked.
-        kind: auth::ActorKind::System,
+        ..job
     };
     let ctx = karb_core::ctx::Ctx::system(operator);
     let (mut batches, mut bad) = (0usize, Vec::new());
@@ -1131,17 +1122,8 @@ async fn wallet_command(command: WalletCommand) -> anyhow::Result<()> {
     let db_file = config.data_dir.join(db::DB_FILE);
     anyhow::ensure!(db_file.exists(), "no database at {}", db_file.display());
     let pool = db::open(&config.data_dir).await?;
-    // The person at the server's console: a Human holding only the
-    // operator's wallet permissions (agents can never reach this path).
-    let operator = auth::Actor {
-        sub: "operator:cli".to_owned(),
-        username: "operator".to_owned(),
-        perms: vec![
-            wallet::TOPUP_PERMISSION.to_owned(),
-            wallet::PRICES_PERMISSION.to_owned(),
-        ],
-        kind: auth::ActorKind::Human,
-    };
+    // Holding only the operator's wallet rights (agents never reach this path).
+    let operator = auth::Actor::operator(&[wallet::TOPUP_PERMISSION, wallet::PRICES_PERMISSION]);
     let ctx = karb_core::ctx::Ctx::system(operator);
     let from_config = config.wallet.as_ref().and_then(|w| w.prices.as_ref());
     if let WalletCommand::Prices { command } = &command {

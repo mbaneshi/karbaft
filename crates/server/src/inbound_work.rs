@@ -75,7 +75,7 @@ impl EventSink for JobSink {
     ) -> anyhow::Result<()> {
         let ctx = Ctx {
             lang: None,
-            actor: Actor::system(),
+            actor: Actor::job(&[]),
             clock: self.clock.clone(),
             ids: self.ids.clone(),
             cause: Some("inbound.hook".to_owned()),

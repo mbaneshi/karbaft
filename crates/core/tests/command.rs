@@ -262,7 +262,8 @@ impl karb_core::command::Command for Listed {
     const DESCRIPTION: &'static str = "Test command a visitor may run.";
     const PERMISSION: &'static str = "t:visit";
     const AUTONOMY: karb_core::command::Autonomy = karb_core::command::Autonomy::Ask;
-    const VISITOR: bool = true;
+    const CALLERS: &'static [karb_core::command::Caller] =
+        karb_core::command::Caller::WITH_VISITORS;
     type Input = Empty;
     type Output = Value;
 
@@ -288,10 +289,28 @@ impl karb_core::command::Command for Unlisted {
     }
 }
 
+/// Runs by itself (`Auto`) and does not name visitors.
+struct UnlistedAuto;
+
+#[async_trait::async_trait]
+impl karb_core::command::Command for UnlistedAuto {
+    const NAME: &'static str = "t.unlisted_auto";
+    const DESCRIPTION: &'static str = "Test command that runs by itself, not for visitors.";
+    const PERMISSION: &'static str = "t:visit";
+    const AUTONOMY: karb_core::command::Autonomy = karb_core::command::Autonomy::Auto;
+    type Input = Empty;
+    type Output = Value;
+
+    async fn execute(&self, _ctx: &Ctx, _input: Empty) -> Result<Value, CommandError> {
+        Ok(json!({ "ok": true }))
+    }
+}
+
 fn visitor_commands() -> Commands {
     let mut commands = Commands::new(Arc::new(RolePolicy));
     commands.register(Listed);
     commands.register(Unlisted);
+    commands.register(UnlistedAuto);
     commands
 }
 
@@ -334,6 +353,21 @@ async fn visitor_refused_an_unlisted_ask_command() {
         }
         other => panic!("expected Forbidden, got {other:?}"),
     }
+}
+
+#[tokio::test]
+async fn visitor_refused_an_auto_command_that_does_not_name_visitors() {
+    let r = visitor_commands()
+        .run(
+            &ctx(actor(&["t:visit"], ActorKind::Visitor)),
+            "t.unlisted_auto",
+            json!({}),
+        )
+        .await;
+    assert!(
+        matches!(r, Err(CommandError::Forbidden { .. })),
+        "expected Forbidden, got {r:?}"
+    );
 }
 
 #[tokio::test]

@@ -332,11 +332,7 @@ async fn replay_of_a_lapsed_hold_reports_expired() {
 }
 
 fn system() -> Actor {
-    Actor {
-        kind: karb_core::sdk::ActorKind::System,
-        perms: vec!["appointment:system".into()],
-        ..Actor::system()
-    }
+    Actor::job(&["appointment:system"])
 }
 
 async fn release(s: &Site, actor: &Actor, booking: &str) -> Result<Value, CommandError> {
