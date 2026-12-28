@@ -1,6 +1,6 @@
 # Now
 
-**Updated: 2026-12-28 23:17 Tehran** by session 5, the supervisor. State of the hour: `.claude/skills/takeover/supervisor brief`.
+**Updated: 2026-12-28 23:29 Tehran** by session 5, the supervisor. State of the hour: `.claude/skills/takeover/supervisor brief`.
 
 **The repository stays PUBLIC (the founder, 28 December, evening).** In no commit, pull request, issue or document: a customer's name, a price, personal data, a key, the inside address of a server, a weakness. Those go to session 5 alone, never into git.
 The role and its limits: `docs/operations/SUPERVISOR_MANDATE.md`. What stood here before 20:49 is in the history of this branch.
@@ -116,7 +116,7 @@ A design may be written while the piece before it is being built; code of two pi
 |---|---|---|
 | v0.18.48 | #1486 | live since 20:24 |
 | v0.18.49 | #1487, 456e93afd: the owner's door, `Find` and `Records`, the Bale repair, Languages | **live since 23:01** (merged 22:55, dev d9ebe09f4; 22 parts, 11,163 tests, two parts repeated by other machines with the same counts) |
-| v0.18.50 | the four small names, who may call (c0fc7b51), the measures' crate (ffdba4d33), the tests for the planted faults nobody saw, the row for 0609 in `docs/adr/README.md`, the two repaired tests | `docs/person-names` too. **Merged only when the four faults in `Caller` that no test saw have their tests, green (the founder, 21:35)**: `mcp` has written them (ca8467003), `15` is planting them again. `13` makes one last head from 691af9db6, session 1 pushes it to `train/v0.18.50`, then it is frozen and tested whole. `Caller`'s second run holds, the crate's too (15, 22:08: every answer the same) |
+| v0.18.50 | the four small names, who may call (c0fc7b51), the measures' crate (ffdba4d33), the tests for the planted faults nobody saw, the row for 0609 in `docs/adr/README.md`, the two repaired tests | `docs/person-names` too. **Merged only when the four faults in `Caller` that no test saw have their tests, green (the founder, 21:35)**: done: `mcp` wrote them (ca8467003), `15` planted the four again, all red. **#1494, first head 713c80d9a: GitHub's light `deploy` was red (23:24)**, a new test file needed the `mcp` feature and no step of `ci.yml` ran it; `13` moves that test whole into `mcp_door.rs`, `ci.yml` stays. The whole test starts again on the new head, five machines, each takes the longest free piece itself. Merged with the new `ci-merge` (judge 815ed71e6, read by `7`) on the founder's conditions, given in session 1's window. From now on every script of the jobs `deploy` and `boundary` runs before a version is frozen. |
 | v0.18.51 | the 4 queries and 2 types back (`13`), and what is independent and ready | after v0.18.50. Line A (2ef94ad93) and the contact form with the owner's own fields are finished and wait, parked |
 | v0.18.52 | the stamp and the cause, alone (`claude/shape-stamp-n` f6808d8ea) | full run on its branch; second run by `15` |
 
