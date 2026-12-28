@@ -67,7 +67,7 @@ Nothing in mine is missing from yours: `nearest`'s most bytes is your file's `by
 ## Where these lines stand (`LEAVES.md`, v0.18.43)
 `server/page_weight.rs` stands in no row yet, so the guard will be red when the two meet. Its row is "Page builder and look": counted with `v0.18.44`'s guard it takes lines 18,840 -> 19,314 and doors 87 -> 88, two `Raises:` lines.
 
-**It need not stay in the server.** Not a module: a site can switch a module off. A small crate (the page's "shared program", and the type's if it moves there) can hold the count, `judge` and the warning; the server keeps the call and the one read of uploaded sizes (`weigh_with_uploads`, about 40 lines). No kernel change. No such crate exists yet and the page leaves that kind to the founder to confirm, so making it is a founder question.
+**It need not stay in the server.** Not a module: a site can switch a module off. A small crate (the page's "shared program", and the type's if it moves there) can hold the count, `judge` and the warning; the server keeps the call and the one read of uploaded sizes (`weigh_with_uploads`, about 50 lines). No kernel change. No such crate exists yet and the page leaves that kind to the founder to confirm, so making it is a founder question.
 
 ## Checked
 The whole `cargo test -p karb-server` (default features) passed on `a067348f1`, before `dev` 67052936f was joined; after that only the weight tests, clippy for `karb-server` and the source guards were run. Each behaviour below went red with its fault planted:
