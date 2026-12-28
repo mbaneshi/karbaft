@@ -1,6 +1,6 @@
 # Now
 
-**Updated: 2026-12-28 11:18 Tehran** by session 5, the supervisor. State of the hour: `.claude/skills/takeover/supervisor brief`.
+**Updated: 2026-12-28 11:19 Tehran** by session 5, the supervisor. State of the hour: `.claude/skills/takeover/supervisor brief`.
 The role and its limits: `docs/operations/SUPERVISOR_MANDATE.md`. The script and the mandate are in `dev` since #1390;
 FD-64 to FD-69 are in `dev` since carrier 1 (#1391).
 
@@ -305,9 +305,9 @@ One line each, for their return at about 18:30. Add yours by a `Handover` line f
 2. A yes in session 4's window: second merger, pure moves only.
 3. v0.18.42, the look: 18 reference pictures, before and after, in `CI throughput`'s window.
 4. `hold`: stays outside `dev` for now? (session 5's view: yes)
-5. The dashboard's new look: cream or grey ground (`claude/dashboard-look`).
+5. The dashboard's new look: cream or grey ground. Pictures of today, cream and grey side by side: `docs/design/2026-12-28-dashboard-look/cream` on `claude/dashboard-look-cream` 3cae032d8. Session 2 (the eye) says grey; grey changes the test of brand v1.0.
 6. The whole card as one link: two pictures (#1434).
-7. Nineteen dashboard pages on a phone and their common states; the sales desk's four pictures (`claude/pages-lane-f-states`, export's `238220ea6`).
+7. Nineteen dashboard pages on a phone and their common states; the sales desk's four pictures (`claude/pages-lane-f-states`; export's four pages on `claude/pages-appointments-charges-channels-week`, being run again on today's `dev`; the cut name in the charges header is not repaired there but in a13a9a563).
 8. The document reader's two libraries (#1431): `landlock`, `seccompiler`.
 9. In their own windows: `accounts` (a container without network), `Karbaft architecture review` (pushing the list of 34 faults), `Mbaneshi karbaft` (one card).
 10. A picture test that sees small changes on long pages (an absolute limit beside the ratio): changes a measure.
@@ -321,6 +321,7 @@ One line each, for their return at about 18:30. Add yours by a `Handover` line f
 17. The new definition of Karbaft: its text did not arrive with the message of 10:48; best pasted whole in session 3's window. Everything else is prepared (`docs/new-definition` 7333b4caf: every place, the Iranian rules moved word for word). One question with it: does "Persian-first, Jalali everywhere, e-invoicing" go under the Iranian lane as a whole (session 5's view: yes, a site in Portugal is neither), or only the e-invoicing sentence?
 18. Existing tests that expect something else afterwards (found by `7`; nothing hidden in them): a) the header in a pack: the plan names the header where it said "kept"; b) focus stays on a waiting button, #1429: the button is announced as unavailable, no longer switched off, and one shows a spinner; c) line A: a single element may have a surface of its own, so the test that refused it goes; d) P1, made ready by `mcp` without the filter: five money jobs can no longer be started by a person, and a visitor may run only commands that say so; two existing tests change with it (`7`, 11:07: stricter, nothing hidden, but a changed check, so it waits)
 19. One guard's list follows a moved file (`charges.ts`): the list was left as it is; to be decided whether a gone file's name may leave it.
+21. A new box with a picture starts with the strong veil instead of the soft one, so that its text can be read (part of FD-84, `claude/see-through-measure`): changes one existing test and what a person sees at first.
 
 Later, one at a time, each when it is tested: the setup link · the dashboard loading one language · the kernel without the page builder · a new module starts off · one engine that builds a site · the switch `CI_MAC_GATE`.
 Held by session 5: #1297, #1307, #1353 · #851 · #1003 and everything on it · the kernel as nine parts, on paper only · versions for module tables (#605) · shops in euro.
