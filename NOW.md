@@ -1,6 +1,6 @@
 # Now
 
-**Updated: 2026-12-28 10:12 Tehran** by session 5, the supervisor. State of the hour: `.claude/skills/takeover/supervisor brief`.
+**Updated: 2026-12-28 10:13 Tehran** by session 5, the supervisor. State of the hour: `.claude/skills/takeover/supervisor brief`.
 The role and its limits: `docs/operations/SUPERVISOR_MANDATE.md`. The script and the mandate are in `dev` since #1390;
 FD-64 to FD-69 are in `dev` since carrier 1 (#1391).
 
@@ -47,7 +47,8 @@ evolvable platform is." Row FD-73 on `docs/fd-73-debt-first`.
 | v0.18.38 | `a751aba39` | first-month guide, library updates | live on karbaft.ir since 09:18:53 (`22c1e744`) |
 | v0.18.39 | `13b42ef6d` | the shop's product search says what it searches, descriptions of the pieces, old plans kept | live on karbaft.ir since 09:43:16 (`89dff2d8e`) |
 | v0.18.40 | `28717d29d` (`train/v0.18.40-ground`, without the blog repair) | nothing an owner sees: a look with an unknown part still opens, each area registers its own commands, booking's tests | in `dev` (`2d894e94a`), 22 of 22 green, packs 954 of 954; session 1 installs it |
-| v0.18.41 | `dce42d393`, all changed pictures by `CI throughput` | blog dates, the search hint, tables, visits overview in Portuguese, inbox on a phone, space after products, readability tests | test after 40; the founder sees the pictures first |
+| documents | #1442, `7a1c0402a` | FD-80 to FD-83, the interface engine's reference, the kernel entry rule | before v0.18.41's test; session 3 waits for one line from the founder for two paragraphs of CLAUDE.md |
+| v0.18.41 | `e8fe6fc59` (takes `dev` once more after #1442), all changed pictures by `CI throughput` | blog dates, the search hint, tables, visits overview in Portuguese, inbox on a phone, space after products, readability tests | test after 40; the founder sees the pictures first |
 | v0.18.42 | not made | document reader (`export`), the header from a pack (`15`), a card as one link (`modular`), four customer pages on a phone and the import crash (`contract-file`), the same commit builds the same dashboard (#1432, `accounts`), the documents of `docs/lift-seven-refusals` `885590d12` (join them on v0.18.41 or later, never on `dev`: the branch stands on an older v0.18.39) | waits for the heads |
 
 **A second merger (the founder, 28 December, about 10:09).** "One queue, two people", in translation; if repeated CI work comes back, one merger again. Proposed by session 5, not yet confirmed: `1` keeps versions, installs, kernel changes and everything with a second run or a founder's yes; `4` merges pure moves only. **Until session 3's text is in `dev` and `scripts/move-only` (`contract-file`, reviewed by 7) is proven, only `1` merges.** The queue is the table above, in its order; each item is built on the one before it, so that a merge leaves the results behind it valid. From the start of a version's test until its tag nobody else merges; moves are tested on top of that version and go in right after the tag. A pure move needs no second session's run; the script says what one is, not its author.
