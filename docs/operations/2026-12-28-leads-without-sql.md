@@ -1,14 +1,11 @@
 # `leads` without SQL: what each query becomes
 
-Job 2, by `accounts`, on `d0d7891c7`. `Find::phone_ends` and `SideTable` are built, on the shape stamp's commit
-`f1a355746`. The new hook waits for its name.
+Job 2, by `accounts`, on `d0d7891c7`. `Find::phone_ends`, `SideTable` and `RecordHook` are built, on the shape
+stamp's branch (`f6808d8ea`). `leads` names no storage type and writes no SQL.
 
-## Open for F (sent 28 December, about 22:00)
-
-The hook gets a kernel handle in place of the raw connection. A module must
-name the handle's type, so I see no way without one new SDK name (`OnRecord`,
-say). May it be added? Until then `on_created` still takes the connection: the
-one storage type left in `leads`.
+**Not pushed until F and 5 agree on the size:** 398 kernel lines where 356 were
+approved, 39 of them in the circle where about 25 were. So two guards are red:
+the line budget and the circle.
 
 ## Decided (the founder, about 21:57, on F's reading)
 
@@ -145,14 +142,20 @@ Four functions still take the connection: `at`, `country_in`, and the CRM's
   boot, never a record table and never a name made at run time.
 - The kinds refuse free text. They cannot tell that an `Id` holds a phone
   number: that stays a matter of review.
+- `RecordHook` gives the base language and the notice to the owner. Its
+  `records()` is not built: no hook needs it yet.
+- Only the creation hook has the new form (`Entity::created`).
+- A type that writes both `on_created` and `created` is **not refused at start**:
+  Rust cannot ask which default a type kept. A test reads the modules' source
+  instead. Today both would run, old first.
 
 ## Budget: what it came to
 
-| | Estimated | Measured |
+| | Approved | Measured |
 |---|---|---|
-| SDK names | 3 | 2 now (`SideTable`, `Column`), 3 with the hook |
-| Kernel lines in the circle | ~25 | 24 |
-| Kernel lines in all | ~135 | **356** (about 265 are `side_table.rs`: the value checks, three row calls, the boot checks, comments) |
+| SDK names | 3 | 3 (`SideTable`, `Column`, `RecordHook`): 100 → 103 |
+| Kernel lines in the circle | ~25 | **39** (17,963 → 18,002) |
+| Kernel lines in all | 356 | **398** (about 265 are `side_table.rs`) |
 
 In the modules: raw queries 372 → 364, SQLite-only lines 497 → 494, storage
-types 304 → 296.
+types 304 → 294.

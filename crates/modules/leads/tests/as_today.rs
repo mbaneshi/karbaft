@@ -40,9 +40,9 @@ async fn the_database_holds_the_same_tables_to_the_byte() {
 const TABLES: [&str; 8] = [
     "table leads_follow_up: CREATE TABLE leads_follow_up (\n        lead TEXT PRIMARY KEY,\n        asked_at TEXT NOT NULL,\n        sent_at TEXT\n    )",
     "table leads_lead: CREATE TABLE leads_lead (\n                id TEXT PRIMARY KEY, data TEXT NOT NULL, version INTEGER NOT NULL,\n                search_key TEXT NOT NULL, created_at TEXT NOT NULL, updated_at TEXT NOT NULL,\n                created_by TEXT, updated_by TEXT)",
-    "trigger leads_lead_shape_delete: CREATE TRIGGER leads_lead_shape_delete AFTER DELETE ON leads_lead\n             BEGIN DELETE FROM record_shape WHERE kind = 'lead' AND id IN (OLD.id); END",
-    "trigger leads_lead_shape_insert: CREATE TRIGGER leads_lead_shape_insert AFTER INSERT ON leads_lead\n             BEGIN DELETE FROM record_shape WHERE kind = 'lead' AND id IN (NEW.id); END",
-    "trigger leads_lead_shape_update: CREATE TRIGGER leads_lead_shape_update AFTER UPDATE OF data, id ON leads_lead\n             BEGIN DELETE FROM record_shape WHERE kind = 'lead' AND id IN (OLD.id, NEW.id); END",
+    "trigger leads_lead_shape_delete_1: CREATE TRIGGER leads_lead_shape_delete_1 AFTER DELETE ON leads_lead\n             BEGIN DELETE FROM record_shape WHERE kind = 'lead' AND id IN (OLD.id); END",
+    "trigger leads_lead_shape_insert_1: CREATE TRIGGER leads_lead_shape_insert_1 AFTER INSERT ON leads_lead\n             BEGIN DELETE FROM record_shape WHERE kind = 'lead' AND id IN (NEW.id); END",
+    "trigger leads_lead_shape_update_1: CREATE TRIGGER leads_lead_shape_update_1 AFTER UPDATE OF data, id ON leads_lead\n             BEGIN DELETE FROM record_shape WHERE kind = 'lead' AND id IN (OLD.id, NEW.id); END",
     "index leads_lead_updated_at: CREATE INDEX leads_lead_updated_at ON leads_lead (updated_at)",
     "index sqlite_autoindex_leads_follow_up_1: ",
     "index sqlite_autoindex_leads_lead_1: ",
@@ -79,3 +79,27 @@ async fn a_number_answered_once_is_known_however_it_is_stored() {
         assert_eq!(out, json!({ "waiting": waits }), "{stored}");
     }
 }
+
+/// What the owner is told of a new request: who, which channel and the words.
+#[tokio::test]
+async fn the_owner_is_told_in_these_words() {
+    let s = site().await;
+    s.link_owner_chat("777").await;
+    sqlx::query(
+        "UPDATE settings SET value = json_set(value, '$.sms_phone', '09129999999')
+         WHERE \"group\" = 'notify'",
+    )
+    .execute(s.pool())
+    .await
+    .unwrap();
+    lead(&s, "09120000000").await;
+    let got = s.outbox().await;
+    let got: Vec<(&str, &str, &str)> = got
+        .iter()
+        .map(|m| (m.0.as_str(), m.1.as_str(), m.2.as_str()))
+        .collect();
+    assert_eq!(got, TOLD, "{got:#?}");
+}
+
+const TEXT: &str = "سرنخ تازه از contact\nنام: نام آزمایشی\nتلفن: 09120000000\nپیام آزمایشی";
+const TOLD: [(&str, &str, &str); 2] = [("bale", "777", TEXT), ("sms", "09129999999", TEXT)];

@@ -37,9 +37,10 @@ const ACTOR_LINES_IN_MODULES: usize = 0;
 /// Names `core::sdk` exports (every name in a `pub use`, and each `pub mod`).
 /// Each is a promise to every module.
 /// By this definition: v0.18.35 / dev b812767b8 / bundle 08924f46 = 85 / 93 / 93.
-/// Raised to 102 by `SideTable` and `Column` (F's reading, the founder's
-/// yes, 28 December): a module's side table declared instead of written.
-const SDK_NAMES: usize = 102;
+/// Raised to 103 by `SideTable` and `Column`, a side table declared instead
+/// of written, and `RecordHook`, a record hook without the connection (F's
+/// reading, the founder's yes, 28 December).
+const SDK_NAMES: usize = 103;
 /// Module crates that depend on another module's crate for `karb-module-crm`.
 /// By this definition: v0.18.35 / dev b812767b8 / bundle 08924f46 = 2 / 3 / 3.
 const MODULES_USING_CRM: usize = 3;
@@ -81,7 +82,7 @@ const MODULE_SQLITE_ONLY_QUERIES: usize = 494;
 /// `SqliteConnection` and `SqlitePool` named in the modules' source (code, not
 /// strings): the storage type leaking into a module instead of `Db`/`Read`/`Tx`.
 /// By this definition: v0.18.35 / dev b812767b8 / bundle 08924f46 = 249 / 302 / 304.
-const MODULE_SQLITE_TYPES: usize = 296;
+const MODULE_SQLITE_TYPES: usize = 294;
 /// Lines anywhere that list the languages as a closed set: a match arm on one
 /// `Lang::X`, or two language codes in one string list. A new language means
 /// touching every one.
@@ -811,4 +812,23 @@ crate::last::x();
         src.matches('\n').count(),
         "lines kept"
     );
+}
+
+/// A type has `on_created` or `created`, never both: Rust cannot ask which
+/// default a type kept, so the source is read instead.
+#[test]
+fn no_record_type_writes_both_creation_hooks() {
+    let both: Vec<String> = module_dirs()
+        .iter()
+        .flat_map(|dir| src_files(dir))
+        .filter(|file| {
+            let code = read(file);
+            code.split("impl Entity for ").skip(1).any(|body| {
+                let body = body.split("\n}\n").next().unwrap_or(body);
+                body.contains("fn on_created(") && body.contains("fn created(")
+            })
+        })
+        .map(|file| file.display().to_string())
+        .collect();
+    assert!(both.is_empty(), "one hook per type: {both:?}");
 }

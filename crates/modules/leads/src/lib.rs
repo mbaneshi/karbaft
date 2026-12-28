@@ -5,9 +5,7 @@
 //! A lead is personal data: kept for `RETENTION_DAYS`, readable only with
 //! `lead:read`, and never logged.
 
-use karb_core::sdk::{
-    Ctx, Entity, Lang, Module, ModuleBuilder, SqliteConnection, Value, anyhow, base_lang_in, notify,
-};
+use karb_core::sdk::{Ctx, Entity, Lang, Module, ModuleBuilder, RecordHook, Value, anyhow};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
@@ -169,8 +167,8 @@ impl Entity for Lead {
     const RETENTION_DAYS: Option<u32> = Some(730);
     // AUDIT_VALUES stays empty: every lead field is personal data (K6).
 
-    async fn on_created(
-        tx: &mut SqliteConnection,
+    async fn created(
+        hook: &mut RecordHook<'_>,
         ctx: &Ctx,
         _id: &str,
         data: &Value,
@@ -179,9 +177,11 @@ impl Entity for Lead {
         if ctx.actor.sub == DEMO_ACTOR {
             return Ok(());
         }
-        let lang = base_lang_in(tx).await?;
-        notify::owner_via(tx, ctx, &alert(data, true, lang), true, false).await?;
-        notify::owner_via(tx, ctx, &alert(data, false, lang), false, true).await?;
+        let lang = hook.base_lang().await?;
+        hook.tell_owner(&alert(data, true, lang), true, false)
+            .await?;
+        hook.tell_owner(&alert(data, false, lang), false, true)
+            .await?;
         Ok(())
     }
 }

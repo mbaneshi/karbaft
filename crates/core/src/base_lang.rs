@@ -17,3 +17,10 @@ pub async fn base_lang_in(conn: &mut sqlx::SqliteConnection) -> anyhow::Result<L
         .and_then(|v| serde_json::from_value(v.get("base")?.clone()).ok())
         .unwrap_or_default())
 }
+
+impl crate::record_hook::RecordHook<'_> {
+    /// The site's base language.
+    pub async fn base_lang(&mut self) -> anyhow::Result<Lang> {
+        base_lang_in(self.conn).await
+    }
+}

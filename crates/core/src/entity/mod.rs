@@ -12,6 +12,7 @@ use crate::command::{CommandError, FieldErrors};
 use crate::ctx::Ctx;
 use crate::eventlog::{self, NewEvent};
 use crate::events::{Bus, Event};
+use crate::record_hook::RecordHook;
 use crate::text::{Lang, search_key};
 use crate::types::phone::{Country, local_mobile, normalize_phone};
 use crate::validate::{normalize_strings, schema_errors};
@@ -93,6 +94,17 @@ pub trait Entity: Serialize + DeserializeOwned + JsonSchema + Send + Sync + 'sta
         async { Ok(()) }
     }
 
+    /// [`Entity::on_created`] with a [`RecordHook`] in place of the
+    /// connection, run after it. A type writes one of the two.
+    fn created(
+        _hook: &mut RecordHook<'_>,
+        _ctx: &Ctx,
+        _id: &str,
+        _data: &Value,
+    ) -> impl Future<Output = anyhow::Result<()>> + Send {
+        async { Ok(()) }
+    }
+
     /// Runs inside the update transaction, after the event-log append, with
     /// the new canonical data; an `Err` rolls the whole update back.
     fn on_updated(
@@ -165,7 +177,10 @@ fn on_created_of<'a, E: Entity>(
     id: &'a str,
     data: &'a Value,
 ) -> BoxFuture<'a, anyhow::Result<()>> {
-    Box::pin(E::on_created(tx, ctx, id, data))
+    Box::pin(async move {
+        E::on_created(tx, ctx, id, data).await?;
+        E::created(&mut RecordHook { conn: tx, ctx }, ctx, id, data).await
+    })
 }
 
 pub struct EntityDef {
