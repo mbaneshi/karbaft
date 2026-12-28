@@ -1,6 +1,6 @@
 # Now
 
-**Updated: 2026-12-28 03:39 Tehran** by session 5, the supervisor. State of the hour: `.claude/skills/takeover/supervisor brief`.
+**Updated: 2026-12-28 03:41 Tehran** by session 5, the supervisor. State of the hour: `.claude/skills/takeover/supervisor brief`.
 The role and its limits: `docs/operations/SUPERVISOR_MANDATE.md`. The script and the mandate are in `dev` since #1390;
 FD-64 to FD-69 are in `dev` since carrier 1 (#1391).
 
@@ -63,7 +63,7 @@ founder's approval.
 
 | Session | Owns | Branch |
 |---|---|---|
-| 1 | the merge line: #1404 (bundle 4) on full green; then five pieces in this order: #1405, #1406, `local/module-ties` `74441bdc5`, `refactor/event-golden-and-names` `9a7cff317`, `refactor/page-builder-ties` `547a76225` (joined tree `08924f46`, `refs/sv/next-bundle-trial-2`), pushed when the container's whole check of that tree is green | `dev` = `b812767b8` since 23:27 (#1403) |
+| 1 | the merge line: #1404 (bundle 4) is in `dev` since 03:40, exactly the tested tree; next, five pieces in this order: #1405, #1406, `local/module-ties` `74441bdc5`, `refactor/event-golden-and-names` `9a7cff317`, `refactor/page-builder-ties` `547a76225` (joined tree `08924f46`, `refs/sv/next-bundle-trial-2`), pushed when the container's whole check of that tree is green | `dev` = `b812767b8` since 23:27 (#1403) |
 | 2 | the first screen asks for each thing once: 3,281 to 1,890 KB in Persian by its own measurement, with a test that keeps it; one repair before the second run (an answer from before a save must not be handed out after it); then one flag for the currency instead of four names | `local/share-get` `ffa785191`; `local/precompress` `c6e15d922` (with 15) |
 | 3 | six guards that let debt only fall are written, each shown red; now the same counts for three trees; then the two-crate trial as an experiment | `refactor/page-builder-ties` `7d2d6c4c0` (the next bundle takes `547a76225`) |
 | 4 | the merge gate: session 7 got a bad tree through it in honest ways; repairs, first a merge command that checks against the live `dev` (29th, 20:00). Written: 3 h 39 and 4 h 39 from the last change to karbaft.ir, 70 to 80 % of it the check | `ci/verdict-gate` `3007eb3a8`, switch off; `docs/release-timing` `775b6a983`; `ci/dependabot-on-demand` `61dda9409` ready |
@@ -92,7 +92,7 @@ between open sessions of the founder's account.
 
 ## In `dev`
 
-`b812767b8`, green: #1384, #1388, #1390, #1391, bundle 1 (#1399), the shorter checks (#1400), bundle 2 (#1401), bundle 3 (#1403).
+`c7f3845da`, green: #1384, #1388, #1390, #1391, bundle 1 (#1399), the shorter checks (#1400), bundle 2 (#1401), bundle 3 (#1403), bundle 4 (#1404).
 One clean merge took 213 machine minutes for v0.18.35 and 152 for bundle 3. Finished and ready to close by whoever may: #740.
 
 **Not to be merged along with other documents:** #814, #815 and #816 (three architecture documents that disagree). They are clean, but the
