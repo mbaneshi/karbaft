@@ -8,6 +8,7 @@
 	import { problemMessage } from '$lib/messages';
 	import { guideFor } from '$lib/messages/guides';
 	import { useReadOnly } from '$lib/readOnly';
+	import { provideFrameAction } from '$lib/frameAction.svelte';
 	import { may } from '$lib/session.svelte';
 	import { readOnly as onlyReads } from '$lib/view/answer';
 	import { apiReads } from '$lib/view/apiReads';
@@ -15,6 +16,7 @@
 	import Write from '$lib/Write.svelte';
 	import { shopInfo } from '../data';
 	import { SHOP } from '../messages';
+	import { pages } from '../pages';
 
 	/**
 	 * The product list drawn from data (UI_ENGINE.md, point 8 "C"), beside
@@ -23,7 +25,9 @@
 	 * served by `/v1/dashboard`; this route is only the frame.
 	 */
 	const readOnly = useReadOnly();
-	const reads = readOnly() ? onlyReads(apiReads()) : apiReads();
+	const given = readOnly() ? onlyReads(apiReads()) : apiReads();
+	const reads = { ...given, records: async (b: Parameters<typeof given.records>[0]) => ({ ...(await given.records(b)), pages }) };
+	provideFrameAction();
 	let stage = $state<'loading' | 'off' | 'empty' | 'full'>('loading');
 	let failure = $state('');
 	let screen = $state.raw<ModuleScreen>();

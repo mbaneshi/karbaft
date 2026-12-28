@@ -1,5 +1,5 @@
 import { bilingual } from '$lib/i18n';
-import { CHARGES as EN_CHARGES } from './en/charges';
+import { CHARGES as EN_CHARGES } from './en/messages';
 
 /** Copy for the rent screens. Numbers arrive already in Persian digits. */
 export const CHARGES = bilingual({

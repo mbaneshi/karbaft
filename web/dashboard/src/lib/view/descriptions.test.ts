@@ -170,7 +170,7 @@ export function differences(
 
 /** What the adapter of a view gives its component from the read (`adapters.ts`). */
 const FILLED: Record<string, string[]> = {
-	'list-detail': ['entity', 'load', 'loadRow', 'loadHistory', 'reveal', 'loadValue', 'run', 'link', 'filters', 'actions'],
+	'list-detail': ['entity', 'load', 'loadRow', 'loadHistory', 'reveal', 'loadValue', 'run', 'link', 'pages', 'filters', 'actions'],
 	'entity-form': ['entity', 'run', 'id', 'version', 'value', 'title'],
 	'data-table': ['columns', 'load', 'reveal']
 };
@@ -208,7 +208,11 @@ const NOT_REACHED: Record<string, Record<string, string>> = {
 		selected: 'the rows a person ticked, bound by the screen',
 		reload: 'a counter the screen raises to read again after its own change',
 		empty: 'drawn content for the empty table, given by the screen',
+		noMatch: 'drawn content for a search or filter that finds nothing, given by the pattern',
+		editing: 'whether the filter editor is open, bound by the pattern that draws its button',
+		picking: 'whether the column picker is open, bound by the pattern that draws its button',
 		rowActionLabel: 'the header of the action column, which only a screen that draws row actions has',
+		rowHref: 'a function: where a row leads, made by the pattern that knows the address',
 		onrowopen: 'a function: what the screen does when a row is opened'
 	}
 };

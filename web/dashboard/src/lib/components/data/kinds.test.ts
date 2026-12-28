@@ -13,7 +13,7 @@ const root = {
 		fee: { anyOf: [{ type: 'integer' }, { type: 'null' }], 'x-money': true },
 		room: { type: 'string', 'x-ref': 'room' },
 		open: { type: 'boolean' },
-		lit: { type: 'boolean', 'x-labels': { true: 'w.on', false: 'w.off' } },
+		lit: { type: 'boolean', 'x-labels': { true: 'w.on', false: 'w.off' }, 'x-tones': { false: 'attention' } },
 		note: { type: 'string' }
 	},
 	$defs: { Shot: { type: 'object', properties: { file: { type: 'string', 'x-widget': 'image_file' }, alt: { type: 'string' } } } }
@@ -46,6 +46,7 @@ describe('column kinds', () => {
 		expect(wordsOf('gone', room)).toBe('gone');
 		expect(wordsOf('r1', { as: 'reference', type: 'room' })).toBe('');
 		expect(wordsOf(false, show('lit')!)).toBe('off');
+		expect(show('lit')).toMatchObject({ yes: { tone: 'neutral' }, no: { tone: 'warning' } });
 		expect(wordsOf(0, { as: 'money', currency: 'IRR', zero: 'ask' })).toBe('ask');
 	});
 

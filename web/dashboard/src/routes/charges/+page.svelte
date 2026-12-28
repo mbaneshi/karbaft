@@ -2,7 +2,7 @@
 	import { base } from '$app/paths';
 	import { Button, Dialog, EmptyState, ErrorPanel, Link, PageHeader, Select, Skeleton, Tabs } from '$lib/components';
 	import { faDigits } from '$lib/components/digits';
-	import { CHARGES } from '$lib/messages/charges';
+	import { CHARGES } from './messages';
 	import { GUIDE_LINK } from './guideLink';
 	import type { EntityRow } from '$lib/types';
 	import { listUpTo } from '../shop/data';

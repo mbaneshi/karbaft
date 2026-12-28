@@ -13,7 +13,19 @@
           "idPrefix": "shop-",
           "layout": "cards",
           "count": true,
-          "zeroWords": { "data.price_rial": "shop.ask_price" }
+          "zeroWords": { "data.price_rial": "shop.ask_price" },
+          "columns": [
+            "data.photos",
+            "data.name",
+            "data.price_rial",
+            "data.category",
+            "data.in_stock",
+            "data.published"
+          ],
+          "rowPage": "product",
+          "newPage": "new-product",
+          "searchLabel": "جست‌وجوی کالا",
+          "searchHint": "نام کالا را بنویسید."
         },
         "bind": {
           "from": "shop.product_list"

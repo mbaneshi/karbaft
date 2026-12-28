@@ -1548,10 +1548,33 @@
       "schema": {
         "additionalProperties": false,
         "properties": {
+          "columns": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "x-label": "ستون‌هایی که اول دیده می‌شوند، به همین ترتیب"
+          },
           "count": {
             "default": false,
             "type": "boolean",
             "x-label": "شمار ردیف‌ها"
+          },
+          "desc": {
+            "type": "boolean",
+            "x-label": "از بزرگ به کوچک"
+          },
+          "emptyAction": {
+            "type": "string",
+            "x-label": "نوشتهٔ دکمهٔ فهرست خالی"
+          },
+          "emptyText": {
+            "type": "string",
+            "x-label": "متن فهرست خالی"
+          },
+          "emptyTitle": {
+            "type": "string",
+            "x-label": "عنوان فهرست خالی"
           },
           "idPrefix": {
             "default": "ld-",
@@ -1570,6 +1593,11 @@
               "کارت"
             ]
           },
+          "newPage": {
+            "pattern": "^[a-z][a-z0-9_-]*$",
+            "type": "string",
+            "x-label": "صفحه‌ای از همین ماژول که دکمهٔ «تازه» به آن می‌رود"
+          },
           "openKey": {
             "type": "string",
             "x-label": "ردیفی که باز می‌شود"
@@ -1581,10 +1609,27 @@
             "type": "integer",
             "x-label": "ردیف در هر صفحه"
           },
+          "rowPage": {
+            "pattern": "^[a-z][a-z0-9_-]*$",
+            "type": "string",
+            "x-label": "صفحه‌ای از همین ماژول که ردیف به آن می‌رود"
+          },
+          "searchHint": {
+            "type": "string",
+            "x-label": "راهنمای جعبهٔ جست‌وجو"
+          },
+          "searchLabel": {
+            "type": "string",
+            "x-label": "نام جعبهٔ جست‌وجو"
+          },
           "searchable": {
             "default": true,
             "type": "boolean",
             "x-label": "جست‌وجو"
+          },
+          "sort": {
+            "type": "string",
+            "x-label": "ستونی که فهرست اول با آن چیده می‌شود"
           },
           "zeroWords": {
             "additionalProperties": {
@@ -1601,6 +1646,16 @@
           "searchable",
           "idPrefix",
           "openKey",
+          "columns",
+          "sort",
+          "desc",
+          "rowPage",
+          "newPage",
+          "searchLabel",
+          "searchHint",
+          "emptyTitle",
+          "emptyText",
+          "emptyAction",
           "layout",
           "count",
           "zeroWords"

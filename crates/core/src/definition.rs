@@ -52,6 +52,7 @@ pub const VOCABULARY: &[Keyword] = keywords![
     "x-hint", Field, String, "one plain line under the field";
     "x-order", Object, Strings, "the visible fields, in form order";
     "x-labels", Enum, Strings, "Persian label per enum value, same order";
+    "x-tones", Field, Object, "per value of a yes or no or an enum, its meaning: one of TONES";
     "x-ref", Field, String, "the id of a row of another record type";
     "x-icon", Object, String, "the menu icon of a record's list";
     "x-description", Object, String, "one plain Persian line on what a record holds";
@@ -84,6 +85,9 @@ pub const WIDGETS: &[&str] = &[
     "boolean", "select", "markdown", "bale_link", "blocks", "image_file", "answers",
 ];
 
+/// The meanings `x-tones` may give a value; never a colour.
+pub const TONES: &[&str] = &["normal", "good", "attention"];
+
 /// The values `x-type` may name.
 pub const TYPES: &[&str] = &[crate::types::PHONE];
 
@@ -92,7 +96,7 @@ pub struct KeywordError {
     /// JSON pointer of the schema node that carries the keyword.
     pub at: String,
     pub keyword: String,
-    /// "keyword.unknown", "keyword.value", "widget.unknown", "type.unknown" or
+    /// "keyword.unknown", "keyword.value", "widget.unknown", "type.unknown", "tone.unknown" or
     /// "money.type" (`x-money` on a field that is not an integer).
     pub code: &'static str,
 }
@@ -132,6 +136,14 @@ fn keyword_error(name: &str, v: &Value) -> Option<&'static str> {
         Some("widget.unknown")
     } else if name == "x-type" && !named(TYPES) {
         Some("type.unknown")
+    } else if name == "x-tones"
+        && !v
+            .as_object()
+            .into_iter()
+            .flatten()
+            .all(|(_, t)| t.as_str().is_some_and(|t| TONES.contains(&t)))
+    {
+        Some("tone.unknown")
     } else {
         None
     }

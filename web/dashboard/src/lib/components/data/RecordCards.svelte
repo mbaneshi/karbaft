@@ -18,6 +18,7 @@
 		rows,
 		columns,
 		titleColumn,
+		rowHref,
 		onrowopen
 	}: {
 		label: string;
@@ -25,6 +26,8 @@
 		/** The columns shown, in order. */
 		columns: TableColumn[];
 		titleColumn?: string;
+		/** Where a row leads: the card is then one link. */
+		rowHref?: (row: Row) => string;
 		onrowopen: (row: Row) => void;
 	} = $props();
 
@@ -71,10 +74,10 @@
 </script>
 
 <ul class="grid" aria-label={label}>
-	{#each cards as c (c.row.key)}
+	{#each cards as c, i (c.row.key)}
 		<li>
-			<PhotoCard title={c.title} image={c.image} alt={c.alt} note={c.note} value={c.value} badges={c.badges} />
-			<button type="button" class="open" aria-label={c.title} onclick={() => onrowopen(c.row)}></button>
+			<PhotoCard title={c.title} href={rowHref?.(c.row)} image={c.image} alt={c.alt} note={c.note} value={c.value} badges={c.badges} />
+			{#if !rowHref}<button type="button" class="open" data-r={i + 1} aria-label={c.title} onclick={() => onrowopen(c.row)}></button>{/if}
 		</li>
 	{/each}
 </ul>

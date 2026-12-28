@@ -11,6 +11,16 @@
       "searchable",
       "idPrefix",
       "openKey",
+      "columns",
+      "sort",
+      "desc",
+      "rowPage",
+      "newPage",
+      "searchLabel",
+      "searchHint",
+      "emptyTitle",
+      "emptyText",
+      "emptyAction",
       "layout",
       "count",
       "zeroWords"
@@ -39,11 +49,62 @@
         "type": "string",
         "x-label": "ردیفی که باز می‌شود"
       },
+      "columns": {
+        "type": "array",
+        "x-label": "ستون‌هایی که اول دیده می‌شوند، به همین ترتیب",
+        "items": {
+          "type": "string"
+        }
+      },
+      "sort": {
+        "type": "string",
+        "x-label": "ستونی که فهرست اول با آن چیده می‌شود"
+      },
+      "desc": {
+        "type": "boolean",
+        "x-label": "از بزرگ به کوچک"
+      },
+      "rowPage": {
+        "type": "string",
+        "pattern": "^[a-z][a-z0-9_-]*$",
+        "x-label": "صفحه‌ای از همین ماژول که ردیف به آن می‌رود"
+      },
+      "newPage": {
+        "type": "string",
+        "pattern": "^[a-z][a-z0-9_-]*$",
+        "x-label": "صفحه‌ای از همین ماژول که دکمهٔ «تازه» به آن می‌رود"
+      },
+      "searchLabel": {
+        "type": "string",
+        "x-label": "نام جعبهٔ جست‌وجو"
+      },
+      "searchHint": {
+        "type": "string",
+        "x-label": "راهنمای جعبهٔ جست‌وجو"
+      },
+      "emptyTitle": {
+        "type": "string",
+        "x-label": "عنوان فهرست خالی"
+      },
+      "emptyText": {
+        "type": "string",
+        "x-label": "متن فهرست خالی"
+      },
+      "emptyAction": {
+        "type": "string",
+        "x-label": "نوشتهٔ دکمهٔ فهرست خالی"
+      },
       "layout": {
         "type": "string",
         "x-label": "چیدمان فهرست",
-        "enum": ["table", "cards"],
-        "x-labels": ["جدول", "کارت"]
+        "enum": [
+          "table",
+          "cards"
+        ],
+        "x-labels": [
+          "جدول",
+          "کارت"
+        ]
       },
       "zeroWords": {
         "type": "object",

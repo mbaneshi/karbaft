@@ -21,12 +21,13 @@ import { readOnlyContext } from '$lib/readOnly';
 import { session } from '$lib/session.svelte';
 import type { ModuleInfo } from '$lib/types';
 import { SHOP } from '../messages';
+import { pages } from '../pages';
 import Page from './+page.svelte';
 
 /** As `crates/modules/shop/screens/products.json`, which the server serves and checks at boot. */
 const SCREEN = {
 	screen: 'shop-products',
-	root: { id: '', type: 'view', children: [{ id: 'records', type: 'list-detail', props: { idPrefix: 'shop-', layout: 'cards', count: true, zeroWords: { 'data.price_rial': 'shop.ask_price' } }, bind: { from: 'shop.product_list' } }] }
+	root: { id: '', type: 'view', children: [{ id: 'records', type: 'list-detail', props: { idPrefix: 'shop-', layout: 'cards', count: true, zeroWords: { 'data.price_rial': 'shop.ask_price' }, rowPage: 'product', newPage: 'new-product' }, bind: { from: 'shop.product_list' } }] }
 };
 const schema = {
 	type: 'object',
@@ -70,30 +71,29 @@ beforeEach(() => {
 describe('the product list drawn from data', () => {
 	it('draws a card from the module read: every field as given, by the column kinds', async () => {
 		render(Page);
-		expect(await dom.findByRole('button', { name: 'قاب' })).toBeInTheDocument();
+		expect(await dom.findByRole('link', { name: 'قاب' })).toHaveAttribute('href', '/shop/products/p1');
 		expect(await dom.findAllByText('قاب‌ها')).not.toHaveLength(0);
 		expect(dom.getByRole('img', { name: 'از روبه‌رو' })).toHaveAttribute('src', '/media/m1?w=480');
 		expect(dom.getByText('تماس بگیرید')).toBeInTheDocument();
 		expect(dom.getByText('ناموجود')).toBeInTheDocument();
 		expect(dom.getByText('۱ کالا')).toBeInTheDocument();
-		expect(dom.getByRole('button', { name: PATTERNS.create('کالا') })).toBeInTheDocument();
+		// "New" stands in the page's header, once.
+		expect(dom.getAllByRole('button', { name: PATTERNS.create('کالا') })).toHaveLength(1);
+		expect(dom.getByRole('button', { name: PATTERNS.create('کالا') }).closest('header')).not.toBeNull();
 		expect(reads.readPage).toHaveBeenCalledWith('shop.product_list', expect.objectContaining({ count: true }));
 	});
 
 	it('says how many of all show once the list is narrowed', async () => {
 		render(Page);
-		await dom.findByRole('button', { name: 'قاب' });
+		await dom.findByRole('link', { name: 'قاب' });
 		await fireEvent.input(dom.getByRole('searchbox'), { target: { value: 'قاب' } });
 		expect(await dom.findByText(KIT_DATA.countOf('۱', '۶', 'کالا'))).toBeInTheDocument();
 	});
 
 	it('offers nothing to write on a shop that may only be read', async () => {
 		render(Page, { context: readOnlyContext() });
-		const card = await dom.findByRole('button', { name: 'قاب' });
+		await dom.findByRole('link', { name: 'قاب' });
 		expect(dom.queryByRole('button', { name: PATTERNS.create('کالا') })).toBeNull();
-		await fireEvent.click(card);
-		await dom.findByRole('dialog');
-		expect(dom.queryByRole('button', { name: PATTERNS.edit })).toBeNull();
 	});
 
 	it('says there is no product yet', async () => {

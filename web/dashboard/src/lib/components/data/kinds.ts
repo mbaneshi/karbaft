@@ -62,12 +62,14 @@ export function showOf(
 		const keys = (n['x-labels'] ?? {}) as { true?: string; false?: string };
 		const yes = words[keys.true ?? ''];
 		const no = words[keys.false ?? ''];
-		// No keyword says a tone yet (product-list.md), so both are neutral.
+		// The record says what a value means; the colour is the kit's.
+		const tones = ((n as { 'x-tones'?: Record<string, string> })['x-tones'] ?? {}) as Record<string, string>;
+		const tone = (v: string): Tone => (tones[v] === 'good' ? 'success' : tones[v] === 'attention' ? 'warning' : 'neutral');
 		return {
 			as: 'yesno',
 			named: !!(yes && no),
-			yes: { text: yes ?? KIT_DATA.yes, tone: 'neutral' },
-			no: { text: no ?? KIT_DATA.no, tone: 'neutral' }
+			yes: { text: yes ?? KIT_DATA.yes, tone: tone('true') },
+			no: { text: no ?? KIT_DATA.no, tone: tone('false') }
 		};
 	}
 	return imageOf(n, root);

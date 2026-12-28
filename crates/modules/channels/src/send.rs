@@ -341,13 +341,7 @@ pub(crate) async fn write_out(
     let data = serde_json::to_value(&message).map_err(anyhow::Error::from)?;
     let (id, _) = tx.create(ctx, Message::TYPE, data).await?;
     if queued {
-        let (data, version): (String, i64) =
-            sqlx::query_as("SELECT data, version FROM channels_channels_thread WHERE id = ?")
-                .bind(thread_id)
-                .fetch_one(tx.conn())
-                .await
-                .map_err(anyhow::Error::from)?;
-        let mut thread: Thread = serde_json::from_str(&data).map_err(anyhow::Error::from)?;
+        let (mut thread, version) = crate::reply::load(tx, thread_id).await?;
         thread.last_out_at = Some(ctx.clock.now().format("%Y-%m-%dT%H:%M:%S%.3fZ").to_string());
         update(tx, ctx, Thread::TYPE, thread_id, &thread, version).await?;
     }

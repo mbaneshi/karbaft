@@ -1,0 +1,65 @@
+{
+	"guides": {
+		"fa": {
+			"/e/lead": {
+				"why": "کسانی که از سایت درخواست فرستاده‌اند.",
+				"example": "مریمی برای معاینه شماره گذاشته است.",
+				"steps": [
+					"درخواست تازه را باز کنید",
+					"تماس بگیرید",
+					"وضعیت را ثبت کنید"
+				]
+			}
+		},
+		"en": {
+			"/e/lead": {
+				"why": "People who sent a request from the site.",
+				"example": "Maryam left her number for a check-up.",
+				"steps": [
+					"Open the new request",
+					"Call them",
+					"Record the status"
+				]
+			}
+		},
+		"pt": {
+			"/e/lead": {
+				"why": "Pessoas que enviaram um pedido a partir do site.",
+				"example": "A Marta deixou o número para uma consulta de revisão.",
+				"steps": [
+					"Abra o pedido novo",
+					"Ligue-lhes",
+					"Registe o estado"
+				]
+			}
+		}
+	},
+	"about": {
+		"fa": "پیام‌ها و درخواست‌هایی که بازدیدکننده‌ها از فرم‌های سایت می‌فرستند.",
+		"en": "Messages and requests visitors send from your site forms.",
+		"pt": "Mensagens e pedidos que os visitantes enviam pelos formulários do seu site."
+	},
+	"feature": {
+		"fa": "سرنخ‌ها",
+		"en": "Leads",
+		"pt": "Contactos"
+	},
+	"names": {
+		"en": {
+			"تیک رضایت در فرم": "Consent ticked on the form",
+			"جدید": "New",
+			"درخواست‌ها و پیام‌هایی که بازدیدکنندگان از فرم‌های سایت فرستاده‌اند.": "Requests and messages visitors sent from the site's forms.",
+			"فقط فرم‌هایی که تیک رضایت دارند این را ثبت می‌کنند. خاموش یعنی از بازدیدکننده پرسیده نشده، نه این‌که مخالفت کرده باشد.": "Only forms with a consent box record this. Off means the visitor was not asked, not that they refused.",
+			"موفق": "Won",
+			"پاسخ‌ها": "Answers"
+		},
+		"pt": {
+			"تیک رضایت در فرم": "Consentimento assinalado no formulário",
+			"جدید": "Novo",
+			"درخواست‌ها و پیام‌هایی که بازدیدکنندگان از فرم‌های سایت فرستاده‌اند.": "Pedidos e mensagens que os visitantes enviaram pelos formulários do site.",
+			"فقط فرم‌هایی که تیک رضایت دارند این را ثبت می‌کنند. خاموش یعنی از بازدیدکننده پرسیده نشده، نه این‌که مخالفت کرده باشد.": "Só os formulários com caixa de consentimento registam isto. Desligado significa que o visitante não foi questionado, não que recusou.",
+			"موفق": "Ganho",
+			"پاسخ‌ها": "Respostas"
+		}
+	}
+}

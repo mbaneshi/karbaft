@@ -1,0 +1,99 @@
+{
+	"guides": {
+		"fa": {
+			"/e/kb_source": {
+				"why": "متن‌هایی که دستیار از روی آن‌ها پاسخ می‌دهد.",
+				"example": "برگهٔ قیمت و ساعت کاری.",
+				"steps": [
+					"متن را اضافه کنید",
+					"ذخیره کنید",
+					"از دستیار بپرسید"
+				]
+			}
+		},
+		"en": {
+			"/e/kb_source": {
+				"why": "The texts the assistant answers from.",
+				"example": "A price sheet and opening hours.",
+				"steps": [
+					"Add the text",
+					"Save",
+					"Ask the assistant"
+				]
+			}
+		},
+		"pt": {
+			"/e/kb_source": {
+				"why": "Os textos a partir dos quais o assistente responde.",
+				"example": "Uma tabela de preços e o horário de funcionamento.",
+				"steps": [
+					"Adicione o texto",
+					"Guarde",
+					"Pergunte ao assistente"
+				]
+			}
+		}
+	},
+	"about": {
+		"fa": "منبع‌های دانش برای دستیار هوشمند.",
+		"en": "Knowledge sources for the smart assistant.",
+		"pt": "Fontes de conhecimento para o assistente inteligente."
+	},
+	"feature": {
+		"fa": "دانش",
+		"en": "Knowledge",
+		"pt": "Conhecimento"
+	},
+	"names": {
+		"en": {
+			"آمیخته": "Mixed",
+			"ادعای بیرونی": "Outside claim",
+			"از کاربر": "From a user",
+			"اعتبار": "Trust",
+			"انگلیسی": "English",
+			"با ویرگول جدا کنید.": "Separate with commas.",
+			"برچسب‌ها": "Tags",
+			"تاریخ گردآوری": "Collected on",
+			"حق استفاده": "Usage rights",
+			"داخلی": "Internal",
+			"دانش": "Knowledge",
+			"زبان": "Language",
+			"ساختهٔ هوش مصنوعی": "Made by AI",
+			"شناسهٔ فایل در کتابخانهٔ رسانه، اگر از فایل آمده است.": "The file's ID in the media library, if it came from a file.",
+			"فایل": "File",
+			"فقط کسانی که دسترسی منبع‌های محدود را دارند (مالک) در جست‌وجو آن را می‌بینند.": "Only those with access to restricted sources (the owner) see it in search.",
+			"متن اصلی، همان‌طور که هست. برای فایل متنی، markdown یا متن PDF، متن آن را این‌جا بگذارید.": "The original text, as it is. For a text, markdown or PDF file, paste its text here.",
+			"محدود": "Restricted",
+			"مستند سرویس‌دهنده": "Provider documentation",
+			"منبع دانش": "Knowledge source",
+			"منبع‌های دانش": "Knowledge sources",
+			"منبع‌های دانش کسب‌وکار، با متن اصلی، اعتبار و وضعیت بررسی؛ دستیار و بخش‌های دیگر از آن جست‌وجو می‌کنند.": "The business's knowledge sources, with original text, trust and review status; the assistant and other parts search them.",
+			"پژوهش": "Research"
+		},
+		"pt": {
+			"آمیخته": "Misto",
+			"ادعای بیرونی": "Reivindicação externa",
+			"از کاربر": "De um utilizador",
+			"اعتبار": "Confiança",
+			"انگلیسی": "Inglês",
+			"با ویرگول جدا کنید.": "Separe com vírgulas.",
+			"برچسب‌ها": "Etiquetas",
+			"تاریخ گردآوری": "Cobrado em",
+			"حق استفاده": "Direitos de utilização",
+			"داخلی": "Interno",
+			"دانش": "Conhecimento",
+			"زبان": "Idioma",
+			"ساختهٔ هوش مصنوعی": "Feito por IA",
+			"شناسهٔ فایل در کتابخانهٔ رسانه، اگر از فایل آمده است.": "O ID do ficheiro na biblioteca de multimédia, se veio de um ficheiro.",
+			"فایل": "Ficheiro",
+			"فقط کسانی که دسترسی منبع‌های محدود را دارند (مالک) در جست‌وجو آن را می‌بینند.": "Só quem tem acesso a fontes restritas (o proprietário) o vê na pesquisa.",
+			"متن اصلی، همان‌طور که هست. برای فایل متنی، markdown یا متن PDF، متن آن را این‌جا بگذارید.": "O texto original, tal como está. Para um ficheiro de texto, markdown ou PDF, cole aqui o respetivo texto.",
+			"محدود": "Restrito",
+			"مستند سرویس‌دهنده": "Documentação do fornecedor",
+			"منبع دانش": "Fonte de conhecimento",
+			"منبع‌های دانش": "Fontes de conhecimento",
+			"منبع‌های دانش کسب‌وکار، با متن اصلی، اعتبار و وضعیت بررسی؛ دستیار و بخش‌های دیگر از آن جست‌وجو می‌کنند.": "As fontes de conhecimento da empresa, com texto original, confiança e estado de revisão; o assistente e outras partes pesquisam-nas.",
+			"پژوهش": "Pesquisa"
+		}
+	}
+}

@@ -12,7 +12,8 @@
         "props": {
           "idPrefix": "providers-",
           "layout": "cards",
-          "count": true
+          "count": true,
+          "columns": ["data.name", "data.title", "data.location", "data.active", "data.online"]
         },
         "bind": {
           "from": "appointments.provider_list"

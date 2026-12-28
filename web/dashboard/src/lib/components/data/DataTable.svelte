@@ -1,5 +1,5 @@
 <script lang="ts">
-	import type { Snippet } from 'svelte';
+	import { untrack, type Snippet } from 'svelte';
 	import type { Filter, FilterOp, Row } from '$lib/api/daftar';
 	import { KIT_DATA } from '$lib/messages/kit-data';
 	import Button from '../Button.svelte';
@@ -7,6 +7,7 @@
 	import EmptyState from '../EmptyState.svelte';
 	import ErrorPanel from '../ErrorPanel.svelte';
 	import NumberField from '../NumberField.svelte';
+	import Link from '../Link.svelte';
 	import Select from '../Select.svelte';
 	import Skeleton from '../Skeleton.svelte';
 	import TextField from '../TextField.svelte';
@@ -52,10 +53,14 @@
 		selected = $bindable([]),
 		reveal,
 		empty,
+		noMatch,
 		tools = true,
+		editing = $bindable(false),
+		picking = $bindable(false),
 		reload = 0,
 		rowAction,
 		rowActionLabel = '',
+		rowHref,
 		onrowopen,
 		drawRows
 	}: {
@@ -76,10 +81,21 @@
 		reveal?: Snippet<[{ row: Row; column: TableColumn }]>;
 		/** Shown instead of the default empty state when there are no rows and no filters. */
 		empty?: Snippet;
-		/** The filter and column controls; off when the loader cannot filter (e.g. the entity list API). */
-		tools?: boolean;
+		/** Shown when a search or the filters leave nothing. */
+		noMatch?: Snippet;
+		/**
+		 * The filter and column controls; off when the loader cannot filter (e.g. the entity list API).
+		 * `panels`: the screen draws the two buttons and binds `editing` and `picking`.
+		 */
+		tools?: boolean | 'panels';
+		/** The filter editor is open. */
+		editing?: boolean;
+		/** The column picker is open. */
+		picking?: boolean;
 		/** Raise it to fetch the current page again, keeping page and sort. */
 		reload?: number;
+		/** Where a row leads: its first unmasked cell becomes a link to it (open in a new tab, copy the address). */
+		rowHref?: (row: Row) => string;
 		onrowopen?: (row: Row) => void;
 		/** A trailing cell per row (e.g. an edit button); receives the row and its name (first column). */
 		rowAction?: Snippet<[{ row: Row; name: string }]>;
@@ -99,6 +115,7 @@
 	let seq = 0;
 
 	const shown = $derived(columns.filter((c) => visible.includes(c.key)));
+	const linked = $derived(shown.find((c) => (c.mask ?? 'visible') === 'visible')?.key);
 	const queryKey = $derived(JSON.stringify([sort, desc, filters, visible]));
 
 	/**
@@ -184,7 +201,6 @@
 	}
 
 	// ---- filters ----
-	let editing = $state(false);
 	let fColumn = $state('');
 	let fOp = $state('');
 	let fText = $state('');
@@ -210,6 +226,11 @@
 		fDay = null;
 		fError = '';
 	}
+	// A screen may open the editor itself: it starts with a column, and starts anew each time.
+	$effect(() => {
+		if (!editing) fColumn = '';
+		else if (!fColumn) untrack(openEditor);
+	});
 	function addFilter() {
 		if (!fCol) return;
 		const op = fOp as FilterOp;
@@ -238,7 +259,6 @@
 	}
 
 	// ---- column picker ----
-	let picking = $state(false);
 	function setVisible(key: string, on: boolean) {
 		const want = on ? [...visible, key] : visible.filter((k) => k !== key);
 		if (want.length === 0) return; // keep at least one column
@@ -332,7 +352,7 @@
 </script>
 
 <div class="dt">
-	{#if tools}
+	{#if tools === true || (tools && filters.length)}
 	<div class="toolbar">
 		<ul class="chips" aria-label={KIT_DATA.filters}>
 			{#each filters as f, i (i)}
@@ -346,13 +366,16 @@
 			{/each}
 		</ul>
 		<div class="actions">
-			{#if filters.length}
+			<!-- The words for «nothing matches» carry this button themselves. -->
+			{#if filters.length && !(noMatch && status === 'ready' && rows.length === 0)}
 				<Button variant="quiet" onclick={() => (filters = [])}>{KIT_DATA.clearFilters}</Button>
 			{/if}
+			{#if tools === true}
 			<Button icon="plus" aria-expanded={editing} aria-controls="{uid}-filter" onclick={() => (editing ? (editing = false) : openEditor())}
 				>{KIT_DATA.addFilter}</Button
 			>
 			<Button icon="table" aria-expanded={picking} aria-controls="{uid}-cols" onclick={() => (picking = !picking)}>{KIT_DATA.columns}</Button>
+			{/if}
 		</div>
 	</div>
 	{/if}
@@ -425,6 +448,8 @@
 		<ErrorPanel title={KIT_DATA.loadFailed} message={failure} onretry={retry} />
 	{:else if status === 'ready' && rows.length === 0 && empty && !filters.length}
 		{@render empty()}
+	{:else if status === 'ready' && rows.length === 0 && noMatch}
+		{@render noMatch()}
 	{:else if status === 'ready' && rows.length === 0}
 		<EmptyState title={KIT_DATA.noRows} text={filters.length ? KIT_DATA.noRowsText : undefined} icon="table" />
 	{:else if drawRows && rows.length}
@@ -529,7 +554,9 @@
 										{:else if cell && cell.value === null}
 											<span class="null"><span aria-hidden="true">—</span><span class="kit-visually-hidden">{KIT_DATA.empty}</span></span>
 										{:else}
-											<span class="v"><bdi>{cellText(cell, c.kind)}</bdi></span>
+											<span class="v"
+												>{#if rowHref && c.key === linked}<Link href={rowHref(row)}><bdi>{cellText(cell, c.kind)}</bdi></Link>{:else}<bdi>{cellText(cell, c.kind)}</bdi>{/if}</span
+											>
 										{/if}
 									</td>
 								{/each}
@@ -807,6 +834,7 @@
 			flex-wrap: wrap;
 			gap: 0.25rem 0.5rem;
 			align-items: center;
+			position: relative;
 			margin-block-end: 0.5rem;
 		}
 		thead th {
@@ -816,8 +844,17 @@
 			padding: 0 0.25rem;
 			max-inline-size: none;
 		}
-		thead th:not(.sortable):not(.sel) {
-			display: none;
+		/* A head with nothing to press is not drawn on a phone (each cell says its column), but it stays
+		   a head: its row is never empty for a screen reader, and it shows itself while it has the focus. */
+		thead th:not(.sortable, .sel, :focus) {
+			position: absolute;
+			inline-size: 1px;
+			block-size: 1px;
+			min-inline-size: 0;
+			padding: 0;
+			overflow: hidden;
+			clip-path: inset(50%);
+			white-space: nowrap;
 		}
 		thead .sel {
 			inline-size: auto;

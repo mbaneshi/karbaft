@@ -222,11 +222,47 @@ Failing only because of these numbers: `architecture` (`f20_core_stays_within_it
   module read. «نشانی» (the slug) stays: the schema does not mark it read-only.
 - **Filter choices** stand in one row of equal columns.
 
-### Draft, not built: a tone beside the words
+## Joined with the platform audit's list parts (`claude/list-page-parts` c60de946b)
+
+`columns`, the header's "new", the row and "new" links to the shop's editor, the search words, the empty-list step and
+the tools button that counts filters on a phone («فیلتر و ستون‌ها (۱)») are theirs and are used as they are. `sort` is
+not set: the module's read has its own order, newest first. Their `list-detail` props had no English or Portuguese
+names (`english_names` failed on their head); ten were added to each file.
+
+### The tone, on the record
 
     "x-labels": {"true": "shop.in_stock", "false": "shop.out_of_stock"},
-    "x-tones":  {"false": "attention"}
+    "x-tones":  {"true": "good", "false": "attention"}
 
-`x-tones`: on a boolean or an enum field, value to one of `normal`, `good`, `attention`; a value not named is
-`normal`. Never a colour. The record says it; a screen document may only switch tones off. For an enum the same map is
-keyed by the enum value. Needs a line in the closed vocabulary (kernel).
+`x-tones`: per value, `normal`, `good` or `attention`; a value not named is `normal`. Never a colour: the kit maps
+them to its badge tones. Built for a yes or no only; an enum would be keyed by its value (not built), and no screen can
+switch tones off (not built). `published` is `{"true": "good"}`, as today's page colours it.
+
+### For `modular`: names
+
+Keep using this trial form until yours exists; nothing is renamed here. F: no `views` (the field is unused: drop it);
+the named read is a thing of its own that public pages could also use, so its name should not carry "Dashboard"
+(here `DashboardRead`, `dashboard_reads()`, `GET /v1/dashboard`); `Find` belongs with `Records` first.
+
+### Guards, on the joined tree
+
+Failing, numbers not edited: `architecture` (`f20_core_stays_within_its_line_budget`: 43665 of 43302,
+`the_kernel_circle_may_only_shrink`: 18001 of 17942), `debt_guard` (sdk 96 of 93, ways to register 17 of 16),
+`definition` (`every_keyword_is_listed_once_and_starts_with_x`: 28 of 27, `x-tones`), `leaves_map`
+(`core/dashboard.rs`, `core/records.rs`, `server/api/reads.rs` stand in no row of `LEAVES.md`).
+
+### Pictures (a real server, `mobile-shop` and `dental` sample data)
+
+In the pairs **left is today, right is new.**
+
+- [360, light then dark](module-read/before-after-360.png), [1280](module-read/before-after-1280.png)
+- New page: [sold out chosen, nothing found, no product yet, providers, 360](module-read/states-360.png),
+  [1280](module-read/states-1280.png), [providers](module-read/providers.png)
+
+A product with no price is the first card in the pairs; the demo's two services have none.
+
+### Still unlike today's page
+
+- «افزودن کالا» where today says «کالای تازه».
+- At 360 the category choice is behind the tools button; today it stands open.
+- At 1280 the three choices and two tool buttons share the search's line; today one choice does.

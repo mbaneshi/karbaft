@@ -30,5 +30,10 @@ export const PATTERNS = {
 	discardTitle: 'Your changes are not saved',
 	discardText: 'If you close the form, what you typed is lost.',
 	keepEditing: 'Keep editing',
+	clearSearch: 'Clear the search',
+	clearBoth: 'Clear the search and filters',
+	noMatchText: 'Try other words or another filter.',
+	tools: 'Filters and columns',
+	toolsWith: (n: string) => `Filters and columns (${n})`,
 	discard: 'Close without saving'
 };
