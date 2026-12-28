@@ -18,6 +18,9 @@
 + page style.sequence*
 + page style.shadow*
 + page style.text_fill*
+# Only read with the look: the list of fields a compact form draws
+# (stored_shapes::LOOK_PROPS; tests/only_read.rs tries to write it).
++ block form.fields*
 # Only read: no currency but the rial is open, and a rial order carries none.
 + record shop_order.currency*
 + input shop_order*
