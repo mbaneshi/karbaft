@@ -44,6 +44,7 @@ const RESERVED_TABLES: &[&str] = &[
     "revisions",
     "audit",
     "event_log",
+    "record_shape",
     "site_modules",
     "site_entitlement",
     "changeset",

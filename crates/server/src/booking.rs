@@ -844,10 +844,13 @@ pub async fn hold(
         "idempotency_key": key,
         "cancel_base": state.config.base_url.as_str(),
     });
-    let result = state
-        .commands
-        .run(&visitor(&state), "appointment.hold", input)
-        .await;
+    // Where this visitor came from: it stands on the booking's first log line.
+    let came = fields.iter().find(|(k, _)| k == crate::carried::FIELD);
+    let ctx = Ctx {
+        cause: Some(karb_core::came_from::cause(came.map(|(_, v)| v.as_str()))),
+        ..visitor(&state)
+    };
+    let result = state.commands.run(&ctx, "appointment.hold", input).await;
     let code_made = matches!(&result, Ok(out) if out["code"].as_str().is_some());
     if !code_made && let Some(phone) = &phone {
         state.booking_limits.codes_by_ip.refund(&client);
