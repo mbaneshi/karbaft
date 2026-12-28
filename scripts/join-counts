@@ -31,11 +31,13 @@ the joined tree is
   - above both parents' numbers (both are printed with it): a rise needs its own
     `Raises:` line and the founder, not a script; or
   - above HEAD's number plus what the joined branches declared for it since they left
-    HEAD's history: the rises in their `Raises: <NAME> old -> new: why` lines or, for
-    a number of lines, their claims in crates/core/line-budget, whichever is larger.
-    It says by how much and which branch.
+    HEAD's history: the rises in their `Raises: <NAME> old -> new: why` lines, and
+    nothing else (a claim in crates/core/line-budget is leave for kernel lines, not
+    for the circle or a row). It says by how much and which branch.
 Red too when a guard cannot be made to say its count, and when scripts/boundary-check
-is red on the joined tree after everything is written: a finding about the join.
+is not green on the joined tree after everything is written: a red guard is a finding
+about the join, and a guard that was not built or did not run (no rustc, a file that
+does not compile) has counted nothing, whatever lines it printed.
 
 No counter and no guard is changed, and nothing they allow. It never merges, commits,
 stages or pushes: it writes the files and says what to do next. Exit 0 written, 1 red,
@@ -46,7 +48,6 @@ import os, re, subprocess, sys
 ARCH = "crates/core/tests/architecture.rs"
 DEBT = "crates/core/tests/debt_guard.rs"
 LEAVES = "docs/architecture/LEAVES.md"
-BUDGET = "crates/core/line-budget"
 CIRCLE = "LINES_IN_A_CIRCLE"
 KNOWN = (ARCH, DEBT, LEAVES)
 CONST = re.compile(r"\s*(?:pub )?const ([A-Z][A-Z0-9_]*): usize = ([0-9_]+);\s*$")
@@ -98,17 +99,6 @@ def all_numbers(read):
     out = {}
     for path in KNOWN:
         out.update(numbers(read(path), path))
-    return out
-
-
-def claims(rev):
-    """claim file -> its number, at a commit."""
-    out = {}
-    for path in git("ls-tree", "-r", "--name-only", rev, "--", BUDGET).split():
-        for line in git("show", f"{rev}:{path}").splitlines():
-            m = re.match(r"\s*([+-]?\d+)\s*$", line)
-            if m:
-                out[path] = int(m[1])
     return out
 
 
@@ -224,18 +214,25 @@ def join_page(base, ours, theirs):
 # --- counting ------------------------------------------------------------------
 
 def check(root, update):
-    """scripts/boundary-check on the tree: (red checks, what the two guards of constants said)."""
+    """scripts/boundary-check on the tree: (red guards, what the two guards of constants
+    said, its output, whether it could be trusted). A guard that rustc cannot build, or a
+    missing rustc, gives no `FAIL` line, only an exit code: so it is whole only when
+    every guard it lists answered `ok` or `FAIL`, and green only with exit code 0."""
     env = dict(os.environ)
     env.pop("UPDATE_LEAVES", None)
     if update:
         env["UPDATE_LEAVES"] = "1"
     r = subprocess.run([os.path.join(root, "scripts/boundary-check")], cwd=root, env=env, capture_output=True, text=True)
     red = re.findall(r"^FAIL (\S+)", r.stdout, re.M)
+    listed = subprocess.run([os.path.join(root, "scripts/boundary-check"), "--list"], cwd=root, capture_output=True, text=True)
+    guards = len(re.findall(r"^runs: ", listed.stdout, re.M))
+    answered = len(re.findall(r"^(?:ok  |FAIL) \S+", r.stdout, re.M))
+    whole = listed.returncode == 0 and guards > 0 and answered == guards and (r.returncode == 0) == (not red)
     said = ""
     for name in ("architecture", "debt_guard"):
         log = os.path.join(root, f"target/boundary-check/{name}.log")
         said += open(log, encoding="utf-8").read() if os.path.exists(log) else ""
-    return red, said, r.stdout + r.stderr
+    return red, said, r.stdout + r.stderr, whole
 
 
 def circle_of(said):
@@ -255,16 +252,16 @@ def count_of(said, listed):
 
 
 def declared(head, branch):
-    """What a joined branch declared since it left HEAD's history: (base, name -> rise, lines claimed)."""
+    """What a joined branch declared since it left HEAD's history: (base, name -> rise).
+    Only its `Raises:` lines: a claim in crates/core/line-budget is leave for kernel
+    lines, not for the circle or a row."""
     base = git("merge-base", head, branch).strip()
     rises = {}
     for line in git("log", "--format=%B", f"{base}..{branch}").splitlines():
         m = RAISES.match(line)
         if m and num(m[3]) > num(m[2]):
             rises[m[1]] = rises.get(m[1], 0) + num(m[3]) - num(m[2])
-    before, after = claims(base), claims(branch)
-    claimed = sum(max(0, n - before.get(path, 0)) for path, n in after.items())
-    return base, rises, claimed
+    return base, rises
 
 
 def main():
@@ -349,7 +346,13 @@ def main():
                 if hits != 1:
                     return red(f"  {name} stands {hits} times in {path}")
         open(path, "w", encoding="utf-8").write(text)
-    _, said, _ = check(root, LEAVES in writes)
+    failing, said, out, whole = check(root, LEAVES in writes)
+    # Red here may come only from the guards whose constants hold a made-up number.
+    expected = {os.path.basename(path)[:-3] for path, _ in sentinels.values()}
+    if not whole or not set(failing) <= expected:
+        return red("  scripts/boundary-check could not count on the joined tree: "
+                   + (f"red beside the constants in conflict: {', '.join(sorted(set(failing) - expected))}" if whole else "a guard was not built or did not run (rustc?)"),
+                   out[-1500:])
     for name, (path, n) in sentinels.items():
         now = count_of(said, n)
         if now is None:
@@ -371,28 +374,26 @@ def main():
                         + ", ".join(f"{others[b].get(name, 0)} in {names[b]}" for b in joined)
                         + ". A rise needs its own `Raises:` line and the founder.")
             continue
-        lines = name == CIRCLE or name.endswith(":lines") or "LINES" in name
         allowed, who = parent.get(name, 0), []
-        for b, (base, rises, claimed) in said_by.items():
-            mine = max(rises.get(name, 0), claimed if lines else 0)
+        for b, (base, rises) in said_by.items():
+            mine = rises.get(name, 0)
             allowed += mine
             was = all_numbers(lambda path, base=base: git("show", f"{base}:{path}", ok=True))
             rose = others[b].get(name, 0) - was.get(name, 0)
             if rose > mine:
                 who.append(f"{names[b]} (raised it by {rose}, declared {mine})")
         if n > allowed:
-            who = who or [f"{names[b]} (declared {max(r.get(name, 0), c if lines else 0)})" for b, (_, r, c) in said_by.items()]
+            who = who or [f"{names[b]} (declared {r.get(name, 0)})" for b, (_, r) in said_by.items()]
             over.append(f"  {name}: {n} on the joined tree, {allowed} allowed ({parent.get(name, 0)} in HEAD plus what was declared): "
                         f"{n - allowed} too many; branch: {'; '.join(who)}")
     if over:
-        return red(*over, "A rise needs `Raises: <NAME> old -> new: why` in a commit of the branch that makes it, "
-                          f"or for lines a claim in {BUDGET}.")
+        return red(*over, "A rise needs `Raises: <NAME> old -> new: why` in a commit of the branch that makes it.")
 
     # 4. The guards as they are, on the joined tree with what was written.
-    failing, _, out = check(root, False)
-    if failing:
-        return red(f"  on the joined tree scripts/boundary-check fails: {', '.join(failing)}",
-                   "\n".join(l for l in out.splitlines() if "panicked" in l or l.startswith("FAIL") or "stands in" in l)[:2000])
+    failing, _, out, whole = check(root, False)
+    if failing or not whole:
+        return red(f"  on the joined tree scripts/boundary-check is not green: {', '.join(failing) or 'a guard was not built or did not run (rustc?)'}",
+                   "\n".join(l for l in out.splitlines() if "panicked" in l or l.startswith("FAIL") or "stands in" in l or "error" in l)[:2000])
 
     print("join-counts: counted on the joined tree and written:")
     for name, n in sorted(now.items()):

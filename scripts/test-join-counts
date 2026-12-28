@@ -16,6 +16,9 @@ counted by the real guards (scripts/boundary-check; no cargo, about a minute).
    above either side's, so it is red and prints both.
 5. the lists of files: each branch adds a new file to the same row; both stand in that
    row afterwards, each where its branch put it.
+6. a guard that cannot be built: the same join, only LEAVES.md in conflict, with the
+   guards' programs gone and rustc out of PATH; scripts/boundary-check then prints no
+   FAIL line, only an exit code; join-counts is red and writes nothing.
 Not made up here: a conflict in crates/core/tests/debt_guard.rs (the same code path
 counts it, by the guard's own message).
 """
@@ -78,8 +81,9 @@ def side(w, name, lines, declare, code=False, new=False):
             else:
                 kept.append(line)
         open(path, "w", encoding="utf-8").write("\n".join(kept))
-    if declare and lines > 0:
-        with open(os.path.join(w, jc.BUDGET, f"test-{name}.txt"), "w") as f:
+    if lines > 0:
+        # The kernel's own line budget wants a claim; it is no leave for the numbers joined here.
+        with open(os.path.join(w, "crates/core/line-budget", f"test-{name}.txt"), "w") as f:
             f.write(f"# made up by scripts/test-join-counts\n+{lines}\n")
     if code:
         path = os.path.join(w, CODE)
@@ -100,13 +104,15 @@ def side(w, name, lines, declare, code=False, new=False):
     return after
 
 
-def join(w, case, a, b):
+def join(w, case, a, b, env=None, before=None):
     sh("git", "checkout", "-q", a, cwd=w)
     m = sh("git", "merge", "--no-edit", b, cwd=w, ok=True)
     if m.returncode == 0:
         sys.exit(f"test-join-counts: {case}: the made-up merge did not stop")
     marks = {p: open(os.path.join(w, p), encoding="utf-8").read() for p in (jc.ARCH, jc.LEAVES)}
-    r = sh(sys.executable, "-I", "scripts/join-counts", cwd=w, ok=True)
+    if before:
+        before()
+    r = subprocess.run([sys.executable, "-I", "scripts/join-counts"], cwd=w, capture_output=True, text=True, env=env)
     same = all(open(os.path.join(w, p), encoding="utf-8").read() == t for p, t in marks.items())
     return r, same
 
@@ -124,8 +130,8 @@ def main():
         sh("git", "add", "-A", cwd=w)
         sh("git", "commit", "-q", "--allow-empty", "-m", "base", cwd=w)
         sh("git", "branch", "base", cwd=w)
-        red, _, said = jc.check(w, False)
-        if red:
+        red, _, said, whole = jc.check(w, False)
+        if red or not whole:
             sys.exit(f"test-join-counts: scripts/boundary-check is red on this checkout before any join: {red}\n{said[-800:]}")
         base = counted(w)
 
@@ -137,7 +143,7 @@ def main():
         expect("1", f"exit 0 (was {r.returncode}): {(r.stdout.strip() or r.stderr.strip())[:200]}", r.returncode == 0)
         expect("1", f"{jc.CIRCLE} is neither side's: the base's {base[jc.CIRCLE]} + 3 - 2 = {now.get(jc.CIRCLE)}", now.get(jc.CIRCLE) == base[jc.CIRCLE] + 1)
         expect("1", f"{ROW} is the base's {base[ROW]} + 1 = {now.get(ROW)}", now.get(ROW) == base[ROW] + 1)
-        expect("1", "the guards are green on the joined tree", jc.check(w, False)[0] == [])
+        expect("1", "the guards are green on the joined tree", (lambda c: c[0] == [] and c[3])(jc.check(w, False)))
         still = sh("git", "diff", "--name-only", "--diff-filter=U", cwd=w).stdout.split()
         expect("1", "nothing staged, the merge not ended", sorted(still) == sorted([jc.ARCH, jc.LEAVES]) and os.path.exists(os.path.join(w, ".git/MERGE_HEAD")))
         sh("git", "merge", "--abort", cwd=w)
@@ -181,14 +187,28 @@ def main():
         expect("5", "both new files stand in the row their branches put them in", sorted(kernel[-2:]) == ["`core/made_up_a.rs`", "`core/made_up_b.rs`"])
         expect("5", "and in no other row", sum(f.startswith("`core/made_up_") for fs in lists.values() for f in fs) == 2)
         expect("5", "it says which file came from the other side", "files of Stays: kernel: +`core/made_up_b.rs`" in r.stdout)
-        expect("5", "the guards are green on the joined tree", jc.check(w, False)[0] == [])
+        expect("5", "the guards are green on the joined tree", (lambda c: c[0] == [] and c[3])(jc.check(w, False)))
         sh("git", "merge", "--abort", cwd=w)
+
+        print("6. a guard that cannot be built")
+        # Only LEAVES.md is in conflict, the guards' programs are gone and rustc is not to
+        # be found: scripts/boundary-check then prints no FAIL line, only an exit code.
+        path = os.pathsep.join(d for d in os.environ["PATH"].split(os.pathsep) if not os.path.exists(os.path.join(d, "rustc")))
+        if not all(shutil.which(tool, path=path) for tool in ("git", "bash", "sed", "find")) or shutil.which("rustc", path=path):
+            expect("6", "rustc can be taken out of PATH here without losing git and bash", False)
+        else:
+            gone = lambda: shutil.rmtree(os.path.join(w, "target/boundary-check"), ignore_errors=True)
+            r, same = join(w, "6", "five-a", "five-b", env=dict(os.environ, PATH=path), before=gone)
+            expect("6", f"exit 1 (was {r.returncode})", r.returncode == 1)
+            expect("6", "it says that a guard did not run", "a guard was not built or did not run" in r.stdout)
+            expect("6", "every file is as the merge left it", same)
+            sh("git", "merge", "--abort", cwd=w)
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
     if failed:
         print("\ntest-join-counts: FAIL\n  " + "\n  ".join(failed))
         return 1
-    print("\ntest-join-counts: ok, five joins")
+    print("\ntest-join-counts: ok, six joins")
     return 0
 
 

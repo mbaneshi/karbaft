@@ -16,7 +16,7 @@ In a checkout where `git merge` has stopped, `scripts/join-counts`:
 4. is red, and puts every file back as the merge left it, when a guarded number of the joined tree is
    - above both parents' numbers (it prints both and the joined one): 13's rule, a rise needs its own `Raises:` line and the founder; or
    - above HEAD's number plus what the joined branch declared for it since it left HEAD's history: 5's rule. It says by how much and which branch.
-5. runs `scripts/boundary-check` once more without `UPDATE_LEAVES`. A red check is a finding about the join: red, files put back. Red too when a guard does not say its count, or when a number both sides have is missing from what was written.
+5. runs `scripts/boundary-check` once more without `UPDATE_LEAVES`. Anything but green is red, files put back: a red guard is a finding about the join, and a guard that was not built or did not run has counted nothing. `scripts/boundary-check` prints `FAIL name` for a red guard but only an error and exit 1 for one that rustc cannot build, or when rustc is missing; so the script trusts a run only when every guard it lists answered `ok` or `FAIL` and the exit code agrees. The first run, with the made-up numbers, may be red only through the guards of the constants in conflict. Red too when a guard does not say its count, or when a number both sides have is missing from what was written.
 6. prints what it wrote, which files came into which row from the other side, and the `Raises:` lines for numbers above HEAD's. It does not stage, commit, merge or push. `scripts/boundary-rises` and `scripts/test-ci-features` are for the one who joins to run after it.
 
 No counter and no guard is changed; the script only calls them. It needs `rustc`, not cargo, and takes a few seconds.
@@ -25,12 +25,12 @@ No counter and no guard is changed; the script only calls them. It needs `rustc`
 
 5: "at most the parent's number plus what the joined branches declared in crates/core/line-budget". 13: "refuse any number above either parent's". They are not the same, and the script is red when either is broken.
 
-- A claim file counts kernel lines only, and `LINES_IN_A_CIRCLE` and a row's doors rise on a branch with a `Raises:` line, not with a claim. So what a branch declared for a number is read as the larger of its `Raises:` rises and, for a number of lines, its claims. If only claims should count, it is the line `mine = ...` in `main`.
+- What a branch declared for a number is the rises in its `Raises:` lines for that number, and nothing else. A claim in `crates/core/line-budget` is leave for kernel lines, not for the circle or a row: with claims counted, a branch with 111 claimed kernel lines could have grown the circle by 111 without a `Raises:` line (7's reading of the first version, which did count them).
 - By 13's rule two branches that each add declared lines to the same count cannot be joined by the script (join 4 of the test): the sum is above both. That is meant: the one who joins writes that rise with its reason.
 
 ## The test
 
-`scripts/test-join-counts` makes a throwaway copy of the checkout and five joins, counted by the real guards (about 50 s here), 21 checks:
+`scripts/test-join-counts` makes a throwaway copy of the checkout and six joins, counted by the real guards (about a minute here), 24 checks:
 
 | Join | Made up | Expected, and so it is |
 |---|---|---|
@@ -39,6 +39,9 @@ No counter and no guard is changed; the script only calls them. It needs `rustc`
 | a rise nobody declared | the second branch adds 5 lines with no `Raises:` line and no claim | exit 1; "5 too many"; the branch is named; every file as the merge left it |
 | above both parents | both add lines, 3 and 5, and declare them | exit 1; both parents' numbers and the joined one are printed; every file as the merge left it |
 | the lists of files | each branch adds a new file to the row "Stays: kernel" | exit 0; both files stand in that row and in no other; the guards are green |
+| a guard that cannot be built | the join before, only `LEAVES.md` in conflict, the guards' programs deleted and rustc out of `PATH` | exit 1; "a guard was not built or did not run"; every file as the merge left it |
+
+The sixth is 7's finding: before the repair the script said "counted on the joined tree and written", exit 0, with HEAD's old numbers. With the old behaviour planted back, the sixth join is red in all three of its checks.
 
 Not made up: a conflict in `debt_guard.rs`. It goes through the same code as the circle's constant.
 
