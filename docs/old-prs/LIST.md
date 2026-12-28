@@ -1,12 +1,12 @@
 # The old pull requests: one list
 
-**Draft, 28 December, 07:45 Tehran. Final at 18:00.** 71 are open. 48 have a written verdict from their area, 2 are read here (#1003, #1418), 17 wait for their area, 4 are the founder's (#813 to #816). Compared with `train/v0.18.37` `a76d408cc` by a trial merge, not a build. Nothing is closed.
+**Draft, 28 December, about 08:10 Tehran. Final at 18:00.** 71 are open. 13 wait for ent-org, 4 are the founder's (#813 to #816). Compared with `train/v0.18.37` `a76d408cc` by a trial merge, not a build. Nothing is closed.
 
 **The one question for the founder:** close these 17, every branch stays? #1407, #1409, #1410, #1411, #1416 and #1418 when v0.18.37 is merged; #797 and #1024 only after their replacement is in `dev`; #819 after its table is copied to #826. Asked separately, one by one: #956, #801, #561, #1177.
 
 **Closing means: the request is closed, the branch stays.** Source of each verdict: `docs/old-prs/{channels,files,home,shop,sign-in,documents}.md` on the areas' branches. *Checked by 13* means I looked in the code or the history, not only in that text.
 
-## 1. Candidates for closing (17)
+## 1. Candidates for closing (17, and #561 by itself)
 
 ### Already in v0.18.37: close when it is merged (6)
 
@@ -42,6 +42,12 @@ Checked by 13: joining them changes no file.
 | #1408 | a newer PDF library | the library that reads the text does not accept it | nothing to keep; the weekly update offers it again | nothing |
 | #1402 | trial: a lighter build for the tests | finished, the answer is no: slower (one run each) | the numbers, in `documents.md` | nothing, the numbers are written down |
 
+### Asked by itself (1)
+
+| Number | In plain words | Reason | Lives on in | Loses if closed |
+|---|---|---|---|---|
+| #561 | a guard for agents | in conflict, half overtaken by FD-63 (steward and a second opinion) | its branch | the split of the check into web and Rust, and one line about Svelte: both worth taking again, small and new |
+
 ## 2. Merge now (12)
 
 | Number | In plain words | Before it goes in |
@@ -49,7 +55,7 @@ Checked by 13: joining them changes no file.
 | #956 | a light picture is kept as uploaded | `core-change`; tested on `claude/old-prs-files`; the founder: one exception to "the original is never served" |
 | #1083 | the document reader locks itself in | tested on `claude/old-prs-files`; two new libraries |
 | #933 | at most two password checks at once | conflict in `auth.rs`; joined by provision-fixes |
-| #1413 | which checks a change needs | nothing calls it yet |
+| #1419 | the six numbers of a module that stands alone | two sentences by modular |
 | #829, #1358, #1380 | documents: what a plan holds, facts on foreign providers, country profiles | each says "nothing here is built", no longer true: correct first |
 | #830, #844 | seven sketches as data | say the score is of 22 December |
 | #840, #912 | notes on layout and interface | mark what is built |
@@ -57,19 +63,24 @@ Checked by 13: joining them changes no file.
 
 #1082 (guide to the first month of charges): one commit is taken, ready 29th 12:00; the request then closes as replaced. It would be number 18 above.
 
+### After one repair: #1413, which checks a change needs
+
+Second run by 13, joined with `a76d408cc`: its own test passes. Of nine planted faults five turn it red. Four stay green: the lock file (another rule still answers "everything"), a build script, `include_str!`, and a dashboard change that no longer asks for the server's build and the site's browser test. The last is worth a case.
+**A real fault, which its test does not have:** when a file is deleted, the tests that read it from another crate are not named. Deleting `field-codes.json` leaves out `field_messages`, which reads exactly that file; changing the file names it. Reason: it looks for readers of files that exist at HEAD only. Repair: look in the base too, one test case. Owner: contract-crate. Nothing calls the tool yet, and it says itself that it never replaces the whole check.
+
 ## 3. Rewrite on the pattern (2)
 
 | Number | In plain words | Why |
 |---|---|---|
 | #801 | send the setup link again from the demo page | 15 of 17 files conflict; stores a new state the old program does not know: **the founder is asked first** |
-| #561 | a guard for agents | half overtaken by FD-63; if still wanted, small and new: **the founder is asked first** |
+| #883 | the sales desk's stage filter as the kit's own control | conflict; second opinion through session 5 |
 
 ## 4. Waits (20)
 
 | Number | In plain words | Waits for |
 |---|---|---|
-| #1009 with #1002 | payment for a module's own record | session 3's verdict, F |
-| #828 with #791, #851 | the envelope, and the two decisions said to belong to it | session 3's verdict; the founder: were FD-61 and FD-62 said? |
+| #1009 with #1002 | payment for a module's own record | a primitive's shape (session 5 names it) |
+| #828 with #791, #851 | the envelope, and the two decisions said to belong to it | a primitive's shape. #851: both rows were true as said on 22 December and are overtaken since; it becomes a candidate for closing only if the founder says so |
 | #846 | visitors, staff, organisation | the primitive "who" |
 | #842 | automation | the primitive "command", then the founder |
 | #1330 | address, phone and hours kept in one place | "change of shape" (it moves stored data) |
@@ -83,13 +94,12 @@ Checked by 13: joining them changes no file.
 
 The primitives named here for #846, #842 and #1330 are my reading, not the area's word; F may place them elsewhere.
 
-## 5. No verdict yet (15 here, and #828 and #1009 above)
+## 5. No verdict yet (13)
 
 | Area | Owner | Numbers |
 |---|---|---|
 | messages and reminders | ent-org | #972 #978 #984 #987 #1001 #1006. #978 is contained in #984, and #972 in all of #978, #984 and #987 |
-| looks and blocks | ent-org | #876 #883 #950 #986 #1007 #1008 #1013 |
-| kernel | session 3 | #1419 (and #828, #1009, #851 above) |
+| looks and blocks | ent-org | #876 #950 #986 #1007 #1008 #1013 |
 | the half of #924 | ent-org | its first commit is in v0.18.37, **the second is not**: a setting that hides dates and summaries, off on existing sites, and "no invented date" for an undated sample post. In v0.18.37 every blog shows them and nothing turns it off. All sample posts in our packs have a date, so none is invented there |
 
-Sum: 17 + 12 + 1 (#1082) + 2 + 20 + 15 + 4 (#813 to #816) = 71.
+Sum: 18 + 12 + 1 (#1413) + 1 (#1082) + 2 + 20 + 13 + 4 (#813 to #816) = 71.
