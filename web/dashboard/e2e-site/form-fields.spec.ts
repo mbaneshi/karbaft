@@ -46,6 +46,15 @@ const held = [
 	])
 ];
 
+// An optional question whose label takes two lines on a phone, in a stacked
+// list and in a bar.
+const LONG = ['نام شرکت یا کسب‌وکار شما چیست', 'از کجا با ما آشنا شده‌اید دوست عزیز'];
+const asked = (id: string, fields: unknown[], label: string) => ({ ...form(id, fields), props: { ...(form(id, fields) as any).props, questions: [{ label, kind: 'text', required: false }] } });
+const long = [
+	{ blocks: [{ id: 'long-title', type: 'heading', props: { text: 'برچسب بلند', level: 1 } }] },
+	...LONG.flatMap((label, n) => [{ blocks: [asked(`long${n}-stack`, STACK, label)] }, { blocks: [asked(`long${n}-bar`, BAR, label)] }])
+];
+
 // The list is only read in this release (docs/architecture/STORED_SHAPES.md):
 // no door writes it, so the page's sections are put into its row.
 async function ensurePage(request: APIRequestContext, brand: string, site: string) {
@@ -53,6 +62,7 @@ async function ensurePage(request: APIRequestContext, brand: string, site: strin
 	expect(login.status()).toBe(204);
 	await makeStoredPage(request, brand, site, 'form-fields', 'خانه‌های فرم', sections);
 	await makeStoredPage(request, brand, site, 'form-held', 'فرم در چیدمان', held);
+	await makeStoredPage(request, brand, site, 'form-long', 'برچسب بلند', long);
 }
 
 const boxes = async (f: Locator) => {
@@ -174,4 +184,32 @@ for (const width of [360, 1280])
 		}
 		await context.close();
 	});
+
+test('the word for optional never stands alone under a long label, 360 px', async ({ page }) => {
+	await page.setViewportSize({ width: 360, height: 900 });
+	await page.goto(`${origin('karbaft')}/form-long`);
+	const found = await page.evaluate(() =>
+		[...document.querySelectorAll('form.lead label')]
+			.filter((l) => l.textContent!.includes('(اختیاری)'))
+			.map((l) => {
+				const node = l.firstChild as Text;
+				const at = node.data.indexOf('(اختیاری)');
+				const tops = (from: number, to: number) => {
+					const r = document.createRange();
+					r.setStart(node, from);
+					r.setEnd(node, to);
+					return [...r.getClientRects()].map((x) => Math.round(x.top));
+				};
+				const last = node.data.slice(0, at).trimEnd().lastIndexOf(' ') + 1;
+				return { lines: new Set(tops(0, node.data.length)).size, word: tops(at, node.data.length)[0], last: tops(last, at - 1).pop() };
+			})
+	);
+	expect(found.length).toBe(4);
+	for (const f of found) {
+		// The label does take two lines here, and the word is on the line of the label's last word.
+		expect(f.lines, 'a label of two lines').toBe(2);
+		expect(f.word, 'the word beside the last word').toBe(f.last);
+	}
+	expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), 'no sideways scroll').toBeLessThanOrEqual(0);
+});
 

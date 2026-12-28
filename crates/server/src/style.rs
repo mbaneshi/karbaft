@@ -667,6 +667,9 @@ fn primitive(type_: &str) -> &'static [&'static str] {
             "form.lead.lead-fields{display:flex;flex-wrap:wrap;align-items:flex-start}",
             "form.lead.lead-fields>*{flex:1 1 100%}",
             "form.lead.lead-fields>.share{flex:1 1 11rem}",
+            // A long label that says "(optional)" breaks into even lines, so
+            // that the word never stands alone under it.
+            "form.lead.lead-fields label{text-wrap:balance}",
             // The button of a bar is as tall as the fields beside it: their padding.
             "form.lead.lead-fields>button{flex:0 0 auto;align-self:flex-end;padding-block:var(--space-gap-inline)}",
         ],

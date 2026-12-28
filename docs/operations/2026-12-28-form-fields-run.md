@@ -166,3 +166,11 @@ The ten pictures of the stacked form, which lists the message, are drawn again i
 Looked at, nothing changed. `TMPDIR` is `/tmp`, on the root disk: `/dev/vda`, ext4, 252G, 23G free. `/dev/shm` is tmpfs, 16G, nearly empty. Memory: 15Gi, 14Gi available, no swap. 4 processors; `scripts/ci-test` ran "3 at once".
 
 So the temporary folder is on disk here, but that is not what makes the tests slow: `only_read` and `forms` (43 tests, each with its own site folder) took 15.4 s and 29.8 s with `/tmp` on disk and 15.0 s and 28.5 s with `TMPDIR=/dev/shm/karb-tests`, twice each, the same within a second. I would set nothing. What differs and is not measured here: four processors and three test programs at a time.
+
+### A long optional label on a phone
+
+Asked by 5 for session 2: an optional field whose label is about 25 characters, at 360. It did break badly: a label of 29 or 35 characters took two lines and «(اختیاری)» stood alone on the second, stacked and in a bar. Repaired by style, no hard space in the wording: `form.lead.lead-fields label{text-wrap:balance}`, so the lines of a list form's label are even and the word stays with the label's last word. The consent line is a label too and breaks a little more evenly. The form without a list is not touched.
+
+`form-fields.spec.ts` keeps the check: two long labels, stacked and in a bar, at 360; the label takes two lines and the word is on the line of its last word. In the Playwright image: 11 of 11. Pictures: `form-long-label-stacked-360.png`, `form-long-label-bar-360.png`. In the bar's picture the button stands above the question: questions are drawn after the list, as before.
+
+The Rust tests on this style change: the server's tests with the four features were running when this was committed; the result is in the commit after this one.
