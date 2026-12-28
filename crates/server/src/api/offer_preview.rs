@@ -4,12 +4,12 @@
 //! with the public page's own template; the button does nothing.
 
 use crate::api::auth::CurrentUser;
-use crate::app::AppState;
-use crate::problem::Problem;
 use crate::public::{base_ctx, not_found, server_error};
+use crate::{app::AppState, demo_link::with_headers, problem::Problem};
 use axum::{
     Router,
     extract::{Path, State},
+    middleware::map_response,
     response::{Html, IntoResponse, Response},
     routing::get,
 };
@@ -20,7 +20,7 @@ use serde_json::json;
 pub fn routes() -> Router<AppState> {
     Router::new()
         .route("/offers/{id}/preview", get(preview))
-        .layer(axum::middleware::map_response(crate::module_pages::private))
+        .layer(map_response(with_headers))
 }
 
 async fn preview(
