@@ -1,0 +1,42 @@
+   Compiling karb-core v0.1.0 (/home/user/mbaneshi/kb-n49/crates/core)
+   Compiling karb-fleet-proto v0.1.0 (/home/user/mbaneshi/kb-n49/crates/fleet-proto)
+   Compiling karb-module-knowledge v0.1.0 (/home/user/mbaneshi/kb-n49/crates/modules/knowledge)
+   Compiling karb-module-fleet v0.1.0 (/home/user/mbaneshi/kb-n49/crates/modules/fleet)
+   Compiling karb-module-blocks v0.1.0 (/home/user/mbaneshi/kb-n49/crates/modules/blocks)
+   Compiling karb-module-faq v0.1.0 (/home/user/mbaneshi/kb-n49/crates/modules/faq)
+   Compiling karb-module-crm v0.1.0 (/home/user/mbaneshi/kb-n49/crates/modules/crm)
+   Compiling karb-modules v0.1.0 (/home/user/mbaneshi/kb-n49/crates/modules/all)
+    Finished `test` profile [unoptimized] target(s) in 38.21s
+     Running unittests src/lib.rs (/home/user/mbaneshi/t39-target/debug/deps/karb_modules-627e01297015c3f3)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/enum_labels.rs (/home/user/mbaneshi/t39-target/debug/deps/enum_labels-ebf6914df929a6e0)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/features.rs (/home/user/mbaneshi/t39-target/debug/deps/features-c98ad4840dfa495b)
+
+running 3 tests
+test the_cad_module_is_in_the_build_only_with_its_feature ... ok
+test the_shop_is_in_the_build_only_with_its_feature ... ok
+test the_mcp_door_is_in_the_build_only_with_its_feature ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.83s
+
+     Running tests/system_map.rs (/home/user/mbaneshi/t39-target/debug/deps/system_map-a1c0314e898edd7e)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests karb_modules
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
