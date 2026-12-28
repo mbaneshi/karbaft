@@ -159,6 +159,9 @@ def main():
     args = sys.argv[1:]
     if not args or "--" in args:
         sys.exit("usage: scripts/ci-test <arguments of cargo test, without -->")
+    # A test file that is in no program would be missed in silence.
+    if subprocess.run([os.path.join(os.path.dirname(os.path.abspath(__file__)), "test-programs")]).returncode:
+        sys.exit("a test file is in no program (above); nothing was run")
     args, named = translate(args)
     programs = build(args)
     if not programs:

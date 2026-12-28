@@ -51,7 +51,17 @@ for manifest in sorted(glob.glob(os.path.join(root, "crates/**/Cargo.toml"), rec
         files += 1
         n = len(where.get(os.path.normpath(path), []))
         if n != 1:
-            bad.append(f"{short}: tests/{os.path.basename(path)} is in {n} programs, it must be in one (tests/programs/*.rs)")
+            name = os.path.basename(path)[:-3]
+            if n:
+                bad.append(f"{short}: tests/{name}.rs is in {n} programs: it must be in one, or it runs twice")
+                continue
+            some = sorted(os.path.relpath(p, crate) for p in programs if os.path.basename(os.path.dirname(p)) == "programs")
+            bad.append(f"{short}: tests/{name}.rs is in no test program, so its tests never run. Add these two lines to one of\n"
+                       f"     {', '.join(some)}:\n"
+                       f'         #[path = "../{name}.rs"]\n         mod {name};\n'
+                       f"     If it changes process-wide things (brand, views, pieces, block types, the log), give it a\n"
+                       f"     program of its own instead, in {short}/Cargo.toml:\n"
+                       f'         [[test]]\n         name = "{name}"')
 if not crates or not files:
     bad.append("no crate with `autotests = false` was found: the reading is wrong")
 for line in bad:

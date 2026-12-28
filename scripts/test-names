@@ -29,7 +29,9 @@ for line in out.stdout.splitlines():
     crate = os.path.relpath(folder, os.getcwd())
     listed = subprocess.run([m["executable"], "--list", "--format=terse"], cwd=folder, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, text=True)
     tests = re.findall(r"^(.+): (?:test|benchmark)$", listed.stdout, re.M)
-    if listed.returncode or not tests and "harness" not in target:
+    if not tests:  # one with its own `main` runs its tests and names them
+        tests = re.findall(r"^test (.+) \.\.\. ok$", listed.stdout, re.M)
+    if listed.returncode or not tests:
         print(f"note: {crate} {target['name']} lists no test", file=sys.stderr)
     many = os.path.basename(os.path.dirname(target["src_path"])) == "programs"
     for t in tests:
