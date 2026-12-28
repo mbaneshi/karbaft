@@ -18,6 +18,7 @@ use crate::command::CommandError;
 use crate::ctx::Ctx;
 use crate::entity::{EntityDef, EntityStore, ListOrder, create_in, delete_in, update_in};
 use crate::eventlog::{self, NewEvent};
+use anyhow::Context;
 use anyhow::anyhow;
 use serde_json::Value;
 use sqlx::{Sqlite, SqliteConnection, SqlitePool, Transaction};
@@ -157,6 +158,30 @@ pub struct Audit<'a> {
     pub changed: &'a [&'a str],
 }
 
+/// Whether `values` may stand in the log: an object with no key outside
+/// `keys` and no text but an id, a day or one of `words`. The error names
+/// the key, never the value.
+fn only_plain(values: &Value, keys: &[&str], words: &[&str]) -> anyhow::Result<()> {
+    let id = |s: &str| s.len() == 36 && uuid::Uuid::try_parse(s).is_ok();
+    let day = |s: &str| s.len() == 10 && chrono::NaiveDate::parse_from_str(s, "%Y-%m-%d").is_ok();
+    let values = values
+        .as_object()
+        .context("K6: logged values are an object")?;
+    for (key, value) in values {
+        anyhow::ensure!(
+            keys.contains(&key.as_str()),
+            "K6: a logged value under an undeclared key"
+        );
+        let plain = match value {
+            Value::String(s) => id(s) || day(s) || words.contains(&s.as_str()),
+            Value::Array(_) | Value::Object(_) => false,
+            Value::Null | Value::Bool(_) | Value::Number(_) => true,
+        };
+        anyhow::ensure!(plain, "K6: the logged value of {key} is free text");
+    }
+    Ok(())
+}
+
 /// A module's write transaction (see [`Db::write`]). Dropping it rolls
 /// everything back.
 pub struct Tx {
@@ -179,6 +204,35 @@ impl Tx {
     /// Logs one event (hash-chained, with this transaction's command and
     /// `ctx`'s actor and cause). Field names only: no values reach the log.
     pub async fn audit(&mut self, ctx: &Ctx, a: Audit<'_>) -> Result<(), CommandError> {
+        self.log(ctx, a, None, None).await
+    }
+
+    /// [`Tx::audit`] with values: `a.changed` names the only keys `before`
+    /// and `after` may hold. A text is refused unless it is an id, a day
+    /// (`2026-12-28`) or one of `words`, which stand in the module's code:
+    /// an allowed key could carry a name or a note, and the log is never
+    /// erased. Numbers, yes/no and null are free.
+    pub async fn audit_values(
+        &mut self,
+        ctx: &Ctx,
+        a: Audit<'_>,
+        before: Option<Value>,
+        after: Option<Value>,
+        words: &[&str],
+    ) -> Result<(), CommandError> {
+        for side in [&before, &after].into_iter().flatten() {
+            only_plain(side, a.changed, words)?;
+        }
+        self.log(ctx, a, before, after).await
+    }
+
+    async fn log(
+        &mut self,
+        ctx: &Ctx,
+        a: Audit<'_>,
+        before: Option<Value>,
+        after: Option<Value>,
+    ) -> Result<(), CommandError> {
         eventlog::append(
             &mut self.tx,
             ctx,
@@ -187,8 +241,8 @@ impl Tx {
                 entity_type: a.entity_type,
                 entity_id: a.entity_id,
                 event: a.event,
-                before: None,
-                after: None,
+                before,
+                after,
                 changed: Some(a.changed.iter().map(|f| (*f).to_owned()).collect()),
             },
         )
