@@ -1,0 +1,14 @@
+part=clippy
+tree=3623cbe2f73a942c4eb89035fb4ce48fe79dafde
+commit=13b42ef6dd95923e0199845f20781c450078bb55
+dev=22c1e7443ff04a5b4b566339770d3d49c3a0e9f3
+checker=97ceaaedc5a93cb38ccf47933942976d4913d448
+exit=0
+seconds=96
+log=e82b69757858e7c98a169e178f20c6de4405781a
+passed=0
+failed=0
+ignored=0
+os=Linux
+machine=Linux x86_64 vm
+node=26.15.1
