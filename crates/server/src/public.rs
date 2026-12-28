@@ -1414,6 +1414,7 @@ pub(crate) async fn render_page_in(
             })
             .map(Surface::Tone),
     );
+    crate::style::drift_uses(&page.doc.sections, &mut uses);
     let mut page_css = crate::style::node_css(&resolved.scales(), &uses);
     page_css += &crate::style::schemes_css(&resolved, &surfaces);
     page_css += &crate::style::joins_css(&resolved.scales(), &drawn);
