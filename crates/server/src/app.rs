@@ -1013,11 +1013,12 @@ async fn build_parts(
             bot: config.bale.is_some(),
         },
     );
+    crate::entitlements::register_commands(&mut commands, &modules, gate);
     crate::hooks::register_commands(&mut commands, &pool);
     crate::inbound_work::register_commands(&mut commands, &pool, &inbound);
     crate::live::register_commands(&mut commands, &settings);
     let payments = crate::pay::register_commands(&mut commands, &config, &pool, &caps)?;
-    crate::plans::register_commands(&mut commands, &pool, &modules, gate);
+    crate::plans::register_commands(&mut commands, &pool);
     let scan_commands = crate::proactive::register_commands(
         &mut commands,
         &config,

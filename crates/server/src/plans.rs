@@ -415,26 +415,11 @@ pub fn receipt_path(purchase_id: &str, status: &str) -> String {
     format!("/plans/receipt/{purchase_id}?pay={status}")
 }
 
-/// Buying a module or a plan, and giving one back.
+/// Saving a plan, and giving a purchase back.
 pub(crate) fn register_commands(
     commands: &mut karb_core::command::Commands,
     pool: &sqlx::SqlitePool,
-    modules: &karb_core::module::ModuleRegistry,
-    gate: std::sync::Arc<karb_core::entitlement::Gate>,
 ) {
-    use karb_core::entitlement;
-    commands.register(entitlement::Purchase {
-        registry: modules.clone(),
-        gate: gate.clone(),
-    });
-    commands.register(entitlement::Grant {
-        registry: modules.clone(),
-        gate: gate.clone(),
-    });
-    commands.register(entitlement::Expire {
-        registry: modules.clone(),
-        gate,
-    });
     commands.register(karb_core::plans::SavePlan::new(pool.clone()));
     commands.register(karb_core::plans::RefundPurchase::new(pool.clone()));
 }
