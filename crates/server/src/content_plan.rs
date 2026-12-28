@@ -1,49 +1,56 @@
-//! The four commands of the week plan (#388). What they do is the module's
-//! (`karb_module_content::plan`). They are registered here because a module
-//! has no way to log an event with its values, nor to ask whether the site
-//! has a bot; with those two this file goes.
+//! The week plan's four commands (#388); what they do is `karb_module_content::plan`.
+//! Here because a module can't log an event with its values, nor ask whether the
+//! site has a bot. They register as the content module's own, which switches them.
 
 use async_trait::async_trait;
-use karb_core::command::{Autonomy, Command, CommandError, Commands};
-use karb_core::ctx::Ctx;
-use karb_core::eventlog::{self, NewEvent};
-use karb_core::module::ModuleRegistry;
+use karb_core::command::{Autonomy, Command, CommandError};
+use karb_core::{ctx::Ctx, eventlog, eventlog::NewEvent, module::Module, module::ModuleBuilder};
+use karb_module_content::Content;
 use karb_module_content::plan::{AddInput, CancelInput, Change, MoveInput, Plan, WeekInput};
 use serde_json::Value;
 use sqlx::{SqliteConnection, SqlitePool};
-use std::sync::Arc;
 
 const PERMISSION: &str = "content:publish";
 
+/// The content module with the week plan's commands beside its own.
+#[derive(Clone)]
 pub struct Parts {
     pub pool: SqlitePool,
-    pub modules: Arc<ModuleRegistry>,
     pub tz: chrono_tz::Tz,
     /// Whether this site has a Bale bot to send with.
     pub bot: bool,
 }
 
 impl Parts {
-    fn content_on(&self) -> Result<(), CommandError> {
-        if self.modules.is_enabled("content") {
-            Ok(())
-        } else {
-            Err(CommandError::ModuleDisabled)
-        }
-    }
-
     fn plan<'a>(&self, ctx: &Ctx, conn: &'a mut SqliteConnection) -> Plan<'a> {
         let today = ctx.clock.now().with_timezone(&self.tz).date_naive();
         Plan { conn, today }
     }
 }
 
-pub fn register(commands: &mut Commands, parts: Parts) {
-    let parts = Arc::new(parts);
-    commands.register(Add(parts.clone()));
-    commands.register(Move(parts.clone()));
-    commands.register(Cancel(parts.clone()));
-    commands.register(Week(parts));
+impl Module for Parts {
+    fn manifest(&self) -> &'static str {
+        Content.manifest()
+    }
+
+    fn register(&self, m: &mut ModuleBuilder) {
+        Content.register(m);
+        m.command(Add(self.clone()));
+        m.command(Move(self.clone()));
+        m.command(Cancel(self.clone()));
+        m.command(Week(self.clone()));
+    }
+}
+
+/// `modules` with the plan in the content module, before they are built.
+pub fn register(mut modules: Vec<Box<dyn Module>>, parts: Parts) -> Vec<Box<dyn Module>> {
+    for m in modules
+        .iter_mut()
+        .filter(|m| m.manifest() == Content.manifest())
+    {
+        *m = Box::new(parts.clone());
+    }
+    modules
 }
 
 fn failed(e: sqlx::Error) -> CommandError {
@@ -69,14 +76,12 @@ async fn finish(
         after: c.after,
         changed,
     };
-    eventlog::append(&mut tx, ctx, Some(command), event)
-        .await
-        .map_err(CommandError::Other)?;
+    eventlog::append(&mut tx, ctx, Some(command), event).await?;
     tx.commit().await.map_err(failed)?;
     Ok(c.answer)
 }
 
-pub struct Add(Arc<Parts>);
+pub struct Add(Parts);
 
 #[async_trait]
 impl Command for Add {
@@ -88,7 +93,6 @@ impl Command for Add {
     type Output = Value;
 
     async fn execute(&self, ctx: &Ctx, input: AddInput) -> Result<Value, CommandError> {
-        self.0.content_on()?;
         let begun = karb_core::db::begin_write_in(&self.0.pool).await;
         let mut tx = begun.map_err(failed)?;
         let change = self.0.plan(ctx, &mut tx).add(ctx, &input).await?;
@@ -96,7 +100,7 @@ impl Command for Add {
     }
 }
 
-pub struct Move(Arc<Parts>);
+pub struct Move(Parts);
 
 #[async_trait]
 impl Command for Move {
@@ -108,7 +112,6 @@ impl Command for Move {
     type Output = Value;
 
     async fn execute(&self, ctx: &Ctx, input: MoveInput) -> Result<Value, CommandError> {
-        self.0.content_on()?;
         let begun = karb_core::db::begin_write_in(&self.0.pool).await;
         let mut tx = begun.map_err(failed)?;
         let change = self.0.plan(ctx, &mut tx).set_day(&input).await?;
@@ -116,7 +119,7 @@ impl Command for Move {
     }
 }
 
-pub struct Cancel(Arc<Parts>);
+pub struct Cancel(Parts);
 
 #[async_trait]
 impl Command for Cancel {
@@ -129,7 +132,6 @@ impl Command for Cancel {
     type Output = Value;
 
     async fn execute(&self, ctx: &Ctx, input: CancelInput) -> Result<Value, CommandError> {
-        self.0.content_on()?;
         let begun = karb_core::db::begin_write_in(&self.0.pool).await;
         let mut tx = begun.map_err(failed)?;
         let change = self.0.plan(ctx, &mut tx).cancel(&input).await?;
@@ -137,7 +139,7 @@ impl Command for Cancel {
     }
 }
 
-pub struct Week(Arc<Parts>);
+pub struct Week(Parts);
 
 #[async_trait]
 impl Command for Week {
@@ -149,9 +151,7 @@ impl Command for Week {
     type Output = Value;
 
     async fn execute(&self, ctx: &Ctx, input: WeekInput) -> Result<Value, CommandError> {
-        self.0.content_on()?;
         let mut conn = self.0.pool.acquire().await.map_err(failed)?;
-        let mut plan = self.0.plan(ctx, &mut conn);
-        plan.week(&input, self.0.bot).await
+        self.0.plan(ctx, &mut conn).week(&input, self.0.bot).await
     }
 }

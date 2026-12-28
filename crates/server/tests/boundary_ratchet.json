@@ -105,7 +105,6 @@
     "crates/server/src/app.rs": 11,
     "crates/server/src/booking.rs": 1,
     "crates/server/src/booking_facts.rs": 5,
-    "crates/server/src/content_plan.rs": 1,
     "crates/server/src/fleet/demos.rs": 2,
     "crates/server/src/lib.rs": 4,
     "crates/server/src/pack.rs": 1,

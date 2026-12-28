@@ -30,7 +30,7 @@ The numbers below are the starting numbers, counted on `dev` `67052936f`: the fi
 |---|---|---|---|---|
 | Booking | the `appointments` module | 1,706 | 23 | 16 |
 | Shop | the `shop` module | 74 | 0 | 3 |
-| Content plan | the `content` module | 221 | 9 | 3 |
+| Content plan | the `content` module | 221 | 7 | 3 |
 | Offers and demo links | the `crm` module | 179 | 7 | 2 |
 | Tasks and colleagues' work | the `work` module | 246 | 7 | 3 |
 | Studio | the `studio` module | 619 | 17 | 0 |
@@ -48,7 +48,7 @@ The numbers below are the starting numbers, counted on `dev` `67052936f`: the fi
 | Wallet's shop front | a shared program | 259 | 22 | 4 |
 | Packs and samples | a tool beside the server | 5,712 | 39 | 39 |
 | Dashboard shell | a shared program | 5,456 | 65 | 17 |
-| Stays: server | the program that starts, listens and hands out | 8,200 | – | – |
+| Stays: server | the program that starts, listens and hands out | 8,199 | – | – |
 | Stays: kernel | the eleven parts and what they stand on | 21,849 | – | – |
 
 ## Order of the moves

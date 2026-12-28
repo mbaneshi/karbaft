@@ -306,7 +306,17 @@ async fn while_content_is_off_the_plan_answers_nothing() {
     let planned = json!({"post_id": id, "channel": "site", "day": SATURDAY});
     let row = run(&s, "content.plan.add", planned.clone()).await.unwrap()["id"].clone();
     let off = json!({"module": "content", "enabled": false});
+    let offered = || {
+        let list = s.commands.list_for(&ctx(&s, ActorKind::Human).actor);
+        let names = list.as_array().unwrap().iter();
+        names
+            .filter(|c| c["name"].as_str().unwrap().starts_with("content.plan."))
+            .count()
+    };
+    assert_eq!(offered(), 4);
     run(&s, "modules.set_enabled", off).await.unwrap();
+    // Not offered either, as every command of a module that is off.
+    assert_eq!(offered(), 0);
     for (name, input) in [
         ("content.plan.add", planned),
         ("content.plan.move", json!({"id": row, "day": FRIDAY})),

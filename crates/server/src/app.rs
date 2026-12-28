@@ -974,6 +974,15 @@ async fn build_parts(
     // A module the operator sells is on only while the site is entitled.
     let prices = config.wallet.as_ref().and_then(|w| w.prices.clone());
     let sold = karb_core::module::module_features(&modules)?;
+    #[cfg(feature = "content")]
+    let modules = crate::content_plan::register(
+        modules,
+        crate::content_plan::Parts {
+            pool: pool.clone(),
+            tz: config.tz(),
+            bot: config.bale.is_some(),
+        },
+    );
     let gate = Arc::new(Gate::new(pool.clone(), clock.clone(), prices, sold));
     gate.close_ended(ids.clone()).await?;
     let modules = ModuleRegistry::build_gated(
@@ -1057,16 +1066,6 @@ async fn build_parts(
         sources,
     )?;
     crate::colleagues::register_commands(&mut commands, &pool).await?;
-    #[cfg(feature = "content")]
-    crate::content_plan::register(
-        &mut commands,
-        crate::content_plan::Parts {
-            pool: pool.clone(),
-            modules: Arc::new(modules.clone()),
-            tz: config.tz(),
-            bot: config.bale.is_some(),
-        },
-    );
     crate::entitlements::register_commands(&mut commands, &modules, gate);
     crate::hooks::register_commands(&mut commands, &pool);
     crate::inbound_work::register_commands(&mut commands, &pool, &inbound);
