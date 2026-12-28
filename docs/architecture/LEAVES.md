@@ -32,24 +32,24 @@ The numbers below are the starting numbers, counted on `dev` `67052936f`: the fi
 | Shop | the `shop` module | 74 | 0 | 3 |
 | Content plan | the `content` module | 221 | 9 | 3 |
 | Offers and demo links | the `crm` module | 179 | 7 | 2 |
-| Tasks and colleagues' work | the `work` module | 246 | 7 | 3 |
+| Tasks and colleagues' work | the `work` module | 246 | 6 | 3 |
 | Studio | the `studio` module | 619 | 17 | 0 |
 | Keys and MCP | the `mcp` module | 1,438 | 15 | 5 |
 | Search engines | the `seo` module | 396 | 0 | 10 |
-| Control room | the `fleet` module | 2,616 | 23 | 8 |
-| Agent and brief | a consumer of the kernel: the agent loop | 7,265 | 109 | 32 |
-| Page builder and look | a shared program | 18,805 | 84 | 241 |
+| Control room | the `fleet` module | 2,616 | 22 | 8 |
+| Agent and brief | a consumer of the kernel: the agent loop | 7,265 | 107 | 32 |
+| Page builder and look | a shared program | 18,805 | 83 | 241 |
 | Visitor numbers | a shared program | 2,767 | 1 | 8 |
-| Members and plans | a shared program | 3,300 | 49 | 16 |
-| Sign-in and staff | a shared program | 2,210 | 42 | 48 |
-| Files | a shared program | 4,233 | 32 | 26 |
-| Languages | a shared program | 2,372 | 36 | 70 |
-| Notices and inbox | a shared program | 686 | 18 | 20 |
+| Members and plans | a shared program | 3,300 | 46 | 16 |
+| Sign-in and staff | a shared program | 2,210 | 39 | 48 |
+| Files | a shared program | 4,233 | 29 | 26 |
+| Languages | a shared program | 2,372 | 35 | 70 |
+| Notices and inbox | a shared program | 678 | 13 | 20 |
 | Wallet's shop front | a shared program | 259 | 22 | 4 |
-| Packs and samples | a tool beside the server | 5,712 | 39 | 39 |
-| Dashboard shell | a shared program | 5,456 | 65 | 17 |
-| Stays: server | the program that starts, listens and hands out | 8,200 | – | – |
-| Stays: kernel | the eleven parts and what they stand on | 21,849 | – | – |
+| Packs and samples | a tool beside the server | 5,712 | 38 | 39 |
+| Dashboard shell | a shared program | 5,456 | 64 | 17 |
+| Stays: server | the program that starts, listens and hands out | 8,198 | – | – |
+| Stays: kernel | the eleven parts and what they stand on | 21,989 | – | – |
 
 ## Order of the moves
 
