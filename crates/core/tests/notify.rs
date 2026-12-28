@@ -208,6 +208,38 @@ async fn poll_links_matches_code_and_stores_chat() {
     );
 }
 
+/// Whoever's context the poller is handed, the link is the system's own act.
+#[tokio::test]
+async fn a_link_is_recorded_as_the_system_whoever_polls() {
+    let t = setup().await;
+    insert_code(&t, "123456", Duration::minutes(10), false).await;
+    say(&t, 1, "777", "123456");
+    let n = notify::poll_links(&t.store, &t.caps, &human_ctx(&t), &mut 0)
+        .await
+        .unwrap();
+    assert_eq!(n, 1);
+    let actor: String = sqlx::query_scalar(
+        "SELECT actor_kind FROM event_log WHERE entity_type = 'settings' AND entity_id = 'notify'",
+    )
+    .fetch_one(&t.pool)
+    .await
+    .unwrap();
+    assert_eq!(actor, "system");
+}
+
+/// The poller asks this before it calls Bale at all.
+#[tokio::test]
+async fn a_code_is_live_until_its_time_and_not_after() {
+    let t = setup().await;
+    insert_code(&t, "123456", Duration::minutes(10), false).await;
+    let live = async |minutes| {
+        let at = t.clock.now() + Duration::minutes(minutes);
+        notify::has_live_code(&t.pool, at).await.unwrap()
+    };
+    assert!(live(9).await);
+    assert!(!live(10).await);
+}
+
 #[tokio::test]
 async fn expired_or_used_code_ignored() {
     let t = setup().await;

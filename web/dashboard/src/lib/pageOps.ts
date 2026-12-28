@@ -425,12 +425,13 @@ export function pageChange(saved: PageData, edited: PageData, journal: PageOp[] 
 /**
  * `page.change` reports the page's own pointers (`/doc/...`, `/title`); the
  * entity form reads them under `/data`, as a whole-page save reports them.
- * Pointers into the operations (`/ops/...`) stay as they are.
+ * Pointers into the operations (`/ops/...`) stay as they are, and so do
+ * those the record's own save already wrote under `/data`.
  */
 export function asFormProblem(e: unknown): unknown {
 	if (!(e instanceof Problem)) return e;
 	const rekey = (m?: Record<string, string>) =>
-		m && Object.fromEntries(Object.entries(m).map(([k, v]) => [k.startsWith('/ops') ? k : `/data${k}`, v]));
+		m && Object.fromEntries(Object.entries(m).map(([k, v]) => [/^\/(ops|data)(\/|$)/.test(k) ? k : `/data${k}`, v]));
 	return new Problem({
 		status: e.status,
 		title: e.title,
