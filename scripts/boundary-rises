@@ -5,7 +5,8 @@
 
 A guard's number lives in a file (a `const X: usize = N;` in crates/core/tests/debt_guard.rs
 or architecture.rs, a count in crates/server/tests/boundary_ratchet.json, a claim in
-crates/core/line-budget/*.txt). Raising one needs a reason in the SAME commit: a line in the
+crates/core/line-budget/*.txt, the two numbers of a row in docs/architecture/LEAVES.md:
+`leaves:<row>:<lines|doors>`). Raising one needs a reason in the SAME commit: a line in the
 commit message
 
     Raises: <NAME> <old> -> <new>: <why>      one line for each number that rises
@@ -16,7 +17,8 @@ commit has none. Exit 1 when a rise made after this script was added has no reas
 import re, subprocess, sys
 
 FILES = ["crates/core/tests/debt_guard.rs", "crates/core/tests/architecture.rs",
-         "crates/server/tests/boundary_ratchet.json", "crates/core/line-budget"]
+         "crates/server/tests/boundary_ratchet.json", "crates/core/line-budget",
+         "docs/architecture/LEAVES.md"]
 
 def git(*a, ok=False):
     r = subprocess.run(["git", *a], capture_output=True, text=True)
@@ -36,6 +38,11 @@ def numbers(patch_lines, path):
         if m and path.endswith(".json"): out[m[1]] = int(m[2])
         m = re.match(r"\s*(-?\d+)\s*$", line)
         if m and "line-budget" in path: out["claim " + path.rsplit("/", 1)[1]] = int(m[1])
+        # The name is made as `slug` in crates/core/tests/leaves_map.rs makes it.
+        m = re.match(r"\| (?!Stays)(.+?) \| .* \| ([\d,]+) \| (\d+) \| \d+ \|$", line)
+        if m and path.endswith("LEAVES.md"):
+            row = m[1].lower().replace("'", "").replace(" ", "-")
+            out[f"leaves:{row}:lines"], out[f"leaves:{row}:doors"] = int(m[2].replace(",", "")), int(m[3])
     return out
 
 def main():
