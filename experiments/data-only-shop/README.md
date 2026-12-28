@@ -48,6 +48,42 @@ Every line prints `ok` when the site still behaves as this table says.
 **Not checked:** delete, a large number of rows, the assistant, backup and
 export of these rows, a phone screen, two sites sharing one changed file.
 
+## Against the thirteen rows of "what a program declares"
+
+The proposal is session F's hypothesis
+(`docs/architecture/proposals/what-a-program-declares.md` at 7f3822ceb), not
+approved. This part is **reading only**: nothing here was built or tested.
+
+| # | Requirement | Rows that would carry it | Is "can it be data" enough, or does code stay | Smallest addition to the row |
+|---|---|---|---|---|
+| 1 | Stock per article and place | 2 records, 4 rules | Data for the records. Neither row names a reference or "one row per pair" | row 2: references, and fields that are unique together |
+| 2 | A sale lowers stock | 3 commands (6 events cannot: a reaction is not the same transaction) | **Code stays**: row 3 allows only create, edit, delete as data | row 3: a declared effect, "creating this adds or subtracts its number on the one record of that type matching these fields, both or neither" |
+| 3 | Never below zero, two at once | 2 or 4 for the floor; 3 for sale and count together | Data for the floor. **Code stays** for "no sale when refused" | the effect of row 3, refused when the target breaks its rule |
+| 4 | A purchase raises stock | 3 | **Code stays** | the same effect, adding |
+| 5 | Price in the site's currency | 2, 10, rule 2 | Data, if a declaration says what the list shows | row 10: which fields are columns. A currency other than rial is the site's matter, not a row |
+| 6 | A return | 2 (points at its sale), 4 (the limit), 3 (goods back) | **Code stays**: the limit is a sum over other returns, and a condition without loops has no sum; the article and place come through the sale | row 4: one word, "the sum of this field over records pointing at the same one stays within its field". Row 3: the effect may match through a reference |
+| 7 | Low-stock warning | 4 (quantity against the article's minimum), 8 (waits for a person) | Not enough as written: no row says that a condition puts something in front of a person. Row 7 only sends after N days | row 8: "the records of this type where this condition holds are waiting for a person" |
+| 8 | Who corrects, and the trace | 5 (permission names), 4 (reason required) | Permission names: data. Granting stays outside the file, as rule 4 says. **No row carries** the old and new number, and a condition that sees only the record cannot ask for a new reason | row 2: fields whose old and new values the log keeps (never personal ones). Row 4: a condition may see the old value and what this edit sends. Outside the rows: the owner needs a way to make a storekeeper role |
+| 9 | A list and a form for each | 10, 2 | Data (the empty references were the throwaway loader's fault) | row 10: columns and a filter |
+| 10 | Second business, another language | 11, rule 2 | Data, if the file may carry its own texts for every language | none, if row 11 means that |
+
+**No requirement is without a row. One part is:** the old and new number in the
+log (8). Making the role that may correct (8) is rightly not the file's, but no
+program row or kernel screen gives it today.
+
+**With all thirteen rows as written, what would a person still program?** The
+warehouse. Recording a sale that takes goods off the shelf or is refused
+whole, a purchase that puts them on, a return that puts them back and cannot
+exceed what was sold: three commands, the transaction around each, and the sum
+behind the return. With them goes the screen a seller would use, since a
+command that is code is not one of the generated forms. What the rows give as
+data is the registers around it: articles, places, a table of counts anyone
+with the permission can overwrite, and lists of sales that change nothing. The
+additions above would move this into data only by putting stock movement and a
+sum into the contract as two fixed words; if they are refused, the shop's core
+is a program, and the next shape of it (reservations, cost price, units and
+packs) is likely to ask for further words.
+
 ## The two answers
 
 Programming starts where one record must change or be judged by another: references and "one row per pair" can stay as declared words, "a sale moves stock, or neither happens" could be one more fixed word, but "returns may not exceed what was sold less earlier returns" or "a reason only when correcting" needs expressions over other rows and over the old value, which is a programming language.
