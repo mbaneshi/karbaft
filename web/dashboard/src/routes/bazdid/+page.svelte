@@ -7,7 +7,7 @@
 	import ReportPanel from '$lib/components/patterns/ReportPanel.svelte';
 	import { KIT } from '$lib/messages/kit';
 	import { BAZDID } from '$lib/messages/bazdid';
-	import { fill, frameErrors, SCREENS, useTree } from '$lib/screens';
+	import { fill, draws, SCREENS, useTree } from '$lib/screens';
 	import { bazdidItem, givenReads } from '$lib/view/reads';
 	import ScreenFrame from '$lib/view/ScreenFrame.svelte';
 	import ViewTree from '$lib/view/ViewTree.svelte';
@@ -43,7 +43,7 @@
 	const reads = $derived(o && !empty ? givenReads({ item: bazdidItem(range.compare ? o : { ...o, previous: null }) }) : null);
 	const doc = $derived(fill(SCREENS['bazdid-overview'], { range: rangeText(range) }));
 	// Trial: a document of the new form draws waiting, failed and empty through the tree too.
-	const framed = tree && !frameErrors(SCREENS['bazdid-overview']).length;
+	const framed = tree && draws(SCREENS['bazdid-overview']);
 </script>
 
 {#if tree && framed}

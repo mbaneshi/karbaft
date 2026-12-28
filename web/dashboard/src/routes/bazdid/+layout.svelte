@@ -5,7 +5,7 @@
 	import { PageHeader } from '$lib/components';
 	import { BAZDID } from '$lib/messages/bazdid';
 	import RangeControl from './RangeControl.svelte';
-	import { frameErrors, SCREENS, useTree } from '$lib/screens';
+	import { draws, SCREENS, useTree } from '$lib/screens';
 	import { readRange, writeRange, type BazdidRange } from './range';
 
 	let { children } = $props();
@@ -19,7 +19,7 @@
 
 	// Trial: the overview's title from its document, behind the screen switch.
 	const doc = SCREENS['bazdid-overview'];
-	const header = useTree('bazdid-overview') && !frameErrors(doc).length ? doc.header : undefined;
+	const header = useTree('bazdid-overview') && draws(doc) ? doc.header : undefined;
 	const head = $derived((current === 'overview' && header) || BAZDID);
 
 	function change(r: BazdidRange) {

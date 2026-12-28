@@ -79,7 +79,7 @@ export interface ScreenDocument {
 }
 
 /** How a document names a word of its module's words. Declared first: `SCREENS` words a document as it loads. */
-const TEXT = 'text:';
+export const TEXT = 'text:';
 
 /** A JSON file as a document; its shape is checked by the server test, not here. */
 const document = (file: unknown) => file as ScreenDocument;
@@ -105,7 +105,7 @@ export const TREE_KEY = 'karb.screens.tree';
 /**
  * The document with every `text:a.b` replaced by that word of the module's
  * words, so one document serves every language. A key with no word stays as
- * it is, and `frameErrors` names it.
+ * it is, and `check.ts` names it.
  */
 export function worded<T>(value: T, words: object): T {
 	if (typeof value === 'string' && value.startsWith(TEXT)) {
@@ -119,45 +119,13 @@ export function worded<T>(value: T, words: object): T {
 }
 
 /**
- * What is wrong with a worded document of `shape` 1, one sentence each. An
- * unknown key is refused, not skipped. A route draws from the document only
- * when this is empty, so a wrong value leaves today's page, never a blank one.
+ * The one question the browser asks: does this document draw? The long check
+ * (`check.ts`) runs in the tests, over every document and language, so a wrong
+ * document never ships; here only a newer shape or a key without a word is
+ * caught, and the screen then says so instead of drawing.
  */
-export function frameErrors(doc: object): string[] {
-	const out: string[] = [];
-	const object = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
-	const keys = (at: string, v: unknown, known: string[]): Record<string, unknown> => {
-		if (!object(v)) {
-			out.push(`${at} must be an object.`);
-			return {};
-		}
-		for (const k of Object.keys(v)) if (!known.includes(k)) out.push(`${k} is not a key of ${at}.`);
-		return v;
-	};
-	const words = (at: string, v: unknown, known: string[]) => {
-		for (const [k, x] of Object.entries(keys(at, v, known))) {
-			if (!known.includes(k)) continue;
-			if (typeof x !== 'string' || !x) out.push(`${at}.${k} must be a text key.`);
-			// a record's value needs the screen's declared main read, and no document has one yet
-			else if (x.includes('{{')) out.push(`${at}.${k} must be words: the document declares no main read.`);
-		}
-	};
-	const d = keys('the document', doc, ['shape', 'screen', 'arguments', 'header', 'states', 'root']);
-	if (d.shape !== 1) out.push('shape must be 1.');
-	if (d.header !== undefined) {
-		words('header', d.header, ['title', 'description']);
-		if (object(d.header) && !('title' in d.header)) out.push('header.title is missing.');
-	}
-	if (d.states !== undefined) {
-		const answers = ['nothingYet', 'nothingHere'];
-		for (const [k, v] of Object.entries(keys('states', d.states, answers))) if (answers.includes(k)) words(`states.${k}`, v, ['emptyTitle', 'emptyText']);
-	}
-	const missing = (v: unknown): void => {
-		if (typeof v === 'string' && v.startsWith(TEXT)) out.push(`there are no words for ${v}.`);
-		else if (typeof v === 'object' && v !== null) Object.values(v).forEach(missing);
-	};
-	missing(doc);
-	return out;
+export function draws(doc: ScreenDocument): boolean {
+	return doc.shape === 1 && !JSON.stringify(doc).includes(`"${TEXT}`);
 }
 
 /** The browser's own switch: every screen that has a document draws from it. */
