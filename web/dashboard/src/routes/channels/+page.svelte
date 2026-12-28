@@ -139,7 +139,7 @@
 				{#if log === null}
 					<Skeleton />
 				{:else if shown.length === 0}
-					<p>{CHANNELS.logEmpty}</p>
+					<EmptyState title={CHANNELS.logEmpty} icon="empty" />
 				{:else}
 					<ul class="log">
 						{#each shown as m (m.id)}
@@ -216,11 +216,12 @@
 	}
 	.split {
 		display: grid;
+		grid-template-columns: minmax(0, 1fr);
 		gap: var(--space-gap-stack);
 	}
 	@media (min-width: 48rem) {
 		.split {
-			grid-template-columns: 1fr 2fr;
+			grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
 		}
 	}
 	ul {
@@ -241,6 +242,12 @@
 		color: inherit;
 		font: inherit;
 		cursor: pointer;
+	}
+	.list strong,
+	.list small,
+	.log span:first-child,
+	.pick button {
+		overflow-wrap: anywhere;
 	}
 	.current {
 		background: var(--color-surface-raised);

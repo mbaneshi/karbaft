@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { base } from '$app/paths';
-	import { Button, ErrorPanel, Link, Skeleton } from '$lib/components';
+	import { Button, EmptyState, ErrorPanel, Link, Skeleton } from '$lib/components';
 	import { MAX_BODY_CHARS, channelsMarkRead, channelsReply, channelsThread, type ThreadView } from '$lib/api/channels';
 	import { jalali } from '$lib/jalali';
 	import { CHANNELS } from '$lib/messages/channels';
@@ -76,7 +76,7 @@
 		<small>{CHANNELS.channels[view.thread.channel] ?? view.thread.channel} · <bdi dir="ltr">{view.thread.address_masked}</bdi></small>
 	</header>
 	{#if view.messages.length === 0}
-		<p>{CHANNELS.noMessages}</p>
+		<EmptyState title={CHANNELS.noMessages} icon="empty" />
 	{:else}
 		<ol>
 			{#each view.messages as m (m.id)}
@@ -108,6 +108,7 @@
 	header {
 		display: flex;
 		flex-direction: column;
+		overflow-wrap: anywhere;
 		gap: 0.25rem;
 		padding-block-end: var(--space-gap-inline);
 		border-block-end: 1px solid var(--color-border-default);
@@ -132,6 +133,7 @@
 	li p {
 		margin: 0;
 		white-space: pre-wrap;
+		overflow-wrap: anywhere;
 	}
 	small {
 		color: var(--color-text-muted);
