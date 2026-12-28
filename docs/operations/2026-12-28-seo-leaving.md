@@ -16,3 +16,5 @@ No new name was opened. Three things stand in the way.
 1. A module cannot answer `/robots.txt`, `/sitemap.xml` or `/rss.xml`, and cannot change a page on its way out. That is a new way to register.
 2. `seo` can be switched off and is not in every build (production builds `--no-default-features --features leads`), yet the three files are always served. So the three files fit a shared program, or stay; only the page head and the per-address rows fit the module. The row needs this decided.
 3. The lists read `site_page`, `site_post`, `translation` and `record_language` with raw SQL. In a module this raises the raw query and SQLite-only counters. It needs a read of published addresses through a door, which is a new SDK name.
+
+`SERVER_TO_MODULE_LINES` 150 -> 147 is one badly named helper that was counted, not a tie that went.
