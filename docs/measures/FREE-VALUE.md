@@ -18,3 +18,20 @@ measure. A JSON schema for the editor and the assistant is not written either.
    when radial; a stop is `{"color":…,"at":0..100}`, in order; roles are `surface.page|raised|sunken|inverse`,
    `text.default|muted|brand`, `accent.default`.
 4. **Nothing makes the missing `dark` yet.** So a colour without one cannot be measured in dark mode.
+
+## For sv: does the format need anything new in the site look? **No.**
+Free values stand on a node's own style. A role names a colour the theme already derives. Nothing is added to
+`palette`, `scales` or the theme's top level, so no tolerant reading inside colours is needed for this format.
+
+## What a build that cannot read a free value does (run on `dev`, a value planted by hand in `space_after`)
+| Action | Result |
+|---|---|
+| Visitor opens the page | drawn; that one key is ignored |
+| Editor saves the page as stored | **refused, 422** |
+| Another block is edited (`page.change`) | succeeds, and **the free value is deleted from the stored page** |
+| A version holding it is restored | **refused** |
+
+So "one unreadable key falls away alone" holds for drawing only. The **reading release** (FD-72) must do more than
+draw: the style type has to hold the value (so a change keeps it), the stored-page schema has to accept it on save and
+restore, and only *adding or changing* one is refused, as `stored_shapes.rs` does for `span`. No release before the
+reading one may ever meet such a page.

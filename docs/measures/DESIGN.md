@@ -24,6 +24,17 @@ room): complete, a new piece to run, and on-premises sites may not reach it. **S
 | Owner and assistant | stopped until fixed; the message must name the nearest value that passes | free; warnings get ignored |
 | Old pages when a measure tightens | need a rule: keep what is stored, refuse only new | nothing breaks |
 
+## Examples for the founder: refuse, or publish with a warning? (measured; needed 4.5)
+| What the owner does | Measured | If **refused** | If **warned** |
+|---|---|---|---|
+| Body text on a picture, `soft` veil, light mode | 3.70 over a white photo | «ملایم» cannot be saved in light mode; `strong` gives 7.22 | publishes; reads over a dark photo, not over a bright one |
+| Muted text on a picture, `strong` veil | 3.45 | no veil passes: muted text is not possible on a picture at all | publishes; the grey line fades into bright parts |
+| White text on black glass, opacity 136 of 255 | 4.48 | refused for a difference nobody can see; the message offers 137 | publishes, and no harm |
+| Black text on a gradient from red to green | 5.25 and 5.36 at the ends, **2.91 in the middle** | refused, though both colours look fine when picked | publishes a muddy middle the owner may not notice |
+
+**Old pages:** sites already hold the `soft` veil. A refusal has to apply to what is added or changed, or every later
+save of such a page fails over something nobody touched.
+
 ## Built: see-through surfaces (`theme/see_through.rs`)
 A browser paints `a·surface + (1−a)·ground` per channel, so **every** ground, blurred or not, lies between the
 surface over black and over white. Two numbers decide the worst contrast. `least_alpha` gives the value to offer.
