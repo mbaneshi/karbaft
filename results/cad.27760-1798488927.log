@@ -1,0 +1,196 @@
+   Compiling stable_deref_trait v1.2.1
+   Compiling jobserver v0.1.36
+   Compiling smallvec v1.16.6
+   Compiling zerofrom v0.1.8
+   Compiling writeable v0.6.4
+   Compiling yoke v0.8.4
+   Compiling cc v1.13.0
+   Compiling zerovec v0.11.9
+   Compiling litemap v0.8.3
+   Compiling zerotrie v0.2.5
+   Compiling zlib-rs v0.6.10
+   Compiling tinystr v0.8.5
+   Compiling icu_locale_core v2.4.0
+   Compiling potential_utf v0.1.6
+   Compiling icu_provider v2.4.0
+   Compiling icu_collections v2.4.0
+   Compiling icu_properties v2.4.0
+   Compiling flate2 v1.1.11
+   Compiling icu_normalizer v2.4.0
+   Compiling bytemuck_derive v1.12.1
+   Compiling idna_adapter v1.2.2
+   Compiling parking_lot_core v0.9.12
+   Compiling parking_lot v0.12.5
+   Compiling idna v1.1.0
+   Compiling libsqlite3-sys v0.40.0
+   Compiling url v2.5.9
+   Compiling png v0.18.1
+   Compiling futures-intrusive v0.5.0
+   Compiling referencing v0.66.1
+   Compiling bytemuck v1.25.2
+   Compiling sqlx-core v0.9.1
+   Compiling jsonschema-graph v0.66.1
+   Compiling jsonschema v0.66.1
+   Compiling image v0.25.10
+   Compiling karb-look v0.1.0 (/home/user/mbaneshi/queue-work/tree/crates/look)
+   Compiling ring v0.17.14
+   Compiling sqlx-sqlite v0.9.1
+   Compiling sqlx-macros-core v0.9.1
+   Compiling rustls v0.23.48
+   Compiling hyper v1.13.0
+   Compiling rustls-webpki v0.103.17
+   Compiling sqlx-macros v0.9.1
+   Compiling hyper-util v0.1.21
+   Compiling tower-http v0.6.11
+   Compiling phf_shared v0.14.0
+   Compiling fastrand v2.5.0
+   Compiling phf_generator v0.14.0
+   Compiling icu_locale_fallback_data v2.4.0
+   Compiling tokio-rustls v0.26.6
+   Compiling hyper-rustls v0.27.10
+   Compiling sqlx v0.9.1
+   Compiling karb-core v0.1.0 (/home/user/mbaneshi/queue-work/tree/crates/core)
+   Compiling reqwest v0.12.28
+   Compiling phf_macros v0.14.0
+   Compiling font-types v0.12.7
+   Compiling icu_casemap_data v2.4.0
+   Compiling dtoa v1.0.11
+   Compiling icu_segmenter_data v2.4.0
+   Compiling dtoa-short v0.3.5
+   Compiling read-fonts v0.45.1
+   Compiling phf v0.14.0
+   Compiling derive_more-impl v2.1.1
+   Compiling cssparser-macros v0.7.1
+   Compiling glob v0.3.4
+   Compiling alloc-no-stdlib v3.0.0
+   Compiling alloc-stdlib v0.3.0
+   Compiling libwebp-sys v0.14.5
+   Compiling cssparser v0.38.0
+   Compiling derive_more v2.1.1
+   Compiling icu_locale_fallback v2.4.0
+   Compiling servo_arc v0.6.0
+   Compiling typed-builder-macro v0.23.2
+   Compiling rustc-hash v2.1.4
+   Compiling precomputed-hash v0.1.1
+   Compiling new_debug_unreachable v1.0.6
+   Compiling selectors v0.43.0
+   Compiling icu_segmenter v2.4.0
+   Compiling icu_casemap v2.4.0
+   Compiling brotli-decompressor v6.4.2
+   Compiling harfrust v0.14.0
+   Compiling skrifa v0.48.0
+   Compiling typed-builder v0.23.2
+   Compiling libz-rs-sys v0.6.10
+   Compiling quick_cache v0.7.0
+   Compiling serde_bytes v0.11.19
+   Compiling pastey v0.2.3
+   Compiling xxhash-rust v0.8.21
+   Compiling thin-vec v0.2.21
+   Compiling imagesize v0.15.0
+   Compiling data-url v0.3.2
+   Compiling takumi-core v0.40.1
+   Compiling jpeg-encoder v0.7.1
+   Compiling karb-module-crm v0.1.0 (/home/user/mbaneshi/queue-work/tree/crates/modules/crm)
+   Compiling karb-fleet-proto v0.1.0 (/home/user/mbaneshi/queue-work/tree/crates/fleet-proto)
+   Compiling lopdf v0.42.0
+   Compiling zip v9.10.1
+   Compiling karb-module-licenses v0.1.0 (/home/user/mbaneshi/queue-work/tree/crates/modules/licenses)
+   Compiling axum v0.8.9
+   Compiling pdf-extract v0.12.1
+   Compiling karb-module-appointments v0.1.0 (/home/user/mbaneshi/queue-work/tree/crates/modules/appointments)
+   Compiling takumi-raster v0.10.1
+   Compiling takumi v2.23.2
+   Compiling karb-module-studio v0.1.0 (/home/user/mbaneshi/queue-work/tree/crates/modules/studio)
+   Compiling karb-module-leads v0.1.0 (/home/user/mbaneshi/queue-work/tree/crates/modules/leads)
+   Compiling calamine v0.40.0
+   Compiling tracing-subscriber v0.3.24
+   Compiling karb-module-journeys v0.1.0 (/home/user/mbaneshi/queue-work/tree/crates/modules/journeys)
+   Compiling karb-module-fleet v0.1.0 (/home/user/mbaneshi/queue-work/tree/crates/modules/fleet)
+   Compiling karb-module-seo v0.1.0 (/home/user/mbaneshi/queue-work/tree/crates/modules/seo)
+   Compiling karb-module-aliases v0.1.0 (/home/user/mbaneshi/queue-work/tree/crates/modules/aliases)
+   Compiling karb-module-redirects v0.1.0 (/home/user/mbaneshi/queue-work/tree/crates/modules/redirects)
+   Compiling karb-module-cad v0.1.0 (/home/user/mbaneshi/queue-work/tree/crates/modules/cad)
+   Compiling karb-module-faq v0.1.0 (/home/user/mbaneshi/queue-work/tree/crates/modules/faq)
+   Compiling karb-module-shop v0.1.0 (/home/user/mbaneshi/queue-work/tree/crates/modules/shop)
+   Compiling karb-module-blocks v0.1.0 (/home/user/mbaneshi/queue-work/tree/crates/modules/blocks)
+   Compiling karb-module-knowledge v0.1.0 (/home/user/mbaneshi/queue-work/tree/crates/modules/knowledge)
+   Compiling karb-module-work v0.1.0 (/home/user/mbaneshi/queue-work/tree/crates/modules/work)
+   Compiling karb-server v0.1.0 (/home/user/mbaneshi/queue-work/tree/crates/server)
+   Compiling karb-docs v0.1.0 (/home/user/mbaneshi/queue-work/tree/crates/docs)
+   Compiling karb-provider-mellipayamak v0.1.0 (/home/user/mbaneshi/queue-work/tree/crates/providers/mellipayamak)
+   Compiling karb-provider-stripe v0.1.0 (/home/user/mbaneshi/queue-work/tree/crates/providers/stripe)
+   Compiling karb-provider-zibal v0.1.0 (/home/user/mbaneshi/queue-work/tree/crates/providers/zibal)
+   Compiling karb-provider-smsgate v0.1.0 (/home/user/mbaneshi/queue-work/tree/crates/providers/smsgate)
+   Compiling karb-provider-bale v0.1.0 (/home/user/mbaneshi/queue-work/tree/crates/providers/bale)
+   Compiling karb-provider-kavenegar v0.1.0 (/home/user/mbaneshi/queue-work/tree/crates/providers/kavenegar)
+   Compiling karb-engine v0.1.0 (/home/user/mbaneshi/queue-work/tree/crates/engine)
+   Compiling karb-provider-s3 v0.1.0 (/home/user/mbaneshi/queue-work/tree/crates/providers/s3)
+   Compiling karb-modules v0.1.0 (/home/user/mbaneshi/queue-work/tree/crates/modules/all)
+   Compiling karb-provider-openai-compat v0.1.0 (/home/user/mbaneshi/queue-work/tree/crates/providers/openai_compat)
+   Compiling karb-provider-zarinpal v0.1.0 (/home/user/mbaneshi/queue-work/tree/crates/providers/zarinpal)
+   Compiling karb-daftar v0.1.0 (/home/user/mbaneshi/queue-work/tree/crates/daftar)
+   Compiling karb-provider-ifthenpay v0.1.0 (/home/user/mbaneshi/queue-work/tree/crates/providers/ifthenpay)
+   Compiling karb-agent v0.1.0 (/home/user/mbaneshi/queue-work/tree/crates/agent)
+   Compiling karb-contract v0.1.0 (/home/user/mbaneshi/queue-work/tree/crates/contract)
+    Finished `test` profile [unoptimized] target(s) in 2m 43s
+     Running tests/app_mounts.rs (/home/user/mbaneshi/queue-work/target/debug/deps/app_mounts-16173e1923b871d8)
+
+running 19 tests
+test a_directory_that_holds_the_local_storage_is_refused ... ok
+test a_changed_file_is_sent_again ... ok
+test a_directory_inside_the_data_dir_is_served ... ok
+test a_matching_etag_does_not_open_the_gate ... ok
+test a_large_file_streams_whole ... ok
+test a_matching_if_none_match_is_a_304_without_a_body ... ok
+test a_symlink_swapped_to_the_data_dir_is_refused ... ok
+test another_spelling_of_the_data_dir_is_refused ... ok
+test an_index_linked_out_of_the_directory_is_not_served ... ok
+test bare_prefix_redirects ... ok
+test disabled_module_is_not_found ... ok
+test files_carry_a_strong_etag_and_length ... ok
+test hashed_assets_are_immutable_for_the_member_only ... ok
+test a_directory_that_holds_the_data_is_refused ... ok
+test member_gets_files_and_spa_fallback ... ok
+test absent_without_config_or_sign_in_or_dir ... ok
+test signed_out_is_sent_to_sign_in ... ok
+test the_configured_directory_may_be_a_symlink ... ok
+test traversal_is_refused ... ok
+
+test result: ok. 19 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.17s
+
+     Running tests/storage_api.rs (/home/user/mbaneshi/queue-work/target/debug/deps/storage_api-aab024e2d04d4e49)
+
+running 30 tests
+test a_hung_up_upload_for_an_erased_account_is_removed ... ok
+test a_member_keeps_at_most_1000_files_however_they_arrive ... ok
+test a_member_holds_one_upload_body_at_a_time ... ok
+test a_dripping_upload_body_hits_the_total_deadline ... ok
+test a_member_may_not_store_nothing ... ok
+test an_abandoned_body_frees_the_members_turn ... ok
+test a_stalled_upload_body_times_out_and_frees_the_turn ... ok
+test a_member_uploads_at_most_120_times_an_hour ... ok
+test an_apps_key_without_a_compiled_mount_opens_nothing ... ok
+test a_refused_mount_opens_no_member_storage ... ok
+test an_upload_that_outlives_its_account_is_removed ... ok
+test as_member_header_beats_dashboard_session ... ok
+test deleting_frees_room_under_the_site_cap ... ok
+test end_users_only_reach_their_own_files ... ok
+test erasing_after_a_hung_up_upload_leaves_no_bytes ... ok
+test member_is_shut_out_of_the_rest_of_v1 ... ok
+test member_is_limited ... ok
+test member_quota_is_100_mib ... ok
+test member_uploads_lists_downloads_deletes_own_file ... ok
+test member_storage_follows_the_module_switch ... ok
+test members_cannot_see_each_others_files ... ok
+test photos_as_site_media_are_served_as_jpeg ... ok
+test no_apps_no_member_storage ... ok
+test private_images_get_a_preview_and_stay_private ... ok
+test quota_and_signin_are_enforced ... ok
+test small_files_and_site_media ... ok
+test the_site_cap_refuses_uploads_over_it_and_accepts_just_under ... ok
+test the_site_cap_counts_every_kind_and_the_multipart_path ... ok
+test list_next_cursor_is_present_iff_more_rows_exist ... ok
+test upload_download_and_share_over_http ... ok
+
+test result: ok. 30 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 3.45s
+
