@@ -344,9 +344,7 @@ pub fn list_page(read: &mut Read, input: PageInput) -> PageFuture<'_> {
         if want.page > pages {
             return Err(PageError::NotFound);
         }
-        let sectors = crate::sector_pages::sector_counts(read)
-            .await
-            .map_err(failed)?;
+        let sectors = crate::sector_pages::sector_counts(read).await?;
         let name_of = |slug: &str| {
             sectors
                 .iter()
@@ -435,8 +433,7 @@ pub fn detail_page(read: &mut Read, input: PageInput) -> PageFuture<'_> {
         .await
         .map_err(failed)?;
         let sector_name = crate::sector_pages::sector_name(read, &sector)
-            .await
-            .map_err(failed)?
+            .await?
             .unwrap_or_else(|| sector.clone());
         let mut groups = vec![];
         for (kind, heading) in GROUPS {
@@ -481,9 +478,7 @@ pub fn addresses(read: &mut Read) -> SitemapFuture<'_> {
             lastmod: newest.clone(),
         }];
         // The sectors and each sector that has a page, dated like the list.
-        let sectors = crate::sector_pages::public_sectors(read)
-            .await
-            .map_err(failed)?;
+        let sectors = crate::sector_pages::public_sectors(read).await?;
         if !sectors.is_empty() {
             out.push(SitemapEntry {
                 path: "/sectors".to_owned(),
