@@ -1425,6 +1425,20 @@ def check_pairs(base, head, pairs, reasons, notes=None):
     return sum(1 for a, _ in pairs if moved[id(a)])
 
 
+def macro_order(base, head, reasons):
+    """Of two macros of one name, the one written later hides the other: the definitions, and
+    what calls them, keep their order."""
+    def order(rev, name):
+        return [i for i in rev.items if (i.kind == "macro_rules" and i.name == name) or any(
+            macro and any(t[0] == "item" and t[1].kind == "macro_rules" and t[1].name == name for _, t in found)
+            for _, _, found, macro in i.refs)]
+
+    for name in sorted(set(base.macros) | set(head.macros)):
+        if max(len(base.macros.get(name, [])), len(head.macros.get(name, []))) > 1:
+            if [id(i) for i in order(base, name)] != [id(i.match) for i in order(head, name)]:
+                reasons.append(f"the order of the macros named `{name}`, or of what calls them, changed")
+
+
 def empty_modules(base, head, reasons):
     """A `mod` whose attributes changed although it holds nothing that was compared."""
     def table(rev):
@@ -1963,6 +1977,7 @@ def judge(base_name, head_name, reasons, notes):
             elif count:
                 notes.append(f"{count} item(s) moved, {len(pairs)} compared")
             part("mods", empty_modules, rbase, rhead, reasons)
+            part("macros", macro_order, rbase, rhead, reasons)
             part("lists", compare_lists, rbase, rhead, reasons, notes)
         else:
             reasons.append("the items could not be compared")

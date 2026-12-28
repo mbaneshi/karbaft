@@ -347,6 +347,12 @@ MOVED.update({
         edit(W, "    // registration: end\n    twice(2);\n", "    twice(2);\n    // registration: end\n")),
     "x7 a use line below the test line": (
         lambda tree: None, "stands below the first", add(P, "use crate::other::fallback;\n")),
+    "x8 two macros of one name change their order": (
+        edit("crates/server/src/lib.rs", "pub mod limits;",
+             "macro_rules! hush {\n    () => {\n        1\n    };\n}\nmacro_rules! hush {\n    () => {\n        2\n    };\n}\npub mod limits;"),
+        "order of the macros",
+        edit("crates/server/src/lib.rs", "        1\n    };\n}\nmacro_rules! hush {\n    () => {\n        2\n",
+             "        2\n    };\n}\nmacro_rules! hush {\n    () => {\n        1\n")),
 })
 
 PAGE = """| Row | Where it goes | Lines | Doors | Calls |
