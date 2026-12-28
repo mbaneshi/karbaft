@@ -21,3 +21,4 @@ shop	themes/default/plans.html:12	plans.html: price period	برای	for	por	PART
 shop	themes/default/receipt.html:2	receipt.html <title>	رسید خرید ·	Purchase receipt ·	Recibo de compra ·	PARTS; followed by the site name
 site	themes/default/whats-new.html:2	whats-new.html <title>	تازه‌ها ·	What's new ·	Novidades ·	PARTS; followed by the site name
 site	themes/default/whats-new.html:5	whats-new.html: lead	آنچه در هر نسخه‌ی  تغییر کرده، از تازه‌ترین نسخه.	What changed in each version of {{ brand.local }}, newest first.	O que mudou em cada versão de {{ brand.local }}, da mais recente para a mais antiga.	PARTS; the Persian column lost {{ brand.local }} to the extractor, which sits after نسخه‌ی
+licenses-journeys	crates/modules/licenses/src/sectors.rs:80	sectors: rest label	سایر ({} نهاد)	Other (bodies: {})	Outras (entidades: {})	PARTS; {} comes in Persian digits (persian_digits): use Latin digits in en/pt

@@ -95,3 +95,52 @@ site	themes/default/whats-new.html:2	whats-new.html <title>	تازه‌ها ·	W
 site	themes/default/whats-new.html:4	whats-new.html <h1>	تازه‌ها	What's new	Novidades	
 site	themes/default/whats-new.html:5	whats-new.html: lead	آنچه در هر نسخه‌ی  تغییر کرده، از تازه‌ترین نسخه.	What changed in each version of {{ brand.local }}, newest first.	O que mudou em cada versão de {{ brand.local }}, da mais recente para a mais antiga.	PARTS; the Persian column lost {{ brand.local }} to the extractor, which sits after نسخه‌ی
 site	themes/default/blocks/footer.html:6	footer.html: eNamad seal alt	نماد اعتماد الکترونیکی	Electronic Trust Symbol (eNamad)	Símbolo de Confiança Eletrónica (eNamad)	legal: name of an official seal, inside markup copied verbatim from eNamad
+licenses-journeys	crates/modules/licenses/src/compare_page.rs:53	compare_page KINDS inquiry	استعلام	Check	Verificação	استعلام read as a check made with an authority; unsure
+licenses-journeys	crates/modules/licenses/src/compare_page.rs:54	compare_page KINDS condition	شرط	Condition	Condição	
+licenses-journeys	crates/modules/licenses/src/compare_page.rs:55	compare_page KINDS document	مدرک	Document	Documento	
+licenses-journeys	crates/modules/licenses/src/derive.rs:13	OFFLINE_WORD	غیر			KEEP, do not translate: matched against the imported mode text
+licenses-journeys	crates/modules/licenses/src/facts.rs:37	is_rule_like()	شرایط تعلیق			KEEP, do not translate: matched against imported labels
+licenses-journeys	crates/modules/licenses/src/facts.rs:38	is_rule_like()	شرایط ابطال			KEEP, do not translate: matched against imported labels
+licenses-journeys	crates/modules/licenses/src/facts.rs:39	is_rule_like()	قبول تعهدنامه			KEEP, do not translate: matched against imported labels
+licenses-journeys	crates/modules/licenses/src/facts.rs:40	is_rule_like()	تعهدنامه مجوزهای اعلانی			KEEP, do not translate: matched against imported labels
+licenses-journeys	crates/modules/licenses/src/facts.rs:41	is_rule_like()	بلامانع است			KEEP, do not translate: matched against imported labels
+licenses-journeys	crates/modules/licenses/src/facts.rs:46	is_offline()	غیر			KEEP, do not translate: matched against the imported mode text
+licenses-journeys	crates/modules/licenses/src/facts.rs:59	issue_working_days()	ماه			KEEP, do not translate: matched against the imported duration ("ماه" = month)
+licenses-journeys	crates/modules/licenses/src/import.rs:29	applicant_flags()	اشخاص حقیقی			KEEP, do not translate: matched against imported receiver types
+licenses-journeys	crates/modules/licenses/src/import.rs:30	applicant_flags()	اشخاص حقوقی			KEEP, do not translate: matched against imported receiver types
+licenses-journeys	crates/modules/licenses/src/import.rs:31	applicant_flags()	اتباع خارجی			KEEP, do not translate: matched against imported receiver types
+licenses-journeys	crates/modules/licenses/src/pages.rs:16	pages KINDS condition	شرایط	Conditions	Condições	
+licenses-journeys	crates/modules/licenses/src/pages.rs:17	pages KINDS document	مدارک	Documents	Documentos	
+licenses-journeys	crates/modules/licenses/src/pages.rs:18	pages KINDS inquiry	استعلام‌ها	Checks	Verificações	
+licenses-journeys	crates/modules/licenses/src/pages.rs:19	pages KINDS cost	هزینه‌ها	Costs	Custos	
+licenses-journeys	crates/modules/licenses/src/search.rs:95	ALPHABET	ٲاءبپتثجچحخدذرزژسشصضطظعغفقکگلمنوهی			KEEP, do not translate: the Persian alphabet used for sorting
+licenses-journeys	crates/modules/licenses/src/sectors.rs:80	sectors: rest label	سایر ({} نهاد)	Other (bodies: {})	Outras (entidades: {})	PARTS; {} comes in Persian digits (persian_digits): use Latin digits in en/pt
+licenses-journeys	crates/modules/licenses/src/sectors.rs:97	sectors day band 1-3	۱ تا ۳	1 to 3	1 a 3	
+licenses-journeys	crates/modules/licenses/src/sectors.rs:98	sectors day band 4-7	۴ تا ۷	4 to 7	4 a 7	
+licenses-journeys	crates/modules/licenses/src/sectors.rs:99	sectors day band 8-14	۸ تا ۱۴	8 to 14	8 a 14	
+licenses-journeys	crates/modules/licenses/src/sectors.rs:100	sectors day band 15-30	۱۵ تا ۳۰	15 to 30	15 a 30	
+licenses-journeys	crates/modules/licenses/src/sectors.rs:101	sectors day band 31-60	۳۱ تا ۶۰	31 to 60	31 a 60	
+licenses-journeys	crates/modules/licenses/src/sectors.rs:102	sectors day band 61+	بیش از ۶۰	More than 60	Mais de 60	
+licenses-journeys	crates/modules/licenses/src/summary.rs:74	by_city()	کلانشهر			KEEP, do not translate: matched against imported cost labels
+licenses-journeys	crates/modules/licenses/src/summary.rs:74	by_city()	کلان شهر			KEEP, do not translate: matched against imported cost labels
+licenses-journeys	crates/modules/licenses/src/summary.rs:74	by_city()	سایر شهر			KEEP, do not translate: matched against imported cost labels
+licenses-journeys	crates/modules/licenses/src/summary.rs:74	by_city()	مناطق محروم			KEEP, do not translate: matched against imported cost labels
+licenses-journeys	crates/modules/licenses/src/summary.rs:83	amount(): "رایگان"	رایگان			KEEP, do not translate: matched against the imported amount text (means zero)
+licenses-journeys	crates/modules/journeys/src/definitions.rs:9	stage title: other	سایر	Other	Outros	
+licenses-journeys	crates/modules/journeys/src/definitions.rs:17	stage title: checks	استعلام‌ها	Checks	Verificações	
+licenses-journeys	crates/modules/journeys/src/definitions.rs:22	stage title: documents	مدارک	Documents	Documentos	
+licenses-journeys	crates/modules/journeys/src/definitions.rs:27	stage title: conditions	شرایط	Conditions	Condições	
+licenses-journeys	crates/modules/journeys/src/definitions.rs:32	stage title: costs	هزینه‌ها	Costs	Custos	
+licenses-journeys	crates/modules/journeys/src/definitions.rs:39	audience phrases	اتباع خارجی			KEEP, do not translate: matched against imported Persian text
+licenses-journeys	crates/modules/journeys/src/definitions.rs:39	audience phrases	گذرنامه			KEEP, do not translate: matched against imported Persian text
+licenses-journeys	crates/modules/journeys/src/definitions.rs:39	audience phrases	پروانه کار			KEEP, do not translate: matched against imported Persian text
+licenses-journeys	crates/modules/journeys/src/definitions.rs:44	audience phrases	اشخاص حقوقی			KEEP, do not translate: matched against imported Persian text
+licenses-journeys	crates/modules/journeys/src/definitions.rs:45	audience phrases	شخص حقوقی			KEEP, do not translate: matched against imported Persian text
+licenses-journeys	crates/modules/journeys/src/definitions.rs:46	audience phrases	روزنامه رسمی			KEEP, do not translate: matched against imported Persian text
+licenses-journeys	crates/modules/journeys/src/definitions.rs:47	audience phrases	شناسه ملی			KEEP, do not translate: matched against imported Persian text
+licenses-journeys	crates/modules/journeys/src/definitions.rs:48	audience phrases	اساسنامه			KEEP, do not translate: matched against imported Persian text
+licenses-journeys	crates/modules/journeys/src/definitions.rs:53	audience phrases	اشخاص حقیقی ایرانی			KEEP, do not translate: matched against imported Persian text
+licenses-journeys	crates/modules/journeys/src/definitions.rs:53	audience phrases	نظام وظیفه			KEEP, do not translate: matched against imported Persian text
+licenses-journeys	crates/modules/journeys/src/pages.rs:18	pages: person	شخص حقیقی ایرانی	Iranian individual	Pessoa singular iraniana	
+licenses-journeys	crates/modules/journeys/src/pages.rs:19	pages: company	شخص حقوقی (شرکت)	Legal entity (company)	Pessoa coletiva (empresa)	
+licenses-journeys	crates/modules/journeys/src/pages.rs:20	pages: foreign	تبعهٔ خارجی	Foreign national	Cidadão estrangeiro	
