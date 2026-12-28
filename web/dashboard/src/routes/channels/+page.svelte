@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { Button, Dialog, EmptyState, ErrorPanel, PageHeader, Select, Skeleton, Tabs, TextField } from '$lib/components';
+	import { Button, Dialog, ErrorLine, LoadState, PageHeader, Select, Tabs, TextField } from '$lib/components';
 	import Badge from '$lib/components/Badge.svelte';
 	import { MAX_BODY_CHARS, channelsSend, channelsThread, channelsThreads, type Channel, type Purpose, type ThreadItem, type ThreadMessage } from '$lib/api/channels';
 	import { listEntities } from '$lib/api/entities';
@@ -19,7 +19,9 @@
 	let open = $state('');
 	let starting = $state(false);
 	let q = $state('');
-	let contacts = $state<EntityRow[]>([]);
+	/** Null until the search answers: no contact is called none before that. */
+	let contacts = $state<EntityRow[] | null>(null);
+	let unsearched = $state('');
 	let chosen = $state('');
 	let channel = $state<Channel>('sms');
 	let purpose = $state<Purpose>('service');
@@ -75,10 +77,12 @@
 	});
 
 	async function search() {
+		unsearched = '';
 		try {
 			contacts = (await listEntities('crm_contact', { q: q || undefined, limit: 20 })).items;
-		} catch {
-			contacts = [];
+		} catch (e) {
+			contacts = null;
+			unsearched = message(e);
 		}
 	}
 	$effect(() => {
@@ -127,82 +131,78 @@
 	</p>
 {/if}
 
-{#if failure}
-	<ErrorPanel message={failure} onretry={() => void attempt++} />
-{:else if threads === null}
-	<Skeleton />
-{:else}
-	<Tabs items={tabs} bind:value={tab} label={CHANNELS.tabs}>
-		{#snippet panel(which)}
-			{#if which === 'log'}
-				<Select id="channels-stage" label={CHANNELS.stage} bind:value={stageFilter} options={[{ value: '', label: CHANNELS.allStages }, ...Object.entries(CHANNELS.stages).map(([value, label]) => ({ value, label }))]} />
-				{#if log === null}
-					<Skeleton />
-				{:else if shown.length === 0}
-					<EmptyState title={CHANNELS.logEmpty} icon="empty" />
+<LoadState value={threads} error={failure} onretry={() => void attempt++} isEmpty={() => false}>
+		<Tabs items={tabs} bind:value={tab} label={CHANNELS.tabs}>
+			{#snippet panel(which)}
+				{#if which === 'log'}
+					<Select id="channels-stage" label={CHANNELS.stage} bind:value={stageFilter} options={[{ value: '', label: CHANNELS.allStages }, ...Object.entries(CHANNELS.stages).map(([value, label]) => ({ value, label }))]} />
+					<LoadState value={log && shown} emptyTitle={CHANNELS.logEmpty} emptyIcon="empty">
+						{#snippet children(shown)}
+							<ul class="log">
+								{#each shown as m (m.id)}
+									{@const t = tick(m.stage)}
+									<li>
+										<span>{m.who} · <small>{jalali(m.at)}</small></span>
+										<span class="tick {t.tone}">{t.mark} {m.stage ? CHANNELS.stages[m.stage] : ''}</span>
+									</li>
+								{/each}
+							</ul>
+						{/snippet}
+					</LoadState>
 				{:else}
-					<ul class="log">
-						{#each shown as m (m.id)}
-							{@const t = tick(m.stage)}
-							<li>
-								<span>{m.who} · <small>{jalali(m.at)}</small></span>
-								<span class="tick {t.tone}">{t.mark} {m.stage ? CHANNELS.stages[m.stage] : ''}</span>
-							</li>
-						{/each}
-					</ul>
+					<LoadState value={threads} emptyTitle={CHANNELS.empty} emptyText={CHANNELS.emptyText} emptyIcon="empty">
+						{#snippet children(threads)}
+							<div class="split">
+								<ul class="list">
+									{#each threads as t (t.id)}
+										<li>
+											<button type="button" class:current={open === t.id} onclick={() => (open = t.id)}>
+												<strong>{t.contact_name ?? CHANNELS.unknownContact}</strong>
+												<small>{CHANNELS.channels[t.channel] ?? t.channel} · {jalali(t.last_at ?? undefined)}</small>
+												{#if t.last_preview_masked}<small>{previewLine(t.last_preview_masked)}</small>{/if}
+												{#if t.unread > 0}<Badge tone="info">{CHANNELS.unread(t.unread)}</Badge>{/if}
+											</button>
+										</li>
+									{/each}
+								</ul>
+								<section>
+									{#if open}
+										{#key open}
+											<Thread threadId={open} changed={() => void load()} />
+										{/key}
+									{:else}
+										<p>{CHANNELS.pick}</p>
+									{/if}
+								</section>
+							</div>
+						{/snippet}
+					</LoadState>
 				{/if}
-			{:else if (threads ?? []).length === 0}
-				<EmptyState title={CHANNELS.empty} text={CHANNELS.emptyText} icon="empty" />
-			{:else}
-				<div class="split">
-					<ul class="list">
-						{#each threads ?? [] as t (t.id)}
-							<li>
-								<button type="button" class:current={open === t.id} onclick={() => (open = t.id)}>
-									<strong>{t.contact_name ?? CHANNELS.unknownContact}</strong>
-									<small>{CHANNELS.channels[t.channel] ?? t.channel} · {jalali(t.last_at ?? undefined)}</small>
-									{#if t.last_preview_masked}<small>{previewLine(t.last_preview_masked)}</small>{/if}
-									{#if t.unread > 0}<Badge tone="info">{CHANNELS.unread(t.unread)}</Badge>{/if}
-								</button>
-							</li>
-						{/each}
-					</ul>
-					<section>
-						{#if open}
-							{#key open}
-								<Thread threadId={open} changed={() => void load()} />
-							{/key}
-						{:else}
-							<p>{CHANNELS.pick}</p>
-						{/if}
-					</section>
-				</div>
-			{/if}
-		{/snippet}
-	</Tabs>
-{/if}
+			{/snippet}
+		</Tabs>
+</LoadState>
 
 <Dialog bind:open={starting} title={CHANNELS.newConversation} description="">
 	<TextField id="channels-q" label={CHANNELS.searchContact} type="search" bind:value={q} />
-	{#if contacts.length === 0}
-		<p>{CHANNELS.noContacts}</p>
-	{:else}
-		<ul class="pick">
-			{#each contacts as c (c.id)}
-				<li>
-					<button type="button" class:current={chosen === c.id} aria-pressed={chosen === c.id} onclick={() => (chosen = c.id)}>
-						{String(c.data.name ?? '')} <bdi dir="ltr">{mask(c.data.phone)}</bdi>
-					</button>
-				</li>
-			{/each}
-		</ul>
-	{/if}
+	<LoadState value={contacts} error={unsearched} onretry={search} emptyTitle={CHANNELS.noContacts} small>
+		{#snippet children(contacts)}
+			<ul class="pick">
+				{#each contacts as c (c.id)}
+					<li>
+						<button type="button" class:current={chosen === c.id} aria-pressed={chosen === c.id} onclick={() => (chosen = c.id)}>
+							{String(c.data.name ?? '')} <bdi dir="ltr">{mask(c.data.phone)}</bdi>
+						</button>
+					</li>
+				{/each}
+			</ul>
+		{/snippet}
+	</LoadState>
 	<Select id="channels-channel" label={CHANNELS.channel} hint={`${CHANNELS.channels.bale}: ${CHANNELS.baleLater}`} bind:value={channel as string} options={channelOptions} />
 	<Select id="channels-purpose" label={CHANNELS.purpose} bind:value={purpose as string} options={Object.entries(CHANNELS.purposes).map(([value, label]) => ({ value, label }))} />
 	<label for="channels-first">{CHANNELS.message}</label>
 	<textarea id="channels-first" class="kit-input" rows="3" dir="auto" maxlength={MAX_BODY_CHARS} aria-describedby="channels-first-count" bind:value={body}></textarea>
 	<small id="channels-first-count" aria-live="polite">{CHANNELS.count(body.length, MAX_BODY_CHARS)}</small>
-	{#if note}<p role="alert">{note}</p>{/if}
+	<ErrorLine message={note} />
 	{#snippet actions()}
 		<Button onclick={() => (starting = false)}>{CHANNELS.cancel}</Button>
 		<Button variant="primary" disabled={busy || !chosen || !body.trim()} onclick={begin}>{busy ? CHANNELS.sending : CHANNELS.start}</Button>

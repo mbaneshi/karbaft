@@ -77,7 +77,7 @@ describe('channels screen', () => {
 		render(Thread, { threadId: 't1' });
 		await fireEvent.input(await screen.findByLabelText(CHANNELS.message), { target: { value: 'جواب' } });
 		await fireEvent.click(screen.getByRole('button', { name: CHANNELS.send }));
-		await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent(CHANNELS.refusals.quiet_hours));
+		await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent(CHANNELS.refusals.quiet_hours));
 		expect(document.body.textContent).not.toContain('quiet_hours');
 	});
 
@@ -87,7 +87,7 @@ describe('channels screen', () => {
 		render(Thread, { threadId: 't1' });
 		await fireEvent.input(await screen.findByLabelText(CHANNELS.message), { target: { value: 'x' } });
 		await fireEvent.click(screen.getByRole('button', { name: CHANNELS.send }));
-		await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent(CHANNELS.generic));
+		await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent(CHANNELS.generic));
 	});
 
 	it('a channel without a provider shows its chip off', async () => {

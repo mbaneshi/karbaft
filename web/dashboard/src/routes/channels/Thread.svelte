@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { base } from '$app/paths';
-	import { Button, EmptyState, ErrorPanel, Link, Skeleton } from '$lib/components';
+	import { Button, EmptyState, ErrorLine, Link, LoadState } from '$lib/components';
 	import { MAX_BODY_CHARS, channelsMarkRead, channelsReply, channelsThread, type ThreadView } from '$lib/api/channels';
 	import { jalali } from '$lib/jalali';
 	import { CHANNELS } from '$lib/messages/channels';
@@ -15,6 +15,8 @@
 	let body = $state('');
 	let busy = $state(false);
 	let note = $state('');
+	/** Why the reply did not go. */
+	let refused = $state('');
 	let seq = 0;
 
 	async function load() {
@@ -36,7 +38,7 @@
 		void threadId;
 		void attempt;
 		view = null;
-		note = '';
+		note = refused = '';
 		void load();
 	});
 
@@ -44,65 +46,67 @@
 		e.preventDefault();
 		if (busy || !body.trim()) return;
 		busy = true;
-		note = '';
+		note = refused = '';
 		try {
 			const r = await channelsReply(threadId, body.trim());
-			note = outcome(r) || CHANNELS.sent;
-			if (!r.refused) body = '';
+			if (r.refused) refused = outcome(r);
+			else {
+				note = CHANNELS.sent;
+				body = '';
+			}
 			await load();
 			changed();
 		} catch (err) {
-			note = message(err);
+			refused = message(err);
 		} finally {
 			busy = false;
 		}
 	}
 </script>
 
-{#if failure}
-	<ErrorPanel message={failure} onretry={() => void attempt++} />
-{:else if !view}
-	<Skeleton />
-{:else}
-	<header>
-		<strong>
-			{#if view.contact}
-				<Link href={`${base}/e/crm_contact/${view.contact.id}`}>{view.contact.name ?? CHANNELS.unnamedContact}</Link>
-			{:else}
-				{CHANNELS.unknownContact}
-			{/if}
-		</strong>
-		{#if !view.contact}<small>{CHANNELS.contactRemoved}</small>{/if}
-		<small>{CHANNELS.channels[view.thread.channel] ?? view.thread.channel} · <bdi dir="ltr">{view.thread.address_masked}</bdi></small>
-	</header>
-	{#if view.messages.length === 0}
-		<EmptyState title={CHANNELS.noMessages} icon="empty" />
-	{:else}
-		<ol>
-			{#each view.messages as m (m.id)}
-				{@const t = tick(m.stage)}
-				<li class={m.direction}>
-					<p dir="auto">{m.body}</p>
-					<small>
-						{jalali(m.at)}
-						{#if m.direction === 'out'}
-							<span class="tick {t.tone}" title={m.stage ? CHANNELS.stages[m.stage] : ''}>{t.mark}</span>
-							{#if m.stage}<span>{CHANNELS.stages[m.stage]}</span>{/if}
-						{/if}
-						{#if m.refused}<span class="bad">{refusalLine(m.refused)}</span>{/if}
-					</small>
-				</li>
-			{/each}
-		</ol>
-	{/if}
-	<form onsubmit={send}>
-		<label for="channels-body">{CHANNELS.message}</label>
-		<textarea id="channels-body" class="kit-input" rows="2" dir="auto" maxlength={MAX_BODY_CHARS} aria-describedby="channels-body-count" bind:value={body}></textarea>
-		<small id="channels-body-count" aria-live="polite">{CHANNELS.count(body.length, MAX_BODY_CHARS)}</small>
-		{#if note}<p role="status">{note}</p>{/if}
-		<Button type="submit" variant="primary" disabled={busy || !body.trim()}>{busy ? CHANNELS.sending : CHANNELS.send}</Button>
-	</form>
-{/if}
+<LoadState value={view} error={failure} onretry={() => void attempt++} isEmpty={() => false}>
+	{#snippet children(view)}
+		<header>
+			<strong>
+				{#if view.contact}
+					<Link href={`${base}/e/crm_contact/${view.contact.id}`}>{view.contact.name ?? CHANNELS.unnamedContact}</Link>
+				{:else}
+					{CHANNELS.unknownContact}
+				{/if}
+			</strong>
+			{#if !view.contact}<small>{CHANNELS.contactRemoved}</small>{/if}
+			<small>{CHANNELS.channels[view.thread.channel] ?? view.thread.channel} · <bdi dir="ltr">{view.thread.address_masked}</bdi></small>
+		</header>
+		{#if view.messages.length === 0}
+			<EmptyState title={CHANNELS.noMessages} icon="empty" />
+		{:else}
+			<ol>
+				{#each view.messages as m (m.id)}
+					{@const t = tick(m.stage)}
+					<li class={m.direction}>
+						<p dir="auto">{m.body}</p>
+						<small>
+							{jalali(m.at)}
+							{#if m.direction === 'out'}
+								<span class="tick {t.tone}" title={m.stage ? CHANNELS.stages[m.stage] : ''}>{t.mark}</span>
+								{#if m.stage}<span>{CHANNELS.stages[m.stage]}</span>{/if}
+							{/if}
+							{#if m.refused}<span class="bad">{refusalLine(m.refused)}</span>{/if}
+						</small>
+					</li>
+				{/each}
+			</ol>
+		{/if}
+		<form onsubmit={send}>
+			<label for="channels-body">{CHANNELS.message}</label>
+			<textarea id="channels-body" class="kit-input" rows="2" dir="auto" maxlength={MAX_BODY_CHARS} aria-describedby="channels-body-count" bind:value={body}></textarea>
+			<small id="channels-body-count" aria-live="polite">{CHANNELS.count(body.length, MAX_BODY_CHARS)}</small>
+			{#if note}<p role="status">{note}</p>{/if}
+			<ErrorLine message={refused} />
+			<Button type="submit" variant="primary" disabled={busy || !body.trim()}>{busy ? CHANNELS.sending : CHANNELS.send}</Button>
+		</form>
+	{/snippet}
+</LoadState>
 
 <style>
 	header {
