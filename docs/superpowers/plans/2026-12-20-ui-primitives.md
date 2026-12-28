@@ -260,3 +260,5 @@ Spot-checked on `origin/dev` at `65ffecc0` (the inventory measured `da684210`; t
 ## Not in this program
 
 Loadable modules and the AI changing code (a later program). Record types defined from the dashboard at run time. A publish-time check runner on rendered pages (a feature to design when rung 3 is used). A second renderer. The fenced hatch itself (RFC stage 0, a module, no kernel change; it can run any time). New typefaces and the pack refresh (PR #662), which need no primitive.
+
+> *lifted, 28 December 2026, FD-80: this default is no longer a refusal; the rule is now "allowed, with measuring" (FD-80, `docs/architecture/reviews/2026-12-07-fable/FOUNDER_DECISIONS.md`). The text above stays as written.*
