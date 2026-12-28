@@ -40,4 +40,4 @@ The last column is my reading of the change, not the agent's word. "No check ask
 3. **Three places of real program code** (5, 16, 31) where the server or the inbox decides by a module's name.
 4. The list of modules is kept twice for the build (1, 3) and twice more in tests (11, 34).
 
-One run, one agent. Lines 15 and 32 are choices of this agent; whether another run touches the same 34 is not known yet.
+On `v0.18.35` another agent, given the same task, changed 33 files outside the module; 30 of them are on this list. Not touched there: 6, 12, 13, 16. So this list is mostly the code and not the agent, and the refactoring up to b812767b8 has not shortened it.
