@@ -384,6 +384,8 @@ jobs:
         run: bash deploy/test-rollout-backup.sh
       - name: karb-backup under real systemd
         run: sudo REQUIRE_SYSTEMD=1 bash deploy/test-backup-systemd.sh
+      - name: a cut restore or rollback under real systemd
+        run: sudo REQUIRE_SYSTEMD=1 bash deploy/test-cut-systemd.sh
       - name: karbaft-ops
         run: bash deploy/test-ops.sh
       - name: karb-offsite
