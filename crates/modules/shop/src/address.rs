@@ -86,3 +86,53 @@ impl Address {
         )
     }
 }
+
+/// The postcode rules as they were on 28 December 2026, against the ones the
+/// order form runs, so they can move into the country files unchanged.
+#[cfg(test)]
+mod as_it_was {
+    use super::*;
+
+    fn old(typed: &str, shape: &str) -> Option<String> {
+        let digits: Vec<char> = typed.chars().filter(|c| !matches!(c, ' ' | '-')).collect();
+        let wanted = shape.chars().filter(|c| *c == '#').count();
+        if digits.len() != wanted || !digits.iter().all(char::is_ascii_digit) {
+            return None;
+        }
+        let mut digits = digits.into_iter();
+        Some(
+            shape
+                .chars()
+                .filter_map(|c| if c == '#' { digits.next() } else { Some(c) })
+                .collect(),
+        )
+    }
+
+    #[test]
+    fn the_rules_answer_as_they_did() {
+        let alphabet: Vec<char> = "0011122334455667788999 --.a۱۲".chars().collect();
+        let mut seed: u64 = 0x9E37_79B9_7F4A_7C15;
+        let mut next = move || {
+            seed ^= seed << 13;
+            seed ^= seed >> 7;
+            seed ^= seed << 17;
+            seed as usize
+        };
+        let (mut iran, mut portugal) = (0, 0);
+        for _ in 0..200_000 {
+            let len = next() % 13;
+            let s: String = (0..len)
+                .map(|_| alphabet[next() % alphabet.len()])
+                .collect();
+            let ir = old(&s, "##########");
+            let pt = old(&s, "####-###");
+            iran += usize::from(ir.is_some());
+            portugal += usize::from(pt.is_some());
+            assert_eq!(of(Country::Ir).postcode(&s), ir, "IR {s:?}");
+            assert_eq!(of(Country::Pt).postcode(&s), pt, "PT {s:?}");
+        }
+        assert!(iran > 500 && portugal > 500, "{iran} {portugal}");
+        assert_eq!(of(Country::Ir).regions, PROVINCES);
+        assert!(of(Country::Pt).regions.is_empty());
+    }
+}
