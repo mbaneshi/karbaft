@@ -40,3 +40,14 @@ export function storePageDoc(brand, slug, doc) {
 		db.close();
 	}
 }
+
+// A page holding what no door writes in this release (the look: shadow,
+// sequence, connector, text fill, the new hover steps, the badge): made with a
+// plain heading, then given its sections in the database. Safe to repeat, so
+// every worker may call it.
+export async function makeStoredPage(request, brand, site, slug, title, sections) {
+	const plain = { sections: [{ blocks: [{ id: 'h', type: 'heading', props: { text: title, level: 1 } }] }] };
+	const res = await request.post(`${site}/v1/entities/page`, { data: { data: { slug, title, published: true, doc: plain } } });
+	if (!res.ok() && (await request.get(`${site}/${slug}`)).status() !== 200) throw new Error(await res.text());
+	storePageDoc(brand, slug, { sections });
+}

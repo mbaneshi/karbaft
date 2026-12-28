@@ -1,5 +1,6 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type APIRequestContext, type Browser, type Page } from '@playwright/test';
+import { makeStoredPage } from './db.mjs';
 import brands from './brands.json' with { type: 'json' };
 
 /**
@@ -73,16 +74,11 @@ const PAGES: Record<string, () => unknown[]> = {
 
 const title = { blocks: [leaf('title', 'heading', { text: 'سایه و اشاره‌گر', level: 1 })] };
 
-async function ensurePages(request: APIRequestContext, site: string) {
+async function ensurePages(request: APIRequestContext, id: string) {
+	const site = origin(id);
 	const login = await request.post(`${site}/v1/auth/login`, { data: { username: 'admin', password: 'e2e-password-123' } });
 	expect(login.status()).toBe(204);
-	for (const [slug, sections] of Object.entries(PAGES)) {
-		if ((await request.get(`${site}/${slug}`)).status() === 200) continue;
-		const res = await request.post(`${site}/v1/entities/page`, {
-			data: { data: { slug, title: 'سایه و اشاره‌گر', published: true, doc: { sections: [title, ...sections()] } } }
-		});
-		expect(res.ok(), await res.text()).toBe(true);
-	}
+	for (const [slug, sections] of Object.entries(PAGES)) await makeStoredPage(request, id, site, slug, 'سایه و اشاره‌گر', [title, ...sections()]);
 }
 
 async function open(browser: Browser, id: string, slug: string, opts: { mode?: 'light' | 'dark'; width?: number; forced?: boolean } = {}) {
@@ -147,7 +143,7 @@ test.describe.configure({ mode: 'serial' });
 test.beforeAll(async ({ playwright }) => {
 	for (const id of BRANDS) {
 		const request = await playwright.request.newContext();
-		await ensurePages(request, origin(id));
+		await ensurePages(request, id);
 		await request.dispose();
 	}
 });

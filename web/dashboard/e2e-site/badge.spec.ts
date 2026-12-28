@@ -1,5 +1,6 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type APIRequestContext, type Page } from '@playwright/test';
+import { makeStoredPage } from './db.mjs';
 import brands from './brands.json' with { type: 'json' };
 
 /**
@@ -75,14 +76,11 @@ const sections = [
 	{ blocks: [badge('first', 'یکم', 'default', 'full'), badge('second', 'دوم', 'default', 'outline')] }
 ];
 
-async function ensurePage(request: APIRequestContext, site: string) {
+async function ensurePage(request: APIRequestContext, id: string) {
+	const site = origin(id);
 	const login = await request.post(`${site}/v1/auth/login`, { data: { username: 'admin', password: 'e2e-password-123' } });
 	expect(login.status()).toBe(204);
-	if ((await request.get(`${site}/badges`)).status() === 200) return;
-	const res = await request.post(`${site}/v1/entities/page`, {
-		data: { data: { slug: 'badges', title: 'نشان‌ها', published: true, doc: { sections } } }
-	});
-	expect(res.ok(), await res.text()).toBe(true);
+	await makeStoredPage(request, id, site, 'badges', 'نشان‌ها', sections);
 }
 
 /** Every badge's box, and whether its label stays inside it. */
@@ -122,7 +120,7 @@ test.describe.configure({ mode: 'serial' });
 test.beforeAll(async ({ playwright }) => {
 	for (const id of BRANDS) {
 		const request = await playwright.request.newContext();
-		await ensurePage(request, origin(id));
+		await ensurePage(request, id);
 		await request.dispose();
 	}
 });

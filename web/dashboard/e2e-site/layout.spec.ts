@@ -1,5 +1,6 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type APIRequestContext } from '@playwright/test';
+import { makeStoredPage } from './db.mjs';
 import brands from './brands.json' with { type: 'json' };
 
 /**
@@ -215,12 +216,7 @@ test.describe('the connector', () => {
 			const site = origin(id);
 			const login = await request.post(`${site}/v1/auth/login`, { data: { username: 'admin', password: 'e2e-password-123' } });
 			expect(login.status()).toBe(204);
-			if ((await request.get(`${site}/connector`)).status() !== 200) {
-				const res = await request.post(`${site}/v1/entities/page`, {
-					data: { data: { slug: 'connector', title: 'خط پیوند', published: true, doc: { sections: joined } } }
-				});
-				expect(res.ok(), await res.text()).toBe(true);
-			}
+			await makeStoredPage(request, id, site, 'connector', 'خط پیوند', joined);
 			await request.dispose();
 		}
 	});
@@ -290,13 +286,8 @@ test.describe('the connector', () => {
 		const site = origin('karbaft');
 		const login = await request.post(`${site}/v1/auth/login`, { data: { username: 'admin', password: 'e2e-password-123' } });
 		expect(login.status()).toBe(204);
-		if ((await request.get(`${site}/connector-short`)).status() !== 200) {
-			const doc = { sections: [filler('f1'), short('middle'), filler('f2'), short('last')].map((b) => ({ blocks: [b] })) };
-			const res = await request.post(`${site}/v1/entities/page`, {
-				data: { data: { slug: 'connector-short', title: 'کوتاه', published: true, doc } }
-			});
-			expect(res.ok(), await res.text()).toBe(true);
-		}
+		const sections = [filler('f1'), short('middle'), filler('f2'), short('last')].map((b) => ({ blocks: [b] }));
+		await makeStoredPage(request, 'karbaft', site, 'connector-short', 'کوتاه', sections);
 		for (const width of [360, 1280]) {
 			const context = await browser.newContext({ viewport: { width, height: 900 }, reducedMotion: 'no-preference' });
 			const page = await context.newPage();
