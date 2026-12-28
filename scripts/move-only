@@ -28,7 +28,11 @@ What must hold:
  5. the checks of scripts/boundary-check pass on HEAD;
  6. every Rust item of BASE stands in HEAD with the same tokens, and every name in it
     means the same item as before. Left over may only be `use`, `mod`, visibility and
-    the module part of a path. Something must have moved.
+    the module part of a path. Something must have moved;
+ 7. every wider visibility is printed, and moved code accounts for it; code that changes crate
+    uses only listed macros and derives, and libraries of the same version and features; the
+    registration marks, the order of same-named macros and the place of `use` lines before the
+    test code stay.
 
 Files that may differ: `.rs` files the crates' targets reach; the constants of
 debt_guard.rs and architecture.rs (lower only, no other byte); boundary_ratchet.json
@@ -1299,10 +1303,12 @@ def check_pairs(base, head, pairs, reasons, notes=None):
         for item in rev.items:
             for _, path, _, _ in item.refs + item.head_refs:
                 written[id(item.module)].add(path.split("::")[0])
-        return {id(m): [segs for alias, segs, _, _ in m.uses if alias not in written[id(m)] and alias not in m.items]
+        only = {id(m): [segs for alias, segs, _, _ in m.uses if alias not in written[id(m)] and alias not in m.items]
                 for m in rev.modules.values()}
+        return only, written
 
-    base_only, head_only = method_imports(base), method_imports(head)
+    (base_only, _), (head_only, head_written) = method_imports(base), method_imports(head)
+    glob_cache = {}
 
     def methods(rev):
         return [(i, set(re.findall(r"\bfn (\w+)", " ".join(i.shape)))) for i in rev.items if i.kind == "trait"]
@@ -1345,13 +1351,19 @@ def check_pairs(base, head, pairs, reasons, notes=None):
             for _, t in rev.path_from(module, segs):
                 if t[0] == "mod" and (module is asker or rev.visible(vis, module, asker)) and id(t[1]) not in seen:
                     seen.add(id(t[1]))
-                    for _, path, use_vis, _ in t[1].uses:
-                        if rev.visible(use_vis, t[1], asker):
+                    for alias, path, use_vis, _ in t[1].uses:
+                        if rev.visible(use_vis, t[1], asker) and (rev is base or alias not in head_written[id(t[1])]):
                             found += [(t[1], path) for _, x in rev.path_from(t[1], path) if x[0] == "ext"]
                     found += [(t[1], s) for s, v, _ in t[1].globs if rev.visible(v, t[1], asker)
                               and not any(x[0] == "mod" for _, x in rev.path_from(t[1], s))]
                     found += through_globs(rev, t[1], asker, seen)
         return found
+
+    def brought(rev, module):
+        key = (id(rev), id(module))
+        if key not in glob_cache:
+            glob_cache[key] = through_globs(rev, module, module, set())
+        return glob_cache[key]
 
     cache = {}
 
@@ -1404,9 +1416,9 @@ def check_pairs(base, head, pairs, reasons, notes=None):
                     if t.match is None or t.match not in traits_in(base, a.module):
                         say(f"a trait that declares a method {b.label()} calls is in scope and was not: {t.label()}")
         if called or re.search(r"(?<!\S)(?:P )?(?:write|writeln) !", text):
-            had = {meaning(base, m, s, itself) for m, s in through_globs(base, a.module, a.module, set())}
+            had = {meaning(base, m, s, itself) for m, s in brought(base, a.module)}
             had |= {meaning(base, a.module, s, itself) for _, s, _, _ in a.module.uses}
-            for m, s in through_globs(head, b.module, b.module, set()):
+            for m, s in brought(head, b.module):
                 if meaning(head, m, s, partner) not in had:
                     say(f"an outside import reached through a glob now applies: `{'::'.join(s)}` over {b.label()}")
         if outside_globs(base, a.module, itself) != outside_globs(head, b.module, partner):
