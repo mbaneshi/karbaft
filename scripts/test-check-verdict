@@ -53,7 +53,9 @@ good; rm r/release.g.log; want fail "log is missing or was changed" "a result wi
 good; rm r/run.g.end; want fail "release: no passing result" "a cancelled run"
 good; echo "tree=abc" >r/run.g.end; want fail "release: no passing result" "a run that ended on another tree"
 good; put release 0 4 0 "$(printf '0%.0s' {1..40})" "" old; want pass "note: release: ignored, tested another tree" "an old tree beside a good run"
-good; : >r/run.dead.start; want pass "a run that did not end: run.dead.start" "a run that died is named"
+good; echo session=x >r/run.7-7.start; want fail "run 7-7 of x did not end" "a run that died, no reason given"
+export CHECK_UNFINISHED='7-7=the machine was restarted'; want pass "run 7-7 of x did not end: the machine was restarted" "a run that died, with a reason"
+unset CHECK_UNFINISHED
 good; put release 1 4 0 "" "" again; export CHECK_AGAIN='release=the machine ran out of memory'; want pass "was RED on m, ran again and passed: the machine ran out of memory" "red, ran again, with a reason"
 good; rm r/release.g.result; put release 1 4 0 "" "" again; want fail "release: FAILED" "a reason without a passing run"
 unset CHECK_AGAIN

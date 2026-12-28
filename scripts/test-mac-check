@@ -21,6 +21,7 @@ case "$*" in
 	edit) echo changed >>"$REPO/docs/note.md" ;;
 	commit) echo later >>"$REPO/docs/note.md" && git -C "$REPO" commit -qam later ;;
 	stop) kill -TERM "$CHECK_PID"; sleep 30 ;;
+	kill) kill -KILL "$(cat "$HOME/.local/share/karbaft-ops/mac-check.lock/pid")" ;;
 	esac ;;
 esac
 exit 0
@@ -113,6 +114,18 @@ branches() { git -C "$t/origin.git" for-each-ref --format=x "refs/heads/check-re
 check "a red run" fail "published: check-results/$tree/red/" PLANT=fail AT=--doc MAC_CHECK_RESULTS="$t/res-red" MAC_CHECK_PUBLISH=red
 check "a stopped run" fail "published: check-results/$tree/stopped/" PLANT=stop AT=--doc MAC_CHECK_RESULTS="$t/res-stop" MAC_CHECK_PUBLISH=stopped
 if [ "$(branches red)$(branches stopped)" = 11 ]; then echo "ok: both are on origin"; else echo "FAIL: red and stopped runs are not on origin"; bad=1; fi
+check "results without a session name" fail "go together" MAC_CHECK_RESULTS="$t/res-x"
+# Killed with -9: only the start mark is on origin, published before the first part.
+(cd "$REPO" && env PLANT=kill AT=--doc MAC_CHECK_RESULTS="$t/res-kill" MAC_CHECK_PUBLISH=killed scripts/mac-check) >"$t/out" 2>&1
+run=$(git -C "$t/origin.git" for-each-ref --format='%(refname)' "refs/heads/check-results/$tree/killed/")
+if [ -n "$run" ] && [ "$(git -C "$t/origin.git" ls-tree -r --name-only "$run")" = "results/run.${run##*/}.start" ]; then
+	echo "ok: a killed run left its start mark"
+else
+	echo "FAIL: a killed run left no start mark"
+	cat "$t/out"
+	bad=1
+fi
+check "the next run takes over the killed run's lock" 0 "taking over the lock of run"
 # A command of ci.yml this script does not run, or runs narrower, is red.
 planted() { # <name> <file> <from> <to> <text>
 	sed -i.bak "s/$3/$4/" "$REPO/$2" && rm "$REPO/$2.bak" && git -C "$REPO" commit -qam planted && git -C "$REPO" push -qf origin dev

@@ -66,7 +66,7 @@ out=$w/out/run-$run
 mkdir "$out"
 
 export BROWSER=1 CI_TEST_PROGRAMS=4 MIN_FREE_GB=10 MAC_CHECK_SWEEP=1 TMPDIR=$w/tmp
-export CARGO_TARGET_DIR=$w/target MAC_CHECK_RESULTS=$out
+export CARGO_TARGET_DIR=$w/target MAC_CHECK_RESULTS=$out MAC_CHECK_PUBLISH=${MAC_CHECK_PUBLISH:-share-$n}
 export CARGO_PROFILE_DEV_DEBUG=0 CARGO_PROFILE_TEST_DEBUG=0 CARGO_PROFILE_DEV_STRIP=symbols CARGO_PROFILE_TEST_STRIP=symbols
 ready=$(date +%s) rc=0
 (cd "$w/tree" && bash "$here/mac-check" --only "$parts") 2>&1 | tee "$out/run.log" || rc=$?

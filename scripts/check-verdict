@@ -13,7 +13,7 @@
 # result without its log, with another log, with numbers its log does not give,
 # of a run that never ended, or with fewer tests than scripts/check-counts says.
 # A red result counts until CHECK_AGAIN (part=reason lines) names it and a run of
-# it passed; CHECK_FEWER likewise for fewer tests than CHECK_LAST (the last merge).
+# it passed; CHECK_UNFINISHED (run=reason) a run with a start and no end; CHECK_FEWER likewise for fewer tests than CHECK_LAST (the last merge).
 # This finds mistakes and careless edits. It does not prove that a run happened:
 # whoever writes a result can write its log. After the merge
 # `git rev-parse 'origin/dev^{tree}'` must print the same tree.
@@ -48,7 +48,14 @@ declare -A ok red most
 tests=0 seconds=0
 for d in "$@"; do
 	for f in "$d"/run.*.start; do
-		[ -f "${f%.start}.end" ] || note "a run that did not end: ${f##*/}"
+		[ ! -f "${f%.start}.end" ] || continue
+		id=${f##*/run.} && id=${id%.start}
+		why=$(reason "${CHECK_UNFINISHED:-}" "$id")
+		if [ -n "$why" ]; then
+			note "run $id of $(get "$f" session) did not end: $why"
+		else
+			say "run $id of $(get "$f" session) did not end (killed, or still running); if that is understood: --unfinished $id=reason"
+		fi
 	done
 done
 for f in ${files[@]+"${files[@]}"}; do

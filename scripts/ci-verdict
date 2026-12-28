@@ -37,12 +37,15 @@ if [ "${1:-}" = publish ]; then
 		done
 		files=$(GIT_INDEX_FILE=$index git write-tree)
 		had=$(git ls-remote origin "$ref" | cut -f1)
+		parent=()
 		if [ -n "$had" ]; then
 			git fetch -q origin "$ref"
-			[ "$(git rev-parse 'FETCH_HEAD^{tree}')" = "$files" ] || { echo "$ref is there with other files; it is not replaced"; exit 1; }
-			continue
+			[ "$(git rev-parse 'FETCH_HEAD^{tree}')" != "$files" ] || continue
+			# Only a start mark is added to, by an ordinary push; nothing is replaced.
+			[ "$(git ls-tree -r --name-only FETCH_HEAD)" = "results/run.$run.start" ] || { echo "$ref is there with other files; it is not replaced"; exit 1; }
+			parent=(-p "$had")
 		fi
-		git push -q origin "$(git commit-tree "$files" -m "run $run of $session for tree $tree"):$ref"
+		git push -q origin "$(git commit-tree "$files" ${parent[@]+"${parent[@]}"} -m "run $run of $session for tree $tree"):$ref"
 		echo "published: ${ref#refs/heads/}"
 	done
 	exit

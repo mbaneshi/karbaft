@@ -152,6 +152,11 @@ if [ -z "${1:-}" ] && [ -z "${MAC_TURN:-}" ] && [ "$(uname)" = Darwin ]; then
 fi
 list=0
 [ "$mode" = --list ] && list=1
+# Result files are made for a verdict, and such a run shows itself on origin.
+if [ "$list" = 0 ] && { [ -n "${MAC_CHECK_RESULTS:-}" ] || [ -n "${MAC_CHECK_PUBLISH:-}" ]; }; then
+	{ [ -n "${MAC_CHECK_RESULTS:-}" ] && [ -n "${MAC_CHECK_PUBLISH:-}" ]; } ||
+		die "MAC_CHECK_RESULTS (a folder) and MAC_CHECK_PUBLISH (the session's name) go together"
+fi
 
 git fetch -q origin dev || die "cannot read origin/dev"
 commit=$(git rev-parse HEAD)
@@ -197,7 +202,7 @@ finish() {
 		rmdir "$l" 2>/dev/null
 	done
 	# However the run ends, red or stopped too, what it left is published.
-	if [ -n "${started:-}" ] && [ -n "${MAC_CHECK_PUBLISH:-}" ]; then
+	if [ -n "${started:-}" ]; then
 		bash "$(dirname "$me")/ci-verdict" publish "$MAC_CHECK_PUBLISH" "$results" "$run_id" ||
 			{ echo "MAC CHECK FAIL: run $run_id was NOT published"; exit 1; }
 	fi
@@ -350,10 +355,12 @@ self=$(git hash-object "$me")
 if [ -n "$results" ] && [ "$list" = 0 ]; then
 	mkdir -p "$results" && results=$(cd "$results" && pwd) || die "no folder for the results"
 	# A run that is killed leaves this beside what it ended, and no end mark.
-	echo "tree=$tree" >"$results/run.$run_id.start" || die "cannot write the start of the run"
+	printf 'tree=%s\nsession=%s\ntime=%s\n' "$tree" "$MAC_CHECK_PUBLISH" "$(date -u +%FT%TZ)" >"$results/run.$run_id.start" ||
+		die "cannot write the start of the run"
 	started=1
+	# On origin before the first part, so a run that is killed can be seen.
+	bash "$(dirname "$me")/ci-verdict" publish "$MAC_CHECK_PUBLISH" "$results" "$run_id" || die "cannot publish the start of the run"
 fi
-if [ -n "${MAC_CHECK_PUBLISH:-}" ] && [ -z "$results" ] && [ "$list" = 0 ]; then die "MAC_CHECK_PUBLISH needs MAC_CHECK_RESULTS"; fi
 # Was this part asked for?
 wanted() { [ -z "$only" ] || case ",$only," in *",$1,"*) ;; *) return 1 ;; esac; }
 # result <part> <exit> <seconds> <log>: written whole or not at all, and only after

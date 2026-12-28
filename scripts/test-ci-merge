@@ -1,18 +1,42 @@
 #!/usr/bin/env bash
-# scripts/ci-merge against a throwaway repository that plays origin: what moves
-# its dev branch, and what must not.
+# scripts/ci-merge against a throwaway repository that plays origin, with a
+# stand-in for `gh`: what reaches its dev branch, what must not, and that a dev
+# which moved under the merge is found.
 set -euo pipefail
 here=$(CDPATH='' cd -- "$(dirname "$0")" >/dev/null && pwd)
 t=$(mktemp -d)
 trap 'rm -rf "$t"' EXIT
 # Nothing of this machine's git settings or hooks, and no repository but these.
-unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE CHECK_AGAIN CHECK_FEWER CHECK_LAST CHECK_COUNTS_OUT
+unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE CHECK_AGAIN CHECK_UNFINISHED CHECK_FEWER CHECK_LAST CHECK_COUNTS_OUT
 export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_SYSTEM=/dev/null
 export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@example.invalid GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@example.invalid
-git init -q --bare "$t/origin.git"
+export ORIGIN=$t/origin.git
+git init -q --bare "$ORIGIN"
+
+# `gh pr view` and `gh pr merge --match-head-commit`, on the bare repository.
+# The pull request's head is in $ORIGIN's branch `pr`. $MOVE: dev moves first.
+mkdir "$t/bin"
+cat >"$t/bin/gh" <<'STUB'
+#!/usr/bin/env bash
+set -euo pipefail
+g() { git -C "$ORIGIN" "$@"; }
+if [ "$2" = view ]; then echo "${BASE_NAME:-dev}"; exit; fi
+[ -z "${REFUSE:-}" ] || { echo "refused"; exit 1; }
+[ "$5 $6" = "--match-head-commit $(g rev-parse pr)" ] || { echo "head is not that commit"; exit 1; }
+if [ -n "${MOVE:-}" ]; then
+	index=$ORIGIN/move.index
+	GIT_INDEX_FILE=$index g read-tree dev
+	GIT_INDEX_FILE=$index g update-index --add --cacheinfo "100644,$(echo moved | g hash-object -w --stdin),src/moved"
+	g update-ref refs/heads/dev "$(g commit-tree "$(GIT_INDEX_FILE=$index g write-tree)" -p dev -m "somebody else")"
+fi
+g update-ref refs/heads/dev "$(g commit-tree "$(g merge-tree --write-tree dev pr)" -p dev -p pr -m merge)"
+STUB
+chmod +x "$t/bin/gh"
+export PATH=$t/bin:$PATH
+
 git init -q "$t/work"
 cd "$t/work"
-git remote add origin "$t/origin.git"
+git remote add origin "$ORIGIN"
 mkdir scripts src docs r
 cp "$here/check-verdict" "$here/ci-verdict" "$here/ci-merge" "$here/ci-gate.sh" scripts/
 cat >scripts/mac-check <<'X'
@@ -39,83 +63,93 @@ result() {
 	echo "tree=$tree" >"r/run.$run.end"
 	bash scripts/ci-verdict publish s r >/dev/null
 }
-tip() { git -C "$t/origin.git" rev-parse dev; }
+# branch <name> <file> <text>: one commit on the dev tip of now, the pull request.
+branch() {
+	git fetch -q origin dev
+	git checkout -q -B "$1" FETCH_HEAD
+	echo "$3" >"$2"
+	git add "$2" && git commit -qm "$1"
+	git push -q origin "+HEAD:refs/heads/pr"
+	sha=$(git rev-parse HEAD)
+}
+tip() { git -C "$ORIGIN" rev-parse dev; }
 failed=0
-# merge <name> <yes|no> <words> <args of ci-merge>...
+# merge <name> <yes|no|untested> <words> [args of ci-merge]...
 merge() {
-	local name=$1 moved=$2 words=$3 before out rc=0 ok=1
+	local name=$1 want=$2 words=$3 before out rc=0 ok=1
 	shift 3
 	before=$(tip)
-	out=$(bash scripts/ci-merge "$@" 2>&1) || rc=$?
-	if [ "$moved" = yes ]; then
-		[ "$rc" = 0 ] && [ "$(tip)" = "$(git rev-parse "$1")" ] || ok=0
-	else
-		[ "$rc" != 0 ] && [ "$(tip)" = "$before" ] || ok=0
-	fi
+	out=$(bash scripts/ci-merge 5 "$sha" "$@" 2>&1) || rc=$?
+	case "$want" in
+	yes) [ "$rc" = 0 ] && [ "$(git -C "$ORIGIN" rev-parse 'dev^{tree}')" = "$(git rev-parse "$sha^{tree}")" ] || ok=0 ;;
+	no) [ "$rc" != 0 ] && [ "$(tip)" = "$before" ] || ok=0 ;;
+	untested) [ "$rc" != 0 ] && [ "$(tip)" != "$before" ] && grep -qF "tested: $(git rev-parse "$sha^{tree}")" <<<"$out" &&
+		grep -qF "dev is: $(git -C "$ORIGIN" rev-parse 'dev^{tree}')" <<<"$out" || ok=0 ;;
+	esac
 	grep -qF -- "$words" <<<"$out" || ok=0
 	if [ "$ok" = 1 ]; then echo "ok   $name"; else
 		echo "FAIL $name (exit $rc): $out"
 		failed=1
 	fi
 }
-# branch <name> <file> <text>: one commit on top of the dev tip of now.
-branch() {
-	git fetch -q origin dev
-	git checkout -q -B "$1" FETCH_HEAD
-	echo "$3" >"$2"
-	git add "$2" && git commit -qm "$1"
-}
 
 branch a src/a two
-a=$(git rev-parse HEAD)
-merge "no results: nothing merged" no "no results for tree" "$a"
+merge "no results: nothing merged" no "no results for tree"
 result web 0
 result tests-a-d 9
-merge "a tested commit: dev is exactly it" yes "MERGED $a" "$a"
+merge "a tested commit: dev is its tree" yes "is the tested tree"
 
 branch b src/a three
-b=$(git rev-parse HEAD)
 result web 0
 result tests-a-d 9
-branch other src/c other
+git checkout -q -B other FETCH_HEAD
+git fetch -q origin dev && git checkout -q -B other FETCH_HEAD
+echo other >src/c && git add src/c && git commit -qm other
 git push -q origin HEAD:refs/heads/dev
-merge "dev moved after the green" no "does not contain the dev tip" "$b"
+merge "dev moved before the check" no "does not contain the dev tip"
 
 branch c src/a four
-c=$(git rev-parse HEAD)
 result web 0
 result tests-a-d 8
-merge "fewer tests than the last merge" no "the last merge had 9" "$c"
-merge "fewer, with a reason" yes "1 tests fewer than the last merge: one removed" "$c" --fewer "tests-a-d=one removed"
+merge "fewer tests than the last merge" no "the last merge had 9"
+merge "fewer, with a reason" yes "1 tests fewer than the last merge: one removed" --fewer "tests-a-d=one removed"
 
 branch d src/a five
-d=$(git rev-parse HEAD)
 result web 0
 result tests-a-d 8 1
 result tests-a-d 8
-merge "red, then green: the red run is still there" no "tests-a-d: FAILED" "$d"
-merge "red, ran again, with a reason" yes "ran again and passed: a full disk" "$d" --ran-again "tests-a-d=a full disk"
-if grep -qF 'tests-a-d=a full disk' <<<"$(git -C "$t/origin.git" log -1 --format=%B check-results/merged)"; then echo "ok   the reason is on record"; else
+merge "red, then green: the red run is still there" no "tests-a-d: FAILED"
+merge "red, ran again, with a reason" yes "ran again and passed: a full disk" --ran-again "tests-a-d=a full disk"
+if grep -qF 'tests-a-d=a full disk' <<<"$(git -C "$ORIGIN" log -1 --format=%B check-results/merged)"; then echo "ok   the reason is on record"; else
 	echo "FAIL the reason is not on record"
 	failed=1
 fi
 
+branch u src/a six
+result web 0
+result tests-a-d 8
+rm -f r/*
+printf 'tree=x\nsession=s\n' >r/run.99-1.start
+bash scripts/ci-verdict publish s r >/dev/null
+merge "a start mark without an end" no "run 99-1 of s did not end"
+merge "the same, with a reason" yes "did not end: it was killed" --unfinished "99-1=it was killed"
+
 branch docs docs/x.md words
-merge "documents only: merged without a verdict" yes "documents only" "$(git rev-parse HEAD)"
+merge "documents only: merged without a verdict" yes "documents only"
 
 # A branch that changes the judge is not judged by it.
 branch e scripts/check-verdict 'echo "CHECK PASS"'
-merge "a commit that changes the check itself" no "changes the check itself" "$(git rev-parse HEAD)"
+merge "a commit that changes the check itself" no "changes the check itself"
 
-# dev moves between the reading and the merging: git itself refuses.
-branch f src/a six
-f=$(git rev-parse HEAD)
+branch f src/a seven
 result web 0
 result tests-a-d 8
-cat >"$t/origin.git/hooks/pre-receive" <<'X'
-#!/bin/sh
-while read -r _ _ ref; do [ "$ref" != refs/heads/dev ] || exit 1; done
-X
-chmod +x "$t/origin.git/hooks/pre-receive"
-merge "the merge step refused by origin" no "git refused" "$f"
+export REFUSE=1
+merge "gh refuses" no "gh did not merge it"
+unset REFUSE
+export BASE_NAME=main
+merge "a pull request to another branch" no "goes to main"
+unset BASE_NAME
+export MOVE=1
+merge "dev moved between the check and the merge" untested "MERGED AN UNTESTED TREE"
 exit "$failed"
