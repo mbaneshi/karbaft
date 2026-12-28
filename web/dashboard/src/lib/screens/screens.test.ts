@@ -60,8 +60,9 @@ function pathField(v: unknown): string | null {
 
 /** The words the operator home's document names, in one language (the control room has no Portuguese). */
 function homeWords(lang: 'fa' | 'en' | 'pt') {
-	if (lang === 'fa') return { home: HOME, fleet: FLEET, requests: REQUESTS };
-	return { home: lang === 'en' ? EN_HOME : PT_HOME, fleet: EN_FLEET, requests: EN_REQUESTS };
+	if (lang === 'fa') return { home: HOME, inbox: INBOX, fleet: FLEET, requests: REQUESTS, usage: USAGE };
+	// Portuguese takes the inbox's and the usage page's English here, as `SCREENS` does
+	return { home: lang === 'en' ? EN_HOME : PT_HOME, inbox: EN_INBOX, fleet: EN_FLEET, requests: EN_REQUESTS, usage: EN_USAGE };
 }
 
 /**
@@ -69,15 +70,7 @@ function homeWords(lang: 'fa' | 'en' | 'pt') {
  * purpose, as the screen showed them before its document was one for every
  * language. They are not forgotten: they wait for the founder's yes to texts.
  */
-const ENGLISH_IN_PORTUGUESE = [
-	'sections',
-	'approvals',
-	'nothingWaiting',
-	'nothingWaitingText',
-	'noRequests',
-	'noRequestsText',
-	'usageReport'
-] as const;
+const ENGLISH_IN_PORTUGUESE = ['sections', 'noRequests', 'noRequestsText'] as const;
 
 afterEach(() => localStorage.removeItem(TREE_KEY));
 
@@ -290,12 +283,6 @@ describe('screen documents', () => {
 		for (const key of ENGLISH_IN_PORTUGUESE) expect(PT_HOME[key], key).toEqual(EN_HOME[key]);
 		const d = FILES['operator-home.json'];
 		expect(worded(d, homeWords('pt'))).toEqual(worded(d, homeWords('en')));
-		// the four copies are the inbox's and the usage page's own words
-		for (const [home, inbox, usage] of [
-			[HOME, INBOX, USAGE],
-			[EN_HOME, EN_INBOX, EN_USAGE]
-		] as const)
-			expect([home.approvals, home.nothingWaiting, home.nothingWaitingText, home.usageReport]).toEqual([inbox.title, inbox.empty, inbox.emptyText, usage.nav]);
 	});
 
 	it('a header takes no value from a record while no document declares a main read', () => {

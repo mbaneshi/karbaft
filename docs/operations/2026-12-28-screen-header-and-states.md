@@ -29,7 +29,7 @@ For the three pages; tried on the visits page only, behind the screen switch, wh
 | `shape`; unknown keys refused | done. A test refuses with a sentence; at run time the route draws today's page. The kernel does not check the new keys |
 | Waiting and failed without `states` | done |
 | `emptyWhenZero` gone | done; `states` holds only words for `nothingYet` / `nothingHere` |
-| One failure, one retry for the page | the frame can (`oneFailure`); not on, so a person sees what they see today |
+| One failure, one retry for the page | not built: no page uses it, so it was taken out for weight |
 | `{"field": …}` for `{{item.…}}` | kept as `{{item.x}}` (5): only the whole value of a key, anything else refused. The table page's header uses it |
 
 ## Waits for the named read (job 5); no substitute built
