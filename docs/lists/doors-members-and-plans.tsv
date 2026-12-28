@@ -1,0 +1,70 @@
+door	files:times	times	verdict	what does it today	close first
+core/settings/mod.rs:ensure_rial_site	core/plans.rs:1	1	open today	sdk::ensure_rial on a connection (acquire from the pool, or the open transaction)	1: one call, sdk::ensure_rial does it
+core/clock.rs:Clock	server/end_users.rs:1	1	open today	Ctx::clock.now(); calling it needs no trait name	2: one place, the open name already does it
+core/otp.rs:code_hash	core/end_user.rs:4	4	needs a new name	nothing open. otp.rs stands in the row Sign-in and staff: one one-time-code door serves both rows	3: needs one new name from F: a one-time-code door takes all 7 otp doors of this row, and serves Sign-in too
+core/capability/mod.rs:CapabilityError	server/end_users.rs:7	7	partly	sdk::outbox::enqueue sends, but later and after storing the text; code that sends at once and reads the result needs a new name	
+core/capability/mod.rs:SmsSender	server/end_users.rs:2	2	partly	sdk::outbox::enqueue sends, but later and after storing the text; code that sends at once and reads the result needs a new name	
+core/clock.rs:FixedClock	core/end_user.rs:1	1	partly	only builds a Ctx for an event with a given time; goes if the caller passes its own Ctx in (Ctx::system on sdk::Ctx gives the real clock)	
+core/db.rs:begin_write_in	core/end_user.rs:4 core/plans.rs:3	7	partly	Db::write(command) -> Tx. Tx::commit refuses changed rows without an event, and a Db belongs to a module: not a drop-in	
+core/eventlog.rs:NewEvent	core/end_user.rs:1 core/plans.rs:5	6	partly	Tx::audit writes field names only (before/after None). Entity writes log by themselves. An event that stores values in after/before needs a new name	
+core/eventlog.rs:append	core/end_user.rs:1 core/plans.rs:5	6	partly	Tx::audit writes field names only (before/after None). Entity writes log by themselves. An event that stores values in after/before needs a new name	
+core/ids.rs:IdGen	core/end_user.rs:1	1	partly	ctx.ids.new_id(); the trait is passed as a parameter or used to build a Ctx, so the caller must pass its Ctx instead	
+core/ids.rs:UuidV7	core/end_user.rs:1	1	partly	ctx.ids.new_id(); the trait is passed as a parameter or used to build a Ctx, so the caller must pass its Ctx instead	
+core/policy.rs:Decision	server/api/end_users.rs:2 server/api/plans.rs:2	4	partly	a command or entity is permission-checked by the kernel; a module has no route that asks itself. Closing means turning the handler into a command (address changes)	
+core/types/phone.rs:normalize_international	core/end_user.rs:1	1	partly	sdk::local_mobile(s, Country) and sdk::PHONE; a plain international number is not open	
+server/language.rs:available	server/end_users.rs:1	1	partly	sdk::base_lang_in gives the base language only, not the enabled ones	
+server/problem.rs:Problem	server/api/end_users.rs:9 server/api/plans.rs:12 server/end_users.rs:8	29	partly	CommandError is what a command returns and the server already turns into a problem; a hand-written route has nothing	
+server/public.rs:base_ctx	server/end_users.rs:2 server/plans.rs:1	3	partly	PublicPage (load + template) with PageError::NotFound / Failed; read-only GET, no signed-in member, no own POST handler	
+server/public.rs:load_page	server/plans.rs:1	1	partly	PublicPage (load + template) with PageError::NotFound / Failed; read-only GET, no signed-in member, no own POST handler	
+server/public.rs:not_found	server/plans.rs:3	3	partly	PublicPage (load + template) with PageError::NotFound / Failed; read-only GET, no signed-in member, no own POST handler	
+server/public.rs:server_error	server/end_users.rs:8 server/plans.rs:5	13	partly	PublicPage (load + template) with PageError::NotFound / Failed; read-only GET, no signed-in member, no own POST handler	
+server/wording.rs:t	server/end_users.rs:4	4	partly	ModuleBuilder::wording registers a module's own words for templates; no open lookup from code	
+core/auth.rs:new_token	core/end_user.rs:1	1	needs a new name	nothing open (one door: secret token and its stored hash)	
+core/auth.rs:token_hash	core/end_user.rs:3	3	needs a new name	nothing open (one door: secret token and its stored hash)	
+core/capability/mod.rs:Verified	core/plans.rs:1	1	needs a new name	nothing open (payments)	
+core/clock.rs:to_db	core/end_user.rs:12 core/plans.rs:10	22	needs a new name	nothing in core::sdk; modules keep their own format string (crm TS). One name for the stored timestamp format	
+core/config.rs:EndUsersConfig	server/end_users.rs:2	2	needs a new name	nothing open reads the site config file	
+core/otp.rs:CODE_DIGITS	core/end_user.rs:2	2	needs a new name	nothing open. otp.rs stands in the row Sign-in and staff: one one-time-code door serves both rows	
+core/otp.rs:CodeError	server/end_users.rs:6 core/end_user.rs:10	16	needs a new name	nothing open. otp.rs stands in the row Sign-in and staff: one one-time-code door serves both rows	
+core/otp.rs:Judged	core/end_user.rs:5	5	needs a new name	nothing open. otp.rs stands in the row Sign-in and staff: one one-time-code door serves both rows	
+core/otp.rs:ascii_code	core/end_user.rs:1	1	needs a new name	nothing open. otp.rs stands in the row Sign-in and staff: one one-time-code door serves both rows	
+core/otp.rs:judge	core/end_user.rs:1	1	needs a new name	nothing open. otp.rs stands in the row Sign-in and staff: one one-time-code door serves both rows	
+core/otp.rs:new_code	core/end_user.rs:1	1	needs a new name	nothing open. otp.rs stands in the row Sign-in and staff: one one-time-code door serves both rows	
+core/payment.rs:MAX_TOPUP_RIAL	core/plans.rs:1	1	needs a new name	nothing open (one payments door); payment.rs stays in the kernel	
+core/payment.rs:MIN_TOPUP_RIAL	core/plans.rs:1	1	needs a new name	nothing open (one payments door); payment.rs stays in the kernel	
+core/payment.rs:NewIntent	core/plans.rs:1	1	needs a new name	nothing open (one payments door); payment.rs stays in the kernel	
+core/payment.rs:Payments	core/plans.rs:1	1	needs a new name	nothing open (one payments door); payment.rs stays in the kernel	
+core/payment.rs:Purpose	core/plans.rs:1	1	needs a new name	nothing open (one payments door); payment.rs stays in the kernel	
+core/storage/mod.rs:BlobError	server/end_users.rs:1	1	needs a new name	nothing open (row Files)	
+core/storage/mod.rs:Scope	server/end_users.rs:2	2	needs a new name	nothing open (row Files)	
+core/storage/mod.rs:Storage	server/end_users.rs:1	1	needs a new name	nothing open (row Files)	
+core/storage/mod.rs:StorageError	server/end_users.rs:3	3	needs a new name	nothing open (row Files)	
+server/api/auth.rs:CurrentUser	server/api/end_users.rs:4 server/api/plans.rs:10	14	needs a new name	a module has no signed-in routes (only public_page, app_mount, commands, sources)	
+server/app.rs:AppState	server/api/end_users.rs:4 server/api/plans.rs:8 server/end_users.rs:20 server/plans.rs:7	39	needs a new name	no open name. A module gets Db, Ctx and PublicPage input instead; see the state.* fields below for what is really taken	
+server/dates.rs:full	server/end_users.rs:1	1	needs a new name	sdk::jalali covers Persian only; no open long date	
+server/forms.rs:ClientKey	server/end_users.rs:4 server/plans.rs:2	6	needs a new name	nothing open (one door: who is asking, and how often)	
+server/forms.rs:RateLimiter	server/end_users.rs:8 server/plans.rs:2	10	needs a new name	nothing open (one door: who is asking, and how often)	
+server/origin.rs:same_origin	server/end_users.rs:1 server/plans.rs:1	2	needs a new name	nothing open for a route; PublicPage intake is guarded by the server itself	
+server/storage.rs:MemberLimits	server/end_users.rs:2	2	needs a new name	nothing open (row Files); these are what Files asks of Members	
+server/storage.rs:SubjectResolver	server/end_users.rs:1	1	needs a new name	nothing open (row Files); these are what Files asks of Members	
+server/wording.rs:lang_of	server/end_users.rs:1	1	needs a new name	sdk::Lang is open, parsing a language code into it is not	
+NOT COUNTED state.clock	server/api/end_users.rs:1 server/api/plans.rs:2 server/end_users.rs:7 server/plans.rs:2	12	found	reached through AppState, so the map does not see it	
+NOT COUNTED state.commands	server/api/plans.rs:2	2	found	reached through AppState, so the map does not see it	
+NOT COUNTED state.config	server/end_users.rs:4 server/plans.rs:1	5	found	reached through AppState, so the map does not see it	
+NOT COUNTED state.end_users	server/api/end_users.rs:2 server/end_users.rs:11 server/plans.rs:1	14	found	reached through AppState, so the map does not see it	
+NOT COUNTED state.files	server/end_users.rs:1	1	found	reached through AppState, so the map does not see it	
+NOT COUNTED state.ids	server/api/plans.rs:1 server/end_users.rs:2 server/plans.rs:1	4	found	reached through AppState, so the map does not see it	
+NOT COUNTED state.live	server/end_users.rs:1 server/plans.rs:3	4	found	reached through AppState, so the map does not see it	
+NOT COUNTED state.payments	server/plans.rs:2	2	found	reached through AppState, so the map does not see it	
+NOT COUNTED state.plans	server/plans.rs:4	4	found	reached through AppState, so the map does not see it	
+NOT COUNTED state.policy	server/api/end_users.rs:1 server/api/plans.rs:1	2	found	reached through AppState, so the map does not see it	
+NOT COUNTED state.pool	server/api/end_users.rs:2 server/api/plans.rs:4 server/end_users.rs:10 server/plans.rs:3	19	found	reached through AppState, so the map does not see it	
+NOT COUNTED state.renderer	server/end_users.rs:2 server/plans.rs:1	3	found	reached through AppState, so the map does not see it	
+NOT COUNTED table end_user	core/end_user.rs:11	11	found	SQL names the table; who owns it decides whether the file can leave without a stored change	
+NOT COUNTED table end_user_code	core/end_user.rs:9	9	found	SQL names the table; who owns it decides whether the file can leave without a stored change	
+NOT COUNTED table end_user_session	core/end_user.rs:8	8	found	SQL names the table; who owns it decides whether the file can leave without a stored change	
+NOT COUNTED table entitlement	core/plans.rs:5	5	found	SQL names the table; who owns it decides whether the file can leave without a stored change	
+NOT COUNTED table payment_intent	core/plans.rs:1	1	found	SQL names the table; who owns it decides whether the file can leave without a stored change	
+NOT COUNTED table plan	core/plans.rs:7	7	found	SQL names the table; who owns it decides whether the file can leave without a stored change	
+NOT COUNTED table plan_purchase	core/plans.rs:8	8	found	SQL names the table; who owns it decides whether the file can leave without a stored change	
+NOT COUNTED table storage_object	server/end_users.rs:1 core/end_user.rs:1	2	found	SQL names the table; who owns it decides whether the file can leave without a stored change	
