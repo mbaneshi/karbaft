@@ -126,6 +126,8 @@ async fn the_partners_site_shows_the_partner() {
     assert!(css.contains("--color-surface-inverse:#131212"), "{css}");
     assert!(css.contains("--color-surface-inverse:#7aa0cc"), "{css}");
 
+    // on a control room, so that the brand is what answers
+    control_room(&state).await;
     let (status, _) = get(&app, "/whats-new", "").await;
     assert_eq!(status, StatusCode::NOT_FOUND);
 
@@ -164,4 +166,20 @@ async fn the_partners_site_shows_the_partner() {
     none_of_ours("the sample notice", &notice);
     let main = &page[page.find("<main").unwrap()..page.find("</main>").unwrap()];
     assert!(!main.contains("<a "), "{main}");
+}
+
+/// `/whats-new` is served only where the control room is on.
+async fn control_room(state: &karb_server::app::AppState) {
+    let mut owner = karb_core::auth::Actor::system();
+    owner.kind = karb_core::auth::ActorKind::Human;
+    owner.perms = vec!["*:*".to_owned()];
+    state
+        .commands
+        .run(
+            &karb_core::ctx::Ctx::system(owner),
+            "modules.set_enabled",
+            serde_json::json!({"module": "fleet", "enabled": true}),
+        )
+        .await
+        .unwrap();
 }

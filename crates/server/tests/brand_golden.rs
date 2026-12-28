@@ -84,6 +84,7 @@ async fn the_public_pages() {
     let (_, home) = send(&app, Request::get("/").body(Body::empty()).unwrap()).await;
     golden("home-chrome.html", &chrome(&home));
 
+    control_room(&state).await;
     let (_, news) = send(
         &app,
         Request::get("/whats-new").body(Body::empty()).unwrap(),
@@ -215,4 +216,20 @@ async fn the_showcase_site() {
     let named: Vec<&str> = home.lines().filter(|l| l.contains("کاربافت")).collect();
     assert!(!named.is_empty());
     golden("showcase-home.html", &without_ids(&named.join("\n")));
+}
+
+/// `/whats-new` is served only where the control room is on.
+async fn control_room(state: &karb_server::app::AppState) {
+    let mut owner = karb_core::auth::Actor::system();
+    owner.kind = karb_core::auth::ActorKind::Human;
+    owner.perms = vec!["*:*".to_owned()];
+    state
+        .commands
+        .run(
+            &karb_core::ctx::Ctx::system(owner),
+            "modules.set_enabled",
+            serde_json::json!({"module": "fleet", "enabled": true}),
+        )
+        .await
+        .unwrap();
 }

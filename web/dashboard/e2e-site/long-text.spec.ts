@@ -24,6 +24,9 @@ for (const id of BRANDS)
 	test(`long words and wide tables keep to a 360 px page: ${id}`, async ({ browser, request }) => {
 		const login = await request.post(`${origin(id)}/v1/auth/login`, { data: { username: 'admin', password: 'e2e-password-123' } });
 		expect(login.status()).toBe(204);
+		// `/whats-new` is served only where the control room is on.
+		const fleet = await request.post(`${origin(id)}/v1/commands/modules.set_enabled`, { data: { module: 'fleet', enabled: true } });
+		expect(fleet.ok(), await fleet.text()).toBe(true);
 		if ((await request.get(`${origin(id)}/long-text`)).status() !== 200) {
 			const doc = { sections: [{ blocks: [{ id: 'long', type: 'text', props: { markdown: MARKDOWN } }] }] };
 			const made = await request.post(`${origin(id)}/v1/entities/page`, { data: { data: { slug: 'long-text', title: 'متن بلند', published: true, doc } } });

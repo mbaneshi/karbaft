@@ -369,7 +369,8 @@ async fn the_contact_form_takes_a_portuguese_number_and_speaks_portuguese() {
 /// The pages whose text is only Persian and about our product are not served.
 #[tokio::test]
 async fn persian_only_pages_are_not_served() {
-    let (app, _state, _sms, _dir) = site().await;
+    let (app, state, _sms, _dir) = site().await;
+    control_room(&state).await;
     for uri in ["/whats-new", "/plans"] {
         let (status, html) = get(&app, uri).await;
         assert_eq!(status, StatusCode::NOT_FOUND, "{uri}");
@@ -868,4 +869,20 @@ async fn a_colleague_is_added_with_a_portuguese_number() {
         .await
         .unwrap_err();
     assert!(format!("{err:?}").contains("country code"), "{err:?}");
+}
+
+/// `/whats-new` is served only where the control room is on.
+async fn control_room(state: &karb_server::app::AppState) {
+    let mut owner = karb_core::auth::Actor::system();
+    owner.kind = karb_core::auth::ActorKind::Human;
+    owner.perms = vec!["*:*".to_owned()];
+    state
+        .commands
+        .run(
+            &karb_core::ctx::Ctx::system(owner),
+            "modules.set_enabled",
+            serde_json::json!({"module": "fleet", "enabled": true}),
+        )
+        .await
+        .unwrap();
 }

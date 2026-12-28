@@ -7,8 +7,12 @@ use axum::{
     http::{Request, StatusCode},
 };
 use http_body_util::BodyExt;
-use karb_core::config::Config;
-use karb_server::app::build_app;
+use karb_core::{
+    auth::{Actor, ActorKind},
+    config::Config,
+    ctx::Ctx,
+};
+use karb_server::app::{AppState, build_app};
 use tower::ServiceExt;
 
 async fn get(app: &Router, uri: &str) -> (StatusCode, String) {
@@ -22,10 +26,36 @@ async fn get(app: &Router, uri: &str) -> (StatusCode, String) {
     (status, String::from_utf8_lossy(&body).into_owned())
 }
 
+/// The notes are about our releases, so only the control room shows them.
+async fn control_room(state: &AppState) {
+    let mut owner = Actor::system();
+    owner.kind = ActorKind::Human;
+    owner.perms = vec!["*:*".to_owned()];
+    state
+        .commands
+        .run(
+            &Ctx::system(owner),
+            "modules.set_enabled",
+            serde_json::json!({"module": "fleet", "enabled": true}),
+        )
+        .await
+        .unwrap();
+}
+
+#[tokio::test]
+async fn a_customers_site_does_not_show_our_release_notes() {
+    let dir = tempfile::tempdir().unwrap();
+    let (app, _state) = build_app(Config::minimal(dir.path())).await.unwrap();
+    let (status, body) = get(&app, "/whats-new").await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    assert!(!body.contains("id=\"v0.18"), "no release note");
+}
+
 #[tokio::test]
 async fn lists_the_notes_newest_first_without_foreign_urls() {
     let dir = tempfile::tempdir().unwrap();
-    let (app, _state) = build_app(Config::minimal(dir.path())).await.unwrap();
+    let (app, state) = build_app(Config::minimal(dir.path())).await.unwrap();
+    control_room(&state).await;
     let (status, body) = get(&app, "/whats-new").await;
     assert_eq!(status, StatusCode::OK);
     assert!(body.contains("dir=\"rtl\""), "Persian, RTL");
@@ -58,7 +88,8 @@ async fn lists_the_notes_newest_first_without_foreign_urls() {
 #[tokio::test]
 async fn the_page_does_not_need_a_cms_page_and_is_not_the_not_found_page() {
     let dir = tempfile::tempdir().unwrap();
-    let (app, _state) = build_app(Config::minimal(dir.path())).await.unwrap();
+    let (app, state) = build_app(Config::minimal(dir.path())).await.unwrap();
+    control_room(&state).await;
     let (status, body) = get(&app, "/whats-new").await;
     assert_eq!(status, StatusCode::OK);
     assert!(!body.contains("صفحه پیدا نشد"));

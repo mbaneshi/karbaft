@@ -3,7 +3,8 @@
 //! The notes are embedded at compile time, so the page needs no CMS page and
 //! no database, and a release cannot ship without its notes being readable.
 //! Persian only: the notes are written in Persian, so the page does not take
-//! the language layer's prefixes.
+//! the language layer's prefixes. Served only where the control room
+//! (`fleet`) is on.
 
 use crate::analytics::Visit;
 use crate::app::AppState;
@@ -64,7 +65,11 @@ pub async fn whats_new(State(state): State<AppState>, visit: Visit) -> Response 
     if state.live.base() == karb_core::text::Lang::Pt {
         return crate::public::not_found(&state).await;
     }
-    // The notes are ours: a site with a brand of its own shows none.
+    // The notes are ours: only the control room shows them, not a customer's site.
+    if !state.modules.is_enabled(crate::pack::FLEET_MODULE) {
+        return crate::public::not_found(&state).await;
+    }
+    // A control room under a brand of its own shows none.
     if !crate::brand::current().is_built_in() {
         return StatusCode::NOT_FOUND.into_response();
     }
