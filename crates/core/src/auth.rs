@@ -1,18 +1,15 @@
 use crate::ctx::Ctx;
 use crate::eventlog::{self, NewEvent};
+use crate::password::DUMMY_HASH;
+pub use crate::password::{
+    AuthError, MIN_PASSWORD_CHARS, PASSWORD_SLOTS, PasswordGate, check_new_password,
+};
+pub(crate) use crate::password::{new_token, token_hash};
 use crate::{clock, ids};
 use anyhow::{Context, anyhow};
-use argon2::{
-    Argon2,
-    password_hash::{PasswordHasher, PasswordVerifier, phc::PasswordHash},
-};
-use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
-use rand::Rng;
 use serde_json::json;
 use sqlx::SqlitePool;
-use std::sync::{Arc, OnceLock};
 use std::time::Duration;
-use tokio::sync::Semaphore;
 
 const SESSION_DAYS: i64 = 30;
 
@@ -135,129 +132,7 @@ impl Actor {
     }
 }
 
-#[derive(Debug, thiserror::Error)]
-pub enum AuthError {
-    #[error("invalid credentials")]
-    InvalidCredentials,
-    /// Every password-hashing slot stayed busy past the wait limit.
-    #[error("too many concurrent password checks")]
-    Busy,
-    /// The current password given for a change is not the user's.
-    #[error("current password is wrong")]
-    WrongPassword,
-    /// A new password that fails [`check_new_password`].
-    #[error("{0}")]
-    WeakPassword(String),
-    /// A one-time setup link past its expiry; it is removed.
-    #[error("the link has expired")]
-    Expired,
-    #[error(transparent)]
-    Other(#[from] anyhow::Error),
-}
-
-impl From<sqlx::Error> for AuthError {
-    fn from(e: sqlx::Error) -> Self {
-        AuthError::Other(e.into())
-    }
-}
-
-fn hash_password(password: &str) -> anyhow::Result<String> {
-    Argon2::default()
-        .hash_password(password.as_bytes())
-        .map(|h| h.to_string())
-        .map_err(|e| anyhow!("hashing password: {e}"))
-}
-
-fn verify_password(password: &str, phc: &str) -> bool {
-    PasswordHash::new(phc)
-        .map(|h| {
-            Argon2::default()
-                .verify_password(password.as_bytes(), &h)
-                .is_ok()
-        })
-        .unwrap_or(false)
-}
-
-/// Verified against when the username is unknown, so timing doesn't leak existence.
-fn dummy_hash() -> &'static str {
-    static DUMMY: OnceLock<String> = OnceLock::new();
-    DUMMY.get_or_init(|| hash_password("dummy-password").expect("hash dummy password"))
-}
-
-pub(crate) fn token_hash(token: &str) -> String {
-    crate::hash::sha256_hex(token.as_bytes())
-}
-
-pub(crate) fn new_token() -> String {
-    let mut bytes = [0u8; 32];
-    rand::rng().fill_bytes(&mut bytes);
-    URL_SAFE_NO_PAD.encode(bytes)
-}
-
-/// The shortest new password accepted, in characters (H0-10).
-pub const MIN_PASSWORD_CHARS: usize = 8;
-
-/// The rule for a new password: at least [`MIN_PASSWORD_CHARS`]
-/// characters and not only spaces.
-pub fn check_new_password(password: &str) -> Result<(), AuthError> {
-    if password.trim().is_empty() || password.chars().count() < MIN_PASSWORD_CHARS {
-        return Err(AuthError::WeakPassword(format!(
-            "a password needs at least {MIN_PASSWORD_CHARS} characters"
-        )));
-    }
-    Ok(())
-}
-
-/// Bounds concurrent Argon2 work (each call takes ~19 MiB and a core).
-/// Owned state, one per site: cloning shares the same permits.
-#[derive(Clone)]
-pub struct PasswordGate {
-    permits: Arc<Semaphore>,
-    wait: Duration,
-}
-
 impl PasswordGate {
-    pub fn new(permits: usize, wait: Duration) -> PasswordGate {
-        PasswordGate {
-            permits: Arc::new(Semaphore::new(permits)),
-            wait,
-        }
-    }
-
-    /// `min(4, available cores)` slots, waiting up to 2 s for one.
-    pub fn standard() -> PasswordGate {
-        let cores = std::thread::available_parallelism().map_or(1, |n| n.get());
-        PasswordGate::new(cores.min(4), Duration::from_secs(2))
-    }
-
-    /// The underlying semaphore, so tests can hold permits.
-    pub fn semaphore(&self) -> Arc<Semaphore> {
-        self.permits.clone()
-    }
-
-    /// The stored form of `password`, hashed within the gate.
-    pub(crate) async fn hash(&self, password: String) -> Result<String, AuthError> {
-        Ok(self.run(move || hash_password(&password)).await??)
-    }
-
-    async fn run<T, F>(&self, f: F) -> Result<T, AuthError>
-    where
-        T: Send + 'static,
-        F: FnOnce() -> T + Send + 'static,
-    {
-        let permit = tokio::time::timeout(self.wait, self.permits.clone().acquire_owned())
-            .await
-            .map_err(|_| AuthError::Busy)?
-            .map_err(|e| AuthError::Other(e.into()))?;
-        tokio::task::spawn_blocking(move || {
-            let out = f();
-            drop(permit);
-            out
-        })
-        .await
-        .map_err(|e| AuthError::Other(e.into()))
-    }
-
     pub async fn create_user(
         &self,
         pool: &SqlitePool,
@@ -265,8 +140,7 @@ impl PasswordGate {
         password: &str,
         role: &str,
     ) -> Result<User, AuthError> {
-        let password = password.to_owned();
-        let phc = self.run(move || hash_password(&password)).await??;
+        let phc = self.hash(password).await?;
         Ok(insert_user(pool, username, &phc, role).await?)
     }
 
@@ -281,11 +155,8 @@ impl PasswordGate {
                 .bind(username)
                 .fetch_optional(pool)
                 .await?;
-        let phc = row
-            .as_ref()
-            .map_or_else(|| dummy_hash().to_owned(), |(_, h)| h.clone());
-        let password = password.to_owned();
-        let ok = self.run(move || verify_password(&password, &phc)).await?;
+        let phc = row.as_ref().map_or(DUMMY_HASH, |(_, h)| h);
+        let ok = self.verify(password, phc).await?;
         let Some((user_id, _)) = row.filter(|_| ok) else {
             return Err(AuthError::InvalidCredentials);
         };
@@ -308,9 +179,10 @@ impl PasswordGate {
                 .fetch_optional(pool)
                 .await?;
         let known = phc.is_some();
-        let phc = phc.unwrap_or_else(|| dummy_hash().to_owned());
-        let password = password.to_owned();
-        Ok(self.run(move || verify_password(&password, &phc)).await? && known)
+        let ok = self
+            .verify(password, phc.as_deref().unwrap_or(DUMMY_HASH))
+            .await?;
+        Ok(ok && known)
     }
 }
 
@@ -359,18 +231,15 @@ impl PasswordGate {
                 .fetch_optional(pool)
                 .await?;
         let phc = phc.ok_or(AuthError::InvalidCredentials)?;
-        let (cur, old) = (current.to_owned(), phc.clone());
-        if !self.run(move || verify_password(&cur, &old)).await? {
+        if !self.verify(current, &phc).await? {
             return Err(AuthError::WrongPassword);
         }
-        let (n, old) = (new.to_owned(), phc);
-        if self.run(move || verify_password(&n, &old)).await? {
+        if self.verify(new, &phc).await? {
             return Err(AuthError::WeakPassword(
                 "the new password must differ from the current one".into(),
             ));
         }
-        let n = new.to_owned();
-        let new_phc = self.run(move || hash_password(&n)).await??;
+        let new_phc = self.hash(new).await?;
         let mut tx = crate::db::begin_write_in(pool).await?;
         sqlx::query("UPDATE users SET password_hash = ? WHERE id = ?")
             .bind(&new_phc)
@@ -419,7 +288,7 @@ pub async fn revoke_other_sessions(
 /// and ends **all** of that user's sessions and chat links. Returns how many were ended.
 pub async fn set_password(pool: &SqlitePool, username: &str, new: &str) -> anyhow::Result<u64> {
     check_new_password(new).map_err(|e| anyhow!(e))?;
-    let phc = hash_password(new)?;
+    let phc = PasswordGate::command().hash(new).await?;
     let mut tx = crate::db::begin_write_in(pool).await?;
     let id: Option<String> = sqlx::query_scalar("SELECT id FROM users WHERE username = ?")
         .bind(username)
@@ -518,22 +387,21 @@ async fn insert_user(
     })
 }
 
-/// Unbounded convenience for the CLI and tests (one call, one process);
-/// the server goes through its shared [`PasswordGate`].
+/// For the CLI and tests: the same shared slots, with a longer wait.
 pub async fn create_user(
     pool: &SqlitePool,
     username: &str,
     password: &str,
     role: &str,
 ) -> anyhow::Result<User> {
-    let gate = PasswordGate::new(1, Duration::from_secs(60));
-    gate.create_user(pool, username, password, role)
+    PasswordGate::command()
+        .create_user(pool, username, password, role)
         .await
         .map_err(|e| anyhow!(e))
 }
 
 pub async fn login(pool: &SqlitePool, username: &str, password: &str) -> Result<String, AuthError> {
-    PasswordGate::new(1, Duration::from_secs(60))
+    PasswordGate::command()
         .login(pool, username, password)
         .await
 }
@@ -559,12 +427,40 @@ pub async fn issue_setup_link(
 /// Sets the password of the link's user, then removes the link and ends the
 /// user's sessions and chat links, in one transaction; returns the username.
 /// Unknown or used: `InvalidCredentials`; expired: `Expired`; a weak password
-/// leaves the link usable.
+/// or `Busy` leaves the link usable.
 pub async fn redeem_setup_link(
     pool: &SqlitePool,
     token: &str,
     new_password: &str,
 ) -> Result<String, AuthError> {
+    let gate = PasswordGate::command();
+    let (username, _) = redeem(&gate, pool, token, new_password, false).await?;
+    Ok(username)
+}
+
+impl PasswordGate {
+    /// [`redeem_setup_link`] that also signs the user in, in the same
+    /// transaction: one turn in the queue covers both. Returns the username
+    /// and the session token.
+    pub async fn redeem_setup_link_and_sign_in(
+        &self,
+        pool: &SqlitePool,
+        token: &str,
+        new_password: &str,
+    ) -> Result<(String, String), AuthError> {
+        let (username, session) = redeem(self, pool, token, new_password, true).await?;
+        let session = session.context("the sign-in made no session")?;
+        Ok((username, session))
+    }
+}
+
+async fn redeem(
+    gate: &PasswordGate,
+    pool: &SqlitePool,
+    token: &str,
+    new_password: &str,
+    sign_in: bool,
+) -> Result<(String, Option<String>), AuthError> {
     check_new_password(new_password)?;
     let hash = token_hash(token);
     let row: Option<(String, String, String)> = sqlx::query_as(
@@ -581,10 +477,7 @@ pub async fn redeem_setup_link(
         return Err(AuthError::Expired);
     }
     // Argon2 runs only for a live token, so a guess costs one hash lookup.
-    let n = new_password.to_owned();
-    let phc = PasswordGate::new(1, Duration::from_secs(60))
-        .run(move || hash_password(&n))
-        .await??;
+    let phc = gate.hash(new_password).await?;
     let mut tx = crate::db::begin_write_in(pool).await?;
     // One use: only the request that removes the row sets the password.
     if delete.execute(&mut *tx).await?.rows_affected() == 0 {
@@ -601,8 +494,13 @@ pub async fn redeem_setup_link(
         .await?;
     crate::bot_link::revoke_all_in(&mut tx, &user_id).await?;
     password_event(&mut tx, &Ctx::system(Actor::system()), &user_id).await?;
+    let session = if sign_in {
+        Some(start_session(&mut tx, &user_id, clock::now_utc()).await?)
+    } else {
+        None
+    };
     tx.commit().await?;
-    Ok(username)
+    Ok((username, session))
 }
 
 pub async fn session_user(pool: &SqlitePool, token: &str) -> anyhow::Result<Option<User>> {

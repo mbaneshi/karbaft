@@ -317,7 +317,7 @@ impl Command for Add {
         let unusable = self
             .0
             .passwords
-            .hash(new_token())
+            .hash(&new_token())
             .await
             .map_err(|e| other(anyhow!(e)))?;
         let now = ctx.clock.now();

@@ -229,7 +229,9 @@ async fn setup(
     body: Result<Json<SetupBody>, JsonRejection>,
 ) -> Result<Response, Problem> {
     let Json(body) = body?;
-    let username = auth::redeem_setup_link(&state.pool, &body.token, &body.password)
+    let (username, token) = state
+        .passwords
+        .redeem_setup_link_and_sign_in(&state.pool, &body.token, &body.password)
         .await
         .map_err(|e| match e {
             auth::AuthError::InvalidCredentials => Problem::new(
@@ -239,10 +241,6 @@ async fn setup(
             ),
             e => e.into(),
         })?;
-    let token = state
-        .passwords
-        .login(&state.pool, &username, &body.password)
-        .await?;
     Ok((
         StatusCode::OK,
         [(header::SET_COOKIE, cookie_header(&state, &token, false))],
