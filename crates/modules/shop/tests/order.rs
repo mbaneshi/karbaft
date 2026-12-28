@@ -1548,3 +1548,61 @@ async fn an_order_carries_the_currency_it_was_placed_in_and_a_buyer_cannot_set_i
     let id2 = intake(&st, posted).await.unwrap();
     assert_eq!(data(&st, &id2).await["currency"], "EUR");
 }
+
+/// What `karb` writes at start for a config with `country = "PT"`.
+async fn in_portugal(store: &Store) {
+    sqlx::query(
+        r#"INSERT INTO settings ("group", value, version, updated_by, updated_at)
+           VALUES ('country', '{"code":"PT","sms":false}', 1, 'system', '2026-01-01T00:00:00.000Z')"#,
+    )
+    .execute(store.s.pool())
+    .await
+    .unwrap();
+}
+
+/// Invented details. No province: a Portuguese address is a street, a place
+/// and a postcode.
+fn portuguese_order(store: &Store, token: &str) -> Value {
+    json!({"items": "case:2", "delivery": store.courier, "payment_method": "card",
+        "name": "Ana Exemplo", "mobile": "912 345 678", "city": "Lisboa",
+        "address": "Rua do Exemplo 7", "postal_code": "1000-001",
+        "agree": "1", "token": token, "key": token})
+}
+
+#[tokio::test]
+async fn a_buyer_in_portugal_places_an_order() {
+    let st = store().await;
+    in_portugal(&st).await;
+    let id = intake(&st, portuguese_order(&st, &token())).await.unwrap();
+    let row = data(&st, &id).await;
+    assert_eq!(row["mobile"], "+351912345678");
+    assert_eq!(row["postal_code"], "1000-001");
+    assert_eq!(row["province"], "");
+    // The only currency open today is the rial, so a Portuguese site's order
+    // counts rials too: no `currency` on the row, and no euro anywhere.
+    assert_eq!(row["total_rial"], 5_600_000);
+    assert_eq!(row["currency"].as_str().unwrap_or(""), "");
+
+    // A postcode without its hyphen is the same one.
+    let mut form = portuguese_order(&st, &token());
+    form["postal_code"] = json!("1000001");
+    let id = intake(&st, form).await.unwrap();
+    assert_eq!(data(&st, &id).await["postal_code"], "1000-001");
+}
+
+#[tokio::test]
+async fn portugal_refuses_what_is_not_an_address_or_a_mobile_there() {
+    let st = store().await;
+    in_portugal(&st).await;
+    for (field, value, code) in [
+        ("mobile", "212345", "phone"),
+        ("postal_code", "7134567890", "postal_code"),
+        ("province", "فارس", "province"),
+    ] {
+        let mut form = portuguese_order(&st, &token());
+        form[field] = json!(value);
+        let refused = codes(intake(&st, form).await.unwrap_err());
+        assert_eq!(refused, [(format!("/data/{field}"), code.to_owned())]);
+    }
+    assert_eq!(orders(&st).await, 0);
+}
