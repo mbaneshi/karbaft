@@ -174,3 +174,5 @@ Asked by 5 for session 2: an optional field whose label is about 25 characters, 
 `form-fields.spec.ts` keeps the check: two long labels, stacked and in a bar, at 360; the label takes two lines and the word is on the line of its last word. In the Playwright image: 11 of 11. Pictures: `form-long-label-stacked-360.png`, `form-long-label-bar-360.png`. In the bar's picture the button stands above the question: questions are drawn after the list, as before.
 
 The Rust tests on this style change: the server's tests with the four features were running when this was committed; the result is in the commit after this one.
+
+The server's tests on that style rule (`scripts/ci-test -p karb-server --locked`, the four features, the tree of `7ceac95e`): 1,954 passed, 0 failed, 2 ignored, 192 programs. That is every test that draws a page or its style; the other crates do not read `style.rs`, and the whole workspace was not run again after `f170eb7ec`.
