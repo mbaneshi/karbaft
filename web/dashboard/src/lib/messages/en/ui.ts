@@ -57,7 +57,7 @@ export const UI = {
 	intoAbove: 'Into the container above',
 	outOf: 'Out of the container',
 	containerStyle: 'Layout and look',
-	backdropNote: 'Putting a picture behind a box sets the inverse surface and a scrim for you; the scrim, not the photo, keeps the text readable. Make it stronger under «Layout and look».',
+	backdropNote: 'Putting a picture behind a box sets the inverse surface and a scrim for you. Whether the text reads is measured when you save. The soft veil does not guarantee readable text; choose the strong one under «Layout and look».',
 	everywhere: 'Everywhere',
 	byScreen: 'Screen size',
 	fromTablet: 'From tablet up',

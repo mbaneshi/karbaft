@@ -57,7 +57,7 @@ export const UI = {
 	intoAbove: 'Para o contentor acima',
 	outOf: 'Para fora do contentor',
 	containerStyle: 'Disposição e aspeto',
-	backdropNote: 'Ao pôr uma imagem atrás de uma caixa, a superfície invertida e uma película são definidas por si; é a película, e não a fotografia, que mantém o texto legível. Reforce-a em «Disposição e aspeto».',
+	backdropNote: 'Ao pôr uma imagem atrás de uma caixa, a superfície invertida e uma película são definidas por si. A legibilidade do texto é medida ao guardar. A película suave não a garante; escolha a forte em «Disposição e aspeto».',
 	everywhere: 'Em todo o lado',
 	byScreen: 'Tamanho do ecrã',
 	fromTablet: 'A partir de tablet',
