@@ -2,9 +2,9 @@
 """There and back with approvals waiting: a released karb makes a site, `karb-ctl upgrade` moves it to
 this checkout, the approvals are decided there, and `karb-ctl rollback` takes it back.
 
-    scripts/there-and-back [--pack=NAME ...] [--old=KARB] [--new=KARB] [--work=DIR] [--ctl=KARB_CTL]
+    scripts/there-and-back [--pack=NAME ...] [--old=KARB] [--new=KARB] [--work=DIR] [--ctl=KARB_CTL] [--from=TAG]
 
-The old program is tag v0.18.35, the new one is this checkout, both with the default features and mcp
+The old program is tag v0.18.35 (or --from), the new one is this checkout, both with the default features and mcp
 (built as scripts/upgrade-all does, unless --old/--new give them). It runs once for every pack v0.18.35
 shipped (or those named by --pack), ends with one line per pack and the list of what going back loses, and
 keeps each pack's full log in target/upgrade-all/there-and-back/. The site holds pages, two saved pieces,
@@ -46,6 +46,7 @@ for a in sys.argv[1:]:
     if key == "--old" and value: OLD = Path(value).resolve()
     elif key == "--new" and value: NEW = Path(value).resolve()
     elif key == "--work" and value: WORK = Path(value).resolve()
+    elif key == "--from" and value: TAG = value
     elif key == "--ctl" and value: CTL = Path(value).resolve()
     elif key == "--pack" and value: ONLY.append(value)
     elif key == "--one" and value: PACK = value  # one pack's run, started by this script itself
@@ -87,7 +88,7 @@ if PACK is None:
     summary, lost, failed, started = [], {}, [], {}
     for name in [n for n in names if not ONLY or n in ONLY]:
         with open(logs / f"{name}.log", "w") as out:
-            code = subprocess.run([sys.executable, __file__, f"--one={name}", f"--old={OLD}", f"--new={NEW}", f"--work={WORK}", f"--ctl={CTL}"],
+            code = subprocess.run([sys.executable, __file__, f"--one={name}", f"--old={OLD}", f"--new={NEW}", f"--work={WORK}", f"--ctl={CTL}", f"--from={TAG}"],
                                   stdout=out, stderr=subprocess.STDOUT, timeout=900).returncode
         lines = (logs / f"{name}.log").read_text().splitlines()
         got = lambda mark: [x[len(mark):] for x in lines if x.startswith(mark)]
@@ -387,8 +388,8 @@ def same_pages(name, before, after, markup_may=False):
 try:
     info(f"old {run(OLD, '--version').stdout.strip()}, new {run(NEW, '--version').stdout.strip()}")
     print("== 1. the old program makes the site", flush=True)
-    shutil.copy(OLD, lib / "versions" / "karb-v0.18.35")
-    (lib / "sites" / "site").symlink_to(lib / "versions" / "karb-v0.18.35")
+    shutil.copy(OLD, lib / "versions" / f"karb-{TAG}")
+    (lib / "sites" / "site").symlink_to(lib / "versions" / f"karb-{TAG}")
     for a, inp in ((("migrate",), None), (("user", "add", "--username", "owner", "--role", "admin"), PW + "\n"),):
         r = run(OLD, *a, "--config", str(cfg), inp=inp)
         if r.returncode: raise SystemExit(f"there-and-back: old {a[0]} failed: {r.stderr[-300:]}")
@@ -409,6 +410,14 @@ try:
     ok("PUT", "/v1/settings/layout", {"value": {"enabled": True}, "version": layout["version"]})
     if not q("SELECT 1 FROM site_modules WHERE module = 'faq' AND enabled = 1"):
         command("modules.set_enabled", {"module": "faq", "enabled": True})
+    def switches(db=None): return dict(q("SELECT module, enabled FROM site_modules", db=db))
+    # The owner's own choice, made before the update: FD-72, rule 1. None of these is needed below.
+    kept_off = next((m for m in ("work", "studio", "journeys", "licenses", "crm", "knowledge", "aliases", "redirects", "seo")
+                     if http("POST", "/v1/commands/modules.set_enabled", js={"module": m, "enabled": True}, cookie=cookie)[0] == 200), None)
+    if kept_off:
+        command("modules.set_enabled", {"module": kept_off, "enabled": False})
+    check(f"old: the owner switches a module off ({kept_off})", bool(kept_off) and switches()[kept_off] == 0, switches())
+    old_modules = set(switches())
     pieces = {}
     for slug in ("one", "two"):
         text = {"id": "words", "type": "text", "props": {"markdown": "{{props.title}}"}}
@@ -470,6 +479,9 @@ try:
     systemctl("start", "karb@site.service"); wait_up()
     decide_all("up")
 
+    check("2: the module switched off before the update is still off", switches().get(kept_off) == 0, switches())
+    for m in sorted(set(switches()) - old_modules):
+        info(f"a module new in this version: {m}, {'on' if switches()[m] else 'off'}")
     print("== 2b. other work done on the new program", flush=True)
     page("after", "صفحهٔ پس از به‌روزرسانی")
     one = next(i for i in entities("page") if i["data"]["slug"] == "two")
@@ -583,10 +595,11 @@ try:
 
     print("== 3. back: karb-ctl rollback", flush=True)
     check("karb-ctl rollback succeeds", ctl("rollback", "site", "--with-backup") == 0)
-    check("back: the old program runs", os.readlink(lib / "sites" / "site").endswith("karb-v0.18.35"))
+    check("back: the old program runs", os.readlink(lib / "sites" / "site").endswith(f"karb-{TAG}"))
     systemctl("stop", "karb@site.service")
     restored = dump(data / "karb.db")
     info(f"rows gone / rows that are as before again, by table: {changed(upgraded, restored)}")
+    check("back: the module switched off before the update is still off", switches().get(kept_off) == 0, switches())
     moving = r"sessions|visit_|pageview_|job_state|heartbeat|subscription_bookmark"  # written by any running program
     check("back: every row is as it was before the update (sessions, visit counts and job bookkeeping aside)",
           not {t for t in changed(before_up, restored) if not re.match(moving, t)}, changed(before_up, restored))
@@ -767,7 +780,7 @@ try:
     info(f"exit code {p.poll()}, serves: {served}; it says: {text.strip().splitlines()[-1][-300:]}")
     check("with a migration it does not know, the old program refuses to start", not served and p.poll() not in (None, 0))
     info(f"written: {changed(first, dump(later / 'karb.db')) or 'nothing'}; files changed: {sorted(set(first_files.items()) ^ set(files(later).items())) or 'none'}")
-    print("== 4c. config lines this build takes that v0.18.35 did not", flush=True)
+    print(f"== 4c. config lines this build takes that {TAG} did not", flush=True)
     for key_, line in (("dashboard_languages", 'dashboard_languages = ["fa", "en"]'), ("currency", 'currency = "IRR"'),
                        ("stripe", "[stripe]"), ("ifthenpay", "[ifthenpay]")):
         extra = top / f"with-{key_}.toml"
@@ -810,7 +823,7 @@ try:
     kept_before = dump(data / "karb.db")
     systemctl("start", "karb@site.service"); wait_up()
     check("6: karb-ctl rollback succeeds", ctl("rollback", "site") == 0)
-    check("6: the old program runs and serves", os.readlink(lib / "sites" / "site").endswith("karb-v0.18.35") and wait_up())
+    check("6: the old program runs and serves", os.readlink(lib / "sites" / "site").endswith(f"karb-{TAG}") and wait_up())
     check("6: the page made after the update answers", http("GET", "/kept", ip="198.51.100.9")[0] == 200)
     cookie = login()
     check("6: the owner signs in", bool(cookie))
@@ -821,6 +834,7 @@ try:
     gone_rows = {t: n for t, n in changed(kept_before, dump(data / "karb.db")).items() if n[0] and not re.match(moving, t)}
     check("6: no row is gone or changed", not gone_rows, gone_rows)
     check("6: audit verify", audit(OLD)[0] == 0, audit(OLD))
+    check("6: the module switched off before the update is still off", switches().get(kept_off) == 0, switches())
 except SystemExit as e:
     check("the run could go on", False, e.code)
 except Exception as e:

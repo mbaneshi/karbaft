@@ -25,6 +25,9 @@ def on_rows(sql, after=None):
                          f'"$(data_dir "$site")/karb.db" {shlex.quote(sql)}\n' + (place if after else ''))
 # SAID: the rollback's last message, once the old program has passed its own checks.
 SAID = 'say "$site runs $(basename "$prev") again, with everything written since the upgrade"\n'
+# READY: the upgrade's last message, when the site has passed and is open.
+READY = 'say "$site ready on $(basename "$next"); pre-upgrade backup $pre"\n\t\t\t\treturn\n'
+SWITCH_ON = "UPDATE site_modules SET enabled = 1 WHERE enabled = 0"
 FAULTS = {
     "a row deleted by the rollback": (on_rows("DELETE FROM site_page WHERE rowid = (SELECT min(rowid) FROM site_page)"),
                                       "6: no row is gone or changed"),
@@ -39,6 +42,8 @@ FAULTS = {
     "a list that no longer reads": (on_rows("ALTER TABLE site_post RENAME TO site_post_gone", SAID),
                                     "6: every record list and settings group reads"),
     "the event log altered": (on_rows('DROP TRIGGER event_log_no_update; UPDATE event_log SET event = "x" WHERE seq = 1', SAID), "6: audit verify"),
+    "a module switched on by the update": (on_rows(SWITCH_ON, READY), "2: the module switched off before the update is still off"),
+    "a module switched on by the way back": (on_rows(SWITCH_ON, SAID), "6: the module switched off before the update is still off"),
 }
 
 with tempfile.TemporaryDirectory() as tmp:
