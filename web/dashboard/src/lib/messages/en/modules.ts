@@ -40,7 +40,6 @@ export const MODULES = {
 	noOffer: 'The terms could not be read. Try again shortly.',
 	about: {
 		leads: 'Messages and requests visitors send from your site forms.',
-		faq: 'A separate list of frequently asked questions.',
 		knowledge: 'Knowledge sources for the smart assistant.',
 		fleet: 'Control room: customer sites and site requests.',
 		licenses: 'A reference list of licence types shown on the site; read-only, not edited from the panel.',

@@ -40,7 +40,6 @@ export const MODULES = {
 	noOffer: 'Não foi possível ler as condições. Tente novamente dentro de instantes.',
 	about: {
 		leads: 'Mensagens e pedidos que os visitantes enviam pelos formulários do seu site.',
-		faq: 'Uma lista separada de perguntas frequentes.',
 		knowledge: 'Fontes de conhecimento para o assistente inteligente.',
 		licenses: 'Lista de referência dos tipos de licença mostrada no site; só de leitura, não se edita no painel.',
 		journeys: 'Percursos passo a passo que guiam o visitante do ponto de partida até ao objetivo.',

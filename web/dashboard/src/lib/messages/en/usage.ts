@@ -60,7 +60,6 @@ export const USAGE = {
 		cad: 'Drawings',
 		charges: 'Rent and charges',
 		content: 'Content',
-		faq: 'Questions and answers',
 		fleet: 'Fleet',
 		journeys: 'Journeys',
 		knowledge: 'Knowledge',

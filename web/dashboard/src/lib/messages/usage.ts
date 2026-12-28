@@ -69,7 +69,6 @@ const OWN_USAGE = bilingual({
 		cad: 'نقشه‌کشی',
 		charges: 'اجاره و شارژ',
 		content: 'محتوا',
-		faq: 'پرسش‌های متداول',
 		fleet: 'ناوگان',
 		journeys: 'سفرها',
 		knowledge: 'دانش',
