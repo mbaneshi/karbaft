@@ -4,7 +4,8 @@ import { version } from '$app/environment';
  * Whether a reload was already tried for a refused screen, in this tab and
  * with this build of the dashboard. Nothing clears it: a newer build is a new
  * answer, and the same build that fails again names the screen. A browser that
- * refuses storage answers "not tried". Only the refused state calls this, so a
+ * cannot keep the mark answers "tried", so the screen is named at once and the
+ * reload is not offered for ever. Only the refused state calls this, so a
  * screen that draws never touches storage.
  */
 export function reloadedFor(screen: string) {
@@ -12,9 +13,12 @@ export function reloadedFor(screen: string) {
 	return {
 		get: () => {
 			try {
-				return sessionStorage.getItem(key) === version;
+				const was = sessionStorage.getItem(key);
+				// writing what is there asks whether a mark can be kept at all
+				sessionStorage.setItem(key, was ?? '');
+				return was === version;
 			} catch {
-				return false;
+				return true;
 			}
 		},
 		set: () => {
