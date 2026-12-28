@@ -1,6 +1,6 @@
 # Now
 
-**Updated: 2026-12-28 12:10 Tehran** by session 5, the supervisor. State of the hour: `.claude/skills/takeover/supervisor brief`.
+**Updated: 2026-12-28 12:11 Tehran** by session 5, the supervisor. State of the hour: `.claude/skills/takeover/supervisor brief`.
 The role and its limits: `docs/operations/SUPERVISOR_MANDATE.md`. The script and the mandate are in `dev` since #1390;
 FD-64 to FD-69 are in `dev` since carrier 1 (#1391).
 
@@ -25,7 +25,7 @@ How session 5 reads it, so that nobody has to guess: a counter may not stand hig
 |---|---|---|
 | `contract-crate` | the owner's door is put aside for the founder, but made ready (`F`, 10:38): second run by `13`, the change to the language count taken out into its own branch, the three added reads named; one question instead of three | row "Tasks and colleagues' work", then "Files" (and the one door of "Languages"): closed doors that need no new name |
 | `mcp` | which test programs run nothing or are not compiled, and where (reading); before that the 15 doors of "Keys and MCP" that need a name, as a table for F | "Keys and MCP" 17 -> 15 is with `13` for v0.18.45; P1 is ready (0d901d8f8), second run by `15`, then the founder |
-| `shop` | its test parts when a version needs them; column kinds (image, money, reference, named yes/no) and records as cards, general, tried on the shop's product list BESIDE today's page (`claude/ui-product-list`, first trial c4eb584dd: works, still worse than today) | its own file on the owner's door when `contract-crate` hands over; "Search engines" (`claude/leave-seo-2`) waits for F: where robots.txt, sitemap.xml and rss.xml belong |
+| `shop` | its test parts when a version needs them; column kinds (image, money, reference, named yes/no) and records as cards, general, tried on the shop's product list BESIDE today's page (`claude/ui-product-list`, first trial c4eb584dd: works, still worse than today) | its own file on the owner's door (`claude/leave-shop-1`), without a new name if it can be done; "Search engines" (`claude/leave-seo-2`) waits for F: where robots.txt, sitemap.xml and rss.xml belong |
 | `provision-fixes` | row "Offers and demo links" | `claude/leave-members-1`: the few doors of "Members", "Sign-in" and "Packs" that close today |
 | `modular` | a slow Bale answer is recorded as "not known", not sent again (from `dev`, second run by `15`) | the trial of a new module on `dev`; "Content plan" waits for F (`docs/architecture/content-doors.md`, 9e6116caf) |
 | `steward worker 2` | row "Visitor numbers", doors only | row "Notices and inbox", doors only |
@@ -313,7 +313,7 @@ One line each, for their return at about 18:30. Add yours by a `Handover` line f
 10. A picture test that sees small changes on long pages (an absolute limit beside the ratio): changes a measure.
 11. Closing the old requests that are finished.
 12. **First of all: GitHub's billing** (Settings, Billing & plans). Until then nothing is merged.
-13. The owner's door, ONE question. Ready as `claude/owner-work-names` 1281ff4ff, second run by `13`. Five new names and one new way to register in the kernel; 15 server lines that name a module go (150 -> 135). Higher with it: SDK_NAMES 93 -> 98, WAYS_TO_REGISTER 16 -> 17, raw calls +3, SQLite-only +4, SQLite types +2, the circle 17,942 -> 18,032. The changed definition of the language count is no longer needed (45 -> 42 by dev's own definition); all 705 texts the same. F has read the names. The shop's file rides on it.
+13. The owner's door, ONE question. Ready as `claude/owner-work-names` 1281ff4ff, second run by `13`. Five new names and one new way to register in the kernel; 15 server lines that name a module go (150 -> 135). Higher with it: SDK_NAMES 93 -> 98, WAYS_TO_REGISTER 16 -> 17, raw calls +3, SQLite-only +4, SQLite types +2, the circle 17,942 -> 18,032. The changed definition of the language count is no longer needed (45 -> 42 by dev's own definition); all 705 texts the same. F has read the names. The shop's own file is NOT part of this question: it may need one more name (`SetupStep`); `shop` tries it without, otherwise it becomes a question of its own.
 14. The proof of the way back on the real program: today it stops, because production has no `mcp` module. `accounts` proposes a named result "not in these programs"; it changes a check, so it waits (`docs/operations/2026-12-29-where-the-proof-is-made.md`).
 15. Setting 255 old items on the project board to "parked" (the steward).
 16. The 96 untracked files in the main folder: 60 to the recovery repository, 19 to look at, 17 stay (session 4's list).
