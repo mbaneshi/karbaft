@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 vi.mock('$lib/api/commands', () => ({ runCommand: vi.fn() }));
 import { runCommand } from '$lib/api/commands';
 import { KIT } from '$lib/messages/kit';
-import { SALES } from '$lib/messages/sales';
+import { SALES } from './messages';
 import Offer from './Offer.svelte';
 
 const calls = () => vi.mocked(runCommand).mock.calls;

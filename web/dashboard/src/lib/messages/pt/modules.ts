@@ -44,7 +44,6 @@ export const MODULES = {
 		appointments: 'Marcações online, dias de funcionamento, médicos ou especialistas e serviços.',
 		leads: 'Mensagens e pedidos que os visitantes enviam pelos formulários do seu site.',
 		shop: 'Produtos, categorias e pedidos de compra.',
-		crm: 'Gestão completa de clientes: empresas, contactos, oportunidades de venda e funil.',
 		faq: 'Uma lista separada de perguntas frequentes.',
 		knowledge: 'Fontes de conhecimento para o assistente inteligente.',
 		licenses: 'Lista de referência dos tipos de licença mostrada no site; só de leitura, não se edita no painel.',

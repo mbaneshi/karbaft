@@ -1,4 +1,4 @@
-/** English twin of $lib/messages/sales.ts (same shape). */
+/** English twin of ../messages.ts (same shape). */
 export const SALES = {
 	title: 'Sales desk',
 	intro: 'Every sales opportunity at a glance: business, city, phone, stage, next follow-up and the last thing done.',

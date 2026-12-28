@@ -44,7 +44,6 @@ export const MODULES = {
 		appointments: 'Online booking, working days, doctors or specialists, and services.',
 		leads: 'Messages and requests visitors send from your site forms.',
 		shop: 'Products, categories and purchase requests.',
-		crm: 'Full customer management: businesses, contacts, sales opportunities and the pipeline.',
 		faq: 'A separate list of frequently asked questions.',
 		knowledge: 'Knowledge sources for the smart assistant.',
 		fleet: 'Control room: customer sites and site requests.',
