@@ -223,6 +223,8 @@ pub struct EntityDef {
     on_created: OnCreated,
     on_updated: OnCreated,
     on_deleted: OnDeleted,
+    /// `(table, key column)` of the side tables whose rows go with a record.
+    pub(crate) side: Vec<(&'static str, &'static str)>,
 }
 
 /// Module and type names end up in DDL/DML as identifiers, so they are
@@ -320,6 +322,7 @@ impl EntityDef {
             on_created: on_created_of::<E>,
             on_updated: on_updated_of::<E>,
             on_deleted: on_deleted_of::<E>,
+            side: Vec::new(),
         }
     }
 
@@ -900,6 +903,7 @@ impl EntityStore {
             },
         )
         .await?;
+        drop_side_rows(&mut tx, def, id).await?;
         (def.on_deleted)(&mut tx, ctx, id).await?;
         tx.commit().await?;
         self.changed(def, id, verb);
@@ -1269,7 +1273,23 @@ pub(crate) async fn delete_in(
         crate::document::erase_in(tx, &def.type_, id).await?;
     }
     append(tx, ctx, def, "deleted", id, before, None, command).await?;
+    drop_side_rows(tx, def, id).await?;
     (def.on_deleted)(tx, ctx, id).await?;
+    Ok(())
+}
+
+async fn drop_side_rows(
+    tx: &mut SqliteConnection,
+    def: &EntityDef,
+    id: &str,
+) -> anyhow::Result<()> {
+    for (table, key) in &def.side {
+        let sql = format!("DELETE FROM {table} WHERE {key} = ?");
+        sqlx::query(AssertSqlSafe(sql))
+            .bind(id)
+            .execute(&mut *tx)
+            .await?;
+    }
     Ok(())
 }
 

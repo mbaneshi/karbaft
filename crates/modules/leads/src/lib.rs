@@ -184,11 +184,6 @@ impl Entity for Lead {
         notify::owner_via(tx, ctx, &alert(data, false, lang), false, true).await?;
         Ok(())
     }
-
-    /// The lead's follow-up row goes with it (erase, delete, retention).
-    async fn on_deleted(tx: &mut SqliteConnection, _ctx: &Ctx, id: &str) -> anyhow::Result<()> {
-        follow_up::forget(tx, id).await
-    }
 }
 
 pub mod follow_up;
@@ -204,7 +199,7 @@ impl Module for Leads {
         m.waiting(|db| karb_core::sdk::Waits::counts(owner::Requests { db }));
         m.wording(owner::WORDS);
         m.entity::<Lead>();
-        m.setup(follow_up::SETUP);
+        m.setup(follow_up::table());
         m.command_with(|db| follow_up::Due { db });
         m.command_with(|db| follow_up::Check { db });
         m.command_with(|db| follow_up::Claim { db });

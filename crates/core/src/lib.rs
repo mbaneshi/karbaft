@@ -48,6 +48,7 @@ pub mod retention;
 pub mod sdk;
 pub mod settings;
 pub mod shape_stamp;
+pub mod side_table;
 pub mod site;
 pub mod staff;
 pub mod storage;

@@ -30,14 +30,16 @@ use std::path::{Path, PathBuf};
 /// through its own functions; every raw query is one more place the table's
 /// shape is known outside its owner.
 /// By this definition: v0.18.35 / dev b812767b8 / bundle 08924f46 = 346 / 389 / 387.
-const MODULE_RAW_QUERIES: usize = 372;
+const MODULE_RAW_QUERIES: usize = 364;
 /// Lines of a module's production code that build an `Actor`, call one of its
 /// makers or write one of its fields: who acts comes from the kernel.
 const ACTOR_LINES_IN_MODULES: usize = 0;
 /// Names `core::sdk` exports (every name in a `pub use`, and each `pub mod`).
 /// Each is a promise to every module.
 /// By this definition: v0.18.35 / dev b812767b8 / bundle 08924f46 = 85 / 93 / 93.
-const SDK_NAMES: usize = 100;
+/// Raised to 102 by `SideTable` and `Column` (F's reading, the founder's
+/// yes, 28 December): a module's side table declared instead of written.
+const SDK_NAMES: usize = 102;
 /// Module crates that depend on another module's crate for `karb-module-crm`.
 /// By this definition: v0.18.35 / dev b812767b8 / bundle 08924f46 = 2 / 3 / 3.
 const MODULES_USING_CRM: usize = 3;
@@ -75,11 +77,11 @@ const MODULES_NOT_REMOVABLE: usize = 5;
 /// `strftime`, `INSERT OR`, `PRAGMA`, `rowid`, ...). Each is a line that stops
 /// a module from running on another database (the founder's first principle).
 /// By this definition: v0.18.35 / dev b812767b8 / bundle 08924f46 = 420 / 489 / 495.
-const MODULE_SQLITE_ONLY_QUERIES: usize = 497;
+const MODULE_SQLITE_ONLY_QUERIES: usize = 494;
 /// `SqliteConnection` and `SqlitePool` named in the modules' source (code, not
 /// strings): the storage type leaking into a module instead of `Db`/`Read`/`Tx`.
 /// By this definition: v0.18.35 / dev b812767b8 / bundle 08924f46 = 249 / 302 / 304.
-const MODULE_SQLITE_TYPES: usize = 304;
+const MODULE_SQLITE_TYPES: usize = 296;
 /// Lines anywhere that list the languages as a closed set: a match arm on one
 /// `Lang::X`, or two language codes in one string list. A new language means
 /// touching every one.

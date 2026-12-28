@@ -1,6 +1,7 @@
 //! What waits for the owner here: the unanswered requests, for the brief.
 
-use karb_core::sdk::{Db, WaitingCount, WaitingCounts, anyhow, async_trait, sqlx};
+use crate::Lead;
+use karb_core::sdk::{Db, Entity, Find, WaitingCount, WaitingCounts, anyhow, async_trait};
 
 pub(crate) struct Requests {
     pub(crate) db: Db,
@@ -14,12 +15,17 @@ impl WaitingCounts for Requests {
 
     async fn counts(&self, _day: &str) -> anyhow::Result<Vec<WaitingCount>> {
         let mut read = self.db.read().await?;
-        let (count, oldest): (i64, Option<String>) = sqlx::query_as(
-            "SELECT COUNT(*), MIN(created_at) FROM leads_lead
-             WHERE COALESCE(json_extract(data, '$.status'), 'new') = 'new'",
-        )
-        .fetch_one(read.conn())
-        .await?;
+        // New: no status stored, or none of the three later ones.
+        let new = ["contacted", "won", "lost"]
+            .into_iter()
+            .fold(Find::all(), |find, status| find.ne("status", status));
+        let mut records = read.records();
+        let count = records.count(Lead::TYPE, &new).await?;
+        let first = records.find(Lead::TYPE, &new.limit(1)).await?;
+        let oldest = first
+            .first()
+            .and_then(|r| r["created_at"].as_str())
+            .map(str::to_owned);
         Ok(vec![WaitingCount {
             count,
             late: 0,

@@ -37,9 +37,12 @@ async fn the_database_holds_the_same_tables_to_the_byte() {
     assert_eq!(got, TABLES, "{got:#?}");
 }
 
-const TABLES: [&str; 5] = [
+const TABLES: [&str; 8] = [
     "table leads_follow_up: CREATE TABLE leads_follow_up (\n        lead TEXT PRIMARY KEY,\n        asked_at TEXT NOT NULL,\n        sent_at TEXT\n    )",
     "table leads_lead: CREATE TABLE leads_lead (\n                id TEXT PRIMARY KEY, data TEXT NOT NULL, version INTEGER NOT NULL,\n                search_key TEXT NOT NULL, created_at TEXT NOT NULL, updated_at TEXT NOT NULL,\n                created_by TEXT, updated_by TEXT)",
+    "trigger leads_lead_shape_delete: CREATE TRIGGER leads_lead_shape_delete AFTER DELETE ON leads_lead\n             BEGIN DELETE FROM record_shape WHERE kind = 'lead' AND id IN (OLD.id); END",
+    "trigger leads_lead_shape_insert: CREATE TRIGGER leads_lead_shape_insert AFTER INSERT ON leads_lead\n             BEGIN DELETE FROM record_shape WHERE kind = 'lead' AND id IN (NEW.id); END",
+    "trigger leads_lead_shape_update: CREATE TRIGGER leads_lead_shape_update AFTER UPDATE OF data, id ON leads_lead\n             BEGIN DELETE FROM record_shape WHERE kind = 'lead' AND id IN (OLD.id, NEW.id); END",
     "index leads_lead_updated_at: CREATE INDEX leads_lead_updated_at ON leads_lead (updated_at)",
     "index sqlite_autoindex_leads_follow_up_1: ",
     "index sqlite_autoindex_leads_lead_1: ",

@@ -1,13 +1,14 @@
 # `leads` without SQL: what each query becomes
 
-Job 2, by `accounts`, on `d0d7891c7`. No kernel code yet: it comes after the
-shape stamp's code.
+Job 2, by `accounts`, on `d0d7891c7`. `Find::phone_ends` and `SideTable` are built, on the shape stamp's commit
+`f1a355746`. The new hook waits for its name.
 
 ## Open for F (sent 28 December, about 22:00)
 
 The hook gets a kernel handle in place of the raw connection. A module must
 name the handle's type, so I see no way without one new SDK name (`OnRecord`,
-say). May it be added?
+say). May it be added? Until then `on_created` still takes the connection: the
+one storage type left in `leads`.
 
 ## Decided (the founder, about 21:57, on F's reading)
 
@@ -74,7 +75,11 @@ only what `leads` needs.
 - `shop_claim_noted (claim)`: an id, with no record to go with. Fits once it
   says why its rows stay.
 - `crm_outreach_followup (id, reason)`: **does not fit (a).** `reason` is the
-  draft's free text, up to 300 characters. It belongs in the record.
+  draft's free text, kept a second time so an edit cannot unmark an automatic
+  follow-up. The text stays in the draft record, where it already is. The side
+  row would hold only which of the two marks it is (a declared word); holding
+  the words themselves unchanged is a rule on the record ("frozen after
+  create", below). That changes a stored shape: its own job.
 
 ## The side rows today, and after this change
 
@@ -107,7 +112,7 @@ old rows: a new stored shape, not in this job.
 
 ## What stays
 
-Four calls still take `tx.conn()`: `at`, `country_in`, and the CRM's
+Four functions still take the connection: `at`, `country_in`, and the CRM's
 `check_sms` and `send_sms`.
 
 ## The hardest queries of the five big modules
@@ -131,8 +136,23 @@ Four calls still take `tx.conn()`: `at`, `country_in`, and the CRM's
 - Already there, in `follow_up.rs`: erase and delete take the side row along;
   the commands' answers.
 
-## Budget (estimate)
+## Built differently from the sketch above
 
-SDK names: `SideTable`, the column kinds (one enum) and, if F agrees, the hook's
-handle: 3. About 25 kernel lines inside the circle and about 110 outside (the
-builder and the value checks add to the earlier 80).
+- Only two column kinds, `Id` and `Moment`: what `leads` needs.
+- `shape` must be 1: the kernel cannot add a later column yet, so it refuses
+  to pretend.
+- `row`, `add_row` and `set_row` reach only a table the module declared at
+  boot, never a record table and never a name made at run time.
+- The kinds refuse free text. They cannot tell that an `Id` holds a phone
+  number: that stays a matter of review.
+
+## Budget: what it came to
+
+| | Estimated | Measured |
+|---|---|---|
+| SDK names | 3 | 2 now (`SideTable`, `Column`), 3 with the hook |
+| Kernel lines in the circle | ~25 | 24 |
+| Kernel lines in all | ~135 | **356** (about 265 are `side_table.rs`: the value checks, three row calls, the boot checks, comments) |
+
+In the modules: raw queries 372 → 364, SQLite-only lines 497 → 494, storage
+types 304 → 296.
