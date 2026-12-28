@@ -2,19 +2,25 @@
 
 > **This page is on the branch `claude/trusting-cray-sgnwz2`, not on `dev`:** `git fetch origin claude/trusting-cray-sgnwz2 && git show FETCH_HEAD:docs/operations/2026-12-28-six-way-split.md`
 >
-> ## NOW: v0.18.50, commit 713c80d9a2bfbe6e75fb82ea86eba04d6c50645b, tree 675b8290816bfab83af4b3a71d40ff29974d4343
+> ## NOW: v0.18.50 waits for a new head
 >
-> Five machines: CI throughput, shop, Mbaneshi karbaft, export, steward worker 3. **Nobody is told a piece: each machine takes the longest free one itself**, all on this one commit. It waits by itself until `train/v0.18.50` shows a complete head, so it can be started at once. Nothing enters `dev` until the merge.
+> **713c80d9a does not count** (tree 675b8290): GitHub's `deploy` is red on it. Take no new piece on it. What was started may run on until the new head stands on `train/v0.18.50`; then it is stopped. `13` makes the new head.
 >
-> Each session runs this once, as a background command with the longest time allowed (two hours), and does nothing else on the machine. Replace `SESSION` by `shop` or `export` (its own name), `WORK` by its folder:
+> **The queue has a new number, 057329b8012d340d24b4479fce1fa75bc501cf3b.** It takes nothing before GitHub's `deploy` and `boundary` are green on the commit, and when the branch gets another tree it stops its piece itself and publishes why. So it can be started now and waits. (Whoever still runs 815ed71e6: end that first.)
+> - Only `check-queue` and its test differ from 815ed71e6. `scripts/mac-check` is the same byte for byte (checker 0741d20b1f144f22798d9a031ad5c15064899d80), and so is every file of the judge. **The judge stays 815ed71e67a2f49e3a90fede2eb70dd5fb8a11f0.**
+> - Tried on a throwaway origin with the real `mac-check` on the real 713c80d9a: a piece was running, the branch got another tree, within 15 s it was stopped, no compiler was left, the reason was published, and the piece began on the new head.
+>
+> Five machines: CI throughput, shop, Mbaneshi karbaft, export, steward worker 3. Nobody is told a piece: each machine takes the longest free one itself, all on one commit. Nothing enters `dev` until the merge.
+>
+> Each session runs this once, as a background command with the longest time allowed (two hours), and does nothing else on the machine. `SESSION` is its own name (`shop`, `export`, ...), `WORK` its folder:
 >
 > ```bash
-> git fetch -q origin claude/trusting-cray-sgnwz2 && git worktree add --detach ../check-queue 815ed71e67a2f49e3a90fede2eb70dd5fb8a11f0 && bash ../check-queue/scripts/check-queue SESSION WORK
+> git fetch -q origin claude/trusting-cray-sgnwz2 && git worktree add --detach ../check-queue-2 057329b8012d340d24b4479fce1fa75bc501cf3b && bash ../check-queue-2/scripts/check-queue SESSION WORK
 > ```
 >
 > Before it: Node 26 first in the PATH; `docker info` answers (else the two browser pieces go to others); a warm build folder linked as `WORK/target`; 30 GB free when there is none.
-> Longest first: without-leads 530, release 514, tests-p-z 503, browser-dashboard 400, tests-a-d 415, tests-e-o 354, binary + browser-site + clippy 345, cad + cad-module + clippy-cad 285, mcp 236, all-features + clippy-mcp 235, web + fmt + boundary + clippy-without-leads 190, tests-unit + tests-doc + module-list 180 (seconds, warm).
 > A red part: `13` and `5` at once; the others go on. If the queue fails on a machine, that machine stops and says so, and its piece is free again after 15 to 18 minutes; the version does not wait for the tool.
+> For `1`: before the merge see by hand that every second result has that checker (`7`'s finding; from the next version on the script looks itself).
 
 > **Do not run 39a3de54a** (the first head of `train/v0.18.50`). It is not complete; the complete form has another commit. Unfinished versions are prepared on `next/<version>`, and `train/<version>` is pushed only when complete.
 >
@@ -81,11 +87,11 @@ The founder's question, for v0.18.49, five machines, 7,760 machine seconds from 
 `scripts/check-queue`. A machine takes the longest piece nobody has, by creating a new branch `check-results/<tree>/claim/<piece>-<n>`; the server gives it to one machine only. Only branches `train/*`; the first claim fixes the commit; nothing is deleted. A piece without results is free again after twice its own time, 15 minutes at least.
 
 ```bash
-git fetch origin claude/trusting-cray-sgnwz2 && git worktree add --detach ../check-queue 815ed71e67a2f49e3a90fede2eb70dd5fb8a11f0
+git fetch origin claude/trusting-cray-sgnwz2 && git worktree add --detach ../check-queue-2 057329b8012d340d24b4479fce1fa75bc501cf3b
 ```
 
 ```bash
-bash ../check-queue/scripts/check-queue SESSION WORKFOLDER
+bash ../check-queue-2/scripts/check-queue SESSION WORKFOLDER
 ```
 
 - SESSION: `ci-throughput`, `shop`, `mbaneshi-karbaft`, `export`, `steward-worker-3`. Node 26 first in the PATH. A warm build folder is used by a link: `ln -s <it> WORKFOLDER/target`.
