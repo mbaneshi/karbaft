@@ -1,9 +1,10 @@
 # Claim on a resource (KERNEL.md, part 11)
 
-One page, no code. Read at `train/v0.18.44` (8a78d472). For F, then the founder.
+One page, no code. Read at `train/v0.18.44` (8a78d472). F has read it: two kinds, yes. It waits for the founder;
+nothing is built from it.
 
 **Proposal: two on purpose, one set of rules.** Keep the wallet's claim and the slot's claim as two
-implementations. Give them one vocabulary and one list of tests. Change no stored shape.
+implementations. Give them one vocabulary and one list of tests that runs. Change no stored shape.
 
 ## How each does the four steps today
 
@@ -51,35 +52,53 @@ Words and rules, no shared trait and no shared table:
 | --- | --- | --- | --- | --- |
 | `claim(ref, what, until)` | refused if it does not fit; same `ref`, same claim | `hold` | `appointment.hold` | `start_upload` |
 | `keep(claim)` | once; again is harmless | `capture` | `confirm` | `complete_upload` |
-| `drop(claim)` | again is harmless | `release` | `release_hold`, cancel | `abort_upload` |
+| `release(claim)` | again is harmless | `release` | `release_hold`, cancel | `abort_upload` |
 | `lapse` | an unkept claim ends at `until`, with or without a running job | job, sweep | cells, job, pass | quota sum, sweep |
 
 For the rows "Wallet's shop front" and "Paid plans": open the wallet's claim as it is (`hold`, `capture`,
 `release`, and the spend inside one transaction that paid plans use, `spend_tx`). A module that needs money held
 then uses this one and has no reason to build a fourth.
 
-Two decisions, not made here:
-1. Should the wallet's `lapse` take effect at `until` (free the money for the next hold, refuse a late capture)?
-   Code only, no new shape; it changes behaviour that callers rely on (a long upload).
-2. Should the rule "kernel owns claims on quantities; a module owns its exclusive things" go into KERNEL.md?
+## For KERNEL.md (F's wording)
+
+> The kernel has the rule and the tests of both kinds. It builds the quantity kind itself. The exclusive kind
+> lives in appointments today and comes into the kernel when a second module needs it, instead of being copied.
+>
+> On the day stock is counted in numbers, the quantity kind needs a unit instead of rial, and that changes a
+> stored shape. Not now.
+
+## A wallet hold should end at its own time (a separate part of the founder's question)
+
+As a slot and an upload do, the money is free at `until` without any job. Two conditions:
+
+- A late capture is neither refused in silence nor accepted in silence. It is checked like a new spend, up to
+  what is free; the rest is recorded with a clear event.
+- The caller gives the end time and can extend it. No fixed 15 minutes.
+
+It changes behaviour that callers rely on (a long upload, a long AI turn), so it is asked separately.
 
 ## What is stored
 
 Nothing changes. `wallet`, `wallet_hold`, `ledger_entry`, `appointments_occupancy`, the booking records and
 `storage_object` keep their shape. A shared claim table would be a new shape and would wait (FD-72).
 
-## Tests that should hold for both, and what exists
+## One set of rules: one list of tests that all three pass
 
-Found by test name; bodies were not read.
+"One set of rules" means something that runs: the same list, run against the wallet, the slot and storage. Today
+there is no such list. This is what the existing tests and code show. A name is a test seen by name; "code" means
+the code does it and no test was seen; bodies of the older tests were not read.
 
-| Rule | Wallet (`core/tests/wallet.rs`) | Slot (`modules/appointments/tests`) |
-| --- | --- | --- |
-| Two at once, one fits | `concurrent_holds_cannot_overspend` | `overlap`: `concurrent_holds_exactly_one_wins` |
-| Retry gives the same claim | `hold_is_idempotent_on_reference` | `hold`: `idempotent_retry_returns_the_same_booking` |
-| Lapsed claim frees | `expired_holds_are_released` | `overlap`: `expired_hold_cells_are_reclaimed`; `once_jobs`: `a_hold_expires_through_its_own_job` |
-| Keep after lapse | **none seen** | `confirm`: `expired_hold_cannot_confirm_and_frees_the_slot` |
-| Drop after keep does nothing / gives back | **none seen by name** | `confirm`: `release_hold_leaves_a_booked_booking_alone`; `overlap`: `cancel_frees_cells` |
-| Never over the limit | `balance_never_negative_over_a_random_walk` | `overlap`: `buffer_cell_blocks_a_neighbour`, `shared_unit_collides_across_providers` |
-| Stop between hold and keep | **none seen** | **none seen** (the job and pass tests come closest) |
+| Rule | Wallet (`core/tests/wallet.rs`) | Slot (`modules/appointments/tests`) | Storage (`core/tests/storage.rs`) |
+| --- | --- | --- | --- |
+| Never twice: two at once, one fits | `concurrent_holds_cannot_overspend` | `concurrent_holds_exactly_one_wins` | one after the other only: `quota_is_checked_before_urls_and_reserves_unfinished_uploads` |
+| The same reference again is harmless | `hold_is_idempotent_on_reference` | `idempotent_retry_returns_the_same_booking` | **not held: an upload has no reference; a retry reserves again** |
+| Keep once | code | `token_works_once` | code |
+| Release again is harmless | code | `release_hold_leaves_a_booked_booking_alone` (after keep); twice: code | **not held: a second abort answers an error** |
+| Ends at its own time without a running job | **not held: the money stays held** | `a_hold_left_unconfirmed_frees_the_slot_without_any_job` * | code; the removal: `the_sweep_removes_expired_files_and_abandoned_uploads` |
+| A crash in between | `a_stop_between_hold_and_capture_leaves_the_money_held` * (the job frees it) | as above * | the sweep test |
 
-Storage: `core/tests/storage.rs`, `quota_is_checked_before_urls_and_reserves_unfinished_uploads`.
+\* on `claude/tender-tesla-k25k7k-claim-tests` (8e858233), not in the train. So is
+`releasing_a_captured_hold_gives_nothing_back`.
+
+Three rows of this list fail today, two in storage and one in the wallet. They are what "one set of rules" would
+have to change.
