@@ -1,6 +1,11 @@
 //! The weight of a rendered page: what is counted, and when a save warns.
 
-use karb_server::page_weight::{Kind, Level, PAGE_BYTES, Part, Stored, Weight, judge, weigh};
+use karb_core::storage::{Kind as UploadKind, SITE_SUBJECT, Scope};
+use karb_core::{auth::Actor, config::Config, ctx::Ctx, module::Capabilities, site::SiteModule};
+use karb_server::app::build_app_with;
+use karb_server::page_weight::{
+    Kind, Level, PAGE_BYTES, Part, Stored, Weight, judge, weigh, weigh_with_uploads,
+};
 use karb_server::render::Renderer;
 
 const KIB: u64 = 1024;
@@ -139,4 +144,94 @@ fn a_rendered_page_of_the_default_theme_is_weighed_whole_and_is_light() {
     assert!(w.unknown.is_empty(), "{:?}", w.unknown);
     println!("default home page: {} bytes", w.total());
     assert!(judge(None, &w).is_empty(), "{}", w.total());
+}
+
+#[tokio::test]
+async fn an_uploaded_picture_weighs_what_the_media_route_would_send() {
+    let dir = tempfile::tempdir().unwrap();
+    let (_app, state) = build_app_with(
+        Config::minimal(dir.path()),
+        vec![Box::new(SiteModule)],
+        Capabilities::default(),
+    )
+    .await
+    .unwrap();
+    let noise = image::RgbImage::from_fn(1600, 900, |x, y| {
+        image::Rgb([(x * 7 + y) as u8, (y * 13) as u8, (x ^ y) as u8])
+    });
+    let mut png = std::io::Cursor::new(Vec::new());
+    noise.write_to(&mut png, image::ImageFormat::Png).unwrap();
+    let ctx = Ctx {
+        lang: None,
+        actor: Actor::system(),
+        clock: state.clock.clone(),
+        ids: state.ids.clone(),
+        cause: None,
+    };
+    let mut ids = Vec::new();
+    for kind in [UploadKind::Media, UploadKind::File] {
+        let file = state
+            .files
+            .storage
+            .put_small(
+                &ctx,
+                SITE_SUBJECT,
+                kind,
+                "p.png",
+                "image/png",
+                png.get_ref().clone(),
+            )
+            .await
+            .unwrap();
+        ids.push(file.id);
+    }
+    let size = async |width: u32| -> u64 {
+        let n: i64 = sqlx::query_scalar(
+            "SELECT size_bytes FROM storage_variant WHERE object_id = ? AND width = ?",
+        )
+        .bind(&ids[0])
+        .bind(width)
+        .fetch_one(&state.pool)
+        .await
+        .unwrap();
+        n as u64
+    };
+    let (media, private) = (&ids[0], &ids[1]);
+    for (html, expected) in [
+        (
+            format!(
+                "<img src=\"/media/{media}\" srcset=\"/media/{media}?w=320 320w, /media/{media}?w=640 640w\">"
+            ),
+            size(640).await,
+        ),
+        (format!("<img src=\"/media/{media}\">"), size(1280).await),
+        (
+            format!("<img src=\"/media/{media}?w=100\">"),
+            size(320).await,
+        ),
+    ] {
+        let w = weigh_with_uploads(&state.pool, &html, |_| None)
+            .await
+            .unwrap();
+        let pictures: Vec<u64> = w
+            .parts
+            .iter()
+            .filter(|p| p.kind == Kind::Picture)
+            .map(|p| p.bytes)
+            .collect();
+        assert_eq!(pictures, [expected], "{html}");
+    }
+    // A private file is not the site's to show, so it has no public size.
+    // Its owner's preview makes sizes for it too; they are not public.
+    state
+        .files
+        .storage
+        .preview_url(private, Scope::All, 320, state.clock.now())
+        .await
+        .unwrap();
+    let html = format!("<img src=\"/media/{private}\">");
+    let w = weigh_with_uploads(&state.pool, &html, |_| None)
+        .await
+        .unwrap();
+    assert_eq!(w.unknown, [format!("/media/{private}")]);
 }

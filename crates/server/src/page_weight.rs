@@ -5,7 +5,9 @@
 //! ([`weigh`]) is apart from judging ([`judge`]): the place where a save
 //! measures calls [`judge`], and nothing else decides.
 
-use std::collections::BTreeSet;
+use karb_core::storage::media::pick;
+use sqlx::SqlitePool;
+use std::collections::{BTreeSet, HashMap};
 
 /// The most a page may weigh before a save warns. A proposal: it waits for a
 /// yes or another number.
@@ -13,6 +15,9 @@ pub const PAGE_BYTES: u64 = 1024 * 1024;
 
 /// The width a phone asks a picture for, when the page offers several.
 const PHONE_PIXELS: u32 = 640;
+
+/// The width `/media/{id}` sends when the address asks for none.
+const ROUTE_PIXELS: u32 = 1280;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Kind {
@@ -187,6 +192,58 @@ pub fn weigh(html: &str, stored: impl Fn(&str) -> Option<Stored>) -> Weight {
     }
     page.inline(Kind::Html, markup as usize);
     page.weight
+}
+
+/// [`weigh`], with the site's uploaded pictures (`/media/{id}?w=`) counted at
+/// the stored size of the copy the media route would send. `stored` answers
+/// for every other address.
+pub async fn weigh_with_uploads(
+    pool: &SqlitePool,
+    html: &str,
+    stored: impl Fn(&str) -> Option<Stored>,
+) -> Result<Weight, sqlx::Error> {
+    let mut uploads = HashMap::new();
+    for url in weigh(html, &stored).unknown {
+        if let Some(bytes) = upload_size(pool, &url).await? {
+            uploads.insert(url, bytes);
+        }
+    }
+    Ok(weigh(html, |url| match uploads.get(url) {
+        Some(bytes) => Some(Stored {
+            bytes: *bytes,
+            text: None,
+        }),
+        None => stored(url),
+    }))
+}
+
+/// The stored size behind `/media/{id}`: the same pick as the public route,
+/// which serves only ready media, never a private file.
+async fn upload_size(pool: &SqlitePool, url: &str) -> Result<Option<u64>, sqlx::Error> {
+    let Some(rest) = url.strip_prefix("/media/") else {
+        return Ok(None);
+    };
+    let (id, query) = rest.split_once('?').unwrap_or((rest, ""));
+    let want = query
+        .split('&')
+        .find_map(|pair| pair.strip_prefix("w="))
+        .and_then(|w| w.parse().ok())
+        .unwrap_or(ROUTE_PIXELS)
+        .min(4096);
+    let rows: Vec<(String, u32, i64)> = sqlx::query_as(
+        "SELECT v.name, v.width, v.size_bytes FROM storage_variant v
+         JOIN storage_object o ON o.id = v.object_id
+         WHERE o.id = ? AND o.kind = 'media' AND o.state = 'ready'",
+    )
+    .bind(id)
+    .fetch_all(pool)
+    .await?;
+    let names: Vec<(String, u32)> = rows.iter().map(|r| (r.0.clone(), r.1)).collect();
+    Ok(pick(&names, want).and_then(|name| {
+        rows.iter()
+            .find(|r| r.0 == name)
+            .and_then(|r| u64::try_from(r.2).ok())
+    }))
 }
 
 struct Gather<'a, F> {
