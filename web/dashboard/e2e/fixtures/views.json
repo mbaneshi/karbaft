@@ -1576,6 +1576,18 @@
             "type": "string",
             "x-label": "پیشوند شناسه"
           },
+          "layout": {
+            "enum": [
+              "table",
+              "cards"
+            ],
+            "type": "string",
+            "x-label": "چیدمان فهرست",
+            "x-labels": [
+              "جدول",
+              "کارت"
+            ]
+          },
           "newPage": {
             "pattern": "^[a-z][a-z0-9_-]*$",
             "type": "string",
@@ -1631,7 +1643,8 @@
           "searchHint",
           "emptyTitle",
           "emptyText",
-          "emptyAction"
+          "emptyAction",
+          "layout"
         ]
       },
       "slots": [],

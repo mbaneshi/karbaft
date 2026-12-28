@@ -1,6 +1,8 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/svelte';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { Problem } from '$lib/api/core';
+import { Frame, frameActionContext } from '$lib/frameAction.svelte';
+import { KIT_DATA } from '$lib/messages/kit-data';
 import { PATTERNS } from '$lib/messages/patterns';
 import EntityForm from './EntityForm.svelte';
 import ListDetail from './ListDetail.svelte';
@@ -272,6 +274,100 @@ describe('what a screen document chooses in a list', () => {
 		await fireEvent.submit(box.closest('form')!);
 		await fireEvent.click(await screen.findByRole('button', { name: 'ثبت سفارش' }));
 		expect(await screen.findByRole('dialog')).toBeInTheDocument();
+	});
+});
+
+describe('a list that is a page’s whole content (a layout is named)', () => {
+	beforeEach(() => goto.mockClear());
+	const create = PATTERNS.create(SALES_ENTITY.label);
+	const none = async () => ({ rows: [], next: null });
+
+	it('hands "new" to the header of a page that takes it, and takes it back when it goes', async () => {
+		const frame = new Frame();
+		const { unmount } = render(ListDetail, { props: { ...business(SALES_ENTITY, [...seedSales], 5), layout: 'table' }, context: frameActionContext(frame) });
+		await waitFor(() => expect(frame.action?.label).toBe(create));
+		expect(screen.queryByRole('button', { name: create })).toBeNull();
+		frame.action!.run();
+		expect(await screen.findByRole('dialog')).toBeInTheDocument();
+		unmount();
+		expect(frame.action).toBeNull();
+	});
+
+	it('hands nothing over without the create command, and keeps its own button where no header takes it', async () => {
+		const frame = new Frame();
+		const b = business(SALES_ENTITY, [...seedSales], 5);
+		const { unmount } = render(ListDetail, { props: { ...b, run: undefined, layout: 'table' }, context: frameActionContext(frame) });
+		await grid(SALES_ENTITY.labelPlural);
+		expect(frame.action).toBeNull();
+		unmount();
+		render(ListDetail, { ...b, layout: 'table' });
+		expect(screen.getByRole('button', { name: create })).toBeInTheDocument();
+	});
+
+	it('one button opens the tools and counts the filters; the editor starts anew each time', async () => {
+		render(ListDetail, { ...business(SALES_ENTITY, [...seedSales], 5), layout: 'table', filters: [{ column: 'number', op: 'contains', value: '10' }] });
+		await grid(SALES_ENTITY.labelPlural);
+		const tools = screen.getByRole('button', { name: PATTERNS.toolsWith('۱') });
+		expect(tools).toHaveAttribute('aria-expanded', 'false');
+		await fireEvent.click(tools);
+		expect(tools).toHaveAttribute('aria-expanded', 'true');
+		const add = screen.getByRole('button', { name: KIT_DATA.addFilter });
+		await fireEvent.click(add);
+		await fireEvent.input(await screen.findByLabelText(KIT_DATA.filterValue), { target: { value: '1003' } });
+		await fireEvent.click(add);
+		await waitFor(() => expect(screen.queryByLabelText(KIT_DATA.filterValue)).toBeNull());
+		await fireEvent.click(add);
+		expect(await screen.findByLabelText(KIT_DATA.filterValue)).toHaveValue('');
+	});
+
+	it('when nothing matches, one button clears the search and the filters, and the search box has the focus', async () => {
+		const b = business(SALES_ENTITY, [...seedSales], 5);
+		render(ListDetail, { ...b, layout: 'table', filters: [{ column: 'number', op: 'eq', value: 'هیچ' }] });
+		expect(await screen.findByRole('button', { name: PATTERNS.toolsWith('۱') })).toBeInTheDocument();
+		await screen.findByText(PATTERNS.noMatchText);
+		await fireEvent.click(screen.getByRole('button', { name: KIT_DATA.clearFilters }));
+		await waitFor(async () => expect(within(await grid(SALES_ENTITY.labelPlural)).getAllByRole('row')).toHaveLength(6));
+		const box = screen.getByRole('searchbox');
+		expect(box).toHaveFocus();
+		await fireEvent.input(box, { target: { value: 'هیچ' } });
+		await fireEvent.submit(box.closest('form')!);
+		await fireEvent.click(await screen.findByRole('button', { name: PATTERNS.clearSearch }));
+		expect(box).toHaveValue('');
+	});
+
+	it('leaves out the system’s own columns and, in the detail, the facts with nothing in them', async () => {
+		const internal = { key: 'version', label: 'version', kind: 'integer' as const, sortable: true, mask: 'visible' as const };
+		const entity = { ...SALES_ENTITY, columns: [internal, ...SALES_ENTITY.columns] };
+		const b = business(entity, [{ ...seedSales[0], status: '', version: 3 }], 5);
+		const shows = async (props: object) => {
+			const { unmount } = render(ListDetail, { ...b, ...props });
+			const g = await grid(entity.labelPlural);
+			await waitFor(() => expect(within(g).getAllByRole('row')).toHaveLength(2));
+			const heads = within(g).getAllByRole('columnheader').map((h) => h.textContent?.trim());
+			await openFirst(entity.labelPlural);
+			await waitFor(() => expect(document.querySelectorAll('[data-field]').length).toBeGreaterThan(0));
+			const facts = [...document.querySelectorAll<HTMLElement>('[data-field]')].map((f) => f.dataset.field);
+			unmount();
+			return { heads, facts };
+		};
+		const page = await shows({ layout: 'table' });
+		expect(page.heads).not.toContain('version');
+		expect(page.facts).toEqual(['number', 'customer', 'amount']);
+		// The table page of the database shows everything, as before.
+		const plain = await shows({});
+		expect(plain.heads).toContain('version');
+		expect(plain.facts).toEqual(['version', 'number', 'customer', 'amount', 'status']);
+	});
+
+	it('an empty list offers the first one, only to a person who may create', async () => {
+		const b = business(SALES_ENTITY, [], 5);
+		const { unmount } = render(ListDetail, { props: { ...b, load: none, layout: 'table', emptyAction: 'اولین سفارش' }, context: frameActionContext() });
+		await fireEvent.click(await screen.findByRole('button', { name: 'اولین سفارش' }));
+		expect(await screen.findByRole('dialog')).toBeInTheDocument();
+		unmount();
+		render(ListDetail, { ...b, load: none, run: undefined, layout: 'table', emptyTitle: 'هنوز سفارشی نیست', emptyAction: 'اولین سفارش' });
+		await screen.findByText('هنوز سفارشی نیست');
+		expect(screen.queryByRole('button', { name: 'اولین سفارش' })).toBeNull();
 	});
 });
 

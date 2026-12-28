@@ -14,7 +14,9 @@
 	import type { Filter, HistoryEntry, Row } from '$lib/api/daftar';
 	import { NETWORK_ERROR, Problem } from '$lib/api/core';
 	import { problemMessage } from '$lib/messages';
+	import { KIT_DATA } from '$lib/messages/kit-data';
 	import { PATTERNS } from '$lib/messages/patterns';
+	import { useFrameAction } from '$lib/frameAction.svelte';
 	import Button from '../Button.svelte';
 	import EmptyState from '../EmptyState.svelte';
 	import ErrorPanel from '../ErrorPanel.svelte';
@@ -26,7 +28,12 @@
 	import DataTable from '../data/DataTable.svelte';
 	import HistoryDiff from '../data/HistoryDiff.svelte';
 	import RevealCell from '../data/RevealCell.svelte';
+	import { faDigits } from '../digits';
 	import { cellText } from '../data/format';
+	import ColumnChoices from '../data/ColumnChoices.svelte';
+	import KindValue from '../data/KindValue.svelte';
+	import RecordCards from '../data/RecordCards.svelte';
+	import { kindColumns } from '../data/references.svelte';
 	import type { TableColumn, TableQuery } from '../data/table';
 	import EntityForm from './EntityForm.svelte';
 	import type {
@@ -86,7 +93,8 @@
 		visible = $bindable(untrack(() => firstShown(entity.columns, columns))),
 		openKey,
 		idPrefix = 'ld-',
-		actions
+		actions,
+		layout
 	}: {
 		entity: EntityDescription;
 		load: ListLoader;
@@ -128,21 +136,67 @@
 		idPrefix?: string;
 		/** Extra toolbar buttons (export, …); receives what the list shows. */
 		actions?: Snippet<[ListState]>;
+		/**
+		 * The same list as a table or as cards, its columns drawn by their kinds
+		 * (data/kinds.ts). Absent: the plain table, as before.
+		 */
+		layout?: 'table' | 'cards';
 	} = $props();
+
+	const drawn = kindColumns(
+		() => entity,
+		() => !!layout
+	);
 
 	const canEdit = $derived(!!loadValue && !!entity.commands.update);
 	const canCreate = $derived(!!entity.commands.create && !!run);
 
 	// ---- what a document chooses; a name the entity does not have is passed over ----
+	/**
+	 * A column nobody gave a name (the row's id, its version) is the system's own:
+	 * a page made for a shop's owner leaves it out, unless its document asks for it.
+	 */
+	const known = $derived.by(() => {
+		const named = layout ? drawn.columns.filter((c) => c.label !== c.key) : [];
+		return named.length ? named : drawn.columns;
+	});
 	const ordered = $derived.by(() => {
-		if (!columns) return entity.columns;
-		const first = [...new Set(columns)].flatMap((k) => entity.columns.filter((c) => c.key === k));
-		return [...first, ...entity.columns.filter((c) => !first.includes(c))];
+		if (!columns) return known;
+		const first = [...new Set(columns)].flatMap((k) => drawn.columns.filter((c) => c.key === k));
+		return [...first, ...known.filter((c) => !first.includes(c))];
 	});
 	const firstSort = $derived(entity.columns.find((c) => c.key === sort)?.sortable ? sort : undefined);
 	const pageOf = (name?: string) => (name && pages && Object.hasOwn(pages, name) ? `${base}${pages[name]}` : undefined);
 	const rowBase = $derived(pageOf(rowPage));
 	const newHref = $derived(pageOf(newPage));
+
+	/**
+	 * With a `layout` the list is a page's whole content: its tools stand in one
+	 * line (on a phone behind one button that counts the filters), "new" goes to
+	 * the page's header where the route gives it a place, and an empty list has
+	 * a next step.
+	 */
+	const whole = $derived(!!layout);
+	const frame = useFrameAction();
+	const inHeader = $derived(whole && !!frame);
+	$effect(() => {
+		if (inHeader && canCreate) return frame!.offer({ label: PATTERNS.create(entity.label), run: startCreate });
+	});
+	let toolsOpen = $state(false);
+	let editing = $state(false);
+	let picking = $state(false);
+	const clearLabel = $derived(!filters.length ? PATTERNS.clearSearch : q ? PATTERNS.clearBoth : KIT_DATA.clearFilters);
+	function clearAll() {
+		clearTimeout(timer);
+		typed = '';
+		q = '';
+		filters = [];
+		// The button is gone with the words around it.
+		document.getElementById(`${idPrefix}search`)?.focus();
+	}
+	/** A fact with nothing in it is not a line of such a page's detail; a masked one says so. */
+	const says = (cell: Row['cells'][string] | undefined) =>
+		!!cell && (!whole || cell.state !== 'value' || !(cell.value === null || cell.value === '' || (Array.isArray(cell.value) && !cell.value.length)));
 	const hrefOf = (r: Row) => `${rowBase}/${encodeURIComponent(r.key)}`;
 
 	// ---- search (applied after a short pause) and list refresh ----
@@ -243,7 +297,7 @@
 	function backToRow(e: Event) {
 		if (!from || from.cell.isConnected || !table) return;
 		const r = shownRows.findIndex((x) => x.key === from!.key) + 1;
-		const cell = r > 0 ? table.querySelector<HTMLElement>(`tbody [data-r="${r}"][data-c="${from.cell.dataset.c}"]`) : null;
+		const cell = r > 0 ? table.querySelector<HTMLElement>(`[data-r="${r}"]${from.cell.dataset.c ? `[data-c="${from.cell.dataset.c}"]` : ''}`) : null;
 		const target = cell ?? table.querySelector<HTMLElement>('[role="grid"] [tabindex="0"]');
 		if (!target) return;
 		e.preventDefault();
@@ -252,7 +306,7 @@
 
 	function openRow(r: Row) {
 		if (rowBase) return void goto(hrefOf(r));
-		const cell = (document.activeElement as HTMLElement | null)?.closest<HTMLElement>('td[data-r]');
+		const cell = (document.activeElement as HTMLElement | null)?.closest<HTMLElement>('[data-r]');
 		from = cell && table?.contains(cell) ? { cell, key: r.key } : null;
 		mode = 'view';
 		notice = '';
@@ -315,27 +369,53 @@
 {/snippet}
 
 {#snippet emptyButton()}
-	<Button variant="primary" icon="plus" onclick={startCreate}>{emptyAction}</Button>
+	<Button variant="primary" icon="plus" onclick={startCreate}>{emptyAction ?? PATTERNS.create(entity.label)}</Button>
 {/snippet}
 
 {#snippet emptySlot()}
-	<EmptyState title={emptyTitle} text={emptyText} icon="table" action={emptyAction && canCreate ? emptyButton : undefined} />
+	<EmptyState title={emptyTitle} text={emptyText} icon="table" action={(emptyAction || whole) && canCreate ? emptyButton : undefined} />
 {/snippet}
 
-<div class="list-detail">
+{#snippet noMatchSlot()}
+	<EmptyState title={KIT_DATA.noRows} text={PATTERNS.noMatchText} icon="search">
+		{#snippet action()}<Button onclick={clearAll}>{clearLabel}</Button>{/snippet}
+	</EmptyState>
+{/snippet}
+
+<div class="list-detail" class:whole>
 	<div class="bar">
 		{#if searchable}
 			<form class="search" role="search" aria-label={PATTERNS.searchIn(entity.labelPlural)} onsubmit={applyNow}>
 				<TextField id="{idPrefix}search" type="search" label={searchLabel ?? PATTERNS.search} hint={searchHint} bind:value={typed} oninput={onsearch} />
 			</form>
 		{/if}
+		{#if whole}
+			<div class="open-tools">
+				<Button aria-expanded={toolsOpen} aria-controls="{idPrefix}tools" onclick={() => (toolsOpen = !toolsOpen)}
+					>{filters.length ? PATTERNS.toolsWith(faDigits(filters.length)) : PATTERNS.tools}</Button
+				>
+			</div>
+			<div class="tools" class:open={toolsOpen} id="{idPrefix}tools">
+				<ColumnChoices {idPrefix} columns={drawn.columns} bind:filters />
+				<div class="tool-buttons">
+					<Button icon="plus" aria-expanded={editing} onclick={() => (editing = !editing)}>{KIT_DATA.addFilter}</Button>
+					<Button icon="table" aria-expanded={picking} onclick={() => (picking = !picking)}>{KIT_DATA.columns}</Button>
+				</div>
+			</div>
+		{/if}
+		{#if !whole || actions || (canCreate && !inHeader)}
 		<div class="bar-actions">
 			{@render actions?.({ q, filters, visible })}
-			{#if canCreate}
+			{#if canCreate && !inHeader}
 				<Button variant="primary" icon="plus" onclick={startCreate}>{PATTERNS.create(entity.label)}</Button>
 			{/if}
 		</div>
+		{/if}
 	</div>
+
+	{#snippet cardRows({ rows, columns }: { rows: Row[]; columns: TableColumn[] })}
+		<RecordCards label={entity.labelPlural} {rows} {columns} titleColumn={entity.titleColumn} rowHref={rowBase ? hrefOf : undefined} onrowopen={openRow} />
+	{/snippet}
 
 	<!-- Enter on a cell opens the row (keyboard); a click on a cell does the same here. -->
 	<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
@@ -351,9 +431,14 @@
 				bind:visible
 				bind:filters
 				reveal={reveal ? revealSlot : undefined}
-				empty={(emptyTitle || emptyText || emptyAction) && !q ? emptySlot : undefined}
+				empty={(whole || emptyTitle || emptyText || emptyAction) && !q ? emptySlot : undefined}
 				rowHref={rowBase ? hrefOf : undefined}
+				noMatch={whole && (q || filters.length) ? noMatchSlot : undefined}
+				tools={whole ? 'panels' : true}
+				bind:editing
+				bind:picking
 				onrowopen={openRow}
+				drawRows={layout === 'cards' ? cardRows : undefined}
 			/>
 		{/key}
 	</div>
@@ -377,9 +462,9 @@
 			<section aria-labelledby="{idPrefix}details">
 				<h3 id="{idPrefix}details">{PATTERNS.details}</h3>
 				<dl class="fields">
-					{#each entity.columns as c (c.key)}
+					{#each whole ? ordered : drawn.columns as c (c.key)}
 						{@const cell = row.cells[c.key]}
-						{#if cell}
+						{#if cell && says(cell)}
 							<div class="field" data-field={c.key}>
 								<dt>{c.label}</dt>
 								<dd>
@@ -395,6 +480,8 @@
 										<Link href={link(c.foreignKey, cell.value)!} aria-label={PATTERNS.related(c.foreignKey.table)}
 											><bdi>{cellText(cell, c.kind)}</bdi></Link
 										>
+									{:else if c.show}
+										<KindValue value={cell.value} show={c.show} />
 									{:else}
 										<bdi>{cellText(cell, c.kind)}</bdi>
 									{/if}
@@ -462,6 +549,74 @@
 		display: flex;
 		flex-wrap: wrap;
 		gap: var(--space-gap-inline);
+	}
+	/* The tools of a list that is a page's whole content: one line, the inputs in it at one height. */
+	.whole {
+		container-type: inline-size;
+	}
+	.whole .bar {
+		align-items: flex-start;
+	}
+	.whole .search {
+		flex: 2 1 12rem;
+	}
+	.whole .tools {
+		display: flex;
+		flex: 5 1 24rem;
+		flex-wrap: wrap;
+		align-items: flex-start;
+		gap: var(--space-gap-inline);
+		min-inline-size: 0;
+	}
+	.whole .tools :global(.choices) {
+		flex: 1 1 14rem;
+		flex-wrap: nowrap;
+	}
+	.whole .tools :global(.choices > *) {
+		flex: 1 1 6rem;
+		min-inline-size: 0;
+		margin-block-end: 0;
+	}
+	.tool-buttons {
+		display: flex;
+		flex-wrap: wrap;
+		gap: var(--space-gap-inline);
+		margin-inline-start: auto;
+	}
+	.whole .tool-buttons,
+	.whole .bar-actions {
+		/* the height of a field's label */
+		margin-block-start: calc(1lh + 0.1rem);
+	}
+	.open-tools {
+		display: none;
+	}
+	@container (max-width: 40rem) {
+		.whole .bar {
+			flex-wrap: wrap;
+		}
+		.open-tools {
+			display: block;
+			margin-block-start: calc(1lh + 0.1rem);
+		}
+		.whole .search {
+			flex: 1 1 9rem;
+		}
+		.whole .tools {
+			display: none;
+			flex-basis: 100%;
+		}
+		.whole .tools.open {
+			display: flex;
+		}
+		.whole .tools :global(.choices) {
+			flex-basis: 100%;
+			flex-wrap: wrap;
+		}
+		.whole .tool-buttons {
+			margin-block-start: 0;
+			margin-inline-start: 0;
+		}
 	}
 	.table {
 		min-inline-size: 0;

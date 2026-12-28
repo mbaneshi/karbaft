@@ -24,6 +24,7 @@ export const KIT_DATA = {
 	revealFailed: 'Não foi possível mostrar.',
 	maskedLabel: 'Dados pessoais, ocultos',
 	hidden: 'Não apresentado',
+	all: 'Todos',
 	empty: 'Vazio',
 	yes: 'Sim',
 	no: 'Não',

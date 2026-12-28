@@ -73,7 +73,7 @@ pub struct Product {
         )
     )]
     pub price_rial: i64,
-    #[schemars(extend("x-label" = "موجود است", "x-agent" = true))]
+    #[schemars(extend("x-label" = "موجود است", "x-labels" = ["موجود", "ناموجود"], "x-agent" = true))]
     pub in_stock: bool,
     #[schemars(
         length(max = 12),
@@ -94,7 +94,7 @@ pub struct Product {
     /// save: a save sees one row only.
     #[schemars(length(max = 30), extend("x-label" = "ویژگی‌ها"))]
     pub attributes: Vec<AttrValue>,
-    #[schemars(extend("x-label" = "منتشر شود", "x-agent" = true))]
+    #[schemars(extend("x-label" = "منتشر شود", "x-labels" = ["منتشرشده", "پیش‌نویس"], "x-agent" = true))]
     pub published: bool,
 }
 

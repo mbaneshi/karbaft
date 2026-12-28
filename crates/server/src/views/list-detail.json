@@ -20,7 +20,8 @@
       "searchHint",
       "emptyTitle",
       "emptyText",
-      "emptyAction"
+      "emptyAction",
+      "layout"
     ],
     "required": [],
     "additionalProperties": false,
@@ -90,6 +91,18 @@
       "emptyAction": {
         "type": "string",
         "x-label": "نوشتهٔ دکمهٔ فهرست خالی"
+      },
+      "layout": {
+        "type": "string",
+        "x-label": "چیدمان فهرست",
+        "enum": [
+          "table",
+          "cards"
+        ],
+        "x-labels": [
+          "جدول",
+          "کارت"
+        ]
       }
     }
   },
