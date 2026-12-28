@@ -14,12 +14,20 @@ export PATH=$t/bin:$PATH
 parts=$(bash "$here/check-queue" --pieces | tr ',' '\n')
 # shellcheck disable=SC2086 # one word a part
 printf 'echo "%s: a command"\n' $parts >"$t/s/mac-check"
+printf '#!/bin/sh\necho "${GATE:-success} deploy"; echo "success boundary"\n' >"$t/s/ci-jobs"
+cp "$here/ci-verdict" "$t/s/"
+export QUEUE_SECONDS=0.1
 # The run of a piece: publishes green results, red for $RED, none with $DIES.
 cat >"$t/s/check-share" <<'X'
 set -euo pipefail
-case ${MAC_CHECK_WHY:-} in *drawn*) again=again: ;; *) again= ;; esac
+case ${MAC_CHECK_WHY:-} in *drawn*) again=again: && sleep 1.1 ;; *) again= ;; esac
 echo "$MAC_CHECK_PUBLISH $again$1 ${2:0:9}" >>"$RAN"
 [ -z "${DIES:-}" ] || exit 1
+if [ -n "${SLOW:-}" ]; then
+	[ -d "$4/tree" ] || git worktree add -q --detach "$4/tree" "$2"
+	git -C "$4/tree" checkout -q --detach "$2"
+	mkdir -p "$4/out/run-1" && : >"$4/out/run-1/run.77-1.start" && : >"$SLOW" && sleep 20 && : >"$SLOW.end"
+fi
 [ -d "$4/tree" ] || git worktree add -q --detach "$4/tree" "$2"
 export GIT_INDEX_FILE=$4.index
 rm -f "$GIT_INDEX_FILE"
@@ -50,6 +58,9 @@ version claude/unready x
 is "a version that is not on train/* is left alone" "$(q shop)" "nothing to do"
 version train/v1 one
 one=$(git rev-parse HEAD)
+is "nothing before GitHub's deploy is green" "$(GATE=failure q shop | cut -d' ' -f3-)" "$(git rev-parse --short=9 HEAD) waits: deploy on GitHub is failure
+do"
+is "and nothing was claimed" "$(git ls-remote origin "refs/heads/check-results/*" | wc -l)" 0
 q shop >/dev/null; is "the longest piece goes first" "$(last)" "shop without-leads"
 q export b >/dev/null; is "the next machine takes the next piece" "$(last)" "export release"
 NO_DOCKER=1
@@ -134,6 +145,18 @@ is "and the first claim is still there" "$(git ls-remote origin "refs/heads/chec
 # The branch gets a new commit with the same tree: the run stays on the first one.
 git push -q origin "$(git commit-tree "$five^{tree}" -p "$five" -m again):refs/heads/train/v5"
 q shop >/dev/null; is "one commit for all pieces of a tree" "$(tail -1 "$RAN" | cut -d' ' -f3)" "${five:0:9}"
+
+# A new head while a piece runs.
+git push -q origin ":refs/heads/train/v5"
+version train/v10 ten
+ten=$(git rev-parse HEAD)
+SLOW=$t/slow q shop >"$t/dropped" &
+until [ -e "$t/slow" ]; do sleep 0.1; done
+version train/v10 eleven train/v10
+wait
+is "a piece on an old head is stopped" "$(grep -c "is stopped" "$t/dropped") $([ -e "$t/slow.end" ] && echo ended || echo cut)" "1 cut"
+is "and the run says why" "$(git fetch -q origin "+refs/heads/check-results/*:refs/remotes/r/*" && git show "$(git for-each-ref --format='%(refname)' "refs/remotes/r/$(git rev-parse "$ten^{tree}")/shop/")":results/said.reason)" "77-1=stopped, train/v10 has a new head $(git rev-parse --short=9 HEAD)"
+q shop >/dev/null; is "then the new head begins" "$(tail -1 "$RAN" | cut -d' ' -f3)" "$(git rev-parse --short=9 HEAD)"
 
 # dev moved: a version without dev's tip waits.
 git checkout -q --detach origin/dev && echo new >g && git add g && git commit -qm new && git push -q origin HEAD:refs/heads/dev
