@@ -1,5 +1,5 @@
 # The measure for see-through surfaces (glass, layers): text must read over the
 # worst ground, from the colours alone. Kernel because it is what a save checks,
 # beside theme's PAIRS: outside it, a save path could store unreadable text.
-# 31 lines in theme/see_through.rs and 1 in theme/mod.rs.
-32
+# 73 lines in theme/see_through.rs and 1 in theme/mod.rs.
+74

@@ -4,7 +4,7 @@ A site has no browser. So a measure is either **proved from the data** (Rust, at
 
 | Measure | From the data, at saving | Needs a drawn page | Opens |
 |---|---|---|---|
-| **Text readable** | solid pairs (today, `PAIRS`); see-through surface over the worst ground (**built**, below); a free gradient, bounded by its stops | text straight on a photo or video with no surface under it: refused by rule rather than looked at | free colour, gradient, glass |
+| **Text readable** | solid pairs (today, `PAIRS`); see-through surface, free colour and gradient (**built**, below) | text straight on a photo or video with no surface under it: refused by rule rather than looked at | free colour, gradient, glass |
 | **Text not covered** | only if the format makes it so: text always above see-through and decoration, and two text boxes never placed freely over each other | any free position or negative margin: text height depends on font, width and words | canvas, layers, free values |
 | **Phone width** (360 px) | each free value inside bounds that cannot overflow: no fixed width above 360, no unbroken box | wrapping of real words, and everything the bounds do not cover | free values, canvas, fonts |
 | **Weight of the page** | bytes of the HTML, CSS and script as rendered in Rust, plus stored sizes of fonts, pictures and video; script already has its 2,048 ceiling | nothing | fonts, video, later code |
@@ -31,8 +31,13 @@ It stays a safe bound when see-through layers are stacked (the lower ones are ju
 Presets (5, light and dark), least opacity of a raised surface for 4.5:1: **default text 53–65%, muted 83–84%,
 brand 56–78%**. Muted text does not belong on glass.
 
+**Free colour and gradient** use the same function: `seen` turns a free colour or a role into the hex that is painted,
+and `gradient_contrast` walks every pair of stops (a gradient can be darker between two stops than at both). **A rule
+for whoever writes the CSS:** gradient stops go out as hex, so a browser mixes them in sRGB; as `oklch()` it would mix
+through colours nobody measured.
+
 **Does not cover:** see-through *text*; blending other than the normal one; the hand-written `rgba()` values in theme
-CSS. **Nothing calls it yet:** no stored value is see-through today.
+CSS. **Nothing calls it yet:** no stored value is see-through or free today, so nothing is refused yet either.
 
 ## Text over a picture (the veil, `scrim`)
 The picture is not known; the veil is. It is the inverse band's ground at 55% (`soft`) or 75% (`strong`) under that
