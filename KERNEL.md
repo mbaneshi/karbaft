@@ -14,12 +14,12 @@ Eleven things, each with the one line the entry rule asks for: which guarantee i
 
 | # | Part | Guarantee lost outside | Today |
 |---|---|---|---|
-| 1 | Who (person, key, agent, system as one value) | one answer to "who did this", so authority and audit cannot be tied to anyone | half: four places keep their own |
+| 1 | Who (person, agent, visitor, job as one value; a key is what one of them acts with, not a fifth kind) | one answer to "who did this", so authority and audit cannot be tied to anyone | half: four places keep their own |
 | 2 | Record (stored shape, schema, optimistic lock) | the transaction, and complete export and deletion | half: no ready constraint between records yet |
 | 3 | Command (one typed door for people, agent and API) | control of authority: nothing checks before it acts | works |
 | 4 | Authority (permissions, deny by default, autonomy levels) | control of authority | half: waits for "who" |
 | 5 | Event ledger (append-only, hash-chained) | the audit that is written in the same transaction | works |
-| 6 | Outbound queue | a message that is committed in the same transaction as its cause | works |
+| 6 | Outbound queue | a message that is committed in the same transaction as its cause | works; publishing to a channel still goes out directly (`content_deliver.rs:40`) |
 | 7 | Time (clock, jobs, windows) | control of authority later: a job runs with the permissions its module declared, not those of whoever created it | works |
 | 8 | Port (provider adapters, failover, metering) | control of what leaves the site, and of its cost | works |
 | 9 | Catalogue of abilities | control of authority: no list of what can act | works |
@@ -41,11 +41,11 @@ Open: approval by several people, an immutable money ledger, where the live chan
 
 ## Rules
 
-- **Two tests to enter, one line each.** A capability is kernel only if (1) the product's destination cannot be built without it, and (2) a guarantee is lost when it lives outside: a transaction, the ledger, control of authority, or complete export and deletion. Every entry carries one line saying which guarantee is lost outside. Replaces "two consumers to enter, three to freeze" (founder, 2026-12-28). A consumer count is still evidence, no longer the rule. It enters as `proposed` (with its review date) and is `admitted` when its shape has held. Catalog and build order: [`docs/PRIMITIVES.md`](docs/PRIMITIVES.md).
+- **Two tests to enter, one line each.** A capability is kernel only if (1) the product's destination cannot be built without it, and (2) a guarantee is lost when it lives outside: a transaction, the ledger, control of authority, or complete export and deletion. Every entry carries one line saying which guarantee is lost outside. Replaces "two consumers to enter, three to freeze" (founder, 2026-12-28). A consumer count is still evidence, no longer the rule. It enters as `proposed` (with its review date) and is `admitted` (frozen) only after its shape was tried on a real case. The rows below entered under the old rule (two consumers to enter, three to freeze) and get their "guarantee lost" line when they are next touched. Catalog and build order: [`docs/PRIMITIVES.md`](docs/PRIMITIVES.md).
 - **A text is no leave to move.** Nothing moves into or out of the kernel or the server because this page says so; every move is asked separately (founder, 2026-12-28).
-- **Review date.** Every `proposed` primitive carries a review date 60 days after it entered. No third consumer by then means deciding again whether it belongs in the kernel.
+- **Review date.** Every `proposed` primitive carries a review date 60 days after it entered. If its shape has not been tried on a real case by then, decide again whether it belongs in the kernel.
 - **One line of justification.** Each admitted primitive states what it does and why it belongs in the kernel rather than in a plugin. If that line can't be written, it isn't kernel.
-- **A new primitive brings its proof.** At its second consumer it brings one contract test that both consumers run, and a kernel invariant (K) if it touches writes or outside effects.
+- **A new primitive brings its proof.** When it enters it brings one contract test that every consumer runs, and a kernel invariant (K) if it touches writes or outside effects.
 - **The judges do not change silently.** A change to `crates/core/tests/architecture.rs`, `crates/core/tests/sdk_boundary.rs`, `crates/core/tests/frozen_migrations.rs` (or its frozen list) or `crates/server/tests/kernel_invariants.rs` does not sit in the same pull request as the kernel code it judges, unless the pull request text names it and the second session that runs the change confirms it.
 - **Mechanism or meaning.** The kernel owns mechanisms: a counter, a time window, a suppression check, a record of what is known. Modules own meaning: what consent, a daily limit or success is. Each concept has one owner.
 - **Three kinds of result, kept apart.** A command committed, an outside effect reached the world, and a goal was met are three different facts, each with its own states. A record of one never stands in for another. The goal kind stays a sentence until something reads it.
@@ -60,7 +60,7 @@ Open: approval by several people, an immutable money ledger, where the live chan
 
 ## Proposed
 
-In the kernel with two consumers; interface may still change. Each row carries its review date.
+In the kernel, not yet frozen; interface may still change. Each row carries its review date.
 
 | Primitive | What it does | Consumers | Review by |
 |---|---|---|---|
