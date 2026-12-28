@@ -1,6 +1,6 @@
 # Now
 
-**Updated: 2026-12-28 13:26 Tehran** by session 5, the supervisor. State of the hour: `.claude/skills/takeover/supervisor brief`.
+**Updated: 2026-12-28 13:48 Tehran** by session 5, the supervisor. State of the hour: `.claude/skills/takeover/supervisor brief`.
 The role and its limits: `docs/operations/SUPERVISOR_MANDATE.md`. The script and the mandate are in `dev` since #1390;
 FD-64 to FD-69 are in `dev` since carrier 1 (#1391).
 
@@ -34,7 +34,7 @@ How session 5 reads it, so that nobody has to guess: a counter may not stand hig
 | `contract-file` | packs there and back of v0.18.44 (8a78d4726) with the weekly plan's stored rows; v0.18.42 and v0.18.43 are green | `scripts/move-only`: whether something left is decided by where each item went (`7`'s rule), then one compiled run, then `7`. **Until `7` has read that head it decides nothing; every move keeps its second run.** |
 | `CI throughput` | second runs of `claude/set-aside-pair` 002477f49 and `claude/leave-members-1` 1c9149d0b | line A's next head (`claude/line-a-look-2`) in both browser suites, pictures included; its test parts for a version when asked |
 | `Mbaneshi karbaft` | line A's repair is pushed (01ed37cf2), its whole run with the four features is going; then line A's page and the count of the map's row | the form fields on that head |
-| `cell-spec`, `cell-design` | `cell-spec` waits for a permission in its own window, so line A's repair is with `Mbaneshi karbaft`; `cell-design`: drift never leaves the free space around it | `cell-spec`: glass and pointer · `cell-design`: drift on line A's next head, then endless motion |
+| `cell-spec`, `cell-design` | `cell-spec` waits for a permission in its own window, so line A's repair is with `Mbaneshi karbaft`; `cell-design`: drift's red core test is repaired, `claude/scroll-drift` 775982ebc, whole workspace on exactly that commit 4,805 passed, none failed; its join on line A (01ed37cf2) needs no line of the circle (17,942 -> 17,936), its full run with the four features is going, pushed when line A is green too | second run of the joined head by `15`; then drift goes to the founder with line A |
 | `engine-spec`, `export` | the free value and what refuses or warns. **One function for both when a save is measured: `judge(before, after)`, answer: the findings, each refuse or warn** (proposal in `docs/operations/ui-engine/page-weight.md` on `claude/page-weight` 88b0afea3; `engine-spec` builds the place that calls it, or says there what is wrong with it) | `export`: two repairs in charges, then the date picker, prepared only |
 | `15`, `13` | second runs, never of their own pieces. `15`: P1 done (green, only refuses more), now line A 01ed37cf2, then Bale 4b39287be. `13`: v0.18.45 | |
 | `Karbaft platform audit` | two faults in shared parts; `list-detail` takes columns, sort, links, search words and the empty state from the document; two keyboard faults as a repair of their own; what changes the look is prepared only | pushed 13:22: a list that is the whole page puts "add" in the header and its tools in one line (fb158484c, only where a document names a layout); its window waits for the founder |
