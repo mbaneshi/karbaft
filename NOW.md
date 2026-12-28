@@ -1,6 +1,6 @@
 # Now
 
-**Updated: 2026-12-28 07:02 Tehran** by session 5, the supervisor. State of the hour: `.claude/skills/takeover/supervisor brief`.
+**Updated: 2026-12-28 07:03 Tehran** by session 5, the supervisor. State of the hour: `.claude/skills/takeover/supervisor brief`.
 The role and its limits: `docs/operations/SUPERVISOR_MANDATE.md`. The script and the mandate are in `dev` since #1390;
 FD-64 to FD-69 are in `dev` since carrier 1 (#1391).
 
@@ -38,7 +38,7 @@ evolvable platform is." Row FD-73 on `docs/fd-73-debt-first`.
   can't be built without it and a guarantee is lost outside, with one line saying which; its shape is tried on a real case before it is frozen. This replaces "two consumers to enter, three to freeze". "Change of shape" is designed before anything about people is stored anew.
   **A yes to the text is no leave to move anything: every move is asked by itself.** Session 3 writes it into `KERNEL.md`.
 
-## What each piece serves (28 December, 07:05; one owner and one date per piece)
+## What each piece serves (28 December, 07:03; one owner and one date per piece)
 
 **Every piece names its row in its first commit message, `Serves: ROW`.** A new idea that fits no row waits. Not parked for lack of a row: a fault, a
 customer's data, the law, access and servers; they have their own rows below.
