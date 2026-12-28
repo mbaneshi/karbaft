@@ -33,7 +33,7 @@ The numbers below are the starting numbers, counted on `dev` `67052936f`: the fi
 | Content plan | the `content` module | 221 | 9 | 3 |
 | Offers and demo links | the `crm` module | 179 | 8 | 2 |
 | Tasks and colleagues' work | the `work` module | 246 | 7 | 3 |
-| Studio | the `studio` module | 619 | 18 | 0 |
+| Studio | the `studio` module | 619 | 17 | 0 |
 | Keys and MCP | the `mcp` module | 1,438 | 17 | 5 |
 | Search engines | the `seo` module | 435 | 9 | 5 |
 | Control room | the `fleet` module | 2,616 | 23 | 8 |
