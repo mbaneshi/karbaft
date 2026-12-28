@@ -17,7 +17,8 @@ printf 'echo "%s: a command"\n' $parts >"$t/s/mac-check"
 # The run of a piece: publishes green results, red for $RED, none with $DIES.
 cat >"$t/s/check-share" <<'X'
 set -euo pipefail
-echo "$MAC_CHECK_PUBLISH $1 ${2:0:9}" >>"$RAN"
+case ${MAC_CHECK_WHY:-} in *drawn*) again=again: ;; *) again= ;; esac
+echo "$MAC_CHECK_PUBLISH $again$1 ${2:0:9}" >>"$RAN"
 [ -z "${DIES:-}" ] || exit 1
 [ -d "$4/tree" ] || git worktree add -q --detach "$4/tree" "$2"
 export GIT_INDEX_FILE=$4.index
@@ -65,14 +66,14 @@ version train/v2 two train/v1
 two=$(git rev-parse HEAD)
 loop() { while [ "$(q "$1" "$2" | tail -1)" != "nothing to do" ]; do :; done; }
 loop shop a & loop export b & wait
-# A share can have parts of both, then neither may run it again: a third machine.
-git clone -q "$t/origin.git" "$t/c" -b dev
-for _ in 1 2; do q mbaneshi-karbaft c >/dev/null; done
+# One stops while the other still runs the last piece; the drawn parts come after it.
+loop shop a && loop export b
+is "a drawn part is a piece of its own" "$(git ls-remote origin "refs/heads/check-results/*/claim/again-*" | wc -l)" "$(for v in "$one" "$two"; do git checkout -q --detach "$v" && python3 -I "$t/s/ci-draw" | grep -c '; done$'; done | awk '{n += $1} END {print n}')"
 taken=$(grep -c " ${one:0:9}$" "$RAN") twice=$(cut -d' ' -f2- "$RAN" | sort | uniq -d | wc -l)
 # Two pieces of v1 were done above; the drawn share is one more.
 is "every piece of the first version ran" "$((taken >= total - 2))" 1
 is "every piece of the second ran on its own commit" "$(($(grep -c " ${two:0:9}$" "$RAN") >= total))" 1
-is "no piece ran twice" "$twice" 0
+is "no piece ran twice, the drawn parts apart" "$twice" 0
 first=$(cut -d' ' -f3 "$RAN" | head -3 | sort -u)
 is "the first version goes before the one made on it" "$first" "${one:0:9}"
 for v in "$one" "$two"; do

@@ -8,8 +8,10 @@ The verdict rests on files that our own sessions wrote; this is the second look.
 - Drawn only when every part has a green published result, so nobody knows it
   before. The lot is the hash of those published commits: nobody chooses, a second
   draw gives the same share, and anybody can repeat it.
-- The second run is by a session that ran no part of the share; when one group ran
-  the whole tree, by the other group. From a fresh checkout, begun after the draw.
+- Each part of it is run again by a session that did not run that part; when one
+  group ran the whole tree, by the other group. From a fresh checkout, begun after
+  the draw. Several machines may divide the share, so it takes as long as its
+  longest part.
 - It is published beside the first. Passed, failed and ignored must be the same.
 It finds mistakes and a careless result. That the checkout was fresh, and that a
 session is who its name says, it cannot prove.
@@ -94,20 +96,22 @@ def main():
     lot = hashlib.sha256("\n".join(sorted(r["commit"] for r in first)).encode()).hexdigest()
     share = shares[int(lot, 16) % len(shares)]
     group = lambda s: GROUPS.get(s, s)
-    ran = {r["session"] for r in first if set(share) & set(r["parts"])}
+    ran = {p: {r["session"] for r in first if p in r["parts"]} for p in share}
     groups = {group(r["session"]) for r in first}
-    may = lambda s: s not in ran and (len(groups) > 1 or group(s) not in groups)
+    may = lambda s, p: s not in ran[p] and (len(groups) > 1 or group(s) not in groups)
     drawn = first[-1]["date"]
+    second_of = lambda p: [r for r in second if p in r["parts"] and may(r["session"], p) and r["began"] >= drawn]
     print(f"drawn for tree {tree}: {','.join(share)}")
-    print(f"  not by: {' '.join(sorted(ran))}" + ("" if len(groups) > 1 else ", nor by anybody of that group"))
-    print(f"  one of: {' '.join(s for s in GROUPS if may(s))}")
+    for p in share:
+        print(f"  {p}: not by {' '.join(sorted(ran[p]))}" + ("" if len(groups) > 1 else ", nor by anybody of that group")
+              + f"; one of: {' '.join(s for s in GROUPS if may(s, p))}" + ("; done" if second_of(p) else ""))
     if not sys.argv[1:]:
-        print(f"  fresh checkout, then: scripts/mac-check --only {','.join(share)}")
+        print(f"  fresh checkout, then: scripts/mac-check --only <the parts you take>")
         return
 
     for part in share:
         want = next(r["parts"][part] for r in first if part in r["parts"])
-        again = [r for r in second if part in r["parts"] and may(r["session"]) and r["began"] >= drawn]
+        again = second_of(part)
         if not again:
             stop(f"{part}: no second result by a machine that may, begun after the draw")
         for r in again:

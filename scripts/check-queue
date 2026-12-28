@@ -18,8 +18,8 @@
 # results are not there after twice its own time (15 minutes at least, for a cold
 # machine) can be taken once more, as -2, -3.
 # The first claim of a tree fixes the COMMIT, and all pieces run on that one.
-# When all parts are green the drawn share (scripts/ci-draw) is a piece too, for the
-# machines that may run it.
+# When all parts are green each part of the drawn share (scripts/ci-draw) is a piece
+# too, for the machines that may run it: it takes as long as its longest part.
 set -euo pipefail
 
 # Longest first, with the seconds on a warm machine (28 December); parts that build
@@ -107,13 +107,13 @@ claim() {
 	# Only when the branch does not exist: of two machines the server takes one.
 	git push -q --force-with-lease="$ref:" origin "$(git commit-tree "$at" -m "$1 taken by $me")":"$ref" 2>/dev/null
 }
-# run <name> <parts>
+# run <parts> <why>
 run() {
-	say "$branch ${commit:0:9}: $2"
-	if MAC_CHECK_PUBLISH=$me bash "$here/check-share" "$2" "$commit" "$tree" "$work"; then return; fi
+	say "$branch ${commit:0:9}: $1 ($2)"
+	if MAC_CHECK_PUBLISH=$me MAC_CHECK_WHY=$2 bash "$here/check-share" "$1" "$commit" "$tree" "$work"; then return; fi
 	look
 	# A machine that cannot run must not go on taking pieces.
-	decided "$2" || { say "$2 left no result: this machine stops, see above"; exit 1; }
+	decided "$1" || { say "$1 left no result: this machine stops, see above"; exit 1; }
 }
 
 step() {
@@ -130,18 +130,20 @@ step() {
 			case $piece in *browser*) docker info >/dev/null 2>&1 || continue ;; esac
 			name=${piece%%,*}
 			claim "$name" || continue
-			run "$name" "$piece"
+			run "$piece" "a piece of the check"
 			return 0
 		done
 		if [ -z "$red" ] && decided "$(tr '\n' ',' <<<"$pieces" | sed 's/,$//')"; then
 			[ -d "$work/tree" ] || { mkdir -p "$work" && git worktree add -q --detach "$work/tree" "$commit"; }
 			line=$(git -C "$work/tree" checkout -q --detach "$commit" 2>/dev/null && cd "$work/tree" && python3 -I "$here/ci-draw") || line=
-			piece=$(sed -n 's/^drawn .*: //p' <<<"$line")
-			if [ -n "$piece" ] && grep -q "^  one of:.* $me\( \|$\)" <<<"$line" &&
-				! (cd "$work/tree" && python3 -I "$here/ci-draw" check >/dev/null) && claim again; then
-				run again "$piece"
+			# Each part by itself, the longest first, so several machines divide the share.
+			for piece in $(tr ',' '\n' <<<"${pieces//$'\n'/,}"); do
+				grep -q "^  $piece: not by .*; one of:[^;]* $me\( [^;]*\|$\)$" <<<"$line" || continue
+				case $piece in browser*) docker info >/dev/null 2>&1 || continue ;; esac
+				claim "again-$piece" || continue
+				run "$piece" "the drawn share, run again"
 				return 0
-			fi
+			done
 		fi
 		# What stands on a red version is not worth a machine.
 		if [ -n "$red" ]; then say "$branch has a red part:$red"; return 1; fi
@@ -152,5 +154,5 @@ step() {
 while true; do
 	if step; then [ -z "$once" ] || exit 0; continue; fi
 	[ -z "$once" ] || { echo "nothing to do"; exit 0; }
-	sleep "${QUEUE_SECONDS:-60}"
+	sleep "${QUEUE_SECONDS:-20}"
 done

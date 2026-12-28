@@ -62,6 +62,9 @@ good; rm r/run.g.end; want fail "release: no passing result" "a cancelled run"
 good; echo "tree=abc" >r/run.g.end; want fail "release: no passing result" "a run that ended on another tree"
 good; put release 0 4 0 "$(printf '0%.0s' {1..40})" "" old; want pass "note: release: ignored, tested another tree" "an old tree beside a good run"
 good; echo session=x >r/run.7-7.start; want fail "run 7-7 of x did not end" "a run that died, no reason said"
+printf 'session=x\nparts=release\nwhy=the drawn share, run again\n' >r/run.7-7.start
+want fail "run 7-7 of x (release; the drawn share, run again) did not end" "a run that is going on, by its parts and reason"
+echo session=x >r/run.7-7.start
 echo '7-7=the machine was restarted' >r/said.reason
 want fail "said: the machine was restarted; " "said, not accepted"
 export CHECK_ACCEPT=7-7; want pass "run 7-7 of x did not end: the machine was restarted" "a run that died, said and accepted"

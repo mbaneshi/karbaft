@@ -44,6 +44,7 @@
 # program of the first build. Set CI's CARGO_PROFILE_* there too: with debug
 # symbols the test programs are about eleven times larger.
 #
+# MAC_CHECK_WHY=text: why this run, for its start file (the drawn share, say).
 # MAC_CHECK_RESULTS=folder: each part that ENDED leaves one file there with the
 # tree, its result and its counts. scripts/check-verdict makes one verdict of them.
 #
@@ -411,7 +412,7 @@ self=$(git hash-object "$me")
 if [ -n "$results" ] && [ "$list" = 0 ]; then
 	mkdir -p "$results" && results=$(cd "$results" && pwd) || die "no folder for the results"
 	# A run that is killed leaves this beside what it ended, and no end mark.
-	printf 'tree=%s\nsession=%s\ntime=%s\n' "$tree" "$MAC_CHECK_PUBLISH" "$(date -u +%FT%TZ)" >"$results/run.$run_id.start" ||
+	printf 'tree=%s\ncommit=%s\nsession=%s\ntime=%s\nparts=%s\nwhy=%s\n' "$tree" "$commit" "$MAC_CHECK_PUBLISH" "$(date -u +%FT%TZ)" "${only:-all}" "$(tr '\n' ' ' <<<"${MAC_CHECK_WHY:-the check}")" >"$results/run.$run_id.start" ||
 		die "cannot write the start of the run"
 	started=1
 	# On origin before the first part, so a run that is killed can be seen.

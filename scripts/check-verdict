@@ -69,10 +69,11 @@ for d in "$@"; do
 		[ ! -f "${f%.start}.end" ] || continue
 		id=${f##*/run.} && id=${id%.start}
 		why=$(said "$id")
+		what="$(get "$f" parts)" && what=${what:+ ($what; $(get "$f" why))}
 		if [ -n "$why" ] && accepted "$id"; then
 			note "run $id of $(get "$f" session) did not end: $why"
 		else
-			say "run $id of $(get "$f" session) did not end (killed, or still running)${why:+; said: $why}; the session says why (ci-verdict reason), the merger: --accept $id"
+			say "run $id of $(get "$f" session)$what did not end (killed, or still running)${why:+; said: $why}; the session says why (ci-verdict reason), the merger: --accept $id"
 		fi
 	done
 done
