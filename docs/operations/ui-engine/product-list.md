@@ -47,9 +47,60 @@ States: module off, failed with retry, waiting, no product yet (with a button un
 
 `/shop/tree`: a second route nobody is sent to (no menu entry, no link). Today's page is not touched.
 The content is the module's own document `routes/shop/tree/screen.json` (one `list-detail` node), drawn by
-`ViewTree`. The route keeps what ADR 0670 calls the frame: header, «کالای تازه», module-off, failed, waiting and empty
-states, and the category select. The route also narrows what the read gives (`source.ts`): six columns, newest first,
-category names, price words. **Those three are code, not data**; each is a row in the table above.
+`ViewTree`. The route keeps what ADR 0670 calls the frame: header, «کالای تازه», module-off, failed, waiting and
+empty states. `source.ts` narrows what the read gives: six columns, newest first, category names for ids, the price
+in words, the table's category filter taking a name, and no write on a read-only shop. **That is code, not data**;
+each is a row in the table above.
+
+The same actions: search (in the document's table), filter by category (the table's own «افزودن فیلتر», typing the
+name), open a product (a sheet), edit and delete (the record's commands), new product (the frame's button, to
+today's editor).
+
+## Pictures (made-up products; in every pair today's page and the new one)
+
+In each pair, **left is today, right is new.**
+
+- 360 px, light pair then dark pair: [full](product-list-360-full.png), [empty](product-list-360-empty.png)
+- 1280 px, light above dark: [full](product-list-1280-full.png), [empty](product-list-1280-empty.png)
+- New page only: [a row's sheet, and the category filter](product-list-actions.png)
+
+Both pages, both widths, both modes, full and empty: axe found nothing, no sideways scroll.
+
+## By keyboard (Tab presses, counted in the browser)
+
+| Step | Today 360 / 1280 | New 360 / 1280 |
+|---|---|---|
+| to «کالای تازه» from the top | 8 / 20 | 9 / 21 |
+| then to search | 2 | 1 |
+| search to the first product | category 1, card 1 | grid 3, then arrows |
+| open and edit | Enter on the card: the editor | Enter: sheet; Tab, Enter: form |
+
+All of it works without a pointer. Two faults met on the way are in shared parts (the table page has them too):
+after «ویرایش» the focus lands on «افزودن مورد» under «ویژگی‌ها», not on the name (`EntityForm` takes the schema's
+key order, not `x-order`); after a save and Escape the focus is on the page body, not on the row.
+
+## What is worse than today
+
+- No photos anywhere in the list. This is the largest loss for a shop.
+- Stock and publication read «بله / خیر», with no tone: a draft or a sold-out product does not stand out.
+- No «۶ کالا» count.
+- The category filter takes four steps and the exact (or an unambiguous part of the) name, not a choice from a list.
+- The search box has no hint and no product wording.
+- A product opens in a sheet with the generic form, not the shop's editor: the sheet shows six facts, and there is
+  no «خریدار نمی‌بیند» note, no restore of an older version, no filling of an empty address or code.
+- One more step to edit (sheet, then «ویرایش»), and the two keyboard faults above.
+- The guide line still says «روی کارت کالا بزنید» (there are no cards), and the guide card with the example does
+  not show (it belongs to the address `/shop`).
+- On a phone, five sort buttons and two tool buttons stand above the first product.
+
+Better: the price column sorts; search also finds code and description; any column can be filtered.
+
+## Not checked
+
+`check_view` was not run on the new document (no Rust was touched and nothing was compiled; its node has the shape
+of `daftar-table.json`, which the kernel accepts, with other values). The API was mocked with made-up data: no real
+server, so the server's real sort, filter and search were not seen. No real phone, no screen reader, no English or
+Portuguese pictures (the words come from today's message files).
 
 ## For F: names and abilities that are not in `dev`
 
