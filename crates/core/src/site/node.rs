@@ -11,7 +11,7 @@ use crate::command::FieldErrors;
 use crate::style_labels::{STYLE_LABELS, offer_default as steps};
 use crate::theme::palette::Surface;
 use crate::theme::scale::{
-    Align, Blend, Columns, Connector, Direction, Enter, Flow, HeightStep, Hover, Justify,
+    Align, Blend, Columns, Connector, Direction, Enter, Flow, HeightStep, Hover, Justify, Motion,
     RadiusStep, Responsive, Screen, Scrim, Scroll, Sequence, Shadow, SizeStep, SpaceStep, Span,
     SpanRows, Stay, Tracks, WidthStep,
 };
@@ -128,6 +128,10 @@ pub struct Style {
     /// A page block: it moves a little slower than the page (not with `enter`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub scroll: Option<Scroll>,
+    /// A decorative block: it keeps moving while the page is open (not with
+    /// `enter` or `scroll`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub motion: Option<Motion>,
     /// A container: its entering blocks come in one after another.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sequence: Option<Sequence>,
@@ -158,6 +162,8 @@ pub use crate::stored_shapes::{
 };
 #[cfg(feature = "testkit")]
 pub use crate::stored_shapes::{write_look_in_tests, write_scroll_in_tests};
+#[cfg(feature = "testkit")]
+pub use crate::style_labels::write_motion_in_tests;
 pub use crate::style_labels::{
     BLOCK_STYLE, LEAF_STYLE, MOTION_STYLE, SECTION_STYLE, SHARED_STYLE, STYLE_KEYS,
 };

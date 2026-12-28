@@ -239,7 +239,7 @@ fn a_leaf_may_declare_only_look_keys() {
 
 #[test]
 fn a_container_may_not_declare_a_motion_key_as_its_own() {
-    for k in ["enter", "hover", "scroll"] {
+    for k in ["enter", "hover", "scroll", "motion"] {
         let keys: &'static [&'static str] = Box::leak(vec![k].into_boxed_slice());
         let e = install(text_with(keys)).unwrap_err().to_string();
         assert!(

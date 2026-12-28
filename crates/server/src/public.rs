@@ -1420,10 +1420,16 @@ pub(crate) async fn render_page_in(
     page_css += &crate::style::joins_css(&resolved.scales(), &drawn);
     page_css += &crate::style::text_fill_css(&resolved, &page.doc);
     let (site, theme) = base_ctx_in(state, Some(&resolved), site_draft, pl).await;
+    // A page that holds endless movement shows the button that stops it.
+    let motion_stop = crate::style::motion_on(&resolved.scales())
+        && page
+            .doc
+            .blocks()
+            .any(|b| b.style.is_some_and(|st| st.motion.is_some()));
     let page_css = Value::from_safe_string(page_css);
     match state.renderer.render(
         "page.html",
-        context! { site, theme, page => context! { slug => &page.slug, title => &page.title }, sections, page_css },
+        context! { site, theme, page => context! { slug => &page.slug, title => &page.title }, sections, page_css, motion_stop },
     ) {
         Ok(html) if preview => (
             [

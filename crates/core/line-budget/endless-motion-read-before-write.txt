@@ -1,0 +1,5 @@
+# `motion: floating` is read and drawn first, written in the release after
+# (core-change, FD-72): the word, the style key, the refusal at layout check
+# for words and forms, the write switch and the assistant's words for it.
+# 43,588 allowed before, 43,648 after.
+60

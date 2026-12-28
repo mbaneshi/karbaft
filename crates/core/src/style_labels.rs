@@ -16,7 +16,7 @@ pub const SECTION_STYLE: [&str; 6] = [
 pub const BLOCK_STYLE: [&str; 3] = ["space_after", "hide_below", "hide_from"];
 /// The motion keys every page block takes, in form order (stage 6a); served
 /// as their own kind so the section and block forms stay as they were.
-pub const MOTION_STYLE: [&str; 3] = ["enter", "hover", "scroll"];
+pub const MOTION_STYLE: [&str; 4] = ["enter", "hover", "scroll", "motion"];
 /// The look keys a leaf block may declare on its entry (#670 package 1), in
 /// form order.
 pub const LEAF_STYLE: [&str; 3] = ["size", "surface", "text_fill"];
@@ -25,7 +25,7 @@ pub const LEAF_STYLE: [&str; 3] = ["size", "surface", "text_fill"];
 pub const SHARED_STYLE: [&str; 1] = ["surface"];
 /// Every style key: a section's, then `space_after`, then a container's own,
 /// then the motion keys, then a leaf's look keys.
-pub const STYLE_KEYS: [&str; 28] = [
+pub const STYLE_KEYS: [&str; 29] = [
     "surface",
     "space_block",
     "gap",
@@ -49,6 +49,7 @@ pub const STYLE_KEYS: [&str; 28] = [
     "sequence",
     "connector",
     "scroll",
+    "motion",
     "size",
     "text_fill",
     "span",
@@ -56,7 +57,7 @@ pub const STYLE_KEYS: [&str; 28] = [
     "stay",
 ];
 
-pub(crate) const STYLE_LABELS: [(&str, &str); 28] = [
+pub(crate) const STYLE_LABELS: [(&str, &str); 29] = [
     ("surface", "رنگ زمینه"),
     ("space_block", "فاصلهٔ بالا و پایین"),
     ("gap", "فاصلهٔ میان بلوک‌ها"),
@@ -78,6 +79,7 @@ pub(crate) const STYLE_LABELS: [(&str, &str); 28] = [
     ("enter", "ورود به دید"),
     ("hover", "زیر نشانگر"),
     ("scroll", "حرکت با پیمایش"),
+    ("motion", "حرکت همیشگی"),
     ("sequence", "یکی پس از دیگری"),
     ("connector", "خط پیوند"),
     ("size", "اندازهٔ نوشته"),
@@ -100,4 +102,31 @@ pub(crate) fn offer_default(p: &mut Value) {
         p["type"] = json!(["string", "null"]);
     }
     p.as_object_mut().map(|o| o.remove("description"));
+}
+
+/// The endless movement of a block.
+pub const MOTION_WORDS: [&str; 1] = ["motion"];
+
+/// Whether this release writes [`MOTION_WORDS`]; read before written, as
+/// [`WRITES_SCROLL`].
+pub const WRITES_MOTION: bool = false;
+
+#[cfg(feature = "testkit")]
+thread_local! {
+    static MOTION_IN_TESTS: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// Lets a test of what `motion` does write it, on its own thread.
+#[cfg(feature = "testkit")]
+pub fn write_motion_in_tests() {
+    MOTION_IN_TESTS.set(true);
+}
+
+/// [`WRITES_MOTION`], or a test that asked to write it.
+pub fn writes_motion() -> bool {
+    #[cfg(feature = "testkit")]
+    if MOTION_IN_TESTS.get() {
+        return true;
+    }
+    WRITES_MOTION
 }

@@ -104,6 +104,9 @@ pub(crate) fn unwritten_keys() -> Vec<&'static str> {
     if !writes_scroll() {
         out.extend(SCROLL_STYLE);
     }
+    if !crate::style_labels::writes_motion() {
+        out.extend(crate::style_labels::MOTION_WORDS);
+    }
     out
 }
 
@@ -124,7 +127,12 @@ pub fn style_help() -> String {
     } else {
         "A block may already hold scroll: leave it as it is; adding it is refused in this release."
     };
-    format!("{PLACE_HELP} {} {scroll}", look_help())
+    let motion = if crate::style_labels::writes_motion() {
+        "A badge, icon, image, button or drawing may take motion floating: it keeps moving a little, and the page shows a button that stops it. Never with enter or scroll, and only when the owner asks."
+    } else {
+        "A block may already hold motion: leave it as it is; adding it is refused in this release."
+    };
+    format!("{PLACE_HELP} {} {scroll} {motion}", look_help())
 }
 
 /// A block type names the place keys in the last sentences of its description.

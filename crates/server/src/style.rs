@@ -10,7 +10,7 @@
 use karb_core::site::theme::ThemeSettings;
 use karb_core::site::{Band, Block, PageDoc, Section, Style, Surface};
 use karb_core::theme::scale::{
-    Align, Columns, Css, Direction, Enter, Flow, HeightStep, Hover, Justify, RadiusStep,
+    Align, Columns, Css, Direction, Enter, Flow, HeightStep, Hover, Justify, Motion, RadiusStep,
     Responsive, Scales, Screen, Scrim, Scroll, Shadow, SizeStep, SpaceStep, Span, SpanRows, Stay,
     Tracks,
 };
@@ -64,6 +64,7 @@ pub fn block_steps(st: &Style) -> Vec<(&'static str, &'static str)> {
         ("enter", st.enter.map(Enter::name)),
         ("hover", st.hover.map(Hover::name)),
         ("scroll", st.scroll.map(Scroll::name)),
+        ("motion", st.motion.map(Motion::name)),
         ("size", st.size.map(SizeStep::name)),
     ];
     keys.into_iter()
@@ -321,6 +322,17 @@ fn motion_rule(sel: &str, key: &str, step: &str) -> Option<MotionRule> {
                 "@keyframes karb-scroll-drift{from{translate:0 max(calc(-4 * var(--motion-distance)),calc(-1 * var(--drift-up,0px)))}to{translate:0 min(calc(4 * var(--motion-distance)),var(--drift-down,0px))}}",
                 format!(
                     "@media (prefers-reduced-motion:no-preference){{@supports (animation-timeline:view()){{{sel}{{animation:karb-scroll-drift linear both;animation-timeline:view();animation-range:cover 0% cover 100%}}}}}}"
+                ),
+            ));
+        }
+        // Endless: up and down, never out of the free space around it (as
+        // drift). `data-still`, set by the page's stop button, takes the rule
+        // away, so the block rests in its own place.
+        ("motion", "floating") => {
+            return Some(MotionRule::Enter(
+                "@keyframes karb-float{from{translate:0 max(calc(-1 * var(--motion-distance)),calc(-1 * var(--drift-up,0px)))}to{translate:0 min(var(--motion-distance),var(--drift-down,0px))}}.motion-bar{display:flex;justify-content:flex-end;padding-block-start:var(--space-gap-inline);padding-inline:var(--space-inset-card)}.motion-stop{min-block-size:var(--size-touch);padding-inline:var(--space-gap-stack);border:1px solid var(--color-border-strong);border-radius:var(--radius-pill);background:var(--color-surface-raised);color:var(--color-text-default);font:inherit;cursor:pointer}.motion-stop[aria-pressed=true]{background:var(--color-surface-inverse);color:var(--color-text-on-inverse)}@media (prefers-reduced-motion:reduce){.motion-bar{display:none}}",
+                format!(
+                    "@media (prefers-reduced-motion:no-preference){{:root:not([data-still]) {sel}{{animation:karb-float calc(var(--motion-base) * 12) ease-in-out infinite alternate}}}}"
                 ),
             ));
         }
@@ -916,7 +928,8 @@ impl Room {
 }
 
 fn drifts(b: &Block) -> bool {
-    b.style.is_some_and(|st| st.scroll.is_some())
+    b.style
+        .is_some_and(|st| st.scroll.is_some() || st.motion.is_some())
 }
 
 /// The room of every drifting block of a page. In a section it is the margin
@@ -1507,7 +1520,7 @@ fn drawing_beats() -> String {
     BEATS.clone()
 }
 
-const MOTION_KEYS: [&str; 3] = karb_core::site::node::MOTION_STYLE;
+const MOTION_KEYS: [&str; 4] = karb_core::site::node::MOTION_STYLE;
 
 /// Where a band would show a stripe of the page's own surface, it does not.
 /// The band the page opens with starts directly under the header, of two

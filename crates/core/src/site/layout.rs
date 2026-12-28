@@ -43,6 +43,18 @@ pub fn check_layout(root: &Node) -> Vec<(String, String)> {
         if s.enter.is_some() && s.scroll.is_some() {
             bad("scroll");
         }
+        // Endless movement is for a thing to look at, never for words or a
+        // form, and it takes the block's animation for itself.
+        if s.motion.is_some()
+            && (s.enter.is_some()
+                || s.scroll.is_some()
+                || !matches!(
+                    n.type_.as_str(),
+                    "badge" | "icon" | "image" | "button" | "drawing"
+                ))
+        {
+            bad("motion");
+        }
         let alone = [
             ("direction", base_alone(&s.direction)),
             ("columns", base_alone(&s.columns)),

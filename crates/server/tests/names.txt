@@ -690,6 +690,7 @@ style hide_below
 style hide_from
 style hover
 style justify
+style motion
 style pad
 style radius
 style scrim

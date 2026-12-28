@@ -727,12 +727,12 @@ fn motion_keys_are_allowed_on_every_page_block_only() {
         assert!(page_blocks.contains(&t), "{t}");
     }
     for t in &page_blocks {
-        for k in ["enter", "hover", "scroll"] {
+        for k in ["enter", "hover", "scroll", "motion"] {
             assert!(node::style_allowed(t, k), "{t} {k}");
         }
     }
     for t in [SECTION, PAGE, "header", "footer", node::SLOT] {
-        for k in ["enter", "hover", "scroll"] {
+        for k in ["enter", "hover", "scroll", "motion"] {
             assert!(!node::style_allowed(t, k), "{t} {k}");
         }
     }
@@ -759,10 +759,11 @@ fn motion_keys_are_allowed_on_every_page_block_only() {
 fn the_motion_form_lists_its_steps() {
     karb_core::site::node::write_look_in_tests();
     karb_core::site::node::write_scroll_in_tests();
+    karb_core::site::node::write_motion_in_tests();
     karb_module_blocks::install();
     let s = node::style_schema();
     let m = &s["motion"];
-    assert_eq!(m["x-order"], json!(["enter", "hover", "scroll"]));
+    assert_eq!(m["x-order"], json!(["enter", "hover", "scroll", "motion"]));
     assert_eq!(m["additionalProperties"], json!(false));
     assert_eq!(m["type"], json!("object"));
     let enter = &m["properties"]["enter"];
@@ -790,7 +791,7 @@ fn the_motion_form_lists_its_steps() {
     let scroll = &m["properties"]["scroll"];
     assert_eq!(scroll["enum"], json!(["drift", null]));
     assert_eq!(scroll["x-labels"], json!(["آهسته‌تر از صفحه", "پیش‌فرض"]));
-    for k in ["enter", "hover", "scroll"] {
+    for k in ["enter", "hover", "scroll", "motion"] {
         let p = &m["properties"][k];
         assert!(p["x-label"].is_string(), "{k}");
         assert!(p["x-hint"].is_string(), "{k}");
@@ -1021,11 +1022,12 @@ fn size_is_taken_by_the_kinds_that_declare_it() {
         assert!(node::style_allowed("badge", k), "{k}");
     }
     assert!(!node::style_allowed("badge", "pad"));
-    assert_eq!(node::STYLE_KEYS.len(), 28);
+    assert_eq!(node::STYLE_KEYS.len(), 29);
     assert_eq!(node::STYLE_KEYS[22], "scroll");
-    assert_eq!(node::STYLE_KEYS[23], "size");
-    assert_eq!(node::STYLE_KEYS[24], "text_fill");
-    assert_eq!(&node::STYLE_KEYS[25..], ["span", "span_rows", "stay"]);
+    assert_eq!(node::STYLE_KEYS[23], "motion");
+    assert_eq!(node::STYLE_KEYS[24], "size");
+    assert_eq!(node::STYLE_KEYS[25], "text_fill");
+    assert_eq!(&node::STYLE_KEYS[26..], ["span", "span_rows", "stay"]);
     assert_eq!(node::LEAF_STYLE, ["size", "surface", "text_fill"]);
     let s: Style = serde_json::from_value(json!({"size": "2xl"})).unwrap();
     assert_eq!(serde_json::to_value(s).unwrap(), json!({"size": "2xl"}));
