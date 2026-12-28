@@ -1,17 +1,23 @@
 #!/usr/bin/env python3
-"""The test of scripts/join-counts: three made-up joins in a throwaway copy of this
-checkout, counted by the real counters (scripts/boundary-check; no cargo, about a minute).
+"""The test of scripts/join-counts: made-up joins in a throwaway copy of this checkout,
+counted by the real guards (scripts/boundary-check; no cargo, about a minute).
 
     scripts/test-join-counts
 
-1. numbers only: two branches each add lines to the kernel and declare them; the merge
-   stops on LINES_IN_A_CIRCLE and on a row of LEAVES.md; join-counts writes the numbers
-   of the joined tree, the guards are green, nothing is staged or committed.
+1. numbers only: one branch adds lines to the kernel, the other takes some out; the
+   merge stops on LINES_IN_A_CIRCLE and on a row of LEAVES.md; join-counts writes the
+   third number, the guards are green, nothing is staged or committed.
 2. numbers and code: the same, and both branches change one line of code; join-counts
    does nothing and names that file.
 3. a rise nobody declared: the second branch adds its lines without a `Raises:` line
    and without a claim; join-counts is red, says by how much and which branch, and
    leaves every file as the merge left it.
+4. above both parents: both branches add lines and declare them; the joined number is
+   above either side's, so it is red and prints both.
+5. the lists of files: each branch adds a new file to the same row; both stand in that
+   row afterwards, each where its branch put it.
+Not made up here: a conflict in crates/core/tests/debt_guard.rs (the same code path
+counts it, by the guard's own message).
 """
 import importlib.machinery, importlib.util, os, re, shutil, subprocess, sys, tempfile
 
@@ -45,13 +51,34 @@ def counted(w):
     return out
 
 
-def side(w, name, lines, declare, code=False):
-    """A branch `name` from `base` that adds `lines` lines to the kernel, with its numbers counted."""
+def side(w, name, lines, declare, code=False, new=False):
+    """A branch `name` from `base` that adds `lines` lines to the kernel (takes them out
+    when negative; in a new file when `new`), with its numbers counted."""
     sh("git", "checkout", "-q", "-b", name, "base", cwd=w)
     before = counted(w)
-    with open(os.path.join(w, FILES[name[-1]]), "a", encoding="utf-8") as f:
-        f.write("".join(f"// a made-up line of {name}, {n}\n" for n in range(lines)))
-    if declare:
+    path = os.path.join(w, FILES[name[-1]])
+    if new:
+        made = f"core/made_up_{name[-1]}.rs"
+        with open(os.path.join(w, "crates", made.replace("core/", "core/src/")), "w", encoding="utf-8") as f:
+            f.write("".join(f"// a made-up line of {name}, {n}\n" for n in range(lines)))
+        page = os.path.join(w, jc.LEAVES)
+        text = open(page, encoding="utf-8").read().split("\n")
+        at = next(i for i, l in enumerate(text) if l.startswith("- **Stays: kernel** "))
+        text[at] += f", `{made}`"
+        open(page, "w", encoding="utf-8").write("\n".join(text))
+    elif lines > 0:
+        with open(path, "a", encoding="utf-8") as f:
+            f.write("".join(f"// a made-up line of {name}, {n}\n" for n in range(lines)))
+    else:
+        text, left = open(path, encoding="utf-8").read().split("\n"), -lines
+        kept = []
+        for line in text:
+            if left and line.lstrip().startswith("//"):
+                left -= 1
+            else:
+                kept.append(line)
+        open(path, "w", encoding="utf-8").write("\n".join(kept))
+    if declare and lines > 0:
         with open(os.path.join(w, jc.BUDGET, f"test-{name}.txt"), "w") as f:
             f.write(f"# made up by scripts/test-join-counts\n+{lines}\n")
     if code:
@@ -59,13 +86,14 @@ def side(w, name, lines, declare, code=False):
         text = open(path, encoding="utf-8").read().split("\n")
         text[0] = f"{text[0]} ({name} was here)"
         open(path, "w", encoding="utf-8").write("\n".join(text))
-    red, circle, said = jc.check(w, True)
+    circle = jc.circle_of(jc.check(w, True)[1])
     arch = os.path.join(w, jc.ARCH)
     text = open(arch, encoding="utf-8").read()
-    open(arch, "w", encoding="utf-8").write(re.sub(rf"(const {jc.CIRCLE}: usize = )[0-9_]+;", rf"\g<1>{circle:_};", text))
+    if circle is not None:
+        open(arch, "w", encoding="utf-8").write(jc.set_const(text, jc.CIRCLE, circle)[0])
     after = counted(w)
     rose = [f"Raises: {k} {before[k]} -> {v}: made up" for k, v in after.items() if v > before.get(k, v)]
-    if not rose:
+    if after == before and not new:
         sys.exit(f"test-join-counts: adding lines to {FILES[name[-1]]} moved no counted number; choose another file")
     sh("git", "add", "-A", cwd=w)
     sh("git", "commit", "-q", "-m", f"{name}\n\n" + ("\n".join(rose) if declare else "no reason given"), cwd=w)
@@ -103,29 +131,28 @@ def main():
 
         print("1. numbers only")
         a = side(w, "one-a", 3, True)
-        side(w, "one-b", 5, True)
+        side(w, "one-b", -2, True)
         r, same = join(w, "1", "one-a", "one-b")
         now = counted(w)
-        expect("1", f"exit 0 (was {r.returncode}): {r.stdout.strip().splitlines()[0] if r.stdout.strip() else r.stderr.strip()[:200]}", r.returncode == 0)
-        expect("1", f"{jc.CIRCLE} is the base's {base[jc.CIRCLE]} + 8 = {now.get(jc.CIRCLE)}", now.get(jc.CIRCLE) == base[jc.CIRCLE] + 8)
-        expect("1", f"{ROW} is the base's {base[ROW]} + 8 = {now.get(ROW)}", now.get(ROW) == base[ROW] + 8)
+        expect("1", f"exit 0 (was {r.returncode}): {(r.stdout.strip() or r.stderr.strip())[:200]}", r.returncode == 0)
+        expect("1", f"{jc.CIRCLE} is neither side's: the base's {base[jc.CIRCLE]} + 3 - 2 = {now.get(jc.CIRCLE)}", now.get(jc.CIRCLE) == base[jc.CIRCLE] + 1)
+        expect("1", f"{ROW} is the base's {base[ROW]} + 1 = {now.get(ROW)}", now.get(ROW) == base[ROW] + 1)
         expect("1", "the guards are green on the joined tree", jc.check(w, False)[0] == [])
-        expect("1", "it names the rises for the merge commit", f"Raises: {jc.CIRCLE} {a[jc.CIRCLE]} -> {now.get(jc.CIRCLE)}" in r.stdout)
         still = sh("git", "diff", "--name-only", "--diff-filter=U", cwd=w).stdout.split()
         expect("1", "nothing staged, the merge not ended", sorted(still) == sorted([jc.ARCH, jc.LEAVES]) and os.path.exists(os.path.join(w, ".git/MERGE_HEAD")))
         sh("git", "merge", "--abort", cwd=w)
 
         print("2. numbers and code")
         side(w, "two-a", 3, True, code=True)
-        side(w, "two-b", 5, True, code=True)
+        side(w, "two-b", -2, True, code=True)
         r, same = join(w, "2", "two-a", "two-b")
         expect("2", f"exit 2 (was {r.returncode})", r.returncode == 2)
-        expect("2", "it names the file of code", f"{CODE}: not a file of counted numbers" in r.stdout)
+        expect("2", "it names the file of code", f"{CODE}: still in conflict, and not a file of counted numbers" in r.stdout)
         expect("2", "no file touched", same)
         sh("git", "merge", "--abort", cwd=w)
 
         print("3. a rise nobody declared")
-        side(w, "three-a", 3, True)
+        side(w, "three-a", -2, True)
         side(w, "three-b", 5, False)
         r, same = join(w, "3", "three-a", "three-b")
         expect("3", f"exit 1 (was {r.returncode})", r.returncode == 1)
@@ -133,12 +160,35 @@ def main():
         expect("3", "it names the branch", "three-b (raised it by 5, declared 0)" in r.stdout)
         expect("3", "every file is as the merge left it", same)
         sh("git", "merge", "--abort", cwd=w)
+
+        print("4. above both parents")
+        a = side(w, "four-a", 3, True)
+        b = side(w, "four-b", 5, True)
+        r, same = join(w, "4", "four-a", "four-b")
+        expect("4", f"exit 1 (was {r.returncode})", r.returncode == 1)
+        said = f"{jc.CIRCLE}: {base[jc.CIRCLE] + 8} on the joined tree, above both parents: {a[jc.CIRCLE]} in HEAD, {b[jc.CIRCLE]} in"
+        expect("4", "it prints both parents' numbers and the joined one", said in r.stdout)
+        expect("4", "every file is as the merge left it", same)
+        sh("git", "merge", "--abort", cwd=w)
+
+        print("5. the lists of files")
+        side(w, "five-a", 3, True, new=True)
+        side(w, "five-b", 5, True, new=True)
+        r, same = join(w, "5", "five-a", "five-b")
+        expect("5", f"exit 0 (was {r.returncode}): {(r.stdout.strip() or r.stderr.strip())[:200]}", r.returncode == 0)
+        lists = jc.page_parts(open(os.path.join(w, jc.LEAVES), encoding="utf-8").read())[2]
+        kernel = lists.get("Stays: kernel", [])
+        expect("5", "both new files stand in the row their branches put them in", sorted(kernel[-2:]) == ["`core/made_up_a.rs`", "`core/made_up_b.rs`"])
+        expect("5", "and in no other row", sum(f.startswith("`core/made_up_") for fs in lists.values() for f in fs) == 2)
+        expect("5", "it says which file came from the other side", "files of Stays: kernel: +`core/made_up_b.rs`" in r.stdout)
+        expect("5", "the guards are green on the joined tree", jc.check(w, False)[0] == [])
+        sh("git", "merge", "--abort", cwd=w)
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
     if failed:
         print("\ntest-join-counts: FAIL\n  " + "\n  ".join(failed))
         return 1
-    print("\ntest-join-counts: ok, three joins")
+    print("\ntest-join-counts: ok, five joins")
     return 0
 
 
