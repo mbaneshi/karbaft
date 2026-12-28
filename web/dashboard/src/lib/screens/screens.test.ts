@@ -9,12 +9,16 @@ import { USAGE as EN_USAGE } from '$lib/messages/en/usage';
 import { FLEET, REQUESTS } from '$lib/messages/fleet';
 import { BAZDID as PT_BAZDID } from '$lib/messages/pt/bazdid';
 import { USAGE } from '$lib/messages/usage';
+import { HOME } from '$lib/messages/home';
+import { HOME as EN_HOME } from '$lib/messages/en/home';
+import { HOME as PT_HOME } from '$lib/messages/pt/home';
+import { INBOX as PT_INBOX } from '$lib/messages/pt/inbox';
+import { USAGE as PT_USAGE } from '$lib/messages/pt/usage';
 import { VIEWS } from '$lib/view/registry';
 import served from '../../../e2e/fixtures/views.json';
 import { INBOX } from '../../routes/inbox/messages';
 import bazdidFa from './bazdid-overview.json';
 import daftar from './daftar-table.json';
-import homeEn from './en/operator-home.json';
 import { fill, frameErrors, SCREENS, worded, TREE_KEY, TREE_SCREENS, useTree, type ScreenDocument, type ScreenName, type SwitchedScreen } from './index';
 import homeFa from './operator-home.json';
 
@@ -25,15 +29,14 @@ const READS = served.reads as unknown as ReadInfo[];
 const FILES: Record<string, ScreenDocument> = {
 	'bazdid-overview.json': bazdidFa as unknown as ScreenDocument,
 	'daftar-table.json': daftar as unknown as ScreenDocument,
-	'operator-home.json': homeFa as unknown as ScreenDocument,
-	'en/operator-home.json': homeEn as unknown as ScreenDocument
+	'operator-home.json': homeFa as unknown as ScreenDocument
 };
 
 const NAMES = Object.keys(SCREENS) as ScreenName[];
 /** The screens that also have a route's own drawing, and so a switch. */
 const SWITCHED = NAMES.filter((n) => n !== 'operator-home') as SwitchedScreen[];
 /** The operator home's two files, by language. */
-const HOME_FILES = ['operator-home.json', 'en/operator-home.json'] as const;
+const HOME_FILES = ['operator-home.json'] as const;
 
 /** Every node below the root, parents first. */
 function below(root: ViewNode): ViewNode[] {
@@ -54,6 +57,13 @@ const node = (root: ViewNode, id: string) => below(root).find((n) => n.id === id
 function pathField(v: unknown): string | null {
 	if (typeof v !== 'string' || !v.startsWith('{{item.') || !v.endsWith('}}')) return null;
 	return v.slice('{{item.'.length, -2);
+}
+
+/** The words the operator home's document names, in one language (the control room has no Portuguese). */
+function homeWords(lang: 'fa' | 'en' | 'pt') {
+	if (lang === 'fa') return { home: HOME, inbox: INBOX, fleet: FLEET, requests: REQUESTS, usage: USAGE };
+	const control = { fleet: EN_FLEET, requests: EN_REQUESTS };
+	return lang === 'en' ? { home: EN_HOME, inbox: EN_INBOX, usage: EN_USAGE, ...control } : { home: PT_HOME, inbox: PT_INBOX, usage: PT_USAGE, ...control };
 }
 
 afterEach(() => localStorage.removeItem(TREE_KEY));
@@ -170,9 +180,9 @@ describe('screen documents', () => {
 		try {
 			const english = await import('./index');
 			expect(english.SCREENS['bazdid-overview']).toEqual(worded(FILES['bazdid-overview.json'], EN_BAZDID));
-			// a document without words has no twin: it is the same file in both languages
+			// a document without words is the same in every language
 			expect(english.SCREENS['daftar-table']).toEqual(FILES['daftar-table.json']);
-			expect(english.SCREENS['operator-home']).toEqual(FILES['en/operator-home.json']);
+			expect(english.SCREENS['operator-home']).toEqual(worded(FILES['operator-home.json'], homeWords('en')));
 			expect(Object.values(english.TREE_SCREENS)).toEqual([false, false]);
 		} finally {
 			localStorage.removeItem('karb.dashboard.lang');
@@ -250,32 +260,23 @@ describe('screen documents', () => {
 		}
 	});
 
-	it("the words of the operator home are today's messages, in both languages", () => {
-		type Messages = { INBOX: typeof EN_INBOX; FLEET: typeof EN_FLEET; REQUESTS: typeof EN_REQUESTS; USAGE: typeof EN_USAGE };
-		const WORDS: [id: string, prop: string, word: (m: Messages) => string][] = [
-			['waiting', 'more', (m) => m.INBOX.title],
-			['fleet', 'more', (m) => m.FLEET.nav],
-			['requests', 'more', (m) => m.REQUESTS.nav],
-			['money', 'more', (m) => m.USAGE.nav],
-			['waiting-list', 'emptyTitle', (m) => m.INBOX.empty],
-			['waiting-list', 'emptyText', (m) => m.INBOX.emptyText],
-			['fleet-list', 'emptyTitle', (m) => m.FLEET.empty],
-			['fleet-list', 'emptyText', (m) => m.FLEET.emptyText]
-		];
-		expect(WORDS).toHaveLength(8);
-		// vitest runs in Persian, so these are the Persian copies
-		const fa = { INBOX, FLEET, REQUESTS, USAGE } as unknown as Messages;
-		const en: Messages = { INBOX: EN_INBOX, FLEET: EN_FLEET, REQUESTS: EN_REQUESTS, USAGE: EN_USAGE };
-		expect(fa.INBOX.title).not.toBe(en.INBOX.title);
-		for (const [file, messages] of [
-			['operator-home.json', fa],
-			['en/operator-home.json', en]
-		] as const) {
-			for (const [id, prop, word] of WORDS) {
-				expect(node(FILES[file].root, id).props?.[prop], `${file} ${id}.${prop}`).toBe(word(messages));
-			}
-		}
-		expect(SCREENS['operator-home']).toEqual(FILES['operator-home.json']);
+	it('every text key of every document has a word in Persian, English and Portuguese', () => {
+		const words: Record<string, object[]> = {
+			'bazdid-overview.json': [BAZDID, EN_BAZDID, PT_BAZDID],
+			'daftar-table.json': [{}, {}, {}],
+			'operator-home.json': [homeWords('fa'), homeWords('en'), homeWords('pt')]
+		};
+		expect(Object.keys(words).sort()).toEqual(Object.keys(FILES).sort());
+		for (const [file, languages] of Object.entries(words))
+			for (const [i, m] of languages.entries()) expect(frameErrors(worded(FILES[file], m)), `${file}, language ${i}`).toEqual([]);
+		expect(SCREENS['operator-home']).toEqual(worded(FILES['operator-home.json'], homeWords('fa')));
+	});
+
+	it('a value from the record is the whole value of a key, or refused', () => {
+		const d = FILES['daftar-table.json'];
+		expect(frameErrors(d)).toEqual([]);
+		for (const title of ['جدول {{item.title}}', '{{item.title}}{{item.title}}', '{{item.title | upper}}', '{{user.name}}'])
+			expect(frameErrors({ ...d, header: { title } }), title).toEqual(['header.title must be words, or one {{item.field}} alone.']);
 	});
 
 	it('the operator home is filled with nothing, and a fill is a copy', () => {

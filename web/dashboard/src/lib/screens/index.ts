@@ -5,9 +5,8 @@
  * header, what it loads, its whole-screen waiting, failed and empty states)
  * and hands the tree what it loaded; `ViewTree` draws the content.
  *
- * The visits overview is one document for every language: it names text keys
- * of its module's words. The older documents that hold words still have an
- * English twin under `en/`. A server test
+ * A document is one for every language: where it holds words it names text
+ * keys of its modules' words (`worded`). A server test
  * (`crates/server/tests/screens.rs`) checks every file with the kernel's
  * `check_view`, as written and with its arguments' examples filled in.
  *
@@ -21,11 +20,13 @@
  * its blocks reads for itself through `apiReads`.
  */
 import type { ViewNode } from '$lib/api/views';
-import { LATIN } from '$lib/i18n';
 import { BAZDID } from '$lib/messages/bazdid';
+import { FLEET, REQUESTS } from '$lib/messages/fleet';
+import { HOME } from '$lib/messages/home';
+import { INBOX } from '../../routes/inbox/messages';
+import { USAGE } from '$lib/messages/usage';
 import bazdidOverview from './bazdid-overview.json';
 import daftarTable from './daftar-table.json';
-import operatorHomeEn from './en/operator-home.json';
 import operatorHome from './operator-home.json';
 
 export type ScreenName = 'bazdid-overview' | 'daftar-table' | 'operator-home';
@@ -81,15 +82,24 @@ export interface ScreenDocument {
 
 /** How a document names a word of its module's words. Declared first: `SCREENS` words a document as it loads. */
 const TEXT = 'text:';
+const FIELD = /^\{\{item\.[a-z][a-z0-9_]*\}\}$/;
 
 /** A JSON file as a document; its shape is checked by the server test, not here. */
 const document = (file: unknown) => file as ScreenDocument;
 
-/** Each screen's document, in the language of this page load (its twin where one exists; the operator home has no Portuguese one and shows the English). */
+/** Each screen's document, worded in the language of this page load. */
 export const SCREENS: Record<ScreenName, ScreenDocument> = {
 	'bazdid-overview': document(worded(bazdidOverview, BAZDID)),
 	'daftar-table': document(daftarTable),
-	'operator-home': document(LATIN ? operatorHomeEn : operatorHome)
+	'operator-home': document(
+		worded(operatorHome, {
+			home: HOME,
+			inbox: INBOX,
+			fleet: FLEET,
+			requests: REQUESTS,
+			usage: USAGE
+		})
+	)
 };
 
 /**
@@ -136,8 +146,12 @@ export function frameErrors(doc: object): string[] {
 		return v;
 	};
 	const words = (at: string, v: unknown, known: string[]) => {
-		for (const [k, x] of Object.entries(keys(at, v, known)))
-			if (known.includes(k) && (typeof x !== 'string' || !x)) out.push(`${at}.${k} must be a text key.`);
+		for (const [k, x] of Object.entries(keys(at, v, known))) {
+			if (!known.includes(k)) continue;
+			if (typeof x !== 'string' || !x) out.push(`${at}.${k} must be a text key.`);
+			// a value from the record is the whole value: no text around it, no second one, no expression
+			else if (x.includes('{{') && !FIELD.test(x)) out.push(`${at}.${k} must be words, or one {{item.field}} alone.`);
+		}
 	};
 	const d = keys('the document', doc, ['shape', 'screen', 'arguments', 'header', 'states', 'root']);
 	if (d.shape !== 1) out.push('shape must be 1.');
@@ -195,7 +209,10 @@ export function fill(doc: ScreenDocument, values: Record<string, unknown> = {}):
 		if (!node) throw new Error(`screen ${doc.screen}: argument ${name} names no node`);
 		if (arg.where !== undefined) {
 			if (!node.bind) throw new Error(`screen ${doc.screen}: argument ${name} filters a node that reads nothing`);
-			node.bind = { ...node.bind, where: { ...node.bind.where, [arg.where]: value } };
+			node.bind = {
+				...node.bind,
+				where: { ...node.bind.where, [arg.where]: value }
+			};
 		} else if (arg.prop !== undefined) {
 			node.props = { ...node.props, [arg.prop]: value };
 		}

@@ -33,5 +33,9 @@ export const HOME = bilingual({
 	sitesDown: (n: number, down: number) => `${faDigits(n)} سایت، ${faDigits(down)} آماده نیست`,
 	/** The third figure of the money block: the sum of what every capability has cost. */
 	spent: 'مصرف تا امروز',
-	uses: (n: number) => `${faDigits(n)} بار استفاده`
+	uses: (n: number) => `${faDigits(n)} بار استفاده`,
+	/** The titles of the four blocks, and the empty list of requests (the screen document names these). */
+	sections: { waiting: 'منتظر تصمیم', fleet: 'سرورها و سایت‌ها', requests: 'درخواست‌های در جریان', money: 'پول و مصرف' },
+	noRequests: 'درخواستی در جریان نیست.',
+	noRequestsText: 'درخواست‌های آماده و متوقف در «ساخت دمو» هستند.'
 }, EN_HOME, PT_HOME);

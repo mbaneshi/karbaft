@@ -166,12 +166,7 @@ fn every_screen_document_passes_check_view() {
     let found: Vec<String> = docs.iter().map(|(s, l, _)| name(s, l)).collect();
     assert_eq!(
         found,
-        [
-            "bazdid-overview",
-            "daftar-table",
-            "operator-home",
-            "en/operator-home"
-        ],
+        ["bazdid-overview", "daftar-table", "operator-home"],
         "the screen documents under web/dashboard/src/lib/screens"
     );
     for (stem, lang, doc) in &docs {
