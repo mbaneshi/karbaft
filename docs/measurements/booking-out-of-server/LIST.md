@@ -8,6 +8,16 @@ Three columns: **today** (moves now, with no new kernel piece and the same pages
 
 **The first column is nearly empty.** Apart from the words (already moved on their own branch), about 95 lines can move today: how a booking's day, time and status are written for a visitor. Everything else in `booking.rs` is the public form flow, and modules cannot serve such a flow yet. So the missing pieces are the real first step, above all P1 and P2.
 
+## Why the 95 lines are not moved now
+
+Tried on paper on 28 December and dropped; written here so nobody tries it again:
+
+1. **It tightens the knot.** The booking block, which stays in the server until P4, uses the same formatting. So the server would call these functions in the module crate directly, through more functions in `booking_facts.rs`, which is the direct-call file the kernel work wants gone. The count of server lines would go down; the number of places where the server calls into booking would go up.
+2. **It depends on a held branch.** `status_label` writes the `bk_st_*` words, which are in the module only on `refactor/booking-own-words`, held for the founder's yes.
+3. **It changes nothing that matters.** Of the last 20 booking changes (`appointments-independence/LAST-20.md`), only one touched these lines (the site's time zone), and that one crosses the module anyway. It stays 4 of 20 either way.
+
+They move with the pages, once P1 and P2 exist.
+
 ## booking.rs, by part
 
 | Lines | Part | Column | Why |
@@ -26,7 +36,7 @@ Three columns: **today** (moves now, with no new kernel piece and the same pages
 | 1054–1124 | `render_code`, `code_page` | piece P1 | the code step |
 | 1125–1247 | `confirm` | piece P1 (+P2) | wrong-code limit, the confirm command |
 | **1248–1267** | **`status_label`, `service_zone`** | **today** | the same as `summary`, with it |
-| 1268–1320 | `done_page` | piece P2 | read-only, so a module page could serve it; but while booking is off, or its block is gone, it answers today with booking's own "closed" notice (200), and a module page answers with the site's not-found. Same page only with P2 |
+| 1268–1320 | `done_page` | piece P2 | read-only, so a module page could serve it; but while booking is off it still shows the booking (200, `booking_off_and_on.rs`), and when its block is gone it shows booking's own "closed" notice (404, booking's words). A module page that is off answers with the site's not-found. Same page only with P2 |
 | 1321–1414 | cancel by link (GET and POST) | piece P1 (+P2) | a POST that is not an intake, under the general limit, with no-store, no-referrer and noindex |
 | 1415–1474 | `ticket_page` | piece P2 | as `done_page` |
 | 1475–1505 | tests | moves with what it tests | |
@@ -75,6 +85,6 @@ P1 and P2 hold the most: about 1,000 of booking.rs's 1,505 lines, and every book
 
 | Column | booking.rs + booking_facts.rs | Shared files |
 |---|---|---|
-| today | about 95 | 166 (done) |
+| today | about 95, **not moved** (see above) | 166 (done) |
 | piece | about 1,560 | about 125 |
 | server | about 70 that disappear (they duplicate `module_pages.rs`) | 20 |
