@@ -1,14 +1,43 @@
 //! What waits for the owner, as each module counts it, and what a module
 //! still lacks before its public pages open. The server puts the owner's
 //! brief and the setup checklist together from these answers, so it names no
-//! module to do so. Registered with `ModuleBuilder::owner_work`.
+//! module to do so. Registered with `ModuleBuilder::waiting` ([`Waits`]).
 //!
 //! A [`Waiting`] holds numbers and keys of the module's own words only
 //! (`ModuleBuilder::wording`): no visitor's name, number or text can reach the
 //! brief, which leaves the site by SMS or Bale, and the server says the words
 //! in the brief's language.
 
+use crate::inbox_item::InboxSource;
 use async_trait::async_trait;
+use std::sync::Arc;
+
+/// What waits for a person in one module, through one door
+/// (`ModuleBuilder::waiting`): the decisions the inbox lists one by one, and
+/// the counts of work the owner's brief and setup list read. Two kinds of
+/// answer, kept apart: a count holds no visitor's text, a decision may.
+pub struct Waits {
+    pub decisions: Option<Arc<dyn InboxSource>>,
+    pub counts: Option<Arc<dyn OwnerWork>>,
+}
+
+impl Waits {
+    /// Decisions only: `m.waiting(|db| Waits::decisions(Drafts { db }))`.
+    pub fn decisions(source: impl InboxSource + 'static) -> Waits {
+        Waits {
+            decisions: Some(Arc::new(source)),
+            counts: None,
+        }
+    }
+
+    /// Counts only: `m.waiting(|db| Waits::counts(Tasks { db }))`.
+    pub fn counts(work: impl OwnerWork + 'static) -> Waits {
+        Waits {
+            decisions: None,
+            counts: Some(Arc::new(work)),
+        }
+    }
+}
 
 /// One line of the owner's brief, counted by its module.
 #[derive(Debug, Clone, PartialEq, Eq)]

@@ -1733,7 +1733,7 @@ impl Module for Unloaded {
         "id = \"unloaded\"\nversion = \"0.1.0\"\nlabel = \"unloaded\"\nkernel = \">=0.0.1\""
     }
     fn register(&self, m: &mut karb_core::sdk::ModuleBuilder) {
-        m.owner_work(|_db| UnloadedWork);
+        m.waiting(|_db| karb_core::sdk::Waits::counts(UnloadedWork));
         m.wording(UNLOADED_WORDS);
     }
 }

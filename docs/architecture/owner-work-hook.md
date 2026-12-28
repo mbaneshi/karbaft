@@ -2,7 +2,7 @@
 
 For F, before the founder is asked. All in `crates/core/src/owner_work.rs`; `core::sdk` exports the three types.
 
-**The builder method.** `ModuleBuilder::owner_work(|db| MyWork { db })`. The module hands the kernel one value that answers two questions; the registry keeps the list (`ModuleRegistry::owner_work()`), asked whether the module is on or not.
+**The builder method.** `ModuleBuilder::waiting(|db| Waits::counts(MyWork { db }))`: since F's reading, one door for what waits for a person, the inbox's decisions (`Waits::decisions`) and these counts (`Waits::counts`), the two answer types kept apart. The registry keeps the counts (`ModuleRegistry::owner_work()`), asked whether the module is on or not.
 
 **The three types.**
 - `trait OwnerWork { async fn waiting(&self, day) -> Vec<Waiting>; async fn first_missing(&self) -> Setup }`. Both are read-only and both have a default (nothing waits; `Setup::Ready`).
@@ -26,3 +26,5 @@ For F, before the founder is asked. All in `crates/core/src/owner_work.rs`; `cor
 **What is cheap to join now, before a seventh module.** The door, not the types. One builder method could register both: `m.waiting(|db| ...)` returning `{ decisions: Option<InboxSource>, counts: Option<OwnerWork> }`. That makes 17 → 16 ways to register again, and the 7 call sites (crm once, six modules once) change in one commit. `first_missing` (`Setup`) should leave this door for F's "what a program declares": it says what a module lacks before it opens, not what waits for a person.
 
 **Advice.** One door, two answer types; `Setup` declared separately. Cheapest now. After more modules use either, each joins its own way.
+
+**Built** (F's reading, 28 December): `ModuleBuilder::waiting` and `Waits` replace `inbox_with` and `owner_work`; 17 → 16 ways to register, one more sdk name (`Waits`). `Setup` still answers through `OwnerWork` until what a program declares has a place for it.

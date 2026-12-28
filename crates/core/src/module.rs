@@ -118,8 +118,7 @@ struct SettingsDecl {
 }
 
 type DbCommand = Box<dyn FnOnce(Db) -> Box<dyn ErasedCommand> + Send>;
-type DbSource = Box<dyn FnOnce(Db) -> Arc<dyn InboxSource> + Send>;
-type DbOwnerWork = Box<dyn FnOnce(Db) -> Arc<dyn crate::owner_work::OwnerWork> + Send>;
+type DbWaits = Box<dyn FnOnce(Db) -> crate::owner_work::Waits + Send>;
 
 /// A built browser app served under `/<prefix>/` from the directory the site
 /// config names in `[apps] <module id>` (ADR 0027).
@@ -136,8 +135,7 @@ pub struct ModuleBuilder {
     store_commands: Vec<StoreCommands>,
     setup: Vec<&'static str>,
     db_commands: Vec<DbCommand>,
-    inbox: Vec<DbSource>,
-    owner_work: Option<DbOwnerWork>,
+    waiting: Vec<DbWaits>,
     pages: Vec<PublicPage>,
     templates: Vec<(&'static str, &'static str)>,
     sitemaps: Vec<Sitemap>,
@@ -188,30 +186,16 @@ impl ModuleBuilder {
         }));
     }
 
-    /// A source of waiting work for the inbox, built once at boot with the
-    /// module's [`Db`]: `m.inbox_with(|db| Drafts { db })`. It reads nothing
-    /// while the module is off.
-    pub fn inbox_with<S, F>(&mut self, build: F)
+    /// What waits for a person here, through one door: the decisions the
+    /// inbox lists and the counts the owner's brief and setup list read
+    /// ([`crate::owner_work::Waits`]), built once at boot with the module's
+    /// [`Db`]: `m.waiting(|db| Waits::counts(Tasks { db }))`. Decisions read
+    /// nothing while the module is off; counts are said once per module.
+    pub fn waiting<F>(&mut self, build: F)
     where
-        S: InboxSource + 'static,
-        F: FnOnce(Db) -> S + Send + 'static,
+        F: FnOnce(Db) -> crate::owner_work::Waits + Send + 'static,
     {
-        self.inbox.push(Box::new(move |db| {
-            Arc::new(build(db)) as Arc<dyn InboxSource>
-        }));
-    }
-
-    /// What waits for the owner and what the module still lacks
-    /// ([`crate::owner_work`]), built once at boot with the module's [`Db`]:
-    /// `m.owner_work(|db| Counts { db })`. One per module.
-    pub fn owner_work<W, F>(&mut self, build: F)
-    where
-        W: crate::owner_work::OwnerWork + 'static,
-        F: FnOnce(Db) -> W + Send + 'static,
-    {
-        self.owner_work = Some(Box::new(move |db| {
-            Arc::new(build(db)) as Arc<dyn crate::owner_work::OwnerWork>
-        }));
+        self.waiting.push(Box::new(build));
     }
 
     /// Idempotent DDL for the module's own side tables (e.g. an FTS5 index
@@ -856,8 +840,7 @@ impl ModuleRegistry {
                 store_commands: Vec::new(),
                 setup: Vec::new(),
                 db_commands: Vec::new(),
-                inbox: Vec::new(),
-                owner_work: None,
+                waiting: Vec::new(),
                 pages: Vec::new(),
                 templates: Vec::new(),
                 sitemaps: Vec::new(),
@@ -995,18 +978,26 @@ impl ModuleRegistry {
                 manifest.id.clone(),
                 entities.clone(),
             );
-            let inbox: Vec<Arc<dyn InboxSource>> = builder
-                .inbox
-                .into_iter()
-                .map(|build| {
-                    Arc::new(EnabledOnly {
+            let mut inbox: Vec<Arc<dyn InboxSource>> = Vec::new();
+            let mut owner_work = None;
+            for build in builder.waiting {
+                let waits = build(db.clone());
+                if let Some(inner) = waits.decisions {
+                    inbox.push(Arc::new(EnabledOnly {
                         module: manifest.id.clone(),
                         cache: cache.clone(),
-                        inner: build(db.clone()),
-                    }) as Arc<dyn InboxSource>
-                })
-                .collect();
-            let owner_work = builder.owner_work.map(|build| build(db.clone()));
+                        inner,
+                    }));
+                }
+                if let Some(counts) = waits.counts {
+                    anyhow::ensure!(
+                        owner_work.is_none(),
+                        "module {} says its counts twice",
+                        manifest.id
+                    );
+                    owner_work = Some(counts);
+                }
+            }
             for build in builder.db_commands {
                 guarded.push(Guarded {
                     module: manifest.id.clone(),

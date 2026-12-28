@@ -819,7 +819,7 @@ impl karb_core::sdk::InboxSource for FakeSource {
 }
 
 fn declare_source(m: &mut ModuleBuilder) {
-    m.inbox_with(|_db| FakeSource { name: "t_source" });
+    m.waiting(|_db| karb_core::owner_work::Waits::decisions(FakeSource { name: "t_source" }));
 }
 
 #[tokio::test]

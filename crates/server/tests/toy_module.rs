@@ -227,7 +227,7 @@ impl Module for Waits {
         "id = \"waits\"\nversion = \"0.1.0\"\nlabel = \"waits\"\nkernel = \">=0.0.1\""
     }
     fn register(&self, m: &mut ModuleBuilder) {
-        m.owner_work(|_db| WaitsWork);
+        m.waiting(|_db| karb_core::sdk::Waits::counts(WaitsWork));
         m.wording(WAITS_WORDS);
     }
 }
@@ -255,7 +255,7 @@ impl Module for Broken {
         "id = \"broken\"\nversion = \"0.1.0\"\nlabel = \"broken\"\nkernel = \">=0.0.1\""
     }
     fn register(&self, m: &mut ModuleBuilder) {
-        m.owner_work(|_db| BrokenWork);
+        m.waiting(|_db| karb_core::sdk::Waits::counts(BrokenWork));
     }
 }
 
@@ -277,7 +277,7 @@ impl Module for Counted {
         "id = \"counted\"\nversion = \"0.1.0\"\nlabel = \"counted\"\nkernel = \">=0.0.1\""
     }
     fn register(&self, m: &mut ModuleBuilder) {
-        m.owner_work(|_db| CountedWork);
+        m.waiting(|_db| karb_core::sdk::Waits::counts(CountedWork));
     }
 }
 

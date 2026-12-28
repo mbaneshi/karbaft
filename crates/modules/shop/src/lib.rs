@@ -69,7 +69,7 @@ impl Module for Shop {
         include_str!("../module.toml")
     }
     fn register(&self, m: &mut ModuleBuilder) {
-        m.owner_work(|db| owner::Shop { db });
+        m.waiting(|db| karb_core::sdk::Waits::counts(owner::Shop { db }));
         m.wording(owner::WORDS);
         m.entity::<Category>();
         m.entity::<Product>();

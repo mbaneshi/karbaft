@@ -119,7 +119,7 @@ impl Module for Work {
         include_str!("../module.toml")
     }
     fn register(&self, m: &mut ModuleBuilder) {
-        m.owner_work(|db| owner::Tasks { db });
+        m.waiting(|db| karb_core::sdk::Waits::counts(owner::Tasks { db }));
         m.wording(owner::WORDS);
         m.entity::<WorkTask>();
         m.command_with(|db| Ensure { db });

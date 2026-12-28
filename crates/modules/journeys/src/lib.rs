@@ -31,7 +31,7 @@ impl Module for Journeys {
         include_str!("../module.toml")
     }
     fn register(&self, m: &mut ModuleBuilder) {
-        m.owner_work(|db| owner::Journeys { db });
+        m.waiting(|db| karb_core::sdk::Waits::counts(owner::Journeys { db }));
         m.wording(owner::WORDS);
         pages::register(m);
     }
