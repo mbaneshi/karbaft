@@ -339,3 +339,23 @@ async fn the_storefront_products_section_is_a_page_block_too() {
         "{public}"
     );
 }
+
+/// The licences module's search section had the same gap.
+#[tokio::test]
+async fn the_licence_search_section_is_a_page_block_too() {
+    let t = setup().await;
+    let data = json!({"slug": "home", "title": "خانه", "published": true,
+        "doc": {"sections": [{"blocks": [
+            {"id": "find", "type": "licenses_search", "props": {},
+             "style": {"space_after": "xl"}}]}]}});
+    create(&t, "page", data).await;
+    let (_, public) = get(&t, "/").await;
+    assert!(
+        public.contains("section>.block[id=\"find\"]"),
+        "no rule: {public}"
+    );
+    assert!(
+        public.contains("<section id=\"find\" class=\"block licenses-search\">"),
+        "{public}"
+    );
+}
