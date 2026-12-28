@@ -12,6 +12,16 @@ use karb_core::{config::Config, text::Lang, wording};
 use karb_server::{app::build_app, wording::t};
 use std::collections::{BTreeMap, BTreeSet};
 
+/// Whether this build carries a module that registers words.
+const WORDS_BUILT: bool = cfg!(any(
+    feature = "leads",
+    feature = "appointments",
+    feature = "shop",
+    feature = "licenses",
+    feature = "journeys",
+    feature = "work"
+));
+
 const NO_PORTUGUESE_YET: &str = include_str!("fixtures/module_words_no_portuguese.txt");
 
 #[tokio::test]
@@ -49,7 +59,7 @@ async fn every_module_word_has_persian_english_and_portuguese() {
         }
     }
     // A leads-only build registers a handful; with every module, over 200.
-    assert!(keys > 0, "read no words at all");
+    assert!(keys > 0 || !WORDS_BUILT, "read no words at all");
     assert!(no_fa.is_empty(), "no Persian for: {no_fa:?}");
     assert!(no_en.is_empty(), "no English for: {no_en:?}");
     let listed: BTreeSet<String> = NO_PORTUGUESE_YET
