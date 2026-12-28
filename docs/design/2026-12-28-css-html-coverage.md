@@ -1,0 +1,48 @@
+# How far the engine is from "everything in CSS and HTML"
+
+Draft for F and the founder, 28 December 2026 (session 2). Docs only; nothing is built from it before the founder says yes; no name in it is final.
+Read at: dev `302c6c80e`; `claude/lane-a-any-look` (lane A); `local/any-motion` f3e071639; the count of the 61 sections is `docs/research/2026-12-27-any-look-count.md` on `claude/any-look-count`
+(12 of 61 whole on v0.18.21, 18 on dev `81fddd6db`, 26 on lane A, 31 with the form's field list).
+
+**The principle the table keeps:** the model is a closed word per key (`radius: card`), never a CSS or HTML string. The owner picks words; distances, times and colours come from the site's own scale. A capability that can only be said as a raw string stays *missing*.
+
+**Key counts** (the `STYLE_KEYS` constant in `crates/core/src/site/node.rs`): dev **23** (session 5 counted 24 at the same commit; I find 23 in the constant, so the 24th is outside it or one of us miscounted), lane A **27** (+ `shadow`, `sequence`, `connector`, `text_fill`), `local/any-motion` **29** (+ `scroll`, `hold`). Block kinds on dev: stack, grid, rail, box, frame, stage (containers); heading, paragraph/text, button, divider, icon, drawing, image, gallery, before_after, steps, faq, form, hero, header, footer and the section blocks. CSS is emitted by `crates/server/src/style.rs`, markup by `themes/default/blocks/*.html`.
+
+## 1. The abstractions, how far each is
+
+| Abstraction | On dev (key, file) | Written but parked | Missing | Unlocks, of the 61 | Cost: older browser / cheap phone |
+|---|---|---|---|---|---|
+| **Arrangement** | `direction`, `columns`, `tracks`, `gap`, `align`, `justify`, `flow`, `span`, `span_rows`, `width`, `height`, `pad`, `space_block`, `space_after`; containers stack, grid, rail (scroll-snap), box, frame, stage | none | three tracks in a grid (stops 3); a width that follows the container (stops 7) | 3 + 7 | none: static CSS. Container queries (the missing width) need a recent browser; before them the blocks stack. Phone: no cost |
+| **Surface and colour** | `surface`, `scrim` (`node.rs`); the theme's palette and look (`theme/`) | `text_fill` and the `palettes` block (lane A, #1008); `theme.mode` (#876, with `local/theme-tolerant-read` first) | a gradient that follows the scroll (stops 2); free colour (refused on purpose: colours are the site's own) | 2 (+ the looks) | none for flat colour; a gradient fill on text needs `background-clip:text` (old browsers: plain colour). Phone: none |
+| **Type and text** | `size`; the theme's `type_pair`; `heading` levels | `text_fill` (lane A); the `badge` block (a small label, number circle or sticker; lane A, #1013) | a list with a marker per item, e.g. an empty circle for "later" (stops 5); weight, case, line length as words | 5 | none. Phone: none |
+| **Shape and overlap** | `radius`, `height` | none | overlap, tilt, clip and shape on a block (stops 16); a border on a box (stops 4) | **16** + 4 | `rotate`, `clip-path`, negative margins: all old-browser-safe, but overlap needs care so it never hides text (contrast and focus). Phone: none (static); a tilt is a layer |
+| **Depth and filters** | `scrim` | `shadow` (lane A, #1007: none, soft, deep, hard) | a glass header and any blur or filter; a border | glass is in the founder's list; not counted in the 61 | `backdrop-filter`: older browsers keep an opaque ground; **cheap phone: the costliest per pixel, to measure** |
+| **Movement** | `enter` fade, rise, zoom; `hover` lift, glow (`theme/scale.rs`, `style.rs`; ADR 0046) | `sequence`, `connector` (lane A); `scroll: drift`, `hold` (`local/any-motion`); `hover` grow, underline, bar (lane A) | continuous movement, a moving band, a glowing background (all three refused by the 22 Dec rules; see `docs/design/2026-12-28-motion-as-data.md`) | **21**: 10 served by `enter`+`sequence`+`connector`, 4 want `hold`, 1 `drift`, 3 loops (refused), 3 no word | scroll-driven timelines: not in Firefox (the block shows still); everything inside the reduced-motion gate. Cheap phone: compositor-only is cheap; a moving band or a large glow is the case to measure |
+| **States and interaction** | see section 2: built-in only | none | any page-local state a designer can declare (stops 6) | 6 | `:has()` is in the code base already (`base.html`); needs a recent browser; before it the choice shows everything. Phone: none |
+| **Media and drawings** | `image`, `gallery`, `before_after`, `frame`, `drawing`, `icon`; pictures through the `picture` filter (`render.rs`) | none | a site's own drawings and trade icons: the shared set has no tooth, ruler, scissors, scales, cutlery, no empty circle (stops 16); video, audio | **16** (with the icons) | images: size is the cost (to measure per page); SVG drawings: none. Old browsers: fine |
+| **Forms and data in** | `form` block (compact variants; consent; privacy link when the site has one) | the field list as blocks, `form-stack` and `form-bar` (`claude/form-fields-as-blocks`) | conditional fields; steps; a field that changes what the page shows | 5 whole with the field list | native inputs: none |
+| **Adapting** | `hide_below`, `hide_from` (breakpoints); reduced motion (a checked rule); light and dark mode | `theme.mode` pin (#876) | a width that follows the container (counted under Arrangement); print; contrast and forced-colours as checked rules | (7, above) | none |
+
+The 61 are not additive: a section often waits for two things at once (the count doc: the held scene makes none whole alone). The order in which the count doc says the missing things unlock the most: drawings and trade icons (16), overlap and shape (16), a list marker (5), then one of page-local state, a border on a box, three tracks, a flowing gradient.
+
+## 2. What a visitor changes without a new load (page-local state)
+
+Session 5's reading is **nearly right, with four exceptions**: dev has no page-local state a designer can *declare*, but four fixed bits of behaviour exist.
+
+| What a visitor does | On dev? | How it is done | General? |
+|---|---|---|---|
+| open or close an answer | yes | the `faq` block, native `<details>`, one per item (`themes/default/blocks/faq.html`); each opens on its own, no "only one open" | no: one block only |
+| see which slide of a rail they are on | yes | `.l-rail[data-dots]` with `::scroll-marker` (`style.rs`), only where the browser has it | no: one block only |
+| switch light and dark | yes | the only decorative script on the public page (`data-site-chrome` in `base.html`, `aria-pressed`, `localStorage "site.mode"`), plus `aria-current` on the menu | no: the one script |
+| open the menu on a narrow screen | the header's fold (`site.fold`, CSS in `base.html`) | not read in detail by me | no |
+| switch **tabs** | **no** | | |
+| **filter or sort** a list | **no** | | |
+| **a choice that changes a price** (an option, a size, a plan) | **no** | | |
+| open a **dialog** or a popover | **no** | | |
+| a **step** of a form, or a field shown only for one answer | **no** | | |
+
+**Proposal, nothing built:** one abstraction, "a named choice": a page declares a choice with its options (data), and a block says "show me only when this choice is that option" or "my price is *this* for option A". It can be drawn with native controls and no script at all: a radio group or a checkbox plus `:has()`, or `<details name>` for an exclusive accordion, `<dialog>` / `popover` for overlays. Prices per option are stored with the option, so no arithmetic runs in the browser. The script ceiling (2,048 bytes raw on a page, 728 used today on a real page) is not touched. Cost: recent browsers for `:has()` and `details name`; before them every option shows at once (the page still says everything). To decide: how a choice is named and scoped (one page, one block), and how it composes with the form (a form field *is* a choice).
+
+## 3. In one line
+
+Of ten abstractions, dev says **arrangement, surface and adapting** well; **forms, movement, depth and type** only in part, with much of the rest written and parked on lane A, `local/any-motion` and `claude/form-fields-as-blocks`; and **states and interaction, shape and overlap, media of a site's own, and a list marker** are the missing ones, and they are exactly where the count says the most sections wait (6, 16, 16, 5). No percentage is given: the unit that counts is the section, and 31 of 61 can be said today on lane A with the form's field list.
