@@ -56,7 +56,7 @@
 >
 > **Why five machines took longer than three, in seconds** (the table is below): late start about 400; by name and not by length about 150; more building about 175 a machine; the browser suite beside cargo none, it saves. Without the first two: 1,002 s (16 min 42 s) on five machines, reckoned.
 >
-> **`claude/light-ci`** is ready with its text (what stops, what stays, the one step back). It waits for the founder's word in CI throughput's own window, because that session may push to no other branch without it.
+> **`claude/light-ci`** is on origin with a draft pull request, #1495 (the founder's word in CI throughput's window). It is not merged before v0.18.50 has been merged with `ci-merge`. `7` may read it.
 
 ## Before: v0.18.49, measured
 
