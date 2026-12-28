@@ -1,6 +1,6 @@
 # Now
 
-**Updated: 2026-12-28 08:27 Tehran** by session 5, the supervisor. State of the hour: `.claude/skills/takeover/supervisor brief`.
+**Updated: 2026-12-28 08:42 Tehran** by session 5, the supervisor. State of the hour: `.claude/skills/takeover/supervisor brief`.
 The role and its limits: `docs/operations/SUPERVISOR_MANDATE.md`. The script and the mandate are in `dev` since #1390;
 FD-64 to FD-69 are in `dev` since carrier 1 (#1391).
 
@@ -38,38 +38,50 @@ evolvable platform is." Row FD-73 on `docs/fd-73-debt-first`.
   can't be built without it and a guarantee is lost outside, with one line saying which; its shape is tried on a real case before it is frozen. This replaces "two consumers to enter, three to freeze". "Change of shape" is designed before anything about people is stored anew.
   **A yes to the text is no leave to move anything: every move is asked by itself.** Session 3 writes it into `KERNEL.md`.
 
-## What each piece serves (28 December, 07:03; one owner and one date per piece)
+**The founder, 28 December, about 08:40; goes before everything below.** No site has been handed to a customer yet, so the dashboard is not "after the customer's site": same weight, now. Quality counts as much as freedom. The direction for `F`'s text: **every ability open, with quality control.** And: **no dates and hours any more.** An assignment has an order, not a deadline; whoever finishes takes the next piece at once and says so in one line.
+
+**The dashboard's quality, page by page (repairs, no new look).** For every page of a group: waiting, empty and failed look and speak the same, with the parts that exist; 360 px without sideways scroll; everything by keyboard; readable in light and dark; Persian, English and Portuguese words complete. Shared parts are changed only by `Karbaft platform audit`, who leads. One picture before and after per page; reference pictures change only after the founder has seen them. The list of pages: `docs/operations/ui-count/00-pages.md` (`5e8d01ba7`).
+
+| Group | Owner |
+|---|---|
+| shared parts; home, overview, visits, tables (`daftar`), record list and editor (`e/`) | `Karbaft platform audit` |
+| appointments, charges, channels, content week | `export` |
+| crm, sales, inbox, outbox, end-users, colleagues | `contract-file`, after the packs of v0.18.39 |
+| shop (all its pages) | `shop`, after its tests |
+| account, agent, files, wallet, plans, usage, modules, settings, languages, translations, setup, login, mcp, studio, guide, fleet | `Karbaft architecture review` reads and lists faults; the repair goes to whoever is free |
+
+## What each piece serves (28 December, 07:03; one owner per piece, no dates)
 
 **Every piece names its row in its first commit message, `Serves: ROW`.** A new idea that fits no row waits. Not parked for lack of a row: a fault, a
 customer's data, the law, access and servers; they have their own rows below.
 
 | Row | Owner now | Branch | State, and what it waits for |
 |---|---|---|---|
-| who | `mcp`, `shop` (from 6) | `refactor/visitor-form-step` | reaches a module's command with the form step, shop first, 29th 20:00; **as a value in the call, nothing new is stored**. Joining the four places where people are kept waits for "change of shape" |
-| who | `provision-fixes` | on `refactor/visitor-form-step` | **booking uses the site's visitor sign-in, not its own code (decided)**: page for F 30th 20:00, built 2 January 18:00. Shown before `dev`: who books once is no lasting member, old bookings are read |
-| record | `export` | | works; ready constraints between records are missing. Only those that replace a raw query of today, from `engine-spec`'s count: design for F 31st 12:00, nothing built before |
+| who | `mcp`, `shop` (from 6) | `refactor/visitor-form-step` | reaches a module's command with the form step, shop first; **as a value in the call, nothing new is stored**. Joining the four places where people are kept waits for "change of shape" |
+| who | `provision-fixes` | on `refactor/visitor-form-step` | **booking uses the site's visitor sign-in, not its own code (decided)**: page for F, built. Shown before `dev`: who books once is no lasting member, old bookings are read |
+| record | `export` | | works; ready constraints between records are missing. Only those that replace a raw query of today, from `engine-spec`'s count: design for F, nothing built before |
 | command | `mcp` | `refactor/visitor-form-step`, `claude/job-only-commands` | who may call it: a set, same names as "who" |
 | authority | nobody | | yes/no and approval exist; limit, end date and passing on don't. After "who" |
-| (the text itself) | 3 | `docs/kernel-made-of` | `KERNEL.md`, the entry rule, rows FD-77 to FD-79: 28th 16:00 |
-| (the rules, while writing) | `modular` | | a warning after an edit, never a block: 30th 18:00. The map of what leaves server and kernel, two numbers per row, lines left and closed doors: 31st 18:00 |
+| (the text itself) | 3 | `docs/kernel-made-of` | `KERNEL.md`, the entry rule, rows FD-77 to FD-79 |
+| (the rules, while writing) | `modular` | | a warning after an edit, never a block. The map of what leaves server and kernel, two numbers per row, lines left and closed doors |
 | event ledger | 3 | `refactor/event-golden-and-names` | works, in `dev` |
 | outbound queue | verdict: steward worker 2; after it, open | `claude/old-prs-messages` | works; a message can be stopped before sending: the six old reminder pieces |
-| time | `mcp` | | works with the rights its module declares; the ledger calls every such actor "system". Count first, 31st 12:00 |
+| time | `mcp` | | works with the rights its module declares; the ledger calls every such actor "system". Count first |
 | port | nobody | | works |
-| catalogue of abilities | `cell-spec` | its own | works; each module registers in its own function, 29th 20:00 |
-| change of shape | `engine-spec` | | missing, and **its design comes before anything about people is stored anew**: one page for F 29th 20:00, then a trial on an invented price field, 1 January 18:00. Nothing of it in `dev` |
+| catalogue of abilities | `cell-spec` | its own | works; each module registers in its own function |
+| change of shape | `engine-spec` | | missing, and **its design comes before anything about people is stored anew**: one page for F, then a trial on an invented price field. Nothing of it in `dev` |
 | claim on a resource | nobody | | two of them today, the wallet's hold and booking's slots. Trial later: a shop's stock |
-| **move 1:** a module's work leaves the server | `mcp`, `shop` (from 6) | `refactor/owner-work-train` `02d73102b`, `refactor/visitor-form-step` | one door built, second run by `contract-crate` 28th 20:00, then F reads four names, then the founder; the form step on shop 29th 20:00. Booking and shop are the pattern; no other module moves before it stands |
-| **move 2:** its tests stand beside it | `contract-crate` | `claude/tests-beside-booking` | 30th 12:00 |
-| **move 3:** no raw database query in it | `engine-spec` | `claude/module-without-raw-db` | count 29th 12:00, sketch 30th 18:00 |
-| **move 4:** its texts and its registration are its own | `shop` (texts, after v0.18.38), `cell-spec` | `local/module-texts` | 29th 20:00 |
+| **move 1:** a module's work leaves the server | `mcp`, `shop` (from 6) | `refactor/owner-work-train` `02d73102b`, `refactor/visitor-form-step` | one door built, second run by `contract-crate`, then F reads four names, then the founder; the form step on shop. Booking and shop are the pattern; no other module moves before it stands |
+| **move 2:** its tests stand beside it | `contract-crate` | `claude/tests-beside-booking` | |
+| **move 3:** no raw database query in it | `engine-spec` | `claude/module-without-raw-db` | count, sketch |
+| **move 4:** its texts and its registration are its own | `shop` (texts, after v0.18.38), `cell-spec` | `local/module-texts` | |
 | later: language, country, currency as data; business meaning out of the kernel | nobody | | after the pattern; each move out of the kernel is asked by itself |
 | **release and way back** | `CI throughput`, `accounts`, `contract-file`, 1 | `claude/cut-proof-rollback`, `ci/verdict-gate` | runs beside everything; never waits for a primitive |
 | **faults, and what the founder can see** | the areas below | `train/*` | goes into the next version |
-| **the project board** | steward | | states come from GitHub by themselves; "in progress" and "now" show only the rows of this table; feature work that waited for a go is "parked"; two empty columns go: 29th 18:00 |
-| **old drafts** | 13, nine areas | `claude/old-prs-*` | four verdicts, the candidates for closing as one list: 28th 18:00 |
+| **the project board** | steward | | states come from GitHub by themselves; "in progress" and "now" show only the rows of this table; feature work that waited for a go is "parked"; two empty columns go |
+| **old drafts** | 13, nine areas | `claude/old-prs-*` | four verdicts, the candidates for closing as one list |
 
-**When is "modular" done?** Six numbers, decided by the founder, counted by `modular` from session 3's rules and in every evening's report: server lines naming a module (151 → 0) · a module touching another's table (written 0, read not counted yet) · a change inside a module builds and tests only it · a new module touches 2 shared files (34 on `dev` b812767b8; `modular` counts again on v0.18.36, 29th 20:00) · a module reaches the database only through the kernel (387 raw queries → 0) · each module can be taken away and the rest stays green (not measured; 15, 30th 18:00). First full line 30th 12:00, then every Monday. Beside them: how many of the last 20 changes of a module stayed in its folder (booking: 4). Ready constraints start before the checkpoint. None counts as "almost".
+**When is "modular" done?** Six numbers, decided by the founder, counted by `modular` from session 3's rules and in every evening's report: server lines naming a module (151 → 0) · a module touching another's table (written 0, read not counted yet) · a change inside a module builds and tests only it · a new module touches 2 shared files (34 on `dev` b812767b8; `modular` counts again on v0.18.36) · a module reaches the database only through the kernel (387 raw queries → 0) · each module can be taken away and the rest stays green (not measured; 15). First full line, then every Monday. Beside them: how many of the last 20 changes of a module stayed in its folder (booking: 4). Ready constraints start before the checkpoint. None counts as "almost".
 
 ## Who you talk to (FD-71, 28 December)
 
@@ -97,43 +109,43 @@ founder's approval.
 
 **Heavy builds on the Mac take turns by themselves:** `~/.local/share/karbaft-ops/bin/mac-turn <command...>`, `--list` shows the queue, `MAC_TURN_WHO` names you. Nobody waits for session 5's word.
 
-**Code work leaves the Mac (the founder, 28 December, 07:12).** Sessions 2, 3, 4 and 6 hand over by `Handover:` lines on their branches, 10:00 (6: 12:00), then answer and read, without builds. Karbaft is built on the Mac only for a release, by session 1. Base for everything: `train/v0.18.37` `a76d408cc`.
+**Code work leaves the Mac (the founder, 28 December, 07:12).** Sessions 2, 3, 4 and 6 hand over by `Handover:` lines on their branches, then answer and read, without builds. Karbaft is built on the Mac only for a release, by session 1. Base for everything: `train/v0.18.37` `a76d408cc`.
 
-**Six sections, one lead each.** The lead says who goes first when two pieces touch one file, and sends 13 five lines at 19:00: finished, stuck, next. **What counts is finished pieces: nobody starts a second piece while the first is open.**
+**Six sections, one lead each.** The lead says who goes first when two pieces touch one file, and sends 13 one line per finished piece, with what comes next. **What counts is finished pieces: nobody starts a second piece while the first is open.**
 
 | Section | Lead | With | Now, in this order |
 |---|---|---|---|
-| **Release and test** | `CI throughput investigation` | `contract-file` (packs there and back), `15` (look, second readings), 1 (merges, tags, installs; stays on the Mac) | v0.18.37 whole check · the merge gate from session 4: what is missing before `dev`, 29th 12:00 · a release built on a cloud machine, no install, 29th 18:00 · 15: each module taken away once, 30th 18:00 |
-| **Way back and servers** | `accounts` | | list of planted faults per check · the site closed until the new version is checked, 30th 12:00 · which data survives a way back, 29th 16:00 |
-| **Kernel** | `engine-spec` | `export`, `cell-spec`, `modular`; `F` reads designs; 3 writes the kernel text today 16:00 and answers | change of shape, page for F 29th 20:00 · registration per module (`cell-spec`) 29th 20:00 · new-module trial (`modular`) 29th 20:00, six numbers 30th 12:00, warning while editing 30th 18:00, map 31st 18:00 · the document reader and its table (`export`) 28th 18:00, ready constraints 31st 12:00 |
-| **Modules out of the server** | `mcp` | `shop`, `provision-fixes`, `contract-crate`; 6 answers and reads | who calls a command (from 6, nearly built, `refactor/visitor-form-step`) 29th 20:00 · the form step on the shop (`shop`) 29th 20:00 · one door with F's names (`contract-crate`) 28th 20:00 · booking on the visitor's sign-in (`provision-fixes`) page 30th 20:00, built 2 January · one engine that builds a site 30th 16:00 |
-| **What people see** | `Mbaneshi karbaft` | 2, the eye for looks | descriptions = component (Mbaneshi karbaft) · shared DataTable and the overview in Portuguese (Karbaft platform audit) · who owns the templates (steward worker 3) · three ready pieces joined by `shop` 29th 12:00 · texts of booking and shop beside their modules 29th 20:00 · look pictures with 2's recommendation 28th 17:00 |
-| **Old work and order** | `13` | `steward`, the nine areas | four verdicts and one list of candidates for closing 28th 18:00 · the project board 29th 18:00 · holds every lead to the dates |
+| **Release and test** | `CI throughput investigation` | `contract-file` (packs there and back), `15` (look, second readings), 1 (merges, tags, installs; stays on the Mac) | v0.18.37 whole check · the merge gate from session 4: what is missing before `dev` · a release built on a cloud machine, no install · 15: each module taken away once |
+| **Way back and servers** | `accounts` | | list of planted faults per check · the site closed until the new version is checked · which data survives a way back |
+| **Kernel** | `engine-spec` | `export`, `cell-spec`, `modular`; `F` reads designs; 3 writes the kernel text and answers | change of shape, page for F · registration per module (`cell-spec`) · new-module trial (`modular`), six numbers, warning while editing, map · the document reader and its table (`export`), ready constraints |
+| **Modules out of the server** | `mcp` | `shop`, `provision-fixes`, `contract-crate`; 6 answers and reads | who calls a command (from 6, nearly built, `refactor/visitor-form-step`) · the form step on the shop (`shop`) · one door with F's names (`contract-crate`) · booking on the visitor's sign-in (`provision-fixes`) page, built 2 January · one engine that builds a site |
+| **What people see** | `Mbaneshi karbaft` | 2, the eye for looks | descriptions = component (Mbaneshi karbaft) · shared DataTable and the overview in Portuguese (Karbaft platform audit) · who owns the templates (steward worker 3) · three ready pieces joined by `shop` · texts of booking and shop beside their modules · look pictures with 2's recommendation |
+| **Old work and order** | `13` | `steward`, the nine areas | four verdicts and one list of candidates for closing · the project board · sees that nobody who is finished waits |
 
-**Ten counts for the interface programme #670 (the founder, 28 December, 07:20).** Only counting; until F's page and the founder's decision no new block, pattern or name is built. Each on its machine's own branch, `docs/operations/ui-count/NN-*.md`: 01, 02, 03 pages (steward workers 1, 2, 3; the last one joins them as `00-pages.md`) · 04 the programme (`Karbaft architecture review`) · 05 the two switched-off pages (`contract-file`) · 06 the shop's product list from a tree (`cell-design`) · 07 place of a module (`modular`, its own trial) · 08 templates (`Svelte-Rust stack architecture review`) · 09 texts (`Mbaneshi karbaft`) · 10 base line (`Karbaft platform audit and improvements`). `13` names missing files at 10:00 and 12:00.
-The one door (`refactor/owner-work-train`) is with `contract-crate`: F's three changes to its names, 28th 20:00, then a second run by `13`, then the founder.
+**Ten counts for the interface programme #670 (the founder, 28 December, 07:20).** Only counting; until F's page and the founder's decision no new block, pattern or name is built. Each on its machine's own branch, `docs/operations/ui-count/NN-*.md`: 01, 02, 03 pages (steward workers 1, 2, 3; the last one joins them as `00-pages.md`) · 04 the programme (`Karbaft architecture review`) · 05 the two switched-off pages (`contract-file`) · 06 the shop's product list from a tree (`cell-design`) · 07 place of a module (`modular`, its own trial) · 08 templates (`Svelte-Rust stack architecture review`) · 09 texts (`Mbaneshi karbaft`) · 10 base line (`Karbaft platform audit and improvements`).
+The one door (`refactor/owner-work-train`) is with `contract-crate`: F's three changes to its names, then a second run by `13`, then the founder.
 
 **v0.18.38** is joined by `shop` on `claude/train-v0.18.38` (base `a76d408cc`): library updates and the first-month guide `b5f1a784`, the kernel text `7239cf895`, `mcp`'s `52f9a04e`. Whole check on `shop`'s machine, packs from v0.18.37 there and back by `contract-file`. Nothing is added after the check starts.
 
-**The interface, the founder's order of 08:23 (28 December; goes before everything below about the interface).** Finish the half-done work and bring it to `dev`; only finishing: no piece, name or stored shape beyond what is written. The customer's site first, the look of the dashboard after it. `F` writes the text on the engine's architecture; until the founder has said yes to it, new designs (named choice, material, named slot, a module's page) stay on branches, and the seven earlier refusals are neither lifted nor used as a reason.
+**The interface, the founder's order of 08:23 (28 December; goes before everything below about the interface).** Finish the half-done work and bring it to `dev`; only finishing: no piece, name or stored shape beyond what is written. `F` writes the text on the engine's architecture; until the founder has said yes to it, new designs (named choice, material, named slot, a module's page) stay on branches, and the seven earlier refusals are neither lifted nor used as a reason.
 
-| What | Owner | On `dev` (aim) |
+| What | Owner | Order |
 |---|---|---|
-| shadow, three hover effects, text fill, badge, sequence, connector (`claude/lane-a-any-look`) | `cell-spec` | 29th |
-| the two finished dashboard pages, switched on after their Portuguese words; the shared table's fault | `Karbaft platform audit` | 29th |
-| drift with the scroll, held section (`local/any-motion`) | `cell-design` | 30th |
-| the form as blocks (`claude/form-fields-as-blocks`) | `Mbaneshi karbaft` | 30th |
+| shadow, three hover effects, text fill, badge, sequence, connector (`claude/lane-a-any-look`) | `cell-spec` | first |
+| the two finished dashboard pages, switched on after their Portuguese words; the shared table's fault | `Karbaft platform audit` | first |
+| drift with the scroll, held section (`local/any-motion`) | `cell-design` | first |
+| the form as blocks (`claude/form-fields-as-blocks`) | `Mbaneshi karbaft` | after the tests of v0.18.39 |
 
-Base: `train/v0.18.39`. The first release reads and draws the new keys and refuses to write them (`stored_shapes.rs`), the next one lifts that. One picture before and after each, for the founder. In the order too since 08:25: fixed light/dark (#876), footer in groups (#986), the palettes block (#1008), all `cell-spec`, 30th; the last change of `codex/ui-views-finalize`, `Karbaft platform audit`, 29th; heading order checked when a page is published, `steward worker 3`, 31st. Of the programme's 46 open rows 8 can be finished now, 4 after the customer's site, 34 wait for F's text or a separate yes: none of those is started.
+Base: `train/v0.18.39`. The first release reads and draws the new keys and refuses to write them (`stored_shapes.rs`), the next one lifts that. One picture before and after each, for the founder. In the order too since 08:25: fixed light/dark (#876), footer in groups (#986), the palettes block (#1008), all `cell-spec`; the last change of `codex/ui-views-finalize`, `Karbaft platform audit`; heading order checked when a page is published, `steward worker 3`. Of the programme's 46 open rows 8 can be finished now, 4 belong to the dashboard and start now, 34 wait for F's text or a separate yes: none of those is started.
 
 **The interface, four tracks (the founder, 28 December, 07:55 and 07:57).** Each has one owner, works on a branch, reports in five lines. No new pattern before track 3 is settled, no new library without asking. Reference: F's samples, principles and not a copy. No customer site and not karbaft.ir changes without the founder's "go".
 
 | Track | Owner | What | When |
 |---|---|---|---|
-| 1. look of the dashboard: tokens, shared components, frame | `Karbaft platform audit` | put off (08:23): after the customer's site | later |
+| 1. look of the dashboard: tokens, shared components, frame | `Karbaft platform audit` | home, products, site settings before and after, as pictures; the founder approves by eye, no reference picture changes before | after its two pages |
 | 2. the owner's home, "waiting for you" first | `contract-crate` | after the one door is merged | after the door |
-| 3. a module brings its view, read and action | `modular` | one page, no code; F reads, then the founder is asked | 29th 20:00 |
-| 4. public sites | `cell-design`, 2 | the restaurant sample with today's pieces and the list of gaps; motion as data, one page; then the trade packs designed one by one, restaurant and dental first | pictures 28th 18:00, list 20:00, page 29th 14:00 |
+| 3. a module brings its view, read and action | `modular` | one page, no code; F reads, then the founder is asked | |
+| 4. public sites | `cell-design`, 2 | the restaurant sample with today's pieces and the list of gaps; motion as data, one page; then the trade packs designed one by one, restaurant and dental first | pictures, page |
 
 All ten interface counts are in (docs/operations/ui-count, each on its branch); `F` writes "what the interface is made of" from them.
 
@@ -199,12 +211,12 @@ three further steps; never say one when you mean another. While customer sites s
 
 The founder, 28 December, to session 1: refactoring first, "but these pr need to be resolved first , or by examination discard", in parallel in the cloud, released soon.
 **Every old pull request gets one verdict:** `take` (brought up to date on the area's branch, tested), `replaced by X`, `discard: one line why`, or `founder: the question in one line`.
-Base: `train/v0.18.36` `9ca369a13`. Verdicts by 28th, 14:00, in `docs/old-prs/AREA.md` on the area's branch; taken pieces ready 29th, 12:00, one branch per area, no pull request.
+Base: `train/v0.18.36` `9ca369a13`. Verdicts, in `docs/old-prs/AREA.md` on the area's branch; taken pieces ready, one branch per area, no pull request.
 
 | Area | Owner | Pull requests | Branch |
 |---|---|---|---|
 | looks and blocks | steward worker 2 (verdicts, now) | #924 and #883 done on `local/look-join`; #986 #1007 #950 #1013 #1008 #876: pictures first, the founder picks | `local/look-join` |
-| kernel and registration | 3 for the verdicts, `cell-spec` for the work | the split of `app.rs` and `public.rs` was measured and saves no conflict (19 / 19, 22 / 22), so it does not go in. Instead each module registers in its own function, 29th, 20:00. Verdicts on #828 #1009 #1003 with F | the owner's |
+| kernel and registration | 3 for the verdicts, `cell-spec` for the work | the split of `app.rs` and `public.rs` was measured and saves no conflict (19 / 19, 22 / 22), so it does not go in. Instead each module registers in its own function. Verdicts on #828 #1009 #1003 with F | the owner's |
 | message queue and reminders | steward worker 2 (verdicts, now) | #972 #987 #978 #984 #1001 #1006, one chain on #972. Corrected 28th, 06:39: #972 stores nothing new, #978 and #984 add a table (`appointments_queued`), and all six add names to the sdk; so `F` reads the names and the founder is asked before `dev` | `claude/old-prs-messages` |
 | sign-in and setup link | `provision-fixes` | #933 #797 #801; the setup link without a column replaces #797 | `claude/old-prs-sign-in` |
 | files, pictures, documents | `export` | #956 #1083 #1408 (red in lint and tests) | `claude/old-prs-files` |
