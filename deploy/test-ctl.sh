@@ -1295,6 +1295,18 @@ check "bad wal: nothing changed" [ "$(ls "$D")" = "$D_before" ]
 check "bad wal: the site was not stopped" not grep -qE '(stop|start) karb' "$T/log"
 rm -f "$D"/karb.db*before-*
 check "pair: back on the backup" run restore phi "$set9" --damaged
+# A lone -wal holds its time: what is set aside in the same second takes another.
+mkdir -p "$T/datebin"
+printf '#!/usr/bin/env bash\n[[ $* != "-u +%%Y%%m%%dT%%H%%M%%SZ" ]] || { echo 20270101T000000Z; exit; }\nexec %q "$@"\n' "$(command -v date)" >"$T/datebin/date"
+chmod +x "$T/datebin/date"
+rm -f "$D"/karb.db*before-*
+lone=$D/karb.db.before-20270101T000000Z
+printf 'lone wal' >"$lone-wal"
+check "lone wal: restore in the same second" env PATH="$T/datebin:$PATH" bash "$ctl" restore phi "$set9" --damaged
+check "lone wal: kept as it was" [ "$(cat "$lone-wal")" = 'lone wal' ]
+check "lone wal: nothing takes its name" [ ! -e "$lone" ]
+check "lone wal: set aside under the next name" [ -f "$lone-2" ]
+rm -f "$D"/karb.db*before-*
 
 # --- maintenance mode: status, and recovery of an interrupted upgrade -------------
 mm=$KARB_STATE/karb/alpha/maintenance
