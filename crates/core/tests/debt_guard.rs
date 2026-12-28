@@ -34,7 +34,7 @@ const MODULE_RAW_QUERIES: usize = 375;
 /// Names `core::sdk` exports (every name in a `pub use`, and each `pub mod`).
 /// Each is a promise to every module.
 /// By this definition: v0.18.35 / dev b812767b8 / bundle 08924f46 = 85 / 93 / 93.
-const SDK_NAMES: usize = 93;
+const SDK_NAMES: usize = 94;
 /// Module crates that depend on another module's crate for `karb-module-crm`.
 /// By this definition: v0.18.35 / dev b812767b8 / bundle 08924f46 = 2 / 3 / 3.
 const MODULES_USING_CRM: usize = 3;
@@ -513,6 +513,20 @@ fn the_sdk_may_only_shrink() {
         sdk_names(),
         SDK_NAMES,
         "keep the type in the module that needs it; the sdk is a promise to every module (FD-69)",
+    );
+}
+
+#[test]
+fn no_module_writes_the_stored_time_format_itself() {
+    let written: Vec<String> = module_dirs()
+        .iter()
+        .flat_map(|dir| src_files(dir))
+        .filter(|file| read(file).contains("%H:%M:%S%.3fZ"))
+        .map(|file| file.display().to_string())
+        .collect();
+    assert!(
+        written.is_empty(),
+        "use karb_core::sdk::to_db for a stored time: {written:?}"
     );
 }
 

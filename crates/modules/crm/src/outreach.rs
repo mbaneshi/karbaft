@@ -18,6 +18,7 @@ use crate::{
 };
 use chrono::{DateTime, Duration, NaiveDate, TimeZone, Timelike, Utc};
 use chrono_tz::Tz;
+use karb_core::sdk::to_db;
 use karb_core::sdk::{
     ActorKind, Autonomy, Command, CommandError, Ctx, Db, Entity, SqliteConnection, Tx, Value,
     anyhow, async_trait, country_in, json, outbox, sqlx,
@@ -25,7 +26,6 @@ use karb_core::sdk::{
 use schemars::JsonSchema;
 use serde::Deserialize;
 
-pub(crate) const TS: &str = "%Y-%m-%dT%H:%M:%S%.3fZ";
 /// `OutreachDraft.body`'s schema maximum.
 const MAX_BODY_CHARS: usize = 1000;
 
@@ -41,7 +41,7 @@ pub(crate) const SQL_CONTACT: &str = "SELECT data, version FROM crm_crm_contact 
 const SQL_DRAFT: &str = "SELECT data, version FROM crm_crm_outreach_draft WHERE id = ?";
 
 fn now(ctx: &Ctx) -> String {
-    ctx.clock.now().format(TS).to_string()
+    to_db(ctx.clock.now())
 }
 
 pub(crate) fn other(e: impl Into<anyhow::Error>) -> CommandError {
@@ -196,9 +196,7 @@ pub async fn check_limits(
     }
     check_day(settings, conn, now).await?;
     if settings.recontact_days > 0 {
-        let since = (now - Duration::days(i64::from(settings.recontact_days)))
-            .format(TS)
-            .to_string();
+        let since = to_db(now - Duration::days(i64::from(settings.recontact_days)));
         let key = match &draft.contact {
             Some(contact) => Key::Contact(contact),
             None => Key::Business(&draft.opportunity),
@@ -250,7 +248,10 @@ pub(crate) async fn check_day(
 ) -> Result<(), &'static str> {
     let tz = zone(settings);
     let (start, end) = local_day_bounds(tz, now.with_timezone(&tz).date_naive());
-    let (start, end) = (start.format(TS).to_string(), end.format(TS).to_string());
+    let (start, end) = (
+        to_db(start.with_timezone(&Utc)),
+        to_db(end.with_timezone(&Utc)),
+    );
     let drafts = count_decided(
         conn,
         &["queued", "sent", "failed", "approved", "sent_manual"],
@@ -599,7 +600,7 @@ async fn log_sent(tx: &mut Tx, ctx: &Ctx, draft: &OutreachDraft) -> Result<(), C
     };
     if open && due_or_empty {
         let days = i64::from(load_settings(tx.conn()).await?.recontact_days.max(1));
-        opp["next_follow_up"] = json!((now + Duration::days(days)).format(TS).to_string());
+        opp["next_follow_up"] = json!(to_db(now + Duration::days(days)));
         changed = true;
     }
     if changed {
@@ -1037,9 +1038,7 @@ impl Command for LogReply {
         .await
         .map_err(other)?;
         let tag = tag.map(|(t,)| t).unwrap_or_default();
-        let next = (ctx.clock.now() + chrono::Duration::days(1))
-            .format(TS)
-            .to_string();
+        let next = to_db(ctx.clock.now() + chrono::Duration::days(1));
         let summary = if input.stop {
             "پاسخ آمد: دیگر تماس نگیرید"
         } else {

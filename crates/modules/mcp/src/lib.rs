@@ -16,6 +16,7 @@
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
 use chrono::{DateTime, Duration, Utc};
 use karb_core::sdk::sqlx::SqlitePool;
+use karb_core::sdk::to_db;
 use karb_core::sdk::{
     ActorKind, Audit, Autonomy, Command, CommandError, Ctx, Db, FieldErrors, JobDecl, Lane, Module,
     ModuleBuilder, SubscriptionDecl, anyhow, async_trait, sqlx,
@@ -79,10 +80,6 @@ CREATE TABLE IF NOT EXISTS mcp_api_idempotency (
     PRIMARY KEY (key_id, idempotency_key)
 );
 ";
-
-fn to_db(t: DateTime<Utc>) -> String {
-    t.format("%Y-%m-%dT%H:%M:%S%.3fZ").to_string()
-}
 
 fn token_hash(token: &str) -> String {
     Sha256::digest(token.as_bytes())

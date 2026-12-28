@@ -98,6 +98,8 @@
 //! and an owner in one call.
 
 pub use crate::auth::{Actor, ActorKind};
+/// The stored text of a time: fixed width, so text order is time order.
+pub use crate::clock::to_db;
 pub use crate::command::{Autonomy, Command, CommandError, FieldErrors};
 pub use crate::ctx::Ctx;
 pub use crate::entity::{Entity, PublicRule};
