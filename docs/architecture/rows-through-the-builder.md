@@ -65,6 +65,7 @@ function, `register(builder, pool)`.
 |---|---|
 | `hooks` | `notify.link_code` |
 | `translations_view` | `translation.set`, `translation.delete` |
+| `supervise` | `job.pause`, `job.list`, `job.stop` |
 
 ## The others
 
