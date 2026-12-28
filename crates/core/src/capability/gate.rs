@@ -3,8 +3,8 @@
 //! with failover, captures, and writes one `ai_invocation` row. No other
 //! code holds the wallet for a model call or writes that row.
 
+use super::telemetry::{self, ErrorCategory, InvStatus, Invocation};
 use super::{AiRequest, AiResponse, AiSender, CapabilityError, Redactor, RequestRefused};
-use crate::agent::telemetry::{self, ErrorCategory, InvStatus, Invocation};
 use crate::ctx::Ctx;
 use crate::settings::{SettingsGroup, SettingsStore};
 use crate::wallet::{self, AI_CAPABILITY, HoldId, PriceList, WalletCtx, WalletError};
