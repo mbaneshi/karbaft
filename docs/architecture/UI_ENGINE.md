@@ -85,6 +85,8 @@
 ۱۱. هنوز باز
 صفحه‌ای که در سنجش رد شد: منتشر نشود، یا با هشدار منتشر شود. تا جواب من، «رد» بسازید.
 
+*برای سنجشِ خوانایی پاسخ داده شد: FD-84، ۲۸ دسامبر (منتشر نشود، با سه شرط). برای سنجش‌های دیگر پیش‌فرضِ بالا سر جایش است.*
+
 جواب بده: هر بند، صاحبش.
 
 </div>
@@ -166,5 +168,7 @@ Words: still / floating / turning / flowing; calm / normal; free duration with a
 
 **11. Still open**
 A page that failed measurement: not published, or published with a warning. Until my answer, build "refused".
+
+*Answered for the readability measure: FD-84, 28 December (not published, on three conditions). For the other measures the default above stands.*
 
 Answer: every point, its owner.
