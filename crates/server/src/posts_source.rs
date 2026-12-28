@@ -28,24 +28,34 @@ fn posts<'a>(r: &'a mut Read, q: &'a SourceQuery) -> PageFuture<'a> {
             && karb_core::settings::base_lang_in(r.conn())
                 .await
                 .is_ok_and(|l| l == Lang::Pt);
+        let zone = karb_core::settings::zone_in(r.conn())
+            .await
+            .map_err(PageError::Failed)?;
         let shown: Vec<Value> = posts
             .into_iter()
             .take(q.limit as usize)
-            .map(|p| with_ready_fields(p, q.lang, portuguese))
+            .map(|p| with_ready_fields(p, q.lang, portuguese, zone))
             .collect::<Result<_, _>>()?;
         Ok(Value::Array(shown))
     })
 }
 
 /// The post with `href` (under the language's prefix), `date` (as the posts
-/// block shows it: the Jalali day on a Persian page, the ISO day otherwise;
-/// absent without a publish time) and `excerpt` (the text of a first body
-/// line `<!--excerpt: ... -->`; absent otherwise).
-fn with_ready_fields(p: Post, lang: Option<Lang>, portuguese: bool) -> Result<Value, PageError> {
+/// block shows it, the day in the site's `zone`: the Jalali day on a Persian
+/// page, the ISO day otherwise; absent without a publish time) and `excerpt`
+/// (the text of a first body line `<!--excerpt: ... -->`; absent otherwise).
+fn with_ready_fields(
+    p: Post,
+    lang: Option<Lang>,
+    portuguese: bool,
+    zone: chrono_tz::Tz,
+) -> Result<Value, PageError> {
     let prefix = lang.map_or(String::new(), |l| format!("/{}", l.as_str()));
     let href = format!("{prefix}/blog/{}", p.slug);
     let days = lang.or(portuguese.then_some(Lang::Pt));
-    let date = p.published_at.as_deref().map(|at| match days {
+    let day = p.published_at.as_deref();
+    let day = day.map(|at| crate::render::local_day(zone, at));
+    let date = day.as_deref().map(|at| match days {
         Some(Lang::Pt) => crate::dates::full_text(at),
         Some(l) if l != Lang::Fa => at.chars().take(10).collect(),
         _ => crate::render::jalali_filter(at),
