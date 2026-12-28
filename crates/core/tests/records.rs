@@ -241,8 +241,10 @@ async fn a_row_that_is_not_json_comes_back_without_data() {
 #[tokio::test]
 async fn an_index_on_a_field_and_the_key_serve_a_condition() {
     let t = build().await;
+    // One connection: EXPLAIN alone does not notice an index another one made.
+    let mut conn = t.pool.acquire().await.unwrap();
     sqlx::query("CREATE INDEX rec_size ON rec_thing (json_extract(data, '$.size'))")
-        .execute(&t.pool)
+        .execute(&mut *conn)
         .await
         .unwrap();
     for (cond, by) in [
@@ -254,7 +256,7 @@ async fn an_index_on_a_field_and_the_key_serve_a_condition() {
         );
         let plan: Vec<(i64, i64, i64, String)> = sqlx::query_as(sqlx::AssertSqlSafe(sql))
             .bind(1)
-            .fetch_all(&t.pool)
+            .fetch_all(&mut *conn)
             .await
             .unwrap();
         assert!(plan.iter().any(|p| p.3.contains(by)), "{cond}: {plan:?}");
