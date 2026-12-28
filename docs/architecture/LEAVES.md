@@ -44,12 +44,12 @@ The numbers below are the starting numbers, counted on `dev` `67052936f`: the fi
 | Sign-in and staff | a shared program | 2,210 | 39 | 49 |
 | Files | a shared program | 4,233 | 29 | 26 |
 | Languages | a shared program | 2,614 | 37 | 70 |
-| Notices and inbox | a shared program | 747 | 20 | 37 |
+| Notices and inbox | a shared program | 739 | 16 | 37 |
 | Wallet's shop front | a shared program | 259 | 22 | 4 |
 | Packs and samples | a tool beside the server | 5,712 | 38 | 39 |
 | Dashboard shell | a shared program | 5,456 | 64 | 17 |
-| Stays: server | the program that starts, listens and hands out | 7,920 | – | – |
-| Stays: kernel | the eleven parts and what they stand on | 21,388 | – | – |
+| Stays: server | the program that starts, listens and hands out | 7,918 | – | – |
+| Stays: kernel | the eleven parts and what they stand on | 21,427 | – | – |
 
 ## Order of the moves
 

@@ -1,0 +1,4 @@
+# The sdk opens one name, not_gone_out: what failed, what did not arrive and
+# what still waits, which the outbox page read in four pieces, one of them a
+# query kept in the server. +39 lines.
+39

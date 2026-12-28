@@ -10,7 +10,7 @@ use axum::{
 };
 use karb_core::{outbox, policy::Decision};
 use serde::Deserialize;
-use serde_json::{Value, json};
+use serde_json::Value;
 
 pub fn routes() -> Router<AppState> {
     Router::new().route("/outbox/failures", get(failures))
@@ -34,23 +34,15 @@ async fn failures(
     }
     let limit = p.limit.unwrap_or(50).clamp(1, 200);
     let now = state.clock.now();
-    let items = outbox::failures(&state.pool, now, limit)
-        .await
-        .map_err(|e| Problem::internal(&e))?;
-    let total = outbox::failed_count(&state.pool)
-        .await
-        .map_err(|e| Problem::internal(&e))?;
-    let undelivered = outbox::undelivered_count(&state.pool, now)
-        .await
-        .map_err(|e| Problem::internal(&e))?;
-    let (waiting, waiting_since) = crate::status::outbox_waiting(&state.pool)
+    let mut conn = state
+        .pool
+        .acquire()
         .await
         .map_err(|e| Problem::internal(&e.into()))?;
-    Ok(Json(json!({
-        "items": items,
-        "total": total,
-        "undelivered": undelivered,
-        "waiting": waiting,
-        "waiting_since": waiting_since,
-    })))
+    let all = outbox::not_gone_out(&mut conn, now, limit)
+        .await
+        .map_err(|e| Problem::internal(&e))?;
+    Ok(Json(
+        serde_json::to_value(all).map_err(|e| Problem::internal(&e.into()))?,
+    ))
 }
