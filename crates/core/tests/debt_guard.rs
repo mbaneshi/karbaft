@@ -63,7 +63,7 @@ const MODULE_SQLITE_TYPES: usize = 306;
 /// `Lang::X`, or two language codes in one string list. A new language means
 /// touching every one.
 /// By this definition: v0.18.35 / dev b812767b8 / bundle 08924f46 = 40 / 47 / 47.
-const CLOSED_LANGUAGE_LINES: usize = 45;
+const CLOSED_LANGUAGE_LINES: usize = 42;
 /// The same for currencies: a match arm on one `Currency::X`, or two currency
 /// codes in one list.
 /// By this definition: v0.18.35 / dev b812767b8 / bundle 08924f46 = 6 / 17 / 17.
