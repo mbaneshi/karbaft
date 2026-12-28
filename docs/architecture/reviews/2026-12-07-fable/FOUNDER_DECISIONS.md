@@ -125,6 +125,7 @@ The founder answered each item directly in the maintainer's session on 2026-12-0
 | FD-83 | 2026-12-28 | **A change that only moves code needs no second session's run.** The founder to session 5, about 10:09 (complete Persian text under the table). Such a change is merged with green CI; no second session has to run it. "Only a move" means all of these together, measured by the machine and not by the author's opinion: no new name in the SDK (`SDK_NAMES` unchanged); no new way to register (`WAYS_TO_REGISTER` unchanged); no stored shape or name changed; no guard counter went up, and at least one went down or a row's number in `LEAVES.md` fell; `boundary-check` and CI are green. Whatever lacks one of these keeps the earlier rule: a second session runs it, and F reads any lasting name. **Not changed:** FD-78's "no move without a separate question" is narrowed, not removed, by FD-85 (one question for each row of `LEAVES.md`). FD-63 is amended by this row for moves only; its text in `.claude/CLAUDE.md` is not yet rewritten (it waits for the founder's own words in the editing session's window). |
 | FD-84 | 2026-12-28 | **A page that fails the quality measure is not saved, on three conditions; this settles point 11 of `docs/architecture/UI_ENGINE.md` for all measures.** The founder wrote it themselves in session 5's window, on 28 December (complete text): «صفحه‌ای که در سنجش کیفیت رد می‌شود ذخیره نمی‌شود، با سه شرط: ۱. پیام نزدیک‌ترین مقداری را که قبول می‌شود بگوید و با یک کلیک قابل انتخاب باشد. ۲. فقط برای چیزی که اضافه یا عوض می‌شود. آنچه از قبل ذخیره شده با ذخیرهٔ دوباره رد نشود. ۳. سنجش‌هایی که بازدیدکننده را از کار نمی‌اندازند (وزن صفحه، تعداد سطح شیشه‌ای) فقط هشدار بدهند. آنچه بازدیدکننده را از کار می‌اندازد و همیشه رد است: متن ناخوانا، متن یا دکمهٔ پوشیده‌شده، صفحهٔ شکسته در عرض گوشی، حرکتِ بی‌پایانِ بدون توقف، نبودِ دسترسی با صفحه‌کلید.» In English: (1) the message names the nearest value that is accepted, selectable with one click; (2) only for what is added or changed; what is already saved is not refused when saved again; (3) measures that do not stop a visitor from using the page (page weight, number of glass surfaces) only warn; what does stop a visitor, and is always refused: unreadable text, covered text or button, a page broken at phone width, endless motion without a stop, no keyboard access. **It replaced an earlier answer given about ten minutes before (about 10:25, on 'readability only': a page that fails is not published, the draft is saved).** The default "until the founder answers, build refused" is over. |
 | FD-85 | 2026-12-28 | **A move is asked once for each row of the map, not for each piece.** Session 5 asked the founder, about 10:27: «موافقی اجازهٔ جابه‌جایی را برای هر سطر نقشه یک بار بدهی، نه برای هر تکه؟» The answer: "ok, yes". Limits as session 5 put them: only changes that `scripts/move-only` calls a pure move (FD-83); lasting names, stored shapes and customer sites are still asked separately; the new number is reported after each merge. It narrows FD-78's «هیچ جابه‌جایی بدون سؤال جدا» to one question for each row of `LEAVES.md`. **No row has its yes yet.** |
+| FD-86 | 2026-12-28 | **Eight hours without the founder: work goes on without asking, inside stated limits; for this time only.** Given to session 5 at about 10:33 on 28 December; it ends at the founder's return, about 18:30. The complete Persian text and a faithful English version are under the table. Session 5 reads it as also giving, for this time, the yes to the moves of `LEAVES.md` that FD-85 asks for row by row (a reading by 5; the text itself speaks of "only a move" with the five machine conditions and two mergers, one queue). It is a permission for this time only and creates no standing rule. |
 
 **FD-80, the founder's complete text (28 December 2026, about 08:43, to session 5; Persian, verbatim):**
 
@@ -161,3 +162,61 @@ The founder answered each item directly in the maintainer's session on 2026-12-0
 > ۱. ادغام‌کنندهٔ دوم. یک نشستِ دوم هم اجازهٔ ادغام دارد. قاعدهٔ «فقط یک ادغام‌کننده» برای این بود که دو نفر شاخهٔ اصلی را زیر پای هم جابه‌جا نکنند؛ این خطر نباید برگردد. پس: - یک صف، دو نفر: هر دو از یک فهرستِ نوبت برمی‌دارند، نه هر کس صفِ خودش. - تقسیم کار را تو پیشنهاد بده (مثلاً یکی قطارِ نسخه و تغییرهای هسته، دیگری جابه‌جایی‌ها). - اگر دیدی دوباره‌کاری در CI برگشت، به من بگو و برمی‌گردیم به یک نفر.
 > ۲. «فقط جابه‌جایی» بدون اجرای نشست دوم. تغییری که فقط کد را جابه‌جا می‌کند، با CI سبز ادغام شود و لازم نیست نشست دومی آن را اجرا کند. «فقط جابه‌جایی» یعنی همهٔ این‌ها با هم، و ماشین بسنجد، نه نظرِ صاحبِ تغییر: - نامِ تازه در SDK نیست (SDK_NAMES عوض نشده). - راهِ ثبتِ تازه نیست (WAYS_TO_REGISTER عوض نشده). - هیچ شکل یا نامِ ذخیره‌شده عوض نشده. - هیچ شمارندهٔ نگهبان بالا نرفته؛ دستِ‌کم یکی پایین آمده یا عددِ سطرش در LEAVES.md کم شده. - boundary-check و CI سبز است. هر چه یکی از این‌ها را ندارد، همان قاعدهٔ قبلی: نشست دوم اجرا می‌کند، و نامِ ماندگار را F می‌خواند.
 > نشست ۳ هر دو را در دفتر تصمیم‌ها و در .claude/CLAUDE.md بنویسد (بندِ «یک ادغام‌کننده» و FD-63).
+
+**FD-86, the founder's complete text (28 December 2026, about 10:33, to session 5; Persian, verbatim):**
+
+>
+> به نشست ۵، از بنیان‌گذار. هشت ساعت نیستم. کار بدون من ادامه پیدا کند.
+>
+> در این هشت ساعت، بدون پرسیدن از من
+> - هر چه در KERNEL.md، LEAVES.md و UI_ENGINE.md هست را جلو ببرید: ساختن، آزمون، ادغام.
+> - «فقط جابه‌جایی» با پنج شرطِ ماشینی و CI سبز ادغام شود. دو ادغام‌کننده، یک صف.
+> - تغییرِ هسته با اجرای نشست دوم و CI سبز ادغام شود (FD-63). نامِ ماندگارِ تازه را F می‌خواند؛ اگر F جواب نداد، روی شاخه بماند و سراغ کار بعدی بروید.
+> - رفع خطا، نام‌گذاریِ داخلی، ترتیب کار و تقسیم کار بین نشست‌ها با خودتان.
+> - نشستی که کارش تمام شد بیکار نماند: سطرِ بعدیِ نقشه یا قابلیتِ بعدیِ رابط را بردارد.
+>
+> بدون من نه
+> - عوض کردنِ عکسِ مرجع، یا هر چیزی که ظاهرِ دیدنی را عوض می‌کند: آماده شود، منتشر نشود.
+> - نام یا شکلِ ذخیره‌شدهٔ تازه که روی سایتِ روشن «نوشته» شود (خواندن اشکال ندارد).
+> - عوض کردنِ تعریف یا بالا بردنِ هر شمارندهٔ نگهبان یا هر سنجش.
+> - هر چیزی که بیرون می‌رود: پیام به مشتری، پول، کلیدِ واقعیِ سرویس‌ها، سایتِ مشتری.
+> - انتشار روی karbaft.ir: فقط همان که قاعده‌های فعلی اجازه می‌دهند؛ چیز تازه‌ای باز نمی‌کنم.
+> - هر کاری که با سه سندِ مرجع نمی‌خواند.
+>
+> اگر به یکی از این‌ها رسیدید
+> نایستید. همان را کنار بگذارید، در «فهرستِ منتظرِ بنیان‌گذار» یک خط بنویسید، و کار بعدی را بردارید.
+>
+> اگر چیزی خراب شد
+> شاخهٔ اصلی قرمز شد: همان تغییر برگردد، نه اینکه رویش وصله شود. سایتِ واقعی مشکل پیدا کرد: نسخهٔ قبلی برگردد و همه‌چیز بایستد تا من بیایم.
+>
+> وقتی برگشتم، یک صفحه
+> ۱. شمارنده‌های نگهبان: قبل و بعد.
+> ۲. سطرهای LEAVES.md که هر دو عددشان کم شد.
+> ۳. قابلیت‌های رابط که با سنجش به dev رسید.
+> ۴. آنچه ادغام شد، آنچه برگشت.
+> ۵. فهرستِ منتظرِ من، هر کدام در یک خط، تا یک‌جا جواب بدهم.
+
+**FD-86, English (faithful; the Persian above counts where they differ).**
+
+To session 5, from the founder. I am away for eight hours. Work goes on without me.
+
+*In these eight hours, without asking me:*
+- Move forward everything in KERNEL.md, LEAVES.md and UI_ENGINE.md: build, test, merge.
+- "Only a move" with the five machine conditions and green CI is merged. Two mergers, one queue.
+- A kernel change is merged with a second session's run and green CI (FD-63). F reads a new lasting name; if F does not answer, it stays on the branch and you take the next work.
+- Fixing faults, internal naming, the order of work and the division of work between sessions are yours.
+- A session that finishes does not stay idle: it takes the next row of the map or the next interface capability.
+
+*Not without me:*
+- Changing the reference picture, or anything that changes the visible look: get it ready, do not publish it.
+- A new stored name or shape that is *written* on a switched-on site (reading is fine).
+- Changing a definition, or raising any guard counter or any measure.
+- Anything that goes outside: a message to a customer, money, real keys of the services, a customer site.
+- Publishing on karbaft.ir: only what the present rules allow; I open nothing new.
+- Anything that does not fit the three reference documents.
+
+*If you reach one of these:* do not stop. Put that one aside, write one line in "the list waiting for the founder", and take the next work.
+
+*If something breaks:* the main branch goes red: that change is reverted, not patched over. The real site finds a problem: the previous version is put back and everything stops until I come.
+
+*When I am back, one page:* 1. the guard counters, before and after. 2. the rows of LEAVES.md where both numbers fell. 3. interface capabilities that reached dev with their measurement. 4. what was merged, what was reverted. 5. the list waiting for me, one line each, so I can answer in one place.
