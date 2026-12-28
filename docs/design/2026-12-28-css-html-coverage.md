@@ -46,3 +46,33 @@ Session 5's reading is **nearly right, with four exceptions**: dev has no page-l
 ## 3. In one line
 
 Of ten abstractions, dev says **arrangement, surface and adapting** well; **forms, movement, depth and type** only in part, with much of the rest written and parked on lane A, `local/any-motion` and `claude/form-fields-as-blocks`; and **states and interaction, shape and overlap, media of a site's own, and a list marker** are the missing ones, and they are exactly where the count says the most sections wait (6, 16, 16, 5). No percentage is given: the unit that counts is the section, and 31 of 61 can be said today on lane A with the form's field list.
+
+## 4. What no sketch asked for, so the table misses it (one word each: worth it / later / no)
+
+| Capability | Word | Why, in one line |
+|---|---|---|
+| Blend modes (`mix-blend-mode`) | later | pure CSS and cheap, but the contrast of text over a blended layer cannot be checked at build; only on decorative layers, after overlap exists |
+| Masks and clipped shapes (`mask`, `clip-path`) | **worth it** | it is the "shape" half of the 16 sections that wait for overlap and shape; as named shapes (circle, diagonal edge, blob), never a raw path; an old browser shows the plain box |
+| Depth in 3D (`perspective`, `rotateX/Y`) | no (tilt first) | a 2D tilt gives most of the look; real 3D costs a layer per element on a cheap phone and breaks hit-testing and reading order |
+| Transitions between pages (`@view-transition`) | **worth it** | one site-wide word (none, fade, slide), CSS only, ignored where unsupported, inside the reduced-motion gate; needs the shared header to stay put |
+| Text around a picture (`shape-outside`) | later | one word on an image ("text wraps") once rich text flows around blocks; text *along* a path is SVG and belongs to the `drawing` block, not the engine |
+| Columns of text (`column-count`) | **worth it** | one word on a text block ("two columns" for long articles), RTL-safe, one column in an old browser, no cost |
+| Video behind a section | later | a new leaf kind (the 21 Dec plan: "no video, a new leaf, code"), autoplay needs the same stop control as endless movement, and the data cost on a cheap phone must be measured; the limits I would accept are in `.claude-drafts/ui-program/shapes/hero-motion-limits.md` |
+| Type that varies by weight (variable font axes) | **worth it** | the site's vendored Vazirmatn is already one variable file (111 KB), yet text has only `size`; weight as three words (regular, medium, bold) costs nothing |
+| Drawing on a canvas (`<canvas>` plus script) | no | it is script, not data, and the page's script ceiling is 2,048 bytes; the data answer is an SVG `drawing`; a canvas belongs in a `frame` (an embedded page), outside the engine |
+
+## 5. What the table calls "refused on purpose": the choices behind it
+
+These are decisions people took, with a date, and each can be turned round. The founder should see them as choices.
+
+| What is refused | Who, and when | Where it is written | Is it the founder's own decision? | What turning it round would take |
+|---|---|---|---|---|
+| **A raw value** on a style (a length, a hex), **raw CSS, raw HTML** ("rungs" 3, 4 and 5 of value freedom; owners and the assistant may only name a step of the site's scale) | the UI-primitives plan, decision S2, 20 Dec 2026; repeated in stage 5 (21 Dec) | `docs/superpowers/plans/2026-12-20-ui-primitives-stage3-scale.md` (S2), ADR 0035, `docs/superpowers/plans/2026-12-21-ui-primitives-stage5.md` | a plan default; the founder approved the program on 20 Dec ("go till the end") and the plan says its defaults "wait for his eye" | rung 3 needs the "fenced hatch" module (RFC stage 0) and a publish-time check that does not exist; rungs 4 and 5 are that module, outside the kernel |
+| **Free colour and gradients** (colour only by a role of the site's palette) | the same plans; ADR 0045 rows G3 and G5 (proof site) | stage-5 plan line "no gradients, no free colours"; ADR 0045 | a plan default | rung 3 (above); or more *roles* in the palette, which is a theme decision and needs no new rung |
+| **A free canvas: overlap, absolute positioning** (sections, blocks, tokens, not a canvas) | **founder decision FD-18**, 7 Dec 2026 (per the amendment line of ADR 0021); the platform design spec of 6 Dec chose "sections + blocks", reliably editable by an assistant | `docs/superpowers/specs/2026-12-06-platform-design.md`, ADR 0021, `docs/superpowers/plans/2026-12-21-ui-primitives-stage5.md` ("FD-18 stays") | **yes, a founder decision**, so only he can open it | a bounded form of overlap (a few named steps, never free coordinates) may be read as *inside* FD-18; he decides. This is the row that blocks 16 of the 61 |
+| **Loops**: continuous movement, a row that scrolls by itself, a surface whose colours keep flowing, anything that blinks, a loop on text | session 2 (me), shape note of 22 Dec 2026, decisions M17 and M18, recommended option (a) | `.claude-drafts/ui-program/shapes/package-5-motion.md` (a private shape note, not in the repository); ADR 0046 "what waits" | **no founder decision on record that I know of**; my recommendation, kept because no sketch loop was a float or a pulse | the founder's list of 28 Dec (continuous movement, a moving band, a glow) already asks for it; see `docs/design/2026-12-28-motion-as-data.md` (one page control, finite by default) |
+| **Vendored typefaces only** (six pairs) | stage-5 plan, 21 Dec 2026 | stage-5 plan, "what it still cannot do" | a plan default | add typefaces to the vendored set (a licence and size question, one per pair), or weight steps (section 4) first |
+| **Video** | stage-5 plan, 21 Dec 2026: "a new leaf, code" | same | a plan default | a leaf kind and the stop control of the motion page |
+| **Loadable modules and the assistant changing code** | stage-5 plan, "out of the program" | same | a plan default | outside the UI engine; not touched here |
+
+Reading it: only **one** of these (FD-18) is the founder's own word; the rest are defaults taken by sessions while he approved the program as a whole, which is why the plans say they "wait for his eye". The two that cost the most are the free canvas (16 sections) and the raw-value rungs (drawings and own icons, 16 sections, would need rung 3 only if drawn as raw paths; as named shapes and icons they need none).
