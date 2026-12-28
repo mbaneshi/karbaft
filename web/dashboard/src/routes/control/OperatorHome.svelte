@@ -28,8 +28,8 @@
 	 * question, by a person who holds `fleet:accept`.
 	 */
 	// This screen has no hand-written page: a document that is refused is said so, never half drawn.
-	const refused = !draws(SCREENS['operator-home']);
-	const root = refused ? undefined : fill(SCREENS['operator-home']);
+	const doc = SCREENS['operator-home'];
+	const root = fill(doc);
 	let attempt = $state(0);
 
 	let mayAccept = $state(false);
@@ -73,17 +73,12 @@
 	{/snippet}
 </PageHeader>
 
-{#if root}
+<ScreenRefused screen="operator-home" ok={draws(doc)}>
 	{#key attempt}
 		<NewRequests demo />
-		<svelte:boundary>
-			<ViewTree {root} reads={apiReads({ onRequested: (r) => (requested = r) })} />
-			{#snippet failed()}<ScreenRefused screen="operator-home" />{/snippet}
-		</svelte:boundary>
+		<ViewTree {root} reads={apiReads({ onRequested: (r) => (requested = r) })} />
 	{/key}
-{:else}
-	<ScreenRefused screen="operator-home" />
-{/if}
+</ScreenRefused>
 
 <Dialog bind:open title={HOME.acceptTitle} description={asking ? HOME.acceptText(asking.site) : ''}>
 	{#snippet actions()}

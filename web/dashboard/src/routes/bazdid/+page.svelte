@@ -20,24 +20,18 @@
 	const o = $derived(r.data);
 	const empty = $derived(!!o && o.totals.views === 0 && o.totals.visitors === 0);
 	// No hand-written page is left: a document that is refused is said so, never half drawn.
-	const refused = !draws(SCREENS['bazdid-overview']);
 	/** The screen document draws the page, its states included; the route keeps the read and the range. */
 	const doc = $derived(fill(SCREENS['bazdid-overview'], { range: rangeText(range) }));
 </script>
 
-{#if refused}
-	<ScreenRefused screen="bazdid-overview" />
-{:else}
-	<svelte:boundary>
-		<ScreenFrame
-			root={doc}
-			states={SCREENS['bazdid-overview'].states}
-			status={r.status}
-			read={empty ? 'nothing-here' : 'data'}
-			item={o ? bazdidItem(range.compare ? o : { ...o, previous: null }) : undefined}
-			error={r.error}
-			onretry={r.retry}
-		/>
-		{#snippet failed()}<ScreenRefused screen="bazdid-overview" />{/snippet}
-	</svelte:boundary>
-{/if}
+<ScreenRefused screen="bazdid-overview" ok={draws(SCREENS['bazdid-overview'])}>
+	<ScreenFrame
+		root={doc}
+		states={SCREENS['bazdid-overview'].states}
+		status={r.status}
+		read={empty ? 'nothing-here' : 'data'}
+		item={o ? bazdidItem(range.compare ? o : { ...o, previous: null }) : undefined}
+		error={r.error}
+		onretry={r.retry}
+	/>
+</ScreenRefused>
