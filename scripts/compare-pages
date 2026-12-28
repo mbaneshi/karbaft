@@ -1,0 +1,194 @@
+#!/usr/bin/env bash
+# Old build against new build, page by page: how many pixels differ. cell-design's
+# way for the visits page (scripts/compare-bazdid), for a list of pages. By hand;
+# no gate, no reference picture. fa, en, pt; 360x780 and 1280x860; light and dark;
+# normal, waiting, failed, empty: 48 pairs a page.
+#
+#   scripts/compare-pages BASE HEAD [OUT_DIR]
+#   PAGES='visits shop-orders-id' scripts/compare-pages BASE HEAD    # parts of names
+#
+# BASE = HEAD shows whether a page gives 0 against itself. WORKERS=4 by default.
+# Needs web/dashboard/node_modules of the current checkout (same lock file),
+# Python with Pillow, and Chromium at /opt/pw-browsers/chromium.
+#
+# The data is invented: what the picture tests of this checkout already use
+# (bazdid, shop, shop-orders), the same for both builds. "empty" on a page of one
+# record means the record is not there.
+set -euo pipefail
+[ $# -ge 2 ] || { sed -n '2,11p' "$0"; exit 2; }
+root=$(git rev-parse --show-toplevel)
+tmp=$(mktemp -d)
+out=${3:-$tmp/pics}
+mkdir -p "$out/base" "$out/head"
+out=$(cd "$out" && pwd)
+trap 'for d in "$tmp"/*-tree; do git -C "$root" worktree remove --force "$d" 2>/dev/null || true; done' EXIT
+
+shoot() { # ref, side
+	local dir="$tmp/$2-tree"
+	git -C "$root" worktree add --quiet --detach "$dir" "$1"
+	ln -s "$root/web/dashboard/node_modules" "$dir/web/dashboard/node_modules"
+	cd "$dir/web/dashboard"
+	python3 -I - "$root/web/dashboard/e2e" <<'PY'
+import shutil, sys
+src = sys.argv[1]
+shutil.copytree(src + '/fixtures', 'e2e/fixtures', dirs_exist_ok=True)
+
+def data(file, until):
+	text = open(f'{src}/{file}', encoding='utf-8').read()
+	return text[:text.index(until)] + "\nimport { pages } from './zz-pages';\n"
+
+def write(name, text):
+	open('e2e/' + name, 'w', encoding='utf-8').write(text)
+
+write('zz-pages.ts', r'''
+import type { Page, Route } from '@playwright/test';
+import { open, quiet, test } from './fixtures';
+
+export interface Spec {
+	name: string;
+	path: string;
+	mock: (page: Page) => Promise<unknown>;
+	/** The page's own reads: they wait or fail. */
+	reads: string[];
+	empty: (page: Page) => Promise<unknown>;
+}
+
+async function still(page: Page, ms: number) {
+	let last = '';
+	let since = Date.now();
+	const end = Date.now() + 30_000;
+	while (Date.now() - since < ms) {
+		const now = await page.evaluate(() => document.body.innerHTML);
+		if (now !== last) [last, since] = [now, Date.now()];
+		if (Date.now() > end) throw new Error('the page never stops changing');
+		await page.waitForTimeout(100);
+	}
+}
+
+export function pages(list: Spec[]) {
+	const want = (process.env.PAGES ?? '').split(/\s+/).filter(Boolean);
+	for (const p of list.filter((p) => !want.length || want.some((w) => p.name.includes(w))))
+		for (const lang of ['fa', 'en', 'pt'])
+			for (const [w, h] of [[360, 780], [1280, 860]])
+				for (const mode of ['light', 'dark'] as const)
+					for (const state of ['normal', 'waiting', 'failed', 'empty'])
+						test(`${p.name} ${lang} ${w} ${mode} ${state}`, async ({ page, external }) => {
+							void external;
+							await p.mock(page);
+							// A colour still on its way to its end value gives a few pixels of difference.
+							await page.addInitScript(() =>
+								addEventListener('DOMContentLoaded', () => {
+									const off = document.createElement('style');
+									off.textContent = '*, *::before, *::after { transition: none !important; }';
+									document.head.append(off);
+								})
+							);
+							if (state === 'empty') await p.empty(page);
+							if (state === 'waiting' || state === 'failed')
+								for (const glob of p.reads)
+									await page.route(glob, (route: Route) => (state === 'waiting' ? undefined : route.fulfill({ status: 500, json: { title: 'x', detail: 'x' } })));
+							await page.addInitScript((l) => localStorage.setItem('karb.dashboard.lang', l), lang);
+							await page.setViewportSize({ width: w, height: h });
+							await open(page, p.path, mode);
+							if (state !== 'waiting') await quiet(page);
+							await still(page, state === 'waiting' ? 1000 : 500);
+							await page.evaluate(() => document.querySelectorAll('img').forEach((i) => (i.loading = 'eager')));
+							await page.waitForFunction(() => [...document.images].every((i) => i.complete));
+							await page.evaluate(() => document.fonts.ready);
+							await page.screenshot({ path: `${process.env.OUT}/${p.name}--${lang}-${w}-${mode}-${state}.png`, fullPage: true, animations: 'disabled' });
+						});
+}
+''')
+
+write('zz-visits.spec.ts', data('bazdid.spec.ts', 'const SCREENS') + r'''
+const zero = (v: unknown, k = ''): unknown =>
+	k === 'range' ? v : Array.isArray(v) ? [] : typeof v === 'number' ? 0 : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([a, b]) => [a, zero(b, a)])) : v;
+const empty = (page: Page) => page.route('**/v1/bazdid/**', (route) => route.fulfill({ json: zero(BAZDID[new URL(route.request().url()).pathname]) }));
+pages(['overview', 'pages', 'sources', 'devices', 'places', 'clicks', 'paths', 'live'].map((s) => ({
+	name: `visits-${s}`, path: s === 'overview' ? '/bazdid?compare=1' : `/bazdid/${s}`, mock, empty, reads: ['**/v1/bazdid/**']
+})));
+''')
+
+write('zz-shop.spec.ts', data('shop.spec.ts', 'const VIEWS') + r'''
+const none = (page: Page) => mock(page, { products: [], categories: [], requests: [] });
+pages([['shop', '/shop'], ['shop-categories', '/shop/categories'], ['shop-categories-id', '/shop/categories/c-case'],
+	['shop-products-id', '/shop/products/case-black'], ['shop-requests', '/shop/requests'], ['shop-requests-id', '/shop/requests/r3']]
+	.map(([name, path]) => ({ name, path, mock: (page: Page) => mock(page), empty: none, reads: ['**/v1/entities/shop_**'] })));
+''')
+
+write('zz-orders.spec.ts', data('shop-orders.spec.ts', 'const heading') + r'''
+const none = async (page: Page) => {
+	await mock(page, { orders: [], delivery: [] });
+	await page.route('**/v1/entities/shop_settings**', (route) => route.fulfill({ json: { items: [], next: null } }));
+};
+pages([['shop-orders', '/shop/orders'], ['shop-orders-id', '/shop/orders/o1006'], ['shop-delivery', '/shop/delivery'],
+	['shop-delivery-id', '/shop/delivery/d2'], ['shop-settings', '/shop/settings']]
+	.map(([name, path]) => ({ name, path, mock: (page: Page) => mock(page), empty: none, reads: ['**/v1/entities/shop_**'] })));
+''')
+
+write('zz-charges.spec.ts', r'''
+import type { Page } from '@playwright/test';
+import { pages } from './zz-pages';
+
+const row = (id: string, data: Record<string, unknown>) => ({ id, version: 1, data, updated_at: '2026-12-01T00:00:00Z' });
+const line = (id: number, month: string, amount_rial: number, paid_on = '') => ({ id, lease: 'l1', month, amount_rial, title: '', paid_on, tracking: paid_on && '123456', reverses: null, reversed: false });
+
+async function answer(page: Page, leases: unknown[], lines: unknown[]) {
+	await page.route('**/v1/entities/charges_**', (route) => {
+		const path = new URL(route.request().url()).pathname;
+		if (path.endsWith('charges_unit/u1')) return route.fulfill({ json: row('u1', { label: '1', building: 'b1' }) });
+		return route.fulfill({ json: { items: path.includes('charges_lease') ? leases : [], next: null, ref_titles: { t1: 'مستأجر ساختگی' } } });
+	});
+	await page.route('**/v1/commands/charges.**', (route) => route.fulfill({ json: { balance_rial: lines.length ? 85_000_000 : 0, lines } }));
+}
+
+pages([{
+	name: 'charges-unit-id', path: '/charges/unit/u1', reads: ['**/v1/entities/charges_**', '**/v1/commands/charges.**'],
+	mock: (page) => answer(page, [row('l1', { unit: 'u1', tenant: 't1', from: '2026-03-21' })], [line(1, '1405-07', 85_000_000), line(2, '1405-07', -85_000_000, '2026-10-05'), line(3, '1405-08', 85_000_000)]),
+	empty: (page) => answer(page, [], [])
+}]);
+''')
+
+write('../zz.config.ts', """import base from './playwright.config';
+export default { ...base, testDir: './e2e', testMatch: 'zz-*.spec.ts', reporter: 'line', webServer: { ...base.webServer, reuseExistingServer: false },
+	projects: [{ name: 'c', use: { browserName: 'chromium' as const, launchOptions: { executablePath: '/opt/pw-browsers/chromium', args: ['--disable-partial-raster', '--disable-skia-runtime-opts'] } } }] };
+""")
+PY
+	OUT="$out/$2" CI=1 node_modules/.bin/playwright test -c zz.config.ts --trace off --workers "${WORKERS:-4}" >"$out/$2.log" 2>&1 || true
+	grep -E "^ +[0-9]+ (passed|failed|flaky)|^ +[0-9]+\) " "$out/$2.log" | head -20
+	cd "$root"
+}
+
+shoot "$1" base
+shoot "$2" head
+python3 -I - "$out" <<'PY'
+import collections, glob, os, sys
+from PIL import Image, ImageChops
+S = sys.argv[1]
+names = sorted({os.path.basename(p) for side in ('base', 'head') for p in glob.glob(f'{S}/{side}/*.png')})
+pages = collections.defaultdict(lambda: [0, 0, [], []])  # pairs, pixels, differ, no effect
+for name in names:
+	page, rest = name[:-4].split('--')
+	row = pages[page]
+	a, b = f'{S}/base/{name}', f'{S}/head/{name}'
+	if not (os.path.exists(a) and os.path.exists(b)):
+		row[2].append((rest, 'missing'))
+		continue
+	x, y = Image.open(a).convert('RGB'), Image.open(b).convert('RGB')
+	row[0] += 1
+	if x.size != y.size:
+		row[2].append((rest, f'size {x.size} {y.size}'))
+	elif (d := sum(1 for p in ImageChops.difference(x, y).getdata() if p != (0, 0, 0))):
+		row[1] += d
+		row[2].append((rest, d))
+	# A state whose picture is the normal one was not seen, unless the page has no such state.
+	base, state = rest.rsplit('-', 1)
+	normal = f'{S}/head/{page}--{base}-normal.png'
+	if state != 'normal' and os.path.exists(normal) and open(normal, 'rb').read() == open(b, 'rb').read():
+		row[3].append(state)
+for page, (n, pixels, differ, same) in sorted(pages.items()):
+	print(f'{page}: {n} pairs, {pixels} differing pixels, {len(differ)} differ {differ[:4]}' + (f'; same as normal: {dict(collections.Counter(same))}' if same else ''))
+ok = pages and all(n == 48 and not differ for n, _, differ, _ in pages.values())
+sys.exit(0 if ok else 1)
+PY
+echo "pictures and logs in $out"
