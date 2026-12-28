@@ -32,7 +32,11 @@ For the three pages; tried on the visits page only, behind the screen switch, wh
 
 ## Kernel check at start (not built)
 
-The kernel would read `shape`, `header` and `states` and refuse at registration. Not estimated in lines yet.
+Estimate from reading the code, not from a trial: **60 to 90 lines in `core`** (a typed document that refuses unknown keys, `shape`, the header and states words, then `check_view` on `root`) and **15 to 25 in `server`**, which today holds no screen document at all and would have to embed them. It cannot check that a `text:` key has a word, because the words live in the dashboard.
+
+## A limit on the form's words
+
+Inside `root` the kernel accepts only a string for a word (`label`, `title`, …), so `{"text": "title"}` there would be refused. One form everywhere means either the marked string (`"text:title"`, today) or a kernel change to accept the structure in `root`.
 
 ## Weight (all dashboard JS and CSS, gzip each file; the page-load measure was not run)
 
