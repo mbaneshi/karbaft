@@ -85,7 +85,8 @@ reqwest = { version = "0.12.28", default-features = false, features = ["rustls-t
 pulldown-cmark = { version = "0.13", default-features = false, features = ["html"] }
 minijinja = { version = "3.1.0", features = ["fuel", "json", "serde"] }
 schemars = "1"
-rust-embed = { version = "8.14.0", features = ["debug-embed"] }
+# No file times in the program: the same commit must build the same bytes.
+rust-embed = { version = "8.14.0", features = ["debug-embed", "deterministic-timestamps"] }
 serde = { version = "1.0.229", features = ["derive"] }
 serde_json = "1.0.154"
 sha2 = "0.11.3"
