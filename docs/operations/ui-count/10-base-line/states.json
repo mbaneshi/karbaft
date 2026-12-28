@@ -1,0 +1,1020 @@
+{
+	"totals": {
+		"all": {
+			"files": 161,
+			"places": {
+				"waiting": 7,
+				"empty": 31,
+				"error": 95
+			},
+			"filesWith": {
+				"waiting": 7,
+				"empty": 26,
+				"error": 64
+			}
+		},
+		"pages": {
+			"files": 65,
+			"places": {
+				"waiting": 1,
+				"empty": 14,
+				"error": 40
+			},
+			"filesWith": {
+				"waiting": 1,
+				"empty": 11,
+				"error": 24
+			}
+		},
+		"parts": {
+			"files": 51,
+			"places": {
+				"waiting": 5,
+				"empty": 14,
+				"error": 36
+			},
+			"filesWith": {
+				"waiting": 5,
+				"empty": 12,
+				"error": 27
+			}
+		},
+		"lib": {
+			"files": 45,
+			"places": {
+				"waiting": 1,
+				"empty": 3,
+				"error": 19
+			},
+			"filesWith": {
+				"waiting": 1,
+				"empty": 3,
+				"error": 13
+			}
+		}
+	},
+	"sharedUse": {
+		"Skeleton": 52,
+		"EmptyState": 39,
+		"ErrorPanel": 52
+	},
+	"routes": {
+		"/": {
+			"own": {
+				"waiting": 0,
+				"empty": 4,
+				"error": 6
+			},
+			"lib": {
+				"waiting": 1,
+				"empty": 1,
+				"error": 15
+			}
+		},
+		"/account": {
+			"own": {
+				"waiting": 0,
+				"empty": 1,
+				"error": 5
+			},
+			"lib": {
+				"waiting": 0,
+				"empty": 0,
+				"error": 0
+			}
+		},
+		"/agent": {
+			"own": {
+				"waiting": 1,
+				"empty": 2,
+				"error": 4
+			},
+			"lib": {
+				"waiting": 1,
+				"empty": 1,
+				"error": 15
+			}
+		},
+		"/appointments": {
+			"own": {
+				"waiting": 0,
+				"empty": 3,
+				"error": 1
+			},
+			"lib": {
+				"waiting": 0,
+				"empty": 0,
+				"error": 1
+			}
+		},
+		"/appointments/all": {
+			"own": {
+				"waiting": 0,
+				"empty": 0,
+				"error": 0
+			},
+			"lib": {
+				"waiting": 0,
+				"empty": 0,
+				"error": 0
+			}
+		},
+		"/appointments/closed": {
+			"own": {
+				"waiting": 0,
+				"empty": 1,
+				"error": 1
+			},
+			"lib": {
+				"waiting": 0,
+				"empty": 0,
+				"error": 1
+			}
+		},
+		"/appointments/settings": {
+			"own": {
+				"waiting": 0,
+				"empty": 1,
+				"error": 3
+			},
+			"lib": {
+				"waiting": 1,
+				"empty": 1,
+				"error": 15
+			}
+		},
+		"/bazdid": {
+			"own": {
+				"waiting": 0,
+				"empty": 0,
+				"error": 0
+			},
+			"lib": {
+				"waiting": 1,
+				"empty": 1,
+				"error": 15
+			}
+		},
+		"/bazdid/clicks": {
+			"own": {
+				"waiting": 0,
+				"empty": 0,
+				"error": 0
+			},
+			"lib": {
+				"waiting": 0,
+				"empty": 0,
+				"error": 0
+			}
+		},
+		"/bazdid/devices": {
+			"own": {
+				"waiting": 0,
+				"empty": 0,
+				"error": 0
+			},
+			"lib": {
+				"waiting": 0,
+				"empty": 0,
+				"error": 0
+			}
+		},
+		"/bazdid/live": {
+			"own": {
+				"waiting": 0,
+				"empty": 0,
+				"error": 0
+			},
+			"lib": {
+				"waiting": 0,
+				"empty": 0,
+				"error": 0
+			}
+		},
+		"/bazdid/pages": {
+			"own": {
+				"waiting": 0,
+				"empty": 0,
+				"error": 0
+			},
+			"lib": {
+				"waiting": 0,
+				"empty": 0,
+				"error": 0
+			}
+		},
+		"/bazdid/paths": {
+			"own": {
+				"waiting": 0,
+				"empty": 0,
+				"error": 0
+			},
+			"lib": {
+				"waiting": 0,
+				"empty": 0,
+				"error": 0
+			}
+		},
+		"/bazdid/places": {
+			"own": {
+				"waiting": 0,
+				"empty": 0,
+				"error": 0
+			},
+			"lib": {
+				"waiting": 0,
+				"empty": 0,
+				"error": 0
+			}
+		},
+		"/bazdid/sources": {
+			"own": {
+				"waiting": 0,
+				"empty": 0,
+				"error": 0
+			},
+			"lib": {
+				"waiting": 0,
+				"empty": 0,
+				"error": 0
+			}
+		},
+		"/channels": {
+			"own": {
+				"waiting": 0,
+				"empty": 3,
+				"error": 1
+			},
+			"lib": {
+				"waiting": 0,
+				"empty": 0,
+				"error": 0
+			}
+		},
+		"/charges": {
+			"own": {
+				"waiting": 0,
+				"empty": 1,
+				"error": 7
+			},
+			"lib": {
+				"waiting": 0,
+				"empty": 0,
+				"error": 0
+			}
+		},
+		"/charges/setup": {
+			"own": {
+				"waiting": 0,
+				"empty": 0,
+				"error": 2
+			},
+			"lib": {
+				"waiting": 0,
+				"empty": 0,
+				"error": 0
+			}
+		},
+		"/charges/unit/[id]": {
+			"own": {
+				"waiting": 0,
+				"empty": 0,
+				"error": 2
+			},
+			"lib": {
+				"waiting": 0,
+				"empty": 0,
+				"error": 0
+			}
+		},
+		"/colleagues": {
+			"own": {
+				"waiting": 0,
+				"empty": 0,
+				"error": 1
+			},
+			"lib": {
+				"waiting": 0,
+				"empty": 0,
+				"error": 0
+			}
+		},
+		"/content/week": {
+			"own": {
+				"waiting": 0,
+				"empty": 2,
+				"error": 4
+			},
+			"lib": {
+				"waiting": 0,
+				"empty": 0,
+				"error": 0
+			}
+		},
+		"/control": {
+			"own": {
+				"waiting": 0,
+				"empty": 0,
+				"error": 0
+			},
+			"lib": {
+				"waiting": 1,
+				"empty": 1,
+				"error": 15
+			}
+		},
+		"/crm": {
+			"own": {
+				"waiting": 0,
+				"empty": 2,
+				"error": 4
+			},
+			"lib": {
+				"waiting": 0,
+				"empty": 0,
+				"error": 0
+			}
+		},
+		"/crm/import": {
+			"own": {
+				"waiting": 0,
+				"empty": 0,
+				"error": 1
+			},
+			"lib": {
+				"waiting": 0,
+				"empty": 0,
+				"error": 0
+			}
+		},
+		"/crm/notice": {
+			"own": {
+				"waiting": 0,
+				"empty": 0,
+				"error": 0
+			},
+			"lib": {
+				"waiting": 0,
+				"empty": 0,
+				"error": 0
+			}
+		},
+		"/crm/queue": {
+			"own": {
+				"waiting": 0,
+				"empty": 0,
+				"error": 2
+			},
+			"lib": {
+				"waiting": 0,
+				"empty": 0,
+				"error": 0
+			}
+		},
+		"/daftar": {
+			"own": {
+				"waiting": 0,
+				"empty": 1,
+				"error": 0
+			},
+			"lib": {
+				"waiting": 0,
+				"empty": 0,
+				"error": 0
+			}
+		},
+		"/daftar/query": {
+			"own": {
+				"waiting": 0,
+				"empty": 0,
+				"error": 0
+			},
+			"lib": {
+				"waiting": 1,
+				"empty": 1,
+				"error": 15
+			}
+		},
+		"/daftar/t/[table]": {
+			"own": {
+				"waiting": 0,
+				"empty": 0,
+				"error": 0
+			},
+			"lib": {
+				"waiting": 1,
+				"empty": 1,
+				"error": 15
+			}
+		},
+		"/dev-kit": {
+			"own": {
+				"waiting": 0,
+				"empty": 0,
+				"error": 0
+			},
+			"lib": {
+				"waiting": 0,
+				"empty": 0,
+				"error": 0
+			}
+		},
+		"/dev-kit/catalog": {
+			"own": {
+				"waiting": 0,
+				"empty": 0,
+				"error": 0
+			},
+			"lib": {
+				"waiting": 0,
+				"empty": 0,
+				"error": 0
+			}
+		},
+		"/dev-kit/catalog/[id]": {
+			"own": {
+				"waiting": 0,
+				"empty": 0,
+				"error": 0
+			},
+			"lib": {
+				"waiting": 1,
+				"empty": 1,
+				"error": 15
+			}
+		},
+		"/e/[type]": {
+			"own": {
+				"waiting": 0,
+				"empty": 0,
+				"error": 1
+			},
+			"lib": {
+				"waiting": 1,
+				"empty": 1,
+				"error": 16
+			}
+		},
+		"/e/[type]/[id]": {
+			"own": {
+				"waiting": 2,
+				"empty": 0,
+				"error": 1
+			},
+			"lib": {
+				"waiting": 1,
+				"empty": 3,
+				"error": 18
+			}
+		},
+		"/end-users": {
+			"own": {
+				"waiting": 0,
+				"empty": 0,
+				"error": 0
+			},
+			"lib": {
+				"waiting": 0,
+				"empty": 0,
+				"error": 0
+			}
+		},
+		"/files": {
+			"own": {
+				"waiting": 1,
+				"empty": 0,
+				"error": 1
+			},
+			"lib": {
+				"waiting": 0,
+				"empty": 0,
+				"error": 0
+			}
+		},
+		"/fleet": {
+			"own": {
+				"waiting": 0,
+				"empty": 1,
+				"error": 2
+			},
+			"lib": {
+				"waiting": 0,
+				"empty": 0,
+				"error": 0
+			}
+		},
+		"/fleet/requests": {
+			"own": {
+				"waiting": 0,
+				"empty": 0,
+				"error": 5
+			},
+			"lib": {
+				"waiting": 0,
+				"empty": 0,
+				"error": 0
+			}
+		},
+		"/guide": {
+			"own": {
+				"waiting": 0,
+				"empty": 0,
+				"error": 0
+			},
+			"lib": {
+				"waiting": 0,
+				"empty": 0,
+				"error": 0
+			}
+		},
+		"/guide/[id]": {
+			"own": {
+				"waiting": 0,
+				"empty": 0,
+				"error": 0
+			},
+			"lib": {
+				"waiting": 1,
+				"empty": 1,
+				"error": 15
+			}
+		},
+		"/inbox": {
+			"own": {
+				"waiting": 0,
+				"empty": 1,
+				"error": 2
+			},
+			"lib": {
+				"waiting": 0,
+				"empty": 0,
+				"error": 2
+			}
+		},
+		"/languages": {
+			"own": {
+				"waiting": 0,
+				"empty": 0,
+				"error": 1
+			},
+			"lib": {
+				"waiting": 0,
+				"empty": 0,
+				"error": 0
+			}
+		},
+		"/login": {
+			"own": {
+				"waiting": 0,
+				"empty": 0,
+				"error": 3
+			},
+			"lib": {
+				"waiting": 0,
+				"empty": 0,
+				"error": 0
+			}
+		},
+		"/mcp": {
+			"own": {
+				"waiting": 0,
+				"empty": 1,
+				"error": 1
+			},
+			"lib": {
+				"waiting": 0,
+				"empty": 0,
+				"error": 0
+			}
+		},
+		"/modules": {
+			"own": {
+				"waiting": 0,
+				"empty": 0,
+				"error": 2
+			},
+			"lib": {
+				"waiting": 0,
+				"empty": 0,
+				"error": 0
+			}
+		},
+		"/outbox": {
+			"own": {
+				"waiting": 0,
+				"empty": 0,
+				"error": 1
+			},
+			"lib": {
+				"waiting": 0,
+				"empty": 0,
+				"error": 0
+			}
+		},
+		"/overview": {
+			"own": {
+				"waiting": 0,
+				"empty": 4,
+				"error": 6
+			},
+			"lib": {
+				"waiting": 1,
+				"empty": 1,
+				"error": 15
+			}
+		},
+		"/plans": {
+			"own": {
+				"waiting": 0,
+				"empty": 0,
+				"error": 1
+			},
+			"lib": {
+				"waiting": 0,
+				"empty": 0,
+				"error": 0
+			}
+		},
+		"/sales": {
+			"own": {
+				"waiting": 1,
+				"empty": 3,
+				"error": 3
+			},
+			"lib": {
+				"waiting": 1,
+				"empty": 1,
+				"error": 1
+			}
+		},
+		"/sales/numbers": {
+			"own": {
+				"waiting": 0,
+				"empty": 2,
+				"error": 0
+			},
+			"lib": {
+				"waiting": 0,
+				"empty": 0,
+				"error": 0
+			}
+		},
+		"/settings/[group]": {
+			"own": {
+				"waiting": 2,
+				"empty": 0,
+				"error": 2
+			},
+			"lib": {
+				"waiting": 1,
+				"empty": 3,
+				"error": 18
+			}
+		},
+		"/setup": {
+			"own": {
+				"waiting": 0,
+				"empty": 0,
+				"error": 2
+			},
+			"lib": {
+				"waiting": 0,
+				"empty": 0,
+				"error": 0
+			}
+		},
+		"/shop": {
+			"own": {
+				"waiting": 0,
+				"empty": 0,
+				"error": 0
+			},
+			"lib": {
+				"waiting": 0,
+				"empty": 0,
+				"error": 0
+			}
+		},
+		"/shop/categories": {
+			"own": {
+				"waiting": 0,
+				"empty": 0,
+				"error": 0
+			},
+			"lib": {
+				"waiting": 0,
+				"empty": 0,
+				"error": 0
+			}
+		},
+		"/shop/categories/[id]": {
+			"own": {
+				"waiting": 0,
+				"empty": 0,
+				"error": 0
+			},
+			"lib": {
+				"waiting": 1,
+				"empty": 2,
+				"error": 15
+			}
+		},
+		"/shop/delivery": {
+			"own": {
+				"waiting": 0,
+				"empty": 0,
+				"error": 0
+			},
+			"lib": {
+				"waiting": 0,
+				"empty": 0,
+				"error": 0
+			}
+		},
+		"/shop/delivery/[id]": {
+			"own": {
+				"waiting": 0,
+				"empty": 0,
+				"error": 0
+			},
+			"lib": {
+				"waiting": 1,
+				"empty": 2,
+				"error": 15
+			}
+		},
+		"/shop/orders": {
+			"own": {
+				"waiting": 0,
+				"empty": 0,
+				"error": 0
+			},
+			"lib": {
+				"waiting": 0,
+				"empty": 0,
+				"error": 0
+			}
+		},
+		"/shop/orders/[id]": {
+			"own": {
+				"waiting": 0,
+				"empty": 0,
+				"error": 1
+			},
+			"lib": {
+				"waiting": 0,
+				"empty": 0,
+				"error": 0
+			}
+		},
+		"/shop/products/[id]": {
+			"own": {
+				"waiting": 0,
+				"empty": 0,
+				"error": 0
+			},
+			"lib": {
+				"waiting": 1,
+				"empty": 2,
+				"error": 15
+			}
+		},
+		"/shop/requests": {
+			"own": {
+				"waiting": 0,
+				"empty": 0,
+				"error": 0
+			},
+			"lib": {
+				"waiting": 0,
+				"empty": 0,
+				"error": 0
+			}
+		},
+		"/shop/requests/[id]": {
+			"own": {
+				"waiting": 0,
+				"empty": 0,
+				"error": 0
+			},
+			"lib": {
+				"waiting": 1,
+				"empty": 2,
+				"error": 15
+			}
+		},
+		"/shop/settings": {
+			"own": {
+				"waiting": 0,
+				"empty": 0,
+				"error": 0
+			},
+			"lib": {
+				"waiting": 1,
+				"empty": 2,
+				"error": 15
+			}
+		},
+		"/studio": {
+			"own": {
+				"waiting": 0,
+				"empty": 0,
+				"error": 0
+			},
+			"lib": {
+				"waiting": 0,
+				"empty": 0,
+				"error": 0
+			}
+		},
+		"/studio/[id]": {
+			"own": {
+				"waiting": 0,
+				"empty": 0,
+				"error": 2
+			},
+			"lib": {
+				"waiting": 0,
+				"empty": 0,
+				"error": 0
+			}
+		},
+		"/translations": {
+			"own": {
+				"waiting": 0,
+				"empty": 0,
+				"error": 1
+			},
+			"lib": {
+				"waiting": 0,
+				"empty": 0,
+				"error": 0
+			}
+		},
+		"/usage": {
+			"own": {
+				"waiting": 0,
+				"empty": 0,
+				"error": 1
+			},
+			"lib": {
+				"waiting": 1,
+				"empty": 1,
+				"error": 15
+			}
+		},
+		"/wallet": {
+			"own": {
+				"waiting": 0,
+				"empty": 0,
+				"error": 0
+			},
+			"lib": {
+				"waiting": 1,
+				"empty": 1,
+				"error": 15
+			}
+		}
+	},
+	"places": {
+		"waiting": [
+			"lib/widgets/Image.svelte:106",
+			"routes/e/[type]/[id]/PagePreview.svelte:89",
+			"routes/e/[type]/[id]/ProposalPreview.svelte:67",
+			"routes/files/+page.svelte:235",
+			"routes/sales/Offer.svelte:164",
+			"routes/settings/HeaderPreview.svelte:61",
+			"routes/settings/ThemePreview.svelte:68"
+		],
+		"empty": [
+			"lib/DocHistory.svelte:138",
+			"lib/Revisions.svelte:20",
+			"lib/widgets/Image.svelte:107",
+			"routes/BriefCard.svelte:102",
+			"routes/NextBookings.svelte:48",
+			"routes/account/+page.svelte:253",
+			"routes/agent/PastConversations.svelte:45",
+			"routes/appointments/+page.svelte:179",
+			"routes/appointments/NewBooking.svelte:136",
+			"routes/appointments/NewBooking.svelte:160",
+			"routes/appointments/closed/+page.svelte:171",
+			"routes/appointments/settings/WorkingHours.svelte:132",
+			"routes/channels/+page.svelte:141",
+			"routes/channels/+page.svelte:187",
+			"routes/channels/Thread.svelte:78",
+			"routes/charges/+page.svelte:134",
+			"routes/content/week/+page.svelte:177",
+			"routes/content/week/+page.svelte:204",
+			"routes/crm/DraftDialog.svelte:100",
+			"routes/crm/DraftDialog.svelte:109",
+			"routes/crm/FollowUps.svelte:91",
+			"routes/crm/Funnel.svelte:66",
+			"routes/daftar/+page.svelte:93",
+			"routes/fleet/+page.svelte:188",
+			"routes/inbox/Preview.svelte:45",
+			"routes/mcp/+page.svelte:218",
+			"routes/sales/+page.svelte:218",
+			"routes/sales/RowDialog.svelte:235",
+			"routes/sales/Today.svelte:20",
+			"routes/sales/numbers/+page.svelte:109",
+			"routes/sales/numbers/+page.svelte:120"
+		],
+		"error": [
+			"lib/ChangesetCard.svelte:162",
+			"lib/ChangesetCard.svelte:224",
+			"lib/DocHistory.svelte:134",
+			"lib/DocHistory.svelte:135",
+			"lib/DocHistory.svelte:137",
+			"lib/widgets/BaleLink.svelte:88",
+			"lib/widgets/BaleLink.svelte:90",
+			"lib/widgets/BlockCard.svelte:225",
+			"lib/widgets/BlockCard.svelte:234",
+			"lib/widgets/Boolean.svelte:17",
+			"lib/widgets/Image.svelte:104",
+			"lib/widgets/ImageFile.svelte:70",
+			"lib/widgets/ImageFile.svelte:71",
+			"lib/widgets/Items.svelte:137",
+			"lib/widgets/JalaliDate.svelte:62",
+			"lib/widgets/Multi.svelte:31",
+			"lib/widgets/NewFromTemplate.svelte:65",
+			"lib/widgets/SavePiece.svelte:93",
+			"lib/widgets/SaveTemplate.svelte:45",
+			"routes/BriefCard.svelte:138",
+			"routes/SiteOverview.svelte:294",
+			"routes/SiteOverview.svelte:309",
+			"routes/SiteOverview.svelte:318",
+			"routes/SiteOverview.svelte:336",
+			"routes/account/+page.svelte:197",
+			"routes/account/+page.svelte:210",
+			"routes/account/+page.svelte:217",
+			"routes/account/+page.svelte:227",
+			"routes/account/+page.svelte:236",
+			"routes/agent/PastConversations.svelte:41",
+			"routes/agent/RecordProposal.svelte:174",
+			"routes/agent/RecordProposal.svelte:211",
+			"routes/appointments/NewBooking.svelte:170",
+			"routes/appointments/closed/+page.svelte:156",
+			"routes/appointments/settings/WorkingHours.svelte:182",
+			"routes/appointments/settings/WorkingHours.svelte:184",
+			"routes/appointments/settings/WorkingHours.svelte:191",
+			"routes/channels/+page.svelte:205",
+			"routes/charges/Expenses.svelte:127",
+			"routes/charges/Expenses.svelte:134",
+			"routes/charges/Expenses.svelte:143",
+			"routes/charges/Leases.svelte:111",
+			"routes/charges/Leases.svelte:146",
+			"routes/charges/MonthDialog.svelte:129",
+			"routes/charges/PayDialog.svelte:103",
+			"routes/charges/setup/+page.svelte:117",
+			"routes/charges/setup/+page.svelte:124",
+			"routes/charges/unit/[id]/+page.svelte:146",
+			"routes/charges/unit/[id]/+page.svelte:157",
+			"routes/colleagues/+page.svelte:277",
+			"routes/content/week/+page.svelte:176",
+			"routes/content/week/+page.svelte:216",
+			"routes/content/week/+page.svelte:227",
+			"routes/content/week/+page.svelte:254",
+			"routes/crm/ActivityDialog.svelte:73",
+			"routes/crm/CloseDialog.svelte:81",
+			"routes/crm/DraftDialog.svelte:112",
+			"routes/crm/FollowUps.svelte:90",
+			"routes/crm/ReplyDialog.svelte:43",
+			"routes/crm/import/+page.svelte:173",
+			"routes/crm/queue/+page.svelte:312",
+			"routes/crm/queue/+page.svelte:366",
+			"routes/e/[type]/RowPanel.svelte:85",
+			"routes/e/[type]/[id]/ProposalPreview.svelte:78",
+			"routes/files/+page.svelte:233",
+			"routes/fleet/+page.svelte:152",
+			"routes/fleet/SiteUse.svelte:41",
+			"routes/fleet/requests/+page.svelte:532",
+			"routes/fleet/requests/+page.svelte:538",
+			"routes/fleet/requests/+page.svelte:539",
+			"routes/fleet/requests/DomainDialog.svelte:96",
+			"routes/fleet/requests/PickCards.svelte:108",
+			"routes/inbox/+page.svelte:212",
+			"routes/inbox/+page.svelte:296",
+			"routes/languages/+page.svelte:75",
+			"routes/login/+page.svelte:145",
+			"routes/login/+page.svelte:156",
+			"routes/login/+page.svelte:170",
+			"routes/mcp/+page.svelte:145",
+			"routes/modules/+page.svelte:74",
+			"routes/modules/Unlock.svelte:164",
+			"routes/outbox/+page.svelte:65",
+			"routes/plans/+page.svelte:292",
+			"routes/sales/FirstContact.svelte:115",
+			"routes/sales/Offer.svelte:214",
+			"routes/sales/RowDialog.svelte:247",
+			"routes/settings/ThemePreview.svelte:80",
+			"routes/settings/[group]/+page.svelte:182",
+			"routes/setup/+page.svelte:60",
+			"routes/setup/+page.svelte:64",
+			"routes/shop/OrderView.svelte:229",
+			"routes/studio/Preview.svelte:45",
+			"routes/studio/[id]/+page.svelte:248",
+			"routes/translations/+page.svelte:137",
+			"routes/usage/+page.svelte:214"
+		]
+	}
+}

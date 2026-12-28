@@ -1,0 +1,2988 @@
+{
+	"chromium": "159.0.8154.112",
+	"notMade": [],
+	"shared": {
+		"everyRoute": {
+			"js": {
+				"files": 31,
+				"raw": 1001662,
+				"gzip": 318740
+			},
+			"css": {
+				"files": 7,
+				"raw": 36424,
+				"gzip": 9059
+			}
+		},
+		"signedIn": {
+			"js": {
+				"files": 31,
+				"raw": 1001662,
+				"gzip": 318740
+			},
+			"css": {
+				"files": 7,
+				"raw": 36424,
+				"gzip": 9059
+			}
+		}
+	},
+	"routes": {
+		"/": {
+			"path": "/",
+			"views": {
+				"360-dark": {
+					"at": "/admin/",
+					"title": "اتاق کنترل",
+					"text": 872,
+					"wider": 0,
+					"waiting": 0,
+					"empty": 2,
+					"panels": [],
+					"failed": [],
+					"refused": [],
+					"axe": [],
+					"unsure": []
+				},
+				"1280-light": {
+					"at": "/admin/",
+					"title": "اتاق کنترل",
+					"text": 872,
+					"wider": 0,
+					"waiting": 0,
+					"empty": 2,
+					"panels": [],
+					"failed": [],
+					"refused": [],
+					"axe": [],
+					"unsure": []
+				}
+			},
+			"js": {
+				"files": 66,
+				"raw": 1360020,
+				"gzip": 450513
+			},
+			"css": {
+				"files": 23,
+				"raw": 98466,
+				"gzip": 22722
+			}
+		},
+		"/account": {
+			"path": "/account",
+			"views": {
+				"360-dark": {
+					"at": "/admin/account",
+					"title": "حساب کاربری",
+					"text": 645,
+					"wider": 0,
+					"waiting": 0,
+					"empty": 0,
+					"panels": [],
+					"failed": [],
+					"refused": [],
+					"axe": [],
+					"unsure": []
+				},
+				"1280-light": {
+					"at": "/admin/account",
+					"title": "حساب کاربری",
+					"text": 645,
+					"wider": 0,
+					"waiting": 0,
+					"empty": 0,
+					"panels": [],
+					"failed": [],
+					"refused": [],
+					"axe": [],
+					"unsure": []
+				}
+			},
+			"js": {
+				"files": 34,
+				"raw": 1012673,
+				"gzip": 322671
+			},
+			"css": {
+				"files": 8,
+				"raw": 38004,
+				"gzip": 9518
+			}
+		},
+		"/agent": {
+			"path": "/agent",
+			"views": {
+				"1280-light": {
+					"at": "/admin/agent",
+					"title": "دستیار",
+					"text": 143,
+					"wider": 0,
+					"waiting": 0,
+					"empty": 0,
+					"panels": [],
+					"failed": [],
+					"refused": [],
+					"axe": [],
+					"unsure": []
+				},
+				"360-dark": {
+					"at": "/admin/agent",
+					"title": "دستیار",
+					"text": 143,
+					"wider": 0,
+					"waiting": 0,
+					"empty": 0,
+					"panels": [],
+					"failed": [],
+					"refused": [],
+					"axe": [],
+					"unsure": []
+				}
+			},
+			"js": {
+				"files": 58,
+				"raw": 1333284,
+				"gzip": 441277
+			},
+			"css": {
+				"files": 22,
+				"raw": 95362,
+				"gzip": 22674
+			}
+		},
+		"/analytics": {
+			"path": "/analytics",
+			"views": {
+				"1280-light": {
+					"at": "/admin/bazdid",
+					"title": "آمار بازدید",
+					"text": 893,
+					"wider": 0,
+					"waiting": 0,
+					"empty": 0,
+					"panels": [],
+					"failed": [],
+					"refused": [],
+					"axe": [],
+					"unsure": [
+						"color-contrast:16"
+					]
+				},
+				"360-dark": {
+					"at": "/admin/bazdid",
+					"title": "آمار بازدید",
+					"text": 848,
+					"wider": 0,
+					"waiting": 0,
+					"empty": 0,
+					"panels": [],
+					"failed": [],
+					"refused": [],
+					"axe": [],
+					"unsure": [
+						"color-contrast:13"
+					]
+				}
+			},
+			"js": {
+				"files": 59,
+				"raw": 1323697,
+				"gzip": 437104
+			},
+			"css": {
+				"files": 20,
+				"raw": 91821,
+				"gzip": 21447
+			}
+		},
+		"/appointments": {
+			"path": "/appointments",
+			"views": {
+				"360-dark": {
+					"at": "/admin/appointments",
+					"title": "نوبت‌ها",
+					"text": 422,
+					"wider": 0,
+					"waiting": 0,
+					"empty": 2,
+					"panels": [],
+					"failed": [],
+					"refused": [],
+					"axe": [],
+					"unsure": []
+				},
+				"1280-light": {
+					"at": "/admin/appointments",
+					"title": "نوبت‌ها",
+					"text": 422,
+					"wider": 0,
+					"waiting": 0,
+					"empty": 2,
+					"panels": [],
+					"failed": [],
+					"refused": [],
+					"axe": [],
+					"unsure": []
+				}
+			},
+			"js": {
+				"files": 37,
+				"raw": 1021033,
+				"gzip": 326605
+			},
+			"css": {
+				"files": 10,
+				"raw": 38853,
+				"gzip": 9956
+			}
+		},
+		"/appointments/all": {
+			"path": "/appointments/all",
+			"views": {
+				"360-dark": {
+					"at": "/admin/appointments/all",
+					"title": "همهٔ نوبت‌ها",
+					"text": 224,
+					"wider": 0,
+					"waiting": 0,
+					"empty": 0,
+					"panels": [],
+					"failed": [],
+					"refused": [],
+					"axe": [],
+					"unsure": []
+				},
+				"1280-light": {
+					"at": "/admin/appointments/all",
+					"title": "همهٔ نوبت‌ها",
+					"text": 224,
+					"wider": 0,
+					"waiting": 0,
+					"empty": 0,
+					"panels": [],
+					"failed": [],
+					"refused": [],
+					"axe": [],
+					"unsure": []
+				}
+			},
+			"js": {
+				"files": 35,
+				"raw": 1009291,
+				"gzip": 322258
+			},
+			"css": {
+				"files": 8,
+				"raw": 37323,
+				"gzip": 9454
+			}
+		},
+		"/appointments/closed": {
+			"path": "/appointments/closed",
+			"views": {
+				"360-dark": {
+					"at": "/admin/appointments/closed",
+					"title": "روزهای تعطیل",
+					"text": 416,
+					"wider": 0,
+					"waiting": 0,
+					"empty": 0,
+					"panels": [],
+					"failed": [],
+					"refused": [],
+					"axe": [],
+					"unsure": []
+				},
+				"1280-light": {
+					"at": "/admin/appointments/closed",
+					"title": "روزهای تعطیل",
+					"text": 416,
+					"wider": 0,
+					"waiting": 0,
+					"empty": 0,
+					"panels": [],
+					"failed": [],
+					"refused": [],
+					"axe": [],
+					"unsure": []
+				}
+			},
+			"js": {
+				"files": 37,
+				"raw": 1014139,
+				"gzip": 324519
+			},
+			"css": {
+				"files": 10,
+				"raw": 37587,
+				"gzip": 9685
+			}
+		},
+		"/appointments/settings": {
+			"path": "/appointments/settings",
+			"views": {
+				"360-dark": {
+					"at": "/admin/appointments/settings",
+					"title": "تنظیمات نوبت‌دهی",
+					"text": 2531,
+					"wider": 0,
+					"waiting": 0,
+					"empty": 0,
+					"panels": [],
+					"failed": [],
+					"refused": [],
+					"axe": [],
+					"unsure": [
+						"color-contrast:9",
+						"label-content-name-mismatch:9"
+					]
+				},
+				"1280-light": {
+					"at": "/admin/appointments/settings",
+					"title": "تنظیمات نوبت‌دهی",
+					"text": 2531,
+					"wider": 0,
+					"waiting": 0,
+					"empty": 0,
+					"panels": [],
+					"failed": [],
+					"refused": [],
+					"axe": [],
+					"unsure": [
+						"color-contrast:9",
+						"label-content-name-mismatch:9"
+					]
+				}
+			},
+			"js": {
+				"files": 48,
+				"raw": 1113493,
+				"gzip": 358854
+			},
+			"css": {
+				"files": 15,
+				"raw": 59348,
+				"gzip": 14001
+			}
+		},
+		"/bazdid": {
+			"path": "/bazdid",
+			"views": {
+				"1280-light": {
+					"at": "/admin/bazdid",
+					"title": "آمار بازدید",
+					"text": 893,
+					"wider": 0,
+					"waiting": 0,
+					"empty": 0,
+					"panels": [],
+					"failed": [],
+					"refused": [],
+					"axe": [],
+					"unsure": [
+						"color-contrast:16"
+					]
+				},
+				"360-dark": {
+					"at": "/admin/bazdid",
+					"title": "آمار بازدید",
+					"text": 848,
+					"wider": 0,
+					"waiting": 0,
+					"empty": 0,
+					"panels": [],
+					"failed": [],
+					"refused": [],
+					"axe": [],
+					"unsure": [
+						"color-contrast:13"
+					]
+				}
+			},
+			"js": {
+				"files": 58,
+				"raw": 1323496,
+				"gzip": 436923
+			},
+			"css": {
+				"files": 20,
+				"raw": 91821,
+				"gzip": 21447
+			}
+		},
+		"/bazdid/clicks": {
+			"path": "/bazdid/clicks",
+			"views": {
+				"360-dark": {
+					"at": "/admin/bazdid/clicks",
+					"title": "آمار بازدید",
+					"text": 645,
+					"wider": 0,
+					"waiting": 0,
+					"empty": 1,
+					"panels": [],
+					"failed": [],
+					"refused": [],
+					"axe": [],
+					"unsure": [
+						"color-contrast:4"
+					]
+				},
+				"1280-light": {
+					"at": "/admin/bazdid/clicks",
+					"title": "آمار بازدید",
+					"text": 645,
+					"wider": 0,
+					"waiting": 0,
+					"empty": 1,
+					"panels": [],
+					"failed": [],
+					"refused": [],
+					"axe": [],
+					"unsure": []
+				}
+			},
+			"js": {
+				"files": 41,
+				"raw": 1079830,
+				"gzip": 349569
+			},
+			"css": {
+				"files": 10,
+				"raw": 51713,
+				"gzip": 12568
+			}
+		},
+		"/bazdid/devices": {
+			"path": "/bazdid/devices",
+			"views": {
+				"360-dark": {
+					"at": "/admin/bazdid/devices",
+					"title": "آمار بازدید",
+					"text": 873,
+					"wider": 0,
+					"waiting": 0,
+					"empty": 0,
+					"panels": [],
+					"failed": [],
+					"refused": [],
+					"axe": [],
+					"unsure": [
+						"color-contrast:10"
+					]
+				},
+				"1280-light": {
+					"at": "/admin/bazdid/devices",
+					"title": "آمار بازدید",
+					"text": 873,
+					"wider": 0,
+					"waiting": 0,
+					"empty": 0,
+					"panels": [],
+					"failed": [],
+					"refused": [],
+					"axe": [],
+					"unsure": [
+						"color-contrast:6"
+					]
+				}
+			},
+			"js": {
+				"files": 41,
+				"raw": 1080083,
+				"gzip": 349674
+			},
+			"css": {
+				"files": 11,
+				"raw": 51851,
+				"gzip": 12707
+			}
+		},
+		"/bazdid/live": {
+			"path": "/bazdid/live",
+			"views": {
+				"360-dark": {
+					"at": "/admin/bazdid/live",
+					"title": "آمار بازدید",
+					"text": 482,
+					"wider": 0,
+					"waiting": 0,
+					"empty": 0,
+					"panels": [],
+					"failed": [],
+					"refused": [],
+					"axe": [],
+					"unsure": [
+						"color-contrast:4"
+					]
+				},
+				"1280-light": {
+					"at": "/admin/bazdid/live",
+					"title": "آمار بازدید",
+					"text": 485,
+					"wider": 0,
+					"waiting": 0,
+					"empty": 0,
+					"panels": [],
+					"failed": [],
+					"refused": [],
+					"axe": [],
+					"unsure": []
+				}
+			},
+			"js": {
+				"files": 42,
+				"raw": 1155414,
+				"gzip": 378892
+			},
+			"css": {
+				"files": 12,
+				"raw": 57368,
+				"gzip": 14317
+			}
+		},
+		"/bazdid/pages": {
+			"path": "/bazdid/pages",
+			"views": {
+				"1280-light": {
+					"at": "/admin/bazdid/pages",
+					"title": "آمار بازدید",
+					"text": 539,
+					"wider": 0,
+					"waiting": 0,
+					"empty": 0,
+					"panels": [],
+					"failed": [],
+					"refused": [],
+					"axe": [],
+					"unsure": [
+						"color-contrast:5"
+					]
+				},
+				"360-dark": {
+					"at": "/admin/bazdid/pages",
+					"title": "آمار بازدید",
+					"text": 528,
+					"wider": 0,
+					"waiting": 0,
+					"empty": 0,
+					"panels": [],
+					"failed": [],
+					"refused": [],
+					"axe": [],
+					"unsure": [
+						"color-contrast:9"
+					]
+				}
+			},
+			"js": {
+				"files": 41,
+				"raw": 1079847,
+				"gzip": 349558
+			},
+			"css": {
+				"files": 10,
+				"raw": 51713,
+				"gzip": 12568
+			}
+		},
+		"/bazdid/paths": {
+			"path": "/bazdid/paths",
+			"views": {
+				"360-dark": {
+					"at": "/admin/bazdid/paths",
+					"title": "آمار بازدید",
+					"text": 1338,
+					"wider": 0,
+					"waiting": 0,
+					"empty": 3,
+					"panels": [],
+					"failed": [],
+					"refused": [],
+					"axe": [],
+					"unsure": [
+						"color-contrast:4"
+					]
+				},
+				"1280-light": {
+					"at": "/admin/bazdid/paths",
+					"title": "آمار بازدید",
+					"text": 1338,
+					"wider": 0,
+					"waiting": 0,
+					"empty": 3,
+					"panels": [],
+					"failed": [],
+					"refused": [],
+					"axe": [],
+					"unsure": []
+				}
+			},
+			"js": {
+				"files": 42,
+				"raw": 1154661,
+				"gzip": 378473
+			},
+			"css": {
+				"files": 12,
+				"raw": 56300,
+				"gzip": 13956
+			}
+		},
+		"/bazdid/places": {
+			"path": "/bazdid/places",
+			"views": {
+				"360-dark": {
+					"at": "/admin/bazdid/places",
+					"title": "آمار بازدید",
+					"text": 922,
+					"wider": 0,
+					"waiting": 0,
+					"empty": 0,
+					"panels": [],
+					"failed": [],
+					"refused": [],
+					"axe": [],
+					"unsure": [
+						"color-contrast:4"
+					]
+				},
+				"1280-light": {
+					"at": "/admin/bazdid/places",
+					"title": "آمار بازدید",
+					"text": 932,
+					"wider": 0,
+					"waiting": 0,
+					"empty": 0,
+					"panels": [],
+					"failed": [],
+					"refused": [],
+					"axe": [],
+					"unsure": []
+				}
+			},
+			"js": {
+				"files": 42,
+				"raw": 1155824,
+				"gzip": 378933
+			},
+			"css": {
+				"files": 12,
+				"raw": 56417,
+				"gzip": 13987
+			}
+		},
+		"/bazdid/sources": {
+			"path": "/bazdid/sources",
+			"views": {
+				"1280-light": {
+					"at": "/admin/bazdid/sources",
+					"title": "آمار بازدید",
+					"text": 591,
+					"wider": 0,
+					"waiting": 0,
+					"empty": 0,
+					"panels": [],
+					"failed": [],
+					"refused": [],
+					"axe": [],
+					"unsure": [
+						"color-contrast:3"
+					]
+				},
+				"360-dark": {
+					"at": "/admin/bazdid/sources",
+					"title": "آمار بازدید",
+					"text": 579,
+					"wider": 0,
+					"waiting": 0,
+					"empty": 0,
+					"panels": [],
+					"failed": [],
+					"refused": [],
+					"axe": [],
+					"unsure": [
+						"color-contrast:7"
+					]
+				}
+			},
+			"js": {
+				"files": 41,
+				"raw": 1080278,
+				"gzip": 349757
+			},
+			"css": {
+				"files": 10,
+				"raw": 51713,
+				"gzip": 12568
+			}
+		},
+		"/channels": {
+			"path": "/channels",
+			"views": {
+				"360-dark": {
+					"at": "/admin/channels",
+					"title": "گفتگوها",
+					"text": 333,
+					"wider": 0,
+					"waiting": 0,
+					"empty": 1,
+					"panels": [],
+					"failed": [],
+					"refused": [],
+					"axe": [],
+					"unsure": []
+				},
+				"1280-light": {
+					"at": "/admin/channels",
+					"title": "گفتگوها",
+					"text": 333,
+					"wider": 0,
+					"waiting": 0,
+					"empty": 1,
+					"panels": [],
+					"failed": [],
+					"refused": [],
+					"axe": [],
+					"unsure": []
+				}
+			},
+			"js": {
+				"files": 35,
+				"raw": 1016265,
+				"gzip": 324399
+			},
+			"css": {
+				"files": 8,
+				"raw": 38459,
+				"gzip": 9656
+			}
+		},
+		"/charges": {
+			"path": "/charges",
+			"views": {
+				"360-dark": {
+					"at": "/admin/charges",
+					"title": "اجاره و شارژ",
+					"text": 497,
+					"wider": 0,
+					"waiting": 0,
+					"empty": 0,
+					"panels": [],
+					"failed": [],
+					"refused": [],
+					"axe": [],
+					"unsure": []
+				},
+				"1280-light": {
+					"at": "/admin/charges",
+					"title": "اجاره و شارژ",
+					"text": 497,
+					"wider": 0,
+					"waiting": 0,
+					"empty": 0,
+					"panels": [],
+					"failed": [],
+					"refused": [],
+					"axe": [],
+					"unsure": []
+				}
+			},
+			"js": {
+				"files": 37,
+				"raw": 1028337,
+				"gzip": 327782
+			},
+			"css": {
+				"files": 8,
+				"raw": 38301,
+				"gzip": 9492
+			}
+		},
+		"/charges/setup": {
+			"path": "/charges/setup",
+			"views": {
+				"360-dark": {
+					"at": "/admin/charges/setup",
+					"title": "راه‌اندازی یک‌جا",
+					"text": 260,
+					"wider": 0,
+					"waiting": 0,
+					"empty": 0,
+					"panels": [],
+					"failed": [],
+					"refused": [],
+					"axe": [],
+					"unsure": []
+				},
+				"1280-light": {
+					"at": "/admin/charges/setup",
+					"title": "راه‌اندازی یک‌جا",
+					"text": 260,
+					"wider": 0,
+					"waiting": 0,
+					"empty": 0,
+					"panels": [],
+					"failed": [],
+					"refused": [],
+					"axe": [],
+					"unsure": []
+				}
+			},
+			"js": {
+				"files": 36,
+				"raw": 1012008,
+				"gzip": 323841
+			},
+			"css": {
+				"files": 8,
+				"raw": 37018,
+				"gzip": 9339
+			}
+		},
+		"/charges/unit/[id]": {
+			"path": "/charges/unit/01a2bad8-7c77-7665-95ae-505854d2e8ce",
+			"views": {
+				"360-dark": {
+					"at": "/admin/charges/unit/01a2bad8-7c77-7665-95ae-505854d2e8ce",
+					"title": "واحد ۱",
+					"text": 106,
+					"wider": 0,
+					"waiting": 0,
+					"empty": 0,
+					"panels": [],
+					"failed": [],
+					"refused": [],
+					"axe": [],
+					"unsure": []
+				},
+				"1280-light": {
+					"at": "/admin/charges/unit/01a2bad8-7c77-7665-95ae-505854d2e8ce",
+					"title": "واحد ۱",
+					"text": 106,
+					"wider": 0,
+					"waiting": 0,
+					"empty": 0,
+					"panels": [],
+					"failed": [],
+					"refused": [],
+					"axe": [],
+					"unsure": []
+				}
+			},
+			"js": {
+				"files": 37,
+				"raw": 1011922,
+				"gzip": 323580
+			},
+			"css": {
+				"files": 8,
+				"raw": 36736,
+				"gzip": 9263
+			}
+		},
+		"/colleagues": {
+			"path": "/colleagues",
+			"views": {
+				"360-dark": {
+					"at": "/admin/colleagues",
+					"title": "همکاران",
+					"text": 803,
+					"wider": 0,
+					"waiting": 0,
+					"empty": 0,
+					"panels": [],
+					"failed": [],
+					"refused": [],
+					"axe": [],
+					"unsure": []
+				},
+				"1280-light": {
+					"at": "/admin/colleagues",
+					"title": "همکاران",
+					"text": 803,
+					"wider": 0,
+					"waiting": 0,
+					"empty": 0,
+					"panels": [],
+					"failed": [],
+					"refused": [],
+					"axe": [],
+					"unsure": []
+				}
+			},
+			"js": {
+				"files": 32,
+				"raw": 1011818,
+				"gzip": 321979
+			},
+			"css": {
+				"files": 8,
+				"raw": 37473,
+				"gzip": 9468
+			}
+		},
+		"/content/week": {
+			"path": "/content/week",
+			"views": {
+				"360-dark": {
+					"at": "/admin/content/week",
+					"title": "برنامهٔ هفته",
+					"text": 889,
+					"wider": 0,
+					"waiting": 0,
+					"empty": 0,
+					"panels": [],
+					"failed": [],
+					"refused": [],
+					"axe": [],
+					"unsure": []
+				},
+				"1280-light": {
+					"at": "/admin/content/week",
+					"title": "برنامهٔ هفته",
+					"text": 889,
+					"wider": 0,
+					"waiting": 0,
+					"empty": 0,
+					"panels": [],
+					"failed": [],
+					"refused": [],
+					"axe": [],
+					"unsure": []
+				}
+			},
+			"js": {
+				"files": 34,
+				"raw": 1016332,
+				"gzip": 323838
+			},
+			"css": {
+				"files": 8,
+				"raw": 37495,
+				"gzip": 9451
+			}
+		},
+		"/control": {
+			"path": "/control",
+			"views": {
+				"360-dark": {
+					"at": "/admin/control",
+					"title": "اتاق کنترل",
+					"text": 944,
+					"wider": 0,
+					"waiting": 0,
+					"empty": 2,
+					"panels": [],
+					"failed": [],
+					"refused": [],
+					"axe": [],
+					"unsure": []
+				},
+				"1280-light": {
+					"at": "/admin/control",
+					"title": "اتاق کنترل",
+					"text": 944,
+					"wider": 0,
+					"waiting": 0,
+					"empty": 2,
+					"panels": [],
+					"failed": [],
+					"refused": [],
+					"axe": [],
+					"unsure": []
+				}
+			},
+			"js": {
+				"files": 58,
+				"raw": 1321071,
+				"gzip": 436106
+			},
+			"css": {
+				"files": 20,
+				"raw": 90970,
+				"gzip": 21172
+			}
+		},
+		"/crm": {
+			"path": "/crm",
+			"views": {
+				"360-dark": {
+					"at": "/admin/crm",
+					"title": "خط فروش",
+					"text": 726,
+					"wider": 0,
+					"waiting": 0,
+					"empty": 0,
+					"panels": [],
+					"failed": [],
+					"refused": [],
+					"axe": [],
+					"unsure": []
+				},
+				"1280-light": {
+					"at": "/admin/crm",
+					"title": "خط فروش",
+					"text": 726,
+					"wider": 0,
+					"waiting": 0,
+					"empty": 0,
+					"panels": [],
+					"failed": [],
+					"refused": [],
+					"axe": [],
+					"unsure": []
+				}
+			},
+			"js": {
+				"files": 43,
+				"raw": 1046039,
+				"gzip": 336085
+			},
+			"css": {
+				"files": 10,
+				"raw": 38522,
+				"gzip": 9828
+			}
+		},
+		"/crm/import": {
+			"path": "/crm/import",
+			"views": {
+				"360-dark": {
+					"at": "/admin/crm/import",
+					"title": "ورود کسب‌وکارها از فایل",
+					"text": 297,
+					"wider": 0,
+					"waiting": 0,
+					"empty": 0,
+					"panels": [],
+					"failed": [],
+					"refused": [],
+					"axe": [],
+					"unsure": []
+				},
+				"1280-light": {
+					"at": "/admin/crm/import",
+					"title": "ورود کسب‌وکارها از فایل",
+					"text": 297,
+					"wider": 0,
+					"waiting": 0,
+					"empty": 0,
+					"panels": [],
+					"failed": [],
+					"refused": [],
+					"axe": [],
+					"unsure": []
+				}
+			},
+			"js": {
+				"files": 37,
+				"raw": 1017301,
+				"gzip": 325900
+			},
+			"css": {
+				"files": 9,
+				"raw": 37714,
+				"gzip": 9561
+			}
+		},
+		"/crm/notice": {
+			"path": "/crm/notice",
+			"views": {
+				"360-dark": {
+					"at": "/admin/crm/notice",
+					"title": "پیام به مشتریان",
+					"text": 177,
+					"wider": 0,
+					"waiting": 0,
+					"empty": 1,
+					"panels": [],
+					"failed": [],
+					"refused": [],
+					"axe": [],
+					"unsure": []
+				},
+				"1280-light": {
+					"at": "/admin/crm/notice",
+					"title": "پیام به مشتریان",
+					"text": 177,
+					"wider": 0,
+					"waiting": 0,
+					"empty": 1,
+					"panels": [],
+					"failed": [],
+					"refused": [],
+					"axe": [],
+					"unsure": []
+				}
+			},
+			"js": {
+				"files": 33,
+				"raw": 1011458,
+				"gzip": 322414
+			},
+			"css": {
+				"files": 9,
+				"raw": 37623,
+				"gzip": 9572
+			}
+		},
+		"/crm/queue": {
+			"path": "/crm/queue",
+			"views": {
+				"1280-light": {
+					"at": "/admin/crm/queue",
+					"title": "صف تأیید پیام‌ها",
+					"text": 175,
+					"wider": 0,
+					"waiting": 0,
+					"empty": 1,
+					"panels": [],
+					"failed": [],
+					"refused": [],
+					"axe": [],
+					"unsure": []
+				},
+				"360-dark": {
+					"at": "/admin/crm/queue",
+					"title": "صف تأیید پیام‌ها",
+					"text": 175,
+					"wider": 0,
+					"waiting": 0,
+					"empty": 1,
+					"panels": [],
+					"failed": [],
+					"refused": [],
+					"axe": [],
+					"unsure": []
+				}
+			},
+			"js": {
+				"files": 39,
+				"raw": 1022684,
+				"gzip": 327007
+			},
+			"css": {
+				"files": 9,
+				"raw": 37600,
+				"gzip": 9554
+			}
+		},
+		"/daftar": {
+			"path": "/daftar",
+			"views": {
+				"360-dark": {
+					"at": "/admin/daftar",
+					"title": "داده‌های سایت",
+					"text": 5504,
+					"wider": 0,
+					"waiting": 0,
+					"empty": 0,
+					"panels": [],
+					"failed": [],
+					"refused": [],
+					"axe": [],
+					"unsure": []
+				},
+				"1280-light": {
+					"at": "/admin/daftar",
+					"title": "داده‌های سایت",
+					"text": 5504,
+					"wider": 0,
+					"waiting": 0,
+					"empty": 0,
+					"panels": [],
+					"failed": [],
+					"refused": [],
+					"axe": [],
+					"unsure": []
+				}
+			},
+			"js": {
+				"files": 33,
+				"raw": 1007385,
+				"gzip": 321365
+			},
+			"css": {
+				"files": 8,
+				"raw": 39495,
+				"gzip": 9887
+			}
+		},
+		"/daftar/query": {
+			"path": "/daftar/query",
+			"views": {
+				"1280-light": {
+					"at": "/admin/daftar/query",
+					"title": "پرس‌وجوی فقط‌خواندنی",
+					"text": 224,
+					"wider": 0,
+					"waiting": 0,
+					"empty": 0,
+					"panels": [],
+					"failed": [],
+					"refused": [],
+					"axe": [],
+					"unsure": []
+				},
+				"360-dark": {
+					"at": "/admin/daftar/query",
+					"title": "پرس‌وجوی فقط‌خواندنی",
+					"text": 224,
+					"wider": 0,
+					"waiting": 0,
+					"empty": 0,
+					"panels": [],
+					"failed": [],
+					"refused": [],
+					"axe": [],
+					"unsure": []
+				}
+			},
+			"js": {
+				"files": 54,
+				"raw": 1311409,
+				"gzip": 432855
+			},
+			"css": {
+				"files": 19,
+				"raw": 90658,
+				"gzip": 21033
+			}
+		},
+		"/daftar/t/[table]": {
+			"path": "/daftar/t/leads_lead",
+			"views": {
+				"360-dark": {
+					"at": "/admin/daftar/t/leads_lead",
+					"title": "سرنخ‌ها",
+					"text": 2036,
+					"wider": 0,
+					"waiting": 0,
+					"empty": 0,
+					"panels": [],
+					"failed": [],
+					"refused": [],
+					"axe": [],
+					"unsure": []
+				},
+				"1280-light": {
+					"at": "/admin/daftar/t/leads_lead",
+					"title": "سرنخ‌ها",
+					"text": 2148,
+					"wider": 337,
+					"waiting": 0,
+					"empty": 0,
+					"panels": [],
+					"failed": [],
+					"refused": [],
+					"axe": [],
+					"unsure": []
+				}
+			},
+			"js": {
+				"files": 55,
+				"raw": 1320672,
+				"gzip": 435399
+			},
+			"css": {
+				"files": 19,
+				"raw": 90554,
+				"gzip": 20991
+			}
+		},
+		"/dev-kit": {
+			"path": "/dev-kit",
+			"views": {
+				"1280-light": {
+					"at": "/admin/dev-kit",
+					"title": "کیت داشبورد",
+					"text": 708,
+					"wider": 0,
+					"waiting": 2,
+					"empty": 1,
+					"panels": [
+						"مشکلی پیش آمد ارتباط با سرور برقرار نشد. تلاش دوباره"
+					],
+					"failed": [],
+					"refused": [],
+					"axe": [],
+					"unsure": [
+						"color-contrast:1",
+						"label-content-name-mismatch:1"
+					]
+				},
+				"360-dark": {
+					"at": "/admin/dev-kit",
+					"title": "کیت داشبورد",
+					"text": 708,
+					"wider": 0,
+					"waiting": 2,
+					"empty": 1,
+					"panels": [
+						"مشکلی پیش آمد ارتباط با سرور برقرار نشد. تلاش دوباره"
+					],
+					"failed": [],
+					"refused": [],
+					"axe": [],
+					"unsure": [
+						"color-contrast:1",
+						"label-content-name-mismatch:1"
+					]
+				}
+			},
+			"js": {
+				"files": 32,
+				"raw": 1010347,
+				"gzip": 321834
+			},
+			"css": {
+				"files": 8,
+				"raw": 36989,
+				"gzip": 9357
+			}
+		},
+		"/dev-kit/catalog": {
+			"path": "/dev-kit/catalog",
+			"views": {
+				"1280-light": {
+					"at": "/admin/dev-kit/catalog",
+					"title": "فهرست اجزا",
+					"text": 2177,
+					"wider": 0,
+					"waiting": 0,
+					"empty": 0,
+					"panels": [],
+					"failed": [],
+					"refused": [],
+					"axe": [],
+					"unsure": []
+				},
+				"360-dark": {
+					"at": "/admin/dev-kit/catalog",
+					"title": "فهرست اجزا",
+					"text": 2177,
+					"wider": 0,
+					"waiting": 0,
+					"empty": 0,
+					"panels": [],
+					"failed": [],
+					"refused": [],
+					"axe": [],
+					"unsure": []
+				}
+			},
+			"js": {
+				"files": 55,
+				"raw": 1423128,
+				"gzip": 465544
+			},
+			"css": {
+				"files": 20,
+				"raw": 90904,
+				"gzip": 21189
+			}
+		},
+		"/dev-kit/catalog/[id]": {
+			"path": "/dev-kit/catalog/answer-view",
+			"views": {
+				"1280-light": {
+					"at": "/admin/dev-kit/catalog/answer-view",
+					"title": "نمای پاسخ دستیار",
+					"text": 1118,
+					"wider": 0,
+					"waiting": 2,
+					"empty": 1,
+					"panels": [
+						"مشکلی پیش آمد این نما را نمی‌شود نشان داد. تلاش دوباره"
+					],
+					"failed": [],
+					"refused": [],
+					"axe": [],
+					"unsure": [
+						"color-contrast:12"
+					]
+				},
+				"360-dark": {
+					"at": "/admin/dev-kit/catalog/answer-view",
+					"title": "نمای پاسخ دستیار",
+					"text": 1086,
+					"wider": 0,
+					"waiting": 2,
+					"empty": 1,
+					"panels": [
+						"مشکلی پیش آمد این نما را نمی‌شود نشان داد. تلاش دوباره"
+					],
+					"failed": [],
+					"refused": [],
+					"axe": [],
+					"unsure": [
+						"color-contrast:8"
+					]
+				}
+			},
+			"js": {
+				"files": 56,
+				"raw": 1436910,
+				"gzip": 469679
+			},
+			"css": {
+				"files": 20,
+				"raw": 91333,
+				"gzip": 21266
+			}
+		},
+		"/e/[type]": {
+			"path": "/e/lead",
+			"views": {
+				"1280-light": {
+					"at": "/admin/e/lead",
+					"title": "سرنخ‌ها",
+					"text": 409,
+					"wider": 0,
+					"waiting": 0,
+					"empty": 0,
+					"panels": [],
+					"failed": [],
+					"refused": [],
+					"axe": [],
+					"unsure": []
+				},
+				"360-dark": {
+					"at": "/admin/e/lead",
+					"title": "سرنخ‌ها",
+					"text": 385,
+					"wider": 0,
+					"waiting": 0,
+					"empty": 0,
+					"panels": [],
+					"failed": [],
+					"refused": [],
+					"axe": [],
+					"unsure": []
+				}
+			},
+			"js": {
+				"files": 47,
+				"raw": 1258645,
+				"gzip": 413210
+			},
+			"css": {
+				"files": 17,
+				"raw": 78063,
+				"gzip": 18428
+			}
+		},
+		"/e/[type]/[id]": {
+			"path": "/e/lead/01a2bad8-7a08-7455-9f56-b138730d1544",
+			"views": {
+				"360-dark": {
+					"at": "/admin/e/lead/01a2bad8-7a08-7455-9f56-b138730d1544",
+					"title": "مینا نمونه‌پور",
+					"text": 408,
+					"wider": 0,
+					"waiting": 0,
+					"empty": 0,
+					"panels": [],
+					"failed": [],
+					"refused": [],
+					"axe": [],
+					"unsure": [
+						"color-contrast:1"
+					]
+				},
+				"1280-light": {
+					"at": "/admin/e/lead/01a2bad8-7a08-7455-9f56-b138730d1544",
+					"title": "مینا نمونه‌پور",
+					"text": 408,
+					"wider": 0,
+					"waiting": 0,
+					"empty": 0,
+					"panels": [],
+					"failed": [],
+					"refused": [],
+					"axe": [],
+					"unsure": []
+				}
+			},
+			"js": {
+				"files": 62,
+				"raw": 1340539,
+				"gzip": 444589
+			},
+			"css": {
+				"files": 24,
+				"raw": 97076,
+				"gzip": 23300
+			}
+		},
+		"/end-users": {
+			"path": "/end-users",
+			"views": {
+				"360-dark": {
+					"at": "/admin/end-users",
+					"title": "کاربران سایت",
+					"text": 830,
+					"wider": 0,
+					"waiting": 0,
+					"empty": 1,
+					"panels": [],
+					"failed": [],
+					"refused": [],
+					"axe": [],
+					"unsure": []
+				},
+				"1280-light": {
+					"at": "/admin/end-users",
+					"title": "کاربران سایت",
+					"text": 830,
+					"wider": 0,
+					"waiting": 0,
+					"empty": 1,
+					"panels": [],
+					"failed": [],
+					"refused": [],
+					"axe": [],
+					"unsure": []
+				}
+			},
+			"js": {
+				"files": 37,
+				"raw": 1146916,
+				"gzip": 374606
+			},
+			"css": {
+				"files": 10,
+				"raw": 54374,
+				"gzip": 13172
+			}
+		},
+		"/files": {
+			"path": "/files",
+			"views": {
+				"360-dark": {
+					"at": "/admin/files",
+					"title": "فایل‌ها",
+					"text": 2441,
+					"wider": 0,
+					"waiting": 0,
+					"empty": 0,
+					"panels": [],
+					"failed": [],
+					"refused": [],
+					"axe": [],
+					"unsure": [
+						"color-contrast:40",
+						"label-content-name-mismatch:30"
+					]
+				},
+				"1280-light": {
+					"at": "/admin/files",
+					"title": "فایل‌ها",
+					"text": 2441,
+					"wider": 0,
+					"waiting": 0,
+					"empty": 0,
+					"panels": [],
+					"failed": [],
+					"refused": [],
+					"axe": [],
+					"unsure": [
+						"color-contrast:54",
+						"label-content-name-mismatch:30"
+					]
+				}
+			},
+			"js": {
+				"files": 34,
+				"raw": 1018579,
+				"gzip": 324939
+			},
+			"css": {
+				"files": 8,
+				"raw": 40847,
+				"gzip": 10195
+			}
+		},
+		"/fleet": {
+			"path": "/fleet",
+			"views": {
+				"1280-light": {
+					"at": "/admin/fleet",
+					"title": "سایت‌های مشتری",
+					"text": 342,
+					"wider": 0,
+					"waiting": 0,
+					"empty": 0,
+					"panels": [],
+					"failed": [],
+					"refused": [],
+					"axe": [],
+					"unsure": []
+				},
+				"360-dark": {
+					"at": "/admin/fleet",
+					"title": "سایت‌های مشتری",
+					"text": 342,
+					"wider": 0,
+					"waiting": 0,
+					"empty": 0,
+					"panels": [],
+					"failed": [],
+					"refused": [],
+					"axe": [],
+					"unsure": []
+				}
+			},
+			"js": {
+				"files": 35,
+				"raw": 1019751,
+				"gzip": 325688
+			},
+			"css": {
+				"files": 8,
+				"raw": 37818,
+				"gzip": 9550
+			}
+		},
+		"/fleet/requests": {
+			"path": "/fleet/requests",
+			"views": {
+				"360-dark": {
+					"at": "/admin/fleet/requests",
+					"title": "ساخت دمو",
+					"text": 1782,
+					"wider": 0,
+					"waiting": 0,
+					"empty": 1,
+					"panels": [],
+					"failed": [],
+					"refused": [],
+					"axe": [],
+					"unsure": []
+				},
+				"1280-light": {
+					"at": "/admin/fleet/requests",
+					"title": "ساخت دمو",
+					"text": 1782,
+					"wider": 0,
+					"waiting": 0,
+					"empty": 1,
+					"panels": [],
+					"failed": [],
+					"refused": [],
+					"axe": [],
+					"unsure": []
+				}
+			},
+			"js": {
+				"files": 36,
+				"raw": 1044695,
+				"gzip": 334105
+			},
+			"css": {
+				"files": 8,
+				"raw": 42901,
+				"gzip": 10483
+			}
+		},
+		"/guide": {
+			"path": "/guide",
+			"views": {
+				"1280-light": {
+					"at": "/admin/guide",
+					"title": "راهنما",
+					"text": 1948,
+					"wider": 0,
+					"waiting": 0,
+					"empty": 0,
+					"panels": [],
+					"failed": [],
+					"refused": [],
+					"axe": [],
+					"unsure": []
+				},
+				"360-dark": {
+					"at": "/admin/guide",
+					"title": "راهنما",
+					"text": 1948,
+					"wider": 0,
+					"waiting": 0,
+					"empty": 0,
+					"panels": [],
+					"failed": [],
+					"refused": [],
+					"axe": [],
+					"unsure": []
+				}
+			},
+			"js": {
+				"files": 32,
+				"raw": 1002542,
+				"gzip": 319229
+			},
+			"css": {
+				"files": 8,
+				"raw": 36747,
+				"gzip": 9260
+			}
+		},
+		"/guide/[id]": {
+			"path": "/guide/website",
+			"views": {
+				"360-dark": {
+					"at": "/admin/guide/website",
+					"title": "سایت چطور کار می‌کند؟",
+					"text": 920,
+					"wider": 0,
+					"waiting": 0,
+					"empty": 0,
+					"panels": [],
+					"failed": [],
+					"refused": [],
+					"axe": [],
+					"unsure": []
+				},
+				"1280-light": {
+					"at": "/admin/guide/website",
+					"title": "سایت چطور کار می‌کند؟",
+					"text": 920,
+					"wider": 0,
+					"waiting": 0,
+					"empty": 0,
+					"panels": [],
+					"failed": [],
+					"refused": [],
+					"axe": [],
+					"unsure": []
+				}
+			},
+			"js": {
+				"files": 54,
+				"raw": 1308460,
+				"gzip": 431463
+			},
+			"css": {
+				"files": 19,
+				"raw": 90168,
+				"gzip": 20826
+			}
+		},
+		"/inbox": {
+			"path": "/inbox",
+			"views": {
+				"360-dark": {
+					"at": "/admin/inbox",
+					"title": "صندوق تأیید",
+					"text": 336,
+					"wider": 0,
+					"waiting": 0,
+					"empty": 1,
+					"panels": [],
+					"failed": [],
+					"refused": [],
+					"axe": [],
+					"unsure": []
+				},
+				"1280-light": {
+					"at": "/admin/inbox",
+					"title": "صندوق تأیید",
+					"text": 336,
+					"wider": 0,
+					"waiting": 0,
+					"empty": 1,
+					"panels": [],
+					"failed": [],
+					"refused": [],
+					"axe": [],
+					"unsure": []
+				}
+			},
+			"js": {
+				"files": 38,
+				"raw": 1041776,
+				"gzip": 334128
+			},
+			"css": {
+				"files": 10,
+				"raw": 40506,
+				"gzip": 10593
+			}
+		},
+		"/languages": {
+			"path": "/languages",
+			"views": {
+				"1280-light": {
+					"at": "/admin/languages",
+					"title": "زبان‌های سایت",
+					"text": 718,
+					"wider": 0,
+					"waiting": 0,
+					"empty": 0,
+					"panels": [],
+					"failed": [],
+					"refused": [],
+					"axe": [],
+					"unsure": []
+				},
+				"360-dark": {
+					"at": "/admin/languages",
+					"title": "زبان‌های سایت",
+					"text": 718,
+					"wider": 0,
+					"waiting": 0,
+					"empty": 0,
+					"panels": [],
+					"failed": [],
+					"refused": [],
+					"axe": [],
+					"unsure": []
+				}
+			},
+			"js": {
+				"files": 32,
+				"raw": 1005130,
+				"gzip": 320325
+			},
+			"css": {
+				"files": 8,
+				"raw": 37218,
+				"gzip": 9432
+			}
+		},
+		"/login": {
+			"path": "/login",
+			"views": {
+				"360-dark": {
+					"at": "/admin/login",
+					"title": "ورود",
+					"text": 166,
+					"wider": 0,
+					"waiting": 0,
+					"empty": 0,
+					"panels": [],
+					"failed": [],
+					"refused": [],
+					"axe": [],
+					"unsure": []
+				},
+				"1280-light": {
+					"at": "/admin/login",
+					"title": "ورود",
+					"text": 166,
+					"wider": 0,
+					"waiting": 0,
+					"empty": 0,
+					"panels": [],
+					"failed": [],
+					"refused": [],
+					"axe": [],
+					"unsure": []
+				}
+			},
+			"js": {
+				"files": 33,
+				"raw": 1007452,
+				"gzip": 320964
+			},
+			"css": {
+				"files": 8,
+				"raw": 37412,
+				"gzip": 9437
+			}
+		},
+		"/mcp": {
+			"path": "/mcp",
+			"views": {
+				"1280-light": {
+					"at": "/admin/mcp",
+					"title": "دسترسی دستیارهای بیرونی",
+					"text": 895,
+					"wider": 0,
+					"waiting": 0,
+					"empty": 1,
+					"panels": [],
+					"failed": [],
+					"refused": [],
+					"axe": [],
+					"unsure": []
+				},
+				"360-dark": {
+					"at": "/admin/mcp",
+					"title": "دسترسی دستیارهای بیرونی",
+					"text": 895,
+					"wider": 0,
+					"waiting": 0,
+					"empty": 1,
+					"panels": [],
+					"failed": [],
+					"refused": [],
+					"axe": [],
+					"unsure": []
+				}
+			},
+			"js": {
+				"files": 33,
+				"raw": 1014824,
+				"gzip": 323404
+			},
+			"css": {
+				"files": 8,
+				"raw": 38315,
+				"gzip": 9633
+			}
+		},
+		"/modules": {
+			"path": "/modules",
+			"views": {
+				"360-dark": {
+					"at": "/admin/modules",
+					"title": "امکانات سایت",
+					"text": 1429,
+					"wider": 0,
+					"waiting": 0,
+					"empty": 0,
+					"panels": [],
+					"failed": [],
+					"refused": [],
+					"axe": [],
+					"unsure": []
+				},
+				"1280-light": {
+					"at": "/admin/modules",
+					"title": "امکانات سایت",
+					"text": 1429,
+					"wider": 0,
+					"waiting": 0,
+					"empty": 0,
+					"panels": [],
+					"failed": [],
+					"refused": [],
+					"axe": [],
+					"unsure": []
+				}
+			},
+			"js": {
+				"files": 35,
+				"raw": 1011947,
+				"gzip": 323160
+			},
+			"css": {
+				"files": 8,
+				"raw": 37336,
+				"gzip": 9430
+			}
+		},
+		"/outbox": {
+			"path": "/outbox",
+			"views": {
+				"1280-light": {
+					"at": "/admin/outbox",
+					"title": "ارسال‌های ناموفق",
+					"text": 461,
+					"wider": 0,
+					"waiting": 0,
+					"empty": 1,
+					"panels": [],
+					"failed": [],
+					"refused": [],
+					"axe": [],
+					"unsure": []
+				},
+				"360-dark": {
+					"at": "/admin/outbox",
+					"title": "ارسال‌های ناموفق",
+					"text": 461,
+					"wider": 0,
+					"waiting": 0,
+					"empty": 1,
+					"panels": [],
+					"failed": [],
+					"refused": [],
+					"axe": [],
+					"unsure": []
+				}
+			},
+			"js": {
+				"files": 33,
+				"raw": 1008327,
+				"gzip": 321593
+			},
+			"css": {
+				"files": 8,
+				"raw": 37726,
+				"gzip": 9536
+			}
+		},
+		"/overview": {
+			"path": "/overview",
+			"views": {
+				"1280-light": {
+					"at": "/admin/overview",
+					"title": "کسب‌وکار نمونه",
+					"text": 2912,
+					"wider": 0,
+					"waiting": 0,
+					"empty": 0,
+					"panels": [],
+					"failed": [],
+					"refused": [],
+					"axe": [],
+					"unsure": [
+						"color-contrast:10"
+					]
+				},
+				"360-dark": {
+					"at": "/admin/overview",
+					"title": "کسب‌وکار نمونه",
+					"text": 2897,
+					"wider": 0,
+					"waiting": 0,
+					"empty": 0,
+					"panels": [],
+					"failed": [],
+					"refused": [],
+					"axe": [],
+					"unsure": [
+						"color-contrast:7"
+					]
+				}
+			},
+			"js": {
+				"files": 64,
+				"raw": 1347591,
+				"gzip": 446169
+			},
+			"css": {
+				"files": 21,
+				"raw": 98279,
+				"gzip": 22513
+			}
+		},
+		"/plans": {
+			"path": "/plans",
+			"views": {
+				"1280-light": {
+					"at": "/admin/plans",
+					"title": "طرح‌ها و فروش",
+					"text": 337,
+					"wider": 0,
+					"waiting": 0,
+					"empty": 1,
+					"panels": [],
+					"failed": [],
+					"refused": [],
+					"axe": [],
+					"unsure": []
+				},
+				"360-dark": {
+					"at": "/admin/plans",
+					"title": "طرح‌ها و فروش",
+					"text": 337,
+					"wider": 0,
+					"waiting": 0,
+					"empty": 1,
+					"panels": [],
+					"failed": [],
+					"refused": [],
+					"axe": [],
+					"unsure": []
+				}
+			},
+			"js": {
+				"files": 33,
+				"raw": 1016020,
+				"gzip": 323744
+			},
+			"css": {
+				"files": 8,
+				"raw": 37797,
+				"gzip": 9544
+			}
+		},
+		"/sales": {
+			"path": "/sales",
+			"views": {
+				"360-dark": {
+					"at": "/admin/sales",
+					"title": "میز فروش",
+					"text": 894,
+					"wider": 0,
+					"waiting": 0,
+					"empty": 0,
+					"panels": [],
+					"failed": [],
+					"refused": [],
+					"axe": [],
+					"unsure": []
+				},
+				"1280-light": {
+					"at": "/admin/sales",
+					"title": "میز فروش",
+					"text": 1028,
+					"wider": 0,
+					"waiting": 0,
+					"empty": 0,
+					"panels": [],
+					"failed": [],
+					"refused": [],
+					"axe": [],
+					"unsure": []
+				}
+			},
+			"js": {
+				"files": 43,
+				"raw": 1063378,
+				"gzip": 341674
+			},
+			"css": {
+				"files": 9,
+				"raw": 43205,
+				"gzip": 10842
+			}
+		},
+		"/sales/numbers": {
+			"path": "/sales/numbers",
+			"views": {
+				"1280-light": {
+					"at": "/admin/sales/numbers",
+					"title": "اعداد فروش",
+					"text": 1941,
+					"wider": 0,
+					"waiting": 0,
+					"empty": 0,
+					"panels": [],
+					"failed": [],
+					"refused": [],
+					"axe": [],
+					"unsure": []
+				},
+				"360-dark": {
+					"at": "/admin/sales/numbers",
+					"title": "اعداد فروش",
+					"text": 1941,
+					"wider": 0,
+					"waiting": 0,
+					"empty": 0,
+					"panels": [],
+					"failed": [],
+					"refused": [],
+					"axe": [],
+					"unsure": [
+						"color-contrast:9"
+					]
+				}
+			},
+			"js": {
+				"files": 39,
+				"raw": 1030720,
+				"gzip": 329748
+			},
+			"css": {
+				"files": 8,
+				"raw": 38817,
+				"gzip": 9790
+			}
+		},
+		"/settings/[group]": {
+			"path": "/settings/theme",
+			"views": {
+				"1280-light": {
+					"at": "/admin/settings/theme",
+					"title": "رنگ و فونت",
+					"text": 1600,
+					"wider": 0,
+					"waiting": 0,
+					"empty": 0,
+					"panels": [],
+					"failed": [],
+					"refused": [],
+					"axe": [],
+					"unsure": [
+						"color-contrast:8",
+						"frame-tested:1",
+						"label-content-name-mismatch:8"
+					]
+				},
+				"360-dark": {
+					"at": "/admin/settings/theme",
+					"title": "رنگ و فونت",
+					"text": 1621,
+					"wider": 0,
+					"waiting": 0,
+					"empty": 0,
+					"panels": [],
+					"failed": [],
+					"refused": [],
+					"axe": [],
+					"unsure": [
+						"color-contrast:8",
+						"frame-tested:1",
+						"label-content-name-mismatch:8"
+					]
+				}
+			},
+			"js": {
+				"files": 60,
+				"raw": 1330315,
+				"gzip": 440382
+			},
+			"css": {
+				"files": 22,
+				"raw": 97289,
+				"gzip": 22959
+			}
+		},
+		"/setup": {
+			"path": "/setup?token=…",
+			"views": {
+				"1280-light": {
+					"at": "/admin/setup",
+					"title": "ساخت رمز عبور",
+					"text": 184,
+					"wider": 0,
+					"waiting": 0,
+					"empty": 0,
+					"panels": [],
+					"failed": [],
+					"refused": [],
+					"axe": [],
+					"unsure": []
+				},
+				"360-dark": {
+					"at": "/admin/setup",
+					"title": "ساخت رمز عبور",
+					"text": 184,
+					"wider": 0,
+					"waiting": 0,
+					"empty": 0,
+					"panels": [],
+					"failed": [],
+					"refused": [],
+					"axe": [],
+					"unsure": []
+				}
+			},
+			"js": {
+				"files": 32,
+				"raw": 1004767,
+				"gzip": 320102
+			},
+			"css": {
+				"files": 8,
+				"raw": 37223,
+				"gzip": 9397
+			}
+		},
+		"/shop": {
+			"path": "/shop",
+			"views": {
+				"1280-light": {
+					"at": "/admin/shop",
+					"title": "کالاها",
+					"text": 1272,
+					"wider": 0,
+					"waiting": 0,
+					"empty": 0,
+					"panels": [],
+					"failed": [],
+					"refused": [],
+					"axe": [],
+					"unsure": [
+						"color-contrast:5"
+					]
+				},
+				"360-dark": {
+					"at": "/admin/shop",
+					"title": "کالاها",
+					"text": 1272,
+					"wider": 0,
+					"waiting": 0,
+					"empty": 0,
+					"panels": [],
+					"failed": [],
+					"refused": [],
+					"axe": [],
+					"unsure": [
+						"color-contrast:4"
+					]
+				}
+			},
+			"js": {
+				"files": 38,
+				"raw": 1013991,
+				"gzip": 324586
+			},
+			"css": {
+				"files": 9,
+				"raw": 37255,
+				"gzip": 9431
+			}
+		},
+		"/shop/categories": {
+			"path": "/shop/categories",
+			"views": {
+				"360-dark": {
+					"at": "/admin/shop/categories",
+					"title": "دسته‌های کالا",
+					"text": 354,
+					"wider": 0,
+					"waiting": 0,
+					"empty": 0,
+					"panels": [],
+					"failed": [],
+					"refused": [],
+					"axe": [],
+					"unsure": []
+				},
+				"1280-light": {
+					"at": "/admin/shop/categories",
+					"title": "دسته‌های کالا",
+					"text": 392,
+					"wider": 0,
+					"waiting": 0,
+					"empty": 0,
+					"panels": [],
+					"failed": [],
+					"refused": [],
+					"axe": [],
+					"unsure": []
+				}
+			},
+			"js": {
+				"files": 43,
+				"raw": 1152862,
+				"gzip": 378126
+			},
+			"css": {
+				"files": 11,
+				"raw": 53980,
+				"gzip": 13070
+			}
+		},
+		"/shop/categories/[id]": {
+			"path": "/shop/categories/01a2bad8-5f8b-7571-ab37-b302a78cb5df",
+			"views": {
+				"1280-light": {
+					"at": "/admin/shop/categories/01a2bad8-5f8b-7571-ab37-b302a78cb5df",
+					"title": "تعمیرات",
+					"text": 566,
+					"wider": 0,
+					"waiting": 0,
+					"empty": 0,
+					"panels": [],
+					"failed": [],
+					"refused": [],
+					"axe": [],
+					"unsure": [
+						"color-contrast:1"
+					]
+				},
+				"360-dark": {
+					"at": "/admin/shop/categories/01a2bad8-5f8b-7571-ab37-b302a78cb5df",
+					"title": "تعمیرات",
+					"text": 566,
+					"wider": 0,
+					"waiting": 0,
+					"empty": 0,
+					"panels": [],
+					"failed": [],
+					"refused": [],
+					"axe": [],
+					"unsure": [
+						"color-contrast:1"
+					]
+				}
+			},
+			"js": {
+				"files": 60,
+				"raw": 1323001,
+				"gzip": 437972
+			},
+			"css": {
+				"files": 21,
+				"raw": 92354,
+				"gzip": 21732
+			}
+		},
+		"/shop/delivery": {
+			"path": "/shop/delivery",
+			"views": {
+				"360-dark": {
+					"at": "/admin/shop/delivery",
+					"title": "روش‌های ارسال",
+					"text": 195,
+					"wider": 0,
+					"waiting": 0,
+					"empty": 0,
+					"panels": [],
+					"failed": [],
+					"refused": [],
+					"axe": [
+						{
+							"rule": "aria-required-children",
+							"impact": "critical",
+							"elements": 1,
+							"first": "tr[aria-rowindex=\"1\"]"
+						}
+					],
+					"unsure": []
+				},
+				"1280-light": {
+					"at": "/admin/shop/delivery",
+					"title": "روش‌های ارسال",
+					"text": 229,
+					"wider": 0,
+					"waiting": 0,
+					"empty": 0,
+					"panels": [],
+					"failed": [],
+					"refused": [],
+					"axe": [],
+					"unsure": []
+				}
+			},
+			"js": {
+				"files": 43,
+				"raw": 1152790,
+				"gzip": 378103
+			},
+			"css": {
+				"files": 11,
+				"raw": 53980,
+				"gzip": 13070
+			}
+		},
+		"/shop/delivery/[id]": {
+			"path": "/shop/delivery/01a2bad8-7ca9-712f-b462-1299da65d55a",
+			"views": {
+				"1280-light": {
+					"at": "/admin/shop/delivery/01a2bad8-7ca9-712f-b462-1299da65d55a",
+					"title": "پیک نمونه",
+					"text": 294,
+					"wider": 0,
+					"waiting": 0,
+					"empty": 0,
+					"panels": [],
+					"failed": [],
+					"refused": [],
+					"axe": [],
+					"unsure": [
+						"color-contrast:1",
+						"label-content-name-mismatch:1"
+					]
+				},
+				"360-dark": {
+					"at": "/admin/shop/delivery/01a2bad8-7ca9-712f-b462-1299da65d55a",
+					"title": "پیک نمونه",
+					"text": 294,
+					"wider": 0,
+					"waiting": 0,
+					"empty": 0,
+					"panels": [],
+					"failed": [],
+					"refused": [],
+					"axe": [],
+					"unsure": [
+						"color-contrast:1",
+						"label-content-name-mismatch:1"
+					]
+				}
+			},
+			"js": {
+				"files": 60,
+				"raw": 1322999,
+				"gzip": 437976
+			},
+			"css": {
+				"files": 21,
+				"raw": 92354,
+				"gzip": 21732
+			}
+		},
+		"/shop/orders": {
+			"path": "/shop/orders",
+			"views": {
+				"1280-light": {
+					"at": "/admin/shop/orders",
+					"title": "سفارش‌ها",
+					"text": 467,
+					"wider": 0,
+					"waiting": 0,
+					"empty": 0,
+					"panels": [],
+					"failed": [],
+					"refused": [],
+					"axe": [],
+					"unsure": []
+				},
+				"360-dark": {
+					"at": "/admin/shop/orders",
+					"title": "سفارش‌ها",
+					"text": 423,
+					"wider": 0,
+					"waiting": 0,
+					"empty": 0,
+					"panels": [],
+					"failed": [],
+					"refused": [],
+					"axe": [
+						{
+							"rule": "aria-required-children",
+							"impact": "critical",
+							"elements": 1,
+							"first": "tr[aria-rowindex=\"1\"]"
+						}
+					],
+					"unsure": []
+				}
+			},
+			"js": {
+				"files": 43,
+				"raw": 1155563,
+				"gzip": 379228
+			},
+			"css": {
+				"files": 12,
+				"raw": 54735,
+				"gzip": 13424
+			}
+		},
+		"/shop/orders/[id]": {
+			"path": "/shop/orders/01a2bad8-7f22-7522-a44d-d071f4be33c0",
+			"views": {
+				"1280-light": {
+					"at": "/admin/shop/orders/01a2bad8-7f22-7522-a44d-d071f4be33c0",
+					"title": "سفارش ۱۰۰۱",
+					"text": 506,
+					"wider": 0,
+					"waiting": 0,
+					"empty": 0,
+					"panels": [],
+					"failed": [],
+					"refused": [],
+					"axe": [],
+					"unsure": []
+				},
+				"360-dark": {
+					"at": "/admin/shop/orders/01a2bad8-7f22-7522-a44d-d071f4be33c0",
+					"title": "سفارش ۱۰۰۱",
+					"text": 506,
+					"wider": 0,
+					"waiting": 0,
+					"empty": 0,
+					"panels": [],
+					"failed": [],
+					"refused": [],
+					"axe": [],
+					"unsure": []
+				}
+			},
+			"js": {
+				"files": 39,
+				"raw": 1031770,
+				"gzip": 329179
+			},
+			"css": {
+				"files": 9,
+				"raw": 38937,
+				"gzip": 9828
+			}
+		},
+		"/shop/products/[id]": {
+			"path": "/shop/products/01a2bad8-79ad-7110-b410-c024547b124d",
+			"views": {
+				"360-dark": {
+					"at": "/admin/shop/products/01a2bad8-79ad-7110-b410-c024547b124d",
+					"title": "تعویض باتری گوشی",
+					"text": 827,
+					"wider": 0,
+					"waiting": 0,
+					"empty": 0,
+					"panels": [],
+					"failed": [],
+					"refused": [],
+					"axe": [],
+					"unsure": [
+						"aria-valid-attr-value:1",
+						"color-contrast:2"
+					]
+				},
+				"1280-light": {
+					"at": "/admin/shop/products/01a2bad8-79ad-7110-b410-c024547b124d",
+					"title": "تعویض باتری گوشی",
+					"text": 827,
+					"wider": 0,
+					"waiting": 0,
+					"empty": 0,
+					"panels": [],
+					"failed": [],
+					"refused": [],
+					"axe": [],
+					"unsure": [
+						"aria-valid-attr-value:1",
+						"color-contrast:1"
+					]
+				}
+			},
+			"js": {
+				"files": 60,
+				"raw": 1322987,
+				"gzip": 437968
+			},
+			"css": {
+				"files": 21,
+				"raw": 92354,
+				"gzip": 21732
+			}
+		},
+		"/shop/requests": {
+			"path": "/shop/requests",
+			"views": {
+				"1280-light": {
+					"at": "/admin/shop/requests",
+					"title": "درخواست‌های خرید",
+					"text": 469,
+					"wider": 0,
+					"waiting": 0,
+					"empty": 0,
+					"panels": [],
+					"failed": [],
+					"refused": [],
+					"axe": [],
+					"unsure": []
+				},
+				"360-dark": {
+					"at": "/admin/shop/requests",
+					"title": "درخواست‌های خرید",
+					"text": 437,
+					"wider": 0,
+					"waiting": 0,
+					"empty": 0,
+					"panels": [],
+					"failed": [],
+					"refused": [],
+					"axe": [],
+					"unsure": []
+				}
+			},
+			"js": {
+				"files": 43,
+				"raw": 1152863,
+				"gzip": 378138
+			},
+			"css": {
+				"files": 11,
+				"raw": 53980,
+				"gzip": 13070
+			}
+		},
+		"/shop/requests/[id]": {
+			"path": "/shop/requests/01a2bad8-7a23-77bb-96dd-e3db31c35a4e",
+			"views": {
+				"360-dark": {
+					"at": "/admin/shop/requests/01a2bad8-7a23-77bb-96dd-e3db31c35a4e",
+					"title": "ندا نمونه",
+					"text": 296,
+					"wider": 0,
+					"waiting": 0,
+					"empty": 0,
+					"panels": [],
+					"failed": [],
+					"refused": [],
+					"axe": [],
+					"unsure": []
+				},
+				"1280-light": {
+					"at": "/admin/shop/requests/01a2bad8-7a23-77bb-96dd-e3db31c35a4e",
+					"title": "ندا نمونه",
+					"text": 296,
+					"wider": 0,
+					"waiting": 0,
+					"empty": 0,
+					"panels": [],
+					"failed": [],
+					"refused": [],
+					"axe": [],
+					"unsure": []
+				}
+			},
+			"js": {
+				"files": 60,
+				"raw": 1322996,
+				"gzip": 437971
+			},
+			"css": {
+				"files": 21,
+				"raw": 92354,
+				"gzip": 21732
+			}
+		},
+		"/shop/settings": {
+			"path": "/shop/settings",
+			"views": {
+				"1280-light": {
+					"at": "/admin/shop/settings",
+					"title": "تنظیمات فروش",
+					"text": 708,
+					"wider": 0,
+					"waiting": 0,
+					"empty": 0,
+					"panels": [],
+					"failed": [],
+					"refused": [],
+					"axe": [],
+					"unsure": [
+						"color-contrast:2",
+						"label-content-name-mismatch:1"
+					]
+				},
+				"360-dark": {
+					"at": "/admin/shop/settings",
+					"title": "تنظیمات فروش",
+					"text": 708,
+					"wider": 0,
+					"waiting": 0,
+					"empty": 0,
+					"panels": [],
+					"failed": [],
+					"refused": [],
+					"axe": [],
+					"unsure": [
+						"color-contrast:3",
+						"label-content-name-mismatch:1"
+					]
+				}
+			},
+			"js": {
+				"files": 63,
+				"raw": 1330694,
+				"gzip": 441611
+			},
+			"css": {
+				"files": 23,
+				"raw": 92447,
+				"gzip": 21865
+			}
+		},
+		"/studio": {
+			"path": "/studio",
+			"views": {
+				"1280-light": {
+					"at": "/admin/studio",
+					"title": "استودیو",
+					"text": 129,
+					"wider": 0,
+					"waiting": 0,
+					"empty": 0,
+					"panels": [],
+					"failed": [],
+					"refused": [],
+					"axe": [],
+					"unsure": []
+				},
+				"360-dark": {
+					"at": "/admin/studio",
+					"title": "استودیو",
+					"text": 129,
+					"wider": 0,
+					"waiting": 0,
+					"empty": 0,
+					"panels": [],
+					"failed": [],
+					"refused": [],
+					"axe": [],
+					"unsure": []
+				}
+			},
+			"js": {
+				"files": 35,
+				"raw": 1014037,
+				"gzip": 324346
+			},
+			"css": {
+				"files": 8,
+				"raw": 36927,
+				"gzip": 9323
+			}
+		},
+		"/studio/[id]": {
+			"path": "/studio/01a2bad8-7d23-76cf-9293-ef80607fc850",
+			"views": {
+				"1280-light": {
+					"at": "/admin/studio/01a2bad8-7d23-76cf-9293-ef80607fc850",
+					"title": "اسلاید نمونه",
+					"text": 231,
+					"wider": 0,
+					"waiting": 0,
+					"empty": 0,
+					"panels": [],
+					"failed": [],
+					"refused": [],
+					"axe": [],
+					"unsure": []
+				},
+				"360-dark": {
+					"at": "/admin/studio/01a2bad8-7d23-76cf-9293-ef80607fc850",
+					"title": "اسلاید نمونه",
+					"text": 231,
+					"wider": 0,
+					"waiting": 0,
+					"empty": 0,
+					"panels": [],
+					"failed": [],
+					"refused": [],
+					"axe": [],
+					"unsure": []
+				}
+			},
+			"js": {
+				"files": 37,
+				"raw": 1024946,
+				"gzip": 328564
+			},
+			"css": {
+				"files": 10,
+				"raw": 40612,
+				"gzip": 10429
+			}
+		},
+		"/translations": {
+			"path": "/translations",
+			"views": {
+				"360-dark": {
+					"at": "/admin/translations",
+					"title": "ترجمهٔ سایت",
+					"text": 535,
+					"wider": 0,
+					"waiting": 0,
+					"empty": 1,
+					"panels": [],
+					"failed": [],
+					"refused": [],
+					"axe": [],
+					"unsure": []
+				},
+				"1280-light": {
+					"at": "/admin/translations",
+					"title": "ترجمهٔ سایت",
+					"text": 535,
+					"wider": 0,
+					"waiting": 0,
+					"empty": 1,
+					"panels": [],
+					"failed": [],
+					"refused": [],
+					"axe": [],
+					"unsure": []
+				}
+			},
+			"js": {
+				"files": 33,
+				"raw": 1008878,
+				"gzip": 321908
+			},
+			"css": {
+				"files": 8,
+				"raw": 38402,
+				"gzip": 9703
+			}
+		},
+		"/usage": {
+			"path": "/usage",
+			"views": {
+				"1280-light": {
+					"at": "/admin/usage",
+					"title": "گزارش مصرف",
+					"text": 3702,
+					"wider": 0,
+					"waiting": 0,
+					"empty": 2,
+					"panels": [],
+					"failed": [],
+					"refused": [],
+					"axe": [],
+					"unsure": []
+				},
+				"360-dark": {
+					"at": "/admin/usage",
+					"title": "گزارش مصرف",
+					"text": 3619,
+					"wider": 0,
+					"waiting": 0,
+					"empty": 2,
+					"panels": [],
+					"failed": [],
+					"refused": [],
+					"axe": [
+						{
+							"rule": "aria-required-children",
+							"impact": "critical",
+							"elements": 2,
+							"first": "table[aria-label=\"مصرف به تفکیک قابلیت\"] > thead > tr[aria-rowindex=\"1\"]"
+						}
+					],
+					"unsure": []
+				}
+			},
+			"js": {
+				"files": 55,
+				"raw": 1315534,
+				"gzip": 434022
+			},
+			"css": {
+				"files": 19,
+				"raw": 91635,
+				"gzip": 21226
+			}
+		},
+		"/wallet": {
+			"path": "/wallet",
+			"views": {
+				"360-dark": {
+					"at": "/admin/wallet",
+					"title": "کیف پول",
+					"text": 257,
+					"wider": 0,
+					"waiting": 0,
+					"empty": 0,
+					"panels": [],
+					"failed": [],
+					"refused": [],
+					"axe": [],
+					"unsure": [
+						"color-contrast:1",
+						"label-content-name-mismatch:1"
+					]
+				},
+				"1280-light": {
+					"at": "/admin/wallet",
+					"title": "کیف پول",
+					"text": 257,
+					"wider": 0,
+					"waiting": 0,
+					"empty": 0,
+					"panels": [],
+					"failed": [],
+					"refused": [],
+					"axe": [],
+					"unsure": [
+						"color-contrast:1",
+						"label-content-name-mismatch:1"
+					]
+				}
+			},
+			"js": {
+				"files": 55,
+				"raw": 1310539,
+				"gzip": 432627
+			},
+			"css": {
+				"files": 19,
+				"raw": 90644,
+				"gzip": 20981
+			}
+		}
+	}
+}
