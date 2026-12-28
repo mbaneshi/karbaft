@@ -1,0 +1,86 @@
+#!/usr/bin/env python3
+"""A server test file behind a feature that is off by default runs only when a
+step of ci.yml both switches the feature on and runs that file. Three ran
+nowhere until 2026-12-27. Text only: nothing is built.
+
+    scripts/test-ci-features              the tree this script is in
+    scripts/test-ci-features <ci.yml>     with another workflow file
+
+It reads `#![cfg(...)]` at the top of crates/server/tests/*.rs, not conditions
+on single modules or tests inside a file.
+"""
+
+import glob
+import os
+import re
+import sys
+import tomllib
+
+root = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
+
+
+def default_features():
+    with open(os.path.join(root, "crates/server/Cargo.toml"), "rb") as f:
+        table = tomllib.load(f)["features"]
+    on, todo = set(), list(table["default"])
+    while todo:
+        name = todo.pop()
+        if name in table and name not in on:
+            on.add(name)
+            todo += table[name]
+    return on
+
+
+def test_commands(workflow):
+    """(features switched on or None for all, test files named or None for all)."""
+    found = []
+    text = "\n".join(l for l in workflow.splitlines() if not l.lstrip().startswith("#"))
+    for step in re.split(r"^      - ", text, flags=re.M):
+        for command in re.split(r"(?=cargo |scripts/ci-test )", " ".join(step.split())):
+            if not command.startswith(("cargo test ", "scripts/ci-test ")):
+                continue
+            if "--workspace" not in command and "-p karb-server" not in command:
+                continue
+            named = set(re.findall(r"--test[ =]([\w-]+)", command)) or None
+            if "--all-features" in command:
+                found.append((None, named))
+                continue
+            listed = " ".join(re.findall(r"--features[ =](\S+)", command))
+            found.append(({f.split("/")[-1] for f in listed.split(",") if f}, named))
+    return found
+
+
+def main():
+    workflow = sys.argv[1] if len(sys.argv) > 1 else os.path.join(root, ".github/workflows/ci.yml")
+    with open(workflow, encoding="utf-8") as f:
+        commands = test_commands(f.read())
+    default = default_features()
+    files = sorted(glob.glob(os.path.join(root, "crates/server/tests/*.rs")))
+    bad, gated = [], 0
+    for path in files:
+        with open(path, encoding="utf-8") as f:
+            cfg = re.search(r"^#!\[cfg\((.*?)\)\]", f.read(), re.M | re.S)
+        if not cfg:
+            continue
+        needs = set(re.findall(r'feature\s*=\s*"([\w-]+)"', cfg[1])) - default
+        if not needs:
+            continue
+        name = os.path.basename(path)[:-3]
+        if "any(" in cfg[1] or "not(" in cfg[1]:
+            bad.append(f"{name}: this script cannot read `any`/`not` yet, teach it")
+            continue
+        gated += 1
+        if not any((on is None or needs <= on) and (named is None or name in named) for on, named in commands):
+            bad.append(f"{name}: needs {', '.join(sorted(needs))}, and no step of ci.yml runs it with that")
+    # A check that finds nothing to check is broken.
+    if not commands or not gated:
+        bad.append(f"read {len(commands)} test commands and {gated} gated files: the reading is wrong")
+    for line in bad:
+        print(f"FAIL {line}")
+    if not bad:
+        print(f"ok   {gated} test files behind a feature, each run by a step")
+    sys.exit(1 if bad else 0)
+
+
+if __name__ == "__main__":
+    main()
