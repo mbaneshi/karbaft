@@ -79,7 +79,6 @@ const OWN_USAGE = bilingual({
 		redirects: 'نشانی‌های قدیمی',
 		seo: 'سئو',
 		studio: 'استودیو',
-		work: 'کارها'
 	} as Record<string, string>,
 	otherFeature: 'امکان دیگر',
 	units: { '30d': 'یک ماه', '365d': 'یک سال', message: 'هر پیام' } as Record<string, string>

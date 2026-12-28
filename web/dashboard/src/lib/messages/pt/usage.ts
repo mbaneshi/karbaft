@@ -70,7 +70,6 @@ export const USAGE = {
 		redirects: 'Endereços antigos',
 		seo: 'SEO',
 		studio: 'Estúdio',
-		work: 'Tarefas'
 	},
 	otherFeature: 'Outra funcionalidade',
 	units: { '30d': 'um mês', '365d': 'um ano', message: 'por mensagem' }

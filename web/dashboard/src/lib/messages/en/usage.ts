@@ -70,7 +70,6 @@ export const USAGE = {
 		redirects: 'Old addresses',
 		seo: 'SEO',
 		studio: 'Studio',
-		work: 'Tasks'
 	},
 	otherFeature: 'Another feature',
 	units: { '30d': 'one month', '365d': 'one year', message: 'per message' }

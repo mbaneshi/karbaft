@@ -49,6 +49,5 @@ export const MODULES = {
 		seo: 'The title, description and main address of each page for search engines, and site verification tags.',
 		redirects: 'Sends old site addresses to the new one so old links keep working.',
 		aliases: 'Lets old addresses answer with the content of the new page, with no move.',
-		work: 'Things to do: what, by when, who does it, and which request or booking it is about.'
 	}
 };
