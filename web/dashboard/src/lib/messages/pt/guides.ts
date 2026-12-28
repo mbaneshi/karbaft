@@ -4,7 +4,6 @@ export const GUIDES = {
 	'/e/page': { why: 'As páginas fixas do site, como «Sobre nós».', example: 'Clínica: uma página «Serviços de implantes».', steps: ['Crie uma página nova', 'Escreva o texto e as secções', 'Publique'] },
 	'/e/post': { why: 'Notícias e artigos que atraem visitantes.', example: 'Clínica: «Cuidados após um implante».', steps: ['Crie uma publicação nova', 'Escreva o título e o texto', 'Publique'] },
 	'/e/faq_item': { why: 'Perguntas que os clientes fazem muitas vezes.', example: '«O implante dói?» e a sua resposta curta.', steps: ['Escreva a pergunta', 'Dê uma resposta simples', 'Publique'] },
-	'/e/lead': { why: 'Pessoas que enviaram um pedido a partir do site.', example: 'A Marta deixou o número para uma consulta de revisão.', steps: ['Abra o pedido novo', 'Ligue-lhes', 'Registe o estado'] },
 	'/e/kb_source': { why: 'Os textos a partir dos quais o assistente responde.', example: 'Uma tabela de preços e o horário de funcionamento.', steps: ['Adicione o texto', 'Guarde', 'Pergunte ao assistente'] },
 	'/e/fleet_customer_site': { why: 'Os sites que alojamos para clientes.', example: 'O site de uma clínica num servidor.', steps: ['Registe o site', 'Escreva o domínio', 'Verifique o seu estado'] },
 	'/e/fleet_site_request': { why: 'Pedidos para criar um site novo.', example: 'Um pedido à espera de aprovação.', steps: ['Abra o pedido', 'Reveja-o', 'Aprove'] },

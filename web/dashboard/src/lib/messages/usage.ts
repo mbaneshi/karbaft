@@ -73,7 +73,6 @@ const OWN_USAGE = bilingual({
 		fleet: 'ناوگان',
 		journeys: 'سفرها',
 		knowledge: 'دانش',
-		leads: 'سرنخ‌ها',
 		licenses: 'مجوزها',
 		mcp: 'درِ عامل‌های بیرونی (MCP)',
 		redirects: 'نشانی‌های قدیمی',

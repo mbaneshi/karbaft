@@ -50,7 +50,6 @@ const OWN_MODULES = bilingual({
 	noOffer: 'شرایط فعال‌سازی خوانده نشد. کمی بعد دوباره تلاش کنید.',
 	/** One plain line per module id; a module without one shows only its name. */
 	about: {
-		leads: 'پیام‌ها و درخواست‌هایی که بازدیدکننده‌ها از فرم‌های سایت می‌فرستند.',
 		faq: 'فهرست جداگانهٔ پرسش‌های متداول.',
 		knowledge: 'منبع‌های دانش برای دستیار هوشمند.',
 		fleet: 'اتاق کنترل: سایت‌های مشتری و درخواست‌های سایت.',
