@@ -1,6 +1,6 @@
 # Now
 
-**Updated: 2026-12-28 03:29 Tehran** by session 5, the supervisor. State of the hour: `.claude/skills/takeover/supervisor brief`.
+**Updated: 2026-12-28 03:35 Tehran** by session 5, the supervisor. State of the hour: `.claude/skills/takeover/supervisor brief`.
 The role and its limits: `docs/operations/SUPERVISOR_MANDATE.md`. The script and the mandate are in `dev` since #1390;
 FD-64 to FD-69 are in `dev` since carrier 1 (#1391).
 
@@ -82,7 +82,7 @@ founder's approval.
 | `13` | the supervisor's communicator (FD-71): reports, stops, lanes to their outcome; a script that shows stalled lanes and unread handovers by itself (28th, 18:00) | `claude/upbeat-rubin-1wsjvo` |
 | `15` | second runs of the alarm, the rehearsal and there-and-back are written (`8c3ca5787`); next: the server tests on the compressed dashboard files, then 41 server test programs instead of 184 with the same tests | `claude/dazzling-faraday-siblc4` |
 | `F` | the kernel question, on Fable: is to measure first what one more language, country and record type costs on today's `dev`, then one page with the order of steps (30th, 18:00). Waits for the founder's word in its own window. No kernel code | own clone, nothing pushed |
-| `contract-crate` | share 2; then which tests a change really needs, proven on our own red runs (29th, 20:00) | own branch |
+| `contract-crate` | which checks a change needs: written, for the time while somebody works, never before a merge; of the last 200 changes 88 need everything, the average saves 16 minutes, and a change inside one module still costs about 28 because the server is built with every module. Now: one module on its own, three ways, measured (30th, 12:00) | `claude/affected-checks` `4eed38249` (#1413) |
 | `shop` | share 3; then build once, test many: does it work, how big, how does it travel (29th, 20:00) | own branch |
 | `ent-org` | share 4; then the two assistant loops side by side, reading only (29th, 20:00) | own branch |
 | steward (cloud) | repository order: labels, documents, forgotten work | #1393 |
