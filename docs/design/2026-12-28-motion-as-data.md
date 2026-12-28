@@ -78,12 +78,17 @@ Common to all, so it is said once: **CSS first**; a tool that needs script says 
 - **Five seconds:** *breathing* is endless: it needs the page control (or default (a), a few breaths).
 - **To measure:** a full-width section glow on a 6x-throttled CPU and on a real phone: frame times while scrolling, because a large animated layer is what costs.
 
-### 4.4 A glass header (`header.glass`)
+### 4.4 A glass header (`header.glass`), and what F says glass is
 
-- **Draws with:** `backdrop-filter: blur(...)` plus a translucent ground colour, one value from the theme, on the header only. It is not motion (it does not move): reduced motion leaves it; `prefers-reduced-transparency` and forced colours give an opaque header.
-- **Older browser:** behind `@supports (backdrop-filter:blur(1px))`; without support the header keeps its opaque ground. Text contrast is checked on the **opaque** ground, so it never depends on what is behind.
-- **Stored in:** the header group, as one more switch next to `stay` (`header_ui.rs`). That group says `deny_unknown_fields`: a release that does not know `glass` fails to read the group and, in `public.rs`, falls back to "the header scrolls away", losing `stay` too. So the reading release needs `TOLERANT_READ` on the header group (the idea of `local/theme-tolerant-read` for the theme), before anything writes `glass`. Position 3: the tolerant read of the header group goes in with the theme's, in the reading release (section 8).
-- **To measure:** `backdrop-filter` is the most expensive of the five per pixel on a cheap phone: blur radius and header height are the two numbers; measure scrolling a long page under a glass header at 6x CPU.
+F's reading (relayed; F's, not the founder's yes): glass is **a material, not a height**. Depth is three separate signs: **step** (lightness), **shadow**, **material**. Material is a closed list (`plain`, `raised`, `overlay`, `glass`), each with an **opaque stand-in**, and exactly one generated class carries `backdrop-filter`. So the header's glass is one value of a material word, not its own switch, and the header's `glass` key is then a value of that word (working name `material`) on the header group.
+
+- **Reading text on it:** glass is filled enough that text reads: about **51 to 67% fill for main text, 82% for muted text** (F's numbers; to be proved by a test, not taken). The blur is only behind `@supports (backdrop-filter:blur(1px))`.
+- **Where the stand-in is used:** on narrow screens, and under «less transparency» (`prefers-reduced-transparency`), «more contrast» (`prefers-contrast:more`) and forced colours; an older browser without `backdrop-filter` gets it too.
+- **Limits:** at most **two** glass surfaces on a page, never nested, never on rows and cards.
+- **Contrast, as it is today:** the theme checks 31 text/ground pairs of *solid* colours at 4.5:1 and refuses a look that cannot meet them; **see-through values are explicitly not checked** (they sit in `extra`), so glass has no check yet. The first glass piece must bring one: text against the glass fill *composited over the worst-case ground* (white, black, a photograph), not only against the opaque stand-in. (My earlier line "contrast is checked on the opaque ground" was too generous: that check does not exist for see-through values; see `docs/design/2026-12-28-css-html-coverage.md` 1.1.)
+- **It is not motion:** reduced motion leaves it; the three reduced-transparency cases above give the opaque header.
+- **Stored in:** the header group, which says `deny_unknown_fields` (`header_ui.rs`): a release that does not know the new key fails to read the group and, in `public.rs`, falls back to "the header scrolls away", losing `stay` too. So the reading release needs `TOLERANT_READ` on the header group (the idea of `local/theme-tolerant-read`) before anything writes it; position 3 of session 5: both together (section 8).
+- **To measure, on the cheapest target phone, before any merge:** `backdrop-filter` is the costliest of the five per pixel. Blur radius and the header's height are the two numbers; scroll a long page under it at 6x CPU and on a real phone. Outside numbers are only reports.
 
 ## 5. A movement that goes on longer than five seconds: how a visitor stops it
 
