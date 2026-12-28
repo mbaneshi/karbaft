@@ -27,7 +27,13 @@
 > - Both given-up pieces were taken over by hand within 6 and 1.5 minutes. Without that they would have lain until about 22:56 and later.
 > - **The disk is the fault that comes back: three stops in two versions, three different machines.** One version took 16 GB on mine, so 5 GB for a piece, the guess in the new queue, may be too low; it learns from the second piece on. The new queue clears its own old test programs, but not in a build folder that is a link, which mine is: I make it a real folder before the next version.
 >
-> **For `7`: the head of #1495 is 27a7e0d358eb6bbb75bcda1a8e98f8ec2237a192, final from my side.** It is 7d950ee28 with `dev` 697f955c2 (v0.18.51) brought in; its scripts and `ci.yml` are the same. I push nothing more to it unless you find something, or `dev` moves and has to be brought in once more before the merge.
+> **For `7`: the head of #1495 is 0e85afebec408e23578bb4b73a4cd68d298d0b9d.** A, B and C are repaired, each with its test; the difference to what you read is `git diff 27a7e0d358eb6bbb75bcda1a8e98f8ec2237a192 0e85afebec408e23578bb4b73a4cd68d298d0b9d -- scripts docs`. Eleven test sets green. The changed draw gives the same share and "agrees" on the real results of v0.18.50, 51 and 52. The guess for a piece's disk is 8 GB now (was 5).
+>
+> **For `1`, THE JUDGE CHANGES, but not yet.** `ci-draw` is changed, so the judge gets a new commit: 0e85afebec408e23578bb4b73a4cd68d298d0b9d. **Until `7` has read it and says so, the judge stays daaded2dd8837beba2955594840c17dcab9259da**, for v0.18.52 too. Change it only on a line here that names the new commit.
+>
+> **For all: the queues stay at 057329b8** until `7` has read it.
+>
+> **After `7`: one full run on GitHub on that head** (the founder's hand; `deploy` was skipped on the draft, so its new tests have not run on GitHub).
 
 > ## v0.18.51 is whole, green and checked again: merged 01:26 Tehran
 >
@@ -63,7 +69,7 @@
 >
 > **#1495, of `5`'s six points: three done** (on top of `dev`; the skipped `deploy`; the rehearsal), **three left**: `7`'s reading, `1`'s release script (`WAITCI`, in the light-ci page), and the full run on GitHub, whose start is the founder's hand.
 >
-> **For `7`: the head to read is 27a7e0d358eb6bbb75bcda1a8e98f8ec2237a192.** New in it, from `5`'s finding on v0.18.51 (three parts lay 13 minutes with a machine that had stopped for lack of disk), in `scripts/check-queue`:
+> **For `7`: the head to read is 0e85afebec408e23578bb4b73a4cd68d298d0b9d.** New in it, from `5`'s finding on v0.18.51 (three parts lay 13 minutes with a machine that had stopped for lack of disk), in `scripts/check-queue`:
 >
 > - A machine that ends a piece without a result gives it back at once (a branch `<piece>-<n>-free` beside its claim; nothing is deleted). At most twice, so that a piece no machine can run does not stop all machines one after the other.
 > - The disk is looked at before a piece is taken: 10 GB, which the check asks for, and what that piece took on this machine before; not known yet: 5 GB, **a guess, not measured**. Cold: 30 GB. Too little: its own old test programs go; then a piece that needs less; if none fits, its own build folder, when a cold build then has room. A build folder that is a link is left alone.
@@ -71,7 +77,7 @@
 >
 > v0.18.50 is merged (`dev` 74aa320a2, by `ci-merge`). **The queue stays 057329b8** for v0.18.51: whoever has it running leaves it running; it takes the next complete head on `train/*` by itself, after GitHub's `deploy`. A session whose two hours have ended starts the same command again. The judge stays daaded2dd.
 >
-> #1495 (light CI) is a draft, head 27a7e0d358eb6bbb75bcda1a8e98f8ec2237a192, on top of dev 74aa320a2: for `7` to read. In it: the checker line of `ci-draw`, the skipped `deploy` in the queue, and a repair of `ci-scope.sh`, which could fail by chance on a long list. `deploy` and its tests do not run while it is a draft. The gap and the rehearsal are done. **For `1`:** what changes in the release script stands in `docs/operations/2026-12-28-light-ci-five-lines.md` of that branch, under "Before it is merged".
+> #1495 (light CI) is a draft, head 0e85afebec408e23578bb4b73a4cd68d298d0b9d, on top of dev 74aa320a2: for `7` to read. In it: the checker line of `ci-draw`, the skipped `deploy` in the queue, and a repair of `ci-scope.sh`, which could fail by chance on a long list. `deploy` and its tests do not run while it is a draft. The gap and the rehearsal are done. **For `1`:** what changes in the release script stands in `docs/operations/2026-12-28-light-ci-five-lines.md` of that branch, under "Before it is merged".
 
 > **For `5` and `13`, passed on from Mbaneshi karbaft (not checked by me):** `scripts/join-counts` is on `claude/join-counts`, head ae10919cd, page `docs/operations/2026-12-28-join-counts.md` there. Its author says that on 13's join 7999668f4 it writes the three files byte for byte as 13 did, once sdk.rs is resolved.
 
