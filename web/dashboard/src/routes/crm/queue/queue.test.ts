@@ -505,7 +505,7 @@ describe('outreach settings in the queue', () => {
 		await fireEvent.input(screen.getByLabelText(CRM.optoutLine), { target: { value: 'لغو ۱۱' } });
 		await fireEvent.click(screen.getByRole('button', { name: CRM.settingsSave }));
 		await waitFor(() => expect(crm.setOutreachSettings).toHaveBeenCalledWith({ cold_sms_enabled: true, optout_line: 'لغو ۱۱' }));
-		expect(await screen.findByText(/[؀-ۿ]/, { selector: '[data-testid="settings-error"]' })).toBeInTheDocument();
+		expect(await screen.findByText(/[؀-ۿ]/, { selector: '[data-testid="settings-error"] p' })).toBeInTheDocument();
 	});
 });
 

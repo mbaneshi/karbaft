@@ -14,7 +14,7 @@
 		type OutreachCheck,
 		type OutreachSettings
 	} from '$lib/api/crm';
-	import { Badge, Button, Checkbox, Dialog, EmptyState, ErrorPanel, Link, NumberField, PageHeader, Skeleton, TextField, toasts } from '$lib/components';
+	import { Badge, Button, Checkbox, Dialog, EmptyState, ErrorLine, Link, LoadState, NumberField, PageHeader, TextField, toasts } from '$lib/components';
 	import { me } from '$lib/api/auth';
 	import { jalali } from '$lib/jalali';
 	import { allowed } from '$lib/menu';
@@ -293,11 +293,9 @@
 
 {#if off}
 	<p class="note">{CRM.off}</p>
-{:else if failure}
-	<ErrorPanel message={failure} onretry={() => void attempt++} />
-{:else if !rows}
-	<Skeleton lines={6} />
 {:else}
+	<LoadState value={rows} error={failure} onretry={() => void attempt++} isEmpty={() => false} lines={6}>
+		{#snippet children(rows)}
 	{#if rows.length === 0}
 		<EmptyState title={CRM.queueEmpty} text={readOnly() ? undefined : CRM.queueEmptyText} icon="list-checks" />
 	{/if}
@@ -331,7 +329,7 @@
 			{:else if state === 'draft' && r.check && !r.check.ok && r.check.code}
 				<p class="reason" role="status">{CRM.notOk} {refusalMessage(r.check.code)}</p>
 			{/if}
-			{#if r.notice}<p class="reason" role="alert">{r.notice}</p>{/if}
+			<ErrorLine message={r.notice} />
 			{#if waitsForFounder(state) && !r.closed}
 				<p class="sub">{CRM.quietNote}</p>
 				{#if r.data.channel !== 'manual'}<p class="sub">{CRM.queuedNote}</p>{/if}
@@ -385,10 +383,12 @@
 			<NumberField id="out-referral-days" label={CRM.referralAfterDays} min={1} max={365} bind:value={form.referral_after_days as number | null} />
 			<Checkbox id="out-cold" label={CRM.coldSms} bind:checked={form.cold_sms_enabled} />
 			<p class="warning">{CRM.coldSmsWarning}</p>
-			{#if settingsFailure}<p class="reason" role="alert" data-testid="settings-error">{settingsFailure}</p>{/if}
+			{#if settingsFailure}<div data-testid="settings-error"><ErrorLine message={settingsFailure} /></div>{/if}
 			<div class="actions"><Button type="submit" variant="primary" loading={settingsBusy}>{CRM.settingsSave}</Button></div>
 		</form></Write>
 	</details>
+		{/snippet}
+	</LoadState>
 {/if}
 
 <Dialog bind:open={rejectOpen} title={CRM.rejectTitle}>
