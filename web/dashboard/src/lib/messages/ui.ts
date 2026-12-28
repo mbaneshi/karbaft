@@ -50,6 +50,8 @@ export const UI = bilingual({
 	section: 'بخش',
 	removeSection: 'حذف بخش',
 	removeBlock: 'حذف بلوک',
+	useStrongVeil: 'پردهٔ پررنگ را بگذار',
+	removePicture: 'تصویر را بردار',
 	moveUp: 'بردن به بالا',
 	drag: 'کشیدن',
 	moveDown: 'بردن به پایین',

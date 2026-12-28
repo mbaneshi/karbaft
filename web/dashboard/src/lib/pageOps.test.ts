@@ -155,6 +155,12 @@ describe('pageOps', () => {
 		expect(pageChange(saved, edited, journal.ops)).toEqual({ ops: [pin] });
 	});
 
+	it('asFormProblem leaves a pointer the save already wrote under /data', () => {
+		const at = '/data/doc/sections/0/blocks/1/style/scrim';
+		const p = new Problem({ status: 422, title: 'v', detail: 'v', code: 'validation.failed', error_codes: { [at]: 'contrast.use.strong' } });
+		expect((asFormProblem(p) as Problem).error_codes).toEqual({ [at]: 'contrast.use.strong' });
+	});
+
 	it('asFormProblem puts page pointers under /data and keeps /ops ones', () => {
 		const p = new Problem({
 			status: 422,

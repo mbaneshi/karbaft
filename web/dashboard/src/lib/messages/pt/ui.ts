@@ -45,6 +45,8 @@ export const UI = {
 	section: 'Secção',
 	removeSection: 'Remover secção',
 	removeBlock: 'Remover bloco',
+	useStrongVeil: 'Usar o véu forte',
+	removePicture: 'Retirar a imagem',
 	moveUp: 'Mover para cima',
 	drag: 'Arrastar',
 	moveDown: 'Mover para baixo',

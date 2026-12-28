@@ -141,6 +141,24 @@
 		const c = cx.errorCodes[`${ptr}/${key}`];
 		return c ? fieldMessage(c) : undefined;
 	};
+	// A refused veil (`contrast.use.*`) stays said until the value it names is
+	// taken; one click takes it.
+	const veilCode = $derived(cx.errorCodes[`${ptr}/style/scrim`]);
+	const veilRefused = $derived(
+		!!veilCode?.startsWith('contrast.use.') &&
+			!!block.props.backdrop &&
+			!(veilCode === 'contrast.use.strong' && block.style?.scrim === 'strong')
+	);
+	function useStrongVeil() {
+		blockWrite('scrim', 'strong');
+		styleRev += 1;
+	}
+	function removePicture() {
+		const { backdrop: _, ...props } = block.props;
+		block.props = props;
+		blockWrite('scrim', undefined);
+		styleRev += 1;
+	}
 	// A container's outline edits its list in place: an empty one gets its list first.
 	$effect.pre(() => {
 		if (container && !block.children) block.children = [];
@@ -232,6 +250,13 @@
 		</div>
 	{/if}
 	{#if adoptFailure}<p class="error" role="alert">{adoptFailure}</p>{/if}
+	{#if veilRefused && veilCode}
+		<div class="newer" role="alert">
+			<span class="error">{fieldMessage(veilCode)}</span>
+			{#if veilCode === 'contrast.use.strong'}<Button onclick={useStrongVeil}>{UI.useStrongVeil}</Button>{/if}
+			{#if veilCode === 'contrast.use.remove'}<Button onclick={removePicture}>{UI.removePicture}</Button>{/if}
+		</div>
+	{/if}
 	{#if adopted}
 		<ChangesetCard changeset={adopted} ondecided={(s) => s === 'approved' && void cx.actions?.reload()} />
 	{/if}

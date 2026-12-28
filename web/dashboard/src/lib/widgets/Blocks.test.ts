@@ -1,6 +1,7 @@
 import { fireEvent, render, screen, within } from '@testing-library/svelte';
 import { describe, expect, it } from 'vitest';
 import Blocks from './Blocks.svelte';
+import { fieldMessage } from '$lib/messages';
 import { UI } from '$lib/messages/ui';
 import type { BlockDef } from '$lib/types';
 import { reactive } from '$lib/testing/reactive.svelte';
@@ -614,5 +615,27 @@ describe('action form (UI primitives stage 4b)', () => {
 		const value = reactive({ sections: [{ blocks: [block('t-aaaaaaaa', 'text', {})] }] });
 		render(Blocks, { id: 'f-doc', label: 'محتوا', field: acting, value: value as never });
 		expect(screen.queryByText(UI.actForm)).toBeNull();
+	});
+
+	const veiled = () =>
+		reactive({
+			sections: [{ blocks: [{ id: 'p', type: 'box', props: { backdrop: '/media/01A' }, style: { surface: 'inverse', scrim: 'soft' }, children: [] }] }]
+		});
+
+	it('one click takes the veil a refused save names', async () => {
+		const value = veiled();
+		render(Blocks, { id: 'f-doc', label: 'محتوا', field, value, errorCodes: { '/sections/0/blocks/0/style/scrim': 'contrast.use.strong' } });
+		expect(screen.getByRole('alert')).toHaveTextContent(fieldMessage('contrast.use.strong'));
+		await fireEvent.click(screen.getByRole('button', { name: UI.useStrongVeil }));
+		expect(value.sections[0].blocks[0].style.scrim).toBe('strong');
+		expect(screen.queryByRole('alert')).toBeNull();
+	});
+
+	it('when no veil passes, one click removes the picture', async () => {
+		const value = veiled();
+		render(Blocks, { id: 'f-doc', label: 'محتوا', field, value, errorCodes: { '/sections/0/blocks/0/style/scrim': 'contrast.use.remove' } });
+		await fireEvent.click(screen.getByRole('button', { name: UI.removePicture }));
+		expect(value.sections[0].blocks[0].props).toEqual({});
+		expect(screen.queryByRole('alert')).toBeNull();
 	});
 });
