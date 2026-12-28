@@ -56,7 +56,7 @@ So the hand-written page goes in the same merge that switches the new one on (FD
 
 `daftar-table`: header `{{item.title}}` / `{{item.description}}`, filled from the record, behind the switch. Its seven browser tests give the same pictures with the switch on as today's page. No `states`: the list says its own empty.
 
-`operator-home` (no switch, live): words are text keys. Persian and English pictures unchanged. **One visible change: in Portuguese the block titles, links and empty words now read Portuguese where the module has them; they read English before.** Six Portuguese strings are new and nobody has read them. The control room's host and request words have no Portuguese and stay English.
+`operator-home` (no switch, live): words are text keys. Nothing a person sees changes: in Portuguese these words stay English on purpose (listed in the screens test) until the texts are approved; the Portuguese is held in a stacked draft.
 
 The switch for the visits page is one prepared commit on `claude/dashboard-bazdid-switch`: −416 bytes against v0.18.49; 81 browser tests give the same pictures before and after.
 
