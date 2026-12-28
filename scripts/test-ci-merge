@@ -13,28 +13,55 @@ export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@example.invalid GIT_COMMITTER_NAME=t
 export ORIGIN=$t/origin.git
 git init -q --bare "$ORIGIN"
 
-# `gh pr view` and `gh pr merge --match-head-commit`, on the bare repository.
+# The four REST calls of ci-merge and ci-jobs, on the bare repository; anything
+# else (GraphQL, `gh pr`, `gh run`) is refused, as some machines refuse it.
+# The answers are GitHub's shape and go through the scripts' own jq.
 # The pull request's head is in $ORIGIN's branch `pr`. $MOVE: dev moves first.
+# $TRAINS: "<commit> <branch> <number>" of other open pull requests, one a line.
 mkdir "$t/bin"
 cat >"$t/bin/gh" <<'STUB'
 #!/usr/bin/env bash
 set -euo pipefail
 g() { git -C "$ORIGIN" "$@"; }
-if [ "$1 $2" = "run list" ]; then
-	case "$*" in *conclusion*) echo "${RUN_STATE:-completed success 777}" ;; *) echo "${RUN_ID-777}" ;; esac
-	exit
-fi
-if [ "$1 $2" = "run view" ]; then echo "${DEPLOY:-success} deploy"; echo "${BOUNDARY:-success} boundary"; echo "${TOOLS:-success} tools-tests-docker-hub-npm"; exit; fi
-if [ "$2" = view ]; then echo "${BASE_NAME:-dev} ${DRAFT:-false}"; exit; fi
-[ -z "${REFUSE:-}" ] || { echo "refused"; exit 1; }
-[ "$5 $6" = "--match-head-commit $(g rev-parse pr)" ] || { echo "head is not that commit"; exit 1; }
-if [ -n "${MOVE:-}" ]; then
-	index=$ORIGIN/move.index
-	GIT_INDEX_FILE=$index g read-tree dev
-	GIT_INDEX_FILE=$index g update-index --add --cacheinfo "100644,$(echo moved | g hash-object -w --stdin),src/moved"
-	g update-ref refs/heads/dev "$(g commit-tree "$(GIT_INDEX_FILE=$index g write-tree)" -p dev -m "somebody else")"
-fi
-g update-ref refs/heads/dev "$(g commit-tree "$(g merge-tree --write-tree dev pr)" -p dev -p pr -m merge)"
+[ "$1" = api ] || { echo "GraphQL is refused here: gh $*" >&2; exit 1; }
+args=" $* " jq=.
+while [ $# -gt 0 ]; do [ "$1" != --jq ] || jq=$2; shift; done
+answer() { jq -r "$jq"; }
+case "$args" in
+*" -X PUT repos/{owner}/{repo}/pulls/"*"/merge "*)
+	[ -z "${REFUSE:-}" ] || { echo "refused"; exit 1; }
+	[[ $args == *" merge_method=merge "* && $args == *" sha=$(g rev-parse pr) "* ]] || { echo "head is not that commit"; exit 1; }
+	if [ -n "${MOVE:-}" ]; then
+		index=$ORIGIN/move.index
+		GIT_INDEX_FILE=$index g read-tree dev
+		GIT_INDEX_FILE=$index g update-index --add --cacheinfo "100644,$(echo moved | g hash-object -w --stdin),src/moved"
+		g update-ref refs/heads/dev "$(g commit-tree "$(GIT_INDEX_FILE=$index g write-tree)" -p dev -m "somebody else")"
+	fi
+	g update-ref refs/heads/dev "$(g commit-tree "$(g merge-tree --write-tree dev pr)" -p dev -p pr -m merge)"
+	echo '{"merged":true,"message":"merged"}' | answer
+	;;
+*"/pulls?"*"&page=1 "*)
+	jq -Rn '[inputs | select(. != "") | split(" ") | {number: (.[2] | tonumber), head: {sha: .[0], ref: .[1]}}]' <<<"${TRAINS:-}" | answer
+	;;
+*"/pulls?"*) echo '[]' | answer ;;
+*"/pulls/"*) echo "{\"base\":{\"ref\":\"${BASE_NAME:-dev}\"},\"draft\":${DRAFT:-false}}" | answer ;;
+*"/actions/workflows/ci.yml/runs?"*)
+	read -r state how id <<<"${RUN_STATE:-completed success ${RUN_ID-777}}"
+	if [ -z "${id:-}" ]; then
+		id=$how how=
+		[[ $state != completed && -n $id ]] || { echo '{"workflow_runs":[]}' | answer; exit; }
+	fi
+	echo "{\"workflow_runs\":[{\"status\":\"$state\",\"conclusion\":\"$how\",\"id\":$id}]}" | answer
+	;;
+*"/actions/runs/"*"/jobs?"*)
+	for j in "deploy ${DEPLOY:-success}" "boundary ${BOUNDARY:-success}" "tools-tests-docker-hub-npm ${TOOLS:-success}"; do
+		read -r name how <<<"$j"
+		if [ "$how" = pending ]; then echo "{\"name\":\"$name\",\"status\":\"in_progress\",\"conclusion\":null}"; else
+			echo "{\"name\":\"$name\",\"status\":\"completed\",\"conclusion\":\"$how\"}"; fi
+	done | jq -s '{jobs: .}' | answer
+	;;
+*) echo "no such call: $args" >&2; exit 1 ;;
+esac
 STUB
 chmod +x "$t/bin/gh"
 export PATH=$t/bin:$PATH
@@ -85,7 +112,7 @@ merge() {
 	local name=$1 want=$2 words=$3 before out rc=0 ok=1
 	shift 3
 	before=$(tip)
-	out=$(bash scripts/ci-merge 5 "$sha" "$@" 2>&1) || rc=$?
+	out=$(bash scripts/ci-merge "${PULL:-5}" "$sha" "$@" 2>&1) || rc=$?
 	case "$want" in
 	yes) [ "$rc" = 0 ] && [ "$(git -C "$ORIGIN" rev-parse 'dev^{tree}')" = "$(git rev-parse "$sha^{tree}")" ] || ok=0 ;;
 	no) [ "$rc" != 0 ] && [ "$(tip)" = "$before" ] || ok=0 ;;
@@ -185,7 +212,7 @@ if grep -qF 'tests-a-d 8' <<<"$(git -C "$ORIGIN" show check-results/merged:count
 fi
 # Merged past the command.
 branch g src/a by-hand
-gh pr merge 6 --merge --match-head-commit "$sha"
+gh api -X PUT 'repos/{owner}/{repo}/pulls/6/merge' -f merge_method=merge -f "sha=$sha" >/dev/null
 said "a merge without a record is said" "::warning title=merge without a record"
 
 branch dep src/a no-deploy
@@ -232,6 +259,76 @@ result tests-a-d 8
 export REFUSE=1
 merge "gh refuses" no "gh did not merge it"
 unset REFUSE
+
+# Two versions tested at the same time, the second made on the head of the first.
+branch n src/n first
+n=$sha
+result web 5
+result tests-a-d 8
+git checkout -q -b n1 && echo second >src/n1 && git add src/n1 && git commit -qm n1
+n1=$(git rev-parse HEAD)
+result web 5
+result tests-a-d 9
+export TRAINS="$n train/v1 5
+$n1 train/v2 6"
+git push -q origin "+$n1:refs/heads/pr"
+sha=$n1
+export PULL=6
+merge "the second version first, though it is green" no "made on train/v1 (pull request 5), which is not in dev"
+git push -q origin "+$n:refs/heads/pr"
+sha=$n
+export PULL=5
+merge "the first version" yes "is the tested tree"
+sha=$n1
+export PULL=6
+merge "the second, before dev is taken into it" no "does not contain the dev tip"
+git fetch -q origin dev && git checkout -q n1 && git merge -q --no-edit FETCH_HEAD
+sha=$(git rev-parse HEAD)
+if [ "$sha" != "$n1" ] && [ "$(git rev-parse "$sha^{tree}")" = "$(git rev-parse "$n1^{tree}")" ]; then echo "ok   dev taken in: another commit, the same tree"; else
+	echo "FAIL dev taken in changed the tree"
+	failed=1
+fi
+git push -q origin "+$sha:refs/heads/pr"
+merge "the second, on the results it had before" yes "is the tested tree"
+export PULL=5
+
+# The first is red: the second goes back with it, green as it is.
+branch m src/m first
+m=$sha
+result web 5
+result tests-a-d 9 1
+git checkout -q -b m1 && echo second >src/m1 && git add src/m1 && git commit -qm m1
+m1=$(git rev-parse HEAD)
+result web 5
+result tests-a-d 9
+export TRAINS="$m train/v3 5
+$m1 train/v4 6"
+merge "a red first version" no "tests-a-d: FAILED"
+git push -q origin "+$m1:refs/heads/pr"
+sha=$m1
+export PULL=6
+merge "what is made on it goes back too" no "goes back with it"
+unset TRAINS PULL
+# Something else entered dev in between: another tree, so no results.
+branch k src/k first
+k=$sha
+result web 5
+result tests-a-d 9
+git checkout -q -b k1 && echo second >src/k1 && git add src/k1 && git commit -qm k1
+result web 5
+result tests-a-d 9
+sha=$k
+merge "a first version once more" yes "is the tested tree"
+git fetch -q origin dev && git checkout -q -B other FETCH_HEAD && echo x >src/between && git add src/between && git commit -qm between
+git push -q origin HEAD:refs/heads/dev
+git checkout -q k1 && git merge -q --no-edit other
+sha=$(git rev-parse HEAD)
+git push -q origin "+$sha:refs/heads/pr"
+merge "somebody came between: its results do not count" no "no results for tree"
+
+branch l src/a eight
+result web 5
+result tests-a-d 9
 export BASE_NAME=main
 merge "a pull request to another branch" no "goes to main"
 unset BASE_NAME

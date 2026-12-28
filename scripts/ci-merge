@@ -13,10 +13,21 @@
 #    makes exactly the commit's tree;
 # 2. judges the result files of that tree (scripts/ci-verdict), with the scripts
 #    as dev has them, not as the commit has them;
-# 3. merges as always: gh pr merge --match-head-commit;
+# 3. merges with a merge commit, only if the pull request still ends at that
+#    commit (GitHub's REST interface; GraphQL is refused on some machines);
 # 4. reads dev again: its tree must be the tested one. If dev moved between 1 and
 #    3 it is not, and this says so and names both trees. The next step is then a
 #    full run on dev, not a repair by hand.
+#
+# Versions one after the other are tested at the same time: version N+1 is made
+# on the head of N (branches train/*), and both are tested at once. A verdict
+# belongs to the tree. When N is merged, `git merge origin/dev` in N+1 makes a
+# new commit of the same tree, so its results still count and only GitHub's light
+# jobs run again. Nothing else may enter dev between the two: then the tree is
+# another one, and N+1 is tested again.
+# N is red: N goes back, and so does everything made on it, also when N+1 itself
+# is green; what stands before N stays. So a commit made on a version that is not
+# in dev yet is refused here.
 #
 # --accept: a part that was red or ran fewer tests than in the last merge made
 # here, or a run with a start and no end. The session that ran has to have said
@@ -57,9 +68,20 @@ dev=$(git rev-parse FETCH_HEAD)
 git merge-base --is-ancestor "$dev" "$sha" || stop "the commit does not contain the dev tip ${dev:0:9}: the merge would make a tree nobody tested"
 files=$(git diff --name-only --no-renames "$dev" "$sha")
 [ -n "$files" ] || stop "nothing to merge"
-read -r base draft <<<"$(gh pr view "$pr" --json baseRefName,isDraft --jq '"\(.baseRefName) \(.isDraft)"')" || stop "cannot read pull request $pr"
+read -r base draft <<<"$(gh api "repos/{owner}/{repo}/pulls/$pr" --jq '"\(.base.ref) \(.draft)"')" || stop "cannot read pull request $pr"
 [ "$base" = dev ] || stop "pull request $pr goes to ${base:-an unknown branch}, not dev"
 [ "$draft" = false ] || stop "pull request $pr is a draft"
+# The version this one was made on goes first.
+trains=$(for page in 1 2 3; do
+	gh api "repos/{owner}/{repo}/pulls?base=dev&state=open&per_page=100&page=$page" \
+		--jq '.[] | select(.head.ref | startswith("train/")) | "\(.head.sha) \(.head.ref) \(.number)"' || exit 1
+done) || stop "cannot read the open pull requests"
+while read -r head name number; do
+	{ [ -n "$head" ] && [ "$number" != "$pr" ]; } || continue
+	git cat-file -e "$head^{commit}" 2>/dev/null || git fetch -q origin "$head" 2>/dev/null || stop "cannot read $name"
+	! git merge-base --is-ancestor "$head" "$sha" || git merge-base --is-ancestor "$head" "$dev" ||
+		stop "it is made on $name (pull request $number), which is not in dev: that one first. If that one is red, this one goes back with it"
+done <<<"$trains"
 
 tmp=$(mktemp -d)
 trap 'git worktree remove --force "$tmp/tree" >/dev/null 2>&1 || true; rm -rf "$tmp"' EXIT
@@ -94,8 +116,8 @@ gate=true)
 	;;
 gate=false)
 	# A verdict cannot vouch for a change to the check itself: the ordinary run decides.
-	run=$(gh run list --workflow ci --event pull_request --commit "$sha" --limit 1 --json status,conclusion,databaseId \
-		--jq '.[0] | "\(.status) \(.conclusion) \(.databaseId)"') || stop "cannot read the runs of this commit"
+	run=$(gh api "repos/{owner}/{repo}/actions/workflows/ci.yml/runs?event=pull_request&head_sha=$sha&per_page=1" \
+		--jq '.workflow_runs[0] | "\(.status) \(.conclusion) \(.id)"') || stop "cannot read the runs of this commit"
 	[[ $run =~ ^completed\ success\ ([0-9]+)$ ]] || stop "it changes the check itself and the latest ordinary run of exactly this commit is not green: ${run:-none}"
 	by="ordinary run ${BASH_REMATCH[1]}"
 	echo "$by is green"
@@ -111,7 +133,7 @@ if [ "$would" = 1 ]; then
 fi
 
 merged=0
-gh pr merge "$pr" --merge --match-head-commit "$sha" || merged=$?
+gh api -X PUT "repos/{owner}/{repo}/pulls/$pr/merge" -f merge_method=merge -f "sha=$sha" --jq .message || merged=$?
 git fetch -q origin dev || stop "gh ran (exit $merged) and dev cannot be read: look at dev before anything else"
 now=$(git rev-parse FETCH_HEAD)
 git merge-base --is-ancestor "$sha" "$now" || stop "gh did not merge it (exit $merged)"
