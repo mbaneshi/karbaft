@@ -1,0 +1,25 @@
+{
+  "screen": "shop-products",
+  "arguments": {},
+  "root": {
+    "id": "",
+    "type": "view",
+    "props": {},
+    "children": [
+      {
+        "id": "records",
+        "type": "list-detail",
+        "props": {
+          "idPrefix": "shop-",
+          "layout": "cards"
+        },
+        "bind": {
+          "from": "daftar.browse",
+          "where": {
+            "table": "shop_shop_product"
+          }
+        }
+      }
+    ]
+  }
+}

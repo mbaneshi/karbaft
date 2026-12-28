@@ -88,6 +88,7 @@ export function listDetail(node: ViewNode, a: ReadAnswer): Props | null {
 		emptyTitle: p.emptyTitle,
 		emptyText: p.emptyText,
 		emptyAction: p.emptyAction,
+		layout: p.layout,
 		filters: s.filters,
 		actions: s.actions
 	});
