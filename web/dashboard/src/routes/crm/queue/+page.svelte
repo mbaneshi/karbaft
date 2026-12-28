@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { tick } from 'svelte';
 	import { useReadOnly } from '$lib/readOnly';
 	import Write from '$lib/Write.svelte';
 	import { NETWORK_ERROR, Problem } from '$lib/api';
@@ -155,8 +156,24 @@
 		else rows = (rows ?? []).filter((x) => x.id !== r.id);
 	};
 
+	/**
+	 * A decision disables its button and may remove its card, so the focus falls to the page.
+	 * It goes back to that card, or to the one now in its place; never to a button, where a
+	 * second Enter would decide the next draft.
+	 */
+	const cards = () => [...document.querySelectorAll<HTMLElement>('li[data-row]')];
+	const place = (r: QueueRow) => cards().findIndex((c) => c.dataset.row === r.id);
+	async function keepFocus(r: QueueRow, at: number) {
+		await tick();
+		if (document.activeElement && document.activeElement !== document.body) return;
+		const all = cards();
+		const card = all.find((c) => c.dataset.row === r.id) ?? all[Math.min(at, all.length - 1)];
+		(card ?? document.getElementById('main'))?.focus();
+	}
+
 	async function approve(r: QueueRow) {
 		if (r.busy || !r.check?.ok) return;
+		const at = place(r);
 		r.busy = true;
 		r.notice = '';
 		try {
@@ -179,10 +196,12 @@
 			r.notice = approveMessage(e);
 		} finally {
 			r.busy = false;
+			await keepFocus(r, at);
 		}
 	}
 
 	async function markSent(r: QueueRow) {
+		const at = place(r);
 		r.busy = true;
 		r.notice = '';
 		try {
@@ -198,6 +217,7 @@
 			r.notice = approveMessage(e);
 		} finally {
 			r.busy = false;
+			await keepFocus(r, at);
 		}
 	}
 
@@ -211,6 +231,7 @@
 		e.preventDefault();
 		const r = rejectFor;
 		if (!r || !rejectReason.trim()) return;
+		const at = place(r);
 		rejectOpen = false;
 		r.busy = true;
 		try {
@@ -226,6 +247,7 @@
 		} finally {
 			r.busy = false;
 			rejectFor = null;
+			await keepFocus(r, at);
 		}
 	}
 
@@ -283,7 +305,7 @@
 	{#snippet card(r: QueueRow)}
 		{@const state = String(r.data.state)}
 		{@const opp = titles[String(r.data.opportunity)] ?? ''}
-		<li class="card" data-testid={waitsForFounder(state) ? 'draft' : 'in-flight'}>
+		<li class="card" data-testid={waitsForFounder(state) ? 'draft' : 'in-flight'} data-row={r.id} tabindex="-1">
 			<div class="head">
 				<Badge tone={state === 'failed' ? 'danger' : 'neutral'}>{stateLabel(state)}</Badge>
 				{#if isFollowUp(r.data.reason)}<Badge tone="info">{CRM.followupBadge}</Badge>{/if}
@@ -392,6 +414,7 @@
 		margin: 0;
 		padding: 0;
 		display: grid;
+		grid-template-columns: minmax(0, 1fr);
 		gap: 0.75rem;
 	}
 	.card {
@@ -408,6 +431,14 @@
 		flex-wrap: wrap;
 		align-items: center;
 		gap: 0.5rem;
+	}
+	/* A state's words are long in Latin script: the badge takes two lines on a phone. */
+	.head :global(.badge) {
+		white-space: normal;
+	}
+	.card:focus-visible {
+		outline: var(--size-focus-ring) solid var(--color-focus-ring);
+		outline-offset: 2px;
 	}
 	.body {
 		margin: 0;
