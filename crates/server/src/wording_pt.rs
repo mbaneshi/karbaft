@@ -398,37 +398,34 @@ mod tests {
     use karb_core::text::Lang;
     use std::collections::BTreeSet;
 
-    /// Every key of the three-language tables: this crate's and those of the
-    /// modules in this build, read from the source so that a key added later
-    /// is seen.
+    /// Every key of this build's three-language tables, read from the source: a later one is seen.
     fn keys() -> BTreeSet<&'static str> {
         let mut keys = BTreeSet::new();
-        for line in include_str!("wording.rs").lines() {
-            let line = line.trim_start();
+        for line in include_str!("wording.rs").lines().map(str::trim_start) {
             if let Some((key, _)) = line.strip_prefix('"').and_then(|l| l.split_once("\" => (")) {
                 keys.insert(key);
             }
         }
-        let modules: &[(&str, &str)] = &[
+        assert!(keys.len() >= 140, "{}", keys.len());
+        let modules: &[(&str, &str, usize)] = &[
             #[cfg(feature = "shop")]
-            (include_str!("../../modules/shop/src/pages.rs"), "shop."),
+            (include_str!("../../modules/shop/src/pages.rs"), "shop.", 40),
             #[cfg(feature = "appointments")]
             (
                 include_str!("../../modules/appointments/src/block.rs"),
                 "appointments.",
+                2,
             ),
         ];
-        for (source, prefix) in modules {
+        for (source, prefix, least) in modules {
             let (_, table) = source.split_once("const WORDING").expect("a table");
             let (table, _) = table.split_once("\n];").expect("its end");
-            keys.extend(table.split('"').filter(|p| {
-                p.strip_prefix(*prefix).is_some_and(|rest| {
-                    !rest.is_empty()
-                        && rest
-                            .chars()
-                            .all(|c| c.is_ascii_lowercase() || c == '.' || c == '_')
-                })
-            }));
+            let before = keys.len();
+            let ok = |c| matches!(c, 'a'..='z' | '.' | '_');
+            let is =
+                |p: &&str| p.len() > prefix.len() && p.starts_with(prefix) && p.chars().all(ok);
+            keys.extend(table.split('"').filter(is));
+            assert!(keys.len() - before >= *least, "{prefix}");
         }
         keys
     }
@@ -444,11 +441,6 @@ mod tests {
     #[test]
     fn every_key_has_its_portuguese_line() {
         let keys = keys();
-        let of = |prefix: &str| keys.iter().filter(|k| k.starts_with(prefix)).count();
-        let (shop, booking) = (of("shop."), of("appointments."));
-        assert!(keys.len() - shop - booking >= 140, "{}", keys.len());
-        assert!(!cfg!(feature = "shop") || shop >= 40, "{shop}");
-        assert!(!cfg!(feature = "appointments") || booking >= 2, "{booking}");
         let missing: Vec<_> = keys.iter().filter(|k| get(k).is_none()).collect();
         assert!(missing.is_empty(), "no Portuguese line for {missing:?}");
         for key in keys {
