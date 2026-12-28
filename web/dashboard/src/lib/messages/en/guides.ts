@@ -10,7 +10,6 @@ export const GUIDES = {
 	'/e/fleet_customer_site': { why: 'The sites we host for customers.', example: 'A clinic\'s site on a server.', steps: ['Record the site', 'Write the domain', 'Check its status'] },
 	'/e/fleet_site_request': { why: 'Requests to build a new site.', example: 'A request waiting for approval.', steps: ['Open the request', 'Review it', 'Approve'] },
 	'/channels': { why: 'SMS and Bale conversations with customers, with each message\'s real stage.', example: 'You text a customer and see "Delivered".', steps: ['Start a new conversation or open one', 'Write the message and send it', 'Read the mark beside the message'] },
-	'/charges': { why: 'Each month\'s rent and shared charge: who should pay, who has, and who still owes.', example: 'Unit 3 paid by card transfer and you press "Paid".', steps: ['Add the building, units, tenants and leases', 'Preview the new month and post it', 'Record payments and remind those who owe'] },
 	'/bazdid': { why: 'How many people came to your site and which pages they saw, without cookies.', example: 'Most visits are from phones.', steps: ['Choose the period', 'See the most visited pages', 'Improve those'] },
 	'/inbox': { why: 'Everything waiting for your decision, in one place.', example: 'An assistant proposal to change a page.', steps: ['Read the item', 'Approve or reject', 'Open its own screen if you need to'] },
 	'/agent': { why: 'Say in plain words what change you want.', example: '"Move the services section up".', steps: ['Write the request', 'Look at the suggestion', 'Approve or reject'] },
