@@ -41,6 +41,7 @@ pub mod origin;
 pub mod pack;
 pub mod pack_demo;
 pub mod pack_demo_remove;
+pub mod page_weight;
 pub mod pages_cli;
 pub mod pay;
 pub mod phone_codes;
