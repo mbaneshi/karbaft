@@ -9,10 +9,10 @@
     "faq_item.update": "d17902a647b08c2bc4f88b02425f486764f2ad19d37abd2d27cbf2032b628ab0",
     "lead.find": "103bf8fd777ade4cc41e66b815deb5b7b9bcba18dfb3044c4cf1ece01d77001d",
     "lead.read": "09b0df837a27474f2d4431d5a5a6fe4689d1905469d5cb5ba99ae2e56ee60c48",
-    "shop_product.create": "822ded29610ca72901f12eaf503d9a57e19d279b5b14f8214bac4f0f7e7ca595",
+    "shop_product.create": "45d5c50f41917774fc1b682fdcae8e9c2af146ee96941852d9b0d0fae1878e0e",
     "shop_product.find": "2cd6635c9540d4f9559425fddfcba11deab48a8ce54e6559c5b708bce2855eaf",
     "shop_product.read": "755461ac3746af4867d24b2974b249e493790162ec4d0b5c93a88935a4b18584",
-    "shop_product.update": "6d27f865a80e2f7646902deb3cc54f35c53ef0c1c3c0150a22f3307a0a7b252f"
+    "shop_product.update": "125f4d7c03fcebf940ee59b400e3fb7179c81396949aacf19fdfd54f32fd1b74"
   },
   "version": "1.4.0"
 }

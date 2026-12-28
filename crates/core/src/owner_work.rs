@@ -92,6 +92,42 @@ pub trait WaitingCounts: Send + Sync {
 pub trait Readiness: Send + Sync {
     /// Reads only.
     async fn missing(&self) -> anyhow::Result<Missing>;
+
+    /// The module's own steps in the owner's checklist; none unless it says so.
+    async fn owner_steps(&self) -> anyhow::Result<Vec<OwnerStep>> {
+        Ok(Vec::new())
+    }
+}
+
+/// One thing an owner still has to do before a module serves customers, as the
+/// module says it: open, filled with sample data only, or done. The server
+/// orders the steps and draws them; it never knows which module spoke.
+#[derive(Clone, Copy)]
+// Key; `None` open, `Some(true)` a pack's sample only; screen; skippable.
+pub struct OwnerStep(&'static str, Option<bool>, &'static str, bool);
+
+impl OwnerStep {
+    /// No two modules say the same `key`; `href` is the screen it is done on.
+    pub fn open(key: &'static str, href: &'static str) -> Self {
+        Self::said(key, href, None)
+    }
+    pub fn seeded(key: &'static str, href: &'static str) -> Self {
+        Self::said(key, href, Some(true))
+    }
+    pub fn done(key: &'static str, href: &'static str) -> Self {
+        Self::said(key, href, Some(false))
+    }
+    fn said(key: &'static str, href: &'static str, filled: Option<bool>) -> Self {
+        Self(key, filled, href, false)
+    }
+    pub fn skippable(mut self) -> Self {
+        self.3 = true;
+        self
+    }
+    /// `(key, filled, href, skippable)`.
+    pub fn read(self) -> (&'static str, Option<bool>, &'static str, bool) {
+        (self.0, self.1, self.2, self.3)
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

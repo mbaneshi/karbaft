@@ -460,6 +460,7 @@ const FORM_ONLY: &[&str] = &[
     "x-menu-order",
     "x-menu-advanced",
     "x-show-when",
+    "x-sample-text",
 ];
 
 /// Removes the form-only keywords from a schema, at every depth.

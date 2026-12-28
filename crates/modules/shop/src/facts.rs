@@ -72,30 +72,3 @@ pub async fn new_requests(conn: &mut SqliteConnection) -> sqlx::Result<(i64, Opt
     .fetch_one(conn)
     .await
 }
-
-/// Every stored row of categories and products, as `(kind, data)` with the
-/// data as stored (JSON text), in that order, for the delivery check. A table
-/// this site does not have is skipped.
-pub async fn sample_rows(conn: &mut SqliteConnection) -> sqlx::Result<Vec<(&'static str, String)>> {
-    let mut out = Vec::new();
-    for (table, what) in [
-        ("shop_shop_category", "category"),
-        ("shop_shop_product", "product"),
-    ] {
-        let there: bool = sqlx::query_scalar(
-            "SELECT EXISTS (SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?)",
-        )
-        .bind(table)
-        .fetch_one(&mut *conn)
-        .await?;
-        if !there {
-            continue;
-        }
-        let rows: Vec<String> =
-            sqlx::query_scalar(sqlx::AssertSqlSafe(format!("SELECT data FROM {table}")))
-                .fetch_all(&mut *conn)
-                .await?;
-        out.extend(rows.into_iter().map(|data| (what, data)));
-    }
-    Ok(out)
-}
