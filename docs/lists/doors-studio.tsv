@@ -1,0 +1,30 @@
+# One new name that would close the most doors here: reading the theme and its scale, 5 of 18.
+door	files:times	times	verdict	what does it today	close first	other rows that miss it
+core/clock.rs:Clock	server/api/studio.rs:1	1	open today	Ctx::clock.now(); calling it needs no trait name	1: open today	Agent and brief; Members and plans; Files; Notices and inbox
+core/site/theme.rs:ThemeSettings	server/studio_brand.rs:1	1	needs a new name	nothing open (row Page builder and look)	2: the theme name (top line)	Agent and brief; Packs and samples
+core/storage/mod.rs:Scope	server/api/studio.rs:1 server/studio_brand.rs:1	2	needs a new name	nothing open (row Files)	3: with Kind, SITE_SUBJECT and storage::problem: one files name closes 4	Agent and brief; Members and plans
+core/db.rs:begin_write_in	server/api/studio.rs:1	1	partly	Db::write(command) -> Tx. Tx::commit refuses changed rows without an event, and a Db belongs to a module: not a drop-in		Content plan; Agent and brief; Page builder and look; Visitor numbers; Members and plans; Sign-in and staff; Files; Languages; Notices and inbox; Packs and samples; Dashboard shell
+core/eventlog.rs:NewEvent	server/api/studio.rs:1	1	partly	Tx::audit writes field names only (before/after None). Entity writes log by themselves. An event that stores values in after/before needs a new name		Content plan; Agent and brief; Page builder and look; Members and plans; Sign-in and staff; Files; Languages; Notices and inbox; Dashboard shell
+core/eventlog.rs:append	server/api/studio.rs:1	1	partly	Tx::audit writes field names only (before/after None). Entity writes log by themselves. An event that stores values in after/before needs a new name		Content plan; Agent and brief; Page builder and look; Members and plans; Sign-in and staff; Files; Languages; Notices and inbox; Dashboard shell
+core/policy.rs:Decision	server/api/studio.rs:2	2	partly	a command or entity is permission-checked by the kernel; a module has no route that asks itself. Closing means turning the handler into a command (address changes)		Keys and MCP; Control room; Agent and brief; Page builder and look; Members and plans; Sign-in and staff; Files; Languages; Notices and inbox; Wallet's shop front; Dashboard shell
+core/settings/site.rs:SiteSettings	server/studio_brand.rs:1	1	partly	sdk::zone_in, country_in, currency_in, base_lang_in, messages_go_out read single values; the whole group is not open		Agent and brief; Languages; Notices and inbox; Packs and samples; Dashboard shell
+server/problem.rs:Problem	server/api/studio.rs:27 server/studio_brand.rs:5	32	partly	CommandError is what a command returns and the server already turns into a problem; a hand-written route has nothing		Offers and demo links; Keys and MCP; Control room; Agent and brief; Page builder and look; Visitor numbers; Members and plans; Sign-in and staff; Files; Languages; Notices and inbox; Wallet's shop front; Packs and samples; Dashboard shell
+core/site/theme.rs:FaceId	server/studio_brand.rs:2	2	needs a new name	nothing open (row Page builder and look)		
+core/storage/mod.rs:Kind	server/api/studio.rs:1	1	needs a new name	nothing open (row Files)		Packs and samples
+core/storage/mod.rs:SITE_SUBJECT	server/api/studio.rs:1	1	needs a new name	nothing open (row Files)		Agent and brief; Packs and samples
+core/theme/mod.rs:Mode	server/studio_brand.rs:1	1	needs a new name	nothing open (row Page builder and look)		
+core/theme/scale.rs:data	server/studio_brand.rs:1	1	needs a new name	nothing open (row Page builder and look)		
+core/theme/scale.rs:row_id	server/studio_brand.rs:1	1	needs a new name	nothing open (row Page builder and look)		
+server/api/auth.rs:CurrentUser	server/api/studio.rs:6	6	needs a new name	a module has no signed-in routes (only public_page, app_mount, commands, sources)		Offers and demo links; Keys and MCP; Control room; Agent and brief; Page builder and look; Members and plans; Files; Languages; Notices and inbox; Wallet's shop front; Packs and samples; Dashboard shell
+server/app.rs:AppState	server/api/studio.rs:6 server/studio_brand.rs:1	7	needs a new name	no open name. A module gets Db, Ctx and PublicPage input instead; see the state.* fields below for what is really taken		Booking; Content plan; Offers and demo links; Keys and MCP; Search engines; Control room; Agent and brief; Page builder and look; Visitor numbers; Members and plans; Sign-in and staff; Files; Languages; Notices and inbox; Wallet's shop front; Packs and samples; Dashboard shell
+server/storage.rs:problem	server/api/studio.rs:1	1	needs a new name	nothing open: turns a storage error into the answer (row Files)		Agent and brief
+NOT COUNTED state.clock	server/api/studio.rs:2	2	found	reached through AppState, so the map does not see it		
+NOT COUNTED state.config	server/api/studio.rs:1 server/studio_brand.rs:1	2	found	reached through AppState, so the map does not see it		
+NOT COUNTED state.entities	server/api/studio.rs:1	1	found	reached through AppState, so the map does not see it		
+NOT COUNTED state.files	server/api/studio.rs:2 server/studio_brand.rs:1	3	found	reached through AppState, so the map does not see it		
+NOT COUNTED state.ids	server/api/studio.rs:1	1	found	reached through AppState, so the map does not see it		
+NOT COUNTED state.modules	server/api/studio.rs:3	3	found	reached through AppState, so the map does not see it		
+NOT COUNTED state.policy	server/api/studio.rs:2	2	found	reached through AppState, so the map does not see it		
+NOT COUNTED state.pool	server/api/studio.rs:2	2	found	reached through AppState, so the map does not see it		
+NOT COUNTED state.settings	server/studio_brand.rs:2	2	found	reached through AppState, so the map does not see it		
+NOT COUNTED table pack_seed	server/api/studio.rs:1	1	found	SQL names the table; who owns it decides whether the file can leave without a stored change		
