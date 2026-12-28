@@ -52,6 +52,30 @@ fn pack_dirs() -> Vec<PathBuf> {
     dirs
 }
 
+/// The tests that go through every pack skip those of a module left out of the
+/// build (`packs_here`). With every such module in, they must skip none.
+#[cfg(all(
+    feature = "licenses",
+    feature = "journeys",
+    feature = "redirects",
+    feature = "seo",
+    feature = "aliases"
+))]
+#[test]
+fn a_full_build_leaves_no_pack_out() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../packs");
+    let mut all: Vec<PathBuf> = std::fs::read_dir(root)
+        .unwrap()
+        .map(|e| e.unwrap().path())
+        .filter(|p| p.join("pack.json").is_file())
+        .collect();
+    all.sort();
+    assert_eq!(pack_dirs(), all);
+    // `brand_cli` applies this one and skips it by the same rule.
+    let site = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../sites/first-contact");
+    assert!(packs_here::for_this_build(&site));
+}
+
 /// The ids of the enabled modules, sorted.
 fn enabled_modules(state: &AppState) -> Vec<String> {
     let mut on: Vec<String> = state

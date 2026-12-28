@@ -58,3 +58,23 @@ After the repair only the files that had been red were run again, not the whole 
 
 **`leads` is the module that everything stands on:** every business pack lists it, so a build without it can apply none of them. That is
 a fact about the packs, not about the tests.
+
+## No build of CI runs fewer tests
+
+The commands are those of `.github/workflows/ci.yml` at 8a78d4726, each listed with `-- --list` on both sides. Counted are the tests a
+build contains, by name; the lists are equal but for the one new test.
+
+| Part of CI | 8a78d4726 | here |
+|---|---|---|
+| test: default features, whole workspace | 4,794 | 4,795 |
+| without-leads: `karb-server`, no features | 1,299 | 1,299 |
+| release: `karb-server` with `leads` | 1,386 | 1,386 |
+| release: the module list without features | 3 | 3 |
+| cad: mcp, charges, content and channels, 18 named files | 180 | 180 |
+| cad: every feature, 3 named files | 67 | 67 |
+| cad: the cad module | 0 | 0 |
+
+- Of the 180, `karb-server` has 175 instead of 177: the two tests of `channels_retention.rs` now belong to `karb-modules` and run in the same command.
+- The new conditions bite only in builds that CI does not make (one default module left out, the others in).
+- `a_full_build_leaves_no_pack_out` holds the list in `packs_here.rs`: with every module in, no pack may be skipped.
+- `cargo test -p karb-module-cad` has had no test to run, before and here.
