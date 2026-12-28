@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Cuts `karb-ctl rollback` and `karb-ctl restore` before and after every
+# Cuts `karb-ctl rollback`, `restore` and `upgrade` before and after every
 # command that changes something, then boots as karb@ would (karb-recover@
 # first, and no start over a half-done swap). Invented data in a temporary
 # root; no unit, port or host is touched. Run: bash deploy/test-cut.sh
@@ -21,9 +21,9 @@ for name in mv cp ln sync; do
 #!/usr/bin/env bash
 n=\$((\$(cat "$top/step" 2>/dev/null || echo 0) + 1)); echo \$n >"$top/step"
 echo "\$n $name \$*" >>"$top/steps"
-[[ \${CUT:-} != \$n:before ]] || { kill -9 \$(cat "$top/pid"); exit 137; }
+[[ \${CUT:-} != \$n:before ]] || { kill -9 -- -\$(cat "$top/pid"); exit 137; }
 $(command -v $name) "\$@"; rc=\$?
-[[ \${CUT:-} != \$n:after ]] || { kill -9 \$(cat "$top/pid"); exit 137; }
+[[ \${CUT:-} != \$n:after ]] || { kill -9 -- -\$(cat "$top/pid"); exit 137; }
 exit \$rc
 EOF2
 	chmod +x "$top/shim/$name"
@@ -111,7 +111,8 @@ fresh() {
 run() { # run <cut> <command...>
 	local cut=$1
 	shift
-	CUT=$cut PATH=$top/shim:$PATH bash -c 'echo $$ >"$0"; exec bash "$@"' "$top/pid" "$ctl" "$@" >"$top/out" 2>&1
+	# A group of its own: a power cut takes every process with it, subshells too.
+	{ CUT=$cut PATH=$top/shim:$PATH setsid -w bash -c 'echo $$ >"$0"; exec bash "$@"' "$top/pid" "$ctl" "$@" >"$top/out" 2>&1; } 2>/dev/null
 }
 
 # What the next boot serves: "now", "then", "refused" or what is wrong.
@@ -212,6 +213,81 @@ if ((${#named[@]})); then
 else
 	bad "keep: this script has no way back that keeps the database"
 fi
+
+# The upgrade with the site closed until the new program has passed, cut
+# anywhere: after the next boot it is either the old program with the rows from
+# before, or the new one, open, with what its start changed. The stand-in's new
+# program changes a row when it starts, as a migration does. The stubs use only
+# python, so that none of their own steps is cut.
+python=$(command -v python3)
+cat >"$top/unit.py" <<'PY'
+import os, shutil, sqlite3, sys, tarfile
+top, unit = sys.argv[1], sys.argv[2]
+data, backups = top + "/w/state/private/karb/alpha", top + "/w/state/private/karb-backups/alpha"
+if unit == "karb-backup@alpha.service":
+    copy = backups + "/karb-20261228T000000Z.db"
+    db = sqlite3.connect(data + "/karb.db"); db.execute("VACUUM INTO ?", (copy,)); db.close()
+    with tarfile.open(copy[:-3] + ".files.tar", "w") as t:
+        for d in ("storage", "engine", "themes", "apps", "brand"): t.add(data + "/" + d, d)
+elif unit == "karb@alpha.service" and os.readlink(top + "/w/lib/sites/alpha").endswith("karb-v3"):
+    db = sqlite3.connect(data + "/karb.db")
+    db.execute("INSERT INTO t SELECT 'migrated' WHERE NOT EXISTS (SELECT 1 FROM t WHERE x = 'migrated')"); db.commit(); db.close()
+PY
+printf '#!/bin/sh\n[ "$1" != start ] || exec %s -I %s/unit.py %s "$2"\n' "$python" "$top" "$top" >"$top/bin/systemctl"
+# /readyz answers 503 on the new program while $top/unready is there; any other
+# page of a closed site turns the caller away.
+cat >"$top/bin/curl" <<EOF2
+#!/usr/bin/env bash
+case "\$*" in
+*readyz*) if [[ -e $top/unready && \$(readlink "$KARB_LIB/sites/alpha") == */karb-v3 ]]; then printf 503; else printf 200; fi ;;
+*' -D '*) [[ ! -e $data/maintenance ]] || printf 'HTTP/1.1 503\\r\\nx-karb-maintenance: on\\r\\n' ;;
+esac
+EOF2
+printf '#!/bin/sh\n# v3, knows x-karb-maintenance\n' >"$top/karb-v3"
+chmod +x "$top/karb-v3"
+
+# With no record of a way back, so that the one looked for is this run's.
+bare() {
+	fresh
+	rm -f "${KARB_LIB:?}/sites/alpha.previous"
+}
+
+upgraded() { # upgraded <name> <exit of the uncut run> <what it must end as>
+	local name=$1 want=$2 end=$3 n total when rc prog got at
+	bare
+	rc=0
+	run none upgrade alpha "$top/karb-v3" v3 || rc=$?
+	[[ $rc == "$want" && $(basename "$(readlink "$KARB_LIB/sites/alpha")") == "$end" ]] ||
+		bad "$name: uncut run: exit $rc, $(tail -1 "$top/out")"
+	[[ $end != karb-v3 || $(head -1 "$KARB_LIB/sites/alpha.previous" 2>/dev/null) == */karb-v2 ]] ||
+		bad "$name: uncut run: no way back is recorded"
+	total=$(cat "$top/step")
+	for ((n = 1; n <= total; n++)); do
+		for when in before after; do
+			bare
+			run "$n:$when" upgrade alpha "$top/karb-v3" v3 && continue
+			boot >/dev/null
+			at="$name cut $when step $n ($(sed -n "s/^$n //p" "$top/steps" | sed "s|$top/w/||g"))"
+			prog=$(basename "$(readlink "$KARB_LIB/sites/alpha")")
+			got=$(sql rows "$data/karb.db")
+			[[ ! -e $KARB_LIB/sites/alpha.swap ]] || bad "$at: the site stays down after the boot"
+			[[ ! -e $data/maintenance ]] || bad "$at: the site stays closed after the boot"
+			[[ ! -e $KARB_LIB/sites/alpha.job ]] || bad "$at: an unfinished job stays after the boot"
+			case $prog in
+			karb-v2) [[ $got == "now1 now2" ]] || bad "$at: the old program over: $got" ;;
+			karb-v3)
+				[[ $end == karb-v3 && $got == "migrated now1 now2" ]] || bad "$at: the new program, over: $got"
+				[[ $(head -1 "$KARB_LIB/sites/alpha.previous") == */karb-v2 ]] || bad "$at: no way back is recorded"
+				;;
+			*) bad "$at: the site is on $prog" ;;
+			esac
+		done
+	done
+	echo "$name: $total steps, $((total * 2)) cuts"
+}
+upgraded upgrade 0 karb-v3
+touch "$top/unready"
+upgraded 'upgrade that fails' 1 karb-v2
 
 echo "failures: $fails"
 ((fails == 0))

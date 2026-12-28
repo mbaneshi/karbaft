@@ -37,12 +37,13 @@ cp "$root/deploy/karb-backup@.service" "$root/deploy/karb-backup@.timer" "$root/
 printf '# site host port\nalpha alpha.example 18081\nbeta beta.example 18082\n' >"$KARB_ETC/instances"
 printf 'TRAEFIK_DYNAMIC=%s\nPAUSED_URL=http://127.0.0.1:18999\n' "$T/traefik" >"$KARB_ETC/ctl.env"
 
-# A stub `karb` per build: mkbin <name> [reported version] [broken|badaudit].
+# A stub `karb` per build: mkbin <name> [reported version] [broken|badaudit|crash]
+# (`nomaint` added for a program without maintenance mode).
 # `serve` "migrates" by appending a line to the database, then reports ready
 # unless the build is broken; `audit verify` fails for a badaudit build.
 mkbin() {
 	printf '#!/usr/bin/env bash\nset -eu\nname=%s version=%s mode=%s\n' "$1" "${2:-$1}" "${3:-}" >"$T/$1.bin"
-	[[ ${3:-} == nomaint ]] || echo '# knows x-karb-maintenance' >>"$T/$1.bin"
+	[[ ${3:-} == *nomaint ]] || echo '# knows x-karb-maintenance' >>"$T/$1.bin"
 	cat >>"$T/$1.bin" <<'EOF'
 # A credential path is <dir named for the site>/config.
 site_of() { local b; b=$(basename "$1" .toml); [[ $b != config ]] || b=$(basename "$(dirname "$1")"); echo "$b"; }
@@ -60,10 +61,11 @@ c.commit()' "$db" "$(cat "$STUB/writes-$name")"
 	else
 		echo "migrated by $name" >>"$db"
 	fi
-	[[ $mode == broken ]] || touch "$STUB/ready/$2" ;;
+	[[ $mode != crash* ]] || exit 1
+	[[ $mode == broken* ]] || touch "$STUB/ready/$2" ;;
 --version) echo "karb ${version#v}" ;;
 health) [[ -f $STUB/ready/$(site_of "$3") ]] ;;
-audit) [[ $mode != badaudit ]] && echo "ok: 1 events" ;;
+audit) [[ $mode != badaudit* ]] && echo "ok: 1 events" ;;
 status)
 	# v0.2.0 does not know the `currency` key, as v0.18.35 does not.
 	n=$(grep -n -m1 '^currency' "$3" | cut -d: -f1 || true)
@@ -101,6 +103,9 @@ mkbin t020 v0.2.0
 mkbin t030 v0.3.0 broken
 mkbin t040 v0.4.0 badaudit
 mkbin t050 v0.5.0 flags
+# Without maintenance mode: checked open, so the backup goes back only when
+# nothing was written.
+mkbin o040 v0.4.0 badaudit-nomaint
 
 # systemctl: logs every call; start/restart runs the site's pinned binary;
 # the backup unit copies the database like `karb backup --dir` would (an
@@ -230,6 +235,7 @@ if [[ -f $f ]] && grep -q x-karb-maintenance "$KARB_LIB/sites/$s"; then
 	if [[ -n $sent && $sent == "$(head -1 "$f")" ]]; then
 		echo "$sent" >>"$STUB/values"
 	else
+		[[ ! -f $STUB/letsin ]] || exit 0
 		[[ " $* " != *' -D - '* ]] || printf 'HTTP/1.1 503\r\nx-karb-maintenance: on\r\n'
 		[[ " $* " != *' -fsS '* ]] || exit 22
 	fi
@@ -426,11 +432,11 @@ check "deploy of a broken tag leaves v0.2.0" [ "$(link beta)" = "$KARB_LIB/versi
 before=$(db beta)
 # No proof for the pair: an automatic call takes no backup, it closes the site.
 touch "$T/unreadable"
-check "deploy that fails its smoke, no proof" not run deploy beta "$T/t040.bin" v0.4.0 v0.4.0
+check "deploy that fails its smoke, no proof" not run deploy beta "$T/o040.bin" v0.4.0 v0.4.0
 check "no proof, unreadable log: not taken for unwritten" grep -q 'what was written since the backup could not be read' "$T/out"
 rm -f "${T:?}/unreadable"
 check "no proof: says the site is closed and why" grep -q 'beta is CLOSED: it cannot go back by itself: there is no there-and-back proof' "$T/out"
-check "no proof: the database is as the new program left it" [ "$(db beta)" = "$(printf '%s\nmigrated by t040' "$before")" ]
+check "no proof: the database is as the new program left it" [ "$(db beta)" = "$(printf '%s\nmigrated by o040' "$before")" ]
 check "no proof: the site is off" grep -q 'disable --now karb@beta.service' "$T/log"
 check "no proof: a person's rollback changes nothing" not run rollback beta
 check "no proof: and says so" grep -q 'nothing was changed and beta is not running (this command did not stop it): there is no there-and-back proof' "$T/out"
@@ -440,7 +446,7 @@ check "rollback over the backup, named" run rollback beta --with-backup
 check "it says what is newer than the backup" grep -q 'Newer than it, and gone from the site after this:' "$T/out"
 check "over the backup: back on v0.2.0" [ "$(link beta)" = "$KARB_LIB/versions/karb-v0.2.0" ]
 check "over the backup: the database from before" [ "$(db beta)" = "$(printf '%s\nmigrated by t020' "$before")" ]
-check "over the backup: the newer one kept aside" grep -lq 'migrated by t040' "$KARB_STATE/karb/beta/"karb.db.before-*
+check "over the backup: the newer one kept aside" grep -lq 'migrated by o040' "$KARB_STATE/karb/beta/"karb.db.before-*
 check "rollback is used once" not run rollback beta
 check "resume after it" run resume beta
 
@@ -474,8 +480,8 @@ cp "$T/beta.toml.keep" "$KARB_ETC/beta.toml"
 check "config: with the line out it goes back" run rollback beta
 # The same when a deploy would go back by itself: closed, for a person.
 echo 'currency = "IRR"' >>"$KARB_ETC/beta.toml"
-prove "$KARB_LIB/versions/karb-v0.2.0" "$T/t040.bin"
-check "config: a failed deploy does not go back" not run deploy beta "$T/t040.bin" v0.4.0 v0.4.0
+prove "$KARB_LIB/versions/karb-v0.2.0" "$T/o040.bin"
+check "config: a failed deploy does not go back" not run deploy beta "$T/o040.bin" v0.4.0 v0.4.0
 check "config: closed, and says why" grep -q 'beta is CLOSED: .*cannot read .*currency' "$T/out"
 check "config: still the new program" [ "$(link beta)" = "$KARB_LIB/versions/karb-v0.4.0" ]
 cp "$T/beta.toml.keep" "$KARB_ETC/beta.toml"
@@ -529,22 +535,22 @@ check "back from it" run rollback beta --with-backup
 # A deploy whose smoke fails, without a proof: back by itself when nothing was written.
 realdb "$KARB_STATE/karb/beta/karb.db" 1
 rm -f "${KARB_LIB:?}"/proofs/*
-check "deploy, nothing written: fails" not run deploy beta "$T/t040.bin" v0.4.0 v0.4.0
+check "deploy, nothing written: fails" not run deploy beta "$T/o040.bin" v0.4.0 v0.4.0
 check "deploy, nothing written: says so" grep -q 'nothing was written since the backup' "$T/out"
 check "deploy, nothing written: back and open" [ "$(link beta)" = "$KARB_LIB/versions/karb-v0.2.0" -a -f "$T/ready/beta" ]
 check "deploy, nothing written: not suspended" not grep -q 'CLOSED' "$T/out"
-echo event_log >"$T/writes-t040"
-check "deploy, an event written: fails" not run deploy beta "$T/t040.bin" v0.4.0 v0.4.0
+echo event_log >"$T/writes-o040"
+check "deploy, an event written: fails" not run deploy beta "$T/o040.bin" v0.4.0 v0.4.0
 check "deploy, an event written: closed for a person" grep -q 'beta is CLOSED: .*something was written since the backup' "$T/out"
 check "deploy, an event written: still the new program, its event kept" [ "$(link beta)" = "$KARB_LIB/versions/karb-v0.4.0" -a "$(python3 -I -c 'import sqlite3,sys; print(sqlite3.connect(sys.argv[1]).execute("select count(*) from event_log").fetchone()[0])' "$KARB_STATE/karb/beta/karb.db")" = 1 ]
 check "deploy, closed: resume" run resume beta
 check "deploy, closed: and back by hand" run rollback beta --with-backup
 # Any other table that changed stops it, known to this script or not.
 for t in a_table_nobody_named change:a_table_nobody_named pageview_daily sessions visit_session change:heartbeat change:job_state change:subscription_bookmark change:outbox; do
-	rm -f "${T:?}/writes-t040"
+	rm -f "${T:?}/writes-o040"
 	realdb "$KARB_STATE/karb/beta/karb.db" 1
-	echo "$t" >"$T/writes-t040"
-	check "deploy, $t written: fails" not run deploy beta "$T/t040.bin" v0.4.0 v0.4.0
+	echo "$t" >"$T/writes-o040"
+	check "deploy, $t written: fails" not run deploy beta "$T/o040.bin" v0.4.0 v0.4.0
 	case $t in
 	a_table_nobody_named)
 		check "deploy, an unknown table written: closed, and names it" grep -q 'beta is CLOSED: .*something was written since the backup (a_table_nobody_named)' "$T/out"
@@ -561,17 +567,17 @@ for t in a_table_nobody_named change:a_table_nobody_named pageview_daily session
 	*) check "deploy, only $t written: goes back" grep -q 'nothing was written since the backup' "$T/out" ;;
 	esac
 done
-rm -f "${T:?}/writes-t040"
+rm -f "${T:?}/writes-o040"
 # `upgrade` itself, when the new program serves but never says it is ready.
 realdb "$KARB_STATE/karb/beta/karb.db" 1
 touch "$T/unreadyonce"
-check "upgrade, not ready, nothing written: fails" not run upgrade beta "$T/t040.bin" v0.4.0
+check "upgrade, not ready, nothing written: fails" not run upgrade beta "$T/o040.bin" v0.4.0
 check "upgrade, nothing written: rolled back" grep -q 'upgrade failed and was rolled back' "$T/out"
 check "upgrade, nothing written: the old program, ready" [ "$(link beta)" = "$KARB_LIB/versions/karb-v0.2.0" -a -f "$T/ready/beta" ]
-echo event_log >"$T/writes-t040"
+echo event_log >"$T/writes-o040"
 touch "$T/unreadyonce"
-check "upgrade, not ready, written: fails" not run upgrade beta "$T/t040.bin" v0.4.0
-rm -f "${T:?}/writes-t040"
+check "upgrade, not ready, written: fails" not run upgrade beta "$T/o040.bin" v0.4.0
+rm -f "${T:?}/writes-o040"
 check "upgrade, written: closed for a person" grep -q 'beta is CLOSED: .*not ready on karb-v0.4.0.*(event_log)' "$T/out"
 check "upgrade, written: says what to run" grep -q 'karb-ctl rollback beta --with-backup' "$T/out"
 check "upgrade, written: the data stays" [ "$(python3 -I -c 'import sqlite3, sys; print(sqlite3.connect(sys.argv[1]).execute("SELECT count(*) FROM event_log").fetchone()[0])' "$KARB_STATE/karb/beta/karb.db")" = 1 ]
@@ -591,13 +597,67 @@ check "... and nothing changed" [ "$(link beta)" = "$KARB_LIB/versions/karb-v0.5
 prove "$KARB_LIB/versions/karb-v0.2.0" "$KARB_LIB/versions/karb-v0.5.0"
 check "and back" run rollback beta
 # A deploy that fails its smoke, with a proof, goes back and keeps the data.
-prove "$KARB_LIB/versions/karb-v0.2.0" "$T/t040.bin"
+prove "$KARB_LIB/versions/karb-v0.2.0" "$T/o040.bin"
 echo 'order before the deploy' >>"$KARB_STATE/karb/beta/karb.db"
-check "deploy that fails its smoke, with a proof" not run deploy beta "$T/t040.bin" v0.4.0 v0.4.0
+check "deploy that fails its smoke, with a proof" not run deploy beta "$T/o040.bin" v0.4.0 v0.4.0
 check "it redeployed the previous version" grep -q 'redeploying the previous version' "$T/out"
 check "with a proof: back on v0.2.0, ready" [ "$(link beta)" = "$KARB_LIB/versions/karb-v0.2.0" -a -f "$T/ready/beta" ]
-check "with a proof: what the new one wrote stays" grep -q 'migrated by t040' "$KARB_STATE/karb/beta/karb.db"
+check "with a proof: what the new one wrote stays" grep -q 'migrated by o040' "$KARB_STATE/karb/beta/karb.db"
 check "deploy of a good tag" run deploy beta "$T/t020.bin" v0.2.0 v0.2.0
+
+# --- closed until it has passed -------------------------------------------------
+# A failure at each step goes back by itself, although the new program changed
+# a row as a migration does.
+mkbin x-crash v0.6.0 crash
+mkbin x-unready v0.6.0 broken
+mkbin x-audit v0.6.0 badaudit
+mkbin x-open v0.6.0
+mkbin x-good v0.6.1
+rows() { python3 -I -c 'import sqlite3, sys; print("\n".join(sqlite3.connect(sys.argv[1]).iterdump()))' "$KARB_STATE/karb/beta/karb.db"; }
+asbefore() { # asbefore <what failed>
+	check "closed, $1: the rows as before the upgrade" [ "$(rows)" = "$before" ]
+	check "closed, $1: the old program, up and open" [ "$(link beta)" = "$KARB_LIB/versions/karb-v0.2.0" -a -f "$T/ready/beta" -a ! -e "$KARB_STATE/karb/beta/maintenance" ]
+	check "closed, $1: nothing unfinished" [ ! -e "$KARB_LIB/sites/beta.job" -a ! -e "$KARB_LIB/sites/beta.swap" ]
+}
+realdb "$KARB_STATE/karb/beta/karb.db" 1
+before=$(rows)
+for x in x-crash:start x-unready:readiness x-audit:smoke x-open:version x-open:letsin; do
+	b=${x%:*} step=${x#*:}
+	echo change:a_table_nobody_named >"$T/writes-$b"
+	want=v0.6.0
+	[[ $step != version ]] || want=v0.6.9
+	[[ $step != letsin ]] || touch "$T/letsin"
+	check "closed, $step: fails" not run deploy beta "$T/$b.bin" "v0.6.0-f.$step" "$want"
+	rm -f "${T:?}/letsin" "${T:?}/writes-$b"
+	check "closed, $step: it had changed a row" grep -q 'closed to visitors while it is checked' "$T/out"
+	case $step in
+	start | readiness) reason='not ready' ;;
+	smoke | version) reason='its smoke test' ;;
+	letsin) reason='it does not turn visitors away' ;;
+	esac
+	check "closed, $step: says why" grep -qF "failed ($reason)" "$T/out"
+	check "closed, $step: nothing more is tried" not grep -q 'redeploying the previous version' "$T/out"
+	asbefore "$step"
+done
+check "closed, smoke: says it rolled back" not run deploy beta "$T/x-audit.bin" v0.6.0-f.again v0.6.0
+check "closed, smoke: in words" grep -q 'failed its smoke test and was rolled back' "$T/out"
+echo change:a_table_nobody_named >"$T/writes-x-unready"
+check "closed, upgrade alone: fails" not run upgrade beta "$T/x-unready.bin" v0.6.0-f.plain
+rm -f "${T:?}/writes-x-unready"
+check "closed, upgrade alone: rolled back" grep -q 'upgrade failed and was rolled back' "$T/out"
+asbefore 'upgrade alone'
+echo change:a_table_nobody_named >"$T/writes-x-good"
+# Only this run's record counts.
+rm -f "${KARB_LIB:?}/sites/beta.previous"
+check "closed, a good deploy with a migration" run deploy beta "$T/x-good.bin" v0.6.1 v0.6.1
+rm -f "${T:?}/writes-x-good"
+check "closed, it passed: open on the new program, its change kept" [ "$(link beta)" = "$KARB_LIB/versions/karb-v0.6.1" -a ! -e "$KARB_STATE/karb/beta/maintenance" -a "$(rows)" != "$before" ]
+check "closed, it passed: smoked once, inside" [ "$(grep -c 'smoke: beta ok' "$T/out")" = 1 ]
+check "closed, it passed: the way back is recorded" grep -q 'karb-v0.6.1' "$KARB_LIB/sites/beta.previous"
+check "back to v0.2.0 for what follows" run rollback beta --with-backup
+cp "$T/beta.db.keep" "$KARB_STATE/karb/beta/karb.db"
+check "deploy of a good tag, once more" run deploy beta "$T/t020.bin" v0.2.0 v0.2.0
+
 check "alpha untouched by beta's deploys" [ "$(link alpha)" = "$KARB_LIB/versions/karb-v2" ]
 
 # --- suspend and resume (#191) -------------------------------------------------
@@ -1131,7 +1191,7 @@ check "release: ... previous version up" rel_is v1.1.0
 
 # Both the new and the previous version fail to come up.
 cp "$KARB_LIB/versions/karb-v1.1.0-f.leads" "$T/r110.keep"
-sed -i 's/ mode=$/ mode=/; s/\[\[ $mode == broken \]\] || touch/[[ $mode == broken || -f $STUB\/allbroken ]] || touch/' "$KARB_LIB/versions/karb-v1.1.0-f.leads"
+sed -i 's/ mode=$/ mode=/; s/\[\[ $mode == broken\* \]\] || touch/[[ $mode == broken* || -f $STUB\/allbroken ]] || touch/' "$KARB_LIB/versions/karb-v1.1.0-f.leads"
 touch "$T/allbroken"
 check "release: rollback failed, exit 21" ends 21 upgrade-release rel v1.2.0
 check "release: ... job kept" grep -qx restored "$job"

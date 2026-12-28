@@ -1591,6 +1591,63 @@ cmd_provision() {
 	say "$site ready on $host ($(basename "$version"))"
 }
 
+# Whether the site can be closed while the new program is checked, and a cut in
+# that window is taken back at the next start. The header's name is in every
+# program that has maintenance mode.
+can_close() { LC_ALL=C grep -qaF "$PASS_HEADER" "$1" && recovers_before_start; }
+
+# The upgrade with the site closed from before the new program starts until it
+# has passed: nobody writes meanwhile, so whatever fails, the backup goes back
+# by itself, a migration's own changes included. With SMOKE_WANT set (`deploy`)
+# the smoke test runs inside the window, and failing it exits 5.
+upgrade_closed() { # upgrade_closed <site> <prev> <next>
+	local site=$1 prev=$2 next=$3 hp host port pre='' rc=0 why
+	hp=$(lookup "$site")
+	host=${hp% *} port=${hp#* }
+	lock_upgrade "$site" -w 60 || die "another run holds $(upgrade_lock "$site")"
+	no_pending_job "$site"
+	write_job "$site" backup "$prev" "$next" ''
+	"$SYSTEMCTL" stop "karb@$site.service"
+	say "backup before upgrade"
+	pre=$(take_backup "$site") || rc=$?
+	if ((rc != 0 && rc != DB_ONLY)); then
+		rm -f "$(job_file "$site")"
+		"$SYSTEMCTL" start "karb@$site.service" || true
+		die "no backup, no upgrade: $site restarted on $(basename "$prev")"
+	fi
+	why="could not be closed and switched"
+	if close_site "$site" && write_job "$site" switched "$prev" "$next" "$pre"; then
+		say "$site: $(basename "$prev") -> $(basename "$next"), closed to visitors while it is checked"
+		if point "$site" "$next"; then
+			"$SYSTEMCTL" start "karb@$site.service" || true
+			if ! wait_ready "$port"; then
+				why="not ready"
+			elif ! turns_visitors_away "$host" "$port"; then
+				why="it does not turn visitors away"
+			elif [[ -n ${SMOKE_WANT+x} ]] && ! (cmd_smoke "$site" "$SMOKE_WANT"); then
+				why=smoke
+			# Recorded before the site opens: from then on a recovery keeps it.
+			elif write_job "$site" opened "$prev" "$next" "$pre" && rm -f "$(maintenance_file "$site")"; then
+				job_done "$site" "$prev" "$next" "$pre"
+				say "$site ready on $(basename "$next"); pre-upgrade backup $pre"
+				return
+			else
+				why="could not be opened"
+			fi
+		fi
+	fi
+	say "$site: $(basename "$next") failed (${why/#smoke/its smoke test})"
+	rc=0
+	take_back "$site" || rc=$?
+	((rc == E_BACK)) ||
+		die "the way back is half done and $site stays closed or stopped: run karb-ctl upgrade-recover $site"
+	if [[ $why == smoke ]]; then
+		echo "karb-ctl: deploy to $site failed its smoke test and was rolled back; it runs $(basename "$prev") with the data from before" >&2
+		exit 5
+	fi
+	die "upgrade failed and was rolled back; $site runs $(basename "$prev") again (journalctl -u karb@$site)"
+}
+
 cmd_upgrade() {
 	local site=$1 bin=$2 label=${3:-} hp port prev next pre at
 	hp=$(lookup "$site")
@@ -1606,6 +1663,11 @@ cmd_upgrade() {
 	ensure_key_dirs "$site"
 	install_units "$site"
 	refresh_home_units
+	if can_close "$next"; then
+		upgrade_closed "$site" "$prev" "$next"
+		return
+	fi
+	# A program without maintenance mode is checked open.
 	# Stopped before the backup, so the backup is exactly the database the
 	# old binary left: a rollback loses no write.
 	"$SYSTEMCTL" stop "karb@$site.service"
@@ -2351,8 +2413,18 @@ cmd_rollback() {
 # when the new version is not ready), then smoke; a failed smoke rolls back to
 # the previous version and database.
 cmd_deploy() {
-	local site=$1 bin=$2 label=$3 version=${4:-}
-	(cmd_upgrade "$site" "$bin" "$label") || exit 4
+	local site=$1 bin=$2 label=$3 version=${4:-} before after rc=0
+	before=$(current_version "$site")
+	(SMOKE_WANT=$version cmd_upgrade "$site" "$bin" "$label") || rc=$?
+	((rc != 5)) || exit 1
+	((rc == 0)) || exit 4
+	after=$(current_version "$site")
+	# Smoked with the site closed. Otherwise (no maintenance mode, or nothing
+	# was switched) it is smoked here, open.
+	if [[ $after != "$before" ]] && can_close "$after"; then
+		say "deployed $label to $site"
+		return
+	fi
 	if ! (cmd_smoke "$site" "$version"); then
 		say "smoke failed on $site: redeploying the previous version"
 		(cmd_rollback "$site" --auto) || exit 6

@@ -353,7 +353,7 @@ Layout:
 |---|---|
 | `status [site]` | unit state, pinned version, `/readyz` code, newest backup, per site |
 | `provision <site> <binary> [label]` | installs the version, writes `/etc/karb/<site>.toml` (never overwritten), points the symlink, installs the units, enables the site and its daily backup timer, waits for `/readyz`, then writes the Traefik route. A site that already has a database (set up before karb-ctl) is backed up first and adopted |
-| `upgrade <site> <binary> [label]` | stops the site, backs it up, switches its symlink, starts it and waits for `/readyz`. If it isn't ready, puts back the previous binary **and the pre-upgrade database** (the failed one is moved aside, never deleted), restarts and exits non-zero |
+| `upgrade <site> <binary> [label]` | stops the site, backs it up, closes it ("Maintenance mode"), switches its symlink, starts the new version closed, waits for `/readyz` and checks that visitors are turned away, then opens. A failure before opening puts back the previous binary **and the pre-upgrade database** (the failed one is moved aside, never deleted), restarts and exits non-zero. A binary without maintenance mode goes up open, and goes back over the backup only when nothing was written since |
 | `upgrade-release <site> <vX.Y.Z>` | the unattended upgrade, to a release already in `versions/` with the site's feature set: waits for a running backup, stops the site, takes a fresh backup (database **and** files, or no upgrade), closes the site ("Maintenance mode"), starts the new version closed, smokes it, opens; on failure puts version and database back. No visitor writes between the backup and the opening. Refuses a release without maintenance mode, staged unit files that differ from the installed ones, installed units without the recovery before a start, a suspended or stopped site. Exits 0 upgraded, 20 as before, 21 rollback failed, 22 refused. A migration longer than `READY_TIMEOUT` (60 s) goes back cleanly; such a site is upgraded by a person with a higher value (`sudo READY_TIMEOUT=600 karb-ctl upgrade-release ...`) |
 | `upgrade-recover <site>` | finishes a `restore` or `rollback` that was cut short ("A cut in the middle"), and takes back an upgrade run that was killed before it opened the site (one that had passed keeps the new version); `upgrade-release` does the second first. Until then other changes to the site are refused (`suspend` and `backup` are not). `--pre-start` is the form `karb-recover@` runs before each start of `karb@` |
 | `backup <site>` | runs `karb-backup@<site>` once (database copy, then files archive, as the site's user) and prints the new database file |
@@ -370,7 +370,7 @@ Layout:
 | `pack-apply <site> <pack> [vars-file\|-] [look]` | `karb pack apply --pack <pack>` as the site's own user, in the given look when there is one (`--direction`; `-` stands for no vars file); the vars file (business name, city and the client's other details) is handed to the site's process as a systemd credential, never read by karb-ctl. A running site is restarted afterwards, since the pack switches its modules (#366) |
 | `hub-status` | the hub unit's state, its version and `NRestarts`; says so when the hub is not installed |
 | `hub-upgrade <binary> <version>` | upgrades the Bale hub (see "Bale hub: upgrades"). Does nothing and exits 0 when `karb-hub.service` is not installed |
-| `deploy <site> <binary> <label> [version]` | what `deploy.sh onprem` runs: `upgrade`, then `smoke`; a failed smoke runs `rollback`. Exits 4 when the upgrade itself failed (already rolled back), 1 when the smoke failed and was rolled back, 6 when the rollback failed |
+| `deploy <site> <binary> <label> [version]` | what `deploy.sh onprem` runs: `upgrade` with `smoke` before the site opens (after it, then `rollback`, for a binary without maintenance mode). Exits 4 when the upgrade itself failed (already rolled back), 1 when the smoke failed and was rolled back, 6 when the rollback failed |
 
 ### First install of the recovery unit
 
@@ -436,7 +436,7 @@ every request, so no restart is needed. While it is there:
 The file must be readable by the site's user (give it the data directory's
 owner, mode 0600).
 
-`upgrade-release` uses it in this order, holding karb-ctl's host lock and
+`upgrade`, `deploy` and `upgrade-release` use it in this order, holding karb-ctl's host lock and
 `flock` on `/usr/local/lib/karb/sites/<site>.upgrade.lock` to the end. Each
 step is written to `/usr/local/lib/karb/sites/<site>.job` (writable by root
 only: phase, previous version, new version, pre-upgrade database copy):
@@ -445,7 +445,8 @@ only: phase, previous version, new version, pre-upgrade database copy):
 2. write the maintenance file (64 random hex characters, mode 0600, the data
    directory's owner; never printed, logged or put on a command line);
 3. `switched`: switch the symlink, start, wait for `/readyz`, check that a
-   request without the value is turned away, smoke test with the value;
+   request without the value is turned away, smoke test with the value
+   (`upgrade` alone has no smoke test);
 4. passed: `opened`, remove the maintenance file, remove the job. Failed:
    restore the previous database and version, remove the file, start.
 

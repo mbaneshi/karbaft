@@ -1,16 +1,27 @@
 # Keeping visitors out until the new program is checked
 
-For session 5. Written by session accounts, 28 December. A proposal, not built.
+For session 5. Written by session accounts, 28 December. **Built** on claude/cut-proof-rollback (not in a
+release, not run under systemd).
 
-## The answer
+## What it does
 
-Close the site from before the new program starts until it has passed. Then nobody can have written, so any
-failure before opening goes back over the backup with no comparison at all, a migration's own changes
-included. No digest is needed inside the window; `karb-ctl upgrade-release` already works like this.
+`upgrade`, `deploy` and `upgrade-release` close the site from before the new program starts until it has
+passed. Nobody can have written, so any failure before opening goes back over the backup with no comparison,
+a migration's own changes included. A power cut in the window is taken back at the next start.
 
-A digest taken after the migration would only matter for a failure after opening, and with `deploy`'s smoke
-test inside the window there is none. It would add about 7 s per GB twice, to catch one thing: a command
-typed on the server during the window, which is lost on the way back (`upgrade-release` loses it too).
+The digest of every row has one job left: a return somebody asks for **after** the site has opened
+(`karb-ctl rollback`), and the upgrade of a program without maintenance mode, which goes up open as before.
+
+## Who tries again after a 503
+
+| sender | tries again? |
+|---|---|
+| payment gateway's return (`GET /pay/callback`) | the maintenance page reloads itself every 20 s; `payment.reconcile` asks the gateway about intents open over 15 min and settles the paid ones. The gateway's own time limit to verify was **not checked** |
+| webhooks (`POST /hooks/…`) | no real provider sends one today (only the fake one for tests) |
+| Bale | nothing is sent to the site; the server polls |
+| Bale hub | asks again every 5 s for up to 15 min |
+| host agent | calls out to the control room and retries with backoff |
+| visitors and apps | `Retry-After: 120` |
 
 ## A job that runs in between
 
@@ -20,18 +31,9 @@ the start-up bookkeeping (job rows, expired wallet holds released) and the heart
 the backup and done again by whichever program starts. Read in the code, and seen once: closed for 90 s, an
 empty site's data stayed equal. A sender that does not retry after 503 was not checked.
 
-## What it takes
-
-`upgrade` uses `upgrade-release`'s steps: the upgrade lock, the job record (so a power cut in the window is
-taken back at the next start), `close_site`, readiness, for `deploy` the smoke test, open. A program without
-closed mode goes on open, with the digest rule as now. About 40 lines of karb-ctl, their tests and new
-cases in test-cut. **Not small enough to build beside 13's reading**, so it is not built.
-
 ## Seconds closed
 
-About **2 more**: 0.4 s to ready (1 s on a first start), 0.06 s for the smoke commands, the 1 s readiness
-poll. Debug build, empty site, no systemd-run. The migration's own time is closed already today (the site is
-not serving) and was not measured on a large database. A failed start stays closed up to 60 s.
+SEC
 
 ## The three extra tables
 
