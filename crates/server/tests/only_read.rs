@@ -704,3 +704,42 @@ async fn every_offered_block_can_be_stored() {
     let kept: Vec<&str> = kept.iter().filter_map(|d| d["type"].as_str()).collect();
     assert_eq!(kept, ["badge"]);
 }
+
+#[tokio::test]
+async fn no_command_adds_motion_and_a_stored_one_stays() {
+    let t = setup().await;
+    let button = |style: Value| json!({"id": "n", "type": "button", "props": {"label": "رزرو", "href": "/"}, "style": style});
+    let data = json!({"slug": "m", "title": "t", "published": true,
+                      "doc": {"sections": [{"blocks": [button(json!({"motion": "floating"}))]}]}});
+    refused(
+        "motion",
+        run(&t, "page.create", json!({"data": data})).await,
+    );
+    let made = run(&t, "page.create", json!({"data": page("a", Value::Null)}))
+        .await
+        .unwrap();
+    let id = made["id"].as_str().unwrap().to_owned();
+
+    // As a build that wrote it left the row.
+    let row = json!({"sections": [{"blocks": [button(json!({"motion": "floating"}))]}]});
+    sqlx::query("UPDATE site_page SET data = json_set(data, '$.doc', json(?)) WHERE id = ?")
+        .bind(row.to_string())
+        .bind(&id)
+        .execute(&t.state.pool)
+        .await
+        .unwrap();
+    assert!(visit(&t, "/a").await.contains("karb-float"));
+    let (data, version) = stored(&t, &id).await;
+    let body = json!({"data": data, "version": version});
+    let (status, b) = call(&t, "PUT", &format!("/v1/entities/page/{id}"), Some(body)).await;
+    assert_eq!(status, StatusCode::OK, "{b}");
+
+    assert!(
+        !t.state
+            .commands
+            .list()
+            .to_string()
+            .contains("\"motion\":{\"anyOf\""),
+        "a command's input schema offers motion"
+    );
+}

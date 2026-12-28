@@ -152,6 +152,11 @@ steps!(
     #[schemars(extend("x-labels" = ["آهسته‌تر از صفحه"]))]
     Scroll { Drift = "drift" }
 );
+// Endless movement, one word each. Pure (words).
+steps!(
+    #[schemars(extend("x-labels" = ["شناور"]))]
+    Motion { Floating = "floating" }
+);
 // A box's shadow: `none` also removes the one a look gives it.
 steps!(
     #[schemars(extend("x-labels" = ["بدون سایه", "ملایم", "عمیق", "سخت"]))]

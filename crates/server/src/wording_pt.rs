@@ -53,6 +53,7 @@ pub const PT: &[(&str, &str)] = &[
     ("admin_login", "Acesso de administrador"),
     ("member_login", "Iniciar sessão"),
     ("dark_mode", "Modo escuro"),
+    ("motion_stop", "Parar o movimento"),
     ("credit", "Desenhado e desenvolvido por:"),
     ("not_found_title", "Página não encontrada"),
     ("not_found_text", "Voltar à página inicial"),

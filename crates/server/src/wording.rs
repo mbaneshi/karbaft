@@ -56,6 +56,7 @@ pub fn t(lang: Lang, key: &str) -> &'static str {
         "admin_login" => ("ورود مدیر", "دخول المدير", "Admin sign-in"),
         "member_login" => ("ورود کاربران", "دخول المستخدمين", "Sign in"),
         "dark_mode" => ("حالت تیره", "الوضع الداكن", "Dark mode"),
+        "motion_stop" => ("توقف حرکت", "إيقاف الحركة", "Stop motion"),
         "credit" => (
             "طراحی و توسعه:",
             "التصميم والتطوير:",

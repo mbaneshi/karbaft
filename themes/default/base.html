@@ -300,11 +300,16 @@ section.band > .block:last-child { margin-block-end: 0; }
 /* A header laid over a full-height hero starts below the line, not on it. */
 body:has(> .sample-strip):has(.hero-full) .site-nav { position: absolute; inset-block-start: auto; }
 </style>{% endif %}
+{#- The visitor's stop for endless movement, read before first paint so a stopped page never starts. #}
+{%- if motion_stop %}<script data-motion-first>try{localStorage.getItem("site.motion")=="still"&&document.documentElement.setAttribute("data-still","")}catch(e){}</script>{% endif %}
 </head>
 <body>{% if sample_site %}
 <aside class="sample-strip">{{ t("sample_site") }}</aside>{% endif %}
 {#- Header and footer are site slots (chrome settings); the markup after `else` is the fallback when a slot cannot render. -#}
 {% if site.header %}{{ site.header }}{% else %}<nav class="site-nav" aria-label="{{ t("main_nav") }}"><span class="nav-edge" aria-hidden="true"></span><a class="brand" href="{{ site.home|default("/")|safe_url }}">{% if site.logo_file %}<img class="brand-mark brand-logo" src="/media/{{ site.logo_file }}?w=240" alt="" height="28">{% endif %}{{ site.name }}</a>{% for p in site.nav_pages %}<a href="/{{ p.slug }}">{{ p.title }}</a>{% endfor %}{% if site.has_posts %}<a href="/blog">{{ t("blog") }}</a>{% endif %}{% for a in site.alternates %}<a class="lang-switch" href="{{ a.href|safe_url }}" hreflang="{{ a.lang }}" lang="{{ a.lang }}">{{ a.label }}</a>{% endfor %}<button type="button" class="mode-switch" data-mode-switch aria-label="{{ t("dark_mode") }}" hidden><span class="to-dark">{{ icon("moon") }}</span><span class="to-light">{{ icon("sun") }}</span></button><span class="nav-edge" aria-hidden="true"></span></nav>{% endif %}
+{%- if motion_stop %}
+<div class="motion-bar"><button type="button" class="motion-stop" data-motion-stop aria-pressed="false" hidden>{{ t("motion_stop") }}</button></div>
+<script data-motion-stop>(function(){var r=document.documentElement,b=document.querySelector("button[data-motion-stop]"),k="site.motion",v=r.hasAttribute("data-still");function show(){r.toggleAttribute("data-still",v);b.setAttribute("aria-pressed",v)}b.hidden=false;show();b.addEventListener("click",function(){v=!v;try{v?localStorage.setItem(k,"still"):localStorage.removeItem(k)}catch(e){}show()})})()</script>{% endif %}
 {% block main %}<main>{% block content %}{% endblock %}</main>{% endblock %}
 {#- The cart link and its count, on every page of a store that takes orders. The store's own pages bring it themselves (they have `data.ordering`). #}
 {%- if site.cart and (data is undefined or data.ordering is undefined) %}{% set bp = "" if site.home|default("/") == "/" else site.home %}{% include "shop/tray.html" ignore missing %}{% endif %}

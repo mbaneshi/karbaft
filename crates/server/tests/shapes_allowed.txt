@@ -20,6 +20,8 @@
 + page style.text_fill*
 # Only read: `scroll` (node::WRITES_SCROLL is off; tests/only_read.rs tries to write it).
 + page style.scroll*
+# Only read: `motion` (node::WRITES_MOTION is off; tests/only_read.rs tries to write it).
++ page style.motion*
 # Only read: no currency but the rial is open, and a rial order carries none.
 + record shop_order.currency*
 + input shop_order*

@@ -196,6 +196,15 @@
           "با فاصلهٔ برابر"
         ]
       },
+      "Motion": {
+        "enum": [
+          "floating"
+        ],
+        "type": "string",
+        "x-labels": [
+          "شناور"
+        ]
+      },
       "PageDoc": {
         "properties": {
           "sections": {
@@ -971,6 +980,17 @@
               }
             ],
             "description": "A stack: its children along its direction."
+          },
+          "motion": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/Motion"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "A decorative block: it keeps moving while the page is open (not with\n`enter` or `scroll`)."
           },
           "pad": {
             "anyOf": [
@@ -6068,6 +6088,9 @@
                   "پیش‌فرض"
                 ]
               },
+              "motion": {
+                "x-hint": "فقط وقتی دیده می‌شود که پویانمایی سایت روشن باشد و بازدیدکننده حرکت کمتر نخواسته باشد."
+              },
               "scroll": {
                 "x-hint": "فقط وقتی دیده می‌شود که پویانمایی سایت روشن باشد و بازدیدکننده حرکت کمتر نخواسته باشد."
               }
@@ -7015,7 +7038,8 @@
           "span",
           "span_rows",
           "stay",
-          "scroll"
+          "scroll",
+          "motion"
         ],
         "x-widget": "blocks"
       },

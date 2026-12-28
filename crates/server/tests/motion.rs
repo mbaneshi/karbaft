@@ -281,3 +281,42 @@ async fn motion_adds_no_script() {
         assert!(scripts(&a).1 < 2048, "{:?}", scripts(&a));
     }
 }
+
+#[tokio::test]
+async fn floating_stops_with_the_page_s_button_and_a_still_page_has_none() {
+    karb_core::site::node::write_motion_in_tests();
+    karb_core::site::node::write_look_in_tests();
+    let doc = |motion: bool| {
+        let mut badge =
+            json!({"id": "bd", "type": "button", "props": {"label": "رزرو", "href": "/"}});
+        if motion {
+            badge["style"] = json!({"motion": "floating"});
+        }
+        json!({"sections": [{"blocks": [badge]}]})
+    };
+    let page = |d: Value| async move {
+        let t = setup(d).await;
+        t.get("/motion").await
+    };
+    let html = page(doc(true)).await;
+    for part in [
+        "@keyframes karb-float",
+        "@media (prefers-reduced-motion:no-preference){:root:not([data-still]) section>.block[id=\"bd\"]{animation:karb-float",
+        "data-motion-stop aria-pressed=\"false\" hidden>توقف حرکت</button>",
+        "<script data-motion-first>",
+        "@media (prefers-reduced-motion:reduce){.motion-bar{display:none}}",
+    ] {
+        assert!(html.contains(part), "{part}: {html}");
+    }
+    // The button is in the frame, ahead of the page's own words.
+    assert!(html.find("motion-stop\"").unwrap() < html.find("<main").unwrap());
+    let scripts: usize = html
+        .split("<script")
+        .skip(1)
+        .filter(|s| !s.starts_with(" data-bazdid"))
+        .map(|s| s.split("</script>").next().unwrap().len())
+        .sum();
+    assert!(scripts < 2048, "{scripts}");
+    let still = page(doc(false)).await;
+    assert!(!still.contains("data-motion-stop") && !still.contains("karb-float"));
+}
