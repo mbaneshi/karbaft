@@ -329,6 +329,12 @@ def guard_counts(tree, work):
     return dict(re.findall(r"\b([A-Z][A-Z_]+)=(\d+)", out))
 
 
+# debt_guard's constant -> the name it prints
+LISTED = {"MODULE_SQLITE_ONLY_QUERIES": "SQLITE_ONLY", "MODULE_SQLITE_TYPES": "SQLITE_TYPES",
+          "CLOSED_LANGUAGE_LINES": "CLOSED_LANG", "CLOSED_CURRENCY_LINES": "CLOSED_CUR",
+          "LANGUAGE_LINES_OUTSIDE_THE_KERNEL": "LANGUAGE_LINES"}
+
+
 def set_up(work):
     tree = os.path.join(work, "repo")
     origin = os.path.join(work, "origin.git")
@@ -340,12 +346,9 @@ def set_up(work):
           read(os.path.join(REPO, "crates/core/tests/support/code_only.rs")))
     guard = read(os.path.join(REPO, "crates/core/tests/debt_guard.rs"))
     write(tree, "crates/core/tests/debt_guard.rs", guard)
-    listed = {"MODULE_SQLITE_ONLY_QUERIES": "SQLITE_ONLY", "MODULE_SQLITE_TYPES": "SQLITE_TYPES",
-              "CLOSED_LANGUAGE_LINES": "CLOSED_LANG", "CLOSED_CURRENCY_LINES": "CLOSED_CUR",
-              "LANGUAGE_LINES_OUTSIDE_THE_KERNEL": "LANGUAGE_LINES"}
     counts = guard_counts(tree, work)
     guard = re.sub(r"(?m)^(const ([A-Z_]+): usize = )\d+;",
-                   lambda m: f"{m[1]}{counts[listed.get(m[2], m[2])]};", guard)
+                   lambda m: f"{m[1]}{counts[LISTED.get(m[2], m[2])]};", guard)
     write(tree, "crates/core/tests/debt_guard.rs", guard)
     tidy(tree)
     git(tree, "init", "-q", "-b", "dev")
@@ -455,6 +458,60 @@ def main():
             change(tree)
             code, out = run(tree, mapped, commit(tree, name), script)
             report(name, (code == 0) == passes and reason in out, out)
+        git(tree, "push", "-q", "-f", "origin", f"{base}:dev")
+
+        # Raw SQL and SQLite types: the modules' counters against the whole workspace.
+        git(tree, "checkout", "-q", "-f", "-B", "fault", base)
+        git(tree, "clean", "-q", "-fd")
+        load = ('pub fn load(pool: &SqlitePool) {\n'
+                '    let _ = (pool, sqlx::query("SELECT rowid FROM item"));\n}\n')
+        write(tree, "crates/modules/shop/src/lib.rs", "pub mod more;\nuse sqlx::SqlitePool;\n\n" + load)
+        write(tree, "crates/modules/shop/src/more.rs", "use sqlx::SqlitePool;\n\npub fn keep(_: &SqlitePool) {}\n")
+
+        def numbers(t):
+            """debt_guard's constants as this tree counts."""
+            found = guard_counts(t, work)
+            path = "crates/core/tests/debt_guard.rs"
+            write(t, path, re.sub(r"(?m)^(const ([A-Z_]+): usize = )\d+;",
+                                  lambda m: f"{m[1]}{found[LISTED.get(m[2], m[2])]};", read(os.path.join(t, path))))
+
+        numbers(tree)
+        tidy(tree)
+        with_sql = commit(tree, "base with SQL")
+        git(tree, "push", "-q", "-f", "origin", f"{with_sql}:dev")
+
+        def load_to_the_server(t):
+            edit("crates/modules/shop/src/lib.rs", "use sqlx::SqlitePool;\n\n" + load, "")(t)
+            add("crates/server/src/other.rs", "\nuse sqlx::SqlitePool;\n\n" + load)(t)
+
+        def load_beside_its_import(t):
+            edit("crates/modules/shop/src/lib.rs", "use sqlx::SqlitePool;\n\n" + load, "")(t)
+            add("crates/modules/shop/src/more.rs", "\n" + load)(t)
+
+        kept = "the lines are still in the workspace"
+        for name, change, passes, reasons in (
+            ("4 raw SQL only changes crate", load_to_the_server, False,
+             (f"not counted: MODULE_RAW_QUERIES 1 -> 0, {kept}", f"not counted: SQLITE_ONLY 1 -> 0, {kept}",
+              f"not counted: SQLITE_TYPES 4 -> 2, {kept}", "no guard counter and no LEAVES row")),
+            ("4 raw SQL rises in the server",
+             both(load_beside_its_import, add("crates/server/src/other.rs",
+                  '\npub fn more() {\n    let _ = sqlx::query("PRAGMA x");\n}\n')), False,
+             ("RAW_QUERIES 1 -> 2", "SQLITE_ONLY_LINES 1 -> 2")),
+            ("4 a SQLite type rises in the server",
+             both(load_beside_its_import, add("crates/server/src/other.rs",
+                  "\npub fn hold(_: &sqlx::SqliteConnection, _: &sqlx::SqliteConnection) {}\n")), False,
+             ("SQLITE_TYPE_NAMES 4 -> 5",)),
+            ("4 a SQLite type that is gone counts", load_beside_its_import, True, ("MOVE ONLY", "SQLITE_TYPES 4 -> 3")),
+        ):
+            if only not in name:
+                continue
+            git(tree, "checkout", "-q", "-f", "-B", "fault", with_sql)
+            git(tree, "clean", "-q", "-fd")
+            change(tree)
+            numbers(tree)
+            tidy(tree)
+            code, out = run(tree, with_sql, commit(tree, name), script)
+            report(name, (code == 0) == passes and all(r in out for r in reasons), out)
         git(tree, "push", "-q", "-f", "origin", f"{base}:dev")
 
         # A move that lowers no number.

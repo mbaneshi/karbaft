@@ -21,7 +21,9 @@ What must hold:
  3. no stored shape or name changed: only the files named below may differ at all, and
     the string literals of the Rust source are the same ones, as often;
  4. no guard counter up and at least one down (debt_guard by its own print_the_counts,
-    boundary_ratchet.json per leak, a row of docs/architecture/LEAVES.md once dev has it).. A row
+    boundary_ratchet.json per leak, a row of docs/architecture/LEAVES.md once dev has it).
+    Raw SQL and SQLite types are also summed over every crate by debt_guard's measures: the
+    sum may not rise, and a fall in the modules counts only if the sum fell as much. A row
     of LEAVES.md does not fall because a whole file of it now stands in a row that stays;
  5. the checks of scripts/boundary-check pass on HEAD;
  6. every Rust item of BASE stands in HEAD with the same tokens, and every name in it
@@ -1491,6 +1493,29 @@ def left_over(base, head, paths):
     return out
 
 
+# debt_guard counts raw SQL and SQLite types in the modules only. The same three measures, by its
+# own functions, over every crate: this is added to a scratch copy of BASE's file.
+WORKSPACE_SQL = {
+    "MODULE_RAW_QUERIES": "RAW_QUERIES",
+    "SQLITE_ONLY": "SQLITE_ONLY_LINES",
+    "SQLITE_TYPES": "SQLITE_TYPE_NAMES",
+}
+PROBE = """
+#[test]
+fn move_only_counts_the_workspace() {
+    let (mut raw, mut only, mut types) = (0, 0, 0);
+    for file in all_source_files() {
+        let source = read(&file);
+        let code = lex(&source, false);
+        raw += occurrences(&code, "sqlx::query");
+        types += occurrences(&code, "SqliteConnection") + occurrences(&code, "SqlitePool");
+        only += lines_with(&lex(&source, true), |l| SQLITE_ONLY.iter().any(|k| l.contains(k)));
+    }
+    println!("\\nRAW_QUERIES={raw} SQLITE_ONLY_LINES={only} SQLITE_TYPE_NAMES={types}");
+}
+"""
+
+
 def run_guards(base, head, judges_ok, work, reasons, notes):
     """BASE's source-reading checks over HEAD's files, and debt_guard's counts over both."""
     block = re.search(r"^checks=\(\n(.*?)^\)", base.text("scripts/boundary-check"), re.S | re.M)
@@ -1533,9 +1558,20 @@ def run_guards(base, head, judges_ok, work, reasons, notes):
             raise Refuse(f"debt_guard did not print its counts: {(r.stdout + r.stderr)[-300:]}")
         return found
 
+    def workspace_sql(dir_):
+        r = run(dir_, probe, "crates/core", "move_only_counts_the_workspace", "--exact", "--nocapture")
+        found = {k: int(v) for k, v in re.findall(r"\b([A-Z][A-Z_]+)=(\d+)", r.stdout)}
+        if r.returncode or set(found) != set(WORKSPACE_SQL.values()):
+            raise Refuse(f"cannot count SQL over the workspace: {(r.stdout + r.stderr)[-300:]}")
+        return found
+
     base.write(root)
     base_judges = judges("base-judges", False)
+    probe = os.path.join(os.path.dirname(DEBT), "move_only_probe.rs")
+    with open(os.path.join(base_judges, probe), "wb") as f:
+        f.write(base.bytes(DEBT) + PROBE.encode())
     before = counts(base_judges)
+    all_before = workspace_sql(base_judges)
     shutil.rmtree(root)
     head.write(root)
     for path in sorted(head.tree):
@@ -1545,6 +1581,11 @@ def run_guards(base, head, judges_ok, work, reasons, notes):
             if r.returncode:
                 reasons.append(f"not in rustfmt's layout (the counters count lines): {path} (or a module it declares)")
     after = counts(base_judges)
+    all_after = workspace_sql(base_judges)
+    notes.append("over the whole workspace: " + " ".join(f"{k}={all_before[k]}->{all_after[k]}" for k in all_before))
+    for name, was in all_before.items():
+        if all_after[name] > was:
+            reasons.append(f"raw SQL or SQLite types rose over the whole workspace: {name} {was} -> {all_after[name]}")
     down = []
     if set(before) != set(after):
         reasons.append("debt_guard printed other counters")
@@ -1552,7 +1593,12 @@ def run_guards(base, head, judges_ok, work, reasons, notes):
         if after[name] > before[name]:
             reasons.append(f"a guard counter went up: {name} {before[name]} -> {after[name]}")
         elif after[name] < before[name]:
-            down.append(f"{name} {before[name]} -> {after[name]}")
+            fall = f"{name} {before[name]} -> {after[name]}"
+            whole = WORKSPACE_SQL.get(name)
+            if whole and all_before[whole] - all_after[whole] < before[name] - after[name]:
+                notes.append(f"not counted: {fall}, the lines are still in the workspace")
+            else:
+                down.append(fall)
     notes.append("debt_guard counts: " + " ".join(f"{k}={before[k]}->{after.get(k)}" for k in sorted(before)))
     head_judges = judges("head-judges", True)
     for file, crate in checks:
