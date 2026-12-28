@@ -2,35 +2,44 @@
 
 **Status (2026-12-28):** finished and measured on branch `claude/picture-sizes`,
 base `origin/train/v0.18.44` (8a78d4726). Not merged, no pull request. **Waits for
-the founder:** one expected page hash differs (below), and the storefront theme's
-square tiles look softer on some phones (below). Next, on a yes: refresh that one
-line and merge. One test is red on this branch until then.
+the founder:** one expected page hash differs, and before and after under the
+storefront theme is softer in two cells (both below). Next, on a yes: refresh that
+one line and merge. One test is red on this branch until then.
 
 ## Cause
 
 A template tells the browser how wide a picture will be drawn (`sizes`), and the
 browser picks the copy from that. One list of lengths per kind of place could not
-follow the grids: before and after stays two across on a phone, a gallery or a card
-grid is narrower than claimed from the tablet up, and the storefront theme draws its
-gallery two across on a phone.
-
-A gallery under the **default** theme is one across on a phone: 350 px at 390. There
-a 3x screen needs 1050 px and the 1280 copy is the right one, before and after.
+follow the grids.
 
 ## Repair
 
-`crates/server/src/render.rs`, nine lines. Every list except the portrait's starts
-with `auto`: a lazy picture (all of these are) then takes the copy for the width it
-is really drawn at, under any theme. The lengths after it are corrected for browsers
-that do not know `auto`. No script, no library, no kernel change, nothing stored,
-no layout change (every measured box is the same before and after).
+`crates/server/src/render.rs`. Lists that start with `auto` (a lazy picture then
+takes the copy for the width it is drawn at): a half, a before and after pair, the
+scrolling strip. `auto` reads no height, so a box that may crop does not have it:
+a card, a gallery tile, the storefront's photo card. The tile and photo card lists
+have corrected lengths; the card list is as it was. No script, no library, no kernel
+change, nothing stored.
+
+## The 24-photo gallery at 360 px, 2x
+
+Invented 2400×1800 pictures, one set plain (light grain), one detailed (heavy,
+coarse grain), uploaded by `karb pack apply`. Made anew for this: not the same files
+as `page-weight.md`. KiB of pictures, before = after in every cell:
+
+| theme | plain: at once | plain: whole | detailed: at once | detailed: whole |
+|---|---|---|---|---|
+| default | 15 pictures, 595 | 24, 950 | 15 pictures, 1335 | 24, 2134 |
+| storefront | 24 pictures, 950 | 24, 950 | 24 pictures, 2134 | 24, 2134 |
+
+Both themes take the 640 copy here. A 3x phone under the default theme still takes
+the 1280 copy (5722 KiB plain, 10288 detailed), honestly: the picture is one across.
 
 ## Copies taken
 
-Real Chromium, invented 2400×1800 pictures uploaded by `karb pack apply`. `S` 320,
-`M` 640, `L` 1280; each page read by scrolling it, pictures left lazy. `before → **after**`; a bracket gives what a browser without
-`auto` takes where that differs. `*` = fewer pixels than the box can show. A cell
-with no arrow did not change.
+Real Chromium, each page read by scrolling it. `S` 320, `M` 640, `L` 1280.
+`before → **after**`; a bracket gives what a browser without `auto` takes where that
+differs. `*` = fewer pixels than the box, after its crop, can show. No arrow: same.
 
 ### Default theme
 
@@ -39,11 +48,11 @@ with no arrow did not change.
 | hero, split | 280; SML | 310; MLL | 336; MLL | 400; MLL |
 | picture and text | 320; SML | 350; MLL | 356; MLL | 420; MLL |
 | single picture | 320; SML | 350; MLL | 728; LLL | 856; LLL |
-| gallery grid | 320; SML | 350; MLL | 232; MLL → **SML** | 202; MLL → **SMM** (SML) |
+| gallery grid | 320; SML | 350; MLL | 232; MLL → **SML** | 202; MLL → **SML** |
 | gallery, scrolling | 256; SML | 280; SML | 288; SML | 288; SML |
-| cards, 3 | 278; SML | 308; MLL → **SML** (MLL) | 190; MLL → **SMM** (MLL) | 233; MLL → **SML** (MLL) |
-| cards, 6 | 278; SML | 308; MLL → **SML** (MLL) | 190; MLL → **SMM** (MLL) | 233; MLL → **SML** (MLL) |
-| cards, 2 | 278; SML | 308; MLL → **SML** (MLL) | 314; MLL → **SML** (MLL) | 378; MLL |
+| cards, 3 | 278; SML | 308; MLL | 190; MLL | 233; MLL |
+| cards, 6 | 278; SML | 308; MLL | 190; MLL | 233; MLL |
+| cards, 2 | 278; SML | 308; MLL | 314; MLL | 378; MLL |
 | team portrait | 72; SSS | 72; SSS | 72; SSS | 72; SSS |
 | before and after | 156; SML → **SSM** | 171; MLL → **SMM** | 360; MLL | 424; MLL |
 
@@ -53,78 +62,64 @@ with no arrow did not change.
 |---|---|---|---|---|
 | picture and text | 320; S*M*L | 350; MLL | 356; MLL | 484; MLL |
 | single picture | 320; S*M*L | 350; MLL | 728; LLL | 984; LLL |
-| gallery grid | 154; SML → **SS*M** (SML) | 169; MLL → **SMM*** (MLL) | 173; MLL → **SMM*** (SML) | 237; MLL → **SML** |
+| gallery grid | 154; SML | 169; MLL | 173; MLL → **SML** | 237; MLL → **SML** |
+| photo cards | 318; S*M*L | 348; MLL | 352; MLL | 229; SML |
 | team portrait | 72; SSS | 72; SSS | 72; SSS | 72; SSS |
 | before and after | 156; SML → **SS*M** | 171; MLL → **SMM*** | 360; MLL | 488; MLL |
 
-One probe picture weighs about 26 KiB (S), 92 KiB (M), 270 KiB (L). 24 of them:
-2.2 MiB as M against 6.4 MiB as L. These are noisy pictures; a real photo differs.
+The storefront's scrolling gallery is left out: its tiles collapse under that theme
+(repaired on `claude/gallery-scroll`). With that repair in, before and after take the
+same copy at every width and density.
 
-## Is it still sharp
+## "No picture gets softer": where it is not true
 
-- Default theme: yes. No cell of a repaired block takes fewer pixels than it draws.
-- Storefront theme: **not everywhere, and this is the founder's to judge.** Its
-  gallery tiles and card pictures are square crops of a 4:3 picture, so the box
-  needs a third more than its width. `auto` goes by width only. A 2x phone at 360
-  takes S where 411 px can be shown (was M): visibly softer in fine detail. At
-  390 3x (676) and 768 3x (692) it takes M, 5 to 8 % short. Compared side by side
-  with invented line pictures, not on a real phone with real photos.
-- Already short before this and unchanged: storefront single picture and picture
-  and text at 360, 1x and 2x.
+- Storefront theme, before and after pair: at 360 2x it takes 320 where the square
+  crop needs 416 (was 640); at 390 3x, 640 for 684 (was 1280). The pair keeps `auto`
+  and its narrower lengths; taking both away would give these two cells back and lose
+  the default theme's lighter ones on phones.
+- Storefront theme, scrolling gallery as it stands today (collapsed): a tile 0 to
+  87 px wide now takes the 320 copy where it took 1280.
+- Already short before and unchanged: storefront single picture, picture and text
+  and photo cards at 360, 1x and 2x.
 
-## Where the 1280 copy is still the honest one
+## The page at rest
 
-Every block drawn across a phone (hero, single picture, picture and text, gallery,
-cards under the default theme) at 3x, and at 2x from about 321 px drawn. A plain
-24-photo gallery under the default theme therefore weighs the same on a 3x phone as
-before. A lighter answer there needs a copy between 640 and 1280, which is a change
-in the kernel's stored widths.
+No box moved: the position and size of every element were read before and after,
+before any scroll and after it, on a page of every picture block and on the 24-photo
+gallery, both themes, at 360, 390, 768 and 1280 px (2x): 32 readings, 5104 boxes,
+none differs.
 
 ## Reference files
 
-**Reference pictures: none changed.** The public-site suite
-(`playwright.site.config.ts`, in the CI image) passes with the repair: 153 of 153.
-All 155 pictures were also rendered without and with the repair and compared pixel
-by pixel; the only differences (the offer page's sample picture, two pixels of the
-shop status page) appear the same way between two runs of the unrepaired build.
+**Reference pictures: none changed** (public-site suite, in the CI image).
 
 **One expected page hash differs and was not refreshed**, so
 `proof_site::every_proof_page_renders_stable` is red:
 
 | file | page | before | after |
 |---|---|---|---|
-| `crates/server/tests/fixtures/golden/proof.txt` | `storefront/` | `641ad8d9…` | `752e5384…` |
+| `crates/server/tests/fixtures/golden/proof.txt` | `storefront/` | `641ad8d9…` | `86dd7c2d…` |
 
-It is the hash of the page's HTML, which carries the new `sizes` text. Every other
-line is the same, and so are the pictures of that page. On a yes:
+It is the hash of the page's HTML, which carries the new `sizes` text. On a yes:
 
 ```
 UPDATE_GOLDEN=1 cargo test -p karb-server --test proof_site every_proof_page_renders_stable
 ```
 
-## Full server suite
-
-With `--features mcp,charges,content,channels`: 1920 passed, 1 failed (the hash
-above), 2 ignored. `boundary-check` passes.
-
 ## Not covered
 
-- A browser without `auto` (Safari before support, and others) cannot know the
-  theme: under the storefront theme its two-across phone gallery still takes the
-  one-across copy, as before.
-- Shop pages ask for one fixed copy (`?w=640` on a product and its card); not
-  touched here.
-- Storefront theme, gallery set to scroll: the theme's four-column grid overrides
-  the strip and the tiles collapse (0 to 87 px wide). Present before this branch;
-  left out of the tables.
-- Dashboard browser suite not run (no dashboard file changed). No real phone.
+- No Safari or real phone; "without `auto`" is Chromium with the word removed.
+- Shop pages ask for one fixed copy (`?w=640`); not touched.
+- Dashboard browser suite not run (no dashboard file changed).
 
 ## Test
 
-`crates/server/tests/picture_sizes.rs`: each shared-row list starts with `auto`,
-its fallback stays between the drawn width and 1.45 of it at four viewports, and
-the picture is lazy. It goes red with `auto` removed or the pair claiming full
-width again.
+`crates/server/tests/picture_sizes.rs`: which lists start with `auto`; the lengths
+of a shared row stay between the drawn width and 1.45 of it; and with a square crop
+of a 4:3 picture a tile and a photo card take no copy smaller than the crop needs
+(but the photo card at 360, 1x and 2x, short before). With today's lists from the
+base commit the test is red; with `auto` put back on the tile it is red (360, 2x:
+takes 320, needs 411).
 
 ```
 cargo test -p karb-server --test picture_sizes
