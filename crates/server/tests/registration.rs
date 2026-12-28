@@ -28,7 +28,12 @@ fn the_registration_calls_are_sorted_by_path() {
         .filter_map(|rest| rest.split_once('(').map(|(path, _)| path))
         .filter(|path| path.contains("::register"))
         .collect();
-    assert!(calls.len() > 10, "the marks hold the calls: {calls:?}");
+    // An area leaves the marks when it becomes a built-in part.
+    let gone = parts.matches("part!(\"").count();
+    assert!(
+        calls.len() + gone > 10,
+        "the marks hold the calls: {calls:?}"
+    );
     let mut sorted = calls.clone();
     sorted.sort_unstable();
     assert_eq!(calls, sorted, "put a new call in its place by path");

@@ -56,12 +56,21 @@ The way back was tried with the two programs on one database, v0.18.49 and this 
 One command, `inbound.process`: no money, no sign-in, no records. It is a built-in part named `inbound`, the name its job already had. The
 list of commands is the same to the byte before and after in the four builds (163, 281, 292 and 354 commands).
 
+## Gone: the parts that are their commands alone
+
+They need the database and nothing else. `app.rs` lists each with `part!(name, its register function)`, sorted by path; the file itself keeps one
+function, `register(builder, pool)`.
+
+| Row | Its commands |
+|---|---|
+| `hooks` | `notify.link_code` |
+
 ## The others
 
 | Row | Way | What stands in front |
 |---|---|---|
 | `content_plan` | whole into the `content` module | whether the site has a bot: the sdk has no way to ask. The site's time zone: the same |
-| `hooks`, `plans`, `translations_view`, `supervise`, `colleagues`, `pay` | built-in part | nothing. `colleagues` and `pay` do more at start than register |
+| `pay` | built-in part | by itself and last; it does more at start than register |
 | `live`, `entitlements` | the kernel registers its own four commands | F: yes, see below |
 | `brief`, `proactive`, `work_rules` | wait | setting values come with piece 3, running another command with piece 5b, the inbox and proposals with the row Agent and brief |
 
