@@ -1415,6 +1415,17 @@ def check_pairs(base, head, pairs, reasons, notes=None):
             glob_cache[key] = through_globs(rev, module, module, set())
         return glob_cache[key]
 
+    def outside_traits(rev, module):
+        """Imports from outside that can be traits: by their form, a capital and then small letters, or `_`."""
+        found = set()
+        for owner, uses in [(module, [(alias, segs) for alias, segs, _, _ in module.uses])] + [
+                (m, [(s[-1], s)]) for m, s in brought(rev, module)]:
+            for alias, segs in uses:
+                for _, t in rev.path_from(owner, segs):
+                    if t[0] == "ext" and (alias == "_" or (alias[0].isupper() and not alias.isupper())):
+                        found.add((alias, "::".join(t[1])))
+        return found
+
     cache = {}
 
     def meaning(rev, module, segs, mapper):
@@ -1473,6 +1484,14 @@ def check_pairs(base, head, pairs, reasons, notes=None):
             for m, s in brought(head, b.module):
                 if meaning(head, m, s, partner) not in had:
                     say(f"an outside import reached through a glob now applies: `{'::'.join(s)}` over {b.label()}")
+        if is_moved and called and a.kind in ("fn", "impl", "static", "const"):
+            differ = outside_traits(base, a.module) ^ outside_traits(head, b.module)
+            if differ:
+                what = ", ".join(sorted({path for _, path in differ}))
+                if a.module.crate != b.module.crate:
+                    say(f"code that changed crate calls by name, and the two files import different outside traits or types: {b.label()}: {what}")
+                elif notes is not None:
+                    notes.append(f"outside imports differ between the two files of {b.label()}: {what}")
         if outside_globs(base, a.module, itself) != outside_globs(head, b.module, partner):
             say(f"the outside glob imports around {b.label()} are not those it had")
         local_macro = any(macro and any(t[0] == "item" and t[1].kind == "macro_rules" for _, t in found)

@@ -388,6 +388,17 @@ MOVED.update({
         both(edit(W, "    out\n}", "    let _ = String::new();\n    out\n}"),
              add(W, "\npub struct Proof;\n\nimpl Proof {\n    fn new() -> Self {\n        Proof\n    }\n}\n")),
         "no moved code accounts for", edit(W, "    fn new()", "    pub fn new()")),
+    "y4 outside imports differ inside one crate": (
+        with_files(declare("server", "from", "to"),
+                   put("crates/server/src/from.rs", "use std::fmt::Debug;\n\npub fn said() -> usize {\n    String::new().len()\n}\n"),
+                   put("crates/server/src/to.rs", "")),
+        "+outside imports differ between the two files",
+        both(put("crates/server/src/from.rs", "use std::fmt::Debug;\n"),
+             put("crates/server/src/to.rs", "pub fn said() -> usize {\n    String::new().len()\n}\n"))),
+    "y4 outside imports differ between crates": (
+        both(edit(W, "use karb_core::text::Lang;\n", "use karb_core::text::Lang;\nuse std::fmt::Write;\n"),
+             edit(W, "    out\n}", '    let _ = write!(out, "");\n    out\n}')),
+        "the two files import different outside traits"),
 })
 
 PAGE = """| Row | Where it goes | Lines | Doors | Calls |
