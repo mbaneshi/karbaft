@@ -1,0 +1,15 @@
+   Compiling karb-modules v0.1.0 (/root/shop-run/tree/crates/modules/all)
+   Compiling karb-server v0.1.0 (/root/shop-run/tree/crates/server)
+   Compiling karb-module-appointments v0.1.0 (/root/shop-run/tree/crates/modules/appointments)
+    Finished `test` profile [unoptimized] target(s) in 41.69s
+19 programs in 54 processes, 4 at once
+
+177 passed, 0 failed, 0 ignored in 135 s; the longest:
+      30 s  kernel_invariants k1_f3_every_command_is_completely_and_atomically_audited::part_4
+      30 s  kernel_invariants k1_f3_every_command_is_completely_and_atomically_audited::part_0
+      29 s  kernel_invariants k1_f3_every_command_is_completely_and_atomically_audited::part_1
+      28 s  kernel_invariants k1_f3_every_command_is_completely_and_atomically_audited::part_5
+      27 s  kernel_invariants k1_f3_every_command_is_completely_and_atomically_audited::part_7
+      26 s  kernel_invariants k1_f3_every_command_is_completely_and_atomically_audited::part_3
+      26 s  kernel_invariants k1_f3_every_command_is_completely_and_atomically_audited::part_2
+      26 s  kernel_invariants k1_f3_every_command_is_completely_and_atomically_audited::part_6

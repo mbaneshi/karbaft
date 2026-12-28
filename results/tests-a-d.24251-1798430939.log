@@ -1,0 +1,75 @@
+   Compiling karb-core v0.1.0 (/root/shop-run/tree/crates/core)
+   Compiling karb-agent v0.1.0 (/root/shop-run/tree/crates/agent)
+   Compiling karb-contract v0.1.0 (/root/shop-run/tree/crates/contract)
+   Compiling karb-module-blocks v0.1.0 (/root/shop-run/tree/crates/modules/blocks)
+   Compiling karb-module-crm v0.1.0 (/root/shop-run/tree/crates/modules/crm)
+   Compiling karb-engine v0.1.0 (/root/shop-run/tree/crates/engine)
+   Compiling karb-module-shop v0.1.0 (/root/shop-run/tree/crates/modules/shop)
+   Compiling karb-module-licenses v0.1.0 (/root/shop-run/tree/crates/modules/licenses)
+   Compiling karb-module-studio v0.1.0 (/root/shop-run/tree/crates/modules/studio)
+   Compiling karb-module-knowledge v0.1.0 (/root/shop-run/tree/crates/modules/knowledge)
+   Compiling karb-provider-kavenegar v0.1.0 (/root/shop-run/tree/crates/providers/kavenegar)
+   Compiling karb-provider-openai-compat v0.1.0 (/root/shop-run/tree/crates/providers/openai_compat)
+   Compiling karb-module-journeys v0.1.0 (/root/shop-run/tree/crates/modules/journeys)
+   Compiling karb-module-redirects v0.1.0 (/root/shop-run/tree/crates/modules/redirects)
+   Compiling karb-module-faq v0.1.0 (/root/shop-run/tree/crates/modules/faq)
+   Compiling karb-provider-s3 v0.1.0 (/root/shop-run/tree/crates/providers/s3)
+   Compiling karb-provider-bale v0.1.0 (/root/shop-run/tree/crates/providers/bale)
+   Compiling karb-module-fleet v0.1.0 (/root/shop-run/tree/crates/modules/fleet)
+   Compiling karb-provider-smsgate v0.1.0 (/root/shop-run/tree/crates/providers/smsgate)
+   Compiling karb-module-work v0.1.0 (/root/shop-run/tree/crates/modules/work)
+   Compiling karb-module-seo v0.1.0 (/root/shop-run/tree/crates/modules/seo)
+   Compiling karb-provider-mellipayamak v0.1.0 (/root/shop-run/tree/crates/providers/mellipayamak)
+   Compiling karb-module-aliases v0.1.0 (/root/shop-run/tree/crates/modules/aliases)
+   Compiling karb-daftar v0.1.0 (/root/shop-run/tree/crates/daftar)
+   Compiling karb-provider-stripe v0.1.0 (/root/shop-run/tree/crates/providers/stripe)
+   Compiling karb-provider-zibal v0.1.0 (/root/shop-run/tree/crates/providers/zibal)
+   Compiling karb-provider-ifthenpay v0.1.0 (/root/shop-run/tree/crates/providers/ifthenpay)
+   Compiling karb-provider-zarinpal v0.1.0 (/root/shop-run/tree/crates/providers/zarinpal)
+   Compiling karb-module-appointments v0.1.0 (/root/shop-run/tree/crates/modules/appointments)
+   Compiling karb-module-leads v0.1.0 (/root/shop-run/tree/crates/modules/leads)
+   Compiling karb-modules v0.1.0 (/root/shop-run/tree/crates/modules/all)
+   Compiling karb-server v0.1.0 (/root/shop-run/tree/crates/server)
+    Finished `test` profile [unoptimized] target(s) in 1m 49s
+114 programs in 132 processes, 4 at once
+
+===== boundary_ratchet (exit 101)
+
+running 8 tests
+test l2_module_depends_on_module ... ok
+test l3_module_source_names_sqlx ... FAILED
+test l1_server_sql_naming_module_tables ... ok
+test l5_writes_beside_the_door ... ok
+test l4_module_id_literals_in_server ... ok
+test l6_deferred_transactions_beside_the_write_queue ... ok
+test the_walk_finds_what_it_counts ... ok
+test l7_module_sql_naming_another_modules_table ... ok
+
+failures:
+
+---- l3_module_source_names_sqlx stdout ----
+
+thread 'l3_module_source_names_sqlx' (1114) panicked at crates/server/tests/boundary_ratchet.rs:431:5:
+L3 (`sqlx::` in module source) grew, total now 455:
+  crates/modules/mcp/src/tests.rs: 3 now, 2 allowed. Lines: crates/modules/mcp/src/tests.rs:48, crates/modules/mcp/src/tests.rs:238, crates/modules/mcp/src/tests.rs:323
+Remove these lines, or go through the module's own command or the sdk instead. Why this test exists: a module that the server names, or that holds a raw database connection, cannot be added, switched off or replaced on its own, so every such line makes the next module harder to build.
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    l3_module_source_names_sqlx
+
+test result: FAILED. 7 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.50s
+
+
+
+1252 passed, 1 failed, 6 ignored in 121 s; the longest:
+      31 s  assistant_parity
+      30 s  demo_packs every_pack_applies_on_the_demo_build_and_twice_adds_nothing
+      25 s  assistant
+      24 s  cli
+      22 s  booking_flow
+      19 s  assistant_answers
+      19 s  demo_packs every_direction_of_every_pack_applies
+      19 s  compositions
+not passed: boundary_ratchet

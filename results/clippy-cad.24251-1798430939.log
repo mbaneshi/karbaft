@@ -1,0 +1,4 @@
+    Checking karb-modules v0.1.0 (/root/shop-run/tree/crates/modules/all)
+   Compiling karb-server v0.1.0 (/root/shop-run/tree/crates/server)
+    Checking karb-hub v0.1.0 (/root/shop-run/tree/crates/hub)
+    Finished `dev` profile [unoptimized] target(s) in 37.35s
