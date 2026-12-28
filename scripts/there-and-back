@@ -21,7 +21,8 @@ that each is refused and nothing is written (and that an API key, which has no d
 then does the same work without them. (The
 assistant needs a model; crates/server/tests/only_read.rs tries it with a scripted one.) The last step also
 says which config lines the old program refuses. Where the pack has a shop, orders are placed before and
-after the update. The site folders are deleted at the end.
+after the update. A pack that passed has its site folder deleted at the end; one that failed keeps it,
+and its log says where.
 PASS, FAIL, SKIP, INFO per line; exit 0 when nothing FAILED.
 """
 import atexit, datetime, hashlib, json, os, re, secrets, shutil, socket, sqlite3, subprocess, sys, tempfile, time
@@ -154,7 +155,11 @@ def ctl(*a):
     for line in r.stderr.splitlines(): info("karb-ctl: " + line.replace(str(top), "<folder>"))
     return r.returncode
 def systemctl(*a): subprocess.run([fake, *a], env=CTL_ENV, check=True, capture_output=True)
-atexit.register(lambda: (subprocess.run([fake, "stop", "karb@site.service"], env=CTL_ENV), shutil.rmtree(top, True)))
+def leave():
+    subprocess.run([fake, "stop", "karb@site.service"], env=CTL_ENV)
+    if counts["FAIL"]: info(f"the run failed; its working folder is kept: {top}")
+    else: shutil.rmtree(top, True)
+atexit.register(leave)
 
 def run(binary, *a, inp=None, timeout=180):
     return subprocess.run([binary, *a], capture_output=True, text=True, input=inp, timeout=timeout)
@@ -556,8 +561,8 @@ try:
         c = sqlite3.connect(folder / "karb.db")
         try: return c.execute("SELECT count(*) FROM event_log").fetchone()[0]
         finally: c.close()
-    info(f"events: upgraded {events_upgraded}, restored {events(data / 'karb.db')}; set aside, karb.db{stamp} alone {set_aside(False)}, "
-         f"together with its karb.db-wal{stamp} {set_aside(True)}")
+    info(f"events: upgraded {events_upgraded}, restored {events(data / 'karb.db')}; set aside, karb.db{stamp} read together "
+         f"with its karb.db-wal{stamp} {set_aside(True)}")
     check("back: the set-aside database with its wal file holds everything the new program wrote", set_aside(True) == events_upgraded)
     systemctl("start", "karb@site.service"); wait_up()
     check("back: sign-in is as it was before the update", bool(login()) and not login(PW2))
