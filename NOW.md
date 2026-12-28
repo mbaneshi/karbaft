@@ -1,6 +1,6 @@
 # Now
 
-**Updated: 2026-12-28 10:02 Tehran** by session 5, the supervisor. State of the hour: `.claude/skills/takeover/supervisor brief`.
+**Updated: 2026-12-28 10:04 Tehran** by session 5, the supervisor. State of the hour: `.claude/skills/takeover/supervisor brief`.
 The role and its limits: `docs/operations/SUPERVISOR_MANDATE.md`. The script and the mandate are in `dev` since #1390;
 FD-64 to FD-69 are in `dev` since carrier 1 (#1391).
 
@@ -113,7 +113,7 @@ customer's data, the law, access and servers; they have their own rows below.
 | command | `mcp` | `refactor/visitor-form-step`, `claude/job-only-commands` | who may call it: a set, same names as "who" |
 | authority | nobody | | yes/no and approval exist; limit, end date and passing on don't. After "who" |
 | (the text itself) | 3 | `docs/kernel-made-of` | `KERNEL.md`, the entry rule, rows FD-77 to FD-79 |
-| (the rules, while writing) | `modular` | `scratch/boundary-edit-hook`, `claude/server-kernel-map` (#1437) | the hook refuses today and becomes a warning, never a block. The map exists: two numbers per row, lines left and closed doors; F: it holds. Next: a cargo test, a line saying what a shared program is, a column for who calls from outside |
+| (the rules, while writing) | `modular` | `scratch/boundary-edit-hook`, `claude/server-kernel-map` (#1437) | the hook refuses today and becomes a warning, never a block. The map exists: two numbers per row, lines left and closed doors; F: it holds. Next: a cargo test, what a shared program is (F's definition; the founder confirms), a column for who calls from outside |
 | event ledger | 3 | `refactor/event-golden-and-names` | works, in `dev` |
 | outbound queue | verdict: steward worker 2; after it, open | `claude/old-prs-messages` | works; a message can be stopped before sending: the six old reminder pieces |
 | time | `mcp` | | works with the rights its module declares; the ledger calls every such actor "system". Count first |
@@ -121,9 +121,9 @@ customer's data, the law, access and servers; they have their own rows below.
 | catalogue of abilities | `cell-spec` | its own | works; each module registers in its own function |
 | change of shape | `engine-spec` | | missing, and **its design comes before anything about people is stored anew**: one page for F, then a trial on an invented price field. Nothing of it in `dev` |
 | claim on a resource | nobody | | two of them today, the wallet's hold and booking's slots. Trial later: a shop's stock |
-| **move 1:** a module's work leaves the server | `mcp`, `shop` (from 6) | `refactor/owner-work-train` `02d73102b`, `refactor/visitor-form-step` | one door built; `contract-crate` puts in F's names, splits readiness from counts and names the three queries behind the raw-query rise, then a second run by `13`, F, the founder. Who may call (`claude/tender-tesla-k25k7k-p1` 40502d992): holds by F, but `mcp` first makes a system actor impossible to build outside core. The shop's 94 server lines wait for the door, its buyer's limits for P1. Booking and shop are the pattern; no other module moves before it stands |
+| **move 1:** a module's work leaves the server | `mcp`, `shop` (from 6) | `refactor/owner-work-train` `02d73102b`, `refactor/visitor-form-step` | one door built; `contract-crate` puts in F's names, splits readiness from counts and names the three queries behind the raw-query rise, then a second run by `13`, F, the founder. Who may call (`claude/tender-tesla-k25k7k-p1` 40502d992): holds by F, but `mcp` first makes a system actor impossible to build outside core. Order, agreed with F: the door, the shop's file (94 server lines), P1, then the buyer's limits. The command-line operator counts as a job (`Actor::operator`), its name stays in the history. Booking and shop are the pattern; no other module moves before it stands |
 | **move 2:** its tests stand beside it | `contract-crate` | `claude/tests-beside-booking` | |
-| **move 3:** no raw database query in it | `module-db` (new, opened on the founder's word of 28 December) | `claude/module-db-1`; the count by `engine-spec` on `claude/module-without-raw-db` | small pieces, each merge lowers 387; reads by key and by filter are new SDK names: F, then the founder. The door adds three counts with a filter (leads, licenses, work, each `owner.rs`): they belong in the page of names |
+| **move 3:** no raw database query in it | `module-db` (new, opened on the founder's word of 28 December) | `claude/module-db-1`; the count by `engine-spec` on `claude/module-without-raw-db` | small pieces, each merge lowers 387; reads by key and by filter are new SDK names: F, then the founder. The door adds three counts with a filter (leads, licenses, work, each `owner.rs`; two with an aggregate): `module-db` puts them in its page of names |
 | **move 4:** its texts and its registration are its own | `module-texts` (new, opened on the founder's word of 28 December); registration `cell-spec`, in v0.18.40 | `claude/module-texts-1`; ready pieces `local/module-texts`, `-2` | small pieces, each merge lowers 78 |
 | later: language, country, currency as data; business meaning out of the kernel | nobody | | after the pattern; each move out of the kernel is asked by itself |
 | **release and way back** | `CI throughput`, `accounts`, `contract-file`, 1 | `claude/cut-proof-rollback`, `ci/verdict-gate` | runs beside everything; never waits for a primitive |
