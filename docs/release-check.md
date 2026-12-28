@@ -25,6 +25,7 @@ It needs docker, gpg, pnpm and cargo, and about 20 GB of free disk.
 - CI runs `scripts/test-release-lock.sh`: the lock holds, and it turns red when `promote` stops asking, when a
   pack is left out, and when "not run" counts as passed.
 
-On `dev` b812767b8 with these parts only (27 December): closed. `deploy/rehearsal` is not on `dev` yet, so it
-is "not run"; it is judged once its branch joins. `upgrade` passes and `there_and_back` fails in every pack.
-A full run takes 7 to 11 minutes on 4 cores.
+On batch/bundle-5 (1e2118ab0) with the lock and the rehearsal joined (28 December): closed, as it should be.
+`upgrade` passes in 11 of 11 packs; `there_and_back` fails in 11 and the rehearsal fails, each naming what going
+back loses. With those losses taken out the rehearsal's log reads as passed: no line of it is unknown to the
+lock. A full run takes about 8 minutes on 4 cores.
