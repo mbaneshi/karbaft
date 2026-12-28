@@ -44,3 +44,41 @@ text. Both stay so.
 | no module of this build holds rules for messages | `no_sender`: nothing goes out; an answer, not an error |
 | the record is gone | `gone` |
 | the record belongs to another module, or has no phone field, or two | an error: a fault in the program |
+
+## How it looks
+
+```rust
+// in a command of booking
+tx.message_to(ctx, "booking", &booking_id, &text).await?      // Ok(outbox id) or Err("quiet_hours")
+db.may_message(read.conn(), now, "booking", &booking_id, &text).await?   // the same answer, nothing sent
+// in the CRM, once
+m.message_rules(direct::Rules);
+```
+
+- The number is the record's one field with `x-type: phone`; a module says nothing more. A record with none or two is refused.
+- The module's own name goes into the CRM's count by itself.
+- The way is SMS, as today. A record that also holds a Bale chat could be sent there later without a change in the asking module; nothing
+  of that is here.
+
+## What it changes in the numbers
+
+| | before | trial |
+|---|---|---|
+| crates that name another module's crate | 11 | 9 |
+| modules that depend on the CRM's crate | 3 | 1 (`channels`) |
+| names in `core::sdk` | 93 | 94 (`MessageRules`, used by the CRM alone) |
+| ways to register | 16 | 17 |
+| kernel lines | 43,302 | 43,440 |
+| lines in the circle of areas | 17,942 | 17,961 |
+| storage type named in modules | 302 | 304 (the CRM's two new functions) |
+
+**The dependence is not gone, it is no longer in the code.** Booking and `leads` still need rules to exist. Without the CRM in the build
+they would send nothing (`no_sender`), and the approval of a booking would be refused with that code. Nobody can meet it today, because
+every build holds the CRM. Before one is made without it, the code needs words in the inbox, and it has to be decided whether an approval
+without a message is then allowed.
+
+## Left for `channels` (row 2 of the ties)
+
+It sends to a contact of the CRM, over SMS or Bale, and an answer to someone who wrote first follows looser rules (no quiet hours, no
+cap, no opt-out line). So it needs two things this trial does not have: a record of another module as the target, and "this is an answer".
+Reading a contact's name is F's named read.

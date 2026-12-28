@@ -232,14 +232,9 @@ const ALLOWED_MODULE_EDGES: &[(&str, &str)] = &[
     // so a second source is a new adapter, not a change here. No kernel route exists
     // for a page loader to read another module's data (plan Task 0, step 2).
     ("journeys", "licenses"),
-    // A follow-up to a lead goes out through the CRM's one sending door, on the
-    // caller's transaction, so do-not-contact, the opt-out line, quiet hours and
-    // the daily cap hold for it too (#970). A command call would run in a
-    // transaction of its own and could not be queued together with the lead's row.
+    // Tests only: a follow-up names the lead, the kernel asks the CRM's rules
+    // (`Tx::message_to`), and the tests hold those rules against the real CRM.
     ("leads", "crm"),
-    // The word that a booking is confirmed goes out through the same door, on the
-    // transaction that confirms it, for the same reasons (#1086).
-    ("appointments", "crm"),
     // A conversation's sends go through the CRM's one door (direct::send_sms /
     // send_bale) on the caller's transaction, so consent, the opt-out line and the
     // daily cap stay one rule.
@@ -248,10 +243,7 @@ const ALLOWED_MODULE_EDGES: &[(&str, &str)] = &[
 
 /// Edges that carry no row to the public site, so `reads` would be untrue and
 /// would take the module's own pages down while the other one is locked.
-const SHOWS_NOTHING_OF: &[(&str, &str)] = &[
-    // Booking only queues its confirmation through the CRM's sending door.
-    ("appointments", "crm"),
-];
+const SHOWS_NOTHING_OF: &[(&str, &str)] = &[];
 
 /// The names a `[section]` of a Cargo.toml lists (the text before `=` on each line
 /// until the next `[`): enough for a manifest that writes one dependency per line.
@@ -523,7 +515,7 @@ fn the_page_builder_is_named_only_where_listed() {
 ///    appending the event happen in one user transaction; `ctx` holds the actor.
 ///
 /// (for: F)
-const LINES_IN_A_CIRCLE: usize = 17_942;
+const LINES_IN_A_CIRCLE: usize = 17_961;
 
 #[path = "support/code_only.rs"]
 mod code_only_support;

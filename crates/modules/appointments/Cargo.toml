@@ -9,7 +9,6 @@ repository.workspace = true
 
 [dependencies]
 karb-core = { path = "../../core" }
-karb-module-crm = { path = "../crm" }
 base64 = "0.23.1"
 chrono = { version = "0.4.45", default-features = false, features = ["clock"] }
 chrono-tz = "0.10.4"

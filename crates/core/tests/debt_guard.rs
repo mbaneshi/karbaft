@@ -34,16 +34,16 @@ const MODULE_RAW_QUERIES: usize = 375;
 /// Names `core::sdk` exports (every name in a `pub use`, and each `pub mod`).
 /// Each is a promise to every module.
 /// By this definition: v0.18.35 / dev b812767b8 / bundle 08924f46 = 85 / 93 / 93.
-const SDK_NAMES: usize = 93;
+const SDK_NAMES: usize = 94;
 /// Module crates that depend on another module's crate for `karb-module-crm`.
 /// By this definition: v0.18.35 / dev b812767b8 / bundle 08924f46 = 2 / 3 / 3.
-const MODULES_USING_CRM: usize = 3;
+const MODULES_USING_CRM: usize = 1;
 /// Lines outside the kernel that name a language (`Lang::Fa` and so on).
 /// By this definition: v0.18.35 / dev b812767b8 / bundle 08924f46 = 72 / 78 / 78.
 const LANGUAGE_LINES_OUTSIDE_THE_KERNEL: usize = 69;
 /// Ways to register something in `ModuleBuilder` (`pub fn` of its `impl`).
 /// By this definition: v0.18.35 / dev b812767b8 / bundle 08924f46 = 16 / 16 / 16.
-const WAYS_TO_REGISTER: usize = 16;
+const WAYS_TO_REGISTER: usize = 17;
 /// Server lines that know a module in any of three ways: SQL that names its
 /// table, a typed call (`karb_module_*`), or its id written as a string. One
 /// sum, each line once, so a tie that only changes its kind is no progress.
@@ -63,7 +63,7 @@ const READS_OF_ANOTHER_MODULE: usize = 0;
 /// Places where a crate names a module's crate as a dependency, except the one
 /// crate whose job that is (`modules/all`) and test-only dependencies. Each
 /// makes a change in that module build and test the other crate too.
-const CRATES_TIED_TO_A_MODULE: usize = 11;
+const CRATES_TIED_TO_A_MODULE: usize = 9;
 /// Module crates some crate depends on without `optional = true`: no build can
 /// leave them out.
 const MODULES_NOT_REMOVABLE: usize = 5;
@@ -76,7 +76,7 @@ const MODULE_SQLITE_ONLY_QUERIES: usize = 493;
 /// `SqliteConnection` and `SqlitePool` named in the modules' source (code, not
 /// strings): the storage type leaking into a module instead of `Db`/`Read`/`Tx`.
 /// By this definition: v0.18.35 / dev b812767b8 / bundle 08924f46 = 249 / 302 / 304.
-const MODULE_SQLITE_TYPES: usize = 302;
+const MODULE_SQLITE_TYPES: usize = 304;
 /// Lines anywhere that list the languages as a closed set: a match arm on one
 /// `Lang::X`, or two language codes in one string list. A new language means
 /// touching every one.

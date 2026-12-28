@@ -44,12 +44,12 @@ The numbers below are the starting numbers, counted on `dev` `67052936f`: the fi
 | Sign-in and staff | a shared program | 2,210 | 42 | 48 |
 | Files | a shared program | 4,233 | 32 | 26 |
 | Languages | a shared program | 2,614 | 38 | 69 |
-| Notices and inbox | a shared program | 729 | 18 | 37 |
+| Notices and inbox | a shared program | 774 | 19 | 43 |
 | Wallet's shop front | a shared program | 259 | 22 | 4 |
 | Packs and samples | a tool beside the server | 5,712 | 39 | 39 |
 | Dashboard shell | a shared program | 5,456 | 65 | 17 |
 | Stays: server | the program that starts, listens and hands out | 8,158 | – | – |
-| Stays: kernel | the eleven parts and what they stand on | 21,373 | – | – |
+| Stays: kernel | the eleven parts and what they stand on | 21,469 | – | – |
 
 ## Order of the moves
 
@@ -81,7 +81,7 @@ Proposed by F and 5. Each move still needs the founder's own yes.
 - **Sign-in and staff** `server/api/auth.rs`, `server/api/colleagues.rs`, `server/colleagues.rs`, `server/phone_codes.rs`, `core/otp.rs`, `core/phone_signin.rs`, `core/staff.rs`
 - **Files** `server/api/storage.rs`, `server/storage.rs`, `core/storage/`, `core/storage_config.rs`
 - **Languages** `server/api/translations.rs`, `server/dates.rs`, `server/language.rs`, `server/translations_import.rs`, `server/translations_view.rs`, `server/wording.rs`, `server/wording_pt.rs`, `core/base_lang.rs`, `core/portuguese.rs`, `core/settings/languages.rs`, `core/translation.rs`, `core/translation_text.rs`, `core/wording.rs`
-- **Notices and inbox** `server/api/inbox.rs`, `server/api/outbox.rs`, `server/sms_alarm.rs`, `core/inbox.rs`, `core/inbox_item.rs`, `core/notify.rs`
+- **Notices and inbox** `server/api/inbox.rs`, `server/api/outbox.rs`, `server/sms_alarm.rs`, `core/inbox.rs`, `core/inbox_item.rs`, `core/notify.rs`, `core/person_message.rs`
 - **Wallet's shop front** `server/api/wallet.rs`, `server/pay.rs`
 - **Packs and samples** `server/home.rs`, `server/home_links.rs`, `server/opening.rs`, `server/pack.rs`, `server/pack_demo.rs`, `server/pack_demo_remove.rs`, `server/recipe.rs`, `server/sample_site.rs`, `server/sample_text.rs`
 - **Dashboard shell** `server/admin.rs`, `server/api/daftar.rs`, `server/api/onboarding.rs`, `server/api/overview.rs`, `server/api/views.rs`, `server/views.rs`, `server/views/`, `server/whats_new.rs`, `core/view.rs`

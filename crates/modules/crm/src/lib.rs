@@ -1407,6 +1407,7 @@ impl Module for Crm {
         m.setup(SETUP);
         m.setup(guard::SETUP);
         m.setup(direct::SETUP);
+        m.message_rules(direct::Rules);
         m.setup(history::SETUP);
         m.setup(assess::SETUP);
         m.setup(payments::SETUP);
