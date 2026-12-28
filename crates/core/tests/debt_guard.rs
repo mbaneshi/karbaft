@@ -20,6 +20,8 @@
 
 #[path = "support/code_only.rs"]
 mod code_only;
+#[path = "support/manifest.rs"]
+mod manifest;
 
 use code_only::code_only as lex;
 use std::path::{Path, PathBuf};
@@ -62,7 +64,8 @@ const SERVER_TO_MODULE_LINES: usize = 151;
 /// Lines in a module's source whose SQL reads (`FROM`, `JOIN`) a table of
 /// another module. A table belongs to the module whose id starts its name.
 /// A lower bound: while modules make raw calls (`MODULE_RAW_QUERIES`), a table
-/// name put together at run time is not seen here. Writes are not counted
+/// name put together at run time is not seen here, nor one after a bracket
+/// (`FROM (SELECT ..), x`). Writes are not counted
 /// here: `table_writers.rs` is the one definition of who writes a table.
 const READS_OF_ANOTHER_MODULE: usize = 0;
 /// Places where a crate names a module's crate as a dependency, except the one
@@ -397,17 +400,51 @@ fn names_a_module_table(line: &str, ids: &[String]) -> bool {
     false
 }
 
-/// Each line in a module's source that reads another module's table.
+/// Each place in a module's source that reads another module's table.
 fn reads_of_another_module() -> Vec<String> {
     let ids: Vec<String> = module_dirs().iter().map(|d| module_id(d)).collect();
     let mut out = Vec::new();
     for dir in module_dirs() {
         let own = module_id(&dir);
         for file in src_files(&dir) {
-            for line in lex(&read(&file), true).lines() {
-                if let Some(other) = other_modules_table(line, &own, &ids) {
-                    let name = file.strip_prefix(root().join("crates/modules")).unwrap();
-                    out.push(format!("{} -> {other}", name.display()));
+            let name = file.strip_prefix(root().join("crates/modules")).unwrap();
+            for other in other_modules_tables(&lex(&read(&file), true), &own, &ids) {
+                out.push(format!("{} -> {other}", name.display()));
+            }
+        }
+    }
+    out
+}
+
+/// The modules whose tables `code` reads: every table named after `FROM` or
+/// `JOIN`, in any case, over a line end, and each one of a list with commas.
+/// `DELETE FROM x` is a write, not a read.
+fn other_modules_tables(code: &str, own: &str, ids: &[String]) -> Vec<String> {
+    let code = code.to_ascii_lowercase();
+    let word = |c: char| c.is_ascii_alphanumeric() || c == '_';
+    // Between two words of SQL: space, a line continued with `\`, a quote.
+    let between = |c: char| c.is_whitespace() || "\\\"`[]".contains(c);
+    let mut out = Vec::new();
+    for key in ["from", "join"] {
+        for (at, _) in code.match_indices(key) {
+            let (before, mut rest) = (&code[..at], &code[at + key.len()..]);
+            if before.ends_with(word)
+                || !rest.starts_with(between)
+                || (key == "from" && before.trim_end_matches(between).ends_with("delete"))
+            {
+                continue;
+            }
+            loop {
+                rest = rest.trim_start_matches(between);
+                let name = &rest[..rest.find(|c| !word(c)).unwrap_or(rest.len())];
+                let owner = ids.iter().find(|id| name.starts_with(&format!("{id}_")));
+                out.extend(owner.filter(|id| *id != own).cloned());
+                // An alias may stand before the comma: `a AS x, b y, c`.
+                let end = rest.find(|c| !word(c) && !between(c)).unwrap_or(rest.len());
+                let alias = rest[..end].split(between).filter(|w| !w.is_empty()).count();
+                match rest[end..].strip_prefix(',') {
+                    Some(next) if !name.is_empty() && alias <= 3 => rest = next,
+                    _ => break,
                 }
             }
         }
@@ -415,27 +452,7 @@ fn reads_of_another_module() -> Vec<String> {
     out
 }
 
-fn other_modules_table(line: &str, own: &str, ids: &[String]) -> Option<String> {
-    for key in READING {
-        for (at, _) in line.match_indices(key) {
-            // `DELETE FROM x` is a write, not a read.
-            if key == "FROM " && line[..at].ends_with("DELETE ") {
-                continue;
-            }
-            let name = line[at + key.len()..].trim_start_matches(['"', '`', '[']);
-            if let Some(id) = ids.iter().find(|id| name.starts_with(&format!("{id}_")))
-                && id != own
-            {
-                return Some(id.clone());
-            }
-        }
-    }
-    None
-}
-
-const READING: [&str; 2] = ["FROM ", "JOIN "];
-
-/// Every `karb-module-*` line under `[dependencies]` of every crate, as
+/// Every `karb-module-*` crate every crate depends on, tests apart, as
 /// `(crate, module, optional)`.
 fn module_dependencies() -> Vec<(String, String, bool)> {
     let mut out = Vec::new();
@@ -445,14 +462,12 @@ fn module_dependencies() -> Vec<(String, String, bool)> {
         let Ok(toml) = std::fs::read_to_string(dir.join("Cargo.toml")) else {
             continue;
         };
-        let mut inside = false;
-        for line in toml.lines().map(str::trim) {
-            if line.starts_with('[') {
-                inside = line == "[dependencies]";
-            } else if inside && let Some(rest) = line.strip_prefix("karb-module-") {
-                let module = rest.split([' ', '=', '.']).next().unwrap().to_owned();
-                let name = dir.file_name().unwrap().to_string_lossy().into_owned();
-                out.push((name, module, line.contains("optional = true")));
+        let name = dir.file_name().unwrap().to_string_lossy().into_owned();
+        for dep in manifest::dependencies(&toml) {
+            if dep.section == "dependencies"
+                && let Some(module) = dep.name.strip_prefix("karb-module-")
+            {
+                out.push((name.clone(), module.to_owned(), dep.optional));
             }
         }
     }
@@ -651,12 +666,29 @@ fn the_six_numbers() {
 #[test]
 fn a_read_of_another_modules_table_is_seen_and_its_own_is_not() {
     let ids = ["crm".to_owned(), "shop".to_owned()];
-    let see = |line: &str| other_modules_table(line, "shop", &ids);
-    assert_eq!(see("SELECT 1 FROM crm_offer"), Some("crm".into()));
-    assert_eq!(see("JOIN \"crm_offer\" o"), Some("crm".into()));
-    assert_eq!(see("SELECT 1 FROM shop_order"), None);
-    assert_eq!(see("DELETE FROM crm_offer"), None);
-    assert_eq!(see("SELECT 1 FROM settings"), None);
+    let see = |code: &str| other_modules_tables(code, "shop", &ids);
+    for read in [
+        "SELECT 1 FROM crm_offer",
+        "JOIN \"crm_offer\" o",
+        "select 1 from crm_offer",
+        "SELECT 1 FROM  crm_offer",
+        "SELECT 1 FROM\n   crm_offer",
+        "\"SELECT 1 FROM \\\n   crm_offer\"",
+        "SELECT 1 FROM shop_order, crm_offer",
+        "SELECT 1 FROM shop_order AS o,\n crm_offer c",
+    ] {
+        assert_eq!(see(read), ["crm"], "{read}");
+    }
+    for own in [
+        "SELECT 1 FROM shop_order",
+        "DELETE FROM crm_offer",
+        "delete  from crm_offer",
+        "SELECT 1 FROM settings",
+        "SELECT a FROM shop_order WHERE b IN (1, crm_offer)",
+        "String::from(x), crm_offer",
+    ] {
+        assert!(see(own).is_empty(), "{own}");
+    }
 }
 
 #[test]

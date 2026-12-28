@@ -253,22 +253,42 @@ const SHOWS_NOTHING_OF: &[(&str, &str)] = &[
     ("appointments", "crm"),
 ];
 
-/// The names a `[section]` of a Cargo.toml lists (the text before `=` on each line
-/// until the next `[`): enough for a manifest that writes one dependency per line.
-fn dependency_keys(manifest: &str, section: &str) -> Vec<String> {
-    let mut inside = false;
-    let mut keys = Vec::new();
-    for line in manifest.lines() {
-        let line = line.trim();
-        if line.starts_with('[') {
-            inside = line == format!("[{section}]");
-        } else if inside && !line.starts_with('#') {
-            if let Some((key, _)) = line.split_once('=') {
-                keys.push(key.trim().to_owned());
-            }
-        }
-    }
-    keys
+#[path = "support/manifest.rs"]
+mod manifest;
+
+#[test]
+fn a_dependency_is_seen_however_it_is_written() {
+    let see = |text: &str| -> Vec<String> {
+        let found = manifest::dependencies(text).into_iter();
+        found
+            .map(|d| format!("{} {} {}", d.section, d.name, d.optional))
+            .collect()
+    };
+    let one = ["dependencies karb-module-x true"];
+    assert_eq!(
+        see("[dependencies]\nkarb-module-x = { path = \"../x\", optional = true }"),
+        one
+    );
+    assert_eq!(
+        see("[dependencies.karb-module-x]\npath = \"../x\"\noptional = true"),
+        one
+    );
+    assert_eq!(
+        see("[target.'cfg(unix)'.dependencies.karb-module-x]\noptional=true"),
+        one
+    );
+    assert_eq!(
+        see("[dependencies]\ny = { package = \"karb-module-x\", optional = true }"),
+        one
+    );
+    assert_eq!(
+        see("[dev-dependencies]\nkarb-module-x.workspace = true"),
+        ["dev-dependencies karb-module-x false"]
+    );
+    assert!(
+        see("[features]\nx = [\"dep:karb-module-x\"]\n[package]\nname = \"karb-module-y\"")
+            .is_empty()
+    );
 }
 
 #[test]
@@ -283,14 +303,12 @@ fn f22_module_dependencies_are_allow_listed() {
             continue;
         }
         let cargo = std::fs::read_to_string(&manifest).unwrap();
-        for section in ["dependencies", "dev-dependencies", "build-dependencies"] {
-            for dep in dependency_keys(&cargo, section) {
-                let Some(target) = dep.strip_prefix("karb-module-") else {
-                    continue;
-                };
-                if target != name && !ALLOWED_MODULE_EDGES.contains(&(name.as_str(), target)) {
-                    unexpected.push(format!("{name} -> {target} ({section})"));
-                }
+        for dep in manifest::dependencies(&cargo) {
+            let Some(target) = dep.name.strip_prefix("karb-module-") else {
+                continue;
+            };
+            if target != name && !ALLOWED_MODULE_EDGES.contains(&(name.as_str(), target)) {
+                unexpected.push(format!("{name} -> {target} ({})", dep.section));
             }
         }
     }
@@ -311,7 +329,7 @@ fn a_module_that_uses_another_declares_what_it_reads() {
     let modules = repo_root().join("crates/modules");
     for entry in std::fs::read_dir(&modules).unwrap() {
         let dir = entry.unwrap().path();
-        let Ok(manifest) = std::fs::read_to_string(dir.join("module.toml")) else {
+        let Ok(about) = std::fs::read_to_string(dir.join("module.toml")) else {
             continue;
         };
         // Only a module with something on the public site can show them.
@@ -325,14 +343,14 @@ fn a_module_that_uses_another_declares_what_it_reads() {
             continue;
         }
         let cargo = std::fs::read_to_string(dir.join("Cargo.toml")).unwrap();
-        let deps = cargo.split("[dev-dependencies]").next().unwrap();
-        for name in deps.lines().filter_map(|l| l.strip_prefix("karb-module-")) {
-            let name = name.split([' ', '=', '.']).next().unwrap();
+        let deps = manifest::dependencies(&cargo);
+        let deps = deps.iter().filter(|d| d.section != "dev-dependencies");
+        for name in deps.filter_map(|d| d.name.strip_prefix("karb-module-")) {
             let module = dir.file_name().unwrap().to_string_lossy();
             if SHOWS_NOTHING_OF.contains(&(module.as_ref(), name)) {
                 continue;
             }
-            let declared = manifest
+            let declared = about
                 .lines()
                 .any(|l| l.starts_with("reads") && l.contains(&format!("\"{name}\"")));
             assert!(declared, "{}: reads = [\"{name}\"]", dir.display());
