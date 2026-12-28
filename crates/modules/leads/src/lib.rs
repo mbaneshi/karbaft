@@ -75,17 +75,6 @@ pub struct Answer {
 /// `crates/modules/shop/src/request.rs`; change all three together.
 const DEMO_ACTOR: &str = "system:pack-demo";
 
-/// The Bale message for the owner.
-pub fn owner_text(data: &Value) -> String {
-    alert(data, true, Lang::Fa)
-}
-
-/// The same alert by SMS: the answers are only counted, so long ones cannot
-/// make it run over several messages or push the visitor's own words away.
-pub fn owner_sms(data: &Value) -> String {
-    alert(data, false, Lang::Fa)
-}
-
 /// The alert's own words. A module cannot read the server's tables, and the
 /// shared one holds no Portuguese.
 struct Words {
@@ -131,6 +120,9 @@ fn words(lang: Lang) -> Words {
     }
 }
 
+/// The owner's alert. Without `full` (the SMS) the answers are only counted, so
+/// long ones cannot make it run over several messages or push the visitor's own
+/// words away.
 fn alert(data: &Value, full: bool, lang: Lang) -> String {
     let w = words(lang);
     let s = |k: &str| data[k].as_str().unwrap_or("").to_owned();
@@ -222,6 +214,15 @@ impl Module for Leads {
 mod tests {
     use super::*;
     use karb_core::sdk::json;
+
+    /// The Bale message and the SMS as the lead hook words them in Persian.
+    fn owner_text(data: &Value) -> String {
+        alert(data, true, Lang::Fa)
+    }
+
+    fn owner_sms(data: &Value) -> String {
+        alert(data, false, Lang::Fa)
+    }
 
     #[test]
     fn owner_text_layout() {
