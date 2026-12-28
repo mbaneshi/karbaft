@@ -281,6 +281,15 @@ impl Entity for Page {
     fn check(data: &Value) -> Vec<(String, String)> {
         check_doc(data, true)
     }
+
+    async fn refuse(
+        tx: &mut sqlx::SqliteConnection,
+        id: Option<&str>,
+        before: Option<&Value>,
+        after: &Value,
+    ) -> Result<(), crate::command_error::CommandError> {
+        super::readable::refuse(tx, id, before, after).await
+    }
 }
 
 /// `Page::check`; `pieces`: also the page after expansion

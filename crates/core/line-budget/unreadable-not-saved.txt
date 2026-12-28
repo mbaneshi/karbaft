@@ -1,0 +1,4 @@
+# A page whose text does not read is not saved (UI_ENGINE.md point 11): the
+# page's rows the measure needs (site/readable.rs) and the refusal a record type
+# may make at its save (entity/mod.rs). Kernel: every write of a page passes there.
+106

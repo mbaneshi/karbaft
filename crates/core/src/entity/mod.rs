@@ -128,6 +128,17 @@ pub trait Entity: Serialize + DeserializeOwned + JsonSchema + Send + Sync + 'sta
     fn check(_data: &Value) -> Vec<(String, String)> {
         vec![]
     }
+
+    /// Refuses a save for what it changes: `before` is the stored row (`None`:
+    /// a new one). Runs in the write and in its dry run.
+    fn refuse(
+        _tx: &mut SqliteConnection,
+        _id: Option<&str>,
+        _before: Option<&Value>,
+        _after: &Value,
+    ) -> impl Future<Output = Result<(), CommandError>> + Send {
+        async { Ok(()) }
+    }
 }
 
 type BoxFuture<'a, T> = Pin<Box<dyn Future<Output = T> + Send + 'a>>;
@@ -138,6 +149,22 @@ type OnCreated = for<'a> fn(
     &'a str,
     &'a Value,
 ) -> BoxFuture<'a, anyhow::Result<()>>;
+
+type Refuse = for<'a> fn(
+    &'a mut SqliteConnection,
+    Option<&'a str>,
+    Option<&'a Value>,
+    &'a Value,
+) -> BoxFuture<'a, Result<(), CommandError>>;
+
+fn refuse_of<'a, E: Entity>(
+    tx: &'a mut SqliteConnection,
+    id: Option<&'a str>,
+    before: Option<&'a Value>,
+    after: &'a Value,
+) -> BoxFuture<'a, Result<(), CommandError>> {
+    Box::pin(E::refuse(tx, id, before, after))
+}
 
 type OnDeleted =
     for<'a> fn(&'a mut SqliteConnection, &'a Ctx, &'a str) -> BoxFuture<'a, anyhow::Result<()>>;
@@ -222,6 +249,7 @@ pub struct EntityDef {
     check: fn(&Value) -> Vec<(String, String)>,
     on_created: OnCreated,
     on_updated: OnCreated,
+    refuse: Refuse,
     on_deleted: OnDeleted,
 }
 
@@ -319,6 +347,7 @@ impl EntityDef {
             check: E::check,
             on_created: on_created_of::<E>,
             on_updated: on_updated_of::<E>,
+            refuse: refuse_of::<E>,
             on_deleted: on_deleted_of::<E>,
         }
     }
@@ -1095,6 +1124,7 @@ async fn checked_new(
     let carried = piece_versions(tx, def, &data).await?;
     refuse_place_keys(&def.type_, &data, &carried)?;
     check_refs(tx, def, &data, None).await?;
+    (def.refuse)(tx, None, None, &data).await?;
     Ok((data, lang, base))
 }
 
@@ -1117,6 +1147,7 @@ async fn checked_update(
     refuse_language_slug(def, &data, before.as_ref())?;
     refuse_place_keys(&def.type_, &data, before.as_slice())?;
     check_refs(tx, def, &data, before.as_ref()).await?;
+    (def.refuse)(tx, Some(id), before.as_ref(), &data).await?;
     Ok((before, data))
 }
 

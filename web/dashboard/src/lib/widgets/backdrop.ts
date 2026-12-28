@@ -17,6 +17,6 @@ export function backdropStyle(
 	if (typeof backdrop !== 'string' || backdrop === '') return {};
 	const patch: StyleMap = {};
 	if (style?.surface !== 'inverse') patch.surface = 'inverse';
-	if (!style?.scrim) patch.scrim = 'soft';
+	if (!style?.scrim) patch.scrim = 'strong';
 	return patch;
 }

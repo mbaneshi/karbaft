@@ -24,7 +24,7 @@ not stop a visitor (weight of the page, number of glass surfaces) only warns. **
 
 | Refused | Proved from the data at saving | Ruled out by the format's bounds | Stays unproven |
 |---|---|---|---|
-| Unreadable text | **measure built, not asked yet:** default text on a `soft`/`strong` veil, both modes; solid theme pairs (`PAIRS`, already) | nothing more | muted or brand text inside a veiled box; a veil inside a reusable piece; text straight on a picture or video; a later change of the theme's colours |
+| Unreadable text | **built:** default text on a `soft`/`strong` veil, both modes; solid theme pairs (`PAIRS`, already) | nothing more | muted or brand text inside a veiled box; a veil inside a reusable piece; text straight on a picture or video; a later change of the theme's colours |
 | Covered text or button | nothing | no key takes a free position or a negative margin | `stay` (sticky) may lie over its neighbours while scrolling; theme CSS |
 | Broken at phone width | nothing | style keys are named steps; no free length is taken yet | long words and real fonts; theme CSS |
 | Endless motion with no stop | nothing | no style key makes endless motion (`enter`, `hover` run once) | **the storefront theme's hero video loops with no stop button** (hidden only under reduced motion) |
@@ -32,9 +32,14 @@ not stop a visitor (weight of the page, number of glass surfaces) only warns. **
 
 "Ruled out" rests on reading the key list and the style CSS, not on a drawn page.
 
-**Built for the veil, the measure only** (`theme/readable.rs`): what is added or changed against what was stored, and
-the nearest value that passes, as data. **No save asks it yet.** The refusal in every create, update and dry run of a
-page, and the editor's `strong` veil on a new picture box, are on `claude/unreadable-not-saved`.
+**Built for the veil** (`theme/readable.rs`, `site/readable.rs`): asked in every create, update and dry run of a page.
+"Stored before" is the saved row and the page's earlier versions, so a restore or an undo is not refused; a **copy** of
+an old page is a new page and is measured. The refusal's code is `contrast.use.strong` (or `.text.default`) at the
+veil's pointer, with a Persian message. The editor now puts `strong` on a new picture box (it put `soft`, which would
+be refused). **Not built:** the one-click button; the two warnings.
+
+**The cost, for the founder:** `LINES_IN_A_CIRCLE` 17942 -> 18048. Every page write (a command, an approved change,
+a module's write) passes through `entity/`, which lies in a circle, so no check there costs nothing.
 
 ## A new key of the look: the order (measured by `contract-file`, `cbd9f120`)
 1. **v0.18.40 live first.** It is the first release that keeps the owner's look beside a top-level key it does not
@@ -52,7 +57,7 @@ new values of an old key, and it cannot know what is live: naming a key in the l
 ## Measured examples (needed 4.5)
 | What the owner does | Measured | Now |
 |---|---|---|
-| Body text on a picture, `soft` veil, light mode | 3.70 over a white photo | refused by the measure; `strong` (7.22) is named |
+| Body text on a picture, `soft` veil, light mode | 3.70 over a white photo | not saved; `strong` (7.22) is named |
 | Muted text on a picture, `strong` veil | 3.45 | no veil passes; the default text colour is named (not measured at saving yet) |
 | White text on black glass, opacity 136 of 255 | 4.48 | 137 passes; nothing stores glass yet |
 | Black text on a gradient from red to green | 5.25 and 5.36 at the ends, **2.91 in the middle** | nothing stores a gradient yet |
@@ -70,7 +75,7 @@ for whoever writes the CSS:** gradient stops go out as hex, so a browser mixes t
 through colours nobody measured.
 
 **Does not cover:** see-through *text*; blending other than the normal one; the hand-written `rgba()` values in theme
-CSS. No save calls it yet, and no stored value is free today.
+CSS. The save calls it for the veil only: no stored value is free today.
 
 ## Text over a picture (the veil, `scrim`)
 The picture is not known; the veil is. It is the inverse band's ground at 55% (`soft`) or 75% (`strong`) under that
@@ -83,7 +88,7 @@ Presets, both modes (10 schemes), 4.5:1:
 | muted | none (1.77) | none (3.45) | 83% |
 | brand | none (2.13) | none (3.82) | 82% |
 
-So `soft` is not proven readable even for body text: on these presets the measure refuses every new `soft` veil. Pages that
+So `soft` is not proven readable even for body text: on these presets no new `soft` veil can be saved. Pages that
 hold it keep it. Raising `soft` itself would change how live pages look: a separate question, not asked here.
 
 ## The seam with F (to settle)
