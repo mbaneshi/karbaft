@@ -8,6 +8,7 @@ use super::blocks::{Accepts, Slot, accepts_of, acts_of, builtin_blocks, module_b
 use super::composition::{self, Region};
 use super::page::{Block, PageDoc, Section, Spacing};
 use crate::command::FieldErrors;
+use crate::style_labels::STYLE_LABELS;
 use crate::theme::palette::Surface;
 use crate::theme::scale::{
     Align, Blend, Columns, Connector, Direction, Enter, Flow, HeightStep, Hover, Justify,
@@ -496,36 +497,6 @@ pub fn style_schema() -> Value {
 
 const MOTION_HINT: &str =
     "فقط وقتی دیده می‌شود که پویانمایی سایت روشن باشد و بازدیدکننده حرکت کمتر نخواسته باشد.";
-
-const STYLE_LABELS: [(&str, &str); 27] = [
-    ("surface", "رنگ زمینه"),
-    ("space_block", "فاصلهٔ بالا و پایین"),
-    ("gap", "فاصلهٔ میان بلوک‌ها"),
-    ("width", "پهنای محتوا"),
-    ("space_after", "فاصلهٔ پس از بلوک"),
-    ("hide_below", "پنهان در صفحه‌های کوچک‌تر از"),
-    ("hide_from", "پنهان از این اندازه به بالا"),
-    ("direction", "جهت چیدن"),
-    ("columns", "شمار ستون‌ها"),
-    ("tracks", "پهنای ستون‌ها"),
-    ("align", "تراز"),
-    ("justify", "پخش در راستا"),
-    ("flow", "ترتیب چیدن"),
-    ("pad", "فاصلهٔ درون کادر"),
-    ("radius", "گردی گوشه"),
-    ("height", "کمترین بلندی"),
-    ("scrim", "پردهٔ روی تصویر"),
-    ("shadow", "سایه"),
-    ("enter", "ورود به دید"),
-    ("hover", "زیر نشانگر"),
-    ("sequence", "یکی پس از دیگری"),
-    ("connector", "خط پیوند"),
-    ("size", "اندازهٔ نوشته"),
-    ("text_fill", "پر کردن نوشته با آمیزه"),
-    ("span", "چند ستون"),
-    ("span_rows", "چند ردیف"),
-    ("stay", "ماندن در دید"),
-];
 
 /// Style a stored page holds that no screen would show (`hide_from` at or
 /// below `hide_below`: `style.value`) or a key its block does not take
