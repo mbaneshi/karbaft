@@ -5,7 +5,10 @@ on:
     branches: [dev]
     # `ready_for_review` is here so that a draft, which runs only the short
     # jobs, gets the full set the moment it is marked ready.
-    types: [opened, synchronize, reopened, ready_for_review]
+    # `closed` runs no job: its run is in the pull request's concurrency group,
+    # so GitHub cancels the run still going. After a merge made before that run
+    # ended, only dev's run stays; dev skips what had already passed.
+    types: [opened, synchronize, reopened, ready_for_review, closed]
   push:
     branches: [dev]
 
@@ -29,6 +32,7 @@ jobs:
   # *.md, except docs/architecture/SYSTEM_MAP.md, which a test compares with
   # the code.
   changes:
+    if: github.event.action != 'closed'
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -312,6 +316,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - name: a closed pull request runs no job
+        run: shellcheck scripts/test-ci-closed.sh && bash scripts/test-ci-closed.sh
       - name: deploy gate
         run: bash deploy/test-gate.sh
       - name: which rust legs run
@@ -365,7 +371,7 @@ jobs:
   # The required status. Passes only when `changes` succeeded and every other
   # job succeeded or was skipped because the change is docs only.
   check:
-    if: ${{ !cancelled() }}
+    if: ${{ !cancelled() && github.event.action != 'closed' }}
     needs: [changes, web, rust, deploy]
     runs-on: ubuntu-latest
     steps:
