@@ -51,6 +51,7 @@ impl Module for Appointments {
     fn register(&self, m: &mut ModuleBuilder) {
         m.wording(booking_words::BOOKING_WORDS);
         m.owner_work(|db| owner::Bookings { db });
+        m.wording(owner::WORDS);
         m.entity::<Location>();
         m.entity::<Service>();
         m.entity::<Provider>();

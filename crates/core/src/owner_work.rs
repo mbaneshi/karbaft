@@ -3,9 +3,10 @@
 //! brief and the setup checklist together from these answers, so it names no
 //! module to do so. Registered with `ModuleBuilder::owner_work`.
 //!
-//! A [`Waiting`] holds numbers and fixed words only (`&'static str`): no
-//! visitor's name, number or text can reach the brief, which leaves the site
-//! by SMS or Bale.
+//! A [`Waiting`] holds numbers and keys of the module's own words only
+//! (`ModuleBuilder::wording`): no visitor's name, number or text can reach the
+//! brief, which leaves the site by SMS or Bale, and the server says the words
+//! in the brief's language.
 
 use async_trait::async_trait;
 
@@ -19,11 +20,11 @@ pub struct Waiting {
     /// When the oldest started waiting (RFC 3339): the line then says its age
     /// and is one of the first lines.
     pub oldest: Option<String>,
-    /// The words after the count, e.g. "درخواست بی‌پاسخ".
+    /// The key of the words after the count, e.g. `leads.owner.unanswered`.
     pub noun: &'static str,
-    /// The words after the count when an SMS has no room for more.
+    /// The key of the words after the count when an SMS has no room for more.
     pub short: &'static str,
-    /// The word after `late`.
+    /// The key of the word after `late`; empty when nothing is ever late.
     pub late_word: &'static str,
     /// Left out of an SMS that would not fit otherwise; such lines come last.
     pub optional: bool,

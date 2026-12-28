@@ -16,8 +16,8 @@ impl OwnerWork for Bookings {
             count,
             late: 0,
             oldest: None,
-            noun: "نوبت امروز",
-            short: "نوبت امروز",
+            noun: "appointments.owner.today",
+            short: "appointments.owner.today",
             late_word: "",
             optional: false,
             href: "admin/appointments",
@@ -32,3 +32,10 @@ impl OwnerWork for Bookings {
             .map(Some))
     }
 }
+
+/// The brief's words for these lines, by key; the brief says them in Persian
+/// today, English is here for when it speaks more.
+pub(crate) const WORDS: &[(&str, &[(&str, &str)])] = &[(
+    "appointments.owner.today",
+    &[("fa", "نوبت امروز"), ("en", "bookings today")],
+)];

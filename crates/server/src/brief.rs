@@ -165,18 +165,20 @@ impl Line {
     }
 
     /// A module's count as the brief says it: the count and its words, the
-    /// oldest's age when it has one, the late ones after their word.
+    /// oldest's age when it has one, the late ones after their word. The words
+    /// are the module's own, by key, in Persian: the brief's one language.
     fn of(w: &Waiting, now: DateTime<Utc>) -> Line {
-        let mut text = format!("{} {}", fa(w.count), w.noun);
+        let word = |key: &str| crate::wording::t(karb_core::text::Lang::Fa, key);
+        let mut text = format!("{} {}", fa(w.count), word(w.noun));
         if let Some(oldest) = w.oldest.as_deref() {
             text.push_str(&format!("، قدیمی‌ترین {}", age(Some(oldest), now)));
         }
         if w.late > 0 {
-            text.push_str(&format!("، {} {}", fa(w.late), w.late_word));
+            text.push_str(&format!("، {} {}", fa(w.late), word(w.late_word)));
         }
         Line {
             text,
-            bare: format!("{} {}", fa(w.count + w.late), w.short),
+            bare: format!("{} {}", fa(w.count + w.late), word(w.short)),
             path: w.href,
             optional: w.optional,
             read: Some(w.read),
@@ -670,6 +672,14 @@ mod tests {
     /// Every line at its longest: three-digit counts and ages, the inbox past
     /// what its screen shows.
     fn longest() -> Vec<Line> {
+        // The modules' words for these lines, as they register them.
+        const WORDS: karb_core::wording::Entries = &[
+            ("test.unanswered", &[("fa", "درخواست بی‌پاسخ")]),
+            ("test.new_requests", &[("fa", "درخواست خرید تازه")]),
+            ("test.requests", &[("fa", "درخواست خرید")]),
+            ("test.today", &[("fa", "نوبت امروز")]),
+        ];
+        karb_core::wording::register(WORDS);
         let now = Utc::now();
         let old = to_db(now - Duration::days(999));
         let count = |noun, short, oldest: Option<&str>| Waiting {
@@ -684,9 +694,15 @@ mod tests {
             read: "x:read",
         };
         vec![
-            Line::of(&count("درخواست بی‌پاسخ", "درخواست بی‌پاسخ", Some(&old)), now),
-            Line::of(&count("درخواست خرید تازه", "درخواست خرید", Some(&old)), now),
-            Line::of(&count("نوبت امروز", "نوبت امروز", None), now),
+            Line::of(
+                &count("test.unanswered", "test.unanswered", Some(&old)),
+                now,
+            ),
+            Line::of(
+                &count("test.new_requests", "test.requests", Some(&old)),
+                now,
+            ),
+            Line::of(&count("test.today", "test.today", None), now),
             inbox_line(999),
         ]
     }

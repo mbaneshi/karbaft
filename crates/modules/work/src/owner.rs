@@ -22,12 +22,23 @@ impl OwnerWork for Tasks {
             count,
             late,
             oldest: None,
-            noun: "کار امروز",
-            short: "کار",
-            late_word: "عقب‌افتاده",
+            noun: "work.owner.today",
+            short: "work.owner.tasks",
+            late_word: "work.owner.late",
             optional: true,
             href: "admin/e/work_task",
             read: "work_task:read",
         }])
     }
 }
+
+/// The brief's words for these lines, by key; the brief says them in Persian
+/// today, English is here for when it speaks more.
+pub(crate) const WORDS: &[(&str, &[(&str, &str)])] = &[
+    (
+        "work.owner.today",
+        &[("fa", "کار امروز"), ("en", "tasks today")],
+    ),
+    ("work.owner.tasks", &[("fa", "کار"), ("en", "tasks")]),
+    ("work.owner.late", &[("fa", "عقب‌افتاده"), ("en", "late")]),
+];

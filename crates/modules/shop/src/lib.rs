@@ -70,6 +70,7 @@ impl Module for Shop {
     }
     fn register(&self, m: &mut ModuleBuilder) {
         m.owner_work(|db| owner::Shop { db });
+        m.wording(owner::WORDS);
         m.entity::<Category>();
         m.entity::<Product>();
         m.entity::<Request>();

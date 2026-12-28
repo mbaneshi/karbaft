@@ -20,8 +20,8 @@ impl OwnerWork for Requests {
             count,
             late: 0,
             oldest,
-            noun: "درخواست بی‌پاسخ",
-            short: "درخواست بی‌پاسخ",
+            noun: "leads.owner.unanswered",
+            short: "leads.owner.unanswered",
             late_word: "",
             optional: false,
             href: "admin/e/lead?status=new",
@@ -29,3 +29,10 @@ impl OwnerWork for Requests {
         }])
     }
 }
+
+/// The brief's words for these lines, by key; the brief says them in Persian
+/// today, English is here for when it speaks more.
+pub(crate) const WORDS: &[(&str, &[(&str, &str)])] = &[(
+    "leads.owner.unanswered",
+    &[("fa", "درخواست بی‌پاسخ"), ("en", "unanswered requests")],
+)];

@@ -208,8 +208,8 @@ impl OwnerWork for WaitsWork {
             count: 1,
             late: 0,
             oldest: None,
-            noun: "چیز تازهٔ آزمایشی",
-            short: "چیز تازه",
+            noun: "waits.new",
+            short: "waits.new_short",
             late_word: "",
             optional: false,
             href: "admin/toy",
@@ -228,8 +228,15 @@ impl Module for Waits {
     }
     fn register(&self, m: &mut ModuleBuilder) {
         m.owner_work(|_db| WaitsWork);
+        m.wording(WAITS_WORDS);
     }
 }
+
+/// The toy's words: its brief line names keys, and the server says them.
+const WAITS_WORDS: &[(&str, &[(&str, &str)])] = &[
+    ("waits.new", &[("fa", "چیز تازهٔ آزمایشی")]),
+    ("waits.new_short", &[("fa", "چیز تازه")]),
+];
 
 /// A module whose count always fails.
 struct Broken;

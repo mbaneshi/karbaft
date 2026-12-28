@@ -120,6 +120,7 @@ impl Module for Work {
     }
     fn register(&self, m: &mut ModuleBuilder) {
         m.owner_work(|db| owner::Tasks { db });
+        m.wording(owner::WORDS);
         m.entity::<WorkTask>();
         m.command_with(|db| Ensure { db });
         m.command_with(|db| Close { db });

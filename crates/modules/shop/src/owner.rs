@@ -16,8 +16,8 @@ impl OwnerWork for Shop {
             count,
             late: 0,
             oldest,
-            noun: "درخواست خرید تازه",
-            short: "درخواست خرید",
+            noun: "shop.owner.new_requests",
+            short: "shop.owner.requests",
             late_word: "",
             optional: false,
             href: "admin/e/shop_request?status=new",
@@ -32,3 +32,16 @@ impl OwnerWork for Shop {
             .map(Some))
     }
 }
+
+/// The brief's words for these lines, by key; the brief says them in Persian
+/// today, English is here for when it speaks more.
+pub(crate) const WORDS: &[(&str, &[(&str, &str)])] = &[
+    (
+        "shop.owner.new_requests",
+        &[("fa", "درخواست خرید تازه"), ("en", "new purchase requests")],
+    ),
+    (
+        "shop.owner.requests",
+        &[("fa", "درخواست خرید"), ("en", "purchase requests")],
+    ),
+];
