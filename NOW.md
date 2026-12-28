@@ -1,6 +1,6 @@
 # Now
 
-**Updated: 2026-12-28 07:46 Tehran** by session 5, the supervisor. State of the hour: `.claude/skills/takeover/supervisor brief`.
+**Updated: 2026-12-28 07:53 Tehran** by session 5, the supervisor. State of the hour: `.claude/skills/takeover/supervisor brief`.
 The role and its limits: `docs/operations/SUPERVISOR_MANDATE.md`. The script and the mandate are in `dev` since #1390;
 FD-64 to FD-69 are in `dev` since carrier 1 (#1391).
 
@@ -120,7 +120,7 @@ The one door (`refactor/owner-work-train`) is with `contract-crate`: F's three c
 `ent-org` is not attached to this repository (found 28th, 07:45): it owns nothing here.
 
 Outside the sections: **7** independent reviewer · **5** supervisor: decides, assigns, answers the founder · **4** saved what exists only on the Mac (done 07:24) and closes.
-Finished today: v0.18.36 live (06:40) · five library updates (`shop`, `0a7ec98c`, for v0.18.38) · the verdict on each of the 387 raw calls (`engine-spec`) · one door for what waits for a person (6, second run open). · v0.18.37 passed the whole cloud check · eight old requests closed by the founder (63 open)
+Finished today: v0.18.36 live (06:40) · five library updates (`shop`, `0a7ec98c`, for v0.18.38) · the verdict on each of the 387 raw calls (`engine-spec`) · one door for what waits for a person (6, second run open). · **v0.18.37 live (07:52)** · all 71 old requests have a verdict, 57 still open · eight old requests closed by the founder (63 open)
 
 Session 8, the Android app and the other cloud sessions are parked: ask session 5 before waking one. Messages between sessions work only
 between open sessions of the founder's account.
@@ -164,7 +164,7 @@ and the reviewed files (`FOUNDER_DECISIONS.md`, the mandate, `.claude/CLAUDE.md`
 | Merge work whose issue says "Not authorised for implementation" | after the founder's exact words, logged |
 | Upgrade karbaft.ir | session 1, backup first, report after (FD-50) |
 | Customer sites | stay on v0.18.35; each upgrade is asked, one site at a time (FD-64) |
-| Release | session 1 only merges, tags and installs. **No fixed hour (the founder, 28 December, about 05:57):** what is ready is tested in the cloud at once and goes live at once. **v0.18.36** `9ca369a13`: live on karbaft.ir since 06:40, 2 to 3 seconds without an answer; our own runner tests it afterwards on `dev`. **v0.18.37** `a76d408cc` (#1418), PASSED in the cloud 28th 07:43 (22 parts, 10,814 tests), session 1 merges and installs it; two visible faults on the blog page and two outdated tests were repaired after shop's red run of `c9c625b8a`; the founder accepted the blog's new day, summary and way back in the there-and-back test, for this version only. It is frozen; only the repair of a red test changes it. **v0.18.38**: joined as soon as something is ready. karbaft.ir goes live on the cloud machine's whole green result, backup first, our own runner afterwards (FD-74 to FD-76). A version that changes `ci.yml` is asked first. Customer sites stay on v0.18.35. **Finished something? Push it and tell session 5 or 13; it goes into the next version, not into an evening's.** |
+| Release | session 1 only merges, tags and installs. **No fixed hour (the founder, 28 December, about 05:57):** what is ready is tested in the cloud at once and goes live at once. **v0.18.36** `9ca369a13`: live on karbaft.ir since 06:40, 2 to 3 seconds without an answer; our own runner tests it afterwards on `dev`. **v0.18.37** `a76d408cc` (#1418), live on karbaft.ir since 07:51:54 (dev 302c6c80e), 2 to 3 seconds without an answer; our own runner tests it afterwards; two visible faults on the blog page and two outdated tests were repaired after shop's red run of `c9c625b8a`; the founder accepted the blog's new day, summary and way back in the there-and-back test, for this version only. It is frozen; only the repair of a red test changes it. **v0.18.38**: joined as soon as something is ready. karbaft.ir goes live on the cloud machine's whole green result, backup first, our own runner afterwards (FD-74 to FD-76). A version that changes `ci.yml` is asked first. Customer sites stay on v0.18.35. **Finished something? Push it and tell session 5 or 13; it goes into the next version, not into an evening's.** |
 | Close or edit pull requests and issues | the founder; sessions prepare lists and texts |
 | Spending, messages to people outside, prices, publishing, deleting, customer data, permissions | the founder |
 
