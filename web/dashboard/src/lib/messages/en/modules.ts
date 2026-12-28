@@ -39,7 +39,6 @@ export const MODULES = {
 		'The licence list is not loaded on this site yet and cannot be entered from the panel; activation opens once the technical operator loads it.',
 	noOffer: 'The terms could not be read. Try again shortly.',
 	about: {
-		faq: 'A separate list of frequently asked questions.',
 		fleet: 'Control room: customer sites and site requests.',
 		journeys: 'Step-by-step paths that guide a visitor from where they start to what they want.',
 		studio: 'Make a poster, slides, a short video or audio from one simple document.',

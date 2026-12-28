@@ -57,7 +57,6 @@ export const USAGE = {
 	},
 	features: {
 		cad: 'Desenhos',
-		faq: 'Perguntas e respostas',
 		fleet: 'Frota',
 		journeys: 'Percursos',
 		mcp: 'Porta para agentes externos (MCP)',
