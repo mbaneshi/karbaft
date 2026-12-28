@@ -4,7 +4,11 @@
 >
 > **Do not run 39a3de54a** (`train/v0.18.50` as it is now). It is not complete; the complete form has another commit. Unfinished versions are prepared on `next/<version>`, and `train/<version>` is pushed only when complete.
 >
-> **v0.18.49 is whole and green.** Nobody needs to run a piece of it, except the drawn share (below).
+> **v0.18.49 is merged** (`dev` d9ebe09f4, the tree that was tested).
+>
+> **Why five machines took longer than three, in seconds** (the table is below): late start about 400; by name and not by length about 150; more building about 175 a machine; the browser suite beside cargo none, it saves. Without the first two: 1,002 s (16 min 42 s) on five machines, reckoned.
+>
+> **`claude/light-ci`** is ready with its text (what stops, what stays, the one step back). It waits for the founder's word in CI throughput's own window, because that session may push to no other branch without it.
 
 ## Before: v0.18.49, measured
 
