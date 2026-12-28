@@ -1,0 +1,41 @@
+# One new name that would close the most doors here: the marks of a sample site, 6 of 23.
+door	files:times	times	verdict	what does it today	close first	other rows that miss it
+server/sample_site.rs:LINE_FA	server/fleet/demos.rs:1	1	needs a new name	nothing open: fixed marks of a sample site (row Packs and samples), which the control room looks for	1: the sample-site name (top line)	Languages
+core/clock.rs:to_db	server/fleet/checkin.rs:1 server/fleet/demos.rs:1 server/fleet/poller.rs:1	3	needs a new name	nothing in core::sdk; modules keep their own format string (crm TS). One name for the stored timestamp format	2: missed by many rows: one name for all	Content plan; Tasks and colleagues' work; Keys and MCP; Agent and brief; Page builder and look; Visitor numbers; Members and plans; Sign-in and staff; Files; Languages; Notices and inbox; Packs and samples; Dashboard shell
+core/config.rs:FleetHost	server/fleet/jobs.rs:5 server/fleet/poller.rs:1 server/fleet/transport.rs:5	11	needs a new name	nothing open reads the site config file	3: with ControlRoomConfig: the module reads its own config section	
+core/capability/mod.rs:CapabilityError	server/fleet/jobs.rs:4	4	partly	sdk::outbox::enqueue sends, but later and after storing the text; code that sends at once and reads the result needs a new name		Booking; Content plan; Agent and brief; Members and plans; Sign-in and staff
+core/capability/mod.rs:SmsSender	server/fleet/jobs.rs:3 server/fleet/poller.rs:1	4	partly	sdk::outbox::enqueue sends, but later and after storing the text; code that sends at once and reads the result needs a new name		Members and plans; Sign-in and staff
+core/events.rs:Event	server/fleet/poller.rs:1	1	partly	ModuleBuilder::on runs a command after an event; a live listener to the bus is not open		
+core/policy.rs:Decision	server/api/fleet.rs:3	3	partly	a command or entity is permission-checked by the kernel; a module has no route that asks itself. Closing means turning the handler into a command (address changes)		Studio; Keys and MCP; Agent and brief; Page builder and look; Members and plans; Sign-in and staff; Files; Languages; Notices and inbox; Wallet's shop front; Dashboard shell
+server/problem.rs:Problem	server/fleet/checkin.rs:1 server/api/fleet.rs:16	17	partly	CommandError is what a command returns and the server already turns into a problem; a hand-written route has nothing		Offers and demo links; Studio; Keys and MCP; Agent and brief; Page builder and look; Visitor numbers; Members and plans; Sign-in and staff; Files; Languages; Notices and inbox; Wallet's shop front; Packs and samples; Dashboard shell
+server/public.rs:base_ctx	server/fleet/demos.rs:1	1	partly	PublicPage (load + template) with PageError::NotFound / Failed; read-only GET, no signed-in member, no own POST handler		Booking; Offers and demo links; Members and plans; Dashboard shell
+server/public.rs:not_found	server/fleet/demos.rs:2	2	partly	PublicPage (load + template) with PageError::NotFound / Failed; read-only GET, no signed-in member, no own POST handler		Offers and demo links; Members and plans; Dashboard shell
+server/public.rs:server_error	server/fleet/demos.rs:3	3	partly	PublicPage (load + template) with PageError::NotFound / Failed; read-only GET, no signed-in member, no own POST handler		Booking; Offers and demo links; Search engines; Members and plans; Packs and samples; Dashboard shell
+server/supervise.rs:supervise_on	server/fleet/demos.rs:1 server/fleet/poller.rs:1	2	partly	ModuleBuilder::job declares durable background work; this is a supervised loop		Agent and brief; Visitor numbers; Files; Notices and inbox
+core/config.rs:ControlRoomConfig	server/fleet/poller.rs:1	1	needs a new name	nothing open reads the site config file		
+core/settings/mod.rs:SettingsGroup	server/fleet/settings.rs:1	1	needs a new name	ModuleBuilder::settings<G> takes one, but the trait itself is not in core::sdk		Tasks and colleagues' work; Agent and brief; Page builder and look; Sign-in and staff; Languages; Notices and inbox; Packs and samples; Dashboard shell
+server/api/auth.rs:CurrentUser	server/api/fleet.rs:6	6	needs a new name	a module has no signed-in routes (only public_page, app_mount, commands, sources)		Offers and demo links; Studio; Keys and MCP; Agent and brief; Page builder and look; Members and plans; Files; Languages; Notices and inbox; Wallet's shop front; Packs and samples; Dashboard shell
+server/app.rs:AppState	server/fleet/checkin.rs:2 server/fleet/demos.rs:6 server/fleet/jobs.rs:3 server/fleet/poller.rs:1 server/api/fleet.rs:5	17	needs a new name	no open name. A module gets Db, Ctx and PublicPage input instead; see the state.* fields below for what is really taken		Booking; Content plan; Offers and demo links; Studio; Keys and MCP; Search engines; Agent and brief; Page builder and look; Visitor numbers; Members and plans; Sign-in and staff; Files; Languages; Notices and inbox; Wallet's shop front; Packs and samples; Dashboard shell
+server/brand.rs:current	server/fleet/jobs.rs:1	1	needs a new name	nothing open (row Page builder and look)		Packs and samples; Dashboard shell
+server/public.rs:fallback	server/fleet/demos.rs:1	1	needs a new name	nothing open: a module has no catch-all route		
+server/sample_site.rs:INTAKE_DISCARDED	server/fleet/demos.rs:1	1	needs a new name	nothing open: fixed marks of a sample site (row Packs and samples), which the control room looks for		
+server/sample_site.rs:INTAKE_HEADER	server/fleet/demos.rs:1	1	needs a new name	nothing open: fixed marks of a sample site (row Packs and samples), which the control room looks for		
+server/sample_site.rs:LINE_AR	server/fleet/demos.rs:1	1	needs a new name	nothing open: fixed marks of a sample site (row Packs and samples), which the control room looks for		Languages
+server/sample_site.rs:LINE_EN	server/fleet/demos.rs:1	1	needs a new name	nothing open: fixed marks of a sample site (row Packs and samples), which the control room looks for		Languages
+server/sample_site.rs:LINE_PT	server/fleet/demos.rs:1	1	needs a new name	nothing open: fixed marks of a sample site (row Packs and samples), which the control room looks for		Languages
+NOT COUNTED state.bus	server/fleet/poller.rs:1	1	found	reached through AppState, so the map does not see it		
+NOT COUNTED state.clock	server/fleet/checkin.rs:1 server/fleet/demos.rs:3 server/fleet/jobs.rs:5 server/fleet/poller.rs:1 server/api/fleet.rs:2	12	found	reached through AppState, so the map does not see it		
+NOT COUNTED state.commands	server/fleet/demos.rs:1 server/fleet/jobs.rs:1	2	found	reached through AppState, so the map does not see it		
+NOT COUNTED state.config	server/fleet/checkin.rs:1 server/api/fleet.rs:4	5	found	reached through AppState, so the map does not see it		
+NOT COUNTED state.ids	server/fleet/demos.rs:1 server/fleet/jobs.rs:2	3	found	reached through AppState, so the map does not see it		
+NOT COUNTED state.in_flight	server/fleet/jobs.rs:1	1	found	reached through AppState, so the map does not see it		
+NOT COUNTED state.maintenance	server/fleet/demos.rs:1 server/fleet/poller.rs:1	2	found	reached through AppState, so the map does not see it		
+NOT COUNTED state.modules	server/fleet/demos.rs:2	2	found	reached through AppState, so the map does not see it		
+NOT COUNTED state.phone_codes	server/api/fleet.rs:1	1	found	reached through AppState, so the map does not see it		
+NOT COUNTED state.policy	server/api/fleet.rs:3	3	found	reached through AppState, so the map does not see it		
+NOT COUNTED state.pool	server/fleet/checkin.rs:1 server/fleet/jobs.rs:2 server/api/fleet.rs:5	8	found	reached through AppState, so the map does not see it		
+NOT COUNTED state.read_pool	server/fleet/demos.rs:3	3	found	reached through AppState, so the map does not see it		
+NOT COUNTED state.renderer	server/fleet/demos.rs:1	1	found	reached through AppState, so the map does not see it		
+NOT COUNTED state.settings	server/fleet/checkin.rs:1 server/fleet/jobs.rs:1 server/api/fleet.rs:1	3	found	reached through AppState, so the map does not see it		
+NOT COUNTED state.tasks	server/fleet/demos.rs:1 server/fleet/poller.rs:1	2	found	reached through AppState, so the map does not see it		
+NOT COUNTED table fleet_fleet_site_request	server/api/fleet.rs:1	1	found	SQL names the table; who owns it decides whether the file can leave without a stored change		
