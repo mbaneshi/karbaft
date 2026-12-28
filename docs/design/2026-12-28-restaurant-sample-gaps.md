@@ -22,14 +22,14 @@ Kinds: **piece** (a piece was missing), **tool** (a layout or motion tool was mi
 
 | In the sample | Kind | Nearest thing today | What a visitor misses without it | Other packs that would use it |
 |---|---|---|---|---|
-| Rings of the plate turning, steam rising, two labels bobbing | tool: Continuous movement | a still picture | the page looks alive on first sight | 5 |
-| The pulsing dot beside "tonight" | tool: Continuous movement (`pulse`) | bold small text | the sense that the number is current | 4 |
-| The band of dish names sliding by | tool: moving band | a still row of cards | the breadth of the menu in one line, and the movement | 4 |
-| The soft light drifting behind the headline | tool: glowing background | a flat ground | depth; the hero looks plain | 5 |
+| Rings of the plate turning, steam rising, two labels bobbing | tool: Continuous movement (old rule: endless movement) | a still picture | the page looks alive on first sight | 5 |
+| The pulsing dot beside "tonight" | tool: Continuous movement, `pulse` (old rule: endless movement) | bold small text | the sense that the number is current | 4 |
+| The band of dish names sliding by | tool: moving band (old rule: endless movement) | a still row of cards | the breadth of the menu in one line, and the movement | 4 |
+| The soft light drifting behind the headline | tool: glowing background (old rule: endless movement, for the drifting) | a flat ground | depth; the hero looks plain | 5 |
 | Translucent, blurred header that stays | tool: glass header | a solid header; `header stay` exists but a pack cannot switch it on | the booking button stays within reach while reading | 7 |
 | The page is dark whatever the visitor's setting | tool | the site follows the visitor's light or dark setting | the restaurant's evening mood for most visitors | 2 |
-| Second half of the headline in saffron | tool: colour on part of a text | one colour for a whole heading | the phrase that sells does not stand out | 7 |
-| Labels and a huge faint numeral laid over or behind other content | tool: layering | blocks only follow one another | the composed, designed feel; cards read as plain boxes | 4 |
+| Second half of the headline in saffron | tool: colour on part of a text (old rule: free colour) | one colour for a whole heading | the phrase that sells does not stand out | 7 |
+| Labels and a huge faint numeral laid over or behind other content | tool: layering (old rule: free canvas) | blocks only follow one another | the composed, designed feel; cards read as plain boxes | 4 |
 | Soft light that appears inside a card under the pointer | tool: richer `hover` | `lift`, `glow` (a thin ring) | a flatter answer to the pointer | 5 |
 | Picture standing free on the page | tool: a picture without a frame or a 4:3 crop | the image block: 4:3, tinted box | the plate sits in a rectangle | 6 |
 | A plate drawn in code with moving parts | piece | `drawing` has three drawings (route, thread, tooth), none for food; I drew a still picture into the pack | a picture that belongs to the business and moves | 6 |
