@@ -823,53 +823,82 @@ fn layout_rules(scales: &Scales, key: &str, step: &str, sel: &str) -> Option<Vec
     Some(vec![format!("{sel}{{{body}}}")])
 }
 
-/// A free space: the smallest of its terms, each a CSS value or a step of
-/// the site's space scale; no term is no room.
+/// A free space: the smallest of its terms, each a CSS length of the theme
+/// or a step of the site's space scale; no term is no room. A bit each.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Room {
-    /// A box's three pads, a gap and an edge at the most.
-    terms: [Option<Term>; 6],
+    terms: u32,
     /// Two neighbours that both drift share the space between them.
     halve: bool,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy)]
 enum Term {
-    Css(&'static str),
+    Css(usize),
     Step(SpaceStep),
 }
 
-const PAGE_EDGE: &str = "var(--space-inset-page)";
+const CSS_TERMS: [&str; 5] = [
+    "var(--space-inset-page)",
+    "var(--space-inset-card)",
+    "var(--space-gap-section)",
+    "var(--space-gap-stack)",
+    "var(--space-gap-inline)",
+];
+const PAGE_EDGE: Term = Term::Css(0);
+const CARD_EDGE: Term = Term::Css(1);
+const SECTION_GAP: Term = Term::Css(2);
+const STACK_GAP: Term = Term::Css(3);
+const TILE_GAP: Term = Term::Css(4);
+/// In the order of their bits, after the CSS terms.
+const STEPS: [SpaceStep; 9] = [
+    SpaceStep::Zero,
+    SpaceStep::Xxs,
+    SpaceStep::Xs,
+    SpaceStep::S,
+    SpaceStep::M,
+    SpaceStep::L,
+    SpaceStep::Xl,
+    SpaceStep::Xxl,
+    SpaceStep::Xxxl,
+];
 
 impl Room {
     fn of(term: Term) -> Room {
         Room::default().and(term)
     }
 
-    fn is_none(&self) -> bool {
-        self.terms[0].is_none()
-    }
-
     fn and(mut self, term: Term) -> Room {
-        if !self.terms.contains(&Some(term))
-            && let Some(free) = self.terms.iter_mut().find(|t| t.is_none())
-        {
-            *free = Some(term);
-        }
+        self.terms |= 1
+            << match term {
+                Term::Css(at) => at,
+                Term::Step(step) => {
+                    CSS_TERMS.len() + STEPS.iter().position(|s| *s == step).unwrap_or(0)
+                }
+            };
         self
     }
 
+    fn is_none(&self) -> bool {
+        self.terms == 0
+    }
+
     fn css(&self, scales: &Scales) -> String {
-        let one = |t: &Term| match *t {
-            Term::Css(v) => v.to_owned(),
-            Term::Step(SpaceStep::Zero) => "0px".to_owned(),
-            Term::Step(step) => scales
-                .space
-                .get(step.name())
-                .map_or("0px".to_owned(), |v| v.as_str().to_owned()),
-        };
-        let mut all: Vec<String> = self.terms.iter().flatten().map(one).collect();
-        if all.iter().any(|v| v == "0px") || all.is_empty() {
+        let has = |bit: usize| self.terms & (1 << bit) != 0;
+        let steps = STEPS.iter().enumerate();
+        let mut all: Vec<String> = (0..CSS_TERMS.len())
+            .filter(|&at| has(at))
+            .map(|at| CSS_TERMS[at].to_owned())
+            .chain(
+                steps
+                    .filter(|&(at, _)| has(CSS_TERMS.len() + at))
+                    .map(|(_, step)| match scales.space.get(step.name()) {
+                        Some(v) if *step != SpaceStep::Zero => v.as_str().to_owned(),
+                        _ => "0px".to_owned(),
+                    }),
+            )
+            .collect();
+        if all.is_empty() || all.iter().any(|v| v == "0px") {
             return "0px".to_owned();
         }
         let v = match all.len() {
@@ -894,21 +923,21 @@ fn drifts(b: &Block) -> bool {
 pub fn drift_uses<'a>(sections: &'a [Section], out: &mut Vec<StyleUse<'a>>) {
     let section_gap = |s: &Section| match s.gap {
         Some(step) => Term::Step(step),
-        None => Term::Css("var(--space-gap-section)"),
+        None => SECTION_GAP,
     };
     let below = |b: &Block, s: &Section| match b.style.and_then(|st| st.space_after) {
         Some(step) => Term::Step(step),
         // A row of tiles in a section leaves less under itself (`.l-rail`).
-        None if b.type_ == "rail" => Term::Css("var(--space-gap-inline)"),
+        None if b.type_ == "rail" => TILE_GAP,
         None => section_gap(s),
     };
     for (n, s) in sections.iter().enumerate() {
         // Above the first block: a band's own padding, else what the section
         // before leaves under it; nothing at the head of the page.
         let head = match n.checked_sub(1).map(|p| &sections[p]) {
-            _ if s.band.is_some() => Room::of(Term::Css(PAGE_EDGE)),
+            _ if s.band.is_some() => Room::of(PAGE_EDGE),
             None => Room::default(),
-            Some(p) if p.band.is_some() => Room::of(Term::Css("var(--space-gap-section)")),
+            Some(p) if p.band.is_some() => Room::of(SECTION_GAP),
             Some(p) => p
                 .blocks
                 .last()
@@ -920,7 +949,7 @@ pub fn drift_uses<'a>(sections: &'a [Section], out: &mut Vec<StyleUse<'a>>) {
             let mut up = prev.map_or(head, |p| Room::of(below(p, s)));
             // A band takes its last block's margin away: its padding is left.
             let mut down = Room::of(if next.is_none() && s.band.is_some() {
-                Term::Css(PAGE_EDGE)
+                PAGE_EDGE
             } else {
                 below(b, s)
             });
@@ -944,9 +973,7 @@ fn drift_node<'a>(b: &'a Block, nested: bool, up: Room, down: Room, out: &mut Ve
         return;
     }
     let st = b.style.unwrap_or_default();
-    let gap = st
-        .gap
-        .map_or(Term::Css("var(--space-gap-stack)"), Term::Step);
+    let gap = st.gap.map_or(STACK_GAP, Term::Step);
     // A rail and a frame clip what leaves them: no room at all inside.
     let clips = matches!(b.type_.as_str(), "rail" | "frame" | "stage");
     // Side by side, a neighbour in the list is not the one above or below, so
@@ -961,7 +988,7 @@ fn drift_node<'a>(b: &'a Block, nested: bool, up: Room, down: Room, out: &mut Ve
         pads.iter().fold(
             match st.pad {
                 Some(_) => Room::default(),
-                None => Room::of(Term::Css("var(--space-inset-card)")),
+                None => Room::of(CARD_EDGE),
             },
             |room, &(_, step)| room.and(Term::Step(step)),
         )
