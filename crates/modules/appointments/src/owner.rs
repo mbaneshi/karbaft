@@ -9,6 +9,10 @@ pub(crate) struct Bookings {
 
 #[async_trait]
 impl WaitingCounts for Bookings {
+    fn rights(&self) -> &[&'static str] {
+        &["booking:read"]
+    }
+
     async fn counts(&self, day: &str) -> anyhow::Result<Vec<WaitingCount>> {
         let mut read = self.db.read().await?;
         let count = crate::counts::day_screen_bookings(read.conn(), day).await?;

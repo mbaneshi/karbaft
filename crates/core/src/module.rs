@@ -510,13 +510,12 @@ struct ModuleInfo {
     jobs: Vec<JobDecl>,
     subscriptions: Vec<SubscriptionDecl>,
     inbox: Vec<Arc<dyn InboxSource>>,
-    counts: Option<Arc<dyn crate::owner_work::WaitingCounts>>,
-    readiness: Option<Arc<dyn crate::owner_work::Readiness>>,
 }
 
 struct Inner {
     pool: SqlitePool,
     modules: Vec<ModuleInfo>,
+    owner: crate::owner_work::Declared,
     cache: Cache,
     caps: Capabilities,
     gate: Arc<dyn Entitlements>,
@@ -956,6 +955,7 @@ impl ModuleRegistry {
         let store = EntityStore::new(pool.clone(), bus);
         let cache: Cache = Arc::new(RwLock::new(HashMap::new()));
         let mut infos = Vec::new();
+        let mut owner = crate::owner_work::Declared::default();
         let mut guarded: Vec<Guarded> = Vec::new();
         let boot = Ctx {
             lang: None,
@@ -994,7 +994,6 @@ impl ModuleRegistry {
                 entities.clone(),
             );
             let mut inbox: Vec<Arc<dyn InboxSource>> = Vec::new();
-            let mut counts = None;
             for build in builder.waiting {
                 let (decisions, said) = build(db.clone()).into_parts();
                 if let Some(inner) = decisions {
@@ -1005,22 +1004,11 @@ impl ModuleRegistry {
                     }));
                 }
                 if let Some(said) = said {
-                    anyhow::ensure!(
-                        counts.is_none(),
-                        "module {} says its counts twice",
-                        manifest.id
-                    );
-                    counts = Some(said);
+                    owner.add_counts(&manifest.id, said)?;
                 }
             }
-            let mut readiness = None;
             for build in builder.readiness {
-                anyhow::ensure!(
-                    readiness.is_none(),
-                    "module {} says what it lacks twice",
-                    manifest.id
-                );
-                readiness = Some(build(db.clone()));
+                owner.add_readiness(&manifest.id, build(db.clone()))?;
             }
             for build in builder.db_commands {
                 guarded.push(Guarded {
@@ -1074,8 +1062,6 @@ impl ModuleRegistry {
                 jobs: builder.jobs,
                 subscriptions: builder.subscriptions,
                 inbox,
-                counts,
-                readiness,
             });
         }
 
@@ -1108,6 +1094,7 @@ impl ModuleRegistry {
             inner: Arc::new(Inner {
                 pool,
                 modules: infos,
+                owner,
                 cache,
                 caps: caps.clone(),
                 gate,
@@ -1287,58 +1274,28 @@ impl ModuleRegistry {
         m.flat_map(|m| m.inbox.iter().cloned()).collect()
     }
 
-    /// Refuses a waiting count whose right does not exist: a count is told to
-    /// whoever holds its right, so a mistyped one would hide the line for good.
-    /// The right is only in the answer, so each module is asked once. A host
-    /// calls this at start, after its last command is registered. A right
-    /// exists when a command asks for it, or when it reads a kind of record
-    /// some module declares.
-    pub async fn check_waiting_rights(
-        &self,
-        commands: &Commands,
-        today: &str,
-    ) -> anyhow::Result<()> {
-        let records: Vec<String> = self
-            .inner
-            .modules
-            .iter()
+    /// Refuses a waiting count whose right does not exist. A host calls this
+    /// at start, after its last command is registered. A right exists when a
+    /// command asks for it, or when it reads a kind of record some module
+    /// declares.
+    pub fn check_waiting_rights(&self, commands: &Commands) -> anyhow::Result<()> {
+        let modules = self.inner.modules.iter();
+        let records: Vec<String> = modules
             .flat_map(|m| m.entities.iter().map(|d| format!("{}:read", d.type_)))
             .collect();
-        let unknown = |right: &str| !commands.asks(right) && records.iter().all(|r| r != right);
-        for m in &self.inner.modules {
-            let Some(counts) = &m.counts else { continue };
-            match counts.counts(today).await {
-                Ok(lines) => {
-                    if let Some(line) = lines.iter().find(|l| unknown(l.read)) {
-                        bail!(
-                            "module {}: no command or record has the right {:?} of a waiting count",
-                            m.manifest.id,
-                            line.read
-                        );
-                    }
-                }
-                // A count that cannot be read must not keep the site down.
-                Err(e) => {
-                    tracing::warn!(module = m.manifest.id, error = %e, "waiting count unreadable at boot");
-                }
-            }
-        }
-        Ok(())
+        let exists = |right: &str| commands.asks(right) || records.iter().any(|r| r == right);
+        self.inner.owner.check_rights(exists)
     }
 
     /// Every module's counts of waiting work, `(module id, counts)`, in module
     /// order, switched on or off: the caller asks only the ones it needs.
     pub fn waiting_counts(&self) -> Vec<(String, Arc<dyn crate::owner_work::WaitingCounts>)> {
-        let m = self.inner.modules.iter();
-        m.filter_map(|m| Some((m.manifest.id.clone(), m.counts.clone()?)))
-            .collect()
+        self.inner.owner.counts()
     }
 
     /// Every module that can say what it lacks, as [`Self::waiting_counts`].
     pub fn readiness(&self) -> Vec<(String, Arc<dyn crate::owner_work::Readiness>)> {
-        let m = self.inner.modules.iter();
-        m.filter_map(|m| Some((m.manifest.id.clone(), m.readiness.clone()?)))
-            .collect()
+        self.inner.owner.readiness()
     }
 
     /// Every module's templates, `(name, source)`.

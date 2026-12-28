@@ -6,4 +6,6 @@
 # `ModuleBuilder::readiness`, and the boot refuses a right no command asks for.
 # And `wording::register` refuses a table written key first: it has the same type
 # and lost every word in silence.
-212
+# The start reads the rights a module declares and runs none of its counting; a
+# wrong line alone is left out; the list and its rules stand outside the circle.
+264

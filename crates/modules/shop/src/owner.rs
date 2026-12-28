@@ -9,6 +9,10 @@ pub(crate) struct Shop {
 
 #[async_trait]
 impl WaitingCounts for Shop {
+    fn rights(&self) -> &[&'static str] {
+        &["shop_request:read"]
+    }
+
     async fn counts(&self, _day: &str) -> anyhow::Result<Vec<WaitingCount>> {
         let mut read = self.db.read().await?;
         let (count, oldest) = crate::facts::new_requests(read.conn()).await?;

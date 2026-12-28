@@ -8,6 +8,10 @@ pub(crate) struct Tasks {
 
 #[async_trait]
 impl WaitingCounts for Tasks {
+    fn rights(&self) -> &[&'static str] {
+        &["work_task:read"]
+    }
+
     async fn counts(&self, day: &str) -> anyhow::Result<Vec<WaitingCount>> {
         let mut read = self.db.read().await?;
         let (count, late): (i64, i64) = sqlx::query_as(

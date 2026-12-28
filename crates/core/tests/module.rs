@@ -862,6 +862,10 @@ struct Says {
 
 #[async_trait::async_trait]
 impl karb_core::sdk::WaitingCounts for Says {
+    fn rights(&self) -> &[&'static str] {
+        std::slice::from_ref(&self.read)
+    }
+
     async fn counts(&self, _day: &str) -> anyhow::Result<Vec<karb_core::sdk::WaitingCount>> {
         Ok(vec![karb_core::sdk::WaitingCount {
             count: 0,
@@ -895,10 +899,7 @@ async fn a_waiting_count_with_an_unknown_right_stops_the_boot_and_names_the_modu
         &Capabilities::default(),
     )
     .await;
-    let checked = r
-        .unwrap()
-        .check_waiting_rights(&t.commands, "2026-12-28")
-        .await;
+    let checked = r.unwrap().check_waiting_rights(&t.commands);
     let e = format!("{:#}", checked.expect_err("the start must stop"));
     assert!(
         e.contains("module t:") && e.contains("\"nope:read\""),
@@ -935,10 +936,7 @@ async fn a_waiting_count_with_the_modules_own_right_boots() {
     )
     .await;
     let modules = r.unwrap();
-    modules
-        .check_waiting_rights(&t.commands, "2026-12-28")
-        .await
-        .unwrap();
+    modules.check_waiting_rights(&t.commands).unwrap();
     assert_eq!(modules.waiting_counts().len(), 1);
 }
 
@@ -950,4 +948,31 @@ async fn a_module_that_says_its_counts_twice_stops_boot() {
     })])
     .await;
     assert!(e.contains("notes") && e.contains("counts twice"), "{e}");
+}
+
+/// Its counting must not run at the start.
+struct CountedOnAsking;
+
+#[async_trait::async_trait]
+impl karb_core::sdk::WaitingCounts for CountedOnAsking {
+    fn rights(&self) -> &[&'static str] {
+        &["note:read"]
+    }
+
+    async fn counts(&self, _day: &str) -> anyhow::Result<Vec<karb_core::sdk::WaitingCount>> {
+        panic!("counted at start")
+    }
+}
+
+#[tokio::test]
+async fn the_start_counts_nothing() {
+    let (t, r) = try_build(
+        vec![mounting(NOTES, |m| {
+            m.entity::<Note>();
+            m.waiting(|_| karb_core::sdk::Waits::counts(CountedOnAsking));
+        })],
+        &Capabilities::default(),
+    )
+    .await;
+    r.unwrap().check_waiting_rights(&t.commands).unwrap();
 }

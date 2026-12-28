@@ -1186,9 +1186,7 @@ async fn pages_holding_only_samples_say_so() {
 
 /// A demo writes nothing into a locked module, and says which rows it left
 /// out, so removing the demo leaves nothing behind after a purchase.
-// The dental pack it loads needs booking.
 #[cfg(all(
-    feature = "appointments",
     feature = "licenses",
     feature = "journeys",
     feature = "redirects",
@@ -1589,8 +1587,7 @@ async fn after_a_subscription_ends_reading_is_open_and_writing_is_refused() {
 
 /// What a site holds from the upgrade is never asked whether it is filled in:
 /// a price changes nothing a visitor sees.
-// The dental pack it loads needs booking.
-#[cfg(all(feature = "appointments", feature = "licenses", feature = "journeys"))]
+#[cfg(all(feature = "licenses", feature = "journeys"))]
 #[tokio::test]
 async fn a_price_takes_nothing_from_a_site_that_held_the_module() {
     use karb_server::pack::{self, PackVars};

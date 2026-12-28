@@ -41,14 +41,25 @@ Asked together with the door, `KERNEL.md` untouched until the yes: part 9 is "wh
 
 **`inbox_item` is a public module of the core** (the server takes the contract types from it); no name of `core::sdk` changes. A module may not reach it past the SDK: with `use karb_core::inbox_item::InboxSource;` planted in `modules/leads`, `scripts/boundary-check` is red (`sdk_boundary` names the line); on the clean tree all seven checks are green.
 
-**The kernel's row rises by 241 lines** against v0.18.44:
+## Every guarded number, against v0.18.44
 
-| File | Lines | What |
-|---|---|---|
-| `core/owner_work.rs` | 100 | contract: types and traits |
-| `core/inbox_item.rs` | 43 | contract: types and trait, moved from "Notices and inbox" |
-| `core/module.rs` | 90 | 36 registration (builder methods, fields, collecting), 14 the two lists handed out, 40 the start check |
-| `core/command.rs` | 6 | the start check's `asks()` |
-| `core/lib.rs`, `core/sdk.rs` | 2 | one line each |
+| Number | Before | With the door | What it is |
+|---|---|---|---|
+| `SDK_NAMES` | 93 | 98 | `Waits`, `WaitingCount`, `WaitingCounts`, `Readiness`, `Missing` |
+| `WAYS_TO_REGISTER` | 16 | 17 | `ModuleBuilder::readiness` |
+| Kernel lines in the claims | – | +293 | `owner-work-hook.txt` 264, `booking-own-words.txt` 24, `module-words-listed.txt` 5 |
+| `LINES_IN_A_CIRCLE` | 17,942 | 17,989 | +47, all in `module.rs` (below) |
+| `MODULE_RAW_QUERIES` | 375 | 378 | moved, not new: server and modules together 545 before and after |
+| `MODULE_SQLITE_ONLY_QUERIES` | 493 | 497 | moved, not new: together 595 before and after |
+| `MODULE_SQLITE_TYPES` | 304 | 306 | moved: together 459 → 451 |
+| `SERVER_TO_MODULE_LINES` | 142 | 127 | the server names modules less |
+| `LANGUAGE_LINES_OUTSIDE_THE_KERNEL` | 69 | 68 | |
+| `CLOSED_LANGUAGE_LINES` | 45 | 42 | |
+| Map, "Stays: kernel" lines | 21,373 | 21,666 | `owner_work.rs` 195, `inbox_item.rs` 43 (from "Notices and inbox"), `module.rs` 47, `command.rs` 6, `lib.rs` 1, `sdk.rs` 1 |
+| Map, doors of every row | | no rise | "Agent and brief" 110 → 109 |
 
-F's ruling: the start check is contract too. A consumer is what gathers, sorts or words something for an owner or a visitor; a check that refuses a wrong registration at start is not one.
+The "together" counts are the guard's patterns over the source of `crates/server` and `crates/modules/*`, comment lines left out; none of the moved reads had a twin already in its module.
+
+**The circle's 47 lines** are the two builder methods, the fields they fill, the loop that reads them and the three methods of the registry that hand the answers out. They stay in `module.rs` because they are methods of its types: in another file they would import `module` while `module` imports them. The list itself, its once-only rule, the start check and the rights filter stand in `owner_work.rs`, outside the circle.
+
+F's ruling: the start check is contract. A consumer is what gathers, sorts or words something for an owner or a visitor; a check that refuses a wrong registration at start is not one. It reads what each module declares (`WaitingCounts::rights`) and counts nothing; a line that names a right its module did not declare is left out alone, with an error in the log that names the module.

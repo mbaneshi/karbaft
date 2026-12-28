@@ -69,13 +69,18 @@ pub struct WaitingCount {
     pub optional: bool,
     /// The dashboard screen that shows the same number.
     pub href: &'static str,
-    /// The right a person needs to be told the line. The boot refuses a right
-    /// that no command asks for and that reads no declared record.
+    /// The right a person needs to be told the line, one of
+    /// [`WaitingCounts::rights`].
     pub read: &'static str,
 }
 
 #[async_trait]
 pub trait WaitingCounts: Send + Sync {
+    /// Every right a line may name, said without reading anything: the boot
+    /// refuses one that no command asks for and that reads no declared record,
+    /// and runs none of the module's counting to learn it.
+    fn rights(&self) -> &[&'static str];
+
     /// What waits on the site-local `day` (`YYYY-MM-DD`); nothing to say is an
     /// empty list. Reads only.
     async fn counts(&self, day: &str) -> anyhow::Result<Vec<WaitingCount>>;
@@ -97,4 +102,94 @@ pub enum Missing {
     /// Something no dashboard screen fills (the operator loads it), with the
     /// key of the module's own sentence saying so; a sale is refused with it.
     NotOnPanel(&'static str),
+}
+
+/// What every module declared about waiting work and about what it lacks, in
+/// module order. Apart from the module registry, so that neither the list nor
+/// its rules lie among the areas that need each other.
+#[derive(Default)]
+pub(crate) struct Declared {
+    counts: Vec<(String, Arc<dyn WaitingCounts>)>,
+    readiness: Vec<(String, Arc<dyn Readiness>)>,
+}
+
+impl Declared {
+    pub(crate) fn add_counts(
+        &mut self,
+        module: &str,
+        said: Arc<dyn WaitingCounts>,
+    ) -> anyhow::Result<()> {
+        let said = Arc::new(DeclaredOnly {
+            module: module.to_owned(),
+            inner: said,
+        });
+        once(&mut self.counts, module, said, "its counts")
+    }
+
+    pub(crate) fn add_readiness(
+        &mut self,
+        module: &str,
+        said: Arc<dyn Readiness>,
+    ) -> anyhow::Result<()> {
+        once(&mut self.readiness, module, said, "what it lacks")
+    }
+
+    pub(crate) fn counts(&self) -> Vec<(String, Arc<dyn WaitingCounts>)> {
+        self.counts.clone()
+    }
+
+    pub(crate) fn readiness(&self) -> Vec<(String, Arc<dyn Readiness>)> {
+        self.readiness.clone()
+    }
+
+    /// Refuses a waiting count whose right does not exist: a count is told to
+    /// whoever holds its right, so a mistyped one would hide the line for good.
+    pub(crate) fn check_rights(&self, exists: impl Fn(&str) -> bool) -> anyhow::Result<()> {
+        for (module, counts) in &self.counts {
+            if let Some(right) = counts.rights().iter().find(|r| !exists(r)) {
+                anyhow::bail!(
+                    "module {module}: no command or record has the right {right:?} of a waiting count"
+                );
+            }
+        }
+        Ok(())
+    }
+}
+
+fn once<T>(said: &mut Vec<(String, T)>, module: &str, new: T, what: &str) -> anyhow::Result<()> {
+    anyhow::ensure!(
+        said.iter().all(|(m, _)| m != module),
+        "module {module} says {what} twice"
+    );
+    said.push((module.to_owned(), new));
+    Ok(())
+}
+
+/// A module's counts, held to the rights it declared: a line with another one
+/// would be told by a right the start never checked, so it alone is left out.
+struct DeclaredOnly {
+    module: String,
+    inner: Arc<dyn WaitingCounts>,
+}
+
+#[async_trait]
+impl WaitingCounts for DeclaredOnly {
+    fn rights(&self) -> &[&'static str] {
+        self.inner.rights()
+    }
+    async fn counts(&self, day: &str) -> anyhow::Result<Vec<WaitingCount>> {
+        let mut lines = self.inner.counts(day).await?;
+        lines.retain(|line| {
+            let declared = self.rights().contains(&line.read);
+            if !declared {
+                tracing::error!(
+                    module = %self.module,
+                    right = line.read,
+                    "a waiting count names an undeclared right; its line is left out"
+                );
+            }
+            declared
+        });
+        Ok(lines)
+    }
 }

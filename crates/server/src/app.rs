@@ -1039,8 +1039,7 @@ async fn build_parts(
     declared.extend(crate::colleagues::subscriptions());
     let subscriptions = karb_core::subscription::Subscriptions::new(pool.clone(), declared)?;
     subscriptions.register_commands(&mut commands);
-    let today = clock.now().format("%Y-%m-%d").to_string();
-    modules.check_waiting_rights(&commands, &today).await?;
+    modules.check_waiting_rights(&commands)?;
     let commands = Arc::new(commands);
     subscriptions.check(&commands)?;
     #[cfg(feature = "work")]

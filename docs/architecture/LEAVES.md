@@ -48,8 +48,8 @@ The numbers below are the starting numbers, counted on `dev` `67052936f`: the fi
 | Wallet's shop front | a shared program | 259 | 22 | 4 |
 | Packs and samples | a tool beside the server | 5,712 | 39 | 39 |
 | Dashboard shell | a shared program | 5,456 | 65 | 17 |
-| Stays: server | the program that starts, listens and hands out | 7,938 | – | – |
-| Stays: kernel | the eleven parts and what they stand on | 21,614 | – | – |
+| Stays: server | the program that starts, listens and hands out | 7,937 | – | – |
+| Stays: kernel | the eleven parts and what they stand on | 21,666 | – | – |
 
 ## Order of the moves
 

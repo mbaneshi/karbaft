@@ -203,6 +203,10 @@ struct WaitsWork;
 
 #[async_trait::async_trait]
 impl WaitingCounts for WaitsWork {
+    fn rights(&self) -> &[&'static str] {
+        &["job:read"]
+    }
+
     async fn counts(&self, _day: &str) -> anyhow::Result<Vec<WaitingCount>> {
         Ok(vec![WaitingCount {
             count: 1,
@@ -252,6 +256,10 @@ struct BrokenWork;
 
 #[async_trait::async_trait]
 impl WaitingCounts for BrokenWork {
+    fn rights(&self) -> &[&'static str] {
+        &[]
+    }
+
     async fn counts(&self, _day: &str) -> anyhow::Result<Vec<WaitingCount>> {
         anyhow::bail!("this toy cannot be read")
     }
@@ -273,6 +281,10 @@ struct CountedWork;
 
 #[async_trait::async_trait]
 impl WaitingCounts for CountedWork {
+    fn rights(&self) -> &[&'static str] {
+        &[]
+    }
+
     async fn counts(&self, _day: &str) -> anyhow::Result<Vec<WaitingCount>> {
         ASKED.fetch_add(1, Ordering::SeqCst);
         Ok(Vec::new())
