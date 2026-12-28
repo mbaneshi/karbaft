@@ -9,7 +9,7 @@
 	import { problemMessage } from '$lib/messages';
 	import { REQUESTS } from '$lib/messages/fleet';
 	import { HOME } from '$lib/messages/home';
-	import { fill, frameErrors, SCREENS } from '$lib/screens';
+	import { fill, draws, SCREENS } from '$lib/screens';
 	import { reloadedFor } from '$lib/view/refused';
 	import ScreenRefused from '$lib/view/ScreenRefused.svelte';
 	import { apiReads } from '$lib/view/apiReads';
@@ -29,7 +29,7 @@
 	 * question, by a person who holds `fleet:accept`.
 	 */
 	// This screen has no hand-written page: a document that is refused is said so, never half drawn.
-	const refused = frameErrors(SCREENS['operator-home']).length > 0;
+	const refused = !draws(SCREENS['operator-home']);
 	if (!refused) reloadedFor('operator-home').clear();
 	const root = refused ? undefined : fill(SCREENS['operator-home']);
 	let attempt = $state(0);
@@ -78,7 +78,10 @@
 {#if root}
 	{#key attempt}
 		<NewRequests demo />
-		<ViewTree {root} reads={apiReads({ onRequested: (r) => (requested = r) })} />
+		<svelte:boundary>
+			<ViewTree {root} reads={apiReads({ onRequested: (r) => (requested = r) })} />
+			{#snippet failed()}<ScreenRefused screen="operator-home" />{/snippet}
+		</svelte:boundary>
 	{/key}
 {:else}
 	<ScreenRefused screen="operator-home" />
