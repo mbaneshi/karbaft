@@ -2,6 +2,11 @@
 """Upgrade check: an OLD karb program makes a site, a NEW one takes it over, then the ways back.
 
     scripts/upgrade-check OLD NEW [--keep-text-diffs] [--pack=NAME|DIR] [--need=page,forms,shop,booking,demo]
+                          [--owner] [--report=FILE]
+
+--owner adds what an owner would do on OLD (a post, a module switched off, a changed style), reads every
+public page and file before and after, says what differs, and proves the way back both ways.
+To run it for every pack, use scripts/upgrade-all.
 
 OLD and NEW are paths to `karb` programs. This builds nothing and downloads
 nothing. Everything happens in a throwaway folder with made-up data, through
@@ -20,7 +25,7 @@ from pathlib import Path
 
 args = [a for a in sys.argv[1:] if not a.startswith("--")]
 flags = [a for a in sys.argv[1:] if a.startswith("--")]
-if len(args) != 2 or any(f != "--keep-text-diffs" and not f.startswith(("--pack=", "--need=")) for f in flags):
+if len(args) != 2 or any(f not in ("--keep-text-diffs", "--owner") and not f.startswith(("--pack=", "--need=", "--report=")) for f in flags):
     print(__doc__); sys.exit(2)
 OLD, NEW = args
 TEXT_DIFF_OK = "--keep-text-diffs" in flags
@@ -28,15 +33,22 @@ PACK = next((f.split("=", 1)[1] for f in flags if f.startswith("--pack=")), "pro
 NEED = {k for f in flags if f.startswith("--need=") for k in f.split("=", 1)[1].split(",") if k}
 if NEED - {"page", "forms", "shop", "booking", "demo"}:
     print("--need takes page, forms, shop, booking, demo"); sys.exit(2)
+OWNER = "--owner" in flags
+REPORT = next((f.split("=", 1)[1] for f in flags if f.startswith("--report=")), None)
+sys.dont_write_bytecode = True
+import upgrade_owner as owner
+# What the run found, in one place, for scripts/upgrade-all.
+found = {}
 for p in (OLD, NEW):
     if not Path(p).is_file():
         print(f"not a file: {p}"); sys.exit(2)
 
 counts = {"PASS": 0, "FAIL": 0, "SKIP": 0}
-skipped = []
+skipped, failed = [], []
 def say(kind, name, detail=""):
     counts[kind] = counts.get(kind, 0) + 1
     if kind == "SKIP": skipped.append(f"{name}: {detail}")
+    if kind == "FAIL": failed.append(f"{name}: {str(detail)[:300]}")
     tail = f"  [{str(detail)[:300]}]" if detail and kind != "PASS" else ""
     print(f"{kind} {name}{tail}", flush=True)
 def check(name, ok, detail=""): say("PASS" if ok else "FAIL", name, detail)
@@ -64,7 +76,7 @@ def http(method, path, js=None, form=None, cookie=None, ip=None):
     if cookie: h["cookie"] = cookie
     if ip: h["x-forwarded-for"] = ip
     try:
-        with opener.open(urllib.request.Request(BASE + path, data=body, method=method, headers=h), timeout=30) as r:
+        with opener.open(urllib.request.Request(BASE + urllib.parse.quote(path, safe="/?&=%#-._~+,;:@!$'()*"), data=body, method=method, headers=h), timeout=30) as r:
             return r.status, r.headers, r.read().decode("utf-8", "replace")
     except urllib.error.HTTPError as e:
         return e.code, e.headers, e.read().decode("utf-8", "replace")
@@ -102,8 +114,9 @@ class Site:
         if s != 200: return []
         try: return json.loads(b).get("items", [])
         except ValueError: return []
-    def change_page(self, suffix):
+    def change_page(self, suffix, slug=None, but_not=None):
         for item in self.entities("page"):
+            if (slug and item["data"].get("slug") != slug) or (but_not and item["data"].get("slug") == but_not): continue
             d = item["data"]; d["title"] = f'{d.get("title", "")}{suffix}'
             s, _, b = http("PUT", f"/v1/entities/page/{item['id']}", js={"data": d, "version": item["version"]}, cookie=self.cookie)
             return s == 200, (s, b[:200])
@@ -156,7 +169,11 @@ def find_forms(site):
         if d.get("published"): walk(d.get("doc"), d.get("slug", "home"))
     return found
 def send_form(slug, block, n):
-    s, h, b = http("POST", f"/f/{slug}/{block}", form={"website": "", "name": f"مریم {n}", "phone": f"0912000{n:04d}", "message": "آزمایش", "consent": "1"}, ip=f"203.0.113.{n}")
+    fields = {"website": "", "name": f"مریم {n}", "phone": f"0912000{n:04d}", "message": "آزمایش", "consent": "1"}
+    # A pack's form may require its own questions: fill what the page really asks.
+    st, _, page = http("GET", "/" if slug == "home" else "/" + slug, ip=f"203.0.113.{n}")
+    fields = owner.fill_form(page, slug, block, n) or fields
+    s, h, b = http("POST", f"/f/{slug}/{block}", form=fields, ip=f"203.0.113.{n}")
     return s, (h or {}).get("location", ""), b
 def find_booking_blocks(site):
     found = []
@@ -345,8 +362,15 @@ try:
     booked = seed_booking(s, 1)
     if isinstance(booked, str): skip("booking", "bookings", booked)
     else: say("PASS", f"{booked} bookings are made on OLD through the public booking page")
+    if OWNER:
+        ok, d = owner.owner_post(http, s); check("the owner writes a post on OLD", ok, d)
+        off, d = owner.module_off(http, s); found["module_off"] = off
+        if off is None and d.startswith("none of"): skip("page", "a module switched off", d)
+        else: check("the owner switches a module off on OLD", off is not None, d)
+        ok, d = owner.change_style(http, s); check("the owner changes the style on OLD", ok, d)
     paths = public_paths(s); old_pages = read_pages(s, paths)
     check("OLD's public pages answer 200", all(v[0] == 200 for v in old_pages.values()), {p: v[0] for p, v in old_pages.items() if v[0] != 200})
+    if OWNER: old_crawl = owner.crawl(http, paths, BASE)
     s.stop()
     before = tables(data / "karb.db")
     mig_before = scalar("SELECT count(*) FROM _sqlx_migrations")
@@ -354,6 +378,10 @@ try:
     saved = root / "before-upgrade"; saved.mkdir()
     r = run(OLD, "backup", "--config", str(cfg), "--dir", str(saved))
     copy = next(iter(sorted(saved.glob("karb-*.db"))), None); check("OLD's backup before the upgrade is made", copy is not None, r.stdout + r.stderr)
+    if OWNER:
+        # What a backup of the files holds: everything in the data folder but the database.
+        files_before = root / "files-before"
+        shutil.copytree(data, files_before, ignore=shutil.ignore_patterns("karb.db*"))
     info(f"before: {len(before)} tables, {sum(before.values())} rows, {mig_before} migrations")
     req_table, req_before = request_rows() if request_made else (None, None)
 
@@ -374,6 +402,14 @@ try:
             check("the purchase requests made on OLD are still there after the upgrade", t2 == req_table and n2 is not None and n2 >= req_before, (req_table, req_before, t2, n2))
         if copy is None: skip("content", "row-by-row comparison", "no backup to compare with")
         else: compare_rows(copy, data / "karb.db")
+        if OWNER and copy is not None:
+            found["records"] = {t: [before.get(t, 0), after.get(t)] for t in sorted(set(before) | set(after)) if before.get(t) != after.get(t)}
+            found["settings"] = owner.settings_changes(owner.settings(copy), owner.settings(data / "karb.db"))
+            found["modules"] = owner.module_changes(owner.modules(copy), owner.modules(data / "karb.db"))
+            found["modules_on"] = sorted(m for m, e in owner.modules(data / "karb.db").items() if e)
+            found["events"] = [before.get("event_log", 0), after.get("event_log", 0)]
+            check("no module was switched on or appeared at the upgrade", not any("ON" in line for line in found["modules"]), found["modules"])
+            for line in found["settings"] + found["modules"]: info(line)
         s = Site(NEW, "new1b")
         new_pages = read_pages(s, paths)
         check("NEW's public pages answer 200", all(v[0] == 200 for v in new_pages.values()), {p: v[0] for p, v in new_pages.items() if v[0] != 200})
@@ -385,6 +421,14 @@ try:
             if TEXT_DIFF_OK: say("INFO", "visible text", msg)
             else: check("the pages show the same visible text", False, msg)
         else: say("PASS", "the pages show the same visible text")
+        if OWNER:
+            d = owner.compare(old_crawl, owner.crawl(http, paths, BASE))
+            found["upgrade"] = d
+            info(f"every public page: {d['pages']} pages and {d['files']} files read before and after; status differs on {len(d['status'])}, visible text on {len(d['text'])}, markup only on {len(d['markup'])}")
+            for line in d["lines"]: info("  differs: " + line)
+            check("every public page answers as it did before", not d["status"], d["status"])
+            broken, asked = owner.read_api(http, s)
+            check(f"NEW's dashboard reads every record list and settings group ({asked})", not broken, broken)
         ok, d = s.change_page(" (after)")
         if ok is None: skip("page", "a page change on NEW", d)
         else: check("a page change works on NEW", ok, d)
@@ -395,6 +439,14 @@ try:
         if isinstance(booked, int):
             again = seed_booking(s, 2)
             check("a booking works on NEW", isinstance(again, int) and again > 0, again)
+        if OWNER:
+            # What the site holds after it has been used on NEW, for OLD to read on the way back.
+            s.change_page(""); owner.change_style(http, s)
+            slug, d = owner.use_new_style(http, s)
+            found["new_style_on"] = slug
+            if slug is None: skip("page", "a style only NEW has", d)
+            else: info(f"on NEW the page `{slug}` was saved with a block style OLD does not know (stay)")
+            used_crawl = owner.crawl(http, paths, BASE)
         s.stop()
     r = run(NEW, "audit", "verify", "--config", str(cfg)); check("the event-log chain verifies after the upgrade", r.returncode == 0, r.stdout + r.stderr)
     c = sqlite3.connect(f"file:{data/'karb.db'}?mode=ro", uri=True)
@@ -412,7 +464,29 @@ try:
         if not s.up: info("OLD said: " + s.why_not()[-240:])
     else:
         check("OLD starts on the upgraded folder (no migration was added)", s.up and bool(s.cookie), s.why_not())
+    if OWNER: found["back"] = {"starts": s.up and bool(s.cookie), "refused": expect_refuse and not s.up}
+    if OWNER and s.up and not expect_refuse and "upgrade" in found:
+        d = owner.compare(used_crawl, owner.crawl(http, paths, BASE))
+        found["back"].update(d)
+        info(f"OLD serving what NEW wrote: status differs on {len(d['status'])} page(s), visible text on {len(d['text'])}, markup only on {len(d['markup'])}")
+        for line in d["lines"]: info("  back differs: " + line)
+        check("going back, every public page still answers", not d["status"], d["status"])
+        broken, asked = owner.read_api(http, s)
+        found["back"]["unreadable"] = broken
+        check(f"going back, OLD's dashboard reads every record list and settings group ({asked})", not broken, broken)
+        ok, d = s.change_page(" (back)", but_not=found.get("new_style_on")); found["back"]["page_change"] = None if ok else str(d)
+        check("going back, a page NEW's new features did not touch can be changed", bool(ok), d)
+        if found.get("new_style_on"):
+            ok, d = s.change_page(" (back)", slug=found["new_style_on"])
+            found["back"]["new_style_page"] = "saves" if ok else "cannot be saved"
+            info(f"going back, the page `{found['new_style_on']}` that holds NEW's style " + ("can still be saved" if ok else f"is shown but CANNOT be saved on OLD: {str(d)[:200]}"))
+        if forms and sent == 3:
+            st, _, _ = send_form(forms[0][0], forms[0][1], 30); found["back"]["form"] = st
+            check("going back, a form entry works", st == 303, st)
     if s.up: s.stop()
+    if OWNER and s.up and not expect_refuse:
+        r = run(OLD, "audit", "verify", "--config", str(cfg))
+        check("going back, OLD verifies the event chain NEW wrote", r.returncode == 0, r.stdout + r.stderr)
     print("== 4. the rollback: the backup from before, with the old program")
     if copy is None: say("SKIP", "the rollback", "no backup was made")
     else:
@@ -423,13 +497,36 @@ try:
         if s.up:
             back = read_pages(s, paths)
             check("the pages answer 200 again", all(v[0] == 200 for v in back.values()), {p: v[0] for p, v in back.items() if v[0] != 200})
+            if OWNER:
+                d = owner.compare(old_crawl, owner.crawl(http, paths, BASE))
+                for line in d["lines"]: info("  database-only rollback differs: " + line)
+                check("with the database alone put back (what `karb-ctl rollback` does), every page and file is as before", not d["lines"], f"{len(d['lines'])} differences")
             s.stop()
             now = tables(data / "karb.db")
             check("after OLD's start no table lost rows (a session and a visit are expected to be added)", all(now.get(t, -1) >= n for t, n in before.items()), {t: (n, now.get(t)) for t, n in before.items() if now.get(t, -1) < n})
+    if OWNER and copy is not None:
+        print("== 5. the whole restore: an empty folder, the backup and the files from before")
+        for f in list(data.iterdir()): shutil.rmtree(f) if f.is_dir() else f.unlink()
+        shutil.copytree(files_before, data, dirs_exist_ok=True)
+        shutil.copy(copy, data / "karb.db")
+        same_rows = tables(data / "karb.db")
+        s = Site(OLD, "old4"); check("OLD starts on the restored folder", s.up and bool(s.cookie), s.why_not())
+        if s.up:
+            d = owner.compare(old_crawl, owner.crawl(http, paths, BASE)); s.stop()
+            found["restore"] = d
+            for line in d["lines"]: info("  restored differs: " + line)
+            check(f"the restored site shows every page and file exactly as before ({d['pages']} pages, {d['files']} files)", not d["lines"], f"{len(d['lines'])} differences")
+            changes = owner.settings_changes(owner.settings(copy), owner.settings(data / "karb.db")) + owner.module_changes(owner.modules(copy), owner.modules(data / "karb.db"))
+            check("settings and modules are as before", not changes, changes)
+            check("record counts are as before", same_rows == before, {t: (n, same_rows.get(t)) for t, n in before.items() if same_rows.get(t) != n})
+            r = run(OLD, "audit", "verify", "--config", str(cfg)); check("the restored event chain verifies", r.returncode == 0, r.stdout + r.stderr)
 except SystemExit as e:
     if e.code not in (0, None): say("FAIL", "the run could go on", e.code)
 except Exception as e:
     say("FAIL", "the run could go on", repr(e))
+if REPORT:
+    found.update(counts=counts, skipped=skipped, failed=failed, folder=str(root))
+    Path(REPORT).write_text(json.dumps(found, ensure_ascii=False, indent=1))
 print(f"== {counts['PASS']} passed, {counts['FAIL']} failed, {counts['SKIP']} skipped; folder kept at {root}")
 for line in skipped: print("   skipped - " + line)
 sys.exit(1 if counts["FAIL"] else 0)

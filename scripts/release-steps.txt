@@ -1,0 +1,149 @@
+# The steps each pack must show as PASS, read by scripts/release-check. `*` is every pack; booking, order
+# and form are packs that have them. Numbers are written N. A step that is renamed or dropped closes the
+# lock until this list says so.
+#
+# The block styles span, span_rows and stay are only read in this release (docs/architecture/STORED_SHAPES.md),
+# so six there_and_back steps that wrote them are gone. What proves each one now:
+# - "new: each key has a page and a saved piece that the new program shows" and "new: the new block styles are
+#   drawn on the public page": no program of this release can write one (the "is refused" steps below); that a
+#   stored one is drawn, kept and removable is the test a_stored_one_is_drawn_kept_and_can_be_removed, which the
+#   assistant part of release-check requires by name.
+# - "direct: the new block styles are drawn as the new program drew them": there is nothing for the old program
+#   to draw; "... and no row holds one" and "after every refused write, no row holds one" say so.
+# - "direct: the page holding the new block styles can be saved again": no page holds one; the old program saves
+#   the page where they were tried ("direct: the page where the new block styles were tried ...").
+# - "direct: the waiting changeset without a new style can be approved": the one waiting changeset is now that
+#   one, "direct: the new program's waiting changeset can be approved".
+# - "new: a proposal and two changesets ... are left waiting": "new: a proposal and a changeset are left waiting".
+# "the assistant adding a key" is no longer a skip: the assistant part of release-check runs it.
+upgrade * NEW starts on OLD's folder
+upgrade * NEW's dashboard reads every record list and settings group (N)
+upgrade * NEW's public pages answer N
+upgrade * OLD applies the pack PACK with its demo data
+upgrade * OLD starts on the backup and the owner signs in
+upgrade * OLD starts on the restored folder
+upgrade * OLD starts on the upgraded folder (no migration was added)
+upgrade * OLD's backup before the upgrade is made
+upgrade * OLD's event-log chain verifies
+upgrade * OLD's public pages answer N
+upgrade * a form entry works on NEW
+upgrade * a page change works on NEW
+upgrade * a page is changed by hand on OLD
+upgrade * a second start of NEW works
+upgrade * after OLD's start no table lost rows (a session and a visit are expected to be added)
+upgrade * database integrity is ok after the upgrade
+upgrade * every public page answers as it did before
+upgrade * going back, OLD verifies the event chain NEW wrote
+upgrade * going back, OLD's dashboard reads every record list and settings group (N)
+upgrade * going back, a form entry works
+upgrade * going back, a page NEW's new features did not touch can be changed
+upgrade * going back, every public page still answers
+upgrade * no customer row was changed or lost (N rows in N tables compared)
+upgrade * no module was switched on or appeared at the upgrade
+upgrade * no table lost rows or went away
+upgrade * record counts are as before
+upgrade * settings and modules are as before
+upgrade * the backup file itself has exactly the rows it had before the upgrade
+upgrade * the event-log chain verifies after the upgrade
+upgrade * the owner changes the style on OLD
+upgrade * the owner signs in on NEW
+upgrade * the owner writes a post on OLD
+upgrade * the pages answer N again
+upgrade * the pages show the same visible text
+upgrade * the restored event chain verifies
+upgrade * the restored site shows every page and file exactly as before (N pages, N files)
+upgrade * three form entries are taken on OLD
+upgrade * with the database alone put back (what `karb-ctl rollback` does), every page and file is as before
+upgrade booking N bookings are made on OLD through the public booking page
+upgrade booking a booking works on NEW
+upgrade order three shop orders are placed on OLD
+there_and_back * N: karb-ctl upgrade succeeds again
+there_and_back * N: with the line taken out and the unit started again, the old program serves
+there_and_back * back: all four approvals are waiting again
+there_and_back * back: audit verify
+there_and_back * back: audit verify after deciding
+there_and_back * back: every row is as it was before the update (sessions, visit counts and job bookkeeping aside)
+there_and_back * back: sign-in is as it was before the update
+there_and_back * back: the approved changeset put page one on version N and it is shown (applied)
+there_and_back * back: the approved proposal is approved and its question exists
+there_and_back * back: the database of the new program is set aside, not deleted
+there_and_back * back: the old program runs
+there_and_back * back: the rejected changeset left page two on version N (rejected)
+there_and_back * back: the rejected proposal is rejected and its question does not exist
+there_and_back * back: the same pages: status and words, markup and files
+there_and_back * back: the set-aside database with its wal file holds everything the new program wrote
+there_and_back * direct start: it refuses and writes nothing, or reads everything the new program wrote
+there_and_back * direct, approvals still waiting: all four are listed as waiting
+there_and_back * direct: audit verify
+there_and_back * direct: audit verify after deciding
+there_and_back * direct: every record and settings group reads as the new program served it (N)
+there_and_back * direct: every record list and settings group reads (N)
+there_and_back * direct: page after, saved by the new program, can be saved again
+there_and_back * direct: page home, saved by the new program, can be saved again
+there_and_back * direct: page two, saved by the new program, can be saved again
+there_and_back * direct: the approved changeset put page one on version N and it is shown (applied)
+there_and_back * direct: the approved proposal is approved and its question exists
+there_and_back * direct: the key revoked on the new program stays refused
+there_and_back * direct: the new block styles are drawn as the new program drew them, and no row holds one
+there_and_back * direct: the new program's waiting changeset can be approved
+there_and_back * direct: the new program's waiting proposal can be approved
+there_and_back * direct: the owner signs in with the password set on the new program
+there_and_back * direct: the page where the new block styles were tried can be saved again
+there_and_back * direct: the proposal and changeset filed by the new program are listed as waiting
+there_and_back * direct: the rejected changeset left page two on version N (rejected)
+there_and_back * direct: the rejected proposal is rejected and its question does not exist
+there_and_back * direct: the same pages: status and words
+there_and_back * karb-ctl restore succeeds
+there_and_back * karb-ctl rollback succeeds
+there_and_back * karb-ctl upgrade succeeds
+there_and_back * new: a pack holding span is refused
+there_and_back * new: a pack holding span_rows is refused
+there_and_back * new: a pack holding stay is refused
+there_and_back * new: a person is added
+there_and_back * new: a proposal and a changeset are left waiting
+there_and_back * new: a visitor sends the form on /PAGE
+there_and_back * new: after every refused write, no row holds one of the three keys
+there_and_back * new: an API key has no door to file a page with span (N, not granted)
+there_and_back * new: an API key has no door to file a page with span_rows (N, not granted)
+there_and_back * new: an API key has no door to file a page with stay (N, not granted)
+there_and_back * new: audit verify after all of it
+there_and_back * new: page.change adding span is refused (N, style.not_yet)
+there_and_back * new: page.change adding span_rows is refused (N, style.not_yet)
+there_and_back * new: page.change adding stay is refused (N, style.not_yet)
+there_and_back * new: saving a piece with span is refused (N, style.not_yet)
+there_and_back * new: saving a piece with span_rows is refused (N, style.not_yet)
+there_and_back * new: saving a piece with stay is refused (N, style.not_yet)
+there_and_back * new: the editor's save adding span is refused (N, style.not_yet)
+there_and_back * new: the editor's save adding span_rows is refused (N, style.not_yet)
+there_and_back * new: the editor's save adding stay is refused (N, style.not_yet)
+there_and_back * new: the old key is revoked and refused
+there_and_back * new: the owner changes the password
+there_and_back * new: the style is changed
+there_and_back * old: a kept-back change is not on the site
+there_and_back * old: a post is written
+there_and_back * old: the PACK pack and its demo data are applied
+there_and_back * old: the event chain verifies
+there_and_back * old: two proposals and two changesets are waiting
+there_and_back * restore: all four approvals are waiting again
+there_and_back * restore: audit verify
+there_and_back * restore: the approved changeset put page one on version N and it is shown (applied)
+there_and_back * restore: the approved proposal is approved and its question exists
+there_and_back * restore: the rejected changeset left page two on version N (rejected)
+there_and_back * restore: the rejected proposal is rejected and its question does not exist
+there_and_back * restore: the same pages: status and words, markup and files
+there_and_back * up: all four approvals are still waiting
+there_and_back * up: audit verify
+there_and_back * up: the approved changeset put page one on version N and it is shown (applied)
+there_and_back * up: the approved proposal is approved and its question exists
+there_and_back * up: the rejected changeset left page two on version N (rejected)
+there_and_back * up: the rejected proposal is rejected and its question does not exist
+there_and_back * up: the same pages: status and words
+there_and_back * with a migration it does not know, the old program refuses to start
+there_and_back booking direct: a time can be booked on the old program
+there_and_back booking direct: the bookings of before and after the update are there
+there_and_back booking new: a booking is taken after the update
+there_and_back booking old: a time is booked through the public page
+there_and_back order direct: the order placed after the update can be confirmed
+there_and_back order direct: the orders of before and after the update are there
+there_and_back order new: an order is placed after the update
+there_and_back order old: an order is placed through the checkout

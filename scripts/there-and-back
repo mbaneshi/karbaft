@@ -19,7 +19,8 @@ The new program only READS the block styles span, span_rows and stay (docs/archi
 So on it this run tries to write each of them through the editor's save, the command door and a pack, checks
 that each is refused and nothing is written (and that an API key, which has no door to pages, gets 403), and
 then does the same work without them. (The
-assistant needs a model; crates/server/tests/only_read.rs tries it with a scripted one.) The last step also
+assistant needs a model; crates/server/tests/only_read.rs tries it with a scripted one, and
+scripts/release-check requires those tests by name.) The last step also
 says which config lines the old program refuses, and that `rollback` with
 such a line in the site's file changes nothing. Step 3 is the way back over the backup
 (`rollback --with-backup`); step 6 is the plain one, which keeps the database. When every pack passed,
@@ -557,7 +558,7 @@ try:
         r = run(NEW, "pack", "apply", "--config", str(cfg), "--pack", str(folder))
         check(f"new: a pack holding {key_} is refused", r.returncode != 0 and "only read" in r.stderr, (r.returncode, r.stderr[-250:]))
     check("new: after every refused write, no row holds one of the three keys", not holds(), holds())
-    skip("the assistant adding a key (no model here; only_read.rs does it with a scripted one)")
+    info("the assistant adding a key is not tried here (no model): the `assistant` part of release-check runs it")
     piece = piece_of("lib_new", "تکه تازه", [text_block("words", "{{props.title}}")])
     command("composition.save", {"piece": piece, "base_version": 0})
     page("held", "صفحهٔ تکهٔ تازه", [{"id": "row1", "type": "lib_new", "version": 1, "props": {"title": "متن تکه"}}])
