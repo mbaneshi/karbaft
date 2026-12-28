@@ -32,11 +32,8 @@ impl WaitingCounts for Requests {
 
 /// The brief's words for these lines, by key; the brief says them in Persian
 /// today, English is here for when it speaks more.
-pub(crate) const WORDS: &[(&str, &[(&str, &str)])] = &[(
-    "leads.owner.unanswered",
-    &[
-        ("fa", "درخواست بی‌پاسخ"),
-        ("en", "unanswered requests"),
-        ("pt", "pedidos sem resposta"),
-    ],
-)];
+pub(crate) const WORDS: &[(&str, &[(&str, &str)])] = &[
+    ("fa", &[("leads.owner.unanswered", "درخواست بی‌پاسخ")]),
+    ("en", &[("leads.owner.unanswered", "unanswered requests")]),
+    ("pt", &[("leads.owner.unanswered", "pedidos sem resposta")]),
+];

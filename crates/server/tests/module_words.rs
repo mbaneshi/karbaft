@@ -10,7 +10,7 @@
 
 use karb_core::{config::Config, text::Lang, wording};
 use karb_server::{app::build_app, wording::t};
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 const NO_PORTUGUESE_YET: &str = include_str!("fixtures/module_words_no_portuguese.txt");
 
@@ -21,25 +21,31 @@ async fn every_module_word_has_persian_english_and_portuguese() {
     let _app = build_app(Config::minimal(dir.path())).await.unwrap();
     let (mut no_fa, mut no_en, mut no_pt) = (Vec::new(), Vec::new(), BTreeSet::new());
     let mut keys = 0;
+    // Each key with the languages that list it, from every table.
+    let mut words: BTreeMap<&str, Vec<&str>> = BTreeMap::new();
     for table in wording::tables() {
-        for (key, texts) in table {
-            keys += 1;
-            let has = |code: &str| texts.iter().any(|(c, _)| *c == code);
-            let mut codes: Vec<&str> = texts.iter().map(|(c, _)| *c).collect();
-            codes.sort_unstable();
-            let before = codes.len();
-            codes.dedup();
-            assert_eq!(codes.len(), before, "{key} names a language twice");
-            if !has("fa") {
-                no_fa.push(*key);
+        for (code, texts) in table {
+            for (key, _) in *texts {
+                words.entry(*key).or_default().push(*code);
             }
-            if !has("en") {
-                no_en.push(*key);
-            }
-            // As a page asks: Portuguese is missing when it falls back to English.
-            if !has("pt") && t(Lang::Pt, key) == t(Lang::En, key) {
-                no_pt.insert(key.to_string());
-            }
+        }
+    }
+    for (key, codes) in &words {
+        keys += 1;
+        let has = |code: &str| codes.contains(&code);
+        let mut unique = codes.clone();
+        unique.sort_unstable();
+        unique.dedup();
+        assert_eq!(unique.len(), codes.len(), "{key} names a language twice");
+        if !has("fa") {
+            no_fa.push(*key);
+        }
+        if !has("en") {
+            no_en.push(*key);
+        }
+        // As a page asks: Portuguese is missing when it falls back to English.
+        if !has("pt") && t(Lang::Pt, key) == t(Lang::En, key) {
+            no_pt.insert(key.to_string());
         }
     }
     // A leads-only build registers a handful; with every module, over 200.
@@ -59,10 +65,7 @@ async fn every_module_word_has_persian_english_and_portuguese() {
     );
     // In a build without a module its keys are not registered: only a key that
     // is registered and now has its Portuguese must leave the list.
-    let registered: BTreeSet<String> = wording::tables()
-        .iter()
-        .flat_map(|t| t.iter().map(|(k, _)| k.to_string()))
-        .collect();
+    let registered: BTreeSet<String> = words.keys().map(|k| k.to_string()).collect();
     let written: Vec<_> = listed
         .iter()
         .filter(|k| registered.contains(*k) && !no_pt.contains(*k))

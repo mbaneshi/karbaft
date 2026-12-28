@@ -22,30 +22,43 @@ const MINUTES: [&str; 3] = ["دقیقه", "دقيقة", "minutes"];
 /// The block's fixed wording, by language code (ADR 0028).
 const WORDING: &[(&str, &[(&str, &str)])] = &[
     (
-        "appointments.none",
+        "fa",
         &[
             (
-                "fa",
+                "appointments.none",
                 "بازدیدکننده این بخش را نمی‌بیند: هنوز خدمت فعالی ثبت نشده است.",
             ),
-            ("ar", "لا يرى الزائر هذا القسم: لا توجد بعد خدمة نشطة."),
-            (
-                "en",
-                "Visitors do not see this section: there is no active service yet.",
-            ),
-            (
-                "pt",
-                "Os visitantes não veem esta secção: ainda não há nenhum serviço ativo.",
-            ),
+            ("appointments.minutes", MINUTES[0]),
         ],
     ),
     (
-        "appointments.minutes",
+        "ar",
         &[
-            ("fa", MINUTES[0]),
-            ("ar", MINUTES[1]),
-            ("en", MINUTES[2]),
-            ("pt", "minutos"),
+            (
+                "appointments.none",
+                "لا يرى الزائر هذا القسم: لا توجد بعد خدمة نشطة.",
+            ),
+            ("appointments.minutes", MINUTES[1]),
+        ],
+    ),
+    (
+        "en",
+        &[
+            (
+                "appointments.none",
+                "Visitors do not see this section: there is no active service yet.",
+            ),
+            ("appointments.minutes", MINUTES[2]),
+        ],
+    ),
+    (
+        "pt",
+        &[
+            (
+                "appointments.none",
+                "Os visitantes não veem esta secção: ainda não há nenhum serviço ativo.",
+            ),
+            ("appointments.minutes", "minutos"),
         ],
     ),
 ];

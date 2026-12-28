@@ -40,19 +40,24 @@ impl Readiness for Shop {
 /// today, English is here for when it speaks more.
 pub(crate) const WORDS: &[(&str, &[(&str, &str)])] = &[
     (
-        "shop.owner.new_requests",
+        "fa",
         &[
-            ("fa", "درخواست خرید تازه"),
-            ("en", "new purchase requests"),
-            ("pt", "novos pedidos de compra"),
+            ("shop.owner.new_requests", "درخواست خرید تازه"),
+            ("shop.owner.requests", "درخواست خرید"),
         ],
     ),
     (
-        "shop.owner.requests",
+        "en",
         &[
-            ("fa", "درخواست خرید"),
-            ("en", "purchase requests"),
-            ("pt", "pedidos de compra"),
+            ("shop.owner.new_requests", "new purchase requests"),
+            ("shop.owner.requests", "purchase requests"),
+        ],
+    ),
+    (
+        "pt",
+        &[
+            ("shop.owner.new_requests", "novos pedidos de compra"),
+            ("shop.owner.requests", "pedidos de compra"),
         ],
     ),
 ];

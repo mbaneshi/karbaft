@@ -237,10 +237,13 @@ impl Module for Waits {
 }
 
 /// The toy's words: its brief line names keys, and the server says them.
-const WAITS_WORDS: &[(&str, &[(&str, &str)])] = &[
-    ("waits.new", &[("fa", "چیز تازهٔ آزمایشی")]),
-    ("waits.new_short", &[("fa", "چیز تازه")]),
-];
+const WAITS_WORDS: &[(&str, &[(&str, &str)])] = &[(
+    "fa",
+    &[
+        ("waits.new", "چیز تازهٔ آزمایشی"),
+        ("waits.new_short", "چیز تازه"),
+    ],
+)];
 
 /// A module whose count always fails.
 struct Broken;

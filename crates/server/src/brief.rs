@@ -717,12 +717,15 @@ mod tests {
     /// what its screen shows.
     fn longest() -> Vec<Line> {
         // The modules' words for these lines, as they register them.
-        const WORDS: karb_core::wording::Entries = &[
-            ("test.unanswered", &[("fa", "درخواست بی‌پاسخ")]),
-            ("test.new_requests", &[("fa", "درخواست خرید تازه")]),
-            ("test.requests", &[("fa", "درخواست خرید")]),
-            ("test.today", &[("fa", "نوبت امروز")]),
-        ];
+        const WORDS: karb_core::wording::Entries = &[(
+            "fa",
+            &[
+                ("test.unanswered", "درخواست بی‌پاسخ"),
+                ("test.new_requests", "درخواست خرید تازه"),
+                ("test.requests", "درخواست خرید"),
+                ("test.today", "نوبت امروز"),
+            ],
+        )];
         karb_core::wording::register(WORDS);
         let now = Utc::now();
         let old = to_db(now - Duration::days(999));

@@ -38,11 +38,8 @@ impl Readiness for Bookings {
 
 /// The brief's words for these lines, by key; the brief says them in Persian
 /// today, English is here for when it speaks more.
-pub(crate) const WORDS: &[(&str, &[(&str, &str)])] = &[(
-    "appointments.owner.today",
-    &[
-        ("fa", "نوبت امروز"),
-        ("en", "bookings today"),
-        ("pt", "marcações de hoje"),
-    ],
-)];
+pub(crate) const WORDS: &[(&str, &[(&str, &str)])] = &[
+    ("fa", &[("appointments.owner.today", "نوبت امروز")]),
+    ("en", &[("appointments.owner.today", "bookings today")]),
+    ("pt", &[("appointments.owner.today", "marcações de hoje")]),
+];

@@ -1726,7 +1726,7 @@ impl karb_core::sdk::Readiness for UnloadedWork {
 const UNLOADED_SAYS: &str = "داده‌های این ماژول آزمایشی را فقط مدیر فنی بارگذاری می‌کند.";
 
 const UNLOADED_WORDS: &[(&str, &[(&str, &str)])] =
-    &[("unloaded.not_loaded", &[("fa", UNLOADED_SAYS)])];
+    &[("fa", &[("unloaded.not_loaded", UNLOADED_SAYS)])];
 
 impl Module for Unloaded {
     fn manifest(&self) -> &'static str {

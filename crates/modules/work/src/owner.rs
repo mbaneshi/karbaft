@@ -36,19 +36,27 @@ impl WaitingCounts for Tasks {
 /// today, English is here for when it speaks more.
 pub(crate) const WORDS: &[(&str, &[(&str, &str)])] = &[
     (
-        "work.owner.today",
+        "fa",
         &[
-            ("fa", "کار امروز"),
-            ("en", "tasks today"),
-            ("pt", "tarefas de hoje"),
+            ("work.owner.today", "کار امروز"),
+            ("work.owner.tasks", "کار"),
+            ("work.owner.late", "عقب‌افتاده"),
         ],
     ),
     (
-        "work.owner.tasks",
-        &[("fa", "کار"), ("en", "tasks"), ("pt", "tarefas")],
+        "en",
+        &[
+            ("work.owner.today", "tasks today"),
+            ("work.owner.tasks", "tasks"),
+            ("work.owner.late", "late"),
+        ],
     ),
     (
-        "work.owner.late",
-        &[("fa", "عقب‌افتاده"), ("en", "late"), ("pt", "em atraso")],
+        "pt",
+        &[
+            ("work.owner.today", "tarefas de hoje"),
+            ("work.owner.tasks", "tarefas"),
+            ("work.owner.late", "em atraso"),
+        ],
     ),
 ];

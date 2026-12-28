@@ -1,14 +1,14 @@
 //! Wording a module supplies for its own public pages (ADR 0028, slice 4):
-//! `key → [(language code, text), …]`, as many languages as the module has
-//! written. The theme's `t()` looks a key up here when its own catalogue has
+//! `language code → [(key, text), …]`, one block for each language the module
+//! has written, so a new language is a new block. The theme's `t()` looks a key up here when its own catalogue has
 //! none, so a module's templates speak the page's language without the module
 //! knowing the server. Which language stands in for a missing one is the
 //! server's choice, not this table's.
 
 use std::sync::RwLock;
 
-/// A module's wording: each key with its texts, by language code (`fa`,
-/// `ar`, `en`, `pt`, …). A language a key does not list is missing for it.
+/// A module's wording: each language code (`fa`, `ar`, `en`, `pt`, …) with its
+/// texts by key. A key a language does not list is missing for it.
 pub type Entries = &'static [(&'static str, &'static [(&'static str, &'static str)])];
 
 static TABLE: RwLock<Vec<Entries>> = RwLock::new(Vec::new());
@@ -31,8 +31,9 @@ pub fn text(key: &str, code: &str) -> Option<&'static str> {
     let t = TABLE.read().expect("wording lock");
     t.iter()
         .flat_map(|e| e.iter())
+        .filter(|(c, _)| *c == code)
+        .flat_map(|(_, texts)| texts.iter())
         .find(|(k, _)| *k == key)
-        .and_then(|(_, texts)| texts.iter().find(|(c, _)| *c == code))
         .map(|(_, text)| *text)
 }
 
@@ -40,10 +41,11 @@ pub fn text(key: &str, code: &str) -> Option<&'static str> {
 mod tests {
     use super::*;
 
-    const PLANTED: Entries = &[(
-        "toy.hello",
-        &[("fa", "سلام"), ("en", "Hello"), ("de", "Hallo")],
-    )];
+    const PLANTED: Entries = &[
+        ("fa", &[("toy.hello", "سلام")]),
+        ("en", &[("toy.hello", "Hello")]),
+        ("de", &[("toy.hello", "Hallo")]),
+    ];
 
     #[test]
     fn a_language_is_there_only_where_the_module_wrote_it() {
