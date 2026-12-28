@@ -26,7 +26,7 @@ torob,Torob,channel,,pull,drv_torob,unverified,,parked,local,Pull: Torob fetches
 emalls,Emalls,channel,,pull,,unverified,,parked,local,Product feed; needs the catalog
 basalam,Basalam,channel,,out,,unverified,,parked,queue,Marketplace listing sync; Horizon 2
 digikala,Digikala (seller),channel,,out,,unverified,,parked,queue,Marketplace listing sync; Horizon 2
-instagram,Instagram (DMs),source,,in,,unverified,maedemidwife books through Instagram today,rejected,queue,Foreign provider and filtered in Iran (Iranian providers only at runtime); a site may still link to its profile as a display block
+instagram,Instagram (DMs),source,,in,,unverified,sample-customer-16 books through Instagram today,rejected,queue,Foreign provider and filtered in Iran (Iranian providers only at runtime); a site may still link to its profile as a display block
 site_forms,Public site forms,source,,in,,own,"lead intake (S1); rah-andaz help and signup",built,local,The /f/{slug}/{block} intake route
 enamad,Enamad trust seal,display,,,,yes,"houshkar, aiautobiz",parked,degrade,Theme block; seal id per site
 samandehi,Samandehi,display,,,,yes,,parked,degrade,Theme block

@@ -245,7 +245,7 @@ Statuses: `held → booked → confirmed → attended | no_show`, plus `pending_
 
 ## Open questions for the founder
 
-1. **Shared chairs/devices:** in Taban, Yousefi or Implant Rescue, do two doctors ever compete for the same chair or device (OPG/CBCT, surgery room) at the same time? Yes → resources ship in v1 UI; no → model only, UI later.
+1. **Shared chairs/devices:** in Taban, sample customer 3 or Implant Rescue, do two doctors ever compete for the same chair or device (OPG/CBCT, surgery room) at the same time? Yes → resources ship in v1 UI; no → model only, UI later.
 2. **"Any doctor":** do patients of these clinics ever book "whichever doctor is free", or always a named doctor? Decides whether assignment strategies are built now.
 3. **Law firms:** is a paid consultation paid *before* the slot is confirmed (Zibal at booking, hold extended to ~15 min) or settled at the office? Changes the hold flow and pulls payments into scope.
 4. **Repair shops:** do they want booked drop-off times at all, or just "open hours + walk in"? Decides whether resource-only services are needed in the first repair pack.

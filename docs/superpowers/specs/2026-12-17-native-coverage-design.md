@@ -15,7 +15,7 @@ Five read-only investigations of the real sources (2026-12-17), plus a measured 
 | Site | What it really is | Native today |
 |---|---|---|
 | taban | dental clinic, 6 pages, 4 posts | inner pages at full coverage; home 72 % (video, rotating gallery, booking wording) |
-| yousefi | periodontist, 4 pages + `nobat` | pack applies with existing blocks; drag slider, lightbox, map embed, gradient dropped |
+| sample-customer-3 | periodontist, 4 pages + `nobat` | pack applies with existing blocks; drag slider, lightbox, map embed, gradient dropped |
 | implantrescue | education and lead site, 18 topic pages, FAQ, 1 article | 6 linked cards lost (a `cards` item has no link, verified), 5-step upload form lost, redirects missing |
 | aiautobiz | personal brand and service site, 3 blog posts, an 11-chapter book | the pack has one page with one text block; posts not imported |
 | houshkar | landing page for a caption product; the product is login + payment + AI caption | landing is covered; `~/houshkar-dashboard` is **not** the product (a CLI that pulls Aparat and Bale statistics); the real product repo is unknown |
@@ -31,7 +31,7 @@ Native packs were built from the real sources with the 19 blocks that exist, app
 | Site | Home | Other pages | Left over |
 |---|---|---|---|
 | taban | 72 % (13 of 47 lines; video, rotating gallery, booking wording) | inner pages 100 % | NC-10, NC-11, NC-1 |
-| yousefi | 94 % (2 lines, both explained) | about, services, contact 100 % | NC-11 slider and zoom, NC-1; hero eyebrow |
+| sample-customer-3 | 94 % (2 lines, both explained) | about, services, contact 100 % | NC-11 slider and zoom, NC-1; hero eyebrow |
 | implantrescue | 94.6 % (7 lines, all explained) | 10 sampled pages 97–98 % | NC-12 linked tiles, NC-13, NC-14, multi-step upload form (NC-23) |
 | aiautobiz | 97 % **against the source folder** | 14 posts: 92–100 %; blog index 27 % | NC-12, 15, 16, 17, 19, 24; see the discrepancy below |
 | houshkar | landing 100 % effectively | none | NC-1, NC-15 |
@@ -48,7 +48,7 @@ Coverage runs the same on both widths. The tool treats a line that one page spli
 ### 4.1 Covered by work already under way (accept against real sites)
 | ID | Need | Seen on | Covered by | Acceptance on a real site |
 |---|---|---|---|---|
-| NC-1 | Page look: background, shapes, gradient, motion, derived from the brand colours | taban, houshkar, aiautobiz, yousefi | WS3 | taban reads as taban in its blue; houshkar's candy gradient without raw HTML |
+| NC-1 | Page look: background, shapes, gradient, motion, derived from the brand colours | taban, houshkar, aiautobiz, sample-customer-3 | WS3 | taban reads as taban in its blue; houshkar's candy gradient without raw HTML |
 | NC-2 | Per-record Persian and English, paired addresses, hreflang | farzanica | LANG | one farzanica document in both languages with hreflang (hreflang itself *unverified* in ADR 0028) |
 | NC-3 | A module adds page sections (pricing from plan data, record detail pages, listings) | filetransfer, farzanica | WS2 | a pricing section fed by data, not hand-typed |
 | NC-4 | Edit with live preview, drag to reorder | all | WS4 | an owner rebuilds a home page without a developer |
@@ -59,8 +59,8 @@ Coverage runs the same on both widths. The tool treats a line that one page spli
 | ID | Need | Seen on | Size |
 |---|---|---|---|
 | NC-10 | **Video block**: loads on tap, a still image first, its own size cap (the theme spec's page budget already expects it) | taban | S–M |
-| NC-11 | **Gallery behaviours** without script: a rotating or shuffled set, zoom view (CSS target), before/after slider in CSS | taban, yousefi | M |
-| NC-12 | **Linked cards**; a small eyebrow line above a hero title; markdown in card bodies; a second line in a card title; several buttons in a hero (one allowed) and in an actions block (four allowed). Anchors already work: a block id renders as an anchor | implantrescue, aiautobiz, yousefi, farzanica, filetransfer | S |
+| NC-11 | **Gallery behaviours** without script: a rotating or shuffled set, zoom view (CSS target), before/after slider in CSS | taban, sample-customer-3 | M |
+| NC-12 | **Linked cards**; a small eyebrow line above a hero title; markdown in card bodies; a second line in a card title; several buttons in a hero (one allowed) and in an actions block (four allowed). Anchors already work: a block id renders as an anchor | implantrescue, aiautobiz, sample-customer-3, farzanica, filetransfer | S |
 | NC-13 | A pack can set the logo and favicon by file name | taban, implantrescue | S |
 | NC-14 | **Redirects for old addresses**, editable, with a bulk import; blocks every cut-over | all | S–M |
 | NC-15 | **Page SEO**: title, description, canonical, Open Graph per page; JSON-LD (Organization, Service, FAQ, Article); head verification tags and a trust-seal slot (the enamad seal is tied to a domain and is re-issued at cut-over) | aiautobiz, farzanica, houshkar | M |
@@ -91,7 +91,7 @@ The parked archetype, now with a real consumer. It follows the licences module's
 ADR 0027's member limits (10 MiB a file, 100 MiB a member, no share links) are right for a CAD editor and wrong for filetransfer. Loosening the mount is not the answer; NC-31 is its own module with its own ADR.
 
 ### 4.5 Not gaps: authoring jobs
-Rebuild each home from the blocks that exist: taban (works section, ready in a copy), aiautobiz (hero, services, cards, text; import 3 posts), yousefi and implantrescue, houshkar and filetransfer landings as real hero and cards blocks (the packs hold one flattened text block), farzanica home. Content survives a later look change (nothing an owner chose deletes content), so this starts now.
+Rebuild each home from the blocks that exist: taban (works section, ready in a copy), aiautobiz (hero, services, cards, text; import 3 posts), sample-customer-3 and implantrescue, houshkar and filetransfer landings as real hero and cards blocks (the packs hold one flattened text block), farzanica home. Content survives a later look change (nothing an owner chose deletes content), so this starts now.
 
 ## 5. Order
 | Stage | Content | Starts when |
@@ -106,7 +106,7 @@ A site is ready for cut-over when every NC item it needs is done or explicitly a
 
 | Site | Needs before cut-over |
 |---|---|
-| taban, yousefi, implantrescue | NC-1, 10, 11, 12, 13, 14; consent for patient photos |
+| taban, sample-customer-3, implantrescue | NC-1, 10, 11, 12, 13, 14; consent for patient photos |
 | aiautobiz | NC-1, 14, 15, 16, 17, 21 |
 | houshkar | NC-1, 14, 15; the product: NC-30, 32 |
 | filetransfer | NC-1, 14; the product: NC-31, 32 |
@@ -126,4 +126,4 @@ Before an item starts: `git fetch`; `gh pr list`; `git branch -a --sort=-committ
 7. **Previews:** may the native packs replace the frozen previews on arvan-box, one site at a time (private, noindex)? The three dental sites carry patient photos whose consent must cover the new host first.
 
 ## 8. Not verified
-Whether hreflang is in ADR 0028; whether the markdown renderer's raw-HTML handling would allow MathML; how `cards` and `gallery` behave with 50 items; the size of filetransfer's bucket and user counts; the real houshkar product; the yousefi.ir original (it timed out); the English half of farzanica's library.
+Whether hreflang is in ADR 0028; whether the markdown renderer's raw-HTML handling would allow MathML; how `cards` and `gallery` behave with 50 items; the size of filetransfer's bucket and user counts; the real houshkar product; the sample-customer-3.example original (it timed out); the English half of farzanica's library.
