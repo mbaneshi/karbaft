@@ -1846,6 +1846,34 @@ dependencies = [
 ]
 
 [[package]]
+name = "karb-base"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "argon2",
+ "async-trait",
+ "base64 0.23.1",
+ "chrono",
+ "chrono-tz",
+ "hmac",
+ "image",
+ "jsonschema",
+ "rand",
+ "schemars",
+ "serde",
+ "serde_json",
+ "sha2 0.11.3",
+ "sqlx",
+ "tempfile",
+ "thiserror",
+ "tokio",
+ "toml",
+ "tracing",
+ "url",
+ "uuid",
+]
+
+[[package]]
 name = "karb-contract"
 version = "0.1.0"
 dependencies = [
@@ -1868,6 +1896,7 @@ dependencies = [
  "icu_calendar",
  "image",
  "jsonschema",
+ "karb-base",
  "karb-core",
  "karb-module-blocks",
  "rand",

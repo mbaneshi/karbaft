@@ -1,60 +1,63 @@
 pub mod agent;
-pub(crate) mod ai_usage;
-pub mod auth;
-pub mod backup;
-pub mod bot_link;
-pub mod capability;
 pub mod changeset;
-pub(crate) mod changeset_op;
-pub mod clock;
-pub mod command;
-pub(crate) mod command_error;
-pub mod config;
-pub mod ctx;
-pub mod db;
-pub mod definition;
-pub mod document;
-pub mod end_user;
 pub mod entitlement;
-pub mod entity;
-pub mod eventlog;
-pub mod events;
-pub(crate) mod hash;
-pub mod ids;
-pub mod inbound;
-pub mod inbox;
-pub mod jalali;
-pub mod jobs;
 pub mod module;
-pub mod module_db;
-pub mod money;
-pub mod notify;
-pub mod otp;
-pub mod outbox;
-pub mod payment;
-pub mod phone_signin;
-pub mod plans;
-pub mod policy;
-pub mod portuguese;
-pub mod proposal;
-pub mod public_page;
-pub mod reserved;
-pub mod retention;
 pub mod sdk;
-pub mod settings;
 pub mod site;
-pub mod staff;
-pub mod storage;
-pub(crate) mod storage_config;
-pub mod subscription;
+pub mod translation;
+pub mod view;
 #[cfg(feature = "testkit")]
 pub mod testkit;
-pub mod text;
-pub mod theme;
-pub mod translation;
-pub(crate) mod translation_text;
-pub mod types;
-pub(crate) mod validate;
-pub mod view;
-pub mod wallet;
-pub mod wording;
+
+pub use karb_base::{
+    ai_usage,
+    auth,
+    backup,
+    bot_link,
+    capability,
+    changeset_op,
+    clock,
+    command,
+    command_error,
+    config,
+    ctx,
+    db,
+    definition,
+    document,
+    end_user,
+    entity,
+    eventlog,
+    events,
+    hash,
+    ids,
+    inbound,
+    inbox,
+    jalali,
+    jobs,
+    module_db,
+    money,
+    notify,
+    otp,
+    outbox,
+    payment,
+    phone_signin,
+    plans,
+    policy,
+    portuguese,
+    proposal,
+    public_page,
+    reserved,
+    retention,
+    settings,
+    staff,
+    storage,
+    storage_config,
+    subscription,
+    text,
+    theme,
+    translation_text,
+    types,
+    validate,
+    wallet,
+    wording,
+};
