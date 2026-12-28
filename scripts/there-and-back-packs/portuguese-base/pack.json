@@ -1,0 +1,119 @@
+{
+ "id": "portuguese-base",
+ "version": 1,
+ "modules": [
+  "leads"
+ ],
+ "theme": {
+  "preset": "custom",
+  "primary": "#1F4E79",
+  "accent": "#D9822B",
+  "look": "soft",
+  "type_pair": "vazirmatn",
+  "roundness": "soft",
+  "density": "comfortable",
+  "motion": "subtle",
+  "derivation_version": 1
+ },
+ "languages": {
+  "base": "pt",
+  "enabled": [
+   "en"
+  ]
+ },
+ "site": {
+  "name": "Oficina Exemplo",
+  "tagline": "Texto de exemplo para um teste",
+  "show_tagline": true,
+  "primary_color": "#1F4E79"
+ },
+ "chrome": {
+  "menu": [
+   {
+    "label": "Sobre",
+    "href": "/about"
+   }
+  ],
+  "footer_note": "Uma linha de rodapé de exemplo"
+ },
+ "pages": [
+  {
+   "slug": "home",
+   "title": "Início",
+   "published": true,
+   "doc": {
+    "sections": [
+     {
+      "blocks": [
+       {
+        "id": "hero",
+        "type": "hero",
+        "props": {
+         "title": "Bem-vindo à oficina de exemplo",
+         "subtitle": "Este sítio é inventado"
+        }
+       },
+       {
+        "id": "intro",
+        "type": "text",
+        "props": {
+         "markdown": "## O nosso trabalho\n\nUm exemplo para testar o português. [Sobre](/about)"
+        }
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "slug": "about",
+   "title": "Sobre",
+   "published": true,
+   "doc": {
+    "sections": [
+     {
+      "blocks": [
+       {
+        "id": "about",
+        "type": "text",
+        "props": {
+         "markdown": "## Sobre a oficina\n\nNão há ninguém por trás deste texto."
+        }
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "slug": "contact",
+   "title": "Contacto",
+   "published": true,
+   "doc": {
+    "sections": [
+     {
+      "blocks": [
+       {
+        "id": "contact",
+        "type": "form",
+        "props": {
+         "title": "Formulário de exemplo",
+         "target": "lead",
+         "submit_label": "Enviar"
+        }
+       }
+      ]
+     }
+    ]
+   }
+  }
+ ],
+ "posts": [
+  {
+   "slug": "nota",
+   "title": "Uma nota de exemplo",
+   "body": "O texto de uma nota de exemplo.",
+   "published": true
+  }
+ ]
+}

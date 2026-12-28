@@ -1,0 +1,78 @@
+[
+ {
+  "target": "settings:site",
+  "lang": "en",
+  "published": true,
+  "fields": {
+   "name": "Sample Workshop",
+   "tagline": "Sample text for a test"
+  }
+ },
+ {
+  "target": "settings:chrome",
+  "lang": "en",
+  "published": true,
+  "fields": {
+   "menu:/about/label": "About",
+   "footer_note": "A sample footer line"
+  }
+ },
+ {
+  "target": "page:home",
+  "lang": "en",
+  "published": true,
+  "fields": {
+   "title": "Home",
+   "block:hero/title": "Welcome to the sample workshop",
+   "block:hero/subtitle": "This site is made up",
+   "block:intro/markdown": "## Our work\n\nA sample for testing two languages. [About](/about)"
+  }
+ },
+ {
+  "target": "page:about",
+  "lang": "en",
+  "published": true,
+  "fields": {
+   "title": "About",
+   "block:about/markdown": "## About the workshop\n\nNobody is behind this text."
+  }
+ },
+ {
+  "target": "settings:site",
+  "lang": "ar",
+  "published": true,
+  "fields": {
+   "name": "ورشة نموذجية",
+   "tagline": "نص نموذجي للاختبار"
+  }
+ },
+ {
+  "target": "settings:chrome",
+  "lang": "ar",
+  "published": true,
+  "fields": {
+   "menu:/about/label": "من نحن",
+   "footer_note": "سطر نموذجي في أسفل الصفحة"
+  }
+ },
+ {
+  "target": "page:home",
+  "lang": "ar",
+  "published": true,
+  "fields": {
+   "title": "الرئيسية",
+   "block:hero/title": "أهلاً بكم في الورشة النموذجية",
+   "block:hero/subtitle": "هذا الموقع متخيَّل",
+   "block:intro/markdown": "## عملنا\n\nنموذج لاختبار العربية. [من نحن](/about)"
+  }
+ },
+ {
+  "target": "page:about",
+  "lang": "ar",
+  "published": true,
+  "fields": {
+   "title": "من نحن",
+   "block:about/markdown": "## عن الورشة\n\nلا أحد وراء هذا النص."
+  }
+ }
+]

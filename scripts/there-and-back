@@ -53,6 +53,10 @@ for a in sys.argv[1:]:
     elif key == "--one" and value: PACK = value  # one pack's run, started by this script itself
     else: print(__doc__); sys.exit(2)
 
+# Made-up packs of this checkout, run beside the old release's own: they set a second language, which no
+# shipped pack does, so that /en and the texts behind it are asked for on every way.
+OWN_PACKS = ROOT / "scripts" / "there-and-back-packs"
+
 def do(*cmd, cwd=ROOT, env=None):
     print(f"-- {' '.join(map(str, cmd))}  (in {cwd})", flush=True)
     if subprocess.run(cmd, cwd=cwd, env=env).returncode != 0: sys.exit(f"there-and-back: `{cmd[0]}` failed")
@@ -77,6 +81,7 @@ if NEW is None:
 if PACK is None:
     listed = subprocess.run(["git", "ls-tree", "-r", "--name-only", TAG, "packs"], cwd=ROOT, capture_output=True, text=True, check=True).stdout
     names = sorted(m.group(1) for m in re.finditer(r"(?m)^packs/([^/]+)/pack\.json$", listed))
+    names += sorted(p.parent.name for p in OWN_PACKS.glob("*/pack.json"))
     if set(ONLY) - set(names): sys.exit(f"there-and-back: {TAG} has no pack {sorted(set(ONLY) - set(names))}; it has {names}")
     # The proof `karb-ctl rollback` asks for, beside the new program (a release carries it with it,
     # and the install puts it where rollback looks). Never left over from an earlier run.
@@ -377,7 +382,26 @@ def waiting(db=None):
 
 KEYS = (("span", "2", "grid-column:span 2"), ("span_rows", "2", "grid-row:span 2"), ("stay", "on", "position:sticky"))
 NEW_SEEDS = ["/shapes", "/held"]
-def crawl(more=()): return owner.crawl(http, ["/one", "/two", *more], BASE)
+language_seeds, language_words = [], {}
+def languages_of(folder):
+    """path -> the words it must show, for each translated page and each post of one extra language."""
+    pack = json.loads((folder / "pack.json").read_text())
+    words = {}
+    for row in json.loads((folder / "translations.json").read_text()):
+        if row["target"].startswith("page:"):
+            slug = row["target"][5:]
+            words[f"/{row['lang']}" + ("" if slug == "home" else f"/{slug}")] = row["fields"]["title"]
+    for lang, posts in pack.get("posts_in", {}).items():
+        for post in posts: words[f"/{lang}/blog/{post['slug']}"] = post["title"]
+    return words
+def check_languages(step):
+    if not language_words: return
+    wrong = {}
+    for path, words in language_words.items():
+        status, _, body = http("GET", path, ip="198.51.100.9")
+        if status != 200 or words not in body: wrong[path] = status
+    check(f"{step}: every page in the pack's other language answers with its own words", not wrong, wrong)
+def crawl(more=()): return owner.crawl(http, ["/one", "/two", *language_seeds, *more], BASE)
 def same_pages(name, before, after, markup_may=False):
     d = owner.compare(before, after)
     for line in d["lines"][:20]: info("  differs: " + line.replace(str(top), "<folder>")[:400])
@@ -398,8 +422,14 @@ try:
     packs.mkdir()
     archive = subprocess.run(["git", "archive", TAG, "packs"], cwd=ROOT, capture_output=True, check=True).stdout
     subprocess.run(["tar", "-x", "-C", str(packs)], input=archive, check=True)
-    r = run(OLD, "pack", "apply", "--config", str(cfg), "--pack", str(packs / "packs" / PACK), "--demo")
+    own = OWN_PACKS / PACK
+    r = run(OLD, "pack", "apply", "--config", str(cfg), "--pack", str(own if own.is_dir() else packs / "packs" / PACK), "--demo")
     check(f"old: the {PACK} pack and its demo data are applied", r.returncode == 0, r.stderr[-300:])
+    if (own / "translations.json").is_file():
+        r = run(OLD, "translations", "import", "--config", str(cfg), "--file", str(own / "translations.json"))
+        check("old: the pack's translations are imported", r.returncode == 0, (r.stdout + r.stderr)[-600:])
+        language_words.update(languages_of(own))
+        language_seeds.extend(language_words)
     systemctl("start", "karb@site.service")
     if not wait_up(): raise SystemExit("there-and-back: the old program does not serve")
     cookie = login()
@@ -460,6 +490,7 @@ try:
     else: skip(f"orders ({why})")
     check("old: two proposals and two changesets are waiting", waiting(), statuses())
     check("old: a kept-back change is not on the site", not shows("one") and not shows("two") and not questions() & {"پرسش تأییدشده", "پرسش ردشده"})
+    check_languages("old")
     old_pages = crawl()
     check("old: the event chain verifies", audit(OLD)[0] == 0, audit(OLD))
 
@@ -474,6 +505,7 @@ try:
     systemctl("start", "karb@site.service"); wait_up()
     cookie = login()
     same_pages("up", old_pages, crawl(), markup_may=True)
+    check_languages("2")
     check("up: all four approvals are still waiting", waiting(), statuses())
     systemctl("stop", "karb@site.service")
     shutil.copytree(data, top / "copy-still-waiting")
@@ -626,6 +658,7 @@ try:
     check("back: sign-in is as it was before the update", bool(login()) and not login(PW2))
     cookie = login()
     same_pages("back", old_pages, crawl())
+    check_languages("back")
     check("back: all four approvals are waiting again", waiting(), statuses())
     slugs = {i["data"]["slug"] for i in entities("page")}
     title_two = next(i["data"]["title"] for i in entities("page") if i["data"]["slug"] == "two")
@@ -666,6 +699,7 @@ try:
     check("karb-ctl restore succeeds", ctl("restore", "site", pre) == 0)
     cookie = login()
     same_pages("restore", old_pages, crawl())
+    check_languages("restore")
     check("restore: all four approvals are waiting again", waiting(), statuses())
     check("restore: audit verify", audit(OLD)[0] == 0, audit(OLD))
     now = files(data)
@@ -839,6 +873,7 @@ try:
     check("6: karb-ctl rollback succeeds", ctl("rollback", "site") == 0)
     check("6: the old program runs and serves", os.readlink(lib / "sites" / "site").endswith(f"karb-{TAG}") and wait_up())
     check("6: the page made after the update answers", http("GET", "/kept", ip="198.51.100.9")[0] == 200)
+    check_languages("6")
     cookie = login()
     check("6: the owner signs in", bool(cookie))
     broken, asked = owner.read_api(http, type("S", (), {"cookie": cookie}))

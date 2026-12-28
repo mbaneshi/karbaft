@@ -22,6 +22,14 @@ v0.18.37, production features, release builds, one after another on one cloud ma
 - **Not tried:** two machines, a cross build from a Mac, another toolchain or Node. So do not expect a
   cloud build to equal session 1's.
 
+## A limit on every comparison of two builds
+
+`crates/server/build.rs` writes the commit (`KARB_BUILD`) and the version (`KARB_VERSION`, else
+`git describe`) into the program. Two commits always differ, even if only a document changed, and a clone
+without tags differs from one with tags. Whoever compares sets both to the same value on both sides.
+`scripts/test-same-program` builds twice in one folder on one machine; before a comparison across two
+machines is trusted, one commit is built on both and compared once. (Read by session 7, sent by session 5.)
+
 ## Found on the way: no proof can be made for a production program today
 
 `there-and-back` on two production builds stops at step 1: it switches on the `mcp` module to make a key,

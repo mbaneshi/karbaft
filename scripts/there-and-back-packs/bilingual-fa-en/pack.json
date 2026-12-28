@@ -1,0 +1,130 @@
+{
+ "id": "bilingual-fa-en",
+ "version": 1,
+ "modules": [
+  "leads"
+ ],
+ "theme": {
+  "preset": "custom",
+  "primary": "#1F4E79",
+  "accent": "#D9822B",
+  "look": "soft",
+  "type_pair": "vazirmatn",
+  "roundness": "soft",
+  "density": "comfortable",
+  "motion": "subtle",
+  "derivation_version": 1
+ },
+ "languages": {
+  "base": "fa",
+  "enabled": [
+   "en",
+   "ar"
+  ]
+ },
+ "site": {
+  "name": "کارگاه نمونه",
+  "tagline": "متن نمونه برای آزمایش",
+  "show_tagline": true,
+  "primary_color": "#1F4E79"
+ },
+ "chrome": {
+  "menu": [
+   {
+    "label": "دربارهٔ ما",
+    "href": "/about"
+   }
+  ],
+  "footer_note": "متن نمونهٔ پانویس"
+ },
+ "pages": [
+  {
+   "slug": "home",
+   "title": "خانه",
+   "published": true,
+   "doc": {
+    "sections": [
+     {
+      "blocks": [
+       {
+        "id": "hero",
+        "type": "hero",
+        "props": {
+         "title": "به کارگاه نمونه خوش آمدید",
+         "subtitle": "این سایت ساختگی است"
+        }
+       },
+       {
+        "id": "intro",
+        "type": "text",
+        "props": {
+         "markdown": "## کار ما\n\nنمونه‌ای برای آزمایش دو زبان. [دربارهٔ ما](/about)"
+        }
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "slug": "about",
+   "title": "دربارهٔ ما",
+   "published": true,
+   "doc": {
+    "sections": [
+     {
+      "blocks": [
+       {
+        "id": "about",
+        "type": "text",
+        "props": {
+         "markdown": "## دربارهٔ کارگاه\n\nکسی پشت این متن نیست."
+        }
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "slug": "contact",
+   "title": "تماس",
+   "published": true,
+   "doc": {
+    "sections": [
+     {
+      "blocks": [
+       {
+        "id": "contact",
+        "type": "form",
+        "props": {
+         "title": "فرم نمونه",
+         "target": "lead",
+         "submit_label": "ارسال"
+        }
+       }
+      ]
+     }
+    ]
+   }
+  }
+ ],
+ "posts": [
+  {
+   "slug": "nemuneh",
+   "title": "نوشتهٔ نمونه",
+   "body": "متن نوشتهٔ نمونه.",
+   "published": true
+  }
+ ],
+ "posts_in": {
+  "en": [
+   {
+    "slug": "sample-note",
+    "title": "A sample note",
+    "body": "A note that exists only in English.",
+    "published": true
+   }
+  ]
+ }
+}

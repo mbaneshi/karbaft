@@ -1,0 +1,40 @@
+[
+ {
+  "target": "settings:site",
+  "lang": "en",
+  "published": true,
+  "fields": {
+   "name": "Example Workshop",
+   "tagline": "Sample text for a test"
+  }
+ },
+ {
+  "target": "settings:chrome",
+  "lang": "en",
+  "published": true,
+  "fields": {
+   "menu:/about/label": "About",
+   "footer_note": "A sample footer line"
+  }
+ },
+ {
+  "target": "page:home",
+  "lang": "en",
+  "published": true,
+  "fields": {
+   "title": "Home",
+   "block:hero/title": "Welcome to the example workshop",
+   "block:hero/subtitle": "This site is made up",
+   "block:intro/markdown": "## Our work\n\nA sample for testing Portuguese. [About](/about)"
+  }
+ },
+ {
+  "target": "page:about",
+  "lang": "en",
+  "published": true,
+  "fields": {
+   "title": "About",
+   "block:about/markdown": "## About the workshop\n\nNobody is behind this text."
+  }
+ }
+]
