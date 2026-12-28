@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { base } from '$app/paths';
-	import { Button, Dialog, EmptyState, ErrorPanel, Link, PageHeader, Select, Skeleton, Tabs } from '$lib/components';
+	import { Button, Dialog, ErrorLine, Link, LoadState, PageHeader, Select, Tabs } from '$lib/components';
 	import { faDigits } from '$lib/components/digits';
 	import { CHARGES } from '$lib/messages/charges';
 	import { GUIDE_LINK } from './guideLink';
@@ -26,6 +26,8 @@
 	let reminding = $state(false);
 	let who = $state<Owing | null>(null);
 	let note = $state('');
+	/** Why a reminder did not go. */
+	let refused = $state('');
 	let busy = $state(false);
 	let ending = $state<{ lease: string; unit_label: string; tenant_name: string; until: string }[]>([]);
 	let seq = 0;
@@ -77,17 +79,18 @@
 
 	function remind(o: Owing) {
 		who = o;
-		note = '';
+		note = refused = '';
 		reminding = true;
 	}
 	async function send() {
 		busy = true;
+		refused = '';
 		try {
 			await run('charges.reminder.send', { lease: who?.lease });
 			note = CHARGES.sent;
 			await load();
 		} catch (e) {
-			note = message(e);
+			refused = message(e);
 		} finally {
 			busy = false;
 		}
@@ -104,80 +107,87 @@
 	{/snippet}
 </PageHeader>
 
-{#if failure}
-	<ErrorPanel message={failure} onretry={() => void attempt++} />
-{:else if buildings === null}
-	<Skeleton />
-{:else if buildings.length === 0}
+{#if buildings?.length === 0}
 	<p><Link href={`${base}/guide/rent`}>{GUIDE_LINK.firstMonth}</Link></p>
-	<EmptyState title={CHARGES.noBuilding} text={CHARGES.noBuildingText} icon="empty">
-		{#snippet action()}<Link href={`${base}/e/charges_building/new`}>{CHARGES.addBuilding}</Link>{/snippet}
-	</EmptyState>
-{:else}
-	<p><Link href={`${base}/guide/rent`}>{GUIDE_LINK.firstMonth}</Link></p>
-	<div class="filters">
-		{#if buildings.length > 1}
-			<Select id="charges-building" label={CHARGES.building} bind:value={building} options={buildings.map((b) => ({ value: b.id, label: String(b.data.title ?? b.id) }))} />
-		{/if}
-		<Select id="charges-month" label={CHARGES.month} bind:value={month} options={months} />
-	</div>
-	<Tabs items={tabs} bind:value={tab} label={CHARGES.tabs}>
-		{#snippet panel(which)}
-			{#if which === 'expenses'}
-				<Expenses {building} />
-			{:else if which === 'leases'}
-				<Leases units={mine} {ending} />
-			{:else if view}
-				<dl>
-					<div><dt>{CHARGES.expected}</dt><dd>{money(view.expected_rial)}</dd></div>
-					<div><dt>{CHARGES.received}</dt><dd>{money(view.received_rial)}</dd></div>
-					<div><dt>{CHARGES.owed}</dt><dd>{money(view.owed_rial)}</dd></div>
-				</dl>
-				{#if view.posted}<p>{CHARGES.posted}</p>{/if}
-				<h2>{CHARGES.whoOwes}</h2>
-				{#if view.owing.length === 0}
-					<p>{CHARGES.nobodyOwes}</p>
-				{:else}
-					<ul>
-						{#each view.owing as o (o.lease)}
-							<li>
-								<span>
-									<strong>{CHARGES.unit(faDigits(o.unit_label))}</strong> · {o.tenant_name} · {money(o.owed_rial)}
-									{#if o.reminded_at}<small>{CHARGES.reminded(day(o.reminded_at))}</small>{/if}
-								</span>
-								<span class="row">
-									{#if o.has_phone}
-										<Button onclick={() => remind(o)}>{CHARGES.remind}</Button>
-									{:else}
-										<small>{CHARGES.noPhone}</small>
-									{/if}
-									<Button variant="primary" onclick={() => (paying = { lease: o.lease, unit: faDigits(o.unit_label), owed_rial: o.owed_rial })}>{CHARGES.paid}</Button>
-								</span>
-							</li>
-						{/each}
-					</ul>
-				{/if}
-				<h2>{CHARGES.account}</h2>
-				<ul class="units">
-					{#each mine as u (u.id)}
-						<li><Link href={`${base}/charges/unit/${u.id}`}>{CHARGES.unit(faDigits(String(u.data.label)))}</Link></li>
-					{/each}
-				</ul>
-			{:else}
-				<Skeleton />
-			{/if}
-		{/snippet}
-	</Tabs>
-	<PayDialog bind:target={paying} done={load} />
-	<MonthDialog bind:open={posting} {building} {month} done={load} />
-	<Dialog bind:open={reminding} title={CHARGES.remindTitle(faDigits(who?.unit_label ?? ''))} description={CHARGES.remindText(money(who?.owed_rial ?? 0))}>
-		{#if note}<p role="status">{note}</p>{/if}
-		{#snippet actions()}
-			<Button onclick={() => (reminding = false)}>{CHARGES.close}</Button>
-			<Button variant="primary" loading={busy} disabled={note !== ''} onclick={send}>{CHARGES.send}</Button>
-		{/snippet}
-	</Dialog>
 {/if}
+<LoadState
+	value={buildings}
+	error={failure}
+	onretry={() => void attempt++}
+	emptyTitle={CHARGES.noBuilding}
+	emptyText={CHARGES.noBuildingText}
+	emptyIcon="empty"
+>
+	{#snippet emptyAction()}<Link href={`${base}/e/charges_building/new`}>{CHARGES.addBuilding}</Link>{/snippet}
+	{#snippet children(buildings)}
+		<p><Link href={`${base}/guide/rent`}>{GUIDE_LINK.firstMonth}</Link></p>
+		<div class="filters">
+			{#if buildings.length > 1}
+				<Select id="charges-building" label={CHARGES.building} bind:value={building} options={buildings.map((b) => ({ value: b.id, label: String(b.data.title ?? b.id) }))} />
+			{/if}
+			<Select id="charges-month" label={CHARGES.month} bind:value={month} options={months} />
+		</div>
+		<Tabs items={tabs} bind:value={tab} label={CHARGES.tabs}>
+			{#snippet panel(which)}
+				{#if which === 'expenses'}
+					<Expenses {building} />
+				{:else if which === 'leases'}
+					<Leases units={mine} {ending} />
+				{:else}
+					<LoadState value={view} isEmpty={() => false}>
+					{#snippet children(view)}
+						<dl>
+							<div><dt>{CHARGES.expected}</dt><dd>{money(view.expected_rial)}</dd></div>
+							<div><dt>{CHARGES.received}</dt><dd>{money(view.received_rial)}</dd></div>
+							<div><dt>{CHARGES.owed}</dt><dd>{money(view.owed_rial)}</dd></div>
+						</dl>
+						{#if view.posted}<p>{CHARGES.posted}</p>{/if}
+						<h2>{CHARGES.whoOwes}</h2>
+						<LoadState value={view.owing} emptyTitle={CHARGES.nobodyOwes} small>
+							{#snippet children(owing)}
+								<ul>
+									{#each owing as o (o.lease)}
+										<li>
+											<span>
+												<strong>{CHARGES.unit(faDigits(o.unit_label))}</strong> · {o.tenant_name} · {money(o.owed_rial)}
+												{#if o.reminded_at}<small>{CHARGES.reminded(day(o.reminded_at))}</small>{/if}
+											</span>
+											<span class="row">
+												{#if o.has_phone}
+													<Button onclick={() => remind(o)}>{CHARGES.remind}</Button>
+												{:else}
+													<small>{CHARGES.noPhone}</small>
+												{/if}
+												<Button variant="primary" onclick={() => (paying = { lease: o.lease, unit: faDigits(o.unit_label), owed_rial: o.owed_rial })}>{CHARGES.paid}</Button>
+											</span>
+										</li>
+									{/each}
+								</ul>
+							{/snippet}
+						</LoadState>
+						<h2>{CHARGES.account}</h2>
+						<ul class="units">
+							{#each mine as u (u.id)}
+								<li><Link href={`${base}/charges/unit/${u.id}`}>{CHARGES.unit(faDigits(String(u.data.label)))}</Link></li>
+							{/each}
+						</ul>
+					{/snippet}
+					</LoadState>
+				{/if}
+			{/snippet}
+		</Tabs>
+		<PayDialog bind:target={paying} done={load} />
+		<MonthDialog bind:open={posting} {building} {month} done={load} />
+		<Dialog bind:open={reminding} title={CHARGES.remindTitle(faDigits(who?.unit_label ?? ''))} description={CHARGES.remindText(money(who?.owed_rial ?? 0))}>
+			{#if note}<p role="status">{note}</p>{/if}
+			<ErrorLine message={refused} />
+			{#snippet actions()}
+				<Button onclick={() => (reminding = false)}>{CHARGES.close}</Button>
+				<Button variant="primary" loading={busy} disabled={note !== '' || refused !== ''} onclick={send}>{CHARGES.send}</Button>
+			{/snippet}
+		</Dialog>
+	{/snippet}
+</LoadState>
 
 <style>
 	.filters,

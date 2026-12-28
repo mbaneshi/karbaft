@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { Button, DatePicker, Dialog, EmptyState, ErrorPanel, Select, Skeleton, TextField } from '$lib/components';
+	import { Button, DatePicker, Dialog, EmptyState, ErrorLine, LoadState, Select, TextField } from '$lib/components';
 	import { CHARGES } from '$lib/messages/charges';
 	import { day, message, money, requestId, rials, run } from './logic';
 	import MoneyField from './MoneyField.svelte';
@@ -99,47 +99,45 @@
 	}
 </script>
 
-{#if failure}
-	<ErrorPanel message={failure} onretry={load} />
-{:else if list === null}
-	<Skeleton />
-{:else}
-	<div class="head">
-		<p>{CHARGES.total}: <strong>{money(total)}</strong></p>
-		<Button variant="primary" onclick={add}>{CHARGES.addExpense}</Button>
-	</div>
-	{#if list.length === 0}
-		<EmptyState title={CHARGES.noExpenses} icon="empty" />
-	{:else}
-		<ul>
-			{#each list as e (e.id)}
-				<li>
-					<span><strong>{e.title}</strong> · {kind(e.category)} · {day(e.spent_on)}</span>
-					<span>{money(e.amount_rial)}</span>
-					{#if e.reversed}
-						<em>{CHARGES.reversed}</em>
-					{:else if e.reverses === null}
-						<Button
-							variant="quiet"
-							onclick={() => {
-								back = e;
-								reason = error = '';
-								reversing = true;
-							}}>{CHARGES.reverse}</Button
-						>
-					{/if}
-				</li>
-			{/each}
-		</ul>
-	{/if}
-{/if}
+<LoadState value={list} error={failure} onretry={load} isEmpty={() => false}>
+	{#snippet children(list)}
+		<div class="head">
+			<p>{CHARGES.total}: <strong>{money(total)}</strong></p>
+			<Button variant="primary" onclick={add}>{CHARGES.addExpense}</Button>
+		</div>
+		{#if list.length === 0}
+			<EmptyState title={CHARGES.noExpenses} icon="empty" />
+		{:else}
+			<ul>
+				{#each list as e (e.id)}
+					<li>
+						<span><strong>{e.title}</strong> · {kind(e.category)} · {day(e.spent_on)}</span>
+						<span>{money(e.amount_rial)}</span>
+						{#if e.reversed}
+							<em>{CHARGES.reversed}</em>
+						{:else if e.reverses === null}
+							<Button
+								variant="quiet"
+								onclick={() => {
+									back = e;
+									reason = error = '';
+									reversing = true;
+								}}>{CHARGES.reverse}</Button
+							>
+						{/if}
+					</li>
+				{/each}
+			</ul>
+		{/if}
+	{/snippet}
+</LoadState>
 
 <Dialog bind:open title={CHARGES.addExpense}>
 	<Select id="expense-kind" label={CHARGES.category} options={kinds} bind:value={category} />
 	<TextField id="expense-title" label={CHARGES.expenseTitle} bind:value={title} />
 	<MoneyField id="expense-amount" label={CHARGES.amount} bind:value={typed} />
 	<DatePicker id="expense-day" label={CHARGES.spentOn} bind:value={spentOn} />
-	{#if error}<p class="error" role="alert">{error}</p>{/if}
+	<ErrorLine message={error} />
 	{#snippet actions()}
 		<Button onclick={() => (open = false)}>{CHARGES.cancel}</Button>
 		<Button variant="primary" loading={busy} onclick={save}>{CHARGES.save}</Button>
@@ -148,7 +146,7 @@
 
 <Dialog bind:open={reversing} title={CHARGES.reverseTitle} description={back?.title}>
 	<TextField id="expense-reason" label={CHARGES.reason} bind:value={reason} />
-	{#if error}<p class="error" role="alert">{error}</p>{/if}
+	<ErrorLine message={error} />
 	{#snippet actions()}
 		<Button onclick={() => (reversing = false)}>{CHARGES.cancel}</Button>
 		<Button variant="primary" loading={busy} onclick={reverse}>{CHARGES.reverse}</Button>
@@ -174,8 +172,5 @@
 	}
 	li span {
 		overflow-wrap: anywhere;
-	}
-	.error {
-		color: var(--color-state-danger);
 	}
 </style>

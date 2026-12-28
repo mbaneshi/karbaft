@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { Button, DatePicker, Dialog, EmptyState, ErrorPanel, Link, NumberField, Select, Skeleton, TextField } from '$lib/components';
+	import { Button, DatePicker, Dialog, ErrorLine, Link, LoadState, NumberField, Select, TextField } from '$lib/components';
 	import { faDigits } from '$lib/components/digits';
 	import { createEntity, updateEntity } from '$lib/api/entities';
 	import { base } from '$app/paths';
@@ -110,26 +110,22 @@
 	<Link href={`${base}/charges/setup`}>{CHARGES.setup}</Link>
 	<Button variant="primary" disabled={units.length === 0} onclick={() => edit(null)}>{CHARGES.newLease}</Button>
 </div>
-{#if failure}
-	<ErrorPanel message={failure} onretry={load} />
-{:else if leases === null}
-	<Skeleton />
-{:else if shown.length === 0}
-	<EmptyState title={CHARGES.noLeases} icon="calendar" />
-{:else}
-	<ul>
-		{#each shown as l (l.id)}
-			<li>
-				<span>
-					<strong>{CHARGES.unit(unitLabel(l.data.unit))}</strong> · {tenantName(l.data.tenant)} · {money(Number(l.data.rent_rial))}
-					{#if l.data.until}<small>{CHARGES.endsOn(day(String(l.data.until)))}</small>{/if}
-					{#if soon.has(l.id)}<em>{CHARGES.endingSoon}</em>{/if}
-				</span>
-				<Button variant="quiet" onclick={() => edit(l)}>{CHARGES.edit}</Button>
-			</li>
-		{/each}
-	</ul>
-{/if}
+<LoadState value={leases && shown} error={failure} onretry={load} emptyTitle={CHARGES.noLeases} emptyIcon="calendar">
+	{#snippet children(shown)}
+		<ul>
+			{#each shown as l (l.id)}
+				<li>
+					<span>
+						<strong>{CHARGES.unit(unitLabel(l.data.unit))}</strong> · {tenantName(l.data.tenant)} · {money(Number(l.data.rent_rial))}
+						{#if l.data.until}<small>{CHARGES.endsOn(day(String(l.data.until)))}</small>{/if}
+						{#if soon.has(l.id)}<em>{CHARGES.endingSoon}</em>{/if}
+					</span>
+					<Button variant="quiet" onclick={() => edit(l)}>{CHARGES.edit}</Button>
+				</li>
+			{/each}
+		</ul>
+	{/snippet}
+</LoadState>
 
 <Dialog bind:open title={editing ? CHARGES.leaseTitle : CHARGES.newLease}>
 	<Select id="lease-unit" label={CHARGES.unitWord} options={units.map((u) => ({ value: u.id, label: unitLabel(u.id) }))} bind:value={unit} />
@@ -148,7 +144,7 @@
 	<NumberField id="lease-pay-day" label={CHARGES.payDay} bind:value={payDay} min={1} max={31} />
 	<DatePicker id="lease-from" label={CHARGES.start} bind:value={from} />
 	<DatePicker id="lease-until" label={CHARGES.end} bind:value={until} />
-	{#if error}<p class="error" role="alert">{error}</p>{/if}
+	<ErrorLine message={error} />
 	{#snippet actions()}
 		<Button onclick={() => (open = false)}>{CHARGES.cancel}</Button>
 		<Button variant="primary" loading={busy} onclick={save}>{CHARGES.save}</Button>
@@ -177,8 +173,5 @@
 	}
 	small {
 		color: var(--color-text-muted);
-	}
-	.error {
-		color: var(--color-state-danger);
 	}
 </style>

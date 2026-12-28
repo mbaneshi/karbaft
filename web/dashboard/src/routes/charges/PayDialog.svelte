@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { Button, DatePicker, Dialog, Select, TextField, ToggleGroup, toasts } from '$lib/components';
+	import { Button, DatePicker, Dialog, ErrorLine, Select, TextField, ToggleGroup, toasts } from '$lib/components';
 	import { CHARGES } from '$lib/messages/charges';
 	import { message, money, requestId, rials, run } from './logic';
 	import MoneyField from './MoneyField.svelte';
@@ -100,15 +100,9 @@
 	<DatePicker id="pay-day" label={CHARGES.paidOn} bind:value={paidOn} />
 	<Select id="pay-method" label={CHARGES.method} options={methods} bind:value={method} />
 	<TextField id="pay-tracking" label={CHARGES.tracking} bind:value={tracking} dir="ltr" />
-	{#if error}<p class="error" role="alert">{error}</p>{/if}
+	<ErrorLine message={error} />
 	{#snippet actions()}
 		<Button onclick={() => (open = false)}>{CHARGES.cancel}</Button>
 		<Button variant="primary" loading={busy} onclick={save}>{CHARGES.save}</Button>
 	{/snippet}
 </Dialog>
-
-<style>
-	.error {
-		color: var(--color-state-danger);
-	}
-</style>

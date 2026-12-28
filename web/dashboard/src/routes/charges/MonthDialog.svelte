@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { Button, Dialog, Select } from '$lib/components';
+	import { Button, Dialog, ErrorLine, LoadState, Select } from '$lib/components';
 	import { faDigits } from '$lib/components/digits';
 	import { CHARGES } from '$lib/messages/charges';
 	import { message, money, monthLabel, requestId, rials, run } from './logic';
@@ -107,26 +107,30 @@
 	{#if how === 'total'}
 		<MoneyField id="month-total" label={CHARGES.sharedAmount} bind:value={total} />
 	{/if}
-	{#if preview}
-		<ul class="items">
-			{#each preview.items as item (item.unit)}
-				<li>
-					<strong>{CHARGES.unit(faDigits(item.unit_label))}</strong>
-					{#if item.lease}
-						<span>{CHARGES.rent}: {money(item.rent_rial)}</span>
-					{:else}
-						<span>{CHARGES.emptyUnit}</span>
-					{/if}
-					<span>{CHARGES.share}: {money(item.share_rial)}</span>
-					{#if how === 'each'}
-						<MoneyField id={`month-unit-${item.unit}`} label={CHARGES.share} bind:value={each[item.unit]} />
-					{/if}
-				</li>
-			{/each}
-		</ul>
-		<p>{CHARGES.billed}: <strong>{money(preview.billed_rial)}</strong> · {CHARGES.ownerShare}: {money(preview.owner_rial)}</p>
+	{#if preview || busy}
+		<LoadState value={preview} isEmpty={() => false} small>
+			{#snippet children(preview)}
+				<ul class="items">
+					{#each preview.items as item (item.unit)}
+						<li>
+							<strong>{CHARGES.unit(faDigits(item.unit_label))}</strong>
+							{#if item.lease}
+								<span>{CHARGES.rent}: {money(item.rent_rial)}</span>
+							{:else}
+								<span>{CHARGES.emptyUnit}</span>
+							{/if}
+							<span>{CHARGES.share}: {money(item.share_rial)}</span>
+							{#if how === 'each'}
+								<MoneyField id={`month-unit-${item.unit}`} label={CHARGES.share} bind:value={each[item.unit]} />
+							{/if}
+						</li>
+					{/each}
+				</ul>
+				<p>{CHARGES.billed}: <strong>{money(preview.billed_rial)}</strong> · {CHARGES.ownerShare}: {money(preview.owner_rial)}</p>
+			{/snippet}
+		</LoadState>
 	{/if}
-	{#if error}<p class="error" role="alert">{error}</p>{/if}
+	<ErrorLine message={error} />
 	{#snippet actions()}
 		<Button onclick={() => (open = false)}>{CHARGES.cancel}</Button>
 		<Button loading={busy} onclick={look}>{CHARGES.preview}</Button>
@@ -146,8 +150,5 @@
 		gap: var(--space-gap-inline);
 		padding-block: var(--space-gap-inline);
 		border-block-end: 1px solid var(--color-border-default);
-	}
-	.error {
-		color: var(--color-state-danger);
 	}
 </style>
