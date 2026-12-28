@@ -299,6 +299,9 @@ def declare(crate, *names):
     return add(f"crates/{crate}/src/lib.rs", "".join(f"pub mod {n};\n" for n in names))
 
 
+TRAITS = ("pub trait One {\n    fn code() -> u8;\n}\n\npub trait Two {\n    fn code() -> u8;\n}\n\nimpl One for u8 {\n    fn code() -> u8 {\n        1\n    }\n}\n\nimpl Two for u8 {\n    fn code() -> u8 {\n        2\n    }\n}\n")
+CODE = "pub fn code() -> u8 {\n    u8::code()\n}\n"
+
 MOVED.update({
     "x1 a grouped use in a body swaps two names": (
         with_files(declare("server", "swap_x", "swap_h", "swap_c"),
@@ -360,6 +363,21 @@ MOVED.update({
         "a stored or wire shape",
         both(edit(W, "\n#[derive(serde::Serialize)]\npub struct Held {\n    n: usize,\n}\n", ""),
              add("crates/server/src/other.rs", "\n#[derive(serde::Serialize)]\npub struct Held {\n    n: usize,\n}\n"))),
+    "y1 a use changes its trait where nothing moved": (
+        with_files(declare("server", "tr", "one"), put("crates/server/src/tr.rs", TRAITS),
+                   put("crates/server/src/one.rs", "use crate::tr::One;\n\n" + CODE)),
+        "a `use` is new or different", edit("crates/server/src/one.rs", "tr::One;", "tr::Two;")),
+    "y1 a re-exported glob changes where nothing moved": (
+        with_files(declare("server", "en", "all"),
+                   put("crates/server/src/en.rs", "pub enum Small {\n    A,\n}\n\npub enum Big {\n    A,\n}\n"),
+                   put("crates/server/src/all.rs", "pub use crate::en::Small::*;\n")),
+        "a `use` is new or different", edit("crates/server/src/all.rs", "Small::*", "Big::*")),
+    "y1 a function moves into a file with the other trait": (
+        with_files(declare("server", "tr", "one", "two"), put("crates/server/src/tr.rs", TRAITS),
+                   put("crates/server/src/one.rs", "use crate::tr::One;\n\n" + CODE),
+                   put("crates/server/src/two.rs", "use crate::tr::Two;\n\npub fn other() -> u8 {\n    u8::code()\n}\n")),
+        "a trait that declares a method",
+        both(edit("crates/server/src/one.rs", CODE, ""), add("crates/server/src/two.rs", "\n" + CODE))),
 })
 
 PAGE = """| Row | Where it goes | Lines | Doors | Calls |

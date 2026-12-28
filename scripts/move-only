@@ -1276,6 +1276,40 @@ def widened(base, head, pairs, moved, reasons, notes):
             show(f"use {'::'.join(segs)} in {module.file}", was, vis, moves or key[2] in written)
 
 
+def new_uses(base, head, pairs, moved, say):
+    """A `use` or `pub use` that BASE's module did not have is for something that moved, or for
+    code that moved into the file and needs it."""
+    def said(rev, module, mapper):
+        out = {}
+        for alias, segs, _, cfg in module.uses:
+            found = rev.path_from(module, segs, skip=alias if segs[0] == alias else None)
+            out[(alias, canon(found, mapper), cfg)] = (alias, segs, found)
+        for segs, vis, cfg in module.globs:
+            found = rev.path_from(module, segs)
+            out[("*" + vis, canon(found, mapper), cfg)] = ("*", segs, found)
+        return out
+
+    arrived = [(a, b) for a, b in pairs if moved[id(a)]]
+    holding = {(b.module.crate, b.module.path[:k]) for _, b in arrived for k in range(len(b.module.path) + 1)}
+    had_modules = set(base.modules)
+    old = {key: said(base, m, itself) for key, m in base.modules.items()}
+    for key, module in head.modules.items():
+        here = [(a, b) for a, b in arrived if b.module.file == module.file]
+        wanted = {path.split("::")[0] for _, b in here for _, path, _, _ in b.refs + b.head_refs}
+        carried = {(k[0], k[1]) for a, _ in here for k in old[(a.module.crate, a.module.path)]}
+        for now, (alias, segs, found) in said(head, module, partner).items():
+            if now in old.get(key, {}):
+                continue
+            named = any(
+                (t[0] == "item" and t[1].match is not None and moved.get(id(t[1])))
+                or (t[0] == "mod" and (t[1].crate, t[1].path) in holding
+                    and (alias != "*" or (t[1].crate, t[1].path) not in had_modules))
+                for _, t in found)
+            if not named and alias not in wanted and (now[0], now[1]) not in carried:
+                say(f"a `use` is new or different, and neither what it names nor code that needs it moved: "
+                    f"{module.file}: {'::'.join(segs)}{'::*' if alias == '*' else ''}")
+
+
 def has_stored_shape(item):
     """A type that is written to, or read from, a row or a message."""
     shaped = {"Serialize", "Deserialize", "FromRow", "Encode", "Decode", "Type"}
@@ -1405,7 +1439,9 @@ def check_pairs(base, head, pairs, reasons, notes=None):
             if v == "pub" and before.get(p) != v and b.module.crate[0] == "crates/core" and not own:
                 say(f"a method or field of the kernel became public: {b.label()}")
         text = " ".join(b.shape)
-        called = set(re.findall(r"(?<!\S)\. (\w+) (?=\(|::)", text))
+        # names reached after a dot, and after `::`
+        called = set(re.findall(r"(?<!\S)\. (\w+) (?=\(|::)", text)) | set(re.findall(r"(?<!\S):: (\w+)", text))
+        called |= {path.split("::")[-1] for _, path, _, _ in b.refs if "::" in path}
         if called:
             had = [meaning(base, a.module, s, itself) for s in base_only[id(a.module)]]
             for segs in head_only[id(b.module)]:
@@ -1452,6 +1488,7 @@ def check_pairs(base, head, pairs, reasons, notes=None):
             say(f"production code moved below a `#[cfg(test)]` line, where the ratchet stops counting: {b.label()}")
         if not in_test(a) and counted_place(a) and not counted_place(b):
             say(f"production code moved to a place the guards do not count: {a.label()} -> {b.where()}")
+    new_uses(base, head, pairs, moved, say)
     widened(base, head, pairs, moved, reasons, [] if notes is None else notes)
     return sum(1 for a, _ in pairs if moved[id(a)])
 
