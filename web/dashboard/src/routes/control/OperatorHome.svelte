@@ -73,12 +73,13 @@
 	{/snippet}
 </PageHeader>
 
-<ScreenRefused screen="operator-home" ok={draws(doc)}>
-	{#key attempt}
-		<NewRequests demo />
+<!-- Outside the boundary: «تازه‌سازی» builds it anew, and the requests stay when the tree fails. -->
+{#key attempt}
+	<NewRequests demo />
+	<ScreenRefused screen="operator-home" ok={draws(doc)}>
 		<ViewTree {root} reads={apiReads({ onRequested: (r) => (requested = r) })} />
-	{/key}
-</ScreenRefused>
+	</ScreenRefused>
+{/key}
 
 <Dialog bind:open title={HOME.acceptTitle} description={asking ? HOME.acceptText(asking.site) : ''}>
 	{#snippet actions()}
