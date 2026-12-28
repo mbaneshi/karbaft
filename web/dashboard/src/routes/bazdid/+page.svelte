@@ -7,13 +7,15 @@
 	import ReportPanel from '$lib/components/patterns/ReportPanel.svelte';
 	import { KIT } from '$lib/messages/kit';
 	import { BAZDID } from '$lib/messages/bazdid';
-	import { fill, SCREENS, useTree } from '$lib/screens';
+	import { fill, frameErrors, SCREENS, useTree } from '$lib/screens';
 	import { bazdidItem, givenReads } from '$lib/view/reads';
+	import ScreenFrame from '$lib/view/ScreenFrame.svelte';
 	import ViewTree from '$lib/view/ViewTree.svelte';
 	import { Loaded } from './load.svelte';
 	import { query, rangeText, readRange } from './range';
 
 	/** Overview: visitors, views, average visible time, bounce, the daily trend; previous period on request. */
+	const uid = $props.id();
 	const range = $derived(readRange(page.url.searchParams));
 	const r = new Loaded<Overview>();
 
@@ -40,13 +42,24 @@
 	// The previous period shows only when the address asks to compare, as on the cards below.
 	const reads = $derived(o && !empty ? givenReads({ item: bazdidItem(range.compare ? o : { ...o, previous: null }) }) : null);
 	const doc = $derived(fill(SCREENS['bazdid-overview'], { range: rangeText(range) }));
+	// Trial: with `states` in the document the tree also draws waiting, failed and empty.
+	const framed = tree && frameErrors(SCREENS['bazdid-overview']).length ? undefined : SCREENS['bazdid-overview'].states;
 </script>
 
-{#if tree && r.status === 'ready' && reads}
+{#if tree && framed}
+	<ScreenFrame
+		root={doc}
+		states={framed}
+		status={r.status}
+		item={o ? bazdidItem(range.compare ? o : { ...o, previous: null }) : undefined}
+		error={r.error}
+		onretry={r.retry}
+	/>
+{:else if tree && r.status === 'ready' && reads}
 	<ViewTree root={doc} {reads} />
 {:else}
-<section aria-labelledby="bz-totals" class="totals-wrap" aria-busy={r.status === 'loading'}>
-	<h2 id="bz-totals" class="kit-visually-hidden">{BAZDID.section.overview}</h2>
+<section aria-labelledby="{uid}-label" aria-busy={r.status === 'loading'}>
+	<h2 id="{uid}-label" class="kit-visually-hidden">{BAZDID.section.overview}</h2>
 	{#if r.status === 'loading'}
 		<p class="kit-visually-hidden">{KIT.loading}</p>
 		<Skeleton lines={3} />

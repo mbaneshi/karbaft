@@ -185,6 +185,8 @@ fn every_screen_document_passes_check_view() {
             .map(String::as_str)
             .collect();
         keys.sort_unstable();
+        // `header` and `states` are a trial, read by the dashboard only.
+        keys.retain(|k| !["header", "states"].contains(k));
         assert_eq!(keys, ["arguments", "root", "screen"], "{file}: its keys");
         assert_eq!(
             doc["screen"],

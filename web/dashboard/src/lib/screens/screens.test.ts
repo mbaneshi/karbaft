@@ -16,7 +16,7 @@ import bazdidFa from './bazdid-overview.json';
 import daftar from './daftar-table.json';
 import bazdidEn from './en/bazdid-overview.json';
 import homeEn from './en/operator-home.json';
-import { fill, SCREENS, TREE_KEY, TREE_SCREENS, useTree, type ScreenDocument, type ScreenName, type SwitchedScreen } from './index';
+import { fill, frameErrors, SCREENS, TREE_KEY, TREE_SCREENS, useTree, type ScreenDocument, type ScreenName, type SwitchedScreen } from './index';
 import homeFa from './operator-home.json';
 import bazdidPt from './pt/bazdid-overview.json';
 
@@ -204,6 +204,28 @@ describe('screen documents', () => {
 			localStorage.removeItem('karb.dashboard.lang');
 			vi.resetModules();
 		}
+	});
+
+	it("the Bazdid header and empty words are today's messages, and are accepted", () => {
+		for (const [file, m] of [
+			['bazdid-overview.json', BAZDID],
+			['en/bazdid-overview.json', EN_BAZDID],
+			['pt/bazdid-overview.json', PT_BAZDID]
+		] as const) {
+			const d = FILES[file];
+			expect(d.header, file).toEqual({ title: m.title, description: m.description });
+			expect(d.states, file).toEqual({ emptyWhenZero: ['views', 'visitors'], emptyTitle: m.emptyTitle, emptyText: m.emptyWhy });
+			expect(frameErrors(d), file).toEqual([]);
+		}
+	});
+
+	it('a wrong header or states is named in a sentence', () => {
+		expect(frameErrors({ header: 'x' })).toEqual(['header must be an object.']);
+		expect(frameErrors({ header: { description: '' } })).toEqual(['header.description must be a non-empty text.', 'header.title is missing.']);
+		expect(frameErrors({ states: { emptyWhenZero: 'views', retry: true } })).toEqual([
+			'states.emptyWhenZero must be a list of field names.',
+			'states.retry is not a key of states.'
+		]);
 	});
 
 	it('each read of the operator home is bound by one node', () => {

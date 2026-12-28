@@ -46,7 +46,27 @@ export interface ScreenArgument {
 	example: unknown;
 }
 
+/** The page's own title and line under it (a trial: read only behind the switch). */
+export interface ScreenHeader {
+	title: string;
+	description?: string;
+}
+
+/**
+ * The whole screen's waiting, failed and empty states (a trial). A document
+ * that has `states` shows waiting and failed (with "try again") without any
+ * word of its own. Empty takes the words a list already uses.
+ */
+export interface ScreenStates {
+	/** The read's fields that are all zero when there is nothing to show. */
+	emptyWhenZero?: string[];
+	emptyTitle?: string;
+	emptyText?: string;
+}
+
 export interface ScreenDocument {
+	header?: ScreenHeader;
+	states?: ScreenStates;
 	screen: ScreenName;
 	arguments: Record<string, ScreenArgument>;
 	root: ViewNode;
@@ -72,6 +92,31 @@ export const TREE_SCREENS: Record<SwitchedScreen, boolean> = {
 };
 
 export const TREE_KEY = 'karb.screens.tree';
+
+/**
+ * What is wrong with a document's `header` and `states`, one sentence each.
+ * A route draws from them only when this is empty, so a wrong value leaves
+ * today's page, never a blank one.
+ */
+export function frameErrors(doc: { header?: unknown; states?: unknown }): string[] {
+	const out: string[] = [];
+	const object = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
+	const check = (at: string, v: unknown, words: string[], lists: string[], required: string[]) => {
+		if (v === undefined) return;
+		if (!object(v)) return void out.push(`${at} must be an object.`);
+		for (const [k, x] of Object.entries(v)) {
+			if (words.includes(k)) {
+				if (typeof x !== 'string' || !x) out.push(`${at}.${k} must be a non-empty text.`);
+			} else if (lists.includes(k)) {
+				if (!Array.isArray(x) || !x.length || !x.every((f) => typeof f === 'string')) out.push(`${at}.${k} must be a list of field names.`);
+			} else out.push(`${at}.${k} is not a key of ${at}.`);
+		}
+		for (const k of required) if (!(k in v)) out.push(`${at}.${k} is missing.`);
+	};
+	check('header', doc.header, ['title', 'description'], [], ['title']);
+	check('states', doc.states, ['emptyTitle', 'emptyText'], ['emptyWhenZero'], []);
+	return out;
+}
 
 /** The browser's own switch: every screen that has a document draws from it. */
 export function localTree(): boolean {

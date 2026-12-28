@@ -3,6 +3,18 @@
   "arguments": {
     "range": { "node": "trend", "prop": "caption", "example": "از ۱۸ آبان ۱۴۰۵ تا ۱۷ آذر ۱۴۰۵" }
   },
+  "header": {
+    "title": "Visitor stats",
+    "description": "Who visits the site, with no cookies and no stored address or browser details."
+  },
+  "states": {
+    "emptyWhenZero": [
+      "views",
+      "visitors"
+    ],
+    "emptyTitle": "No data in this range",
+    "emptyText": "Stats are collected from the day visitor tracking started on this site. Visitors who turned on \"do not track\" (GPC or DNT) are counted only in the view totals; their visitor, path and time are not recorded."
+  },
   "root": {
     "id": "",
     "type": "view",

@@ -5,6 +5,7 @@
 	import { PageHeader } from '$lib/components';
 	import { BAZDID } from '$lib/messages/bazdid';
 	import RangeControl from './RangeControl.svelte';
+	import { frameErrors, SCREENS, useTree } from '$lib/screens';
 	import { readRange, writeRange, type BazdidRange } from './range';
 
 	let { children } = $props();
@@ -16,12 +17,17 @@
 	const current = $derived(SECTIONS.find((s) => path === `${base}/bazdid${s === 'overview' ? '' : `/${s}`}`) ?? 'overview');
 	const range = $derived(readRange(page.url.searchParams));
 
+	// Trial: the overview's title from its document, behind the screen switch.
+	const doc = SCREENS['bazdid-overview'];
+	const header = useTree('bazdid-overview') && !frameErrors(doc).length ? doc.header : undefined;
+	const head = $derived((current === 'overview' && header) || BAZDID);
+
 	function change(r: BazdidRange) {
 		void goto(`${path}${writeRange(r)}`, { replaceState: true, keepFocus: true, noScroll: true });
 	}
 </script>
 
-<PageHeader title={BAZDID.title} description={BAZDID.description} />
+<PageHeader title={head.title} description={head.description} />
 
 <nav class="sections" aria-label={BAZDID.sections}>
 	<ul>
