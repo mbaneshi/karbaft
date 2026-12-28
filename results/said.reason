@@ -1,0 +1,2 @@
+browser-site=not run: the Docker daemon on my machine was gone, both suites ended at 0 s with 'Cannot connect to the Docker daemon'; restarted, whole check run again
+browser-dashboard=not run: same cause, no test of the suite was started
