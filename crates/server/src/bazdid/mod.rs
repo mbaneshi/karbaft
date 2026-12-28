@@ -24,11 +24,8 @@ pub mod geo;
 pub mod ua;
 
 use crate::api::bazdid::{CLICK_LABEL_MAX, ClickKind, FLOW_DEPTH, LIVE_WINDOW_SECS, SourceKind};
-use crate::app::AppState;
-use crate::supervise::supervise_on;
-use chrono::{DateTime, Duration, Utc};
+use chrono::{DateTime, Duration, SecondsFormat, Utc};
 use hmac::{Hmac, KeyInit, Mac};
-use karb_core::clock::to_db;
 use rand::Rng;
 use sha2::Sha256;
 use sqlx::SqlitePool;
@@ -37,7 +34,6 @@ use std::hash::{BuildHasher, RandomState};
 use std::net::IpAddr;
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, AtomicI64, AtomicU64, Ordering};
-use tokio::time::MissedTickBehavior;
 
 /// A session ends after this much inactivity.
 pub const SESSION_IDLE_MINUTES: i64 = 30;
@@ -51,8 +47,6 @@ pub const MAX_OPEN: usize = 20_000;
 pub const MAX_SEEN: usize = 300_000;
 /// Longest visible time one beacon may report, in seconds.
 pub const MAX_BEACON_SECONDS: u32 = 3_600;
-
-const FLUSH_EVERY: std::time::Duration = std::time::Duration::from_secs(60);
 
 /// One counted page view, as read from the request (nothing is kept).
 pub struct View<'a> {
@@ -670,6 +664,11 @@ async fn load_open(pool: &SqlitePool) -> anyhow::Result<Vec<Session>> {
         .collect())
 }
 
+/// A time as every table keeps it: UTC to the millisecond, fixed width.
+fn stored(at: DateTime<Utc>) -> String {
+    at.to_rfc3339_opts(SecondsFormat::Millis, true)
+}
+
 fn kind_str<T: serde::Serialize>(k: &T) -> String {
     serde_json::to_value(k)
         .ok()
@@ -709,8 +708,8 @@ async fn write(
         .bind(&s.id)
         .bind(&s.key)
         .bind(&s.day)
-        .bind(to_db(s.started_at))
-        .bind(to_db(s.last_at))
+        .bind(stored(s.started_at))
+        .bind(stored(s.last_at))
         .bind(&s.entry)
         .bind(&s.exit)
         .bind(serde_json::to_string(&s.paths)?)
@@ -809,26 +808,6 @@ async fn write(
     Ok(())
 }
 
-/// Flushes every 60 s; a failed flush keeps its counts for the next tick,
-/// a panic restarts the task (H0-5).
-pub fn spawn(state: AppState) {
-    let tasks = state.tasks.clone();
-    supervise_on(&tasks, "bazdid-flush", move || {
-        let state = state.clone();
-        async move {
-            let mut tick = tokio::time::interval(FLUSH_EVERY);
-            tick.set_missed_tick_behavior(MissedTickBehavior::Delay);
-            loop {
-                tick.tick().await;
-                state.maintenance.open().await;
-                if let Err(e) = state.bazdid.flush(&state.pool, state.clock.now()).await {
-                    tracing::warn!(error = %e, "bazdid flush failed; will retry");
-                }
-            }
-        }
-    });
-}
-
 /// Classifies a referrer host. `None` means internal (the site itself).
 pub fn source_of(
     referrer_host: Option<String>,
@@ -921,6 +900,14 @@ mod tests {
         let restarted = Bazdid::new("example.ir", chrono_tz::Asia::Tehran);
         assert_ne!(c, restarted.key_for("5.6.7.8", ua, next));
         assert_eq!(c.len(), 32);
+    }
+
+    #[test]
+    fn times_are_stored_as_the_kernel_stores_them() {
+        for ms in [0, 1, 999, 1_796_688_000_000, 1_796_688_000_120] {
+            let t = DateTime::from_timestamp_millis(ms).unwrap() + Duration::microseconds(700);
+            assert_eq!(stored(t), karb_core::clock::to_db(t));
+        }
     }
 
     #[test]

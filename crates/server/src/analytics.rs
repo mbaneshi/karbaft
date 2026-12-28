@@ -14,7 +14,9 @@ use axum::{
     extract::FromRequestParts,
     http::{Method, header, request::Parts},
 };
-use chrono::{DateTime, Utc};
+use karb_core::sdk::Lang;
+use serde::Deserialize;
+use serde::de::{IntoDeserializer, value::StrDeserializer};
 use sqlx::SqlitePool;
 use std::collections::HashMap;
 use std::convert::Infallible;
@@ -170,13 +172,6 @@ async fn write(pool: &SqlitePool, batch: &HashMap<Key, u64>) -> anyhow::Result<(
     Ok(())
 }
 
-/// The site-timezone calendar day (`YYYY-MM-DD`) of an instant.
-pub fn day_of(state: &AppState, at: DateTime<Utc>) -> String {
-    at.with_timezone(&state.config.tz())
-        .format("%Y-%m-%d")
-        .to_string()
-}
-
 /// Counts a view when the response is a 200 (renders, not 404s or errors).
 pub fn count(state: &AppState, visit: &Visit, status: axum::http::StatusCode) {
     if status != axum::http::StatusCode::OK {
@@ -184,7 +179,7 @@ pub fn count(state: &AppState, visit: &Visit, status: axum::http::StatusCode) {
     }
     let own = state.config.base_url.host_str().unwrap_or_default();
     let now = state.clock.now();
-    let day = day_of(state, now);
+    let day = state.bazdid.day_of(now);
     state.analytics.record(visit, own, &day);
     if !visit.is_get || is_bot(visit.user_agent.as_deref()) {
         return;
@@ -255,8 +250,13 @@ fn masked(path: &str) -> Option<String> {
         return Some(format!("/{first}"));
     }
     let second = segments.next()?;
-    (crate::language::parse(first).is_some() && MASKED.contains(&second))
-        .then(|| format!("/{first}/{second}"))
+    (is_language(first) && MASKED.contains(&second)).then(|| format!("/{first}/{second}"))
+}
+
+/// Whether a path segment is a language's code (`en`).
+fn is_language(code: &str) -> bool {
+    let code: StrDeserializer<'_, serde::de::value::Error> = code.into_deserializer();
+    Lang::deserialize(code).is_ok()
 }
 
 /// The lower-cased host of a referrer URL; `None` when it has none.
@@ -437,6 +437,14 @@ mod tests {
         let a = Analytics::default();
         a.record(&visit(&format!("/orders/{t}"), None), "example.ir", "d");
         assert_eq!(only(&a).0.1, "/orders");
+    }
+
+    #[test]
+    fn a_language_is_what_the_server_takes_for_one() {
+        for code in ["fa", "ar", "en", "pt", "de", "EN", "Fa", "", "en "] {
+            let known = crate::language::parse(code).is_some();
+            assert_eq!(is_language(code), known, "{code:?}");
+        }
     }
 
     #[test]

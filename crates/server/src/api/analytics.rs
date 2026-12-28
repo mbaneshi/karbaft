@@ -1,6 +1,6 @@
 //! `GET /v1/analytics?days=7|30|90`: views per day, top pages, top referrers.
 
-use crate::{analytics::day_of, api::auth::Statistics, app::AppState, problem::Problem};
+use crate::{api::auth::Statistics, app::AppState, problem::Problem};
 use axum::{
     Json, Router,
     extract::{Query, State},
@@ -68,7 +68,9 @@ async fn report(
     let _ = state.analytics.flush(&state.pool).await;
 
     let now = state.clock.now();
-    let first = day_of(&state, now - Duration::days(i64::from(days) - 1));
+    let first = state
+        .bazdid
+        .day_of(now - Duration::days(i64::from(days) - 1));
     let db = |e: sqlx::Error| Problem::internal(&e.into());
 
     let rows: Vec<(String, i64)> =
@@ -80,7 +82,7 @@ async fn report(
     let per_day: Vec<DayViews> = (0..i64::from(days))
         .rev()
         .map(|back| {
-            let day = day_of(&state, now - Duration::days(back));
+            let day = state.bazdid.day_of(now - Duration::days(back));
             let views = rows.iter().find(|(d, _)| *d == day).map_or(0, |r| r.1);
             DayViews { day, views }
         })

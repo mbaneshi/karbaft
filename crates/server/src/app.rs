@@ -638,20 +638,35 @@ pub async fn sweep_engine_records(assistant: &karb_engine::Assistant) {
 
 const ANALYTICS_EVERY: Duration = Duration::from_secs(60);
 
-/// Flushes the page-view buffer to the database every 60 s; a failed flush
-/// keeps its counts for the next tick, a panic restarts the task (H0-5).
-fn spawn_analytics_flush(state: AppState) {
-    let tasks = state.tasks.clone();
-    supervise_on(&tasks, "analytics-flush", move || {
-        let state = state.clone();
+/// Writes the visitor counts to the database every 60 s, each buffer in a
+/// task of its own.
+fn spawn_visit_flushes(state: &AppState) {
+    spawn_flush(state, "analytics-flush", |s| async move {
+        s.analytics.flush(&s.pool).await.map(drop)
+    });
+    spawn_flush(state, "bazdid-flush", |s| async move {
+        s.bazdid.flush(&s.pool, s.clock.now()).await
+    });
+}
+
+/// A failed flush keeps its counts for the next tick, a panic restarts the
+/// task (H0-5).
+fn spawn_flush<F, Fut>(state: &AppState, name: &'static str, flush: F)
+where
+    F: Fn(AppState) -> Fut + Clone + Send + 'static,
+    Fut: Future<Output = anyhow::Result<()>> + Send + 'static,
+{
+    let site = state.clone();
+    supervise_on(&state.tasks, name, move || {
+        let (state, flush) = (site.clone(), flush.clone());
         async move {
             let mut tick = tokio::time::interval(ANALYTICS_EVERY);
             tick.set_missed_tick_behavior(MissedTickBehavior::Delay);
             loop {
                 tick.tick().await;
                 state.maintenance.open().await;
-                if let Err(e) = state.analytics.flush(&state.pool).await {
-                    tracing::warn!(error = %e, "analytics flush failed; will retry");
+                if let Err(e) = flush(state.clone()).await {
+                    tracing::warn!(error = %e, task = name, "flush failed; will retry");
                 }
             }
         }
@@ -767,8 +782,7 @@ pub async fn build_app_with(
         crate::live::POLL,
     );
     crate::health::spawn_audit_verifier(state.clone());
-    spawn_analytics_flush(state.clone());
-    crate::bazdid::spawn(state.clone());
+    spawn_visit_flushes(&state);
     crate::health::spawn_write_probe(state.clone());
     spawn_retention_sweep(
         &state.tasks,
