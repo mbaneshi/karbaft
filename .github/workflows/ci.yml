@@ -474,7 +474,7 @@ jobs:
         run: >-
           docker run --rm --ipc=host --label "karb-ci-runner=$RUNNER_NAME" --user "$(id -u):$(id -g)" -e HOME=/tmp -e CI=1
           -v "$GITHUB_WORKSPACE:$GITHUB_WORKSPACE" -w "$GITHUB_WORKSPACE/web/dashboard"
-          mcr.microsoft.com/playwright:v1.66.0-noble
+          mcr.microsoft.com/playwright:v1.66.1-noble
           node_modules/.bin/playwright test
       # Only of a failed run, and a full artifact storage turns nothing red.
       - name: upload screenshots and report
@@ -574,7 +574,7 @@ jobs:
           docker run --rm --ipc=host --label "karb-ci-runner=$RUNNER_NAME" --user "$(id -u):$(id -g)" -e HOME=/tmp -e CI=1
           -e KARB_BIN="$GITHUB_WORKSPACE/target/debug/karb"
           -v "$GITHUB_WORKSPACE:$GITHUB_WORKSPACE" -w "$GITHUB_WORKSPACE/web/dashboard"
-          mcr.microsoft.com/playwright:v1.66.0-noble
+          mcr.microsoft.com/playwright:v1.66.1-noble
           node_modules/.bin/playwright test -c playwright.site.config.ts
       # Only of a failed run, and a full artifact storage turns nothing red.
       - name: upload screenshots and report

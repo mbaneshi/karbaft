@@ -8,7 +8,7 @@
 // (the version is web/dashboard's @playwright/test):
 //   cargo build -p karb-server
 //   docker run --rm --ipc=host -v "$PWD":/src -w /src \
-//     mcr.microsoft.com/playwright:v1.66.0-noble node scripts/pack-previews.mjs
+//     mcr.microsoft.com/playwright:v1.66.1-noble node scripts/pack-previews.mjs
 import { execFileSync, spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
