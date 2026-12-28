@@ -175,6 +175,9 @@
 		padding-block: var(--space-gap-inline);
 		border-block-end: 1px solid var(--color-border-default);
 	}
+	li span {
+		overflow-wrap: anywhere;
+	}
 	.error {
 		color: var(--color-state-danger);
 	}
