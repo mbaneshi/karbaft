@@ -1,8 +1,8 @@
 # Now
 
-**Updated: 2026-12-28 21:45 Tehran** by session 5, the supervisor. State of the hour: `.claude/skills/takeover/supervisor brief`.
+**Updated: 2026-12-28 21:49 Tehran** by session 5, the supervisor. State of the hour: `.claude/skills/takeover/supervisor brief`.
 
-**The repository is PUBLIC; the founder decides about it later.** In no commit, pull request, issue or document: a customer's name, a price, personal data, a key, the inside address of a server, a weakness. Those go to session 5 alone, never into git.
+**The repository stays PUBLIC (the founder, 28 December, evening).** In no commit, pull request, issue or document: a customer's name, a price, personal data, a key, the inside address of a server, a weakness. Those go to session 5 alone, never into git.
 The role and its limits: `docs/operations/SUPERVISOR_MANDATE.md`. What stood here before 20:49 is in the history of this branch.
 
 ## The founder's order of work, version 2 (28 December, about 20:47)
@@ -24,7 +24,12 @@ It takes the place of every earlier ORDER of work. It does not take the place of
 7. Without CI: only when GitHub has been down for an hour for a reason outside the code, and the reviewer has run everything on exactly that commit, `deploy` and `boundary` too. `scripts/ci-merge` learns this after job 0; it does not know it yet.
 8. Not touched: Cell to Cell, self-serve, a second database.
 
-**The wait for Wednesday is lifted (the founder, 21:41).** Running now: job 0, job 1, the repair of `store_country` (first piece of job 4) and job 6. The others wait; the ceiling of three goes up when the test queue is open. **Two whole test runs at the same time:** `steward worker 3` and, new, `steward worker 2`, each on its own machine. **If the weekly share runs short:** v0.18.49 first, then v0.18.50; v0.18.51 may come after the reset.
+**The founder's newest word (28 December, about 21:47) goes before everything older here.** The focus is only: kernel pieces, refactoring, independence from the database, the interface. What is not in this list is not started; write one line and park it.
+1. **First priority: the full test runs on cloud sessions, split and at the same time**, not on GitHub and not on the founder's machines. Lead: `CI throughput`. Group A: `CI throughput`, `shop`, `Mbaneshi karbaft`. Group B: `steward worker 3`, `steward worker 2`, `export`. Two versions waiting: one group each; one waiting: all six. Version N+1 stands on N: if N is red, N and what follows go back. `ci-merge` takes the green cloud result for exactly that tree; GitHub keeps the light checks. No test is removed or loosened.
+2. **Running now, side by side:** the stamp and the cause, then the unfinished kernel pieces one by one (`contract-crate`); `leads` without SQL (`accounts`); the country file (`provision-fixes`); three dashboard pages from screen documents (`cell-design`). The ceiling of jobs goes from three to five when the split test works.
+3. **Parked:** jobs 5 and 7 below, except the four tests for Caller that v0.18.50 waits for.
+
+**If the weekly share runs short:** v0.18.49 first, then v0.18.50; v0.18.51 may come after the reset.
 
 | Job, in this order | Owner | Done when | Kernel budget |
 |---|---|---|---|
