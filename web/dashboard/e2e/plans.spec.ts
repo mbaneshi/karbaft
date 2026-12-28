@@ -89,3 +89,36 @@ for (const tab of ['plans', 'purchases'] as const) {
 		});
 	}
 }
+
+test('a slow save keeps the keyboard focus on its button, and is sent once', async ({ page, external }) => {
+	void external;
+	await mock(page);
+	let sent = 0;
+	let answer = () => {};
+	const held = new Promise<void>((resolve) => (answer = resolve));
+	await page.route('**/v1/**', async (route) => {
+		if (route.request().method() === 'GET') return route.fallback();
+		sent++;
+		await held;
+		return route.fulfill({ status: 500, json: { title: 'x', detail: 'x', code: 'internal' } });
+	});
+	await open(page, '/plans', 'light');
+	await page.getByRole('button', { name: 'ویرایش' }).first().click();
+	const dialog = page.getByRole('dialog');
+	const save = dialog.locator('button[type="submit"]');
+	await save.focus();
+	await page.keyboard.press('Enter');
+	await expect(save).toHaveAttribute('aria-busy', 'true');
+	await expect(save).toBeFocused();
+	// again on the button, by mouse, and by Enter in a field of the form
+	await page.keyboard.press('Space');
+	await save.click({ force: true });
+	await dialog.locator('#plan-name').press('Enter');
+	await save.focus();
+	expect(sent).toBe(1);
+	answer();
+	await expect(save).not.toHaveAttribute('aria-busy', 'true');
+	await expect(save).toBeFocused();
+	await page.keyboard.press('Enter');
+	await expect.poll(() => sent).toBe(2);
+});

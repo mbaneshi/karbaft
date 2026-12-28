@@ -14,14 +14,29 @@
 		children,
 		...rest
 	}: HTMLButtonAttributes & { variant?: Variant; loading?: boolean; icon?: string; children?: Snippet } = $props();
+
+	/**
+	 * While it is loading the button stays focusable: the browser takes the
+	 * focus away from a natively disabled one, and a keyboard user is back at
+	 * the top of the page. So a press is stopped here instead, before any
+	 * other listener and before the form is sent (Enter in a field presses
+	 * the form's submit button, so that is stopped too).
+	 */
+	function stopWhileLoading(e: MouseEvent) {
+		if (!loading) return;
+		e.preventDefault();
+		e.stopImmediatePropagation();
+	}
 </script>
 
 <button
 	{...rest}
 	{type}
 	class="btn {variant}"
-	disabled={disabled || loading}
+	disabled={disabled && !loading}
+	aria-disabled={loading || undefined}
 	aria-busy={loading || undefined}
+	onclickcapture={stopWhileLoading}
 >
 	{#if loading}
 		<span class="spinner" aria-hidden="true"></span><span class="kit-visually-hidden">{KIT.loading}</span>
@@ -64,7 +79,7 @@
 		background: var(--color-surface-inverse);
 		color: var(--color-text-on-inverse);
 	}
-	.primary:hover:not(:disabled) {
+	.primary:hover:not(:disabled, [aria-busy='true']) {
 		background: color-mix(in srgb, var(--color-surface-inverse) 88%, var(--color-text-default));
 	}
 	.secondary {
@@ -72,8 +87,8 @@
 		color: var(--color-text-brand);
 		border-color: var(--color-border-default);
 	}
-	.secondary:hover:not(:disabled),
-	.quiet:hover:not(:disabled) {
+	.secondary:hover:not(:disabled, [aria-busy='true']),
+	.quiet:hover:not(:disabled, [aria-busy='true']) {
 		background: var(--color-surface-hover);
 	}
 	.quiet {
@@ -85,7 +100,7 @@
 		background: var(--color-state-danger);
 		color: var(--color-text-on-state);
 	}
-	.danger:hover:not(:disabled) {
+	.danger:hover:not(:disabled, [aria-busy='true']) {
 		background: color-mix(in srgb, var(--color-state-danger) 88%, var(--color-text-default));
 	}
 	.spinner {

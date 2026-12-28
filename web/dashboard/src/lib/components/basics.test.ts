@@ -20,6 +20,36 @@ import ToggleGroup from './ToggleGroup.svelte';
 const text = (t: string) => createRawSnippet(() => ({ render: () => `<span>${t}</span>` }));
 
 describe('Button', () => {
+	it('keeps the keyboard focus while it is loading, and a second press does nothing', async () => {
+		const onclick = vi.fn();
+		const onsubmit = vi.fn((e: Event) => e.preventDefault());
+		const form = document.body.appendChild(document.createElement('form'));
+		form.addEventListener('submit', onsubmit);
+		const { rerender } = render(Button, { target: form, props: { type: 'submit', onclick, children: text('ذخیره') } });
+		const button = screen.getByRole('button');
+		button.focus();
+		await fireEvent.click(button);
+		expect([onclick.mock.calls.length, onsubmit.mock.calls.length]).toEqual([1, 1]);
+
+		// `disabled` too, as pages that pass one flag to both do
+		for (const disabled of [false, true]) {
+			await rerender({ loading: true, disabled });
+			expect(button).not.toHaveAttribute('disabled');
+			expect(button).toHaveAttribute('aria-disabled', 'true');
+			expect(button).toHaveAttribute('aria-busy', 'true');
+			expect(button).toHaveFocus();
+			await fireEvent.click(button);
+			expect([onclick.mock.calls.length, onsubmit.mock.calls.length]).toEqual([1, 1]);
+		}
+
+		await rerender({ loading: false, disabled: false });
+		expect(button).not.toHaveAttribute('aria-disabled');
+		expect(button).toHaveFocus();
+		await fireEvent.click(button);
+		expect([onclick.mock.calls.length, onsubmit.mock.calls.length]).toEqual([2, 2]);
+		form.remove();
+	});
+
 	it('renders its variant and fires clicks', async () => {
 		const onclick = vi.fn();
 		render(Button, { variant: 'danger', onclick, children: text('حذف') });
@@ -30,7 +60,7 @@ describe('Button', () => {
 		expect(onclick).toHaveBeenCalledOnce();
 	});
 
-	it('is busy and disabled while loading', () => {
+	it('is announced as busy and unavailable while loading', () => {
 		render(Button, { variant: 'primary', loading: true, children: text('ذخیره') });
 		const b = screen.getByRole('button');
 		expect(b).toBeDisabled();
