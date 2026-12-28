@@ -1,6 +1,6 @@
 # The old pull requests: one list
 
-**Draft, 28 December, 07:34 Tehran. Final at 18:00.** 71 are open. 13 wait for ent-org, 4 are the founder's (#813 to #816). Compared with `train/v0.18.37` `a76d408cc` by a trial merge, not a build. Eight of the 71 are closed since, 63 are open.
+**Draft, 28 December, 07:34 Tehran. Final when the last 13 verdicts are in.** 71 are open. 13 wait for a verdict (it comes as `messages-and-looks.md` on `claude/steward-docs-1`), 4 are the founder's (#813 to #816). Compared with `train/v0.18.37` `a76d408cc` by a trial merge, not a build. Eight of the 71 are closed since, 63 are open.
 
 **Closed on 28 December at 07:37 Tehran (8):** #892, #917, #1003, #855, #893, #1368, #1408, #1402. All eight branches are still on the server (checked by 13 after the closing). The other nine follow when their condition is met: #1407, #1409, #1410, #1411, #1416 and #1418 when v0.18.37 is merged; #797 and #1024 only after their replacement is in `dev`; #819 after its table is copied to #826. Asked separately, one by one: #956, #801, #561, #1177.
 
@@ -100,8 +100,8 @@ The primitives named here for #846, #842 and #1330 are my reading, not the area'
 
 | Area | Owner | Numbers |
 |---|---|---|
-| messages and reminders | ent-org | #972 #978 #984 #987 #1001 #1006. #978 is contained in #984, and #972 in all of #978, #984 and #987 |
-| looks and blocks | ent-org | #876 #950 #986 #1007 #1008 #1013 |
-| the half of #924 | ent-org | its first commit is in v0.18.37, **the second is not**: a setting that hides dates and summaries, off on existing sites, and "no invented date" for an undated sample post. In v0.18.37 every blog shows them and nothing turns it off. All sample posts in our packs have a date, so none is invented there |
+| messages and reminders | steward | #972 #978 #984 #987 #1001 #1006. #978 is contained in #984, and #972 in all of #978, #984 and #987 |
+| looks and blocks | steward | #876 #950 #986 #1007 #1008 #1013 |
+| the half of #924 | steward | its first commit is in v0.18.37, **the second is not**: a setting that hides dates and summaries, off on existing sites, and "no invented date" for an undated sample post. In v0.18.37 every blog shows them and nothing turns it off. All sample posts in our packs have a date, so none is invented there |
 
 Sum: 18 + 12 + 1 (#1413) + 1 (#1082) + 2 + 20 + 13 + 4 (#813 to #816) = 71.
