@@ -151,6 +151,7 @@ fn list() -> ViewDecl {
 fn fits(prop: &str, field: &str) -> Offer {
     Offer {
         facts: [(prop.to_owned(), vec![field.to_owned()])].into(),
+        read: None,
     }
 }
 
@@ -693,6 +694,7 @@ fn an_offer_names_fact_props_and_declared_fields() {
     refused("t", "test-bare", fits("value", "count"));
     let none = Offer {
         facts: [("value".to_owned(), vec![])].into(),
+        read: None,
     };
     refused("t", "test-bare", none);
     assert!(view::offered("test-closed").is_none());
@@ -935,4 +937,41 @@ fn a_prefix_is_shown_only_when_every_op_in_it_applies() {
     for kind in ["on", "wrap", "pin", "detach", "style", "unwrap"] {
         assert!(!view::ASSISTANT_OPS.contains(&kind), "{kind}");
     }
+}
+
+#[test]
+fn a_view_that_reads_any_takes_one_answer_reads_and_the_assistant_only_its_offered_one() {
+    let _one = one();
+    view::register_read("any", totals_named("any.totals")).unwrap();
+    view::register_read("any", totals_named("any.other")).unwrap();
+    let rows = ReadDecl {
+        name: "any.rows",
+        ..rows()
+    };
+    view::register_read("any", rows).unwrap();
+    let card = card_named("any-card", Some("any"));
+    view::register("any", card.clone()).unwrap();
+    let bound = |from: &str| {
+        json!({"id": "a", "type": "any-card", "props": {"label": "x", "value": "{{item.count}}"},
+            "bind": {"from": from}})
+    };
+    let refused = at("/view/children/0/bind/from", "bind.source");
+    assert!(person(vec![bound("any.totals")]).is_empty());
+    assert!(person(vec![bound("any.other")]).is_empty());
+    for from in ["any.rows", "any.nothing", "site.posts"] {
+        assert_eq!(person(vec![bound(from)]), refused, "{from}");
+    }
+    let offer = |read: Option<&str>| Offer {
+        read: read.map(str::to_owned),
+        ..fits("value", "count")
+    };
+    assert!(view::offer("any", "any-card", offer(None)).is_err());
+    view::offer("any", "any-card", offer(Some("any.totals"))).unwrap();
+    assert!(check(vec![bound("any.totals")], Writer::Assistant).is_empty());
+    assert_eq!(check(vec![bound("any.other")], Writer::Assistant), refused);
+    let shown = view::offers()
+        .into_iter()
+        .find(|(d, _)| d.type_ == "any-card");
+    assert_eq!(shown.unwrap().0.reads.as_deref(), Some("any.totals"));
+    view::remove("any");
 }
