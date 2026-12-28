@@ -268,7 +268,8 @@ jobs:
       # Default features plus mcp, the rent module, content and channels (all off by
       # default): the door's tests, the module list, the API contract, the rent
       # module's HTTP test, the export lists, the channels module's proposal and
-      # retention tests and the kernel's safety suites with these features on. In
+      # retention tests, the English of every served name, and the kernel's safety
+      # suites with these features on. In
       # this leg because it is the shortest one; `test` is the longest.
       - name: test (mcp, charges, content and channels features)
         if: matrix.set == 'cad'
@@ -279,7 +280,7 @@ jobs:
           --test charges --test home_export --test staff
           --test content_delivery --test content_job_only
           --test content_plan --test content_publish
-          --test channels_proposal --test channels_retention
+          --test channels_proposal --test channels_retention --test english_names
 
       - name: disk after the run
         if: always()
