@@ -1,0 +1,232 @@
+#!/usr/bin/env python3
+"""Sorts every raw sqlx::query* call in crates/modules by what it does.
+
+    scripts/raw-db-calls            counts per module and kind
+    scripts/raw-db-calls --list     one line per call: sort, table, shape, file:line, runs on, SQL
+"""
+import collections, pathlib, re, sys
+
+ROOT = pathlib.Path(__file__).resolve().parent.parent / "crates/modules"
+CALL = re.compile(r"\bsqlx::(query(?:_as|_scalar)?)\b")
+STR = re.compile(r'r(#*)"(.*?)"\1|"((?:[^"\\]|\\.)*)"', re.S)
+
+
+def blank_comments(src):
+    """Comment text becomes spaces (strings are kept), so offsets stay."""
+    out, i = list(src), 0
+    while i < len(src):
+        m = STR.match(src, i) if src[i] in 'r"' else None
+        if m and not (src[i] == "r" and i and (src[i - 1].isalnum() or src[i - 1] == "_")):
+            i = m.end()
+        elif src.startswith("//", i):
+            end = src.find("\n", i)
+            end = len(src) if end < 0 else end
+            out[i:end] = " " * (end - i)
+            i = end
+        elif src.startswith("'\"'", i):
+            i += 3
+        else:
+            i += 1
+    return "".join(out)
+
+
+def closing(src, at):
+    """The index after the bracket that closes src[at]."""
+    depth, i = 0, at
+    while i < len(src):
+        m = STR.match(src, i) if src[i] in 'r"' else None
+        if m:
+            i = m.end()
+            continue
+        if src.startswith("'\"'", i):
+            i += 3
+            continue
+        depth += {"(": 1, "[": 1, "{": 1, ")": -1, "]": -1, "}": -1}.get(src[i], 0)
+        i += 1
+        if depth == 0:
+            return i
+    return len(src)
+
+
+def literals(text):
+    return " ".join((m.group(2) if m.group(2) is not None else m.group(3) or "") for m in STR.finditer(text))
+
+
+def test_spans(src):
+    for m in re.finditer(r"#\[cfg\(test\)\]\s*(?:#\[[^\]]*\]\s*)*(?:pub\s+)?mod\s+\w+\s*\{", src):
+        yield m.start(), closing(src, m.end() - 1)
+
+
+def calls():
+    for path in sorted(ROOT.rglob("*.rs")):
+        rel = path.relative_to(ROOT)
+        src = blank_comments(path.read_text())
+        spans = list(test_spans(src))
+        consts = {m.group(1): m.group(0) for m in re.finditer(r'const\s+([A-Z0-9_]+)\s*:[^=]*=\s*(?:r(#*)".*?"\2|"(?:[^"\\]|\\.)*"|concat!\([^;]*\))\s*;', src, re.S)}
+        for m in CALL.finditer(src):
+            at = m.end()
+            if src[at:].lstrip().startswith("::<"):
+                depth, at = 0, src.find("<", at)
+                while at < len(src):
+                    depth += {"<": 1, ">": -1}.get(src[at], 0) if src[at - 1] != "-" else 0
+                    at += 1
+                    if depth == 0:
+                        break
+            open_ = src.find("(", at)
+            end = closing(src, open_)
+            arg = src[open_ + 1 : end - 1]
+            sql = literals(arg)
+            if not re.search(r"\b(SELECT|INSERT|UPDATE|DELETE|WITH|PRAGMA)\b", sql, re.I):
+                # A constant, or a string built above in the same function.
+                words = re.findall(r"[A-Za-z_]\w*", arg)
+                name = words[-1] if words else "?"
+                if name in consts:
+                    sql = literals(consts[name])
+                else:
+                    start = max([f.start() for f in re.finditer(r"\bfn\s+\w+", src[: m.start()])], default=0)
+                    built = list(re.finditer(r"(?:let\s+(?:mut\s+)?|for\s+)%s\b" % re.escape(name), src[start : m.start()]))
+                    sql = literals(src[start + built[-1].end() if built else start : m.start()])
+                    if not built:
+                        sql = sql[-600:]
+                    sql = "(built) " + sql
+            tail = src[end : end + 900]
+            runs = re.search(r"\.(?:fetch_one|fetch_all|fetch_optional|execute|fetch)\s*\(", tail)
+            on = tail[runs.end() : closing(tail, runs.end() - 1) - 1] if runs else "?"
+            line = src.count("\n", 0, m.start()) + 1
+            test = "tests" in rel.parts or rel.name in ("testing.rs", "tests.rs") or any(a <= m.start() < b for a, b in spans)
+            yield dict(module=rel.parts[0], file=str(rel), line=line, on=" ".join(on.split()), sql=" ".join(sql.split()), test=test)
+
+
+# Read by hand: the SDK can serve these today (Db::get, sdk::base_lang_in).
+TODAY = {
+    "channels/src/views.rs": "SELECT data FROM channels_channels_thread WHERE id = ?",
+    "leads/src/follow_up.rs": "SELECT data, version FROM leads_lead WHERE id = ?",
+    "appointments/src/approve.rs": "SELECT data, version FROM appointments_booking WHERE id = ?",
+    "appointments/src/block.rs": "FROM settings WHERE",
+}
+# SQL put together at run time that the script cannot follow, read by hand: (verb, shape).
+BY_HAND = {
+    ("appointments/src/readiness.rs", "built"): ("read", "count"),
+    ("crm/src/first_contact.rs", "built"): ("read", "count"),
+    ("crm/src/prospect.rs", "built"): ("read", "count"),
+    ("crm/src/outreach.rs", "built"): ("read", "other"),
+    ("crm/src/pulse.rs", "built"): ("read", "other"),
+    ("licenses/src/pages.rs", "built"): ("read", "other"),
+}
+KERNEL = {"settings", "users", "outbox", "events", "jobs", "storage_files", "site_modules", "site_post", "site_page", "proposal", "event_log", "sqlite_master"}
+COND = r"(?:\w+\.)?(?:id|created_at|updated_at|version|json_extract\((?:\w+\.)?data, ?'\$\.\w+'\))\s*(?:=|!=|<>|<=|>=|<|>|IS NOT|IS)\s*(?:\?\d*|'[^']*'|\d+|NULL)"
+
+
+def entity_tables():
+    out = {}
+    for module in ROOT.iterdir():
+        for f in module.glob("src/**/*.rs"):
+            for t in re.findall(r'const TYPE: &.{0,12}str = "(\w+)"', f.read_text()):
+                out[f"{module.name}_{t}"] = module.name
+    return out
+
+
+def today(c):
+    return TODAY.get(c["file"], "\0") in c["sql"]
+
+
+def classify(c, entities):
+    """(table kind, verb, shape) of one call."""
+    sql = c["sql"].removeprefix("(built) ").strip()
+    tables = [t for t in re.findall(r"\b(?:FROM|JOIN|INTO|UPDATE)\s+(\{\w+\}|[a-z_][a-z0-9_]*)", sql) if t not in ("json_each", "set")]
+    verb = "write" if re.match(r"\s*(INSERT|UPDATE|DELETE|REPLACE)\b", sql) or (sql.startswith("WITH") and re.search(r"\b(DELETE FROM|INSERT INTO|UPDATE \w+ SET)\b", sql)) else "read"
+    def kind(t):
+        if t.startswith("{"):
+            return "own entity"
+        if t in entities:
+            return "own entity" if entities[t] == c["module"] else "another module's"
+        if t in KERNEL:
+            return "kernel"
+        return "own side table" if t.startswith(c["module"] + "_") or (c["module"] == "knowledge" and t.startswith("knowledge")) else "other"
+    kinds = [kind(t) for t in tables]
+    order = ["another module's", "kernel", "own side table", "own entity", "other"]
+    table = min(kinds, key=order.index) if kinds else "other"
+    if (c["file"], "built") in BY_HAND and c["sql"].startswith("(built)") and (not tables or len(sql) > 250):
+        return (table, *BY_HAND[c["file"], "built"])
+    if verb == "write":
+        return table, verb, "write"
+    if re.search(r"\bJOIN\b|\(\s*SELECT\b", sql):
+        shape = "join or subquery"
+    elif re.search(r"\b(COUNT|SUM|TOTAL|MAX|MIN)\s*\(|GROUP BY|\bSELECT EXISTS\b", sql):
+        shape = "count, sum, max"
+        where = sql.split(" WHERE ", 1)
+        if len(where) == 1 or re.fullmatch(rf"{COND}(?:\s+AND\s+{COND})*\)?", where[1].strip()):
+            shape = "count, simple filter" if re.search(r"COUNT\s*\(|SELECT EXISTS", sql) else shape
+    else:
+        where = re.split(r"\s+(?:ORDER BY|LIMIT)\b", sql.split(" WHERE ", 1)[1])[0].strip() if " WHERE " in sql else ""
+        if re.fullmatch(r"(?:\w+\.)?id\s*=\s*\?\d*", where):
+            shape = "one row by id"
+        elif not where or re.fullmatch(rf"{COND}(?:\s+AND\s+{COND})*", where):
+            shape = "rows by simple filter"
+        else:
+            shape = "a filter past the simple form"
+    return table, verb, shape
+
+
+def plain_write(c):
+    """Whether a kernel call over a declared table could say this write: one table, values
+    given by the caller, rows picked by equality. No SELECT inside, no arithmetic on a column."""
+    sql = c["sql"].removeprefix("(built) ").strip()
+    if re.search(r"\bSELECT\b|\bCASE\b|\bRETURNING\b|\b(\w+)\s*=\s*\1\s*[+-]", sql):
+        return "no"
+    if re.search(r"\bON CONFLICT\b|^INSERT OR\b", sql):
+        return "upsert"
+    if sql.startswith("INSERT"):
+        return "plain insert"
+    where = sql.split(" WHERE ", 1)
+    pick = r"\w+\s*(?:=\s*(?:\?\d*|'[^']*'|\d+)|IS NULL|IS NOT NULL)"
+    if len(where) == 2 and re.fullmatch(rf"{pick}(?:\s+AND\s+{pick})*", where[1].strip()):
+        return "update or delete by equality"
+    return "delete all" if len(where) == 1 and sql.startswith("DELETE") else "no"
+
+
+def bucket(c):
+    """The four sorts asked for, and the fifth they leave."""
+    if c["test"]:
+        return "test code"
+    if today(c):
+        return "SDK today"
+    if c["on"] in ("tx.conn()", "&mut *tx", "tx"):
+        return "in a write transaction"
+    if c["shape"] in ("join or subquery", "count, sum, max", "count, simple filter"):
+        return "join, sum, count"
+    return "other: the SDK offers no such read or write"
+
+
+def table_of(rows, cols, key_row, key_col):
+    seen = collections.Counter((key_row(c), key_col(c)) for c in rows)
+    names = sorted({key_row(c) for c in rows}, key=lambda n: -sum(seen[n, k] for k in cols))
+    print("| | " + " | ".join(cols) + " | all |\n|---|" + "---:|" * (len(cols) + 1))
+    for n in names:
+        print(f"| {n} | " + " | ".join(str(seen[n, k]) for k in cols) + f" | {sum(seen[n, k] for k in cols)} |")
+    print("| **all** | " + " | ".join(str(sum(seen[n, k] for n in names)) for k in cols) + f" | {len(rows)} |\n")
+
+
+def main():
+    entities = entity_tables()
+    found = list(calls())
+    for c in found:
+        c["table"], c["verb"], c["shape"] = classify(c, entities)
+    code = [c for c in found if not c["test"]]
+    if "--list" in sys.argv:
+        for c in code:
+            print(f"{bucket(c)} | {c['table']} | {c['shape']} | {c['file']}:{c['line']} | {c['on']} | {c['sql'][:300]}")
+        return
+    print(f"{len(found)} calls: {len(code)} in module code, {len(found) - len(code)} in test code\n")
+    table_of(found, ["SDK today", "join, sum, count", "in a write transaction", "other: the SDK offers no such read or write", "test code"], lambda c: c["module"], bucket)
+    side = [c for c in code if c["table"] == "own side table" and c["verb"] == "write"]
+    print(f"Writes to the module's own side tables ({len(side)}):", dict(collections.Counter(map(plain_write, side))))
+    own = [c for c in code if c["table"] == "own entity" and not today(c)]
+    carried = {s: sum(c["shape"] == s for c in own) for s in ("one row by id", "rows by simple filter", "count, simple filter")}
+    print("Own entity reads a get, a find and a count on any connection would carry:", carried, sum(carried.values()))
+    print("Calls that name only the module's own tables:", sum(c["table"] in ("own entity", "own side table") for c in code), "\n")
+    print("Module code, what it does against whose table:\n")
+    table_of(code, ["own entity", "own side table", "kernel", "another module's", "other"], lambda c: c["shape"], lambda c: c["table"])
+
+
+main()
