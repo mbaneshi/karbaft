@@ -6,11 +6,18 @@ use crate::{
     health,
     live::{Live, spawn_reloader},
     maintenance::Maintenance,
-    public,
+    public::{self, server_error},
     render::Renderer,
+    seo,
 };
 use anyhow::Context;
-use axum::Router;
+use axum::{
+    Router,
+    extract::{Request, State},
+    http::{HeaderMap, Method, StatusCode, header},
+    middleware::Next,
+    response::{IntoResponse, Response},
+};
 use karb_core::types::phone::Country;
 use karb_core::{
     agent::{AgentDeps, Brain},
@@ -32,7 +39,7 @@ use karb_core::{
     policy::{Policy, RolePolicy},
     proposal::Proposals,
     settings::{Registry, SettingsStore, site::SiteSettings},
-    site::{ChromeSettings, SiteModule, theme::ThemeSettings},
+    site::{ChromeSettings, Post, SiteModule, theme::ThemeSettings},
     wallet,
 };
 use karb_engine::register_engine_commands;
@@ -810,7 +817,7 @@ pub async fn build_app_with(
         .fallback(public::fallback)
         .layer(axum::middleware::from_fn_with_state(
             state.clone(),
-            crate::seo::inject_head,
+            owner_head,
         ))
         .with_state(state.clone());
     // Notes a first opening of a sent offer's page (`crate::proactive`).
@@ -1173,6 +1180,90 @@ async fn build_parts(
         phone_codes,
     };
     Ok((state, engine))
+}
+
+/// What search engines read (`crate::seo`): these handlers take from the
+/// running site what each answer needs.
+pub(crate) async fn robots(State(state): State<AppState>) -> Response {
+    seo::robots(&state.config.base_url)
+}
+
+pub(crate) async fn sitemap(State(state): State<AppState>) -> Response {
+    // A sample site offers nothing to index.
+    let listed = if state.renderer.is_sample() {
+        Ok(Vec::new())
+    } else {
+        let (_, ready) = crate::language::available(&state).await;
+        let ready: Vec<&str> = ready.iter().map(|l| l.as_str()).collect();
+        let listed = crate::module_pages::sitemap_entries(&state).await;
+        let listed = listed.into_iter().map(|e| (e.path, e.lastmod)).collect();
+        seo::entries(&state.pool, &state.config.base_url, &ready, listed).await
+    };
+    match listed {
+        Ok(entries) => {
+            let hidden = karb_modules::seo_noindex(&state.modules, &state.read_pool).await;
+            seo::sitemap_xml(&state.config.base_url, entries, &hidden)
+        }
+        Err(e) => server_error(&state, "sitemap", &e),
+    }
+}
+
+pub(crate) async fn rss(State(state): State<AppState>, headers: HeaderMap) -> Response {
+    // A sample site offers nothing to index: no feed.
+    if state.renderer.is_sample() {
+        return StatusCode::NOT_FOUND.into_response();
+    }
+    let hidden = karb_modules::seo_noindex(&state.modules, &state.read_pool).await;
+    // Room for every hidden post, so the feed still fills up.
+    let rows = seo::feed_rows(
+        &state.read_pool,
+        state.clock.now(),
+        state.config.tz(),
+        public::newest_first!(),
+        hidden.len(),
+    );
+    let rows = match rows.await {
+        Ok(rows) => rows,
+        Err(e) => return server_error(&state, "rss", &e),
+    };
+    let posts: Vec<seo::FeedItem> = rows
+        .into_iter()
+        .filter_map(|d| match serde_json::from_str::<Post>(&d) {
+            Ok(p) => Some(seo::FeedItem {
+                excerpt: crate::posts_source::excerpt_of(&p.body),
+                slug: p.slug,
+                title: p.title,
+                published_at: p.published_at,
+            }),
+            Err(e) => {
+                tracing::warn!(error = %e, "stored post unreadable; skipped");
+                None
+            }
+        })
+        .collect();
+    let (site, _) = match state.settings.get("site").await {
+        Ok(s) => s,
+        Err(e) => return server_error(&state, "rss", &anyhow::Error::from(e)),
+    };
+    let title = site["name"].as_str().unwrap_or_default();
+    let xml = seo::rss_xml(&state.config.base_url, title, &posts, &hidden);
+    let etag = public::static_etag(xml.as_bytes());
+    let fresh = headers
+        .get(header::IF_NONE_MATCH)
+        .and_then(|v| v.to_str().ok())
+        .is_some_and(|v| crate::app_mounts::none_match(v, &etag));
+    seo::rss_response(xml, etag, fresh)
+}
+
+/// The owner's SEO on a public page on its way out.
+async fn owner_head(State(state): State<AppState>, req: Request, next: Next) -> Response {
+    let path = req.uri().path().to_owned();
+    let is_get = req.method() == Method::GET;
+    let res = next.run(req).await;
+    if !seo::takes_head(&path, is_get, &res) || !karb_modules::seo_on(&state.modules) {
+        return res;
+    }
+    seo::with_head(&state.read_pool, &state.config.base_url, &path, res).await
 }
 
 #[cfg(test)]
