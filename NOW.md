@@ -1,6 +1,6 @@
 # Now
 
-**Updated: 2026-12-28 04:33 Tehran** by session 5, the supervisor. State of the hour: `.claude/skills/takeover/supervisor brief`.
+**Updated: 2026-12-28 04:51 Tehran** by session 5, the supervisor. State of the hour: `.claude/skills/takeover/supervisor brief`.
 The role and its limits: `docs/operations/SUPERVISOR_MANDATE.md`. The script and the mandate are in `dev` since #1390;
 FD-64 to FD-69 are in `dev` since carrier 1 (#1391).
 
@@ -129,7 +129,7 @@ and the reviewed files (`FOUNDER_DECISIONS.md`, the mandate, `.claude/CLAUDE.md`
 | Merge work whose issue says "Not authorised for implementation" | after the founder's exact words, logged |
 | Upgrade karbaft.ir | session 1, backup first, report after (FD-50) |
 | Customer sites | stay on v0.18.35; each upgrade is asked, one site at a time (FD-64) |
-| Release | session 1; none is planned while the refactoring goes on |
+| Release | session 1. **Trains for karbaft.ir start again**: the first after #1414, with what is ready then and has its second run; what isn't ready takes the next one. No release without `claude/lane-f-read-only-styles` in it and every pack there and back. Customer sites stay on v0.18.35. The ordinary check counts, until the founder says otherwise |
 | Close or edit pull requests and issues | the founder; sessions prepare lists and texts |
 | Spending, messages to people outside, prices, publishing, deleting, customer data, permissions | the founder |
 
