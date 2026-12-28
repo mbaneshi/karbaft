@@ -1,6 +1,6 @@
 //! What waits for the owner here: the unanswered requests, for the brief.
 
-use karb_core::sdk::{Db, WaitingCount, WaitingCounts, anyhow, async_trait, sqlx};
+use karb_core::sdk::{Db, Find, WaitingCount, WaitingCounts, anyhow, async_trait};
 
 pub(crate) struct Requests {
     pub(crate) db: Db,
@@ -14,12 +14,21 @@ impl WaitingCounts for Requests {
 
     async fn counts(&self, _day: &str) -> anyhow::Result<Vec<WaitingCount>> {
         let mut read = self.db.read().await?;
-        let (count, oldest): (i64, Option<String>) = sqlx::query_as(
-            "SELECT COUNT(*), MIN(created_at) FROM leads_lead
-             WHERE COALESCE(json_extract(data, '$.status'), 'new') = 'new'",
-        )
-        .fetch_one(read.conn())
-        .await?;
+        let mut leads = read.records();
+        let new = Find::all().eq("status", "new");
+        let mut count = leads.count("lead", &new).await?;
+        let mut waiting = leads.find("lead", &new.limit(1)).await?;
+        // A lead without a status is new too. `ne` finds it, beside any with
+        // a status nobody knows here; the statuses it names keep that list short.
+        let other = ["new", "contacted", "won", "lost"]
+            .into_iter()
+            .fold(Find::all(), |find, status| find.ne("status", status));
+        let mut bare = leads.find("lead", &other).await?;
+        bare.retain(|lead| lead["data"]["status"].is_null());
+        count += bare.len() as i64;
+        waiting.append(&mut bare);
+        let created = waiting.iter().filter_map(|l| l["created_at"].as_str());
+        let oldest = created.min().map(str::to_owned);
         Ok(vec![WaitingCount {
             count,
             late: 0,
