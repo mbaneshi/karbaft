@@ -33,10 +33,13 @@ file (Svelte, TypeScript, JSON, SQL, TOML, templates, scripts, CI, documents,
 pictures), a symlink, a submodule or a changed file mode is NOT. So is a change to
 this script or to a judge. A move that needs one of these waits for a second session.
 
+The changed `.rs` files must be as rustfmt lays them out, since the counters count lines.
+
 How code is run safely: HEAD is only read, as blobs (`git cat-file`, no checkout, no
 `git archive`, replace refs off). The guards compiled with rustc are BASE's files; a
 judge of HEAD is compiled only when it equals BASE's byte for byte but for lowered
-digits. rustc runs outside both trees, with BASE's toolchain file. No cargo.
+digits. rustc and rustfmt run from a folder outside both trees, with BASE's toolchain
+file. No cargo.
 
 Limits, so that a pass is not read as more than it is:
  - names are resolved from `use`, `mod` and item declarations by this script, not by
@@ -873,7 +876,9 @@ def read_refs(rev, item):
             macro = j < n and toks[j].k == "punct" and toks[j].s == "!"
             declared = len(segs) == 1 and prev is not None and prev.k == "id" and prev.s in (
                 "fn", "struct", "enum", "trait", "mod", "type", "static", "union", "const")
-            field = len(segs) == 1 and j < n and toks[j].s == ":"
+            # `name:` is a field or a binding, unless a constant bears the name: `json!({ KEY: 1 })`.
+            field = len(segs) == 1 and j < n and toks[j].s == ":" and not any(
+                tg[0] == "item" and tg[1].kind in ("const", "static") for _, tg in resolve(segs, False))
             keyword = len(segs) == 1 and segs[0] in KEYWORDS
             if declared or field or keyword or segs[0] == "Self":
                 shape.append(" ".join(segs))
@@ -1035,9 +1040,18 @@ PLACE_BOUND = re.compile(
 def counted_place(item):
     """Do the guards' walks read this file? They skip tests.rs, tests/ and target/."""
     parts = item.module.file.split("/")
-    if "src" not in parts or parts[-1] == "tests.rs":
+    if "src" not in parts or parts[-1] == "tests.rs" or parts[:3] == ["crates", "modules", "all"]:
         return False
     return not {"tests", "target"} & set(parts[parts.index("src") + 1:-1])
+
+
+def below_test_line(rev, item, cache):
+    """boundary_ratchet stops reading a file at its first `#[cfg(test)]` line."""
+    file = item.module.file
+    if file not in cache:
+        lines = rev.rev.text(file).split("\n")
+        cache[file] = next((n for n, l in enumerate(lines, 1) if l.strip().startswith("#[cfg(test)]")), None)
+    return cache[file] is not None and item.line > cache[file]
 
 
 def in_test(item):
@@ -1049,6 +1063,7 @@ def check_pairs(base, head, pairs, reasons):
     for a, b in pairs:
         moved[id(a)] = moved[id(b)] = (a.module.crate, a.module.path) != (b.module.crate, b.module.path)
     said = set()
+    base_lines, head_lines = {}, {}
 
     def say(text):
         if text not in said:
@@ -1066,10 +1081,29 @@ def check_pairs(base, head, pairs, reasons):
 
     base_only, head_only = method_imports(base), method_imports(head)
 
-    def traits(rev):
-        return {id(i): set(re.findall(r"\bfn (\w+)", " ".join(i.shape))) for i in rev.items if i.kind == "trait"}
+    def methods(rev):
+        return [(i, set(re.findall(r"\bfn (\w+)", " ".join(i.shape)))) for i in rev.items if i.kind == "trait"]
 
-    head_traits = traits(head)
+    head_traits = methods(head)
+    reach = {}
+
+    def traits_in(rev, module):
+        """The repository's traits in scope of `module`: declared beside, imported or globbed."""
+        key = (id(rev), id(module))
+        if key not in reach:
+            found = {t for items in module.items.values() for t in items if t.kind == "trait"}
+            for _, segs, _, _ in module.uses:
+                found |= {t[1] for _, t in rev.path_from(module, segs) if t[0] == "item" and t[1].kind == "trait"}
+            for segs, _, _ in module.globs:
+                for _, t in rev.path_from(module, segs):
+                    if t[0] == "mod":
+                        names = set(t[1].items) | {u[0] for u in t[1].uses}
+                        for name in names:
+                            found |= {x[1] for _, x in rev.lookup(t[1], name, module, frozenset())
+                                      if x[0] == "item" and x[1].kind == "trait"}
+            reach[key] = found
+        return reach[key]
+
     cache = {}
 
     def meaning(rev, module, segs, mapper):
@@ -1114,11 +1148,10 @@ def check_pairs(base, head, pairs, reasons):
             for segs in head_only[id(b.module)]:
                 if meaning(head, b.module, segs, partner) not in had:
                     say(f"an import that can change which method is called now applies: `{'::'.join(segs)}` over {b.label()}")
-            for found in b.module.items.values():
-                for t in found:
-                    if t.kind == "trait" and called & head_traits.get(id(t), set()):
-                        if t.match is None or t.match.module is not a.module:
-                            say(f"a trait beside {b.label()} declares a method it calls and was not beside it before")
+            for t, names in head_traits:
+                if called & names and t in traits_in(head, b.module):
+                    if t.match is None or t.match not in traits_in(base, a.module):
+                        say(f"a trait that declares a method {b.label()} calls is in scope and was not: {t.label()}")
         if outside_globs(base, a.module, itself) != outside_globs(head, b.module, partner):
             say(f"the outside glob imports around {b.label()} are not those it had")
         local_macro = any(macro and any(t[0] == "item" and t[1].kind == "macro_rules" for _, t in found)
@@ -1134,6 +1167,8 @@ def check_pairs(base, head, pairs, reasons):
                     say(f"code under `cfg` changed crate, where a feature is another feature: {a.label()} -> {b.where()}")
                 if a.module.crate[1] != b.module.crate[1] or in_test(a):
                     say(f"a test or a whole target changed crate or kind (CI counts and names them): {a.label()} -> {b.where()}")
+        if not in_test(a) and below_test_line(head, b, head_lines) and not below_test_line(base, a, base_lines):
+            say(f"production code moved below a `#[cfg(test)]` line, where the ratchet stops counting: {b.label()}")
         if not in_test(a) and counted_place(a) and not counted_place(b):
             say(f"production code moved to a place the guards do not count: {a.label()} -> {b.where()}")
     return sum(1 for a, _ in pairs if moved[id(a)])
@@ -1493,6 +1528,12 @@ def run_guards(base, head, judges_ok, work, reasons, notes):
     before = counts(base_judges)
     shutil.rmtree(root)
     head.write(root)
+    for path in sorted(head.tree):
+        if path.endswith(".rs") and head.tree[path] != base.tree.get(path) and head.tree[path][0] in ("100644", "100755"):
+            r = subprocess.run(["rustfmt", "--edition", "2024", "--check", os.path.join(root, path)],
+                               cwd=base_judges, env=env, capture_output=True, text=True, timeout=600)
+            if r.returncode:
+                reasons.append(f"not in rustfmt's layout (the counters count lines): {path} (or a module it declares)")
     after = counts(base_judges)
     down = []
     if set(before) != set(after):

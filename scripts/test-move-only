@@ -166,7 +166,7 @@ def the_move(tree):
     start = words.index("/// The word of greeting.")
     greeting = words[start:words.index("\npub fn twice")]
     write(tree, "crates/core/src/limits.rs", LIMITS)
-    write(tree, "crates/core/src/greet.rs", "use crate::text::Lang;\nuse crate::limits::LIMIT;\n\n" + greeting)
+    write(tree, "crates/core/src/greet.rs", "use crate::limits::LIMIT;\nuse crate::text::Lang;\n\n" + greeting)
     edit("crates/core/src/lib.rs", "pub mod module;\n", "pub mod greet;\npub mod limits;\npub mod module;\n")(tree)
     os.remove(os.path.join(tree, "crates/server/src/limits.rs"))
     edit("crates/server/src/lib.rs", "pub mod limits;\n", "")(tree)
@@ -176,6 +176,7 @@ def the_move(tree):
     edit("crates/server/src/pages.rs", "use crate::limits::LIMIT;", "use karb_core::limits::LIMIT;")(tree)
     edit("crates/server/src/pages.rs", "crate::words::greeting(1)", "karb_core::greet::greeting(1)")(tree)
     lower("LANGUAGE_LINES_OUTSIDE_THE_KERNEL")(tree)
+    tidy(tree)
 
 
 W = "crates/server/src/words.rs"
@@ -246,6 +247,20 @@ FAULTS = {
     "6 a path respelled where nothing moved": (
         edit(W, "pub fn shout() -> String {\n    format!", "pub fn shout() -> std::string::String {\n    format!"),
         "changed: fn shout"),
+    "6 production code moved below a test line": (
+        both(edit(P, "#[cfg(test)]\nmod tests {", "#[cfg(test)]\nconst ONLY: u8 = 0;\n\npub fn twice(n: usize) -> usize {\n    n * 2\n}\n\n#[cfg(test)]\nmod tests {"),
+             edit(W, "pub fn twice(n: usize) -> usize {\n    n * 2\n}\n\n", "")),
+        "below a `#[cfg(test)]` line"),
+    "6 lines joined": (edit(G, "    out.truncate(LIMIT);\n    let _ = Lang::Fa;\n", "    out.truncate(LIMIT); let _ = Lang::Fa;\n"),
+                       "rustfmt's layout"),
+    "6 a local trait brought in by a glob": (
+        both(add("crates/core/src/steps.rs", "pub mod loud {\n    pub trait Loud {\n        fn push(&self) {}\n    }\n}\n"),
+             edit(G, "use crate::text::Lang;\n", "use crate::steps::loud::*;\nuse crate::text::Lang;\n")),
+        "is in scope and was not"),
+    "6 a constant before a colon now names another": (
+        both(edit(W, "use karb_core::limits::LIMIT;", "use crate::other::LIMIT;"),
+             edit(W, 'format!("{LIMIT}")', 'format!("{:?}", json!({ LIMIT: 1 }))')),
+        "means another thing"),
     "f a Svelte file": (put("web/dashboard/src/App.svelte", "<h1>dorud</h1>\n"), "not Rust"),
     "f the CI": (add(".github/workflows/ci.yml", "on: push\n"), "not Rust"),
     "f a script it relies on": (add("scripts/boundary-check", "exit 0\n"), "not Rust"),
@@ -283,6 +298,13 @@ PAGE = """| Row | Where it goes | Lines | Doors | Calls |
 - **Stays: kernel** `core/text.rs`
 """
 LEAVES = "docs/architecture/LEAVES.md"
+
+
+def tidy(tree):
+    """As rustfmt lays it out: the gate asks that of every changed file."""
+    files = [os.path.join(d, f) for d, _, names in os.walk(os.path.join(tree, "crates")) for f in names
+             if f.endswith(".rs") and not os.path.islink(os.path.join(d, f))]
+    subprocess.run(["rustfmt", "--edition", "2024", *files], check=True, capture_output=True)
 
 
 def git(cwd, *args):
@@ -326,6 +348,7 @@ def set_up(work):
     guard = re.sub(r"(?m)^(const ([A-Z_]+): usize = )\d+;",
                    lambda m: f"{m[1]}{counts[listed.get(m[2], m[2])]};", guard)
     write(tree, "crates/core/tests/debt_guard.rs", guard)
+    tidy(tree)
     git(tree, "init", "-q", "-b", "dev")
     base = commit(tree, "base")
     git(work, "init", "-q", "--bare", origin)
