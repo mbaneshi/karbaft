@@ -1,0 +1,63 @@
+#!/usr/bin/env python3
+"""The checks of scripts/there-and-back that a proof rests on, each against a planted fault.
+
+    scripts/test-there-and-back OLD_KARB NEW_KARB [--pack=NAME]
+
+Runs one pack once as it is, which must pass, and once for each fault planted in a copy of
+deploy/karb-ctl, which must fail at the check named for it. Exit 0 when all of that holds.
+"""
+import subprocess, sys, tempfile
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+args = [a for a in sys.argv[1:] if not a.startswith("--pack=")]
+pack = next((a[len("--pack="):] for a in sys.argv[1:] if a.startswith("--pack=")), "salon")
+if len(args) != 2: print(__doc__); sys.exit(2)
+old, new = (Path(a).resolve() for a in args)
+ctl = (ROOT / "deploy" / "karb-ctl").read_text()
+
+# The plain way back, after it has pointed the site at the old program and before that starts.
+BACK = 'the database stays"\n\t\t"$SYSTEMCTL" stop "karb@$site.service" || true\n\t\tpoint "$site" "$prev"\n'
+def on_rows(sql):
+    return (BACK, BACK + '\t\tpython3 -I -c \'import sqlite3, sys\nc = sqlite3.connect(sys.argv[1]); c.execute(sys.argv[2]); c.commit()\' '
+                         f'"$(data_dir "$site")/karb.db" \'{sql}\'\n')
+FAULTS = {
+    "a row deleted by the rollback": (on_rows("DELETE FROM site_page WHERE rowid = (SELECT min(rowid) FROM site_page)"),
+                                      "6: no row is gone or changed"),
+    "a row changed by the rollback": (on_rows('UPDATE site_page SET data = data || " " WHERE rowid = (SELECT min(rowid) FROM site_page)'),
+                                      "6: no row is gone or changed"),
+    "the config check taken out": (('if ! old_reads_config "$site" "$prev"; then', 'if false; then'),
+                                   "5: with a `currency` line, karb-ctl rollback refuses"),
+}
+
+with tempfile.TemporaryDirectory() as tmp:
+    def run(name):
+        folder = Path(tmp) / str(abs(hash(name)))
+        folder.mkdir()
+        script = ctl
+        if name:
+            found, put = FAULTS[name][0]
+            assert ctl.count(found) == 1, f"{name}: the place to plant it is gone from karb-ctl"
+            script = ctl.replace(found, put)
+        planted = folder / "karb-ctl"
+        planted.write_text(script)
+        planted.chmod(0o755)
+        option = [f"--ctl={planted}"] if name else []
+        r = subprocess.run([sys.executable, ROOT / "scripts" / "there-and-back", f"--old={old}", f"--new={new}", f"--work={folder}",
+                            f"--one={pack}", *option], capture_output=True, text=True, timeout=900)
+        return r.returncode, [x for x in r.stdout.splitlines() if x.startswith("FAIL ")]
+    with ThreadPoolExecutor(4) as pool:
+        results = dict(zip(["", *FAULTS], pool.map(run, ["", *FAULTS])))
+
+bad = 0
+code, fails = results[""]
+good = code == 0 and not fails
+bad += not good
+print(f"{'ok  ' if good else 'FAIL'} nothing planted: passes" + ("" if good else f"  {code} {fails}"))
+for name, (_, wanted) in FAULTS.items():
+    code, fails = results[name]
+    good = code == 1 and any(x.startswith("FAIL " + wanted) for x in fails)
+    bad += not good
+    print(f"{'ok  ' if good else 'FAIL'} {name}: red at \"{wanted}\"" + ("" if good else f"  got {code} {fails}"))
+sys.exit(1 if bad else 0)

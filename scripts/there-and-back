@@ -2,7 +2,7 @@
 """There and back with approvals waiting: a released karb makes a site, `karb-ctl upgrade` moves it to
 this checkout, the approvals are decided there, and `karb-ctl rollback` takes it back.
 
-    scripts/there-and-back [--pack=NAME ...] [--old=KARB] [--new=KARB] [--work=DIR]
+    scripts/there-and-back [--pack=NAME ...] [--old=KARB] [--new=KARB] [--work=DIR] [--ctl=KARB_CTL]
 
 The old program is tag v0.18.35, the new one is this checkout, both with the default features and mcp
 (built as scripts/upgrade-all does, unless --old/--new give them). It runs once for every pack v0.18.35
@@ -37,6 +37,8 @@ sys.path.insert(0, str(ROOT / "scripts"))
 import upgrade_owner as owner
 
 TAG, WORK, OLD, NEW = "v0.18.35", ROOT / "target" / "upgrade-all", None, None
+# Another karb-ctl is how scripts/test-there-and-back plants a fault. No proof is written with one.
+CTL = ROOT / "deploy" / "karb-ctl"
 ONLY, PACK = [], None
 FEATURES = "leads,appointments,shop,licenses,journeys,redirects,seo,aliases,studio,work,mcp"
 for a in sys.argv[1:]:
@@ -44,6 +46,7 @@ for a in sys.argv[1:]:
     if key == "--old" and value: OLD = Path(value).resolve()
     elif key == "--new" and value: NEW = Path(value).resolve()
     elif key == "--work" and value: WORK = Path(value).resolve()
+    elif key == "--ctl" and value: CTL = Path(value).resolve()
     elif key == "--pack" and value: ONLY.append(value)
     elif key == "--one" and value: PACK = value  # one pack's run, started by this script itself
     else: print(__doc__); sys.exit(2)
@@ -84,7 +87,7 @@ if PACK is None:
     summary, lost, failed, started = [], {}, [], {}
     for name in [n for n in names if not ONLY or n in ONLY]:
         with open(logs / f"{name}.log", "w") as out:
-            code = subprocess.run([sys.executable, __file__, f"--one={name}", f"--old={OLD}", f"--new={NEW}", f"--work={WORK}"],
+            code = subprocess.run([sys.executable, __file__, f"--one={name}", f"--old={OLD}", f"--new={NEW}", f"--work={WORK}", f"--ctl={CTL}"],
                                   stdout=out, stderr=subprocess.STDOUT, timeout=900).returncode
         lines = (logs / f"{name}.log").read_text().splitlines()
         got = lambda mark: [x[len(mark):] for x in lines if x.startswith(mark)]
@@ -107,8 +110,10 @@ if PACK is None:
                      [f"  {len(where):2}  {what}" for what, where in started.items()]) + "\n"
     (logs / "summary.txt").write_text(text)
     print(f"\n{text}\nfull logs: {logs}")
-    if failed or ONLY or (sha(OLD), sha(NEW)) != (old_sha, new_sha):
-        print("no proof written: " + ("a pack failed" if failed else "not every pack was run" if ONLY else "a program changed during the run"))
+    planted = CTL != ROOT / "deploy" / "karb-ctl"
+    if failed or ONLY or planted or (sha(OLD), sha(NEW)) != (old_sha, new_sha):
+        print("no proof written: " + ("a pack failed" if failed else "not every pack was run" if ONLY else
+                                      "another karb-ctl was run" if planted else "a program changed during the run"))
     else:
         proof.write_text(f"there-and-back 1\nold {old_sha}\nnew {new_sha}\n")
         print(f"proof for this pair: {proof}")
@@ -187,8 +192,10 @@ for name, source in (("karb@.service", "karb.service"), *((n, n) for n in ("karb
     shutil.copy(ROOT / "deploy" / source, lib / "units" / name)
 CTL_ENV = dict(os.environ, SYSTEMD_RUN=str(sandbox), KARB_ETC=str(etc), KARB_LIB=str(lib), KARB_STATE=str(state), SYSTEMD_DIR=str(top / "units"),
                SYSTEMCTL=str(fake), NO_PROXY="127.0.0.1", no_proxy="127.0.0.1", READY_INTERVAL="0.5")
+said = [""]  # what the last karb-ctl wrote to stderr
 def ctl(*a):
-    r = subprocess.run([ROOT / "deploy/karb-ctl", *map(str, a)], env=CTL_ENV, capture_output=True, text=True, timeout=600)
+    r = subprocess.run([CTL, *map(str, a)], env=CTL_ENV, capture_output=True, text=True, timeout=600)
+    said[0] = r.stderr
     for line in r.stderr.splitlines(): info("karb-ctl: " + line.replace(str(top), "<folder>"))
     return r.returncode
 def systemctl(*a): subprocess.run([fake, *a], env=CTL_ENV, check=True, capture_output=True)
@@ -347,7 +354,7 @@ def pinned(slug):
 def shows(slug): return "افزودهٔ نسخهٔ دو" in http("GET", "/" + slug, ip="198.51.100.9")[2]
 def questions(): return {i["data"]["question"] for i in entities("faq_item")}
 
-def decide_all(where):
+def decide_all(where, db=None):
     """Approves P1 and C1, rejects P2 and C2, and reads that each did what it said."""
     a = command("proposal.decide", {"id": made["P1"], "approve": True})
     b = command("proposal.decide", {"id": made["P2"], "approve": False})
@@ -355,16 +362,16 @@ def decide_all(where):
     check(f"{where}: the rejected proposal is {b['status']} and its question does not exist", "پرسش ردشده" not in questions(), b)
     ok("POST", f"/v1/changesets/{made['C1']}/approve")
     ok("POST", f"/v1/changesets/{made['C2']}/reject")
-    now = statuses()
+    now = statuses(db)
     check(f"{where}: the approved changeset put page one on version 2 and it is shown ({now['C1']})", pinned("one") == 2 and shows("one"), (pinned("one"), shows("one")))
     check(f"{where}: the rejected changeset left page two on version 1 ({now['C2']})", pinned("two") == 1 and not shows("two"), (pinned("two"), shows("two")))
     info(f"{where}: statuses {now}")
 
-def status_of(name, table):
-    found = q(f"SELECT status FROM {table} WHERE id = ?", (made[name],))
+def status_of(name, table, db=None):
+    found = q(f"SELECT status FROM {table} WHERE id = ?", (made[name],), db)
     return found[0][0] if found else None
-def waiting():
-    return all(s in ("pending", "proposed") for s in statuses().values())
+def waiting(db=None):
+    return all(s in ("pending", "proposed") for s in statuses(db).values())
 
 KEYS = (("span", "2", "grid-column:span 2"), ("span_rows", "2", "grid-row:span 2"), ("stay", "on", "position:sticky"))
 NEW_SEEDS = ["/shapes", "/held"]
@@ -686,7 +693,7 @@ try:
         check(f"direct: every record list and settings group reads ({asked})", not broken, broken)
         check("direct: audit verify", audit(OLD, c)[0] == 0, audit(OLD, c))
         # Read first, write after.
-        data_was, data = data, top / "copy-upgraded"
+        upgraded_db = top / "copy-upgraded" / "karb.db"
         try: old_records = records()
         except SystemExit as e: old_records = {}; unread.append(f"records: {e.code}")
         for name, value in new_records.items():
@@ -698,7 +705,7 @@ try:
         kept = holds_in(top / "copy-upgraded" / "karb.db")
         check("direct: the new block styles are drawn as the new program drew them, and no row holds one", not undrawn and not kept, (undrawn, kept))
         check("direct: the proposal and changeset filed by the new program are listed as waiting",
-              (status_of("P3", "proposal"), status_of("C3", "changeset")) == ("pending", "proposed"))
+              (status_of("P3", "proposal", upgraded_db), status_of("C3", "changeset", upgraded_db)) == ("pending", "proposed"))
         s, _, b = http("POST", "/v1/commands/proposal.decide", js={"id": made["P3"], "approve": True}, cookie=cookie)
         check("direct: the new program's waiting proposal can be approved", s == 200 and "پرسش منتظر پس از به‌روزرسانی" in questions(), (s, b[:200]))
         s, _, b = http("POST", f"/v1/changesets/{made['C3']}/approve", cookie=cookie)
@@ -715,7 +722,6 @@ try:
                                    ("table backup_mark", "backup_mark", "SELECT 1 FROM sqlite_master WHERE name = 'backup_mark'")):
             if q(held, db=top / "copy-upgraded" / "karb.db") and subprocess.run(["git", "grep", "-q", "-F", needle, TAG, "--", "crates"], cwd=ROOT).returncode != 0:
                 unread.append(f"{name} (no code in {TAG} names it; read from its source)")
-        data = data_was
         others = [u for u in unread if "`currency`" not in u]
         info("BESIDES the `currency` row: " + ("nothing is unread" if not others else "; ".join(others)))
         info("RESULT of the direct start: it STARTED and " + ("read everything the new program wrote" if not unread else
@@ -730,10 +736,8 @@ try:
         s, _, b = http("PUT", f"/v1/entities/page/{item['id']}", js={"data": item["data"], "version": item["version"]}, cookie=cookie)
         check("direct: the page where the new block styles were tried can be saved again", s == 200, (s, b[:250]))
         if has_booking:
-            data_was, data = data, top / "copy-upgraded"
             why = book()
-            check("direct: a time can be booked on the old program", why is None and bookings() > booked_new, why)
-            data = data_was
+            check("direct: a time can be booked on the old program", why is None and bookings(upgraded_db) > booked_new, why)
         newer = propose("پرسش نو")  # the old key was revoked on the new program
         check("direct: the key revoked on the new program stays refused", newer is None)
     p.terminate(); p.wait(30)
@@ -742,11 +746,10 @@ try:
               unread or "it neither refused nor served")
     c, p, served, first, first_files = direct(top / "copy-still-waiting", "waiting")
     if served:
-        db = top / "copy-still-waiting"
-        data = db
+        held_db = top / "copy-still-waiting" / "karb.db"
         cookie = login()
-        check("direct, approvals still waiting: all four are listed as waiting", waiting(), statuses())
-        decide_all("direct")
+        check("direct, approvals still waiting: all four are listed as waiting", waiting(held_db), statuses(held_db))
+        decide_all("direct", held_db)
         check("direct: audit verify after deciding", audit(OLD, c)[0] == 0, audit(OLD, c))
     p.terminate(); p.wait(30)
     print("== 4b. the same, with one migration recorded that the old program does not have", flush=True)
@@ -777,23 +780,26 @@ try:
     check("5: karb-ctl upgrade succeeds again", ctl("upgrade", "site", NEW, "again") == 0)
     # The stand-in's program inherits karb-ctl's lock; a real unit does not.
     systemctl("stop", "karb@site.service"); systemctl("start", "karb@site.service"); wait_up()
+    # The proof under test stands where an installed one would, in this run's throwaway folder, so
+    # that in step 5 only the config line can stop the way back. The proof that leaves this script is
+    # written only after every pack has passed both steps.
+    old_sha, new_sha = (hashlib.sha256(p.read_bytes()).hexdigest() for p in (OLD, NEW))
+    (lib / "proofs").mkdir(exist_ok=True)
+    (lib / "proofs" / f"{old_sha}-{new_sha}").write_text(f"there-and-back 1\nold {old_sha}\nnew {new_sha}\n")
     own = cfg.read_text()
     cfg.write_text(own + 'currency = "IRR"\n')
     CTL_ENV["READY_TIMEOUT"] = "10"
+    running = (top / "serve.pid").read_text()
     code = ctl("rollback", "site")
-    check("5: with a `currency` line, karb-ctl rollback refuses, the program stays and the site serves",
-          code != 0 and os.readlink(lib / "sites" / "site").endswith("karb-again") and wait_up(), code)
+    check("5: with a `currency` line, karb-ctl rollback refuses because of the line, before anything is stopped",
+          code != 0 and "nothing was changed" in said[0] and "currency" in said[0] and (top / "serve.pid").read_text() == running
+          and os.readlink(lib / "sites" / "site").endswith("karb-again") and wait_up(), (code, said[0][-250:]))
     cfg.write_text(own)
     systemctl("stop", "karb@site.service"); systemctl("start", "karb@site.service")
     check("5: with the line taken out and the unit started again, the site serves", wait_up())
 
     print("== 6. the way back that keeps the database: karb-ctl rollback", flush=True)
-    # The proof under test stands where an installed one would, in this run's throwaway folder. The
-    # one that leaves this script is written only after every pack has passed this step.
     CTL_ENV["READY_TIMEOUT"] = "60"
-    old_sha, new_sha = (hashlib.sha256(p.read_bytes()).hexdigest() for p in (OLD, NEW))
-    (lib / "proofs").mkdir(exist_ok=True)
-    (lib / "proofs" / f"{old_sha}-{new_sha}").write_text(f"there-and-back 1\nold {old_sha}\nnew {new_sha}\n")
     cookie = login()
     command("page.create", {"data": {"slug": "kept", "title": "پس از به‌روزرسانی", "published": True, "doc": {"sections": []}}})
     systemctl("stop", "karb@site.service")
