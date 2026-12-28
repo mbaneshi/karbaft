@@ -58,17 +58,13 @@ export const USAGE = {
 	features: {
 		aliases: 'Endereços antigos com conteúdo',
 		cad: 'Desenhos',
-		charges: 'Rendas e encargos',
 		content: 'Conteúdo',
 		faq: 'Perguntas e respostas',
 		fleet: 'Frota',
 		journeys: 'Percursos',
-		knowledge: 'Conhecimento',
 		leads: 'Contactos',
-		licenses: 'Licenças',
 		mcp: 'Porta para agentes externos (MCP)',
 		redirects: 'Endereços antigos',
-		seo: 'SEO',
 		studio: 'Estúdio',
 		work: 'Tarefas'
 	},

@@ -58,17 +58,13 @@ export const USAGE = {
 	features: {
 		aliases: 'Old addresses with content',
 		cad: 'Drawings',
-		charges: 'Rent and charges',
 		content: 'Content',
 		faq: 'Questions and answers',
 		fleet: 'Fleet',
 		journeys: 'Journeys',
-		knowledge: 'Knowledge',
 		leads: 'Leads',
-		licenses: 'Licences',
 		mcp: 'Door for outside agents (MCP)',
 		redirects: 'Old addresses',
-		seo: 'SEO',
 		studio: 'Studio',
 		work: 'Tasks'
 	},
