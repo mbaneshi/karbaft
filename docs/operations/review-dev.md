@@ -72,3 +72,16 @@ Not run again: the tree of f62beb101aaab253cf35b6b01c659ef3ece5ab2b is 631c503b1
 
 No part has fewer tests than on v0.18.47. The head before it, 2df58b03 (tree 7ff6b797), was not judged: it did not contain
 the dev tip, and the one-minute run of it was stopped when the head changed (reason published).
+
+## HOLD: v0.18.49 (#1487) at d0d7891c7 is red
+
+Tree a547e2b836faee0f400b8f811d288f6dccfa6999, run `check-results/<tree>/steward-worker-3/9400-1798478033`: 20 parts green,
+`release` and `without-leads` red. All failing tests are in files v0.18.49 adds, and fail only in the reduced builds:
+
+- `release` (leads only): `wording_same_words::every_word_is_the_same_in_every_language` (762 words changed, e.g.
+  `appointments.minutes` is now `??`), `waiting_hrefs::every_screen_a_module_names_is_one_the_dashboard_has`.
+- `without-leads` (no features): the same two, `waiting_hrefs::every_built_in_count_uses_only_the_rights_it_declares`,
+  `waiting_hrefs::one_wrong_line_takes_away_only_itself`, `module_words::every_module_word_has_persian_english_and_portuguese`
+  ("read no words at all").
+
+ci.yml runs both builds. The two parts are being run once more alone; that result follows. Nothing was repaired.
