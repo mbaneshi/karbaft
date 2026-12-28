@@ -96,3 +96,5 @@ Tree a547e2b836faee0f400b8f811d288f6dccfa6999, run `check-results/<tree>/steward
   ("read no words at all").
 
 ci.yml runs both builds. The two parts are being run once more alone; that result follows. Nothing was repaired.
+
+The two parts run once more alone (`28679-1798481452`): red again, same tests, same counts. The HOLD stands.
