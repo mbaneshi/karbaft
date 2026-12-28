@@ -1,6 +1,6 @@
 # Now
 
-**Updated: 2026-12-28 09:16 Tehran** by session 5, the supervisor. State of the hour: `.claude/skills/takeover/supervisor brief`.
+**Updated: 2026-12-28 09:20 Tehran** by session 5, the supervisor. State of the hour: `.claude/skills/takeover/supervisor brief`.
 The role and its limits: `docs/operations/SUPERVISOR_MANDATE.md`. The script and the mandate are in `dev` since #1390;
 FD-64 to FD-69 are in `dev` since carrier 1 (#1391).
 
@@ -44,7 +44,7 @@ evolvable platform is." Row FD-73 on `docs/fd-73-debt-first`.
 
 | Version | Head | Holds | State |
 |---|---|---|---|
-| v0.18.38 | `a751aba39` | first-month guide, library updates | merged 09:07 (`dev` `22c1e744`), being built and installed |
+| v0.18.38 | `a751aba39` | first-month guide, library updates | live on karbaft.ir since 09:18:53 (`22c1e744`) |
 | v0.18.39 | `13b42ef6d` | the shop's product search says what it searches, descriptions of the pieces, old plans kept | in test |
 | v0.18.40 | `04343a9da` (`train/v0.18.40-ground`) | blog dates, a look with an unknown part still opens, each area registers its own commands, booking's tests | test after 39; kernel part: second run by `15` |
 | v0.18.41 | `e1e360c32`, six pictures to come | tables, visits overview in Portuguese, inbox on a phone, space after products, readability tests | test after 40; the founder sees the pictures first |
