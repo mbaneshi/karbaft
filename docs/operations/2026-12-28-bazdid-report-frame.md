@@ -42,10 +42,35 @@ All but `live` draw through one block, the report panel (title, the days as its 
 
 The tabs keep the query; the current one is marked in the accent edge colour; no range bar on `live`; each page's empty sentence; "N more" under a cut table; `live` stops asking while the tab is hidden.
 
-## Order
+## Weight (measured on e571aca53, gzip per file, whole dashboard)
 
-1. `view-tabs`, `date-range`, `view-footnote` in the frame of the overview, with the weight measured first: today there is no room for them (29 bytes). The hand-written layout goes only when the last page has moved.
-2. The report panel as a block, with `pages` as the first page; then `clicks`, `devices`, `sources`, `paths`, `live` last.
+**The rule (5):** the frame never enters by itself, only with as many of the six pages as make the whole step zero or less, because their hand-written code goes with it.
+
+What goes when a page's hand-written code is replaced by a stub that still draws the report panel (the most a move can free):
+
+| Page | Alone | | Group, weighed together | Bytes |
+|---|---|---|---|---|
+| live | 1,326 | | live, paths | 2,337 |
+| paths | 546 | | live, paths, devices | 3,141 |
+| devices | 361 | | live, paths, devices, sources | 3,826 |
+| sources | 247 | | all six | 4,292 |
+| clicks | 57 | | paths, devices, sources | 2,024 |
+| pages | 14 | | paths, devices, sources, clicks, pages | 2,227 |
+
+Groups free more than the sum of their pages, because shared code goes only with its last user.
+
+**What comes back**, and takes from those numbers:
+
+| Cost | Bytes |
+|---|---|
+| `view-tabs` and `view-footnote` (my parked branch, measured) | 1,254 |
+| `date-range` block, report panel block | not measured |
+| one document per moved page | not measured; today's are 265 to 631 |
+| turning each answer into rows, per page | not measured |
+
+**The smallest group that can pay is live with paths** (2,337): 1,083 left after tabs and footnote, for two blocks, two documents and two adapters. That is not shown to be enough. With devices (3,141) the room is 1,887. Without `live`, even five pages (2,227) leave under 1,000.
+
+So `live` cannot be last: it is what pays. That changes the order above and depends on F's answer about its 15-second repeat. **Order:** frame with `live`, `paths`, `devices` in one step, weighed before it is opened; then `sources`, `clicks`, `pages`, which free little and must each cost almost nothing (a shared report block, short documents).
 
 ## Open for F
 
