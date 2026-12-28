@@ -1,0 +1,282 @@
+#!/usr/bin/env python3
+"""For the one who joins branches: when a merge stopped ONLY on numbers that are counted
+from the code, count them again on the joined tree and write them.
+
+    scripts/join-counts            in a checkout where `git merge` has stopped
+    scripts/join-counts --dry      say what it would do, change nothing
+
+Two branches that both moved a counted number conflict in that number and in nothing
+else. The counted numbers this knows are LINES_IN_A_CIRCLE in
+crates/core/tests/architecture.rs and the rows of the table in
+docs/architecture/LEAVES.md. Neither side's number is right for the joined tree, so no
+side is taken: the counters themselves count again (scripts/boundary-check, and
+UPDATE_LEAVES=1 for the table) and their numbers are written.
+
+It does NOTHING, and names the place, when any conflict is in something else: another
+file, or lines of these two files that are not such a number.
+
+It stops RED, and puts every file back as the merge left it, when a number of the joined
+tree is higher than the branches may make it:
+
+    the number in HEAD (the parent that is joined into)
+    + for each joined branch, what that branch declared for this number: the rises in
+      its `Raises: <NAME> old -> new: why` lines since it left HEAD's history, or, for
+      a number of lines, its claims in crates/core/line-budget, whichever is larger
+
+It says by how much and which branch. Red too when a check of scripts/boundary-check is
+red on the joined tree after the numbers are written: that is a finding about the join.
+
+No counter and no guard is changed, and nothing they allow. It never merges, commits,
+stages or pushes: it writes the two files and says what to do next. Exit 0 written,
+1 red, 2 not its case (nothing touched). Test: scripts/test-join-counts.
+"""
+import os, re, subprocess, sys
+
+ARCH = "crates/core/tests/architecture.rs"
+LEAVES = "docs/architecture/LEAVES.md"
+BUDGET = "crates/core/line-budget"
+CIRCLE = "LINES_IN_A_CIRCLE"
+CONST = re.compile(r"\s*(?:pub )?const ([A-Z][A-Z0-9_]*): usize = ([0-9_]+);\s*$")
+ROW = re.compile(r"\| (.+?) \| (.*) \| ([\d,]+) \| (\d+|–) \| (\d+|–) \|\s*$")
+RAISES = re.compile(r"\s*Raises:\s+(\S+)\s+([\d,_]+)\s*->\s*([\d,_]+)")
+
+
+def git(*a, ok=False):
+    r = subprocess.run(["git", *a], capture_output=True, text=True)
+    if r.returncode != 0 and not ok:
+        sys.exit(f"join-counts: git {' '.join(a)} failed: {r.stderr.strip()[:300]}")
+    return r.stdout
+
+
+def num(s):
+    return int(s.replace("_", "").replace(",", ""))
+
+
+def slug(row):
+    # As `slug` in crates/core/tests/leaves_map.rs and scripts/boundary-rises make it.
+    return row.lower().replace("'", "").replace(" ", "-")
+
+
+def numbers(text, path):
+    """name -> number, for the guarded numbers of one version of a file."""
+    out = {}
+    for line in text.splitlines():
+        if path == ARCH:
+            m = CONST.match(line)
+            if m and m[1] == CIRCLE:
+                out[CIRCLE] = num(m[2])
+        elif path == LEAVES:
+            m = ROW.match(line)
+            if m and not m[1].startswith("Stays") and m[4] != "–":
+                out[f"leaves:{slug(m[1])}:lines"] = num(m[3])
+                out[f"leaves:{slug(m[1])}:doors"] = num(m[4])
+    return out
+
+
+def claims(rev):
+    """claim file -> its number, at a commit."""
+    out = {}
+    for path in git("ls-tree", "-r", "--name-only", rev, "--", BUDGET).split():
+        for line in git("show", f"{rev}:{path}").splitlines():
+            m = re.match(r"\s*([+-]?\d+)\s*$", line)
+            if m:
+                out[path] = int(m[1])
+    return out
+
+
+def hunks(text):
+    """The conflicts of a file: (first line number, ours, theirs). None if it has no clean marks."""
+    out, state, start, ours, theirs = [], None, 0, [], []
+    for n, line in enumerate(text.split("\n"), 1):
+        if line.startswith("<<<<<<< ") and state is None:
+            state, start, ours, theirs = "ours", n, [], []
+        elif line.startswith("||||||| ") and state == "ours":
+            state = "base"
+        elif line == "=======" and state in ("ours", "base"):
+            state = "theirs"
+        elif line.startswith(">>>>>>> ") and state == "theirs":
+            out.append((start, ours, theirs))
+            state = None
+        elif state == "ours":
+            ours.append(line)
+        elif state == "theirs":
+            theirs.append(line)
+    return None if state else out
+
+
+def only_counts(path, ours, theirs):
+    """Is this conflict between two versions of the same counted numbers, and nothing else?"""
+    def key(line):
+        if path == ARCH:
+            m = CONST.match(line)
+            return ("const", m[1]) if m and m[1] == CIRCLE else None
+        m = ROW.match(line)
+        return ("row", m[1], m[2]) if m else None
+    a, b = [key(l) for l in ours], [key(l) for l in theirs]
+    return bool(a) and None not in a and a == b
+
+
+def resolved(text):
+    """The file with HEAD's side of every conflict: a text the counters can read."""
+    out, state = [], None
+    for line in text.split("\n"):
+        if line.startswith("<<<<<<< ") and state is None:
+            state = "ours"
+        elif line.startswith("||||||| ") and state == "ours":
+            state = "base"
+        elif line == "=======" and state in ("ours", "base"):
+            state = "theirs"
+        elif line.startswith(">>>>>>> ") and state == "theirs":
+            state = None
+        elif state in (None, "ours"):
+            out.append(line)
+    return "\n".join(out)
+
+
+def check(root, update):
+    """scripts/boundary-check on the tree: (red checks, the circle's count if its guard spoke)."""
+    env = dict(os.environ)
+    env.pop("UPDATE_LEAVES", None)
+    if update:
+        env["UPDATE_LEAVES"] = "1"
+    r = subprocess.run([os.path.join(root, "scripts/boundary-check")], cwd=root, env=env, capture_output=True, text=True)
+    red = re.findall(r"^FAIL (\S+)", r.stdout, re.M)
+    log = os.path.join(root, "target/boundary-check/architecture.log")
+    said = open(log, encoding="utf-8").read() if os.path.exists(log) else ""
+    m = re.search(r"(\d+) of \d+ kernel lines lie in a circle", said)
+    return red, (int(m[1]) if m else None), r.stdout + r.stderr
+
+
+def declared(head, branch):
+    """What a joined branch declared since it left HEAD's history: (name -> rise, lines claimed)."""
+    base = git("merge-base", head, branch).strip()
+    rises = {}
+    for line in git("log", "--format=%B", f"{base}..{branch}").splitlines():
+        m = RAISES.match(line)
+        if m and num(m[3]) > num(m[2]):
+            rises[m[1]] = rises.get(m[1], 0) + num(m[3]) - num(m[2])
+    before, after = claims(base), claims(branch)
+    claimed = sum(max(0, n - before.get(path, 0)) for path, n in after.items())
+    return base, rises, claimed
+
+
+def main():
+    dry = sys.argv[1:] == ["--dry"]
+    if sys.argv[1:] and not dry:
+        print(__doc__)
+        return 2
+    root = git("rev-parse", "--show-toplevel").strip()
+    os.chdir(root)
+    heads = git("rev-parse", "--git-path", "MERGE_HEAD").strip()
+    if not os.path.exists(heads):
+        print("join-counts: no merge is stopped here; nothing done")
+        return 2
+    joined = open(heads).read().split()
+    unmerged = sorted(set(git("diff", "--name-only", "--diff-filter=U").split()))
+    if not unmerged:
+        print("join-counts: the merge has no conflict; nothing done")
+        return 2
+
+    # 1. Every conflict must be a counted number. Nothing is touched before this is known.
+    other, texts = [], {}
+    for path in unmerged:
+        if path not in (ARCH, LEAVES):
+            other.append(f"{path}: not a file of counted numbers")
+            continue
+        texts[path] = open(path, encoding="utf-8").read()
+        found = hunks(texts[path])
+        if not found:
+            other.append(f"{path}: in conflict without conflict marks (deleted or renamed on one side?)")
+            continue
+        for start, ours, theirs in found:
+            if not only_counts(path, ours, theirs):
+                other.append(f"{path}:{start}: the conflict is not only a counted number")
+    if other:
+        print("join-counts: nothing done, a conflict is in something else:")
+        print("\n".join("  " + o for o in other))
+        return 2
+
+    names = {b: git("name-rev", "--name-only", b).strip() or b[:9] for b in joined}
+    parent = {}
+    for path in (ARCH, LEAVES):
+        parent.update(numbers(git("show", f"HEAD:{path}"), path))
+    if dry:
+        print(f"join-counts: {', '.join(unmerged)} conflict only in counted numbers; "
+              f"would count again on the tree joined with {', '.join(names.values())}")
+        return 0
+
+    # 2. Count on the joined tree. The files are put back on any red.
+    def back():
+        for path, text in texts.items():
+            open(path, "w", encoding="utf-8").write(text)
+
+    for path, text in texts.items():
+        open(path, "w", encoding="utf-8").write(resolved(text))
+    red, circle, said = check(root, LEAVES in texts)
+    if ARCH in texts or circle is not None:
+        if circle is not None:
+            arch = open(ARCH, encoding="utf-8").read()
+            arch, n = re.subn(rf"(const {CIRCLE}: usize = )[0-9_]+;", rf"\g<1>{circle:_};", arch)
+            if n != 1:
+                back()
+                print(f"join-counts: RED, {CIRCLE} stands {n} times in {ARCH}; files put back")
+                return 1
+            open(ARCH, "w", encoding="utf-8").write(arch)
+    now = {}
+    for path in (ARCH, LEAVES):
+        now.update(numbers(open(path, encoding="utf-8").read(), path))
+
+    # 3. No number above what the parent had plus what the joined branches declared.
+    said_by = {b: declared("HEAD", b) for b in joined}
+    over = []
+    for name, n in sorted(now.items()):
+        key = name
+        lines = name == CIRCLE or name.endswith(":lines")
+        allowed, who = parent.get(name, 0), []
+        for b, (base, rises, claimed) in said_by.items():
+            mine = max(rises.get(key, 0), claimed if lines else 0)
+            allowed += mine
+            theirs = {}
+            for path in (ARCH, LEAVES):
+                theirs.update(numbers(git("show", f"{b}:{path}", ok=True), path))
+            was = {}
+            for path in (ARCH, LEAVES):
+                was.update(numbers(git("show", f"{base}:{path}", ok=True), path))
+            rose = theirs.get(name, 0) - was.get(name, 0)
+            if rose > mine:
+                who.append(f"{names[b]} (raised it by {rose}, declared {mine})")
+        if n > allowed:
+            who = who or [f"{names[b]} (declared {max(r.get(key, 0), c if lines else 0)})" for b, (_, r, c) in said_by.items()]
+            over.append(f"  {name}: {n} on the joined tree, {allowed} allowed ({parent.get(name, 0)} in HEAD plus what was declared): "
+                        f"{n - allowed} too many; branch: {'; '.join(who)}")
+    if over:
+        back()
+        print("join-counts: RED, a number is higher than the joined branches declared; files put back:")
+        print("\n".join(over))
+        print("A rise needs `Raises: <NAME> old -> new: why` in a commit of the branch that makes it, "
+              f"or for lines a claim in {BUDGET}.")
+        return 1
+
+    # 4. The guards as they are, on the joined tree with its numbers.
+    red, _, said = check(root, False)
+    if red:
+        back()
+        print(f"join-counts: RED, on the joined tree scripts/boundary-check fails: {', '.join(red)}; files put back")
+        print("\n".join(l for l in said.splitlines() if "panicked" in l or l.startswith("FAIL"))[:1500])
+        return 1
+
+    print("join-counts: counted again on the joined tree and written:")
+    for name, n in sorted(now.items()):
+        if n != parent.get(name):
+            print(f"  {name}: {parent.get(name, 'new')} in HEAD -> {n}")
+    rose = [(name, parent[name], n) for name, n in sorted(now.items()) if name in parent and n > parent[name]]
+    if rose:
+        print("These rose against HEAD. scripts/boundary-rises wants a line for each in the merge commit's message:")
+        for name, a, b in rose:
+            print(f"  Raises: {name} {a} -> {b}: joined with {', '.join(names.values())}, counted on the joined tree")
+    print(f"Not staged, not committed. Look at them, then: git add {' '.join(sorted(texts))} && git commit")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
