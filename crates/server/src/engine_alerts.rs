@@ -57,7 +57,7 @@ impl OwnerAlertSink {
         dedupe: bool,
     ) -> anyhow::Result<bool> {
         let ctx = Ctx {
-            actor: Actor::system(),
+            actor: Actor::job(&[]),
             clock: self.clock.clone(),
             ids: self.ids.clone(),
             cause: Some("engine:alert".to_owned()),

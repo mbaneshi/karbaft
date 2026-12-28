@@ -101,7 +101,7 @@
 pub use crate::auth::{Actor, ActorKind};
 /// The stored text of a time: fixed width, so text order is time order.
 pub use crate::clock::to_db;
-pub use crate::command::{Autonomy, Command, CommandError, FieldErrors};
+pub use crate::command::{Autonomy, Caller, Command, CommandError, FieldErrors};
 pub use crate::ctx::Ctx;
 pub use crate::entity::{Entity, PublicRule};
 pub use crate::hash::Secret;
@@ -167,7 +167,7 @@ pub mod source {
 /// (`crates/modules/blocks`). Installed once at boot; a module adds its own
 /// blocks with `ModuleBuilder::block`.
 pub mod catalogue {
-    pub use crate::site::blocks::{Catalogue, install, uninstall};
+    pub use crate::site::blocks::{Catalogue, install};
 }
 
 /// The Jalali calendar and Persian digits.

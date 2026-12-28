@@ -36,7 +36,7 @@ use axum::{
 use chrono::{DateTime, Datelike, Duration, NaiveDate, Utc};
 use karb_core::text::Lang;
 use karb_core::{
-    auth::{Actor, ActorKind},
+    auth::Actor,
     capability::CapabilityError,
     command::{CommandError, FieldErrors},
     ctx::Ctx,
@@ -585,11 +585,7 @@ async fn limited(
 async fn release_hold(state: &AppState, booking: &str) {
     let ctx = Ctx {
         lang: None,
-        actor: Actor {
-            kind: ActorKind::System,
-            perms: vec!["appointment:system".into()],
-            ..Actor::system()
-        },
+        actor: Actor::job(&["appointment:system"]),
         clock: state.clock.clone(),
         ids: state.ids.clone(),
         cause: None,

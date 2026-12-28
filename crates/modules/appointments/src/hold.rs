@@ -312,7 +312,7 @@ impl Command for Hold {
     const DESCRIPTION: &'static str = "Reserve a free slot (a find_slots token) for a patient's name and mobile: held for minutes pending an SMS code, or booked outright when the code is switched off. Visitors only.";
     const PERMISSION: &'static str = "appointment:visit";
     const AUTONOMY: Autonomy = Autonomy::Never;
-    const VISITOR: bool = true;
+    const CALLERS: &'static [karb_core::sdk::Caller] = karb_core::sdk::Caller::WITH_VISITORS;
     type Input = HoldInput;
     type Output = Held;
 
