@@ -1,0 +1,33 @@
+{
+	"guides": {
+		"fa": {},
+		"en": {},
+		"pt": {}
+	},
+	"about": {
+		"fa": "نشانی‌های قدیمی را بدون انتقال، با همان محتوای صفحهٔ تازه جواب می‌دهد.",
+		"en": "Lets old addresses answer with the content of the new page, with no move.",
+		"pt": "Faz os endereços antigos responder com o conteúdo da página nova, sem redirecionar."
+	},
+	"feature": {
+		"fa": "نشانی‌های قدیمی با محتوا",
+		"en": "Old addresses with content",
+		"pt": "Endereços antigos com conteúdo"
+	},
+	"names": {
+		"en": {
+			"مثلاً ‎/articles/authority/بانک‌مرکزی‎؛ حروف لاتین کوچک، بدون ‎/‎ پایانی.": "For example /articles/authority/central-bank; lowercase Latin letters, without a trailing /.",
+			"نشانی قدیمی با محتوا": "Old address with content",
+			"نشانی قدیمی که همان‌جا محتوای یک صفحه یا نوشته را نشان می‌دهد (بدون انتقال).": "An old address that shows a page's or post's content in place (without redirect).",
+			"نشانیِ صفحه یا نوشته": "Page or post address",
+			"نشانی‌های قدیمی با محتوا": "Old addresses with content"
+		},
+		"pt": {
+			"مثلاً ‎/articles/authority/بانک‌مرکزی‎؛ حروف لاتین کوچک، بدون ‎/‎ پایانی.": "Por exemplo /articles/authority/central-bank; letras latinas minúsculas, sem / final.",
+			"نشانی قدیمی با محتوا": "Endereço antigo com conteúdo",
+			"نشانی قدیمی که همان‌جا محتوای یک صفحه یا نوشته را نشان می‌دهد (بدون انتقال).": "Um endereço antigo que mostra no próprio local o conteúdo de uma página ou publicação (sem redirecionamento).",
+			"نشانیِ صفحه یا نوشته": "Endereço da página ou publicação",
+			"نشانی‌های قدیمی با محتوا": "Endereços antigos com conteúdo"
+		}
+	}
+}
