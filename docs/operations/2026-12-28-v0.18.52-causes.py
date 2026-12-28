@@ -1,7 +1,8 @@
 """2026-12-28-v0.18.52-causes.py TREE OUT OLD NEW [PLANT]: (b) what may stand as a from: cause. Every word and some
 junk on the two doors that may get one (contact request, booking); a word on every other door leaves none; .51 reads
 and verifies .52's lines and back; approvals keep their own cause; erasure. PLANT: order (a from: cause put on an
-order's line) | free (free text put as a lead's cause)."""
+order's line) | free (free text put as a lead's cause) | job (another job with a from: word) | word (a booking's job with
+another word than the booking)."""
 from pathlib import Path
 import sys
 plant_ = sys.argv[5] if len(sys.argv) > 5 else None
@@ -31,12 +32,26 @@ if plant_:
     down()
     for trigger, in q("SELECT name FROM sqlite_master WHERE type = 'trigger' AND tbl_name = 'event_log'"): write(f"DROP TRIGGER {trigger}")   # the plant only
     if plant_ == "order": info(f"PLANTED rows: {write('UPDATE event_log SET cause = ? WHERE seq = (SELECT max(seq) FROM event_log WHERE event = ?)', ('from:search', 'shop_order.created'))}")
+    if plant_ in ("job", "word"):
+        seq, after, cause = q("SELECT seq, after, cause FROM event_log WHERE event = 'job_once.scheduled' AND cause = 'from:search' ORDER BY seq DESC LIMIT 1")[0]
+        if plant_ == "job": info(f"PLANTED rows: {write('UPDATE event_log SET after = ? WHERE seq = ?', (json.dumps({**json.loads(after), 'command': 'appointment.run_due', 'key': 'other'}), seq))} (another job carries the word)")
+        else: info(f"PLANTED rows: {write('UPDATE event_log SET cause = ? WHERE seq = ?', ('from:social', seq))} (the booking's own job says another word)")
     if plant_ == "free": info(f"PLANTED rows: {write('UPDATE event_log SET cause = ? WHERE seq = (SELECT max(seq) FROM event_log WHERE event = ?)', ('from:free text', 'lead.created'))}")
     systemctl("start", "karb@site.service"); assert wait_up()
-rows = q("SELECT entity_type, event, cause FROM event_log WHERE cause LIKE 'from:%'")
-info(f"from: lines by record type and event: {sorted(collections.Counter((t, e) for t, e, c in rows).items())}")
-check(f"of {len(rows)} from: causes in the whole log, every one is on a contact request or a booking", all(t in ALLOWED for t, e, c in rows), sorted({(t, e) for t, e, c in rows if t not in ALLOWED}))
-check("every one is one of the five words", all(CLOSED.match(c) for t, e, c in rows), sorted({c[:40] for t, e, c in rows if not CLOSED.match(c)}))
+rows = q("SELECT entity_type, event, cause, entity_id, after FROM event_log WHERE cause LIKE 'from:%'")
+info(f"from: lines by record type and event: {sorted(collections.Counter((t, e) for t, e, *_ in rows).items())}")
+books = {i: c for i, c in q("SELECT entity_id, cause FROM event_log WHERE event = 'booking.created'")}
+def own_hold_job(t, e, c, after):
+    """The job that lets a booking's own hold run out, tied to the booking by its id, with the same word."""
+    if (t, e) != ("job_once", "job_once.scheduled"): return False
+    job = json.loads(after or "{}")
+    key = str(job.get("key"))
+    return job.get("command") == "appointment.hold.expire" and key.startswith("hold:") and books.get(key[5:]) == c
+jobs = [r for r in rows if own_hold_job(r[0], r[1], r[2], r[4])]
+other = sorted({(t, e) for t, e, c, i, after in rows if t not in ALLOWED and not own_hold_job(t, e, c, after)})
+info(f"of them {len(jobs)} are a booking's own hold-expiry job with that booking's word")
+check(f"of {len(rows)} from: causes in the whole log, every one is on a line of a contact request, of a booking, or of that booking's own hold-expiry job", rows and not other, other)
+check("every one is one of the five words", all(CLOSED.match(c) for t, e, c, *_ in rows), sorted({c[:40] for t, e, c, *_ in rows if not CLOSED.match(c)}))
 chain("over the lines .52 wrote")
 switch("51", "back"); g["cookie"] = cookie
 ok_, said, lines = send(load("contact", "search")); check("on .51 after .52: a request is taken and has no from: cause", ok_ and not froms(lines), froms(lines))
