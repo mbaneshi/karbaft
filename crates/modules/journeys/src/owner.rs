@@ -11,7 +11,7 @@ pub(crate) struct Journeys {
 impl Readiness for Journeys {
     async fn missing(&self) -> anyhow::Result<Missing> {
         let mut read = self.db.read().await?;
-        let loaded = karb_module_licenses::owner::loaded(read.conn()).await?;
+        let loaded = karb_module_licenses::owner::loaded(&mut read).await?;
         Ok(if loaded {
             Missing::Nothing
         } else {
