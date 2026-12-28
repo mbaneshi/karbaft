@@ -56,7 +56,7 @@ At start every document goes through `check_view`; a wrong one fails the tests b
 | An older program | never meets the document: it is compiled into the program, not stored. Going back a version brings back that version's screens |
 | A browser tab older than the server | today an unknown view draws **nothing** and only warns in the console. It must say "reload this page". This is a repair to make in any case |
 
-An owner's own changes to a page would be a stored shape, with the rule of two releases. That is a later question of its own.
+An owner's own changes to a page would be a stored shape, with the rule of two releases. That is a later question of its own. Before the first document is stored in a site, two things must be settled: a version on each piece's type, and an owner's change kept by node id. Both belong to engine-spec's page on how a shape changes, not to this first step.
 
 ## First consumer: the shop's product list
 
@@ -130,6 +130,9 @@ An earlier plan's "no" decides nothing here. This is what the page left out, sor
 | H. The owner changes a module's page | this page | every business its own screen | a stored shape: two releases, and what happens when the module's own document changes under it | later, own question |
 | I. The owner draws the steps (workflow) | this page | logic without a programmer | the largest of all: waiting, repeating, failing halfway, who approves; and it must be seen running | not in a page document; **its own design, from the brief** |
 | J. A view drawn by both sides | this page | one look, built once | the server would have to draw the dashboard's view, or the public page load its script | only for a few plain ones (card, price, badge), once the list card exists |
+| K. A named slot: a module's document leaves a place where another module may put a piece (a "bookings" box on the customer's page) | nobody yet | modules that enrich each other without importing each other | a lasting name per slot; order and width when several fill it; the page must hold when the guest is off; the guest gets only the record's id, and reads under its own right | **one slot, when a real module asks**; no build now |
+
+**The way out for a page no document can say** is a coded piece: one catalogue piece in Svelte, under the shared tests, named in the document like any other. It is the exit, not the habit, so it is counted: once the first one exists, `debt_guard` gets a number for them, which may only fall. Before that there is nothing to count.
 
 **Left out for a reason that still holds, whoever wrote it first:**
 
@@ -137,6 +140,7 @@ An earlier plan's "no" decides nothing here. This is what the page left out, sor
 - A read without a right that can be checked.
 - A page that may name any command it likes: the block, or the module, says which.
 - Script inside a document.
+- An address written by the assistant. It cannot write one today: `view-section`, the view with a link, is not among the five it is offered, and `check_view` refuses the rest (`view.not_offered`). The rule for the day it is offered: **a link is a screen's id, and the server turns it into an address**; an id that does not exist, or that this person may not see, gives no link. A test comes with it: a written address is refused, a known id passes.
 - More than 2 KiB of decorative script on a public page (FD-27): a founder's decision, not a plan's default. If it is to change, that is asked by itself.
 
 **What this changes above:** the field `views` is open instead of refused (A), and the read carries a declared key from the first day (B), so that it need not be renamed later. The order of work stays: list, then B, then C.
@@ -184,6 +188,18 @@ An earlier plan's "no" decides nothing here. This is what the page left out, sor
 
 The twelfth, `SiteOverview.svelte`, goes with this proposal for whatever is a count.
 
+### A made-up module as a check
+
+Wanted: a module folder that exists only for the check; if anything outside a named list has to change for it, the build goes red. **It cannot be an ordinary test.** The guards that ask about a module look at the modules compiled into them, so the made-up one has to be compiled in, and the server's tests built again.
+
+| Way | Measured or read | Verdict |
+|---|---|---|
+| Search the code for files that name modules, in an ordinary test | tried: 96 files name three or more modules, a new module touches 11 | says nothing useful |
+| A script puts the folder and its lines in, in a throwaway copy, then runs the guards | tried by hand with `toybox`: 6 minutes to build in a nearly empty target; 40 seconds when only the module changed; 4 minutes to run eight guard files, of which `kernel_invariants` 139 s and `pack_demo` 70 s (4 processors) | **my advice**; to run in CI it needs one step in `ci.yml` |
+| The guards take a list of modules as input, so the made-up one is handed to them | not tried; every guard file changes | cleanest, later: the four "may go" rows in the table above lead there |
+
+In the second way the list of files stands in one place, the script: the lines it may add are the list, each with its reason (`names.txt`, `shapes_allowed.txt`: reviewed on purpose). Not covered yet: `names_list` needs four more features (`mcp`, `charges`, `content`, `channels`), so a build of its own, which was not timed. It also cannot see a file that ought to change but that no guard asks for.
+
 ## Turned down
 
 - **The document in the dashboard, under `routes/<module>/`,** found by itself as `menu.ts` is: cheaper today, but the module stays in two places and its page outlives it when it is left out of the build.
@@ -193,6 +209,6 @@ The twelfth, `SiteOverview.svelte`, goes with this proposal for whatever is a co
 
 1. **F:** is `records` one general read, or one named read per record type?
 2. **F:** may `wording` serve the dashboard too?
-3. **F:** which of the options A to J belong in the first contract, because leaving room for them later would cost a renamed name? I say A and B.
+3. **F:** which of the options A to K belong in the first contract, because leaving room for them later would cost a renamed name? I say A and B.
 4. **F:** one contract for dashboard and public page, or two? If one: which name instead of `dashboard`?
 5. **The founder:** may these names and the one card list be made, with the shop's product list as the only page until it has been seen working?
