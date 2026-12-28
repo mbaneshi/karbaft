@@ -1,23 +1,25 @@
 # A module's address, the wide form, tried on offers
 
-Session `provision-fixes`, 28 December, after F's answer (12:50). Branch `claude/door-address-wide`, from `v0.18.44`'s head
-(`8a78d4726`). **A trial, not for merging.** It replaces the narrow trial on `claude/door-module-address`.
+Session `provision-fixes`, 28 December, after F's answer (12:50). Branch `claude/door-address-wide`, begun on `v0.18.44`'s head
+(`8a78d4726`), joined to `train/v0.18.47`. **A trial, not for merging.** It replaces the narrow trial on `claude/door-module-address`.
 F's four answers are built in: two names changed, and `Away` reads its target from a stored record.
 
 ## The one question for the founder
 
-**The row "Offers and demo links" brings 3 names, 147 kernel lines and lets all 8 of its doors go.** (7 of them if
-`claude/leave-offers-1` is in first.) The names and most of the lines are paid once: later rows use the same door.
+**The row "Offers and demo links" brings 3 names and 144 kernel lines and lets all 7 of its doors go.** The names and most of the
+lines are paid once: later rows use the same door.
 
-| | Before | After |
+Joined to `train/v0.18.47` (`8cd97d6ab`), which already holds `claude/leave-offers-1`:
+
+| | The train | Joined |
 |---|---|---|
-| Row: lines, doors, calls | 179, 8, 2 | 0, 0, 0 (the row leaves the map) |
+| Row: lines, doors, calls | 179, 7, 2 | 0, 0, 0 (the row leaves the map) |
 | `core::sdk` names | 93 | 96: `Address`, `AddressRequest`, `Answer` |
 | Ways to register on `ModuleBuilder` | unchanged | unchanged: `public_page` takes one more kind |
-| Kernel lines over the line budget | 0 | 147 (43,449 against 43,302): a claim file |
+| Kernel lines over the line budget | 0 | 144 (43,446 against 43,302): a claim file |
 | Kernel lines in a circle | 17,942 | 17,995 (+53) |
-| Server | 179 lines of offers | `addresses.rs`, 353 generic lines, under "Stays: server" |
-| Fallen counts, written down | | server lines naming a module 142 → 141; one module id; one door of "Page builder and look" |
+| Server | 179 lines of offers | `addresses.rs`, 357 generic lines, under "Stays: server" |
+| Server lines naming a module | 139 | 138, written down |
 
 The three rises stay red. No number was raised and no claim written.
 

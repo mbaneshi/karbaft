@@ -4,8 +4,8 @@
 //! **Adding a route group** (the registry seam, W0): create
 //! `api/<feature>.rs` with its `routes()`, then add one `pub mod <feature>;`
 //! line and one `<feature>::routes,` line to [`GROUPS`]. Nothing else in the
-//! server changes. Bazdid and Daftar are registered already, with no routes
-//! yet: their lanes only fill in their own files.
+//! server changes. Daftar is registered already, with no routes yet:
+//! its lane only fills in its own file.
 
 pub mod agent;
 pub mod ai_usage;
@@ -43,6 +43,7 @@ pub mod studio;
 pub mod theme;
 pub mod translations;
 pub mod views;
+pub mod visits;
 pub mod wallet;
 
 use crate::app::AppState;
@@ -51,7 +52,6 @@ use axum::{Router, middleware};
 /// Every `/v1` route group, merged in this order. Paths must not overlap.
 const GROUPS: &[fn() -> Router<AppState>] = &[
     auth::routes,
-    analytics::routes,
     agent::routes,
     changesets::routes,
     compositions::routes,
@@ -63,7 +63,7 @@ const GROUPS: &[fn() -> Router<AppState>] = &[
     wallet::routes,
     outbox::routes,
     site::routes,
-    bazdid::routes,
+    visits::routes,
     daftar::routes,
     theme::routes,
     storage::routes,
