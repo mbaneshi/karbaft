@@ -161,7 +161,7 @@ pub mod source {
 /// (`crates/modules/blocks`). Installed once at boot; a module adds its own
 /// blocks with `ModuleBuilder::block`.
 pub mod catalogue {
-    pub use crate::site::blocks::{Catalogue, install, uninstall};
+    pub use crate::site::blocks::{Catalogue, install};
 }
 
 /// The Jalali calendar and Persian digits.

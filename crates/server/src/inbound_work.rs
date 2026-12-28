@@ -235,3 +235,12 @@ impl Command for Process {
         }
     }
 }
+
+/// Processing stored provider events.
+pub(crate) fn register_commands(
+    commands: &mut karb_core::command::Commands,
+    pool: &sqlx::SqlitePool,
+    inbound: &std::sync::Arc<Hooks>,
+) {
+    commands.register(Process::new(pool.clone(), inbound.clone()));
+}

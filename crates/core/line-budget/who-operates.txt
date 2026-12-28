@@ -1,3 +1,3 @@
-# The operator on the server is made in the kernel (Actor::operator, auth.rs),
-# so that no crate outside it sets the kind of an actor.
-11
+# The actors code outside the kernel may make (actor.rs): the operator's new
+# constructor and the header of the file the three constructors moved to.
+18

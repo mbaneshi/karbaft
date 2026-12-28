@@ -401,3 +401,11 @@ async fn challenge(
         }
     }
 }
+
+/// Linking a person's messenger account.
+pub(crate) fn register_commands(
+    commands: &mut karb_core::command::Commands,
+    pool: &sqlx::SqlitePool,
+) {
+    commands.register(karb_core::notify::LinkCode::new(pool.clone()));
+}
