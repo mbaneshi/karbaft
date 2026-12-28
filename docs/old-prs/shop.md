@@ -10,7 +10,7 @@ Base `train/v0.18.36` `9ca369a13`.
 | #1407 (five Rust library updates) | take; in the combined run |
 | #1409 (six dashboard library updates) | take five; Playwright stays at 1.66.0 |
 | #917 (sample home pages for five trades) | replaced by the trades' own openings already in the base: dentist `9bb942f1`, mobile shop `be9349ed`, salon #1309, surveyor and law office #1320 |
-| #1082 (first-month guide to charges) | take its one commit `1799fce19`, ready 29th 12:00 |
+| #1082 (first-month guide to charges) | taken, ready: `65627dac` |
 
 ## #917
 
