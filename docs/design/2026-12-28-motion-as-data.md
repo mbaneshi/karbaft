@@ -18,15 +18,15 @@ The founder's list, in his words as relayed: continuous movement, appearing whil
 | 1 | (same tool, more words) | `scroll: drift`: a block moves a little slower than the page, never further than the gap under it | `local/any-motion` f3e071639, **parked** | written; Rust tests green; seen only in Chrome, on my own page | Firefox and Safari never seen; one consumer in the 21 sections read |
 | 1 | (same tool, more words) | `hold` short, long: a section keeps its one block in view for one or two more screens; released only by the keyboard | `local/any-motion` f3e071639, **parked** | written; Rust tests green; Chrome only | Firefox and Safari never seen; four consumers |
 | 2 | **Continuous movement** | nothing. A rule for it is on record and it refuses most of what is wanted now: `loop` limited to decorative things, within 5 seconds, or endless only with a control on the page (decisions M17, M18, `.claude-drafts/ui-program/shapes/package-5-motion.md`) | nowhere | **new** | everything; see 4.1 |
-| 3 | **A moving band** (a row that slides by itself) | nothing; the same note lists "a row that scrolls by itself" under *refused* | nowhere | **new** | everything; see 4.2 |
-| 4 | **A glowing background** | `hover: glow` exists (dev): a 2 px ring under a pointer. A glowing *surface*, still or breathing, does not; the sketch's "breathe" glow was refused with the loops | nowhere | **new** | everything; see 4.3 |
+| 3 | **A moving band** (a row that slides by itself) | nothing; **open**; my 22 Dec note refused "a row that scrolls by itself" | nowhere | **new** | everything; see 4.2 |
+| 4 | **A glowing background** | `hover: glow` exists (dev): a 2 px ring under a pointer. A glowing *surface*, still or breathing, does not; **open**; the sketch's "breathe" glow was refused with the loops (my note, 22 Dec) | nowhere | **new** | everything; see 4.3 |
 | 5 | **A glass header** | `header.stay`: the header stays in view from tablet width up (dev, `crates/server/src/header_ui.rs`). Nothing translucent | dev has the stay; glass is **new** | **new** (the stay stands) | see 4.4 |
 
 What dev has of the five, in one line: `enter` (3 words) and `hover` (`lift`, `glow`; `grow`, `underline` and `bar` are on lane A, not dev), plus the header's stay. Everything else of the five is parked or new.
 
 ## 2. What this page reopens
 
-Three decisions of the earlier note are *refusals*, and the founder's list asks for exactly what they refused. This page does not hide that:
+Three decisions of the earlier note are *refusals*; none is closed, no refusal is a reason to build or not to build, and the founder's list asks for exactly what they refused. Each is **open, was refused by session 2 on 22 Dec 2026** (my own recommendation, M17 and M18, a private shape note), with its cost and risk beside it in this page (sections 4 and 5) and in `docs/design/2026-12-28-css-html-coverage.md` section 5:
 
 - **M17, "no loop is built"**: reopened for tool 2 (continuous movement).
 - **"A row that scrolls by itself (a ticker)" and "a surface whose colours or pattern keep flowing"** (the refused list): reopened for tools 3 and 4.
