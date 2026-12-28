@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { base } from '$app/paths';
 	import { tick } from 'svelte';
 	import { NETWORK_ERROR, Problem } from '$lib/api';
 	import { changeset as changesetView } from '$lib/api/agent';
@@ -94,6 +95,8 @@
 		}
 	}
 
+	/** The item's own screen: the server names it without the dashboard's base path. */
+	const screenOf = (i: InboxItem) => `${base}${i.href}`;
 	const key = (i: InboxItem) => `${i.source}:${i.id}`;
 	const message = (e: unknown) => (e instanceof Problem ? problemMessage(e) : NETWORK_ERROR);
 
@@ -173,7 +176,7 @@
 	const act = (i: InboxItem, approve: boolean) =>
 		settle(i, async () => {
 			try {
-				return isRefusal(await decide(i, approve)) ? { text: INBOX.notDoneHere, href: hasOwnScreen(i) ? i.href : null } : null;
+				return isRefusal(await decide(i, approve)) ? { text: INBOX.notDoneHere, href: hasOwnScreen(i) ? screenOf(i) : null } : null;
 			} catch (e) {
 				// A follow-up card checks its case again at the tap: a refusal means nothing left.
 				if (approve && isProactive(i) && e instanceof Problem && e.status < 500) return { text: INBOX.notSent, href: null };
@@ -185,7 +188,7 @@
 	const approveDraft = (i: InboxItem, check: OutreachCheck) =>
 		settle(i, async () => {
 			const res = await approveOutreach(i.id, check.version);
-			if ('refused' in res) return { text: refusalMessage(res.refused), href: i.href };
+			if ('refused' in res) return { text: refusalMessage(res.refused), href: screenOf(i) };
 			toasts.show(res.state === 'approved' ? CRM.approvedManual : CRM.approvedSent, 'success');
 			return null;
 		});
@@ -319,7 +322,7 @@
 						{:else if hasOwnScreen(i)}
 							<a
 								class="primary-link"
-								href={i.href}
+								href={screenOf(i)}
 								aria-label={INBOX.actionLabel(INBOX.review, label)}
 								aria-describedby={summaryId}>{INBOX.review}</a
 							>
@@ -333,7 +336,7 @@
 							>
 						{/if}
 						{#if (canApprove(i) || (i.approve && check?.ok)) && hasOwnScreen(i)}
-							<Link href={i.href} aria-label={INBOX.actionLabel(INBOX.review, label)} aria-describedby={summaryId}>{INBOX.review}</Link>
+							<Link href={screenOf(i)} aria-label={INBOX.actionLabel(INBOX.review, label)} aria-describedby={summaryId}>{INBOX.review}</Link>
 						{/if}
 					</div>
 					{/if}
