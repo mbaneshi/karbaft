@@ -29,7 +29,7 @@ Commit 456e93afd, tree cc2a4aaf1. 22 parts, 11,163 tests, no red, `CHECK PASS`. 
 - The three longest parts: browser-dashboard 582 (all testing), without-leads 530 (160 building), release 514 (331 building). tests-p-z was 503 (243 building).
 - So the most time is freed by (1) starting by itself and taking the longest piece first, (2) the dashboard browser suite. Building once for all is third: it can save at most the 44 %, less the time to send the output.
 
-**Browser suite, four workers in place of two:** the same 1,046 tests, all green, 425 s. That is less than tonight's 582 s, but the same machine did them with two workers in 376 to 388 s this morning, when it did nothing else. So a gain is **not shown**. It is measured again on an idle machine.
+**Browser suite, four workers in place of two:** measured one after the other on the same machine: two workers 541 s, four 398 s, the same 1,046 tests, all green. Earlier tonight 582 and 425. So about a quarter less; `check-share` asks for four. (This morning two workers took 376 to 388 s there: the machine itself is slower at some hours.) No test and no picture is changed.
 
 ## Why five machines took longer than three
 
@@ -46,6 +46,21 @@ Compared with the three-machine run of this morning that was whole and green (tr
 - (a) and (b) are the cause: without them the same work takes **1,002 s, 16 min 42 s, on five machines**. (c) comes on top: with this morning's part times it is 742 s, 12 min 22 s. v0.18.50 should land between the two; it will be shown, not claimed.
 - The three-machine run was close to its best (1,225 against 1,144 reckoned): each machine had the same parts every time, so little had to be built again. That is what was lost with new shares every time.
 - No sixth machine before v0.18.50 has shown this.
+
+## Compiling, linking, testing, waiting
+
+The founder's question, for v0.18.49, five machines, 7,760 machine seconds from the first start to the last end:
+
+| Waiting | Tests running | Compiling | Linking |
+|---|---|---|---|
+| **3,434 s** | **2,521 s** | **about 1,710 s** | **about 235 s** |
+
+**In one sentence: waiting is the largest share, so neither sccache nor mold is tried now; the queue comes first, and it is measured on v0.18.50.**
+
+- Waiting is everything a machine did not work between the first start and the last end; set-up is not in it.
+- Linking was measured apart, once, on a warm folder, with a pass-through in front of the compiler and the linker: 24 % of building for `tests-p-z` (169 links, 0.9 s each), 21 % for `release`, 1 % for `binary`. The table applies that to the building of v0.18.49, so compiling and linking are reckoned from it, not read off.
+- mold could not reach 20 %: if linking cost nothing, each machine would save about 47 s of about 1,000, 5 %. Rust already links with `lld` here, which is fast.
+- sccache stays open for later. All building together is about 390 s a machine. It does not keep test programs, but it could keep our own libraries (`karb_core`, `karb_module_crm`, `karb_server`: about 100 s one after the other), which are built again for every piece. It is looked at again when v0.18.50 has shown what is left. The same repeat may go away without a new tool, because `mac-check` marks all files as new at the start of each run; that is one trial of its own, after v0.18.50.
 
 ## From v0.18.50 on: every machine takes its next piece itself
 
