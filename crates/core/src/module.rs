@@ -119,6 +119,7 @@ struct SettingsDecl {
 
 type DbCommand = Box<dyn FnOnce(Db) -> Box<dyn ErasedCommand> + Send>;
 type DbSource = Box<dyn FnOnce(Db) -> Arc<dyn InboxSource> + Send>;
+type DbOwnerWork = Box<dyn FnOnce(Db) -> Arc<dyn crate::owner_work::OwnerWork> + Send>;
 
 /// A built browser app served under `/<prefix>/` from the directory the site
 /// config names in `[apps] <module id>` (ADR 0027).
@@ -136,6 +137,7 @@ pub struct ModuleBuilder {
     setup: Vec<&'static str>,
     db_commands: Vec<DbCommand>,
     inbox: Vec<DbSource>,
+    owner_work: Option<DbOwnerWork>,
     pages: Vec<PublicPage>,
     templates: Vec<(&'static str, &'static str)>,
     sitemaps: Vec<Sitemap>,
@@ -196,6 +198,19 @@ impl ModuleBuilder {
     {
         self.inbox.push(Box::new(move |db| {
             Arc::new(build(db)) as Arc<dyn InboxSource>
+        }));
+    }
+
+    /// What waits for the owner and what the module still lacks
+    /// ([`crate::owner_work`]), built once at boot with the module's [`Db`]:
+    /// `m.owner_work(|db| Counts { db })`. One per module.
+    pub fn owner_work<W, F>(&mut self, build: F)
+    where
+        W: crate::owner_work::OwnerWork + 'static,
+        F: FnOnce(Db) -> W + Send + 'static,
+    {
+        self.owner_work = Some(Box::new(move |db| {
+            Arc::new(build(db)) as Arc<dyn crate::owner_work::OwnerWork>
         }));
     }
 
@@ -498,6 +513,7 @@ struct ModuleInfo {
     jobs: Vec<JobDecl>,
     subscriptions: Vec<SubscriptionDecl>,
     inbox: Vec<Arc<dyn InboxSource>>,
+    owner_work: Option<Arc<dyn crate::owner_work::OwnerWork>>,
 }
 
 struct Inner {
@@ -841,6 +857,7 @@ impl ModuleRegistry {
                 setup: Vec::new(),
                 db_commands: Vec::new(),
                 inbox: Vec::new(),
+                owner_work: None,
                 pages: Vec::new(),
                 templates: Vec::new(),
                 sitemaps: Vec::new(),
@@ -989,6 +1006,7 @@ impl ModuleRegistry {
                     }) as Arc<dyn InboxSource>
                 })
                 .collect();
+            let owner_work = builder.owner_work.map(|build| build(db.clone()));
             for build in builder.db_commands {
                 guarded.push(Guarded {
                     module: manifest.id.clone(),
@@ -1041,6 +1059,7 @@ impl ModuleRegistry {
                 jobs: builder.jobs,
                 subscriptions: builder.subscriptions,
                 inbox,
+                owner_work,
             });
         }
 
@@ -1249,6 +1268,14 @@ impl ModuleRegistry {
     pub fn inbox_sources(&self) -> Vec<Arc<dyn InboxSource>> {
         let m = self.inner.modules.iter();
         m.flat_map(|m| m.inbox.iter().cloned()).collect()
+    }
+
+    /// Every module's owner-work answers, `(module id, answers)`, in module
+    /// order, switched on or off: the caller asks only the ones it needs.
+    pub fn owner_work(&self) -> Vec<(String, Arc<dyn crate::owner_work::OwnerWork>)> {
+        let m = self.inner.modules.iter();
+        m.filter_map(|m| Some((m.manifest.id.clone(), m.owner_work.clone()?)))
+            .collect()
     }
 
     /// Every module's templates, `(name, source)`.

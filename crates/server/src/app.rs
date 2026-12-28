@@ -928,7 +928,6 @@ async fn build_parts(
     let sold = karb_core::module::module_features(&modules)?;
     let gate = Arc::new(Gate::new(pool.clone(), clock.clone(), prices, sold));
     gate.close_ended(ids.clone()).await?;
-    crate::readiness::refuse_unfillable(&gate, pool.clone(), config.control_room.is_some());
     let modules = ModuleRegistry::build_gated(
         modules,
         pool.clone(),
@@ -941,6 +940,9 @@ async fn build_parts(
         gate.clone(),
     )
     .await?;
+    // A sale is judged by what the module says it lacks, so the refusal is
+    // bound once the modules exist; nothing is sold before then.
+    crate::readiness::refuse_unfillable(&gate, modules.owner_work(), config.control_room.is_some());
     commands.register(entitlement::Purchase {
         registry: modules.clone(),
         gate: gate.clone(),

@@ -7,9 +7,10 @@
 
 use crate::app::AppState;
 use karb_core::entitlement::Gate;
+use karb_core::owner_work::OwnerWork;
 use karb_core::wallet;
 use serde_json::{Value, json};
-use sqlx::SqlitePool;
+use std::sync::Arc;
 
 /// The first missing step of a module. `path` is the dashboard screen it is
 /// filled on; `None` when the panel has none (the operator loads the data).
@@ -17,8 +18,15 @@ pub struct Missing {
     pub path: Option<&'static str>,
 }
 
-/// The modules with a public page that shows the owner's own rows.
-pub(crate) const MODULES: [&str; 4] = ["appointments", "shop", "licenses", "journeys"];
+/// The modules that can say what they lack (`OwnerWork::first_missing`).
+fn modules(state: &AppState) -> Vec<String> {
+    state
+        .modules
+        .owner_work()
+        .into_iter()
+        .map(|(id, _)| id)
+        .collect()
+}
 
 /// The modules the site was given for what it already had on.
 async fn from_upgrade(state: &AppState) -> Vec<String> {
@@ -32,13 +40,13 @@ async fn from_upgrade(state: &AppState) -> Vec<String> {
     })
 }
 
-/// Which of [`MODULES`] the site's price list sells and does not already hold
+/// Which of [`modules`] the site's price list sells and does not already hold
 /// from the upgrade.
-async fn sold(state: &AppState) -> Vec<&'static str> {
+async fn sold(state: &AppState) -> Vec<String> {
     let held = from_upgrade(state).await;
     let config = state.config.wallet.as_ref().and_then(|w| w.prices.as_ref());
     match wallet::prices(&state.read_pool, config).await {
-        Ok((list, _)) => MODULES
+        Ok((list, _)) => modules(state)
             .into_iter()
             .filter(|m| !held.iter().any(|h| h == m))
             .filter(|m| {
@@ -57,18 +65,17 @@ async fn holds(state: &AppState, sql: &'static str) -> sqlx::Result<bool> {
     sqlx::query_scalar(sql).fetch_one(&state.read_pool).await
 }
 
-async fn step(state: &AppState, module: &str) -> sqlx::Result<Option<Missing>> {
-    let at = |path| Some(Missing { path });
-    Ok(match module {
-        "appointments" => crate::booking_facts::first_missing_step(&state.read_pool)
-            .await?
-            .map(|path| Missing { path: Some(path) }),
-        "shop" => crate::shop_facts::first_missing_step(&state.read_pool)
-            .await?
-            .map(|path| Missing { path: Some(path) }),
-        "licenses" | "journeys" if !holds(state, LICENCES).await? => at(None),
-        _ => None,
-    })
+/// What `module` says it lacks; nothing for a module that cannot say.
+async fn step(state: &AppState, module: &str) -> anyhow::Result<Option<Missing>> {
+    let work = state
+        .modules
+        .owner_work()
+        .into_iter()
+        .find(|(id, _)| id == module);
+    let Some((_, work)) = work else {
+        return Ok(None);
+    };
+    Ok(work.first_missing().await?.map(|path| Missing { path }))
 }
 
 /// What the sheet says too, where the panel has no screen for the data.
@@ -78,30 +85,32 @@ const NOT_LOADED: &str = "فهرست مجوزها هنوز روی این سای�
 const NOT_A_CONTROL_ROOM: &str = "این بخش فقط روی سایت اتاق کنترل کار می‌کند و اینجا فروخته نمی‌شود.";
 
 /// A purchase is refused where paying could not be followed by filling the
-/// module in (no rows, and no panel screen for them), and for the control
-/// room's module on a site that is not one. A failed read refuses too, since
-/// money is at stake.
-pub(crate) fn refuse_unfillable(gate: &Gate, pool: SqlitePool, control_room: bool) {
+/// module in: it lacks something no panel screen fills (its `first_missing`
+/// is `Some(None)`; today the licences and the journeys made of them). Asked
+/// of the module whether it is switched on or not: a sale comes first. Also
+/// refused: the control room's module on a site that is not one. A failed
+/// read refuses too, since money is at stake.
+pub(crate) fn refuse_unfillable(
+    gate: &Gate,
+    work: Vec<(String, Arc<dyn OwnerWork>)>,
+    control_room: bool,
+) {
+    let work = Arc::new(work);
     gate.refuse_sale_when(Box::new(move |feature| {
-        let pool = pool.clone();
+        let work = work.clone();
         Box::pin(async move {
             if !control_room && feature == format!("module:{}", crate::pack::FLEET_MODULE) {
                 return Ok(Some(NOT_A_CONTROL_ROOM.to_owned()));
             }
-            let needs_licences = matches!(feature.as_str(), "module:licenses" | "module:journeys");
-            let empty = needs_licences
-                && !sqlx::query_scalar::<_, bool>(LICENCES)
-                    .fetch_one(&pool)
-                    .await?;
-            Ok(empty.then(|| NOT_LOADED.to_owned()))
+            let module = feature.strip_prefix("module:").unwrap_or_default();
+            let Some((_, answers)) = work.iter().find(|(id, _)| id == module) else {
+                return Ok(None);
+            };
+            let unfillable = matches!(answers.first_missing().await?, Some(None));
+            Ok(unfillable.then(|| NOT_LOADED.to_owned()))
         })
     }));
 }
-
-/// A demo's made-up licences ([`crate::pack_demo::DEMO_LICENCE_PREFIX`]) are
-/// not loaded licences.
-const LICENCES: &str =
-    "SELECT EXISTS(SELECT 1 FROM licenses_license WHERE id NOT LIKE 'nemooneh-%')";
 
 /// Whether `module` waits for licences and holds only a demo's samples.
 pub(crate) async fn only_samples(state: &AppState, module: &str) -> bool {
@@ -122,7 +131,7 @@ async fn lacks(state: &AppState, module: &str) -> Option<Missing> {
 
 /// What `module` still lacks, whether it is on or off.
 pub(crate) async fn missing(state: &AppState, module: &str) -> Option<Missing> {
-    if !sold(state).await.contains(&module) {
+    if !sold(state).await.iter().any(|m| m == module) {
         return None;
     }
     lacks(state, module).await
@@ -138,7 +147,7 @@ pub async fn describe(state: &AppState, modules: &mut Value) {
     let sold = sold(state).await;
     for m in modules.as_array_mut().into_iter().flatten() {
         let id = m["id"].as_str().unwrap_or_default().to_owned();
-        if sold.contains(&id.as_str())
+        if sold.contains(&id)
             && let Some(missing) = lacks(state, &id).await
         {
             m["setup"] = json!({"path": missing.path});
@@ -151,7 +160,7 @@ pub async fn describe(state: &AppState, modules: &mut Value) {
 pub(crate) async fn closed_addresses(state: &AppState) -> Vec<String> {
     let mut waits = Vec::new();
     for module in sold(state).await {
-        if state.modules.is_enabled(module) && lacks(state, module).await.is_some() {
+        if state.modules.is_enabled(&module) && lacks(state, &module).await.is_some() {
             waits.push(module);
         }
     }
@@ -159,10 +168,10 @@ pub(crate) async fn closed_addresses(state: &AppState) -> Vec<String> {
         .modules
         .public_pages()
         .into_iter()
-        .filter(|(module, _)| waits.contains(&module.as_str()) || state.modules.withheld(module))
+        .filter(|(module, _)| waits.contains(module) || state.modules.withheld(module))
         .filter_map(|(_, page)| page.path.split("/{").next().map(str::to_owned))
         .collect();
-    if waits.contains(&crate::booking::MODULE) {
+    if waits.iter().any(|m| m == crate::booking::MODULE) {
         // The home page stays listed whatever it holds.
         let slugs: Result<Vec<String>, _> = sqlx::query_scalar(
             "SELECT DISTINCT json_extract(p.data, '$.slug') FROM site_page p, json_tree(p.data) t

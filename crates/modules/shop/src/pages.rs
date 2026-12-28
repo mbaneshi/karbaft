@@ -30,143 +30,292 @@ use karb_core::sdk::{
     sqlx,
 };
 
-/// The shop pages' fixed wording, `[fa, ar, en]` (ADR 0028, slice 4).
-const WORDING: &[(&str, [&str; 3])] = &[
-    ("shop.products", ["محصولات", "المنتجات", "Products"]),
-    ("shop.path", ["مسیر", "المسار", "Breadcrumb"]),
-    ("shop.categories", ["دسته‌ها", "الفئات", "Categories"]),
-    ("shop.all", ["همه", "الكل", "All"]),
+/// The shop pages' fixed wording, by language code (ADR 0028, slice 4).
+const WORDING: &[(&str, &[(&str, &str)])] = &[
+    (
+        "shop.products",
+        &[("fa", "محصولات"), ("ar", "المنتجات"), ("en", "Products")],
+    ),
+    (
+        "shop.path",
+        &[("fa", "مسیر"), ("ar", "المسار"), ("en", "Breadcrumb")],
+    ),
+    (
+        "shop.categories",
+        &[("fa", "دسته‌ها"), ("ar", "الفئات"), ("en", "Categories")],
+    ),
+    ("shop.all", &[("fa", "همه"), ("ar", "الكل"), ("en", "All")]),
     (
         "shop.none",
-        [
-            "هنوز کالایی اینجا نیست.",
-            "لا توجد منتجات هنا بعد.",
-            "No products here yet.",
+        &[
+            ("fa", "هنوز کالایی اینجا نیست."),
+            ("ar", "لا توجد منتجات هنا بعد."),
+            ("en", "No products here yet."),
         ],
     ),
     (
         "shop.none_preview",
-        [
-            "هنوز محصولی منتشر نشده است؛ بازدیدکننده این بخش را نمی‌بیند.",
-            "لم يُنشر أي منتج بعد؛ لا يرى الزائر هذا القسم.",
-            "Nothing is published yet, so visitors do not see this section.",
+        &[
+            (
+                "fa",
+                "هنوز محصولی منتشر نشده است؛ بازدیدکننده این بخش را نمی‌بیند.",
+            ),
+            ("ar", "لم يُنشر أي منتج بعد؛ لا يرى الزائر هذا القسم."),
+            (
+                "en",
+                "Nothing is published yet, so visitors do not see this section.",
+            ),
         ],
     ),
     (
         "shop.none_in_category",
-        [
-            "در این دسته هنوز محصولی منتشر نشده است؛ بازدیدکننده این بخش را نمی‌بیند.",
-            "لم يُنشر أي منتج في هذه الفئة بعد؛ لا يرى الزائر هذا القسم.",
-            "Nothing in this category is published yet, so visitors do not see this section.",
+        &[
+            (
+                "fa",
+                "در این دسته هنوز محصولی منتشر نشده است؛ بازدیدکننده این بخش را نمی‌بیند.",
+            ),
+            (
+                "ar",
+                "لم يُنشر أي منتج في هذه الفئة بعد؛ لا يرى الزائر هذا القسم.",
+            ),
+            (
+                "en",
+                "Nothing in this category is published yet, so visitors do not see this section.",
+            ),
         ],
     ),
     (
         "shop.empty",
-        [
-            "فهرست ما هنوز اینجا قرار نگرفته است.",
-            "قائمتنا ليست هنا بعد.",
-            "Our list is not here yet.",
+        &[
+            ("fa", "فهرست ما هنوز اینجا قرار نگرفته است."),
+            ("ar", "قائمتنا ليست هنا بعد."),
+            ("en", "Our list is not here yet."),
         ],
     ),
-    ("shop.call", ["تماس بگیرید", "اتصل بنا", "Contact us"]),
-    ("shop.in", ["موجود", "متوفر", "In stock"]),
-    ("shop.no_photo", ["بدون عکس", "بدون صورة", "No photo"]),
+    (
+        "shop.call",
+        &[
+            ("fa", "تماس بگیرید"),
+            ("ar", "اتصل بنا"),
+            ("en", "Contact us"),
+        ],
+    ),
+    (
+        "shop.in",
+        &[("fa", "موجود"), ("ar", "متوفر"), ("en", "In stock")],
+    ),
+    (
+        "shop.no_photo",
+        &[("fa", "بدون عکس"), ("ar", "بدون صورة"), ("en", "No photo")],
+    ),
     (
         "shop.call_title",
-        ["قیمت با تماس", "السعر عند الاتصال", "Price on request"],
+        &[
+            ("fa", "قیمت با تماس"),
+            ("ar", "السعر عند الاتصال"),
+            ("en", "Price on request"),
+        ],
     ),
     (
         "shop.call_note",
-        [
-            "خدمات و کالاهایی که قیمتشان را با یک تماس می‌گوییم.",
-            "خدمات ومنتجات نخبرك بسعرها عند الاتصال.",
-            "Services and products we quote when you contact us.",
+        &[
+            ("fa", "خدمات و کالاهایی که قیمتشان را با یک تماس می‌گوییم."),
+            ("ar", "خدمات ومنتجات نخبرك بسعرها عند الاتصال."),
+            ("en", "Services and products we quote when you contact us."),
         ],
     ),
     (
         "shop.find",
-        ["یافتن کالا", "البحث عن منتج", "Find a product"],
-    ),
-    ("shop.search", ["جست‌وجو", "بحث", "Search"]),
-    (
-        "shop.search_hint",
-        [
-            "نام یا کد کالا",
-            "اسم المنتج أو رمزه",
-            "Product name or code",
+        &[
+            ("fa", "یافتن کالا"),
+            ("ar", "البحث عن منتج"),
+            ("en", "Find a product"),
         ],
     ),
-    ("shop.sort", ["ترتیب", "الترتيب", "Sort by"]),
-    ("shop.sort.newest", ["تازه‌ترین", "الأحدث", "Newest"]),
-    ("shop.sort.cheapest", ["ارزان‌ترین", "الأرخص", "Cheapest"]),
-    ("shop.sort.dearest", ["گران‌ترین", "الأغلى", "Most expensive"]),
+    (
+        "shop.search",
+        &[("fa", "جست‌وجو"), ("ar", "بحث"), ("en", "Search")],
+    ),
+    (
+        "shop.search_hint",
+        &[
+            ("fa", "نام یا کد کالا"),
+            ("ar", "اسم المنتج أو رمزه"),
+            ("en", "Product name or code"),
+        ],
+    ),
+    (
+        "shop.sort",
+        &[("fa", "ترتیب"), ("ar", "الترتيب"), ("en", "Sort by")],
+    ),
+    (
+        "shop.sort.newest",
+        &[("fa", "تازه‌ترین"), ("ar", "الأحدث"), ("en", "Newest")],
+    ),
+    (
+        "shop.sort.cheapest",
+        &[("fa", "ارزان‌ترین"), ("ar", "الأرخص"), ("en", "Cheapest")],
+    ),
+    (
+        "shop.sort.dearest",
+        &[
+            ("fa", "گران‌ترین"),
+            ("ar", "الأغلى"),
+            ("en", "Most expensive"),
+        ],
+    ),
     (
         "shop.min",
-        ["از قیمت (تومان)", "السعر من (تومان)", "Price from (toman)"],
+        &[
+            ("fa", "از قیمت (تومان)"),
+            ("ar", "السعر من (تومان)"),
+            ("en", "Price from (toman)"),
+        ],
     ),
     (
         "shop.max",
-        ["تا قیمت (تومان)", "السعر إلى (تومان)", "Price to (toman)"],
+        &[
+            ("fa", "تا قیمت (تومان)"),
+            ("ar", "السعر إلى (تومان)"),
+            ("en", "Price to (toman)"),
+        ],
     ),
     (
         "shop.only_in",
-        ["فقط کالاهای موجود", "المتوفر فقط", "In stock only"],
+        &[
+            ("fa", "فقط کالاهای موجود"),
+            ("ar", "المتوفر فقط"),
+            ("en", "In stock only"),
+        ],
     ),
     (
         "shop.filters",
-        ["قیمت و موجودی", "السعر والتوفر", "Price and stock"],
+        &[
+            ("fa", "قیمت و موجودی"),
+            ("ar", "السعر والتوفر"),
+            ("en", "Price and stock"),
+        ],
     ),
-    ("shop.apply", ["نمایش", "عرض", "Show"]),
+    (
+        "shop.apply",
+        &[("fa", "نمایش"), ("ar", "عرض"), ("en", "Show")],
+    ),
     (
         "shop.clear",
-        ["پاک کردن فیلترها", "مسح الفلاتر", "Clear filters"],
+        &[
+            ("fa", "پاک کردن فیلترها"),
+            ("ar", "مسح الفلاتر"),
+            ("en", "Clear filters"),
+        ],
     ),
-    ("shop.count", ["کالا", "منتج", "products"]),
+    (
+        "shop.count",
+        &[("fa", "کالا"), ("ar", "منتج"), ("en", "products")],
+    ),
     (
         "shop.no_match",
-        [
-            "کالایی با این مشخصات پیدا نشد.",
-            "لم نجد منتجًا بهذه المواصفات.",
-            "No product matches these filters.",
+        &[
+            ("fa", "کالایی با این مشخصات پیدا نشد."),
+            ("ar", "لم نجد منتجًا بهذه المواصفات."),
+            ("en", "No product matches these filters."),
         ],
     ),
     (
         "shop.photos",
-        ["عکس‌های کالا", "صور المنتج", "Product photos"],
+        &[
+            ("fa", "عکس‌های کالا"),
+            ("ar", "صور المنتج"),
+            ("en", "Product photos"),
+        ],
     ),
-    ("shop.photo", ["عکس", "صورة", "Photo"]),
-    ("shop.specs", ["مشخصات", "المواصفات", "Specifications"]),
-    ("shop.about", ["توضیحات", "الوصف", "Description"]),
+    (
+        "shop.photo",
+        &[("fa", "عکس"), ("ar", "صورة"), ("en", "Photo")],
+    ),
+    (
+        "shop.specs",
+        &[
+            ("fa", "مشخصات"),
+            ("ar", "المواصفات"),
+            ("en", "Specifications"),
+        ],
+    ),
+    (
+        "shop.about",
+        &[("fa", "توضیحات"), ("ar", "الوصف"), ("en", "Description")],
+    ),
     (
         "shop.related",
-        ["کالاهای مرتبط", "منتجات ذات صلة", "Related products"],
+        &[
+            ("fa", "کالاهای مرتبط"),
+            ("ar", "منتجات ذات صلة"),
+            ("en", "Related products"),
+        ],
     ),
-    ("shop.out", ["ناموجود", "غير متوفر", "Out of stock"]),
+    (
+        "shop.out",
+        &[
+            ("fa", "ناموجود"),
+            ("ar", "غير متوفر"),
+            ("en", "Out of stock"),
+        ],
+    ),
     (
         "shop.more",
-        ["کالاهای بیشتر", "المزيد من المنتجات", "More products"],
+        &[
+            ("fa", "کالاهای بیشتر"),
+            ("ar", "المزيد من المنتجات"),
+            ("en", "More products"),
+        ],
     ),
-    ("shop.code", ["کد کالا", "رمز المنتج", "Product code"]),
-    ("shop.has", ["دارد", "نعم", "Yes"]),
-    ("shop.hasnt", ["ندارد", "لا", "No"]),
+    (
+        "shop.code",
+        &[
+            ("fa", "کد کالا"),
+            ("ar", "رمز المنتج"),
+            ("en", "Product code"),
+        ],
+    ),
+    ("shop.has", &[("fa", "دارد"), ("ar", "نعم"), ("en", "Yes")]),
+    ("shop.hasnt", &[("fa", "ندارد"), ("ar", "لا"), ("en", "No")]),
     (
         "shop.request",
-        ["درخواست خرید", "طلب شراء", "Request to buy"],
+        &[
+            ("fa", "درخواست خرید"),
+            ("ar", "طلب شراء"),
+            ("en", "Request to buy"),
+        ],
     ),
     (
         "shop.thanks",
-        [
-            "درخواست شما رسید؛ به‌زودی تماس می‌گیریم.",
-            "وصلنا طلبك، وسنتواصل معك قريبًا.",
-            "Thank you, we received your request and will be in touch soon.",
+        &[
+            ("fa", "درخواست شما رسید؛ به‌زودی تماس می‌گیریم."),
+            ("ar", "وصلنا طلبك، وسنتواصل معك قريبًا."),
+            (
+                "en",
+                "Thank you, we received your request and will be in touch soon.",
+            ),
         ],
     ),
-    ("shop.name", ["نام", "الاسم", "Name"]),
-    ("shop.phone", ["تلفن", "الهاتف", "Phone"]),
-    ("shop.message", ["پیام", "الرسالة", "Message"]),
+    (
+        "shop.name",
+        &[("fa", "نام"), ("ar", "الاسم"), ("en", "Name")],
+    ),
+    (
+        "shop.phone",
+        &[("fa", "تلفن"), ("ar", "الهاتف"), ("en", "Phone")],
+    ),
+    (
+        "shop.message",
+        &[("fa", "پیام"), ("ar", "الرسالة"), ("en", "Message")],
+    ),
     (
         "shop.send",
-        ["فرستادن درخواست", "إرسال الطلب", "Send request"],
+        &[
+            ("fa", "فرستادن درخواست"),
+            ("ar", "إرسال الطلب"),
+            ("en", "Send request"),
+        ],
     ),
 ];
 
@@ -500,11 +649,11 @@ mod tests {
     #[test]
     fn the_wording_says_request_never_cart_or_order() {
         for (key, texts) in WORDING {
-            for text in texts {
+            for (_, text) in *texts {
                 assert_eq!(buying_words(text), [""; 0], "{key}: {text}");
             }
         }
-        let fa = |key: &str| WORDING.iter().find(|(k, _)| *k == key).unwrap().1[0];
+        let fa = |key: &str| WORDING.iter().find(|(k, _)| *k == key).unwrap().1[0].1;
         assert_eq!(fa("shop.request"), "درخواست خرید");
     }
 

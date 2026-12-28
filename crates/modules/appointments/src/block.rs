@@ -19,17 +19,35 @@ const TEMPLATE: &str = "appointments/services_block.html";
 /// The word after a number of minutes, `[fa, ar, en]`.
 const MINUTES: [&str; 3] = ["دقیقه", "دقيقة", "minutes"];
 
-/// The block's fixed wording, `[fa, ar, en]` (ADR 0028).
-const WORDING: &[(&str, [&str; 3])] = &[
+/// The block's fixed wording, by language code (ADR 0028).
+const WORDING: &[(&str, &[(&str, &str)])] = &[
     (
         "appointments.none",
-        [
-            "بازدیدکننده این بخش را نمی‌بیند: هنوز خدمت فعالی ثبت نشده است.",
-            "لا يرى الزائر هذا القسم: لا توجد بعد خدمة نشطة.",
-            "Visitors do not see this section: there is no active service yet.",
+        &[
+            (
+                "fa",
+                "بازدیدکننده این بخش را نمی‌بیند: هنوز خدمت فعالی ثبت نشده است.",
+            ),
+            ("ar", "لا يرى الزائر هذا القسم: لا توجد بعد خدمة نشطة."),
+            (
+                "en",
+                "Visitors do not see this section: there is no active service yet.",
+            ),
+            (
+                "pt",
+                "Os visitantes não veem esta secção: ainda não há nenhum serviço ativo.",
+            ),
         ],
     ),
-    ("appointments.minutes", MINUTES),
+    (
+        "appointments.minutes",
+        &[
+            ("fa", MINUTES[0]),
+            ("ar", MINUTES[1]),
+            ("en", MINUTES[2]),
+            ("pt", "minutos"),
+        ],
+    ),
 ];
 
 #[derive(Debug, Deserialize, JsonSchema)]

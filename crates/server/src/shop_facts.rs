@@ -17,11 +17,6 @@ use sqlx::SqlitePool;
 mod with {
     use super::*;
 
-    pub async fn first_missing_step(pool: &SqlitePool) -> sqlx::Result<Option<&'static str>> {
-        let mut conn = pool.acquire().await?;
-        karb_module_shop::first_missing_step(&mut conn).await
-    }
-
     pub async fn delivery_and_payment(pool: &SqlitePool) -> sqlx::Result<(bool, bool)> {
         let mut conn = pool.acquire().await?;
         karb_module_shop::delivery_and_payment(&mut conn).await
@@ -30,11 +25,6 @@ mod with {
     pub async fn has_own_product(pool: &SqlitePool) -> sqlx::Result<bool> {
         let mut conn = pool.acquire().await?;
         karb_module_shop::has_own_product(&mut conn).await
-    }
-
-    pub async fn new_requests(pool: &SqlitePool) -> sqlx::Result<(i64, Option<String>)> {
-        let mut conn = pool.acquire().await?;
-        karb_module_shop::new_requests(&mut conn).await
     }
 
     pub async fn sample_rows(pool: &SqlitePool) -> sqlx::Result<Vec<(&'static str, String)>> {
@@ -52,20 +42,12 @@ pub use with::*;
 mod without {
     use super::*;
 
-    pub async fn first_missing_step(_: &SqlitePool) -> sqlx::Result<Option<&'static str>> {
-        Ok(None)
-    }
-
     pub async fn delivery_and_payment(_: &SqlitePool) -> sqlx::Result<(bool, bool)> {
         Ok((false, false))
     }
 
     pub async fn has_own_product(_: &SqlitePool) -> sqlx::Result<bool> {
         Ok(false)
-    }
-
-    pub async fn new_requests(_: &SqlitePool) -> sqlx::Result<(i64, Option<String>)> {
-        Ok((0, None))
     }
 
     pub async fn sample_rows(_: &SqlitePool) -> sqlx::Result<Vec<(&'static str, String)>> {
@@ -85,10 +67,8 @@ mod tests {
     #[tokio::test]
     async fn a_build_without_the_shop_answers_nothing_to_every_question() {
         let pool = SqlitePool::connect("sqlite::memory:").await.unwrap();
-        assert_eq!(first_missing_step(&pool).await.unwrap(), None);
         assert_eq!(delivery_and_payment(&pool).await.unwrap(), (false, false));
         assert!(!has_own_product(&pool).await.unwrap());
-        assert_eq!(new_requests(&pool).await.unwrap(), (0, None));
         assert!(sample_rows(&pool).await.unwrap().is_empty());
     }
 }
