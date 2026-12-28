@@ -78,7 +78,7 @@ pub async fn observe(state: &AppState, provider: &str, o: Observation) -> anyhow
     };
     let ctx = Ctx {
         lang: None,
-        actor: Actor::system(),
+        actor: Actor::job(&[]),
         clock: state.clock.clone(),
         ids: state.ids.clone(),
         cause: Some("sms:gateway-health".to_owned()),

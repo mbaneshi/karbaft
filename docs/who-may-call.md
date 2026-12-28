@@ -31,3 +31,5 @@ Another home (a second site calling this one) is left out until a command needs 
 ## Job only
 
 A command that only the site's jobs may run names `Job` alone. mcp's five calls of `job_only(ctx)` in the command bodies (`content.publication.record`, `.claim`, `.finish`, `mcp.key.revoke_for_user`, `mcp.api.sweep`) become that declaration, and a test walks every command declared for jobs alone and expects a person to be refused.
+
+The operator on the command line (`Actor::operator`) is a `Job`, so it can run the commands declared for jobs.

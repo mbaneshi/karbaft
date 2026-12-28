@@ -584,11 +584,7 @@ async fn limited(
 async fn release_hold(state: &AppState, booking: &str) {
     let ctx = Ctx {
         lang: None,
-        actor: Actor {
-            kind: ActorKind::System,
-            perms: vec!["appointment:system".into()],
-            ..Actor::system()
-        },
+        actor: Actor::job(&["appointment:system"]),
         clock: state.clock.clone(),
         ids: state.ids.clone(),
         cause: None,

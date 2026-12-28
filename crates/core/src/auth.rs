@@ -68,6 +68,17 @@ impl Actor {
         }
     }
 
+    /// The operator running a command on the server itself: a system actor
+    /// (`Caller::Job`) recorded as `sub`, with no permissions until the
+    /// command line gives it some.
+    pub fn operator(sub: &str) -> Actor {
+        Actor {
+            sub: sub.to_owned(),
+            username: "operator".to_owned(),
+            ..Actor::system()
+        }
+    }
+
     /// An anonymous public caller holding exactly `perms` (normally
     /// `ModuleRegistry::intake_perms`).
     pub fn visitor(perms: Vec<String>) -> Actor {

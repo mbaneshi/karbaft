@@ -360,7 +360,7 @@ async fn revisions_newest_first() {
 }
 
 #[tokio::test]
-async fn visitor_runs_only_auto_commands() {
+async fn a_visitor_is_refused_an_ask_command() {
     let t = setup().await;
     let out = t
         .commands
@@ -382,6 +382,26 @@ async fn visitor_runs_only_auto_commands() {
     assert_eq!(
         count(&t.pool, "SELECT COUNT(*) FROM tickets_ticket").await,
         1
+    );
+}
+
+#[tokio::test]
+async fn a_visitor_is_refused_an_auto_command_that_does_not_name_visitors() {
+    let t = setup().await;
+    // `ticket.create` runs by itself and takes people, agents and jobs.
+    let visitor = Ctx::system(Actor::visitor(vec!["ticket:write".into()]));
+    let r = t
+        .commands
+        .run(
+            &visitor,
+            "ticket.create",
+            json!({"data": {"name": "a", "phone": "09120000000", "status": ""}}),
+        )
+        .await;
+    assert!(matches!(r, Err(CommandError::Forbidden { .. })), "{r:?}");
+    assert_eq!(
+        count(&t.pool, "SELECT COUNT(*) FROM tickets_ticket").await,
+        0
     );
 }
 
