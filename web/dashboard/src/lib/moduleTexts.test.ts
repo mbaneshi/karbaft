@@ -1,9 +1,20 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import SAME from './messages/fixtures/crm-same-words.json';
 import SHARED_EN from './messages/en/server-names.json';
 import SHARED_PT from './messages/pt/server-names.json';
-import CRM_EN from '../routes/crm/names/en.json';
-import CRM_PT from '../routes/crm/names/pt.json';
+
+/** One fixture per moved module, written from the shared files BEFORE the move. */
+interface Same {
+	guides: Record<string, Record<string, unknown>>;
+	about: Record<string, string>;
+	needs?: Record<string, string>;
+	feature: Record<string, string>;
+	inboxSource?: Record<string, string>;
+	names: { en: Record<string, string>; pt: Record<string, string> };
+}
+const FIXTURES = import.meta.glob<Same>('./messages/fixtures/*-same-words.json', { eager: true, import: 'default' });
+const NAMES = import.meta.glob<Record<string, string>>('../routes/*/names/*.json', { eager: true, import: 'default' });
+const moduleOf = (file: string) => /fixtures\/([a-z_]+)-same-words/.exec(file)![1];
+const INBOX_SOURCE: Record<string, string> = { crm: 'crm_outreach_draft' };
 
 afterEach(() => localStorage.removeItem('karb.dashboard.lang'));
 
@@ -19,43 +30,47 @@ async function shared(lang: 'fa' | 'en' | 'pt') {
 }
 
 /**
- * crm's guides, its sentence on the modules screen, its name on the usage screen, its inbox source and its
- * server names moved from the shared files into routes/crm. The file `fixtures/crm-same-words.json`
- * was written from the shared files BEFORE the move, in the three languages: every word is the same
- * after it (the idea of session 6's wording_same_words for booking).
+ * A module's guides, its sentence on the modules screen, what it needs, its name on the usage screen, its
+ * inbox source and its server names moved from the shared files into routes/<module>. Each fixture was
+ * written from the shared files BEFORE the move, in the three languages: every word is the same after it
+ * (the idea of session 6's wording_same_words for booking).
  */
-describe('crm\'s texts are word for word what they were in the shared files', () => {
-	for (const lang of ['fa', 'en', 'pt'] as const) {
-		it(`${lang}: guides, about, feature, inbox source`, async () => {
-			const t = await shared(lang);
-			for (const [path, guide] of Object.entries(SAME.guides[lang])) expect(t.GUIDES[path], path).toEqual(guide);
-			expect(t.MODULES.about.crm).toBe(SAME.about[lang]);
-			expect(t.USAGE.features.crm).toBe(SAME.feature[lang]);
-			expect(t.INBOX.sources.crm_outreach_draft).toBe(SAME.inboxSource[lang]);
-		});
-	}
-
-	for (const [lang, names] of [['en', CRM_EN], ['pt', CRM_PT]] as const) {
-		it(`${lang}: the dashboard still translates what the crm crate sends, from the module's own file`, async () => {
-			localStorage.setItem('karb.dashboard.lang', lang);
-			vi.resetModules();
-			const { named } = await import('$lib/serverNames');
-			const sample = Object.keys(names).slice(0, 5);
-			const served = await named('/v1/modules', sample.map((label) => ({ label })), async () => ({ language: 'fa' }));
-			expect(served.map((x) => x.label)).toEqual(sample.map((k) => names[k as keyof typeof names]));
-		});
-	}
-
-	it('the 137 server names are the same words, and no longer in the shared files', () => {
-		expect(Object.keys(SAME.names.en)).toHaveLength(137);
-		expect(CRM_EN).toEqual(SAME.names.en);
-		expect(CRM_PT).toEqual(SAME.names.pt);
-		for (const key of Object.keys(SAME.names.en)) {
-			expect(key in SHARED_EN, `${key} still in the shared English names`).toBe(false);
-			expect(key in SHARED_PT, `${key} still in the shared Portuguese names`).toBe(false);
+for (const [file, same] of Object.entries(FIXTURES)) {
+	const m = moduleOf(file);
+	describe(`${m}'s texts are word for word what they were in the shared files`, () => {
+		for (const lang of ['fa', 'en', 'pt'] as const) {
+			it(`${lang}: guides, about, needs, feature, inbox source`, async () => {
+				const t = await shared(lang);
+				for (const [path, guide] of Object.entries(same.guides[lang])) expect(t.GUIDES[path], path).toEqual(guide);
+				expect(t.MODULES.about[m]).toBe(same.about[lang]);
+				if (same.needs) expect(t.MODULES.needs[m]).toBe(same.needs[lang]);
+				expect(t.USAGE.features[m]).toBe(same.feature[lang]);
+				if (same.inboxSource) expect(t.INBOX.sources[INBOX_SOURCE[m]]).toBe(same.inboxSource[lang]);
+			});
 		}
+
+		for (const lang of ['en', 'pt'] as const) {
+			it(`${lang}: the dashboard still translates what the ${m} crate sends, from the module's own file`, async () => {
+				localStorage.setItem('karb.dashboard.lang', lang);
+				vi.resetModules();
+				const { named } = await import('$lib/serverNames');
+				const names = same.names[lang];
+				const sample = Object.keys(names).slice(0, 5);
+				const served = await named('/v1/modules', sample.map((label) => ({ label })), async () => ({ language: 'fa' }));
+				expect(served.map((x: { label: string }) => x.label)).toEqual(sample.map((k) => names[k]));
+			});
+		}
+
+		it(`the ${Object.keys(same.names.en).length} server names are the same words, and no longer in the shared files`, () => {
+			for (const lang of ['en', 'pt'] as const) {
+				const own = Object.entries(NAMES).find(([f]) => f.endsWith(`/routes/${m}/names/${lang}.json`))?.[1];
+				expect(own, `routes/${m}/names/${lang}.json`).toEqual(same.names[lang]);
+				const shared = lang === 'en' ? SHARED_EN : SHARED_PT;
+				for (const key of Object.keys(same.names[lang])) expect(key in shared, `${key} still in the shared ${lang} names`).toBe(false);
+			}
+		});
 	});
-});
+}
 
 /** The leaves of a tree as `a.b.c` paths; a text, a function or a list is one leaf. */
 const isTree = (v: unknown): v is Record<string, unknown> => v !== null && typeof v === 'object' && !Array.isArray(v);

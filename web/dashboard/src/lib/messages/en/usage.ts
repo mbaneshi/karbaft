@@ -57,7 +57,6 @@ export const USAGE = {
 	},
 	features: {
 		aliases: 'Old addresses with content',
-		appointments: 'Appointments',
 		cad: 'Drawings',
 		charges: 'Rent and charges',
 		content: 'Content',

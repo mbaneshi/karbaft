@@ -1,5 +1,5 @@
 import { bilingual } from '$lib/i18n';
-import { moduleAbout } from '$lib/moduleTexts';
+import { moduleAbout, moduleNeeds } from '$lib/moduleTexts';
 import { MODULES as EN_MODULES } from './en/modules';
 import { MODULES as PT_MODULES } from './pt/modules';
 
@@ -44,7 +44,6 @@ const OWN_MODULES = bilingual({
 	noTopupRight: 'افزایش اعتبار کیف پول در دسترسی شما نیست؛ از مدیر سایت بخواهید.',
 	/** What the owner fills in before visitors can use a feature. */
 	needs: {
-		appointments: 'پیش از آن‌که بازدیدکننده‌ها بتوانند نوبت بگیرند، باید شعبه، خدمت، پزشک یا کارشناس و ساعت کاری را خودتان وارد کنید.',
 		shop: 'پیش از باز شدن فروشگاه برای بازدیدکننده‌ها، باید دست‌کم یک دسته و یک کالا را خودتان وارد و منتشر کنید.'
 	} as Record<string, string>,
 	notLoaded:
@@ -52,7 +51,6 @@ const OWN_MODULES = bilingual({
 	noOffer: 'شرایط فعال‌سازی خوانده نشد. کمی بعد دوباره تلاش کنید.',
 	/** One plain line per module id; a module without one shows only its name. */
 	about: {
-		appointments: 'نوبت‌دهی آنلاین، روز کاری، پزشکان یا کارشناسان و خدمات.',
 		leads: 'پیام‌ها و درخواست‌هایی که بازدیدکننده‌ها از فرم‌های سایت می‌فرستند.',
 		shop: 'کالاها، دسته‌ها و درخواست‌های خرید.',
 		faq: 'فهرست جداگانهٔ پرسش‌های متداول.',
@@ -68,5 +66,9 @@ const OWN_MODULES = bilingual({
 	} as Record<string, string>
 } as const, EN_MODULES, PT_MODULES);
 
-/** The screen's words; a module's sentence about itself is its own (routes/<module>/texts.ts). */
-export const MODULES = { ...OWN_MODULES, about: { ...OWN_MODULES.about, ...moduleAbout } as Record<string, string> };
+/** The screen's words; a module's sentence about itself and what it needs are its own (routes/<module>/texts.ts). */
+export const MODULES = {
+	...OWN_MODULES,
+	about: { ...OWN_MODULES.about, ...moduleAbout } as Record<string, string>,
+	needs: { ...OWN_MODULES.needs, ...moduleNeeds } as Record<string, string>
+};
