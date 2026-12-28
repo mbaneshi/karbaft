@@ -1,5 +1,7 @@
 # 0035 — Scale: the design values a site is drawn with, as named steps held as data · two-way
 
+> **Reference for the interface engine (FD-81, 28 December 2026):** `docs/architecture/UI_ENGINE.md`, written by F and approved by the founder. Designs about pages, style, layers and motion refer to it; where this text differs, that document counts.
+
 **Status.** Accepted 2026-12-20 with the UI primitives program (#670; map `docs/superpowers/plans/2026-12-20-ui-primitives.md`, primitive 4; plan `docs/superpowers/plans/2026-12-20-ui-primitives-stage3-scale.md`, Part 3a), built in stage 3a. A kernel change: it needs the founder's `core-change` label. The number is provisional: the next free one at the time of the PR.
 
 **Context.** Before this stage the values every public page is drawn with were written in four places: hard-coded `match` arms in `theme/derive.rs` (radius, space, faces, motion for each theme choice), copies of the four choice enums in `site/theme.rs` (only to carry Persian labels) and a second `Band` in `site/page.rs`, the custom-property part of each look's rule in `themes/default/looks.html`, and literals in `themes/default/base.html` (three breakpoints, two page widths, the largest heading size, one font branch per type pair). A site could not hold its own values, and a value could not be changed without a developer touching code.
