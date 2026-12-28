@@ -14,7 +14,7 @@ export PATH=$t/bin:$PATH
 parts=$(bash "$here/check-queue" --pieces | tr ',' '\n')
 # shellcheck disable=SC2086 # one word a part
 printf 'echo "%s: a command"\n' $parts >"$t/s/mac-check"
-printf '#!/bin/sh\necho "${GATE:-success} deploy"; echo "success boundary"\n' >"$t/s/ci-jobs"
+printf '#!/bin/sh\n[ "$1" != "${OLDER:-}" ] || GATE=$OLDGATE; echo "${GATE:-success} deploy"; echo "success boundary"\n' >"$t/s/ci-jobs"
 cp "$here/ci-verdict" "$t/s/"
 export QUEUE_SECONDS=0.1
 # The run of a piece: publishes green results, red for $RED, none with $DIES.
@@ -157,6 +157,15 @@ wait
 is "a piece on an old head is stopped" "$(grep -c "is stopped" "$t/dropped") $([ -e "$t/slow.end" ] && echo ended || echo cut)" "1 cut"
 is "and the run says why" "$(git fetch -q origin "+refs/heads/check-results/*:refs/remotes/r/*" && git show "$(git for-each-ref --format='%(refname)' "refs/remotes/r/$(git rev-parse "$ten^{tree}")/shop/")":results/said.reason)" "77-1=stopped, train/v10 has a new head $(git rev-parse --short=9 HEAD)"
 q shop >/dev/null; is "then the new head begins" "$(tail -1 "$RAN" | cut -d' ' -f3)" "$(git rev-parse --short=9 HEAD)"
+
+# GitHub skips deploy: what counts is an earlier commit of the same tree.
+eleven=$(git rev-parse HEAD)
+git commit -q --allow-empty -m "the same tree" && git push -q origin HEAD:refs/heads/train/v10
+export OLDER=$eleven
+is "deploy skipped, red on the same tree" "$(GATE=skipped OLDGATE=failure q export b | grep -c "deploy on GitHub is failure")" 1
+is "deploy skipped, nowhere run" "$(GATE=skipped OLDGATE=skipped q export b | grep -c "deploy on GitHub is skipped")" 1
+is "deploy skipped, green on the same tree" "$(GATE=skipped OLDGATE=success q export b | grep -c "a piece of the check")" 1
+unset OLDER
 
 # dev moved: a version without dev's tip waits.
 git checkout -q --detach origin/dev && echo new >g && git add g && git commit -qm new && git push -q origin HEAD:refs/heads/dev

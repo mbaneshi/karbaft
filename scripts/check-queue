@@ -143,12 +143,22 @@ run() {
 # head, and what ran on the old one was for nothing. Read only.
 passed=
 light() {
-	local jobs job
+	local jobs job state twin seen
 	[ "$passed" != "$commit" ] || return 0
 	jobs=$(bash "$here/ci-jobs" "$commit" pull_request 2>/dev/null) || jobs=
 	for job in deploy boundary; do
-		if ! grep -qx "success $job" <<<"$jobs"; then
-			job="$branch ${commit:0:9} waits: $job on GitHub is $(sed -n "s/ $job$//p" <<<"$jobs" | grep . || echo "not there yet")"
+		state=$(sed -n "s/ $job\$//p" <<<"$jobs")
+		# Skipped, as passed on these files before: a commit of the same tree has it.
+		# The same look as in ci-merge, so nothing begins that it would refuse.
+		if [ "$state" = skipped ]; then
+			for twin in $(git rev-list --max-count=50 "$dev..$commit"); do
+				[ "$twin" != "$commit" ] && [ "$(git rev-parse "$twin^{tree}")" = "$tree" ] || continue
+				seen=$(bash "$here/ci-jobs" "$twin" pull_request 2>/dev/null | sed -n "s/ $job\$//p") || seen=
+				[ -z "$seen" ] || [ "$seen" = skipped ] || { state=$seen && break; }
+			done
+		fi
+		if [ "$state" != success ]; then
+			job="$branch ${commit:0:9} waits: $job on GitHub is ${state:-not there yet}"
 			[ "$job" = "${told:-}" ] || say "$job"
 			told=$job
 			return 1
