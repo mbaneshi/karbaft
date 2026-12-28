@@ -2301,18 +2301,37 @@ newer_than() { # newer_than <data dir> <copy>
 	cp "$1/karb.db" "$tmp/now.db" || rc=1
 	if [[ -e $1/karb.db-wal ]]; then cp "$1/karb.db-wal" "$tmp/now.db-wal" || rc=1; fi
 	cp "$2" "$tmp/before.db" || rc=1
-	((rc != 0)) || "$KARB_PYTHON" -I -c 'import sqlite3, sys
+	((rc != 0)) || "$KARB_PYTHON" -I -c 'import collections, hashlib, re, sqlite3, sys
 now, before = (sqlite3.connect(p) for p in sys.argv[1:3])
-def rows(db, table):
-    if not db.execute("SELECT 1 FROM sqlite_master WHERE type=\"table\" AND name=?", (table,)).fetchone():
-        return {}
-    return {r[0]: r for r in db.execute("SELECT * FROM " + table)}
-def count(table, changed):
-    a, b = rows(now, table), rows(before, table)
-    return sum(1 for k, v in a.items() if k not in b or (changed and b[k] != v))
-print("%d bookings, %d orders, %d enquiries, %d new or changed pages and posts" % (
-    count("appointments_booking", False), count("shop_shop_order", False), count("leads_lead", False),
-    count("site_page", True) + count("site_post", True)))' "$tmp/now.db" "$tmp/before.db" || rc=1
+# Every table is counted, so that one added later is named too. Money first,
+# then people and what they sent; the rest by name. Bookkeeping is left out.
+HOUSEKEEPING = r"_sqlx_migrations|backup_mark|heartbeat|job_state|subscription_bookmark"
+FIRST = ["payment_intent", "crm_payment", "ledger_entry", "wallet", "wallet_hold", "users", "user_roles", "roles",
+         r"crm_.*", "settings", "appointments_booking", "shop_shop_order", "leads_lead", "site_page", "site_post"]
+CALLED = {"payment_intent": "payments started", "crm_payment": "CRM payments", "ledger_entry": "wallet entries",
+          "wallet": "wallet balances", "wallet_hold": "wallet holds", "users": "users", "appointments_booking": "bookings",
+          "shop_shop_order": "orders", "leads_lead": "enquiries", "site_page": "pages", "site_post": "posts"}
+def tables(db):
+    found = db.execute("SELECT name, sql FROM sqlite_master WHERE type = \"table\"").fetchall()
+    virtual = [n for n, sql in found if (sql or "").startswith("CREATE VIRTUAL")]
+    shadow = {v + "_" + s for v in virtual for s in ("data", "idx", "content", "docsize", "config")}
+    return {n for n, _ in found if n not in virtual and n not in shadow and not re.fullmatch(HOUSEKEEPING, n)}
+def marks(db, table):
+    return collections.Counter(hashlib.sha256(repr(r).encode("utf-8", "surrogatepass")).digest()
+                               for r in db.execute("SELECT * FROM \"%s\"" % table))
+def rank(table):
+    return next((i for i, p in enumerate(FIRST) if re.fullmatch(p, table)), len(FIRST)), table
+a_tables, b_tables = tables(now), tables(before)
+newer, removed = [], []
+for t in sorted(a_tables | b_tables, key=rank):
+    a = marks(now, t) if t in a_tables else collections.Counter()
+    b = marks(before, t) if t in b_tables else collections.Counter()
+    name = CALLED.get(t, t)
+    if a - b:
+        newer.append("%s: %d" % (name, sum((a - b).values())))
+    if sum(b.values()) > sum(a.values()):
+        removed.append("%s: %d" % (name, sum(b.values()) - sum(a.values())))
+print((", ".join(newer) or "no row") + ("; removed since, and back after this: " + ", ".join(removed) if removed else ""))' "$tmp/now.db" "$tmp/before.db" || rc=1
 	rm -rf "$tmp"
 	return "$rc"
 }

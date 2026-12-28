@@ -532,7 +532,16 @@ check "newer migration with a valid proof: refused" not run rollback beta
 check "newer migration: says which" grep -q 'carries migrations karb-v0.2.0 does not know (2)' "$T/out"
 check "newer migration: no proof is promised to help" not grep -q 'there-and-back --old' "$T/out"
 check "newer migration: not stopped" not grep -qE '(stop|disable).* karb@beta' "$T/log"
+# Whatever holds newer rows is named, a table this script never heard of too.
+python3 -I -c 'import sqlite3, sys
+c = sqlite3.connect(sys.argv[1])
+for t in ("zz_added_later", "crm_note", "users", "ledger_entry", "payment_intent"):
+    c.execute("CREATE TABLE %s (id TEXT)" % t); c.execute("INSERT INTO %s VALUES (\"new\")" % t)
+c.execute("DELETE FROM a_table_nobody_named"); c.commit()' "$KARB_STATE/karb/beta/karb.db"
 check "back from it" run rollback beta --with-backup
+check "it names every table with newer rows, money first" grep -qF 'gone from the site after this: payments started: 1, wallet entries: 1, users: 1, crm_note: 1, zz_added_later: 1' "$T/out"
+check "it names a table added later" grep -q 'gone from the site after this: .*zz_added_later: 1' "$T/out"
+check "it names what comes back" grep -q 'removed since, and back after this: a_table_nobody_named: 1' "$T/out"
 # A deploy whose smoke fails, without a proof: back by itself when nothing was written.
 realdb "$KARB_STATE/karb/beta/karb.db" 1
 rm -f "${KARB_LIB:?}"/proofs/*
