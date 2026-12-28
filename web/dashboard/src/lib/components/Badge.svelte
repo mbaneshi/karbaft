@@ -20,7 +20,10 @@
 		color: color-mix(in srgb, var(--tone) 85%, var(--color-text-default));
 		background: color-mix(in srgb, var(--tone) 13%, var(--color-surface-raised));
 		border: 1px solid color-mix(in srgb, var(--tone) 35%, var(--color-surface-raised));
-		white-space: nowrap;
+		/* One line, never squeezed by a neighbour; only a place narrower than its words wraps it. */
+		flex-shrink: 0;
+		max-inline-size: 100%;
+		overflow-wrap: break-word;
 	}
 	.info {
 		--tone: var(--color-state-info);
