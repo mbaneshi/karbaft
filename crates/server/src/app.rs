@@ -1017,6 +1017,7 @@ async fn build_parts(
         Box::new(events),
         part!("colleagues", crate::colleagues::register),
         part!("hooks", crate::hooks::register),
+        part!("plans", crate::plans::register),
         part!("jobs", crate::supervise::register),
         part!("translations", crate::translations_view::register),
     ];
@@ -1121,7 +1122,6 @@ async fn build_parts(
         },
     );
     let payments = crate::pay::register_commands(&mut commands, &config, &pool, &caps)?;
-    crate::plans::register_commands(&mut commands, &pool);
     let scan_commands = crate::proactive::register_commands(
         &mut commands,
         &config,

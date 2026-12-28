@@ -144,6 +144,7 @@ async fn only_the_compiled_modules_are_modules() {
         "site",
         "inbound",
         "hooks",
+        "plans",
         "translations",
         "jobs",
         "colleagues",
@@ -219,6 +220,7 @@ fn the_built_in_parts_are_the_ones_named_here() {
         "Box::new(events)",
         "part!(\"colleagues\",crate::colleagues::register)",
         "part!(\"hooks\",crate::hooks::register)",
+        "part!(\"plans\",crate::plans::register)",
         "part!(\"jobs\",crate::supervise::register)",
         "part!(\"translations\",crate::translations_view::register)",
     ];
