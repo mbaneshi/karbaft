@@ -1,5 +1,7 @@
 # UI primitives: the program
 
+> **Reference for the interface engine (FD-81, 28 December 2026):** `docs/architecture/UI_ENGINE.md`, written by F and approved by the founder. Designs about pages, style, layers and motion refer to it; where this text differs, that document counts.
+
 **Date:** 2026-12-20 · **Status:** approved by the founder on 2026-12-20 (item 5 below). The stages are built in order by the session `ui` while he is away; every kernel pull request waits for his `core-change` label. **Issue:** #670 (UI primitives program). **Supersedes:** the stage list (§6) of the page-model RFC (`docs/superpowers/specs/2026-12-20-page-model-layout-as-data-rfc.md`, #651); its measurements, its ladder of value freedom (§5.3) and its fenced hatch (§5.8) stay.
 **Builds on:** the AI program (`2026-12-20-ai-native-primitives.md`, #628), the UI primitives inventory (`docs/research/2026-12-20-ui-primitives-inventory.md`, draft PR #659), the descriptor spec (`docs/superpowers/specs/2026-12-20-ui-descriptor-design.md`, PR #645), FD-18, FD-27, `KERNEL.md`, `PRINCIPLES.md`.
 **Code state read:** `origin/dev` at `65ffecc0`.
@@ -18,7 +20,7 @@ This is the map. Each stage gets its own implementation plan, task by task, writ
 
 | Expectation | Delivered by | What stays out of this program |
 |---|---|---|
-| Anything can be done in the UI | Stages 2 to 5: any arrangement, any depth, site scales, business data, commands | A free canvas (FD-18 stays); new piece types and new commands are code (the boundary below) |
+| Anything can be done in the UI | Stages 2 to 5: any arrangement, any depth, site scales, business data, commands | A free canvas (FD-18 stays); new piece types and new commands are code (the boundary below) *(lifted, 28 December 2026, FD-80)* |
 | Logic, database and the rest stay configurable and working | Definition (stage 1) describes records and pieces in one format; Binding and Action (stage 4) reach data and commands only through the kernel's doors | Record types defined from the dashboard at run time: data on top later, not a primitive here |
 | Security and maintainability | The security rules below, each with a test; one vocabulary; each stage behind its own tests | |
 | Dynamic, animated, AI-generated UI | Motion as data (stage 6); the assistant uses the same operation list as a person (stage 2) and proposes compositions (stage 5) | The assistant writing code |
@@ -260,3 +262,5 @@ Spot-checked on `origin/dev` at `65ffecc0` (the inventory measured `da684210`; t
 ## Not in this program
 
 Loadable modules and the AI changing code (a later program). Record types defined from the dashboard at run time. A publish-time check runner on rendered pages (a feature to design when rung 3 is used). A second renderer. The fenced hatch itself (RFC stage 0, a module, no kernel change; it can run any time). New typefaces and the pack refresh (PR #662), which need no primitive.
+
+> *lifted, 28 December 2026, FD-80: this default is no longer a refusal; the rule is now "allowed, with measuring" (FD-80, `docs/architecture/reviews/2026-12-07-fable/FOUNDER_DECISIONS.md`). The text above stays as written.*

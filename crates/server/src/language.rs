@@ -13,6 +13,8 @@ use karb_core::site::translatable::{
 use karb_core::site::{ChromeSettings, Page, Post};
 use karb_core::text::Lang;
 use karb_core::translation::{self, Translation};
+use serde::Deserialize;
+use serde::de::value::{Error as NotALanguage, StrDeserializer};
 use serde_json::Value;
 use sqlx::SqliteConnection;
 
@@ -71,14 +73,10 @@ fn dir(lang: Lang) -> &'static str {
 }
 
 pub fn parse(code: &str) -> Option<Lang> {
-    match code {
-        "ar" => Some(Lang::Ar),
-        "en" => Some(Lang::En),
-        "pt" => Some(Lang::Pt),
-        // Persian is a second language on a site whose base is another one.
-        "fa" => Some(Lang::Fa),
-        _ => None,
-    }
+    // The kernel's own spelling of each language (`Lang::as_str`), so a new
+    // language needs no line here. Persian is a second language on a site
+    // whose base is another one.
+    Lang::deserialize(StrDeserializer::<NotALanguage>::new(code)).ok()
 }
 
 async fn languages(state: &AppState) -> Languages {
@@ -663,4 +661,20 @@ pub async fn translated_page(state: &AppState, lang: Lang, slug: &str) -> Option
     apply_page(&mut page, &m);
     localize_page(&mut page, &format!("/{}", lang.as_str()));
     Page::lenient(&page)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::parse;
+    use karb_core::text::Lang;
+
+    #[test]
+    fn a_code_in_an_address_is_exactly_the_kernels_own() {
+        for lang in [Lang::Fa, Lang::Ar, Lang::En, Lang::Pt] {
+            assert_eq!(parse(lang.as_str()), Some(lang));
+        }
+        for other in ["", "FA", "Pt", "fa ", "fr", "farsi", "0"] {
+            assert_eq!(parse(other), None, "{other:?}");
+        }
+    }
 }
