@@ -2,7 +2,9 @@
 	import { page } from '$app/state';
 	import { overview, type Overview } from '$lib/api/bazdid';
 	import { axisLabel } from '$lib/components/data/format';
-	import { fill, SCREENS } from '$lib/screens';
+	import { fill, frameErrors, SCREENS } from '$lib/screens';
+	import { reloadedFor } from '$lib/view/refused';
+	import ScreenRefused from '$lib/view/ScreenRefused.svelte';
 	import { bazdidItem } from '$lib/view/reads';
 	import ScreenFrame from '$lib/view/ScreenFrame.svelte';
 	import { Loaded } from './load.svelte';
@@ -19,16 +21,23 @@
 
 	const o = $derived(r.data);
 	const empty = $derived(!!o && o.totals.views === 0 && o.totals.visitors === 0);
+	// No hand-written page is left: a document that is refused is said so, never half drawn.
+	const refused = frameErrors(SCREENS['bazdid-overview']).length > 0;
+	if (!refused) reloadedFor('bazdid-overview').clear();
 	/** The screen document draws the page, its states included; the route keeps the read and the range. */
 	const doc = $derived(fill(SCREENS['bazdid-overview'], { range: rangeText(range) }));
 </script>
 
-<ScreenFrame
-	root={doc}
-	states={SCREENS['bazdid-overview'].states}
-	status={r.status}
-	read={empty ? 'nothing-here' : 'data'}
-	item={o ? bazdidItem(range.compare ? o : { ...o, previous: null }) : undefined}
-	error={r.error}
-	onretry={r.retry}
-/>
+{#if refused}
+	<ScreenRefused screen="bazdid-overview" />
+{:else}
+	<ScreenFrame
+		root={doc}
+		states={SCREENS['bazdid-overview'].states}
+		status={r.status}
+		read={empty ? 'nothing-here' : 'data'}
+		item={o ? bazdidItem(range.compare ? o : { ...o, previous: null }) : undefined}
+		error={r.error}
+		onretry={r.retry}
+	/>
+{/if}
