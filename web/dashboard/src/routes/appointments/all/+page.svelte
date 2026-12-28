@@ -2,7 +2,7 @@
 	import { goto } from '$app/navigation';
 	import { base } from '$app/paths';
 	import { NETWORK_ERROR, Problem } from '$lib/api';
-	import { Button, EmptyState, ErrorPanel, Link, PageHeader, Skeleton } from '$lib/components';
+	import { Button, Link, LoadState, PageHeader } from '$lib/components';
 	import { jalali } from '$lib/jalali';
 	import { problemMessage } from '$lib/messages';
 	import type { EntityInfo } from '$lib/types';
@@ -45,35 +45,38 @@
 	<Button variant={past ? 'primary' : 'secondary'} aria-pressed={past} onclick={() => (past = true)}>{APPT.past}</Button>
 </div>
 
-{#if failure}
-	<ErrorPanel message={failure} onretry={() => void attempt++} />
-{:else if !rows}
-	<Skeleton lines={6} />
-{:else if !rows.length}
-	<EmptyState title={past ? APPT.nonePast : APPT.noneAhead} icon="calendar" />
-{:else}
-	<table aria-label={APPT.allBookings}>
-		<thead>
-			<tr>
-				{#each Object.values(APPT.col) as c (c)}<th scope="col">{c}</th>{/each}
-			</tr>
-		</thead>
-		<tbody>
-			{#each rows as b (b.id)}
+<LoadState
+	value={rows}
+	error={failure}
+	onretry={() => void attempt++}
+	emptyTitle={past ? APPT.nonePast : APPT.noneAhead}
+	emptyIcon="calendar"
+	lines={6}
+>
+	{#snippet children(rows)}
+		<table aria-label={APPT.allBookings}>
+			<thead>
 				<tr>
-					<td data-label={APPT.col.day}>{b.day_label}</td>
-					<td data-label={APPT.col.time}><bdi>{b.start_label}</bdi></td>
-					<td data-label={APPT.col.name}><Link href="{base}/e/booking/{b.id}">{b.name}</Link></td>
-					<td data-label={APPT.col.service}>{b.service}</td>
-					<td data-label={APPT.col.provider}>{b.provider}</td>
-					<td data-label={APPT.col.status}>{statusLabel(info, b.status)}</td>
-					<td data-label={APPT.col.code}><bdi dir="ltr">{b.tracking_code}</bdi></td>
-					<td data-label={APPT.col.updated}>{jalali(b.updated_at)}</td>
+					{#each Object.values(APPT.col) as c (c)}<th scope="col">{c}</th>{/each}
 				</tr>
-			{/each}
-		</tbody>
-	</table>
-{/if}
+			</thead>
+			<tbody>
+				{#each rows as b (b.id)}
+					<tr>
+						<td data-label={APPT.col.day}>{b.day_label}</td>
+						<td data-label={APPT.col.time}><bdi>{b.start_label}</bdi></td>
+						<td data-label={APPT.col.name}><Link href="{base}/e/booking/{b.id}">{b.name}</Link></td>
+						<td data-label={APPT.col.service}>{b.service}</td>
+						<td data-label={APPT.col.provider}>{b.provider}</td>
+						<td data-label={APPT.col.status}>{statusLabel(info, b.status)}</td>
+						<td data-label={APPT.col.code}><bdi dir="ltr">{b.tracking_code}</bdi></td>
+						<td data-label={APPT.col.updated}>{jalali(b.updated_at)}</td>
+					</tr>
+				{/each}
+			</tbody>
+		</table>
+	{/snippet}
+</LoadState>
 
 <p><Link href="{base}/e/booking">{APPT.search}</Link></p>
 
