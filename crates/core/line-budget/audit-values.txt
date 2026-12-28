@@ -1,0 +1,3 @@
+# An event of a module logged with its values (core-change): `Tx::audit_values`,
+# which refuses free text. The content plan needs it first.
+55
