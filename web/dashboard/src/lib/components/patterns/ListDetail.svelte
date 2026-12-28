@@ -152,10 +152,18 @@
 	const canCreate = $derived(!!entity.commands.create && !!run);
 
 	// ---- what a document chooses; a name the entity does not have is passed over ----
+	/**
+	 * A column nobody gave a name (the row's id, its version) is the system's own:
+	 * a page made for a shop's owner leaves it out, unless its document asks for it.
+	 */
+	const known = $derived.by(() => {
+		const named = layout ? drawn.columns.filter((c) => c.label !== c.key) : [];
+		return named.length ? named : drawn.columns;
+	});
 	const ordered = $derived.by(() => {
-		if (!columns) return drawn.columns;
+		if (!columns) return known;
 		const first = [...new Set(columns)].flatMap((k) => drawn.columns.filter((c) => c.key === k));
-		return [...first, ...drawn.columns.filter((c) => !first.includes(c))];
+		return [...first, ...known.filter((c) => !first.includes(c))];
 	});
 	const firstSort = $derived(entity.columns.find((c) => c.key === sort)?.sortable ? sort : undefined);
 	const pageOf = (name?: string) => (name && pages && Object.hasOwn(pages, name) ? `${base}${pages[name]}` : undefined);
@@ -186,6 +194,9 @@
 		// The button is gone with the words around it.
 		document.getElementById(`${idPrefix}search`)?.focus();
 	}
+	/** A fact with nothing in it is not a line of such a page's detail; a masked one says so. */
+	const says = (cell: Row['cells'][string] | undefined) =>
+		!!cell && (!whole || cell.state !== 'value' || !(cell.value === null || cell.value === '' || (Array.isArray(cell.value) && !cell.value.length)));
 	const hrefOf = (r: Row) => `${rowBase}/${encodeURIComponent(r.key)}`;
 
 	// ---- search (applied after a short pause) and list refresh ----
@@ -449,9 +460,9 @@
 			<section aria-labelledby="{idPrefix}details">
 				<h3 id="{idPrefix}details">{PATTERNS.details}</h3>
 				<dl class="fields">
-					{#each drawn.columns as c (c.key)}
+					{#each whole ? ordered : drawn.columns as c (c.key)}
 						{@const cell = row.cells[c.key]}
-						{#if cell}
+						{#if cell && says(cell)}
 							<div class="field" data-field={c.key}>
 								<dt>{c.label}</dt>
 								<dd>

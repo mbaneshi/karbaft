@@ -335,6 +335,30 @@ describe('a list that is a page’s whole content (a layout is named)', () => {
 		expect(box).toHaveValue('');
 	});
 
+	it('leaves out the system’s own columns and, in the detail, the facts with nothing in them', async () => {
+		const internal = { key: 'version', label: 'version', kind: 'integer' as const, sortable: true, mask: 'visible' as const };
+		const entity = { ...SALES_ENTITY, columns: [internal, ...SALES_ENTITY.columns] };
+		const b = business(entity, [{ ...seedSales[0], status: '', version: 3 }], 5);
+		const shows = async (props: object) => {
+			const { unmount } = render(ListDetail, { ...b, ...props });
+			const g = await grid(entity.labelPlural);
+			await waitFor(() => expect(within(g).getAllByRole('row')).toHaveLength(2));
+			const heads = within(g).getAllByRole('columnheader').map((h) => h.textContent?.trim());
+			await openFirst(entity.labelPlural);
+			await waitFor(() => expect(document.querySelectorAll('[data-field]').length).toBeGreaterThan(0));
+			const facts = [...document.querySelectorAll<HTMLElement>('[data-field]')].map((f) => f.dataset.field);
+			unmount();
+			return { heads, facts };
+		};
+		const page = await shows({ layout: 'table' });
+		expect(page.heads).not.toContain('version');
+		expect(page.facts).toEqual(['number', 'customer', 'amount']);
+		// The table page of the database shows everything, as before.
+		const plain = await shows({});
+		expect(plain.heads).toContain('version');
+		expect(plain.facts).toEqual(['version', 'number', 'customer', 'amount', 'status']);
+	});
+
 	it('an empty list offers the first one, only to a person who may create', async () => {
 		const b = business(SALES_ENTITY, [], 5);
 		const { unmount } = render(ListDetail, { props: { ...b, load: none, layout: 'table', emptyAction: 'اولین سفارش' }, context: frameActionContext() });
