@@ -1,11 +1,11 @@
 # Now
 
-**Updated: 2026-12-28 20:49 Tehran** by session 5, the supervisor. State of the hour: `.claude/skills/takeover/supervisor brief`.
+**Updated: 2026-12-28 20:50 Tehran** by session 5, the supervisor. State of the hour: `.claude/skills/takeover/supervisor brief`.
 
 **The repository is PUBLIC and stays so.** In no commit, pull request, issue or document: a customer's name, a price, personal data, a key, the inside address of a server, a weakness. Those go to session 5 alone, never into git.
-The role and its limits: `docs/operations/SUPERVISOR_MANDATE.md`. What stood here before 20:55 is in the history of this branch.
+The role and its limits: `docs/operations/SUPERVISOR_MANDATE.md`. What stood here before 20:49 is in the history of this branch.
 
-## The founder's order of work, version 2 (28 December, about 20:50)
+## The founder's order of work, version 2 (28 December, about 20:47)
 
 It takes the place of every earlier ORDER of work. It does not take the place of the prohibitions, nor of the rules for tests and merging.
 
