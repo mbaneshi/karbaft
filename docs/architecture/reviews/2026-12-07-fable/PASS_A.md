@@ -1,5 +1,7 @@
 # Ground / Karbaft — Independent Principal Architect Review, Pass A
 
+> old definition: the text above is the definition of before 28 December 2026; see `VISION.md` for the definition now.
+
 **Subject:** `mbaneshi/svelte-rust-stack`, commit `1ef5c169b73bdcdc477e10c427902432f99caebe`
 **Review date:** 2026-12-07
 **Mode:** read-only; builds, tests and isolated experiments on a temporary database only. No tracked file was modified, nothing was committed, pushed or deployed.
