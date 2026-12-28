@@ -104,3 +104,28 @@ The postcode's example is a new key, `[forms] example`, beside `postcode` (`"123
 
 Before the old rules are deleted, one test runs the old and the file-driven phone and postcode rules over the same generated inputs
 for IR and PT and requires equal answers; `store_country`'s rows are already held by `store_country.rs`.
+
+## What the pushed tests are, and are not
+
+`phone_rules.rs` and `shop/src/address.rs::as_it_was` hold a copy of today's rules beside today's rules. They are a **guard for
+the move, not the move**: nothing reads a file yet, and the kernel still names Ir and Pt, `+351` and the Portuguese sentence.
+
+## The first real step, proposed (for 5 and F, before code)
+
+**Portugal's phone rule and its refusal sentence come from `countries/PT/profile.toml`.** Three fields under `[phone]`
+(`dial = "+351"`, `starts = "9"`, `digits = 9`) and the sentence. The program reads the file and hands the kernel the value once,
+at start. The guard tests stay as they are and green.
+
+**Budget (estimate, not tried):** kernel lines that name a country, outside tests, about 15 → about 9 (the `+351` rule, the
+Portuguese match arms in `phone.rs` and `staff.rs`; the server's twin in `api/auth.rs` goes too) · kernel lines about even · stored
+shapes 0 · new names in `core::sdk` 1 (the rule's type). **If the circle counter rises, it does not go in.** The postcode is not
+the one to try: it already lives in `shop`, so it would lower no count in the kernel. The Iranian rule stays code in this step.
+
+## An unreadable stored country, after the repair (measured on d0d7891c7 plus the repair, with a throwaway test)
+
+- The owner's password sign-in works; the dashboard's sign-in by phone code reads the config, not the stored row (from the code).
+- A visitor asking for or entering a code gets status 500 with a page that says «خطای داخلی. مشکلی پیش آمد. لطفاً دوباره تلاش کنید.».
+- The operator's members list gets a plain 500 (`internal`); the log line carries the reason.
+- The site's home and sign-in pages open.
+- One change to know: booking messages are **not queued** for such a row. Before the repair they were.
+- Reach: every start rewrites the row from the config, so it takes a write to the database while the site runs.
