@@ -930,13 +930,9 @@ pub fn report_currency(note: karb_core::settings::CurrencyNote) {
 
 /// A built-in part that is its commands alone: its manifest, what registers
 /// them, and the database they work on.
-struct Part(
-    &'static str,
-    fn(&mut ModuleBuilder, &SqlitePool),
-    SqlitePool,
-);
+struct Part<F>(&'static str, F, SqlitePool);
 
-impl Module for Part {
+impl<F: Fn(&mut ModuleBuilder, &SqlitePool) + Send + Sync> Module for Part<F> {
     fn manifest(&self) -> &'static str {
         self.0
     }
@@ -996,8 +992,11 @@ async fn build_parts(
         pool: pool.clone(),
         hooks: inbound.clone(),
     };
+    let payments = crate::pay::payments(&config, &pool, &caps)?;
+    let paid = payments.clone();
+    let pay = move |m: &mut ModuleBuilder, db: &SqlitePool| crate::pay::register(m, db, &paid);
     macro_rules! part {
-        ($id:literal, $register:path) => {
+        ($id:literal, $register:expr) => {
             Box::new(Part(
                 concat!(
                     "id = '",
@@ -1017,6 +1016,7 @@ async fn build_parts(
         Box::new(events),
         part!("colleagues", crate::colleagues::register),
         part!("hooks", crate::hooks::register),
+        part!("pay", pay),
         part!("plans", crate::plans::register),
         part!("jobs", crate::supervise::register),
         part!("translations", crate::translations_view::register),
@@ -1121,7 +1121,6 @@ async fn build_parts(
             bot: config.bale.is_some(),
         },
     );
-    let payments = crate::pay::register_commands(&mut commands, &config, &pool, &caps)?;
     let scan_commands = crate::proactive::register_commands(
         &mut commands,
         &config,
