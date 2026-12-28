@@ -333,3 +333,32 @@ fn the_english_twin_differs_only_in_words() {
         );
     }
 }
+
+/// While `arguments` is provisional no document is stored in a database (the
+/// founder, 28 December). Nothing in the server can: no source file of any
+/// crate reads the documents. It does not watch what a browser might send.
+#[test]
+fn no_server_code_reads_a_screen_document() {
+    fn walk(dir: &std::path::Path, found: &mut Vec<String>) {
+        for e in std::fs::read_dir(dir).unwrap().flatten() {
+            let p = e.path();
+            if p.is_dir() {
+                walk(&p, found);
+            } else if p.extension().is_some_and(|x| x == "rs")
+                && p.components().any(|c| c.as_os_str() == "src")
+                && std::fs::read_to_string(&p)
+                    .unwrap()
+                    .contains("lib/screens/")
+                && std::fs::read_to_string(&p).unwrap().contains(".json")
+            {
+                found.push(p.display().to_string());
+            }
+        }
+    }
+    let mut found = Vec::new();
+    walk(
+        &std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join(".."),
+        &mut found,
+    );
+    assert!(found.is_empty(), "{found:?} reads a screen document");
+}
