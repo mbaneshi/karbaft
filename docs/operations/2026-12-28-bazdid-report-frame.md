@@ -82,3 +82,21 @@ So `live` cannot be last: it is what pays. That changes the order above and depe
 ## The numbers above are noisy
 
 Measured later: the build's name alone (the commit) moves the whole dashboard's weight by about 150 bytes, and moves a difference between two builds by more than 100. Treat every number here as ±150 until the way of measuring is settled.
+
+## Throwaway samples, mean of 15 build names (`scripts/weigh-dashboard`), on e571aca53
+
+| Sample | Bytes, mean (range) |
+|---|---|
+| tabs and footnote blocks (parked branch against its base) | +1,230 (1,209 to 1,253) |
+| `date-range` block | +587 (565 to 608) |
+| rows-to-table adapter for `report-panel` (the block itself exists) | +23 (10 to 50) |
+| three documents and the `follow` timer | +509 (505 to 515) |
+| `live`, `paths`, `devices` as empty stubs | -3,229 |
+| the same pages as real route pages (read, frame, refusal), with date range, adapter, documents and timer | -1,340 |
+| **that, plus tabs and footnote** | **-110 (-155 to -53)** |
+
+**It fits, but barely, and the sample is not whole.** Missing from it: `live`'s "live / paused" line with its dot, the entry and exit reads, each page's own empty words, and the hand-written frame staying for the other pages (it is already in the base). So expect the three alone not to fit; `sources` then joins (it freed about 685 more when weighed with the three, under one build name, less its document).
+
+## Why 2,233 and 3,141 are both right
+
+2,233 is the sum of each of the three pages removed **alone**. 3,141 is the three removed **together**: code that two of them share leaves only when the last of them goes.
