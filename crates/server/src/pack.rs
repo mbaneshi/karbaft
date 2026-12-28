@@ -77,6 +77,10 @@ pub struct Pack {
     /// Header, menu and footer; seeded only on a site that never set them.
     #[serde(default)]
     pub chrome: Option<ChromeSettings>,
+    /// How the header behaves, `stay` for one. Seeded on a new site only,
+    /// like `phone`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub header: Option<crate::header_ui::HeaderSettings>,
     /// What a visitor on a phone gets on top of the page, the folded menu
     /// for one. Seeded on a new site only: a pack applied again never
     /// changes the header of a site at work.
@@ -310,8 +314,19 @@ fn theme_any_version<'de, D: serde::Deserializer<'de>>(d: D) -> Result<ThemeSett
 /// `post`, `plan` or `media` (a file uploaded from the pack).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum PackChange {
-    Added { kind: String, slug: String },
-    Kept { kind: String, slug: String },
+    Added {
+        kind: String,
+        slug: String,
+    },
+    Kept {
+        kind: String,
+        slug: String,
+    },
+    /// A setting that lands on a new site only, met on a site at work.
+    SiteAtWork {
+        kind: String,
+        slug: String,
+    },
 }
 
 impl std::fmt::Display for PackChange {
@@ -319,6 +334,10 @@ impl std::fmt::Display for PackChange {
         match self {
             PackChange::Added { kind, slug } => write!(f, "+ {kind} {slug}"),
             PackChange::Kept { kind, slug } => write!(f, "= {kind} {slug}"),
+            PackChange::SiteAtWork { kind, slug } => write!(
+                f,
+                "= {kind} {slug} (not applied, the site is already running)"
+            ),
         }
     }
 }
@@ -1568,6 +1587,11 @@ pub async fn apply(
             pack.chrome.as_ref().map(serde_json::to_value),
         ),
         (
+            "header",
+            crate::header_ui::HeaderSettings::GROUP,
+            pack.header.as_ref().map(serde_json::to_value),
+        ),
+        (
             "phone",
             crate::phone_ui::PhoneSettings::GROUP,
             pack.phone.as_ref().map(serde_json::to_value),
@@ -1582,9 +1606,15 @@ pub async fn apply(
             .get(group)
             .await
             .map_err(|e| anyhow!("reading {group} settings: {e}"))?;
-        // The phone settings change how a header looks, so a site at work
-        // keeps its own even when it never saved them.
-        if version == 0 && (fresh || kind != "phone") {
+        // These change how a header looks, so a site at work keeps its own
+        // even when it never saved them.
+        let new_site_only = matches!(kind, "phone" | "header");
+        if version == 0 && new_site_only && !fresh {
+            out.push(PackChange::SiteAtWork {
+                kind: kind.into(),
+                slug: group.into(),
+            });
+        } else if version == 0 {
             let schema = settings_schema(state, group);
             media
                 .resolve(state, &ctx, &mut value, schema.as_ref(), dry_run, &mut out)

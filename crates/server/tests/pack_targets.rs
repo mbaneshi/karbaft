@@ -1070,10 +1070,118 @@ async fn a_packs_phone_menu_is_for_a_new_site_only() {
     let changes = pack::apply(&at_work, &folded, &vars, false).await.unwrap();
     let (_, version) = at_work.settings.get("phone").await.unwrap();
     assert_eq!(version, 0);
-    assert!(changes.contains(&pack::PackChange::Kept {
+    assert!(changes.contains(&pack::PackChange::SiteAtWork {
         kind: "phone".into(),
         slug: "phone".into()
     }));
+}
+
+/// An invented pack whose `pack.json` names the header's settings group.
+fn header_pack(header: serde_json::Value) -> pack::Pack {
+    let d = language_pack("fa", "one");
+    let file = d.path().join("pack.json");
+    let mut v: serde_json::Value =
+        serde_json::from_str(&std::fs::read_to_string(&file).unwrap()).unwrap();
+    v["header"] = header;
+    std::fs::write(&file, v.to_string()).unwrap();
+    pack::load(d.path().to_str().unwrap()).unwrap()
+}
+
+/// `header` in a pack lands on a new site. A site at work keeps its look,
+/// also when nobody ever saved the group, and the plan says why.
+#[tokio::test]
+async fn a_packs_header_settings_are_for_a_new_site_only() {
+    let vars = pack::PackVars::default();
+    let stays = header_pack(serde_json::json!({"stay": true}));
+
+    let (new, _d) = site_with(vec![Box::new(SiteModule)]).await;
+    let first = pack::apply(&new, &stays, &vars, false).await.unwrap();
+    assert!(first.contains(&header_change(true)), "{first:?}");
+    let (value, version) = new.settings.get("header").await.unwrap();
+    assert_eq!((value, version), (serde_json::json!({"stay": true}), 1));
+    let again = pack::apply(&new, &stays, &vars, false).await.unwrap();
+    assert!(again.contains(&header_change(false)), "{again:?}");
+
+    let d = language_pack("fa", "one");
+    let plain = pack::load(d.path().to_str().unwrap()).unwrap();
+    let (at_work, _d) = site_with(vec![Box::new(SiteModule)]).await;
+    pack::apply(&at_work, &plain, &vars, false).await.unwrap();
+    for dry_run in [true, false] {
+        let changes = pack::apply(&at_work, &stays, &vars, dry_run).await.unwrap();
+        let lines: Vec<String> = changes.iter().map(ToString::to_string).collect();
+        let line = "= header header (not applied, the site is already running)";
+        assert!(lines.contains(&line.to_owned()), "{lines:?}");
+        assert_eq!(at_work.settings.get("header").await.unwrap().1, 0);
+    }
+}
+
+fn header_change(added: bool) -> pack::PackChange {
+    let (kind, slug) = ("header".to_owned(), "header".to_owned());
+    match added {
+        true => pack::PackChange::Added { kind, slug },
+        false => pack::PackChange::Kept { kind, slug },
+    }
+}
+
+/// The owner's saved choice wins, also when it is "off", which is stored as
+/// an empty group.
+#[tokio::test]
+async fn a_pack_never_overwrites_the_owners_header_settings() {
+    let (site, _d) = site_with(vec![Box::new(SiteModule)]).await;
+    let mut owner = karb_core::auth::Actor::system();
+    owner.perms = vec!["settings:write".into()];
+    let ctx = karb_core::ctx::Ctx::system(owner);
+    let off = serde_json::json!({"group": "header", "value": {"stay": false}, "version": 0});
+    site.commands
+        .run(&ctx, "settings.update", off)
+        .await
+        .unwrap();
+    let before = site.settings.get("header").await.unwrap();
+    assert_eq!(before.1, 1);
+    let stays = header_pack(serde_json::json!({"stay": true}));
+    for dry_run in [true, false] {
+        let changes = pack::apply(&site, &stays, &pack::PackVars::default(), dry_run)
+            .await
+            .unwrap();
+        assert!(changes.contains(&header_change(false)), "{changes:?}");
+        assert_eq!(site.settings.get("header").await.unwrap(), before);
+    }
+}
+
+#[tokio::test]
+async fn a_dry_run_names_the_header_settings_and_writes_nothing() {
+    let (site, _d) = site_with(vec![Box::new(SiteModule)]).await;
+    let stays = header_pack(serde_json::json!({"stay": true}));
+    let changes = pack::apply(&site, &stays, &pack::PackVars::default(), true)
+        .await
+        .unwrap();
+    assert!(changes.contains(&header_change(true)), "{changes:?}");
+    assert_eq!(site.settings.get("header").await.unwrap().1, 0);
+}
+
+/// A pack from before the field loads, says nothing of the header, leaves
+/// the group unset, and is written back without the key. A wrong key inside
+/// the group is refused when the pack is read.
+#[tokio::test]
+async fn a_pack_without_header_settings_works_as_before() {
+    let d = language_pack("fa", "one");
+    let old = pack::load(d.path().to_str().unwrap()).unwrap();
+    assert!(old.header.is_none());
+    assert!(serde_json::to_value(&old).unwrap().get("header").is_none());
+    let (site, _d) = site_with(vec![Box::new(SiteModule)]).await;
+    let changes = pack::apply(&site, &old, &pack::PackVars::default(), false)
+        .await
+        .unwrap();
+    assert!(!changes.contains(&header_change(true)) && !changes.contains(&header_change(false)));
+    assert_eq!(site.settings.get("header").await.unwrap().1, 0);
+
+    let file = d.path().join("pack.json");
+    let mut v: serde_json::Value =
+        serde_json::from_str(&std::fs::read_to_string(&file).unwrap()).unwrap();
+    v["header"] = serde_json::json!({"stays": true});
+    std::fs::write(&file, v.to_string()).unwrap();
+    let err = format!("{:#}", pack::load(d.path().to_str().unwrap()).unwrap_err());
+    assert!(err.contains("stays"), "{err}");
 }
 
 /// The first-contact texts (one per trade) are data: each loads, and none
