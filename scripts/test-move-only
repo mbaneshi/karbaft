@@ -424,6 +424,22 @@ MOVED.update({
         both(edit("crates/server/src/go.rs", GO, ""), add("crates/server/src/to.rs", "\n" + GO), lambda t: tidy(t))),
 })
 
+# Stands in for leaves_map.rs: under UPDATE_LEAVES it writes what it "counts" into the page.
+STAND_IN = """#[test]
+fn write_the_counted_numbers() {
+    if std::env::var_os("UPDATE_LEAVES").is_none() {
+        return;
+    }
+    let root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let page = root.join("docs/architecture/LEAVES.md");
+    let mut text = std::fs::read_to_string(&page).unwrap();
+    if let Ok(counted) = std::fs::read_to_string(root.join("counted.txt")) {
+        text = text.replace("| 40 |", &format!("| {} |", counted.trim()));
+    }
+    std::fs::write(page, text).unwrap();
+}
+"""
+
 PAGE = """| Row | Where it goes | Lines | Doors | Calls |
 |---|---|---|---|---|
 | Words | the kernel | 40 | 1 | 1 |
@@ -553,6 +569,7 @@ def main():
         git(tree, "checkout", "-q", "-f", "-B", "fault", base)
         git(tree, "clean", "-q", "-fd")
         write(tree, LEAVES, PAGE)
+        write(tree, "crates/core/tests/leaves_map.rs", STAND_IN)
         write(tree, "crates/server/src/spare.rs", "pub fn spare() {}\n")
         edit("crates/server/src/lib.rs", "pub mod words;\n", "pub mod spare;\npub mod words;\n")(tree)
         tidy(tree)
@@ -600,6 +617,18 @@ def main():
             change(tree)
             code, out = run(tree, mapped, commit(tree, name), script)
             report(name, (code == 0) == passes and reason in out, out)
+        name = "y7 a fall of the map that BASE's tree already had"
+        if only in name:
+            git(tree, "checkout", "-q", "-f", "-B", "fault", mapped)
+            git(tree, "clean", "-q", "-fd")
+            write(tree, "counted.txt", "36\n")
+            late = commit(tree, "base: the map is behind the tree")
+            git(tree, "push", "-q", "-f", "origin", f"{late}:dev")
+            twice_leaves(tree)
+            edit(LEAVES, "| 40 |", "| 36 |")(tree)
+            code, out = run(tree, late, commit(tree, name), script)
+            report(name, code == 1 and "BASE's tree does not count more than that" in out
+                   and "no guard counter and no LEAVES row" in out, out)
         git(tree, "push", "-q", "-f", "origin", f"{base}:dev")
 
         # Raw SQL and SQLite types: the modules' counters against the whole workspace.

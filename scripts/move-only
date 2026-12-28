@@ -1763,7 +1763,7 @@ def row_of(places, path):
     return next((r for p, r in places.items() if short == p or (p.endswith("/") and short.startswith(p))), None)
 
 
-def leaves(old, new, head_tree, pairs, reasons, notes):
+def leaves(old, new, counted, head_tree, pairs, reasons, notes):
     def read(text):
         rows, places, frame, files, listing = {}, {}, [], [], False
         for line in text.split("\n"):
@@ -1783,6 +1783,8 @@ def leaves(old, new, head_tree, pairs, reasons, notes):
 
     a, pa, fa, la = read(old)
     b, pb, fb, lb = read(new)
+    # what leaves_map counts on BASE's tree: a fall is one below that, too
+    real = read(counted)[0] if counted else {}
     down = []
     if fa != fb or set(a) != set(b) or not a:
         reasons.append(f"{LEAVES}: more than numbers changed")
@@ -1808,6 +1810,8 @@ def leaves(old, new, head_tree, pairs, reasons, notes):
                     reasons.append(f"{LEAVES}: {name} {what} went up {x} -> {y}")
                 elif int(y) < int(x) and name in stayed:
                     notes.append(f"not counted: {name} {what} {x} -> {y}, a file of it now stands in a row that stays")
+                elif int(y) < int(x) and not (name in real and int(y) < int(real[name][k].replace(",", ""))):
+                    notes.append(f"not counted: {name} {what} {x} -> {y}, BASE's tree does not count more than that")
                 elif int(y) < int(x):
                     down.append(f"{name} {what} {x} -> {y}")
             elif x != y:
@@ -1963,7 +1967,10 @@ fn move_only_counts_the_workspace() {
 """
 
 
-def run_guards(base, head, judges_ok, work, reasons, notes):
+MAP = "crates/core/tests/leaves_map.rs"
+
+
+def run_guards(base, head, judges_ok, work, counted, reasons, notes):
     """BASE's source-reading checks over HEAD's files, and debt_guard's counts over both."""
     block = re.search(r"^checks=\(\n(.*?)^\)", base.text("scripts/boundary-check"), re.S | re.M)
     checks = re.findall(r'^\s*"(\S+) (\S+)"', block.group(1), re.M) if block else []
@@ -1988,9 +1995,9 @@ def run_guards(base, head, judges_ok, work, reasons, notes):
                     f.write(source.bytes(path))
         return dir_
 
-    def run(dir_, file, crate, *args):
+    def run(dir_, file, crate, *args, more={}):
         binary = os.path.join(dir_, os.path.basename(file)[:-3])
-        env_ = dict(env, CARGO_MANIFEST_DIR=os.path.join(root, crate))
+        env_ = dict(env, CARGO_MANIFEST_DIR=os.path.join(root, crate), **more)
         if not os.path.exists(binary):
             r = subprocess.run(["rustc", "--edition", "2024", "--test", os.path.join(dir_, file), "-o", binary],
                                cwd=dir_, env=env_, capture_output=True, text=True, timeout=600)
@@ -2019,6 +2026,13 @@ def run_guards(base, head, judges_ok, work, reasons, notes):
         f.write(base.bytes(DEBT) + PROBE.encode())
     before = counts(base_judges)
     all_before = workspace_sql(base_judges)
+    if base.bytes(LEAVES) is not None:  # root still holds BASE: have its map count it
+        r = run(base_judges, MAP, "crates/core", "--quiet", more={"UPDATE_LEAVES": "1"}) if MAP in base.tree else None
+        if r is None or r.returncode:
+            reasons.append(f"cannot count BASE for {LEAVES}")
+        else:
+            with open(os.path.join(root, LEAVES), encoding="utf-8") as f:
+                counted["page"] = f.read()
     shutil.rmtree(root)
     head.write(root)
     for path in sorted(head.tree):
@@ -2102,7 +2116,7 @@ def judge(base_name, head_name, reasons, notes):
     part("itself", own_copy)
     rbase = part("reading BASE", Revision, base)
     rhead = part("reading HEAD", Revision, head)
-    judges_ok, down, pairs = {}, [], []
+    judges_ok, down, pairs, counted = {}, [], [], {}
     changed = sorted(p for p in set(base.tree) | set(head.tree) if base.tree.get(p) != head.tree.get(p))
     if not changed:
         reasons.append("nothing changed")
@@ -2146,15 +2160,15 @@ def judge(base_name, head_name, reasons, notes):
         if (base.bytes(LEAVES) is None) != (head.bytes(LEAVES) is None):
             reasons.append(f"{LEAVES} appeared or disappeared")
         elif base.bytes(LEAVES) is not None:
-            out += leaves(base.text(LEAVES), head.text(LEAVES), head.tree, pairs, reasons, notes)
+            out += leaves(base.text(LEAVES), head.text(LEAVES), counted.get("page"), head.tree, pairs, reasons, notes)
         if base.bytes(MODULE_TEXTS) != head.bytes(MODULE_TEXTS):
             x, y = json.loads(base.text(MODULE_TEXTS)), json.loads(head.text(MODULE_TEXTS))
             reasons.extend(f"a guard counter went up: moduleTextsInShared {k}" for k in y if y[k] > x.get(k, 0))
         return out
 
-    down += part("counters", counters) or []
     with tempfile.TemporaryDirectory(prefix="move-only-") as work:
-        down += part("guards", run_guards, base, head, judges_ok, work, reasons, notes) or []
+        down += part("guards", run_guards, base, head, judges_ok, work, counted, reasons, notes) or []
+    down += part("counters", counters) or []
     if down:
         notes.append("down: " + ", ".join(down))
     else:
