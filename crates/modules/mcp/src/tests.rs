@@ -230,17 +230,26 @@ async fn a_key_can_be_limited_to_some_record_types() {
     }
 }
 
+/// Runs one statement on the site's pool, to set a row as no command would.
+async fn set_up(site: &TestSite, statement: &'static str, binds: &[Option<&str>]) {
+    let mut query = sqlx::query(statement);
+    for bind in binds {
+        query = query.bind(*bind);
+    }
+    query.execute(site.pool()).await.unwrap();
+}
+
 /// A key made with `types`, and what `resolve` and the listing say of it
 /// once the stored column holds `stored`.
 async fn stored_as(stored: Option<&str>) -> (Option<KeyOwner>, serde_json::Value) {
     let site = site().await;
     let (id, key) = new_key(&site, "phone").await;
-    sqlx::query("UPDATE mcp_key SET types = ? WHERE id = ?")
-        .bind(stored)
-        .bind(&id)
-        .execute(site.pool())
-        .await
-        .unwrap();
+    set_up(
+        &site,
+        "UPDATE mcp_key SET types = ? WHERE id = ?",
+        &[stored, Some(&id)],
+    )
+    .await;
     let owner = resolve(site.pool(), Utc::now(), &key).await.unwrap();
     let list = site.run("mcp.key.list", json!({})).await.unwrap();
     (owner, list["keys"][0].clone())
@@ -320,13 +329,13 @@ async fn only_the_job_runner_revokes_the_keys_of_a_person() {
 #[tokio::test]
 async fn only_the_job_runner_forgets_old_repeats() {
     let site = site().await;
-    sqlx::query(
+    set_up(
+        &site,
         "INSERT INTO mcp_api_idempotency (key_id, idempotency_key, request_hash, created_at) \
          VALUES ('k', 'k', '', '2000-01-01T00:00:00.000Z')",
+        &[],
     )
-    .execute(site.pool())
-    .await
-    .unwrap();
+    .await;
     refused_to_all_but_the_jobs(&site, "mcp.api.sweep", &json!({})).await;
     let job = Actor::job(&["mcp:system"]);
     let out = site.run_as(&job, "mcp.api.sweep", json!({})).await.unwrap();
