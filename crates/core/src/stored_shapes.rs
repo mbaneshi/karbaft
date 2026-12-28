@@ -31,6 +31,18 @@ pub const PLACE_HELP: &str = if WRITES_PLACE_KEYS {
     "A block's style may already hold span, span_rows or stay. Leave them exactly as they are when you save: adding or changing one is refused in this release; only removing one, when the owner asks, is accepted."
 };
 
+/// A block type names the place keys in the last sentences of its description.
+/// While they are only read, those sentences are cut, so that nobody is told
+/// to write them.
+pub(crate) fn written_help(description: &'static str) -> &'static str {
+    if WRITES_PLACE_KEYS {
+        return description;
+    }
+    let named = description.find("span_rows");
+    let end = named.and_then(|at| description[..at].rfind(". "));
+    end.map_or(description, |end| &description[..=end])
+}
+
 /// Every `(block id, key, value)` of a place key in a record's data, at any
 /// depth: a page's blocks and a saved piece's bodies.
 fn place_uses<'a>(
