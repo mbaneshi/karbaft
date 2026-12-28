@@ -84,13 +84,22 @@ Row "Page builder and look" of `docs/architecture/LEAVES.md`, in a throwaway joi
 
 ## Pictures for the founder
 
-`docs/operations/2026-12-28-form-fields/`, the karbaft brand, phone (360) and desktop (1280), drawn by the program built from this tree:
+`docs/operations/2026-12-28-form-fields/`, the karbaft brand, phone (360) and desktop (1280), drawn by the program built from `de5db2ac`:
 
 | | 360 | 1280 |
 |---|---|---|
 | Before: the compact form as it is today | `form-before-360.png` | `form-before-1280.png` |
 | After: a list, stacked (name, phone, message) | `form-after-stacked-360.png` | `form-after-stacked-1280.png` |
 | After: a list, one bar (name, phone, button) | `form-after-bar-360.png` | `form-after-bar-1280.png` |
+| A refused send, stacked | `form-after-stacked-refused-360.png` | `form-after-stacked-refused-1280.png` |
+| A refused send, one bar | `form-after-bar-refused-360.png` | `form-after-bar-refused-1280.png` |
+
+The refused pictures: the name is typed, the keyboard goes to the phone with Tab, "12" is typed, consent is ticked and the form is sent. The server refuses it: the error line stands under the phone, the phone has the red border and the keyboard's focus ring, and what was typed is kept. Name and phone are required fields; the browser's own bubble for an empty required field is not part of a page and is in no picture.
+
+## After the second look (session 2), as commits of their own on `a5ebbb4ca`
+
+- `de5db2ac` `fix(forms)`: the bar's button was 44 px against 46.8 for the fields (88 against 93 at twice the pixels): it takes the fields' block padding and both are 46.8. The refused picture showed one thing more: an error line under a field made the row taller and the button, held to the row's bottom, dropped below the fields. While a field of the bar carries an error line and the form is at least 36rem wide, the button stands beside the fields. Only the rules of a form that lists its fields. `form-fields.spec.ts` asks for both.
+- The commit after it: this page and the ten pictures (the six earlier ones drawn again, four new).
 
 ## Open
 
