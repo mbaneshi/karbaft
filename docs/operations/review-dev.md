@@ -58,3 +58,8 @@ No part has fewer tests than on v0.18.45.
 | 8cd97d6a (on dev 67052936f) | 631c503b13cd0b9d5db16dcb1e9c345a826c131c | 22 of 22 green, one run, 3323 s | `check-results/<tree>/steward-worker-3/23991-1798463557` |
 
 No part has fewer tests than on v0.18.46.
+
+## `dev` at f62beb101 (v0.18.42 to v0.18.47 merged)
+
+Not run again: the tree of f62beb101aaab253cf35b6b01c659ef3ece5ab2b is 631c503b13cd0b9d5db16dcb1e9c345a826c131c, the tree of
+8cd97d6a (v0.18.47) above, run 22 of 22 green (`check-results/<tree>/steward-worker-3/23991-1798463557`).
