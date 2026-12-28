@@ -353,6 +353,13 @@ MOVED.update({
         "order of the macros",
         edit("crates/server/src/lib.rs", "        1\n    };\n}\nmacro_rules! hush {\n    () => {\n        2\n",
              "        2\n    };\n}\nmacro_rules! hush {\n    () => {\n        1\n")),
+    "x9 moved code under cfg": (
+        edit(W, "pub fn greeting", '#[cfg(feature = "x")]\npub fn greeting'), "moved code is under `cfg`"),
+    "x9 a moved type with a stored shape": (
+        add(W, "\n#[derive(serde::Serialize)]\npub struct Held {\n    n: usize,\n}\n"),
+        "a stored or wire shape",
+        both(edit(W, "\n#[derive(serde::Serialize)]\npub struct Held {\n    n: usize,\n}\n", ""),
+             add("crates/server/src/other.rs", "\n#[derive(serde::Serialize)]\npub struct Held {\n    n: usize,\n}\n"))),
 })
 
 PAGE = """| Row | Where it goes | Lines | Doors | Calls |

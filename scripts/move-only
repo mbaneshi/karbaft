@@ -60,6 +60,11 @@ Limits, so that a pass is not read as more than it is:
  - boundary_ratchet.json is trusted to be what the tree counts: CI's boundary_ratchet
    test holds that, and this script cannot run it (it needs cargo).
 It is strict on purpose: an honest move can be refused. Then it is not this gate's.
+
+Scope: NOT is a good reason to stop. MOVE ONLY counts for a move inside one crate or between
+crates, always with the full green run of that commit; never for code that calls this
+repository's own macros, code under `cfg`, or anything with a stored shape. The script says
+NOT for those where it can.
 """
 import collections
 import json
@@ -1267,6 +1272,15 @@ def widened(base, head, pairs, moved, reasons, notes):
             show(f"use {'::'.join(segs)} in {module.file}", was, vis, moves or key[2] in written)
 
 
+def has_stored_shape(item):
+    """A type that is written to, or read from, a row or a message."""
+    shaped = {"Serialize", "Deserialize", "FromRow", "Encode", "Decode", "Type"}
+    if item.kind == "impl" and shaped & set(item.name.split()):
+        return True
+    return any(name in ("serde", "sqlx") or shaped & {d.split("::")[-1] for d in derived}
+               for name, derived in attributes(item.toks))
+
+
 def check_pairs(base, head, pairs, reasons, notes=None):
     moved = {}
     for a, b in pairs:
@@ -1403,6 +1417,11 @@ def check_pairs(base, head, pairs, reasons, notes=None):
             if is_moved or imports(base, a.module, itself) != imports(head, b.module, partner):
                 say(f"{b.label()} is or calls a macro of this repository and its place or imports changed: what it expands to is not read")
         if is_moved:
+            if any("cfg" in c and c != "# [ cfg ( test ) ]" for c in a.ctx + b.ctx) or re.search(
+                    r"\bcfg(?:_attr)?\b(?! \( test \))|feature =", text):
+                say(f"moved code is under `cfg`: {a.label()} -> {b.where()}")
+            if has_stored_shape(b):
+                say(f"moved code has a stored or wire shape: {a.label()} -> {b.where()}")
             if PLACE_BOUND.search(text):
                 say(f"moved code logs, asks where it is, or includes a file: {a.label()} -> {b.where()}")
             if a.module.crate != b.module.crate:
