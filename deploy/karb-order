@@ -55,7 +55,7 @@ def read_order(path):
         raise Refused("'features' must be a list of feature names")
     business = order.get("business")
     if not isinstance(business, dict) or not business.get("business_name") \
-            or not all(word(k, r"[a-z_]+") and isinstance(v, str) and v.isprintable() for k, v in business.items()):
+            or not all(word(k, r"[a-z_]+") and isinstance(v, str) and v.replace("\u200c", "").isprintable() for k, v in business.items()):
         raise Refused("'business' holds one line of text each, business_name among them")
     if not word(business.get("mobile"), r"(\+98|0)9[0-9]{9}"):
         raise Refused("'business' needs a mobile number: the setup link goes to it")
