@@ -69,7 +69,6 @@ export const USAGE = {
 		mcp: 'Porta para agentes externos (MCP)',
 		redirects: 'Endereços antigos',
 		seo: 'SEO',
-		studio: 'Estúdio',
 		work: 'Tarefas'
 	},
 	otherFeature: 'Outra funcionalidade',
