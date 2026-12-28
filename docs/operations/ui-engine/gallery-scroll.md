@@ -19,8 +19,8 @@ At 360 the first two pictures were not to be seen at all.
 
 | | before | after |
 |---|---|---|
-| 360 | ![before, 360](gallery-scroll/before-360.jpg) | ![after, 360](gallery-scroll/after-360.jpg) |
-| 1280 | ![before, 1280](gallery-scroll/before-1280.jpg) | ![after, 1280](gallery-scroll/after-1280.jpg) |
+| 360 | ![before, 360](gallery-scroll/scroll-gallery-360-before.jpg) | ![after, 360](gallery-scroll/scroll-gallery-360-after.jpg) |
+| 1280 | ![before, 1280](gallery-scroll/scroll-gallery-1280-before.jpg) | ![after, 1280](gallery-scroll/scroll-gallery-1280-after.jpg) |
 
 ## Repair
 
