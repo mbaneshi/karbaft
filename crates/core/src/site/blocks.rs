@@ -154,7 +154,7 @@ impl BlockDef {
             icon: Some(self.icon.to_owned()),
             group: Some(self.group.to_owned()),
             region: Some(self.slot.name()),
-            schema: self.schema.clone(),
+            schema: crate::stored_shapes::served_props(self.type_, &self.schema),
             variants: variants
                 .map(|v| VariantInfo {
                     id: v.id.to_owned(),

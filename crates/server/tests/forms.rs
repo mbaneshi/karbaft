@@ -58,6 +58,9 @@ async fn setup(link: bool) -> T {
 }
 
 async fn setup_with(link: bool, trust_proxy: bool) -> T {
+    // A form's own list of fields is only read in this release
+    // (`only_read.rs`); these tests are of what it does once it is written.
+    karb_core::site::node::write_look_in_tests();
     let dir = tempfile::tempdir().unwrap();
     let config = Config {
         trust_proxy,
@@ -1058,4 +1061,72 @@ async fn a_form_sent_while_the_database_is_busy_comes_back_filled_with_a_sentenc
     let (status, _, body) = submit(&t, GOOD).await;
     assert_eq!(status, StatusCode::SEE_OTHER, "{body}");
     assert_eq!(leads(&t).await.len(), 1);
+}
+
+/// The whole `<form>` of the page at `path`.
+async fn form_of(t: &T, path: &str) -> String {
+    let page = get_page(t, path).await;
+    let from = page.find("<form").expect("a form");
+    let to = page[from..].find("</form>").expect("its end") + from + "</form>".len();
+    page[from..to].to_owned()
+}
+
+/// A form saved before the field list existed has no `fields`: it is drawn
+/// byte for byte as the release before drew it. The two files were written
+/// by this same test on the commit before the list (c5a379876); a change of
+/// the form on purpose refreshes them with `UPDATE_GOLDEN=1` and says so.
+#[tokio::test]
+async fn a_form_without_a_field_list_is_drawn_as_before() {
+    let t = setup(false).await;
+    for (path, file) in [
+        ("/", "form_default.html"),
+        ("/start", "form_compact.html"),
+    ] {
+        let body = form_of(&t, path).await;
+        let at = format!(
+            "{}/tests/fixtures/golden/{file}",
+            env!("CARGO_MANIFEST_DIR")
+        );
+        if std::env::var_os("UPDATE_GOLDEN").is_some() {
+            std::fs::write(&at, &body).unwrap();
+        }
+        let want = std::fs::read_to_string(&at).expect("the golden file");
+        assert_eq!(body, want, "{file}: a form without a field list changed");
+        let page = get_page(&t, path).await;
+        assert!(!page.contains("lead-fields"), "{path} carries the rules");
+    }
+}
+
+/// The consent tick and the link to the privacy notice are the server's, not
+/// the list's: a form that lists its fields carries the same line as one that
+/// does not, with the link once the notice is published and without it before.
+#[tokio::test]
+async fn the_consent_line_and_the_privacy_link_stay_whatever_a_form_lists() {
+    let t = setup(false).await;
+    let stacked = json!([{"field": "name"}, {"field": "phone"}, {"field": "message"}]);
+    let (status, body) = save_page(&t, listed_page(Some("compact"), stacked, "listed")).await;
+    assert!(status.is_success(), "{body}");
+    let line = |form: &str| {
+        let from = form.find("<label class=\"consent\">").expect("a consent line");
+        let to = form[from..].find("</label>").unwrap() + from;
+        form[from..to].to_owned()
+    };
+    let mut lines = vec![];
+    for linked in [false, true] {
+        if linked {
+            let notice = json!({"slug": "privacy", "title": "حریم خصوصی", "published": true,
+                "doc": {"sections": [{"blocks": [
+                    {"id": "p", "type": "text", "props": {"markdown": "متن"}}]}]}});
+            let (status, body) = save_page(&t, notice).await;
+            assert!(status.is_success(), "{body}");
+        }
+        let plain = line(&form_of(&t, "/start").await);
+        let listed = line(&form_of(&t, "/listed").await);
+        assert_eq!(plain, listed, "the consent line differs");
+        assert_eq!(plain.matches("type=\"checkbox\"").count(), 1, "{plain}");
+        assert!(plain.contains("name=\"consent\"") && plain.contains("required"));
+        assert_eq!(plain.contains("href=\"/privacy\""), linked, "{plain}");
+        lines.push(plain);
+    }
+    assert_ne!(lines[0], lines[1], "publishing the notice adds its link");
 }

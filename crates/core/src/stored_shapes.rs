@@ -38,6 +38,9 @@ pub const LOOK_STYLE: [&str; 4] = ["shadow", "sequence", "connector", "text_fill
 pub const LOOK_HOVERS: [&str; 3] = ["grow", "underline", "bar"];
 /// The block types that came with them.
 pub const LOOK_BLOCKS: [&str; 1] = ["badge"];
+/// The props that came with them, as `(block type, prop)`: the list of
+/// fields a form draws.
+pub const LOOK_PROPS: [(&str, &str); 1] = [("form", "fields")];
 
 /// Whether this release writes the look. `false`: read, drawn, kept and
 /// removable, never added or changed, as for [`WRITES_PLACE_KEYS`].
@@ -77,9 +80,9 @@ pub(crate) fn unwritten_keys() -> Vec<&'static str> {
 /// What the assistant is told about the look.
 fn look_help() -> &'static str {
     if writes_look() {
-        "A box may take a shadow (soft, deep, hard, none): a card's depth; never write a shadow value. A badge is a small label: variant default (a pill), number (a circle) or sticker; its fill is full, half or outline, and it may take size and surface. hover may also be grow; underline or bar marks the link under a pointer or the keyboard. A stack, a grid or a box may take sequence (quick, calm): its blocks that carry enter come in one after another. A stack or a grid may take connector (line, dashed): a line that joins its blocks. A heading of size xl or larger may take text_fill (blend-1 to blend-3): its letters filled with one of the site's blends."
+        "A box may take a shadow (soft, deep, hard, none): a card's depth; never write a shadow value. A badge is a small label: variant default (a pill), number (a circle) or sticker; its fill is full, half or outline, and it may take size and surface. hover may also be grow; underline or bar marks the link under a pointer or the keyboard. A stack, a grid or a box may take sequence (quick, calm): its blocks that carry enter come in one after another. A stack or a grid may take connector (line, dashed): a line that joins its blocks. A heading of size xl or larger may take text_fill (blend-1 to blend-3): its letters filled with one of the site's blends. A compact form may take fields: name, phone, message and submit in the page's order, each full (a row of its own) or share (one row with its neighbours); name and phone are always listed."
     } else {
-        "A block may already hold shadow, sequence, connector or text_fill, or hover grow, underline or bar, and a page may hold a badge block. Leave them exactly as they are when you save: adding or changing one is refused in this release; only removing one, when the owner asks, is accepted."
+        "A block may already hold shadow, sequence, connector or text_fill, or hover grow, underline or bar, a page may hold a badge block, and a compact form may hold fields. Leave them exactly as they are when you save: adding or changing one is refused in this release; only removing one, when the owner asks, is accepted."
     }
 }
 
@@ -132,6 +135,16 @@ fn unwritten_uses<'a>(
             {
                 out.push((format!("{at}/type"), id, "type", x));
             }
+            if !writes_look()
+                && let Some(t) = o.get("type").and_then(Value::as_str)
+            {
+                for (_, key) in LOOK_PROPS.iter().filter(|(b, _)| *b == t) {
+                    let x = o.get("props").and_then(|p| p.get(*key));
+                    if let Some(x) = x.filter(|x| x.as_array().is_some_and(|a| !a.is_empty())) {
+                        out.push((format!("{at}/props/{key}"), id, key, x));
+                    }
+                }
+            }
             for (k, x) in o {
                 unwritten_uses(x, format!("{at}/{k}"), keys, out);
             }
@@ -166,6 +179,25 @@ pub fn refuse_unwritten(after: &Value, before: &[Value]) -> Vec<(String, &'stati
         .filter(|(_, id, k, x)| !had.contains(&(*id, *k, x.to_string())))
         .map(|(at, ..)| (at, PLACE_REFUSED))
         .collect()
+}
+
+/// A block type's props schema as it is served: without the props that are
+/// not written, so that no editor, tool or assistant is offered one. What is
+/// stored is still checked against the whole schema.
+pub(crate) fn served_props(type_: &str, schema: &Value) -> Value {
+    let mut s = schema.clone();
+    if writes_look() {
+        return s;
+    }
+    for (_, key) in LOOK_PROPS.iter().filter(|(b, _)| *b == type_) {
+        if let Some(p) = s.get_mut("properties").and_then(Value::as_object_mut) {
+            p.remove(*key);
+        }
+        if let Some(o) = s.get_mut("x-order").and_then(Value::as_array_mut) {
+            o.retain(|k| k.as_str() != Some(*key));
+        }
+    }
+    s
 }
 
 /// Takes what is not written out of a command's input schema, wherever a
