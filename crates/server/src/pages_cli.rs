@@ -9,7 +9,7 @@ use karb_core::auth::Actor;
 use karb_core::ctx::Ctx;
 use karb_core::site::change::{ChangeOp, apply};
 use karb_core::site::composition::{has_template, is_instance};
-use karb_core::site::{Page, is_container};
+use karb_core::site::{Block, Page, is_container};
 use karb_core::theme::scale::WidthStep;
 use serde_json::{Value, json};
 
@@ -584,6 +584,98 @@ pub async fn unfull(state: &AppState, dry_run: bool) -> anyhow::Result<Vec<Unful
         out.push(Unfulled {
             slug: page.slug,
             cleared,
+        });
+    }
+    Ok(out)
+}
+
+/// What unbadge did, or would do, to one page.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Unbadged {
+    pub slug: String,
+    /// The badges replaced, in page order.
+    pub replaced: Vec<String>,
+}
+
+impl std::fmt::Display for Unbadged {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "page {}: unbadged {}", self.slug, self.replaced.len())
+    }
+}
+
+/// The ops that put a `marker` paragraph where each badge among `blocks`
+/// (the children of `parent`) stands, with its id, words, link and every
+/// style key a paragraph takes.
+fn unbadge_ops(parent: &str, blocks: &[Block], ops: &mut Vec<Value>, replaced: &mut Vec<String>) {
+    let mut after: Option<&str> = None;
+    for b in blocks {
+        if b.type_ == "badge" {
+            let mut props = json!({"text": b.props["text"]});
+            if let Some(href) = b.props.get("href").filter(|h| !h.is_null()) {
+                props["href"] = href.clone();
+            }
+            let mut node =
+                json!({"id": b.id, "type": "paragraph", "variant": "marker", "props": props});
+            if let Some(mut style) = b.style {
+                style.surface = None;
+                node["style"] = json!(style);
+            }
+            ops.push(json!({"op": "remove", "id": b.id}));
+            ops.push(json!({"op": "add", "parent": parent, "after": after, "node": node}));
+            replaced.push(b.id.clone());
+        }
+        unbadge_ops(&b.id, &b.children, ops, replaced);
+        after = Some(&b.id);
+    }
+}
+
+/// `karb pages unbadge`, the back-out tool of the badge (#670 package 2, ADR
+/// 0670): every badge becomes a `paragraph` of variant `marker`, through one
+/// `page.change` per page (one revision). Run it before going back to an
+/// older binary, which has no badge. `dry_run`: report only.
+pub async fn unbadge(state: &AppState, dry_run: bool) -> anyhow::Result<Vec<Unbadged>> {
+    let rows: Vec<(String, String, i64)> = sqlx::query_as(
+        "SELECT id, data, version FROM site_page ORDER BY json_extract(data, '$.slug'), id",
+    )
+    .fetch_all(&state.pool)
+    .await?;
+    let mut actor = Actor::system();
+    actor.perms = vec!["page:write".to_owned()];
+    let ctx = Ctx {
+        lang: None,
+        actor,
+        clock: state.clock.clone(),
+        ids: state.ids.clone(),
+        cause: None,
+    };
+    let mut out = vec![];
+    for (id, data, version) in rows {
+        let Some(page) = serde_json::from_str::<Value>(&data)
+            .ok()
+            .as_ref()
+            .and_then(Page::lenient)
+        else {
+            continue;
+        };
+        let (mut ops, mut replaced) = (vec![], vec![]);
+        let ids = karb_core::site::node::section_ids(&page.doc);
+        for (section, sid) in page.doc.sections.iter().zip(&ids) {
+            unbadge_ops(sid, &section.blocks, &mut ops, &mut replaced);
+        }
+        if replaced.is_empty() {
+            continue;
+        }
+        if !dry_run {
+            let input = json!({"page_id": id, "version": version, "ops": ops});
+            state
+                .commands
+                .run(&ctx, "page.change", input)
+                .await
+                .map_err(|e| anyhow::anyhow!("page {}: {e:?}", page.slug))?;
+        }
+        out.push(Unbadged {
+            slug: page.slug,
+            replaced,
         });
     }
     Ok(out)

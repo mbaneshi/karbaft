@@ -156,8 +156,12 @@ pub const BLOCK_STYLE: [&str; 3] = ["space_after", "hide_below", "hide_from"];
 /// The motion keys every page block takes, in form order (stage 6a); served
 /// as their own kind so the section and block forms stay as they were.
 pub const MOTION_STYLE: [&str; 2] = ["enter", "hover"];
-/// The look keys a leaf block may declare on its entry (#670 package 1).
-pub const LEAF_STYLE: [&str; 2] = ["size", "text_fill"];
+/// The look keys a leaf block may declare on its entry (#670 package 1), in
+/// form order.
+pub const LEAF_STYLE: [&str; 3] = ["size", "surface", "text_fill"];
+/// The keys of [`LEAF_STYLE`] a container may declare too. Every other key
+/// of that list is a leaf's alone, and every key outside it a container's.
+pub const SHARED_STYLE: [&str; 1] = ["surface"];
 pub use crate::stored_shapes::{
     PLACE_HELP, PLACE_REFUSED, PLACE_STYLE, WRITES_PLACE_KEYS, refuse_place_writes,
 };

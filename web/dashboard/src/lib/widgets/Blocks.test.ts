@@ -360,6 +360,22 @@ describe('section and block style (UI primitives stage 3b)', () => {
 		expect('style' in value.sections[0].blocks[1]).toBe(false);
 	});
 
+	it('a badge shows its fill and its look fold', async () => {
+		const fill = { type: 'string', enum: ['full', 'half', 'outline'], default: 'full', 'x-label': 'پرشدگی', 'x-labels': ['پر', 'نیمه', 'دورخط'] };
+		const badge: BlockDef = { type: 'badge', label: 'نشان', group: 'content', schema: { type: 'object', properties: { text: { type: 'string', 'x-label': 'متن' }, fill } } };
+		const look = { ...sized, 'x-order': [...sized['x-order'], 'surface'], properties: { ...sized.properties, surface } };
+		const badged = { ...stepped, 'x-blocks': [...stepped['x-blocks'], badge], 'x-style': { ...stepped['x-style'], badge: look } };
+		const value = reactive({ sections: [{ blocks: [block('n-aaaaaaaa', 'badge', { text: 'نو' })] as Record<string, unknown>[] }] });
+		render(Blocks, { id: 'f-doc', label: 'محتوا', field: badged, value: value as never });
+		await choose('پرشدگی', 'نیمه');
+		expect(value.sections[0].blocks[0].props).toEqual({ text: 'نو', fill: 'half' });
+		await choose('اندازهٔ نوشته', 'عنوان بزرگ');
+		// The section's swatch select has the same label; the badge's own is the last.
+		const all = screen.getAllByRole('combobox', { name: /رنگ زمینه/ });
+		await choose('رنگ زمینه', 'رنگ ۱', all.length - 1);
+		expect(value.sections[0].blocks[0].style).toEqual({ size: '2xl', surface: 'tone-1' });
+	});
+
 	it('a section takes a palette step from its fold and a swatch replaces it', async () => {
 		const value = reactive({ sections: [{ band: 'muted', gap: 's', blocks: [block('b-aaaaaaaa', 'text', {})] }] as Record<string, unknown>[] });
 		render(Blocks, { id: 'f-doc', label: 'محتوا', field: stepped, value: value as never });

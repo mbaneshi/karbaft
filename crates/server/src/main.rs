@@ -355,6 +355,17 @@ enum PagesCommand {
         #[arg(long)]
         dry_run: bool,
     },
+    /// Replace every badge on every page with a `marker` paragraph holding
+    /// its words and link (the back-out of the badge, #670 package 2; run it
+    /// before going back to an older binary). Prints `page <slug>:
+    /// unbadged <n>` per page.
+    Unbadge {
+        #[arg(long)]
+        config: PathBuf,
+        /// Report what would change, write nothing.
+        #[arg(long)]
+        dry_run: bool,
+    },
     /// Clear every text size and every palette surface (a tone or a blend)
     /// on every page, then the theme's palette and its own `2xl` type step,
     /// keeping every other key (the back-out of steps on a node, #670
@@ -793,6 +804,9 @@ async fn run(cli: Cli) -> anyhow::Result<()> {
                     dry_run,
                 },
         } => home_export(load_site(&config)?, &dir, dry_run).await,
+        Command::Pages {
+            command: PagesCommand::Unbadge { config, dry_run },
+        } => pages_flatten(Config::load(&config)?, dry_run, "unbadge", None).await,
         Command::Pages {
             command: PagesCommand::Unfull { config, dry_run },
         } => pages_flatten(load_site(&config)?, dry_run, "unfull", None).await,
@@ -1346,6 +1360,11 @@ async fn pages_flatten(
             .map(ToString::to_string)
             .collect(),
         "unfull" => pages_cli::unfull(&state, dry_run)
+            .await?
+            .iter()
+            .map(ToString::to_string)
+            .collect(),
+        "unbadge" => pages_cli::unbadge(&state, dry_run)
             .await?
             .iter()
             .map(ToString::to_string)

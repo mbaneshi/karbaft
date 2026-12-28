@@ -1012,11 +1012,15 @@ fn size_is_taken_by_the_kinds_that_declare_it() {
     ] {
         assert!(!node::style_allowed(t, "size"), "{t}");
     }
+    for k in ["size", "surface", "space_after", "hover"] {
+        assert!(node::style_allowed("badge", k), "{k}");
+    }
+    assert!(!node::style_allowed("badge", "pad"));
     assert_eq!(node::STYLE_KEYS.len(), 25);
     assert_eq!(node::STYLE_KEYS[20], "size");
     assert_eq!(node::STYLE_KEYS[21], "text_fill");
     assert_eq!(&node::STYLE_KEYS[22..], ["span", "span_rows", "stay"]);
-    assert_eq!(node::LEAF_STYLE, ["size", "text_fill"]);
+    assert_eq!(node::LEAF_STYLE, ["size", "surface", "text_fill"]);
     let s: Style = serde_json::from_value(json!({"size": "2xl"})).unwrap();
     assert_eq!(serde_json::to_value(s).unwrap(), json!({"size": "2xl"}));
     for raw in ["2rem", "32px", "huge", "3xl", "1.5"] {

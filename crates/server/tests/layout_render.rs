@@ -416,7 +416,7 @@ async fn deep_pages_stay_under_fuel() {
 fn no_layout_template_has_a_script() {
     let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../themes/default/blocks");
     for t in [
-        "stack", "grid", "box", "rail", "heading", "button", "divider",
+        "stack", "grid", "box", "rail", "heading", "button", "divider", "badge",
     ] {
         let src = std::fs::read_to_string(root.join(format!("{t}.html"))).unwrap();
         assert!(!src.contains("<script"), "{t}");

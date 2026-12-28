@@ -511,6 +511,25 @@ fn primitive(type_: &str) -> &'static [&'static str] {
             ".l-steps>li:not(:last-child)::before{content:\"\";position:absolute;inset-inline-start:calc(1.125rem - 1px);inset-block:2.25rem 0;inline-size:2px;background:var(--color-border-default)}",
             ".l-steps>li:not(:last-child)::after{content:\"\";position:absolute;inset-inline-start:calc(1.125rem - 1px);inset-block:2.25rem 0;inline-size:2px;background:var(--color-text-brand);transform-origin:top;transform:scaleY(var(--lit))}",
         ],
+        // `background-color` only, never `background`: a blend surface is
+        // drawn as a background image, which these rules must not reset.
+        // A page's primitive rules are written sorted, not in this order: each
+        // rule that overrides another is the more specific one.
+        "badge" => &[
+            ".l-badge{display:flex;align-items:center;justify-content:center;box-sizing:border-box;inline-size:fit-content;block-size:fit-content;min-block-size:2em;padding-block:0;padding-inline:var(--space-gap-stack);border:2px solid transparent;border-radius:var(--radius-pill);background-color:var(--color-surface-inverse);background-origin:border-box;color:var(--color-text-on-inverse);font-weight:700;text-decoration:none}",
+            ".l-badge[data-band]{background-color:var(--color-surface-page);color:var(--color-text-default)}",
+            ".block.l-badge.l-badge-number{min-inline-size:2.5em;min-block-size:2.5em;padding-inline:0;font-variant-numeric:tabular-nums}",
+            ".block.l-badge.l-badge-sticker{min-block-size:3em;padding-inline:var(--space-inset-card);font-family:var(--font-heading);font-size:var(--font-size-lg)}",
+            ".l-badge[data-fill=\"outline\"]{background-color:transparent;color:inherit;border-color:var(--color-border-strong)}",
+            ".l-badge[data-band][data-fill=\"outline\"]{border-color:var(--color-surface-page)}",
+            // A blend is still painted under an outline, so its own text colour stays.
+            ".l-badge[data-band^=\"blend\"][data-fill=\"outline\"]{color:var(--color-text-default)}",
+            ".block.l-badge[data-fill=\"half\"]{display:grid;align-items:stretch;grid-template-columns:1fr 1fr;padding-inline:0;overflow:hidden;background-color:transparent;border-color:var(--color-surface-inverse)}",
+            ".l-badge[data-band][data-fill=\"half\"]{border-color:var(--color-surface-page)}",
+            ".l-badge[data-fill=\"half\"]>span{display:flex;align-items:center;justify-content:center;padding-inline:var(--space-gap-stack);background-color:var(--color-surface-inverse);color:var(--color-text-on-inverse)}",
+            ".l-badge[data-band][data-fill=\"half\"]>span{background-color:var(--color-surface-page);color:var(--color-text-default)}",
+            ".l-badge[data-fill=\"half\"]::after{content:\"\"}",
+        ],
         "drawing" => &[
             ".drawing{display:block;inline-size:100%;max-block-size:80svh;stroke-linecap:round;stroke-linejoin:round}\
 .drawing .dr-line{stroke:var(--color-border-strong)}\

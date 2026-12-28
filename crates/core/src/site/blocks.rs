@@ -338,10 +338,17 @@ fn check_base_block(b: &ModuleBlock, groups: &[(&str, &str)]) -> anyhow::Result<
     }
     let own = b.def.layout.style;
     let leaf = b.def.layout.accepts == Accepts::Nothing;
+    let fits = |k: &&str| {
+        let look = super::node::LEAF_STYLE.contains(k);
+        if leaf {
+            look
+        } else {
+            !look || super::node::SHARED_STYLE.contains(k)
+        }
+    };
     anyhow::ensure!(
-        own.iter()
-            .all(|k| super::node::LEAF_STYLE.contains(k) == leaf),
-        "base block {t}: a leaf declares only look keys, a container none of them"
+        own.iter().all(fits),
+        "base block {t}: a leaf declares only look keys, a container none that is a leaf's alone"
     );
     for (i, k) in own.iter().enumerate() {
         let known = super::node::STYLE_KEYS.contains(k) && !["space_block", "width"].contains(k);

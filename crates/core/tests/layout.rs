@@ -12,7 +12,9 @@ use karb_core::sdk::{
 };
 use karb_core::settings::Registry;
 use karb_core::site::change::{ApplyRules, ChangeOp, apply, apply_tree, apply_with};
-use karb_core::site::node::{Style, page_accepts, style_allowed, style_schema};
+use karb_core::site::node::{
+    LEAF_STYLE, SHARED_STYLE, Style, page_accepts, style_allowed, style_schema,
+};
 use karb_core::site::translatable::{apply_page, merge, page_fields, untranslatable_blocks};
 use karb_core::site::{Catalogue, Page, PageDoc, all_blocks, builtin_blocks, install};
 use karb_core::theme::scale::{Columns, Responsive};
@@ -206,8 +208,8 @@ fn a_layout_style_key_must_be_known() {
 
 #[test]
 fn a_leaf_may_declare_only_look_keys() {
-    let why = "a leaf declares only look keys, a container none of them";
-    // A container may not take a look key (#670 package 1).
+    let why = "a leaf declares only look keys, a container none that is a leaf's alone";
+    // A key of leaves alone (`size`): a container may not take it.
     let e = install(text_with(&["size"])).unwrap_err().to_string();
     assert!(e.contains("base block text") && e.contains(why), "{e}");
     let e = install(text_with(&["gap", "size"]))
@@ -215,13 +217,24 @@ fn a_leaf_may_declare_only_look_keys() {
         .to_string();
     assert!(e.contains(why), "{e}");
     // A leaf may not take a container's key.
-    for keys in [&["gap"][..], &["surface"][..], &["size", "pad"][..]] {
+    // A key of containers alone (`gap`, `pad`): a leaf may not take it.
+    for keys in [&["gap"][..], &["size", "pad"][..]] {
         let keys: &'static [&'static str] = Box::leak(keys.to_vec().into_boxed_slice());
         let mut c = text_with(keys);
         c.blocks[0].def.layout.accepts = Accepts::Nothing;
         let e = install(c).unwrap_err().to_string();
         assert!(e.contains("base block text") && e.contains(why), "{e}");
     }
+    // A key of both (`surface`): a container and a leaf take it. The keys
+    // pass; what refuses these two is only that `text` is already held.
+    for accepts in [Accepts::PageBlocks, Accepts::Nothing] {
+        let mut c = text_with(&["surface"]);
+        c.blocks[0].def.layout.accepts = accepts;
+        let e = install(c).unwrap_err().to_string();
+        assert!(!e.contains(why) && !e.contains("style key"), "{e}");
+    }
+    assert_eq!(LEAF_STYLE, ["size", "surface", "text_fill"]);
+    assert_eq!(SHARED_STYLE, ["surface"]);
 }
 
 #[test]
@@ -274,6 +287,7 @@ fn the_primitives_declare_their_layout() {
         ("paragraph", &["size"][..]),
         ("icon", &["size"][..]),
         ("divider", &[][..]),
+        ("badge", &["size", "surface"][..]),
     ] {
         let b = def(t);
         assert_eq!(b.group, "layout", "{t}");

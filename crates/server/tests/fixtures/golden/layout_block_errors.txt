@@ -37,3 +37,6 @@ steps unknown :additionalProperties
 paragraph fixture -
 paragraph empty /text:required
 paragraph unknown :additionalProperties
+badge fixture -
+badge empty /text:required
+badge unknown :additionalProperties

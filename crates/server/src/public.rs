@@ -874,6 +874,7 @@ fn render_node<'a>(
             }),
             "drawing" => uses.push(StyleUse::Primitive { type_: "drawing" }),
             "steps" => uses.push(StyleUse::Primitive { type_: "steps" }),
+            "badge" => uses.push(StyleUse::Primitive { type_: "badge" }),
             _ => {}
         }
         html
@@ -898,6 +899,17 @@ fn render_node<'a>(
         uses.extend(crate::style::glow_on_shadow(&b.id, &st, true));
     }
     Some(html)
+}
+
+/// The data attributes of a block's layout keys: a container's own, and a
+/// leaf's `surface`.
+fn layout_attrs(b: &Block) -> (Vec<crate::style::LayoutStep>, Value) {
+    let steps = crate::style::layout_steps(&b.style.unwrap_or_default());
+    let attrs: Vec<[String; 2]> = steps
+        .iter()
+        .map(|(key, screen, step)| [crate::style::layout_attr(key, screen), (*step).to_owned()])
+        .collect();
+    (steps, Value::from(Serde(&attrs)))
 }
 
 /// A container whose children render: its template, and its style uses.
@@ -928,11 +940,7 @@ fn render_container<'a>(
         return None;
     }
     let variant = def.variant(b.variant.as_deref()).or(def.variant(None))?;
-    let steps = crate::style::layout_steps(&b.style.unwrap_or_default());
-    let attrs: Vec<[String; 2]> = steps
-        .iter()
-        .map(|(key, screen, step)| [crate::style::layout_attr(key, screen), (*step).to_owned()])
-        .collect();
+    let (steps, attrs) = layout_attrs(b);
     // What a stage's template needs from its frames: their chip, sentence and tone.
     let frames: Vec<Value> = if stage {
         b.children
@@ -949,7 +957,7 @@ fn render_container<'a>(
     };
     let ctx = context! {
         block => context! { id => &b.id, type => &b.type_, variant => variant.id,
-            props => Value::from(Serde(&b.props)), attrs => Value::from(Serde(&attrs)), frames => frames },
+            props => Value::from(Serde(&b.props)), attrs => attrs, frames => frames },
         children => children,
         site => cx.site.clone(),
     };
@@ -1071,8 +1079,9 @@ fn render_block(
     let data_value = data
         .map(|v| Value::from(Serde(v)))
         .unwrap_or(Value::UNDEFINED);
+    let (_, attrs) = layout_attrs(block);
     let own = context! {
-        block => context! { id => &block.id, type => &block.type_, variant => variant.id, props => Value::from(Serde(&block.props)), data => data_value,
+        block => context! { id => &block.id, type => &block.type_, variant => variant.id, props => Value::from(Serde(&block.props)), data => data_value, attrs => attrs,
             fill => block.style.and_then(|st| st.text_fill).map_or(Value::UNDEFINED, |b| Value::from(b.name())) },
         page => context! { slug => &page.slug, title => &page.title },
         // The wording function `t()` reads the language from `site`.

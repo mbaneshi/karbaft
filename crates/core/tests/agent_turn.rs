@@ -1569,6 +1569,12 @@ async fn the_style_schema_the_assistant_sees_lists_every_step() {
             .content
             .contains("A section with width full runs from edge to edge of the screen")
     );
+    // The badge (#670 package 2): one sentence names it.
+    assert!(
+        seen[0].messages[0]
+            .content
+            .contains("A badge is a small label")
+    );
     // Steps on a node (#670 package 1): size, and the palette beside the bands.
     assert_eq!(
         steps("size"),
