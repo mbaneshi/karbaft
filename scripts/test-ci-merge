@@ -24,7 +24,7 @@ if [ "$1 $2" = "run list" ]; then
 	case "$*" in *conclusion*) echo "${RUN_STATE:-completed success 777}" ;; *) echo "${RUN_ID-777}" ;; esac
 	exit
 fi
-if [ "$1 $2" = "run view" ]; then echo "${DEPLOY:-success} deploy"; exit; fi
+if [ "$1 $2" = "run view" ]; then echo "${DEPLOY:-success} deploy"; echo "${BOUNDARY:-success} boundary"; exit; fi
 if [ "$2" = view ]; then echo "${BASE_NAME:-dev} ${DRAFT:-false}"; exit; fi
 [ -z "${REFUSE:-}" ] || { echo "refused"; exit 1; }
 [ "$5 $6" = "--match-head-commit $(g rev-parse pr)" ] || { echo "head is not that commit"; exit 1; }
@@ -51,6 +51,7 @@ X
 printf 'web 5\ntests-a-d 7\n' >scripts/check-counts
 printf 'r/\n' >.gitignore
 echo one >src/a
+mkdir -p .github/workflows && printf 'jobs:\n  boundary:\n' >.github/workflows/ci.yml
 git add . && git commit -qm base
 git push -q origin HEAD:refs/heads/dev
 
@@ -195,6 +196,9 @@ merge "a verdict, the deploy job not ended" no "the deploy job of exactly this c
 export DEPLOY=failure
 merge "a verdict, the deploy job red" no "is not green: failure"
 unset DEPLOY
+export BOUNDARY=failure
+merge "a verdict, the boundary job red" no "the boundary job of exactly this commit is not green: failure"
+unset BOUNDARY
 export RUN_ID=
 merge "a verdict, no run at all" no "is not green: none"
 unset RUN_ID

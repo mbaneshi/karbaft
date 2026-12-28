@@ -24,7 +24,8 @@
 # is written, with the counts, to the branch check-results/merged; so is every
 # merge made here, documents and changes to the check too.
 #
-# A verdict also needs GitHub's `deploy` job of exactly that commit green.
+# A verdict also needs GitHub's `deploy` job of exactly that commit green, and
+# `boundary` where ci.yml has one.
 #
 # A change to the check itself is not judged by a verdict: it needs a green
 # ordinary run of exactly that commit, and the same reading of dev before and after.
@@ -79,10 +80,15 @@ gate=true)
 	git worktree add -q --detach "$tmp/tree" "$sha"
 	(cd "$tmp/tree" && CHECK_ACCEPT=$accept CHECK_COUNTS_OUT=$tmp/counts bash "$tmp/scripts/ci-verdict") | tee "$tmp/verdict" ||
 		stop "no verdict for this tree: $(sed -n 's/^  \([^n].*\)/\1/p' "$tmp/verdict" | head -5 | tr '\n' ';')$(grep '^NOT TESTED' "$tmp/verdict" || true)"
-	# GitHub's own machine runs `deploy` (install, backup): no verdict covers it.
+	# GitHub's own machine runs `deploy` (install, backup), which no verdict covers,
+	# and `boundary` (the rules that read the source), where ci.yml has that job.
 	jobs=$(bash "$tmp/scripts/ci-jobs" "$sha" pull_request) || stop "cannot read the runs of this commit"
-	deploy=$(sed -n 's/ deploy$//p' <<<"$jobs")
-	[ "$deploy" = success ] || stop "the deploy job of exactly this commit is not green: ${deploy:-none}"
+	need=deploy
+	! grep -q '^  boundary:$' "$tmp/tree/.github/workflows/ci.yml" 2>/dev/null || need='deploy boundary'
+	for job in $need; do
+		state=$(sed -n "s/ $job\$//p" <<<"$jobs")
+		[ "$state" = success ] || stop "the $job job of exactly this commit is not green: ${state:-none}"
+	done
 	by=verdict
 	;;
 gate=false)

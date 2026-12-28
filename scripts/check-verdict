@@ -110,7 +110,7 @@ for f in ${files[@]+"${files[@]}"}; do
 		;;
 	esac
 	case "$p" in
-	cad-module | tests-doc | fmt | binary | clippy*) ;;
+	cad-module | tests-doc | fmt | boundary | binary | clippy*) ;;
 	*)
 		floor=$(awk -v p="$p" '$1 == p {print $2}' "$counts")
 		number "$floor" || { say "$p: no count in scripts/check-counts"; continue; }

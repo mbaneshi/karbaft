@@ -317,7 +317,7 @@ missing = [c for k, c in wanted if k not in here]
 # new job cannot appear unnoticed; in the jobs that are not cargo, every command.
 parts = dict(line.partition(': ')[::2] for line in sys.argv[1].split('\n'))
 jobs = [m[1] for line in lines[lines.index('jobs:'):] if (m := re.match(r'  ([\w-]+):\s*$', line))]
-known = {'changes', 'check', 'deploy', 'web', 'rust', 'dashboard-e2e', 'site-e2e', 'record'}
+known = {'changes', 'check', 'deploy', 'web', 'rust', 'dashboard-e2e', 'site-e2e', 'record', 'boundary'}
 missing += [f'the job {j} (no part is known for it)' for j in jobs if j not in known]
 web = re.search(r'for s in (.*?); do ', parts.get('web', ''))
 scripts = shlex.split(web[1]) if web else []
@@ -491,6 +491,8 @@ fi
 
 group fmt
 lint_part fmt cargo fmt --all --check
+# The rules that read the source (ci.yml's job `boundary`), where a tree has them.
+[ ! -x scripts/boundary-check ] || lint_part boundary scripts/boundary-check
 group "first build"
 if wanted browser-site && ! wanted binary; then
 	echo "set-up: the program for the public browser suite"

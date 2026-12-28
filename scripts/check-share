@@ -17,7 +17,7 @@ share() {
 	1) echo tests-a-d,browser-dashboard ;;
 	2) echo tests-p-z,tests-unit,tests-doc,without-leads ;;
 	3) echo web,release,module-list,cad,cad-module,mcp,all-features ;;
-	4) echo fmt,binary,tests-e-o,clippy,clippy-mcp,clippy-without-leads,clippy-cad,browser-site ;;
+	4) echo fmt,boundary,binary,tests-e-o,clippy,clippy-mcp,clippy-without-leads,clippy-cad,browser-site ;;
 	*) echo "no share $1" >&2; return 2 ;;
 	esac
 }
