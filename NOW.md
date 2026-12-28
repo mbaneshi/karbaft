@@ -1,6 +1,6 @@
 # Now
 
-**Updated: 2026-12-28 11:38 Tehran** by session 5, the supervisor. State of the hour: `.claude/skills/takeover/supervisor brief`.
+**Updated: 2026-12-28 11:49 Tehran** by session 5, the supervisor. State of the hour: `.claude/skills/takeover/supervisor brief`.
 The role and its limits: `docs/operations/SUPERVISOR_MANDATE.md`. The script and the mandate are in `dev` since #1390;
 FD-64 to FD-69 are in `dev` since carrier 1 (#1391).
 
@@ -324,7 +324,7 @@ One line each, for their return at about 18:30. Add yours by a `Handover` line f
 21. A new box with a picture starts with the strong veil instead of the soft one, so that its text can be read (part of FD-84, `claude/see-through-measure`): changes one existing test and what a person sees at first.
 22. Installing the new `karb-ctl` on the server, when the repair of the way back is tested: session 5 explains it in one paragraph.
 23. The new map (LEAVES.md) counts the tests that lie inside a file of the server, so a repair with its test beside it reads as growth (#1453, the program doesn't depend on file times, is the first case). Until then new tests go into `crates/server/tests`; the counting stays as it is.
-24. The measure of a page's weight (`claude/page-weight` a067348f1): 373 new lines in the server, so a row of the map rises. Heaviest page of the packs 422 KiB, the proposed warning limit is 1 MiB; a page with many photos and one with a video are still being measured.
+24. The measure of a page's weight (`claude/page-weight` a47a36c99): 373 new lines in the server, so a row of the map rises. Heaviest page of the packs 422 KiB, but a full gallery of 24 photos alone is 1.4 to 2.8 MiB, so export proposes a warning from 3 MiB on and from the fourth glass surface on; how much of a gallery loads at once is still being measured. Nothing can take a video today.
 
 Later, one at a time, each when it is tested: the setup link · the dashboard loading one language · the kernel without the page builder · a new module starts off · one engine that builds a site · the switch `CI_MAC_GATE`.
 Held by session 5: #1297, #1307, #1353 · #851 · #1003 and everything on it · the kernel as nine parts, on paper only · versions for module tables (#605) · shops in euro.
