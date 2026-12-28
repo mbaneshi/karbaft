@@ -262,10 +262,11 @@ fn dependency_keys(manifest: &str, section: &str) -> Vec<String> {
         let line = line.trim();
         if line.starts_with('[') {
             inside = line == format!("[{section}]");
-        } else if inside && !line.starts_with('#') {
-            if let Some((key, _)) = line.split_once('=') {
-                keys.push(key.trim().to_owned());
-            }
+        } else if inside
+            && !line.starts_with('#')
+            && let Some((key, _)) = line.split_once('=')
+        {
+            keys.push(key.trim().to_owned());
         }
     }
     keys
