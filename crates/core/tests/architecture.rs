@@ -507,8 +507,11 @@ fn the_page_builder_is_named_only_where_listed() {
 /// 4. `auth`, `bot_link`, `ctx`, `eventlog`: signing in, ending chat links and
 ///    appending the event happen in one user transaction; `ctx` holds the actor.
 ///
+/// 17,912 with the read-only style keys: 64 lines added inside knots 1 and 2
+/// (entity 55, site 15, settings -6) and no new reference between areas.
+///
 /// (for: F)
-const LINES_IN_A_CIRCLE: usize = 17_848;
+const LINES_IN_A_CIRCLE: usize = 17_912;
 
 fn lines_in_a_circle() -> (usize, usize) {
     use regex::Regex;
