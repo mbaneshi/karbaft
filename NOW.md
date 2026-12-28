@@ -1,6 +1,6 @@
 # Now
 
-**Updated: 2026-12-28 21:49 Tehran** by session 5, the supervisor. State of the hour: `.claude/skills/takeover/supervisor brief`.
+**Updated: 2026-12-28 21:56 Tehran** by session 5, the supervisor. State of the hour: `.claude/skills/takeover/supervisor brief`.
 
 **The repository stays PUBLIC (the founder, 28 December, evening).** In no commit, pull request, issue or document: a customer's name, a price, personal data, a key, the inside address of a server, a weakness. Those go to session 5 alone, never into git.
 The role and its limits: `docs/operations/SUPERVISOR_MANDATE.md`. What stood here before 20:49 is in the history of this branch.
@@ -39,7 +39,7 @@ It takes the place of every earlier ORDER of work. It does not take the place of
 | **5. Request, answer, current user + the named read + one small row** | `mcp` | that row is gone from LEAVES.md. Other rows only after the founder has seen it | to be written |
 | **2. `leads` without SQL**, with the kernel's "write transaction + event" | `accounts` | no SQL and no sqlx type in the module; the hardest query of the five big modules has an answer on paper. The design says how a module tells the kernel its table, its unique key and its index | to be written |
 | **3. The converter (up from an old shape)**, on `leads`, with one real change of a field | `contract-crate` | version N reads both, N+1 writes the new one, the way back works | to be written |
-| **4. The country file**, Iran and Portugal, with the settings piece | `provision-fixes` | first `store_country` is repaired (today it stores PT for every country but Iran); the lane is read from the file; today's sites are the same byte for byte | to be written |
+| **4. The country file**, Iran and Portugal, with the settings piece | `provision-fixes` | first `store_country` is repaired (a stored country the program does not know was read as Iran; now it is refused; no site has a wrong value): ready on `claude/store-country`, waits for its second run; the lane is read from the file; today's sites are the same byte for byte | to be written |
 | **6. Three dashboard pages from the screen documents that exist**, in the look of `F`'s sample | `cell-design` | session 2 has confirmed with pictures that they are no worse; the document's form is not fixed before the founder has seen it | to be written |
 | **7. Undo and the agent's authority**, only karbaft.ir, "propose only" by default | `modular` | a design and one sample. A run that adds anything to the outbox stops. Undo has its own store: short-lived, only for the agent's work, with a rule for deleting. A person's consent and a cap on messages per person are part of it | to be written |
 
