@@ -28,7 +28,7 @@ const ENTITY_OWNER = new Map<string, string>(
 /** The route folders that are one module's screens. */
 const FOLDER_OWNER: Record<string, string> = { appointments: 'appointments', crm: 'crm', sales: 'crm', shop: 'shop', studio: 'studio', fleet: 'fleet', charges: 'charges', mcp: 'mcp', content: 'content' };
 /** The message files that are one module's. */
-const WHOLE_FILES: Record<string, string> = { 'lib/messages/mcp.ts': 'mcp', 'lib/messages/fleet.ts': 'fleet' };
+const WHOLE_FILES: Record<string, string> = { 'lib/messages/charges.ts': 'charges', 'lib/messages/mcp.ts': 'mcp', 'lib/messages/fleet.ts': 'fleet' };
 
 await Promise.all(Object.keys(WHOLE_FILES).map((f) => import(/* @vite-ignore */ `./messages/${f.split('/')[2]}`).catch(() => undefined)));
 
