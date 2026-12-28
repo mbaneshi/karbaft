@@ -40,6 +40,7 @@ use karb_core::site::acts_of;
 use karb_core::{
     agent::Brain,
     auth::Actor,
+    clock::to_db,
     ctx::Ctx,
     settings::{SettingsGroup, languages::Languages, site::SiteSettings},
     site::{ChromeSettings, Page, Post, theme::ThemeSettings},
@@ -1684,9 +1685,12 @@ pub async fn apply(
                 slug: post.slug.clone(),
             }
         } else {
-            // A post without a date stays without one: the day of the import
-            // is not the day it was written.
-            let mut data = serde_json::to_value(post)?;
+            let mut post = post.clone();
+            // A published post without a date is dated when it is seeded.
+            if post.published && post.published_at.is_none() {
+                post.published_at = Some(to_db(state.clock.now()));
+            }
+            let mut data = serde_json::to_value(&post)?;
             media
                 .resolve(state, &ctx, &mut data, None, dry_run, &mut out)
                 .await?;

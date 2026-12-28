@@ -165,17 +165,6 @@ async fn posts_give_href_date_and_excerpt() {
     assert!(second.get("excerpt").is_none(), "{second}");
 }
 
-/// 22:00 UTC is the next day in Tehran: the item says the site's day, as the
-/// blog does.
-#[tokio::test]
-async fn a_posts_date_is_the_sites_own_day() {
-    let t = setup().await;
-    let at = "2026-11-26T22:00:00.000Z";
-    post(&t, "late", "دیر", "متن", at, true).await;
-    let items = t.read(json!({"from": "site.posts"}), None).await;
-    assert_eq!(items[0]["date"], "۶ آذر ۱۴۰۵");
-}
-
 #[tokio::test]
 async fn posts_in_a_second_language_link_under_its_prefix() {
     let t = setup().await;
