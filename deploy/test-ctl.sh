@@ -21,7 +21,12 @@ export KARB_PYTHON=$T/dbcheck
 cat >"$T/dbcheck" <<'EOF'
 #!/usr/bin/env bash
 db=${!#}
-[[ $(head -c 16 "$db" | od -An -tx1 | tr -d ' \n') == *00 ]] || exit 0
+if [[ $(head -c 16 "$db" | od -An -tx1 | tr -d ' \n') != *00 ]]; then
+	# Asked what was written since a backup, it finds nothing in a text one,
+	# unless a test says it cannot be read.
+	[[ $* != *'MAY = '* || -e $STUB/unreadable ]] || echo same
+	exit 0
+fi
 exec python3 "$@"
 EOF
 chmod +x "$T/dbcheck"
@@ -420,8 +425,10 @@ check "deploy of a broken tag fails" not run deploy beta "$T/t030.bin" v0.3.0 v0
 check "deploy of a broken tag leaves v0.2.0" [ "$(link beta)" = "$KARB_LIB/versions/karb-v0.2.0" ]
 before=$(db beta)
 # No proof for the pair: an automatic call takes no backup, it closes the site.
+touch "$T/unreadable"
 check "deploy that fails its smoke, no proof" not run deploy beta "$T/t040.bin" v0.4.0 v0.4.0
 check "no proof, unreadable log: not taken for unwritten" grep -q 'what was written since the backup could not be read' "$T/out"
+rm -f "${T:?}/unreadable"
 check "no proof: says the site is closed and why" grep -q 'beta is CLOSED: it cannot go back by itself: there is no there-and-back proof' "$T/out"
 check "no proof: the database is as the new program left it" [ "$(db beta)" = "$(printf '%s\nmigrated by t040' "$before")" ]
 check "no proof: the site is off" grep -q 'disable --now karb@beta.service' "$T/log"
@@ -506,6 +513,7 @@ for t in ("a_table_nobody_named", "sessions", "visit_session", "backup_mark"): c
 c.execute("CREATE TABLE pageview_daily (day TEXT PRIMARY KEY) WITHOUT ROWID")
 for t in ("a_table_nobody_named", "heartbeat", "job_state", "subscription_bookmark"):
     c.execute("CREATE TABLE IF NOT EXISTS %s (id TEXT)" % t); c.execute("INSERT INTO %s VALUES (?)" % t, ("before",))
+c.execute("INSERT INTO outbox VALUES (\"m\", \"new\", 0)")
 c.executemany("INSERT INTO _sqlx_migrations VALUES (?)", [(int(v),) for v in sys.argv[2:]]); c.commit()' "$@"
 }
 check "upgrade to t050, newer migration" run upgrade beta "$T/t050.bin" v0.5.0
@@ -532,7 +540,7 @@ check "deploy, an event written: still the new program, its event kept" [ "$(lin
 check "deploy, closed: resume" run resume beta
 check "deploy, closed: and back by hand" run rollback beta --with-backup
 # Any other table that changed stops it, known to this script or not.
-for t in a_table_nobody_named change:a_table_nobody_named pageview_daily sessions visit_session change:heartbeat change:job_state change:subscription_bookmark; do
+for t in a_table_nobody_named change:a_table_nobody_named pageview_daily sessions visit_session change:heartbeat change:job_state change:subscription_bookmark change:outbox; do
 	rm -f "${T:?}/writes-t040"
 	realdb "$KARB_STATE/karb/beta/karb.db" 1
 	echo "$t" >"$T/writes-t040"
@@ -546,10 +554,31 @@ for t in a_table_nobody_named change:a_table_nobody_named pageview_daily session
 		check "deploy, a row changed in place, no event: closed" grep -q 'beta is CLOSED: .*something was written since the backup (a_table_nobody_named)' "$T/out"
 		check "deploy, after the change: resume" run resume beta
 		check "deploy, after the change: back" run rollback beta --with-backup ;;
+	change:outbox)
+		check "deploy, a message's row changed: closed" grep -q 'beta is CLOSED: .*something was written since the backup (outbox)' "$T/out"
+		check "deploy, after the message: resume" run resume beta
+		check "deploy, after the message: back" run rollback beta --with-backup ;;
 	*) check "deploy, only $t written: goes back" grep -q 'nothing was written since the backup' "$T/out" ;;
 	esac
 done
 rm -f "${T:?}/writes-t040"
+# `upgrade` itself, when the new program serves but never says it is ready.
+realdb "$KARB_STATE/karb/beta/karb.db" 1
+touch "$T/unreadyonce"
+check "upgrade, not ready, nothing written: fails" not run upgrade beta "$T/t040.bin" v0.4.0
+check "upgrade, nothing written: rolled back" grep -q 'upgrade failed and was rolled back' "$T/out"
+check "upgrade, nothing written: the old program, ready" [ "$(link beta)" = "$KARB_LIB/versions/karb-v0.2.0" -a -f "$T/ready/beta" ]
+echo event_log >"$T/writes-t040"
+touch "$T/unreadyonce"
+check "upgrade, not ready, written: fails" not run upgrade beta "$T/t040.bin" v0.4.0
+rm -f "${T:?}/writes-t040"
+check "upgrade, written: closed for a person" grep -q 'beta is CLOSED: .*not ready on karb-v0.4.0.*(event_log)' "$T/out"
+check "upgrade, written: says what to run" grep -q 'karb-ctl rollback beta --with-backup' "$T/out"
+check "upgrade, written: the data stays" [ "$(python3 -I -c 'import sqlite3, sys; print(sqlite3.connect(sys.argv[1]).execute("SELECT count(*) FROM event_log").fetchone()[0])' "$KARB_STATE/karb/beta/karb.db")" = 1 ]
+check "upgrade, written: stopped, on the new program" [ ! -f "$T/running-beta" -a "$(link beta)" = "$KARB_LIB/versions/karb-v0.4.0" ]
+check "upgrade, written: resume opens it" run resume beta
+check "upgrade, written: and that command goes back" run rollback beta --with-backup
+check "upgrade, written: then the old program" [ "$(link beta)" = "$KARB_LIB/versions/karb-v0.2.0" ]
 cp "$T/beta.db.keep" "$KARB_STATE/karb/beta/karb.db"
 check "upgrade to t050 before the pair tests" run upgrade beta "$T/t050.bin" v0.5.0
 check "and back" eval 'prove "$KARB_LIB/versions/karb-v0.2.0" "$KARB_LIB/versions/karb-v0.5.0" && run rollback beta'

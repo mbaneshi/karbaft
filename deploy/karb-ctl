@@ -1592,7 +1592,7 @@ cmd_provision() {
 }
 
 cmd_upgrade() {
-	local site=$1 bin=$2 label=${3:-} hp port prev next pre
+	local site=$1 bin=$2 label=${3:-} hp port prev next pre at
 	hp=$(lookup "$site")
 	no_pending_job "$site"
 	port=${hp#* }
@@ -1626,8 +1626,16 @@ cmd_upgrade() {
 		say "$site ready on $(basename "$next"); pre-upgrade backup $pre"
 		return
 	fi
-	say "$site NOT READY on $(basename "$next"): rolling back to $(basename "$prev") and $pre"
+	say "$site NOT READY on $(basename "$next")"
 	"$SYSTEMCTL" stop "karb@$site.service" || true
+	# Over the backup only when nothing was written since: the program was up.
+	at=$(written_since "$(data_dir "$site")" "$pre") || at=''
+	if [[ $at != same ]]; then
+		printf '%s\n%s\n%s\n' "$prev" "$pre" "$next" >"$(previous_file "$site")"
+		[[ $at != written\ * ]] || at="something was written since the backup (${at#written })"
+		close_for_a_person "$site" "not ready on $(basename "$next"); and ${at:-what was written since the backup could not be read}"
+	fi
+	say "$site: nothing was written since the backup: rolling back to $(basename "$prev") and $pre"
 	put_database "$site" "$pre" "$prev" ||
 		die "the way back is half done and $site stays stopped: run karb-ctl upgrade-recover $site"
 	"$SYSTEMCTL" start "karb@$site.service" || true

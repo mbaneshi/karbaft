@@ -1152,7 +1152,8 @@ a digest per table. Sign-ins, visit counts, the migration list, the backup's
 own mark and the running program's bookkeeping (`heartbeat`, `job_state`,
 `subscription_bookmark`) may differ. Otherwise it suspends the site, names the
 tables and a person decides. An upgrade whose migration changes stored rows or
-adds a column therefore waits for a person.
+adds a column therefore waits for a person. `upgrade` does the
+same when the new program does not become ready.
 
 ### Restore
 
