@@ -324,7 +324,7 @@ enum PagesCommand {
         #[arg(long)]
         dry_run: bool,
     },
-    /// Clear every motion step (`enter`, `hover`) on every page, keeping
+    /// Clear every motion step (`enter`, `hover`, `scroll`, `sequence`) on every page, keeping
     /// every other style key (the back-out of UI primitives stage 6a; run it
     /// before going back to an older binary). Prints `page <slug>: unmotion
     /// <n>` per page.

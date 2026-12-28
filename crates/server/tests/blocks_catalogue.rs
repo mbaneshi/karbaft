@@ -520,3 +520,56 @@ async fn cards_strip_is_a_plain_list_of_short_points() {
     assert!(strip.contains("<span>هر شب</span>"), "{strip}");
     assert!(!strip.contains("class=\"card\""), "{strip}");
 }
+
+/// The first list under `key`, wherever the answer holds it.
+fn served<'a>(v: &'a Value, key: &str) -> Option<&'a Vec<Value>> {
+    match v {
+        Value::Object(o) => match o.get(key).and_then(Value::as_array) {
+            Some(list) => Some(list),
+            None => o.values().find_map(|x| served(x, key)),
+        },
+        Value::Array(a) => a.iter().find_map(|x| served(x, key)),
+        _ => None,
+    }
+}
+
+/// A page of every block in `defs`: each variant with the type's first
+/// example, as the browser tests `looks` and `scales` make it.
+fn page_of(defs: &[Value]) -> Value {
+    let sections: Vec<Value> = defs
+        .iter()
+        .map(|d| {
+            let t = d["type"].as_str().unwrap();
+            let blocks: Vec<Value> = d["variants"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|v| {
+                    let id = format!("{}-{}", t.replace('_', "-"), v["id"].as_str().unwrap());
+                    json!({"id": id, "type": t, "variant": v["id"], "props": d["fixtures"][0]})
+                })
+                .collect();
+            json!({"blocks": blocks})
+        })
+        .collect();
+    json!({"slug": "offered", "title": "t", "published": true, "doc": {"sections": sections}})
+}
+
+/// With the look written, the served block list names the badge too, and a
+/// page of every offered block is stored (`only_read.rs` has the same test
+/// for the release that only reads it).
+#[tokio::test]
+async fn every_offered_block_can_be_stored_once_the_look_is_written() {
+    karb_core::site::node::write_look_in_tests();
+    let (app, c, _d) = setup().await;
+    let (s, body) = call(&app, "GET", "/v1/modules", Some(&c), None).await;
+    assert_eq!(s, StatusCode::OK);
+    let modules: Value = serde_json::from_str(&body).unwrap();
+    let defs = served(&modules, "x-blocks").expect("the served block list");
+    let types: Vec<&str> = defs.iter().filter_map(|d| d["type"].as_str()).collect();
+    assert!(types.contains(&"badge"), "{types:?}");
+    let (s, body) = create_page(&app, &c, page_of(defs)).await;
+    assert!(s.is_success(), "{s} {body}");
+    let kept = served(&modules, "x-blocks-kept").expect("the kept block list");
+    assert!(kept.is_empty(), "{kept:?}");
+}

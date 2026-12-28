@@ -1247,3 +1247,85 @@ async fn a_line_with_a_sequence_is_drawn_and_nothing_else_is() {
         }
     }
 }
+
+#[tokio::test]
+async fn scroll_drift_is_written_only_where_a_block_asks_for_it() {
+    karb_core::site::node::write_scroll_in_tests();
+    // Still wherever it cannot move: inside the reduced-motion and the support gates, both.
+    let mut d = moving_doc(false);
+    d["sections"][1]["blocks"][0]["style"] = json!({"scroll": "drift"});
+    let plain = setup(moving_doc(false)).await.html().await;
+    let plain = page_style(&plain).unwrap().to_owned();
+    let t = setup(d).await;
+    let html = t.html().await;
+    let css = page_style(&html).unwrap();
+    let b3 = r#"section>.block[id="b3"]"#;
+    let drift = format!(
+        "@keyframes karb-scroll-drift{{from{{translate:0 max(calc(-4 * var(--motion-distance)),calc(-1 * var(--drift-up,0px)))}}to{{translate:0 min(calc(4 * var(--motion-distance)),var(--drift-down,0px))}}}}{b3}{{--drift-up:1rem;--drift-down:var(--space-gap-section)}}@media (prefers-reduced-motion:no-preference){{@supports (animation-timeline:view()){{{b3}{{animation:karb-scroll-drift linear both;animation-timeline:view();animation-range:cover 0% cover 100%}}}}}}"
+    );
+    assert!(css.starts_with(&format!("{plain}{drift}")), "{css}");
+    assert!(!plain.contains("karb-scroll-drift"));
+    // Slower than the page, in words: the page carries a block upwards, so at the start of
+    // its crossing the block stands ABOVE its place (a negative translate) and at the end
+    // BELOW it (a positive one); the other way round it would run faster than the page.
+    let (from, to) = css.split_once("to{translate:0 ").unwrap();
+    assert!(from.ends_with("from{translate:0 max(calc(-4 * var(--motion-distance)),calc(-1 * var(--drift-up,0px)))}"), "{css}");
+    assert!(
+        to.starts_with("min(calc(4 * var(--motion-distance)),var(--drift-down,0px))}"),
+        "{css}"
+    );
+}
+
+/// A drifting block moves only in the free space around it: the margin between
+/// sections' blocks, a container's own gap inside one (none at gap `0`, half
+/// where the neighbour drifts too), nothing where the place clips.
+#[tokio::test]
+async fn a_drifting_block_keeps_within_the_space_it_stands_in() {
+    karb_core::site::node::write_scroll_in_tests();
+    karb_core::site::node::write_look_in_tests();
+    let text = |id: &str| json!({"id": id, "type": "text", "props": {"markdown": "متن"}});
+    let drift = |id: &str| {
+        let mut b = text(id);
+        b["style"] = json!({"scroll": "drift"});
+        b
+    };
+    let card = |id: &str| {
+        json!({"id": id, "type": "box", "props": {}, "style": {"surface": "muted"},
+            "children": [text(&format!("{id}-t"))]})
+    };
+    let stack = |id: &str, gap: &str, children: Value| json!({"id": id, "type": "stack", "props": {}, "style": {"gap": gap}, "children": children});
+    let d = json!({"sections": [
+        // Between a card above and a card below.
+        {"blocks": [stack("none", "0", json!([card("c1"), drift("a"), card("c2")]))]},
+        {"blocks": [stack("wide", "l", json!([card("c3"), drift("b"), card("c4")]))]},
+        // Two neighbours that both drift; the last of the page.
+        {"blocks": [text("t1"), drift("d"), drift("e")]},
+    ]});
+    let t = setup(d).await;
+    let html = t.html().await;
+    let css = page_style(&html).unwrap();
+    let room = |sel: &str, id: &str| {
+        let from = format!("{sel}>.block[id=\"{id}\"]{{--drift-up:");
+        let at = css.find(&from).unwrap_or_else(|| panic!("{id}: {css}"));
+        let rest = &css[at + from.len()..];
+        let (up, rest) = rest.split_once(";--drift-down:").unwrap();
+        (up.to_owned(), rest.split_once('}').unwrap().0.to_owned())
+    };
+    assert_eq!(room(".l", "a"), ("0px".into(), "0px".into()));
+    let (up, down) = room(".l", "b");
+    assert!(up == down && up != "0px" && !up.contains("section"), "{up}");
+    assert_eq!(
+        room("section", "d"),
+        (
+            "var(--space-gap-section)".into(),
+            "calc((var(--space-gap-section)) / 2)".into()
+        )
+    );
+    assert_eq!(
+        room("section", "e"),
+        (
+            "calc((var(--space-gap-section)) / 2)".into(),
+            "var(--space-gap-section)".into()
+        )
+    );
+}

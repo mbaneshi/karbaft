@@ -381,8 +381,14 @@ async fn page_schema_enumerates_blocks_for_the_editor() {
         .iter()
         .map(|b| b["type"].as_str().unwrap())
         .collect();
+    // The offered blocks, and apart from them the ones a stored page may
+    // hold while they are only read (`server/tests/only_read.rs`).
+    let kept: Vec<_> = doc["x-blocks-kept"].as_array().unwrap().iter().collect();
+    let kept: Vec<_> = kept.iter().map(|b| b["type"].as_str().unwrap()).collect();
+    assert_eq!(kept, karb_core::site::node::LOOK_BLOCKS);
     let want: Vec<_> = builtin_blocks().iter().map(|b| b.type_).collect();
-    assert_eq!(types, want);
+    let both: Vec<_> = types.iter().chain(&kept).copied().collect();
+    assert_eq!(both, want);
     assert!(
         !types.contains(&"header"),
         "chrome blocks are not page blocks"

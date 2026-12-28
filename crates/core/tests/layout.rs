@@ -239,7 +239,7 @@ fn a_leaf_may_declare_only_look_keys() {
 
 #[test]
 fn a_container_may_not_declare_a_motion_key_as_its_own() {
-    for k in ["enter", "hover"] {
+    for k in ["enter", "hover", "scroll"] {
         let keys: &'static [&'static str] = Box::leak(vec![k].into_boxed_slice());
         let e = install(text_with(keys)).unwrap_err().to_string();
         assert!(
@@ -782,6 +782,22 @@ fn tracks_and_columns_do_not_mix() {
     ));
     g["style"] = json!({"tracks": "start_wide"});
     assert_eq!(checks(&page_of(json!([g]))), []);
+}
+
+#[test]
+fn enter_and_scroll_do_not_mix() {
+    let mut t = text("t1");
+    t["style"] = json!({"enter": "rise", "scroll": "drift"});
+    let page = page_of(json!([t.clone()]));
+    assert!(has(
+        &page,
+        "/doc/sections/0/blocks/0/style/scroll",
+        "style.value"
+    ));
+    for one in [json!({"scroll": "drift"}), json!({"enter": "rise"})] {
+        t["style"] = one;
+        assert_eq!(checks(&page_of(json!([t.clone()]))), []);
+    }
 }
 
 #[test]

@@ -504,7 +504,10 @@ async fn the_editor_forms_offer_no_look() {
     assert!(forms.contains("\"lift\""), "{forms}");
     let (_, served) = call(&_t, "GET", "/v1/modules", None).await;
     let served = served.to_string();
-    assert!(served.contains("\"kept\":true"), "the badge is offered");
+    assert!(
+        served.contains("\"x-blocks-kept\":[{"),
+        "the editor is not told of the kept block"
+    );
 }
 
 #[tokio::test]
@@ -612,4 +615,92 @@ async fn no_command_adds_the_look_and_a_stored_one_stays() {
         !commands.contains("\"underline\""),
         "a new hover step is offered"
     );
+}
+
+#[tokio::test]
+async fn no_command_adds_scroll_and_a_stored_one_stays() {
+    let t = setup().await;
+    let data = json!({"slug": "s", "title": "t", "published": true,
+                      "doc": {"sections": [{"blocks": [paragraph("n", json!({"scroll": "drift"}))]}]}});
+    refused(
+        "scroll",
+        run(&t, "page.create", json!({"data": data})).await,
+    );
+    let made = run(&t, "page.create", json!({"data": page("a", Value::Null)}))
+        .await
+        .unwrap();
+    let id = made["id"].as_str().unwrap().to_owned();
+
+    // As a build that wrote it left the row.
+    sqlx::query("UPDATE site_page SET data = json_set(data, '$.doc.sections[0].blocks[0].style', json('{\"scroll\":\"drift\"}')) WHERE id = ?")
+        .bind(&id)
+        .execute(&t.state.pool)
+        .await
+        .unwrap();
+    assert!(visit(&t, "/a").await.contains("karb-scroll-drift"));
+    let (data, version) = stored(&t, &id).await;
+    let body = json!({"data": data, "version": version});
+    let (status, b) = call(&t, "PUT", &format!("/v1/entities/page/{id}"), Some(body)).await;
+    assert_eq!(status, StatusCode::OK, "{b}");
+
+    assert!(
+        !t.state.commands.list().to_string().contains("\"scroll\":{"),
+        "a command's input schema offers scroll"
+    );
+}
+
+/// The first list under `key`, wherever the answer holds it.
+fn served<'a>(v: &'a Value, key: &str) -> Option<&'a Vec<Value>> {
+    match v {
+        Value::Object(o) => match o.get(key).and_then(Value::as_array) {
+            Some(list) => Some(list),
+            None => o.values().find_map(|x| served(x, key)),
+        },
+        Value::Array(a) => a.iter().find_map(|x| served(x, key)),
+        _ => None,
+    }
+}
+
+/// A page of every block in `defs`: each variant with the type's first
+/// example, as the browser tests `looks` and `scales` make it.
+fn page_of(defs: &[Value]) -> Value {
+    let sections: Vec<Value> = defs
+        .iter()
+        .map(|d| {
+            let t = d["type"].as_str().unwrap();
+            let blocks: Vec<Value> = d["variants"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|v| {
+                    let id = format!("{}-{}", t.replace('_', "-"), v["id"].as_str().unwrap());
+                    json!({"id": id, "type": t, "variant": v["id"], "props": d["fixtures"][0]})
+                })
+                .collect();
+            json!({"blocks": blocks})
+        })
+        .collect();
+    json!({"slug": "offered", "title": "t", "published": true, "doc": {"sections": sections}})
+}
+
+/// Whatever the served block list names can be stored. While the look is only
+/// read, the list does not name the badge; the editor learns of it apart, to
+/// keep, edit and remove a stored one.
+#[tokio::test]
+async fn every_offered_block_can_be_stored() {
+    let t = setup().await;
+    let (status, modules) = call(&t, "GET", "/v1/modules", None).await;
+    assert_eq!(status, StatusCode::OK);
+    let defs = served(&modules, "x-blocks").expect("the served block list");
+    let types: Vec<&str> = defs.iter().filter_map(|d| d["type"].as_str()).collect();
+    assert!(types.contains(&"hero"), "{types:?}");
+    assert!(
+        !types.contains(&"badge"),
+        "a block nobody may store is offered"
+    );
+    let made = run(&t, "page.create", json!({"data": page_of(defs)})).await;
+    made.expect("a page of every offered block is stored");
+    let kept = served(&modules, "x-blocks-kept").expect("the kept block list");
+    let kept: Vec<&str> = kept.iter().filter_map(|d| d["type"].as_str()).collect();
+    assert_eq!(kept, ["badge"]);
 }

@@ -145,6 +145,13 @@ steps!(
         "نوار زیر پیوند"]))]
     Hover { Lift = "lift", Glow = "glow", Grow = "grow", Underline = "underline", Bar = "bar" }
 );
+// A page block: it moves a little slower than the page while it crosses the screen
+// (instead of `enter`, not with it).
+// Pure (words): may move to the small pure crate later.
+steps!(
+    #[schemars(extend("x-labels" = ["آهسته‌تر از صفحه"]))]
+    Scroll { Drift = "drift" }
+);
 // A box's shadow: `none` also removes the one a look gives it.
 steps!(
     #[schemars(extend("x-labels" = ["بدون سایه", "ملایم", "عمیق", "سخت"]))]
