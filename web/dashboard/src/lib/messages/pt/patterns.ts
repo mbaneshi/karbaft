@@ -30,5 +30,10 @@ export const PATTERNS = {
 	discardTitle: 'As suas alterações não estão guardadas',
 	discardText: 'Se fechar o formulário, perde o que escreveu.',
 	keepEditing: 'Continuar a editar',
+	clearSearch: 'Limpar a pesquisa',
+	clearBoth: 'Limpar a pesquisa e os filtros',
+	noMatchText: 'Experimente outras palavras ou outro filtro.',
+	tools: 'Filtros e colunas',
+	toolsWith: (n: string) => `Filtros e colunas (${n})`,
 	discard: 'Fechar sem guardar'
 };

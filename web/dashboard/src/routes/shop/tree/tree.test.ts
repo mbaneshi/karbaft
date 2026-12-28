@@ -1,5 +1,4 @@
 import { render, screen as dom } from '@testing-library/svelte';
-import { fireEvent } from '@testing-library/svelte';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('$app/navigation', () => ({ goto: vi.fn() }));
@@ -29,6 +28,7 @@ import { VIEWS } from '$lib/view/registry';
 import served from '../../../../e2e/fixtures/views.json';
 import providers from '../../appointments/tree/screen.json';
 import { SHOP } from '../messages';
+import { pages } from '../pages';
 import Page from './+page.svelte';
 import doc from './screen.json';
 
@@ -88,37 +88,37 @@ beforeEach(() => {
 });
 
 describe('the product list drawn from data', () => {
-	it('its documents name a registered view and a declared read, and hold no words', () => {
+	it('its documents name a registered view, a declared read, described properties and pages of the shop', () => {
 		for (const d of [doc, providers]) {
 			const [node] = d.root.children;
 			expect(VIEWS[node.type]).toBeTruthy();
 			const read = served.reads.find((r) => r.name === node.bind.from)!;
 			for (const filter of Object.keys(node.bind.where)) expect(read.filters).toContain(filter);
-			expect(Object.keys(node.props).sort()).toEqual(['idPrefix', 'layout']);
+			const described = served.views.find((v) => v.type === node.type)!.schema.properties;
+			for (const name of Object.keys(node.props)) expect(Object.keys(described)).toContain(name);
 		}
+		const { rowPage, newPage } = doc.root.children[0].props;
+		expect(Object.keys(pages)).toEqual(expect.arrayContaining([rowPage, newPage]));
 	});
 
 	it('draws a card from the column kinds: picture, category title, words for zero, named yes and no', async () => {
 		render(Page);
-		expect(await dom.findByRole('button', { name: 'قاب' })).toBeInTheDocument();
+		expect(await dom.findByRole('link', { name: 'قاب' })).toHaveAttribute('href', '/shop/products/p1');
 		expect(await dom.findAllByText('قاب‌ها')).not.toHaveLength(0);
 		expect(dom.getByRole('img', { name: 'از روبه‌رو' })).toHaveAttribute('src', '/media/m1?w=480');
 		expect(dom.getByText(showAmount(0, 'IRR', 'rial'))).toBeInTheDocument();
 		// Words from the field's own `x-labels`; a field without them keeps its label with yes or no.
 		expect(dom.getByText('ناموجود')).toBeInTheDocument();
 		expect(dom.getByText('data.published: بله')).toBeInTheDocument();
-		expect(dom.getByRole('button', { name: PATTERNS.create('کالا') })).toBeInTheDocument();
+		// "New" stands in the page's header, once.
+		expect(dom.getAllByRole('button', { name: PATTERNS.create('کالا') })).toHaveLength(1);
+		expect(dom.getByRole('button', { name: PATTERNS.create('کالا') }).closest('header')).not.toBeNull();
 	});
 
 	it('offers nothing to write on a shop that may only be read', async () => {
 		render(Page, { context: readOnlyContext() });
-		const card = await dom.findByRole('button', { name: 'قاب' });
+		await dom.findByRole('link', { name: 'قاب' });
 		expect(dom.queryByRole('button', { name: PATTERNS.create('کالا') })).toBeNull();
-		vi.mocked(daftar.getRow).mockResolvedValue(ROW);
-		vi.mocked(daftar.rowHistory).mockResolvedValue({ items: [] });
-		await fireEvent.click(card);
-		await dom.findByRole('dialog');
-		expect(dom.queryByRole('button', { name: PATTERNS.edit })).toBeNull();
 	});
 
 	it('says there is no product yet', async () => {

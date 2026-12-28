@@ -3,6 +3,8 @@
 	import { base } from '$app/paths';
 	import { page } from '$app/state';
 	import { guideFor, type ScreenGuideText } from '$lib/messages/guides';
+	import { useFrameAction } from '$lib/frameAction.svelte';
+	import Button from '../Button.svelte';
 	import ScreenGuide from '../patterns/ScreenGuide.svelte';
 	import { useReadOnly } from '$lib/readOnly';
 
@@ -28,6 +30,8 @@
 
 	/** A screen that may only be read teaches nobody to make something. */
 	const readOnly = useReadOnly();
+	/** What the page's content hands to its header (a list's "new"). */
+	const frame = useFrameAction();
 
 	// The gallery and tests may render a header with no address: then there is no guide.
 	const path = $derived(page.url?.pathname.slice((base ?? '').length).replace(/(?<=.)\/$/, '') || '/');
@@ -39,7 +43,12 @@
 		<h1>{title}</h1>
 		{#if description}<p>{description}</p>{/if}
 	</div>
-	{#if actions}<div class="actions">{@render actions()}</div>{/if}
+	{#if actions || frame?.action}
+		<div class="actions">
+			{@render actions?.()}
+			{#if frame?.action}<Button variant="primary" icon="plus" onclick={frame.action.run}>{frame.action.label}</Button>{/if}
+		</div>
+	{/if}
 </header>
 {#if guide && !noGuide && !readOnly()}<ScreenGuide {path} text={guide} shown={description} folded={foldGuide} />{/if}
 

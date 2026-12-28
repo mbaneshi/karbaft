@@ -11,7 +11,21 @@
         "type": "list-detail",
         "props": {
           "idPrefix": "shop-",
-          "layout": "cards"
+          "layout": "cards",
+          "columns": [
+            "data.photos",
+            "data.name",
+            "data.price_rial",
+            "data.category",
+            "data.in_stock",
+            "data.published"
+          ],
+          "sort": "updated_at",
+          "desc": true,
+          "rowPage": "product",
+          "newPage": "new-product",
+          "searchLabel": "جست‌وجوی کالا",
+          "searchHint": "نام کالا را بنویسید."
         },
         "bind": {
           "from": "daftar.browse",

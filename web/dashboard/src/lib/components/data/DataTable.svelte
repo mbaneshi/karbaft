@@ -1,5 +1,5 @@
 <script lang="ts">
-	import type { Snippet } from 'svelte';
+	import { untrack, type Snippet } from 'svelte';
 	import type { Filter, FilterOp, Row } from '$lib/api/daftar';
 	import { KIT_DATA } from '$lib/messages/kit-data';
 	import Button from '../Button.svelte';
@@ -53,7 +53,10 @@
 		selected = $bindable([]),
 		reveal,
 		empty,
+		noMatch,
 		tools = true,
+		editing = $bindable(false),
+		picking = $bindable(false),
 		reload = 0,
 		rowAction,
 		rowActionLabel = '',
@@ -78,8 +81,17 @@
 		reveal?: Snippet<[{ row: Row; column: TableColumn }]>;
 		/** Shown instead of the default empty state when there are no rows and no filters. */
 		empty?: Snippet;
-		/** The filter and column controls; off when the loader cannot filter (e.g. the entity list API). */
-		tools?: boolean;
+		/** Shown when a search or the filters leave nothing. */
+		noMatch?: Snippet;
+		/**
+		 * The filter and column controls; off when the loader cannot filter (e.g. the entity list API).
+		 * `panels`: the screen draws the two buttons and binds `editing` and `picking`.
+		 */
+		tools?: boolean | 'panels';
+		/** The filter editor is open. */
+		editing?: boolean;
+		/** The column picker is open. */
+		picking?: boolean;
 		/** Raise it to fetch the current page again, keeping page and sort. */
 		reload?: number;
 		/** Where a row leads: its first unmasked cell becomes a link to it (open in a new tab, copy the address). */
@@ -189,7 +201,6 @@
 	}
 
 	// ---- filters ----
-	let editing = $state(false);
 	let fColumn = $state('');
 	let fOp = $state('');
 	let fText = $state('');
@@ -215,6 +226,11 @@
 		fDay = null;
 		fError = '';
 	}
+	// A screen may open the editor itself: it starts with a column, and starts anew each time.
+	$effect(() => {
+		if (!editing) fColumn = '';
+		else if (!fColumn) untrack(openEditor);
+	});
 	function addFilter() {
 		if (!fCol) return;
 		const op = fOp as FilterOp;
@@ -243,7 +259,6 @@
 	}
 
 	// ---- column picker ----
-	let picking = $state(false);
 	function setVisible(key: string, on: boolean) {
 		const want = on ? [...visible, key] : visible.filter((k) => k !== key);
 		if (want.length === 0) return; // keep at least one column
@@ -337,7 +352,7 @@
 </script>
 
 <div class="dt">
-	{#if tools}
+	{#if tools === true || (tools && filters.length)}
 	<div class="toolbar">
 		<ul class="chips" aria-label={KIT_DATA.filters}>
 			{#each filters as f, i (i)}
@@ -351,13 +366,16 @@
 			{/each}
 		</ul>
 		<div class="actions">
-			{#if filters.length}
+			<!-- The words for «nothing matches» carry this button themselves. -->
+			{#if filters.length && !(noMatch && status === 'ready' && rows.length === 0)}
 				<Button variant="quiet" onclick={() => (filters = [])}>{KIT_DATA.clearFilters}</Button>
 			{/if}
+			{#if tools === true}
 			<Button icon="plus" aria-expanded={editing} aria-controls="{uid}-filter" onclick={() => (editing ? (editing = false) : openEditor())}
 				>{KIT_DATA.addFilter}</Button
 			>
 			<Button icon="table" aria-expanded={picking} aria-controls="{uid}-cols" onclick={() => (picking = !picking)}>{KIT_DATA.columns}</Button>
+			{/if}
 		</div>
 	</div>
 	{/if}
@@ -430,6 +448,8 @@
 		<ErrorPanel title={KIT_DATA.loadFailed} message={failure} onretry={retry} />
 	{:else if status === 'ready' && rows.length === 0 && empty && !filters.length}
 		{@render empty()}
+	{:else if status === 'ready' && rows.length === 0 && noMatch}
+		{@render noMatch()}
 	{:else if status === 'ready' && rows.length === 0}
 		<EmptyState title={KIT_DATA.noRows} text={filters.length ? KIT_DATA.noRowsText : undefined} icon="table" />
 	{:else if drawRows && rows.length}

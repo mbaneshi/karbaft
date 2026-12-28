@@ -35,5 +35,10 @@ export const PATTERNS = bilingual({
 	discardTitle: 'تغییرات ذخیره نشده‌اند',
 	discardText: 'اگر فرم را ببندید، آنچه نوشته‌اید از بین می‌رود.',
 	keepEditing: 'ادامهٔ ویرایش',
+	clearSearch: 'پاک کردن جست‌وجو',
+	clearBoth: 'پاک کردن جست‌وجو و فیلترها',
+	noMatchText: 'عبارت یا فیلتر دیگری را امتحان کنید.',
+	tools: 'فیلتر و ستون‌ها',
+	toolsWith: (n: string) => `فیلتر و ستون‌ها (${n})`,
 	discard: 'بستن بدون ذخیره'
 }, EN_PATTERNS, PT_PATTERNS);
