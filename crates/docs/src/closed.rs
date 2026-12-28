@@ -61,6 +61,29 @@ fn no_files() -> bool {
     )
 }
 
+/// Calls not yet named for every target, numbered alike on both.
+#[cfg(all(
+    target_os = "linux",
+    any(target_arch = "x86_64", target_arch = "aarch64")
+))]
+const SETXATTRAT: libc::c_long = 463;
+#[cfg(all(
+    target_os = "linux",
+    any(target_arch = "x86_64", target_arch = "aarch64")
+))]
+const REMOVEXATTRAT: libc::c_long = 466;
+#[cfg(all(
+    target_os = "linux",
+    any(target_arch = "x86_64", target_arch = "aarch64")
+))]
+const FILE_SETATTR: libc::c_long = 469;
+/// `fcntl`'s `F_SETOWN`, `F_SETSIG` and `F_SETOWN_EX`.
+#[cfg(all(
+    target_os = "linux",
+    any(target_arch = "x86_64", target_arch = "aarch64")
+))]
+const DESCRIPTOR_SIGNALS: [u64; 3] = [8, 10, 15];
+
 /// A seccomp filter that answers `EPERM` to the calls a parser has no use for.
 #[cfg(all(
     target_os = "linux",
@@ -107,6 +130,15 @@ fn no_calls() -> bool {
             libc::SYS_fchown,
             libc::SYS_fsetxattr,
             libc::SYS_fremovexattr,
+            // How any process is scheduled.
+            libc::SYS_setpriority,
+            libc::SYS_sched_setaffinity,
+            libc::SYS_sched_setscheduler,
+            libc::SYS_sched_setattr,
+            libc::SYS_ioprio_set,
+            SETXATTRAT,
+            REMOVEXATTRAT,
+            FILE_SETATTR,
         ]
         .into_iter()
         .map(|call| (call, Vec::new()))
@@ -133,6 +165,17 @@ fn no_calls() -> bool {
         ] {
             rules.insert(call, Vec::new());
         }
+        // No receiver, nor signal, is named for what a descriptor reports.
+        let named = DESCRIPTOR_SIGNALS
+            .iter()
+            .map(|&command| {
+                let is =
+                    SeccompCondition::new(1, SeccompCmpArgLen::Dword, SeccompCmpOp::Eq, command)
+                        .ok()?;
+                SeccompRule::new(vec![is]).ok()
+            })
+            .collect::<Option<Vec<_>>>()?;
+        rules.insert(libc::SYS_fcntl, named);
         let own = u64::from(std::process::id());
         rules.insert(libc::SYS_kill, unless(&[own])?);
         rules.insert(libc::SYS_tgkill, unless(&[own])?);
@@ -287,6 +330,69 @@ mod tests {
             assert_eq!(tried(), [true, true], "the tries themselves must work");
             assert!(no_calls());
             assert_eq!(tried(), [false, false]);
+        })
+        .join()
+        .unwrap();
+    }
+
+    /// Each call by itself, with arguments that change nothing: a process
+    /// that is not there, an empty pointer, a pipe of the test's own.
+    #[cfg(all(
+        target_os = "linux",
+        any(target_arch = "x86_64", target_arch = "aarch64")
+    ))]
+    #[test]
+    fn the_call_filter_refuses_each_of_these() {
+        fn let_through() -> Vec<&'static str> {
+            const NOBODY: libc::c_long = i32::MAX as libc::c_long;
+            let mut ends = [0; 2];
+            // SAFETY: `ends` has room for both.
+            assert_eq!(unsafe { libc::pipe(ends.as_mut_ptr()) }, 0);
+            let pipe = libc::c_long::from(ends[0]);
+            let fcntl = libc::SYS_fcntl;
+            let calls: [(&str, libc::c_long, [libc::c_long; 3]); 11] = [
+                ("F_SETOWN", fcntl, [pipe, 8, 0]),
+                ("F_SETSIG", fcntl, [pipe, 10, 0]),
+                ("F_SETOWN_EX", fcntl, [pipe, 15, 0]),
+                ("setpriority", libc::SYS_setpriority, [0, NOBODY, 0]),
+                (
+                    "sched_setaffinity",
+                    libc::SYS_sched_setaffinity,
+                    [NOBODY, 0, 0],
+                ),
+                (
+                    "sched_setscheduler",
+                    libc::SYS_sched_setscheduler,
+                    [NOBODY, 0, 0],
+                ),
+                ("sched_setattr", libc::SYS_sched_setattr, [NOBODY, 0, 0]),
+                ("ioprio_set", libc::SYS_ioprio_set, [1, NOBODY, 0]),
+                ("setxattrat", SETXATTRAT, [-1, 0, 0]),
+                ("removexattrat", REMOVEXATTRAT, [-1, 0, 0]),
+                ("file_setattr", FILE_SETATTR, [-1, 0, 0]),
+            ];
+            let through = calls
+                .iter()
+                .filter(|(_, call, [a, b, c])| {
+                    let none: libc::c_long = 0;
+                    // SAFETY: no pointer given is read or written through,
+                    // and no process has the number asked for.
+                    let got = unsafe { libc::syscall(*call, *a, *b, *c, none, none, none) };
+                    got >= 0 || std::io::Error::last_os_error().raw_os_error() != Some(libc::EPERM)
+                })
+                .map(|(name, _, _)| *name)
+                .collect();
+            // SAFETY: the two made above.
+            ends.into_iter().for_each(|end| unsafe {
+                libc::close(end);
+            });
+            through
+        }
+
+        std::thread::spawn(|| {
+            assert_eq!(let_through().len(), 11, "the calls themselves must work");
+            assert!(no_calls());
+            assert_eq!(let_through(), Vec::<&str>::new());
         })
         .join()
         .unwrap();
