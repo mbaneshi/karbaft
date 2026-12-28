@@ -3,11 +3,10 @@
 //! its limits and the site's state, is handed to them here, so they name
 //! none of it.
 
-use crate::analytics::{self, Visit};
+use crate::analytics::Visit;
 use crate::api::auth::Statistics;
-use crate::api::bazdid::{self, Numbers};
+use crate::api::bazdid::Numbers;
 use crate::app::AppState;
-use crate::bazdid::beacon;
 use crate::forms::ClientKey;
 use crate::problem::Problem;
 use axum::{
@@ -33,7 +32,7 @@ impl FromRequestParts<AppState> for Visit {
 /// Counts a view when the response is a 200 (renders, not 404s or errors).
 pub fn count(state: &AppState, visit: &Visit, status: StatusCode) {
     if status == StatusCode::OK {
-        analytics::count(&state.analytics, &state.bazdid, visit, state.clock.now());
+        visit.count(&state.analytics, &state.bazdid, state.clock.now());
     }
 }
 
@@ -55,15 +54,15 @@ impl FromRequestParts<AppState> for Numbers {
 /// sweeps in `tests/bot_api.rs`, `roles.rs` and `role_reads.rs` read it.
 pub fn routes() -> Router<AppState> {
     Router::new()
-        .route("/analytics", get(report(crate::api::analytics::report)))
-        .route("/bazdid/overview", get(report(bazdid::overview)))
-        .route("/bazdid/pages", get(report(bazdid::pages)))
-        .route("/bazdid/sources", get(report(bazdid::sources)))
-        .route("/bazdid/devices", get(report(bazdid::devices)))
-        .route("/bazdid/places", get(report(bazdid::places)))
-        .route("/bazdid/clicks", get(report(bazdid::clicks)))
-        .route("/bazdid/paths", get(report(bazdid::paths)))
-        .route("/bazdid/live", get(async |n| Json(bazdid::live(n).await)))
+        .route("/analytics", get(report(Numbers::views)))
+        .route("/bazdid/overview", get(report(Numbers::overview)))
+        .route("/bazdid/pages", get(report(Numbers::pages)))
+        .route("/bazdid/sources", get(report(Numbers::sources)))
+        .route("/bazdid/devices", get(report(Numbers::devices)))
+        .route("/bazdid/places", get(report(Numbers::places)))
+        .route("/bazdid/clicks", get(report(Numbers::clicks)))
+        .route("/bazdid/paths", get(report(Numbers::paths)))
+        .route("/bazdid/live", get(async |n: Numbers| Json(n.live().await)))
 }
 
 type Sent<T> = Pin<Box<dyn Future<Output = Result<Json<T>, Problem>> + Send>>;
@@ -81,9 +80,12 @@ where
     }
 }
 
+/// A beacon above this is refused with 413.
+const BEACON_LIMIT: usize = 2 * 1024;
+
 /// `POST /a/e`, outside `/v1`: same origin, no sign-in.
 pub fn public_routes() -> Router<AppState> {
-    let limit = DefaultBodyLimit::max(beacon::BODY_LIMIT);
+    let limit = DefaultBodyLimit::max(BEACON_LIMIT);
     Router::new().route("/a/e", post(receive).layer(limit))
 }
 
@@ -95,5 +97,5 @@ async fn receive(
 ) -> StatusCode {
     let now = state.clock.now();
     let allowed = || state.beacon_limiter.allow(&client, now);
-    beacon::receive(&state.bazdid, &client, &headers, &body, now, allowed)
+    state.bazdid.receive(&client, &headers, &body, now, allowed)
 }

@@ -42,65 +42,70 @@ pub struct Report {
 
 const TOP: i64 = 10;
 
-pub async fn report(n: Numbers, p: Params) -> Answer<Report> {
-    let days = p.days.unwrap_or(30);
-    if ![7, 30, 90].contains(&days) {
-        return Err(refused("/days", "enum", "days must be 7, 30 or 90"));
-    }
-    // Make recent views visible without waiting for the 60 s tick.
-    let _ = n.analytics.flush(&n.pool).await;
+impl Numbers {
+    pub async fn views(self, p: Params) -> Answer<Report> {
+        let days = p.days.unwrap_or(30);
+        if ![7, 30, 90].contains(&days) {
+            return Err(refused("/days", "enum", "days must be 7, 30 or 90"));
+        }
+        // Make recent views visible without waiting for the 60 s tick.
+        let _ = self.analytics.flush(&self.pool).await;
 
-    let now = n.now;
-    let first = n.bazdid.day_of(now - Duration::days(i64::from(days) - 1));
+        let now = self.now;
+        let first = self
+            .bazdid
+            .day_of(now - Duration::days(i64::from(days) - 1));
 
-    let rows: Vec<(String, i64)> =
-        sqlx::query_as("SELECT day, SUM(views) FROM pageview_daily WHERE day >= ? GROUP BY day")
-            .bind(&first)
-            .fetch_all(&n.pool)
-            .await
-            .map_err(db)?;
-    let per_day: Vec<DayViews> = (0..i64::from(days))
-        .rev()
-        .map(|back| {
-            let day = n.bazdid.day_of(now - Duration::days(back));
-            let views = rows.iter().find(|(d, _)| *d == day).map_or(0, |r| r.1);
-            DayViews { day, views }
-        })
-        .collect();
-    let total = per_day.iter().map(|d| d.views).sum();
+        let rows: Vec<(String, i64)> = sqlx::query_as(
+            "SELECT day, SUM(views) FROM pageview_daily WHERE day >= ? GROUP BY day",
+        )
+        .bind(&first)
+        .fetch_all(&self.pool)
+        .await
+        .map_err(db)?;
+        let per_day: Vec<DayViews> = (0..i64::from(days))
+            .rev()
+            .map(|back| {
+                let day = self.bazdid.day_of(now - Duration::days(back));
+                let views = rows.iter().find(|(d, _)| *d == day).map_or(0, |r| r.1);
+                DayViews { day, views }
+            })
+            .collect();
+        let total = per_day.iter().map(|d| d.views).sum();
 
-    let top_pages: Vec<(String, i64)> = sqlx::query_as(
-        "SELECT path, SUM(views) AS v FROM pageview_daily WHERE day >= ? \
+        let top_pages: Vec<(String, i64)> = sqlx::query_as(
+            "SELECT path, SUM(views) AS v FROM pageview_daily WHERE day >= ? \
          GROUP BY path ORDER BY v DESC, path LIMIT ?",
-    )
-    .bind(&first)
-    .bind(TOP)
-    .fetch_all(&n.pool)
-    .await
-    .map_err(db)?;
-    let top_referrers: Vec<(String, i64)> = sqlx::query_as(
-        "SELECT referrer_host, SUM(views) AS v FROM pageview_daily \
+        )
+        .bind(&first)
+        .bind(TOP)
+        .fetch_all(&self.pool)
+        .await
+        .map_err(db)?;
+        let top_referrers: Vec<(String, i64)> = sqlx::query_as(
+            "SELECT referrer_host, SUM(views) AS v FROM pageview_daily \
          WHERE day >= ? AND referrer_host <> '' \
          GROUP BY referrer_host ORDER BY v DESC, referrer_host LIMIT ?",
-    )
-    .bind(&first)
-    .bind(TOP)
-    .fetch_all(&n.pool)
-    .await
-    .map_err(db)?;
+        )
+        .bind(&first)
+        .bind(TOP)
+        .fetch_all(&self.pool)
+        .await
+        .map_err(db)?;
 
-    Ok(Report {
-        days,
-        total,
-        per_day,
-        top_pages: top_pages
-            .into_iter()
-            .map(|(path, views)| PageViews { path, views })
-            .collect(),
-        top_referrers: top_referrers
-            .into_iter()
-            .map(|(host, views)| ReferrerViews { host, views })
-            .collect(),
-        dropped: n.analytics.dropped(),
-    })
+        Ok(Report {
+            days,
+            total,
+            per_day,
+            top_pages: top_pages
+                .into_iter()
+                .map(|(path, views)| PageViews { path, views })
+                .collect(),
+            top_referrers: top_referrers
+                .into_iter()
+                .map(|(host, views)| ReferrerViews { host, views })
+                .collect(),
+            dropped: self.analytics.dropped(),
+        })
+    }
 }

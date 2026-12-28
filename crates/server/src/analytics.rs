@@ -64,6 +64,35 @@ impl Visit {
             private: crate::bazdid::beacon::private(&parts.headers),
         }
     }
+
+    /// Counts one shown page in both counters.
+    pub fn count(&self, analytics: &Analytics, bazdid: &Bazdid, now: DateTime<Utc>) {
+        let own = bazdid.site();
+        analytics.record(self, own, &bazdid.day_of(now));
+        if !self.is_get || is_bot(self.user_agent.as_deref()) {
+            return;
+        }
+        let request_host = self.host.as_deref().and_then(host_of_authority);
+        let own_hosts: Vec<&str> = [Some(own), request_host.as_deref()]
+            .into_iter()
+            .flatten()
+            .collect();
+        let path = normalize_path(&self.path);
+        bazdid.view(
+            &crate::bazdid::View {
+                path: &path,
+                source: crate::bazdid::source_of(
+                    self.referer.as_deref().and_then(host_of),
+                    &own_hosts,
+                ),
+                user_agent: self.user_agent.as_deref(),
+                client: &self.client,
+                ip: self.client.parse().ok(),
+                private: self.private,
+            },
+            now,
+        );
+    }
 }
 
 /// The in-memory buffer plus its drop counter.
@@ -163,35 +192,6 @@ async fn write(pool: &SqlitePool, batch: &HashMap<Key, u64>) -> anyhow::Result<(
     }
     tx.commit().await?;
     Ok(())
-}
-
-/// Counts one shown page in both counters.
-pub fn count(analytics: &Analytics, bazdid: &Bazdid, visit: &Visit, now: DateTime<Utc>) {
-    let own = bazdid.site();
-    analytics.record(visit, own, &bazdid.day_of(now));
-    if !visit.is_get || is_bot(visit.user_agent.as_deref()) {
-        return;
-    }
-    let request_host = visit.host.as_deref().and_then(host_of_authority);
-    let own_hosts: Vec<&str> = [Some(own), request_host.as_deref()]
-        .into_iter()
-        .flatten()
-        .collect();
-    let path = normalize_path(&visit.path);
-    bazdid.view(
-        &crate::bazdid::View {
-            path: &path,
-            source: crate::bazdid::source_of(
-                visit.referer.as_deref().and_then(host_of),
-                &own_hosts,
-            ),
-            user_agent: visit.user_agent.as_deref(),
-            client: &visit.client,
-            ip: visit.client.parse().ok(),
-            private: visit.private,
-        },
-        now,
-    );
 }
 
 /// Strips query and fragment, drops a trailing slash (except the root), and

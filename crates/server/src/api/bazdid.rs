@@ -339,14 +339,6 @@ pub(crate) fn db(e: sqlx::Error) -> CommandError {
     CommandError::Other(e.into())
 }
 
-/// Makes the last minute's counts visible before reading.
-async fn fresh(n: &Numbers) {
-    let _ = n.analytics.flush(&n.pool).await;
-    if let Err(e) = n.bazdid.flush(&n.pool, n.now).await {
-        tracing::warn!(error = %e, "bazdid flush before a report failed");
-    }
-}
-
 fn ratio(n: i64, d: i64) -> f64 {
     if d > 0 { n as f64 / d as f64 } else { 0.0 }
 }
@@ -387,52 +379,6 @@ async fn totals(pool: &SqlitePool, s: &Span) -> Answer<Totals> {
     })
 }
 
-pub async fn overview(n: Numbers, q: RangeQuery) -> Answer<Overview> {
-    let s = span(&q)?;
-    fresh(&n).await;
-    let (from, to) = s.bounds();
-    let views: Vec<(String, i64)> = sqlx::query_as(
-        "SELECT day, SUM(views) FROM pageview_daily WHERE day BETWEEN ? AND ? GROUP BY day",
-    )
-    .bind(&from)
-    .bind(&to)
-    .fetch_all(&n.pool)
-    .await
-    .map_err(db)?;
-    let visitors: Vec<(String, i64)> =
-        sqlx::query_as("SELECT day, visitors FROM visit_daily WHERE day BETWEEN ? AND ?")
-            .bind(&from)
-            .bind(&to)
-            .fetch_all(&n.pool)
-            .await
-            .map_err(db)?;
-    let find = |rows: &[(String, i64)], d: &str| rows.iter().find(|r| r.0 == d).map_or(0, |r| r.1);
-    let trend = s
-        .from
-        .iter_days()
-        .take_while(|d| *d <= s.to)
-        .map(|d| {
-            let day = day_str(d);
-            DayPoint {
-                visitors: find(&visitors, &day),
-                views: find(&views, &day),
-                day,
-            }
-        })
-        .collect();
-    let previous = if q.compare {
-        Some(totals(&n.pool, &s.previous()).await?)
-    } else {
-        None
-    };
-    Ok(Overview {
-        range: s.range(),
-        totals: totals(&n.pool, &s).await?,
-        trend,
-        previous,
-    })
-}
-
 /// Rows beyond the limit, from a `COUNT(*)` over the grouped query.
 async fn count(pool: &SqlitePool, grouped: &str, s: &Span) -> Answer<i64> {
     let (from, to) = s.bounds();
@@ -452,39 +398,6 @@ const PAGES: &str = "SELECT path, SUM(views) AS v, SUM(visitors), SUM(seconds), 
 
 type PageTuple = (String, i64, i64, i64, i64, i64, i64);
 
-pub async fn pages(n: Numbers, q: RangeQuery) -> Answer<Report<PageRow>> {
-    let s = span(&q)?;
-    fresh(&n).await;
-    let (from, to) = s.bounds();
-    let rows: Vec<PageTuple> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
-        "{PAGES} ORDER BY v DESC, path LIMIT ?"
-    )))
-    .bind(&from)
-    .bind(&to)
-    .bind(s.limit)
-    .fetch_all(&n.pool)
-    .await
-    .map_err(db)?;
-    let total = count(&n.pool, PAGES, &s).await?;
-    Ok(Report {
-        range: s.range(),
-        more: total - rows.len() as i64,
-        rows: rows
-            .into_iter()
-            .map(
-                |(path, views, visitors, seconds, timed, entries, exits)| PageRow {
-                    path,
-                    views,
-                    visitors,
-                    avg_seconds: ratio(seconds, timed),
-                    entries,
-                    exits,
-                },
-            )
-            .collect(),
-    })
-}
-
 fn parse_kind<T: serde::de::DeserializeOwned>(s: &str) -> Option<T> {
     serde_json::from_value(serde_json::Value::String(s.to_owned())).ok()
 }
@@ -492,226 +405,318 @@ fn parse_kind<T: serde::de::DeserializeOwned>(s: &str) -> Option<T> {
 const SOURCES: &str = "SELECT host, MAX(kind), SUM(views) AS v, SUM(visitors) \
      FROM visit_daily_source WHERE day BETWEEN ? AND ? GROUP BY host";
 
-pub async fn sources(n: Numbers, q: RangeQuery) -> Answer<Report<SourceRow>> {
-    let s = span(&q)?;
-    fresh(&n).await;
-    let (from, to) = s.bounds();
-    let rows: Vec<(String, String, i64, i64)> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
-        "{SOURCES} ORDER BY v DESC, host LIMIT ?"
-    )))
-    .bind(&from)
-    .bind(&to)
-    .bind(s.limit)
-    .fetch_all(&n.pool)
-    .await
-    .map_err(db)?;
-    let total = count(&n.pool, SOURCES, &s).await?;
-    Ok(Report {
-        range: s.range(),
-        more: total - rows.len() as i64,
-        rows: rows
-            .into_iter()
-            .map(|(host, kind, views, visitors)| SourceRow {
-                kind: parse_kind(&kind).unwrap_or(SourceKind::Referral),
-                host,
-                views,
-                visitors,
-            })
-            .collect(),
-    })
-}
-
-pub async fn devices(n: Numbers, q: RangeQuery) -> Answer<Devices> {
-    let s = span(&q)?;
-    fresh(&n).await;
-    let (from, to) = s.bounds();
-    let rows: Vec<(String, String, i64, i64)> = sqlx::query_as(
-        "SELECT dim, key, SUM(views) AS v, SUM(visitors) FROM visit_daily_dim \
-         WHERE day BETWEEN ? AND ? AND dim IN ('device', 'os', 'browser', 'screen') \
-         GROUP BY dim, key ORDER BY v DESC, key",
-    )
-    .bind(&from)
-    .bind(&to)
-    .fetch_all(&n.pool)
-    .await
-    .map_err(db)?;
-    let of = |dim: &str| {
-        rows.iter()
-            .filter(|r| r.0 == dim)
-            .map(|(_, key, views, visitors)| Count {
-                key: key.clone(),
-                views: *views,
-                visitors: *visitors,
-            })
-            .collect()
-    };
-    Ok(Devices {
-        range: s.range(),
-        classes: of("device"),
-        os: of("os"),
-        browsers: of("browser"),
-        screens: of("screen"),
-    })
-}
-
-pub async fn places(n: Numbers, q: RangeQuery) -> Answer<Report<PlaceRow>> {
-    let s = span(&q)?;
-    fresh(&n).await;
-    let (from, to) = s.bounds();
-    let totals: Vec<(String, String, i64, i64)> = sqlx::query_as(
-        "SELECT country, province, SUM(views), SUM(visitors) FROM visit_daily_place \
-         WHERE day BETWEEN ? AND ? GROUP BY country, province",
-    )
-    .bind(&from)
-    .bind(&to)
-    .fetch_all(&n.pool)
-    .await
-    .map_err(db)?;
-    let cities: Vec<(String, String, String, i64, i64)> = sqlx::query_as(
-        "SELECT country, province, city, SUM(views), SUM(visitors) FROM visit_daily_place \
-         WHERE day BETWEEN ? AND ? AND city <> '' GROUP BY country, province, city",
-    )
-    .bind(&from)
-    .bind(&to)
-    .fetch_all(&n.pool)
-    .await
-    .map_err(db)?;
-    let mut rows: Vec<PlaceRow> = totals
-        .into_iter()
-        .map(|(country, province, views, visitors)| PlaceRow {
-            province,
-            city: None,
-            country,
-            views,
-            visitors,
-        })
-        .chain(
-            cities
-                .into_iter()
-                .map(|(country, province, city, views, visitors)| PlaceRow {
-                    province,
-                    city: Some(city),
-                    country,
-                    views,
-                    visitors,
-                }),
-        )
-        .collect();
-    // Largest first; a province total before its cities on a tie.
-    rows.sort_by(|a, b| {
-        b.views
-            .cmp(&a.views)
-            .then_with(|| a.city.is_some().cmp(&b.city.is_some()))
-            .then_with(|| {
-                (&a.country, &a.province, &a.city).cmp(&(&b.country, &b.province, &b.city))
-            })
-    });
-    let total = rows.len() as i64;
-    rows.truncate(s.limit as usize);
-    Ok(Report {
-        range: s.range(),
-        more: total - rows.len() as i64,
-        rows,
-    })
-}
-
 const CLICKS: &str = "SELECT path, kind, target, SUM(clicks) AS c FROM visit_daily_click \
      WHERE day BETWEEN ? AND ? GROUP BY path, kind, target";
 
-pub async fn clicks(n: Numbers, q: RangeQuery) -> Answer<Report<ClickRow>> {
-    let s = span(&q)?;
-    fresh(&n).await;
-    let (from, to) = s.bounds();
-    let rows: Vec<(String, String, String, i64)> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
-        "{CLICKS} ORDER BY c DESC, path, kind, target LIMIT ?"
-    )))
-    .bind(&from)
-    .bind(&to)
-    .bind(s.limit)
-    .fetch_all(&n.pool)
-    .await
-    .map_err(db)?;
-    let total = count(&n.pool, CLICKS, &s).await?;
-    Ok(Report {
-        range: s.range(),
-        more: total - rows.len() as i64,
-        rows: rows
-            .into_iter()
-            .filter_map(|(path, kind, target, clicks)| {
-                Some(ClickRow {
-                    path,
-                    kind: parse_kind(&kind)?,
-                    target,
-                    clicks,
+impl Numbers {
+    /// Makes the last minute's counts visible before reading.
+    async fn fresh(&self) {
+        let _ = self.analytics.flush(&self.pool).await;
+        if let Err(e) = self.bazdid.flush(&self.pool, self.now).await {
+            tracing::warn!(error = %e, "bazdid flush before a report failed");
+        }
+    }
+
+    pub async fn overview(self, q: RangeQuery) -> Answer<Overview> {
+        let s = span(&q)?;
+        self.fresh().await;
+        let (from, to) = s.bounds();
+        let views: Vec<(String, i64)> = sqlx::query_as(
+            "SELECT day, SUM(views) FROM pageview_daily WHERE day BETWEEN ? AND ? GROUP BY day",
+        )
+        .bind(&from)
+        .bind(&to)
+        .fetch_all(&self.pool)
+        .await
+        .map_err(db)?;
+        let visitors: Vec<(String, i64)> =
+            sqlx::query_as("SELECT day, visitors FROM visit_daily WHERE day BETWEEN ? AND ?")
+                .bind(&from)
+                .bind(&to)
+                .fetch_all(&self.pool)
+                .await
+                .map_err(db)?;
+        let find =
+            |rows: &[(String, i64)], d: &str| rows.iter().find(|r| r.0 == d).map_or(0, |r| r.1);
+        let trend = s
+            .from
+            .iter_days()
+            .take_while(|d| *d <= s.to)
+            .map(|d| {
+                let day = day_str(d);
+                DayPoint {
+                    visitors: find(&visitors, &day),
+                    views: find(&views, &day),
+                    day,
+                }
+            })
+            .collect();
+        let previous = if q.compare {
+            Some(totals(&self.pool, &s.previous()).await?)
+        } else {
+            None
+        };
+        Ok(Overview {
+            range: s.range(),
+            totals: totals(&self.pool, &s).await?,
+            trend,
+            previous,
+        })
+    }
+
+    pub async fn pages(self, q: RangeQuery) -> Answer<Report<PageRow>> {
+        let s = span(&q)?;
+        self.fresh().await;
+        let (from, to) = s.bounds();
+        let rows: Vec<PageTuple> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
+            "{PAGES} ORDER BY v DESC, path LIMIT ?"
+        )))
+        .bind(&from)
+        .bind(&to)
+        .bind(s.limit)
+        .fetch_all(&self.pool)
+        .await
+        .map_err(db)?;
+        let total = count(&self.pool, PAGES, &s).await?;
+        Ok(Report {
+            range: s.range(),
+            more: total - rows.len() as i64,
+            rows: rows
+                .into_iter()
+                .map(
+                    |(path, views, visitors, seconds, timed, entries, exits)| PageRow {
+                        path,
+                        views,
+                        visitors,
+                        avg_seconds: ratio(seconds, timed),
+                        entries,
+                        exits,
+                    },
+                )
+                .collect(),
+        })
+    }
+
+    pub async fn sources(self, q: RangeQuery) -> Answer<Report<SourceRow>> {
+        let s = span(&q)?;
+        self.fresh().await;
+        let (from, to) = s.bounds();
+        let rows: Vec<(String, String, i64, i64)> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
+            "{SOURCES} ORDER BY v DESC, host LIMIT ?"
+        )))
+        .bind(&from)
+        .bind(&to)
+        .bind(s.limit)
+        .fetch_all(&self.pool)
+        .await
+        .map_err(db)?;
+        let total = count(&self.pool, SOURCES, &s).await?;
+        Ok(Report {
+            range: s.range(),
+            more: total - rows.len() as i64,
+            rows: rows
+                .into_iter()
+                .map(|(host, kind, views, visitors)| SourceRow {
+                    kind: parse_kind(&kind).unwrap_or(SourceKind::Referral),
+                    host,
+                    views,
+                    visitors,
                 })
-            })
-            .collect(),
-    })
-}
+                .collect(),
+        })
+    }
 
-pub async fn paths(n: Numbers, q: RangeQuery) -> Answer<Paths> {
-    let s = span(&q)?;
-    fresh(&n).await;
-    let (from, to) = s.bounds();
-    let (sessions, seconds): (i64, i64) = sqlx::query_as(
-        "SELECT COALESCE(SUM(sessions), 0), COALESCE(SUM(session_seconds), 0) \
+    pub async fn devices(self, q: RangeQuery) -> Answer<Devices> {
+        let s = span(&q)?;
+        self.fresh().await;
+        let (from, to) = s.bounds();
+        let rows: Vec<(String, String, i64, i64)> = sqlx::query_as(
+            "SELECT dim, key, SUM(views) AS v, SUM(visitors) FROM visit_daily_dim \
+         WHERE day BETWEEN ? AND ? AND dim IN ('device', 'os', 'browser', 'screen') \
+         GROUP BY dim, key ORDER BY v DESC, key",
+        )
+        .bind(&from)
+        .bind(&to)
+        .fetch_all(&self.pool)
+        .await
+        .map_err(db)?;
+        let of = |dim: &str| {
+            rows.iter()
+                .filter(|r| r.0 == dim)
+                .map(|(_, key, views, visitors)| Count {
+                    key: key.clone(),
+                    views: *views,
+                    visitors: *visitors,
+                })
+                .collect()
+        };
+        Ok(Devices {
+            range: s.range(),
+            classes: of("device"),
+            os: of("os"),
+            browsers: of("browser"),
+            screens: of("screen"),
+        })
+    }
+
+    pub async fn places(self, q: RangeQuery) -> Answer<Report<PlaceRow>> {
+        let s = span(&q)?;
+        self.fresh().await;
+        let (from, to) = s.bounds();
+        let totals: Vec<(String, String, i64, i64)> = sqlx::query_as(
+            "SELECT country, province, SUM(views), SUM(visitors) FROM visit_daily_place \
+         WHERE day BETWEEN ? AND ? GROUP BY country, province",
+        )
+        .bind(&from)
+        .bind(&to)
+        .fetch_all(&self.pool)
+        .await
+        .map_err(db)?;
+        let cities: Vec<(String, String, String, i64, i64)> = sqlx::query_as(
+            "SELECT country, province, city, SUM(views), SUM(visitors) FROM visit_daily_place \
+         WHERE day BETWEEN ? AND ? AND city <> '' GROUP BY country, province, city",
+        )
+        .bind(&from)
+        .bind(&to)
+        .fetch_all(&self.pool)
+        .await
+        .map_err(db)?;
+        let mut rows: Vec<PlaceRow> = totals
+            .into_iter()
+            .map(|(country, province, views, visitors)| PlaceRow {
+                province,
+                city: None,
+                country,
+                views,
+                visitors,
+            })
+            .chain(
+                cities
+                    .into_iter()
+                    .map(|(country, province, city, views, visitors)| PlaceRow {
+                        province,
+                        city: Some(city),
+                        country,
+                        views,
+                        visitors,
+                    }),
+            )
+            .collect();
+        // Largest first; a province total before its cities on a tie.
+        rows.sort_by(|a, b| {
+            b.views
+                .cmp(&a.views)
+                .then_with(|| a.city.is_some().cmp(&b.city.is_some()))
+                .then_with(|| {
+                    (&a.country, &a.province, &a.city).cmp(&(&b.country, &b.province, &b.city))
+                })
+        });
+        let total = rows.len() as i64;
+        rows.truncate(s.limit as usize);
+        Ok(Report {
+            range: s.range(),
+            more: total - rows.len() as i64,
+            rows,
+        })
+    }
+
+    pub async fn clicks(self, q: RangeQuery) -> Answer<Report<ClickRow>> {
+        let s = span(&q)?;
+        self.fresh().await;
+        let (from, to) = s.bounds();
+        let rows: Vec<(String, String, String, i64)> = sqlx::query_as(sqlx::AssertSqlSafe(
+            format!("{CLICKS} ORDER BY c DESC, path, kind, target LIMIT ?"),
+        ))
+        .bind(&from)
+        .bind(&to)
+        .bind(s.limit)
+        .fetch_all(&self.pool)
+        .await
+        .map_err(db)?;
+        let total = count(&self.pool, CLICKS, &s).await?;
+        Ok(Report {
+            range: s.range(),
+            more: total - rows.len() as i64,
+            rows: rows
+                .into_iter()
+                .filter_map(|(path, kind, target, clicks)| {
+                    Some(ClickRow {
+                        path,
+                        kind: parse_kind(&kind)?,
+                        target,
+                        clicks,
+                    })
+                })
+                .collect(),
+        })
+    }
+
+    pub async fn paths(self, q: RangeQuery) -> Answer<Paths> {
+        let s = span(&q)?;
+        self.fresh().await;
+        let (from, to) = s.bounds();
+        let (sessions, seconds): (i64, i64) = sqlx::query_as(
+            "SELECT COALESCE(SUM(sessions), 0), COALESCE(SUM(session_seconds), 0) \
          FROM visit_daily WHERE day BETWEEN ? AND ?",
-    )
-    .bind(&from)
-    .bind(&to)
-    .fetch_one(&n.pool)
-    .await
-    .map_err(db)?;
-    let flows: Vec<(String, i64)> = sqlx::query_as(
-        "SELECT steps, SUM(sessions) AS n FROM visit_daily_flow WHERE day BETWEEN ? AND ? \
+        )
+        .bind(&from)
+        .bind(&to)
+        .fetch_one(&self.pool)
+        .await
+        .map_err(db)?;
+        let flows: Vec<(String, i64)> = sqlx::query_as(
+            "SELECT steps, SUM(sessions) AS n FROM visit_daily_flow WHERE day BETWEEN ? AND ? \
          GROUP BY steps ORDER BY n DESC, steps LIMIT ?",
-    )
-    .bind(&from)
-    .bind(&to)
-    .bind(s.limit)
-    .fetch_all(&n.pool)
-    .await
-    .map_err(db)?;
-    Ok(Paths {
-        range: s.range(),
-        sessions,
-        avg_session_seconds: ratio(seconds, sessions),
-        flows: flows
-            .into_iter()
-            .map(|(steps, sessions)| Flow {
-                steps: serde_json::from_str(&steps).unwrap_or_default(),
-                sessions,
-            })
-            .collect(),
-    })
-}
+        )
+        .bind(&from)
+        .bind(&to)
+        .bind(s.limit)
+        .fetch_all(&self.pool)
+        .await
+        .map_err(db)?;
+        Ok(Paths {
+            range: s.range(),
+            sessions,
+            avg_session_seconds: ratio(seconds, sessions),
+            flows: flows
+                .into_iter()
+                .map(|(steps, sessions)| Flow {
+                    steps: serde_json::from_str(&steps).unwrap_or_default(),
+                    sessions,
+                })
+                .collect(),
+        })
+    }
 
-pub async fn live(n: Numbers) -> Live {
-    let now = n.now;
-    let (visitors, pages) = n.bazdid.live(now);
-    let last_seen = match n.bazdid.last_view() {
-        Some(t) => Some(t),
-        // after a restart: the newest stored session (views of private
-        // visitors have none, so this can be a little older than the truth)
-        None => sqlx::query_scalar::<_, Option<String>>("SELECT MAX(last_at) FROM visit_session")
-            .fetch_one(&n.pool)
-            .await
-            .ok()
-            .flatten()
-            .and_then(|t| DateTime::parse_from_rfc3339(&t).ok())
-            .map(|t| t.with_timezone(&Utc)),
-    };
-    Live {
-        last_seen: last_seen.map(|t| {
-            let t = t - chrono::Duration::seconds(i64::from(t.second()));
-            t.to_rfc3339_opts(chrono::SecondsFormat::Secs, true)
-        }),
-        at: now.to_rfc3339_opts(chrono::SecondsFormat::Secs, true),
-        visitors,
-        pages: pages
-            .into_iter()
-            .map(|(path, visitors)| LivePage { path, visitors })
-            .collect(),
+    pub async fn live(self) -> Live {
+        let now = self.now;
+        let (visitors, pages) = self.bazdid.live(now);
+        let last_seen = match self.bazdid.last_view() {
+            Some(t) => Some(t),
+            // after a restart: the newest stored session (views of private
+            // visitors have none, so this can be a little older than the truth)
+            None => {
+                sqlx::query_scalar::<_, Option<String>>("SELECT MAX(last_at) FROM visit_session")
+                    .fetch_one(&self.pool)
+                    .await
+                    .ok()
+                    .flatten()
+                    .and_then(|t| DateTime::parse_from_rfc3339(&t).ok())
+                    .map(|t| t.with_timezone(&Utc))
+            }
+        };
+        Live {
+            last_seen: last_seen.map(|t| {
+                let t = t - chrono::Duration::seconds(i64::from(t.second()));
+                t.to_rfc3339_opts(chrono::SecondsFormat::Secs, true)
+            }),
+            at: now.to_rfc3339_opts(chrono::SecondsFormat::Secs, true),
+            visitors,
+            pages: pages
+                .into_iter()
+                .map(|(path, visitors)| LivePage { path, visitors })
+                .collect(),
+        }
     }
 }
 
