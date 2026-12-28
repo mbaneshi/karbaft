@@ -2,37 +2,41 @@
 
 For session 5. Written by session accounts, 28 December. A proposal, not built.
 
-## Can it be done
+## The answer
 
-Yes, with what is already there. The server has a closed mode (`maintenance.rs`): a file in the data
-folder, visitors get 503 and a short page, `/readyz` still answers, a request with the file's one-time value
-is served, and background jobs wait. `karb-ctl upgrade-release` already upgrades this way. `upgrade` and
-`deploy`, the commands a person runs, do not.
+Close the site from before the new program starts until it has passed. Then nobody can have written, so any
+failure before opening goes back over the backup with no comparison at all, a migration's own changes
+included. No digest is needed inside the window; `karb-ctl upgrade-release` already works like this.
 
-## The cheapest way
+A digest taken after the migration would only matter for a failure after opening, and with `deploy`'s smoke
+test inside the window there is none. It would add about 7 s per GB twice, to catch one thing: a command
+typed on the server during the window, which is lost on the way back (`upgrade-release` loses it too).
 
-Let `upgrade` and `deploy` use the same two steps: `close_site` after the backup and before the new program
-starts; remove the file after readiness and the smoke test (for `deploy`, its version check too). About 20
-lines of karb-ctl and their tests. Two things it must do:
+## A job that runs in between
 
-- hold the upgrade lock until the file is gone, or `karb-recover@` removes it at the next start;
-- on failure, leave the file until the way back is decided, then remove it.
+None runs. Module jobs (the outbox and subscriptions among them), sends, sweeps and flushes wait for the
+site to open and run then; visitors, webhooks and payment returns get 503. What does write: the migration,
+the start-up bookkeeping (job rows, expired wallet holds released) and the heartbeat. All of it is undone by
+the backup and done again by whichever program starts. Read in the code, and seen once: closed for 90 s, an
+empty site's data stayed equal. A sender that does not retry after 503 was not checked.
 
-A new program without closed mode cannot be closed; `upgrade-release` refuses it, and `upgrade` would
-have to say so and go on open. v0.18.35 and the current train both have it.
+## What it takes
 
-## What it costs
+`upgrade` uses `upgrade-release`'s steps: the upgrade lock, the job record (so a power cut in the window is
+taken back at the next start), `close_site`, readiness, for `deploy` the smoke test, open. A program without
+closed mode goes on open, with the digest rule as now. About 40 lines of karb-ctl, their tests and new
+cases in test-cut. **Not small enough to build beside 13's reading**, so it is not built.
 
-The site is already stopped for the backup. Added to that: the time from starting the program to the end of
-the smoke test, now served open and then closed. In this container, debug builds, an almost empty site:
-about 0.4 s to ready (1 s on the very first start), 0.06 s for the smoke commands, plus karb-ctl's readiness
-poll of 1 s. **About 2 seconds**, not measured through systemd-run, on a server or with a large database.
-The smoke's `audit verify` grows with the log. A failed upgrade keeps visitors out up to the 60 s
-readiness timeout.
+## Seconds closed
 
-## What it does and does not settle
+About **2 more**: 0.4 s to ready (1 s on a first start), 0.06 s for the smoke commands, the 1 s readiness
+poll. Debug build, empty site, no systemd-run. The migration's own time is closed already today (the site is
+not serving) and was not measured on a large database. A failed start stays closed up to 60 s.
 
-While closed, visitors write nothing, so "something was written" would mean the program or its operator.
-On a fresh site with no pack I saw no event from an idle program, open or closed, in 90 s; I did not
-reproduce the event after about 20 s, so which job writes it, and that it waits while closed, is to be
-checked on the site where it was seen. Rows changed by a migration still count as written.
+## The three extra tables
+
+`heartbeat` is one time. `subscription_bookmark` is a name, a number and a time. `job_state` is job names,
+run times, outcome codes, a failure count and `paused`; a person pausing a job also writes an event, which
+is compared. No customer's work can be read from any of them.
+
+The event an idle site was said to write after about 20 s: not reproduced, closed.
