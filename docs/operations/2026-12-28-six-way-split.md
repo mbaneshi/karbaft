@@ -2,7 +2,21 @@
 
 > **This page is on the branch `claude/trusting-cray-sgnwz2`, not on `dev`:** `git fetch origin claude/trusting-cray-sgnwz2 && git show FETCH_HEAD:docs/operations/2026-12-28-six-way-split.md`
 >
-> **Do not run 39a3de54a** (`train/v0.18.50` as it is now). It is not complete; the complete form has another commit. Unfinished versions are prepared on `next/<version>`, and `train/<version>` is pushed only when complete.
+> ## NOW: v0.18.50, commit 713c80d9a2bfbe6e75fb82ea86eba04d6c50645b, tree 675b8290816bfab83af4b3a71d40ff29974d4343
+>
+> Five machines: CI throughput, shop, Mbaneshi karbaft, export, steward worker 3. **Nobody is told a piece: each machine takes the longest free one itself**, all on this one commit. It waits by itself until `train/v0.18.50` shows a complete head, so it can be started at once. Nothing enters `dev` until the merge.
+>
+> Each session runs this once, as a background command with the longest time allowed (two hours), and does nothing else on the machine. Replace `SESSION` by `shop` or `export` (its own name), `WORK` by its folder:
+>
+> ```bash
+> git fetch -q origin claude/trusting-cray-sgnwz2 && git worktree add --detach ../check-queue 815ed71e67a2f49e3a90fede2eb70dd5fb8a11f0 && bash ../check-queue/scripts/check-queue SESSION WORK
+> ```
+>
+> Before it: Node 26 first in the PATH; `docker info` answers (else the two browser pieces go to others); a warm build folder linked as `WORK/target`; 30 GB free when there is none.
+> Longest first: without-leads 530, release 514, tests-p-z 503, browser-dashboard 400, tests-a-d 415, tests-e-o 354, binary + browser-site + clippy 345, cad + cad-module + clippy-cad 285, mcp 236, all-features + clippy-mcp 235, web + fmt + boundary + clippy-without-leads 190, tests-unit + tests-doc + module-list 180 (seconds, warm).
+> A red part: `13` and `5` at once; the others go on. If the queue fails on a machine, that machine stops and says so, and its piece is free again after 15 to 18 minutes; the version does not wait for the tool.
+
+> **Do not run 39a3de54a** (the first head of `train/v0.18.50`). It is not complete; the complete form has another commit. Unfinished versions are prepared on `next/<version>`, and `train/<version>` is pushed only when complete.
 >
 > **v0.18.49 is merged** (`dev` d9ebe09f4, the tree that was tested).
 >
