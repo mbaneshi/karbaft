@@ -1,0 +1,14 @@
+part=tests-unit
+tree=45bb926af88346e3baa1c2e64a82a72d99b26a4b
+commit=c9c625b8a6c3fcb53d42fd46c5bc4256e94404eb
+dev=c7f3845da617bb561baa71816ae907ed8a669200
+checker=97ceaaedc5a93cb38ccf47933942976d4913d448
+exit=0
+seconds=43
+log=9bc8c10d681fbf08b56499605e502813f1823e31
+passed=608
+failed=0
+ignored=0
+os=Linux
+machine=Linux x86_64 vm
+node=22.24.0

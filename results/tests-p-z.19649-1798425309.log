@@ -1,0 +1,66 @@
+   Compiling karb-module-channels v0.1.0 (/root/shop-run/tree/crates/modules/channels)
+   Compiling karb-hub v0.1.0 (/root/shop-run/tree/crates/hub)
+   Compiling karb-core v0.1.0 (/root/shop-run/tree/crates/core)
+   Compiling karb-server v0.1.0 (/root/shop-run/tree/crates/server)
+   Compiling karb-agent v0.1.0 (/root/shop-run/tree/crates/agent)
+   Compiling karb-provider-zarinpal v0.1.0 (/root/shop-run/tree/crates/providers/zarinpal)
+   Compiling karb-provider-ifthenpay v0.1.0 (/root/shop-run/tree/crates/providers/ifthenpay)
+   Compiling karb-provider-zibal v0.1.0 (/root/shop-run/tree/crates/providers/zibal)
+   Compiling karb-provider-stripe v0.1.0 (/root/shop-run/tree/crates/providers/stripe)
+   Compiling karb-modules v0.1.0 (/root/shop-run/tree/crates/modules/all)
+   Compiling karb-provider-openai-compat v0.1.0 (/root/shop-run/tree/crates/providers/openai_compat)
+   Compiling karb-docs v0.1.0 (/root/shop-run/tree/crates/docs)
+   Compiling karb-module-work v0.1.0 (/root/shop-run/tree/crates/modules/work)
+   Compiling karb-module-journeys v0.1.0 (/root/shop-run/tree/crates/modules/journeys)
+   Compiling karb-module-studio v0.1.0 (/root/shop-run/tree/crates/modules/studio)
+   Compiling karb-module-shop v0.1.0 (/root/shop-run/tree/crates/modules/shop)
+   Compiling karb-module-appointments v0.1.0 (/root/shop-run/tree/crates/modules/appointments)
+   Compiling karb-module-licenses v0.1.0 (/root/shop-run/tree/crates/modules/licenses)
+   Compiling karb-fleet-proto v0.1.0 (/root/shop-run/tree/crates/fleet-proto)
+   Compiling karb-engine v0.1.0 (/root/shop-run/tree/crates/engine)
+   Compiling karb-module-crm v0.1.0 (/root/shop-run/tree/crates/modules/crm)
+    Finished `test` profile [unoptimized] target(s) in 52.76s
+153 programs in 177 processes, 4 at once
+
+===== proof_site (exit 101)
+
+running 10 tests
+test every_fact_on_a_proof_page_comes_from_a_source ... ok
+test every_proof_page_renders_stable ... ok
+test houshkar_v2_forms_post_from_the_panel ... ok
+test houshkar_v2_on_a_v1_site_changes_no_page ... ok
+test houshkar_v2_keeps_every_text_link_and_form_of_today ... ok
+test the_overlay_has_no_client_text ... ok
+test houshkar_v2_ships_one_piece_and_pins_it ... ok
+test the_overlay_pack_applies_on_the_default_theme ... ok
+test the_storefront_proof_applies_with_no_theme_package ... ok
+test the_storefront_proof_pages_show_todays_content ... FAILED
+
+failures:
+
+---- the_storefront_proof_pages_show_todays_content stdout ----
+
+thread 'the_storefront_proof_pages_show_todays_content' (6832) panicked at crates/server/tests/proof_site.rs:418:9:
+assertion `left == right` failed: /blog -> /journal (known differences applied: ["the package's post feed"])
+  left: "Heading(1)\nText(\"وبلاگ\")\nText(\"۱۴ آذر ۱۴۰۵\")\nHeading(2)\nLink(\"/blog/oil-finish\")\nText(\"روغن یا لاک؟\")\nText(\"دو پرداخت رایج و تفاوتشان در استفاده\\u{654} روزانه.\")\nLink(\"/blog/oil-finish\")\nText(\"ادامه\")\nText(\"۷ آذر ۱۴۰۵\")\nHeading(2)\nLink(\"/blog/choosing-a-table\")\nText(\"اندازه\\u{654} درست میز ناهارخوری\")\nText(\"برای هر نفر شصت سانتی\\u{200c}متر جا بگذارید.\")\nLink(\"/blog/choosing-a-table\")\nText(\"ادامه\")\nText(\"۲۹ آبان ۱۴۰۵\")\nHeading(2)\nLink(\"/blog/wood-care\")\nText(\"نگهداری از چوب در زمستان\")\nText(\"هوای خشک با چوب چه می\\u{200c}کند و چه کنیم.\")\nLink(\"/blog/wood-care\")\nText(\"ادامه\")"
+ right: "Heading(1)\nText(\"وبلاگ\")\nText(\"۱۴ آذر ۱۴۰۵\")\nHeading(2)\nLink(\"/blog/oil-finish\")\nText(\"روغن یا لاک؟\")\nText(\"دو پرداخت رایج و تفاوتشان در استفاده\\u{654} روزانه.\")\nLink(\"/blog/oil-finish\")\nText(\"ادامه\")\nText(\"۱۴ آذر ۱۴۰۵\")\nText(\"دو پرداخت رایج و تفاوتشان در استفاده\\u{654} روزانه.\")\nText(\"۷ آذر ۱۴۰۵\")\nHeading(2)\nLink(\"/blog/choosing-a-table\")\nText(\"اندازه\\u{654} درست میز ناهارخوری\")\nText(\"برای هر نفر شصت سانتی\\u{200c}متر جا بگذارید.\")\nLink(\"/blog/choosing-a-table\")\nText(\"ادامه\")\nText(\"۷ آذر ۱۴۰۵\")\nText(\"برای هر نفر شصت سانتی\\u{200c}متر جا بگذارید.\")\nText(\"۲۹ آبان ۱۴۰۵\")\nHeading(2)\nLink(\"/blog/wood-care\")\nText(\"نگهداری از چوب در زمستان\")\nText(\"هوای خشک با چوب چه می\\u{200c}کند و چه کنیم.\")\nLink(\"/blog/wood-care\")\nText(\"ادامه\")\nText(\"۲۹ آبان ۱۴۰۵\")\nText(\"هوای خشک با چوب چه می\\u{200c}کند و چه کنیم.\")"
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    the_storefront_proof_pages_show_todays_content
+
+test result: FAILED. 9 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 9.97s
+
+
+
+1415 passed, 1 failed, 5 ignored in 179 s; the longest:
+      71 s  pack_demo demo_rows_land_once
+      37 s  showcases
+      35 s  theme_palette
+      31 s  sample_site
+      31 s  pack_targets
+      27 s  page_snapshots every_pack_v2_page_renders_stable
+      27 s  roles
+      22 s  portuguese
+not passed: proof_site
