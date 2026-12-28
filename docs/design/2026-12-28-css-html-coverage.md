@@ -110,3 +110,41 @@ The ways are not exclusive: structured by default, with a fenced raw lane for th
 | **Loadable modules; the assistant changing code** | stage-5 plan, 21 Dec 2026 ("out of the program") | gives: the assistant can only change data, so it cannot break the engine; gives up: new behaviour without a release | gives: new behaviour on the fly; gives up: that guarantee | outside the UI engine; not costed here | the highest: code from outside the review path |
 
 **Reading it:** one of these rows (the free canvas) is the founder's own word; the rest are defaults taken by sessions. Rows 5.1 (ways 3 and 4) and the free canvas are the two with the largest price: each trades a guarantee for freedom, and each, once stored, is hard to take back.
+
+## 6. The restaurant sample against the code (cell-design's list, 28 Dec: `docs/design/2026-12-28-restaurant-sample-gaps.md` on `claude/public-restaurant`)
+
+18 items: 10 tools, 2 pieces, 6 behaviours. Checked in the code at `claude/lane-a-any-look` and dev `302c6c80e`, not taken from the list. "Parked" = written on a branch, not on dev.
+
+| # | In the sample | Verdict | Evidence |
+|---|---|---|---|
+| 1 | rings, steam, bobbing labels | **missing** (continuous movement) | no key; and a *drawn* plate with moving parts is also row 11 |
+| 2 | pulsing dot | **missing** (`pulse`) | no key; could be the dot of row 12 once that exists |
+| 3 | the band of dish names | **missing** (moving band) | no key |
+| 4 | soft light behind the headline | **missing** (glowing background) | `hover: glow` is a 2 px ring under a pointer, not this |
+| 5 | translucent header that stays | **missing** (glass). Also, as cell-design reports (I did not check the pack loader): a pack cannot switch on `header.stay` | no `backdrop-filter` anywhere in `crates/server/src` or the theme |
+| 6 | dark whatever the visitor's setting | **parked, confirmed: `theme.mode` = dark** (#876, ADR 0670-theme-mode, `theme.rs:151` on lane A) | pins the root's `data-color-mode`, and the switch is not drawn. It is part of the theme group, so a pack that carries a theme carries it. Needs the reading release first (older programs cannot read the key) and 15's finding that the pinned-dark booking button has contrast 1.83 |
+| 7 | second half of the headline in saffron | **missing. NOT `text_fill`**: `heading.html` wraps the **whole** text in one `<span class="tf">`; it paints the entire heading with a blend, from size `xl` | colour on *part* of a text means a heading's text becomes a list of runs with a role each: a stored shape (today `props.text` is one string) |
+| 8 | labels and a big numeral laid over other blocks | **missing** (layering) | no overlap key among the 29; only a shape note of mine; FD-18, section 5.2 |
+| 9 | light inside a card that follows the pointer | **missing** | `hover` has lift, glow, grow, underline, bar. A light that *follows* the pointer needs the pointer's position (a few bytes of script); a fixed centre glow needs only CSS |
+| 10 | a picture free of the 4:3 frame | **missing**, as cell-design reports (no aspect or crop key among the 29; I did not read the image block's own props) | |
+| 11 | a plate drawn in code, moving | **missing**: `drawing` has three shipped drawings (route, thread, tooth); a site's own drawings are the largest blocker of the 61 (16) | |
+| 12 | a rounded chip with a dot | **parked, partly: `badge`** (#1013, ADR 0670-badge): a pill, a circle or a sticker; props `text`, `href`, `fill` full, half or outline. **No dot** | the chip is there; the dot is a new word on the badge |
+| 13 | "four tables free tonight" | **missing** | `bind` (ADR 0036) reads *records* through a named public source with declared fields, filters and a maximum; a free-table count is *computed* by the booking module. Session 6's P4 ("a block with live data computed by the module") is a sketch only |
+| 14-16 | choose a day; choose a time; "a table for tonight at 19:30" | **proposal only** (the named choice, section 2) | see 6.1 |
+| 17 | "continue and book" inside the page | **exists on dev**: the `booking` block can be placed on the home page (cell-design did not, as asked) | |
+| 18 | a whole card is one link | **missing**: a box has no link; `heading`, `button` and `badge` take an `href` | one new prop on box; a stored shape |
+
+**Count: 1 exists, 2 parked (one only partly), 3 proposal only, 12 missing.** Sv's three guesses: the chip is the badge, **yes for the pill, no for the dot**; always dark is `theme.mode`, **yes, confirmed**; a coloured part of a headline is `text_fill`, **no**: it paints the whole heading.
+
+### 6.1 Does the named choice carry the sample's day, time and the sentence after them?
+
+**Not by itself.** The mechanism fits; one part is missing: *options that come from a read*.
+
+- **Day and time are real fields of the booking form**, so the option goes along with the command, and the server checks the slot again (F's condition 1). The existing booking flow already refuses a taken slot.
+- **Free times come from a read** (`appointment.find_slots`), not from the page's stored data. A page with no script cannot ask the server after the visitor picks a day. So the server must **render the times of every offered day up front** (one read for a range, or one per day), and the day choice shows the matching group with `:has()`. That is the missing part: *a choice whose options are bound to a read*, the way `bind` reads records, but for something *computed*. It is P4 of session 6's note. Without it the named choice can carry static options only.
+- **The sentence after the choices** ("a table for tonight at 19:30") can be done with **no script and no N x M sentences**: the server renders, with each option, its own label, and one rule per option sets a CSS custom property holding that label as a *string* (`.form:has(#day-3:checked){--day:"Thursday"}`), and a single `::after { content: ... var(--day) ... var(--time) }` writes the sentence. N + M rules, display only, and the words come from the server's own labels (F's condition 2), not from text typed into the page.
+- **Limits (F's condition 4):** 7 days x about 16 times is 112 radio fields and 23 rules to render: acceptable, to be measured; 30 days x 30 times is not. A number must be fixed.
+- **What it costs:** the page must not be cached (a free-slot read changes by the minute), so it is rendered per request with `no-store`; and the choice is **not in the address** (no back button through it, no link to "Thursday 19:30"), where today's booking block, which reloads with `?s=&p=&d=`, has both. That is the real trade: no reload, no link.
+- **The live number** ("four tables free tonight", row 13) is the same read, shown as a number: also needs the computed source.
+
+So the restaurant's first test says: the named choice is right for the *view* (tabs, filter, a dialog) today; for booking it also needs **options bound to a computed read**, and the founder should know that the cost is the address.
