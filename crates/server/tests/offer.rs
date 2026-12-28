@@ -114,7 +114,7 @@ impl T {
         let req = Request::post(path)
             .header(header::CONTENT_TYPE, "application/x-www-form-urlencoded")
             .header("sec-fetch-site", "same-origin")
-            .body(Body::from("website="))
+            .body(Body::from("website=&from=search"))
             .unwrap();
         let (status, _, _) = send(&self.app, req).await;
         // What the server's ten-second job does, then the jobs it scheduled.
@@ -455,6 +455,16 @@ async fn one_row_per_offer_counts_presses_and_never_holds_the_address() {
     assert_eq!(row["offer"], id);
     assert_eq!(row["presses"], 3);
     assert!(!rows[0].0.contains("proposal"), "{}", rows[0].0);
+    let causes: Vec<Option<String>> =
+        sqlx::query_scalar("SELECT cause FROM event_log WHERE event = 'crm_offer_reply.created'")
+            .fetch_all(&t.state.pool)
+            .await
+            .unwrap();
+    // Sent through a marked link, and saying nothing of it: only the listed say.
+    assert!(
+        !causes.is_empty() && causes.iter().all(Option::is_none),
+        "{causes:?}"
+    );
 }
 
 #[tokio::test]
