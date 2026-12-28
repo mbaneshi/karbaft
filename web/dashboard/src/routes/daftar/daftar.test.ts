@@ -423,14 +423,12 @@ describe('describeRecord (U9)', () => {
 		expect(d.labelPlural).toBe(def.label_plural);
 		expect(d.titleColumn).toBe('data.title');
 		expect(d.commands).toEqual({ create: 'note.create', update: 'note.update', delete: 'note.delete' });
-		expect(d.fields).toBeUndefined();
 		expect(d.columns.map((c) => c.key)).toEqual(NOTE.columns.map((c) => c.name));
 	});
 
 	it('describeRecord of a table without a record offers no command', () => {
 		const d = describeRecord(undefined, EVENTS);
 		expect(d.commands).toEqual({});
-		expect(d.fields).toBeUndefined();
 		expect(d.schema.properties).toEqual({ seq: { type: 'number', 'x-label': 'seq' } });
 		const u = describeRecord(undefined, USERS);
 		expect(Object.values(u.schema.properties ?? {}).map((p) => p.type)).toEqual(['string', 'string', 'string']);

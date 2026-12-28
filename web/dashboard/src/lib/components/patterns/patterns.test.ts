@@ -7,6 +7,7 @@ import ListDetail from './ListDetail.svelte';
 import ListActionsProbe from '$lib/testing/ListActionsProbe.svelte';
 import { business, CASE_ENTITY, SALES_ENTITY } from './fixtures';
 import { page } from './local';
+import { session } from '$lib/session.svelte';
 import type { Row } from '$lib/api/daftar';
 
 const seedSales = Array.from({ length: 7 }, (_, i) => ({ number: String(1001 + i), customer: 'مریم احمدی', amount: 1_000_000 * (i + 1), status: 'ثبت‌شده' }));
@@ -72,7 +73,7 @@ describe('list → detail, one pattern for two businesses', () => {
 			render(ListDetail, { ...b, run });
 			const dialog = await openFirst(entity.labelPlural);
 			await fireEvent.click(await within(dialog).findByRole('button', { name: PATTERNS.edit }));
-			const number = await within(dialog).findByLabelText(entity.fields![0].label, { exact: false });
+			const number = await within(dialog).findByLabelText(entity.schema.properties!.number['x-label']!, { exact: false });
 			await fireEvent.input(number, { target: { value: '' } });
 			await fireEvent.click(within(dialog).getByRole('button', { name: PATTERNS.save }));
 			await waitFor(() => expect(within(dialog).getAllByRole('alert').map((a) => a.textContent?.trim())).toContain(PATTERNS.fixErrors));
@@ -221,24 +222,29 @@ describe('entity form', () => {
 });
 
 describe('every description carries a schema (U9)', () => {
-	it('a description with fields draws kit controls even with a schema', () => {
+	it.each([
+		['IRR', 'مبلغ (ریال)', '2500000', 2_500_000],
+		['EUR', 'مبلغ (€)', '19,99', 1999]
+	])("an amount is the schema's x-money, in the site's currency (%s)", async (currency, label, typed, kept) => {
+		session.currency = currency;
 		const b = business(SALES_ENTITY, seedSales);
-		const { container, unmount } = render(EntityForm, { props: { entity: SALES_ENTITY, run: b.run, idPrefix: 'u9-' } });
-		expect(SALES_ENTITY.schema).toBeTruthy();
-		expect(screen.getByText(PATTERNS.rial)).toBeInTheDocument();
-		expect(container.querySelector('#u9-f-amount')).not.toBeNull();
-		unmount();
-		// Without fields, the same description draws its schema through SchemaForm: no rial control.
-		render(EntityForm, { props: { entity: { ...SALES_ENTITY, fields: undefined }, run: b.run, idPrefix: 'u9s-' } });
-		expect(screen.queryByText(PATTERNS.rial)).toBeNull();
-		expect(screen.getByLabelText(/مبلغ/)).toBeInTheDocument();
+		const run = vi.fn(b.run);
+		render(EntityForm, { props: { entity: SALES_ENTITY, run, idPrefix: 'u9-' } });
+		await fireEvent.input(screen.getByLabelText('شمارهٔ سفارش'), { target: { value: '9' } });
+		const amount = screen.getByLabelText(label);
+		await fireEvent.input(amount, { target: { value: typed } });
+		await fireEvent.change(amount);
+		await fireEvent.click(screen.getByRole('button', { name: PATTERNS.save }));
+		await waitFor(() => expect(run).toHaveBeenCalled());
+		expect((run.mock.lastCall![1] as { data: Record<string, unknown> }).data).toMatchObject({ number: '9', amount: kept });
+		session.currency = '';
 	});
 
+
 	it("the fixtures' schema names their fields in order", () => {
-		const known = ['x-label', 'x-widget', 'x-hint', 'x-labels', 'x-order'];
+		const known = ['x-label', 'x-widget', 'x-labels', 'x-order', 'x-money'];
 		for (const e of [SALES_ENTITY, CASE_ENTITY]) {
-			const names = e.fields!.map((f) => f.name);
-			expect(Object.keys(e.schema.properties ?? {})).toEqual(names);
+			const names = Object.keys(e.schema.properties ?? {});
 			expect(e.schema['x-order']).toEqual(names);
 			const keys = JSON.stringify(e.schema).match(/"x-[a-z-]+"/g) ?? [];
 			for (const k of keys) expect(known, k).toContain(k.slice(1, -1));

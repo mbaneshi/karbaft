@@ -19,8 +19,9 @@
 		label,
 		field,
 		value = $bindable(null),
-		error
-	}: { id: string; label: string; field: FieldSchema; value: string | null; error?: string } = $props();
+		error,
+		required = false
+	}: { id: string; label: string; field: FieldSchema; value: string | null; error?: string; required?: boolean } = $props();
 
 	const target = $derived(field['x-ref'] ?? '');
 	const optional = $derived(
@@ -94,6 +95,7 @@
 		<Combobox
 			{id}
 			{label}
+			{required}
 			options={shown}
 			hint={field['x-hint'] ?? UI.refHint}
 			error={error ?? searchFailure}

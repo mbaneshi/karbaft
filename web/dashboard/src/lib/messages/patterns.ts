@@ -29,7 +29,6 @@ export const PATTERNS = bilingual({
 	related: (table: string) => `رفتن به ردیف مرتبط در ${table}`,
 	masked: 'پوشیده',
 	hidden: 'نمایش داده نمی‌شود',
-	rial: 'ریال',
 	fixErrors: 'چند مورد را باید اصلاح کنید.',
 	readOnly: 'فقط خواندنی',
 	discardTitle: 'تغییرات ذخیره نشده‌اند',

@@ -15,7 +15,7 @@ import Color from './Color.svelte';
 import DateTime from './DateTime.svelte';
 import Image from './Image.svelte';
 import ImageFile from './ImageFile.svelte';
-import JalaliDate from './JalaliDate.svelte';
+import Day from './Day.svelte';
 import Link from './Link.svelte';
 import Markdown from './Markdown.svelte';
 import Money from './Money.svelte';
@@ -44,7 +44,7 @@ const BUILT_IN: Record<string, WidgetComponent> = {
 	image: Image,
 	link: Link,
 	datetime: DateTime,
-	date: JalaliDate,
+	date: Day,
 	multi: Multi,
 	markdown: Markdown,
 	ref: Ref,

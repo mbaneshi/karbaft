@@ -22,7 +22,7 @@
 </script>
 
 <div class="kit-field">
-	<label for={id}>{label}{#if required}<span aria-hidden="true" class="req"> *</span>{/if}</label>
+	<label for={id} class:req={required}>{label}</label>
 	{@render control({ id, describedby, invalid: !!error })}
 	{#if hint}<small id="{id}-hint" class="hint">{hint}</small>{/if}
 	{#if error}<p id="{id}-error" class="err" role="alert">{error}</p>{/if}
@@ -39,7 +39,10 @@
 		font-size: var(--font-size-sm);
 		font-weight: 600;
 	}
-	.req {
+	/* The star is for the eye only: the control itself says it is required, and the label stays its plain name. */
+	.req::after {
+		content: '*';
+		content: '*' / '';
 		color: var(--color-state-danger);
 	}
 	.hint {

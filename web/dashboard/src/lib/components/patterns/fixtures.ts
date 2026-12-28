@@ -11,7 +11,7 @@ import type { Cell, HistoryEntry, Row } from '$lib/api/daftar';
 import { Problem } from '$lib/api/core';
 import type { FieldSchema, ObjectSchema } from '$lib/types';
 import { page } from './local';
-import type { CommandRunner, EntityDescription, EntityField, HistoryLoader, ListLoader, Revealer, RowLoader, ValueLoader } from './types';
+import type { CommandRunner, EntityDescription, HistoryLoader, ListLoader, Revealer, RowLoader, ValueLoader } from './types';
 
 type Data = Record<string, unknown>;
 
@@ -26,48 +26,17 @@ export interface Business {
 	pageSize: number;
 }
 
-/**
- * A record schema made from kit fields (U9): every description carries a
- * schema; the gallery's businesses keep `fields` too, because a rial field
- * has no schema keyword.
- */
-export function schemaOf(fields: EntityField[]): ObjectSchema {
-	const prop = (f: EntityField): FieldSchema => {
-		const base: FieldSchema = { 'x-label': f.label, ...(f.hint ? { 'x-hint': f.hint } : {}) };
-		switch (f.kind) {
-			case 'text':
-			case 'textarea':
-				return { ...base, type: 'string', ...(f.kind === 'textarea' ? { 'x-widget': 'textarea' } : {}) };
-			case 'number':
-			case 'rial':
-				return { ...base, type: 'integer', minimum: 1 };
-			case 'date':
-				return { ...base, type: 'string', 'x-widget': 'date' };
-			case 'select':
-				return { ...base, type: 'string', enum: (f.options ?? []).map((o) => o.value), 'x-labels': (f.options ?? []).map((o) => o.label) };
-			case 'boolean':
-				return { ...base, type: 'boolean' };
-		}
-	};
-	return {
-		type: 'object',
-		required: fields.filter((f) => f.required).map((f) => f.name),
-		'x-order': fields.map((f) => f.name),
-		properties: Object.fromEntries(fields.map((f) => [f.name, prop(f)]))
-	};
-}
+/** A record's schema in the order its form shows it (U9). */
+const schemaOf = (properties: Record<string, FieldSchema>, required: string[]): ObjectSchema => ({
+	type: 'object',
+	required,
+	'x-order': Object.keys(properties),
+	properties
+});
+const choice = (label: string, values: string[]): FieldSchema => ({ type: 'string', 'x-label': label, enum: values, 'x-labels': values });
 
-const SALES_FIELDS: EntityField[] = [
-	{ name: 'number', label: 'شمارهٔ سفارش', kind: 'text', required: true },
-	{ name: 'customer', label: 'مشتری', kind: 'text' },
-	{ name: 'amount', label: 'مبلغ', kind: 'rial', required: true },
-	{
-		name: 'status',
-		label: 'وضعیت',
-		kind: 'select',
-		options: ['ثبت‌شده', 'پرداخت‌شده', 'ارسال‌شده', 'لغوشده'].map((v) => ({ value: v, label: v }))
-	}
-];
+const SALE_STATUS = ['ثبت‌شده', 'پرداخت‌شده', 'ارسال‌شده', 'لغوشده'];
+const CASE_STATUS = ['باز', 'در جریان', 'مختومه'];
 
 export const SALES_ENTITY: EntityDescription = {
 	label: 'سفارش',
@@ -79,22 +48,17 @@ export const SALES_ENTITY: EntityDescription = {
 		{ key: 'amount', label: 'مبلغ (ریال)', kind: 'integer', sortable: true, mask: 'visible' },
 		{ key: 'status', label: 'وضعیت', kind: 'text', sortable: true, mask: 'visible' }
 	],
-	fields: SALES_FIELDS,
-	schema: schemaOf(SALES_FIELDS),
+	schema: schemaOf(
+		{
+			number: { type: 'string', 'x-label': 'شمارهٔ سفارش' },
+			customer: { type: 'string', 'x-label': 'مشتری' },
+			amount: { type: 'integer', minimum: 1, 'x-label': 'مبلغ', 'x-money': true },
+			status: choice('وضعیت', SALE_STATUS)
+		},
+		['number', 'amount']
+	),
 	commands: { create: 'order.create', update: 'order.update', delete: 'order.delete' }
 };
-
-const CASE_FIELDS: EntityField[] = [
-	{ name: 'number', label: 'شمارهٔ پرونده', kind: 'text', required: true },
-	{ name: 'client', label: 'موکل', kind: 'text' },
-	{ name: 'hearing', label: 'تاریخ جلسه', kind: 'date', required: true },
-	{
-		name: 'status',
-		label: 'وضعیت',
-		kind: 'select',
-		options: ['باز', 'در جریان', 'مختومه'].map((v) => ({ value: v, label: v }))
-	}
-];
 
 export const CASE_ENTITY: EntityDescription = {
 	label: 'پرونده',
@@ -106,14 +70,19 @@ export const CASE_ENTITY: EntityDescription = {
 		{ key: 'hearing', label: 'تاریخ جلسه', kind: 'datetime', sortable: true, mask: 'visible' },
 		{ key: 'status', label: 'وضعیت', kind: 'text', sortable: true, mask: 'visible' }
 	],
-	fields: CASE_FIELDS,
-	schema: schemaOf(CASE_FIELDS),
+	schema: schemaOf(
+		{
+			number: { type: 'string', 'x-label': 'شمارهٔ پرونده' },
+			client: { type: 'string', 'x-label': 'موکل' },
+			hearing: { type: 'string', 'x-label': 'تاریخ جلسه', 'x-widget': 'date' },
+			status: choice('وضعیت', CASE_STATUS)
+		},
+		['number', 'hearing']
+	),
 	commands: { create: 'case.create', update: 'case.update', delete: 'case.delete' }
 };
 
 const PEOPLE = ['مریم احمدی', 'علی رضایی', 'زهرا کریمی', 'حسین موسوی', 'فاطمه حسینی', 'رضا محمدی'];
-const SALE_STATUS = ['ثبت‌شده', 'پرداخت‌شده', 'ارسال‌شده', 'لغوشده'];
-const CASE_STATUS = ['باز', 'در جریان', 'مختومه'];
 const day = (i: number) => new Date(Date.UTC(2026, 11, 10 + i * 3)).toISOString().slice(0, 10);
 
 const SALES_DATA: Data[] = Array.from({ length: 12 }, (_, i) => ({
@@ -134,21 +103,20 @@ const invalid = (codes: Record<string, string>) =>
 	new Problem({ status: 422, title: 'Invalid', detail: 'validation failed', code: 'validation.failed', error_codes: codes });
 
 /** The field checks the real command layer would make (JSON-schema keywords). */
-function validate(fields: EntityField[], data: Data): Record<string, string> {
+function validate(schema: ObjectSchema, data: Data): Record<string, string> {
 	const codes: Record<string, string> = {};
-	for (const f of fields) {
-		const v = data[f.name];
-		if (f.required && (v === undefined || v === null || v === '')) codes[`/data/${f.name}`] = 'required';
-		else if ((f.kind === 'rial' || f.kind === 'number') && v !== undefined && (typeof v !== 'number' || v <= 0))
-			codes[`/data/${f.name}`] = 'minimum';
-		else if (f.kind === 'select' && v !== undefined && !f.options?.some((o) => o.value === v)) codes[`/data/${f.name}`] = 'enum';
+	for (const [name, f] of Object.entries(schema.properties ?? {})) {
+		const v = data[name];
+		if (v === undefined || v === null || v === '') {
+			if (schema.required?.includes(name)) codes[`/data/${name}`] = 'required';
+		} else if (f.minimum !== undefined && (typeof v !== 'number' || v < f.minimum)) codes[`/data/${name}`] = 'minimum';
+		else if (f.enum && !f.enum.includes(v as string)) codes[`/data/${name}`] = 'enum';
 	}
 	return codes;
 }
 
 /** One in-memory business serving the patterns. */
 export function business(entity: EntityDescription, seed: Data[], pageSize = 5): Business {
-	const fields = entity.fields ?? [];
 	const store = new Map<string, { version: number; data: Data; history: HistoryEntry[] }>();
 	let nextId = 1;
 	let seq = 500;
@@ -178,7 +146,7 @@ export function business(entity: EntityDescription, seed: Data[], pageSize = 5):
 	const run: CommandRunner = async (name, input) => {
 		const i = input as { id?: string; data?: Data; version?: number };
 		if (name === entity.commands.create) {
-			const codes = validate(fields, i.data ?? {});
+			const codes = validate(entity.schema, i.data ?? {});
 			if (Object.keys(codes).length) throw invalid(codes);
 			const id = String(nextId++);
 			store.set(id, { version: 1, data: { ...i.data }, history: [] });
@@ -189,7 +157,7 @@ export function business(entity: EntityDescription, seed: Data[], pageSize = 5):
 		if (i.version !== s.version)
 			throw new Problem({ status: 409, title: 'Conflict', detail: 'stale', code: 'entity.conflict', current_version: s.version });
 		if (name === entity.commands.update) {
-			const codes = validate(fields, i.data ?? {});
+			const codes = validate(entity.schema, i.data ?? {});
 			if (Object.keys(codes).length) throw invalid(codes);
 			s.data = { ...i.data };
 			s.version++;

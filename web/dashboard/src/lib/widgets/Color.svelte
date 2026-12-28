@@ -9,8 +9,9 @@
 		label,
 		field,
 		value = $bindable(''),
-		error
-	}: { id: string; label: string; field: FieldSchema; value: string | null; error?: string } = $props();
+		error,
+		required = false
+	}: { id: string; label: string; field: FieldSchema; value: string | null; error?: string; required?: boolean } = $props();
 
 	const HEX = /^#[0-9a-fA-F]{6}$/;
 	// The picker needs a valid colour: while a code is half-typed it shows black.
@@ -23,7 +24,7 @@
 	}
 </script>
 
-<Field {id} {label} hint={field['x-hint']} {error}>
+<Field {id} {label} {required} hint={field['x-hint']} {error}>
 	{#snippet control(c)}
 		<div class="color">
 			<span class="swatch" style:background-color={value ? swatch : 'transparent'}>

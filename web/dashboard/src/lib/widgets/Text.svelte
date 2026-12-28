@@ -8,14 +8,16 @@
 		label,
 		field,
 		value = $bindable(''),
-		error
-	}: { id: string; label: string; field: FieldSchema; value: string; error?: string } = $props();
+		error,
+		required = false
+	}: { id: string; label: string; field: FieldSchema; value: string; error?: string; required?: boolean } = $props();
 </script>
 
 <!-- Trailing spaces never mean anything in a one-line field (alt="Tasvir Banesh "): drop them on leaving it. -->
 <TextField
 	{id}
 	{label}
+	{required}
 	bind:value
 	{error}
 	hint={field['x-hint']}

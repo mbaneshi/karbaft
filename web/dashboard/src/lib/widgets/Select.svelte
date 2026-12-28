@@ -9,13 +9,15 @@
 		label,
 		field,
 		value = $bindable(''),
-		error
+		error,
+		required = false
 	}: {
 		id: string;
 		label: string;
 		field: FieldSchema;
 		value: string | number | null;
 		error?: string;
+		required?: boolean;
 	} = $props();
 
 	const options = $derived(enumOptions(field));
@@ -27,4 +29,4 @@
 	const shown = $derived(value == null ? ((field.enum ?? []).includes(null) ? 'null' : '') : String(value));
 </script>
 
-<Select {id} {label} {options} hint={field['x-hint']} value={shown} {error} onchange={pick} />
+<Select {id} {label} {required} {options} hint={field['x-hint']} value={shown} {error} onchange={pick} />

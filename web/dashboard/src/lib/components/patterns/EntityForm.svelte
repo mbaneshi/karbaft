@@ -8,22 +8,16 @@
 	import SchemaForm from '$lib/SchemaForm.svelte';
 	import type { Errors } from '$lib/types';
 	import Button from '../Button.svelte';
-	import DatePicker from '../DatePicker.svelte';
 	import Dialog from '../Dialog.svelte';
-	import Field from '../Field.svelte';
-	import NumberField from '../NumberField.svelte';
-	import Select from '../Select.svelte';
-	import TextField from '../TextField.svelte';
-	import Toggle from '../Toggle.svelte';
-	import type { CommandRunner, EntityDescription, EntityField } from './types';
+	import type { CommandRunner, EntityDescription } from './types';
 
 	/**
 	 * The entity form pattern (FD-27): creates or edits one entity through its
 	 * own commands (`entity.commands`), never by writing rows. The server
 	 * validates; its field errors (`error_codes`, pointers `/data/<field>`)
 	 * appear under the field, a summary is announced, and focus moves to the
-	 * first field to fix. Fields come from the description (`fields`, kit
-	 * controls) or from a JSON schema (`schema`, the existing `SchemaForm`).
+	 * first field to fix. Fields come from the record's JSON schema, drawn by
+	 * `SchemaForm`; an amount is the schema's `x-money`.
 	 */
 	let {
 		entity,
@@ -83,33 +77,15 @@
 
 	type Draft = Record<string, unknown>;
 	function initial(): Draft {
-		if (!entity.fields) {
-			const d = $state.snapshot(value) as Draft;
-			// A new row starts as the server would fill it: a switch whose default is on is on.
-			if (id === undefined) {
-				for (const [name, f] of Object.entries(entity.schema.properties ?? {})) {
-					if (d[name] === undefined && f.default !== undefined) d[name] = structuredClone(f.default);
-				}
+		const d = $state.snapshot(value) as Draft;
+		// A new row starts as the server would fill it: a switch whose default is on is on.
+		if (id === undefined) {
+			for (const [name, f] of Object.entries(entity.schema.properties ?? {})) {
+				if (d[name] === undefined && f.default !== undefined) d[name] = structuredClone(f.default);
 			}
-			fillDefaults(entity.schema, d);
-			return d;
 		}
-		const d: Draft = {};
-		for (const f of entity.fields) d[f.name] = start(f, value[f.name]);
+		fillDefaults(entity.schema, d);
 		return d;
-	}
-	function start(f: EntityField, v: unknown): unknown {
-		switch (f.kind) {
-			case 'number':
-			case 'rial':
-				return typeof v === 'number' ? v : null;
-			case 'date':
-				return typeof v === 'string' && v ? v.slice(0, 10) : null;
-			case 'boolean':
-				return v === true;
-			default:
-				return v === null || v === undefined ? '' : String(v);
-		}
 	}
 
 	let draft = $state<Draft>(untrack(initial));
@@ -173,18 +149,10 @@
 
 	/** The command's `data`: the full original, with the form's fields on top; empty fields are left out. */
 	function payload(): Record<string, unknown> {
-		const form = $state.snapshot(draft) as Draft;
-		if (!entity.fields) return entityPayload(entity.schema, form, value);
-		const out: Draft = { ...value };
-		for (const f of entity.fields) {
-			const v = form[f.name];
-			if (v === '' || v === null || v === undefined) delete out[f.name];
-			else out[f.name] = typeof v === 'string' && f.kind !== 'textarea' ? v.trim() : v;
-		}
-		return out;
+		return entityPayload(entity.schema, $state.snapshot(draft) as Draft, value);
 	}
 
-	const fieldNames = $derived(entity.fields ? entity.fields.map((f) => f.name) : Object.keys(entity.schema.properties ?? {}));
+	const fieldNames = $derived(Object.keys(entity.schema.properties ?? {}));
 
 	async function fail(e: unknown) {
 		if (!(e instanceof Problem)) {
@@ -272,11 +240,6 @@
 		baseline = snapshot();
 		if (autofocus && fieldNames[0]) document.getElementById(`${idPrefix}f-${fieldNames[0]}`)?.focus();
 	});
-
-	const err = (name: string) => {
-		const code = errorCodes[`/${name}`];
-		return code ? fieldMessage(code) : undefined;
-	};
 </script>
 
 <svelte:window onpointerup={() => (pressing = false)} onpointercancel={() => (pressing = false)} />
@@ -293,50 +256,14 @@
 
 	<!-- With no command to save with, the record is read, not edited. -->
 	<fieldset class="whole" disabled={!command}>
-	{#if !entity.fields && folded.length}
+	{#if folded.length}
 		<SchemaForm schema={part(false)} bind:value={draft} {errorCodes} bare idPrefix={idPrefix} />
 		<details class="fold" bind:open={foldOpen}>
 			<summary>{foldedLabel}</summary>
 			<SchemaForm schema={part(true)} bind:value={draft} {errorCodes} bare idPrefix={idPrefix} />
 		</details>
-	{:else if !entity.fields}
-		<SchemaForm schema={entity.schema} bind:value={draft} {errorCodes} bare idPrefix={idPrefix} />
 	{:else}
-		{#each entity.fields as f (f.name)}
-			{@const fid = `${idPrefix}f-${f.name}`}
-			{#if f.kind === 'number' || f.kind === 'rial'}
-				<NumberField
-					id={fid}
-					label={f.label}
-					bind:value={draft[f.name] as number | null}
-					hint={f.kind === 'rial' ? (f.hint ?? PATTERNS.rial) : f.hint}
-					error={err(f.name)}
-					required={f.required}
-				/>
-			{:else if f.kind === 'date'}
-				<DatePicker id={fid} label={f.label} bind:value={draft[f.name] as string | null} hint={f.hint} error={err(f.name)} required={f.required} />
-			{:else if f.kind === 'select'}
-				<Select id={fid} label={f.label} options={f.options ?? []} bind:value={draft[f.name] as string} hint={f.hint} error={err(f.name)} required={f.required} />
-			{:else if f.kind === 'boolean'}
-				<Toggle id={fid} label={f.label} bind:checked={draft[f.name] as boolean} />
-			{:else if f.kind === 'textarea'}
-				<Field id={fid} label={f.label} hint={f.hint} error={err(f.name)} required={f.required}>
-					{#snippet control({ id: cid, describedby, invalid })}
-						<textarea
-							id={cid}
-							class="kit-input"
-							rows="4"
-							aria-describedby={describedby}
-							aria-invalid={invalid || undefined}
-							aria-required={f.required || undefined}
-							bind:value={draft[f.name] as string}
-						></textarea>
-					{/snippet}
-				</Field>
-			{:else}
-				<TextField id={fid} label={f.label} bind:value={draft[f.name] as string} hint={f.hint} error={err(f.name)} required={f.required} />
-			{/if}
-		{/each}
+		<SchemaForm schema={entity.schema} bind:value={draft} {errorCodes} bare idPrefix={idPrefix} />
 	{/if}
 	</fieldset>
 
@@ -458,9 +385,5 @@
 			clip-path: inset(50%);
 			white-space: nowrap;
 		}
-	}
-	textarea.kit-input {
-		padding-block: 0.5rem;
-		resize: vertical;
 	}
 </style>
