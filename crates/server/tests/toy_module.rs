@@ -300,6 +300,52 @@ impl Module for Counted {
     }
 }
 
+/// How often the counting of [`AtStart`] was called.
+static COUNTED_AT_START: AtomicUsize = AtomicUsize::new(0);
+
+/// A module that is on and has a right to name, for the start to read.
+struct AtStart;
+
+struct AtStartWork;
+
+#[async_trait::async_trait]
+impl WaitingCounts for AtStartWork {
+    fn rights(&self) -> &[&'static str] {
+        &[]
+    }
+
+    async fn counts(&self, _day: &str) -> anyhow::Result<Vec<WaitingCount>> {
+        COUNTED_AT_START.fetch_add(1, Ordering::SeqCst);
+        Ok(Vec::new())
+    }
+}
+
+impl Module for AtStart {
+    fn manifest(&self) -> &'static str {
+        "id = \"atstart\"\nversion = \"0.1.0\"\nlabel = \"atstart\"\nkernel = \">=0.0.1\""
+    }
+    fn register(&self, m: &mut ModuleBuilder) {
+        m.waiting(|_db| karb_core::sdk::Waits::counts(AtStartWork));
+    }
+}
+
+#[tokio::test]
+async fn the_start_of_a_site_counts_no_module() {
+    let dir = tempfile::tempdir().unwrap();
+    let state = brief_site(dir.path(), vec![Box::new(AtStart)]).await;
+    assert!(state.modules.is_enabled("atstart"));
+    assert_eq!(COUNTED_AT_START.load(Ordering::SeqCst), 0);
+}
+
+#[tokio::test]
+async fn a_module_behind_one_that_cannot_be_read_still_reaches_the_brief() {
+    let dir = tempfile::tempdir().unwrap();
+    let state = brief_site(dir.path(), vec![Box::new(Broken), Box::new(Waits)]).await;
+    let text = the_brief(&state).await;
+    assert!(text.contains("۱ چیز تازهٔ آزمایشی"), "{text}");
+    assert_eq!(text.matches("بخشی خوانده نشد").count(), 1, "{text}");
+}
+
 /// 08:00 on 2026-12-23 in Tehran.
 const EIGHT: &str = "2026-12-23T04:30:00Z";
 
