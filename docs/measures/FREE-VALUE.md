@@ -24,7 +24,8 @@ measure. A JSON schema for the editor and the assistant is not written either.
 **The exact colour survives:** at these decimals none of 5.6 million sampled hex colours comes back changed (measured
 once); `free_value.rs` keeps every preset colour and a sample of 140,000.
 
-**Still to build, with the first key:** the reading release (keeps the value, accepts it on save and restore, refuses
+**Still to build, with the first key:** a test that a new key in a page's style turns red until it is written down as
+read-only first (the look has one, `look_keys.rs`; the style has only the size counters); and the reading release (keeps the value, accepts it on save and restore, refuses
 only adding or changing it).
 
 ## For sv: does the format need anything new in the site look? **No.**
