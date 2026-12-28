@@ -111,10 +111,19 @@
 	.sub {
 		color: var(--color-text-muted);
 	}
-	/* On a phone three equal columns: a long value must not squeeze the others to a letter a line. */
+	/* On a phone fixed shares: a long value must not squeeze the others to a letter a line, and it gets the most room. */
 	@media (max-width: 40rem) {
 		.preview {
 			table-layout: fixed;
+		}
+		thead th:nth-child(1) {
+			inline-size: 25%;
+		}
+		thead th:nth-child(2) {
+			inline-size: 30%;
+		}
+		thead th:nth-child(3) {
+			inline-size: 45%;
 		}
 		tbody th {
 			white-space: normal;
