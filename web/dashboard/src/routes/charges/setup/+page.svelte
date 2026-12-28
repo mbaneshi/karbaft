@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { base } from '$app/paths';
-	import { Button, EmptyState, ErrorPanel, Link, NumberField, PageHeader, Select, Skeleton, toasts } from '$lib/components';
+	import { Button, ErrorLine, Link, LoadState, NumberField, PageHeader, Select, toasts } from '$lib/components';
 	import { faDigits } from '$lib/components/digits';
 	import { Problem } from '$lib/api';
 	import { CHARGES } from '$lib/messages/charges';
@@ -78,51 +78,53 @@
 <PageHeader title={CHARGES.setup} />
 <p><Link href={`${base}/charges`}>{CHARGES.title}</Link></p>
 
-{#if failure}
-	<ErrorPanel message={failure} onretry={() => void attempt++} />
-{:else if buildings === null}
-	<Skeleton />
-{:else if buildings.length === 0}
-	<EmptyState title={CHARGES.noBuilding} text={CHARGES.noBuildingText} icon="empty">
-		{#snippet action()}<Link href={`${base}/e/charges_building/new`}>{CHARGES.addBuilding}</Link>{/snippet}
-	</EmptyState>
-{:else}
-	{#if buildings.length > 1}
-		<Select id="setup-building" label={CHARGES.building} bind:value={building} options={buildings.map((b) => ({ value: b.id, label: String(b.data.title ?? b.id) }))} />
-	{/if}
-	<h2>{CHARGES.setupUnits}</h2>
-	<div class="row">
-		<NumberField id="setup-from" label={CHARGES.fromUnit} bind:value={first} min={1} steppers={false} />
-		<NumberField id="setup-to" label={CHARGES.toUnit} bind:value={last} min={1} steppers={false} />
-		<Button variant="primary" loading={busy} disabled={!first || !last} onclick={units}>{CHARGES.makeUnits}</Button>
-	</div>
+<LoadState
+	value={buildings}
+	error={failure}
+	onretry={() => void attempt++}
+	emptyTitle={CHARGES.noBuilding}
+	emptyText={CHARGES.noBuildingText}
+	emptyIcon="empty"
+>
+	{#snippet emptyAction()}<Link href={`${base}/e/charges_building/new`}>{CHARGES.addBuilding}</Link>{/snippet}
+	{#snippet children(buildings)}
+		{#if buildings.length > 1}
+			<Select id="setup-building" label={CHARGES.building} bind:value={building} options={buildings.map((b) => ({ value: b.id, label: String(b.data.title ?? b.id) }))} />
+		{/if}
+		<h2>{CHARGES.setupUnits}</h2>
+		<div class="row">
+			<NumberField id="setup-from" label={CHARGES.fromUnit} bind:value={first} min={1} steppers={false} />
+			<NumberField id="setup-to" label={CHARGES.toUnit} bind:value={last} min={1} steppers={false} />
+			<Button variant="primary" loading={busy} disabled={!first || !last} onclick={units}>{CHARGES.makeUnits}</Button>
+		</div>
 
-	<h2>{CHARGES.setupLeases}</h2>
-	<p id="paste-hint">{CHARGES.pasteHint}</p>
-	<label for="setup-table">{CHARGES.table}</label>
-	<textarea id="setup-table" rows="8" dir="auto" aria-describedby="paste-hint" bind:value={text} oninput={() => (refused = {})}></textarea>
-	{#if heading}
-		<p role="status">{CHARGES.headingRead(heading)}</p>
-	{/if}
-	{#if rows.length > 0}
-		<ol>
-			{#each rows as r (r.line)}
-				<li>
-					<span>
-						<strong>{CHARGES.unit(faDigits(r.row.unit))}</strong> · {r.row.name}
-						{#if r.row.phone}· <bdi dir="ltr">{r.row.phone}</bdi>{/if}
-						{#if r.row.rent_rial}· {money(r.row.rent_rial)}{/if}
-					</span>
-					{#if r.problem || refused[r.line]}
-						<span class="error">{CHARGES.row(faDigits(r.line))}: {r.problem ? words(r.problem) : refused[r.line]}</span>
-					{/if}
-				</li>
-			{/each}
-		</ol>
-		<Button variant="primary" loading={busy} disabled={bad} onclick={save}>{CHARGES.importRows(faDigits(rows.length))}</Button>
-	{/if}
-	{#if error}<p class="error" role="alert">{error}</p>{/if}
-{/if}
+		<h2>{CHARGES.setupLeases}</h2>
+		<p id="paste-hint">{CHARGES.pasteHint}</p>
+		<label for="setup-table">{CHARGES.table}</label>
+		<textarea id="setup-table" rows="8" dir="auto" aria-describedby="paste-hint" bind:value={text} oninput={() => (refused = {})}></textarea>
+		{#if heading}
+			<p role="status">{CHARGES.headingRead(heading)}</p>
+		{/if}
+		{#if rows.length > 0}
+			<ol>
+				{#each rows as r (r.line)}
+					<li>
+						<span>
+							<strong>{CHARGES.unit(faDigits(r.row.unit))}</strong> · {r.row.name}
+							{#if r.row.phone}· <bdi dir="ltr">{r.row.phone}</bdi>{/if}
+							{#if r.row.rent_rial}· {money(r.row.rent_rial)}{/if}
+						</span>
+						{#if r.problem || refused[r.line]}
+							<span class="error">{CHARGES.row(faDigits(r.line))}: {r.problem ? words(r.problem) : refused[r.line]}</span>
+						{/if}
+					</li>
+				{/each}
+			</ol>
+			<Button variant="primary" loading={busy} disabled={bad} onclick={save}>{CHARGES.importRows(faDigits(rows.length))}</Button>
+		{/if}
+		<ErrorLine message={error} />
+	{/snippet}
+</LoadState>
 
 <style>
 	.row {
