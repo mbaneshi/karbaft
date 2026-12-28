@@ -54,7 +54,16 @@ async fn send(app: &Router, request: Request<Body>) -> (axum::http::response::Pa
     (parts, String::from_utf8_lossy(&bytes).into_owned())
 }
 
-#[cfg(all(feature = "leads", feature = "appointments", feature = "shop"))]
+#[cfg(all(
+    feature = "leads",
+    feature = "appointments",
+    feature = "shop",
+    feature = "licenses",
+    feature = "journeys",
+    feature = "redirects",
+    feature = "seo",
+    feature = "aliases"
+))]
 /// Uploaded pictures get a new id on every run.
 fn without_ids(page: &str) -> String {
     let mut parts = page.split("/media/");
@@ -201,7 +210,16 @@ async fn the_starter_messages() {
     golden("starter-messages.txt", &bodies.join("\n"));
 }
 
-#[cfg(all(feature = "leads", feature = "appointments", feature = "shop"))]
+#[cfg(all(
+    feature = "leads",
+    feature = "appointments",
+    feature = "shop",
+    feature = "licenses",
+    feature = "journeys",
+    feature = "redirects",
+    feature = "seo",
+    feature = "aliases"
+))]
 #[tokio::test]
 async fn the_showcase_site() {
     use karb_server::pack_demo;

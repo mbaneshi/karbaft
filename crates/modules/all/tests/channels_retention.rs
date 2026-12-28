@@ -1,6 +1,6 @@
-//! The retention sweep over the channels records. These run in the server's
-//! tests because the sweep is a kernel call, and a module's tests may reach
-//! the kernel only through `karb_core::sdk`.
+//! The retention sweep over the channels records. These run here, in the one
+//! crate that knows every module, because the sweep is a kernel call, and a
+//! module's own tests may reach the kernel only through `karb_core::sdk`.
 #![cfg(feature = "channels")]
 
 use karb_core::sdk::sqlx;

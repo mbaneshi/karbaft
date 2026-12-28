@@ -20,6 +20,10 @@ use serde_json::{Value, json};
 use tower::ServiceExt;
 
 #[cfg(all(feature = "leads", feature = "appointments", feature = "shop"))]
+#[path = "common/packs_here.rs"]
+mod packs_here;
+
+#[cfg(all(feature = "leads", feature = "appointments", feature = "shop"))]
 #[path = "common/thin_packs.rs"]
 mod thin_packs;
 
@@ -684,6 +688,7 @@ async fn a_site_from_any_pack_starts_at_zero_and_each_sample_ticks_on_confirm() 
         .unwrap()
         .map(|e| e.unwrap().path())
         .filter(|p| p.join("pack.json").is_file())
+        .filter(|p| packs_here::for_this_build(p))
         .collect();
     dirs.sort();
     assert!(!dirs.is_empty());

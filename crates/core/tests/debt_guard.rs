@@ -63,7 +63,7 @@ const READS_OF_ANOTHER_MODULE: usize = 0;
 /// Places where a crate names a module's crate as a dependency, except the one
 /// crate whose job that is (`modules/all`) and test-only dependencies. Each
 /// makes a change in that module build and test the other crate too.
-const CRATES_TIED_TO_A_MODULE: usize = 11;
+const CRATES_TIED_TO_A_MODULE: usize = 10;
 /// Module crates some crate depends on without `optional = true`: no build can
 /// leave them out.
 const MODULES_NOT_REMOVABLE: usize = 5;

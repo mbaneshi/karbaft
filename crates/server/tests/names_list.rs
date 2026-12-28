@@ -64,6 +64,13 @@
     feature = "shop",
     feature = "appointments",
     feature = "leads",
+    feature = "licenses",
+    feature = "journeys",
+    feature = "redirects",
+    feature = "seo",
+    feature = "aliases",
+    feature = "studio",
+    feature = "work",
     feature = "channels",
     feature = "charges",
     feature = "content"

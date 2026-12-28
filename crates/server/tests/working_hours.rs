@@ -2,7 +2,8 @@
 //! to Wednesday, 16 to 20" and the public booking page offers only those
 //! times. Bookings made before are kept and counted.
 
-#[cfg(feature = "appointments")]
+// The dental pack also lists `leads`.
+#[cfg(all(feature = "appointments", feature = "leads"))]
 mod hours {
     use axum::{Router, body::Body, extract::ConnectInfo, http::Request, http::header};
     use http_body_util::BodyExt;
