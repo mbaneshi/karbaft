@@ -191,6 +191,13 @@ async fn the_showcase_keeps_only_the_licence_catalogue() {
 
 /// A sample deal money was recorded on cannot be deleted: the dry run says
 /// the same as the real run does.
+#[cfg(all(
+    feature = "licenses",
+    feature = "journeys",
+    feature = "redirects",
+    feature = "seo",
+    feature = "aliases"
+))]
 #[tokio::test]
 async fn a_dry_run_says_what_a_deal_with_a_payment_will_do() {
     let p = load("showcase");
@@ -231,6 +238,13 @@ async fn a_dry_run_says_what_a_deal_with_a_payment_will_do() {
 /// A deal the demo made and nobody touched, that a payment row still holds:
 /// both runs keep it. Recording a payment through the command changes the
 /// deal too, so the row is written directly here.
+#[cfg(all(
+    feature = "licenses",
+    feature = "journeys",
+    feature = "redirects",
+    feature = "seo",
+    feature = "aliases"
+))]
 #[tokio::test]
 async fn a_dry_run_keeps_a_deal_that_only_a_payment_row_holds() {
     let p = load("showcase");

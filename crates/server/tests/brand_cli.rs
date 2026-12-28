@@ -3,6 +3,9 @@
 //! program itself, so the order it starts things in is what is tested.
 #![cfg(all(feature = "leads", feature = "appointments", feature = "shop"))]
 
+#[path = "common/packs_here.rs"]
+mod packs_here;
+
 use sqlx::{Row, sqlite::SqliteConnectOptions};
 use std::path::Path;
 
@@ -86,6 +89,7 @@ async fn apply_packs(lane: &str, brand: Option<&str>) {
     for (i, pack) in ["packs/showcase", "sites/first-contact", "professional"]
         .iter()
         .enumerate()
+        .filter(|(_, p)| !p.contains('/') || packs_here::for_this_build(&repository.join(p)))
     {
         let at = if pack.contains('/') {
             let at = root.path().join(format!("pack{i}"));

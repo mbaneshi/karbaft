@@ -80,9 +80,12 @@ fn pack_dirs() -> Vec<PathBuf> {
     dirs_under(&Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/packs-before-stage5"))
 }
 
-/// The packs as shipped now, under `packs/` (version 2 since stage 5d-2).
+/// The packs as shipped now, under `packs/` (version 2 since stage 5d-2),
+/// less those that list a module this build is without.
 fn live_pack_dirs() -> Vec<PathBuf> {
-    dirs_under(&Path::new(env!("CARGO_MANIFEST_DIR")).join("../../packs"))
+    let mut dirs = dirs_under(&Path::new(env!("CARGO_MANIFEST_DIR")).join("../../packs"));
+    dirs.retain(|d| packs_here::for_this_build(d));
+    dirs
 }
 
 /// Packs rewritten before their version 2 could be frozen (the full dental
@@ -360,6 +363,9 @@ mod content;
 #[path = "common/motion.rs"]
 mod motion_check;
 
+#[path = "common/packs_here.rs"]
+mod packs_here;
+
 #[path = "common/thin_packs.rs"]
 mod thin_packs;
 
@@ -444,6 +450,19 @@ async fn every_pack_v2_page_renders_stable() {
             ));
         }
     }
+    // A pack left out above keeps its lines here, as the file lists them.
+    let listed = std::fs::read_to_string(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/tests/fixtures/golden/packs_v2.txt"
+    ))
+    .unwrap_or_default();
+    let packs = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../packs");
+    lines.extend(listed.lines().filter_map(|l| {
+        let dir = packs.join(l.split_once('/')?.0);
+        (dir.is_dir() && !packs_here::for_this_build(&dir)).then(|| l.to_owned())
+    }));
+    // By pack as the folders are sorted, each pack's pages in their order.
+    lines.sort_by(|a, b| a.split('/').next().cmp(&b.split('/').next()));
     golden("packs_v2.txt", &(lines.join("\n") + "\n"));
 }
 

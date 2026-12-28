@@ -123,6 +123,17 @@ async fn outbox_rows(state: &AppState) -> i64 {
         .unwrap()
 }
 
+/// Used by the tests that need the showcase's modules.
+#[cfg_attr(
+    not(all(
+        feature = "licenses",
+        feature = "journeys",
+        feature = "redirects",
+        feature = "seo",
+        feature = "aliases"
+    )),
+    allow(dead_code)
+)]
 async fn get(app: &axum::Router, uri: &str) -> (StatusCode, Option<String>, String) {
     let res = app
         .clone()

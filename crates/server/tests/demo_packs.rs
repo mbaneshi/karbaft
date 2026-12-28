@@ -11,6 +11,9 @@ use karb_server::{
 };
 use std::path::{Path, PathBuf};
 
+#[path = "common/packs_here.rs"]
+mod packs_here;
+
 #[path = "common/thin_packs.rs"]
 mod thin_packs;
 
@@ -42,6 +45,7 @@ fn pack_dirs() -> Vec<PathBuf> {
         .unwrap()
         .map(|e| e.unwrap().path())
         .filter(|p| p.join("pack.json").is_file())
+        .filter(|p| packs_here::for_this_build(p))
         .collect();
     dirs.sort();
     assert!(!dirs.is_empty(), "no packs under {}", root.display());

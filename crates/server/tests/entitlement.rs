@@ -724,7 +724,7 @@ async fn a_locked_crm_leaves_the_booking_page_open() {
 
 /// The shop and the licence pages: the same rule for a module with pages of
 /// its own.
-#[cfg(feature = "licenses")]
+#[cfg(all(feature = "licenses", feature = "journeys"))]
 #[tokio::test]
 async fn a_bought_module_with_nothing_in_it_is_not_open_yet() {
     // Licences that are not sold here are as they were.
