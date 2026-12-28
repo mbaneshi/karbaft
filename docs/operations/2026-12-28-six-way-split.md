@@ -1,5 +1,36 @@
 # The whole check on six cloud sessions at once: the trial (2026-12-28)
 
+> **This page is on the branch `claude/trusting-cray-sgnwz2`, not on `dev`:** `git fetch origin claude/trusting-cray-sgnwz2 && git show FETCH_HEAD:docs/operations/2026-12-28-six-way-split.md`
+>
+> **Do not run 39a3de54a** (`train/v0.18.50` as it is now). It is not complete; the complete form has another commit. Unfinished versions are prepared on `next/<version>`, and `train/<version>` is pushed only when complete.
+>
+> **v0.18.49 is whole and green.** Nobody needs to run a piece of it, except the drawn share (below).
+
+## Before: v0.18.49, measured
+
+Commit 456e93afd, tree cc2a4aaf1. 22 parts, 11,163 tests, no red, `CHECK PASS`. First start 22:13:49 Tehran, last end 22:39:41: **25 min 52 s**. The work is 4,464 s; divided by six machines 12 min 24 s, by the five that took part 14 min 53 s.
+
+| Run | Start (UTC) | Wall, s | Building, s | Testing, s |
+|---|---|---|---|---|
+| CI throughput | 18:43:49 | 816 | 202 | 598 |
+| steward worker 3 (public browser suite beside cargo) | 18:43:58 | 692 | 494 | 429 |
+| Mbaneshi karbaft, first | 18:44:10 | 548 | 160 | 370 |
+| Mbaneshi karbaft, second | 18:53:22 | 471 | 158 | 296 |
+| shop | 18:50:42 | 665 | 277 | 381 |
+| export, first | 18:50:44 | 532 | 331 | 183 |
+| export, second | 18:59:39 | 602 | 321 | 264 |
+
+- **Building 1,943 s (44 %), testing 2,521 s (56 %).** Set-up outside the parts is about 16 s a run on a warm machine.
+- **Waiting:** two machines began seven minutes late, because my message did not reach them. From the first start to the last end the five machines together stood still for about 3,400 of 7,760 s.
+- The three longest parts: browser-dashboard 582 (all testing), without-leads 530 (160 building), release 514 (331 building). tests-p-z was 503 (243 building).
+- So the most time is freed by (1) starting by itself and taking the longest piece first, (2) the dashboard browser suite. Building once for all is third: it can save at most the 44 %, less the time to send the output.
+
+**Browser suite, measured on the same tree:** the same 1,046 tests, all green, take 425 s with four workers in place of two (582 s). `check-share` now asks for four. No test and no picture is changed. (Once, on one machine, while small script tests ran beside it.)
+
+## The drawn share of v0.18.49
+
+`scripts/ci-draw`: tests-p-z, release, cad-module, fmt (they were export's). Run again from a fresh checkout: CI throughput tests-p-z, cad-module, fmt; steward worker 3 release.
+
 On `dev` 4d456c5bd (tree bf5b392f2). Once. Each publishes; `ci-verdict` puts it together. Nothing is removed or loosened.
 
 `5` gave the shares out itself; this is what ran. Times are UTC, seconds are the script's own.
