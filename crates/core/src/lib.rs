@@ -34,6 +34,7 @@ pub mod money;
 pub mod notify;
 pub mod otp;
 pub mod outbox;
+mod password;
 pub mod payment;
 pub mod phone_signin;
 pub mod plans;

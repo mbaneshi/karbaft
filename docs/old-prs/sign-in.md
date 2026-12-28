@@ -22,9 +22,36 @@ Session `provision-fixes`, 28 December. Base `train/v0.18.36` `9ca369a13`. Closi
   conflict, and a new command (`fleet.site.relink`), a new state and new fields on the site request. v0.18.35 does not know the
   state `relinking`. Until the founder answers, nothing is rebuilt. It does not use the dropped column.
 
+## Where the taken piece stands
+
+Base `train/v0.18.37` `c9c625b8a`. This branch holds #933 and the setup link without a column, each as its own merge. Joining
+#933 moved the password queue, its error and the password rules into `crates/core/src/password.rs`, which uses nothing else of
+the kernel; the paths in `karb_core::auth` are unchanged. `app.rs`, `public.rs`, `module.rs` and `sdk.rs` are not touched.
+
+`karb-core` and `karb-server`: 3141 passed, 2 failed; clippy and fmt clean; the dashboard's message tests (293) and type check
+pass. The 2 also fail on the train alone: `binding_snapshots::bound_blocks_render_unchanged` and
+`proof_site::the_storefront_proof_pages_show_todays_content`. CI not run. Both pieces change `crates/core` (`core-change`).
+
 ## To ask about the setup link
 
 «می‌خواهی پیوند راه‌اندازیِ استفاده‌نشدهٔ صاحب سایت دوباره ساخته شود (بدون هیچ تغییری در پایگاه داده و فقط تا وقتی که او هنوز راهی برای ورود ندارد) و وارد dev شود؟»
 
 In English: "Shall an owner's unused setup link be issued again (no database change, and only while they have no way in yet),
 and may that go into `dev`?"
+
+## People, kept in four places (read from `train/v0.18.37`; for session 6 and `engine-spec`)
+
+1. Works there: `users`, `kind='human'`. Id `users.id`; phone optional, one account per phone.
+2. Member of the site: `end_user`. Id `end_user.id`, made to be opaque; keyed by a phone, one row per phone.
+3. Assistant: an `mcp_key` (id `mcp_key.id`) acting for one person (`user_id`); `users.kind` also allows `'agent'`.
+4. Linked chat: `chat_link`, id `chat_link.id`, to a `users` row, with `external_ref` such as `bale:<chat user>`.
+5. Linked phone: not a record of its own; it is the `phone` column of 1 or of 2.
+6. One human can be 1 and 2 at once (same phone, nothing joins the two rows), and 1 with any number of 3 and one 4.
+7. A chat link never points at a member. A member has no assistant.
+8. A module's command may be told `end_user.id` for a signed-in member, never the phone. `users.id` is not the same id.
+9. Today public commands run as `Visitor` with no member id; plans and file storage already get `end_user.id` only.
+10. Passing it is not storing it. Joining 1 to 4 changes a stored shape and waits.
+11. One booking today leaves a `booking` record (name, phone, answers; 730 days), its taken slot cells, a code hash until confirmed or
+    expired, the queued messages and events with ids only; no `end_user`, no account. It already sends its code through the members' sender.
+    After the change, if booking simply used member sign-in, it would also leave an `end_user` row (kept until 365 idle days) and a session
+    (30 days). That is the lasting member the founder ruled out, so the change must check the code without making one.
