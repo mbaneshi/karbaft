@@ -1627,7 +1627,7 @@ async fn seed_place(dir: &Path) -> PathBuf {
     let a = json!({"sections": [{"blocks": [{"id": "g", "type": "grid", "props": {},
         "style": {"columns": {"base": "1", "tablet": "2"}}, "children": [
         {"id": "x", "type": "paragraph", "props": {"text": "یک"},
-            "style": {"span": "2", "span_rows": "2", "stay": "on", "space_after": "l"}},
+            "style": {"space_after": "l"}},
         {"id": "y", "type": "paragraph", "props": {"text": "دو"}}]}]}]});
     let b = json!({"sections": [{"blocks": [{"id": "t", "type": "text", "props": {"markdown": "یک"}}]}]});
     for (slug, doc) in [("a", a), ("b", b)] {
@@ -1638,6 +1638,18 @@ async fn seed_place(dir: &Path) -> PathBuf {
             .await
             .unwrap();
     }
+    // This release only reads the place keys: planted, as a build that wrote
+    // them left the row.
+    let style = r#"{"span":"2","span_rows":"2","stay":"on","space_after":"l"}"#;
+    sqlx::query(
+        "UPDATE site_page SET data = json_set(data,
+         '$.doc.sections[0].blocks[0].children[0].style', json(?))
+         WHERE json_extract(data, '$.slug') = 'a'",
+    )
+    .bind(style)
+    .execute(&state.pool)
+    .await
+    .unwrap();
     state.pool.close().await;
     cfg
 }
@@ -1726,7 +1738,7 @@ async fn seed_place_with_a_piece(dir: &Path) -> PathBuf {
         "region": "page",
         "schema": {"type": "object", "additionalProperties": false, "properties": {}},
         "variants": [{"id": "card", "label": "کارت", "body": {
-            "id": "box", "type": "box", "props": {}, "style": {"span": "2", "space_after": "l"},
+            "id": "box", "type": "box", "props": {}, "style": {"space_after": "l"},
             "children": [{"id": "h", "type": "heading", "props": {"text": "x", "level": 3}}]}}],
         "slots": [], "fixtures": [{}]
     });
@@ -1739,6 +1751,13 @@ async fn seed_place_with_a_piece(dir: &Path) -> PathBuf {
         )
         .await
         .unwrap();
+    sqlx::query(
+        "UPDATE site_composition SET data = json_set(data, '$.variants[0].body.style', json(?))",
+    )
+    .bind(r#"{"span":"2","space_after":"l"}"#)
+    .execute(&state.pool)
+    .await
+    .unwrap();
     state.pool.close().await;
     cfg
 }

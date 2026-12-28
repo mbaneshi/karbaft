@@ -1912,3 +1912,104 @@ async fn a_module_never_given_answers_no_read() {
         assert!(body.contains("module.disabled"), "{command}: {body}");
     }
 }
+
+/// Lets `seconds` pass for what the site holds (its rows move back by that
+/// much, the clock stays), then runs the daily pass.
+async fn later(t: &T, seconds: i64) {
+    let back = format!("-{seconds} seconds");
+    sqlx::query(
+        "UPDATE site_entitlement SET
+         starts_at = strftime('%Y-%m-%dT%H:%M:%fZ', starts_at, ?1),
+         expires_at = strftime('%Y-%m-%dT%H:%M:%fZ', expires_at, ?1)",
+    )
+    .bind(back)
+    .execute(&t.state.pool)
+    .await
+    .unwrap();
+    t.run_as_system("entitlement:system", "entitlement.expire")
+        .await;
+}
+
+const DAY: i64 = 24 * 60 * 60;
+/// The slack on each side of an end, far less than a day.
+const MINUTE: i64 = 60;
+
+/// A new site that sells the shop for `unit`, with money in its wallet.
+async fn selling_for(unit: &str) -> T {
+    let dir = tempfile::tempdir().unwrap();
+    let price = UnitPrice {
+        unit: unit.into(),
+        ..sold("shop")
+    };
+    operator_sells(dir.path(), vec![price]).await;
+    let config = Config::minimal(dir.path());
+    let t = start(dir, config).await;
+    let topup = json!({"amount_rial": FAKE_TOPUP});
+    let (status, started) = t.call("POST", "/v1/wallet/topup", Some(topup)).await;
+    assert_eq!(status, StatusCode::OK, "{started}");
+    let track = started["track_id"].as_str().unwrap();
+    t.gateway.pay(track);
+    let back = format!("/pay/callback?trackId={track}");
+    assert_eq!(t.call("GET", &back, None).await.0, StatusCode::SEE_OTHER);
+    t
+}
+
+async fn buy_for(t: &T, unit: &str) {
+    let input = json!({"feature": "module:shop", "unit": unit, "amount_rial": FAKE_PRICE});
+    let uri = "/v1/commands/entitlement.purchase";
+    let (status, out) = t.call("POST", uri, Some(input)).await;
+    assert_eq!(status, StatusCode::OK, "{out}");
+}
+
+/// What was paid for is open until the last minute of the period, and closed
+/// a minute after it.
+async fn open_for_exactly(unit: &str, days: i64) {
+    let t = selling_for(unit).await;
+    buy_for(&t, unit).await;
+    later(&t, days * DAY - MINUTE).await;
+    assert_eq!(
+        t.public_status().await,
+        StatusCode::OK,
+        "bought for {unit}: closed before {days} days had passed"
+    );
+    later(&t, 2 * MINUTE).await;
+    assert_eq!(
+        t.public_status().await,
+        StatusCode::NOT_FOUND,
+        "bought for {unit}: still open after {days} days"
+    );
+}
+
+#[tokio::test]
+async fn a_year_bought_is_open_for_365_days() {
+    open_for_exactly("365d", 365).await;
+}
+
+#[tokio::test]
+async fn a_month_bought_is_open_for_30_days() {
+    open_for_exactly("30d", 30).await;
+}
+
+/// Renewing a day early adds a whole period after the one still running.
+#[tokio::test]
+async fn a_renewal_before_the_end_loses_no_day_and_gives_none() {
+    for (unit, days) in [("30d", 30), ("365d", 365)] {
+        let t = selling_for(unit).await;
+        buy_for(&t, unit).await;
+        later(&t, (days - 1) * DAY).await;
+        buy_for(&t, unit).await;
+        // The day that was left, then the whole new period but a minute.
+        later(&t, (days + 1) * DAY - MINUTE).await;
+        assert_eq!(
+            t.public_status().await,
+            StatusCode::OK,
+            "renewed {unit}: days were lost"
+        );
+        later(&t, 2 * MINUTE).await;
+        assert_eq!(
+            t.public_status().await,
+            StatusCode::NOT_FOUND,
+            "renewed {unit}: days were given"
+        );
+    }
+}

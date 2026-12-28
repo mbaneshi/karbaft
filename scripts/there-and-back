@@ -1,0 +1,758 @@
+#!/usr/bin/env python3
+"""There and back with approvals waiting: a released karb makes a site, `karb-ctl upgrade` moves it to
+this checkout, the approvals are decided there, and `karb-ctl rollback` takes it back.
+
+    scripts/there-and-back [--pack=NAME ...] [--old=KARB] [--new=KARB] [--work=DIR]
+
+The old program is tag v0.18.35, the new one is this checkout, both with the default features and mcp
+(built as scripts/upgrade-all does, unless --old/--new give them). It runs once for every pack v0.18.35
+shipped (or those named by --pack), ends with one line per pack and the list of what going back loses, and
+keeps each pack's full log in target/upgrade-all/there-and-back/. The site holds pages, two saved pieces,
+two waiting proposals and two waiting changesets (the recipe of scripts/old-rows), all invented data.
+Where the pack has a booking page, a time is booked before the update, after it, and on the old program.
+deploy/karb-ctl is run as it is, over a throwaway folder; only systemctl is a stand-in that starts and
+stops the program on localhost. After the way back it names what was done in between and is gone. Then it
+restores the whole set (`karb-ctl restore`), and last starts the old program directly on a copy of the
+upgraded folder. That last step passes only if the old program refuses and writes nothing, or reads
+everything the new program wrote.
+The new program only READS the block styles span, span_rows and stay (docs/architecture/STORED_SHAPES.md).
+So on it this run tries to write each of them through the editor's save, the command door and a pack, checks
+that each is refused and nothing is written (and that an API key, which has no door to pages, gets 403), and
+then does the same work without them. (The
+assistant needs a model; crates/server/tests/only_read.rs tries it with a scripted one.) The last step also
+says which config lines the old program refuses. Where the pack has a shop, orders are placed before and
+after the update. The site folders are deleted at the end.
+PASS, FAIL, SKIP, INFO per line; exit 0 when nothing FAILED.
+"""
+import atexit, datetime, hashlib, json, os, re, secrets, shutil, socket, sqlite3, subprocess, sys, tempfile, time
+import urllib.error, urllib.parse, urllib.request
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.dont_write_bytecode = True
+sys.path.insert(0, str(ROOT / "scripts"))
+import upgrade_owner as owner
+
+TAG, WORK, OLD, NEW = "v0.18.35", ROOT / "target" / "upgrade-all", None, None
+ONLY, PACK = [], None
+FEATURES = "leads,appointments,shop,licenses,journeys,redirects,seo,aliases,studio,work,mcp"
+for a in sys.argv[1:]:
+    key, _, value = a.partition("=")
+    if key == "--old" and value: OLD = Path(value).resolve()
+    elif key == "--new" and value: NEW = Path(value).resolve()
+    elif key == "--work" and value: WORK = Path(value).resolve()
+    elif key == "--pack" and value: ONLY.append(value)
+    elif key == "--one" and value: PACK = value  # one pack's run, started by this script itself
+    else: print(__doc__); sys.exit(2)
+
+def do(*cmd, cwd=ROOT, env=None):
+    print(f"-- {' '.join(map(str, cmd))}  (in {cwd})", flush=True)
+    if subprocess.run(cmd, cwd=cwd, env=env).returncode != 0: sys.exit(f"there-and-back: `{cmd[0]}` failed")
+
+def build(source, target, features):
+    do("pnpm", "install", "--frozen-lockfile", cwd=source / "web/dashboard")
+    do("pnpm", "build", cwd=source / "web/dashboard")
+    env = dict(os.environ, CARGO_TARGET_DIR=str(target), CARGO_PROFILE_DEV_DEBUG="0", CARGO_INCREMENTAL="0")
+    do("cargo", "build", "-p", "karb-server", *features, cwd=source, env=env)
+    return target / "debug" / "karb"
+
+if OLD is None:
+    source = WORK / f"src-{TAG}"
+    WORK.mkdir(parents=True, exist_ok=True)
+    if not source.exists():
+        do("git", "worktree", "prune")
+        do("git", "worktree", "add", "--detach", source, TAG)
+    OLD = build(source, WORK / f"target-{TAG}-mcp", ["--no-default-features", "--features", FEATURES])
+if NEW is None:
+    NEW = build(ROOT, Path(os.environ.get("CARGO_TARGET_DIR") or ROOT / "target").resolve(), ["--features", "mcp"])
+
+if PACK is None:
+    listed = subprocess.run(["git", "ls-tree", "-r", "--name-only", TAG, "packs"], cwd=ROOT, capture_output=True, text=True, check=True).stdout
+    names = sorted(m.group(1) for m in re.finditer(r"(?m)^packs/([^/]+)/pack\.json$", listed))
+    if set(ONLY) - set(names): sys.exit(f"there-and-back: {TAG} has no pack {sorted(set(ONLY) - set(names))}; it has {names}")
+    logs = WORK / "there-and-back"
+    logs.mkdir(parents=True, exist_ok=True)
+    summary, lost, failed, started = [], {}, [], {}
+    for name in [n for n in names if not ONLY or n in ONLY]:
+        with open(logs / f"{name}.log", "w") as out:
+            code = subprocess.run([sys.executable, __file__, f"--one={name}", f"--old={OLD}", f"--new={NEW}", f"--work={WORK}"],
+                                  stdout=out, stderr=subprocess.STDOUT, timeout=900).returncode
+        lines = (logs / f"{name}.log").read_text().splitlines()
+        got = lambda mark: [x[len(mark):] for x in lines if x.startswith(mark)]
+        for x in got("INFO LOST: "): lost.setdefault(x, []).append(name)
+        fails = [x.split("  [")[0] for x in got("FAIL ")]
+        for x in got("INFO RESULT of the direct start: "): started.setdefault(x, []).append(name)
+        skips = [x for x in got("SKIP ")]
+        if code: failed.append(name)
+        summary.append(f"{name:13} {'FAIL' if code else 'PASS'} | {len(got('PASS '))} pass, {len(fails)} fail" +
+                       (" | failed: " + " / ".join(fails) if fails else "") + (" | not tried: " + " / ".join(skips) if skips else ""))
+        print(summary[-1], flush=True)
+    pack_lines = []
+    for n in [n for n in names if not ONLY or n in ONLY]:
+        gone_ = [w for w, where in lost.items() if n in where]
+        how = next((x.removeprefix("it ") for x, where in started.items() if n in where), "no result: read the log")
+        pack_lines.append(f"  {n}: old program on the upgraded folder: {how} | restoring the pre-update copy loses {len(gone_)}: {'; '.join(gone_)}")
+    text = "\n".join(summary + ["", "One line per pack:", *pack_lines] + ["", "What the way back loses (done after the update), and in how many packs' runs:"] +
+                     [f"  {len(where):2}  {what}" for what, where in lost.items()] +
+                     ["", "The old program started directly on the upgraded folder:"] +
+                     [f"  {len(where):2}  {what}" for what, where in started.items()]) + "\n"
+    (logs / "summary.txt").write_text(text)
+    print(f"\n{text}\nfull logs: {logs}")
+    sys.exit(1 if failed else 0)
+
+counts = {"PASS": 0, "FAIL": 0, "SKIP": 0}
+def skip(name): counts["SKIP"] += 1; print(f"SKIP {name}", flush=True)
+def check(name, ok, detail=""):
+    kind = "PASS" if ok else "FAIL"
+    counts[kind] += 1
+    print(f"{kind} {name}" + (f"  [{str(detail)[:400]}]" if detail and not ok else ""), flush=True)
+def info(text): print("INFO " + str(text), flush=True)
+
+# --- the host: what karb-ctl manages, in a throwaway folder ------------------------------------------
+top = Path(tempfile.mkdtemp(prefix="there-and-back-"))
+etc, lib, state = top / "etc", top / "lib", top / "state"
+data, backups = state / "karb" / "site", state / "karb-backups" / "site"
+for d in (etc, lib / "sites", lib / "versions", data, backups): d.mkdir(parents=True, exist_ok=True)
+
+def free_port():
+    with socket.socket() as s: s.bind(("127.0.0.1", 0)); return s.getsockname()[1]
+PORT = free_port()
+BASE = f"http://127.0.0.1:{PORT}"
+cfg = etc / "site.toml"
+def config(path, folder, port):
+    # base_url stays the site's own also for the copy on another port, so the pages compare.
+    path.write_text(f'data_dir = "{folder}"\nbind = "127.0.0.1:{port}"\nbase_url = "{BASE}/"\ntrust_proxy = true\n')
+config(cfg, data, PORT)
+(etc / "instances").write_text(f"site site.localhost {PORT}\n")
+
+fake = top / "systemctl"
+fake.write_text(f"""#!/usr/bin/env bash
+# Stands in for systemd: the two units karb-ctl starts and stops here.
+set -eu
+pid={top}/serve.pid
+case "$1 $2" in
+'start karb@site.service')
+  setsid {lib}/sites/site serve --config {cfg} >>{top}/serve.log 2>&1 </dev/null 8>&- &
+  echo $! >"$pid" ;;
+'stop karb@site.service')
+  [[ -f $pid ]] || exit 0
+  kill "$(cat "$pid")" 2>/dev/null || true
+  for _ in $(seq 300); do kill -0 "$(cat "$pid")" 2>/dev/null || break; sleep 0.1; done
+  rm -f "$pid" ;;
+'start karb-backup@site.service')
+  # A unit's output goes to the journal, never to karb-ctl.
+  {{ {lib}/sites/site backup --config {cfg} --dir {backups} --keep-days 30
+    {ROOT}/deploy/karb-ctl backup-files {data} {backups}; }} >>{top}/backup.log 2>&1 ;;
+*) exit 0 ;;
+esac
+""")
+fake.chmod(0o755)
+CTL_ENV = dict(os.environ, KARB_ETC=str(etc), KARB_LIB=str(lib), KARB_STATE=str(state), SYSTEMD_DIR=str(top / "units"),
+               SYSTEMCTL=str(fake), NO_PROXY="127.0.0.1", no_proxy="127.0.0.1", READY_INTERVAL="0.5")
+def ctl(*a):
+    r = subprocess.run([ROOT / "deploy/karb-ctl", *map(str, a)], env=CTL_ENV, capture_output=True, text=True, timeout=600)
+    for line in r.stderr.splitlines(): info("karb-ctl: " + line.replace(str(top), "<folder>"))
+    return r.returncode
+def systemctl(*a): subprocess.run([fake, *a], env=CTL_ENV, check=True, capture_output=True)
+atexit.register(lambda: (subprocess.run([fake, "stop", "karb@site.service"], env=CTL_ENV), shutil.rmtree(top, True)))
+
+def run(binary, *a, inp=None, timeout=180):
+    return subprocess.run([binary, *a], capture_output=True, text=True, input=inp, timeout=timeout)
+
+# --- the web door ------------------------------------------------------------------------------------
+class NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, *a, **k): return None
+opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), NoRedirect)
+at = {"url": BASE}
+def http(method, path, js=None, form=None, cookie=None, ip=None, bearer=None, raw=None):
+    h, body = {"sec-fetch-site": "same-origin"}, None
+    if js is not None: body, h["content-type"] = json.dumps(js).encode(), "application/json"
+    if form is not None: body, h["content-type"] = urllib.parse.urlencode(form).encode(), "application/x-www-form-urlencoded"
+    if raw is not None: body, h["content-type"] = raw, "text/plain"
+    if cookie: h["cookie"] = cookie
+    if bearer: h["authorization"] = f"Bearer {bearer}"
+    if ip: h["x-forwarded-for"] = ip
+    url = at["url"] + urllib.parse.quote(path, safe="/?&=%#-._~+,;:@!$'()*")
+    try:
+        with opener.open(urllib.request.Request(url, data=body, method=method, headers=h), timeout=30) as r:
+            return r.status, r.headers, r.read().decode("utf-8", "replace")
+    except urllib.error.HTTPError as e:
+        return e.code, e.headers, e.read().decode("utf-8", "replace")
+
+PW, PW2 = "p" + secrets.token_hex(12), "q" + secrets.token_hex(12)
+def login(password=PW):
+    s, h, _ = http("POST", "/v1/auth/login", js={"username": "owner", "password": password})
+    return h.get_all("set-cookie")[0].split(";")[0] if s in (200, 204) else None
+cookie = None
+def ok(method, path, js=None, raw=None):
+    s, _, b = http(method, path, js=js, cookie=cookie, raw=raw)
+    if s not in (200, 201, 202, 204): raise SystemExit(f"there-and-back: {method} {path} answered {s}: {b[:300]}")
+    return json.loads(b) if b else None
+def command(name, js): return ok("POST", f"/v1/commands/{name}", js)
+def entities(kind): return ok("GET", f"/v1/entities/{kind}?limit=200")["items"]
+def wait_up():
+    for _ in range(240):
+        try:
+            if http("GET", "/healthz")[0] == 200: return True
+        except OSError: time.sleep(0.25)
+    return False
+
+def q(query, args=(), db=None):
+    c = sqlite3.connect(f"file:{db or data / 'karb.db'}?mode=ro", uri=True)
+    try: return c.execute(query, args).fetchall()
+    finally: c.close()
+def dump(db):
+    """table -> the set of its rows (as text), for every ordinary table."""
+    c = sqlite3.connect(f"file:{db}?mode=ro", uri=True)
+    try:
+        names = [r[0] for r in c.execute("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' "
+                                         "AND (sql IS NULL OR sql NOT LIKE 'CREATE VIRTUAL%')")]
+        out = {n: {repr(r) for r in c.execute(f'SELECT * FROM "{n}"')} for n in names}
+        out["(schema)"] = {repr(r) for r in c.execute("SELECT type, name, sql FROM sqlite_master")}
+        return out
+    finally: c.close()
+def changed(a, b):
+    """table -> (rows only in a, rows only in b)."""
+    out = {t: (len(a.get(t, set()) - b.get(t, set())), len(b.get(t, set()) - a.get(t, set()))) for t in sorted(set(a) | set(b))}
+    return {t: v for t, v in out.items() if v != (0, 0)}
+def files(folder):
+    return {str(p.relative_to(folder)): hashlib.sha256(p.read_bytes()).hexdigest()[:12]
+            for p in sorted(folder.rglob("*")) if p.is_file() and not p.name.startswith("karb.db") and p.name != "serve.log"}
+def audit(binary, config_file=cfg):
+    r = run(binary, "audit", "verify", "--config", str(config_file))
+    return r.returncode, (r.stdout + r.stderr).strip().splitlines()[-1:]
+
+# --- a booking through the public page, as scripts/upgrade-check makes one ----------------------------
+def booking_block():
+    def walk(node):
+        if isinstance(node, dict):
+            if node.get("type") == "booking" and node.get("id"): yield node["id"]
+            for v in node.values(): yield from walk(v)
+        elif isinstance(node, list):
+            for v in node: yield from walk(v)
+    return next(((i["data"]["slug"], b) for i in entities("page") if i["data"].get("published") for b in walk(i["data"]["doc"])), None)
+taken = [0]
+def book():
+    """Books one free time. None when it was booked, else the reason it was not."""
+    found = booking_block()
+    if not found: return "no booking page"
+    slug, block = found
+    path = "/" if slug == "home" else "/" + slug
+    services, providers = [i["id"] for i in entities("service")], [i["id"] for i in entities("provider")]
+    taken[0] += 1
+    n = taken[0]
+    for service in services[:4]:
+        for provider in providers[:3]:
+            for ahead in range(2, 30):
+                day = (datetime.date.today() + datetime.timedelta(days=ahead)).isoformat()
+                status, _, page = http("GET", f"{path}?s={service}&p={provider}&d={day}", ip="198.51.100.20")
+                token = re.search(r'<button name="token" value="([^"]*)"', page) if status == 200 else None
+                if not token: continue
+                form = {"token": token.group(1), "name": f"مریم {n}", "mobile": f"0912555{n:04d}", "s": service, "p": provider, "d": day, "website": ""}
+                status, h, _ = http("POST", f"/b/{slug}/{block}/hold", form=form, ip=f"203.0.113.{100 + n}")
+                where = h.get("location") or ""
+                if status == 303 and "/done/" in where: return None
+                return "the site asks for an SMS code" if "/code/" in where else f"the booking door answered {status}"
+    return "no free time in the next 30 days"
+def bookings(db=None): return q("SELECT count(*) FROM appointments_occupancy", db=db)[0][0]
+
+# --- a shop order through the public checkout, as scripts/upgrade-check makes one --------------------
+def seed_shop():
+    """A category, a product, a delivery method and the settings. None when done, else why there is no shop."""
+    s, _, b = http("POST", "/v1/commands/shop_category.create", js={"data": {"name": "لوازم", "slug": "things", "position": 1, "attributes": [], "published": True}}, cookie=cookie)
+    if s == 404: return "the shop is not on for this pack"
+    if s != 200: return f"shop_category.create answered {s}: {b[:160]}"
+    command("shop_product.create", {"data": {"name": "قاب", "slug": "case", "code": "C1", "category": json.loads(b)["id"], "price_rial": 2500000,
+                                             "in_stock": True, "photos": [], "description": "", "attributes": [], "published": True}})
+    command("shop_delivery_method.create", {"data": {"name": "پیک", "price_rial": 600000, "position": 1, "active": True}})
+    settings = {"key": "site", "on_delivery": True, "card": True, "card_number": "6037 9975 9999 9993", "card_holder": "نمونه", "after_note": "تماس می‌گیریم."}
+    rows = entities("shop_settings")
+    if rows: ok("PUT", f"/v1/entities/shop_settings/{rows[0]['id']}", {"data": {**rows[0]["data"], **settings}, "version": rows[0]["version"]})
+    else: command("shop_settings.create", {"data": settings})
+def place_order(n):
+    """None when the order was taken."""
+    ip = f"203.0.113.{n}"
+    s, h, _ = http("GET", "/checkout?items=case%3A2", ip=ip)
+    if s != 303: return f"/checkout answered {s}"
+    where = h["location"]
+    page_ = http("GET", where, ip=ip)[2]
+    val = lambda k: (re.search(rf'name="{k}" value="([^"]*)"', page_) or [None, ""])[1].replace("&amp;", "&")
+    form = {"website": "", "items": "case:2", "key": val("key"), "quoted": val("quoted"), "name": f"خریدار {n}", "mobile": f"0912000{n:04d}",
+            "province": "فارس", "city": "شیراز", "address": "خیابان نمونه", "postal_code": "", "note": "", "delivery": val("delivery"), "payment_method": "card", "agree": "1"}
+    s, h, _ = http("POST", where, form=form, ip=ip)
+    return None if s == 303 and "/orders/" in (h.get("location") or "") else f"the order form answered {s}"
+def orders(db=None): return q("SELECT count(*) FROM shop_shop_order", db=db)[0][0]
+def confirm_order():
+    """The newest order marked confirmed, as the dashboard does it."""
+    order = max(entities("shop_order"), key=lambda i: i["data"].get("number", 0))
+    step = {"id": order["id"], "state": "confirmed", "seen_state": order["data"]["state"], "seen_payment": order["data"]["payment_state"]}
+    s, _, b = http("POST", "/v1/commands/shop_order.set_state", js=step, cookie=cookie)
+    return s, b[:250]
+
+def holds_in(db):
+    """Rows holding one of the three keys, anywhere a later read would find it."""
+    found = {}
+    for table, column in (("site_page", "data"), ("site_composition", "data"), ("changeset", "ops"), ("proposal", "input"), ("document_version", "body")):
+        like = " OR ".join(f"""CAST({column} AS TEXT) LIKE '%"{k}":%'""" for k in ("span", "span_rows", "stay"))
+        n = q(f"SELECT count(*) FROM {table} WHERE {like}", db=db)[0][0]
+        if n: found[table] = n
+    return found
+
+# --- what a person can see of the four approvals -----------------------------------------------------
+made = {}
+def statuses(db=None):
+    return {n: q(f"SELECT status FROM {t} WHERE id = ?", (made[n],), db)[0][0]
+            for n, t in (("P1", "proposal"), ("P2", "proposal"), ("C1", "changeset"), ("C2", "changeset"))}
+def pinned(slug):
+    page = next(i for i in entities("page") if i["data"]["slug"] == slug)
+    return next(b["version"] for s in page["data"]["doc"]["sections"] for b in s["blocks"] if b["id"] == "row1")
+def shows(slug): return "افزودهٔ نسخهٔ دو" in http("GET", "/" + slug, ip="198.51.100.9")[2]
+def questions(): return {i["data"]["question"] for i in entities("faq_item")}
+
+def decide_all(where):
+    """Approves P1 and C1, rejects P2 and C2, and reads that each did what it said."""
+    a = command("proposal.decide", {"id": made["P1"], "approve": True})
+    b = command("proposal.decide", {"id": made["P2"], "approve": False})
+    check(f"{where}: the approved proposal is {a['status']} and its question exists", "پرسش تأییدشده" in questions(), a)
+    check(f"{where}: the rejected proposal is {b['status']} and its question does not exist", "پرسش ردشده" not in questions(), b)
+    ok("POST", f"/v1/changesets/{made['C1']}/approve")
+    ok("POST", f"/v1/changesets/{made['C2']}/reject")
+    now = statuses()
+    check(f"{where}: the approved changeset put page one on version 2 and it is shown ({now['C1']})", pinned("one") == 2 and shows("one"), (pinned("one"), shows("one")))
+    check(f"{where}: the rejected changeset left page two on version 1 ({now['C2']})", pinned("two") == 1 and not shows("two"), (pinned("two"), shows("two")))
+    info(f"{where}: statuses {now}")
+
+def status_of(name, table):
+    found = q(f"SELECT status FROM {table} WHERE id = ?", (made[name],))
+    return found[0][0] if found else None
+def waiting():
+    return all(s in ("pending", "proposed") for s in statuses().values())
+
+KEYS = (("span", "2", "grid-column:span 2"), ("span_rows", "2", "grid-row:span 2"), ("stay", "on", "position:sticky"))
+NEW_SEEDS = ["/shapes", "/held"]
+def crawl(more=()): return owner.crawl(http, ["/one", "/two", *more], BASE)
+def same_pages(name, before, after, markup_may=False):
+    d = owner.compare(before, after)
+    for line in d["lines"][:20]: info("  differs: " + line.replace(str(top), "<folder>")[:400])
+    info(f"{name}: {d['pages']} pages, {d['files']} files; status differs on {len(d['status'])}, words on {len(d['text'])}, markup or style only on {len(d['markup'])}")
+    check(f"{name}: the same pages: status and words" + ("" if markup_may else ", markup and files"),
+          not (d["status"] or d["text"]) and (markup_may or not d["lines"]), d["status"] + d["text"] or f"{len(d['lines'])} differences")
+
+# =====================================================================================================
+try:
+    info(f"old {run(OLD, '--version').stdout.strip()}, new {run(NEW, '--version').stdout.strip()}")
+    print("== 1. the old program makes the site", flush=True)
+    shutil.copy(OLD, lib / "versions" / "karb-v0.18.35")
+    (lib / "sites" / "site").symlink_to(lib / "versions" / "karb-v0.18.35")
+    for a, inp in ((("migrate",), None), (("user", "add", "--username", "owner", "--role", "admin"), PW + "\n"),):
+        r = run(OLD, *a, "--config", str(cfg), inp=inp)
+        if r.returncode: raise SystemExit(f"there-and-back: old {a[0]} failed: {r.stderr[-300:]}")
+    packs = top / "old-tag"
+    packs.mkdir()
+    archive = subprocess.run(["git", "archive", TAG, "packs"], cwd=ROOT, capture_output=True, check=True).stdout
+    subprocess.run(["tar", "-x", "-C", str(packs)], input=archive, check=True)
+    r = run(OLD, "pack", "apply", "--config", str(cfg), "--pack", str(packs / "packs" / PACK), "--demo")
+    check(f"old: the {PACK} pack and its demo data are applied", r.returncode == 0, r.stderr[-300:])
+    systemctl("start", "karb@site.service")
+    if not wait_up(): raise SystemExit("there-and-back: the old program does not serve")
+    cookie = login()
+
+    def page(slug, title, blocks=()):
+        doc = {"sections": [{"blocks": [{"id": "hero", "type": "hero", "props": {"title": title}}, *blocks]}]}
+        return command("page.create", {"data": {"slug": slug, "title": title, "published": True, "doc": doc}})["id"]
+    layout = ok("GET", "/v1/settings/layout")
+    ok("PUT", "/v1/settings/layout", {"value": {"enabled": True}, "version": layout["version"]})
+    if not q("SELECT 1 FROM site_modules WHERE module = 'faq' AND enabled = 1"):
+        command("modules.set_enabled", {"module": "faq", "enabled": True})
+    pieces = {}
+    for slug in ("one", "two"):
+        text = {"id": "words", "type": "text", "props": {"markdown": "{{props.title}}"}}
+        pieces[slug] = {"type": f"lib_{slug}", "version": 1, "label": f"تکه {slug}", "hint": "یک متن.", "description": "One line of text.",
+                        "region": "page", "slots": [], "fixtures": [{"title": "متن"}],
+                        "schema": {"type": "object", "additionalProperties": False, "x-order": ["title"], "required": ["title"],
+                                   "properties": {"title": {"type": "string", "maxLength": 160, "x-label": "عنوان"}}},
+                        "variants": [{"id": "card", "label": "کارت", "body": {"id": "box", "type": "box", "props": {}, "children": [text]}}]}
+        command("composition.save", {"piece": pieces[slug], "base_version": 0})
+        page(slug, f"صفحهٔ {slug}", [{"id": "row1", "type": f"lib_{slug}", "version": 1, "props": {"title": "متن تکه"}}])
+    for slug, name in (("one", "C1"), ("two", "C2")):
+        pieces[slug]["variants"][0]["body"]["children"].append({"id": "more", "type": "text", "props": {"markdown": "افزودهٔ نسخهٔ دو"}})
+        command("composition.save", {"piece": pieces[slug], "base_version": 1})
+        made[name] = ok("POST", f"/v1/compositions/lib_{slug}/adopt", {"to": 2})["id"]
+    key_input = {"label": "there-and-back", "api": ["faq_item.create"]}
+    s, _, b = http("POST", "/v1/commands/mcp.key.create", js=key_input, cookie=cookie)
+    if s != 200: command("modules.set_enabled", {"module": "mcp", "enabled": True})
+    key = json.loads(b) if s == 200 else command("mcp.key.create", key_input)
+    def propose(question, with_key=None):
+        item = {"question": question, "answer": "پاسخ نمونه", "position": 1, "published": True}
+        s, _, b = http("POST", "/v1/api/commands/faq_item.create", js={"data": item}, bearer=with_key or key["key"])
+        return json.loads(b)["proposal_id"] if s == 202 else None
+    made["P1"], made["P2"] = propose("پرسش تأییدشده"), propose("پرسش ردشده")
+    ok_, d = owner.owner_post(http, type("S", (), {"cookie": cookie}))
+    check("old: a post is written", ok_, d)
+    up = ok("POST", "/v1/storage/small?filename=before.txt&kind=file", raw=b"invented file from before the update")
+    has_booking = booking_block() is not None
+    if has_booking:
+        why = book()
+        check("old: a time is booked through the public page", why is None, why)
+        booked_old = bookings()
+    else: skip("bookings (the pack has no booking page)")
+    why = seed_shop()
+    has_shop = why is None
+    if has_shop:
+        why = place_order(10)
+        check("old: an order is placed through the checkout", why is None, why)
+        ordered_old = orders()
+    else: skip(f"orders ({why})")
+    check("old: two proposals and two changesets are waiting", waiting(), statuses())
+    check("old: a kept-back change is not on the site", not shows("one") and not shows("two") and not questions() & {"پرسش تأییدشده", "پرسش ردشده"})
+    old_pages = crawl()
+    check("old: the event chain verifies", audit(OLD)[0] == 0, audit(OLD))
+
+    print("== 2. up: karb-ctl upgrade", flush=True)
+    systemctl("stop", "karb@site.service")
+    before_up = dump(data / "karb.db")
+    check("karb-ctl upgrade succeeds", ctl("upgrade", "site", NEW, "new") == 0)
+    pre = Path((lib / "sites" / "site.previous").read_text().splitlines()[1])
+    systemctl("stop", "karb@site.service")
+    info(f"the first start of the new program changed these tables (rows gone, rows new): {changed(before_up, dump(data / 'karb.db'))}")
+    check("up: audit verify", audit(NEW)[0] == 0, audit(NEW))
+    systemctl("start", "karb@site.service"); wait_up()
+    cookie = login()
+    same_pages("up", old_pages, crawl(), markup_may=True)
+    check("up: all four approvals are still waiting", waiting(), statuses())
+    systemctl("stop", "karb@site.service")
+    shutil.copytree(data, top / "copy-still-waiting")
+    systemctl("start", "karb@site.service"); wait_up()
+    decide_all("up")
+
+    print("== 2b. other work done on the new program", flush=True)
+    page("after", "صفحهٔ پس از به‌روزرسانی")
+    one = next(i for i in entities("page") if i["data"]["slug"] == "two")
+    one["data"]["title"] += " (ویرایش‌شده)"
+    ok("PUT", f"/v1/entities/page/{one['id']}", {"data": one["data"], "version": one["version"]})
+    ok("POST", "/v1/entities/post", {"data": {"title": "نوشتهٔ پس از به‌روزرسانی", "slug": "after-post", "published": True,
+                                              "published_at": "2026-01-01T00:00:00.000Z", "body": "ساختگی"}})
+    command("faq_item.create", {"data": {"question": "پرسش دستی پس از به‌روزرسانی", "answer": "ساختگی", "position": 2, "published": True}})
+    ok_, d = owner.change_style(http, type("S", (), {"cookie": cookie})); check("new: the style is changed", ok_, d)
+    off = next((m for (m,) in q("SELECT module FROM site_modules WHERE enabled = 1 ORDER BY module DESC")
+                if m in ("redirects", "aliases", "journeys", "seo", "knowledge", "crm", "studio", "work", "licenses")), None)
+    if off:
+        command("modules.set_enabled", {"module": off, "enabled": False})
+        check(f"new: a module is switched off ({off})", True)
+    else: skip("a module switched off (only modules this run needs are on)")
+    s, _, b = http("POST", "/v1/commands/users.add", js={"username": "newperson", "phone": "09120000099", "role": "admin"}, cookie=cookie)
+    check("new: a person is added", s == 200, (s, b))
+    command("mcp.key.create", {"label": "after-key", "api": ["faq_item.create"]})
+    listed = q("SELECT id FROM mcp_key ORDER BY created_at")
+    command("mcp.key.revoke", {"id": listed[0][0]})
+    check("new: the old key is revoked and refused", propose("پرسش با کلید لغوشده") is None)
+    up2 = ok("POST", "/v1/storage/small?filename=after.txt&kind=file", raw=b"invented file from after the update")
+    def walk(node):
+        if isinstance(node, dict):
+            if node.get("type") == "form" and node.get("id"): yield node["id"]
+            for v in node.values(): yield from walk(v)
+        elif isinstance(node, list):
+            for v in node: yield from walk(v)
+    slug, block = next((i["data"]["slug"], f) for i in entities("page") if i["data"].get("published") for f in walk(i["data"]["doc"]))
+    html_ = http("GET", "/" if slug == "home" else "/" + slug, ip="203.0.113.5")[2]
+    s, _, b = http("POST", f"/f/{slug}/{block}", form=owner.fill_form(html_, slug, block, 5) or {}, ip="203.0.113.5")
+    check(f"new: a visitor sends the form on /{slug}", s == 303, (s, b[:200]))
+    s, _, b = http("POST", "/v1/auth/password", js={"current": PW, "new": PW2}, cookie=cookie)
+    check("new: the owner changes the password", s in (200, 204), (s, b))
+    if has_booking:
+        why = book()
+        check("new: a booking is taken after the update", why is None and bookings() > booked_old, why)
+        booked_new = bookings()
+    def text_block(id_, words, **style):
+        return {"id": id_, "type": "text", "props": {"markdown": words}, **({"style": style} if style else {})}
+    def grid_page(slug, title, blocks, more=()):
+        grid = {"id": "g", "type": "grid", "props": {}, "style": {"columns": "3"}, "children": blocks}
+        return {"slug": slug, "title": title, "published": True, "doc": {"sections": [{"blocks": [grid]}, *more]}}
+    def piece_of(type_, label, blocks):
+        return {"type": type_, "version": 1, "label": label, "hint": "یک متن.", "description": "One line of text.",
+                "region": "page", "slots": [], "fixtures": [{"title": "متن"}],
+                "schema": {"type": "object", "additionalProperties": False, "x-order": ["title"], "required": ["title"],
+                           "properties": {"title": {"type": "string", "maxLength": 160, "x-label": "عنوان"}}},
+                "variants": [{"id": "card", "label": "کارت", "body": {"id": "box", "type": "box", "props": {}, "children": blocks}}]}
+    made_page = command("page.create", {"data": grid_page("shapes", "سبک‌ها", [text_block("a1", "الف"), text_block("b1", "ب"), text_block("c1", "پ")])})
+    wall = command("mcp.key.create", {"label": "style-key", "api": ["page.create"]})["key"]
+    def holds():
+        return holds_in(data / "karb.db")
+    def refusal(what, status, body):
+        check(f"new: {what} is refused (422, style.not_yet)", status == 422 and "style.not_yet" in body, (status, body[:250]))
+    for key_, value, _ in KEYS:
+        styled = text_block("a1", "الف", **{key_: value})
+        item = next(i for i in entities("page") if i["id"] == made_page["id"])
+        data_ = json.loads(json.dumps(item["data"]))
+        data_["doc"]["sections"][0]["blocks"][0]["children"][0]["style"] = {key_: value}
+        s, _, b = http("PUT", f"/v1/entities/page/{item['id']}", js={"data": data_, "version": item["version"]}, cookie=cookie)
+        refusal(f"the editor's save adding {key_}", s, b)
+        s, _, b = http("POST", "/v1/commands/page.change", js={"page_id": item["id"], "version": item["version"],
+                       "ops": [{"op": "style", "id": "a1", "style": {key_: value}}]}, cookie=cookie)
+        refusal(f"page.change adding {key_}", s, b)
+        s, _, b = http("POST", "/v1/commands/composition.save", js={"piece": piece_of("lib_no", "نه", [styled]), "base_version": 0}, cookie=cookie)
+        refusal(f"saving a piece with {key_}", s, b)
+        s, _, b = http("POST", "/v1/api/commands/page.create", js={"data": grid_page("no", "نه", [styled])}, bearer=wall)
+        check(f"new: an API key has no door to file a page with {key_} (403, not granted)", s == 403 and "api.not_granted" in b, (s, b[:250]))
+        folder = top / f"planted-{key_}"
+        folder.mkdir()
+        (folder / "pack.json").write_text(json.dumps({"id": "planted", "pages": [grid_page("planted", "نه", [styled])]}))
+        r = run(NEW, "pack", "apply", "--config", str(cfg), "--pack", str(folder))
+        check(f"new: a pack holding {key_} is refused", r.returncode != 0 and "only read" in r.stderr, (r.returncode, r.stderr[-250:]))
+    check("new: after every refused write, no row holds one of the three keys", not holds(), holds())
+    skip("the assistant adding a key (no model here; only_read.rs does it with a scripted one)")
+    piece = piece_of("lib_new", "تکه تازه", [text_block("words", "{{props.title}}")])
+    command("composition.save", {"piece": piece, "base_version": 0})
+    page("held", "صفحهٔ تکهٔ تازه", [{"id": "row1", "type": "lib_new", "version": 1, "props": {"title": "متن تکه"}}])
+    piece["variants"][0]["body"]["children"].append(text_block("more", "نسخهٔ دوم تکهٔ تازه"))
+    command("composition.save", {"piece": piece, "base_version": 1})
+    made["C3"] = ok("POST", "/v1/compositions/lib_new/adopt", {"to": 2})["id"]
+    new_key = command("mcp.key.create", {"label": "waiting-key", "api": ["faq_item.create"]})["key"]
+    made["P3"] = propose("پرسش منتظر پس از به‌روزرسانی", new_key)
+    check("new: a proposal and a changeset are left waiting", made["P3"] and made["C3"])
+    drawn = {mark: http("GET", "/shapes", ip="198.51.100.9")[2].count(mark) for mark in ("grid-column:span 2", "grid-row:span 2", "position:sticky")}
+    check("new: audit verify after all of it", audit(NEW)[0] == 0, audit(NEW))
+    if has_shop:
+        why = place_order(11)
+        check("new: an order is placed after the update", why is None and orders() > ordered_old, why)
+        ordered_new = orders()
+    new_pages = crawl(NEW_SEEDS)
+    def records():
+        """Everything the dashboard reads record by record or group by group: name -> content."""
+        found = ok("GET", "/v1/modules")
+        found = found["modules"] if isinstance(found, dict) else found
+        out = {}
+        for kind in sorted(e["type"] for m in found if m.get("enabled") for e in m.get("entities", [])):
+            out[f"records of {kind}"] = {i["id"]: [i.get("version"), i["data"]] for i in entities(kind)}
+        for group in ok("GET", "/v1/schema")["groups"]:
+            out[f"settings {group['group']}"] = ok("GET", f"/v1/settings/{group['group']}")["value"]
+        return out
+    new_records = records()
+    systemctl("stop", "karb@site.service")
+    shutil.copytree(data, top / "copy-upgraded")
+    upgraded = dump(data / "karb.db")
+    events = lambda db: q("SELECT count(*) FROM event_log", db=db)[0][0]
+    events_upgraded = events(data / "karb.db")
+    wal = data / "karb.db-wal"
+    info(f"after stopping the new program, karb.db-wal holds {wal.stat().st_size if wal.exists() else 0} bytes")
+
+    print("== 3. back: karb-ctl rollback", flush=True)
+    check("karb-ctl rollback succeeds", ctl("rollback", "site") == 0)
+    check("back: the old program runs", os.readlink(lib / "sites" / "site").endswith("karb-v0.18.35"))
+    systemctl("stop", "karb@site.service")
+    restored = dump(data / "karb.db")
+    info(f"rows gone / rows that are as before again, by table: {changed(upgraded, restored)}")
+    moving = r"sessions|visit_|pageview_|job_state|heartbeat|subscription_bookmark"  # written by any running program
+    check("back: every row is as it was before the update (sessions, visit counts and job bookkeeping aside)",
+          not {t for t in changed(before_up, restored) if not re.match(moving, t)}, changed(before_up, restored))
+    check("back: audit verify", audit(OLD)[0] == 0, audit(OLD))
+    kept = sorted(data.glob("karb.db.before-*"))
+    check("back: the database of the new program is set aside, not deleted", bool(kept))
+    stamp = kept[0].name.split("karb.db")[1]
+    def set_aside(with_wal):
+        folder = Path(tempfile.mkdtemp(dir=top))
+        shutil.copy(kept[0], folder / "karb.db")
+        if with_wal and (data / f"karb.db-wal{stamp}").exists(): shutil.copy(data / f"karb.db-wal{stamp}", folder / "karb.db-wal")
+        c = sqlite3.connect(folder / "karb.db")
+        try: return c.execute("SELECT count(*) FROM event_log").fetchone()[0]
+        finally: c.close()
+    info(f"events: upgraded {events_upgraded}, restored {events(data / 'karb.db')}; set aside, karb.db{stamp} alone {set_aside(False)}, "
+         f"together with its karb.db-wal{stamp} {set_aside(True)}")
+    check("back: the set-aside database with its wal file holds everything the new program wrote", set_aside(True) == events_upgraded)
+    systemctl("start", "karb@site.service"); wait_up()
+    check("back: sign-in is as it was before the update", bool(login()) and not login(PW2))
+    cookie = login()
+    same_pages("back", old_pages, crawl())
+    check("back: all four approvals are waiting again", waiting(), statuses())
+    slugs = {i["data"]["slug"] for i in entities("page")}
+    title_two = next(i["data"]["title"] for i in entities("page") if i["data"]["slug"] == "two")
+    revived = propose("پرسش با کلید پس از بازگشت")
+    stored = files(data)
+    lost = [name for name, gone in (
+        ("decision: proposal P1 approved, and the question it created", statuses()["P1"] == "pending" and "پرسش تأییدشده" not in questions()),
+        ("decision: proposal P2 rejected", statuses()["P2"] == "pending"),
+        ("decision: changeset C1 approved, and page one on version 2", statuses()["C1"] == "proposed" and pinned("one") == 1),
+        ("decision: changeset C2 rejected", statuses()["C2"] == "proposed"),
+        ("new page /after", "after" not in slugs), ("edit of page two's title", "ویرایش" not in title_two),
+        ("new post after-post", "after-post" not in {i["data"]["slug"] for i in entities("post")}),
+        ("question added by hand", "پرسش دستی پس از به‌روزرسانی" not in questions()),
+        ("style change", "#2E6B4F" not in json.dumps(ok("GET", "/v1/settings/theme"))),
+        ("a module switched off", bool(off) and bool(q("SELECT enabled FROM site_modules WHERE module = ?", (off,))[0][0])),
+        ("person added (newperson)", not q("SELECT 1 FROM user_identity WHERE username = 'newperson'") if q("SELECT 1 FROM sqlite_master WHERE name='user_identity'") else "newperson" not in json.dumps(command("users.list", {}))),
+        ("new key after-key", "after-key" not in json.dumps(command("mcp.key.list", {}))),
+        ("revocation of the old key", revived is not None),
+        ("owner's new password", True),
+        ("visitor's form entry", any(t.startswith(("form", "lead", "crm")) for t in changed(upgraded, restored))),
+        ("visit counts made since the update", "visit_daily_page" in changed(upgraded, restored)),
+        ("booking taken after the update", has_booking and bookings() == booked_old),
+        ("waiting proposal filed after the update", not q("SELECT 1 FROM proposal WHERE id = ?", (made["P3"],))),
+        ("waiting changeset filed after the update", not q("SELECT 1 FROM changeset WHERE id = ?", (made["C3"],))),
+        ("saved piece lib_new and the pages /shapes and /held", not {"shapes", "held"} & slugs),
+        ("order placed after the update", has_shop and orders() == ordered_old),
+        ("record of the uploaded file after.txt", up2["id"] not in json.dumps(ok("GET", "/v1/storage/files?limit=200"))),
+    ) if gone]
+    for name in lost: info("LOST: " + name)
+    info(f"going back loses {len(lost)} things done on the new program (listed above): a restored backup cannot hold them")
+    info(f"the file of before.txt is listed: {up['id'] in json.dumps(ok('GET', '/v1/storage/files?limit=200'))}")
+    info(f"files on disk that differ from the upgraded folder (karb-ctl rollback leaves files alone): "
+         f"{sorted(set(stored.items()) ^ set(files(top / 'copy-upgraded').items()))}")
+    decide_all("back")
+    check("back: audit verify after deciding", audit(OLD)[0] == 0, audit(OLD))
+
+    print("== 3b. the whole set back: karb-ctl restore", flush=True)
+    check("karb-ctl restore succeeds", ctl("restore", "site", pre) == 0)
+    cookie = login()
+    same_pages("restore", old_pages, crawl())
+    check("restore: all four approvals are waiting again", waiting(), statuses())
+    check("restore: audit verify", audit(OLD)[0] == 0, audit(OLD))
+    now = files(data)
+    info(f"files now in storage/: {[p for p in now if p.startswith('storage/') and '.before-' not in p]}")
+    info(f"files set aside: {[p for p in now if '.before-' in p and p.startswith('storage')]}")
+    decide_all("restore")
+    systemctl("stop", "karb@site.service")
+
+    print("== 4. the old program started directly on a copy of the upgraded folder", flush=True)
+    def direct(folder, label):
+        port = free_port()
+        c = top / f"{label}.toml"
+        config(c, folder, port)
+        first = dump(folder / "karb.db"); first_files = files(folder)
+        at["url"] = f"http://127.0.0.1:{port}"
+        log = open(top / f"{label}.log", "w")
+        p = subprocess.Popen([OLD, "serve", "--config", str(c)], stdout=log, stderr=log)
+        served = False
+        for _ in range(120):
+            if p.poll() is not None: break
+            try:
+                if http("GET", "/healthz")[0] == 200: served = True; break
+            except OSError: pass
+            time.sleep(0.25)
+        return c, p, served, first, first_files
+    c, p, served, first, first_files = direct(top / "copy-upgraded", "direct")
+    text = (top / "direct.log").read_text().replace(str(top), "<folder>")
+    info(f"exit code {p.poll()} (None = still running), serves: {served}")
+    info("its log: " + " | ".join(text.splitlines()[-8:])[-900:])
+    time.sleep(3)
+    refused = not served and p.poll() not in (None, 0)
+    unread = []  # what the new program wrote and the old one does not read
+    wrote = changed(first, dump(top / "copy-upgraded" / "karb.db"))
+    info(f"written by the start alone, tables (rows gone, rows new): {wrote or 'nothing'}; files changed: {sorted(set(first_files.items()) ^ set(files(top / 'copy-upgraded').items())) or 'none'}")
+    if refused:
+        info("RESULT of the direct start: it REFUSED to start" + (" and wrote nothing" if not wrote else " but WROTE to the database"))
+        check("direct start: it refuses and writes nothing, or reads everything the new program wrote", not wrote, wrote)
+    if served:
+        cookie = login(PW2)
+        check("direct: the owner signs in with the password set on the new program", bool(cookie))
+        same_pages("direct", new_pages, crawl(NEW_SEEDS), markup_may=True)
+        broken, asked = owner.read_api(http, type("S", (), {"cookie": cookie}))
+        check(f"direct: every record list and settings group reads ({asked})", not broken, broken)
+        check("direct: audit verify", audit(OLD, c)[0] == 0, audit(OLD, c))
+        # Read first, write after.
+        data_was, data = data, top / "copy-upgraded"
+        try: old_records = records()
+        except SystemExit as e: old_records = {}; unread.append(f"records: {e.code}")
+        for name, value in new_records.items():
+            if json.dumps(old_records.get(name), sort_keys=True) != json.dumps(value, sort_keys=True): unread.append(name)
+        check(f"direct: every record and settings group reads as the new program served it ({len(new_records)})", not unread, unread)
+        html_ = http("GET", "/shapes", ip="198.51.100.9")[2]
+        undrawn = [mark for mark, n in drawn.items() if html_.count(mark) < n]
+        if undrawn: unread.append(f"the new block styles are not applied ({len(undrawn)} of {len(drawn)})")
+        kept = holds_in(top / "copy-upgraded" / "karb.db")
+        check("direct: the new block styles are drawn as the new program drew them, and no row holds one", not undrawn and not kept, (undrawn, kept))
+        check("direct: the proposal and changeset filed by the new program are listed as waiting",
+              (status_of("P3", "proposal"), status_of("C3", "changeset")) == ("pending", "proposed"))
+        s, _, b = http("POST", "/v1/commands/proposal.decide", js={"id": made["P3"], "approve": True}, cookie=cookie)
+        check("direct: the new program's waiting proposal can be approved", s == 200 and "پرسش منتظر پس از به‌روزرسانی" in questions(), (s, b[:200]))
+        s, _, b = http("POST", f"/v1/changesets/{made['C3']}/approve", cookie=cookie)
+        applied = s == 200 and pinned("held") == 2
+        check("direct: the new program's waiting changeset can be approved", applied, (s, b[:250]))
+        if not applied: unread.append("the waiting changeset the new program filed (it cannot be applied)")
+        if has_shop:
+            seen_ = orders(top / "copy-upgraded" / "karb.db")
+            check("direct: the orders of before and after the update are there", seen_ == ordered_new, seen_)
+            answered = confirm_order()
+            check("direct: the order placed after the update can be confirmed", answered[0] == 200, answered)
+            if answered[0] != 200: unread.append("an order placed by the new program (it cannot be confirmed)")
+        for name, needle, held in (("settings group `currency`", "= 'currency'", "SELECT 1 FROM settings WHERE \"group\" = 'currency'"),
+                                   ("table backup_mark", "backup_mark", "SELECT 1 FROM sqlite_master WHERE name = 'backup_mark'")):
+            if q(held, db=top / "copy-upgraded" / "karb.db") and subprocess.run(["git", "grep", "-q", "-F", needle, TAG, "--", "crates"], cwd=ROOT).returncode != 0:
+                unread.append(f"{name} (no code in {TAG} names it; read from its source)")
+        data = data_was
+        others = [u for u in unread if "`currency`" not in u]
+        info("BESIDES the `currency` row: " + ("nothing is unread" if not others else "; ".join(others)))
+        info("RESULT of the direct start: it STARTED and " + ("read everything the new program wrote" if not unread else
+             "did NOT read everything the new program wrote: " + "; ".join(unread)))
+        if has_booking:
+            check("direct: the bookings of before and after the update are there", bookings(top / "copy-upgraded" / "karb.db") == booked_new, bookings(top / "copy-upgraded" / "karb.db"))
+        for slug in ("home", "two", "after"):
+            item = next(i for i in entities("page") if i["data"]["slug"] == slug)
+            s, _, b = http("PUT", f"/v1/entities/page/{item['id']}", js={"data": item["data"], "version": item["version"]}, cookie=cookie)
+            check(f"direct: page {slug}, saved by the new program, can be saved again", s == 200, (s, b))
+        item = next(i for i in entities("page") if i["data"]["slug"] == "shapes")
+        s, _, b = http("PUT", f"/v1/entities/page/{item['id']}", js={"data": item["data"], "version": item["version"]}, cookie=cookie)
+        check("direct: the page where the new block styles were tried can be saved again", s == 200, (s, b[:250]))
+        if has_booking:
+            data_was, data = data, top / "copy-upgraded"
+            why = book()
+            check("direct: a time can be booked on the old program", why is None and bookings() > booked_new, why)
+            data = data_was
+        newer = propose("پرسش نو")  # the old key was revoked on the new program
+        check("direct: the key revoked on the new program stays refused", newer is None)
+    p.terminate(); p.wait(30)
+    if not refused:
+        check("direct start: it refuses and writes nothing, or reads everything the new program wrote", served and not unread,
+              unread or "it neither refused nor served")
+    c, p, served, first, first_files = direct(top / "copy-still-waiting", "waiting")
+    if served:
+        db = top / "copy-still-waiting"
+        data = db
+        cookie = login()
+        check("direct, approvals still waiting: all four are listed as waiting", waiting(), statuses())
+        decide_all("direct")
+        check("direct: audit verify after deciding", audit(OLD, c)[0] == 0, audit(OLD, c))
+    p.terminate(); p.wait(30)
+    print("== 4b. the same, with one migration recorded that the old program does not have", flush=True)
+    later = top / "copy-later"
+    shutil.copytree(top / "copy-upgraded", later)
+    k = sqlite3.connect(later / "karb.db")
+    k.execute("INSERT INTO _sqlx_migrations (version, description, success, checksum, execution_time) VALUES (99990101000000, 'later', 1, x'00', 0)")
+    k.commit(); k.close()
+    c, p, served, first, first_files = direct(later, "later")
+    text = (top / "later.log").read_text().replace(str(top), "<folder>")
+    info(f"exit code {p.poll()}, serves: {served}; it says: {text.strip().splitlines()[-1][-300:]}")
+    check("with a migration it does not know, the old program refuses to start", not served and p.poll() not in (None, 0))
+    info(f"written: {changed(first, dump(later / 'karb.db')) or 'nothing'}; files changed: {sorted(set(first_files.items()) ^ set(files(later).items())) or 'none'}")
+    print("== 4c. config lines this build takes that v0.18.35 did not", flush=True)
+    for key_, line in (("dashboard_languages", 'dashboard_languages = ["fa", "en"]'), ("currency", 'currency = "IRR"'),
+                       ("stripe", "[stripe]"), ("ifthenpay", "[ifthenpay]")):
+        extra = top / f"with-{key_}.toml"
+        config(extra, top / "copy-later", free_port())
+        extra.write_text(extra.read_text() + line + "\n")
+        r = run(OLD, "audit", "verify", "--config", str(extra))
+        unknown = f"unknown field `{key_}`" in r.stderr
+        info(f"CONFIG `{key_}`: the old program " + ("REFUSES the file (unknown key)" if unknown else f"takes it or fails otherwise: exit {r.returncode}: {r.stderr.strip()[-200:]}"))
+    named = [k for k in ("dashboard_languages", "currency", "stripe", "ifthenpay") if k in cfg.read_text()]
+    info(f"CONFIG: the upgraded site's own file names {named or 'none of them'}")
+    print("== 5. the way back when such a line was added to the site's own file by hand", flush=True)
+    at["url"] = BASE
+    systemctl("start", "karb@site.service"); wait_up()
+    check("5: karb-ctl upgrade succeeds again", ctl("upgrade", "site", NEW, "again") == 0)
+    # The stand-in's program inherits karb-ctl's lock; a real unit does not.
+    systemctl("stop", "karb@site.service"); systemctl("start", "karb@site.service"); wait_up()
+    own = cfg.read_text()
+    cfg.write_text(own + 'currency = "IRR"\n')
+    CTL_ENV["READY_TIMEOUT"] = "10"
+    code = ctl("rollback", "site")
+    # Reported, not judged: karb-ctl does not read the config before it stops the site (STORED_SHAPES.md).
+    info(f"5: with a `currency` line, karb-ctl rollback exits {code}; the program is {os.readlink(lib / 'sites' / 'site').rsplit('/', 1)[-1]}, "
+         f"the site {'serves' if wait_up() else 'is DOWN'}")
+    cfg.write_text(own)
+    systemctl("stop", "karb@site.service"); systemctl("start", "karb@site.service")
+    check("5: with the line taken out and the unit started again, the old program serves", wait_up())
+except SystemExit as e:
+    check("the run could go on", False, e.code)
+except Exception as e:
+    import traceback; traceback.print_exc()
+    check("the run could go on", False, repr(e))
+print(f"== {counts['PASS']} passed, {counts['FAIL']} failed, {counts['SKIP']} not tried")
+sys.exit(1 if counts["FAIL"] else 0)

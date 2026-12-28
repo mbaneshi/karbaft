@@ -34,23 +34,15 @@ export const MODULES = {
 		`Um pagamento aceita no máximo ${rial.toLocaleString('pt-PT')} rial, por isso esse valor já está preenchido; carregue novamente para o restante.`,
 	noTopupRight: 'A sua conta não pode adicionar crédito à carteira; fale com o gestor do site.',
 	needs: {
-		appointments: 'Antes de os visitantes poderem fazer marcações, tem de indicar uma filial, um serviço, um médico ou especialista e o horário de funcionamento.',
-		shop: 'Antes de os visitantes poderem usar a loja, tem de indicar e publicar pelo menos uma categoria e um produto.'
 	},
 	notLoaded:
 		'A lista de licenças ainda não está carregada neste site e não pode ser introduzida a partir do painel; a ativação abre assim que o operador técnico a carregar.',
 	noOffer: 'Não foi possível ler as condições. Tente novamente dentro de instantes.',
 	about: {
-		appointments: 'Marcações online, dias de funcionamento, médicos ou especialistas e serviços.',
 		leads: 'Mensagens e pedidos que os visitantes enviam pelos formulários do seu site.',
-		shop: 'Produtos, categorias e pedidos de compra.',
-		crm: 'Gestão completa de clientes: empresas, contactos, oportunidades de venda e funil.',
 		faq: 'Uma lista separada de perguntas frequentes.',
-		knowledge: 'Fontes de conhecimento para o assistente inteligente.',
-		licenses: 'Lista de referência dos tipos de licença mostrada no site; só de leitura, não se edita no painel.',
 		journeys: 'Percursos passo a passo que guiam o visitante do ponto de partida até ao objetivo.',
 		studio: 'Cria um cartaz, diapositivos, um vídeo curto ou áudio a partir de um documento simples.',
-		seo: 'O título, a descrição e o endereço principal de cada página para os motores de pesquisa, e as etiquetas de verificação do site.',
 		redirects: 'Encaminha os endereços antigos do site para o novo, para que as ligações antigas continuem a funcionar.',
 		aliases: 'Faz os endereços antigos responder com o conteúdo da página nova, sem redirecionar.',
 		work: 'Coisas a fazer: o quê, para quando, quem trata e a que pedido ou marcação se refere.',

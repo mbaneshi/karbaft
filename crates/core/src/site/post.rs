@@ -1,5 +1,5 @@
-use super::slug_ok;
 use crate::entity::{Entity, PublicRule};
+use crate::public_page::slug_ok;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;

@@ -319,3 +319,21 @@ pub(crate) fn defs() -> Vec<BlockDef> {
         ),
     ]
 }
+
+#[cfg(test)]
+mod tests {
+    /// While the place keys are only read, the kernel cuts this description
+    /// from the sentence that first names `span_rows` to its end: a sentence
+    /// added after those would be cut with them, without a word.
+    #[test]
+    fn the_sentences_on_the_place_keys_are_the_grids_last() {
+        let grid = super::defs().into_iter().find(|d| d.type_ == "grid");
+        let said = grid.expect("the grid").description;
+        assert!(
+            said.ends_with(
+                "beside them on a tablet. A direct child of a grid may take span (1, 2, 3, 4, full) and span_rows (1, 2), each may change by screen, to be wider or taller than its neighbours; wider than the grid has on that screen is limited to the grid's columns."
+            ),
+            "{said}"
+        );
+    }
+}

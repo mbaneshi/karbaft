@@ -369,6 +369,9 @@ fn check_base_block(b: &ModuleBlock, groups: &[(&str, &str)]) -> anyhow::Result<
 /// installed is refused; a type the kernel or a module holds is refused.
 pub fn install(mut c: Catalogue) -> anyhow::Result<()> {
     let twins = std::mem::take(&mut c.twins);
+    for b in &mut c.blocks {
+        b.def.description = crate::stored_shapes::written_help(b.def.description);
+    }
     install_into(&mut table_mut(), c)?;
     super::composition::install_twins(twins)
 }

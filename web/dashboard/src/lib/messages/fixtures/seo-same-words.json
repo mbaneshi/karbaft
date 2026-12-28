@@ -1,0 +1,67 @@
+{
+	"guides": {
+		"fa": {},
+		"en": {},
+		"pt": {}
+	},
+	"about": {
+		"fa": "عنوان، توضیح و نشانی اصلی هر صفحه برای جست‌وجوگرها، و برچسب‌های تأیید سایت.",
+		"en": "The title, description and main address of each page for search engines, and site verification tags.",
+		"pt": "O título, a descrição e o endereço principal de cada página para os motores de pesquisa, e as etiquetas de verificação do site."
+	},
+	"feature": {
+		"fa": "سئو",
+		"en": "SEO",
+		"pt": "SEO"
+	},
+	"names": {
+		"en": {
+			"JSON-LD دلخواه": "Custom JSON-LD",
+			"بدون داده‌های ساختاریافته": "No structured data",
+			"برچسب تأیید": "Verification tag",
+			"برچسب تأیید مالکیت سایت برای ابزارهای موتور جستجو.": "The tag that proves site ownership to search engine tools.",
+			"برچسب‌های تأیید": "Verification tags",
+			"برچسب‌های خودکار برای همهٔ نشانی‌ها": "Automatic tags for all addresses",
+			"تصویر اشتراک": "Sharing image",
+			"تصویر نماد اعتماد": "Trust seal picture",
+			"داده‌های ساختاریافته": "Structured data",
+			"در جستجو نیاید": "Keep out of search",
+			"سئو": "SEO",
+			"سئوی نشانی": "Address SEO",
+			"سئوی نشانی‌ها": "SEO of addresses",
+			"سازمان و نماد اعتماد": "Organisation and trust seal",
+			"عنوان، توضیح و تصویر اشتراک هر نشانی برای موتورهای جستجو و پیش‌نمایش پیوند.": "Title, description and sharing image of each address for search engines and link previews.",
+			"معرفی سازمان برای موتورهای جستجو، و نشان اعتماد. فقط یک ردیف.": "The organisation as search engines see it, and the trust seal. One row only.",
+			"نام برچسب": "Tag name",
+			"نام سازمان": "Organisation name",
+			"نشانی اصلی (canonical)": "Main address (canonical)",
+			"نشانی پستی": "Postal address",
+			"پیوند شبکه‌های اجتماعی (هر خط یکی)": "Social network links (one per line)",
+			"پیوند نماد اعتماد": "Trust seal link"
+		},
+		"pt": {
+			"JSON-LD دلخواه": "JSON-LD personalizado",
+			"بدون داده‌های ساختاریافته": "Sem dados estruturados",
+			"برچسب تأیید": "Etiqueta de verificação",
+			"برچسب تأیید مالکیت سایت برای ابزارهای موتور جستجو.": "A etiqueta que prova a propriedade do site às ferramentas dos motores de pesquisa.",
+			"برچسب‌های تأیید": "Etiquetas de verificação",
+			"برچسب‌های خودکار برای همهٔ نشانی‌ها": "Etiquetas automáticas para todos os endereços",
+			"تصویر اشتراک": "Imagem de partilha",
+			"تصویر نماد اعتماد": "Imagem do selo de confiança",
+			"داده‌های ساختاریافته": "Dados estruturados",
+			"در جستجو نیاید": "Manter fora da pesquisa",
+			"سئو": "SEO",
+			"سئوی نشانی": "SEO dos endereços",
+			"سئوی نشانی‌ها": "SEO dos endereços",
+			"سازمان و نماد اعتماد": "Selo de organização e confiança",
+			"عنوان، توضیح و تصویر اشتراک هر نشانی برای موتورهای جستجو و پیش‌نمایش پیوند.": "Título, descrição e imagem de partilha de cada endereço para os motores de pesquisa e pré-visualizações de ligações.",
+			"معرفی سازمان برای موتورهای جستجو، و نشان اعتماد. فقط یک ردیف.": "A organização tal como os motores de pesquisa a veem, e o selo de confiança. Apenas uma linha.",
+			"نام برچسب": "Nome da etiqueta",
+			"نام سازمان": "Nome da organização",
+			"نشانی اصلی (canonical)": "Endereço principal (canónico)",
+			"نشانی پستی": "Morada postal",
+			"پیوند شبکه‌های اجتماعی (هر خط یکی)": "Ligações das redes sociais (uma por linha)",
+			"پیوند نماد اعتماد": "Ligação do selo de confiança"
+		}
+	}
+}

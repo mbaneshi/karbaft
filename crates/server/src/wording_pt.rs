@@ -38,6 +38,10 @@ pub const PT: &[(&str, &str)] = &[
         "owner_code",
         "O seu código de acesso ao painel de {site}: {code}\nNão dê este código a ninguém.",
     ),
+    (
+        "piece_unread",
+        "Não foi possível ler um bloco guardado aqui; o seu conteúdo não está na página.",
+    ),
     ("main_nav", "Principal"),
     ("footer_nav", "Rodapé"),
     ("menu_toggle", "Menu"),
@@ -54,6 +58,7 @@ pub const PT: &[(&str, &str)] = &[
     ("not_found_text", "Voltar à página inicial"),
     ("blog_title", "Blogue"),
     ("no_posts", "Ainda não há artigos publicados."),
+    ("all_posts", "Todos os artigos"),
     ("bk_closed_t", "A marcação não está disponível"),
     (
         "bk_closed_m",

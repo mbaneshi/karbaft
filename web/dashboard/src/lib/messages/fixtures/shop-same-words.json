@@ -1,0 +1,539 @@
+{
+	"guides": {
+		"fa": {
+			"/e/shop_category": {
+				"why": "دسته‌بندی کالاهای فروشگاه.",
+				"example": "«قاب گوشی» و «شارژر».",
+				"steps": [
+					"دسته بسازید",
+					"ویژگی‌هایش را تعریف کنید",
+					"منتشر کنید"
+				]
+			},
+			"/e/shop_product": {
+				"why": "کالاهایی که در سایت نشان می‌دهید.",
+				"example": "قاب مشکی با عکس و قیمت.",
+				"steps": [
+					"کالا را بسازید",
+					"عکس و قیمت بگذارید",
+					"منتشر کنید"
+				]
+			},
+			"/e/shop_request": {
+				"why": "درخواست‌های خرید بازدیدکننده‌ها.",
+				"example": "کسی قاب مشکی خواسته است.",
+				"steps": [
+					"درخواست را باز کنید",
+					"تماس بگیرید",
+					"وضعیت را ثبت کنید"
+				]
+			},
+			"/e/shop_order": {
+				"why": "سفارش‌های خریداران از سایت.",
+				"example": "دو قاب با پیک، پرداخت کارت به کارت.",
+				"steps": [
+					"سفارش را باز کنید",
+					"پرداخت را بررسی کنید",
+					"کالا را بفرستید"
+				]
+			},
+			"/e/shop_payment_claim": {
+				"why": "خریدارانی که می‌گویند پول را ریخته‌اند.",
+				"example": "چهار رقم آخر کارت ۱۲۳۴.",
+				"steps": [
+					"اعلام را باز کنید",
+					"حساب بانک را ببینید",
+					"سفارش را پیدا کنید"
+				]
+			},
+			"/e/shop_delivery_method": {
+				"why": "راه‌های رساندن سفارش و هزینه‌شان.",
+				"example": "پیک درون شهر، ۶۰ هزار تومان.",
+				"steps": [
+					"روش را بسازید",
+					"هزینه را بنویسید",
+					"فعالش کنید"
+				]
+			},
+			"/e/shop_settings": {
+				"why": "روش‌های پرداخت سفارش‌ها.",
+				"example": "کارت به کارت و شمارهٔ کارت فروشگاه.",
+				"steps": [
+					"تنظیم را باز کنید",
+					"شمارهٔ کارت را بنویسید",
+					"ذخیره کنید"
+				]
+			},
+			"/shop": {
+				"why": "کالاهای فروشگاه با عکس، قیمت و وضعیتشان. برای ویرایش، روی کارت کالا بزنید.",
+				"example": "قاب مشکی، موجود و منتشرشده.",
+				"related": "هر کالا در یک «دسته» است؛ درخواست خرید بازدیدکننده‌ها در «درخواست‌های خرید» می‌آید.",
+				"steps": [
+					"کالای تازه بسازید",
+					"عکس و قیمت بگذارید",
+					"منتشر کنید"
+				]
+			},
+			"/shop/categories": {
+				"why": "هر کالا در یک دسته است. ویژگی‌های کالاهای هر دسته (مثل رنگ یا حافظه) هم همین‌جا تعریف می‌شود.",
+				"example": "«قاب گوشی» با ویژگی «رنگ».",
+				"steps": [
+					"دسته بسازید",
+					"ویژگی‌هایش را تعریف کنید",
+					"منتشر کنید"
+				]
+			},
+			"/shop/requests": {
+				"why": "درخواست‌هایی که بازدیدکنندگان از فرم خرید سایت فرستاده‌اند. نام، تلفن و پیام هر نفر اطلاعات شخصی اوست.",
+				"example": "کسی قاب مشکی خواسته است.",
+				"steps": [
+					"درخواست را باز کنید",
+					"تماس بگیرید",
+					"وضعیت را ثبت کنید"
+				]
+			},
+			"/shop/orders": {
+				"why": "سفارش‌های سایت: چه چیزی تازه است، چه کسی پول داده و امروز چه چیزی باید فرستاده شود.",
+				"example": "سفارش ۱۰۰۱، دو قاب با پیک، پرداخت کارت به کارت.",
+				"steps": [
+					"سفارش تازه را باز کنید",
+					"پرداخت را بررسی کنید",
+					"بفرستید و وضعیت را ثبت کنید"
+				]
+			},
+			"/shop/delivery": {
+				"why": "راه‌های رساندن سفارش به خریدار و هزینهٔ هر کدام.",
+				"example": "پیک درون شهر، ۶۰۰٬۰۰۰ ریال.",
+				"steps": [
+					"روش را بسازید",
+					"هزینه را بنویسید",
+					"فعالش کنید"
+				]
+			},
+			"/shop/settings": {
+				"why": "روش‌های پرداخت سفارش‌ها و پیام پس از ثبت.",
+				"example": "کارت به کارت با شمارهٔ کارت فروشگاه.",
+				"steps": [
+					"روش پرداخت را روشن کنید",
+					"شمارهٔ کارت را بنویسید",
+					"ذخیره کنید"
+				]
+			}
+		},
+		"en": {
+			"/e/shop_category": {
+				"why": "The categories of the shop's goods.",
+				"example": "\"Phone cases\" and \"Chargers\".",
+				"steps": [
+					"Make a category",
+					"Define its properties",
+					"Publish"
+				]
+			},
+			"/e/shop_product": {
+				"why": "The goods you show on the site.",
+				"example": "A black case with a photo and a price.",
+				"steps": [
+					"Make the product",
+					"Add a photo and a price",
+					"Publish"
+				]
+			},
+			"/e/shop_request": {
+				"why": "Visitors' purchase requests.",
+				"example": "Someone asked for the black case.",
+				"steps": [
+					"Open the request",
+					"Call them",
+					"Record the status"
+				]
+			},
+			"/e/shop_order": {
+				"why": "Buyers' orders from the site.",
+				"example": "Two cases by courier, paid by transfer.",
+				"steps": [
+					"Open the order",
+					"Check the payment",
+					"Send the goods"
+				]
+			},
+			"/e/shop_payment_claim": {
+				"why": "Buyers who say they have paid.",
+				"example": "Card ending 1234.",
+				"steps": [
+					"Open the claim",
+					"Check the bank account",
+					"Find the order"
+				]
+			},
+			"/e/shop_delivery_method": {
+				"why": "The ways an order reaches the buyer, and their prices.",
+				"example": "City courier, 60 thousand toman.",
+				"steps": [
+					"Make the method",
+					"Set its price",
+					"Turn it on"
+				]
+			},
+			"/e/shop_settings": {
+				"why": "How orders are paid.",
+				"example": "Card-to-card and the store's card number.",
+				"steps": [
+					"Open the setting",
+					"Write the card number",
+					"Save"
+				]
+			},
+			"/shop": {
+				"why": "The shop's products with their photo, price and state. Click a product's card to edit it.",
+				"example": "A black case, in stock and published.",
+				"related": "Every product is in one category; visitors' purchase requests arrive under \"Purchase requests\".",
+				"steps": [
+					"Make a new product",
+					"Add a photo and a price",
+					"Publish"
+				]
+			},
+			"/shop/categories": {
+				"why": "Every product is in one category. The properties of the products of each category (such as colour or storage) are defined here too.",
+				"example": "\"Phone cases\" with the property \"colour\".",
+				"steps": [
+					"Make a category",
+					"Define its properties",
+					"Publish"
+				]
+			},
+			"/shop/requests": {
+				"why": "Requests visitors sent from the site's purchase form. Each person's name, phone and message are their personal data.",
+				"example": "Someone asked for the black case.",
+				"steps": [
+					"Open the request",
+					"Call them",
+					"Record the status"
+				]
+			},
+			"/shop/orders": {
+				"why": "The orders from the site: what is new, who has paid and what to send today.",
+				"example": "Order 1001, two cases by courier, paid card to card.",
+				"steps": [
+					"Open a new order",
+					"Check the payment",
+					"Send it and record the state"
+				]
+			},
+			"/shop/delivery": {
+				"why": "The ways an order reaches the buyer, and the price of each.",
+				"example": "City courier, 600,000 rials.",
+				"steps": [
+					"Make the method",
+					"Set its price",
+					"Turn it on"
+				]
+			},
+			"/shop/settings": {
+				"why": "How orders are paid, and the message after ordering.",
+				"example": "Card to card with the store's card number.",
+				"steps": [
+					"Turn a way to pay on",
+					"Write the card number",
+					"Save"
+				]
+			}
+		},
+		"pt": {
+			"/e/shop_category": {
+				"why": "As categorias dos artigos da loja.",
+				"example": "«Capas de telemóvel» e «Carregadores».",
+				"steps": [
+					"Crie uma categoria",
+					"Defina as suas propriedades",
+					"Publique"
+				]
+			},
+			"/e/shop_product": {
+				"why": "Os artigos que mostra no site.",
+				"example": "Uma capa preta com fotografia e preço.",
+				"steps": [
+					"Crie o produto",
+					"Adicione uma fotografia e um preço",
+					"Publique"
+				]
+			},
+			"/e/shop_request": {
+				"why": "Os pedidos de compra dos visitantes.",
+				"example": "Alguém pediu a capa preta.",
+				"steps": [
+					"Abra o pedido",
+					"Ligue-lhes",
+					"Registe o estado"
+				]
+			},
+			"/e/shop_order": {
+				"why": "As encomendas dos compradores feitas no site.",
+				"example": "Duas capas por estafeta, pagas por transferência.",
+				"steps": [
+					"Abra a encomenda",
+					"Confirme o pagamento",
+					"Envie os artigos"
+				]
+			},
+			"/e/shop_payment_claim": {
+				"why": "Compradores que dizem já ter pago.",
+				"example": "Cartão terminado em 1234.",
+				"steps": [
+					"Abra a declaração",
+					"Verifique a conta bancária",
+					"Encontre a encomenda"
+				]
+			},
+			"/e/shop_delivery_method": {
+				"why": "As formas de a encomenda chegar ao comprador e os respetivos preços.",
+				"example": "Estafeta na cidade, 5 €.",
+				"steps": [
+					"Crie o método",
+					"Defina o preço",
+					"Ative-o"
+				]
+			},
+			"/e/shop_settings": {
+				"why": "Como as encomendas são pagas.",
+				"example": "Transferência entre cartões e o número do cartão da loja.",
+				"steps": [
+					"Abra a definição",
+					"Escreva o número do cartão",
+					"Guarde"
+				]
+			},
+			"/shop": {
+				"why": "Os produtos da loja com fotografia, preço e estado. Clique no cartão de um produto para o editar.",
+				"example": "Uma capa preta, em stock e publicada.",
+				"related": "Cada produto está numa categoria; os pedidos de compra dos visitantes chegam a «Pedidos de compra».",
+				"steps": [
+					"Crie um produto novo",
+					"Adicione uma fotografia e um preço",
+					"Publique"
+				]
+			},
+			"/shop/categories": {
+				"why": "Cada produto está numa categoria. As propriedades dos produtos de cada categoria (como a cor ou o armazenamento) também se definem aqui.",
+				"example": "«Capas de telemóvel» com a propriedade «cor».",
+				"steps": [
+					"Crie uma categoria",
+					"Defina as suas propriedades",
+					"Publique"
+				]
+			},
+			"/shop/requests": {
+				"why": "Pedidos que os visitantes enviaram pelo formulário de compra do site. O nome, o telefone e a mensagem de cada pessoa são dados pessoais.",
+				"example": "Alguém pediu a capa preta.",
+				"steps": [
+					"Abra o pedido",
+					"Ligue-lhes",
+					"Registe o estado"
+				]
+			},
+			"/shop/orders": {
+				"why": "As encomendas do site: o que é novo, quem já pagou e o que enviar hoje.",
+				"example": "Encomenda 1001, duas capas por estafeta, pagas por transferência.",
+				"steps": [
+					"Abra uma encomenda nova",
+					"Confirme o pagamento",
+					"Envie-a e registe o estado"
+				]
+			},
+			"/shop/delivery": {
+				"why": "As formas de a encomenda chegar ao comprador e o preço de cada uma.",
+				"example": "Estafeta na cidade, 6 €.",
+				"steps": [
+					"Crie o método",
+					"Defina o preço",
+					"Ative-o"
+				]
+			},
+			"/shop/settings": {
+				"why": "Como as encomendas são pagas e a mensagem depois de encomendar.",
+				"example": "Transferência entre cartões com o número do cartão da loja.",
+				"steps": [
+					"Ative uma forma de pagamento",
+					"Escreva o número do cartão",
+					"Guarde"
+				]
+			}
+		}
+	},
+	"about": {
+		"fa": "کالاها، دسته‌ها و درخواست‌های خرید.",
+		"en": "Products, categories and purchase requests.",
+		"pt": "Produtos, categorias e pedidos de compra."
+	},
+	"needs": {
+		"fa": "پیش از باز شدن فروشگاه برای بازدیدکننده‌ها، باید دست‌کم یک دسته و یک کالا را خودتان وارد و منتشر کنید.",
+		"en": "Before visitors can use the store, you need to enter and publish at least one category and one product.",
+		"pt": "Antes de os visitantes poderem usar a loja, tem de indicar e publicar pelo menos uma categoria e um produto."
+	},
+	"feature": {
+		"fa": "فروشگاه",
+		"en": "Shop",
+		"pt": "Loja"
+	},
+	"names": {
+		"en": {
+			"جمع کالاها": "Items total",
+			"قیمت هر عدد": "Price each",
+			"«سفارش ۱۰۰۱»: what lists show. Never the buyer's name.": "\"Order 1001\": what lists show. Never the buyer's name.",
+			"اثر کلید فرم": "Form key fingerprint",
+			"اثر کلید پیگیری": "Tracking key fingerprint",
+			"ارسال انتخابی": "Chosen delivery",
+			"استان": "Province",
+			"اعلام پرداخت": "Payment notice",
+			"اعلام‌های پرداخت": "Payment reports",
+			"انتخاب از فهرست": "Choice from a list",
+			"بازپرداخت شد": "Refunded",
+			"برای کسی که عکس را نمی‌بیند؛ مثلاً «نمای پشت گوشی».": "For someone who cannot see the photo; for example \"back of the phone\".",
+			"برگشت‌ها": "Refunds",
+			"بسته‌بندی شد": "Packed",
+			"بله یا خیر": "Yes or no",
+			"به ریال بنویسید، نه تومان: ده برابر قیمت تومانی.": "Write it in rial, not toman: ten times the toman price.",
+			"به نام": "In the name of",
+			"تأیید پرداخت": "Payment confirmation",
+			"تعداد کالا": "Number of products",
+			"تنظیمات فروش": "Sales settings",
+			"توضیح خریدار": "Buyer's note",
+			"تیک پذیرش": "Accepted the terms",
+			"جمع نشان‌داده‌شده": "Total shown",
+			"حروف کوچک انگلیسی، رقم و خط تیره؛ مثلاً galaxy-a55": "Lowercase English letters, digits and hyphens; for example galaxy-a55",
+			"حروف کوچک انگلیسی، رقم و خط تیره؛ مثلاً phones": "Lowercase English letters, digits and hyphens; for example phones",
+			"حروف کوچک انگلیسی، رقم و زیرخط؛ مثلاً storage": "Lowercase English letters, digits and underscore; for example storage",
+			"خالی یعنی بدون دکمه.": "Empty means no button.",
+			"خالی یعنی همهٔ دسته‌ها.": "Empty means all categories.",
+			"در سایت نشان داده شود": "Show on the site",
+			"در محل": "On delivery",
+			"در گونه‌های یک کالا فرق می‌کند": "Differs between variants of a product",
+			"درخواست‌های خرید": "Purchase requests",
+			"درخواست‌های خریدی که بازدیدکنندگان از فرم‌های سایت فرستاده‌اند.": "Purchase requests visitors sent from the site's forms.",
+			"دسته (نشانی انگلیسی)": "Category (English address)",
+			"دسته‌های کالا": "Product categories",
+			"دسته‌های کالا و ویژگی‌هایی که کالاهای هر دسته با آن‌ها توصیف می‌شوند.": "Product categories and the features that products of each are described with.",
+			"دلیل لغو": "Cancellation reason",
+			"دکمهٔ فهرست کامل": "Full list button",
+			"راه‌های رساندن سفارش به خریدار و هزینهٔ هر کدام.": "Ways to get an order to the buyer and the cost of each.",
+			"ردیف افقی": "Horizontal row",
+			"روز برگشت پول": "Day of refund",
+			"روش‌های ارسال": "Delivery methods",
+			"روش‌های پرداخت سفارش‌ها و پیام پس از ثبت.": "Payment methods of orders and the message after ordering.",
+			"زمان پاک شدن مشخصات": "Details erased at",
+			"زمان پذیرش": "Accepted at",
+			"سفارش‌هایی که خریداران از سایت ثبت کرده‌اند.": "Orders buyers placed on the site.",
+			"شناسهٔ ویژگی در دستهٔ کالا؛ مثلاً storage": "The feature's key in the product category; for example storage",
+			"عکس اول، عکس اصلی کالاست و روی کارت و فهرست‌ها می‌آید. ترتیب را با کشیدن یا دکمه‌های بالا و پایین عوض کنید. تا ۱۲ عکس.": "The first photo is the main one, shown on cards and lists. Change the order by dragging or with the up and down buttons. Up to 12 photos.",
+			"فهرست سبد": "Basket list",
+			"متن پذیرفته‌شده": "Accepted text",
+			"مثل رنگ یا حافظه.": "Such as colour or memory.",
+			"مثلاً گیگابایت یا ماه": "For example gigabyte or month",
+			"مرحلهٔ سفارش": "Order stage",
+			"موجود است": "In stock",
+			"نام دسته": "Category name",
+			"نام ویژگی": "Feature name",
+			"نام کالا": "Product name",
+			"نشانی کالا": "Product address",
+			"وضعیت پرداخت": "Payment status",
+			"پاک کردن مشخصات خریدار پس از (روز)": "Erase buyer details after (days)",
+			"پر کردنش لازم است": "Must be filled in",
+			"پرداخت اعلام شد": "Payment reported",
+			"پرداخت در محل": "Pay on delivery",
+			"پرداخت شد": "Paid",
+			"پرداخت‌هایی که خریداران اعلام کرده‌اند.": "Payments buyers reported.",
+			"پیام پس از ثبت سفارش": "Message after an order",
+			"چند کالای فروشگاه، با عکس و قیمت.": "A few shop products, with photo and price.",
+			"چهار رقم آخر یا شمارهٔ پیگیری": "Last four digits or tracking number",
+			"کارت‌های کالا در شبکه.": "Product cards in a grid.",
+			"کالاهای فروشگاه": "Shop products",
+			"کالاهای فروشگاه با قیمت، عکس و ویژگی‌های هر کدام.": "The shop's products with price, photos and features.",
+			"کد پستی": "Postal code",
+			"کد کالا": "Product code",
+			"کدی که خود فروشگاه به این کالا داده است؛ مثلاً SM-A55-256": "The code your shop gave this product; for example SM-A55-256",
+			"کلید فرم": "Form key",
+			"کلید پیگیری": "Tracking key",
+			"یک ردیف که می‌شود کشید.": "A row you can swipe."
+		},
+		"pt": {
+			"جمع کالاها": "Total dos artigos",
+			"قیمت هر عدد": "Preço por unidade",
+			"«سفارش ۱۰۰۱»: what lists show. Never the buyer's name.": "\"Pedido 1001\": o que aparece nas listas. Nunca o nome do comprador.",
+			"اثر کلید فرم": "Impressão digital da chave do formulário",
+			"اثر کلید پیگیری": "Impressão digital da chave de seguimento",
+			"ارسال انتخابی": "Entrega escolhida",
+			"استان": "Província",
+			"اعلام پرداخت": "Aviso de pagamento",
+			"اعلام‌های پرداخت": "Relatórios de pagamento",
+			"انتخاب از فهرست": "Escolha numa lista",
+			"بازپرداخت شد": "Reembolsado",
+			"برای کسی که عکس را نمی‌بیند؛ مثلاً «نمای پشت گوشی».": "Para quem não consegue ver a fotografia; por exemplo \"traseira do telemóvel\".",
+			"برگشت‌ها": "Reembolsos",
+			"بسته‌بندی شد": "Embalado",
+			"بله یا خیر": "Sim ou não",
+			"به ریال بنویسید، نه تومان: ده برابر قیمت تومانی.": "Escreva em rial, não em toman: dez vezes o preço em toman.",
+			"به نام": "Em nome de",
+			"تأیید پرداخت": "Confirmação do pagamento",
+			"تعداد کالا": "Número de produtos",
+			"تنظیمات فروش": "Definições de vendas",
+			"توضیح خریدار": "Nota do comprador",
+			"تیک پذیرش": "Aceitou os termos",
+			"جمع نشان‌داده‌شده": "Total apresentado",
+			"حروف کوچک انگلیسی، رقم و خط تیره؛ مثلاً galaxy-a55": "Letras minúsculas inglesas, dígitos e hífenes; por exemplo galaxy-a55",
+			"حروف کوچک انگلیسی، رقم و خط تیره؛ مثلاً phones": "Letras minúsculas inglesas, dígitos e hífenes; por exemplo phones",
+			"حروف کوچک انگلیسی، رقم و زیرخط؛ مثلاً storage": "Letras minúsculas inglesas, dígitos e sublinhado; por exemplo storage",
+			"خالی یعنی بدون دکمه.": "Vazio significa sem botão.",
+			"خالی یعنی همهٔ دسته‌ها.": "Vazio significa todas as categorias.",
+			"در سایت نشان داده شود": "Mostrar no site",
+			"در محل": "Na entrega",
+			"در گونه‌های یک کالا فرق می‌کند": "Difere entre as variantes de um produto",
+			"درخواست‌های خرید": "Pedidos de compra",
+			"درخواست‌های خریدی که بازدیدکنندگان از فرم‌های سایت فرستاده‌اند.": "Pedidos de compra que os visitantes enviaram pelos formulários do site.",
+			"دسته (نشانی انگلیسی)": "Categoria (endereço em inglês)",
+			"دسته‌های کالا": "Categorias de produtos",
+			"دسته‌های کالا و ویژگی‌هایی که کالاهای هر دسته با آن‌ها توصیف می‌شوند.": "Categorias de produtos e as características com que os produtos de cada uma são descritos.",
+			"دلیل لغو": "Motivo do cancelamento",
+			"دکمهٔ فهرست کامل": "Botão da lista completa",
+			"راه‌های رساندن سفارش به خریدار و هزینهٔ هر کدام.": "Formas de fazer chegar uma encomenda ao comprador e o custo de cada uma.",
+			"ردیف افقی": "Linha horizontal",
+			"روز برگشت پول": "Dia do reembolso",
+			"روش‌های ارسال": "Métodos de entrega",
+			"روش‌های پرداخت سفارش‌ها و پیام پس از ثبت.": "Métodos de pagamento das encomendas e mensagem após a encomenda.",
+			"زمان پاک شدن مشخصات": "Dados apagados às",
+			"زمان پذیرش": "Aceite às",
+			"سفارش‌هایی که خریداران از سایت ثبت کرده‌اند.": "Encomendas feitas pelos compradores no site.",
+			"شناسهٔ ویژگی در دستهٔ کالا؛ مثلاً storage": "A chave da funcionalidade na categoria do produto; por exemplo storage",
+			"عکس اول، عکس اصلی کالاست و روی کارت و فهرست‌ها می‌آید. ترتیب را با کشیدن یا دکمه‌های بالا و پایین عوض کنید. تا ۱۲ عکس.": "A primeira fotografia é a principal, mostrada em cartões e listas. Altere a ordem arrastando ou com os botões para cima e para baixo. Até 12 fotografias.",
+			"فهرست سبد": "Lista do cesto",
+			"متن پذیرفته‌شده": "Texto aceite",
+			"مثل رنگ یا حافظه.": "Como a cor ou a memória.",
+			"مثلاً گیگابایت یا ماه": "Por exemplo gigabyte ou mês",
+			"مرحلهٔ سفارش": "Fase da encomenda",
+			"موجود است": "Em stock",
+			"نام دسته": "Nome da categoria",
+			"نام ویژگی": "Nome da funcionalidade",
+			"نام کالا": "Nome do produto",
+			"نشانی کالا": "Endereço do produto",
+			"وضعیت پرداخت": "Estado do pagamento",
+			"پاک کردن مشخصات خریدار پس از (روز)": "Eliminar dados do comprador após (dias)",
+			"پر کردنش لازم است": "Tem de ser preenchido",
+			"پرداخت اعلام شد": "Pagamento comunicado",
+			"پرداخت در محل": "Pagamento na entrega",
+			"پرداخت شد": "Pago",
+			"پرداخت‌هایی که خریداران اعلام کرده‌اند.": "Pagamentos comunicados pelos compradores.",
+			"پیام پس از ثبت سفارش": "Mensagem após uma encomenda",
+			"چند کالای فروشگاه، با عکس و قیمت.": "Alguns produtos da loja, com foto e preço.",
+			"چهار رقم آخر یا شمارهٔ پیگیری": "Últimos quatro dígitos ou número de seguimento",
+			"کارت‌های کالا در شبکه.": "Cartões de produto numa grelha.",
+			"کالاهای فروشگاه": "Produtos da loja",
+			"کالاهای فروشگاه با قیمت، عکس و ویژگی‌های هر کدام.": "Os produtos da loja com preço, fotos e características.",
+			"کد پستی": "Código postal",
+			"کد کالا": "Código do produto",
+			"کدی که خود فروشگاه به این کالا داده است؛ مثلاً SM-A55-256": "O código que a sua loja atribuiu a este produto; por exemplo SM-A55-256",
+			"کلید فرم": "Chave do formulário",
+			"کلید پیگیری": "Chave de seguimento",
+			"یک ردیف که می‌شود کشید.": "Uma linha que pode deslizar."
+		}
+	}
+}

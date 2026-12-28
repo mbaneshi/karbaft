@@ -21,7 +21,7 @@ const SHARED: &[(&str, &[&str], &str)] = &[
     ),
     (
         "ai_invocation",
-        &["core:agent", "core:retention"],
+        &["core:capability", "core:retention"],
         "retention deletes expired rows",
     ),
     (
