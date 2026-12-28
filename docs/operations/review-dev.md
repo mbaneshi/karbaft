@@ -42,3 +42,11 @@ gone, so no test of theirs started. Only those two were run again (153 and 1044 
 and `scripts/ci-verdict` still says CHECK FAIL for this tree until the merger accepts the two reasons (`--accept`).
 The first reason published says "whole check run again"; the later one is the right one.
 `scripts/test-same-program` is in neither ci.yml nor `mac-check` and was not run.
+
+## v0.18.46, before it is merged
+
+| commit | tree | result | results |
+|---|---|---|---|
+| 056278fa (on dev 67052936f) | 69e243918bad256081a6767c05e805fc7ee48d68 | 22 of 22 green, one run, 3585 s | `check-results/<tree>/steward-worker-3/5967-1798459939` |
+
+No part has fewer tests than on v0.18.45.
