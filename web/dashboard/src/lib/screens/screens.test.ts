@@ -34,7 +34,7 @@ const FILES: Record<string, ScreenDocument> = {
 
 const NAMES = Object.keys(SCREENS) as ScreenName[];
 /** The screens that also have a route's own drawing, and so a switch. */
-const SWITCHED = NAMES.filter((n) => n !== 'operator-home') as SwitchedScreen[];
+const SWITCHED = NAMES.filter((n) => n !== 'operator-home' && n !== 'bazdid-overview') as SwitchedScreen[];
 /** The operator home's two files, by language. */
 const HOME_FILES = ['operator-home.json'] as const;
 
@@ -93,18 +93,19 @@ describe('screen documents', () => {
 	it('the switch is off for every screen on merge', () => {
 		expect(NAMES.length).toBe(3);
 		expect(Object.keys(TREE_SCREENS).sort()).toEqual([...SWITCHED].sort());
-		expect(SWITCHED.length).toBe(2);
+		expect(SWITCHED.length).toBe(1);
 		for (const name of SWITCHED) {
 			expect(TREE_SCREENS[name], name).toBe(false);
 			expect(useTree(name), name).toBe(false);
 		}
 	});
 
-	it('the operator home has no switch', () => {
-		// It has one drawing, its document: there is nothing to switch between.
-		expect(Object.hasOwn(SCREENS, 'operator-home')).toBe(true);
-		expect(Object.hasOwn(TREE_SCREENS, 'operator-home')).toBe(false);
-		expect(SCREENS['operator-home'].screen).toBe('operator-home');
+	it('a screen with one drawing has no switch', () => {
+		// The operator home and the visits overview have one drawing, their document.
+		for (const name of ['operator-home', 'bazdid-overview'] as const) {
+			expect(Object.hasOwn(TREE_SCREENS, name)).toBe(false);
+			expect(SCREENS[name].screen).toBe(name);
+		}
 	});
 
 	it('the local switch turns every screen on', () => {
@@ -183,7 +184,7 @@ describe('screen documents', () => {
 			// a document without words is the same in every language
 			expect(english.SCREENS['daftar-table']).toEqual(FILES['daftar-table.json']);
 			expect(english.SCREENS['operator-home']).toEqual(worded(FILES['operator-home.json'], homeWords('en')));
-			expect(Object.values(english.TREE_SCREENS)).toEqual([false, false]);
+			expect(Object.values(english.TREE_SCREENS)).toEqual([false]);
 		} finally {
 			localStorage.removeItem('karb.dashboard.lang');
 			vi.resetModules();

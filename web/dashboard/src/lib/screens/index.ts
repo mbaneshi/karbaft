@@ -32,7 +32,7 @@ import operatorHome from './operator-home.json';
 export type ScreenName = 'bazdid-overview' | 'daftar-table' | 'operator-home';
 
 /** The screens that also have a route's own drawing, and so a switch. */
-export type SwitchedScreen = Exclude<ScreenName, 'operator-home'>;
+export type SwitchedScreen = Exclude<ScreenName, 'operator-home' | 'bazdid-overview'>;
 
 /** One hole the route fills: a filter of the node's bind, or one of its props. */
 export interface ScreenArgument {
@@ -107,7 +107,6 @@ export const SCREENS: Record<ScreenName, ScreenDocument> = {
  * turning one on is its own one-line change, after the founder has looked.
  */
 export const TREE_SCREENS: Record<SwitchedScreen, boolean> = {
-	'bazdid-overview': false,
 	'daftar-table': false
 };
 
