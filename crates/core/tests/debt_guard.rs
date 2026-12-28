@@ -44,10 +44,15 @@ const LANGUAGE_LINES_OUTSIDE_THE_KERNEL: usize = 78;
 /// Ways to register something in `ModuleBuilder` (`pub fn` of its `impl`).
 /// By this definition: v0.18.35 / dev b812767b8 / bundle 08924f46 = 16 / 16 / 16.
 const WAYS_TO_REGISTER: usize = 16;
-/// Server lines that know a module in any of three ways: SQL that names its
-/// table, a typed call (`karb_module_*`), or its id written as a string. One
-/// sum, each line once, so a tie that only changes its kind is no progress.
-/// By this definition: v0.18.35 / dev b812767b8 / bundle 08924f46 = 166 / 160 / 151.
+/// THE definition of "the server names a module" (one, for every report):
+/// a line of production code in `crates/server/src` that names a module in any
+/// of three ways, each line counted once: SQL on a table a module owns, a typed
+/// call (`karb_module_*`), or a module's id written as a string.
+/// A tie that only changes its kind is no progress. Any other count of "the
+/// server names a module" (a narrower one, by hand or by text search) is not
+/// this number and is not reported beside it.
+/// By this definition: v0.18.35 / dev b812767b8 / train 9ca369a13 and
+/// train/v0.18.37 c9c625b8a = 166 / 160 / 151 and 151.
 const SERVER_TO_MODULE_LINES: usize = 151;
 
 /// Lines in the modules' source that use SQL only SQLite has (`json_extract`,
