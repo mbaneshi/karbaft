@@ -1,6 +1,6 @@
 # Now
 
-**Updated: 2026-12-28 09:47 Tehran** by session 5, the supervisor. State of the hour: `.claude/skills/takeover/supervisor brief`.
+**Updated: 2026-12-28 09:59 Tehran** by session 5, the supervisor. State of the hour: `.claude/skills/takeover/supervisor brief`.
 The role and its limits: `docs/operations/SUPERVISOR_MANDATE.md`. The script and the mandate are in `dev` since #1390;
 FD-64 to FD-69 are in `dev` since carrier 1 (#1391).
 
@@ -113,7 +113,7 @@ customer's data, the law, access and servers; they have their own rows below.
 | command | `mcp` | `refactor/visitor-form-step`, `claude/job-only-commands` | who may call it: a set, same names as "who" |
 | authority | nobody | | yes/no and approval exist; limit, end date and passing on don't. After "who" |
 | (the text itself) | 3 | `docs/kernel-made-of` | `KERNEL.md`, the entry rule, rows FD-77 to FD-79 |
-| (the rules, while writing) | `modular` | | a warning after an edit, never a block. The map of what leaves server and kernel, two numbers per row, lines left and closed doors |
+| (the rules, while writing) | `modular` | `scratch/boundary-edit-hook`, `claude/server-kernel-map` (#1437) | the hook refuses today and becomes a warning, never a block. The map exists: two numbers per row, lines left and closed doors; F reads its rows, then it gets a test |
 | event ledger | 3 | `refactor/event-golden-and-names` | works, in `dev` |
 | outbound queue | verdict: steward worker 2; after it, open | `claude/old-prs-messages` | works; a message can be stopped before sending: the six old reminder pieces |
 | time | `mcp` | | works with the rights its module declares; the ledger calls every such actor "system". Count first |
@@ -123,8 +123,8 @@ customer's data, the law, access and servers; they have their own rows below.
 | claim on a resource | nobody | | two of them today, the wallet's hold and booking's slots. Trial later: a shop's stock |
 | **move 1:** a module's work leaves the server | `mcp`, `shop` (from 6) | `refactor/owner-work-train` `02d73102b`, `refactor/visitor-form-step` | one door built, F's names put in by `contract-crate`, second run by `13`, then F reads four names, then the founder; the form step on shop. Booking and shop are the pattern; no other module moves before it stands |
 | **move 2:** its tests stand beside it | `contract-crate` | `claude/tests-beside-booking` | |
-| **move 3:** no raw database query in it | `engine-spec` | `claude/module-without-raw-db` | count, sketch |
-| **move 4:** its texts and its registration are its own | `shop` (texts, after v0.18.38), `cell-spec` | `local/module-texts` | |
+| **move 3:** no raw database query in it | `module-db` (new, opened on the founder's word of 28 December) | `claude/module-db-1`; the count by `engine-spec` on `claude/module-without-raw-db` | small pieces, each merge lowers 387; reads by key and by filter are new SDK names: F, then the founder |
+| **move 4:** its texts and its registration are its own | `module-texts` (new, opened on the founder's word of 28 December); registration `cell-spec`, in v0.18.40 | `claude/module-texts-1`; ready pieces `local/module-texts`, `-2` | small pieces, each merge lowers 78 |
 | later: language, country, currency as data; business meaning out of the kernel | nobody | | after the pattern; each move out of the kernel is asked by itself |
 | **release and way back** | `CI throughput`, `accounts`, `contract-file`, 1 | `claude/cut-proof-rollback`, `ci/verdict-gate` | runs beside everything; never waits for a primitive |
 | **faults, and what the founder can see** | the areas below | `train/*` | goes into the next version |
