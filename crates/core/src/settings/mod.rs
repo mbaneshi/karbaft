@@ -32,6 +32,10 @@ pub trait SettingsGroup:
     /// Whether `/v1/schema` offers the group to the dashboard; a group with
     /// no editable field says `false` and is still saved through the API.
     const LISTED: bool = true;
+    /// Leave a stored key this program does not know out on read, with a
+    /// warning, and read the rest; writing stays strict. A group that a
+    /// later release will give a new key says `true` one release earlier.
+    const TOLERANT_READ: bool = false;
 
     /// Brings a value stored or sent in an older shape of this group to the
     /// current one (identity by default). Applied on read and before
@@ -95,6 +99,25 @@ struct Entry {
     listed: bool,
     typed_check: fn(&Value, Country) -> Result<(), FieldErrors>,
     upgrade: fn(Value) -> Value,
+    tolerant_read: bool,
+}
+
+impl Entry {
+    /// A stored value as read here: when the group is tolerant, the top-level
+    /// keys the schema does not know are left out (and named in the log);
+    /// the rest is kept.
+    fn known(&self, mut v: Value) -> Value {
+        let known = self.schema["properties"].as_object();
+        if let (true, Value::Object(o), Some(known)) = (self.tolerant_read, &mut v, known) {
+            o.retain(|k, _| known.contains_key(k) || warn_left_out(self.group, k));
+        }
+        v
+    }
+}
+
+fn warn_left_out(group: &str, key: &str) -> bool {
+    tracing::warn!(group, key, "unknown stored setting left out");
+    false
 }
 
 #[derive(Default)]
@@ -126,6 +149,7 @@ impl Registry {
                 Err(e) => Err(FieldErrors::root("invalid", e.to_string())),
             },
             upgrade: G::upgrade,
+            tolerant_read: G::TOLERANT_READ,
         });
     }
 
@@ -458,7 +482,7 @@ impl SettingsStore {
             version += 1;
             let actor = author.unwrap_or_else(|| "system".to_owned());
             let data = serde_json::from_str(&text)
-                .map(|value| (entry.upgrade)(value))
+                .map(|value| entry.known((entry.upgrade)(value)))
                 .map_err(|e| anyhow!("stored settings event corrupt: {e}"))?;
             let actor_kind = stored_kind.or_else(|| {
                 Some(
@@ -502,10 +526,10 @@ impl SettingsStore {
                 .await?;
         match row {
             Some((value, version)) => Ok((
-                (entry.upgrade)(
+                entry.known((entry.upgrade)(
                     serde_json::from_str(&value)
                         .map_err(|e| anyhow!("stored settings corrupt: {e}"))?,
-                ),
+                )),
                 version,
             )),
             None => Ok((entry.default.clone(), 0)),

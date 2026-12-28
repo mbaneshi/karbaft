@@ -480,6 +480,9 @@ impl ThemeSettings {
 
 impl SettingsGroup for ThemeSettings {
     const GROUP: &'static str = "theme";
+    /// A theme stored by a later release may hold a key this one lacks (the
+    /// way back reads it, leaves the key out): see docs/architecture/STORED_SHAPES.md.
+    const TOLERANT_READ: bool = true;
     const LABEL: &'static str = "رنگ و فونت";
     const AUDIT_VALUES: &'static [&'static str] = &[
         "preset",
