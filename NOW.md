@@ -1,6 +1,6 @@
 # Now
 
-**Updated: 2026-12-28 10:43 Tehran** by session 5, the supervisor. State of the hour: `.claude/skills/takeover/supervisor brief`.
+**Updated: 2026-12-28 10:44 Tehran** by session 5, the supervisor. State of the hour: `.claude/skills/takeover/supervisor brief`.
 The role and its limits: `docs/operations/SUPERVISOR_MANDATE.md`. The script and the mandate are in `dev` since #1390;
 FD-64 to FD-69 are in `dev` since carrier 1 (#1391).
 
@@ -19,7 +19,7 @@ The founder, to session 5: work goes on without them. **Nobody waits; nobody ask
 
 How session 5 reads it, so that nobody has to guess: a counter may not stand higher in `dev` after a merge than before it; a piece that needs a raise first looks for a way without one. A claim file for new kernel lines (`crates/core/line-budget`) is the ordinary way and no raise; `CORE_LINE_BUDGET` and `LINES_IN_A_CIRCLE` are not touched upwards. A version may go to karbaft.ir only if no reference picture and no page at rest looks different. New pieces that nobody can store yet may bring new reference pictures of their own; an existing one never changes. A new outside library waits. **Every move is allowed for this time, row by row of LEAVES.md;** until `scripts/move-only` is proven, a move gets a second session's run like everything else.
 
-**The one queue** (session 1 merges; `4` joins when the founder has said so in its own window): v0.18.41 is in `dev` (67052936f, 10:39) · next v0.18.42 small (`module-db-1`, `module-texts-2` to `-5`; joined by `13`), then `module-texts-6` to `-9` · then what changes no look: the header in a pack `85d85c23e`, same bytes #1432, the six numbers #1419, the map `claude/server-kernel-map`, focus #1429, documents `docs/fd80-to-83` · then P1, line A, `drift`, form fields, the free value, each reading only, each when its second run is green and no counter rises. From the start of a version's test until its tag nobody else merges.
+**The one queue** (session 1 merges; `4` joins when the founder has said so in its own window): v0.18.41 is in `dev` (67052936f, 10:39) · next v0.18.42 small (`module-db-1`, `module-texts-2` to `-5`; joined by `13`), then `module-texts-6` to `-9` · then what changes no look: the header in a pack `85d85c23e`, same bytes #1432, the six numbers #1419, the map `claude/server-kernel-map`, focus #1429, documents `docs/fd80-to-83` (de444d50f) · then P1, line A, `drift`, form fields, the free value, each reading only, each when its second run is green and no counter rises. From the start of a version's test until its tag nobody else merges.
 
 | Who | Now | Then |
 |---|---|---|
@@ -42,6 +42,7 @@ How session 5 reads it, so that nobody has to guess: a counter may not stand hig
 | `7` | watches the rule above: did anything since 2d894e94a loosen, remove or redefine a test, counter, measure or picture? In `dev` and in every branch of the queue | review of `scripts/move-only` |
 | `steward worker 1` | no code: door by door for the rows "Members and plans", "Sign-in and staff", "Notices and inbox", "Packs and samples": the name, the file, what in `core::sdk` does the same today, or "needs `F`" | |
 | `Karbaft architecture review` | reading only, nothing pushed: the same for "Files" and "Languages", in its own window | |
+| `steward` | proof, request by request, for the nine old pull requests that look finished; closes nothing | |
 | `accounts` | #1453 (the program doesn't depend on file times) for a second run | a pack with a second language in there-and-back: adds a check, takes none away |
 
 **The watch.** Session 5 looks every hour at every session, the queue and `dev`, wakes who is silent or gives the piece to somebody else. If the time at the top of this page is older than 90 minutes, `13` does the round and `1` merges nothing new until 5 answers. `F` measures `dev` every hour on its own and reports only to the founder. `cell-design`'s table in its own file is on `claude/style-labels-own-file` (9d430e00), for line A. Open for `F`: whether "turning" is only an element in place or also a moving ground, and whether "floating" includes a breathing glow (`2`).
