@@ -140,7 +140,7 @@ pub async fn build_app(config: Config) -> anyhow::Result<(Router, AppState)> {
     let (caps, gates) = capabilities_and_gates(&config)?;
     let (app, state) = build_app_with(config, modules, caps).await?;
     fleet_only_on_control_room(&state).await?;
-    crate::sms_alarm::spawn(&state, gates);
+    spawn_sms_alarm(&state, gates);
     Ok((app, state))
 }
 
@@ -177,13 +177,7 @@ async fn fleet_only_on_control_room(state: &AppState) -> anyhow::Result<()> {
 /// one starting version each, before any lane or job can write. Idempotent:
 /// a later boot finds nothing to do. Runs as the system actor.
 async fn backfill_documents(state: &AppState) -> anyhow::Result<()> {
-    let ctx = Ctx {
-        lang: None,
-        actor: Actor::system(),
-        clock: state.clock.clone(),
-        ids: state.ids.clone(),
-        cause: None,
-    };
+    let ctx = system_ctx(state);
     let n = karb_core::document::backfill(&state.pool, &ctx).await?;
     if n > 0 {
         tracing::info!(versions = n, "starting document versions written");
@@ -650,36 +644,64 @@ const ANALYTICS_EVERY: Duration = Duration::from_secs(60);
 /// Writes the visitor counts to the database every 60 s, each buffer in a
 /// task of its own.
 fn spawn_visit_flushes(state: &AppState) {
-    spawn_flush(state, "analytics-flush", |s| async move {
+    spawn_every(state, "analytics-flush", ANALYTICS_EVERY, |s| async move {
         s.analytics.flush(&s.pool).await.map(drop)
     });
-    spawn_flush(state, "bazdid-flush", |s| async move {
+    spawn_every(state, "bazdid-flush", ANALYTICS_EVERY, |s| async move {
         s.bazdid.flush(&s.pool, s.clock.now()).await
     });
 }
 
-/// A failed flush keeps its counts for the next tick, a panic restarts the
-/// task (H0-5).
-fn spawn_flush<F, Fut>(state: &AppState, name: &'static str, flush: F)
+/// Watches the phone gateways ([`crate::sms_alarm`]). Nothing runs without
+/// one.
+fn spawn_sms_alarm(state: &AppState, gates: Vec<Arc<SmsGate>>) {
+    if gates.is_empty() {
+        return;
+    }
+    let gates = Arc::new(gates);
+    spawn_every(state, "sms-alarm", Duration::from_secs(30), move |s| {
+        let gates = gates.clone();
+        async move {
+            crate::sms_alarm::look(&s.pool, &system_ctx(&s), &gates).await;
+            Ok(())
+        }
+    });
+}
+
+/// Runs `work` every `every`, not while the site is closed for an upgrade.
+/// A failed run is logged and tried again at the next tick, a panic restarts
+/// the task (H0-5).
+fn spawn_every<F, Fut>(state: &AppState, name: &'static str, every: Duration, work: F)
 where
     F: Fn(AppState) -> Fut + Clone + Send + 'static,
     Fut: Future<Output = anyhow::Result<()>> + Send + 'static,
 {
     let site = state.clone();
     supervise_on(&state.tasks, name, move || {
-        let (state, flush) = (site.clone(), flush.clone());
+        let (state, work) = (site.clone(), work.clone());
         async move {
-            let mut tick = tokio::time::interval(ANALYTICS_EVERY);
+            let mut tick = tokio::time::interval(every);
             tick.set_missed_tick_behavior(MissedTickBehavior::Delay);
             loop {
                 tick.tick().await;
                 state.maintenance.open().await;
-                if let Err(e) = flush(state.clone()).await {
-                    tracing::warn!(error = %e, task = name, "flush failed; will retry");
+                if let Err(e) = work(state.clone()).await {
+                    tracing::warn!(error = %e, task = name, "background work failed; will retry");
                 }
             }
         }
     });
+}
+
+/// The context of work the server does by itself.
+fn system_ctx(state: &AppState) -> Ctx {
+    Ctx {
+        lang: None,
+        actor: Actor::system(),
+        clock: state.clock.clone(),
+        ids: state.ids.clone(),
+        cause: None,
+    }
 }
 
 /// Wallet holds taken before each hold had its own expiry job (#702): the
