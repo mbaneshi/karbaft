@@ -424,31 +424,56 @@ MOVED.update({
         both(edit("crates/server/src/go.rs", GO, ""), add("crates/server/src/to.rs", "\n" + GO), lambda t: tidy(t))),
 })
 
-# Stands in for leaves_map.rs: under UPDATE_LEAVES it writes what it "counts" into the page.
+# Stands in for leaves_map.rs: under UPDATE_LEAVES it writes what it counts into the page.
+# Lines are the lines of a row's files; a door is a line that names `door_`.
 STAND_IN = """#[test]
 fn write_the_counted_numbers() {
     if std::env::var_os("UPDATE_LEAVES").is_none() {
         return;
     }
     let root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
-    let page = root.join("docs/architecture/LEAVES.md");
-    let mut text = std::fs::read_to_string(&page).unwrap();
-    if let Ok(counted) = std::fs::read_to_string(root.join("counted.txt")) {
-        text = text.replace("| 40 |", &format!("| {} |", counted.trim()));
+    let path = root.join("docs/architecture/LEAVES.md");
+    let page = std::fs::read_to_string(&path).unwrap();
+    let files = page.split_once("\\n## Files\\n").unwrap().1;
+    let mut out = String::new();
+    for line in page.lines() {
+        let cells: Vec<&str> = line.split('|').map(str::trim).collect();
+        let name = cells.get(1).copied().unwrap_or("");
+        let list = files.lines().find(|l| l.starts_with(&format!("- **{name}**")));
+        match list {
+            Some(list) if cells.len() == 7 => {
+                let (mut lines, mut doors) = (0, 0);
+                for file in list.split('`').skip(1).step_by(2) {
+                    let (krate, rest) = file.split_once('/').unwrap();
+                    let at = root.join(format!("crates/{krate}/src/{rest}"));
+                    let text = std::fs::read_to_string(at).unwrap_or_default();
+                    lines += text.lines().count();
+                    doors += text.lines().filter(|l| l.contains("door_")).count();
+                }
+                let doors = if name.starts_with("Stays") { "-".to_owned() } else { doors.to_string() };
+                out.push_str(&format!("| {name} | {} | {lines} | {doors} | {} |\\n", cells[2], cells[5]));
+            }
+            _ => {
+                out.push_str(line);
+                out.push('\\n');
+            }
+        }
     }
-    std::fs::write(page, text).unwrap();
+    std::fs::write(path, out).unwrap();
 }
 """
 
 PAGE = """| Row | Where it goes | Lines | Doors | Calls |
 |---|---|---|---|---|
-| Words | the kernel | 40 | 1 | 1 |
-| Stays: kernel | stays | 9 | – | – |
+| Words | the shop module | 0 | 0 | 1 |
+| Other | the shop module | 0 | 0 | 1 |
+| Stays: server | stays | 0 | - | - |
 
 ## Files
 
 - **Words** `server/words.rs`, `server/limits.rs`, `server/spare.rs`
-- **Stays: kernel** `core/text.rs`, `server/other.rs`
+- **Other** `server/second.rs`
+- **Stays: server** `server/other.rs`, `server/keep.rs`
 """
 LEAVES = "docs/architecture/LEAVES.md"
 
@@ -565,70 +590,166 @@ def main():
             code, out = run(tree, was, commit(tree, name), script)
             report(name, code == (0 if shown else 1) and reason in out, out)
 
-        # The map of what leaves: a row that falls is progress; a row may not rise or take a file over.
+        def numbers(t):
+            """debt_guard's constants as this tree counts."""
+            found = guard_counts(t, work)
+            path = "crates/core/tests/debt_guard.rs"
+            write(t, path, re.sub(r"(?m)^(const ([A-Z_]+): usize = )\d+;",
+                                  lambda m: f"{m[1]}{found[LISTED.get(m[2], m[2])]};", read(os.path.join(t, path))))
+
+        # The map of what leaves: a row falls only for code that left it for a module.
+        twice = "pub fn twice(n: usize) -> usize {\n    n * 2\n}\n"
+        constant = "pub const SPARE: usize = 3;\n"
+        tag = "pub struct Tag;\n\nimpl Tag {\n    pub fn tag() -> usize {\n        1\n    }\n}\n"
+        door = "pub fn opens() {\n    let door_one = 1;\n    let _ = door_one;\n}\n"
+        capped = "pub fn capped() -> usize {\n    LIMIT\n}\n"
+        limit_use = "use crate::limits::LIMIT;\n\n"
+        SPARE = "crates/server/src/spare.rs"
+        KEEP = "crates/server/src/keep.rs"
+        OTHER = "crates/server/src/other.rs"
+        SHOP = "crates/modules/shop/src/lib.rs"
+
+        def counted(t):
+            """The page as the map counts this tree."""
+            binary = os.path.join(work, "map")
+            env = dict(os.environ, CARGO_MANIFEST_DIR=os.path.join(t, "crates/core"), UPDATE_LEAVES="1")
+            subprocess.run(["rustc", "--edition", "2024", "--test", os.path.join(t, "crates/core/tests/leaves_map.rs"),
+                            "-o", binary], check=True, env=env, cwd=work, capture_output=True)
+            subprocess.run([binary], check=True, env=env, capture_output=True)
+
+        def cells(t, row):
+            line = next(x for x in read(os.path.join(t, LEAVES)).split("\n") if x.startswith(f"| {row} |"))
+            return [x.strip() for x in line.split("|")]
+
+        def set_cell(t, row, column, value):
+            was = cells(t, row)
+            now = list(was)
+            now[column] = str(value)
+            edit(LEAVES, "| " + " | ".join(was[1:-1]) + " |", "| " + " | ".join(now[1:-1]) + " |")(t)
+
+        def with_map(t):
+            write(t, LEAVES, PAGE)
+            write(t, "crates/core/tests/leaves_map.rs", STAND_IN)
+            write(t, SPARE, limit_use + "\n".join([capped, constant, tag, door]))
+            write(t, KEEP, limit_use + "pub fn kept() -> usize {\n    LIMIT\n}\n")
+            write(t, "crates/server/src/second.rs", "pub fn second() {}\n")
+            write(t, "crates/engine/Cargo.toml", manifest("karb-engine"))
+            write(t, "crates/engine/src/lib.rs", "pub fn run() {}\n")
+            edit("crates/server/src/lib.rs", "pub mod words;\n",
+                 "pub mod keep;\npub mod second;\npub mod spare;\npub mod words;\n")(t)
+            tidy(t)
+            counted(t)
+
         git(tree, "checkout", "-q", "-f", "-B", "fault", base)
         git(tree, "clean", "-q", "-fd")
-        write(tree, LEAVES, PAGE)
-        write(tree, "crates/core/tests/leaves_map.rs", STAND_IN)
-        write(tree, "crates/server/src/spare.rs", "pub fn spare() {}\n")
-        edit("crates/server/src/lib.rs", "pub mod words;\n", "pub mod spare;\npub mod words;\n")(tree)
-        tidy(tree)
+        with_map(tree)
         mapped = commit(tree, "base with the map")
-        git(tree, "push", "-q", "-f", "origin", f"{mapped}:dev")
 
-        def twice_leaves(t):
-            edit(W, "pub fn twice(n: usize) -> usize {\n    n * 2\n}\n\n", "")(t)
-            add("crates/server/src/other.rs", "\npub fn twice(n: usize) -> usize {\n    n * 2\n}\n")(t)
+        def move(piece, source, target):
+            def change(t):
+                edit(source, piece, "")(t)
+                add(target, "\n" + piece)(t)
+                tidy(t)
+            return change
 
-        def spare_into_a_row_that_stays(t):
-            os.remove(os.path.join(t, "crates/server/src/spare.rs"))
-            edit("crates/server/src/lib.rs", "pub mod spare;\n", "")(t)
-            add("crates/server/src/other.rs", "\npub fn spare() {}\n")(t)
+        def capped_to_keep(t):
+            edit(SPARE, limit_use, "")(t)
+            move(capped, SPARE, KEEP)(t)
 
-        name = "4 a whole file moved into a row that stays"
-        if only in name:
-            git(tree, "checkout", "-q", "-f", "-B", "fault", mapped)
-            git(tree, "clean", "-q", "-fd")
-            spare_into_a_row_that_stays(tree)
-            edit(LEAVES, "| 40 |", "| 36 |")(tree)
-            code, out = run(tree, mapped, commit(tree, name), script)
-            report(name, code == 1 and "not counted: Words lines 40 -> 36" in out
-                   and "no guard counter and no LEAVES row" in out, out)
+        def only_cell(row, column, change):
+            """Move, then write just one number of the page as the map counts it."""
+            def both_steps(t):
+                before = read(os.path.join(t, LEAVES))
+                change(t)
+                counted(t)
+                value = cells(t, row)[column]
+                write(t, LEAVES, before)
+                set_cell(t, row, column, value)
+            return both_steps
 
-        for name, change, passes, reason in (
-            ("4 a row of the map falls", edit(LEAVES, "| 40 |", "| 36 |"), True, "MOVE ONLY"),
-            ("y5 a function into a row that stays is printed", edit(LEAVES, "| 40 |", "| 36 |"), True,
-             "moved into a row that stays: fn twice, Words -> Stays: kernel"),
-            ("4 a row of the map falls and one that stays grows",
-             both(edit(LEAVES, "| 40 |", "| 36 |"), edit(LEAVES, "| 9 |", "| 13 |")), True, "MOVE ONLY"),
-            ("4 a row of the map rises", edit(LEAVES, "| 40 | 1 |", "| 36 | 2 |"), False, "doors went up"),
+        def truthful(change):
+            def both_steps(t):
+                change(t)
+                counted(t)
+            return both_steps
+
+        none = "no guard counter and no LEAVES row"
+        in_stays = "of it now stands in the row Stays: server"
+        to_keep = move(twice, W, KEEP)
+        for name, change, passes, reasons in (
+            ("y8 an honest move from a row to a module counts", truthful(move(twice, W, SHOP)), True,
+             ("down: Words lines", "MOVE ONLY")),
+            ("y8 1 a function into a row that stays", truthful(to_keep), False, (in_stays, none)),
+            ("y8 2 the same with the number of that row left", only_cell("Words", 3, to_keep), False, (in_stays, none)),
+            ("y8 3 the same with one use line fewer", truthful(capped_to_keep), False, (in_stays, none)),
+            ("y8 4 one into a row that stays and one out to a module",
+             truthful(both(to_keep, move(door, SPARE, SHOP))), False, (in_stays, none)),
+            ("y8 5 a const into a file that stays", truthful(move(constant, SPARE, KEEP)), False,
+             ("const SPARE " + in_stays, none)),
+            ("y8 5 an impl into a file that stays", truthful(move(tag, SPARE, KEEP)), False, (in_stays, none)),
+            ("y8 6 a function whose going lowers only the doors", only_cell("Words", 4, move(door, SPARE, KEEP)), False,
+             ("not counted: Words doors 2 -> 0", in_stays, none)),
+            ("y8 7 from one row into another",
+             truthful(move(twice, W, "crates/server/src/second.rs")), False, ("in the row Other", none)),
+            ("y8 8 from the server to the engine", truthful(move(twice, W, "crates/engine/src/lib.rs")), False,
+             ("in no row and no module", none)),
             ("4 a file relabelled into a row that stays",
-             edit(LEAVES, "`server/words.rs`, `server/limits.rs`, `server/spare.rs`\n- **Stays: kernel** ",
-                  "`server/limits.rs`, `server/spare.rs`\n- **Stays: kernel** `server/words.rs`, "),
-             False, "list of files changed"),
-            ("4 a list of files grows", edit(LEAVES, "`core/text.rs`,", "`core/text.rs`, `core/sdk.rs`,"),
-             False, "list of files changed"),
+             both(truthful(move(twice, W, SHOP)), edit(LEAVES, "`server/words.rs`, ", ""),
+                  edit(LEAVES, "`server/other.rs`", "`server/words.rs`, `server/other.rs`")),
+             False, ("list of files changed",)),
+            ("4 a list of files grows",
+             both(truthful(move(twice, W, SHOP)), edit(LEAVES, "`server/other.rs`", "`core/sdk.rs`, `server/other.rs`")),
+             False, ("list of files changed",)),
         ):
             if only not in name:
                 continue
             git(tree, "checkout", "-q", "-f", "-B", "fault", mapped)
             git(tree, "clean", "-q", "-fd")
-            twice_leaves(tree)
+            git(tree, "push", "-q", "-f", "origin", f"{mapped}:dev")
             change(tree)
             code, out = run(tree, mapped, commit(tree, name), script)
-            report(name, (code == 0) == passes and reason in out, out)
+            report(name, (code == 0) == passes and all(r in out for r in reasons), out)
+
+        name = "4 a row of the map rises"
+        if only in name:
+            git(tree, "checkout", "-q", "-f", "-B", "fault", mapped)
+            git(tree, "clean", "-q", "-fd")
+            git(tree, "push", "-q", "-f", "origin", f"{mapped}:dev")
+            truthful(move(twice, W, SHOP))(tree)
+            set_cell(tree, "Words", 4, 5)
+            code, out = run(tree, mapped, commit(tree, name), script)
+            report(name, code == 1 and "doors went up" in out, out)
+
         name = "y7 a fall of the map that BASE's tree already had"
         if only in name:
             git(tree, "checkout", "-q", "-f", "-B", "fault", mapped)
             git(tree, "clean", "-q", "-fd")
-            write(tree, "counted.txt", "36\n")
+            real = int(cells(tree, "Words")[3])
+            set_cell(tree, "Words", 3, real + 4)
             late = commit(tree, "base: the map is behind the tree")
             git(tree, "push", "-q", "-f", "origin", f"{late}:dev")
-            twice_leaves(tree)
-            edit(LEAVES, "| 40 |", "| 36 |")(tree)
+            move(door, SPARE, W)(tree)
+            set_cell(tree, "Words", 3, real)
             code, out = run(tree, late, commit(tree, name), script)
-            report(name, code == 1 and "BASE's tree does not count more than that" in out
-                   and "no guard counter and no LEAVES row" in out, out)
+            report(name, code == 1 and "BASE's tree does not count more than that" in out and none in out, out)
+
+        name = "y8 a counter falls inside a module and the map stays"
+        if only in name:
+            git(tree, "checkout", "-q", "-f", "-B", "fault", base)
+            git(tree, "clean", "-q", "-fd")
+            with_map(tree)
+            write(tree, SHOP, "pub mod more;\nuse sqlx::SqlitePool;\n\npub fn load(_: &SqlitePool) {}\n")
+            write(tree, "crates/modules/shop/src/more.rs", "use sqlx::SqlitePool;\n\npub fn keep(_: &SqlitePool) {}\n")
+            numbers(tree)
+            tidy(tree)
+            inside = commit(tree, "base: a module with the map beside")
+            git(tree, "push", "-q", "-f", "origin", f"{inside}:dev")
+            edit(SHOP, "use sqlx::SqlitePool;\n\npub fn load(_: &SqlitePool) {}\n", "")(tree)
+            add("crates/modules/shop/src/more.rs", "\npub fn load(_: &SqlitePool) {}\n")(tree)
+            numbers(tree)
+            tidy(tree)
+            code, out = run(tree, inside, commit(tree, name), script)
+            report(name, code == 0 and "down: SQLITE_TYPES" in out and out.rstrip().endswith("MOVE ONLY"), out)
         git(tree, "push", "-q", "-f", "origin", f"{base}:dev")
 
         # Raw SQL and SQLite types: the modules' counters against the whole workspace.
@@ -638,13 +759,6 @@ def main():
                 '    let _ = (pool, sqlx::query("SELECT rowid FROM item"));\n}\n')
         write(tree, "crates/modules/shop/src/lib.rs", "pub mod more;\nuse sqlx::SqlitePool;\n\n" + load)
         write(tree, "crates/modules/shop/src/more.rs", "use sqlx::SqlitePool;\n\npub fn keep(_: &SqlitePool) {}\n")
-
-        def numbers(t):
-            """debt_guard's constants as this tree counts."""
-            found = guard_counts(t, work)
-            path = "crates/core/tests/debt_guard.rs"
-            write(t, path, re.sub(r"(?m)^(const ([A-Z_]+): usize = )\d+;",
-                                  lambda m: f"{m[1]}{found[LISTED.get(m[2], m[2])]};", read(os.path.join(t, path))))
 
         numbers(tree)
         tidy(tree)

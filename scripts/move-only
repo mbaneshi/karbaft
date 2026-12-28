@@ -24,7 +24,9 @@ What must hold:
     boundary_ratchet.json per leak, a row of docs/architecture/LEAVES.md once dev has it).
     Raw SQL and SQLite types are also summed over every crate by debt_guard's measures: the
     sum may not rise, and a fall in the modules counts only if the sum fell as much. A row
-    of LEAVES.md does not fall because a whole file of it now stands in a row that stays;
+    of LEAVES.md falls only where BASE's map counts fewer on HEAD's tree than on BASE's, an item
+    of it (of any kind) went to a module or is gone, and none went to another row or elsewhere;
+    a falling guard counter is enough on its own;
  5. the checks of scripts/boundary-check pass on HEAD;
  6. every Rust item of BASE stands in HEAD with the same tokens, and every name in it
     means the same item as before. Left over may only be `use`, `mod`, visibility and
@@ -65,6 +67,8 @@ Limits, so that a pass is not read as more than it is:
    test holds that, and this script cannot run it (it needs cargo).
  - moved code can bring an outside trait's import into a file where an unmoved function calls
    a method of the same name; it passes and nothing is printed (accepted inside one crate).
+ - for a row of LEAVES.md, "in a module" is not the same as "where the row says it goes":
+   a person looks at the target.
 It is strict on purpose: an honest move can be refused. Then it is not this gate's.
 
 Scope: NOT is a good reason to stop. MOVE ONLY counts for plain functions, constants, types
@@ -1763,7 +1767,32 @@ def row_of(places, path):
     return next((r for p, r in places.items() if short == p or (p.endswith("/") and short.startswith(p))), None)
 
 
-def leaves(old, new, counted, head_tree, pairs, reasons, notes):
+def left_the_row(places, head_tree, items):
+    """Rows that have a fall to claim, and why others do not. `items` are BASE's."""
+    left, why = set(), {}
+    for x in items:
+        was = row_of(places, x.module.file)
+        if not was or was.startswith("Stays"):
+            continue
+        y = x.match
+        if y is None:
+            left.add(was)
+            continue
+        file = y.module.file
+        now = row_of(places, file)
+        if now == was:
+            continue
+        parts = file.split("/")
+        if now:
+            why[was] = f"{x.kind} {x.name} of it now stands in the row {now}"
+        elif parts[:2] == ["crates", "modules"] and "/".join(parts[:3] + ["module.toml"]) in head_tree and counted_place(y):
+            left.add(was)
+        else:
+            why[was] = f"{x.kind} {x.name} of it now stands in {file}, in no row and no module"
+    return left, why
+
+
+def leaves(old, new, counted, head_tree, items, reasons, notes):
     def read(text):
         rows, places, frame, files, listing = {}, {}, [], [], False
         for line in text.split("\n"):
@@ -1783,23 +1812,18 @@ def leaves(old, new, counted, head_tree, pairs, reasons, notes):
 
     a, pa, fa, la = read(old)
     b, pb, fb, lb = read(new)
-    # what leaves_map counts on BASE's tree: a fall is one below that, too
-    real = read(counted)[0] if counted else {}
+    # what BASE's leaves_map counts on each tree: a row falls only where that does
+    real = {side: read(page)[0] for side, page in counted.items()}
+    left, why = left_the_row(pa, head_tree, items)
+
+    def number(side, name, k):
+        cell = real.get(side, {}).get(name, ("", "", ""))[k].replace(",", "")
+        return int(cell) if cell.isdigit() else None
     down = []
     if fa != fb or set(a) != set(b) or not a:
         reasons.append(f"{LEAVES}: more than numbers changed")
     if la != lb:
         reasons.append(f"{LEAVES}: a row's list of files changed")
-    # A whole file that now stands in a row that stays has not left: its old row did not fall.
-    stayed = set()
-    for x, y in pairs:
-        was, now = row_of(pa, x.module.file), row_of(pb, y.module.file)
-        if x.module.file not in head_tree and was and now and not was.startswith("Stays") and now.startswith("Stays"):
-            stayed.add(was)
-    for x, y in pairs:
-        was, now = row_of(pa, x.module.file), row_of(pb, y.module.file)
-        if x.kind == "fn" and was and now and not was.startswith("Stays") and now.startswith("Stays"):
-            notes.append(f"moved into a row that stays: fn {x.name}, {was} -> {now}")
     for name in set(a) & set(b):
         if a[name][0] != b[name][0]:
             reasons.append(f"{LEAVES}: where `{name}` goes changed")
@@ -1808,12 +1832,19 @@ def leaves(old, new, counted, head_tree, pairs, reasons, notes):
             if x.isdigit() and y.isdigit():
                 if int(y) > int(x):
                     reasons.append(f"{LEAVES}: {name} {what} went up {x} -> {y}")
-                elif int(y) < int(x) and name in stayed:
-                    notes.append(f"not counted: {name} {what} {x} -> {y}, a file of it now stands in a row that stays")
-                elif int(y) < int(x) and not (name in real and int(y) < int(real[name][k].replace(",", ""))):
-                    notes.append(f"not counted: {name} {what} {x} -> {y}, BASE's tree does not count more than that")
                 elif int(y) < int(x):
-                    down.append(f"{name} {what} {x} -> {y}")
+                    fall = f"{name} {what} {x} -> {y}"
+                    was, now = number("base", name, k), number("head", name, k)
+                    if was is None or int(y) >= was:
+                        notes.append(f"not counted: {fall}, BASE's tree does not count more than that")
+                    elif now is None or now >= was:
+                        notes.append(f"not counted: {fall}, HEAD's tree counts no fewer")
+                    elif name in why:
+                        notes.append(f"not counted: {fall}, {why[name]}")
+                    elif name not in left:
+                        notes.append(f"not counted: {fall}, nothing of the row went to a module or is gone")
+                    else:
+                        down.append(fall)
             elif x != y:
                 reasons.append(f"{LEAVES}: {name} {what} is not a number")
     return down
@@ -2032,7 +2063,7 @@ def run_guards(base, head, judges_ok, work, counted, reasons, notes):
             reasons.append(f"cannot count BASE for {LEAVES}")
         else:
             with open(os.path.join(root, LEAVES), encoding="utf-8") as f:
-                counted["page"] = f.read()
+                counted["base"] = f.read()
     shutil.rmtree(root)
     head.write(root)
     for path in sorted(head.tree):
@@ -2042,6 +2073,18 @@ def run_guards(base, head, judges_ok, work, counted, reasons, notes):
             if r.returncode:
                 reasons.append(f"not in rustfmt's layout (the counters count lines): {path} (or a module it declares)")
     after = counts(base_judges)
+    if "base" in counted and head.bytes(LEAVES) is not None:  # HEAD's tree, by BASE's map and page
+        page = os.path.join(root, LEAVES)
+        with open(page, "wb") as f:
+            f.write(base.bytes(LEAVES))
+        r = run(base_judges, MAP, "crates/core", "--quiet", more={"UPDATE_LEAVES": "1"})
+        if r.returncode:
+            reasons.append(f"cannot count HEAD for {LEAVES}")
+        else:
+            with open(page, encoding="utf-8") as f:
+                counted["head"] = f.read()
+        with open(page, "wb") as f:
+            f.write(head.bytes(LEAVES))
     all_after = workspace_sql(base_judges)
     notes.append("over the whole workspace: " + " ".join(f"{k}={all_before[k]}->{all_after[k]}" for k in all_before))
     for name, was in all_before.items():
@@ -2160,7 +2203,7 @@ def judge(base_name, head_name, reasons, notes):
         if (base.bytes(LEAVES) is None) != (head.bytes(LEAVES) is None):
             reasons.append(f"{LEAVES} appeared or disappeared")
         elif base.bytes(LEAVES) is not None:
-            out += leaves(base.text(LEAVES), head.text(LEAVES), counted.get("page"), head.tree, pairs, reasons, notes)
+            out += leaves(base.text(LEAVES), head.text(LEAVES), counted, head.tree, rbase.items if rbase else [], reasons, notes)
         if base.bytes(MODULE_TEXTS) != head.bytes(MODULE_TEXTS):
             x, y = json.loads(base.text(MODULE_TEXTS)), json.loads(head.text(MODULE_TEXTS))
             reasons.extend(f"a guard counter went up: moduleTextsInShared {k}" for k in y if y[k] > x.get(k, 0))
