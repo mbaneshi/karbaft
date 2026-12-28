@@ -1585,6 +1585,13 @@
             "default": true,
             "type": "boolean",
             "x-label": "جست‌وجو"
+          },
+          "zeroWords": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object",
+            "x-label": "نوشتهٔ صفر"
           }
         },
         "required": [],
@@ -1595,7 +1602,8 @@
           "idPrefix",
           "openKey",
           "layout",
-          "count"
+          "count",
+          "zeroWords"
         ]
       },
       "slots": [],

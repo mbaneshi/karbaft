@@ -32,6 +32,17 @@ use karb_core::sdk::{
 
 /// The shop pages' fixed wording, `[fa, ar, en]` (ADR 0028, slice 4).
 const WORDING: &[(&str, [&str; 3])] = &[
+    ("shop.in_stock", ["موجود", "متوفر", "In stock"]),
+    (
+        "shop.out_of_stock",
+        ["ناموجود", "غير متوفر", "Out of stock"],
+    ),
+    ("shop.published", ["منتشرشده", "منشور", "Published"]),
+    ("shop.draft", ["پیش‌نویس", "مسودة", "Draft"]),
+    (
+        "shop.ask_price",
+        ["تماس بگیرید", "اتصل بنا", "Ask for the price"],
+    ),
     ("shop.products", ["محصولات", "المنتجات", "Products"]),
     ("shop.path", ["مسیر", "المسار", "Breadcrumb"]),
     ("shop.categories", ["دسته‌ها", "الفئات", "Categories"]),

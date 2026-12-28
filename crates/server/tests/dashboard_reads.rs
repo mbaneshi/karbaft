@@ -230,6 +230,18 @@ async fn who_may_read_the_record_gets_every_field_unmasked() {
     let dash = t.json("/v1/dashboard", &desk).await;
     assert_eq!(dash["screens"].as_array().unwrap().len(), 2);
     assert_eq!(dash["reads"].as_array().unwrap().len(), 2);
+    // The words of every key, in the reader's language; the schema keeps the key.
+    for (lang, word) in [
+        ("fa", "ناموجود"),
+        ("en", "Out of stock"),
+        ("pt", "Esgotado"),
+    ] {
+        let dash = t.json(&format!("/v1/dashboard?lang={lang}"), &desk).await;
+        assert_eq!(dash["words"]["shop.out_of_stock"], word);
+        let words = dash["words"].as_object().unwrap();
+        assert!(words.values().all(|w| w != "??"), "{words:?}");
+        assert!(words.contains_key("shop.ask_price"));
+    }
 }
 
 #[tokio::test]

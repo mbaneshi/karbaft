@@ -30,9 +30,6 @@
 
 	const title = $derived(columns.find((c) => c.key === titleColumn) ?? columns[0]);
 
-	/** A list with no picture column has no picture area: «no photo» on every card would be noise. */
-	const pictured = $derived(columns.some((c) => c.show?.as === 'image'));
-
 	function card(row: Row) {
 		const name = row.cells[title.key];
 		let image: { src: string; alt: string } | null = null;
@@ -73,7 +70,7 @@
 	const cards = $derived(rows.map((row) => ({ row, ...card(row) })));
 </script>
 
-<ul class={['grid', !pictured && 'plain']} aria-label={label}>
+<ul class="grid" aria-label={label}>
 	{#each cards as c (c.row.key)}
 		<li>
 			<PhotoCard title={c.title} image={c.image} alt={c.alt} note={c.note} value={c.value} badges={c.badges} />
@@ -96,9 +93,6 @@
 		display: grid;
 		min-inline-size: 0;
 		max-inline-size: 22rem;
-	}
-	.plain :global(.photo-card > .photo) {
-		display: none;
 	}
 	/* The whole card is the button's target. */
 	.open {

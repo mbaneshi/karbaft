@@ -17,7 +17,6 @@ import * as reads from '$lib/api/moduleReads';
 import * as mods from '$lib/api/modules';
 import { KIT_DATA } from '$lib/messages/kit-data';
 import { PATTERNS } from '$lib/messages/patterns';
-import { showAmount } from '$lib/money';
 import { readOnlyContext } from '$lib/readOnly';
 import { session } from '$lib/session.svelte';
 import type { ModuleInfo } from '$lib/types';
@@ -27,7 +26,7 @@ import Page from './+page.svelte';
 /** As `crates/modules/shop/screens/products.json`, which the server serves and checks at boot. */
 const SCREEN = {
 	screen: 'shop-products',
-	root: { id: '', type: 'view', children: [{ id: 'records', type: 'list-detail', props: { idPrefix: 'shop-', layout: 'cards', count: true }, bind: { from: 'shop.product_list' } }] }
+	root: { id: '', type: 'view', children: [{ id: 'records', type: 'list-detail', props: { idPrefix: 'shop-', layout: 'cards', count: true, zeroWords: { 'data.price_rial': 'shop.ask_price' } }, bind: { from: 'shop.product_list' } }] }
 };
 const schema = {
 	type: 'object',
@@ -36,7 +35,7 @@ const schema = {
 		name: { type: 'string' },
 		category: { type: 'string', 'x-ref': 'shop_category' },
 		price_rial: { type: 'integer', 'x-money': true },
-		in_stock: { type: 'boolean', 'x-labels': ['موجود', 'ناموجود'] },
+		in_stock: { type: 'boolean', 'x-labels': { true: 'shop.in_stock', false: 'shop.out_of_stock' } },
 		published: { type: 'boolean' },
 		photos: { type: 'array', items: { $ref: '#/$defs/Photo' } }
 	},
@@ -58,7 +57,8 @@ beforeEach(() => {
 	]);
 	vi.mocked(reads.moduleDashboard).mockResolvedValue({
 		screens: [SCREEN],
-		reads: [{ name: 'shop.product_list', record: 'shop_product', filters: ['category', 'in_stock', 'published'] }]
+		reads: [{ name: 'shop.product_list', record: 'shop_product', filters: ['category', 'in_stock', 'published'] }],
+		words: { 'shop.in_stock': 'موجود', 'shop.out_of_stock': 'ناموجود', 'shop.ask_price': 'تماس بگیرید' }
 	});
 	vi.mocked(reads.readPage).mockResolvedValue({ items: [PRODUCT], next: null, count: 1, total: 6 });
 	vi.mocked(entities.listEntities).mockImplementation(async (type) => ({
@@ -73,7 +73,7 @@ describe('the product list drawn from data', () => {
 		expect(await dom.findByRole('button', { name: 'قاب' })).toBeInTheDocument();
 		expect(await dom.findAllByText('قاب‌ها')).not.toHaveLength(0);
 		expect(dom.getByRole('img', { name: 'از روبه‌رو' })).toHaveAttribute('src', '/media/m1?w=480');
-		expect(dom.getByText(showAmount(0, 'IRR', 'rial'))).toBeInTheDocument();
+		expect(dom.getByText('تماس بگیرید')).toBeInTheDocument();
 		expect(dom.getByText('ناموجود')).toBeInTheDocument();
 		expect(dom.getByText('۱ کالا')).toBeInTheDocument();
 		expect(dom.getByRole('button', { name: PATTERNS.create('کالا') })).toBeInTheDocument();

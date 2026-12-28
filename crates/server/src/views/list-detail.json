@@ -12,7 +12,8 @@
       "idPrefix",
       "openKey",
       "layout",
-      "count"
+      "count",
+      "zeroWords"
     ],
     "required": [],
     "additionalProperties": false,
@@ -43,6 +44,11 @@
         "x-label": "چیدمان فهرست",
         "enum": ["table", "cards"],
         "x-labels": ["جدول", "کارت"]
+      },
+      "zeroWords": {
+        "type": "object",
+        "additionalProperties": { "type": "string" },
+        "x-label": "نوشتهٔ صفر"
       },
       "count": {
         "type": "boolean",

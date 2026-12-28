@@ -43,7 +43,7 @@ const rowOf = (e: EntityRow, columns: string[]): Row => ({
 });
 
 export async function moduleRecords(name: string, fixed: Record<string, unknown>): Promise<RecordsSource> {
-	const [{ reads }, all] = await Promise.all([moduleDashboard(), modules()]);
+	const [{ reads, words }, all] = await Promise.all([moduleDashboard(), modules()]);
 	const read = reads.find((r) => r.name === name);
 	const info = all.filter((m) => m.enabled).flatMap((m) => m.entities).find((e) => e.type === read?.record);
 	if (!read || !info) throw new Error(`no read ${name}`);
@@ -58,6 +58,7 @@ export async function moduleRecords(name: string, fixed: Record<string, unknown>
 			columns,
 			titleColumn: `data.${info.title_field}`,
 			schema: info.schema,
+			words,
 			commands: {
 				create: write ? `${type}.create` : undefined,
 				update: write ? `${type}.update` : undefined,

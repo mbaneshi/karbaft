@@ -12,7 +12,8 @@
         "props": {
           "idPrefix": "shop-",
           "layout": "cards",
-          "count": true
+          "count": true,
+          "zeroWords": { "data.price_rial": "shop.ask_price" }
         },
         "bind": {
           "from": "shop.product_list"

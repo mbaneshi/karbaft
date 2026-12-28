@@ -7,7 +7,7 @@ use crate::api::{
     auth::CurrentUser,
     entities::{readable, with_ref_titles},
 };
-use crate::{app::AppState, problem::Problem};
+use crate::{app::AppState, problem::Problem, wording};
 use axum::{
     Json, Router,
     extract::{Path, Query, State},
@@ -64,11 +64,19 @@ pub(crate) fn register(modules: &ModuleRegistry) -> anyhow::Result<()> {
     Ok(())
 }
 
-/// `{screens, reads}`: the documents and, per read, its record and filters.
-/// Declarations only: no row is served here.
+#[derive(Deserialize)]
+struct DashboardQuery {
+    /// The reader's language, for `words`.
+    lang: Option<String>,
+}
+
+/// `{screens, reads, words}`: the documents; per read, its record and filters;
+/// and the text of every wording key a record or a screen names. Declarations
+/// only: no row is served here.
 async fn dashboard(
     State(state): State<AppState>,
     CurrentUser(_): CurrentUser,
+    Query(p): Query<DashboardQuery>,
 ) -> Result<Json<Value>, Problem> {
     let screens = state
         .modules
@@ -83,7 +91,46 @@ async fn dashboard(
         .flat_map(|(_, d)| &d.reads)
         .map(|r| json!({"name": r.name, "record": r.record, "filters": r.filters}))
         .collect();
-    Ok(Json(json!({"screens": screens, "reads": reads})))
+    let lang = wording::lang_of(p.lang.as_deref().unwrap_or_default());
+    let words: BTreeMap<String, &str> = wording_keys(&state.modules, &screens)
+        .into_iter()
+        .map(|key| {
+            let text = wording::t(lang, &key);
+            (key, text)
+        })
+        .collect();
+    Ok(Json(
+        json!({"screens": screens, "reads": reads, "words": words}),
+    ))
+}
+
+/// The keys named by a yes or no of a read's record (`x-labels` as
+/// `{true, false}`) and by a screen's `zeroWords`.
+fn wording_keys(modules: &ModuleRegistry, screens: &[Value]) -> Vec<String> {
+    fn walk(node: &Value, out: &mut Vec<String>) {
+        match node {
+            Value::Object(o) => {
+                for (k, v) in o {
+                    if (k == "x-labels" || k == "zeroWords") && v.is_object() {
+                        let texts = v.as_object().into_iter().flatten();
+                        out.extend(texts.filter_map(|(_, t)| t.as_str().map(str::to_owned)));
+                    } else {
+                        walk(v, out);
+                    }
+                }
+            }
+            Value::Array(a) => a.iter().for_each(|v| walk(v, out)),
+            _ => {}
+        }
+    }
+    let mut out = Vec::new();
+    screens.iter().for_each(|s| walk(s, &mut out));
+    let listed = modules.list();
+    let records = listed.as_array().into_iter().flatten();
+    for e in records.flat_map(|m| m["entities"].as_array().into_iter().flatten()) {
+        walk(&e["schema"], &mut out);
+    }
+    out
 }
 
 #[derive(Deserialize)]

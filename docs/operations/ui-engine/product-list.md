@@ -202,3 +202,31 @@ Failing only because of these numbers: `architecture` (`f20_core_stays_within_it
 - Without the right to a referenced record (categories), a card shows the id.
 - The providers page tells a user without the right that the module is off (the menu's module list leaves it out).
 - `count` is a new prop of `list-detail` (draft name).
+
+## After F's answers, and the picture review (same branch)
+
+- `layout: "table" | "cards"` approved: as it was.
+- **`x-labels` of a yes or no holds wording keys:** `{"true": "shop.in_stock", "false": "shop.out_of_stock"}`, also
+  `shop.published` / `shop.draft`. The record's schema and the API keep the keys; `GET /v1/dashboard?lang=` gives the
+  words. They are in the shop's wording (Persian, Arabic, English) and `wording_pt.rs` (Portuguese); no language
+  counter moved. `dev`'s wording table is still key to three languages: move them when the language-first table
+  lands. The vocabulary check accepts an object on a boolean only; enum `x-labels` lists are as they were.
+- **«تماس بگیرید» for no price:** the rule is in the shop's screen document,
+  `"zeroWords": {"data.price_rial": "shop.ask_price"}`. The money column knows nothing of it. It needed one new
+  `list-detail` prop, `zeroWords`: a draft name, F's to keep or strike (without it the point stays open). The card and
+  the row's sheet say it; the edit form and stored values are unchanged.
+- **Cards only where most records have a picture** (`layout: "cards"`): decided from the unnarrowed first page;
+  otherwise plain rows without the picture column, as the providers without photos now are. A list that names no
+  `layout` is as before: changing that would change other tables.
+- **The sheet** (lists with a `layout`) leaves out empty rows. `id`, `version` and `updated_at` are not columns of a
+  module read. «نشانی» (the slug) stays: the schema does not mark it read-only.
+- **Filter choices** stand in one row of equal columns.
+
+### Draft, not built: a tone beside the words
+
+    "x-labels": {"true": "shop.in_stock", "false": "shop.out_of_stock"},
+    "x-tones":  {"false": "attention"}
+
+`x-tones`: on a boolean or an enum field, value to one of `normal`, `good`, `attention`; a value not named is
+`normal`. Never a colour. The record says it; a screen document may only switch tones off. For an enum the same map is
+keyed by the enum value. Needs a line in the closed vocabulary (kernel).

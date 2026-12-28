@@ -313,6 +313,11 @@ pub const PT: &[(&str, &str)] = &[
     ("alert_warning", "Aviso"),
     ("alert_caution", "Cuidado"),
     ("shop.products", "Produtos"),
+    ("shop.in_stock", "Em stock"),
+    ("shop.out_of_stock", "Esgotado"),
+    ("shop.published", "Publicado"),
+    ("shop.draft", "Rascunho"),
+    ("shop.ask_price", "Preço sob consulta"),
     (
         "shop.busy",
         "O site está ocupado neste momento. O que escreveu continua aqui; envie novamente dentro de instantes.",

@@ -25,14 +25,20 @@ async function titlesOf(type: string): Promise<Record<string, string>> {
 }
 
 /** The columns as they are while `on` is false: a list asks for kinds by naming its layout. */
-export function kindColumns(entity: () => EntityDescription, on: () => boolean): { readonly columns: EntityDescription['columns'] } {
+export function kindColumns(
+	entity: () => EntityDescription,
+	on: () => boolean,
+	zeroWords: () => Record<string, string> | undefined = () => undefined
+): { readonly columns: EntityDescription['columns'] } {
 	let titles = $state<Record<string, Record<string, string>>>({});
 	const shaped = $derived.by(() => {
 		const e = entity();
 		if (!on()) return e.columns;
 		return e.columns.map((c) => {
 			const field = c.key.startsWith('data.') ? e.schema.properties?.[c.key.slice(5)] : undefined;
-			const show = c.mask && c.mask !== 'visible' ? undefined : showOf(field, e.schema, session.currency);
+			const show = c.mask && c.mask !== 'visible' ? undefined : showOf(field, e.schema, session.currency, e.words);
+			const zero = e.words?.[zeroWords()?.[c.key] ?? ''];
+			if (show?.as === 'money' && zero) return { ...c, show: { ...show, zero } };
 			// A picture or an id sorts by nothing a person reads.
 			return show ? { ...c, show, sortable: show.as === 'image' || show.as === 'reference' ? false : c.sortable } : c;
 		});

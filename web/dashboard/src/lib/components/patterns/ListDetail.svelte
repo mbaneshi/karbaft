@@ -20,6 +20,7 @@
 	import ColumnChoices from '../data/ColumnChoices.svelte';
 	import KindValue from '../data/KindValue.svelte';
 	import RecordCards from '../data/RecordCards.svelte';
+	import { pictureOf } from '../data/kinds';
 	import { kindColumns } from '../data/references.svelte';
 	import type { TableColumn, TableQuery } from '../data/table';
 	import EntityForm from './EntityForm.svelte';
@@ -66,7 +67,8 @@
 		idPrefix = 'ld-',
 		actions,
 		layout,
-		count = false
+		count = false,
+		zeroWords
 	}: {
 		entity: EntityDescription;
 		load: ListLoader;
@@ -97,14 +99,32 @@
 		layout?: 'table' | 'cards';
 		/** Say how many records there are, and how many of them show; needs a loader that counts. */
 		count?: boolean;
+		/** For a money column, the wording key said instead of zero: this screen's rule, not the column's. */
+		zeroWords?: Record<string, string>;
 	} = $props();
 
 	let numbers = $state<{ count: number; total: number; narrowed: boolean }>();
 
 	const drawn = kindColumns(
 		() => entity,
-		() => !!layout
+		() => !!layout,
+		() => zeroWords
 	);
+
+	/** Cards only where most records have a picture; a list without pictures is plain rows. */
+	let pictured = $state(true);
+	function mostPictured(rows: Row[]): boolean {
+		const col = drawn.columns.find((c) => c.show?.as === 'image');
+		if (col?.show?.as !== 'image') return false;
+		const show = col.show;
+		const has = (r: Row) => {
+			const cell = r.cells[col.key];
+			return cell?.state === 'value' && !!pictureOf(cell.value, show, 96);
+		};
+		return rows.filter(has).length * 2 > rows.length;
+	}
+	const tableColumns = $derived(layout === 'cards' && !pictured ? drawn.columns.filter((c) => c.show?.as !== 'image') : drawn.columns);
+	const blank = (v: unknown) => v === null || v === '' || (Array.isArray(v) && v.length === 0);
 
 	const canEdit = $derived(!!loadValue && !!entity.commands.update);
 	const canCreate = $derived(!!entity.commands.create && !!run);
@@ -133,6 +153,8 @@
 			const page = await load(count ? { ...tq, count } : tq, search);
 			if (mine === lseq) {
 				shownRows = page.rows;
+				// Decided by the whole list, so that narrowing does not change its shape.
+				if (!search && !tq.filters.length && !tq.after && page.rows.length) pictured = mostPictured(page.rows);
 				numbers =
 					page.count === undefined ? undefined : { count: page.count, total: page.total ?? page.count, narrowed: !!search || tq.filters.length > 0 };
 			}
@@ -293,14 +315,14 @@
 		{#key `${q}|${generation}`}
 			<DataTable
 				label={entity.labelPlural}
-				columns={drawn.columns}
+				columns={tableColumns}
 				load={tableLoad}
 				{pageSize}
 				bind:visible
 				bind:filters
 				reveal={reveal ? revealSlot : undefined}
 				onrowopen={openRow}
-				drawRows={layout === 'cards' ? cardRows : undefined}
+				drawRows={layout === 'cards' && pictured ? cardRows : undefined}
 			/>
 		{/key}
 	</div>
@@ -326,7 +348,7 @@
 				<dl class="fields">
 					{#each drawn.columns as c (c.key)}
 						{@const cell = row.cells[c.key]}
-						{#if cell}
+						{#if cell && !(layout && cell.state === 'value' && blank(cell.value))}
 							<div class="field" data-field={c.key}>
 								<dt>{c.label}</dt>
 								<dd>

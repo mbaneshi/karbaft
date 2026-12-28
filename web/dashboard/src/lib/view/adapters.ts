@@ -79,6 +79,7 @@ export function listDetail(node: ViewNode, a: ReadAnswer): Props | null {
 		openKey: p.openKey,
 		layout: p.layout,
 		count: p.count,
+		zeroWords: p.zeroWords,
 		filters: s.filters,
 		actions: s.actions
 	});

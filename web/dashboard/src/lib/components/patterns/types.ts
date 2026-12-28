@@ -50,6 +50,8 @@ export interface EntityDescription {
 	 * rendered by `SchemaForm` when no `fields` are given.
 	 */
 	schema: ObjectSchema;
+	/** The text of each wording key the record or its screen names, in the reader's language. */
+	words?: Record<string, string>;
 	/**
 	 * Kit controls in place of the schema's form, only where a field kind has
 	 * no schema keyword (the gallery's rial field); `describeRecord` never sets it.

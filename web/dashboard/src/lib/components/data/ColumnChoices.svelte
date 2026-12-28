@@ -44,12 +44,12 @@
 
 <style>
 	.choices {
-		display: flex;
-		flex-wrap: wrap;
+		/* One row of equal columns, also on a phone: never two and one. */
+		display: grid;
+		grid-template-columns: repeat(auto-fit, minmax(6rem, 1fr));
 		gap: 0 var(--space-gap-inline);
 	}
 	.choices > :global(*) {
-		flex: 1 1 9rem;
-		max-inline-size: 18rem;
+		min-inline-size: 0;
 	}
 </style>

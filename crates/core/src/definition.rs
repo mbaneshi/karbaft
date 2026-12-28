@@ -137,6 +137,16 @@ fn keyword_error(name: &str, v: &Value) -> Option<&'static str> {
     }
 }
 
+fn boolean_words(node: &serde_json::Map<String, Value>, v: &Value) -> bool {
+    node.get("type").is_some_and(|t| t == "boolean")
+        && v.as_object().is_some_and(|o| {
+            o.len() == 2
+                && ["true", "false"]
+                    .iter()
+                    .all(|k| o.get(*k).is_some_and(Value::is_string))
+        })
+}
+
 /// A schema node typed `integer`, alone or next to `null` (an optional amount).
 fn integer_typed(node: &serde_json::Map<String, Value>) -> bool {
     match node.get("type") {
@@ -150,6 +160,10 @@ fn walk(node: &Value, at: &str, out: &mut Vec<KeywordError>) {
     let Some(o) = node.as_object() else { return };
     for (key, v) in o {
         if key.starts_with("x-") {
+            // A yes or no names its two words by wording key, not by list.
+            if key == "x-labels" && boolean_words(o, v) {
+                continue;
+            }
             if let Some(code) = keyword_error(key, v) {
                 out.push(KeywordError {
                     at: at.to_owned(),

@@ -3,6 +3,7 @@
  * (`karb_core::dashboard`, `crates/server/src/api/reads.rs`). A read is
  * answered under the caller's own right on its record.
  */
+import { LOCALE } from '$lib/i18n';
 import type { ViewNode } from './views';
 import { request } from './core';
 import type { EntityRow } from '$lib/types';
@@ -18,7 +19,9 @@ export interface ModuleScreen {
 	root: ViewNode;
 }
 
-export const moduleDashboard = () => request<{ screens: ModuleScreen[]; reads: ModuleRead[] }>('GET', '/v1/dashboard');
+/** `words`: the text of every wording key a record or a screen names, in this load's language. */
+export const moduleDashboard = () =>
+	request<{ screens: ModuleScreen[]; reads: ModuleRead[]; words: Record<string, string> }>('GET', `/v1/dashboard?lang=${LOCALE}`);
 
 export interface ReadPage {
 	items: EntityRow[];

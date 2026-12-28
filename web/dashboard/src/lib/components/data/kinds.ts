@@ -20,10 +20,10 @@ interface Named {
 export type Show =
 	/** A media address, a stored file's id, or a list of objects holding one (`image`, `alt`). */
 	| { as: 'image'; image?: string; alt?: string }
-	| { as: 'money'; currency: string }
+	| { as: 'money'; currency: string; zero?: string }
 	/** `titles` is `{id: title}` of the referenced rows that could be read; absent while they are on the way. */
 	| { as: 'reference'; type: string; titles?: Record<string, string> }
-	/** The two words of a yes or no: `x-labels` of the field, yes first. */
+	/** The two words of a yes or no: the wording keys of the field's `x-labels`, in the reader's language. */
 	| { as: 'yesno'; yes: Named; no: Named; named: boolean };
 
 type Node = FieldSchema & { $ref?: string; anyOf?: Node[]; items?: Node; properties?: Record<string, Node>; 'x-ref'?: string };
@@ -47,14 +47,21 @@ function imageOf(node: Node, root: ObjectSchema): Show | undefined {
 }
 
 /** How one field is shown; undefined: as its plain kind. All of it is in the record's schema. */
-export function showOf(node: FieldSchema | undefined, root: ObjectSchema, currency: string): Show | undefined {
+export function showOf(
+	node: FieldSchema | undefined,
+	root: ObjectSchema,
+	currency: string,
+	words: Record<string, string> = {}
+): Show | undefined {
 	const n = resolve(node as Node | undefined, root);
 	if (!n) return undefined;
 	if (n['x-ref']) return { as: 'reference', type: n['x-ref'] };
 	if (n['x-money']) return { as: 'money', currency };
 	const type = ([] as unknown[]).concat((n as { type?: unknown }).type);
 	if (type.includes('boolean')) {
-		const [yes, no] = n['x-labels'] ?? [];
+		const keys = (n['x-labels'] ?? {}) as { true?: string; false?: string };
+		const yes = words[keys.true ?? ''];
+		const no = words[keys.false ?? ''];
 		// No keyword says a tone yet (product-list.md), so both are neutral.
 		return {
 			as: 'yesno',
@@ -83,6 +90,7 @@ export function wordsOf(value: unknown, show: Show): string {
 	if (value === null || value === undefined || value === '') return '';
 	if (show.as === 'money') {
 		if (typeof value !== 'number') return String(value);
+		if (value === 0 && show.zero) return show.zero;
 		return showAmount(value, show.currency, 'rial');
 	}
 	// A title that could not be read leaves the id: an empty cell would claim there is nothing.
