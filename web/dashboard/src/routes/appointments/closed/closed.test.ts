@@ -30,7 +30,7 @@ describe('closed days', () => {
 		expect(document.querySelectorAll('[aria-labelledby=closed-list] li')).toHaveLength(1);
 		expect(screen.queryByText(CLOSED.branch)).toBeNull();
 		await fireEvent.click(screen.getByRole('button', { name: CLOSED.save }));
-		expect(screen.getByRole('alert').textContent).toBe(CLOSED.pickDay);
+		expect(screen.getByRole('alert').textContent?.trim()).toBe(CLOSED.pickDay);
 		expect(createEntity).not.toHaveBeenCalled();
 	});
 });

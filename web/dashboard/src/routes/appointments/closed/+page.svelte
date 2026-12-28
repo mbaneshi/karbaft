@@ -2,7 +2,7 @@
 	import Write from '$lib/Write.svelte';
 	import { NETWORK_ERROR, Problem } from '$lib/api';
 	import { createEntity, deleteEntity, listEntities } from '$lib/api/entities';
-	import { Button, ErrorPanel, PageHeader, Select, Skeleton, TextField, toasts } from '$lib/components';
+	import { Button, ErrorLine, LoadState, PageHeader, Select, TextField, toasts } from '$lib/components';
 	import { faDigits, latinDigits } from '$lib/components/digits';
 	import { toIso, today } from '$lib/components/jalaliCalendar';
 	import { jalaliDay } from '$lib/jalali';
@@ -135,44 +135,40 @@
 
 <PageHeader title={T.title} description={T.intro} />
 
-{#if failure}
-	<ErrorPanel message={failure} onretry={() => void attempt++} />
-{:else if !rows}
-	<Skeleton lines={5} />
-{:else}
-	<Write><form onsubmit={save} novalidate>
-		<JalaliDate id="closed-from" label={T.from} field={{}} bind:value={from} />
-		<JalaliDate id="closed-until" label={T.until} field={{}} bind:value={until} />
-		<Select id="closed-kind" label={T.kind} bind:value={kind} options={[{ value: 'closed', label: T.closed }, { value: 'open', label: T.open }]} />
-		{#if kind === 'open'}
-			<TextField id="closed-start" label={T.start} bind:value={start} />
-			<TextField id="closed-end" label={T.end} bind:value={end} />
-		{/if}
-		<Select id="closed-who" label={T.who} bind:value={provider} options={[{ value: '', label: T.all }, ...providers.map((p) => ({ value: p.id, label: name(p) }))]} />
-		{#if branches.length > 1}
-			<Select id="closed-branch" label={T.branch} bind:value={branch} options={branches.map((b) => ({ value: b.id, label: name(b) }))} />
-		{/if}
-		{#if booked}<p class="warn" role="status">{T.booked(faDigits(booked))}</p>{/if}
-		{#if error}<p class="error" role="alert">{error}</p>{/if}
-		<Button type="submit" variant="primary" loading={busy}>{T.save}</Button>
-	</form></Write>
+<LoadState value={rows} error={failure} onretry={() => void attempt++} isEmpty={() => false} lines={5}>
+		<Write><form onsubmit={save} novalidate>
+			<JalaliDate id="closed-from" label={T.from} field={{}} bind:value={from} />
+			<JalaliDate id="closed-until" label={T.until} field={{}} bind:value={until} />
+			<Select id="closed-kind" label={T.kind} bind:value={kind} options={[{ value: 'closed', label: T.closed }, { value: 'open', label: T.open }]} />
+			{#if kind === 'open'}
+				<TextField id="closed-start" label={T.start} bind:value={start} />
+				<TextField id="closed-end" label={T.end} bind:value={end} />
+			{/if}
+			<Select id="closed-who" label={T.who} bind:value={provider} options={[{ value: '', label: T.all }, ...providers.map((p) => ({ value: p.id, label: name(p) }))]} />
+			{#if branches.length > 1}
+				<Select id="closed-branch" label={T.branch} bind:value={branch} options={branches.map((b) => ({ value: b.id, label: name(b) }))} />
+			{/if}
+			{#if booked}<p class="warn" role="status">{T.booked(faDigits(booked))}</p>{/if}
+			<ErrorLine message={error} />
+			<Button type="submit" variant="primary" loading={busy}>{T.save}</Button>
+		</form></Write>
 
-	<section aria-labelledby="closed-list">
-		<h2 id="closed-list">{T.list}</h2>
-		{#if rows.length}
-			<ul>
-				{#each rows as r (r.id)}
-					<li>
-						<span><strong>{days(r)}</strong> · {r.data.kind === 'open' ? T.open : T.closed} · {whom(r)}</span>
-						<Write><Button variant="quiet" aria-label={T.removeOf(days(r))} onclick={() => remove(r)}>{T.remove}</Button></Write>
-					</li>
-				{/each}
-			</ul>
-		{:else}
-			<p class="none">{T.none}</p>
-		{/if}
-	</section>
-{/if}
+		<section aria-labelledby="closed-list">
+			<h2 id="closed-list">{T.list}</h2>
+			<LoadState value={rows} emptyTitle={T.none} small>
+				{#snippet children(rows)}
+					<ul>
+						{#each rows as r (r.id)}
+							<li>
+								<span><strong>{days(r)}</strong> · {r.data.kind === 'open' ? T.open : T.closed} · {whom(r)}</span>
+								<Write><Button variant="quiet" aria-label={T.removeOf(days(r))} onclick={() => remove(r)}>{T.remove}</Button></Write>
+							</li>
+						{/each}
+					</ul>
+				{/snippet}
+			</LoadState>
+		</section>
+</LoadState>
 
 <style>
 	form {
@@ -206,12 +202,5 @@
 	.warn {
 		margin: 0;
 		font-weight: 600;
-	}
-	.error {
-		margin: 0;
-		color: var(--color-state-danger);
-	}
-	.none {
-		color: var(--color-text-muted);
 	}
 </style>
