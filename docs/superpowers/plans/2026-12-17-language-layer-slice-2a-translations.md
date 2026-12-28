@@ -1,8 +1,8 @@
-# Language layer, slice 2a (translations for pages and site chrome, first consumer farzanica) Implementation Plan
+# Language layer, slice 2a (translations for pages and site chrome, first consumer sample customer 1) Implementation Plan
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** A site can show its pages, name, tagline and menu in a second language at `/en/<slug>` (or `/ar/<slug>`), loaded in bulk from a file, and `farzanica`'s preview shows English.
+**Goal:** A site can show its pages, name, tagline and menu in a second language at `/en/<slug>` (or `/ar/<slug>`), loaded in bulk from a file, and sample customer 1's preview shows English.
 
 **Architecture:** Translations live in one new table beside the records (spec §7.2). A pure merge function lays a translation over a page, the chrome or the site settings at render time; the public router serves `/{ar|en}/…` only for languages that are enabled and complete. Fixed wording comes from per-language catalogs in the server. A CLI command loads translations through the audited `translation.set` command; the pack format does not change.
 
@@ -12,7 +12,7 @@
 
 ## Why this slice is smaller than spec §8 "slice 2"
 
-`farzanica`'s preview pack (`~/.local/share/karbaft-ops/sites/farzanica/pack.json`) has 16 pages made only of `hero` and `text` blocks, a two-item menu and a site name. Its English already exists as paired `_en` fields in the farzanica repo (`site/assets/map.js`). So this plan covers what that site needs: page title, `hero` and `text` blocks, site name and tagline, menu and footer labels, bulk loading, URLs, direction, wording and hreflang. Deferred to later plans: list items with ids (`cards`, `services`…) and the dashboard translation view (2b), foreign numbers on the contact form and the redactor (2c), blog posts (3), booking and shop wording (4).
+sample customer 1's preview pack (`~/.local/share/karbaft-ops/sites/sample-customer-1/pack.json`) has 16 pages made only of `hero` and `text` blocks, a two-item menu and a site name. Its English already exists as paired `_en` fields in the sample customer 1 repo (`site/assets/map.js`). So this plan covers what that site needs: page title, `hero` and `text` blocks, site name and tagline, menu and footer labels, bulk loading, URLs, direction, wording and hreflang. Deferred to later plans: list items with ids (`cards`, `services`…) and the dashboard translation view (2b), foreign numbers on the contact form and the redactor (2c), blog posts (3), booking and shop wording (4).
 
 ## Global Constraints
 
@@ -22,12 +22,12 @@
 - Base-language URLs are unchanged; other languages are prefixed (`/en/about`); slugs are shared.
 - A translation can be switched on only when every non-empty translatable field is filled; afterwards a missing field shows the base text, a changed source marks the field stale and it keeps showing.
 - Arabic and English text is stored as typed; Gregorian dates in `ar` and `en`; text the owner typed is never rewritten.
-- Kernel changes need the founder's `core-change` label (raise `CORE_LINE_BUDGET` again in the PR). Preview deploys to arvan-box need the founder's go; this plan stops before any deploy.
+- Kernel changes need the founder's `core-change` label (raise `CORE_LINE_BUDGET` again in the PR). Preview deploys to the host need the founder's go; this plan stops before any deploy.
 
 ## Review Focus
 
 - A language enabled but with no published home page, site name or labelled menu: `/en/` is 404 and no switcher entry points to it (never a half-empty site) (Task 4).
-- Internal Markdown links inside an English text (`[x](/place-mind)`) lead to `/en/place-mind`, not back to Persian (Task 4).
+- Internal Markdown links inside an English text (`[x](/sample-page)`) lead to `/en/sample-page`, not back to Persian (Task 4).
 - A translation's Markdown goes through the same sanitiser: `<script>` in it is not emitted (Task 4).
 - A language switched off after being live: its URLs redirect to the base page, and `hreflang` drops it (Task 5).
 - The Persian source text changes after translating: the field is reported stale, still shown, and a translation with a never-filled field cannot be switched on (Tasks 2, 3).
@@ -130,13 +130,13 @@
 - [ ] **Step 4:** Tests pass.
 - [ ] **Step 5:** Commit `feat(server): karb translations import`.
 
-### Task 7: farzanica's English, checked locally
+### Task 7: sample customer 1's English, checked locally
 
-**Files:** Outside the repo (operator tools): `~/.local/share/karbaft-ops/sites/farzanica/make-translations-en.py`, `…/translations-en.json`. In the repo: a line in `docs/runbooks/` only if a procedure is new.
+**Files:** Outside the repo (operator tools): the notes file, `…/translations-en.json`. In the repo: a line in `docs/runbooks/` only if a procedure is new.
 
-- [ ] **Step 1:** The script reads each place's `_en` fields from `/Users/bm/farzanica.org/site/assets/map.js` and the pack's page slugs, and writes the import file for the 16 pages, the site name and tagline, and the menu. It fails loudly on a page with no English source.
-- [ ] **Step 2:** On a scratch site (not arvan-box): apply `pack.json` with `languages = {base: fa, enabled: [en]}`, run `karb translations import`, then check: `/en/` and all 15 other `/en/…` pages return 200; `/` is byte-identical to before the import; the sitemap lists 32 URLs; one screenshot each of `/place-mind` and `/en/place-mind` shows RTL and LTR correctly.
-- [ ] **Step 3:** Record the commands and results in the PR. Do not deploy: the preview on arvan-box needs the founder's go.
+- [ ] **Step 1:** The script reads each place's `_en` fields from `/Users/bm/sample-customer-1.example/site/assets/map.js` and the pack's page slugs, and writes the import file for the 16 pages, the site name and tagline, and the menu. It fails loudly on a page with no English source.
+- [ ] **Step 2:** On a scratch site (not the host): apply `pack.json` with `languages = {base: fa, enabled: [en]}`, run `karb translations import`, then check: `/en/` and all 15 other `/en/…` pages return 200; `/` is byte-identical to before the import; the sitemap lists 32 URLs; one screenshot each of `/sample-page` and `/en/sample-page` shows RTL and LTR correctly.
+- [ ] **Step 3:** Record the commands and results in the PR. Do not deploy: the preview on the host needs the founder's go.
 
 ### Task 8: Records
 

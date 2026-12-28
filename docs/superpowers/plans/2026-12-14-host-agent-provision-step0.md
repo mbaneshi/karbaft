@@ -30,7 +30,7 @@
 1. **Two requests with the same job id** (a retry after a timeout) must give one job and one site, not two: agent returns `202` with the existing id; runner skips an id that already has a state file. Test in Tasks 2 and 4.
 2. **A job file appearing while the runner is busy** must not be lost: the service loops until the spool is empty. Test in Task 4 (`two jobs queued, both done in order`).
 3. **A Persian business name with quotes, `$`, backticks or `{{city}}`** must land in the site's text exactly and never reach a shell (a newline is refused at the agent). Test in Task 5 (`vars_text_is_data`) and Task 4 (runner never reads the vars file: grep test on the script).
-4. **Suspending a hand-provisioned customer site** (taban) must be refused. Test in Task 4.
+4. **Suspending a hand-provisioned customer site** (sample-customer-4) must be refused. Test in Task 4.
 5. **The setup-link SMS fails to send**: the token must not be stored anywhere; the site is marked `link_failed` for a person to handle. Test in Task 8.
 
 ---
@@ -50,7 +50,7 @@
   - `pub fn valid_job_id(s: &str) -> bool`, `pub fn valid_site(s: &str) -> bool`, `pub fn valid_pack(s: &str) -> bool`, `pub fn valid_release(s: &str) -> bool` (patterns from Global Constraints)
   - `pub const MAX_FREE_TEXT: usize = 100` (chars, business name and city)
 
-- [ ] **Step 1: Write failing tests** `patterns_match_the_rfc` (accepts `d1994`, `taban-clinic`; refuses `ab`, `-x`, `A1`, 31+ chars, `../x`), `job_state_round_trips`, `setup_token_absent_serialises_without_field` (`#[serde(skip_serializing_if = "Option::is_none")]`).
+- [ ] **Step 1: Write failing tests** `patterns_match_the_rfc` (accepts `sample-customer-6`, `sample-customer-4-clinic`; refuses `ab`, `-x`, `A1`, 31+ chars, `../x`), `job_state_round_trips`, `setup_token_absent_serialises_without_field` (`#[serde(skip_serializing_if = "Option::is_none")]`).
 - [ ] **Step 2: Run** `cargo test -p karb-fleet-proto` → FAIL (missing items).
 - [ ] **Step 3: Implement** the types (derive `Debug, Clone, PartialEq, Serialize, Deserialize`; unknown fields tolerated as in the existing types) and the four validators (plain byte checks, no regex crate).
 - [ ] **Step 4: Run** `cargo test -p karb-fleet-proto` → PASS.
@@ -186,7 +186,7 @@
 
 ## Out of scope
 
-Installing anything on a host (tunnel, agent release, runner, units, the new `ctl.env` keys on arvan-box) is RFC §10.6 steps 1–2 and needs the founder's go, step by step.
+Installing anything on a host (tunnel, agent release, runner, units, the new `ctl.env` keys on the host) is RFC §10.6 steps 1–2 and needs the founder's go, step by step.
 
 ## Pull requests
 
