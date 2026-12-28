@@ -341,6 +341,10 @@ MOVED.update({
         with_files(declare("core", "prelude"), put("crates/core/src/prelude.rs", "pub use std::fmt::Write;\n")),
         "reached through a glob",
         edit(G, "use crate::text::Lang;\n", "use crate::prelude::*;\nuse crate::text::Lang;\n")),
+    "x6 a registration mark changes its place": (
+        add(W, "\npub fn wire() {\n    // registration: start\n    twice(1);\n    // registration: end\n    twice(2);\n}\n"),
+        "registration marks",
+        edit(W, "    // registration: end\n    twice(2);\n", "    twice(2);\n    // registration: end\n")),
 })
 
 PAGE = """| Row | Where it goes | Lines | Doors | Calls |

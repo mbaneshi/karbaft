@@ -1688,6 +1688,31 @@ def check_files(base, head, rbase, rhead, reasons):
     return judges
 
 
+def bare(line):
+    """A line without indentation, visibility and the module part of its paths."""
+    line = re.sub(r"\bpub(\([a-z: ]+\))?\s+", "", line.strip())
+    return re.sub(r"(?:\b(?:crate|self|super|karb_\w+)::)(?:[a-z_0-9]+::)*", "", line)
+
+
+def registration_blocks(rev):
+    """The code between `// registration: start` and `end`, by file, module paths set aside."""
+    out = {}
+    for path in sorted(rev.comments):
+        lines = [x.strip() for x in rev.rev.text(path).split("\n")]
+        marks = [n for n, x in enumerate(lines) if x.startswith("// registration:")]
+        if marks:
+            out[path] = [(lines[n], [bare(x) for x in lines[n + 1:m]]) for n, m in zip(marks[::2], marks[1::2])]
+            out[path].append(len(marks))
+    return out
+
+
+def registration(rbase, rhead, reasons):
+    a, b = registration_blocks(rbase), registration_blocks(rhead)
+    for path in sorted(set(a) | set(b)):
+        if a.get(path) != b.get(path):
+            reasons.append(f"what stands between the registration marks changed: {path}")
+
+
 def plain_comments(rbase, rhead, reasons):
     a = collections.Counter(c.strip() for cs in rbase.comments.values() for c in cs)
     b = collections.Counter(c.strip() for cs in rhead.comments.values() for c in cs)
@@ -1715,10 +1740,6 @@ def plain_strings(rbase, rhead, skip, reasons):
 def left_over(base, head, paths):
     """The lines the two sides do not share, for the reader: indentation, visibility and
     the module part of paths set aside."""
-    def bare(line):
-        line = re.sub(r"\bpub(\([a-z: ]+\))?\s+", "", line.strip())
-        return re.sub(r"(?:\b(?:crate|self|super|karb_\w+)::)(?:[a-z_0-9]+::)*", "", line)
-
     sides = []
     for rev in (base, head):
         rows = []
@@ -1929,6 +1950,7 @@ def judge(base_name, head_name, reasons, notes):
         else:
             reasons.append("the items could not be compared")
         part("comments", plain_comments, rbase, rhead, reasons)
+        part("registration", registration, rbase, rhead, reasons)
         part("strings", plain_strings, rbase, rhead, skip, reasons)
 
     def counters():
