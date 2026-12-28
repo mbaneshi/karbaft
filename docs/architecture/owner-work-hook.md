@@ -14,3 +14,15 @@ For F, before the founder is asked. All in `crates/core/src/owner_work.rs`; `cor
 **What the server no longer does.** It names no module to build the brief or the setup list, and keeps no module's sentence. Five modules use the hook: leads, shop, work, booking, licenses (and journeys).
 
 **What it costs.** Three sdk names and one way to register (`debt_guard`: 93 → 96 and 16 → 17), and 90 kernel lines.
+
+## One door with the inbox? (F's question)
+
+**What each carries today.** `InboxSource` (`core/src/inbox_item.rs`, one user: crm's drafts) lists *decisions* one by one: a summary a person reads, approve and reject calls, filtered by who asks, and a bare `count()`. `OwnerWork` gives *counts of work that needs no decision*: per day, late ones, the module's word keys, the right needed to see the line, and, apart from that, `first_missing`, which is not waiting work at all.
+
+**Could a module say both through one of them?** Through `InboxSource`: no, not without growing it. `count()` has no day, no "late", no words and no right, so the brief could say "3" but not "3 tasks today, 2 late" to the right person. Through `OwnerWork`: only by adding items with calls to it.
+
+**What would be lost by one type.** The brief leaves the site by SMS and Bale. `Waiting` can hold only numbers and `&'static str` keys, so no visitor's name or text can reach an SMS, by construction. An inbox item holds a free summary (a draft's recipient, a customer's words). One type for both would make that a rule someone must remember, not a shape the compiler keeps.
+
+**What is cheap to join now, before a seventh module.** The door, not the types. One builder method could register both: `m.waiting(|db| ...)` returning `{ decisions: Option<InboxSource>, counts: Option<OwnerWork> }`. That makes 17 → 16 ways to register again, and the 7 call sites (crm once, six modules once) change in one commit. `first_missing` (`Setup`) should leave this door for F's "what a program declares": it says what a module lacks before it opens, not what waits for a person.
+
+**Advice.** One door, two answer types; `Setup` declared separately. Cheapest now. After more modules use either, each joins its own way.
