@@ -38,7 +38,7 @@ The numbers below are the starting numbers, counted on `dev` `67052936f`: the fi
 | Search engines | the `seo` module | 396 | 0 | 10 |
 | Control room | the `fleet` module | 2,616 | 22 | 8 |
 | Agent and brief | a consumer of the kernel: the agent loop | 7,265 | 107 | 32 |
-| Page builder and look | a shared program | 18,565 | 85 | 240 |
+| Page builder and look | a shared program | 18,565 | 85 | 238 |
 | Visitor numbers | a shared program | 2,935 | 2 | 11 |
 | Members and plans | a shared program | 3,300 | 46 | 16 |
 | Sign-in and staff | a shared program | 2,210 | 39 | 48 |
@@ -46,10 +46,10 @@ The numbers below are the starting numbers, counted on `dev` `67052936f`: the fi
 | Languages | a shared program | 2,372 | 35 | 70 |
 | Notices and inbox | a shared program | 678 | 13 | 20 |
 | Wallet's shop front | a shared program | 259 | 22 | 4 |
-| Packs and samples | a tool beside the server | 5,712 | 38 | 39 |
+| Packs and samples | a tool beside the server | 5,708 | 37 | 39 |
 | Dashboard shell | a shared program | 5,456 | 64 | 17 |
-| Stays: server | the program that starts, listens and hands out | 8,183 | – | – |
-| Stays: kernel | the eleven parts and what they stand on | 22,177 | – | – |
+| Stays: server | the program that starts, listens and hands out | 8,162 | – | – |
+| Stays: kernel | the eleven parts and what they stand on | 22,169 | – | – |
 | Stays: look, pure | `karb-look`, a library under the kernel | 258 | – | – |
 
 ## Order of the moves

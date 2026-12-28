@@ -77,6 +77,7 @@ impl Site {
         gate.close_ended(Arc::new(UuidV7)).await.unwrap();
         let mut commands = Commands::new(Arc::new(RolePolicy));
         let registry = ModuleRegistry::build_gated(
+            vec![],
             vec![Box::new(Notes)],
             pool.clone(),
             &mut Registry::new(),
