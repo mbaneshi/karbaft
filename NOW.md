@@ -1,6 +1,6 @@
 # Now
 
-**Updated: 2026-12-28 10:48 Tehran** by session 5, the supervisor. State of the hour: `.claude/skills/takeover/supervisor brief`.
+**Updated: 2026-12-28 10:50 Tehran** by session 5, the supervisor. State of the hour: `.claude/skills/takeover/supervisor brief`.
 The role and its limits: `docs/operations/SUPERVISOR_MANDATE.md`. The script and the mandate are in `dev` since #1390;
 FD-64 to FD-69 are in `dev` since carrier 1 (#1391).
 
@@ -19,7 +19,7 @@ The founder, to session 5: work goes on without them. **Nobody waits; nobody ask
 
 How session 5 reads it, so that nobody has to guess: a counter may not stand higher in `dev` after a merge than before it; a piece that needs a raise first looks for a way without one. A claim file for new kernel lines (`crates/core/line-budget`) is the ordinary way and no raise; `CORE_LINE_BUDGET` and `LINES_IN_A_CIRCLE` are not touched upwards. A version may go to karbaft.ir only if no reference picture and no page at rest looks different. New pieces that nobody can store yet may bring new reference pictures of their own; an existing one never changes. A new outside library waits. **Every move is allowed for this time, row by row of LEAVES.md;** until `scripts/move-only` is proven, a move gets a second session's run like everything else.
 
-**The one queue** (session 1 merges; `4` joins when the founder has said so in its own window): v0.18.41 is in `dev` (67052936f, 10:39) · next v0.18.42 small (`module-db-1`, `module-texts-2` to `-5`; joined by `13`), then `module-texts-6` to `-9` · then what changes no look: the header in a pack `85d85c23e`, same bytes #1432, the six numbers #1419, the map `claude/server-kernel-map` (#1437; before any move, because no move can show its progress without it), focus #1429, documents `docs/fd80-to-83` (de444d50f) · then P1, line A, `drift`, form fields, the free value, each reading only, each when its second run is green and no counter rises. From the start of a version's test until its tag nobody else merges.
+**The one queue** (session 1 merges; `4` joins when the founder has said so in its own window), sorted by `7`'s check of 10:50: v0.18.41 is live · v0.18.42 small (`module-db-1`, `module-texts-2` to `-5`, documents `docs/fd80-to-83`) · then `module-texts-6` to `-12`, the map #1437 (before any move), same bytes #1432, the six numbers #1419 (the comment that defines `SERVER_TO_MODULE_LINES` stays as in `dev`), #1453, #1422, #1423 and the doors that close, each when its second run is green. **Made ready, but waiting for the founder, because an existing test expects something else afterwards:** the header in a pack `85d85c23e`, focus #1429, P1, line A `claude/line-a-look`, `drift`, and with them the form fields. At every join the counters are counted again on the joined tree; no number is taken from a branch. A list that only grows because something new exists is not a changed expectation; a refusal that goes, or a filter in a safety test, is. From the start of a version's test until its tag nobody else merges.
 
 | Who | Now | Then |
 |---|---|---|
@@ -302,6 +302,9 @@ One line each, for their return at about 18:30. Add yours by a `Handover` line f
 14. The proof of the way back on the real program: today it stops, because production has no `mcp` module. `accounts` proposes a named result "not in these programs"; it changes a check, so it waits (`docs/operations/2026-12-29-where-the-proof-is-made.md`).
 15. Setting 255 old items on the project board to "parked" (the steward).
 16. The 96 untracked files in the main folder: 60 to the recovery repository, 19 to look at, 17 stay (session 4's list).
+17. The new definition of Karbaft: its text did not arrive with the message of 10:48; best pasted whole in session 3's window.
+18. Existing tests that expect something else afterwards (found by `7`; nothing hidden in them): a) the header in a pack: the plan names the header where it said "kept"; b) focus stays on a waiting button, #1429: the button is announced as unavailable, no longer switched off, and one shows a spinner; c) line A: a single element may have a surface of its own, so the test that refused it goes; d) P1: a filter in the safety test of what a visitor may run.
+19. One guard's list follows a moved file (`charges.ts`): the list was left as it is; to be decided whether a gone file's name may leave it.
 
 Later, one at a time, each when it is tested: the setup link · the dashboard loading one language · the kernel without the page builder · a new module starts off · one engine that builds a site · the switch `CI_MAC_GATE`.
 Held by session 5: #1297, #1307, #1353 · #851 · #1003 and everything on it · the kernel as nine parts, on paper only · versions for module tables (#605) · shops in euro.
