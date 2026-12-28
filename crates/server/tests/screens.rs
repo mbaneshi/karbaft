@@ -132,7 +132,7 @@ fn filled(doc: &Value) -> Value {
 }
 
 /// A copy of `root` with every word (a [`WORDS`] prop holding text that is
-/// not a path) set to ""; whether any was found.
+/// not a path and not a `text:` key of the module's words) set to ""; whether any was found.
 fn without_words(root: &Value) -> (Value, bool) {
     fn blank(node: &mut Value, found: &mut bool) {
         if let Some(props) = node.get_mut("props").and_then(Value::as_object_mut) {
@@ -140,7 +140,7 @@ fn without_words(root: &Value) -> (Value, bool) {
                 let word = props
                     .get(key)
                     .and_then(Value::as_str)
-                    .is_some_and(|s| !s.starts_with("{{"));
+                    .is_some_and(|s| !s.starts_with("{{") && !s.starts_with("text:"));
                 if word {
                     props.insert(key.to_owned(), json!(""));
                     *found = true;
@@ -170,9 +170,7 @@ fn every_screen_document_passes_check_view() {
             "bazdid-overview",
             "daftar-table",
             "operator-home",
-            "en/bazdid-overview",
-            "en/operator-home",
-            "pt/bazdid-overview"
+            "en/operator-home"
         ],
         "the screen documents under web/dashboard/src/lib/screens"
     );
@@ -185,8 +183,8 @@ fn every_screen_document_passes_check_view() {
             .map(String::as_str)
             .collect();
         keys.sort_unstable();
-        // `header` and `states` are a trial, read by the dashboard only.
-        keys.retain(|k| !["header", "states"].contains(k));
+        // `shape`, `header` and `states` are a trial, read by the dashboard only.
+        keys.retain(|k| !["header", "shape", "states"].contains(k));
         assert_eq!(keys, ["arguments", "root", "screen"], "{file}: its keys");
         assert_eq!(
             doc["screen"],

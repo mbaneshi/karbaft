@@ -4,14 +4,14 @@
 	import ReportPanel from '$lib/components/patterns/ReportPanel.svelte';
 	import Skeleton from '$lib/components/Skeleton.svelte';
 	import { KIT } from '$lib/messages/kit';
-	import type { ScreenStates } from '$lib/screens';
+	import type { ReadState, ScreenStates } from '$lib/screens';
 	import type { ViewNode } from '$lib/api/views';
 	import { givenReads, type Item } from './reads';
 	import ViewTree from './ViewTree.svelte';
 
 	/**
-	 * A screen's tree with the whole screen's states (a trial). Waiting, failed
-	 * and empty: a container draws one of them for all it holds; a report panel
+	 * A screen's tree with the whole screen's states (a trial). Every screen with
+	 * a read has waiting and failed; empty is what the read says. For all three, a container draws one of them for all it holds; a report panel
 	 * draws its own waiting and failed under its title, and is left out when the
 	 * screen is empty. One container per screen for now (one label id).
 	 */
@@ -19,24 +19,33 @@
 		root,
 		states,
 		status,
+		read = 'data',
 		item,
 		error = '',
-		onretry
+		onretry,
+		oneFailure = false
 	}: {
 		root: ViewNode;
-		states: ScreenStates;
+		states?: ScreenStates;
 		status: 'loading' | 'ready' | 'error';
+		/** What the screen's main read says about itself, once it has answered. */
+		read?: ReadState;
 		item?: Item;
 		error?: string;
 		onretry?: () => void | Promise<void>;
+		/** One failure and one retry for the whole page, not one per block. No page asks for it yet. */
+		oneFailure?: boolean;
 	} = $props();
 
 	const uid = $props.id();
-	const empty = $derived(!!item && !!states.emptyWhenZero?.every((f) => item[f] === 0));
+	const empty = $derived(read !== 'data');
+	const words = $derived(read === 'nothing-yet' ? states?.nothingYet : states?.nothingHere);
 	const word = (n: ViewNode, k: string) => n.props?.[k] as string | undefined;
 </script>
 
-{#if status === 'ready' && item && !empty}
+{#if status === 'error' && oneFailure}
+	<ErrorPanel message={error} {onretry} />
+{:else if status === 'ready' && item && !empty}
 	<ViewTree {root} reads={givenReads({ item })} />
 {:else}
 	{#each root.children ?? [] as n (n.id)}
@@ -49,7 +58,7 @@
 				{:else if status === 'error'}
 					<ErrorPanel message={error} {onretry} />
 				{:else}
-					<EmptyState title={states.emptyTitle} text={states.emptyText} />
+					<EmptyState title={words?.emptyTitle} text={words?.emptyText} />
 				{/if}
 			</section>{' '}
 		{:else if !empty}

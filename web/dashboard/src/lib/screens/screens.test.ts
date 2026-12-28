@@ -14,11 +14,9 @@ import served from '../../../e2e/fixtures/views.json';
 import { INBOX } from '../../routes/inbox/messages';
 import bazdidFa from './bazdid-overview.json';
 import daftar from './daftar-table.json';
-import bazdidEn from './en/bazdid-overview.json';
 import homeEn from './en/operator-home.json';
-import { fill, frameErrors, SCREENS, TREE_KEY, TREE_SCREENS, useTree, type ScreenDocument, type ScreenName, type SwitchedScreen } from './index';
+import { fill, frameErrors, SCREENS, worded, TREE_KEY, TREE_SCREENS, useTree, type ScreenDocument, type ScreenName, type SwitchedScreen } from './index';
 import homeFa from './operator-home.json';
-import bazdidPt from './pt/bazdid-overview.json';
 
 const DEFS = served.views as unknown as ViewDefinition[];
 const READS = served.reads as unknown as ReadInfo[];
@@ -26,8 +24,6 @@ const READS = served.reads as unknown as ReadInfo[];
 /** Every document file, the twin included, by file name. */
 const FILES: Record<string, ScreenDocument> = {
 	'bazdid-overview.json': bazdidFa as unknown as ScreenDocument,
-	'en/bazdid-overview.json': bazdidEn as unknown as ScreenDocument,
-	'pt/bazdid-overview.json': bazdidPt as unknown as ScreenDocument,
 	'daftar-table.json': daftar as unknown as ScreenDocument,
 	'operator-home.json': homeFa as unknown as ScreenDocument,
 	'en/operator-home.json': homeEn as unknown as ScreenDocument
@@ -145,33 +141,26 @@ describe('screen documents', () => {
 		expect(one).not.toBe(d.root);
 	});
 
-	it("the words of the Bazdid overview are today's messages, in every language", () => {
-		type Words = typeof EN_BAZDID;
-		const WORDS: [id: string, prop: string, word: (m: Words) => string][] = [
-			['totals', 'label', (m) => m.section.overview],
-			['visitors', 'label', (m) => m.visitorsTitle],
-			['views', 'label', (m) => m.views],
-			['avg-time', 'label', (m) => m.avgTime],
-			['bounce', 'label', (m) => m.bounce],
-			['trend', 'title', (m) => m.trend],
-			['trend', 'emptyTitle', (m) => m.emptyTitle],
-			['trend', 'emptyText', (m) => m.emptyWhy]
-		];
-		expect(WORDS).toHaveLength(8);
+	it("the Bazdid overview is one document whose keys give today's messages, in every language", () => {
+		const raw = FILES['bazdid-overview.json'];
 		// vitest runs in Persian, so BAZDID is the Persian copy
-		expect(BAZDID.title).not.toBe(EN_BAZDID.title);
 		expect(PT_BAZDID.title).not.toBe(EN_BAZDID.title);
-		for (const [file, messages] of [
-			['bazdid-overview.json', BAZDID as Words],
-			['en/bazdid-overview.json', EN_BAZDID],
-			['pt/bazdid-overview.json', PT_BAZDID]
-		] as const) {
-			for (const [id, prop, word] of WORDS) {
-				expect(node(FILES[file].root, id).props?.[prop], `${file} ${id}.${prop}`).toBe(word(messages));
-			}
+		for (const m of [BAZDID as typeof EN_BAZDID, EN_BAZDID, PT_BAZDID]) {
+			const d = worded(raw, m);
+			expect(frameErrors(d)).toEqual([]);
+			expect(d.header).toEqual({ title: m.title, description: m.description });
+			expect(d.states).toEqual({ nothingHere: { emptyTitle: m.emptyTitle, emptyText: m.emptyWhy } });
+			const got = (id: string, prop: string) => node(d.root, id).props?.[prop];
+			expect([got('totals', 'label'), got('visitors', 'label'), got('views', 'label'), got('avg-time', 'label'), got('bounce', 'label')]).toEqual([
+				m.section.overview,
+				m.visitorsTitle,
+				m.views,
+				m.avgTime,
+				m.bounce
+			]);
+			expect([got('trend', 'title'), got('trend', 'emptyTitle'), got('trend', 'emptyText')]).toEqual([m.trend, m.emptyTitle, m.emptyWhy]);
 		}
-		// this page load is Persian, so the screen is the Persian document
-		expect(SCREENS['bazdid-overview']).toEqual(FILES['bazdid-overview.json']);
+		expect(SCREENS['bazdid-overview']).toEqual(worded(raw, BAZDID));
 		expect(SCREENS['daftar-table']).toEqual(FILES['daftar-table.json']);
 	});
 
@@ -180,7 +169,7 @@ describe('screen documents', () => {
 		vi.resetModules();
 		try {
 			const english = await import('./index');
-			expect(english.SCREENS['bazdid-overview']).toEqual(FILES['en/bazdid-overview.json']);
+			expect(english.SCREENS['bazdid-overview']).toEqual(worded(FILES['bazdid-overview.json'], EN_BAZDID));
 			// a document without words has no twin: it is the same file in both languages
 			expect(english.SCREENS['daftar-table']).toEqual(FILES['daftar-table.json']);
 			expect(english.SCREENS['operator-home']).toEqual(FILES['en/operator-home.json']);
@@ -198,7 +187,7 @@ describe('screen documents', () => {
 			const portuguese = await import('./index');
 			const root = portuguese.SCREENS['bazdid-overview'].root;
 			expect(node(root, 'visitors').props?.label).toBe(PT_BAZDID.visitorsTitle);
-			expect(portuguese.SCREENS['bazdid-overview']).toEqual(FILES['pt/bazdid-overview.json']);
+			expect(portuguese.SCREENS['bazdid-overview']).toEqual(worded(FILES['bazdid-overview.json'], PT_BAZDID));
 			expect(portuguese.SCREENS['daftar-table']).toEqual(FILES['daftar-table.json']);
 		} finally {
 			localStorage.removeItem('karb.dashboard.lang');
@@ -206,26 +195,14 @@ describe('screen documents', () => {
 		}
 	});
 
-	it("the Bazdid header and empty words are today's messages, and are accepted", () => {
-		for (const [file, m] of [
-			['bazdid-overview.json', BAZDID],
-			['en/bazdid-overview.json', EN_BAZDID],
-			['pt/bazdid-overview.json', PT_BAZDID]
-		] as const) {
-			const d = FILES[file];
-			expect(d.header, file).toEqual({ title: m.title, description: m.description });
-			expect(d.states, file).toEqual({ emptyWhenZero: ['views', 'visitors'], emptyTitle: m.emptyTitle, emptyText: m.emptyWhy });
-			expect(frameErrors(d), file).toEqual([]);
-		}
-	});
-
-	it('a wrong header or states is named in a sentence', () => {
-		expect(frameErrors({ header: 'x' })).toEqual(['header must be an object.']);
-		expect(frameErrors({ header: { description: '' } })).toEqual(['header.description must be a non-empty text.', 'header.title is missing.']);
-		expect(frameErrors({ states: { emptyWhenZero: 'views', retry: true } })).toEqual([
-			'states.emptyWhenZero must be a list of field names.',
-			'states.retry is not a key of states.'
-		]);
+	it('a wrong or unknown key of a new-form document is named in a sentence', () => {
+		const good = worded(FILES['bazdid-overview.json'], BAZDID);
+		expect(frameErrors({ ...good, shape: 2 })).toEqual(['shape must be 1.']);
+		expect(frameErrors({ ...good, refresh: true })).toEqual(['refresh is not a key of the document.']);
+		expect(frameErrors({ ...good, header: 'x' })).toEqual(['header must be an object.']);
+		expect(frameErrors({ ...good, header: { description: '' } })).toEqual(['header.description must be a text key.', 'header.title is missing.']);
+		expect(frameErrors({ ...good, states: { emptyWhenZero: ['views'] } })).toEqual(['emptyWhenZero is not a key of states.']);
+		expect(frameErrors(worded({ ...good, header: { title: 'text:nothing' } }, BAZDID))).toEqual(['there are no words for text:nothing.']);
 	});
 
 	it('each read of the operator home is bound by one node', () => {

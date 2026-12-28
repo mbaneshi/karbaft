@@ -5,9 +5,9 @@
  * header, what it loads, its whole-screen waiting, failed and empty states)
  * and hands the tree what it loaded; `ViewTree` draws the content.
  *
- * A document that holds words has an English twin under `en/`, and the
- * visits overview a Portuguese one under `pt/`, chosen by the language of
- * this page load as the message files are. A server test
+ * The visits overview is one document for every language: it names text keys
+ * of its module's words. The older documents that hold words still have an
+ * English twin under `en/`. A server test
  * (`crates/server/tests/screens.rs`) checks every file with the kernel's
  * `check_view`, as written and with its arguments' examples filled in.
  *
@@ -21,13 +21,12 @@
  * its blocks reads for itself through `apiReads`.
  */
 import type { ViewNode } from '$lib/api/views';
-import { LATIN, LOCALE } from '$lib/i18n';
+import { LATIN } from '$lib/i18n';
+import { BAZDID } from '$lib/messages/bazdid';
 import bazdidOverview from './bazdid-overview.json';
 import daftarTable from './daftar-table.json';
-import bazdidOverviewEn from './en/bazdid-overview.json';
 import operatorHomeEn from './en/operator-home.json';
 import operatorHome from './operator-home.json';
-import bazdidOverviewPt from './pt/bazdid-overview.json';
 
 export type ScreenName = 'bazdid-overview' | 'daftar-table' | 'operator-home';
 
@@ -52,19 +51,27 @@ export interface ScreenHeader {
 	description?: string;
 }
 
-/**
- * The whole screen's waiting, failed and empty states (a trial). A document
- * that has `states` shows waiting and failed (with "try again") without any
- * word of its own. Empty takes the words a list already uses.
- */
-export interface ScreenStates {
-	/** The read's fields that are all zero when there is nothing to show. */
-	emptyWhenZero?: string[];
+/** The words of the two ways a screen can have nothing: a list's own two. */
+export interface EmptyWords {
 	emptyTitle?: string;
 	emptyText?: string;
 }
 
+/**
+ * The words for a screen whose one main read has nothing (a trial). The read
+ * says which: nothing has ever come in, or nothing for what was asked.
+ */
+export interface ScreenStates {
+	nothingYet?: EmptyWords;
+	nothingHere?: EmptyWords;
+}
+
+/** What a screen's main read says about itself. */
+export type ReadState = 'data' | 'nothing-yet' | 'nothing-here';
+
 export interface ScreenDocument {
+	/** The document's form. A screen with `shape` also draws its header, waiting and failed. */
+	shape?: 1;
 	header?: ScreenHeader;
 	states?: ScreenStates;
 	screen: ScreenName;
@@ -72,12 +79,15 @@ export interface ScreenDocument {
 	root: ViewNode;
 }
 
+/** How a document names a word of its module's words. Declared first: `SCREENS` words a document as it loads. */
+const TEXT = 'text:';
+
 /** A JSON file as a document; its shape is checked by the server test, not here. */
 const document = (file: unknown) => file as ScreenDocument;
 
 /** Each screen's document, in the language of this page load (its twin where one exists; the operator home has no Portuguese one and shows the English). */
 export const SCREENS: Record<ScreenName, ScreenDocument> = {
-	'bazdid-overview': document({ fa: bazdidOverview, en: bazdidOverviewEn, pt: bazdidOverviewPt }[LOCALE]),
+	'bazdid-overview': document(worded(bazdidOverview, BAZDID)),
 	'daftar-table': document(daftarTable),
 	'operator-home': document(LATIN ? operatorHomeEn : operatorHome)
 };
@@ -94,27 +104,56 @@ export const TREE_SCREENS: Record<SwitchedScreen, boolean> = {
 export const TREE_KEY = 'karb.screens.tree';
 
 /**
- * What is wrong with a document's `header` and `states`, one sentence each.
- * A route draws from them only when this is empty, so a wrong value leaves
- * today's page, never a blank one.
+ * The document with every `text:a.b` replaced by that word of the module's
+ * words, so one document serves every language. A key with no word stays as
+ * it is, and `frameErrors` names it.
  */
-export function frameErrors(doc: { header?: unknown; states?: unknown }): string[] {
+export function worded<T>(value: T, words: object): T {
+	if (typeof value === 'string' && value.startsWith(TEXT)) {
+		let at: unknown = words;
+		for (const k of value.slice(TEXT.length).split('.')) at = (at as Record<string, unknown> | undefined)?.[k];
+		return (typeof at === 'string' ? at : value) as T;
+	}
+	if (Array.isArray(value)) return value.map((v) => worded(v, words)) as T;
+	if (typeof value !== 'object' || value === null) return value;
+	return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, worded(v, words)])) as T;
+}
+
+/**
+ * What is wrong with a worded document of `shape` 1, one sentence each. An
+ * unknown key is refused, not skipped. A route draws from the document only
+ * when this is empty, so a wrong value leaves today's page, never a blank one.
+ */
+export function frameErrors(doc: object): string[] {
 	const out: string[] = [];
 	const object = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
-	const check = (at: string, v: unknown, words: string[], lists: string[], required: string[]) => {
-		if (v === undefined) return;
-		if (!object(v)) return void out.push(`${at} must be an object.`);
-		for (const [k, x] of Object.entries(v)) {
-			if (words.includes(k)) {
-				if (typeof x !== 'string' || !x) out.push(`${at}.${k} must be a non-empty text.`);
-			} else if (lists.includes(k)) {
-				if (!Array.isArray(x) || !x.length || !x.every((f) => typeof f === 'string')) out.push(`${at}.${k} must be a list of field names.`);
-			} else out.push(`${at}.${k} is not a key of ${at}.`);
+	const keys = (at: string, v: unknown, known: string[]): Record<string, unknown> => {
+		if (!object(v)) {
+			out.push(`${at} must be an object.`);
+			return {};
 		}
-		for (const k of required) if (!(k in v)) out.push(`${at}.${k} is missing.`);
+		for (const k of Object.keys(v)) if (!known.includes(k)) out.push(`${k} is not a key of ${at}.`);
+		return v;
 	};
-	check('header', doc.header, ['title', 'description'], [], ['title']);
-	check('states', doc.states, ['emptyTitle', 'emptyText'], ['emptyWhenZero'], []);
+	const words = (at: string, v: unknown, known: string[]) => {
+		for (const [k, x] of Object.entries(keys(at, v, known)))
+			if (known.includes(k) && (typeof x !== 'string' || !x)) out.push(`${at}.${k} must be a text key.`);
+	};
+	const d = keys('the document', doc, ['shape', 'screen', 'arguments', 'header', 'states', 'root']);
+	if (d.shape !== 1) out.push('shape must be 1.');
+	if (d.header !== undefined) {
+		words('header', d.header, ['title', 'description']);
+		if (object(d.header) && !('title' in d.header)) out.push('header.title is missing.');
+	}
+	if (d.states !== undefined) {
+		const answers = ['nothingYet', 'nothingHere'];
+		for (const [k, v] of Object.entries(keys('states', d.states, answers))) if (answers.includes(k)) words(`states.${k}`, v, ['emptyTitle', 'emptyText']);
+	}
+	const missing = (v: unknown): void => {
+		if (typeof v === 'string' && v.startsWith(TEXT)) out.push(`there are no words for ${v}.`);
+		else if (typeof v === 'object' && v !== null) Object.values(v).forEach(missing);
+	};
+	missing(doc);
 	return out;
 }
 
