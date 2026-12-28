@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { base } from '$app/paths';
 	import { NETWORK_ERROR, Problem } from '$lib/api';
-	import { Badge, Button, Checkbox, DatePicker, Dialog, ErrorPanel, Link, PageHeader, Select, Skeleton } from '$lib/components';
+	import { Badge, Button, Checkbox, DatePicker, Dialog, ErrorLine, Link, LoadState, PageHeader, Select } from '$lib/components';
 	import { DATE_TAG } from '$lib/i18n';
 	import { jalaliDay } from '$lib/jalali';
 	import { problemMessage } from '$lib/messages';
@@ -163,57 +163,55 @@
 	</li>
 {/snippet}
 
-{#if failure}
-	<ErrorPanel message={failure} onretry={() => void attempt++} />
-{:else if !week}
-	<Skeleton lines={7} />
-{:else}
-	<nav class="actions">
-		<Button onclick={() => (asked = shift(week!.days[0].day, -7))}>{WEEK.previous}</Button>
-		<Button onclick={() => (asked = null)}>{WEEK.thisWeek}</Button>
-		<Button onclick={() => (asked = shift(week!.days[0].day, 7))}>{WEEK.next}</Button>
-	</nav>
-	{#if formError && !planning && !moveOpen}<p role="alert">{formError}</p>{/if}
-	{#if !week.posts.length}
-		<p>{WEEK.noPosts} <Link href="{base}/e/post/new">{WEEK.newPost}</Link></p>
-	{/if}
-	{#if !week.channel}
-		<p class="muted">{WEEK.noChannel} <Link href="{base}/e/channel_profile">{WEEK.setChannel}</Link></p>
-	{/if}
+<LoadState value={week} error={failure} onretry={() => void attempt++} isEmpty={() => false} lines={7}>
+	{#snippet children(week)}
+		<nav class="actions">
+			<Button onclick={() => (asked = shift(week!.days[0].day, -7))}>{WEEK.previous}</Button>
+			<Button onclick={() => (asked = null)}>{WEEK.thisWeek}</Button>
+			<Button onclick={() => (asked = shift(week!.days[0].day, 7))}>{WEEK.next}</Button>
+		</nav>
+		{#if !planning && !moveOpen}<ErrorLine message={formError} />{/if}
+		{#if !week.posts.length}
+			<p>{WEEK.noPosts} <Link href="{base}/e/post/new">{WEEK.newPost}</Link></p>
+		{/if}
+		{#if !week.channel}
+			<p class="muted">{WEEK.noChannel} <Link href="{base}/e/channel_profile">{WEEK.setChannel}</Link></p>
+		{/if}
 
-	{#if week.missed.length}
-		<section data-testid="missed">
-			<h2>{WEEK.missed}</h2>
-			<ul class="list">
-				{#each week.missed as item (item.id)}
-					{@render card(item, true)}
-				{/each}
-			</ul>
-		</section>
-	{/if}
-
-	{#each week.days as d (d.day)}
-		<section data-testid="day">
-			<h2>{dayName(d.day)} {jalaliDay(d.day)} {#if d.day === week.today}<Badge tone="info">{WEEK.today}</Badge>{/if}</h2>
-			{#if d.items.length}
+		{#if week.missed.length}
+			<section data-testid="missed">
+				<h2>{WEEK.missed}</h2>
 				<ul class="list">
-					{#each d.items as item (item.id)}
-						{@render card(item, false)}
+					{#each week.missed as item (item.id)}
+						{@render card(item, true)}
 					{/each}
 				</ul>
-			{:else}
-				<p class="muted">{WEEK.emptyDay}</p>
-			{/if}
-		</section>
-	{/each}
-{/if}
+			</section>
+		{/if}
+
+		{#each week.days as d (d.day)}
+			<section data-testid="day">
+				<h2>{dayName(d.day)} {jalaliDay(d.day)} {#if d.day === week.today}<Badge tone="info">{WEEK.today}</Badge>{/if}</h2>
+				<LoadState value={d.items} emptyTitle={WEEK.emptyDay} small>
+					{#snippet children(items)}
+						<ul class="list">
+							{#each items as item (item.id)}
+								{@render card(item, false)}
+							{/each}
+						</ul>
+					{/snippet}
+				</LoadState>
+			</section>
+		{/each}
+	{/snippet}
+</LoadState>
 
 <Dialog bind:open={planning} title={WEEK.plan}>
 	<form id="week-plan" onsubmit={submitPlan}>
 		<Select id="week-channel" label={WEEK.channel} options={[{ value: 'site', label: WEEK.site }, { value: 'bale', label: WEEK.bale }]} bind:value={channel} onchange={() => (post = '')} />
 		<Select id="week-post" label={WEEK.post} {options} bind:value={post} required />
 		<DatePicker id="week-day" label={WEEK.day} bind:value={day} min={week?.today} required />
-		{#if formError}<p role="alert">{formError}</p>{/if}
+		<ErrorLine message={formError} />
 	</form>
 	{#snippet actions()}
 		<Button onclick={() => (planning = false)}>{WEEK.cancel}</Button>
@@ -224,7 +222,7 @@
 <Dialog bind:open={moveOpen} title={WEEK.moveTitle}>
 	<form id="week-move" onsubmit={submitMove}>
 		<DatePicker id="week-move-day" label={WEEK.day} bind:value={day} min={week?.today} required />
-		{#if formError}<p role="alert">{formError}</p>{/if}
+		<ErrorLine message={formError} />
 	</form>
 	{#snippet actions()}
 		<Button onclick={() => (moveOpen = false)}>{WEEK.cancel}</Button>
@@ -233,25 +231,29 @@
 </Dialog>
 
 <Dialog bind:open={publishOpen} title={WEEK.publishTitle}>
-	{#if publishing && seen}
-		<div class="preview" data-testid="publish-preview">
-			<p><strong>{WEEK.goesTo}</strong></p>
-			<ul>
-				{#if publishing.channel === 'site' || !seen.published}<li>{WEEK.site}</li>{/if}
-				{#if publishing.channel === 'bale'}<li>{WEEK.bale} <bdi dir="ltr">{week?.handle}</bdi></li>{/if}
-			</ul>
-			{#if publishing.channel === 'bale' && !seen.published}<p>{WEEK.siteFirst}</p>{/if}
-			<p><strong>{WEEK.theText}</strong></p>
-			<p class="whole" dir="auto">{seen.text}</p>
-			{#if publishing.channel === 'bale'}<p class="muted">{WEEK.noTakeBack}</p>{/if}
-			{#if publishing.state === 'unclear'}
-				<Checkbox id="week-checked" label={WEEK.looked} bind:checked />
-			{/if}
-		</div>
-	{:else if !formError}
-		<Skeleton lines={4} />
+	{#if seen || !formError}
+		<LoadState value={publishing && seen} isEmpty={() => false} lines={4}>
+			{#snippet children(seen)}
+				{#if publishing}
+			<div class="preview" data-testid="publish-preview">
+						<p><strong>{WEEK.goesTo}</strong></p>
+						<ul>
+							{#if publishing.channel === 'site' || !seen.published}<li>{WEEK.site}</li>{/if}
+							{#if publishing.channel === 'bale'}<li>{WEEK.bale} <bdi dir="ltr">{week?.handle}</bdi></li>{/if}
+						</ul>
+						{#if publishing.channel === 'bale' && !seen.published}<p>{WEEK.siteFirst}</p>{/if}
+						<p><strong>{WEEK.theText}</strong></p>
+						<p class="whole" dir="auto">{seen.text}</p>
+						{#if publishing.channel === 'bale'}<p class="muted">{WEEK.noTakeBack}</p>{/if}
+						{#if publishing.state === 'unclear'}
+							<Checkbox id="week-checked" label={WEEK.looked} bind:checked />
+						{/if}
+					</div>
+				{/if}
+			{/snippet}
+		</LoadState>
 	{/if}
-	{#if formError}<p role="alert">{formError}</p>{/if}
+	<ErrorLine message={formError} />
 	{#snippet actions()}
 		<Button onclick={() => (publishOpen = false)}>{WEEK.cancel}</Button>
 		<Button variant="primary" loading={busy} disabled={!seen || (publishing?.state === 'unclear' && !checked)} onclick={() => void confirm()}>{WEEK.confirm}</Button>
