@@ -13,8 +13,9 @@ use karb_core::{
 };
 use karb_fleet_proto::{JobAccepted, JobState, ProvisionRequest, SiteJobRequest};
 use karb_module_fleet::{FleetStore, SqliteFleetStore};
-use karb_server::app::{AppState, build_state};
-use karb_server::fleet::{Transport, TransportError, follow_jobs, spawn_poller};
+use karb_server::app::{AppState, OwnerSms, build_state};
+use karb_server::fleet::{Transport, TransportError, follow_jobs, poller};
+use karb_server::supervise::supervise_on;
 use serde_json::{Value, json};
 use std::collections::HashMap;
 use std::net::{IpAddr, Ipv4Addr};
@@ -197,7 +198,13 @@ struct World {
 
 impl World {
     async fn follow(&self) {
-        follow_jobs(&self.state, &self.agent, &self.hosts, &self.caps.sms()).await;
+        follow_jobs(
+            &self.state,
+            &self.agent,
+            &self.hosts,
+            &OwnerSms(self.caps.sms()),
+        )
+        .await;
     }
 
     async fn run(&self, name: &str, input: Value) -> Value {
@@ -899,13 +906,14 @@ async fn a_stop_right_after_the_send_repeats_the_same_job() {
 async fn an_accepted_request_is_sent_at_once_and_its_steps_arrive() {
     let w = world().await;
     let agent = Arc::new(FakeAgent::default());
-    spawn_poller(
+    let (name, work) = poller(
         &w.state,
         w.state.config.control_room.as_ref().unwrap(),
         agent.clone(),
         Arc::new(SqliteFleetStore::new(w.state.pool.clone())),
-        w.caps.sms(),
+        Arc::new(OwnerSms(w.caps.sms())),
     );
+    supervise_on(&w.state.tasks, name, work);
     // The poller's first round, over nothing.
     tokio::time::sleep(Duration::from_millis(300)).await;
     let (id, job) = w.accepted().await;

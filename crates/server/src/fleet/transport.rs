@@ -8,6 +8,7 @@ use karb_core::config::FleetHost;
 use karb_fleet_proto::{SigningKey, new_nonce};
 use std::net::{IpAddr, Ipv4Addr};
 use std::path::Path;
+use std::sync::Arc;
 use std::time::Duration;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -77,6 +78,11 @@ pub fn load_signing_key(path: &Path) -> anyhow::Result<SigningKey> {
             path.display()
         )
     })
+}
+
+/// The one transport of today, signing with the key in `key_file`.
+pub fn signed_transport(key_file: &Path) -> anyhow::Result<Arc<dyn Transport>> {
+    Ok(Arc::new(HttpTransport::new(load_signing_key(key_file)?)?))
 }
 
 /// The largest agent answer read; a longer body is `Decode`.

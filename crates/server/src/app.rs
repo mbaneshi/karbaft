@@ -785,6 +785,36 @@ fn spawn_jobs(state: &AppState) {
     }
 }
 
+/// The control room's texts to the owner of a new site, through this site's
+/// SMS providers and under its brand's name.
+pub struct OwnerSms(pub karb_core::capability::SmsSender);
+
+#[async_trait::async_trait]
+impl crate::fleet::OwnerText for OwnerSms {
+    fn signed_as(&self) -> String {
+        crate::brand::current().local_name("fa").to_string()
+    }
+
+    fn configured(&self) -> bool {
+        self.0.configured()
+    }
+
+    async fn send(&self, phone: &str, text: &str) -> Result<(), &'static str> {
+        use karb_core::capability::CapabilityError;
+        self.0
+            .send(phone, text)
+            .await
+            .map(|_| ())
+            .map_err(|e| match e {
+                CapabilityError::InvalidRecipient => "invalid recipient",
+                CapabilityError::Quota => "quota",
+                CapabilityError::Auth => "auth",
+                CapabilityError::Unknown(_) => "no answer",
+                _ => "unavailable",
+            })
+    }
+}
+
 /// The test seam: the module list and capabilities are injected.
 pub async fn build_app_with(
     config: Config,
@@ -793,24 +823,24 @@ pub async fn build_app_with(
 ) -> anyhow::Result<(Router, AppState)> {
     // The control room's signing key is read once, before anything starts:
     // a missing or bad key refuses to start.
-    let fleet_transport: Option<Arc<dyn crate::fleet::Transport>> = match &config.control_room {
-        Some(cr) => {
-            let key = crate::fleet::load_signing_key(&cr.signing_key_file)?;
-            Some(Arc::new(crate::fleet::HttpTransport::new(key)?))
-        }
+    let fleet_transport = match &config.control_room {
+        Some(cr) => Some(crate::fleet::signed_transport(&cr.signing_key_file)?),
         None => None,
     };
     let (state, engine) = build_parts(config, modules, caps.clone()).await?;
     backfill_documents(&state).await?;
     if let (Some(cr), Some(transport)) = (&state.config.control_room, fleet_transport) {
-        crate::fleet::spawn_poller(
+        let (name, work) = crate::fleet::poller(
             &state,
             cr,
             transport,
             Arc::new(karb_module_fleet::SqliteFleetStore::new(state.pool.clone())),
-            caps.sms(),
+            Arc::new(OwnerSms(caps.sms())),
         );
-        crate::fleet::spawn_demo_checker(&state, Arc::new(crate::fleet::HttpProbe::new()?));
+        supervise_on(&state.tasks, name, work);
+        let probe = Arc::new(crate::fleet::HttpProbe::new()?);
+        let (name, work) = crate::fleet::demo_checker(&state, probe);
+        supervise_on(&state.tasks, name, work);
     }
     spawn_reloader(
         &state.tasks,

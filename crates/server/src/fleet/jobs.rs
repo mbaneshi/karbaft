@@ -31,11 +31,9 @@ use super::domain;
 use super::settings::ControlRoomSettings;
 use super::transport::{Transport, TransportError};
 use crate::app::AppState;
+use async_trait::async_trait;
 use chrono::{DateTime, Duration, Utc};
-use karb_core::auth::Actor;
-use karb_core::capability::SmsSender;
 use karb_core::config::FleetHost;
-use karb_core::ctx::Ctx;
 use karb_fleet_proto::{
     Capabilities, ClientDetails, JobState, ProvisionRequest, SetHostRequest, SiteJobRequest,
     clean_reason, valid_job_id,
@@ -99,6 +97,18 @@ pub fn provision_blockers(zone: Option<&str>, sms_ready: bool) -> Vec<&'static s
     missing
 }
 
+/// How the one-time link reaches the owner of a new site. The server hands it
+/// in; the text is sent at once and kept nowhere.
+#[async_trait]
+pub trait OwnerText: Send + Sync {
+    /// Whose name the text opens with.
+    fn signed_as(&self) -> String;
+    /// False when no text can go out.
+    fn configured(&self) -> bool;
+    /// The error's kind only: a provider message could echo the text.
+    async fn send(&self, phone: &str, text: &str) -> Result<(), &'static str>;
+}
+
 /// Which requests a round takes up.
 #[derive(Clone, Copy)]
 pub enum Round<'a> {
@@ -134,7 +144,7 @@ pub async fn follow_jobs(
     state: &AppState,
     t: &dyn Transport,
     hosts: &[FleetHost],
-    sms: &SmsSender,
+    sms: &dyn OwnerText,
 ) {
     follow(state, t, hosts, sms, Round::All).await;
 }
@@ -144,7 +154,7 @@ pub async fn follow(
     state: &AppState,
     t: &dyn Transport,
     hosts: &[FleetHost],
-    sms: &SmsSender,
+    sms: &dyn OwnerText,
     round: Round<'_>,
 ) -> bool {
     let mut rows = match active_requests(&state.pool).await {
@@ -189,7 +199,7 @@ pub async fn follow(
 struct Follower<'a> {
     state: &'a AppState,
     t: &'a dyn Transport,
-    sms: &'a SmsSender,
+    sms: &'a dyn OwnerText,
     zone: Option<&'a str>,
     unreached: AtomicBool,
 }
@@ -485,22 +495,11 @@ impl Follower<'_> {
         }
         let text = format!(
             "{}: سایت «{}» ساخته شد. برای گذاشتن رمز ورود این پیوند را باز کنید (یک بار، تا ۷۲ ساعت):\nhttps://{}.{zone}/admin/setup?token={token}",
-            crate::brand::current().local_name("fa"),
+            self.sms.signed_as(),
             r.business_name,
             r.site
         );
-        // The error's kind only: a provider message could echo the text.
-        self.sms
-            .send(&r.phone, &text)
-            .await
-            .map(|_| ())
-            .map_err(|e| match e {
-                karb_core::capability::CapabilityError::InvalidRecipient => "invalid recipient",
-                karb_core::capability::CapabilityError::Quota => "quota",
-                karb_core::capability::CapabilityError::Auth => "auth",
-                karb_core::capability::CapabilityError::Unknown(_) => "no answer",
-                _ => "unavailable",
-            })
+        self.sms.send(&r.phone, &text).await
     }
 
     /// A build whose host cannot be asked waits like a silent one.
@@ -547,15 +546,7 @@ impl Follower<'_> {
 
     /// `fleet_site_request.update` as the system actor, cause `fleet:job`.
     async fn save(&self, row: &RequestRow, next: karb_module_fleet::SiteRequest) {
-        let mut actor = Actor::system();
-        actor.perms = vec!["fleet_site_request:write".to_owned()];
-        let ctx = Ctx {
-            lang: None,
-            actor,
-            clock: self.state.clock.clone(),
-            ids: self.state.ids.clone(),
-            cause: Some(JOB_CAUSE.to_owned()),
-        };
+        let ctx = super::system_ctx(self.state, "fleet_site_request:write", JOB_CAUSE);
         let data = match serde_json::to_value(&next) {
             Ok(v) => v,
             Err(_) => return,

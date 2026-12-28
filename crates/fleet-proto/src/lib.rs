@@ -1,6 +1,7 @@
 //! Wire protocol shared by the karb host agent and the control room.
 
 pub mod outbound;
+pub mod sample;
 pub mod sign;
 pub mod types;
 

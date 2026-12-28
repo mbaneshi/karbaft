@@ -97,11 +97,7 @@ async fn usage(
     Query(q): Query<UsageQuery>,
 ) -> Result<Json<Value>, Problem> {
     if state.config.control_room.is_none() {
-        return Err(Problem::new(
-            StatusCode::NOT_FOUND,
-            "not_found",
-            "not found",
-        ));
+        return Err(not_found());
     }
     if let Decision::Deny { .. } = state.policy.check(&user, "fleet:read") {
         return Err(Problem::forbidden());
@@ -175,11 +171,7 @@ async fn status(
     // The session comes first, as on every API route (the bot_api route
     // invariant); a signed-in user on a customer site then gets a 404.
     let Some(cr) = state.config.control_room.as_ref() else {
-        return Err(Problem::new(
-            StatusCode::NOT_FOUND,
-            "not_found",
-            "not found",
-        ));
+        return Err(not_found());
     };
     if let Decision::Deny { .. } = state.policy.check(&user, "fleet:read") {
         return Err(Problem::forbidden());

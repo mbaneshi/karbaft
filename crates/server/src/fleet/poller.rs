@@ -4,11 +4,10 @@
 //! a request at once when a person acts on it, and the running jobs every
 //! [`PROGRESS_EVERY`].
 
-use super::jobs::{Round, follow, follow_jobs};
+use super::Work;
+use super::jobs::{OwnerText, Round, follow, follow_jobs};
 use super::transport::{Transport, TransportError};
 use crate::app::AppState;
-use crate::supervise::supervise_on;
-use karb_core::capability::SmsSender;
 use karb_core::clock::to_db;
 use karb_core::config::{ControlRoomConfig, FleetHost};
 use karb_core::events::Event;
@@ -61,20 +60,20 @@ pub async fn poll_once(t: &dyn Transport, store: &dyn FleetStore, hosts: &[Fleet
     }
 }
 
-/// Starts `fleet-poller` on the state's task board: a round at start-up,
+/// The `fleet-poller` task, for the server to start: a round at start-up,
 /// then every `poll_secs`. Each round polls every host's status, then
 /// follows the site requests' host jobs. A panic restarts it (H0-5).
-pub fn spawn_poller(
+pub fn poller(
     state: &AppState,
     cfg: &ControlRoomConfig,
     transport: Arc<dyn Transport>,
     store: Arc<dyn FleetStore>,
-    sms: SmsSender,
-) {
+    sms: Arc<dyn OwnerText>,
+) -> (&'static str, impl Fn() -> Work + Send + 'static + use<>) {
     let hosts = Arc::new(cfg.hosts.clone());
     let every = Duration::from_secs(cfg.poll_secs);
     let app = state.clone();
-    supervise_on(&state.tasks, POLLER_TASK, move || {
+    (POLLER_TASK, move || -> Work {
         let (hosts, transport, store, app, sms) = (
             hosts.clone(),
             transport.clone(),
@@ -82,37 +81,37 @@ pub fn spawn_poller(
             app.clone(),
             sms.clone(),
         );
-        async move {
+        Box::pin(async move {
             let mut changes = app.bus.subscribe();
             let mut tick = tokio::time::interval(every);
             tick.set_missed_tick_behavior(MissedTickBehavior::Delay);
             let mut progress = tokio::time::interval(PROGRESS_EVERY);
             progress.set_missed_tick_behavior(MissedTickBehavior::Delay);
             let mut reached = true;
-            let t = transport.as_ref();
+            let (t, sms) = (transport.as_ref(), sms.as_ref());
             loop {
                 app.maintenance.open().await;
                 tokio::select! {
                     _ = tick.tick() => {
                         let now = to_db(app.clock.now());
                         poll_once(t, store.as_ref(), &hosts, &now).await;
-                        follow_jobs(&app, t, &hosts, &sms).await;
+                        follow_jobs(&app, t, &hosts, sms).await;
                         reached = true;
                     }
                     change = changes.recv() => match change {
                         Ok(Event::EntityChanged { type_, id, .. }) if type_ == "fleet_site_request" => {
-                            follow(&app, t, &hosts, &sms, Round::Asked(&id)).await;
+                            follow(&app, t, &hosts, sms, Round::Asked(&id)).await;
                         }
                         // Missed some: look at all of them.
-                        Err(RecvError::Lagged(_)) => follow_jobs(&app, t, &hosts, &sms).await,
+                        Err(RecvError::Lagged(_)) => follow_jobs(&app, t, &hosts, sms).await,
                         // The bus lives as long as the state does.
                         _ => {}
                     },
                     _ = progress.tick(), if reached => {
-                        reached = follow(&app, t, &hosts, &sms, Round::Working).await;
+                        reached = follow(&app, t, &hosts, sms, Round::Working).await;
                     }
                 }
             }
-        }
-    });
+        })
+    })
 }

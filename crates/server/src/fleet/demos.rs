@@ -15,7 +15,7 @@
 //! - a do-not-index signal and the sample line;
 //! - no telephone link;
 //! - the answer says it keeps no visitor data
-//!   ([`crate::sample_site::INTAKE_HEADER`]);
+//!   ([`INTAKE_HEADER`]);
 //! - every link on the same host answers 200, or redirects once to an address
 //!   on the same host that answers 200. At most [`MAX_LINKS`] links, within a
 //!   total time limit. No other host is asked.
@@ -26,10 +26,9 @@
 //! row. The row records the codes of what failed
 //! ([`karb_module_fleet::demo_code`]).
 
+use super::{Work, system_ctx};
 use crate::app::AppState;
 use crate::public::{base_ctx, fallback, not_found, server_error};
-use crate::sample_site::{INTAKE_DISCARDED, INTAKE_HEADER, LINE_AR, LINE_EN, LINE_FA, LINE_PT};
-use crate::supervise::supervise_on;
 use async_trait::async_trait;
 use axum::{
     Router,
@@ -39,9 +38,8 @@ use axum::{
     routing::get,
 };
 use chrono::{DateTime, Utc};
-use karb_core::auth::Actor;
 use karb_core::clock::to_db;
-use karb_core::ctx::Ctx;
+use karb_fleet_proto::sample::{INTAKE_DISCARDED, INTAKE_HEADER, LINES};
 use karb_module_fleet::{
     CHECK_CAUSE, CheckResult, DemoRow, demo_code as code, demo_of, listed_demos,
     made_for_a_prospect, own_host, provision_zone,
@@ -342,10 +340,7 @@ async fn inspect(probe: &dyn DemoProbe, host: &str) -> Verdict {
     if !says_noindex(&answer) {
         verdict.broke(code::NOINDEX);
     }
-    if ![LINE_FA, LINE_AR, LINE_EN, LINE_PT]
-        .iter()
-        .any(|line| answer.body.contains(line))
-    {
+    if !LINES.iter().any(|line| answer.body.contains(line)) {
         verdict.broke(code::STRIP);
     }
     let found = hrefs(&answer.body);
@@ -489,27 +484,22 @@ async fn save(state: &AppState, row: &DemoRow, verdict: Verdict, now: DateTime<U
         (result, failures)
     };
     next.checked_at = Some(to_db(now));
-    let mut actor = Actor::system();
-    actor.perms = vec!["fleet_demo:write".to_owned()];
-    let ctx = Ctx {
-        lang: None,
-        actor,
-        clock: state.clock.clone(),
-        ids: state.ids.clone(),
-        cause: Some(CHECK_CAUSE.to_owned()),
-    };
+    let ctx = system_ctx(state, "fleet_demo:write", CHECK_CAUSE);
     let input = json!({"id": row.id, "data": next, "version": row.version});
     if let Err(e) = state.commands.run(&ctx, "fleet_demo.update", input).await {
         tracing::warn!(demo = %row.id, error = %e.code(), "demo check: result not saved");
     }
 }
 
-/// Starts `fleet-demos` on the state's task board.
-pub fn spawn_demo_checker(state: &AppState, probe: Arc<dyn DemoProbe>) {
+/// The `fleet-demos` task, for the server to start.
+pub fn demo_checker(
+    state: &AppState,
+    probe: Arc<dyn DemoProbe>,
+) -> (&'static str, impl Fn() -> Work + Send + 'static + use<>) {
     let app = state.clone();
-    supervise_on(&state.tasks, DEMO_TASK, move || {
+    (DEMO_TASK, move || -> Work {
         let (app, probe) = (app.clone(), probe.clone());
-        async move {
+        Box::pin(async move {
             let mut tick = tokio::time::interval(TICK);
             tick.set_missed_tick_behavior(MissedTickBehavior::Delay);
             loop {
@@ -517,8 +507,8 @@ pub fn spawn_demo_checker(state: &AppState, probe: Arc<dyn DemoProbe>) {
                 app.maintenance.open().await;
                 check_demos(&app, probe.as_ref(), app.clock.now()).await;
             }
-        }
-    });
+        })
+    })
 }
 
 pub fn routes() -> Router<AppState> {
