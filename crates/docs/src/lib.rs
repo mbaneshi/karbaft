@@ -26,6 +26,7 @@
 //! - a mostly-English line that holds Persian may come out in another order
 //!   than it was typed in.
 
+mod closed;
 mod pdf;
 mod room;
 mod rtl;
