@@ -44,19 +44,21 @@ pub const LOOK_BLOCKS: [&str; 1] = ["badge"];
 pub const WRITES_LOOK: bool = false;
 
 #[cfg(feature = "testkit")]
-static LOOK_IN_TESTS: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+thread_local! {
+    static LOOK_IN_TESTS: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
 
-/// Lets the tests of what the look does write it, in their own process. The
-/// tests of the refusal (`only_read.rs`) never call it.
+/// Lets the test of what the look does write it, on its own thread, so that no
+/// other test in the same process sees it. `only_read.rs` never calls it.
 #[cfg(feature = "testkit")]
 pub fn write_look_in_tests() {
-    LOOK_IN_TESTS.store(true, std::sync::atomic::Ordering::SeqCst);
+    LOOK_IN_TESTS.set(true);
 }
 
 /// [`WRITES_LOOK`], or a test that asked to write it.
 pub fn writes_look() -> bool {
     #[cfg(feature = "testkit")]
-    if LOOK_IN_TESTS.load(std::sync::atomic::Ordering::SeqCst) {
+    if LOOK_IN_TESTS.get() {
         return true;
     }
     WRITES_LOOK
