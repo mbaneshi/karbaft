@@ -7,3 +7,4 @@
 - **Raw records of the runs are not in git:** they hold the session's own instructions and account data. The counts drawn from them are; the records stay on this session's machine. Session 7 gets them only if the founder says how.
 - Messages from this session to 5 and 13 are refused by the server, so everything goes through this branch.
 - **Found on the way, not repaired here:** the inbox's «review» links lack `/admin` (`web/dashboard/src/routes/inbox/+page.svelte`), so they lead outside the dashboard. On `dev` too, by reading the code.
+- **Asked by session 5 on 28 December: A1 on `train/v0.18.36` first.** Prepared (tree, build, full check of the untouched tree), and what is expected is written down before the run (`A1-train-expected.md`). The run itself is one of those that wait for the founder's word.
