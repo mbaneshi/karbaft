@@ -200,6 +200,9 @@
 		padding-block: 0.5rem;
 		border-block-end: 1px solid var(--color-border-default);
 	}
+	li span {
+		overflow-wrap: anywhere;
+	}
 	.warn {
 		margin: 0;
 		font-weight: 600;
