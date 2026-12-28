@@ -142,3 +142,30 @@ impl karb_core::payment::WalletSink for CoreWallet {
             .map_err(anyhow::Error::from)
     }
 }
+
+/// Payments and the wallet they credit (C1).
+pub(crate) fn register_commands(
+    commands: &mut karb_core::command::Commands,
+    config: &karb_core::config::Config,
+    pool: &sqlx::SqlitePool,
+    caps: &karb_core::module::Capabilities,
+) -> anyhow::Result<karb_core::payment::Payments> {
+    use karb_core::{payment, wallet};
+    // Verified payments credit the wallet primitive (C1).
+    let payments = payment::Payments::new(
+        pool.clone(),
+        caps.payments(),
+        config.base_url.join("pay/callback")?,
+    );
+    payments.set_wallet(std::sync::Arc::new(CoreWallet));
+    commands.register(payment::TopupRequest::new(payments.clone()));
+    // The kernel's own jobs' commands (#702): always registered, declared as
+    // jobs only for the providers this site has (`kernel_jobs`).
+    commands.register(payment::Reconcile::new(
+        payments.clone(),
+        chrono::Duration::minutes(STALE_AFTER_MINUTES),
+    ));
+    commands.register(wallet::ExpireHold::new(pool.clone()));
+    commands.register(wallet::SweepHolds::new(pool.clone()));
+    Ok(payments)
+}

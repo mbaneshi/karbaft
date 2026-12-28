@@ -1,5 +1,7 @@
 # 0035 — Scale: the design values a site is drawn with, as named steps held as data · two-way
 
+> **Reference for the interface engine (FD-81, 28 December 2026):** `docs/architecture/UI_ENGINE.md`, written by F and approved by the founder. Designs about pages, style, layers and motion refer to it; where this text differs, that document counts.
+
 **Status.** Accepted 2026-12-20 with the UI primitives program (#670; map `docs/superpowers/plans/2026-12-20-ui-primitives.md`, primitive 4; plan `docs/superpowers/plans/2026-12-20-ui-primitives-stage3-scale.md`, Part 3a), built in stage 3a. A kernel change: it needs the founder's `core-change` label. The number is provisional: the next free one at the time of the PR.
 
 **Context.** Before this stage the values every public page is drawn with were written in four places: hard-coded `match` arms in `theme/derive.rs` (radius, space, faces, motion for each theme choice), copies of the four choice enums in `site/theme.rs` (only to carry Persian labels) and a second `Band` in `site/page.rs`, the custom-property part of each look's rule in `themes/default/looks.html`, and literals in `themes/default/base.html` (three breakpoints, two page widths, the largest heading size, one font branch per type pair). A site could not hold its own values, and a value could not be changed without a developer touching code.
@@ -32,3 +34,5 @@
 - `LATER_KEYS` is empty: this binary reads every theme key it knows.
 
 Consequences of the amendment: rung 3 (a raw value on a typed property) waits for the fenced module and a publish-time check; per-screen values and layout wait for map stage 5; shadow still waits (S8). The space range is set by measurement: the plan wrote every step up to 6rem, which let a site push its page and card insets past what a 360 px phone holds. The site e2e check at the extremes (every step from `2xs` to `2xl` at the top of its range together, the largest type, radius and widths, the smallest screens, in both densities) fits at 2.75rem and overflows at 2.875rem, so those steps stop at 2.75rem; `3xl` is vertical room only and keeps 6rem. Reversal of 3b alone: revert; 3a's reader drops the theme keys and ignores section and block style.
+
+> *lifted, 28 December 2026, FD-80: this default is no longer a refusal; the rule is now "allowed, with measuring" (FD-80, `docs/architecture/reviews/2026-12-07-fable/FOUNDER_DECISIONS.md`). The text above stays as written.*

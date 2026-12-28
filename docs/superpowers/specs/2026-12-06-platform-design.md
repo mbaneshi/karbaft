@@ -286,7 +286,7 @@ The feature inventory of today's apps is a **checklist**, not the roadmap. A sit
 | Who edits | (1) owner in a visual editor, agent assists; (2) **agent by conversation, editor as fallback** | 2 (owner, 2026-12-06) | Where we can beat Wix; natural for a Persian shop owner; blocks plus changesets keep agent edits safe |
 | Engine wiring | (a) **compile-time modules: manifest + derive**, with runtime switch-on and user fields as JSON; (b) modules fully as runtime data (a schema builder); (c) WASM plugins | a | (b) loses type safety and makes migrations, permissions and export fragile; (c) is parked until third parties exist. (a) keeps one binary and still lets owners add fields (ADR 0010) |
 | Tenancy | (i) **one process per site + host agent**; (ii) one multi-tenant process | i | Isolation, per-site upgrades and portability for free at ~12 MB per site; (ii) stays possible without data changes |
-| Page model | free canvas (Wix) vs **sections + blocks + tokens** (Squarespace) | sections + blocks | Responsive by construction, and reliably editable by an agent |
+| Page model | free canvas (Wix) vs **sections + blocks + tokens** (Squarespace) | sections + blocks | Responsive by construction, and reliably editable by an agent *(lifted, 28 December 2026, FD-80)* |
 
 ## Decided by the owner
 
@@ -302,6 +302,8 @@ The feature inventory of today's apps is a **checklist**, not the roadmap. A sit
 ## Calls made by Claude (check these)
 
 - Sections + blocks + design tokens, not a free canvas.
+
+> *lifted, 28 December 2026, FD-80: this default is no longer a refusal; the rule is now "allowed, with measuring" (FD-80, `docs/architecture/reviews/2026-12-07-fable/FOUNDER_DECISIONS.md`). The text above stays as written.*
 - One process per site, with a host agent on each server; the control plane is itself a `ground` instance on webcad.
 - Demos expire after 7 days; login is the phone number plus an SMS code.
 - Our provider keys sit in a gateway on the control plane; sites on our accounts call through it.

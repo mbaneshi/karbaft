@@ -665,6 +665,50 @@ impl Command for SendBrief {
     }
 }
 
+/// The morning brief, the outbox it rides on, and the notice inbox.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn register_commands(
+    commands: &mut karb_core::command::Commands,
+    config: &karb_core::config::Config,
+    pool: &sqlx::SqlitePool,
+    caps: &karb_core::module::Capabilities,
+    clock: &std::sync::Arc<dyn Clock>,
+    settings: &std::sync::Arc<karb_core::settings::SettingsStore>,
+    modules: &ModuleRegistry,
+    sources: Vec<std::sync::Arc<dyn InboxSource>>,
+) -> anyhow::Result<()> {
+    // The notice counts nothing while a sent morning brief's window is open.
+    let notice = notice_inbox(
+        sources.clone(),
+        settings.clone(),
+        pool.clone(),
+        clock.clone(),
+    )?;
+    Inbox::register_commands(&notice, pool.clone(), commands);
+    commands.register(SendBrief {
+        pool: pool.clone(),
+        settings: settings.clone(),
+        modules: modules.clone(),
+        sources,
+        base_url: config.base_url.clone(),
+        tz: config.tz(),
+        bale: caps.has("messenger"),
+        sms: caps.has("sms"),
+    });
+    // Behind the morning brief's rule that one past its day never leaves.
+    commands.register(SendOutbox {
+        deliver: SendDue::new(pool.clone(), caps.clone(), OUTBOX_BATCH),
+        pool: pool.clone(),
+        tz: config.tz(),
+    });
+    commands.register(outbox::AskDue::new(pool.clone(), caps.clone()));
+    commands.register(outbox::Retry::new(pool.clone()));
+    Ok(())
+}
+
+/// Outbox rows one `outbox.send` run takes per channel.
+const OUTBOX_BATCH: u32 = 20;
+
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -27,12 +27,11 @@ use karb_core::{
     ids::{IdGen, UuidV7},
     jobs::{JobDecl, Lane},
     module::{Capabilities, Module, ModuleRegistry},
-    notify::{self, LinkCode, NotifySettings},
-    outbox,
-    payment::{Payments, TopupRequest},
+    notify::{self, NotifySettings},
+    payment::Payments,
     policy::{Policy, RolePolicy},
     proposal::Proposals,
-    settings::{Registry, SettingsStore, commands::UpdateSettings, site::SiteSettings},
+    settings::{Registry, SettingsStore, site::SiteSettings},
     site::{ChromeSettings, SiteModule, theme::ThemeSettings},
     wallet,
 };
@@ -375,9 +374,6 @@ pub fn proxy_warning(config: &Config) -> Option<&'static str> {
          visitor shares one form rate limit; set trust_proxy = true",
     )
 }
-
-/// Outbox rows one `outbox.send` run takes per channel.
-const OUTBOX_BATCH: u32 = 20;
 
 /// Delivers due outbox rows every 5 s, in the network lane. Declared only
 /// when the site can send on an outbox channel, Bale or SMS (rows wait
@@ -943,18 +939,6 @@ async fn build_parts(
     // A sale is judged by what the module says it lacks, so the refusal is
     // bound once the modules exist; nothing is sold before then.
     crate::readiness::refuse_unfillable(&gate, modules.readiness(), config.control_room.is_some());
-    commands.register(entitlement::Purchase {
-        registry: modules.clone(),
-        gate: gate.clone(),
-    });
-    commands.register(entitlement::Grant {
-        registry: modules.clone(),
-        gate: gate.clone(),
-    });
-    commands.register(entitlement::Expire {
-        registry: modules.clone(),
-        gate,
-    });
     // The dashboard's views and reads (stage 6b-1), once every source is in.
     crate::views::install()?;
     // The site's pieces (UI primitives stage 5c), once their table exists.
@@ -965,7 +949,6 @@ async fn build_parts(
         registry.clone(),
         bus.clone(),
     ));
-    commands.register(UpdateSettings::new((*settings).clone()));
     // Provider events: the route stores them, a run-once job processes them (F2b, F2c).
     let inbound = Arc::new(crate::hooks::Inbound::new());
     // The intake starts in the Iranian lane; the site's own configuration says which it is.
@@ -974,52 +957,6 @@ async fn build_parts(
         clock.clone(),
         ids.clone(),
     )));
-    commands.register(crate::inbound_work::Process::new(
-        pool.clone(),
-        inbound.clone(),
-    ));
-    commands.register(LinkCode::new(pool.clone()));
-    commands.register(karb_core::outbox::Retry::new(pool.clone()));
-    commands.register(karb_core::jobs::Pause::new(pool.clone()));
-    commands.register(karb_core::jobs::List::new(pool.clone()));
-    commands.register(karb_core::jobs::Stop::new(pool.clone()));
-    // Verified payments credit the wallet primitive (C1).
-    let payments = Payments::new(
-        pool.clone(),
-        caps.payments(),
-        config.base_url.join("pay/callback")?,
-    );
-    payments.set_wallet(Arc::new(crate::pay::CoreWallet));
-    commands.register(TopupRequest::new(payments.clone()));
-    // The kernel's own jobs' commands (#702): always registered, declared as
-    // jobs only for the providers this site has (`kernel_jobs`).
-    // Behind the morning brief's rule that one past its day never leaves.
-    commands.register(crate::brief::SendOutbox {
-        deliver: outbox::SendDue::new(pool.clone(), caps.clone(), OUTBOX_BATCH),
-        pool: pool.clone(),
-        tz: config.tz(),
-    });
-    commands.register(outbox::AskDue::new(pool.clone(), caps.clone()));
-    commands.register(karb_core::payment::Reconcile::new(
-        payments.clone(),
-        chrono::Duration::minutes(crate::pay::STALE_AFTER_MINUTES),
-    ));
-    commands.register(wallet::ExpireHold::new(pool.clone()));
-    commands.register(wallet::SweepHolds::new(pool.clone()));
-    commands.register(karb_core::translation::SetTranslation::new(pool.clone()));
-    commands.register(karb_core::translation::DeleteTranslation::new(pool.clone()));
-    commands.register(karb_core::plans::SavePlan::new(pool.clone()));
-    commands.register(karb_core::plans::RefundPurchase::new(pool.clone()));
-    #[cfg(feature = "content")]
-    crate::content_plan::register(
-        &mut commands,
-        crate::content_plan::Parts {
-            pool: pool.clone(),
-            modules: Arc::new(modules.clone()),
-            tz: config.tz(),
-            bot: config.bale.is_some(),
-        },
-    );
     let staff = karb_core::staff::Staff::new(pool.clone(), PasswordGate::standard());
     karb_core::staff::Staff::register_commands(&Arc::new(staff), &mut commands);
     let entities = EntityStore::new(pool.clone(), bus.clone());
@@ -1053,50 +990,51 @@ async fn build_parts(
         vec![Arc::new(proposals.clone()), Arc::new(changesets.clone())];
     sources.extend(modules.inbox_sources());
     let inbox = Arc::new(karb_core::inbox::Inbox::new(sources.clone())?);
-    // The notice counts nothing while a sent morning brief's window is open.
-    let notice = crate::brief::notice_inbox(
-        sources.clone(),
-        settings.clone(),
-        pool.clone(),
-        clock.clone(),
-    )?;
-    karb_core::inbox::Inbox::register_commands(&notice, pool.clone(), &mut commands);
-    #[cfg(feature = "work")]
-    let task_commands = Arc::new(std::sync::OnceLock::new());
-    #[cfg(feature = "work")]
-    commands.register(crate::work_rules::RunRules {
-        pool: pool.clone(),
-        settings: settings.clone(),
-        modules: modules.clone(),
-        commands: task_commands.clone(),
-        tz: config.tz(),
-    });
-    commands.register(crate::brief::SendBrief {
-        pool: pool.clone(),
-        settings: settings.clone(),
-        modules: modules.clone(),
+    // One `register_commands` per area, beside what it registers. A new area
+    // adds its call here, sorted by path (tests/registration.rs), so two new
+    // areas add lines in two places.
+    // registration: start
+    crate::brief::register_commands(
+        &mut commands,
+        &config,
+        &pool,
+        &caps,
+        &clock,
+        &settings,
+        &modules,
         sources,
-        base_url: config.base_url.clone(),
-        tz: config.tz(),
-        bale: caps.has("messenger"),
-        sms: caps.has("sms"),
-    });
-    // Its own table: the cases that had a card.
-    sqlx::raw_sql(crate::proactive::SETUP)
-        .execute(&pool)
-        .await?;
-    proposals.limit(crate::proactive::ORIGIN, crate::proactive::MAX_PENDING);
-    let scan_commands = Arc::new(std::sync::OnceLock::new());
-    commands.register(crate::proactive::Scan {
-        pool: pool.clone(),
-        settings: settings.clone(),
-        modules: modules.clone(),
-        proposals: proposals.clone(),
-        commands: scan_commands.clone(),
-        tz: config.tz(),
-    });
-    crate::colleagues::ensure_roles(&pool).await?;
-    commands.register(crate::colleagues::EndTurns);
+    )?;
+    crate::colleagues::register_commands(&mut commands, &pool).await?;
+    #[cfg(feature = "content")]
+    crate::content_plan::register(
+        &mut commands,
+        crate::content_plan::Parts {
+            pool: pool.clone(),
+            modules: Arc::new(modules.clone()),
+            tz: config.tz(),
+            bot: config.bale.is_some(),
+        },
+    );
+    crate::hooks::register_commands(&mut commands, &pool);
+    crate::inbound_work::register_commands(&mut commands, &pool, &inbound);
+    crate::live::register_commands(&mut commands, &settings);
+    let payments = crate::pay::register_commands(&mut commands, &config, &pool, &caps)?;
+    crate::plans::register_commands(&mut commands, &pool, &modules, gate);
+    let scan_commands = crate::proactive::register_commands(
+        &mut commands,
+        &config,
+        &pool,
+        &settings,
+        &modules,
+        &proposals,
+    )
+    .await?;
+    crate::supervise::register_job_commands(&mut commands, &pool);
+    crate::translations_view::register_commands(&mut commands, &pool);
+    #[cfg(feature = "work")]
+    let task_commands =
+        crate::work_rules::register_commands(&mut commands, &config, &pool, &settings, &modules);
+    // registration: end
     let mut declared = modules.subscriptions();
     declared.extend(crate::colleagues::subscriptions());
     let subscriptions = karb_core::subscription::Subscriptions::new(pool.clone(), declared)?;

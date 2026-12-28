@@ -224,3 +224,23 @@ impl Command for RunRules {
         Ok(json!({ "changed": changed }))
     }
 }
+
+/// The owner's task rules. The returned cell is filled with the finished
+/// registry.
+pub(crate) fn register_commands(
+    commands: &mut Commands,
+    config: &karb_core::config::Config,
+    pool: &SqlitePool,
+    settings: &std::sync::Arc<SettingsStore>,
+    modules: &ModuleRegistry,
+) -> std::sync::Arc<std::sync::OnceLock<std::sync::Weak<Commands>>> {
+    let task_commands = std::sync::Arc::new(std::sync::OnceLock::new());
+    commands.register(RunRules {
+        pool: pool.clone(),
+        settings: settings.clone(),
+        modules: modules.clone(),
+        commands: task_commands.clone(),
+        tz: config.tz(),
+    });
+    task_commands
+}
