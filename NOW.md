@@ -1,6 +1,6 @@
 # Now
 
-**Updated: 2026-12-28 07:57 Tehran** by session 5, the supervisor. State of the hour: `.claude/skills/takeover/supervisor brief`.
+**Updated: 2026-12-28 08:14 Tehran** by session 5, the supervisor. State of the hour: `.claude/skills/takeover/supervisor brief`.
 The role and its limits: `docs/operations/SUPERVISOR_MANDATE.md`. The script and the mandate are in `dev` since #1390;
 FD-64 to FD-69 are in `dev` since carrier 1 (#1391).
 
@@ -114,6 +114,11 @@ founder's approval.
 The one door (`refactor/owner-work-train`) is with `contract-crate`: F's three changes to its names, 28th 20:00, then a second run by `13`, then the founder.
 
 **v0.18.38** is joined by `shop` on `claude/train-v0.18.38` (base `a76d408cc`): library updates and the first-month guide `b5f1a784`, the kernel text `7239cf895`, `mcp`'s `52f9a04e`. Whole check on `shop`'s machine, packs from v0.18.37 there and back by `contract-file`. Nothing is added after the check starts.
+
+**The interface, the rule since 08:14 (the founder, 28 December; replaces the freeze of 07:20 and goes before the four tracks below).** The goal: one interface engine with the greatest flexibility, for the dashboard and for public pages. The founder is writing the exact brief. Until it is there:
+- only counting and design, on branches; no look, movement, pattern or name goes to `dev`;
+- NO earlier refusal is a reason to build or not to build something (raw values and CSS, free colour and gradients, free canvas and overlap, endless movement, more typefaces, video, code): all are open again until the founder decides;
+- repairs of plain faults go on as before (the shared table's accessibility fault, missing Portuguese words, wrong texts), and so do pictures and lists that are due.
 
 **The interface, four tracks (the founder, 28 December, 07:55 and 07:57).** Each has one owner, works on a branch, reports in five lines. No new pattern before track 3 is settled, no new library without asking. Reference: F's samples, principles and not a copy. No customer site and not karbaft.ir changes without the founder's "go".
 
