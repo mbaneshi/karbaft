@@ -44,6 +44,7 @@ pub mod portuguese;
 pub mod proposal;
 pub mod public_page;
 pub mod record_hook;
+mod record_hook_calls;
 pub mod records;
 pub mod reserved;
 pub mod retention;

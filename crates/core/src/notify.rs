@@ -277,13 +277,6 @@ pub async fn owner(tx: &mut SqliteConnection, ctx: &Ctx, text: &str) -> anyhow::
     owner_via(tx, ctx, text, true, true).await
 }
 
-impl crate::record_hook::RecordHook<'_> {
-    /// Queues the owner's message on the channels asked for ([`owner_via`]).
-    pub async fn tell_owner(&mut self, text: &str, bale: bool, sms: bool) -> anyhow::Result<bool> {
-        owner_via(self.conn, self.ctx, text, bale, sms).await
-    }
-}
-
 /// Like [`owner`], limited to the channels asked for (`bale`, `sms`); a
 /// channel that is asked for but not set up is skipped.
 pub async fn owner_via(

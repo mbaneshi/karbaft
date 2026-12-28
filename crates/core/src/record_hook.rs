@@ -1,5 +1,5 @@
-//! A record hook's handle, without the connection. Its methods stand beside
-//! what they call (`base_lang`, `notify`), so naming the type reaches neither.
+//! A record hook's handle, without the connection. Its calls stand in
+//! `record_hook_calls`, so naming the type reaches nothing they call.
 
 use crate::ctx::Ctx;
 use sqlx::SqliteConnection;
