@@ -28,7 +28,7 @@ The numbers below are the starting numbers, counted on `dev` `67052936f`: the fi
 
 | Row | Where it goes | Lines | Doors | Calls |
 |---|---|---|---|---|
-| Booking | the `appointments` module | 1,709 | 25 | 16 |
+| Booking | the `appointments` module | 1,710 | 25 | 16 |
 | Shop | the `shop` module | 74 | 0 | 3 |
 | Content plan | the `content` module | 221 | 9 | 3 |
 | Offers and demo links | the `crm` module | 179 | 7 | 2 |
