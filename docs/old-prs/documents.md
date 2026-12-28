@@ -19,7 +19,7 @@ The open list holds 25 documents besides those four; with #561, #1402 and #1413 
 | #1380 country profiles | partly built: `karb-provision` and the profile of Portugal | the same correction. It also repairs the dead link in `countries/README.md` |
 | #1413 `scripts/affected` | true; its own test passes with the train joined | nothing. Its owner is `contract-crate`; nothing calls it yet |
 
-**Ready since 2026-12-28:** worker 1 brought the first eight rows up to date: eight commits on `train/v0.18.37` `a76d408cc`, documents only, head `2d89522929bd067858e15f48f123fad4db51b320`. The steward read the list of commits and files and the "what is built" marks, not every line. Take that commit, **not the tip of `claude/steward-docs-1`**: the tip also holds the page count, which stays out of `dev`. #1413 is with `contract-crate`.
+**Ready since 2026-12-28:** worker 2 brought the first eight rows up to date: eight commits on `train/v0.18.37` `a76d408cc`, documents only, head `2d89522929bd067858e15f48f123fad4db51b320`. The steward read the list of commits and files and the "what is built" marks, not every line. Take that commit, **not the tip of `claude/steward-docs-1`**: the tip also holds the page count, which stays out of `dev`. #1413 is with `contract-crate`.
 
 ## Follows another area (1)
 

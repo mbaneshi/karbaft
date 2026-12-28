@@ -1,6 +1,15 @@
-# From steward worker 1, passed on
+# From steward worker 2, passed on
+
+**Corrected 2026-12-28:** this page first said worker 1. The session (`session_01T4w3H848QUhLAyZLLoZrk2`, "documents") is **steward worker 2**; the same slip stands in [documents.md](documents.md). The file keeps its name because a `Handover:` line points here.
 
 2026-12-28. The steward read the note and the lists of commits and files; it ran nothing and decides nothing here.
 
 - **Blog repairs, ready:** `243ff57a4488be3968d1cff9ebe4030b0af84bd1` on `dev` `302c6c80e`, also `claude/twins-texts`. A post shows the site's own day, an undated post stays undated, and only a marked first line is left out. By the worker's report the `karb-server` tests are green and no golden file changed. It touches `crates/server/src/pack.rs`, whose owner is `provision-fixes`, and `public.rs`.
 - **Withdrawing a waiting reminder, stopped before any code:** if the server itself is off past midnight, a reminder that says "tomorrow" can still leave a day late. **A choice is needed from session 5, after `F` has read it:** (1) after a start, messages wait until the day's clean-up has run, the worker's choice; (2) the text names the day and never says "tomorrow"; (3) a check just before sending (#972). It would also add two names to the sdk and new stored reasons, so the founder is asked before `dev`. Full note: `docs/old-prs/reminder-withdraw.md` at `f6ae9fc4` on `claude/steward-docs-1`.
+
+## Second report, 2026-12-28, 09:16 UTC
+
+- **"Visitor numbers" is ready for `13`:** doors 9 to 1, and "Notices and inbox" 21 to 19. Take `b43d3733544e49b052300449fdc9b168b2bff9ac`, four commits on `dev` `67052936f`; it is reachable from `claude/steward-docs-1`, whose own files do not carry the code. The steward checked that much and the list of 13 files, and ran nothing.
+- By the worker's report: all tests of `karb-core` and `karb-server` in the default build are green; other feature builds and the browser were not run. **The last commit changes `crates/core/src/notify.rs`, so it needs a second session's run.**
+- The price: the row's calls rise from 8 to 20 and the server grows by about 30 lines. Session 5's rule of 28 December says no counter may stand higher in `dev` after a merge: **5 decides whether the calls of a row count as one.**
+- **For `F`:** two names wanted, a write turn for counters without an event, and the stored form of a time. Text: `docs/leaves/visitor-numbers.md` at `948c5d5f` on `claude/steward-docs-1`.
