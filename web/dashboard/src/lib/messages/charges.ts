@@ -1,6 +1,5 @@
-import { bilingual, type Twin } from '$lib/i18n';
+import { bilingual } from '$lib/i18n';
 import { CHARGES as EN_CHARGES } from './en/charges';
-import { CHARGES as PT_CHARGES } from './pt/charges';
 
 /** Copy for the rent screens. Numbers arrive already in Persian digits. */
 export const CHARGES = bilingual({
@@ -117,7 +116,6 @@ export const CHARGES = bilingual({
 	row: (n: string) => `سطر ${n}`,
 	badRows: 'سطرهای نشان‌شده را درست کنید.',
 	headingRead: (line: string) => `سطر اول عنوان خوانده شد و ثبت نمی‌شود: «${line}»`,
-	firstMonth: 'راهنمای اولین ماه',
 	wholeAmount: 'یک مبلغ کامل و بزرگ‌تر از صفر بنویسید.',
 	errors: {
 		posted: 'این ماه پیش‌تر ثبت شده است.',
@@ -143,4 +141,4 @@ export const CHARGES = bilingual({
 		columns: 'ستون‌ها کامل نیست.',
 		name: 'نام خالی است.'
 	}
-}, EN_CHARGES, PT_CHARGES as Twin<typeof EN_CHARGES>);
+}, EN_CHARGES);

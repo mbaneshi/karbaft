@@ -113,7 +113,6 @@ export const CHARGES = {
 	row: (n: string) => `Line ${n}`,
 	badRows: 'Correct the marked lines.',
 	headingRead: (line: string) => `The first line was read as a heading and is not saved: "${line}"`,
-	firstMonth: 'Guide to the first month',
 	wholeAmount: 'Write a whole amount above zero.',
 	errors: {
 		posted: 'This month is already posted.',
