@@ -4,6 +4,7 @@
 	import { NETWORK_ERROR, Problem } from '$lib/api';
 	import { Button, ErrorPanel, PageHeader, Skeleton } from '$lib/components';
 	import { faDigits } from '$lib/components/digits';
+	import { LATIN } from '$lib/i18n';
 	import { jalali, jalaliDay } from '$lib/jalali';
 	import { problemMessage } from '$lib/messages';
 	import { SALES } from '../messages';
@@ -149,7 +150,7 @@
 			<ul class="reasons" data-testid="conversion">
 				{#each conv as c (c.from)}
 					<li data-step={c.from}>
-						{stageLabel(stageLabels, c.from, CRM.legacyMark)} ← {stageLabel(stageLabels, c.to, CRM.legacyMark)}:
+						{stageLabel(stageLabels, c.from, CRM.legacyMark)} {LATIN ? '→' : '←'} {stageLabel(stageLabels, c.to, CRM.legacyMark)}:
 						<span class="count">{c.entered === 0 ? SALES.unknown : SALES.conversionOf(c.moved, c.entered)}</span>
 					</li>
 				{/each}
@@ -184,7 +185,8 @@
 
 	<section aria-labelledby="sales-daily">
 		<h2 id="sales-daily">{SALES.dailyTitle(DAYS)}</h2>
-		<div class="table-wrap">
+		<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+		<div class="table-wrap scrolls" role="group" aria-labelledby="sales-daily" tabindex="0">
 			<table data-testid="daily">
 				<thead>
 					<tr>
