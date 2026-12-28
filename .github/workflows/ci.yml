@@ -332,7 +332,7 @@ jobs:
       - name: when the Mac run is the check
         run: shellcheck scripts/ci-gate.sh scripts/test-ci-gate.sh && bash scripts/test-ci-gate.sh
       - name: a verdict made elsewhere
-        run: bash scripts/test-check-verdict && bash scripts/test-ci-verdict
+        run: bash scripts/test-check-verdict && bash scripts/test-ci-verdict && bash scripts/test-ci-merge && bash scripts/test-mac-check
       - name: how much CI runs
         run: shellcheck scripts/ci-scope.sh scripts/test-ci-scope.sh && bash scripts/test-ci-scope.sh
       - name: a draft is read now, not from the event
@@ -393,8 +393,6 @@ jobs:
       # result files of exactly this tree (scripts/ci-verdict).
       - name: the verdict made elsewhere
         if: needs.changes.outputs.gate == 'true'
-        env:
-          BASE: ${{ github.event.pull_request.base.sha }}
         run: |
           set -o pipefail
           bash scripts/ci-verdict | tee -a "$GITHUB_STEP_SUMMARY"

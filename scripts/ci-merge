@@ -1,0 +1,70 @@
+#!/usr/bin/env bash
+# Merge one tested commit into dev: the merge itself checks. A green or red
+# `check` on the pull request is only a colour, because dev cannot require it.
+#
+#   scripts/ci-merge <commit> [--ran-again part=reason]... [--fewer part=reason]...
+#
+# 1. reads the dev tip of NOW; the commit must contain it;
+# 2. judges the result files of exactly the commit's tree (scripts/ci-verdict),
+#    with the scripts as dev has them, not as the commit has them;
+# 3. moves dev to exactly that commit by a plain fast-forward. If dev moved in
+#    between, git refuses and nothing is merged.
+#
+# --ran-again: a part was red on this tree, was run again and passed; say why.
+# --fewer: a part ran fewer tests than in the last merge made here; say why.
+# Both are written, with the counts, to the branch check-results/merged.
+#
+# Who merges does not change. This is not used before the founder switches the
+# verdict on; the repository's own pre-push rule then has to allow the merger.
+set -euo pipefail
+stop() { echo "NOT MERGED: $*"; exit 1; }
+[ $# -ge 1 ] || { sed -n '5p' "$0"; exit 2; }
+sha=$(git rev-parse --verify -q "$1^{commit}") || stop "no commit $1"
+shift
+again='' fewer=''
+while [ $# -gt 0 ]; do
+	[[ ${2:-} =~ ^[a-z0-9-]+=.+ ]] || stop "$1 needs part=reason"
+	case "$1" in
+	--ran-again) again+=$2$'\n' ;;
+	--fewer) fewer+=$2$'\n' ;;
+	*) stop "unknown argument $1" ;;
+	esac
+	shift 2
+done
+
+git fetch -q origin dev || stop "cannot read the dev tip"
+dev=$(git rev-parse FETCH_HEAD)
+git merge-base --is-ancestor "$dev" "$sha" || stop "the commit does not contain the dev tip ${dev:0:9}: the merge would make a tree nobody tested"
+files=$(git diff --name-only --no-renames "$dev" "$sha")
+[ -n "$files" ] || stop "nothing to merge"
+
+tmp=$(mktemp -d)
+trap 'git worktree remove --force "$tmp/tree" >/dev/null 2>&1 || true; rm -rf "$tmp"' EXIT
+git archive "$dev" scripts | tar -x -C "$tmp"
+gate=$(printf '%s\n' "$files" | EVENT=pull_request MAC_GATE=true bash "$tmp/scripts/ci-gate.sh")
+case "$gate" in
+gate=docs) echo "documents only: nothing to test" ;;
+gate=true)
+	git worktree add -q --detach "$tmp/tree" "$sha"
+	(cd "$tmp/tree" && CHECK_AGAIN=$again CHECK_FEWER=$fewer CHECK_COUNTS_OUT=$tmp/counts bash "$tmp/scripts/ci-verdict") || stop "no verdict for this tree"
+	;;
+*) stop "it changes the check itself, which a verdict cannot vouch for: the ordinary pull request run decides" ;;
+esac
+
+git push -q origin "$sha:refs/heads/dev" || stop "git refused: dev moved since it was read, or a rule of the repository forbids it"
+echo "MERGED $sha into dev (was $dev)"
+
+[ -s "$tmp/counts" ] || exit 0
+# The record of what was accepted, on a history of its own.
+record() {
+	local parent=() index=$tmp/index
+	rm -f "$index"
+	if [ -n "$(git ls-remote origin refs/heads/check-results/merged)" ]; then
+		git fetch -q origin refs/heads/check-results/merged || return 1
+		parent=(-p "$(git rev-parse FETCH_HEAD)")
+	fi
+	GIT_INDEX_FILE=$index git update-index --add --cacheinfo "100644,$(git hash-object -w "$tmp/counts"),counts" || return 1
+	git push -q origin "$(git commit-tree "$(GIT_INDEX_FILE=$index git write-tree)" ${parent[@]+"${parent[@]}"} \
+		-m "merged $sha onto $dev" -m "ran again: ${again:-none}" -m "fewer: ${fewer:-none}"):refs/heads/check-results/merged"
+}
+record || echo "WARNING: merged, but the record was not written; the next verdict compares with the one before"

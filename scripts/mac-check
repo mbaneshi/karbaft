@@ -16,8 +16,7 @@
 # Groups: fmt, first build, the main rust tests, without leads (and the module
 # list), release (leads only), cad, mcp and all features (their list is read from
 # the tree's own ci.yml), four clippy builds with the public browser suite beside
-# them, and the dashboard browser suite when web/, themes/, packs/ or showcases/
-# changed. BROWSER=0 skips both suites, BROWSER=1 runs both. The
+# them, and the dashboard browser suite. BROWSER=0 skips both suites. The
 # dashboard's own job (web) is run; the deploy tests are not (they need Linux
 # with systemd and stay on GitHub).
 #
@@ -134,7 +133,7 @@ case "$mode" in
 --only)
 	only=${2:-}
 	[ -n "$only" ] || die "--only needs the names of parts"
-	known=$(BROWSER=1 bash "$me" --list | sed -n 's/^\([a-z-]*\): .*/\1/p')
+	known=$(BROWSER=1 bash "$me" --list | sed -n 's/^\([a-z0-9-]*\): .*/\1/p')
 	for name in ${only//,/ }; do grep -qxF -- "$name" <<<"$known" || die "no part is named $name"; done
 	;;
 --stop)
@@ -161,13 +160,8 @@ dev=$(git rev-parse origin/dev)
 echo "mac-check commit ${commit:0:9} tree $tree on dev ${dev:0:9} ($(uname -s))"
 
 site=1
-dashboard=0
-changed=$(git diff --name-only "$dev...HEAD") || die "cannot list what changed against dev"
-grep -qE '^(web|themes|packs|showcases)/' <<<"$changed" && dashboard=1
-case "${BROWSER:-}" in
-0) site=0 dashboard=0 ;;
-1) dashboard=1 ;;
-esac
+dashboard=1
+if [ "${BROWSER:-}" = 0 ]; then site=0 dashboard=0; fi
 
 # The mcp step's command as ci.yml of this tree has it, on one line.
 mcp=$(awk '/name: test \(mcp/ {s = 1; next} s && /run: >-/ {r = 1; next} r && NF == 0 {exit} r {$1 = $1; printf "%s ", $0}' .github/workflows/ci.yml)
@@ -198,14 +192,26 @@ finish() {
 			done; true' sh "$run_id"
 		fi
 	fi
-	for l in ${locks[@]+"${locks[@]}"}; do rmdir "$l" 2>/dev/null; done
+	for l in ${locks[@]+"${locks[@]}"}; do
+		rm -f "$l/pid"
+		rmdir "$l" 2>/dev/null
+	done
+	# However the run ends, red or stopped too, what it left is published.
+	if [ -n "${started:-}" ] && [ -n "${MAC_CHECK_PUBLISH:-}" ]; then
+		bash "$(dirname "$me")/ci-verdict" publish "$MAC_CHECK_PUBLISH" "$results" "$run_id" ||
+			{ echo "MAC CHECK FAIL: run $run_id was NOT published"; exit 1; }
+	fi
 }
 
-# What differs from the commit whose tree the verdict names: any tracked file,
-# and new files where the build would read them.
+# What differs from the commit whose tree the verdict names: any tracked file
+# and any new file that git does not ignore.
 differs() {
 	git status --porcelain --untracked-files=no
-	git status --porcelain -- Cargo.toml Cargo.lock .cargo crates web themes packs showcases scripts | grep '^??'
+	local new
+	new=$(git status --porcelain --untracked-files=all | grep '^??')
+	# CI's machines put their cargo settings here; only that very file passes.
+	if cmp -s .github/ci-cargo.toml .cargo/config.toml; then new=$(grep -vxF '?? .cargo/config.toml' <<<"$new"); fi
+	[ -z "$new" ] || echo "$new"
 }
 
 if [ "$list" = 0 ]; then
@@ -220,7 +226,16 @@ if [ "$list" = 0 ]; then
 	trap 'exit 130' INT TERM HUP
 	mkdir -p "$HOME/.local/share/karbaft-ops" || die "no folder for the lock"
 	lock=$HOME/.local/share/karbaft-ops/mac-check.lock
-	mkdir "$lock" 2>/dev/null || die "another mac-check holds $lock (if none runs: rmdir it)"
+	if ! mkdir "$lock" 2>/dev/null; then
+		holder=$(cat "$lock/pid" 2>/dev/null)
+		if ! [[ $holder =~ ^[0-9]+$ ]] || kill -0 "$holder" 2>/dev/null; then
+			die "another mac-check holds $lock (if none runs: remove that folder)"
+		fi
+		echo "taking over the lock of run $holder, which is gone"
+		rm -f "$lock/pid"
+		rmdir "$lock" && mkdir "$lock" 2>/dev/null || die "lost the race for $lock"
+	fi
+	echo $$ >"$lock/pid"
 	locks+=("$lock")
 	if [ -n "$cont" ]; then
 		alive=$(marked) || die "cannot look into the container $cont"
@@ -318,6 +333,7 @@ fi
 
 failed=0
 touched=0
+on=
 group=
 group_from=0
 free_gb() { df -Pk "$1" | awk 'NR==2 {print int($4 / 1048576)}'; }
@@ -333,7 +349,11 @@ results=${MAC_CHECK_RESULTS:-}
 self=$(git hash-object "$me")
 if [ -n "$results" ] && [ "$list" = 0 ]; then
 	mkdir -p "$results" && results=$(cd "$results" && pwd) || die "no folder for the results"
+	# A run that is killed leaves this beside what it ended, and no end mark.
+	echo "tree=$tree" >"$results/run.$run_id.start" || die "cannot write the start of the run"
+	started=1
 fi
+if [ -n "${MAC_CHECK_PUBLISH:-}" ] && [ -z "$results" ] && [ "$list" = 0 ]; then die "MAC_CHECK_PUBLISH needs MAC_CHECK_RESULTS"; fi
 # Was this part asked for?
 wanted() { [ -z "$only" ] || case ",$only," in *",$1,"*) ;; *) return 1 ;; esac; }
 # result <part> <exit> <seconds> <log>: written whole or not at all, and only after
@@ -341,8 +361,8 @@ wanted() { [ -z "$only" ] || case ",$only," in *",$1,"*) ;; *) return 1 ;; esac;
 result() {
 	[ -n "$results" ] || return 0
 	cp "$4" "$results/$1.$run_id.log" || die "cannot keep the log of $1"
-	printf 'part=%s\ntree=%s\ncommit=%s\ndev=%s\nchecker=%s\nexit=%s\nseconds=%s\nlog=%s\n%s\nmachine=%s\n' \
-		"$1" "$tree" "$commit" "$dev" "$self" "$2" "$3" "$(git hash-object "$4")" "$(count "$4")" "$(uname -sm) $(hostname)" \
+	printf 'part=%s\ntree=%s\ncommit=%s\ndev=%s\nchecker=%s\nexit=%s\nseconds=%s\nlog=%s\n%s\nos=%s\nmachine=%s\n' \
+		"$1" "$tree" "$commit" "$dev" "$self" "$2" "$3" "$(git hash-object "$4")" "$(count "$4")" "${5:-$(uname -s)}" "$(uname -sm) $(hostname)" \
 		>"$results/.$1.$run_id" &&
 		mv "$results/.$1.$run_id" "$results/$1.$run_id.result" || die "cannot write the result of $1"
 }
@@ -387,13 +407,19 @@ part() {
 		failed=$((failed + 1))
 		echo "$name: FAIL (exit $rc), $((SECONDS - from)) s, see $logs/$name.log"
 	fi
-	result "$name" "$rc" "$((SECONDS - from))" "$logs/$name.log"
+	result "$name" "$rc" "$((SECONDS - from))" "$logs/$name.log" "$on"
+	on=
 }
 # A cargo part: in the container when there is one.
 cargo_part() {
 	local name=$1
 	shift
-	if [ "$list" = 1 ]; then part "$name" "$@"; else part "$name" "${run[@]}" "$@"; fi
+	if [ "$list" = 1 ]; then
+		part "$name" "$@"
+	else
+		on=$(box uname -s)
+		part "$name" "${run[@]}" "$@"
+	fi
 }
 
 # fmt and clippy: where the cargo parts are, or on the Mac when those are in a
@@ -505,7 +531,7 @@ site_suite() {
 	fi
 	rmdir "$lock"
 	echo "browser-site: $([ "$rc" = 0 ] && echo pass || echo "FAIL (exit $rc), see $logs/browser-site.log"), $((SECONDS - from)) s"
-	result browser-site "$rc" "$((SECONDS - from))" "$logs/browser-site.log"
+	result browser-site "$rc" "$((SECONDS - from))" "$logs/browser-site.log" Linux
 	return "$rc"
 }
 
@@ -534,6 +560,7 @@ if [ "$dashboard" = 1 ] && wanted browser-dashboard; then
 		until mkdir "$e2e" 2>/dev/null; do sleep 5; done
 		locks+=("$e2e")
 	fi
+	on=Linux # both ways run it in the Linux browser image
 	if [ -n "$linux" ]; then
 		part browser-dashboard bash -c ci_playwright
 	else

@@ -21,5 +21,7 @@ is "a change to a CI script, among others: as before" false pull_request true $'
 is "no list of files: as before" false pull_request true ''
 is "a change to the check script: as before" false pull_request true scripts/mac-check
 is "a lowered test count: as before" false pull_request true scripts/check-counts
+is "documents only: no verdict asked" docs pull_request true $'README.md\ndocs/a.md'
+is "the system map is read by a test" true pull_request true docs/architecture/SYSTEM_MAP.md
 
 exit "$failed"

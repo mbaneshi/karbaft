@@ -20,8 +20,8 @@ tree=$(git rev-parse 'HEAD^{tree}'); sum=$(git hash-object scripts/mac-check)
 put() { # part exit passed failed [tree] [checker] [file]
 	local f=r/${7:-$1}.g
 	echo "$3 $4" >"$f.log"
-	printf 'part=%s\ntree=%s\nchecker=%s\nexit=%s\nseconds=5\nlog=%s\npassed=%s\nfailed=%s\nignored=0\nmachine=m\n' \
-		"$1" "${5:-$tree}" "${6:-$sum}" "$2" "$(git hash-object "$f.log")" "$3" "$4" >"$f.result"
+	printf 'part=%s\ntree=%s\nchecker=%s\nexit=%s\nseconds=5\nlog=%s\npassed=%s\nfailed=%s\nignored=0\nos=%s\nmachine=m\n' \
+		"$1" "${5:-$tree}" "${6:-$sum}" "$2" "$(git hash-object "$f.log")" "$3" "$4" "${RAN_ON:-Linux}" >"$f.result"
 	echo "tree=$tree" >r/run.g.end
 }
 good() { rm -f r/*; put web 0 9 0; put fmt 0 0 0; put tests-a-d 0 7 0; put tests-doc 0 0 0; put release 0 4 0; put browser-site 0 3 0; }
@@ -41,16 +41,30 @@ good; mv r/release.g.result r/.release.1; want fail "release: no passing result"
 good; put release 1 4 0; want fail "release: FAILED" "a failed part"
 good; put release 0 4 1; want fail "release: FAILED" "exit 0 with a failed test"
 good; put release 1 4 0 "" "" again; want fail "release: FAILED" "failed once, passed once"
-good; put release 0 0 0; want fail "release: counted no test" "a test part without a test"
-good; put release 0 4 0 "$(printf '0%.0s' {1..40})"; want fail "another tree" "another tree"
-good; put release 0 4 0 "" abc; want fail "another version" "another mac-check"
+good; put release 0 0 0; want fail "release: 0 tests" "a test part without a test"
+good; put release 0 4 0 "$(printf '0%.0s' {1..40})"; want fail "release: no passing result" "another tree"
+good; put release 0 4 0 "" abc; want fail "release: no passing result" "another mac-check"
 good; put surprise 0 4 0; want fail "unknown part" "a part nobody knows"
 rm -f r/*; want fail "no passing result" "no files at all"
 good; put release 0 3 0; want fail "release: 3 tests, scripts/check-counts says 4" "a test fewer"
 good; sed -i.bak 's/^passed=4/passed=400/' r/release.g.result; want fail "numbers are not what its log says" "a number edited by hand"
 good; echo "400 0" >r/release.g.log; want fail "log is missing or was changed" "a log edited by hand"
 good; rm r/release.g.log; want fail "log is missing or was changed" "a result without its log"
-good; rm r/run.g.end; want fail "its run never ended" "a cancelled run"
-good; echo "tree=abc" >r/run.g.end; want fail "its run never ended" "a run that ended on another tree"
-good; echo '# x' >>scripts/mac-check; git commit -qam y; want fail "another tree" "the branch moved on"
+good; rm r/run.g.end; want fail "release: no passing result" "a cancelled run"
+good; echo "tree=abc" >r/run.g.end; want fail "release: no passing result" "a run that ended on another tree"
+good; put release 0 4 0 "$(printf '0%.0s' {1..40})" "" old; want pass "note: release: ignored, tested another tree" "an old tree beside a good run"
+good; : >r/run.dead.start; want pass "a run that did not end: run.dead.start" "a run that died is named"
+good; put release 1 4 0 "" "" again; export CHECK_AGAIN='release=the machine ran out of memory'; want pass "was RED on m, ran again and passed: the machine ran out of memory" "red, ran again, with a reason"
+good; rm r/release.g.result; put release 1 4 0 "" "" again; want fail "release: FAILED" "a reason without a passing run"
+unset CHECK_AGAIN
+good; export RAN_ON=Darwin; put release 0 4 0; unset RAN_ON; want fail "release: no passing result" "tests run on a Mac"
+good; sed -i.bak 's/^seconds=5/seconds=x[$(touch pwned)]/' r/release.g.result; want fail "a number in the result is not a number" "not a number"
+[ ! -e pwned ] || { echo "WRONG (a result file ran a command)"; exit 1; }
+good; echo 'release 9' >last; export CHECK_LAST=$PWD/last; want fail "release: 4 tests, the last merge had 9" "fewer than the last merge"
+export CHECK_FEWER='release=five tests of a removed screen'; want pass "5 tests fewer than the last merge" "fewer, with a reason"
+unset CHECK_LAST CHECK_FEWER
+sed -i.bak 's/^for p in web fmt/echo "H0 safety: x"\nfor p in web fmt/' scripts/mac-check; git commit -qam odd
+good; want fail "cannot be read" "a line of the list it cannot read"
+git reset -q --hard HEAD~1
+good; echo '# x' >>scripts/mac-check; git commit -qam y; want fail "no passing result" "the branch moved on"
 echo "check-verdict: $n cases passed"

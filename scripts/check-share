@@ -72,7 +72,7 @@ ready=$(date +%s) rc=0
 (cd "$w/tree" && bash "$here/mac-check" --only "$parts") 2>&1 | tee "$out/run.log" || rc=$?
 ended=$(date +%s)
 logs=$(sed -n 's/^logs in //p' "$out/run.log")
-sed -n 's/^\([a-z-]*\): FAIL.*/\1/p' "$out/run.log" | while read -r p; do tail -n 300 "$logs/$p.log" >"$out/$p.failed.log"; done
+sed -n 's/^\([a-z0-9-]*\): FAIL.*/\1/p' "$out/run.log" | while read -r p; do tail -n 300 "$logs/$p.log" >"$out/$p.failed.log"; done
 printf 'share=%s\nparts=%s\nstate=%s\nrun=%s\ntree=%s\nscripts=%s\npreparation=%s\ncheck=%s\nwall=%s\nbegan=%s\nended=%s\nexit=%s\n' \
 	"$n" "$parts" "$state" "$run" "$want" "$(git -C "$here" rev-parse HEAD)" "$((ready - began))" "$((ended - ready))" "$((ended - began))" \
 	"$(date -u -d "@$began" +%FT%TZ)" "$(date -u -d "@$ended" +%FT%TZ)" "$rc" | tee "$out/time.txt"

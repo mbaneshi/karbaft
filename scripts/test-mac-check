@@ -47,7 +47,7 @@ export REPO=$t/repo
 git init -q --bare "$t/origin.git"
 git init -q "$REPO"
 mkdir -p "$REPO/scripts" "$REPO/.github/workflows" "$REPO/web/dashboard" "$REPO/docs"
-cp "$here/mac-check" "$here/mac-turn" "$REPO/scripts/" || exit 1
+cp "$here/mac-check" "$here/mac-turn" "$here/ci-verdict" "$REPO/scripts/" || exit 1
 cp "$here/../.github/workflows/ci.yml" "$REPO/.github/workflows/ci.yml" || exit 1
 printf '#!/bin/sh\nexec cargo test "$@"\n' >"$REPO/scripts/ci-test"
 chmod +x "$REPO/scripts/ci-test"
@@ -86,7 +86,7 @@ clean
 check "a failing first test group" fail "part(s) failed" PLANT=fail AT='[!e-z]*'
 clean
 check "the browser suites skipped by hand" fail "MAC CHECK INCOMPLETE" BROWSER=0
-if [ "$(uname -s)" = Linux ]; then check "a failing browser suite" fail "1 part(s) failed; tree $tree" PLANT=browser; fi
+if [ "$(uname -s)" = Linux ]; then check "failing browser suites" fail "2 part(s) failed; tree $tree" PLANT=browser; fi
 check "stopped half-way: later parts never start" fail "tests-unit: pass" PLANT=stop AT=--doc
 clean
 check "a tracked file edited during the run" fail "files differ" PLANT=edit AT=--doc
@@ -96,6 +96,23 @@ clean
 echo changed >>"$REPO/docs/note.md"
 check "a tracked file edited before the run" fail "files differ"
 clean
+# Any new file git does not ignore, wherever it lies.
+echo new >"$REPO/docs/forgotten.md"
+check "a file nobody added" fail "files differ"
+rm "$REPO/docs/forgotten.md"
+# The lock of a run that died, and of one that lives.
+mkdir -p "$HOME/.local/share/karbaft-ops/mac-check.lock"
+echo 999999999 >"$HOME/.local/share/karbaft-ops/mac-check.lock/pid"
+check "the lock of a run that is gone" 0 "taking over the lock of run 999999999"
+mkdir -p "$HOME/.local/share/karbaft-ops/mac-check.lock"
+echo $$ >"$HOME/.local/share/karbaft-ops/mac-check.lock/pid"
+check "the lock of a run that lives" fail "another mac-check holds"
+rm -r "$HOME/.local/share/karbaft-ops/mac-check.lock"
+# A red run and a stopped run publish what they have, by themselves.
+branches() { git -C "$t/origin.git" for-each-ref --format=x "refs/heads/check-results/$tree/$1/" | wc -l | tr -d ' '; }
+check "a red run" fail "published: check-results/$tree/red/" PLANT=fail AT=--doc MAC_CHECK_RESULTS="$t/res-red" MAC_CHECK_PUBLISH=red
+check "a stopped run" fail "published: check-results/$tree/stopped/" PLANT=stop AT=--doc MAC_CHECK_RESULTS="$t/res-stop" MAC_CHECK_PUBLISH=stopped
+if [ "$(branches red)$(branches stopped)" = 11 ]; then echo "ok: both are on origin"; else echo "FAIL: red and stopped runs are not on origin"; bad=1; fi
 # A command of ci.yml this script does not run, or runs narrower, is red.
 planted() { # <name> <file> <from> <to> <text>
 	sed -i.bak "s/$3/$4/" "$REPO/$2" && rm "$REPO/$2.bak" && git -C "$REPO" commit -qam planted && git -C "$REPO" push -qf origin dev
