@@ -42,7 +42,6 @@ export const MODULES = {
 		fleet: 'Control room: customer sites and site requests.',
 		journeys: 'Step-by-step paths that guide a visitor from where they start to what they want.',
 		studio: 'Make a poster, slides, a short video or audio from one simple document.',
-		redirects: 'Sends old site addresses to the new one so old links keep working.',
 		work: 'Things to do: what, by when, who does it, and which request or booking it is about.'
 	}
 };

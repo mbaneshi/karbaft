@@ -1,0 +1,35 @@
+{
+	"guides": {
+		"fa": {},
+		"en": {},
+		"pt": {}
+	},
+	"about": {
+		"fa": "نشانی‌های قدیمی سایت را به نشانی تازه می‌فرستد تا پیوندهای قدیمی از کار نیفتند.",
+		"en": "Sends old site addresses to the new one so old links keep working.",
+		"pt": "Encaminha os endereços antigos do site para o novo, para que as ligações antigas continuem a funcionar."
+	},
+	"feature": {
+		"fa": "نشانی‌های قدیمی",
+		"en": "Old addresses",
+		"pt": "Endereços antigos"
+	},
+	"names": {
+		"en": {
+			"برای همیشه حذف شده (۴۱۰)": "Removed for good (410)",
+			"منتقل شده (۳۰۱)": "Moved (301)",
+			"نشانی تازه": "New address",
+			"نشانی قدیمی": "Old address",
+			"نشانی‌های قدیمی": "Old addresses",
+			"نشانی‌های قدیمی سایت و جایی که باید بروند؛ جستجوگرها و پیوندهای قدیمی به همین ترتیب سالم می‌مانند.": "Old addresses of the site and where they should go; this keeps search engines and old links working."
+		},
+		"pt": {
+			"برای همیشه حذف شده (۴۱۰)": "Removido definitivamente (410)",
+			"منتقل شده (۳۰۱)": "Movido (301)",
+			"نشانی تازه": "Novo endereço",
+			"نشانی قدیمی": "Endereço antigo",
+			"نشانی‌های قدیمی": "Endereços antigos",
+			"نشانی‌های قدیمی سایت و جایی که باید بروند؛ جستجوگرها و پیوندهای قدیمی به همین ترتیب سالم می‌مانند.": "Endereços antigos do site e para onde devem levar; assim os motores de pesquisa e as ligações antigas continuam a funcionar."
+		}
+	}
+}
