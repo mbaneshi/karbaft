@@ -1,32 +1,33 @@
 <script lang="ts">
+	import type { Snippet } from 'svelte';
 	import Button from '$lib/components/Button.svelte';
 	import EmptyState from '$lib/components/EmptyState.svelte';
 	import { KIT } from '$lib/messages/kit';
 	import { reloadedFor } from './refused';
 
 	/**
-	 * In place of a screen's content when its document is refused and no
-	 * hand-written page is left: the menu and the frame stay. It offers one
-	 * reload and never reloads by itself; after that it names the screen, for
-	 * a report.
+	 * Around a screen's content when no hand-written page is left. It draws the
+	 * content when the document draws (`ok`); when it does not, or the tree
+	 * fails as it draws, it says so in place of the content: the menu and the
+	 * frame stay. It offers one reload and never reloads by itself; after that
+	 * it names the screen, for a report.
 	 */
-	let { screen }: { screen: string } = $props();
-
-	const flag = $derived(reloadedFor(screen));
-	const tried = $derived(flag.get());
+	let { screen, ok = false, children }: { screen: string; ok?: boolean; children?: Snippet } = $props();
 
 	function reload() {
-		flag.set();
+		reloadedFor(screen).set();
 		location.reload();
 	}
 </script>
 
-{#if tried}
-	<EmptyState title={KIT.screenNotShown(screen)} />
+{#snippet refused()}
+	{@const tried = reloadedFor(screen).get()}
+	{#snippet again()}<Button onclick={reload}>{KIT.screenReload}</Button>{/snippet}
+	<EmptyState title={tried ? KIT.screenNotShown(screen) : KIT.screenNewer} action={tried ? undefined : again} />
+{/snippet}
+
+{#if ok}
+	<svelte:boundary failed={refused}>{@render children?.()}</svelte:boundary>
 {:else}
-	<EmptyState title={KIT.screenNewer}>
-		{#snippet action()}
-			<Button onclick={reload}>{KIT.screenReload}</Button>
-		{/snippet}
-	</EmptyState>
+	{@render refused()}
 {/if}
