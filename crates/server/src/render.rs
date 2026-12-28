@@ -57,7 +57,9 @@ impl Renderer {
         env.add_filter("pt_date", |s: &str| crate::dates::full_text(s));
         env.add_global("brand", brand_value());
         env.add_filter("day", day_filter);
+        env.add_filter("iso_day", iso_day_filter);
         env.add_filter("summary", summary_filter);
+        env.add_filter("without_excerpt", without_excerpt_filter);
         let mut error_env = Environment::new();
         error_env.set_fuel(Some(FUEL));
         load_templates(&mut error_env, None);
@@ -309,9 +311,37 @@ const AR_MONTHS: [&str; 12] = [
 
 /// `{{ post.published_at|day }}`: the day in the page's language: Jalali on a
 /// Persian page, "26 Nov 2026" in English, the Arabic month name in Arabic, the
-/// Portuguese long date in Portuguese.
+/// Portuguese long date in Portuguese. An instant is read in the site's zone.
 fn day_filter(state: &minijinja::State, s: &str) -> String {
-    day_in(&page_lang(state), s)
+    day_in(&page_lang(state), &local_day(site_zone(state), s))
+}
+
+/// `{{ post.published_at|iso_day }}`: the same day as `|day`, `YYYY-MM-DD`,
+/// for a `datetime` attribute.
+fn iso_day_filter(state: &minijinja::State, s: &str) -> String {
+    local_day(site_zone(state), s).chars().take(10).collect()
+}
+
+/// The zone the page's context names (`site.tz`).
+fn site_zone(state: &minijinja::State) -> chrono_tz::Tz {
+    state
+        .lookup("site")
+        .and_then(|v| v.get_attr("tz").ok())
+        .and_then(|v| v.as_str().and_then(|t| t.parse().ok()))
+        .unwrap_or(chrono_tz::Asia::Tehran)
+}
+
+/// The day of an instant in `tz`, `YYYY-MM-DD`. A time without a zone is UTC,
+/// as the feed reads it; anything else (a bare day is a day already) stays as
+/// it is.
+pub(crate) fn local_day(tz: chrono_tz::Tz, s: &str) -> String {
+    let at = chrono::DateTime::parse_from_rfc3339(s)
+        .map(|t| t.to_utc())
+        .or_else(|_| s.parse::<chrono::NaiveDateTime>().map(|t| t.and_utc()));
+    match at {
+        Ok(at) => at.with_timezone(&tz).format("%Y-%m-%d").to_string(),
+        Err(_) => s.to_owned(),
+    }
 }
 
 fn day_in(lang: &str, s: &str) -> String {
@@ -336,6 +366,14 @@ fn day_in(lang: &str, s: &str) -> String {
 fn summary_filter(body: &str) -> String {
     crate::posts_source::excerpt_of(body)
         .unwrap_or_else(|| crate::markdown::first_paragraph(body, 200))
+}
+
+/// `{{ post.body|without_excerpt }}`: the body without a first line that
+/// begins with the excerpt mark: that line is for the lists, not the article.
+fn without_excerpt_filter(body: &str) -> String {
+    let (first, rest) = body.split_once('\n').unwrap_or((body, ""));
+    let marked = first.trim().starts_with("<!--excerpt:");
+    if marked { rest } else { body }.to_owned()
 }
 
 /// `{{ href|safe_url }}`: the allow-listed link (empty when refused),
@@ -461,6 +499,35 @@ mod jalali_tests {
         assert_eq!(day_in("ar", at), "26 نوفمبر 2026");
         assert_eq!(day_in("fa", at), jalali_filter(at));
         assert_eq!(day_in("en", "soon"), "soon");
+    }
+
+    #[test]
+    fn an_instant_is_the_day_of_its_zone() {
+        let (tehran, lisbon) = (chrono_tz::Asia::Tehran, chrono_tz::Europe::Lisbon);
+        for (tz, at, day) in [
+            (tehran, "2026-12-27T21:00:00Z", "2026-12-28"),
+            (tehran, "2026-12-27T20:29:59.999Z", "2026-12-27"),
+            (tehran, "2026-12-27T21:00:00", "2026-12-28"),
+            (tehran, "2026-12-27", "2026-12-27"),
+            (lisbon, "2026-12-27T23:30:00Z", "2026-12-27"),
+            (lisbon, "2026-07-14T23:30:00Z", "2026-07-15"),
+            (tehran, "soon", "soon"),
+        ] {
+            assert_eq!(local_day(tz, at), day, "{at} in {tz}");
+        }
+    }
+
+    #[test]
+    fn only_a_first_line_that_begins_with_the_mark_is_dropped() {
+        assert_eq!(without_excerpt_filter("<!--excerpt: a -->\nBody"), "Body");
+        assert_eq!(without_excerpt_filter(" <!--excerpt: a -->"), "");
+        for kept in [
+            "Write <!--excerpt: a --> first.\nBody",
+            "Body\n<!--excerpt: a -->",
+            "",
+        ] {
+            assert_eq!(without_excerpt_filter(kept), kept);
+        }
     }
 
     #[test]

@@ -1,8 +1,6 @@
 {% extends "base.html" %}
 {% block title %}{{ post.title }} · {{ site.name }}{% endblock %}
 {% block content %}
-{#- the first line may carry the excerpt marker (see blog.html); it is for the lists, not the article -#}
-{%- set lines = post.body|split("\n") -%}
-{%- set body = (lines[1:]|join("\n")) if "<!--excerpt:" in lines[0] else post.body -%}
-<article class="prose"><h1>{{ post.title }}</h1>{{ body|markdown }}</article>
+{#- a first line `<!--excerpt: ... -->` is for the lists, not the article -#}
+<article class="prose"><h1>{{ post.title }}</h1>{{ post.body|without_excerpt|markdown }}</article>
 {% endblock %}
