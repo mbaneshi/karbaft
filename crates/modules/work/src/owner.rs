@@ -1,6 +1,6 @@
 //! What waits for the owner here: open tasks due today, and late ones.
 
-use karb_core::sdk::{Db, WaitingCount, WaitingCounts, anyhow, async_trait, sqlx};
+use karb_core::sdk::{Db, Find, WaitingCount, WaitingCounts, anyhow, async_trait};
 
 pub(crate) struct Tasks {
     pub(crate) db: Db,
@@ -14,14 +14,11 @@ impl WaitingCounts for Tasks {
 
     async fn counts(&self, day: &str) -> anyhow::Result<Vec<WaitingCount>> {
         let mut read = self.db.read().await?;
-        let (count, late): (i64, i64) = sqlx::query_as(
-            "SELECT COUNT(*) FILTER (WHERE json_extract(data, '$.due') = ?1),
-                    COUNT(*) FILTER (WHERE json_extract(data, '$.due') < ?1)
-             FROM work_work_task WHERE json_extract(data, '$.state') = 'open'",
-        )
-        .bind(day)
-        .fetch_one(read.conn())
-        .await?;
+        let open = || Find::all().eq("state", "open");
+        let today = open().eq("due", day);
+        let count = read.records().count("work_task", &today).await?;
+        let before = open().lt("due", day);
+        let late = read.records().count("work_task", &before).await?;
         Ok(vec![WaitingCount {
             count,
             late,

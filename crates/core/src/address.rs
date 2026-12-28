@@ -1,5 +1,3 @@
-//! Addresses a module answers, each after the server checked the caller.
-
 use crate::command::{CommandError, Commands};
 use crate::ctx::Ctx;
 use async_trait::async_trait;
@@ -7,7 +5,7 @@ use serde_json::Value;
 use std::collections::HashMap;
 use std::sync::Arc;
 
-/// Who may call.
+/// Who may call an address; the kernel checks it before the module's code runs.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Who {
     /// Someone signed in who holds any one of these rights.
@@ -16,7 +14,7 @@ pub enum Who {
     Visitor(&'static str),
 }
 
-/// An address a module answers: where, who may call and what comes back.
+/// One address a module answers: its path, who may call it, and what it does.
 #[async_trait]
 pub trait Address: Send + Sync + 'static {
     /// As the router takes it; under `/v1/` a refusal is JSON.
@@ -52,7 +50,8 @@ impl dyn Address {
     }
 }
 
-/// One call. A handler reaches a command only through [`Request::run`]:
+/// What a caller asked, with the caller already known; commands run through it
+/// as that caller, and a GET writes only what its address names.
 /// ```compile_fail
 /// fn around(req: karb_core::address::Request) {
 ///     let _ = (&req.commands, &req.ctx);
@@ -76,7 +75,7 @@ impl Request {
     }
 
     /// Runs a command as the caller. A GET writes nothing: only a command that
-    /// reads, or one the address names in `WRITES_ON_GET`.
+    /// reads, or one the address names in `writes_on_get`.
     pub async fn run(&self, name: &str, input: Value) -> Result<Value, CommandError> {
         let reads = self.commands.authorize(&self.ctx, name)?.reads();
         if !reads && !self.writes.contains(&name) {
@@ -87,7 +86,7 @@ impl Request {
     }
 }
 
-/// What the server sends back.
+/// What the module gives back; the kernel draws the page and sets the headers.
 #[derive(Debug)]
 pub enum Answer {
     /// A template of the module in the site's frame; `path` is what the
@@ -97,10 +96,12 @@ pub enum Answer {
         data: Value,
         path: &'static str,
     },
-    /// To another site; only from an address with `LEAVES_SITE`.
+    /// To another site; only from an address that `leaves_site`.
     Leave(String),
 }
 
+/// Why there is no answer; the kernel turns it into the same page or error
+/// everywhere.
 #[derive(Debug)]
 pub enum Refuse {
     /// The site's "not found" page.
