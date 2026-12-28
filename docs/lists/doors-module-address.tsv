@@ -1,18 +1,19 @@
-# The one name "a module's address" (who: visitor, signed-in person with a permission, a key; method; template in the frame; run a command and send to). Sure: 18 of 284 doors. With the "only if" conditions too: 31. No row is emptied; no row loses AppState.
-# Assumed of the name: the frame answers forbidden, unauthorized, module off, not found, invalid and internal errors; checks the origin of a POST; a signed-in page is private; a signed-in route may answer JSON. Not assumed: rate limits, own error codes, a refused form coming back, a member, request headers, XML or files.
+# The one name "a module's address" AS NAMED (who may call; method; template in the frame; run a command and send to) closes 4 of 284 doors. If it also answers JSON: 16. With the "more if" conditions too: 31. No row is emptied; no row loses AppState.
+# Why so few as named: the signed-in routes of the other rows answer JSON, not a page or a redirect.
+# Assumed: the frame answers forbidden, unauthorized, module off, not found, invalid and internal errors; checks the origin of a POST; a signed-in page is private. Not assumed: rate limits, own error codes, a refused form coming back, a member as "who", request headers, XML or files.
 # A door counts only if every use of it in the row can move. Rows with a table: docs/lists/doors-*.tsv (steward 4516eea1d, and doors-keys-and-mcp). Offers, content plan, search engines: no table; from LEAVES_ROW on train/v0.18.44 and the source.
 # Rows not asked and without a table are not counted: Tasks, Visitor numbers, Files, Languages, Page builder, Agent and brief, Dashboard shell.
-row	doors today	sure	which	left	only if	which more	next single name	why AppState or Problem stay, and what else
-Booking	23	0	-	23	3	base_ctx, base_ctx_in, server_error — a refused visitor form comes back with its errors	that refused form: 6 (table)	AppState: limiters, end_users, live, config
-Control room	23	2	CurrentUser, Decision	21	3	base_ctx, not_found, server_error — the demo door (GET that redirects or renders) fits	the marks of a sample site: 6 (table)	Problem: check-in and own codes. AppState: bus, jobs, maintenance, settings
-Studio (Clock closed first)	17	2	CurrentUser, Decision	15	0	-	reading the theme and its scale: 5 (table)	Problem: 429 busy and own codes. AppState: files, entities, settings, config
-Keys and MCP (after 17 -> 15)	15	2	CurrentUser, Decision	13	0	-	a change of some fields of a record: 5 (table)	Problem: rate limit. AppState: proposals, entities, registry
-Wallet's shop front	22	3	CurrentUser, Decision, Problem	19	0	-	a wallet door 6, a payments door 6 (table)	AppState: payments; the callback is a redirect from the gateway
-Members and plans	55	2	CurrentUser, Decision	53	5	Problem, base_ctx, not_found, server_error, same_origin — a refused form comes back AND "who" can be a member	one-time codes: 7 (my grouping)	AppState: end_users, plans, files, payments, live
-Notices and inbox	21	3	CurrentUser, Decision, Problem	18	0	-	what did not go out: 4 (my grouping)	AppState: the hourly SMS task
-Sign-in and staff	43	0	-	43	0	-	a session door: about 8 (my grouping; auth.rs stays kernel)	auth.rs has its own answers and limits; Decision there is the Statistics extractor
-Packs and samples	39	0	-	39	0	-	writing pages and pieces: about 8 (my grouping)	its page uses are middleware, not an address
-Offers and demo links	8	4	CurrentUser, base_ctx, Problem, private	4	2	not_found, server_error — the demo link fits (it reads User-Agent and HEAD before it runs the command)	"are forms closed here" (forms_closed): 1; then AppState goes too	forms_closed, AppState
-Content plan	9	0	-	9	0	-	event and write transaction: 4 (my grouping)	no route in this row
-Search engines	9	0	-	9	0	-	reading posts for a list: 3 (my grouping)	answers XML and text, not a template in the frame
-all twelve	284	18		266	13			
+row	doors today	as named	more if JSON	more if (and what it takes)	left after all three	next single name	why AppState or Problem stay, and what else
+Booking	23	-	-	base_ctx, base_ctx_in, server_error — a refused visitor form comes back with its errors	20	that refused form: 6 (table)	AppState: limiters, end_users, live, config
+Control room	23	-	CurrentUser, Decision	base_ctx, not_found, server_error — the demo door (GET that redirects or renders) fits	18	the marks of a sample site: 6 (table)	Problem: check-in and own codes. AppState: bus, jobs, maintenance, settings
+Studio (Clock closed first)	17	-	-	CurrentUser, Decision — preview (PNG bytes) and export (draws for seconds, writes files) are handed to the module's own code	15	reading the theme and its scale: 5 (table)	Problem: 429 busy and own codes. AppState: files, entities, settings, config
+Keys and MCP (after 17 -> 15)	15	-	CurrentUser, Decision	-	13	a change of some fields of a record: 5 (table)	Problem: rate limit. AppState: proposals, entities, registry
+Wallet's shop front	22	-	CurrentUser, Decision, Problem	-	19	a wallet door 6, a payments door 6 (table)	AppState: payments; the callback is a redirect from the gateway
+Members and plans	55	-	CurrentUser, Decision	Problem, base_ctx, not_found, server_error, same_origin — a refused form comes back AND "who" can be a member	48	one-time codes: 7 (my grouping)	AppState: end_users, plans, files, payments, live
+Notices and inbox	21	-	CurrentUser, Decision, Problem	-	18	what did not go out: 4 (my grouping)	AppState: the hourly SMS task
+Sign-in and staff	43	-	-	-	43	a session door: about 8 (my grouping; auth.rs stays kernel)	auth.rs has its own answers and limits; Decision there is the Statistics extractor
+Packs and samples	39	-	-	-	39	writing pages and pieces: about 8 (my grouping)	its page uses are middleware, not an address
+Offers and demo links	8	CurrentUser, base_ctx, Problem, private	-	not_found, server_error — the demo link fits (it reads User-Agent and HEAD before it runs the command)	2	"are forms closed here" (forms_closed): 1; then AppState goes too	forms_closed, AppState
+Content plan	9	-	-	-	9	event and write transaction: 4 (my grouping)	no route in this row
+Search engines	9	-	-	-	9	reading posts for a list: 3 (my grouping)	answers XML and text, not a template in the frame
+all twelve	284	4	12	15	253		
