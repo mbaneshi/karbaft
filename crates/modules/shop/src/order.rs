@@ -28,12 +28,12 @@ use crate::attributes::fold;
 use crate::cart::{self, Problem};
 use karb_core::sdk::to_db;
 use karb_core::sdk::{
-    ActorKind, CommandError, Ctx, Currency, Entity, FieldErrors, Lang, Money, Secret,
-    SqliteConnection, Value, anyhow, country_in, currency_in, display_money, jalali, json,
-    mobile_in, notify, sqlx,
+    ActorKind, CommandError, Ctx, Currency, Entity, FieldErrors, Lang, Money, SqliteConnection,
+    Value, anyhow, country_in, currency_in, display_money, jalali, json, mobile_in, notify, sqlx,
 };
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
 
 /// The first order of a site.
 const FIRST_NUMBER: i64 = 1001;
@@ -348,7 +348,10 @@ pub fn hash(secret: &str) -> String {
     if secret.is_empty() {
         return String::new();
     }
-    Secret::hash_of(secret)
+    Sha256::digest(secret.as_bytes())
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect()
 }
 
 /// The shape of a token or a key: 48 hex letters.

@@ -19,7 +19,8 @@ impl Secret {
         Secret { text, hash }
     }
 
-    /// The stored hash of a secret that came back.
+    /// The stored hash of a secret that came back. Only for a secret that
+    /// [`Secret::generate`] made.
     pub fn hash_of(text: &str) -> String {
         sha256_hex(text.as_bytes())
     }

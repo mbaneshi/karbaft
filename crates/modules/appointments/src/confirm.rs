@@ -11,12 +11,13 @@ use chrono::{Datelike, NaiveDate};
 use karb_core::sdk::FieldErrors;
 use karb_core::sdk::jalali::{latin_digits, to_jalali};
 use karb_core::sdk::{
-    ActorKind, Audit, Autonomy, Command, CommandError, Ctx, Db, Lang, Secret, Tx, Value, anyhow,
+    ActorKind, Audit, Autonomy, Command, CommandError, Ctx, Db, Lang, Tx, Value, anyhow,
     async_trait, base_lang_in, sqlx,
 };
 use rand::Rng;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
 
 /// Wrong codes allowed before the hold is burnt.
 const MAX_ATTEMPTS: i64 = 5;
@@ -66,7 +67,7 @@ pub(crate) fn hex(bytes: &[u8]) -> String {
 
 /// Lowercase hex sha256 of `s`.
 pub(crate) fn sha256_hex(s: &str) -> String {
-    Secret::hash_of(s)
+    hex(&Sha256::digest(s.as_bytes()))
 }
 
 /// The occupancy hook's `slot.taken` backstop, as the visitor's answer.

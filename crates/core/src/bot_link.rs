@@ -2,7 +2,7 @@
 //! chat client redeems it with an opaque `external_ref` and receives a
 //! bearer token that acts as that user (callers scope what it may do).
 //!
-//! Codes and tokens are credentials: only their [`crate::hash::Secret::hash_of`] is
+//! Codes and tokens are credentials: only their [`crate::hash::sha256_hex`] is
 //! stored, and neither appears in any error or `Debug` output. A link ends
 //! on explicit revoke, expiry (30 days without use: each use slides the
 //! expiry to 30 days from then, written at most about once a day), user
@@ -134,7 +134,7 @@ async fn insert_code(
     now: DateTime<Utc>,
     expires_at: &str,
 ) -> anyhow::Result<bool> {
-    let hash = crate::hash::Secret::hash_of(code);
+    let hash = crate::hash::sha256_hex(code.as_bytes());
     sqlx::query(
         "DELETE FROM chat_link_code \
          WHERE code_hash = ? AND (used_at IS NOT NULL OR expires_at <= ?)",
@@ -177,7 +177,7 @@ pub async fn redeem(
          WHERE code_hash = ? AND used_at IS NULL AND expires_at > ? RETURNING user_id",
     )
     .bind(&now)
-    .bind(crate::hash::Secret::hash_of(code.trim()))
+    .bind(crate::hash::sha256_hex(code.trim().as_bytes()))
     .bind(&now)
     .fetch_optional(&mut *tx)
     .await?;
@@ -438,7 +438,7 @@ mod tests {
                     "INSERT INTO chat_link_code (code_hash, user_id, expires_at, used_at) \
                      VALUES (?, ?, ?, ?)",
                 )
-                .bind(crate::hash::Secret::hash_of("site-123456"))
+                .bind(crate::hash::sha256_hex(b"site-123456"))
                 .bind(&sub)
                 .bind(expires)
                 .bind(used)
