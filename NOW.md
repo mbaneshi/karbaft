@@ -1,6 +1,6 @@
 # Now
 
-**Updated: 2026-12-28 10:28 Tehran** by session 5, the supervisor. State of the hour: `.claude/skills/takeover/supervisor brief`.
+**Updated: 2026-12-28 10:30 Tehran** by session 5, the supervisor. State of the hour: `.claude/skills/takeover/supervisor brief`.
 The role and its limits: `docs/operations/SUPERVISOR_MANDATE.md`. The script and the mandate are in `dev` since #1390;
 FD-64 to FD-69 are in `dev` since carrier 1 (#1391).
 
@@ -56,6 +56,8 @@ evolvable platform is." Row FD-73 on `docs/fd-73-debt-first`.
 **A page that fails a quality measure is not saved (the founder's own text, 28 December, about 10:30; FD-84, replaces what stood here at 10:25).** The message names the nearest value that passes, one click takes it; only what is added or changed is measured; measures that don't stop a visitor (weight, number of glass surfaces) only warn. Always refused: unreadable text, covered text or button, broken at phone width, endless motion without a stop, no keyboard access. `engine-spec` builds it, `export` for fonts and video.
 
 **Moves are asked once for each row of LEAVES.md (the founder, 28 December, about 10:27; FD-85),** not for each piece, and only for what `scripts/move-only` calls a pure move. No row has its yes yet. Lasting names, stored shapes and customer sites are asked separately.
+
+**For `module-db` and `module-texts` (28 December, 10:31).** Taken: `module-db-1` (raw database calls 387 -> 375) and `module-texts-1` to `-5`. `13` joins `module-db-1` and `module-texts-2` to `-5` on `claude/next-small` and does the second run; correct only what 13 reports. From now on build each next piece on top of your own last one, not beside it: five branches from `dev` conflict in the same counter file. `module-texts`: the founder counts by 78, now 69, so pieces that lower that number come first; the texts of single modules lower `moduleTextsInShared.json` and come between them. `module-db`: next the page of the names a module would need (count with a filter, two with an aggregate, and what your list shows), with the number of calls each one removes; `F` reads it, then the founder.
 
 **Who tests what, the same for every version, with Node 26 (the version in `ci.yml`; results with another one don't count for a release):** `CI throughput`: web, fmt, binary, both browser parts, the four clippy · `shop`: without-leads, module-list, release, cad, cad-module, mcp, all-features, tests-p-z · `Mbaneshi karbaft`: tests-a-d, tests-e-o, tests-unit, tests-doc, boundary · `contract-file`: every pack there and back. Nobody repeats another's part; a run that is stopped gets its reason in the same minute.
 
