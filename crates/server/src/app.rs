@@ -1015,6 +1015,7 @@ async fn build_parts(
     let built_in: Vec<Box<dyn Module>> = vec![
         Box::new(SiteModule),
         Box::new(events),
+        part!("colleagues", crate::colleagues::register),
         part!("hooks", crate::hooks::register),
         part!("jobs", crate::supervise::register),
         part!("translations", crate::translations_view::register),
@@ -1092,6 +1093,7 @@ async fn build_parts(
         vec![Arc::new(proposals.clone()), Arc::new(changesets.clone())];
     sources.extend(modules.inbox_sources());
     let inbox = Arc::new(karb_core::inbox::Inbox::new(sources.clone())?);
+    crate::colleagues::ensure_roles(&pool).await?;
     // One `register_commands` per area, beside what it registers. A new area
     // adds its call here, sorted by path (tests/registration.rs), so two new
     // areas add lines in two places.
@@ -1106,7 +1108,6 @@ async fn build_parts(
         &modules,
         sources,
     )?;
-    crate::colleagues::register_commands(&mut commands, &pool).await?;
     #[cfg(feature = "content")]
     crate::content_plan::register(
         &mut commands,
