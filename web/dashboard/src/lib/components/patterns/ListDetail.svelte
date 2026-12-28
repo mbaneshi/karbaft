@@ -403,12 +403,14 @@
 				</div>
 			</div>
 		{/if}
+		{#if !whole || actions || (canCreate && !inHeader)}
 		<div class="bar-actions">
 			{@render actions?.({ q, filters, visible })}
 			{#if canCreate && !inHeader}
 				<Button variant="primary" icon="plus" onclick={startCreate}>{PATTERNS.create(entity.label)}</Button>
 			{/if}
 		</div>
+		{/if}
 	</div>
 
 	{#snippet cardRows({ rows, columns }: { rows: Row[]; columns: TableColumn[] })}
@@ -555,9 +557,6 @@
 	.whole .bar {
 		align-items: flex-start;
 	}
-	.whole .bar-actions:empty {
-		display: none;
-	}
 	.whole .search {
 		flex: 2 1 12rem;
 	}
@@ -585,7 +584,7 @@
 		margin-inline-start: auto;
 	}
 	.whole .tool-buttons,
-	.whole .bar-actions:not(:empty) {
+	.whole .bar-actions {
 		/* the height of a field's label */
 		margin-block-start: calc(1lh + 0.1rem);
 	}
