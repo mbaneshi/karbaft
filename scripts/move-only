@@ -1258,8 +1258,19 @@ def widened(base, head, pairs, moved, reasons, notes):
         return {(m.crate, child.path): vis for m in rev.modules.values()
                 for kids in m.children.values() for _, vis, child in kids}
 
-    old = mods(base)
-    for key, vis in sorted(mods(head).items()):
+    old, new = mods(base), mods(head)
+
+    def reach(table, item):
+        """How far the item can be named: its own visibility and that of every `mod` above it."""
+        path = item.module.path
+        return min([rank(item.vis)] + [rank(table[(item.module.crate, path[:k])]) for k in range(1, len(path) + 1)])
+
+    words = {0: "private", 1: "pub(super)", 2: "pub(in ..)", 3: "pub(crate)", 4: "pub"}
+    for a, b in pairs:
+        if moved[id(a)] and reach(new, b) > reach(old, a):
+            notes.append(f"wider reach: {b.label()}: {words[reach(old, a)]} -> {words[reach(new, b)]}")
+
+    for key, vis in sorted(new.items()):
         if key in old and rank(vis) > rank(old[key]):
             show(f"mod {'::'.join(key[1])} of {key[0][2]}", old[key], vis, key in holding)
 

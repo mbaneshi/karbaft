@@ -378,6 +378,12 @@ MOVED.update({
                    put("crates/server/src/two.rs", "use crate::tr::Two;\n\npub fn other() -> u8 {\n    u8::code()\n}\n")),
         "a trait that declares a method",
         both(edit("crates/server/src/one.rs", CODE, ""), add("crates/server/src/two.rs", "\n" + CODE))),
+    "y2 a public function moves from a private module to a public one": (
+        with_files(declare("server", "open"), add("crates/server/src/lib.rs", "mod inner;\n"),
+                   put("crates/server/src/inner.rs", "pub fn far() {}\n"), put("crates/server/src/open.rs", "")),
+        "+wider reach: fn far",
+        both(edit("crates/server/src/inner.rs", "pub fn far() {}\n", ""),
+             add("crates/server/src/open.rs", "pub fn far() {}\n"), lambda t: tidy(t))),
 })
 
 PAGE = """| Row | Where it goes | Lines | Doors | Calls |
@@ -490,6 +496,8 @@ def main():
             report(name, code == 1 and "\nNOT (" in out and reason in out, out)
 
         for name, (change, reason, *after) in MOVED.items():
+            shown = reason.startswith("+")  # printed, and still a pass
+            reason = reason.lstrip("+")
             if only not in name:
                 continue
             git(tree, "checkout", "-q", "-f", "-B", "fault", base)
@@ -501,7 +509,7 @@ def main():
             for extra in after:
                 extra(tree)
             code, out = run(tree, was, commit(tree, name), script)
-            report(name, code == 1 and reason in out, out)
+            report(name, code == (0 if shown else 1) and reason in out, out)
 
         # The map of what leaves: a row that falls is progress; a row may not rise or take a file over.
         git(tree, "checkout", "-q", "-f", "-B", "fault", base)
