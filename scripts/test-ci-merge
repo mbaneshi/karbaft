@@ -20,7 +20,11 @@ cat >"$t/bin/gh" <<'STUB'
 #!/usr/bin/env bash
 set -euo pipefail
 g() { git -C "$ORIGIN" "$@"; }
-if [ "$1 $2" = "run list" ]; then echo "${RUN_STATE:-completed success 777}"; exit; fi
+if [ "$1 $2" = "run list" ]; then
+	case "$*" in *conclusion*) echo "${RUN_STATE:-completed success 777}" ;; *) echo "${RUN_ID-777}" ;; esac
+	exit
+fi
+if [ "$1 $2" = "run view" ]; then echo "${DEPLOY:-success} deploy"; exit; fi
 if [ "$2" = view ]; then echo "${BASE_NAME:-dev} ${DRAFT:-false}"; exit; fi
 [ -z "${REFUSE:-}" ] || { echo "refused"; exit 1; }
 [ "$5 $6" = "--match-head-commit $(g rev-parse pr)" ] || { echo "head is not that commit"; exit 1; }
@@ -39,7 +43,7 @@ git init -q "$t/work"
 cd "$t/work"
 git remote add origin "$ORIGIN"
 mkdir scripts src docs r
-cp "$here/check-verdict" "$here/ci-verdict" "$here/ci-merge" "$here/ci-gate.sh" "$here/ci-record-check" scripts/
+cp "$here/check-verdict" "$here/ci-verdict" "$here/ci-merge" "$here/ci-gate.sh" "$here/ci-record-check" "$here/ci-jobs" scripts/
 cat >scripts/mac-check <<'X'
 [ "$1" != --count ] || { awk '{p += $1; f += $2} END {printf "passed=%d\nfailed=%d\nignored=0\n", p, f}' "$2"; exit; }
 for p in web tests-a-d fmt clippy binary; do echo "$p: a command"; done
@@ -182,6 +186,18 @@ fi
 branch g src/a by-hand
 gh pr merge 6 --merge --match-head-commit "$sha"
 said "a merge without a record is said" "::warning title=merge without a record"
+
+branch dep src/a no-deploy
+result web 5
+result tests-a-d 8
+export DEPLOY=pending
+merge "a verdict, the deploy job not ended" no "the deploy job of exactly this commit is not green: pending"
+export DEPLOY=failure
+merge "a verdict, the deploy job red" no "is not green: failure"
+unset DEPLOY
+export RUN_ID=
+merge "a verdict, no run at all" no "is not green: none"
+unset RUN_ID
 
 # The rehearsal: it says what it would do, from its own folder, and moves nothing.
 branch w src/a rehearsal

@@ -34,6 +34,11 @@ odd=$(grep -vE '^([a-z0-9-]+: .*|== .*|mac-check commit .*)$' <<<"$plan")
 parts=$(sed -n 's/^\([a-z0-9-]*\): .*/\1/p' <<<"$plan")
 [ "$(wc -w <<<"$parts")" -ge 5 ] || { echo "CHECK FAIL tree $tree: the list of parts is too short"; exit 1; }
 
+node=
+if [ "${CHECK_RELEASE:-0}" = 1 ]; then
+	node=$(sed -n "s/^ *node-version: *['\"]*\([0-9]*\).*/\1/p" "$root/.github/workflows/ci.yml" | sort -u)
+	[[ $node =~ ^[0-9]+$ ]] || { echo "CHECK FAIL tree $tree: ci.yml does not name one Node version"; exit 1; }
+fi
 counts=$root/scripts/check-counts
 # A tree from before the gate has none: the judge's own.
 [ -s "$counts" ] || counts=$here/check-counts
@@ -79,12 +84,18 @@ for f in ${files[@]+"${files[@]}"}; do
 	# A result file is text a session wrote: only digits reach the arithmetic.
 	if ! { number "$n" && number "$bad_n" && number "$rc" && number "$took"; }; then say "$p: a number in the result is not a number"; continue; fi
 	ran[$p]=$((${ran[$p]:-0} + 1))
+	elsewhere=
+	if [ "${CHECK_RELEASE:-0}" = 1 ]; then
+		[ "$(get "$f" os)" = Linux ] || elsewhere="ran on $(get "$f" os), not Linux"
+		[[ $(get "$f" node) == "$node".* ]] || elsewhere="ran with Node $(get "$f" node), ci.yml says $node"
+	fi
 	# A red result counts wherever it comes from, ended or not.
 	if [ "$rc" != 0 ] || [ "$bad_n" != 0 ]; then
 		red[$p]="$(get "$f" machine)"
 		reds[$p]=$((${reds[$p]:-0} + 1))
 		continue
 	fi
+	[ -z "$elsewhere" ] || { note "$p: not counted for a release, $elsewhere"; continue; }
 	run=${f%.result} && run=${run##*.}
 	log=${f%.result}.log
 	if [ "$(get "$(dirname "$f")/run.$run.end" tree 2>/dev/null)" != "$tree" ]; then note "$p: ignored, run $run did not end on this tree"; continue; fi

@@ -20,8 +20,8 @@ tree=$(git rev-parse 'HEAD^{tree}'); sum=$(git hash-object scripts/mac-check)
 put() { # part exit passed failed [tree] [checker] [file]
 	local f=r/${7:-$1}.g
 	echo "$3 $4" >"$f.log"
-	printf 'part=%s\ntree=%s\nchecker=%s\nexit=%s\nseconds=5\nlog=%s\npassed=%s\nfailed=%s\nignored=0\nos=%s\nmachine=m\n' \
-		"$1" "${5:-$tree}" "${6:-$sum}" "$2" "$(git hash-object "$f.log")" "$3" "$4" "${RAN_ON:-Linux}" >"$f.result"
+	printf 'part=%s\ntree=%s\nchecker=%s\nexit=%s\nseconds=5\nlog=%s\npassed=%s\nfailed=%s\nignored=0\nos=%s\nmachine=m\nnode=%s\n' \
+		"$1" "${5:-$tree}" "${6:-$sum}" "$2" "$(git hash-object "$f.log")" "$3" "$4" "${RAN_ON:-Linux}" "${NODE:-26.1.0}" >"$f.result"
 	echo "tree=$tree" >r/run.g.end
 }
 good() { rm -f r/*; put web 0 9 0; put fmt 0 0 0; put tests-a-d 0 7 0; put tests-doc 0 0 0; put release 0 4 0; put browser-site 0 3 0; }
@@ -77,4 +77,16 @@ sed -i.bak 's/^for p in web fmt/echo "H0 safety: x"\nfor p in web fmt/' scripts/
 good; want fail "cannot be read" "a line of the list it cannot read"
 git reset -q --hard HEAD~1
 good; echo '# x' >>scripts/mac-check; git commit -qam y; want fail "no passing result" "the branch moved on"
+# The release rule: Linux and the Node that ci.yml names.
+tree=$(git rev-parse 'HEAD^{tree}')
+sum=$(git hash-object scripts/mac-check)
+mkdir -p .github/workflows && printf '          node-version: 26\n' >.github/workflows/ci.yml
+export CHECK_RELEASE=1
+good; want pass "" "a release verdict on Linux with that Node"
+export RAN_ON=Darwin; good; unset RAN_ON; want fail "not counted for a release, ran on Darwin, not Linux" "a release verdict from macOS"
+export NODE=24.3.0; good; unset NODE; want fail "ran with Node 24.3.0, ci.yml says 26" "another Node"
+good; export RAN_ON=Darwin; put release 1 4 0 "" "" mac; unset RAN_ON; want fail "release: FAILED" "a red run counts wherever it ran"
+: >.github/workflows/ci.yml; good; want fail "does not name one Node version" "no Node version to hold to"
+unset CHECK_RELEASE
+
 echo "check-verdict: $n cases passed"

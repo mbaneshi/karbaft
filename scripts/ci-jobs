@@ -1,0 +1,10 @@
+#!/usr/bin/env bash
+# The jobs of GitHub's latest `ci` run of a commit, one "<result> <name>" a line:
+# success, failure, skipped, cancelled, pending. Nothing when there is no run.
+#
+#   ci-jobs <commit> <push|pull_request>
+set -euo pipefail
+commit=${1:?commit} event=${2:?event}
+id=$(gh run list --workflow ci --event "$event" --commit "$commit" --limit 1 --json databaseId --jq '.[0].databaseId // ""')
+[ -n "$id" ] || exit 0
+gh run view "$id" --json jobs --jq '.jobs[] | "\(if .status == "completed" then .conclusion else "pending" end) \(.name)"'

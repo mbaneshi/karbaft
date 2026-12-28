@@ -372,8 +372,8 @@ wanted() { [ -z "$only" ] || case ",$only," in *",$1,"*) ;; *) return 1 ;; esac;
 result() {
 	[ -n "$results" ] || return 0
 	cp "$4" "$results/$1.$run_id.log" || die "cannot keep the log of $1"
-	printf 'part=%s\ntree=%s\ncommit=%s\ndev=%s\nchecker=%s\nexit=%s\nseconds=%s\nlog=%s\n%s\nos=%s\nmachine=%s\n' \
-		"$1" "$tree" "$commit" "$dev" "$self" "$2" "$3" "$(git hash-object "$4")" "$(count "$4")" "${5:-$(uname -s)}" "$(uname -sm) $(hostname)" \
+	printf 'part=%s\ntree=%s\ncommit=%s\ndev=%s\nchecker=%s\nexit=%s\nseconds=%s\nlog=%s\n%s\nos=%s\nmachine=%s\nnode=%s\n' \
+		"$1" "$tree" "$commit" "$dev" "$self" "$2" "$3" "$(git hash-object "$4")" "$(count "$4")" "${5:-$(uname -s)}" "$(uname -sm) $(hostname)" "$(node -p process.versions.node 2>/dev/null || echo none)" \
 		>"$results/.$1.$run_id" &&
 		mv "$results/.$1.$run_id" "$results/$1.$run_id.result" || die "cannot write the result of $1"
 }

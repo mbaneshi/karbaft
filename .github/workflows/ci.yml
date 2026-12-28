@@ -335,6 +335,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - name: the merge and release rules
+        run: shellcheck -S warning scripts/ci-jobs scripts/wait-verdict scripts/test-wait-verdict && bash scripts/test-wait-verdict
       - name: deploy gate
         run: bash deploy/test-gate.sh
       - name: which rust legs run
