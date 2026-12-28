@@ -38,8 +38,11 @@
 # A verdict also needs GitHub's `deploy` job of exactly that commit green, and
 # `boundary` where ci.yml has one.
 #
-# A change to the check itself is not judged by a verdict: it needs a green
-# ordinary run of exactly that commit, and the same reading of dev before and after.
+# A change to the check itself is not judged by a verdict: it needs a green run of
+# exactly that commit with every job, and the same reading of dev before and after.
+# Where ci.yml keeps its heavy jobs for a run started by hand, only such a run
+# counts (`gh api -X POST repos/{owner}/{repo}/actions/workflows/ci.yml/dispatches
+# -f ref=<branch>`): the pull request's own run is light and says nothing here.
 #
 # Only session 1 runs this, and not before the founder switches the verdict on.
 set -euo pipefail
@@ -115,11 +118,14 @@ gate=true)
 	by=verdict
 	;;
 gate=false)
+	event=pull_request
+	yml=$(git show "$sha:.github/workflows/ci.yml" 2>/dev/null) || yml=
+	! grep -q '^  workflow_dispatch:' <<<"$yml" || event=workflow_dispatch
 	# A verdict cannot vouch for a change to the check itself: the ordinary run decides.
-	run=$(gh api "repos/{owner}/{repo}/actions/workflows/ci.yml/runs?event=pull_request&head_sha=$sha&per_page=1" \
+	run=$(gh api "repos/{owner}/{repo}/actions/workflows/ci.yml/runs?event=$event&head_sha=$sha&per_page=1" \
 		--jq '.workflow_runs[0] | "\(.status) \(.conclusion) \(.id)"') || stop "cannot read the runs of this commit"
-	[[ $run =~ ^completed\ success\ ([0-9]+)$ ]] || stop "it changes the check itself and the latest ordinary run of exactly this commit is not green: ${run:-none}"
-	by="ordinary run ${BASH_REMATCH[1]}"
+	[[ $run =~ ^completed\ success\ ([0-9]+)$ ]] || stop "it changes the check itself and the latest full run ($event) of exactly this commit is not green: ${run:-none}"
+	by="full run ${BASH_REMATCH[1]}"
 	echo "$by is green"
 	;;
 *) stop "the rule gave no answer: $gate" ;;

@@ -45,6 +45,10 @@ case "$args" in
 	;;
 *"/pulls?"*) echo '[]' | answer ;;
 *"/pulls/"*) echo "{\"base\":{\"ref\":\"${BASE_NAME:-dev}\"},\"draft\":${DRAFT:-false}}" | answer ;;
+*"/actions/workflows/ci.yml/runs?event=workflow_dispatch&"*)
+	[ -n "${BY_HAND:-}" ] || { echo '{"workflow_runs":[]}' | answer; exit; }
+	echo "{\"workflow_runs\":[{\"status\":\"completed\",\"conclusion\":\"$BY_HAND\",\"id\":888}]}" | answer
+	;;
 *"/actions/workflows/ci.yml/runs?"*)
 	read -r state how id <<<"${RUN_STATE:-completed success ${RUN_ID-777}}"
 	if [ -z "${id:-}" ]; then
@@ -204,12 +208,23 @@ unset RUN_STATE
 export DRAFT=true
 merge "a draft" no "is a draft"
 unset DRAFT
-merge "a change to the check, its own run green" yes "ordinary run 777 is green"
-record "and it has a record" "by: ordinary run 777"
+merge "a change to the check, its own run green" yes "full run 777 is green"
+record "and it has a record" "by: full run 777"
 if grep -qF 'tests-a-d 8' <<<"$(git -C "$ORIGIN" show check-results/merged:counts)"; then echo "ok   the counts are carried over"; else
 	echo "FAIL the counts were lost"
 	failed=1
 fi
+# Where the heavy jobs wait for a hand, the pull request's own green is light.
+git fetch -q origin dev && git checkout -q -B h FETCH_HEAD
+printf 'on:\n  workflow_dispatch:\njobs:\n  boundary:\n  tools-tests-docker-hub-npm:\n' >.github/workflows/ci.yml
+git add .github && git commit -qm h && git push -q origin "+HEAD:refs/heads/pr"
+sha=$(git rev-parse HEAD)
+merge "a change to the check, only its light run green" no "the latest full run (workflow_dispatch) of exactly this commit is not green"
+export BY_HAND=failure
+merge "a change to the check, the run by hand red" no "is not green: completed failure 888"
+export BY_HAND=success
+merge "a change to the check, the run by hand green" yes "full run 888 is green"
+unset BY_HAND
 # Merged past the command.
 branch g src/a by-hand
 gh api -X PUT 'repos/{owner}/{repo}/pulls/6/merge' -f merge_method=merge -f "sha=$sha" >/dev/null

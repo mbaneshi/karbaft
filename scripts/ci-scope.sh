@@ -3,20 +3,29 @@
 #
 #   ci-scope.sh          reads the changed files, one per line, and EVENT and
 #                        HEAD_REF; prints set=full|light and why=
-#   ci-scope.sh summary  reads CODE, FULL, SCOPE, WHY, SETS, PROOF; prints what
-#                        was left out, for the run's summary page
+#   ci-scope.sh summary  reads HEAVY, CODE, FULL, SCOPE, WHY, SETS, PROOF; prints
+#                        what was left out, for the run's summary page
+#
+# The heavy jobs run only in a run started by hand (HEAVY=true), and that is always
+# the full set. Every other run is light, whatever this prints for its files.
 #
 # A single pull request gets the light set: lint, test, web and deploy. The full
 # set runs on a push to dev, on a release carrier (batch/*, release/*), on a
 # change to CI itself and on a change to the browser suites, which the light set
 # leaves out and would otherwise first try on dev. Whenever this cannot decide, the answer is full.
 #
-# A release is tagged only from a commit of dev whose own run was green, and a
-# push to dev is always full, so nothing is released on the light set.
+# Nothing is merged or released on a light run: scripts/ci-merge and
+# scripts/wait-verdict ask for the whole result of exactly that tree.
 set -euo pipefail
 
 if [ "${1:-}" = summary ]; then
 	echo "### What this run covered"
+	if [ "${HEAVY:-}" != true ]; then
+		echo "**Light checks only: this green is not a test of the code.** Run here: changes, boundary, deploy."
+		echo "The heavy tests (web, rust, both browser suites) run elsewhere: branches check-results/<tree>, judged by scripts/ci-verdict."
+		echo "To run them here, start the workflow \`ci\` by hand on the branch."
+		exit 0
+	fi
 	if [ "${CODE:-}" = false ]; then
 		echo "No code checks: only documents changed."
 		exit 0
@@ -46,6 +55,7 @@ full() {
 case "${EVENT:-}" in
 pull_request) ;;
 push) full "a push to dev" ;;
+workflow_dispatch) full "started by hand" ;;
 *) full "an event this rule does not know" ;;
 esac
 case "${HEAD_REF:-}" in
