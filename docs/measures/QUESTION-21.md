@@ -38,6 +38,8 @@ On the joined tree, against v0.18.47's join. **The ways back are proposals: none
 ## What stays open
 - Only this measure. Not measured: gradients, video, text on other grounds, veils inside reusable pieces; FD-84's
   covered button and phone width.
+- History older than the kept versions is gone, so a soft veil removed long ago and put back by hand can be refused;
+  it is on the screen with its button.
 - Changing the site's look later does not measure existing pages again. Rows written by SQL bypass it.
 - A verdict is taken on the ratio cut down to two places (4.499 is refused) (`core/tests/edge.rs`).
 - Joined with v0.18.47's join: a later version needs a new join.

@@ -11,6 +11,7 @@ import { Problem } from '$lib/api';
 import ChangesetCard from './ChangesetCard.svelte';
 import type { ChangesetView } from './types';
 import { UI } from '$lib/messages/ui';
+import { fieldMessage } from '$lib/messages';
 
 const page = (title: string) => ({
 	slug: 'home',
@@ -52,6 +53,16 @@ describe('ChangesetCard', () => {
 		await waitFor(() => expect(screen.getByText(/منتشر شد/)).toBeInTheDocument());
 		expect(api.approveChangeset).toHaveBeenCalledWith('c1');
 		expect(screen.getByRole('link', { name: 'دیدن صفحه' })).toHaveAttribute('href', '/');
+	});
+
+	it('a refused veil says why and on which box', async () => {
+		const at = '/ops/0/input/data/doc/sections/0/blocks/0/style/scrim';
+		vi.mocked(api.approveChangeset).mockRejectedValue(
+			new Problem({ status: 422, title: 'v', detail: 'v', code: 'validation.failed', error_codes: { [at]: 'contrast.use.strong' } })
+		);
+		render(ChangesetCard, { changeset: view({ ops: [{ command: 'page.change', input: { page_id: 'p1' } }] }) });
+		await fireEvent.click(screen.getByRole('button', { name: 'تأیید و انتشار' }));
+		await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent(`${fieldMessage('contrast.use.strong')} (hero)`));
 	});
 
 	it('stale shows Persian message and keeps buttons', async () => {

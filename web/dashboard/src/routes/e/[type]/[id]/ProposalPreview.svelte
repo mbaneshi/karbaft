@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { base } from '$app/paths';
+	import { refusedVeil } from '$lib/pageOps';
 	import { approveChangeset, changesetPreview, rejectChangeset } from '$lib/api/agent';
 	import { NETWORK_ERROR, Problem } from '$lib/api';
 	import { Button, Link } from '$lib/components';
@@ -57,7 +58,7 @@
 			await (kind === 'approve' ? approveChangeset : rejectChangeset)(changeset.id);
 			ondecided(kind === 'approve' ? 'approved' : 'rejected');
 		} catch (e) {
-			failure = message(e);
+			failure = (e instanceof Problem && refusedVeil(e, changeset.ops, changeset.changes)) || message(e);
 		} finally {
 			busy = false;
 		}

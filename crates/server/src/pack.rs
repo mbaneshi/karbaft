@@ -1415,6 +1415,38 @@ fn site_settings(pack: &Pack, vars: &PackVars) -> Option<SiteSettings> {
     })
 }
 
+/// No page the pack would add may hold a veil under which its text does not
+/// read, in the look the site will have: a page's save refuses it, and by
+/// then modules, theme and pieces are written.
+async fn check_veils(state: &AppState, pack: &Pack) -> anyhow::Result<()> {
+    let (stored, version) = state
+        .settings
+        .get(ThemeSettings::GROUP)
+        .await
+        .map_err(|e| anyhow!("reading theme settings: {e}"))?;
+    let theme = match version {
+        0 => pack.theme.clone(),
+        _ => serde_json::from_value(ThemeSettings::upgrade_value(stored))?,
+    };
+    let Ok(look) = theme.derive() else {
+        return Ok(());
+    };
+    for page in &pack.pages {
+        if slug_exists(state, "site_page", &page.slug).await? {
+            continue;
+        }
+        let data = serde_json::to_value(page)?;
+        let found = karb_core::theme::readable::refused(&data, &look);
+        anyhow::ensure!(
+            found.is_empty(),
+            "page `{}`: the text does not read over a picture ({})",
+            page.slug,
+            found.join(", ")
+        );
+    }
+    Ok(())
+}
+
 /// A pack that names a base language other than the site's is refused once
 /// the site has pages or posts (ADR 0028): text saved earlier keeps the rule
 /// of the old base, and seeding the pack's text under the old one would alter
@@ -1493,6 +1525,7 @@ pub async fn apply(
     crate::pack_demo::check_imports(state, pack)?;
     check_base_language(state, pack).await?;
     check_post_languages(state, pack).await?;
+    check_veils(state, pack).await?;
     let ctx = seeder(state, pack);
     let pieces = check_compositions(state, &ctx, pack).await?;
     let mut out = Vec::new();

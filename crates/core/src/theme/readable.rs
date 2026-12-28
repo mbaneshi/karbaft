@@ -85,3 +85,12 @@ pub fn unreadable<'a>(
         })
         .collect()
 }
+
+/// What a new page would be refused for in this look, as "pointer: code".
+pub fn refused(page: &Value, look: &Derived) -> Vec<String> {
+    let code = |f: Finding| match f.nearest {
+        Some(Nearest::Veil(v)) => format!("{}: contrast.use.{v}", f.at),
+        _ => format!("{}: contrast.use.remove", f.at),
+    };
+    unreadable(page, None, look).into_iter().map(code).collect()
+}

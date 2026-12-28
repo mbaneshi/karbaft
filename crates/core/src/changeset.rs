@@ -342,7 +342,7 @@ impl Changesets {
     pub async fn simulate(&self, ops: &[Op]) -> Result<Simulation, FieldErrorsAt> {
         let result = async {
             let mut conn = self.pool.acquire().await?;
-            self.replay(&mut conn, ops).await
+            self.replay(&mut conn, ops, true).await
         }
         .await;
         result.map_err(|f| match f {
@@ -375,7 +375,7 @@ impl Changesets {
             .await
             .map_err(anyhow::Error::from)?;
         let sim = self
-            .replay(&mut tx, &ops)
+            .replay(&mut tx, &ops, true)
             .await
             .map_err(Fail::into_command_error)?;
         let mut base: BTreeMap<String, i64> = sim
@@ -480,7 +480,7 @@ impl Changesets {
     ) -> anyhow::Result<ChangesetView> {
         if view.status == "proposed" {
             view.stale = self.is_stale(conn, &view.base).await?;
-            match self.replay(conn, &view.ops).await {
+            match self.replay(conn, &view.ops, false).await {
                 Ok(sim) => {
                     view.changes = sim.pages;
                     view.settings = sim.settings;
@@ -737,7 +737,14 @@ impl Changesets {
         Ok(ApplyRules { layout })
     }
 
-    async fn replay(&self, conn: &mut SqliteConnection, ops: &[Op]) -> Result<Simulation, Fail> {
+    /// With `measure`, each page change is asked what its save would ask; the
+    /// card of a waiting proposal asks without, to keep its preview.
+    async fn replay(
+        &self,
+        conn: &mut SqliteConnection,
+        ops: &[Op],
+        measure: bool,
+    ) -> Result<Simulation, Fail> {
         let lang = crate::settings::base_lang_in(conn)
             .await
             .map_err(Fail::Other)?;
@@ -746,6 +753,8 @@ impl Changesets {
         let mut pieces: Vec<PieceDef> = Vec::new();
         for (n, op) in ops.iter().enumerate() {
             let page_def = self.page.as_deref();
+            // The draft this op changed, with what it was.
+            let mut touched: Option<(usize, Option<Page>)> = None;
             match (op.command.as_str(), page_def) {
                 ("settings.update", _) => {
                     self.replay_settings(conn, &mut settings, n, &op.input)
@@ -773,7 +782,7 @@ impl Changesets {
                             one("/page/slug", "slug.taken", "slug is already taken"),
                         ));
                     }
-                    drafts[d].page = page;
+                    touched = Some((d, Some(std::mem::replace(&mut drafts[d].page, page))));
                     drafts[d].version += 1;
                 }
                 ("page.set_block", Some(def)) => {
@@ -783,8 +792,9 @@ impl Changesets {
                         .await?;
                     let page =
                         set_block(&drafts[d].page, &i.block_id, &i.props).map_err(|e| at(n, e))?;
-                    drafts[d].page =
+                    let page =
                         Self::canonical(def, n, json!(page), lang, &pieces, Some(&drafts[d].page))?;
+                    touched = Some((d, Some(std::mem::replace(&mut drafts[d].page, page))));
                     drafts[d].version += 1;
                 }
                 ("page.add_block", Some(def)) => {
@@ -793,8 +803,9 @@ impl Changesets {
                         .draft(conn, def, &mut drafts, n, "/page_id", &i.page_id, i.version)
                         .await?;
                     let page = i.add(&drafts[d].page).map_err(|e| at(n, e))?;
-                    drafts[d].page =
+                    let page =
                         Self::canonical(def, n, json!(page), lang, &pieces, Some(&drafts[d].page))?;
+                    touched = Some((d, Some(std::mem::replace(&mut drafts[d].page, page))));
                     drafts[d].version += 1;
                 }
                 ("page.update", Some(def)) => {
@@ -810,7 +821,7 @@ impl Changesets {
                     {
                         return Err(Self::slug_error(n));
                     }
-                    drafts[d].page = page;
+                    touched = Some((d, Some(std::mem::replace(&mut drafts[d].page, page))));
                     drafts[d].version += 1;
                 }
                 ("page.create", Some(def)) => {
@@ -832,6 +843,7 @@ impl Changesets {
                         before: None,
                         page,
                     });
+                    touched = Some((drafts.len() - 1, None));
                 }
                 ("composition.save", Some(_)) => {
                     let i: SaveInput = parse(n, &op.input)?;
@@ -875,6 +887,14 @@ impl Changesets {
                         ),
                     ));
                 }
+            }
+            if let (true, Some(def), Some((d, was))) = (measure, page_def, touched) {
+                let draft = &drafts[d];
+                let id = was.is_some().then_some(draft.page_id.as_str());
+                let was = was.map(|p| json!(p));
+                entity::refuse_change(def, conn, id, was.as_ref(), &json!(draft.page))
+                    .await
+                    .map_err(|e| save_fail(n, e))?;
             }
         }
         Ok(Simulation {
@@ -978,7 +998,7 @@ impl Changesets {
         if self.is_stale(&mut tx, &row.base).await? {
             return Err(CommandError::ChangesetStale);
         }
-        self.replay(&mut tx, &row.ops)
+        self.replay(&mut tx, &row.ops, true)
             .await
             .map_err(Fail::into_command_error)?;
         let mut results = Vec::with_capacity(row.ops.len());

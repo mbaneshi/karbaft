@@ -1055,6 +1055,18 @@ fn refuse_language_slug(
     Err(CommandError::Invalid(errors))
 }
 
+/// The type's own "may this change be saved?", for a proposal's replay: the
+/// same question a write asks.
+pub(crate) async fn refuse_change(
+    def: &EntityDef,
+    conn: &mut SqliteConnection,
+    id: Option<&str>,
+    before: Option<&Value>,
+    after: &Value,
+) -> Result<(), CommandError> {
+    (def.refuse)(conn, id, before, after).await
+}
+
 /// The place style keys of a page or a saved piece, while this release only
 /// reads them ([`crate::stored_shapes::WRITES_PLACE_KEYS`]). `before`: the data
 /// whose keys may be carried over.

@@ -8,7 +8,7 @@
 	import { problemMessage } from '$lib/messages';
 	import { Badge, Button, Link, Ltr } from '$lib/components';
 	import { faDigits } from '$lib/components/digits';
-	import { diffDoc, pageBlocks, withSectionIds } from './pageOps';
+	import { diffDoc, pageBlocks, refusedVeil, withSectionIds } from './pageOps';
 	import type { ChangesetChange, ChangesetOp, ChangesetView } from './types';
 
 	/** `previewLink` false: the screen shows the preview itself, so the card does not offer its own. */
@@ -140,7 +140,7 @@
 		} catch (e) {
 			if (e instanceof Problem) {
 				if (e.code === 'changeset.stale') stale = true;
-				failure = problemMessage(e);
+				failure = refusedVeil(e, changeset.ops, changeset.changes) ?? problemMessage(e);
 			} else failure = NETWORK_ERROR;
 		} finally {
 			busy = false;

@@ -5,6 +5,7 @@
 // contract (UI primitives stage 2b, #670).
 
 import { Problem } from '$lib/api';
+import { fieldMessage } from '$lib/messages';
 
 export interface PageBlock {
 	id: string;
@@ -442,4 +443,21 @@ export function asFormProblem(e: unknown): unknown {
 		current_version: e.current_version,
 		left: e.left
 	});
+}
+
+/** Why a proposal's approval refused a veil, and on which box; null for any other refusal. */
+export function refusedVeil(
+	e: Problem,
+	ops: { input: Record<string, unknown> }[] = [],
+	changes: { page_id: string; after: unknown }[] = []
+): string | null {
+	const found = Object.entries(e.error_codes ?? {}).find(([, code]) => code.startsWith('contrast.use.'));
+	if (!found) return null;
+	const [, n = '', path = ''] = /^\/ops\/(\d+)\/input\/data\/(.*)\/style\/scrim$/.exec(found[0]) ?? [];
+	const input = ops[Number(n)]?.input;
+	const page = input?.page_id ?? input?.id ?? `new-${n}`;
+	const after = changes.find((c) => c.page_id === page)?.after;
+	const box = path.split('/').reduce<unknown>((at, key) => (at as Record<string, unknown> | undefined)?.[key], after);
+	const id = (box as { id?: string } | undefined)?.id;
+	return fieldMessage(found[1]) + (id ? ` (${id})` : '');
 }
