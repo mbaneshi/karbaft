@@ -673,8 +673,9 @@ try:
             answered = confirm_order()
             check("direct: the order placed after the update can be confirmed", answered[0] == 200, answered)
             if answered[0] != 200: unread.append("an order placed by the new program (it cannot be confirmed)")
-        for name, needle in (("settings group `currency`", "= 'currency'"), ("table backup_mark", "backup_mark")):
-            if subprocess.run(["git", "grep", "-q", "-F", needle, TAG, "--", "crates"], cwd=ROOT).returncode != 0:
+        for name, needle, held in (("settings group `currency`", "= 'currency'", "SELECT 1 FROM settings WHERE \"group\" = 'currency'"),
+                                   ("table backup_mark", "backup_mark", "SELECT 1 FROM sqlite_master WHERE name = 'backup_mark'")):
+            if q(held, db=top / "copy-upgraded" / "karb.db") and subprocess.run(["git", "grep", "-q", "-F", needle, TAG, "--", "crates"], cwd=ROOT).returncode != 0:
                 unread.append(f"{name} (no code in {TAG} names it; read from its source)")
         data = data_was
         others = [u for u in unread if "`currency`" not in u]
@@ -732,6 +733,22 @@ try:
         info(f"CONFIG `{key_}`: the old program " + ("REFUSES the file (unknown key)" if unknown else f"takes it or fails otherwise: exit {r.returncode}: {r.stderr.strip()[-200:]}"))
     named = [k for k in ("dashboard_languages", "currency", "stripe", "ifthenpay") if k in cfg.read_text()]
     info(f"CONFIG: the upgraded site's own file names {named or 'none of them'}")
+    print("== 5. the way back when such a line was added to the site's own file by hand", flush=True)
+    at["url"] = BASE
+    systemctl("start", "karb@site.service"); wait_up()
+    check("5: karb-ctl upgrade succeeds again", ctl("upgrade", "site", NEW, "again") == 0)
+    # The stand-in's program inherits karb-ctl's lock; a real unit does not.
+    systemctl("stop", "karb@site.service"); systemctl("start", "karb@site.service"); wait_up()
+    own = cfg.read_text()
+    cfg.write_text(own + 'currency = "IRR"\n')
+    CTL_ENV["READY_TIMEOUT"] = "10"
+    code = ctl("rollback", "site")
+    # Reported, not judged: karb-ctl does not read the config before it stops the site (STORED_SHAPES.md).
+    info(f"5: with a `currency` line, karb-ctl rollback exits {code}; the program is {os.readlink(lib / 'sites' / 'site').rsplit('/', 1)[-1]}, "
+         f"the site {'serves' if wait_up() else 'is DOWN'}")
+    cfg.write_text(own)
+    systemctl("stop", "karb@site.service"); systemctl("start", "karb@site.service")
+    check("5: with the line taken out and the unit started again, the old program serves", wait_up())
 except SystemExit as e:
     check("the run could go on", False, e.code)
 except Exception as e:

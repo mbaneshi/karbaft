@@ -37,7 +37,7 @@ Still possible: a row written by hand in SQL, and everything a build made before
 
 1. `WRITES_PLACE_KEYS = true`: the editor's fold, the tool schema, the instructions, the grid description and the save gate follow it. One line.
 2. Make `tests/shapes.txt` at the reading release and empty `shapes_allowed.txt`. The `style` step of `page.change` then shows as added lines: the reading release does not list the keys there and does read them.
-3. Remove `only_read.rs` (its refusals fail by design) and remake `crates/core/tests/fixtures/schemas.json` and `crates/server/tests/fixtures/golden/layout_catalogue.json` (`UPDATE_GOLDEN=1`).
+3. Remove `only_read.rs` (its refusals fail by design) and remake `crates/core/tests/fixtures/schemas.json` and `crates/server/tests/fixtures/golden/layout_catalogue.json` (`UPDATE_GOLDEN=1`). `web/dashboard/e2e-site/place.spec.ts` stores its pages in the database by hand and can go back to the API.
 
 The step back is then to the reading release, not to v0.18.35: a site passes through it.
 
@@ -51,14 +51,22 @@ The step back is then to the reading release, not to v0.18.35: a site passes thr
 | New block styles drawn as the new program drew them, no row holds one | pass, 11 of 11 |
 | The new program's waiting changeset can be approved | pass, 11 of 11 |
 | The page where the styles were tried can be saved again | pass, 11 of 11 |
-| It refuses and writes nothing, or reads everything the new program wrote | **FAIL, 11 of 11** |
-
-The fifth fails for one reason: the new program's first start stores a settings row, `currency`, that no code in v0.18.35 names (read from its source; the old program works in rial either way). Nothing else is unread. So (a) on the three keys does not by itself make this check pass.
+| It refuses and writes nothing, or reads everything the new program wrote | pass, 11 of 11 |
 
 What was changed after the upgrade was still there: every record and settings group reads on the old program as the new one served it, and bookings and orders made after the upgrade too. The assistant was not run there (no model).
 
-Config lines v0.18.35 refuses to start on (each tried): `dashboard_languages`, `currency`, `[stripe]`, `[ifthenpay]`. An upgraded site's own file names none of them. `deploy/karb-provision` writes `dashboard_languages` for a new site when the program knows it, and `currency` for a site that does not count in rial (read, not run).
+The fifth passes because a site made before the `currency` settings row gets none: it runs on rial, and a config that asks another currency is reported in the log at each start (ADR 0609). A new database still gets its row, so this holds for upgraded sites, not for sites made by the new program.
+
+## Config keys
+
+`currency`, `dashboard_languages`, `[stripe]`, `[ifthenpay]`: v0.18.35 refuses to start on a config that names one (each tried).
+
+1. An upgrade never writes one of them into an existing site's file. `deploy/karb-provision` writes `dashboard_languages` for a new site when the program knows it, and `currency` for a site that does not count in rial (read, not run).
+2. Whoever adds one by hand to an upgraded site has left v0.18.35 behind.
+3. The way back must say so before it stops the site: name the line, change nothing.
+
+Point 3 is not built. Run with a `currency` line in the file, `karb-ctl rollback` stops the site, puts the old database and program in place, and leaves the site down, saying only that it is not ready. To bring it up, take the line out of the config and start the unit again. Step 5 of `scripts/there-and-back` shows it.
 
 ## Other differences the test lists
 
-`crates/server/tests/shapes_allowed.txt` marks them: `+` only read (a shop order's `currency` field), `~` can be written and is not read by v0.18.35, not decided: the channels module's records and commands (only where the module is used) and the four config keys. `backup_mark` is the same table and code in both.
+`crates/server/tests/shapes_allowed.txt` marks them: `+` only read (a shop order's `currency` field), `~` can be written and is not read by v0.18.35: the four config keys (above), and the channels module's records and commands. Those are allowed for one reason only, that the module is in no customer's build of the next release; `names_list.rs` fails when a default or deployed build would hold it. `backup_mark` is the same table and code in both.

@@ -308,6 +308,61 @@ async fn the_stored_shapes_are_read_by_the_release_a_site_goes_back_to() {
     );
 }
 
+/// The features `name` turns on, itself included.
+fn turned_on(features: &toml::Table, name: &str, out: &mut BTreeSet<String>) {
+    if out.insert(name.to_owned()) {
+        for inner in features
+            .get(name)
+            .and_then(|v| v.as_array())
+            .into_iter()
+            .flatten()
+        {
+            turned_on(features, inner.as_str().unwrap_or_default(), out);
+        }
+    }
+}
+
+/// The `channels` gaps in `shapes_allowed.txt` are allowed for one reason: no
+/// customer's build holds the module. A release that would hold it turns this
+/// red.
+#[test]
+fn the_channels_gaps_stand_only_while_no_release_build_holds_channels() {
+    let gap = |a: &String| a.starts_with("~ ") && a.contains(" channels");
+    if !lines("shapes_allowed.txt").iter().any(gap) {
+        return;
+    }
+    let root = concat!(env!("CARGO_MANIFEST_DIR"), "/../..");
+    let read = |file: &str| std::fs::read_to_string(format!("{root}/{file}")).unwrap();
+    // What a build takes when it names nothing, and what deploy passes when a
+    // site's file names nothing.
+    let after = |file: &str, mark: &str| -> String {
+        let text = read(file);
+        let (_, rest) = text
+            .split_once(mark)
+            .unwrap_or_else(|| panic!("{file}: no `{mark}`"));
+        rest.split(['}', '\n']).next().unwrap().to_owned()
+    };
+    let deployed = [
+        after("deploy/Dockerfile", "\nARG FEATURES="),
+        after("deploy/deploy.sh", "\nfeatures=${FEATURES-"),
+    ];
+    let manifest: toml::Table = toml::from_str(&read("crates/server/Cargo.toml")).unwrap();
+    let features = manifest["features"].as_table().unwrap();
+    let mut built = BTreeSet::new();
+    for name in ["default"]
+        .into_iter()
+        .chain(deployed.iter().flat_map(|d| d.split(',')))
+    {
+        turned_on(features, name, &mut built);
+    }
+    assert!(
+        !built.contains("channels"),
+        "\nthe channels module is now in a release build, and shapes_allowed.txt allows its \
+         records and commands only while it is in none: the release a site goes back to does \
+         not read them (docs/architecture/STORED_SHAPES.md).\n"
+    );
+}
+
 #[test]
 fn no_migration_that_the_release_does_not_carry() {
     let kept: BTreeSet<String> = lines("shapes.txt").into_iter().collect();
