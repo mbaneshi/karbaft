@@ -3,8 +3,9 @@
 Read from the code of `train/v0.18.39`. Nothing was changed and nothing was run.
 
 A ledger row stores `actor = "system"` and `actor_kind = "system"` for all of
-the following. One other name has the same kind: `operator:cli` (two
-command-line places).
+the following. One other name can have the same kind: `operator:cli`, in one
+command-line place (data import). Three other command-line places use that name
+with the kind of a person.
 
 | What runs | How many | What the row's cause says |
 |---|---|---|
@@ -12,10 +13,10 @@ command-line places).
 | Timed jobs declared by the server | 11 | `job:<name>` |
 | Event subscriptions, modules | 10 | `once:<id>` |
 | Event subscriptions, server | 1 | `once:<id>` |
-| Other places in the code that make a system actor | 46 | differs by place |
+| Other places in the code that make a system actor | 41 | differs by place |
 
-The 46 other places: kernel 16, engine 1, running server 13, command-line tools
-16. A place is where the actor is made; not every one was checked to reach the
+The 41 other places: kernel 14, engine 1, running server 13, command-line tools
+13. A first count said 46: it took in five places that record a person. A place is where the actor is made; not every one was checked to reach the
 ledger. Test code is left out.
 
 ## Can one tell which job did it?
