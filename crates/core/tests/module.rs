@@ -819,7 +819,7 @@ impl karb_core::sdk::InboxSource for FakeSource {
 }
 
 fn declare_source(m: &mut ModuleBuilder) {
-    m.inbox_with(|_db| FakeSource { name: "t_source" });
+    m.waiting(|_db| karb_core::owner_work::Waits::decisions(FakeSource { name: "t_source" }));
 }
 
 #[tokio::test]
@@ -854,4 +854,125 @@ async fn a_disabled_modules_source_is_left_out() {
         .unwrap();
     assert!(sources[0].waiting(&t.admin, 10).await.unwrap().is_empty());
     assert_eq!(sources[0].count().await.unwrap(), 0);
+}
+
+struct Says {
+    read: &'static str,
+}
+
+#[async_trait::async_trait]
+impl karb_core::sdk::WaitingCounts for Says {
+    fn rights(&self) -> &[&'static str] {
+        std::slice::from_ref(&self.read)
+    }
+
+    async fn counts(&self, _day: &str) -> anyhow::Result<Vec<karb_core::sdk::WaitingCount>> {
+        Ok(vec![karb_core::sdk::WaitingCount {
+            count: 0,
+            late: 0,
+            oldest: None,
+            noun: "t.n",
+            short: "t.n",
+            late_word: "",
+            optional: false,
+            href: "admin/t",
+            read: self.read,
+        }])
+    }
+}
+
+#[async_trait::async_trait]
+impl karb_core::sdk::Readiness for Says {
+    async fn missing(&self) -> anyhow::Result<karb_core::sdk::Missing> {
+        Ok(karb_core::sdk::Missing::Nothing)
+    }
+}
+
+fn says_a_right_nothing_asks_for(m: &mut ModuleBuilder) {
+    m.waiting(|_db| karb_core::sdk::Waits::counts(Says { read: "nope:read" }));
+}
+
+#[tokio::test]
+async fn a_waiting_count_with_an_unknown_right_stops_the_boot_and_names_the_module() {
+    let (t, r) = try_build(
+        vec![mounting(manifest_for("t"), says_a_right_nothing_asks_for)],
+        &Capabilities::default(),
+    )
+    .await;
+    let checked = r.unwrap().check_waiting_rights(&t.commands);
+    let e = format!("{:#}", checked.expect_err("the start must stop"));
+    assert!(
+        e.contains("module t:") && e.contains("\"nope:read\""),
+        "{e}"
+    );
+}
+
+fn says_what_it_lacks_twice(m: &mut ModuleBuilder) {
+    m.readiness(|_db| Says { read: "" });
+    m.readiness(|_db| Says { read: "" });
+}
+
+#[tokio::test]
+async fn what_a_module_lacks_is_said_once() {
+    let (_t, r) = try_build(
+        vec![mounting(manifest_for("t"), says_what_it_lacks_twice)],
+        &Capabilities::default(),
+    )
+    .await;
+    let e = format!("{:#}", r.err().expect("the boot must stop"));
+    assert!(e.contains("says what it lacks twice"), "{e}");
+}
+
+fn says_a_right_of_its_own_records(m: &mut ModuleBuilder) {
+    m.entity::<Note>();
+    m.waiting(|_db| karb_core::sdk::Waits::counts(Says { read: "note:read" }));
+}
+
+#[tokio::test]
+async fn a_waiting_count_with_the_modules_own_right_boots() {
+    let (t, r) = try_build(
+        vec![mounting(NOTES, says_a_right_of_its_own_records)],
+        &Capabilities::default(),
+    )
+    .await;
+    let modules = r.unwrap();
+    modules.check_waiting_rights(&t.commands).unwrap();
+    assert_eq!(modules.waiting_counts().len(), 1);
+}
+
+#[tokio::test]
+async fn a_module_that_says_its_counts_twice_stops_boot() {
+    let e = mount_error(vec![mounting(NOTES, |m| {
+        m.waiting(|_| karb_core::sdk::Waits::counts(Says { read: "note:read" }));
+        m.waiting(|_| karb_core::sdk::Waits::counts(Says { read: "note:read" }));
+    })])
+    .await;
+    assert!(e.contains("notes") && e.contains("counts twice"), "{e}");
+}
+
+/// Its counting must not run at the start.
+struct CountedOnAsking;
+
+#[async_trait::async_trait]
+impl karb_core::sdk::WaitingCounts for CountedOnAsking {
+    fn rights(&self) -> &[&'static str] {
+        &["note:read"]
+    }
+
+    async fn counts(&self, _day: &str) -> anyhow::Result<Vec<karb_core::sdk::WaitingCount>> {
+        panic!("counted at start")
+    }
+}
+
+#[tokio::test]
+async fn the_start_counts_nothing() {
+    let (t, r) = try_build(
+        vec![mounting(NOTES, |m| {
+            m.entity::<Note>();
+            m.waiting(|_| karb_core::sdk::Waits::counts(CountedOnAsking));
+        })],
+        &Capabilities::default(),
+    )
+    .await;
+    r.unwrap().check_waiting_rights(&t.commands).unwrap();
 }

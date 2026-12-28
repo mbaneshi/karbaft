@@ -1442,7 +1442,7 @@ impl Module for Crm {
         for subscription in referral::SUBSCRIPTIONS {
             m.on(subscription);
         }
-        m.inbox_with(|db| inbox::DraftsWaiting { db });
+        m.waiting(|db| karb_core::sdk::Waits::decisions(inbox::DraftsWaiting { db }));
         // Drafts due follow-ups and flags stale
         // opportunities (the command checks that the owner switched the
         // pulse on).

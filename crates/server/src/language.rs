@@ -7,12 +7,12 @@ use karb_core::settings::languages::Languages;
 use karb_core::settings::site::SiteSettings;
 use karb_core::site::node::for_each_block_mut;
 use karb_core::site::translatable::{
-    apply_chrome, apply_page, apply_post, apply_site, chrome_fields, merge, page_fields,
-    post_fields, site_fields,
+    apply_chrome, apply_page, apply_post, apply_site, chrome_fields, page_fields, post_fields,
+    site_fields,
 };
 use karb_core::site::{ChromeSettings, Page, Post};
 use karb_core::text::Lang;
-use karb_core::translation::{self, Translation};
+use karb_core::translation::{self, Translation, merge};
 use serde::Deserialize;
 use serde::de::value::{Error as NotALanguage, StrDeserializer};
 use serde_json::Value;
@@ -177,14 +177,21 @@ async fn published(
         .filter(|t| t.published)
 }
 
-async fn page_row(conn: &mut SqliteConnection, slug: &str) -> Option<(String, Value)> {
-    let row: Option<(String, String)> =
-        sqlx::query_as("SELECT id, data FROM site_page WHERE json_extract(data, '$.slug') = ?")
-            .bind(slug)
-            .fetch_optional(&mut *conn)
-            .await
-            .ok()
-            .flatten();
+const PAGE: &str = "SELECT id, data FROM site_page WHERE json_extract(data, '$.slug') = ?";
+const POST: &str = "SELECT id, data FROM site_post WHERE json_extract(data, '$.slug') = ?";
+
+/// The published page or post (`sql`: [`PAGE`], [`POST`]) with this slug.
+async fn row(
+    conn: &mut SqliteConnection,
+    sql: &'static str,
+    slug: &str,
+) -> Option<(String, Value)> {
+    let row: Option<(String, String)> = sqlx::query_as(sql)
+        .bind(slug)
+        .fetch_optional(&mut *conn)
+        .await
+        .ok()
+        .flatten();
     let (id, data) = row?;
     let v: Value = serde_json::from_str(&data).ok()?;
     (v["published"] == true).then_some((id, v))
@@ -202,19 +209,6 @@ pub(crate) async fn own_lang(conn: &mut SqliteConnection, id: &str) -> Option<La
             .ok()
             .flatten();
     code.and_then(|c| serde_json::from_value(Value::String(c)).ok())
-}
-
-async fn post_row(conn: &mut SqliteConnection, slug: &str) -> Option<(String, Value)> {
-    let row: Option<(String, String)> =
-        sqlx::query_as("SELECT id, data FROM site_post WHERE json_extract(data, '$.slug') = ?")
-            .bind(slug)
-            .fetch_optional(&mut *conn)
-            .await
-            .ok()
-            .flatten();
-    let (id, data) = row?;
-    let v: Value = serde_json::from_str(&data).ok()?;
-    (v["published"] == true).then_some((id, v))
 }
 
 /// The published posts of `lang`, newest first: those written in it, as
@@ -240,27 +234,17 @@ pub(crate) async fn translated_posts_where(
     lang: Lang,
     slug: Option<&str>,
 ) -> Vec<Post> {
-    let rows: Vec<(String, String, Option<String>)> = match slug {
-        None => {
-            sqlx::query_as(
-                "SELECT p.id, p.data, r.lang FROM site_post p
-                 LEFT JOIN record_language r ON r.target_id = p.id",
-            )
-            .fetch_all(&mut *conn)
-            .await
-        }
-        Some(slug) => {
-            sqlx::query_as(
-                "SELECT p.id, p.data, r.lang FROM site_post p
-                 LEFT JOIN record_language r ON r.target_id = p.id
-                 WHERE json_extract(p.data, '$.slug') = ?",
-            )
-            .bind(slug)
-            .fetch_all(&mut *conn)
-            .await
-        }
-    }
-    .unwrap_or_default();
+    const ALL: &str = "SELECT p.id, p.data, r.lang FROM site_post p
+                 LEFT JOIN record_language r ON r.target_id = p.id";
+    let query = match slug {
+        None => sqlx::query_as(ALL),
+        Some(slug) => sqlx::query_as(sqlx::AssertSqlSafe(format!(
+            "{ALL} WHERE json_extract(p.data, '$.slug') = ?"
+        )))
+        .bind(slug),
+    };
+    let rows: Vec<(String, String, Option<String>)> =
+        query.fetch_all(&mut *conn).await.unwrap_or_default();
     let prefix = format!("/{}", lang.as_str());
     let mut out = vec![];
     for (id, data, own) in rows {
@@ -294,7 +278,7 @@ async fn translated_row(
         None => {
             let tr = published(conn, "post", id, lang).await?;
             let m = merge(&post_fields(&v), &tr);
-            apply_post(&mut v, &m);
+            apply_post(&mut v, &m.values);
         }
     }
     if let Some(b) = v["body"].as_str() {
@@ -311,7 +295,7 @@ pub(crate) async fn translated_newest_on(
     lang: Lang,
     limit: usize,
 ) -> Vec<Post> {
-    const PAGE: i64 = 64;
+    const AT_ONCE: i64 = 64;
     let prefix = format!("/{}", lang.as_str());
     let mut out = Vec::with_capacity(limit.min(16));
     let mut offset: i64 = 0;
@@ -334,7 +318,7 @@ pub(crate) async fn translated_newest_on(
             ", n LIMIT ?2 OFFSET ?3"
         ))
         .bind(lang.as_str())
-        .bind(PAGE)
+        .bind(AT_ONCE)
         .bind(offset)
         .fetch_all(&mut *conn)
         .await
@@ -349,7 +333,7 @@ pub(crate) async fn translated_newest_on(
                 out.push(p);
             }
         }
-        if read < PAGE {
+        if read < AT_ONCE {
             break;
         }
     }
@@ -384,7 +368,7 @@ pub async fn has_translated_post(state: &AppState, lang: Lang) -> bool {
 /// label added later does not take a live language down: it shows the base
 /// text until it is translated.
 async fn ready(conn: &mut SqliteConnection, lang: Lang) -> bool {
-    let Some((home, _)) = page_row(conn, "home").await else {
+    let Some((home, _)) = row(conn, PAGE, "home").await else {
         return false;
     };
     published(conn, "page", &home, lang).await.is_some()
@@ -465,13 +449,13 @@ async fn links(
     };
     // The page this is about: its slug and id, only for a real published page.
     let page = match slug {
-        Some(s) if plain_slug(s) => page_row(&mut conn, s).await.map(|(id, _)| (s, id)),
+        Some(s) if plain_slug(s) => row(&mut conn, PAGE, s).await.map(|(id, _)| (s, id)),
         _ => None,
     };
     let is_home = page.as_ref().is_some_and(|(s, _)| *s == "home");
     // The post this is about: its id, only for a published post.
     let post = match subject {
-        Subject::Post(s) => post_row(&mut conn, s).await.map(|(id, _)| (s, id)),
+        Subject::Post(s) => row(&mut conn, POST, s).await.map(|(id, _)| (s, id)),
         _ => None,
     };
     // A post written in a second language exists only there.
@@ -581,10 +565,10 @@ pub async fn for_lang_of(state: &AppState, lang: Lang, subject: Subject<'_>) -> 
     let mut conn = state.pool.acquire().await.ok()?;
     let site_tr = published(&mut conn, "settings", "site", lang).await?;
     let m = merge(&site_fields(&site), &site_tr);
-    apply_site(&mut site, &m);
+    apply_site(&mut site, &m.values);
     if let Some(tr) = published(&mut conn, "settings", "chrome", lang).await {
         let m = merge(&chrome_fields(&chrome), &tr);
-        apply_chrome(&mut chrome, &m);
+        apply_chrome(&mut chrome, &m.values);
     }
     for list in ["menu", "footer_links"] {
         for item in chrome[list].as_array_mut().into_iter().flatten() {
@@ -639,12 +623,12 @@ pub async fn nav_pages(
             .ok()
             .map(|s| s.to_string())
             .unwrap_or_default();
-        let Some((id, mut page)) = page_row(&mut conn, &slug).await else {
+        let Some((id, mut page)) = row(&mut conn, PAGE, &slug).await else {
             continue;
         };
         if let Some(tr) = published(&mut conn, "page", &id, lang).await {
             let m = merge(&page_fields(&page), &tr);
-            apply_page(&mut page, &m);
+            apply_page(&mut page, &m.values);
             out.push((slug, page["title"].as_str().unwrap_or_default().to_owned()));
         }
     }
@@ -655,10 +639,10 @@ pub async fn nav_pages(
 /// `None` when the page is missing, unpublished or not translated.
 pub async fn translated_page(state: &AppState, lang: Lang, slug: &str) -> Option<Page> {
     let mut conn = state.pool.acquire().await.ok()?;
-    let (id, mut page) = page_row(&mut conn, slug).await?;
+    let (id, mut page) = row(&mut conn, PAGE, slug).await?;
     let tr = published(&mut conn, "page", &id, lang).await?;
     let m = merge(&page_fields(&page), &tr);
-    apply_page(&mut page, &m);
+    apply_page(&mut page, &m.values);
     localize_page(&mut page, &format!("/{}", lang.as_str()));
     Page::lenient(&page)
 }

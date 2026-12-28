@@ -12,6 +12,7 @@
 mod definitions;
 mod engine;
 mod model;
+mod owner;
 mod pages;
 mod source_licenses;
 
@@ -30,6 +31,8 @@ impl Module for Journeys {
         include_str!("../module.toml")
     }
     fn register(&self, m: &mut ModuleBuilder) {
+        m.readiness(|db| owner::Journeys { db });
+        m.wording(owner::WORDS);
         pages::register(m);
     }
 }

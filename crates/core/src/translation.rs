@@ -3,7 +3,7 @@
 //! `block:<id>/<prop>`), each remembering a hash of the base text it was
 //! made from, so a changed source can be flagged stale.
 
-pub use crate::translation_text::{FieldValue, Translation, source_hash};
+pub use crate::translation_text::{FieldValue, Merged, Translation, merge, source_hash};
 
 use crate::command::{Autonomy, Command, CommandError, FieldErrors};
 use crate::ctx::Ctx;
@@ -11,7 +11,7 @@ use crate::entity::Entity;
 use crate::eventlog::{self, NewEvent};
 use crate::settings::languages::Languages;
 use crate::settings::site::SiteSettings;
-use crate::site::translatable::{self, Merged};
+use crate::site::translatable;
 use crate::site::{ChromeSettings, Post, page::Page};
 use crate::text::{Lang, normalize_on_save_in};
 use async_trait::async_trait;
@@ -61,15 +61,13 @@ async fn load(
     target_type: &str,
     target_id: &str,
 ) -> Result<Value, CommandError> {
+    const SETTINGS: &str = r#"SELECT value FROM settings WHERE "group" = ?"#;
     let (sql, default) = match (target_type, target_id) {
         ("page", _) => ("SELECT data FROM site_page WHERE id = ?", None),
         ("post", _) => ("SELECT data FROM site_post WHERE id = ?", None),
-        ("settings", "site") => (
-            r#"SELECT value FROM settings WHERE "group" = ?"#,
-            serde_json::to_value(SiteSettings::default()).ok(),
-        ),
+        ("settings", "site") => (SETTINGS, serde_json::to_value(SiteSettings::default()).ok()),
         ("settings", "chrome") => (
-            r#"SELECT value FROM settings WHERE "group" = ?"#,
+            SETTINGS,
             serde_json::to_value(ChromeSettings::default()).ok(),
         ),
         _ => {
@@ -117,25 +115,20 @@ pub async fn base_fields(
 fn problems(target_type: &str, target_id: &str, src: &Value, m: &Merged) -> Vec<String> {
     let mut shown = src.clone();
     match (target_type, target_id) {
-        ("page", _) => translatable::apply_page(&mut shown, m),
-        ("post", _) => translatable::apply_post(&mut shown, m),
-        ("settings", "site") => translatable::apply_site(&mut shown, m),
-        _ => translatable::apply_chrome(&mut shown, m),
+        ("page", _) => translatable::apply_page(&mut shown, &m.values),
+        ("post", _) => translatable::apply_post(&mut shown, &m.values),
+        ("settings", "site") => translatable::apply_site(&mut shown, &m.values),
+        _ => translatable::apply_chrome(&mut shown, &m.values),
     }
-    let list = |v: &Value| -> Vec<String> {
-        match (target_type, target_id) {
-            ("page", _) => Page::check(v)
-                .into_iter()
-                .map(|(p, c)| format!("{p} ({c})"))
-                .collect(),
-            ("post", _) => Post::check(v)
-                .into_iter()
-                .map(|(p, c)| format!("{p} ({c})"))
-                .chain(schema_problems::<Post>(v))
-                .collect(),
-            ("settings", "site") => schema_problems::<SiteSettings>(v),
-            _ => schema_problems::<ChromeSettings>(v),
-        }
+    let named = |found: Vec<(String, String)>| -> Vec<String> {
+        let name = |(p, c)| format!("{p} ({c})");
+        found.into_iter().map(name).collect()
+    };
+    let list = |v: &Value| match (target_type, target_id) {
+        ("page", _) => named(Page::check(v)),
+        ("post", _) => [named(Post::check(v)), schema_problems::<Post>(v)].concat(),
+        ("settings", "site") => schema_problems::<SiteSettings>(v),
+        _ => schema_problems::<ChromeSettings>(v),
     };
     let before = list(src);
     list(&shown)
@@ -234,7 +227,7 @@ impl Command for SetTranslation {
             }
         }
         tr.published = i.published.unwrap_or(tr.published);
-        let m = translatable::merge(&base, &tr);
+        let m = merge(&base, &tr);
         if let Some(p) = problems(&i.target_type, &i.target_id, &src, &m).first() {
             return Err(bad(
                 "/fields",

@@ -1,14 +1,16 @@
 //! The text of a page, the chrome and the site settings that can be
-//! translated, and the merge of a translation over the base text.
+//! translated, and putting other text in its place.
 
 use super::blocks::{block_def, block_translatable, is_container};
 use super::node::{doc_blocks, for_each_block_mut};
 use crate::definition::Translatable;
-use crate::translation_text::{Translation, source_hash};
+use crate::translation_text::source_hash;
 use serde_json::Value;
 use std::collections::BTreeMap;
 
 type Fields = Vec<(String, String)>;
+/// The text to show per path.
+type Shown = BTreeMap<String, String>;
 
 /// Block text an owner wrote is the block schema's `x-translatable` fields
 /// ([`block_translatable`]): links, image sources, ids, phone numbers, emails
@@ -57,16 +59,6 @@ pub fn untranslatable_blocks(page: &Value) -> Vec<String> {
         .collect()
 }
 
-/// What a merge found: the text to show per path, which paths have no
-/// translation (they show the base text) and which were translated from
-/// text that has since changed (they keep showing the translation).
-#[derive(Debug, Default, PartialEq, Eq)]
-pub struct Merged {
-    pub values: BTreeMap<String, String>,
-    pub missing: Vec<String>,
-    pub stale: Vec<String>,
-}
-
 fn text(v: &Value) -> Option<&str> {
     v.as_str().filter(|s| !s.is_empty())
 }
@@ -109,9 +101,9 @@ pub fn post_fields(post: &Value) -> Fields {
         .collect()
 }
 
-pub fn apply_post(post: &mut Value, m: &Merged) {
+pub fn apply_post(post: &mut Value, shown: &Shown) {
     for k in ["title", "body"] {
-        set(post, k, m, k);
+        set(post, k, shown, k);
     }
 }
 
@@ -141,42 +133,23 @@ pub fn site_fields(site: &Value) -> Fields {
         .collect()
 }
 
-pub fn merge(base: &[(String, String)], tr: &Translation) -> Merged {
-    let mut m = Merged::default();
-    for (path, from) in base {
-        match tr.fields.get(path).filter(|f| !f.text.is_empty()) {
-            Some(f) => {
-                if f.source_hash != source_hash(from) {
-                    m.stale.push(path.clone());
-                }
-                m.values.insert(path.clone(), f.text.clone());
-            }
-            None => {
-                m.missing.push(path.clone());
-                m.values.insert(path.clone(), from.clone());
-            }
-        }
-    }
-    m
-}
-
 /// Replaces the string at `v[key]` when there is one; never adds a key.
-fn set(v: &mut Value, key: &str, m: &Merged, path: &str) {
-    if let (Some(text), Some(slot)) = (m.values.get(path), v.get_mut(key))
+fn set(v: &mut Value, key: &str, shown: &Shown, path: &str) {
+    if let (Some(text), Some(slot)) = (shown.get(path), v.get_mut(key))
         && slot.is_string()
     {
         *slot = Value::String(text.clone());
     }
 }
 
-pub fn apply_page(page: &mut Value, m: &Merged) {
-    set(page, "title", m, "title");
+pub fn apply_page(page: &mut Value, shown: &Shown) {
+    set(page, "title", shown, "title");
     if let Some(doc) = page.get_mut("doc") {
-        for_each_block_mut(doc, &mut |b| apply_block(b, m));
+        for_each_block_mut(doc, &mut |b| apply_block(b, shown));
     }
 }
 
-fn apply_block(b: &mut Value, m: &Merged) {
+fn apply_block(b: &mut Value, shown: &Shown) {
     let id = b
         .get("id")
         .and_then(Value::as_str)
@@ -189,7 +162,7 @@ fn apply_block(b: &mut Value, m: &Merged) {
         return;
     };
     for (k, v) in props.iter_mut() {
-        if let Some(text) = m.values.get(&format!("block:{id}/{k}"))
+        if let Some(text) = shown.get(&format!("block:{id}/{k}"))
             && v.is_string()
         {
             *v = Value::String(text.clone());
@@ -205,7 +178,7 @@ fn apply_block(b: &mut Value, m: &Merged) {
                 let Some(base) = item_text(slot).map(str::to_owned) else {
                     continue;
                 };
-                if let Some(text) = m.values.get(&item_path(&id, list, p, &base)) {
+                if let Some(text) = shown.get(&item_path(&id, list, p, &base)) {
                     *slot = Value::String(text.clone());
                 }
             }
@@ -213,9 +186,9 @@ fn apply_block(b: &mut Value, m: &Merged) {
     }
 }
 
-pub fn apply_chrome(chrome: &mut Value, m: &Merged) {
+pub fn apply_chrome(chrome: &mut Value, shown: &Shown) {
     for k in ["header_cta_label", "footer_note"] {
-        set(chrome, k, m, k);
+        set(chrome, k, shown, k);
     }
     for (list, key) in [("menu", "menu"), ("footer_links", "footer_link")] {
         let items = chrome.get_mut(list).and_then(Value::as_array_mut);
@@ -225,13 +198,13 @@ pub fn apply_chrome(chrome: &mut Value, m: &Merged) {
                 .and_then(Value::as_str)
                 .unwrap_or_default()
                 .to_owned();
-            set(item, "label", m, &format!("{key}:{href}/label"));
+            set(item, "label", shown, &format!("{key}:{href}/label"));
         }
     }
 }
 
-pub fn apply_site(site: &mut Value, m: &Merged) {
+pub fn apply_site(site: &mut Value, shown: &Shown) {
     for k in ["name", "tagline"] {
-        set(site, k, m, k);
+        set(site, k, shown, k);
     }
 }

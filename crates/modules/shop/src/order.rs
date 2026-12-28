@@ -659,7 +659,12 @@ impl Entity for Order {
             Some(lang) => lang,
             None => base_lang_in(&mut *tx).await?,
         };
-        order.agreed_to = crate::order_pages::consent_text(Some(lang)).to_owned();
+        let agreed_to = crate::order_pages::consent_text(Some(lang));
+        // A record of consent with nothing in it is worse than no order.
+        if agreed_to.is_empty() {
+            return Err(anyhow::anyhow!("shop.order.agree has no text"));
+        }
+        order.agreed_to = agreed_to.to_owned();
         order.agreed_at = Some(now.clone());
         order.placed_at = Some(now);
         order.items = String::new();

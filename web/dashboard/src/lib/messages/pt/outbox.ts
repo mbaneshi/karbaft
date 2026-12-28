@@ -6,6 +6,9 @@ export const OUTBOX = {
 	total: (n: number) => `${n} ${n === 1 ? 'envio falhado' : 'envios falhados'}`,
 	undelivered: (n: number) => `${n} ${n === 1 ? 'SMS dos últimos 7 dias enviado mas não recebido' : 'SMS dos últimos 7 dias enviados mas não recebidos'}`,
 	notArrived: 'Não recebido',
+	notKnown: 'Não se sabe se chegou',
+	/** Above "send again" on such a message. */
+	askFirst: 'Não houve resposta e pode ter chegado. Pergunte primeiro: se a enviar novamente, pode chegar duas vezes.',
 	noResend: 'Não é reenviado automaticamente. Se for importante, telefone.',
 	empty: 'Não há envios falhados.',
 	waitingTitle: 'Nada falhou definitivamente, mas nem tudo chegou ainda.',
