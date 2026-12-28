@@ -21,7 +21,7 @@
 </script>
 
 {#snippet refused()}
-	{@const tried = reloadedFor(screen).get()}
+	{const tried = reloadedFor(screen).get()}
 	{#snippet again()}<Button onclick={reload}>{KIT.screenReload}</Button>{/snippet}
 	<EmptyState title={tried ? KIT.screenNotShown(screen) : KIT.screenNewer} action={tried ? undefined : again} />
 {/snippet}
