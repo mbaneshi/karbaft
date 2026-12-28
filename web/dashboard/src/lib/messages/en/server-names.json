@@ -676,6 +676,7 @@
 	"متن اصلی، همان‌طور که هست. برای فایل متنی، markdown یا متن PDF، متن آن را این‌جا بگذارید.": "The original text, as it is. For a text, markdown or PDF file, paste its text here.",
 	"متن تیتر": "Headline text",
 	"متن حالت خالی": "Empty state text",
+	"نشانهٔ حالت خالی": "Empty state icon",
 	"متن درشت‌تر، برای مقدمه یا جملهٔ مهم.": "Larger text, for an introduction or an important sentence.",
 	"متن دکمه": "Button text",
 	"متن دکمه ارسال": "Send button text",

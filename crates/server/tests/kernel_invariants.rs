@@ -1081,6 +1081,8 @@ const JOB_ONLY: &[&str] = &[
     "content.publication.record",
     "content.publication.claim",
     "content.publication.finish",
+    "mcp.key.revoke_for_user",
+    "mcp.api.sweep",
 ];
 
 /// The caller `cmd` is run as: the owner, or the job runner; at noon in Tehran
@@ -1094,7 +1096,7 @@ fn caller(w: &World, cmd: &str) -> Ctx {
     }
     if JOB_ONLY.contains(&cmd) {
         return Ctx {
-            actor: Actor::job(&["content:record", "content:deliver"]),
+            actor: Actor::job(&["content:record", "content:deliver", "mcp:system"]),
             ..w.owner.clone()
         };
     }

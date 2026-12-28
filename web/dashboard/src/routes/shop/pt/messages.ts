@@ -10,13 +10,13 @@ export const SHOP = {
 	firstCategory: 'Criar a primeira categoria',
 
 	search: 'Pesquisar produtos',
-	searchHint: 'Escreva o nome ou o código do produto.',
+	searchHint: 'Escreva o nome do produto.',
 	category: 'Categoria',
 	allCategories: 'Todas as categorias',
 	list: 'Lista de produtos',
 	count: (n: string) => `${n} produtos`,
 	countOf: (shown: string, all: string) => `${shown} de ${all} produtos`,
-	capped: (n: string) => `Aqui estão apenas os produtos carregados (os ${n} mais recentes), e o filtro de categorias mostra só estes. Para encontrar os restantes, pesquise pelo nome ou pelo código.`,
+	capped: (n: string) => `Aqui estão apenas os produtos carregados (os ${n} mais recentes), e o filtro de categorias mostra só estes. Para encontrar os restantes, pesquise pelo nome.`,
 
 	inStock: 'Em stock',
 	outOfStock: 'Sem stock',

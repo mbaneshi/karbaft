@@ -11,13 +11,13 @@ export const SHOP = {
 	firstCategory: 'Make the first category',
 
 	search: 'Search products',
-	searchHint: "Write the product's name or code.",
+	searchHint: "Write the product's name.",
 	category: 'Category',
 	allCategories: 'All categories',
 	list: 'Product list',
 	count: (n: string) => `${n} products`,
 	countOf: (shown: string, all: string) => `${shown} of ${all} products`,
-	capped: (n: string) => `Only the loaded products (the ${n} newest) are here, and the category filter shows only these. To find the rest, search for their name or code.`,
+	capped: (n: string) => `Only the loaded products (the ${n} newest) are here, and the category filter shows only these. To find the rest, search for their name.`,
 
 	inStock: 'In stock',
 	outOfStock: 'Out of stock',
