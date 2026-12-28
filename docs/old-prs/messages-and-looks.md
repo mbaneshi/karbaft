@@ -1,5 +1,11 @@
 # Old pull requests: messages and looks
 
+**Heads, reachable from this branch (2026-12-28):**
+
+- Corrected documents, #829 (feature gate) and #902 (channel hub): `1071958a840544f651809cd48edc98f826583881`
+- Blog repairs from #924 (blog dates), on dev 302c6c80e, for v0.18.39: `243ff57a4488be3968d1cff9ebe4030b0af84bd1`. Also pushed as `claude/twins-texts`, a name the user gave. No golden file changed.
+- Reminder withdrawal: no head. It does not hold when the server itself is off past midnight; see `reminder-withdraw.md`.
+
 By steward worker 2, 2026-12-28, for session 5. Compared with `train/v0.18.37` `a76d408cc`: code read, each head merged on trial. **Nothing was built or run, and nothing was closed, merged or commented.** All thirteen are open drafts and all thirteen conflict.
 
 **Sum:** close 3 (#984, #1001, #1006) · rescue a part 4 (#978, #876, #950, #1008) · rescue as it is, after a join 4 (#972 with #987 inside it, #1007, #1013) · rewrite 2 (#986, and #924's setting; its three small repairs are rescued).
