@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { page } from '$app/state';
 	import { base } from '$app/paths';
-	import { Button, Dialog, EmptyState, ErrorPanel, Link, PageHeader, Select, Skeleton, TextField } from '$lib/components';
+	import { Button, Dialog, EmptyState, ErrorLine, Link, LoadState, PageHeader, Select, TextField } from '$lib/components';
 	import { faDigits } from '$lib/components/digits';
 	import { getEntity } from '$lib/api/entities';
 	import { CHARGES } from '$lib/messages/charges';
@@ -104,46 +104,44 @@
 </PageHeader>
 <p><Link href={`${base}/charges`}>{CHARGES.title}</Link></p>
 
-{#if failure}
-	<ErrorPanel message={failure} onretry={() => void attempt++} />
-{:else if lines === null}
-	<Skeleton />
-{:else}
-	<p>{CHARGES.balance}: <strong>{money(balance)}</strong></p>
-	<h2>{CHARGES.lines}</h2>
-	{#if lines.length === 0}
-		<EmptyState title={CHARGES.noLines} icon="empty" />
-	{:else}
-		<ul>
-			{#each lines as l (l.id)}
-				<li>
-					<span>
-						<strong>{l.title}</strong> · {monthLabel(l.month)}
-						{#if l.paid_on}· {day(l.paid_on)}{/if}
-						{#if l.tracking}· <bdi dir="ltr">{l.tracking}</bdi>{/if}
-					</span>
-					<span>{money(l.amount_rial)}</span>
-					{#if l.reversed}
-						<em>{CHARGES.reversed}</em>
-					{:else if l.reverses === null}
-						<Button
-							variant="quiet"
-							onclick={() => {
-								back = l;
-								reason = error = '';
-								reversing = true;
-							}}>{CHARGES.reverse}</Button
-						>
-					{/if}
-				</li>
-			{/each}
-		</ul>
-	{/if}
-{/if}
+<LoadState value={lines} error={failure} onretry={() => void attempt++} isEmpty={() => false}>
+	{#snippet children(lines)}
+		<p>{CHARGES.balance}: <strong>{money(balance)}</strong></p>
+		<h2>{CHARGES.lines}</h2>
+		{#if lines.length === 0}
+			<EmptyState title={CHARGES.noLines} icon="empty" />
+		{:else}
+			<ul>
+				{#each lines as l (l.id)}
+					<li>
+						<span>
+							<strong>{l.title}</strong> · {monthLabel(l.month)}
+							{#if l.paid_on}· {day(l.paid_on)}{/if}
+							{#if l.tracking}· <bdi dir="ltr">{l.tracking}</bdi>{/if}
+						</span>
+						<span>{money(l.amount_rial)}</span>
+						{#if l.reversed}
+							<em>{CHARGES.reversed}</em>
+						{:else if l.reverses === null}
+							<Button
+								variant="quiet"
+								onclick={() => {
+									back = l;
+									reason = error = '';
+									reversing = true;
+								}}>{CHARGES.reverse}</Button
+							>
+						{/if}
+					</li>
+				{/each}
+			</ul>
+		{/if}
+	{/snippet}
+</LoadState>
 
 <Dialog bind:open={reversing} title={CHARGES.reverseTitle} description={back ? `${back.title} · ${money(back.amount_rial)}` : ''}>
 	<TextField id="line-reason" label={CHARGES.reason} bind:value={reason} />
-	{#if error}<p class="error" role="alert">{error}</p>{/if}
+	<ErrorLine message={error} />
 	{#snippet actions()}
 		<Button onclick={() => (reversing = false)}>{CHARGES.cancel}</Button>
 		<Button variant="primary" loading={busy} onclick={() => act('charges.line.reverse', { line: back?.id, reason }, () => (reversing = false))}>{CHARGES.reverse}</Button>
@@ -154,7 +152,7 @@
 	<Select id="charge-lease" label={CHARGES.lease} options={leases} bind:value={lease} />
 	<TextField id="charge-title" label={CHARGES.chargeTitle} bind:value={title} />
 	<MoneyField id="charge-amount" label={CHARGES.amount} bind:value={typed} />
-	{#if error}<p class="error" role="alert">{error}</p>{/if}
+	<ErrorLine message={error} />
 	{#snippet actions()}
 		<Button onclick={() => (adding = false)}>{CHARGES.cancel}</Button>
 		<Button variant="primary" loading={busy} onclick={save}>{CHARGES.save}</Button>
@@ -177,8 +175,5 @@
 	}
 	li span {
 		overflow-wrap: anywhere;
-	}
-	.error {
-		color: var(--color-state-danger);
 	}
 </style>
