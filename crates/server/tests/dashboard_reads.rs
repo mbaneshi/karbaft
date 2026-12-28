@@ -252,6 +252,17 @@ async fn who_may_not_read_the_record_gets_nothing_of_it() {
     let seller = t.sign_in("seller", &["shop_product:read"]).await;
     let got = t.json(&format!("{PRODUCTS}?count=true"), &seller).await;
     assert_eq!(got["count"], 6);
+    // The declarations too: only what the caller may read.
+    let dash = t.json("/v1/dashboard", &seller).await;
+    let names: Vec<&Value> = dash["reads"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|r| &r["name"])
+        .collect();
+    assert_eq!(names, [&json!("shop.product_list")], "{dash}");
+    assert_eq!(dash["screens"].as_array().unwrap().len(), 1);
+    assert!(!dash.to_string().contains("provider"), "{dash}");
     assert_eq!(
         got["ref_titles"],
         json!({}),

@@ -56,6 +56,8 @@ const TABLE: &[Row] = &[
     ("/modules", "/modules", Yes, Yes, Yes, Yes),
     ("/commands", "/commands", Yes, Yes, Yes, Yes),
     ("/views", "/views", Yes, Yes, Yes, Yes),
+    ("/dashboard", "/dashboard", Yes, Yes, Yes, Yes),
+    ("/reads/{name}", "/reads/shop.product_list", Yes, No, No, No),
     ("/sources/{name}", "/sources/none", Yes, Yes, Yes, Yes),
     ("/inbox", "/inbox", Yes, Yes, Yes, Yes),
     ("/bot/links", "/bot/links", Yes, Yes, Yes, Yes),
@@ -164,7 +166,8 @@ const ELSEWHERE: &[(&str, &str)] = &[
 fn built(request: &str) -> bool {
     (cfg!(feature = "studio") || !request.starts_with("/studio/"))
         && (cfg!(feature = "leads") || request != "/entities/lead")
-        && (cfg!(feature = "shop") || !request.starts_with("/entities/shop_"))
+        && (cfg!(feature = "shop")
+            || !(request.starts_with("/entities/shop_") || request.starts_with("/reads/shop.")))
 }
 
 /// The paths of the `GET` routes declared in `src/api`.
@@ -331,6 +334,7 @@ async fn each_role_reads_what_the_table_says_and_nothing_more() {
 /// The permission each closed read asks for, `(route, a request, permission)`.
 #[rustfmt::skip]
 const ASKS: &[(&str, &str, &str)] = &[
+    ("/reads/{name}", "/reads/shop.product_list", "shop_product:read"),
     ("/end-users", "/end-users", "end_user:read"),
     ("/entities/{type}", "/entities/shop_order", "shop_order:read"),
     ("/entities/{type}", "/entities/shop_payment_claim", "shop_payment_claim:read"),
@@ -393,6 +397,7 @@ const OPEN: &[(&str, &str)] = &[
     ("/daftar/tables", "lists only the tables the person may open"),
     ("/inbox", "each source answers only with what the person may read"),
     ("/views", "describes the screens' building blocks; holds no record"),
+    ("/dashboard", "lists only the module reads of records the person may read, and their screens"),
     ("/sources/{name}", "what a page of the site shows its visitors"),
     ("/schema", "lists only the settings groups the person may read"),
     ("/bot/links", "the person's own linked chats"),

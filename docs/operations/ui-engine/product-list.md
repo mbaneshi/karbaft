@@ -286,3 +286,18 @@ A product with no price is among the first cards («تماس بگیرید»); th
 - At 360 the category choice is one tap further.
 - At 1280 the stock choice and two tool buttons share the search's line besides the category.
 
+### The full server suite on the joined head
+
+All 188 test programs and the unit tests, features `mcp,charges,content,channels`, in batches: 1,914 passed and 7
+failed in the first run, 2 ignored.
+
+- **Fixed:** `role_reads` and `roles` (6): `GET /v1/dashboard` told a person with no right the names, records and
+  filters of every module read. It now gives only the reads of records the caller may read, their screens and their
+  words; `/v1/reads/{name}` has its row in both role tables. Re-run green.
+- **Left red, for the one who decides:** `api_contract` (`a_changed_input_moves_the_version`). The input schema of
+  `shop_product.create` and `.update` carries `x-labels` and `x-tones`, which changed: the test asks for a new
+  `API_VERSION` and a new `api_contract.json`. What a program sends is unchanged. The other side of the same change: an
+  agent now reads wording keys there, not «موجود / ناموجود».
+- **Count and listing tests (`karb-core`), numbers not edited:** the two of `architecture`, the two of `debt_guard`,
+  `definition` and `leaves_map`, as named above.
+

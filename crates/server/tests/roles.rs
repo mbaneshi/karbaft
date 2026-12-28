@@ -35,11 +35,14 @@ const ANYONE: &[&str] = &[
     "/schema",
     // Public content, as a page reads it.
     "/sources/{name}",
+    // Only the module reads of records the person may read, and their screens.
+    "/dashboard",
 ];
 
 /// GET routes a role opens beside [`ANYONE`].
 // The offer's preview is the secretary's: offers go with the customers.
-const SECRETARY_ROUTES: &[&str] = &["/end-users", "/offers/{id}/preview"];
+// The named read asked for here is the shop's products, a secretary's to see.
+const SECRETARY_ROUTES: &[&str] = &["/end-users", "/offers/{id}/preview", "/reads/{name}"];
 const WRITER_ROUTES: &[&str] = &[
     "/compositions/shipped",
     "/compositions/{type}/uses",
@@ -341,6 +344,8 @@ async fn walk_routes(t: &T, cookie: &str, perms: &[&str], allowed: &[&str]) {
         // A numbered record.
         let path_filled = if path == "/offers/{id}/preview" {
             "/offers/1/preview".to_owned()
+        } else if path == "/reads/{name}" {
+            "/reads/shop.product_list".to_owned()
         } else {
             filled(&path.replace("{page}", "0"))
         };
@@ -358,6 +363,7 @@ async fn walk_routes(t: &T, cookie: &str, perms: &[&str], allowed: &[&str]) {
             refused_record_routes(t, cookie, perms, &path).await;
         } else if ["/fleet/status", "/fleet/domain", "/fleet/usage"].contains(&path.as_str())
             || (!cfg!(feature = "mcp") && path == "/api/names")
+            || (!cfg!(feature = "shop") && path == "/reads/{name}")
         {
             // Not the control room, or no access keys in this build: there is
             // no such address at all.

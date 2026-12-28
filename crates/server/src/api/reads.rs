@@ -70,29 +70,36 @@ struct DashboardQuery {
     lang: Option<String>,
 }
 
-/// `{screens, reads, words}`: the documents; per read, its record and filters;
-/// and the text of every wording key a record or a screen names. Declarations
-/// only: no row is served here.
+/// `{screens, reads, words}`, only what the caller may read: the reads of
+/// records they may read (the check of `/v1/entities`), the screens all of
+/// whose reads are among them, and the text of every wording key those name.
+/// Declarations only: no row is served here.
 async fn dashboard(
     State(state): State<AppState>,
-    CurrentUser(_): CurrentUser,
+    CurrentUser(user): CurrentUser,
     Query(p): Query<DashboardQuery>,
 ) -> Result<Json<Value>, Problem> {
-    let screens = state
-        .modules
-        .dashboards()
-        .flat_map(|(_, d)| d.screens.iter().copied())
-        .map(serde_json::from_str::<Value>)
-        .collect::<Result<Vec<_>, _>>()
-        .map_err(|e| Problem::internal(&e.into()))?;
-    let reads: Vec<Value> = state
-        .modules
-        .dashboards()
-        .flat_map(|(_, d)| &d.reads)
+    let declared = state.modules.dashboards().flat_map(|(_, d)| &d.reads);
+    let (mine, others): (Vec<_>, Vec<_>) =
+        declared.partition(|r| readable(&state, &user, r.record).is_ok());
+    let mut screens = Vec::new();
+    for text in state.modules.dashboards().flat_map(|(_, d)| d.screens) {
+        let s: Screen = serde_json::from_str(text).map_err(|e| Problem::internal(&e.into()))?;
+        let closed = |name: &str| others.iter().any(|r| r.name == name);
+        if !binds(&s.root, &closed) {
+            screens.push(
+                serde_json::from_str::<Value>(text).map_err(|e| Problem::internal(&e.into()))?,
+            );
+        }
+    }
+    let reads: Vec<Value> = mine
+        .iter()
         .map(|r| json!({"name": r.name, "record": r.record, "filters": r.filters}))
         .collect();
+    let records = mine.iter().filter_map(|r| state.modules.entity(r.record));
+    let schemas: Vec<Value> = records.map(|def| def.schema.clone()).collect();
     let lang = wording::lang_of(p.lang.as_deref().unwrap_or_default());
-    let words: BTreeMap<String, &str> = wording_keys(&state.modules, &screens)
+    let words: BTreeMap<String, &str> = wording_keys(screens.iter().chain(&schemas))
         .into_iter()
         .map(|key| {
             let text = wording::t(lang, &key);
@@ -104,9 +111,17 @@ async fn dashboard(
     ))
 }
 
-/// The keys named by a yes or no of a read's record (`x-labels` as
-/// `{true, false}`) and by a screen's `zeroWords`.
-fn wording_keys(modules: &ModuleRegistry, screens: &[Value]) -> Vec<String> {
+/// Whether any node of the tree reads a name `of` picks.
+fn binds(node: &Node, of: &impl Fn(&str) -> bool) -> bool {
+    node.bind
+        .as_ref()
+        .is_some_and(|b| b["from"].as_str().is_some_and(of))
+        || node.children.iter().any(|c| binds(c, of))
+}
+
+/// The keys named by a yes or no of a record (`x-labels` as `{true, false}`)
+/// and by a screen's `zeroWords`.
+fn wording_keys<'a>(documents: impl Iterator<Item = &'a Value>) -> Vec<String> {
     fn walk(node: &Value, out: &mut Vec<String>) {
         match node {
             Value::Object(o) => {
@@ -124,12 +139,7 @@ fn wording_keys(modules: &ModuleRegistry, screens: &[Value]) -> Vec<String> {
         }
     }
     let mut out = Vec::new();
-    screens.iter().for_each(|s| walk(s, &mut out));
-    let listed = modules.list();
-    let records = listed.as_array().into_iter().flatten();
-    for e in records.flat_map(|m| m["entities"].as_array().into_iter().flatten()) {
-        walk(&e["schema"], &mut out);
-    }
+    documents.for_each(|d| walk(d, &mut out));
     out
 }
 
