@@ -374,34 +374,6 @@ async fn release_hold_expires_a_held_booking_and_frees_its_cells() {
     assert_eq!(out["released"], false);
 }
 
-#[tokio::test]
-async fn release_hold_leaves_a_booked_booking_alone() {
-    let s = site().await;
-    let c = clinic(&s, json!({})).await;
-    let (id, code) = held(&s, &c).await;
-    confirm(&s, &id, &code).await.unwrap();
-    let out = release(&s, &system(), &id).await.unwrap();
-    assert_eq!(out["released"], false);
-    assert_eq!(booking(&s, &id).await["status"], "booked");
-    assert!(cells(&s).await > 0);
-}
-
-#[tokio::test]
-async fn release_hold_is_not_for_visitors_or_agents() {
-    let s = site().await;
-    let c = clinic(&s, json!({})).await;
-    let (id, _) = held(&s, &c).await;
-    let mut v = visitor();
-    v.perms.push("appointment:system".into());
-    assert!(matches!(
-        release(&s, &v, &id).await,
-        Err(CommandError::Forbidden { .. })
-    ));
-    let agent = s.agent();
-    assert!(release(&s, &agent, &id).await.is_err());
-    assert_eq!(booking(&s, &id).await["status"], "held");
-}
-
 /// A booking whose data is unreadable is there: every command that opens one
 /// says so, and none answers as if the id were unknown or nothing were to do.
 #[tokio::test]
@@ -445,4 +417,32 @@ async fn a_booking_with_unreadable_data_is_an_error_and_not_a_missing_one() {
         }
     }
     assert!(wrong.is_empty(), "{wrong:#?}");
+}
+
+#[tokio::test]
+async fn release_hold_leaves_a_booked_booking_alone() {
+    let s = site().await;
+    let c = clinic(&s, json!({})).await;
+    let (id, code) = held(&s, &c).await;
+    confirm(&s, &id, &code).await.unwrap();
+    let out = release(&s, &system(), &id).await.unwrap();
+    assert_eq!(out["released"], false);
+    assert_eq!(booking(&s, &id).await["status"], "booked");
+    assert!(cells(&s).await > 0);
+}
+
+#[tokio::test]
+async fn release_hold_is_not_for_visitors_or_agents() {
+    let s = site().await;
+    let c = clinic(&s, json!({})).await;
+    let (id, _) = held(&s, &c).await;
+    let mut v = visitor();
+    v.perms.push("appointment:system".into());
+    assert!(matches!(
+        release(&s, &v, &id).await,
+        Err(CommandError::Forbidden { .. })
+    ));
+    let agent = s.agent();
+    assert!(release(&s, &agent, &id).await.is_err());
+    assert_eq!(booking(&s, &id).await["status"], "held");
 }
