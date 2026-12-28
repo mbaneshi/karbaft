@@ -127,6 +127,7 @@ fn page_style(html: &str) -> &str {
 
 #[tokio::test]
 async fn a_badge_is_one_element_with_its_text_escaped() {
+    karb_core::site::node::write_look_in_tests();
     let t = setup(page_of(vec![
         badge("a", json!({"text": "<b>جدید</b>"}), Value::Null),
         json!({"id": "n", "type": "badge", "variant": "number", "props": {"text": "۱"}}),
@@ -146,6 +147,7 @@ async fn a_badge_is_one_element_with_its_text_escaped() {
 
 #[tokio::test]
 async fn each_fill_writes_its_attribute_and_full_writes_none() {
+    karb_core::site::node::write_look_in_tests();
     let t = setup(page_of(
         ["full", "half", "outline"]
             .map(|f| badge(f, json!({"text": "x", "fill": f}), Value::Null))
@@ -164,6 +166,7 @@ async fn each_fill_writes_its_attribute_and_full_writes_none() {
 
 #[tokio::test]
 async fn a_badge_with_href_is_a_link() {
+    karb_core::site::node::write_look_in_tests();
     let props = json!({"text": "x", "href": "/contact"});
     let t = setup(page_of(vec![badge("a", props, Value::Null)])).await;
     let html = t.html().await;
@@ -173,6 +176,7 @@ async fn a_badge_with_href_is_a_link() {
 
 #[tokio::test]
 async fn a_badge_on_a_palette_step_asks_for_its_scheme_once() {
+    karb_core::site::node::write_look_in_tests();
     let t = setup(page_of(vec![
         badge("a", json!({"text": "x"}), json!({"surface": "blend-1"})),
         badge("b", json!({"text": "y"}), json!({"surface": "blend-1"})),
@@ -210,6 +214,7 @@ async fn a_badge_on_a_palette_step_asks_for_its_scheme_once() {
 
 #[tokio::test]
 async fn badge_css_uses_logical_properties_only() {
+    karb_core::site::node::write_look_in_tests();
     let t = setup(page_of(vec![badge("a", json!({"text": "x"}), Value::Null)])).await;
     let html = t.html().await;
     let css = page_style(&html);

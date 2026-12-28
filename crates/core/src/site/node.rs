@@ -168,14 +168,23 @@ pub const LEAF_STYLE: [&str; 3] = ["size", "surface", "text_fill"];
 /// The keys of [`LEAF_STYLE`] a container may declare too. Every other key
 /// of that list is a leaf's alone, and every key outside it a container's.
 pub const SHARED_STYLE: [&str; 1] = ["surface"];
+#[cfg(feature = "testkit")]
+pub use crate::stored_shapes::write_look_in_tests;
 pub use crate::stored_shapes::{
-    PLACE_HELP, PLACE_REFUSED, PLACE_STYLE, WRITES_PLACE_KEYS, refuse_place_writes,
+    LOOK_BLOCKS, LOOK_HOVERS, LOOK_STYLE, PLACE_HELP, PLACE_REFUSED, PLACE_STYLE, WRITES_LOOK,
+    WRITES_PLACE_KEYS, refuse_unwritten, style_help, writes_look,
 };
 
 /// The style keys a stored block may hold that the editor keeps and can
 /// remove, but offers no control for.
-pub(crate) fn kept_keys() -> &'static [&'static str] {
-    if WRITES_PLACE_KEYS { &[] } else { &PLACE_STYLE }
+pub(crate) fn kept_keys() -> Vec<&'static str> {
+    crate::stored_shapes::unwritten_keys()
+}
+
+/// The block types a stored page may hold that the editor keeps and can edit
+/// or remove, but does not offer to add.
+pub(crate) fn kept_blocks() -> &'static [&'static str] {
+    if writes_look() { &[] } else { &LOOK_BLOCKS }
 }
 
 /// Every style key: a section's, then `space_after`, then a container's own,
@@ -426,7 +435,14 @@ pub fn style_schema() -> Value {
         }
         p.as_object_mut().map(|o| o.remove("description"));
     };
+    let unwritten = crate::stored_shapes::unwritten_keys();
     let kind = |keys: &[&str]| {
+        // A key that is not written has no control in the editor.
+        let keys: Vec<&str> = keys
+            .iter()
+            .copied()
+            .filter(|k| !unwritten.contains(k))
+            .collect();
         let props: Map<String, Value> = keys
             .iter()
             .map(|k| {
@@ -444,6 +460,9 @@ pub fn style_schema() -> Value {
                     p = json!({"anyOf": arms});
                 }
                 steps(&mut p);
+                if *k == "hover" {
+                    crate::stored_shapes::drop_new_hovers(&mut p);
+                }
                 let label = STYLE_LABELS.iter().find(|(n, _)| n == k).map(|(_, l)| *l);
                 p["x-label"] = json!(label);
                 (k.to_string(), p)
@@ -467,7 +486,7 @@ pub fn style_schema() -> Value {
     {
         let keys: Vec<&str> = BLOCK_STYLE.iter().chain(b.layout.style).copied().collect();
         let mut form = kind(&keys);
-        if keys.contains(&"sequence") {
+        if form["properties"]["sequence"].is_object() {
             form["properties"]["sequence"]["x-hint"] = json!(MOTION_HINT);
         }
         out[b.type_] = form;

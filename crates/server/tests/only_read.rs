@@ -20,7 +20,7 @@ use karb_core::{
     ctx::Ctx,
     ids::UuidV7,
     module::Capabilities,
-    site::{SiteModule, all_blocks, node::refuse_place_writes},
+    site::{SiteModule, all_blocks, node::refuse_unwritten},
 };
 use karb_server::app::{AppState, build_app_with};
 use serde_json::{Value, json};
@@ -314,7 +314,7 @@ async fn a_stored_one_is_drawn_kept_and_can_be_removed() {
         run(&t, "page.change", input).await.unwrap();
     }
     let data = stored(&t, &id).await.0;
-    assert!(refuse_place_writes(&data, &[]).is_empty(), "{data}");
+    assert!(refuse_unwritten(&data, &[]).is_empty(), "{data}");
 }
 
 #[tokio::test]
@@ -391,7 +391,7 @@ fn a_pack_cannot_add_one_and_no_shipped_content_holds_one() {
             && let Ok(v) = serde_json::from_str::<Value>(&std::fs::read_to_string(&p).unwrap())
         {
             read += 1;
-            let found = refuse_place_writes(&v, &[]);
+            let found = refuse_unwritten(&v, &[]);
             assert!(found.is_empty(), "{}: {found:?}", p.display());
         }
     }
@@ -480,4 +480,78 @@ async fn the_assistant_cannot_add_one() {
 #[tokio::test]
 async fn the_assistant_cannot_add_one_in_a_durable_run() {
     the_assistant_tries(true).await;
+}
+
+/// The look (shadow, sequence, connector, text fill, the new hover steps and
+/// the badge) is only read in this release too.
+#[tokio::test]
+async fn no_command_adds_the_look_and_a_stored_one_stays() {
+    let t = setup().await;
+    let made = run(&t, "page.create", json!({"data": page("a", Value::Null)}))
+        .await
+        .unwrap();
+    let id = made["id"].as_str().unwrap().to_owned();
+    let child = paragraph("in", Value::Null);
+    let heading = json!({"id": "n", "type": "heading", "props": {"text": "t", "level": 2}});
+    let cases = [
+        ("shadow", "box", json!({"shadow": "soft"})),
+        ("sequence", "stack", json!({"sequence": "calm"})),
+        ("connector", "stack", json!({"connector": "line"})),
+        (
+            "text_fill",
+            "heading",
+            json!({"size": "xl", "text_fill": "blend-1"}),
+        ),
+        ("grow", "paragraph", json!({"hover": "grow"})),
+        ("underline", "paragraph", json!({"hover": "underline"})),
+        ("bar", "paragraph", json!({"hover": "bar"})),
+    ];
+    for (name, type_, style) in cases {
+        let mut node = match type_ {
+            "heading" => heading.clone(),
+            "paragraph" => paragraph("n", Value::Null),
+            t => json!({"id": "n", "type": t, "props": {}, "children": [child.clone()]}),
+        };
+        node["style"] = style;
+        let data = json!({"slug": name.replace('_', "-"), "title": "t", "published": true,
+                          "doc": {"sections": [{"blocks": [node]}]}});
+        refused(name, run(&t, "page.create", json!({"data": data})).await);
+    }
+    let badge = json!({"id": "n", "type": "badge", "props": {"text": "new"}});
+    let input = json!({"page_id": id, "version": 1, "block": badge});
+    refused("a badge", run(&t, "page.add_block", input).await);
+    // The steps that were there before are written as always.
+    let ops = json!([{"op": "style", "id": "x", "style": {"hover": "lift"}}]);
+    let input = json!({"page_id": id, "version": 1, "ops": ops});
+    run(&t, "page.change", input).await.unwrap();
+
+    // As a build that wrote them left the row.
+    sqlx::query("UPDATE site_page SET data = json_set(data, '$.doc.sections[0].blocks[0].children[0].style', json('{\"hover\":\"grow\"}'), '$.doc.sections[0].blocks[0].children[1]', json(?)) WHERE id = ?")
+        .bind(badge.to_string())
+        .bind(&id)
+        .execute(&t.state.pool)
+        .await
+        .unwrap();
+    visit(&t, "/a").await;
+    let (data, version) = stored(&t, &id).await;
+    let body = json!({"data": data, "version": version});
+    let (status, b) = call(&t, "PUT", &format!("/v1/entities/page/{id}"), Some(body)).await;
+    assert_eq!(status, StatusCode::OK, "{b}");
+    let version = stored(&t, &id).await.1;
+    let ops = json!([{"op": "style", "id": "x", "style": {"hover": null}},
+                     {"op": "remove", "id": "n"}]);
+    let input = json!({"page_id": id, "version": version, "ops": ops});
+    run(&t, "page.change", input).await.unwrap();
+
+    let commands = t.state.commands.list().to_string();
+    for key in ["shadow", "sequence", "connector", "text_fill"] {
+        assert!(
+            !commands.contains(&format!("\"{key}\":{{")),
+            "a command's input schema offers {key}"
+        );
+    }
+    assert!(
+        !commands.contains("\"underline\""),
+        "a new hover step is offered"
+    );
 }

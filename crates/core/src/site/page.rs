@@ -171,6 +171,13 @@ fn catalogue() -> [(&'static str, Value); 4] {
         .iter()
         .map(|b| b.describe())
         .chain(super::blocks::module_block_catalogue())
+        .map(|mut b| {
+            let kept = node::kept_blocks();
+            if b["type"].as_str().is_some_and(|t| kept.contains(&t)) {
+                b["kept"] = json!(true);
+            }
+            b
+        })
         .collect();
     let groups: Vec<Value> = super::blocks::catalogue_groups()
         .into_iter()

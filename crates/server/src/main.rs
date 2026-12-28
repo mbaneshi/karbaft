@@ -1387,9 +1387,9 @@ async fn pages_flatten(
         eprintln!("dry run: nothing written");
     }
     // A saved piece is never edited: the ones that still hold the keys keep this from being a clean way back.
-    // unmotion is the back-out of the two motion keys: the same check.
+    // unmotion is the back-out of the motion keys: the same check.
     if tool == "unmotion" {
-        let keys = ["enter".to_owned(), "hover".to_owned()];
+        let keys = ["enter", "hover", "sequence", "connector"].map(str::to_owned);
         no_piece_holds(&state, &keys, None, &[]).await?;
     }
     Ok(())

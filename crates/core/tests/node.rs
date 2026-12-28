@@ -757,6 +757,7 @@ fn motion_keys_are_allowed_on_every_page_block_only() {
 
 #[test]
 fn the_motion_form_lists_its_steps() {
+    karb_core::site::node::write_look_in_tests();
     karb_module_blocks::install();
     let s = node::style_schema();
     let m = &s["motion"];

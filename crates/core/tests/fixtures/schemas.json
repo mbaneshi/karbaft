@@ -16,6 +16,14 @@
           "کشیده"
         ]
       },
+      "Blend": {
+        "enum": [
+          "blend-1",
+          "blend-2",
+          "blend-3"
+        ],
+        "type": "string"
+      },
       "Block": {
         "properties": {
           "bind": {
@@ -93,6 +101,17 @@
           "چهار ستون",
           "پنج ستون",
           "شش ستون"
+        ]
+      },
+      "Connector": {
+        "enum": [
+          "line",
+          "dashed"
+        ],
+        "type": "string",
+        "x-labels": [
+          "خط",
+          "خط‌چین"
         ]
       },
       "Direction": {
@@ -685,6 +704,17 @@
         ],
         "type": "object"
       },
+      "Sequence": {
+        "enum": [
+          "quick",
+          "calm"
+        ],
+        "type": "string",
+        "x-labels": [
+          "تند",
+          "آرام"
+        ]
+      },
       "Shadow": {
         "enum": [
           "none",
@@ -823,6 +853,17 @@
             ],
             "description": "A grid: how many equal columns."
           },
+          "connector": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/Connector"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "A stack or a grid: a line joining its blocks."
+          },
           "direction": {
             "anyOf": [
               {
@@ -955,6 +996,17 @@
             ],
             "description": "A box with a backdrop: the veil that keeps its text readable."
           },
+          "sequence": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/Sequence"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "A container: its entering blocks come in one after another."
+          },
           "shadow": {
             "anyOf": [
               {
@@ -1042,6 +1094,17 @@
               }
             ],
             "description": "A section's `band`; a box's ground: a band or a step of the site's palette."
+          },
+          "text_fill": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/Blend"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "A heading: its letters are filled with one of the site's blends (the\nsolid text colour stays under it); only at size `xl` or larger."
           },
           "tracks": {
             "anyOf": [
@@ -3207,7 +3270,9 @@
               "direction",
               "gap",
               "align",
-              "justify"
+              "justify",
+              "sequence",
+              "connector"
             ],
             "type": "stack",
             "variants": [
@@ -3245,7 +3310,9 @@
               "tracks",
               "gap",
               "align",
-              "flow"
+              "flow",
+              "sequence",
+              "connector"
             ],
             "type": "grid",
             "variants": [
@@ -3383,7 +3450,8 @@
               "shadow",
               "gap",
               "align",
-              "justify"
+              "justify",
+              "sequence"
             ],
             "type": "box",
             "variants": [
@@ -3668,7 +3736,8 @@
             },
             "slots": [],
             "style": [
-              "size"
+              "size",
+              "text_fill"
             ],
             "type": "heading",
             "variants": [
@@ -4226,6 +4295,7 @@
             "group": "layout",
             "hint": "یک برچسب یا شمارهٔ کوچک.",
             "icon": "check-circle",
+            "kept": true,
             "kind": "block",
             "label": "نشان",
             "region": "page",
@@ -4968,27 +5038,6 @@
                   "پیش‌فرض"
                 ]
               },
-              "shadow": {
-                "enum": [
-                  "none",
-                  "soft",
-                  "deep",
-                  "hard",
-                  null
-                ],
-                "type": [
-                  "string",
-                  "null"
-                ],
-                "x-label": "سایه",
-                "x-labels": [
-                  "بدون سایه",
-                  "ملایم",
-                  "عمیق",
-                  "سخت",
-                  "پیش‌فرض"
-                ]
-              },
               "space_after": {
                 "enum": [
                   "0",
@@ -5070,7 +5119,6 @@
               "radius",
               "height",
               "scrim",
-              "shadow",
               "gap",
               "align",
               "justify"
@@ -5985,9 +6033,6 @@
                 "enum": [
                   "lift",
                   "glow",
-                  "grow",
-                  "underline",
-                  "bar",
                   null
                 ],
                 "type": [
@@ -5999,9 +6044,6 @@
                 "x-labels": [
                   "برخاستن",
                   "درخشش",
-                  "بزرگ‌شدن",
-                  "خط زیر پیوند",
-                  "نوار زیر پیوند",
                   "پیش‌فرض"
                 ]
               }
@@ -6942,6 +6984,10 @@
           }
         },
         "x-style-kept": [
+          "shadow",
+          "sequence",
+          "connector",
+          "text_fill",
           "span",
           "span_rows",
           "stay"

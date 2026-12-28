@@ -32,7 +32,7 @@ fn container(id: &str, type_: &str, children: Vec<Value>) -> Value {
 fn the_kind_has_three_members_and_no_other_form_changes() {
     karb_module_blocks::install();
     assert_eq!(PLACE_STYLE, ["span", "span_rows", "stay"]);
-    assert_eq!(&STYLE_KEYS[20..], PLACE_STYLE);
+    assert_eq!(&STYLE_KEYS[STYLE_KEYS.len() - 3..], PLACE_STYLE);
     let s = style_schema();
     // While the keys are only read there is no form to set them with.
     let form = if WRITES_PLACE_KEYS {

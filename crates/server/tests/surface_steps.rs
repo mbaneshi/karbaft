@@ -136,6 +136,7 @@ async fn css_of(boxes: Value) -> String {
 
 #[tokio::test]
 async fn a_box_takes_each_shadow_step() {
+    karb_core::site::node::write_look_in_tests();
     let css = css_of(json!([
         boxed("a", json!({"shadow": "none"})),
         boxed("b", json!({"shadow": "soft"})),
@@ -165,6 +166,7 @@ async fn a_box_takes_each_shadow_step() {
 
 #[tokio::test]
 async fn a_hard_shadow_turns_with_the_line_and_takes_the_grounds_ink() {
+    karb_core::site::node::write_look_in_tests();
     let css = css_of(json!([boxed(
         "a",
         json!({"shadow": "hard", "surface": "brand"})
@@ -185,6 +187,7 @@ async fn a_hard_shadow_turns_with_the_line_and_takes_the_grounds_ink() {
 
 #[tokio::test]
 async fn glow_keeps_the_shadow_and_alone_is_unchanged() {
+    karb_core::site::node::write_look_in_tests();
     let both = css_of(json!([boxed(
         "a",
         json!({"shadow": "soft", "hover": "glow"})
@@ -201,6 +204,7 @@ async fn glow_keeps_the_shadow_and_alone_is_unchanged() {
 
 #[tokio::test]
 async fn hover_steps_follow_the_motion_setting() {
+    karb_core::site::node::write_look_in_tests();
     let t = setup(page(json!([
         boxed("a", json!({"hover": "grow"})),
         boxed("b", json!({"hover": "underline"})),

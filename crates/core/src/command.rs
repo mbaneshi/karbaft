@@ -285,7 +285,7 @@ impl Commands {
 /// not write.
 fn served_schema(c: &dyn ErasedCommand) -> Value {
     let mut schema = c.input_schema();
-    crate::stored_shapes::hide_place_keys(&mut schema);
+    crate::stored_shapes::hide_unwritten(&mut schema);
     schema
 }
 

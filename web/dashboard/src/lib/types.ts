@@ -60,6 +60,8 @@ export interface BlockVariant {
 }
 
 export interface BlockDef {
+	/** A stored page may hold it and it can be edited, but it is not offered. */
+	kept?: boolean;
 	type: string;
 	label: string;
 	schema: ObjectSchema;

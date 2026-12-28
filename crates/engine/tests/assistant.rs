@@ -1677,6 +1677,7 @@ fn op_variant<'a>(v: &'a Value, tag: &str) -> Option<&'a Value> {
 
 #[tokio::test]
 async fn the_style_schema_the_assistant_sees_lists_every_step() {
+    karb_core::site::node::write_look_in_tests();
     let t = setup(vec![text("سلام!")]).await;
     run_turn(&t.assistant, &t.owner, None, "سلام").await.unwrap();
     let seen = t.fake.seen.lock().unwrap().clone();
@@ -1740,12 +1741,12 @@ async fn the_style_schema_the_assistant_sees_lists_every_step() {
     assert!(
         seen[0].messages[0]
             .content
-            .contains("enter (fade, rise, zoom) and hover (lift, glow, grow)")
+            .contains("enter (fade, rise, zoom) and hover (lift, glow)")
     );
     assert!(
         seen[0].messages[0]
             .content
-            .contains("hover underline or bar marks the link")
+            .contains("underline or bar marks the link")
     );
     assert!(
         seen[0].messages[0]

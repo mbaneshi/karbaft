@@ -1058,6 +1058,7 @@ fn sequence_section(id: &str, sequence: Option<&str>) -> Value {
 
 #[tokio::test]
 async fn the_first_section_opens_on_the_clock_and_the_rest_by_scrolling() {
+    karb_core::site::node::write_look_in_tests();
     let t = setup(json!({"sections": [
         sequence_section("s1", Some("calm")),
         sequence_section("s2", Some("quick")),
@@ -1090,6 +1091,7 @@ async fn the_first_section_opens_on_the_clock_and_the_rest_by_scrolling() {
 
 #[tokio::test]
 async fn a_sequence_without_motion_writes_no_rule_and_a_page_without_one_is_unchanged() {
+    karb_core::site::node::write_look_in_tests();
     let with = setup(json!({"sections": [sequence_section("s1", Some("calm"))]})).await;
     let without = setup(json!({"sections": [sequence_section("s1", None)]})).await;
     let without_html = without.html().await;
@@ -1116,6 +1118,7 @@ fn opening_ms(css: &str, step: &str, fast: u32, base: u32) -> u32 {
 
 #[tokio::test]
 async fn the_whole_opening_stays_within_three_seconds_at_any_speed_a_site_may_set() {
+    karb_core::site::node::write_look_in_tests();
     let d = karb_core::theme::scale::data();
     let motion = d.ranges.iter().find(|f| f.id == "motion").expect("motion");
     let ms = |id: &str, top: bool| {
@@ -1152,6 +1155,7 @@ fn joined(id: &str, kind: &str, style: Value) -> Value {
 
 #[tokio::test]
 async fn a_connector_runs_down_or_across_with_the_blocks() {
+    karb_core::site::node::write_look_in_tests();
     let t = setup(json!({"sections": [
         joined("g1", "grid", json!({"columns": {"base": "1", "tablet": "3"}, "connector": "line"})),
         joined("s1", "stack", json!({"direction": "row", "connector": "dashed"})),
@@ -1208,6 +1212,7 @@ async fn a_connector_value_outside_the_two_words_is_refused_on_create() {
 
 #[tokio::test]
 async fn a_line_with_a_sequence_is_drawn_and_nothing_else_is() {
+    karb_core::site::node::write_look_in_tests();
     let line = json!({"connector": "line", "sequence": "calm"});
     let dashed = json!({"connector": "dashed", "sequence": "calm"});
     let still = json!({"connector": "line"});

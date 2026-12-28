@@ -119,6 +119,7 @@ fn catalogue_page() -> Value {
 
 #[tokio::test]
 async fn every_block_and_variant_renders_its_fixture() {
+    karb_core::site::node::write_look_in_tests();
     let (app, c, _d) = setup().await;
     let (s, body) = create_page(&app, &c, catalogue_page()).await;
     assert!(s.is_success(), "{s} {body}");
