@@ -1,6 +1,6 @@
 # Now
 
-**Updated: 2026-12-28 18:48 Tehran** by session 5, the supervisor. State of the hour: `.claude/skills/takeover/supervisor brief`.
+**Updated: 2026-12-28 20:26 Tehran** by session 5, the supervisor. State of the hour: `.claude/skills/takeover/supervisor brief`.
 
 **17:41: the repository is PUBLIC for a while, the founder's decision, so that GitHub's jobs run; they do. Everything on every branch can be read by anybody: no customer, no server detail, no weakness in a page, commit or request. The rest of the queue goes in as one merge, v0.18.47 (session 1).**
 The role and its limits: `docs/operations/SUPERVISOR_MANDATE.md`. The script and the mandate are in `dev` since #1390;
@@ -8,7 +8,7 @@ FD-64 to FD-69 are in `dev` since carrier 1 (#1391).
 
 ## The founder's eight decisions (28 December, 18:03; go before everything below)
 
-**Right now only the queue counts.** **v0.18.42 is merged (18:04, `dev` 685ae345c) and live (18:09); the founder said yes at about 18:26: v0.18.43 to v0.18.47 go in together as #1479 (v0.18.47, 6d0fa1f48, the tested tree), one merge and one install.** **MERGED 18:40: `dev` is f62beb101, with v0.18.43 to v0.18.47 in it;** live on karbaft.ir since 18:45. v0.18.48 is #1486 at 7d448a38a: reviewer and packs run on it. 13 joins v0.18.49 on that commit. **While more than two versions are unmerged, nobody starts new work** (7). The week's quota stands at 86 %: experiments and new design pages only when they open a merge. Finish what runs, push it, one line in the Handover, then stop.
+**Right now only the queue counts.** **20:25: v0.18.48 (#1486) is merged (20:19, `dev` 4d456c5bd) and live (20:24, about 8 s away, backup first). v0.18.49 is green on 614617f05 and stays closed: the founder has not answered on its three guard numbers. The founder is writing a new order of work; until it comes, finish what you hold and start nothing new.** **v0.18.42 is merged (18:04, `dev` 685ae345c) and live (18:09); the founder said yes at about 18:26: v0.18.43 to v0.18.47 go in together as #1479 (v0.18.47, 6d0fa1f48, the tested tree), one merge and one install.** **MERGED 18:40: `dev` is f62beb101, with v0.18.43 to v0.18.47 in it;** live on karbaft.ir since 18:45. v0.18.48 is #1486 at 7d448a38a: reviewer and packs run on it. 13 joins v0.18.49 on that commit. **While more than two versions are unmerged, nobody starts new work** (7). The week's quota stands at 86 %: experiments and new design pages only when they open a merge. Finish what runs, push it, one line in the Handover, then stop.
 
 **Go on, because each opens a merge:** `1` the queue · `steward worker 3` the checks (`dev` first after every two or three merges) · `contract-file` the jump v0.18.42 to v0.18.47 · `13` v0.18.48 · `15` the named read · `steward worker 1` Languages · `mcp` the four small names, then who may call (P1) · `engine-spec` its running full run · `cell-design` its running full run (drift) · `provision-fixes` the tests of a module's own address · `3` writes these decisions and the new definition. **Everybody else: push, then stop, until `5` says the queue is at two.**
 
