@@ -6,7 +6,9 @@ use karb_core::db;
 use karb_core::entity::Entity;
 use karb_core::module::{Capabilities, Module, ModuleBuilder, ModuleRegistry};
 use karb_core::policy::RolePolicy;
-use karb_core::sdk::{AppMount, JobDecl, PageFuture, PageInput, PublicPage, Read};
+use karb_core::sdk::{
+    AppMount, JobDecl, OwnerWork, PageFuture, PageInput, PublicPage, Read, Waits,
+};
 use karb_core::settings::Registry;
 use karb_core::site::SiteModule;
 use schemars::JsonSchema;
@@ -854,4 +856,16 @@ async fn a_disabled_modules_source_is_left_out() {
         .unwrap();
     assert!(sources[0].waiting(&t.admin, 10).await.unwrap().is_empty());
     assert_eq!(sources[0].count().await.unwrap(), 0);
+}
+
+#[tokio::test]
+async fn a_module_that_says_its_counts_twice_stops_boot() {
+    struct Nothing;
+    impl OwnerWork for Nothing {}
+    let e = mount_error(vec![mounting(NOTES, |m| {
+        m.waiting(|_| Waits::counts(Nothing));
+        m.waiting(|_| Waits::counts(Nothing));
+    })])
+    .await;
+    assert!(e.contains("notes") && e.contains("counts twice"), "{e}");
 }
