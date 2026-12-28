@@ -50,3 +50,11 @@ The first reason published says "whole check run again"; the later one is the ri
 | 056278fa (on dev 67052936f) | 69e243918bad256081a6767c05e805fc7ee48d68 | 22 of 22 green, one run, 3585 s | `check-results/<tree>/steward-worker-3/5967-1798459939` |
 
 No part has fewer tests than on v0.18.45.
+
+## v0.18.47, before it is merged
+
+| commit | tree | result | results |
+|---|---|---|---|
+| 8cd97d6a (on dev 67052936f) | 631c503b13cd0b9d5db16dcb1e9c345a826c131c | 22 of 22 green, one run, 3323 s | `check-results/<tree>/steward-worker-3/23991-1798463557` |
+
+No part has fewer tests than on v0.18.46.
