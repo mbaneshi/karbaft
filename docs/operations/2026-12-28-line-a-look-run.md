@@ -88,7 +88,7 @@ Changed expectations, each because the badge left the offered list:
 | `server/tests/only_read.rs` `the_editor_forms_offer_no_look` | fits neither | its last line asked for the mark `kept: true` in the answer; it asks for the list `x-blocks-kept` |
 | `core/tests/definition.rs` | a count grows | keywords 27 to 28: `x-blocks-kept` |
 | `core/tests/fixtures/schemas.json` | an example changes | the badge's entry moves from `x-blocks` to `x-blocks-kept` and loses `kept: true`; three lines |
-| `core/tests/architecture.rs` | fits neither | `LINES_IN_A_CIRCLE` 17,935 to 17,942, with its `Raises:` line; `dev` has 17,942 |
+| `core/tests/architecture.rs` | fits neither | `LINES_IN_A_CIRCLE` 17,935 to 17,942, with its `Raises:` line. That is equal to `dev`'s 17,942, not under it: the commit's `Raises:` line says "under", which is wrong |
 | `core/line-budget/look-read-before-write.txt` | fits neither | 133 to 141, with its `Raises:` line: the same eight kernel lines |
 
 ### Run on `01ed37cf2`, CI's `CARGO_PROFILE_*`, Node 26.15.1, a fresh build
@@ -98,6 +98,14 @@ Changed expectations, each because the badge left the offered list:
 - Dashboard: `pnpm check` 0 errors, `pnpm test` 1,953 of 1,953.
 - Kernel lines in a circle: 17,942.
 - NOT run here: both browser suites (they go to CI throughput, with pictures), clippy, the other feature sets.
+
+### The dashboard's half, added after the second run (session 15)
+
+15 planted two faults and all 186 tests of the widgets and the editor page stayed green: the picker offering a kept block, and the editor not reading the kept list. `web/dashboard/src/lib/widgets/Blocks.test.ts` now has `a block type that is only kept is edited where it is stored, and the picker does not offer it`. With either fault planted in `Blocks.svelte` it is red (the first: the picker's button for the badge is found; the second: the stored badge has no form), and green as the code stands. Dashboard unit tests whole: 1,954 of 1,954, `pnpm check` 0 errors. A small check only: no Rust file changed in that commit.
+
+### Waits for the founder's look
+
+Eight new reference pictures come with line A: the badge and the surface, light and dark, at 360 and 1280. A new reference picture enters a version only after the founder's yes.
 
 ## Counted with the leaves guard of v0.18.43 (`docs/architecture/LEAVES.md`, `a57308b07`)
 
