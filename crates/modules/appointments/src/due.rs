@@ -373,7 +373,7 @@ impl Command for LowSlots {
 /// Nothing is counted (and nothing sent) unless the site switched it on and an
 /// owner channel is chosen.
 async fn low_slots(tx: &mut Tx, ctx: &Ctx, now: DateTime<Utc>) -> Result<u32, CommandError> {
-    use crate::browse::{service_ctx_as, settings, starts_on};
+    use crate::browse::{Calendars, service_ctx_as, settings};
     use crate::model::Service;
     use crate::switches::{OwnerAlert, resolve};
     let site = settings(tx.conn()).await?;
@@ -427,13 +427,14 @@ async fn low_slots(tx: &mut Tx, ctx: &Ctx, now: DateTime<Utc>) -> Result<u32, Co
     };
     let days = site.low_slots_days.unwrap_or(LOW_DAYS).clamp(1, 30);
     let mut free: u32 = 0;
+    let mut read = Calendars::load(tx.conn(), &cx, &cx.asked(None)).await?;
+    let last = today + Duration::days(i64::from(days) - 1);
+    read.read_taken(tx.conn(), now, today, last).await?;
     for n in 0..i64::from(days) {
         let day = today + Duration::days(n);
         // Each provider on its own: "any provider" may be switched off.
         for (provider, _, _) in &cx.providers {
-            free += starts_on(tx.conn(), &cx, Some(provider), now, day)
-                .await?
-                .len() as u32;
+            free += read.starts_on(&cx, Some(provider), now, day, false).len() as u32;
         }
     }
     if free >= site.low_slots_threshold.unwrap_or(LOW_THRESHOLD) {

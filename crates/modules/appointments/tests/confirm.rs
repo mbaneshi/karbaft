@@ -401,3 +401,31 @@ async fn release_hold_is_not_for_visitors_or_agents() {
     assert!(release(&s, &agent, &id).await.is_err());
     assert_eq!(booking(&s, &id).await["status"], "held");
 }
+
+/// What happens today, a finding and not a wish: a hold that is never
+/// confirmed, with no job or pass run, blocks the slot until its time and
+/// not after. Another visitor then takes it, while the first record still
+/// says `held`.
+#[tokio::test]
+async fn a_hold_left_unconfirmed_frees_the_slot_without_any_job() {
+    let s = site().await;
+    let c = clinic(&s, json!({})).await;
+    let (first, _) = held(&s, &c).await;
+    let t = slot_token(&c.svc, Some(&c.p1), wed("10:00"));
+    let other = input(&t, "09351234567");
+
+    let before = now() + chrono::Duration::minutes(9);
+    let e = s
+        .run_at(&visitor(), "appointment.hold", other.clone(), before)
+        .await
+        .unwrap_err();
+    assert_eq!(root_code(e), "slot.taken");
+
+    let after = now() + chrono::Duration::minutes(11);
+    let second = s
+        .run_at(&visitor(), "appointment.hold", other, after)
+        .await
+        .unwrap();
+    assert_eq!(second["status"], "held");
+    assert_eq!(booking(&s, &first).await["status"], "held");
+}

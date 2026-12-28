@@ -1,0 +1,28 @@
+#!/usr/bin/env bash
+# The program is the same bytes whatever the times of the files built into it.
+# Builds karb twice, the second time after every embedded file got another time,
+# and compares. Needs web/dashboard/build (pnpm build). A debug build: the
+# files are embedded in it as in a release.
+set -euo pipefail
+root=$(cd "$(dirname "$0")/.." && pwd)
+cd "$root"
+[[ -f web/dashboard/build/index.html ]] || { echo "build the dashboard first: pnpm -C web/dashboard build" >&2; exit 2; }
+export CARGO_INCREMENTAL=0
+target=${CARGO_TARGET_DIR:-$root/target}
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+build() { # build <time of the embedded files> <copy name>
+	find docs/releases themes/default web/dashboard/build -type f -exec touch -d "$1" {} +
+	# cargo would not rebuild for an older time: make the crate that embeds them build again.
+	cargo clean -q -p karb-server
+	cargo build -q --locked -p karb-server --bin karb --no-default-features --features leads
+	cp "$target/debug/karb" "$work/$2"
+}
+build 2001-01-01 first
+build 2002-02-02 second
+if cmp -s "$work/first" "$work/second"; then
+	echo "PASS: two builds with different file times are the same program"
+else
+	echo "FAIL: the file times changed the program"
+	exit 1
+fi

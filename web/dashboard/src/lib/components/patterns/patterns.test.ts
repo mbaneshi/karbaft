@@ -90,6 +90,27 @@ describe('list → detail, one pattern for two businesses', () => {
 		});
 	}
 
+	it('after a save and Escape the focus is on the row, though the list was drawn anew', async () => {
+		const b = business(SALES_ENTITY, [...seedSales], 5);
+		render(ListDetail, { ...b });
+		const g = await grid(SALES_ENTITY.labelPlural);
+		await waitFor(() => expect(within(g).getAllByRole('row')).toHaveLength(6));
+		// The second row, from its third column.
+		const cell = within(within(g).getAllByRole('row')[2]).getAllByRole('gridcell')[2];
+		cell.focus();
+		await fireEvent.keyDown(cell, { key: 'Enter' });
+		const dialog = await screen.findByRole('dialog');
+		await fireEvent.click(await within(dialog).findByRole('button', { name: PATTERNS.edit }));
+		await fireEvent.input(await within(dialog).findByLabelText(/^مشتری/), { target: { value: 'زهرا کریمی' } });
+		await fireEvent.click(within(dialog).getByRole('button', { name: PATTERNS.save }));
+		await within(dialog).findByText(PATTERNS.saved);
+		await fireEvent.keyDown(document.activeElement ?? dialog, { key: 'Escape' });
+		await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+		const again = await grid(SALES_ENTITY.labelPlural);
+		await waitFor(() => expect(within(again).getAllByRole('row')).toHaveLength(6));
+		await waitFor(() => expect(within(within(again).getAllByRole('row')[2]).getAllByRole('gridcell')[2]).toHaveFocus());
+	});
+
 	it('offers no edit or reveal when the screen gives neither', async () => {
 		const b = business(SALES_ENTITY, [...seedSales], 5);
 		render(ListDetail, { entity: SALES_ENTITY, load: b.load, loadRow: b.loadRow });
@@ -149,6 +170,41 @@ describe('entity form', () => {
 		await waitFor(() => expect(screen.getByText('این خانه لازم است.')).toBeInTheDocument());
 		expect(run).toHaveBeenCalledWith('case.create', { data: { number: '3001' } });
 		expect(onsaved).not.toHaveBeenCalled();
+	});
+
+	const ordered = {
+		label: 'کالا',
+		labelPlural: 'کالاها',
+		titleColumn: 'name',
+		columns: [],
+		schema: {
+			type: 'object' as const,
+			required: ['name', 'code'],
+			// As the server sends it: the keys by the alphabet, the form's own order beside them.
+			properties: {
+				attributes: { type: 'array', 'x-label': 'ویژگی‌ها', items: { type: 'object', properties: { key: { type: 'string', 'x-label': 'نام ویژگی' } } } },
+				code: { type: 'string', 'x-label': 'کد' },
+				hidden: { type: 'string', 'x-label': 'پنهان', 'x-hidden': true },
+				name: { type: 'string', 'x-label': 'نام' },
+				seen: { type: 'string', 'x-label': 'شمارهٔ سامانه', readOnly: true }
+			},
+			'x-order': ['hidden', 'seen', 'name', 'code', 'attributes']
+		},
+		commands: { create: 'item.create' }
+	};
+
+	it("starts in the first field a person can fill, in the form's own order", async () => {
+		render(EntityForm, { entity: ordered as never, run: vi.fn(), autofocus: true });
+		await waitFor(() => expect(screen.getByLabelText(/^نام/)).toHaveFocus());
+	});
+
+	it("goes to the first field with an error in the form's own order", async () => {
+		const run = vi.fn(async () => {
+			throw new Problem({ status: 422, title: '', detail: '', code: 'validation.failed', error_codes: { '/data/code': 'required', '/data/name': 'required' } });
+		});
+		render(EntityForm, { entity: ordered as never, run: run as never });
+		await fireEvent.click(screen.getByRole('button', { name: PATTERNS.save }));
+		await waitFor(() => expect(screen.getByLabelText(/^نام/)).toHaveFocus());
 	});
 
 	it('offers a reload after a version conflict', async () => {
