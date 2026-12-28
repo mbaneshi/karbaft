@@ -596,7 +596,7 @@ op_upgrade() {
 	if ((rc != 0)); then
 		if [[ -n $after && $after != "$before" ]]; then
 			echo "karbaft-ops: upgrade: smoke failed: rolling $site back to ${before##*/}" >&2
-			upgrade_step rollback rollback "$site" || echo "karbaft-ops: upgrade: the rollback failed too: look at journalctl -u karb@$site now" >&2
+			upgrade_step rollback rollback "$site" --auto || echo "karbaft-ops: upgrade: the rollback failed too: look at journalctl -u karb@$site now" >&2
 		fi
 		finish "$rc"
 	fi

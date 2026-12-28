@@ -1,6 +1,21 @@
 #!/usr/bin/env bash
 # karb-ctl: the lifecycle of karb sites on one host (H0-13, ADR 0020).
 #
+# CHANGED after v0.18.37 for whoever types the command:
+#   rollback <site>   NO LONGER puts the old database back. It keeps the data and
+#                     goes back to the old program only; it refuses, changing
+#                     nothing, without a there-and-back proof, after a new
+#                     migration, or with a config line the old program cannot read.
+#   rollback <site> --with-backup   what `rollback` did before: the backup goes
+#                     back. It first names every table that loses rows.
+#   upgrade, deploy   visitors get 503 until the new version has passed; a
+#                     failure or a power cut before that goes back by itself.
+#   restore           wants the whole set; --database-only for the database alone.
+#   upgrade-recover <site>   finishes a restore or rollback that was cut short.
+#   karbaft-ops calls `rollback --auto` after a failed smoke test: back over the
+#   backup only if nothing was written, else the site is closed for a person.
+#   Install karb-ctl and karbaft-ops together.
+#
 #   karb-ctl status    [--json] [site]
 #   karb-ctl provision <site> <binary> [label]
 #   karb-ctl upgrade   <site> <binary> [label]
@@ -105,7 +120,7 @@ HOME_SENTENCE='this backs up the definition, not your data'
 
 die() { echo "karb-ctl: $*" >&2; exit 1; }
 say() { echo "== $*" >&2; }
-usage() { sed -n '2,26p' "$0" | sed 's/^# \{0,1\}//' >&2; exit 2; }
+usage() { sed -n '2p;/^#   karb-ctl status/,/^#   karb-ctl home/p' "$0" | sed 's/^# \{0,1\}//' >&2; exit 2; }
 
 # shellcheck source=/dev/null
 # -r: the backup unit runs backup-files as the site's user.

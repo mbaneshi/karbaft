@@ -361,7 +361,7 @@ Layout:
 | `remove <site>` | stops and disables the site and its timer, removes its route and symlink. Data, backups and config stay |
 | `exec <site> -- <args>` | runs `karb <args>` once as the site's own user in its sandbox |
 | `smoke <site> [version]` | post-deploy smoke: the binary reports `version`, `karb health --ready`, the home page answers, `audit verify` passes |
-| `rollback <site> [--with-backup]` | goes back to the program from before the last successful upgrade ("Going back"). The database stays; `--with-backup` puts the pre-upgrade one back too; usable once per upgrade |
+| `rollback <site> [--with-backup]` | goes back to the program from before the last successful upgrade ("Going back"). The database stays, and it refuses, changing nothing, without a there-and-back proof, after a new migration, or with a config line the old program does not read; `--with-backup` puts the pre-upgrade one back too, after naming what that loses; usable once per upgrade |
 | `suspend <site>` | writes the paused route (same `Host()` rules, every path answered with `paused.html` from `PAUSED_URL`, template `deploy/traefik/karb-paused.yml.example`), then stops and disables `karb@<site>`. Data, backups, config, keys and the backup timer stay |
 | `backup-off <site>` | stops the site's daily backup timer and nothing else; the job runner asks for it when a build fails. `resume` starts it again |
 | `resume <site>` | enables and starts `karb@<site>`, waits for `/readyz`, then puts the normal route back and the daily backup timer on; a site that does not become ready keeps its paused route |
@@ -701,8 +701,9 @@ in this order:
 7. runs `karb-ctl upgrade karbaft <copy> <label>` (backup first, rolls back by
    itself when the new version is not ready), `karb-ctl hub-upgrade <copy>
    <v>` (rolls back when the hub does not stay up), `karb-ctl smoke karbaft
-   <v>`; a failed smoke runs `karb-ctl rollback karbaft` if this run changed
-   the version. Any failure stops with the step and karb-ctl's exit code;
+   <v>`; a failed smoke runs `karb-ctl rollback karbaft --auto` if this run
+   changed the version (back over the backup only if nothing was written;
+   otherwise the site is closed for a person). Any failure stops with the step and karb-ctl's exit code;
 8. deletes its copy; logs every step (`journalctl -t karbaft-ops`).
 
 Root never writes into `/tmp/karb-release`. The checksum proves the file
@@ -838,10 +839,9 @@ A production deploy ships a tagged release and nothing else:
   or moved (others may have fetched it). Fix on `dev`, release the next patch
   version, and say in that version's release notes that the failed one never
   shipped.
-- On-prem, a failed smoke redeploys the previous version with
-  `karb-ctl rollback` (binary and pre-upgrade database; writes made in the
-  seconds since the upgrade stay in the database moved aside). A failed
-  readiness check during `upgrade` rolls back on its own.
+- On-prem, the site stays closed to visitors until the new version has passed
+  readiness and smoke; a failure puts back the program and the database from
+  before the upgrade, with nothing lost.
 - Cloud, a failed smoke exits 5 and prints the previous image; roll back by
   hand (`docker run` the previous image with the same flags). The database is
   not restored on this target.

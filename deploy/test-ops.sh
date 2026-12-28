@@ -789,7 +789,7 @@ run_on v0.18.4-f.leads
 upf
 echo 1 >"$T/rc.smoke"
 check "failure: smoke fails" up 1 v0.19.0
-check "failure: ... the site is rolled back" called '^karb-ctl rollback karbaft$'
+check "failure: ... the site is rolled back" called '^karb-ctl rollback karbaft --auto$'
 check "failure: ... says so" grep -q 'rolling karbaft back to karb-v0.18.4-f.leads' "$T/out"
 run_on v0.19.0-f.leads
 upf
