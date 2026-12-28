@@ -47,6 +47,16 @@ The step back is then to the reading release, not to v0.18.35: a site passes thr
 
 To turn writing on, in the release after: `WRITES_LOOK = true`, remove the refusal test and the test switch, and refresh the fixtures and `shapes.txt` as above.
 
+### A form's own list of fields
+
+A `form` block of the `compact` variant may hold `fields`: name, phone, message and the button in the page's order, each on a row of its own or sharing one. It came with the look and follows the same switch, `WRITES_LOOK` (`LOOK_PROPS` in the same file): a stored list is drawn, kept when the page is saved again on the same block with the same value, and removable; adding or changing one is refused with `style.not_yet`. The editor's form, the command schemas and the assistant's instructions do not name it (`served`); what is stored is still checked against the whole schema.
+
+What an older program does with it: v0.18.40 and every release before this one do not know the key. The form's props then fail their schema, so the public page leaves that whole form out (logged as "block props invalid; skipped") and the page cannot be saved until the key is removed. That is why nothing writes it in the release that first reads it.
+
+The three rules of a list (the name and the phone are in it, nothing is listed twice, only the `compact` variant lists) are not in this release: nothing can write a list, so nothing would reach them, and they are kernel lines. A list put into a row by hand is drawn as it stands; the server still asks for the name, the phone and the consent, whatever the page lists.
+
+To turn writing on, with the look: the same one line, and those three rules with their test and their three messages (they are in `95e52e43a`). Then put the sentence about `fields` back into the `compact` variant's description in `crates/modules/blocks/src/lib.rs`, take `a_form_s_field_list_is_only_read` out of `only_read.rs`, and refresh `crates/core/tests/fixtures/schemas.json` and `crates/server/tests/fixtures/golden/catalogue.json`.
+
 ## v0.18.35 to this branch, run
 
 `scripts/there-and-back` (v0.18.35 against this branch, 11 of its 11 packs, localhost, invented data).

@@ -1,0 +1,98 @@
+# The compact form's field list, read only: what is on the branch and what was run
+
+For session 5. Branch `claude/form-fields-on-line-a`, on the repaired line A, `claude/line-a-look-2` at `310e69826` (the repair is `01ed37cf2`).
+It replaces `claude/form-fields-on-look` and `claude/form-fields-on-v0.18.39`, which can go.
+
+## Five lines
+
+1. What produced the debt: the field list was written with three write-time rules inside the kernel, 29 lines in the circle of areas, and with nothing that kept an older program from meeting a list it cannot read.
+2. What still produces it: nothing in this branch. The three rules wait in `95e52e43a` for the release that writes.
+3. How the cause is gone: a list is only read in its first release, so no door reaches those rules and they are not here; the list joins the look's one switch (`WRITES_LOOK`) instead of getting its own.
+4. What stops its return by itself: `only_read.rs` `a_form_s_field_list_is_only_read` (adding and changing refused, a stored one drawn, kept, removable, offered nowhere) and `the_kernel_circle_may_only_shrink`, green at the repaired line A's 17,942, which is `dev`'s number.
+5. What is measurably better: 0 kernel lines in the circle instead of 29; 37 kernel lines in all, outside it, with their claim.
+
+## What is on it
+
+| Commit | What |
+|---|---|
+| `feat(forms): the compact form draws a stored list of fields…` | `95e52e43a` (modular) picked, without `check_fields`, the variant rule in `page.rs`, their test and their three messages |
+| `fix(forms): the closed line of a sample site fits a one-bar form` | `ece3a9b13` (modular) picked, unchanged |
+| `feat(forms): the field list is only read in its first release (FD-72)` | the gate, the tests, the document, the pictures |
+
+Conflicts in the first pick: `crates/server/src/public.rs` twice (the `form` arm stood before a `palettes` arm, `lists_fields` before `rails`; line A orders both otherwise) and the two `server-names.json` files (both sides add names at the end). The commit's own additions were kept, nothing of line A changed.
+
+## Could the 29 lines stand in modules/blocks?
+
+Not as they were: the three rules give their own error codes, a JSON Schema cannot, and a block type has no check a module can fill; adding one is a new way to register. They are not needed in the release that only reads, so they are left out instead of moved. With them gone the pick changes no kernel file.
+
+What an older program does with a list: v0.18.40 and every release before this one leave that whole form out of the public page (its props fail their schema) and refuse to save the page. `docs/architecture/STORED_SHAPES.md` has the section.
+
+## Counted on this tree
+
+- Kernel lines in a circle: 17,942, as the repaired line A and as `dev` (`cargo test -p karb-core --test architecture the_kernel_circle_may_only_shrink`, green without a raise of its own).
+- Kernel lines in all: +37, all in `crates/core/src/stored_shapes.rs`; one line of `crates/core/src/site/blocks.rs` is replaced. Claim: `crates/core/line-budget/670-form-fields-read-only.txt`.
+- `scripts/boundary-check` and `scripts/boundary-rises`: both exit 0.
+
+## Every changed test and golden file, in line A's two groups
+
+### Expects less
+
+None.
+
+### A list or count of known names grows, or an example changes
+
+`crates/server/tests/shapes_allowed.txt`: one `+` line, `block form.fields*` (read here, written by nothing here), for the 16 stored shapes of the list that `names_list` names. `names.txt` is unchanged: the list brings no command, record, block, variant or style key.
+
+`crates/server/tests/fixtures/golden/catalogue.json` and `crates/core/tests/fixtures/schemas.json` are the repaired line A's files unchanged, and their tests are green: nothing served names the list.
+
+### Additions only
+
+| File | What was added |
+|---|---|
+| `server/tests/forms.rs` | `a_form_lists_its_fields_and_always_asks_for_consent` (modular's), `a_form_without_a_field_list_is_drawn_as_before`, `the_consent_line_and_the_privacy_link_stay_whatever_a_form_lists`, and the helper `form_of`. No existing test or helper is touched |
+| `server/tests/only_read.rs` | `a_form_s_field_list_is_only_read` (beside the repair's `every_offered_block_can_be_stored`, both kept) |
+| `server/tests/fixtures/golden/form_default.html`, `form_compact.html` | new: the two forms without a list, written by the same test on `962c064eb`, the commit before the list. Line A's program code did not change from there to `2e45b8764`, and the repair does not touch the form |
+| `web/dashboard/e2e-site/form-fields.spec.ts` | new (modular's); its page is put into the row with `makeStoredPage`, since no door writes a list |
+
+### Tests that switch writing on, and where the shipped state is covered
+
+| Test | Writing off covered by |
+|---|---|
+| `forms.rs` `a_form_lists_its_fields_and_always_asks_for_consent` | `only_read.rs` `a_form_s_field_list_is_only_read`: a stored list is drawn in its order |
+| `forms.rs` `the_consent_line_and_the_privacy_link_stay_whatever_a_form_lists` | the same; `forms.rs` `compact_form_markup` (untouched) for a form without a list |
+
+## What was run, CI's CARGO_PROFILE_*, Node 26.15.1, a fresh build
+
+On this branch as it stood on the repair `01ed37cf2`, before the one line in `shapes_allowed.txt`:
+
+- `scripts/ci-test --workspace --locked --features mcp,karb-server/charges,karb-server/content,karb-server/channels`: 4,874 passed, 1 failed, 12 ignored. The one red was `names_list` `the_stored_shapes_are_read_by_the_release_a_site_goes_back_to`, naming the list's 16 shapes.
+- `cargo fmt --all --check` clean; `scripts/boundary-check` and `scripts/boundary-rises` exit 0.
+- Dashboard: `pnpm check` 0 errors, `pnpm test` 1,953 of 1,953 there; 1,954 of 1,954 on this head.
+
+On this head, after that line and on `310e69826` (which adds a dashboard test and a page to `28ad2721c`, no Rust file):
+
+- `scripts/ci-test --workspace --locked` with the same features, `--test names_list --test only_read --test forms --test architecture`: 52 passed, 0 failed.
+- The whole workspace was NOT run again after the one-line change to `shapes_allowed.txt`, a file only `names_list` reads.
+
+Earlier, on `2e45b8764` and unchanged since: `cargo clippy -p karb-core -p karb-server -p karb-module-blocks --all-targets --locked -- -D warnings` clean, and `e2e-site/form-fields.spec.ts` 4 passed with the program built from that tree and a local Chromium, not in the Playwright image.
+
+NOT run: the two whole browser suites, the other clippy builds, `scripts/there-and-back`.
+
+## Counted with the leaves guard of v0.18.43
+
+Row "Page builder and look" of `docs/architecture/LEAVES.md`, in a throwaway join with `a57308b07` (how it was counted: the page of line A, `2026-12-28-line-a-look-run.md`): the repaired line A has 19,623 lines and 96 doors; with the form fields 19,640 and 97. So the form fields add 17 lines and 1 door. No `Raises:` line and nothing made smaller for it.
+
+## Pictures for the founder
+
+`docs/operations/2026-12-28-form-fields/`, the karbaft brand, phone (360) and desktop (1280), drawn by the program built from this tree:
+
+| | 360 | 1280 |
+|---|---|---|
+| Before: the compact form as it is today | `form-before-360.png` | `form-before-1280.png` |
+| After: a list, stacked (name, phone, message) | `form-after-stacked-360.png` | `form-after-stacked-1280.png` |
+| After: a list, one bar (name, phone, button) | `form-after-bar-360.png` | `form-after-bar-1280.png` |
+
+## Open
+
+- The pictures were not made in the Playwright image; fonts can differ by a hair from the reference pictures.
+- A list put into a row by hand without the name or the phone is drawn as it stands; the server then refuses every submit of that form, as it asks for both. The rule that prevents it comes back with writing.

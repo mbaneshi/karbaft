@@ -181,7 +181,7 @@ impl BlockDef {
 
     /// The catalogue entry as the dashboard and the agent read it.
     pub fn describe(&self) -> Value {
-        self.definition(self.fixture()).to_json()
+        crate::stored_shapes::served(self.type_, self.definition(self.fixture()).to_json())
     }
 }
 

@@ -672,3 +672,79 @@ async fn every_offered_block_can_be_stored() {
     let kept: Vec<&str> = kept.iter().filter_map(|d| d["type"].as_str()).collect();
     assert_eq!(kept, ["badge"]);
 }
+
+/// A form's own list of fields came with the look: drawn, kept when the page
+/// is saved again and removable; never added, never changed, and offered by
+/// no editor form and no command.
+#[tokio::test]
+async fn a_form_s_field_list_is_only_read() {
+    let t = setup().await;
+    let list = json!([{"field": "phone", "width": "share"}, {"field": "name", "width": "share"}]);
+    let page = |fields: Value| {
+        let mut form = json!({"id": "ask", "type": "form", "variant": "compact",
+                               "props": {"target": "lead"}});
+        if !fields.is_null() {
+            form["props"]["fields"] = fields;
+        }
+        json!({"slug": "ask", "title": "t", "published": true,
+               "doc": {"sections": [{"blocks": [form]}]}})
+    };
+    let made = run(&t, "page.create", json!({"data": page(list.clone())})).await;
+    refused("a field list", made);
+    let made = run(&t, "page.create", json!({"data": page(Value::Null)})).await;
+    let id = made.unwrap()["id"].as_str().unwrap().to_owned();
+
+    // As a build that wrote it left the row.
+    sqlx::query("UPDATE site_page SET data = json_set(data, '$.doc.sections[0].blocks[0].props.fields', json(?)) WHERE id = ?")
+        .bind(list.to_string())
+        .bind(&id)
+        .execute(&t.state.pool)
+        .await
+        .unwrap();
+    let html = visit(&t, "/ask").await;
+    assert!(html.contains("lead-fields"), "the stored list is not drawn");
+    let phone = html.find("name=\"phone\"").unwrap();
+    assert!(
+        phone < html.find("name=\"name\"").unwrap(),
+        "not in its order"
+    );
+
+    let put = |data: Value, version: i64| {
+        let (t, uri) = (&t, format!("/v1/entities/page/{id}"));
+        async move {
+            call(
+                t,
+                "PUT",
+                &uri,
+                Some(json!({"data": data, "version": version})),
+            )
+            .await
+        }
+    };
+    let (data, version) = stored(&t, &id).await;
+    let (status, body) = put(data, version).await;
+    assert_eq!(status, StatusCode::OK, "saving it again: {body}");
+
+    let (mut data, version) = stored(&t, &id).await;
+    let fields = "/doc/sections/0/blocks/0/props/fields";
+    *data.pointer_mut(fields).unwrap() = json!([{"field": "name"}, {"field": "phone"}]);
+    let (status, body) = put(data.clone(), version).await;
+    assert_ne!(status, StatusCode::OK, "a changed list was saved");
+    assert!(body.to_string().contains("style.not_yet"), "{body}");
+
+    let props = data.pointer_mut("/doc/sections/0/blocks/0/props").unwrap();
+    props.as_object_mut().unwrap().remove("fields");
+    let (status, body) = put(data, version).await;
+    assert_eq!(status, StatusCode::OK, "removing it: {body}");
+    assert!(!visit(&t, "/ask").await.contains("lead-fields"));
+
+    let (_, modules) = call(&t, "GET", "/v1/modules", None).await;
+    let offered = [modules.to_string(), t.state.commands.list().to_string()];
+    // The words of one of the list's choices, which nothing else uses.
+    for text in offered {
+        assert!(
+            !text.contains("هم‌ردیف با کناری"),
+            "a form or a command offers the list"
+        );
+    }
+}
