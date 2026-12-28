@@ -58,6 +58,7 @@ export const entry: CatalogEntry = {
 		{ name: 'initial / error', type: 'ChatMessage[] / string', doc: 'Starting messages and error (fixtures).' },
 		{ name: 'variant', type: "'screen' | 'panel'", doc: 'screen grows with the page; panel scrolls inside 32rem.' },
 		{ name: 'views', type: 'boolean', doc: 'Default false. True: each turn says it can draw a view, and a reply that carries one gets it under its text (pattern `answer-view`): the newest drawn, each older one behind a button.' },
+		{ name: 'readonly', type: 'boolean', doc: 'Default false. True: the messages are shown and nothing can be written: the empty state with its examples and the message form are left out.' },
 		{ name: 'busy / count', type: 'boolean / number (bindable)', doc: 'A turn is running; how many messages are visible.' },
 		{ name: 'onproposal', type: '(changesetId: string) => void | Promise<void>', doc: 'Called when a turn proposes a change.' },
 		{ name: 'under / placed', type: 'Snippet<[changesetId]> / string[] (bindable)', doc: 'With `under`, a proposal is drawn under the reply that made it; `placed` names those. The pair is kept in sessionStorage beside the conversation id (`<storageKey>.proposals`: ids and a position, no text).' },

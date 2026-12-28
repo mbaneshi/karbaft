@@ -1,6 +1,6 @@
 use super::*;
 use karb_core::sdk::testkit::TestSite;
-use karb_core::sdk::{Actor, json};
+use karb_core::sdk::{Actor, Value, json};
 
 async fn site() -> TestSite {
     TestSite::new(vec![Box::new(Mcp)]).await
@@ -230,17 +230,26 @@ async fn a_key_can_be_limited_to_some_record_types() {
     }
 }
 
+/// Runs one statement on the site's pool, to set a row as no command would.
+async fn set_up(site: &TestSite, statement: &'static str, binds: &[Option<&str>]) {
+    let mut query = sqlx::query(statement);
+    for bind in binds {
+        query = query.bind(*bind);
+    }
+    query.execute(site.pool()).await.unwrap();
+}
+
 /// A key made with `types`, and what `resolve` and the listing say of it
 /// once the stored column holds `stored`.
 async fn stored_as(stored: Option<&str>) -> (Option<KeyOwner>, serde_json::Value) {
     let site = site().await;
     let (id, key) = new_key(&site, "phone").await;
-    sqlx::query("UPDATE mcp_key SET types = ? WHERE id = ?")
-        .bind(stored)
-        .bind(&id)
-        .execute(site.pool())
-        .await
-        .unwrap();
+    set_up(
+        &site,
+        "UPDATE mcp_key SET types = ? WHERE id = ?",
+        &[stored, Some(&id)],
+    )
+    .await;
     let owner = resolve(site.pool(), Utc::now(), &key).await.unwrap();
     let list = site.run("mcp.key.list", json!({})).await.unwrap();
     (owner, list["keys"][0].clone())
@@ -268,4 +277,92 @@ async fn a_key_whose_list_cannot_be_read_is_refused() {
         // Still listed, so its person can revoke it, and as reaching nothing.
         assert_eq!(listed["types"], json!([]), "{stored}");
     }
+}
+
+/// The commands that are the job runner's own.
+const JOB_COMMANDS: [&str; 2] = ["mcp.api.sweep", "mcp.key.revoke_for_user"];
+
+/// Everyone who is not the job runner, each holding every right.
+fn others(site: &TestSite) -> [Actor; 3] {
+    let all = vec!["*:*".to_owned(), "mcp:system".to_owned()];
+    let person = Actor {
+        perms: all.clone(),
+        ..site.owner().clone()
+    };
+    let agent = Actor {
+        perms: all.clone(),
+        ..site.agent()
+    };
+    [person, agent, Actor::visitor(all)]
+}
+
+async fn refused_to_all_but_the_jobs(site: &TestSite, command: &str, input: &Value) {
+    for caller in others(site) {
+        let err = site
+            .run_as(&caller, command, input.clone())
+            .await
+            .unwrap_err();
+        assert_eq!(err.code(), "auth.forbidden", "{command} {:?}", caller.kind);
+    }
+}
+
+#[tokio::test]
+async fn only_the_job_runner_revokes_the_keys_of_a_person() {
+    let site = site().await;
+    let (_, key) = new_key(&site, "phone").await;
+    let at = to_db(Utc::now() + Duration::seconds(1));
+    let input = json!({
+        "entity_type": "user", "entity_id": site.owner().sub,
+        "event": "user.password_changed", "at": at,
+    });
+    refused_to_all_but_the_jobs(&site, "mcp.key.revoke_for_user", &input).await;
+    let later = Utc::now() + Duration::seconds(2);
+    assert!(resolve(site.pool(), later, &key).await.unwrap().is_some());
+    let job = Actor::job(&["mcp:system"]);
+    let out = site
+        .run_as(&job, "mcp.key.revoke_for_user", input)
+        .await
+        .unwrap();
+    assert_eq!(out["revoked"], 1);
+}
+
+#[tokio::test]
+async fn only_the_job_runner_forgets_old_repeats() {
+    let site = site().await;
+    set_up(
+        &site,
+        "INSERT INTO mcp_api_idempotency (key_id, idempotency_key, request_hash, created_at) \
+         VALUES ('k', 'k', '', '2000-01-01T00:00:00.000Z')",
+        &[],
+    )
+    .await;
+    refused_to_all_but_the_jobs(&site, "mcp.api.sweep", &json!({})).await;
+    let job = Actor::job(&["mcp:system"]);
+    let out = site.run_as(&job, "mcp.api.sweep", json!({})).await.unwrap();
+    assert_eq!(out["removed"], 1);
+}
+
+/// A command that a job or a subscription runs, or that asks a `:system`
+/// permission, is the job runner's. A new one fails here until it is listed
+/// above, with a test of its own that it refuses every other caller.
+#[tokio::test]
+async fn no_job_command_is_left_out() {
+    let site = site().await;
+    let mut found: std::collections::BTreeSet<String> = site
+        .commands()
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|c| c["permission"].as_str().unwrap().ends_with(":system"))
+        .map(|c| c["name"].as_str().unwrap().to_owned())
+        .filter(|name| name.starts_with("mcp."))
+        .collect();
+    let jobs = site.jobs().into_iter().filter(|(m, _)| m == "mcp");
+    found.extend(jobs.map(|(_, job)| job.command.to_owned()));
+    let subs = site.subscriptions().into_iter().filter(|(m, _)| m == "mcp");
+    found.extend(subs.map(|(_, sub)| sub.command.to_owned()));
+    assert_eq!(
+        found.iter().map(String::as_str).collect::<Vec<_>>(),
+        JOB_COMMANDS
+    );
 }

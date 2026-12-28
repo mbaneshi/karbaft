@@ -78,7 +78,8 @@
           "null"
         ],
         "x-fact": true,
-        "x-label": "یادداشت"
+        "x-label": "یادداشت",
+        "default": null
       },
       "limit": {
         "type": "integer",

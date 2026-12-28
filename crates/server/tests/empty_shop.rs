@@ -37,8 +37,11 @@ fn password() -> String {
 }
 
 async fn setup() -> T {
+    setup_in(tempfile::tempdir().unwrap()).await
+}
+
+async fn setup_in(dir: tempfile::TempDir) -> T {
     let password = password();
-    let dir = tempfile::tempdir().unwrap();
     let (app, state) = build_app(Config::minimal(dir.path())).await.unwrap();
     let owner = Ctx::system(
         create_user(&state.pool, "admin", &password, "admin")
@@ -267,4 +270,92 @@ async fn the_checklist_asks_for_the_first_product_where_the_shop_is_on() {
         .await
         .unwrap();
     assert_eq!(step(&t).await, None);
+}
+
+/// The products section is a page block like every other: it is marked as
+/// one (which is what gives it the space before the next block, and lets its
+/// own style reach it) and it carries its id.
+#[tokio::test]
+async fn the_products_section_is_drawn_as_a_page_block() {
+    let t = setup().await;
+    home(&t).await;
+    let bread = category(&t).await;
+    product(&t, &bread, true).await;
+    let (_, public) = get(&t, "/").await;
+    assert!(
+        public.contains("<section id=\"goods\" class=\"block shop-block shop-block-"),
+        "{public}"
+    );
+}
+
+/// A style stored on the section (by hand, or before the section could show
+/// it) now reaches it: the rules are written for the block's id, and the
+/// element answers to them.
+#[tokio::test]
+async fn a_stored_style_of_the_products_section_reaches_it() {
+    let t = setup().await;
+    let data = json!({"slug": "home", "title": "خانه", "published": true,
+        "doc": {"sections": [{"blocks": [
+            {"id": "goods", "type": "shop_products", "props": {"title": BLOCK_TITLE},
+             "style": {"space_after": "xl", "hide_below": "tablet"}}]}]}});
+    create(&t, "page", data).await;
+    let bread = category(&t).await;
+    product(&t, &bread, true).await;
+    let (_, public) = get(&t, "/").await;
+    assert!(
+        public.contains("section>.block[id=\"goods\"]"),
+        "no rule: {public}"
+    );
+    assert!(
+        public.contains("<section id=\"goods\" class=\"block shop-block"),
+        "nothing for the rule to reach: {public}"
+    );
+}
+
+/// The storefront theme draws its own products section: the same marks.
+#[tokio::test]
+async fn the_storefront_products_section_is_a_page_block_too() {
+    let dir = tempfile::tempdir().unwrap();
+    let theirs = "shop/products_block.html";
+    let active = dir.path().join("themes/active");
+    std::fs::create_dir_all(active.join("shop")).unwrap();
+    let theme = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../themes/storefront");
+    let read = |name: &str| std::fs::read_to_string(theme.join(name)).unwrap();
+    // As a site's package is put together: its data stands where the mark is.
+    let data = read("site/data.html");
+    let data = data
+        .split_once("-#}")
+        .map_or(data.as_str(), |(_, rest)| rest);
+    let source = read(theirs).replace("{#@site-data#}", data.trim());
+    std::fs::write(active.join(theirs), source).unwrap();
+    let t = setup_in(dir).await;
+    home(&t).await;
+    let bread = category(&t).await;
+    product(&t, &bread, true).await;
+    let (_, public) = get(&t, "/").await;
+    assert!(public.contains("board-grid"), "not the theme's: {public}");
+    assert!(
+        public.contains("<section id=\"goods\" class=\"block shop-block shop-block-"),
+        "{public}"
+    );
+}
+
+/// The licences module's search section had the same gap.
+#[tokio::test]
+async fn the_licence_search_section_is_a_page_block_too() {
+    let t = setup().await;
+    let data = json!({"slug": "home", "title": "خانه", "published": true,
+        "doc": {"sections": [{"blocks": [
+            {"id": "find", "type": "licenses_search", "props": {},
+             "style": {"space_after": "xl"}}]}]}});
+    create(&t, "page", data).await;
+    let (_, public) = get(&t, "/").await;
+    assert!(
+        public.contains("section>.block[id=\"find\"]"),
+        "no rule: {public}"
+    );
+    assert!(
+        public.contains("<section id=\"find\" class=\"block licenses-search\">"),
+        "{public}"
+    );
 }

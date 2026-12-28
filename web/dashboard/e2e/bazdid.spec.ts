@@ -131,7 +131,10 @@ for (const s of SCREENS) {
 			await mock(page);
 			await open(page, `/bazdid${s}`, mode);
 			await settle(page);
-			expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+			for (const size of SIZES) {
+				await page.setViewportSize(size);
+				expect((await new AxeBuilder({ page }).analyze()).violations, `${size.width} px`).toEqual([]);
+			}
 		});
 	}
 }

@@ -3,7 +3,7 @@
 {%- set m = n // 2 -%}
 {%- set pick = block.props.choose and block.frames and n > 1 -%}
 {%- set stripes = block.props.ground == "stripes" and block.frames -%}
-{% if children %}<div id="{{ block.id }}" class="block l l-stage" data-count="{{ n }}" data-mid="{{ m }}"{% if pick %} data-choose{% endif %}{% for a in block.attrs %} {{ a[0] }}="{{ a[1] }}"{% endfor %}>
+{% if children %}<div id="{{ block.id }}" class="block l l-stage" data-count="{{ n }}" data-mid="{{ m }}" data-arrange="{{ block.props.arrange|default("fan") }}"{% if pick %} data-choose{% endif %}{% for a in block.attrs %} {{ a[0] }}="{{ a[1] }}"{% endfor %}>
 {%- if pick -%}
 <fieldset class="stage-chips"><legend class="stage-sr">{{ block.props.label }}</legend>{% for f in block.frames %}<label class="stage-chip"{% if f.tone %} data-band="{{ f.tone }}"{% endif %}><input type="radio" name="{{ block.id }}-pick" value="{{ loop.index0 }}" autocomplete="off"{% if loop.index0 == m %} checked{% endif %}><span>{{ f.chip or f.label }}</span></label>{% endfor %}</fieldset>
 {%- endif -%}

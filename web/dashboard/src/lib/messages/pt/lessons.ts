@@ -314,3 +314,35 @@ export const closeDay = {
 	],
 	screen: { href: '/appointments/closed', label: 'Dias de encerramento' }
 };
+
+export const rent = {
+	id: 'rent',
+	needs: 'charges_building',
+	title: 'Como registo o primeiro mês de renda e encargos?',
+	short: 'Renda e encargos',
+	answer: 'Introduz as frações e os contratos uma vez; depois, em cada mês, lança o mês, regista o que foi pago e envia um lembrete a quem deve.',
+	comparison: 'Como o livro de contas de um prédio: o que escreveu fica, e um engano corrige-se com uma linha de estorno.',
+	steps: [
+		'Adicione o prédio e escreva nele como se paga. Depois, em «Rent and charge», secção «Leases», prima «Set up at once» e crie as frações do primeiro número ao último.',
+		'Copie de uma folha de cálculo a tabela dos inquilinos e cole-a aí: fração, nome, telemóvel, renda em tomans, início e fim. Corrija as linhas assinaladas e guarde.',
+		'Prima «New month», escreva a despesa comum do mês, veja «Preview» e depois prima «Post the month».',
+		'Quando o dinheiro chegar, prima «Paid». Para uma parte da dívida, escolha «Part of it» e escreva o valor. Se se enganou, prima «Undo» em poucos segundos; mais tarde, use «Reverse» na conta da fração.',
+		'Para quem ainda deve, prima «Remind» e depois «Send». Cada inquilino recebe um lembrete por semana, e nada é enviado à noite.'
+	],
+	yours: [
+		'Introduzir corretamente as rendas e os números',
+		'Registar cada pagamento depois de ver o dinheiro chegar',
+		'Dizer aos inquilinos que o site guarda o nome e o número deles'
+	],
+	ours: [
+		'Calcular a parte e o saldo de cada fração',
+		'Guardar todas as linhas de dinheiro: nada é apagado, um engano é estornado',
+		'Enviar um lembrete só quando o pede, se o serviço de SMS estiver ligado'
+	],
+	words: [
+		{ term: 'Encargo comum', meaning: 'A despesa comum do prédio, dividida pelas frações; a parte de uma fração vazia é do proprietário.' },
+		{ term: 'Conta', meaning: 'Todos os valores de uma fração: o que devia ter pago e o que pagou.' },
+		{ term: 'Estorno', meaning: 'Uma linha que anula outra errada sem a apagar.' }
+	],
+	screen: { href: '/charges', label: 'Renda e encargos' }
+};
