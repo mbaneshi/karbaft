@@ -8,7 +8,7 @@
 //! nothing at all is emitted when the site's motion base step is zero.
 
 use karb_core::site::theme::ThemeSettings;
-use karb_core::site::{Band, Block, Section, Style, Surface};
+use karb_core::site::{Band, Block, PageDoc, Section, Style, Surface};
 use karb_core::theme::scale::{
     Align, Columns, Css, Direction, Enter, Flow, HeightStep, Hover, Justify, RadiusStep,
     Responsive, Scales, Screen, Scrim, Scroll, Shadow, SizeStep, SpaceStep, Span, SpanRows, Stay,
@@ -922,7 +922,8 @@ fn drifts(b: &Block) -> bool {
 /// The room of every drifting block of a page. In a section it is the margin
 /// that really lies above and below; in a container the container's gap, and
 /// at its edges what the container itself has around it.
-pub fn drift_uses<'a>(sections: &'a [Section], out: &mut Vec<StyleUse<'a>>) {
+pub fn drift_uses<'a>(doc: &'a PageDoc, out: &mut Vec<StyleUse<'a>>) {
+    let sections = &doc.sections;
     let section_gap = |s: &Section| match s.gap {
         Some(step) => Term::Step(step),
         None => SECTION_GAP,
