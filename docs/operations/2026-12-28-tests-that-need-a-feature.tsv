@@ -1,0 +1,62 @@
+test file	needs (as written in the file)	tests	parts that run it	parts that compile it and run nothing
+crates/modules/all/tests/enum_labels.rs	leads + appointments + shop	1	tests-e-o	module-list
+crates/modules/all/tests/system_map.rs	leads + appointments + shop + cad + mcp	0	tests-p-z	module-list
+crates/modules/studio/tests/render.rs	takumi	13	tests-p-z	
+crates/modules/studio/tests/template.rs	takumi	11	tests-p-z	
+crates/server/tests/aliases.rs	aliases	5	tests-a-d	without-leads, release
+crates/server/tests/api_contract.rs	mcp + shop + appointments + leads + channels	1	mcp	tests-a-d, without-leads, release
+crates/server/tests/api_keyed.rs	mcp + shop	20	mcp	tests-a-d, without-leads, release
+crates/server/tests/appointments_retention.rs	appointments	1	tests-a-d	without-leads, release
+crates/server/tests/binding_action.rs	leads + appointments + shop	26	tests-a-d	without-leads, release
+crates/server/tests/binding_snapshots.rs	leads + appointments + shop	2	tests-a-d	without-leads, release
+crates/server/tests/booking_language.rs	appointments	7	tests-a-d	without-leads, release
+crates/server/tests/booking_logs.rs	appointments	1	tests-a-d	without-leads, release
+crates/server/tests/brand_cli.rs	leads + appointments + shop	2	tests-a-d	without-leads, release
+crates/server/tests/brief_api.rs	leads	7	tests-a-d, release	without-leads
+crates/server/tests/catalogue_snapshots.rs	leads + appointments + shop + licenses	4	tests-a-d	without-leads, release
+crates/server/tests/channels_proposal.rs	channels	2	mcp	tests-a-d, without-leads, release
+crates/server/tests/channels_retention.rs	channels	2	mcp	tests-a-d, without-leads, release
+crates/server/tests/charges.rs	charges	1	mcp	tests-a-d, without-leads, release
+crates/server/tests/compositions.rs	leads + appointments	21	tests-a-d	without-leads, release
+crates/server/tests/content_delivery.rs	content	2	mcp	tests-a-d, without-leads, release
+crates/server/tests/content_job_only.rs	content	1	mcp	tests-a-d, without-leads, release
+crates/server/tests/content_plan.rs	content	5	mcp	tests-a-d, without-leads, release
+crates/server/tests/content_publish.rs	content	2	mcp	tests-a-d, without-leads, release
+crates/server/tests/demo_packs.rs	leads + appointments + shop	6	tests-a-d	without-leads, release
+crates/server/tests/demo_remove.rs	leads + appointments + shop	14	tests-a-d	without-leads, release
+crates/server/tests/empty_shop.rs	shop	3	tests-e-o	without-leads, release
+crates/server/tests/entitlement.rs	shop	32	tests-e-o	without-leads, release
+crates/server/tests/forms.rs	leads	26	tests-e-o, release	without-leads
+crates/server/tests/forms_closed_line.rs	leads + appointments + shop + licenses + journeys + redirects + seo + aliases	4	tests-e-o	without-leads, release
+crates/server/tests/journeys_pages.rs	licenses + journeys	5	tests-e-o	without-leads, release
+crates/server/tests/layout_render.rs	leads + appointments	33	tests-e-o	without-leads, release
+crates/server/tests/lead_follow_up.rs	leads	11	tests-e-o, release	without-leads
+crates/server/tests/licenses_pages.rs	licenses	6	tests-e-o	without-leads, release
+crates/server/tests/mcp_door.rs	mcp + shop	15	mcp	tests-e-o, without-leads, release
+crates/server/tests/module_pages.rs	shop	11	tests-e-o	without-leads, release
+crates/server/tests/names_list.rs	mcp + shop + appointments + leads + channels + charges + content	4	mcp	tests-e-o, without-leads, release
+crates/server/tests/offer.rs	leads	11	tests-e-o, release	without-leads
+crates/server/tests/pack_demo.rs	leads + appointments + shop	19	tests-p-z	without-leads, release
+crates/server/tests/page_catalogue.rs	shop	1	tests-p-z	without-leads, release
+crates/server/tests/page_snapshots.rs	leads + appointments + shop	7	tests-p-z	without-leads, release
+crates/server/tests/piece_unread.rs	leads + appointments	1	tests-p-z	without-leads, release
+crates/server/tests/portuguese.rs	leads + appointments	18	tests-p-z	without-leads, release
+crates/server/tests/privacy_links.rs	leads + appointments + shop	3	tests-p-z	without-leads, release
+crates/server/tests/proactive.rs	leads + appointments	15	tests-p-z	without-leads, release
+crates/server/tests/proof_site.rs	leads + appointments + shop	10	tests-p-z	without-leads, release
+crates/server/tests/proof_sources.rs	leads + appointments	7	tests-p-z	without-leads, release
+crates/server/tests/recipe.rs	leads + appointments + shop	6	tests-p-z	without-leads, release
+crates/server/tests/redirects.rs	redirects	9	tests-p-z	without-leads, release
+crates/server/tests/s1_exit.rs	leads	7	tests-p-z, release	without-leads
+crates/server/tests/s2_exit.rs	leads	1	tests-p-z, release	without-leads
+crates/server/tests/sample_gate.rs	leads + appointments + shop + licenses + journeys + redirects + seo + aliases	6	tests-p-z	without-leads, release
+crates/server/tests/scale_snapshots.rs	leads + appointments + shop	5	tests-p-z	without-leads, release
+crates/server/tests/seo_head.rs	seo	13	tests-p-z	without-leads, release
+crates/server/tests/services_block.rs	appointments	4	tests-p-z	without-leads, release
+crates/server/tests/shop_order_path.rs	shop	30	tests-p-z	without-leads, release
+crates/server/tests/showcases.rs	leads + appointments + shop	1	tests-p-z	without-leads, release
+crates/server/tests/studio_api.rs	studio	11	tests-p-z	without-leads, release
+crates/server/tests/studio_queue.rs	studio	1	tests-p-z	without-leads, release
+crates/server/tests/twins.rs	leads + appointments	8	tests-p-z	without-leads, release
+crates/server/tests/views.rs	leads + shop	6	tests-p-z	without-leads, release
+crates/server/tests/work_rules.rs	work + leads + appointments	4	tests-p-z	without-leads, release
