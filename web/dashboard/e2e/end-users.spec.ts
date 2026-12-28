@@ -77,3 +77,23 @@ test('the search row stays on one line on a phone', async ({ page, external }) =
 	expect(input && find).toBeTruthy();
 	expect(Math.abs(input!.y - find!.y)).toBeLessThan(2);
 });
+
+test('on a phone the list keeps its column names for a screen reader, and the keyboard can enter it', async ({ page, external }) => {
+	void external;
+	await page.setViewportSize({ width: 360, height: 800 });
+	await show(page, 'last4', 'light');
+	// No column of this list sorts, so no head is drawn; its row must not be left empty.
+	expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+	const heads = page.getByRole('columnheader');
+	await expect(heads).toHaveCount(5);
+	const row = page.locator('thead tr');
+	const calm = await row.boundingBox();
+	const stop = page.locator('table [tabindex="0"]');
+	await stop.focus();
+	await expect(stop).toBeFocused();
+	// Focus is never on something unseen.
+	expect((await stop.boundingBox())!.width).toBeGreaterThan(20);
+	await page.keyboard.press('ArrowDown');
+	await expect(page.locator('tbody [tabindex="0"]')).toBeFocused();
+	expect(await row.boundingBox()).toEqual(calm);
+});
