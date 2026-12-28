@@ -8,3 +8,4 @@ The permission is still checked first. The kernel's gate reads the value in one 
 It is said per command, never inferred from the permission's name.
 Today, on this branch: a module-local `job_only(ctx)` called first in the body (the form `content` has); no sdk name.
 To become the value: one kernel field and one sdk name (needs a yes), then those calls go; the tests stay.
+When the value exists these five `job_only(ctx)` calls become `JobsOnly`, and both `job_only` helpers go: `content.publication.record`, `.claim`, `.finish`, `mcp.key.revoke_for_user`, `mcp.api.sweep`.
