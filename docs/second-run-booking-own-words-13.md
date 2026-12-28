@@ -1,5 +1,17 @@
 # Second run of `refactor/booking-own-words`
 
+## Third look: aee44aba4 (28 December, 06:00): GREEN
+
+- The `??` is gone. In a build with leads only, `booking_absent` and `every_word_asked` pass, and so they do in the default build.
+- Default build: every server suite, run in two parts because my own 25-minute limit stopped the first (1,610 and 390 passed), booking and shop 281, doc tests: 0 failed. clippy with warnings as errors on server and booking, and fmt: clean. The kernel did not change since b5060c77f, so its suite was not repeated.
+- My planted fault (`bk_off` taken out of the server's words): `every_word_asked` turns red in the leads-only build and names the word, the language and the template.
+- **What the test leaves out is small.** 111 words have no text in the leads-only build; all belong to booking's or shop's own pages. In that build every booking address, GET and POST, in five language forms, 60 times each, showed no `??`; the handlers stop at the closed page before they reach their own words. A real salon site, made with the full build and then served by the leads-only one: no `??` on any linked page, and the booking block says booking is not available right now.
+- Still open, small: the test does not ask for Arabic. The four words that matter have it. A handler that one day speaks before it checks the module would not be seen by `every_word_asked`.
+- Merges cleanly with dev and with train/v0.18.36 as of 05:47 (text only; the join was not built).
+
+---
+Earlier, on b5060c77f:
+
 28 December 2026, 04:16 Tehran, session 13, not the author. Commit b5060c77f, on `dev` b812767b8. (4797bc425 after it changes no file.) One container, one run each.
 
 **No word changed, and every test is green. But not ready for `dev` yet: in a program built without booking, booking's addresses now show `?? ?? ??` to a visitor.**
