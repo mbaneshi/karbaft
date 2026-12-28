@@ -72,7 +72,13 @@ Groups free more than the sum of their pages, because shared code goes only with
 
 So `live` cannot be last: it is what pays. That changes the order above and depends on F's answer about its 15-second repeat. **Order:** frame with `live`, `paths`, `devices` in one step, weighed before it is opened; then `sources`, `clicks`, `pages`, which free little and must each cost almost nothing (a shared report block, short documents).
 
-## Open for F
+## F's answers
 
-- Who repeats a read every 15 s on `live`: the document says it, or the read does?
-- Names for the eight screens, needed by the tabs.
+1. The 15 seconds: the **read** says "not sooner than 15 s"; the document says only `"follow": true`; the timer belongs to the frame.
+2. Screen names with a hyphen (`bazdid-live`, like `bazdid-overview`).
+3. `live`, `paths` and `devices` in one step. First measure the range bar and the report panel with a throwaway sample; the documents and the `follow` code count too. If it does not fit, `sources` and `clicks` join. If it still does not, stop and say so: the ceiling does not rise and nothing is taken off a page.
+4. One merge, but each page its own commit and its own pictures. `places` stays on the list; the hand-written frame lives until it goes.
+
+## The numbers above are noisy
+
+Measured later: the build's name alone (the commit) moves the whole dashboard's weight by about 150 bytes, and moves a difference between two builds by more than 100. Treat every number here as ±150 until the way of measuring is settled.
