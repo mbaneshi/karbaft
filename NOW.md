@@ -1,6 +1,6 @@
 # Now
 
-**Updated: 2026-12-28 08:24 Tehran** by session 5, the supervisor. State of the hour: `.claude/skills/takeover/supervisor brief`.
+**Updated: 2026-12-28 08:27 Tehran** by session 5, the supervisor. State of the hour: `.claude/skills/takeover/supervisor brief`.
 The role and its limits: `docs/operations/SUPERVISOR_MANDATE.md`. The script and the mandate are in `dev` since #1390;
 FD-64 to FD-69 are in `dev` since carrier 1 (#1391).
 
@@ -124,7 +124,7 @@ The one door (`refactor/owner-work-train`) is with `contract-crate`: F's three c
 | drift with the scroll, held section (`local/any-motion`) | `cell-design` | 30th |
 | the form as blocks (`claude/form-fields-as-blocks`) | `Mbaneshi karbaft` | 30th |
 
-Base: `train/v0.18.39`. The first release reads and draws the new keys and refuses to write them (`stored_shapes.rs`), the next one lifts that. One picture before and after each, for the founder. Not in the order: fixed light/dark (#876), footer in groups (#986), the palettes block.
+Base: `train/v0.18.39`. The first release reads and draws the new keys and refuses to write them (`stored_shapes.rs`), the next one lifts that. One picture before and after each, for the founder. In the order too since 08:25: fixed light/dark (#876), footer in groups (#986), the palettes block (#1008), all `cell-spec`, 30th; the last change of `codex/ui-views-finalize`, `Karbaft platform audit`, 29th; heading order checked when a page is published, `steward worker 3`, 31st. Of the programme's 46 open rows 8 can be finished now, 4 after the customer's site, 34 wait for F's text or a separate yes: none of those is started.
 
 **The interface, four tracks (the founder, 28 December, 07:55 and 07:57).** Each has one owner, works on a branch, reports in five lines. No new pattern before track 3 is settled, no new library without asking. Reference: F's samples, principles and not a copy. No customer site and not karbaft.ir changes without the founder's "go".
 
