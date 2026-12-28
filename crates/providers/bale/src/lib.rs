@@ -34,6 +34,15 @@ impl Bale {
     }
 
     pub fn new(token: impl Into<String>, api_base: url::Url) -> anyhow::Result<Bale> {
+        Bale::with_timeout(token, api_base, TIMEOUT)
+    }
+
+    /// `new` with another time limit for each request.
+    pub fn with_timeout(
+        token: impl Into<String>,
+        api_base: url::Url,
+        timeout: Duration,
+    ) -> anyhow::Result<Bale> {
         let token = token.into();
         anyhow::ensure!(!token.trim().is_empty(), "bale token is empty");
         anyhow::ensure!(
@@ -41,7 +50,7 @@ impl Bale {
             "bale api_base must be an http(s) base url"
         );
         let client = reqwest::Client::builder()
-            .timeout(TIMEOUT)
+            .timeout(timeout)
             .build()
             .map_err(|e| anyhow::anyhow!("building http client: {}", e.without_url()))?;
         Ok(Bale {
@@ -69,11 +78,13 @@ impl Bale {
     fn transport(&self, e: reqwest::Error) -> CapabilityError {
         let e = e.without_url();
         let msg = self.scrub(&format!("bale: {e}"));
-        if e.is_decode() {
-            CapabilityError::Other(anyhow::anyhow!(msg))
-        } else {
-            // timeout, connect, reset mid-request: all worth a retry
+        if e.is_connect() || e.is_builder() {
+            // Nothing reached Bale: certainly not sent.
             CapabilityError::Unavailable(msg)
+        } else {
+            // Sent, and no whole answer came back (a timeout, a cut-off
+            // reply, which reqwest calls a decode error): it may have arrived.
+            CapabilityError::Unknown(msg)
         }
     }
 
@@ -153,7 +164,12 @@ impl MessengerProvider for Bale {
         url.query_pairs_mut()
             .append_pair("offset", &offset.to_string())
             .append_pair("timeout", "0");
-        let result = self.call(self.client.get(url)).await?;
+        let result = self.call(self.client.get(url)).await;
+        // Asking twice does no harm: no answer here is only "try later".
+        let result = result.map_err(|e| match e {
+            CapabilityError::Unknown(m) => CapabilityError::Unavailable(m),
+            e => e,
+        })?;
         let Some(items) = result.as_array() else {
             return Err(CapabilityError::Other(anyhow::anyhow!(
                 "bale: getUpdates result is not a list"

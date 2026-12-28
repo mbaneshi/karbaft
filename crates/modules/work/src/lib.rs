@@ -6,6 +6,7 @@
 //! A task's text may name a person, so it is personal data: it is never written
 //! to the event log, and it is kept for [`RETENTION_DAYS`].
 
+mod owner;
 mod rules;
 
 use karb_core::sdk::{Entity, Module, ModuleBuilder};
@@ -118,6 +119,8 @@ impl Module for Work {
         include_str!("../module.toml")
     }
     fn register(&self, m: &mut ModuleBuilder) {
+        m.waiting(|db| karb_core::sdk::Waits::counts(owner::Tasks { db }));
+        m.wording(owner::WORDS);
         m.entity::<WorkTask>();
         m.command_with(|db| Ensure { db });
         m.command_with(|db| Close { db });

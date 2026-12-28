@@ -15,7 +15,7 @@ use crate::command::{Autonomy, Command, CommandError, Commands, FieldErrors};
 use crate::ctx::Ctx;
 use crate::entity::{self, EntityDef, EntityStore};
 use crate::eventlog::{self, NewEvent};
-use crate::inbox::{Call, InboxItem, InboxSource};
+use crate::inbox_item::{Call, InboxItem, InboxSource};
 use crate::settings::{SettingsError, SettingsStore};
 use crate::site::Page;
 use crate::site::change::{

@@ -6,6 +6,9 @@ export const OUTBOX = {
 	total: (n: number) => `${n} failed send${n === 1 ? '' : 's'}`,
 	undelivered: (n: number) => `${n} text${n === 1 ? '' : 's'} of the last 7 days sent but not received`,
 	notArrived: 'Not received',
+	notKnown: 'Not known whether it arrived',
+	/** Above "send again" on such a message. */
+	askFirst: 'No answer came back, so it may have arrived. Ask first: sent again, it may arrive twice.',
 	noResend: 'It is not sent again by itself. If it matters, call.',
 	empty: 'There are no failed sends.',
 	waitingTitle: 'Nothing has failed for good, but not everything has arrived yet.',

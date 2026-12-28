@@ -13,10 +13,10 @@ use karb_core::sdk::{
 use karb_core::settings::Registry;
 use karb_core::site::change::{ApplyRules, ChangeOp, apply, apply_tree, apply_with};
 use karb_core::site::node::{Style, page_accepts, style_allowed, style_schema};
-use karb_core::site::translatable::{apply_page, merge, page_fields, untranslatable_blocks};
+use karb_core::site::translatable::{apply_page, page_fields, untranslatable_blocks};
 use karb_core::site::{Catalogue, Page, PageDoc, all_blocks, builtin_blocks, install};
 use karb_core::theme::scale::{Columns, Responsive};
-use karb_core::translation::{FieldValue, Translation, source_hash};
+use karb_core::translation::{FieldValue, Translation, merge, source_hash};
 use serde_json::Value;
 use std::collections::BTreeMap;
 use std::sync::Arc;
@@ -535,7 +535,7 @@ fn nested_nodes_translate_by_id() {
         fields,
         published: true,
     };
-    apply_page(&mut page, &merge(&base, &tr));
+    apply_page(&mut page, &merge(&base, &tr).values);
     let h = &page["doc"]["sections"][0]["blocks"][0]["children"][0]["children"][0];
     assert_eq!(h["props"]["text"], "Heading");
 }
