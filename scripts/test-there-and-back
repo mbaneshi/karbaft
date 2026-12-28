@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """The checks of scripts/there-and-back that a proof rests on, each against a planted fault.
 
-    scripts/test-there-and-back OLD_KARB NEW_KARB [--pack=NAME]
+    scripts/test-there-and-back OLD_KARB NEW_KARB [--pack=NAME] [--from=TAG]
 
 Runs one pack once as it is, which must pass, and once for each fault planted in a copy of
 deploy/karb-ctl, which must fail at the check named for it. Exit 0 when all of that holds.
@@ -11,8 +11,9 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-args = [a for a in sys.argv[1:] if not a.startswith("--pack=")]
-pack = next((a[len("--pack="):] for a in sys.argv[1:] if a.startswith("--pack=")), "salon")
+args = [a for a in sys.argv[1:] if not a.startswith(("--pack=", "--from="))]
+pack = next((a[len("--pack="):] for a in sys.argv[1:] if a.startswith("--pack=")), "restaurant")  # it has a shop and a booking page
+passed_on = [a for a in sys.argv[1:] if a.startswith("--from=")]
 if len(args) != 2: print(__doc__); sys.exit(2)
 old, new = (Path(a).resolve() for a in args)
 ctl = (ROOT / "deploy" / "karb-ctl").read_text()
@@ -42,6 +43,10 @@ FAULTS = {
     "a list that no longer reads": (on_rows("ALTER TABLE site_post RENAME TO site_post_gone", SAID),
                                     "6: every record list and settings group reads"),
     "the event log altered": (on_rows('DROP TRIGGER event_log_no_update; UPDATE event_log SET event = "x" WHERE seq = 1', SAID), "6: audit verify"),
+    "the last order dropped": (on_rows("DELETE FROM shop_shop_order WHERE rowid = (SELECT max(rowid) FROM shop_shop_order)", SAID),
+                               "6: the order placed after the update is still there"),
+    "the last booking dropped": (on_rows("DELETE FROM appointments_occupancy WHERE rowid = (SELECT max(rowid) FROM appointments_occupancy)", SAID),
+                                 "6: the booking taken after the update is still there"),
     "a module switched on by the update": (on_rows(SWITCH_ON, READY), "2: the module switched off before the update is still off"),
     "a module switched on by the way back": (on_rows(SWITCH_ON, SAID), "6: the module switched off before the update is still off"),
 }
@@ -60,7 +65,7 @@ with tempfile.TemporaryDirectory() as tmp:
         planted.chmod(0o755)
         option = [f"--ctl={planted}"] if name else []
         r = subprocess.run([sys.executable, ROOT / "scripts" / "there-and-back", f"--old={old}", f"--new={new}", f"--work={folder}",
-                            f"--one={pack}", *option], capture_output=True, text=True, timeout=900)
+                            f"--one={pack}", *option, *passed_on], capture_output=True, text=True, timeout=900)
         return r.returncode, [x for x in r.stdout.splitlines() if x.startswith("FAIL ")]
     with ThreadPoolExecutor(4) as pool:
         results = dict(zip(["", *FAULTS], pool.map(run, ["", *FAULTS])))

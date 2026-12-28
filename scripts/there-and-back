@@ -822,6 +822,17 @@ try:
     CTL_ENV["READY_TIMEOUT"] = "60"
     cookie = login()
     command("page.create", {"data": {"slug": "kept", "title": "پس از به‌روزرسانی", "published": True, "doc": {"sections": []}}})
+    # What a customer does between the update and the way back.
+    if has_booking:
+        booked = bookings()
+        why = book()
+        check("6: a booking is taken after the second update", why is None and bookings() > booked, why)
+        booked = bookings()
+    if has_shop:
+        ordered = orders()
+        why = place_order(12)
+        check("6: an order is placed after the second update", why is None and orders() == ordered + 1, why)
+        ordered = orders()
     systemctl("stop", "karb@site.service")
     kept_before = dump(data / "karb.db")
     systemctl("start", "karb@site.service"); wait_up()
@@ -832,12 +843,20 @@ try:
     check("6: the owner signs in", bool(cookie))
     broken, asked = owner.read_api(http, type("S", (), {"cookie": cookie}))
     check(f"6: every record list and settings group reads ({asked})", not broken, broken)
+    if has_booking: check("6: the booking taken after the update is still there", bookings() == booked, (booked, bookings()))
+    if has_shop:
+        check("6: the order placed after the update is still there", orders() == ordered, (ordered, orders()))
     systemctl("stop", "karb@site.service")
     moving = r"sessions|visit_|pageview_|job_state|heartbeat|subscription_bookmark|\(schema\)"
     gone_rows = {t: n for t, n in changed(kept_before, dump(data / "karb.db")).items() if n[0] and not re.match(moving, t)}
     check("6: no row is gone or changed", not gone_rows, gone_rows)
     check("6: audit verify", audit(OLD)[0] == 0, audit(OLD))
     check("6: the module switched off before the update is still off", switches().get(kept_off) == 0, switches())
+    if has_shop:  # last: it changes a row
+        systemctl("start", "karb@site.service"); wait_up()
+        cookie = login()
+        answered = confirm_order()
+        check("6: the order placed after the update can be confirmed on the old program", answered[0] == 200, answered)
 except SystemExit as e:
     check("the run could go on", False, e.code)
 except Exception as e:

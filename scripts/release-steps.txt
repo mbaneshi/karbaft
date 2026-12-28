@@ -162,3 +162,8 @@ there_and_back order old: an order is placed through the checkout
 there_and_back * N: the module switched off before the update is still off
 there_and_back * back: the module switched off before the update is still off
 there_and_back * old: the owner switches a module off (MODULE)
+there_and_back booking N: a booking is taken after the second update
+there_and_back booking N: the booking taken after the update is still there
+there_and_back order N: an order is placed after the second update
+there_and_back order N: the order placed after the update is still there
+there_and_back order N: the order placed after the update can be confirmed on the old program
