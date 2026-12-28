@@ -3,7 +3,7 @@
 	import { base } from '$app/paths';
 	import { NETWORK_ERROR, Problem } from '$lib/api';
 	import { createEntity } from '$lib/api/entities';
-	import { Badge, Button, Checkbox, ErrorPanel, FilePicker, Ltr, PageHeader, Skeleton } from '$lib/components';
+	import { Badge, Button, Checkbox, ErrorPanel, FilePicker, LoadState, Ltr, PageHeader } from '$lib/components';
 	import { faDigits } from '$lib/components/digits';
 	import { problemMessage } from '$lib/messages';
 	import { crmInfo, listAll } from '../data';
@@ -117,7 +117,7 @@
 
 	{#if checking}
 		<p class="note">{CRM.checking}</p>
-		<Skeleton lines={4} />
+		<LoadState value={null} />
 	{:else if verdicts.length}
 		<dl class="counts" data-testid="import-counts">
 			{#each Object.entries(CRM.counts) as [k, label] (k)}
