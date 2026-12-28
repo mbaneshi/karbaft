@@ -16,7 +16,7 @@ cat >scripts/mac-check <<'X'
 [ "$1" != --count ] || { awk '{p += $1} END {printf "passed=%d\nfailed=0\nignored=0\n", p}' "$2"; exit; }
 for p in web fmt tests-a-d release tests-doc; do echo "$p: a command"; done
 X
-printf 'tests-a-d 7\nrelease 4\n' >scripts/check-counts
+printf 'web 5\ntests-a-d 7\nrelease 4\n' >scripts/check-counts
 git add scripts && git commit -qm x
 git push -q origin HEAD:refs/heads/dev
 tree=$(git rev-parse 'HEAD^{tree}')
@@ -35,7 +35,7 @@ want() { # name, exit wanted (0 or 1), words
 	fi
 }
 want "nothing published: not tested" 1 "no results for tree"
-put web 0 && put fmt 0 && put tests-a-d 7 && echo "tree=$tree" >r/run.1.end
+put web 5 && put fmt 0 && put tests-a-d 7 && echo "tree=$tree" >r/run.1.end
 bash scripts/ci-verdict publish one r >/dev/null
 want "one machine's half: not a pass" 1 "release: no passing result"
 rm -f r/*

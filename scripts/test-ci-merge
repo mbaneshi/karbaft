@@ -20,7 +20,8 @@ cat >"$t/bin/gh" <<'STUB'
 #!/usr/bin/env bash
 set -euo pipefail
 g() { git -C "$ORIGIN" "$@"; }
-if [ "$2" = view ]; then echo "${BASE_NAME:-dev}"; exit; fi
+if [ "$1 $2" = "run list" ]; then echo "${RUN_STATE:-completed success 777}"; exit; fi
+if [ "$2" = view ]; then echo "${BASE_NAME:-dev} ${DRAFT:-false}"; exit; fi
 [ -z "${REFUSE:-}" ] || { echo "refused"; exit 1; }
 [ "$5 $6" = "--match-head-commit $(g rev-parse pr)" ] || { echo "head is not that commit"; exit 1; }
 if [ -n "${MOVE:-}" ]; then
@@ -38,12 +39,12 @@ git init -q "$t/work"
 cd "$t/work"
 git remote add origin "$ORIGIN"
 mkdir scripts src docs r
-cp "$here/check-verdict" "$here/ci-verdict" "$here/ci-merge" "$here/ci-gate.sh" scripts/
+cp "$here/check-verdict" "$here/ci-verdict" "$here/ci-merge" "$here/ci-gate.sh" "$here/ci-record-check" scripts/
 cat >scripts/mac-check <<'X'
 [ "$1" != --count ] || { awk '{p += $1; f += $2} END {printf "passed=%d\nfailed=%d\nignored=0\n", p, f}' "$2"; exit; }
 for p in web tests-a-d fmt clippy binary; do echo "$p: a command"; done
 X
-printf 'tests-a-d 7\n' >scripts/check-counts
+printf 'web 5\ntests-a-d 7\n' >scripts/check-counts
 printf 'r/\n' >.gitignore
 echo one >src/a
 git add . && git commit -qm base
@@ -95,12 +96,12 @@ merge() {
 
 branch a src/a two
 merge "no results: nothing merged" no "no results for tree"
-result web 0
+result web 5
 result tests-a-d 9
 merge "a tested commit: dev is its tree" yes "is the tested tree"
 
 branch b src/a three
-result web 0
+result web 5
 result tests-a-d 9
 git checkout -q -B other FETCH_HEAD
 git fetch -q origin dev && git checkout -q -B other FETCH_HEAD
@@ -109,13 +110,13 @@ git push -q origin HEAD:refs/heads/dev
 merge "dev moved before the check" no "does not contain the dev tip"
 
 branch c src/a four
-result web 0
+result web 5
 result tests-a-d 8
 merge "fewer tests than the last merge" no "the last merge had 9"
 merge "fewer, with a reason" yes "1 tests fewer than the last merge: one removed" --fewer "tests-a-d=one removed"
 
 branch d src/a five
-result web 0
+result web 5
 result tests-a-d 8 1
 result tests-a-d 8
 merge "red, then green: the red run is still there" no "tests-a-d: FAILED"
@@ -126,7 +127,7 @@ if grep -qF 'tests-a-d=a full disk' <<<"$(git -C "$ORIGIN" log -1 --format=%B ch
 fi
 
 branch u src/a six
-result web 0
+result web 5
 result tests-a-d 8
 rm -f r/*
 printf 'tree=x\nsession=s\n' >r/run.99-1.start
@@ -134,15 +135,51 @@ bash scripts/ci-verdict publish s r >/dev/null
 merge "a start mark without an end" no "run 99-1 of s did not end"
 merge "the same, with a reason" yes "did not end: it was killed" --unfinished "99-1=it was killed"
 
+# record <name> <words in the record of the last merge>
+record() {
+	if grep -qF -- "$2" <<<"$(git -C "$ORIGIN" log -1 --format=%B check-results/merged)"; then echo "ok   $1"; else
+		echo "FAIL $1: $(git -C "$ORIGIN" log -1 --format=%B check-results/merged)"
+		failed=1
+	fi
+}
 branch docs docs/x.md words
 merge "documents only: merged without a verdict" yes "documents only"
+record "and it has a record" "by: documents only"
+# said <name> <words or nothing>: what the job says about dev's tip.
+said() {
+	local out
+	git fetch -q origin dev
+	out=$(RECORD_TRIES=1 bash scripts/ci-record-check FETCH_HEAD 2>&1)
+	if { [ -z "$2" ] && ! grep -q '::warning' <<<"$out"; } || { [ -n "$2" ] && grep -qF -- "$2" <<<"$out"; }; then echo "ok   $1"; else
+		echo "FAIL $1: $out"
+		failed=1
+	fi
+}
+said "a recorded merge is quiet" ""
 
 # A branch that changes the judge is not judged by it.
-branch e scripts/check-verdict 'echo "CHECK PASS"'
-merge "a commit that changes the check itself" no "changes the check itself"
+branch e scripts/ci-note '# a change to the check'
+export RUN_STATE='completed failure 6'
+merge "a change to the check, its own run red" no "is not green"
+export RUN_STATE='in_progress  6'
+merge "a change to the check, its run not ended" no "is not green"
+unset RUN_STATE
+export DRAFT=true
+merge "a draft" no "is a draft"
+unset DRAFT
+merge "a change to the check, its own run green" yes "ordinary run 777 is green"
+record "and it has a record" "by: ordinary run 777"
+if grep -qF 'tests-a-d 8' <<<"$(git -C "$ORIGIN" show check-results/merged:counts)"; then echo "ok   the counts are carried over"; else
+	echo "FAIL the counts were lost"
+	failed=1
+fi
+# Merged past the command.
+branch g src/a by-hand
+gh pr merge 6 --merge --match-head-commit "$sha"
+said "a merge without a record is said" "::warning title=merge without a record"
 
 branch f src/a seven
-result web 0
+result web 5
 result tests-a-d 8
 export REFUSE=1
 merge "gh refuses" no "gh did not merge it"

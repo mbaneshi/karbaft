@@ -72,6 +72,10 @@ count() {
 	awk '/^[0-9]+ passed, [0-9]+ failed/ {p += $1; f += $3; i += $5}
 		/^test result/ {p += $4; f += $6; i += $8}
 		/^ +[0-9]+ passed \(/ {p += $1}
+		/^ +Tests +[0-9]/ {for (n = 3; n <= NF; n++) {
+			if ($n == "passed") p += $(n - 1)
+			if ($n == "failed") f += $(n - 1)
+			if ($n == "skipped" || $n == "todo") i += $(n - 1)}}
 		END {printf "passed=%d\nfailed=%d\nignored=%d\n", p, f, i}' "$1"
 }
 if [ "${1:-}" = --count ]; then
@@ -313,7 +317,7 @@ missing = [c for k, c in wanted if k not in here]
 # new job cannot appear unnoticed; in the jobs that are not cargo, every command.
 parts = dict(line.partition(': ')[::2] for line in sys.argv[1].split('\n'))
 jobs = [m[1] for line in lines[lines.index('jobs:'):] if (m := re.match(r'  ([\w-]+):\s*$', line))]
-known = {'changes', 'check', 'deploy', 'web', 'rust', 'dashboard-e2e', 'site-e2e'}
+known = {'changes', 'check', 'deploy', 'web', 'rust', 'dashboard-e2e', 'site-e2e', 'record'}
 missing += [f'the job {j} (no part is known for it)' for j in jobs if j not in known]
 web = re.search(r'for s in (.*?); do ', parts.get('web', ''))
 scripts = shlex.split(web[1]) if web else []

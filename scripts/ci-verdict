@@ -13,7 +13,8 @@
 # the merge command (scripts/ci-merge) accepted last.
 set -euo pipefail
 here=$(CDPATH='' cd -- "$(dirname "$0")" >/dev/null && pwd)
-tree=$(git rev-parse 'HEAD^{tree}')
+head=$(git rev-parse 'HEAD^{tree}')
+tree=$head
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 
@@ -29,6 +30,10 @@ if [ "${1:-}" = publish ]; then
 	[ -n "$runs" ] || { echo "no result files in $from"; exit 1; }
 	for run in $runs; do
 		[[ $run =~ ^[0-9-]+$ ]] || { echo "not a run id: $run"; exit 1; }
+		# A commit made while the run went on must not move its results.
+		tree=
+		[ ! -f "$from/run.$run.start" ] || tree=$(sed -n 's/^tree=//p' "$from/run.$run.start")
+		[[ $tree =~ ^[0-9a-f]{40,64}$ ]] || tree=$head
 		ref=refs/heads/check-results/$tree/$session/$run
 		index=$work/index.$run
 		for f in "$from"/*."$run".result "$from"/*."$run".log "$from/run.$run.start" "$from/run.$run.end"; do

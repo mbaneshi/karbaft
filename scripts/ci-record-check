@@ -1,0 +1,22 @@
+#!/usr/bin/env bash
+# Says when a commit on dev was not merged by scripts/ci-merge (job `record`, on a
+# push to dev). It warns and never fails: a red dev would block the next release.
+# Silent until the first record exists, that is until the command is in use.
+#
+#   ci-record-check <commit on dev>
+set -euo pipefail
+commit=${1:?commit}
+[ -n "$(git ls-remote origin refs/heads/check-results/merged)" ] || exit 0
+head=$(git rev-parse -q --verify "$commit^2") || head=
+for try in $(seq "${RECORD_TRIES:-12}"); do
+	if [ -n "$head" ]; then
+		git fetch -q origin refs/heads/check-results/merged
+		if grep -qF " $head onto " <<<"$(git log --format=%s FETCH_HEAD)"; then
+			echo "recorded: $head"
+			exit 0
+		fi
+		# The record is written just after the merge.
+		[ "$try" = "${RECORD_TRIES:-12}" ] || sleep "${RECORD_WAIT:-10}"
+	fi
+done
+echo "::warning title=merge without a record::$commit on dev was not merged by scripts/ci-merge: nothing says it was checked against the dev tip of that moment."

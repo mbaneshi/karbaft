@@ -26,6 +26,16 @@ concurrency:
 # A single pull request runs the light set; dev and release carriers run the
 # full one (scripts/ci-scope.sh).
 jobs:
+  # A merge into dev that the merge command did not write down is said, not failed.
+  record:
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+      - run: bash scripts/ci-record-check "$GITHUB_SHA"
+
   # Does this change need the code checks? Pushes to dev always do. A pull
   # request does not when every changed file is under docs/ or a top-level
   # *.md, except docs/architecture/SYSTEM_MAP.md, which a test compares with

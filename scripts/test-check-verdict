@@ -14,7 +14,7 @@ for p in web fmt tests-a-d tests-doc release; do echo "$p: a command"; done
 [ "${BROWSER:-}" = 1 ] && echo "browser-site: the suite"
 true
 X
-printf 'tests-a-d 7\nrelease 4\nbrowser-site 3\n' >scripts/check-counts
+printf 'web 9\ntests-a-d 7\nrelease 4\nbrowser-site 3\n' >scripts/check-counts
 git add .; git commit -qm x
 tree=$(git rev-parse 'HEAD^{tree}'); sum=$(git hash-object scripts/mac-check)
 put() { # part exit passed failed [tree] [checker] [file]
@@ -46,6 +46,7 @@ good; put release 0 4 0 "$(printf '0%.0s' {1..40})"; want fail "release: no pass
 good; put release 0 4 0 "" abc; want fail "release: no passing result" "another mac-check"
 good; put surprise 0 4 0; want fail "unknown part" "a part nobody knows"
 rm -f r/*; want fail "no passing result" "no files at all"
+good; put web 0 3 0; want fail "web: 3 tests, scripts/check-counts says 9" "dashboard tests gone"
 good; put release 0 3 0; want fail "release: 3 tests, scripts/check-counts says 4" "a test fewer"
 good; sed -i.bak 's/^passed=4/passed=400/' r/release.g.result; want fail "numbers are not what its log says" "a number edited by hand"
 good; echo "400 0" >r/release.g.log; want fail "log is missing or was changed" "a log edited by hand"

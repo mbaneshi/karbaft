@@ -114,6 +114,26 @@ branches() { git -C "$t/origin.git" for-each-ref --format=x "refs/heads/check-re
 check "a red run" fail "published: check-results/$tree/red/" PLANT=fail AT=--doc MAC_CHECK_RESULTS="$t/res-red" MAC_CHECK_PUBLISH=red
 check "a stopped run" fail "published: check-results/$tree/stopped/" PLANT=stop AT=--doc MAC_CHECK_RESULTS="$t/res-stop" MAC_CHECK_PUBLISH=stopped
 if [ "$(branches red)$(branches stopped)" = 11 ]; then echo "ok: both are on origin"; else echo "FAIL: red and stopped runs are not on origin"; bad=1; fi
+printf ' Test Files  2 passed (2)\n      Tests  1 failed | 3 skipped | 1830 passed (1834)\n' >"$t/vitest.log"
+if [ "$(bash "$REPO/scripts/mac-check" --count "$t/vitest.log" | tr '\n' ' ')" = "passed=1830 failed=1 ignored=3 " ]; then
+	echo "ok: the dashboard's unit tests are counted"
+else
+	echo "FAIL: the dashboard's unit tests are not counted"
+	bad=1
+fi
+# A commit made while the run goes on: the results stay with the tree it started on.
+(cd "$REPO" && env PLANT=commit AT=--doc MAC_CHECK_RESULTS="$t/res-moved" MAC_CHECK_PUBLISH=moved scripts/mac-check) >"$t/out" 2>&1
+later=$(git -C "$REPO" rev-parse 'HEAD^{tree}')
+of() { git -C "$t/origin.git" for-each-ref --format='%(refname)' "refs/heads/check-results/$1/moved/"; }
+if [ "$later" != "$tree" ] && [ -n "$(of "$tree")" ] && [ -z "$(of "$later")" ] &&
+	grep -q '\.result$' <<<"$(git -C "$t/origin.git" ls-tree -r --name-only "$(of "$tree")")"; then
+	echo "ok: a commit during the run does not move its results"
+else
+	echo "FAIL: a commit during the run moved the results"
+	cat "$t/out"
+	bad=1
+fi
+clean
 check "results without a session name" fail "go together" MAC_CHECK_RESULTS="$t/res-x"
 # Killed with -9: only the start mark is on origin, published before the first part.
 (cd "$REPO" && env PLANT=kill AT=--doc MAC_CHECK_RESULTS="$t/res-kill" MAC_CHECK_PUBLISH=killed scripts/mac-check) >"$t/out" 2>&1
