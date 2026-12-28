@@ -56,7 +56,7 @@
 		justify-content: space-between;
 		gap: var(--space-gap-stack);
 		padding-block: var(--space-gap-stack);
-		border-block-end: 1px solid var(--color-border);
+		border-block-end: 1px solid var(--color-border-default);
 	}
 	.act {
 		flex-shrink: 0;

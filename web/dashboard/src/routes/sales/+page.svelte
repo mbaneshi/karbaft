@@ -463,6 +463,8 @@
 		display: inline-flex;
 		align-items: center;
 		min-block-size: var(--size-touch);
+		/* A number is read and dialled whole: the button beside it wraps instead. */
+		white-space: nowrap;
 	}
 	/* Owner, next step and date run on as one paragraph on a card. */
 	.todo .sub {
