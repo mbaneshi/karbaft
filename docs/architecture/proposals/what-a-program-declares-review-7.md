@@ -17,7 +17,7 @@ An independent reading of `what-a-program-declares.md` (7f3822ceb), a hypothesis
 ## 2. One thing twice, or two things in one
 - Twice: 5 is inside 3 and 2 (`core/src/entity/commands.rs:236-237`); row 7's "N days later" is 6 (`core/src/subscription.rs:45`); 12 is 2 today (three modules keep settings as a record); 11 runs through all the others (598 field labels sit inside the records).
 - Two or more: 9 is four things; 6 is two, listening is declared, giving is not (30 events named by hand, a subscription to an event nobody gives passes the start check, `subscription.rs:66-100`); 1 is two, who I am and whom I need (`requires` means a capability, `core/src/module.rs:714`, and is empty in all 19); 13 is two.
-- Wrong in "Today": row 4 isn't missing (26 check functions, 5 retention conditions, one "held by" rule; missing is a form for them as data). Row 8: the owner-work hook isn't on dev.
+- Wrong in "Today": row 4 isn't missing (about 24 check functions, 6 retention conditions, one "held by" rule; missing is a form for them as data). Row 8: the owner-work hook isn't on dev.
 
 ## 3. The six rules
 - 1, names last: half testable. `karb contract check` finds lost commands, records, settings, views and reads, but no workflow runs it, and it doesn't see events, permissions, jobs or subscriptions.
@@ -28,7 +28,7 @@ An independent reading of `what-a-program-declares.md` (7f3822ceb), a hypothesis
 - 6, one door: 16 is right for the builder; it leaves out about ten functions in `all/src/lib.rs`, booking_facts, shop_facts and hand-written routes for fleet, studio, booking, offers and mcp. Whether two doors are of one kind is judgement, not a test.
 
 ## 4. The dearest row to take back: row 2, records
-- Its type name becomes the table, the commands, the permissions and the event names, and these go into the hash of every log entry: old entries can't be renamed without breaking the chain.
+- Its type name becomes the table, the commands, the permissions and the event names. The type, event and command names go into the hash of every log entry, so old entries can't be renamed without breaking the chain.
 - There is no way to move stored rows to a new shape; every record is version 1.
 - It conflicts with rule 2: "adding fields only" can't turn `price_rial` into an amount with a currency; the old field stays and both must be kept equal (`shop/src/order.rs`).
 - Second dearest: the event half of row 6, for the same log.
