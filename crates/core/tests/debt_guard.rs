@@ -614,7 +614,10 @@ fn system_actors_made_outside_the_kernel() -> usize {
 /// Whether a line makes a system actor by hand: the kind given before a comma
 /// or at the end of the line, or written into an actor.
 fn makes_a_system_actor(l: &str) -> bool {
-    let given = l.contains("ActorKind::System,") || l.trim_end().ends_with("ActorKind::System");
+    // At the end of a line, with or without `;`; a comparison makes nothing.
+    let end = l.trim_end().trim_end_matches(';');
+    let last = end.ends_with("ActorKind::System") && !l.contains("==") && !l.contains("!=");
+    let given = l.contains("ActorKind::System,") || last;
     l.contains("Actor::system()")
         || (l.contains("kind") && given)
         || l.contains(".kind = ActorKind::System")
@@ -627,12 +630,17 @@ fn a_system_actor_made_by_hand_is_seen() {
         "let a = Actor::system();",
         "kind: ActorKind::System,",
         "kind: auth::ActorKind::System",
+        "let kind = ActorKind::System;",
+        "let kind = auth::ActorKind::System;",
     ] {
         assert!(makes_a_system_actor(line), "{line}");
     }
-    assert!(!makes_a_system_actor(
-        "(ActorKind::System, Op::Topup) => Ok(()),"
-    ));
+    for line in [
+        "(ActorKind::System, Op::Topup) => Ok(()),",
+        "let job = ctx.actor.kind == ActorKind::System;",
+    ] {
+        assert!(!makes_a_system_actor(line), "{line}");
+    }
 }
 
 #[test]

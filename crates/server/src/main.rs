@@ -1007,8 +1007,8 @@ async fn data_command(command: DataCommand) -> anyhow::Result<()> {
     Ok(())
 }
 
-/// `karb data import`: runs `command` once per JSONL line as the operator,
-/// holding only `<module>:manage`. Through the command registry, so the
+/// `karb data import`: runs `command` once per JSONL line as a job under the
+/// operator's name, holding only `<module>:manage`. Through the command registry, so the
 /// command's own checks and audit apply.
 async fn data_import(
     config: PathBuf,

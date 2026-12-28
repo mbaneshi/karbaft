@@ -13,7 +13,7 @@ impl Actor {
     }
 
     /// The person typing a command at the server's command line, holding
-    /// exactly `rights`, each one spelled out: never a wildcard of all.
+    /// exactly `rights`, each one spelled out: the exact `*:*` is refused.
     pub fn operator(rights: &[&str]) -> Actor {
         assert!(!rights.contains(&"*:*"), "the operator's rights are listed");
         Actor {

@@ -1868,6 +1868,21 @@ async fn data_import_loads_a_locked_module() {
     let file = dir.path().join("in.jsonl");
     std::fs::write(&file, format!("{}\n", licence_line("1", "cost"))).unwrap();
     data_import(&cfg, "licenses.import", &file).success();
+    let db = dir.path().join("data").join("karb.db");
+    let pool = sqlx::SqlitePool::connect_with(
+        sqlx::sqlite::SqliteConnectOptions::new()
+            .filename(db)
+            .read_only(true),
+    )
+    .await
+    .unwrap();
+    let by: Vec<(String, String)> = sqlx::query_as(
+        "SELECT DISTINCT actor, actor_kind FROM event_log WHERE command = 'licenses.import'",
+    )
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    assert_eq!(by, [("operator:cli".to_owned(), "system".to_owned())]);
 }
 
 #[tokio::test]
