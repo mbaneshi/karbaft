@@ -380,8 +380,8 @@ async fn noted(t: &T) -> Vec<Noted> {
     .unwrap()
 }
 
-/// An id, a day, a stored moment, a declared word, a number, yes/no and nothing: all that
-/// can't say who somebody is or what they wrote.
+/// An id, a day, a stored moment, a declared word, a number, yes/no and nothing:
+/// no free text. A number is kept as it is, whatever it stands for.
 #[tokio::test]
 async fn an_event_keeps_ids_days_declared_words_and_numbers() {
     let t = build(SETUP).await.unwrap();
@@ -415,6 +415,10 @@ async fn free_text_under_an_allowed_key_is_refused() {
         json!({"post": "09121234567"}),
         json!({"post": "01937b1e7c5a7d3e8f000123456789ab"}),
         json!({"day": "2026-13-40"}),
+        json!({"day": "+2026-01-2"}),
+        json!({"day": "2026- 1- 2"}),
+        // 36 letters are no id.
+        json!({"post": "abcdefghijklmnopqrstuvwxyzabcdefghij"}),
         json!({"day": "2026-1-2"}),
         json!({"day": "2026-12-28 مریم"}),
         json!({"day": "2026-12-28T10:00:00.000Z مریم"}),

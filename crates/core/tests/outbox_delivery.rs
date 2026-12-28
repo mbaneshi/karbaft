@@ -524,3 +524,23 @@ async fn what_did_not_go_out_is_the_owners_and_holds_no_number_and_no_text() {
     }
     assert!(!all.items[0].error.as_ref().unwrap().contains(TO));
 }
+
+#[tokio::test]
+async fn the_list_of_failures_holds_no_more_than_200() {
+    let t = T::new().await;
+    for i in 0..201 {
+        sqlx::query(
+            "INSERT INTO outbox (id, channel, recipient, body, status, attempts, next_at, created_at)
+             VALUES (?, 'sms', '', '', 'failed', 1, ?1, '2026-12-25T10:00:00.000Z')",
+        )
+        .bind(format!("f{i}"))
+        .execute(&t.pool)
+        .await
+        .unwrap();
+    }
+    let mut ctx = t.ctx();
+    ctx.actor = Actor::job(&["outbox:retry"]);
+    let mut read = Read::begin(&t.pool).await.unwrap();
+    let all = outbox::not_gone_out(&ctx, &mut read, 1000).await.unwrap();
+    assert_eq!((all.items.len(), all.total), (200, 201));
+}

@@ -58,7 +58,7 @@ fn visitor(state: &AppState) -> Ctx {
     }
 }
 
-fn with_headers(mut res: Response) -> Response {
+pub(crate) async fn with_headers(mut res: Response) -> Response {
     let h = res.headers_mut();
     h.insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
     h.insert(
@@ -76,7 +76,7 @@ async fn open(
     headers: HeaderMap,
 ) -> Response {
     if !tag_shape_ok(&tag) {
-        return with_headers(not_found(&state).await);
+        return with_headers(not_found(&state).await).await;
     }
     let ua = headers
         .get(header::USER_AGENT)
@@ -114,5 +114,5 @@ async fn open(
         ) => not_found(&state).await,
         Err(e) => server_error(&state, "demo link", &format!("{e:?}")),
     };
-    with_headers(res)
+    with_headers(res).await
 }

@@ -156,15 +156,19 @@ pub struct Audit<'a> {
     /// `<entity_type>.<verb>`, e.g. `deal.won`.
     pub event: &'a str,
     /// The names of the fields it changed.
-    pub changed: &'a [&'a str],
+    pub changed: &'a [&'static str],
 }
 
 /// Whether `values` may stand in the log: an object with no key outside
 /// `keys` and no text but an id, a day, a moment or one of `words`. The error names
 /// the key, never the value.
-fn only_plain(values: &Value, keys: &[&str], words: &[&str]) -> anyhow::Result<()> {
+fn only_plain(values: &Value, keys: &[&str], words: &[&'static str]) -> anyhow::Result<()> {
     let id = |s: &str| s.len() == 36 && uuid::Uuid::try_parse(s).is_ok();
-    let day = |s: &str| s.len() == 10 && chrono::NaiveDate::parse_from_str(s, "%Y-%m-%d").is_ok();
+    // One form only: what the parsed day writes back.
+    let day = |s: &str| {
+        chrono::NaiveDate::parse_from_str(s, "%Y-%m-%d")
+            .is_ok_and(|d| d.format("%Y-%m-%d").to_string() == s)
+    };
     let values = values
         .as_object()
         .context("K6: logged values are an object")?;
@@ -219,7 +223,7 @@ impl Tx {
         a: Audit<'_>,
         before: Option<Value>,
         after: Option<Value>,
-        words: &[&str],
+        words: &[&'static str],
     ) -> Result<(), CommandError> {
         for side in [&before, &after].into_iter().flatten() {
             only_plain(side, a.changed, words)?;
