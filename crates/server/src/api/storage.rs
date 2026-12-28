@@ -408,19 +408,16 @@ async fn small(
     }
     let subject = caller.subject_for(q.subject.as_deref())?;
     // Before the body is read: a refused attempt costs nothing.
-    let turn = match caller.limits {
-        Some(_) => Some(
-            state
-                .files
-                .try_member_turn(&subject)
-                .ok_or_else(Problem::rate_limited)?,
-        ),
-        None => None,
-    };
     let now = karb_core::clock::Clock::now(state.clock.as_ref());
-    if caller.limits.is_some() && !state.files.member_may_upload(&subject, now) {
-        return Err(Problem::rate_limited());
-    }
+    let turn = if caller.limits.is_some() {
+        let busy = || Problem::rate_limited(Problem::BUSY_WAIT);
+        let turn = state.files.try_member_turn(&subject).ok_or_else(busy)?;
+        let counted = state.files.member_may_upload(&subject, now);
+        counted.map_err(Problem::rate_limited)?;
+        Some(turn)
+    } else {
+        None
+    };
     let cap = state.config.storage.site_cap_bytes;
     // Full already: refused before the body is read.
     state.files.check_site_cap(cap, 1, now).await?;

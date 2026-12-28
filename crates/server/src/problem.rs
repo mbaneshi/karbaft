@@ -1,11 +1,13 @@
 //! RFC 9457 problem+json responses: the single error shape of the HTTP API.
 
+use crate::forms::RateLimiter;
 use axum::{
     Json,
     extract::rejection::JsonRejection,
     http::{StatusCode, header},
     response::{IntoResponse, Response},
 };
+use chrono::Duration;
 use karb_core::agent::AgentError;
 use karb_core::auth::AuthError;
 use karb_core::command::{CommandError, FieldErrors};
@@ -30,12 +32,18 @@ enum Number {
     CurrentVersion(i64),
     /// `left`: tries a one-time code still allows (#192).
     Left(i64),
+    /// Nanoseconds until the same request may pass: the header, not the body.
+    Wait(i64),
     /// `unfinished` and `charged_rial`: a stopped chat turn and what the
     /// wallet took for it, left out when that is not known.
     Unfinished(Option<i64>),
 }
 
 impl Problem {
+    /// The wait told where only so many run at once: nobody knows when a place
+    /// comes free, so it is short and fixed, as for the busy database.
+    pub(crate) const BUSY_WAIT: Duration = Duration::seconds(5);
+
     pub fn new(status: StatusCode, code: &'static str, detail: impl Into<String>) -> Problem {
         Problem {
             status,
@@ -156,32 +164,34 @@ impl Problem {
         Problem::invalid(errors)
     }
 
-    pub fn rate_limited() -> Problem {
-        Problem::new(
-            StatusCode::TOO_MANY_REQUESTS,
-            "rate_limited",
-            "too many attempts; try again shortly",
-        )
+    /// A full limit as a problem: it cannot be made without its wait.
+    pub(crate) fn full(code: &'static str, detail: impl Into<String>, wait: Duration) -> Problem {
+        Problem {
+            number: Some(Number::Wait(wait.num_nanoseconds().unwrap_or(i64::MAX))),
+            ..Problem::new(StatusCode::TOO_MANY_REQUESTS, code, detail)
+        }
+    }
+
+    pub fn rate_limited(wait: Duration) -> Problem {
+        let detail = "too many attempts; try again shortly";
+        Problem::full("rate_limited", detail, wait)
     }
 
     /// Every slot for a bounded piece of work stayed taken past the wait:
     /// nothing was done, the same request can be sent again. Not a rate
     /// limit, which is about what this caller did.
     pub fn busy() -> Problem {
-        Problem::new(
-            StatusCode::TOO_MANY_REQUESTS,
+        Problem::full(
             "server.busy",
             "the server is busy; try again",
+            Problem::BUSY_WAIT,
         )
     }
 
     /// Too many failed sign-ins from this address or for this username (#53).
-    pub fn too_many_attempts() -> Problem {
-        Problem::new(
-            StatusCode::TOO_MANY_REQUESTS,
-            "auth.too_many_attempts",
-            "too many failed sign-in attempts; try again later",
-        )
+    pub fn too_many_attempts(wait: Duration) -> Problem {
+        let detail = "too many failed sign-in attempts; try again later";
+        Problem::full("auth.too_many_attempts", detail, wait)
     }
 
     /// Logs the real error; the response carries only a generic detail.
@@ -211,7 +221,7 @@ impl From<AuthError> for Problem {
                 "auth.invalid_credentials",
                 "invalid username or password",
             ),
-            AuthError::Busy => Problem::rate_limited(),
+            AuthError::Busy => Problem::rate_limited(Problem::BUSY_WAIT),
             // 403, not 401: the caller is signed in, only the check failed.
             AuthError::WrongPassword => Problem::new(
                 StatusCode::FORBIDDEN,
@@ -484,7 +494,7 @@ impl IntoResponse for Problem {
                     body.insert("charged_rial".into(), json!(rial));
                 }
             }
-            None => {}
+            Some(Number::Wait(_)) | None => {}
         }
         if let Some(errors) = self.errors {
             body.insert("errors".into(), json!(errors.messages));
@@ -495,7 +505,10 @@ impl IntoResponse for Problem {
             header::CONTENT_TYPE,
             header::HeaderValue::from_static("application/problem+json"),
         );
-        res
+        match self.number {
+            Some(Number::Wait(nanos)) => RateLimiter::full(Duration::nanoseconds(nanos), res),
+            _ => res,
+        }
     }
 }
 

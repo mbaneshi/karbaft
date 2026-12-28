@@ -2,11 +2,15 @@
 //! link management and the invocation listing. All against `FakeAi`.
 
 mod bot_common;
+#[path = "common/wait.rs"]
+mod wait;
 
-use axum::http::StatusCode;
+use axum::body::Body;
+use axum::http::{Request, StatusCode, header};
 use bot_common::*;
 use karb_core::auth::create_user;
 use serde_json::{Value, json};
+use tower::ServiceExt;
 
 #[tokio::test]
 async fn bot_flow_link_chat_and_review() {
@@ -820,4 +824,20 @@ async fn concurrent_misses_cannot_pass_the_limit() {
             .all(|s| *s == StatusCode::NOT_FOUND || *s == StatusCode::TOO_MANY_REQUESTS)
     );
     assert_eq!(answered, 20, "{statuses:?}");
+}
+
+#[tokio::test]
+async fn a_full_redeem_limit_tells_the_wait_that_is_left() {
+    let t = setup().await;
+    let ago = karb_core::clock::Clock::now(t.state.clock.as_ref()) - chrono::Duration::seconds(200);
+    for _ in 0..5 {
+        t.state.bot_limits.by_ref.record("ext:w", ago);
+    }
+    let body = json!({"code": "127-000000", "external_ref": "ext:w"}).to_string();
+    let req = Request::post("/v1/bot/links/redeem")
+        .header(header::CONTENT_TYPE, "application/json")
+        .body(Body::from(body))
+        .unwrap();
+    let res = t.app.clone().oneshot(req).await.unwrap();
+    wait::told_of(res.status(), res.headers(), 600, 200);
 }

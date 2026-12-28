@@ -10,6 +10,7 @@
 
 use crate::app::AppState;
 use crate::forms::{ClientKey, RateLimiter};
+use crate::problem::Problem;
 use async_trait::async_trait;
 use axum::{
     Router,
@@ -242,15 +243,16 @@ fn query_of(uri: &Uri) -> Query {
 /// The limits shared by both methods; `Some(response)` when the request is refused.
 fn limited(state: &AppState, provider: &str, client: &str, now: DateTime<Utc>) -> Option<Response> {
     let inbound = &state.inbound;
-    if inbound.by_route.allow(provider, now)
-        && inbound
-            .by_address
-            .allow(&format!("{provider}:{client}"), now)
-    {
-        return None;
-    }
+    let address = format!("{provider}:{client}");
+    let (route, own) = (&inbound.by_route, &inbound.by_address);
+    // Every call of an address is the route's too, so only a refused route can
+    // find the address full for longer.
+    let wait = match route.take(provider, now) {
+        Err(wait) => wait.max(own.retry_after(&address, now).unwrap_or_default()),
+        Ok(()) => own.take(&address, now).err()?,
+    };
     inbound.count(provider, "limited");
-    Some(plain(StatusCode::TOO_MANY_REQUESTS, "slow down"))
+    Some(Problem::rate_limited(wait).into_response())
 }
 
 async fn receive(

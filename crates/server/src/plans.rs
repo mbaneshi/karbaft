@@ -275,8 +275,8 @@ async fn buy(
         .await;
     };
     let now = state.clock.now();
-    if !state.plans.checkout_limiter.allow(&client, now) {
-        let mut res = notice(
+    if let Err(wait) = state.plans.checkout_limiter.take(&client, now) {
+        let res = notice(
             &state,
             StatusCode::TOO_MANY_REQUESTS,
             "plans.rate_limited",
@@ -284,9 +284,7 @@ async fn buy(
             "تلاش‌ها زیاد بود؛ چند دقیقه بعد دوباره امتحان کنید.",
         )
         .await;
-        res.headers_mut()
-            .insert(header::RETRY_AFTER, HeaderValue::from_static("600"));
-        return res;
+        return RateLimiter::full(wait, res);
     }
     let ctx = Ctx {
         lang: None,

@@ -4,6 +4,8 @@
 //! approves, and nothing outside what records opted in to is reachable.
 #![cfg(all(feature = "mcp", feature = "shop"))]
 
+#[path = "common/wait.rs"]
+mod wait;
 use axum::{
     Router,
     body::Body,
@@ -731,4 +733,22 @@ async fn an_update_sends_only_what_changes() {
     let body = tool(&t, &key, "shop_product__update", hidden).await;
     assert_eq!(body["result"]["isError"], true, "{body}");
     assert!(body.to_string().contains("/data/slug"), "{body}");
+}
+
+#[tokio::test]
+async fn a_full_minute_tells_the_wait_that_is_left() {
+    let t = setup().await;
+    let (_, key) = new_key(&t).await;
+    let ping = json!({"jsonrpc": "2.0", "id": 1, "method": "ping"});
+    for _ in 0..120 {
+        assert_eq!(mcp(&t, &key, ping.clone()).await.0, StatusCode::OK);
+    }
+    tokio::time::sleep(std::time::Duration::from_millis(1100)).await;
+    let req = Request::post("/v1/mcp")
+        .header(header::AUTHORIZATION, format!("Bearer {key}"))
+        .header(header::CONTENT_TYPE, "application/json")
+        .body(Body::from(ping.to_string()))
+        .unwrap();
+    let res = t.app.clone().oneshot(req).await.unwrap();
+    wait::told_of(res.status(), res.headers(), 60, 1);
 }

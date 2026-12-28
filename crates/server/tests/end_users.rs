@@ -3,6 +3,8 @@
 //! directions, sign-out, export, erasure, the operator list (masked), and
 //! the `/u/` pages being absent unless configured.
 
+#[path = "common/wait.rs"]
+mod wait;
 use async_trait::async_trait;
 use axum::{
     Router,
@@ -389,6 +391,7 @@ async fn codes_are_throttled_per_phone() {
     let r = ask_code(&t, "198.51.100.50", PHONE).await;
     assert_eq!(r.status, StatusCode::TOO_MANY_REQUESTS);
     assert!(r.headers.contains_key(header::RETRY_AFTER));
+    wait::told_of(r.status, &r.headers, 3600, 0);
     assert_eq!(t.sms.sent.lock().unwrap().len(), 5);
     // Another phone still gets one.
     assert_eq!(
@@ -1725,4 +1728,23 @@ async fn the_sign_in_page_links_privacy_only_once_published() {
     publish_privacy(&t).await;
     let page = call(&t, "GET", "/u/sign-in", "10.0.0.1", None, &[]).await;
     assert!(page.body.contains(link), "{}", page.body);
+}
+
+#[tokio::test]
+async fn full_limits_tell_the_wait_that_is_left() {
+    let t = setup().await;
+    let ago = |secs| {
+        karb_core::clock::Clock::now(t.state.clock.as_ref()) - chrono::Duration::seconds(secs)
+    };
+    let ip = "198.51.100.61";
+    for _ in 0..10 {
+        t.state.end_users.codes_by_ip.record(ip, ago(600));
+    }
+    let r = ask_code(&t, ip, PHONE).await;
+    wait::told_of(r.status, &r.headers, 3600, 600);
+    for _ in 0..20 {
+        t.state.end_users.wrong_by_ip.record(ip, ago(300));
+    }
+    let r = verify(&t, ip, PHONE, "123456").await;
+    wait::told_of(r.status, &r.headers, 900, 300);
 }

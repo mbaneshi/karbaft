@@ -1,5 +1,7 @@
 #![cfg(feature = "leads")]
 
+#[path = "common/wait.rs"]
+mod wait;
 use axum::{
     Router,
     body::Body,
@@ -932,4 +934,21 @@ async fn a_form_sent_while_the_database_is_busy_comes_back_filled_with_a_sentenc
     let (status, _, body) = submit(&t, GOOD).await;
     assert_eq!(status, StatusCode::SEE_OTHER, "{body}");
     assert_eq!(leads(&t).await.len(), 1);
+}
+
+#[tokio::test]
+async fn a_full_form_limit_tells_the_wait_that_is_left() {
+    let t = setup(false).await;
+    let ago = karb_core::clock::Clock::now(t.state.clock.as_ref()) - chrono::Duration::seconds(200);
+    for _ in 0..5 {
+        t.state.intake_limiter.record("203.0.113.44", ago);
+    }
+    let peer: SocketAddr = "203.0.113.44:40000".parse().unwrap();
+    let req = Request::post("/f/home/contact")
+        .header(header::CONTENT_TYPE, "application/x-www-form-urlencoded")
+        .extension(ConnectInfo(peer))
+        .body(Body::from(form(GOOD)))
+        .unwrap();
+    let res = t.app.clone().oneshot(req).await.unwrap();
+    wait::told_of(res.status(), res.headers(), 600, 200);
 }

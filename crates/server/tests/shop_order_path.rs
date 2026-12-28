@@ -4,6 +4,8 @@
 
 #![cfg(feature = "shop")]
 
+#[path = "common/wait.rs"]
+mod wait;
 use axum::{
     Router,
     body::Body,
@@ -1778,4 +1780,38 @@ async fn the_order_stores_the_consent_the_page_showed_in_every_language() {
         assert_eq!(rows.len(), 1, "{lang}");
         assert_eq!(rows[0]["agreed_to"].as_str().unwrap(), shown, "{lang}");
     }
+}
+
+/// A buyer's page is read after a redirect, perhaps later: what is left by
+/// then is told, not what was left when the send was refused.
+#[tokio::test]
+async fn a_refused_order_tells_the_wait_that_is_left_when_it_is_read() {
+    let t = setup(true).await;
+    for _ in 0..5 {
+        let (status, body) = order_from_shared(&t, "case:1", MOBILE).await;
+        assert_eq!(status, StatusCode::SEE_OTHER, "{body}");
+    }
+    let (action, mut fields) = filled(&t, "case:1").await;
+    fields.push(("agree", "1".to_owned()));
+    let body: String = fields
+        .iter()
+        .map(|(k, v)| format!("{k}={}&", v.replace(' ', "+")))
+        .collect();
+    let peer = SocketAddr::from(([203, 0, 113, SHARED], 40000));
+    let req = Request::post(&action)
+        .header(header::CONTENT_TYPE, "application/x-www-form-urlencoded")
+        .extension(ConnectInfo(peer))
+        .body(Body::from(body))
+        .unwrap();
+    let to = send(&t, req).await.1.expect("a redirect");
+    assert!(to.contains("?again="), "{to}");
+    let read = async || {
+        let req = Request::get(&to).body(Body::empty()).unwrap();
+        let res = t.app.clone().oneshot(req).await.unwrap();
+        wait::told(res.status(), res.headers())
+    };
+    let first = read().await;
+    assert!((500..=600).contains(&first), "{first}");
+    tokio::time::sleep(std::time::Duration::from_millis(1100)).await;
+    assert!(read().await < first);
 }

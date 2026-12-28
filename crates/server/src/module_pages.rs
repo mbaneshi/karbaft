@@ -355,15 +355,15 @@ async fn submit(
             let refusal = Refusal {
                 errors,
                 values,
-                limited: false,
+                limited: None,
             };
             answer_refusal(state, module, page, uri, input, refusal, lane).await
         }
-        Outcome::Limited { values } => {
+        Outcome::Limited { values, wait } => {
             let refusal = Refusal {
                 errors: BTreeMap::from([("limit".to_owned(), "limit".to_owned())]),
                 values,
-                limited: true,
+                limited: Some(state.clock.now() + wait),
             };
             answer_refusal(state, module, page, uri, input, refusal, lane).await
         }
@@ -373,7 +373,7 @@ async fn submit(
             let refusal = Refusal {
                 errors: BTreeMap::from([("busy".to_owned(), "busy".to_owned())]),
                 values,
-                limited: false,
+                limited: None,
             };
             answer_refusal(state, module, page, uri, input, refusal, lane).await
         }
@@ -422,12 +422,12 @@ async fn refused(
         res.headers_mut()
             .insert(header::RETRY_AFTER, HeaderValue::from_static("5"));
     }
-    if refusal.limited && res.status() == StatusCode::OK {
-        *res.status_mut() = StatusCode::TOO_MANY_REQUESTS;
-        res.headers_mut()
-            .insert(header::RETRY_AFTER, HeaderValue::from_static("600"));
+    match refusal.limited {
+        Some(until) if res.status() == StatusCode::OK => {
+            forms::RateLimiter::full(until - state.clock.now(), res)
+        }
+        _ => res,
     }
-    res
 }
 
 /// The enabled modules' sitemap entries; a failing one is logged and left out.

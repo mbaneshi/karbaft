@@ -45,6 +45,8 @@ async fn pack_with_booking_block_refused_without_appointments_module() {
 }
 #[cfg(feature = "appointments")]
 mod booking_common;
+#[path = "common/wait.rs"]
+mod wait;
 
 #[cfg(feature = "appointments")]
 mod flow {
@@ -1121,5 +1123,94 @@ mod wording {
             .unwrap();
         assert_eq!(out["provider_label"], "سالن");
         assert_eq!(out["provider_question"], "کدام سالن؟");
+    }
+}
+
+/// The clock of these pages stands still, so every wait is exact.
+mod full {
+    use crate::booking_common::*;
+    use crate::wait::told;
+    use axum::body::Body;
+    use axum::extract::ConnectInfo;
+    use axum::http::Request;
+    use chrono::Duration;
+    use std::net::SocketAddr;
+    use tower::ServiceExt;
+
+    const IP: &str = "203.0.113.7";
+
+    async fn wait(t: &T, uri: &str, body: String) -> i64 {
+        let peer: SocketAddr = format!("{IP}:40000").parse().unwrap();
+        let req = Request::post(uri)
+            .header("content-type", "application/x-www-form-urlencoded")
+            .extension(ConnectInfo(peer))
+            .body(Body::from(body))
+            .unwrap();
+        let res = t.app.clone().oneshot(req).await.unwrap();
+        told(res.status(), res.headers())
+    }
+
+    #[tokio::test]
+    async fn every_booking_limit_tells_the_wait_that_is_left() {
+        let t = setup(Setup {
+            settings: serde_json::json!({"sms_code": true}),
+            codes_per_hour: Some(1),
+            ..Setup::default()
+        })
+        .await;
+        let ago = |secs| now() - Duration::seconds(secs);
+        let token = tokens(main_of(&day_page(&t).await))[0].clone();
+        let form = format!(
+            "token={token}&name=x&mobile={MOBILE}&s={}&p={}&d={WED}",
+            t.svc, t.p1
+        );
+        let (hold_at, confirm_at) = ("/b/book/bk/hold", "/b/book/bk/confirm");
+        let confirm = || "booking=x&code=1".to_owned();
+        let limits = t.state.booking_limits.clone();
+
+        // The codes: the site's hour, then the phone's, then the address's.
+        limits.codes_site.record("site", ago(600));
+        assert_eq!(wait(&t, hold_at, form.clone()).await, 3000);
+        for _ in 0..5 {
+            t.state.end_users.codes_by_phone.record(MOBILE, ago(500));
+        }
+        assert_eq!(wait(&t, hold_at, form.clone()).await, 3100);
+        for _ in 0..5 {
+            limits.codes_by_ip.record(IP, ago(400));
+        }
+        assert_eq!(wait(&t, hold_at, form.clone()).await, 3200);
+
+        // Wrong codes, then the address's own limit before everything else.
+        for _ in 0..20 {
+            limits.wrong_by_ip.record(IP, ago(300));
+        }
+        assert_eq!(wait(&t, confirm_at, confirm()).await, 600);
+        for _ in 0..30 {
+            t.state.booking_limiter.record(IP, ago(200));
+        }
+        assert_eq!(wait(&t, hold_at, form.clone()).await, 400);
+        assert_eq!(wait(&t, confirm_at, confirm()).await, 400);
+        for _ in 0..5 {
+            t.state.intake_limiter.record(IP, ago(100));
+        }
+        assert_eq!(wait(&t, "/b/cancel/x", String::new()).await, 500);
+    }
+
+    #[tokio::test]
+    async fn a_wait_that_is_over_lets_the_next_one_in() {
+        let mut t = setup(Setup::default()).await;
+        for _ in 0..30 {
+            let ago = now() - Duration::seconds(180);
+            t.state.booking_limiter.record(IP, ago);
+        }
+        let confirm = [("booking", "x"), ("code", "1")];
+        for (after, left) in [(0, 420), (6, 60)] {
+            advance(&mut t, after);
+            let body = "booking=x&code=1".to_owned();
+            assert_eq!(wait(&t, "/b/book/bk/confirm", body).await, left);
+        }
+        advance(&mut t, 7);
+        let (status, _, _) = post(&t, "/b/book/bk/confirm", &confirm).await;
+        assert_ne!(status, axum::http::StatusCode::TOO_MANY_REQUESTS);
     }
 }

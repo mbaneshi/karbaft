@@ -564,7 +564,7 @@ fn code_text(site: &str, code: &str) -> String {
     w("bk_sms").replace("{site}", site).replace("{code}", code)
 }
 
-/// A 429 from a code limit, with the wait it gives.
+/// A 429 with the wait its limit gives.
 async fn limited(
     state: &AppState,
     wait: Duration,
@@ -572,12 +572,8 @@ async fn limited(
     title: &str,
     message: &str,
 ) -> Response {
-    let mut res = notice(state, StatusCode::TOO_MANY_REQUESTS, code, title, message).await;
-    let secs = wait.num_seconds().max(1).to_string();
-    if let Ok(v) = HeaderValue::try_from(secs) {
-        res.headers_mut().insert(header::RETRY_AFTER, v);
-    }
-    res
+    let res = notice(state, StatusCode::TOO_MANY_REQUESTS, code, title, message).await;
+    RateLimiter::full(wait, res)
 }
 
 /// Runs `appointment.release_hold` as the system: the code never went out.
@@ -612,18 +608,9 @@ async fn release_hold(state: &AppState, booking: &str) {
     }
 }
 
-async fn rate_limited(state: &AppState) -> Response {
-    let mut res = notice(
-        state,
-        StatusCode::TOO_MANY_REQUESTS,
-        "intake.rate_limited",
-        w("bk_many_t"),
-        w("bk_many_m"),
-    )
-    .await;
-    res.headers_mut()
-        .insert(header::RETRY_AFTER, HeaderValue::from_static("600"));
-    res
+async fn rate_limited(state: &AppState, wait: Duration) -> Response {
+    let code = "intake.rate_limited";
+    limited(state, wait, code, w("bk_many_t"), w("bk_many_m")).await
 }
 
 fn see_other(state: &AppState, to: String) -> Response {
@@ -746,8 +733,9 @@ pub async fn hold(
     }
 
     // 2. Per-address limit; every submission past the honeypot counts.
-    if !state.booking_limiter.allow(&client, state.clock.now()) {
-        return rate_limited(&state).await;
+    let now = state.clock.now();
+    if let Err(wait) = state.booking_limiter.take(&client, now) {
+        return rate_limited(&state, wait).await;
     }
 
     // Only these fields are read; anything else (e.g. `cancel_base`) is
@@ -811,20 +799,19 @@ pub async fn hold(
         let by_ip = &state.booking_limits.codes_by_ip;
         let by_phone = &state.end_users.codes_by_phone;
         let site = &state.booking_limits.codes_site;
-        let refused = if !by_ip.allow(&client, now) {
-            Some(by_ip.retry_after(&client, now))
-        } else if !by_phone.allow(phone, now) {
+        let refused = if let Err(wait) = by_ip.take(&client, now) {
+            Some(wait)
+        } else if let Err(wait) = by_phone.take(phone, now) {
             by_ip.refund(&client);
-            Some(by_phone.retry_after(phone, now))
-        } else if !site.allow("site", now) {
+            Some(wait)
+        } else if let Err(wait) = site.take("site", now) {
             by_phone.refund(phone);
             by_ip.refund(&client);
-            Some(site.retry_after("site", now))
+            Some(wait)
         } else {
             None
         };
         if let Some(wait) = refused {
-            let wait = wait.unwrap_or_else(|| Duration::hours(1));
             tracing::warn!(code = "booking.codes_limited", "booking hold refused");
             return limited(
                 &state,
@@ -1141,8 +1128,8 @@ pub async fn confirm(
         return closed(&state).await;
     }
     let now = state.clock.now();
-    if !state.booking_limiter.allow(&client, now) {
-        return rate_limited(&state).await;
+    if let Err(wait) = state.booking_limiter.take(&client, now) {
+        return rate_limited(&state, wait).await;
     }
     // Too many wrong codes from this address: refused before confirm runs.
     if let Some(wait) = state.booking_limits.wrong_by_ip.retry_after(&client, now) {
@@ -1357,8 +1344,9 @@ async fn run_cancel(state: &AppState, token: &str, client: &str, cancel: bool) -
     if !state.modules.is_enabled(MODULE) {
         return closed(state).await;
     }
-    if !state.intake_limiter.allow(client, state.clock.now()) {
-        return rate_limited(state).await;
+    let now = state.clock.now();
+    if let Err(wait) = state.intake_limiter.take(client, now) {
+        return rate_limited(state, wait).await;
     }
     let input = json!({ "token": token, "cancel": cancel });
     let out = match state

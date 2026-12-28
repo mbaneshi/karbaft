@@ -7,6 +7,7 @@ use axum::{
     response::{IntoResponse, Response},
     routing::{get, post},
 };
+use chrono::Duration;
 use karb_core::auth::{self, Actor};
 use karb_core::phone_signin::{self, CodeError, Purpose};
 use karb_core::policy::Decision;
@@ -117,15 +118,7 @@ async fn login(
     .max();
     if let Some(wait) = wait {
         tracing::warn!(client = %client, "sign-in throttled");
-        let secs = wait.num_seconds().max(1).to_string();
-        return Ok((
-            [(
-                header::RETRY_AFTER,
-                HeaderValue::from_str(&secs).expect("digits"),
-            )],
-            Problem::too_many_attempts(),
-        )
-            .into_response());
+        return Err(Problem::too_many_attempts(wait));
     }
     let token = match state
         .passwords
@@ -304,29 +297,14 @@ fn code_problem(e: CodeError, country: Country) -> Problem {
             "auth.phone_taken",
             "another user has this phone",
         ),
-        CodeError::TooSoon { .. } => too_many_codes(),
+        CodeError::TooSoon { wait_secs } => too_many_codes(Duration::seconds(wait_secs)),
         CodeError::Other(e) => Problem::internal(&e),
     }
 }
 
-fn too_many_codes() -> Problem {
-    Problem::new(
-        StatusCode::TOO_MANY_REQUESTS,
-        "auth.too_many_codes",
-        "too many codes asked for; try again later",
-    )
-}
-
-fn retry_after(wait: chrono::Duration, p: Problem) -> Response {
-    let secs = wait.num_seconds().max(1).to_string();
-    (
-        [(
-            header::RETRY_AFTER,
-            HeaderValue::from_str(&secs).expect("digits"),
-        )],
-        p,
-    )
-        .into_response()
+fn too_many_codes(wait: Duration) -> Problem {
+    let detail = "too many codes asked for; try again later";
+    Problem::full("auth.too_many_codes", detail, wait)
 }
 
 /// What the sign-in screen may offer, asked before anyone is signed in:
@@ -362,7 +340,7 @@ fn admit(state: &AppState, client: &str, raw: &str) -> Result<String, Response> 
     let now = state.clock.now();
     if let Some(wait) = pc.wait(client, &phone, now) {
         tracing::warn!(client = %client, "sign-in code throttled");
-        return Err(retry_after(wait, too_many_codes()));
+        return Err(too_many_codes(wait).into_response());
     }
     pc.count_request(client, &phone, now);
     Ok(phone)
@@ -405,7 +383,7 @@ async fn verify_code(
     let now = state.clock.now();
     if let Some(wait) = pc.wrong_by_ip.retry_after(&client, now) {
         tracing::warn!(client = %client, "sign-in code check throttled");
-        return Ok(retry_after(wait, Problem::too_many_attempts()));
+        return Err(Problem::too_many_attempts(wait));
     }
     let user_id = match phone_signin::check_sign_in(&state.pool, &phone, &body.code, now).await {
         Ok(u) => u,
@@ -497,7 +475,7 @@ async fn verify_phone(
     let pc = &state.phone_codes;
     let now = state.clock.now();
     if let Some(wait) = pc.wrong_by_ip.retry_after(&client, now) {
-        return Ok(retry_after(wait, Problem::too_many_attempts()));
+        return Err(Problem::too_many_attempts(wait));
     }
     match phone_signin::confirm_verify(&state.pool, &user.sub, &body.phone, &body.code, now).await {
         Ok(()) => Ok(StatusCode::NO_CONTENT.into_response()),

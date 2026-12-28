@@ -211,21 +211,8 @@ impl IntoResponse for Answer {
 fn limited(state: &AppState, caller: &McpCaller) -> Option<Response> {
     let now = state.clock.now();
     // One step under one lock: calls at the same moment cannot all pass.
-    if state.mcp_limits.allow(&caller.key_id, now) {
-        return None;
-    }
-    let wait = state.mcp_limits.retry_after(&caller.key_id, now);
-    let secs = wait.map_or(1, |w| w.num_seconds().max(1)).to_string();
-    Some(
-        (
-            [(
-                header::RETRY_AFTER,
-                HeaderValue::from_str(&secs).expect("digits"),
-            )],
-            Problem::rate_limited(),
-        )
-            .into_response(),
-    )
+    let wait = state.mcp_limits.take(&caller.key_id, now).err()?;
+    Some(Problem::rate_limited(wait).into_response())
 }
 
 /// The one line every call leaves: which key, what, how it ended and how

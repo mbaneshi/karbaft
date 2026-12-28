@@ -300,11 +300,10 @@ fn refused(why: Refusal) -> Problem {
         Refusal::Busy => "document.busy",
         Refusal::NoRoom => "document.no_room",
     };
-    let status = match why {
-        Refusal::Busy | Refusal::NoRoom => StatusCode::TOO_MANY_REQUESTS,
-        _ => StatusCode::UNPROCESSABLE_ENTITY,
-    };
-    Problem::new(status, code, why.to_string())
+    match why {
+        Refusal::Busy | Refusal::NoRoom => Problem::full(code, why.to_string(), Problem::BUSY_WAIT),
+        _ => Problem::new(StatusCode::UNPROCESSABLE_ENTITY, code, why.to_string()),
+    }
 }
 
 /// One agent turn as the agent of the signed-in person.

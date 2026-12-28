@@ -4,6 +4,8 @@
 //! hour, a per-site daily cap; no account enumeration; operators need the
 //! code and the password; Bale gets the code too when the user linked it.
 
+#[path = "common/wait.rs"]
+mod wait;
 use async_trait::async_trait;
 use axum::{
     Router,
@@ -257,6 +259,7 @@ async fn per_phone_limits_resend_gap_and_window() {
     assert_eq!(r.status, StatusCode::TOO_MANY_REQUESTS);
     assert_eq!(r.code(), "auth.too_many_codes");
     assert!(r.headers.get(header::RETRY_AFTER).is_some());
+    wait::told_of(r.status, &r.headers, 60, 0);
     ask(&t, "10.0.0.3", "09351112233").await;
     let u = ask(&t, "10.0.0.4", "09351112233").await;
     assert_eq!(u.status, StatusCode::TOO_MANY_REQUESTS);
@@ -498,4 +501,16 @@ async fn the_sign_in_methods_say_whether_a_code_can_be_sent() {
     .await;
     assert_eq!(r.status, StatusCode::OK);
     assert_eq!(r.body, json!({"code": false}));
+}
+
+#[tokio::test]
+async fn too_many_wrong_codes_tell_the_wait_that_is_left() {
+    let t = setup().await;
+    let ago = karb_core::clock::Clock::now(&SystemClock) - chrono::Duration::seconds(300);
+    for _ in 0..20 {
+        t.state.phone_codes.wrong_by_ip.record("10.0.0.8", ago);
+    }
+    let r = verify(&t, "10.0.0.8", PHONE, "123456", None).await;
+    wait::told_of(r.status, &r.headers, 900, 300);
+    assert_eq!(r.code(), "auth.too_many_attempts");
 }

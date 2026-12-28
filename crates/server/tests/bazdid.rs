@@ -1,6 +1,8 @@
 //! Bazdid (visitor analytics v2): privacy guarantees, the beacon's limits,
 //! retention, and the read API shapes.
 
+#[path = "common/wait.rs"]
+mod wait;
 use axum::{
     Router,
     body::Body,
@@ -623,4 +625,22 @@ async fn public_pages_carry_the_beacon() {
     // light/dark choice, written when they press the switch; no cookie.
     assert_eq!(body.matches("localStorage.setItem").count(), 1);
     assert!(!body.contains("cookie"));
+}
+
+#[tokio::test]
+async fn a_full_beacon_limit_tells_the_wait_that_is_left() {
+    let (app, state, _d) = setup().await;
+    let ago = karb_core::clock::Clock::now(state.clock.as_ref()) - chrono::Duration::seconds(15);
+    for _ in 0..60 {
+        state.beacon_limiter.record("2.57.3.11", ago);
+    }
+    let req = Request::post("/a/e")
+        .header(header::USER_AGENT, UA)
+        .header("x-forwarded-for", "2.57.3.11")
+        .body(Body::from(r#"{"p":"/","s":1}"#))
+        .unwrap();
+    let res = app.oneshot(req).await.unwrap();
+    wait::told_of(res.status(), res.headers(), 60, 15);
+    let body = res.into_body().collect().await.unwrap().to_bytes();
+    assert!(body.is_empty(), "the header only");
 }

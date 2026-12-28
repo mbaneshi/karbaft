@@ -7,13 +7,14 @@ use crate::analytics::Visit;
 use crate::api::auth::Statistics;
 use crate::api::bazdid::Numbers;
 use crate::app::AppState;
-use crate::forms::ClientKey;
+use crate::forms::{ClientKey, RateLimiter};
 use crate::problem::Problem;
 use axum::{
     Json, Router,
     body::Bytes,
     extract::{DefaultBodyLimit, FromRequestParts, Query, State},
     http::{HeaderMap, StatusCode, request::Parts},
+    response::{IntoResponse, Response},
     routing::{get, post},
 };
 use karb_core::command::CommandError;
@@ -94,8 +95,16 @@ async fn receive(
     ClientKey(client): ClientKey,
     headers: HeaderMap,
     body: Bytes,
-) -> StatusCode {
+) -> Response {
     let now = state.clock.now();
-    let allowed = || state.beacon_limiter.allow(&client, now);
-    state.bazdid.receive(&client, &headers, &body, now, allowed)
+    let mut wait = None;
+    let allowed = || {
+        wait = state.beacon_limiter.take(&client, now).err();
+        wait.is_none()
+    };
+    let status = state.bazdid.receive(&client, &headers, &body, now, allowed);
+    match wait {
+        Some(wait) => RateLimiter::full(wait, status.into_response()),
+        None => status.into_response(),
+    }
 }

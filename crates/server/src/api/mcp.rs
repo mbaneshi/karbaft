@@ -244,17 +244,8 @@ async fn handle(
     };
     let now = state.clock.now();
     // One step under one lock: calls at the same moment cannot all pass.
-    if !state.mcp_limits.allow(&caller.key_id, now) {
-        let wait = state.mcp_limits.retry_after(&caller.key_id, now);
-        let secs = wait.map_or(1, |w| w.num_seconds().max(1)).to_string();
-        return (
-            [(
-                header::RETRY_AFTER,
-                HeaderValue::from_str(&secs).expect("digits"),
-            )],
-            Problem::rate_limited(),
-        )
-            .into_response();
+    if let Err(wait) = state.mcp_limits.take(&caller.key_id, now) {
+        return Problem::rate_limited(wait).into_response();
     }
     let params = obj.get("params").cloned().unwrap_or(Value::Null);
     let agent = Actor::agent_for(&caller.user);

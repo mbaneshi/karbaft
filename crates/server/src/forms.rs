@@ -47,6 +47,21 @@ struct Hits {
 
 const PRUNE_EVERY: u32 = 256;
 
+fn drop_old(q: &mut VecDeque<DateTime<Utc>>, cutoff: DateTime<Utc>) {
+    while q.front().is_some_and(|t| *t <= cutoff) {
+        q.pop_front();
+    }
+}
+
+impl Hits {
+    fn prune(&mut self, cutoff: DateTime<Utc>) {
+        self.by_key.retain(|_, q| {
+            drop_old(q, cutoff);
+            !q.is_empty()
+        });
+    }
+}
+
 impl RateLimiter {
     pub fn new(limit: usize, window: Duration, max_keys: usize) -> RateLimiter {
         RateLimiter {
@@ -83,24 +98,16 @@ impl RateLimiter {
     /// refused hit is not recorded).
     pub fn allow(&self, key: &str, now: DateTime<Utc>) -> bool {
         let mut h = self.inner.lock().unwrap_or_else(|p| p.into_inner());
-        let cutoff = now - self.window;
         h.calls = h.calls.wrapping_add(1);
         let full = h.by_key.len() >= self.max_keys && !h.by_key.contains_key(key);
         if full || h.calls.is_multiple_of(PRUNE_EVERY) {
-            h.by_key.retain(|_, q| {
-                while q.front().is_some_and(|t| *t <= cutoff) {
-                    q.pop_front();
-                }
-                !q.is_empty()
-            });
+            h.prune(now - self.window);
             if h.by_key.len() >= self.max_keys && !h.by_key.contains_key(key) {
                 return false;
             }
         }
         let q = h.by_key.entry(key.to_owned()).or_default();
-        while q.front().is_some_and(|t| *t <= cutoff) {
-            q.pop_front();
-        }
+        drop_old(q, now - self.window);
         if q.len() >= self.limit {
             if q.is_empty() {
                 // A zero limit: leave no empty entry behind.
@@ -121,29 +128,45 @@ impl RateLimiter {
             return Some(self.window);
         }
         let mut h = self.inner.lock().unwrap_or_else(|p| p.into_inner());
-        let cutoff = now - self.window;
         let q = h.by_key.get_mut(key)?;
-        while q.front().is_some_and(|t| *t <= cutoff) {
-            q.pop_front();
-        }
+        drop_old(q, now - self.window);
         if q.len() < self.limit {
             return None;
         }
-        q.front().map(|oldest| *oldest + self.window - now)
+        // `record` may have gone past the limit: enough must go to leave room.
+        q.get(q.len() - self.limit).map(|t| *t + self.window - now)
+    }
+
+    /// [`RateLimiter::allow`], or `Err` with the wait: the key's own, or with
+    /// no room for a new key, the time until the first one goes.
+    pub fn take(&self, key: &str, now: DateTime<Utc>) -> Result<(), Duration> {
+        if self.allow(key, now) {
+            return Ok(());
+        }
+        Err(self.retry_after(key, now).unwrap_or_else(|| {
+            let h = self.inner.lock().unwrap_or_else(|p| p.into_inner());
+            let first = h.by_key.values().filter_map(|q| q.back()).min();
+            first.map_or(Duration::zero(), |t| *t + self.window - now)
+        }))
+    }
+
+    /// The one answer when a limit is full: 429 and `Retry-After`. Rounded up,
+    /// so who waits that long is not refused for a part of a second.
+    pub(crate) fn full(wait: Duration, mut res: Response) -> Response {
+        let whole = wait.num_seconds();
+        let secs = whole + i64::from(wait > Duration::seconds(whole));
+        *res.status_mut() = StatusCode::TOO_MANY_REQUESTS;
+        let headers = res.headers_mut();
+        headers.insert(header::RETRY_AFTER, secs.max(1).into());
+        res
     }
 
     /// Counts one event for `key`. When the map is full of live keys the
     /// event is dropped rather than evicting another key.
     pub fn record(&self, key: &str, now: DateTime<Utc>) {
         let mut h = self.inner.lock().unwrap_or_else(|p| p.into_inner());
-        let cutoff = now - self.window;
         if h.by_key.len() >= self.max_keys && !h.by_key.contains_key(key) {
-            h.by_key.retain(|_, q| {
-                while q.front().is_some_and(|t| *t <= cutoff) {
-                    q.pop_front();
-                }
-                !q.is_empty()
-            });
+            h.prune(now - self.window);
             if h.by_key.len() >= self.max_keys {
                 return;
             }
@@ -210,32 +233,29 @@ impl BuyerLimits {
         }
     }
 
-    /// `None` when over a bound. `purchase`: the send makes a new order or
-    /// request, not a note on one.
+    /// `Err`: over a bound, with the wait. `purchase`: the send makes a new
+    /// order or request, not a note on one.
     pub fn admit(
         &self,
         client: &str,
         subject: &str,
         purchase: bool,
         now: DateTime<Utc>,
-    ) -> Option<Admitted> {
-        if !self.sends.allow(client, now) {
-            return None;
-        }
+    ) -> Result<Admitted, Duration> {
         // Hashed: a key stays short whatever was posted, and holds no words.
-        let subject: String = Sha256::digest(subject.as_bytes())
-            .iter()
-            .map(|b| format!("{b:02x}"))
-            .collect();
+        let subject = action::hex(&Sha256::digest(subject.as_bytes()));
         let subject = format!("{client} {subject}");
-        if !self.subjects.allow(&subject, now) {
-            return None;
-        }
-        if purchase && !self.purchases.allow(client, now) {
+        // Only a refused send can find another bound full for longer.
+        let orders = self.purchases.retry_after(client, now);
+        let other = self.subjects.retry_after(&subject, now);
+        let other = other.max(orders.filter(|_| purchase)).unwrap_or_default();
+        self.sends.take(client, now).map_err(|w| w.max(other))?;
+        self.subjects.take(&subject, now)?;
+        if purchase && let Err(wait) = self.purchases.take(client, now) {
             self.subjects.refund(&subject);
-            return None;
+            return Err(wait);
         }
-        Some(Admitted {
+        Ok(Admitted {
             client: client.to_owned(),
             subject,
             purchase,
@@ -360,9 +380,7 @@ fn sent(state: &AppState, slug: &str, block_id: &str, lang: Option<Lang>) -> Res
 /// `None` when `client` may submit now; else the 429 notice. Every
 /// submission past the honeypot counts.
 pub(crate) async fn rate_limited(state: &AppState, client: &str) -> Option<Response> {
-    if state.intake_limiter.allow(client, state.clock.now()) {
-        return None;
-    }
+    let wait = state.intake_limiter.take(client, state.clock.now()).err()?;
     let (title, message) = if state.live.base() == Lang::Pt {
         (
             "Demasiadas tentativas",
@@ -374,17 +392,9 @@ pub(crate) async fn rate_limited(state: &AppState, client: &str) -> Option<Respo
             "تلاش‌ها زیاد بود؛ چند دقیقه بعد دوباره امتحان کنید.",
         )
     };
-    let mut res = notice(
-        state,
-        StatusCode::TOO_MANY_REQUESTS,
-        "intake.rate_limited",
-        title,
-        message,
-    )
-    .await;
-    res.headers_mut()
-        .insert(header::RETRY_AFTER, HeaderValue::from_static("600"));
-    Some(res)
+    let code = "intake.rate_limited";
+    let res = notice(state, StatusCode::TOO_MANY_REQUESTS, code, title, message).await;
+    Some(RateLimiter::full(wait, res))
 }
 
 /// The page again with a form's errors, in the second language `lang`
@@ -395,18 +405,24 @@ pub(crate) async fn render_in_lang(
     form: &FormState,
     lang: Option<Lang>,
 ) -> Response {
-    let Some(lang) = lang else {
-        return render_page(state, page, form, false, None).await;
-    };
-    match language::for_lang_of(state, lang, language::Subject::Page(Some(&page.slug))).await {
-        Some(pl) => {
-            let shown = language::translated_page(state, lang, &page.slug)
-                .await
-                .unwrap_or_else(|| page.clone());
-            render_page_in(state, &shown, form, false, None, None, false, &pl).await
-        }
-        None => render_page(state, page, form, false, None).await,
+    let (_, shown, pl) = in_lang(state, page, lang).await;
+    render_form_page(state, &shown, form, pl.as_ref()).await
+}
+
+/// The page as `wanted` shows it, when that is a second language that is
+/// ready; else the page itself, in the base language.
+async fn in_lang(
+    state: &AppState,
+    page: &Page,
+    wanted: Option<Lang>,
+) -> (Option<Lang>, Page, Option<PageLang>) {
+    if let Some(l) = wanted
+        && let Some(pl) = language::for_lang(state, l, Some(&page.slug)).await
+    {
+        let shown = language::translated_page(state, l, &page.slug).await;
+        return (Some(l), shown.unwrap_or_else(|| page.clone()), Some(pl));
     }
+    (None, page.clone(), None)
 }
 
 /// The page again with the form's errors, in the language it was sent from.
@@ -446,31 +462,20 @@ pub async fn submit(
         .map(|(_, v)| v.trim().to_owned())
         .unwrap_or_default();
     let wanted: Option<Lang> = serde_json::from_value(serde_json::Value::String(lang_field)).ok();
-    let (lang, shown, pl) = match wanted {
-        Some(l) => match language::for_lang(&state, l, Some(&page.slug)).await {
-            Some(pl) => {
-                let shown = language::translated_page(&state, l, &page.slug)
-                    .await
-                    .unwrap_or_else(|| page.clone());
-                (Some(l), shown, Some(pl))
-            }
-            None => (None, page.clone(), None),
-        },
-        None => (None, page.clone(), None),
-    };
+    let (lang, shown, pl) = in_lang(&state, &page, wanted).await;
 
+    let typed = |errors, values| FormState {
+        block_id: Some(block_id.clone()),
+        errors,
+        values,
+        ..Default::default()
+    };
     let mark = action::mark_of_block(&shown, &block_id);
     match action::run(&state, &act, &client, &fields, lang, &mark).await {
         // POST/redirect/GET; a filled honeypot is answered the same way.
         Outcome::Pretend | Outcome::Created { .. } => sent(&state, &page.slug, &block_id, lang),
         Outcome::Fields { errors, values } => {
-            let form = FormState {
-                sent: false,
-                block_id: Some(block_id.clone()),
-                errors,
-                values,
-                ..Default::default()
-            };
+            let form = typed(errors, values);
             render_form_page(&state, &shown, &form, pl.as_ref()).await
         }
         // A block's form is never limited as a buyer's send is.
@@ -478,16 +483,9 @@ pub async fn submit(
         // The database had no turn to give in time: the form again with what
         // was typed, a sentence for the whole form, and 503.
         Outcome::Busy { values } => {
-            let form = FormState {
-                sent: false,
-                block_id: Some(block_id.clone()),
-                errors: BTreeMap::from([(
-                    crate::public::FORM_WIDE_ERROR.to_owned(),
-                    crate::wording::t(lang.unwrap_or_default(), "err_busy").to_owned(),
-                )]),
-                values,
-                ..Default::default()
-            };
+            let said = crate::wording::t(lang.unwrap_or_default(), "err_busy").to_owned();
+            let errors = BTreeMap::from([(crate::public::FORM_WIDE_ERROR.to_owned(), said)]);
+            let form = typed(errors, values);
             let mut res = render_form_page(&state, &shown, &form, pl.as_ref()).await;
             *res.status_mut() = StatusCode::SERVICE_UNAVAILABLE;
             res.headers_mut()

@@ -94,10 +94,11 @@ pub(crate) fn questions_mark(props: &Value) -> String {
         }
         hash.update([1]);
     }
-    hash.finalize()[..8]
-        .iter()
-        .map(|b| format!("{b:02x}"))
-        .collect()
+    hex(&hash.finalize()[..8])
+}
+
+pub(crate) fn hex(bytes: &[u8]) -> String {
+    bytes.iter().map(|b| format!("{b:02x}")).collect()
 }
 
 /// The mark of the form `block_id` on the page as shown.
@@ -120,8 +121,11 @@ pub(crate) enum Outcome {
         values: BTreeMap<String, String>,
     },
     /// A buyer's send over a bound ([`crate::forms::BuyerLimits`]): nothing
-    /// ran; `values` is what was typed, to be shown again.
-    Limited { values: BTreeMap<String, String> },
+    /// ran; `values` is what was typed, to be shown again, `wait` how long.
+    Limited {
+        values: BTreeMap<String, String>,
+        wait: chrono::Duration,
+    },
     /// No turn at the database's write lock in time (`CommandError::Busy`):
     /// nothing was stored; `values` is what was typed, to be shown again with
     /// a sentence and a 503.
@@ -202,10 +206,7 @@ fn address_token(data: &Map<String, Value>) -> String {
     let sent: BTreeMap<&String, &Value> = data.iter().filter(|(k, _)| *k != "token").collect();
     let mut mac = <Hmac<Sha256>>::new_from_slice(SECRET.as_slice()).expect("any key length");
     mac.update(json!(sent).to_string().as_bytes());
-    mac.finalize().into_bytes()[..24]
-        .iter()
-        .map(|b| format!("{b:02x}"))
-        .collect()
+    hex(&mac.finalize().into_bytes()[..24])
 }
 
 /// The first value of a posted field, trimmed.
@@ -346,8 +347,8 @@ pub(crate) async fn run(
             let subject = data.get(*subject).and_then(Value::as_str).unwrap_or("");
             let now = state.clock.now();
             match state.buyer_limits.admit(client, subject, *purchase, now) {
-                Some(admitted) => Some(admitted),
-                None => return Outcome::Limited { values },
+                Ok(admitted) => Some(admitted),
+                Err(wait) => return Outcome::Limited { values, wait },
             }
         }
         None => None,

@@ -10,6 +10,8 @@
 //! in-process gateway with the sandbox merchant: no real gateway, no real
 //! money, no real balances.
 
+#[path = "common/wait.rs"]
+mod wait;
 use async_trait::async_trait;
 use axum::{
     Json, Router,
@@ -757,4 +759,18 @@ async fn a_signed_in_member_buys_end_to_end() {
 
 fn urlencode(s: &str) -> String {
     s.replace(':', "%3A").replace('~', "%7E")
+}
+
+#[tokio::test]
+async fn a_full_checkout_limit_tells_the_wait_that_is_left() {
+    let t = setup().await;
+    create_plan(&t).await;
+    for _ in 0..10 {
+        buy(&t, "s-1").await;
+    }
+    tokio::time::sleep(Duration::from_millis(1100)).await;
+    let headers = [("x-test-subject", "s-1"), ("sec-fetch-site", "same-origin")];
+    let res = send(&t, "POST", "/plans/pro/buy", &headers, None).await;
+    wait::told_of(res.status(), res.headers(), 600, 1);
+    assert!(text(res).await.contains("plans.rate_limited"));
 }

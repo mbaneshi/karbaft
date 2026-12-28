@@ -27,7 +27,7 @@ use axum::{
     response::{IntoResponse, Response},
     routing::{get, put},
 };
-use chrono::{DateTime, Utc};
+use chrono::{DateTime, TimeDelta, Utc};
 use karb_core::config::Config;
 use karb_core::storage::{
     Backend, BlobError, Limits, Storage, StorageError, content, local::LocalDisk,
@@ -191,10 +191,10 @@ impl Files {
         *self.subjects.write().expect("not poisoned") = r;
     }
 
-    /// Counts one upload attempt of a member; false when over the hour's cap.
-    pub fn member_may_upload(&self, subject: &str, now: DateTime<Utc>) -> bool {
+    /// Counts one upload attempt of a member; the wait when over the hour's cap.
+    pub fn member_may_upload(&self, subject: &str, now: DateTime<Utc>) -> Result<(), TimeDelta> {
         let limiter = self.member_uploads.read().expect("not poisoned").clone();
-        limiter.allow(subject, now)
+        limiter.take(subject, now)
     }
 
     /// The member's one upload, or `None` while another is under way. Taken

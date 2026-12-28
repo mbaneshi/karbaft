@@ -1,5 +1,7 @@
 //! The inbound event route (F2b), against the fake provider and the real app.
 
+#[path = "common/wait.rs"]
+mod wait;
 use async_trait::async_trait;
 use axum::{
     Router,
@@ -422,4 +424,35 @@ async fn a_body_that_is_not_utf8_is_refused_and_stores_nothing() {
     let (st, _) = send(&r.app, req).await;
     assert_eq!(st, StatusCode::BAD_REQUEST);
     assert_eq!(rows(&r.state).await, 0);
+}
+
+/// The wait is true: a second earlier the answer is still no, then it is yes.
+#[tokio::test]
+async fn a_full_hook_limit_tells_the_true_wait() {
+    let r = rig().await;
+    let path = format!("/hooks/fake/{PATH_SECRET}");
+    let at = |ms: i64| {
+        let clock = Arc::new(FixedClock(t0() + chrono::Duration::milliseconds(ms)));
+        hooks::routes().with_state(AppState {
+            clock,
+            ..r.state.clone()
+        })
+    };
+    let call = async |ms: i64| {
+        let req = post(&path, Some("nope"), r#"{"id":"x"}"#);
+        at(ms).oneshot(req).await.unwrap()
+    };
+    for _ in 0..120 {
+        assert_eq!(call(0).await.status(), StatusCode::UNAUTHORIZED);
+    }
+    let res = call(20_500).await;
+    let wait = wait::told(res.status(), res.headers());
+    assert_eq!(wait, 40, "39.5 s are left, told in whole seconds");
+    let body = res.into_body().collect().await.unwrap().to_bytes();
+    let body: serde_json::Value = serde_json::from_slice(&body).unwrap();
+    assert_eq!(body["code"], "rate_limited");
+    let early = call(20_500 + (wait - 1) * 1000).await;
+    assert_eq!(wait::told(early.status(), early.headers()), 1);
+    let then = call(20_500 + wait * 1000).await;
+    assert_eq!(then.status(), StatusCode::UNAUTHORIZED);
 }

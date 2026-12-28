@@ -2,6 +2,8 @@
 
 #[path = "../../docs/tests/support/mod.rs"]
 mod support;
+#[path = "common/wait.rs"]
+mod wait;
 
 use axum::{
     Router,
@@ -705,4 +707,31 @@ async fn a_site_file_attached_to_a_chat_stays_a_site_file() {
     .await
     .unwrap();
     assert_eq!(subject_of(&state, &file).await, SITE_SUBJECT);
+}
+
+/// Both answers that no file is read now: a short fixed wait, since nobody
+/// knows when a place or the memory comes free.
+#[tokio::test]
+async fn no_place_to_read_tells_a_short_wait() {
+    let ask = async |t: &T| {
+        let body = json!({"text": "بخوان", "document": "nope"}).to_string();
+        let req = Request::post("/v1/agent/chat")
+            .header(header::COOKIE, &t.cookie)
+            .header(header::CONTENT_TYPE, "application/json")
+            .body(Body::from(body))
+            .unwrap();
+        let res = t.app.clone().oneshot(req).await.unwrap();
+        wait::told(res.status(), res.headers())
+    };
+    let t = site(true, vec![]).await;
+    let readers = *t.state.readers.get().unwrap();
+    let _held: Vec<_> = (0..AT_ONCE).map(|_| readers.place().unwrap()).collect();
+    assert_eq!(ask(&t).await, 5);
+    let mib = 1024 * 1024;
+    let room = |free| Room {
+        limit: 96 * mib,
+        free,
+    };
+    let t = site_in(true, true, room(8 * mib), vec![]).await;
+    assert_eq!(ask(&t).await, 5);
 }

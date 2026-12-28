@@ -166,15 +166,7 @@ async fn redeem(
     .max();
     if let Some(wait) = wait {
         tracing::warn!("chat link redeem throttled");
-        let secs = wait.num_seconds().max(1).to_string();
-        return Ok((
-            [(
-                header::RETRY_AFTER,
-                HeaderValue::from_str(&secs).expect("digits"),
-            )],
-            Problem::rate_limited(),
-        )
-            .into_response());
+        return Err(Problem::rate_limited(wait));
     }
     match bot_link::redeem(&state.pool, state.clock.as_ref(), &input.code, external_ref).await {
         Ok(r) => Ok(no_store(json!({

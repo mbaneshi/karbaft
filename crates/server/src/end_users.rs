@@ -515,14 +515,6 @@ struct SendForm {
     website: String,
 }
 
-fn too_many(wait: Duration) -> [(header::HeaderName, HeaderValue); 1] {
-    let secs = wait.num_seconds().max(1).to_string();
-    [(
-        header::RETRY_AFTER,
-        HeaderValue::from_str(&secs).expect("digits"),
-    )]
-}
-
 async fn send_code(
     State(state): State<AppState>,
     ClientKey(client): ClientKey,
@@ -578,16 +570,8 @@ async fn send_code(
     .max();
     if let Some(wait) = wait {
         tracing::warn!(client = %client, "sign-in code throttled");
-        return (
-            too_many(wait),
-            render(
-                &state,
-                StatusCode::TOO_MANY_REQUESTS,
-                phone_form(T_TOO_MANY),
-            )
-            .await,
-        )
-            .into_response();
+        let status = StatusCode::TOO_MANY_REQUESTS;
+        return RateLimiter::full(wait, render(&state, status, phone_form(T_TOO_MANY)).await);
     }
     let issued = match end_user::issue_code(&state.pool, &phone, now).await {
         Ok(i) => i,
@@ -688,11 +672,8 @@ async fn verify(
     let now = state.clock.now();
     if let Some(wait) = eu.wrong_by_ip.retry_after(&client, now) {
         tracing::warn!(client = %client, "sign-in code check throttled");
-        return (
-            too_many(wait),
-            render(&state, StatusCode::TOO_MANY_REQUESTS, code_form(T_TOO_MANY)).await,
-        )
-            .into_response();
+        let status = StatusCode::TOO_MANY_REQUESTS;
+        return RateLimiter::full(wait, render(&state, status, code_form(T_TOO_MANY)).await);
     }
     match end_user::verify_code(&state.pool, &phone, &f.code, now, state.ids.as_ref()).await {
         Ok(signed) => (

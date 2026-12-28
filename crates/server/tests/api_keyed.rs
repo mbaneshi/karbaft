@@ -3,6 +3,8 @@
 //! the same `Idempotency-Key` is not a second call.
 #![cfg(all(feature = "mcp", feature = "shop"))]
 
+#[path = "common/wait.rs"]
+mod wait;
 use axum::{
     Router,
     body::Body,
@@ -883,4 +885,21 @@ async fn a_key_is_not_made_to_read_what_it_never_could() {
     input["unpublished"] = json!(true);
     let (status, body) = make(&t, input).await;
     assert_eq!(status, StatusCode::OK, "{body}");
+}
+
+#[tokio::test]
+async fn a_full_minute_tells_the_wait_that_is_left() {
+    let t = setup().await;
+    let (_, k) = key(&t, &GRANTS).await;
+    for _ in 0..120 {
+        command(&t, &k, "shop_product.find", json!({})).await;
+    }
+    tokio::time::sleep(std::time::Duration::from_millis(1100)).await;
+    let req = Request::post("/v1/api/commands/shop_product.find")
+        .header(header::AUTHORIZATION, format!("Bearer {k}"))
+        .header(header::CONTENT_TYPE, "application/json")
+        .body(Body::from("{}"))
+        .unwrap();
+    let res = t.app.clone().oneshot(req).await.unwrap();
+    wait::told_of(res.status(), res.headers(), 60, 1);
 }

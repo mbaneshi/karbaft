@@ -183,6 +183,7 @@ async fn while_the_turn_is_taken_a_request_waits_and_then_is_told_busy() {
     for r in [preview, exported] {
         assert_eq!(r.status, StatusCode::TOO_MANY_REQUESTS, "{}", r.json());
         assert_eq!(r.json()["code"], "server.busy");
+        assert_eq!(r.headers[header::RETRY_AFTER], "5");
     }
     let listed = call(&app, "GET", "/v1/storage/files", &cookie, None).await;
     assert_eq!(listed.json()["items"].as_array().unwrap().len(), 0);

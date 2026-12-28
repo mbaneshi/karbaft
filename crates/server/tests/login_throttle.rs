@@ -1,5 +1,7 @@
 //! #53: failed logins are throttled per client address and per username;
 //! the session cookie is `Secure` when the site is served over https.
+#[path = "common/wait.rs"]
+mod wait;
 use axum::{
     Router,
     body::Body,
@@ -131,4 +133,33 @@ async fn the_session_cookie_is_secure_over_https() {
     assert!(set.starts_with("karb_session="));
     assert!(set.contains("; Secure"), "{set}");
     assert!(set.contains("HttpOnly"));
+}
+
+#[tokio::test]
+async fn a_full_limit_tells_the_wait_and_a_busy_check_a_short_one() {
+    let dir = tempfile::tempdir().unwrap();
+    let (app, state) = build_app(Config::minimal(dir.path())).await.unwrap();
+    let ask = async |user: &str| {
+        let body = json!({"username": user, "password": "x"}).to_string();
+        let req = Request::post("/v1/auth/login")
+            .header(header::CONTENT_TYPE, "application/json")
+            .body(Body::from(body))
+            .unwrap();
+        app.clone().oneshot(req).await.unwrap()
+    };
+    let ago = karb_core::clock::Clock::now(state.clock.as_ref()) - chrono::Duration::seconds(300);
+    // More than the limit: calls at one moment may each be counted. The wait
+    // is until enough of them are gone, not only the first.
+    for i in 0..21 {
+        let at = ago + chrono::Duration::seconds(i * 5);
+        state.login_by_user.record("someone", at);
+    }
+    let res = ask("someone").await;
+    wait::told_of(res.status(), res.headers(), 900, 295);
+
+    let gate = state.passwords.semaphore();
+    let free = u32::try_from(gate.available_permits()).unwrap();
+    let _held = gate.acquire_many_owned(free).await.unwrap();
+    let res = ask("other").await;
+    assert_eq!(wait::told(res.status(), res.headers()), 5);
 }

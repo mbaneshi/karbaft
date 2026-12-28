@@ -17,8 +17,8 @@ const KEPT_FOR: Duration = Duration::minutes(30);
 pub(crate) struct Refusal {
     pub errors: BTreeMap<String, String>,
     pub values: BTreeMap<String, String>,
-    /// Put off by a limit, not found wrong.
-    pub limited: bool,
+    /// Put off by a limit until then, not found wrong.
+    pub limited: Option<DateTime<Utc>>,
 }
 
 struct Entry {
@@ -70,7 +70,7 @@ mod tests {
         let empty = Refusal {
             errors: BTreeMap::new(),
             values: BTreeMap::new(),
-            limited: false,
+            limited: None,
         };
         let flash = Flash::default();
         let id = flash.keep("/a", empty.clone(), at(0));

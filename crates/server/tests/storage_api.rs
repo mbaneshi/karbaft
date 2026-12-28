@@ -2,6 +2,8 @@
 //! downloads with safe headers, share links, media variants, end-user
 //! scoping through the subject seam, and the server-side small-file path.
 
+#[path = "common/wait.rs"]
+mod wait;
 use async_trait::async_trait;
 use axum::{
     Router,
@@ -1632,4 +1634,24 @@ async fn the_site_cap_counts_every_kind_and_the_multipart_path() {
     )
     .await;
     assert_eq!(r.status, StatusCode::CREATED, "{}", r.json());
+}
+
+#[tokio::test]
+async fn a_full_upload_limit_tells_the_wait_and_a_taken_turn_a_short_one() {
+    let site = member_site(&["tool"]).await;
+    let alice = sign_in(&site, ALICE).await;
+    for i in 0..120 {
+        put_ok(&site.app, &alice, &format!("f{i}"), b"a").await;
+    }
+    tokio::time::sleep(std::time::Duration::from_millis(1100)).await;
+    let r = put(&site.app, &alice, "filename=more", b"a").await;
+    wait::told_of(r.status, &r.headers, 3600, 1);
+
+    let subject: String = sqlx::query_scalar("SELECT subject_id FROM storage_object LIMIT 1")
+        .fetch_one(&site.state.pool)
+        .await
+        .unwrap();
+    let _turn = site.state.files.try_member_turn(&subject).unwrap();
+    let r = put(&site.app, &alice, "filename=more", b"a").await;
+    assert_eq!(wait::told(r.status, &r.headers), 5);
 }
