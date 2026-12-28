@@ -1,0 +1,197 @@
+    Checking serde_core v1.0.230
+    Checking zerofrom v0.1.8
+    Checking typenum v1.20.1
+    Checking num-traits v0.2.19
+    Checking yoke v0.8.4
+    Checking zerovec v0.11.9
+    Checking thiserror v2.0.24
+    Checking zerotrie v0.2.5
+    Checking icu_properties_data v2.4.0
+    Checking tokio v1.55.0
+    Checking tracing v0.1.45
+    Checking tinystr v0.8.5
+    Checking icu_locale_core v2.4.0
+    Checking potential_utf v0.1.6
+    Checking serde v1.0.230
+    Checking serde_json v1.0.157
+    Checking smallvec v1.16.6
+    Checking icu_collections v2.4.0
+    Checking icu_provider v2.4.0
+    Checking futures-util v0.3.34
+    Checking regex-syntax v0.8.12
+    Checking icu_properties v2.4.0
+    Checking icu_normalizer v2.4.0
+    Checking chrono v0.4.46
+    Checking aho-corasick v1.1.5
+    Checking idna_adapter v1.2.2
+    Checking idna v1.1.0
+    Checking hybrid-array v0.4.15
+    Checking url v2.5.9
+    Checking regex-automata v0.4.19
+    Checking linux-raw-sys v0.12.1
+    Checking either v1.19.0
+    Checking rustix v1.1.7
+    Checking block-buffer v0.12.1
+    Checking crypto-common v0.2.2
+    Checking bytemuck v1.25.2
+    Checking ref-cast v1.0.27
+    Checking parking_lot_core v0.9.12
+    Checking toml_datetime v1.1.3+spec-1.1.0
+    Checking serde_spanned v1.1.3
+    Checking toml v1.2.3+spec-1.1.0
+    Checking digest v0.11.3
+    Checking parking_lot v0.12.5
+    Checking zerocopy v0.8.66
+    Checking sha2 v0.11.3
+    Checking tempfile v3.27.0
+    Checking schemars v1.2.3
+    Checking fluent-uri v0.4.1
+    Checking futures-intrusive v0.5.0
+    Checking tokio-stream v0.1.19
+    Checking futures-executor v0.3.34
+    Checking atoi v2.0.0
+    Checking num-integer v0.1.47
+    Checking vsimd v0.8.0
+    Checking pxfm v0.1.30
+    Checking sqlx-core v0.9.1
+    Checking zune-jpeg v0.5.15
+    Checking uuid-simd v0.8.0
+    Checking num-bigint v0.4.8
+    Checking ahash v0.8.16
+    Checking jsonschema-value v0.66.1
+    Checking referencing v0.66.1
+    Checking strum v0.28.0
+    Checking sqlx-sqlite v0.9.1
+    Checking unicode-general-category v1.1.0
+    Checking moxcms v0.8.1
+    Checking jsonschema-graph v0.66.1
+    Checking fancy-regex v0.21.0
+    Checking regex v1.13.2
+    Checking blake2 v0.11.0
+    Checking jsonschema-regex v0.66.1
+    Checking email_address v0.2.10
+    Checking argon2 v0.6.0
+    Checking sqlx v0.9.1
+    Checking chrono-tz v0.10.4
+    Checking jsonschema v0.66.1
+    Checking hmac v0.13.0
+    Checking icu_locale_fallback v2.4.0
+    Checking http v1.6.0
+    Checking image v0.25.10
+    Checking zeroize v1.9.2
+    Checking http-body v1.1.0
+    Checking rustls-pki-types v1.16.0
+    Checking hyper v1.13.0
+    Checking rustls-webpki v0.103.17
+    Checking hyper-util v0.1.21
+    Checking rustls v0.23.48
+    Checking tower v0.5.3
+    Checking http-body-util v0.1.5
+    Checking serde_urlencoded v0.7.1
+    Checking webpki-roots v1.0.12
+    Checking tower-http v0.6.11
+    Checking axum-core v0.5.6
+    Checking serde_path_to_error v0.1.20
+    Checking unicode-normalization v0.1.26
+    Checking generic-array v0.14.7
+    Checking axum v0.8.9
+    Checking karb-fleet-proto v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/seven/tree/crates/fleet-proto)
+    Checking karb-core v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/seven/tree/crates/core)
+    Checking tokio-rustls v0.26.6
+    Checking hyper-rustls v0.27.10
+    Checking font-types v0.12.7
+    Checking reqwest v0.12.28
+    Checking phf v0.14.0
+    Checking read-fonts v0.45.1
+    Checking cssparser v0.38.0
+    Checking derive_more v2.1.1
+    Checking icu_segmenter_data v2.4.0
+    Checking selectors v0.43.0
+    Checking typed-builder v0.23.2
+    Checking icu_segmenter v2.4.0
+    Checking icu_casemap v2.4.0
+    Checking serde_bytes v0.11.19
+    Checking crypto-common v0.1.7
+    Checking block-padding v0.3.3
+    Checking clap_builder v4.6.10
+    Checking inout v0.1.4
+    Checking cipher v0.4.4
+    Checking block-buffer v0.10.4
+    Checking matchers v0.2.0
+    Checking tracing-serde v0.2.0
+    Checking tracing-subscriber v0.3.24
+    Checking clap v4.6.10
+    Checking digest v0.10.7
+    Checking jiff-core v0.1.8
+    Checking deranged v0.5.9
+    Checking stringprep v0.1.5
+    Checking jiff v0.2.46
+    Checking time v0.3.55
+    Checking rayon v1.12.0
+    Checking aes v0.8.4
+    Checking sha2 v0.10.9
+    Checking md-5 v0.10.6
+    Checking cbc v0.1.2
+    Checking ecb v0.1.2
+    Checking skrifa v0.48.0
+    Checking harfrust v0.14.0
+    Checking nom v8.0.0
+    Checking typed-path v0.13.0
+    Checking takumi-core v0.40.1
+    Checking ttf-parser v0.25.1
+    Checking zip v9.10.1
+    Checking lopdf v0.42.0
+    Checking euclid v0.20.14
+    Checking calamine v0.40.0
+    Checking rust-embed-utils v8.14.0
+   Compiling karb-server v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/seven/tree/crates/server)
+    Checking pulldown-cmark v0.13.6
+    Checking rust-embed v8.14.0
+    Checking minijinja v3.1.0
+    Checking pdf-extract v0.12.1
+    Checking karb-docs v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/seven/tree/crates/docs)
+   Compiling karb-agent v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/seven/tree/crates/agent)
+    Checking karb-contract v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/seven/tree/crates/contract)
+    Checking bstr v1.14.0
+    Checking assert_cmd v2.2.2
+    Checking libm v0.2.16
+   Compiling karb-hub v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/seven/tree/crates/hub)
+    Checking karb-module-blocks v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/seven/tree/crates/modules/blocks)
+    Checking karb-module-crm v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/seven/tree/crates/modules/crm)
+    Checking karb-engine v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/seven/tree/crates/engine)
+    Checking karb-module-licenses v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/seven/tree/crates/modules/licenses)
+    Checking karb-module-shop v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/seven/tree/crates/modules/shop)
+    Checking karb-module-journeys v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/seven/tree/crates/modules/journeys)
+    Checking karb-module-knowledge v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/seven/tree/crates/modules/knowledge)
+    Checking karb-module-work v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/seven/tree/crates/modules/work)
+    Checking karb-module-aliases v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/seven/tree/crates/modules/aliases)
+    Checking karb-module-faq v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/seven/tree/crates/modules/faq)
+    Checking karb-module-redirects v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/seven/tree/crates/modules/redirects)
+    Checking karb-module-seo v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/seven/tree/crates/modules/seo)
+    Checking karb-module-fleet v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/seven/tree/crates/modules/fleet)
+    Checking karb-provider-openai-compat v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/seven/tree/crates/providers/openai_compat)
+    Checking karb-provider-kavenegar v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/seven/tree/crates/providers/kavenegar)
+    Checking karb-provider-bale v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/seven/tree/crates/providers/bale)
+    Checking karb-provider-zarinpal v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/seven/tree/crates/providers/zarinpal)
+    Checking karb-provider-zibal v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/seven/tree/crates/providers/zibal)
+    Checking karb-provider-ifthenpay v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/seven/tree/crates/providers/ifthenpay)
+    Checking karb-provider-stripe v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/seven/tree/crates/providers/stripe)
+    Checking takumi-raster v0.10.1
+    Checking karb-provider-s3 v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/seven/tree/crates/providers/s3)
+    Checking karb-provider-mellipayamak v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/seven/tree/crates/providers/mellipayamak)
+    Checking karb-provider-smsgate v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/seven/tree/crates/providers/smsgate)
+    Checking karb-daftar v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/seven/tree/crates/daftar)
+    Checking core_maths v0.1.1
+    Checking calendrical_calculations v0.2.4
+    Checking icu_calendar v2.4.0
+    Checking takumi v2.23.2
+    Checking karb-module-studio v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/seven/tree/crates/modules/studio)
+    Checking karb-module-charges v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/seven/tree/crates/modules/charges)
+    Checking karb-module-appointments v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/seven/tree/crates/modules/appointments)
+    Checking karb-module-leads v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/seven/tree/crates/modules/leads)
+    Checking karb-module-channels v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/seven/tree/crates/modules/channels)
+    Checking karb-modules v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/seven/tree/crates/modules/all)
+    Checking karb-module-mcp v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/seven/tree/crates/modules/mcp)
+    Checking karb-module-content v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/seven/tree/crates/modules/content)
+    Checking karb-module-cad v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/seven/tree/crates/modules/cad)
+    Finished `dev` profile [unoptimized] target(s) in 1m 58s
