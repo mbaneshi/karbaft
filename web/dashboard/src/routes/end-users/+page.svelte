@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { tick } from 'svelte';
 	import { NETWORK_ERROR, Problem } from '$lib/api';
 	import { me } from '$lib/api/auth';
 	import type { Row } from '$lib/api/daftar';
@@ -100,6 +101,9 @@
 			confirming = false;
 			target = null;
 			generation++;
+			// The erase button and its row are gone: the next number is typed here.
+			await tick();
+			document.getElementById('end-user-phone')?.focus();
 		} catch (e) {
 			toasts.show(e instanceof Problem ? problemMessage(e) : NETWORK_ERROR, 'danger', 0);
 		} finally {
