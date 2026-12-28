@@ -1,4 +1,4 @@
-import { request } from './core';
+import { keepUntilWrite, request } from './core';
 
 /** `GET /v1/site/info` (S2): who the site is and who runs it for its owner. */
 export interface SiteInfo {
@@ -20,7 +20,7 @@ export interface SiteInfo {
 	/** The site's currency code (`IRR`, `EUR`): what every amount on its screens counts in. */
 	currency?: string;
 }
-export const siteInfo = () => request<SiteInfo>('GET', '/v1/site/info');
+export const siteInfo = () => keepUntilWrite('site/info', () => request<SiteInfo>('GET', '/v1/site/info'));
 
 /** `GET /v1/version` (S4): the running release and the commit it was built from. */
 export interface VersionInfo {

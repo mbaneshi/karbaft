@@ -1,16 +1,16 @@
 import { bilingual } from '$lib/i18n';
+import { moduleInboxSources } from '$lib/moduleTexts';
 import { INBOX as EN_INBOX } from '$lib/messages/en/inbox';
 import { INBOX as PT_INBOX } from '$lib/messages/pt/inbox';
 
 /** Copy for the approvals inbox. */
-export const INBOX = bilingual(
+const OWN_INBOX = bilingual(
 	{
 		title: 'صندوق تأیید',
 		intro: 'هرچه منتظر تصمیم شماست، قدیمی‌ترین‌ها اول. تا تأیید نکنید، هیچ کاری انجام نمی‌شود.',
 		sources: {
 			proposal: 'پیشنهاد دستیار',
 			changeset: 'تغییر صفحه',
-			crm_outreach_draft: 'پیام آمادهٔ ارسال'
 		} as Record<string, string>,
 		approve: 'تأیید',
 		reject: 'رد',
@@ -75,3 +75,6 @@ export const INBOX = bilingual(
 	EN_INBOX,
 	PT_INBOX
 );
+
+/** The inbox's words; the name of a module's source is its own (routes/<module>/texts.ts). */
+export const INBOX = { ...OWN_INBOX, sources: { ...OWN_INBOX.sources, ...moduleInboxSources } as Record<string, string> };

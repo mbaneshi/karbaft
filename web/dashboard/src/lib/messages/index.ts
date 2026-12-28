@@ -1,7 +1,7 @@
 /**
  * Shared message helpers. Copy lives per feature in `$lib/messages/<feature>.ts`
  * (registry seam, W0): a new screen adds its own file and imports it directly.
- * A feature file may also `export const PROBLEMS: Record<string, string>` for
+ * A feature file (or a module's own `routes/<module>/messages.ts`) may also `export const PROBLEMS: Record<string, string>` for
  * its own problem codes; they are merged here without editing this file.
  */
 import type { Problem } from '$lib/api';
@@ -71,7 +71,8 @@ const BASE_PROBLEMS: Record<string, string> = bilingual<Record<string, string>>(
 
 /** Every `PROBLEMS` export of a sibling feature file, merged over the base table. */
 const featureModules = import.meta.glob<{ PROBLEMS?: Record<string, string> }>(
-	['./*.ts', '!./index.ts', '!./*.test.ts'],
+	// A module may bring its own codes in `routes/<module>/messages.ts`, with no change here.
+	['./*.ts', '!./index.ts', '!./*.test.ts', '../../routes/*/messages.ts'],
 	{ eager: true }
 );
 const PROBLEMS: Record<string, string> = Object.assign(

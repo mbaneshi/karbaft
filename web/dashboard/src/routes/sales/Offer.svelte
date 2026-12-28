@@ -8,7 +8,7 @@
 	import { faDigits } from '$lib/components/digits';
 	import { jalaliDay } from '$lib/jalali';
 	import { problemMessage } from '$lib/messages';
-	import { SALES } from '$lib/messages/sales';
+	import { SALES } from './messages';
 	import { toUtc } from '$lib/widgets/datetime';
 	import { dayIn, tomanEcho, tomanToRial } from '../crm/logic';
 	import { CRM } from '../crm/messages';
