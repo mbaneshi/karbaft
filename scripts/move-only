@@ -1173,6 +1173,43 @@ def not_crate_free(item):
     return out
 
 
+def library(rev, folder, lib, cache):
+    """What `lib` is for the package in `folder`: package, versions, features. None if it cannot be told."""
+    def toml(path):
+        if path not in cache:
+            cache[path] = tomllib.loads(rev.rev.text(path)) if path in rev.rev.tree else {}
+        return cache[path]
+
+    own = toml(folder + "/Cargo.toml")
+    deps = own.get("dependencies", {})
+    key = next((k for k in deps if k.replace("-", "_") == lib), None)
+    if key is None:
+        return None
+    specs = [deps[key] if isinstance(deps[key], dict) else {"version": deps[key]}]
+    if specs[0].get("workspace"):
+        shared = toml("Cargo.toml").get("workspace", {}).get("dependencies", {}).get(key)
+        if shared is None:
+            return None
+        specs.append(shared if isinstance(shared, dict) else {"version": shared})
+    said = {}
+    for spec in reversed(specs):
+        said.update({k: v for k, v in spec.items() if k not in ("features", "workspace", "optional")})
+    features = sorted({f for spec in specs for f in spec.get("features", [])})
+    package = said.get("package", key)
+    locked = None
+    lock = toml("Cargo.lock").get("package", [])
+    for entry in lock:
+        if entry.get("name") == own.get("package", {}).get("name"):
+            for dep in entry.get("dependencies", []):
+                words = dep.split()
+                if words[0] == package:
+                    versions = [p["version"] for p in lock if p["name"] == package]
+                    locked = words[1] if len(words) > 1 else (versions[0] if len(versions) == 1 else None)
+    if lock and locked is None and "path" not in said:
+        return None
+    return (package, locked, tuple(features), repr(sorted(said.items())))
+
+
 def check_pairs(base, head, pairs, reasons):
     moved = {}
     for a, b in pairs:
@@ -1218,6 +1255,17 @@ def check_pairs(base, head, pairs, reasons):
                                       if x[0] == "item" and x[1].kind == "trait"}
             reach[key] = found
         return reach[key]
+
+    base_tomls, head_tomls = {}, {}
+
+    def libraries(a, b):
+        """Outside libraries that code on either side names, or imports for their methods."""
+        found = {t[1][0] for _, _, refs, _ in a.refs + a.head_refs + b.refs + b.head_refs
+                 for _, t in refs if t[0] == "ext"}
+        for rev, module, only in ((base, a.module, base_only), (head, b.module, head_only)):
+            for segs in only[id(module)]:
+                found |= {t[1][0] for _, t in rev.path_from(module, segs) if t[0] == "ext"}
+        return sorted(found - {"std", "core", "alloc", "proc_macro", "test"})
 
     cache = {}
 
@@ -1282,6 +1330,11 @@ def check_pairs(base, head, pairs, reasons):
             if a.module.crate != b.module.crate:
                 for what in not_crate_free(b):
                     say(f"code that changed crate uses {what}, which may read its crate's folder: {b.label()}")
+                for lib in libraries(a, b):
+                    was = library(base, a.module.crate[0], lib, base_tomls)
+                    now = library(head, b.module.crate[0], lib, head_tomls)
+                    if was is None or was != now:
+                        say(f"the library `{lib}` is not the same version and features where the code now stands: {b.label()}")
                 if any("cfg" in c for c in a.ctx + b.ctx) or re.search(r"\bcfg(?:_attr)?\b|feature =", text):
                     say(f"code under `cfg` changed crate, where a feature is another feature: {a.label()} -> {b.where()}")
                 if a.module.crate[1] != b.module.crate[1] or in_test(a):

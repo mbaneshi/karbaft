@@ -321,6 +321,16 @@ MOVED.update({
     "x2 a derive outside the list changes crate": (
         edit(W, "pub fn greeting", "#[derive(RustEmbed)]\n#[folder = \"assets/\"]\npub fn greeting"),
         "derive(RustEmbed)"),
+    "x3 moved code names a library of another version": (
+        both(add("crates/core/Cargo.toml", '\n[dependencies]\nbase64 = "0.23"\n'),
+             add("crates/server/Cargo.toml", 'base64 = "0.22"\n'),
+             edit(W, "    out\n}", '    let _ = base64::encode("");\n    out\n}')),
+        "the library `base64` is not the same"),
+    "x3 moved code names a library with other features": (
+        both(add("crates/core/Cargo.toml", '\n[dependencies]\nbase64 = { version = "0.22", features = ["std"] }\n'),
+             add("crates/server/Cargo.toml", 'base64 = "0.22"\n'),
+             edit(W, "    out\n}", '    let _ = base64::encode("");\n    out\n}')),
+        "the library `base64` is not the same"),
 })
 
 PAGE = """| Row | Where it goes | Lines | Doors | Calls |
