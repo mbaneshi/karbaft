@@ -40,7 +40,7 @@ impl From<sqlx::Error> for CodeError {
 
 /// The stored hash of `code` sent to `phone`, in its table's `domain`.
 pub(crate) fn code_hash(domain: &str, phone: &str, code: &str) -> String {
-    crate::hash::sha256_hex(format!("{domain}\n{phone}\n{code}").as_bytes())
+    crate::hash::Secret::hash_of(&format!("{domain}\n{phone}\n{code}"))
 }
 
 /// Equal-length comparison without an early exit.

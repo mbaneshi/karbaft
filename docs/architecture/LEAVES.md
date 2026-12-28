@@ -37,19 +37,19 @@ The numbers below are the starting numbers, counted on `dev` `67052936f`: the fi
 | Keys and MCP | the `mcp` module | 1,438 | 16 | 5 |
 | Search engines | the `seo` module | 435 | 9 | 5 |
 | Control room | the `fleet` module | 2,616 | 22 | 8 |
-| Agent and brief | a consumer of the kernel: the agent loop | 7,321 | 109 | 32 |
+| Agent and brief | a consumer of the kernel: the agent loop | 7,321 | 107 | 32 |
 | Page builder and look | a shared program | 18,840 | 86 | 247 |
 | Visitor numbers | a shared program | 2,845 | 8 | 8 |
-| Members and plans | a shared program | 3,315 | 54 | 18 |
-| Sign-in and staff | a shared program | 2,210 | 42 | 49 |
-| Files | a shared program | 4,233 | 31 | 26 |
+| Members and plans | a shared program | 3,315 | 52 | 18 |
+| Sign-in and staff | a shared program | 2,210 | 39 | 49 |
+| Files | a shared program | 4,233 | 29 | 26 |
 | Languages | a shared program | 2,614 | 37 | 70 |
 | Notices and inbox | a shared program | 747 | 20 | 37 |
 | Wallet's shop front | a shared program | 259 | 22 | 4 |
 | Packs and samples | a tool beside the server | 5,712 | 38 | 39 |
 | Dashboard shell | a shared program | 5,456 | 64 | 17 |
 | Stays: server | the program that starts, listens and hands out | 7,920 | – | – |
-| Stays: kernel | the eleven parts and what they stand on | 21,375 | – | – |
+| Stays: kernel | the eleven parts and what they stand on | 21,388 | – | – |
 
 ## Order of the moves
 

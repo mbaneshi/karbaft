@@ -2,7 +2,7 @@
 //! chat client redeems it with an opaque `external_ref` and receives a
 //! bearer token that acts as that user (callers scope what it may do).
 //!
-//! Codes and tokens are credentials: only their [`auth::token_hash`] is
+//! Codes and tokens are credentials: only their [`crate::hash::Secret::hash_of`] is
 //! stored, and neither appears in any error or `Debug` output. A link ends
 //! on explicit revoke, expiry (30 days without use: each use slides the
 //! expiry to 30 days from then, written at most about once a day), user
@@ -134,7 +134,7 @@ async fn insert_code(
     now: DateTime<Utc>,
     expires_at: &str,
 ) -> anyhow::Result<bool> {
-    let hash = auth::token_hash(code);
+    let hash = crate::hash::Secret::hash_of(code);
     sqlx::query(
         "DELETE FROM chat_link_code \
          WHERE code_hash = ? AND (used_at IS NOT NULL OR expires_at <= ?)",
@@ -177,7 +177,7 @@ pub async fn redeem(
          WHERE code_hash = ? AND used_at IS NULL AND expires_at > ? RETURNING user_id",
     )
     .bind(&now)
-    .bind(auth::token_hash(code.trim()))
+    .bind(crate::hash::Secret::hash_of(code.trim()))
     .bind(&now)
     .fetch_optional(&mut *tx)
     .await?;
@@ -205,7 +205,7 @@ pub async fn redeem(
         )
         .await?;
     }
-    let token = auth::new_token();
+    let secret = crate::hash::Secret::generate();
     let link_id = ids::new_id();
     let expires_at = to_db(clock.now() + Duration::days(LINK_TTL_DAYS));
     sqlx::query(
@@ -215,7 +215,7 @@ pub async fn redeem(
     .bind(&link_id)
     .bind(&user_id)
     .bind(external_ref)
-    .bind(auth::token_hash(&token))
+    .bind(&secret.hash)
     .bind(&now)
     .bind(&expires_at)
     .execute(&mut *tx)
@@ -224,7 +224,7 @@ pub async fn redeem(
     link_event(&mut tx, &ctx, &user_id, "user.chat_linked", &link_id).await?;
     tx.commit().await?;
     Ok(Redeemed {
-        token,
+        token: secret.text,
         link_id,
         expires_at,
     })
@@ -245,7 +245,7 @@ pub async fn resolve(
         "SELECT id, user_id FROM chat_link \
          WHERE token_hash = ? AND revoked_at IS NULL AND expires_at > ?",
     )
-    .bind(auth::token_hash(token))
+    .bind(crate::hash::Secret::hash_of(token))
     .bind(&now)
     .fetch_optional(pool)
     .await?;
@@ -438,7 +438,7 @@ mod tests {
                     "INSERT INTO chat_link_code (code_hash, user_id, expires_at, used_at) \
                      VALUES (?, ?, ?, ?)",
                 )
-                .bind(auth::token_hash("site-123456"))
+                .bind(crate::hash::Secret::hash_of("site-123456"))
                 .bind(&sub)
                 .bind(expires)
                 .bind(used)

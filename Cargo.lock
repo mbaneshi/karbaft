@@ -2149,14 +2149,11 @@ dependencies = [
 name = "karb-module-mcp"
 version = "0.1.0"
 dependencies = [
- "base64 0.23.1",
  "chrono",
  "karb-core",
- "rand",
  "schemars",
  "serde",
  "serde_json",
- "sha2 0.11.3",
  "tokio",
 ]
 
@@ -2198,7 +2195,6 @@ dependencies = [
  "schemars",
  "serde",
  "serde_json",
- "sha2 0.11.3",
  "tokio",
 ]
 

@@ -1,6 +1,29 @@
-//! SHA-256 and lowercase hex, once. Stored hashes depend on this output.
+//! SHA-256, lowercase hex and secrets, once. Stored hashes depend on this output.
 
+use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
+use rand::Rng;
 use sha2::{Digest, Sha256};
+
+/// A new secret (a link, a session, a key) and the hash stored in its place.
+pub struct Secret {
+    pub text: String,
+    pub hash: String,
+}
+
+impl Secret {
+    pub fn generate() -> Secret {
+        let mut bytes = [0u8; 32];
+        rand::rng().fill_bytes(&mut bytes);
+        let text = URL_SAFE_NO_PAD.encode(bytes);
+        let hash = Secret::hash_of(&text);
+        Secret { text, hash }
+    }
+
+    /// The stored hash of a secret that came back.
+    pub fn hash_of(text: &str) -> String {
+        sha256_hex(text.as_bytes())
+    }
+}
 
 pub(crate) fn hex(bytes: &[u8]) -> String {
     bytes.iter().map(|b| format!("{b:02x}")).collect()
