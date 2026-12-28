@@ -4284,7 +4284,9 @@
               }
             ],
             "version": 1
-          },
+          }
+        ],
+        "x-blocks-kept": [
           {
             "description": "A small label of up to 40 characters that may link somewhere (href). Its variant says its shape: a pill, a number circle or a larger sticker. fill is full, half or outline; style may take size and surface.",
             "fixtures": [
@@ -4295,7 +4297,6 @@
             "group": "layout",
             "hint": "یک برچسب یا شمارهٔ کوچک.",
             "icon": "check-circle",
-            "kept": true,
             "kind": "block",
             "label": "نشان",
             "region": "page",

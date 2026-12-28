@@ -90,7 +90,9 @@
 		return { ...s, properties, 'x-order': (s['x-order'] ?? []).filter((k) => k !== 'surface') };
 	});
 	/** Every type the page sections may hold (chrome blocks fill the site's slots, never a section). */
-	const defs = $derived((field['x-blocks'] ?? []).filter((d) => d.group !== 'chrome'));
+	const defs = $derived(
+		[...(field['x-blocks'] ?? []), ...(field['x-blocks-kept'] ?? []).map((d) => ({ ...d, kept: true }))].filter((d) => d.group !== 'chrome')
+	);
 
 	/**
 	 * The page builder's switch (the `layout` settings group, UI primitives

@@ -10,6 +10,7 @@
 # they land each old name stays here as the alias it becomes.
 block actions
 block appointments_services
+block badge
 block before_after
 block booking
 block box
@@ -44,6 +45,8 @@ block steps
 block team
 block testimonials
 block text
+blockstyle badge size
+blockstyle badge surface
 blockstyle box align
 blockstyle box gap
 blockstyle box height
@@ -51,24 +54,31 @@ blockstyle box justify
 blockstyle box pad
 blockstyle box radius
 blockstyle box scrim
+blockstyle box sequence
+blockstyle box shadow
 blockstyle box surface
 blockstyle button size
 blockstyle frame align
 blockstyle grid align
 blockstyle grid columns
+blockstyle grid connector
 blockstyle grid flow
 blockstyle grid gap
+blockstyle grid sequence
 blockstyle grid tracks
 blockstyle heading size
+blockstyle heading text_fill
 blockstyle icon size
 blockstyle paragraph size
 blockstyle rail align
 blockstyle rail columns
 blockstyle rail gap
 blockstyle stack align
+blockstyle stack connector
 blockstyle stack direction
 blockstyle stack gap
 blockstyle stack justify
+blockstyle stack sequence
 command alias.create alias:write ask
 command alias.delete alias:write ask
 command alias.update alias:write ask
@@ -670,6 +680,7 @@ settings task_rules
 settings theme
 style align
 style columns
+style connector
 style direction
 style enter
 style flow
@@ -682,6 +693,8 @@ style justify
 style pad
 style radius
 style scrim
+style sequence
+style shadow
 style size
 style space_after
 style space_block
@@ -689,6 +702,7 @@ style span
 style span_rows
 style stay
 style surface
+style text_fill
 style tracks
 style width
 subscription content content.post.created post.created content.publication.record
@@ -705,6 +719,9 @@ variant actions band
 variant actions inline
 variant appointments_services cards
 variant appointments_services list
+variant badge default
+variant badge number
+variant badge sticker
 variant before_after side-by-side
 variant before_after stacked
 variant booking default
