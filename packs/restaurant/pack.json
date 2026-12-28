@@ -9,14 +9,22 @@
   ],
   "theme": {
     "preset": "custom",
-    "primary": "#7A2E1F",
-    "accent": "#D9A441",
-    "look": "orosi",
-    "type_pair": "vazirmatn-display",
-    "roundness": "soft",
+    "primary": "#1E5A45",
+    "accent": "#F4B93A",
+    "look": "bento",
+    "type_pair": "lalezar-vazirmatn",
+    "roundness": "round",
     "density": "comfortable",
     "motion": "expressive",
-    "derivation_version": 1
+    "derivation_version": 1,
+    "scales": {
+      "width": {
+        "page": 72
+      },
+      "type": {
+        "display": 5
+      }
+    }
   },
   "brain": {
     "name": "{{business_name|رستوران نمونه}}",
@@ -108,24 +116,105 @@
                 "type": "box",
                 "props": {},
                 "style": {
-                  "surface": "muted",
                   "pad": "xl",
                   "radius": "card"
                 },
                 "children": [
                   {
                     "id": "hero",
-                    "type": "hero",
-                    "props": {
-                      "title": "{{business_name|رستوران نمونه}}",
-                      "subtitle": "غذای خانگی ایرانی در {{city|شهر شما}}؛ منو را ببینید و میز را آنلاین رزرو کنید",
-                      "cta_label": "رزرو میز",
-                      "cta_href": "/rezerv",
-                      "image_src": "media/hero-drawing.webp",
-                      "image_alt": "نقاشی یک دیگ غذا روی میز چیده‌شده"
+                    "type": "grid",
+                    "props": {},
+                    "style": {
+                      "columns": {
+                        "base": "1",
+                        "tablet": "2"
+                      },
+                      "align": "center",
+                      "gap": "xl"
                     },
-                    "variant": "split",
-                    "version": 2
+                    "children": [
+                      {
+                        "id": "hero-words",
+                        "type": "stack",
+                        "props": {},
+                        "style": {
+                          "gap": "l",
+                          "align": "start"
+                        },
+                        "children": [
+                          {
+                            "id": "hero-chip",
+                            "type": "paragraph",
+                            "props": {
+                              "text": "رزرو آنلاین ناهار و شام، هر روز"
+                            },
+                            "variant": "strong",
+                            "style": {
+                              "size": "sm"
+                            }
+                          },
+                          {
+                            "id": "hero-title",
+                            "type": "heading",
+                            "props": {
+                              "text": "غذای خانگی {{city|شهر شما}}، سرِ میز شما",
+                              "level": 1
+                            },
+                            "style": {
+                              "size": "display"
+                            }
+                          },
+                          {
+                            "id": "hero-sub",
+                            "type": "paragraph",
+                            "props": {
+                              "text": "{{business_name|رستوران نمونه}}: کباب، خورش و پیش‌غذای خانگی. منو را پیش از آمدن ببینید و میز را بدون تماس رزرو کنید."
+                            },
+                            "variant": "lead"
+                          },
+                          {
+                            "id": "hero-cta",
+                            "type": "stack",
+                            "props": {},
+                            "style": {
+                              "direction": "row",
+                              "gap": "s"
+                            },
+                            "children": [
+                              {
+                                "id": "hero-book",
+                                "type": "button",
+                                "props": {
+                                  "label": "رزرو میز برای امشب",
+                                  "href": "/rezerv",
+                                  "kind": "primary"
+                                }
+                              },
+                              {
+                                "id": "hero-menu",
+                                "type": "button",
+                                "props": {
+                                  "label": "دیدن منو",
+                                  "href": "/products",
+                                  "kind": "quiet"
+                                }
+                              }
+                            ]
+                          }
+                        ]
+                      },
+                      {
+                        "id": "hero-picture",
+                        "type": "image",
+                        "props": {
+                          "image_src": "media/hero-plate.webp",
+                          "image_alt": "نقاشی یک دیس پلوی زعفرانی با حاشیهٔ رنگی"
+                        },
+                        "style": {
+                          "enter": "zoom"
+                        }
+                      }
+                    ]
                   }
                 ]
               }
@@ -133,6 +222,7 @@
           },
           {
             "spacing": "tight",
+            "band": "muted",
             "blocks": [
               {
                 "id": "promise",
@@ -140,24 +230,409 @@
                 "props": {
                   "items": [
                     {
-                      "title": "منو، پیش از آمدن",
-                      "marker": "✓"
+                      "title": "کباب کوبیده",
+                      "marker": "✦"
                     },
                     {
-                      "title": "رزرو میز بدون تماس",
-                      "marker": "✓"
+                      "title": "خورش فسنجان",
+                      "marker": "✦"
                     },
                     {
-                      "title": "غذای خانگی ایرانی",
-                      "marker": "✓"
+                      "title": "قورمه‌سبزی",
+                      "marker": "✦"
                     },
                     {
-                      "title": "بیرون‌بر با هماهنگی تلفنی",
-                      "marker": "✓"
+                      "title": "میرزاقاسمی",
+                      "marker": "✦"
+                    },
+                    {
+                      "title": "کشک بادمجان",
+                      "marker": "✦"
+                    },
+                    {
+                      "title": "فالوده",
+                      "marker": "✦"
                     }
                   ]
                 },
                 "variant": "strip"
+              }
+            ]
+          },
+          {
+            "spacing": "loose",
+            "blocks": [
+              {
+                "id": "tables",
+                "type": "stack",
+                "props": {},
+                "style": {
+                  "gap": "l"
+                },
+                "children": [
+                  {
+                    "id": "tables-title",
+                    "type": "heading",
+                    "props": {
+                      "text": "برای دو نفر، یا برای یک جشن",
+                      "level": 2
+                    },
+                    "style": {
+                      "size": "2xl",
+                      "enter": "rise"
+                    }
+                  },
+                  {
+                    "id": "tables-grid",
+                    "type": "grid",
+                    "props": {},
+                    "style": {
+                      "tracks": "start_wide",
+                      "gap": "m"
+                    },
+                    "children": [
+                      {
+                        "id": "table-small",
+                        "type": "box",
+                        "props": {},
+                        "variant": "card",
+                        "style": {
+                          "pad": "xl",
+                          "radius": "card",
+                          "gap": "s",
+                          "enter": "rise",
+                          "hover": "glow",
+                          "surface": "muted",
+                          "height": "half",
+                          "justify": "end"
+                        },
+                        "children": [
+                          {
+                            "id": "table-small-num",
+                            "type": "paragraph",
+                            "props": {
+                              "text": "۰۱"
+                            },
+                            "variant": "muted",
+                            "style": {
+                              "size": "display"
+                            }
+                          },
+                          {
+                            "id": "table-small-title",
+                            "type": "heading",
+                            "props": {
+                              "text": "میز دو تا چهار نفره",
+                              "level": 3
+                            },
+                            "style": {
+                              "size": "xl"
+                            }
+                          },
+                          {
+                            "id": "table-small-body",
+                            "type": "paragraph",
+                            "props": {
+                              "text": "برای ناهار و شام هر روز؛ ساعت خالی را ببینید و رزرو کنید."
+                            },
+                            "variant": "muted"
+                          }
+                        ]
+                      },
+                      {
+                        "id": "tables-side",
+                        "type": "stack",
+                        "props": {},
+                        "style": {
+                          "gap": "m"
+                        },
+                        "children": [
+                          {
+                            "id": "table-group",
+                            "type": "box",
+                            "props": {},
+                            "variant": "card",
+                            "style": {
+                              "pad": "l",
+                              "radius": "card",
+                              "gap": "s",
+                              "enter": "rise",
+                              "hover": "lift",
+                              "surface": "muted"
+                            },
+                            "children": [
+                              {
+                                "id": "table-group-num",
+                                "type": "paragraph",
+                                "props": {
+                                  "text": "۰۲"
+                                },
+                                "variant": "muted",
+                                "style": {
+                                  "size": "xl"
+                                }
+                              },
+                              {
+                                "id": "table-group-title",
+                                "type": "heading",
+                                "props": {
+                                  "text": "میز گروهی",
+                                  "level": 3
+                                },
+                                "style": {
+                                  "size": "lg"
+                                }
+                              },
+                              {
+                                "id": "table-group-body",
+                                "type": "paragraph",
+                                "props": {
+                                  "text": "برای خانواده و همکاران."
+                                },
+                                "variant": "muted"
+                              }
+                            ]
+                          },
+                          {
+                            "id": "table-party",
+                            "type": "box",
+                            "props": {},
+                            "variant": "card",
+                            "style": {
+                              "pad": "l",
+                              "radius": "card",
+                              "gap": "s",
+                              "enter": "rise",
+                              "hover": "lift",
+                              "surface": "muted"
+                            },
+                            "children": [
+                              {
+                                "id": "table-party-num",
+                                "type": "paragraph",
+                                "props": {
+                                  "text": "۰۳"
+                                },
+                                "variant": "muted",
+                                "style": {
+                                  "size": "xl"
+                                }
+                              },
+                              {
+                                "id": "table-party-title",
+                                "type": "heading",
+                                "props": {
+                                  "text": "جشن تولد و دورهمی",
+                                  "level": 3
+                                },
+                                "style": {
+                                  "size": "lg"
+                                }
+                              },
+                              {
+                                "id": "table-party-body",
+                                "type": "paragraph",
+                                "props": {
+                                  "text": "بخشی از سالن برای شما؛ منو و چیدمان را تلفنی هماهنگ می‌کنیم."
+                                },
+                                "variant": "muted"
+                              }
+                            ]
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "blocks": [
+              {
+                "id": "book-panel",
+                "type": "box",
+                "props": {},
+                "style": {
+                  "surface": "brand",
+                  "pad": "xl",
+                  "radius": "card",
+                  "gap": "m",
+                  "align": "start",
+                  "enter": "rise"
+                },
+                "children": [
+                  {
+                    "id": "book-title",
+                    "type": "heading",
+                    "props": {
+                      "text": "کِی می‌آیید؟",
+                      "level": 2
+                    },
+                    "style": {
+                      "size": "2xl"
+                    }
+                  },
+                  {
+                    "id": "book-sub",
+                    "type": "paragraph",
+                    "props": {
+                      "text": "روز، ساعت و نوع میز را انتخاب کنید؛ ساعت‌های خالی همان‌جا دیده می‌شود."
+                    },
+                    "variant": "lead"
+                  },
+                  {
+                    "id": "book-cta",
+                    "type": "button",
+                    "props": {
+                      "label": "رزرو میز",
+                      "href": "/rezerv",
+                      "kind": "primary"
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "spacing": "loose",
+            "blocks": [
+              {
+                "id": "steps-grid",
+                "type": "grid",
+                "props": {},
+                "style": {
+                  "columns": {
+                    "base": "1",
+                    "tablet": "3"
+                  },
+                  "gap": "l"
+                },
+                "children": [
+                  {
+                    "id": "step-1",
+                    "type": "stack",
+                    "props": {},
+                    "style": {
+                      "gap": "s",
+                      "enter": "rise"
+                    },
+                    "children": [
+                      {
+                        "id": "step-1-num",
+                        "type": "paragraph",
+                        "props": {
+                          "text": "۱"
+                        },
+                        "variant": "strong",
+                        "style": {
+                          "size": "display"
+                        }
+                      },
+                      {
+                        "id": "step-1-title",
+                        "type": "heading",
+                        "props": {
+                          "text": "روز و ساعت را انتخاب کنید",
+                          "level": 3
+                        },
+                        "style": {
+                          "size": "lg"
+                        }
+                      },
+                      {
+                        "id": "step-1-body",
+                        "type": "paragraph",
+                        "props": {
+                          "text": "در صفحهٔ «رزرو میز» نوع میز، روز و ساعت خالی را ببینید."
+                        },
+                        "variant": "muted"
+                      }
+                    ]
+                  },
+                  {
+                    "id": "step-2",
+                    "type": "stack",
+                    "props": {},
+                    "style": {
+                      "gap": "s",
+                      "enter": "rise"
+                    },
+                    "children": [
+                      {
+                        "id": "step-2-num",
+                        "type": "paragraph",
+                        "props": {
+                          "text": "۲"
+                        },
+                        "variant": "strong",
+                        "style": {
+                          "size": "display"
+                        }
+                      },
+                      {
+                        "id": "step-2-title",
+                        "type": "heading",
+                        "props": {
+                          "text": "نام و شماره را بنویسید",
+                          "level": 3
+                        },
+                        "style": {
+                          "size": "lg"
+                        }
+                      },
+                      {
+                        "id": "step-2-body",
+                        "type": "paragraph",
+                        "props": {
+                          "text": "درخواست رزرو شما ثبت می‌شود."
+                        },
+                        "variant": "muted"
+                      }
+                    ]
+                  },
+                  {
+                    "id": "step-3",
+                    "type": "stack",
+                    "props": {},
+                    "style": {
+                      "gap": "s",
+                      "enter": "rise"
+                    },
+                    "children": [
+                      {
+                        "id": "step-3-num",
+                        "type": "paragraph",
+                        "props": {
+                          "text": "۳"
+                        },
+                        "variant": "strong",
+                        "style": {
+                          "size": "display"
+                        }
+                      },
+                      {
+                        "id": "step-3-title",
+                        "type": "heading",
+                        "props": {
+                          "text": "سر ساعت بیایید",
+                          "level": 3
+                        },
+                        "style": {
+                          "size": "lg"
+                        }
+                      },
+                      {
+                        "id": "step-3-body",
+                        "type": "paragraph",
+                        "props": {
+                          "text": "اگر دیر می‌رسید تماس بگیرید."
+                        },
+                        "variant": "muted"
+                      }
+                    ]
+                  }
+                ]
               }
             ]
           },
@@ -187,77 +662,6 @@
                   ]
                 },
                 "variant": "inline"
-              }
-            ]
-          },
-          {
-            "blocks": [
-              {
-                "id": "tables",
-                "type": "cards",
-                "props": {
-                  "title": "میز و مراسم",
-                  "items": [
-                    {
-                      "marker": "۰۱",
-                      "title": "میز دو تا چهار نفره",
-                      "body": "برای ناهار و شام هر روز؛ ساعت خالی را ببینید و رزرو کنید."
-                    },
-                    {
-                      "marker": "۰۲",
-                      "title": "میز گروهی",
-                      "body": "برای خانواده و همکاران."
-                    },
-                    {
-                      "marker": "۰۳",
-                      "title": "جشن تولد و دورهمی",
-                      "body": "بخشی از سالن برای شما؛ منو و چیدمان را تلفنی هماهنگ می‌کنیم."
-                    }
-                  ]
-                },
-                "version": 2
-              },
-              {
-                "id": "tables-more",
-                "type": "actions",
-                "props": {
-                  "buttons": [
-                    {
-                      "label": "رزرو میز",
-                      "kind": "link",
-                      "href": "/rezerv"
-                    }
-                  ]
-                },
-                "variant": "inline"
-              }
-            ]
-          },
-          {
-            "spacing": "loose",
-            "blocks": [
-              {
-                "id": "steps",
-                "type": "cards",
-                "props": {
-                  "title": "رزرو در سه گام",
-                  "items": [
-                    {
-                      "title": "روز و ساعت را انتخاب کنید",
-                      "body": "در صفحهٔ «رزرو میز» نوع میز، روز و ساعت خالی را ببینید."
-                    },
-                    {
-                      "title": "نام و شماره را بنویسید",
-                      "body": "درخواست رزرو شما ثبت می‌شود."
-                    },
-                    {
-                      "title": "سر ساعت بیایید",
-                      "body": "اگر دیر می‌رسید تماس بگیرید."
-                    }
-                  ]
-                },
-                "variant": "list",
-                "version": 2
               }
             ]
           },
@@ -324,7 +728,6 @@
             ]
           },
           {
-            "band": "light",
             "blocks": [
               {
                 "id": "contact-box",
@@ -350,6 +753,8 @@
             ]
           },
           {
+            "band": "muted",
+            "spacing": "loose",
             "blocks": [
               {
                 "id": "where-row",
@@ -1161,12 +1566,6 @@
         "density": "comfortable",
         "motion": "subtle",
         "derivation_version": 1
-      },
-      "variants": {
-        "home": {
-          "hero": "centered",
-          "steps": "grid"
-        }
       }
     },
     {
