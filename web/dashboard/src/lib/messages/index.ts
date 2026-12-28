@@ -1,7 +1,7 @@
 /**
  * Shared message helpers. Copy lives per feature in `$lib/messages/<feature>.ts`
  * (registry seam, W0): a new screen adds its own file and imports it directly.
- * A feature file may also `export const PROBLEMS: Record<string, string>` for
+ * A feature file (or a module's own `routes/<module>/messages.ts`) may also `export const PROBLEMS: Record<string, string>` for
  * its own problem codes; they are merged here without editing this file.
  */
 import type { Problem } from '$lib/api';
@@ -71,7 +71,8 @@ const BASE_PROBLEMS: Record<string, string> = bilingual<Record<string, string>>(
 
 /** Every `PROBLEMS` export of a sibling feature file, merged over the base table. */
 const featureModules = import.meta.glob<{ PROBLEMS?: Record<string, string> }>(
-	['./*.ts', '!./index.ts', '!./*.test.ts'],
+	// A module may bring its own codes in `routes/<module>/messages.ts`, with no change here.
+	['./*.ts', '!./index.ts', '!./*.test.ts', '../../routes/*/messages.ts'],
 	{ eager: true }
 );
 const PROBLEMS: Record<string, string> = Object.assign(
@@ -149,6 +150,7 @@ const OWNER_FIELDS: Record<string, string> = bilingual<Record<string, string>>({
 	'node.on': 'این بلوک کاری انجام نمی‌دهد و تنظیم عمل ندارد.',
 	'node.parent': 'این بلوک اینجا جا نمی‌گیرد.',
 	'style.value': 'این ترکیب ظاهر درست نیست.',
+	'style.not_yet': '«چند ستون»، «چند ردیف» و «ماندن در دید» در این نسخه فقط خوانده می‌شوند؛ نمی‌شود افزودشان یا عوضشان کرد. برداشتنشان آزاد است.',
 	'layout.off': 'صفحه‌ساز خاموش است؛ آن را در تنظیمات روشن کنید.',
 	'wrap.siblings': 'فقط بلوک‌های پشت سر هم در یک جا را می‌توان با هم در کادر گذاشت.',
 	'wrap.container': 'فقط در یک کادر خالی می‌توان گذاشت.',
@@ -172,7 +174,9 @@ const OWNER_FIELDS: Record<string, string> = bilingual<Record<string, string>>({
 	'repeat.inside': 'این بلوک در تکرار جا نمی‌گیرد.',
 	'repeat.field': 'این خانه در داده‌ها نیست.',
 	'repeat.each': 'تکرار باید روی یک فهرست قطعه باشد.'
-}, en.FIELDS);
+}, en.FIELDS, {
+	'style.not_yet': 'Colunas, linhas e ficar à vista só são lidos nesta versão: não podem ser adicionados nem alterados. Podem ser removidos.'
+});
 
 const FIELDS: Record<string, string> = { ...OWNER_FIELDS, ...VISITOR };
 

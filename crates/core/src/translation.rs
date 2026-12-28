@@ -3,26 +3,7 @@
 //! `block:<id>/<prop>`), each remembering a hash of the base text it was
 //! made from, so a changed source can be flagged stale.
 
-use serde::{Deserialize, Serialize};
-use std::collections::BTreeMap;
-
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct FieldValue {
-    pub text: String,
-    /// `source_hash` of the base text this was translated from.
-    pub source_hash: String,
-}
-
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
-pub struct Translation {
-    pub fields: BTreeMap<String, FieldValue>,
-    pub published: bool,
-}
-
-/// The first 16 hex digits of the SHA-256 of `text`.
-pub fn source_hash(text: &str) -> String {
-    crate::hash::sha256_hex(text.as_bytes())[..16].to_owned()
-}
+pub use crate::translation_text::{FieldValue, Translation, source_hash};
 
 use crate::command::{Autonomy, Command, CommandError, FieldErrors};
 use crate::ctx::Ctx;

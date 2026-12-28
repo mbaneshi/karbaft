@@ -135,7 +135,7 @@ fn effective_round_trips_through_json() {
 }
 
 /// The dashboard mirrors the engine's defaults (`ENGINE_DEFAULTS` in
-/// `web/dashboard/src/lib/switchHints.ts`); a vitest compares it with this
+/// `web/dashboard/src/routes/appointments/switchHints.ts`); a vitest compares it with this
 /// fixture. `start_step_min` is left out: it follows the service's duration
 /// rather than being a constant. Refresh with
 /// `UPDATE_FIXTURES=1 cargo test -p karb-module-appointments --test switches`.
@@ -146,7 +146,7 @@ fn dashboard_engine_defaults_fixture_is_current() {
     v.as_object_mut().unwrap().remove("start_step_min");
     let want = serde_json::to_string_pretty(&v).unwrap() + "\n";
     let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../../web/dashboard/src/lib/fixtures/engine-defaults.json");
+        .join("../../../web/dashboard/src/routes/appointments/fixtures/engine-defaults.json");
     if std::env::var_os("UPDATE_FIXTURES").is_some() {
         std::fs::write(&path, &want).unwrap();
         return;

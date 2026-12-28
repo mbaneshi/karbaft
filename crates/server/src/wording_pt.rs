@@ -38,6 +38,10 @@ pub const PT: &[(&str, &str)] = &[
         "owner_code",
         "O seu código de acesso ao painel de {site}: {code}\nNão dê este código a ninguém.",
     ),
+    (
+        "piece_unread",
+        "Não foi possível ler um bloco guardado aqui; o seu conteúdo não está na página.",
+    ),
     ("main_nav", "Principal"),
     ("footer_nav", "Rodapé"),
     ("menu_toggle", "Menu"),

@@ -1,0 +1,12 @@
+#!/usr/bin/env bash
+# At the start of a heavy job: removes containers a cancelled job left running on
+# our runner. A runner does one job at a time, so a container carrying its own
+# name is a leftover. Only ci.yml gives that label (job containers); nothing else
+# on the machine is looked at. Never fails a job.
+set -euo pipefail
+runner=${RUNNER_NAME:-}
+[ -n "$runner" ] && command -v docker >/dev/null || exit 0
+ids=$(docker ps -aq --filter "label=karb-ci-runner=$runner") || { echo "::warning::cannot list containers"; exit 0; }
+for id in $ids; do
+	docker rm -f "$id" >/dev/null && echo "removed a leftover job container: $id" || echo "::warning::cannot remove container $id"
+done

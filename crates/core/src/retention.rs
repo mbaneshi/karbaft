@@ -15,8 +15,9 @@ use chrono::Duration;
 use sqlx::{AssertSqlSafe, SqlitePool};
 use std::sync::Arc;
 
-/// FD-11: agent chats are kept 90 days.
-pub const AGENT_MESSAGE_DAYS: i64 = 90;
+/// FD-11: agent chats are kept 90 days (the constant lives in `bot_link`, which
+/// also ends chat links by it).
+pub use crate::bot_link::AGENT_MESSAGE_DAYS;
 /// FD-11: decided changesets are kept 365 days; open ones until decided.
 pub const CHANGESET_DAYS: i64 = 365;
 /// FD-25: Bazdid's daily visit paths are kept 30 days; their aggregates stay.

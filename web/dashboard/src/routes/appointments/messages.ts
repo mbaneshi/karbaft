@@ -1,6 +1,6 @@
 import { bilingual } from '$lib/i18n';
-import { APPT as EN_APPT, SWITCHES as EN_SWITCHES, HOURS as EN_HOURS, CLOSED as EN_CLOSED } from '$lib/messages/en/appointments';
-import { APPT as PT_APPT, SWITCHES as PT_SWITCHES, HOURS as PT_HOURS, CLOSED as PT_CLOSED } from '$lib/messages/pt/appointments';
+import { APPT as EN_APPT, SWITCHES as EN_SWITCHES, HOURS as EN_HOURS, CLOSED as EN_CLOSED } from './en/messages';
+import { APPT as PT_APPT, SWITCHES as PT_SWITCHES, HOURS as PT_HOURS, CLOSED as PT_CLOSED } from './pt/messages';
 
 /** Copy for the appointment screens (plain words, Persian digits through `faDigits`). */
 export const APPT = bilingual({

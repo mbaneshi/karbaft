@@ -1,6 +1,6 @@
 //! The site's SQLite database: one file per site, WAL mode, migrations embedded.
 
-use crate::command::CommandError;
+use crate::command_error::CommandError;
 use anyhow::Context;
 use sqlx::sqlite::{SqliteConnectOptions, SqliteConnection, SqliteJournalMode, SqlitePoolOptions};
 use sqlx::{Sqlite, SqlitePool, Transaction};

@@ -15,7 +15,7 @@
 	import { CRM } from '../crm/messages';
 	import { closedBusinesses, listPayments, offerStates, type OfferState, type Payment } from '$lib/api/crm';
 	import { NO_FILTERS, deals, distinct, matches, missingOwnerOrAction, sortDeals, stageCounts, stepOff, todayList, type Deal, type Filters } from './logic';
-	import { SALES } from '$lib/messages/sales';
+	import { SALES } from './messages';
 	import RowDialog from './RowDialog.svelte';
 	import TodayList from './Today.svelte';
 

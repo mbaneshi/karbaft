@@ -253,6 +253,25 @@ const SHOWS_NOTHING_OF: &[(&str, &str)] = &[
     ("appointments", "crm"),
 ];
 
+/// The names a `[section]` of a Cargo.toml lists (the text before `=` on each line
+/// until the next `[`): enough for a manifest that writes one dependency per line.
+fn dependency_keys(manifest: &str, section: &str) -> Vec<String> {
+    let mut inside = false;
+    let mut keys = Vec::new();
+    for line in manifest.lines() {
+        let line = line.trim();
+        if line.starts_with('[') {
+            inside = line == format!("[{section}]");
+        } else if inside
+            && !line.starts_with('#')
+            && let Some((key, _)) = line.split_once('=')
+        {
+            keys.push(key.trim().to_owned());
+        }
+    }
+    keys
+}
+
 #[test]
 fn f22_module_dependencies_are_allow_listed() {
     let modules = repo_root().join("crates/modules");
@@ -264,13 +283,9 @@ fn f22_module_dependencies_are_allow_listed() {
         if name == "all" || !manifest.exists() {
             continue;
         }
-        let cargo: toml::Value =
-            toml::from_str(&std::fs::read_to_string(&manifest).unwrap()).unwrap();
+        let cargo = std::fs::read_to_string(&manifest).unwrap();
         for section in ["dependencies", "dev-dependencies", "build-dependencies"] {
-            let Some(deps) = cargo.get(section).and_then(|d| d.as_table()) else {
-                continue;
-            };
-            for dep in deps.keys() {
+            for dep in dependency_keys(&cargo, section) {
                 let Some(target) = dep.strip_prefix("karb-module-") else {
                     continue;
                 };
@@ -377,5 +392,319 @@ fn the_release_image_copies_every_embedded_file() {
     assert!(
         missing.is_empty(),
         "deploy/Dockerfile has no COPY line for: {missing:#?}"
+    );
+}
+
+/// The page builder (`site/`, `theme/` and `view.rs`) is about a quarter of the
+/// kernel, and every new look lands in it. Kernel code outside those three
+/// should not know it: the page builder registers what it offers, and the rest
+/// asks the registrations. This counts the lines outside that name it (a path
+/// that starts `crate::site`, `crate::theme` or `crate::view`, not a comment).
+/// Each file's number may only fall; a file not listed may have none. When a
+/// tie is turned round, lower its number here (the test says so).
+const PAGE_BUILDER_TIES: &[(&str, usize, &str)] = &[
+    (
+        "module.rs",
+        11,
+        "the builder's block and source types are sdk names; the seven boot calls would only move behind a hook the page builder installs, and the kernel would still run the page builder's checks",
+    ),
+    (
+        "sdk.rs",
+        5,
+        "re-exports of the block and source types: sdk paths stay as they are",
+    ),
+    (
+        "changeset.rs",
+        4,
+        "its simulation of page, settings and piece changes is the page builder's own logic; a door would hand it the same types back",
+    ),
+    (
+        "agent/answer.rs",
+        4,
+        "the assistant edits dashboard views through view::apply and check_view; a door would hand it the same functions",
+    ),
+    (
+        "agent/turn.rs",
+        2,
+        "a page change is checked with two node functions before it is saved",
+    ),
+    (
+        "translation.rs",
+        2,
+        "stopped on purpose: a registry of four handlers (about 100 lines reshaped) would remove two ties and leave the kernel knowing the same about pages, posts and chrome",
+    ),
+];
+
+#[test]
+fn the_page_builder_is_named_only_where_listed() {
+    let root = repo_root().join("crates/core/src");
+    let mut problems = Vec::new();
+    let mut seen: Vec<(String, usize)> = Vec::new();
+    for file in core_sources() {
+        let rel = file
+            .strip_prefix(&root)
+            .unwrap()
+            .to_string_lossy()
+            .replace('\\', "/");
+        if rel.starts_with("site/") || rel.starts_with("theme/") || rel == "view.rs" {
+            continue;
+        }
+        let text = std::fs::read_to_string(&file).unwrap();
+        let n = text
+            .lines()
+            .filter(|l| !l.trim_start().starts_with("//"))
+            .map(|l| {
+                ["crate::site", "crate::theme", "crate::view"]
+                    .iter()
+                    .map(|p| {
+                        l.match_indices(p)
+                            .filter(|(at, _)| {
+                                !l[at + p.len()..]
+                                    .chars()
+                                    .next()
+                                    .is_some_and(|c| c.is_alphanumeric() || c == '_')
+                            })
+                            .count()
+                    })
+                    .sum::<usize>()
+            })
+            .sum::<usize>();
+        if n > 0 {
+            seen.push((rel, n));
+        }
+    }
+    for (rel, n) in &seen {
+        match PAGE_BUILDER_TIES.iter().find(|(f, _, _)| f == rel) {
+            None => problems.push(format!(
+                "{rel} names the page builder {n} times and is not listed: register what it \
+                 needs through a door the page builder fills, instead of naming it"
+            )),
+            Some((_, max, _)) if n > max => problems.push(format!(
+                "{rel} names the page builder {n} times, {max} listed: it may only fall"
+            )),
+            Some((_, max, _)) if n < max => problems.push(format!(
+                "{rel} names the page builder {n} times, {max} listed: lower its number in \
+                 PAGE_BUILDER_TIES"
+            )),
+            Some(_) => {}
+        }
+    }
+    for (f, _, _) in PAGE_BUILDER_TIES {
+        if !seen.iter().any(|(rel, _)| rel == f) {
+            problems.push(format!(
+                "{f} no longer names the page builder: delete its line"
+            ));
+        }
+    }
+    assert!(problems.is_empty(), "\n{}", problems.join("\n"));
+}
+
+/// The kernel's areas (a top-level file or folder of `crates/core/src`) need
+/// each other in circles: area A uses B, B uses C, C uses A. Lines in such a
+/// circle cannot be understood, tested or moved one area at a time. This reads
+/// the references in code (`crate::x`, `super::` from a top-level file, and
+/// the names `lib.rs` re-exports), leaves out comments and a `#[cfg(test)]`
+/// module at the end of a file, and adds up the lines of every area that lies
+/// in a circle. The number may only fall; when it does, lower it here. An
+/// approximation: no macro is expanded. A string that continues over a line end
+/// with a backslash is one string: the first version read it as two and missed
+/// 16 edges. 37,534 on bundle 4 before the moves of this branch, 30,765 after.
+/// What is left is four knots that each mean something, not a tangle:
+/// 1. `entitlement`, `module`, `site`, `view`: a feature is sold by the price
+///    list, switched by the module registry, and shown by the page builder and
+///    the dashboard views; `module.rs` registers page-builder things (the ties
+///    above) and `SiteModule` is itself a module.
+/// 2. `document`, `entity`, `settings`: a document version is kept beside its
+///    owner's row and a revert writes through the owner's save path, so each
+///    owner calls document and document calls each owner.
+/// 3. `payment`, `plans`: a verified purchase is granted inside the transaction
+///    that marks the payment paid; one transaction does not cross a package.
+/// 4. `auth`, `bot_link`, `ctx`, `eventlog`: signing in, ending chat links and
+///    appending the event happen in one user transaction; `ctx` holds the actor.
+///
+/// (for: F)
+const LINES_IN_A_CIRCLE: usize = 17_915;
+
+#[path = "support/code_only.rs"]
+mod code_only_support;
+
+/// The source as code: comments, strings and every `#[cfg(test)]` item gone.
+fn code_only(src: &str) -> String {
+    code_only_support::code_only(src, false)
+}
+
+fn lines_in_a_circle() -> (usize, usize) {
+    use std::collections::{BTreeMap, BTreeSet};
+    let ident = |c: char| c.is_alphanumeric() || c == '_';
+    let word = |s: &str| -> String { s.chars().take_while(|c| ident(*c)).collect() };
+    let root = repo_root().join("crates/core/src");
+    let mut lines: BTreeMap<String, usize> = BTreeMap::new();
+    let mut files: Vec<(Vec<String>, String)> = Vec::new();
+    for file in core_sources() {
+        let rel = file
+            .strip_prefix(&root)
+            .unwrap()
+            .to_string_lossy()
+            .replace('\\', "/");
+        let parts: Vec<String> = rel.split('/').map(str::to_owned).collect();
+        let area = parts[0].trim_end_matches(".rs").to_owned();
+        let text = std::fs::read_to_string(&file).unwrap();
+        *lines.entry(area).or_default() += text.matches('\n').count();
+        files.push((parts, text));
+    }
+    let mut lib = String::new();
+    let mut refs: Vec<(String, String, String)> = Vec::new();
+    // The first word of each comma-separated part of a `{ a, b::c, d as e }` list.
+    let names = |body: &str| -> Vec<String> {
+        let (mut depth, mut part, mut out) = (0i32, String::new(), Vec::new());
+        for ch in body.chars().chain([',']) {
+            depth += i32::from(ch == '{') - i32::from(ch == '}');
+            if ch == ',' && depth == 0 {
+                out.push(std::mem::take(&mut part));
+            } else {
+                part.push(ch);
+            }
+        }
+        out.iter()
+            .map(|x| word(x.trim_start()))
+            .filter(|w| !w.is_empty())
+            .collect()
+    };
+    for (parts, text) in &files {
+        let area = parts[0].trim_end_matches(".rs").to_owned();
+        let t = code_only(text);
+        if area == "lib" {
+            lib = t;
+            continue;
+        }
+        let file = parts.join("/");
+        let up = if parts.len() == 1 || (parts.len() == 2 && parts[1] == "mod.rs") {
+            "super::"
+        } else if parts.len() == 2 {
+            "super::super::"
+        } else {
+            ""
+        };
+        // Where a path starts: after `crate::`, or after `super::` (not as part of a longer path).
+        let mut starts: Vec<usize> = Vec::new();
+        for (i, _) in t.match_indices("crate::") {
+            if t[..i].chars().next_back().is_none_or(|c| !ident(c)) {
+                starts.push(i + "crate::".len());
+            }
+        }
+        if !up.is_empty() {
+            for (i, _) in t.match_indices(up) {
+                if t[..i]
+                    .chars()
+                    .next_back()
+                    .is_none_or(|c| !(ident(c) || c == ':'))
+                {
+                    starts.push(i + up.len());
+                }
+            }
+        }
+        for end in starts {
+            let at = format!("{file}:{}", t[..end].matches('\n').count() + 1);
+            let rest = &t[end..];
+            if rest.starts_with('{') {
+                let (mut i, mut d) = (1usize, 1i32);
+                let bytes = rest.as_bytes();
+                while d != 0 && i < rest.len() {
+                    d += i32::from(bytes[i] == b'{') - i32::from(bytes[i] == b'}');
+                    i += 1;
+                }
+                for n in names(&rest[1..i - 1]) {
+                    refs.push((area.clone(), n, at.clone()));
+                }
+            } else {
+                let n = word(rest);
+                if !n.is_empty() {
+                    refs.push((area.clone(), n, at));
+                }
+            }
+        }
+    }
+    // What lib.rs re-exports: `pub use area::{a, b};` names `a` and `b` as that area's.
+    let mut reexported: BTreeMap<String, String> = BTreeMap::new();
+    for key in ["pub use ", "pub(crate) use "] {
+        for (i, _) in lib.match_indices(key) {
+            let stmt = &lib[i + key.len()..];
+            let stmt = &stmt[..stmt.find(';').unwrap_or(stmt.len())];
+            let stmt = stmt
+                .strip_prefix("crate::")
+                .or_else(|| stmt.strip_prefix("self::"))
+                .unwrap_or(stmt);
+            let area = word(stmt);
+            let Some(rest) = stmt[area.len()..].strip_prefix("::") else {
+                continue;
+            };
+            for n in rest.split(|c: char| !ident(c)).filter(|n| !n.is_empty()) {
+                reexported
+                    .entry(n.to_owned())
+                    .or_insert_with(|| area.clone());
+            }
+        }
+    }
+    lines.remove("lib");
+    let mut edges: BTreeSet<(String, String)> = BTreeSet::new();
+    for (a, n, _) in refs {
+        let n = if lines.contains_key(&n) {
+            Some(n)
+        } else {
+            reexported.get(&n).cloned()
+        };
+        if let Some(n) = n
+            && lines.contains_key(&n)
+            && n != a
+            && n != "lib"
+            && lines.contains_key(&a)
+        {
+            edges.insert((a, n));
+        }
+    }
+    // An area is in a circle when it can reach another area that can reach it.
+    let reach = |from: &str, forward: bool| -> BTreeSet<String> {
+        let mut seen: BTreeSet<String> = BTreeSet::from([from.to_owned()]);
+        let mut stack = vec![from.to_owned()];
+        while let Some(x) = stack.pop() {
+            for (a, b) in &edges {
+                let (from_, to) = if forward { (a, b) } else { (b, a) };
+                if *from_ == x && seen.insert(to.clone()) {
+                    stack.push(to.clone());
+                }
+            }
+        }
+        seen
+    };
+    let mut left: BTreeSet<String> = lines.keys().cloned().collect();
+    let mut in_circle = 0;
+    while let Some(m) = left.iter().next().cloned() {
+        let circle: BTreeSet<String> = reach(&m, true)
+            .intersection(&reach(&m, false))
+            .cloned()
+            .collect();
+        for c in &circle {
+            left.remove(c);
+        }
+        if circle.len() > 1 {
+            in_circle += circle.iter().map(|c| lines[c]).sum::<usize>();
+        }
+    }
+    (in_circle, lines.values().sum())
+}
+
+#[test]
+fn the_kernel_circle_may_only_shrink() {
+    let (now, total) = lines_in_a_circle();
+    assert!(
+        now <= LINES_IN_A_CIRCLE,
+        "{now} of {total} kernel lines lie in a circle of areas that need each other, \
+         {LINES_IN_A_CIRCLE} listed: a new reference closed a circle. Move the type or \
+         function to the area that owns it instead of reaching back"
+    );
+    assert!(
+        now >= LINES_IN_A_CIRCLE,
+        "{now} of {total} kernel lines lie in a circle, {LINES_IN_A_CIRCLE} listed: lower \
+         LINES_IN_A_CIRCLE"
     );
 }

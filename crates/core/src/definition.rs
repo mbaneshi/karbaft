@@ -65,6 +65,7 @@ pub const VOCABULARY: &[Keyword] = keywords![
     "x-blocks", Field, Array, "the block catalogue for a page editor (added by the kernel)";
     "x-block-groups", Field, Array, "the picker's groups for a page editor (added by the kernel)";
     "x-style", Field, Object, "the style keys each node kind accepts, with their steps (added by the kernel)";
+    "x-style-kept", Field, Array, "style keys a stored block keeps and can lose, with no control to set them (added by the kernel)";
     "x-sources", Field, Array, "the public sources a block may read (added by the kernel)";
     "x-actions", Field, Array, "the intake commands a form may run (added by the kernel)";
     "x-compositions", Field, Array, "the site's pieces a page may place (added by the kernel)";

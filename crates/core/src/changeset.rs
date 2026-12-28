@@ -57,12 +57,7 @@ fn settings_key(group: &str) -> String {
     format!("settings:{group}")
 }
 
-/// One queued command call.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct Op {
-    pub command: String,
-    pub input: Value,
-}
+pub use crate::changeset_op::Op;
 
 /// A page as the changeset would leave it. `before` is `None` for a page
 /// the changeset creates; its `page_id` is then the placeholder `new-<op>`
@@ -570,12 +565,16 @@ impl Changesets {
         data: Value,
         lang: Lang,
         pieces: &[PieceDef],
+        before: Option<&Page>,
     ) -> Result<Page, Fail> {
-        let data = with_drafts(pieces, || def.validate(data, lang, Default::default()));
-        let data = data.map_err(|e| match e {
+        let refused = |e| match e {
             CommandError::Invalid(errors) => at(op, errors),
             other => Fail::Other(anyhow!(other)),
-        })?;
+        };
+        let data = with_drafts(pieces, || def.validate(data, lang, Default::default()));
+        let data = data.map_err(refused)?;
+        let before: Vec<Value> = before.map(|p| json!(p)).into_iter().collect();
+        entity::refuse_place_keys(&def.type_, &data, &before).map_err(refused)?;
         serde_json::from_value(data).map_err(|e| Fail::Other(e.into()))
     }
 
@@ -762,7 +761,8 @@ impl Changesets {
                         apply_with(&drafts[d].page, &i.ops, i.page.as_ref(), rules)
                     })
                     .map_err(|e| at(n, e))?;
-                    let page = Self::canonical(def, n, json!(page), lang, &pieces)?;
+                    let page =
+                        Self::canonical(def, n, json!(page), lang, &pieces, Some(&drafts[d].page))?;
                     if i.page.as_ref().is_some_and(|f| f.slug.is_some())
                         && self
                             .slug_taken(conn, def, &drafts, &page.slug, &i.page_id)
@@ -783,7 +783,8 @@ impl Changesets {
                         .await?;
                     let page =
                         set_block(&drafts[d].page, &i.block_id, &i.props).map_err(|e| at(n, e))?;
-                    drafts[d].page = Self::canonical(def, n, json!(page), lang, &pieces)?;
+                    drafts[d].page =
+                        Self::canonical(def, n, json!(page), lang, &pieces, Some(&drafts[d].page))?;
                     drafts[d].version += 1;
                 }
                 ("page.add_block", Some(def)) => {
@@ -792,7 +793,8 @@ impl Changesets {
                         .draft(conn, def, &mut drafts, n, "/page_id", &i.page_id, i.version)
                         .await?;
                     let page = i.add(&drafts[d].page).map_err(|e| at(n, e))?;
-                    drafts[d].page = Self::canonical(def, n, json!(page), lang, &pieces)?;
+                    drafts[d].page =
+                        Self::canonical(def, n, json!(page), lang, &pieces, Some(&drafts[d].page))?;
                     drafts[d].version += 1;
                 }
                 ("page.update", Some(def)) => {
@@ -800,7 +802,8 @@ impl Changesets {
                     let d = self
                         .draft(conn, def, &mut drafts, n, "/id", &i.id, i.version)
                         .await?;
-                    let page = Self::canonical(def, n, i.data, lang, &pieces)?;
+                    let page =
+                        Self::canonical(def, n, i.data, lang, &pieces, Some(&drafts[d].page))?;
                     if self
                         .slug_taken(conn, def, &drafts, &page.slug, &i.id)
                         .await?
@@ -812,7 +815,7 @@ impl Changesets {
                 }
                 ("page.create", Some(def)) => {
                     let i: CreateIn = parse(n, &op.input)?;
-                    let page = Self::canonical(def, n, i.data, lang, &pieces)?;
+                    let page = Self::canonical(def, n, i.data, lang, &pieces, None)?;
                     let page_id = format!("new-{n}");
                     if self
                         .slug_taken(conn, def, &drafts, &page.slug, &page_id)
@@ -834,6 +837,18 @@ impl Changesets {
                     let i: SaveInput = parse(n, &op.input)?;
                     let piece = library::prepare(conn, &i, &pieces).await;
                     let p = piece.map_err(|e| save_fail(n, e))?;
+                    let kind = EntityDef::of::<Composition>("site");
+                    let mut before = entity::piece_versions(conn, &kind, &p)
+                        .await
+                        .map_err(|e| save_fail(n, e))?;
+                    before.extend(
+                        pieces
+                            .iter()
+                            .filter(|d| d.type_ == p["type"])
+                            .map(|d| json!(d)),
+                    );
+                    entity::refuse_place_keys(&kind.type_, &p, &before)
+                        .map_err(|e| save_fail(n, e))?;
                     // As the write validates it, with this changeset's pieces seen.
                     let p = with_drafts(&pieces, || library::validate(p, lang));
                     pieces.push(p.map_err(|e| save_fail(n, e))?);

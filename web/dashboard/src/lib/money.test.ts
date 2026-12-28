@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { closedHere, isForeign, majorText, ownCurrency, parseMajor, showAmount, unitLabel } from './money';
+import { closedHere } from './menu';
+import { isForeign, majorText, ownCurrency, parseMajor, showAmount, unitLabel } from './money';
 
 describe('the site currency on the dashboard', () => {
 	it('knows when a screen is closed', () => {

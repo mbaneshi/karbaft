@@ -1029,6 +1029,19 @@ fn render_block(
         .find(|b| b.type_ == block.type_)
         .or(module);
     let Some(def) = def else {
+        // An instance still here after expansion is a saved piece this build
+        // could not read, or a version it does not have. A preview says that
+        // something is missing; a visitor's page leaves it out.
+        if block.version.is_some() {
+            tracing::warn!(block = %block.id, version = block.version, "saved piece not available; left out");
+            let signed_in = site.get_attr("signed_in").is_ok_and(|v| v.is_true());
+            return signed_in.then(|| {
+                let code = site.get_attr("lang").ok();
+                let code = code.as_ref().and_then(|v| v.as_str()).unwrap_or("");
+                let text = crate::wording::t(crate::wording::lang_of(code), "piece_unread");
+                format!("<p class=\"piece-unread\" role=\"status\">{text}</p>")
+            });
+        }
         tracing::warn!(page = %page.slug, block = %block.id, type_ = %block.type_, "unknown block type; skipped");
         return None;
     };
@@ -1205,6 +1218,8 @@ pub(crate) async fn render_page_in(
         preview => preview,
         // The page editor's render of an unsaved page: the same, and nothing else.
         draft => draft,
+        // Someone signed in is drawing the page, never a visitor.
+        signed_in => preview || draft || theme.is_some(),
     };
     let cx = RenderCx {
         form,

@@ -4,7 +4,7 @@
 use super::blocks::{block_def, block_translatable, is_container};
 use super::node::{doc_blocks, for_each_block_mut};
 use crate::definition::Translatable;
-use crate::translation::{Translation, source_hash};
+use crate::translation_text::{Translation, source_hash};
 use serde_json::Value;
 use std::collections::BTreeMap;
 
