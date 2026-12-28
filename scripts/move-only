@@ -448,6 +448,7 @@ class Item:
         self.toks, self.vis_marks = toks, vis_marks
         self.shape, self.refs, self.match, self.vis_at = None, [], None, []
         self.head_shape, self.head_refs = (), []
+        self.unread = []
 
     def where(self):
         return f"{self.module.file}:{self.line}"
@@ -769,6 +770,20 @@ class Revision:
                             out.add((cfg + c2, t2))
         return out
 
+    def names_in(self, module, asker, seen):
+        """Every name a glob of `module` could bring to `asker`; "*path" for an outside glob within."""
+        seen.add((module.crate, module.path))
+        names = set(module.items) | set(module.children) | {u[0] for u in module.uses}
+        for segs, vis, _ in module.globs:
+            if not self.visible(vis, module, asker):
+                continue
+            for _, target in self.path_from(module, segs):
+                if target[0] != "mod":
+                    names.add("*" + "::".join(segs))
+                elif (target[1].crate, target[1].path) not in seen:
+                    names |= self.names_in(target[1], asker, seen)
+        return names
+
     def path_from(self, module, segs, seen=frozenset(), skip=None):
         """A path written in `module`: a set of (cfg, target)."""
         segs = tuple(segs)
@@ -836,6 +851,35 @@ FORMAT_NAME = re.compile(r"(?<!\{)\{([^\W\d]\w*)(?=[}:$])")
 ATTR_PATH = re.compile(r'^b?r?#*"((?:::)?[^\W\d]\w*(?:::[^\W\d]\w*)*)(?:::<[^"]*>)?"#*$')
 
 
+def body_use(rev, item, toks, at, refs):
+    """A grouped or glob `use` inside an item: what each leaf, and each name of a glob, means."""
+    leaves = []
+    try:
+        use_tree(tree(toks, item.module.file), [], leaves)
+    except (Refuse, IndexError) as e:
+        item.unread.append(f"a `use` cannot be read: {e}")
+        return
+    for alias, segs in leaves:
+        written = "::".join(segs) + ("::*" if alias == "*" else " as " + alias)
+        found = rev.path_from(item.module, segs)
+        if alias == "*":
+            names = set()
+            for _, target in found:
+                if target[0] == "mod":
+                    for name in rev.names_in(target[1], item.module, set()):
+                        if name.startswith("*"):
+                            names.add((("*",), ("ext", (name,))))
+                        else:
+                            names |= {(("name:" + name,) + cfg, t)
+                                      for cfg, t in rev.lookup(target[1], name, item.module, frozenset())}
+                elif target[0] == "ext" or (target[0] == "item" and target[1].kind == "enum" and len(target) < 3):
+                    names.add((("*",), target))
+                else:
+                    item.unread.append(f"the names of `{written}` cannot be compared")
+            found = names
+        refs.append((at, written, found, False))
+
+
 def read_refs(rev, item):
     """Fill item.shape (tokens, a path reduced to what is not module qualification)
     and item.refs: (place in the shape, written path, what it means, macro?)."""
@@ -862,6 +906,15 @@ def read_refs(rev, item):
                 j += 1
             attr_end = j
         prev = toks[i - 1] if i else None
+        if t.k == "id" and t.s == "use" and i + 1 < n and toks[i + 1].s != "<":
+            end = next((j for j in range(i + 1, n) if toks[j].k == "punct" and toks[j].s == ";"), n)
+            if any(x.k == "punct" and x.s in ("{", "*") for x in toks[i + 1:end]):
+                body_use(rev, item, toks[i + 1:end], len(shape), refs)
+                for j in range(i, end):
+                    positions[j] = len(shape)
+                    shape.append(toks[j].s)
+                i = end
+                continue
         leading = (t.k == "punct" and t.s == "::" and i + 1 < n and toks[i + 1].k == "id"
                    and (prev is None or (prev.k != "id" and prev.s not in (">",))))
         if (t.k == "id" and not (prev is not None and prev.s == ".")) or leading:
@@ -1125,6 +1178,8 @@ def check_pairs(base, head, pairs, reasons):
 
     for a, b in pairs:
         is_moved = moved[id(a)]
+        for text in a.unread + b.unread:
+            say(f"{text} (in {b.label()})")
         for old_refs, new_refs in ((a.refs, b.refs), (a.head_refs, b.head_refs)):
             if [r[0] for r in old_refs] != [r[0] for r in new_refs]:
                 say(f"the names in {a.label()} cannot be lined up with those in {b.where()}")

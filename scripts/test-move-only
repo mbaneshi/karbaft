@@ -286,6 +286,38 @@ MOVED = {
         edit(W, "use karb_core::limits::LIMIT;", "use crate::other::LIMIT;")),
 }
 
+def with_files(*changes):
+    """A change of BASE that also declares new modules."""
+    def change(tree):
+        for c in changes:
+            c(tree)
+        tidy(tree)
+    return change
+
+
+def declare(crate, *names):
+    return add(f"crates/{crate}/src/lib.rs", "".join(f"pub mod {n};\n" for n in names))
+
+
+MOVED.update({
+    "x1 a grouped use in a body swaps two names": (
+        with_files(declare("server", "swap_x", "swap_h", "swap_c"),
+                   put("crates/server/src/swap_x.rs", "pub fn one() {}\n\npub fn two() {}\n"),
+                   put("crates/server/src/swap_h.rs", "pub use crate::swap_x::{one as list, two as remove};\n"),
+                   put("crates/server/src/swap_c.rs",
+                       "pub fn both() {\n    use crate::swap_h::{list, remove};\n    list();\n    remove();\n}\n")),
+        "a name means another thing",
+        edit("crates/server/src/swap_h.rs", "one as list, two as remove", "two as list, one as remove")),
+    "x1 a glob use in a body brings another value": (
+        with_files(declare("server", "glob_x", "glob_cfg", "glob_c"),
+                   put("crates/server/src/glob_x.rs", "pub const FIVE: usize = 5;\n\npub const NINE: usize = 9;\n"),
+                   put("crates/server/src/glob_cfg.rs", "pub use crate::glob_x::FIVE as LIMIT;\n"),
+                   put("crates/server/src/glob_c.rs",
+                       "pub fn cap() -> usize {\n    use crate::glob_cfg::*;\n    LIMIT\n}\n")),
+        "a name means another thing",
+        edit("crates/server/src/glob_cfg.rs", "FIVE as LIMIT", "NINE as LIMIT")),
+})
+
 PAGE = """| Row | Where it goes | Lines | Doors | Calls |
 |---|---|---|---|---|
 | Words | the kernel | 40 | 1 | 1 |
