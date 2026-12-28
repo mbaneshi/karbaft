@@ -557,6 +557,8 @@ def main():
 
         for name, change, passes, reason in (
             ("4 a row of the map falls", edit(LEAVES, "| 40 |", "| 36 |"), True, "MOVE ONLY"),
+            ("y5 a function into a row that stays is printed", edit(LEAVES, "| 40 |", "| 36 |"), True,
+             "moved into a row that stays: fn twice, Words -> Stays: kernel"),
             ("4 a row of the map falls and one that stays grows",
              both(edit(LEAVES, "| 40 |", "| 36 |"), edit(LEAVES, "| 9 |", "| 13 |")), True, "MOVE ONLY"),
             ("4 a row of the map rises", edit(LEAVES, "| 40 | 1 |", "| 36 | 2 |"), False, "doors went up"),

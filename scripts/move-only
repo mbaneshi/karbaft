@@ -1750,6 +1750,10 @@ def leaves(old, new, head_tree, pairs, reasons, notes):
         was, now = row_of(pa, x.module.file), row_of(pb, y.module.file)
         if x.module.file not in head_tree and was and now and not was.startswith("Stays") and now.startswith("Stays"):
             stayed.add(was)
+    for x, y in pairs:
+        was, now = row_of(pa, x.module.file), row_of(pb, y.module.file)
+        if x.kind == "fn" and was and now and not was.startswith("Stays") and now.startswith("Stays"):
+            notes.append(f"moved into a row that stays: fn {x.name}, {was} -> {now}")
     for name in set(a) & set(b):
         if a[name][0] != b[name][0]:
             reasons.append(f"{LEAVES}: where `{name}` goes changed")
