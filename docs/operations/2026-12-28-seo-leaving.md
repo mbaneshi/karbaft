@@ -7,6 +7,8 @@ Row "Search engines" of `LEAVES.md` (branch `claude/server-kernel-map`).
 - `claude/leave-seo-1`: `server/seo.rs` uses no closed door (9 to 0). It asks for the pool, the base address, the ready languages, the hidden addresses and the posts by value. The handlers that read these from the running site are in `server/app.rs`. Lines 435 to 410.
 - What this is not: about 100 lines of wiring moved to `server/app.rs`, a row that stays. They did not leave the server. Calls rose from 5 to 10 (written down by the map, not limited).
 
+- `claude/leave-seo-2`: how a path is matched against the addresses marked `noindex` is in the `seo` module now. Lines 410 to 396. `SERVER_TO_MODULE_LINES` 150 to 147: the three lines were counted only because a server function was named `karb_module_seo_key`, so the server is no less tied to the module than before.
+
 ## For `F`: why the file cannot go to the `seo` module yet
 
 No new name was opened. Three things stand in the way.

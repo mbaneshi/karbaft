@@ -29,12 +29,10 @@ pub(crate) fn sitemap_xml(
         "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<urlset xmlns=\"http://www.sitemaps.org/schemas/sitemap/0.9\">\n",
     );
     for (loc, lastmod) in entries {
-        if hidden.iter().any(|k| {
-            let path = loc
-                .strip_prefix(base.as_str().trim_end_matches('/'))
-                .unwrap_or(&loc);
-            karb_module_seo_key(path).as_deref() == Some(k.as_str())
-        }) {
+        let path = loc
+            .strip_prefix(base.as_str().trim_end_matches('/'))
+            .unwrap_or(&loc);
+        if karb_modules::seo_hidden(hidden, path) {
             continue;
         }
         let _ = writeln!(
@@ -140,15 +138,6 @@ pub(crate) async fn entries(
         out.push((url(base, path), day(&lastmod)));
     }
     Ok(out)
-}
-
-/// The matching key of a path (`/` is home), as the seo module keys rows.
-fn karb_module_seo_key(path: &str) -> Option<String> {
-    let path = path.split(['?', '#']).next().unwrap_or(path);
-    if path.is_empty() || path == "/" {
-        return Some("/".to_owned());
-    }
-    karb_modules::address_key(path)
 }
 
 pub(crate) fn url(base: &Url, path: &str) -> String {
@@ -342,12 +331,9 @@ pub(crate) fn rss_xml(base: &Url, title: &str, posts: &[FeedItem], hidden: &[Str
     let _ = writeln!(xml, "<title>{}</title>", escape(title));
     let _ = writeln!(xml, "<link>{}/blog</link>", escape(base));
     let _ = writeln!(xml, "<description>{}</description>", escape(title));
-    let shown = posts.iter().filter(|post| {
-        let path = format!("/blog/{}", post.slug);
-        !hidden
-            .iter()
-            .any(|k| karb_module_seo_key(&path).as_deref() == Some(k.as_str()))
-    });
+    let shown = posts
+        .iter()
+        .filter(|post| !karb_modules::seo_hidden(hidden, &format!("/blog/{}", post.slug)));
     for post in shown.take(RSS_ITEMS) {
         let link = format!("{base}/blog/{}", post.slug);
         let _ = write!(
