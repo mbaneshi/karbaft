@@ -43,10 +43,24 @@ An owner picks one word per tool per place. Distances, durations and curves come
 | Tool | Where it is chosen | Words (working) | Notes |
 |---|---|---|---|
 | Appearing while scrolling | a block's «حرکت» fold (as today) | `enter`: fade, rise, zoom (exists). Parked, joining when moved: a container's `sequence`: quick, calm; a block's `scroll: drift`; a section's `hold`: one screen, two screens | no new word is needed for the words that exist |
-| Continuous movement | a block's «حرکت» fold | `float` (a gentle rise and fall), `pulse` (a slight breathing in size) | decorative blocks only (a badge, an icon, a picture, a button), as the earlier rule; never text, never a form |
+| Continuous movement | a block's «حرکت» fold | `floating` (the place of a block moves a little), `pulsing` (the size or the opacity of a block changes a little), `turning` (the angle of a block that turns where it stands) | decorative blocks only (a badge, an icon, a picture, a button), as the earlier rule; never text, never a form |
 | A moving band | a *row* container (a stack or grid of items) | `flow`: slow, steady. Direction is the page's writing direction, never the owner's choice | the server renders a second, hidden copy of the items so the loop has no seam; one stored word, no script |
-| A glowing background | a section or a box | `glow`: soft, strong. And one more word: still, breathing. The colour is **the site's own**: brand or accent from its palette, never a free colour | two words, not a colour picker |
+| A glowing background | a section or a box | `glow`: soft, strong (what it is). And its light: `light`, whose steps include breathing (the light's opacity rises and falls). The colour is **the site's own**: brand or accent from its palette, never a free colour | two words, not a colour picker |
 | A glass header | the header group (beside «سربرگ هنگام پیمایش بماند») | one switch: glass on or off | the blur is the theme's, one value; with the header's stay on or off |
+
+### 3.1 The words, and what each moves (F, 28 December: one word, one thing)
+
+| Word (Persian) | Moves exactly | Never also | Draws with |
+|---|---|---|---|
+| **floating** (شناور) | the place of an element | its size, angle or opacity; a breathing glow is not floating | `translate` |
+| **turning** (چرخان) | the angle of an element that turns where it stands | its place; a moving ground is not turning, it is flowing | `rotate` |
+| **pulsing** (تپنده) | the size or the opacity of an element (two steps, one thing in each) | its place or angle | `scale`, or `opacity` |
+| **flowing** (روان) | the place of a row or of a ground | the angle or size of what flows | `translateX` of a row; a ground's background position |
+| **light** (نور) | the opacity of the light; the breathing glow is a step of light itself | the glow's size or place | `opacity` of the glow's layer |
+
+Speed beside them: calm / normal, or a free duration with a floor (section 9). `still` is the absence of the word.
+
+**Values corrected so that none moves two things:** (1) my earlier `pulse` was "a slight breathing in size" with a transform: now `pulsing`'s size step is `scale` only, and an opacity step is a separate value; (2) my earlier breathing glow animated `transform` and `opacity` together: now `light` moves opacity only; (3) `float` (rise and fall) is `floating` and uses `translate` only. **Nothing stored changes meaning:** none of these words exists on dev or on any live site (they are new here), so no saved value reads differently. For sv, written down: on dev only `enter` (fade, rise, zoom: it moves one thing at a time through the entrance, outside this list) and `hover: lift`/`glow` exist, and I did not touch them; parked `scroll: drift` moves the place of a block with the page's scroll (reads as floating-by-scroll, one thing) and `hold` moves nothing.
 
 ## 4. Per tool: what it stores, how it is drawn, what it costs
 
@@ -54,9 +68,9 @@ Common to all, so it is said once: **CSS first**; a tool that needs script says 
 `@media (prefers-reduced-motion:no-preference)`; every use of a new CSS feature sits inside `@supports`; the output is checked by the same
 `motion_breaches` rule, extended to the new properties; the editor puts every word under the block's closed fold «حرکت», the assistant may set them only when the owner asks.
 
-### 4.1 Continuous movement (`float`, `pulse`)
+### 4.1 Continuous movement (`floating`, `pulsing`, `turning`)
 
-- **Draws with:** `transform` (translate or scale) and nothing else; `animation-composition:add` so it composes with the block's entrance, hover and lean (as the note's rule 5). No opacity, no colour, no sideways travel: contrast never changes.
+- **Draws with, one thing per word:** `floating` = `translate` only; `turning` = `rotate` only; `pulsing` = `scale` only (the size step) or `opacity` only (the opacity step), never both in one value. All use `animation-composition:add` so they compose with the block's entrance, hover and lean (as the note's rule 5). No colour. **Contrast:** floating, turning and pulsing-by-size never change it; **pulsing-by-opacity does**, so it is allowed only on blocks with no text (a badge's picture, an icon, a decorative image), and the measure checks the lowest opacity against the text-contrast floor where text is near.
 - **Cost, to measure:** one keyframe pair per step, once per page; a few dozen bytes per block (the earlier note estimated 78 bytes + ~160 per looping block: an estimate, not a measurement).
 - **Reduced motion:** not emitted; the block is still.
 - **Older browser:** plain CSS animation, supported everywhere that draws the page; nothing to fall back to.
@@ -71,11 +85,11 @@ Common to all, so it is said once: **CSS first**; a tool that needs script says 
 - **Five seconds:** always endless by nature, so it needs the site's stop button of section 5. An owner cannot choose "a band that stops": that is not a band.
 - **To measure:** the width of the row; a band of many pictures is the expensive case (decode and layer memory), so the first measurement is a band of 12 images.
 
-### 4.3 A glowing background (`glow`, still or breathing)
+### 4.3 A glowing background (`glow` and its `light`)
 
-- **Draws with:** a pseudo-element behind the content holding a radial gradient made of the site's own colour; *still* is just that. *Breathing* animates only `transform` and `opacity` of that one pseudo-element, never the gradient itself and never a `filter: blur()` that changes (both repaint on the main thread, which is what a cheap phone cannot afford).
+- **Draws with:** a pseudo-element behind the content holding a radial gradient made of the site's own colour; *still* is just that. *Breathing* is a step of `light` and animates **only the `opacity`** of that one pseudo-element (not its transform: that would be a second thing), never the gradient itself and never a `filter: blur()` that changes (both repaint on the main thread, which is what a cheap phone cannot afford).
 - **Colour:** brand or accent from the site's palette, so contrast against the text on top is checked once at build by the existing palette rules (a glow never goes behind text it makes unreadable: the glow's strongest value is capped below the text-contrast floor).
-- **Reduced motion:** the glow stays (it is not motion); it stops breathing.
+- **Reduced motion:** the glow stays (it is not motion); its light stops breathing.
 - **Older browser:** a radial gradient is decades old; nothing to fall back to.
 - **Five seconds:** *breathing* is endless: it needs the site stop button (or default (a), a few breaths).
 - **To measure:** a full-width section glow on a 6x-throttled CPU and on a real phone: frame times while scrolling, because a large animated layer is what costs.
@@ -94,11 +108,11 @@ F's reading (relayed; F's, not the founder's yes): glass is **a material, not a 
 
 ## 5. A movement that goes on longer than five seconds: how a visitor stops it
 
-The rule is WCAG 2.2 success criterion 2.2.2: movement that starts by itself, lasts more than five seconds and sits beside other content needs a way to pause, stop or hide it. Tools 2 (float, pulse), 3 (flow) and 4 (breathing) can last longer.
+The rule is WCAG 2.2 success criterion 2.2.2: movement that starts by itself, lasts more than five seconds and sits beside other content needs a way to pause, stop or hide it. Tools 2 (floating, pulsing, turning), 3 (flow) and 4 (breathing) can last longer.
 
 Proposal, to decide (it is M18 again):
 
-- **(a) Finite by default** for `float`, `pulse` and *breathing*: they stop by themselves inside five seconds (turns counted from the site's `motion.base`). No control needed.
+- **(a) Finite by default** for `floating`, `pulsing`, `turning` and the light's *breathing*: they stop by themselves inside five seconds (turns counted from the site's `motion.base`). No control needed.
 - **(b) Endless for `flow`** (and for the others, if an owner picks no end): **F's answer, 28 December: one stop button for the whole site, in the frame, reachable with the keyboard.** It is a real `<button>` with a visible label «توقف حرکت» in the site's language, touch-sized, placed in the frame (header or footer, which every page already carries), not in the page body. Pressing it pauses *all* movement (`animation-play-state: paused` on everything, set from one attribute on the root element). **My call, to be checked: it is emitted only on a site that has any endless movement** (zero bytes on every other site).
 - **What this costs, plainly:** "for the whole site" means the choice must survive going to the next page, and CSS alone cannot do that. So this needs a small script that sets the attribute and remembers it (about 150 bytes by my estimate; **to be measured, not claimed**). F kept the ceiling as it was, raw, so the sum must stay under 2,048 bytes as the test measures it: today's dental home is 728 raw, so the estimate fits with about 1,100 bytes to spare. A no-script version (the checkbox of the earlier draft) would stop only the page it is on; F did not choose it.
 - The button never starts movement by itself and never stores anything but "stopped"; the stored choice is read before first paint so a stopped site does not flash its band once.
@@ -125,7 +139,7 @@ What this page asks of it:
 |---|---|
 | enter, sequence | blocks are shown whole, no start state (as today) |
 | drift, hold | the page scrolls normally; a held block is not held |
-| float, pulse | nothing moves |
+| floating, pulsing, turning, light | nothing moves (the glow stays, still) |
 | flow | the row stands still: items wrap, each shown once; no hidden copy |
 | glow | the glow stays, still |
 | glass | stays (it is not motion), but an opaque header for «reduce transparency» and forced colours |
@@ -134,11 +148,11 @@ The checker is `motion_breaches` over every emitted `<style>`: it already refuse
 
 ## 8. Stored, and which release reads before which writes
 
-Working keys (names not final; the words are F's, section "F's answers"): `motion` on a block or section with the words still / floating / turning / flowing (`still` = none; `floating` covers float and the glow's breathing; `turning` is a rotation, which this page had not drawn before; `flowing` is the band and a flowing background); `pace`: calm / normal, or a free duration (see below); `glow` (soft, strong) on a section or box; `header.glass` (a boolean). `pulse` is not in F's list: dropped unless asked for. The parked ones, when they move: `sequence`, `scroll`, `hold`.
+Working keys (names not final; the words are F's, section "F's answers"): `motion` on a block or section with the words still / floating / pulsing / turning / flowing (`still` = none; each moves one thing, section 3.1); `pace`: calm / normal, or a free duration (see below); `glow` (soft, strong) and `light` (still, breathing) on a section or box; `header.glass` (a boolean). The parked ones, when they move: `sequence`, `scroll`, `hold`.
 
 `docs/architecture/STORED_SHAPES.md` governs: the measure is the oldest release a site may go back to (today v0.18.35), and **a release writes only what that release reads**. So, for all of these together, in **two releases**, the way `span`, `span_rows` and `stay` were done (one switch, `WRITES_PLACE_KEYS` in `crates/core/src/stored_shapes.rs`):
 
-1. **Reading release R** (the first release after v0.18.37 that carries the reader commit; if the readers join the next train that is v0.18.38): the kernel reads and draws every key above; the editor and the assistant write none (a switch, off); a saved page keeps a key it already holds. **R reads:** `loop`, `flow`, `glow`, `glow_move`, `header.glass`, and the parked `sequence`, `scroll`, `hold` if they join. **R writes: none of them.** R also carries `TOLERANT_READ` on the theme (done in `local/theme-tolerant-read`, now being run by a second pair of eyes) and on the header group (position 3: both together), so a site that goes back to an older release still opens. All readers in **one** commit, so the kernel is touched once.
+1. **Reading release R** (the first release after v0.18.37 that carries the reader commit; if the readers join the next train that is v0.18.38): the kernel reads and draws every key above; the editor and the assistant write none (a switch, off); a saved page keeps a key it already holds. **R reads:** `motion`, `pace`, `glow`, `light`, `header.glass`, and the parked `sequence`, `scroll`, `hold` if they join. **R writes: none of them.** R also carries `TOLERANT_READ` on the theme (done in `local/theme-tolerant-read`, now being run by a second pair of eyes) and on the header group (position 3: both together), so a site that goes back to an older release still opens. All readers in **one** commit, so the kernel is touched once.
 2. **Writing release W** (the release after R; v0.18.39 in that case; the numbers show the order, they promise nothing): **W writes** all of those keys: the switch is turned on; the editor's fold, the tool schema and the assistant's instructions follow it.
 
 The step back is to R, not to v0.18.35 (the document's own rule). The back-out for a page is `karb pages unmotion`, extended to the new keys.
@@ -152,11 +166,11 @@ No pack, twin or shipped piece carries any of them (M14).
 |---|---|---|
 | the stop | one button for the whole site, in the frame, with the keyboard | section 5 (b): a button in the frame, not a checkbox on the page; needs a small remembering script |
 | the ceiling | the same, measured raw | section 6: unchanged, 2,048 raw; the stop button's script (about 150, to be measured) must fit inside it |
-| the words | still / floating / turning / flowing (بی‌حرکت، شناور، چرخان، روان); calm / normal (آرام، معمولی); a free duration with a safe floor | working keys above; `pulse` dropped; `turning` is new |
+| the words | still / floating / turning / flowing (بی‌حرکت، شناور، چرخان، روان); calm / normal (آرام، معمولی); a free duration with a safe floor | working keys above; `pulsing` stays (F's second answer), `turning` and `light` are new |
 
 **Free duration and its floor:** a free value (a length of time) follows F's free-value format. **The floor's number is not mine**: it comes from the measure (the session `engine-spec`). The reason for a floor is that a very short cycle becomes flashing (WCAG 2.3.1: not more than three flashes in any second), and a very long one is not seen to move. A duration below the floor is refused with the nearest accepted value offered (FD-84). The calm and normal words are the steps beside it; "a stored name stays valid for ever" applies to them.
 
-**Still open for F:** is `turning` only a decoration that rotates in place (a badge, a sun), or also a moving background; and does `floating` include the glow's breathing (my reading) or is that a fifth word.
+**F's second answer (28 December, relayed by sv): each word moves exactly one thing; section 3.1 is the definition.** Nothing is open for F on the words now.
 
 
 
@@ -186,7 +200,7 @@ Per tool, what to build first, how it draws, and what to measure:
 
 | Tool | Build first | Draws with | Measure before dev |
 |---|---|---|---|
-| **Drifting light** (a glowing background, breathing) | a `glow` word (still, breathing) on a section or box; colour = the site's own brand or accent | a pseudo-element with a radial gradient; breathing animates only its `transform` and `opacity`, never the gradient or a blur | contrast of the text above it against the lightest and darkest point of the glow; frame time at 6x CPU on a full-width section; the site stop button |
+| **Drifting light** (a glowing background, breathing) | `glow` plus `light` (still, breathing) on a section or box; colour = the site's own brand or accent | a pseudo-element with a radial gradient; breathing animates only its `opacity` (the step of `light`), never the gradient, a transform or a blur | contrast of the text above it against the lightest and darkest point of the glow; frame time at 6x CPU on a full-width section; the site stop button |
 | **Moving band** | a `flow` word (slow, steady) on a row container; the server renders a second hidden copy of the items | one `transform: translateX` on the row; pause on `:hover` and `:focus-within`; the site stop button | width of the row with 12 pictures (decode and layer memory); reduced motion shows one wrapped row; the site stop button |
 | **Glass header** | one value of a material word on the header group, with an opaque stand-in; `TOLERANT_READ` on the header group first | `backdrop-filter` behind `@supports`, one generated class; the stand-in on narrow screens, for less transparency, more contrast, forced colours | **a composited contrast check** (text over the fill over the worst ground; none exists today); scroll frame time on the cheapest target phone; at most two glass surfaces per page |
 | **The light in a card** (a glow that appears in a card under the pointer) | a `hover` word beside `lift` and `glow`: a fixed centred glow needs only CSS; a light that *follows* the pointer needs a few bytes of script (counted in the 2,048) | `@media (hover:hover)` only; a pseudo-element, `opacity` | contrast of the card's text with the light on; nothing on a touch screen; script bytes if any |
