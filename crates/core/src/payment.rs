@@ -845,6 +845,7 @@ pub struct ReconcileInput {}
 #[async_trait]
 impl Command for Reconcile {
     const NAME: &'static str = "payment.reconcile";
+    const CALLERS: &'static [crate::command::Caller] = crate::command::Caller::JOBS;
     const DESCRIPTION: &'static str =
         "Ask the gateway about payments left open and settle or expire them.";
     const PERMISSION: &'static str = "payment:system";
