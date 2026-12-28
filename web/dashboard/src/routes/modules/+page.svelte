@@ -5,7 +5,7 @@
 	import { NETWORK_ERROR, Problem } from '$lib/api';
 	import { runCommand } from '$lib/api/commands';
 	import { modules } from '$lib/api/modules';
-	import { ErrorPanel, Link, PageHeader, Skeleton, Toggle } from '$lib/components';
+	import { ErrorLine, Link, LoadState, PageHeader, Toggle } from '$lib/components';
 	import { jalaliDate } from '$lib/jalali';
 	import { problemMessage } from '$lib/messages';
 	import { MODULES } from '$lib/messages/modules';
@@ -71,7 +71,7 @@
 
 <PageHeader title={MODULES.title} description={MODULES.intro} />
 
-{#if error}<p class="error" role="alert">{error}</p>{/if}
+<ErrorLine message={error} />
 {#if notice}<p class="notice" role="status">{notice}</p>{/if}
 
 {#snippet records(m: ModuleInfo)}
@@ -84,11 +84,7 @@
 	{/if}
 {/snippet}
 
-{#if loadError}
-	<ErrorPanel message={loadError} onretry={load} />
-{:else if !loaded}
-	<Skeleton lines={4} />
-{:else}
+<LoadState value={loaded || null} error={loadError} onretry={load}>
 	<ul class="modules">
 		{#each items as m (m.id)}
 			<li class="card" id="module-card-{m.id}">
@@ -108,7 +104,7 @@
 			</li>
 		{/each}
 	</ul>
-{/if}
+</LoadState>
 
 <style>
 	.modules {
@@ -147,8 +143,5 @@
 		margin: 0;
 		font-size: var(--font-size-sm);
 		color: var(--color-text-muted);
-	}
-	.error {
-		color: var(--color-state-danger);
 	}
 </style>
