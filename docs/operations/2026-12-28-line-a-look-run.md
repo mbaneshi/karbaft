@@ -150,3 +150,18 @@ What would close the seven that stay needs a new name and is not done: the kept 
 
 With `b4d604270` the row stands at 19,627 lines and 91 doors (it was 19,623 and 96 before the badge's two rules and this commit). The kernel circle fell by one line, to 17,941.
 
+## The one full run on line A's last program commit (`8bad0d958`)
+
+`scripts/ci-test --workspace --locked --features mcp,karb-server/charges,karb-server/content,karb-server/channels`: 4,871 passed, 0 failed, 12 ignored. `cargo fmt --all --check` clean, `scripts/boundary-check` and `scripts/boundary-rises` exit 0, dashboard `pnpm test` 1,954 of 1,954 and `pnpm check` 0 errors. CI's `CARGO_PROFILE_*`, Node 26.15.1, a fresh build.
+
+## The look's measure of contrast (`e2e-site/contrast.spec.ts`)
+
+Session 2 asked whether the soft and the split tones of the badge are measured or only looked at. On `8bad0d958` they were only looked at: the theme's own gate (`crates/core/src/theme/derive.rs`) and `crates/server/src/tokens.rs` judge solid pairs of tokens, and axe gives no verdict on a gradient or on a piece with two grounds.
+
+The new test measures in pixels. A page `contrast` holds, for each of the 14 surfaces (none, the four bands, six tones, three blends): a badge in each of the three fills, a sticker in each (large text), and a painted box with a line of text and a link. Two pictures of the page are taken, one with the text hidden; where they differ a letter stands, and the picture without text says what its ground is there. The weakest pixel behind each text must give 4.5 to 1, or 3 to 1 for large text, under three brands, light and dark: 112 texts each time.
+
+- As the code stands: green. The weakest real pair is 4.57 to 1 (the brand `law`, a split badge on `blend-1`, light and dark); nothing had to be repaired and no colour changed.
+- A planted pale pair (one badge's text and one box's line made pale by a style) turns the same measure red for exactly those two.
+- Run in `mcr.microsoft.com/playwright:v1.66.0-noble` with the program built from `8e7eabbea`, together with `badge.spec.ts` and `surface.spec.ts`: 16 of 16. A small check only: no Rust file, no rule, no picture changed.
+
+A first version of the measure took every pixel of a text's box and named a real pair as failing (an outline badge at 1.08 to 1). That was the measure's fault, not the badge's: the box of a text in a pill also holds the pill's round edge. It now reads the ground only where a letter stands.
