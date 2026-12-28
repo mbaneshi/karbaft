@@ -2,6 +2,8 @@
 
 **Draft, 28 December, 07:45 Tehran. Final at 18:00.** 71 are open. 48 have a written verdict from their area, 2 are read here (#1003, #1418), 17 wait for their area, 4 are the founder's (#813 to #816). Compared with `train/v0.18.37` `a76d408cc` by a trial merge, not a build. Nothing is closed.
 
+**The one question for the founder:** close these 17, every branch stays? #1407, #1409, #1410, #1411, #1416 and #1418 when v0.18.37 is merged; #797 and #1024 only after their replacement is in `dev`; #819 after its table is copied to #826. Asked separately, one by one: #956, #801, #561, #1177.
+
 **Closing means: the request is closed, the branch stays.** Source of each verdict: `docs/old-prs/{channels,files,home,shop,sign-in,documents}.md` on the areas' branches. *Checked by 13* means I looked in the code or the history, not only in that text.
 
 ## 1. Candidates for closing (17)
@@ -10,35 +12,35 @@
 
 Checked by 13: joining them changes no file.
 
-| Number | In plain words | Lives on in |
-|---|---|---|
-| #1407 | five library updates for the program | v0.18.37 |
-| #1409 | six library updates for the dashboard | v0.18.37 |
-| #1410 | a test: a paid period lasts as long as was paid for | v0.18.37 |
-| #1411 | a form in a preview sends nothing | v0.18.37 |
-| #1416 | a buyer in Portugal can order | v0.18.37 |
-| #1418 | the version itself | closes by its own merge |
+| Number | In plain words | Lives on in | Loses if closed |
+|---|---|---|---|
+| #1407 | five library updates for the program | v0.18.37 | nothing |
+| #1409 | six library updates for the dashboard | v0.18.37 | the newer Playwright, 1.66.1, held back on purpose. `shop.md` says it moves on `claude/playwright-1-66-1`; that branch is not on the server |
+| #1410 | a test: a paid period lasts as long as was paid for | v0.18.37 | nothing |
+| #1411 | a form in a preview sends nothing | v0.18.37 | nothing |
+| #1416 | a buyer in Portugal can order | v0.18.37 | nothing |
+| #1418 | the version itself | closes by its own merge | nothing |
 
 ### Replaced by something else (6)
 
-| Number | In plain words | Reason | Lives on in |
-|---|---|---|---|
-| #892 | a site's content is read back from its saved home | #1177 contains all of it (checked by 13) | #1177 |
-| #1024 | sample data made by the old program | the there-and-back rehearsal makes it itself | `scripts/there-and-back` with money in the wallet, on `claude/old-prs-home`: **not in `dev` yet** |
-| #797 | a new setup link for a site's owner | the new branch does it without a database change | `claude/setup-link-for-dev`: **not in `dev` yet** |
-| #917 | sample home pages for five trades | all five have newer ones | the packs in `dev` |
-| #819 | plan for saving a site as text | `karb home export` is built | `dev`. **First** copy its table of eight missing things to #826 |
-| #1003 | one carrier for #933, #797, #956, #972, #978 and #895 | five of its pieces have a request of their own; it adds a database column that #797's successor avoids | #933, #956, #972, #978, `claude/setup-link-for-dev`. #895 is closed; its visibility change is already in the train (checked by 13) |
+| Number | In plain words | Reason | Lives on in | Loses if closed |
+|---|---|---|---|---|
+| #892 | a site's content is read back from its saved home | #1177 contains all of it (checked by 13) | #1177 | nothing |
+| #1024 | sample data made by the old program | the there-and-back rehearsal makes it itself | `scripts/there-and-back` with money in the wallet, on `claude/old-prs-home`: **not in `dev` yet** | **one check:** a module switched off before the update is still off after it. there-and-back switches one off only after the update, and at the first start of the new program it lists changed tables without judging them (read by 13, not run). One check added there, and nothing is lost |
+| #797 | a new setup link for a site's owner | the new branch does it without a database change | `claude/setup-link-for-dev`: **not in `dev` yet** | after a link is used no row says so; the new branch reads it from the password, the phone and the event log |
+| #917 | sample home pages for five trades | all five have newer ones | the packs in `dev` | the older wording of those pages |
+| #819 | plan for saving a site as text | `karb home export` is built | `dev`. **First** copy its table of eight missing things to #826 | nothing, once its table of what the export still lacks is copied to #826 |
+| #1003 | one carrier for #933, #797, #956, #972, #978 and #895 | five of its pieces have a request of their own; it adds a database column that #797's successor avoids | #933, #956, #972, #978, `claude/setup-link-for-dev`. #895 is closed; its visibility change is already in the train (checked by 13) | nothing: every piece has its own branch. Only the hand-made joining of #797 with #933 and one test repair are its own (checked by 13) |
 
 ### Not now (5)
 
-| Number | In plain words | Reason | Lives on in |
-|---|---|---|---|
-| #855 | rules for foreign messengers | no messenger uses them; needed before any second chat messenger is switched on | its branch |
-| #893 | messages from foreign channels, told to the owner in Telegram | until the first foreign customer | its branch |
-| #1368 | the Instagram sign-in renews itself | the same; a second Instagram adapter beside #893's | its branch |
-| #1408 | a newer PDF library | the library that reads the text does not accept it | nothing to keep; the weekly update offers it again |
-| #1402 | trial: a lighter build for the tests | finished, the answer is no: slower (one run each) | the numbers, in `documents.md` |
+| Number | In plain words | Reason | Lives on in | Loses if closed |
+|---|---|---|---|---|
+| #855 | rules for foreign messengers | no messenger uses them; needed before any second chat messenger is switched on | its branch | 568 lines nobody uses, kept on the branch. Whoever switches on a second chat messenger must know this list, or messages fall over from one network to another |
+| #893 | messages from foreign channels, told to the owner in Telegram | until the first foreign customer | its branch | about 3,500 lines (Telegram, Instagram, WhatsApp bridge), kept on the branch; they age and will need joining anew |
+| #1368 | the Instagram sign-in renews itself | the same; a second Instagram adapter beside #893's | its branch | about 2,300 lines, kept on the branch; the same |
+| #1408 | a newer PDF library | the library that reads the text does not accept it | nothing to keep; the weekly update offers it again | nothing |
+| #1402 | trial: a lighter build for the tests | finished, the answer is no: slower (one run each) | the numbers, in `documents.md` | nothing, the numbers are written down |
 
 ## 2. Merge now (12)
 
