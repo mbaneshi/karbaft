@@ -18,7 +18,7 @@ use crate::command::{CommandError, Commands};
 use crate::ctx::Ctx;
 use crate::entity::{EntityDef, EntityStore};
 use crate::events::Bus;
-use crate::inbox::InboxSource;
+use crate::inbox_item::InboxSource;
 use crate::jobs::JobDecl;
 use crate::module::{Module, ModuleRegistry};
 use crate::policy::RolePolicy;

@@ -192,6 +192,7 @@ impl Entity for Lead {
 }
 
 pub mod follow_up;
+mod owner;
 
 pub struct Leads;
 
@@ -200,6 +201,8 @@ impl Module for Leads {
         include_str!("../module.toml")
     }
     fn register(&self, m: &mut ModuleBuilder) {
+        m.waiting(|db| karb_core::sdk::Waits::counts(owner::Requests { db }));
+        m.wording(owner::WORDS);
         m.entity::<Lead>();
         m.setup(follow_up::SETUP);
         m.command_with(|db| follow_up::Due { db });

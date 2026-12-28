@@ -246,6 +246,12 @@ impl Commands {
         self.describe(|_| true)
     }
 
+    /// Whether some command asks for `permission`: a right nothing asks for
+    /// is a mistyped one.
+    pub(crate) fn asks(&self, permission: &str) -> bool {
+        self.by_name.values().any(|c| c.permission() == permission)
+    }
+
     /// Like `list`, but only available commands the actor's permissions
     /// allow, and never a `Never` command for an agent.
     pub fn list_for(&self, actor: &Actor) -> Value {

@@ -976,7 +976,6 @@ async fn build_parts(
     let sold = karb_core::module::module_features(&modules)?;
     let gate = Arc::new(Gate::new(pool.clone(), clock.clone(), prices, sold));
     gate.close_ended(ids.clone()).await?;
-    crate::readiness::refuse_unfillable(&gate, pool.clone(), config.control_room.is_some());
     let modules = ModuleRegistry::build_gated(
         modules,
         pool.clone(),
@@ -989,6 +988,9 @@ async fn build_parts(
         gate.clone(),
     )
     .await?;
+    // A sale is judged by what the module says it lacks, so the refusal is
+    // bound once the modules exist; nothing is sold before then.
+    crate::readiness::refuse_unfillable(&gate, modules.readiness(), config.control_room.is_some());
     // The dashboard's views and reads (stage 6b-1), once every source is in.
     crate::views::install()?;
     // The site's pieces (UI primitives stage 5c), once their table exists.
@@ -1090,6 +1092,7 @@ async fn build_parts(
     declared.extend(crate::colleagues::subscriptions());
     let subscriptions = karb_core::subscription::Subscriptions::new(pool.clone(), declared)?;
     subscriptions.register_commands(&mut commands);
+    modules.check_waiting_rights(&commands)?;
     let commands = Arc::new(commands);
     subscriptions.check(&commands)?;
     #[cfg(feature = "work")]

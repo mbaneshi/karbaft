@@ -28,7 +28,8 @@ use karb_core::{
     auth::Actor,
     clock::to_db,
     ctx::Ctx,
-    inbox::{Call, INBOX_LIMIT, InboxItem, InboxSource},
+    inbox::INBOX_LIMIT,
+    inbox_item::{Call, InboxItem, InboxSource},
     notify::NotifySettings,
     policy::Decision,
 };

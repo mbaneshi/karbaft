@@ -30,17 +30,18 @@
 use async_trait::async_trait;
 use chrono::{DateTime, Duration, Timelike, Utc};
 use chrono_tz::Tz;
-use karb_core::auth::Actor;
 use karb_core::clock::{Clock, to_db};
 use karb_core::command::{Autonomy, Command, CommandError};
 use karb_core::ctx::Ctx;
 use karb_core::eventlog::{self, NewEvent};
-use karb_core::inbox::{Inbox, InboxItem, InboxSource};
+use karb_core::inbox::Inbox;
+use karb_core::inbox_item::{InboxItem, InboxSource};
 use karb_core::jalali::persian_digits;
 use karb_core::jobs::{JobDecl, Lane};
 use karb_core::module::ModuleRegistry;
 use karb_core::notify::NotifySettings;
 use karb_core::outbox::{self, SendDue, SendDueInput};
+use karb_core::owner_work::WaitingCount;
 use karb_core::phone_signin;
 use karb_core::settings::mobile_in;
 use karb_core::settings::{SettingsGroup, SettingsStore};
@@ -145,6 +146,8 @@ struct Line {
     path: &'static str,
     /// Left out of a text message that would not fit otherwise.
     optional: bool,
+    /// The right a person needs to be told the line; `None`: anyone.
+    read: Option<&'static str>,
 }
 
 impl Line {
@@ -154,62 +157,43 @@ impl Line {
             bare,
             path,
             optional: false,
+            read: None,
         }
     }
 
     fn unread() -> Line {
         Line::new(UNREAD.to_owned(), UNREAD_BARE.to_owned(), "admin/")
     }
-}
 
-/// A count of visitor requests and how long the oldest has waited.
-fn request_line(
-    n: i64,
-    noun: &str,
-    short: &str,
-    oldest: Option<&str>,
-    now: DateTime<Utc>,
-    path: &'static str,
-) -> Line {
-    Line::new(
-        format!("{} {noun}، قدیمی‌ترین {}", fa(n), age(oldest, now)),
-        format!("{} {short}", fa(n)),
-        path,
-    )
-}
-
-/// Whether `actor` may read what the line for `path` counts. A line this list
-/// does not name is told to nobody: it gets its right here first.
-fn may_read(actor: &Actor, path: &str) -> bool {
-    match path {
-        "admin/e/lead?status=new" => actor.can("lead:read"),
-        "admin/e/shop_request?status=new" => actor.can("shop_request:read"),
-        "admin/appointments" => actor.can("booking:read"),
-        "admin/e/work_task" => actor.can("work_task:read"),
-        // Says only that something could not be counted.
-        "admin/" => true,
-        _ => false,
+    /// A module's count as the brief says it: the count and its words, the
+    /// oldest's age when it has one, the late ones after their word. The words
+    /// are the module's own, by key, in Persian: the brief's one language.
+    fn of(w: &WaitingCount, now: DateTime<Utc>) -> Line {
+        let word = |key: &str| crate::wording::t(karb_core::text::Lang::Fa, key);
+        let mut text = format!("{} {}", fa(w.count), word(w.noun));
+        if let Some(oldest) = w.oldest.as_deref() {
+            text.push_str(&format!("، قدیمی‌ترین {}", age(Some(oldest), now)));
+        }
+        if w.late > 0 {
+            text.push_str(&format!("، {} {}", fa(w.late), word(w.late_word)));
+        }
+        Line {
+            text,
+            bare: format!("{} {}", fa(w.count + w.late), word(w.short)),
+            path: w.href,
+            optional: w.optional,
+            read: Some(w.read),
+        }
     }
-}
 
-fn bookings_line(n: i64) -> Line {
-    let text = format!("{} نوبت امروز", fa(n));
-    Line::new(text.clone(), text, "admin/appointments")
-}
-
-/// Tasks due today or before.
-fn tasks_line(today: i64, late: i64) -> Line {
-    let mut text = format!("{} کار امروز", fa(today));
-    if late > 0 {
-        text.push_str(&format!("، {} عقب‌افتاده", fa(late)));
-    }
-    Line {
-        optional: true,
-        ..Line::new(
-            text.clone(),
-            format!("{} کار", fa(today + late)),
-            "admin/e/work_task",
-        )
+    /// Where the line stands: what has waited longest first, then the day's
+    /// counts, then the lines an SMS may leave out.
+    fn rank(w: &WaitingCount) -> u8 {
+        match (w.oldest.is_some(), w.optional) {
+            (true, _) => 0,
+            (false, false) => 1,
+            (false, true) => 2,
+        }
     }
 }
 
@@ -483,83 +467,28 @@ impl SendBrief {
         Ok(found.is_some())
     }
 
-    /// The unanswered leads or shop requests: the rows `?status=new` lists.
-    async fn new_requests(&self, sql: &'static str) -> anyhow::Result<(i64, Option<String>)> {
-        Ok(sqlx::query_as(sql).fetch_one(&self.pool).await?)
-    }
-
-    /// The bookings the day screen shows for `day`: its statuses, and only
-    /// those of a provider it has a column for. Not the same query as the task
-    /// rule's `work_rules::unconfirmed` (other status list): do not join them.
-    async fn bookings(&self, day: &str) -> anyhow::Result<i64> {
-        Ok(crate::booking_facts::day_screen_bookings(&self.pool, day).await?)
-    }
-
-    /// Open tasks due today, and due before it.
-    async fn tasks(&self, day: &str) -> anyhow::Result<(i64, i64)> {
-        Ok(sqlx::query_as(
-            "SELECT COUNT(*) FILTER (WHERE json_extract(data, '$.due') = ?1),
-                    COUNT(*) FILTER (WHERE json_extract(data, '$.due') < ?1)
-             FROM work_work_task WHERE json_extract(data, '$.state') = 'open'",
-        )
-        .bind(day)
-        .fetch_one(&self.pool)
-        .await?)
-    }
-
     /// What waits now, and whether it includes the inbox's full number. A
     /// module that is off is left out; a part that cannot be read is named as unread.
     async fn lines(&self, now: DateTime<Utc>, today: &str) -> (Vec<Line>, bool) {
         let mut lines = Vec::new();
         let mut unread = false;
-        if self.modules.is_enabled("leads") {
-            match self
-                .new_requests(
-                    "SELECT COUNT(*), MIN(created_at) FROM leads_lead
-                     WHERE COALESCE(json_extract(data, '$.status'), 'new') = 'new'",
-                )
-                .await
-            {
-                Ok((0, _)) => {}
-                Ok((n, oldest)) => lines.push(request_line(
-                    n,
-                    "درخواست بی‌پاسخ",
-                    "درخواست بی‌پاسخ",
-                    oldest.as_deref(),
-                    now,
-                    "admin/e/lead?status=new",
-                )),
-                Err(_) => unread = true,
+        // Each switched-on module counts its own; a module that cannot be
+        // read costs only its own line.
+        let mut counted: Vec<WaitingCount> = Vec::new();
+        for (module, work) in self.modules.waiting_counts() {
+            if !self.modules.is_enabled(&module) {
+                continue;
+            }
+            match work.counts(today).await {
+                Ok(found) => counted.extend(found.into_iter().filter(|w| w.count + w.late > 0)),
+                Err(e) => {
+                    tracing::warn!(module = %module, error = %e, "morning brief: a module's count failed");
+                    unread = true;
+                }
             }
         }
-        if self.modules.is_enabled("shop") {
-            match crate::shop_facts::new_requests(&self.pool).await {
-                Ok((0, _)) => {}
-                Ok((n, oldest)) => lines.push(request_line(
-                    n,
-                    "درخواست خرید تازه",
-                    "درخواست خرید",
-                    oldest.as_deref(),
-                    now,
-                    "admin/e/shop_request?status=new",
-                )),
-                Err(_) => unread = true,
-            }
-        }
-        if self.modules.is_enabled("appointments") {
-            match self.bookings(today).await {
-                Ok(0) => {}
-                Ok(n) => lines.push(bookings_line(n)),
-                Err(_) => unread = true,
-            }
-        }
-        if self.modules.is_enabled("work") {
-            match self.tasks(today).await {
-                Ok((0, 0)) => {}
-                Ok((today, late)) => lines.push(tasks_line(today, late)),
-                Err(_) => unread = true,
-            }
-        }
+        counted.sort_by_key(Line::rank);
+        lines.extend(counted.iter().map(|w| Line::of(w, now)));
         // Sources of modules that are off count nothing.
         let (mut waiting, mut inbox_read) = (0_u64, true);
         for source in &self.sources {
@@ -603,7 +532,7 @@ impl SendBrief {
             .into_iter()
             .filter_map(|l| match l.path {
                 "admin/inbox" => (waiting > 0).then(|| inbox_line(waiting)),
-                path => may_read(&ctx.actor, path).then_some(l),
+                _ => l.read.is_none_or(|r| ctx.actor.can(r)).then_some(l),
             })
             .map(|l| (l.text, l.path))
             .collect();
@@ -788,26 +717,40 @@ mod tests {
     /// Every line at its longest: three-digit counts and ages, the inbox past
     /// what its screen shows.
     fn longest() -> Vec<Line> {
+        // The modules' words for these lines, as they register them.
+        const WORDS: karb_core::wording::Entries = &[(
+            "fa",
+            &[
+                ("test.unanswered", "درخواست بی‌پاسخ"),
+                ("test.new_requests", "درخواست خرید تازه"),
+                ("test.requests", "درخواست خرید"),
+                ("test.today", "نوبت امروز"),
+            ],
+        )];
+        karb_core::wording::register(WORDS);
         let now = Utc::now();
         let old = to_db(now - Duration::days(999));
+        let count = |noun, short, oldest: Option<&str>| WaitingCount {
+            count: 999,
+            late: 0,
+            oldest: oldest.map(str::to_owned),
+            noun,
+            short,
+            late_word: "",
+            optional: false,
+            href: "admin/",
+            read: "x:read",
+        };
         vec![
-            request_line(
-                999,
-                "درخواست بی‌پاسخ",
-                "درخواست بی‌پاسخ",
-                Some(&old),
+            Line::of(
+                &count("test.unanswered", "test.unanswered", Some(&old)),
                 now,
-                "admin/",
             ),
-            request_line(
-                999,
-                "درخواست خرید تازه",
-                "درخواست خرید",
-                Some(&old),
+            Line::of(
+                &count("test.new_requests", "test.requests", Some(&old)),
                 now,
-                "admin/",
             ),
-            bookings_line(999),
+            Line::of(&count("test.today", "test.today", None), now),
             inbox_line(999),
         ]
     }

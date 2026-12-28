@@ -10,7 +10,7 @@ use crate::entity::{Entity, EntityDef, EntityStore, crud_commands};
 use crate::eventlog::{self, NewEvent};
 use crate::events::Bus;
 use crate::ids::IdGen;
-use crate::inbox::{InboxItem, InboxSource};
+use crate::inbox_item::{InboxItem, InboxSource};
 use crate::jobs::JobDecl;
 use crate::module_db::Db;
 use crate::public_page::{PublicPage, RESERVED, Sitemap, slug_ok};
@@ -118,7 +118,8 @@ struct SettingsDecl {
 }
 
 type DbCommand = Box<dyn FnOnce(Db) -> Box<dyn ErasedCommand> + Send>;
-type DbSource = Box<dyn FnOnce(Db) -> Arc<dyn InboxSource> + Send>;
+type DbWaits = Box<dyn FnOnce(Db) -> crate::owner_work::Waits + Send>;
+type DbReadiness = Box<dyn FnOnce(Db) -> Arc<dyn crate::owner_work::Readiness> + Send>;
 
 /// A built browser app served under `/<prefix>/` from the directory the site
 /// config names in `[apps] <module id>` (ADR 0027).
@@ -135,7 +136,8 @@ pub struct ModuleBuilder {
     store_commands: Vec<StoreCommands>,
     setup: Vec<&'static str>,
     db_commands: Vec<DbCommand>,
-    inbox: Vec<DbSource>,
+    waiting: Vec<DbWaits>,
+    readiness: Vec<DbReadiness>,
     pages: Vec<PublicPage>,
     templates: Vec<(&'static str, &'static str)>,
     sitemaps: Vec<Sitemap>,
@@ -186,17 +188,27 @@ impl ModuleBuilder {
         }));
     }
 
-    /// A source of waiting work for the inbox, built once at boot with the
-    /// module's [`Db`]: `m.inbox_with(|db| Drafts { db })`. It reads nothing
-    /// while the module is off.
-    pub fn inbox_with<S, F>(&mut self, build: F)
+    /// What waits for a person here, through one door: the decisions the
+    /// inbox lists and the counts the owner's brief reads
+    /// ([`crate::owner_work::Waits`]), built once at boot with the module's
+    /// [`Db`]: `m.waiting(|db| Waits::counts(Tasks { db }))`. Decisions read
+    /// nothing while the module is off; counts are said once per module.
+    pub fn waiting<F>(&mut self, build: F)
     where
-        S: InboxSource + 'static,
-        F: FnOnce(Db) -> S + Send + 'static,
+        F: FnOnce(Db) -> crate::owner_work::Waits + Send + 'static,
     {
-        self.inbox.push(Box::new(move |db| {
-            Arc::new(build(db)) as Arc<dyn InboxSource>
-        }));
+        self.waiting.push(Box::new(build));
+    }
+
+    /// What the module still lacks before its public pages open, built once at
+    /// boot with the module's [`Db`]: `m.readiness(|db| Shop { db })`. Asked
+    /// while the module is off too, since a sale comes first; said once.
+    pub fn readiness<F, R>(&mut self, build: F)
+    where
+        F: FnOnce(Db) -> R + Send + 'static,
+        R: crate::owner_work::Readiness + 'static,
+    {
+        self.readiness.push(Box::new(move |db| Arc::new(build(db))));
     }
 
     /// Idempotent DDL for the module's own side tables (e.g. an FTS5 index
@@ -503,6 +515,7 @@ struct ModuleInfo {
 struct Inner {
     pool: SqlitePool,
     modules: Vec<ModuleInfo>,
+    owner: crate::owner_work::Declared,
     cache: Cache,
     caps: Capabilities,
     gate: Arc<dyn Entitlements>,
@@ -840,7 +853,8 @@ impl ModuleRegistry {
                 store_commands: Vec::new(),
                 setup: Vec::new(),
                 db_commands: Vec::new(),
-                inbox: Vec::new(),
+                waiting: Vec::new(),
+                readiness: Vec::new(),
                 pages: Vec::new(),
                 templates: Vec::new(),
                 sitemaps: Vec::new(),
@@ -941,11 +955,12 @@ impl ModuleRegistry {
         let store = EntityStore::new(pool.clone(), bus);
         let cache: Cache = Arc::new(RwLock::new(HashMap::new()));
         let mut infos = Vec::new();
+        let mut owner = crate::owner_work::Declared::default();
         let mut guarded: Vec<Guarded> = Vec::new();
         let boot = Ctx {
             lang: None,
             actor: Actor::system(),
-            clock,
+            clock: clock.clone(),
             ids: id_gen,
             cause: None,
         };
@@ -978,17 +993,23 @@ impl ModuleRegistry {
                 manifest.id.clone(),
                 entities.clone(),
             );
-            let inbox: Vec<Arc<dyn InboxSource>> = builder
-                .inbox
-                .into_iter()
-                .map(|build| {
-                    Arc::new(EnabledOnly {
+            let mut inbox: Vec<Arc<dyn InboxSource>> = Vec::new();
+            for build in builder.waiting {
+                let (decisions, said) = build(db.clone()).into_parts();
+                if let Some(inner) = decisions {
+                    inbox.push(Arc::new(EnabledOnly {
                         module: manifest.id.clone(),
                         cache: cache.clone(),
-                        inner: build(db.clone()),
-                    }) as Arc<dyn InboxSource>
-                })
-                .collect();
+                        inner,
+                    }));
+                }
+                if let Some(said) = said {
+                    owner.add_counts(&manifest.id, said)?;
+                }
+            }
+            for build in builder.readiness {
+                owner.add_readiness(&manifest.id, build(db.clone()))?;
+            }
             for build in builder.db_commands {
                 guarded.push(Guarded {
                     module: manifest.id.clone(),
@@ -1073,6 +1094,7 @@ impl ModuleRegistry {
             inner: Arc::new(Inner {
                 pool,
                 modules: infos,
+                owner,
                 cache,
                 caps: caps.clone(),
                 gate,
@@ -1084,6 +1106,7 @@ impl ModuleRegistry {
         commands.register(SetEnabled {
             registry: registry.clone(),
         });
+
         Ok(registry)
     }
 
@@ -1249,6 +1272,30 @@ impl ModuleRegistry {
     pub fn inbox_sources(&self) -> Vec<Arc<dyn InboxSource>> {
         let m = self.inner.modules.iter();
         m.flat_map(|m| m.inbox.iter().cloned()).collect()
+    }
+
+    /// Refuses a waiting count whose right does not exist. A host calls this
+    /// at start, after its last command is registered. A right exists when a
+    /// command asks for it, or when it reads a kind of record some module
+    /// declares.
+    pub fn check_waiting_rights(&self, commands: &Commands) -> anyhow::Result<()> {
+        let modules = self.inner.modules.iter();
+        let records: Vec<String> = modules
+            .flat_map(|m| m.entities.iter().map(|d| format!("{}:read", d.type_)))
+            .collect();
+        let exists = |right: &str| commands.asks(right) || records.iter().any(|r| r == right);
+        self.inner.owner.check_rights(exists)
+    }
+
+    /// Every module's counts of waiting work, `(module id, counts)`, in module
+    /// order, switched on or off: the caller asks only the ones it needs.
+    pub fn waiting_counts(&self) -> Vec<(String, Arc<dyn crate::owner_work::WaitingCounts>)> {
+        self.inner.owner.counts()
+    }
+
+    /// Every module that can say what it lacks, as [`Self::waiting_counts`].
+    pub fn readiness(&self) -> Vec<(String, Arc<dyn crate::owner_work::Readiness>)> {
+        self.inner.owner.readiness()
     }
 
     /// Every module's templates, `(name, source)`.
