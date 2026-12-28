@@ -375,7 +375,8 @@ planted("the taken cells of one booking removed", "DELETE FROM appointments_occu
         f"WHERE json_extract(b.data, '$.location') = '{ids[PLACES[0][0]]['location']}' ORDER BY o.cell_start LIMIT 1)")
 planted("one working hour shortened", "UPDATE appointments_availability_rule SET data = json_set(data, '$.start', '09:30') WHERE rowid = (SELECT min(rowid) FROM appointments_availability_rule WHERE json_extract(data, '$.start') IN ('09:00', '16:00'))")
 restore("seed"); point("new"); up()
-make("availability_override", {"location": ids[PLACES[0][0]]["location"], "kind": "closed", "from": day(3), "until": day(3)})
+open_day = next(day(n) for n in range(3, 10) if datetime.date.fromisoformat(day(n)).weekday() != 4)   # not a Friday: the small clinic is shut then
+make("availability_override", {"location": ids[PLACES[0][0]]["location"], "kind": "closed", "from": open_day, "until": open_day})
 v_ = views(NEAR); down()
 d = [k for k in v_ if o["start"].get(k) != v_[k]]
 check(f"plant: one day's closure added is seen ({len(d)} answers differ)", len(d) > 0)

@@ -204,7 +204,7 @@ def reads():
     s, js = got["/v1/outbox/failures"]
     if s == 200:
         said = [f.pop("unknown") for f in js["items"] if "unknown" in f]
-        if said: check(""unknown" on the failed sends is false on a send that was answered", not any(said), said)
+        if said: check('"unknown" on the failed sends is false on a send that was answered', not any(said), said)
     return got
 
 # --- the run ---------------------------------------------------------------------------------------

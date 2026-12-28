@@ -103,7 +103,9 @@ for v in ("49", "50"):
     restore("base")
     acted[v] = act(v)
     if PLANT == "actor" and v == "50":
-        info(f"PLANTED rows: {write('UPDATE event_log SET actor_kind = ? WHERE seq = (SELECT max(seq) FROM event_log)', ('agent',))}")
+        for trigger, in q("SELECT name FROM sqlite_master WHERE type = 'trigger' AND tbl_name = 'event_log'"): write(f"DROP TRIGGER {trigger}")   # the plant only
+        changed_ = write("UPDATE event_log SET actor_kind = 'visitor' WHERE seq = (SELECT max(seq) FROM event_log WHERE actor_kind <> 'visitor')")
+        info(f"PLANTED rows: {changed_}")
     sides[v] = columns()
     rc49, rc50 = audit(PROG["49"]), audit(PROG["50"])
     check(f"written by .{v}: audit verify holds under both programs", rc49[0] == 0 and rc50[0] == 0, (rc49, rc50))
