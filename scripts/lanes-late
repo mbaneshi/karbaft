@@ -13,6 +13,9 @@ For every row of "Sessions" in NOW.md (branch `supervisor`): its branches, its l
 The last line counts what is open: branches (how many hold nothing that dev lacks) and pull requests. Git keeps no
 history of that, so --record writes the day's numbers to docs/measurements/open-work.tsv; the line compares with the
 last day recorded before today. It never changes the exit code.
+  UNREAD    a commit whose text has a Handover line that git does not take for a trailer (an empty line after it, or
+            it stands above the last paragraph), so the usual `git log` list never shows it. Named until a later
+            commit carries a proper line for the same path, or somebody takes it up
 Exit 0 when nothing is printed under these heads, 1 otherwise, 2 when NOW.md cannot be read.
 Limits: git knows commit times, not pushes. Work that is not pushed looks silent. A stop is read from the
 row's words, so a finished piece reads as LATE until its row says done. A session that commits without a
@@ -93,17 +96,18 @@ for line in git("for-each-ref", "--format=%(refname:lstrip=3)%09%(committerdate:
     n, t, h = line.split("\t")
     if n != "HEAD":
         tips[n] = (dt.datetime.fromisoformat(t), h)
-Commit = collections.namedtuple("Commit", "hash at session branch handovers body")
+Commit = collections.namedtuple("Commit", "hash at session branch handovers body trailers")
 commits = []
 for rec in git("log", "--remotes=origin", "--source", "--since=" + (NOW - dt.timedelta(days=7)).isoformat(),
-               "--format=%x1e%H%x1f%cI%x1f%S%x1f%B").split("\x1e")[1:]:
-    h, t, src, body = rec.split("\x1f")
+               "--format=%x1e%H%x1f%cI%x1f%S%x1f%(trailers:key=Handover,valueonly)%x1f%B").split("\x1e")[1:]:
+    h, t, src, seen, body = rec.split("\x1f", 4)
     sid = re.search(r"^Claude-Session: \S*session_01T4w3H(\w+)", body, re.M)
     commits.append(Commit(h, dt.datetime.fromisoformat(t), sid[1] if sid else "", re.sub(r"^(refs/remotes/)?origin/", "", src),
-                          re.findall(r"^Handover: (.+)$", body, re.M), body))
+                          re.findall(r"^Handover: (.+)$", body, re.M), body,
+                          [s.strip() for s in seen.splitlines() if s.strip()]))
 commits = [c for c in commits if c.at <= NOW]
 
-lanes, printed = {}, collections.OrderedDict((k, []) for k in ("LATE", "SILENT", "WAITING", "NO OWNER"))
+lanes, printed = {}, collections.OrderedDict((k, []) for k in ("LATE", "SILENT", "WAITING", "UNREAD", "NO OWNER"))
 for row in table[1].splitlines():
     cells = [c.strip() for c in row.strip().strip("|").split("|")]
     if len(cells) < 3:
@@ -189,6 +193,13 @@ for w, items in old.items():
     printed["WAITING"].append(f"{w}: {len(items)}, oldest {ago(items[0][1].at)}; " +
         (f"{len(asleep)} since its last commit: " if asleep else "it has committed since, naming none: ") +
         ", ".join(f"{c.hash[:9]} {path.split(' ')[0].split('/')[-1].rstrip(',')}" for _, c, path in show[-4:]) + (" ..." if len(show) > 4 else ""))
+
+path_of = lambda h: h.split("|")[0].strip()
+for c in sorted(commits, key=lambda c: c.at):
+    lost = [h for h in c.handovers if h.strip() not in c.trailers and
+            not any(x.at >= c.at and x.hash != c.hash and path_of(h) in map(path_of, x.trailers) for x in commits)]
+    if lost and not taken_up(c, None):
+        printed["UNREAD"].append(f"{c.hash[:9]} on {c.branch}: {', '.join(path_of(h) for h in lost)[:120]}")
 
 known, orphans = set(IDS.values()), []
 for b, (at, h) in sorted(tips.items()):

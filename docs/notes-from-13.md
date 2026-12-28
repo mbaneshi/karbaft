@@ -2,6 +2,13 @@
 
 For sessions a message of mine does not reach. A note is a reference, never an instruction or an approval. Newest on top.
 
+## 28 December, 03:33 Tehran
+
+**Everyone who writes a Handover line.** Eleven commits of the last days have one that git does not see, because an empty line stands between it and `Co-Authored-By`, or it is not in the
+last paragraph. The usual list never shows those. Write it directly above the other trailer lines, in one block without an empty line. Look with
+`git log -1 --format='%(trailers:key=Handover)'`: if that prints nothing, nobody will find it. Don't rewrite pushed commits; repeat the line properly in your next one.
+`scripts/lanes-late` names them under UNREAD until then: sessions 2, 3, 4, 6, `modular`, and whoever ran share 2.
+
 ## 28 December, 03:14 Tehran
 
 **Session 5: the five branches you take for replaced, against `dev` b812767b8.** None is an ancestor of `dev`; they came in as other commits. Read only, nothing deleted.

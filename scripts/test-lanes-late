@@ -58,12 +58,15 @@ asks = {k: commit("w/asker", f"2026-12-28T0{n}:00:00", f"piece\n\nHandover: docs
         for n, (k, who) in enumerate({"open": "quiet, the second half", "answered": "good", "told": "session 9", "law": "FD-9 readers", "fresh": "late"}.items(), 1)}
 commit("w/asker", "2026-12-28T10:30:00", "piece\n\nHandover: docs/new.md | for: late | run: true")
 self_ = commit("w/quiet", "2026-12-28T03:30:00", "piece\n\nHandover: docs/self.md | for: quiet | run: true")
+unread = commit("w/asker", "2026-12-28T10:40:00", "piece\n\nHandover: docs/unread.md | for: late | run: true\n\nCo-Authored-By: x <x@example.invalid>")
+mended = commit("w/asker", "2026-12-28T10:41:00", "piece\n\nHandover: docs/mended.md | for: late | run: true\n\nCo-Authored-By: x <x@example.invalid>")
+commit("w/asker", "2026-12-28T10:42:00", "again\n\nHandover: docs/mended.md | for: late | run: true\nCo-Authored-By: x <x@example.invalid>")
 commit("w/good", "2026-12-28T11:10:00", f"ran {asks['answered'][:9]}: passes")
 commit("w/nine", "2026-12-28T11:20:00", "report", "r.md", f"Read {asks['told'][:9]}.\n")
 subprocess.run(["git", "clone", "-q", str(up), str(me)], check=True)
 
 rc, out = run("2026-12-28T12:00")
-sect = lambda h: out.partition("\n" + h + " (")[2].split("\nSILENT")[0].split("\nWAITING")[0].split("\nNO OWNER")[0] if "\n" + h in "\n" + out else ""
+sect = lambda h: out.partition("\n" + h + " (")[2].split("\nSILENT")[0].split("\nWAITING")[0].split("\nUNREAD")[0].split("\nNO OWNER")[0] if "\n" + h in "\n" + out else ""
 out = "\n" + out
 print(out)
 check("something late: exit 1", rc == 1)
@@ -76,6 +79,8 @@ check("one answered in a message does not wait", asks["answered"][:9] not in out
 check("one answered in a document does not wait", asks["told"][:9] not in out)
 check("FD-9 is not session 9", asks["law"][:9] in sect("NO OWNER"))
 check("a lane does not wait for itself", self_[:9] not in out)
+check("a line git does not read is UNREAD, and only that one", "UNREAD (1)" in out and unread[:9] in sect("UNREAD"))
+check("one repeated properly is not", mended[:9] not in out)
 check("a young handover alone does not wait", "new.md" not in out)
 check("a row's missing branch has NO OWNER", "w/nowhere" in sect("NO OWNER"))
 check("a branch without a row has NO OWNER", "w/asker" in sect("NO OWNER"))
@@ -90,7 +95,7 @@ check("a year later the passed January stop is LATE", "newyear: stop 02 Jan" in 
 commit("supervisor", "2026-12-28T11:30:00", "now", "NOW.md", page(rows[:1] + [("`asker`", "a thing", "`w/asker`")]))
 for b in ("w/late", "w/quiet", "w/ready", "w/newyear", "w/nine"):
     git("branch", "-D", b) if git("branch", "--show-current") != b else None
-commit("w/good", "2026-12-28T11:40:00", "ran " + " ".join(h[:9] for h in asks.values()))
+commit("w/good", "2026-12-28T11:40:00", "ran " + " ".join(h[:9] for h in [*asks.values(), unread]))
 subprocess.run(["git", "remote", "prune", "origin"], cwd=me, check=True, capture_output=True)
 rc, out = run("2026-12-28T12:00")
 check(f"nothing late: only the count, exit 0 {out!r}", rc == 0 and out.startswith("OPEN 2026-12-28: 4 branches, 1 of them wholly in dev") and out.count("\n") == 1)
