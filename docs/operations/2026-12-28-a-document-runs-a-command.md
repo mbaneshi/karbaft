@@ -34,11 +34,24 @@ Failure without an answer (network): the error and "try again"; the screen rerea
 
 The command exists; every required input field is filled, no unknown field; each `{{item.x}}` is a field of the block's named read; each `form` name is in the input schema; `text:` keys are checked by the test, not the kernel. The right is the command's own and is not restated.
 
-## Two examples
+## `/shop/requests` and `/shop/categories`: neither runs a command
 
-**`/shop/requests`, one row action "seen".** The page has no row action today: a row opens the record. The obvious command, `shop_request.update`, takes the **whole record** (`{id, data, version}`), and a list row does not hold it (the phone is not in the list). A document must not rebuild a record from a row, so this needs a narrow command such as `shop_request.set_status {id, version, status}`, which does not exist.
+Read from `shop/Records.svelte`, which draws both:
 
-**`/crm/queue`, "approve" (it sends a message).** `crm.outreach.approve {id, version}` exists, with `Autonomy::Never`: only a person runs it. Before it, the page runs `crm.outreach.check` and shows the exact text and recipient. A yes must be to that text, so `confirm` needs a preview: the command's `dry_run` (exists in the trait; `approve` does not offer it). The `version` in the input is the one the preview showed.
+| What the page does | What it is | What a document needs |
+|---|---|---|
+| Row button "open" (pencil, or a chevron when the site is read-only) | goes to `<page>/{id}` | a row action that **opens a screen**: `{"open": "shop-category", "with": {"id": "{{item.id}}"}}`, a declared screen, never an address |
+| Header button "new category" (none on requests) | goes to `<page>/new`; shown with `shop_category:write`, hidden on a read-only site | a header action that opens a screen; the right is that screen's own, said by the kernel |
+| The same button inside the empty state | as above | the empty state takes the same action |
+| "The shop is off" in place of the page | the module is not there | "nothing here", from the read's answer |
+
+So the three small shop pages need `open` actions, not commands: they can go before this page's questions are settled. `open` needs screens to have names the kernel or the dashboard knows, and a right per screen (piece 1).
+
+## The command example: `/crm/queue`, "approve" (it sends a message)
+
+`crm.outreach.approve {id, version}` exists, with `Autonomy::Never`: only a person runs it. Before it, the page runs `crm.outreach.check` and shows the exact text and recipient. A yes must be to that text, so `confirm` needs a preview: the command's `dry_run` (exists in the trait; `approve` does not offer it). The `version` in the input is the one the preview showed.
+
+A row action that changes a record has one more catch: `*.update` takes the **whole record** (`{id, data, version}`), which a list row does not hold. A document must not rebuild a record from a row, so such a change needs a narrow command.
 
 ## For F to decide
 
