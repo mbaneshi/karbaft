@@ -237,9 +237,85 @@ async fn a_row_that_is_not_json_comes_back_without_data() {
     assert_eq!(bad, [false, false, true, false, false]);
 }
 
-/// The kernel writes a condition as modules do, so an index on it serves.
+/// Above 2^53 a fraction no longer tells two whole numbers apart.
+#[tokio::test]
+async fn a_large_whole_number_finds_its_own_row_and_not_the_next() {
+    let t = build().await;
+    let big = (1_i64 << 53) + 1;
+    let mut tx = t.db.write("rec.big").await.unwrap();
+    for (name, size) in [("p", big - 1), ("q", big), ("r", big + 1), ("s", i64::MAX)] {
+        let data = json!({"name": name, "size": size, "on": true, "group": "big"});
+        tx.create(&t.owner, "thing", data).await.unwrap();
+    }
+    tx.commit().await.unwrap();
+    let of = || Find::all().eq("group", "big");
+    for (find, want) in [
+        (of().eq("size", big), "q"),
+        (of().ne("size", big), "prs"),
+        (of().lt("size", big), "p"),
+        (of().le("size", big), "pq"),
+        (of().gt("size", big), "rs"),
+        (of().ge("size", big), "qrs"),
+        (of().eq("size", i64::MAX), "s"),
+        (of().eq("size", i64::MAX - 1), ""),
+    ] {
+        assert_eq!(names(&t, find.clone()).await, want, "{find:?}");
+    }
+}
+
+/// Every statement sqlx ran in this process, as it was sent.
+static SENT: Mutex<Vec<String>> = Mutex::new(Vec::new());
+
+struct Statements;
+
+impl tracing::field::Visit for Statements {
+    fn record_str(&mut self, field: &tracing::field::Field, sql: &str) {
+        if field.name() == "db.statement" {
+            SENT.lock().unwrap().push(sql.trim().to_owned());
+        }
+    }
+    fn record_debug(&mut self, _: &tracing::field::Field, _: &dyn std::fmt::Debug) {}
+}
+
+impl tracing::Subscriber for Statements {
+    fn enabled(&self, m: &tracing::Metadata<'_>) -> bool {
+        m.target() == "sqlx::query"
+    }
+    fn new_span(&self, _: &tracing::span::Attributes<'_>) -> tracing::span::Id {
+        tracing::span::Id::from_u64(1)
+    }
+    fn record(&self, _: &tracing::span::Id, _: &tracing::span::Record<'_>) {}
+    fn record_follows_from(&self, _: &tracing::span::Id, _: &tracing::span::Id) {}
+    fn event(&self, e: &tracing::Event<'_>) {
+        e.record(&mut Statements);
+    }
+    fn enter(&self, _: &tracing::span::Id) {}
+    fn exit(&self, _: &tracing::span::Id) {}
+}
+
+/// The statement that carries `mark`; sqlx reports it as the query ends, on
+/// its own thread, so it may come a moment after the rows.
+async fn sent(mark: &str) -> String {
+    for _ in 0..1000 {
+        let found = SENT
+            .lock()
+            .unwrap()
+            .iter()
+            .find(|s| s.contains(mark))
+            .cloned();
+        if let Some(sql) = found {
+            return sql;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(5)).await;
+    }
+    panic!("no statement with {mark:?} was reported");
+}
+
+/// The kernel writes a condition as modules do, so an index on it serves. The
+/// plan asked for is that of the statement `find` sent, not of a copy.
 #[tokio::test]
 async fn an_index_on_a_field_and_the_key_serve_a_condition() {
+    tracing::subscriber::set_global_default(Statements).unwrap();
     let t = build().await;
     // One connection: EXPLAIN alone does not notice an index another one made.
     let mut conn = t.pool.acquire().await.unwrap();
@@ -247,18 +323,34 @@ async fn an_index_on_a_field_and_the_key_serve_a_condition() {
         .execute(&mut *conn)
         .await
         .unwrap();
-    for (cond, by) in [
-        ("json_extract(data, '$.size') IS ?", "rec_size"),
-        ("id IS ?", "sqlite_autoindex"),
+    // Each limit is used nowhere else in this file: it marks the statement.
+    for (find, mark, by) in [
+        (
+            Find::all().eq("size", 1).limit(4241),
+            "LIMIT 4241",
+            "rec_size",
+        ),
+        (
+            Find::all().gt("size", 1).limit(4242),
+            "LIMIT 4242",
+            "rec_size",
+        ),
+        (
+            Find::all().eq("id", "x").limit(4243),
+            "LIMIT 4243",
+            "sqlite_autoindex",
+        ),
     ] {
-        let sql = format!(
-            "EXPLAIN QUERY PLAN SELECT id FROM rec_thing WHERE 1 AND {cond} ORDER BY created_at, id"
-        );
-        let plan: Vec<(i64, i64, i64, String)> = sqlx::query_as(sqlx::AssertSqlSafe(sql))
-            .bind(1)
-            .fetch_all(&mut *conn)
-            .await
-            .unwrap();
-        assert!(plan.iter().any(|p| p.3.contains(by)), "{cond}: {plan:?}");
+        let mut read = t.db.read().await.unwrap();
+        read.records().find("thing", &find).await.unwrap();
+        drop(read);
+        let sql = sent(mark).await;
+        let plan: Vec<(i64, i64, i64, String)> =
+            sqlx::query_as(sqlx::AssertSqlSafe(format!("EXPLAIN QUERY PLAN {sql}")))
+                .bind(1)
+                .fetch_all(&mut *conn)
+                .await
+                .unwrap();
+        assert!(plan.iter().any(|p| p.3.contains(by)), "{sql}: {plan:?}");
     }
 }
