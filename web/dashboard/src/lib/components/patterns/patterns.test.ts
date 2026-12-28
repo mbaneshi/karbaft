@@ -222,6 +222,15 @@ describe('what a screen document chooses in a list', () => {
 		expect(screen.queryByRole('dialog')).toBeNull();
 	});
 
+	it('the link is in the first column that shows its value, never in a masked one', async () => {
+		render(ListDetail, { ...business(SALES_ENTITY, [...seedSales], 5), columns: ['customer', 'amount'], pages, rowPage: 'order' });
+		const g = await grid(SALES_ENTITY.labelPlural);
+		await waitFor(() => expect(within(g).getAllByRole('row')).toHaveLength(6));
+		const cells = within(within(g).getAllByRole('row')[1]).getAllByRole('gridcell');
+		expect(within(cells[0]).queryByRole('link')).toBeNull();
+		expect(within(cells[1]).getByRole('link')).toBeInTheDocument();
+	});
+
 	it('"new" leads to its address, and is not offered without the create command', async () => {
 		const b = business(SALES_ENTITY, [...seedSales], 5);
 		const name = PATTERNS.create(SALES_ENTITY.label);

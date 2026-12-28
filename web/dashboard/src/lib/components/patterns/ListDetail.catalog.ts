@@ -34,7 +34,7 @@ export const entry: CatalogEntry = {
 	motion: { none: 'The sheet appears without sliding.', full: 'The sheet slides in (kit overlay motion); nothing else moves.' },
 	permissions: [],
 	keyboard:
-		'Tab order: search, toolbar (filters, columns, create), the grid (one tab stop), pager. Enter on a row opens the detail sheet (focus trapped, Escape closes and returns focus), or leads to the page a document names, where the first cell is a link. In the sheet: Edit, then the form; Save submits; a server field error is announced and focus moves to that field.',
+		'Tab order: search, toolbar (filters, columns, create), the grid (one tab stop), pager. Enter on a row opens the detail sheet (focus trapped, Escape closes and returns focus), or leads to the page a document names, where the first unmasked cell is a link. In the sheet: Edit, then the form; Save submits; a server field error is announced and focus moves to that field.',
 	fixtures: [
 		{ id: 'sales', label: 'فروشگاه: سفارش‌ها با مبلغ ریالی', props: { ...SALES, idPrefix: 'sales-' } },
 		{ id: 'case', label: 'دفتر حقوقی: پرونده‌ها با تاریخ جلسه', props: { ...CASES, idPrefix: 'case-' } }

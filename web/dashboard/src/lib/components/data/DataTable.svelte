@@ -79,7 +79,7 @@
 		tools?: boolean;
 		/** Raise it to fetch the current page again, keeping page and sort. */
 		reload?: number;
-		/** Where a row leads: its first cell becomes a link to it (open in a new tab, copy the address). */
+		/** Where a row leads: its first unmasked cell becomes a link to it (open in a new tab, copy the address). */
 		rowHref?: (row: Row) => string;
 		onrowopen?: (row: Row) => void;
 		/** A trailing cell per row (e.g. an edit button); receives the row and its name (first column). */
@@ -98,6 +98,7 @@
 	let seq = 0;
 
 	const shown = $derived(columns.filter((c) => visible.includes(c.key)));
+	const linked = $derived(shown.find((c) => (c.mask ?? 'visible') === 'visible')?.key);
 	const queryKey = $derived(JSON.stringify([sort, desc, filters, visible]));
 
 	/**
@@ -522,7 +523,7 @@
 											<span class="null"><span aria-hidden="true">—</span><span class="kit-visually-hidden">{KIT_DATA.empty}</span></span>
 										{:else}
 											<span class="v"
-												>{#if rowHref && ci === 0}<Link href={rowHref(row)}><bdi>{cellText(cell, c.kind)}</bdi></Link>{:else}<bdi>{cellText(cell, c.kind)}</bdi>{/if}</span
+												>{#if rowHref && c.key === linked}<Link href={rowHref(row)}><bdi>{cellText(cell, c.kind)}</bdi></Link>{:else}<bdi>{cellText(cell, c.kind)}</bdi>{/if}</span
 											>
 										{/if}
 									</td>
