@@ -1,0 +1,33 @@
+   Compiling karb-module-channels v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/seven/tree/crates/modules/channels)
+   Compiling karb-hub v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/seven/tree/crates/hub)
+   Compiling karb-core v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/seven/tree/crates/core)
+   Compiling karb-server v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/seven/tree/crates/server)
+   Compiling karb-agent v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/seven/tree/crates/agent)
+   Compiling karb-provider-ifthenpay v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/seven/tree/crates/providers/ifthenpay)
+   Compiling karb-provider-zibal v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/seven/tree/crates/providers/zibal)
+   Compiling karb-provider-stripe v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/seven/tree/crates/providers/stripe)
+   Compiling karb-modules v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/seven/tree/crates/modules/all)
+   Compiling karb-provider-zarinpal v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/seven/tree/crates/providers/zarinpal)
+   Compiling karb-provider-openai-compat v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/seven/tree/crates/providers/openai_compat)
+   Compiling karb-docs v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/seven/tree/crates/docs)
+   Compiling karb-module-work v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/seven/tree/crates/modules/work)
+   Compiling karb-module-journeys v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/seven/tree/crates/modules/journeys)
+   Compiling karb-module-studio v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/seven/tree/crates/modules/studio)
+   Compiling karb-module-shop v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/seven/tree/crates/modules/shop)
+   Compiling karb-module-appointments v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/seven/tree/crates/modules/appointments)
+   Compiling karb-module-licenses v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/seven/tree/crates/modules/licenses)
+   Compiling karb-fleet-proto v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/seven/tree/crates/fleet-proto)
+   Compiling karb-engine v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/seven/tree/crates/engine)
+   Compiling karb-module-crm v0.1.0 (/tmp/claude-0/s/893356015325/scratchpad/seven/tree/crates/modules/crm)
+    Finished `test` profile [unoptimized] target(s) in 42.98s
+153 programs in 177 processes, 4 at once
+
+1416 passed, 0 failed, 5 ignored in 131 s; the longest:
+      56 s  pack_demo demo_rows_land_once
+      29 s  showcases
+      29 s  theme_palette
+      22 s  sample_site
+      22 s  pack_targets
+      18 s  page_snapshots every_pack_v2_page_renders_stable
+      17 s  roles
+      16 s  portuguese
