@@ -7,6 +7,7 @@
 	import EmptyState from '../EmptyState.svelte';
 	import ErrorPanel from '../ErrorPanel.svelte';
 	import NumberField from '../NumberField.svelte';
+	import Link from '../Link.svelte';
 	import Select from '../Select.svelte';
 	import Skeleton from '../Skeleton.svelte';
 	import TextField from '../TextField.svelte';
@@ -54,6 +55,7 @@
 		reload = 0,
 		rowAction,
 		rowActionLabel = '',
+		rowHref,
 		onrowopen
 	}: {
 		/** Accessible name of the grid. */
@@ -77,6 +79,8 @@
 		tools?: boolean;
 		/** Raise it to fetch the current page again, keeping page and sort. */
 		reload?: number;
+		/** Where a row leads: its first cell becomes a link to it (open in a new tab, copy the address). */
+		rowHref?: (row: Row) => string;
 		onrowopen?: (row: Row) => void;
 		/** A trailing cell per row (e.g. an edit button); receives the row and its name (first column). */
 		rowAction?: Snippet<[{ row: Row; name: string }]>;
@@ -517,7 +521,9 @@
 										{:else if cell && cell.value === null}
 											<span class="null"><span aria-hidden="true">—</span><span class="kit-visually-hidden">{KIT_DATA.empty}</span></span>
 										{:else}
-											<span class="v"><bdi>{cellText(cell, c.kind)}</bdi></span>
+											<span class="v"
+												>{#if rowHref && ci === 0}<Link href={rowHref(row)}><bdi>{cellText(cell, c.kind)}</bdi></Link>{:else}<bdi>{cellText(cell, c.kind)}</bdi>{/if}</span
+											>
 										{/if}
 									</td>
 								{/each}

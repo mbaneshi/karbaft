@@ -160,6 +160,14 @@ describe('ViewTree', () => {
 		expect(bazdidItem({ ...OVERVIEW, trend: [] }).ends).toBeUndefined();
 	});
 
+	it('every property the list-detail Definition describes reaches the component', () => {
+		const described = (served as unknown as { views: { type: string; schema: { properties: Record<string, unknown> } }[] }).views.find((v) => v.type === 'list-detail')!;
+		const props = Object.fromEntries(Object.keys(described.schema.properties).map((k) => [k, `value of ${k}`]));
+		const source = { entity: {}, load: () => {}, pages: { order: '/shop/orders' } };
+		const out = listDetail({ id: 'rows', type: 'list-detail', props, bind: { from: 'daftar.browse' } }, { state: 'records', source: source as never })!;
+		expect(out).toMatchObject({ ...props, pages: source.pages });
+	});
+
 	it('the list-detail adapter hands on the starting filters and the toolbar snippet', () => {
 		const node: ViewNode = { id: 'rows', type: 'list-detail', props: { idPrefix: 'x-' }, bind: { from: 'daftar.browse' } };
 		const base = { entity: { label: 'x', labelPlural: 'x', columns: [], schema: { type: 'object', properties: {} }, commands: {} }, load: async () => ({ rows: [], next: null }) } as RecordsSource;

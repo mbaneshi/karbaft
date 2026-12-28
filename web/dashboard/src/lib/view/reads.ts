@@ -41,6 +41,8 @@ export interface RecordsSource {
 	revealSlot?: Snippet<[{ row: Row; column: TableColumn }]>;
 	/** The filters the list starts with (a link from another table). */
 	filters?: Filter[];
+	/** The pages the screen's module declares, name → address: where a document may lead a row or "new". */
+	pages?: Record<string, string>;
 	/** Extra toolbar buttons (export); receives what the list shows. */
 	actions?: Snippet<[ListState]>;
 	/** The row an entity form edits; absent: the form creates. */

@@ -1,5 +1,5 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/svelte';
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { Problem } from '$lib/api/core';
 import { PATTERNS } from '$lib/messages/patterns';
 import EntityForm from './EntityForm.svelte';
@@ -7,6 +7,11 @@ import ListDetail from './ListDetail.svelte';
 import ListActionsProbe from '$lib/testing/ListActionsProbe.svelte';
 import { business, CASE_ENTITY, SALES_ENTITY } from './fixtures';
 import { page } from './local';
+
+const goto = vi.hoisted(() => vi.fn());
+vi.mock('$app/navigation', () => ({ goto }));
+vi.mock('$app/paths', () => ({ base: '/admin' }));
+
 import type { Row } from '$lib/api/daftar';
 
 const seedSales = Array.from({ length: 7 }, (_, i) => ({ number: String(1001 + i), customer: 'مریم احمدی', amount: 1_000_000 * (i + 1), status: 'ثبت‌شده' }));
@@ -155,6 +160,109 @@ describe('list → detail, one pattern for two businesses', () => {
 		const filtered = await screen.findByTestId('list-state');
 		expect(filtered.dataset.filters).toBe('1');
 		expect(filtered.dataset.visible).toBe('2');
+	});
+});
+
+describe('what a screen document chooses in a list', () => {
+	beforeEach(() => goto.mockClear());
+	const pages = { order: '/shop/orders', 'new-order': '/shop/orders/new' };
+	const heads = (g: HTMLElement) => within(g).getAllByRole('columnheader').map((h) => h.textContent?.trim());
+	const labelOf = (key: string) => SALES_ENTITY.columns.find((c) => c.key === key)!.label;
+	const empty = async () => ({ rows: [], next: null });
+
+	it('shows the named columns first and in that order; the others stay in the column picker', async () => {
+		render(ListDetail, { ...business(SALES_ENTITY, [...seedSales], 5), columns: ['status', 'not-there', 'number', 'status'] });
+		const g = await grid(SALES_ENTITY.labelPlural);
+		await waitFor(() => expect(within(g).getAllByRole('row')).toHaveLength(6));
+		expect(heads(g)).toEqual([labelOf('status'), labelOf('number')]);
+		await fireEvent.click(screen.getByRole('button', { name: /ستون/ }));
+		const picks = screen.getAllByRole('checkbox').map((c) => [c.closest('label')!.textContent!.trim(), (c as HTMLInputElement).checked]);
+		expect(picks.slice(0, 2)).toEqual([[labelOf('status'), true], [labelOf('number'), true]]);
+		expect(picks).toHaveLength(SALES_ENTITY.columns.length);
+		expect(picks.slice(2).every(([, on]) => on === false)).toBe(true);
+	});
+
+	it('shows every column when none of the named ones is there', async () => {
+		render(ListDetail, { ...business(SALES_ENTITY, [...seedSales], 5), columns: ['gone'] });
+		const g = await grid(SALES_ENTITY.labelPlural);
+		await waitFor(() => expect(within(g).getAllByRole('row')).toHaveLength(6));
+		expect(heads(g)).toEqual(SALES_ENTITY.columns.map((c) => c.label));
+	});
+
+	it('asks for the first sort, and for none when the column cannot be sorted', async () => {
+		const b = business(SALES_ENTITY, [...seedSales], 5);
+		const load = vi.fn(b.load);
+		const { unmount } = render(ListDetail, { ...b, load, sort: 'number', desc: true });
+		await waitFor(() => expect(load).toHaveBeenCalled());
+		expect(load.mock.calls[0][0]).toMatchObject({ sort: 'number', desc: true });
+		unmount();
+		load.mockClear();
+		render(ListDetail, { ...b, load, sort: 'gone', desc: true });
+		await waitFor(() => expect(load).toHaveBeenCalled());
+		expect(load.mock.calls[0][0].sort).toBeUndefined();
+	});
+
+	it('a row leads to its address: a link in the first cell, Enter and a click elsewhere in the row; no sheet', async () => {
+		const b = business(SALES_ENTITY, [...seedSales], 5);
+		render(ListDetail, { ...b, load: async (...a) => {
+			const p = await b.load(...a);
+			return { ...p, rows: p.rows.map((r, i) => (i === 0 ? { ...r, key: 'a/b ۱' } : r)) };
+		}, pages, rowPage: 'order' });
+		const g = await grid(SALES_ENTITY.labelPlural);
+		await waitFor(() => expect(within(g).getAllByRole('row')).toHaveLength(6));
+		const to = `/admin/shop/orders/${encodeURIComponent('a/b ۱')}`;
+		const cells = within(within(g).getAllByRole('row')[1]).getAllByRole('gridcell');
+		expect(within(cells[0]).getByRole('link')).toHaveAttribute('href', to);
+		expect(within(cells[1]).queryByRole('link')).toBeNull();
+		await fireEvent.click(cells[1]);
+		expect(goto).toHaveBeenLastCalledWith(to);
+		cells[2].focus();
+		await fireEvent.keyDown(cells[2], { key: 'Enter' });
+		expect(goto).toHaveBeenCalledTimes(2);
+		expect(screen.queryByRole('dialog')).toBeNull();
+	});
+
+	it('"new" leads to its address, and is not offered without the create command', async () => {
+		const b = business(SALES_ENTITY, [...seedSales], 5);
+		const name = PATTERNS.create(SALES_ENTITY.label);
+		const { unmount } = render(ListDetail, { ...b, pages, newPage: 'new-order' });
+		await fireEvent.click(screen.getByRole('button', { name }));
+		expect(goto).toHaveBeenCalledWith('/admin/shop/orders/new');
+		expect(screen.queryByRole('dialog')).toBeNull();
+		unmount();
+		render(ListDetail, { ...b, run: undefined, load: empty, pages, newPage: 'new-order', emptyTitle: 'هنوز سفارشی نیست', emptyAction: 'ثبت سفارش' });
+		await screen.findByText('هنوز سفارشی نیست');
+		expect(screen.queryByRole('button', { name })).toBeNull();
+		expect(screen.queryByRole('button', { name: 'ثبت سفارش' })).toBeNull();
+	});
+
+	it('a page the module does not declare leads nowhere: the row opens its sheet and "new" its form', async () => {
+		for (const name of ['elsewhere', 'toString', '/shop/orders']) {
+			const { unmount } = render(ListDetail, { ...business(SALES_ENTITY, [...seedSales], 5), pages, rowPage: name, newPage: name });
+			const g = await grid(SALES_ENTITY.labelPlural);
+			await waitFor(() => expect(within(g).getAllByRole('row')).toHaveLength(6));
+			expect(within(g).queryAllByRole('link')).toEqual([]);
+			await fireEvent.click(screen.getByRole('button', { name: PATTERNS.create(SALES_ENTITY.label) }));
+			expect(await screen.findByRole('dialog')).toBeInTheDocument();
+			expect(goto).not.toHaveBeenCalled();
+			unmount();
+		}
+	});
+
+	it('the words of the search box and of the empty list are the screen’s', async () => {
+		render(ListDetail, { ...business(SALES_ENTITY, [], 5), load: empty, searchLabel: 'جست‌وجوی سفارش', searchHint: 'شماره یا نام مشتری', emptyTitle: 'هنوز سفارشی نیست', emptyText: 'اولین سفارش را ثبت کنید.', emptyAction: 'ثبت سفارش' });
+		const box = screen.getByRole('searchbox', { name: 'جست‌وجوی سفارش' });
+		expect(box).toHaveAccessibleDescription('شماره یا نام مشتری');
+		expect(await screen.findByText('هنوز سفارشی نیست')).toBeInTheDocument();
+		expect(screen.getByText('اولین سفارش را ثبت کنید.')).toBeInTheDocument();
+		// A search that finds nothing is not an empty list.
+		await fireEvent.input(box, { target: { value: 'هیچ' } });
+		await fireEvent.submit(box.closest('form')!);
+		await waitFor(() => expect(screen.queryByText('هنوز سفارشی نیست')).toBeNull());
+		await fireEvent.input(box, { target: { value: '' } });
+		await fireEvent.submit(box.closest('form')!);
+		await fireEvent.click(await screen.findByRole('button', { name: 'ثبت سفارش' }));
+		expect(await screen.findByRole('dialog')).toBeInTheDocument();
 	});
 });
 

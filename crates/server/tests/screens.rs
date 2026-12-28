@@ -11,12 +11,15 @@ use std::path::{Path, PathBuf};
 use std::sync::Once;
 
 /// Props that hold words a person reads; a twin may differ only in these.
-const WORDS: [&str; 9] = [
+const WORDS: [&str; 12] = [
     "label",
     "title",
     "caption",
     "emptyTitle",
     "emptyText",
+    "emptyAction",
+    "searchLabel",
+    "searchHint",
     "note",
     "hint",
     "error",

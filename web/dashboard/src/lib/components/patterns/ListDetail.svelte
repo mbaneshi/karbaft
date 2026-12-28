@@ -1,10 +1,22 @@
+<script lang="ts" module>
+	/** The columns a list starts with: the named ones that are there and not hidden, or all that are not hidden. */
+	function firstShown(all: PatternColumn[], named?: string[]): string[] {
+		const open = all.filter((c) => c.mask !== 'hidden').map((c) => c.key);
+		const some = named?.filter((k, i) => open.includes(k) && named.indexOf(k) === i) ?? [];
+		return some.length ? some : open;
+	}
+</script>
+
 <script lang="ts">
 	import { untrack, type Snippet } from 'svelte';
+	import { goto } from '$app/navigation';
+	import { base } from '$app/paths';
 	import type { Filter, HistoryEntry, Row } from '$lib/api/daftar';
 	import { NETWORK_ERROR, Problem } from '$lib/api/core';
 	import { problemMessage } from '$lib/messages';
 	import { PATTERNS } from '$lib/messages/patterns';
 	import Button from '../Button.svelte';
+	import EmptyState from '../EmptyState.svelte';
 	import ErrorPanel from '../ErrorPanel.svelte';
 	import Link from '../Link.svelte';
 	import Sheet from '../Sheet.svelte';
@@ -41,6 +53,11 @@
 	 * The `actions` snippet is handed what the list shows (the applied search,
 	 * the filters, the visible columns), so a toolbar button such as export
 	 * needs no binding to them.
+	 *
+	 * A screen document may also say which columns show first and in which
+	 * order, the first sort, which of its module's pages a row and "new" lead to, and the words of the
+	 * search box and of the empty list. Each is optional. None of them grants
+	 * anything: "new" still needs the create command the screen passed.
 	 */
 	let {
 		entity,
@@ -53,9 +70,20 @@
 		run,
 		pageSize = 25,
 		searchable = true,
+		columns,
+		sort,
+		desc,
+		pages,
+		rowPage,
+		newPage,
+		searchLabel,
+		searchHint,
+		emptyTitle,
+		emptyText,
+		emptyAction,
 		q = $bindable(''),
 		filters = $bindable([]),
-		visible = $bindable(untrack(() => entity.columns.filter((c) => c.mask !== 'hidden').map((c) => c.key))),
+		visible = $bindable(untrack(() => firstShown(entity.columns, columns))),
 		openKey,
 		idPrefix = 'ld-',
 		actions
@@ -73,6 +101,24 @@
 		run?: CommandRunner;
 		pageSize?: number;
 		searchable?: boolean;
+		/** Keys of the columns shown at first, in this order; the others stay in the column picker. */
+		columns?: string[];
+		/** The column the list is first sorted by. */
+		sort?: string;
+		desc?: boolean;
+		/** The pages the list's module declares: name → address. Only these can be led to. */
+		pages?: Record<string, string>;
+		/** The page a row leads to, with the row's key after it, in place of the sheet. */
+		rowPage?: string;
+		/** The page "new" leads to, in place of the sheet's form. */
+		newPage?: string;
+		searchLabel?: string;
+		searchHint?: string;
+		/** The list before anything is in it (no search, no filter). */
+		emptyTitle?: string;
+		emptyText?: string;
+		/** The label of a button under those words; it does what "new" does. */
+		emptyAction?: string;
 		/** The applied search text. */
 		q?: string;
 		filters?: Filter[];
@@ -86,6 +132,18 @@
 
 	const canEdit = $derived(!!loadValue && !!entity.commands.update);
 	const canCreate = $derived(!!entity.commands.create && !!run);
+
+	// ---- what a document chooses; a name the entity does not have is passed over ----
+	const ordered = $derived.by(() => {
+		if (!columns) return entity.columns;
+		const first = [...new Set(columns)].flatMap((k) => entity.columns.filter((c) => c.key === k));
+		return [...first, ...entity.columns.filter((c) => !first.includes(c))];
+	});
+	const firstSort = $derived(entity.columns.find((c) => c.key === sort)?.sortable ? sort : undefined);
+	const pageOf = (name?: string) => (name && pages && Object.hasOwn(pages, name) ? `${base}${pages[name]}` : undefined);
+	const rowBase = $derived(pageOf(rowPage));
+	const newHref = $derived(pageOf(newPage));
+	const hrefOf = (r: Row) => `${rowBase}/${encodeURIComponent(r.key)}`;
 
 	// ---- search (applied after a short pause) and list refresh ----
 	let typed = $state(untrack(() => q));
@@ -193,6 +251,7 @@
 	}
 
 	function openRow(r: Row) {
+		if (rowBase) return void goto(hrefOf(r));
 		const cell = (document.activeElement as HTMLElement | null)?.closest<HTMLElement>('td[data-r]');
 		from = cell && table?.contains(cell) ? { cell, key: r.key } : null;
 		mode = 'view';
@@ -225,6 +284,7 @@
 		}
 	}
 	function startCreate() {
+		if (newHref) return void goto(newHref);
 		from = null;
 		form = { value: {} };
 		formKey++;
@@ -254,11 +314,19 @@
 	<RevealCell label={column.label} kind={column.kind} reveal={() => reveal!(r, column as PatternColumn)} />
 {/snippet}
 
+{#snippet emptyButton()}
+	<Button variant="primary" icon="plus" onclick={startCreate}>{emptyAction}</Button>
+{/snippet}
+
+{#snippet emptySlot()}
+	<EmptyState title={emptyTitle} text={emptyText} icon="table" action={emptyAction && canCreate ? emptyButton : undefined} />
+{/snippet}
+
 <div class="list-detail">
 	<div class="bar">
 		{#if searchable}
 			<form class="search" role="search" aria-label={PATTERNS.searchIn(entity.labelPlural)} onsubmit={applyNow}>
-				<TextField id="{idPrefix}search" type="search" label={PATTERNS.search} bind:value={typed} oninput={onsearch} />
+				<TextField id="{idPrefix}search" type="search" label={searchLabel ?? PATTERNS.search} hint={searchHint} bind:value={typed} oninput={onsearch} />
 			</form>
 		{/if}
 		<div class="bar-actions">
@@ -275,12 +343,16 @@
 		{#key `${q}|${generation}`}
 			<DataTable
 				label={entity.labelPlural}
-				columns={entity.columns}
+				columns={ordered}
 				load={tableLoad}
+				sort={firstSort}
+				desc={firstSort ? desc : undefined}
 				{pageSize}
 				bind:visible
 				bind:filters
 				reveal={reveal ? revealSlot : undefined}
+				empty={(emptyTitle || emptyText || emptyAction) && !q ? emptySlot : undefined}
+				rowHref={rowBase ? hrefOf : undefined}
 				onrowopen={openRow}
 			/>
 		{/key}
