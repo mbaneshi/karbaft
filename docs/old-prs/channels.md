@@ -69,3 +69,7 @@
 ## For the owner of the four shared files
 
 Nothing here needs a line now. If taken later, #893 and #1293 both add lines in `server/src/app.rs`.
+
+## Not checked
+
+No build or test was run, and no provider was called.
