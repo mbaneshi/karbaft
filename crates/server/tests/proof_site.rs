@@ -630,9 +630,9 @@ const STOREFRONT_KNOWN: &[Known] = &[
     (
         "/journal",
         "the package's post feed",
-        "the default theme's /blog lists titles only; the package's, and the data page, show each \
-         post's day (Jalali on a Persian page, where the package writes the ISO day), its title as a \
-         heading, its excerpt and a «ادامه» link (the package's «Read more →»)",
+        "the default theme's /blog writes title, day and excerpt; the package's, and the data page, \
+         write each post's day first (Jalali on a Persian page, where the package writes the ISO day), \
+         its title as a heading, its excerpt and a «ادامه» link (the package's «Read more →»)",
         |items| {
             let (days, excerpts) = (overlay_days(), overlay_excerpts());
             let mut k = 0;
@@ -647,6 +647,9 @@ const STOREFRONT_KNOWN: &[Known] = &[
                 };
                 let day = &days.iter().find(|(s, _)| s == slug).unwrap().1;
                 let e = &excerpts.iter().find(|(s, _)| s == slug).unwrap().1;
+                // Link, title, then the same day and excerpt the data page shows.
+                let own: Vec<Item> = items.drain(k + 2..k + 4).collect();
+                assert_eq!(own, [Item::Text(day.clone()), Item::Text(e.clone())]);
                 items.splice(k..k, [Item::Text(day.clone()), Item::Heading(2)]);
                 items.splice(
                     k + 4..k + 4,
