@@ -61,9 +61,12 @@ const MODULE_SQLITE_ONLY_QUERIES: usize = 499;
 const MODULE_SQLITE_TYPES: usize = 306;
 /// Lines anywhere that list the languages as a closed set: a match arm on one
 /// `Lang::X`, or two language codes in one string list. A new language means
-/// touching every one.
-/// By this definition: v0.18.35 / dev b812767b8 / bundle 08924f46 = 40 / 47 / 47.
-const CLOSED_LANGUAGE_LINES: usize = 47;
+/// touching every one. Not counted: the entries of a word table a module hands
+/// to `ModuleBuilder::wording` (a `const` of the word-table type whose name a
+/// `.wording(..)` call registers), which a new language extends by one entry
+/// and changes no line of.
+/// By this definition: v0.18.35 / dev c7f3845da / train 9ca369a13 = 40 / 47 / 47.
+const CLOSED_LANGUAGE_LINES: usize = 44;
 /// The same for currencies: a match arm on one `Currency::X`, or two currency
 /// codes in one list.
 /// By this definition: v0.18.35 / dev b812767b8 / bundle 08924f46 = 6 / 17 / 17.
@@ -71,8 +74,12 @@ const CLOSED_CURRENCY_LINES: usize = 17;
 
 // --- reading the tree ------------------------------------------------------
 
+/// The tree counted: this one, or `DEBT_GUARD_TREE` (an exported old tree, to
+/// recount it by today's definitions; `print_the_counts` prints the numbers).
 fn root() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
+    std::env::var_os("DEBT_GUARD_TREE")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| Path::new(env!("CARGO_MANIFEST_DIR")).join("../.."))
 }
 
 /// Every `.rs` file under `dir` that is production code: not in a `tests` or
@@ -207,33 +214,116 @@ fn module_sqlite_types() -> usize {
 
 /// A line that spells out a closed set of `kind` (`Lang`, `Currency`): a match
 /// arm on one `Kind::X` (`=>` or `|` after it), or two of `codes` in quotes.
+fn is_closed_list(l: &str, kind: &str, codes: &[&str]) -> bool {
+    let arm = l.match_indices(&format!("{kind}::")).any(|(at, _)| {
+        let rest = &l[at + kind.len() + 2..];
+        let name: String = rest.chars().take_while(|c| c.is_alphanumeric()).collect();
+        name.chars().next().is_some_and(|c| c.is_ascii_uppercase())
+            && matches!(
+                rest[name.len()..].trim_start().chars().next(),
+                Some('=' | '|')
+            )
+            && (rest[name.len()..].trim_start().starts_with("=>")
+                || rest[name.len()..].trim_start().starts_with('|'))
+    });
+    let quoted = codes
+        .iter()
+        .filter(|c| l.contains(&format!("\"{c}\"")))
+        .count();
+    arm || quoted >= 2
+}
+
 fn closed_list_lines(kind: &str, codes: &[&str]) -> usize {
     let mut n = 0;
     for file in all_source_files() {
-        n += lines_with(&lex(&read(&file), true), |l| {
-            let arm = l.match_indices(&format!("{kind}::")).any(|(at, _)| {
-                let rest = &l[at + kind.len() + 2..];
-                let name: String = rest.chars().take_while(|c| c.is_alphanumeric()).collect();
-                name.chars().next().is_some_and(|c| c.is_ascii_uppercase())
-                    && matches!(
-                        rest[name.len()..].trim_start().chars().next(),
-                        Some('=' | '|')
-                    )
-                    && (rest[name.len()..].trim_start().starts_with("=>")
-                        || rest[name.len()..].trim_start().starts_with('|'))
-            });
-            let quoted = codes
-                .iter()
-                .filter(|c| l.contains(&format!("\"{c}\"")))
-                .count();
-            arm || quoted >= 2
-        });
+        n += lines_with(&lex(&read(&file), true), |l| is_closed_list(l, kind, codes));
     }
     n
 }
 
+/// The names `.wording(..)` registers in `code` (the last segment of the path).
+fn registered_word_tables(code: &str) -> Vec<String> {
+    code.match_indices(".wording(")
+        .filter_map(|(at, m)| {
+            let arg = code[at + m.len()..].split(')').next()?;
+            let name = arg.trim().rsplit("::").next()?.trim();
+            (!name.is_empty() && name.chars().all(|c| c.is_alphanumeric() || c == '_'))
+                .then(|| name.to_owned())
+        })
+        .collect()
+}
+
+/// The lines of the `const`s in `bare` (code with strings blanked) that are
+/// registered word tables: the name is in `tables` and the type is a word
+/// table's (`&[(&str, &[(&str, &str)])]`, or `Entries`). From the declaration
+/// to the `]` that closes its value.
+fn word_table_lines(bare: &str, tables: &[String]) -> std::collections::BTreeSet<usize> {
+    let mut out = std::collections::BTreeSet::new();
+    let lines: Vec<&str> = bare.lines().collect();
+    for (i, line) in lines.iter().enumerate() {
+        let Some(at) = line.find("const ") else {
+            continue;
+        };
+        let decl = &line[at + 6..];
+        let Some((name, rest)) = decl.split_once(':') else {
+            continue;
+        };
+        let Some((ty, _)) = rest.split_once('=') else {
+            continue;
+        };
+        let ty: String = ty.chars().filter(|c| !c.is_whitespace()).collect();
+        let ty = ty.replace("'static", "");
+        let word_table = ty == "&[(&str,&[(&str,&str)])]" || ty.ends_with("Entries");
+        if !word_table || !tables.iter().any(|t| t == name.trim()) {
+            continue;
+        }
+        let mut depth = 0i32;
+        let mut opened = false;
+        for (j, l) in lines.iter().enumerate().skip(i) {
+            let from = if j == i {
+                line.find('=').unwrap_or(0)
+            } else {
+                0
+            };
+            for c in l[from..].chars() {
+                match c {
+                    '[' => {
+                        depth += 1;
+                        opened = true;
+                    }
+                    ']' => depth -= 1,
+                    _ => {}
+                }
+            }
+            out.insert(j);
+            if opened && depth == 0 {
+                break;
+            }
+        }
+    }
+    out
+}
+
+/// Closed language lists in one file, leaving out its registered word tables.
+fn closed_language_lines_in(src: &str, tables: &[String]) -> usize {
+    let (kept, bare) = (lex(src, true), lex(src, false));
+    let skip = word_table_lines(&bare, tables);
+    kept.lines()
+        .enumerate()
+        .filter(|(i, l)| !skip.contains(i) && is_closed_list(l, "Lang", &["fa", "ar", "en", "pt"]))
+        .count()
+}
+
 fn closed_language_lines() -> usize {
-    closed_list_lines("Lang", &["fa", "ar", "en", "pt"])
+    let files = all_source_files();
+    let tables: Vec<String> = files
+        .iter()
+        .flat_map(|f| registered_word_tables(&lex(&read(f), false)))
+        .collect();
+    files
+        .iter()
+        .map(|f| closed_language_lines_in(&read(f), &tables))
+        .sum()
 }
 
 fn closed_currency_lines() -> usize {
@@ -504,6 +594,28 @@ fn print_the_counts() {
         ways_to_register(),
         server_to_module_lines(),
     );
+}
+
+/// A registered word table is not a closed list; a closed list beside it, and
+/// a table of the same type that nothing registers, still are.
+#[test]
+fn a_word_table_is_left_out_and_a_closed_list_beside_it_is_counted() {
+    let src = r#"
+pub(crate) const WORDS: &[(&str, &[(&str, &str)])] = &[
+    ("x.hello", &[("fa", "سلام"), ("en", "Hello")]),
+    ("x.bye", &[("fa", "خدا[حافظ"), ("en", "Bye]")]),
+];
+const UNREGISTERED: &[(&str, &[(&str, &str)])] = &[("x.no", &[("fa", "نه"), ("en", "No")])];
+fn register(m: &mut ModuleBuilder) {
+    m.wording(crate::words::WORDS);
+}
+fn closed() -> [&'static str; 2] {
+    ["fa", "en"]
+}
+"#;
+    let tables = registered_word_tables(&lex(src, false));
+    assert_eq!(tables, ["WORDS"]);
+    assert_eq!(closed_language_lines_in(src, &tables), 2);
 }
 
 #[test]
