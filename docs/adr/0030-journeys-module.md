@@ -4,7 +4,7 @@
 
 > **Changed since (2026-12-27):** FD-60 (2026-12-22) puts `journeys` in the production build of karbaft.ir, with the other default features.
 
-**Context.** rah-andaz turns a licence's catalogue items into a staged roadmap (checks, documents, conditions, costs) for one kind of applicant. KarBaft needs the same path on its own site (issue #453: a general journeys capability, rah-andaz first), without copying rah-andaz's code and without a second catalogue.
+**Context.** Sample customer 7 turns a licence's catalogue items into a staged roadmap (checks, documents, conditions, costs) for one kind of applicant. KarBaft needs the same path on its own site (issue #453: a general journeys capability, sample customer 7 first), without copying sample customer 7's code and without a second catalogue.
 
 **Decision.**
 

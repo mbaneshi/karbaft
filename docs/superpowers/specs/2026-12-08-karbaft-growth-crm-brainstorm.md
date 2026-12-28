@@ -23,7 +23,7 @@ dashboard.
 discover (many sources) → one merged record per business → demo site at
 `<name>.karbaft.ir` from an industry starter pack → invite with sign-in details → claim →
 onboarding inside their dashboard (why a digital presence matters; a step-by-step permit
-(mojavez) roadmap from rah-andaz; wire Bale and SMS; import photos with consent) → paid
+(mojavez) roadmap from sample customer 7; wire Bale and SMS; import photos with consent) → paid
 modules (customer inbox, assistant, bookings, payments).
 
 ## First target
@@ -74,5 +74,5 @@ list a website.
 ## Open questions
 
 - Which licence the founder means and what it unblocks (payments, e-invoicing, trust seal).
-- Server roles: aiautobiz for customer sites, webcad emptied gradually onto ground, the
+- Server roles: one `host` for customer sites, an older `host` emptied gradually onto ground, the
   small server for engine work and drills (proposed, not confirmed).

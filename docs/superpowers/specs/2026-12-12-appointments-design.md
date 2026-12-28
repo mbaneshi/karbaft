@@ -1,14 +1,14 @@
 # Appointments: configurable slot booking for every industry
 
 **Status:** v2 draft for founder approval, 2026-12-12. v1 went through a builder check (§11). The founder then asked for a model that handles many doctors, many services and diverse time slots, is configurable, extensible and AI-native, and lets the **admin switch behaviours at runtime** instead of having them hard-coded. The model comes from `docs/research/2026-12-12-appointment-infrastructure.md` (primary sources: Cal.com, Calendly, Acuity, Cliniko, Jane, Odoo, RFC 5545, SQLite/Postgres docs, MCP).
-**Box:** engine (`karb`), one shared capability (module `appointments`). Consumers: dental clinics first (Taban, Dr Yousefi, Implant Rescue), then law firms (Azizi, Ali), then phone-repair shops.
-**Prior art:** Taban's live booking (`~/taban/clinic-next`), built by the founder; lessons in §9.
+**Box:** engine (`karb`), one shared capability (module `appointments`). Consumers: dental clinics first (sample customer 4, sample customer 3, sample customer 5), then law firms (sample customer 22, sample customer 45), then phone-repair shops.
+**Prior art:** Sample customer 4's live booking (`~/clinic/clinic-next`), built by the founder; lessons in §9.
 
 > **Changed since (2026-12-27):** v2 is approved (FD-42) and built (#211, module `appointments`).
 
 ## 1. Intent
 
-A clinic site that only takes "call me back" requests is a step down from what Taban runs today. The founder wants **real slot booking like Taban, with SMS confirmation**: a patient picks a service, a doctor (or "any doctor"), a day and a free time, enters name and mobile, confirms with an SMS code, and the slot is theirs.
+A clinic site that only takes "call me back" requests is a step down from what sample customer 4 runs today. The founder wants **real slot booking like sample customer 4, with SMS confirmation**: a patient picks a service, a doctor (or "any doctor"), a day and a free time, enters name and mobile, confirms with an SMS code, and the slot is theirs.
 
 The same capability must serve **many doctors, many services of different lengths, and diverse, changing hours**, and later **law firms** (consultations in person, by phone or online, paid before they are confirmed) and **repair shops** (drop-off times at a counter). It must be:
 - **configurable**: each business sets it up, and changes how it behaves, from the dashboard at runtime;
@@ -60,7 +60,7 @@ Owners are non-technical: setting hours must take minutes, every switch has a pl
 |---|---|---|---|
 | A | **Module + core public surface** (the lead-form pattern): module `appointments` owns entities, the availability engine and commands; the core owns the `booking` block, its public routes, SMS sending and the periodic job. | Some appointment-aware core code, but an existing, tested pattern; no kernel interface designed from one consumer. | **Chosen.** |
 | B | A kernel seam for modules to register public routes and blocks. | Cleaner long-term; designed from one consumer, which the kernel rules forbid. | Later, when the product catalogue needs public pages (second consumer). |
-| C | Slot lists entered by hand (Taban's model). | Flexible, tedious, runs out. | Rejected; covered by dated `open` ranges. |
+| C | Slot lists entered by hand (sample customer 4's model). | Flexible, tedious, runs out. | Rejected; covered by dated `open` ranges. |
 | D | Recurrence rules (RFC 5545 RRULE) for hours. | Powerful, but owners never need "every second Tuesday"; heavier engine and UI. | Rejected for v1 (research §3). |
 | E | Interval storage with an application-only overlap check (Cal.com). | Simple; Cal.com's database only blocks exact duplicates (research §4). | Rejected: we keep a database guarantee (occupancy cells). |
 | F | Industry behaviour in code (a clinic mode, a law mode). | Fast for one industry; every new industry or exception needs a release. | Rejected: behaviour is runtime switches with layered defaults (§5.10). |
@@ -194,9 +194,9 @@ New switches are added the same way: a field in `booking_settings` with an engin
 
 ## 6. Decided, and by whom
 
-- Real slot booking like Taban, SMS confirmation; one shared capability — **founder**.
+- Real slot booking like sample customer 4, SMS confirmation; one shared capability — **founder**.
 - Visitor-only permission for `hold`/`confirm`; the agent books later through the AI engine with admin confirmation — **founder** (§12).
-- Taban starts empty on a cut-over date — **founder**.
+- Sample customer 4 starts empty on a cut-over date — **founder**.
 - Each clinic doctor has their own chair: no resource screens in v1 — **founder**.
 - "Any doctor" offered — **founder**.
 - Law consultations paid before confirmation — **founder**.
@@ -219,9 +219,9 @@ New switches are added the same way: a field in `booking_settings` with an engin
 - Privacy: no name, mobile or answers in the event log or logs (K6 tests extended).
 - Pack: the clinic seed applies and the booking page passes the FD-27 conformance matrix.
 
-## 9. Lessons carried over from Taban
+## 9. Lessons carried over from sample customer 4
 
-"Today" in the site timezone; Persian digits in mobiles; two SMS gateways with failover and visible failures; bounded queries (no silent 100-row cut); a retention rule for patient data; every booking field validated and the slot re-checked server-side (Taban `clinic-next#229`).
+"Today" in the site timezone; Persian digits in mobiles; two SMS gateways with failover and visible failures; bounded queries (no silent 100-row cut); a retention rule for patient data; every booking field validated and the slot re-checked server-side (sample customer 4 `clinic-next#229`).
 
 ## 10. Claude's calls (founder may overrule)
 
@@ -241,7 +241,7 @@ New switches are added the same way: a field in `booking_settings` with an engin
 3. Timed jobs → one server task; hold correctness independent of it (§5.4, §5.7).
 4. Visitor commands → founder decision (§12).
 5. Clinic pack → seed added to the three ported clinic packs (§7 slice 6, §10).
-6. Taban data → founder: start empty.
+6. Sample customer 4 data → founder: start empty.
 7. Bookings per mobile → a switch (§5.10).
 8. Code machinery → shared limiters and hashed codes, separate purpose (§5.5).
 9. Multi-references and Jalali dates → `provider_service` link table (no array widget needed); Jalali date picker added (§5.6).

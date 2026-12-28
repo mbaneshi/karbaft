@@ -70,7 +70,7 @@ Kernel lines (estimate): about +6 (the step and its label, two doc comments, the
 - For the three brands, light and dark, 360 and 1280 px: right to left; no sideways scroll; the box touches both edges of the screen; its heading and the text beside it lie inside the lines of the plain section's text; the plain and the narrow section are exactly as wide as on `full-width-off`; on `full-width-off` the box stops at the measure; axe clean; nothing loaded from another host.
 - With the page's box made 17 px narrower than the screen (what a visible scrollbar does), still no sideways scroll.
 - Baselines (made in the Playwright container, each file deleted first): `full-width-{light,dark}-{360,1280}.png` and `full-width-off-light-1280.png`, on the brand `karbaft`.
-- For the founder: the two 1280 px light pictures copied to `/Users/bm/svelte-rust-stack/.claude-drafts/ui-program/g1/`.
+- For the founder: the two 1280 px light pictures copied to a private drafts folder.
 
 ## Back-out
 

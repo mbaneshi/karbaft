@@ -87,11 +87,11 @@ On a site with a second language enabled, the lead form also accepts an internat
 Each is its own PR and leaves `dev` releasable.
 
 1. **Save rule:** `languages` settings and language-aware normalisation. No visible change.
-2. **Pages:** translation store, translation view, pages and site chrome, URLs, direction, wording. Built in two parts: 2a (store, commands, `/en` and `/ar` pages, chrome, SEO, bulk import; first consumer farzanica), then 2b (list items with ids, the dashboard translation view) and 2c (foreign numbers on the contact form).
+2. **Pages:** translation store, translation view, pages and site chrome, URLs, direction, wording. Built in two parts: 2a (store, commands, `/en` and `/ar` pages, chrome, SEO, bulk import; first consumer sample customer 1), then 2b (list items with ids, the dashboard translation view) and 2c (foreign numbers on the contact form).
 3. **Posts.** (The `faq` module's records have no public page; the FAQ visitors see is a page block, covered by slice 2.)
 4. **Shop, booking and visitor SMS.**
 
-First consumer: `farzanica.ir`, then `mbaneshi.ir` (both need several languages: Composer spec, FD-17a step 6). That gives the two consumers `KERNEL.md` asks for before the layer is listed as *proposed*.
+First consumer: `sample-customer-1.example`, then `mbaneshi.ir` (both need several languages: Composer spec, FD-17a step 6). That gives the two consumers `KERNEL.md` asks for before the layer is listed as *proposed*.
 
 ## 9. Proof
 

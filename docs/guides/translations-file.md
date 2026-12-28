@@ -15,7 +15,7 @@ A JSON array of rows:
 ```json
 [
   {"target": "settings:site", "lang": "en", "published": true,
-   "fields": {"name": "Farzanica", "tagline": "…"}},
+   "fields": {"name": "Sample customer 1", "tagline": "…"}},
   {"target": "settings:chrome", "lang": "en", "published": true,
    "fields": {"menu:/about/label": "About", "footer_note": "…"}},
   {"target": "page:about", "lang": "en", "published": true,

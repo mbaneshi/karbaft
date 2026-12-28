@@ -8,7 +8,7 @@ A visitor to karbaft.ir — first a dental clinic owner in Shiraz — enters a m
 
 Why: the founder wants Karbaft to sell itself the way Wix and the Persian builder Wepido do (try first, pay to keep), while the same machinery serves founder-led sales: the founder can create a ready site for one prospect and send them the link (#194). The landing page also carries the manifesto and the roadmap: where Karbaft is going, honestly separated from what exists today.
 
-Why now: the two friend-customer sites and Taban show the product works; acquisition is the bottleneck. Target from the master reference §2: five paying dental customers.
+Why now: the two friend-customer sites and sample customer 4 show the product works; acquisition is the bottleneck. Target from the master reference §2: five paying dental customers.
 
 ## 2. Goals, non-goals, anti-goals
 
@@ -71,7 +71,7 @@ Why now: the two friend-customer sites and Taban show the product works; acquisi
 
 Engine changes are limited to neutral capabilities any site can use: catalog blocks, the Bale code channel, a `manual` payment provider, and one nullable `scope_ref` column on plan purchases and entitlements ("what this purchase is for"; here a site, for other sites a room, a course, a device). Everything Karbaft-specific stays in the fleet module.
 
-**Host:** one customer host, arvan-box, named in the control room's `[control_room]` config. Host selection is "the one configured host" until a second host exists; then it becomes a rule in `site.provision`.
+**Host:** one customer host, `host`, named in the control room's `[control_room]` config. Host selection is "the one configured host" until a second host exists; then it becomes a rule in `site.provision`.
 
 ### 5.2 The visitor flow
 
@@ -144,7 +144,7 @@ From a CRM lead or opportunity the founder runs "make demo": an operator command
 
 ### 5.8 Landing page content
 
-Sections, top to bottom: hero (two-line headline, one sentence, phone field, reassurance line) · trust strip (Iranian hosting, daily backups, SSL, support) · suite grid (site, CRM, booking requests, AI assistant, SMS and Bale) · industries (dental live, others "soon") · showcase of real sites (Taban, Rayan Geo, Maede, with owners' permission) · three steps · plans · manifesto (3–4 lines) · roadmap (now / next / later, honest) · academy entry · FAQ. A rotating audience phrase and reveal-on-scroll use CSS only. Copy is written fresh in Persian; nothing is taken from Wix, Shopify, Bitrix24 or Wepido. Showcase entries need each owner's OK.
+Sections, top to bottom: hero (two-line headline, one sentence, phone field, reassurance line) · trust strip (Iranian hosting, daily backups, SSL, support) · suite grid (site, CRM, booking requests, AI assistant, SMS and Bale) · industries (dental live, others "soon") · showcase of real sites (sample customer 4, sample customer 11, sample customer 16, with owners' permission) · three steps · plans · manifesto (3–4 lines) · roadmap (now / next / later, honest) · academy entry · FAQ. A rotating audience phrase and reveal-on-scroll use CSS only. Copy is written fresh in Persian; nothing is taken from Wix, Shopify, Bitrix24 or Wepido. Showcase entries need each owner's OK.
 
 ### 5.9 Observability and metrics
 

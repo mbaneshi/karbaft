@@ -39,7 +39,7 @@ Labels: **[F]** fact, checked in the code with file:line. **[H]** hypothesis, no
 |---|---|---|
 | karbaft.ir | [F] The repo default is `FEATURES=leads` (`deploy/deploy.sh:27`). [H] The production binary was not checked on the host | [F] `faq`, `crm`, `fleet` and `knowledge` are compiled into **every** build whatever the features (`modules/all/src/lib.rs:7-12`). Their tables (`crm_crm_*`, `fleet_fleet_*`, `faq_faq_item`, `knowledge_kb_source`) and `site_modules` rows therefore exist in production. The live CRM is on karbaft.ir (`docs/superpowers/specs/2026-12-15-project-management-design.md:9`). [H] CRM and lead events are in its log. Form target `lead` is in its pages. **No appointments names** |
 | Demo hosts (`demo-1`, `demo-dental`, provisioned demos) | [F] The documented release is `leads.appointments.shop` (`deploy/README.md:523-528`) | Appointments types in log, tables and `pack_seed`; `booking` block; `target: lead` |
-| Taban | **Unknown.** [F] The repo shows a native-rebuild preview (`docs/guides/native-rebuild.md:32-35`): "online booking" was replaced by a booking request form, which is a leads form. Cut-over needs the founder's go. `taban` in `deploy/test-job-runner.sh:77` is test data | [H] If it is live, the `professional` pack: `lead`, `page`, `post`. No appointments |
+| Sample customer 4 | **Unknown.** [F] The repo shows a native-rebuild preview (`docs/guides/native-rebuild.md:32-35`): "online booking" was replaced by a booking request form, which is a leads form. Cut-over needs the founder's go. the site name used in `deploy/test-job-runner.sh:77` is test data | [H] If it is live, the `professional` pack: `lead`, `page`, `post`. No appointments |
 | Other customer sites | Unknown from the repo | [H] The same as karbaft.ir |
 
 [R] Before rollout, run on each host: `SELECT DISTINCT entity_type, command FROM event_log` and `SELECT perms FROM roles`. This is read-only, but it is a production action and needs the founder's go.
@@ -190,7 +190,7 @@ Outside the kernel, about 120 lines in modules, 40 in the server and 40 in the d
 - **Mixed-form history** for external consumers of the log or export. [H] There are none today.
 - **Dotted types reaching SQL identifiers.** Prevented by deriving tables from module plus local name, never from the canonical name, and by the boot `is_identifier` check.
 - **`shop.product`**: an existing *command* name that equals a canonical *type* name. The namespaces are separate, but it reads badly. Left as it is.
-- **Unknown production state** (Taban, provisioned demos, engine configs). Mitigation: the read-only queries in §2.
+- **Unknown production state** (sample customer 4, provisioned demos, engine configs). Mitigation: the read-only queries in §2.
 - **The kernel budget fight** delays the PR. The founder decides it with the label.
 
 ## 11. Acceptance criteria
@@ -207,6 +207,6 @@ Outside the kernel, about 120 lines in modules, 40 in the server and 40 in the d
 1. **Appointments operation names (§3).** Use `appointments.booking.<action>` (recommended), or the mechanical `appointments.<action>`? Decide before the first clinic: the chosen names become permanent.
 2. Should `kb_source` become `knowledge.source` or `knowledge.kb_source`?
 3. Should the API-only names (`appointment.day`, `appointment.find_slots`) expire after one major, or be made permanent like the rest? [R] Make them permanent: an entry is one line.
-4. What is Taban's build and pack, and are any customer sites other than karbaft.ir live? Not answerable from the repo.
+4. What is sample customer 4's build and pack, and are any customer sites other than karbaft.ir live? Not answerable from the repo.
 5. Can kernel log subjects (`engine_*`, `licenses_license`, `shop_catalogue`) stay frozen permanently? [R] Yes.
 6. K14's wording (`ARCHITECTURE_BASELINE.md:63`) and its H1 placement (line 222, "after the first customer") need a one-line edit to match the amendment.

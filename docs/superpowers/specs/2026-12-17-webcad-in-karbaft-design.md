@@ -5,12 +5,12 @@ Home: this file moves to `mbaneshi/karbaft` `docs/superpowers/specs/` once appro
 Checked against Karbaft `dev` @ `7f35774`.
 
 ## Intent
-Karbaft should serve engineers as well as businesses. PargarLab is that engineering face.
+Karbaft should serve engineers as well as businesses. Sample customer 41 is that engineering face.
 Karbaft is extended, not forked. NEXUS is the CAD engine; webcad is the product.
-Bonyad contributes ideas (typed quantities, procedures, verify before accept) in later slices.
+Sample customer 42 contributes ideas (typed quantities, procedures, verify before accept) in later slices.
 
 ## The slice
-An engineer opens `/cad/` on a PargarLab site, signs in by phone, draws, saves,
+An engineer opens `/cad/` on a sample customer 41 site, signs in by phone, draws, saves,
 closes the browser, comes back, and reopens the drawing.
 
 ## Goals
@@ -20,7 +20,7 @@ closes the browser, comes back, and reopens the drawing.
 - A site without the `cad` module behaves as it does today.
 
 ## Non-goals
-Goal-oriented or agent features, Bonyad code, `plan2bim`, payments and plans,
+Goal-oriented or agent features, sample customer 42 code, `plan2bim`, payments and plans,
 teams or sharing, dashboard pages, moving NEXUS source, moving webcad.ir users or
 data, replacing the webcad.ir deployment, DWG write.
 

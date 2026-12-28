@@ -4,11 +4,11 @@ Status: **draft for the founder**, 2026-12-20. Docs only. Author: the `port` ses
 
 ## 1. The finding that shapes this document
 
-The port epic expected "booking with provider availability" to be a large missing capability. **It is not.** The `appointments` module (about 4,350 lines, designed in `2026-12-12-appointments-design.md` with Taban's own booking as prior art, then built) already covers the core of what the clinic does today. The remaining work is a handful of **small gaps and one data-migration question**, plus the staff/doctor/patient access that the roles design covers. No new booking design is needed; this document lists the gaps so each can be a small PR.
+The port epic expected "booking with provider availability" to be a large missing capability. **It is not.** The `appointments` module (about 4,350 lines, designed in `2026-12-12-appointments-design.md` with sample customer 4's own booking as prior art, then built) already covers the core of what the clinic does today. The remaining work is a handful of **small gaps and one data-migration question**, plus the staff/doctor/patient access that the roles design covers. No new booking design is needed; this document lists the gaps so each can be a small PR.
 
 ## 2. The clinic's booking needs, checked against the code
 
-Needs come from the Taban hub's checklist (`karbaft-port-site-checklist-2026-12-20.md`, section 2) and roles document. "Verified" means read in `dev` on 2026-12-20; nothing was run against Taban's data.
+Needs come from the sample customer 4 hub's port checklist (section 2; kept outside this repository) and roles document. "Verified" means read in `dev` on 2026-12-20; nothing was run against sample customer 4's data.
 
 | Clinic need | Today in Karbaft | Status |
 |---|---|---|
@@ -49,7 +49,7 @@ A list of closed dates for a year (Iranian official holidays, entered as Jalali 
 
 - **No JavaScript and nothing foreign at runtime** (project rule FD-27): the original wizard's JavaScript date picker is not reproduced; Karbaft's server-rendered steps are the form. If the operator insists on a calendar-grid picker, it is a small progressive-enhancement script under the 2 KiB budget, decided later (Q3).
 - **Personal data:** a booking holds name and mobile; nothing personal enters events, logs or the ticket's public HTML beyond the first name (K6, retention per entity).
-- **Production data:** the hub cannot read Taban's production Directus, and this session never touches it. Any import is of files the operator exports and approves.
+- **Production data:** the hub cannot read sample customer 4's production Directus, and this session never touches it. Any import is of files the operator exports and approves.
 
 ## 5. Order of work
 
@@ -59,7 +59,7 @@ A list of closed dates for a year (Iranian official holidays, entered as Jalali 
 
 ## 6. Questions (short options and a default)
 
-- **Q1. The clinic's doctors, services and weekly hours.** (a) The operator exports them from Taban's admin as a file and I turn it into a pack seed (default). (b) The operator re-enters them in the Karbaft dashboard. (c) Read them from production Directus (**not allowed**).
+- **Q1. The clinic's doctors, services and weekly hours.** (a) The operator exports them from sample customer 4's admin as a file and I turn it into a pack seed (default). (b) The operator re-enters them in the Karbaft dashboard. (c) Read them from production Directus (**not allowed**).
 - **Q2. Old bookings.** (a) Leave history in the old system, read-only, until it is retired, and start Karbaft with future bookings only (default). (b) Import past bookings from an operator export; personal data, retention and consent rules apply and need the operator's explicit go.
 - **Q3. Wizard look.** (a) Server-rendered steps with Jalali date buttons, styled to the clinic's colours (default). (b) Add a small calendar-grid enhancement later.
 - **Q4. Holidays.** Who supplies and refreshes the yearly list: the operator (default) or a Karbaft-maintained file in the pack.

@@ -6,8 +6,8 @@
 
 **Context.**
 - The hard constraints say the runtime uses Iranian providers only, and that users load no foreign scripts (FD-21). Both are right for the Iran lane: those providers and scripts are the ones that keep working through international cutoffs.
-- The founder split the brands on 2026-12-11. The **outside-Iran lane is aiautobiz**. Its first client is a business in Dubai whose app now runs on a server the founder owns abroad (`ger`), outside this repository. That client needs things the Iran lane forbids: foreign analytics and ad tags behind a consent banner, foreign payment and messaging channels (Telegram, WhatsApp, Instagram), and English and Arabic pages.
-- Iranian servers cannot reach those foreign APIs, so the foreign lane needs a host outside Iran. The founder decided on 2026-12-17 that `ger` is operated **the same way as arvan-box**: a host agent plus narrow wrappers, and we operate it.
+- The founder split the brands on 2026-12-11. The **outside-Iran lane is aiautobiz**. Its first client is a business in Dubai whose app now runs on a server the founder owns abroad (`foreign-host`), outside this repository. That client needs things the Iran lane forbids: foreign analytics and ad tags behind a consent banner, foreign payment and messaging channels (Telegram, WhatsApp, Instagram), and English and Arabic pages.
+- Iranian servers cannot reach those foreign APIs, so the foreign lane needs a host outside Iran. The founder decided on 2026-12-17 that `foreign-host` is operated **the same way as the host**: a host agent plus narrow wrappers, and we operate it.
 - Without a written rule, either the Iran-lane constraints get quietly bent for one client, or the foreign client is served by a stack that is not KarBaft.
 
 **Decision (proposed).**
@@ -17,9 +17,9 @@
 3. **Foreign-lane providers.** Providers are chosen **per client and per market, behind the same adapter contracts**, and added only when that client's contract demands them. This ADR names no provider. Foreign providers are allowed on foreign-lane sites only; the Iran lane keeps its list.
 4. **Foreign-lane page scripts.** A foreign-lane site may load third-party tags (analytics, ad pixels) only when its site configuration lists them, only after the visitor's consent, and never as part of the first-party script budget. They are off by default and absent on the Iran lane. How the consent gate is built is decided in the RFC's slice 5, not here.
 5. **Isolation.** A foreign client's data never shares a database, a backup set or a host with Iranian customers' data, and the control room holds no foreign client's personal data beyond status (the same minimisation as for Iranian customers). Offsite backups of foreign sites **must not go to the private Bale group** that `karb-offsite` uses for Iranian sites; the destination is an open point in the RFC.
-6. **Operation.** Everything on a foreign host goes through the agent and narrow wrappers. Every production step (deploys, DNS changes, tunnels, agent installs, anything customer-facing) needs the founder's go (FD-50), as on arvan-box.
+6. **Operation.** Everything on a foreign host goes through the agent and narrow wrappers. Every production step (deploys, DNS changes, tunnels, agent installs, anything customer-facing) needs the founder's go (FD-50), as on the host.
 
-**Not decided here.** Which payment, SMS or AI adapter the first client gets; the foreign messaging relay (the "ger relay" for Telegram, WhatsApp and Instagram, which has its own RFC); the control channel between the control room in Iran and a host abroad (to be chosen after it is measured); the backup destination; when k3s becomes worth it; whether UAE data protection rules constrain keeping a UAE client's data on a German server (not assessed; see the RFC).
+**Not decided here.** Which payment, SMS or AI adapter the first client gets; the foreign messaging relay (the "foreign-host relay" for Telegram, WhatsApp and Instagram, which has its own RFC); the control channel between the control room in Iran and a host abroad (to be chosen after it is measured); the backup destination; when k3s becomes worth it; whether UAE data protection rules constrain keeping a UAE client's data on a German server (not assessed; see the RFC).
 
 **Consequences.**
 - Adding a foreign site costs a lane flag and a site configuration, not a fork. The kernel does not change: the lane is a property of a site and its host, and the rules above are enforced by configuration review and the agent's allow-list.

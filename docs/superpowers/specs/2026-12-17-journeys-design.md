@@ -4,7 +4,7 @@
 **Issue:** #453 (decision note of 2026-12-17 is the input) · **Author:** lead session (report and design role)
 
 ## 1. Intent
-KarBaft already has one guided path: rah-andaz takes a person from "I want to open a business" to "I hold every permit". The same shape recurs wherever someone goes from A to B in steps: export and import, learning a skill, running a business, supply chains, lead gathering. This spec defines one general capability, called **journeys**, so each of those is content on top of it, not a new application.
+KarBaft already has one guided path: sample customer 7 takes a person from "I want to open a business" to "I hold every permit". The same shape recurs wherever someone goes from A to B in steps: export and import, learning a skill, running a business, supply chains, lead gathering. This spec defines one general capability, called **journeys**, so each of those is content on top of it, not a new application.
 
 ## 2. Decisions already made (founder, 2026-12-17)
 | Question | Decision |
@@ -17,19 +17,19 @@ KarBaft already has one guided path: rah-andaz takes a person from "I want to op
 ## 3. Goals, non-goals, anti-goals
 - **Goals:** one engine for many journeys; a journey is data, not code; the same journey renders as list, checklist and roadmap; shareable by link; Persian-first.
 - **Non-goals (now):** staff-run or team journeys; payments inside a journey; live integrations with government portals; AI composing journeys alone.
-- **Anti-goals:** a generic workflow builder nobody can explain; a kernel change before two real consumers; rah-andaz bent out of shape to fit the model.
+- **Anti-goals:** a generic workflow builder nobody can explain; a kernel change before two real consumers; sample customer 7 bent out of shape to fit the model.
 
 ## 4. The model: four layers
-| Layer | Meaning | In rah-andaz today (for grounding) |
+| Layer | Meaning | In sample customer 7 today (for grounding) |
 |---|---|---|
 | **Things** | Typed records with facts. They exist without any journey. | 4,902 licences; their items (documents, conditions, costs, checks); authorities; sectors |
 | **Journey** | A named path: ordered **steps**, each with what it needs and what it produces. | The roadmap stages: base checks, licence-specific checks, documents, conditions, costs, issuance |
 | **Rules** | Small declarative conditions over **facts about the person**. | Dependency edges (`required`, `conditionally_required`); "for another applicant" marking; online add-on only when selling online |
 | **Views and actors** | Ways to look at a journey, and who acts. | Finder, compare, assessment wizard, shareable roadmap with ticks. Actors: visitor, owner, the assistant |
 
-**Key separation:** a journey **definition** (data, shared, versioned) is never mixed with a journey **run** (one person's answers and ticks). A public run needs no account: its answers live in the address, as rah-andaz does today (`/roadmap?l=…&who=…`). A private run (a business's export in progress) is stored on the site and falls under the personal-data rules (retention, audit on export, redaction before any AI call).
+**Key separation:** a journey **definition** (data, shared, versioned) is never mixed with a journey **run** (one person's answers and ticks). A public run needs no account: its answers live in the address, as sample customer 7 does today (`/roadmap?l=…&who=…`). A private run (a business's export in progress) is stored on the site and falls under the personal-data rules (retention, audit on export, redaction before any AI call).
 
-**Pure core:** building a roadmap from a definition plus answers is a pure function (no I/O, no AI). This is how rah-andaz already works (`buildCatalogRoadmap`), and it is what makes it testable and shareable.
+**Pure core:** building a roadmap from a definition plus answers is a pure function (no I/O, no AI). This is how sample customer 7 already works (`buildCatalogRoadmap`), and it is what makes it testable and shareable.
 
 ## 5. The two consumers
 1. **Licences (visitor).** Things: licences and items. Journey: assessment to roadmap. Facts: applicant type, province, selling online. Public, stateless. Already designed in `2026-12-17-rah-andaz-on-karbaft-design.md`.
@@ -54,8 +54,8 @@ Both must run on the same engine without special cases. If one needs a special c
 
 ## 8. Order of work (each stage ends on a preview, checked before the next)
 0. **Approve this spec.** Founder decides the open points in section 10.
-1. **Licences on the model.** Rah-andaz stage 1 is merged; stage 2 (search, filters, compare, sectors) continues as a *things* feature, unaffected by this spec.
-2. **Journey definition and the pure builder**, proven by rebuilding the rah-andaz roadmap and passing its ported tests. Check: a sampled set of licences gives the same roadmap as today.
+1. **Licences on the model.** Sample customer 7 stage 1 is merged; stage 2 (search, filters, compare, sectors) continues as a *things* feature, unaffected by this spec.
+2. **Journey definition and the pure builder**, proven by rebuilding the sample customer 7 roadmap and passing its ported tests. Check: a sampled set of licences gives the same roadmap as today.
 3. **Public pages for journeys** (assessment, roadmap, shareable link).
 4. **Second consumer: export/import**, content supplied by the founder. Check: no special case in the engine.
 5. **Private runs** for owners, with the personal-data rules.
@@ -63,8 +63,8 @@ Both must run on the same engine without special cases. If one needs a special c
 
 ## 9. Risks and unknowns
 - The export/import content is the founder's knowledge; without it the second consumer cannot be proven.
-- Browser-saved progress (rah-andaz uses `localStorage`) needs script. ADR 0026 forbids module script, so options are server-rendered forms, a small approved widget, or an account.
-- Whether Persian search needs a full-text index at this size is unverified (also open in the rah-andaz spec).
+- Browser-saved progress (sample customer 7 uses `localStorage`) needs script. ADR 0026 forbids module script, so options are server-rendered forms, a small approved widget, or an account.
+- Whether Persian search needs a full-text index at this size is unverified (also open in the sample customer 7 spec).
 - Rule language: start with a tiny fixed set (requires, applies-if) and resist a general expression language.
 
 ## 10. Founder decisions on the open points (2026-12-17)

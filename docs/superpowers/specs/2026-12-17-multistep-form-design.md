@@ -4,7 +4,7 @@
 **Builds on:** `2026-12-17-native-coverage-design.md` (§3.1, §4.2), PRIMITIVES row 8 (intake), ADR 0014 (identity), ADR 0017 (export), ADR 0026 (module pages), ADR 0027 (members' private files), the #90 storage notes. Unverified claims are marked (U).
 
 ## 1. Intent
-implantrescue.ir's five-step evaluation form (symptoms checkboxes, implant-age select, CBCT radios, "told to remove" radios, a photo and an optional CBCT upload, name and mobile, a review step) must work natively. Today the answers and the images are lost. The images are medical data, so the upload path is the hard part and the data rules come first.
+sample-customer-5.example's five-step evaluation form (symptoms checkboxes, implant-age select, CBCT radios, "told to remove" radios, a photo and an optional CBCT upload, name and mobile, a review step) must work natively. Today the answers and the images are lost. The images are medical data, so the upload path is the hard part and the data rules come first.
 
 ## 2. Today (verified in the `native-drafts` worktree)
 - **No double work:** no open PR or branch covers this; only #450 and the research issue #302 (form builder) mention it. PARKING.md lists "multi-step forms" as an island block of the parked `engines` site. ADR 0027's member files are the only upload path and need a signed-in end user.
@@ -55,7 +55,7 @@ Recommendation: B, shipped in two slices. **Slice 1** (no upload): steps, field 
 **Kernel and budget:** slice 1 as a module, no core change. Slice 2 adds a visitor-upload seam and a file sweep in the core: `core-change` label, and an F20 raise in the same change; size (U) until a plan counts lines.
 
 ## 5. Goals
-Owner-defined multi-step questionnaires with typed answers; implantrescue's form rebuilt natively; images stored privately with a stated retention.
+Owner-defined multi-step questionnaires with typed answers; sample customer 5's form rebuilt natively; images stored privately with a stated retention.
 
 ## 6. Non-goals
 Conditional branching, payments in a form, DICOM viewing, a general file-sharing feature (that is NC-31), script-driven client validation, AI reading of images.
@@ -74,7 +74,7 @@ Iranian providers only; one binary on cloud and onprem (the blob store must work
 5. An anonymous request for an uploaded object returns 401/404; a user without `intake:read_files` gets 403; a permitted view writes an audit row.
 6. After the retention days the sweep removes the row and the blob; a deleted submission leaves none.
 7. The flood tests (honeypot, per-address limit, draft cap) refuse the extra request.
-8. implantrescue's pack applies and its evaluation page shows the new form on a preview.
+8. sample customer 5's pack applies and its evaluation page shows the new form on a preview.
 
 ## 10. Risks and reversal
 Risks: storing medical images makes the owner a processor of sensitive data; abuse (storage fill, malware); HEIC and CBCT formats not handled; draft rows as a new write path for anonymous users. Reversal: slice 1 is a module and an additive block, removable; slice 2's seam is additive, existing files stay in storage; the plain lead form stays untouched throughout.
@@ -88,4 +88,4 @@ Risks: storing medical images makes the owner a processor of sensitive data; abu
 6. Slice 1 first without upload, as recommended?
 
 ## 12. Not verified
-Anonymous upload path in `server/src/storage.rs`; whether the retention sweep touches stored files; export of private objects; which text helper normalises digits; whether module blocks (module-sections draft) land first; CRM lead-to-contact path; F20 headroom and the line cost; how the original form's HEIC and Bale copy behave today; a real implantrescue apply and render.
+Anonymous upload path in `server/src/storage.rs`; whether the retention sweep touches stored files; export of private objects; which text helper normalises digits; whether module blocks (module-sections draft) land first; CRM lead-to-contact path; F20 headroom and the line cost; how the original form's HEIC and Bale copy behave today; a real apply and render for sample customer 5.

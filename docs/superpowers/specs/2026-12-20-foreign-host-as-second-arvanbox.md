@@ -1,10 +1,10 @@
-# Spec: the foreign host as a second arvan-box (control room provisions, checks and wires domains abroad)
+# Spec: the foreign host as a second site `host` (control room provisions, checks and wires domains abroad)
 
 **Status:** draft, for the founder's review and for `lead` to schedule. Nothing here is built. **Decision owner:** the founder. **Builds on:** ADR 0029 (foreign lane), `2026-12-17-foreign-lane-on-ger-rfc.md` (slice S1 done), `2026-12-11-host-agent-wireguard-rfc.md`, ADR 0020.
 
 ## 1. Intent
 
-The founder's words (2026-12-20): treat the foreign host as arvan-box. The dashboard sets a client's domain, checks the client's site and provisions sites, the same way it does in Iran, but for the outside-Iran lane (aiautobiz). Then add the foreign adapters, for our own sites and for clients, as was done for Iran.
+The founder's words (2026-12-20): treat the foreign host as the site `host`. The dashboard sets a client's domain, checks the client's site and provisions sites, the same way it does in Iran, but for the outside-Iran lane (aiautobiz). Then add the foreign adapters, for our own sites and for clients, as was done for Iran.
 
 So the aim is **one control room, two lanes**: an `iran` host and a `foreign` host look the same to the dashboard. A foreign site gets the same dashboard, leads, CRM and domain setup as an Iranian one. Only the host, the DNS provider and the allowed providers differ.
 

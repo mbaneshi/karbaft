@@ -41,7 +41,7 @@ A vendor may be more than one kind: Divar is a channel (ads) and a source (chat)
 **Why.**
 - The kernel stays vendor-free: only kind 1 adds anything to it, and only as a trait.
 - "Could a site swap it?" is the test that separates a port from a connector. Torob and Divar fail it, and treating them as ports would force a shared interface onto things that share nothing.
-- Every pattern here already exists in the owner's code: smsgate→Kavenegar failover, Zibal verify-before-state in four apps, filetransfer's presigned multipart upload and rah-andaz's first-party event beacon. The ADR codifies them; it invents nothing.
+- Every pattern here already exists in the owner's code: smsgate→Kavenegar failover, Zibal verify-before-state in four apps, sample customer 10's presigned multipart upload and sample customer 7's first-party event beacon. The ADR codifies them; it invents nothing.
 
 **Rejected.**
 - **Everything is a port.** Puts Divar, Torob and Moadian vocabulary in the kernel.

@@ -156,7 +156,7 @@ What stays **code** **[inference]:** the slot engine, assignment strategies (Cal
 - **MCP spec (2025-11-25):** "there SHOULD always be a human in the loop with the ability to deny tool invocations"; clients SHOULD "Present confirmation prompts … for operations"; servers MUST validate inputs, enforce access control, rate-limit. Business errors go in results with `isError: true` so the model can self-correct. Source: <https://modelcontextprotocol.io/specification/2025-11-25/server/tools>. `ToolAnnotations` (`readOnlyHint`, `destructiveHint` default true, `idempotentHint` default false, `openWorldHint`) are "hints … Clients should never make tool use decisions based on ToolAnnotations received from untrusted servers". Source: <https://modelcontextprotocol.io/specification/2025-11-25/schema>.
 - **Anthropic:** "Provide extremely detailed descriptions", "Consolidate related operations into fewer tools", "Use meaningful namespacing", "return only high-signal information … stable identifiers". Source: <https://platform.claude.com/docs/en/agents-and-tools/tool-use/define-tools>.
 - **OpenAI:** always enable strict mode; "Use enums and object structure to prevent invalid states"; "Don't make the model fill arguments you already know"; fewer than ~20 functions per turn; no guidance on confirmation or idempotency. Source: <https://developers.openai.com/api/docs/guides/function-calling>.
-- **Governance mapping** (from `~/aiautobiz.irv2/docs/research/2026-12-12-agent-governance.md` §3.2–3.3): R0/R1 reads → A3 silent (R1 with redaction); R2 reversible internal writes → A2 act-then-report; R3 external sends → A1 per-item approval; R4 money/irreversible → A0 never. The runtime research recommends idempotency keys on every R2+ call and approvals that park a run on a changeset (`2026-12-12-ai-engine-gateway-runtime.md` §1 items 6–7).
+- **Governance mapping** (from the aiautobiz v2 research on agent governance, kept outside this repository, §3.2–3.3): R0/R1 reads → A3 silent (R1 with redaction); R2 reversible internal writes → A2 act-then-report; R3 external sends → A1 per-item approval; R4 money/irreversible → A0 never. The runtime research recommends idempotency keys on every R2+ call and approvals that park a run on a changeset (`2026-12-12-ai-engine-gateway-runtime.md` §1 items 6–7).
 
 **[Rec] Tool surface** (namespaced, consolidated, results carry stable ids and Jalali + ISO times; personal data only where the role allows, redacted before any external model call):
 
@@ -245,7 +245,7 @@ Statuses: `held → booked → confirmed → attended | no_show`, plus `pending_
 
 ## Open questions for the founder
 
-1. **Shared chairs/devices:** in Taban, Yousefi or Implant Rescue, do two doctors ever compete for the same chair or device (OPG/CBCT, surgery room) at the same time? Yes → resources ship in v1 UI; no → model only, UI later.
+1. **Shared chairs/devices:** in sample customer 4, sample customer 3 or sample customer 5, do two doctors ever compete for the same chair or device (OPG/CBCT, surgery room) at the same time? Yes → resources ship in v1 UI; no → model only, UI later.
 2. **"Any doctor":** do patients of these clinics ever book "whichever doctor is free", or always a named doctor? Decides whether assignment strategies are built now.
 3. **Law firms:** is a paid consultation paid *before* the slot is confirmed (Zibal at booking, hold extended to ~15 min) or settled at the office? Changes the hold flow and pulls payments into scope.
 4. **Repair shops:** do they want booked drop-off times at all, or just "open hours + walk in"? Decides whether resource-only services are needed in the first repair pack.
@@ -275,4 +275,4 @@ Statuses: `held → booked → confirmed → attended | no_show`, plus `pending_
 - Anthropic tool definitions: <https://platform.claude.com/docs/en/agents-and-tools/tool-use/define-tools>
 - OpenAI function calling: <https://developers.openai.com/api/docs/guides/function-calling>
 - GOV.UK: <https://design-system.service.gov.uk/patterns/question-pages/> · <https://design-system.service.gov.uk/patterns/check-answers/> · <https://www.gov.uk/service-manual/technology/using-progressive-enhancement>
-- Internal: `~/aiautobiz.irv2/docs/research/2026-12-12-agent-governance.md` (§3.2–3.3), `~/aiautobiz.irv2/docs/research/2026-12-12-ai-engine-gateway-runtime.md` (§1, §4.3)
+- Internal: the aiautobiz v2 research on agent governance (§3.2–3.3) and on the AI engine gateway runtime (§1, §4.3), kept outside this repository

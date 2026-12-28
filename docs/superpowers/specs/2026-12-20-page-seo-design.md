@@ -1,7 +1,7 @@
 # Page SEO and structured data (NC-15, #439)
 
 **Date:** 2026-12-20 · **Status:** draft for review · **Workstream:** native coverage (`2026-12-17-native-coverage-design.md`, row NC-15; part of #421)
-**Founder ruling (2026-12-20):** every gap is a general capability for any industry, never site-specific code. Acceptance bar for the Taban trio: identical titles, descriptions, canonicals and JSON-LD to the old site, plus reviewed screenshots at 390 and 1280 px.
+**Founder ruling (2026-12-20):** every gap is a general capability for any industry, never site-specific code. Acceptance bar for the sample customer 4 trio: identical titles, descriptions, canonicals and JSON-LD to the old site, plus reviewed screenshots at 390 and 1280 px.
 **Builds on:** ADR 0022 (a module owns its `<id>_` tables), ADR 0026 (module public pages; reads stay write-free), the redirects module (#587, same keying by address), the language layer (ADR 0028: `canonical`, `hreflang` already emitted when a second language is on).
 
 > **Changed since (2026-12-27):** built as the `seo` module (`crates/modules/seo`, #643, #657).

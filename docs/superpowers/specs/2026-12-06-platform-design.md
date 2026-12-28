@@ -23,7 +23,7 @@ The customer brand is **Karbaft** (`karbaft.ir`, sites and demos under `*.karbaf
 
 ## Why
 
-- The owner runs about twenty apps today across ubu, webcad and Arvan. Each one is glued to Supabase, an SMS panel, Umami or a bot **by hand**, with its own code for the same features. Every new client or feature repeats that work.
+- The owner runs about twenty apps today across `build-host`, the operations `host` and Arvan. Each one is glued to Supabase, an SMS panel, Umami or a bot **by hand**, with its own code for the same features. Every new client or feature repeats that work.
 - One engine that wires modules, providers and the agent once turns each new site into **configuration plus content**, and each new feature into **one module**.
 - **Wix and Squarespace don't serve Iran.** They depend on foreign payments, foreign hosting and foreign AI, have no Jalali dates or Moadian, and lock the customer in.
 - The local alternatives (WordPress plus plugins, or custom builds) are neither AI-native nor maintainable at scale.
@@ -126,7 +126,7 @@ The first modules come from what every small business needs. They are built to *
 - **store**
 - **reviews / FAQ / gallery** (blocks)
 
-Starter packs are bundles of modules, blocks, a theme and demo content per industry. **The first pack is professional services** (the owner's call): pages, blog, contact form → lead → Bale. Booking comes first in Phase W, right after payments. The industry list starts from the one rah-andaz's sign-up form already collects: retail, food, appointments, repair, workshop, wholesale, professional, education, online, other.
+Starter packs are bundles of modules, blocks, a theme and demo content per industry. **The first pack is professional services** (the owner's call): pages, blog, contact form → lead → Bale. Booking comes first in Phase W, right after payments. The industry list starts from the one sample customer 7's sign-up form already collects: retail, food, appointments, repair, workshop, wholesale, professional, education, online, other.
 
 ### 5. Adapters
 
@@ -183,7 +183,7 @@ The control plane is **itself a `ground` instance** with platform modules. That 
 - `metering`
 - `billing`
 
-It runs under our operations (aiautobiz, on webcad). It drives a small **host agent** on each hosting server: arvan-box first, and ubu for staging. The host agent creates, upgrades, backs up and removes site instances.
+It runs under our operations (aiautobiz, on the operations `host`). It drives a small **host agent** on each hosting server: the site `host` first, and `build-host` for staging. The host agent creates, upgrades, backs up and removes site instances.
 
 - **Tenancy: one process per site,** supervised by the host agent. A site is a data directory (SQLite + media + secrets file) plus a port, behind Traefik.
   - At about 12 MB per site, 100 sites fit in about 1.2 GB.
@@ -191,7 +191,7 @@ It runs under our operations (aiautobiz, on webcad). It drives a small **host ag
   - A multi-tenant single process stays possible later, because the per-site data layout doesn't change.
 - **Domains:** `<name>.karbaft.ir` immediately. A custom domain once its DNS points to us (HTTP-01 certificate).
   - The wildcard certificate for `*.karbaft.ir` uses a DNS-01 challenge against **Arvan DNS**.
-  - The proxy is the **existing Traefik on arvan-box** (file provider, one router file per site). The Caddy example in `deploy/` stays for standalone and `onprem` installs.
+  - The proxy is the **existing Traefik on the site `host`** (file provider, one router file per site). The Caddy example in `deploy/` stays for standalone and `onprem` installs.
 - **Getting from sign-up into your own site:** the control plane verifies the phone by SMS code, then redirects to the new site with a **signed, single-use, 60-second login token**. The site checks it against the control plane's public key and creates or links a local user with that phone. Users stay per instance (ADR 0014); the token is only a handoff, not shared identity.
 - **Demos:**
   1. Pick an industry.
@@ -225,7 +225,7 @@ The slice proves the whole stack end to end with each layer at its simplest. The
 2. Modules: pages + blog, forms → leads.
 3. Adapters: `sms` (Kavenegar + `smsgate`), `messenger` (Bale), `ai` (AvalAI), `storage` (local).
 4. The agent: business brain, chat panel, changesets with preview and approve.
-5. Platform: provisioning on arvan-box via the host agent, `*.karbaft.ir`, one starter pack, demos by SMS code.
+5. Platform: provisioning on the site `host` via the host agent, `*.karbaft.ir`, one starter pack, demos by SMS code.
 6. Export/import.
 
 **North-star demo (Phase S acceptance):**
@@ -241,7 +241,7 @@ The slice proves the whole stack end to end with each layer at its simplest. The
 1. Engine: module manifest + derive, the generated dashboard, Commands as agent tools.
 2. Site model + the pages/blog module + forms → leads + the Bale new-lead message (platform bot).
 3. Agent: business brain, chat panel, changesets with preview and approve, via AvalAI through the provider gateway.
-4. SMS-code login (Kavenegar) + demo provisioning on arvan-box (host agent, `try-<id>.karbaft.ir`, the sign-up handoff token).
+4. SMS-code login (Kavenegar) + demo provisioning on the site `host` (host agent, `try-<id>.karbaft.ir`, the sign-up handoff token).
 5. Export/import.
 6. Connections page + metering caps.
 7. The wildcard certificate (until then, one HTTP-01 certificate per demo subdomain), and `smsgate` failover.
@@ -250,9 +250,9 @@ The slice proves the whole stack end to end with each layer at its simplest. The
 
 **Our own sites** move as each is fully covered:
 - aiautobiz.ir and the small content sites first (brochure pages, Markdown blog);
-- then rah-andaz and farzanica;
+- then sample customer 7 and sample customer 1;
 - **houshkar.ir after payments and credits land:** today it's a paid app (SMS sign-up → Zibal → credit ledger → AvalAI caption), not just a page;
-- then booking, filetransfer and webcad.
+- then booking, sample customer 10 and webcad.
 
 The inventory's strongest signals:
 - **phone + SMS-code login** (7 apps) and **Supabase for login, data and storage** (6) are covered by Phase S;
@@ -296,20 +296,20 @@ The feature inventory of today's apps is a **checklist**, not the roadmap. A sit
 - Timebox: Phase E by 2026-12-07, Phase S by 2026-12-08, cutting from the bottom of the priority list.
 - Build `ground`'s platform first. The surveying office is no longer first.
 - Platform services are built on our stack; provider accounts are ours by default, with bring-your-own optional (ADR 0019).
-- Server roles: webcad runs our operations (aiautobiz), arvan-box hosts sites, ubu is the lab.
-- Karbaft (`karbaft.ir`) is the customer brand (renamed from houshkar.ir on 2026-12-07; the `houshkar.ir` app keeps its name). rah-andaz serves client sign-ups (rah-andaz PR #88).
+- Server roles: the operations `host` runs our operations (aiautobiz), the site `host` hosts sites, `build-host` is the lab.
+- Karbaft (`karbaft.ir`) is the customer brand (renamed from houshkar.ir on 2026-12-07; the `houshkar.ir` app keeps its name). Sample customer 7 serves client sign-ups (sample customer 7 PR #88).
 
 ## Calls made by Claude (check these)
 
 - Sections + blocks + design tokens, not a free canvas.
 
 > *lifted, 28 December 2026, FD-80: this default is no longer a refusal; the rule is now "allowed, with measuring" (FD-80, `docs/architecture/reviews/2026-12-07-fable/FOUNDER_DECISIONS.md`). The text above stays as written.*
-- One process per site, with a host agent on each server; the control plane is itself a `ground` instance on webcad.
+- One process per site, with a host agent on each server; the control plane is itself a `ground` instance on the operations `host`.
 - Demos expire after 7 days; login is the phone number plus an SMS code.
 - Our provider keys sit in a gateway on the control plane; sites on our accounts call through it.
 - One platform Bale bot for owners; per-site visitor bots are bring-your-own, in Phase W.
 - Sign-up → site handoff by a signed single-use token; users stay per site.
-- Wildcard certificate by DNS-01 on Arvan DNS; Traefik on arvan-box is the proxy.
+- Wildcard certificate by DNS-01 on Arvan DNS; Traefik on the site `host` is the proxy.
 - The north-star demo above is Phase S's acceptance test.
 - aiautobiz.ir and the small content sites move first; houshkar.ir waits for payments and credits.
 
@@ -325,4 +325,4 @@ The feature inventory of today's apps is a **checklist**, not the roadmap. A sit
 
 1. **Pricing:** what a client pays (monthly per site? per module? metered SMS and AI on top?). Billing can be built without it, but the platform can't sell.
 2. **The local model:** which one, and on which machine, for `onprem` and for cutoffs. Phase S only needs AvalAI.
-3. **The control plane's home:** the spec puts it on webcad, which has about 2.3 GB of free RAM. If webcad's current apps stay long, it may need to start on arvan-box.
+3. **The control plane's home:** the spec puts it on the operations `host`, which has about 2.3 GB of free RAM. If that `host`'s current apps stay long, it may need to start on the site `host`.

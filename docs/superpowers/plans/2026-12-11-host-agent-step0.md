@@ -183,7 +183,7 @@
 
 **Files:**
 - Create: `deploy/karb-agent.service`, `deploy/agent.toml.example`
-- Modify: `deploy/Dockerfile` (line 88: `--bin karb-agent`; copy to `/karb-agent`), `deploy/README.md` (a new section "Host agent (#191)" after "Off-site copy"), and `~/.local/share/karbaft-ops/ship-karb.sh` (private, not in the repo: also stage `karb-agent`)
+- Modify: `deploy/Dockerfile` (line 88: `--bin karb-agent`; copy to `/karb-agent`), `deploy/README.md` (a new section "Host agent (#191)" after "Off-site copy"), and the release-staging script (private, not in the repo: also stage `karb-agent`)
 
 **Interfaces:**
 - The unit runs:

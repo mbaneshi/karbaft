@@ -1,6 +1,6 @@
 # webcad lab site on Karbaft: founder runbook (Task 1.2)
 
-Everything here is the founder's to run (root on the Karbaft host, private ops script, DNS). None of it has been run. Lab hostname: `lab.pargarlab.ir` (decided 2026-12-18; DNS and server steps still need the founder's own go). Placeholders: `<PORT>` a free port (`8083` in the docs; check `/etc/karb/instances` first), `<TAG>` a lab tag.
+Everything here is the founder's to run (root on the host, private ops script, DNS). None of it has been run. Lab hostname: `lab.sample-customer-41.example` (decided 2026-12-18; DNS and server steps still need the founder's own go). Placeholders: `<PORT>` a free port (`8083` in the docs; check `/etc/karb/instances` first), `<TAG>` a lab tag.
 
 Why a separate site: the real karbaft.ir stays untouched. `upgrade` cannot add a feature, but `provision` can start a new site on a binary that already has it.
 
@@ -12,11 +12,11 @@ Why a separate site: the real karbaft.ir stays untouched. `upgrade` cannot add a
 | An SMS provider | Kavenegar key (`[[sms]]`), as for any site; for the lab you may use an SMS path you already have. Real SMS costs money: leave `[auth] sign_in_codes_per_day` low (for example 20) |
 
 ## 1. DNS and route (founder, Cloudflare via the `infra` tools or the dashboard)
-- An A/AAAA record for `lab.pargarlab.ir` to the Karbaft host. The host's Traefik routes it once `karb-ctl provision` writes the route (it only overwrites its own generated files).
+- An A/AAAA record for `lab.sample-customer-41.example` to the host. The host's Traefik routes it once `karb-ctl provision` writes the route (it only overwrites its own generated files).
 
-## 2. On the Karbaft host
+## 2. On the host
 ```sh
-echo 'lab lab.pargarlab.ir <PORT>' | sudo tee -a /etc/karb/instances
+echo 'lab lab.sample-customer-41.example <PORT>' | sudo tee -a /etc/karb/instances
 # stage the cad binary (from step 0) on the host first, then:
 sudo karb-ctl provision lab ./karb-<TAG>-f.leads.cad <TAG>-f.leads.cad
 ```
@@ -34,7 +34,7 @@ The directory must not overlap `data_dir` itself or the storage directory in the
 
 ## 4. Config: edit `/etc/karb/lab.toml`
 ```toml
-base_url = "https://lab.pargarlab.ir/"
+base_url = "https://lab.sample-customer-41.example/"
 trust_proxy = true
 
 [end_users]                      # members sign in by SMS code
@@ -58,9 +58,9 @@ sudo karb-ctl status
 
 ## 5. Checks before you hand it to me (no secrets needed)
 ```sh
-curl -sI https://lab.pargarlab.ir/cad/        # expect 30x to /u/sign-in?next=...
-curl -sI https://lab.pargarlab.ir/cad/deep/link   # same redirect, not 404
-curl -s  https://lab.pargarlab.ir/readyz
+curl -sI https://lab.sample-customer-41.example/cad/        # expect 30x to /u/sign-in?next=...
+curl -sI https://lab.sample-customer-41.example/cad/deep/link   # same redirect, not 404
+curl -s  https://lab.sample-customer-41.example/readyz
 ```
 If the service refuses to start, `sudo -n /usr/local/sbin/karbaft-ops logs karb 30 warning` (or `journalctl -u karb@lab`) names the mount problem.
 
@@ -72,4 +72,4 @@ When the lab is up, tell me. I drive the browser through sign-in, save, reload, 
 
 ## Status and handoff (2026-12-20)
 
-Parked, not started. Facts that decide the order: the production build is leads-only and the arvan-box builds are `leads,appointments,shop`, so **neither includes the `cad` feature**; the lab needs its own build with `cad` (CI has built and tested the `cad` feature since #455, and #480 and #486 hardened the app mount and storage). Founder-only steps, in order: the DNS record for `lab.pargarlab.ir`; a go for the server steps in section 2 and 3; the `approved` label on NEXUS #619 (SD-05c, scope-lock amendment); a backup of the age key that protects the encrypted safety export of the old backend. After the lab is up, the acceptance checklist is run in a browser, the founder types the SMS code, and the 12 exported projects are imported into the founder's member account.
+Parked, not started. Facts that decide the order: the production build is leads-only and the `host` builds are `leads,appointments,shop`, so **neither includes the `cad` feature**; the lab needs its own build with `cad` (CI has built and tested the `cad` feature since #455, and #480 and #486 hardened the app mount and storage). Founder-only steps, in order: the DNS record for `lab.sample-customer-41.example`; a go for the server steps in section 2 and 3; the `approved` label on NEXUS #619 (SD-05c, scope-lock amendment); a backup of the age key that protects the encrypted safety export of the old backend. After the lab is up, the acceptance checklist is run in a browser, the founder types the SMS code, and the 12 exported projects are imported into the founder's member account.

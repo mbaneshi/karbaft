@@ -5,7 +5,7 @@
 
 > **Changed since (2026-12-27):** built as the `redirects` module (`crates/modules/redirects`, #587).
 
-**Double-work check (done 2026-12-17):** no open PR, branch or issue other than #438 covers this. `gh issue list --search redirect` shows only NC items (#423, #429, #449 mention it as a need). The specs that mention it (native-coverage NC-14 and NC-19, rah-andaz) only list it as missing. Nothing to reuse; this draft is the first design.
+**Double-work check (done 2026-12-17):** no open PR, branch or issue other than #438 covers this. `gh issue list --search redirect` shows only NC items (#423, #429, #449 mention it as a need). The specs that mention it (native-coverage NC-14 and NC-19, sample customer 7) only list it as missing. Nothing to reuse; this draft is the first design.
 
 ## 1. Intent
 When a site moves onto KarBaft its old addresses must keep answering, so search rankings and shared links survive. The owner (or the agent) lists "old address -> new address" or "old address is gone for good"; a visitor on an old address gets a 301 or a 410, never a blank 404. Every cut-over needs it.
@@ -35,9 +35,9 @@ Recommendation: B. The lookup happens only where we would otherwise answer 404, 
 1. Percent-decode as UTF-8 (a bad sequence means no match, never a panic), then normalise to NFC, so an Arabic yeh/kaf from an old CMS equals the Persian one.
 2. Lowercase ASCII letters only; Persian has no case. (WordPress addresses are case-sensitive in theory, in practice case-insensitive; open question 2.)
 3. Strip trailing slashes (the fallback already does) and ignore a `.html` only if the rule says so (no magic: the rule lists the exact address).
-4. Exact match only in v1. A single trailing wildcard `from = /articles/*` with `to = /blog/*` (prefix swap, the star copied) is the one pattern needed by implantrescue and is in v1; no regex.
+4. Exact match only in v1. A single trailing wildcard `from = /articles/*` with `to = /blog/*` (prefix swap, the star copied) is the one pattern needed by sample customer 5 and is in v1; no regex.
 5. The query string is dropped for matching and not forwarded, except `?lang=`-style tracking is not special-cased. Rule: `from` may not contain `?`; the import refuses it with the line number.
-6. Language prefixes: `/en/...` is just a path. A rule's `from` may start with `/en/`, so farzanica's paired pages can be listed one by one; a missing pair is a normal rule, not a language-layer feature.
+6. Language prefixes: `/en/...` is just a path. A rule's `from` may start with `/en/`, so sample customer 1's paired pages can be listed one by one; a missing pair is a normal rule, not a language-layer feature.
 
 **Precedence (first hit wins).** 1. API, admin, static, `/f/`: untouched. 2. Real published page, post, module page, language page: always served; a rule whose `from` is now a live page is flagged "shadowed" in the dashboard and ignored. 3. Redirect rule: 301 with `Location` = the stored `to` (percent-encoded on output) or 410 with the site's not-found page and `Cache-Control: public, max-age=3600`. 4. The existing trailing-slash 301. 5. 404. The rule lookup sits in one function `redirects::lookup(state, path)` called from `public::fallback` and from the three single-segment not-found branches.
 
@@ -45,7 +45,7 @@ Recommendation: B. The lookup happens only where we would otherwise answer 404, 
 
 **Loops and chains (checked at save and at import, on the whole set).** Refused: `from == to`; a cycle of any length; a target that is itself a source (a chain) unless chains are collapsed: on save the module rewrites `to` to the final target (A->B, B->C becomes A->C) and tells the owner. A `to` that does not resolve to a live page, post, module page, or another rule's final target is a warning, not an error (the page may come later), and shows in the list as "target missing". A hop cap of 5 at serve time is a belt-and-braces guard against a rule edited around the check.
 
-**Bulk import.** `karb redirects import <file.csv>` (same shape as `karb translations import`, `docs/guides/translations-file.md`) and the same command from the dashboard and the agent. UTF-8 CSV, header `from,to,kind,note`, `kind` defaults to `moved` (`gone` needs an empty `to`), `#` comment lines allowed, Persian addresses may be written raw or percent-encoded. `--dry-run` prints per line: new, updated, unchanged, refused (reason, line number), shadowed, chain-collapsed. Apply is all-or-nothing when any line is refused; re-running a file is idempotent (key = normalised `from`). Limit 5,000 rules per site (farzanica needs about 300; unverified count for WordPress-era sites).
+**Bulk import.** `karb redirects import <file.csv>` (same shape as `karb translations import`, `docs/guides/translations-file.md`) and the same command from the dashboard and the agent. UTF-8 CSV, header `from,to,kind,note`, `kind` defaults to `moved` (`gone` needs an empty `to`), `#` comment lines allowed, Persian addresses may be written raw or percent-encoded. `--dry-run` prints per line: new, updated, unchanged, refused (reason, line number), shadowed, chain-collapsed. Apply is all-or-nothing when any line is refused; re-running a file is idempotent (key = normalised `from`). Limit 5,000 rules per site (sample customer 1 needs about 300; unverified count for WordPress-era sites).
 
 **Where it lives and the gates.** New crate `crates/modules/redirects` plus a lookup call in `crates/server/src/public.rs` and one line in `modules/all`. No file under `crates/core/src`, so no `core-change` label and no F20 line. If the founder prefers A, it becomes a kernel change: label plus F20 raised again (it was last raised to 26,650, ADR 0028). The lookup must be added to `REVIEWED_PUBLIC_PAGES` thinking (ADR 0026 point 5): it adds no public page, only a read; to be confirmed in `h0_safety.rs`.
 
@@ -83,8 +83,8 @@ Iranian hosting and both deploy targets unaffected (one table, SQLite). Lookup c
 1. Module (B, recommended) or kernel entity (A, needs the `core-change` label and F20)?
 2. Case: treat `/Foo` and `/foo` as the same old address? (Proposed yes.)
 3. Should a changed page or post slug offer to add a rule automatically? (Proposed: yes, as a later slice.)
-4. Do we want a cut-over check that crawls the old sitemap and reports every address that does not answer in one hop (needed by "every old sitemap address answers", rah-andaz spec)? Proposed as a script in `karbaft-ops`, not in the server.
+4. Do we want a cut-over check that crawls the old sitemap and reports every address that does not answer in one hop (needed by "every old sitemap address answers", sample customer 7 spec)? Proposed as a script in the private operations folder, not in the server.
 5. A hit counter writes on a public GET; acceptable, or keep reads write-free (ADR 0026 point 4) and drop `hits`?
 
 ## 10. Not verified
-Rule counts per site; whether WordPress-era sites for taban and yousefi used Arabic letter variants; the exact shape of `blog_post_inner` not-found; the in-memory cache pattern to follow; whether `modules/all` features can host a module with no public pages and no templates; whether `h0_safety.rs` needs a reviewed entry; the dependency tree for percent-decoding and NFC; how packs would carry rules.
+Rule counts per site; whether WordPress-era sites for sample customer 4 and sample customer 3 used Arabic letter variants; the exact shape of `blog_post_inner` not-found; the in-memory cache pattern to follow; whether `modules/all` features can host a module with no public pages and no templates; whether `h0_safety.rs` needs a reviewed entry; the dependency tree for percent-decoding and NFC; how packs would carry rules.

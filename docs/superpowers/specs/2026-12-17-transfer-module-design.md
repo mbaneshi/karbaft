@@ -1,12 +1,12 @@
-# Large file sharing as a KarBaft module (filetransfer.ir)
+# Large file sharing as a KarBaft module (sample-customer-10.example)
 
 **Date:** 2026-12-17 · **Status:** draft for the founder; **the founder's considerations are still to come (§8)**. Issue #447 (NC-31), epic #421.
 **Builds on:** `2026-12-17-native-coverage-design.md` (NC-30 to NC-32), ADR 0026 (module pages), ADR 0027 (app mounts), `crates/core/src/storage/mod.rs` (header), `crates/core/src/plans.rs`, `docs/guides/new-karb.md`.
 
 ## 1. Intent
-filetransfer.ir is one of the founder's own products: an Iranian large-file sharing service. Under the rule "a site we cannot reproduce natively is our gap" it becomes a KarBaft module on the storage seam KarBaft already has, not a loosened member-file mount and not a separate service. Done means the product runs on KarBaft with its behaviour kept and its known holes (no abuse tools) closed.
+sample-customer-10.example is one of the founder's own products: an Iranian large-file sharing service. Under the rule "a site we cannot reproduce natively is our gap" it becomes a KarBaft module on the storage seam KarBaft already has, not a loosened member-file mount and not a separate service. Done means the product runs on KarBaft with its behaviour kept and its known holes (no abuse tools) closed.
 
-## 2. The product today (read from `~/filetransfer.ir`; nothing run live)
+## 2. The product today (read from the old product's source, outside this repository; nothing run live)
 - **Small:** about 3,000 lines of Go, 12 routes, four tables plus `users` (`files`, `shares`, `subscriptions`, `downloads`), Redis only for OTP, sessions and rate limits. Bytes never touch the app server: the browser uploads parts straight to the bucket.
 - **Plans** (one definition in Go and TS): basic 10 GiB stored, 20 GiB traffic, 5 GiB a file, 7 days, 65,000 toman; max 50 / 100 / 20 GiB, 14 days, 315,000; ultra 200 / 400 / 50 GiB, 30 days, 1,255,000. A period is 30 days, grace 3 days, each renewal a new row. Bought today by card to card and activated by hand; Zibal was never built.
 - **Behaviours a rebuild must keep:** phone-code login; resumable multipart upload (part at least 64 MiB, under 10,000 parts, resume by listing the bucket, complete only when the bucket's own listing matches); plan gates at upload start (no plan, file too large, storage full, counting unfinished uploads); random share tokens with expiry from 1 hour to 30 days capped at the file's retention; download as a 302 to a one-hour presigned URL; traffic charged per link handed out, as the whole file size, reset each period; a periodic sweep (expired files, lapsed plans after grace, uploads stuck over 24 hours, never touching owners who never had a plan).

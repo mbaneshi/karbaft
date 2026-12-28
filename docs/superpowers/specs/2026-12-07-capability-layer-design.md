@@ -98,7 +98,7 @@ Provider references: the vendors' official API docs (Zibal publishes OpenAPI spe
 |---|---|---|
 | C6 Analytics | server-side pageview and referrer counting, no cookies, no foreign script, daily aggregates; replaces Umami | karbaft.ir and every ported site |
 | C7 Data browser | dashboard view of every entity type: filter, sort, export (export audited), edits through existing commands; like Supabase's table view | the owner of every site |
-| C8 Visitor accounts | phone-OTP login for visitors (role `customer`), a visitor dashboard showing their own records | maedemidwife (appointments); lawyer client portal |
+| C8 Visitor accounts | phone-OTP login for visitors (role `customer`), a visitor dashboard showing their own records | sample customer 16 (appointments); lawyer client portal |
 | C9 Knowledge base | document ingestion → chunks → embeddings (AvalAI) → SQLite vectors → `kb.search` agent tool, with citations | lawyer pack: a shared **law corpus** prepared once by Karbaft and mounted read-only into every lawyer site |
 | C10 Scheduler | due jobs and cron, supervised | reminders, scheduled posts |
 | C11 Publishing | channels (Bale channel first; Telegram and Instagram through a server abroad as optional), scheduled posts, per-channel adapters (Postiz-like) | karbaft.ir blog → Bale channel |
@@ -116,10 +116,10 @@ Provider references: the vendors' official API docs (Zibal publishes OpenAPI spe
 | Site | Needs |
 |---|---|
 | karbaft.ir | media, analytics, data browser, wallet (as Karbaft's own billing later) |
-| dideeno, iranmaam, aiautobiz | media, analytics, importer |
-| maedemidwife | visitor accounts, appointments, SMS |
-| rah-andaz | intake, search, visitor dashboard |
-| mbaneshi, farzanica | multilingual, importer, search (last) |
+| sample customer 2, sample customer 40, aiautobiz | media, analytics, importer |
+| Sample customer 16 | visitor accounts, appointments, SMS |
+| Sample customer 7 | intake, search, visitor dashboard |
+| mbaneshi, sample customer 1 | multilingual, importer, search (last) |
 
 ### 5.6 Plan B for foreign dependencies
 

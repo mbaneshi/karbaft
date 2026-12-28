@@ -1,7 +1,7 @@
 # Commerce: configurable, AI-native selling for every store
 
 **Box:** 3 (customer space, one SQLite per store). **Module:** `shop` (`crates/modules/shop`), one crate (founder, 2026-12-12). **Status:** written 2026-12-12; slice 1a built in #230 and its public pages in #245 (ADR 0026) on the founder's "build without more questions" (2026-12-13). No formal approval of the whole design is recorded.
-**Related:** founder decisions 2026-12-12 (store sites: catalogue + request form first, online payment later); E1 expressiveness results (money needs compiled code; data, refs and constraints work at runtime; no compiled "person"); `KERNEL.md` (two consumers to enter); appointments v2 spec (`docs/superpowers/specs/2026-12-12-appointments-design.md`, branch `docs/appointments-design`); aiautobiz v2 research (`~/aiautobiz.irv2/docs/research/2026-12-12-agent-governance.md`, `…-ai-engine-gateway-runtime.md`).
+**Related:** founder decisions 2026-12-12 (store sites: catalogue + request form first, online payment later); E1 expressiveness results (money needs compiled code; data, refs and constraints work at runtime; no compiled "person"); `KERNEL.md` (two consumers to enter); appointments v2 spec (`docs/superpowers/specs/2026-12-12-appointments-design.md`, branch `docs/appointments-design`); aiautobiz v2 research on agent governance and on the AI engine gateway runtime (kept outside this repository).
 
 ## 1. Intent
 
@@ -29,7 +29,7 @@ Three properties, in this order: a **solid core** (compiled, never configured), 
 **Non-goals (v1)**
 - سامانه مودیان (founder: not now). The invoice shape must not block it later.
 - Multi-warehouse, multi-currency, manufacturing, payroll, loyalty programmes.
-- Posting to or reading from Instagram/Telegram/WhatsApp (needs the ger relay RFC); Torob/Divar feeds.
+- Posting to or reading from Instagram/Telegram/WhatsApp (needs the `foreign-host` relay RFC); Torob/Divar feeds.
 - A general accounting package for accountants; a user-editable chart of accounts.
 - MCP exposure to outside agents (aiautobiz E4); the seam is kept open, not built.
 - Voice input: no speech-to-text capability or Iranian provider exists yet; parked until one is chosen (needs its own RFC).

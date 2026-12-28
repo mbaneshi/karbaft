@@ -33,7 +33,7 @@ The founder used the dashboard on the lab copy of karbaft.ir (2026-12-07) and fo
 - Visitor accounts, favourites or sign-in. Visitors get appearance preferences only (founder, 2026-12-07).
 - Custom CSS or HTML from admins in v1. A later, explicitly unsafe escape hatch may come; it is not designed here.
 - Third-party themes or a theme marketplace.
-- Multi-locale sites (needed by mbaneshi.ir and farzanica.ir, FD-17a step 6); the token and block design must not prevent it.
+- Multi-locale sites (needed by mbaneshi.ir and sample-customer-1.example, FD-17a step 6); the token and block design must not prevent it.
 
 ## Anti-goals (failure even if it works)
 

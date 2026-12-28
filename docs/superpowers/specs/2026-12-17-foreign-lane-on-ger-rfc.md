@@ -1,4 +1,4 @@
-# RFC: the foreign lane on ger (aiautobiz): ger as a deploy target, first client in Dubai (driven by #474)
+# RFC: the foreign lane on foreign-host (aiautobiz): foreign-host as a deploy target, first client in Dubai (driven by #474)
 
 **Status:** approved by the founder on 2026-12-18, together with ADR 0029 (accepted). Nothing is built yet; slice S1 may start. **Decision owner:** the founder. **ADR:** `docs/adr/0029-foreign-lane.md`. **Drives:** #474.
 
@@ -10,15 +10,15 @@
 
 | Fact | Source |
 |---|---|
-| A host is `karb-ctl` plus one systemd unit and one SQLite database per site, listed in `/etc/karb/instances`, with a reverse proxy in front (Caddy on hosts we provision, Traefik on arvan-box) | `deploy/README.md` ("karb-ctl: sites on one host"), ADR 0020 |
+| A host is `karb-ctl` plus one systemd unit and one SQLite database per site, listed in `/etc/karb/instances`, with a reverse proxy in front (Caddy on hosts we provision, Traefik on `host`) | `deploy/README.md` ("karb-ctl: sites on one host"), ADR 0020 |
 | The control room reaches a host through `karb-agent`: signed requests (Ed25519), an allow-list of verbs, a sudo wrapper; today only the read verbs `ping`, `status`, `capabilities`. The lifecycle verbs stay off until the founder's go | `deploy/agent.toml.example`, host agent RFC §3 (Q3 to Q5), #206 |
 | Tailscale from Iran relays through Warsaw and flaps (measured 2026-12-11). Direct WireGuard between the two Iranian servers works (about 14.5 ms). **A direct link from Iran to a host abroad has never been measured** | host agent RFC §1 |
 | `karb-offsite` sends encrypted site copies to a **private Bale group** (an Iranian platform) | `deploy/karb-offsite`, #186 |
 | A site's language is configurable: `languages.base` (default `fa`) and extra `enabled` languages, served under `/en`, `/ar` prefixes with hreflang, canonical and sitemap per language. Slices 2a and 2b (translations, pages, block text) are built. **Slice 2c (foreign phone numbers) is not.** Arabic and right-to-left quality for a foreign client is not yet verified | ADR 0028, language-layer design §7 |
 | The `shop` module has categories with per-category attribute sets, variants and public pages (ADR 0026). The only payment provider is `zibal`; there is no foreign payment adapter | `crates/modules/shop`, ADR 0026, commerce design §5.6 |
 | Providers today: bale, kavenegar, openai_compat, s3, smsgate, zibal. `s3` is an S3-compatible object-store adapter | `crates/providers/*` |
-| The first foreign client (a Dubai business) has been **running outside this repository since 2026-12-17**: a Next.js app behind a reverse proxy and Cloudflare on `ger`, one SQLite-like store, about 15 pages in English and Arabic, 14 blog posts, a catalogue of about 115 items, a lead form and admin, consent-gated analytics and ad tags with server-side conversion events, and a dormant online checkout | founder's report and the client's own repository |
-| `ger` is a small host (about 2 GiB of RAM, 2 GiB of swap, about 19 GB of disk free). A Next.js app uses 200 to 430 MiB there. KarBaft sites measured 17.5 MB idle each (ADR 0020), so a pilot of one to three sites fits; beyond that the host is a stop-gap, and it is no place to run builds (a Next.js image build used almost all of its memory) | ops notes, ADR 0020 |
+| The first foreign client (a Dubai business) has been **running outside this repository since 2026-12-17**: a Next.js app behind a reverse proxy and Cloudflare on `foreign-host`, one SQLite-like store, about 15 pages in English and Arabic, 14 blog posts, a catalogue of about 115 items, a lead form and admin, consent-gated analytics and ad tags with server-side conversion events, and a dormant online checkout | founder's report and the client's own repository |
+| `foreign-host` is a small host (about 2 GiB of RAM, 2 GiB of swap, about 19 GB of disk free). A Next.js app uses 200 to 430 MiB there. KarBaft sites measured 17.5 MB idle each (ADR 0020), so a pilot of one to three sites fits; beyond that the host is a stop-gap, and it is no place to run builds (a Next.js image build used almost all of its memory) | ops notes, ADR 0020 |
 | **The CPU has no AVX2 and no BMI2** (an Ivy Bridge Xeon: it has SSE4.2, POPCNT and AVX). A `karb` binary built for `x86-64-v3` or `target-cpu=native` dies there with "illegal instruction". The binary for a foreign host must target generic `x86-64` (v1 or v2) | read-only check of the CPU flags on the host, 2026-12-17 |
 | The host has systemd 259 and cgroup v2, so per-site `MemoryMax` limits work as on the Iranian hosts. It has no `karb` user, no `/etc/karb` and no `/var/lib/karb` yet: the layout is created by `karb-ctl provision`, not by hand | ops notes |
 | Outbound connections over **IPv4** to the Telegram, Meta (Instagram and WhatsApp), Let's Encrypt, Cloudflare and Stripe-class APIs work. **There is no IPv6 egress** and no public IPv6 address, so every webhook and API call must work over IPv4 | ops notes, checked again on 2026-12-17 |
@@ -40,7 +40,7 @@ So the questions are how a host abroad is operated, which rules apply there, and
 ## 3. Goals, non-goals, anti-goals
 
 **Goals**
-1. A foreign host operated exactly like arvan-box: agent, narrow wrappers, one SQLite per site, the founder's go for production steps.
+1. A foreign host operated exactly like `host`: agent, narrow wrappers, one SQLite per site, the founder's go for production steps.
 2. The first client runs on KarBaft, moved in slices with no loss of search ranking, lead capture or ad attribution.
 3. A written lane rule so the Iran lane is untouched.
 
@@ -53,7 +53,7 @@ So the questions are how a host abroad is operated, which rules apply there, and
 
 Each question has options, a recommendation (**R**) and the founder's say. Items marked *proposed* were put forward by the drafting session; the founder accepted them with this RFC on 2026-12-18.
 
-**Q1. Shape of the third deploy target.** (a) **R** A `foreign` host in the same model as arvan-box: `karb-ctl`, systemd units, SQLite per site, Caddy, `karb-agent`. (b) Containers on k3s now: rejected, it adds an orchestrator for one client. (c) One virtual machine per client: rejected, it multiplies hosts to operate.
+**Q1. Shape of the third deploy target.** (a) **R** A `foreign` host in the same model as `host`: `karb-ctl`, systemd units, SQLite per site, Caddy, `karb-agent`. (b) Containers on k3s now: rejected, it adds an orchestrator for one client. (c) One virtual machine per client: rejected, it multiplies hosts to operate.
 
 **Q2. Where the lane rule lives.** (a) **R** ADR 0029, plus one pointer line in `.claude/CLAUDE.md` added by the PR that marks the ADR accepted. (b) Edit the "Iranian providers only" hard constraint now: rejected, the founder said this issue does not change that text.
 
@@ -81,7 +81,7 @@ Each question has options, a recommendation (**R**) and the founder's say. Items
 visitor ─▶ Cloudflare (client's zone, founder's account)
               ▼
       foreign host  ── reverse proxy ──┬─▶ karb@<client>     (one SQLite, lane = foreign)
-      (same model as arvan-box)        └─▶ (during migration) the old app, by path
+      (same model as host)             └─▶ (during migration) the old app, by path
               ▲
      karb-agent (signed, allow-listed)   ◀── control room (Iran) when a channel exists (Q3)
 ```
@@ -156,7 +156,7 @@ Still open:
 
 ## 11. Definition of done
 
-Two checklists: when the foreign host counts as in place (like arvan-box, for sites outside Iran), and when the client's previous app may be retired. A box is ticked only with evidence (a command's output, a test, a screenshot), not by assertion.
+Two checklists: when the foreign host counts as in place (like `host`, for sites outside Iran), and when the client's previous app may be retired. A box is ticked only with evidence (a command's output, a test, a screenshot), not by assertion.
 
 ### 11.1 The host is in place
 

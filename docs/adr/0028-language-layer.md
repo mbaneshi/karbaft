@@ -1,6 +1,6 @@
 # 0028 — Language layer: text is saved by its language · one-way
 
-**Status.** Accepted 2026-12-17 by the founder (design `docs/superpowers/specs/2026-12-17-language-layer-design.md`, approach B; first consumer `farzanica.ir`). Slice 1 (this ADR's first build) covers the save rule only; translations, URLs and wording follow in later slices.
+**Status.** Accepted 2026-12-17 by the founder (design `docs/superpowers/specs/2026-12-17-language-layer-design.md`, approach B; first consumer `sample-customer-1.example`). Slice 1 (this ADR's first build) covers the save rule only; translations, URLs and wording follow in later slices.
 
 **Context.** ADR 0004 rewrites `ي ى ك` into the Persian `ی ک` on every string the kernel saves, through `validate::normalize_strings`, for entities and for settings. That is right for Persian and wrong for anything else: Arabic text saved through either path is altered, and the original cannot be recovered. Publishing Arabic and English sites, and later other countries (#184), needs the save rule to depend on the text's language.
 

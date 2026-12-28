@@ -113,4 +113,4 @@ The outbox (templates, retry, consent), phone OTP login, the scheduler, the full
 ## History
 
 - 2026-12-06: catalog created. Row 1 replaces the earlier milestones M2–M5 and is split into 1a (go-live scope, due 2027-01-03) and 1b (after go-live). The kernel rule changed from "three consumers to enter" to "two to enter, three to freeze", with a 60-day review date. Moving the owner's own sites onto `karb` is parked ([ADR 0018](adr/0018-own-infra-cost.md)).
-- 2026-12-06 (later): our own sites join as proof consumers when their modules fit (ADR 0018, amended), with rah-andaz next after the surveying office. Added platform services and primitive 18, Connections + metering ([ADR 0019](adr/0019-platform-services-and-provider-accounts.md)). The second SMS gateway is `smsgate`.
+- 2026-12-06 (later): our own sites join as proof consumers when their modules fit (ADR 0018, amended), with sample customer 7 next after the surveying office. Added platform services and primitive 18, Connections + metering ([ADR 0019](adr/0019-platform-services-and-provider-accounts.md)). The second SMS gateway is `smsgate`.

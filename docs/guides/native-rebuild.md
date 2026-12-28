@@ -26,10 +26,10 @@ How an existing website (one of ours, or a customer's) becomes a native KarBaft 
    ```
    It reports content coverage (the share of the reference's text lines found in the candidate, and which are missing), broken images, status and console errors, and saves screenshots of both sides at 1000 px and 390 px. Pass: coverage of at least 95 %. Height and text length are information; `STRICT=1` turns them into failures when comparing a build with its own frozen copy.
 6. **Explain every missing line.** Each is one of: a deliberate decision (written in the pack's report), a missing block (filed or built), or a bug.
-7. **Preview** on arvan-box as `<name>.karbaft.ir`, noindex, with the override removed. The founder looks at the screenshots before anything else happens.
+7. **Preview** on the host as `<name>.karbaft.ir`, noindex, with the override removed. The founder looks at the screenshots before anything else happens.
 8. **Cut-over** is a separate step with the founder's go for that site (#429).
 
-## Pilot: taban (2026-12-17)
+## Pilot: sample customer 4 (2026-12-17)
 
 The native pack of 2026-12-12 (6 pages, 4 posts, 6 galleries) renders inner pages at full coverage. The home page covers 72 % of the frozen home's lines (13 of 47 missing), all of them deliberate or cosmetic: the clinic video (no video block, founder decision), "online booking" wording (replaced by a booking request form), and a gallery that shows different cases on each load. Missing pieces for a closer match: a video block; a "random from gallery" option; a page-background colour (not planned, by design).
 
@@ -45,11 +45,11 @@ python3 -m unittest discover -s scripts -p 'test_course_site_to_pack.py'
 - **What it brings:** every course chapter and reading page, and every plain page (`/<name>.html`: home, about, concept, place and hub pages) as one page each; the page's headline when the site keeps it in the header; formulas as MathML; the site's name, menu and footer note; an alias for every old address, so `/about.html` and `/library/c/<course>/004.html` keep answering 200; the original title, description, canonical and JSON-LD of each address.
 - **What it leaves out, and counts in the report:** pages that are built by their own scripts (the atlas). A link to a page that was left out keeps pointing at the original site, so nothing answers 404 while the rest is moved.
 - **English copies (`--english`):** pages under `/en/...` are not imported as pages, because a translation lives beside its page (ADR 0028). With `--english` the importer writes `translations.json` (each plain page, the site name, the menu and the footer note), switches English on in the pack and redirects every old `/en/<name>.html` address. Load it after the pack with `karb translations import`. Search titles and descriptions are not translated.
-- **Checked for farzanica.ir on 2026-12-24, on a laptop:** 62 English pages; the 61 besides the home page were compared and each answers with at least 99 % of the original's words.
+- **Checked for sample-customer-1.example on 2026-12-24, on a laptop:** 62 English pages; the 61 besides the home page were compared and each answers with at least 99 % of the original's words.
 - **What it cannot do:** the look. The result is the same words in KarBaft's own theme, as running text. Card grids, a dark theme, filters and search on a hub page are theme and block work, not import work.
 - **Before a preview:** write a `privacy` page (the footer always links to it; the imported site has none), and set `base_url` to the site's own address when comparing canonicals, because a full-address canonical is kept only on the site's own host.
 
-## Pilot: farzanica (2026-12-22)
+## Pilot: sample customer 1 (2026-12-22)
 
 Run on a scratch site on a laptop; nothing was applied to any server. Of the 479 addresses in the sitemap, 333 were imported (271 library pages and 62 plain pages), 104 are English copies and 42 are atlas pages.
 

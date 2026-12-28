@@ -13,14 +13,14 @@ An owner or a pack should be able to place an interactive piece (a before/after 
 - ADR 0026 allows no script from a module. ADR 0027 serves a built app to signed-in members only, so it cannot carry a public page piece.
 - No Content-Security-Policy header was found in `crates/server/src` (unverified: it may be set in a layer the grep missed).
 - The theme spec (§5) already says: heavy parts load on tap or when visible with a still fallback and their own cap; each entry declares its size; CI fails above the cap; the 2 KiB test stays until accounting exists. This design fills in that sentence.
-- Parked: `PARKING.md` line 27 names "interactive island blocks" for the engines site, to return when a karb site needs one. farzanica is that second consumer.
+- Parked: `PARKING.md` line 27 names "interactive island blocks" for the engines site, to return when a karb site needs one. Sample customer 1 is that second consumer.
 - Double-work check: no open PR or branch for islands; issue #445 is the only match; nothing in specs, plans or ADRs designs it.
 
 ## 3. What the sources really need (measured)
-Gzipped sizes from `~/farzanica.org/site/assets`: `map.js` 21,101 B (7,316 gz), `atlas.js` 10,485 B (3,784 gz), `common.js` 13,991 B (5,173 gz), `theme.js` 679 B (359 gz).
-- farzanica's "map" is **not a geographic map**. `map.js` is a data object (the founder's concept map, Persian and English text) with no tiles or provider URL; `atlas.js` builds one discipline's page from `atlas-data.js` (17.5 MB raw, 4.0 MB gzipped). So the farzanica need is a **structured explorer over data the server already holds** (NC-20b/c), not a script plus a data blob. Spec §4.3 calls it a "map" loosely.
-- yousefi: drag slider and lightbox (coverage §3.1: dropped, left to NC-11).
-- A real geographic map has no consumer in the sources checked. Maps on clinic sites today are embeds (yousefi "map embed dropped"). Unverified: whether any site wants a tile map.
+Gzipped sizes from `~/content/site/assets`: `map.js` 21,101 B (7,316 gz), `atlas.js` 10,485 B (3,784 gz), `common.js` 13,991 B (5,173 gz), `theme.js` 679 B (359 gz).
+- Sample customer 1's "map" is **not a geographic map**. `map.js` is a data object (the founder's concept map, Persian and English text) with no tiles or provider URL; `atlas.js` builds one discipline's page from `atlas-data.js` (17.5 MB raw, 4.0 MB gzipped). So the need of sample customer 1 is a **structured explorer over data the server already holds** (NC-20b/c), not a script plus a data blob. Spec §4.3 calls it a "map" loosely.
+- Sample customer 3: drag slider and lightbox (coverage §3.1: dropped, left to NC-11).
+- A real geographic map has no consumer in the sources checked. Maps on clinic sites today are embeds (sample customer 3: "map embed dropped"). Unverified: whether any site wants a tile map.
 
 ## 4. Approaches
 | | How | Trade-off |
@@ -46,10 +46,10 @@ Gzipped sizes from `~/farzanica.org/site/assets`: `map.js` 21,101 B (7,316 gz), 
 ## 6. First consumers
 | Piece | Needs | Script |
 |---|---|---|
-| Before/after slider (yousefi, taban) | NC-11 CSS pattern: two images, range input, `clip-path` by CSS variable. A few lines of inline CSS-var update is optional; works with none via `:has()`-free fallback (two images stacked) | 0 B, or about 0.4 KB gz |
-| Zoom view (yousefi) | NC-11 `<dialog>` or `:target` | 0 B |
-| Calculator (implantrescue-like estimates, later) | Island with schema-defined formula fields; result in `aria-live` | est. 2 to 4 KB gz (unverified) |
-| Knowledge explorer (farzanica) | Not a map script: server-rendered faceted lists (NC-20c) plus at most a small client filter; the 4 MB atlas data is not shipped, it stays in the database | est. under 8 KB gz (unverified) |
+| Before/after slider (sample customer 3, sample customer 4) | NC-11 CSS pattern: two images, range input, `clip-path` by CSS variable. A few lines of inline CSS-var update is optional; works with none via `:has()`-free fallback (two images stacked) | 0 B, or about 0.4 KB gz |
+| Zoom view (sample customer 3) | NC-11 `<dialog>` or `:target` | 0 B |
+| Calculator (estimates like those of sample customer 5, later) | Island with schema-defined formula fields; result in `aria-live` | est. 2 to 4 KB gz (unverified) |
+| Knowledge explorer (sample customer 1) | Not a map script: server-rendered faceted lists (NC-20c) plus at most a small client filter; the 4 MB atlas data is not shipped, it stays in the database | est. under 8 KB gz (unverified) |
 | Tile map | Only if a site asks. Provider must be Iranian (Balad or Neshan; **neither's terms, API key rules, tile licence or Persian label quality was checked**). Still: a static image rendered at build time. Never Google, never OpenStreetMap's public tiles (foreign host, usage policy) | provider SDK size unknown; likely over the Lively cap if a full SDK |
 
 ## 7. Goals, non-goals, anti-goals
@@ -74,7 +74,7 @@ Declared sizes can drift: the CI equality check is the guard. A loader bug break
 ## 11. Open questions for the founder
 1. Amend ADR 0026 so a module block may ship a declared island (approach A), or keep islands core-only until a second module needs one?
 2. Is a tile map wanted at all now? If yes, which Iranian provider (Balad or Neshan), and who holds the API key under FD-34?
-3. For farzanica, accept a server-rendered explorer (no map script, no 17 MB data file) as the native result?
+3. For sample customer 1, accept a server-rendered explorer (no map script, no 17 MB data file) as the native result?
 4. Phone default: `Tap` for everything over 8 KB gz, or `Visible` everywhere?
 
 ## 12. Not verified

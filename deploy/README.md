@@ -196,7 +196,7 @@ file: never in the config, the repo, an issue or a PR.
 
 **Allow-list the egress IP.** The panel refuses calls from IPs not on its
 allowed-IP list (codes 108/109/111). Add the public IP the site calls from
-(arvan-box for previews and customer sites, the dedicated server for
+(`host` for previews and customer sites, the dedicated server for
 karbaft.ir) in the panel settings before the first send.
 
 **Known limits.** Free text only (no OTP or pattern sends); text with a link is
@@ -553,7 +553,7 @@ offers a fixed list of operations and nothing else; everything that changes
 a version, a database or a unit (`karb-ctl upgrade`, `restore`, `exec`,
 `hub-upgrade`, `rollback`, ...) still needs `sudo` with the password, except
 `upgrade` (FD-50, below), which installs only the release staged by
-`ship-karb.sh`. Why,
+the private ship script. Why,
 the exact sudoers change and how it was tested under sudo-rs:
 `deploy/SUDOERS-PROPOSAL.md`.
 
@@ -672,12 +672,12 @@ results are in `deploy/SUDOERS-PROPOSAL.md`.
 
 ```sh
 # on the laptop: build, tag and stage (writes /tmp/karb-release/SHA256SUMS)
-~/.local/share/karbaft-ops/ship-karb.sh vX.Y.Z "note"
-# on the karbaft host, no password:
+<private-ship-script> vX.Y.Z "note"
+# on the host, no password:
 sudo -n /usr/local/sbin/karbaft-ops upgrade vX.Y.Z
 ```
 
-`ship-karb.sh` stages `karb-vX.Y.Z`, `karb-hub-vX.Y.Z`, `karb-agent-vX.Y.Z`
+The private ship script stages `karb-vX.Y.Z`, `karb-hub-vX.Y.Z`, `karb-agent-vX.Y.Z`
 and `SHA256SUMS` (their sha256 from the build output, bare names) in
 `/tmp/karb-release/` and checks them there with `sha256sum -c`. The wrapper,
 in this order:
@@ -711,7 +711,7 @@ Going back to an older version, changing features and every other site stay
 `sudo karb-ctl` with the password. Tests: `deploy/test-ops.sh` (stage,
 manifest, version, guards and failure cases).
 
-## karb-host-ops: routine root steps on arvan-box (FD-50)
+## karb-host-ops: routine root steps on `host` (FD-50)
 
 `deploy/karb-host-ops` (installed root-owned as
 `/usr/local/sbin/karb-host-ops`, 0755) is the only command the `ubuntu`
@@ -729,13 +729,13 @@ with `logger -t karb-host-ops`) and has exactly three verbs:
 
 ```sh
 # the agent, from the laptop: stage a demo binary and its checksum, then install it
-ssh arvan-box 'rm -rf /tmp/karb-agent-stage && mkdir -m 755 /tmp/karb-agent-stage'
-scp karb-v0.19.0-f.leads.appointments.shop SHA256SUMS arvan-box:/tmp/karb-agent-stage/
-ssh arvan-box 'sudo -n /usr/local/sbin/karb-host-ops install-new-sites v0.19.0 leads.appointments.shop'
+ssh <host> 'rm -rf /tmp/karb-agent-stage && mkdir -m 755 /tmp/karb-agent-stage'
+scp karb-v0.19.0-f.leads.appointments.shop SHA256SUMS <host>:/tmp/karb-agent-stage/
+ssh <host> 'sudo -n /usr/local/sbin/karb-host-ops install-new-sites v0.19.0 leads.appointments.shop'
 # packs: rsync the repo's packs/ into a directory of ubuntu's, then
-ssh arvan-box 'sudo -n /usr/local/sbin/karb-host-ops install-packs /home/ubuntu/packs-stage'
+ssh <host> 'sudo -n /usr/local/sbin/karb-host-ops install-packs /home/ubuntu/packs-stage'
 # a demo site the runner made
-ssh arvan-box 'sudo -n /usr/local/sbin/karb-host-ops upgrade-site demo-1 v0.19.0 leads.appointments.shop'
+ssh <host> 'sudo -n /usr/local/sbin/karb-host-ops upgrade-site demo-1 v0.19.0 leads.appointments.shop'
 ```
 
 `SHA256SUMS` in the stage is `sha256sum`'s format with bare names
@@ -746,7 +746,7 @@ refused argument, 3 a refused environment or install, 4 refused for now
 `PACKS_DIR=/usr/local/share/karb/packs`. Tests: `deploy/test-host-ops.sh`
 (in CI).
 
-Install (the founder, once, on arvan-box; the repo checked out or the two
+Install (the founder, once, on `host`; the repo checked out or the two
 files copied to `~`):
 
 ```sh
@@ -1506,7 +1506,7 @@ poll_secs = 300
 stale_after_secs = 900
 
 [[control_room.hosts]]
-id = "arvan-box"                 # = host_id in that host's agent.toml
+id = "host"                      # = host_id in that host's agent.toml
 base_url = "http://10.77.0.2:7700/"
 transport = "http"
 ```

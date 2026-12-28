@@ -6,7 +6,7 @@ Status: **draft for the founder**, 2026-12-20. Docs only; nothing here is built.
 
 ## 1. Why
 
-The native rebuild of a dental clinic site (the Taban clinic, one of the ported sites) needs people other than the owner to sign in: a receptionist who handles the day's bookings, a doctor who sees only their own patients, an admin who manages the staff, and patients who see their own bookings. The founder ruled on 2026-12-20 that Karbaft serves any industry, so this is built as **general abstractions** (roles, staff, accounts, per-record scoping), never as Taban code. The earlier "patient accounts and the staff dashboard are not ported" ruling is superseded.
+The native rebuild of a dental clinic site (sample customer 4, a clinic, one of the ported sites) needs people other than the owner to sign in: a receptionist who handles the day's bookings, a doctor who sees only their own patients, an admin who manages the staff, and patients who see their own bookings. The founder ruled on 2026-12-20 that Karbaft serves any industry, so this is built as **general abstractions** (roles, staff, accounts, per-record scoping), never as code for sample customer 4. The earlier "patient accounts and the staff dashboard are not ported" ruling is superseded.
 
 The same abstractions serve a lawyer's client portal (capability C8 in the capability-layer spec), a salon's stylists, a school's teachers.
 
@@ -29,7 +29,7 @@ So the building blocks are about half there: identity (staff and end users), pho
 
 ## 3. Requirements (general form of the clinic's list)
 
-The Taban hub supplied the clinic's needs (`docs/karbaft-roles-and-permissions-2026-12-20.md` in the hub); stated generally:
+The sample customer 4 hub supplied the clinic's needs (the hub's roles and permissions document, kept outside this repository); stated generally:
 
 1. **Named roles** made of permissions, created and edited by the site owner; a few ready-made roles ("templates") shipped by modules so an owner does not have to know permission strings.
 2. **Staff accounts** added by phone number with one or more roles; deactivated and reactivated; deactivation works on the **next request** (sessions end at once).
@@ -43,7 +43,7 @@ The Taban hub supplied the clinic's needs (`docs/karbaft-roles-and-permissions-2
 
 Non-goals: a general ACL engine, per-field permissions, groups of groups, SSO/OAuth to foreign identity providers (Iranian providers only at runtime), a payroll or HR system, a patient-facing medical record.
 
-Anti-goals (would make this a failure even if it works): any Taban-specific name in the kernel; a role screen that exposes raw permission strings to an owner as the only way to configure; scoping enforced only in the browser.
+Anti-goals (would make this a failure even if it works): any name specific to sample customer 4 in the kernel; a role screen that exposes raw permission strings to an owner as the only way to configure; scoping enforced only in the browser.
 
 ## 4. Decisions to make, with options
 
@@ -145,4 +145,4 @@ Stage 1 changes `crates/core` (`auth.rs`, a migration for `users.active`, the ro
 
 ## 10. Out of scope here
 
-Booking availability for providers (its own design doc), patient medical records, SSO, per-field permissions, the Taban-specific role names (they are only template labels in the clinic's own pack).
+Booking availability for providers (its own design doc), patient medical records, SSO, per-field permissions, the role names specific to sample customer 4 (they are only template labels in the clinic's own pack).

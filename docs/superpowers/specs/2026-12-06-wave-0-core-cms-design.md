@@ -6,7 +6,7 @@ Issue: [#3](https://github.com/mbaneshi/svelte-rust-stack/issues/3) · Vision: [
 
 ## Intent
 
-The WordPress-core equivalent as one Rust binary, built so the **dashboard is the control center**. Everything the app needs (settings, content, integration keys) is read and written in the dashboard, and the app applies changes immediately: no file edits, no restart. It runs real sites from the start (dideeno first, then the project site and the surveying office), and the kernel is extracted from what they need ([KERNEL.md](../../../KERNEL.md)).
+The WordPress-core equivalent as one Rust binary, built so the **dashboard is the control center**. Everything the app needs (settings, content, integration keys) is read and written in the dashboard, and the app applies changes immediately: no file edits, no restart. It runs real sites from the start (sample customer 2 first, then the project site and the surveying office), and the kernel is extracted from what they need ([KERNEL.md](../../../KERNEL.md)).
 
 ## Why: cost first
 
@@ -98,14 +98,14 @@ Not left fully to the builder, because RTL and mixed Persian/English text break 
 
 **Cost inventory first.** Before migrating anything, a script lists, per server: app, RAM, CPU and dependencies (auth, database, CMS, analytics), from `docker stats` and the compose files. Sites migrate in order of savings.
 
-- **farzanica** (Supabase + Directus content site) is likely the biggest saving. It migrates with dideeno or before it, which means an importer from Directus as well as from MDX.
-- **dideeno** is already cheap (static Astro), so it matters for proving the engine, not for savings.
+- **Sample customer 1** (Supabase + Directus content site) is likely the biggest saving. It migrates with sample customer 2 or before it, which means an importer from Directus as well as from MDX.
+- **Sample customer 2** is already cheap (static Astro), so it matters for proving the engine, not for savings.
 - **Never move host and engine at the same time.** A migrated site stays on its current server, and the old stack keeps running in parallel until sign-off.
 
-dideeno today is Astro + MDX with git as its CMS, deployed by a self-hosted GitHub Actions runner with docker-compose, and live since late November 2026. Google is indexing it now. After migration it stays on that same server.
+Sample customer 2 today is Astro + MDX with git as its CMS, deployed by a self-hosted GitHub Actions runner with docker-compose, and live since late November 2026. Google is indexing it now. After migration it stays on that same server.
 
 - **`import mdx`:** maps frontmatter to post fields and the body to Markdown. MDX components that can't be converted are listed in an import report, never silently dropped.
-- **Old URLs keep working:** a `redirects` table serves 301s, and a test fetches every URL in dideeno's old sitemap and expects a 200 or a 301 that resolves to one.
+- **Old URLs keep working:** a `redirects` table serves 301s, and a test fetches every URL in sample customer 2's old sitemap and expects a 200 or a 301 that resolves to one.
 - **The project site's URLs are kept too.** It's a static page on `gh-pages` today, and its URLs go into the same `redirects` table when it moves.
 - **`export md`:** writes all content back out as Markdown with frontmatter. That makes leaving git-as-CMS reversible.
 
@@ -152,7 +152,7 @@ Crate layout (keep it small: one core crate, one web crate, the dashboard, the i
 3. Write and publish a post: it appears on the site and in `sitemap.xml`.
 4. All three changes appear in the audit log under your name.
 5. The rich-text editor passes the mixed Persian/English/ZWNJ test.
-6. The owner's sites run in production on this binary: the project site, farzanica and dideeno (every old URL working, ordered by the cost inventory), then the new surveying office site.
+6. The owner's sites run in production on this binary: the project site, sample customer 1 and sample customer 2 (every old URL working, ordered by the cost inventory), then the new surveying office site.
 7. Idle RAM and RAM under light load are recorded per site, next to what the old stack used.
 
 ## Stop condition
