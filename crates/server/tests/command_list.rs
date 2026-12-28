@@ -148,6 +148,7 @@ async fn only_the_compiled_modules_are_modules() {
         "translations",
         "jobs",
         "colleagues",
+        "pay",
     ] {
         assert!(state.modules.is_built_in(part), "{part}");
     }
@@ -220,6 +221,7 @@ fn the_built_in_parts_are_the_ones_named_here() {
         "Box::new(events)",
         "part!(\"colleagues\",crate::colleagues::register)",
         "part!(\"hooks\",crate::hooks::register)",
+        "part!(\"pay\",pay)",
         "part!(\"plans\",crate::plans::register)",
         "part!(\"jobs\",crate::supervise::register)",
         "part!(\"translations\",crate::translations_view::register)",

@@ -45,10 +45,10 @@ The numbers below are the starting numbers, counted on `dev` `67052936f`: the fi
 | Files | a shared program | 4,233 | 29 | 26 |
 | Languages | a shared program | 2,369 | 34 | 70 |
 | Notices and inbox | a shared program | 678 | 13 | 20 |
-| Wallet's shop front | a shared program | 259 | 22 | 4 |
+| Wallet's shop front | a shared program | 256 | 21 | 5 |
 | Packs and samples | a tool beside the server | 5,708 | 37 | 39 |
 | Dashboard shell | a shared program | 5,456 | 64 | 17 |
-| Stays: server | the program that starts, listens and hands out | 8,156 | – | – |
+| Stays: server | the program that starts, listens and hands out | 8,155 | – | – |
 | Stays: kernel | the eleven parts and what they stand on | 22,076 | – | – |
 | Stays: look, pure | `karb-look`, a library under the kernel | 258 | – | – |
 

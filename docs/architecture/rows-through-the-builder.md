@@ -68,6 +68,7 @@ function, `register(builder, pool)`.
 | `translations_view` | `translation.set`, `translation.delete` |
 | `supervise` | `job.pause`, `job.list`, `job.stop` |
 | `colleagues` | `colleagues.end_turns`; the roles are still made at start, as before, by a call of its own |
+| `pay` | `wallet.topup_request`, `payment.reconcile`, `wallet.hold.expire`, `wallet.hold.sweep`; by itself and last, because it is money. The payments are made before the modules now, from the same settings |
 
 ## Gone: what was the kernel's all along
 
@@ -80,11 +81,8 @@ sdk. `build_gated` keeps its shape: it sees only the trait of the gate, and the 
 | Row | Way | What stands in front |
 |---|---|---|
 | `content_plan` | whole into the `content` module | whether the site has a bot: the sdk has no way to ask. The site's time zone: the same |
-| `pay` | built-in part | by itself and last; it does more at start than register |
 | `brief`, `proactive`, `work_rules` | wait | setting values come with piece 3, running another command with piece 5b, the inbox and proposals with the row Agent and brief |
 
 `work_rules` is not the case of `content_plan`: it reads the records of `leads` and the bookings, which the `work` module may not (ADR 0022).
 F: no code now. It leaves with the row Tasks, after pieces 3 and 5b and the row Booking: `leads` and `appointments` say "this waits for a
 person", the kernel gathers, `work` makes the task. The settings key stays `task_rules`.
-
-`pay` goes by itself and last, because it is money.
