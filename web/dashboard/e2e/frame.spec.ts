@@ -161,3 +161,46 @@ for (const mode of MODES) {
 		expect(result.violations).toEqual([]);
 	});
 }
+
+test('Ctrl+K right after Escape opens the search again, while the last one is still leaving', async ({ page, external }) => {
+	void external;
+	await page.setViewportSize({ width: 1280, height: 860 });
+	await open(page, '/wallet', 'light');
+	await page.keyboard.press('Control+k');
+	const box = page.getByRole('dialog').getByRole('combobox');
+	await expect(box).toBeFocused();
+	await page.keyboard.press('Escape');
+	await page.keyboard.press('Control+k');
+	await expect(page.locator('[role=dialog][data-state=open]')).toBeVisible();
+	await expect(box).toBeFocused({ timeout: 3000 });
+	await box.fill('وبلاگ');
+	await page.keyboard.press('Enter');
+	await expect(page).toHaveURL(/\/admin\/e\/post/);
+});
+
+for (const [lang, name] of [
+	['fa', 'کلینیک تخصصی دندان‌پزشکی و زیبایی لبخند شهر'],
+	['pt', 'Clínica Dentária e de Estética do Sorriso de Lisboa']
+] as const)
+	test(`a long business name ends in "…" in the top bar on a phone, and stays whole for everyone (${lang})`, async ({ page, external }) => {
+		void external;
+		await page.addInitScript((l) => localStorage.setItem('karb.dashboard.lang', l), lang);
+		await page.route('**/v1/site/info', (route) => route.fulfill({ json: { site_name: name, currency: 'IRR' } }));
+		await page.setViewportSize({ width: 360, height: 780 });
+		await open(page, '/wallet', 'light');
+		const bar = page.locator('header.topbar');
+		const brand = bar.getByRole('link', { name, exact: true });
+		await expect(brand).toBeVisible();
+		await bar.screenshot({ path: `test-results/brand-${lang}.png` });
+		// The browser draws "…" only on a block that clips its own text, never on a flex box.
+		const text = await brand.evaluate((el) => {
+			const own = [el, ...el.querySelectorAll('*')].find((e) => [...e.childNodes].some((n) => n.nodeType === 3 && n.textContent?.trim()))!;
+			const css = getComputedStyle(own);
+			return { display: css.display, overflow: css.textOverflow, clipped: own.scrollWidth > own.clientWidth };
+		});
+		expect(text).toEqual({ display: 'block', overflow: 'ellipsis', clipped: true });
+		expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(360);
+		// Hover says it whole; so does the page itself, for a finger.
+		await expect(brand).toHaveAttribute('title', name);
+		await expect(page.locator('.content').getByText(name, { exact: true })).toBeInViewport({ ratio: 1 });
+	});
