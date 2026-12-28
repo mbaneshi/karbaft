@@ -3,7 +3,7 @@
 **Heads, reachable from this branch (2026-12-28):**
 
 - Corrected documents, #829 (feature gate) and #902 (channel hub): `1071958a840544f651809cd48edc98f826583881`
-- Blog repairs from #924 (blog dates), on dev 302c6c80e, for v0.18.39: `243ff57a4488be3968d1cff9ebe4030b0af84bd1`. Also pushed as `claude/twins-texts`, a name the user gave. No golden file changed.
+- Blog repairs from #924 (blog dates), on dev 302c6c80e, for v0.18.39: `243ff57a4488be3968d1cff9ebe4030b0af84bd1`. Also pushed as `claude/twins-texts`, a name the user gave. No golden file changed. The code is only in `600743c831f20352ead0522685fd4dd4f03241b9` (tests) and that commit (repair): this branch holds their history, not their files, so do not build from it. Before and after, from two running servers with invented posts: `blog-days.png`.
 - Reminder withdrawal: no head. It does not hold when the server itself is off past midnight; see `reminder-withdraw.md`.
 
 By steward worker 2, 2026-12-28, for session 5. Compared with `train/v0.18.37` `a76d408cc`: code read, each head merged on trial. **Nothing was built or run, and nothing was closed, merged or commented.** All thirteen are open drafts and all thirteen conflict.
