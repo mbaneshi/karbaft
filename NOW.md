@@ -1,6 +1,6 @@
 # Now
 
-**Updated: 2026-12-28 10:47 Tehran** by session 5, the supervisor. State of the hour: `.claude/skills/takeover/supervisor brief`.
+**Updated: 2026-12-28 10:48 Tehran** by session 5, the supervisor. State of the hour: `.claude/skills/takeover/supervisor brief`.
 The role and its limits: `docs/operations/SUPERVISOR_MANDATE.md`. The script and the mandate are in `dev` since #1390;
 FD-64 to FD-69 are in `dev` since carrier 1 (#1391).
 
@@ -29,7 +29,7 @@ How session 5 reads it, so that nobody has to guess: a counter may not stand hig
 | `provision-fixes` | row "Offers and demo links" | row "Members and plans", doors only |
 | `modular` | the map's second reading; the trial of a new module on `dev` | row "Content plan" |
 | `steward worker 2` | row "Visitor numbers", doors only | row "Notices and inbox", doors only |
-| `module-db`, `module-texts` | as written further below | |
+| `module-db`, `module-texts` | as written further below. `module-texts-1` is live, `-2` to `-5` and `module-db-1` are in v0.18.42, `-6` to `-12` are joined next. **The list `WHOLE_FILES` in `moduleTextsInShared.test.ts` stays as in `dev`, also when its file is gone; no guard's list or definition is touched.** `module-db`: the next piece on top of `dev` 67052936f, please | from now on several modules in one branch, one commit each: every branch costs a pull request and a run |
 | `contract-file` | packs for every version; `scripts/move-only` is a draft (#1457, dfa3e7072), read by `7`; **until 7 has answered it decides nothing: every move gets a second run, with `boundary_ratchet` run by hand** | two of its limits closed on top |
 | `CI throughput` | its test parts for every version; second runs of #1422 (colour pairs) and #1423 (readability tests) | the look version: the inbox table with columns 25/30/45, before and after, prepared only |
 | `Mbaneshi karbaft` | its test parts for every version | form fields, reading only |
