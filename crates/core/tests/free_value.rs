@@ -3,6 +3,8 @@
 
 use karb_core::theme::free::{Free, StepOr};
 use karb_core::theme::scale::{Responsive, SpaceStep};
+use karb_core::theme::see_through::seen;
+use karb_core::theme::{Input, Mode, PRESETS, derive};
 use serde_json::{Value, json};
 
 fn reads(v: &Value) -> Free {
@@ -16,25 +18,70 @@ fn refused(v: Value) {
     );
 }
 
+fn red() -> Value {
+    json!({"l": 0.628, "c": 0.2577, "h": 29.23, "a": 1})
+}
+
+fn paint() -> Value {
+    json!({"light": red(), "dark": red()})
+}
+
 #[test]
 fn every_kind_is_written_as_it_was_read() {
-    let red = json!({"l": 0.628, "c": 0.258, "h": 29.2, "a": 1});
-    let role = json!({"role": "text.muted"});
+    let (paint, role) = (paint(), json!({"role": "text.muted"}));
     for v in [
         json!({"len": 1.5, "unit": "rem"}),
         json!({"len": -24, "unit": "px"}),
         json!({"len": 100, "unit": "%"}),
         json!({"deg": -12.25}),
-        red.clone(),
         role.clone(),
-        json!({"light": red}),
-        json!({"light": red, "dark": role}),
+        paint.clone(),
         json!({"kind": "linear", "angle": {"deg": 90},
-               "stops": [{"color": red, "at": 0}, {"color": role, "at": 100}]}),
+               "stops": [{"color": paint, "at": 0}, {"color": role, "at": 100}]}),
         json!({"kind": "radial",
-               "stops": [{"color": red, "at": 0}, {"color": red, "at": 40.5}]}),
+               "stops": [{"color": paint, "at": 0}, {"color": paint, "at": 40.5}]}),
     ] {
         assert_eq!(serde_json::to_value(reads(&v)).unwrap(), v);
+    }
+}
+
+#[test]
+fn a_free_colour_has_one_spelling() {
+    let role = json!({"role": "text.muted"});
+    refused(red());
+    refused(json!({"l": 0.5}));
+    refused(json!({"light": red()}));
+    refused(json!({"dark": red()}));
+    refused(json!({"light": red(), "dark": null}));
+    // A role stands bare; inside a mode it would be a second spelling.
+    refused(json!({"light": role, "dark": role}));
+}
+
+#[test]
+fn the_screen_is_outside_and_the_mode_inside() {
+    type Key = Responsive<StepOr<SpaceStep>>;
+    let right = json!({"base": paint(), "desktop": paint()});
+    let read: Key = serde_json::from_value(right.clone()).unwrap();
+    assert_eq!(serde_json::to_value(read).unwrap(), right);
+    let reverse = json!({"light": {"base": red()}, "dark": {"base": red()}});
+    assert!(serde_json::from_value::<Key>(reverse).is_err());
+    refused(json!({"light": {"base": red()}, "dark": red()}));
+}
+
+/// A colour Rust reads from a preset comes back the same hex.
+#[test]
+fn the_brand_colours_of_every_preset_survive() {
+    let p = &PRESETS[0];
+    let tokens = derive(&Input::with_colors(p.primary, p.accent)).unwrap();
+    for colour in PRESETS.iter().flat_map(|p| [p.primary, p.accent]) {
+        let o = colour.to_oklch();
+        let q = |x: f64, s: f64| (x * s).round() / s;
+        let lch = json!({"l": q(o.l, 1e4), "c": q(o.c, 1e4), "h": q(o.h, 100.0), "a": 1});
+        let Free::Colour(held) = reads(&json!({"light": lch, "dark": lch})) else {
+            panic!("not a colour")
+        };
+        let back = seen(held, Mode::Light, &tokens.modes[&Mode::Light]);
+        assert_eq!(back, Some((colour, 255)), "{colour}");
     }
 }
 
@@ -52,8 +99,11 @@ fn more_decimals_than_the_type_holds_are_refused() {
     refused(json!({"len": 1.234, "unit": "rem"}));
     refused(json!({"len": 1.500000001, "unit": "rem"}));
     refused(json!({"deg": 0.001}));
-    refused(json!({"l": 0.6281, "c": 0.2, "h": 29, "a": 1}));
-    refused(json!({"l": 0.6, "c": 0.2, "h": 29.25, "a": 1}));
+    for (key, value) in [("l", 0.62801), ("c", 0.20001), ("h", 29.001), ("a", 0.0001)] {
+        let mut lch = red();
+        lch[key] = json!(value);
+        refused(json!({"light": lch, "dark": red()}));
+    }
 }
 
 #[test]
@@ -72,13 +122,16 @@ fn an_object_is_one_kind_and_nothing_more() {
     refused(json!({"len": 1, "unit": "px", "deg": 3}));
     refused(json!({"len": 1, "unit": "px", "extra": true}));
     refused(json!({"len": 1}));
-    refused(json!({"l": 0.5, "c": 0.1, "h": 10}));
-    refused(json!({"light": {"role": "text.muted"}, "dark": null}));
+    refused(json!({"len": 1, "unit": "px", "light": red(), "dark": red()}));
+    refused(json!({"role": "text.muted", "light": red(), "dark": red()}));
+    refused(json!({"role": "text.muted", "kind": "radial"}));
+    refused(json!({"unit": "px"}));
 }
 
 #[test]
 fn a_value_per_screen_is_not_a_free_value() {
     for key in ["base", "tablet", "desktop"] {
+        refused(json!({"role": "text.muted", (key): 1}));
         refused(json!({ (key): {"len": 1, "unit": "rem"} }));
         refused(json!({"len": 1, "unit": "rem", (key): 1}));
     }
@@ -89,9 +142,11 @@ fn outside_its_bounds_a_number_is_refused() {
     refused(json!({"len": 5000, "unit": "px"}));
     refused(json!({"len": 101, "unit": "%"}));
     refused(json!({"deg": 361}));
-    refused(json!({"l": 1.001, "c": 0, "h": 0, "a": 1}));
-    refused(json!({"l": 0.5, "c": 0.5, "h": 0, "a": 1}));
-    refused(json!({"l": 0.5, "c": 0.1, "h": 0, "a": -0.1}));
+    for (key, value) in [("l", 1.001), ("c", 0.5), ("h", 361.0), ("a", -0.1)] {
+        let mut lch = red();
+        lch[key] = json!(value);
+        refused(json!({"light": red(), "dark": lch}));
+    }
 }
 
 #[test]

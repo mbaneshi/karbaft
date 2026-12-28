@@ -4,9 +4,9 @@
 //! blurred or not) lands between the surface over black and over white.
 //! This measures; what a failed measure does is not decided here.
 
-use super::ModeTokens;
 use super::color::{Oklch, Rgb, contrast};
-use super::free::Colour;
+use super::free::{Colour, Lch};
+use super::{Mode, ModeTokens};
 
 /// The lowest contrast `text` can have on `surface` at `alpha` (0 clear, 255
 /// opaque), whatever lies behind. 1 when some ground can match the text.
@@ -32,11 +32,15 @@ pub fn least_alpha(text: Rgb, surface: Rgb, min: f64) -> Option<u8> {
     (0..=255).find(|&a| worst_contrast(text, surface, a) >= min)
 }
 
-/// A free colour as it is painted: the hex Rust writes and its opacity. `None`
-/// for a role the scheme does not define.
-pub fn seen(colour: Colour, tokens: &ModeTokens) -> Option<(Rgb, u8)> {
+/// A free colour as it is painted in `mode`: the hex Rust writes and its
+/// opacity. `None` for a role the scheme does not define.
+pub fn seen(colour: Colour, mode: Mode, tokens: &ModeTokens) -> Option<(Rgb, u8)> {
     match colour {
-        Colour::Lch { l, c, h, a } => {
+        Colour::Paint(paint) => {
+            let Lch { l, c, h, a } = match mode {
+                Mode::Light => paint.light,
+                Mode::Dark => paint.dark,
+            };
             let rgb = Oklch::new(l.get(), c.get(), h.get()).to_rgb();
             Some((rgb, (a.get() * 255.0).round() as u8))
         }

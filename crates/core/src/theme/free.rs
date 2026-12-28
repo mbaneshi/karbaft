@@ -44,13 +44,13 @@ impl<'de, const S: i32> Deserialize<'de> for Fixed<S> {
     }
 }
 
-/// Lengths and angles: hundredths.
+/// Lengths, angles and a colour's hue: hundredths.
 pub type Hundredths = Fixed<100>;
-/// A colour's lightness, chroma and opacity: thousandths. In hundredths almost
-/// every hex colour comes back changed, and opacity loses 155 of its 256 values.
+/// A colour's opacity: thousandths (hundredths lose 155 of its 256 values).
 pub type Thousandths = Fixed<1000>;
-/// A colour's hue: tenths of a degree.
-pub type Tenths = Fixed<10>;
+/// A colour's lightness and chroma: ten-thousandths. With thousandths one hex
+/// colour in five comes back changed.
+pub type TenThousandths = Fixed<10000>;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Unit {
@@ -112,27 +112,28 @@ pub enum Role {
     AccentDefault,
 }
 
-/// A colour in OKLCH, or a role.
+/// A colour in OKLCH. It stands only inside `light` and `dark`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+pub struct Lch {
+    pub l: TenThousandths,
+    pub c: TenThousandths,
+    pub h: Hundredths,
+    pub a: Thousandths,
+}
+
+/// A free colour: one per mode, both required until Rust makes dark from light.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+pub struct Paint {
+    pub light: Lch,
+    pub dark: Lch,
+}
+
+/// A colour: `{"role": ..}`, or a free one, `{"light": .., "dark": ..}`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(untagged)]
 pub enum Colour {
-    Lch {
-        l: Thousandths,
-        c: Thousandths,
-        h: Tenths,
-        a: Thousandths,
-    },
-    Role {
-        role: Role,
-    },
-}
-
-/// A colour per mode. Without `dark`, Rust makes it.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
-pub struct Paint {
-    pub light: Colour,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub dark: Option<Colour>,
+    Role { role: Role },
+    Paint(Paint),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -168,17 +169,20 @@ pub struct Gradient {
     pub stops: Stops,
 }
 
+// A gradient's five stops make it large; boxing would cost `Copy`.
+#[allow(clippy::large_enum_variant)]
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(untagged)]
 pub enum Free {
     Len(Len),
     Angle(Angle),
     Colour(Colour),
-    Paint(Paint),
     Gradient(Gradient),
 }
 
 /// A style key that takes a named step or a free value.
+// A gradient's five stops make it large; boxing would cost `Copy`.
+#[allow(clippy::large_enum_variant)]
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(untagged)]
 pub enum StepOr<T> {
@@ -224,42 +228,41 @@ fn angle(v: Value) -> Result<Angle, String> {
     Ok(Angle { deg })
 }
 
-fn colour(v: Value) -> Result<Colour, String> {
+fn lch(v: Value) -> Result<Lch, String> {
     #[derive(Deserialize)]
     #[serde(deny_unknown_fields)]
-    struct Lch {
-        l: Thousandths,
-        c: Thousandths,
-        h: Tenths,
+    struct Raw {
+        l: TenThousandths,
+        c: TenThousandths,
+        h: Hundredths,
         a: Thousandths,
     }
+    let Raw { l, c, h, a } = exact(v)?;
+    // OKLCH chroma does not pass 0.4 inside any screen's colours.
+    let chroma = (0..=4000).contains(&c.0);
+    if !(l.within(0, 1) && chroma && h.within(0, 360) && a.within(0, 1)) {
+        return Err("l and a are 0 to 1, c 0 to 0.4, h 0 to 360".into());
+    }
+    Ok(Lch { l, c, h, a })
+}
+
+fn colour(v: Value) -> Result<Colour, String> {
     #[derive(Deserialize)]
     #[serde(deny_unknown_fields)]
     struct Named {
         role: Role,
     }
+    #[derive(Deserialize)]
+    #[serde(deny_unknown_fields)]
+    struct Both {
+        light: Lch,
+        dark: Lch,
+    }
     if v.get("role").is_some() {
         return exact::<Named>(v).map(|n| Colour::Role { role: n.role });
     }
-    let Lch { l, c, h, a } = exact(v)?;
-    // OKLCH chroma does not pass 0.4 inside any screen's colours.
-    let chroma = (0..=400).contains(&c.0);
-    if !(l.within(0, 1) && chroma && h.within(0, 360) && a.within(0, 1)) {
-        return Err("l and a are 0 to 1, c 0 to 0.4, h 0 to 360".into());
-    }
-    Ok(Colour::Lch { l, c, h, a })
-}
-
-fn paint(v: Value) -> Result<Paint, String> {
-    #[derive(Deserialize)]
-    #[serde(deny_unknown_fields)]
-    struct Raw {
-        light: Colour,
-        #[serde(default, deserialize_with = "some")]
-        dark: Option<Colour>,
-    }
-    let Raw { light, dark } = exact(v)?;
-    Ok(Paint { light, dark })
+    let Both { light, dark } = exact(v)?;
+    Ok(Colour::Paint(Paint { light, dark }))
 }
 
 fn gradient(v: Value) -> Result<Gradient, String> {
@@ -298,14 +301,12 @@ fn free(v: Value) -> Result<Free, String> {
         len(v).map(Free::Len)
     } else if has("deg") {
         angle(v).map(Free::Angle)
-    } else if has("l") || has("role") {
+    } else if has("role") || has("light") || has("dark") {
         colour(v).map(Free::Colour)
-    } else if has("light") {
-        paint(v).map(Free::Paint)
     } else if has("kind") {
         gradient(v).map(Free::Gradient)
     } else {
-        Err("a free value has len, deg, l, role, light or kind".into())
+        Err("a free value has len, deg, role, light with dark, or kind".into())
     }
 }
 
@@ -319,7 +320,7 @@ macro_rules! read_by {
     )*};
 }
 
-read_by!(Angle: angle, Colour: colour, Free: free);
+read_by!(Angle: angle, Lch: lch, Colour: colour, Free: free);
 
 impl<'de> Deserialize<'de> for Stop {
     fn deserialize<D: Deserializer<'de>>(d: D) -> Result<Self, D::Error> {

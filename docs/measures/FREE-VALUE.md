@@ -8,16 +8,26 @@ screen. Reading tests: `crates/core/tests/free_value.rs`.
 later one writes), the CSS in Rust, the key's own floor and ceiling (the type only refuses the absurd), and its
 measure. A JSON schema for the editor and the assistant is not written either.
 
-## Choices made, for F to confirm (cheap now, nothing writes it)
-1. **Colour precision:** `l`, `c`, `a` thousandths, `h` tenths. Hundredths change 97% of hex colours (by up to 43
-   levels of 255). Thousandths still move 4% by more than one level (up to 7). `l`, `c` in ten-thousandths with `h`
-   in hundredths would keep every hex within one level, if an owner's exact colour must survive.
-2. **A colour has two spellings that mean one thing:** bare `{"l":…}` / `{"role":…}`, and `{"light":…}` with no
-   `dark`. Point 5 writes the second; the dispatch list names the first. One should go.
-3. **Not said in point 5, so chosen:** all of `l c h a` required; `angle` is `{"deg":n}`, required when linear, refused
-   when radial; a stop is `{"color":…,"at":0..100}`, in order; roles are `surface.page|raised|sunken|inverse`,
-   `text.default|muted|brand`, `accent.default`.
-4. **Nothing makes the missing `dark` yet.** So a colour without one cannot be measured in dark mode.
+## The formats (F, 28 December; built)
+- **Recognised by:** per screen `base` (with `tablet`, `desktop`); length `len`; angle `deg`; colour by role `role`;
+  free colour `light` with `dark`; gradient `kind`. `base tablet desktop light dark` are reserved.
+- **One order:** screen outside, mode inside. The reverse is refused.
+- **One spelling:** `{"role":…}` bare; a free colour is `{"light":{l c h a},"dark":{l c h a}}`, both required. A bare
+  `{"l":…}` is refused. Inside `light`/`dark` there is no role (that would be a second spelling), so one mode cannot
+  be a role while the other is free.
+- **Gradient:** `{"kind":…}` at the top; each stop's `color` is a role or `light` with `dark`. So a gradient has no
+  second form for dark: same angle and places, other colours. Stops go out as hex (no CSS is written yet).
+- **Precision:** `l`, `c` 1/10000; `h` 1/100; `a` 1/1000. `angle` is `{"deg":n}`, required when linear, refused when
+  radial; `at` 0..100 in order; roles are `surface.page|raised|sunken|inverse`, `text.default|muted|brand`,
+  `accent.default`.
+
+**Open, for F:** "the exact brand colour must survive" is not quite met at these decimals. Every preset colour does.
+Of 5.6 million sampled hex colours 4679 (0.08%) come back changed, 24 by more than one level. With `l`, `c` in
+1/100000 none changed. Allowing more decimals later is a wider reading, so it needs its own reading release once
+anything stores a free value.
+
+**Still to build, with the first key:** the reading release (keeps the value, accepts it on save and restore, refuses
+only adding or changing it).
 
 ## For sv: does the format need anything new in the site look? **No.**
 Free values stand on a node's own style. A role names a colour the theme already derives. Nothing is added to

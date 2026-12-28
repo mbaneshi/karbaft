@@ -1,0 +1,5 @@
+# A page whose text does not read is not saved (the founder, 28 December;
+# UI_ENGINE.md point 11): the measure (theme/readable.rs), the page's rows it
+# needs (site/readable.rs) and the refusal a record type may make at its save
+# (entity/mod.rs). Kernel: every write of a page passes there.
+234

@@ -98,7 +98,7 @@ const stackPage = {
 					id: 'veil',
 					type: 'box',
 					props: {},
-					style: { surface: 'inverse', scrim: 'soft', pad: 'm', stay: { base: 'on', desktop: 'off' } },
+					style: { surface: 'inverse', scrim: 'strong', pad: 'm', stay: { base: 'on', desktop: 'off' } },
 					children: [{ id: 'veil-p', type: 'paragraph', props: { text: 'نوشتهٔ روی پرده' } }]
 				}
 			]

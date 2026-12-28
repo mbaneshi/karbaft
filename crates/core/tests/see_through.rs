@@ -126,11 +126,15 @@ fn a_free_colour_is_seen_as_its_hex_or_its_role() {
     let p = &PRESETS[0];
     let d = derive(&Input::with_colors(p.primary, p.accent)).unwrap();
     let tokens = &d.modes[&Mode::Light];
-    let white = colour(serde_json::json!({"l": 1, "c": 0, "h": 0, "a": 0.5}));
-    assert_eq!(seen(white, tokens), Some((hex("#ffffff"), 128)));
-    let role = colour(serde_json::json!({"role": "text.muted"}));
+    let half = serde_json::json!({"l": 1, "c": 0, "h": 0, "a": 0.5});
+    let black = serde_json::json!({"l": 0, "c": 0, "h": 0, "a": 1});
+    let paint = colour(serde_json::json!({"light": half, "dark": black}));
     assert_eq!(
-        seen(role, tokens),
-        Some((tokens.colors["color.text.muted"], 255))
+        seen(paint, Mode::Light, tokens),
+        Some((hex("#ffffff"), 128))
     );
+    assert_eq!(seen(paint, Mode::Dark, tokens), Some((hex("#000000"), 255)));
+    let muted = colour(serde_json::json!({"role": "text.muted"}));
+    let want = tokens.colors["color.text.muted"];
+    assert_eq!(seen(muted, Mode::Light, tokens), Some((want, 255)));
 }
