@@ -47,7 +47,6 @@ export const MODULES = {
 		studio: 'Cria um cartaz, diapositivos, um vídeo curto ou áudio a partir de um documento simples.',
 		seo: 'O título, a descrição e o endereço principal de cada página para os motores de pesquisa, e as etiquetas de verificação do site.',
 		redirects: 'Encaminha os endereços antigos do site para o novo, para que as ligações antigas continuem a funcionar.',
-		aliases: 'Faz os endereços antigos responder com o conteúdo da página nova, sem redirecionar.',
 		work: 'Coisas a fazer: o quê, para quando, quem trata e a que pedido ou marcação se refere.',
 		fleet: 'Sala de controlo: sites de clientes e pedidos de sites.'
 	}

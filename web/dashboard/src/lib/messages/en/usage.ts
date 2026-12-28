@@ -56,7 +56,6 @@ export const USAGE = {
 		storage: 'Storage'
 	},
 	features: {
-		aliases: 'Old addresses with content',
 		cad: 'Drawings',
 		charges: 'Rent and charges',
 		content: 'Content',
