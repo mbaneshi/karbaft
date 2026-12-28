@@ -1,0 +1,11 @@
+{
+  "read": "appointment.find_slots",
+  "go": { "fa": "نمایش روزها و ساعت‌ها", "en": "Show days and times", "ar": "اعرض الأيام والساعات", "pt": "Ver dias e horas" },
+  "choices": [
+    { "name": "s", "from": "services", "value": "id", "label": "name", "legend": "bk_pick_service" },
+    { "name": "p", "from": "providers", "value": "id", "label": "name", "legend": "bk_who",
+      "extra": { "when": "any_provider", "value": "any", "label": "bk_any_soonest" } },
+    { "name": "d", "from": "days", "value": "date", "label": "label", "legend": "bk_pick_day", "enabled": "free" }
+  ],
+  "send": { "name": "token", "from": "slots", "value": "token", "label": "label", "legend": "bk_pick_time", "needs": "d" }
+}

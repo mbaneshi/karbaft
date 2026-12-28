@@ -17,6 +17,8 @@
 //! SMS fails the hold is released at once. Wrong codes are limited per
 //! client address.
 
+mod choose;
+
 use crate::action::{self, field_message};
 use crate::app::AppState;
 use crate::booking_facts::BookingNames;
@@ -100,6 +102,7 @@ pub fn routes() -> Router<AppState> {
             "/b/{slug}/{block_id}/confirm",
             post(confirm).layer(DefaultBodyLimit::max(BODY_LIMIT)),
         )
+        .route("/b/{slug}/{block_id}/choose", get(choose::page))
         .route("/b/{slug}/{block_id}/code/{booking}", get(code_page))
         .route("/b/{slug}/{block_id}/done/{booking}", get(done_page))
         .route("/b/{slug}/{block_id}/ticket/{booking}", get(ticket_page))
@@ -120,6 +123,7 @@ pub fn routes() -> Router<AppState> {
             "/{lang}/b/{slug}/{block_id}/confirm",
             post(confirm).layer(DefaultBodyLimit::max(BODY_LIMIT)),
         )
+        .route("/{lang}/b/{slug}/{block_id}/choose", get(choose::page))
         .route("/{lang}/b/{slug}/{block_id}/code/{booking}", get(code_page))
         .route("/{lang}/b/{slug}/{block_id}/done/{booking}", get(done_page))
         .route(

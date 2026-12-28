@@ -1,0 +1,30 @@
+{#- A trial (not linked from anywhere): every choice is a radio group drawn from the document `doc` over the read's answer `booking`. The first form is a GET back here; the hour is sent with the details to today's hold. The script only reloads the groups in place. -#}
+{% extends "base.html" %}
+{% block title %}{{ t("bk_pick_time") }} · {{ site.name }}{% endblock %}
+{% block head_style %}<style>.choose fieldset{border:0;margin:0 0 var(--space-gap-stack);padding:0;min-inline-size:0}.choose .chips{display:flex;flex-wrap:wrap;gap:var(--space-gap-inline)}.choose .chips label{display:inline-flex;align-items:center;gap:0.4rem;min-block-size:var(--size-touch);padding-inline:0.7rem;border:1px solid var(--color-border-strong);border-radius:var(--radius-control);cursor:pointer}.choose .chips label:has(:checked){border-color:var(--color-accent-default);box-shadow:inset 0 0 0 1px var(--color-accent-default)}.choose .chips label:has(:disabled){opacity:0.5;cursor:default}.choose .chips input{inline-size:1.15rem;block-size:1.15rem;min-block-size:0;margin:0;accent-color:var(--color-accent-default)}</style>{% endblock %}
+{% block main %}<main>{% set b = booking %}<div class="block booking choose" id="{{ block_id }}">
+<p class="hp" role="status" data-live></p>
+<div data-region data-status="{% if b.d %}{{ t("bk_pick_time") if b.slots else t("bk_day_full") }}{% else %}{{ t("bk_pick_day") }}{% endif %}">
+{% if not b or b.closed %}<p class="note muted">{{ t("not_open" if b and b.not_open else "bk_off") }}</p>
+{% elif b.no_sms %}<p class="note muted">{{ t("bk_off_call") }}</p>
+{% else %}<form method="get" action="{{ own }}#{{ block_id }}" data-choose>
+{% if b.s %}<input type="hidden" name="of" value="{{ b.s }}">{% endif %}
+{% for c in doc.choices %}{% set items = b[c.from] %}{% if items and not (b.fixed and c.name == "s") %}<fieldset><legend>{{ t(c.legend) }}</legend><div class="chips">
+{% if c.extra and b[c.extra.when] %}<label><input type="radio" name="{{ c.name }}" value="{{ c.extra.value }}"{% if b[c.name] == c.extra.value %} checked{% endif %}>{{ t(c.extra.label) }}</label>{% endif %}
+{% for item in items %}<label><input type="radio" name="{{ c.name }}" value="{{ item[c.value] }}"{% if b[c.name] == item[c.value] %} checked{% endif %}{% if c.enabled and not item[c.enabled] %} disabled{% endif %}>{{ item[c.label] }}</label>
+{% endfor %}</div></fieldset>{% endif %}{% endfor %}
+{% if b.empty_note %}<p class="thanks" role="status">{{ t("bk_none") }}</p>{% endif %}
+{% if earlier or later %}<p class="note">{% if earlier %}<a href="{{ earlier }}">{{ t("bk_earlier") }}</a>{% endif %}{% if later %} <a href="{{ later }}">{{ t("bk_later") }}</a>{% endif %}</p>{% endif %}
+<p><button type="submit" data-go>{{ go }}</button></p></form>
+{% set h = doc.send %}{% if b[h.needs] %}{% if b[h.from] %}<form class="lead" method="post" action="{{ b.action }}">
+<div class="hp" aria-hidden="true"><input type="text" name="website" value="" tabindex="-1" autocomplete="off"></div>
+<input type="hidden" name="s" value="{{ b.s }}"><input type="hidden" name="p" value="{{ b.p }}"><input type="hidden" name="d" value="{{ b.d }}"><input type="hidden" name="k" value="{{ b.key }}">
+<fieldset><legend>{{ t(h.legend) }}{% if b.zone %} <span class="muted">({{ b.zone }})</span>{% endif %}</legend><div class="chips">{% for item in b[h.from] %}<label><input type="radio" name="{{ h.name }}" value="{{ item[h.value] }}" required>{{ item[h.label] }}</label>
+{% endfor %}</div></fieldset>
+<label>{{ t("bk_full_name") }}<input type="text" name="name" maxlength="80" required autocomplete="name"></label>
+<label>{{ t("bk_mobile") }}<input type="tel" name="mobile" maxlength="20" required autocomplete="tel" inputmode="tel" dir="ltr"></label>
+{% if b.service %}{% for q in b.service.questions %}<label>{{ q.label }}<input type="text" name="q_{{ loop.index0 }}" maxlength="500"{% if q.required %} required{% endif %}></label>{% endfor %}{% endif %}
+<button type="submit">{{ t("bk_book") }}</button></form>
+{% else %}<p class="note muted">{{ t("bk_day_full") }}</p>{% endif %}{% endif %}
+{% endif %}</div></div>
+<script data-choose-trial>(function(){var d=document,root=d.querySelector(".choose");if(!root||!window.fetch||!window.DOMParser)return;var live=root.querySelector("[data-live]"),timer,run=0;function quiet(){var g=root.querySelector("[data-go]");if(g)g.hidden=true}quiet();root.addEventListener("change",function(e){var f=e.target.form;if(!f||!f.hasAttribute("data-choose"))return;var drop=e.target.name=="s"?["p","d"]:e.target.name=="p"?["d"]:[];drop.forEach(function(n){f.querySelectorAll('[name="'+n+'"]').forEach(function(i){i.checked=false})});clearTimeout(timer);var mine=++run;timer=setTimeout(function(){var url=f.getAttribute("action").split("#")[0]+"?"+new URLSearchParams(new FormData(f));fetch(url,{credentials:"same-origin"}).then(function(r){if(!r.ok)throw 0;return r.text()}).then(function(text){if(mine!=run)return;var next=new DOMParser().parseFromString(text,"text/html").querySelector(".choose [data-region]");if(!next)throw 0;var old=root.querySelector("[data-region]"),a=d.activeElement,typed={};old.querySelectorAll('input[type="text"],input[type="tel"]').forEach(function(i){typed[i.name]=i.value});var key=old.contains(a)&&a.name?[a.name,a.value]:null;old.replaceWith(next);for(var n in typed){var i=next.querySelector('[name="'+n+'"]');if(i)i.value=typed[n]}if(key){var back=next.querySelector('[name="'+key[0]+'"][value="'+CSS.escape(key[1])+'"]');if(back)back.focus()}quiet();live.textContent=next.dataset.status;history.replaceState(null,"",url)}).catch(function(){f.submit()})},400)})})()</script></main>{% endblock %}

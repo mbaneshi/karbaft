@@ -1,0 +1,70 @@
+//! A trial, not on any menu or link: the booking's day and hour as choices
+//! drawn from a small document (`choose.json`) over `appointment.find_slots`.
+//! Today's booking page is unchanged, and sending goes to its `hold`.
+//! See `docs/operations/ui-engine/booking-choice.md`.
+
+use super::*;
+use axum::extract::Query;
+
+const DOC: &str = include_str!("choose.json");
+
+pub async fn page(
+    State(state): State<AppState>,
+    Path(p): Path<HashMap<String, String>>,
+    Query(q): Query<HashMap<String, String>>,
+) -> Response {
+    let (slug, block_id) = (p["slug"].clone(), p["block_id"].clone());
+    if let Some(res) = lang_gate(&state).await {
+        return res;
+    }
+    // A site without appointments shows nothing.
+    if !state.modules.is_enabled(MODULE) {
+        return not_found(&state).await;
+    }
+    let (page, block) = match booking_block(&state, &slug, &block_id).await {
+        Ok(Some(found)) => found,
+        Ok(None) => return not_found(&state).await,
+        Err(res) => return res,
+    };
+    let get = |k: &str| q.get(k).map(String::as_str);
+    // `of` is the service the other choices were made for: another service
+    // drops them (without a script they are sent along unchanged).
+    // A block fixed to one service sends no `s`.
+    let stale = matches!((get("of"), get("s")), (Some(of), Some(s)) if of != s);
+    let query = BookingQuery::new(
+        get("s"),
+        get("p").filter(|_| !stale),
+        get("d").filter(|_| !stale),
+    )
+    .with_page(get("w"));
+    let view = block_view(&state, &page, &block, &query).await;
+    let Ok(doc) = serde_json::from_str::<serde_json::Value>(DOC) else {
+        return server_error(&state, "booking choice document", &"not JSON");
+    };
+    let own = format!("{}/b/{}/{}/choose", lp(), page.slug, block.id);
+    // The read's links for more days, pointed here instead of the page.
+    let here = |key: &str| {
+        let link = view.get_attr(key).ok()?.as_str()?.to_owned();
+        Some(Value::from_safe_string(link.replacen(
+            &page_path(&page.slug),
+            &own,
+            1,
+        )))
+    };
+    let go = doc["go"][cur().as_str()].as_str().unwrap_or_default();
+    page_ctx(
+        &state,
+        StatusCode::OK,
+        "booking/choose.html",
+        context! {
+            booking => view.clone(),
+            doc => Value::from(Serde(&doc)),
+            go,
+            own => href(own.clone()),
+            earlier => here("earlier"),
+            later => here("later"),
+            block_id => &block.id,
+        },
+    )
+    .await
+}
