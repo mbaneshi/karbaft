@@ -43,9 +43,9 @@
 - [ ] Test it on `swaprehearsal` for the success path, and with a deliberately broken pack (a bad `pack.json`) for the failure path: the old site must be back, serving 200, with its original home title. Expected: both paths end as described.
 
 ## Task 3: The swap order, one site per founder yes
-- [ ] **First, small and no personal data:** `sample-customer-10`, then `sample-customer-9` (landing as real hero and cards). Done when the preview serves the native pack, noindex, parity reported, and the founder has looked.
+- [ ] **First, small and no personal data:** `sample-customer-10`, then `houshkar` (landing as real hero and cards). Done when the preview serves the native pack, noindex, parity reported, and the founder has looked.
 - [ ] **Next:** `sample-customer-1` (home only; its library is NC-20, so the preview keeps no library until then: ask the founder whether that is acceptable before swapping, because it removes pages that exist today).
-- [ ] **Hold:** `sample-customer-8`: the native pack was built from the source folder, not the live offer page (spec discrepancy, parked by the founder). No swap until the source is settled.
+- [ ] **Hold:** `aiautobiz`: the native pack was built from the source folder, not the live offer page (spec discrepancy, parked by the founder). No swap until the source is settled.
 - [ ] **Dental, only with consent recorded for the new host:** `sample-customer-4` (home plus works section), `sample-customer-3`, `sample-customer-5` (18 topic pages; list the linked cards that lose their link first).
 - [ ] After each swap: write the site's readiness line in epic #421 (the NC items it still needs) and keep `SWAP.md`.
 
@@ -55,4 +55,4 @@
 - [ ] Keep each backup until that site's cut-over is decided (#429); then delete only on the founder's word.
 
 ## Self-review
-Spec coverage: question 7 (replace previews, private, one at a time, dental consent) maps to Global Constraints and task 3; parity measurement to task 2; readiness lines to task 3. The plan changes no code, so it needs no `core-change` label and no release; the only repo file is the runbook in task 4. Open for the founder, before task 3 starts: yes or no per site; whether `sample-customer-1` may lose its library pages on the preview; the dental photo consent; the `sample-customer-8` source.
+Spec coverage: question 7 (replace previews, private, one at a time, dental consent) maps to Global Constraints and task 3; parity measurement to task 2; readiness lines to task 3. The plan changes no code, so it needs no `core-change` label and no release; the only repo file is the runbook in task 4. Open for the founder, before task 3 starts: yes or no per site; whether `sample-customer-1` may lose its library pages on the preview; the dental photo consent; the `aiautobiz` source.
