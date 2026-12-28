@@ -56,7 +56,7 @@ All on bundle-5 (`1e2118ab0`); the proved result is `local/join-5`. In this orde
 Unit tests 151 files / 1,877 passed; svelte-check 0 errors; production build ok; the whole Docker browser suite 1,043 passed, no picture changed. NOT run on the join: the Rust
 tests beyond building the program (admin tests for precompress), e2e:site. First screen, signed in, Persian, middle of 5, same data: the bare program 3,278 KB / 117 requests -> 839 KB / 103;
 behind Caddy with `encode zstd gzip` (how a site really is) 1,002 KB -> 614 KB (-39%), Slow 4G usable 4.96 s -> 4.48 s; precompress alone behind Caddy -10% bytes. Say -39%, not -74%, for a site behind a proxy.
-NOT in any of this: `local/locale-loader` (a one-language loader, -6 to -23% first-load JS; it conflicts with the bundle and was, at the time of writing, only on the Mac) and the compression/shared-answer numbers combined with it.
+NOT in any of this: `local/locale-loader` (a one-language loader, -6 to -23% first-load JS; it conflicts with the bundle; it is on GitHub as `local/locale-loader` 354e90358, pushed 28 December after this note was first written) and the compression/shared-answer numbers combined with it.
 
 ## 6. Two small blog items for ent-org's list (from the #924 first commit, `local/look-join`)
 
