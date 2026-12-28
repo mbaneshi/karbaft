@@ -86,7 +86,7 @@ fresh() {
 		cp "$root/deploy/${v%:*}" "$SYSTEMD_DIR/${v#*:}"
 	done
 	for v in v1 v2; do
-		printf '#!/bin/sh\n' >"$KARB_LIB/versions/karb-$v"
+		printf '#!/bin/sh\n# %s\n' "$v" >"$KARB_LIB/versions/karb-$v"
 		chmod +x "$KARB_LIB/versions/karb-$v"
 	done
 	ln -s "$KARB_LIB/versions/karb-v2" "$KARB_LIB/sites/alpha"
@@ -167,12 +167,45 @@ cuts() { # cuts <name> <files after> <command...>
 	echo "$name: $total steps, $((total * 2)) cuts"
 }
 
-cuts rollback now rollback alpha
+# The way over the backup, by its name where the script has one.
+named=()
+! grep -q -- '--with-backup' "$ctl" || named=(--with-backup)
+cuts rollback now rollback alpha ${named[@]+"${named[@]}"}
 cuts restore then restore alpha "$backups/karb-20261201T000000Z.db" --damaged
 
 for u in karb.service karb-backup@.service karb-home-commit@.service; do
 	grep -qx 'AssertPathExists=!/usr/local/lib/karb/sites/%i.swap' "$root/deploy/$u" || bad "$u starts over a half-done swap"
 done
+
+# The usual way back keeps the database: cut anywhere, every record is there,
+# and running it again finishes it.
+prove() {
+	local o n
+	o=$(sha256sum "$KARB_LIB/versions/karb-v1" | cut -c1-64) n=$(sha256sum "$KARB_LIB/versions/karb-v2" | cut -c1-64)
+	mkdir -p "$KARB_LIB/proofs"
+	printf 'there-and-back 1\nold %s\nnew %s\n' "$o" "$n" >"$KARB_LIB/proofs/$o-$n"
+}
+if ((${#named[@]})); then
+	fresh
+	prove
+	run none rollback alpha || bad "keep: uncut run: $(tail -1 "$top/out")"
+	total=$(cat "$top/step")
+	for ((n = 1; n <= total; n++)); do
+		for when in before after; do
+			fresh
+			prove
+			run "$n:$when" rollback alpha && continue
+			[[ $(boot) == now && $(files) == now ]] || bad "keep cut $when step $n: $(boot), files $(files)"
+			[[ ! -f $KARB_LIB/sites/alpha.previous ]] || bash "$ctl" rollback alpha >"$top/out" 2>&1 ||
+				bad "keep cut $when step $n: cannot be run again: $(tail -1 "$top/out")"
+			[[ $(readlink "$KARB_LIB/sites/alpha") == */karb-v1 && $(boot) == now ]] ||
+				bad "keep cut $when step $n: does not end on the old program with every record"
+		done
+	done
+	echo "keep: $total steps, $((total * 2)) cuts"
+else
+	bad "keep: this script has no way back that keeps the database"
+fi
 
 echo "failures: $fails"
 ((fails == 0))

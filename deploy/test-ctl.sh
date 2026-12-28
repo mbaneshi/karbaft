@@ -66,6 +66,13 @@ esac
 EOF
 	chmod +x "$T/$1.bin"
 }
+# What there-and-back writes when an old and a new program passed: prove <old> <new>.
+prove() {
+	local o n
+	o=$(sha256sum "$1" | cut -c1-64) n=$(sha256sum "$2" | cut -c1-64)
+	mkdir -p "$KARB_LIB/proofs"
+	printf 'there-and-back 1\nold %s\nnew %s\nunread %s\n' "$o" "$n" 'the currency row' >"$KARB_LIB/proofs/$o-$n"
+}
 mkbin v1
 mkbin v2
 mkbin v3-broken v3 broken
@@ -396,13 +403,51 @@ check "broken tag: pre-upgrade database back" [ "$(db beta)" = "$(printf '%s\nmi
 check "deploy of a broken tag fails" not run deploy beta "$T/t030.bin" v0.3.0 v0.3.0
 check "deploy of a broken tag leaves v0.2.0" [ "$(link beta)" = "$KARB_LIB/versions/karb-v0.2.0" ]
 before=$(db beta)
-check "deploy that fails its smoke" not run deploy beta "$T/t040.bin" v0.4.0 v0.4.0
-check "it redeployed the previous version" grep -q 'redeploying the previous version' "$T/out"
-check "smoke failure: back on v0.2.0" [ "$(link beta)" = "$KARB_LIB/versions/karb-v0.2.0" ]
-check "smoke failure: pre-upgrade database back" [ "$(db beta)" = "$(printf '%s\nmigrated by t020' "$before")" ]
-check "smoke failure: the newer database kept aside" grep -lq 'migrated by t040' "$KARB_STATE/karb/beta/"karb.db.before-*
-check "beta ready after the rollback" [ -f "$T/ready/beta" ]
+# No proof for the pair: an automatic call takes no backup, it closes the site.
+check "deploy that fails its smoke, no proof" not run deploy beta "$T/t040.bin" v0.4.0 v0.4.0
+check "no proof: says the site is closed and why" grep -q 'beta is CLOSED: it cannot go back by itself: there is no there-and-back proof' "$T/out"
+check "no proof: the database is as the new program left it" [ "$(db beta)" = "$(printf '%s\nmigrated by t040' "$before")" ]
+check "no proof: the site is off" grep -q 'disable --now karb@beta.service' "$T/log"
+check "no proof: a person's rollback changes nothing" not run rollback beta
+check "no proof: and says so" grep -q 'nothing was changed: there is no there-and-back proof' "$T/out"
+check "no proof: nor did it" [ "$(link beta)" = "$KARB_LIB/versions/karb-v0.4.0" ]
+# The named way: over the backup, after saying what that loses.
+check "rollback over the backup, named" run rollback beta --with-backup
+check "it says what is newer than the backup" grep -q 'Newer than it, and gone from the site after this:' "$T/out"
+check "over the backup: back on v0.2.0" [ "$(link beta)" = "$KARB_LIB/versions/karb-v0.2.0" ]
+check "over the backup: the database from before" [ "$(db beta)" = "$(printf '%s\nmigrated by t020' "$before")" ]
+check "over the backup: the newer one kept aside" grep -lq 'migrated by t040' "$KARB_STATE/karb/beta/"karb.db.before-*
 check "rollback is used once" not run rollback beta
+check "resume after it" run resume beta
+
+# There, back and there again, with a proof: nothing written is lost.
+check "upgrade to t050" run upgrade beta "$T/t050.bin" v0.5.0
+prove "$KARB_LIB/versions/karb-v0.2.0" "$KARB_LIB/versions/karb-v0.5.0"
+echo 'order after the update' >>"$KARB_STATE/karb/beta/karb.db"
+check "rollback with a proof" run rollback beta
+check "back: on v0.2.0" [ "$(link beta)" = "$KARB_LIB/versions/karb-v0.2.0" ]
+check "back: what was written since the update is there" grep -q 'order after the update' "$KARB_STATE/karb/beta/karb.db"
+check "back: says what the old version will not show" grep -q 'not shown until the next update: the currency row' "$T/out"
+echo 'order written by the old version' >>"$KARB_STATE/karb/beta/karb.db"
+check "there again" run upgrade beta "$T/t050.bin" v0.5.0
+check "there again: both orders are there" [ "$(grep -c '^order ' "$KARB_STATE/karb/beta/karb.db")" = 2 ]
+check "there again: and it can go back again" run rollback beta
+check "... still with both" [ "$(grep -c '^order ' "$KARB_STATE/karb/beta/karb.db")" = 2 ]
+# A proof for another pair is none.
+check "upgrade to t050 once more" run upgrade beta "$T/t050.bin" v0.5.0
+p=$(ls "$KARB_LIB"/proofs/*)
+sed -i 's/^new .*/new 0000/' "$p"
+check "a proof naming other programs is refused" not run rollback beta
+check "... and nothing changed" [ "$(link beta)" = "$KARB_LIB/versions/karb-v0.5.0" ]
+prove "$KARB_LIB/versions/karb-v0.2.0" "$KARB_LIB/versions/karb-v0.5.0"
+check "and back" run rollback beta
+# A deploy that fails its smoke, with a proof, goes back and keeps the data.
+prove "$KARB_LIB/versions/karb-v0.2.0" "$T/t040.bin"
+echo 'order before the deploy' >>"$KARB_STATE/karb/beta/karb.db"
+check "deploy that fails its smoke, with a proof" not run deploy beta "$T/t040.bin" v0.4.0 v0.4.0
+check "it redeployed the previous version" grep -q 'redeploying the previous version' "$T/out"
+check "with a proof: back on v0.2.0, ready" [ "$(link beta)" = "$KARB_LIB/versions/karb-v0.2.0" -a -f "$T/ready/beta" ]
+check "with a proof: what the new one wrote stays" grep -q 'migrated by t040' "$KARB_STATE/karb/beta/karb.db"
 check "deploy of a good tag" run deploy beta "$T/t020.bin" v0.2.0 v0.2.0
 check "alpha untouched by beta's deploys" [ "$(link alpha)" = "$KARB_LIB/versions/karb-v2" ]
 
@@ -824,7 +869,7 @@ check "failed database copy: backup exits 1, not 7" [ "$rc" = 1 ]
 cp "$T/phi.db" "$D/karb.db"
 check "short disk: an upgrade still goes on" env "DF=$T/bin/df-full" bash "$ctl" upgrade phi "$T/v2.bin" v2 >"$T/out" 2>&1
 echo after-upgrade >"$D/storage/objects/o/after-upgrade"
-check "rollback: works" run rollback phi
+check "rollback: works" run rollback phi --with-backup
 check "rollback: leaves newer files where they are" [ -f "$D/storage/objects/o/after-upgrade" ]
 check "rollback: says so" grep -q 'files in .* stay as they are' "$T/out"
 rm "$D/storage/objects/o/after-upgrade"
@@ -1035,7 +1080,10 @@ echo 'written by a visitor' >>"$R/karb.db"
 check "killed after it passed: stays" ends 0 upgrade-recover rel
 check "killed after it passed: ... on the new version, open" [ "$(link rel)" = "$KARB_LIB/versions/karb-v1.4.0-f.leads" -a ! -e "$mm" ]
 check "killed after it passed: ... keeps the writes" grep -q 'written by a visitor' "$R/karb.db"
+read -r was <"$KARB_LIB/sites/rel.previous"
+prove "$was" "$KARB_LIB/versions/karb-v1.4.0-f.leads"
 check "killed after it passed: ... rollback still works" run rollback rel
+check "killed after it passed: ... and the writes are still there" grep -q 'written by a visitor' "$R/karb.db"
 switched switched v1.2.0
 check "killed, broken: the next run takes it back, then upgrades" ends 0 upgrade-release rel v1.4.0
 check "killed, broken: ... says taking back" grep -q 'taking back' "$T/out"

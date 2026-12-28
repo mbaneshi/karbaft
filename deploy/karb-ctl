@@ -12,7 +12,7 @@
 #   karb-ctl remove    <site>
 #   karb-ctl exec      <site> -- <karb arguments>
 #   karb-ctl smoke     <site> [version]
-#   karb-ctl rollback  <site>
+#   karb-ctl rollback  <site> [--with-backup]
 #   karb-ctl deploy    <site> <binary> <label> [version]
 #   karb-ctl suspend   <site>
 #   karb-ctl resume    <site>
@@ -2029,10 +2029,100 @@ cmd_smoke() {
 	say "smoke: $site ok on $(basename "$(current_version "$site")")"
 }
 
-# Puts back the version and database from before the last successful
-# upgrade. Writes made since that upgrade are in the database moved aside.
+# --- the way back ------------------------------------------------------------
+
+# A proof that the program `$2` may run on a database the program `$3` has used,
+# written by the there-and-back check when it passed for exactly these two
+# files. Lines: `there-and-back 1`, `old <sha256>`, `new <sha256>`, then one
+# `unread <sentence>` for each thing the old program does not show.
+proof_of() { echo "$KARB_LIB/proofs/$(sha256 "$1")-$(sha256 "$2")"; }
+
+# The migrations the database has and the copy from before the upgrade did
+# not: the old program does not know them. Prints them; fails when unreadable.
+# Both are read from copies, so that nothing is created beside the live one.
+newer_migrations() { # newer_migrations <data dir> <pre-upgrade copy>
+	local tmp rc=0
+	tmp=$(mktemp -d "$KARB_STATE/.karb-way.XXXXXX") || return 1
+	cp "$1/karb.db" "$tmp/now.db" || rc=1
+	if [[ -e $1/karb.db-wal ]]; then cp "$1/karb.db-wal" "$tmp/now.db-wal" || rc=1; fi
+	cp "$2" "$tmp/before.db" || rc=1
+	((rc != 0)) || "$KARB_PYTHON" -I -c 'import sqlite3, sys
+def applied(path):
+    return {r[0] for r in sqlite3.connect(path).execute("SELECT version FROM _sqlx_migrations")}
+print(" ".join(str(v) for v in sorted(applied(sys.argv[1]) - applied(sys.argv[2]))))' "$tmp/now.db" "$tmp/before.db" || rc=1
+	rm -rf "$tmp"
+	return "$rc"
+}
+
+# Whether the old program may run on the present database, found out now. Sets
+# WHY when not, UNREAD (lines) when so.
+WHY='' UNREAD=''
+may_go_back() { # may_go_back <site> <prev> <next> <pre>
+	local newer proof line first='' old='' new=''
+	WHY='' UNREAD=''
+	if ! newer=$(newer_migrations "$(data_dir "$1")" "$4"); then
+		WHY="the database could not be read to see which migrations it carries"
+		return 1
+	fi
+	if [[ -n $newer ]]; then
+		WHY="the database carries migrations $(basename "$2") does not know ($newer)"
+		return 1
+	fi
+	proof=$(proof_of "$2" "$3")
+	if [[ ! -f $proof ]]; then
+		WHY="there is no there-and-back proof for $(basename "$2") and $(basename "$3") (wanted $proof)"
+		return 1
+	fi
+	while IFS= read -r line || [[ -n $line ]]; do
+		if [[ -z $first ]]; then first=$line; continue; fi
+		case $line in
+		'old '*) old=${line#old } ;;
+		'new '*) new=${line#new } ;;
+		'unread '*) UNREAD+=${line#unread }$'\n' ;;
+		esac
+	done <"$proof"
+	if [[ $first != 'there-and-back 1' || $old != "$(sha256 "$2")" || $new != "$(sha256 "$3")" ]]; then
+		WHY="$proof is not a proof for these two programs"
+		return 1
+	fi
+}
+
+# What the site loses when the copy $2 takes the database's place. Counts.
+newer_than() { # newer_than <data dir> <copy>
+	local tmp rc=0
+	tmp=$(mktemp -d "$KARB_STATE/.karb-way.XXXXXX") || return 1
+	cp "$1/karb.db" "$tmp/now.db" || rc=1
+	if [[ -e $1/karb.db-wal ]]; then cp "$1/karb.db-wal" "$tmp/now.db-wal" || rc=1; fi
+	cp "$2" "$tmp/before.db" || rc=1
+	((rc != 0)) || "$KARB_PYTHON" -I -c 'import sqlite3, sys
+now, before = (sqlite3.connect(p) for p in sys.argv[1:3])
+def rows(db, table):
+    if not db.execute("SELECT 1 FROM sqlite_master WHERE type=\"table\" AND name=?", (table,)).fetchone():
+        return {}
+    return {r[0]: r for r in db.execute("SELECT * FROM " + table)}
+def count(table, changed):
+    a, b = rows(now, table), rows(before, table)
+    return sum(1 for k, v in a.items() if k not in b or (changed and b[k] != v))
+print("%d bookings, %d orders, %d enquiries, %d new or changed pages and posts" % (
+    count("appointments_booking", False), count("shop_shop_order", False), count("leads_lead", False),
+    count("site_page", True) + count("site_post", True)))' "$tmp/now.db" "$tmp/before.db" || rc=1
+	rm -rf "$tmp"
+	return "$rc"
+}
+
+# An automatic call never takes the way over the backup: the site is closed
+# and a person decides.
+close_for_a_person() { # close_for_a_person <site> <what happened>
+	(cmd_suspend "$1") || "$SYSTEMCTL" disable --now "karb@$1.service" || true
+	die "$1 is CLOSED: $2. Nothing of its data was changed. A person decides: karb-ctl resume $1 opens it on the program it has now; karb-ctl rollback $1 --with-backup goes back over the backup from before the upgrade"
+}
+
+# Goes back to the program from before the last successful upgrade and keeps
+# the present database, when that can be shown to be safe; otherwise changes
+# nothing. --with-backup puts the pre-upgrade database back too, after saying
+# what that loses. --auto is what `deploy` passes.
 cmd_rollback() {
-	local site=$1 hp port f prev pre next cur stamp
+	local site=$1 how=${2:-} hp port f prev pre next cur stamp lost at
 	hp=$(lookup "$site")
 	no_pending_job "$site"
 	port=${hp#* }
@@ -2041,11 +2131,46 @@ cmd_rollback() {
 	{ read -r prev && read -r pre && read -r next; } <"$f" || die "unreadable $f"
 	[[ -x $prev && -f $pre ]] || die "$f points at a missing version or backup"
 	cur=$(current_version "$site")
-	[[ $cur == "$next" ]] || die "$site runs $(base "$cur"), not $(basename "$next") from its last upgrade: nothing to roll back"
-	say "$site: rolling back $(basename "$cur") -> $(basename "$prev") with $pre"
+	# Already on the previous program with the record unused: a run that was
+	# cut before it saw the site ready. It goes on.
+	[[ $cur == "$next" || $cur == "$prev" ]] ||
+		die "$site runs $(base "$cur"), not $(basename "$next") from its last upgrade: nothing to roll back"
+
+	if [[ $how != --with-backup ]]; then
+		if ! may_go_back "$site" "$prev" "$next" "$pre"; then
+			[[ $how != --auto ]] || close_for_a_person "$site" "it cannot go back by itself: $WHY"
+			die "nothing was changed: $WHY. To go back over the backup from before the upgrade: karb-ctl rollback $site --with-backup"
+		fi
+		lock_upgrade "$site" -w 60 || die "another run holds $(upgrade_lock "$site")"
+		say "$site: rolling back $(basename "$cur") -> $(basename "$prev"); the database stays"
+		"$SYSTEMCTL" stop "karb@$site.service" || true
+		point "$site" "$prev"
+		"$SYSTEMCTL" start "karb@$site.service" || true
+		if ! wait_ready "$port" || ! (cmd_smoke "$site"); then
+			"$SYSTEMCTL" stop "karb@$site.service" || true
+			point "$site" "$next"
+			[[ $how != --auto ]] || close_for_a_person "$site" "$(basename "$prev") does not serve it either"
+			"$SYSTEMCTL" start "karb@$site.service" || true
+			die "$(basename "$prev") does not serve this site: it is on $(basename "$next") again, with its database untouched"
+		fi
+		mv "$f" "$f.used-$(date -u +%Y%m%dT%H%M%SZ)"
+		say "$site runs $(basename "$prev") again, with everything written since the upgrade"
+		while IFS= read -r at; do
+			[[ -z $at ]] || say "not shown until the next update: $at"
+		done <<<"$UNREAD"
+		return
+	fi
+
 	need_guard "$site"
 	lock_upgrade "$site" -w 60 || die "another run holds $(upgrade_lock "$site")"
 	"$SYSTEMCTL" stop "karb@$site.service" || true
+	if ! lost=$(newer_than "$(data_dir "$site")" "$pre"); then
+		"$SYSTEMCTL" start "karb@$site.service" || true
+		die "nothing was changed: what the backup would lose could not be counted (a damaged database is restored with: karb-ctl restore $site $pre --damaged)"
+	fi
+	at=$(basename "$pre" .db)
+	say "$site: the backup is of ${at#karb-}. Newer than it, and gone from the site after this: $lost"
+	say "$site: rolling back $(basename "$cur") -> $(basename "$prev") with $pre"
 	stamp=$(aside_stamp "$(data_dir "$site")")
 	if ! stage_database "$site" "$pre" || ! begin_swap "$site" "$stamp" "$prev" '' "$f"; then
 		rm -f "$(data_dir "$site")/karb.db.tmp" "$(swap_file "$site")"
@@ -2068,7 +2193,7 @@ cmd_deploy() {
 	(cmd_upgrade "$site" "$bin" "$label") || exit 4
 	if ! (cmd_smoke "$site" "$version"); then
 		say "smoke failed on $site: redeploying the previous version"
-		(cmd_rollback "$site") || exit 6
+		(cmd_rollback "$site" --auto) || exit 6
 		die "deploy of $label to $site failed its smoke test and was rolled back"
 	fi
 	say "deployed $label to $site"
@@ -2618,7 +2743,7 @@ restore) (($# == 2 || $# == 3)) || usage; cmd_restore "$@" ;;
 remove) (($# == 1)) || usage; cmd_remove "$@" ;;
 exec) (($# >= 2)) || usage; cmd_exec "$@" ;;
 smoke) (($# == 1 || $# == 2)) || usage; cmd_smoke "$@" ;;
-rollback) (($# == 1)) || usage; cmd_rollback "$@" ;;
+rollback) (($# == 1 || $# == 2)) && [[ ${2:---with-backup} == --with-backup ]] || usage; cmd_rollback "$@" ;;
 deploy) (($# == 3 || $# == 4)) || usage; cmd_deploy "$@" ;;
 suspend) (($# == 1)) || usage; cmd_suspend "$@" ;;
 resume) (($# == 1)) || usage; cmd_resume "$@" ;;

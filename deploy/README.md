@@ -361,7 +361,7 @@ Layout:
 | `remove <site>` | stops and disables the site and its timer, removes its route and symlink. Data, backups and config stay |
 | `exec <site> -- <args>` | runs `karb <args>` once as the site's own user in its sandbox |
 | `smoke <site> [version]` | post-deploy smoke: the binary reports `version`, `karb health --ready`, the home page answers, `audit verify` passes |
-| `rollback <site>` | puts back the version and the pre-upgrade database from before the last successful upgrade (the newer database is moved aside); usable once per upgrade |
+| `rollback <site> [--with-backup]` | goes back to the program from before the last successful upgrade ("Going back"). The database stays; `--with-backup` puts the pre-upgrade one back too; usable once per upgrade |
 | `suspend <site>` | writes the paused route (same `Host()` rules, every path answered with `paused.html` from `PAUSED_URL`, template `deploy/traefik/karb-paused.yml.example`), then stops and disables `karb@<site>`. Data, backups, config, keys and the backup timer stay |
 | `backup-off <site>` | stops the site's daily backup timer and nothing else; the job runner asks for it when a build fails. `resume` starts it again |
 | `resume <site>` | enables and starts `karb@<site>`, waits for `/readyz`, then puts the normal route back and the daily backup timer on; a site that does not become ready keeps its paused route |
@@ -1104,6 +1104,26 @@ So the unit files must be the current ones. `restore` and `rollback` install
 the staged ones from `/usr/local/lib/karb/units` when the installed ones would
 not hold a start back, and refuse, changing nothing, if that does not help.
 `bash deploy/test-cut.sh` cuts both at every step.
+
+### Going back
+
+`rollback <site>` keeps the present database, so nothing written since the
+upgrade is lost. It does so only when it can find out, then and there, that
+the old program may run on it:
+
+1. the database carries no migration that the copy from before the upgrade did
+   not (so none the old program does not know); and
+2. there is a there-and-back proof for exactly these two programs:
+   `/usr/local/lib/karb/proofs/<sha256 of old>-<sha256 of new>`, holding the
+   lines `there-and-back 1`, `old <sha256>`, `new <sha256>` and one
+   `unread <sentence>` for each thing the old program does not show. The check
+   writes it when it passes; nothing else does.
+
+Otherwise it changes nothing and says why. `--with-backup` is the way over the
+pre-upgrade backup: it first says the time of that backup and how many
+bookings, orders, enquiries, pages and posts are newer. `deploy`, which goes
+back by itself when its smoke test fails, never takes that way: without a
+proof it suspends the site and a person decides.
 
 ### Restore
 
