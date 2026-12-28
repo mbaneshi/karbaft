@@ -43,6 +43,51 @@ What it says:
 - Minutes to the end are near each other (69 and 64), and most of them are two full checks a side.
 - `dev` b812767b8 does not hold the kernel moves nor the repaired module ties (tree 08924f46). This says nothing about them.
 
+## A1 once more, on `dev` 2d894e94a (v0.18.40)
+
+One run, 28 December 2026, same brief, same full check. Expected before the run: 20 to 26 files outside the module, most likely 22 (`A1-v0.18.40-expected.md`).
+
+| | v0.18.35 | `dev` b812767b8 | v0.18.40 |
+|---|---|---|---|
+| hidden acceptance test, 21 lines | passed | passed | passed |
+| files changed | 45 | 47 | 37 |
+| **of them outside the module** | **33** | **34** | **18** |
+| lines added / removed | 1,088 / 33 | 1,183 / 33 | 1,176 / 15 |
+| minutes until the module's own Rust tests were green | 8 | 9 | 8 |
+| minutes until everything was green | 69 | 64 | 37 |
+
+- **34 to 18, but not all of it is the code. Read it as "about 21".** 21 files went away and 5 came:
+  - **14 because of the code:** the texts (17 to 30 in `A1-ties.md`), as the reading had said. A module now brings its texts, lessons and names in its own folder, in three languages.
+  - **3 because of this agent's choice:** it left the inbox card without an approve button of its own (`inbox/logic.ts` and `inbox.test.ts`; `INLINE_APPROVE` is still there), and gave `role_reads.rs` no sample. Nothing went red.
+  - **2 were only comments** (`menu.ts`, `inbox/+page.svelte`).
+  - **2 I can't assign without a second run:** `messages/index.ts` (the module's own error) and `modules.test.ts`.
+- **The 5 that came** are no program code: a guard's numbers (`debt_guard.rs`), two lists of names (`names.txt`, `module-entities.json`), and the list of stored shapes with its page.
+- The time to the end is not comparable: this run did one full check, the two before it two each, and the machine was not equally busy.
+- "Places to know" is left out: with one run it measures the reader (see below). One run a version also means 18 can be a file or two off.
+
+**The 18, why each was touched, and which running piece takes the reason away**
+
+| File | Why | What takes it away |
+|---|---|---|
+| `Cargo.lock` | written by cargo | nothing; generated |
+| `crates/modules/all/Cargo.toml`, `crates/modules/all/src/lib.rs` | the list of modules | nothing; one list must exist |
+| `crates/server/Cargo.toml` | the same list a second time | nobody yet |
+| `crates/server/src/readiness.rs` | what a sold module still lacks is a list in the server | the owner's-work door (`first_missing`), `refactor/owner-work-train` |
+| `crates/server/tests/entitlement.rs` | the test for that | the same |
+| `crates/server/tests/h0_safety.rs`, `home_export.rs` | what a visitor sees, what is exported: said per record in a server test | nobody yet; the record could say it itself |
+| `crates/server/tests/kernel_invariants.rs` | a sample row and a sample call | nobody yet; the module could bring its sample |
+| `crates/server/tests/pack_demo.rs` | the modules a demo leaves empty | nobody yet |
+| `crates/core/tests/debt_guard.rs`, `crates/server/tests/boundary_ratchet.json` | the module wrote raw queries of its own: 387 to 389, 495 to 497 | `module-db`: a read by a condition, and a field that only the program sets |
+| `crates/server/tests/names.txt`, `web/dashboard/src/lib/messages/fixtures/module-entities.json` | new names, written by a test | nothing; that is their purpose |
+| `crates/server/tests/shapes_allowed.txt`, `docs/architecture/STORED_SHAPES.md` | a new record the older version cannot read | nobody yet; a new module's own table should not need a line |
+| `KERNEL.md` | "fourteen modules" becomes "fifteen", by hand | nobody yet; a count that a test could write |
+| `docs/architecture/SYSTEM_MAP.md` | written by a test | nothing; generated |
+
+**Worth knowing beside the number**
+
+- A new module still raises two guards that may only fall. It is not carelessness: reading "late and not back" and locking one field have no door, so the module wrote SQL.
+- The rule "a new shape is read one version before it is written" cannot be met by a new module in the default build. The agent listed it as a gap and said so. The rule needs a sentence for that case.
+
 ## Does the method hold?
 
 - The hidden tests do: all four runs passed, and none had to be repaired after a run.
