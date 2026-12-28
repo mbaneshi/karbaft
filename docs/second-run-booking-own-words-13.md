@@ -14,7 +14,8 @@ live in the module, so a build without it has none.
 | `dev` b812767b8 | نوبت‌دهی در دسترس نیست / این بخش نوبت‌دهی بسته شده یا وجود ندارد. / بازگشت به صفحهٔ اصلی |
 | b5060c77f | ?? ?? ?? |
 
-karbaft.ir runs such a build until its next upgrade; so would any site built without booking. A site that has booking and only switched it off is not affected.
+It concerns every site whose program was built without booking. A site that has booking and only switched it off is not affected.
+(Corrected 04:17: this said karbaft.ir runs such a build. That came from a sentence in `CLAUDE.md` that is probably out of date; session 1 knows which build it runs.)
 Red test, ready to take: `docs/measurements/booking-own-words-second-run/booking_absent.rs` (put it in `crates/server/tests/`, run with the features above; green on `dev`, red here).
 Two ways, the author's choice: wire the routes only when the module is built, so that the ordinary not-found page answers; or keep the closing words in the server. The first
 also takes a tie away. I have not tried either.
