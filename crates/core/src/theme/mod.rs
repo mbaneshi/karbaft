@@ -15,7 +15,7 @@
 //! Versioned: a site stores the `derivation_version` it was published with,
 //! and [`derive`] keeps every released version reproducible.
 
-pub mod color;
+pub use karb_look::color;
 mod derive;
 pub mod palette;
 mod presets;
