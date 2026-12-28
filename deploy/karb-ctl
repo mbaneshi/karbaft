@@ -2305,12 +2305,13 @@ newer_than() { # newer_than <data dir> <copy>
 now, before = (sqlite3.connect(p) for p in sys.argv[1:3])
 # Every table is counted, so that one added later is named too. Money first,
 # then people and what they sent; the rest by name. Bookkeeping is left out.
-HOUSEKEEPING = r"_sqlx_migrations|backup_mark|heartbeat|job_state|subscription_bookmark"
+HOUSEKEEPING = r"_sqlx_migrations|sqlite_sequence|job_once|backup_mark|heartbeat|job_state|subscription_bookmark"
 FIRST = ["payment_intent", "crm_payment", "ledger_entry", "wallet", "wallet_hold", "users", "user_roles", "roles",
          r"crm_.*", "settings", "appointments_booking", "shop_shop_order", "leads_lead", "site_page", "site_post"]
 CALLED = {"payment_intent": "payments started", "crm_payment": "CRM payments", "ledger_entry": "wallet entries",
           "wallet": "wallet balances", "wallet_hold": "wallet holds", "users": "users", "appointments_booking": "bookings",
-          "shop_shop_order": "orders", "leads_lead": "enquiries", "site_page": "pages", "site_post": "posts"}
+          "shop_shop_order": "orders", "leads_lead": "enquiries", "site_page": "pages", "site_post": "posts",
+          "storage_object": "uploaded files", "event_log": "history entries"}
 def tables(db):
     found = db.execute("SELECT name, sql FROM sqlite_master WHERE type = \"table\"").fetchall()
     virtual = [n for n, sql in found if (sql or "").startswith("CREATE VIRTUAL")]

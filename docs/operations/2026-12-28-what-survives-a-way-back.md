@@ -27,19 +27,32 @@ folders as `<folder>.before-<time>`. Bringing rows back out of them is hand work
 
 ## What the loss means
 
-- `--with-backup` says what goes before it takes it, but counts **only bookings, orders, enquiries, and pages
-  and posts**. Payments, wallet entries, users, CRM records and settings go too and are not named.
-- A payment **started** after the upgrade and paid stays paid at the gateway, and its row is gone: the
-  reconcile job cannot find it, so somebody has to compare with the gateway's list. One started before the
-  upgrade is open again in the restored database, and the job asks the gateway about it.
+- `--with-backup` names, before it takes them, **every table that holds rows newer than the backup**, money
+  first, with a count, and what was removed since and comes back. A table added later is named too.
+- A payment **started** after the upgrade and paid stays paid at the gateway, and its row is gone: the site
+  never asks about it again, so somebody has to compare with the gateway's list.
+- A payment started before the upgrade is open again in the restored database: its return, or the reconcile
+  job, settles it.
 - Files uploaded after the upgrade stay on disk, with no row that points at them.
 
-## Two cheap repairs, neither made
+## Seen with made-up data (28 December)
 
-1. Name payments and wallet entries in the `--with-backup` count. karb-ctl, a few lines.
-2. A rule for releases: a migration only adds, and the old program starts over it. Then the plain way back
-   would exist for ordinary releases. That is a change to how the kernel judges migrations (`core-change`),
-   the founder's to decide.
+v0.18.36, this branch's `karb-ctl`, a made-up gateway on the same machine, stand-in systemd. Two payments
+started before the update and left unpaid (1001, 1002); after it one started and paid (1003) and one file
+uploaded; then `--with-backup`.
+
+- Named: payments started 1, wallet entries 3, wallet balances 1, wallet holds 1, uploaded files 1, and more.
+- The row of 1003 and its wallet entry were gone; the gateway still said paid; the site did not ask about it.
+- 1001, paid afterwards, was credited by its return. 1002, paid and aged 20 minutes by hand, was credited by
+  the reconcile job.
+- The uploaded file was still on disk; no row pointed at it.
+
+## One repair left, not made
+
+A migration only adds, and the old program starts over it. Then the plain way back would exist for releases
+that change the database. That is a change to how the kernel judges migrations (`core-change`), the founder's;
+the case is handed to the page on change of shape. Until it is decided, session 5's rule stands: no release
+carries a new or changed migration, so the plain way back applies (it still needs its proof).
 
 ## How it is known
 
@@ -48,5 +61,6 @@ folders as `<folder>.before-<time>`. Bringing rows back out of them is hand work
 | failing before opening keeps the rows | `test-ctl.sh` "closed," cases; `test-cut.sh` upgrade cuts |
 | plain rollback keeps every row | `scripts/there-and-back` step 6, with planted losses |
 | refusals (migration, proof, config) | `test-ctl.sh`; the config one also in there-and-back step 5 |
+| `--with-backup` names every table | `test-ctl.sh`, with a planted fixed list |
 | `--with-backup` and `restore` | `test-ctl.sh`, `test-cut.sh` |
-| the payment, wallet and uploads lines | read in the code, **not run** |
+| the payment, wallet and uploads lines | the run above |
