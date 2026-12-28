@@ -1,0 +1,7 @@
+# Question 21 (UI_ENGINE.md point 11): a page whose text does not read over a
+# picture is not saved. The kernel part: the refusal where a record is written,
+# the same question in a proposal's replay, a detached piece's boxes counted as
+# already there, and the pack's check. It is kernel because a save, a proposal
+# and a pack must ask one thing in one place. Net of the colour file that left
+# for karb-look.
+83
