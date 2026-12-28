@@ -65,6 +65,7 @@ function, `register(builder, pool)`.
 |---|---|
 | `hooks` | `notify.link_code` |
 | `plans` | `plans.save`, `plans.refund` |
+| `translations_view` | `translation.set`, `translation.delete` |
 
 ## The others
 
