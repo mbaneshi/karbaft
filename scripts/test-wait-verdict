@@ -10,7 +10,7 @@ export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_SYSTEM=/dev/null
 export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@example.invalid GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@example.invalid
 
 mkdir "$t/s" "$t/j"
-cp "$here/wait-verdict" "$t/s/"
+cp "$here/wait-verdict" "$here/ci-full-run" "$t/s/"
 # The judge: green for the trees listed in $JUDGED, under the release rule.
 cat >"$t/s/ci-verdict" <<'X'
 [ "${CHECK_RELEASE:-}" = 1 ] && grep -qxF "$(git rev-parse 'HEAD^{tree}')" "$JUDGED" || { echo "CHECK FAIL"; exit 1; }
@@ -71,13 +71,22 @@ fresh; jobs "$commit" push "success deploy" "failure boundary"; want failure "Gi
 fresh; jobs "$head" pull_request "failure rust (test)"; want failure "GitHub is red" "the second look is red"
 fresh; want failure "is not the tip of dev" "another commit" "$head"
 fresh; want failure "from dev, not main" "another branch" "$commit" main
+# GitHub's own full run in place of a verdict: only where ci.yml can tell one.
+fresh; : >"$JUDGED"; jobs "$commit" workflow_dispatch "success rust (test)" "success check"; want failure "does not tell a full run from a light one" "an old ci.yml: its green says nothing"
+git checkout -q -B v "$commit" && printf '# vars.CI_HEAVY\njobs:\n  boundary:\n' >.github/workflows/ci.yml && git commit -qam switched
+commit=$(git rev-parse HEAD) && git push -q origin "$commit:refs/heads/dev"
+fresh; : >"$JUDGED"; want failure "GitHub has no full run" "no verdict, only light jobs"
+jobs "$commit" workflow_dispatch "success web" "success rust (test)" "success check"; want success "" "no verdict, a green full run started by hand"
+jobs "$commit" workflow_dispatch "success web" "failure site-e2e" "success check"; want failure "is not green: failure site-e2e" "a browser suite red outside check"
+jobs "$commit" workflow_dispatch "success web" "pending site-e2e" "success check"; want failure "is not green: pending site-e2e" "a browser suite not ended"
+jobs "$commit" workflow_dispatch "success web" "success check (light checks only)"; want failure "GitHub has no full run" "a light green is not a full one"
 [ "$(git worktree list | wc -l | tr -d ' ')" = 1 ] && echo "ok   no checkout left behind" || { echo "FAIL checkouts left"; failed=1; }
 # The job reader: a later run that ran nothing does not hide the one that did.
 mkdir "$t/bin"
 cat >"$t/bin/gh" <<'X'
 #!/usr/bin/env bash
-if [ "$2" = list ]; then printf '2\n1\n'; exit; fi
-if [ "$3" = 2 ]; then printf 'skipped changes\nskipped deploy\n'; else printf 'success deploy\nfailure rust (test)\n'; fi
+case "$2" in *"/ci.yml/runs?event=pull_request&head_sha=abc&"*) printf '2\n1\n'; exit ;; *"/runs/"*"/jobs?"*) ;; *) exit 1 ;; esac
+if [[ $2 == *"/runs/2/"* ]]; then printf 'skipped changes\nskipped deploy\n'; else printf 'success deploy\nfailure rust (test)\n'; fi
 X
 chmod +x "$t/bin/gh"
 if [ "$(PATH=$t/bin:$PATH bash "$here/ci-jobs" abc pull_request | tr '\n' ';')" = "success deploy;failure rust (test);" ]; then

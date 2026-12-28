@@ -13,8 +13,8 @@ export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@example.invalid GIT_COMMITTER_NAME=t
 export ORIGIN=$t/origin.git
 git init -q --bare "$ORIGIN"
 
-# The four REST calls of ci-merge and ci-jobs, on the bare repository; anything
-# else (GraphQL, `gh pr`, `gh run`) is refused, as some machines refuse it.
+# The REST reads of ci-merge and ci-jobs and the one permitted merge command, on the
+# bare repository; every other call, a REST write too, is refused.
 # The answers are GitHub's shape and go through the scripts' own jq.
 # The pull request's head is in $ORIGIN's branch `pr`. $MOVE: dev moves first.
 # $TRAINS: "<commit> <branch> <number>" of other open pull requests, one a line.
@@ -23,14 +23,9 @@ cat >"$t/bin/gh" <<'STUB'
 #!/usr/bin/env bash
 set -euo pipefail
 g() { git -C "$ORIGIN" "$@"; }
-[ "$1" = api ] || { echo "GraphQL is refused here: gh $*" >&2; exit 1; }
-args=" $* " jq=.
-while [ $# -gt 0 ]; do [ "$1" != --jq ] || jq=$2; shift; done
-answer() { jq -r "$jq"; }
-case "$args" in
-*" -X PUT repos/{owner}/{repo}/pulls/"*"/merge "*)
+if [ "$1 $2" = "pr merge" ]; then
 	[ -z "${REFUSE:-}" ] || { echo "refused"; exit 1; }
-	[[ $args == *" merge_method=merge "* && $args == *" sha=$(g rev-parse pr) "* ]] || { echo "head is not that commit"; exit 1; }
+	[ "$4 $5 $6" = "--merge --match-head-commit $(g rev-parse pr)" ] || { echo "head is not that commit"; exit 1; }
 	if [ -n "${MOVE:-}" ]; then
 		index=$ORIGIN/move.index
 		GIT_INDEX_FILE=$index g read-tree dev
@@ -38,13 +33,25 @@ case "$args" in
 		g update-ref refs/heads/dev "$(g commit-tree "$(GIT_INDEX_FILE=$index g write-tree)" -p dev -m "somebody else")"
 	fi
 	g update-ref refs/heads/dev "$(g commit-tree "$(g merge-tree --write-tree dev pr)" -p dev -p pr -m merge)"
-	echo '{"merged":true,"message":"merged"}' | answer
-	;;
+	exit
+fi
+case " $* " in *" -X "* | *" -f "* | *" --method "*) echo "a write is refused here: gh $*" >&2; exit 1 ;; esac
+[ "$1" = api ] || { echo "refused here: gh $*" >&2; exit 1; }
+args=" $* " jq=.
+while [ $# -gt 0 ]; do [ "$1" != --jq ] || jq=$2; shift; done
+answer() { jq -r "$jq"; }
+case "$args" in
 *"/pulls?"*"&page=1 "*)
 	jq -Rn '[inputs | select(. != "") | split(" ") | {number: (.[2] | tonumber), head: {sha: .[0], ref: .[1]}}]' <<<"${TRAINS:-}" | answer
 	;;
 *"/pulls?"*) echo '[]' | answer ;;
 *"/pulls/"*) echo "{\"base\":{\"ref\":\"${BASE_NAME:-dev}\"},\"draft\":${DRAFT:-false}}" | answer ;;
+*"/actions/workflows/ci.yml/runs?event=workflow_dispatch&"* | *"/actions/workflows/ci.yml/runs?event=push&"*)
+	# $BY_HAND: what the last job of a full run started by hand says.
+	[[ -n ${BY_HAND:-} && $args == *workflow_dispatch* ]] || { echo '{"workflow_runs":[]}' | answer; exit; }
+	echo '{"workflow_runs":[{"status":"completed","conclusion":"x","id":888}]}' | answer
+	;;
+*"/actions/workflows/ci.yml/runs?"*"head_sha=${TWIN:-none}&"*) echo '{"workflow_runs":[{"status":"completed","conclusion":"success","id":999}]}' | answer ;;
 *"/actions/workflows/ci.yml/runs?"*)
 	read -r state how id <<<"${RUN_STATE:-completed success ${RUN_ID-777}}"
 	if [ -z "${id:-}" ]; then
@@ -53,6 +60,10 @@ case "$args" in
 	fi
 	echo "{\"workflow_runs\":[{\"status\":\"$state\",\"conclusion\":\"$how\",\"id\":$id}]}" | answer
 	;;
+*"/actions/runs/888/jobs?"*)
+	echo "{\"jobs\":[{\"name\":\"rust (test)\",\"status\":\"completed\",\"conclusion\":\"$BY_HAND\"},{\"name\":\"${FULL_NAME:-check}\",\"status\":\"completed\",\"conclusion\":\"$BY_HAND\"}]}" | answer
+	;;
+*"/actions/runs/999/jobs?"*) echo '{"jobs":[{"name":"deploy","status":"completed","conclusion":"success"}]}' | answer ;;
 *"/actions/runs/"*"/jobs?"*)
 	for j in "deploy ${DEPLOY:-success}" "boundary ${BOUNDARY:-success}" "tools-tests-docker-hub-npm ${TOOLS:-success}"; do
 		read -r name how <<<"$j"
@@ -69,16 +80,20 @@ export PATH=$t/bin:$PATH
 git init -q "$t/work"
 cd "$t/work"
 git remote add origin "$ORIGIN"
-mkdir scripts src docs r
-cp "$here/check-verdict" "$here/ci-verdict" "$here/ci-merge" "$here/ci-gate.sh" "$here/ci-record-check" "$here/ci-jobs" scripts/
-cat >scripts/mac-check <<'X'
+mkdir -p scripts src docs r .github/workflows
+# The gate as a folder beside the repository, and its stand-in list of parts.
+G=$t/gate/scripts
+mkdir -p "$G"
+for f in check-verdict ci-verdict ci-merge ci-gate.sh ci-record-check ci-jobs ci-draw ci-full-run; do cp "$here/$f" "$G/"; done
+cat >"$G/mac-check" <<'X'
 [ "$1" != --count ] || { awk '{p += $1; f += $2} END {printf "passed=%d\nfailed=%d\nignored=0\n", p, f}' "$2"; exit; }
 for p in web tests-a-d fmt clippy binary; do echo "$p: a command"; done
 X
-printf 'web 5\ntests-a-d 7\n' >scripts/check-counts
+printf 'web 5\ntests-a-d 7\n' >"$G/check-counts"
 printf 'r/\n' >.gitignore
 echo one >src/a
-mkdir -p .github/workflows && printf 'jobs:\n  boundary:\n  tools-tests-docker-hub-npm:\n' >.github/workflows/ci.yml
+printf 'checks=(\n  "crates/core/tests/a.rs crates/core"\n  "crates/core/tests/b.rs crates/core"\n)\n' >scripts/boundary-check
+printf 'jobs:\n  boundary:\n  tools-tests-docker-hub-npm:\n' >.github/workflows/ci.yml
 git add . && git commit -qm base
 git push -q origin HEAD:refs/heads/dev
 
@@ -92,9 +107,32 @@ result() {
 	rm -f r/*
 	echo "$2 0" >"r/$1.$run.log"
 	printf 'part=%s\ntree=%s\nchecker=%s\nexit=%s\nseconds=1\nlog=%s\npassed=%s\nfailed=0\nignored=0\nos=Linux\nmachine=m\n' \
-		"$1" "$tree" "$(git hash-object scripts/mac-check)" "${3:-0}" "$(git hash-object "r/$1.$run.log")" "$2" >"r/$1.$run.result"
+		"$1" "$tree" "$(git hash-object "$G/mac-check")" "${3:-0}" "$(git hash-object "r/$1.$run.log")" "$2" >"r/$1.$run.result"
 	echo "tree=$tree" >"r/run.$run.end"
-	bash scripts/ci-verdict publish s r >/dev/null
+	bash "$G/ci-verdict" publish s r >/dev/null
+}
+# again: the drawn share of $sha run once more, by another session, later, with the
+# same counts, or $OTHER tests of tests-a-d. Nothing when there is no draw yet.
+again() {
+	local share tree p n
+	git checkout -q --detach "$sha"
+	! python3 -I "$G/ci-draw" check >/dev/null 2>&1 || { git checkout -q - && return; }
+	share=$(python3 -I "$G/ci-draw" | sed -n 's/^drawn .*: //p') || share=
+	[ -n "$share" ] || { git checkout -q - && return; }
+	tree=$(git rev-parse 'HEAD^{tree}')
+	rm -f r/*
+	run=$((run + 1))
+	printf 'tree=%s\nsession=z\ntime=%s\n' "$tree" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" >"r/run.$run.start"
+	for p in ${share//,/ }; do
+		n=0
+		case "$p" in web) n=5 ;; tests-a-d) n=${OTHER:-$(for ref in $(git for-each-ref --format='%(refname)' refs/remotes/draw/s); do git grep -h '^passed=' "$ref" -- 'results/tests-a-d.*.result' || true; done | tail -1 | cut -d= -f2)} ;; esac
+		echo "$n 0" >"r/$p.$run.log"
+		printf 'part=%s\ntree=%s\nchecker=%s\nexit=0\nseconds=1\nlog=%s\npassed=%s\nfailed=0\nignored=0\nos=Linux\nmachine=z\n' \
+			"$p" "$tree" "$(git hash-object "$G/mac-check")" "$(git hash-object "r/$p.$run.log")" "$n" >"r/$p.$run.result"
+	done
+	echo "tree=$tree" >"r/run.$run.end"
+	bash "$G/ci-verdict" publish z r >/dev/null
+	git checkout -q -
 }
 # branch <name> <file> <text>: one commit on the dev tip of now, the pull request.
 branch() {
@@ -105,14 +143,16 @@ branch() {
 	git push -q origin "+HEAD:refs/heads/pr"
 	sha=$(git rev-parse HEAD)
 }
+tip_here() { git fetch -q origin dev && git rev-parse FETCH_HEAD; }
 tip() { git -C "$ORIGIN" rev-parse dev; }
 failed=0
 # merge <name> <yes|no|untested> <words> [args of ci-merge]...
 merge() {
 	local name=$1 want=$2 words=$3 before out rc=0 ok=1
 	shift 3
+	[ -n "${ALONE:-}" ] || again
 	before=$(tip)
-	out=$(bash scripts/ci-merge "${PULL:-5}" "$sha" "$@" 2>&1) || rc=$?
+	out=$(bash "$G/ci-merge" "${PULL:-5}" "$sha" "$@" 2>&1) || rc=$?
 	case "$want" in
 	yes) [ "$rc" = 0 ] && [ "$(git -C "$ORIGIN" rev-parse 'dev^{tree}')" = "$(git rev-parse "$sha^{tree}")" ] || ok=0 ;;
 	no) [ "$rc" != 0 ] && [ "$(tip)" = "$before" ] || ok=0 ;;
@@ -126,10 +166,43 @@ merge() {
 	fi
 }
 
+# record <name> <words in the record of the last merge>
+record() {
+	if grep -qF -- "$2" <<<"$(git -C "$ORIGIN" log -1 --format=%B check-results/merged)"; then echo "ok   $1"; else
+		echo "FAIL $1: $(git -C "$ORIGIN" log -1 --format=%B check-results/merged)"
+		failed=1
+	fi
+}
+# Until dev has a gate: the judge is named, and is not the version's own.
+git checkout -q -b judge && cp "$G"/* scripts/ && git add scripts && git commit -qm "the gate"
+judge=$(git rev-parse HEAD)
+branch j0 src/a zero
+result web 5
+result tests-a-d 9
+merge "dev has no gate and no judge is named" no "name the reviewed one with --judge"
+merge "a judge that is no commit" no "no commit nobody" --judge nobody
+merge "a judge without a gate" no "has no scripts/ci-gate.sh" --judge "$(git commit-tree -m x "$(git rev-parse 'HEAD^{tree}')")"
+merge "a named judge" yes "judged by the scripts of $judge" --judge "$judge"
+record "and the record names it" "judge: $judge"
+git checkout -q -B j1 judge && git merge -q --no-edit "$(tip_here)"
+sha=$(git rev-parse HEAD)
+git push -q origin "+$sha:refs/heads/pr"
+result web 5
+result tests-a-d 9
+merge "a version that brings its own judge" no "it would judge itself" --judge "$judge"
+git push -q origin "$sha:refs/heads/dev"
+branch j2 src/a zero-two
+result web 5
+result tests-a-d 9
+merge "--judge when dev has a gate" no "--judge is over" --judge "$judge"
+
 branch a src/a two
 merge "no results: nothing merged" no "no results for tree"
 result web 5
 result tests-a-d 9
+export ALONE=1
+merge "tested, the drawn share not run again" no "no second result by a machine that may"
+unset ALONE
 merge "a tested commit: dev is its tree" yes "is the tested tree"
 
 branch b src/a three
@@ -146,7 +219,7 @@ result web 5
 result tests-a-d 8
 merge "fewer tests than the last merge" no "the last merge had 9"
 merge "accepted, but nobody said why" no "the last merge had 9" --accept tests-a-d
-bash scripts/ci-verdict reason s "tests-a-d=one removed" >/dev/null
+bash "$G/ci-verdict" reason s "tests-a-d=one removed" >/dev/null
 merge "fewer, said and accepted" yes "1 tests fewer than the last merge: one removed" --accept tests-a-d
 
 branch d src/a five
@@ -154,10 +227,10 @@ result web 5
 result tests-a-d 8 1
 result tests-a-d 8
 merge "red, then green: the red run is still there" no "tests-a-d: FAILED"
-bash scripts/ci-verdict reason s "tests-a-d=a full disk" >/dev/null
-merge "red, said, not accepted" no "red 1 of 2 runs"
+bash "$G/ci-verdict" reason s "tests-a-d=a full disk" >/dev/null
+merge "red, said, not accepted" no "red 1 of "
 merge "red, said and accepted" yes "passed too; said: a full disk" --accept tests-a-d
-if grep -qF 'red 1 of 2 runs' <<<"$(git -C "$ORIGIN" log -1 --format=%B check-results/merged)"; then echo "ok   the reason is on record"; else
+if grep -qF 'red 1 of ' <<<"$(git -C "$ORIGIN" log -1 --format=%B check-results/merged)"; then echo "ok   the reason is on record"; else
 	echo "FAIL the reason is not on record"
 	failed=1
 fi
@@ -167,18 +240,11 @@ result web 5
 result tests-a-d 8
 rm -f r/*
 printf 'tree=x\nsession=s\n' >r/run.99-1.start
-bash scripts/ci-verdict publish s r >/dev/null
+bash "$G/ci-verdict" publish s r >/dev/null
 merge "a start mark without an end" no "run 99-1 of s did not end"
-bash scripts/ci-verdict reason s "99-1=it was killed" >/dev/null
+bash "$G/ci-verdict" reason s "99-1=it was killed" >/dev/null
 merge "the same, said and accepted" yes "did not end: it was killed" --accept 99-1
 
-# record <name> <words in the record of the last merge>
-record() {
-	if grep -qF -- "$2" <<<"$(git -C "$ORIGIN" log -1 --format=%B check-results/merged)"; then echo "ok   $1"; else
-		echo "FAIL $1: $(git -C "$ORIGIN" log -1 --format=%B check-results/merged)"
-		failed=1
-	fi
-}
 branch docs docs/x.md words
 merge "documents only: merged without a verdict" yes "documents only"
 record "and it has a record" "by: documents only"
@@ -186,7 +252,7 @@ record "and it has a record" "by: documents only"
 said() {
 	local out
 	git fetch -q origin dev
-	out=$(RECORD_TRIES=1 bash scripts/ci-record-check FETCH_HEAD 2>&1)
+	out=$(RECORD_TRIES=1 bash "$G/ci-record-check" FETCH_HEAD 2>&1)
 	if { [ -z "$2" ] && ! grep -q '::warning' <<<"$out"; } || { [ -n "$2" ] && grep -qF -- "$2" <<<"$out"; }; then echo "ok   $1"; else
 		echo "FAIL $1: $out"
 		failed=1
@@ -210,9 +276,42 @@ if grep -qF 'tests-a-d 8' <<<"$(git -C "$ORIGIN" show check-results/merged:count
 	echo "FAIL the counts were lost"
 	failed=1
 fi
+# Where the heavy jobs wait for a hand or the switch, a light green says nothing.
+git fetch -q origin dev && git checkout -q -B h FETCH_HEAD
+printf '# vars.CI_HEAVY\njobs:\n  boundary:\n  tools-tests-docker-hub-npm:\n' >.github/workflows/ci.yml
+git add .github && git commit -qm h && git push -q origin "+HEAD:refs/heads/pr"
+sha=$(git rev-parse HEAD)
+merge "a change to the check, only its light run green" no "GitHub has no full run of this commit"
+export BY_HAND=failure
+merge "a change to the check, the full run red" no "is not green: failure rust (test)"
+export BY_HAND=success FULL_NAME='check (light checks only)'
+merge "a run by hand that was not full" no "GitHub has no full run of this commit"
+unset FULL_NAME
+merge "a change to the check, the full run green" yes "full run on GitHub (workflow_dispatch)"
+unset BY_HAND
+branch q src/a no-machines
+merge "no results and no full run" no "GitHub has no full run of this commit"
+export BY_HAND=failure
+merge "no results, the full run red" no "is not green: failure rust (test)"
+export BY_HAND=success
+merge "no results, a green full run in their place" yes "no verdict, but: full run on GitHub"
+record "and the record says so" "by: full run on GitHub"
+unset BY_HAND
+
+# The list of source checks: a line more is a change like any other, one less is not.
+branch b1 scripts/boundary-check "$(sed 's#^)#  "crates/core/tests/c.rs crates/core"\n)#' scripts/boundary-check)"
+result web 5
+result tests-a-d 8
+merge "a source check added" yes "is the tested tree"
+branch b2 scripts/boundary-check "$(grep -v b.rs scripts/boundary-check)"
+result web 5
+result tests-a-d 9
+merge "a source check taken away: no verdict counts" no "it changes the check itself"
+branch b3 scripts/boundary-check "$(sed '1a exit 0' scripts/boundary-check)"
+merge "a line added that is no check" no "it changes the check itself"
 # Merged past the command.
 branch g src/a by-hand
-gh api -X PUT 'repos/{owner}/{repo}/pulls/6/merge' -f merge_method=merge -f "sha=$sha" >/dev/null
+gh pr merge 6 --merge --match-head-commit "$sha"
 said "a merge without a record is said" "::warning title=merge without a record"
 
 branch dep src/a no-deploy
@@ -238,8 +337,9 @@ branch w src/a rehearsal
 # would <name> <exit> <words>
 would() {
 	local before out rc=0
+	again
 	before=$(git -C "$ORIGIN" for-each-ref)
-	out=$(bash scripts/ci-merge --would 5 "$sha" 2>&1) || rc=$?
+	out=$(bash "$G/ci-merge" --would 5 "$sha" 2>&1) || rc=$?
 	if [ "$rc" = "$2" ] && grep -qF -- "$3" <<<"$out" && [ "$(git -C "$ORIGIN" for-each-ref)" = "$before" ]; then echo "ok   $1"; else
 		echo "FAIL $1 (exit $rc): $out"
 		failed=1
@@ -289,7 +389,11 @@ if [ "$sha" != "$n1" ] && [ "$(git rev-parse "$sha^{tree}")" = "$(git rev-parse 
 	failed=1
 fi
 git push -q origin "+$sha:refs/heads/pr"
-merge "the second, on the results it had before" yes "is the tested tree"
+export DEPLOY=skipped
+merge "the second, deploy skipped and green nowhere" no "is not green: skipped"
+export TWIN=$n1
+merge "the second, on the results it had before, deploy green on the same tree" yes "is the tested tree"
+unset DEPLOY TWIN
 export PULL=5
 
 # The first is red: the second goes back with it, green as it is.
