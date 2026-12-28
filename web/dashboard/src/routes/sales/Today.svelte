@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { Button } from '$lib/components';
 	import { jalaliDay } from '$lib/jalali';
-	import { SALES } from '$lib/messages/sales';
+	import { SALES } from './messages';
 	import { dayIn } from '../crm/logic';
 	import type { Deal, Today } from './logic';
 

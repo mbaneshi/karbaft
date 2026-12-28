@@ -1,5 +1,5 @@
 import type { MenuDecl, MenuEntry } from '$lib/menu';
-import { SALES } from '$lib/messages/sales';
+import { SALES } from './messages';
 
 /** The sales desk (#377), right after the pipeline's queue (order 23), only with the CRM's deals. */
 export const menu: MenuDecl = ({ entities }): MenuEntry[] =>

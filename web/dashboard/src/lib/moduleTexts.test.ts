@@ -105,3 +105,14 @@ describe('a module that brings texts brings every language', async () => {
 		});
 	}
 });
+
+/** The check lib/messages/en.test.ts makes for the shared twins, for the twins that live in a module's folder. */
+describe('the English twins in a module folder hold no Persian or Arabic script', () => {
+	const twins = import.meta.glob<string>('../routes/*/en/*.ts', { query: '?raw', import: 'default', eager: true });
+	it('found twins', () => expect(Object.keys(twins).length).toBeGreaterThan(1));
+	for (const [file, text] of Object.entries(twins)) {
+		it(file.replace('../routes/', ''), () => {
+			expect(text.match(/[\u0600-\u06FF]/g) ?? []).toEqual([]);
+		});
+	}
+});

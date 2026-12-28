@@ -1,8 +1,8 @@
 /** Copy of the sales desk (#377): every deal in one table. */
 import { faDigits } from '$lib/components/digits';
 import { bilingual } from '$lib/i18n';
-import { SALES as EN_SALES } from './en/sales';
-import { SALES as PT_SALES } from './pt/sales';
+import { SALES as EN_SALES } from './en/messages';
+import { SALES as PT_SALES } from './pt/messages';
 
 export const SALES = bilingual({
 	title: 'میز فروش',
