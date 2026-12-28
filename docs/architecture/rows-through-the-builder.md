@@ -67,6 +67,7 @@ function, `register(builder, pool)`.
 | `plans` | `plans.save`, `plans.refund` |
 | `translations_view` | `translation.set`, `translation.delete` |
 | `supervise` | `job.pause`, `job.list`, `job.stop` |
+| `colleagues` | `colleagues.end_turns`; the roles are still made at start, as before, by a call of its own |
 
 ## The others
 
