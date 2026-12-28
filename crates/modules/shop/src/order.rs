@@ -653,7 +653,12 @@ impl Entity for Order {
             jalali::persian_digits(&order.number.to_string())
         );
         let now = timestamp(ctx);
-        order.agreed_to = crate::order_pages::consent_text(ctx.lang).to_owned();
+        let agreed_to = crate::order_pages::consent_text(ctx.lang);
+        // A record of consent with nothing in it is worse than no order.
+        if agreed_to.is_empty() {
+            return Err(anyhow::anyhow!("shop.order.agree has no text").into());
+        }
+        order.agreed_to = agreed_to.to_owned();
         order.agreed_at = Some(now.clone());
         order.placed_at = Some(now);
         order.items = String::new();

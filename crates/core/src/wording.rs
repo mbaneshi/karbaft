@@ -15,6 +15,12 @@ static TABLE: RwLock<Vec<Entries>> = RwLock::new(Vec::new());
 
 /// Adds a module's entries (once per table, however often the module is built).
 pub fn register(entries: Entries) {
+    // A table written key first has this very type and would lose its words
+    // in silence: a key has a `.` or a `_`, a language code has neither.
+    assert!(
+        entries.iter().all(|(code, _)| !code.contains(['.', '_'])),
+        "a word table is language -> [(key, text)]"
+    );
     let mut t = TABLE.write().expect("wording lock");
     if !t.iter().any(|e| std::ptr::eq(*e, entries)) {
         t.push(entries);
@@ -46,6 +52,12 @@ mod tests {
         ("en", &[("toy.hello", "Hello")]),
         ("de", &[("toy.hello", "Hallo")]),
     ];
+
+    #[test]
+    #[should_panic(expected = "a word table is language")]
+    fn a_table_written_key_first_is_refused() {
+        register(&[("toy.hello", &[("fa", "سلام")])]);
+    }
 
     #[test]
     fn a_language_is_there_only_where_the_module_wrote_it() {

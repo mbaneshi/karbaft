@@ -296,30 +296,36 @@ mod tests {
         ] {
             let (_, table) = source.split_once(table_start).expect("a table");
             let (table, _) = table.split_once("\n];").expect("its end");
-            // Each entry: its key, then its texts up to the next key.
-            let parts: Vec<&str> = table.split('"').collect();
-            let mut current: Option<&'static str> = None;
-            for (i, p) in parts.iter().enumerate() {
-                let is_key = p.strip_prefix(prefix).is_some_and(|rest| {
-                    !rest.is_empty()
-                        && rest.chars().all(|c| {
-                            c.is_ascii_lowercase() || c.is_ascii_digit() || c == '.' || c == '_'
-                        })
-                });
-                if is_key {
-                    current = Some(p);
-                    keys.entry(*p).or_insert(false);
-                } else if *p == "pt"
-                    && let Some(key) = current
-                    && parts
-                        .get(i.wrapping_sub(1))
-                        .is_some_and(|b| b.trim_end().ends_with('('))
-                {
-                    keys.insert(key, true);
+            for (code, key, _) in rows(table) {
+                if key.starts_with(prefix) {
+                    *keys.entry(key).or_insert(false) |= code == "pt";
                 }
             }
         }
         keys
+    }
+
+    /// The entries of a module's word table as its source spells them:
+    /// language, key, and the text where it is written as a string. A table
+    /// is one block for each language: `("pt", &[("key", "text"), ..])`.
+    fn rows(source: &'static str) -> Vec<(&'static str, &'static str, Option<&'static str>)> {
+        let parts: Vec<&str> = source.split('"').collect();
+        let mut out = Vec::new();
+        let mut code = "";
+        // Strings are the odd parts; the one before each ends in `(` where
+        // the string opens a block or an entry.
+        for i in (1..parts.len().saturating_sub(1)).step_by(2) {
+            if !parts[i - 1].trim_end().ends_with('(') {
+                continue;
+            }
+            let after = parts[i + 1].trim();
+            if ["fa", "ar", "en", "pt"].contains(&parts[i]) && after.contains("&[") {
+                code = parts[i];
+            } else if !code.is_empty() && after.starts_with(',') {
+                out.push((code, parts[i], (after == ",").then(|| parts[i + 2])));
+            }
+        }
+        out
     }
 
     /// The Portuguese texts the modules carry in their own tables.
@@ -329,14 +335,9 @@ mod tests {
             include_str!("../../modules/appointments/src/block.rs"),
             include_str!("../../modules/appointments/src/booking_words.rs"),
         ] {
-            // `("pt", "...")`, on one line or as rustfmt splits it.
-            let parts: Vec<&str> = source.split('"').collect();
-            for (i, p) in parts.iter().enumerate() {
-                if *p == "pt"
-                    && parts[i - 1].trim_end().ends_with('(')
-                    && parts[i + 1].trim() == ","
-                {
-                    out.push(parts[i + 2]);
+            for (code, _, text) in rows(source) {
+                if code == "pt" {
+                    out.extend(text);
                 }
             }
         }

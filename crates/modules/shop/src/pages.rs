@@ -542,7 +542,10 @@ mod tests {
                 assert_eq!(buying_words(text), [""; 0], "{key}: {text}");
             }
         }
-        let fa = |key: &str| WORDING.iter().find(|(k, _)| *k == key).unwrap().1[0].1;
+        let fa = |key: &str| {
+            let (_, texts) = WORDING.iter().find(|(code, _)| *code == "fa").unwrap();
+            texts.iter().find(|(k, _)| *k == key).unwrap().1
+        };
         assert_eq!(fa("shop.request"), "درخواست خرید");
     }
 

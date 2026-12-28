@@ -549,21 +549,27 @@ const WORDING: &[(&str, &[(&str, &str)])] = &[
 /// What the buyer's tick agreed to, in the page's language; stored on the
 /// order.
 pub(crate) fn consent_text(lang: Option<Lang>) -> &'static str {
-    let texts = WORDING
-        .iter()
-        .find(|(key, _)| *key == "shop.order.agree")
-        .map(|(_, texts)| texts);
     let code = match lang.unwrap_or_default() {
         Lang::Fa => "fa",
         Lang::Ar => "ar",
         _ => "en",
     };
-    texts
-        .and_then(|t| t.iter().find(|(c, _)| *c == code))
+    WORDING
+        .iter()
+        .find(|(block, _)| *block == code)
+        .and_then(|(_, texts)| texts.iter().find(|(key, _)| *key == "shop.order.agree"))
         .map_or("", |(_, text)| text)
 }
 
 pub(crate) fn register(m: &mut ModuleBuilder) {
+    // An order stores this sentence as what the buyer agreed to: a site does
+    // not start with it missing in a language.
+    for lang in [Lang::Fa, Lang::Ar, Lang::En] {
+        assert!(
+            !consent_text(Some(lang)).is_empty(),
+            "shop.order.agree has no text for {lang:?}"
+        );
+    }
     m.wording(WORDING);
     m.public_page(PublicPage {
         path: "/cart",
