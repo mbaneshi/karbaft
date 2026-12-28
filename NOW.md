@@ -1,6 +1,6 @@
 # Now
 
-**Updated: 2026-12-28 10:25 Tehran** by session 5, the supervisor. State of the hour: `.claude/skills/takeover/supervisor brief`.
+**Updated: 2026-12-28 10:28 Tehran** by session 5, the supervisor. State of the hour: `.claude/skills/takeover/supervisor brief`.
 The role and its limits: `docs/operations/SUPERVISOR_MANDATE.md`. The script and the mandate are in `dev` since #1390;
 FD-64 to FD-69 are in `dev` since carrier 1 (#1391).
 
@@ -53,7 +53,9 @@ evolvable platform is." Row FD-73 on `docs/fd-73-debt-first`.
 
 **A second merger (the founder, 28 December, about 10:09).** "One queue, two people", in translation; if repeated CI work comes back, one merger again. Proposed by session 5, not yet confirmed: `1` keeps versions, installs, kernel changes and everything with a second run or a founder's yes; `4` merges pure moves only. **Until session 3's text is in `dev` and `scripts/move-only` (`contract-file`, reviewed by 7) is proven, only `1` merges.** The queue is the table above, in its order; each item is built on the one before it, so that a merge leaves the results behind it valid. From the start of a version's test until its tag nobody else merges; moves are tested on top of that version and go in right after the tag. A pure move needs no second session's run; the script says what one is, not its author.
 
-**A page that fails the readability measure is not published (the founder, 28 December, about 10:25; FD-84).** A draft is always saved and only publishing is refused; the refusal offers the nearest value that passes; old pages are not touched. `engine-spec` builds it. The other measures stay "refused" by the earlier default.
+**A page that fails a quality measure is not saved (the founder's own text, 28 December, about 10:30; FD-84, replaces what stood here at 10:25).** The message names the nearest value that passes, one click takes it; only what is added or changed is measured; measures that don't stop a visitor (weight, number of glass surfaces) only warn. Always refused: unreadable text, covered text or button, broken at phone width, endless motion without a stop, no keyboard access. `engine-spec` builds it, `export` for fonts and video.
+
+**Moves are asked once for each row of LEAVES.md (the founder, 28 December, about 10:27; FD-85),** not for each piece, and only for what `scripts/move-only` calls a pure move. No row has its yes yet. Lasting names, stored shapes and customer sites are asked separately.
 
 **Who tests what, the same for every version, with Node 26 (the version in `ci.yml`; results with another one don't count for a release):** `CI throughput`: web, fmt, binary, both browser parts, the four clippy · `shop`: without-leads, module-list, release, cad, cad-module, mcp, all-features, tests-p-z · `Mbaneshi karbaft`: tests-a-d, tests-e-o, tests-unit, tests-doc, boundary · `contract-file`: every pack there and back. Nobody repeats another's part; a run that is stopped gets its reason in the same minute.
 
