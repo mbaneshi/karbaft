@@ -119,3 +119,34 @@ In a throwaway join of `a57308b07` with each head; nothing of it is on a branch.
 | + the form fields (`claude/form-fields-on-line-a`) | 19,640 | 97 |
 
 So line A with its repair: +783 lines, +9 doors; the form fields on top: +17 lines, +1 door. Other rows moved in the same join, all three pieces together: "Agent and brief" 7,321 to 7,322, "Stays: server" 7,920 to 7,964, "Stays: kernel" 21,373 to 21,521. No `Raises:` line is written for any of this and nothing was made smaller for it: it is one question to the founder for all interface pieces together.
+
+## The badge after session 2's look (`8e7eabbea`, pictures `f8affde9c`)
+
+- A split badge (`fill: half`) wrapped its label at 360 px inside the dark half while the pale half stood empty. The dark half now takes the width of its label, the pale half the rest, never under 1.5em; where there is room the halves are equal as before.
+- A number badge set tabular figures, which part Persian digits, and "۱۰۰" nearly filled the circle. One and two digits stand in a circle; from the third on the badge is a pill. Digits differ in width ("۱۰۰" is narrower than "۵۵"), so the template marks a number of more than two characters with a class. No new key, no new value.
+- `e2e-site/badge.spec.ts` (line A's own test) says the new shape: a circle is asked of one and two digits and a pill of three; a half's label stands on one line, its half is one half where the badge does not fill its line, and the pale half keeps 16 px.
+- The four reference pictures were drawn again in `mcr.microsoft.com/playwright:v1.66.0-noble` by `badge.spec.ts` alone; only those four files changed. Run there again without updating, `surface.spec.ts` and `badge.spec.ts`: 13 of 13. To be looked at by eye: `web/dashboard/e2e-site/__screenshots__/badge.spec.ts/badge-{light,dark}-{360,1280}.png`.
+
+## The doors of the row "Page builder and look" (`b4d604270`)
+
+Counted as above, in a throwaway join with `a57308b07`. Line A took the row from 87 doors to 96: ten new names and one that went. All ten are names of `crates/core/src/stored_shapes.rs`, a file of the row "Stays: kernel", taken by `crates/core/src/site/node.rs`; `core::sdk` opens none of them. None comes from `core/style_labels.rs`: that file takes no kernel name past `core::sdk`.
+
+| Name | Where the row takes it | What for | Would a name `core::sdk` opens do? | Now |
+|---|---|---|---|---|
+| `LOOK_HOVERS` | `node.rs`, handed on only | the hover steps that came with the look | not needed: nobody used it through `node.rs` | closed |
+| `LOOK_STYLE` | `node.rs`, handed on only | the style keys of the look | not needed, the same | closed |
+| `WRITES_LOOK` | `node.rs`, handed on only | the switch as a constant | not needed, the same: `writes_look` is what is asked | closed |
+| `refuse_unwritten` | `node.rs` hands it on; `server/pack.rs` asks it for a pack | the save gate | no; it took the place of `refuse_place_writes`, a door before line A | stays (no rise) |
+| `style_help` | `node.rs` hands it on; `crates/engine/src/assistant/prompt.rs` reads it there | what the assistant is told about read-only style | no: the engine needs a public path, and `core::sdk` has no such name | stays |
+| `write_look_in_tests` | `node.rs` hands it on | the tests' switch (ten test files call it there) | no: a test switch is not a module's name | stays |
+| `writes_look` | `node.rs`, `kept_blocks` | whether the kept block types are offered | no | stays |
+| `LOOK_BLOCKS` | `node.rs`, `kept_blocks` | which block types are only kept | no | stays |
+| `unwritten_keys` | `node.rs`, `kept_keys` and the editor's style forms | which style keys have no control | no | stays |
+| `drop_new_hovers` | `node.rs`, the editor's style forms | takes the new hover steps out of the form of `hover` | no | stays |
+
+Two doors that were there before line A are no longer used since it and are closed with the three: `PLACE_HELP` (`style_help` took its place) and `PLACE_REFUSED`. So the row has 91 doors: 87 at the start, +7 that stay, −3 that went (`PLACE_HELP`, `PLACE_REFUSED`, `refuse_place_writes`).
+
+What would close the seven that stay needs a new name and is not done: the kept lists and the editor's forms asked through one name of the kernel instead of five (`writes_look`, `LOOK_BLOCKS`, `unwritten_keys`, `drop_new_hovers` would become one or two), and a public path for `style_help` and the test switch that is not the page builder.
+
+With `b4d604270` the row stands at 19,627 lines and 91 doors (it was 19,623 and 96 before the badge's two rules and this commit). The kernel circle fell by one line, to 17,941.
+
