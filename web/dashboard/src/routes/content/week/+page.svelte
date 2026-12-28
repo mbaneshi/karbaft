@@ -264,6 +264,7 @@
 	.list,
 	.item {
 		display: grid;
+		grid-template-columns: minmax(0, 1fr);
 		gap: var(--space-gap-stack);
 	}
 	section {
@@ -275,6 +276,10 @@
 	}
 	h2 {
 		font-size: var(--font-size-md);
+	}
+	.head > :global(a),
+	.text {
+		overflow-wrap: anywhere;
 	}
 	.muted {
 		color: var(--color-text-muted);
