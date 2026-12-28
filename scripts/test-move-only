@@ -293,8 +293,8 @@ PAGE = """| Row | Where it goes | Lines | Doors | Calls |
 
 ## Files
 
-- **Words** `server/words.rs`, `server/limits.rs`
-- **Stays: kernel** `core/text.rs`
+- **Words** `server/words.rs`, `server/limits.rs`, `server/spare.rs`
+- **Stays: kernel** `core/text.rs`, `server/other.rs`
 """
 LEAVES = "docs/architecture/LEAVES.md"
 
@@ -410,6 +410,9 @@ def main():
         git(tree, "checkout", "-q", "-f", "-B", "fault", base)
         git(tree, "clean", "-q", "-fd")
         write(tree, LEAVES, PAGE)
+        write(tree, "crates/server/src/spare.rs", "pub fn spare() {}\n")
+        edit("crates/server/src/lib.rs", "pub mod words;\n", "pub mod spare;\npub mod words;\n")(tree)
+        tidy(tree)
         mapped = commit(tree, "base with the map")
         git(tree, "push", "-q", "-f", "origin", f"{mapped}:dev")
 
@@ -417,14 +420,32 @@ def main():
             edit(W, "pub fn twice(n: usize) -> usize {\n    n * 2\n}\n\n", "")(t)
             add("crates/server/src/other.rs", "\npub fn twice(n: usize) -> usize {\n    n * 2\n}\n")(t)
 
+        def spare_into_a_row_that_stays(t):
+            os.remove(os.path.join(t, "crates/server/src/spare.rs"))
+            edit("crates/server/src/lib.rs", "pub mod spare;\n", "")(t)
+            add("crates/server/src/other.rs", "\npub fn spare() {}\n")(t)
+
+        name = "4 a whole file moved into a row that stays"
+        if only in name:
+            git(tree, "checkout", "-q", "-f", "-B", "fault", mapped)
+            git(tree, "clean", "-q", "-fd")
+            spare_into_a_row_that_stays(tree)
+            edit(LEAVES, "| 40 |", "| 36 |")(tree)
+            code, out = run(tree, mapped, commit(tree, name), script)
+            report(name, code == 1 and "not counted: Words lines 40 -> 36" in out
+                   and "no guard counter and no LEAVES row" in out, out)
+
         for name, change, passes, reason in (
             ("4 a row of the map falls", edit(LEAVES, "| 40 |", "| 36 |"), True, "MOVE ONLY"),
             ("4 a row of the map falls and one that stays grows",
              both(edit(LEAVES, "| 40 |", "| 36 |"), edit(LEAVES, "| 9 |", "| 13 |")), True, "MOVE ONLY"),
             ("4 a row of the map rises", edit(LEAVES, "| 40 | 1 |", "| 36 | 2 |"), False, "doors went up"),
-            ("4 a file changes its row", edit(LEAVES, "`server/words.rs`, `server/limits.rs`\n- **Stays: kernel** ",
-                                              "`server/limits.rs`\n- **Stays: kernel** `server/words.rs`, "),
-             False, "stands in another row"),
+            ("4 a file relabelled into a row that stays",
+             edit(LEAVES, "`server/words.rs`, `server/limits.rs`, `server/spare.rs`\n- **Stays: kernel** ",
+                  "`server/limits.rs`, `server/spare.rs`\n- **Stays: kernel** `server/words.rs`, "),
+             False, "list of files changed"),
+            ("4 a list of files grows", edit(LEAVES, "`core/text.rs`,", "`core/text.rs`, `core/sdk.rs`,"),
+             False, "list of files changed"),
         ):
             if only not in name:
                 continue
