@@ -80,7 +80,6 @@ export interface ScreenDocument {
 
 /** How a document names a word of its module's words. Declared first: `SCREENS` words a document as it loads. */
 const TEXT = 'text:';
-const FIELD = /^\{\{item\.[a-z][a-z0-9_]*\}\}$/;
 
 /** A JSON file as a document; its shape is checked by the server test, not here. */
 const document = (file: unknown) => file as ScreenDocument;
@@ -139,8 +138,8 @@ export function frameErrors(doc: object): string[] {
 		for (const [k, x] of Object.entries(keys(at, v, known))) {
 			if (!known.includes(k)) continue;
 			if (typeof x !== 'string' || !x) out.push(`${at}.${k} must be a text key.`);
-			// a value from the record is the whole value: no text around it, no second one, no expression
-			else if (x.includes('{{') && !FIELD.test(x)) out.push(`${at}.${k} must be words, or one {{item.field}} alone.`);
+			// a record's value needs the screen's declared main read, and no document has one yet
+			else if (x.includes('{{')) out.push(`${at}.${k} must be words: the document declares no main read.`);
 		}
 	};
 	const d = keys('the document', doc, ['shape', 'screen', 'arguments', 'header', 'states', 'root']);

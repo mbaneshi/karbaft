@@ -296,11 +296,58 @@ describe('screen documents', () => {
 			expect([home.approvals, home.nothingWaiting, home.nothingWaitingText, home.usageReport]).toEqual([inbox.title, inbox.empty, inbox.emptyText, usage.nav]);
 	});
 
-	it('a value from the record is the whole value of a key, or refused', () => {
-		const d = FILES['daftar-table.json'];
-		expect(frameErrors(d)).toEqual([]);
-		for (const title of ['جدول {{item.title}}', '{{item.title}}{{item.title}}', '{{item.title | upper}}', '{{user.name}}'])
-			expect(frameErrors({ ...d, header: { title } }), title).toEqual(['header.title must be words, or one {{item.field}} alone.']);
+	it('a header takes no value from a record while no document declares a main read', () => {
+		const d = FILES['bazdid-overview.json'];
+		expect(frameErrors(worded({ ...d, header: { title: '{{item.title}}' } }, BAZDID))).toEqual(['header.title must be words: the document declares no main read.']);
+	});
+
+	it('a document holds no visible text of its own: a text key or one whole {{item.x}}', () => {
+		const VISIBLE = ['label', 'title', 'description', 'caption', 'more', 'emptyTitle', 'emptyText'];
+		const VALUE = /^(text:[A-Za-z0-9_.]+|\{\{item\.[a-z][a-z0-9_]*\}\})$/;
+		const raw: string[] = [];
+		const walk = (at: string, v: unknown) => {
+			if (typeof v !== 'object' || v === null) return;
+			for (const [k, x] of Object.entries(v)) {
+				if (VISIBLE.includes(k) && typeof x === 'string' && !VALUE.test(x)) raw.push(`${at}.${k}: ${x}`);
+				else walk(`${at}.${k}`, x);
+			}
+		};
+		for (const [file, d] of Object.entries(FILES)) walk(file, { header: (d as { header?: unknown }).header, states: (d as { states?: unknown }).states, root: d.root });
+		expect(raw).toEqual([]);
+	});
+
+	it("the words of the operator home are today's messages, in every language", () => {
+		type Messages = { HOME: typeof EN_HOME; INBOX: typeof EN_INBOX; FLEET: typeof EN_FLEET; REQUESTS: typeof EN_REQUESTS; USAGE: typeof EN_USAGE };
+		const WORDS: [id: string, prop: string, word: (m: Messages) => string][] = [
+			['waiting', 'title', (m) => m.HOME.sections.waiting],
+			['fleet', 'title', (m) => m.HOME.sections.fleet],
+			['requests', 'title', (m) => m.HOME.sections.requests],
+			['money', 'title', (m) => m.HOME.sections.money],
+			['waiting', 'more', (m) => m.INBOX.title],
+			['fleet', 'more', (m) => m.FLEET.nav],
+			['requests', 'more', (m) => m.REQUESTS.nav],
+			['money', 'more', (m) => m.USAGE.nav],
+			['waiting-list', 'emptyTitle', (m) => m.INBOX.empty],
+			['waiting-list', 'emptyText', (m) => m.INBOX.emptyText],
+			['fleet-list', 'emptyTitle', (m) => m.FLEET.empty],
+			['fleet-list', 'emptyText', (m) => m.FLEET.emptyText],
+			['requests-list', 'emptyTitle', (m) => m.HOME.noRequests],
+			['requests-list', 'emptyText', (m) => m.HOME.noRequestsText]
+		];
+		// vitest runs in Persian, so these are the Persian copies
+		const fa = { HOME, INBOX, FLEET, REQUESTS, USAGE } as unknown as Messages;
+		const en: Messages = { HOME: EN_HOME, INBOX: EN_INBOX, FLEET: EN_FLEET, REQUESTS: EN_REQUESTS, USAGE: EN_USAGE };
+		expect(fa.INBOX.title).not.toBe(en.INBOX.title);
+		// Portuguese shows the English here on purpose (ENGLISH_IN_PORTUGUESE)
+		for (const [lang, messages] of [
+			['fa', fa],
+			['en', en],
+			['pt', en]
+		] as const) {
+			const root = worded(FILES['operator-home.json'], homeWords(lang)).root;
+			for (const [id, prop, word] of WORDS) expect(node(root, id).props?.[prop], `${lang} ${id}.${prop}`).toBe(word(messages));
+		}
+		expect(SCREENS['operator-home']).toEqual(worded(FILES['operator-home.json'], homeWords('fa')));
 	});
 
 	it('the operator home is filled with nothing, and a fill is a copy', () => {

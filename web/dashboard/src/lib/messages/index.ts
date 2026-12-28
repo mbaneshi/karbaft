@@ -81,7 +81,7 @@ const PROBLEMS: Record<string, string> = Object.assign(
 	...Object.values(featureModules).map((m) => m.PROBLEMS ?? {})
 );
 
-const PROBLEM_FALLBACK = bilingual('خطایی رخ داد. دوباره امتحان کنید.', en.PROBLEM_FALLBACK, 'Algo correu mal. Tente novamente.');
+const PROBLEM_FALLBACK = bilingual('خطایی رخ داد. دوباره امتحان کنید.', en.PROBLEM_FALLBACK);
 
 export function problemMessage(p: Problem): string {
 	if (p.code === 'agent.paused' && p.unfinished) return stoppedReply(p.charged_rial);

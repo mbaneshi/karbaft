@@ -5,10 +5,6 @@
     "table": { "node": "rows", "where": "table", "example": "site_post" },
     "open": { "node": "rows", "prop": "openKey", "example": "tax-1405" }
   },
-  "header": {
-    "title": "{{item.title}}",
-    "description": "{{item.description}}"
-  },
   "root": {
     "id": "",
     "type": "view",
