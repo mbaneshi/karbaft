@@ -1,14 +1,29 @@
 <script lang="ts">
 	import { base } from '$app/paths';
+	import { modules } from '$lib/api/modules';
 	import { PageHeader } from '$lib/components';
-	import { LESSONS } from '$lib/lessons';
+	import { LESSONS, type Lesson } from '$lib/lessons';
+	import { closedHere } from '$lib/menu';
 	import { GUIDE } from '$lib/messages/guide';
+	import { session } from '$lib/session.svelte';
+
+	/** Record types of the modules that are on; a module's lesson waits for its own. */
+	let on = $state<string[]>([]);
+	$effect(() => {
+		void modules().then(
+			(list) => (on = list.filter((m) => m.enabled).flatMap((m) => m.entities.map((e) => e.type))),
+			() => (on = [])
+		);
+	});
+	/** As in the menu: never on a currency the module's screen cannot handle, nor while it is unknown. */
+	const opens = (l: Lesson) => !l.needs || (on.includes(l.needs) && !!session.currency && !closedHere(session.currency, l.screen?.href ?? ''));
+	const lessons = $derived(LESSONS.filter(opens));
 </script>
 
 <PageHeader title={GUIDE.title} description={GUIDE.description} />
 
 <ul class="lessons">
-	{#each LESSONS as lesson (lesson.id)}
+	{#each lessons as lesson (lesson.id)}
 		<li>
 			<a href="{base}/guide/{lesson.id}">{lesson.title}</a>
 			<p>{lesson.answer}</p>
