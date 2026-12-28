@@ -1,12 +1,16 @@
 # Now
 
-**Updated: 2026-12-28 10:35 Tehran** by session 5, the supervisor. State of the hour: `.claude/skills/takeover/supervisor brief`.
+**Updated: 2026-12-28 10:42 Tehran** by session 5, the supervisor. State of the hour: `.claude/skills/takeover/supervisor brief`.
 The role and its limits: `docs/operations/SUPERVISOR_MANDATE.md`. The script and the mandate are in `dev` since #1390;
 FD-64 to FD-69 are in `dev` since carrier 1 (#1391).
 
 ## Eight hours without the founder (28 December, 10:33 to about 18:30; goes before everything below)
 
 The founder, to session 5: work goes on without them. **Nobody waits; nobody asks them.** Their words in translation:
+
+**STOP ON MERGES since about 10:30: GitHub starts no job** ("recent account payments have failed or your spending limit needs to be increased"). Without a green `boundary` and `deploy` on GitHub nothing is merged; only the founder can settle it, and they have been told. Nobody looks for a way around it. Building, second runs and the cloud checks go on, so that the queue is ready when it opens. A red `boundary`, `changes` or `check` of a few seconds on your pull request is this, not your code.
+
+**Nothing is loosened (the founder, 10:38):** in these hours no test, counter, measure or reference picture is loosened, removed or redefined. If a piece can't go on without it, the piece is put aside. A test that moves with its code keeps its name and its expectation.
 
 - **Without asking:** push forward everything that stands in `KERNEL.md`, `LEAVES.md` and `UI_ENGINE.md`: build, test, merge. A pure move merges on the machine's five conditions and green CI. A kernel change merges after a second session's run and green CI (FD-63). A new lasting name is read by `F`; no answer: it stays on its branch, take the next thing. Repairs, internal names, order and division of work are ours.
 - **Not without the founder:** changing a reference picture, or anything that changes the visible look (prepare it, don't release it) · a new stored name or shape that a live site WRITES (reading is fine) · changing the definition of a guard counter or a measure, or raising one · anything that goes out: messages to customers, money, real service keys, customer sites · releases on karbaft.ir beyond today's rules · anything that doesn't fit the three documents.
@@ -19,20 +23,28 @@ How session 5 reads it, so that nobody has to guess: a counter may not stand hig
 
 | Who | Now | Then |
 |---|---|---|
-| `contract-crate` | the door without any raise: the old definition of the language count back; circle, raw calls and SQLite types not above `dev`; a way to register less for the new one, if there is an honest one (`F`) | if it can't be done without a raise: aside, then row "Tasks and colleagues' work" |
-| `mcp` | P1 without a raise: one SDK name that no module uses goes for `Caller`; the circle not above `dev`; F's three points | row "Keys and MCP" |
-| `shop` | its eight test parts for every version | row "Search engines": closed doors to zero first; the shop's file after the door |
+| `contract-crate` | the owner's door is put aside for the founder, but made ready (`F`, 10:38): second run by `13`, the change to the language count taken out into its own branch, the three added reads named; one question instead of three | row "Tasks and colleagues' work": closed doors that need no new name |
+| `mcp` | P1: `Caller` comes, one dead SDK name goes (`F` agrees: dead by the compiler, not by search; `SourceRead` only after asking `modular`; both named in the commit); `F`'s three earlier points | row "Keys and MCP" |
+| `shop` | its eight test parts for every version; its own file made ready on top of the owner's door, so that one yes moves both | row "Search engines": closed doors first |
 | `provision-fixes` | row "Offers and demo links" | row "Members and plans", doors only |
 | `modular` | the map's second reading; the trial of a new module on `dev` | row "Content plan" |
 | `steward worker 2` | row "Visitor numbers", doors only | row "Notices and inbox", doors only |
 | `module-db`, `module-texts` | as written further below | |
 | `contract-file` | packs for every version; `scripts/move-only` with planted faults | review by `7` |
-| `CI throughput`, `Mbaneshi karbaft` | their test parts for every version | `Mbaneshi karbaft`: form fields, reading only |
+| `CI throughput` | its test parts for every version; second runs of #1422 (colour pairs) and #1423 (readability tests) | the look version: the inbox table with columns 25/30/45, before and after, prepared only |
+| `Mbaneshi karbaft` | its test parts for every version | form fields, reading only |
 | `cell-spec`, `cell-design` | line A and `drift`, reading only, the circle not above `dev` | the next capability of UI_ENGINE.md in their column |
 | `engine-spec`, `export` | the free value and what refuses or warns | `export`: weight of a page as Rust renders it, warns only |
 | `15`, `13` | second runs, never of their own pieces | |
 | `Karbaft platform audit` | two faults in shared parts; screens from data; what changes the look is prepared only | |
-| `2` | the eye: one line of verdict for every prepared picture | motion as data, with F's three answers |
+| `2` | verdicts done (`local/motion-as-data` 274f2a447, `docs/operations/2026-12-28-picture-verdicts.md`) | the eye for every new picture |
+| `steward worker 3` | **THE REVIEWER. Builds nothing.** Runs everything on `dev`, all 22 parts, not only what changed: now on 67052936f, then after every two or three merges | a red holds the queue: `1` looks at its last result before each merge |
+| `7` | watches the rule above: did anything since 2d894e94a loosen, remove or redefine a test, counter, measure or picture? In `dev` and in every branch of the queue | review of `scripts/move-only` |
+| `steward worker 1` | no code: door by door for the rows "Members and plans", "Sign-in and staff", "Notices and inbox", "Packs and samples": the name, the file, what in `core::sdk` does the same today, or "needs `F`" | |
+| `Karbaft architecture review` | reading only, nothing pushed: the same for "Files" and "Languages", in its own window | |
+| `accounts` | #1453 (the program doesn't depend on file times) for a second run | a pack with a second language in there-and-back: adds a check, takes none away |
+
+**The watch.** Session 5 looks every hour at every session, the queue and `dev`, wakes who is silent or gives the piece to somebody else. If the time at the top of this page is older than 90 minutes, `13` does the round and `1` merges nothing new until 5 answers. `F` measures `dev` every hour on its own and reports only to the founder. `cell-design`'s table in its own file is on `claude/style-labels-own-file` (9d430e00), for line A. Open for `F`: whether "turning" is only an element in place or also a moving ground, and whether "floating" includes a breathing glow (`2`).
 
 A row is done when both its numbers are zero; a piece counts when at least one of them is lower and none is higher. Take the closed doors first: replace a kernel name outside `core::sdk` by one a module may use already. A door that needs a new SDK name is written down for `F`, not opened.
 
@@ -284,6 +296,11 @@ One line each, for their return at about 18:30. Add yours by a `Handover` line f
 9. In their own windows: `accounts` (a container without network), `Karbaft architecture review` (pushing the list of 34 faults), `Mbaneshi karbaft` (one card).
 10. A picture test that sees small changes on long pages (an absolute limit beside the ratio): changes a measure.
 11. Closing the old requests that are finished.
+12. **First of all: GitHub's billing** (Settings, Billing & plans). Until then nothing is merged.
+13. The owner's door, one question (`F`'s wording): five names and one new way to register in the kernel, three reads go from the server to the modules (raw calls 387 to 390, SQLite-only 495 to 499, types 304 to 306); in return 15 server lines that name a module go. Yes?
+14. The proof of the way back on the real program: today it stops, because production has no `mcp` module. `accounts` proposes a named result "not in these programs"; it changes a check, so it waits (`docs/operations/2026-12-29-where-the-proof-is-made.md`).
+15. Setting 255 old items on the project board to "parked" (the steward).
+16. The 96 untracked files in the main folder: 60 to the recovery repository, 19 to look at, 17 stay (session 4's list).
 
 Later, one at a time, each when it is tested: the setup link · the dashboard loading one language · the kernel without the page builder · a new module starts off · one engine that builds a site · the switch `CI_MAC_GATE`.
 Held by session 5: #1297, #1307, #1353 · #851 · #1003 and everything on it · the kernel as nine parts, on paper only · versions for module tables (#605) · shops in euro.
