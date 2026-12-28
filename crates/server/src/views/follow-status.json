@@ -1,0 +1,111 @@
+{
+  "type": "follow-status",
+  "label": "وضعیت دنبال کردن",
+  "hint": "",
+  "description": "The head of a screen that follows its read: following or paused, the time of the last answer, and what it holds.",
+  "group": "layout",
+  "schema": {
+    "type": "object",
+    "x-order": [
+      "label",
+      "description",
+      "following",
+      "updated",
+      "on",
+      "hint",
+      "off",
+      "paused"
+    ],
+    "required": [
+      "label",
+      "description",
+      "following",
+      "on",
+      "off",
+      "paused"
+    ],
+    "additionalProperties": false,
+    "properties": {
+      "label": {
+        "type": "string",
+        "x-label": "نام بخش"
+      },
+      "description": {
+        "type": "string",
+        "x-label": "توضیح"
+      },
+      "following": {
+        "type": "boolean",
+        "x-fact": true,
+        "x-label": "در حال دنبال کردن"
+      },
+      "updated": {
+        "type": "string",
+        "x-label": "زمان آخرین پاسخ"
+      },
+      "on": {
+        "type": "string",
+        "x-label": "واژهٔ زنده"
+      },
+      "hint": {
+        "type": "string",
+        "x-label": "راهنمای زنده"
+      },
+      "off": {
+        "type": "string",
+        "x-label": "واژهٔ متوقف"
+      },
+      "paused": {
+        "type": "string",
+        "x-label": "یادداشت توقف"
+      }
+    }
+  },
+  "variants": [
+    {
+      "id": "follow",
+      "label": "وضعیت دنبال کردن",
+      "hint": "",
+      "description": ""
+    }
+  ],
+  "accepts": "views",
+  "fixtures": [
+    {
+      "id": "on",
+      "label": "زنده",
+      "node": {
+        "id": "on",
+        "type": "follow-status",
+        "props": {
+          "label": "بازدیدکنندگان هم‌اکنون",
+          "description": "بازدیدکنندگانی که در ۵ دقیقهٔ گذشته دیده شده‌اند.",
+          "following": true,
+          "updated": "به‌روز شده: ۱۰:۳۰",
+          "on": "زنده",
+          "hint": "هر ۱۵ ثانیه خودکار تازه می‌شود",
+          "off": "متوقف",
+          "paused": "تازه‌سازی تا بازگشت به این تب متوقف است."
+        }
+      }
+    },
+    {
+      "id": "off",
+      "label": "متوقف",
+      "node": {
+        "id": "off",
+        "type": "follow-status",
+        "props": {
+          "label": "بازدیدکنندگان هم‌اکنون",
+          "description": "بازدیدکنندگانی که در ۵ دقیقهٔ گذشته دیده شده‌اند.",
+          "following": false,
+          "updated": "به‌روز شده: ۱۰:۳۰",
+          "on": "زنده",
+          "hint": "هر ۱۵ ثانیه خودکار تازه می‌شود",
+          "off": "متوقف",
+          "paused": "تازه‌سازی تا بازگشت به این تب متوقف است."
+        }
+      }
+    }
+  ]
+}

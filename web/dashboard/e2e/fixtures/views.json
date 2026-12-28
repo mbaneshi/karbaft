@@ -3,6 +3,26 @@
     {
       "fields": [
         "visitors",
+        "last_seen",
+        "at",
+        "pages",
+        "status",
+        "error",
+        "following",
+        "updated",
+        "last_text",
+        "empty_text"
+      ],
+      "filters": [],
+      "label": "بازدیدکنندگان هم‌اکنون",
+      "name": "bazdid.live",
+      "permission": "signed in",
+      "route": "GET /v1/bazdid/live",
+      "shape": "scalar"
+    },
+    {
+      "fields": [
+        "visitors",
         "views",
         "avg_seconds",
         "bounce_rate",
@@ -733,6 +753,122 @@
           "hint": "",
           "id": "edit",
           "label": "ویرایش"
+        }
+      ],
+      "version": 1
+    },
+    {
+      "accepts": "views",
+      "description": "The head of a screen that follows its read: following or paused, the time of the last answer, and what it holds.",
+      "fixtures": [
+        {
+          "id": "on",
+          "label": "زنده",
+          "node": {
+            "id": "on",
+            "props": {
+              "description": "بازدیدکنندگانی که در ۵ دقیقهٔ گذشته دیده شده‌اند.",
+              "following": true,
+              "hint": "هر ۱۵ ثانیه خودکار تازه می‌شود",
+              "label": "بازدیدکنندگان هم‌اکنون",
+              "off": "متوقف",
+              "on": "زنده",
+              "paused": "تازه‌سازی تا بازگشت به این تب متوقف است.",
+              "updated": "به‌روز شده: ۱۰:۳۰"
+            },
+            "type": "follow-status"
+          }
+        },
+        {
+          "id": "off",
+          "label": "متوقف",
+          "node": {
+            "id": "off",
+            "props": {
+              "description": "بازدیدکنندگانی که در ۵ دقیقهٔ گذشته دیده شده‌اند.",
+              "following": false,
+              "hint": "هر ۱۵ ثانیه خودکار تازه می‌شود",
+              "label": "بازدیدکنندگان هم‌اکنون",
+              "off": "متوقف",
+              "on": "زنده",
+              "paused": "تازه‌سازی تا بازگشت به این تب متوقف است.",
+              "updated": "به‌روز شده: ۱۰:۳۰"
+            },
+            "type": "follow-status"
+          }
+        }
+      ],
+      "group": "layout",
+      "hint": "",
+      "icon": null,
+      "kind": "view",
+      "label": "وضعیت دنبال کردن",
+      "region": "dashboard",
+      "schema": {
+        "additionalProperties": false,
+        "properties": {
+          "description": {
+            "type": "string",
+            "x-label": "توضیح"
+          },
+          "following": {
+            "type": "boolean",
+            "x-fact": true,
+            "x-label": "در حال دنبال کردن"
+          },
+          "hint": {
+            "type": "string",
+            "x-label": "راهنمای زنده"
+          },
+          "label": {
+            "type": "string",
+            "x-label": "نام بخش"
+          },
+          "off": {
+            "type": "string",
+            "x-label": "واژهٔ متوقف"
+          },
+          "on": {
+            "type": "string",
+            "x-label": "واژهٔ زنده"
+          },
+          "paused": {
+            "type": "string",
+            "x-label": "یادداشت توقف"
+          },
+          "updated": {
+            "type": "string",
+            "x-label": "زمان آخرین پاسخ"
+          }
+        },
+        "required": [
+          "label",
+          "description",
+          "following",
+          "on",
+          "off",
+          "paused"
+        ],
+        "type": "object",
+        "x-order": [
+          "label",
+          "description",
+          "following",
+          "updated",
+          "on",
+          "hint",
+          "off",
+          "paused"
+        ]
+      },
+      "slots": [],
+      "type": "follow-status",
+      "variants": [
+        {
+          "description": "",
+          "hint": "",
+          "id": "follow",
+          "label": "وضعیت دنبال کردن"
         }
       ],
       "version": 1
@@ -1604,7 +1740,7 @@
       "version": 1
     },
     {
-      "description": "Title, range caption and the view the data shape calls for (scalar, series or ranking), with its loading, error and empty states.",
+      "description": "Title, range caption and the view the data shape calls for (scalar, series or ranking), with its loading, error and empty states. Given a `status`, it shows its read's state itself.",
       "fixtures": [
         {
           "id": "scalar",

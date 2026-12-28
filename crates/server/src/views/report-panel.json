@@ -2,7 +2,7 @@
   "type": "report-panel",
   "label": "پنل گزارش",
   "hint": "",
-  "description": "Title, range caption and the view the data shape calls for (scalar, series or ranking), with its loading, error and empty states.",
+  "description": "Title, range caption and the view the data shape calls for (scalar, series or ranking), with its loading, error and empty states. Given a `status`, it shows its read's state itself.",
   "group": "patterns",
   "schema": {
     "type": "object",

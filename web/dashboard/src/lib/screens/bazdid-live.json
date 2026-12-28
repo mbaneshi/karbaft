@@ -1,0 +1,61 @@
+{
+	"shape": 1,
+	"screen": "bazdid-live",
+	"follow": true,
+	"arguments": {},
+	"root": {
+		"id": "",
+		"type": "view",
+		"props": {},
+		"children": [
+			{
+				"id": "status",
+				"type": "follow-status",
+				"props": {
+					"label": "text:liveTitle",
+					"description": "text:liveDesc",
+					"following": "{{item.following}}",
+					"updated": "{{item.updated}}",
+					"on": "text:liveOn",
+					"hint": "text:liveOnHint",
+					"off": "text:liveOff",
+					"paused": "text:livePaused"
+				},
+				"bind": {
+					"from": "bazdid.live"
+				},
+				"children": [
+					{
+						"id": "now",
+						"type": "stat-card",
+						"props": {
+							"label": "text:liveTitle",
+							"value": "{{item.visitors}}",
+							"compare": false,
+							"hint": "{{item.last_text}}"
+						},
+						"bind": {
+							"from": "bazdid.live"
+						}
+					}
+				]
+			},
+			{
+				"id": "open",
+				"type": "report-panel",
+				"props": {
+					"title": "text:livePages",
+					"data": "{{item.pages}}",
+					"status": "{{item.status}}",
+					"error": "{{item.error}}",
+					"emptyTitle": "text:liveNone",
+					"emptyText": "{{item.empty_text}}",
+					"emptyIcon": "users"
+				},
+				"bind": {
+					"from": "bazdid.live"
+				}
+			}
+		]
+	}
+}

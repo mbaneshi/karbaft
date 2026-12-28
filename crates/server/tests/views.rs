@@ -125,7 +125,7 @@ async fn the_views_route_lists_every_view_as_a_definition() {
     let t = setup().await;
     let body = t.json("/v1/views").await;
     let views = body["views"].as_array().unwrap();
-    assert_eq!(views.len(), 17);
+    assert_eq!(views.len(), 18);
     let types: Vec<&str> = views.iter().map(|v| v["type"].as_str().unwrap()).collect();
     let mut sorted = types.clone();
     sorted.sort();
@@ -147,6 +147,7 @@ async fn the_views_route_lists_every_view_as_a_definition() {
     assert_eq!(
         reads,
         [
+            "bazdid.live",
             "bazdid.overview",
             "daftar.browse",
             "daftar.row",
@@ -337,7 +338,7 @@ fn boots_at_the_same_moment_register_each_view_once() {
             });
         }
     });
-    assert_eq!(karb_core::view::views_json().len(), 17);
+    assert_eq!(karb_core::view::views_json().len(), 18);
 }
 
 #[test]

@@ -38,7 +38,10 @@ const itemOf = (a: ReadAnswer) => (a.state === 'item' ? a.item : undefined);
 /** stat-card and the charts: props as they are after path replacement. */
 export function plain(node: ViewNode, a: ReadAnswer): Props | null {
 	if (a.state === 'pending' || a.state === 'error') return null;
-	return defined(resolve(node.props, itemOf(a)));
+	const p = resolve(node.props, itemOf(a));
+	// a block whose number has not arrived is not drawn
+	if (p.value === undefined && PATH.test(String(node.props?.value))) return null;
+	return defined(p);
 }
 
 /** report-panel: its own loading and error states. */
@@ -46,7 +49,8 @@ export function report(node: ViewNode, a: ReadAnswer): Props | null {
 	const p = defined(resolve(node.props, itemOf(a)));
 	if (a.state === 'pending') return { ...p, data: null, status: 'loading' };
 	if (a.state === 'error') return { ...p, data: null, status: 'error', error: a.message };
-	return p;
+	// A panel that names a `status` shows its read's state itself; the retry comes with the read.
+	return a.state === 'item' && p.status !== undefined ? { ...p, onretry: a.item.retry } : p;
 }
 
 const never = () => new Promise<never>(() => {});

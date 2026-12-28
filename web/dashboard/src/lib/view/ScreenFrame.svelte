@@ -37,10 +37,12 @@
 	const uid = $props.id();
 	const empty = $derived(read !== 'data');
 	const words = $derived(read === 'nothing-yet' ? states?.nothingYet : states?.nothingHere);
+	/** A block that shows the read's state itself: then the tree is drawn whatever the state. */
+	const shows = (n: ViewNode): boolean => (n.type === 'report-panel' && n.props?.status !== undefined) || !!n.children?.some(shows);
 	const word = (n: ViewNode, k: string) => n.props?.[k] as string | undefined;
 </script>
 
-{#if status === 'ready' && item && !empty}
+{#if item && (shows(root) || (status === 'ready' && !empty))}
 	<ViewTree {root} reads={givenReads({ item })} />
 {:else}
 	{#each root.children ?? [] as n (n.id)}
