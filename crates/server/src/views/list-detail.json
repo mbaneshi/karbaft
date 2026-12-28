@@ -10,7 +10,8 @@
       "pageSize",
       "searchable",
       "idPrefix",
-      "openKey"
+      "openKey",
+      "layout"
     ],
     "required": [],
     "additionalProperties": false,
@@ -35,6 +36,12 @@
       "openKey": {
         "type": "string",
         "x-label": "ردیفی که باز می‌شود"
+      },
+      "layout": {
+        "type": "string",
+        "x-label": "چیدمان فهرست",
+        "enum": ["table", "cards"],
+        "x-labels": ["جدول", "کارت"]
       }
     }
   },

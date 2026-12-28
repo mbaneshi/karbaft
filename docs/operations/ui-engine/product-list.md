@@ -27,7 +27,7 @@ Does: a card opens the shop's own editor (`/shop/products/<id>`), «کالای �
 States: module off, failed with retry, waiting, no product yet (with a button unless read-only), nothing matches
 (with "show all").
 
-## What a screen from data can do today, and what it cannot
+## What a screen from data could do on `dev` (first step, before this branch's kinds)
 
 | Part | With what is in `dev` | Missing | Smallest thing that would close it |
 |---|---|---|---|
@@ -43,74 +43,118 @@ States: module off, failed with retry, waiting, no product yet (with a button un
 | Loading, error | The tree's own skeleton, the table's own error with retry | One state for the whole screen | Already listed in ADR 0670 "What waits" |
 | Where the document lives | A file the route imports | The kernel check (`crates/server/tests/screens.rs`) reads only `lib/screens/` | The check also reads `routes/*/` screen files, or a module hands its documents to the server |
 
-## What the branch builds
+## What the branch builds (second step: column kinds and cards)
 
-`/shop/tree`: a second route nobody is sent to (no menu entry, no link). Today's page is not touched.
-The content is the module's own document `routes/shop/tree/screen.json` (one `list-detail` node), drawn by
-`ViewTree`. The route keeps what ADR 0670 calls the frame: header, «کالای تازه», module-off, failed, waiting and
-empty states. `source.ts` narrows what the read gives: six columns, newest first, category names for ids, the price
-in words, the table's category filter taking a name, and no write on a read-only shop. **That is code, not data**;
-each is a row in the table above.
+`/shop/tree`: a route nobody is sent to (no menu entry, no link). Today's page is not touched and **stays**: it is
+replaced only when all six points below are gone, and three are not.
 
-The same actions: search (in the document's table), filter by category (the table's own «افزودن فیلتر», typing the
-name), open a product (a sheet), edit and delete (the record's commands), new product (the frame's button, to
-today's editor).
+- **Kinds come from the record's schema** (`data/kinds.ts`): a picture (`x-widget` `image`, `image_file`, or a list
+  of objects holding one), money (`x-money`), a reference by its title (`x-ref`), a yes or no with the field's two
+  words (`x-labels`). Nothing in them names a module or a field.
+- **Cards are a mode of the same list**: `list-detail` `layout: "cards"`. Columns, search, filters, pages, loading,
+  empty and error are the table's; only the rows are drawn by `data/RecordCards.svelte`. A list with no picture
+  column has no picture area.
+- **The document is data only**: `routes/shop/tree/screen.json` says the list, its table and `layout`. `source.ts`
+  (63 lines) is gone; **no line in the route shapes data**. `+page.svelte` (69 lines) is the frame: header and guide,
+  module off, failed, waiting, no product yet, and a read-only provider on a read-only site.
+- The document does **not** say which columns in which order: that needs the `columns` prop, which is the platform
+  audit's. Until then the columns are all of the table's, in its order; a card shows the title and those with a kind.
+- **Second list**, to show the same code on another module: `/appointments/tree` (who takes bookings: photo, branch,
+  active).
 
-## Pictures (made-up products; in every pair today's page and the new one)
+The shop module's two yes-or-no fields gained their words (`x-labels`): «موجود / ناموجود»,
+«منتشرشده / پیش‌نویس».
 
-In each pair, **left is today, right is new.**
+## The six points from the first step
+
+| Worse than today | Now |
+|---|---|
+| 1. No photos in the list | **Gone** |
+| 2. Stock and draft do not stand out (no words, no tone) | **Not gone**: the words are there, the tone is not. No schema keyword says a tone |
+| 3. No «۶ کالا» count | **Not gone** (the total is not this step's) |
+| 4. Category filter needs typing | **Gone**: a ready choice above the cards, and one each for stock and published |
+| 5. A product does not open in the shop's editor | **Not gone** (the row link is the platform audit's) |
+| 6. The guide line speaks of cards that are not there; the guide card is missing | **Gone** |
+
+### Also worse than today
+
+- Oldest first, not newest first (the first sort is the platform audit's).
+- A price of zero reads «۰ ریال», not «تماس بگیرید»: no keyword says words for zero.
+- «کالای تازه» is the list's own «افزودن کالا», which opens the generic form (slug and code by hand), not the shop's
+  editor. The "new" link is the platform audit's.
+- Three filter choices and two tool buttons stand above the first product on a phone.
+- No search hint; the label is «جست‌وجو».
+- The two shared faults stay: after «ویرایش» the focus is on «افزودن مورد», and after a save and Escape on the body.
+
+## Pictures (made-up data, mocked API)
+
+In each product pair, **left is today, right is new.**
 
 - 360 px, light pair then dark pair: [full](product-list-360-full.png), [empty](product-list-360-empty.png)
 - 1280 px, light above dark: [full](product-list-1280-full.png), [empty](product-list-1280-empty.png)
-- New page only: [a row's sheet, and the category filter](product-list-actions.png)
+- New page only: [a row's sheet, and a category chosen](product-list-actions.png)
+- Second list, full then empty: [360](product-list-second-360.png), [1280](product-list-second-1280.png). **On a real
+  server it does not look like this**, see below.
 
-Both pages, both widths, both modes, full and empty: axe found nothing, no sideways scroll.
+Old and new, both widths, both modes, full and empty, and the second list: axe found nothing, no sideways scroll.
 
 ## By keyboard (Tab presses, counted in the browser)
 
 | Step | Today 360 / 1280 | New 360 / 1280 |
 |---|---|---|
-| to «کالای تازه» from the top | 8 / 20 | 9 / 21 |
-| then to search | 2 | 1 |
-| search to the first product | category 1, card 1 | grid 3, then arrows |
+| from the top to search | 10 / 22 | 10 / 22 |
+| to "new product" | 8 / 20 (before search) | one after search |
+| to the first product | 2 after search (category, card) | 7 after search |
 | open and edit | Enter on the card: the editor | Enter: sheet; Tab, Enter: form |
 
-All of it works without a pointer. Two faults met on the way are in shared parts (the table page has them too):
-after «ویرایش» the focus lands on «افزودن مورد» under «ویژگی‌ها», not on the name (`EntityForm` takes the schema's
-key order, not `x-order`); after a save and Escape the focus is on the page body, not on the row.
+All of it works without a pointer; the choices open and pick with Enter and the arrows.
 
-## What is worse than today
+## Checked on a real server (a `karb` built from this branch, `mobile-shop` and `dental` sample data)
 
-- No photos anywhere in the list. This is the largest loss for a shop.
-- Stock and publication read «بله / خیر», with no tone: a draft or a sold-out product does not stand out.
-- No «۶ کالا» count.
-- The category filter takes four steps and the exact (or an unambiguous part of the) name, not a choice from a list.
-- The search box has no hint and no product wording.
-- A product opens in a sheet with the generic form, not the shop's editor: the sheet shows six facts, and there is
-  no «خریدار نمی‌بیند» note, no restore of an older version, no filling of an empty address or code.
-- One more step to edit (sheet, then «ویرایش»), and the two keyboard faults above.
-- The guide line still says «روی کارت کالا بزنید» (there are no cards), and the guide card with the example does
-  not show (it belongs to the address `/shop`).
-- On a phone, five sort buttons and two tool buttons stand above the first product.
+At 1280 light and 360 dark: 12 product cards with their photos, category titles, prices and words; each of the three
+choices sends an `eq` filter (the category by id, the others as true or false) and the server narrows by it; search;
+"nothing found"; the row's sheet; no failed request, no sideways scroll. A list of another table (delivery methods,
+through a temporary route not kept) showed money and yes-or-no cards.
 
-Better: the price column sorts; search also finds code and description; any column can be filtered.
+**The second list is not usable on a real server.** `daftar.browse` masks every field of a record that does not list
+it in its audit values: a provider's name, photo, branch and state are all «پوشیده», so its cards say only that and
+there is nothing to choose by. Posts and FAQ items are visible but have only a yes or no; customers are masked like
+providers. A module list as a screen needs a read that follows the record's own read permission (as `/v1/entities`
+does), or a declared decision per field. Products work because the shop lists all its fields.
+
+## Shared lines touched (to order with the platform audit's work)
+
+| File | What |
+|---|---|
+| `patterns/ListDetail.svelte` | 4 imports; the `layout` prop (name and type); `drawn = kindColumns(...)`; `ColumnChoices` and the `cardRows` snippet before the table; `columns={drawn.columns}` and `drawRows=` on `DataTable`; in the detail list `drawn.columns` and one `KindValue` branch |
+| `data/DataTable.svelte` | 2 imports; the `drawRows` prop; one branch that calls it in place of the table; a `KindValue` cell branch; a `Select` of choices in the filter editor |
+| `data/table.ts` | `TableColumn.show`; two operator cases; a filter chip shows the choice's words |
+| `view/adapters.ts` | `layout` passed through |
+| `crates/server/src/views/list-detail.json` | the `layout` property |
+
+Not touched: `columns`, `sort`, row and new links, search label and hint, empty texts, the focus code.
 
 ## Not checked
 
-`check_view` was not run on the new document (no Rust was touched and nothing was compiled; its node has the shape
-of `daftar-table.json`, which the kernel accepts, with other values). The API was mocked with made-up data: no real
-server, so the server's real sort, filter and search were not seen. No real phone, no screen reader, no English or
-Portuguese pictures (the words come from today's message files).
+No real phone and no screen reader; no English or Portuguese pictures (three words were added to their name files);
+the other browsers of the full suite (chromium only, 987 passed, no reference picture changed; the last change after
+that run, hiding an empty picture area and the masked title in the cards, was checked on the real server).
 
-## For F: names and abilities that are not in `dev`
+## Draft names, and what is missing: for F
 
-Nothing was added. No new name in `karb_core::sdk`, no stored shape, no library.
+Nothing goes into `dev` before F reads these. No new name in `karb_core::sdk`, no stored shape, no library.
 
-1. A module's dashboard read (sdk door beside `source`), and a dashboard side that needs no code per read.
-2. A module's view (`ModuleBuilder::view`), if a product card is a module's own view.
-3. A module's screen document and its place, given with the module's one registration.
-4. `list-detail` props: columns, sort, row link, new link, search label and hint, empty title, text and action.
-5. Column kinds: image, money, reference with title, boolean with two named values and a tone.
-6. A records-as-cards view.
-7. A total count in a records read.
-8. `on` in a screen document (kernel).
+Drafts: `list-detail` prop `layout` (`table`, `cards`; absent: the old plain table); in the dashboard `TableColumn.show`
+(`image`, `money`, `reference`, `yesno`), `DataTable.drawRows`, and the files `kinds.ts`, `references.svelte.ts`,
+`KindValue.svelte`, `RecordCards.svelte`, `ColumnChoices.svelte`.
+
+Questions and gaps:
+
+1. `x-labels` is declared "per enum value" (`crates/core/src/definition.rs`). The branch reads it on a boolean, yes
+   first. No new name, but a wider meaning of one: F's to allow, and then that line of the vocabulary should say so.
+2. **A tone** for the two words needs a new keyword (for example `x-tones`) in the closed vocabulary: a kernel change,
+   not made. **Words for zero** need the same.
+3. A title for a referenced row is read from that type's list (up to 1,000 rows); past that the id shows.
+4. A read for a module's list that does not mask what the viewer may read (above).
+5. Still others': `columns`, `sort`, links, texts, focus (platform audit); module read, view and screen document,
+   total, `on` (F, then the founder).

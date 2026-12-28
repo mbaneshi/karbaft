@@ -30,6 +30,7 @@ export const KIT_DATA = bilingual({
 	revealFailed: 'نمایش ممکن نشد.',
 	maskedLabel: 'دادهٔ شخصی، پوشیده',
 	hidden: 'نمایش داده نمی‌شود',
+	all: 'همه',
 	empty: 'خالی',
 	yes: 'بله',
 	no: 'خیر',

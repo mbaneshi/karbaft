@@ -1553,6 +1553,18 @@
             "type": "string",
             "x-label": "پیشوند شناسه"
           },
+          "layout": {
+            "enum": [
+              "table",
+              "cards"
+            ],
+            "type": "string",
+            "x-label": "چیدمان فهرست",
+            "x-labels": [
+              "جدول",
+              "کارت"
+            ]
+          },
           "openKey": {
             "type": "string",
             "x-label": "ردیفی که باز می‌شود"
@@ -1576,7 +1588,8 @@
           "pageSize",
           "searchable",
           "idPrefix",
-          "openKey"
+          "openKey",
+          "layout"
         ]
       },
       "slots": [],

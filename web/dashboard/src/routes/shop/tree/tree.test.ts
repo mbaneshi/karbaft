@@ -1,4 +1,5 @@
-import { render, screen as dom, within } from '@testing-library/svelte';
+import { render, screen as dom } from '@testing-library/svelte';
+import { fireEvent } from '@testing-library/svelte';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('$app/navigation', () => ({ goto: vi.fn() }));
@@ -19,52 +20,67 @@ import * as auth from '$lib/api/auth';
 import * as daftar from '$lib/api/daftar';
 import * as entities from '$lib/api/entities';
 import * as mods from '$lib/api/modules';
-import { reachable } from '$lib/reachable';
-import { readOnlyContext } from '$lib/readOnly';
 import { PATTERNS } from '$lib/messages/patterns';
+import { showAmount } from '$lib/money';
+import { session } from '$lib/session.svelte';
+import { readOnlyContext } from '$lib/readOnly';
 import type { ModuleInfo } from '$lib/types';
 import { VIEWS } from '$lib/view/registry';
 import served from '../../../../e2e/fixtures/views.json';
+import providers from '../../appointments/tree/screen.json';
 import { SHOP } from '../messages';
 import Page from './+page.svelte';
 import doc from './screen.json';
-import { COLUMNS } from './source';
 
-const col = (name: string, kind = 'text') => ({
+const NAMES = ['id', 'data.name', 'data.category', 'data.price_rial', 'data.in_stock', 'data.published', 'data.photos'];
+const col = (name: string) => ({
 	name,
 	label: name,
 	sql_type: 'TEXT',
-	kind: kind as never,
+	kind: (name === 'data.price_rial' ? 'integer' : name === 'data.in_stock' || name === 'data.published' ? 'boolean' : name === 'data.photos' ? 'json' : 'text') as never,
 	nullable: true,
-	primary_key: false,
+	primary_key: name === 'id',
 	mask: 'visible' as const,
 	sortable: true,
 	foreign_key: null
 });
-const TABLE = {
-	name: 'shop_shop_product',
-	label: null,
-	class: 'entity' as const,
-	entity_type: 'shop_product',
-	editable: true,
-	owner_screen: null,
-	rows: 1,
-	columns: [col('id'), ...COLUMNS.map((c) => col(c, c === 'data.price_rial' ? 'integer' : c === 'data.in_stock' || c === 'data.published' ? 'boolean' : 'text'))]
-};
+const TABLE = { name: 'shop_shop_product', label: null, class: 'entity' as const, entity_type: 'shop_product', editable: true, owner_screen: null, rows: 1, columns: NAMES.map(col) };
 const value = (v: unknown) => ({ state: 'value' as const, value: v });
 const ROW = {
 	key: 'p1',
 	version: 1,
-	cells: { 'data.name': value('قاب'), 'data.category': value('c1'), 'data.price_rial': value(0), 'data.in_stock': value(1), 'data.published': value(0) }
+	cells: {
+		'data.name': value('قاب'),
+		'data.category': value('c1'),
+		'data.price_rial': value(0),
+		'data.in_stock': value(false),
+		'data.published': value(true),
+		'data.photos': value([{ image: 'm1', alt: 'از روبه‌رو' }])
+	}
 };
-const entity = { type: 'shop_product', label: 'کالا', label_plural: 'کالاها', title_field: 'name', schema: { type: 'object', properties: {} } };
+const schema = {
+	type: 'object',
+	properties: {
+		name: { type: 'string' },
+		category: { type: 'string', 'x-ref': 'shop_category' },
+		price_rial: { type: 'integer', 'x-money': true },
+		in_stock: { type: 'boolean', 'x-labels': ['موجود', 'ناموجود'] },
+		published: { type: 'boolean' },
+		photos: { type: 'array', items: { $ref: '#/$defs/Photo' } }
+	},
+	$defs: { Photo: { type: 'object', properties: { image: { type: 'string', 'x-widget': 'image_file' }, alt: { type: 'string' } } } }
+};
+const ent = (type: string, s: object) => ({ type, label: 'کالا', label_plural: 'کالاها', title_field: 'name', schema: s });
 
 beforeEach(() => {
 	vi.resetAllMocks();
-	vi.mocked(mods.modules).mockResolvedValue([{ id: 'shop', enabled: true, entities: [entity] } as unknown as ModuleInfo]);
+	session.currency = 'IRR';
+	vi.mocked(mods.modules).mockResolvedValue([
+		{ id: 'shop', enabled: true, entities: [ent('shop_product', schema), ent('shop_category', { type: 'object', properties: {} })] } as unknown as ModuleInfo
+	]);
 	vi.mocked(auth.me).mockResolvedValue({ sub: 'u', username: 'u', perms: ['*:*'] });
 	vi.mocked(daftar.catalogue).mockResolvedValue({ tables: [TABLE] });
-	vi.mocked(daftar.browse).mockResolvedValue({ columns: COLUMNS, rows: [ROW], next: null });
+	vi.mocked(daftar.browse).mockResolvedValue({ columns: NAMES, rows: [ROW], next: null });
 	vi.mocked(entities.listEntities).mockImplementation(async (type) => ({
 		items: type === 'shop_category' ? [{ id: 'c1', version: 1, data: { name: 'قاب‌ها' } }] : [{ id: 'p1', version: 1, data: { name: 'قاب' } }],
 		next: null
@@ -72,35 +88,43 @@ beforeEach(() => {
 });
 
 describe('the product list drawn from data', () => {
-	it('its document names a registered view, a declared read and a declared filter', () => {
-		const [node] = doc.root.children;
-		expect(VIEWS[node.type]).toBeTruthy();
-		const read = served.reads.find((r) => r.name === node.bind.from)!;
-		expect(read).toBeTruthy();
-		for (const filter of Object.keys(node.bind.where)) expect(read.filters).toContain(filter);
+	it('its documents name a registered view and a declared read, and hold no words', () => {
+		for (const d of [doc, providers]) {
+			const [node] = d.root.children;
+			expect(VIEWS[node.type]).toBeTruthy();
+			const read = served.reads.find((r) => r.name === node.bind.from)!;
+			for (const filter of Object.keys(node.bind.where)) expect(read.filters).toContain(filter);
+			expect(Object.keys(node.props).sort()).toEqual(['idPrefix', 'layout']);
+		}
 	});
 
-	it('shows names for categories and words for a price of zero, newest first', async () => {
+	it('draws a card from the column kinds: picture, category title, words for zero, named yes and no', async () => {
 		render(Page);
-		const grid = await dom.findByRole('grid');
-		expect(await within(grid).findByText('قاب‌ها')).toBeInTheDocument();
-		expect(within(grid).getByText(SHOP.priceCall)).toBeInTheDocument();
-		expect(daftar.browse).toHaveBeenCalledWith('shop_shop_product', expect.objectContaining({ sort: 'updated_at', desc: true }));
-		expect(reachable()).toContain(SHOP.newProduct);
-		// One button makes a product: the frame's, not the table's own.
-		expect(dom.queryByRole('button', { name: PATTERNS.create('کالا') })).toBeNull();
+		expect(await dom.findByRole('button', { name: 'قاب' })).toBeInTheDocument();
+		expect(await dom.findAllByText('قاب‌ها')).not.toHaveLength(0);
+		expect(dom.getByRole('img', { name: 'از روبه‌رو' })).toHaveAttribute('src', '/media/m1?w=480');
+		expect(dom.getByText(showAmount(0, 'IRR', 'rial'))).toBeInTheDocument();
+		// Words from the field's own `x-labels`; a field without them keeps its label with yes or no.
+		expect(dom.getByText('ناموجود')).toBeInTheDocument();
+		expect(dom.getByText('data.published: بله')).toBeInTheDocument();
+		expect(dom.getByRole('button', { name: PATTERNS.create('کالا') })).toBeInTheDocument();
 	});
 
 	it('offers nothing to write on a shop that may only be read', async () => {
 		render(Page, { context: readOnlyContext() });
-		await dom.findByRole('grid');
-		expect(reachable()).not.toContain(SHOP.newProduct);
+		const card = await dom.findByRole('button', { name: 'قاب' });
+		expect(dom.queryByRole('button', { name: PATTERNS.create('کالا') })).toBeNull();
+		vi.mocked(daftar.getRow).mockResolvedValue(ROW);
+		vi.mocked(daftar.rowHistory).mockResolvedValue({ items: [] });
+		await fireEvent.click(card);
+		await dom.findByRole('dialog');
+		expect(dom.queryByRole('button', { name: PATTERNS.edit })).toBeNull();
 	});
 
 	it('says there is no product yet', async () => {
 		vi.mocked(entities.listEntities).mockResolvedValue({ items: [], next: null });
 		render(Page);
 		expect(await dom.findByText(SHOP.emptyTitle)).toBeInTheDocument();
-		expect(dom.queryByRole('grid')).toBeNull();
+		expect(daftar.browse).not.toHaveBeenCalled();
 	});
 });

@@ -1,4 +1,7 @@
 {
+	"موجود": "In stock",
+	"ناموجود": "Out of stock",
+	"چیدمان فهرست": "List layout",
 	"کد رهگیری مرسوله": "Parcel tracking code",
 	"ارز": "Currency",
 	"جمع": "Total",

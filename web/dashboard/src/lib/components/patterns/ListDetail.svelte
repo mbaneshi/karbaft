@@ -15,6 +15,10 @@
 	import HistoryDiff from '../data/HistoryDiff.svelte';
 	import RevealCell from '../data/RevealCell.svelte';
 	import { cellText } from '../data/format';
+	import ColumnChoices from '../data/ColumnChoices.svelte';
+	import KindValue from '../data/KindValue.svelte';
+	import RecordCards from '../data/RecordCards.svelte';
+	import { kindColumns } from '../data/references.svelte';
 	import type { TableColumn, TableQuery } from '../data/table';
 	import EntityForm from './EntityForm.svelte';
 	import type {
@@ -58,7 +62,8 @@
 		visible = $bindable(untrack(() => entity.columns.filter((c) => c.mask !== 'hidden').map((c) => c.key))),
 		openKey,
 		idPrefix = 'ld-',
-		actions
+		actions,
+		layout
 	}: {
 		entity: EntityDescription;
 		load: ListLoader;
@@ -82,7 +87,17 @@
 		idPrefix?: string;
 		/** Extra toolbar buttons (export, …); receives what the list shows. */
 		actions?: Snippet<[ListState]>;
+		/**
+		 * The same list as a table or as cards, its columns drawn by their kinds
+		 * (data/kinds.ts). Absent: the plain table, as before.
+		 */
+		layout?: 'table' | 'cards';
 	} = $props();
+
+	const drawn = kindColumns(
+		() => entity,
+		() => !!layout
+	);
 
 	const canEdit = $derived(!!loadValue && !!entity.commands.update);
 	const canCreate = $derived(!!entity.commands.create && !!run);
@@ -247,19 +262,26 @@
 		</div>
 	</div>
 
+	<ColumnChoices {idPrefix} columns={drawn.columns} bind:filters />
+
+	{#snippet cardRows({ rows, columns }: { rows: Row[]; columns: TableColumn[] })}
+		<RecordCards label={entity.labelPlural} {rows} {columns} titleColumn={entity.titleColumn} onrowopen={openRow} />
+	{/snippet}
+
 	<!-- Enter on a cell opens the row (keyboard); a click on a cell does the same here. -->
 	<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
 	<div class="table" {onclick}>
 		{#key `${q}|${generation}`}
 			<DataTable
 				label={entity.labelPlural}
-				columns={entity.columns}
+				columns={drawn.columns}
 				load={tableLoad}
 				{pageSize}
 				bind:visible
 				bind:filters
 				reveal={reveal ? revealSlot : undefined}
 				onrowopen={openRow}
+				drawRows={layout === 'cards' ? cardRows : undefined}
 			/>
 		{/key}
 	</div>
@@ -283,7 +305,7 @@
 			<section aria-labelledby="{idPrefix}details">
 				<h3 id="{idPrefix}details">{PATTERNS.details}</h3>
 				<dl class="fields">
-					{#each entity.columns as c (c.key)}
+					{#each drawn.columns as c (c.key)}
 						{@const cell = row.cells[c.key]}
 						{#if cell}
 							<div class="field" data-field={c.key}>
@@ -301,6 +323,8 @@
 										<Link href={link(c.foreignKey, cell.value)!} aria-label={PATTERNS.related(c.foreignKey.table)}
 											><bdi>{cellText(cell, c.kind)}</bdi></Link
 										>
+									{:else if c.show}
+										<KindValue value={cell.value} show={c.show} />
 									{:else}
 										<bdi>{cellText(cell, c.kind)}</bdi>
 									{/if}

@@ -1,0 +1,25 @@
+{
+  "screen": "appointment-providers",
+  "arguments": {},
+  "root": {
+    "id": "",
+    "type": "view",
+    "props": {},
+    "children": [
+      {
+        "id": "records",
+        "type": "list-detail",
+        "props": {
+          "idPrefix": "providers-",
+          "layout": "cards"
+        },
+        "bind": {
+          "from": "daftar.browse",
+          "where": {
+            "table": "appointments_provider"
+          }
+        }
+      }
+    ]
+  }
+}

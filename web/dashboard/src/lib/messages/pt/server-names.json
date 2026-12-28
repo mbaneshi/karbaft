@@ -1,9 +1,12 @@
 {
 	"ارز": "Moeda",
 	"جمع": "Total",
+	"موجود": "Em stock",
+	"ناموجود": "Sem stock",
 	"هزینهٔ ارسال": "Custo de envio",
 	"مبلغ کل": "Montante total",
 	"هزینه": "Custo",
+	"چیدمان فهرست": "Disposição da lista",
 	"کد رهگیری مرسوله": "Código de seguimento da encomenda",
 	"0 تا 2 rem": "0 a 2 rem",
 	"0 تا 2.75 rem": "0 a 2,75 rem",

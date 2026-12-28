@@ -7,10 +7,18 @@
     "props": {},
     "children": [
       {
-        "id": "products",
+        "id": "records",
         "type": "list-detail",
-        "props": { "idPrefix": "shop-" },
-        "bind": { "from": "daftar.browse", "where": { "table": "shop_shop_product" } }
+        "props": {
+          "idPrefix": "shop-",
+          "layout": "cards"
+        },
+        "bind": {
+          "from": "daftar.browse",
+          "where": {
+            "table": "shop_shop_product"
+          }
+        }
       }
     ]
   }
