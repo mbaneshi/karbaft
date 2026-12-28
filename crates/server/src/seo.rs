@@ -141,9 +141,9 @@ pub(crate) async fn entries(
 }
 
 pub(crate) fn url(base: &Url, path: &str) -> String {
-    base.join(path)
-        .map(String::from)
-        .unwrap_or_else(|_| format!("{base}{path}"))
+    let folder = format!("{}/", base.as_str().trim_end_matches('/'));
+    let joined = Url::parse(&folder).and_then(|folder| folder.join(path));
+    joined.map_or_else(|_| format!("{folder}{path}"), String::from)
 }
 
 /// `YYYY-MM-DD` from a stored timestamp (W3C date, enough for crawlers).
@@ -273,7 +273,8 @@ pub(crate) async fn feed_rows(
              SELECT data,
                     json_extract(data, '$.published_at') AS at,
                     json_extract(data, '$.slug') AS slug
-             FROM site_post WHERE json_extract(data, '$.published') = 1
+             FROM site_post p WHERE json_extract(data, '$.published') = 1
+               AND NOT EXISTS (SELECT 1 FROM record_language r WHERE r.target_id = p.id)
          )
          WHERE CASE WHEN date(at) = at THEN at <= ?1
                     ELSE coalesce(julianday(at) < julianday(?2), 1) END
@@ -318,11 +319,10 @@ pub(crate) struct FeedItem {
     pub excerpt: Option<String>,
 }
 
-/// `/rss.xml`: the published posts, newest first, at most 50, as RSS 2.0.
-/// The item's text is the post's excerpt line when it has one; the body is
-/// never put in the feed. A post marked `noindex` is left out, as in the
-/// sitemap, and so is a post dated after today. One feed, in the base
-/// language: there is none under a language prefix.
+/// `/rss.xml`: the published posts, newest first, at most 50, as RSS 2.0. An item's text is
+/// the post's excerpt line if it has one, never the body. Left out: a post marked `noindex`
+/// (as in the sitemap), dated after today, or written in a second language. One feed, in the
+/// base language: there is none under a language prefix.
 pub(crate) fn rss_xml(base: &Url, title: &str, posts: &[FeedItem], hidden: &[String]) -> String {
     let base = base.as_str().trim_end_matches('/');
     let mut xml = String::from(

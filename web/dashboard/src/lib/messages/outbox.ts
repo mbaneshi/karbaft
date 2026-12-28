@@ -11,6 +11,9 @@ export const OUTBOX = bilingual({
 	total: (n: number) => `${n.toLocaleString('fa-IR')} ارسال ناموفق`,
 	undelivered: (n: number) => `${n.toLocaleString('fa-IR')} پیامک در ۷ روز گذشته فرستاده شد ولی به گوشی نرسید`,
 	notArrived: 'به گوشی نرسید',
+	notKnown: 'معلوم نیست رسیده یا نه',
+	/** Above "send again" on such a message. */
+	askFirst: 'جوابی نیامد و شاید رسیده باشد. پیش از ارسال دوباره بپرسید، وگرنه شاید دو بار برسد.',
 	/** Beside such a message, in place of "send again". */
 	noResend: 'خودکار دوباره فرستاده نمی‌شود. اگر مهم است، زنگ بزنید.',
 	empty: 'هیچ ارسال ناموفقی نیست.',

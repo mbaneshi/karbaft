@@ -80,6 +80,20 @@ describe('failed messages page', () => {
 		expect(screen.queryByText(OUTBOX.empty)).toBeNull();
 	});
 
+	it('says when it is not known whether a message arrived, before sending it again', async () => {
+		vi.mocked(api.outboxFailures).mockResolvedValue({
+			items: [{ ...failure('k'), unknown: true }, failure('f')],
+			total: 2,
+			waiting: 0,
+			waiting_since: null
+		});
+		render(Page);
+		// Only the one without an answer, and it can still be sent again.
+		expect(await screen.findAllByText(OUTBOX.notKnown)).toHaveLength(1);
+		expect(screen.getAllByText(OUTBOX.askFirst)).toHaveLength(1);
+		expect(screen.getAllByRole('button', { name: OUTBOX.retry })).toHaveLength(2);
+	});
+
 	it('says a text was not received and why, and offers no second one', async () => {
 		vi.mocked(api.outboxFailures).mockResolvedValue({
 			items: [{ ...failure('u', false), channel: 'sms', error: null, undelivered: true, why: 'kavenegar:11' }],

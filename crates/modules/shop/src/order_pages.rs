@@ -16,478 +16,564 @@ use karb_core::sdk::{
     country_in, json, sqlx,
 };
 
-/// The order pages' fixed wording, `[fa, ar, en]`.
-const WORDING: &[(&str, [&str; 3])] = &[
-    ("shop.cart", ["سبد خرید", "سلة المشتريات", "Cart"]),
+/// The order pages' fixed wording, by language code.
+const WORDING: &[(&str, &[(&str, &str)])] = &[
     (
-        "shop.cart.empty",
-        ["سبد خرید خالی است.", "السلة فارغة.", "Your cart is empty."],
-    ),
-    (
-        "shop.cart.add",
-        ["افزودن به سبد", "أضف إلى السلة", "Add to cart"],
-    ),
-    (
-        "shop.cart.added",
-        [
-            "به سبد افزوده شد.",
-            "أضيف إلى السلة.",
-            "Added to your cart.",
-        ],
-    ),
-    ("shop.cart.qty", ["تعداد", "الكمية", "Quantity"]),
-    ("shop.cart.more", ["یکی بیشتر", "واحد إضافي", "One more"]),
-    ("shop.cart.less", ["یکی کمتر", "واحد أقل", "One less"]),
-    ("shop.cart.remove", ["حذف", "إزالة", "Remove"]),
-    ("shop.cart.unit", ["هر عدد", "للقطعة", "Each"]),
-    (
-        "shop.cart.gone",
-        [
-            "این کالا دیگر فروخته نمی‌شود و در جمع نیامده است.",
-            "لم يعد هذا المنتج معروضًا ولم يُحتسب.",
-            "This product is no longer sold and is not in the total.",
-        ],
-    ),
-    (
-        "shop.cart.stock",
-        [
-            "ناموجود است و در جمع نیامده است.",
-            "غير متوفر ولم يُحتسب.",
-            "Out of stock and not in the total.",
-        ],
-    ),
-    (
-        "shop.cart.price",
-        [
-            "قیمتش با تماس است و در جمع نیامده است. از صفحهٔ کالا درخواست بفرستید.",
-            "سعره عند الاتصال ولم يُحتسب. أرسل طلبًا من صفحة المنتج.",
-            "Its price is on request and is not in the total. Send a request from its page.",
-        ],
-    ),
-    (
-        "shop.cart.items",
-        ["جمع کالاها", "مجموع المنتجات", "Items total"],
-    ),
-    ("shop.order.this", ["سفارش", "اطلب", "Order this"]),
-    (
-        "shop.order.go",
-        ["ادامهٔ سفارش", "متابعة الطلب", "Continue to order"],
-    ),
-    ("shop.order.title", ["ثبت سفارش", "إتمام الطلب", "Checkout"]),
-    ("shop.order.summary", ["سفارش شما", "طلبك", "Your order"]),
-    (
-        "shop.order.edit",
-        ["تغییر سبد", "تعديل السلة", "Change the cart"],
-    ),
-    (
-        "shop.order.changed",
-        [
-            "فهرست کالاها تغییر کرده است. آن را ببینید و دوباره ثبت کنید.",
-            "تغيّرت قائمة المنتجات. راجعها ثم أرسل الطلب من جديد.",
-            "The list has changed. Check it and place the order again.",
-        ],
-    ),
-    (
-        "shop.order.left_out",
-        [
-            "سفارش ثبت نشد، چون این کالا اکنون فروخته نمی‌شود:",
-            "لم يُسجَّل الطلب لأن هذا المنتج غير متاح الآن:",
-            "The order was not placed: this product cannot be bought now:",
-        ],
-    ),
-    (
-        "shop.order.rest",
-        [
-            "بقیهٔ سبد و آنچه نوشتید همین‌جاست. اگر بدون آن می‌خواهید، دوباره ثبت کنید.",
-            "بقية السلة وما كتبته باقية هنا. إن أردت الطلب بدونه فأرسله من جديد.",
-            "The rest of your cart and what you typed are still here. To order without it, place the order again.",
-        ],
-    ),
-    (
-        "shop.order.price_changed",
-        [
-            "قیمت کالا یا هزینهٔ ارسال تغییر کرده و سفارش ثبت نشد. اگر جمع تازه را می‌پذیرید، دوباره ثبت کنید. جمع تازه:",
-            "تغيّر سعر منتج أو تكلفة التوصيل ولم يُسجَّل الطلب. إن قبلت الإجمالي الجديد فأرسل الطلب من جديد. الإجمالي الجديد:",
-            "A price or the delivery cost has changed and the order was not placed. If you accept the new total, place the order again. New total:",
-        ],
-    ),
-    (
-        "shop.order.closed",
-        [
-            "این فروشگاه اکنون سفارش اینترنتی نمی‌گیرد.",
-            "لا يستقبل هذا المتجر الطلبات عبر الإنترنت حاليًا.",
-            "This store is not taking online orders right now.",
-        ],
-    ),
-    (
-        "shop.order.buyer",
-        ["مشخصات گیرنده", "بيانات المستلم", "Who receives it"],
-    ),
-    (
-        "shop.order.name",
-        ["نام و نام خانوادگی", "الاسم الكامل", "Full name"],
-    ),
-    ("shop.order.mobile", ["موبایل", "الجوال", "Mobile"]),
-    ("shop.order.province", ["استان", "المحافظة", "Province"]),
-    ("shop.order.city", ["شهر", "المدينة", "City"]),
-    ("shop.order.address", ["نشانی", "العنوان", "Address"]),
-    (
-        "shop.order.postal",
-        [
-            "کد پستی (اختیاری)",
-            "الرمز البريدي (اختياري)",
-            "Postal code (optional)",
-        ],
-    ),
-    (
-        "shop.order.postal_bad",
-        [
-            "کد پستی ده رقم است.",
-            "الرمز البريدي عشرة أرقام.",
-            "A postal code has ten digits.",
-        ],
-    ),
-    (
-        "shop.order.postal_bad_pt",
-        [
-            "کد پستی چهار رقم، خط تیره و سه رقم است: 1000-001",
-            "الرمز البريدي أربعة أرقام ثم شرطة ثم ثلاثة: 1000-001",
-            "A postal code looks like 1000-001.",
-        ],
-    ),
-    (
-        "shop.order.note",
-        ["توضیح (اختیاری)", "ملاحظة (اختيارية)", "Note (optional)"],
-    ),
-    (
-        "shop.order.delivery",
-        ["روش ارسال", "طريقة التوصيل", "Delivery"],
-    ),
-    ("shop.order.free", ["رایگان", "مجانًا", "Free"]),
-    (
-        "shop.order.before_delivery",
-        [
-            "هزینهٔ ارسال در این مبلغ نیست؛ با انتخاب روش ارسال معلوم می‌شود.",
-            "لا يشمل هذا المبلغ تكلفة التوصيل؛ تظهر عند اختيار طريقة التوصيل.",
-            "Delivery is not in this amount; it shows once you choose a way of delivery.",
-        ],
-    ),
-    (
-        "shop.busy",
-        [
-            "سایت الان کمی شلوغ است. نوشته‌هایتان همین‌جا مانده؛ چند لحظهٔ دیگر دوباره بفرستید.",
-            "الموقع مشغول الآن. ما كتبته باقٍ هنا؛ أرسله من جديد بعد لحظات.",
-            "The site is busy right now. What you typed is still here; please send it again in a moment.",
-        ],
-    ),
-    (
-        "shop.limit",
-        [
-            "تلاش‌ها زیاد بود. آنچه نوشته‌اید همین‌جا مانده است؛ چند دقیقه بعد دوباره بفرستید.",
-            "المحاولات كثيرة. ما كتبته باقٍ هنا؛ أرسله من جديد بعد بضع دقائق.",
-            "Too many tries. What you typed is still here; send it again in a few minutes.",
-        ],
-    ),
-    (
-        "shop.order.pick_delivery",
-        [
-            "یک روش ارسال انتخاب کنید.",
-            "اختر طريقة التوصيل.",
-            "Choose a way of delivery.",
+        "fa",
+        &[
+            ("shop.cart", "سبد خرید"),
+            ("shop.cart.empty", "سبد خرید خالی است."),
+            ("shop.cart.add", "افزودن به سبد"),
+            ("shop.cart.added", "به سبد افزوده شد."),
+            ("shop.cart.qty", "تعداد"),
+            ("shop.cart.more", "یکی بیشتر"),
+            ("shop.cart.less", "یکی کمتر"),
+            ("shop.cart.remove", "حذف"),
+            ("shop.cart.unit", "هر عدد"),
+            (
+                "shop.cart.gone",
+                "این کالا دیگر فروخته نمی‌شود و در جمع نیامده است.",
+            ),
+            ("shop.cart.stock", "ناموجود است و در جمع نیامده است."),
+            (
+                "shop.cart.price",
+                "قیمتش با تماس است و در جمع نیامده است. از صفحهٔ کالا درخواست بفرستید.",
+            ),
+            ("shop.cart.items", "جمع کالاها"),
+            ("shop.order.this", "سفارش"),
+            ("shop.order.go", "ادامهٔ سفارش"),
+            ("shop.order.title", "ثبت سفارش"),
+            ("shop.order.summary", "سفارش شما"),
+            ("shop.order.edit", "تغییر سبد"),
+            (
+                "shop.order.changed",
+                "فهرست کالاها تغییر کرده است. آن را ببینید و دوباره ثبت کنید.",
+            ),
+            (
+                "shop.order.left_out",
+                "سفارش ثبت نشد، چون این کالا اکنون فروخته نمی‌شود:",
+            ),
+            (
+                "shop.order.rest",
+                "بقیهٔ سبد و آنچه نوشتید همین‌جاست. اگر بدون آن می‌خواهید، دوباره ثبت کنید.",
+            ),
+            (
+                "shop.order.price_changed",
+                "قیمت کالا یا هزینهٔ ارسال تغییر کرده و سفارش ثبت نشد. اگر جمع تازه را می‌پذیرید، دوباره ثبت کنید. جمع تازه:",
+            ),
+            (
+                "shop.order.closed",
+                "این فروشگاه اکنون سفارش اینترنتی نمی‌گیرد.",
+            ),
+            ("shop.order.buyer", "مشخصات گیرنده"),
+            ("shop.order.name", "نام و نام خانوادگی"),
+            ("shop.order.mobile", "موبایل"),
+            ("shop.order.province", "استان"),
+            ("shop.order.city", "شهر"),
+            ("shop.order.address", "نشانی"),
+            ("shop.order.postal", "کد پستی (اختیاری)"),
+            ("shop.order.postal_bad", "کد پستی ده رقم است."),
+            (
+                "shop.order.postal_bad_pt",
+                "کد پستی چهار رقم، خط تیره و سه رقم است: 1000-001",
+            ),
+            ("shop.order.note", "توضیح (اختیاری)"),
+            ("shop.order.delivery", "روش ارسال"),
+            ("shop.order.free", "رایگان"),
+            (
+                "shop.order.before_delivery",
+                "هزینهٔ ارسال در این مبلغ نیست؛ با انتخاب روش ارسال معلوم می‌شود.",
+            ),
+            (
+                "shop.busy",
+                "سایت الان کمی شلوغ است. نوشته‌هایتان همین‌جا مانده؛ چند لحظهٔ دیگر دوباره بفرستید.",
+            ),
+            (
+                "shop.limit",
+                "تلاش‌ها زیاد بود. آنچه نوشته‌اید همین‌جا مانده است؛ چند دقیقه بعد دوباره بفرستید.",
+            ),
+            ("shop.order.pick_delivery", "یک روش ارسال انتخاب کنید."),
+            ("shop.order.pick_payment", "یک روش پرداخت انتخاب کنید."),
+            ("shop.order.total", "مبلغ کل"),
+            ("shop.order.payment", "روش پرداخت"),
+            ("shop.order.on_delivery", "پرداخت هنگام تحویل"),
+            ("shop.order.card", "کارت به کارت"),
+            (
+                "shop.order.agree",
+                "می‌پذیرم که این مشخصات برای رساندن سفارش نگه داشته شود.",
+            ),
+            ("shop.order.privacy", "حریم خصوصی"),
+            ("shop.order.place", "ثبت سفارش"),
+            ("shop.order.placed", "سفارش شما ثبت شد."),
+            (
+                "shop.order.already",
+                "این فرم پیش‌تر فرستاده شده است. برای سفارش تازه، دوباره از سبد شروع کنید.",
+            ),
+            (
+                "shop.order.card_later",
+                "همین الان پولی پرداخت نمی‌شود؛ شمارهٔ کارت را بعد از تأیید سفارش در صفحهٔ سفارش می‌بینید.",
+            ),
+            (
+                "shop.order.delivery_pay",
+                "کالا را تحویل بگیرید و همان‌جا پرداخت کنید.",
+            ),
+            ("shop.order.not_payment", "ثبت سفارش، پرداخت نیست."),
+            ("shop.order.sum_with", "مبلغ کل با"),
+            ("shop.order.optional", "کد پستی و توضیح (اختیاری)"),
+            ("shop.order.province_pick", "استان را انتخاب کنید"),
+            (
+                "shop.order.next_card",
+                "مبلغ را به کارت زیر بریزید، سپس چهار رقم آخر کارت خود را پایین همین صفحه بنویسید.",
+            ),
+            (
+                "shop.order.next_delivery",
+                "اکنون کاری لازم نیست؛ فروشگاه سفارش را آماده می‌کند و پول را هنگام تحویل می‌دهید.",
+            ),
+            ("shop.order.stock_first", "ابتدا موجودی را تأیید می‌کنیم."),
+            (
+                "shop.order.card_wait",
+                "اول موجودی را تأیید می‌کنیم. تا آن وقت پولی واریز نکنید؛ شمارهٔ کارت بعد از تأیید در همین صفحه می‌آید.",
+            ),
+            (
+                "shop.order.money_back",
+                "سفارش لغو شده است؛ پول شما برگردانده می‌شود.",
+            ),
+            (
+                "shop.order.money_returned",
+                "پول شما برگردانده شد. تاریخ برگشت:",
+            ),
+            (
+                "shop.order.lost",
+                "اگر این نشانی گم شد، با شمارهٔ سفارش به فروشگاه زنگ بزنید.",
+            ),
+            (
+                "shop.order.here_card",
+                "شمارهٔ کارت و وضعیت سفارش در همین نشانی نشان داده می‌شود؛ آن را نگه دارید.",
+            ),
+            (
+                "shop.order.here",
+                "وضعیت سفارش در همین نشانی نشان داده می‌شود؛ آن را نگه دارید.",
+            ),
+            (
+                "shop.order.cancelled_ask",
+                "این سفارش لغو شده است. اگر پرسشی دارید با فروشگاه تماس بگیرید.",
+            ),
+            ("shop.order.contact", "تماس با فروشگاه"),
+            ("shop.order.copy", "کپی نشانی"),
+            ("shop.order.copied", "کپی شد"),
+            ("shop.order.tracking", "کد رهگیری مرسوله"),
+            ("shop.order.number", "سفارش شمارهٔ"),
+            ("shop.order.state", "وضعیت"),
+            ("shop.order.state.new", "ثبت شد"),
+            ("shop.order.state.confirmed", "تأیید شد"),
+            ("shop.order.state.packed", "بسته‌بندی شد"),
+            ("shop.order.state.sent", "فرستاده شد"),
+            ("shop.order.state.delivered", "تحویل شد"),
+            ("shop.order.state.cancelled", "لغو شد"),
+            ("shop.order.pay_state", "پرداخت"),
+            ("shop.order.pay.unpaid", "پرداخت‌نشده"),
+            ("shop.order.pay.claimed", "در انتظار بررسی"),
+            ("shop.order.pay.paid", "پرداخت شد"),
+            ("shop.order.pay.refunded", "بازپرداخت شد"),
+            ("shop.order.to", "موبایل گیرنده"),
+            ("shop.pay.how", "پرداخت کارت به کارت"),
+            ("shop.pay.send", "این مبلغ را به این کارت بریزید:"),
+            ("shop.pay.holder", "به نام"),
+            ("shop.pay.digits", "چهار رقم آخر کارت شما یا شمارهٔ پیگیری"),
+            ("shop.pay.said", "پرداخت کردم"),
+            (
+                "shop.pay.thanks",
+                "اعلام پرداخت رسید؛ پس از بررسی، وضعیت همین‌جا تغییر می‌کند.",
+            ),
+            (
+                "shop.pay.bad",
+                "فقط چهار رقم آخر کارت خودتان یا شمارهٔ پیگیری (حداکثر ۱۲ رقم) را بنویسید، نه کل شمارهٔ کارت.",
+            ),
         ],
     ),
     (
-        "shop.order.pick_payment",
-        [
-            "یک روش پرداخت انتخاب کنید.",
-            "اختر طريقة الدفع.",
-            "Choose a way to pay.",
-        ],
-    ),
-    ("shop.order.total", ["مبلغ کل", "الإجمالي", "Total"]),
-    (
-        "shop.order.payment",
-        ["روش پرداخت", "طريقة الدفع", "Payment"],
-    ),
-    (
-        "shop.order.on_delivery",
-        ["پرداخت هنگام تحویل", "الدفع عند الاستلام", "Pay on delivery"],
-    ),
-    (
-        "shop.order.card",
-        [
-            "کارت به کارت",
-            "تحويل من بطاقة إلى بطاقة",
-            "Card-to-card transfer",
-        ],
-    ),
-    (
-        "shop.order.agree",
-        [
-            "می‌پذیرم که این مشخصات برای رساندن سفارش نگه داشته شود.",
-            "أوافق على حفظ هذه البيانات لإيصال الطلب.",
-            "I agree that these details are kept to deliver my order.",
-        ],
-    ),
-    (
-        "shop.order.privacy",
-        ["حریم خصوصی", "سياسة الخصوصية", "Privacy"],
-    ),
-    (
-        "shop.order.place",
-        ["ثبت سفارش", "إرسال الطلب", "Place order"],
-    ),
-    (
-        "shop.order.placed",
-        [
-            "سفارش شما ثبت شد.",
-            "تم تسجيل طلبك.",
-            "Your order is placed.",
-        ],
-    ),
-    (
-        "shop.order.already",
-        [
-            "این فرم پیش‌تر فرستاده شده است. برای سفارش تازه، دوباره از سبد شروع کنید.",
-            "سبق إرسال هذا النموذج. لطلب جديد ابدأ من السلة.",
-            "This form was already sent. For a new order, start again from the cart.",
-        ],
-    ),
-    (
-        "shop.order.card_later",
-        [
-            "همین الان پولی پرداخت نمی‌شود؛ شمارهٔ کارت را بعد از تأیید سفارش در صفحهٔ سفارش می‌بینید.",
-            "لا تدفع شيئًا الآن؛ سترى رقم البطاقة في صفحة الطلب بعد تأكيده.",
-            "Nothing is paid now; you see the card number on the order's page once the order is confirmed.",
-        ],
-    ),
-    (
-        "shop.order.delivery_pay",
-        [
-            "کالا را تحویل بگیرید و همان‌جا پرداخت کنید.",
-            "استلم البضاعة وادفع حينها.",
-            "Receive the goods and pay there and then.",
-        ],
-    ),
-    (
-        "shop.order.not_payment",
-        [
-            "ثبت سفارش، پرداخت نیست.",
-            "تسجيل الطلب ليس دفعًا.",
-            "Placing the order is not a payment.",
-        ],
-    ),
-    (
-        "shop.order.sum_with",
-        ["مبلغ کل با", "الإجمالي مع", "Total with"],
-    ),
-    (
-        "shop.order.optional",
-        [
-            "کد پستی و توضیح (اختیاری)",
-            "الرمز البريدي وملاحظة (اختياريان)",
-            "Postal code and note (optional)",
-        ],
-    ),
-    (
-        "shop.order.province_pick",
-        ["استان را انتخاب کنید", "اختر المحافظة", "Choose a province"],
-    ),
-    (
-        "shop.order.next_card",
-        [
-            "مبلغ را به کارت زیر بریزید، سپس چهار رقم آخر کارت خود را پایین همین صفحه بنویسید.",
-            "حوّل المبلغ إلى البطاقة أدناه، ثم اكتب آخر أربعة أرقام من بطاقتك أسفل هذه الصفحة.",
-            "Transfer the amount to the card below, then write your card's last four digits further down.",
-        ],
-    ),
-    (
-        "shop.order.next_delivery",
-        [
-            "اکنون کاری لازم نیست؛ فروشگاه سفارش را آماده می‌کند و پول را هنگام تحویل می‌دهید.",
-            "لا يلزم شيء الآن؛ يجهّز المتجر طلبك وتدفع عند الاستلام.",
-            "Nothing to do now; the store prepares your order and you pay on delivery.",
-        ],
-    ),
-    (
-        "shop.order.stock_first",
-        [
-            "ابتدا موجودی را تأیید می‌کنیم.",
-            "نؤكّد توفر البضاعة أولًا.",
-            "We confirm the goods are available first.",
-        ],
-    ),
-    (
-        "shop.order.card_wait",
-        [
-            "اول موجودی را تأیید می‌کنیم. تا آن وقت پولی واریز نکنید؛ شمارهٔ کارت بعد از تأیید در همین صفحه می‌آید.",
-            "نؤكّد توفر البضاعة أولًا. لا تحوّل أي مبلغ قبل ذلك؛ يظهر رقم البطاقة في هذه الصفحة بعد التأكيد.",
-            "We confirm the goods are available first. Do not transfer any money until then; the card number appears on this page once confirmed.",
-        ],
-    ),
-    (
-        "shop.order.money_back",
-        [
-            "سفارش لغو شده است؛ پول شما برگردانده می‌شود.",
-            "أُلغي الطلب، وسيُعاد إليك مالك.",
-            "The order is cancelled; your money will be returned.",
-        ],
-    ),
-    (
-        "shop.order.money_returned",
-        [
-            "پول شما برگردانده شد. تاریخ برگشت:",
-            "أُعيد إليك مالك. تاريخ الإعادة:",
-            "Your money was returned. Date:",
-        ],
-    ),
-    (
-        "shop.order.lost",
-        [
-            "اگر این نشانی گم شد، با شمارهٔ سفارش به فروشگاه زنگ بزنید.",
-            "إن فقدت هذا الرابط فاتصل بالمتجر واذكر رقم الطلب.",
-            "If you lose this address, call the store with the order number.",
-        ],
-    ),
-    (
-        "shop.order.here_card",
-        [
-            "شمارهٔ کارت و وضعیت سفارش در همین نشانی نشان داده می‌شود؛ آن را نگه دارید.",
-            "يظهر رقم البطاقة وحالة الطلب في هذا الرابط؛ احتفظ به.",
-            "The card number and the state of your order appear at this address; keep it.",
-        ],
-    ),
-    (
-        "shop.order.here",
-        [
-            "وضعیت سفارش در همین نشانی نشان داده می‌شود؛ آن را نگه دارید.",
-            "تظهر حالة الطلب في هذا الرابط؛ احتفظ به.",
-            "The state of your order appears at this address; keep it.",
+        "ar",
+        &[
+            ("shop.cart", "سلة المشتريات"),
+            ("shop.cart.empty", "السلة فارغة."),
+            ("shop.cart.add", "أضف إلى السلة"),
+            ("shop.cart.added", "أضيف إلى السلة."),
+            ("shop.cart.qty", "الكمية"),
+            ("shop.cart.more", "واحد إضافي"),
+            ("shop.cart.less", "واحد أقل"),
+            ("shop.cart.remove", "إزالة"),
+            ("shop.cart.unit", "للقطعة"),
+            ("shop.cart.gone", "لم يعد هذا المنتج معروضًا ولم يُحتسب."),
+            ("shop.cart.stock", "غير متوفر ولم يُحتسب."),
+            (
+                "shop.cart.price",
+                "سعره عند الاتصال ولم يُحتسب. أرسل طلبًا من صفحة المنتج.",
+            ),
+            ("shop.cart.items", "مجموع المنتجات"),
+            ("shop.order.this", "اطلب"),
+            ("shop.order.go", "متابعة الطلب"),
+            ("shop.order.title", "إتمام الطلب"),
+            ("shop.order.summary", "طلبك"),
+            ("shop.order.edit", "تعديل السلة"),
+            (
+                "shop.order.changed",
+                "تغيّرت قائمة المنتجات. راجعها ثم أرسل الطلب من جديد.",
+            ),
+            (
+                "shop.order.left_out",
+                "لم يُسجَّل الطلب لأن هذا المنتج غير متاح الآن:",
+            ),
+            (
+                "shop.order.rest",
+                "بقية السلة وما كتبته باقية هنا. إن أردت الطلب بدونه فأرسله من جديد.",
+            ),
+            (
+                "shop.order.price_changed",
+                "تغيّر سعر منتج أو تكلفة التوصيل ولم يُسجَّل الطلب. إن قبلت الإجمالي الجديد فأرسل الطلب من جديد. الإجمالي الجديد:",
+            ),
+            (
+                "shop.order.closed",
+                "لا يستقبل هذا المتجر الطلبات عبر الإنترنت حاليًا.",
+            ),
+            ("shop.order.buyer", "بيانات المستلم"),
+            ("shop.order.name", "الاسم الكامل"),
+            ("shop.order.mobile", "الجوال"),
+            ("shop.order.province", "المحافظة"),
+            ("shop.order.city", "المدينة"),
+            ("shop.order.address", "العنوان"),
+            ("shop.order.postal", "الرمز البريدي (اختياري)"),
+            ("shop.order.postal_bad", "الرمز البريدي عشرة أرقام."),
+            (
+                "shop.order.postal_bad_pt",
+                "الرمز البريدي أربعة أرقام ثم شرطة ثم ثلاثة: 1000-001",
+            ),
+            ("shop.order.note", "ملاحظة (اختيارية)"),
+            ("shop.order.delivery", "طريقة التوصيل"),
+            ("shop.order.free", "مجانًا"),
+            (
+                "shop.order.before_delivery",
+                "لا يشمل هذا المبلغ تكلفة التوصيل؛ تظهر عند اختيار طريقة التوصيل.",
+            ),
+            (
+                "shop.busy",
+                "الموقع مشغول الآن. ما كتبته باقٍ هنا؛ أرسله من جديد بعد لحظات.",
+            ),
+            (
+                "shop.limit",
+                "المحاولات كثيرة. ما كتبته باقٍ هنا؛ أرسله من جديد بعد بضع دقائق.",
+            ),
+            ("shop.order.pick_delivery", "اختر طريقة التوصيل."),
+            ("shop.order.pick_payment", "اختر طريقة الدفع."),
+            ("shop.order.total", "الإجمالي"),
+            ("shop.order.payment", "طريقة الدفع"),
+            ("shop.order.on_delivery", "الدفع عند الاستلام"),
+            ("shop.order.card", "تحويل من بطاقة إلى بطاقة"),
+            (
+                "shop.order.agree",
+                "أوافق على حفظ هذه البيانات لإيصال الطلب.",
+            ),
+            ("shop.order.privacy", "سياسة الخصوصية"),
+            ("shop.order.place", "إرسال الطلب"),
+            ("shop.order.placed", "تم تسجيل طلبك."),
+            (
+                "shop.order.already",
+                "سبق إرسال هذا النموذج. لطلب جديد ابدأ من السلة.",
+            ),
+            (
+                "shop.order.card_later",
+                "لا تدفع شيئًا الآن؛ سترى رقم البطاقة في صفحة الطلب بعد تأكيده.",
+            ),
+            ("shop.order.delivery_pay", "استلم البضاعة وادفع حينها."),
+            ("shop.order.not_payment", "تسجيل الطلب ليس دفعًا."),
+            ("shop.order.sum_with", "الإجمالي مع"),
+            ("shop.order.optional", "الرمز البريدي وملاحظة (اختياريان)"),
+            ("shop.order.province_pick", "اختر المحافظة"),
+            (
+                "shop.order.next_card",
+                "حوّل المبلغ إلى البطاقة أدناه، ثم اكتب آخر أربعة أرقام من بطاقتك أسفل هذه الصفحة.",
+            ),
+            (
+                "shop.order.next_delivery",
+                "لا يلزم شيء الآن؛ يجهّز المتجر طلبك وتدفع عند الاستلام.",
+            ),
+            ("shop.order.stock_first", "نؤكّد توفر البضاعة أولًا."),
+            (
+                "shop.order.card_wait",
+                "نؤكّد توفر البضاعة أولًا. لا تحوّل أي مبلغ قبل ذلك؛ يظهر رقم البطاقة في هذه الصفحة بعد التأكيد.",
+            ),
+            ("shop.order.money_back", "أُلغي الطلب، وسيُعاد إليك مالك."),
+            ("shop.order.money_returned", "أُعيد إليك مالك. تاريخ الإعادة:"),
+            (
+                "shop.order.lost",
+                "إن فقدت هذا الرابط فاتصل بالمتجر واذكر رقم الطلب.",
+            ),
+            (
+                "shop.order.here_card",
+                "يظهر رقم البطاقة وحالة الطلب في هذا الرابط؛ احتفظ به.",
+            ),
+            (
+                "shop.order.here",
+                "تظهر حالة الطلب في هذا الرابط؛ احتفظ به.",
+            ),
+            (
+                "shop.order.cancelled_ask",
+                "أُلغي هذا الطلب. إن كان لديك سؤال فاتصل بالمتجر.",
+            ),
+            ("shop.order.contact", "التواصل مع المتجر"),
+            ("shop.order.copy", "نسخ الرابط"),
+            ("shop.order.copied", "تم النسخ"),
+            ("shop.order.tracking", "رقم تتبع الشحنة"),
+            ("shop.order.number", "الطلب رقم"),
+            ("shop.order.state", "الحالة"),
+            ("shop.order.state.new", "مسجل"),
+            ("shop.order.state.confirmed", "مؤكد"),
+            ("shop.order.state.packed", "تم التغليف"),
+            ("shop.order.state.sent", "أُرسل"),
+            ("shop.order.state.delivered", "تم التسليم"),
+            ("shop.order.state.cancelled", "أُلغي"),
+            ("shop.order.pay_state", "الدفع"),
+            ("shop.order.pay.unpaid", "غير مدفوع"),
+            ("shop.order.pay.claimed", "قيد المراجعة"),
+            ("shop.order.pay.paid", "مدفوع"),
+            ("shop.order.pay.refunded", "أُعيد المبلغ"),
+            ("shop.order.to", "جوال المستلم"),
+            ("shop.pay.how", "الدفع بالتحويل"),
+            ("shop.pay.send", "حوّل هذا المبلغ إلى هذه البطاقة:"),
+            ("shop.pay.holder", "باسم"),
+            (
+                "shop.pay.digits",
+                "آخر أربعة أرقام من بطاقتك أو رقم المتابعة",
+            ),
+            ("shop.pay.said", "لقد دفعت"),
+            (
+                "shop.pay.thanks",
+                "وصلنا إشعار الدفع، وستتغير الحالة هنا بعد التحقق.",
+            ),
+            (
+                "shop.pay.bad",
+                "اكتب آخر أربعة أرقام من بطاقتك فقط أو رقم المتابعة (١٢ رقماً على الأكثر)، لا رقم البطاقة كاملاً.",
+            ),
         ],
     ),
     (
-        "shop.order.cancelled_ask",
-        [
-            "این سفارش لغو شده است. اگر پرسشی دارید با فروشگاه تماس بگیرید.",
-            "أُلغي هذا الطلب. إن كان لديك سؤال فاتصل بالمتجر.",
-            "This order was cancelled. If you have a question, contact the store.",
+        "en",
+        &[
+            ("shop.cart", "Cart"),
+            ("shop.cart.empty", "Your cart is empty."),
+            ("shop.cart.add", "Add to cart"),
+            ("shop.cart.added", "Added to your cart."),
+            ("shop.cart.qty", "Quantity"),
+            ("shop.cart.more", "One more"),
+            ("shop.cart.less", "One less"),
+            ("shop.cart.remove", "Remove"),
+            ("shop.cart.unit", "Each"),
+            (
+                "shop.cart.gone",
+                "This product is no longer sold and is not in the total.",
+            ),
+            ("shop.cart.stock", "Out of stock and not in the total."),
+            (
+                "shop.cart.price",
+                "Its price is on request and is not in the total. Send a request from its page.",
+            ),
+            ("shop.cart.items", "Items total"),
+            ("shop.order.this", "Order this"),
+            ("shop.order.go", "Continue to order"),
+            ("shop.order.title", "Checkout"),
+            ("shop.order.summary", "Your order"),
+            ("shop.order.edit", "Change the cart"),
+            (
+                "shop.order.changed",
+                "The list has changed. Check it and place the order again.",
+            ),
+            (
+                "shop.order.left_out",
+                "The order was not placed: this product cannot be bought now:",
+            ),
+            (
+                "shop.order.rest",
+                "The rest of your cart and what you typed are still here. To order without it, place the order again.",
+            ),
+            (
+                "shop.order.price_changed",
+                "A price or the delivery cost has changed and the order was not placed. If you accept the new total, place the order again. New total:",
+            ),
+            (
+                "shop.order.closed",
+                "This store is not taking online orders right now.",
+            ),
+            ("shop.order.buyer", "Who receives it"),
+            ("shop.order.name", "Full name"),
+            ("shop.order.mobile", "Mobile"),
+            ("shop.order.province", "Province"),
+            ("shop.order.city", "City"),
+            ("shop.order.address", "Address"),
+            ("shop.order.postal", "Postal code (optional)"),
+            ("shop.order.postal_bad", "A postal code has ten digits."),
+            (
+                "shop.order.postal_bad_pt",
+                "A postal code looks like 1000-001.",
+            ),
+            ("shop.order.note", "Note (optional)"),
+            ("shop.order.delivery", "Delivery"),
+            ("shop.order.free", "Free"),
+            (
+                "shop.order.before_delivery",
+                "Delivery is not in this amount; it shows once you choose a way of delivery.",
+            ),
+            (
+                "shop.busy",
+                "The site is busy right now. What you typed is still here; please send it again in a moment.",
+            ),
+            (
+                "shop.limit",
+                "Too many tries. What you typed is still here; send it again in a few minutes.",
+            ),
+            ("shop.order.pick_delivery", "Choose a way of delivery."),
+            ("shop.order.pick_payment", "Choose a way to pay."),
+            ("shop.order.total", "Total"),
+            ("shop.order.payment", "Payment"),
+            ("shop.order.on_delivery", "Pay on delivery"),
+            ("shop.order.card", "Card-to-card transfer"),
+            (
+                "shop.order.agree",
+                "I agree that these details are kept to deliver my order.",
+            ),
+            ("shop.order.privacy", "Privacy"),
+            ("shop.order.place", "Place order"),
+            ("shop.order.placed", "Your order is placed."),
+            (
+                "shop.order.already",
+                "This form was already sent. For a new order, start again from the cart.",
+            ),
+            (
+                "shop.order.card_later",
+                "Nothing is paid now; you see the card number on the order's page once the order is confirmed.",
+            ),
+            (
+                "shop.order.delivery_pay",
+                "Receive the goods and pay there and then.",
+            ),
+            (
+                "shop.order.not_payment",
+                "Placing the order is not a payment.",
+            ),
+            ("shop.order.sum_with", "Total with"),
+            ("shop.order.optional", "Postal code and note (optional)"),
+            ("shop.order.province_pick", "Choose a province"),
+            (
+                "shop.order.next_card",
+                "Transfer the amount to the card below, then write your card's last four digits further down.",
+            ),
+            (
+                "shop.order.next_delivery",
+                "Nothing to do now; the store prepares your order and you pay on delivery.",
+            ),
+            (
+                "shop.order.stock_first",
+                "We confirm the goods are available first.",
+            ),
+            (
+                "shop.order.card_wait",
+                "We confirm the goods are available first. Do not transfer any money until then; the card number appears on this page once confirmed.",
+            ),
+            (
+                "shop.order.money_back",
+                "The order is cancelled; your money will be returned.",
+            ),
+            (
+                "shop.order.money_returned",
+                "Your money was returned. Date:",
+            ),
+            (
+                "shop.order.lost",
+                "If you lose this address, call the store with the order number.",
+            ),
+            (
+                "shop.order.here_card",
+                "The card number and the state of your order appear at this address; keep it.",
+            ),
+            (
+                "shop.order.here",
+                "The state of your order appears at this address; keep it.",
+            ),
+            (
+                "shop.order.cancelled_ask",
+                "This order was cancelled. If you have a question, contact the store.",
+            ),
+            ("shop.order.contact", "Contact the store"),
+            ("shop.order.copy", "Copy the address"),
+            ("shop.order.copied", "Copied"),
+            ("shop.order.tracking", "Parcel tracking code"),
+            ("shop.order.number", "Order"),
+            ("shop.order.state", "Status"),
+            ("shop.order.state.new", "Received"),
+            ("shop.order.state.confirmed", "Confirmed"),
+            ("shop.order.state.packed", "Packed"),
+            ("shop.order.state.sent", "Sent"),
+            ("shop.order.state.delivered", "Delivered"),
+            ("shop.order.state.cancelled", "Cancelled"),
+            ("shop.order.pay_state", "Payment"),
+            ("shop.order.pay.unpaid", "Not paid"),
+            ("shop.order.pay.claimed", "Being checked"),
+            ("shop.order.pay.paid", "Paid"),
+            ("shop.order.pay.refunded", "Refunded"),
+            ("shop.order.to", "Recipient's mobile"),
+            ("shop.pay.how", "Paying by transfer"),
+            ("shop.pay.send", "Transfer this amount to this card:"),
+            ("shop.pay.holder", "In the name of"),
+            (
+                "shop.pay.digits",
+                "Your card's last four digits or the tracking number",
+            ),
+            ("shop.pay.said", "I have paid"),
+            (
+                "shop.pay.thanks",
+                "We have your note; the status changes here once it is checked.",
+            ),
+            (
+                "shop.pay.bad",
+                "Write only the last four digits of your card, or the tracking number (at most 12 digits), not the whole card number.",
+            ),
         ],
     ),
     (
-        "shop.order.contact",
-        ["تماس با فروشگاه", "التواصل مع المتجر", "Contact the store"],
-    ),
-    (
-        "shop.order.copy",
-        ["کپی نشانی", "نسخ الرابط", "Copy the address"],
-    ),
-    ("shop.order.copied", ["کپی شد", "تم النسخ", "Copied"]),
-    (
-        "shop.order.tracking",
-        [
-            "کد رهگیری مرسوله",
-            "رقم تتبع الشحنة",
-            "Parcel tracking code",
-        ],
-    ),
-    ("shop.order.number", ["سفارش شمارهٔ", "الطلب رقم", "Order"]),
-    ("shop.order.state", ["وضعیت", "الحالة", "Status"]),
-    ("shop.order.state.new", ["ثبت شد", "مسجل", "Received"]),
-    (
-        "shop.order.state.confirmed",
-        ["تأیید شد", "مؤكد", "Confirmed"],
-    ),
-    (
-        "shop.order.state.packed",
-        ["بسته‌بندی شد", "تم التغليف", "Packed"],
-    ),
-    ("shop.order.state.sent", ["فرستاده شد", "أُرسل", "Sent"]),
-    (
-        "shop.order.state.delivered",
-        ["تحویل شد", "تم التسليم", "Delivered"],
-    ),
-    (
-        "shop.order.state.cancelled",
-        ["لغو شد", "أُلغي", "Cancelled"],
-    ),
-    ("shop.order.pay_state", ["پرداخت", "الدفع", "Payment"]),
-    (
-        "shop.order.pay.unpaid",
-        ["پرداخت‌نشده", "غير مدفوع", "Not paid"],
-    ),
-    (
-        "shop.order.pay.claimed",
-        ["در انتظار بررسی", "قيد المراجعة", "Being checked"],
-    ),
-    ("shop.order.pay.paid", ["پرداخت شد", "مدفوع", "Paid"]),
-    (
-        "shop.order.pay.refunded",
-        ["بازپرداخت شد", "أُعيد المبلغ", "Refunded"],
-    ),
-    (
-        "shop.order.to",
-        ["موبایل گیرنده", "جوال المستلم", "Recipient's mobile"],
-    ),
-    (
-        "shop.pay.how",
-        [
-            "پرداخت کارت به کارت",
-            "الدفع بالتحويل",
-            "Paying by transfer",
-        ],
-    ),
-    (
-        "shop.pay.send",
-        [
-            "این مبلغ را به این کارت بریزید:",
-            "حوّل هذا المبلغ إلى هذه البطاقة:",
-            "Transfer this amount to this card:",
-        ],
-    ),
-    ("shop.pay.holder", ["به نام", "باسم", "In the name of"]),
-    (
-        "shop.pay.digits",
-        [
-            "چهار رقم آخر کارت شما یا شمارهٔ پیگیری",
-            "آخر أربعة أرقام من بطاقتك أو رقم المتابعة",
-            "Your card's last four digits or the tracking number",
-        ],
-    ),
-    ("shop.pay.said", ["پرداخت کردم", "لقد دفعت", "I have paid"]),
-    (
-        "shop.pay.thanks",
-        [
-            "اعلام پرداخت رسید؛ پس از بررسی، وضعیت همین‌جا تغییر می‌کند.",
-            "وصلنا إشعار الدفع، وستتغير الحالة هنا بعد التحقق.",
-            "We have your note; the status changes here once it is checked.",
-        ],
-    ),
-    (
-        "shop.pay.bad",
-        [
-            "فقط چهار رقم آخر کارت خودتان یا شمارهٔ پیگیری (حداکثر ۱۲ رقم) را بنویسید، نه کل شمارهٔ کارت.",
-            "اكتب آخر أربعة أرقام من بطاقتك فقط أو رقم المتابعة (١٢ رقماً على الأكثر)، لا رقم البطاقة كاملاً.",
-            "Write only the last four digits of your card, or the tracking number (at most 12 digits), not the whole card number.",
-        ],
+        "pt",
+        &[(
+            "shop.order.postal_bad_pt",
+            "O código postal tem o formato 1000-001.",
+        )],
     ),
 ];
 
 /// What the buyer's tick agreed to, in the page's language; stored on the
 /// order.
 pub(crate) fn consent_text(lang: Option<Lang>) -> &'static str {
-    let texts = WORDING
-        .iter()
-        .find(|(key, _)| *key == "shop.order.agree")
-        .map(|(_, texts)| texts);
-    let at = match lang.unwrap_or_default() {
-        Lang::Fa => 0,
-        Lang::Ar => 1,
-        _ => 2,
+    let code = match lang.unwrap_or_default() {
+        Lang::Fa => "fa",
+        Lang::Ar => "ar",
+        _ => "en",
     };
-    texts.map_or("", |t| t[at])
+    WORDING
+        .iter()
+        .find(|(block, _)| *block == code)
+        .and_then(|(_, texts)| texts.iter().find(|(key, _)| *key == "shop.order.agree"))
+        .map_or("", |(_, text)| text)
 }
 
 pub(crate) fn register(m: &mut ModuleBuilder) {
+    // An order stores this sentence as what the buyer agreed to. `consent_text`
+    // reads three blocks: a site does not start with one of them lacking it,
+    // nor with a fourth, whose page would show what no order records.
+    let blocks = WORDING.iter().filter(|(_, texts)| {
+        texts
+            .iter()
+            .any(|(key, text)| *key == "shop.order.agree" && !text.is_empty())
+    });
+    assert!(
+        blocks.count() == 3,
+        "shop.order.agree: a language is without it, or one is new"
+    );
     m.wording(WORDING);
     m.public_page(PublicPage {
         path: "/cart",

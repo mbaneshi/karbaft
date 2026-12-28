@@ -17,6 +17,7 @@ mod facts;
 mod order;
 mod order_commands;
 mod order_pages;
+mod owner;
 mod pages;
 mod product;
 mod request;
@@ -69,6 +70,9 @@ impl Module for Shop {
         include_str!("../module.toml")
     }
     fn register(&self, m: &mut ModuleBuilder) {
+        m.waiting(|db| karb_core::sdk::Waits::counts(owner::Shop { db }));
+        m.readiness(|db| owner::Shop { db });
+        m.wording(owner::WORDS);
         m.entity::<Category>();
         m.entity::<Product>();
         m.entity::<Request>();

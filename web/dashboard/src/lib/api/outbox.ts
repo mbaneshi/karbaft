@@ -16,6 +16,8 @@ export interface OutboxFailure {
 	retryable: boolean;
 	/** A provider sent it and it did not reach the phone; not counted in `total`. */
 	undelivered?: boolean;
+	/** The provider gave no answer: it may have arrived. Counted in `total`. */
+	unknown?: boolean;
 	/** Why, as `provider:code`. */
 	why?: string | null;
 }

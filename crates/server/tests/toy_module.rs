@@ -185,3 +185,302 @@ async fn a_new_module_version_can_change_its_own_table() {
         "version 2 should have its column after the upgrade"
     );
 }
+
+// ------------------------------------------- what waits, told by the module
+
+use karb_core::sdk::{Missing, Readiness, WaitingCount, WaitingCounts};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
+
+/// How often the switched-off toy was asked what waits.
+static ASKED: AtomicUsize = AtomicUsize::new(0);
+
+/// A module that says one thing waits and one setup step is missing, through
+/// `WaitingCounts` and `Readiness` alone: no line of the server names it.
+struct Waits;
+
+struct WaitsWork;
+
+#[async_trait::async_trait]
+impl WaitingCounts for WaitsWork {
+    fn rights(&self) -> &[&'static str] {
+        &["job:read"]
+    }
+
+    async fn counts(&self, _day: &str) -> anyhow::Result<Vec<WaitingCount>> {
+        Ok(vec![WaitingCount {
+            count: 1,
+            late: 0,
+            oldest: None,
+            noun: "waits.new",
+            short: "waits.new_short",
+            late_word: "",
+            optional: false,
+            href: "admin/toy",
+            read: "job:read",
+        }])
+    }
+}
+
+#[async_trait::async_trait]
+impl Readiness for WaitsWork {
+    async fn missing(&self) -> anyhow::Result<Missing> {
+        Ok(Missing::Step("/toy/start"))
+    }
+}
+
+impl Module for Waits {
+    fn manifest(&self) -> &'static str {
+        "id = \"waits\"\nversion = \"0.1.0\"\nlabel = \"waits\"\nkernel = \">=0.0.1\""
+    }
+    fn register(&self, m: &mut ModuleBuilder) {
+        m.waiting(|_db| karb_core::sdk::Waits::counts(WaitsWork));
+        m.readiness(|_db| WaitsWork);
+        m.wording(WAITS_WORDS);
+    }
+}
+
+/// The toy's words: its brief line names keys, and the server says them.
+const WAITS_WORDS: &[(&str, &[(&str, &str)])] = &[(
+    "fa",
+    &[
+        ("waits.new", "چیز تازهٔ آزمایشی"),
+        ("waits.new_short", "چیز تازه"),
+    ],
+)];
+
+/// A module whose count always fails.
+struct Broken;
+
+struct BrokenWork;
+
+#[async_trait::async_trait]
+impl WaitingCounts for BrokenWork {
+    fn rights(&self) -> &[&'static str] {
+        &[]
+    }
+
+    async fn counts(&self, _day: &str) -> anyhow::Result<Vec<WaitingCount>> {
+        anyhow::bail!("this toy cannot be read")
+    }
+}
+
+impl Module for Broken {
+    fn manifest(&self) -> &'static str {
+        "id = \"broken\"\nversion = \"0.1.0\"\nlabel = \"broken\"\nkernel = \">=0.0.1\""
+    }
+    fn register(&self, m: &mut ModuleBuilder) {
+        m.waiting(|_db| karb_core::sdk::Waits::counts(BrokenWork));
+    }
+}
+
+/// A module that only counts how often it is asked.
+struct Counted;
+
+struct CountedWork;
+
+#[async_trait::async_trait]
+impl WaitingCounts for CountedWork {
+    fn rights(&self) -> &[&'static str] {
+        &[]
+    }
+
+    async fn counts(&self, _day: &str) -> anyhow::Result<Vec<WaitingCount>> {
+        ASKED.fetch_add(1, Ordering::SeqCst);
+        Ok(Vec::new())
+    }
+}
+
+impl Module for Counted {
+    fn manifest(&self) -> &'static str {
+        "id = \"counted\"\nversion = \"0.1.0\"\nlabel = \"counted\"\nkernel = \">=0.0.1\""
+    }
+    fn register(&self, m: &mut ModuleBuilder) {
+        m.waiting(|_db| karb_core::sdk::Waits::counts(CountedWork));
+    }
+}
+
+/// How often the counting of [`AtStart`] was called.
+static COUNTED_AT_START: AtomicUsize = AtomicUsize::new(0);
+
+/// A module that is on and has a right to name, for the start to read.
+struct AtStart;
+
+struct AtStartWork;
+
+#[async_trait::async_trait]
+impl WaitingCounts for AtStartWork {
+    fn rights(&self) -> &[&'static str] {
+        &[]
+    }
+
+    async fn counts(&self, _day: &str) -> anyhow::Result<Vec<WaitingCount>> {
+        COUNTED_AT_START.fetch_add(1, Ordering::SeqCst);
+        Ok(Vec::new())
+    }
+}
+
+impl Module for AtStart {
+    fn manifest(&self) -> &'static str {
+        "id = \"atstart\"\nversion = \"0.1.0\"\nlabel = \"atstart\"\nkernel = \">=0.0.1\""
+    }
+    fn register(&self, m: &mut ModuleBuilder) {
+        m.waiting(|_db| karb_core::sdk::Waits::counts(AtStartWork));
+    }
+}
+
+#[tokio::test]
+async fn the_start_of_a_site_counts_no_module() {
+    let dir = tempfile::tempdir().unwrap();
+    let state = brief_site(dir.path(), vec![Box::new(AtStart)]).await;
+    assert!(state.modules.is_enabled("atstart"));
+    assert_eq!(COUNTED_AT_START.load(Ordering::SeqCst), 0);
+}
+
+#[tokio::test]
+async fn a_module_behind_one_that_cannot_be_read_still_reaches_the_brief() {
+    let dir = tempfile::tempdir().unwrap();
+    let state = brief_site(dir.path(), vec![Box::new(Broken), Box::new(Waits)]).await;
+    let text = the_brief(&state).await;
+    assert!(text.contains("۱ چیز تازهٔ آزمایشی"), "{text}");
+    assert_eq!(text.matches("بخشی خوانده نشد").count(), 1, "{text}");
+}
+
+/// 08:00 on 2026-12-23 in Tehran.
+const EIGHT: &str = "2026-12-23T04:30:00Z";
+
+fn owner_at(now: &str) -> Ctx {
+    Ctx {
+        clock: Arc::new(karb_core::clock::FixedClock(now.parse().unwrap())),
+        ..Ctx::system(Actor {
+            sub: "owner-1".into(),
+            username: "owner".into(),
+            perms: vec!["*:*".into()],
+            kind: karb_core::auth::ActorKind::Human,
+        })
+    }
+}
+
+async fn brief_site(data: &Path, modules: Vec<Box<dyn Module>>) -> AppState {
+    let mut all: Vec<Box<dyn Module>> = vec![Box::new(SiteModule)];
+    all.extend(modules);
+    let caps = Capabilities::default()
+        .with_messenger(Arc::new(karb_core::capability::FakeMessenger::default()));
+    let (_app, state) = build_app_with(Config::minimal(data.to_path_buf()), all, caps)
+        .await
+        .expect("the site starts");
+    for (group, value) in [
+        ("notify", json!({"bale_chat_id": "777"})),
+        (
+            "brief",
+            json!({"enabled": true, "hour": 8, "quiet_line": false}),
+        ),
+    ] {
+        state
+            .commands
+            .run(
+                &owner_at(EIGHT),
+                "settings.update",
+                json!({"group": group, "version": 0, "value": value}),
+            )
+            .await
+            .unwrap();
+    }
+    state
+}
+
+async fn the_brief(state: &AppState) -> String {
+    state
+        .commands
+        .run(&owner_at(EIGHT), "brief.send", json!({}))
+        .await
+        .unwrap();
+    sqlx::query_scalar("SELECT body FROM outbox WHERE body LIKE 'گزارش صبح%' ORDER BY rowid DESC")
+        .fetch_one(&state.pool)
+        .await
+        .unwrap()
+}
+
+#[tokio::test]
+async fn a_new_module_reaches_the_brief_and_the_setup_list_with_no_server_change() {
+    let dir = tempfile::tempdir().unwrap();
+    let data = dir.path().join("data");
+    std::fs::create_dir_all(&data).unwrap();
+    // The site's price list sells it, so the setup check asks it.
+    {
+        let pool = karb_core::db::open(&data).await.unwrap();
+        let list = karb_core::wallet::PriceList {
+            units: vec![karb_core::wallet::UnitPrice {
+                capability: "feature:module:waits".into(),
+                unit: "30d".into(),
+                rial_per_unit: 1_000,
+            }],
+            ..karb_core::wallet::PriceList::default()
+        };
+        let ctx = Ctx::system(Actor::system());
+        karb_core::wallet::set_prices(&karb_core::wallet::WalletCtx::new(&pool, &ctx), &list)
+            .await
+            .unwrap();
+        pool.close().await;
+    }
+    let state = brief_site(&data, vec![Box::new(Waits)]).await;
+    // Sold modules start locked: the operator grants it, as a purchase would.
+    state
+        .commands
+        .run(
+            &Ctx::system(Actor::job(&["entitlement:grant"])),
+            "entitlement.grant",
+            json!({"feature": "module:waits"}),
+        )
+        .await
+        .unwrap();
+    assert!(state.modules.is_enabled("waits"));
+    let text = the_brief(&state).await;
+    assert!(text.contains("۱ چیز تازهٔ آزمایشی"), "{text}");
+    assert!(text.contains("admin/toy"), "{text}");
+    let mut list = state.modules.list();
+    karb_server::readiness::describe(&state, &mut list).await;
+    let waits = list
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|m| m["id"] == "waits")
+        .unwrap()
+        .clone();
+    assert_eq!(waits["setup"], json!({"path": "/toy/start"}));
+}
+
+#[tokio::test]
+async fn a_module_that_cannot_be_read_costs_only_its_own_line() {
+    let dir = tempfile::tempdir().unwrap();
+    let state = brief_site(dir.path(), vec![Box::new(Waits), Box::new(Broken)]).await;
+    let text = the_brief(&state).await;
+    assert!(text.contains("۱ چیز تازهٔ آزمایشی"), "{text}");
+    assert_eq!(text.matches("بخشی خوانده نشد").count(), 1, "{text}");
+}
+
+#[tokio::test]
+async fn a_switched_off_module_is_not_asked() {
+    let dir = tempfile::tempdir().unwrap();
+    let state = brief_site(dir.path(), vec![Box::new(Counted)]).await;
+    state
+        .commands
+        .run(
+            &owner_at(EIGHT),
+            "modules.set_enabled",
+            json!({"module": "counted", "enabled": false}),
+        )
+        .await
+        .unwrap();
+    let before = ASKED.load(Ordering::SeqCst);
+    state
+        .commands
+        .run(&owner_at(EIGHT), "brief.send", json!({}))
+        .await
+        .unwrap();
+    assert_eq!(
+        ASKED.load(Ordering::SeqCst),
+        before,
+        "a switched-off module was asked"
+    );
+}

@@ -8,6 +8,7 @@
 
 use crate::browse::check_slot;
 use crate::confirm::{CancelLink, Finalized, finalize, hook_error};
+use crate::due::load;
 use crate::hold::{
     MAX_KEY_LEN, booked_that_day, clean_answers, field, free_choices, other, root, slot_invalid,
     slot_taken,
@@ -343,14 +344,8 @@ impl Command for Reschedule {
                 from: old_id,
             });
         }
-        let row: Option<(String, i64)> =
-            sqlx::query_as("SELECT data, version FROM appointments_booking WHERE id = ?")
-                .bind(&old_id)
-                .fetch_optional(tx.conn())
-                .await
-                .map_err(other)?;
-        let (text, version) = row.ok_or(CommandError::EntityNotFound)?;
-        let mut old: Value = serde_json::from_str(&text).map_err(other)?;
+        let row = load(&mut tx, &old_id).await?;
+        let (mut old, version) = row.ok_or(CommandError::EntityNotFound)?;
         if !old["status"].as_str().is_some_and(|s| MOVABLE.contains(&s)) {
             return Err(root("status.transition", "this booking cannot be moved"));
         }
@@ -429,14 +424,8 @@ impl Command for SetStatus {
         let id = input.booking.trim().to_owned();
         let to = input.status.trim().to_owned();
         let mut tx = self.db.write(Self::NAME).await?;
-        let row: Option<(String, i64)> =
-            sqlx::query_as("SELECT data, version FROM appointments_booking WHERE id = ?")
-                .bind(&id)
-                .fetch_optional(tx.conn())
-                .await
-                .map_err(other)?;
-        let (text, version) = row.ok_or(CommandError::EntityNotFound)?;
-        let mut data: Value = serde_json::from_str(&text).map_err(other)?;
+        let row = load(&mut tx, &id).await?;
+        let (mut data, version) = row.ok_or(CommandError::EntityNotFound)?;
         let from = data["status"].as_str().unwrap_or_default().to_owned();
         if !allowed_next(&from).contains(&to.as_str()) {
             return Err(root(
