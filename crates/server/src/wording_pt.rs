@@ -238,6 +238,16 @@ pub const PT: &[(&str, &str)] = &[
     ("shop.phone", "Telefone"),
     ("shop.message", "Mensagem"),
     ("shop.send", "Enviar pedido"),
+    ("bk_back_home", "Voltar à página inicial"),
+    (
+        "bk_off",
+        "A marcação online não está disponível de momento.",
+    ),
+    ("bk_closed_t", "A marcação não está disponível"),
+    (
+        "bk_closed_m",
+        "Esta secção de marcações está fechada ou não existe.",
+    ),
 ];
 
 pub fn get(key: &str) -> Option<&'static str> {
@@ -387,7 +397,7 @@ mod tests {
             );
         }
         let module = module_portuguese();
-        assert!(module.len() >= 73, "{}", module.len());
+        assert!(module.len() >= 69, "{}", module.len());
         for text in module {
             assert!(
                 !text.chars().any(|c| ('\u{600}'..='\u{6ff}').contains(&c)),

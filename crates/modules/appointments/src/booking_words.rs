@@ -1,28 +1,12 @@
 //! The booking pages' fixed wording (`bk_*`), by language code: the words of
 //! the public booking flow the server renders and of the theme's booking
 //! block. Moved here from the server's tables word for word, so the module
-//! carries its own words in every language it has.
+//! carries its own words in every language it has. Four stay in the server
+//! (`bk_closed_t`, `bk_closed_m`, `bk_off`, `bk_back_home`): a build without
+//! booking still answers its addresses, its block and every notice with them.
 
 /// `key → [(language code, text)]`.
 pub(crate) const BOOKING_WORDS: &[(&str, &[(&str, &str)])] = &[
-    (
-        "bk_closed_t",
-        &[
-            ("fa", "نوبت‌دهی در دسترس نیست"),
-            ("ar", "الحجز غير متاح"),
-            ("en", "Booking is not available"),
-            ("pt", "A marcação não está disponível"),
-        ],
-    ),
-    (
-        "bk_closed_m",
-        &[
-            ("fa", "این بخش نوبت‌دهی بسته شده یا وجود ندارد."),
-            ("ar", "قسم الحجز هذا مغلق أو غير موجود."),
-            ("en", "This booking section is closed or does not exist."),
-            ("pt", "Esta secção de marcações está fechada ou não existe."),
-        ],
-    ),
     (
         "bk_unknown_t",
         &[
@@ -297,15 +281,6 @@ pub(crate) const BOOKING_WORDS: &[(&str, &[(&str, &str)])] = &[
         ],
     ),
     (
-        "bk_off",
-        &[
-            ("fa", "نوبت‌دهی آنلاین فعلاً در دسترس نیست."),
-            ("ar", "الحجز عبر الإنترنت غير متاح حاليًا."),
-            ("en", "Online booking is not available right now."),
-            ("pt", "A marcação online não está disponível de momento."),
-        ],
-    ),
-    (
         "bk_off_call",
         &[
             ("fa", "نوبت‌دهی آنلاین فعلاً در دسترس نیست؛ لطفاً تماس بگیرید."),
@@ -443,15 +418,6 @@ pub(crate) const BOOKING_WORDS: &[(&str, &[(&str, &str)])] = &[
             ("ar", "رجوع"),
             ("en", "Back"),
             ("pt", "Voltar"),
-        ],
-    ),
-    (
-        "bk_back_home",
-        &[
-            ("fa", "بازگشت به صفحهٔ اصلی"),
-            ("ar", "العودة إلى الصفحة الرئيسية"),
-            ("en", "Back to the home page"),
-            ("pt", "Voltar à página inicial"),
         ],
     ),
     (

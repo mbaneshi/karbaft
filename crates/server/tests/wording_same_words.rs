@@ -80,7 +80,13 @@ async fn every_word_is_the_same_in_every_language() {
     .unwrap();
     // Which code this is. Each side must be its own build, from its own
     // folder (a shared build folder can link the other side's library).
-    let built_from = env!("CARGO_MANIFEST_DIR");
+    // Written with the home folder as `~`, so the fixture names no one's home;
+    // compared the same way.
+    let home = std::env::var("HOME").unwrap_or_default();
+    let built_from = match env!("CARGO_MANIFEST_DIR").strip_prefix(home.as_str()) {
+        Some(rest) if !home.is_empty() => format!("~{rest}"),
+        _ => env!("CARGO_MANIFEST_DIR").to_owned(),
+    };
     // The linked kernel's wording shape: languages named in an entry (after)
     // or a fixed three (before). Read from the library itself, so a stale one
     // shows.
@@ -108,7 +114,9 @@ async fn every_word_is_the_same_in_every_language() {
             "this build does not carry the moved words: a stale library?"
         );
     }
-    let mut got = String::new();
+    // Only the lines that differ are named: the key and its language, with
+    // the text before and now.
+    let mut changed = Vec::new();
     for row in want.lines() {
         let mut cols = row.splitn(3, '\t');
         let (code, key) = (cols.next().unwrap(), cols.next().unwrap());
@@ -116,8 +124,16 @@ async fn every_word_is_the_same_in_every_language() {
             .into_iter()
             .find(|l| l.as_str() == code)
             .unwrap();
-        got.push_str(&line(lang, key));
+        let now = line(lang, key);
+        if now.trim_end_matches('\n') != row {
+            changed.push(format!("before: {row}\n   now: {}", now.trim_end()));
+        }
     }
     assert!(want.lines().count() > 600, "{}", want.lines().count());
-    assert_eq!(got, want);
+    assert!(
+        changed.is_empty(),
+        "{} words changed:\n{}",
+        changed.len(),
+        changed.join("\n")
+    );
 }

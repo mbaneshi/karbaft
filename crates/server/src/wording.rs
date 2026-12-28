@@ -249,6 +249,28 @@ pub fn t(lang: Lang, key: &str) -> &'static str {
             "ضع علامة في هذا المربع لإرسال طلبك.",
             "Please tick this box to send your request.",
         ),
+        // Booking's words the server needs while it owns booking's addresses,
+        // its block and the notice frame, also in a build without booking.
+        "bk_back_home" => (
+            "بازگشت به صفحهٔ اصلی",
+            "العودة إلى الصفحة الرئيسية",
+            "Back to the home page",
+        ),
+        "bk_off" => (
+            "نوبت‌دهی آنلاین فعلاً در دسترس نیست.",
+            "الحجز عبر الإنترنت غير متاح حاليًا.",
+            "Online booking is not available right now.",
+        ),
+        "bk_closed_t" => (
+            "نوبت‌دهی در دسترس نیست",
+            "الحجز غير متاح",
+            "Booking is not available",
+        ),
+        "bk_closed_m" => (
+            "این بخش نوبت‌دهی بسته شده یا وجود ندارد.",
+            "قسم الحجز هذا مغلق أو غير موجود.",
+            "This booking section is closed or does not exist.",
+        ),
         // A module's own word, in the page's language or else in English.
         _ => {
             return karb_core::wording::text(key, lang.as_str())
