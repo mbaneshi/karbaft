@@ -36,6 +36,7 @@ Brought in after `9469aaa79` by merging `origin/claude/common-states` (no rebase
 | content/week | refused actions are error lines; week, empty day and publish preview use `LoadState` |
 
 ## Still plain, on purpose or for later
+- The top bar cuts a long business name at 360 px with no "…" (`web/dashboard/src/lib/components/frame/AppShell.svelte:130`: `.brand` is `inline-flex`, so `text-overflow: ellipsis` does not reach the text). It is shared, so it is not changed here; the charges pictures use a shorter invented name and do not show a repair.
 - `NETWORK_ERROR` (`src/lib/api/core.ts`) is Persian in all three languages; every one of these pages can show it.
 - Success confirmations ("sent") stay plain status lines: there is no shared part for them.
 - Hints and warnings that are not states stay as they are: "pick a service", "pick a conversation", no posts or channel in the week (with their links), booked days and hour conflicts, a refused row in setup.
