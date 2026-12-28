@@ -36,20 +36,36 @@ def change_style(http, site):
     s, _, b = http("PUT", "/v1/settings/theme", js={"value": value, "version": now["version"]}, cookie=site.cookie)
     return s == 200, f"{s} {b[:200]}"
 
+# The block style keys a release may read before it writes them (crates/core/src/stored_shapes.rs):
+# the key, and a value a person could set.
+NEW_STYLE_KEYS = (("stay", "on"), ("span", "2"), ("span_rows", "2"))
+READ_ONLY_CODE = "style.not_yet"  # the program's own answer for "read here, written by a later release"
+
 def use_new_style(http, site):
-    """On NEW: a block style key that OLD does not have (`stay`, keeps a block in view while scrolling),
-    saved on the first page that takes it. Returns (slug or None, detail)."""
-    last = "no page with a block"
-    for item in site.entities("page"):
-        data = item["data"]; doc = data.get("doc") or {}
-        blocks = [b for sec in doc.get("sections", []) for b in sec.get("blocks", [])] or doc.get("blocks", [])
-        if not blocks: continue
-        for value in ({"base": "on"}, "on"):
-            blocks[0]["style"] = dict(blocks[0].get("style") or {}, stay=value)
-            s, _, b = http("PUT", f"/v1/entities/page/{item['id']}", js={"data": data, "version": item["version"]}, cookie=site.cookie)
-            if s == 200: return data.get("slug"), ""
-            last = f"{s} {b[:200]}"
-    return None, last
+    """On NEW: save each of the style keys that OLD may not have, on the first page that takes it.
+    Returns {key: (state, detail)}, the state one of
+      "written"    saved; the detail is the page's slug
+      "read only"  NEW refuses it as not written yet
+      "refused"    NEW refused it for any other reason: NEW writes it, and it was not tried
+      "no page"    no page has a block to put it on"""
+    result = {}
+    for key, value in NEW_STYLE_KEYS:
+        result[key] = ("no page", "no page with a block")
+        for item in site.entities("page"):
+            data = item["data"]; doc = data.get("doc") or {}
+            blocks = [b for sec in doc.get("sections", []) for b in sec.get("blocks", [])] or doc.get("blocks", [])
+            if not blocks: continue
+            for tried in ({"base": value}, value):
+                before = blocks[0].get("style")
+                blocks[0]["style"] = dict(before or {}, **{key: tried})
+                s, _, b = http("PUT", f"/v1/entities/page/{item['id']}", js={"data": data, "version": item["version"]}, cookie=site.cookie)
+                if s == 200:
+                    result[key] = ("written", data.get("slug")); break
+                result[key] = ("read only" if s == 422 and READ_ONLY_CODE in b else "refused", f"{s} {b[:200]}")
+                if before is None: del blocks[0]["style"]
+                else: blocks[0]["style"] = before
+            if result[key][0] != "refused": break
+    return result
 
 def fill_form(page_html, slug, block, n):
     """The fields of the public form as a visitor would fill them, read from the page itself (a pack's

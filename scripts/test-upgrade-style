@@ -1,0 +1,56 @@
+#!/usr/bin/env python3
+"""upgrade-check's styles only NEW has: a key NEW only reads is named and lets the release through;
+a key NEW writes that was not saved closes it. Planted faults are answers from a made-up program."""
+import importlib.machinery, importlib.util, sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / "scripts"))
+import upgrade_owner as owner
+
+def load(name):
+    loader = importlib.machinery.SourceFileLoader(name.replace("-", "_"), str(ROOT / "scripts" / name))
+    module = importlib.util.module_from_spec(importlib.util.spec_from_loader(loader.name, loader))
+    loader.exec_module(module)
+    return module
+check_lock = load("release-check")
+
+class Site:
+    cookie = ""
+    def entities(self, kind):
+        return [{"id": "p1", "version": 1, "data": {"slug": "home", "doc": {"sections": [{"blocks": [{}]}]}}}]
+
+def program(answers):
+    """answers: {key: (status, body)}; a key left out is saved."""
+    def http(method, path, js=None, cookie=None, **_):
+        style = js["data"]["doc"]["sections"][0]["blocks"][0]["style"]
+        assert len(style) == 1, f"a refused key was left on the block: {style}"
+        status, body = answers.get(next(iter(style)), (200, ""))
+        if status == 200: del js["data"]["doc"]["sections"][0]["blocks"][0]["style"]
+        return status, {}, body
+    return http
+
+NOT_YET = (422, '{"error_codes":{"/x":"style.not_yet"}}')
+KEYS = [k for k, _ in owner.NEW_STYLE_KEYS]
+CASES = {
+    "NEW only reads all of them": ({k: NOT_YET for k in KEYS}, "passed", {"read only"}),
+    "NEW writes all of them": ({}, "passed", {"written"}),
+    "planted: a key NEW writes is turned away": ({"stay": (422, '{"error_codes":{"/x":"style.unknown_value"}}')}, "failed", {"written", "refused"}),
+    "planted: the save breaks": ({"span": (500, "")}, "failed", {"written", "refused"}),
+}
+bad = 0
+for name, (answers, wanted, states) in CASES.items():
+    got = owner.use_new_style(program(answers), Site())
+    lines = ["PASS a step"]
+    for key, (state, detail) in got.items():
+        step = f"a style only NEW has: {key}"
+        if state == "read only": lines.append(f"READ-ONLY {step}  [NEW reads it]")
+        elif state == "refused": lines.append(f"FAIL {step}  [{detail}]")
+        elif state != "written": lines.append(f"SKIP {step}  [{detail}]")
+    failed = sum(l.startswith("FAIL ") for l in lines)
+    lines.append(f"== 0 passed, {failed} failed, 0 skipped")
+    result, why = check_lock.read_pack(1 if failed else 0, lines, {"*": ["a step"]}, set())
+    ok = result == wanted and {s for s, _ in got.values()} == states
+    bad += not ok
+    print(f"{'PASS' if ok else 'FAIL'}: {name}: the lock says {result}" + ("" if ok else f" ({got}; {why})"))
+sys.exit(1 if bad else 0)

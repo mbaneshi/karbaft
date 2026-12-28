@@ -442,10 +442,16 @@ try:
         if OWNER:
             # What the site holds after it has been used on NEW, for OLD to read on the way back.
             s.change_page(""); owner.change_style(http, s)
-            slug, d = owner.use_new_style(http, s)
-            found["new_style_on"] = slug
-            if slug is None: skip("page", "a style only NEW has", d)
-            else: info(f"on NEW the page `{slug}` was saved with a block style OLD does not know (stay)")
+            styles = owner.use_new_style(http, s)
+            found["new_style_on"] = next((d for st, d in styles.values() if st == "written"), None)
+            for key, (state, d) in styles.items():
+                name = f"a style only NEW has: {key}"
+                if state == "written": info(f"on NEW the page `{d}` was saved with the block style `{key}`")
+                elif state == "read only":
+                    say("READ-ONLY", name, "NEW reads it and does not write it yet")
+                    found.setdefault("read_only", []).append(key)
+                elif state == "refused": check(f"{name}: NEW writes it, so it must be saved and tried", False, d)
+                else: skip("page", name, d)
             used_crawl = owner.crawl(http, paths, BASE)
         s.stop()
     r = run(NEW, "audit", "verify", "--config", str(cfg)); check("the event-log chain verifies after the upgrade", r.returncode == 0, r.stdout + r.stderr)

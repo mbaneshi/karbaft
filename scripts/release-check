@@ -114,10 +114,10 @@ def read_pack(code, lines, required, kinds):
             unsure.append("skipped: " + line[5:].split("  [")[0])
         elif m := re.match(r"== (\d+) passed, (\d+) failed", line):
             total = int(m.group(2))
-        elif not line.startswith(("SKIP ", "INFO ", "== ", "   skipped - ", "-- ")) and not after_info:
+        elif not line.startswith(("SKIP ", "INFO ", "== ", "   skipped - ", "-- ", "READ-ONLY ")) and not after_info:
             unsure.append("a line the lock does not know: " + line[:120])
         # an INFO may go over several lines (a difference in a stylesheet); nothing else may
-        if line.startswith(("PASS ", "FAIL ", "SKIP ", "INFO ", "== ")):
+        if line.startswith(("PASS ", "FAIL ", "SKIP ", "INFO ", "== ", "READ-ONLY ")):
             after_info = line.startswith("INFO ")
     if code != 0:
         bad.append(f"exit {code}")
