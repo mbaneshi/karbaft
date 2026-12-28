@@ -41,7 +41,28 @@ Session 5's reading is **nearly right, with four exceptions**: dev has no page-l
 | open a **dialog** or a popover | **no** | | |
 | a **step** of a form, or a field shown only for one answer | **no** | | |
 
-**Proposal, nothing built:** one abstraction, "a named choice": a page declares a choice with its options (data), and a block says "show me only when this choice is that option" or "my price is *this* for option A". It can be drawn with native controls and no script at all: a radio group or a checkbox plus `:has()`, or `<details name>` for an exclusive accordion, `<dialog>` / `popover` for overlays. Prices per option are stored with the option, so no arithmetic runs in the browser. The script ceiling (2,048 bytes raw on a page, 728 used today on a real page) is not touched. Cost: recent browsers for `:has()` and `details name`; before them every option shows at once (the page still says everything). To decide: how a choice is named and scoped (one page, one block), and how it composes with the form (a form field *is* a choice).
+**Proposal, nothing built: "a named choice".** A page declares a choice with its options (data); a block says "show me only when the choice is option X". It is drawn with native controls and no script. F's opinion (passed on by the founder; F's, not his yes) turns it into five conditions, and the proposal stands only with all five:
+
+1. **A choice that matters is a real field of the form**, so the option goes along when the button calls the command. The **server works the price out again** from its own data; what the page showed is display only. (Already so for orders: `order.rs`, "every name and price is the catalogue's, whatever the form said"; a changed total comes back to the buyer.)
+2. **A price, or any number that depends on an option, comes from a read**, never from text typed into the page. So my first draft ("prices stored per option with the choice") was wrong: prices live **with the product** and are read. A product has no options with their own price today: `varies` in `category.rs:65` is stored and "not used yet". So **a price that follows a size waits for options on a product**, which is a stored shape and the founder's question.
+3. **What is hidden is truly hidden, not just invisible** (`hidden`, `inert`, `display:none`: out of the tab order and the accessibility tree); dialogs use the browser's own parts; **each pattern (tabs, filter, dialog) is tried once with a keyboard and a screen reader** before it ships.
+4. **A limit** on choices per page and options per choice, because two choices at once multiply the hidden content (3 x 4 = 12 states to keep right).
+5. **What it does NOT give:** the state is not in the address (no back button through it, no link to a state), and it is no text search. Those are behaviour and belong in a coded piece.
+
+**Which choices are fields, and which only change the view.** A tab or filter *outside* a form is not posted. So two kinds, said in the data: a choice **inside a form** is a field (it goes with the command and the server re-derives everything from it); a choice **outside a form** is *view only* (it can show and hide; it may never carry a price or anything the server must trust). Tabs, filter and dialog are view only and can come first; the price that follows an option needs the product's options (point 2).
+
+**What the pieces need from the browser** (checked 28 Dec from MDN and Chrome's documentation; items marked * are from memory, not searched):
+
+| Piece | Mechanism | Browsers that have it | Before it |
+|---|---|---|---|
+| tabs, filter, a choice | radio or checkbox plus `:has()` *(`:has()` is already used in `base.html`)* | `:has()` since Chrome 105, Safari 15.4, Firefox 121* | every option shows at once |
+| exclusive accordion | `<details name>` | Chrome and Edge 120, Safari 17.2, Firefox 130 (Sept 2024); MDN: Baseline 2024 | each item opens on its own, as the FAQ does today |
+| popover (a menu, a tip) | `popover` and `popovertarget` | Chrome 114, Safari 17, Firefox 125* | no overlay; the content is shown inline |
+| **a true modal dialog** | `<dialog>` opened by a button with `command="show-modal"` and `commandfor` (the *invoker commands*), no script | Chrome and Edge 135, Firefox 144, Safari 26.2 (a report; I could not confirm the Safari version on the vendor page); MDN: Baseline 2025, "newly available" | `popover` does **not** hold focus, so it is not a modal; without invoker commands a modal needs `showModal()`, which is script. **Do not promise a no-script modal to a site whose visitors have older browsers**: either inline content, or a few bytes of script counted against the ceiling |
+
+Sources: MDN "Invoker Commands API", InfoQ (Jan 2026) on invoker commands, MDN and Chrome's "Exclusive accordion". The script ceiling (2,048 bytes raw; 728 used today on a real page) is untouched by tabs, filter and the accordion; a modal on older browsers is the one place it would not be.
+
+To decide: how a choice is named and scoped (one page, one block), and how it composes with the form (a form field *is* a choice). **The restaurant sample's list (cell-design, tonight) is its first test.**
 
 ## 3. In one line
 
