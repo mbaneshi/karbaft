@@ -1,6 +1,6 @@
 # Now
 
-**Updated: 2026-12-28 18:00 Tehran** by session 5, the supervisor. State of the hour: `.claude/skills/takeover/supervisor brief`.
+**Updated: 2026-12-28 18:04 Tehran** by session 5, the supervisor. State of the hour: `.claude/skills/takeover/supervisor brief`.
 
 **17:41: the repository is PUBLIC for a while, the founder's decision, so that GitHub's jobs run; they do. Everything on every branch can be read by anybody: no customer, no server detail, no weakness in a page, commit or request. The queue goes on in order, v0.18.42 to v0.18.47, one at a time (session 1).**
 The role and its limits: `docs/operations/SUPERVISOR_MANDATE.md`. The script and the mandate are in `dev` since #1390;
