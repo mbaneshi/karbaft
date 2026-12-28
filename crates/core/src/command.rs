@@ -161,6 +161,18 @@ impl Commands {
         assert!(previous.is_none(), "duplicate command: {name}");
     }
 
+    /// Whether `name` is registered and, with `visitor`, a visitor may run it.
+    pub fn has(&self, name: &str, visitor: bool) -> bool {
+        self.by_name
+            .get(name)
+            .is_some_and(|c| !visitor || c.visitor())
+    }
+
+    /// The permission `name` asks for.
+    pub fn permission(&self, name: &str) -> Option<&str> {
+        self.by_name.get(name).map(|c| c.permission())
+    }
+
     /// The autonomy a registered command declares; `None` for an unknown name.
     pub fn autonomy(&self, name: &str) -> Option<Autonomy> {
         self.by_name.get(name).map(|c| c.autonomy())

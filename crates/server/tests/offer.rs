@@ -615,6 +615,14 @@ async fn a_demo_link_given_out_before_still_opens() {
     private(&headers);
     assert_eq!(opened().await, 0);
 
+    // a HEAD is sent on and not noted
+    let req = Request::head("/d/0a1b2c3d4e5f")
+        .body(Body::empty())
+        .unwrap();
+    let (status, _, _) = send(&t.app, req).await;
+    assert_eq!(status, StatusCode::FOUND);
+    assert_eq!(opened().await, 0);
+
     // a person is sent on and noted
     let (status, headers, _) = t.get("/d/0a1b2c3d4e5f?next=https://else.example").await;
     assert_eq!(status, StatusCode::FOUND);
@@ -635,4 +643,14 @@ async fn a_demo_link_given_out_before_still_opens() {
     let (status, headers, _) = send(&t.app, req).await;
     assert_eq!(status, StatusCode::OK);
     private(&headers);
+}
+
+#[tokio::test]
+async fn the_link_takes_no_pages_name_from_the_owner() {
+    let t = T::new().await;
+    let page = json!({"slug": "d", "title": "صفحهٔ خود مالک", "published": true,
+                      "doc": {"sections": []}});
+    t.run("page.create", json!({ "data": page })).await;
+    let (status, _, _) = t.get("/d").await;
+    assert_eq!(status, StatusCode::OK);
 }

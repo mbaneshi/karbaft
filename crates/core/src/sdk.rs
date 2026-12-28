@@ -111,7 +111,7 @@ pub use crate::money::{
 pub use crate::portuguese;
 pub use crate::proposal::{Provenance, Submitted, Why};
 pub use crate::public_page::{
-    PageError, PageFuture, PageInput, PublicPage, SitemapEntry, SitemapFuture,
+    Address, PageError, PageFuture, PageInput, PublicPage, SitemapEntry, SitemapFuture,
 };
 pub use crate::settings::base_lang_in;
 pub use crate::settings::{

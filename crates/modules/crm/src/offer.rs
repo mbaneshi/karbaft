@@ -19,9 +19,10 @@ use crate::prospect::current_sentence;
 use crate::{Activity, NextStep, Opportunity, Verification};
 use chrono::{DateTime, Datelike, Days, NaiveDate, Utc};
 use karb_core::sdk::{
-    ActorKind, Audit, Autonomy, Command, CommandError, Ctx, Currency, Db, Entity, FieldErrors,
-    ModuleBuilder, PageError, PageFuture, PageInput, PublicPage, Read, SqliteConnection,
-    SubscriptionDecl, Value, anyhow, async_trait, currency_in, jalali, json, sqlx, zone_in,
+    ActorKind, Address, Audit, Autonomy, Command, CommandError, Ctx, Currency, Db, Entity,
+    FieldErrors, ModuleBuilder, PageError, PageFuture, PageInput, PublicPage, Read,
+    SqliteConnection, SubscriptionDecl, Value, anyhow, async_trait, currency_in, jalali, json,
+    sqlx, zone_in,
 };
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -547,7 +548,11 @@ impl Command for Preview {
             (Some(frozen), _) => serde_json::from_str(frozen).map_err(anyhow::Error::from)?,
             (None, _) => compose(snapshot.conn(), &draft, ctx.clock.now()).await?.0,
         };
-        Ok(serde_json::to_value(page).map_err(anyhow::Error::from)?)
+        let mut page = serde_json::to_value(page).map_err(anyhow::Error::from)?;
+        // The person's own look: the button is shown and has no address yet.
+        page["preview"] = json!(true);
+        page["path"] = json!("");
+        Ok(page)
     }
 }
 
@@ -1023,6 +1028,16 @@ pub(crate) fn register(m: &mut ModuleBuilder) {
         load,
         template: TEMPLATE,
         intake: Some(OfferReply::TYPE),
+    });
+    m.public_page(Address::Person {
+        path: "/offers/{id}/preview",
+        command: Preview::NAME,
+        template: TEMPLATE,
+    });
+    m.public_page(Address::Link {
+        path: "/d/{tag}",
+        command: "crm.demo_link.open",
+        to: "demo_url",
     });
     m.templates(&[(TEMPLATE, include_str!("../templates/offer.html"))]);
 }

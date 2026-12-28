@@ -66,3 +66,33 @@ pub struct PublicPage {
     pub template: &'static str,
     pub intake: Option<&'static str>,
 }
+
+/// What `public_page` takes: a page anyone reads, or an address the server
+/// answers by running one of the module's own commands.
+#[derive(Clone, Copy)]
+pub enum Address {
+    Page(PublicPage),
+    /// `/v1<path>` for a signed-in person: `command` runs as them with the
+    /// address parameters, `template` draws its output. Never stored, never
+    /// indexed, no referrer.
+    Person {
+        path: &'static str,
+        command: &'static str,
+        template: &'static str,
+    },
+    /// A link given to somebody: `command` runs as a visitor with the address
+    /// parameters and `record`, and the answer sends them to its output's
+    /// `to`. `record` is false for `HEAD`, a preview fetcher and a site that
+    /// keeps nothing of its visitors. Running it again must do no harm.
+    Link {
+        path: &'static str,
+        command: &'static str,
+        to: &'static str,
+    },
+}
+
+impl From<PublicPage> for Address {
+    fn from(page: PublicPage) -> Address {
+        Address::Page(page)
+    }
+}

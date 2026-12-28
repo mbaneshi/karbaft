@@ -9,8 +9,8 @@ use karb_core::db;
 use karb_core::module::{Capabilities, Module, ModuleRegistry};
 use karb_core::policy::RolePolicy;
 use karb_core::sdk::{
-    Entity, ModuleBuilder, PageError, PageFuture, PageInput, PublicPage, Read, SitemapEntry,
-    SitemapFuture, json,
+    Address, Entity, ModuleBuilder, PageError, PageFuture, PageInput, PublicPage, Read,
+    SitemapEntry, SitemapFuture, json,
 };
 use karb_core::settings::Registry;
 use karb_core::site::SiteModule;
@@ -293,4 +293,30 @@ async fn a_module_prefix_is_refused_as_a_page_address_even_when_disabled() {
         .run(&admin, "page.create", page("things-else"))
         .await
         .unwrap();
+}
+
+#[tokio::test]
+async fn an_address_may_run_only_its_modules_own_command() {
+    let e = boot_error(|m| {
+        m.public_page(Address::Link {
+            path: "/go/{tag}",
+            command: "modules.set_enabled",
+            to: "url",
+        });
+    })
+    .await;
+    assert!(e.contains("modules.set_enabled"), "{e}");
+}
+
+#[tokio::test]
+async fn an_address_whose_command_is_not_there_stops_the_boot() {
+    let e = boot_error(|m| {
+        m.public_page(Address::Link {
+            path: "/go/{tag}",
+            command: "pp.open",
+            to: "url",
+        });
+    })
+    .await;
+    assert!(e.contains("pp.open"), "{e}");
 }

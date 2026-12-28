@@ -64,7 +64,7 @@ pub async fn read_pool(data_dir: &Path) -> anyhow::Result<SqlitePool> {
 /// request, so switching a module on needs no restart), and the same page
 /// again under `/{lang}` for a second language (ADR 0028, slice 4).
 pub fn routes(state: &AppState) -> Router<AppState> {
-    let mut router = Router::new();
+    let mut router = crate::addresses::routes(state);
     for (module, page) in state.modules.public_pages() {
         router = router.route(page.path, page_route(module.clone(), page, false));
         let prefixed: &'static str = Box::leak(format!("/{{lang}}{}", page.path).into_boxed_str());
