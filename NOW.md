@@ -1,6 +1,6 @@
 # Now
 
-**Updated: 2026-12-28 03:44 Tehran** by session 5, the supervisor. State of the hour: `.claude/skills/takeover/supervisor brief`.
+**Updated: 2026-12-28 03:46 Tehran** by session 5, the supervisor. State of the hour: `.claude/skills/takeover/supervisor brief`.
 The role and its limits: `docs/operations/SUPERVISOR_MANDATE.md`. The script and the mandate are in `dev` since #1390;
 FD-64 to FD-69 are in `dev` since carrier 1 (#1391).
 
@@ -63,8 +63,8 @@ founder's approval.
 
 | Session | Owns | Branch |
 |---|---|---|
-| 1 | the merge line: #1404 (bundle 4) is in `dev` since 03:40, exactly the tested tree; next, five pieces in this order: #1405, #1406, `local/module-ties` `74441bdc5`, `refactor/event-golden-and-names` `9a7cff317`, `refactor/page-builder-ties` `547a76225` (joined tree `08924f46`, `refs/sv/next-bundle-trial-2`), green in a container (`ee4da744d`) and by three of four shares; session 1 has the word to push it | `dev` = `c7f3845da` since 03:40 (#1404) |
-| 2 | the first screen asks for each thing once: 3,281 to 1,890 KB in Persian by its own measurement, with a test that keeps it; one repair before the second run (an answer from before a save must not be handed out after it); then one flag for the currency instead of four names | `local/share-get` `ffa785191`; `local/precompress` `c6e15d922` (with 15) |
+| 1 | the merge line: #1404 (bundle 4) is in `dev` since 03:40, exactly the tested tree; next, five pieces in this order: #1405, #1406, `local/module-ties` `74441bdc5`, `refactor/event-golden-and-names` `9a7cff317`, `refactor/page-builder-ties` `547a76225` (joined tree `08924f46`, `refs/sv/next-bundle-trial-2`), green in a container (`ee4da744d`) and by three of four shares; open as #1414 since 03:44, waiting for the merge machine | `dev` = `c7f3845da` since 03:40 (#1404) |
+| 2 | the first screen asks for each thing once: 3,281 to 1,890 KB in Persian by its own measurement, with a test that keeps it; repaired, second run with 15, joins `dev` after #1414; now each screen says itself which currencies it can handle, instead of a list of four names | `local/share-get` `c41d74a58`; `local/precompress` `c6e15d922`, second run green |
 | 3 | six guards that let debt only fall are written, each shown red; now the same counts for three trees; then the two-crate trial as an experiment | `refactor/page-builder-ties` `7d2d6c4c0` (the next bundle takes `547a76225`) |
 | 4 | the merge gate: session 7 got a bad tree through it in honest ways; repairs, first a merge command that checks against the live `dev` (29th, 20:00). Written: 3 h 39 and 4 h 39 from the last change to karbaft.ir, 70 to 80 % of it the check | `ci/verdict-gate` `0c9a6c0ea`, switch off; `docs/release-timing` `775b6a983`; `ci/dependabot-on-demand` `61dda9409` ready |
 | 5 | supervisor; second test of kernel changes | `supervisor` |
