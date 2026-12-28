@@ -144,3 +144,26 @@ async fn a_group_that_is_not_tolerant_reads_what_it_always_read() {
         "a group without TOLERANT_READ is read as stored"
     );
 }
+
+/// THE LIMIT, as a fact in the suite: only top-level keys are filtered. A key a later release adds INSIDE the
+/// palette (a nested object that refuses unknown fields) is not left out: the untyped read keeps it, and the typed
+/// read, which the site's pages use, fails. If a later change filters nested keys too, this test flips and is rewritten.
+#[tokio::test]
+async fn a_nested_unknown_key_in_the_palette_is_not_filtered_today() {
+    let c = ctx().await;
+    store_raw(
+        &c,
+        "theme",
+        theme_with(json!({"palette": {"from_the_future": "x"}})),
+    )
+    .await;
+    let (v, _) = c.store.get("theme").await.unwrap();
+    assert_eq!(
+        v["palette"]["from_the_future"], "x",
+        "the nested key is still there after the tolerant read: {v}"
+    );
+    assert!(
+        c.store.get_typed::<ThemeSettings>().await.is_err(),
+        "the typed read still refuses a nested unknown key (the palette denies unknown fields)"
+    );
+}
