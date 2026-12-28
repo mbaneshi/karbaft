@@ -2,7 +2,7 @@
 	import { tick } from 'svelte';
 	import { NETWORK_ERROR, Problem } from '$lib/api';
 	import { outboxFailures, retryOutbox, type OutboxFailure } from '$lib/api/outbox';
-	import { Badge, Button, EmptyState, ErrorPanel, Ltr, PageHeader, Skeleton } from '$lib/components';
+	import { Badge, Button, EmptyState, ErrorLine, LoadState, Ltr, PageHeader } from '$lib/components';
 	import { faDigits } from '$lib/components/digits';
 	import { jalali } from '$lib/jalali';
 	import { DELIVERY_WHY } from '$lib/messages/delivery';
@@ -77,18 +77,15 @@
 
 <PageHeader title={OUTBOX.title} description={OUTBOX.intro} />
 
-{#if error}<p class="error" role="alert">{error}</p>{/if}
+<ErrorLine message={error} />
 {#if notice}<p class="notice" role="status">{notice}</p>{/if}
 
 {#if loaded && waiting.n > 0}
 	<p class="waiting" role="status">{OUTBOX.waiting(faDigits(waiting.n), jalali(waiting.since ?? undefined))}</p>
 {/if}
 
-{#if loadError}
-	<ErrorPanel message={loadError} onretry={load} />
-{:else if !loaded}
-	<Skeleton lines={4} />
-{:else if items.length === 0}
+<LoadState value={loaded || null} error={loadError} onretry={load}>
+	{#if items.length === 0}
 	<div data-testid="empty">
 		<EmptyState title={waiting.n > 0 ? OUTBOX.waitingTitle : OUTBOX.empty} text={OUTBOX.emptyText} icon={waiting.n > 0 ? 'clock' : 'check-circle'} />
 	</div>
@@ -124,7 +121,8 @@
 			</li>
 		{/each}
 	</ul>
-{/if}
+	{/if}
+</LoadState>
 
 <style>
 	.waiting {
@@ -192,9 +190,6 @@
 	.muted {
 		margin: 0;
 		font-size: var(--font-size-sm);
-	}
-	.error {
-		color: var(--color-state-danger);
 	}
 	.notice {
 		color: var(--color-state-success);
