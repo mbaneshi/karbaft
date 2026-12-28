@@ -6,7 +6,7 @@ The founder said yes on 28 December, in this order: the six-session run ends onc
 2. **What stays automatic:** `changes`, `boundary`, `deploy` and the collecting job, now called "check (light checks only)". New: `record`, a warning on `dev` when something was merged past `ci-merge`.
 3. **What decides a merge:** `scripts/ci-merge`: the whole green result for exactly that tree, `deploy` and `boundary` of that commit, and one share run again (below). In place of the result: a green full run on GitHub of exactly that commit. A release: `scripts/wait-verdict`, by the same two proofs.
 4. **A change to the check itself** is never taken on a verdict, only on a full run. A line taken from the list in `scripts/boundary-check` counts as one; a line added does not.
-5. **The second look:** when every part of a tree has a green result, `scripts/ci-draw` draws one of the six shares from the hash of those results. A machine that did not run it runs it again from a fresh checkout; the counts must be the same; the merge waits. It cannot prove that the checkout was fresh or that a session is who its name says.
+5. **The second look:** when every part of a tree has a green result, `scripts/ci-draw` draws one of the six shares from the hash of those results. Each part is run again from a fresh checkout by a machine that did not run that part; the counts must be the same; the merge waits. It cannot prove that the checkout was fresh or that a session is who its name says.
 
 ## The way back
 

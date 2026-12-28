@@ -114,6 +114,7 @@ mac="not tested here: Mac check needed"
 	pr 3 check=SKIPPED "$mac=SKIPPED"
 	pr 4 check=SKIPPED "$mac=SUCCESS" deploy=FAILURE
 	pr 5 check=CANCELLED "$mac=SKIPPED"
+	pr 6 "check (light checks only)=SUCCESS" deploy=SUCCESS rust=SKIPPED
 } | jq -s . >"$tmp/bin/prs.json"
 # shellcheck disable=SC2329 # called through `is`
 listed() { PATH="$tmp/bin:$PATH" one brief; }
@@ -122,6 +123,7 @@ is "under the Mac gate it says nothing was tested here" 0 "#2 .* checks: not tes
 is "a skipped check never reads passed" 0 "#3 .* checks: skipped " listed
 is "a failure wins over the gate" 0 "#4 .* checks: failed " listed
 is "a cancelled check never reads passed" 0 "#5 .* checks: cancelled " listed
+is "a light green never reads passed" 0 "#6 .* checks: light only, not tested here " listed
 is "help" 0 "supervisor claim NAME" one
 
 is "no handover yet" 0 "No handover in the last 7 days" one handovers
