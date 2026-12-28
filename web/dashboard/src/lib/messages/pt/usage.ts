@@ -56,7 +56,6 @@ export const USAGE = {
 		storage: 'Armazenamento'
 	},
 	features: {
-		cad: 'Desenhos',
 		fleet: 'Frota',
 		mcp: 'Porta para agentes externos (MCP)',
 	},
