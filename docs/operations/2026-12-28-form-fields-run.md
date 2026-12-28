@@ -100,6 +100,9 @@ The refused pictures: the name is typed, the keyboard goes to the phone with Tab
 
 - `de5db2ac` `fix(forms)`: the bar's button was 44 px against 46.8 for the fields (88 against 93 at twice the pixels): it takes the fields' block padding and both are 46.8. The refused picture showed one thing more: an error line under a field made the row taller and the button, held to the row's bottom, dropped below the fields. While a field of the bar carries an error line and the form is at least 36rem wide, the button stands beside the fields. Only the rules of a form that lists its fields. `form-fields.spec.ts` asks for both.
 - The commit after it: this page and the ten pictures (the six earlier ones drawn again, four new).
+- The commit after that, `fix(forms): a form with a field list keeps its width…`, after session 7's question: `de5db2ac` had made the form its own size container, and in a horizontal stack or a centred box such a form has no width of its own: it was 42 px wide, bar and stacked, at 360 and at 1280. The form is no size container any more; from the tablet width up the button of a refused bar is held to the top of its row, on a phone nothing changes. `form-fields.spec.ts` keeps the check as a test (a bar, a stacked list and a form without a list, in a row and in a centred box, at both widths): 6 of 6 with a local Chromium. The ten pictures, drawn again, are the same to the byte.
+- What it costs: in a narrow column of a wide screen a bar folds, and its button then has a label's height of room above it while a field is refused.
+- The Rust tests on these commits: not run yet; the four-feature run follows once line A's own final run has left the machine.
 
 ## Open
 
