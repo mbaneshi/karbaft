@@ -27,9 +27,17 @@ Temporary probe tests (removed afterwards), all through the form with no script:
 | No request language means Persian (the old behaviour) | 1 red | not run |
 | The sentence is not found | 1 red | the order is accepted with an empty sentence |
 
+## Orders over HTTP, and the rule for an order made by hand
+
+- An order arriving over HTTP with a key goes through the same command: `crates/server/src/api/keyed.rs:510` builds the request with no language and files it into the same registry, so the same create step chooses the sentence (read in the code; no separate HTTP run).
+- The by-command path stores the base language's sentence and ignores a sentence named by the caller (probe above, English site).
+- Planted "no request language means Persian": the probe for the by-hand order turns red; the shop module's tests all pass (their by-hand order is on a Persian site); `shop_order_path` turns 1 red, through the public form, which shares the line. So a branch test sees the fault, but none asserts the by-hand order itself. Tests for this and for point 1 are on branch `claude/consent-tests`.
+
+The verdict is unchanged.
+
 ## For the author
 
-1. **Test gap.** The branch's test covers base-language pages only (`enabled: []`). A case that orders from a second-language page would hold the other half of the rule. No other test in the repository reads `agreed_to` in server tests.
+1. **Test gap.** The branch's test covers base-language pages only (`enabled: []`). A case that orders from a second-language page would hold the other half of the rule. The other tests that touch `agreed_to` (the shop module's own and `kernel_invariants`, 36 passed) stay green with that fault too.
 2. **No guard for a missing sentence.** Nothing refuses an order whose sentence comes out empty. It cannot happen as built (the sentence is compiled in) and the branch's test would turn red if it did, but the code itself does not refuse.
 3. **Limits of what "the sentence shown" means.** In edge conditions outside an ordinary browser's path, or when a language setting changes while a form is open, the stored language is not bound to the page that was read. Details were given to the coordinator.
 4. **After the order is placed.** Protection of the stored sentence against later edits predates this change and was looked at; details were given to the coordinator.
