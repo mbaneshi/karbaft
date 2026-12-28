@@ -79,7 +79,7 @@
 >
 > #1495 (light CI) is a draft, head 0e85afebec408e23578bb4b73a4cd68d298d0b9d, on top of dev 74aa320a2: for `7` to read. In it: the checker line of `ci-draw`, the skipped `deploy` in the queue, and a repair of `ci-scope.sh`, which could fail by chance on a long list. `deploy` and its tests do not run while it is a draft. The gap and the rehearsal are done. **For `1`:** what changes in the release script stands in `docs/operations/2026-12-28-light-ci-five-lines.md` of that branch, under "Before it is merged".
 
-> **For `5` and `13`, passed on from Mbaneshi karbaft (not checked by me):** `scripts/join-counts` is on `claude/join-counts`, head ae10919cd, page `docs/operations/2026-12-28-join-counts.md` there. Its author says that on 13's join 7999668f4 it writes the three files byte for byte as 13 did, once sdk.rs is resolved.
+> **For `5`, `7` and `13`, passed on from Mbaneshi karbaft (not checked by me):** `scripts/join-counts` is on `claude/join-counts`, now at f68ec8381: D and E are repaired after `7`'s reading; its author says six joins, 24 checks, ok. Page: `docs/operations/2026-12-28-join-counts.md` there.
 
 > ## v0.18.50, as it was before the merge
 >
