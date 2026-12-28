@@ -140,7 +140,7 @@ async fn only_the_compiled_modules_are_modules() {
         .await
         .unwrap();
     assert_eq!(stored, compiled);
-    for part in ["site", "inbound"] {
+    for part in ["site", "inbound", "hooks"] {
         assert!(state.modules.is_built_in(part), "{part}");
     }
     assert!(!compiled.iter().any(|m| state.modules.is_built_in(m)));
@@ -207,7 +207,15 @@ fn the_built_in_parts_are_the_ones_named_here() {
         .split_once("let built_in: Vec<Box<dyn Module>> =")
         .unwrap();
     let list: String = list.split_once(';').unwrap().0.split_whitespace().collect();
-    assert_eq!(list, "vec![Box::new(SiteModule),Box::new(events)]");
+    let named = [
+        "Box::new(SiteModule)",
+        "Box::new(events)",
+        "part!(\"hooks\",crate::hooks::register)",
+    ];
+    assert_eq!(
+        list.trim_end_matches(",]"),
+        format!("vec![{}", named.join(","))
+    );
     assert_eq!(
         app.matches("built_in").count(),
         3,

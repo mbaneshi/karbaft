@@ -33,7 +33,7 @@ use karb_core::{
     events::Bus,
     ids::{IdGen, UuidV7},
     jobs::{JobDecl, Lane},
-    module::{Capabilities, Module, ModuleRegistry},
+    module::{Capabilities, Module, ModuleBuilder, ModuleRegistry},
     notify::{self, NotifySettings},
     payment::Payments,
     policy::{Policy, RolePolicy},
@@ -928,6 +928,23 @@ pub fn report_currency(note: karb_core::settings::CurrencyNote) {
     }
 }
 
+/// A built-in part that is its commands alone: its manifest, what registers
+/// them, and the database they work on.
+struct Part(
+    &'static str,
+    fn(&mut ModuleBuilder, &SqlitePool),
+    SqlitePool,
+);
+
+impl Module for Part {
+    fn manifest(&self) -> &'static str {
+        self.0
+    }
+    fn register(&self, m: &mut ModuleBuilder) {
+        (self.1)(m, &self.2);
+    }
+}
+
 /// [`build_state`] plus the engine's stores, for the background tick.
 async fn build_parts(
     config: Config,
@@ -979,7 +996,27 @@ async fn build_parts(
         pool: pool.clone(),
         hooks: inbound.clone(),
     };
-    let built_in: Vec<Box<dyn Module>> = vec![Box::new(SiteModule), Box::new(events)];
+    macro_rules! part {
+        ($id:literal, $register:path) => {
+            Box::new(Part(
+                concat!(
+                    "id = '",
+                    $id,
+                    "'\nlabel = '",
+                    $id,
+                    "'\nversion = '0.1.0'\nkernel = '>=0.0.1'"
+                ),
+                $register,
+                pool.clone(),
+            ))
+        };
+    }
+    // The ones that are their commands alone, sorted by path.
+    let built_in: Vec<Box<dyn Module>> = vec![
+        Box::new(SiteModule),
+        Box::new(events),
+        part!("hooks", crate::hooks::register),
+    ];
     let part = |m: &str| built_in.iter().any(|b| b.manifest() == m);
     let mut modules = modules;
     modules.retain(|m| !part(m.manifest()));
@@ -1079,7 +1116,6 @@ async fn build_parts(
         },
     );
     crate::entitlements::register_commands(&mut commands, &modules, gate);
-    crate::hooks::register_commands(&mut commands, &pool);
     crate::live::register_commands(&mut commands, &settings);
     let payments = crate::pay::register_commands(&mut commands, &config, &pool, &caps)?;
     crate::plans::register_commands(&mut commands, &pool);
