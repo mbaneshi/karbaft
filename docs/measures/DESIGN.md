@@ -9,6 +9,7 @@ A site has no browser. So a measure is either **proved from the data** (Rust, at
 | **Phone width** (360 px) | each free value inside bounds that cannot overflow: no fixed width above 360, no unbroken box | wrapping of real words, and everything the bounds do not cover | free values, canvas, fonts |
 | **Weight of the page** | bytes of the HTML, CSS and script as rendered in Rust, plus stored sizes of fonts, pictures and video; script already has its 2,048 ceiling | nothing | fonts, video, later code |
 | **Glass on a cheap phone** | a budget: how many blurred surfaces, their radius, none animated | frame time, and only on a real phone: a desktop browser slowed down is a guess | glass, endless motion |
+| **A new key of the site look** (not a sense of the eye: a way back) | the type and its schema hold only the keys in `stored_shapes::LOOK_KEYS` (**built**, `tests/look_keys.rs`) | nothing | every new key of the look |
 
 **Where each runs.** Data measures: in the kernel, in the one save path, so the editor, API, packs and assistant all
 meet it. Drawn measures, three places, none complete: (a) CI, over the shipped blocks and presets with long Persian
@@ -23,6 +24,17 @@ room): complete, a new piece to run, and on-premises sites may not reach it. **S
 | Visitor | never meets unreadable text | may |
 | Owner and assistant | stopped until fixed; the message must name the nearest value that passes | free; warnings get ignored |
 | Old pages when a measure tightens | need a rule: keep what is stored, refuse only new | nothing breaks |
+
+## A new key of the look: the order (measured by `contract-file`, `cbd9f120`)
+1. **v0.18.40 live first.** It is the first release that keeps the owner's look beside a top-level key it does not
+   know; v0.18.39 and older draw the default look.
+2. Then a release that **reads** the key (a top-level one is named in `site::theme::LATER_KEYS`).
+3. Only then one that **stores** it and adds it to `LOOK_KEYS`. Its release note says the way back ends at step 2.
+
+Two limits. `LATER_KEYS` leaves the key out on read, so **a save on the reading release drops the new key's value**
+(the owner's colours stay): that is weaker than STORED_SHAPES rule 3, "keeps it when saved". And **inside `palette` or
+`scales` nothing tolerates an unknown key yet**: that reading must be built and live first. The test sees new keys, not
+new values of an old key, and it cannot know what is live: naming a key in the list is a person's word that it is.
 
 ## Examples for the founder: refuse, or publish with a warning? (measured; needed 4.5)
 | What the owner does | Measured | If **refused** | If **warned** |

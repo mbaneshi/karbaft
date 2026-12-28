@@ -1,0 +1,3 @@
+# The keys of the stored look that a release reads, named in stored_shapes.rs so
+# a new one cannot be stored before its reading release: 20 lines there.
+20
