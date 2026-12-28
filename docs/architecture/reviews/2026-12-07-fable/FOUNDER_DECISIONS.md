@@ -125,7 +125,7 @@ The founder answered each item directly in the maintainer's session on 2026-12-0
 | FD-83 | 2026-12-28 | **A change that only moves code needs no second session's run.** The founder to session 5, about 10:09 (complete Persian text under the table). Such a change is merged with green CI; no second session has to run it. "Only a move" means all of these together, measured by the machine and not by the author's opinion: no new name in the SDK (`SDK_NAMES` unchanged); no new way to register (`WAYS_TO_REGISTER` unchanged); no stored shape or name changed; no guard counter went up, and at least one went down or a row's number in `LEAVES.md` fell; `boundary-check` and CI are green. Whatever lacks one of these keeps the earlier rule: a second session runs it, and F reads any lasting name. **Not changed:** FD-78's "no move without a separate question" is narrowed, not removed, by FD-85 (one question for each row of `LEAVES.md`). FD-63 is amended by this row for moves only; its text in `.claude/CLAUDE.md` is not yet rewritten (it waits for the founder's own words in the editing session's window). |
 | FD-84 | 2026-12-28 | **A page that fails the quality measure is not saved, on three conditions; this settles point 11 of `docs/architecture/UI_ENGINE.md` for all measures.** The founder wrote it themselves in session 5's window, on 28 December (complete text): «صفحه‌ای که در سنجش کیفیت رد می‌شود ذخیره نمی‌شود، با سه شرط: ۱. پیام نزدیک‌ترین مقداری را که قبول می‌شود بگوید و با یک کلیک قابل انتخاب باشد. ۲. فقط برای چیزی که اضافه یا عوض می‌شود. آنچه از قبل ذخیره شده با ذخیرهٔ دوباره رد نشود. ۳. سنجش‌هایی که بازدیدکننده را از کار نمی‌اندازند (وزن صفحه، تعداد سطح شیشه‌ای) فقط هشدار بدهند. آنچه بازدیدکننده را از کار می‌اندازد و همیشه رد است: متن ناخوانا، متن یا دکمهٔ پوشیده‌شده، صفحهٔ شکسته در عرض گوشی، حرکتِ بی‌پایانِ بدون توقف، نبودِ دسترسی با صفحه‌کلید.» In English: (1) the message names the nearest value that is accepted, selectable with one click; (2) only for what is added or changed; what is already saved is not refused when saved again; (3) measures that do not stop a visitor from using the page (page weight, number of glass surfaces) only warn; what does stop a visitor, and is always refused: unreadable text, covered text or button, a page broken at phone width, endless motion without a stop, no keyboard access. **It replaced an earlier answer given about ten minutes before (about 10:25, on 'readability only': a page that fails is not published, the draft is saved).** The default "until the founder answers, build refused" is over. |
 | FD-85 | 2026-12-28 | **A move is asked once for each row of the map, not for each piece.** Session 5 asked the founder, about 10:27: «موافقی اجازهٔ جابه‌جایی را برای هر سطر نقشه یک بار بدهی، نه برای هر تکه؟» The answer: "ok, yes". Limits as session 5 put them: only changes that `scripts/move-only` calls a pure move (FD-83); lasting names, stored shapes and customer sites are still asked separately; the new number is reported after each merge. It narrows FD-78's «هیچ جابه‌جایی بدون سؤال جدا» to one question for each row of `LEAVES.md`. **No row has its yes yet.** |
-| FD-86 | 2026-12-28 | **Eight hours without the founder: work goes on without asking, inside stated limits; for this time only.** Given to session 5 at about 10:33 on 28 December; it ends at the founder's return, about 18:30. The complete Persian text and a faithful English version are under the table. Session 5 reads it as also giving, for this time, the yes to the moves of `LEAVES.md` that FD-85 asks for row by row (a reading by 5; the text itself speaks of "only a move" with the five machine conditions and two mergers, one queue). It is a permission for this time only and creates no standing rule. |
+| FD-86 | 2026-12-28 | **Eight hours without the founder: work goes on without asking, inside stated limits; for this time only.** Given to session 5 at about 10:33 on 28 December; it ends at the founder's return, about 18:30. The complete Persian text and a faithful English version are under the table. Session 5 reads it as also giving, for this time, the yes to the moves of `LEAVES.md` that FD-85 asks for row by row (a reading by 5; the text itself speaks of "only a move" with the five machine conditions and two mergers, one queue). It is a permission for this time only and creates no standing rule. **Narrowed by the founder's second message, about 10:38 (below the table): point 4 binds everybody, in these eight hours no test, counter, measure or reference picture is loosened, removed or redefined; work that cannot go on without that is set aside.** |
 
 **FD-80, the founder's complete text (28 December 2026, about 08:43, to session 5; Persian, verbatim):**
 
@@ -220,3 +220,27 @@ To session 5, from the founder. I am away for eight hours. Work goes on without 
 *If something breaks:* the main branch goes red: that change is reverted, not patched over. The real site finds a problem: the previous version is put back and everything stops until I come.
 
 *When I am back, one page:* 1. the guard counters, before and after. 2. the rows of LEAVES.md where both numbers fell. 3. interface capabilities that reached dev with their measurement. 4. what was merged, what was reverted. 5. the list waiting for me, one line each, so I can answer in one place.
+
+**FD-86, the founder's second message (28 December 2026, about 10:38, to session 5; Persian, verbatim):**
+
+>
+> چهار چیز برای اینکه شب بدون من مطمئن باشد:
+> ۱. همین حالا حالتِ اجازهٔ هر نشست را بررسی کن. نشستی که روی پرسشِ اجازه می‌ایستد را بگو کدام
+>    است؛ آن نشست کاری بگیرد که اجازهٔ تازه نمی‌خواهد.
+> ۲. برای خودت یک بازبینیِ ساعتی بگذار: هر ساعت همهٔ نشست‌ها را نگاه کن (کدام ساکت است، کدام
+>    خطا داده، کدام منتظر است)، صفِ ادغام، و سبز بودنِ dev. نشستِ ساکت را بیدار کن یا کارش را
+>    به دیگری بده.
+> ۳. یک نشست فقط «بازبین» باشد و چیزی نسازد: بعد از هر چند ادغام، همه‌چیز را کامل روی dev اجرا
+>    کند (نه فقط بخشِ تغییرکرده) و اگر قرمز شد صف را نگه دارد تا تغییرِ خراب برگردد.
+> ۴. در این هشت ساعت هیچ آزمون، شمارنده، سنجش یا عکسِ مرجعی شل، حذف یا بازتعریف نشود. اگر
+>    کاری بدون آن جلو نمی‌رود، آن کار کنار گذاشته شود.
+> F هم جدا و مستقل هر ساعت dev را می‌سنجد و صبح گزارشِ خودش را می‌دهد.
+
+**FD-86, second message, English (faithful; the Persian above counts).**
+
+Four things so that the night is safe without me:
+1. Right now, check the permission mode of every session. Say which session is stuck on a permission question; that session takes work that needs no new permission.
+2. Set yourself an hourly review: every hour look at all sessions (which is silent, which gave an error, which is waiting), the merge queue, and whether dev is green. Wake a silent session or give its work to another.
+3. One session is only a "reviewer" and builds nothing: after every few merges it runs everything on dev in full (not only the changed part), and if it goes red it holds the queue until the bad change is reverted.
+4. In these eight hours no test, counter, measure or reference picture is loosened, removed or redefined. If work cannot go on without that, that work is set aside.
+F also measures dev every hour, separately and independently, and gives their own report in the morning.
