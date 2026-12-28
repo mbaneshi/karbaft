@@ -29,7 +29,6 @@ pub mod keyed;
 #[cfg(feature = "mcp")]
 pub mod mcp;
 pub mod modules;
-pub mod offer_preview;
 pub mod onboarding;
 pub mod outbox;
 pub mod overview;
@@ -87,7 +86,6 @@ const GROUPS: &[fn() -> Router<AppState>] = &[
     mcp::routes,
     #[cfg(feature = "mcp")]
     keyed::routes,
-    offer_preview::routes,
 ];
 
 /// All `/v1` routes, behind the same-origin guard for mutations.

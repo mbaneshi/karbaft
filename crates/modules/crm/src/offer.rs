@@ -19,9 +19,10 @@ use crate::prospect::current_sentence;
 use crate::{Activity, NextStep, Opportunity, Verification};
 use chrono::{DateTime, Datelike, Days, NaiveDate, Utc};
 use karb_core::sdk::{
-    ActorKind, Audit, Autonomy, Command, CommandError, Ctx, Currency, Db, Entity, FieldErrors,
-    ModuleBuilder, PageError, PageFuture, PageInput, PublicPage, Read, SqliteConnection,
-    SubscriptionDecl, Value, anyhow, async_trait, currency_in, jalali, json, sqlx, zone_in,
+    ActorKind, Address, Answer, AnswerFuture, Ask, Audit, Autonomy, Command, CommandError, Ctx,
+    Currency, Db, Entity, FieldErrors, ModuleBuilder, PageError, PageFuture, PageInput, PublicPage,
+    Read, SqliteConnection, SubscriptionDecl, Value, anyhow, async_trait, currency_in, jalali,
+    json, sqlx, zone_in,
 };
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -542,13 +543,44 @@ impl Command for Preview {
     async fn execute(&self, ctx: &Ctx, input: OfferId) -> Result<Value, CommandError> {
         person(ctx, Self::NAME)?;
         let mut snapshot = self.db.read().await?;
-        let draft = row(snapshot.conn(), input.id).await?;
-        let page = match (&draft.page, draft.state.as_str()) {
-            (Some(frozen), _) => serde_json::from_str(frozen).map_err(anyhow::Error::from)?,
-            (None, _) => compose(snapshot.conn(), &draft, ctx.clock.now()).await?.0,
-        };
-        Ok(serde_json::to_value(page).map_err(anyhow::Error::from)?)
+        as_its_reader(&mut snapshot, ctx, input.id).await
     }
+}
+
+/// The page a draft would show if it were made ready now.
+async fn as_its_reader(read: &mut Read, ctx: &Ctx, id: i64) -> Result<Value, CommandError> {
+    let draft = row(read.conn(), id).await?;
+    let page = match (&draft.page, draft.state.as_str()) {
+        (Some(frozen), _) => serde_json::from_str(frozen).map_err(anyhow::Error::from)?,
+        (None, _) => compose(read.conn(), &draft, ctx.clock.now()).await?.0,
+    };
+    Ok(serde_json::to_value(page).map_err(anyhow::Error::from)?)
+}
+
+/// `GET /v1/offers/{id}/preview`: the person's own look before the offer is
+/// made ready. The button is shown and has no address yet.
+fn preview(read: &mut Read, ask: Ask) -> AnswerFuture<'_> {
+    Box::pin(async move {
+        let id = ask.params.get("id").and_then(|v| v.parse().ok());
+        let id = id.ok_or(PageError::NotFound)?;
+        let mut data = as_its_reader(read, &ask.ctx, id).await?;
+        data["preview"] = json!(true);
+        data["path"] = json!("");
+        Ok(Answer::Page(data))
+    })
+}
+
+/// `GET /d/{tag}`: a demo link that was sent to somebody. The command says
+/// where it leads, so nothing from the request can.
+fn demo_link(_read: &mut Read, ask: Ask) -> AnswerFuture<'_> {
+    Box::pin(async move {
+        let tag = ask.params.get("tag").cloned().unwrap_or_default();
+        Ok(Answer::Run {
+            command: "crm.demo_link.open",
+            input: json!({"tag": tag, "record": ask.note_visit}),
+            to: "demo_url",
+        })
+    })
 }
 
 pub struct Ready {
@@ -1023,6 +1055,20 @@ pub(crate) fn register(m: &mut ModuleBuilder) {
         load,
         template: TEMPLATE,
         intake: Some(OfferReply::TYPE),
+    });
+    m.public_page(Address::Person {
+        path: "/offers/{id}/preview",
+        permission: Preview::PERMISSION,
+        form: false,
+        headers: &[],
+        template: TEMPLATE,
+        answer: preview,
+    });
+    m.public_page(Address::Visitor {
+        path: "/d/{tag}",
+        headers: &[],
+        template: "",
+        answer: demo_link,
     });
     m.templates(&[(TEMPLATE, include_str!("../templates/offer.html"))]);
 }

@@ -2,6 +2,7 @@
 //! A loader reads through a read-only [`Read`]; a page view writes nothing.
 
 use crate::command::CommandError;
+use crate::ctx::Ctx;
 use crate::module_db::Read;
 use serde_json::Value;
 use std::collections::BTreeMap;
@@ -66,3 +67,83 @@ pub struct PublicPage {
     pub template: &'static str,
     pub intake: Option<&'static str>,
 }
+
+/// What `public_page` takes: a page anyone reads, or an address a signed-in
+/// person or a visitor asks and the module's own code answers. The server
+/// makes every check before that code runs.
+#[derive(Clone, Copy)]
+pub enum Address {
+    Page(PublicPage),
+    /// `/v1<path>`, a person holding `permission`; with `form`, a form sent
+    /// from this site too. Never stored or indexed.
+    Person {
+        path: &'static str,
+        permission: &'static str,
+        form: bool,
+        headers: &'static [&'static str],
+        template: &'static str,
+        answer: Answering,
+    },
+    /// `/<path>`, anyone, GET only: a visitor's form goes the one path that has
+    /// limits. The path takes a parameter. Never stored or indexed.
+    Visitor {
+        path: &'static str,
+        headers: &'static [&'static str],
+        template: &'static str,
+        answer: Answering,
+    },
+}
+
+impl From<PublicPage> for Address {
+    fn from(page: PublicPage) -> Address {
+        Address::Page(page)
+    }
+}
+
+/// All the module's code is given of a request.
+pub struct Ask {
+    /// Who asks, and the clock.
+    pub ctx: Ctx,
+    pub params: BTreeMap<String, String>,
+    pub query: BTreeMap<String, String>,
+    /// The fields of a sent form; empty for a GET.
+    pub form: Vec<(String, String)>,
+    /// Only the headers the address declared.
+    pub headers: BTreeMap<&'static str, String>,
+    /// False when nothing of this visit may be kept: `HEAD`, a preview
+    /// fetcher, or a site that keeps nothing of its visitors.
+    pub note_visit: bool,
+}
+
+/// What the module's code gives back.
+pub enum Answer {
+    /// The address's template in the site's frame, with this as `data`.
+    Page(Value),
+    /// The same, after a form that was refused.
+    Refused {
+        data: Value,
+        errors: BTreeMap<String, String>,
+    },
+    /// 303 to an address on this site.
+    See(String),
+    /// 302 to an `https://` address the module stored, never one from the
+    /// request.
+    Away(String),
+    /// The server runs this command of the module and sends the caller to its
+    /// output's `to`. A visitor's command must say `VISITOR`; a person's runs
+    /// only for a sent form, never for a link they followed.
+    Run {
+        command: &'static str,
+        input: Value,
+        to: &'static str,
+    },
+    Json(Value),
+    File {
+        content_type: &'static str,
+        bytes: Vec<u8>,
+    },
+}
+
+pub type AnswerFuture<'a> = Pin<Box<dyn Future<Output = Result<Answer, PageError>> + Send + 'a>>;
+/// Reads only, as a page's loader does; a write is [`Answer::Run`].
+pub type Answering = for<'a> fn(&'a mut Read, Ask) -> AnswerFuture<'a>;

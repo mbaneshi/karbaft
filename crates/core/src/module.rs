@@ -13,7 +13,7 @@ use crate::ids::IdGen;
 use crate::inbox::{InboxItem, InboxSource};
 use crate::jobs::JobDecl;
 use crate::module_db::Db;
-use crate::public_page::{PublicPage, RESERVED, Sitemap, slug_ok};
+use crate::public_page::{Address, PublicPage, RESERVED, Sitemap, slug_ok};
 use crate::settings::{Registry, SettingsGroup};
 use crate::subscription::SubscriptionDecl;
 use anyhow::{Context, bail, ensure};
@@ -137,6 +137,7 @@ pub struct ModuleBuilder {
     db_commands: Vec<DbCommand>,
     inbox: Vec<DbSource>,
     pages: Vec<PublicPage>,
+    opened: Vec<Address>,
     templates: Vec<(&'static str, &'static str)>,
     sitemaps: Vec<Sitemap>,
     mounts: Vec<AppMount>,
@@ -208,9 +209,13 @@ impl ModuleBuilder {
         self.setup.push(sql);
     }
 
-    /// A page on the public site (ADR 0026); checked at boot.
-    pub fn public_page(&mut self, page: PublicPage) {
-        self.pages.push(page);
+    /// A page on the public site (ADR 0026), or another [`Address`]; checked
+    /// at boot.
+    pub fn public_page(&mut self, page: impl Into<Address>) {
+        match page.into() {
+            Address::Page(page) => self.pages.push(page),
+            other => self.opened.push(other),
+        }
     }
 
     /// A place for a built browser app (ADR 0027); checked at boot.
@@ -276,6 +281,24 @@ fn check_pages(b: &ModuleBuilder, claimed: &mut HashMap<&str, String>) -> anyhow
         let has = b.templates.iter().any(|(n, _)| *n == template);
         ensure!(has, "module {id}: page {path} has no template {template}");
         crate::site::action::check_page_intake(id, path, p.intake, &b.entities)?;
+    }
+    for a in &b.opened {
+        let (path, template) = match *a {
+            Address::Page(_) => continue,
+            Address::Person { path, template, .. } => (path, template),
+            // It takes a parameter, so it claims no page's name from the owner.
+            Address::Visitor { path, template, .. } => {
+                let prefix = path.trim_start_matches('/').split('/').next().unwrap_or("");
+                let ok = slug_ok(prefix) && !RESERVED.contains(&prefix) && path.contains("/{");
+                ensure!(ok, "module {id}: {path}: reserved or bad address");
+                (path, template)
+            }
+        };
+        let has = template.is_empty() || b.templates.iter().any(|(n, _)| *n == template);
+        ensure!(
+            path.starts_with('/') && has,
+            "module {id}: {path}: no template {template}"
+        );
     }
     for &AppMount { prefix } in &b.mounts {
         let ok = slug_ok(prefix) && !RESERVED.contains(&prefix);
@@ -492,6 +515,7 @@ struct ModuleInfo {
     entities: Vec<Arc<EntityDef>>,
     settings: Vec<Value>,
     pages: Vec<PublicPage>,
+    opened: Vec<Address>,
     templates: Vec<(&'static str, &'static str)>,
     sitemaps: Vec<Sitemap>,
     mounts: Vec<AppMount>,
@@ -842,6 +866,7 @@ impl ModuleRegistry {
                 db_commands: Vec::new(),
                 inbox: Vec::new(),
                 pages: Vec::new(),
+                opened: Vec::new(),
                 templates: Vec::new(),
                 sitemaps: Vec::new(),
                 mounts: Vec::new(),
@@ -1035,6 +1060,7 @@ impl ModuleRegistry {
                 entities,
                 settings,
                 pages: builder.pages,
+                opened: builder.opened,
                 templates: builder.templates,
                 sitemaps: builder.sitemaps,
                 mounts: builder.mounts,
@@ -1217,6 +1243,13 @@ impl ModuleRegistry {
     pub fn public_pages(&self) -> Vec<(String, PublicPage)> {
         let m = self.inner.modules.iter();
         m.flat_map(|m| m.pages.iter().map(|p| (m.manifest.id.clone(), *p)))
+            .collect()
+    }
+
+    /// Every module's other addresses, like [`Self::public_pages`].
+    pub fn addresses(&self) -> Vec<(String, Address)> {
+        let m = self.inner.modules.iter();
+        m.flat_map(|m| m.opened.iter().map(|a| (m.manifest.id.clone(), *a)))
             .collect()
     }
 
