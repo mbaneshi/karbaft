@@ -150,11 +150,16 @@ pub const BLOCK_STYLE: [&str; 3] = ["space_after", "hide_below", "hide_from"];
 pub const MOTION_STYLE: [&str; 2] = ["enter", "hover"];
 /// The look keys a leaf block may declare on its entry (#670 package 1).
 pub const LEAF_STYLE: [&str; 1] = ["size"];
-/// Where a block stands in its parent (kind `place`); served as its own kind
-/// so the section, block and motion forms stay as they were. Every page block
-/// takes them; a key its parent does not use is kept and draws nothing, so
-/// `move`, `unwrap` and `flatten` never fail on it.
-pub const PLACE_STYLE: [&str; 3] = ["span", "span_rows", "stay"];
+pub use crate::stored_shapes::{
+    PLACE_HELP, PLACE_REFUSED, PLACE_STYLE, WRITES_PLACE_KEYS, refuse_place_writes,
+};
+
+/// The style keys a stored block may hold that the editor keeps and can
+/// remove, but offers no control for.
+pub(crate) fn kept_keys() -> &'static [&'static str] {
+    if WRITES_PLACE_KEYS { &[] } else { &PLACE_STYLE }
+}
+
 /// Every style key: a section's, then `space_after`, then a container's own,
 /// then the motion keys, then a leaf's look keys.
 pub const STYLE_KEYS: [&str; 23] = [
@@ -428,7 +433,11 @@ pub fn style_schema() -> Value {
         motion["properties"][k]["x-hint"] = json!(MOTION_HINT);
     }
     let mut out = json!({"section": kind(&SECTION_STYLE), "block": kind(&BLOCK_STYLE),
-        "motion": motion, "place": kind(&PLACE_STYLE)});
+        "motion": motion});
+    // No `place` form is no control in the editor and no key in a `style` op.
+    if WRITES_PLACE_KEYS {
+        out["place"] = kind(&PLACE_STYLE);
+    }
     for b in builtin_blocks()
         .iter()
         .filter(|b| !b.layout.style.is_empty())

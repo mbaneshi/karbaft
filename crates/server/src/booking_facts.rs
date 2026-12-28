@@ -21,13 +21,17 @@ pub type HoursRow = (String, String, String);
 /// as a pack wrote it, and whether it has a provider.
 pub type HoursState = (bool, bool, bool);
 
-/// Which booking row a field is read from. The server's own name for the
-/// kind; only this file maps it to the module's tables.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum BookingRow {
-    Service,
-    Location,
-    Provider,
+/// What a booking's pages say about its service, place and provider; a field
+/// is `None` when its row or the field is missing. The server's own copy of
+/// the module's answer, so a build without booking can name it too.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct BookingNames {
+    pub service: Option<String>,
+    pub timezone: Option<String>,
+    pub place: Option<String>,
+    pub address: Option<String>,
+    pub provider: Option<String>,
+    pub provider_title: Option<String>,
 }
 
 #[cfg(feature = "appointments")]
@@ -89,19 +93,31 @@ mod with {
         karb_module_appointments::has_any_hours(&mut conn).await
     }
 
-    pub async fn row_field(
+    /// The names for one booking: `location` is the booking's place, `None`
+    /// the place its service is given at. A failed read is an error.
+    pub async fn booking_names(
         pool: &SqlitePool,
-        row: BookingRow,
-        id: &str,
-        field: &str,
-    ) -> sqlx::Result<Option<String>> {
-        let row = match row {
-            BookingRow::Service => karb_module_appointments::Row::Service,
-            BookingRow::Location => karb_module_appointments::Row::Location,
-            BookingRow::Provider => karb_module_appointments::Row::Provider,
-        };
+        service: &str,
+        location: Option<&str>,
+        provider: &str,
+    ) -> sqlx::Result<BookingNames> {
         let mut conn = pool.acquire().await?;
-        karb_module_appointments::row_field(&mut conn, row, id, field).await
+        let karb_module_appointments::BookingNames {
+            service,
+            timezone,
+            place,
+            address,
+            provider,
+            provider_title,
+        } = karb_module_appointments::booking_names(&mut conn, service, location, provider).await?;
+        Ok(BookingNames {
+            service,
+            timezone,
+            place,
+            address,
+            provider,
+            provider_title,
+        })
     }
 
     pub async fn sample_rows(pool: &SqlitePool) -> sqlx::Result<Vec<(&'static str, String)>> {
@@ -157,13 +173,13 @@ mod without {
         Ok(false)
     }
 
-    pub async fn row_field(
+    pub async fn booking_names(
         _: &SqlitePool,
-        _: BookingRow,
         _: &str,
+        _: Option<&str>,
         _: &str,
-    ) -> sqlx::Result<Option<String>> {
-        Ok(None)
+    ) -> sqlx::Result<BookingNames> {
+        Ok(BookingNames::default())
     }
 
     pub async fn sample_rows(_: &SqlitePool) -> sqlx::Result<Vec<(&'static str, String)>> {
@@ -198,10 +214,8 @@ mod tests {
         assert!(provider_hours(&pool).await.unwrap().is_empty());
         assert!(!has_any_hours(&pool).await.unwrap());
         assert_eq!(
-            row_field(&pool, BookingRow::Service, "x", "name")
-                .await
-                .unwrap(),
-            None
+            booking_names(&pool, "x", None, "y").await.unwrap(),
+            BookingNames::default()
         );
         assert!(sample_rows(&pool).await.unwrap().is_empty());
     }

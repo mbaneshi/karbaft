@@ -1,6 +1,7 @@
 import { expect, test, type APIRequestContext, type Page } from '@playwright/test';
 import { mkdirSync } from 'node:fs';
 import brands from './brands.json' with { type: 'json' };
+import { storePageDoc } from './db.mjs';
 
 /**
  * Kind `place` (span, span_rows, stay): where a block stands in its parent, made from page
@@ -11,6 +12,9 @@ import brands from './brands.json' with { type: 'json' };
  * right (the same page with `dir` turned on the document: every rule is logical, so it
  * mirrors), light and dark: no sideways scroll, the shapes, the data order in the DOM, and the
  * buy box staying put while the page scrolls. Set PLACE_PICS to a folder to save pictures.
+ *
+ * The three keys are only read in this release, so these pages are stored by hand: what is
+ * checked is how a stored page is drawn.
  */
 const SITES = brands as unknown as Record<string, { port: number }>;
 const origin = `http://127.0.0.1:${SITES['karbaft'].port}`;
@@ -106,12 +110,14 @@ test.beforeAll(async ({ playwright }) => {
 	const request: APIRequestContext = await playwright.request.newContext();
 	const login = await request.post(`${origin}/v1/auth/login`, { data: { username: 'admin', password: 'e2e-password-123' } });
 	expect(login.status()).toBe(204);
-	// Safe to repeat: every worker runs this, so a page that is already there is left alone, and a
-	// create that lost the race to another worker is fine as long as the page is there afterwards.
+	// Safe to repeat: every worker runs this. A page is made without the place keys, which no
+	// door writes, and then given its document in the database. A create that lost the race to
+	// another worker is fine: the page is there, and every worker stores the same document.
 	for (const [slug, doc] of [['place-magazine', magazine], ['place-product', product], ['place-stack', stackPage]] as const) {
-		if ((await request.get(`${origin}/${slug}`)).status() === 200) continue;
-		const res = await request.post(`${origin}/v1/entities/page`, { data: { data: { slug, title: slug, published: true, doc } } });
+		const plain = JSON.parse(JSON.stringify(doc, (key, value) => (['span', 'span_rows', 'stay'].includes(key) ? undefined : value)));
+		const res = await request.post(`${origin}/v1/entities/page`, { data: { data: { slug, title: slug, published: true, doc: plain } } });
 		if (!res.ok()) expect((await request.get(`${origin}/${slug}`)).status(), await res.text()).toBe(200);
+		storePageDoc('karbaft', slug, doc);
 	}
 	await request.dispose();
 });

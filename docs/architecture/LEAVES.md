@@ -1,0 +1,89 @@
+# What leaves the server and the kernel
+
+A direction, no leave to move anything: every move is asked for on its own ([`KERNEL.md`](../../KERNEL.md)).
+
+## What the words mean
+
+- **Lines**: what is still at the old place.
+- **Doors**: names the row uses that a module may not use, that is kernel names outside `core::sdk` and names of server files in another row.
+- **Calls**: names of the row that files outside it use, each once per file.
+
+A row is done only when lines and doors are both zero: code moved to a new folder that still reaches back through closed doors has moved in name only. Calls say what a move breaks for others: each needs a door of its own first.
+
+**A shared program** (proposed by F and 5, the founder confirms) is a crate of its own, always built in, not switchable per site, that uses only what the kernel offers in public. What can be switched off is a module.
+
+- It registers through the same doors as a module. It has no private way to register, and the server does not know its name except in the build list.
+- It depends on no module.
+- A module reaches it only through a declared contract, and those names are counted; otherwise every shared program becomes a second `core::sdk`. No such crate exists today, so nothing counts them yet.
+
+## How it is held
+
+[`leaves_map.rs`](../../crates/core/tests/leaves_map.rs) counts all three and runs in `scripts/boundary-check`. It is red when a file stands in no row or in two, and when lines or doors rise above the one written here. A rise that must be is written here with `UPDATE_LEAVES=1 scripts/boundary-check`, and its reason in the same commit: `Raises: leaves:<row>:<lines|doors> old -> new: why`. Calls are written down, not limited. A number falls because code left; moving lines about only to make it fall is no progress.
+
+`LEAVES_ROW="Booking" cargo test -p karb-core --test leaves_map -- --nocapture` lists the doors and the calls of a row. A name reached through a method or a macro is not seen, so doors and calls are lower bounds.
+
+## The rows
+
+The numbers below are the starting numbers, counted on `dev` `67052936f`: the first version in `dev` is the definition. The same table for 10:33 that day: [`2026-12-28-leaves-start.md`](../operations/2026-12-28-leaves-start.md). "Page builder and look" starts at 87 doors; an earlier draft on this branch said 85, because the counter changed since, not the code.
+
+| Row | Where it goes | Lines | Doors | Calls |
+|---|---|---|---|---|
+| Booking | the `appointments` module | 1,727 | 23 | 18 |
+| Shop | the `shop` module | 94 | 0 | 5 |
+| Content plan | the `content` module | 221 | 9 | 3 |
+| Offers and demo links | the `crm` module | 179 | 7 | 2 |
+| Tasks and colleagues' work | the `work` module | 246 | 7 | 3 |
+| Studio | the `studio` module | 619 | 17 | 0 |
+| Keys and MCP | the `mcp` module | 1,438 | 15 | 5 |
+| Search engines | the `seo` module | 396 | 0 | 10 |
+| Control room | the `fleet` module | 2,616 | 23 | 8 |
+| Agent and brief | a consumer of the kernel: the agent loop | 7,321 | 110 | 32 |
+| Page builder and look | a shared program | 18,840 | 87 | 244 |
+| Visitor numbers | a shared program | 2,767 | 1 | 8 |
+| Members and plans | a shared program | 3,300 | 49 | 18 |
+| Sign-in and staff | a shared program | 2,210 | 42 | 48 |
+| Files | a shared program | 4,233 | 32 | 26 |
+| Languages | a shared program | 2,614 | 38 | 69 |
+| Notices and inbox | a shared program | 729 | 18 | 37 |
+| Wallet's shop front | a shared program | 259 | 22 | 4 |
+| Packs and samples | a tool beside the server | 5,712 | 39 | 39 |
+| Dashboard shell | a shared program | 5,456 | 65 | 17 |
+| Stays: server | the program that starts, listens and hands out | 8,183 | – | – |
+| Stays: kernel | the eleven parts and what they stand on | 21,373 | – | – |
+
+## Order of the moves
+
+Proposed by F and 5. Each move still needs the founder's own yes.
+
+1. The door with its new names (branch `refactor/owner-work-train`).
+2. **Shop.** The file needs no closed door; it waits for its callers. Five calls in four files today: `api/onboarding.rs` twice, `brief.rs`, `pack.rs`, `readiness.rs`. With the door (`02d73102b`) those of `brief.rs` and `readiness.rs` are gone.
+3. P1 (as `NOW.md` on the branch `supervisor` names it), then the buyer's limits in `action.rs` and `forms.rs`. They are the shop's, but stand in the row "Page builder and look" because the files do. The shop's file does not wait for them.
+4. **Offers, tasks, search engines.** The calls agree with this order: 2, 3 and 5. Two things to know first:
+   - Tasks uses a closed door into booking (`booking_facts.rs: unconfirmed_bookings`), so booking has to answer that question through a door before tasks can leave.
+   - Offers and search engines use the server's own web parts (`AppState`, `server_error`), which no module may use today.
+5. **Booking**, after P1: 23 doors and 18 calls.
+
+## Files
+
+- **Booking** `server/booking.rs`, `server/booking_facts.rs`
+- **Shop** `server/shop_facts.rs`
+- **Content plan** `server/content_plan.rs`, `server/content_deliver.rs`
+- **Offers and demo links** `server/api/offer_preview.rs`, `server/demo_link.rs`
+- **Tasks and colleagues' work** `server/work_rules.rs`
+- **Studio** `server/api/studio.rs`, `server/studio_brand.rs`
+- **Keys and MCP** `server/api/keyed.rs`, `server/api/mcp.rs`, `server/api/partial.rs`
+- **Search engines** `server/seo.rs`
+- **Control room** `server/fleet/`, `server/api/fleet.rs`
+- **Agent and brief** `server/api/agent.rs`, `server/api/bot.rs`, `server/api/brief.rs`, `server/brief.rs`, `server/chat_files.rs`, `server/engine.rs`, `server/engine_alerts.rs`, `server/proactive.rs`, `server/views_assistant.json`, `core/agent/`, `core/bot_link.rs`, `core/changeset.rs`, `core/changeset_op.rs`, `server/api/changesets.rs`
+- **Page builder and look** `server/api/compositions.rs`, `server/api/theme.rs`, `server/brand.rs`, `server/forms.rs`, `server/action.rs`, `server/header_ui.rs`, `server/phone_ui.rs`, `server/markdown.rs`, `server/mathml.rs`, `server/pages_cli.rs`, `server/posts_source.rs`, `server/public.rs`, `server/render.rs`, `server/style.rs`, `server/tokens.rs`, `core/document.rs`, `core/document/`, `core/settings/layout.rs`, `core/settings/site.rs`, `core/site/`, `core/theme/`
+- **Visitor numbers** `server/analytics.rs`, `server/api/analytics.rs`, `server/api/bazdid.rs`, `server/bazdid/`
+- **Members and plans** `server/api/end_users.rs`, `server/api/plans.rs`, `server/end_users.rs`, `server/plans.rs`, `core/end_user.rs`, `core/plans.rs`
+- **Sign-in and staff** `server/api/auth.rs`, `server/api/colleagues.rs`, `server/colleagues.rs`, `server/phone_codes.rs`, `core/otp.rs`, `core/phone_signin.rs`, `core/staff.rs`
+- **Files** `server/api/storage.rs`, `server/storage.rs`, `core/storage/`, `core/storage_config.rs`
+- **Languages** `server/api/translations.rs`, `server/dates.rs`, `server/language.rs`, `server/translations_import.rs`, `server/translations_view.rs`, `server/wording.rs`, `server/wording_pt.rs`, `core/base_lang.rs`, `core/portuguese.rs`, `core/settings/languages.rs`, `core/translation.rs`, `core/translation_text.rs`, `core/wording.rs`
+- **Notices and inbox** `server/api/inbox.rs`, `server/api/outbox.rs`, `server/sms_alarm.rs`, `core/inbox.rs`, `core/inbox_item.rs`, `core/notify.rs`
+- **Wallet's shop front** `server/api/wallet.rs`, `server/pay.rs`
+- **Packs and samples** `server/home.rs`, `server/home_links.rs`, `server/opening.rs`, `server/pack.rs`, `server/pack_demo.rs`, `server/pack_demo_remove.rs`, `server/recipe.rs`, `server/sample_site.rs`, `server/sample_text.rs`
+- **Dashboard shell** `server/admin.rs`, `server/api/daftar.rs`, `server/api/onboarding.rs`, `server/api/overview.rs`, `server/api/views.rs`, `server/views.rs`, `server/views/`, `server/whats_new.rs`, `core/view.rs`
+- **Stays: server** `server/api/ai_usage.rs`, `server/api/commands.rs`, `server/api/entities.rs`, `server/api/inbound.rs`, `server/api/mod.rs`, `server/api/modules.rs`, `server/api/settings.rs`, `server/api/site.rs`, `server/api/visits.rs`, `server/app.rs`, `server/app_mounts.rs`, `server/contract.rs`, `server/entitlements.rs`, `server/flash.rs`, `server/health.rs`, `server/hooks.rs`, `server/inbound_work.rs`, `server/lib.rs`, `server/live.rs`, `server/main.rs`, `server/maintenance.rs`, `server/module_pages.rs`, `server/origin.rs`, `server/problem.rs`, `server/readiness.rs`, `server/status.rs`, `server/supervise.rs`
+- **Stays: kernel** `core/ai_usage.rs`, `core/auth.rs`, `core/backup.rs`, `core/capability/`, `core/clock.rs`, `core/command.rs`, `core/command_error.rs`, `core/config.rs`, `core/ctx.rs`, `core/db.rs`, `core/definition.rs`, `core/entitlement.rs`, `core/entity/`, `core/eventlog.rs`, `core/events.rs`, `core/hash.rs`, `core/ids.rs`, `core/inbound.rs`, `core/jalali.rs`, `core/jobs.rs`, `core/jobs/`, `core/lane.rs`, `core/lib.rs`, `core/module.rs`, `core/module_db.rs`, `core/money.rs`, `core/outbox.rs`, `core/payment.rs`, `core/policy.rs`, `core/proposal.rs`, `core/proposal/`, `core/public_page.rs`, `core/reserved.rs`, `core/retention.rs`, `core/sdk.rs`, `core/settings/commands.rs`, `core/settings/mod.rs`, `core/stored_shapes.rs`, `core/subscription.rs`, `core/subscription/`, `core/testkit.rs`, `core/text.rs`, `core/types/`, `core/validate.rs`, `core/wallet.rs`

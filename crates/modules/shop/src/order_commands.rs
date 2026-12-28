@@ -4,6 +4,7 @@
 //! allowed moves under them too.
 
 use crate::order::{Order, OrderState, PaymentState, Step, StepBack, moved, moving, timestamp};
+use chrono::{DateTime, NaiveDate};
 use karb_core::sdk::{
     ActorKind, Audit, Autonomy, Command, CommandError, Ctx, Db, FieldErrors, Tx, async_trait, json,
     sqlx,
@@ -22,6 +23,23 @@ fn refused(field: &str, code: &str, message: &str) -> CommandError {
 
 fn other(e: impl std::error::Error + Send + Sync + 'static) -> CommandError {
     CommandError::Other(e.into())
+}
+
+/// Whether `day` is a real `YYYY-MM-DD` day, no earlier than the day before
+/// `placed` and no later than the day after `now` (both RFC 3339, read in UTC).
+fn day_fits(day: &str, now: &str, placed: &str) -> bool {
+    let utc_day = |at: &str| DateTime::parse_from_rfc3339(at).map(|t| t.to_utc().date_naive());
+    let (Ok(d), Ok(now), Ok(placed)) = (
+        NaiveDate::parse_from_str(day, "%Y-%m-%d"),
+        utc_day(now),
+        utc_day(placed),
+    ) else {
+        return false;
+    };
+    // chrono also reads `2026-1-5`: only the day's own spelling counts.
+    d.format("%Y-%m-%d").to_string() == day
+        && now.succ_opt().is_some_and(|latest| d <= latest)
+        && placed.pred_opt().is_some_and(|earliest| d >= earliest)
 }
 
 /// The order and its version, inside the write transaction.
@@ -397,16 +415,8 @@ impl Command for CloseMoney {
         }
         if input.outcome == MoneyOutcome::Returned {
             // A real day, from the order's to today (a day's room for the clock's zone).
-            let fits: Option<bool> = sqlx::query_scalar(
-                "SELECT date(?1) = ?1 AND ?1 <= date(?2, '+1 day') AND ?1 >= date(?3, '-1 day')",
-            )
-            .bind(&day)
-            .bind(&now)
-            .bind(order.placed_at.as_deref().unwrap_or(&now))
-            .fetch_one(tx.conn())
-            .await
-            .map_err(other)?;
-            if fits != Some(true) {
+            let placed = order.placed_at.as_deref().unwrap_or(&now);
+            if !day_fits(&day, &now, placed) {
                 return Err(refused("day", "day", "choose the day it was returned"));
             }
             order.payment_state = PaymentState::Refunded;
@@ -687,5 +697,34 @@ impl Command for Waiting {
             payment_claimed,
             oldest_hours,
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::day_fits;
+
+    #[test]
+    fn a_return_day_runs_from_the_day_before_the_order_to_the_day_after_now() {
+        let now = "2026-03-01T23:59:59.999Z";
+        let placed = "2026-02-10T00:00:00.000Z";
+        for day in ["2026-02-09", "2026-02-10", "2026-03-01", "2026-03-02"] {
+            assert!(day_fits(day, now, placed), "{day}");
+        }
+        for day in [
+            "2026-02-08",
+            "2026-03-03",
+            // Not a day, or not in the one spelling.
+            "2026-02-30",
+            "2026-2-10",
+            "2026-02-10 ",
+            "2026-02-10T00:00:00Z",
+            "",
+            "yesterday",
+        ] {
+            assert!(!day_fits(day, now, placed), "{day}");
+        }
+        assert!(!day_fits("2026-02-10", now, ""));
+        assert!(!day_fits("2026-02-10", "", placed));
     }
 }

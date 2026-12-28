@@ -22,6 +22,8 @@ export const UI = {
 	blockStyle: 'Block look',
 	blockMotion: 'Motion',
 	blockPlace: 'Place in its container',
+	keptPlace: 'This block has a place setting (columns, rows or stay in view). This version keeps it as it is: it cannot be changed, only removed.',
+	removeKeptPlace: 'Remove the place setting',
 	bindData: 'Data',
 	bindLimit: 'How many',
 	bindWhere: 'Only these',

@@ -245,3 +245,21 @@ async fn a_site_with_no_rules_answers_as_before() {
     assert_eq!(status, StatusCode::MOVED_PERMANENTLY);
     assert_eq!(location.as_deref(), Some("/about"));
 }
+
+#[tokio::test]
+async fn a_switched_off_redirects_module_moves_nothing() {
+    let (app, cookie, _dir) = site().await;
+    let (s, b) = rule(&app, &cookie, "/articles/*", "/blog/*", "moved").await;
+    assert!(s.is_success(), "{s} {b}");
+    let (s, b) = post(
+        &app,
+        &cookie,
+        "/v1/commands/modules.set_enabled",
+        json!({"module": "redirects", "enabled": false}),
+    )
+    .await;
+    assert!(s.is_success(), "{s} {b}");
+    let (status, location, _) = get(&app, "GET", "/articles/foo").await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    assert_eq!(location, None);
+}

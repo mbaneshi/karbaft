@@ -10,8 +10,7 @@ const week: Week = {
 		{ id: 'b', title: 'منتشرشده', published: true }
 	],
 	channel: true,
-	handle: '@sample',
-	bot: true
+	handle: '@sample'
 };
 
 describe('week plan', () => {

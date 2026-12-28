@@ -84,6 +84,9 @@ const text = (v: unknown): string => (typeof v === 'string' ? v : v === undefine
 export const channelLabel = (channel: string): string => INBOX.channels[channel] ?? channel;
 
 /** What the card shows of the item's `detail`; a source this screen does not know shows none. */
+// A module's own source: the detail lines (the `case` below) could come from its folder, like its name
+// (routes/<module>/texts.ts `inboxSources`). The check that runs before approving one (+page.svelte)
+// needs a hook into this page's state, so it stays here. What waits for a person belongs to session F's page.
 export function detailLines(item: InboxItem): DetailLine[] {
 	const d = item.detail ?? {};
 	const out: DetailLine[] = [];

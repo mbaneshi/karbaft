@@ -71,18 +71,12 @@ fn thread_item(
     })
 }
 
-async fn contact_name(
-    conn: &mut karb_core::sdk::SqliteConnection,
-    id: &str,
-) -> anyhow::Result<Option<String>> {
-    let row: Option<(Option<String>,)> =
-        sqlx::query_as("SELECT json_extract(data, '$.name') FROM crm_crm_contact WHERE id = ?")
-            .bind(id)
-            .fetch_optional(conn)
-            .await
-            // The CRM may be off or not installed: no table, no name.
-            .unwrap_or(None);
-    Ok(row.and_then(|r| r.0))
+/// The contact as the CRM answers it: `None` when it is gone, its name
+/// inside. The CRM may be off or not installed: no table, no contact.
+async fn contact(conn: &mut karb_core::sdk::SqliteConnection, id: &str) -> Option<Option<String>> {
+    karb_module_crm::direct::contact_name(conn, id)
+        .await
+        .unwrap_or(None)
 }
 
 // ---- channels.threads ------------------------------------------------
@@ -142,7 +136,7 @@ impl Command for Threads {
                 .and_then(|t| t.contact_id)
                 && !names.contains_key(&c)
             {
-                let n = contact_name(read.conn(), &c).await?;
+                let n = contact(read.conn(), &c).await.flatten();
                 names.insert(c, n);
             }
         }
@@ -267,20 +261,11 @@ impl Command for ThreadView {
         let t: Thread = serde_json::from_str(&data).map_err(anyhow::Error::from)?;
         let contact = match t.contact_id.as_deref() {
             None => None,
-            Some(c) => {
-                let name = contact_name(read.conn(), c).await?;
-                // A contact that is gone is null, not a dangling id.
-                let exists: Option<(i64,)> =
-                    sqlx::query_as("SELECT 1 FROM crm_crm_contact WHERE id = ?")
-                        .bind(c)
-                        .fetch_optional(read.conn())
-                        .await
-                        .unwrap_or(None);
-                exists.map(|_| ContactRef {
-                    id: c.to_owned(),
-                    name,
-                })
-            }
+            // A contact that is gone is null, not a dangling id.
+            Some(c) => contact(read.conn(), c).await.map(|name| ContactRef {
+                id: c.to_owned(),
+                name,
+            }),
         };
         let mut rows: Vec<(String, String, String)> = sqlx::query_as(
             "SELECT id, data, created_at FROM channels_channels_message
@@ -374,16 +359,7 @@ impl Command for MarkRead {
 
     async fn execute(&self, ctx: &Ctx, i: MarkReadInput) -> Result<MarkReadOutput, CommandError> {
         let mut tx = self.db.write(Self::NAME).await?;
-        let row: Option<(String, i64)> =
-            sqlx::query_as("SELECT data, version FROM channels_channels_thread WHERE id = ?")
-                .bind(&i.thread_id)
-                .fetch_optional(tx.conn())
-                .await
-                .map_err(anyhow::Error::from)?;
-        let Some((data, version)) = row else {
-            return Err(CommandError::EntityNotFound);
-        };
-        let mut t: Thread = serde_json::from_str(&data).map_err(anyhow::Error::from)?;
+        let (mut t, version) = crate::reply::load(&mut tx, &i.thread_id).await?;
         if t.unread != 0 {
             t.unread = 0;
             update(&mut tx, ctx, Thread::TYPE, &i.thread_id, &t, version).await?;

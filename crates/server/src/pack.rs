@@ -2076,6 +2076,16 @@ fn refuse_unread_style(text: &str) -> anyhow::Result<()> {
         "the pack names a style this version does not have; nothing was written:\n{}",
         bad.join("\n")
     );
+    let new: Vec<String> = karb_core::site::node::refuse_place_writes(&pack, &[])
+        .into_iter()
+        .map(|(at, code)| format!("{at}: {code}"))
+        .collect();
+    anyhow::ensure!(
+        new.is_empty(),
+        "span, span_rows and stay are only read in this release, so a pack cannot add them; \
+         nothing was written:\n{}",
+        new.join("\n")
+    );
     Ok(())
 }
 

@@ -19,6 +19,10 @@ use karb_server::app::{AppState, build_app_with};
 use serde_json::{Value, json};
 use tower::ServiceExt;
 
+#[cfg(all(feature = "leads", feature = "appointments", feature = "shop"))]
+#[path = "common/thin_packs.rs"]
+mod thin_packs;
+
 const CHAT_ID: &str = "123456789";
 const PHONE: &str = "07112345678";
 const ADDRESS: &str = "شیراز، معالی‌آباد";
@@ -704,7 +708,8 @@ async fn a_site_from_any_pack_starts_at_zero_and_each_sample_ticks_on_confirm() 
         create_user(&state2.pool, "owner", pw(), "admin")
             .await
             .unwrap();
-        let mut p = karb_server::pack::from_path(&dir).unwrap();
+        let thin = thin_packs::thin(&dir);
+        let mut p = karb_server::pack::from_path(thin.path()).unwrap();
         // A demonstration pack is checked here without its demo data.
         p.demo_only = false;
         karb_server::pack::apply(&state2, &p, &vars, false)

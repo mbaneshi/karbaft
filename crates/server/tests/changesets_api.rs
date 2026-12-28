@@ -137,6 +137,11 @@ async fn preview_renders_after_with_banner_and_noindex() {
     assert!(body.contains(BANNER));
     assert_eq!(headers["x-robots-tag"], "noindex");
     assert_eq!(headers[header::CACHE_CONTROL], "no-store");
+    // A form in the preview sends nothing: the live page would take it.
+    assert_eq!(
+        headers[header::CONTENT_SECURITY_POLICY],
+        "form-action 'none'"
+    );
 
     let (status, headers, body) = call(&t.app, "GET", "/", None, None).await;
     assert_eq!(status, StatusCode::OK);

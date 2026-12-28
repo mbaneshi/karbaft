@@ -342,6 +342,21 @@ pub(crate) enum Kind {
     Referral,
 }
 
+/// How many of the deal's drafts, in any state, have a reason starting with `tag`.
+async fn drafts_tagged(tx: &mut Tx, opportunity: &str, tag: &str) -> Result<i64, RowErr> {
+    let (n,): (i64,) = sqlx::query_as(
+        "SELECT COUNT(*) FROM crm_crm_outreach_draft
+         WHERE json_extract(data, '$.opportunity') = ?
+           AND instr(json_extract(data, '$.reason'), ?) = 1",
+    )
+    .bind(opportunity)
+    .bind(tag)
+    .fetch_one(tx.conn())
+    .await
+    .map_err(other)?;
+    Ok(n)
+}
+
 /// One due opportunity: a follow-up or referral draft, or the reason there
 /// is none. Both inherit the channel and contact of the latest decided
 /// outreach; only a follow-up is held to `max_followups`.
@@ -358,16 +373,7 @@ pub(crate) async fn draft_one(
     // itself (any state; reject keeps the marker first) cannot be deleted,
     // moved or retagged by a generic write, so it is the record.
     if kind == Kind::Referral {
-        let (asked,): (i64,) = sqlx::query_as(
-            "SELECT COUNT(*) FROM crm_crm_outreach_draft
-             WHERE json_extract(data, '$.opportunity') = ?
-               AND instr(json_extract(data, '$.reason'), ?) = 1",
-        )
-        .bind(id)
-        .bind(REFERRAL_REASON)
-        .fetch_one(tx.conn())
-        .await
-        .map_err(other)?;
+        let asked = drafts_tagged(tx, id, REFERRAL_REASON).await?;
         if asked > 0 {
             return no("already_asked");
         }
@@ -402,16 +408,7 @@ pub(crate) async fn draft_one(
     // cap is on nagging, not on sends. Referral asks are not counted, and a
     // referral ask is not held to it.
     if kind == Kind::FollowUp {
-        let (sent,): (i64,) = sqlx::query_as(
-            "SELECT COUNT(*) FROM crm_crm_outreach_draft
-             WHERE json_extract(data, '$.opportunity') = ?
-               AND instr(json_extract(data, '$.reason'), ?) = 1",
-        )
-        .bind(id)
-        .bind(FOLLOWUP_REASON)
-        .fetch_one(tx.conn())
-        .await
-        .map_err(other)?;
+        let sent = drafts_tagged(tx, id, FOLLOWUP_REASON).await?;
         if sent >= i64::from(settings.max_followups) {
             return no("max_followups");
         }

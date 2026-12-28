@@ -5,7 +5,7 @@
 	import { Button, DatePicker, Select } from '$lib/components';
 	import Field from '$lib/components/Field.svelte';
 	import { problemMessage } from '$lib/messages';
-	import { SALES } from '$lib/messages/sales';
+	import { SALES } from './messages';
 	import { toUtc } from '$lib/widgets/datetime';
 	import { dayIn } from '../crm/logic';
 

@@ -17,7 +17,7 @@ share() {
 	1) echo tests-a-d,browser-dashboard ;;
 	2) echo tests-p-z,tests-unit,tests-doc,without-leads ;;
 	3) echo web,release,module-list,cad,cad-module,mcp,all-features ;;
-	4) echo fmt,binary,tests-e-o,clippy,clippy-mcp,clippy-without-leads,clippy-cad,browser-site ;;
+	4) echo fmt,boundary,binary,tests-e-o,clippy,clippy-mcp,clippy-without-leads,clippy-cad,browser-site ;;
 	*) echo "no share $1" >&2; return 2 ;;
 	esac
 }
@@ -66,13 +66,13 @@ out=$w/out/run-$run
 mkdir "$out"
 
 export BROWSER=1 CI_TEST_PROGRAMS=4 MIN_FREE_GB=10 MAC_CHECK_SWEEP=1 TMPDIR=$w/tmp
-export CARGO_TARGET_DIR=$w/target MAC_CHECK_RESULTS=$out
+export CARGO_TARGET_DIR=$w/target MAC_CHECK_RESULTS=$out MAC_CHECK_PUBLISH=${MAC_CHECK_PUBLISH:-share-$n}
 export CARGO_PROFILE_DEV_DEBUG=0 CARGO_PROFILE_TEST_DEBUG=0 CARGO_PROFILE_DEV_STRIP=symbols CARGO_PROFILE_TEST_STRIP=symbols
 ready=$(date +%s) rc=0
 (cd "$w/tree" && bash "$here/mac-check" --only "$parts") 2>&1 | tee "$out/run.log" || rc=$?
 ended=$(date +%s)
 logs=$(sed -n 's/^logs in //p' "$out/run.log")
-sed -n 's/^\([a-z-]*\): FAIL.*/\1/p' "$out/run.log" | while read -r p; do tail -n 300 "$logs/$p.log" >"$out/$p.failed.log"; done
+sed -n 's/^\([a-z0-9-]*\): FAIL.*/\1/p' "$out/run.log" | while read -r p; do tail -n 300 "$logs/$p.log" >"$out/$p.failed.log"; done
 printf 'share=%s\nparts=%s\nstate=%s\nrun=%s\ntree=%s\nscripts=%s\npreparation=%s\ncheck=%s\nwall=%s\nbegan=%s\nended=%s\nexit=%s\n' \
 	"$n" "$parts" "$state" "$run" "$want" "$(git -C "$here" rev-parse HEAD)" "$((ready - began))" "$((ended - ready))" "$((ended - began))" \
 	"$(date -u -d "@$began" +%FT%TZ)" "$(date -u -d "@$ended" +%FT%TZ)" "$rc" | tee "$out/time.txt"

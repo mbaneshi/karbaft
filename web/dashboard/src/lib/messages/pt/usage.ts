@@ -56,24 +56,7 @@ export const USAGE = {
 		storage: 'Armazenamento'
 	},
 	features: {
-		aliases: 'Endereços antigos com conteúdo',
-		appointments: 'Marcações',
-		cad: 'Desenhos',
-		charges: 'Rendas e encargos',
-		content: 'Conteúdo',
-		crm: 'Clientes',
-		faq: 'Perguntas e respostas',
 		fleet: 'Frota',
-		journeys: 'Percursos',
-		knowledge: 'Conhecimento',
-		leads: 'Contactos',
-		licenses: 'Licenças',
-		mcp: 'Porta para agentes externos (MCP)',
-		redirects: 'Endereços antigos',
-		seo: 'SEO',
-		shop: 'Loja',
-		studio: 'Estúdio',
-		work: 'Tarefas'
 	},
 	otherFeature: 'Outra funcionalidade',
 	units: { '30d': 'um mês', '365d': 'um ano', message: 'por mensagem' }

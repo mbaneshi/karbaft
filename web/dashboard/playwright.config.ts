@@ -28,7 +28,9 @@ export default defineConfig<Options>({
 		baseURL: 'http://localhost:4173',
 		locale: 'fa-IR',
 		timezoneId: 'Asia/Tehran',
-		trace: 'retain-on-failure'
+		// Recording every test costs CPU even when the trace is thrown away, so CI
+		// records none: run a failed test again with `--trace on`.
+		trace: process.env.CI ? 'off' : 'retain-on-failure'
 	},
 	projects: [
 		{ name: 'chromium', use: { ...devices['Desktop Chrome'] } },

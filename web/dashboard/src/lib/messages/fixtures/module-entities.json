@@ -1,0 +1,82 @@
+{
+	"site": [
+		"page",
+		"post",
+		"composition"
+	],
+	"faq": [
+		"faq_item"
+	],
+	"leads": [
+		"lead"
+	],
+	"crm": [
+		"crm_business",
+		"crm_contact",
+		"crm_opportunity",
+		"crm_activity",
+		"crm_growth_asset",
+		"crm_outreach_draft",
+		"crm_outreach_settings",
+		"crm_site_audit",
+		"crm_offer_reply"
+	],
+	"fleet": [
+		"fleet_customer_site",
+		"fleet_site_request",
+		"fleet_demo"
+	],
+	"knowledge": [
+		"kb_source"
+	],
+	"appointments": [
+		"location",
+		"service",
+		"provider",
+		"provider_service",
+		"resource_pool",
+		"resource_unit",
+		"service_requirement",
+		"availability_rule",
+		"availability_override",
+		"booking",
+		"booking_settings"
+	],
+	"shop": [
+		"shop_category",
+		"shop_product",
+		"shop_request",
+		"shop_order",
+		"shop_delivery_method",
+		"shop_settings",
+		"shop_payment_claim"
+	],
+	"licenses": [],
+	"journeys": [],
+	"studio": [
+		"studio_composition"
+	],
+	"seo": [
+		"seo_meta",
+		"seo_tag",
+		"seo_site"
+	],
+	"redirects": [
+		"redirects_rule"
+	],
+	"aliases": [
+		"alias"
+	],
+	"work": [
+		"work_task"
+	],
+	"charges": [
+		"charges_building",
+		"charges_lease",
+		"charges_ledger"
+	],
+	"content": [],
+	"mcp": [],
+	"cad": [],
+	"_note": "the entity types of each module, from /v1/modules of a site with the modules on (and charges from its crate); refresh when a module adds a record type"
+}

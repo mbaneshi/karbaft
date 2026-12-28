@@ -2,10 +2,13 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/svelte';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('$lib/api/commands', () => ({ runCommand: vi.fn() }));
+vi.mock('$lib/api/site', () => ({ siteInfo: vi.fn() }));
 vi.mock('$lib/api/entities', () => ({ getEntity: vi.fn(), updateEntity: vi.fn() }));
 
 import { runCommand } from '$lib/api/commands';
 import { getEntity, updateEntity } from '$lib/api/entities';
+import { siteInfo } from '$lib/api/site';
+import { KIT } from '$lib/messages/kit';
 import { WEEK } from '../messages';
 import type { Planned, Week } from './logic';
 import Page from './+page.svelte';
@@ -13,7 +16,7 @@ import Page from './+page.svelte';
 const item = (state: string, channel = 'bale'): Planned => ({ id: 'i1', post_id: 'p1', channel, day: '2999-01-05', title: 'عنوان نمونه', text: 'عنوان نمونه', state });
 
 function week(items: Planned[], extra: Partial<Week> = {}): Week {
-	return { today: '2999-01-05', days: [{ day: '2999-01-05', items }], missed: [], posts: [], channel: true, handle: '@sample', bot: true, ...extra };
+	return { today: '2999-01-05', days: [{ day: '2999-01-05', items }], missed: [], posts: [], channel: true, handle: '@sample', ...extra };
 }
 
 /** Answers the week with `w` and remembers every other command. */
@@ -25,6 +28,7 @@ const sends = () => vi.mocked(runCommand).mock.calls.filter(([name]) => name ===
 
 beforeEach(() => {
 	vi.resetAllMocks();
+	vi.mocked(siteInfo).mockResolvedValue({ site_name: 's', operator_name: 'o', bale_bot: true });
 	vi.mocked(getEntity).mockResolvedValue({ version: 3, data: { title: 'عنوان نمونه', body: 'متن نمونه', published: false } } as never);
 	vi.mocked(updateEntity).mockResolvedValue({ version: 4 });
 });
@@ -45,6 +49,25 @@ describe('publishing from the week plan', () => {
 		expect(preview.textContent).toContain(WEEK.siteFirst);
 		expect(sends()).toHaveLength(0);
 		expect(updateEntity).not.toHaveBeenCalled();
+	});
+
+	it('says so on a site without a bot, and offers no send', async () => {
+		vi.mocked(siteInfo).mockResolvedValue({ site_name: 's', operator_name: 'o', bale_bot: false });
+		serve(week([item('planned')]));
+		render(Page);
+		await screen.findByText(WEEK.noBot);
+		expect(screen.queryByRole('button', { name: WEEK.publish })).toBeNull();
+	});
+
+	it('shows no week it can only half describe, and asks again on a tap', async () => {
+		vi.mocked(siteInfo).mockRejectedValueOnce(new Error('offline'));
+		serve(week([item('planned')]));
+		render(Page);
+		await screen.findByRole('alert');
+		expect(screen.queryByText(WEEK.noBot)).toBeNull();
+		expect(screen.queryByRole('button', { name: WEEK.publish })).toBeNull();
+		await fireEvent.click(screen.getByRole('button', { name: KIT.retry }));
+		await screen.findByRole('button', { name: WEEK.publish });
 	});
 
 	it('sends once for a double tap, naming the version it published', async () => {

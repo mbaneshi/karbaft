@@ -360,6 +360,9 @@ mod content;
 #[path = "common/motion.rs"]
 mod motion_check;
 
+#[path = "common/thin_packs.rs"]
+mod thin_packs;
+
 /// Reduced motion over every page we ship (UI primitives stage 6a, #670):
 /// the frozen packs, the live packs and the proof fixtures, each applied to
 /// a fresh demo site; no animation or transition on any page moves when
@@ -367,15 +370,20 @@ mod motion_check;
 #[tokio::test]
 async fn every_pack_page_s_motion_stops_under_reduced_motion() {
     let proof = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/proof");
-    let mut dirs = pack_dirs();
-    dirs.extend(live_pack_dirs());
+    let mut pictured = live_pack_dirs();
     if proof.is_dir() {
-        dirs.extend(dirs_under(&proof));
+        pictured.extend(dirs_under(&proof));
     }
+    // The frozen packs have no pictures of their own; the others are applied
+    // with tiny ones, the subject here being the styles.
+    let frozen = pack_dirs().into_iter().map(|d| (d, false));
+    let dirs = frozen.chain(pictured.into_iter().map(|d| (d, true)));
     let mut pages = 0;
-    for dir in dirs {
+    for (dir, thinned) in dirs {
         let name = dir.display().to_string();
-        for (slug, status, body) in render_pack(&dir).await {
+        let thin = thinned.then(|| thin_packs::thin(&dir));
+        let from = thin.as_ref().map_or(dir.as_path(), |t| t.path());
+        for (slug, status, body) in render_pack(from).await {
             if status != StatusCode::OK {
                 continue;
             }

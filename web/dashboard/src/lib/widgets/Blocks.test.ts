@@ -1,6 +1,7 @@
 import { fireEvent, render, screen, within } from '@testing-library/svelte';
 import { describe, expect, it } from 'vitest';
 import Blocks from './Blocks.svelte';
+import { fieldMessage } from '$lib/messages';
 import { UI } from '$lib/messages/ui';
 import type { BlockDef } from '$lib/types';
 import { reactive } from '$lib/testing/reactive.svelte';
@@ -473,6 +474,20 @@ describe('section and block style (UI primitives stage 3b)', () => {
 			expect(looks.map((d) => d.open)).toEqual([false, false]);
 		});
 
+		it('a stored place setting with no control is shown as kept, and can only be removed', async () => {
+			const kept = { ...styled, 'x-style-kept': ['span', 'span_rows', 'stay'] };
+			const value = reactive({
+				sections: [{ blocks: [{ ...block('b-aaaaaaaa', 'text', {}), style: { span: '2', stay: 'on', hide_from: 'desktop' } } as Record<string, unknown>] }]
+			});
+			render(Blocks, { id: 'f-doc', label: 'محتوا', field: kept, value: value as never });
+			expect(screen.getByText(UI.keptPlace)).toBeInTheDocument();
+			expect(screen.queryByText(UI.blockPlace)).toBeNull();
+			expect(screen.queryByText(UI.unreadStyle)).toBeNull();
+			expect(value.sections[0].blocks[0].style).toEqual({ span: '2', stay: 'on', hide_from: 'desktop' });
+			await fireEvent.click(screen.getByRole('button', { name: UI.removeKeptPlace }));
+			expect(value.sections[0].blocks[0].style).toEqual({ hide_from: 'desktop' });
+		});
+
 		it('an older server without a motion form shows no motion fold', () => {
 			const value = reactive({ sections: [{ blocks: [block('b-aaaaaaaa', 'text', {})] }] });
 			render(Blocks, { id: 'f-doc', label: 'محتوا', field: styled, value: value as never });
@@ -600,5 +615,19 @@ describe('action form (UI primitives stage 4b)', () => {
 		const value = reactive({ sections: [{ blocks: [block('t-aaaaaaaa', 'text', {})] }] });
 		render(Blocks, { id: 'f-doc', label: 'محتوا', field: acting, value: value as never });
 		expect(screen.queryByText(UI.actForm)).toBeNull();
+	});
+
+	it('says on the box what a save refused in its looks or its action', () => {
+		const value = reactive({ sections: [{ blocks: [block('a', 'text'), block('b', 'text')] }] });
+		const { container } = render(Blocks, {
+			id: 'f-doc',
+			label: 'محتوا',
+			field,
+			value,
+			errorCodes: { '/sections/0/blocks/1/style/width': 'style.value', '/sections/0/blocks/1/on': 'node.on' }
+		});
+		const alerts = screen.getAllByRole('alert').map((a) => a.textContent);
+		expect(alerts).toEqual([fieldMessage('style.value'), fieldMessage('node.on')]);
+		expect(container.querySelectorAll('[role="alert"]')).toHaveLength(2);
 	});
 });

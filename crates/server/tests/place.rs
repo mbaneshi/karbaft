@@ -18,7 +18,7 @@ use karb_core::{
     config::Config,
     ctx::Ctx,
     module::Module,
-    site::SiteModule,
+    site::{SiteModule, node::PLACE_STYLE},
 };
 use karb_server::app::{AppState, build_app_with};
 use serde_json::{Value, json};
@@ -81,10 +81,17 @@ async fn setup_with(doc: Value, pieces: Vec<Value>) -> T {
             .await
             .unwrap();
     }
-    let page = json!({"slug": "a", "title": "t", "published": true, "doc": doc});
+    let page = json!({"slug": "a", "title": "t", "published": true, "doc": without_place(&doc)});
     state
         .commands
         .run(&admin, "page.create", json!({"data": page}))
+        .await
+        .unwrap();
+    // This release only reads the place keys: the page as a build that wrote
+    // them left it.
+    sqlx::query("UPDATE site_page SET data = json_set(data, '$.doc', json(?))")
+        .bind(doc.to_string())
+        .execute(&state.pool)
         .await
         .unwrap();
     T {
@@ -93,6 +100,26 @@ async fn setup_with(doc: Value, pieces: Vec<Value>) -> T {
         admin,
         _dir: dir,
     }
+}
+
+/// `doc` with the place keys taken out of every block's style.
+fn without_place(doc: &Value) -> Value {
+    let mut out = doc.clone();
+    match &mut out {
+        Value::Object(o) => {
+            if let Some(style) = o.get_mut("style").and_then(Value::as_object_mut) {
+                for key in PLACE_STYLE {
+                    style.remove(key);
+                }
+            }
+            for v in o.values_mut() {
+                *v = without_place(v);
+            }
+        }
+        Value::Array(a) => a.iter_mut().for_each(|v| *v = without_place(v)),
+        _ => {}
+    }
+    out
 }
 
 impl T {
@@ -303,7 +330,12 @@ async fn a_wrong_value_is_refused_when_a_page_is_saved() {
             .commands
             .run(&t.admin, "page.create", json!({"data": page}))
             .await;
-        assert!(r.is_err(), "{bad} should be refused");
+        // Refused for the value itself, not for the key being only read.
+        let why = format!("{r:?}");
+        assert!(
+            r.is_err() && !why.contains("style.not_yet"),
+            "{bad} should be refused: {why}"
+        );
     }
 }
 

@@ -1,23 +1,34 @@
 #!/usr/bin/env bash
 # scripts/check-verdict on a throwaway repository with a list of six parts.
+#
+# Rehearsed once on real results, 2026-12-28: tree 6e2138f8a (v0.18.36 as merged),
+# run 14860 of ci-throughput, mac-check of 29fb6fd6e, CHECK_RELEASE=1, on copies.
+# - all result files: CHECK PASS, 22 parts, 10795 tests.
+# - tests-e-o's result taken away: CHECK FAIL, no passing result.
+# - that result naming another tree: ignored as another tree's, then CHECK FAIL.
 set -euo pipefail
-here=$(cd "$(dirname "$0")" && pwd)
+here=$(CDPATH='' cd -- "$(dirname "$0")" >/dev/null && pwd)
 t=$(mktemp -d); trap 'rm -rf "$t"' EXIT
 cd "$t"; git init -q; git config user.email t@example.com; git config user.name t
 mkdir scripts r
 cp "$here/check-verdict" scripts/
 cat >scripts/mac-check <<'X'
+[ "$1" != --count ] || { awk '{p += $1; f += $2} END {printf "passed=%d\nfailed=%d\nignored=0\n", p, f}' "$2"; exit; }
 [ "$1" = --list ] || exit 9
 echo "mac-check commit x"
 for p in web fmt tests-a-d tests-doc release; do echo "$p: a command"; done
 [ "${BROWSER:-}" = 1 ] && echo "browser-site: the suite"
 true
 X
+printf 'web 9\ntests-a-d 7\nrelease 4\nbrowser-site 3\n' >scripts/check-counts
 git add .; git commit -qm x
 tree=$(git rev-parse 'HEAD^{tree}'); sum=$(git hash-object scripts/mac-check)
 put() { # part exit passed failed [tree] [checker] [file]
-	printf 'part=%s\ntree=%s\nchecker=%s\nexit=%s\nseconds=5\npassed=%s\nfailed=%s\nmachine=m\n' \
-		"$1" "${5:-$tree}" "${6:-$sum}" "$2" "$3" "$4" >"r/${7:-$1}.result"
+	local f=r/${7:-$1}.g
+	echo "$3 $4" >"$f.log"
+	printf 'part=%s\ntree=%s\nchecker=%s\nexit=%s\nseconds=5\nlog=%s\npassed=%s\nfailed=%s\nignored=0\nos=%s\nmachine=m\nnode=%s\n' \
+		"$1" "${5:-$tree}" "${6:-$sum}" "$2" "$(git hash-object "$f.log")" "$3" "$4" "${RAN_ON:-Linux}" "${NODE:-26.1.0}" >"$f.result"
+	echo "tree=$tree" >r/run.g.end
 }
 good() { rm -f r/*; put web 0 9 0; put fmt 0 0 0; put tests-a-d 0 7 0; put tests-doc 0 0 0; put release 0 4 0; put browser-site 0 3 0; }
 n=0
@@ -29,17 +40,59 @@ want() { # pass|fail, what the output says, the case
 		grep -qF -- "$2" <<<"$out" || { echo "WRONG ($3): $out"; exit 1; }
 }
 good; want pass "6 parts, 23 tests" "all there"
-good; rm r/release.result; want fail "release: no passing result" "a part never started"
-good; rm r/browser-site.result; want fail "browser-site: no passing result" "a browser suite left out"
-good; : >r/release.result; want fail "release: no passing result" "an empty file"
-good; mv r/release.result r/.release.1; want fail "release: no passing result" "a file half written"
+good; rm r/release.g.result; want fail "release: no passing result" "a part never started"
+good; rm r/browser-site.g.result; want fail "browser-site: no passing result" "a browser suite left out"
+good; : >r/release.g.result; want fail "release: no passing result" "an empty file"
+good; mv r/release.g.result r/.release.1; want fail "release: no passing result" "a file half written"
 good; put release 1 4 0; want fail "release: FAILED" "a failed part"
 good; put release 0 4 1; want fail "release: FAILED" "exit 0 with a failed test"
 good; put release 1 4 0 "" "" again; want fail "release: FAILED" "failed once, passed once"
-good; put release 0 0 0; want fail "release: counted no test" "a test part without a test"
-good; put release 0 4 0 "$(printf '0%.0s' {1..40})"; want fail "another tree" "another tree"
-good; put release 0 4 0 "" abc; want fail "another version" "another mac-check"
+good; put release 0 0 0; want fail "release: 0 tests" "a test part without a test"
+good; put release 0 4 0 "$(printf '0%.0s' {1..40})"; want fail "release: no passing result" "another tree"
+good; put release 0 4 0 "" abc; want fail "release: no passing result" "another mac-check"
 good; put surprise 0 4 0; want fail "unknown part" "a part nobody knows"
 rm -f r/*; want fail "no passing result" "no files at all"
-good; echo '# x' >>scripts/mac-check; git commit -qam y; want fail "another tree" "the branch moved on"
+good; put web 0 3 0; want fail "web: 3 tests, scripts/check-counts says 9" "dashboard tests gone"
+good; put release 0 3 0; want fail "release: 3 tests, scripts/check-counts says 4" "a test fewer"
+good; sed -i.bak 's/^passed=4/passed=400/' r/release.g.result; want fail "numbers are not what its log says" "a number edited by hand"
+good; echo "400 0" >r/release.g.log; want fail "log is missing or was changed" "a log edited by hand"
+good; rm r/release.g.log; want fail "log is missing or was changed" "a result without its log"
+good; rm r/run.g.end; want fail "release: no passing result" "a cancelled run"
+good; echo "tree=abc" >r/run.g.end; want fail "release: no passing result" "a run that ended on another tree"
+good; put release 0 4 0 "$(printf '0%.0s' {1..40})" "" old; want pass "note: release: ignored, tested another tree" "an old tree beside a good run"
+good; echo session=x >r/run.7-7.start; want fail "run 7-7 of x did not end" "a run that died, no reason said"
+echo '7-7=the machine was restarted' >r/said.reason
+want fail "said: the machine was restarted; " "said, not accepted"
+export CHECK_ACCEPT=7-7; want pass "run 7-7 of x did not end: the machine was restarted" "a run that died, said and accepted"
+rm r/said.reason; want fail "run 7-7 of x did not end" "accepted, but nobody said why"
+unset CHECK_ACCEPT
+good; put release 1 4 0 "" "" again; echo 'release=the machine ran out of memory' >r/said.reason
+want fail "release: FAILED, red 1 of 2 runs" "red, said, not accepted"
+export CHECK_ACCEPT=release; want pass "release: red 1 of 2 runs, last on m; passed too; said: the machine ran out of memory" "red, said and accepted"
+rm r/release.g.result; want fail "release: FAILED, red 1 of 1 runs" "accepted without a passing run"
+good; put release 1 4 0 "" "" again; echo 'release=   ' >r/said.reason; want fail "release: FAILED" "a reason without words"
+unset CHECK_ACCEPT
+good; export RAN_ON=Darwin; put release 0 4 0; unset RAN_ON; want fail "release: no passing result" "tests run on a Mac"
+good; sed -i.bak 's/^seconds=5/seconds=x[$(touch pwned)]/' r/release.g.result; want fail "a number in the result is not a number" "not a number"
+[ ! -e pwned ] || { echo "WRONG (a result file ran a command)"; exit 1; }
+good; echo 'release 9' >last; export CHECK_LAST=$PWD/last; want fail "release: 4 tests, the last merge had 9" "fewer than the last merge"
+echo 'release=five tests of a removed screen' >r/said.reason; export CHECK_ACCEPT=release
+want pass "5 tests fewer than the last merge: five tests of a removed screen" "fewer, said and accepted"
+unset CHECK_LAST CHECK_ACCEPT
+sed -i.bak 's/^for p in web fmt/echo "H0 safety: x"\nfor p in web fmt/' scripts/mac-check; git commit -qam odd
+good; want fail "cannot be read" "a line of the list it cannot read"
+git reset -q --hard HEAD~1
+good; echo '# x' >>scripts/mac-check; git commit -qam y; want fail "no passing result" "the branch moved on"
+# The release rule: Linux and the Node that ci.yml names.
+tree=$(git rev-parse 'HEAD^{tree}')
+sum=$(git hash-object scripts/mac-check)
+mkdir -p .github/workflows && printf '          node-version: 26\n' >.github/workflows/ci.yml
+export CHECK_RELEASE=1
+good; want pass "" "a release verdict on Linux with that Node"
+export RAN_ON=Darwin; good; unset RAN_ON; want fail "not counted for a release, ran on Darwin, not Linux" "a release verdict from macOS"
+export NODE=24.3.0; good; unset NODE; want fail "ran with Node 24.3.0, ci.yml says 26" "another Node"
+good; export RAN_ON=Darwin; put release 1 4 0 "" "" mac; unset RAN_ON; want fail "release: FAILED" "a red run counts wherever it ran"
+: >.github/workflows/ci.yml; good; want fail "does not name one Node version" "no Node version to hold to"
+unset CHECK_RELEASE
+
 echo "check-verdict: $n cases passed"

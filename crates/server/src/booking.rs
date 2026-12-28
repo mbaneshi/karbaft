@@ -19,7 +19,7 @@
 
 use crate::action::{self, field_message};
 use crate::app::AppState;
-use crate::booking_facts::BookingRow;
+use crate::booking_facts::BookingNames;
 use crate::dates;
 use crate::forms::{BODY_LIMIT, ClientKey, RateLimiter};
 use crate::language;
@@ -424,7 +424,13 @@ pub(crate) async fn block_view(
         d
     });
     let zone = match &q.s {
-        Some(id) if cur() == Lang::Pt => service_zone(state, id).await,
+        Some(id) if cur() == Lang::Pt => match service_zone(state, id).await {
+            Ok(z) => z,
+            Err(e) => {
+                tracing::warn!(page = %page.slug, block = %block.id, error = %e, "booking place lookup failed");
+                return closed;
+            }
+        },
         _ => None,
     };
     let path = page_path(&page.slug);
@@ -995,11 +1001,26 @@ fn plain_time(hm: String) -> String {
     }
 }
 
-async fn summary(state: &AppState, row: &serde_json::Value) -> Summary {
+/// The names a booking's pages show, read once from the booking module; a
+/// failed read is the server-error page, never a blank field.
+async fn names(state: &AppState, row: &serde_json::Value) -> Result<BookingNames, Response> {
     let s = |k: &str| row[k].as_str().unwrap_or_default();
-    let service = row_field(state, BookingRow::Service, s("service"), "name").await;
-    let tz: chrono_tz::Tz = row_field(state, BookingRow::Location, s("location"), "timezone")
-        .await
+    crate::booking_facts::booking_names(
+        &state.pool,
+        s("service"),
+        Some(s("location")),
+        s("provider"),
+    )
+    .await
+    .map_err(|e| server_error(state, "booking names lookup", &e))
+}
+
+fn summary(state: &AppState, row: &serde_json::Value, names: &BookingNames) -> Summary {
+    let s = |k: &str| row[k].as_str().unwrap_or_default();
+    let service = names.service.clone();
+    let tz: chrono_tz::Tz = names
+        .timezone
+        .as_deref()
         .and_then(|t| t.parse().ok())
         .unwrap_or_else(|| state.config.tz());
     let fa = cur() == Lang::Fa;
@@ -1039,7 +1060,10 @@ async fn render_code(
     error: Option<String>,
 ) -> Response {
     let held = match booking_row(state, booking).await {
-        Some(row) => summary(state, &row).await,
+        Some(row) => match names(state, &row).await {
+            Ok(n) => summary(state, &row, &n),
+            Err(res) => return res,
+        },
         None => Summary {
             service: None,
             day: None,
@@ -1232,20 +1256,11 @@ fn status_label(status: &str) -> &'static str {
     }
 }
 
-/// One field of one entity row (`service`), if any. `field` is a literal at
-/// every call, never input; an unreadable row answers `None` as before.
-async fn row_field(state: &AppState, row: BookingRow, id: &str, field: &str) -> Option<String> {
-    crate::booking_facts::row_field(&state.pool, row, id, field)
-        .await
-        .ok()
-        .flatten()
-}
-
-/// [`dates::zone`] of the place a service is given at.
-async fn service_zone(state: &AppState, service: &str) -> Option<&'static str> {
-    let location = row_field(state, BookingRow::Service, service, "location").await?;
-    let tz = row_field(state, BookingRow::Location, &location, "timezone").await?;
-    dates::zone(&tz)
+/// [`dates::zone`] of the place a service is given at; a failed read is an
+/// error.
+async fn service_zone(state: &AppState, service: &str) -> sqlx::Result<Option<&'static str>> {
+    let names = crate::booking_facts::booking_names(&state.pool, service, None, "").await?;
+    Ok(names.timezone.as_deref().and_then(dates::zone))
 }
 
 /// The shareable result page: tracking code, status, service, day and time.
@@ -1277,7 +1292,11 @@ pub async fn done_page(
     let Some(tracking_code) = row["tracking_code"].as_str().filter(|c| !c.is_empty()) else {
         return not_found(&state).await;
     };
-    let Summary { service, day, time } = summary(&state, &row).await;
+    let names = match names(&state, &row).await {
+        Ok(n) => n,
+        Err(res) => return res,
+    };
+    let Summary { service, day, time } = summary(&state, &row, &names);
     page_ctx(
         &state,
         StatusCode::OK,
@@ -1420,12 +1439,18 @@ pub async fn ticket_page(
     let Some(tracking_code) = row["tracking_code"].as_str().filter(|c| !c.is_empty()) else {
         return not_found(&state).await;
     };
-    let Summary { service, day, time } = summary(&state, &row).await;
-    let s = |k: &str| row[k].as_str().unwrap_or_default().to_owned();
-    let provider = row_field(&state, BookingRow::Provider, &s("provider"), "name").await;
-    let provider_title = row_field(&state, BookingRow::Provider, &s("provider"), "title").await;
-    let place = row_field(&state, BookingRow::Location, &s("location"), "name").await;
-    let address = row_field(&state, BookingRow::Location, &s("location"), "address").await;
+    let names = match names(&state, &row).await {
+        Ok(n) => n,
+        Err(res) => return res,
+    };
+    let Summary { service, day, time } = summary(&state, &row, &names);
+    let BookingNames {
+        provider,
+        provider_title,
+        place,
+        address,
+        ..
+    } = names;
     page_ctx(
         &state,
         StatusCode::OK,

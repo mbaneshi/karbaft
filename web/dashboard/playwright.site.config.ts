@@ -24,6 +24,30 @@ export const MEMBER_PORTS = { karbaft: 4321, law: 4322 } as const;
 /** A brand once more with the sample marker (sample.spec.ts): the brand's port + 40. */
 export const SAMPLE_PORT = 4341;
 
+/** Every site the suite needs: the helper script with its arguments, and the port it answers on. */
+const SITES = [
+	...ids.map((id) => ({ args: ['e2e-site/serve.mjs', id], port: (brands as Record<string, { port: number }>)[id].port })),
+	...Object.entries(MEMBER_PORTS).map(([id, port]) => ({ args: ['e2e-site/serve.mjs', id, 'member'], port })),
+	{ args: ['e2e-site/serve.mjs', 'karbaft', 'sample'], port: SAMPLE_PORT },
+	...Object.entries(PROOF_PORTS).map(([name, port]) => ({ args: ['e2e-site/serve-proof.mjs', name, String(port)], port })),
+	{ args: ['e2e-site/serve-proof.mjs', 'dental', String(BANDS_PORT)], port: BANDS_PORT },
+	{ args: ['e2e-site/serve-shop.mjs', String(SHOP_PORT)], port: SHOP_PORT }
+];
+
+/**
+ * Two halves of about equal time, so that two machines can each take one:
+ * `E2E_HALF=1` or `E2E_HALF=2`; unset runs everything. Balanced by measured
+ * seconds, not by number of files. `--shard` cannot do this here: the `menu`
+ * project depends on `chromium`, so one shard would get every test. Half 2 is
+ * every file not listed below, so a new file is never left out.
+ */
+const FIRST_HALF = [
+	'drawing', 'frame', 'full-width', 'layout', 'long-text', 'looks',
+	'member', 'motion', 'offer', 'proof', 'two-brands'
+].map((name) => `**/${name}.spec.ts`);
+const HALF = process.env.E2E_HALF;
+if (HALF && HALF !== '1' && HALF !== '2') throw new Error('E2E_HALF is 1 or 2');
+
 export default defineConfig({
 	testDir: 'e2e-site',
 	snapshotPathTemplate: '{testDir}/__screenshots__/{testFilePath}/{arg}{ext}',
@@ -37,49 +61,28 @@ export default defineConfig({
 	expect: {
 		toHaveScreenshot: { animations: 'disabled', caret: 'hide', maxDiffPixelRatio: 0.002 }
 	},
-	use: { locale: 'fa-IR', timezoneId: 'Asia/Tehran', trace: 'retain-on-failure' },
+	use: {
+		locale: 'fa-IR',
+		timezoneId: 'Asia/Tehran',
+		// Recording every test costs CPU even when the trace is thrown away, so CI
+		// records none: run a failed test again with `--trace on`.
+		trace: process.env.CI ? 'off' : 'retain-on-failure'
+	},
 	// `header-stay` changes the menu of a brand's site that other pages are drawn
 	// on, so it runs alone, after them.
 	projects: [
-		{ name: 'chromium', testIgnore: '**/header-stay.spec.ts', use: { ...devices['Desktop Chrome'] } },
-		{ name: 'menu', testMatch: '**/header-stay.spec.ts', dependencies: ['chromium'], use: { ...devices['Desktop Chrome'] } }
+		{
+			name: 'chromium',
+			testMatch: HALF === '1' ? FIRST_HALF : undefined,
+			testIgnore: ['**/header-stay.spec.ts', ...(HALF === '2' ? FIRST_HALF : [])],
+			use: { ...devices['Desktop Chrome'] }
+		},
+		// Half 2 holds `header-stay`; half 1 has no such project.
+		...(HALF === '1'
+			? []
+			: [{ name: 'menu', testMatch: '**/header-stay.spec.ts', dependencies: ['chromium'], use: { ...devices['Desktop Chrome'] } }])
 	],
-	webServer: [
-		...ids.map((id) => ({
-			command: `node e2e-site/serve.mjs ${id}`,
-			url: `http://127.0.0.1:${(brands as Record<string, { port: number }>)[id].port}/`,
-			reuseExistingServer: false,
-			timeout: 60_000
-		})),
-		...Object.entries(MEMBER_PORTS).map(([id, port]) => ({
-			command: `node e2e-site/serve.mjs ${id} member`,
-			url: `http://127.0.0.1:${port}/`,
-			reuseExistingServer: false,
-			timeout: 60_000
-		})),
-		{
-			command: 'node e2e-site/serve.mjs karbaft sample',
-			url: `http://127.0.0.1:${SAMPLE_PORT}/`,
-			reuseExistingServer: false,
-			timeout: 60_000
-		},
-		...Object.entries(PROOF_PORTS).map(([name, port]) => ({
-			command: `node e2e-site/serve-proof.mjs ${name} ${port}`,
-			url: `http://127.0.0.1:${port}/`,
-			reuseExistingServer: false,
-			timeout: 60_000
-		})),
-		{
-			command: `node e2e-site/serve-proof.mjs dental ${BANDS_PORT}`,
-			url: `http://127.0.0.1:${BANDS_PORT}/`,
-			reuseExistingServer: false,
-			timeout: 60_000
-		},
-		{
-			command: `node e2e-site/serve-shop.mjs ${SHOP_PORT}`,
-			url: `http://127.0.0.1:${SHOP_PORT}/`,
-			reuseExistingServer: false,
-			timeout: 60_000
-		}
-	]
+	// The sites start side by side, at most one per worker (start-sites.mjs).
+	globalSetup: './e2e-site/start-sites.mjs',
+	metadata: { sites: SITES }
 });

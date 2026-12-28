@@ -1,0 +1,29 @@
+{
+	"guides": {
+		"fa": {},
+		"en": {},
+		"pt": {}
+	},
+	"about": {
+		"fa": "ساختن پوستر، اسلاید، ویدیوی کوتاه یا صدا از یک سند ساده.",
+		"en": "Make a poster, slides, a short video or audio from one simple document.",
+		"pt": "Cria um cartaz, diapositivos, um vídeo curto ou áudio a partir de um documento simples."
+	},
+	"feature": {
+		"fa": "استودیو",
+		"en": "Studio",
+		"pt": "Estúdio"
+	},
+	"names": {
+		"en": {
+			"استودیو": "Studio",
+			"کاروسل": "Carousel",
+			"کاروسل‌ها و پوسترهایی که در استودیو ساخته می‌شوند؛ هر کدام صفحه‌هایی از متن و رنگ که به تصویر تبدیل می‌شود.": "Carousels and posters made in the studio; each is pages of text and colour turned into pictures."
+		},
+		"pt": {
+			"استودیو": "Estúdio",
+			"کاروسل": "Carrossel",
+			"کاروسل‌ها و پوسترهایی که در استودیو ساخته می‌شوند؛ هر کدام صفحه‌هایی از متن و رنگ که به تصویر تبدیل می‌شود.": "Carrosséis e cartazes feitos no estúdio; cada um são páginas de texto e cor transformadas em imagens."
+		}
+	}
+}

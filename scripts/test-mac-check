@@ -21,6 +21,7 @@ case "$*" in
 	edit) echo changed >>"$REPO/docs/note.md" ;;
 	commit) echo later >>"$REPO/docs/note.md" && git -C "$REPO" commit -qam later ;;
 	stop) kill -TERM "$CHECK_PID"; sleep 30 ;;
+	kill) kill -KILL "$(cat "$HOME/.local/share/karbaft-ops/mac-check.lock/pid")" ;;
 	esac ;;
 esac
 exit 0
@@ -47,8 +48,8 @@ export REPO=$t/repo
 git init -q --bare "$t/origin.git"
 git init -q "$REPO"
 mkdir -p "$REPO/scripts" "$REPO/.github/workflows" "$REPO/web/dashboard" "$REPO/docs"
-cp "$here/mac-check" "$here/mac-turn" "$REPO/scripts/" || exit 1
-printf '      - name: test (mcp)\n        run: >-\n          scripts/ci-test -p karb-server\n\n' >"$REPO/.github/workflows/ci.yml"
+cp "$here/mac-check" "$here/mac-turn" "$here/ci-verdict" "$REPO/scripts/" || exit 1
+cp "$here/../.github/workflows/ci.yml" "$REPO/.github/workflows/ci.yml" || exit 1
 printf '#!/bin/sh\nexec cargo test "$@"\n' >"$REPO/scripts/ci-test"
 chmod +x "$REPO/scripts/ci-test"
 echo note >"$REPO/docs/note.md"
@@ -86,7 +87,7 @@ clean
 check "a failing first test group" fail "part(s) failed" PLANT=fail AT='[!e-z]*'
 clean
 check "the browser suites skipped by hand" fail "MAC CHECK INCOMPLETE" BROWSER=0
-if [ "$(uname -s)" = Linux ]; then check "a failing browser suite" fail "1 part(s) failed; tree $tree" PLANT=browser; fi
+if [ "$(uname -s)" = Linux ]; then check "failing browser suites" fail "2 part(s) failed; tree $tree" PLANT=browser; fi
 check "stopped half-way: later parts never start" fail "tests-unit: pass" PLANT=stop AT=--doc
 clean
 check "a tracked file edited during the run" fail "files differ" PLANT=edit AT=--doc
@@ -96,6 +97,88 @@ clean
 echo changed >>"$REPO/docs/note.md"
 check "a tracked file edited before the run" fail "files differ"
 clean
+# Any new file git does not ignore, wherever it lies.
+echo new >"$REPO/docs/forgotten.md"
+check "a file nobody added" fail "files differ"
+rm "$REPO/docs/forgotten.md"
+# The lock of a run that died, and of one that lives.
+mkdir -p "$HOME/.local/share/karbaft-ops/mac-check.lock"
+echo 999999999 >"$HOME/.local/share/karbaft-ops/mac-check.lock/pid"
+check "the lock of a run that is gone" 0 "taking over the lock of run 999999999"
+mkdir -p "$HOME/.local/share/karbaft-ops/mac-check.lock"
+echo $$ >"$HOME/.local/share/karbaft-ops/mac-check.lock/pid"
+check "the lock of a run that lives" fail "another mac-check holds"
+rm -r "$HOME/.local/share/karbaft-ops/mac-check.lock"
+# A red run and a stopped run publish what they have, by themselves.
+branches() { git -C "$t/origin.git" for-each-ref --format=x "refs/heads/check-results/$tree/$1/" | wc -l | tr -d ' '; }
+check "a red run" fail "published: check-results/$tree/red/" PLANT=fail AT=--doc MAC_CHECK_RESULTS="$t/res-red" MAC_CHECK_PUBLISH=red
+check "a stopped run" fail "published: check-results/$tree/stopped/" PLANT=stop AT=--doc MAC_CHECK_RESULTS="$t/res-stop" MAC_CHECK_PUBLISH=stopped
+if [ "$(branches red)$(branches stopped)" = 11 ]; then echo "ok: both are on origin"; else echo "FAIL: red and stopped runs are not on origin"; bad=1; fi
+printf ' Test Files  2 passed (2)\n      Tests  1 failed | 3 skipped | 1830 passed (1834)\n' >"$t/vitest.log"
+if [ "$(bash "$REPO/scripts/mac-check" --count "$t/vitest.log" | tr '\n' ' ')" = "passed=1830 failed=1 ignored=3 " ]; then
+	echo "ok: the dashboard's unit tests are counted"
+else
+	echo "FAIL: the dashboard's unit tests are not counted"
+	bad=1
+fi
+# A commit made while the run goes on: the results stay with the tree it started on.
+(cd "$REPO" && env PLANT=commit AT=--doc MAC_CHECK_RESULTS="$t/res-moved" MAC_CHECK_PUBLISH=moved scripts/mac-check) >"$t/out" 2>&1
+later=$(git -C "$REPO" rev-parse 'HEAD^{tree}')
+of() { git -C "$t/origin.git" for-each-ref --format='%(refname)' "refs/heads/check-results/$1/moved/"; }
+if [ "$later" != "$tree" ] && [ -n "$(of "$tree")" ] && [ -z "$(of "$later")" ] &&
+	grep -q '\.result$' <<<"$(git -C "$t/origin.git" ls-tree -r --name-only "$(of "$tree")")"; then
+	echo "ok: a commit during the run does not move its results"
+else
+	echo "FAIL: a commit during the run moved the results"
+	cat "$t/out"
+	bad=1
+fi
+clean
+check "results without a session name" fail "go together" MAC_CHECK_RESULTS="$t/res-x"
+# Killed with -9: only the start mark is on origin, published before the first part.
+(cd "$REPO" && env PLANT=kill AT=--doc MAC_CHECK_RESULTS="$t/res-kill" MAC_CHECK_PUBLISH=killed scripts/mac-check) >"$t/out" 2>&1
+run=$(git -C "$t/origin.git" for-each-ref --format='%(refname)' "refs/heads/check-results/$tree/killed/")
+if [ -n "$run" ] && [ "$(git -C "$t/origin.git" ls-tree -r --name-only "$run")" = "results/run.${run##*/}.start" ]; then
+	echo "ok: a killed run left its start mark"
+else
+	echo "FAIL: a killed run left no start mark"
+	cat "$t/out"
+	bad=1
+fi
+check "the next run takes over the killed run's lock" 0 "taking over the lock of run"
+# A command of ci.yml this script does not run, or runs narrower, is red.
+planted() { # <name> <file> <from> <to> <text>
+	sed -i.bak "s/$3/$4/" "$REPO/$2" && rm "$REPO/$2.bak" && git -C "$REPO" commit -qam planted && git -C "$REPO" push -qf origin dev
+	check "$1" fail "$5"
+	git -C "$REPO" reset -q --soft HEAD~1 && git -C "$REPO" checkout -q HEAD -- . && git -C "$REPO" reset -q && git -C "$REPO" push -qf origin dev
+}
+planted "one test file taken out of this script" scripts/mac-check '\(--all-features --test h0_safety.*\) --test storage_api$' '\1' "not run by mac-check: cargo test -p karb-server --locked --all-features"
+planted "a test file only ci.yml has" .github/workflows/ci.yml '--test app_mounts --test storage_api$' '--test app_mounts --test storage_api --test one_more' "one_more"
+planted "a feature only ci.yml has" .github/workflows/ci.yml '--features cad -- -D' '--features cad,more -- -D' "cad,more"
+planted "a new script in the web job" .github/workflows/ci.yml 'tokens:check$' 'tokens:verify' "tokens:verify (job web)"
+planted "a job nobody has a part for" .github/workflows/ci.yml '^  site-e2e:$' '  another-e2e:' "the job another-e2e"
+planted "a new command in the rust job" .github/workflows/ci.yml 'run: mkdir -p \.cargo \&\& cp' 'run: bash scripts\/ci-more \&\& mkdir -p .cargo \&\& cp' "bash scripts/ci-more (job rust)"
+planted "a new test step in a browser job" .github/workflows/ci.yml '^      - name: dashboard install$' '      - run: node more.test.mjs\n&' "node more.test.mjs (job dashboard-e2e)"
+planted "something else run in the browser image" .github/workflows/ci.yml 'node_modules\/\.bin\/playwright test$' 'sh -c "x; node_modules\/.bin\/playwright test"' "(job dashboard-e2e)"
+planted "another browser suite" .github/workflows/ci.yml 'playwright.site.config.ts$' 'playwright.other.config.ts' "playwright.other.config.ts (job site-e2e)"
+# The one command of the web job that tests nothing, and only as it stands.
+planted "a second unknown command beside the cleaning one" .github/workflows/ci.yml 'tokens:check$' 'tokens:check\n      - run: bash scripts\/ci-leftovers\n      - run: bash scripts\/ci-other' "not run by mac-check: bash scripts/ci-other (job web)"
+planted "the cleaning command with a word more" .github/workflows/ci.yml 'tokens:check$' 'tokens:check\n      - run: bash scripts\/ci-leftovers --all' "bash scripts/ci-leftovers --all (job web)"
+python3 -I - "$REPO/.github/workflows/ci.yml" <<'PY' || { echo "FAIL: the cleaning step was not planted"; bad=1; }
+import re, sys
+s = open(sys.argv[1]).read()
+s, n = re.subn(r'( *)run: pnpm -C web/dashboard tokens:check\n', lambda m: m[0] + m[1][:-2] + '- run: bash scripts/ci-leftovers\n', s)
+open(sys.argv[1], 'w').write(s)
+sys.exit(n != 1)
+PY
+git -C "$REPO" commit -qam cleaning && git -C "$REPO" push -qf origin dev
+tree=$(git -C "$REPO" rev-parse 'HEAD^{tree}')
+check "the cleaning command alone" 0 "MAC CHECK PASS tree $tree"
+if (cd "$REPO" && scripts/mac-check --drift) >"$t/out" 2>&1 && grep -q '^no drift' "$t/out"; then echo "ok: --drift on a clean tree"; else echo "FAIL: --drift on a clean tree"; cat "$t/out"; bad=1; fi
+sed -i.bak 's/run: bash scripts\/ci-leftovers$/run: bash scripts\/ci-other/' "$REPO/.github/workflows/ci.yml" && rm "$REPO/.github/workflows/ci.yml.bak"
+if ! (cd "$REPO" && scripts/mac-check --drift) >"$t/out" 2>&1 && grep -qF 'not run by mac-check: bash scripts/ci-other (job web)' "$t/out"; then echo "ok: --drift names an unknown command"; else echo "FAIL: --drift passed an unknown command"; cat "$t/out"; bad=1; fi
+git -C "$REPO" reset -q --soft HEAD~1 && git -C "$REPO" checkout -q HEAD -- . && git -C "$REPO" reset -q && git -C "$REPO" push -qf origin dev
+tree=$(git -C "$REPO" rev-parse 'HEAD^{tree}')
 check "clean again" 0 "MAC CHECK PASS tree $tree"
 check "a cargo that is still ending is waited for" 0 "MAC CHECK PASS tree $tree" BUSY=once
 check "a cargo that stays stops the run and is named" fail "another cargo is still running after 2 s: pid $$ in " BUSY=always

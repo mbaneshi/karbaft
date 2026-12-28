@@ -21,6 +21,9 @@ use serde_json::json;
 use std::path::{Path, PathBuf};
 use tower::ServiceExt;
 
+#[path = "common/thin_packs.rs"]
+mod thin_packs;
+
 const LINK: &str = "href=\"/privacy\"";
 
 async fn get(app: &Router, uri: &str) -> String {
@@ -119,7 +122,9 @@ async fn site_on(
 async fn no_fresh_site_links_to_an_unpublished_privacy_notice() {
     let mut consent_lines = 0;
     for dir in packs() {
-        let (app, _state, uris, _data) = fresh_site(&dir).await;
+        // Links are the subject here, not pictures.
+        let thin = thin_packs::thin(&dir);
+        let (app, _state, uris, _data) = fresh_site(thin.path()).await;
         for uri in uris {
             let body = get(&app, &uri).await;
             consent_lines += body.matches("class=\"consent\"").count();

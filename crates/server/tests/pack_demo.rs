@@ -23,6 +23,9 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use tower::ServiceExt;
 
+#[path = "common/thin_packs.rs"]
+mod thin_packs;
+
 /// The showcase pack lists modules that only the default build has.
 const SHOWCASE_BUILD: bool = cfg!(all(
     feature = "licenses",
@@ -357,7 +360,8 @@ async fn without_the_demo_flag_no_pack_adds_made_up_content() {
     // A demonstration pack is refused without the flag (the next test).
     for (name, dir) in pack_dirs().into_iter().filter(|(n, _)| n != "showcase") {
         assert!(dir.join("demo.json").is_file(), "{name}: no demo.json");
-        let p = pack::from_path(&dir).unwrap();
+        let thin = thin_packs::thin(&dir);
+        let p = pack::from_path(thin.path()).unwrap();
         let (_app, state, _d) = demo_site().await;
         let changes = pack_demo::apply(&state, &p, &vars(), None, false)
             .await
@@ -543,7 +547,8 @@ async fn demo_rows_land_once() {
 #[tokio::test]
 async fn demo_rows_queue_no_notice_to_the_owner() {
     for (name, dir) in pack_dirs() {
-        let p = pack::from_path(&dir).unwrap();
+        let thin = thin_packs::thin(&dir);
+        let p = pack::from_path(thin.path()).unwrap();
         let demo = Demo::of(&p).unwrap().expect("a demo.json");
         let (_app, state, _d) = demo_site().await;
         sqlx::query(

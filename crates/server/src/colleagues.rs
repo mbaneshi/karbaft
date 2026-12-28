@@ -143,3 +143,13 @@ impl Command for EndTurns {
         Ok(Ended { turns: 0 })
     }
 }
+
+/// The roles colleagues take turns in, and the command that ends a turn.
+pub(crate) async fn register_commands(
+    commands: &mut karb_core::command::Commands,
+    pool: &SqlitePool,
+) -> anyhow::Result<()> {
+    ensure_roles(pool).await?;
+    commands.register(EndTurns);
+    Ok(())
+}

@@ -85,6 +85,10 @@
 	/** Kind `place` (span, span_rows, stay): where a block stands in its parent; one fold for every member and every block (stay works in a section too), absent on an older server. */
 	const placeSchema = $derived(cx.field['x-style']?.place);
 
+	/** Stored keys the server keeps but offers no control for: shown as kept, removable. */
+	const keptKeys = $derived(cx.field['x-style-kept'] ?? []);
+	const kept = $derived(keptKeys.filter((k) => block.style?.[k] !== undefined));
+
 	/**
 	 * A stored style key the forms this card holds do not offer, or a value
 	 * that is none of its steps: a later version wrote it, and this one
@@ -95,7 +99,7 @@
 		const known = { ...(styleSchema.properties ?? {}), ...(motionSchema?.properties ?? {}), ...(placeSchema?.properties ?? {}) };
 		return Object.entries(block.style ?? {}).some(([k, v]) => {
 			const f = known[k];
-			if (!f) return true;
+			if (!f) return !keptKeys.includes(k);
 			return typeof v === 'string' && Array.isArray(f.enum) && !f.enum.includes(v);
 		});
 	});
@@ -137,6 +141,15 @@
 		const c = cx.errorCodes[`${ptr}/${key}`];
 		return c ? fieldMessage(c) : undefined;
 	};
+	// What a save says about the box itself, its looks, what it reads or does:
+	// no field below shows these.
+	const boxErrors = $derived([
+		...new Set(
+			Object.entries(cx.errorCodes)
+				.filter(([k]) => k === ptr || ['style', 'bind', 'on'].some((s) => `${k}/`.startsWith(`${ptr}/${s}/`)))
+				.map(([, c]) => fieldMessage(c))
+		)
+	]);
 	// A container's outline edits its list in place: an empty one gets its list first.
 	$effect.pre(() => {
 		if (container && !block.children) block.children = [];
@@ -217,7 +230,7 @@
 	<div class="head">
 		<h3>{title}</h3>
 	</div>
-	{#each [blockError('type'), blockError('id'), blockError('variant')] as msg}
+	{#each [blockError('type'), blockError('id'), blockError('variant'), ...boxErrors] as msg}
 		{#if msg}<p class="error" role="alert">{msg}</p>{/if}
 	{/each}
 	{#if newer !== undefined}
@@ -238,6 +251,12 @@
 		<p class="note">{UI.backdropNote}</p>
 	{/if}
 	{#if unread}<p class="note">{UI.unreadStyle}</p>{/if}
+	{#if kept.length}
+		<div class="newer" role="group" aria-label={UI.blockPlace}>
+			<span>{UI.keptPlace}</span>
+			<Button onclick={() => kept.forEach((k) => blockWrite(k, undefined))}>{UI.removeKeptPlace}</Button>
+		</div>
+	{/if}
 	{#if sourceOf(def)}
 		<BindFields idPrefix="{prefix}-bind-" source={sourceOf(def)!} read={() => block.bind} write={(b) => bindWrite(b)} />
 	{/if}

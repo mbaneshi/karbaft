@@ -6,11 +6,18 @@ use crate::{
     health,
     live::{Live, spawn_reloader},
     maintenance::Maintenance,
-    public,
+    public::{self, server_error},
     render::Renderer,
+    seo,
 };
 use anyhow::Context;
-use axum::Router;
+use axum::{
+    Router,
+    extract::{Request, State},
+    http::{HeaderMap, Method, StatusCode, header},
+    middleware::Next,
+    response::{IntoResponse, Response},
+};
 use karb_core::types::phone::Country;
 use karb_core::{
     agent::{AgentDeps, Brain},
@@ -27,13 +34,12 @@ use karb_core::{
     ids::{IdGen, UuidV7},
     jobs::{JobDecl, Lane},
     module::{Capabilities, Module, ModuleRegistry},
-    notify::{self, LinkCode, NotifySettings},
-    outbox,
-    payment::{Payments, TopupRequest},
+    notify::{self, NotifySettings},
+    payment::Payments,
     policy::{Policy, RolePolicy},
     proposal::Proposals,
-    settings::{Registry, SettingsStore, commands::UpdateSettings, site::SiteSettings},
-    site::{ChromeSettings, SiteModule, theme::ThemeSettings},
+    settings::{Registry, SettingsStore, site::SiteSettings},
+    site::{ChromeSettings, Post, SiteModule, theme::ThemeSettings},
     wallet,
 };
 use karb_engine::register_engine_commands;
@@ -101,6 +107,8 @@ pub struct AppState {
     /// Booking codes by SMS: the site-wide hourly cap and wrong codes per
     /// address (the per-phone limit is `end_users.codes_by_phone`).
     pub booking_limits: Arc<crate::booking::BookingLimits>,
+    /// Beacons per client address (a page sends one or two).
+    pub beacon_limiter: Arc<RateLimiter>,
     /// Failed sign-ins per client address and per username (#53).
     pub login_by_ip: Arc<RateLimiter>,
     pub login_by_user: Arc<RateLimiter>,
@@ -139,7 +147,7 @@ pub async fn build_app(config: Config) -> anyhow::Result<(Router, AppState)> {
     let (caps, gates) = capabilities_and_gates(&config)?;
     let (app, state) = build_app_with(config, modules, caps).await?;
     fleet_only_on_control_room(&state).await?;
-    crate::sms_alarm::spawn(&state, gates);
+    spawn_sms_alarm(&state, gates);
     Ok((app, state))
 }
 
@@ -176,13 +184,7 @@ async fn fleet_only_on_control_room(state: &AppState) -> anyhow::Result<()> {
 /// one starting version each, before any lane or job can write. Idempotent:
 /// a later boot finds nothing to do. Runs as the system actor.
 async fn backfill_documents(state: &AppState) -> anyhow::Result<()> {
-    let ctx = Ctx {
-        lang: None,
-        actor: Actor::system(),
-        clock: state.clock.clone(),
-        ids: state.ids.clone(),
-        cause: None,
-    };
+    let ctx = system_ctx(state);
     let n = karb_core::document::backfill(&state.pool, &ctx).await?;
     if n > 0 {
         tracing::info!(versions = n, "starting document versions written");
@@ -376,9 +378,6 @@ pub fn proxy_warning(config: &Config) -> Option<&'static str> {
     )
 }
 
-/// Outbox rows one `outbox.send` run takes per channel.
-const OUTBOX_BATCH: u32 = 20;
-
 /// Delivers due outbox rows every 5 s, in the network lane. Declared only
 /// when the site can send on an outbox channel, Bale or SMS (rows wait
 /// otherwise). An SMS-only site needs it too: owner alerts go out by SMS
@@ -549,13 +548,20 @@ fn spawn_link_poller(
             offset.clone(),
         );
         let maintenance = maintenance.clone();
+        let ctx = Ctx {
+            lang: None,
+            actor: Actor::system(),
+            clock,
+            ids: Arc::new(UuidV7),
+            cause: None,
+        };
         async move {
             let mut tick = tokio::time::interval(LINK_POLL_EVERY);
             tick.set_missed_tick_behavior(MissedTickBehavior::Delay);
             loop {
                 tick.tick().await;
                 maintenance.open().await;
-                match notify::has_live_code(&pool, clock.as_ref()).await {
+                match notify::has_live_code(&pool, ctx.clock.now()).await {
                     Ok(false) => continue,
                     Ok(true) => {}
                     Err(e) => {
@@ -564,7 +570,7 @@ fn spawn_link_poller(
                     }
                 }
                 let mut at = offset.load(Ordering::SeqCst);
-                let polled = notify::poll_links(&settings, &caps, clock.clone(), &mut at).await;
+                let polled = notify::poll_links(&settings, &caps, &ctx, &mut at).await;
                 offset.store(at, Ordering::SeqCst);
                 if let Err(e) = polled {
                     tracing::warn!(error = %e, "bale link poll failed; will retry");
@@ -642,24 +648,67 @@ pub async fn sweep_engine_records(assistant: &karb_engine::Assistant) {
 
 const ANALYTICS_EVERY: Duration = Duration::from_secs(60);
 
-/// Flushes the page-view buffer to the database every 60 s; a failed flush
-/// keeps its counts for the next tick, a panic restarts the task (H0-5).
-fn spawn_analytics_flush(state: AppState) {
-    let tasks = state.tasks.clone();
-    supervise_on(&tasks, "analytics-flush", move || {
-        let state = state.clone();
+/// Writes the visitor counts to the database every 60 s, each buffer in a
+/// task of its own.
+fn spawn_visit_flushes(state: &AppState) {
+    spawn_every(state, "analytics-flush", ANALYTICS_EVERY, |s| async move {
+        s.analytics.flush(&s.pool).await.map(drop)
+    });
+    spawn_every(state, "bazdid-flush", ANALYTICS_EVERY, |s| async move {
+        s.bazdid.flush(&s.pool, s.clock.now()).await
+    });
+}
+
+/// Watches the phone gateways ([`crate::sms_alarm`]). Nothing runs without
+/// one.
+fn spawn_sms_alarm(state: &AppState, gates: Vec<Arc<SmsGate>>) {
+    if gates.is_empty() {
+        return;
+    }
+    let gates = Arc::new(gates);
+    spawn_every(state, "sms-alarm", Duration::from_secs(30), move |s| {
+        let gates = gates.clone();
         async move {
-            let mut tick = tokio::time::interval(ANALYTICS_EVERY);
+            crate::sms_alarm::look(&s.pool, &system_ctx(&s), &gates).await;
+            Ok(())
+        }
+    });
+}
+
+/// Runs `work` every `every`, not while the site is closed for an upgrade.
+/// A failed run is logged and tried again at the next tick, a panic restarts
+/// the task (H0-5).
+fn spawn_every<F, Fut>(state: &AppState, name: &'static str, every: Duration, work: F)
+where
+    F: Fn(AppState) -> Fut + Clone + Send + 'static,
+    Fut: Future<Output = anyhow::Result<()>> + Send + 'static,
+{
+    let site = state.clone();
+    supervise_on(&state.tasks, name, move || {
+        let (state, work) = (site.clone(), work.clone());
+        async move {
+            let mut tick = tokio::time::interval(every);
             tick.set_missed_tick_behavior(MissedTickBehavior::Delay);
             loop {
                 tick.tick().await;
                 state.maintenance.open().await;
-                if let Err(e) = state.analytics.flush(&state.pool).await {
-                    tracing::warn!(error = %e, "analytics flush failed; will retry");
+                if let Err(e) = work(state.clone()).await {
+                    tracing::warn!(error = %e, task = name, "background work failed; will retry");
                 }
             }
         }
     });
+}
+
+/// The context of work the server does by itself.
+fn system_ctx(state: &AppState) -> Ctx {
+    Ctx {
+        lang: None,
+        actor: Actor::system(),
+        clock: state.clock.clone(),
+        ids: state.ids.clone(),
+        cause: None,
+    }
 }
 
 /// Wallet holds taken before each hold had its own expiry job (#702): the
@@ -771,8 +820,7 @@ pub async fn build_app_with(
         crate::live::POLL,
     );
     crate::health::spawn_audit_verifier(state.clone());
-    spawn_analytics_flush(state.clone());
-    crate::bazdid::spawn(state.clone());
+    spawn_visit_flushes(&state);
     crate::health::spawn_write_probe(state.clone());
     spawn_retention_sweep(
         &state.tasks,
@@ -804,7 +852,7 @@ pub async fn build_app_with(
         .merge(health::health_router())
         .merge(crate::pay::callback_routes())
         .merge(crate::hooks::routes())
-        .merge(api::bazdid::public_routes())
+        .merge(api::visits::public_routes())
         .merge(crate::storage::public_routes())
         .merge(crate::plans::public_routes())
         .merge(crate::end_users::routes())
@@ -814,7 +862,7 @@ pub async fn build_app_with(
         .fallback(public::fallback)
         .layer(axum::middleware::from_fn_with_state(
             state.clone(),
-            crate::seo::inject_head,
+            owner_head,
         ))
         .with_state(state.clone());
     // Notes a first opening of a sent offer's page (`crate::proactive`).
@@ -941,18 +989,6 @@ async fn build_parts(
         gate.clone(),
     )
     .await?;
-    commands.register(entitlement::Purchase {
-        registry: modules.clone(),
-        gate: gate.clone(),
-    });
-    commands.register(entitlement::Grant {
-        registry: modules.clone(),
-        gate: gate.clone(),
-    });
-    commands.register(entitlement::Expire {
-        registry: modules.clone(),
-        gate,
-    });
     // The dashboard's views and reads (stage 6b-1), once every source is in.
     crate::views::install()?;
     // The site's pieces (UI primitives stage 5c), once their table exists.
@@ -963,7 +999,6 @@ async fn build_parts(
         registry.clone(),
         bus.clone(),
     ));
-    commands.register(UpdateSettings::new((*settings).clone()));
     // Provider events: the route stores them, a run-once job processes them (F2b, F2c).
     let inbound = Arc::new(crate::hooks::Inbound::new());
     // The intake starts in the Iranian lane; the site's own configuration says which it is.
@@ -972,52 +1007,6 @@ async fn build_parts(
         clock.clone(),
         ids.clone(),
     )));
-    commands.register(crate::inbound_work::Process::new(
-        pool.clone(),
-        inbound.clone(),
-    ));
-    commands.register(LinkCode::new(pool.clone()));
-    commands.register(karb_core::outbox::Retry::new(pool.clone()));
-    commands.register(karb_core::jobs::Pause::new(pool.clone()));
-    commands.register(karb_core::jobs::List::new(pool.clone()));
-    commands.register(karb_core::jobs::Stop::new(pool.clone()));
-    // Verified payments credit the wallet primitive (C1).
-    let payments = Payments::new(
-        pool.clone(),
-        caps.payments(),
-        config.base_url.join("pay/callback")?,
-    );
-    payments.set_wallet(Arc::new(crate::pay::CoreWallet));
-    commands.register(TopupRequest::new(payments.clone()));
-    // The kernel's own jobs' commands (#702): always registered, declared as
-    // jobs only for the providers this site has (`kernel_jobs`).
-    // Behind the morning brief's rule that one past its day never leaves.
-    commands.register(crate::brief::SendOutbox {
-        deliver: outbox::SendDue::new(pool.clone(), caps.clone(), OUTBOX_BATCH),
-        pool: pool.clone(),
-        tz: config.tz(),
-    });
-    commands.register(outbox::AskDue::new(pool.clone(), caps.clone()));
-    commands.register(karb_core::payment::Reconcile::new(
-        payments.clone(),
-        chrono::Duration::minutes(crate::pay::STALE_AFTER_MINUTES),
-    ));
-    commands.register(wallet::ExpireHold::new(pool.clone()));
-    commands.register(wallet::SweepHolds::new(pool.clone()));
-    commands.register(karb_core::translation::SetTranslation::new(pool.clone()));
-    commands.register(karb_core::translation::DeleteTranslation::new(pool.clone()));
-    commands.register(karb_core::plans::SavePlan::new(pool.clone()));
-    commands.register(karb_core::plans::RefundPurchase::new(pool.clone()));
-    #[cfg(feature = "content")]
-    crate::content_plan::register(
-        &mut commands,
-        crate::content_plan::Parts {
-            pool: pool.clone(),
-            modules: Arc::new(modules.clone()),
-            tz: config.tz(),
-            bot: config.bale.is_some(),
-        },
-    );
     let staff = karb_core::staff::Staff::new(pool.clone(), PasswordGate::standard());
     karb_core::staff::Staff::register_commands(&Arc::new(staff), &mut commands);
     let entities = EntityStore::new(pool.clone(), bus.clone());
@@ -1051,50 +1040,52 @@ async fn build_parts(
         vec![Arc::new(proposals.clone()), Arc::new(changesets.clone())];
     sources.extend(modules.inbox_sources());
     let inbox = Arc::new(karb_core::inbox::Inbox::new(sources.clone())?);
-    // The notice counts nothing while a sent morning brief's window is open.
-    let notice = crate::brief::notice_inbox(
-        sources.clone(),
-        settings.clone(),
-        pool.clone(),
-        clock.clone(),
-    )?;
-    karb_core::inbox::Inbox::register_commands(&notice, pool.clone(), &mut commands);
-    #[cfg(feature = "work")]
-    let task_commands = Arc::new(std::sync::OnceLock::new());
-    #[cfg(feature = "work")]
-    commands.register(crate::work_rules::RunRules {
-        pool: pool.clone(),
-        settings: settings.clone(),
-        modules: modules.clone(),
-        commands: task_commands.clone(),
-        tz: config.tz(),
-    });
-    commands.register(crate::brief::SendBrief {
-        pool: pool.clone(),
-        settings: settings.clone(),
-        modules: modules.clone(),
+    // One `register_commands` per area, beside what it registers. A new area
+    // adds its call here, sorted by path (tests/registration.rs), so two new
+    // areas add lines in two places.
+    // registration: start
+    crate::brief::register_commands(
+        &mut commands,
+        &config,
+        &pool,
+        &caps,
+        &clock,
+        &settings,
+        &modules,
         sources,
-        base_url: config.base_url.clone(),
-        tz: config.tz(),
-        bale: caps.has("messenger"),
-        sms: caps.has("sms"),
-    });
-    // Its own table: the cases that had a card.
-    sqlx::raw_sql(crate::proactive::SETUP)
-        .execute(&pool)
-        .await?;
-    proposals.limit(crate::proactive::ORIGIN, crate::proactive::MAX_PENDING);
-    let scan_commands = Arc::new(std::sync::OnceLock::new());
-    commands.register(crate::proactive::Scan {
-        pool: pool.clone(),
-        settings: settings.clone(),
-        modules: modules.clone(),
-        proposals: proposals.clone(),
-        commands: scan_commands.clone(),
-        tz: config.tz(),
-    });
-    crate::colleagues::ensure_roles(&pool).await?;
-    commands.register(crate::colleagues::EndTurns);
+    )?;
+    crate::colleagues::register_commands(&mut commands, &pool).await?;
+    #[cfg(feature = "content")]
+    crate::content_plan::register(
+        &mut commands,
+        crate::content_plan::Parts {
+            pool: pool.clone(),
+            modules: Arc::new(modules.clone()),
+            tz: config.tz(),
+            bot: config.bale.is_some(),
+        },
+    );
+    crate::entitlements::register_commands(&mut commands, &modules, gate);
+    crate::hooks::register_commands(&mut commands, &pool);
+    crate::inbound_work::register_commands(&mut commands, &pool, &inbound);
+    crate::live::register_commands(&mut commands, &settings);
+    let payments = crate::pay::register_commands(&mut commands, &config, &pool, &caps)?;
+    crate::plans::register_commands(&mut commands, &pool);
+    let scan_commands = crate::proactive::register_commands(
+        &mut commands,
+        &config,
+        &pool,
+        &settings,
+        &modules,
+        &proposals,
+    )
+    .await?;
+    crate::supervise::register_job_commands(&mut commands, &pool);
+    crate::translations_view::register_commands(&mut commands, &pool);
+    #[cfg(feature = "work")]
+    let task_commands =
+        crate::work_rules::register_commands(&mut commands, &config, &pool, &settings, &modules);
+    // registration: end
     let mut declared = modules.subscriptions();
     declared.extend(crate::colleagues::subscriptions());
     let subscriptions = karb_core::subscription::Subscriptions::new(pool.clone(), declared)?;
@@ -1220,6 +1211,7 @@ async fn build_parts(
         buyer_limits: Arc::new(BuyerLimits::new()),
         booking_limiter: Arc::new(RateLimiter::booking()),
         booking_limits,
+        beacon_limiter: Arc::new(RateLimiter::new(60, chrono::Duration::minutes(1), 10_000)),
         login_by_ip: Arc::new(RateLimiter::login_by_ip()),
         login_by_user: Arc::new(RateLimiter::login_by_user()),
         bot_limits: Arc::default(),
@@ -1235,6 +1227,90 @@ async fn build_parts(
         phone_codes,
     };
     Ok((state, engine))
+}
+
+/// What search engines read (`crate::seo`): these handlers take from the
+/// running site what each answer needs.
+pub(crate) async fn robots(State(state): State<AppState>) -> Response {
+    seo::robots(&state.config.base_url)
+}
+
+pub(crate) async fn sitemap(State(state): State<AppState>) -> Response {
+    // A sample site offers nothing to index.
+    let listed = if state.renderer.is_sample() {
+        Ok(Vec::new())
+    } else {
+        let (_, ready) = crate::language::available(&state).await;
+        let ready: Vec<&str> = ready.iter().map(|l| l.as_str()).collect();
+        let listed = crate::module_pages::sitemap_entries(&state).await;
+        let listed = listed.into_iter().map(|e| (e.path, e.lastmod)).collect();
+        seo::entries(&state.pool, &state.config.base_url, &ready, listed).await
+    };
+    match listed {
+        Ok(entries) => {
+            let hidden = karb_modules::seo_noindex(&state.modules, &state.read_pool).await;
+            seo::sitemap_xml(&state.config.base_url, entries, &hidden)
+        }
+        Err(e) => server_error(&state, "sitemap", &e),
+    }
+}
+
+pub(crate) async fn rss(State(state): State<AppState>, headers: HeaderMap) -> Response {
+    // A sample site offers nothing to index: no feed.
+    if state.renderer.is_sample() {
+        return StatusCode::NOT_FOUND.into_response();
+    }
+    let hidden = karb_modules::seo_noindex(&state.modules, &state.read_pool).await;
+    // Room for every hidden post, so the feed still fills up.
+    let rows = seo::feed_rows(
+        &state.read_pool,
+        state.clock.now(),
+        state.config.tz(),
+        public::newest_first!(),
+        hidden.len(),
+    );
+    let rows = match rows.await {
+        Ok(rows) => rows,
+        Err(e) => return server_error(&state, "rss", &e),
+    };
+    let posts: Vec<seo::FeedItem> = rows
+        .into_iter()
+        .filter_map(|d| match serde_json::from_str::<Post>(&d) {
+            Ok(p) => Some(seo::FeedItem {
+                excerpt: crate::posts_source::excerpt_of(&p.body),
+                slug: p.slug,
+                title: p.title,
+                published_at: p.published_at,
+            }),
+            Err(e) => {
+                tracing::warn!(error = %e, "stored post unreadable; skipped");
+                None
+            }
+        })
+        .collect();
+    let (site, _) = match state.settings.get("site").await {
+        Ok(s) => s,
+        Err(e) => return server_error(&state, "rss", &anyhow::Error::from(e)),
+    };
+    let title = site["name"].as_str().unwrap_or_default();
+    let xml = seo::rss_xml(&state.config.base_url, title, &posts, &hidden);
+    let etag = public::static_etag(xml.as_bytes());
+    let fresh = headers
+        .get(header::IF_NONE_MATCH)
+        .and_then(|v| v.to_str().ok())
+        .is_some_and(|v| crate::app_mounts::none_match(v, &etag));
+    seo::rss_response(xml, etag, fresh)
+}
+
+/// The owner's SEO on a public page on its way out.
+async fn owner_head(State(state): State<AppState>, req: Request, next: Next) -> Response {
+    let path = req.uri().path().to_owned();
+    let is_get = req.method() == Method::GET;
+    let res = next.run(req).await;
+    if !seo::takes_head(&path, is_get, &res) || !karb_modules::seo_on(&state.modules) {
+        return res;
+    }
+    seo::with_head(&state.read_pool, &state.config.base_url, &path, res).await
 }
 
 #[cfg(test)]

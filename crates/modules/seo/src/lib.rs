@@ -19,6 +19,14 @@ pub fn address_key(s: &str) -> Option<String> {
     address::key(s)
 }
 
+/// Whether the address `path` is one of `keys` ([`noindex_keys`]); a query or
+/// fragment does not count, and an empty path is the home page.
+pub fn is_hidden(keys: &[String], path: &str) -> bool {
+    let path = path.split(['?', '#']).next().unwrap_or(path);
+    let key = address_key(if path.is_empty() { "/" } else { path });
+    keys.iter().any(|k| key.as_deref() == Some(k.as_str()))
+}
+
 fn media_id_ok(id: &str) -> bool {
     // A pack may seed the address form `/media/<id>`.
     let id = id.strip_prefix("/media/").unwrap_or(id);
@@ -410,5 +418,21 @@ impl Module for Seo {
         m.entity::<SeoMeta>();
         m.entity::<SeoTag>();
         m.entity::<SeoSite>();
+    }
+}
+
+#[cfg(test)]
+mod hidden_tests {
+    use super::is_hidden;
+
+    #[test]
+    fn a_marked_address_is_matched_without_query_and_slash() {
+        let keys = ["/".to_owned(), "/about".to_owned()];
+        for path in ["", "/", "/about", "/About/", "/about?x=1", "/about#a", "?q"] {
+            assert!(is_hidden(&keys, path), "{path}");
+        }
+        for path in ["/team", "about", "/%FF"] {
+            assert!(!is_hidden(&keys, path), "{path}");
+        }
     }
 }

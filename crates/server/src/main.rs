@@ -996,7 +996,7 @@ async fn data_command(command: DataCommand) -> anyhow::Result<()> {
         .flat_map(|m| m["entities"].as_array().cloned().unwrap_or_default())
         .filter_map(|e| e["type"].as_str().and_then(|t| state.modules.entity(t)))
         .collect();
-    let spec = karb_core::daftar::catalogue::table(&state.pool, &entities, &table)
+    let spec = karb_daftar::catalogue::table(&state.pool, &entities, &table)
         .await?
         .with_context(|| format!("no table {table}"))?;
     // The person at the server's console, never an agent.
@@ -1007,7 +1007,7 @@ async fn data_command(command: DataCommand) -> anyhow::Result<()> {
         kind: auth::ActorKind::Human,
     };
     let ctx = karb_core::ctx::Ctx::system(operator);
-    let seq = karb_core::daftar::put::put(&state.pool, &ctx, &spec, &key, &sets)
+    let seq = karb_daftar::put::put(&state.pool, &ctx, &spec, &key, &sets)
         .await
         .map_err(|e| anyhow::anyhow!("{e}"))?;
     eprintln!(
@@ -1321,12 +1321,16 @@ async fn pages_flatten(
         eprintln!("dry run: nothing written");
     }
     // A saved piece is never edited: the ones that still hold the keys keep this from being a clean way back.
-    if tool == "unstyle" {
-        let keys: Vec<String> = only
-            .unwrap_or_default()
-            .split(',')
-            .map(str::to_owned)
-            .collect();
+    if tool == "unstyle" || tool == "unmotion" {
+        // unmotion is the back-out of the two motion keys: the same check.
+        let keys: Vec<String> = if tool == "unmotion" {
+            vec!["enter".to_owned(), "hover".to_owned()]
+        } else {
+            only.unwrap_or_default()
+                .split(',')
+                .map(str::to_owned)
+                .collect()
+        };
         let held = karb_server::pages_cli::pieces_holding(&state, &keys).await?;
         if !held.is_empty() {
             let names: Vec<String> = held
