@@ -57,7 +57,6 @@ export const USAGE = {
 	},
 	features: {
 		cad: 'Desenhos',
-		content: 'Conteúdo',
 		faq: 'Perguntas e respostas',
 		fleet: 'Frota',
 		journeys: 'Percursos',

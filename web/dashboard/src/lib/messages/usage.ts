@@ -66,7 +66,6 @@ const OWN_USAGE = bilingual({
 	/** A sold feature by its module id; the ledger's key is never shown. */
 	features: {
 		cad: 'نقشه‌کشی',
-		content: 'محتوا',
 		faq: 'پرسش‌های متداول',
 		fleet: 'ناوگان',
 		journeys: 'سفرها',
