@@ -12,7 +12,7 @@ export const entry: CatalogEntry = {
 	component: Button,
 	props: [
 		{ name: 'variant', type: "'primary' | 'secondary' | 'quiet' | 'danger'", doc: 'Default `secondary`; one `primary` per screen.' },
-		{ name: 'loading', type: 'boolean', doc: 'The action is running: disabled and announced as busy.' },
+		{ name: 'loading', type: 'boolean', doc: 'The action is running: announced as busy, keeps the focus, and a press does nothing.' },
 		{ name: 'icon', type: 'string', doc: 'An icon name from the kit set, before the text.' },
 		{ name: 'disabled', type: 'boolean', doc: 'Not available now.' },
 		{ name: 'type', type: "'button' | 'submit' | 'reset'", doc: 'Default `button`.' }
