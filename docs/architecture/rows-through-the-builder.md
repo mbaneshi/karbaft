@@ -69,13 +69,18 @@ function, `register(builder, pool)`.
 | `supervise` | `job.pause`, `job.list`, `job.stop` |
 | `colleagues` | `colleagues.end_turns`; the roles are still made at start, as before, by a call of its own |
 
+## Gone: what was the kernel's all along
+
+`live.rs` and `entitlements.rs` registered four commands of the kernel, not their own: `settings.update`, and `entitlement.purchase`, `.grant`
+and `.expire`. `SettingsStore` and `Gate` each register theirs now, with a `register_commands` as `Staff` and `Proposals` have, outside the
+sdk. `build_gated` keeps its shape: it sees only the trait of the gate, and the settings store is made after it. `entitlements.rs` is gone.
+
 ## The others
 
 | Row | Way | What stands in front |
 |---|---|---|
 | `content_plan` | whole into the `content` module | whether the site has a bot: the sdk has no way to ask. The site's time zone: the same |
 | `pay` | built-in part | by itself and last; it does more at start than register |
-| `live`, `entitlements` | the kernel registers its own four commands | F: yes, see below |
 | `brief`, `proactive`, `work_rules` | wait | setting values come with piece 3, running another command with piece 5b, the inbox and proposals with the row Agent and brief |
 
 `work_rules` is not the case of `content_plan`: it reads the records of `leads` and the bookings, which the `work` module may not (ADR 0022).
@@ -83,9 +88,3 @@ F: no code now. It leaves with the row Tasks, after pieces 3 and 5b and the row 
 person", the kernel gathers, `work` makes the task. The settings key stays `task_rules`.
 
 `pay` goes by itself and last, because it is money.
-
-**`live` and `entitlements`, looked at before the code.** `Purchase`, `Grant` and `Expire` need the concrete `Gate`: its pool, its clock, its
-offers. `build_gated` sees only the trait, which has none of the three, and `SettingsStore` is made after it from the registry `build_gated`
-fills. Registering them inside `build_gated` would change its shape twice. The kernel has another habit for this: `Staff`, `Changesets` and
-`Proposals` each have a `register_commands` of their own. The budget sentence: *one such method on `Gate` and one on `SettingsStore`, both
-outside the sdk; `build_gated` stays as it is.* The two files of the server lose theirs.

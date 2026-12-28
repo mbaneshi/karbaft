@@ -90,18 +90,7 @@ impl Site {
         )
         .await
         .unwrap();
-        commands.register(entitlement::Purchase {
-            registry: registry.clone(),
-            gate: gate.clone(),
-        });
-        commands.register(entitlement::Grant {
-            registry: registry.clone(),
-            gate: gate.clone(),
-        });
-        commands.register(entitlement::Expire {
-            registry: registry.clone(),
-            gate: gate.clone(),
-        });
+        Gate::register_commands(&gate, &registry, &mut commands);
         // Permissions only: the password is never used.
         let owner = Actor {
             sub: "owner-1".into(),
