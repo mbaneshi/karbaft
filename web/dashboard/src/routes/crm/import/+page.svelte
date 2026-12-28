@@ -147,7 +147,7 @@
 									<ul class="why">
 										{#each v.matches as m (m.of)}<li>«{m.of}»: {m.reasons.map((x) => CRM.reasons[x]).join('، ')}</li>{/each}
 									</ul>
-									<Checkbox id="crm-anyway-{i}" label={CRM.importAnyway} bind:checked={anyway[i]} disabled={running} />
+									<Checkbox id="crm-anyway-{i}" label={CRM.importAnyway} checked={!!anyway[i]} onchange={(on) => (anyway[i] = on)} disabled={running} />
 								{:else}
 									<Badge tone={v.kind === 'certain' ? 'neutral' : 'danger'}>{CRM.counts[v.kind]}</Badge>
 									<span class="why">{verdictText(v)}</span>
@@ -229,6 +229,33 @@
 	th {
 		color: var(--color-text-muted);
 		font-weight: 600;
+	}
+	td {
+		overflow-wrap: anywhere;
+	}
+	/* On a phone each row of the file stands as a block, so no column is off to the side. */
+	@media (max-width: 40rem) {
+		thead {
+			position: absolute;
+			inline-size: 1px;
+			block-size: 1px;
+			overflow: hidden;
+			clip-path: inset(50%);
+		}
+		table,
+		tbody,
+		tr,
+		td {
+			display: block;
+		}
+		tr {
+			padding-block: 0.5rem;
+			border-block-end: 1px solid var(--color-border-default);
+		}
+		td {
+			padding: 0.1rem 0;
+			border: 0;
+		}
 	}
 	ul.why {
 		margin: 0.25rem 0;
