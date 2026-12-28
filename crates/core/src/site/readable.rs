@@ -3,7 +3,7 @@
 
 use super::theme::ThemeSettings;
 use crate::command_error::{CommandError, FieldErrors};
-use crate::theme::readable::{Offer, unreadable};
+use crate::theme::{finding::Nearest, readable::unreadable};
 use serde_json::Value;
 use sqlx::SqliteConnection;
 
@@ -50,10 +50,10 @@ pub(crate) async fn refuse(
     }
     let mut errors = FieldErrors::default();
     for f in found {
-        let (value, hint) = match f.offer {
-            Some(Offer::Veil(v)) => (v, "پردهٔ پررنگ‌تر را انتخاب کنید"),
-            Some(Offer::Text(_)) => ("text.default", "رنگ متن اصلی را انتخاب کنید"),
-            None => ("", "تصویر را بردارید"),
+        let (value, hint) = match f.nearest {
+            Some(Nearest::Veil(v)) => (v, "پردهٔ پررنگ‌تر را انتخاب کنید"),
+            Some(Nearest::Text(_)) => ("text.default", "رنگ متن اصلی را انتخاب کنید"),
+            _ => ("", "تصویر را بردارید"),
         };
         errors.insert(
             format!("/data{}", f.at),
