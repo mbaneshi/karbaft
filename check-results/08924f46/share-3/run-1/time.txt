@@ -1,0 +1,12 @@
+share=3
+parts=web,release,module-list,cad,cad-module,mcp,all-features
+state=cold
+run=1
+tree=08924f46761075074c267faeef46bf2fba7a303e
+scripts=1dd473db4a26a41e56c1c5f2afff81b55d9c29f9
+preparation=3
+check=1236
+wall=1239
+began=2026-12-27T23:25:38Z
+ended=2026-12-27T23:46:17Z
+exit=0

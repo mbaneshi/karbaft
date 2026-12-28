@@ -1,0 +1,19 @@
+mac-check commit 5c00a5254 tree 08924f46761075074c267faeef46bf2fba7a303e on dev b812767b8 (Linux)
+logs in /root/karb-share/tmp/mac-check.NjFCn9
+web: pass, 122 s
+== web: 122 s
+== fmt: 0 s
+== first build: 0 s
+== main tests: 0 s
+module-list: pass, 202 s, 3 passed
+== without leads, with the module list: 202 s
+release: pass, 379 s, 1365 passed
+== release, leads only: 379 s
+cad: pass, 198 s, 49 passed
+cad-module: pass, 30 s
+== cad: 230 s
+mcp: pass, 238 s, 174 passed
+all-features: pass, 62 s, 67 passed
+== mcp and all features: 301 s
+== clippy, with the public browser suite beside it: 0 s
+MAC CHECK PARTIAL tree 08924f46761075074c267faeef46bf2fba7a303e: only web,release,module-list,cad,cad-module,mcp,all-features; not a verdict, see scripts/check-verdict
