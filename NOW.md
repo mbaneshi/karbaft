@@ -1,6 +1,6 @@
 # Now
 
-**Updated: 2026-12-28 13:50 Tehran** by session 5, the supervisor. State of the hour: `.claude/skills/takeover/supervisor brief`.
+**Updated: 2026-12-28 13:51 Tehran** by session 5, the supervisor. State of the hour: `.claude/skills/takeover/supervisor brief`.
 The role and its limits: `docs/operations/SUPERVISOR_MANDATE.md`. The script and the mandate are in `dev` since #1390;
 FD-64 to FD-69 are in `dev` since carrier 1 (#1391).
 
@@ -309,7 +309,7 @@ One line each, for their return at about 18:30. Add yours by a `Handover` line f
 5. The dashboard's new look: cream or grey ground. Pictures of today, cream and grey side by side: `docs/design/2026-12-28-dashboard-look/cream` on `claude/dashboard-look-cream` 3cae032d8. Session 2 (the eye) says grey; grey changes the test of brand v1.0.
 6. The whole card as one link: two pictures (#1434).
 7. Nineteen dashboard pages on a phone and their common states; the sales desk's four pictures (`claude/pages-lane-f-states`; export's four pages on `claude/pages-appointments-charges-channels-week`, 8d7ff02f5, green on today's `dev`: 1,064 browser tests, no reference picture changed; the cut name in the charges header is not repaired there but in a13a9a563).
-8. The document reader's two libraries (#1431): `landlock`, `seccompiler`.
+8. The document reader's two libraries (#1431): `landlock`, `seccompiler`. Our own runner passed its Rust tests (4,781, none failed, 12 ignored; reported by `export`; the log doesn't name the five lock tests one by one).
 9. In their own windows: `cell-spec` and `Karbaft platform audit` each show "waiting on a human" (session 5 can't read these two windows), `accounts` (a container without network), `Karbaft architecture review` (pushing the list of 34 faults), `Mbaneshi karbaft` (one card).
 10. A picture test that sees small changes on long pages (an absolute limit beside the ratio): changes a measure.
 11. Closing the old requests that are finished.
