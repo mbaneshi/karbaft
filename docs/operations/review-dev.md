@@ -1,5 +1,16 @@
 # Whole check on `dev`, by the reviewer (steward worker 3)
 
+**Recipe, all 22 parts on a cloud machine** (4 processors, 16 GB; about 55 min; run nothing beside it):
+1. Tools: rustup (it fetches the pinned Rust), pnpm, Docker, Node 26.15.1 (nodejs.org tarball, check SHASUMS256) first in PATH.
+2. Disk: 55 GB free. Before each run: `CARGO_TARGET_DIR=~/.cargo-target/svelte-rust-stack cargo clean` (one run fills 36 GB).
+3. Docker: `dockerd >dockerd.log 2>&1 &`, then `docker info`; the machine restarts when idle, so check before every run.
+4. Two clean worktrees: the commit to test (detached), and `origin/ci/verdict-gate` for the scripts. It must contain `origin/dev`.
+5. In the tested one: `mkdir -p .cargo; cp .github/ci-cargo.toml .cargo/config.toml`, and export
+   `CARGO_PROFILE_{DEV,TEST}_DEBUG=0 CARGO_PROFILE_{DEV,TEST}_STRIP=symbols`.
+6. `MAC_CHECK_RESULTS=<new folder> MAC_CHECK_PUBLISH=<your-name> <verdict-gate>/scripts/mac-check` in the background;
+   it publishes to `check-results/` itself and runs both browser suites in the Playwright image. Then `scripts/ci-verdict`.
+7. A red part: once more alone (`mac-check --only a,b`), then `ci-verdict reason <name> <part>="why"`. Repair nothing.
+
 | dev | tree | result | tests | results |
 |---|---|---|---|---|
 | 67052936f (v0.18.41) | 274453288669bc7cd106a0c9e4f67b09774ace10 | 22 of 22 green, one run, 3107 s | baseline | `check-results/<tree>/steward-worker-3/21875-1798442105` |
