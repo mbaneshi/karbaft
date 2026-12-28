@@ -1251,6 +1251,28 @@ async fn the_sitemap_lists_translated_posts_and_the_english_blog() {
     assert_eq!(count("/blog/second"), 1, "the Persian post still is");
 }
 
+/// A visitor who follows a language that is not ready is sent back to the base
+/// page, so the sitemap must not send a search engine there.
+#[tokio::test]
+async fn the_sitemap_leaves_out_a_language_that_is_not_ready() {
+    let (app, state, cookie, _d) = persian_site().await;
+    blog_in_english(&app, &state, &cookie).await;
+    let (_, ready) = get(&app, "/sitemap.xml").await;
+    let english = format!("<loc>{}/", abs(&state, "/en"));
+    assert!(ready.contains(&english), "ready, so listed: {ready}");
+
+    // The pages and the post stay translated; the menu's translation is taken back.
+    let menu = json!({"menu://label": "Home", "menu:/about/label": "About"});
+    translate(&state, ("settings", "chrome"), menu, false).await;
+    let (status, xml) = get(&app, "/sitemap.xml").await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(!xml.contains(&abs(&state, "/en")), "{xml}");
+    for path in ["/about", "/blog/first"] {
+        let loc = format!("<loc>{}</loc>", abs(&state, path));
+        assert_eq!(xml.matches(&loc).count(), 1, "{path}: {xml}");
+    }
+}
+
 #[tokio::test]
 #[cfg(feature = "leads")]
 async fn missing_and_import_cover_posts() {

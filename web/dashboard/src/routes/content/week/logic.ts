@@ -19,8 +19,6 @@ export interface Week {
 	channel: boolean;
 	/** Where a channel send goes; null with no channel set up. */
 	handle: string | null;
-	/** Whether the site has a Bale bot to send with. */
-	bot: boolean;
 }
 
 export const loadWeek = (day: string | null) => runCommand<Week>('content.plan.week', day ? { day } : {});

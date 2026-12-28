@@ -433,3 +433,92 @@ async fn only_the_operator_or_system_may_set_prices() {
             .is_err()
     );
 }
+
+/// The clock `minutes` from now, as the system.
+fn system_in(minutes: i64) -> Ctx {
+    let mut ctx = system();
+    ctx.clock = Arc::new(FixedClock(
+        chrono::Utc::now() + chrono::Duration::minutes(minutes),
+    ));
+    ctx
+}
+
+async fn state_of(pool: &sqlx::SqlitePool, h: HoldId) -> String {
+    sqlx::query_scalar("SELECT state FROM wallet_hold WHERE id = ?")
+        .bind(h.0)
+        .fetch_one(pool)
+        .await
+        .unwrap()
+}
+
+/// What happens today, a finding and not a wish: `capture` does not read
+/// `expires_at`, so a hold past its time is still charged as long as no job
+/// or sweep has released it.
+#[tokio::test]
+async fn a_lapsed_hold_is_still_captured_before_its_release_runs() {
+    let t = setup().await;
+    let ctx = system();
+    topup(&WalletCtx::new(&t.pool, &ctx), 1000, "p")
+        .await
+        .unwrap();
+    let h = hold(&WalletCtx::new(&t.pool, &ctx), "ai", "late", 400)
+        .await
+        .unwrap();
+    let late = system_in(wallet::HOLD_MINUTES + 1);
+    capture(&WalletCtx::new(&t.pool, &late), h, 400, "token", 1.0, "p")
+        .await
+        .unwrap();
+    assert_eq!(balances(&t.pool).await, (600, 0));
+    assert_eq!(state_of(&t.pool, h).await, "captured");
+}
+
+/// What happens today, a finding and not a wish: releasing a captured hold
+/// answers `Ok`, changes nothing and gives no money back.
+#[tokio::test]
+async fn releasing_a_captured_hold_gives_nothing_back() {
+    let t = setup().await;
+    let ctx = system();
+    let w = WalletCtx::new(&t.pool, &ctx);
+    topup(&w, 1000, "p").await.unwrap();
+    let h = hold(&w, "ai", "kept", 400).await.unwrap();
+    capture(&w, h, 300, "token", 1.0, "p").await.unwrap();
+    release(&w, h).await.unwrap();
+    assert_eq!(balances(&t.pool).await, (700, 0));
+    assert_eq!(state_of(&t.pool, h).await, "captured");
+    let released = wallet::ledger(&t.pool, None, 10)
+        .await
+        .unwrap()
+        .into_iter()
+        .filter(|e| e.kind == "release")
+        .count();
+    assert_eq!(released, 0);
+}
+
+/// What happens today, a finding and not a wish: a program stopped between
+/// hold and capture leaves the money held after the restart, past its time
+/// too, until a release runs; the late capture is then refused.
+#[tokio::test]
+async fn a_stop_between_hold_and_capture_leaves_the_money_held() {
+    let mut t = setup().await;
+    let ctx = system();
+    topup(&WalletCtx::new(&t.pool, &ctx), 1000, "p")
+        .await
+        .unwrap();
+    let h = hold(&WalletCtx::new(&t.pool, &ctx), "ai", "cut", 700)
+        .await
+        .unwrap();
+    t.pool.close().await;
+    t.pool = db::open(t._dir.path()).await.unwrap();
+
+    let late = system_in(wallet::HOLD_MINUTES + 1);
+    let w = WalletCtx::new(&t.pool, &late);
+    assert_eq!(balances(&t.pool).await, (1000, 700));
+    assert!(matches!(
+        hold(&w, "ai", "next", 400).await,
+        Err(WalletError::InsufficientFunds { .. })
+    ));
+    let clock = late.clock.clone();
+    assert_eq!(release_expired(&t.pool, clock).await.unwrap(), 1);
+    assert_eq!(balances(&t.pool).await, (1000, 0));
+    assert!(capture(&w, h, 700, "token", 1.0, "p").await.is_err());
+}

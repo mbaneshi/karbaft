@@ -141,6 +141,15 @@
 		const c = cx.errorCodes[`${ptr}/${key}`];
 		return c ? fieldMessage(c) : undefined;
 	};
+	// What a save says about the box itself, its looks, what it reads or does:
+	// no field below shows these.
+	const boxErrors = $derived([
+		...new Set(
+			Object.entries(cx.errorCodes)
+				.filter(([k]) => k === ptr || ['style', 'bind', 'on'].some((s) => `${k}/`.startsWith(`${ptr}/${s}/`)))
+				.map(([, c]) => fieldMessage(c))
+		)
+	]);
 	// A container's outline edits its list in place: an empty one gets its list first.
 	$effect.pre(() => {
 		if (container && !block.children) block.children = [];
@@ -221,7 +230,7 @@
 	<div class="head">
 		<h3>{title}</h3>
 	</div>
-	{#each [blockError('type'), blockError('id'), blockError('variant')] as msg}
+	{#each [blockError('type'), blockError('id'), blockError('variant'), ...boxErrors] as msg}
 		{#if msg}<p class="error" role="alert">{msg}</p>{/if}
 	{/each}
 	{#if newer !== undefined}

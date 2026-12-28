@@ -56,17 +56,7 @@ export const USAGE = {
 		storage: 'Storage'
 	},
 	features: {
-		aliases: 'Old addresses with content',
-		cad: 'Drawings',
-		content: 'Content',
-		faq: 'Questions and answers',
 		fleet: 'Fleet',
-		journeys: 'Journeys',
-		leads: 'Leads',
-		mcp: 'Door for outside agents (MCP)',
-		redirects: 'Old addresses',
-		studio: 'Studio',
-		work: 'Tasks'
 	},
 	otherFeature: 'Another feature',
 	units: { '30d': 'one month', '365d': 'one year', message: 'per message' }

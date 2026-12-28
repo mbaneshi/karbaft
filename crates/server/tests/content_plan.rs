@@ -241,3 +241,82 @@ async fn adding_moving_and_cancelling_leave_their_events() {
         .unwrap();
     assert_eq!(left, 0);
 }
+
+/// A person's command at a moment of the test's choosing.
+async fn run_at(s: &AppState, at: &str, name: &str, input: Value) -> Result<Value, CommandError> {
+    let mut ctx = ctx(s, ActorKind::Human);
+    ctx.clock = std::sync::Arc::new(karb_core::clock::FixedClock(at.parse().unwrap()));
+    s.commands.run(&ctx, name, input).await
+}
+
+/// 22:00 UTC is already the next day in Tehran: the plan's day is the site's.
+/// The latest missed day comes first, one day's posts by their id, and the
+/// newest post is first in the list to plan from.
+#[tokio::test]
+async fn the_week_goes_by_the_sites_day_and_says_the_latest_first() {
+    const NIGHT: &str = "2026-06-10T22:00:00Z";
+    let (s, _d) = site().await;
+    let mut posts = Vec::new();
+    for (n, slug) in ["one", "two", "three"].iter().enumerate() {
+        let data = json!({"slug": slug, "title": slug, "body": "متن", "published": false});
+        let at = format!("2026-05-0{}T08:00:00Z", n + 1);
+        let made = run_at(&s, &at, "post.create", json!({ "data": data })).await;
+        posts.push(made.unwrap()["id"].as_str().unwrap().to_owned());
+    }
+    for (id, post, day) in [
+        ("m", 0, "2026-06-01"),
+        ("z", 1, "2026-06-05"),
+        ("a", 2, "2026-06-05"),
+    ] {
+        sqlx::query(
+            "INSERT INTO content_plan (id, post_id, channel, day, created_by, created_at) \
+             VALUES (?, ?, 'site', ?, 'owner-1', '2026-05-01T00:00:00.000Z')",
+        )
+        .bind(id)
+        .bind(&posts[post])
+        .bind(day)
+        .execute(&s.pool)
+        .await
+        .unwrap();
+    }
+    let week = run_at(&s, NIGHT, "content.plan.week", json!({}))
+        .await
+        .unwrap();
+    let ids = |list: &Value| -> Vec<String> {
+        let list = list.as_array().unwrap().iter();
+        list.map(|i| i["id"].as_str().unwrap().to_owned()).collect()
+    };
+    assert_eq!(week["today"], "2026-06-11");
+    assert_eq!(ids(&week["missed"]), ["a", "z", "m"]);
+    posts.reverse();
+    assert_eq!(ids(&week["posts"]), posts);
+
+    let add = |day: &str| json!({"post_id": posts[0], "channel": "bale", "day": day});
+    let late = run_at(&s, NIGHT, "content.plan.add", add("2026-06-10")).await;
+    assert_eq!(message(late.unwrap_err()), "این روز گذشته است.");
+    run_at(&s, NIGHT, "content.plan.add", add("2026-06-11"))
+        .await
+        .unwrap();
+}
+
+#[tokio::test]
+async fn while_content_is_off_the_plan_answers_nothing() {
+    let (s, _d) = site().await;
+    let id = post(&s, "draft", false).await;
+    let planned = json!({"post_id": id, "channel": "site", "day": SATURDAY});
+    let row = run(&s, "content.plan.add", planned.clone()).await.unwrap()["id"].clone();
+    let off = json!({"module": "content", "enabled": false});
+    run(&s, "modules.set_enabled", off).await.unwrap();
+    for (name, input) in [
+        ("content.plan.add", planned),
+        ("content.plan.move", json!({"id": row, "day": FRIDAY})),
+        ("content.plan.cancel", json!({ "id": row })),
+        ("content.plan.week", json!({})),
+    ] {
+        let answer = run(&s, name, input).await;
+        assert!(
+            matches!(answer, Err(CommandError::ModuleDisabled)),
+            "{name}"
+        );
+    }
+}
