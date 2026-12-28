@@ -1,12 +1,13 @@
 # The old pull requests: one list
 
-**Draft, 28 December, 07:34 Tehran. Final when the last 13 verdicts are in.** 71 were open when the list began. 13 wait for a verdict (it comes as `messages-and-looks.md` on `claude/steward-docs-1`), 4 are the founder's (#813 to #816). Compared with `train/v0.18.37` `a76d408cc` by a trial merge, not a build. Since then six are merged and eight closed: 57 of the 71 are open.
+**Final, 28 December, 07:49 Tehran.** 71 were open when the list began; every one has its verdict here. 4 are the founder's (#813 to #816). Compared with `train/v0.18.37` `a76d408cc` by a trial merge, not a build. Since then six are merged and eight closed: 57 of the 71 are open.
 
-**Closed on 28 December at 07:37 Tehran (8):** #892, #917, #1003, #855, #893, #1368, #1408, #1402. All eight branches are still on the server (checked by 13 after the closing). **Finished with v0.18.37 (6):** #1407, #1409, #1410, #1411, #1416 and #1418 are merged, `dev` `302c6c80e`. **Still to close, each with its condition (3):** #797 and #1024 once their replacement is in `dev`; #819 once its table is copied to #826. Asked separately, one by one: #956, #801, #561, #1177.
+**Closed on 28 December at 07:37 Tehran (8):** #892, #917, #1003, #855, #893, #1368, #1408, #1402. All eight branches are still on the server (checked by 13 after the closing). **Finished with v0.18.37 (6):** #1407, #1409, #1410, #1411, #1416 and #1418 are merged, `dev` `302c6c80e`. **Can close now, the founder's word (1):** #1006.
+**Later, each with its condition (5):** #797 and #1024 once their replacement is in `dev`; #819 once its table is copied to #826; #984 once #978's check is rescued without its table; #1001 once its two texts are written again with #972. Asked separately, one by one: #956, #801, #561, #1177.
 
-**Closing means: the request is closed, the branch stays.** Source of each verdict: `docs/old-prs/{channels,files,home,shop,sign-in,documents}.md` on the areas' branches. *Checked by 13* means I looked in the code or the history, not only in that text.
+**Closing means: the request is closed, the branch stays.** Source of each verdict: `docs/old-prs/{channels,files,home,shop,sign-in,documents,kernel,messages-and-looks}.md` on the areas' branches. *Checked by 13* means I looked in the code or the history, not only in that text.
 
-## 1. Finished (6), closed (8), still to close (3), and #561 by itself
+## 1. Finished (6), closed (8), can close now (1), later (5), and #561 by itself
 
 ### Finished: merged with v0.18.37 (6)
 
@@ -42,6 +43,14 @@ Checked by 13: joining them changes no file.
 | #1408 (closed) | a newer PDF library | the library that reads the text does not accept it | nothing to keep; the weekly update offers it again | nothing |
 | #1402 (closed) | trial: a lighter build for the tests | finished, the answer is no: slower (one run each) | the numbers, in `documents.md` | nothing, the numbers are written down |
 
+### From the messages (3)
+
+| Number | In plain words | Reason | Lives on in | Loses if closed |
+|---|---|---|---|---|
+| #1006 | outreach notes "stopped on purpose" instead of "failed" | it cannot happen: no outreach message can be stopped (checked by 13: nothing in the modules, the server or the engine asks for the check) | its branch | nothing today; it comes back the day outreach gets a check |
+| #984 | clears old rows of a table for reminders | the table will not come | #978's check | nothing, **once** #978 is rescued without the table |
+| #1001 | the page says "stopped", not "failed" | written again with #972, in Portuguese too | #972's new branch | the two texts, **until** they are written again |
+
 ### Asked by itself (1)
 
 | Number | In plain words | Reason | Lives on in | Loses if closed |
@@ -70,12 +79,14 @@ Going into v0.18.39, joined by CI throughput: the eight documents (steward's wor
 Second run by 13, joined with `a76d408cc`: its own test passes. Of nine planted faults five turn it red. Four stay green: the lock file (another rule still answers "everything"), a build script, `include_str!`, and a dashboard change that no longer asks for the server's build and the site's browser test. The last is worth a case.
 **A real fault, which its test does not have:** when a file is deleted, the tests that read it from another crate are not named. Deleting `field-codes.json` leaves out `field_messages`, which reads exactly that file; changing the file names it. Reason: it looks for readers of files that exist at HEAD only. Repair: look in the base too, one test case. Owner: contract-crate, behind the one door and the theme reader. Nothing calls the tool yet, and it says itself that it never replaces the whole check.
 
-## 3. Rewrite on the pattern (2)
+## 3. Rewrite on the pattern (4)
 
 | Number | In plain words | Why |
 |---|---|---|
 | #801 | send the setup link again from the demo page | 15 of 17 files conflict; stores a new state the old program does not know: **the founder is asked first** |
 | #883 | the sales desk's stage filter as the kit's own control | conflict; second opinion through session 5 |
+| #986 | a footer with address, hours, groups of links | as a settings group of the server; the founder chooses by picture first. The most useful look for an ordinary business |
+| #924, its second half | a switch that hides the blog's dates and summaries | as written, an older program could no longer read the site's name and logo; as a settings group of the server it can. Its three small repairs are rescued, see below |
 
 ## 4. Waits (20)
 
@@ -96,12 +107,24 @@ Second run by 13, joined with `a76d408cc`: its own test passes. Of nine planted 
 
 The primitives named here for #846, #842 and #1330 are my reading, not the area's word; F may place them elsewhere.
 
-## 5. No verdict yet (13)
+## 5. Rescued, after work (8)
 
-| Area | Owner | Numbers |
+| Number | In plain words | What is taken |
 |---|---|---|
-| messages and reminders | steward | #972 #978 #984 #987 #1001 #1006. #978 is contained in #984, and #972 in all of #978, #984 and #987 |
-| looks and blocks | steward | #876 #950 #986 #1007 #1008 #1013 |
-| the half of #924 | steward | its first commit is in v0.18.37, **the second is not**: a setting that hides dates and summaries, off on existing sites, and "no invented date" for an undated sample post. In v0.18.37 every blog shows them and nothing turns it off. All sample posts in our packs have a date, so none is invented there |
+| #972 with #987 | a module may stop its own message right before it goes | all, joined by hand; F reads the names first |
+| #978 | a reminder is checked before it goes, so a cancelled booking gets none | the check, without its table |
+| #1007 | a box takes a shadow | all, after a join; if chosen by picture |
+| #1013 | a small label or number on a card | all, after a join; if chosen by picture |
+| #876 | a site always light or always dark | the tolerant read at once; the mode as a settings group, if chosen |
+| #950 | a line joins the blocks of a row | the line alone; if chosen |
+| #1008 | a heading in the site's blend | the heading, not the swatches; if chosen |
 
-Sum: 18 + 12 + 1 (#1413) + 1 (#1082) + 2 + 20 + 13 + 4 (#813 to #816) = 71.
+**Three small repairs from #924 are worth doing before the looks.** v0.18.37 shows the blog's dates to every visitor, and two of the three are faults a visitor can see today (read in `dev` by 13, not run):
+
+- **The day before.** The dashboard stores a post's time in UTC and fills in the present hour (`datetime.ts`, `DateTime.svelte`); the page takes the first ten characters (`render.rs`, `day_in` and `jalali_filter`). A post dated between midnight and 03:30 in Tehran shows the day before.
+- **A lost first line.** `themes/default/post.html` drops the whole first line when it only contains the summary mark; the list looks at its beginning.
+- A post without a date, brought in by a pack, gets the day of the import. No pack of ours has such a post.
+
+They store nothing new.
+
+Sum: 21 + 12 + 1 (#1413) + 1 (#1082) + 4 + 20 + 8 + 4 (#813 to #816) = 71.
