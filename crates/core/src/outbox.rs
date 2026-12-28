@@ -21,6 +21,8 @@ use crate::clock::{Clock, to_db};
 use crate::command::{Autonomy, Command, CommandError, FieldErrors};
 use crate::ctx::Ctx;
 use crate::eventlog::{self, NewEvent};
+use crate::module_db::Read;
+use crate::policy::{Decision, Policy, RolePolicy};
 use async_trait::async_trait;
 use chrono::{DateTime, Duration, Utc};
 use schemars::JsonSchema;
@@ -160,7 +162,10 @@ pub async fn run_due(
                     }
                 }
             };
-            let error = result.as_ref().err().map(|e| truncate(&e.to_string()));
+            // A provider may quote what it was given: the text is taken out
+            // before the error is kept, the rest is redacted when read.
+            let error =
+                (result.as_ref().err()).map(|e| truncate(&without_text(&e.to_string(), &body)));
             let was_sent = matches!(outcome, Outcome::Sent(_));
             // The provider has the message by now: recording that must not
             // give up on one failed write (a locked database under a burst, a
@@ -629,6 +634,15 @@ fn mask(recipient: &str) -> String {
     }
 }
 
+/// `error` without the message's text. A text of under 8 characters stays:
+/// it would be found inside ordinary words.
+fn without_text(error: &str, body: &str) -> String {
+    match body.chars().count() {
+        0..8 => error.to_owned(),
+        _ => error.replace(body, "[TEXT]"),
+    }
+}
+
 /// `error` with the recipient and any phone number, email or card number
 /// replaced by a placeholder.
 fn redact_error(error: &str, recipient: &str) -> String {
@@ -734,15 +748,21 @@ pub struct NotGoneOut {
     pub waiting_since: Option<String>,
 }
 
+/// The owner's read of what did not go out, of ALL modules (a message does not
+/// keep which module queued it): it asks for `outbox:retry`. No message text.
 pub async fn not_gone_out(
-    conn: &mut SqliteConnection,
-    now: DateTime<Utc>,
+    ctx: &Ctx,
+    read: &mut Read,
     limit: i64,
-) -> anyhow::Result<NotGoneOut> {
-    let items = failures(&mut *conn, now, limit).await?;
+) -> Result<NotGoneOut, CommandError> {
+    if let Decision::Deny { reason } = RolePolicy.check(&ctx.actor, Retry::PERMISSION) {
+        return Err(CommandError::Forbidden { reason });
+    }
+    let (conn, now) = (read.conn(), ctx.clock.now());
+    let items = failures(&mut *conn, now, limit.clamp(1, 200)).await?;
     let total = failed_count(&mut *conn).await?;
     let undelivered = undelivered_count(&mut *conn, now).await?;
-    let (waiting, waiting_since) = waiting(&mut *conn).await?;
+    let (waiting, waiting_since) = waiting(&mut *conn).await.map_err(anyhow::Error::from)?;
     Ok(NotGoneOut {
         items,
         total,

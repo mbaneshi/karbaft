@@ -8,7 +8,7 @@ use axum::{
     extract::{Query, State},
     routing::get,
 };
-use karb_core::{outbox, policy::Decision};
+use karb_core::{ctx::Ctx, module_db::Read, outbox, policy::Decision};
 use serde::Deserialize;
 use serde_json::Value;
 
@@ -32,16 +32,16 @@ async fn failures(
     if let Decision::Deny { .. } = state.policy.check(&user, "outbox:retry") {
         return Err(Problem::forbidden());
     }
-    let limit = p.limit.unwrap_or(50).clamp(1, 200);
-    let now = state.clock.now();
-    let mut conn = state
-        .pool
-        .acquire()
-        .await
-        .map_err(|e| Problem::internal(&e.into()))?;
-    let all = outbox::not_gone_out(&mut conn, now, limit)
-        .await
-        .map_err(|e| Problem::internal(&e))?;
+    let limit = p.limit.unwrap_or(50);
+    let ctx = Ctx {
+        lang: None,
+        actor: user,
+        clock: state.clock.clone(),
+        ids: state.ids.clone(),
+        cause: None,
+    };
+    let mut read = Read::begin(&state.pool).await?;
+    let all = outbox::not_gone_out(&ctx, &mut read, limit).await?;
     Ok(Json(
         serde_json::to_value(all).map_err(|e| Problem::internal(&e.into()))?,
     ))

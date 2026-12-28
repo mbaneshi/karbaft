@@ -11,6 +11,7 @@ use karb_core::clock::{Clock, to_db};
 use karb_core::command::{Command, CommandError};
 use karb_core::ctx::Ctx;
 use karb_core::ids::UuidV7;
+use karb_core::module_db::Read;
 use karb_core::outbox::{self, Stage};
 use karb_core::{db, retention};
 use sqlx::SqlitePool;
@@ -142,7 +143,7 @@ impl T {
 
     async fn queue(&self, channel: &str, to: &str) -> String {
         let mut tx = self.pool.begin_with("BEGIN IMMEDIATE").await.unwrap();
-        let id = outbox::enqueue(&mut tx, &self.ctx(), channel, to, "یادآوری")
+        let id = outbox::enqueue(&mut tx, &self.ctx(), channel, to, "یادآوری فردا")
             .await
             .unwrap();
         tx.commit().await.unwrap();
@@ -482,4 +483,44 @@ async fn a_message_sent_before_this_is_left_alone() {
     assert_eq!(t.ask().await, (0, 0));
     assert_eq!(t.row("old").await, [None, None, None, None, None]);
     assert_eq!(t.stage("old").await.stage, Stage::Sent);
+}
+
+/// A provider that answers with what it was given.
+struct Echo;
+
+#[async_trait]
+impl SmsProvider for Echo {
+    fn id(&self) -> &'static str {
+        "echo"
+    }
+    async fn send(&self, to: &str, body: &str) -> Result<String, CapabilityError> {
+        Err(CapabilityError::Other(anyhow::anyhow!(
+            "refused {to}: {body}"
+        )))
+    }
+}
+
+#[tokio::test]
+async fn what_did_not_go_out_is_the_owners_and_holds_no_number_and_no_text() {
+    let mut t = T::new().await;
+    t.caps = Capabilities::default().with_sms(Arc::new(Echo));
+    t.queue("sms", TO).await;
+    t.send().await;
+
+    let mut read = Read::begin(&t.pool).await.unwrap();
+    let refused = outbox::not_gone_out(&t.ctx(), &mut read, 50).await;
+    assert!(matches!(refused, Err(CommandError::Forbidden { .. })));
+    let mut ctx = t.ctx();
+    ctx.actor = Actor::job(&["outbox:retry"]);
+    let all = outbox::not_gone_out(&ctx, &mut read, 50).await.unwrap();
+    assert_eq!(all.total, 1);
+    let kept: (String,) = sqlx::query_as("SELECT last_error FROM outbox")
+        .fetch_one(&t.pool)
+        .await
+        .unwrap();
+    for error in [kept.0, all.items[0].error.clone().unwrap()] {
+        assert!(!error.contains("یادآوری فردا"), "{error}");
+        assert!(error.contains("[TEXT]"), "{error}");
+    }
+    assert!(!all.items[0].error.as_ref().unwrap().contains(TO));
 }
