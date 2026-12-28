@@ -1,0 +1,54 @@
+#!/usr/bin/env bash
+# The checks that only read the source tree, without building the server.
+#
+#   scripts/boundary-check            run them (a minute at most; seconds when nothing changed)
+#   scripts/boundary-check --list     say what runs, and what cannot run here
+#
+# Each check is an ordinary test file that uses only the standard library, so
+# it is compiled with rustc alone (no cargo, no dependencies, no server) into
+# target/boundary-check and run against the tree. A test is compiled again only
+# when its file, the shared reader (crates/core/tests/support) or this script
+# is newer than its program.
+#
+# What cannot run without the server (run these with cargo when the change
+# touches them, CI always does):
+#   crates/server/tests/boundary_ratchet.rs  needs serde_json and the server crate
+#   crates/server/tests/names_list.rs        builds the whole app to list its names
+#   crates/core/tests/frozen_migrations.rs   needs sha2 (a core dependency)
+set -euo pipefail
+root=$(git rev-parse --show-toplevel)
+out="$root/target/boundary-check"
+checks=(
+  "crates/core/tests/sdk_boundary.rs crates/core"
+  "crates/core/tests/architecture.rs crates/core"
+  "crates/core/tests/table_writers.rs crates/core"
+  "crates/core/tests/write_rule.rs crates/core"
+  "crates/core/tests/debt_guard.rs crates/core"
+  "crates/server/tests/docker_embeds.rs crates/server"
+)
+if [ "${1:-}" = "--list" ]; then
+  for c in "${checks[@]}"; do echo "runs: ${c%% *}"; done
+  sed -n '/^# What cannot run/,/^set /p' "$0" | sed '$d'
+  exit 0
+fi
+mkdir -p "$out"
+# The tree's path is compiled into each program (CARGO_MANIFEST_DIR): start again if it moved.
+if [ "$(cat "$out/root" 2>/dev/null)" != "$root" ]; then rm -f "$out"/*; echo "$root" > "$out/root"; fi
+status=0
+for c in "${checks[@]}"; do
+  file=${c%% *}; crate=${c##* }
+  name=$(basename "$file" .rs)
+  bin="$out/$name"
+  # A check whose file is gone is red, not skipped (a cached program must not stand in for it).
+  [ -f "$root/$file" ] || { echo "FAIL $name: $file is missing"; status=1; continue; }
+  if [ ! -x "$bin" ] || [ "$root/$file" -nt "$bin" ] || [ "$0" -nt "$bin" ] \
+     || [ -n "$(find "$root/crates/core/tests/support" -newer "$bin" -type f 2>/dev/null | head -1)" ]; then
+    CARGO_MANIFEST_DIR="$root/$crate" rustc --edition 2024 --test "$root/$file" -o "$bin" 2>"$out/$name.err" || { cat "$out/$name.err"; status=1; continue; }
+  fi
+  if CARGO_MANIFEST_DIR="$root/$crate" "$bin" --quiet >"$out/$name.log" 2>&1; then
+    echo "ok   $name"
+  else
+    echo "FAIL $name"; sed -n '/panicked/,$p' "$out/$name.log" | head -20; status=1
+  fi
+done
+exit $status

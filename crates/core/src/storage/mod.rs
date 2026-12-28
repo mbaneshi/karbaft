@@ -24,13 +24,12 @@
 //! `storage_object`) with sizes and types only, never a file name.
 
 pub mod blob;
-pub mod config;
 pub mod content;
 pub mod local;
 pub mod media;
 
+pub use crate::storage_config::{Backend, S3Config, StorageConfig};
 pub use blob::{BlobError, BlobKey, BlobStore, CompletedPart, Disposition, PresignedRequest};
-pub use config::{Backend, S3Config, StorageConfig};
 
 use crate::auth::{Actor, ActorKind, new_token, token_hash};
 use crate::capability::Picture;

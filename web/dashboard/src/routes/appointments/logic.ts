@@ -1,8 +1,8 @@
 /** Appointments: the screens' pure logic (no I/O): switches, their defaults and the hints about them. */
 
-export { ENGINE_DEFAULTS, showValue, siteDefaultHint, withSiteHints, type Settings } from '$lib/switchHints';
+export { ENGINE_DEFAULTS, showValue, siteDefaultHint, withSiteHints, type Settings } from './switchHints';
 import { fillDefaults } from '$lib/entityPayload';
-import { ENGINE_DEFAULTS, type Settings } from '$lib/switchHints';
+import { ENGINE_DEFAULTS, type Settings } from './switchHints';
 import type { ObjectSchema } from '$lib/types';
 
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);

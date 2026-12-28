@@ -2,12 +2,12 @@ import { render, screen } from '@testing-library/svelte';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('$lib/api/modules', () => ({ modules: vi.fn() }));
-vi.mock('$lib/mayRequestSite', () => ({ mayRequestSite: vi.fn() }));
+vi.mock('./mayRequestSite', () => ({ mayRequestSite: vi.fn() }));
 vi.mock('$lib/api/entities', () => ({ listEntities: vi.fn() }));
 
 import * as entities from '$lib/api/entities';
 import * as mods from '$lib/api/modules';
-import * as may from '$lib/mayRequestSite';
+import * as may from './mayRequestSite';
 import type { ModuleInfo } from '$lib/types';
 import NewRequests from './NewRequests.svelte';
 

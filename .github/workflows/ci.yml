@@ -27,6 +27,27 @@ concurrency:
 # A single pull request runs the light set; dev and release carriers run the
 # full one (scripts/ci-scope.sh).
 jobs:
+  # The rules that only read the source (scripts/boundary-check): no cargo, no
+  # server, no waiting for `changes`. It starts at once on GitHub's own machine,
+  # so a broken rule is red within a minute instead of after the queue.
+  boundary:
+    if: github.event.action != 'closed'
+    runs-on: ubuntu-latest
+    env:
+      RUSTUP_TOOLCHAIN: stable
+    steps:
+      # Full history and tags: scripts/boundary-rises reads the commits since a release.
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          fetch-tags: true
+      - name: the rules that read the source
+        run: |
+          rustc --version
+          scripts/boundary-check
+      - name: every raised number says why
+        run: scripts/boundary-rises
+
   # Does this change need the code checks? Pushes to dev always do. A pull
   # request does not when every changed file is under docs/ or a top-level
   # *.md, except docs/architecture/SYSTEM_MAP.md, which a test compares with
@@ -283,7 +304,7 @@ jobs:
         run: >-
           scripts/ci-test --workspace --locked --features mcp,karb-server/charges,karb-server/content,karb-server/channels
           --test mcp_door --test bot_api --test api_keyed --test kernel_invariants --test h0_safety
-          --test reserved_module_prefixes --test features --test api_contract
+          --test reserved_module_prefixes --test features --test api_contract --test names_list
           --test charges --test home_export --test staff
           --test content_delivery --test content_job_only
           --test content_plan --test content_publish
@@ -376,7 +397,7 @@ jobs:
   # job succeeded or was skipped because the change is docs only.
   check:
     if: ${{ !cancelled() && github.event.action != 'closed' }}
-    needs: [changes, web, rust, deploy]
+    needs: [changes, web, rust, deploy, boundary]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4

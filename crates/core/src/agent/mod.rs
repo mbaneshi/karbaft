@@ -4,7 +4,7 @@
 pub mod answer;
 pub mod brain;
 mod record;
-pub mod telemetry;
+pub use crate::capability::telemetry;
 pub mod tools;
 pub mod turn;
 

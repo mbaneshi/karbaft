@@ -13,7 +13,7 @@
 	import { apiReads } from '$lib/view/apiReads';
 	import { ROW_ACTIONS, type RowActions } from '$lib/view/rowActions';
 	import ViewTree from '$lib/view/ViewTree.svelte';
-	import NewRequests from '../NewRequests.svelte';
+	import NewRequests from '../fleet/NewRequests.svelte';
 
 	/**
 	 * The operator home (#804, step 1): the frame only. The content is the
