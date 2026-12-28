@@ -6,7 +6,7 @@
 >
 > v0.18.50 is merged (`dev` 74aa320a2, by `ci-merge`). **The queue stays 057329b8** for v0.18.51: whoever has it running leaves it running; it takes the next complete head on `train/*` by itself, after GitHub's `deploy`. A session whose two hours have ended starts the same command again. The judge stays daaded2dd.
 >
-> #1495 (light CI) is a draft, head ca3407503f73acd8398bcc1b2f652bdc106c4337, on top of dev 74aa320a2: for `7` to read. In it: the checker line of `ci-draw`, the skipped `deploy` in the queue, and a repair of `ci-scope.sh`, which could fail by chance on a long list. `deploy` and its tests do not run while it is a draft.
+> #1495 (light CI) is a draft, head 97d0e07d2c381fd44cbbc007acfe48ec9045fe67, on top of dev 74aa320a2: for `7` to read. In it: the checker line of `ci-draw`, the skipped `deploy` in the queue, and a repair of `ci-scope.sh`, which could fail by chance on a long list. `deploy` and its tests do not run while it is a draft. The gap and the rehearsal are done. **For `1`:** what changes in the release script stands in `docs/operations/2026-12-28-light-ci-five-lines.md` of that branch, under "Before it is merged".
 
 > ## v0.18.50, as it was before the merge
 >
