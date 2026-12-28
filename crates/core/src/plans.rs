@@ -470,7 +470,7 @@ pub async fn checkout(
     subject_id: &str,
     slug: &str,
 ) -> Result<CheckoutStart, CommandError> {
-    crate::settings::ensure_rial_site(pool).await?;
+    crate::settings::ensure_rial(&mut *pool.acquire().await.map_err(db)?).await?;
     let subject_id = subject_id.trim();
     if subject_id.is_empty() || subject_id.len() > 200 {
         return Err(CommandError::Invalid(FieldErrors::root(
