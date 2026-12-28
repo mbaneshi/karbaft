@@ -4,7 +4,7 @@
 2. The document lives **in the module's crate**. The server hands the dashboard only the screens of modules that are on and that this person may see. Menu and pages are made from that list, so no shared file learns a module's name.
 3. The home page needs nothing new for what is a number: it draws what the one door (`ModuleBuilder::waiting`) already says.
 4. **Three of the seven open rows are not needed for the shop's product list:** a module's own view, its own read, and an action in the document. One thing that is not among the seven is needed: a shared list view that can draw a card.
-5. A read without a right that can be checked cannot be written, so it cannot start. The document ships with the module and is **not stored in a site**. Nothing is built before F has read it and the founder has answered. Read from code at `train/v0.18.37` a76d408cc; nothing was tried.
+5. A read without a right that can be checked cannot be written, so it cannot start. The document ships with the module and is **not stored in a site**. The same action, and the same way to declare a read, can serve a public page; what the public may see stays its own declaration. Nothing is built before F has read it and the founder has answered. Read from code at `train/v0.18.37` a76d408cc; nothing was tried.
 
 ## How a module registers the three
 
@@ -69,6 +69,49 @@ Today 177 lines. Needed, in order:
 
 Done when both drawings show the same products at 360 and 1280, off, empty and failed included, and a new module with one screen changes no dashboard file outside its own.
 
+## Can a public page use the same read and the same action?
+
+**Yes for the action. For the read: one way to declare it, but a public read is always its own declaration.** (Read at 302c6c80e; `Caller` read at `refactor/visitor-form-step` 5c869047, not on `dev` yet.)
+
+The two worlds are closer than they look. Both documents are the same `Node` with the same `bind {from, where, limit}`, and a dashboard document can already repeat over a public source (`GET /v1/sources/{name}`). Both sides already run commands through the same gate. What differs is who may, and what may be asked.
+
+| | Today | One contract would be |
+|---|---|---|
+| **Read, dashboard** | seven names, right as a sentence, any person signed in | `for: Person(right)` |
+| **Read, public** | three sources: declared fields only, at most 48 rows, no personal data (checked at start), no value from a visitor, no caller | `for: Visitor`, and **every one of those limits stays** |
+| **Action, dashboard** | a command by name, from code | `on` names a command that accepts `Person` |
+| **Action, public** | a block: only `<type>.intake`. Outside blocks: five reviewed commands marked for visitors | `on` names a command that accepts `Visitor`, under P1's limits |
+
+**The visitor's right is its own value**, never a permission a person could also hold: `Caller::Visitor` on the command, `for: Visitor` on the read. Two rules follow:
+- A read for visitors may be shown on the dashboard. A read for persons can **never** be bound on a public page; the page is refused when saved. So `records` stays off public pages for good.
+- The same data for both means two declarations over one record: `shop.products` gives published products with a few fields; `records` gives everything the person may see. That is not duplication, it is the decision about what the public sees, and it stays in the reviewed list (`REVIEWED_PUBLIC_SOURCES`).
+
+### What each choice costs
+
+| | One contract (my advice) | Two worlds stay |
+|---|---|---|
+| **Gain** | a module learns one form; the assistant and the editor read one list; an action built once works in both places | nothing moves; the public side is reviewed and works |
+| **Work** | `source` becomes a case of the one registration; `on` accepts a visitor command, not only an intake; P1 first | every new ability is built twice: a filter, a refusal in words, an empty state |
+| **Lasting** | one word on each read (`for`); `on` in stored pages may name more commands, so **a stored shape grows**: two releases, first read, then written | none new |
+| **Risk** | one mistake in `for` shows private data to everybody. Hence: no default, the checks at start stay, and the reviewed list stays | the two drift apart, and the difference is found by a customer |
+| **Ways to register** | `source` goes in, so the count returns to 16 | 17 |
+
+### What does not become one
+
+- **The drawing.** A public page is HTML from the server, with at most 2 KiB of script; the dashboard is Svelte. A view is not shared, only its read and its action.
+- **Which action a page may choose.** On a public page the *block* says which commands it can run; the owner or the assistant chooses among those, never from all commands.
+- **A visitor's own choices in a read** (a day, a category). No visitor value reaches a source today (ADR 0036, 6). Free booking times go through a command instead (`appointment.find_slots`), and that stays the way.
+- **"My orders", "my bookings".** That needs a signed-in member and rows that are theirs. Neither side has it. `who-may-call.md` keeps the place free; it is a later question.
+- **Workflow** (first this, then that, with a wait or an approval). Neither document says it, and it should not: a document names one command, and the steps belong to the command. If the founder means that the owner draws the steps, that is a new thing and not in this page.
+
+### Order, if it is one
+
+1. The dashboard first, as above, with `for` on the read from the first day, so nothing has to be renamed.
+2. P1 on shop, as session 6 has it.
+3. Then `on` for one public block with one visitor command. The public names stay as they are until the founder has been asked.
+
+**One consequence now:** if public reads come in, `m.dashboard` is the wrong name for the one registration, and names last. It should be a neutral one, such as `m.surface`. I leave `dashboard` in the sketch until F has chosen.
+
 ## The seven rows
 
 | Row in part 4 | For this page |
@@ -122,4 +165,5 @@ The twelfth, `SiteOverview.svelte`, goes with this proposal for whatever is a co
 1. **F:** is `records` one general read, or one named read per record type?
 2. **F:** may `wording` serve the dashboard too?
 3. **F:** the field `views` is there but refused at first. Agreed, or should it work from the start?
-4. **The founder:** may these names and the one card list be made, with the shop's product list as the only page until it has been seen working?
+4. **F:** one contract for dashboard and public page, or two? If one: which name instead of `dashboard`?
+5. **The founder:** may these names and the one card list be made, with the shop's product list as the only page until it has been seen working?
