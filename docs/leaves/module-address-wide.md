@@ -57,13 +57,26 @@ Recorded on this base before and after, byte for byte. Same: the preview signed 
 junk tag, a POST to the link (405). Recorded before F's changes and not recorded again; the offer tests pass after them. Different: a preview of a missing offer and of `x` now answer the site's not-found page (404),
 before a problem document (404) and a plain-text 400.
 
-## Planted faults
+## What the tests of the door hold
 
-`crates/server/tests/module_address.rs`, a module of its own. Each turned it red, and it is green restored:
+`crates/server/tests/module_address.rs`, two modules of its own, one test each:
 
-- the permission check weakened: a caller without the right got 200 instead of 403;
-- the cookie handed over beside the declared header: the code saw `cookie`, the address had declared only `if-none-match`;
-- a query value that looks like an address followed as the target: `away?to=https://else.example` redirected instead of 404.
+| Test | Holds |
+|---|---|
+| `a_switched_off_module_has_no_address` | a switched-off module's addresses answer 404 and its code does not run |
+| `a_page_for_signed_in_people_refuses_a_visitor` | 401 for a link and for a form; the code does not run |
+| `following_a_link_never_runs_the_modules_own_command` | a command for people runs from a sent form, not from a link, a person's or a visitor's |
+| `a_visitor_cannot_run_another_modules_command` | another module's visitor command does not run, by link (500) or by form (405) |
+| `away_goes_to_https_only` | a stored `http:`, `//`, `javascript:` or empty value redirects nowhere |
+| `see_refuses_control_characters` | tab, line breaks, NUL and DEL in an address inside the site redirect nowhere |
+| `the_public_sample_notes_no_visit` | `note_visit` is false while the public sample is on |
+| `the_modules_code_can_only_read` | a write through the code's `Read` is refused by the database |
+
+`away_must_name_a_field_of_the_modules_own_record` (`public_pages.rs`): the start is refused if the record, its key field or its
+address field is not the module's own. Each test above went red with its check broken, and is green restored.
+
+One exact word about links: a **visitor's** link does run the module's own command **when that command says `VISITOR`**; the demo
+link is that case. What no link runs is a command for people.
 
 ## Not tried
 

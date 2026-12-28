@@ -300,6 +300,12 @@ async fn run(
     }
 }
 
+fn on_this_site(at: &str) -> bool {
+    at.starts_with('/')
+        && !at.starts_with("//")
+        && !at.contains(|c: char| c == '\\' || c.is_control())
+}
+
 async fn send(
     state: &AppState,
     door: &Door,
@@ -331,9 +337,7 @@ async fn send(
             res
         }
         // A path on this site only: `//host` would leave it.
-        Answer::See(at) if at.starts_with('/') && !at.starts_with("//") && !at.contains('\\') => {
-            to(state, StatusCode::SEE_OTHER, &at)
-        }
+        Answer::See(at) if on_this_site(&at) => to(state, StatusCode::SEE_OTHER, &at),
         Answer::See(_) => server_error(state, &door.module, &"the address is not on this site"),
         Answer::Away(key) => kept_address(state, door, &key).await,
         Answer::Run { .. } => server_error(state, &door.module, &"one command an answer"),

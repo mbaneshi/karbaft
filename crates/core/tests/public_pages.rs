@@ -322,6 +322,12 @@ async fn away_must_name_a_field_of_the_modules_own_record() {
     })
     .await;
     assert!(e.contains("away"), "{e}");
+    let e = boot_error(|m| {
+        m.entity::<Thing>();
+        m.public_page(link("/go/{key}", ("pp_thing", "code", "name")));
+    })
+    .await;
+    assert!(e.contains("away"), "{e}");
 }
 
 #[tokio::test]

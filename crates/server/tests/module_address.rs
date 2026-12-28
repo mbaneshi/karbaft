@@ -12,14 +12,53 @@ use karb_core::{
     capability::Capabilities,
     config::Config,
     module::Module,
-    sdk::{Address, AddressRequest, Answer, Entity, ModuleBuilder, PageFuture, Read, Value, json},
+    sdk::{
+        Address, AddressRequest, Answer, Autonomy, Command, CommandError, Ctx, Entity,
+        ModuleBuilder, PageFuture, Read, Value, json,
+    },
     site::SiteModule,
 };
 use karb_server::app::build_app_with;
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::cell::Cell;
 use tower::ServiceExt;
 
-static RUNS: AtomicUsize = AtomicUsize::new(0);
+// Per thread, and a test runs on its own, so the tests cannot count each other.
+thread_local! {
+    /// The address code ran.
+    static RUNS: Cell<usize> = const { Cell::new(0) };
+    /// `probe.note`, the module's own command for people, ran.
+    static NOTED: Cell<usize> = const { Cell::new(0) };
+    /// `other.touch`, another module's visitor command, ran.
+    static TOUCHED: Cell<usize> = const { Cell::new(0) };
+}
+
+fn count(of: &'static std::thread::LocalKey<Cell<usize>>) -> usize {
+    of.with(Cell::get)
+}
+
+macro_rules! probe_command {
+    ($type:ident, $name:literal, $permission:literal, $visitor:literal, $counter:ident) => {
+        struct $type;
+
+        #[async_trait::async_trait]
+        impl Command for $type {
+            const NAME: &'static str = $name;
+            const DESCRIPTION: &'static str = "Counts that it ran.";
+            const PERMISSION: &'static str = $permission;
+            const AUTONOMY: Autonomy = Autonomy::Never;
+            const VISITOR: bool = $visitor;
+            type Input = Value;
+            type Output = Value;
+
+            async fn execute(&self, _: &Ctx, _: Value) -> Result<Value, CommandError> {
+                $counter.set($counter.get() + 1);
+                Ok(json!({}))
+            }
+        }
+    };
+}
+probe_command!(Note, "probe.note", "probe:note", false, NOTED);
+probe_command!(Touch, "other.touch", "other:touch", true, TOUCHED);
 
 #[derive(serde::Serialize, serde::Deserialize, schemars::JsonSchema)]
 struct Link {
@@ -34,10 +73,14 @@ impl Entity for Link {
     const TITLE_FIELD: &'static str = "key";
 }
 
-fn told(_: &mut Read, asked: AddressRequest) -> PageFuture<'_, Answer> {
-    RUNS.fetch_add(1, Ordering::SeqCst);
+fn told(read: &mut Read, asked: AddressRequest) -> PageFuture<'_, Answer> {
+    RUNS.set(RUNS.get() + 1);
     Box::pin(async move {
         let answer = match asked.params["what"].as_str() {
+            "write" => {
+                let tried = sqlx::query("DELETE FROM roles").execute(read.conn()).await;
+                Answer::Json(json!({"refused": tried.err().map(|e| e.to_string())}))
+            }
             "see" => Answer::See(asked.query["to"].clone()),
             "away" => Answer::Away(asked.query["to"].clone()),
             "file" => Answer::File {
@@ -47,6 +90,16 @@ fn told(_: &mut Read, asked: AddressRequest) -> PageFuture<'_, Answer> {
             "refused" => Answer::Refused {
                 data: json!({}),
                 errors: [("name".to_owned(), "missing".to_owned())].into(),
+            },
+            "note" => Answer::Run {
+                command: "probe.note",
+                input: json!({}),
+                then: Box::new(Answer::Json(json!({}))),
+            },
+            "touch" => Answer::Run {
+                command: "other.touch",
+                input: json!({}),
+                then: Box::new(Answer::Json(json!({}))),
             },
             "run" => Answer::Run {
                 command: "modules.set_enabled",
@@ -72,6 +125,7 @@ impl Module for Probe {
     }
     fn register(&self, m: &mut ModuleBuilder) {
         m.entity::<Link>();
+        m.command(Note);
         m.templates(&[("probe/x.html", "<p>{{ errors.name }}</p>")]);
         m.public_page(Address::Person {
             path: "/probe/{what}",
@@ -92,6 +146,17 @@ impl Module for Probe {
     }
 }
 
+struct Other;
+
+impl Module for Other {
+    fn manifest(&self) -> &'static str {
+        "id = \"other\"\nversion = \"0.1.0\"\nlabel = \"other\"\nkernel = \">=0.0.1\"\n"
+    }
+    fn register(&self, m: &mut ModuleBuilder) {
+        m.command(Touch);
+    }
+}
+
 struct Site {
     app: Router,
     state: karb_server::app::AppState,
@@ -100,7 +165,8 @@ struct Site {
 
 async fn site() -> Site {
     let dir = tempfile::tempdir().unwrap();
-    let modules: Vec<Box<dyn Module>> = vec![Box::new(SiteModule), Box::new(Probe)];
+    let modules: Vec<Box<dyn Module>> =
+        vec![Box::new(SiteModule), Box::new(Probe), Box::new(Other)];
     let config = Config::minimal(dir.path());
     let (app, state) = build_app_with(config, modules, Capabilities::default())
         .await
@@ -140,7 +206,6 @@ impl Site {
     }
 }
 
-/// One test: the count of runs is shared by the process.
 #[tokio::test]
 async fn every_check_runs_before_the_modules_code() {
     let s = site().await;
@@ -159,7 +224,7 @@ async fn every_check_runs_before_the_modules_code() {
     };
     let (status, _, _) = send(&s.app, as_("/v1/probe/who", &viewer)).await;
     assert_eq!(status, StatusCode::FORBIDDEN);
-    assert_eq!(RUNS.load(Ordering::SeqCst), 0, "the code ran for them");
+    assert_eq!(count(&RUNS), 0, "the code ran for them");
     let admin = s.cookie("boss", "admin").await;
     let (status, headers, body) = send(&s.app, as_("/v1/probe/who", &admin)).await;
     assert_eq!(status, StatusCode::OK, "{body}");
@@ -205,10 +270,10 @@ async fn every_check_runs_before_the_modules_code() {
     };
     let (_, _, body) = send(&s.app, form("same-origin")).await;
     assert!(body.contains("[\"a\",\"1\"]"), "{body}");
-    let before = RUNS.load(Ordering::SeqCst);
+    let before = count(&RUNS);
     let (status, _, _) = send(&s.app, form("cross-site")).await;
     assert_eq!(status, StatusCode::FORBIDDEN);
-    assert_eq!(RUNS.load(Ordering::SeqCst), before);
+    assert_eq!(count(&RUNS), before);
 
     // The typed answers, and where they may not send anybody.
     let (status, h, _) = s.get("/probe/see?to=/plans").await;
@@ -255,6 +320,148 @@ async fn every_check_runs_before_the_modules_code() {
     let (status, _, body) = s.get("/probe/refused").await;
     assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
     assert!(body.contains("<p>missing</p>"), "{body}");
+}
+
+impl Site {
+    async fn get_as(&self, uri: &str, cookie: &str) -> (StatusCode, HeaderMap, String) {
+        let req = Request::get(uri).header(header::COOKIE, cookie);
+        send(&self.app, req.body(Body::empty()).unwrap()).await
+    }
+
+    /// Posts an empty form from the site itself.
+    async fn post(&self, uri: &str, cookie: Option<&str>) -> StatusCode {
+        let mut req = Request::post(uri)
+            .header(header::CONTENT_TYPE, "application/x-www-form-urlencoded")
+            .header("sec-fetch-site", "same-origin");
+        if let Some(cookie) = cookie {
+            req = req.header(header::COOKIE, cookie);
+        }
+        send(&self.app, req.body(Body::empty()).unwrap()).await.0
+    }
+}
+
+#[tokio::test]
+async fn a_switched_off_module_has_no_address() {
+    let s = site().await;
+    let admin = s.cookie("boss", "admin").await;
+    assert_eq!(s.get("/probe/who").await.0, StatusCode::OK);
+    assert_eq!(s.get_as("/v1/probe/who", &admin).await.0, StatusCode::OK);
+    let off = json!({"module": "probe", "enabled": false}).to_string();
+    let req = Request::post("/v1/commands/modules.set_enabled")
+        .header(header::COOKIE, &admin)
+        .header(header::CONTENT_TYPE, "application/json")
+        .body(Body::from(off))
+        .unwrap();
+    let (status, _, body) = send(&s.app, req).await;
+    assert!(status.is_success(), "{body}");
+    let ran = count(&RUNS);
+    assert_eq!(s.get("/probe/who").await.0, StatusCode::NOT_FOUND);
+    let person = s.get_as("/v1/probe/who", &admin).await.0;
+    assert_eq!(person, StatusCode::NOT_FOUND);
+    assert_eq!(count(&RUNS), ran);
+}
+
+#[tokio::test]
+async fn a_page_for_signed_in_people_refuses_a_visitor() {
+    let s = site().await;
+    assert_eq!(s.get("/v1/probe/who").await.0, StatusCode::UNAUTHORIZED);
+    let posted = s.post("/v1/probe/who", None).await;
+    assert_eq!(posted, StatusCode::UNAUTHORIZED);
+    assert_eq!(count(&RUNS), 0, "the code ran for a visitor");
+}
+
+#[tokio::test]
+async fn following_a_link_never_runs_the_modules_own_command() {
+    let s = site().await;
+    let admin = s.cookie("boss", "admin").await;
+    let followed = s.get_as("/v1/probe/note", &admin).await.0;
+    assert_eq!(followed, StatusCode::INTERNAL_SERVER_ERROR);
+    let visitor = s.get("/probe/note").await.0;
+    assert_eq!(visitor, StatusCode::INTERNAL_SERVER_ERROR);
+    assert_eq!(count(&NOTED), 0);
+    // The same command does run from a sent form.
+    let sent = s.post("/v1/probe/note", Some(&admin)).await;
+    assert_eq!(sent, StatusCode::OK);
+    assert_eq!(count(&NOTED), 1);
+}
+
+#[tokio::test]
+async fn a_visitor_cannot_run_another_modules_command() {
+    let s = site().await;
+    // It is a command a visitor may run, so only whose it is stops it here.
+    assert!(s.state.commands.visitor_permission("other.touch").is_some());
+    let linked = s.get("/probe/touch").await.0;
+    assert_eq!(linked, StatusCode::INTERNAL_SERVER_ERROR);
+    let sent = s.post("/probe/touch", None).await;
+    assert_eq!(sent, StatusCode::METHOD_NOT_ALLOWED);
+    assert_eq!(count(&TOUCHED), 0);
+}
+
+#[tokio::test]
+async fn away_goes_to_https_only() {
+    let s = site().await;
+    let admin = s.cookie("boss", "admin").await;
+    for (key, url, want) in [
+        ("a", "https://sample.example/x", StatusCode::FOUND),
+        (
+            "b",
+            "http://sample.example/x",
+            StatusCode::INTERNAL_SERVER_ERROR,
+        ),
+        ("c", "//sample.example/x", StatusCode::INTERNAL_SERVER_ERROR),
+        ("d", "javascript:1", StatusCode::INTERNAL_SERVER_ERROR),
+        ("e", "", StatusCode::INTERNAL_SERVER_ERROR),
+    ] {
+        let kept = json!({"data": {"key": key, "url": url}});
+        let req = Request::post("/v1/entities/probe_link")
+            .header(header::COOKIE, &admin)
+            .header(header::CONTENT_TYPE, "application/json")
+            .body(Body::from(kept.to_string()))
+            .unwrap();
+        let (status, _, body) = send(&s.app, req).await;
+        assert!(status.is_success(), "{body}");
+        let (status, h, _) = s.get(&format!("/probe/away?to={key}")).await;
+        assert_eq!(status, want, "{url:?}");
+        assert_eq!(h.contains_key(header::LOCATION), key == "a", "{url:?}");
+    }
+}
+
+#[tokio::test]
+async fn see_refuses_control_characters() {
+    let s = site().await;
+    for at in ["/%09/else.example", "/a%0Ab", "/a%0Db", "/a%00b", "/a%7Fb"] {
+        let (status, h, _) = s.get(&format!("/probe/see?to={at}")).await;
+        assert_eq!(status, StatusCode::INTERNAL_SERVER_ERROR, "{at}");
+        assert!(!h.contains_key(header::LOCATION), "{at}");
+    }
+}
+
+#[tokio::test]
+async fn the_public_sample_notes_no_visit() {
+    let s = site().await;
+    let admin = s.cookie("boss", "admin").await;
+    let (_, _, body) = s.get("/probe/who").await;
+    assert!(body.contains("\"note_visit\":true"), "{body}");
+    let (_, _, body) = s.get_as("/v1/settings/public_sample", &admin).await;
+    let version = serde_json::from_str::<Value>(&body).unwrap()["version"].clone();
+    let on = json!({"value": {"forms_closed": true}, "version": version});
+    let req = Request::put("/v1/settings/public_sample")
+        .header(header::COOKIE, &admin)
+        .header(header::CONTENT_TYPE, "application/json")
+        .body(Body::from(on.to_string()))
+        .unwrap();
+    let (status, _, body) = send(&s.app, req).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let (_, _, body) = s.get("/probe/who").await;
+    assert!(body.contains("\"note_visit\":false"), "{body}");
+}
+
+#[tokio::test]
+async fn the_modules_code_can_only_read() {
+    let s = site().await;
+    let (status, _, body) = s.get("/probe/write").await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert!(body.contains("readonly database"), "{body}");
 }
 
 /// The checks stand in one file, so nothing else may mount an address.
