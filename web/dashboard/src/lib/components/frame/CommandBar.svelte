@@ -27,7 +27,8 @@
 		// `code` is the physical key, so it works on a Persian layout too.
 		if (e.code !== 'KeyK' || !(e.ctrlKey || e.metaKey) || e.isComposing) return;
 		// Never on top of another dialog: leaving it could drop what was typed there.
-		if (!open && document.querySelector('[role="dialog"]')) return;
+		// One that is closing no longer counts, this search included: Esc then Ctrl+K opens it again.
+		if (!open && document.querySelector('[role="dialog"]:not([data-state="closed"])')) return;
 		e.preventDefault();
 		show(!open);
 	}

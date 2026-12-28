@@ -2,22 +2,22 @@
 /* Manifest: dashboard. */
 
 :root {
-	--color-surface-page: #f6f7f8;
+	--color-surface-page: #fff8ed;
 	--color-surface-raised: #ffffff;
-	--color-surface-sunken: #eef1f3;
-	--color-surface-hover: #e9edf0;
+	--color-surface-sunken: #f9f1e4;
+	--color-surface-hover: #eaf4f2;
 	--color-surface-selected: #d6ebe8;
 	--color-surface-inverse: #006b70;
-	--color-text-default: #14191d;
-	--color-text-muted: #5b6670;
+	--color-text-default: #11262d;
+	--color-text-muted: #4d6269;
 	--color-text-on-inverse: #ffffff;
 	--color-text-brand: #006b70;
 	--color-text-on-state: #ffffff;
-	--color-accent-default: #006b70;
-	--color-accent-on-accent: #ffffff;
-	--color-accent-edge: #006b70;
-	--color-border-default: #e1e5e9;
-	--color-border-strong: #7f8a94;
+	--color-accent-default: #f2b84b;
+	--color-accent-on-accent: #11262d;
+	--color-accent-edge: #9a6700;
+	--color-border-default: #e3d9c9;
+	--color-border-strong: #6e8288;
 	--color-state-danger: #b3261e;
 	--color-state-success: #1b7f4b;
 	--color-state-warning: #8a5a00;
@@ -63,22 +63,20 @@
 }
 
 :root[data-mode='dark'] {
-	--color-surface-page: #0e1114;
-	--color-surface-raised: #161a1e;
-	--color-surface-sunken: #090b0d;
-	--color-surface-hover: #1d2328;
+	--color-surface-page: #0a181d;
+	--color-surface-raised: #11262d;
+	--color-surface-sunken: #061115;
+	--color-surface-hover: #18343c;
 	--color-surface-selected: #1f424b;
 	--color-surface-inverse: #38c8be;
-	--color-text-default: #eef1f3;
-	--color-text-muted: #a2adb6;
-	--color-text-on-inverse: #0e1114;
+	--color-text-default: #fff8ed;
+	--color-text-muted: #9cc2c7;
+	--color-text-on-inverse: #0a181d;
 	--color-text-brand: #38c8be;
-	--color-text-on-state: #0e1114;
-	--color-accent-default: #38c8be;
-	--color-accent-on-accent: #0e1114;
-	--color-accent-edge: #38c8be;
-	--color-border-default: #262c32;
-	--color-border-strong: #66727c;
+	--color-text-on-state: #0a181d;
+	--color-accent-edge: #f2b84b;
+	--color-border-default: #26434b;
+	--color-border-strong: #5e838c;
 	--color-state-danger: #ff8f86;
 	--color-state-success: #6fd39b;
 	--color-state-warning: #f0bd5a;

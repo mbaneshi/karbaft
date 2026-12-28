@@ -7,16 +7,16 @@
       "color": {
         "surface": {
           "page": {
-            "$value": "{color.gray.50}"
+            "$value": "{color.ivory.50}"
           },
           "raised": {
             "$value": "{color.neutral.0}"
           },
           "sunken": {
-            "$value": "{color.gray.100}"
+            "$value": "{color.ivory.100}"
           },
           "hover": {
-            "$value": "{color.gray.150}"
+            "$value": "{color.teal.50}"
           },
           "selected": {
             "$value": "{color.teal.100}"
@@ -27,10 +27,10 @@
         },
         "text": {
           "default": {
-            "$value": "{color.gray.900}"
+            "$value": "{color.ink.900}"
           },
           "muted": {
-            "$value": "{color.gray.600}"
+            "$value": "{color.ink.700}"
           },
           "on-inverse": {
             "$value": "{color.neutral.0}"
@@ -44,21 +44,21 @@
         },
         "border": {
           "default": {
-            "$value": "{color.gray.200}"
+            "$value": "{color.ivory.300}"
           },
           "strong": {
-            "$value": "{color.gray.500}"
+            "$value": "{color.ink.500}"
           }
         },
         "accent": {
           "default": {
-            "$value": "{color.teal.700}"
+            "$value": "{color.saffron.500}"
           },
           "on-accent": {
-            "$value": "{color.neutral.0}"
+            "$value": "{color.ink.900}"
           },
           "edge": {
-            "$value": "{color.teal.700}"
+            "$value": "{color.saffron.700}"
           }
         },
         "state": {
@@ -128,16 +128,16 @@
       "color": {
         "surface": {
           "page": {
-            "$value": "{color.gray.950}"
+            "$value": "{color.ink.950}"
           },
           "raised": {
-            "$value": "{color.gray.860}"
+            "$value": "{color.ink.900}"
           },
           "sunken": {
-            "$value": "{color.gray.990}"
+            "$value": "{color.ink.990}"
           },
           "hover": {
-            "$value": "{color.gray.830}"
+            "$value": "{color.ink.860}"
           },
           "selected": {
             "$value": "{color.ink.840}"
@@ -148,38 +148,38 @@
         },
         "text": {
           "default": {
-            "$value": "{color.gray.100}"
+            "$value": "{color.ivory.50}"
           },
           "muted": {
-            "$value": "{color.gray.400}"
+            "$value": "{color.ink.200}"
           },
           "on-inverse": {
-            "$value": "{color.gray.950}"
+            "$value": "{color.ink.950}"
           },
           "brand": {
             "$value": "{color.teal.300}"
           },
           "on-state": {
-            "$value": "{color.gray.950}"
+            "$value": "{color.ink.950}"
           }
         },
         "accent": {
           "default": {
-            "$value": "{color.teal.300}"
+            "$value": "{color.saffron.500}"
           },
           "on-accent": {
-            "$value": "{color.gray.950}"
+            "$value": "{color.ink.900}"
           },
           "edge": {
-            "$value": "{color.teal.300}"
+            "$value": "{color.saffron.500}"
           }
         },
         "border": {
           "default": {
-            "$value": "{color.gray.780}"
+            "$value": "{color.ink.800}"
           },
           "strong": {
-            "$value": "{color.gray.700}"
+            "$value": "{color.ink.600}"
           }
         },
         "state": {
