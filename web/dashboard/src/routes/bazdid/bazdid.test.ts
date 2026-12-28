@@ -25,8 +25,7 @@ vi.mock('$lib/api/bazdid', async (orig) => {
 import * as api from '$lib/api/bazdid';
 import { BAZDID } from '$lib/messages/bazdid';
 import { KIT_DATA } from '$lib/messages/kit-data';
-import { TREE_KEY } from '$lib/screens';
-import { drawing, settle } from '$lib/testing/drawing';
+import { settle } from '$lib/testing/drawing';
 import Layout from './+layout.svelte';
 import Overview from './+page.svelte';
 import Pages from './pages/+page.svelte';
@@ -100,20 +99,12 @@ describe('bazdid layout', () => {
 	});
 });
 
-/** Both drawings of the overview: the route's own markup, and its screen document through the tree. */
-describe.each([
-	['as today', false],
-	['from its document', true]
-])('bazdid overview, %s', (_, tree) => {
-	beforeEach(() => (tree ? localStorage.setItem(TREE_KEY, '1') : localStorage.removeItem(TREE_KEY)));
-	afterEach(() => localStorage.removeItem(TREE_KEY));
-
-	it('is drawn by the route or by its document, as the switch says', async () => {
+describe('bazdid overview', () => {
+	it('is drawn from its screen document', async () => {
 		vi.mocked(api.overview).mockResolvedValue(OVERVIEW);
 		const { container } = render(Overview);
 		await screen.findByRole('article', { name: BAZDID.visitorsTitle });
-		expect(container.querySelectorAll('.view-grid')).toHaveLength(tree ? 1 : 0);
-		expect(container.querySelectorAll('[data-testid="totals"]')).toHaveLength(tree ? 0 : 1);
+		expect(container.querySelectorAll('.view-grid')).toHaveLength(1);
 	});
 
 	it('shows the four totals and the trend; asks without compare by default', async () => {
@@ -146,6 +137,7 @@ describe.each([
 		render(Overview);
 		expect(await screen.findByText(BAZDID.emptyWhy)).toBeInTheDocument();
 		expect(screen.getByText(BAZDID.emptyWhy)).toHaveTextContent('GPC');
+		expect(screen.queryByRole('region', { name: BAZDID.trend })).toBeNull();
 	});
 
 	it('shows an error with a retry that asks again', async () => {
@@ -158,95 +150,31 @@ describe.each([
 	});
 });
 
-describe('bazdid overview from its document', () => {
-	afterEach(() => localStorage.removeItem(TREE_KEY));
-
-	/** Renders the overview with the switch off or on and lets the read settle. */
-	async function drawn(tree: boolean) {
-		if (tree) localStorage.setItem(TREE_KEY, '1');
-		else localStorage.removeItem(TREE_KEY);
-		const view = render(Overview);
+describe('bazdid overview, what the document declares', () => {
+	it('names the totals', async () => {
+		vi.mocked(api.overview).mockResolvedValue(OVERVIEW);
+		render(Overview);
 		await settle();
-		return view;
-	}
-
-	it('draws the same cards and the same panel as the route', async () => {
-		nav.url = new URL(`http://x/bazdid${Q}&compare=1`);
-		vi.mocked(api.overview).mockResolvedValue(OVERVIEW);
-		const parts = (c: HTMLElement) => ({
-			cards: [...c.querySelectorAll('article.stat')].map(drawing),
-			panel: drawing(c.querySelector('section.report')!)
-		});
-
-		const today = await drawn(false);
-		expect(today.container.querySelector('[data-testid="totals"]')).not.toBeNull();
-		expect(today.container.querySelector('.view-grid')).toBeNull();
-		const want = parts(today.container);
-		today.unmount();
-
-		const fromTree = await drawn(true);
-		expect(fromTree.container.querySelector('.view-grid')).not.toBeNull();
-		expect(fromTree.container.querySelector('[data-testid="totals"]')).toBeNull();
-		const got = parts(fromTree.container);
-
-		expect(want.cards).toHaveLength(4);
-		expect(got.cards).toEqual(want.cards);
-		expect(got.panel).toBe(want.panel);
-		// the previous period and the trend strip's two labels are in what was compared
-		expect(want.cards[0]).toContain('۱۵۰');
-		expect(want.cards[0]).toContain('class="ends');
-		expect(api.overview).toHaveBeenCalledTimes(2);
-	});
-
-	it('names the totals as the route does', async () => {
-		vi.mocked(api.overview).mockResolvedValue(OVERVIEW);
-		for (const tree of [false, true]) {
-			const view = await drawn(tree);
-			const region = screen.getByRole('region', { name: BAZDID.section.overview });
-			expect(within(region).getByRole('heading', { level: 2, name: BAZDID.section.overview })).toHaveClass('kit-visually-hidden');
-			expect(within(region).getAllByRole('article').map((a) => a.getAttribute('aria-label'))).toEqual([
-				BAZDID.visitorsTitle,
-				BAZDID.views,
-				BAZDID.avgTime,
-				BAZDID.bounce
-			]);
-			view.unmount();
-		}
-	});
-
-	it("waiting, failed and empty are the route's own drawing", async () => {
-		const states: [string, () => void][] = [
-			['waiting', () => vi.mocked(api.overview).mockReturnValue(new Promise(() => {}))],
-			['failed', () => vi.mocked(api.overview).mockRejectedValue(new Error('offline'))],
-			[
-				'empty',
-				() => vi.mocked(api.overview).mockResolvedValue({ ...OVERVIEW, totals: { visitors: 0, views: 0, avg_seconds: 0, bounce_rate: 0 }, previous: null })
-			]
-		];
-		for (const [state, mock] of states) {
-			mock();
-			const today = await drawn(false);
-			const want = drawing(today.container);
-			today.unmount();
-			const fromTree = await drawn(true);
-			expect(drawing(fromTree.container), state).toBe(want);
-			expect(fromTree.container.querySelector('.view-grid'), state).toBeNull();
-			fromTree.unmount();
-		}
+		const region = screen.getByRole('region', { name: BAZDID.section.overview });
+		expect(within(region).getByRole('heading', { level: 2, name: BAZDID.section.overview })).toHaveClass('kit-visually-hidden');
+		expect(within(region).getAllByRole('article').map((a) => a.getAttribute('aria-label'))).toEqual([
+			BAZDID.visitorsTitle,
+			BAZDID.views,
+			BAZDID.avgTime,
+			BAZDID.bounce
+		]);
 	});
 
 	it('without compare shows no previous period even when the answer carries one', async () => {
 		// the address has no compare; the answer holds a previous period all the same
 		vi.mocked(api.overview).mockResolvedValue(OVERVIEW);
-		for (const tree of [false, true]) {
-			const view = await drawn(tree);
-			const cards = screen.getAllByRole('article');
-			expect(cards).toHaveLength(4);
-			for (const card of cards) {
-				expect(card, `${tree}`).toHaveTextContent(KIT_DATA.noPrevious);
-				expect(card, `${tree}`).not.toHaveTextContent('۱۵۰');
-			}
-			view.unmount();
+		render(Overview);
+		await settle();
+		const cards = screen.getAllByRole('article');
+		expect(cards).toHaveLength(4);
+		for (const card of cards) {
+			expect(card).toHaveTextContent(KIT_DATA.noPrevious);
+			expect(card).not.toHaveTextContent('۱۵۰');
 		}
 	});
 
@@ -254,12 +182,10 @@ describe('bazdid overview from its document', () => {
 		vi.mocked(api.overview).mockResolvedValue(OVERVIEW);
 		const caption = rangeText({ from: '2026-12-02', to: '2026-12-08' });
 		expect(caption).not.toBe('');
-		for (const tree of [false, true]) {
-			const view = await drawn(tree);
-			const panel = screen.getByRole('region', { name: BAZDID.trend });
-			expect(within(panel).getByText(caption), `${tree}`).toHaveClass('caption');
-			view.unmount();
-		}
+		render(Overview);
+		await settle();
+		const panel = screen.getByRole('region', { name: BAZDID.trend });
+		expect(within(panel).getByText(caption)).toHaveClass('caption');
 	});
 });
 
