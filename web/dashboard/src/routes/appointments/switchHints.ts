@@ -2,7 +2,7 @@
 import { faDigits } from '$lib/components/digits';
 import { LOCALE, resolve } from '$lib/i18n';
 import { KIT } from '$lib/messages/kit';
-import { SWITCHES } from '../routes/appointments/messages';
+import { SWITCHES } from './messages';
 import type { FieldSchema, ObjectSchema } from '$lib/types';
 
 export type Settings = Record<string, unknown>;
