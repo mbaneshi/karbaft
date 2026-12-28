@@ -141,8 +141,14 @@ steps!(
     Enter { Fade = "fade", Rise = "rise", Zoom = "zoom" }
 );
 steps!(
-    #[schemars(extend("x-labels" = ["برخاستن", "درخشش"]))]
-    Hover { Lift = "lift", Glow = "glow" }
+    #[schemars(extend("x-labels" = ["برخاستن", "درخشش", "بزرگ‌شدن", "خط زیر پیوند",
+        "نوار زیر پیوند"]))]
+    Hover { Lift = "lift", Glow = "glow", Grow = "grow", Underline = "underline", Bar = "bar" }
+);
+// A box's shadow: `none` also removes the one a look gives it.
+steps!(
+    #[schemars(extend("x-labels" = ["بدون سایه", "ملایم", "عمیق", "سخت"]))]
+    Shadow { None = "none", Soft = "soft", Deep = "deep", Hard = "hard" }
 );
 // A text node's size (#670 package 1): the type steps, and `2xl` between
 // `xl` and `display`.

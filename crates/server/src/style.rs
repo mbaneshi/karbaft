@@ -11,7 +11,7 @@ use karb_core::site::theme::ThemeSettings;
 use karb_core::site::{Band, Section, Style, Surface};
 use karb_core::theme::scale::{
     Align, Columns, Css, Direction, Enter, Flow, HeightStep, Hover, Justify, RadiusStep,
-    Responsive, Scales, Screen, Scrim, SizeStep, SpaceStep, Span, SpanRows, Stay, Tracks,
+    Responsive, Scales, Screen, Scrim, Shadow, SizeStep, SpaceStep, Span, SpanRows, Stay, Tracks,
 };
 use karb_core::theme::{css_name, palette};
 use std::collections::BTreeSet;
@@ -44,6 +44,7 @@ pub fn layout_steps(st: &Style) -> Vec<LayoutStep> {
         ("radius", one(st.radius.map(RadiusStep::name))),
         ("height", one(st.height.map(HeightStep::name))),
         ("scrim", one(st.scrim.map(Scrim::name))),
+        ("shadow", one(st.shadow.map(Shadow::name))),
     ];
     let steps = keys.into_iter();
     steps
@@ -206,6 +207,82 @@ pub fn place_steps(p: &Placed) -> Vec<PlaceStep> {
     out
 }
 
+/// The `box-shadow` of a shadow step, from colours the derivation wrote.
+/// `hard` goes to the end of the line: `--shadow-end` turns it right to left,
+/// `--shadow-ink` is the text colour of the ground the box stands on.
+fn shadow_value(step: &str) -> Option<&'static str> {
+    Some(match step {
+        "none" => "none",
+        "soft" => "0 .25rem .75rem -.25rem var(--color-overlay-scrim),var(--shadow-edge,0 0 #0000)",
+        "deep" => "var(--shadow-overlay),var(--shadow-edge,0 0 #0000)",
+        "hard" => "calc(var(--shadow-end) * .375rem) .375rem 0 var(--shadow-ink)",
+        _ => return None,
+    })
+}
+
+/// A box's shadow at one step. A box with its own surface takes a `hard`
+/// shadow's ink from what it stands on: the section, or the painted box it
+/// sits in. Only the selectors' weight orders these rules.
+fn shadow_rules(step: &str, sel: &str) -> Option<Vec<String>> {
+    let value = shadow_value(step)?;
+    let mut out = vec![format!("{sel}{{box-shadow:{value}}}")];
+    if step == "none" {
+        return Some(out);
+    }
+    // Forced colours draw no shadow: an edge that takes no room.
+    out.push(format!(
+        "@media (forced-colors:active){{{sel}{{outline:1px solid CanvasText}}}}"
+    ));
+    // A dark shadow gives almost no depth on a dark page: a faint lighter
+    // edge does, in dark mode only, chosen by the system or the visitor.
+    if step == "soft" || step == "deep" {
+        let edge =
+            "--shadow-edge:0 0 0 1px color-mix(in srgb,var(--color-text-default) 14%,transparent)";
+        out.extend([
+            format!(
+                "@media (prefers-color-scheme:dark){{html:not([data-color-mode='light']) {sel}{{{edge}}}}}"
+            ),
+            format!("html[data-color-mode='dark'] {sel}{{{edge}}}"),
+        ]);
+    }
+    if step == "hard" {
+        out.extend([
+            format!("{sel}{{--shadow-end:1;--shadow-ink:var(--color-text-default)}}"),
+            format!("{sel}:dir(rtl){{--shadow-end:-1}}"),
+            "section{--ink-0:var(--color-text-default)}".to_owned(),
+            "section .l-box[data-band]:not(.l-box[data-band] .l-box){--ink-1:var(--color-text-default)}"
+                .to_owned(),
+            format!("{sel}[data-band]{{--shadow-ink:var(--ink-0)}}"),
+            format!(".l-box[data-band] {sel}[data-band]{{--shadow-ink:var(--ink-1)}}"),
+        ]);
+    }
+    Some(out)
+}
+
+/// The two hover steps that mark the link under the pointer or the keyboard:
+/// the block when it is a link, else the links inside it. They are cues, so
+/// they are drawn with motion off too (the bar then appears at once).
+fn link_cue(sel: &str, step: &str) -> Option<String> {
+    let links = format!(":is({sel}:is(a),{sel} a)");
+    let on = format!("{links}:is(:hover,:focus-visible)");
+    match step {
+        "underline" => Some(format!("{on}{{text-decoration:underline}}")),
+        "bar" => Some(format!(
+            "{links}{{background-image:linear-gradient(var(--bar,var(--color-text-brand)),var(--bar,var(--color-text-brand)));background-repeat:no-repeat;background-position:0 100%;background-size:0 2px;transition:background-size var(--motion-fast) ease-out,transform var(--motion-fast) ease-out,box-shadow var(--motion-fast) ease-out}}\
+             {links}:dir(rtl){{background-position:100% 100%}}\
+             {links}:is(.btn){{--bar:currentColor}}\
+             {on}{{background-size:100% 2px}}"
+        )),
+        _ => None,
+    }
+}
+
+/// The extra use of a block that has both a glow and a shadow.
+pub fn glow_on_shadow<'a>(id: &'a str, st: &Style, nested: bool) -> Option<StyleUse<'a>> {
+    let shadow = st.shadow?.name();
+    (st.hover == Some(Hover::Glow)).then_some(StyleUse::Glow { id, shadow, nested })
+}
+
 /// Whether the site moves at all: its resolved `motion.base` is not zero
 /// (the choice «بدون حرکت», or the site's own value 0).
 pub fn motion_on(scales: &Scales) -> bool {
@@ -234,6 +311,11 @@ fn motion_rule(sel: &str, key: &str, step: &str) -> Option<MotionRule> {
         ("hover", "lift") => {
             return Some(MotionRule::Hover(format!(
                 "@media (hover:hover) and (prefers-reduced-motion:no-preference){{{sel}{{transition:transform var(--motion-fast) ease-out}}{sel}:hover{{transform:translateY(calc(-1 * var(--motion-distance)))}}}}"
+            )));
+        }
+        ("hover", "grow") => {
+            return Some(MotionRule::Hover(format!(
+                "@media (hover:hover) and (prefers-reduced-motion:no-preference){{{sel}{{transition:scale var(--motion-fast) ease-out,transform var(--motion-fast) ease-out,box-shadow var(--motion-fast) ease-out}}{sel}:hover{{scale:1.03}}}}"
             )));
         }
         ("hover", "glow") => {
@@ -300,6 +382,13 @@ pub enum StyleUse<'a> {
     /// The base rule of a primitive the page uses (`backdrop`: a box's
     /// background image), once.
     Primitive { type_: &'static str },
+    /// A block with both `hover: glow` and a shadow: the ring is added to
+    /// the shadow, not put in its place.
+    Glow {
+        id: &'a str,
+        shadow: &'static str,
+        nested: bool,
+    },
     /// A compact form standing inside a container, once per page.
     CompactFormInColumn,
 }
@@ -528,6 +617,7 @@ fn layout_rules(scales: &Scales, key: &str, step: &str, sel: &str) -> Option<Vec
         ("pad", s) => format!("padding-block:{0};padding-inline:{0}", space(s)?),
         ("radius", "none") => "border-radius:0".to_owned(),
         ("radius", "control" | "card" | "pill") => format!("border-radius:var(--radius-{step})"),
+        ("shadow", s) => return shadow_rules(s, sel),
         ("height", "half") => "min-block-size:50svh".to_owned(),
         ("height", "tall") => "min-block-size:75svh".to_owned(),
         ("height", "screen") => "min-block-size:100svh".to_owned(),
@@ -654,6 +744,7 @@ pub fn node_css(scales: &Scales, uses: &[StyleUse]) -> String {
     let (mut prims, mut nested) = (BTreeSet::new(), BTreeSet::new());
     let (mut base, mut tablet, mut desktop) = (BTreeSet::new(), BTreeSet::new(), BTreeSet::new());
     let (mut frames, mut enters, mut hovers) = (BTreeSet::new(), BTreeSet::new(), BTreeSet::new());
+    let mut glows = BTreeSet::new();
     let mut motion = |sel: &str, key: &str, step: &str| match motion_rule(sel, key, step) {
         Some(MotionRule::Enter(k, r)) => {
             frames.insert(k);
@@ -673,7 +764,9 @@ pub fn node_css(scales: &Scales, uses: &[StyleUse]) -> String {
             }
             StyleUse::Block { id, key, step } if id_ok(id) => {
                 let sel = format!("section>.block[id=\"{id}\"]");
-                if MOTION_KEYS.contains(&key) {
+                if let Some(cue) = link_cue(&sel, step).filter(|_| key == "hover") {
+                    blocks.insert(cue);
+                } else if MOTION_KEYS.contains(&key) {
                     motion(&sel, key, step);
                 } else {
                     blocks.extend(rule(sel, key, step));
@@ -682,7 +775,9 @@ pub fn node_css(scales: &Scales, uses: &[StyleUse]) -> String {
             StyleUse::Block { .. } => {}
             StyleUse::Nested { id, key, step } if id_ok(id) => {
                 let sel = format!(".l>.block[id=\"{id}\"]");
-                if MOTION_KEYS.contains(&key) {
+                if let Some(cue) = link_cue(&sel, step).filter(|_| key == "hover") {
+                    nested.insert(cue);
+                } else if MOTION_KEYS.contains(&key) {
                     motion(&sel, key, step);
                 } else {
                     nested.extend(rule(sel, key, step));
@@ -700,6 +795,15 @@ pub fn node_css(scales: &Scales, uses: &[StyleUse]) -> String {
                 ));
             }
             StyleUse::Place { .. } => {}
+            StyleUse::Glow { id, shadow, nested } => {
+                let parent = if nested { ".l" } else { "section" };
+                if let Some(value) = shadow_value(shadow).filter(|_| id_ok(id) && shadow != "none")
+                {
+                    glows.insert(format!(
+                        "@media (hover:hover){{{parent}>.block[id=\"{id}\"][data-shadow]:hover{{box-shadow:0 0 0 2px var(--color-accent-edge),{value}}}}}"
+                    ));
+                }
+            }
             StyleUse::Primitive {
                 type_: "rail_bleed",
             } => {
@@ -857,6 +961,7 @@ pub fn node_css(scales: &Scales, uses: &[StyleUse]) -> String {
         out.extend(frames);
         out.extend(enters);
         out.extend(hovers);
+        out.extend(glows);
         if uses.contains(&StyleUse::Primitive {
             type_: "stage_stripes",
         }) {

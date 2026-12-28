@@ -340,6 +340,11 @@ pub async fn unmotion(state: &AppState, dry_run: bool) -> anyhow::Result<Vec<Unm
     Ok(out)
 }
 
+/// Whether a stored style value is one of `values`; every value, if none is named.
+fn step_matches(v: &Value, values: &[String]) -> bool {
+    values.is_empty() || values.iter().any(|want| v.as_str() == Some(want))
+}
+
 /// What unstyle did, or would do, to one page.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Unstyled {
@@ -358,11 +363,16 @@ impl std::fmt::Display for Unstyled {
 /// the `place` keys, #898): every block at any depth whose style holds one
 /// of the named keys loses exactly those, through one `page.change` of
 /// `style` ops per page (one revision); every other key stays. A name that is
-/// not a style key is refused before anything is read. `dry_run`: report only.
+/// not a style key is refused before anything is read. `only`: nodes of that
+/// type; `values`: only where a named key holds one of these steps. It is the
+/// back-out of a key or a step an older binary does not know. `dry_run`:
+/// report only.
 pub async fn unstyle(
     state: &AppState,
     keys: &[String],
     dry_run: bool,
+    only: Option<&str>,
+    values: &[String],
 ) -> anyhow::Result<Vec<Unstyled>> {
     use karb_core::site::node::STYLE_KEYS;
     anyhow::ensure!(!keys.is_empty(), "name at least one --key");
@@ -386,11 +396,6 @@ pub async fn unstyle(
         ids: state.ids.clone(),
         cause: None,
     };
-    let clear: Value = keys
-        .iter()
-        .map(|k| (k.clone(), Value::Null))
-        .collect::<serde_json::Map<_, _>>()
-        .into();
     let mut out = vec![];
     for (id, data, version) in rows {
         let Some(page) = serde_json::from_str::<Value>(&data)
@@ -400,23 +405,36 @@ pub async fn unstyle(
         else {
             continue;
         };
-        let cleared: Vec<String> = page
-            .doc
-            .blocks()
-            .filter(|b| {
-                b.style
-                    .and_then(|s| serde_json::to_value(s).ok())
-                    .is_some_and(|v| keys.iter().any(|k| v.get(k).is_some()))
+        let tree = page.doc.to_node();
+        // Per node, the named keys it loses.
+        let found: Vec<(String, Vec<&String>)> = tree
+            .walk()
+            .filter(|(_, n)| only.is_none_or(|t| n.type_ == t))
+            .filter_map(|(_, n)| {
+                let style = serde_json::to_value(n.style.unwrap_or_default()).unwrap_or_default();
+                let held: Vec<&String> = keys
+                    .iter()
+                    .filter(|k| {
+                        style
+                            .get(k.as_str())
+                            .is_some_and(|v| step_matches(v, values))
+                    })
+                    .collect();
+                (!held.is_empty()).then(|| (n.id.clone(), held))
             })
-            .map(|b| b.id.clone())
             .collect();
+        let cleared: Vec<String> = found.iter().map(|(id, _)| id.clone()).collect();
         if cleared.is_empty() {
             continue;
         }
         if !dry_run {
-            let ops: Vec<Value> = cleared
+            let ops: Vec<Value> = found
                 .iter()
-                .map(|c| json!({"op": "style", "id": c, "style": clear}))
+                .map(|(c, held)| {
+                    let clear: serde_json::Map<_, _> =
+                        held.iter().map(|k| ((*k).clone(), Value::Null)).collect();
+                    json!({"op": "style", "id": c, "style": clear})
+                })
                 .collect();
             let input = json!({"page_id": id, "version": version, "ops": ops});
             state
@@ -445,16 +463,31 @@ pub async fn unstyle(
 pub async fn pieces_holding(
     state: &AppState,
     keys: &[String],
+    only: Option<&str>,
+    values: &[String],
 ) -> anyhow::Result<Vec<(String, Vec<String>)>> {
-    fn walk(v: &Value, keys: &[String], found: &mut std::collections::BTreeSet<String>) {
+    fn walk(
+        v: &Value,
+        keys: &[String],
+        only: Option<&str>,
+        values: &[String],
+        found: &mut std::collections::BTreeSet<String>,
+    ) {
         match v {
             Value::Object(o) => {
-                if let Some(Value::Object(style)) = o.get("style") {
-                    found.extend(keys.iter().filter(|k| style.contains_key(*k)).cloned());
+                if let Some(Value::Object(style)) = o.get("style")
+                    && only.is_none_or(|t| o.get("type").and_then(Value::as_str) == Some(t))
+                {
+                    let held = |k: &&String| {
+                        style
+                            .get(k.as_str())
+                            .is_some_and(|v| step_matches(v, values))
+                    };
+                    found.extend(keys.iter().filter(held).cloned());
                 }
-                o.values().for_each(|x| walk(x, keys, found));
+                o.values().for_each(|x| walk(x, keys, only, values, found));
             }
-            Value::Array(a) => a.iter().for_each(|x| walk(x, keys, found)),
+            Value::Array(a) => a.iter().for_each(|x| walk(x, keys, only, values, found)),
             _ => {}
         }
     }
@@ -467,7 +500,7 @@ pub async fn pieces_holding(
             continue;
         };
         let mut found = std::collections::BTreeSet::new();
-        walk(&piece["variants"], keys, &mut found);
+        walk(&piece["variants"], keys, only, values, &mut found);
         if !found.is_empty() {
             let name = piece["type"].as_str().unwrap_or("?").to_owned();
             out.push((

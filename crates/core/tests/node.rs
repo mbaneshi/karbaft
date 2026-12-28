@@ -770,8 +770,21 @@ fn the_motion_form_lists_its_steps() {
         json!(["پیدا شدن", "بالا آمدن", "بزرگ شدن", "پیش‌فرض"])
     );
     let hover = &m["properties"]["hover"];
-    assert_eq!(hover["enum"], json!(["lift", "glow", null]));
-    assert_eq!(hover["x-labels"], json!(["برخاستن", "درخشش", "پیش‌فرض"]));
+    assert_eq!(
+        hover["enum"],
+        json!(["lift", "glow", "grow", "underline", "bar", null])
+    );
+    assert_eq!(
+        hover["x-labels"],
+        json!([
+            "برخاستن",
+            "درخشش",
+            "بزرگ‌شدن",
+            "خط زیر پیوند",
+            "نوار زیر پیوند",
+            "پیش‌فرض"
+        ])
+    );
     for k in ["enter", "hover"] {
         let p = &m["properties"][k];
         assert!(p["x-label"].is_string(), "{k}");
@@ -999,9 +1012,9 @@ fn size_is_taken_by_the_kinds_that_declare_it() {
     ] {
         assert!(!node::style_allowed(t, "size"), "{t}");
     }
-    assert_eq!(node::STYLE_KEYS.len(), 23);
-    assert_eq!(node::STYLE_KEYS[19], "size");
-    assert_eq!(&node::STYLE_KEYS[20..], ["span", "span_rows", "stay"]);
+    assert_eq!(node::STYLE_KEYS.len(), 24);
+    assert_eq!(node::STYLE_KEYS[20], "size");
+    assert_eq!(&node::STYLE_KEYS[21..], ["span", "span_rows", "stay"]);
     assert_eq!(node::LEAF_STYLE, ["size"]);
     let s: Style = serde_json::from_value(json!({"size": "2xl"})).unwrap();
     assert_eq!(serde_json::to_value(s).unwrap(), json!({"size": "2xl"}));

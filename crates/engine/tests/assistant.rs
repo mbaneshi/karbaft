@@ -1733,11 +1733,24 @@ async fn the_style_schema_the_assistant_sees_lists_every_step() {
             .contains("A section with width full runs from edge to edge of the screen")
     );
     assert_eq!(steps("enter"), ["fade", "rise", "zoom"].map(|s| json!(s)));
-    assert_eq!(steps("hover"), ["lift", "glow"].map(|s| json!(s)));
+    assert_eq!(
+        steps("hover"),
+        ["lift", "glow", "grow", "underline", "bar"].map(|s| json!(s))
+    );
     assert!(
         seen[0].messages[0]
             .content
-            .contains("enter (fade, rise, zoom) and hover (lift, glow)")
+            .contains("enter (fade, rise, zoom) and hover (lift, glow, grow)")
+    );
+    assert!(
+        seen[0].messages[0]
+            .content
+            .contains("hover underline or bar marks the link")
+    );
+    assert!(
+        seen[0].messages[0]
+            .content
+            .contains("A box may take a shadow (soft, deep, hard, none)")
     );
 }
 

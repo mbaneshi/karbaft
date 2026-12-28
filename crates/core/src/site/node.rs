@@ -11,7 +11,7 @@ use crate::command::FieldErrors;
 use crate::theme::palette::Surface;
 use crate::theme::scale::{
     Align, Columns, Direction, Enter, Flow, HeightStep, Hover, Justify, RadiusStep, Responsive,
-    Screen, Scrim, SizeStep, SpaceStep, Span, SpanRows, Stay, Tracks, WidthStep,
+    Screen, Scrim, Shadow, SizeStep, SpaceStep, Span, SpanRows, Stay, Tracks, WidthStep,
 };
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -114,6 +114,9 @@ pub struct Style {
     /// A box with a backdrop: the veil that keeps its text readable.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub scrim: Option<Scrim>,
+    /// A box: the shadow it casts.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub shadow: Option<Shadow>,
     /// A page block: how it comes into view (UI primitives stage 6a).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub enter: Option<Enter>,
@@ -162,7 +165,7 @@ pub(crate) fn kept_keys() -> &'static [&'static str] {
 
 /// Every style key: a section's, then `space_after`, then a container's own,
 /// then the motion keys, then a leaf's look keys.
-pub const STYLE_KEYS: [&str; 23] = [
+pub const STYLE_KEYS: [&str; 24] = [
     "surface",
     "space_block",
     "gap",
@@ -180,6 +183,7 @@ pub const STYLE_KEYS: [&str; 23] = [
     "radius",
     "height",
     "scrim",
+    "shadow",
     "enter",
     "hover",
     "size",
@@ -451,7 +455,7 @@ pub fn style_schema() -> Value {
 const MOTION_HINT: &str =
     "فقط وقتی دیده می‌شود که پویانمایی سایت روشن باشد و بازدیدکننده حرکت کمتر نخواسته باشد.";
 
-const STYLE_LABELS: [(&str, &str); 23] = [
+const STYLE_LABELS: [(&str, &str); 24] = [
     ("surface", "رنگ زمینه"),
     ("space_block", "فاصلهٔ بالا و پایین"),
     ("gap", "فاصلهٔ میان بلوک‌ها"),
@@ -469,6 +473,7 @@ const STYLE_LABELS: [(&str, &str); 23] = [
     ("radius", "گردی گوشه"),
     ("height", "کمترین بلندی"),
     ("scrim", "پردهٔ روی تصویر"),
+    ("shadow", "سایه"),
     ("enter", "ورود به دید"),
     ("hover", "زیر نشانگر"),
     ("size", "اندازهٔ نوشته"),
