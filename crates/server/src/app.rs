@@ -100,6 +100,8 @@ pub struct AppState {
     /// Booking codes by SMS: the site-wide hourly cap and wrong codes per
     /// address (the per-phone limit is `end_users.codes_by_phone`).
     pub booking_limits: Arc<crate::booking::BookingLimits>,
+    /// Beacons per client address (a page sends one or two).
+    pub beacon_limiter: Arc<RateLimiter>,
     /// Failed sign-ins per client address and per username (#53).
     pub login_by_ip: Arc<RateLimiter>,
     pub login_by_user: Arc<RateLimiter>,
@@ -814,7 +816,7 @@ pub async fn build_app_with(
         .merge(health::health_router())
         .merge(crate::pay::callback_routes())
         .merge(crate::hooks::routes())
-        .merge(api::bazdid::public_routes())
+        .merge(api::visits::public_routes())
         .merge(crate::storage::public_routes())
         .merge(crate::plans::public_routes())
         .merge(crate::end_users::routes())
@@ -1172,6 +1174,7 @@ async fn build_parts(
         buyer_limits: Arc::new(BuyerLimits::new()),
         booking_limiter: Arc::new(RateLimiter::booking()),
         booking_limits,
+        beacon_limiter: Arc::new(RateLimiter::new(60, chrono::Duration::minutes(1), 10_000)),
         login_by_ip: Arc::new(RateLimiter::login_by_ip()),
         login_by_user: Arc::new(RateLimiter::login_by_user()),
         bot_limits: Arc::default(),

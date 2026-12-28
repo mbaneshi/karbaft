@@ -155,8 +155,6 @@ pub struct Bazdid {
     /// site-wide time only, never tied to a visitor.
     last_view: AtomicI64,
     orphans_closed: AtomicBool,
-    /// Beacons per client address.
-    pub limiter: crate::forms::RateLimiter,
     /// One flush at a time (the tick and a dashboard read may race).
     flushing: tokio::sync::Mutex<()>,
 }
@@ -214,13 +212,17 @@ impl Bazdid {
             dropped: AtomicU64::new(0),
             last_view: AtomicI64::new(0),
             orphans_closed: AtomicBool::new(false),
-            limiter: beacon::limiter(),
             flushing: tokio::sync::Mutex::new(()),
         }
     }
 
     fn lock(&self) -> std::sync::MutexGuard<'_, Inner> {
         self.inner.lock().unwrap_or_else(|p| p.into_inner())
+    }
+
+    /// The site's own host, lower-cased.
+    pub(crate) fn site(&self) -> &str {
+        &self.site
     }
 
     /// The site-local day of `now`.

@@ -9,17 +9,14 @@
 //! [`count`] also hands each counted view to Bazdid (`crate::bazdid`), which
 //! keeps the richer daily aggregates and the one-day visitor paths.
 
-use crate::app::AppState;
-use axum::{
-    extract::FromRequestParts,
-    http::{Method, header, request::Parts},
-};
+use crate::bazdid::Bazdid;
+use axum::http::{Method, header, request::Parts};
+use chrono::{DateTime, Utc};
 use karb_core::sdk::Lang;
 use serde::Deserialize;
 use serde::de::{IntoDeserializer, value::StrDeserializer};
 use sqlx::SqlitePool;
 use std::collections::HashMap;
-use std::convert::Infallible;
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicU64, Ordering};
 
@@ -41,19 +38,15 @@ pub struct Visit {
     pub referer: Option<String>,
     pub user_agent: Option<String>,
     pub host: Option<String>,
-    /// The client address key under the trusted-proxy rule
-    /// ([`crate::forms::ClientKey`]): an IPv4 address or an IPv6 /64.
+    /// The client address key under the server's trusted-proxy rule: an IPv4 address or an IPv6 /64.
     pub client: String,
     /// `Sec-GPC: 1` or `DNT: 1`: counts only, no visitor key.
     pub private: bool,
 }
 
-impl FromRequestParts<AppState> for Visit {
-    type Rejection = Infallible;
-
-    async fn from_request_parts(parts: &mut Parts, state: &AppState) -> Result<Self, Infallible> {
-        let crate::forms::ClientKey(client) =
-            crate::forms::ClientKey::from_request_parts(parts, state).await?;
+impl Visit {
+    /// What `parts` says of a request from the address key `client`.
+    pub fn of(parts: &Parts, client: String) -> Visit {
         let h = |name| {
             parts
                 .headers
@@ -61,7 +54,7 @@ impl FromRequestParts<AppState> for Visit {
                 .and_then(|v| v.to_str().ok())
                 .map(str::to_owned)
         };
-        Ok(Visit {
+        Visit {
             is_get: parts.method == Method::GET,
             path: parts.uri.path().to_owned(),
             referer: h(header::REFERER),
@@ -69,7 +62,7 @@ impl FromRequestParts<AppState> for Visit {
             host: h(header::HOST),
             client,
             private: crate::bazdid::beacon::private(&parts.headers),
-        })
+        }
     }
 }
 
@@ -172,15 +165,10 @@ async fn write(pool: &SqlitePool, batch: &HashMap<Key, u64>) -> anyhow::Result<(
     Ok(())
 }
 
-/// Counts a view when the response is a 200 (renders, not 404s or errors).
-pub fn count(state: &AppState, visit: &Visit, status: axum::http::StatusCode) {
-    if status != axum::http::StatusCode::OK {
-        return;
-    }
-    let own = state.config.base_url.host_str().unwrap_or_default();
-    let now = state.clock.now();
-    let day = state.bazdid.day_of(now);
-    state.analytics.record(visit, own, &day);
+/// Counts one shown page in both counters.
+pub fn count(analytics: &Analytics, bazdid: &Bazdid, visit: &Visit, now: DateTime<Utc>) {
+    let own = bazdid.site();
+    analytics.record(visit, own, &bazdid.day_of(now));
     if !visit.is_get || is_bot(visit.user_agent.as_deref()) {
         return;
     }
@@ -190,7 +178,7 @@ pub fn count(state: &AppState, visit: &Visit, status: axum::http::StatusCode) {
         .flatten()
         .collect();
     let path = normalize_path(&visit.path);
-    state.bazdid.view(
+    bazdid.view(
         &crate::bazdid::View {
             path: &path,
             source: crate::bazdid::source_of(

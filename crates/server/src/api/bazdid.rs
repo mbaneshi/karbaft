@@ -47,12 +47,6 @@ pub fn routes() -> Router<AppState> {
         .route("/bazdid/live", get(live))
 }
 
-/// Routes outside `/v1`, merged at the root by `app.rs`: the beacon
-/// (`POST /a/e`, same origin, no sign-in; [`crate::bazdid::beacon`]).
-pub fn public_routes() -> Router<AppState> {
-    crate::bazdid::beacon::routes()
-}
-
 /// Days are local calendar days in the site's time zone, `YYYY-MM-DD`
 /// (Gregorian; the dashboard shows them in Jalali).
 pub type Day = String;
