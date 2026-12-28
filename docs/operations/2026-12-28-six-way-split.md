@@ -25,7 +25,43 @@ Commit 456e93afd, tree cc2a4aaf1. 22 parts, 11,163 tests, no red, `CHECK PASS`. 
 - The three longest parts: browser-dashboard 582 (all testing), without-leads 530 (160 building), release 514 (331 building). tests-p-z was 503 (243 building).
 - So the most time is freed by (1) starting by itself and taking the longest piece first, (2) the dashboard browser suite. Building once for all is third: it can save at most the 44 %, less the time to send the output.
 
-**Browser suite, measured on the same tree:** the same 1,046 tests, all green, take 425 s with four workers in place of two (582 s). `check-share` now asks for four. No test and no picture is changed. (Once, on one machine, while small script tests ran beside it.)
+**Browser suite, four workers in place of two:** the same 1,046 tests, all green, 425 s. That is less than tonight's 582 s, but the same machine did them with two workers in 376 to 388 s this morning, when it did nothing else. So a gain is **not shown**. It is measured again on an idle machine.
+
+## Why five machines took longer than three
+
+Compared with the three-machine run of this morning that was whole and green (tree 3623cbe2f, 05:46 UTC): 1,225 s, 3,310 s of work, of which 1,063 s building. v0.18.49: 1,552 s, 4,464 s of work, of which 1,943 s building. All from the result files.
+
+| Cause | Seconds of the 1,552 | How it is reckoned |
+|---|---|---|
+| (a) two machines began seven minutes late | **about 400** | export's two runs moved to the common start: the last end is then 1,152 |
+| (b) shares by name, not by length | **about 150** | the same part times, longest piece first, five machines: 1,002 |
+| (c) more building | **about 175 a machine** (880 in all) | 1,943 against 1,063; export alone 422 more than the same parts this morning (it was cold) |
+| other work on a test machine | **up to 206** on mine, 0 of the end | dashboard suite 582 against 376 on the same machine with the same settings: I ran script tests beside it. My mistake |
+| (d) the public browser suite beside cargo | **none; it saves** | this morning, same machine: one after the other 233 + 298 s, together 411 |
+
+- (a) and (b) are the cause: without them the same work takes **1,002 s, 16 min 42 s, on five machines**. (c) comes on top: with this morning's part times it is 742 s, 12 min 22 s. v0.18.50 should land between the two; it will be shown, not claimed.
+- The three-machine run was close to its best (1,225 against 1,144 reckoned): each machine had the same parts every time, so little had to be built again. That is what was lost with new shares every time.
+- No sixth machine before v0.18.50 has shown this.
+
+## From v0.18.50 on: every machine takes its next piece itself
+
+`scripts/check-queue`. A machine takes the longest piece nobody has, by creating a new branch `check-results/<tree>/claim/<piece>-<n>`; the server gives it to one machine only. Only branches `train/*`; the first claim fixes the commit; nothing is deleted. A piece without results is free again after twice its own time, 15 minutes at least.
+
+```bash
+git fetch origin claude/trusting-cray-sgnwz2 && git worktree add --detach ../check-queue 815ed71e67a2f49e3a90fede2eb70dd5fb8a11f0
+```
+
+```bash
+bash ../check-queue/scripts/check-queue SESSION WORKFOLDER
+```
+
+- SESSION: `ci-throughput`, `shop`, `mbaneshi-karbaft`, `export`, `steward-worker-3`. Node 26 first in the PATH. A warm build folder is used by a link: `ln -s <it> WORKFOLDER/target`.
+- **Start it as a background command with the longest time allowed (two hours).** A session whose turn has ended is not woken by a timer, but this process goes on by itself, and when it ends the session is woken and starts it again. That this keeps the machine alive for two idle hours is not shown yet: CI throughput tries it first.
+- A session that cannot do that gets one line from `5` when a version is on `train/*`, and starts the same command.
+- A machine that runs it does nothing else meanwhile.
+- `scripts/mac-check` has a new number (a run now names its parts and its reason, and gives building and testing apart). Results of the old one do not count for v0.18.50.
+- The judge of v0.18.50: `scripts/ci-merge <PR> <commit> --judge 815ed71e67a2f49e3a90fede2eb70dd5fb8a11f0`.
+- The drawn share begins within 20 s of the last green part; its parts are divided among the machines, so it takes as long as its longest part. For that one rule changed: a part is run again by a session that did not run **that part** (before: no part of the share).
 
 ## The drawn share of v0.18.49
 
