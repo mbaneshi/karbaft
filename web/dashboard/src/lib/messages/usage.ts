@@ -77,7 +77,6 @@ const OWN_USAGE = bilingual({
 		licenses: 'مجوزها',
 		mcp: 'درِ عامل‌های بیرونی (MCP)',
 		redirects: 'نشانی‌های قدیمی',
-		seo: 'سئو',
 		studio: 'استودیو',
 		work: 'کارها'
 	} as Record<string, string>,
