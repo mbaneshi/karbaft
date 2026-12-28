@@ -360,7 +360,7 @@ async fn revisions_newest_first() {
 }
 
 #[tokio::test]
-async fn a_visitor_is_refused_an_ask_command() {
+async fn visitor_runs_only_auto_commands() {
     let t = setup().await;
     let out = t
         .commands

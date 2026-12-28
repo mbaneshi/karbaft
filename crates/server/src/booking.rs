@@ -36,7 +36,7 @@ use axum::{
 use chrono::{DateTime, Datelike, Duration, NaiveDate, Utc};
 use karb_core::text::Lang;
 use karb_core::{
-    auth::{Actor, ActorKind},
+    auth::Actor,
     capability::CapabilityError,
     command::{CommandError, FieldErrors},
     ctx::Ctx,

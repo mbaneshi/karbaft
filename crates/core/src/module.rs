@@ -584,6 +584,9 @@ impl ErasedCommand for Guarded {
     fn callers(&self) -> &'static [Caller] {
         self.inner.callers()
     }
+    fn generated_intake(&self) -> bool {
+        self.inner.generated_intake()
+    }
     fn reads(&self) -> bool {
         self.inner.reads()
     }

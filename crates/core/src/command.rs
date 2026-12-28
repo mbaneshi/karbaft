@@ -127,6 +127,11 @@ pub trait ErasedCommand: Send + Sync {
     fn callers(&self) -> &'static [Caller] {
         Caller::DEFAULT
     }
+    /// An entity's generated intake command: the visitor's form path, which
+    /// the list does not mark as one of the reviewed visitor commands.
+    fn generated_intake(&self) -> bool {
+        false
+    }
     /// See [`Command::reads`].
     fn reads(&self) -> bool {
         false
@@ -326,7 +331,7 @@ impl Commands {
                         "description": c.description(),
                         "permission": c.permission(),
                         "autonomy": c.autonomy(),
-                        "visitor": c.callers().contains(&Caller::Visitor),
+                        "visitor": c.callers().contains(&Caller::Visitor) && !c.generated_intake(),
                         "input_schema": served_schema(c),
                     })
                 })
