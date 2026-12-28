@@ -1,0 +1,49 @@
+   Compiling karb-look v0.1.0 (/root/karb-queue/tree/crates/look)
+   Compiling karb-fleet-proto v0.1.0 (/root/karb-queue/tree/crates/fleet-proto)
+   Compiling karb-docs v0.1.0 (/root/karb-queue/tree/crates/docs)
+   Compiling karb-server v0.1.0 (/root/karb-queue/tree/crates/server)
+   Compiling karb-core v0.1.0 (/root/karb-queue/tree/crates/core)
+   Compiling karb-agent v0.1.0 (/root/karb-queue/tree/crates/agent)
+   Compiling karb-contract v0.1.0 (/root/karb-queue/tree/crates/contract)
+   Compiling karb-hub v0.1.0 (/root/karb-queue/tree/crates/hub)
+   Compiling karb-module-blocks v0.1.0 (/root/karb-queue/tree/crates/modules/blocks)
+   Compiling karb-module-crm v0.1.0 (/root/karb-queue/tree/crates/modules/crm)
+   Compiling karb-engine v0.1.0 (/root/karb-queue/tree/crates/engine)
+   Compiling karb-module-licenses v0.1.0 (/root/karb-queue/tree/crates/modules/licenses)
+   Compiling karb-module-shop v0.1.0 (/root/karb-queue/tree/crates/modules/shop)
+   Compiling karb-module-journeys v0.1.0 (/root/karb-queue/tree/crates/modules/journeys)
+   Compiling karb-module-studio v0.1.0 (/root/karb-queue/tree/crates/modules/studio)
+   Compiling karb-module-work v0.1.0 (/root/karb-queue/tree/crates/modules/work)
+   Compiling karb-provider-openai-compat v0.1.0 (/root/karb-queue/tree/crates/providers/openai_compat)
+   Compiling karb-provider-bale v0.1.0 (/root/karb-queue/tree/crates/providers/bale)
+   Compiling karb-module-aliases v0.1.0 (/root/karb-queue/tree/crates/modules/aliases)
+   Compiling karb-module-faq v0.1.0 (/root/karb-queue/tree/crates/modules/faq)
+   Compiling karb-module-knowledge v0.1.0 (/root/karb-queue/tree/crates/modules/knowledge)
+   Compiling karb-module-seo v0.1.0 (/root/karb-queue/tree/crates/modules/seo)
+   Compiling karb-module-redirects v0.1.0 (/root/karb-queue/tree/crates/modules/redirects)
+   Compiling karb-module-fleet v0.1.0 (/root/karb-queue/tree/crates/modules/fleet)
+   Compiling karb-provider-zarinpal v0.1.0 (/root/karb-queue/tree/crates/providers/zarinpal)
+   Compiling karb-provider-ifthenpay v0.1.0 (/root/karb-queue/tree/crates/providers/ifthenpay)
+   Compiling karb-provider-stripe v0.1.0 (/root/karb-queue/tree/crates/providers/stripe)
+   Compiling karb-provider-zibal v0.1.0 (/root/karb-queue/tree/crates/providers/zibal)
+   Compiling karb-provider-mellipayamak v0.1.0 (/root/karb-queue/tree/crates/providers/mellipayamak)
+   Compiling karb-daftar v0.1.0 (/root/karb-queue/tree/crates/daftar)
+   Compiling karb-provider-smsgate v0.1.0 (/root/karb-queue/tree/crates/providers/smsgate)
+   Compiling karb-provider-kavenegar v0.1.0 (/root/karb-queue/tree/crates/providers/kavenegar)
+   Compiling karb-provider-s3 v0.1.0 (/root/karb-queue/tree/crates/providers/s3)
+   Compiling karb-module-appointments v0.1.0 (/root/karb-queue/tree/crates/modules/appointments)
+   Compiling karb-module-leads v0.1.0 (/root/karb-queue/tree/crates/modules/leads)
+   Compiling karb-module-channels v0.1.0 (/root/karb-queue/tree/crates/modules/channels)
+   Compiling karb-modules v0.1.0 (/root/karb-queue/tree/crates/modules/all)
+    Finished `test` profile [unoptimized] target(s) in 2m 01s
+167 programs in 191 processes, 4 at once
+
+1457 passed, 0 failed, 5 ignored in 161 s; the longest:
+      59 s  pack_demo demo_rows_land_once
+      49 s  slots_yardstick
+      31 s  showcases
+      30 s  theme_palette
+      29 s  sample_site
+      24 s  pack_targets
+      20 s  page_snapshots every_pack_v2_page_renders_stable
+      20 s  shop_order_path
