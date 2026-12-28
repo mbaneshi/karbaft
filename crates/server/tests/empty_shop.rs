@@ -268,3 +268,19 @@ async fn the_checklist_asks_for_the_first_product_where_the_shop_is_on() {
         .unwrap();
     assert_eq!(step(&t).await, None);
 }
+
+/// The products section is a page block like every other: it is marked as
+/// one (which is what gives it the space before the next block, and lets its
+/// own style reach it) and it carries its id.
+#[tokio::test]
+async fn the_products_section_is_drawn_as_a_page_block() {
+    let t = setup().await;
+    home(&t).await;
+    let bread = category(&t).await;
+    product(&t, &bread, true).await;
+    let (_, public) = get(&t, "/").await;
+    assert!(
+        public.contains("<section id=\"goods\" class=\"block shop-block shop-block-"),
+        "{public}"
+    );
+}
